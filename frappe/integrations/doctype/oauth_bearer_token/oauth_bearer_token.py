@@ -3,6 +3,12 @@
 
 import frappe
 from frappe.model.document import Document
+from frappe.utils.data import sha256_hash
+
+
+def get_oauth_token_hash(token: str | bytes | None) -> str:
+	# Never return None: as a filter value it would match every row without a token.
+	return sha256_hash(token or "")
 
 
 class OAuthBearerToken(Document):
@@ -24,6 +30,13 @@ class OAuthBearerToken(Document):
 		user: DF.Link | None
 
 	# end: auto-generated types
+
+	def before_insert(self):
+		if self.access_token:
+			self.access_token = get_oauth_token_hash(self.access_token)
+		if self.refresh_token:
+			self.refresh_token = get_oauth_token_hash(self.refresh_token)
+
 	def validate(self):
 		if not self.expiration_time:
 			self.expiration_time = frappe.utils.datetime.datetime.strptime(
