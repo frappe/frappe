@@ -268,6 +268,7 @@ execute:frappe.db.set_single_value("Contact Us Settings", "send_acknowledgement_
 frappe.patches.v16_0.seed_sms_settings_allowed_roles
 frappe.patches.v16_0.backfill_list_layout_route_signature
 frappe.desk.doctype.workspace.patches.set_standard_flag
+<<<<<<< HEAD
 frappe.patches.v16_0.backfill_workspace_module
 frappe.patches.v16_0.convert_sidebars
 frappe.patches.v16_0.convert_custom_sidebars
@@ -331,3 +332,6 @@ frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v16_0.seed_naming_rule_series
 frappe.patches.v17_0.add_reference_index_to_integration_request
+=======
+frappe.patches.v16_0.hash_oauth_bearer_tokens
+>>>>>>> ca7d104 (fix(oauth): hash bearer tokens at rest)
