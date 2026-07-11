@@ -1,6 +1,7 @@
 [pre_model_sync]
 frappe.patches.v16_0.sync_mcp_access_role
 frappe.patches.v16_0.enable_setup_complete #01-07-2025 re-run-patch
+frappe.patches.v16_0.hash_oauth_bearer_tokens
 frappe.patches.v15_0.remove_implicit_primary_key
 frappe.patches.v12_0.remove_deprecated_fields_from_doctype #3
 execute:frappe.utils.global_search.setup_global_search_table()
@@ -331,4 +332,3 @@ frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v16_0.seed_naming_rule_series
 frappe.patches.v17_0.add_reference_index_to_integration_request
-frappe.patches.v16_0.hash_oauth_bearer_tokens
