@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 import frappe
 <<<<<<< HEAD
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
 
 # test_records = frappe.get_test_records('OAuth Bearer Token')
@@ -10,6 +11,9 @@ from frappe.tests.utils import FrappeTestCase
 class TestOAuthBearerToken(FrappeTestCase):
 	pass
 =======
+=======
+from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
+>>>>>>> 4ca9eed (fix(oauth): batch token migration and deduplication)
 from frappe.patches.v16_0.hash_oauth_bearer_tokens import execute as hash_existing_tokens
 from frappe.tests import IntegrationTestCase
 from frappe.utils import sha256_hash
@@ -25,6 +29,7 @@ class TestOAuthBearerToken(IntegrationTestCase):
 		self.assertNotIn(token.name, (access_token, sha256_hash(access_token)))
 		self.assertEqual(token.access_token, sha256_hash(access_token))
 		self.assertEqual(token.refresh_token, sha256_hash(refresh_token))
+		self.assertIsNone(get_oauth_token_hash(""))
 
 	def test_refresh_token_is_looked_up_by_hash(self):
 		from frappe.oauth import OAuthWebRequestValidator
@@ -84,6 +89,7 @@ class TestOAuthBearerToken(IntegrationTestCase):
 			pluck="name",
 		)
 		self.assertEqual(len(remaining_tokens), 1)
+		self.assertEqual(remaining_tokens[0], duplicate_token.name)
 
 	def test_patch_normalizes_missing_refresh_tokens_to_null(self):
 		null_token = make_bearer_token(frappe.generate_hash(), frappe.generate_hash())
