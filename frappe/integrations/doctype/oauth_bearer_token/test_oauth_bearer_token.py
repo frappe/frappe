@@ -1,5 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
+from unittest.mock import patch
+
 import frappe
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
 from frappe.patches.v16_0.hash_oauth_bearer_tokens import execute as hash_existing_tokens
@@ -95,6 +97,7 @@ class TestOAuthBearerToken(FrappeTestCase):
 			pluck="name",
 		)
 		self.assertEqual(len(remaining_tokens), 1)
+		self.assertEqual(remaining_tokens[0], duplicate_token.name)
 
 	def test_patch_normalizes_missing_refresh_tokens_to_null(self):
 		null_token = make_bearer_token(frappe.generate_hash(), frappe.generate_hash())
@@ -115,6 +118,48 @@ class TestOAuthBearerToken(FrappeTestCase):
 
 		self.assertIsNone(frappe.db.get_value("OAuth Bearer Token", null_token.name, "refresh_token"))
 		self.assertIsNone(frappe.db.get_value("OAuth Bearer Token", empty_token.name, "refresh_token"))
+
+	def test_patch_hashes_tokens_with_same_creation_across_batches(self):
+		access_tokens = make_plaintext_tokens(20)
+
+		with patch("frappe.patches.v16_0.hash_oauth_bearer_tokens.BATCH_SIZE", 3):
+			hash_existing_tokens()
+
+		self.assert_tokens_are_hashed(access_tokens)
+
+	def test_patch_handles_more_tokens_than_the_write_limit(self):
+		access_tokens = make_plaintext_tokens(5)
+
+		with (
+			patch.object(frappe.db, "MAX_WRITES_PER_TRANSACTION", 2),
+			patch.object(frappe.db, "commit") as commit,
+		):
+			hash_existing_tokens()
+
+		commit.assert_called()
+		self.assertFalse(frappe.db.auto_commit_on_many_writes)
+		self.assert_tokens_are_hashed(access_tokens)
+
+	def assert_tokens_are_hashed(self, access_tokens: list[str]):
+		stored_tokens = frappe.get_all(
+			"OAuth Bearer Token",
+			filters={"access_token": ("in", [sha256_hash(token) for token in access_tokens])},
+			pluck="name",
+		)
+		self.assertEqual(len(stored_tokens), len(access_tokens))
+		self.assertFalse(set(stored_tokens) & set(access_tokens))
+
+
+def make_plaintext_tokens(count: int) -> list[str]:
+	"""Insert tokens the way they were stored before hashing, all with the same creation time."""
+	creation = frappe.utils.now()
+	access_tokens = [frappe.generate_hash() for _ in range(count)]
+	frappe.db.bulk_insert(
+		"OAuth Bearer Token",
+		fields=["name", "creation", "access_token", "refresh_token"],
+		values=[(token, creation, token, frappe.generate_hash()) for token in access_tokens],
+	)
+	return access_tokens
 
 
 def make_bearer_token(access_token: str, refresh_token: str | None):
