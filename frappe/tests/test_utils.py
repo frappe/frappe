@@ -605,6 +605,7 @@ class TestHTMLUtils(IntegrationTestCase):
 		self.assertEqual(sanitize_html('[["name", "=", "x"]]'), '[["name", "=", "x"]]')
 		self.assertEqual(sanitize_html("plain text"), "plain text")
 
+<<<<<<< HEAD
 	def test_sanitize_html_payload(self):
 		import json
 
@@ -692,6 +693,8 @@ class TestHTMLUtils(IntegrationTestCase):
 		for text in ('<img src="/a.png" alt="Data: sales chart">', '<span title="data: x">s</span>'):
 			self.assertEqual(sanitize_html(text), text)
 
+=======
+>>>>>>> 1665a80 (Merge pull request #41626 from iamejaaz/fix/sanitize-json-content)
 	def test_sanitize_svg(self):
 		from frappe.utils.html_utils import sanitize_svg
 
