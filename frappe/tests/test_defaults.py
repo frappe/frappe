@@ -3,9 +3,13 @@
 import frappe
 from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.defaults import *
+<<<<<<< HEAD
 from frappe.query_builder.utils import db_type_is
 from frappe.tests.test_query_builder import run_only_if
 from frappe.tests.utils import FrappeTestCase
+=======
+from frappe.tests import IntegrationTestCase
+>>>>>>> 7addbbd (fix(defaults): honor default user permissions (#42451))
 
 
 class TestDefaults(FrappeTestCase):
@@ -75,8 +79,8 @@ class TestDefaults(FrappeTestCase):
 		frappe.delete_doc("User Permission", perm_doc.name)
 		frappe.set_user(old_user)
 
-	@run_only_if(db_type_is.MARIADB)
 	def test_user_permission_defaults(self):
+<<<<<<< HEAD
 		# Create user permission
 		create_user("user_default_test@example.com", "Blogger")
 		frappe.set_user("user_default_test@example.com")
@@ -91,15 +95,27 @@ class TestDefaults(FrappeTestCase):
 				for_value="India",
 			)
 		).insert(ignore_permissions=True)
+=======
+		user = "user_default_test@example.com"
+		create_user(user, "Website Manager")
 
-		frappe.db.set_value("User Permission", perm_doc.name, "is_default", 1)
-		set_global_default("Country", "United States")
-		self.assertEqual(get_user_default("Country"), "India")
+		with self.set_user(user):
+			set_global_default("country", "United States")
+			set_global_default("Country", "")
+			clear_user_default("Country")
+			clear_user_default("country")
+>>>>>>> 7addbbd (fix(defaults): honor default user permissions (#42451))
 
-		frappe.db.set_value("User Permission", perm_doc.name, "is_default", 0)
-		clear_user_default("Country")
-		self.assertEqual(get_user_default("Country"), None)
+			perm_doc = frappe.get_doc(
+				doctype="User Permission", user=user, allow="Country", for_value="India"
+			).insert(ignore_permissions=True)
 
+			perm_doc.is_default = 1
+			perm_doc.save(ignore_permissions=True)
+			set_global_default("Country", "United States")
+			self.assertEqual(get_user_default("Country"), "India")
+
+<<<<<<< HEAD
 		perm_doc = frappe.get_doc(
 			dict(
 				doctype="User Permission",
@@ -108,5 +124,21 @@ class TestDefaults(FrappeTestCase):
 				for_value="United States",
 			)
 		).insert(ignore_permissions=True)
+=======
+			perm_doc.is_default = 0
+			perm_doc.save(ignore_permissions=True)
+			clear_user_default("Country")
+			self.assertEqual(get_user_default("Country"), None)
+>>>>>>> 7addbbd (fix(defaults): honor default user permissions (#42451))
 
-		self.assertEqual(get_user_default("Country"), "United States")
+			frappe.get_doc(
+				doctype="User Permission", user=user, allow="Country", for_value="United States"
+			).insert(ignore_permissions=True)
+
+			self.assertEqual(get_user_default("Country"), "United States")
+
+			# a permitted default chosen by the user beats the User Permission default
+			perm_doc.is_default = 1
+			perm_doc.save(ignore_permissions=True)
+			set_user_default("country", "United States")
+			self.assertEqual(get_user_default("Country"), "United States")
