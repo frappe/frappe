@@ -280,6 +280,7 @@ class NestedSet(Document):
 		if self.meta.get("nsm_parent_field"):
 			self.nsm_parent_field = self.meta.nsm_parent_field
 
+<<<<<<< HEAD
 	def after_insert(self):
 		if (
 			frappe.flags.in_import
@@ -292,10 +293,36 @@ class NestedSet(Document):
 		# Clear user permissions cache, otherwise user can't access the new document
 		if frappe.db.exists("User Permission", {"user": frappe.session.user, "allow": self.doctype}):
 			frappe.cache.hdel("user_permissions", frappe.session.user)
+=======
+	def _validate(self):
+		super()._validate()
+		self.validate_nsm_parent()
+>>>>>>> 10c5427 (fix(nestedset): require group parents for tree nodes)
 
 	def on_update(self):
 		update_nsm(self)
 		self.validate_ledger()
+
+	def validate_nsm_parent(self):
+		parent_field = getattr(self, "nsm_parent_field", None) or "parent_" + frappe.scrub(self.doctype)
+		parent = self.get(parent_field)
+		if not parent or not self.has_value_changed(parent_field):
+			return
+
+		fields = ["lft", "rgt"]
+		if has_group_field := self.meta.has_field("is_group"):
+			fields.append("is_group")
+
+		parent_node = frappe.db.get_value(self.doctype, parent, fields, as_dict=True)
+		if not parent_node:
+			return
+
+		validate_loop(self.doctype, self.name, parent_node.lft, parent_node.rgt)
+		if has_group_field and not parent_node.is_group:
+			frappe.throw(
+				_("{0} {1} must be a group node").format(_(self.doctype), parent),
+				title=_("Invalid Parent"),
+			)
 
 	def on_trash(self, allow_root_deletion=False):
 		"""
