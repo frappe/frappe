@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import hashlib
 import os
 from mimetypes import guess_type
 from pathlib import Path
@@ -192,7 +193,7 @@ def upload_file():
 			current_chunk = 0
 			total_chunks = 1
 
-		temp_path = Path(get_files_path(".temp-" + get_safe_file_name(filename), is_private=is_private))
+		temp_path = get_chunk_temp_path(filename, is_private)
 		with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
 			total_file_size = frappe.form_dict.total_file_size or 0
 			f.seek(offset)
@@ -241,6 +242,12 @@ def upload_file():
 				"content": content,
 			}
 		).save(ignore_permissions=ignore_permissions)
+
+
+def get_chunk_temp_path(filename: str, is_private) -> Path:
+	"""Buffer for an unfinished chunked upload: private, and not shared across users or privacy."""
+	owner = hashlib.sha256(f"{frappe.session.user}:{cint(is_private)}".encode()).hexdigest()[:10]
+	return Path(get_files_path(f".temp-{owner}-{get_safe_file_name(filename)}", is_private=1))
 
 
 def check_write_permission(doctype: str | None = None, name: str | None = None):
