@@ -1001,6 +1001,67 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return html;
 	}
 
+<<<<<<< HEAD
+=======
+	generate_button_html(doc) {
+		let button_container = "";
+		if (this.settings.button) {
+			const button_html = `
+				<button class="btn btn-action btn-default btn-xs ellipsis"
+					data-name="${frappe.utils.escape_html(doc.name)}" data-idx="${doc._idx}"
+					title="${frappe.utils.escape_html(this.settings.button.get_description(doc))}">
+						${this.settings.button.get_label(doc)}
+				</button>
+			`;
+			button_container += `
+				<div class="list-row-col ellipsis hidden-xs">
+					${this.settings.button.show(doc) ? button_html : "<span></span>"}
+				</div>
+			`;
+		}
+
+		return button_container;
+	}
+
+	generate_dropdown_html(doc) {
+		let dropdown_container = "";
+
+		if (this.settings.dropdown_button) {
+			let dropdown_buttons = "";
+			if (this.get_dropdown_buttons(doc).length) {
+				dropdown_buttons = `
+					<button type="button" class="btn btn-xs btn-default ellipsis" data-idx="${doc._idx}">
+						${this.settings.dropdown_button.get_label}
+						${frappe.utils.icon("chevrons-up-down", "xs")}
+					</button>
+				`;
+			}
+
+			dropdown_container = `
+				<div class="list-row-col hidden-xs inner-group-button" data-name="${doc.name}" data-label="${this.settings.dropdown_button.get_label}">
+					${dropdown_buttons}
+				</div>
+			`;
+		}
+		return dropdown_container;
+	}
+
+	get_dropdown_buttons(doc) {
+		return this.settings.dropdown_button.buttons.filter(
+			(button) => !button.show || button.show(doc)
+		);
+	}
+
+	apply_styles_basedon_dropdown() {
+		if ($(".list-actions").length > 0 && $(".inner-group-button").length > 0) {
+			$(".list-row .level-left, .list-row-head .level-left").css({
+				flex: "2",
+				"min-width": "72%",
+			});
+		}
+	}
+
+>>>>>>> 20c9f4b (fix: escape list row button titles)
 	get_count_str() {
 		let current_count = this.data.length;
 		let count_without_children = this.data.uniqBy((d) => d.name).length;
