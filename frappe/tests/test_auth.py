@@ -32,7 +32,19 @@ def add_user(email, password, username=None, mobile_no=None):
 	frappe.db.commit()
 
 
+<<<<<<< HEAD
 class TestAuth(FrappeTestCase):
+=======
+def init_request_user(site, sites_path):
+	frappe.init(site, sites_path=sites_path, force=True, is_request=True)
+	try:
+		return frappe.session.user
+	finally:
+		frappe.destroy()
+
+
+class TestAuth(IntegrationTestCase):
+>>>>>>> b83388f (fix: session handling during login)
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -64,8 +76,26 @@ class TestAuth(FrappeTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
+<<<<<<< HEAD
 	def test_login_rejects_a_user_name_that_is_not_text(self):
 		from frappe.auth import LoginManager
+=======
+	def test_request_init_on_cold_module_map_keeps_guest(self):
+		frappe.client_cache.delete_value("installed_app_modules")
+		with ThreadPoolExecutor(max_workers=1) as executor:
+			user = executor.submit(init_request_user, frappe.local.site, frappe.local.sites_path).result()
+		self.assertEqual(user, "Guest")
+
+	def test_validate_ip_address_without_a_request(self):
+		with (
+			patch.object(frappe.local, "request", None, create=True),
+			patch(
+				"frappe.auth.frappe.get_cached_doc",
+				return_value=Mock(get_restricted_ip_list=lambda: []),
+			),
+		):
+			self.assertIsNone(validate_ip_address("Administrator"))
+>>>>>>> b83388f (fix: session handling during login)
 
 		self.addCleanup(frappe.form_dict.clear)
 		self.addCleanup(setattr, frappe.local, "response", frappe.local.response)
