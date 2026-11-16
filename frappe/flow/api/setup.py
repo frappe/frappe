@@ -224,6 +224,11 @@ def can_connect() -> bool:
 	return all(frappe.has_permission(doctype, "create") for doctype in CONNECT_DOCTYPES)
 
 
+def can_connect() -> bool:
+	"""Whether the user may connect an AI service, as Flow's first run does."""
+	return all(frappe.has_permission(doctype, "create") for doctype in CONNECT_DOCTYPES)
+
+
 def _check_can_connect() -> None:
 	for doctype in CONNECT_DOCTYPES:
 		frappe.has_permission(doctype, "create", throw=True)
