@@ -293,7 +293,12 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 	}
 
 	async read() {
+<<<<<<< HEAD
 		const items = await this.read_items();
+=======
+		const items = await frappe.xcall(this.layer_config.read, this.layer_args(), "QUERY");
+		this.folded = null;
+>>>>>>> 0a0f277 (refactor: ensure GET / QUERY method on normal http requests)
 
 		this.entries = new Map(items.map((item) => [item.key, item]));
 		// The layer's own order, with hidden entries kept in place. This read returns every

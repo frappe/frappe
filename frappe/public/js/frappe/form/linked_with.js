@@ -35,6 +35,42 @@ frappe.ui.form.LinkedWith = class LinkedWith {
 				})
 				.then(() => this.make_html());
 		};
+<<<<<<< HEAD
+=======
+
+		$(this.dialog.body).on("click", "[data-action='load-more']", (e) => {
+			const $button = $(e.currentTarget).prop("disabled", true);
+			this.load_more($button.closest("[data-doctype]")).finally(() =>
+				$button.prop("disabled", false)
+			);
+		});
+	}
+
+	get_linked_docs(args) {
+		return frappe.xcall(
+			"frappe.desk.form.linked_with.get",
+			{
+				doctype: this.frm.doctype,
+				docname: this.docname,
+				limit: this.page_length + 1,
+				...args,
+			},
+			"QUERY"
+		);
+	}
+
+	load_more($doctype_table) {
+		const doctype = $doctype_table.attr("data-doctype");
+		const entry = this.frm.__linked_docs[doctype];
+		return this.get_linked_docs({ linked_doctype: doctype, offset: entry.docs.length }).then(
+			(r) => {
+				const docs = r[doctype]?.docs || [];
+				entry.has_more = docs.length > this.page_length;
+				entry.docs.push(...docs.slice(0, this.page_length));
+				$doctype_table.html(this.make_doctype_html(doctype));
+			}
+		);
+>>>>>>> 0a0f277 (refactor: ensure GET / QUERY method on normal http requests)
 	}
 
 	make_html() {
