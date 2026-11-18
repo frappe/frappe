@@ -238,7 +238,7 @@ class User(Document):
 		if not frappe.in_test:
 			self.password_strength_test()
 
-		if self.name not in STANDARD_USERS:
+		if self.name not in STANDARD_USERS and not self.flags.skip_email_from_name:
 			self.email = self.name
 			self.validate_email_type(self.name)
 

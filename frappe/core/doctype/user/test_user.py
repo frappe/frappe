@@ -34,7 +34,16 @@ from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils import toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-from frappe.utils import add_to_date, get_url, today
+from frappe.utils import (
+	add_to_date,
+	extract_email_id,
+	get_email_addresses,
+	get_mail_sender,
+	get_url,
+	get_user_by_email,
+	get_user_display_id,
+	today,
+)
 from frappe.www.login import sanitize_redirect
 
 user_module = frappe.core.doctype.user.user
@@ -957,15 +966,14 @@ class TestUser(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc(doctype="User", email="admin@frappe.invalid", first_name="Reserved").insert()
 
-		with test_user(roles=[]) as user:
-			frappe.db.set_value(
-				"User", user.name, "email", f"{frappe.generate_hash(length=8)}@frappe.invalid"
-			)
+		with test_user(roles=[], generated_id=True) as user:
+			frappe.db.set_value("User", user.name, "email", f"{user.name}@frappe.invalid")
 			user = frappe.get_doc("User", user.name)
+			user.flags.skip_email_from_name = True
 			user.first_name = "Renamed"
 			user.save()
 
-			user.email = f"{frappe.generate_hash(length=8)}@frappe.invalid"
+			user.email = f"{user.name}-new@frappe.invalid"
 			with self.assertRaises(frappe.ValidationError):
 				user.save()
 
@@ -1047,32 +1055,27 @@ class TestImpersonation(FrappeAPITestCase):
 
 class TestUserEmailHelpers(IntegrationTestCase):
 	def test_get_user_display_id(self):
-		from frappe.utils import get_user_display_id
-
-		with test_user(roles=[]) as user:
+		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(get_user_display_id(user.name), user.email)
-			with self.set_user(user.name):
-				self.assertEqual(get_user_display_id(), user.email)
 
 		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
 		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		with self.set_user("Guest"):
+			self.assertEqual(get_user_display_id(), "Guest")
 
 	def test_get_email_addresses(self):
-		from frappe.utils import get_email_addresses
-
-		with test_user(roles=[]) as user:
+		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(
-				get_email_addresses([user.name, "Guest", "_Test Missing User", None]), {user.email}
+				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
 
-		with test_user(roles=[], enabled=0) as user:
+		with test_user(roles=[], generated_id=True, enabled=0) as user:
 			self.assertEqual(get_email_addresses([user.name]), set())
 			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
 
 	def test_get_user_by_email(self):
-		from frappe.utils import get_user_by_email
-
-		with test_user(roles=[]) as user:
+		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
 
 		self.assertIsNone(get_user_by_email(None))
@@ -1081,21 +1084,38 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
 
 	def test_get_mail_sender(self):
-		from frappe.utils import extract_email_id, get_mail_sender
-
 		self.assertEqual(get_mail_sender("Administrator"), "Administrator")
 		self.assertEqual(get_mail_sender("Guest"), "Guest")
 
-		with test_user(roles=[]) as user:
+		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
 			with self.set_user(user.name):
 				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
 
+	def test_get_system_managers(self):
+		from frappe.email import get_system_managers as get_system_manager_emails
+		from frappe.utils.user import get_system_managers
+
+		with test_user(roles=["System Manager"], generated_id=True) as user:
+			self.assertIn(user.email, get_system_manager_emails())
+			self.assertTrue(any(user.email in manager for manager in get_system_managers()))
+
 
 @contextmanager
 def test_user(
-	*, first_name: str | None = None, email: str | None = None, roles: list[str], commit=False, **kwargs
+	*,
+	first_name: str | None = None,
+	email: str | None = None,
+	roles: list[str],
+	commit=False,
+	generated_id=False,
+	**kwargs,
 ):
+	"""Create a user for the duration of the test.
+
+	`generated_id` gives the user a random ID instead of their email. Saving a freshly loaded copy
+	of such a user fails: validation copies the ID into the email.
+	"""
 	try:
 		first_name = first_name or frappe.generate_hash()
 		email = email or (first_name + "@example.com")
@@ -1107,7 +1127,8 @@ def test_user(
 			**kwargs,
 		)
 		user.append_roles(*roles)
-		user.insert()
+		user.flags.skip_email_from_name = generated_id
+		user.insert(set_name=frappe.generate_hash(length=10) if generated_id else None)
 		yield user
 		commit and frappe.db.commit()
 	finally:
