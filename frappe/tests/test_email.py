@@ -588,6 +588,16 @@ class TestEmail(IntegrationTestCase):
 		# Cleanup
 		frappe.db.delete("User", {"email": target_user})
 
+	def test_invalid_domain_recipients_are_dropped(self):
+		email_queue = QueueBuilder(
+			recipients=["test1@example.com", "Admin <admin@frappe.invalid>"],
+			sender="admin@example.com",
+			subject="Testing Email Queue",
+			message="This is mail is queued!",
+		).process()
+
+		self.assertEqual([r.recipient for r in email_queue.recipients], ["test1@example.com"])
+
 
 class TestVerifiedRequests(IntegrationTestCase):
 	def test_round_trip(self):

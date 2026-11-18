@@ -950,6 +950,28 @@ class TestUser(IntegrationTestCase):
 				with self.assertRaises(frappe.PermissionError):
 					bulk_remove_roles([target.name], ["_Test Role 4"])
 
+	def test_users_cant_take_invalid_domain_emails(self):
+		toggle_test_mode(False)
+		self.addCleanup(toggle_test_mode, True)
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(doctype="User", email="admin@frappe.invalid", first_name="Reserved").insert()
+
+		with test_user(roles=[]) as user:
+			frappe.db.set_value(
+				"User", user.name, "email", f"{frappe.generate_hash(length=8)}@frappe.invalid"
+			)
+			user = frappe.get_doc("User", user.name)
+			user.first_name = "Renamed"
+			user.save()
+
+			user.email = f"{frappe.generate_hash(length=8)}@frappe.invalid"
+			with self.assertRaises(frappe.ValidationError):
+				user.save()
+
+		with test_user(roles=[]) as user, self.assertRaises(frappe.ValidationError):
+			frappe.rename_doc("User", user.name, f"{user.name}.invalid")
+
 
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
