@@ -11,7 +11,7 @@ import frappe.defaults
 from frappe import _
 from frappe.permissions import ALL_USER_ROLE
 from frappe.sessions import clear_sessions
-from frappe.utils import cint, get_datetime, get_url, time_diff_in_seconds
+from frappe.utils import cint, get_datetime, get_url, get_user_display_id, time_diff_in_seconds
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
 
@@ -228,7 +228,7 @@ def process_2fa_for_email(user, token, otp_secret, otp_issuer, method="Email"):
 	prompt = ""
 	if method == "OTP App" and not get_default(user + "_otplogin"):
 		"""Sending one-time email for OTP App"""
-		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(user, issuer_name=otp_issuer)
+		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(get_user_display_id(user), issuer_name=otp_issuer)
 		qrcode_link = get_link_for_qrcode(user, totp_uri)
 		message = get_email_body_for_qr_code({"qrcode_link": qrcode_link})
 		subject = get_email_subject_for_qr_code({"qrcode_link": qrcode_link})
