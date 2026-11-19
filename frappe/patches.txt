@@ -326,3 +326,4 @@ frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
 frappe.patches.v17_0.clear_factory_user_time_zone
 frappe.patches.v16_0.delete_studio_settings_values
 frappe.patches.v17_0.strip_display_names_from_email_unsubscribe
+frappe.patches.v16_0.unsubscribe_placeholder_emails
