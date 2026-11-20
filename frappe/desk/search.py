@@ -62,7 +62,7 @@ class LinkSearchResults(TypedDict):
 
 
 # this is called by the Link Field
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 @http_cache(max_age=60, stale_while_revalidate=5 * 60)
 def search_link(
 	doctype: str,
@@ -746,7 +746,7 @@ def _normalize_awesomebar_result(item) -> dict | None:
 	return result
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_link_title(doctype: str, docname: str | int):
 	meta = frappe.get_meta(doctype)
 
