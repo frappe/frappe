@@ -1,5 +1,5 @@
 import { defineStore } from "pinia"
-import { markRaw, reactive, shallowReactive, type Component } from "vue"
+import { inject, markRaw, onScopeDispose, reactive, shallowReactive, type App, type Component } from "vue"
 import { call } from "frappe-ui"
 import Block from "@/runtime/utils/block"
 import type { StudioComponent, StudioComponentInput } from "@/runtime/types/Studio/StudioComponent"
@@ -19,6 +19,7 @@ import { isObjectEmpty } from "@/runtime/utils/helpers"
 import { getBlockInstance, getBlockObjectCopy } from "@/runtime/utils/serializer"
 
 const useComponentStore = defineStore("componentStore", () => {
+	const vueApp = inject<App | undefined>("vueApp", undefined)
 	const componentMap = reactive<Map<string, Block>>(new Map())
 	const componentDocMap = reactive<Map<string, StudioComponent>>(new Map())
 	const fetchingComponent = reactive<Set<string>>(new Set())
@@ -31,10 +32,12 @@ const useComponentStore = defineStore("componentStore", () => {
 	const componentScriptErrors = reactive<Map<string, string>>(new Map())
 	const latestScriptLoads = new Map<string, number>()
 
-	onComponentScriptHotUpdate((componentId, module) => {
-		const componentDoc = componentDocMap.get(componentId)
-		if (componentDoc) loadComponentScript(componentDoc, async () => module)
-	})
+	onScopeDispose(
+		onComponentScriptHotUpdate((componentId, module) => {
+			const componentDoc = componentDocMap.get(componentId)
+			if (componentDoc) loadComponentScript(componentDoc, async () => module)
+		}),
+	)
 
 	// A block names a component by its id. The app decides which component that id means:
 	// its own component, or else the global one.
@@ -134,7 +137,12 @@ const useComponentStore = defineStore("componentStore", () => {
 		missingComponents.delete(componentDoc.component_id)
 		componentDocMap.set(componentDoc.component_id, componentDoc)
 		if (componentDoc.block) {
-			componentMap.set(componentDoc.component_id, markRaw(getBlockInstance(componentDoc.block)))
+			// a fetch resolves after other mounts may have run, so build in this app's context
+			const createBlock = () => getBlockInstance(componentDoc.block)
+			componentMap.set(
+				componentDoc.component_id,
+				markRaw(vueApp ? vueApp.runWithContext(createBlock) : createBlock()),
+			)
 		}
 		return loadComponentScript(componentDoc)
 	}
