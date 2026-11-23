@@ -3,7 +3,7 @@ import "@/runtime/index.css"
 import { createApp } from "vue"
 import { createPinia } from "pinia"
 import "@/runtime/setupFrappeUIResource"
-import { createAppRouter, type RouterConfig } from "@/runtime/router/app_router"
+import { createAppRouter, getWindowApp, type RouterConfig } from "@/runtime/router/app_router"
 import ErrorPage from "@/runtime/pages/ErrorPage.vue"
 import AppRenderer from "@/runtime/AppRenderer.vue"
 import { resourcesPlugin } from "frappe-ui"
@@ -57,7 +57,7 @@ async function prepareApp(): Promise<RouterConfig | undefined> {
 }
 
 prepareApp()
-	.then((routerConfig) => createAppRouter(routerConfig))
+	.then((routerConfig) => createAppRouter(routerConfig, getWindowApp()))
 	.then((router) => app.use(router).mount("#app"))
 	.catch((error) => {
 		console.error(error)
