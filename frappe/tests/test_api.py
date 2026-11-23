@@ -128,15 +128,12 @@ class FrappeAPITestCase(IntegrationTestCase):
 		from frappe.utils import set_request
 
 		# the fake request's "localhost" host changes what get_url() returns, restore afterwards
-		original_request = getattr(frappe.local, "request", None)
-		set_request(path="/")
-		try:
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as("Administrator")
 			return frappe.session.sid
-		finally:
-			frappe.local.request = original_request
 
 	def get(self, path: str, params: dict | None = None, **kwargs) -> TestResponse:
 		return make_request(target=self.TEST_CLIENT.get, args=(path,), kwargs={"json": params, **kwargs})
@@ -910,16 +907,8 @@ def test(
 @whitelist_for_tests(allow_guest=True)
 def test_array(data: typing.Any):
 	return data
-<<<<<<< HEAD
-=======
-
-
-@whitelist_for_tests()
-def test_unserializable_response():
-	frappe.response["value"] = 2**70
 
 
 @whitelist_for_tests()
 def create_todo_for_testing(description: str):
 	return frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
->>>>>>> 70760a5 (feat: support QUERY HTTP method (RFC 10008))
