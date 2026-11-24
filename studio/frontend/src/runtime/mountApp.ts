@@ -12,6 +12,7 @@ import type { Socket } from "socket.io-client"
 export type InstallOptions = {
 	setup?: (vueApp: App) => void
 	socket?: Socket | null
+	boot?: Record<string, unknown>
 }
 
 export type MountOptions = InstallOptions & {
@@ -19,13 +20,14 @@ export type MountOptions = InstallOptions & {
 	prepare?: (vueApp: App) => Promise<RouterConfig | undefined>
 }
 
-export function installApp(vueApp: App, { setup, socket: suppliedSocket }: InstallOptions): () => void {
+export function installApp(vueApp: App, { setup, socket: suppliedSocket, boot }: InstallOptions): () => void {
 	const socket = suppliedSocket === undefined ? initSocket() : suppliedSocket
 	const pinia = createPinia()
 	vueApp.use(pinia)
 	vueApp.provide("vueApp", vueApp)
 	vueApp.use(resourcesPlugin)
 	vueApp.provide("socket", socket)
+	vueApp.provide("boot", boot)
 	setup?.(vueApp)
 	vueApp.provide("appComponents", vueApp._context.components)
 	return () => {

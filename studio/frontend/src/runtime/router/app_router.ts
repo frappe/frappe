@@ -32,6 +32,7 @@ export type RendererApp = {
 	home?: string | null
 	isGuest?: boolean
 	history?: RouterHistory
+	boot?: Record<string, unknown>
 }
 
 declare global {

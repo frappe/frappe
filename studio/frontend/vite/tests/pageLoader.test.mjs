@@ -35,9 +35,9 @@ async function loadRuntime() {
 			import { currentRouter } from "test-state"
 			export default () => currentRouter.componentStore
 		`,
-		"@/runtime/pages/pageScope": `export function createPageScope(route, router, components, socket) {
+		"@/runtime/pages/pageScope": `export function createPageScope(route, router, components, socket, boot) {
 			return {
-				components, socket, tornDown: false,
+				components, socket, boot, tornDown: false,
 				setPageVariables: async () => {}, setPageResources: async () => {}, loadPageScript: async () => {},
 				teardownPage() { this.tornDown = true },
 			}
@@ -68,7 +68,7 @@ async function loadRuntime() {
 
 function makeRouter(name, runtime) {
 	const router = {
-		provides: { appComponents: { Button: { name } }, socket: { name } },
+		provides: { appComponents: { Button: { name } }, socket: { name }, boot: { name } },
 		currentRoute: { value: { fullPath: "/board" } },
 		componentStore: {
 			app: null,
@@ -109,6 +109,7 @@ test("concurrent routers retain their own loaded pages and app context", async (
 	assert.equal(loadedA.page.name, "a-board")
 	assert.equal(loadedA.scope.components, a.provides.appComponents)
 	assert.equal(loadedA.scope.socket, a.provides.socket)
+	assert.equal(loadedA.scope.boot, a.provides.boot)
 	assert.equal(a.componentStore.app, "a")
 	runtime.discardPage(a, route("a"), new Error("cancelled"))
 	runtime.selectRouter(b)
@@ -116,6 +117,7 @@ test("concurrent routers retain their own loaded pages and app context", async (
 	assert.equal(loadedB.page.name, "b-board")
 	assert.equal(loadedB.scope.components, b.provides.appComponents)
 	assert.equal(loadedB.scope.socket, b.provides.socket)
+	assert.equal(loadedB.scope.boot, b.provides.boot)
 	assert.equal(loadedB.scope.tornDown, false)
 	assert.equal(b.componentStore.app, "b")
 	delete globalThis.window

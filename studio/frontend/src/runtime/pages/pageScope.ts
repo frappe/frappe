@@ -33,6 +33,8 @@ export function createPageScope(
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
 	registeredComponents: Record<string, any> = {},
 	socket: Socket | null = null,
+	// an island's boot data; a full page and the editor fall back to the global `boot`
+	boot?: Record<string, unknown>,
 ) {
 	const resources = ref<Record<string, Resource>>({})
 	const variables = ref<Record<string, any>>({})
@@ -466,6 +468,9 @@ export function createPageScope(
 	// SCRIPT CONTEXTS
 	const contextValues = {
 		socket,
+		get boot() {
+			return boot ?? window.boot
+		},
 		get route() {
 			return unref(routeObject.value)
 		},
@@ -497,6 +502,7 @@ export function createPageScope(
 			...pageScriptBindings.value,
 			...globalUtils,
 			socket,
+			boot: boot ?? window.boot,
 			route: currentRoute,
 			router: routerObject.value,
 		}

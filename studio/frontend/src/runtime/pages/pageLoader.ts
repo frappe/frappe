@@ -29,6 +29,7 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	const vueApp = inject<App | undefined>("vueApp", undefined)
 	const registeredComponents = inject("appComponents", {})
 	const socket = inject("socket", null)
+	const boot = inject<Record<string, unknown> | undefined>("boot", undefined)
 	const componentStore = useComponentStore()
 	const appName = (to.meta.appName as string | undefined) ?? window.app_name
 	const page = await fetchAppPage(appName, pageName, Boolean(window.is_preview))
@@ -36,7 +37,7 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	if (!page) return redirectToNotFound(router, to)
 
 	const pageRoute = shallowRef(to)
-	const scope = createPageScope(pageRoute, shallowRef(router), registeredComponents, socket)
+	const scope = createPageScope(pageRoute, shallowRef(router), registeredComponents, socket, boot)
 	try {
 		await scope.setPageVariables(page, page.variables)
 		await scope.setPageResources(page, false, page.resources)
