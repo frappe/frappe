@@ -18,9 +18,11 @@ from frappe.studio.build import (
 )
 from frappe.studio.doctype.studio_app.studio_app import StudioApp, get_desktop_apps
 from frappe.studio.files import read_db_file, write_db_file
+from frappe.studio.islands import get_island_assets
 from frappe.studio.utils import get_exported_app_name
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_files_path, set_request
+from frappe.utils.island import get_ui_islands
 from frappe.website.serve import get_response
 
 
@@ -110,6 +112,72 @@ class TestStudioApp(FrappeTestCase):
 			island_app = get_island_app(app.name)
 			self.assertEqual(island_app["name"], app.name)
 			self.assertEqual([item["name"] for item in island_app["pages"]], [page.name])
+
+	def test_a_built_app_with_published_pages_is_an_island(self):
+		app = make_studio_app(app_title="Built Island", app_name="built-island")
+		make_studio_page(app.name, page_title="Board", route="/board")
+		write_build_manifest(
+			app,
+			{
+				"../../../.temp-app-renderers/island-built-island.js": {
+					"file": "assets/studioIsland-1.js",
+					"isEntry": True,
+				},
+				"style.css": {"file": "assets/style-1.css"},
+			},
+		)
+		self.addCleanup(shutil.rmtree, app.get_build_path(), True)
+
+		assets = get_island_assets()
+
+		self.assertEqual(
+			assets["frappe.studio.built-island.island.js"],
+			"/files/app_builds/built-island/assets/studioIsland-1.js",
+		)
+		self.assertEqual(
+			assets["frappe.studio.built-island.island.css"],
+			"/files/app_builds/built-island/assets/style-1.host.css",
+		)
+		self.assertIn("frappe.studio.built-island", get_ui_islands())
+
+	def test_a_renderer_only_build_is_not_an_island_and_logs_no_error(self):
+		app = make_studio_app(app_title="Renderer Only", app_name="renderer-only")
+		make_studio_page(app.name, page_title="Board", route="/board")
+		write_build_manifest(
+			app,
+			{"renderer-renderer-only.js": {"file": "assets/renderer.js", "isEntry": True}},
+		)
+		self.addCleanup(shutil.rmtree, app.get_build_path(), True)
+		errors = len(frappe.get_all("Error Log", pluck="name"))
+
+		self.assertIsNone(app.get_assets_from_manifest("island"))
+		self.assertNotIn("frappe.studio.renderer-only.island.js", get_island_assets())
+		self.assertEqual(len(frappe.get_all("Error Log", pluck="name")), errors)
+
+	def test_a_published_page_without_an_app_breaks_no_island(self):
+		app = make_studio_app(app_title="Orphan Pages", app_name="orphan-pages")
+		no_app = make_studio_page(app.name, page_title="No App", route="/no-app")
+		gone_app = make_studio_page(app.name, page_title="Gone App", route="/gone-app")
+		no_app.db_set("studio_app", None)
+		gone_app.db_set("studio_app", "no-such-studio-app")
+
+		self.assertNotIn("frappe.studio.no-such-studio-app.island.js", get_island_assets())
+
+	def test_an_app_without_published_pages_is_not_an_island(self):
+		app = make_studio_app(app_title="Unpublished Island", app_name="unpublished-island")
+		make_studio_page(app.name, page_title="Board", route="/board", published=0)
+		write_build_manifest(
+			app,
+			{
+				"../../../.temp-app-renderers/island-unpublished-island.js": {
+					"file": "assets/studioIsland-1.js",
+					"isEntry": True,
+				}
+			},
+		)
+		self.addCleanup(shutil.rmtree, app.get_build_path(), True)
+
+		self.assertNotIn("frappe.studio.unpublished-island.island.js", get_island_assets())
 
 	def test_app_favicon(self):
 		app = make_studio_app(app_title="Favicon App", app_name="favicon-app")
@@ -915,6 +983,11 @@ def make_studio_app(**kwargs):
 		app.route = kwargs.get("route")
 	app.insert()
 	return app
+
+
+def write_build_manifest(app, manifest):
+	build_path = app.get_build_path()
+	write_file(os.path.join(build_path, ".vite", "manifest.json"), json.dumps(manifest))
 
 
 def make_studio_page(studio_app, **kwargs):
