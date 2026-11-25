@@ -13,7 +13,7 @@
 				<div class="text-center file-upload-hint">
 					{{ __("Drag and drop files here or upload from") }}
 				</div>
-				<div class="mt-3 text-center">
+				<div class="mt-3 text-center file-upload-sources">
 					<button class="btn btn-file-upload" @click="browse_files">
 						<svg
 							width="30"
@@ -858,9 +858,32 @@ defineExpose({
 }
 
 .es-bottom-sheet .file-upload-area {
+	display: block;
 	min-height: 0;
 	border: none;
 	background-color: transparent;
+}
+
+.es-bottom-sheet .file-upload-sources {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: calc(var(--spacing) * 2);
+	margin-top: 0;
+}
+
+.es-bottom-sheet .btn-file-upload {
+	min-height: calc(var(--spacing) * 18);
+	padding: var(--spacing);
+	border-radius: var(--radius);
+	background-color: var(--surface-gray-2);
+}
+
+.es-bottom-sheet .btn-file-upload:active {
+	background-color: var(--surface-gray-3);
+}
+
+.es-bottom-sheet .btn-file-upload circle {
+	fill: transparent;
 }
 
 .es-bottom-sheet .file-upload-hint {
