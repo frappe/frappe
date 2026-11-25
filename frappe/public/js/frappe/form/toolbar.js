@@ -1086,17 +1086,29 @@ frappe.ui.form.Toolbar = class Toolbar {
 			const close_on_wide = () => {
 				if (!window.matchMedia("(max-width: 992px)").matches) sheet.close();
 			};
+			// the title row stays put above the sections, which scroll
+			const title_row = sidebar.children(".sidebar-meta-details");
 			const sheet = new frappe.ui.BottomSheet({
+				header: $('<div class="form-sidebar"></div>').append(title_row),
 				content: sidebar.removeClass("hidden-xs hidden-sm").get(0),
 				snap_points: ["half", "full"],
+				show_close: true,
 				on_close: () => {
 					$(window).off("resize", close_on_wide);
 					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
 					this.page.close_sidebar = null;
 					// moved back once the sheet is gone: now, it would slide out empty
-					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
+					setTimeout(() => {
+						title_row.off("pointerdown.sidebar_sheet");
+						title_row.insertAfter(sidebar.children(".sidebar-image-section"));
+						sidebar.addClass("hidden-xs hidden-sm").appendTo(home);
+					}, 250);
 				},
 			});
+			// the like icon is a span: a press that started a drag would lose its click
+			title_row.on("pointerdown.sidebar_sheet", ".form-stats-likes", (e) =>
+				e.stopPropagation()
+			);
 			// a dialog opened from the sidebar goes over the page, not over the sheet
 			$(document).on("frappe.ui.Dialog:shown.sidebar_sheet", () => sheet.close());
 			$(window).on("resize", close_on_wide);
