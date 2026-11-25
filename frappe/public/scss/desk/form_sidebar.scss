@@ -787,3 +787,27 @@ body[data-route^="Form"] .attachment-preview {
 .es-bottom-sheet__header .form-sidebar .sidebar-section {
 	padding: 0;
 }
+
+// finger-size rows and buttons in the narrow-screen sheet
+.es-bottom-sheet .form-sidebar {
+	.form-sidebar-items,
+	.dialog-assignment-row,
+	.attachment-row .data-pill {
+		min-height: calc(var(--spacing) * 10);
+	}
+
+	.form-tag {
+		min-height: calc(var(--spacing) * 8);
+	}
+
+	.es-button,
+	.form-tag .es-badge__affix {
+		position: relative;
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: calc(var(--spacing) * -1.5);
+		}
+	}
+}
