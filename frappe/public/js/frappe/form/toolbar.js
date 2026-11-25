@@ -1101,7 +1101,6 @@ frappe.ui.form.Toolbar = class Toolbar {
 				on_close: () => {
 					$(window).off("resize", close_on_wide);
 					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
-					this.page.close_sidebar = null;
 					this.page.sidebar_sheet = null;
 					// moved back once the sheet is gone: now, it would slide out empty
 					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
@@ -1113,7 +1112,6 @@ frappe.ui.form.Toolbar = class Toolbar {
 				() => sheet.steps.length < 2 && sheet.close()
 			);
 			$(window).on("resize", close_on_wide);
-			this.page.close_sidebar = () => sheet.close();
 			this.page.sidebar_sheet = sheet;
 			sheet.open();
 		});
