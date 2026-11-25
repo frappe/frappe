@@ -10,7 +10,7 @@
 			v-show="files.length === 0 && !show_file_browser && !show_web_link"
 		>
 			<div v-if="!is_dragging">
-				<div class="text-center">
+				<div class="text-center file-upload-hint">
 					{{ __("Drag and drop files here or upload from") }}
 				</div>
 				<div class="mt-3 text-center">
@@ -855,6 +855,16 @@ defineExpose({
 	border-radius: var(--radius);
 	cursor: pointer;
 	background-color: var(--bg-color);
+}
+
+.es-bottom-sheet .file-upload-area {
+	min-height: 0;
+	border: none;
+	background-color: transparent;
+}
+
+.es-bottom-sheet .file-upload-hint {
+	display: none;
 }
 
 .btn-file-upload {
