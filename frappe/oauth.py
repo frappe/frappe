@@ -29,11 +29,15 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
 		# the client previously registered this EXACT redirect uri.
 
+<<<<<<< HEAD
 		redirect_uris = (
 			cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris"))
 			.strip()
 			.split(get_url_delimiter())
 		)
+=======
+		redirect_uris = cstr(frappe.get_cached_value("OAuth Client", client_id, "redirect_uris")).split()
+>>>>>>> 802b9d9 (fix(oauth): accept every redirect URI of a client registered with several)
 
 		if redirect_uri in redirect_uris:
 			return True
