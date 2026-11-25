@@ -1091,14 +1091,14 @@ frappe.ui.form.Toolbar = class Toolbar {
 				snap_points: ["half", "full"],
 				on_close: () => {
 					$(window).off("resize", close_on_wide);
-					sidebar.off("click.sidebar_sheet");
+					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
 					this.page.close_sidebar = null;
 					// moved back once the sheet is gone: now, it would slide out empty
 					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
 				},
 			});
-			// a button here opens a dialog; the sheet makes way for it
-			sidebar.on("click.sidebar_sheet", "button:not(.dropdown-toggle)", () => sheet.close());
+			// a dialog opened from the sidebar goes over the page, not over the sheet
+			$(document).on("frappe.ui.Dialog:shown.sidebar_sheet", () => sheet.close());
 			$(window).on("resize", close_on_wide);
 			this.page.close_sidebar = () => sheet.close();
 			sheet.open();
