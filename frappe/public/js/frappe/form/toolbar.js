@@ -1072,37 +1072,38 @@ frappe.ui.form.Toolbar = class Toolbar {
 
 	setup_sidebar_toggle(sidebar_wrapper) {
 		if (frappe.utils.is_xs() || frappe.utils.is_sm()) {
-			this.setup_overlay_sidebar(sidebar_wrapper);
+			this.open_sidebar_sheet();
 		} else {
 			sidebar_wrapper.toggle();
 		}
 		$(document.body).trigger("toggleSidebar");
 	}
 
-	setup_overlay_sidebar(sidebar_wrapper) {
-		sidebar_wrapper.find(".close-sidebar").remove();
-		sidebar_wrapper.css("display", "");
-		let overlay_sidebar = sidebar_wrapper.find(".overlay-sidebar").addClass("opened");
-		$('<div class="close-sidebar">').hide().appendTo(sidebar_wrapper).fadeIn();
-		let scroll_container = $("html").css("overflow-y", "hidden");
-		const close_on_wide = () => {
-			if (!window.matchMedia("(max-width: 992px)").matches) this.close_sidebar();
-		};
-
-		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
-		$(window).on("resize", close_on_wide);
-
-		this.close_sidebar = () => {
-			$(window).off("resize", close_on_wide);
-			scroll_container.css("overflow-y", "");
-			sidebar_wrapper.find("div.close-sidebar").fadeOut(() => {
-				overlay_sidebar
-					.removeClass("opened")
-					.find(".dropdown-toggle")
-					.removeClass("text-muted");
+	open_sidebar_sheet() {
+		frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]).then(() => {
+			const sidebar = this.frm.sidebar.sidebar;
+			const home = sidebar.parent();
+			const close_on_wide = () => {
+				if (!window.matchMedia("(max-width: 992px)").matches) sheet.close();
+			};
+			const sheet = new frappe.ui.BottomSheet({
+				content: sidebar.removeClass("hidden-xs hidden-sm").get(0),
+				snap_points: ["half", "full"],
+				on_close: () => {
+					$(window).off("resize", close_on_wide);
+					sidebar.off("click.sidebar_sheet");
+					this.page.close_sidebar = null;
+					// moved back once the sheet is gone: now, it would slide out empty
+					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
+				},
 			});
-		};
+			// a button here opens a dialog; the sheet makes way for it
+			sidebar.on("click.sidebar_sheet", "button:not(.dropdown-toggle)", () => sheet.close());
+			$(window).on("resize", close_on_wide);
+			this.page.close_sidebar = () => sheet.close();
+			sheet.open();
+			sheet.panel.setAttribute("aria-label", __("Sidebar"));
+		});
 	}
 
 	follow() {

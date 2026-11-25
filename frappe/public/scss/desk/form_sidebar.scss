@@ -366,49 +366,6 @@ body[data-route^="Form"] {
 		}
 	}
 
-	.overlay-sidebar {
-		@media (max-width: 992px) {
-			margin-top: 0 !important;
-			position: fixed;
-			background: var(--fg-color);
-			top: 0;
-			left: 0;
-			transform: translateX(-110%);
-			z-index: 1300;
-			box-shadow: var(--shadow-base);
-			height: 100%;
-			width: 40%;
-			display: block !important;
-			transition: transform 200ms ease-in-out;
-
-			&.opened {
-				transform: translateX(0);
-				overflow-y: auto;
-			}
-
-			.divider {
-				height: 1px;
-				background-color: var(--border-color);
-				opacity: 0.7;
-			}
-		}
-
-		@media (max-width: 768px) {
-			width: 60%;
-		}
-	}
-
-	div.close-sidebar {
-		position: fixed;
-		top: 0;
-		right: 0;
-		opacity: 0.3;
-		background: #000;
-		z-index: 1100;
-		height: 100%;
-		width: 100%;
-	}
-
 	.module-sidebar-nav {
 		margin-top: 15px;
 
@@ -822,7 +779,7 @@ body[data-route^="Form"] .attachment-preview {
 	margin-bottom: 10px;
 }
 
-// menus open on the body, under the narrow-screen sidebar (1300)
-body:has(.overlay-sidebar.opened) .es-menu {
-	z-index: 1301;
+// in the narrow-screen sheet, which pads its body already
+.es-bottom-sheet__body .form-sidebar .sidebar-section {
+	padding-inline: 0;
 }
