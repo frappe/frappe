@@ -779,9 +779,34 @@ body[data-route^="Form"] .attachment-preview {
 	margin-bottom: 10px;
 }
 
+.form-sidebar .sidebar-empty {
+	display: none;
+	padding-bottom: var(--padding-sm);
+	color: var(--text-light);
+	@include get_textstyle("sm", "regular");
+}
+
 // in the narrow-screen sheet, which pads its body already
-.es-bottom-sheet__body .form-sidebar .sidebar-section {
-	padding-inline: 0;
+.es-bottom-sheet__body .form-sidebar {
+	.sidebar-section {
+		padding: calc(var(--spacing) * 2) 0;
+		border-bottom: 1px solid var(--outline-gray-1);
+
+		&:last-child {
+			border-bottom: none;
+		}
+	}
+
+	.assignments:not(:has(.dialog-assignment-row)) + .sidebar-empty,
+	.form-attachments:not(:has(.attachment-row)) .sidebar-empty,
+	.form-tags:not(:has(.form-tag-row)) .sidebar-empty,
+	.shares:not(:has(.es-avatar)) + .sidebar-empty {
+		display: block;
+	}
+}
+
+.es-bottom-sheet__header:has(.form-sidebar) {
+	border-bottom: 1px solid var(--outline-gray-1);
 }
 
 .es-bottom-sheet__header .form-sidebar .sidebar-section {
