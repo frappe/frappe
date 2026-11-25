@@ -1090,10 +1090,11 @@ frappe.ui.form.Toolbar = class Toolbar {
 			const close_on_wide = () => {
 				if (!window.matchMedia("(max-width: 992px)").matches) sheet.close();
 			};
-			// the title row stays put above the sections, which scroll
-			const title_row = sidebar.children(".sidebar-meta-details");
+			const title = frappe.utils.html2text(this.frm.get_title());
 			const sheet = new frappe.ui.BottomSheet({
-				header: $('<div class="form-sidebar"></div>').append(title_row),
+				title: __(title),
+				subtitle: title !== this.frm.doc.name ? this.frm.doc.name : "",
+				header: () => this.sidebar_sheet_actions(),
 				content: sidebar.removeClass("hidden-xs hidden-sm").get(0),
 				snap_points: ["half", "full"],
 				show_close: true,
@@ -1102,24 +1103,60 @@ frappe.ui.form.Toolbar = class Toolbar {
 					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
 					this.page.close_sidebar = null;
 					// moved back once the sheet is gone: now, it would slide out empty
-					setTimeout(() => {
-						title_row.off("pointerdown.sidebar_sheet");
-						title_row.insertAfter(sidebar.children(".sidebar-image-section"));
-						sidebar.addClass("hidden-xs hidden-sm").appendTo(home);
-					}, 250);
+					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
 				},
 			});
-			// the like icon is a span: a press that started a drag would lose its click
-			title_row.on("pointerdown.sidebar_sheet", ".form-stats-likes", (e) =>
-				e.stopPropagation()
-			);
 			// a dialog opened from the sidebar goes over the page, not over the sheet
 			$(document).on("frappe.ui.Dialog:shown.sidebar_sheet", () => sheet.close());
 			$(window).on("resize", close_on_wide);
 			this.page.close_sidebar = () => sheet.close();
 			sheet.open();
-			sheet.panel.setAttribute("aria-label", __("Sidebar"));
 		});
+	}
+
+	sidebar_sheet_actions() {
+		const sidebar = this.frm.sidebar;
+		const action = (label, icon, onclick) =>
+			frappe.ui.button({ label, icon, size: "md", onclick });
+		const actions = $('<div class="sidebar-sheet-actions"></div>');
+
+		if (frappe.model.can_print_doc(this.frm)) {
+			actions.append(action(__("Print"), "printer", () => this.frm.print_doc()));
+			if (this.frm.get_perm(0, "write")) {
+				actions.append(action(__("Attach PDF"), "file-plus", () => this.attach_pdf()));
+			}
+		}
+
+		const like = action("", "heart", () => {
+			frappe.ui.toggle_like(
+				sidebar.like_wrapper,
+				this.frm.doctype,
+				this.frm.doc.name,
+				() => {
+					sidebar.refresh_like();
+					show_like();
+				}
+			);
+		});
+		const show_like = () => {
+			const liked = frappe.ui.is_liked(this.frm.doc);
+			frappe.ui.button.dress(like, {
+				label: liked ? __("Liked") : __("Like"),
+				icon: "heart",
+			});
+			like.attr("aria-pressed", liked);
+		};
+		show_like();
+		actions.append(like);
+
+		if (this.is_title_editable() || this.can_rename()) {
+			actions.append(
+				action(__("Rename"), "square-pen", () =>
+					sidebar.sidebar.find(".form-title-edit button").trigger("click")
+				)
+			);
+		}
+		return actions;
 	}
 
 	follow() {

@@ -805,12 +805,36 @@ body[data-route^="Form"] .attachment-preview {
 	}
 }
 
-.es-bottom-sheet__header:has(.form-sidebar) {
+// the sheet has the title and these actions in its own header
+.es-bottom-sheet__body .form-sidebar {
+	.sidebar-meta-details,
+	.form-stats-likes {
+		display: none;
+	}
+}
+
+.es-bottom-sheet__subheader:has(.sidebar-sheet-actions) {
+	padding-bottom: calc(var(--spacing) * 3);
 	border-bottom: 1px solid var(--outline-gray-1);
 }
 
-.es-bottom-sheet__header .form-sidebar .sidebar-section {
-	padding: 0;
+.sidebar-sheet-actions {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
+	gap: calc(var(--spacing) * 2);
+
+	.es-button {
+		--es-bt-h: calc(var(--spacing) * 14);
+		flex-direction: column;
+		gap: var(--spacing);
+		padding-inline: var(--spacing);
+		font-size: var(--text-xs);
+
+		&[aria-pressed="true"] .icon {
+			fill: currentColor;
+		}
+	}
 }
 
 // finger-size rows and buttons in the narrow-screen sheet
