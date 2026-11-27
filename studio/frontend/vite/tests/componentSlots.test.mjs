@@ -74,3 +74,16 @@ test("a slots type with no fixed keys leaves the template's slots", () => {
 
 	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
 })
+
+test("a slot tag in a comment is not a slot", () => {
+	const slots = loadSlots({
+		"Card.vue": `
+			<template>
+				<!-- an unconditional <slot> leaves a node here -->
+				<slot name="footer" />
+			</template>
+		`,
+	})
+
+	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
+})

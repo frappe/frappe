@@ -8,7 +8,10 @@
 export function parseSlotsFromTemplate(template) {
 	const slots = new Map()
 
-	for (const [, attributes] of template.matchAll(/<slot\b([^>]*)>/gi)) {
+	// a comment can name a slot tag without drawing one
+	const markup = template.replace(/<!--[\s\S]*?-->/g, "")
+
+	for (const [, attributes] of markup.matchAll(/<slot\b([^>]*)>/gi)) {
 		// `<slot :name="…">` is a dynamic forwarder (e.g. Link → Combobox), not a real
 		// default slot — skip it rather than misreading the missing static name as "default"
 		if (/:name\s*=/i.test(attributes)) continue
