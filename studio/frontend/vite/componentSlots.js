@@ -1,10 +1,10 @@
 import fs from "fs"
-import ts from "typescript"
-import { babelParse, parse, registerTS, resolveTypeElements, walk } from "vue/compiler-sfc"
+import { babelParse, parse, resolveTypeElements, walk } from "vue/compiler-sfc"
 import { parseSlotsFromTemplate } from "../src/utils/slotParser.js"
 
 const QUERY = "?slots"
 const PREFIX = "\0slots:"
+const DECLARES_SLOTS = /defineSlots|SlotsType/
 
 /**
  * `import slots from "./Button.vue?slots"` gives the slots of Button.vue. The editor needs
@@ -54,15 +54,14 @@ function getSlots(file) {
 }
 
 function getDeclaredSlotNames(file, source) {
+	if (!DECLARES_SLOTS.test(source)) return []
 	const { script, scriptSetup } = parse(source, { filename: file }).descriptor
-	const content = [scriptSetup, script].find((block) => /defineSlots|SlotsType/.test(block?.content))?.content
+	const content = [scriptSetup, script].find((block) => DECLARES_SLOTS.test(block?.content))?.content
 	if (!content) return []
 	const ast = babelParse(content, { sourceType: "module", plugins: ["typescript"] }).program.body
 	const type = findSlotsType(ast)
 	if (!type) return []
 
-	// the compiler reads the types a component imports with TypeScript
-	registerTS(() => ts)
 	const context = {
 		filename: file,
 		source: content,
