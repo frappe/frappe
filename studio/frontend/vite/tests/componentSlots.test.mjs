@@ -1,0 +1,76 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import componentSlots from "../componentSlots.js"
+
+function loadSlots(files) {
+	const folder = fs.mkdtempSync(path.join(os.tmpdir(), "studio-component-slots-"))
+	try {
+		for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), content)
+		const code = componentSlots().load.call({ addWatchFile() {} }, `\0slots:${path.join(folder, "Card.vue")}`)
+		return JSON.parse(code.replace("export default ", ""))
+	} finally {
+		fs.rmSync(folder, { recursive: true })
+	}
+}
+
+test("a component's slots are the ones in its template and the ones it declares", () => {
+	const slots = loadSlots({
+		"types.ts": `
+			interface BaseSlots { label?: () => any }
+			export interface CardSlots extends BaseSlots { default?: () => any; "item-prefix"?: (props: { item: string }) => any }
+		`,
+		"Card.vue": `
+			<template>
+				<header><slot name="header" /></header>
+				<slot />
+				<Inner><template v-for="name in names" #[name]><slot :name="name" /></template></Inner>
+			</template>
+			<script setup lang="ts">
+			import type { CardSlots } from "./types"
+			defineSlots<CardSlots>()
+			</script>
+		`,
+	})
+
+	assert.deepEqual(slots, [
+		{ name: "header", type: "named" },
+		{ name: "default", type: "default" },
+		{ name: "item-prefix", type: "named" },
+		{ name: "label", type: "named" },
+	])
+})
+
+test("a component with a render function gives the slots in its options", () => {
+	const slots = loadSlots({
+		"Card.vue": `
+			<script lang="ts">
+			import { defineComponent, h, type SlotsType } from "vue"
+			export default defineComponent({
+				slots: Object as SlotsType<{ prefix: void; default: void }>,
+				setup: (props, { slots }) => () => h("div", [slots.prefix?.(), slots.default?.()]),
+			})
+			</script>
+		`,
+	})
+
+	assert.deepEqual(slots, [
+		{ name: "prefix", type: "named" },
+		{ name: "default", type: "default" },
+	])
+})
+
+test("a slots type with no fixed keys leaves the template's slots", () => {
+	const slots = loadSlots({
+		"Card.vue": `
+			<template><slot name="footer" /></template>
+			<script setup lang="ts">
+			defineSlots<Record<string, () => any>>()
+			</script>
+		`,
+	})
+
+	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
+})
