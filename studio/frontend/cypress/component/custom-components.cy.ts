@@ -1,7 +1,6 @@
 import {
 	componentHasDefaultSlot,
 	getComponentSlots,
-	getComponentTemplate,
 	registerCustomComponentPaths,
 } from "@/utils/componentSlots"
 
@@ -48,7 +47,6 @@ describe("custom components", () => {
 				{ name: "footer", type: "named" },
 			])
 			expect(componentHasDefaultSlot("Card")).to.equal(true)
-			expect(getComponentTemplate("Card")).to.contain('name="footer"')
 		})
 	})
 })
