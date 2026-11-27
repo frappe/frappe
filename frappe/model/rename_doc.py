@@ -272,10 +272,11 @@ def update_user_settings(old: str, new: str, link_fields: list[dict]) -> None:
 	linked_doctypes = {d.parent for d in link_fields if not d.issingle}
 	UserSettings = frappe.qb.Table("__UserSettings")
 
+	encoded_old = frappe.as_json(cstr(old))[1:-1].replace("\\", "\\\\")
 	user_settings_details = (
 		frappe.qb.from_(UserSettings)
 		.select("user", "doctype", "data")
-		.where(UserSettings.data.like(cstr(old)) & UserSettings.doctype.isin(linked_doctypes))
+		.where(UserSettings.data.like(f"%{encoded_old}%") & UserSettings.doctype.isin(linked_doctypes))
 		.run(as_dict=True)
 	)
 
