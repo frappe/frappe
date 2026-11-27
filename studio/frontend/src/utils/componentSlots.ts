@@ -28,7 +28,7 @@ const studioSlots: Record<string, Slot[]> = import.meta.glob("@/runtime/componen
 
 // @framework/ui components (apps/frappe/ui)
 const frameworkUISlots: Record<string, Slot[]> = import.meta.glob(
-	["../../../../../frappe/ui/src/components/**/*.vue", "!**/*.story.vue"],
+	["../../../../ui/src/components/**/*.vue", "!**/*.story.vue"],
 	{ query: "?slots", eager: true, import: "default" },
 )
 
@@ -100,7 +100,7 @@ function getLibraryComponentSlots(componentName: string): Slot[] | undefined {
 	if (components.isFrappeUIComponent(componentName)) return getFrappeUISlots(componentName)
 	if (components.isFrameworkUIComponent(componentName)) {
 		const relativePath = frameworkUIComponentPaths[componentName]
-		return frameworkUISlots[`../../../../../frappe/ui/src/components/${relativePath}`]
+		return frameworkUISlots[`../../../../ui/src/components/${relativePath}`]
 	}
 	return studioSlots[`/src/runtime/components/core/${componentName}/${componentName}.vue`]
 }
