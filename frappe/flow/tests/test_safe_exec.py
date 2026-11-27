@@ -6,11 +6,16 @@ from unittest.mock import patch
 import frappe
 from frappe.flow.utils.safe_exec import get_flow_safe_globals, safe_exec
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
+from frappe.utils.safe_exec import ServerScriptNotEnabled
 
 SENDMAIL = 'frappe.sendmail(recipients=["someone@example.com"], attachments=attachments)'
 
 
 class TestFlowSafeExec(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(patch("frappe.utils.safe_exec.is_safe_exec_enabled", return_value=True))
+
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
@@ -18,6 +23,13 @@ class TestFlowSafeExec(IntegrationTestCase):
 	def _run(self, code):
 		exec_globals, _ = safe_exec(code, script_filename="test")
 		return exec_globals.get("result")
+
+	def test_runs_nothing_while_server_scripts_are_off(self):
+		with (
+			patch("frappe.utils.safe_exec.is_safe_exec_enabled", return_value=False),
+			self.assertRaises(ServerScriptNotEnabled),
+		):
+			self._run("result = 1")
 
 	def test_namespace_offers_only_permission_respecting_functions(self):
 		g = get_flow_safe_globals()
@@ -194,6 +206,52 @@ class TestFlowSafeExec(IntegrationTestCase):
 					safe_exec(SENDMAIL, {"attachments": [attachment]})
 				sendmail.assert_not_called()
 
+	def test_sendmail_takes_no_sender(self):
+		frappe.set_user(self._desk_user())
+		# frappe.sendmail's own argument order still works
+		for call in (
+			'frappe.sendmail(["a@example.com"], subject="Hi", message="Body", sender="")',
+			'frappe.sendmail(["a@example.com"], "", "Hi", "Body")',
+		):
+			with self.subTest(call), patch("frappe.sendmail") as sendmail:
+				self._run(call)
+				sendmail.assert_called_once_with(
+					recipients=["a@example.com"], subject="Hi", message="Body", attachments=[]
+				)
+		for call in (
+			'frappe.sendmail(recipients=["a@example.com"], sender="ceo@example.com")',
+			'frappe.sendmail(["a@example.com"], "ceo@example.com", "Hi")',
+		):
+			with self.subTest(call), patch("frappe.sendmail") as sendmail:
+				with self.assertRaisesRegex(frappe.ValidationError, "takes no sender"):
+					self._run(call)
+				sendmail.assert_not_called()
+
+	def test_sendmail_refers_only_to_records_the_user_may_email(self):
+		user = self._desk_user()
+		mine = frappe.get_doc({"doctype": "ToDo", "description": "mine", "allocated_to": user}).insert()
+		other = frappe.get_doc({"doctype": "ToDo", "description": "not mine"}).insert()
+		note = frappe.get_doc(
+			{"doctype": "Communication", "subject": "Private", "communication_type": "Communication"}
+		).insert()
+		frappe.set_user(user)
+		with patch("frappe.sendmail") as sendmail:
+			self._run(
+				f'frappe.sendmail(["a@example.com"], reference_doctype="ToDo", reference_name="{mine.name}")'
+			)
+			sendmail.assert_called_once()
+		for call in (
+			f'frappe.sendmail(["a@example.com"], reference_doctype="ToDo", reference_name="{other.name}")',
+			f'frappe.sendmail(["a@example.com"], doctype="ToDo", name="{other.name}")',
+			f'frappe.sendmail(["a@example.com"], "", "Hi", "Body", False, True, "ToDo", "{other.name}")',
+			'frappe.sendmail(["a@example.com"], reference_doctype="Flow Tool")',
+			f'frappe.sendmail(["a@example.com"], communication="{note.name}")',
+		):
+			with self.subTest(call), patch("frappe.sendmail") as sendmail:
+				with self.assertRaises(frappe.PermissionError):
+					self._run(call)
+				sendmail.assert_not_called()
+
 	def test_sendmail_prints_with_a_format_the_user_may_print_with(self):
 		user = self._desk_user()
 		todo = frappe.get_doc(
@@ -236,14 +294,16 @@ class TestFlowSafeExec(IntegrationTestCase):
 	def _desk_user(self):
 		"""A Flow User, which Frappe also gives Desk User."""
 		email = "flow-desk-user@example.com"
-		if not frappe.db.exists("User", email):
-			frappe.get_doc(
-				{
-					"doctype": "User",
-					"email": email,
-					"first_name": "Desk",
-					"send_welcome_email": 0,
-					"roles": [{"role": "Flow User"}],
-				}
-			).insert(ignore_permissions=True)
-		return email
+		if user := get_user_by_email(email):
+			return user
+
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Desk",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Flow User"}],
+			}
+		).insert(ignore_permissions=True)
+		return user.name
