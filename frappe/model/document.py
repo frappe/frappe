@@ -6,7 +6,9 @@ import hashlib
 import json
 import time
 import weakref
+from collections import defaultdict
 from collections.abc import Generator, Iterable
+from contextvars import ContextVar
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Optional, TypeVar
 
@@ -39,6 +41,7 @@ from frappe.utils import (
 	cast_fieldtype,
 	cint,
 	compare,
+	create_batch,
 	cstr,
 	date_diff,
 	file_lock,
@@ -71,6 +74,67 @@ DOCTYPE_TABLE_FIELDS = [
 
 TABLE_DOCTYPES_FOR_DOCTYPE = {df["fieldname"]: df["options"] for df in DOCTYPE_TABLE_FIELDS}
 DOCTYPES_FOR_DOCTYPE = {"DocType", *TABLE_DOCTYPES_FOR_DOCTYPE.values()}
+
+
+def _validation_link_fields(doc):
+	return doc.meta.get_link_fields() + doc.meta.get("fields", {"fieldtype": ("=", "Dynamic Link")})
+
+
+def _link_fetch_fields(doc, fieldname):
+	return [
+		df
+		for df in doc.meta.get_fields_to_fetch(fieldname)
+		if not df.get("fetch_if_empty") or not doc.get(df.fieldname)
+	]
+
+
+def _link_value_fields(fetch_fields):
+	return ("name", *(df.fetch_from.rsplit(".", 1)[-1] for df in fetch_fields))
+
+
+class _LinkFetchBatch:
+	def __init__(self, document):
+		self.document = document
+		self.values = {}
+
+	@cached_property
+	def documents(self):
+		return {id(doc): doc for doc in (self.document, *self.document.get_all_children())}
+
+	@cached_property
+	def names(self):
+		names = defaultdict(set)
+		for doc in self.documents.values():
+			for df in _validation_link_fields(doc):
+				name = doc.get(df.fieldname)
+				if not name or not isinstance(name, (str, int)):
+					continue
+				doctype = df.options if df.fieldtype == "Link" else doc.get(df.options)
+				if isinstance(doctype, str) and doctype and (fields := _link_fetch_fields(doc, df.fieldname)):
+					names[doctype, _link_value_fields(fields)].add(name)
+		return names
+
+	def get_value(self, doctype, name, fields):
+		key = (doctype, fields)
+		if key not in self.values:
+			rows_by_name = self.values[key] = {}
+			names = self.names.get(key, ())
+			if len(names) > 1:
+				for batch in create_batch(list(names), 1000):
+					rows = frappe.db.get_values(
+						doctype, {"name": ("in", batch)}, fields, as_dict=True, order_by=None
+					)
+					rows_by_name.update((row.name, row) for row in rows)
+
+		rows_by_name = self.values[key]
+		if name not in rows_by_name:
+			# Only the database can resolve names under its configured collation.
+			rows_by_name[name] = frappe.db.get_value(doctype, name, fields, as_dict=True)
+		values = rows_by_name[name]
+		return values.copy() if values is not None else None
+
+
+_link_fetch_batch = ContextVar("link_fetch_batch", default=None)
 
 
 def get_controller(doctype):
@@ -1122,12 +1186,15 @@ class Document(_DocumentBase):
 		if self.flags.ignore_links or self._action == "cancel":
 			return
 
-		invalid_links, cancelled_links = self.get_invalid_links()
-
-		for d in self.get_all_children():
-			result = d.get_invalid_links(is_submittable=self.meta.is_submittable)
-			invalid_links.extend(result[0])
-			cancelled_links.extend(result[1])
+		token = _link_fetch_batch.set(_LinkFetchBatch(self))
+		try:
+			invalid_links, cancelled_links = self.get_invalid_links()
+			for d in self.get_all_children():
+				result = d.get_invalid_links(is_submittable=self.meta.is_submittable)
+				invalid_links.extend(result[0])
+				cancelled_links.extend(result[1])
+		finally:
+			_link_fetch_batch.reset(token)
 
 		if invalid_links:
 			msg = ", ".join(each[2] for each in invalid_links)
@@ -2550,7 +2617,7 @@ class Document(_DocumentBase):
 		invalid_links = []
 		cancelled_links = []
 
-		for df in self.meta.get_link_fields() + self.meta.get("fields", {"fieldtype": ("=", "Dynamic Link")}):
+		for df in _validation_link_fields(self):
 			docname = self.get(df.fieldname)
 
 			if docname:
@@ -2571,23 +2638,27 @@ class Document(_DocumentBase):
 				# Readonly or Data or Text type fields
 
 				meta = frappe.get_meta(doctype)
-				fields_to_fetch = [
-					_df
-					for _df in self.meta.get_fields_to_fetch(df.fieldname)
-					if not _df.get("fetch_if_empty")
-					or (_df.get("fetch_if_empty") and not self.get(_df.fieldname))
-				]
+				fields_to_fetch = _link_fetch_fields(self, df.fieldname)
 				if not meta.get("is_virtual"):
 					if not fields_to_fetch:
 						# cache a single value type
 						values = _dict(name=frappe.db.get_value(doctype, docname, "name", cache=True))
 					else:
-						values_to_fetch = ["name"] + [
-							_df.fetch_from.split(".")[-1] for _df in fields_to_fetch
-						]
+						values_to_fetch = _link_value_fields(fields_to_fetch)
+						batch = _link_fetch_batch.get()
+						if (
+							batch is not None
+							and id(self) in batch.documents
+							and not meta.issingle
+							and isinstance(docname, (str, int))
+						):
+							values = batch.get_value(doctype, docname, values_to_fetch)
+						else:
+							values = frappe.db.get_value(doctype, docname, values_to_fetch, as_dict=True)
 
-						# don't cache if fetching other values too
-						values = frappe.db.get_value(doctype, docname, values_to_fetch, as_dict=True)
+						if values is None and not meta.issingle:
+							invalid_links.append((df.fieldname, docname, get_msg(df, docname)))
+							continue
 
 				if getattr(meta, "issingle", 0):
 					values.name = doctype

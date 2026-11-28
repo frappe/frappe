@@ -200,6 +200,74 @@ class TestDocument(FrappeTestCase):
 
 		self.assertEqual(frappe.db.get_value("User", d.name), d.name)
 
+	def test_link_validation_batches_fetched_fields_across_child_tables(self):
+		subject_field = {
+			"fieldname": "subject",
+			"label": "Subject",
+			"fieldtype": "Data",
+			"fetch_from": "reference.subject",
+		}
+		static_table = new_doctype(
+			istable=1,
+			fields=[
+				{"fieldname": "reference", "label": "Reference", "fieldtype": "Link", "options": "Event"},
+				subject_field,
+			],
+		).insert()
+		dynamic_table = new_doctype(
+			istable=1,
+			fields=[
+				{
+					"fieldname": "reference_type",
+					"label": "Reference Type",
+					"fieldtype": "Link",
+					"options": "DocType",
+				},
+				{
+					"fieldname": "reference",
+					"label": "Reference",
+					"fieldtype": "Dynamic Link",
+					"options": "reference_type",
+				},
+				subject_field,
+			],
+		).insert()
+		parent = new_doctype(
+			fields=[
+				{
+					"fieldname": "static_rows",
+					"label": "Static",
+					"fieldtype": "Table",
+					"options": static_table.name,
+				},
+				{
+					"fieldname": "dynamic_rows",
+					"label": "Dynamic",
+					"fieldtype": "Table",
+					"options": dynamic_table.name,
+				},
+			]
+		).insert()
+		first, second = self.test_insert(), self.test_insert()
+		second.db_set("subject", "Second event")
+		doc = frappe.new_doc(parent.name)
+		for event in (first, second, first):
+			doc.append("static_rows", {"reference": event.name})
+			doc.append("dynamic_rows", {"reference_type": "Event", "reference": event.name})
+
+		doc.insert()
+		first.db_set("subject", "Updated event")
+		with self.assertQueryCount(1):
+			doc._validate_links()
+		for rows in (doc.static_rows, doc.dynamic_rows):
+			self.assertEqual(
+				[row.subject for row in rows], ["Updated event", "Second event", "Updated event"]
+			)
+
+		doc.dynamic_rows[0].reference = "missing-event"
+		with self.assertRaisesRegex(frappe.LinkValidationError, "missing-event"):
+			doc._validate_links()
+
 	def test_validate(self):
 		d = self.test_insert()
 		d.starts_on = "2014-01-01"
