@@ -351,7 +351,7 @@ frappe.ui.form.Form = class FrappeForm {
 		frappe.model.on(
 			me.doctype,
 			"*",
-			function (fieldname, value, doc, skip_dirty_trigger = false) {
+			function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 				// set input
 				if (doc.name == me.docname) {
 					if (!skip_dirty_trigger) {
@@ -368,7 +368,7 @@ frappe.ui.form.Form = class FrappeForm {
 						field.validate(value);
 
 					me.layout.schedule_refresh_dependency();
-					return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+					return me.script_manager.trigger(fieldname, doc.doctype, doc.name, old_value);
 				}
 			}
 		);
@@ -383,14 +383,19 @@ frappe.ui.form.Form = class FrappeForm {
 			frappe.model.on(
 				df.options,
 				"*",
-				function (fieldname, value, doc, skip_dirty_trigger = false) {
+				function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 					if (doc.parent == me.docname && doc.parentfield === df.fieldname) {
 						if (!skip_dirty_trigger) {
 							me.dirty();
 						}
 
 						me.fields_dict[df.fieldname].grid.set_value(fieldname, value, doc);
-						return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+						return me.script_manager.trigger(
+							fieldname,
+							doc.doctype,
+							doc.name,
+							old_value
+						);
 					}
 				}
 			);
