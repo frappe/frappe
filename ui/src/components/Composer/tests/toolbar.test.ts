@@ -12,6 +12,14 @@ import { runInEditor } from "../toolbar/runInEditor";
 // jsdom has no layout; ProseMirror measures a Range when focus scrolls the selection into view.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+);
 
 const apps: App[] = [];
 const editors: Editor[] = [];
@@ -90,6 +98,20 @@ describe("MenuButton", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=menuitem]")).not.toBeNull());
     const checked = Array.from(document.querySelectorAll("[role=menuitem][data-state=checked]"));
     expect(checked.map((item) => item.textContent?.trim())).toEqual(["Heading 2"]);
+  });
+
+  it("anchors a picked item's popup to the menu button", async () => {
+    const editor = createEditor();
+    const action = vi.fn();
+    const props = { editor, label: "More", icon: "", items: [{ label: "Table", action }] };
+    const root = await mount(MenuButton, props);
+    root.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await vi.waitFor(() => expect(document.querySelector("[role=menuitem]")).not.toBeNull());
+    (document.querySelector("[role=menuitem]") as HTMLElement).click();
+    await vi.waitFor(() => expect(action).toHaveBeenCalled());
+    const trigger = action.mock.calls[0][1].trigger as HTMLElement;
+    expect(trigger.contains(root.querySelector("button"))).toBe(true);
+    await vi.waitFor(() => expect(editor.isFocused).toBe(true));
   });
 });
 

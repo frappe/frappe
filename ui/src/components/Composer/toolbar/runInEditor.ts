@@ -1,4 +1,4 @@
-import type { TiptapEditor } from "frappe-ui/editor";
+import type { CommandMenuItem, TiptapEditor } from "frappe-ui/editor";
 
 const RESTORE_WINDOW_MS = 300;
 
@@ -9,7 +9,8 @@ const RESTORE_WINDOW_MS = 300;
  */
 export function runInEditor(
   editor: TiptapEditor,
-  action: (editor: TiptapEditor) => unknown
+  action: CommandMenuItem["action"],
+  trigger?: HTMLElement
 ) {
   const stop = () => document.removeEventListener("focusin", keepInEditor);
   function keepInEditor(event: FocusEvent) {
@@ -20,5 +21,5 @@ export function runInEditor(
   }
   document.addEventListener("focusin", keepInEditor);
   setTimeout(stop, RESTORE_WINDOW_MS);
-  action(editor);
+  action(editor, { trigger });
 }
