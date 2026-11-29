@@ -260,6 +260,9 @@ class AISession:
 
 	# --- running flag (concurrency guard) --------------------------------
 
+	def set_selected_model(self, model: str):
+		frappe.db.set_value(self.DOCTYPE, self._doc.name, "selected_model", model, update_modified=False)
+
 	def set_running(self):
 		frappe.db.set_value(self.DOCTYPE, self._doc.name, "is_running", 1, update_modified=False)
 

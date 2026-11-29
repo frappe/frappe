@@ -56,6 +56,9 @@ def run(
 		frappe.local.response.http_status_code = 429
 		return {"status": "busy", "message": _("Another AI request is still processing. Please wait.")}
 
+	if model and model != session.selected_model:
+		session.set_selected_model(model)
+
 	# Store the image on the user message so the chat thread can show a thumbnail on reload.
 	msg_meta = {"attachedImageUrl": image_url} if image_url else None
 	session.append_message("user", prompt, message_type="chat", task_type="agent", metadata=msg_meta)
