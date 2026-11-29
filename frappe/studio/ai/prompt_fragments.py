@@ -3,7 +3,8 @@ cited in BOTH the system prompts (`prompts.py`) and individual tool descriptions
 (`agent/tools/*`)."""
 
 TRANSFORM_RULE = (
-	"JavaScript that reshapes the fetched result before it becomes {{ <name>.data }}. MUST declare a "
+	"JavaScript that reshapes the fetched result before it becomes {{ <name>.data }} "
+	"({{ <name>.doc }} for a Document). MUST declare a "
 	"function named exactly `transform` taking the raw result — the records array (Document List / "
 	"API) or the doc (Document) — and RETURNING the new value. This is where you clean a field for "
 	"display (strip HTML from rich text, format a datetime/currency, derive a label), returning records "

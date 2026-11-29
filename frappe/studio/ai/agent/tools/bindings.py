@@ -16,7 +16,7 @@ bind_prop = Tool(
 		"Add a {{ }} binding to a prop of a block that ALREADY EXISTS on the page. For a block you are "
 		"creating this turn, put the binding in its props via add_block instead, since you cannot "
 		"reference a new block's id. The expression is "
-		"evaluated against the page's data context: data sources (as <data_source>.data), variables, "
+		"evaluated against the page's data context: data sources (as <data_source>.data, or <data_source>.doc for a 'Document'), variables, "
 		"page-script bindings, and route/router. Pass the raw expression WITHOUT braces — e.g. "
 		"prop='value', expression='counter' binds to the counter variable; "
 		"expression='todos.data.length' shows a count. Inside a Repeater, bind to the current row "
@@ -78,7 +78,7 @@ sync_variable = Tool(
 		"in the input updates the variable, and changing the variable updates the input. Use this for "
 		"form inputs (TextInput, FormControl, Select, Checkbox, Switch, DatePicker, Slider, …) whose "
 		"modelValue should mirror a variable — NOT bind_prop, which is a one-way read. The variable "
-		"must already exist (add_variable first). For a block you are ADDING this turn, bake the same "
+		"must already exist (create it first; see State & logic). For a block you are ADDING this turn, bake the same "
 		'into its props instead: {"modelValue":{"$type":"variable","name":"<variable>"}}.'
 	),
 	parameters={

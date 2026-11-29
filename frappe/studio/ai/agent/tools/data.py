@@ -88,7 +88,8 @@ def run_add_data_source(ctx, args: dict) -> str:
 	if error := save_page(page):
 		return f"FAILED: {error}"
 	_reload(ctx, page)
-	return f"Added {source_type} data source '{name}'. Bind blocks to it with {{{{ {name}.data }}}}."
+	value = "doc" if source_type == "Document" else "data"
+	return f"Added {source_type} data source '{name}'. Bind blocks to it with {{{{ {name}.{value} }}}}."
 
 
 def run_list_data_sources(ctx, args: dict) -> str:
@@ -238,8 +239,9 @@ add_data_source = Tool(
 		"Any type also accepts optional lifecycle hooks: transform (reshape the result), on_success / "
 		"on_error (react to a fetch), and auto (fetch on load, default true).\n"
 		"First confirm the DocType and field names with list_doctypes / get_doctype_fields. After "
-		"this, the data is available as {{ <data_source_name>.data }} — bind blocks to it with "
-		"set_repeater_data or bind_prop. Add the data source BEFORE laying out the blocks."
+		"this, the data is available as {{ <data_source_name>.data }} ({{ <data_source_name>.doc }} for "
+		"a 'Document'): bake that binding into the props of blocks you add, or use set_repeater_data / "
+		"bind_prop on blocks that already exist. Add the data source BEFORE laying out the blocks."
 	),
 	parameters={
 		"type": "object",

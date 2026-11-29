@@ -154,7 +154,8 @@ add_variable = Tool(
 	description=(
 		"Create a reactive page variable — client-side state like a counter, a toggle, or a "
 		"selected filter. Once created it's available in bindings as {{ <variable_name> }}. Show or "
-		"use it by binding a block prop with bind_prop (e.g. a TextBlock's 'text' to the variable). "
+		"use it by baking the binding into a new block's props (e.g. a TextBlock's 'text'), or with "
+		"bind_prop on a block that already exists. "
 		"Pass initial_value as a plain value for the type: 0 for a Number, true/false for a Boolean, "
 		"the text for a String, or a JSON object/array for Object."
 	),

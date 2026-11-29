@@ -21,7 +21,7 @@ set_event_handler = Tool(
 		"you're adding this turn, put it in the block's 'events' field in add_block instead). The "
 		"script runs with the page context in scope: variables are refs — read/write with `.value` "
 		"(e.g. to increment a counter variable: `counter.value++`); data sources are available as "
-		"<source>.data. Example: on a button, event='click', script='counter.value++'."
+		"<source>.data (<source>.doc for a 'Document'). Example: on a button, event='click', script='counter.value++'."
 	),
 	parameters={
 		"type": "object",
