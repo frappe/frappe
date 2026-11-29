@@ -367,6 +367,33 @@ class TestWebForm(IntegrationTestCase):
 		delete_multiple("manage-events", [event_name])
 		self.assertFalse(frappe.db.exists("Event", event_name))
 
+	def test_anonymous_form_attaches_users_private_file(self):
+		web_form = self.make_temp_web_form(
+			doc_type="Contact",
+			login_required=0,
+			anonymous=1,
+			web_form_fields=[
+				{"fieldname": "first_name", "fieldtype": "Data", "label": "First Name"},
+				{"fieldname": "image", "fieldtype": "Attach Image", "label": "Image"},
+			],
+		)
+
+		frappe.set_user("test@example.com")
+		file = frappe.get_doc(
+			doctype="File", file_name="restricted.png", content="restricted", is_private=1
+		).insert(ignore_permissions=True)
+
+		doc = accept(
+			web_form=web_form.name,
+			data={"doctype": "Contact", "first_name": "_Test Contact", "image": file.file_url},
+		)
+
+		file.reload()
+		self.assertEqual(
+			(file.attached_to_doctype, file.attached_to_name, file.attached_to_field, file.owner),
+			("Contact", doc.name, "image", "Guest"),
+		)
+
 	def test_edit(self):
 		self.test_accept()
 
