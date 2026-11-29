@@ -568,6 +568,20 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		self.assertIn(self.note_row, [row["name"] for row in response.json["data"]])
 		self.assertCountEqual(response.json["data"], expected)
 
+	def test_distinct(self):
+		response = self.list(
+			"ToDo", fields=["description"], filters={"description": self.description}, distinct=1
+		)
+		self.assertEqual(response.json["data"], [{"description": self.description}])
+
+	def test_as_dict_false_in_query_string_returns_lists(self):
+		query = {"fields": '["name"]', "filters": frappe.as_json({"description": self.description})}
+		response = self.get(
+			self.resource("ToDo"), headers=self.headers, query_string={**query, "as_dict": "0", "limit": "0"}
+		)
+		self.assertEqual(response.status_code, 200, response.json)
+		self.assertCountEqual(response.json["data"], [[name] for name in self.todos])
+
 
 class TestMethodAPIV2(FrappeAPITestCase):
 	version = "v2"
