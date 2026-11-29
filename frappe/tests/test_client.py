@@ -153,6 +153,8 @@ class TestClient(IntegrationTestCase):
 		frappe.local.cookie_manager = CookieManager()
 		frappe.local.login_manager = LoginManager()
 		frappe.local.login_manager.login_as("Administrator")
+		# the login hooks write after the session is committed; on SQLite the server waits on that write
+		frappe.db.commit()  # nosemgrep
 		params = {
 			"doctype": "DocType",
 			"fields": ["name", "modified"],
