@@ -29,7 +29,7 @@ import {
 import LucideAlignLeft from "~icons/lucide/align-left";
 import LucideEllipsis from "~icons/lucide/ellipsis";
 import LucideHeading from "~icons/lucide/heading";
-import ListMenu from "./ListMenu.vue";
+import ListGroupButton from "./ListGroupButton.vue";
 import MenuButton from "./MenuButton.vue";
 
 /**
@@ -50,10 +50,10 @@ export function menuButton(
 }
 
 /** Bulleted and numbered lists behind one button whose icon follows the active list. */
-export const listMenu: MenuItem = {
+export const ListGroup: MenuItem = {
   label: "List",
   action: () => {},
-  component: markRaw(ListMenu),
+  component: markRaw(ListGroupButton),
 };
 
 export const ClearFormatting: CommandMenuItem = {
@@ -93,7 +93,7 @@ export const compactToolbar: MenuItem[] = [
   Bold,
   Italic,
   InsertLink,
-  listMenu,
+  ListGroup,
   InsertImage,
   menuButton("More formatting", LucideEllipsis, [
     {

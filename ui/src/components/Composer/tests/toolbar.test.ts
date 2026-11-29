@@ -5,7 +5,7 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Italic, type TiptapEditor } from "frappe-ui/editor";
 import CommentComposer from "../CommentComposer/CommentComposer.vue";
-import ListMenu from "../toolbar/ListMenu.vue";
+import ListGroupButton from "../toolbar/ListGroupButton.vue";
 import { runInEditor } from "../toolbar/runInEditor";
 
 // jsdom has no layout; ProseMirror measures a Range when focus scrolls the selection into view.
@@ -63,10 +63,10 @@ describe("composer toolbar", () => {
   });
 });
 
-describe("ListMenu", () => {
+describe("ListGroupButton", () => {
   it("follows the list the cursor is in", async () => {
     const editor = createEditor();
-    const root = await mount(ListMenu, { editor });
+    const root = await mount(ListGroupButton, { editor });
     const trigger = root.querySelector("button")!;
     expect(trigger.getAttribute("aria-pressed")).toBe("false");
     expect(trigger.querySelector(".lucide-list")).not.toBeNull();

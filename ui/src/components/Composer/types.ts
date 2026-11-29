@@ -49,7 +49,7 @@ interface BaseComposerProps {
   submitting?: boolean;
   /**
    * Formatting tools in the utilities row. Defaults to `fullToolbar`; pass
-   * `compactToolbar`, or a list built from editor items, `listMenu` and `menuButton`.
+   * `compactToolbar`, or a list built from editor items, `ListGroup` and `menuButton`.
    */
   toolbar?: MenuItem[];
 }

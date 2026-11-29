@@ -72,7 +72,7 @@
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
 				<code>toolbar</code> replaces the formatting row. <code>compactToolbar</code> keeps
 				bold, italic, link, list and image one click away and moves the rest under a More
-				menu; build your own from editor items, <code>listMenu</code> and
+				menu; build your own from editor items, <code>ListGroup</code> and
 				<code>menuButton</code>.
 			</p>
 			<div class="rounded-5 border border-outline-gray-2 bg-surface-base p-2">

@@ -8,7 +8,7 @@ export {
   ClearFormatting,
   compactToolbar,
   fullToolbar,
-  listMenu,
+  ListGroup,
   menuButton,
 } from "./toolbar";
 export type {
