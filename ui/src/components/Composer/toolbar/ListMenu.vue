@@ -2,7 +2,7 @@
 	<Dropdown :options="options">
 		<Button
 			variant="ghost"
-			size="sm"
+			size="xs"
 			:label="__('List')"
 			:tooltip="__('List')"
 			class="aria-pressed:bg-surface-gray-3"
@@ -11,7 +11,7 @@
 			<template #icon>
 				<component
 					:is="kind === 'ordered' ? LucideListOrdered : LucideList"
-					class="size-4"
+					class="size-3.5"
 				/>
 			</template>
 		</Button>

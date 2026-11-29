@@ -1,9 +1,9 @@
 <template>
 	<Dropdown :options="options">
-		<Button variant="ghost" size="sm" :label="__(label)" :tooltip="__(label)">
+		<Button variant="ghost" size="xs" :label="__(label)" :tooltip="__(label)">
 			<template #icon>
-				<span v-if="typeof icon === 'string'" :class="[icon, 'size-4']" />
-				<component :is="icon" v-else class="size-4" />
+				<span v-if="typeof icon === 'string'" :class="[icon, 'size-3.5']" />
+				<component :is="icon" v-else class="size-3.5" />
 			</template>
 		</Button>
 	</Dropdown>
