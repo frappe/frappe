@@ -12,10 +12,14 @@ export function runInEditor(
   editor: TiptapEditor,
   action: (editor: TiptapEditor) => unknown
 ) {
-  const keepInEditor = (event: FocusEvent) => {
-    if (!editor.view.dom.contains(event.target as Node)) editor.commands.focus();
-  };
+  const stop = () => document.removeEventListener("focusin", keepInEditor);
+  function keepInEditor(event: FocusEvent) {
+    if (!(event.target instanceof Element)) return;
+    if (!event.target.matches('[aria-haspopup="menu"]')) return;
+    stop();
+    editor.commands.focus();
+  }
   document.addEventListener("focusin", keepInEditor);
-  setTimeout(() => document.removeEventListener("focusin", keepInEditor), RESTORE_WINDOW_MS);
+  setTimeout(stop, RESTORE_WINDOW_MS);
   action(editor);
 }
