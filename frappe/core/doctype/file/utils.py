@@ -363,7 +363,7 @@ def update_existing_file_docs(doc: "File") -> None:
 	).run()
 
 
-def attach_files_to_document(doc: "Document", event, uploaded_by: str | None = None) -> None:
+def attach_files_to_document(doc: "Document", event) -> None:
 	"""Runs on on_update hook of all documents.
 	Goes through every file set or changed in the Attach and Attach Image fields on this save
 	and attaches the file to the document if not already attached. If no file is found, a
@@ -394,12 +394,10 @@ def attach_files_to_document(doc: "Document", event, uploaded_by: str | None = N
 				if child_row.has_value_changed(child_df.fieldname):
 					candidates.append((child_df, child_row.get(child_df.fieldname)))
 
-	_attach_field_values(doc, candidates, uploaded_by)
+	_attach_field_values(doc, candidates)
 
 
-def _attach_field_values(
-	doc: "Document", candidates: list[tuple["DocField", Any]], uploaded_by: str | None = None
-) -> None:
+def _attach_field_values(doc: "Document", candidates: list[tuple["DocField", Any]]) -> None:
 	valid = [
 		(df, value)
 		for df, value in candidates
@@ -436,7 +434,7 @@ def _attach_field_values(
 				"attached_to_name": ["is", "not set"],
 				"attached_to_field": ["is", "not set"],
 				"file_url": ["in", remaining_values],
-				"owner": uploaded_by or frappe.session.user,
+				"owner": doc.flags.uploaded_by or frappe.session.user,
 			},
 			fields=["name", "file_url"],
 		)
