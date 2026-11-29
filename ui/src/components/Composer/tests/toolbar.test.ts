@@ -99,7 +99,7 @@ describe("runInEditor", () => {
     await vi.waitFor(() => expect(isInEditor(editor)).toBe(true));
   });
 
-  it("leaves focus on UI the command opened", async () => {
+  it("ignores focus that lands outside a menu trigger", async () => {
     const { editor, input } = setup();
     runInEditor(editor, () => input.focus());
     await new Promise((resolve) => setTimeout(resolve, 50));
