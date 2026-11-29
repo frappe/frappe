@@ -3,9 +3,10 @@ import { createApp, h, nextTick } from "vue";
 import type { App, Component } from "vue";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { Bold, Italic, type TiptapEditor } from "frappe-ui/editor";
+import { Bold, H2, Italic, Paragraph, type TiptapEditor } from "frappe-ui/editor";
 import CommentComposer from "../CommentComposer/CommentComposer.vue";
 import ListGroupButton from "../toolbar/ListGroupButton.vue";
+import MenuButton from "../toolbar/MenuButton.vue";
 import { runInEditor } from "../toolbar/runInEditor";
 
 // jsdom has no layout; ProseMirror measures a Range when focus scrolls the selection into view.
@@ -76,6 +77,19 @@ describe("ListGroupButton", () => {
 
     expect(trigger.getAttribute("aria-pressed")).toBe("true");
     expect(trigger.querySelector(".lucide-list-ordered")).not.toBeNull();
+  });
+});
+
+describe("MenuButton", () => {
+  it("marks the item the cursor is in", async () => {
+    const editor = createEditor();
+    editor.commands.setHeading({ level: 2 });
+    const props = { editor, label: "Text style", icon: "", items: [Paragraph, H2] };
+    const root = await mount(MenuButton, props);
+    root.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await vi.waitFor(() => expect(document.querySelector("[role=menuitem]")).not.toBeNull());
+    const checked = Array.from(document.querySelectorAll("[role=menuitem][data-state=checked]"));
+    expect(checked.map((item) => item.textContent?.trim())).toEqual(["Heading 2"]);
   });
 });
 

@@ -37,6 +37,7 @@ function option(item: CommandMenuItem) {
 	return {
 		label: __(item.getLabel?.(props.editor) ?? item.label),
 		icon: item.icon,
+		selected: item.isActive?.(props.editor) === true,
 		disabled: item.isDisabled?.(props.editor) === true,
 		onClick: () => runInEditor(props.editor, item.action),
 	};
