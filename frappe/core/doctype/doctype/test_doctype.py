@@ -882,6 +882,7 @@ class TestDocType(IntegrationTestCase):
 		frappe.db.rollback()
 		frappe.clear_cache(doctype="ToDo")
 
+	@patch.dict(frappe.conf, {"developer_mode": 0})
 	def test_no_delete_doc(self):
 		self.assertRaises(frappe.ValidationError, frappe.delete_doc, "DocType", "Address")
 
