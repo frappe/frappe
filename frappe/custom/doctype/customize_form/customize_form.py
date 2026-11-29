@@ -168,7 +168,7 @@ class CustomizeForm(Document):
 			if "auto_repeat" in all_fields:
 				return
 
-			insert_after = self.fields[len(self.fields) - 1].fieldname
+			insert_after = self.fields[-1].fieldname if self.fields else None
 			create_custom_field(
 				self.doc_type,
 				dict(
