@@ -665,6 +665,22 @@ class TestTypstTranslation(IntegrationTestCase):
 		self.assertEqual(typst_escape("Call ahead..."), "Call ahead..\\.")
 		self.assertEqual(typst_escape("12.5"), "12.5")
 
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_typst_str_value_is_literal_in_code_and_markup(self):
+		from io import BytesIO
+
+		from pypdf import PdfReader
+
+		from frappe.utils.typst_emitter import compile_typst_source, render_typst_template
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		value = 'Smith-Jones "Ltd" #(40+2)'
+		for template in ("#text({{ value | typst_str }})", "{{ value | typst_str }}"):
+			with self.subTest(template=template):
+				source = render_typst_template(template, {"value": value})
+				self.assertIn(value, PdfReader(BytesIO(compile_typst_source(source))).pages[0].extract_text())
+
 	def test_hostile_colors_are_dropped(self):
 		from frappe.utils.typst_emitter import safe_color
 
