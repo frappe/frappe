@@ -288,6 +288,17 @@ class TestPdf(IntegrationTestCase):
 				self.assertNotIn("Cover Note", "".join(later))
 				self.assertIn("Continued", later[0])
 
+	def test_container_query_matches_content_wider_than_the_page(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<style>.wide { display: none } @container (min-width: 250mm) { .wide { display: block } }</style>"
+			'<div style="container-type: inline-size"><p class="wide">Wide layout</p>'
+			'<div style="width: 300mm">row</div></div>'
+		)
+		pdf = pdfgen.get_pdf(html, pdf_generator="PlutoPrint")
+		self.assertIn("Wide layout", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
+
 	def test_pdf_renders_while_another_render_has_a_tab_open(self):
 		from frappe.utils.chromium import CDPSocketClient, ChromiumManager, Page
 		from frappe.utils.pdf import get_host_url
