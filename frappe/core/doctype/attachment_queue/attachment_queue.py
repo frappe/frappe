@@ -86,7 +86,7 @@ class AttachmentQueue(Document):
 
 		# Locks the entry until the request ends, so a second reviewer filing the same
 		# upload waits here and then finds it claimed.
-		claimed = frappe.db.get_value(self.doctype, self.name, "created_document", for_update=True)
+		claimed = self.created_document
 
 		if claimed:
 			if claimed == document_name:

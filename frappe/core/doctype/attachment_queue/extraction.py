@@ -181,7 +181,7 @@ def extractable_fields(doctype: str) -> list[Any]:
 
 
 def field_schema(doctype: str) -> list[dict[str, Any]]:
-	"""Those fields as the agent sees them."""
+	"""turning Frappe metadata into AI readable information."""
 	fields = []
 	for df in extractable_fields(doctype):
 		entry: dict[str, Any] = {
@@ -367,12 +367,7 @@ def fail(doc, error: str) -> None:
 
 
 def readable_error(error: str | None) -> str:
-	"""The part of a Flow failure worth showing the person filling in the document.
-
-	A provider failure arrives as a stack of wrappers around the service's own JSON, whose
-	`message` is the only part that says what went wrong. The whole text stays on the Flow
-	Run, which `extraction_run` links to.
-	"""
+	"""The part of a Flow failure worth showing the person filling in the document."""
 	text = (error or "").strip()
 	if not text:
 		return _("Flow did not say why.")
