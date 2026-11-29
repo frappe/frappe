@@ -147,10 +147,7 @@
 										class="mx-1 h-5 w-px shrink-0 bg-surface-gray-3"
 										aria-hidden="true"
 									/>
-									<EditorFixedMenu
-										:items="toolbar ?? fullToolbar"
-										button-size="sm"
-									/>
+									<EditorFixedMenu :items="toolbar" button-size="sm" />
 								</div>
 								<div
 									v-show="!toolbarArrived.left"
@@ -217,6 +214,7 @@ const props = withDefaults(defineProps<ComposerEditorProps>(), {
 	placeholder: "Type your message…",
 	submitLabel: "Send",
 	maxAttachments: 10,
+	toolbar: () => fullToolbar,
 });
 
 const emit = defineEmits<{
