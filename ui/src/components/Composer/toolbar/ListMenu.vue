@@ -6,54 +6,48 @@
 			:label="__('List')"
 			:tooltip="__('List')"
 			class="aria-pressed:bg-surface-gray-3"
-			:aria-pressed="kind !== null"
+			:aria-pressed="active !== undefined"
 		>
 			<template #icon>
-				<component
-					:is="kind === 'ordered' ? LucideListOrdered : LucideList"
-					class="size-3.5"
-				/>
+				<span :class="[(active ?? BulletList).icon, 'size-3.5']" />
 			</template>
 		</Button>
 	</Dropdown>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, shallowRef } from "vue";
 import { Button, Dropdown } from "frappe-ui";
-import { BulletList, OrderedList, type TiptapEditor } from "frappe-ui/editor";
-import LucideList from "~icons/lucide/list";
-import LucideListOrdered from "~icons/lucide/list-ordered";
+import {
+	BulletList,
+	OrderedList,
+	type CommandMenuItem,
+	type TiptapEditor,
+} from "frappe-ui/editor";
 import { translate as __ } from "../../../utils/translate";
 import { runInEditor } from "./runInEditor";
 
 /** Bulleted and numbered lists behind one button whose icon follows the active list. */
 const props = defineProps<{ editor: TiptapEditor }>();
 
-const kind = ref<"bullet" | "ordered" | null>(null);
+const active = shallowRef<CommandMenuItem>();
 
-function readKind() {
-	if (props.editor.isActive("orderedList")) kind.value = "ordered";
-	else if (props.editor.isActive("bulletList")) kind.value = "bullet";
-	else kind.value = null;
+function readActive() {
+	active.value = [OrderedList, BulletList].find((item) => item.isActive?.(props.editor));
 }
 
 onMounted(() => {
-	readKind();
-	props.editor.on("transaction", readKind);
+	readActive();
+	props.editor.on("transaction", readActive);
 });
-onBeforeUnmount(() => props.editor.off("transaction", readKind));
+onBeforeUnmount(() => props.editor.off("transaction", readActive));
 
-const options = computed(() => [
-	{
-		label: __("Bulleted list"),
-		icon: LucideList,
-		onClick: () => runInEditor(props.editor, BulletList.action),
-	},
-	{
-		label: __("Numbered list"),
-		icon: LucideListOrdered,
-		onClick: () => runInEditor(props.editor, OrderedList.action),
-	},
-]);
+const options = [
+	{ item: BulletList, label: __("Bulleted list") },
+	{ item: OrderedList, label: __("Numbered list") },
+].map(({ item, label }) => ({
+	label,
+	icon: item.icon,
+	onClick: () => runInEditor(props.editor, item.action),
+}));
 </script>
