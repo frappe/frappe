@@ -3,13 +3,17 @@
 
 frappe.db = {
 	get_list: function (doctype, args) {
-		const query = { limit: 20, ...args, fields: args?.fields || ["name"] };
+		const { pluck, as_list, limit_start, ...rest } = args || {};
+		const query = { limit: 20, ...rest, fields: pluck ? [pluck] : rest.fields || ["name"] };
 		delete query.doctype;
 		// jQuery sends null as "", which v2 cannot parse as filters
 		for (const key of ["filters", "or_filters"]) {
 			if (query[key] == null) delete query[key];
 		}
-		return call_v2_api("GET", `document/${encodeURIComponent(doctype)}`, query);
+		if (limit_start != null) query.start = limit_start;
+		if (as_list) query.as_dict = 0;
+		const request = call_v2_api("GET", `document/${encodeURIComponent(doctype)}`, query);
+		return pluck ? request.then((rows) => rows.map((row) => row[pluck])) : request;
 	},
 	exists: function (doctype, nameOrFilters) {
 		return new Promise((resolve) => {

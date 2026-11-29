@@ -22,6 +22,7 @@ from frappe.database.utils import DefaultOrderBy
 from frappe.handler import is_valid_http_method, resolve_method, run_server_script, upload_file
 from frappe.mcp import handle as handle_mcp
 from frappe.model.utils import is_virtual_doctype
+from frappe.utils import sbool
 
 PERMISSION_MAP = {
 	"GET": "read",
@@ -136,6 +137,7 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		start: Starting offset for pagination (default: 0)
 		limit: Maximum number of records to fetch (default: 20, 0 for all)
 		group_by: Group by field
+		distinct: Return unique rows only (default: False)
 		as_dict: Return results as dictionary (default: True)
 
 	Response:
@@ -170,7 +172,8 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 	limit: int = cint(args.get("limit", 20))
 	group_by: str | None = args.get("group_by", None)
 	debug: bool = bool(args.get("debug", False))
-	as_dict: bool = bool(args.get("as_dict", True))
+	distinct: bool = sbool(args.get("distinct", False))
+	as_dict: bool = sbool(args.get("as_dict", True))
 
 	if fields and not isinstance(fields, list):
 		raise FrappeValueError("'fields' must be a list")
@@ -199,6 +202,7 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 			start=start,
 			limit=fetch_limit,
 			group_by=group_by,
+			distinct=distinct,
 			as_list=not as_dict,
 		)
 		return paginate(data, limit)
@@ -213,6 +217,7 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		offset=start,
 		limit=fetch_limit,
 		group_by=group_by,
+		distinct=distinct,
 		ignore_permissions=False,
 		db_query_compat=True,
 	)
