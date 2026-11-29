@@ -9,7 +9,7 @@ import frappe
 from frappe import _, scrub
 from frappe.core.api.file import get_max_file_size
 from frappe.core.doctype.doctype.doctype import HiddenAndMandatoryWithoutDefaultError
-from frappe.core.doctype.file.utils import remove_file_by_url
+from frappe.core.doctype.file.utils import attach_files_to_document, remove_file_by_url
 from frappe.desk.form.meta import get_code_files_via_hooks
 from frappe.modules.utils import export_module_json, get_doc_module
 from frappe.permissions import check_doctype_permission, get_allowed_docs_for_doctype, get_user_permissions
@@ -1085,6 +1085,7 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 				remove_file_by_url(f, doctype=doctype, name=doc.name)
 
 	if web_form.anonymous and frappe.session.user == "Guest" and user:
+		attach_files_to_document(doc, event=None, uploaded_by=user)
 		frappe.session.user = user
 
 	frappe.flags.web_form_doc = doc
