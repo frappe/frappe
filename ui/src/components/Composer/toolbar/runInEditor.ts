@@ -1,6 +1,5 @@
 import type { TiptapEditor } from "frappe-ui/editor";
 
-// covers the menu's close, which restores focus to its button a tick or two later
 const RESTORE_WINDOW_MS = 300;
 
 /**

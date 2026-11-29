@@ -16,7 +16,6 @@ import type { CommandMenuItem, MenuGroupItem, TiptapEditor } from "frappe-ui/edi
 import { translate as __ } from "../../../utils/translate";
 import { runInEditor } from "./runInEditor";
 
-/** A toolbar button that opens its commands in a menu; a group becomes a submenu. */
 const props = defineProps<{
 	editor: TiptapEditor;
 	label: string;

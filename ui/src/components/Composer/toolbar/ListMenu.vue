@@ -27,7 +27,6 @@ import {
 import { translate as __ } from "../../../utils/translate";
 import { runInEditor } from "./runInEditor";
 
-/** Bulleted and numbered lists behind one button whose icon follows the active list. */
 const props = defineProps<{ editor: TiptapEditor }>();
 
 const active = shallowRef<CommandMenuItem>();
