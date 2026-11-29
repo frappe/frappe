@@ -434,7 +434,7 @@ def _attach_field_values(doc: "Document", candidates: list[tuple["DocField", Any
 				"attached_to_name": ["is", "not set"],
 				"attached_to_field": ["is", "not set"],
 				"file_url": ["in", remaining_values],
-				"owner": frappe.session.user,
+				"owner": doc.flags.uploaded_by or frappe.session.user,
 			},
 			fields=["name", "file_url"],
 		)
@@ -450,6 +450,7 @@ def _attach_field_values(doc: "Document", candidates: list[tuple["DocField", Any
 					"attached_to_doctype": doc.doctype,
 					"attached_to_field": df.fieldname,
 					"is_private": cint(value.startswith("/private")),
+					"owner": frappe.session.user,
 				},
 			)
 			continue
