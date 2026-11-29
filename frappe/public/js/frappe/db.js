@@ -3,26 +3,13 @@
 
 frappe.db = {
 	get_list: function (doctype, args) {
-		if (!args) {
-			args = {};
+		const query = { limit: 20, ...args, fields: args?.fields || ["name"] };
+		delete query.doctype;
+		// jQuery sends null as "", which v2 cannot parse as filters
+		for (const key of ["filters", "or_filters"]) {
+			if (query[key] == null) delete query[key];
 		}
-		args.doctype = doctype;
-		if (!args.fields) {
-			args.fields = ["name"];
-		}
-		if (!("limit" in args)) {
-			args.limit = 20;
-		}
-		return new Promise((resolve) => {
-			frappe.call({
-				method: "frappe.desk.reportview.get_list",
-				args: args,
-				type: "GET",
-				callback: function (r) {
-					resolve(r.message);
-				},
-			});
-		});
+		return call_v2_api("GET", `document/${encodeURIComponent(doctype)}`, query);
 	},
 	exists: function (doctype, nameOrFilters) {
 		return new Promise((resolve) => {
@@ -42,17 +29,12 @@ frappe.db = {
 	get_value: function (doctype, filters, fieldname, callback, parent_doc) {
 		const fields = Array.isArray(fieldname) ? fieldname : [fieldname];
 		let request;
-		if (parent_doc) {
-			// v2 lists have no parent doctype for child-table queries
-			request = frappe.xcall(
-				"frappe.client.get_value",
-				{ doctype, fieldname, filters, parent: parent_doc },
-				"GET"
-			);
-		} else if (frappe.model.is_single(doctype) || locals.DocType[doctype]?.issingle) {
+		if (frappe.model.is_single(doctype) || locals.DocType[doctype]?.issingle) {
 			request = call_v2_api("GET", document_path(doctype, doctype), { fields });
 		} else {
-			request = get_first_match(doctype, filters, fields).then((row) => row || {});
+			request = get_first_match(doctype, filters, fields, parent_doc).then(
+				(row) => row || {}
+			);
 		}
 		return request.then((message) => {
 			callback && callback(message);
@@ -158,11 +140,16 @@ frappe.db = {
 	},
 };
 
-function get_first_match(doctype, filters, fields) {
+function get_first_match(doctype, filters, fields, parent_doctype) {
 	if (filters !== undefined && (filters === null || typeof filters !== "object")) {
 		filters = { name: filters ?? "" };
 	}
-	const args = { fields, limit: 1, ...(filters && { filters }) };
+	const args = {
+		fields,
+		limit: 1,
+		...(filters && { filters }),
+		...(parent_doctype && { parent_doctype }),
+	};
 	return call_v2_api("GET", `document/${encodeURIComponent(doctype)}`, args).then(
 		(rows) => rows[0]
 	);
