@@ -266,6 +266,7 @@ frappe.ui.Page = class Page {
 					const tooltip = this.indicator.data("es-tooltip");
 					tooltip.show();
 					$(document).one("pointerdown", () => tooltip.hide());
+					frappe.router.once("change", () => tooltip.hide());
 				});
 			}
 		}
