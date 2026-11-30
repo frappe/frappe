@@ -15,6 +15,7 @@ from frappe.www.printview import validate_print_permission
 
 DOCTYPE = "Test Attach PDF on Submit"
 USER = "test@example.com"
+MAKE_NOTIFICATION_LOGS = "frappe.desk.doctype.notification_log.notification_log.make_notification_logs"
 
 
 class TestAttachPDFOnSubmit(IntegrationTestCase):
@@ -65,6 +66,11 @@ class TestAttachPDFOnSubmit(IntegrationTestCase):
 			mock.reset_mock()
 			frappe.db.run_after_transaction_callbacks(frappe.db.after_commit)
 		return doc, [call.kwargs for call in mock.call_args_list if call.args[:1] == (_attach_submitted_pdf,)]
+
+	@staticmethod
+	def overload(method, *args, **kwargs):
+		if method in (_attach_submitted_pdf, MAKE_NOTIFICATION_LOGS):
+			frappe.throw(_("Queue Overloaded"), frappe.QueueOverloaded)
 
 	def attach(self, doc, submitted_by=USER):
 		_attach_submitted_pdf(doc.doctype, doc.name, self.print_format.name, submitted_by)
@@ -156,15 +162,24 @@ class TestAttachPDFOnSubmit(IntegrationTestCase):
 				self.assertRaises(error, self.attach, doc)
 
 	def test_full_queue_does_not_reach_the_user(self):
-		def overloaded(method, *args, **kwargs):
-			if method is _attach_submitted_pdf:
-				frappe.throw(_("Queue Overloaded"), frappe.QueueOverloaded)
-
 		frappe.clear_messages()
-		doc, jobs = self.submit(side_effect=overloaded)
+		with patch("frappe.log_error"):
+			doc, jobs = self.submit(side_effect=self.overload)
 		self.assertEqual(len(jobs), 1)
 		self.assertTrue(doc.docstatus.is_submitted())
 		self.assertEqual(frappe.local.message_log, [])
+
+	def test_full_queue_is_reported_to_the_submitter(self):
+		with (
+			patch("frappe.utils.print_format.enqueue_create_notification") as notify,
+			patch("frappe.log_error") as log_error,
+		):
+			doc, _jobs = self.submit(side_effect=self.overload)
+		log = log_error.call_args.kwargs
+		self.assertEqual(
+			(log["reference_doctype"], log["reference_name"], log["defer_insert"]), (DOCTYPE, doc.name, True)
+		)
+		self.assertEqual(notify.call_args.args[0], [USER])
 
 	def test_map_is_cleared_after_commit(self):
 		frappe.set_user("Administrator")
@@ -180,7 +195,7 @@ class TestAttachPDFOnSubmit(IntegrationTestCase):
 		refused = {
 			"raw": {"raw_printing": 1, "raw_commands": "{{ doc.name }}"},
 			"js": {"print_format_type": "JS"},
-			"roles": {"roles": [{"role": "Blogger"}]},
+			"roles": {"roles": [{"role": "System Manager"}]},
 			"not submittable": {"doc_type": "ToDo"},
 			"report": {
 				"print_format_for": "Report",
