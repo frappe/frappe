@@ -318,7 +318,8 @@ useEventListener(
 );
 
 watch(() => [props.doctype, props.docname, props.tags], loadDocumentTags, { immediate: true });
-watch(savedTags, adoptServerTags);
+// immediate: tags known at mount are set before this watcher exists
+watch(savedTags, adoptServerTags, { immediate: true });
 
 watch(localTags, (next) => {
 	// selecting the create row is a model change; divert it to the colour step
