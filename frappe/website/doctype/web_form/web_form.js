@@ -41,6 +41,7 @@ frappe.ui.form.on("Web Form", {
 
 		frm.trigger("toggle_new_doctype_fields");
 		frm.trigger("set_fields");
+		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
 		frm.trigger("add_publish_button");
 		frm.trigger("render_condition_table");
@@ -105,14 +106,17 @@ frappe.ui.form.on("Web Form", {
 		validate_page_limit(count_pages(frm));
 	},
 
-	add_publish_button(frm) {
-		// the sidebar's own link is hidden on the builder tab
-		if (frm.doc.published && !frm.is_new()) {
-			frm.add_custom_button(__("See on Website"), () =>
-				window.open(`/${frm.doc.route}`, "_blank", "noopener")
-			);
-		}
+	add_website_button(frm) {
+		if (!frm.doc.published || frm.is_new()) return;
 
+		// the sidebar's own link is hidden on the builder tab
+		const label = __("See on Website");
+		frm.add_custom_button(label, () => window.open(`/${frm.doc.route}`, "_blank", "noopener"))
+			.attr({ "data-icon-button": "true", "aria-label": label, title: label })
+			.html(frappe.utils.icon("external-link", "sm"));
+	},
+
+	add_publish_button(frm) {
 		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
 			frm.set_value("published", !frm.doc.published);
 			frm.save();
