@@ -8,11 +8,7 @@ from typing import TYPE_CHECKING
 import frappe
 from frappe.core.doctype.communication.communication import Communication, get_emails, parse_email
 from frappe.core.doctype.communication.email import add_attachments, make, undo_email_send
-<<<<<<< HEAD
-=======
-from frappe.email import relink
 from frappe.email.doctype.email_account.email_account import EmailAccount
->>>>>>> ca67509 (fix(email): send copies of incoming email as a notification from the Email Account)
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_url_to_form, now_datetime

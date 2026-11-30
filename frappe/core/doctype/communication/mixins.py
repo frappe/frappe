@@ -9,20 +9,7 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 )
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.email.doctype.email_account.email_account import EmailAccount
-<<<<<<< HEAD
-from frappe.utils import cstr, get_formatted_email, get_url, parse_addr
-=======
-from frappe.utils import (
-	cstr,
-	escape_html,
-	get_email_address,
-	get_email_addresses,
-	get_formatted_email,
-	get_url,
-	get_url_to_form,
-	parse_addr,
-)
->>>>>>> ca67509 (fix(email): send copies of incoming email as a notification from the Email Account)
+from frappe.utils import cstr, escape_html, get_formatted_email, get_url, get_url_to_form, parse_addr
 
 
 class CommunicationEmailMixin:
