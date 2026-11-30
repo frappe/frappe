@@ -1555,7 +1555,7 @@ def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: i
 	if searchfield not in (*search_fields, "name"):
 		search_fields.append(searchfield)
 	or_filters = [[field, "like", f"%{txt}%"] for field in search_fields]
-	or_filters.append(["name", "=", txt])
+	or_filters.append(["name", "like", f"{txt}%"])
 
 	if filters:
 		if not (filters.get("ignore_user_type") and frappe.session.data.user_type == "System User"):
