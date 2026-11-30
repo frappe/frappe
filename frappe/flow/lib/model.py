@@ -62,6 +62,15 @@ def model_config(model: str, *, check_permission: bool = True) -> dict[str, Any]
 	doc = frappe.get_doc("Flow Model", model)
 	if not doc.enabled:
 		frappe.throw(_("Flow Model {0} is disabled.").format(model), title=_("Disabled Model"))
+	if doc.model_id.startswith("codex/"):
+		from frappe.flow.api.codex import enabled
+
+		if not enabled() or not frappe.db.get_value("Flow Provider", "codex", "enabled"):
+			frappe.throw(_("The ChatGPT device-code provider is disabled."))
+		if frappe.session.user == "Guest":
+			frappe.throw(_("Sign in to use the ChatGPT device-code provider."), frappe.PermissionError)
+		return {"model": doc.model_id, "api_key": None, "api_base": None, "model_params": doc.model_params()}
+
 	provider = resolve_provider_credentials(doc.model_id, doc.provider)
 	config = {
 		"model": doc.model_id,

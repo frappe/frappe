@@ -194,6 +194,12 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 	if not provider or not frappe.has_permission("Flow Model", "write"):
 		return []
 	provider = provider.strip().lower()
+	if provider == "codex":
+		from frappe.flow.api.codex import enabled, models
+
+		if not enabled() or not frappe.db.get_value("Flow Provider", provider, "enabled"):
+			return []
+		return models()
 	prefix = f"{provider}/"
 	try:
 		# litellm strips one prefix, so always add ours

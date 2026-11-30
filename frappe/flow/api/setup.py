@@ -111,6 +111,8 @@ def use_site_key() -> dict[str, Any]:
 def services() -> dict[str, Any]:
 	"""The Models tab: each provider with its models, and the models that carry a key of their own.
 	For those who may change models; the rest pick one in the chat."""
+	from frappe.flow.api.codex import enabled
+
 	frappe.has_permission("Flow Model", "write", throw=True)
 	providers = frappe.get_list(
 		"Flow Provider", fields=["name", "enabled", "base_url"], order_by="creation asc"
@@ -131,7 +133,11 @@ def services() -> dict[str, Any]:
 			}
 		)
 	listed = {provider.name for provider in providers}
-	return {"services": result, "other": [model for model in models if model.provider not in listed]}
+	return {
+		"services": result,
+		"other": [model for model in models if model.provider not in listed],
+		"codex_device_login": enabled() and "System Manager" in frappe.get_roles(),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -148,6 +154,25 @@ def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str,
 	if provider == SITE_PROVIDER:  # Grove's key and gateway are in site config
 		credentials = site_credentials()
 		api_key, base_url = credentials["api_key"], credentials["base_url"]
+	if provider == "codex":
+		from frappe.flow.api.codex import check_model, enabled
+
+		if not enabled() or not service.enabled:
+			frappe.throw(_("The ChatGPT device-code provider is disabled."))
+		try:
+			check_model(f"{provider}/{model}")
+		except Exception:
+			return {
+				"check": _refused(
+					"failed", _("ChatGPT could not use this model. Check the connection and model ID.")
+				)
+			}
+		name = _save_model(provider, model)
+		saved = frappe.db.get_value(
+			"Flow Model", name, ["name", "title", "model_id", "enabled"], as_dict=True
+		)
+		return {**saved, "embedding": False, "check": {"ok": True}}
+
 	args = (f"{provider}/{model}", api_key, base_url)
 	# one that doesn't chat may embed, whatever its name or LiteLLM knows of it; the first run
 	# wants one to chat with
@@ -239,6 +264,7 @@ def _label(provider: str, base_url: str | None = None) -> str:
 		return urlparse(base_url).netloc if base_url else _("OpenAI-compatible endpoint")
 	return {
 		"openai": "OpenAI",
+		"codex": _("ChatGPT (device code)"),
 		"xai": "xAI",
 		"deepseek": "DeepSeek",
 		"openrouter": "OpenRouter",

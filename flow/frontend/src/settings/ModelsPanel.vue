@@ -21,6 +21,16 @@
 		@deleted="leave"
 		@close="leave"
 	/>
+
+	<SettingsPage
+		v-else-if="view === 'codex'"
+		:title="__('Connect ChatGPT with a device code')"
+		:back="__('Back to models')"
+		@back="leave"
+	>
+		<CodexDeviceLogin @connected="connected({ service: { name: __('ChatGPT') } })" />
+	</SettingsPage>
+
 	<SettingsPage
 		v-else-if="view === 'connect'"
 		:title="connectTitle"
@@ -28,6 +38,11 @@
 		:back="__('Back')"
 		@back="setup?.back()"
 	>
+		<Button
+			v-if="codexDeviceLogin && !connecting && !editing && !services.some((service) => service.name === 'codex')"
+			:label="__('Connect ChatGPT with a device code')"
+			@click="view = 'codex'"
+		/>
 		<ConnectSetup
 			ref="setup"
 			:service="editing"
@@ -151,6 +166,7 @@ import { __ } from "@flow/ui-core/translate.js";
 import { call } from "../api/frappe.js";
 import ConnectSetup from "../chat/setup/ConnectSetup.vue";
 import { addableModels, serviceFor } from "../chat/setup/services.js";
+import CodexDeviceLogin from "./CodexDeviceLogin.vue";
 import DocForm from "./DocForm.vue";
 import ModelRow from "./ModelRow.vue";
 import { SPECS } from "./specs.js";
@@ -163,6 +179,7 @@ const page = inject("flowPage");
 const view = ref("list"); // list | connect | model | provider
 const editing = ref(null); // the model or provider a page is about
 const services = ref([]);
+const codexDeviceLogin = ref(false);
 const other = ref([]);
 const loaded = ref(false);
 const error = ref("");
@@ -184,13 +201,14 @@ const canWriteModel = computed(() => page.can("Flow Model", "write"));
 const canCreateModel = computed(() => page.can("Flow Model", "create"));
 
 // Ollama is saved under LiteLLM's name for its chat endpoint
-const iconOf = (provider) => (provider === "ollama_chat" ? "ollama" : provider);
+const iconOf = (provider) => ({ ollama_chat: "ollama", codex: "openai" })[provider] ?? provider;
 const countOf = (models) => (models.length === 1 ? __("1 model") : models.length ? __("{0} models", [models.length]) : "");
 
 async function load() {
 	try {
 		const result = await call("frappe.flow.api.setup.services");
 		services.value = result.services;
+		codexDeviceLogin.value = result.codex_device_login;
 		other.value = result.other;
 		error.value = "";
 	} catch (failure) {
@@ -286,7 +304,9 @@ async function add(service, id) {
 function providerMenu(service) {
 	return [
 		// one with an address of its own is edited, so its key isn't checked against the public service
-		canConnect.value && serviceFor(service.name) && !service.base_url
+		service.name === "codex"
+			? codexDeviceLogin.value && canConnect.value && canWriteProvider.value && { label: __("Reconnect"), icon: "lucide-key-round", onClick: () => (view.value = "codex") }
+			: canConnect.value && serviceFor(service.name) && !service.base_url
 			? { label: __("Change key"), icon: "lucide-key-round", onClick: () => connect(service.name) }
 			: canWriteProvider.value && { label: __("Edit"), icon: "lucide-pencil", onClick: () => openProvider(service.name) },
 		canWriteProvider.value && {
@@ -296,7 +316,7 @@ function providerMenu(service) {
 		},
 		// a provider goes with its models
 		canDeleteProvider.value && {
-			label: __("Delete"),
+			label: service.name === "codex" ? __("Disconnect") : __("Delete"),
 			icon: "lucide-trash-2",
 			theme: "red",
 			onClick: () => removeProvider(service),

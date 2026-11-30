@@ -40,6 +40,10 @@ class FlowProvider(Document):
 
 	def on_trash(self):
 		clear_enabled_cache()
+		if self.name == "codex":
+			from frappe.flow.api.codex import disconnect
+
+			frappe.db.after_commit.add(disconnect)
 
 	def _normalize(self):
 		self.provider = (self.provider or "").strip().lower()
@@ -51,7 +55,7 @@ class FlowProvider(Document):
 	def _validate_provider_known(self):
 		from frappe.flow.lib.model import SITE_PROVIDER
 
-		if self.provider == SITE_PROVIDER:
+		if self.provider in (SITE_PROVIDER, "codex"):
 			return
 		try:
 			import litellm

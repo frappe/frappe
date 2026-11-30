@@ -125,6 +125,17 @@ session.chat("Close the ones due before last Friday.")
 
 Flow ships with Frappe. Add a `Flow Provider` with your API key and a `Flow Model` with a model ID such as `anthropic/claude-sonnet-4-6`, and open `/flow` to start. For local providers like Ollama or LM Studio, set `Base URL` on the provider or model.
 
+### Connect a ChatGPT account with a device code
+
+To enable the option on a self-hosted site, run `bench --site SITE set-config flow_codex_device_login 1`.
+In Flow, open **Settings → Models → Connect provider → Connect ChatGPT with a device code**.
+Open the OpenAI verification page and enter the code that Flow shows. If OpenAI requests it,
+enable device-code authorization in your ChatGPT account settings.
+
+After the account connects, use **Add model** to select and verify a model. All users with access
+to that Flow Model use the connected account's limits. They sign in to Frappe with their own
+accounts. The provider menu lets a site administrator reconnect or disconnect the account.
+
 ### Flow agent harness
 
 Conversations run on the flow agent harness, a daemon from the [`frappe-flow`](https://pypi.org/project/frappe-flow/) package that is shared by every site on the bench. Creating a site starts it; `bench flow-server setup|start|stop|restart|status` manage it by hand, and nothing restarts it after a crash or a reboot. Its log is at `<bench>/logs/flow-server.log`.

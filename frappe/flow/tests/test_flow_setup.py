@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -261,3 +263,59 @@ class TestSiteKeyProvider(IntegrationTestCase):
 		with patch.object(frappe, "get_site_config", return_value=SITE_KEY):
 			self._accept({"ai_keys": []})
 		self.assertTrue(frappe.db.exists("Flow Provider", "grove"))
+
+
+class TestCodexDeviceLogin(IntegrationTestCase):
+	def test_device_code_requires_a_site_admin(self):
+		from frappe.flow.api import codex
+
+		user = _user("flow-device-login@example.com", FLOW_USER_ROLE)
+		with patch.dict(frappe.conf, {"flow_codex_device_login": 1}):
+			frappe.set_user(user)
+			try:
+				with self.assertRaises(frappe.PermissionError):
+					codex.start()
+			finally:
+				frappe.set_user("Administrator")
+
+	def test_device_code_uses_the_site_store(self):
+		import httpx
+		from flow_harness.model.credentials import CredentialStore
+
+		from frappe.flow.api import codex
+
+		def response(status, payload):
+			return httpx.Response(status, json=payload, request=httpx.Request("POST", "https://example.com"))
+
+		frappe.db.delete("Flow Provider", {"name": "codex"})
+		with (
+			TemporaryDirectory() as folder,
+			patch.dict(frappe.conf, {"flow_codex_device_login": 1}),
+			patch.object(
+				codex,
+				"credential_store",
+				return_value=CredentialStore(str(Path(folder) / "credentials.json")),
+			) as store_factory,
+			patch.object(
+				codex.httpx,
+				"post",
+				side_effect=[
+					response(
+						200, {"user_code": "TEST-CODE", "device_auth_id": "private-id", "interval": "5"}
+					),
+					response(200, {"authorization_code": "authorization", "code_verifier": "verifier"}),
+					response(200, {"access_token": "test-access", "refresh_token": "test-refresh"}),
+				],
+			),
+			patch("flow_harness.model.providers.codex.account_id_from_tokens", return_value="test-account"),
+		):
+			try:
+				attempt = codex.start()
+				self.assertEqual(set(attempt), {"id", "url", "code", "interval"})
+				self.assertEqual(codex.poll("another-attempt"), {"status": "expired"})
+				self.assertEqual(codex.poll(attempt["id"]), {"status": "connected"})
+				self.assertEqual(codex.poll(attempt["id"]), {"status": "expired"})
+				self.assertEqual(store_factory.return_value.get_oauth("codex").account_id, "test-account")
+				self.assertTrue(frappe.db.get_value("Flow Provider", "codex", "enabled"))
+			finally:
+				frappe.cache.delete_value(codex.ATTEMPT)
