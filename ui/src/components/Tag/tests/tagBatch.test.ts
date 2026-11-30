@@ -10,10 +10,8 @@ describe("parseTags", () => {
 });
 
 describe("diffTags", () => {
-  const known = new Set(["bug", "urgent", "vip"]);
-
   it("sends nothing when the session changed nothing", () => {
-    expect(diffTags(["bug"], ["bug"], known)).toEqual({
+    expect(diffTags(["bug"], ["bug"])).toEqual({
       added: [],
       removed: [],
     });
@@ -23,7 +21,6 @@ describe("diffTags", () => {
     const batch = diffTags(
       ["bug", "urgent"],
       ["bug", "vip", "billing"],
-      known,
       {
         billing: "Teal",
       },
@@ -34,15 +31,15 @@ describe("diffTags", () => {
     });
   });
 
-  it("re-adds a still-applied tag of another app so it joins this app", () => {
-    expect(diffTags(["desk-only"], ["desk-only"], known)).toEqual({
-      added: [{ name: "desk-only" }],
+  it("does not resend still-applied tags of another app", () => {
+    expect(diffTags(["desk-only"], ["desk-only"])).toEqual({
+      added: [],
       removed: [],
     });
   });
 
-  it("does not claim a tag of another app that the session removed", () => {
-    expect(diffTags(["desk-only"], [], known)).toEqual({
+  it("removes a tag of another app that the session unticked", () => {
+    expect(diffTags(["desk-only"], [])).toEqual({
       added: [],
       removed: ["desk-only"],
     });

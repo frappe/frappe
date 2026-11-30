@@ -61,15 +61,23 @@
 						</div>
 						<!-- own wrap item: grouped with the last chip it would inflate
 						     the row's min-content width past the panel edge -->
+						<!-- a button, not a bare Badge: collapsed, it is the only Tab stop -->
 						<Tooltip v-if="hiddenTags.length" :text="hiddenTags.join(', ')">
-							<Badge
-								theme="gray"
-								variant="outline"
-								size="lg"
-								class="shrink-0 text-ink-gray-7 transition-colors duration-150 hover:bg-surface-gray-2"
+							<button
+								type="button"
+								:disabled="disabled"
+								:aria-label="__('Show all tags, {0} more', [hiddenTags.length])"
+								class="shrink-0 rounded"
 							>
-								{{ __("+{0} more", [hiddenTags.length]) }}
-							</Badge>
+								<Badge
+									theme="gray"
+									variant="outline"
+									size="lg"
+									class="text-ink-gray-7 transition-colors duration-150 hover:bg-surface-gray-2"
+								>
+									{{ __("+{0} more", [hiddenTags.length]) }}
+								</Badge>
+							</button>
 						</Tooltip>
 					</div>
 				</template>
@@ -139,6 +147,8 @@ const pendingTag = ref("");
 const pendingColors = ref<Record<string, string>>({});
 
 const appTags = computed<TagRecord[]>(() => tagList.data || []);
+// get_tags_for_app skips applied tags of other apps; a tag has one colour everywhere
+const appliedColors = ref<Record<string, string>>({});
 
 const visibleTags = computed(() =>
 	localTags.value.length > VISIBLE_TAGS + 1
@@ -155,7 +165,7 @@ const existingTagOptions = computed(() => {
 	// applied tags of other apps are listed too, so they can be removed
 	const known = new Set(tags.map((tag) => tag.name));
 	for (const name of appliedAtOpen.value) {
-		if (!known.has(name)) tags.push({ name });
+		if (!known.has(name)) tags.push({ name, color: appliedColors.value[name] });
 	}
 	return tags
 		.sort(
@@ -210,7 +220,19 @@ const tagOptions = computed(() => {
 });
 
 function tagColor(tag: string) {
-	return appTags.value.find((t) => t.name === tag)?.color;
+	return appTags.value.find((t) => t.name === tag)?.color ?? appliedColors.value[tag];
+}
+
+async function loadAppliedColors(names: string[]) {
+	if (!names.length) return;
+	const rows = await call<TagRecord[]>("frappe.client.get_list", {
+		doctype: "Tag",
+		filters: { name: ["in", names] },
+		fields: ["name", "color"],
+		limit_page_length: 0,
+	});
+	if (savedTags.value !== names) return;
+	appliedColors.value = Object.fromEntries(rows.map((t) => [t.name, t.color]));
 }
 
 async function loadDocumentTags() {
@@ -258,12 +280,7 @@ function pickColor(color: string) {
 
 async function syncTagChanges() {
 	const next = localTags.value;
-	const { added, removed } = diffTags(
-		appliedAtOpen.value,
-		next,
-		new Set(appTags.value.map((tag) => tag.name)),
-		pendingColors.value
-	);
+	const { added, removed } = diffTags(appliedAtOpen.value, next, pendingColors.value);
 	pendingColors.value = {};
 	if (!added.length && !removed.length) {
 		adoptServerTags();
@@ -320,6 +337,7 @@ useEventListener(
 watch(() => [props.doctype, props.docname, props.tags], loadDocumentTags, { immediate: true });
 // immediate: tags known at mount are set before this watcher exists
 watch(savedTags, adoptServerTags, { immediate: true });
+watch(savedTags, loadAppliedColors, { immediate: true });
 
 watch(localTags, (next) => {
 	// selecting the create row is a model change; divert it to the colour step
