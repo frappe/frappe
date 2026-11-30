@@ -2,5 +2,5 @@
 // never downloads Vue, the element or the tab bar. Vue comes first: the prebuilt element
 // reads frappe.Vue as it loads.
 import "./frappe/vue_global.js";
-import "./lib/frappe-mobile-nav.js";
+import "./lib/es-bottom-bar.js";
 import "./frappe/ui/mobile_nav.js";
