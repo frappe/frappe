@@ -28,20 +28,18 @@ frappe.ui.form.Toolbar = class Toolbar {
 			this.page.hide_menu();
 		} else {
 			if (this.frm.doc.__islocal) {
-				this.page.hide_menu();
+				this.page.menu.children().not(this.template_manager.$menu_item).hide();
+			}
+			const is_children_visible =
+				this.page.menu.children().filter(function () {
+					return (
+						$(this).css("display") !== "none" && !$(this).hasClass("dropdown-divider")
+					);
+				}).length > 0;
+			if (is_children_visible) {
+				this.page.show_menu();
 			} else {
-				const is_children_visible =
-					this.page.menu.children().filter(function () {
-						return (
-							$(this).css("display") !== "none" &&
-							!$(this).hasClass("dropdown-divider")
-						);
-					}).length > 0;
-				if (is_children_visible) {
-					this.page.show_menu();
-				} else {
-					this.page.hide_menu();
-				}
+				this.page.hide_menu();
 			}
 		}
 	}
@@ -946,7 +944,6 @@ frappe.ui.form.Toolbar = class Toolbar {
 			this.page.set_primary_action(__(status), click, icon);
 		}
 
-		this.template_manager.setup_buttons();
 		this.current_status = status;
 	}
 	add_update_button_on_dirty() {

@@ -4,9 +4,8 @@
 /**
  * Document Template manager for the form toolbar.
  *
- * - For new (unsaved) documents a "Templates" button is added next to the
- *   primary action and opens the manage dialog.
- * - For saved documents "Templates" is appended to the three-dot menu.
+ * "Templates" in the three-dot menu opens the manage dialog. It is the only
+ * menu item on new (unsaved) documents.
  *
  * The manage dialog lists templates accessible to the user (server-side
  * filtered) and lets them save the current form values as a new template.
@@ -22,22 +21,12 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 	constructor({ frm, page }) {
 		this.frm = frm;
 		this.page = page;
-		this.$btn = null;
-	}
-
-	setup_buttons() {
-		if (!this.$btn) {
-			this.$btn = $('<button class="btn btn-default btn-sm hide">')
-				.text(__("Templates"))
-				.on("click", () => this.show_manage_dialog())
-				.insertBefore(this.page.btn_primary);
-		}
-		this.$btn.toggleClass("hide", !this.frm.doc.__islocal);
 	}
 
 	add_menu_item() {
-		if (this.frm.doc.__islocal) return;
-		this.page.add_menu_item(__("Templates"), () => this.show_manage_dialog(), true);
+		this.$menu_item = this.page
+			.add_menu_item(__("Templates"), () => this.show_manage_dialog(), true)
+			.closest("li");
 	}
 
 	async show_manage_dialog() {
