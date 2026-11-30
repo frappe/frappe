@@ -29,6 +29,7 @@
       "import": "./src/components/EmailAccounts/index.ts",
       "types": "./src/components/EmailAccounts/index.ts"
     },
+<<<<<<< HEAD
     "./IconPicker": {
       "import": "./src/components/IconPicker/index.ts",
       "types": "./src/components/IconPicker/index.ts"
@@ -36,6 +37,11 @@
     "./FlowSettings": {
       "import": "./src/components/FlowSettings/index.ts",
       "types": "./src/components/FlowSettings/index.ts"
+=======
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
+>>>>>>> 76c4700 (feat(ui): add Tag chip and TagPicker for app-scoped document tags)
     },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
