@@ -374,6 +374,39 @@ class TestFlowSessionOnTheServer(IntegrationTestCase):
 		self.session.chat("hello there")
 		self.assertEqual(self.calls("run")[-1], ("run", self.session.name, "hello there"))
 
+	def test_chat_tells_the_date_once_the_prompts_date_may_be_stale(self):
+		started = "2026-11-23 09:00:00"
+		self.session.db_set("creation", started, update_modified=False)
+		with self.freeze_time("2026-11-23 18:00:00"):
+			self.session.chat("same day")
+		self.assertEqual(self.calls("run")[-1], ("run", self.session.name, "same day"))
+		with self.freeze_time("2026-11-30 10:00:00"):
+			self.session.chat("a week later")
+		self.assertEqual(
+			self.calls("run")[-1],
+			("run", self.session.name, "a week later\n<today>Today is Monday, 2026-11-30.</today>"),
+		)
+
+	def test_chat_tells_an_owner_in_another_zone_their_own_date(self):
+		zone = "Etc/GMT+12" if frappe.utils.get_system_timezone() != "Etc/GMT+12" else "Etc/GMT-14"
+		owner = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "today-zone@example.com",
+				"first_name": "Zone",
+				"time_zone": zone,
+				"send_welcome_email": 0,
+			}
+		).insert()
+		self.session.db_set("owner", owner.name, update_modified=False)
+		with self.freeze_time("2026-11-30 12:00:00", is_utc=True):
+			self.session.db_set("creation", frappe.utils.now(), update_modified=False)
+			self.session.chat("hello")
+		date = {"Etc/GMT+12": "Monday, 2026-11-30", "Etc/GMT-14": "Tuesday, 2026-12-01"}[zone]
+		self.assertEqual(
+			self.calls("run")[-1], ("run", self.session.name, f"hello\n<today>Today is {date}.</today>")
+		)
+
 	def test_chat_uploads_images_for_a_vision_model_and_drops_them_when_refused(self):
 		file_doc = frappe.get_doc(
 			{"doctype": "File", "file_name": "pic.png", "content": png_bytes(), "is_private": 1}
