@@ -14,6 +14,7 @@ import frappe
 from frappe import _
 from frappe.api import discovery
 from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
+from frappe.database.query import COMMA_PATTERN
 from frappe.database.utils import DefaultOrderBy
 from frappe.flow.lib.tool import Pending, Tool, ToolContext, tool
 from frappe.flow.utils.safe_exec import safe_exec
@@ -22,6 +23,13 @@ from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
 
+<<<<<<< HEAD
+=======
+if TYPE_CHECKING:
+	from frappe.core.doctype.docfield.docfield import DocField
+	from frappe.model.meta import Meta
+
+>>>>>>> dedeb7c (fix(flow): read_records returns a table field's rows instead of dropping it)
 MAX_READ_LIMIT = 200
 LAYOUT_FIELDTYPES = frozenset({"Section Break", "Column Break", "Tab Break", "HTML", "Heading"})
 _CONFIRM_STR_LIMIT = 120
@@ -231,11 +239,16 @@ def read_records(
 	`filters` or raise `limit`.
 	A single DocType returns its one record, with every field unless `fields` is given.
 	For a child table used by more than one DocType, pass the one you mean as `parent_doctype`.
+	A table field in `fields`, such as "items", comes back as each record's rows.
 	"""
-	if frappe.get_meta(doctype).issingle:
+	meta = frappe.get_meta(doctype)
+	if meta.issingle:
 		records = _read_single(doctype, filters, fields)
 		return {"total": len(records), "records": records}
 	limit = min(max(int(limit), 1), MAX_READ_LIMIT)
+	asked = [] if meta.is_virtual else _field_list(fields or [])
+	if asked:
+		fields = [_with_rows(meta, f) for f in asked]
 	if parent_doctype := _parent_doctype(doctype, parent_doctype):
 		# frappe matches child rows to parents by name only
 		if isinstance(filters, list):
@@ -244,8 +257,36 @@ def read_records(
 			filters = {**(filters or {}), "parenttype": parent_doctype}
 	query = {"filters": filters, "fields": fields or ["name"], "parent_doctype": parent_doctype}
 	records = frappe.get_list(doctype, **query, limit=limit + 1, order_by=order_by or DefaultOrderBy)
+	if records and (missing := [f for f in asked if _is_name(f) and f not in records[0]]):
+		raise ValueError(
+			f"Not returned: {', '.join(missing)}. {doctype} has no such stored field, or you may not read it."
+		)
 	total = _count(doctype, query) if len(records) > limit else len(records)
 	return {"total": total, "records": records[:limit]}
+
+
+def _field_list(fields: list | str) -> list:
+	"""`fields` one item per field, as get_list splits them; execute can pass a string."""
+	result = []
+	for item in [fields] if isinstance(fields, str) else fields:
+		if isinstance(item, str):
+			result.extend(f.strip() for f in COMMA_PATTERN.split(item) if f.strip())
+		else:
+			result.append(item)
+	return result
+
+
+def _is_name(field: Any) -> bool:
+	"""A plain field name, which comes back as its own key; an alias or a function makes another."""
+	return isinstance(field, str) and bool(re.fullmatch(r"\w+", field))
+
+
+def _with_rows(meta: Meta, field: Any) -> Any:
+	"""A table field as core's child query of its rows' value fields; any other field as is."""
+	df = _is_name(field) and meta.get_field(field)
+	if not df or df.fieldtype not in frappe.model.table_fields:
+		return field
+	return {field: frappe.get_meta(df.options).get_fieldnames_with_value()}
 
 
 def _read_single(doctype: str, filters: dict | None, fields: list[str] | None) -> list[dict[str, Any]]:

@@ -347,8 +347,11 @@ class TestReadRecords(IntegrationTestCase):
 			patch.object(RQWorker, "get_count", return_value=7),
 		):
 			result = read_records(doctype="RQ Worker", limit=2, ctx=CTX)
+			# the controller's own keys: a field it leaves out is not an error
+			named = read_records(doctype="RQ Worker", fields=["name", "pid"], limit=2, ctx=CTX)
 
 		self.assertEqual(result, {"total": 7, "records": workers[:2]})
+		self.assertEqual(named, result)
 
 	def test_reads_a_single_when_it_matches_the_filters(self):
 		# CI's site skips the setup wizard, which sets the time zone
@@ -414,6 +417,58 @@ class TestReadRecords(IntegrationTestCase):
 
 		self.assertEqual({r["parenttype"] for r in rows}, {"User"})
 		self.assertEqual({r["parenttype"] for r in listed}, {"User"})
+
+	def test_a_table_field_comes_back_as_each_records_rows(self):
+		user = _user("flow-table-probe@example.com")  # reads only the Contacts they own
+		emails = _contact_with_emails(user, "ben@example.com", "ben.carter@example.com")
+		empty = _contact_with_emails(user)
+		frappe.set_user(user)
+
+		for fields in (["name", "email_ids"], ["name, email_ids"], "name,email_ids", "email_ids ,name,"):
+			with self.subTest(fields=fields):
+				# execute's sandbox calls the function unchecked, where fields can be a string
+				records = read_records.func(
+					doctype="Contact", fields=fields, order_by="creation asc", ctx=CTX
+				)
+				self.assertEqual(
+					[(r["name"], [row["email_id"] for row in r["email_ids"]]) for r in records["records"]],
+					[(emails, ["ben@example.com", "ben.carter@example.com"]), (empty, [])],
+				)
+
+		# more records than the limit: the count runs on the same query
+		result = read_records(doctype="Contact", fields=["email_ids"], limit=1, ctx=CTX)
+		self.assertEqual((result["total"], len(result["records"])), (2, 1))
+
+	def test_a_table_multiselect_field_comes_back_as_its_rows(self):
+		group = frappe.get_doc(
+			{"doctype": "User Group", "name": "Flow Probe Group", "user_group_members": [{"user": "Guest"}]}
+		).insert()
+
+		[record] = read_records(
+			doctype="User Group", filters={"name": group.name}, fields=["user_group_members"], ctx=CTX
+		)["records"]
+
+		self.assertEqual([row["user"] for row in record["user_group_members"]], ["Guest"])
+
+	def test_a_field_not_returned_is_named(self):
+		user = _user("flow-unread-probe@example.com")
+		_contact_with_emails(user, "ben@example.com")
+		frappe.set_user(user)
+
+		with self.assertRaisesRegex(
+			ValueError, r"^Not returned: email_idz\. Contact has no such stored field"
+		):
+			read_records(doctype="Contact", fields=["name", "email_idz"], ctx=CTX)
+		# User's roles is at permlevel 1, which a user without System Manager may not read
+		with self.assertRaisesRegex(
+			ValueError, r"^Not returned: roles\. User has no such stored field, or you may not read it"
+		):
+			read_records(doctype="User", filters={"name": user}, fields=["name", "roles"], ctx=CTX)
+		# nothing matched, so nothing was dropped
+		self.assertEqual(
+			read_records(doctype="Contact", filters={"name": "none"}, fields=["email_idz"], ctx=CTX)["total"],
+			0,
+		)
 
 
 class TestRunReport(IntegrationTestCase):
@@ -986,6 +1041,14 @@ def _todo_hook_fails(hook: str, description: str):
 			raise frappe.ValidationError("hook failed")
 
 	return patch.object(ToDo, hook, fail, create=True)
+
+
+def _contact_with_emails(owner: str, *emails: str) -> str:
+	contact = frappe.get_doc(
+		{"doctype": "Contact", "first_name": "Flow Probe", "email_ids": [{"email_id": e} for e in emails]}
+	).insert()
+	frappe.db.set_value("Contact", contact.name, "owner", owner)
+	return contact.name
 
 
 def _contact_with_phone(owner: str) -> str:
