@@ -37,7 +37,10 @@ export default class LinksWidget extends Widget {
 				side: "top",
 				open_delay: 0,
 				close_delay: 0,
-				content: () => __(this.description),
+				content: () =>
+					$(`<div class="card-description small"></div>`).html(
+						frappe.dom.remove_script_and_style(__(this.description))
+					)[0],
 			});
 		}
 
@@ -112,7 +115,9 @@ export default class LinksWidget extends Widget {
 					content: () =>
 						$(`<div class="es-popover__header"></div>`).append(
 							$(`<div class="es-popover__title"></div>`).text(item.link_title),
-							$(`<p class="es-popover__description"></p>`).text(__(item.description))
+							$(`<div class="es-popover__description"></div>`).html(
+								frappe.dom.remove_script_and_style(__(item.description))
+							)
 						)[0],
 				});
 			}
