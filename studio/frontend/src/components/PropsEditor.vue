@@ -24,7 +24,10 @@
 				v-if="!isTestingComponent"
 				:block="block"
 				@update:modelValue="(value, bindVariable) => setDynamicValue(propName, value, bindVariable)"
-				:class="{ 'mt-1 self-start': isCodeField(config.inputType) || Boolean(config.editor) }"
+				:class="{
+					'mt-1 self-start':
+						isCodeField(config.inputType) || config.inputType === 'textarea' || Boolean(config.editor),
+				}"
 				:isVariableBound="isVariableBound(config.modelValue)"
 			/>
 
