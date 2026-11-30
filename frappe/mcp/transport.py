@@ -12,12 +12,7 @@ import orjson
 from werkzeug.wrappers import Request, Response
 
 import frappe
-<<<<<<< HEAD
-from frappe.mcp import protocol, server
-=======
-from frappe.auth import get_oauth_client_name, set_agent
 from frappe.mcp import access, protocol, server
->>>>>>> 636c73c (feat(mcp): allow site-configured access roles)
 from frappe.mcp.protocol import McpError
 
 
