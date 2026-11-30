@@ -6,9 +6,10 @@ import frappe
 from frappe.core.doctype.doctype.doctype import clear_permissions_cache
 from frappe.core.doctype.user.test_user import test_user
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from frappe.desk.form.linked_with import delete_all_linked_docs, get_linked_docs_to_delete
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, get_user_by_email, set_request
+from frappe.utils import add_to_date, cint, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	accept,
 	delete,
@@ -1722,7 +1723,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			}
 		)
 		self.addCleanup(lambda: self.delete_web_form_and_doctype(web_form.name, f"webform-{web_form.name}"))
-		return web_form.insert()
+		web_form.insert()
+		if web_form.created_new_doctype:
+			self.addCleanup(self.delete_web_form_and_doctype, web_form.name, web_form.doc_type)
+		return web_form
 
 	def delete_web_form_and_doctype(self, web_form_name, doctype_name):
 		frappe.delete_doc("Web Form", web_form_name, ignore_permissions=True, force=True)
@@ -1809,62 +1813,9 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.exists("DocType", "webform-test-web-form-route-clash"))
 
-	def test_delete_web_form_deletes_created_doctype_without_records(self):
-		title = "Test Web Form Delete Created DocType"
-		web_form = self.new_web_form(title)
+	def test_delete_web_form_keeps_created_doctype(self):
+		web_form = self.new_web_form("Test Web Form Keep Created DocType")
 		frappe.delete_doc("Web Form", web_form.name)
-
-		self.assertFalse(frappe.db.exists("DocType", web_form.doc_type))
-		self.assertEqual(self.new_web_form(title).doc_type, web_form.doc_type)
-
-	def test_delete_web_form_keeps_created_doctype_with_records(self):
-		web_form = self.new_web_form("Test Web Form Keep DocType With Records")
-		record = frappe.get_doc({"doctype": web_form.doc_type, "first_name": "Jane"}).insert()
-		frappe.delete_doc("Web Form", web_form.name)
-
-		self.assertTrue(frappe.db.exists(web_form.doc_type, record.name))
-
-	def test_delete_web_form_keeps_created_doctype_used_by_another_web_form(self):
-		web_form = self.new_web_form("Test Web Form Keep Shared DocType")
-		other = frappe.get_doc(
-			{
-				"doctype": "Web Form",
-				"title": "Test Web Form Shares DocType",
-				"doc_type": web_form.doc_type,
-				"module": "Website",
-				"web_form_fields": [{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"}],
-			}
-		).insert()
-		self.addCleanup(frappe.delete_doc, "Web Form", other.name, ignore_permissions=True, force=True)
-		frappe.delete_doc("Web Form", web_form.name)
-
-		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
-
-	def test_delete_web_form_keeps_created_doctype_linked_from_another_doctype(self):
-		web_form = self.new_web_form("Test WF Issue 14 Linked DocType")
-		linker = frappe.get_doc(
-			{
-				"doctype": "DocType",
-				"name": "Test WF Issue 14 Linker",
-				"module": "Website",
-				"custom": 1,
-				"fields": [{"fieldname": "response", "fieldtype": "Link", "options": web_form.doc_type}],
-				"permissions": [{"role": "System Manager", "read": 1}],
-			}
-		).insert()
-		self.addCleanup(frappe.db.commit)  # nosemgrep
-		self.addCleanup(frappe.delete_doc, "DocType", linker.name, ignore_permissions=True, force=True)
-		frappe.delete_doc("Web Form", web_form.name)
-
-		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
-		self.assertIn(linker.name, frappe.message_log[-1].get("message"))
-
-	def test_delete_web_form_keeps_created_doctype_without_permission(self):
-		web_form = self.new_web_form("Test Web Form Keep DocType Without Permission")
-
-		with test_user(roles=["Website Manager"]) as user:
-			with self.set_user(user.name):
-				frappe.delete_doc("Web Form", web_form.name)
 
 		self.assertFalse(frappe.db.exists("Web Form", web_form.name))
 		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
@@ -1966,6 +1917,31 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		fieldnames = [df.fieldname for df in frappe.get_meta(web_form.doc_type).fields]
 		self.assertEqual(fieldnames, ["first_name", "city", "notes"])
+
+	def test_delete_all_removes_created_doctype_with_its_web_form_and_report(self):
+		for with_record in (False, True):
+			with self.subTest(with_record=with_record):
+				web_form = self.new_web_form(f"Test Web Form Delete All {cint(with_record)}")
+				doctype = web_form.doc_type
+				if with_record:
+					frappe.get_doc({"doctype": doctype, "first_name": "Faris"}).insert()
+				report = frappe.get_doc(
+					{
+						"doctype": "Report",
+						"report_name": f"{doctype} Report",
+						"ref_doctype": doctype,
+						"report_type": "Report Builder",
+						"is_standard": "No",
+					}
+				).insert()
+
+				docs = get_linked_docs_to_delete("DocType", doctype)["docs"]
+				expected = {("Web Form", web_form.name), ("Report", report.name)}
+				self.assertLessEqual(expected, {(d["doctype"], d["name"]) for d in docs})
+
+				delete_all_linked_docs(docs, "DocType", doctype)
+				for deleted in (*expected, ("DocType", doctype)):
+					self.assertFalse(frappe.db.exists(*deleted))
 
 	def test_sync_fields_to_doctype_rejects_incompatible_fieldtype(self):
 		web_form = self.new_web_form("Test Web Form Sync Incompatible")
@@ -2384,15 +2360,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.save()
 
 		self.assert_doctype_exported(web_form)
-
-	def test_delete_web_form_keeps_standard_doctype(self):
-		self.enable_developer_mode("test-wf-issue-7-delete")
-		web_form = self.new_web_form("Test WF Issue 7 Delete", is_standard=1)
-		web_form.reload()
-
-		frappe.delete_doc("Web Form", web_form.name)
-
-		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
 
 	def test_ticking_is_standard_with_custom_module_asks_for_module(self):
 		web_form = self.new_web_form("Test WF Standard Custom Module", module="Custom")
