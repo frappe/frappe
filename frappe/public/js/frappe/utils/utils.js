@@ -1938,7 +1938,9 @@ Object.assign(frappe.utils, {
 		if (!doctype || !name) {
 			return;
 		}
-		return frappe
+		const key = doctype + "::" + name;
+		frappe._link_title_requests ??= {};
+		frappe._link_title_requests[key] ??= frappe
 			.xcall("frappe.desk.search.get_link_title", {
 				doctype: doctype,
 				docname: name,
@@ -1947,7 +1949,9 @@ Object.assign(frappe.utils, {
 				frappe.utils.add_link_title(doctype, name, title);
 				return title;
 			})
-			.catch(() => name);
+			.catch(() => name)
+			.finally(() => delete frappe._link_title_requests[key]);
+		return frappe._link_title_requests[key];
 	},
 
 	only_allow_num_decimal(input) {
