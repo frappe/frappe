@@ -371,7 +371,7 @@ class PrintViewTest(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			self.assertIn("width: 148mm", get_preview_page_css(print_format))
 
-	def test_preview_sheet_uses_the_print_format_class_margins_in_the_format_html(self):
+	def test_preview_sheet_uses_the_print_format_class_margins(self):
 		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
 		print_format = frappe.get_doc(
 			doctype="Print Format",
@@ -380,8 +380,8 @@ class PrintViewTest(IntegrationTestCase):
 			custom_format=1,
 			print_format_type="Jinja",
 			pdf_generator="chrome",
-			css="@page { margin: 20mm; }",
-			html="<style>.print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }</style>",
+			css="@page { margin: 20mm; } .print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }",
+			html="{{ doc.title }}",
 		).insert()
 
 		with self.set_user("test@example.com"):

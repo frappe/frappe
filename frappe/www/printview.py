@@ -881,7 +881,6 @@ def get_print_style(
 	return css
 
 
-<<<<<<< HEAD
 def get_page_size_mm(overrides: dict | None = None) -> tuple[float, float]:
 	from frappe.utils.print_format_generator import page_size_mm
 
@@ -894,18 +893,13 @@ def get_page_size_mm(overrides: dict | None = None) -> tuple[float, float]:
 	return width, height
 
 
-def get_page_margin(print_format: "PrintFormat" | None = None) -> str:
+def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
 	from frappe.utils.print_utils import resolve_pdf_generator
 
-	if (
-		not print_format
-		or not print_format.css
-		or (print_format.pdf_generator or resolve_pdf_generator()) not in ("chrome", "PlutoPrint")
+	if not print_format or (print_format.pdf_generator or resolve_pdf_generator()) not in (
+		"chrome",
+		"PlutoPrint",
 	):
-=======
-def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
-	if not print_format or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS:
->>>>>>> a4179fa (fix(print): preview uses the .print-format margins of the format)
 		return " ".join(["15mm"] * 4)
 
 	page_rule_margins = get_page_rule_margins(print_format.css) if print_format.css else {}
