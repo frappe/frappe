@@ -648,6 +648,67 @@ result = [
 		# check values
 		self.assertTrue("System User" in [d.get("type") for d in data[1]])
 
+	def test_file_script_report_runs_plain_python(self):
+		report = frappe.get_doc(
+			doctype="Report",
+			ref_doctype="User",
+			report_name="Test File Script Report",
+			report_type="Script Report",
+			is_standard="No",
+			script_source="File",
+			columns=[dict(fieldname="user_type", label="User Type", fieldtype="Data")],
+		).insert(ignore_permissions=True)
+		path = report.get_file_path()
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		self.assertTrue(path.endswith("scripts/report/Test File Script Report.py"))
+		self.assertTrue(os.path.exists(path))
+
+		with open(path, "w") as f:
+			f.write("from frappe.utils import cstr\nresult = [{'user_type': cstr(filters.user_type)}]\n")
+		columns, result = report.get_data(filters={"user_type": "System User"})
+
+		self.assertEqual(columns[0]["label"], "User Type")
+		self.assertEqual(result, [{"user_type": "System User"}])
+		self.assertFalse(frappe.db.get_value("Report", report.name, "report_script"))
+
+		report.delete()
+		self.assertFalse(os.path.exists(path))
+
+	def test_file_script_report_cannot_replace_request_flags(self):
+		report = frappe.get_doc(
+			doctype="Report",
+			ref_doctype="User",
+			report_name="Test File Script Flags",
+			report_type="Script Report",
+			is_standard="No",
+			script_source="File",
+		).insert(ignore_permissions=True)
+		self.addCleanup(report.delete)
+		path = report.get_file_path()
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		request_flags = frappe.flags
+
+		with open(path, "w") as f:
+			f.write("frappe.flags = frappe._dict()\nresult = []\n")
+		with self.assertRaises(frappe.ValidationError) as raised:
+			report.get_data()
+
+		self.assertIs(frappe.flags, request_flags)
+		self.assertIn("cannot replace frappe.flags", str(raised.exception))
+		self.assertNotIn("frappe.response", str(raised.exception))
+
+	def test_only_script_reports_keep_their_script_in_a_file(self):
+		report = frappe.get_doc(
+			doctype="Report",
+			ref_doctype="User",
+			report_name="Test File Query Report",
+			report_type="Query Report",
+			is_standard="No",
+			script_source="File",
+		)
+		with self.assertRaises(frappe.ValidationError):
+			report.insert(ignore_permissions=True)
+
 	def test_prepared_report_automation_targets_the_report_that_ran(self):
 		"""A custom report auto-enables prepared report on itself, not on its reference report."""
 		reference_report = "Permitted Documents For User"

@@ -408,6 +408,10 @@ class BackupGenerator:
 			files_path = frappe.get_site_path(folder, "files")
 			backup_path = self.backup_path_files if folder == "public" else self.backup_path_private_files
 			is_private = folder == "private"
+			archived_paths = [files_path]
+			scripts_path = frappe.get_site_path("scripts")
+			if is_private and os.path.isdir(scripts_path):
+				archived_paths.append(scripts_path)
 			# a streamed backup writes to a named pipe, which cannot be appended to
 			is_pipe = os.path.exists(backup_path) and stat.S_ISFIFO(os.stat(backup_path).st_mode)
 			should_add_blobs = not is_pipe and self.has_remote_blobs(is_private)
@@ -424,7 +428,9 @@ class BackupGenerator:
 			try:
 				try:
 					frappe.utils.execute_in_shell(
-						cmd_string.format(shlex.quote(archive_path), shlex.quote(files_path)),
+						cmd_string.format(
+							shlex.quote(archive_path), " ".join(map(shlex.quote, archived_paths))
+						),
 						verbose=self.verbose,
 						low_priority=True,
 						check_exit_code=True,

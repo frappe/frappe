@@ -19,6 +19,7 @@ from frappe.desk.reportview import (
 )
 from frappe.model.create_new import get_static_default_value
 from frappe.model.document import Document
+from frappe.model.file_script import FileScriptMixin
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cast, cint, cstr, get_datetime, get_timedelta, now, nowtime, sbool
@@ -28,8 +29,9 @@ from frappe.utils.xlsxutils import XLSXMetadata
 FRAMEWORK_FILTER_KEYS = ("translate_data", "prepared_report_name")
 
 
-class Report(Document):
+class Report(FileScriptMixin, Document):
 	_DOCTYPE_NAME = "Report"
+	file_script_field = "report_script"
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -66,6 +68,7 @@ class Report(Document):
 		report_script: DF.Code | None
 		report_type: DF.Literal["Report Builder", "Query Report", "Script Report", "Custom Report"]
 		roles: DF.Table[HasRole]
+		script_source: DF.Literal["Database", "File"]
 		site_print_defaults: DF.Check
 		snapshot_report: DF.Check
 		timeout: DF.Int
@@ -110,6 +113,10 @@ class Report(Document):
 		else:
 			self.validate_list_filter_types()
 
+		if self.is_file_script and (self.report_type != "Script Report" or self.is_standard != "No"):
+			frappe.throw(_("Only non-standard Script Reports can keep their script in a File"))
+		self.validate_file_script()
+
 	def validate_filter_rows(self):
 		for row in self.filters:
 			if row.fieldtype == "Link" and not row.options:
@@ -140,8 +147,15 @@ class Report(Document):
 	def before_insert(self):
 		self.set_doctype_roles()
 
+	def onload(self):
+		self.load_file_script()
+
 	def on_update(self):
 		self.export_doc()
+		self.ensure_file_stub()
+
+	def after_delete(self):
+		self.remove_file_script()
 
 	def before_export(self, doc):
 		doc.prepared_report = 0
@@ -291,7 +305,10 @@ class Report(Document):
 	def execute_script(self, filters):
 		# server script
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
-		safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
+		if self.is_file_script:
+			self.run_file_script(loc)
+		else:
+			safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
 		if loc["data"]:
 			return loc["data"]
 		else:

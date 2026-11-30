@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import keyword
+import os
 import re
 from functools import partial
 from itertools import chain
@@ -12,6 +13,7 @@ from RestrictedPython.transformer import INSPECT_ATTRIBUTES
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.model.file_script import FileScriptMixin
 from frappe.rate_limiter import rate_limit
 from frappe.utils.caching import http_cache
 from frappe.utils.password import get_decrypted_password
@@ -31,8 +33,21 @@ if TYPE_CHECKING:
 VARIABLE_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
-class ServerScript(Document):
+class ServerScript(FileScriptMixin, Document):
 	_DOCTYPE_NAME = "Server Script"
+	file_script_field = "script"
+	file_script_trigger_fields = (
+		"script_type",
+		"reference_doctype",
+		"doctype_event",
+		"api_method",
+		"allow_guest",
+		"event_frequency",
+		"cron_format",
+		"enable_rate_limit",
+		"rate_limit_count",
+		"rate_limit_seconds",
+	)
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -93,6 +108,7 @@ class ServerScript(Document):
 		rate_limit_seconds: DF.Int
 		reference_doctype: DF.Link | None
 		script: DF.Code
+		script_source: DF.Literal["Database", "File"]
 		script_type: DF.Literal[
 			"DocType Event", "Scheduler Event", "Permission Query", "API", "Workflow Task"
 		]
@@ -101,12 +117,55 @@ class ServerScript(Document):
 
 	def validate(self):
 		frappe.only_for("Script Manager", True)
+		self.validate_file_script()
 		self.validate_variables()
 		self.validate_guest_rate_limit()
+		if self.is_file_script:
+			return
+		if not self.script:
+			frappe.throw(_("Script is required for Database scripts"), frappe.MandatoryError)
 		self.check_if_compilable_in_restricted_context()
+
+	def after_delete(self):
+		self.remove_file_script()
+
+	def onload(self):
+		self.load_file_script()
 
 	def on_update(self):
 		self.sync_scheduled_job_type()
+		self.ensure_file_stub()
+
+	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
+		"""Run the code from the DB (restricted) or from its file (plain Python, real `frappe`)."""
+		env = ServerScriptEnv(self.variables)
+		if self.is_file_script:
+			return self.run_file_script(_locals, restrict_commit_rollback, env)
+		# nosemgrep: frappe-codeinjection-eval
+		return safe_exec(
+			self.script,
+			_locals=_locals,
+			restrict_commit_rollback=restrict_commit_rollback,
+			script_filename=self.name,
+			env=env,
+		)
+
+	def get_replaced_flags_hint(self) -> str:
+		return _("Return API results with {0}.").format("<code>frappe.response['message']</code>")
+
+	def get_file_stub_content(self) -> str:
+		trigger = {
+			"DocType Event": f"doctype_event={self.doctype_event}, reference_doctype={self.reference_doctype}",
+			"Scheduler Event": f"event_frequency={self.event_frequency}",
+			"API": f"api_method={self.api_method}",
+			"Permission Query": f"reference_doctype={self.reference_doctype}",
+			"Workflow Task": "workflow task",
+		}.get(self.script_type, "")
+		return (
+			f"# Server Script: {self.name}\n"
+			f"# script_type={self.script_type} {trigger}\n"
+			f"# Trigger metadata lives on the Server Script record in the DB; this file is the body only.\n\n"
+		)
 
 	def clear_cache(self):
 		frappe.client_cache.delete_value("server_script_map")
@@ -291,16 +350,6 @@ class ServerScript(Document):
 
 		self.run_script(_locals={"doc": doc})
 
-	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
-		# nosemgrep: frappe-codeinjection-eval
-		return safe_exec(
-			self.script,
-			_locals=_locals,
-			restrict_commit_rollback=restrict_commit_rollback,
-			script_filename=self.name,
-			env=ServerScriptEnv(self.variables),
-		)
-
 
 @frappe.whitelist()
 @http_cache(max_age=10 * 60, stale_while_revalidate=6 * 60 * 60)
@@ -337,6 +386,9 @@ def execute_api_server_script(script: ServerScript, *args, **kwargs):
 	# output can be stored in flags
 	_globals, _locals = script.run_script()
 
+	if script.is_file_script:
+		# the real frappe.flags belongs to the request; File scripts answer via frappe.response
+		return {}
 	return _globals.frappe.flags
 
 
@@ -377,3 +429,16 @@ class ServerScriptEnv:
 			),
 			title=_("Missing Environment Variable"),
 		)
+
+
+def delete_file_script(name: str):
+	"""Delete a File Server Script's record and file, or just an orphaned file. Not whitelisted."""
+	if frappe.db.exists("Server Script", name):
+		script = frappe.get_doc("Server Script", name)
+		if not script.is_file_script:
+			frappe.throw(_("Server Script {0} is not File-sourced").format(name))
+		script.delete()
+		return
+	path = frappe.get_doc({"doctype": "Server Script", "name": name}).get_file_path()
+	if os.path.exists(path):
+		os.remove(path)
