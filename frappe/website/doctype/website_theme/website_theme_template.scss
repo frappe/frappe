@@ -39,7 +39,8 @@ body {
 {%- endif %}
 
 {% if primary_color %}
-.btn.btn-primary {
+.btn.btn-primary,
+.es-button[data-variant="solid" i]:not([data-theme]) {
 	--bt-solid-bg: #{$primary};
 	--bt-solid-bg-hover: #{darken($primary, 7.5%)};
 	--bt-solid-bg-active: #{darken($primary, 10%)};
