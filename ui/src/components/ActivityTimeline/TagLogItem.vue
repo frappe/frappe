@@ -1,6 +1,8 @@
 <template>
 	<!-- ps-[13px] aligns row text with the card text, as LogItem does -->
-	<div class="flex flex-1 items-start gap-1.5 ps-[13px] text-sm font-medium leading-6">
+	<div
+		class="flex flex-1 flex-wrap items-start gap-x-1.5 ps-[13px] text-sm font-medium leading-6"
+	>
 		<span class="min-w-0 break-words text-ink-gray-5">
 			<span class="text-ink-gray-8">{{ activity.author?.fullname }}</span>
 			{{ verb }}
@@ -13,7 +15,8 @@
 				data-slot="tag"
 			/>
 		</span>
-		<TimeAgo :timestamp="activity.timestamp" class="ml-auto text-sm" />
+		<!-- Wraps under the chips on a narrow screen instead of squeezing them -->
+		<TimeAgo :timestamp="activity.timestamp" class="ms-auto shrink-0 text-sm" />
 	</div>
 </template>
 
