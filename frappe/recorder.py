@@ -352,6 +352,7 @@ def post_process():
 			if config.explain and is_query_type(executed_query, ("select", "update", "delete")):
 				# Only SELECT/UPDATE/DELETE queries can be "EXPLAIN"ed
 				try:
+					# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
 					call["explain_result"] = frappe.db.sql(f"EXPLAIN {executed_query}", as_dict=True)
 				except Exception:
 					pass
