@@ -44,6 +44,8 @@ frappe.ui.TagEditor = class TagEditor {
 						method: "frappe.desk.doctype.tag.tag.add_tag",
 						args: me.get_args(tag),
 						callback: function (r) {
+							// add_tag may have created the Tag with a colour; refresh() repaints from the cache
+							if (!(tag in frappe.tags.colors)) frappe.tags.reset_colors();
 							var user_tags = me.user_tags ? me.user_tags.split(",") : [];
 							user_tags.push(tag);
 							me.update_user_tags(user_tags.join(","));
