@@ -39,6 +39,17 @@ export default {
 			label: "Notes HTML",
 			options: "<p>Static note</p>",
 		},
+		{
+			fieldname: "pricing_tab",
+			fieldtype: "Tab Break",
+			label: "Pricing",
+		},
+		{
+			fieldname: "pricing_html",
+			fieldtype: "HTML",
+			label: "Pricing HTML",
+			options: '<div class="pricing-placeholder"></div>',
+		},
 	],
 	modified_by: "Administrator",
 	module: "Custom",

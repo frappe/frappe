@@ -29,5 +29,6 @@ test.describe("Side Panel", () => {
 		await expect(tab("Notes")).toBeVisible();
 		await expect(panel.getByText("Static note")).toBeAttached();
 		await expect(tab("Overview")).toBeHidden();
+		await expect(tab("Pricing")).toBeHidden();
 	});
 });
