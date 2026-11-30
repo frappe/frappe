@@ -28,6 +28,7 @@ BRACED_PARAMS_PATTERN = re.compile(r"(\{[\w | #]+\})")
 # Types that can be using in naming series fields
 NAMING_SERIES_PART_TYPES = (
 	int,
+	float,
 	str,
 	datetime.datetime,
 	datetime.date,
