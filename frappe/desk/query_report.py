@@ -886,8 +886,9 @@ def add_total_row(
 		if fieldtype == "Link" and options == "Currency":
 			total_row[col_idx] = result[0].get(fieldname) if is_row_dict else result[0][col_idx]
 
+	row_count = len([row for row in result if not (is_tree and row.get(parent_field))]) or 1
 	for col_idx in has_percent:
-		total_row[col_idx] = flt(total_row[col_idx]) / len(result)
+		total_row[col_idx] = flt(total_row[col_idx]) / row_count
 
 	first_col_fieldtype = None
 	if isinstance(columns[0], str):
