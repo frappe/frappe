@@ -332,22 +332,25 @@ class PrintViewTest(IntegrationTestCase):
 		contents = [page.extract_text().strip() for page in PdfReader(io.BytesIO(pdf)).pages]
 		self.assertEqual(contents, ["xx", "xx"])
 
-	def test_copy_label_is_escaped(self):
+	def test_copy_label_matches_a_label_with_an_apostrophe(self):
 		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
 		print_format = frappe.get_doc(
 			doctype="Print Format",
 			name=frappe.generate_hash(),
 			doc_type="Note",
 			custom_format=1,
-			html="{{ copy_label }}",
-			copies=[{"label": "Original"}],
+			html="""{% if copy_label == "Customer's Copy" %}Pay within 30 days{% endif %}""",
+			copies=[{"label": "Customer's Copy"}],
 		).insert()
-		print_format.copies[0].db_set("label", "<script>alert(1)</script>")
 
 		with self.set_user("test@example.com"):
 			html = frappe.get_print("Note", note.name, print_format.name)
 
-		self.assertIn("&lt;script&gt;alert(1)", html)
+		self.assertIn("Pay within 30 days", html)
+
+	def test_copy_label_is_empty_where_no_copy_is_printed(self):
+		with self.set_user("test@example.com"):
+			self.assertEqual(frappe.render_template("{{ copy_label }}", {}), "")
 
 	def test_unresolvable_format_falls_back_to_the_doctype_default(self):
 		"""Callers interpolate a missing name into the url ("format=None"), and formats

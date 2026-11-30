@@ -302,6 +302,22 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertIn("Copy: Original", original)
 		self.assertIn("Copy: Duplicate", duplicate)
 
+	def test_html_block_matches_a_copy_label_with_an_apostrophe(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		html = """{% if copy_label == "Customer's Copy" %}Pay within 30 days{% endif %}"""
+		print_format = self._make_print_format(
+			format_data=frappe.as_json(
+				{"sections": [{"columns": [{"fields": [{"fieldtype": "HTML", "html": html}]}]}]}
+			),
+			copies=[{"label": "Customer's Copy"}],
+		)
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		self.assertIn("Pay within 30 days", PrintFormatGenerator(print_format, todo).get_html_preview())
+
 	def test_copies_are_encrypted_together(self):
 		import io
 
