@@ -470,9 +470,11 @@ var otp_note = function (text, extra_class) {
 
 var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 	if (qrcode) {
-		// first login: walk the user through linking an authenticator app
+		// first login: walk the user through linking an authenticator app.
+		// a phone can't scan its own screen and has less room, so it gets a shorter version
+		var on_phone = window.matchMedia('(max-width: 575.98px)').matches;
 		request_otp({
-			title: {{ _("Set up two-factor authentication") | tojson }},
+			title: on_phone ? {{ _("Two-factor setup") | tojson }} : {{ _("Set up two-factor authentication") | tojson }},
 			subtitle: {{ _("Link an authenticator app to finish signing in.") | tojson }},
 			label: {{ _("Enter the 6-digit code the app shows") | tojson }},
 			button: {{ _("Finish and sign in") | tojson }},
@@ -480,13 +482,13 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 
 		var $open_app = otp_step(
 			{{ _("Open an authenticator app") | tojson }},
-			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords. Install one if you don't have it.") | tojson }})
+			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords. Install one if you don't have it.") | tojson }}, 'otp-on-desktop'),
+			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords.") | tojson }}, 'otp-on-phone')
 		);
 
 		var $add_account = otp_step(
 			{{ _("Add this account to the app") | tojson }},
-			otp_note({{ _("In the app, tap + and scan the code. A camera app can't read it.") | tojson }}, 'otp-on-desktop'),
-			otp_note({{ _("Tap the button below to open it.") | tojson }}, 'otp-on-phone')
+			otp_note({{ _("In the app, tap + and scan the code. A camera app can't read it.") | tojson }}, 'otp-on-desktop')
 		);
 		if (totp_uri) {
 			$add_account.append(
@@ -510,13 +512,9 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 			);
 		}
 		if (otp_secret) {
-			// a phone can't scan its own screen, so the key is the way in there
-			var on_phone = window.matchMedia('(max-width: 575.98px)').matches;
-			// beside the QR code the button has to name what it copies; on a phone the line above does
-			var copy_label = on_phone ? {{ _("Copy") | tojson }} : {{ _("Copy setup key") | tojson }};
+			var copy_label = {{ _("Copy") | tojson }};
 			var $manual = $('<details class="otp-manual">').append(
-				$('<summary>').text({{ _("Can't scan? Use a setup key") | tojson }}),
-				on_phone ? $('<p class="otp-manual-note">').text({{ _("Type this key into your authenticator app") | tojson }}) : null,
+				$('<summary>').text(on_phone ? {{ _("Or use a setup key") | tojson }} : {{ _("Can't scan? Use a setup key") | tojson }}),
 				$('<div class="otp-manual-key">').append(
 					$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk))),
 					$('<button type="button" class="es-button" data-variant="ghost">').text(copy_label).on('click', function () {
@@ -528,7 +526,8 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 					})
 				)
 			);
-			$manual.prop('open', on_phone);
+			// without the link there is no other way in on a phone, so the key starts open
+			$manual.prop('open', on_phone && !totp_uri);
 			(on_phone ? $add_account : $side).append($manual);
 		}
 		$add_account.append($side);

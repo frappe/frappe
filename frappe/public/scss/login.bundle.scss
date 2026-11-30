@@ -135,10 +135,6 @@ body {
 					counter-increment: otp-step;
 					// the number hangs in the margin, so step text lines up with the title
 
-					// a phone has no margin to hang it in
-					@include media-breakpoint-down(xs) {
-						padding-inline-start: 32px;
-					}
 
 					> * + * {
 						margin-top: 12px;
@@ -272,10 +268,6 @@ body {
 					display: none;
 				}
 
-				.otp-manual-note {
-					margin: 0 0 6px;
-				}
-
 				.otp-manual-key {
 					display: flex;
 					flex-wrap: wrap;
@@ -297,6 +289,10 @@ body {
 			@include media-breakpoint-down(xs) {
 				.otp-setup-side {
 					display: none;
+				}
+
+				.otp-manual[open] .otp-manual-key {
+					margin-top: 0;
 				}
 			}
 
@@ -376,4 +372,13 @@ body {
 		max-height: 32px;
 		width: auto;
 	}
+}
+
+// two-factor screens: no single word left alone on the last line
+.page-card-head-text .otp-title {
+	text-wrap: balance;
+}
+
+.page-card-head-text .otp-subtitle {
+	text-wrap: pretty;
 }
