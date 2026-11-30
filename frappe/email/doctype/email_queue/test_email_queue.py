@@ -7,17 +7,13 @@ from email import message_from_bytes, message_from_string
 from email.utils import parsedate_to_datetime
 from unittest.mock import MagicMock, patch
 
+import pytz
 from bs4 import BeautifulSoup
 
 import frappe
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
-<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase, change_settings
-=======
-from frappe.tests import IntegrationTestCase
-from frappe.tests.test_query_builder import db_type_is, run_only_if
-from frappe.utils import add_to_date, get_user_by_email, now_datetime
->>>>>>> bef9edb (fix: date scheduled emails with the time they are sent)
+from frappe.utils import add_to_date, get_system_timezone, now_datetime
 
 
 class TestEmailQueue(FrappeTestCase):
@@ -235,11 +231,12 @@ class TestEmailQueue(FrappeTestCase):
 			send_after=add_to_date(now_datetime(), hours=8),
 		)
 		send_time = add_to_date(now_datetime(), hours=8, minutes=1)
-		with self.freeze_time(send_time, is_utc=True):
+		with self.freeze_time(send_time):
 			message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
 
 		self.assertEqual(
-			parsedate_to_datetime(message["Date"]).replace(tzinfo=None), send_time.replace(microsecond=0)
+			parsedate_to_datetime(message["Date"]),
+			pytz.timezone(get_system_timezone()).localize(send_time.replace(microsecond=0)),
 		)
 
 	def test_message_with_inline_image_has_alternative_root(self):
