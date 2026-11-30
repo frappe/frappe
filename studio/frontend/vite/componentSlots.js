@@ -71,10 +71,16 @@ function getDeclaredSlotNames(file, source) {
 			throw new Error(message)
 		},
 	}
+	return resolveSlotNames(context, type)
+}
+
+// A part with no fixed list of keys, such as a mapped type, gives no names. It must not hide
+// the names of the other parts.
+function resolveSlotNames(context, type) {
+	if (type.type === "TSIntersectionType") return type.types.flatMap((part) => resolveSlotNames(context, part))
 	try {
 		return Object.keys(resolveTypeElements(context, type).props)
 	} catch {
-		// a type with no fixed list of keys, such as an index signature
 		return []
 	}
 }
