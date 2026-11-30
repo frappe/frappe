@@ -439,6 +439,24 @@ class TestReadRecords(IntegrationTestCase):
 		result = read_records(doctype="Contact", fields=["email_ids"], limit=1, ctx=CTX)
 		self.assertEqual((result["total"], len(result["records"])), (2, 1))
 
+	def test_a_row_carries_its_name_and_the_columns_its_form_shows(self):
+		[doctype] = read_records(doctype="DocType", filters={"name": "ToDo"}, fields=["fields"], ctx=CTX)[
+			"records"
+		]
+		[workflow_action] = read_records(
+			doctype="Workflow Action",
+			filters={"name": _workflow_action()},
+			fields=["permitted_roles"],
+			ctx=CTX,
+		)["records"]
+
+		row = next(r for r in doctype["fields"] if r.get("fieldname") == "description")
+		self.assertEqual(frappe.db.get_value("DocField", row["name"], "fieldname"), "description")
+		self.assertIn("fieldtype", row)
+		self.assertNotIn("permlevel", row)
+		# a table whose form shows no column: every value field
+		self.assertEqual([set(r) for r in workflow_action["permitted_roles"]], [{"name", "role"}])
+
 	def test_a_table_multiselect_field_comes_back_as_its_rows(self):
 		group = frappe.get_doc(
 			{"doctype": "User Group", "name": "Flow Probe Group", "user_group_members": [{"user": "Guest"}]}
@@ -450,25 +468,19 @@ class TestReadRecords(IntegrationTestCase):
 
 		self.assertEqual([row["user"] for row in record["user_group_members"]], ["Guest"])
 
-	def test_a_field_not_returned_is_named(self):
+	def test_a_table_not_returned_is_named(self):
 		user = _user("flow-unread-probe@example.com")
 		_contact_with_emails(user, "ben@example.com")
 		frappe.set_user(user)
 
-		with self.assertRaisesRegex(
-			ValueError, r"^Not returned: email_idz\. Contact has no such stored field"
-		):
-			read_records(doctype="Contact", fields=["name", "email_idz"], ctx=CTX)
 		# User's roles is at permlevel 1, which a user without System Manager may not read
 		with self.assertRaisesRegex(
-			ValueError, r"^Not returned: roles\. User has no such stored field, or you may not read it"
+			ValueError, r"^Not returned: roles\. You may not read this table of User"
 		):
 			read_records(doctype="User", filters={"name": user}, fields=["name", "roles"], ctx=CTX)
-		# nothing matched, so nothing was dropped
-		self.assertEqual(
-			read_records(doctype="Contact", filters={"name": "none"}, fields=["email_idz"], ctx=CTX)["total"],
-			0,
-		)
+		# a plain field get_list leaves out is not an error
+		[record] = read_records(doctype="Contact", fields=["name", "email_idz"], ctx=CTX)["records"]
+		self.assertEqual(set(record), {"name"})
 
 
 class TestRunReport(IntegrationTestCase):
@@ -1041,6 +1053,13 @@ def _todo_hook_fails(hook: str, description: str):
 			raise frappe.ValidationError("hook failed")
 
 	return patch.object(ToDo, hook, fail, create=True)
+
+
+def _workflow_action() -> str:
+	action = frappe.get_doc(
+		{"doctype": "Workflow Action", "status": "Open", "permitted_roles": [{"role": "System Manager"}]}
+	)
+	return action.insert(ignore_mandatory=True).name
 
 
 def _contact_with_emails(owner: str, *emails: str) -> str:
