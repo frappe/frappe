@@ -1,5 +1,5 @@
 // Reuses existing endpoints only:
-//  - Global Search Settings doc (read + client.save) for the allowed-list membership
+//  - Global Search Settings doc (read + frappe.db.set_value) for the allowed-list membership
 //  - get_global_search_field_options / update_global_search_fields for the field choices
 const API = "frappe.desk.doctype.global_search_settings.global_search_settings";
 const SETTINGS = "Global Search Settings";
