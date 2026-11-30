@@ -735,14 +735,6 @@ select.input-xs {
 	overflow: auto;
 	border: 1px solid var(--subtle-accent);
 
-	&[x-placement^="top"],
-	&[x-placement^="right"],
-	&[x-placement^="bottom"],
-	&[x-placement^="left"] {
-		right: auto;
-		bottom: auto;
-	}
-
 	&.show {
 		display: block;
 	}
