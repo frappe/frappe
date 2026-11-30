@@ -331,11 +331,13 @@ class Sidebar(Document, DeskViews):
 		rename_sidebar_rows(old_name, new_name)
 
 	def on_trash(self):
+		from frappe.desk.doctype.custom_sidebar.custom_sidebar import release_sidebar_layers
 		from frappe.desk.doctype.dock.dock import remove_sidebar_rows
 
 		# a dock row is a Dynamic Link, which no delete checks, so it would stay behind pointing at
 		# nothing
 		remove_sidebar_rows(self.name)
+		release_sidebar_layers(self)
 
 	def validate_item_routes(self):
 		for item in self.items:
@@ -354,6 +356,9 @@ class Sidebar(Document, DeskViews):
 		"""
 		for item in self.items:
 			item.key = None
+			# What a layer row says about the item it names. A base row is the item.
+			item.overrides = None
+			item.anchors = None
 
 	def validate_app_content(self):
 		"""Allow editing a sidebar only in developer mode, because a sidebar belongs to its app.
@@ -1500,8 +1505,9 @@ class SidebarContext:
 
 	`bases` is keyed by shell, not by module, because a module may own more than one. Asking
 	about a shell the context was not built for raises a `KeyError` instead of returning
-	nothing. `layers` stays keyed by module, because a `Custom Sidebar` is anchored to a module,
-	so every shell under a module takes that module's customizations.
+	nothing. `layers` is keyed by shell too, because a `Custom Sidebar` is keyed by the sidebar
+	it changes. A layer stored before that is keyed by module, and every shell under the module
+	takes it until the shell has one of its own (`custom_sidebar.address`).
 
 	`user` is checked, not trusted. Some of what is fetched here belongs to one user, such as
 	their private pages and onboardings, so reusing the context for another user would show them
@@ -1518,19 +1524,19 @@ class SidebarContext:
 
 	@classmethod
 	def for_modules(cls, modules: list[str], user: str) -> "SidebarContext":
-		from frappe.desk.doctype.custom_sidebar.custom_sidebar import get_layers_for
+		from frappe.desk.doctype.custom_sidebar.address import get_layers_for
 		from frappe.desk.doctype.module_onboarding.module_onboarding import get_permitted_onboardings
 
+		bases = get_sidebar_bases(modules)
 		return cls(
 			user=user,
-			bases=get_sidebar_bases(modules),
+			bases=bases,
 			workspaces=get_module_workspaces(),
 			private_rows=get_private_workspaces(user),
 			onboardings=get_permitted_onboardings(),
-			# The site's customizations and this user's own, in one query for the whole set.
-			# See `get_layers_for` for why this is one read per user rather than one per
-			# module.
-			layers=get_layers_for(user, modules),
+			# The site's customizations and this user's own, in one query for the whole set,
+			# keyed by shell. See `get_layers_for`.
+			layers=get_layers_for(user, modules, {shell: base.module for shell, base in bases.items()}),
 			# `is_item_allowed` is a method on `DeskViews`, so it needs an instance. One
 			# throwaway `Workspace` is shared by every permission check below.
 			perm_ctx=frappe.new_doc("Workspace"),
@@ -1617,7 +1623,7 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	resolved on its own, through its own module, so a module's other shells come along and the
 	answer matches what a batch would give.
 	"""
-	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
+	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_for_viewer
 
 	if context is None:
 		context = SidebarContext.for_modules([module_of_shell(shell) or shell], user)
@@ -1628,19 +1634,13 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	if base.module == PRIVATE_MODULE:
 		return resolve_private_sidebar(shell, user, context, base)
 
-	filtered = filter_sidebar_items(base.rows, context.perm_ctx)
-
-	# Customizations are applied after the permission filter, never before, so a customization
-	# cannot bring back an item the user is not allowed to see.
-	#
-	# Layers are anchored to the module, not the shell, because a `Custom Sidebar` is: every
-	# shell under one module takes that module's layers. A site adding a second sidebar under a
-	# module inherits that. Re-anchoring would change what a customization names, not how a
-	# sidebar resolves.
-	layers = context.layers.get(base.module, [])
+	# The permission filter has the last word, so a customization cannot bring back an item the
+	# user is not allowed to see. An anchored layer is applied before it, since its anchors name
+	# the neighbours its editor saw (`arrangement.resolve_for_viewer`).
+	layers = context.layers.get(shell, [])
 	hidden = set()
 	if layers:
-		filtered, hidden = merged_arrangement(filtered, layers)
+		filtered, hidden = merged_for_viewer(base.rows, layers, context.perm_ctx)
 		# An added row is the one kind that gets past that check, because it brings an item the
 		# base never held, so the filter above never saw it. Checking it here keeps the rule
 		# true for rows that bring their own item as well as rows that name an existing one.
@@ -1650,7 +1650,9 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 		# default, and a module nobody has customized has to honour that. `merge_layers` gives
 		# the same answer for an empty list of layers, at the cost of copying every item of
 		# every module on every boot to get there.
-		filtered = [item for item in filtered if not item.get("hidden")]
+		filtered = [
+			item for item in filter_sidebar_items(base.rows, context.perm_ctx) if not item.get("hidden")
+		]
 
 	# The user's private pages, for the ones no row names yet. A page made since rows were written
 	# has one in this user's own layer and is already above; this is the fallback for every page
@@ -1740,7 +1742,7 @@ def resolve_private_sidebar(
 	"""
 	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
 
-	layers = [layer for layer in context.layers.get(PRIVATE_MODULE, []) if layer.user == user]
+	layers = [layer for layer in context.layers.get(shell, []) if layer.user == user]
 	items = []
 	if layers:
 		items, _hidden = merged_arrangement([], layers)
@@ -1941,9 +1943,8 @@ def get_module_base(module: str, shell: str | None = None) -> frappe._dict:
 	answers which base the layer being edited sits on, and a customization anchored to a module
 	with exactly one shell sits on that shell whatever it is called.
 
-	The unhandled case is a module owning two shells: the layer is one document, so editing from
-	the second shell reads the first one's rows. That is a property of `Custom Sidebar`, not of
-	this function.
+	A module owning two shells gives each its own layer when the editor names the shell
+	(`custom_sidebar.address`); a caller naming only the module gets the module's own.
 	"""
 	bases = get_sidebar_bases([module])
 	return bases.get(shell) or bases.get(module) or next(iter(bases.values()))
@@ -2082,7 +2083,7 @@ def get_private_workspaces(user: str) -> dict[str, list[frappe._dict]]:
 	return rows
 
 
-def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
+def filter_sidebar_items(items, perm_ctx, check_permission: bool = True, keep_unseen: bool = False):
 	"""Turn sidebar item rows into boot payload entries, dropping duplicates and anything this
 	user cannot see.
 
@@ -2098,6 +2099,9 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 	so it is not part of what the site or the app arranged. Either editor writes the whole
 	arrangement, so a screen with an item filtered out of it would drop that item's row on the
 	next save. See `layer_arrangement` and `get_app_sidebar_layer`.
+
+	`keep_unseen` keeps what this user cannot see, marked `unseen`, for a merge that has to run
+	over the whole sidebar before the filter does (`arrangement.resolve_for_viewer`).
 	"""
 	filtered = []
 	seen = set()
@@ -2110,11 +2114,8 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 		# Check permission first, so nothing below runs for an item about to be dropped. This
 		# walks every module on every boot, so an item the user cannot see should cost no
 		# queries.
-		if (
-			check_permission
-			and item.type not in ("Section Break", "Spacer")
-			and not is_item_allowed(item.link_to, item.link_type, perm_ctx)
-		):
+		unseen = check_permission and not is_visible_row(item, perm_ctx)
+		if unseen and not keep_unseen:
 			continue
 
 		entry = {
@@ -2144,11 +2145,24 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 		if item.hidden:
 			entry["hidden"] = 1
 
-		attach_report(entry, item.link_type, item.link_to)
+		if unseen:
+			# Kept only so a merge can place rows around it (`resolve_for_viewer`), and dropped
+			# after, so it is not given the facts a link needs to draw.
+			entry["unseen"] = 1
+		else:
+			attach_report(entry, item.link_type, item.link_to)
 
 		filtered.append(entry)
 
 	return filtered
+
+
+def is_visible_row(item, perm_ctx) -> bool:
+	"""Whether this user may see what a row links. A Section Break or a spacer links nothing."""
+	if item.get("type") in ("Section Break", "Spacer"):
+		return True
+
+	return is_item_allowed(item.get("link_to"), item.get("link_type"), perm_ctx)
 
 
 def attach_report(entry: dict, link_type: str | None, link_to: str | None) -> dict:

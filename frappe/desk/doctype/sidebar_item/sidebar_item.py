@@ -16,6 +16,7 @@ class SidebarItem(Document):
 		from frappe.types import DF
 
 		added: DF.Check
+		anchors: DF.Code | None
 		child: DF.Check
 		collapsible: DF.Check
 		filters: DF.Code | None
@@ -30,6 +31,7 @@ class SidebarItem(Document):
 		link_type: DF.Literal["DocType", "Page", "Report", "Workspace", "Dashboard", "URL"]
 		navigate_to_tab: DF.Autocomplete | None
 		open_in_new_tab: DF.Check
+		overrides: DF.Code | None
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data

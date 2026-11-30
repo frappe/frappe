@@ -12,6 +12,7 @@
   "header_icon",
   "column_break_defn",
   "app",
+  "editor_roles",
   "items_section",
   "items",
   "provenance_section",
@@ -55,6 +56,13 @@
    "options": "Installed Applications"
   },
   {
+   "description": "Who may customize this sidebar for everyone. Blank means Workspace Manager. An app sets it for a sidebar it draws itself.",
+   "fieldname": "editor_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles That Customize For Everyone",
+   "options": "Has Role"
+  },
+  {
    "fieldname": "items_section",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -93,7 +101,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-27 14:57:28.772713",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Sidebar",

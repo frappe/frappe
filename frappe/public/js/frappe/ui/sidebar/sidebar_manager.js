@@ -15,10 +15,9 @@
 // exactly those two fields.
 //
 // Section membership is set here, by the drop: an entry dragged out from under a section stops
-// being a member, and one dragged back under it becomes a member again. Membership is stored as
-// arrangement rather than as an override, so every row a layer holds states it, the way every row
-// states its order and whether it is hidden. A `Check` cannot express "no opinion" separately
-// from "not a member", and the whole arrangement is written on every save.
+// being a member, and one dragged back under it becomes a member again. The editor sends the whole
+// arrangement on screen; the server stores only what differs from the layer below, and a move
+// into or out of a section is stored as where the entry went (`custom_sidebar/arrangement.py`).
 
 // What differs between a Sidebar's two layers, in one place. The extra entry compared with the
 // dock's is `reset`: hiding everything is not how a sidebar layer is emptied, because an empty
@@ -26,14 +25,18 @@
 // than a state the list can be put into.
 const SIDEBAR_LAYERS = {
 	user: {
-		read: "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_user_sidebar_layer",
+		// What the editor opens on, with the stamps a save sends back so a save made over somebody
+		// else's is refused rather than silently overwriting it.
+		state: "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_sidebar_layer",
+		layer: "user",
 		save: "frappe.desk.doctype.custom_sidebar.custom_sidebar.save_sidebar_customization",
 		reset: "frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_user_sidebar",
 		label: () => __("Just for me"),
 		saved: () => __("Sidebar updated"),
 	},
 	site: {
-		read: "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_site_sidebar_layer",
+		state: "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_sidebar_layer",
+		layer: "site",
 		save: "frappe.desk.doctype.custom_sidebar.custom_sidebar.save_site_sidebar",
 		reset: "frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_site_sidebar",
 		label: () => __("For everyone"),
@@ -277,15 +280,19 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 	// sidebars that is, so it is told the one on screen. Without it the server takes whichever
 	// comes first by name, and the editor arranges, saves over and resets a sidebar nobody was
 	// looking at.
+	//
+	// The two layers above are told the sidebar on screen too, since a layer is keyed by the
+	// sidebar it changes: a module with two sidebars has a layer for each.
 	layer_args() {
 		const args = { module: this.module };
 		if (this.layer_config.takes_shell) args.shell = this.shell;
+		else args.sidebar = this.shell;
 
 		return args;
 	}
 
 	async read() {
-		const items = await frappe.xcall(this.layer_config.read, this.layer_args());
+		const items = await this.read_items();
 
 		this.entries = new Map(items.map((item) => [item.key, item]));
 		// The layer's own order, with hidden entries kept in place. This read returns every
@@ -295,6 +302,19 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 			items.map((item) => item.key),
 			items.filter((item) => item.hidden).map((item) => item.key)
 		);
+	}
+
+	async read_items() {
+		const config = this.layer_config;
+		if (!config.state) {
+			this.stamps = null;
+			return frappe.xcall(config.read, this.layer_args());
+		}
+
+		const args = { ...this.layer_args(), layer: config.layer };
+		const state = await frappe.xcall(config.state, args, "GET");
+		this.stamps = { modified: state.modified, site_modified: state.site_modified };
+		return state.items;
 	}
 
 	// A `Custom Sidebar` row can carry an item of its own, so a sidebar layer can add as well as
@@ -771,7 +791,12 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 	save_args() {
 		const rows = this.arranged_rows((key, hidden) => this.stored_row(key, hidden));
 
-		return { ...this.layer_args(), items: JSON.stringify(rows) };
+		const stamps = {};
+		for (const [name, value] of Object.entries(this.stamps || {})) {
+			if (value !== undefined) stamps[name] = value || "";
+		}
+
+		return { ...this.layer_args(), ...stamps, items: JSON.stringify(rows) };
 	}
 
 	// One row as it goes back: the entry as it came, plus where the arrangement leaves it.
