@@ -5,15 +5,21 @@ import path from "node:path"
 import test from "node:test"
 import componentSlots from "../componentSlots.js"
 
-function loadSlots(files) {
+function withComponent(files, callback) {
 	const folder = fs.mkdtempSync(path.join(os.tmpdir(), "studio-component-slots-"))
 	try {
 		for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), content)
-		const code = componentSlots().load.call({ addWatchFile() {} }, `\0slots:${path.join(folder, "Card.vue")}`)
-		return JSON.parse(code.replace("export default ", ""))
+		return callback(folder, componentSlots())
 	} finally {
 		fs.rmSync(folder, { recursive: true })
 	}
+}
+
+function loadSlots(files) {
+	return withComponent(files, (folder, plugin) => {
+		const code = plugin.load.call({ addWatchFile() {} }, `\0slots:${path.join(folder, "Card.vue")}`)
+		return JSON.parse(code.replace("export default ", ""))
+	})
 }
 
 test("a component's slots are the ones in its template and the ones it declares", () => {
@@ -100,4 +106,27 @@ test("fixed names survive beside names that are only known at run time", () => {
 	})
 
 	assert.deepEqual(slots, [{ name: "load_more", type: "named" }])
+})
+
+test("an edit to an imported slots type reloads the component's slots", () => {
+	const component = `
+		<template><div /></template>
+		<script setup lang="ts">
+		import type { CardSlots } from "./types"
+		defineSlots<CardSlots>()
+		</script>
+	`
+	withComponent({ "Card.vue": component, "types.ts": "export interface CardSlots { header?: () => any }" }, (folder, plugin) => {
+		const id = `\0slots:${path.join(folder, "Card.vue")}`
+		const types = path.join(folder, "types.ts")
+		const watched = []
+		plugin.load.call({ addWatchFile: (file) => watched.push(file) }, id)
+		assert.ok(watched.includes(types))
+
+		const server = { moduleGraph: { getModuleById: (moduleId) => moduleId } }
+		assert.equal(plugin.handleHotUpdate({ file: types, modules: [], server }), undefined)
+
+		fs.writeFileSync(types, "export interface CardSlots { header?: () => any; footer?: () => any }")
+		assert.deepEqual(plugin.handleHotUpdate({ file: types, modules: [], server }), [id])
+	})
 })

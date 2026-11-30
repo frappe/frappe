@@ -1,5 +1,5 @@
 import fs from "fs"
-import { babelParse, parse, resolveTypeElements, walk } from "vue/compiler-sfc"
+import { babelParse, invalidateTypeCache, parse, resolveTypeElements, walk } from "vue/compiler-sfc"
 import { parseSlotsFromTemplate } from "../src/utils/slotParser.js"
 
 const QUERY = "?slots"
@@ -11,6 +11,7 @@ const DECLARES_SLOTS = /defineSlots|SlotsType/
  * only these from the component libraries, so their sources stay out of its bundle.
  */
 export default function componentSlots() {
+	// component file -> the slots last served and the type files they came from
 	const served = new Map()
 
 	return {
@@ -26,16 +27,22 @@ export default function componentSlots() {
 		load(id) {
 			if (!id.startsWith(PREFIX)) return null
 			const file = id.slice(PREFIX.length)
-			this.addWatchFile(file)
-			served.set(file, JSON.stringify(getSlots(file)))
-			return `export default ${served.get(file)}`
+			const entry = readSlots(file)
+			served.set(file, entry)
+			for (const watched of [file, ...entry.typeFiles]) this.addWatchFile(watched)
+			return `export default ${entry.slots}`
 		},
 
-		// Vite does not link a virtual module to its file, so a component edited in dev kept its
-		// old slots. Reload only when the slots changed, so other edits still update in place.
+		// Vite does not link a virtual module to the files it was made from, so a component or
+		// a slots type edited in dev kept its old slots. Reload only the components whose slots
+		// changed, so other edits still update in place.
 		handleHotUpdate({ file, modules, server }) {
-			if (!served.has(file) || served.get(file) === JSON.stringify(getSlots(file))) return
-			return [...modules, server.moduleGraph.getModuleById(PREFIX + file)]
+			invalidateTypeCache(file)
+			const changed = [...served]
+				.filter(([component, entry]) => component === file || entry.typeFiles.includes(file))
+				.filter(([component, entry]) => entry.slots !== readSlots(component).slots)
+				.map(([component]) => server.moduleGraph.getModuleById(PREFIX + component))
+			if (changed.length) return [...modules, ...changed]
 		},
 	}
 }
@@ -43,35 +50,38 @@ export default function componentSlots() {
 // A template misses the slots it passes on under a dynamic name (`<slot :name="name">`) and the
 // ones a render function draws, and the declared type misses the ones nobody typed, so a
 // component's slots are both lists together.
-function getSlots(file) {
+function readSlots(file) {
 	const source = fs.readFileSync(file, "utf-8")
 	const slots = parseSlotsFromTemplate(source)
 	const found = new Set(slots.map((slot) => slot.name))
-	for (const name of getDeclaredSlotNames(file, source)) {
+	const declared = readDeclaredSlots(file, source)
+	for (const name of declared.names) {
 		if (!found.has(name)) slots.push({ name, type: name === "default" ? "default" : "named" })
 	}
-	return slots
+	return { slots: JSON.stringify(slots), typeFiles: declared.typeFiles }
 }
 
-function getDeclaredSlotNames(file, source) {
-	if (!DECLARES_SLOTS.test(source)) return []
+function readDeclaredSlots(file, source) {
+	const none = { names: [], typeFiles: [] }
+	if (!DECLARES_SLOTS.test(source)) return none
 	const { script, scriptSetup } = parse(source, { filename: file }).descriptor
 	const content = [scriptSetup, script].find((block) => DECLARES_SLOTS.test(block?.content))?.content
-	if (!content) return []
+	if (!content) return none
 	const ast = babelParse(content, { sourceType: "module", plugins: ["typescript"] }).program.body
 	const type = findSlotsType(ast)
-	if (!type) return []
+	if (!type) return none
 
 	const context = {
 		filename: file,
 		source: content,
 		ast,
+		deps: new Set(),
 		options: { fs: { fileExists: fs.existsSync, readFile: (path) => fs.readFileSync(path, "utf-8") } },
 		error(message) {
 			throw new Error(message)
 		},
 	}
-	return resolveSlotNames(context, type)
+	return { names: resolveSlotNames(context, type), typeFiles: [...context.deps] }
 }
 
 // A part with no fixed list of keys, such as a mapped type, gives no names. It must not hide
