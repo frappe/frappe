@@ -372,7 +372,7 @@ export default class NumberCardWidget extends Widget {
 
 		this.set_card_actions([
 			...(actions || []).map((action, i) => ({
-				label: frappe.utils.escape_html(action.label),
+				label: action.label,
 				action: `island-action-${i}`,
 				handler: action.href
 					? () => window.open(action.href, "_blank")
