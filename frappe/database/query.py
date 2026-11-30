@@ -800,6 +800,13 @@ class Engine:
 
 				_field = functions.IfNull(_field, ValueWrapper(fallback_value))
 
+				if (
+					_operator.casefold() == "not in"
+					and isinstance(_value, list | tuple | set)
+					and None in _value
+				):
+					_value = tuple(fallback_value if v is None else v for v in _value)
+
 			criterion = operator_fn(_field, _value)
 			return EscapedLikeCriterion(criterion) if escape_like else criterion
 
