@@ -174,9 +174,13 @@ def get_qr_code(value: str) -> str | None:
 
 	stream = io.BytesIO()
 	try:
-		qrcreate(value).svg(stream, scale=5, quiet_zone=1, omithw=True)
+		try:
+			qr = qrcreate(value)
+		except ValueError:
+			qr = qrcreate(value, encoding="utf-8", mode="binary")
 	except ValueError:
 		return None
+	qr.svg(stream, scale=5, quiet_zone=1, omithw=True)
 	return "data:image/svg+xml;base64," + base64.b64encode(stream.getvalue()).decode()
 
 
@@ -222,7 +226,7 @@ def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = T
 	try:
 		code = barcode.get(name, value, options=options)
 		modules = "".join(code.build())
-	except BarcodeError:
+	except (BarcodeError, ValueError):
 		return None
 	fullcode = code.get_fullcode()
 	# python-barcode adds a missing check digit, replaces a wrong one, pads ITF and upper-cases CODE39
