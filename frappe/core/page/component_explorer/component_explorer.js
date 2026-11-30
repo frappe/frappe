@@ -981,14 +981,14 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					],
 				},
 				{
-					title: __("Centered on the screen"),
+					title: __("Near the top of the screen"),
 					items: [
 						{
-							button: { label: __("Centered") },
-							position: "center",
-							title: __("Centered"),
+							button: { label: __("Top") },
+							position: "top",
+							title: __("Top"),
 							content: __(
-								"Sits in the middle of the screen instead of near the top."
+								"Sits near the top of the screen instead of in the middle."
 							),
 						},
 					],
