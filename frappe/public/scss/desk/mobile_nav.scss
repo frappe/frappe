@@ -100,6 +100,7 @@ es-bottom-bar.desk-mobile-nav {
 
 .desk-mobile-sheet-dock-item {
 	flex: 0 0 64px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
