@@ -91,7 +91,10 @@ frappe.ui.form.Layout = class Layout {
 	get_fields_from_layout() {
 		const fields = [];
 		for (let f of this.doctype_layout.fields) {
-			const docfield = copy_dict(frappe.meta.docfield_map[this.doctype][f.fieldname]);
+			const df = frappe.meta.docfield_map[this.doctype][f.fieldname];
+			// a layout can still list a deleted or renamed field
+			if (!df) continue;
+			const docfield = copy_dict(df);
 			docfield.label = f.label;
 			fields.push(docfield);
 		}
