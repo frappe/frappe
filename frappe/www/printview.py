@@ -479,14 +479,19 @@ def get_html_and_style(
 			html = None
 
 	overrides = get_allowed_print_settings_override(document, frappe.parse_json(settings))
+	print_style = get_print_style(style=style, print_format=print_format, overrides=overrides)
 	return {
 		"html": html,
-		"style": get_print_style(style=style, print_format=print_format, overrides=overrides),
-		"page_style": None if is_beta else get_preview_page_css(print_format, overrides),
+		"style": print_style,
+		"page_style": None
+		if is_beta
+		else get_preview_page_css(print_format, overrides, f"<style>{print_style}</style>{cstr(html)}"),
 	}
 
 
-def get_preview_page_css(print_format: "PrintFormat" | None = None, overrides: dict | None = None) -> str:
+def get_preview_page_css(
+	print_format: "PrintFormat" | None = None, overrides: dict | None = None, html: str = ""
+) -> str:
 	from bs4 import BeautifulSoup
 
 	from frappe.utils.pdf import get_print_format_styles
@@ -498,7 +503,7 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, overrides: d
 	css = (print_format and print_format.css) or ""
 	page_options = {
 		style.name: style.value
-		for style in get_print_format_styles(BeautifulSoup(f"<style>{css}</style>", "html.parser"))
+		for style in get_print_format_styles(BeautifulSoup(f"<style>{css}</style>{html}", "html.parser"))
 		if style.name in ("page-size", "orientation")
 		or (style.name in ("page-width", "page-height") and re.fullmatch(PAGE_LENGTH, style.value.strip()))
 		or (style.name in PAGE_MARGIN_SIDES and re.fullmatch(f"0|{PAGE_LENGTH}", style.value.strip()))
@@ -896,13 +901,12 @@ def get_page_size_mm(overrides: dict | None = None) -> tuple[float, float]:
 def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
 	from frappe.utils.print_utils import resolve_pdf_generator
 
-	if not print_format or (print_format.pdf_generator or resolve_pdf_generator()) not in (
-		"chrome",
-		"PlutoPrint",
-	):
+	if not print_format:
 		return " ".join(["15mm"] * 4)
 
-	page_rule_margins = get_page_rule_margins(print_format.css) if print_format.css else {}
+	html_pdf = (print_format.pdf_generator or resolve_pdf_generator()) in ("chrome", "PlutoPrint")
+	page_rule_margins = get_page_rule_margins(print_format.css) if html_pdf and print_format.css else {}
+	# wkhtmltopdf ignores @page, but like the HTML generators it reads the .print-format margins
 	print_format_margins = {
 		side: value for side, value in (page_options or {}).items() if side in PAGE_MARGIN_SIDES
 	}
