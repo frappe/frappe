@@ -773,6 +773,8 @@ class PrintFormatGenerator:
 
 		from pypdf import PdfReader, PdfWriter
 
+		from frappe.utils.pdf import encrypt_pdf_writer
+
 		width, height = page_size_mm(self.print_settings)
 		html = (
 			"<!DOCTYPE html><html><head><style>@page{margin:0}html,body{margin:0}</style></head><body>"
@@ -787,9 +789,7 @@ class PrintFormatGenerator:
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
 		if password:
-			from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
-
-			writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
+			encrypt_pdf_writer(writer, password)
 		out = BytesIO()
 		writer.write(out)
 		return out.getvalue()
