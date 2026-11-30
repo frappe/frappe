@@ -203,7 +203,7 @@ frappe.ui.Tags = class {
 	}
 
 	get_tag_theme(label) {
-		// same tag → same color, spread over the badge's curated themes
+		// same tag → same color; desk_tag_color in tag.py stores this colour on new Desk tags
 		const themes = ["blue", "green", "amber", "red", "violet"];
 		let hash = 0;
 		for (let i = 0; i < label.length; i++) {
