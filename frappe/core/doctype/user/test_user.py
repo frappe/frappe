@@ -43,7 +43,9 @@ from frappe.tests.utils.test_capabilities import TestService, requires_test_serv
 from frappe.utils import (
 	add_days,
 	add_to_date,
+	extract_email_id,
 	get_email_addresses,
+	get_mail_sender,
 	get_url,
 	get_user_by_email,
 	get_user_display_id,
@@ -1112,6 +1114,15 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			self.assertEqual(
 				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
+
+	def test_get_mail_sender(self):
+		self.assertIsNone(get_mail_sender("Administrator"))
+		self.assertIsNone(get_mail_sender("Guest"))
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
+			with self.set_user(user.name):
+				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
 
 	def test_users_cant_take_invalid_domain_emails(self):
 		toggle_test_mode(False)

@@ -156,6 +156,19 @@ def get_formatted_email(user, mail=None):
 		return cstr(make_header(decode_header(formataddr((fullname, mail)))))
 
 
+def get_mail_sender(user: str | None = None) -> str | None:
+	"""Return the From address for mail a user (by default, the session user) sends, as
+	`John Doe <johndoe@example.com>`.
+
+	None for Administrator and Guest, so that the mail goes from the default outgoing email account.
+	"""
+	user = user or frappe.session.user
+	if user in frappe.STANDARD_USERS:
+		return None
+
+	return get_formatted_email(user) or None
+
+
 def extract_email_id(email: str) -> str:
 	"""fetch only the email part of the Email Address"""
 	if not email:
