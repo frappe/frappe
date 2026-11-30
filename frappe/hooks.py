@@ -260,7 +260,10 @@ doc_events = {
 			"frappe.search.sqlite_search.update_doc_index",
 			"frappe.flow.triggers.dispatch",
 		],
-		"on_submit": "frappe.flow.triggers.dispatch",
+		"on_submit": [
+			"frappe.flow.triggers.dispatch",
+			"frappe.utils.print_format.attach_pdf_on_submit",
+		],
 		"after_rename": "frappe.desk.notifications.clear_doctype_notifications",
 		"on_cancel": [
 			"frappe.desk.notifications.clear_doctype_notifications",

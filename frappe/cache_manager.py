@@ -9,6 +9,7 @@ doctypes_for_mapping = {
 	"Assignment Rule",
 	"Milestone Tracker",
 	"Document Naming Rule",
+	"Print Format",
 }
 
 
