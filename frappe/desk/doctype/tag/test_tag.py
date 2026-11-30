@@ -89,11 +89,20 @@ class TestAppTags(IntegrationTestCase):
 	def test_tag_keeps_first_colour_and_gains_apps(self, _):
 		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": " Urgent ", "color": "Red"}])
 		other = frappe.get_doc({"doctype": "ToDo", "description": "other"}).insert()
-		update_document_tags("ToDo", other.name, "app_b", added=[{"name": "urgent", "color": "Blue"}])
+		update_document_tags("ToDo", other.name, "app_b", added=[{"name": "Urgent", "color": "Blue"}])
 
 		self.assertEqual(self.tag("Urgent"), ("Red", ["frappe", "app_b"]))
 		other.reload()
 		self.assertEqual(other.get_tags(), ["Urgent"])
+
+	def test_tag_with_stale_app_row_gains_app(self, _):
+		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": "Stale"}])
+		row = frappe.db.get_value("Tag App", {"parent": "Stale"})
+		frappe.db.set_value("Tag App", row, "app_name", "uninstalled_app")
+
+		other = frappe.get_doc({"doctype": "ToDo", "description": "other"}).insert()
+		update_document_tags("ToDo", other.name, "app_b", added=[{"name": "Stale"}])
+		self.assertEqual(self.tag("Stale"), ("Gray", ["uninstalled_app", "app_b"]))
 
 	def test_desk_add_tag_has_no_app(self, _):
 		add_tag("Desk Only", "ToDo", self.todo.name)

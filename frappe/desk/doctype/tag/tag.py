@@ -44,7 +44,8 @@ class Tag(Document):
 		apps = [row.app_name for row in self.apps]
 		if len(apps) != len(set(apps)):
 			frappe.throw(_("Each app can be added only once"), title=_("Duplicate App"))
-		if missing := set(apps) - set(get_installed_apps()):
+		# Only new rows: rows of an uninstalled app stay, and must not block later saves.
+		if missing := {row.app_name for row in self.apps if row.is_new()} - set(get_installed_apps()):
 			frappe.throw(
 				_("These apps are not installed: {0}").format(", ".join(sorted(missing))),
 				title=_("App Not Installed"),
@@ -142,11 +143,18 @@ def update_document_tags(
 		frappe.throw(_("A tag needs a name and cannot contain a comma"), title=_("Invalid Tag"))
 
 	doc_tags = DocTags(doctype)
-	for tag in added:
-		doc_tags.add(docname, tag["name"], app=app, color=tag["color"])
-	for tag in removed or []:
-		doc_tags.remove(docname, tag.strip())
-	return doc_tags.get_tags(docname)
+	current = doc_tags.get_tags(docname).split(",")
+	added_names = [doc_tags.ensure_tag(tag["name"], app=app, color=tag["color"]) for tag in added]
+	# Removed names join `seen` so they drop out; names compare case-insensitively.
+	tl, seen = [], {tag.strip().lower() for tag in removed or []}
+	for tag in current + added_names:
+		if tag and tag.lower() not in seen:
+			seen.add(tag.lower())
+			tl.append(tag)
+	if tl != list(filter(None, current)):
+		# One update for all tags: it still logs one comment per added or removed tag.
+		doc_tags.update(docname, tl, old_tags=set(filter(None, current)))
+	return ",".join(tl)
 
 
 def validate_app(app: str) -> None:
@@ -169,8 +177,15 @@ class DocTags:
 		return (frappe.db.get_value(self.dt, dn, "_user_tags", ignore=1) or "").strip()
 
 	def add(self, dn, tag, app: str | None = None, color: str | None = None):
-		"""Add a user tag and log a Tag comment.
-		A new Tag gets `color` (default Gray); an existing Tag keeps its colour and gains `app`."""
+		"""Add a user tag and log a Tag comment."""
+		tag = self.ensure_tag(tag, app=app, color=color)
+		old = self.get_tags(dn).split(",")
+		if tag not in old:
+			self.update(dn, [*old, tag], old_tags=set(filter(None, old)))
+
+	def ensure_tag(self, tag, app: str | None = None, color: str | None = None) -> str:
+		"""Create the Tag master or give it `app`; return the stored name.
+		A new Tag gets `color` (default Gray); an existing Tag keeps its colour."""
 		if existing := frappe.db.exists("Tag", tag):
 			# Tag names match case-insensitively; reuse the stored spelling.
 			tag = existing
@@ -183,30 +198,27 @@ class DocTags:
 			if app:
 				tag_doc.append("apps", {"app_name": app})
 			tag_doc.insert(ignore_permissions=True)
-
-		tl = self.get_tags(dn).split(",")
-		if tag not in tl:
-			tl.append(tag)
-			self.update(dn, tl)
+		return tag
 
 	def remove(self, dn, tag):
 		"""Remove a user tag."""
 		tl = self.get_tags(dn).split(",")
-		self.update(dn, filter(lambda x: x.lower() != tag.lower(), tl))
+		self.update(dn, [x for x in tl if x.lower() != tag.lower()], old_tags=set(filter(None, tl)))
 
 	def remove_all(self, dn):
 		"""Remove all user tags (call before delete)."""
 		self.update(dn, [])
 
-	def update(self, dn, tl):
-		"""Update the `_user_tag` column in the table."""
+	def update(self, dn, tl, old_tags: set[str] | None = None):
+		"""Update the `_user_tag` column in the table. Pass `old_tags` when already read."""
 
 		if not tl:
 			tags = ""
 		else:
 			tl = unique(filter(lambda x: x, tl))
 			tags = ",".join(tl)
-		old_tags = set(filter(None, self.get_tags(dn).split(",")))
+		if old_tags is None:
+			old_tags = set(filter(None, self.get_tags(dn).split(",")))
 		try:
 			frappe.db.set_value(self.dt, dn, "_user_tags", tags, update_modified=False)
 			doc = frappe.get_lazy_doc(self.dt, dn)
@@ -219,7 +231,7 @@ class DocTags:
 					return
 
 				self.setup()
-				self.update(dn, tl)
+				self.update(dn, tl, old_tags)
 			else:
 				raise
 
