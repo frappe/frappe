@@ -132,10 +132,23 @@ def encrypt_pdf(content: bytes, password: str) -> bytes:
 	from pypdf import PdfReader, PdfWriter
 
 	writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
-	writer.encrypt(password)
+	encrypt_pdf_writer(writer, password)
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
+
+
+def encrypt_pdf_writer(writer: "PdfWriter", password: str) -> None:
+	import stringprep
+
+	password = cstr(password)
+	if password and all(stringprep.in_table_b1(char) for char in password):
+		frappe.throw(
+			_("PDF password cannot contain only invisible characters"), title=_("Invalid PDF Password")
+		)
+
+	# pypdf normalizes a str password but not bytes, and some readers do not normalize the typed one
+	writer.encrypt(password, password.encode(), algorithm="AES-256")
 
 
 def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
