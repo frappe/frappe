@@ -140,7 +140,9 @@ const savedTags = ref<string[]>([]);
 const localTags = ref<string[]>([]);
 const appliedAtOpen = ref<string[]>([]);
 let session = { doctype: props.doctype, docname: props.docname };
-let syncing = false;
+// saves run one at a time, so an older answer never lands after a newer one
+let saveQueue = Promise.resolve();
+let pendingSaves = 0;
 
 const pendingTag = ref("");
 // colour for a not-yet-created tag; the server applies colour on create only
@@ -164,7 +166,7 @@ const existingTagOptions = computed(() => {
 	const tags = [...appTags.value];
 	// applied tags of other apps are listed too, so they can be removed
 	const known = new Set(tags.map((tag) => tag.name));
-	for (const name of appliedAtOpen.value) {
+	for (const name of new Set([...appliedAtOpen.value, ...localTags.value])) {
 		if (!known.has(name)) tags.push({ name, color: appliedColors.value[name] });
 	}
 	return tags
@@ -251,12 +253,24 @@ async function loadDocumentTags() {
 	}
 }
 
-function startCreate() {
+async function startCreate() {
 	const tag = queryText.value.trim();
 	if (colorPickerOpen.value || !tag || localTags.value.includes(tag)) return;
 	// _user_tags is a comma-separated column; a comma would split the tag apart
 	if (tag.includes(",")) {
 		toast.error(__("Tag cannot contain commas"));
+		return;
+	}
+	// a Tag of another app is not in tagList and keeps its stored colour
+	const [existing] = await call<TagRecord[]>("frappe.client.get_list", {
+		doctype: "Tag",
+		filters: { name: tag },
+		fields: ["name", "color"],
+		limit_page_length: 1,
+	});
+	if (!tagPickerOpen.value || colorPickerOpen.value) return;
+	if (existing) {
+		addExistingTag(existing);
 		return;
 	}
 	pendingTag.value = tag;
@@ -271,14 +285,19 @@ function pickColor(color: string) {
 	colorPickerOpen.value = false;
 	if (!tag || localTags.value.includes(tag)) return;
 	pendingColors.value[tag] = color;
-	// seed the list so the new chip's dot is coloured before the reload lands
-	if (!appTags.value.some((t) => t.name === tag)) {
-		tagList.data = [...appTags.value, { name: tag, color }];
-	}
+	// colours the dot until the save reloads the stored colour
+	appliedColors.value[tag] = color;
 	localTags.value = [...localTags.value, tag];
 }
 
-async function syncTagChanges() {
+function addExistingTag({ name, color }: TagRecord) {
+	queryText.value = "";
+	if (localTags.value.includes(name)) return;
+	if (color) appliedColors.value[name] = color;
+	localTags.value = [...localTags.value, name];
+}
+
+function syncTagChanges() {
 	const next = localTags.value;
 	const { added, removed } = diffTags(appliedAtOpen.value, next, pendingColors.value);
 	pendingColors.value = {};
@@ -288,8 +307,16 @@ async function syncTagChanges() {
 	}
 	// rebase so a session reopened mid-request doesn't resend this batch
 	appliedAtOpen.value = [...next];
-	const { doctype, docname } = session;
-	syncing = true;
+	const target = { ...session };
+	pendingSaves++;
+	saveQueue = saveQueue.then(() => saveBatch(target, added, removed));
+}
+
+async function saveBatch(
+	{ doctype, docname }: typeof session,
+	added: ReturnType<typeof diffTags>["added"],
+	removed: string[]
+) {
 	try {
 		const result = await call<string>(`${API}.update_document_tags`, {
 			doctype,
@@ -303,16 +330,17 @@ async function syncTagChanges() {
 		emit("change", tags);
 	} catch (error: any) {
 		toast.error(error?.messages?.join(", ") || __("Failed to update tags"));
-		localTags.value = [...savedTags.value];
+		// a queued save will still answer; rolling back now would drop its chips
+		if (pendingSaves === 1) localTags.value = [...savedTags.value];
 	} finally {
-		syncing = false;
+		pendingSaves--;
 	}
 }
 
 // mid-session this would make reka re-highlight the first checked row, and a
 // stale reload would briefly resurrect just-removed chips
 function adoptServerTags() {
-	if (tagPickerOpen.value || colorPickerOpen.value || syncing) return;
+	if (tagPickerOpen.value || colorPickerOpen.value || pendingSaves) return;
 	const tags = savedTags.value;
 	const local = localTags.value;
 	if (tags.length === local.length && tags.every((t, i) => local[i] === t)) return;
