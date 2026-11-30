@@ -116,6 +116,7 @@
   "sync_timeout",
   "background_workers",
   "enable_scheduler",
+  "submission_queue_timeout",
   "dormant_days",
   "telemetry_section",
   "allow_error_traceback",
@@ -130,6 +131,7 @@
   "ai_agents_tab",
   "mcp_section",
   "enable_mcp",
+  "additional_mcp_roles",
   "server_name",
   "agent_instructions",
   "frappectl_section",
@@ -240,6 +242,15 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Enable Scheduled Jobs"
+  },
+  {
+   "default": "600",
+   "description": "Maximum time in seconds that a document queued for submission or cancellation can run in the background. Cannot be more than 3600 seconds (1 hour).",
+   "fieldname": "submission_queue_timeout",
+   "fieldtype": "Int",
+   "label": "Submission Queue Timeout",
+   "non_negative": 1,
+   "show_description_on_click": 1
   },
   {
    "fieldname": "permissions",
@@ -884,6 +895,13 @@
    "label": "Enable MCP"
   },
   {
+   "description": "These roles can connect to MCP in addition to Desk User.",
+   "fieldname": "additional_mcp_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Additional Allowed MCP Roles",
+   "options": "MCP Access Role"
+  },
+  {
    "description": "Name shown to AI clients. Defaults to the site's host name.",
    "fieldname": "server_name",
    "fieldtype": "Data",
@@ -908,7 +926,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-11-04 11:19:08.065028",
+ "modified": "2026-11-13 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

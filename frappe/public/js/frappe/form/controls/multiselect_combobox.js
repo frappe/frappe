@@ -212,8 +212,8 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 			this.df.options,
 			row.name
 		);
-		frappe.model.clear_doc(this.df.options, row.name);
 		await this.set_model_value(rows);
+		frappe.model.clear_doc(this.df.options, row.name);
 		this.frm.dirty();
 		await this.frm.script_manager.trigger(`${fieldname}_remove`, this.df.options, row.name);
 	}

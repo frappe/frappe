@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.api import discovery
@@ -23,6 +23,7 @@ from frappe.flow.tools.builtins import (
 	read_records,
 	run_action,
 	run_report,
+	search_docs,
 	sync_builtin_tools,
 	update,
 )
@@ -30,6 +31,7 @@ from frappe.flow.utils.safe_exec import NeedsApproval
 from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
+from frappe.utils import get_user_by_email
 
 CTX = ToolContext(session_id="test", agent="Test Agent", user="Administrator")
 MODULE = "frappe.flow.tests.test_ai_builtins"
@@ -75,6 +77,15 @@ def get_only() -> str:
 	return "get"
 
 
+@whitelist_for_tests()
+@frappe.read_only()
+def replaced_whoami() -> list:
+	return read_only_whoami()
+
+
+replaced_whoami.replaced_by = f"{MODULE}.read_only_whoami"
+
+
 REPORT_SCRIPT = """
 if not filters.company:
 	frappe.throw("Company is mandatory")
@@ -91,6 +102,23 @@ REPORT_JS = """frappe.query_reports["Flow Report Probe"] = {
 	filters: [
 		{ fieldname: "company", label: __("Company"), fieldtype: "Link", options: "Company", reqd: 1 },
 		{ fieldname: "item", label: __("Item"), fieldtype: "Data" },
+	],
+};"""
+
+
+# Desk's own defaults: literals apply, an expression (the user's company) can't be read
+REPORT_JS_CHOICES = """frappe.query_reports["Flow Report Probe"] = {
+	filters: [
+		{ fieldname: "company", label: __("Company"), fieldtype: "Link", options: "Company", reqd: 1,
+			default: frappe.defaults.get_user_default("Company") },
+		{ fieldname: "based_on", label: __("Based On"), fieldtype: "Select",
+			options: "Sales Order\\nSales Invoice", default: "Sales Order" },
+		{ fieldname: "days", label: __("Days"), fieldtype: "Select", options: [30, 60, 90], default: 30 },
+		{ fieldname: "group_by", label: __("Group By"), fieldtype: "Select", options: [
+			{ label: __("By Voucher"), value: "Group by Voucher" },
+			{ label: __("By Account"), value: "Group by Account" },
+		] },
+		{ default: "Monthly", fieldname: "periodicity", fieldtype: "Select", options: "Monthly\\nYearly" },
 	],
 };"""
 
@@ -169,7 +197,8 @@ class TestDescribe(IntegrationTestCase):
 class TestFindApis(IntegrationTestCase):
 	def setUp(self):
 		self.enterContext(self.set_user("test@example.com"))
-		self.ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		self.user = get_user_by_email("test@example.com")
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=self.user)
 
 	def test_finds_and_describes_python_apis(self):
 		discovery.clear_cache()
@@ -188,22 +217,28 @@ class TestFindApis(IntegrationTestCase):
 		self.assertEqual(call_api(method=f"{MODULE}.get_only", ctx=self.ctx)["result"], "get")
 		with self.assertRaisesRegex(frappe.ValidationError, "whitelisted API's path"):
 			call_api(method="submit", ctx=self.ctx)
-		with self.assertRaisesRegex(ValueError, "not whitelisted"):
+		# a failure names the function by its path, as the model called it
+		with self.assertRaisesRegex(ValueError, f"^{MODULE}.read_only_not_whitelisted: .*not whitelisted"):
 			call_api(method=f"{MODULE}.read_only_not_whitelisted", ctx=self.ctx)
 
 		with self.patch_hooks(
 			{"override_whitelisted_methods": {f"{MODULE}.get_only": [f"{MODULE}.read_only_whoami"]}}
 		):
 			found = describe_api(method=f"{MODULE}.get_only", ctx=self.ctx)
-			self.assertEqual(
-				call_api(method=f"{MODULE}.get_only", ctx=self.ctx)["result"][0], "test@example.com"
-			)
+			self.assertEqual(call_api(method=f"{MODULE}.get_only", ctx=self.ctx)["result"][0], self.user)
 		self.assertEqual(found["path"], f"{MODULE}.read_only_whoami")
 		self.assertTrue(found["read_only"])
 
+	def test_skips_replaced_apis_but_describes_them(self):
+		discovery.build_cache()
+		found = find_apis(query="test_ai_builtins whoami", ctx=self.ctx)
+		self.assertEqual([entry["path"] for entry in found], [f"{MODULE}.read_only_whoami"])
+		replaced = describe_api(method=f"{MODULE}.replaced_whoami", ctx=self.ctx)
+		self.assertEqual(replaced["replaced_by"], f"{MODULE}.read_only_whoami")
+
 	def test_runs_api_server_scripts(self):
-		frappe.get_doc("User", "test@example.com").add_roles("Script Manager")
-		self.addCleanup(frappe.clear_cache, user="test@example.com")
+		frappe.get_doc("User", self.user).add_roles("Script Manager")
+		self.addCleanup(frappe.clear_cache, user=self.user)
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
 		self.addCleanup(frappe.db.rollback)
 		self.enterContext(self.enable_safe_exec())
@@ -424,12 +459,17 @@ class TestRunReport(IntegrationTestCase):
 		self.assertEqual(list(result), ["columns", "row_count", "total_row", "rows"])
 		self.assertEqual((len(rows), rows[-1]), (25, {"item": "Item 25", "qty": 25}))
 
+		# no cap on the rows asked for
+		self.report.db_set("report_script", REPORT_SCRIPT.replace("range(1, 26)", "range(1, 251)"))
+		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, limit=1000, ctx=CTX)
+		self.assertEqual((len(result["rows"]), result["row_count"]), (250, 250))
+
 	def test_a_failed_run_gives_the_reports_own_error_and_its_filters(self):
 		# frappe's failure log survives the rollback
 		with patch("frappe.log_error"), self.assertRaises(ValueError) as caught:
 			run_report(report_name=self.report.name, ctx=CTX)
 		self.assertIn("Company is mandatory", str(caught.exception))
-		self.assertIn("(* = required) warehouse*, company*, item", str(caught.exception))
+		self.assertIn("(* = required) company* (link to Company), item", str(caught.exception))
 
 		def fail(*args, **kwargs):
 			try:
@@ -447,14 +487,71 @@ class TestRunReport(IntegrationTestCase):
 		self.assertIn("Company is mandatory", str(caught.exception))
 		self.assertTrue(str(caught.exception).endswith("The report's filters (* = required) warehouse*"))
 
+	def test_a_filter_left_out_takes_the_reports_default_and_the_list_names_its_choices(self):
+		# the JS has filters, so Desk never reads this row
+		self.report.append(
+			"filters",
+			{"fieldname": "based_on", "label": "Based On", "fieldtype": "Data", "default": "Sales Invoice"},
+		)
+		self.report.save()
+		self.report.db_set("javascript", REPORT_JS_CHOICES)
+		self.report.db_set(
+			"report_script",
+			REPORT_SCRIPT
+			+ """
+if (filters.based_on, filters.days) != ("Sales Order", 30):
+	data = [columns, []]
+""",
+		)
+		self.enterContext(self.set_user("test@example.com"))
+		ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
+		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, ctx=ctx)
+		self.assertEqual(result["row_count"], 25)
+
+		# a filter given beats its default, and an empty run lists each filter's choices and default
+		given = {"company": "Acme", "based_on": "Sales Invoice"}
+		result = run_report(report_name=self.report.name, filters=given, ctx=ctx)
+		self.assertEqual(
+			(result["row_count"], result["available_filters"]),
+			(
+				0,
+				"(* = required) company* (link to Company), "
+				"based_on (Sales Order | Sales Invoice; default Sales Order), days (30 | 60 | 90; default 30), "
+				"group_by (Group by Voucher | Group by Account), periodicity (Monthly | Yearly; default Monthly)",
+			),
+		)
+
+	def test_a_validated_reports_list_defaults_apply_once(self):
+		self.report.validate_filters = 1
+		self.report.append(
+			"filters", {"fieldname": "company", "label": "Company", "fieldtype": "Data", "default": "Acme"}
+		)
+		self.report.append(
+			"filters",
+			{
+				"fieldname": "period",
+				"label": "Period",
+				"fieldtype": "DateRange",
+				"default": "2026-01-01,2026-01-31",
+			},
+		)
+		self.report.save()
+
+		result = run_report(report_name=self.report.name, filters={"warehouse": "Main"}, ctx=CTX)
+		self.assertEqual(result["row_count"], 25)
+
 	def test_an_empty_run_lists_the_filters(self):
-		filters = "(* = required) warehouse*, company*, item"
+		filters = "(* = required) company* (link to Company), item"
 		result = run_report(report_name=self.report.name, filters={"company": "Other"}, ctx=CTX)
 		self.assertEqual((result["row_count"], result["available_filters"]), (0, filters))
 
 		self.report.db_set("report_script", "pass")  # a report that returns nothing at all
 		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, ctx=CTX)
 		self.assertEqual((result["rows"], result["available_filters"]), ([], filters))
+
+		self.report.db_set("javascript", "")  # no JS filters: the rows are the filters
+		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, ctx=CTX)
+		self.assertEqual(result["available_filters"], "(* = required) warehouse*")
 
 	def test_refuses_a_report_it_cannot_run(self):
 		builder = self.make_report("Flow Builder Probe", "Report Builder")
@@ -500,6 +597,42 @@ class TestRunReport(IntegrationTestCase):
 		self.assertEqual(result["rows"], [{"todo": todo.name, "description": "query report probe"}])
 		ran.assert_called_once()
 
+	def test_a_saved_report_run_as_saved_needs_every_query_filter_saved(self):
+		query = self.make_report(
+			"Flow Query Probe",
+			"Query Report",
+			query="select name from tabToDo where description = %(description)s and owner = %(owner)s",
+			filters=[
+				{"fieldname": "owner", "label": "Owner", "fieldtype": "Data", "default": "Administrator"}
+			],
+		)
+		custom = self.make_report(
+			"Flow Custom Probe",
+			"Custom Report",
+			reference_report=query.name,
+			json=json.dumps({"filters": {"description": "query report probe"}}),
+		)
+		self.enterContext(self.set_user("test@example.com"))
+		ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
+
+		# saved filters replace the defaults, as in Desk
+		with (
+			patch("frappe.desk.query_report.run") as ran,
+			self.assertRaisesRegex(ValueError, "^Missing filters: owner$"),
+		):
+			run_report(report_name=custom.name, ctx=ctx)
+		ran.assert_not_called()
+
+		with patch("frappe.desk.query_report.run", return_value={"columns": [], "result": []}) as ran:
+			run_report(report_name=custom.name, filters={"description": "x"}, ctx=ctx)
+		self.assertEqual(ran.call_args.kwargs["filters"], {"owner": "Administrator", "description": "x"})
+
+		# a validated report gets its defaults from the server, saved filters or not
+		query.db_set("validate_filters", 1)
+		with patch("frappe.desk.query_report.run", return_value={"columns": [], "result": []}) as ran:
+			run_report(report_name=custom.name, ctx=ctx)
+		ran.assert_called_once()
+
 	def test_only_a_prepared_report_runs_in_the_background(self):
 		args = {"report_name": self.report.name}
 		self.assertFalse(run_report.background(args))
@@ -518,6 +651,56 @@ class TestRunReport(IntegrationTestCase):
 				**values,
 			}
 		).insert()
+
+
+class TestSearchDocs(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(self.set_user("test@example.com"))
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
+
+	def search(self, status: int, hits: list[dict] | None = None) -> dict:
+		"""What search_docs returns when docs.frappe.io answers `status` with `hits`."""
+		response = Mock(status_code=status)
+		response.json.return_value = {"message": {"results": hits or []}}
+		with patch("requests.get", return_value=response) as self.get:
+			return search_docs(query="naming series", ctx=self.ctx)
+
+	def test_results_are_plain_text_with_links(self):
+		found = self.search(
+			200,
+			[
+				{
+					"title": "<mark>Naming</mark> <mark>Series</mark>",
+					"route": "erpnext/v14/naming-series",
+					"content": "A &amp; B\n<mark>series</mark>" + "x" * 400,
+				},
+				{"title": "No page", "route": "", "content": "a hit without a route has no link"},
+				*[{"title": f"Page {i}", "route": f"erpnext/page-{i}", "content": ""} for i in range(20)],
+			],
+		)
+
+		self.assertEqual(list(found), ["results"])
+		results = found["results"]
+		self.assertEqual(len(results), 10)
+		self.assertEqual(results[0]["title"], "Naming Series")
+		self.assertEqual(results[0]["url"], "https://docs.frappe.io/erpnext/v14/naming-series")
+		self.assertEqual(results[0]["snippet"], ("A & B series" + "x" * 400)[:300])
+		self.assertEqual(results[1]["title"], "Page 0")
+		url, kwargs = self.get.call_args.args[0], self.get.call_args.kwargs
+		self.assertEqual(
+			url, "https://docs.frappe.io/api/method/wiki.frappe_wiki.doctype.wiki_document.search.search"
+		)
+		self.assertEqual(kwargs["params"], {"query": "naming series"})
+		self.assertFalse(kwargs["allow_redirects"])
+
+	def test_no_match_asks_for_fewer_words(self):
+		note = "No docs page has every word of 'naming series'. Search again with fewer, plainer words."
+		self.assertEqual(self.search(200), {"results": [], "note": note})
+
+	def test_a_redirect_or_a_failure_is_an_error(self):
+		for status in (302, 500):
+			with self.assertRaisesRegex(frappe.ValidationError, f"docs.frappe.io answered HTTP {status}"):
+				self.search(status)
 
 
 class TestExecute(IntegrationTestCase):
@@ -561,7 +744,8 @@ class TestReadOnlyCalls(IntegrationTestCase):
 	def setUp(self):
 		frappe.db.rollback()
 		self.enterContext(self.set_user("test@example.com"))
-		self.ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		self.user = get_user_by_email("test@example.com")
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=self.user)
 
 	def tearDown(self):
 		frappe.db.rollback()
@@ -596,7 +780,7 @@ class TestReadOnlyCalls(IntegrationTestCase):
 
 	def test_a_read_function_runs_once_and_the_database_refuses_its_writes(self):
 		result = self.run_function("read_only_whoami")
-		self.assertEqual(result["result"], ["test@example.com", "System Manager"])
+		self.assertEqual(result["result"], [self.user, "System Manager"])
 		self.assertEqual(result["title"], "Test Ai Builtins: Read Only Whoami")
 		for name, error in (
 			("read_only_that_commits_then_writes", "read-only transaction"),
@@ -609,11 +793,9 @@ class TestReadOnlyCalls(IntegrationTestCase):
 
 	def test_read_only_code_runs_without_a_card_and_stops_at_the_rest(self):
 		run = lambda code: execute(code=code, description="Look", read_only=True, ctx=self.ctx)  # noqa: E731
-		self.assertEqual(run("result = frappe.session.user"), "test@example.com")
-		self.assertEqual(run(f'result = frappe.call("{MODULE}.read_only_whoami")')[0], "test@example.com")
-		self.assertEqual(
-			run(f'result = call_api("{MODULE}.read_only_whoami")')["result"][0], "test@example.com"
-		)
+		self.assertEqual(run("result = frappe.session.user"), self.user)
+		self.assertEqual(run(f'result = frappe.call("{MODULE}.read_only_whoami")')[0], self.user)
+		self.assertEqual(run(f'result = call_api("{MODULE}.read_only_whoami")')["result"][0], self.user)
 		self.assertEqual(
 			run(f'result = run_action("", [], "{MODULE}.read_only_whoami")')["result"][1], "System Manager"
 		)
@@ -651,7 +833,7 @@ frappe.call("{MODULE}.read_only_whoami")
 create("ToDo", [{{"description": "approved code, after the read"}}])
 result = seen["result"][0]
 """
-		self.assertEqual(execute(code=code, description="Write and read", ctx=self.ctx), "test@example.com")
+		self.assertEqual(execute(code=code, description="Write and read", ctx=self.ctx), self.user)
 		self.assertEqual(frappe.db.count("ToDo", {"description": ["like", "approved code%"]}), 2)
 
 	def test_read_only_code_reaches_nothing_outside_the_database(self):
@@ -811,11 +993,11 @@ class TestSyncBuiltinTools(IntegrationTestCase):
 
 def _user(email: str) -> str:
 	"""A user with no roles, so permission checks apply."""
-	if not frappe.db.exists("User", email):
-		frappe.get_doc(
-			{"doctype": "User", "email": email, "first_name": "Probe", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
-	return email
+	if user := get_user_by_email(email):
+		return user
+
+	new_user = frappe.new_doc("User", email=email, first_name="Probe", send_welcome_email=0)
+	return new_user.insert(ignore_permissions=True).name
 
 
 def _todo_hook_fails(hook: str, description: str):

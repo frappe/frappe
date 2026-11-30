@@ -627,7 +627,7 @@ frappe.ui.Sidebar = class Sidebar {
 			suffix: { keyboard_shortcut: "ctrl+i" },
 			// the panel that frappe/flow/launcher.py adds to the page for those who may use Flow
 			onClick: () => window.flow?.toggle(),
-			condition: () => frappe.model.can_read("Flow Session"),
+			condition: () => frappe.flow.can_offer(),
 		});
 		this.standard_items.push({
 			label: __("Background Tasks"),
@@ -1055,10 +1055,15 @@ frappe.ui.Sidebar = class Sidebar {
 	open_dock_entry(entry) {
 		if (!entry) return;
 
+		const route = this.dock_entry_route(entry);
+		if (route && !this.is_desk_route(route)) {
+			window.open(route, "_blank", "noopener");
+			return;
+		}
+
 		// Select the shell first, so the sidebar is right when the route lands.
 		if (entry.module) this.select_shell(entry.module);
 
-		const route = this.dock_entry_route(entry);
 		if (route) frappe.set_route(route);
 	}
 

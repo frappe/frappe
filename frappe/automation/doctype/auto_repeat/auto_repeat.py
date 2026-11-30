@@ -14,10 +14,12 @@ from frappe.contacts.doctype.contact.contact import (
 )
 from frappe.core.doctype.communication.email import make
 from frappe.desk.form.assign_to import add as assign_to
+from frappe.email import get_system_managers
 from frappe.model.document import Document
 from frappe.utils import (
 	add_days,
 	date_diff,
+	get_email_addresses,
 	getdate,
 	month_diff,
 	split_emails,
@@ -25,7 +27,6 @@ from frappe.utils import (
 )
 from frappe.utils.background_jobs import get_jobs
 from frappe.utils.jinja import validate_template
-from frappe.utils.user import get_system_managers
 
 month_map = {"Monthly": 1, "Quarterly": 3, "Half-yearly": 6, "Yearly": 12}
 day_map = {"Daily": 1, "Weekly": 7, "Fortnightly": 14}
@@ -362,12 +363,20 @@ class AutoRepeat(Document):
 		if not (anchor and new_doc.meta.get_field("to_date")):
 			return
 
-		# the reference document is period 0, the document scheduled n steps after `start_date` is period n
-		schedule_date = getdate(self.next_schedule_date)
+		# the reference document is period 0, the document scheduled n steps after it is period n.
+		# `update_doc` sets the required Date fields (e.g. posting date) to the schedule date.
+		reference_date = next(
+			(
+				reference_doc.get(df.fieldname)
+				for df in reference_doc.meta.fields
+				if df.fieldtype == "Date" and df.reqd
+			),
+			self.start_date,
+		)
 		if mcount := month_map.get(self.frequency):
-			n = (month_diff(schedule_date, self.start_date) - 1) // mcount
+			n = (month_diff(self.next_schedule_date, reference_date) - 1) // mcount
 		else:
-			n = date_diff(schedule_date, self.start_date) // day_map[self.frequency]
+			n = round(date_diff(self.next_schedule_date, reference_date) / day_map[self.frequency])
 
 		from_date, to_date = get_auto_repeat_period(anchor, self.frequency, n)
 		new_doc.set("from_date", from_date)
@@ -533,8 +542,9 @@ class AutoRepeat(Document):
 		frappe.db.set_value("Auto Repeat", self.name, "disabled", 1)
 
 	def notify_error_to_user(self, error_log):
-		recipients = list(get_system_managers(only_name=True))
-		recipients.append(self.owner)
+		recipients = set(get_system_managers())
+		if self.owner != "Administrator":
+			recipients.update(get_email_addresses([self.owner]))
 		subject = _("Auto Repeat Document Creation Failed")
 
 		form_link = frappe.utils.get_link_to_form(self.reference_doctype, self.reference_document)
@@ -687,11 +697,35 @@ def update_reference(docname: str, reference: str):
 
 
 @frappe.whitelist(methods=["POST"])
+def unlink_auto_repeat(doctype: str, docname: str | int):
+	docname = str(docname)
+	if not frappe.get_meta(doctype).has_field("auto_repeat"):
+		frappe.throw(_("{0} does not support Auto Repeat").format(_(doctype)), title=_("Not Supported"))
+
+	frappe.has_permission(doctype, "write", docname, throw=True)
+	auto_repeat = frappe.db.get_value(doctype, docname, "auto_repeat")
+	if not auto_repeat:
+		return
+
+	if frappe.db.exists(
+		"Auto Repeat", {"name": auto_repeat, "reference_doctype": doctype, "reference_document": docname}
+	):
+		frappe.throw(
+			_("This document is the reference of Auto Repeat {0}. Disable the Auto Repeat instead.").format(
+				frappe.bold(auto_repeat)
+			),
+			title=_("Cannot Unlink Auto Repeat"),
+		)
+
+	frappe.db.set_value(doctype, docname, "auto_repeat", None)
+	frappe.get_doc(doctype, docname).notify_update()
+
+
+@frappe.whitelist(methods=["POST"])
 def generate_message_preview(name: str):
 	frappe.has_permission("Auto Repeat", "write", throw=True)
 	auto_repeat = frappe.get_doc("Auto Repeat", str(name))
-	doc = frappe.get_doc(auto_repeat.reference_doctype, auto_repeat.reference_document)
-	doc.check_permission()
+	doc = frappe.read_doc(auto_repeat.reference_doctype, auto_repeat.reference_document)
 	subject_preview = _("Please add a subject to your email")
 	msg_preview = auto_repeat.get_message_without_print(doc)
 	if not msg_preview:

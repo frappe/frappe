@@ -34,6 +34,7 @@ BUILDER_DRAFT_FIELDS = (
 	"print_format_builder",
 	"print_format_builder_beta",
 	"pdf_generator",
+	"pdf_standard",
 	"roles",
 )
 
@@ -80,6 +81,7 @@ class PrintFormat(Document):
 		]
 		paper_width: DF.Float
 		pdf_generator: DF.Literal["chrome", "PlutoPrint", "Typst"]
+		pdf_standard: DF.Literal["", "PDF/A-2b", "PDF/A-3b"]
 		print_format_builder: DF.Check
 		print_format_builder_beta: DF.Check
 		print_format_for: DF.Literal["DocType", "Report"]
@@ -438,8 +440,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 
 	source = None
 	if based_on and based_on != "Standard":
-		source = frappe.get_doc("Print Format", based_on)
-		source.check_permission("read")
+		source = frappe.read_doc("Print Format", based_on)
 		if renders_from_file(source):
 			# "Based On" is fixed to the selected format in the print view, so a
 			# refusal here would be a dead end

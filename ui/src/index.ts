@@ -17,6 +17,7 @@ export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
+export * from "./components/SidePanel";
 export * from "./components/InviteUser";
 export * from "./components/EmailAccounts";
 // Moved out of `frappe-ui/frappe` (frappe/frappe-ui#923). They all know about
@@ -30,3 +31,5 @@ export * from "./components/SignupBanner";
 export * from "./components/TrialBanner";
 export * from "./components/SetupFlow";
 export * from "./telemetry";
+export { getSocketInstance, subscribeToDoc } from "./socket";
+export type { RealtimeSocket } from "./socket";
