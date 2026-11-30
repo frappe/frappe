@@ -30,7 +30,7 @@
 			</div>
 		</div>
 		<div
-			v-if="!label || open"
+			v-show="!label || open"
 			class="flex flex-col gap-2.5 px-4 empty:hidden"
 			:class="label ? 'pb-3 pt-1' : 'py-3'"
 			data-slot="body"

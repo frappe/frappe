@@ -160,14 +160,17 @@ describe("SidePanelSection", () => {
     click(header);
     await nextTick();
     expect(open.value).toBe(false);
-    expect(root.querySelector(".row")).toBeNull();
+    // closed rows stay mounted, so a row's own state survives
+    const body = root.querySelector<HTMLElement>("[data-slot=body]")!;
+    expect(root.querySelector(".row")).not.toBeNull();
+    expect(body.style.display).toBe("none");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector(".lucide-chevron-down")).not.toBeNull();
 
     click(button);
     await nextTick();
     expect(open.value).toBe(true);
-    expect(root.querySelector(".row")).not.toBeNull();
+    expect(body.style.display).toBe("");
   });
 
   it("leaves a click on an action to the action", async () => {
