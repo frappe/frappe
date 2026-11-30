@@ -10,7 +10,7 @@ from frappe.core.doctype.user.user import rewrite_owner_fields
 from frappe.core.utils import find
 from frappe.desk.doctype.notification_settings.notification_settings import is_email_notifications_enabled
 from frappe.model.document import Document
-from frappe.utils import get_datetime, get_fullname, time_diff_in_hours
+from frappe.utils import add_days, get_datetime, get_fullname, now_datetime, time_diff_in_hours
 from frappe.utils.user import get_system_managers
 from frappe.utils.verified_command import get_signed_params, verify_request
 
@@ -384,7 +384,8 @@ def remove_unverified_record():
 		"""
 		DELETE FROM `tabPersonal Data Deletion Request`
 		WHERE `status` = 'Pending Verification'
-		AND `creation` < (NOW() - INTERVAL '7' DAY)"""
+		AND `creation` < %(cutoff)s""",
+		{"cutoff": add_days(now_datetime(), -7)},
 	)
 
 
