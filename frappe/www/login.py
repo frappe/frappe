@@ -11,6 +11,7 @@ from frappe.apps import get_default_path
 from frappe.auth import LoginManager
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import should_run_2fa
 from frappe.utils import cint, get_request_host, get_url, get_user_by_email
 from frappe.utils.data import escape_html
 from frappe.utils.html_utils import get_icon_html
@@ -192,7 +193,15 @@ def login_via_key(key: str):
 	cache_key = f"one_time_login_key:{key}"
 	user = frappe.cache.get_value(cache_key)
 
-	if user:
+	if user and should_run_2fa(user) and not frappe.get_system_settings("disable_user_pass_login"):
+		frappe.cache.delete_value(cache_key)
+		frappe.respond_as_web_page(
+			_("Not Permitted"),
+			_("Your account uses two-factor authentication. Please log in with your password."),
+			http_status_code=403,
+			indicator_color="red",
+		)
+	elif user:
 		frappe.cache.delete_value(cache_key)
 		frappe.local.login_manager.login_as(user)
 

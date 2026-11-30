@@ -3,6 +3,7 @@ import frappe.utils
 from frappe import _
 from frappe.core.doctype.user_invitation.user_invitation import UserInvitation
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import should_run_2fa
 
 
 @frappe.whitelist(methods=["POST"])
@@ -177,7 +178,7 @@ def _accept_invitation(key: str, in_test: bool) -> None:
 	# GET requests do not cause an implicit commit
 	frappe.db.commit()  # nosemgrep
 
-	if not in_test and not should_update_password:
+	if not in_test and not should_update_password and not should_run_2fa(invitation.user):
 		frappe.local.login_manager.login_as(invitation.user)
 
 	# set response
