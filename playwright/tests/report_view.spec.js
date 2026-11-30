@@ -323,8 +323,11 @@ test.describe("Report View group by button", () => {
 		await page.evaluate(() => {
 			const control = window.cur_list.group_by_control;
 			control.remove_group_by();
-			// the popover fades out, so catch the hide itself
-			control.group_by_button.on("hide.bs.popover", () => (window.group_by_hidden = true));
+			const close = control.popover.close.bind(control.popover);
+			control.popover.close = (...args) => {
+				window.group_by_hidden = true;
+				return close(...args);
+			};
 		});
 
 		await page.locator(".group-by-button").click();

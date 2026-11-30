@@ -276,9 +276,7 @@ test.describe("Kanban Board", () => {
 		await page.goto("/desk/todo/view/kanban/Admin Kanban");
 
 		await expect(
-			page.locator(
-				".no-list-sidebar .menu-btn-group .btn-default[data-original-title='Menu']"
-			)
+			page.locator(".menu-btn-group button[aria-label='Menu']").filter({ visible: true })
 		).toHaveCount(0);
 		await expect(page.locator(".kanban .kanban-column")).toHaveCount(2);
 		await expect(page.locator(".kanban .add-card")).toHaveCount(2);
