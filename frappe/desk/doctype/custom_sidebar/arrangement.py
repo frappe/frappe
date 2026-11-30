@@ -16,9 +16,11 @@ section, after the section is beside it, and a section that moves carries its me
 """
 
 import json
+from collections.abc import Callable
 
 import frappe
 from frappe import _
+from frappe.desk.desk_views import DeskViews
 from frappe.desk.doctype.sidebar.sidebar import LINKED_IDENTITY_FIELDS, is_linked, item_key
 from frappe.desk.layers import apply_layer
 from frappe.utils import cint
@@ -69,19 +71,64 @@ CHECK_FIELDS = ("indent", "collapsible", "keep_closed", "show_arrow", "open_in_n
 PAYLOAD_NAME = {"navigate_to_tab": "tab"}
 
 
-def resolve_rows(items: list[dict], layers: list[list]) -> tuple[list[dict], dict[str, bool]]:
+def resolve_rows(
+	items: list[dict], layers: list[list], visible: Callable[[dict], bool] | None = None
+) -> tuple[list[dict], dict[str, bool]]:
 	"""Fold each layer's rows into `items` in order, returning the result and the hidden map.
 
 	Each layer is applied by its own rule, so a site layer saved long ago and a user layer saved
 	today resolve together.
+
+	`visible` is for a merge over the whole sidebar on behalf of a user who cannot see all of it
+	(`resolve_for_viewer`). An anchored layer was reduced against what its editor saw, so it is
+	applied to everything. A whole-arrangement layer has always been applied to what the user
+	can see, which decides what it names and whether it is only appends, so it still is; the
+	rows the user cannot see wait at the end, and the caller drops them.
 	"""
 	resolved = [dict(item) for item in items]
 	hidden = {item_key(item): bool(item.get("hidden")) for item in resolved}
 
 	for rows in layers:
-		resolved = apply_sidebar_layer(resolved, rows, hidden)
+		if visible is None or is_anchored(rows):
+			resolved = apply_sidebar_layer(resolved, rows, hidden)
+			continue
+
+		shown = [item for item in resolved if visible(item)]
+		unseen = [item for item in resolved if not visible(item)]
+		resolved = apply_sidebar_layer(shown, rows, hidden) + unseen
 
 	return resolved, hidden
+
+
+def resolve_for_viewer(
+	rows: list, layers: list[list], perm_ctx: DeskViews, check_permission: bool = True
+) -> tuple[list[dict], dict[str, bool]]:
+	"""A sidebar's base rows with `layers` applied, as one user is allowed to see it.
+
+	An anchored layer is applied before the permission filter, never after: a site layer names
+	its neighbours as the site's editor saw them, unfiltered, and an anchor naming an item this
+	user cannot see would otherwise miss and leave the row somewhere else. Desk v2 filters after
+	the merge for the same reason.
+
+	Without an anchored layer the sidebar resolves as it always has, filtered first. That is also
+	the cheaper path, since no item the user cannot see is shaped.
+
+	An item a layer added is not checked here; the callers check it (`allowed_added_item`).
+	"""
+	from frappe.desk.doctype.sidebar.sidebar import filter_sidebar_items
+
+	if not check_permission or not any(is_anchored(layer) for layer in layers):
+		return resolve_rows(filter_sidebar_items(rows, perm_ctx, check_permission), layers)
+
+	everything = filter_sidebar_items(rows, perm_ctx, keep_unseen=True)
+	resolved, hidden = resolve_rows(everything, layers, is_seen)
+	return [item for item in resolved if is_seen(item)], hidden
+
+
+def is_seen(item: dict) -> bool:
+	"""Whether a row reaches the viewer: one the permission filter kept, or one a layer added,
+	which its callers check themselves (`allowed_added_item`)."""
+	return bool(item.get("added")) or not item.get("unseen")
 
 
 def apply_sidebar_layer(items: list[dict], rows: list, hidden: dict[str, bool]) -> list[dict]:
@@ -219,6 +266,9 @@ def nest(items: list[dict]) -> list[dict]:
 
 	A `child` row belongs to the nearest section above it. A section is never a member, since the
 	desk draws one level of nesting. Mutates the items, which every caller owns.
+
+	A `child` row with no section above it is drawn at the top level, and is marked so `flatten`
+	can leave its flag as it was.
 	"""
 	section = None
 	for item in items:
@@ -227,6 +277,8 @@ def nest(items: list[dict]) -> list[dict]:
 			item["parent_key"] = None
 		else:
 			item["parent_key"] = section if item.get("child") else None
+			if item.get("child") and section is None:
+				item["above_sections"] = 1
 
 	return items
 
@@ -237,6 +289,9 @@ def flatten(items: list[dict]) -> list[dict]:
 	`child` is set from where each row ended up, and `parent_key` is dropped, since it lives only
 	for the length of a merge. The order is the order the desk draws, so a member that sat after
 	an unrelated top-level row is drawn, and now listed, inside its section.
+
+	A `child` row that sat above every section keeps its flag while it still does: the desk draws
+	it at the top level either way, and a save should not rewrite what it did not change.
 	"""
 	sections = {item_key(item) for item in items if is_section(item)}
 	members: dict[str, list[dict]] = {}
@@ -249,10 +304,13 @@ def flatten(items: list[dict]) -> list[dict]:
 			top.append(item)
 
 	flat = []
+	above_sections = True
 	for item in top:
-		item["child"] = 0
+		above_sections = above_sections and not is_section(item)
+		item["child"] = int(bool(item.pop("above_sections", 0)) and above_sections)
 		flat.append(item)
 		for member in members.get(item_key(item), []):
+			member.pop("above_sections", None)
 			member["child"] = 1
 			flat.append(member)
 

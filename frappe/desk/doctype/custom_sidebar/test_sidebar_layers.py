@@ -126,6 +126,78 @@ class TestOldLayersResolveAsBefore(SidebarLayersTestCase):
 		self.assertEqual(self.shown(), ["Event", "Note", "ToDo"])
 
 
+class TestAUserWhoCannotSeeEverything(SidebarLayersTestCase):
+	"""The site arranges the whole sidebar, and a user who cannot open some of it is shown the
+	site's arrangement of the rest: at boot, and when they open the editor."""
+
+	NAMES = ("ToDo", "Role", "Note", "Module Def", "Event", "Report")
+
+	def setUp(self):
+		super().setUp()
+		self.ship(MODULE, list(self.NAMES))
+		self.viewer = make_user(OTHER, ["Desk User"]).name
+		self.addCleanup(frappe.delete_doc, "User", self.viewer, force=True, ignore_missing=True)
+
+		frappe.set_user(self.viewer)
+		self.visible = self.shown()
+		frappe.set_user("Administrator")
+		self.assertLess(len(self.visible), len(self.NAMES), "sanity: some rows are not theirs to see")
+		self.assertTrue(self.visible, "sanity: some rows are")
+
+	def expected(self, order: list[str]) -> list[str]:
+		return [name for name in order if name in self.visible]
+
+	def test_a_site_layer_reads_the_same_for_them_at_boot_and_in_the_editor(self):
+		order = list(reversed(self.NAMES))
+		save_site_sidebar(sidebar=MODULE, items=[row(name) for name in order])
+
+		frappe.set_user(self.viewer)
+		self.assertEqual(self.shown(), self.expected(order))
+		self.assertEqual([i["link_to"] for i in self.read()["items"]], self.expected(order))
+
+	def test_an_old_site_layer_saved_again_still_reads_the_same_for_them(self):
+		old = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": ""})
+		for name in reversed(self.NAMES):
+			old.append("sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": name})
+		old.insert(ignore_permissions=True)
+
+		frappe.set_user(self.viewer)
+		before = self.shown()
+
+		frappe.set_user("Administrator")
+		save_site_sidebar(sidebar=MODULE, items=self.read("site")["items"])
+		self.assertTrue(json.loads(get_customization(MODULE, None).sidebar_items[0].anchors) is not None)
+
+		frappe.set_user(self.viewer)
+		self.assertEqual(self.shown(), before)
+
+	def test_their_own_layer_over_it(self):
+		order = list(reversed(self.NAMES))
+		save_site_sidebar(sidebar=MODULE, items=[row(name) for name in order])
+
+		frappe.set_user(self.viewer)
+		mine = self.read()["items"]
+		moved = [mine[-1], *mine[:-1]]
+		save_sidebar_customization(sidebar=MODULE, items=moved)
+		self.assertEqual(self.shown(), [i["link_to"] for i in moved])
+
+	def test_a_row_the_site_added_that_they_cannot_open_stays_off_their_sidebar(self):
+		hidden_from_them = next(name for name in self.NAMES if name not in self.visible)
+		order = [name for name in self.NAMES if name != hidden_from_them]
+		added = {
+			"added": 1,
+			"type": "Link",
+			"link_type": "DocType",
+			"link_to": hidden_from_them,
+			"label": "Mine",
+		}
+		save_site_sidebar(sidebar=MODULE, items=[*[row(name) for name in reversed(order)], added])
+
+		frappe.set_user(self.viewer)
+		self.assertNotIn(hidden_from_them, self.shown())
+		self.assertNotIn(hidden_from_them, [i["link_to"] for i in self.read()["items"]])
+
+
 class TestStaleSaves(SidebarLayersTestCase):
 	def setUp(self):
 		super().setUp()

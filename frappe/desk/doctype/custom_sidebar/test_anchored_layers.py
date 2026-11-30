@@ -350,6 +350,148 @@ class TestTheRoundTrip(IntegrationTestCase):
 				)
 
 
+def viewer(*unseen: str):
+	"""Who a user is, for a merge: an item they cannot see by permission, by name."""
+	names = set(unseen)
+	return lambda entry: bool(entry.get("added")) or entry.get("link_to") not in names
+
+
+def seen_by(base: list[dict], layers: list, visible, keep_hidden: bool = False) -> list[dict]:
+	"""What `visible`'s user is shown: the layers merged over the whole sidebar, then filtered, as
+	`resolve_for_viewer` does at boot and in the editor."""
+	resolved, hidden = resolve_rows(base, layers, visible)
+	return [
+		{**entry, "hidden": int(bool(hidden.get(item_key(entry))))}
+		for entry in resolved
+		if visible(entry) and (keep_hidden or not hidden.get(item_key(entry)))
+	]
+
+
+def names(items: list[dict]) -> list[str]:
+	return [f"#{entry['label']}" if entry["type"] == "Section Break" else entry["link_to"] for entry in items]
+
+
+class TestAUserWhoCannotSeeEverything(IntegrationTestCase):
+	"""A site layer is arranged by an editor who sees the whole sidebar, and applied for users who
+	see part of it. Its anchors may name rows a user cannot see, so the merge runs over the whole
+	sidebar and the permission filter runs after it."""
+
+	def test_an_old_site_layer_saved_again_looks_the_same_to_them(self):
+		"""The upgrade check's repro: an old layer that reversed everything, re-saved."""
+		base = sidebar("Home", "Dashboard", "A", "#S1", "  c1", "  c2", "#S2", "  d1", "  d2")
+		old = [frappe._dict(entry, added=0, hidden=0) for entry in reversed(base)]
+		for row in old:
+			row.label = f"Old {row.label}" if row.type == "Section Break" else None
+
+		editor_view, hidden = resolve_rows(base, [old])
+		resaved = [frappe._dict(row) for row in reduce_arrangement(base, hidden, editor_view)]
+		user = viewer("Dashboard", "A", "c1")
+
+		before = names(seen_by(base, [old], user))
+		self.assertEqual(before, ["d2", "d1", "#Old S2", "c2", "#Old S1", "Home"])
+		self.assertEqual(names(seen_by(base, [resaved], user)), before)
+
+	def test_a_site_move_next_to_a_row_they_cannot_see(self):
+		base = sidebar("A", "B", "C", "D")
+		site = save(base, sidebar("A", "C", "D", "B"))
+		self.assertEqual(names(seen_by(base, [site], viewer("D"))), ["A", "C", "B"])
+
+	def test_a_site_move_into_a_section_next_to_a_member_they_cannot_see(self):
+		"""Membership comes from the anchor's target, which the user cannot see; it still holds."""
+		base = sidebar("X", "#S", "  m1", "  m2")
+		site = save(base, sidebar("#S", "  m1", "  X", "  m2"))
+
+		self.assertEqual(drawn(seen_by(base, [site], viewer("m1", "m2"))), ["#S", "  X"])
+
+	def test_a_move_next_to_a_section_the_site_hid(self):
+		"""A hidden section is still in the merge, so a row anchored next to it lands there."""
+		base = sidebar("A", "#S", "  m", "B")
+		hid = sidebar("A", "#S", "  m", "B")
+		hid[1]["hidden"] = 1
+		site = save(base, hid)
+		user_view = seen_by(base, [site], viewer(), keep_hidden=True)
+		user = save(user_view, [user_view[0], user_view[3], user_view[1], user_view[2]])
+
+		self.assertEqual(drawn(seen_by(base, [site, user], viewer())), ["A", "B", "  m"])
+
+	def test_their_own_layer_over_a_site_layer_they_cannot_fully_see(self):
+		base = sidebar("A", "B", "C", "#S", "  D", "  E")
+		site = save(base, sidebar("#S", "  E", "  D", "C", "B", "A"))
+		user = viewer("E", "B")
+
+		mine = seen_by(base, [site], user, keep_hidden=True)
+		self.assertEqual(names(mine), ["#S", "D", "C", "A"])
+		desired = [mine[2], mine[0], mine[1], mine[3]]
+		rows = [frappe._dict(row) for row in reduce_arrangement(mine, {}, desired)]
+
+		self.assertEqual(drawn(seen_by(base, [site, rows], user)), ["C", "#S", "  D", "A"])
+
+	def old_layer(self, *specs: str) -> list[frappe._dict]:
+		"""A whole-arrangement layer, as one was stored before: every row it was shown, in order."""
+		return [frappe._dict(item(spec), added=0, hidden=0) for spec in specs]
+
+	def test_an_old_site_layer_under_their_own_anchored_layer(self):
+		base = sidebar("A", "B", "C", "D")
+		site = self.old_layer("D", "C", "B", "A")
+		user = viewer("C")
+
+		mine = seen_by(base, [site], user, keep_hidden=True)
+		self.assertEqual(names(mine), ["D", "B", "A"])
+		rows = [frappe._dict(row) for row in reduce_arrangement(mine, {}, [mine[2], mine[0], mine[1]])]
+
+		self.assertEqual(names(seen_by(base, [site, rows], user)), ["A", "D", "B"])
+
+	def test_their_own_old_layer_over_an_anchored_site_layer(self):
+		"""Their old layer is read the way it always was, over what the site's layer leaves."""
+		base = sidebar("A", "B", "C", "D")
+		site = save(base, sidebar("D", "A", "B", "C"))
+		mine = self.old_layer("B", "A")
+
+		self.assertEqual(names(seen_by(base, [site, mine], viewer("C"))), ["B", "A", "D"])
+
+	def test_an_added_row_after_rows_they_cannot_see_is_the_known_limit(self):
+		"""Pinned, not wanted: an old site layer naming only rows this user cannot see, plus an
+		added row, reads as appends for them and as an arrangement for the curator. One anchored
+		layer cannot hold both, so after a re-save the added row sits where the curator put it."""
+		base = sidebar("A", "B", "C")
+		added = frappe._dict(type="Link", link_type="DocType", link_to="X", label="X", added=1, hidden=0)
+		old = [frappe._dict(item("A"), added=0, hidden=0), added]
+		user = viewer("A")
+
+		self.assertEqual(names(seen_by(base, [old], user)), ["B", "C", "X"])
+
+		curator, hidden = resolve_rows(base, [old])
+		resaved = [frappe._dict(row) for row in reduce_arrangement(base, hidden, curator)]
+		self.assertEqual(names(seen_by(base, [resaved], user)), ["X", "B", "C"])
+
+	def test_any_arrangement_looks_right_to_any_viewer(self):
+		"""The site arranges what it sees, a user arranges what they see over that, and each
+		user is shown exactly what their own editor showed them."""
+		helper = TestTheRoundTrip()
+		for seed in range(300):
+			rng = random.Random(seed)
+			names_ = [f"D{n}" for n in range(rng.randint(1, 8))]
+			sections = rng.randint(0, 3)
+			base = helper.random_sidebar(rng, names_, sections)
+			site_sent = helper.random_sidebar(rng, names_, sections)
+			site = save(base, site_sent)
+			user = viewer(*[name for name in names_ if rng.random() < 0.35])
+
+			expected_site = [
+				entry for entry in flatten(nest([dict(entry) for entry in site_sent])) if user(entry)
+			]
+			mine = seen_by(base, [site], user, keep_hidden=True)
+			order = [entry["key"] for entry in mine]
+			rng.shuffle(order)
+			by_key = {entry["key"]: entry for entry in mine}
+			desired = [dict(by_key[key], child=0) for key in order]
+			rows = [frappe._dict(row) for row in reduce_arrangement(mine, {}, desired)]
+
+			with self.subTest(seed=seed):
+				self.assertEqual(names(seen_by(base, [site], user)), names(expected_site))
+				self.assertEqual(names(seen_by(base, [site, rows], user)), names(flatten(nest(desired))))
+
+
 class TestPlacement(IntegrationTestCase):
 	def test_malformed_anchors_are_no_anchors(self):
 		self.assertEqual(anchor_attempts("not json"), [])

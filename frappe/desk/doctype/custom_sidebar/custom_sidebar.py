@@ -4,7 +4,11 @@
 import frappe
 from frappe import _
 from frappe.desk.doctype.custom_sidebar.address import SidebarAddress
-from frappe.desk.doctype.custom_sidebar.arrangement import reduce_arrangement, resolve_rows
+from frappe.desk.doctype.custom_sidebar.arrangement import (
+	reduce_arrangement,
+	resolve_for_viewer,
+	resolve_rows,
+)
 from frappe.desk.doctype.sidebar.sidebar import is_linked, item_key, validate_item_route
 from frappe.desk.doctype.workspace.workspace import (
 	check_layer_keeps_its_owner,
@@ -234,8 +238,17 @@ def merged_arrangement(items: list[dict], layers: list["CustomSidebar"]) -> tupl
 	the list, so the derived append no longer finds it and adds it straight back. The append is
 	given these keys and skips them (`sidebar.append_derived_items`).
 	"""
-	resolved, hidden = resolve_arrangement(items, layers)
+	return without_hidden(*resolve_arrangement(items, layers))
 
+
+def merged_for_viewer(rows: list, layers: list["CustomSidebar"], perm_ctx) -> tuple[list[dict], set[str]]:
+	"""`merged_arrangement` from a sidebar's base rows, for one user. See
+	`arrangement.resolve_for_viewer` for why the permission filter runs after an anchored layer."""
+	return without_hidden(*resolve_for_viewer(rows, [layer.sidebar_items for layer in layers], perm_ctx))
+
+
+def without_hidden(resolved: list[dict], hidden: dict[str, bool]) -> tuple[list[dict], set[str]]:
+	"""The resolved items that render, and the keys the layers hid."""
 	kept = []
 	for item in resolved:
 		if hidden.get(item_key(item)):
@@ -313,17 +326,16 @@ def resolved_for(address: SidebarAddress, user: str | None, layers: list) -> tup
 
 	Filtered by permission for a user and not for the site, for the reason `arrangement_of` gives.
 	"""
-	from frappe.desk.doctype.sidebar.sidebar import PRIVATE_MODULE, allowed_added_item, filter_sidebar_items
+	from frappe.desk.doctype.sidebar.sidebar import PRIVATE_MODULE, allowed_added_item
 
 	perm_ctx = frappe.new_doc("Workspace")
 	# The Private shell is drawn from the pages this user made rather than from what the module
 	# holds, and what it holds is public, so the base has nothing to say about it. See
 	# `sidebar.resolve_private_sidebar`.
-	items = []
-	if address.module != PRIVATE_MODULE:
-		items = filter_sidebar_items(address.base_rows, perm_ctx, check_permission=bool(user))
-
-	resolved, hidden = resolve_arrangement(items, layers)
+	rows = [] if address.module == PRIVATE_MODULE else address.base_rows
+	resolved, hidden = resolve_for_viewer(
+		rows, [layer.sidebar_items for layer in layers], perm_ctx, check_permission=bool(user)
+	)
 	if user:
 		# A row a layer added was never in the base, so the filter above did not see it.
 		resolved = [item for item in resolved if allowed_added_item(item, perm_ctx)]

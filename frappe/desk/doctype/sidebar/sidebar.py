@@ -1644,7 +1644,7 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	resolved on its own, through its own module, so a module's other shells come along and the
 	answer matches what a batch would give.
 	"""
-	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
+	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_for_viewer
 
 	if context is None:
 		context = SidebarContext.for_modules([module_of_shell(shell) or shell], user)
@@ -1655,14 +1655,13 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	if base.module == PRIVATE_MODULE:
 		return resolve_private_sidebar(shell, user, context, base)
 
-	filtered = filter_sidebar_items(base.rows, context.perm_ctx)
-
-	# Customizations are applied after the permission filter, never before, so a customization
-	# cannot bring back an item the user is not allowed to see.
+	# The permission filter has the last word, so a customization cannot bring back an item the
+	# user is not allowed to see. An anchored layer is applied before it, since its anchors name
+	# the neighbours its editor saw (`arrangement.resolve_for_viewer`).
 	layers = context.layers.get(shell, [])
 	hidden = set()
 	if layers:
-		filtered, hidden = merged_arrangement(filtered, layers)
+		filtered, hidden = merged_for_viewer(base.rows, layers, context.perm_ctx)
 		# An added row is the one kind that gets past that check, because it brings an item the
 		# base never held, so the filter above never saw it. Checking it here keeps the rule
 		# true for rows that bring their own item as well as rows that name an existing one.
@@ -1672,7 +1671,9 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 		# default, and a module nobody has customized has to honour that. `merge_layers` gives
 		# the same answer for an empty list of layers, at the cost of copying every item of
 		# every module on every boot to get there.
-		filtered = [item for item in filtered if not item.get("hidden")]
+		filtered = [
+			item for item in filter_sidebar_items(base.rows, context.perm_ctx) if not item.get("hidden")
+		]
 
 	# The user's private pages, for the ones no row names yet. A page made since rows were written
 	# has one in this user's own layer and is already above; this is the fallback for every page
@@ -2105,7 +2106,7 @@ def get_private_workspaces(user: str) -> dict[str, list[frappe._dict]]:
 	return rows
 
 
-def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
+def filter_sidebar_items(items, perm_ctx, check_permission: bool = True, keep_unseen: bool = False):
 	"""Turn sidebar item rows into boot payload entries, dropping duplicates and anything this
 	user cannot see.
 
@@ -2121,6 +2122,9 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 	so it is not part of what the site or the app arranged. Either editor writes the whole
 	arrangement, so a screen with an item filtered out of it would drop that item's row on the
 	next save. See `layer_arrangement` and `get_app_sidebar_layer`.
+
+	`keep_unseen` keeps what this user cannot see, marked `unseen`, for a merge that has to run
+	over the whole sidebar before the filter does (`arrangement.resolve_for_viewer`).
 	"""
 	filtered = []
 	seen = set()
@@ -2133,11 +2137,8 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 		# Check permission first, so nothing below runs for an item about to be dropped. This
 		# walks every module on every boot, so an item the user cannot see should cost no
 		# queries.
-		if (
-			check_permission
-			and item.type not in ("Section Break", "Spacer")
-			and not is_item_allowed(item.link_to, item.link_type, perm_ctx)
-		):
+		unseen = check_permission and not is_visible_row(item, perm_ctx)
+		if unseen and not keep_unseen:
 			continue
 
 		entry = {
@@ -2167,11 +2168,24 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 		if item.hidden:
 			entry["hidden"] = 1
 
-		attach_report(entry, item.link_type, item.link_to)
+		if unseen:
+			# Kept only so a merge can place rows around it (`resolve_for_viewer`), and dropped
+			# after, so it is not given the facts a link needs to draw.
+			entry["unseen"] = 1
+		else:
+			attach_report(entry, item.link_type, item.link_to)
 
 		filtered.append(entry)
 
 	return filtered
+
+
+def is_visible_row(item, perm_ctx) -> bool:
+	"""Whether this user may see what a row links. A Section Break or a spacer links nothing."""
+	if item.get("type") in ("Section Break", "Spacer"):
+		return True
+
+	return is_item_allowed(item.get("link_to"), item.get("link_type"), perm_ctx)
 
 
 def attach_report(entry: dict, link_type: str | None, link_to: str | None) -> dict:
