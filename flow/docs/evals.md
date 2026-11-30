@@ -98,7 +98,7 @@ cost                  $0.002          $0.001          (total, as Flow recorded i
 saved in sites/trial.evals.localhost/private/flow-evals/latest.without and sites/trial.evals.localhost/private/flow-evals/latest.with
 ```
 
-Each case's `ASK` goes through Flow's chat API as `USER`, with tool calls approved, 3 times (`--runs`). With `--skill`, every case runs with that skill off and on, saved as `<label>.without` and `<label>.with`. Each run is a mark, in run order: `✓` passed, `✗` failed, `!` an error (plain `p`, `f` and `e` where the terminal cannot show them); past 10 runs the cell shows counts. A second table groups the failures by case, arm and reason. When a case is `unclear`, the command to run it again 6 times is printed whole. A case that has nothing to do with the skill, as here, should come out `same`.
+Each case's `ASK` goes through Flow's chat API as `USER`, with tool calls approved, 3 times (`--runs`). With `--skill`, every case runs with that skill off and on, saved as `<label>.without` and `<label>.with`. Each run is a mark, in run order: `✓` passed, `✗` failed, `!` an error (`p` and `f` where the terminal cannot show `✓` and `✗`); past 10 runs the cell shows counts. A second table groups the failures by case, arm and reason. When a case is `unclear`, the command to run it again 6 times is printed whole. A case that has nothing to do with the skill, as here, should come out `same`.
 
 How a case is called:
 
