@@ -39,7 +39,7 @@ class InstalledApplications(Document):
 			has_setup_wizard = 1
 			setup_complete = app_wise_setup_details.get(app.get("app_name")) or 0
 			if app.get("app_name") in ["frappe", "erpnext"] and not setup_complete:
-				if app.get("app_name") == "frappe" and has_non_admin_user():
+				if app.get("app_name") == "frappe" and has_non_admin_user() and has_region():
 					setup_complete = 1
 
 				if app.get("app_name") == "erpnext" and has_company():
@@ -100,6 +100,10 @@ def has_non_admin_user():
 		return True
 
 	return False
+
+
+def has_region():
+	return bool(frappe.db.get_single_value("System Settings", "country"))
 
 
 def has_company():
