@@ -132,6 +132,17 @@ class TestNaming(IntegrationTestCase):
 
 		self.assertEqual(doc.name, f"TODO-{now_datetime().strftime('%m')}-{description}-{series:02}")
 
+	def test_format_autoname_for_float_field(self):
+		doctype = new_doctype(
+			autoname="format:VALUE-{value}",
+			fields=[{"label": "Value", "fieldname": "value", "fieldtype": "Float"}],
+		).insert()
+
+		for value in (0.0, 0.5, 2.5, 2.75, 5.0, -2.5):
+			with self.subTest(value=value):
+				doc = frappe.get_doc(doctype=doctype.name, value=value).insert()
+				self.assertEqual(doc.name, f"VALUE-{value}")
+
 	def test_format_autoname_for_datetime_field(self):
 		"""Test if datetime, date and time objects get converted to strings for naming."""
 		doctype = new_doctype(autoname="format:TODO-{field}-{##}").insert()
