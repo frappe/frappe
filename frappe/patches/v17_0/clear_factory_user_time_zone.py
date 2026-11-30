@@ -9,4 +9,4 @@ def execute():
 	for user in ("Administrator", "Guest"):
 		if frappe.db.get_value("User", user, "time_zone") == "Asia/Kolkata":
 			frappe.db.set_value("User", user, "time_zone", None, update_modified=False)
-			frappe.defaults.clear_default("time_zone", parent=user)
+		frappe.defaults.clear_default("time_zone", "Asia/Kolkata", parent=user)
