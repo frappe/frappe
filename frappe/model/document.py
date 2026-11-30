@@ -74,7 +74,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import get_absolute_url, get_datetime, get_timedelta, getdate
 from frappe.utils.defaults import get_not_null_defaults
-from frappe.utils.html_utils import has_html_tags, unescape_html
+from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags, unescape_html
 
 if TYPE_CHECKING:
 	from typing import Self
@@ -4016,8 +4016,11 @@ class Document(_DocumentBase):
 			):
 				continue
 
-			else:
+			elif has_html_tags(value):
 				sanitized_value = sanitize_html(value, linkify=df and df.fieldtype == "Text Editor")
+
+			elif df and df.fieldtype in ("Text Editor", "HTML Editor", "Markdown Editor"):
+				sanitized_value = escape_unfinished_tags(value)
 
 			self.set(fieldname, sanitized_value)
 
