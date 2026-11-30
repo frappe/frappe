@@ -106,7 +106,9 @@ class WebForm(WebsiteGenerator):
 				title=_("Not Permitted to Create DocType"),
 			)
 
-		if self.is_new() and not frappe.flags.in_import:
+		if before := self.get_doc_before_save():
+			self.created_new_doctype = before.created_new_doctype
+		elif not frappe.flags.in_import:
 			self.created_new_doctype = 0
 		self.validate_created_doctype_unchanged()
 
