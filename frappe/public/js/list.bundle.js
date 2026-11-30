@@ -23,6 +23,7 @@ import "./frappe/views/gantt/gantt_view.js";
 import "./frappe/views/calendar/calendar.js";
 import "./frappe/views/dashboard/dashboard_view.js";
 import "./frappe/views/image/image_view.js";
+import "./frappe/views/image/image_view_settings.js";
 import "./frappe/views/map/map_view.js";
 import "./frappe/views/kanban/kanban_view.js";
 import "./frappe/views/inbox/inbox_view.js";

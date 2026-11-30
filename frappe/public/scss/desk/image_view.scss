@@ -207,6 +207,213 @@
 	}
 }
 
+// Grid cards with configured card lines grow to fit them
+.image-view .image-view-container.has-card-lines:not(.image-view-compact) {
+	.image-view-item {
+		height: auto;
+		min-height: 250px;
+	}
+
+	.image-view-info li {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+}
+
+// Compact cards: a small image beside the title and the card lines
+.image-view .image-view-container.image-view-compact {
+	grid-template-columns: repeat(var(--image-view-columns, 4), minmax(0, 1fr));
+	grid-auto-rows: 1fr;
+	gap: var(--margin-sm);
+	padding: var(--padding-xs);
+
+	@include media-breakpoint-down(lg) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	@include media-breakpoint-down(sm) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.image-view-item {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--margin-sm);
+		height: 100%;
+		padding: var(--padding-sm);
+		border: 1px solid var(--border-color);
+		background-color: var(--card-bg);
+
+		// the title link covers the card, so the whole card opens the record
+		.image-view-link::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+		}
+
+		.list-row-checkbox,
+		.like-action,
+		.zoom-view {
+			position: relative;
+			z-index: 1;
+		}
+	}
+
+	.image-view-item:hover {
+		border-color: var(--gray-400);
+		box-shadow: var(--shadow-sm);
+
+		img {
+			filter: none;
+		}
+	}
+
+	.image-view-thumb {
+		position: relative;
+		flex-shrink: 0;
+		width: 72px;
+		height: 72px;
+		border-radius: var(--radius);
+		overflow: hidden;
+
+		&.no-image {
+			background-color: var(--subtle-fg);
+		}
+
+		&:hover .zoom-view {
+			opacity: 0.7;
+		}
+
+		.image-field {
+			height: 100%;
+			align-items: center;
+			justify-content: center;
+
+			img {
+				height: 100%;
+				object-fit: cover;
+			}
+		}
+
+		.placeholder-text {
+			font-size: $font-size-xl;
+		}
+	}
+
+	.image-view-details {
+		flex: 1;
+		min-width: 0;
+
+		.image-title {
+			margin-top: 0;
+			margin-bottom: 2px;
+
+			a {
+				color: var(--text-color);
+				overflow-wrap: anywhere;
+			}
+		}
+	}
+
+	.image-view-compact-line {
+		font-size: $font-size-sm;
+		color: var(--text-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.image-view-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		align-self: flex-start;
+		gap: var(--margin-xs);
+		flex-shrink: 0;
+	}
+}
+
+// Image View Settings: card lines edited as text with field chips
+.image-view-settings-line {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-xs);
+	padding: var(--padding-xs) var(--padding-sm);
+	margin-bottom: var(--margin-xs);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius);
+
+	&.drop-target {
+		border-color: var(--primary);
+	}
+
+	.image-view-settings-select {
+		flex: 0 0 7em;
+		min-width: 0;
+	}
+}
+
+.image-view-settings-handle {
+	display: flex;
+	color: var(--text-muted);
+	cursor: grab;
+}
+
+.image-view-settings-scroll {
+	flex: 1;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: thin;
+}
+
+.image-view-settings-editor {
+	width: max-content;
+	min-width: 100%;
+	min-height: 26px;
+	padding: 2px var(--padding-xs);
+	border-radius: var(--radius);
+	font-size: var(--text-sm);
+	line-height: 20px;
+	white-space: pre;
+	cursor: text;
+
+	&:focus {
+		outline: 1px solid var(--border-color);
+		background-color: var(--control-bg);
+	}
+}
+
+.image-view-settings-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 2px 0 var(--padding-sm);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-full, 999px);
+	background-color: var(--control-bg);
+	white-space: nowrap;
+	cursor: grab;
+}
+
+.image-view-settings-chip-remove {
+	display: inline-flex;
+	padding: 2px;
+	margin-inline-start: 2px;
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+
+	&:hover {
+		color: var(--text-color);
+	}
+}
+
+.image-view-settings-select {
+	width: auto;
+	max-width: 40%;
+}
+
 .pswp--svg .pswp__button,
 .pswp--svg .pswp__button--arrow--left:before,
 .pswp--svg .pswp__button--arrow--right:before {

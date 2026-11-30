@@ -24,7 +24,74 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 		this.setup_like();
 	}
 
-	set_fields() {
+	get_view_settings() {
+		return {
+			label: __("Image View Settings", null, "Button in image view menu"),
+			action: () => this.show_image_view_settings(),
+			standard: true,
+		};
+	}
+
+	show_image_view_settings() {
+		new frappe.views.ImageViewSettings({
+			image_view: this,
+			on_save: async () => {
+				this.user_settings = frappe.get_user_settings(this.doctype);
+				await this.setup_fields();
+				this.refresh();
+			},
+		});
+	}
+
+	/**
+	 * Card settings saved per user for this doctype:
+	 * - card_layout: "Grid" (large image above the title) or "Compact" (thumbnail beside the details)
+	 * - cards_per_row: cards in a row for the compact layout
+	 * - card_lines: lines shown under the title. Each line is a list of parts, either
+	 *   `{ field: fieldname }` or `{ text: "literal text" }`.
+	 */
+	get card_settings() {
+		const settings = this.view_user_settings;
+		return {
+			layout: settings.card_layout === "Compact" ? "Compact" : "Grid",
+			cards_per_row: Math.min(Math.max(cint(settings.cards_per_row) || 4, 2), 6),
+			lines: Array.isArray(settings.card_lines) ? settings.card_lines : null,
+		};
+	}
+
+	get_detail_fields() {
+		const title_field = this.meta.title_field || "name";
+		return this.get_fields_in_list_view()
+			.map((df) => df.fieldname)
+			.filter((fieldname) => fieldname !== title_field);
+	}
+
+	get_card_lines() {
+		const { lines } = this.card_settings;
+		if (!lines) {
+			return this.get_detail_fields()
+				.slice(0, 3)
+				.map((fieldname) => [{ field: fieldname }]);
+		}
+		return lines
+			.filter(Array.isArray)
+			.map((line) =>
+				line.filter((part) =>
+					part.field ? frappe.meta.has_field(this.doctype, part.field) : part.text
+				)
+			)
+			.filter((line) => line.length);
+	}
+
+	get_card_line_fields() {
+		return this.get_card_lines()
+			.flat()
+			.filter((part) => part.field)
+			.map((part) => part.field);
+	}
+
+	async set_fields() {
+		this.link_field_title_fields = {};
 		this.fields = [
 			"name",
 			...this.get_fields_in_list_view().map((el) => el.fieldname),
@@ -32,6 +99,31 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 			this.meta.image_field,
 			"_liked_by",
 		];
+
+		const line_fields = this.card_settings.lines ? this.get_card_line_fields() : [];
+		this.fields.push(...line_fields);
+
+		// Link fields of doctypes that show their title in links are fetched with that title.
+		await Promise.all(
+			line_fields.map((fieldname) => {
+				const df = frappe.meta.get_docfield(this.doctype, fieldname);
+				if (
+					df?.fieldtype !== "Link" ||
+					!frappe.boot.link_title_doctypes.includes(df.options)
+				) {
+					return null;
+				}
+				return new Promise((resolve) => {
+					frappe.model.with_doctype(df.options, () => {
+						const meta = frappe.get_meta(df.options);
+						if (meta.show_title_field_in_link && meta.title_field) {
+							this.link_field_title_fields[fieldname] = meta.title_field;
+						}
+						resolve();
+					});
+				});
+			})
+		);
 	}
 
 	prepare_data(data) {
@@ -57,12 +149,22 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 	}
 
 	render_image_view() {
-		var html = this.items.map(this.item_html.bind(this)).join("");
+		const { layout, cards_per_row, lines } = this.card_settings;
+		const compact = layout === "Compact";
+		const html = this.items
+			.map((item) => (compact ? this.compact_item_html(item) : this.item_html(item)))
+			.join("");
 
 		this.$page.find(".layout-main-section-wrapper").addClass("image-view");
 
+		const container_class = [
+			"image-view-container",
+			compact ? "image-view-compact" : "",
+			lines ? "has-card-lines" : "",
+		].join(" ");
+
 		this.$result.html(`
-			<div class="image-view-container">
+			<div class="${container_class}" style="--image-view-columns: ${cards_per_row}">
 				${html}
 			</div>
 		`);
@@ -74,6 +176,13 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 
 	item_details_html(item) {
 		// TODO: Image view field in DocType
+		if (this.card_settings.lines) {
+			const lines = this.get_card_lines_html(item)
+				.map((line, index) => `<li class="${index ? "text-muted" : ""}">${line}</li>`)
+				.join("");
+			return `<div><ul class="list-unstyled image-view-info">${lines}</ul></div>`;
+		}
+
 		let info_fields = this.get_fields_in_list_view().map((el) => el.fieldname) || [];
 		const title_field = this.meta.title_field || "name";
 		info_fields = info_fields.filter((field) => field !== title_field);
@@ -147,6 +256,105 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 						</span>
 					</div>
 					${details}
+				</div>
+			</div>
+		`;
+	}
+
+	/**
+	 * Card lines for an item as HTML. A line reads: the text before its first field, the fields
+	 * that have a value joined by the text written after each of them, and the text after its last
+	 * field. A line whose fields are all empty is not shown.
+	 */
+	get_card_lines_html(item) {
+		const escape = frappe.utils.escape_html;
+		return this.get_card_lines()
+			.map((line) => {
+				let prefix = "";
+				const fields = []; // { fieldname, after: text up to the next field }
+				for (const part of line) {
+					if (part.field) fields.push({ fieldname: part.field, after: "" });
+					else if (fields.length) fields.at(-1).after += part.text;
+					else prefix += part.text;
+				}
+				if (!fields.length) {
+					return `<span class="image-view-line">${escape(prefix)}</span>`;
+				}
+
+				const present = fields
+					.map((field) => ({
+						...field,
+						value: this.get_card_value(item, field.fieldname),
+					}))
+					.filter((field) => field.value);
+				if (!present.length) return null;
+
+				const suffix = fields.at(-1).after;
+				let html = escape(prefix);
+				let text = prefix;
+				present.forEach((field, index) => {
+					const separator = index < present.length - 1 ? field.after : suffix;
+					html += `<span>${escape(field.value)}</span>${escape(separator)}`;
+					text += field.value + separator;
+				});
+				return `<span class="image-view-line" title="${escape(text)}">${html}</span>`;
+			})
+			.filter(Boolean);
+	}
+
+	get_card_value(item, fieldname) {
+		const value = item[fieldname];
+		if (value === undefined || value === null || value === "") return "";
+
+		const title_field = this.link_field_title_fields?.[fieldname];
+		if (title_field && item[`${fieldname}_${title_field}`]) {
+			return item[`${fieldname}_${title_field}`];
+		}
+
+		const df = frappe.meta.get_docfield(this.doctype, fieldname);
+		const formatted = frappe.format(value, df, { only_value: true }, item);
+		return strip_html(String(formatted ?? "")).trim();
+	}
+
+	compact_item_html(item) {
+		item._name = encodeURI(item.name);
+		const encoded_name = item._name;
+		const title = strip_html(item[this.meta.title_field || "name"] || item.name);
+		const escaped_title = frappe.utils.escape_html(title);
+		const escaped_name = frappe.utils.escape_html(item.name);
+		const form_link = this.get_form_link(item);
+
+		const image_html = item._image_url
+			? `<img data-name="${encoded_name}" src="${frappe.utils.escape_html(
+					item._image_url
+			  )}" alt="${escaped_title}">`
+			: `<span class="placeholder-text">${frappe.get_abbr(title)}</span>`;
+		const expand_button_html = item._image_url
+			? `<div class="zoom-view" data-name="${encoded_name}"
+				title="${__("View image")}">${frappe.utils.icon("expand", "xs")}</div>`
+			: "";
+
+		const lines = this.get_card_lines_html(item)
+			.map((line) => `<div class="image-view-compact-line">${line}</div>`)
+			.join("");
+
+		return `
+			<div class="image-view-item">
+				<div class="image-view-thumb ${item._image_url ? "" : "no-image"}">
+					<div class="image-field" data-name="${encoded_name}">${image_html}</div>
+					${expand_button_html}
+				</div>
+				<div class="image-view-details">
+					<div class="image-title">
+						<a class="image-view-link" href="${form_link}" title="${escaped_title}"
+							data-doctype="${this.doctype}" data-name="${escaped_name}">${title}</a>
+					</div>
+					${lines}
+				</div>
+				<div class="image-view-actions">
+					<input class="list-row-checkbox hidden-xs" type="checkbox"
+						data-name="${escape(item.name)}" aria-label="${__("Select")}">
+					${this.get_like_html(item)}
 				</div>
 			</div>
 		`;
