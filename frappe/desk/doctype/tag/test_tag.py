@@ -106,7 +106,8 @@ class TestAppTags(IntegrationTestCase):
 
 	def test_desk_add_tag_has_no_app(self, _):
 		add_tag("Desk Only", "ToDo", self.todo.name)
-		self.assertEqual(self.tag("Desk Only"), ("Gray", []))
+		# Desk stores the colour it already drew the tag in
+		self.assertEqual(self.tag("Desk Only"), ("Green", []))
 
 	def test_get_tags_for_app(self, _):
 		update_document_tags(
@@ -130,7 +131,7 @@ class TestAppTags(IntegrationTestCase):
 		frappe.get_doc({"doctype": "Tag", "name": "No Colour"}).insert()
 
 		# Desk lists every tag, whatever its apps; a tag without colour is left out.
-		self.assertEqual(get_tag_colors(), {"VIP": "Red", "Desk Only": "Gray"})
+		self.assertEqual(get_tag_colors(), {"VIP": "Red", "Desk Only": "Green"})
 
 	def test_update_document_tags_needs_write_permission(self, _):
 		with set_user(self.stranger.name):

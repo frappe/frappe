@@ -65,7 +65,7 @@ def check_user_tags(dt):
 @frappe.whitelist()
 def add_tag(tag: str, dt: str, dn: str, color: str | None = None):
 	"adds a new tag to a record, and creates the Tag master"
-	DocTags(dt).add(dn, tag)
+	DocTags(dt).add(dn, tag, color=color or desk_tag_color(tag))
 
 	return tag
 
@@ -81,7 +81,16 @@ def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str |
 	docs = frappe.parse_json(docs)
 	for doc in docs:
 		for tag in tags:
-			DocTags(dt).add(doc, tag)
+			DocTags(dt).add(doc, tag, color=color or desk_tag_color(tag))
+
+
+def desk_tag_color(tag: str) -> str:
+	"""The colour Desk drew the tag in before tags had colours, so new Desk tags keep that look.
+	Keep in step with `get_tag_theme` in frappe/public/js/frappe/ui/tags.js."""
+	tag_hash = 0
+	for char in tag:
+		tag_hash = (tag_hash * 31 + ord(char)) % 997
+	return ("Blue", "Green", "Amber", "Red", "Violet")[tag_hash % 5]
 
 
 @frappe.whitelist()

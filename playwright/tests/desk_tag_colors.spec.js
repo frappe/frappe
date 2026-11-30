@@ -90,11 +90,34 @@ for (const [label, viewport] of [
 			await page.locator(".add-tags-btn").click();
 			await page.locator("input.tags-input").fill(fresh);
 			await page.locator("input.tags-input").press("Enter");
-			// add_tag gives a new Tag Gray, which the cache picks up after the call
+			// add_tag stores the hashed badge colour, so the pill keeps the look it had before
+			const theme = await page.evaluate(
+				(fresh) => frappe.ui.Tags.prototype.get_tag_theme(fresh),
+				fresh
+			);
 			await expect(page.locator(`.form-tag[title="${fresh}"]`)).toHaveAttribute(
 				"style",
-				/--surface-gray-2/
+				new RegExp(`--surface-${theme}-2`)
 			);
+		});
+
+		test("form sidebar repaints a tag after its Tag colour changes", async ({ page }) => {
+			await open_form(page, todo.name, label);
+			const red_pill = page.locator(`.form-tag[title="${red}"]`);
+			await expect
+				.poll(() => background(red_pill))
+				.toBe(await token_color(page, "--surface-red-2"));
+			// edit the Tag without a reload, so a page-long colour cache would go stale
+			await page.evaluate((red) => frappe.set_route("Form", "Tag", red), red);
+			await page.waitForFunction((red) => cur_frm?.docname === red, red);
+			await page.evaluate(async () => {
+				await cur_frm.set_value("color", "Blue");
+				await cur_frm.save();
+			});
+			await page.evaluate((name) => frappe.set_route("Form", "ToDo", name), todo.name);
+			await expect
+				.poll(() => background(red_pill))
+				.toBe(await token_color(page, "--surface-blue-2"));
 		});
 
 		test("list view shows a tag in its stored colour", async ({ page }) => {
