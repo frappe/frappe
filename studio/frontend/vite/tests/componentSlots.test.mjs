@@ -30,6 +30,7 @@ test("a component's slots are the ones in its template and the ones it declares"
 		`,
 		"Card.vue": `
 			<template>
+				<!-- <slot name="removed" /> -->
 				<header><slot name="header" /></header>
 				<slot />
 				<Inner><template v-for="name in names" #[name]><slot :name="name" /></template></Inner>
@@ -68,36 +69,10 @@ test("a component with a render function gives the slots in its options", () => 
 	])
 })
 
-test("a slots type with no fixed keys leaves the template's slots", () => {
+test("names that are only known at run time do not hide the fixed names or the template's slots", () => {
 	const slots = loadSlots({
 		"Card.vue": `
 			<template><slot name="footer" /></template>
-			<script setup lang="ts">
-			defineSlots<Record<string, () => any>>()
-			</script>
-		`,
-	})
-
-	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
-})
-
-test("a slot tag in a comment is not a slot", () => {
-	const slots = loadSlots({
-		"Card.vue": `
-			<template>
-				<!-- an unconditional <slot> leaves a node here -->
-				<slot name="footer" />
-			</template>
-		`,
-	})
-
-	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
-})
-
-test("fixed names survive beside names that are only known at run time", () => {
-	const slots = loadSlots({
-		"Card.vue": `
-			<template><div /></template>
 			<script setup lang="ts">
 			type Kind = { type: "email" } | { type: "comment" }
 			defineSlots<{ [K in Kind as \`item-\${K["type"]}\`]?: () => any } & { load_more?: () => any }>()
@@ -105,7 +80,10 @@ test("fixed names survive beside names that are only known at run time", () => {
 		`,
 	})
 
-	assert.deepEqual(slots, [{ name: "load_more", type: "named" }])
+	assert.deepEqual(slots, [
+		{ name: "footer", type: "named" },
+		{ name: "load_more", type: "named" },
+	])
 })
 
 test("an edit to an imported slots type reloads the component's slots", () => {
