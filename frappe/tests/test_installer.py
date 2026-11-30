@@ -2,11 +2,13 @@
 # License: MIT. See LICENSE
 import copy
 import json
+import os
 from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
 from frappe.defaults import _clear_cache
+<<<<<<< HEAD
 from frappe.installer import (
 	add_module_defs,
 	install_app,
@@ -15,6 +17,11 @@ from frappe.installer import (
 	remove_from_installed_apps,
 )
 from frappe.tests import IntegrationTestCase, UnitTestCase
+=======
+from frappe.installer import add_module_defs, install_app, remove_from_installed_apps
+from frappe.model.sync import sync_for
+from frappe.tests import IntegrationTestCase
+>>>>>>> 2e0dd46 (fix(install): sync MCP Access Role before System Settings on a new site)
 
 # an app that is not on the bench, so no remote can name it
 FAKE_APP = "zzz_test_app"
@@ -224,3 +231,27 @@ class TestAddModuleDefs(IntegrationTestCase):
 		self.assertCountEqual(
 			frappe.get_all("Module Def", {"app_name": "frappe", "custom": 0}, pluck="name"), modules
 		)
+
+
+class TestSyncOrder(IntegrationTestCase):
+	def test_system_settings_child_tables_sync_before_system_settings(self):
+		"""Every insert's `now()` loads System Settings with its child tables, so on a new site
+		each child table must exist before System Settings does."""
+		synced = []
+		with (
+			patch(
+				"frappe.model.sync.import_file_by_path",
+				side_effect=lambda path, **kwargs: synced.append(path),
+			),
+			patch("frappe.model.sync.update_progress_bar"),
+			patch("frappe.model.sync.import_desktop_icon_fixtures"),
+		):
+			sync_for("frappe")
+
+		doctypes = [os.path.basename(os.path.dirname(path)) for path in synced]
+		child_tables = [
+			frappe.scrub(df.options) for df in frappe.get_meta("System Settings").get_table_fields()
+		]
+		self.assertTrue(child_tables)
+		for child_table in child_tables:
+			self.assertLess(doctypes.index(child_table), doctypes.index("system_settings"), child_table)

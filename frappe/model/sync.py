@@ -86,6 +86,9 @@ def sync_for(app_name, force=0, reset_permissions=False):
 			"role",
 			"has_role",
 			"doctype",
+			# System Settings' child table: every insert's `now()` loads System Settings with its
+			# child tables, and the module walk may reach System Settings first.
+			"mcp_access_role",
 		]:
 			files.append(os.path.join(FRAPPE_PATH, "core", "doctype", core_module, f"{core_module}.json"))
 
