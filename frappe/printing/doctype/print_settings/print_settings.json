@@ -210,7 +210,7 @@
   },
   {
    "default": "0",
-   "description": "Adds headings, tables and reading order for screen readers to PDFs made with chrome. Headers and footers may be left out. Files get larger, and PDFs combined from several prints are not tagged.",
+   "description": "Tags chrome PDFs for screen readers. Files get larger.",
    "fieldname": "tagged_pdf",
    "fieldtype": "Check",
    "label": "Tagged PDF"
@@ -220,7 +220,7 @@
  "issingle": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-30 20:07:17.939930",
+ "modified": "2026-11-30 21:23:41.949395",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Settings",
