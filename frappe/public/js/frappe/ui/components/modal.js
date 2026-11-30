@@ -381,7 +381,10 @@ frappe.ui.Modal = class Modal {
 	}
 
 	on_escape(e) {
-		if (open_modals[open_modals.length - 1] !== this) return;
+		const top = open_modals
+			.filter((m) => !m.element.classList.contains("modal-minimize"))
+			.at(-1);
+		if (top !== this) return;
 		if (this.dismissible === true) {
 			e.preventDefault();
 			this.hide("escape");
