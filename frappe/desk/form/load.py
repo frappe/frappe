@@ -162,6 +162,7 @@ def add_comments(doc, docinfo):
 	docinfo.assignment_logs = []
 	docinfo.attachment_logs = []
 	docinfo.info_logs = []
+	docinfo.tag_logs = []
 	docinfo.like_logs = []
 	docinfo.workflow_logs = []
 
@@ -191,6 +192,8 @@ def add_comments(doc, docinfo):
 				docinfo.attachment_logs.append(c)
 			case "Info" | "Edit" | "Label":
 				docinfo.info_logs.append(c)
+			case "Tag" | "Tag Removed":
+				docinfo.tag_logs.append(c)
 			case "Like":
 				docinfo.like_logs.append(c)
 			case "Workflow":
@@ -618,6 +621,7 @@ def update_user_info(docinfo, doc=None):
 	users.update(d.owner for d in docinfo.workflow_logs)
 	users.update(d.owner for d in docinfo.like_logs)
 	users.update(d.owner for d in docinfo.info_logs)
+	users.update(d.owner for d in docinfo.tag_logs)
 	users.update(d.owner for d in docinfo.attachment_logs)
 	users.update(d.owner for d in docinfo.assignment_logs)
 	users.update(d.owner for d in docinfo.comments)

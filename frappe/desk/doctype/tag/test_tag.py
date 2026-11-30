@@ -1,12 +1,18 @@
+from unittest.mock import patch
+
 import frappe
-from frappe.desk.doctype.tag.tag import DocTags, add_tag
+from frappe.core.doctype.user.test_user import test_user
+from frappe.desk.doctype.tag.tag import DocTags, add_tag, get_tags_for_app, update_document_tags
+from frappe.desk.form.load import get_docinfo
 from frappe.desk.reportview import get_stats
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_model_utils import set_user
 
 
 class TestTag(IntegrationTestCase):
 	def setUp(self) -> None:
 		frappe.db.delete("Tag")
+		frappe.db.delete("Tag App")
 		frappe.db.sql("UPDATE `tabDocType` set _user_tags=''")
 
 	def test_tag_count_query(self):
@@ -57,3 +63,93 @@ class TestTag(IntegrationTestCase):
 		frappe.db.set_value(doc.doctype, doc.name, "_user_tags", ",tag1,tag2,tag3", update_modified=False)
 		doc.reload()
 		self.assertEqual(doc.get_tags(), ["tag1", "tag2", "tag3"])
+
+
+# CI sites may only have frappe installed; the second app only has to pass the installed check.
+@patch("frappe.desk.doctype.tag.tag.get_installed_apps", return_value=["frappe", "app_b"])
+class TestAppTags(IntegrationTestCase):
+	def setUp(self) -> None:
+		frappe.db.delete("Tag")
+		frappe.db.delete("Tag App")
+		self.user = self.enterContext(test_user(roles=[]))
+		self.stranger = self.enterContext(test_user(roles=[]))
+		self.enterContext(set_user(self.user.name))
+		self.todo = frappe.get_doc({"doctype": "ToDo", "description": "app tags"}).insert()
+
+	def tag(self, name):
+		tag = frappe.get_doc("Tag", name)
+		return tag.color, [row.app_name for row in tag.apps]
+
+	def test_tag_keeps_first_colour_and_gains_apps(self, _):
+		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": " Urgent ", "color": "Red"}])
+		other = frappe.get_doc({"doctype": "ToDo", "description": "other"}).insert()
+		update_document_tags("ToDo", other.name, "app_b", added=[{"name": "urgent", "color": "Blue"}])
+
+		self.assertEqual(self.tag("Urgent"), ("Red", ["frappe", "app_b"]))
+		other.reload()
+		self.assertEqual(other.get_tags(), ["Urgent"])
+
+	def test_desk_add_tag_has_no_app(self, _):
+		add_tag("Desk Only", "ToDo", self.todo.name)
+		self.assertEqual(self.tag("Desk Only"), ("Gray", []))
+
+	def test_get_tags_for_app(self, _):
+		update_document_tags(
+			"ToDo",
+			self.todo.name,
+			"app_b",
+			added=[{"name": "VIP", "color": "Amber"}, {"name": "Billing", "color": "Teal"}],
+		)
+		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": "Internal"}])
+
+		self.assertEqual(
+			get_tags_for_app("app_b"),
+			[{"name": "Billing", "color": "Teal"}, {"name": "VIP", "color": "Amber"}],
+		)
+		self.assertEqual(get_tags_for_app("app_b", "vi"), [{"name": "VIP", "color": "Amber"}])
+		self.assertRaises(frappe.ValidationError, get_tags_for_app, "not_installed")
+
+	def test_update_document_tags_needs_write_permission(self, _):
+		with set_user(self.stranger.name):
+			self.assertRaises(
+				frappe.PermissionError,
+				update_document_tags,
+				"ToDo",
+				self.todo.name,
+				"frappe",
+				added=[{"name": "Urgent"}],
+			)
+		self.assertFalse(frappe.db.exists("Tag", "Urgent"))
+
+	def test_invalid_tag_names(self, _):
+		for name in ("", "  ", "a,b"):
+			self.assertRaises(
+				frappe.ValidationError,
+				update_document_tags,
+				"ToDo",
+				self.todo.name,
+				"frappe",
+				added=[{"name": name}],
+			)
+
+	def test_tag_comments_in_docinfo(self, _):
+		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": "Urgent"}, {"name": "VIP"}])
+		update_document_tags("ToDo", self.todo.name, "frappe", added=[{"name": "Urgent"}])
+		result = update_document_tags("ToDo", self.todo.name, "frappe", removed=["vip"])
+		self.assertEqual(result, "Urgent")
+
+		get_docinfo(self.todo)
+		logs = [(c.comment_type, c.content) for c in frappe.response["docinfo"].tag_logs]
+		self.assertCountEqual(logs, [("Tag", "Urgent"), ("Tag", "VIP"), ("Tag Removed", "VIP")])
+
+	def test_tag_validation(self, _):
+		tag = frappe.get_doc({"doctype": "Tag", "name": "Checked", "color": "Magenta"})
+		self.assertRaises(frappe.ValidationError, tag.insert)
+
+		tag = frappe.get_doc({"doctype": "Tag", "name": "Checked", "apps": [{"app_name": "not_installed"}]})
+		self.assertRaises(frappe.ValidationError, tag.insert)
+
+		tag = frappe.get_doc(
+			{"doctype": "Tag", "name": "Checked", "apps": [{"app_name": "frappe"}, {"app_name": "frappe"}]}
+		)
+		self.assertRaises(frappe.ValidationError, tag.insert)

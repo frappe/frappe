@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe import _
+from frappe import _, get_installed_apps
 from frappe.model.document import Document
 from frappe.query_builder import DocType
 from frappe.utils import unique
@@ -17,12 +17,38 @@ class Tag(Document):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.desk.doctype.tag_app.tag_app import TagApp
 		from frappe.types import DF
 
+		apps: DF.Table[TagApp]
+		color: DF.Literal[
+			"",
+			"Gray",
+			"Black",
+			"Blue",
+			"Green",
+			"Red",
+			"Pink",
+			"Orange",
+			"Amber",
+			"Yellow",
+			"Cyan",
+			"Teal",
+			"Violet",
+			"Purple",
+		]
 		description: DF.SmallText | None
 	# end: auto-generated types
 
-	pass
+	def validate(self):
+		apps = [row.app_name for row in self.apps]
+		if len(apps) != len(set(apps)):
+			frappe.throw(_("Each app can be added only once"), title=_("Duplicate App"))
+		if missing := set(apps) - set(get_installed_apps()):
+			frappe.throw(
+				_("These apps are not installed: {0}").format(", ".join(sorted(missing))),
+				title=_("App Not Installed"),
+			)
 
 
 def check_user_tags(dt):
@@ -78,6 +104,46 @@ def get_tags(doctype: str, txt: str):
 	return sorted(filter(lambda t: t and txt.casefold() in t.casefold(), list(set(tags))))
 
 
+@frappe.whitelist(methods=["GET"])
+def get_tags_for_app(app: str, txt: str = "") -> list[dict]:
+	validate_app(app)
+	return frappe.get_list(
+		"Tag",
+		filters=[["Tag App", "app_name", "=", app], ["name", "like", f"%{txt}%"]],
+		fields=["name", "color"],
+		order_by="name asc",
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def update_document_tags(
+	doctype: str,
+	docname: str,
+	app: str,
+	added: list[dict] | None = None,
+	removed: list[str] | None = None,
+) -> str:
+	"""Add and remove tags on one document for `app`. Returns the new `_user_tags`."""
+	validate_app(app)
+	frappe.get_doc(doctype, docname).check_permission("write")
+
+	added = [{"name": (tag.get("name") or "").strip(), "color": tag.get("color")} for tag in added or []]
+	if any(not tag["name"] or "," in tag["name"] for tag in added):
+		frappe.throw(_("A tag needs a name and cannot contain a comma"), title=_("Invalid Tag"))
+
+	doc_tags = DocTags(doctype)
+	for tag in added:
+		doc_tags.add(docname, tag["name"], app=app, color=tag["color"])
+	for tag in removed or []:
+		doc_tags.remove(docname, tag.strip())
+	return doc_tags.get_tags(docname)
+
+
+def validate_app(app: str) -> None:
+	if app not in get_installed_apps():
+		frappe.throw(_("App {0} is not installed").format(app), title=_("App Not Installed"))
+
+
 class DocTags:
 	"""Tags for a particular doctype"""
 
@@ -92,13 +158,25 @@ class DocTags:
 		"""Return tag for a particular item."""
 		return (frappe.db.get_value(self.dt, dn, "_user_tags", ignore=1) or "").strip()
 
-	def add(self, dn, tag):
-		"""Add a new user tag."""
+	def add(self, dn, tag, app: str | None = None, color: str | None = None):
+		"""Add a user tag and log a Tag comment.
+		A new Tag gets `color` (default Gray); an existing Tag keeps its colour and gains `app`."""
+		if existing := frappe.db.exists("Tag", tag):
+			# Tag names match case-insensitively; reuse the stored spelling.
+			tag = existing
+			if app and not frappe.db.exists("Tag App", {"parenttype": "Tag", "parent": tag, "app_name": app}):
+				tag_doc = frappe.get_doc("Tag", tag)
+				tag_doc.append("apps", {"app_name": app})
+				tag_doc.save(ignore_permissions=True)
+		else:
+			tag_doc = frappe.get_doc({"doctype": "Tag", "name": tag, "color": color or "Gray"})
+			if app:
+				tag_doc.append("apps", {"app_name": app})
+			tag_doc.insert(ignore_permissions=True)
+
 		tl = self.get_tags(dn).split(",")
 		if tag not in tl:
 			tl.append(tag)
-			if not frappe.db.exists("Tag", tag):
-				frappe.get_doc({"doctype": "Tag", "name": tag}).insert(ignore_permissions=True)
 			self.update(dn, tl)
 
 	def remove(self, dn, tag):
@@ -118,10 +196,12 @@ class DocTags:
 		else:
 			tl = unique(filter(lambda x: x, tl))
 			tags = ",".join(tl)
+		old_tags = set(filter(None, self.get_tags(dn).split(",")))
 		try:
 			frappe.db.set_value(self.dt, dn, "_user_tags", tags, update_modified=False)
 			doc = frappe.get_lazy_doc(self.dt, dn)
 			update_tags(doc, tags)
+			log_tag_changes(doc, old_tags, set(filter(None, tags.split(","))))
 		except Exception as e:
 			if frappe.db.is_missing_column(e):
 				if not tags:
@@ -138,6 +218,13 @@ class DocTags:
 		from frappe.database.schema import add_column
 
 		add_column(self.dt, "_user_tags", "Data")
+
+
+def log_tag_changes(doc, old_tags: set[str], new_tags: set[str]) -> None:
+	for tag in sorted(new_tags - old_tags):
+		doc.add_comment("Tag", tag)
+	for tag in sorted(old_tags - new_tags):
+		doc.add_comment("Tag Removed", tag)
 
 
 def delete_tags_for_document(doc):
