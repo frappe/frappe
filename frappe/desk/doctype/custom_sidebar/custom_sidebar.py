@@ -14,6 +14,7 @@ from frappe.desk.doctype.custom_sidebar.arrangement import (
 	resolve_for_viewer,
 	resolve_rows,
 )
+from frappe.desk.doctype.custom_sidebar.unseen import reduce_for_viewer
 from frappe.desk.doctype.sidebar.sidebar import is_linked, item_key, validate_item_route
 from frappe.desk.doctype.sidebar_item.sidebar_item import item_type_columns, set_item_columns
 from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import offered_item_types
@@ -613,8 +614,7 @@ def save_layer(
 		doc.header_icon = header_icon
 
 	if items is not None:
-		below, hidden, _perm_ctx = resolved_for(address, user, address.layers_below(user))
-		doc.set("sidebar_items", reduce_arrangement(below, hidden, sent_rows(items)))
+		doc.set("sidebar_items", reduced_layer(address, user, doc, sent_rows(items)))
 
 	# ignore_permissions: a user arranging their own sidebar does not need write access to this
 	# doctype. Only their own layer is touched, and the arrangement is re-filtered by permissions
@@ -636,6 +636,33 @@ def save_layer(
 	frappe.db.release_savepoint(savepoint)
 
 	return module_payload()
+
+
+def reduced_layer(address: SidebarAddress, user: str | None, doc, sent: list[dict]) -> list[dict]:
+	"""The rows a save of `sent` stores in `doc`, the layer `user` edits.
+
+	A user's editor shows only what they may read, so their save also keeps what their stored layer
+	says about the rest (`unseen.reduce_for_viewer`). The site's editor shows everything.
+	"""
+	from frappe.desk.doctype.sidebar.sidebar import PRIVATE_MODULE, filter_sidebar_items
+
+	below_layers = address.layers_below(user)
+	below, hidden, perm_ctx = resolved_for(address, user, below_layers)
+	if not user or not doc.sidebar_items:
+		return reduce_arrangement(below, hidden, sent)
+
+	shown = resolved_for(address, user, [*below_layers, doc])[0]
+	rows = [] if address.module == PRIVATE_MODULE else address.base_rows
+	everything = filter_sidebar_items(rows, perm_ctx, check_permission=False)
+	levels = [layer.sidebar_items for layer in below_layers]
+	return reduce_for_viewer(
+		below,
+		hidden,
+		sent,
+		{item_key(item) for item in shown},
+		whole=resolve_rows(everything, levels),
+		current=resolve_rows(everything, [*levels, doc.sidebar_items]),
+	)
 
 
 def sent_rows(items: list | str) -> list[dict]:

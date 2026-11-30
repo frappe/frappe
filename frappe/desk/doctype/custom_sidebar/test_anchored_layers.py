@@ -18,6 +18,7 @@ from frappe.desk.doctype.custom_sidebar.arrangement import (
 	reduce_arrangement,
 	resolve_rows,
 )
+from frappe.desk.doctype.custom_sidebar.unseen import reduce_for_viewer
 from frappe.desk.doctype.sidebar.sidebar import item_key, unlinked_key
 from frappe.desk.layers import anchor_attempts, place_by_anchors
 from frappe.tests import IntegrationTestCase
@@ -545,6 +546,134 @@ class TestAUserWhoCannotSeeEverything(IntegrationTestCase):
 			with self.subTest(seed=seed):
 				self.assertEqual(names(seen_by(base, [site], user)), names(expected_site))
 				self.assertEqual(names(seen_by(base, [site, rows], user)), names(flatten(nest(desired))))
+
+
+class TestASaveKeepsWhatTheyCannotSeeNow(IntegrationTestCase):
+	"""A user who lost access to an item saves an unrelated change, gets access back, and still sees
+	what their layer did to it (`reduce_for_viewer`)."""
+
+	def resave(
+		self, base: list[dict], stored: list, user, change, below: list | None = None
+	) -> list[frappe._dict]:
+		"""What a user's save stores while `user` decides what their editor shows. `change` is what
+		they do to that screen, and `below` the layers under theirs."""
+		below = below or []
+		view = seen_by(base, [*below, stored], user, keep_hidden=True)
+		shown_below = seen_by(base, below, user, keep_hidden=True)
+		rows = reduce_for_viewer(
+			shown_below,
+			{item_key(entry): bool(entry["hidden"]) for entry in shown_below},
+			change(view),
+			{item_key(entry) for entry in view},
+			resolve_rows(base, below),
+			resolve_rows(base, [*below, stored]),
+		)
+		return [frappe._dict(row) for row in rows]
+
+	def hide(self, name: str):
+		return lambda view: [{**entry, "hidden": int(entry.get("link_to") == name)} for entry in view]
+
+	def everything(self, base: list[dict], *layers: list) -> list[str]:
+		"""What a user who can see the whole sidebar is shown, with labels."""
+		entries = seen_by(base, list(layers), viewer())
+		return [f"{name}={entry['label']}" for entry, name in zip(entries, drawn(entries), strict=True)]
+
+	def test_a_move_relabel_and_hide_hold_when_access_returns(self):
+		base = sidebar("ToDo", "Role", "Note", "Module", "Event")
+		sent = sidebar("Role", "ToDo", "Note", "Module", "Event")
+		sent[0]["label"], sent[3]["hidden"] = "Mine", 1
+		stored = save(base, sent)
+		before = self.everything(base, stored)
+		self.assertEqual(before, ["Role=Mine", "ToDo=ToDo", "Note=Note", "Event=Event"])
+		user = viewer("Role", "Module")
+
+		resaved = self.resave(base, stored, user, self.hide("Note"))
+
+		self.assertEqual(names(seen_by(base, [resaved], user)), ["ToDo", "Event"])
+		self.assertEqual(self.everything(base, resaved), [name for name in before if name != "Note=Note"])
+
+	def test_a_move_of_what_they_see_next_to_what_they_do_not(self):
+		"""Their layer stored the move as the item they can still see going after the one they cannot,
+		so keeping the rows about what they cannot see is not enough."""
+		base = sidebar("A", "B", "C")
+		stored = save(base, sidebar("B", "A", "C"))
+		self.assertEqual([row.link_to for row in stored], ["A"], "sanity: A moved, not B")
+
+		resaved = self.resave(base, stored, viewer("B"), self.hide("C"))
+
+		self.assertEqual(self.everything(base, resaved), ["B=B", "A=A"])
+
+	def test_an_old_layers_member_stays_in_its_section_and_place(self):
+		base = sidebar("A", "B", "#S", "  m1", "  m2", "C")
+		old = [
+			frappe._dict(item(spec), added=0, hidden=0) for spec in ("#S", "  C", "  m2", "  m1", "A", "B")
+		]
+		old[1].label = "Mine"
+		before = self.everything(base, old)
+		self.assertEqual(before, ["#S=S", "  C=Mine", "  m2=m2", "  m1=m1", "A=A", "B=B"])
+
+		resaved = self.resave(base, old, viewer("C"), self.hide("A"))
+
+		self.assertEqual(self.everything(base, resaved), [name for name in before if name != "A=A"])
+		self.assertTrue(all(row.anchors is not None for row in resaved))
+
+	def test_an_added_row_they_cannot_open_is_kept_and_a_row_naming_nothing_is_not(self):
+		base = sidebar("A", "B")
+		added = {"type": "Link", "link_type": "DocType", "link_to": "X", "label": "X", "added": 1}
+		gone = frappe._dict(item("Gone"), added=0, hidden=1, overrides='["hidden"]', anchors="[]")
+		stored = [*save(base, [*sidebar("B"), added, *sidebar("A")]), gone]
+		self.assertEqual(self.everything(base, stored), ["B=B", "X=X", "A=A"])
+
+		resaved = self.resave(base, stored, lambda entry: entry.get("link_to") != "X", lambda view: view)
+
+		self.assertEqual(self.everything(base, resaved), ["B=B", "X=X", "A=A"])
+		self.assertNotIn("Gone", [row.link_to for row in resaved])
+
+	def test_nothing_changes_for_any_arrangement_and_any_viewer(self):
+		"""A user arranges the whole sidebar, over a site layer or not, in a layer stored either way,
+		loses some of it, and saves what they are shown with one more item hidden. They see that
+		change and no other, now and once access returns."""
+		helper = TestTheRoundTrip()
+		for seed in range(300):
+			rng = random.Random(seed)
+			names_ = [f"D{n}" for n in range(rng.randint(1, 8))]
+			sections = rng.randint(0, 3)
+			base = helper.random_sidebar(rng, names_, sections)
+			below = [save(base, helper.random_sidebar(rng, names_, sections))] if rng.random() < 0.5 else []
+			sent = helper.random_sidebar(rng, names_, sections)
+			for entry in sent:
+				entry["hidden"] = int(rng.random() < 0.2)
+				if rng.random() < 0.2:
+					entry["label"] = f"{entry['label']} mine"
+			if rng.random() < 0.3:
+				stored = [frappe._dict(entry, added=0) for entry in sent]
+			else:
+				stored = save(base, sent, below)
+			user = viewer(*[name for name in names_ if rng.random() < 0.35])
+			mine = seen_by(base, [*below, stored], user, keep_hidden=True)
+			hide = rng.choice([entry["link_to"] for entry in mine if entry.get("link_to")] or [None])
+
+			resaved = self.resave(base, stored, user, self.hide_one(hide), below)
+
+			with self.subTest(seed=seed):
+				self.assertEqual(
+					self.everything(base, *below, resaved),
+					[
+						n
+						for n in self.everything(base, *below, stored)
+						if not n.strip().startswith(f"{hide}=")
+					],
+				)
+				self.assertEqual(
+					names(seen_by(base, [*below, resaved], user)),
+					[n for n in names(seen_by(base, [*below, stored], user)) if n != hide],
+				)
+
+	def hide_one(self, name: str | None):
+		return lambda view: [
+			{**entry, "hidden": int(entry["hidden"] or (name is not None and entry.get("link_to") == name))}
+			for entry in view
+		]
 
 
 class TestPlacement(IntegrationTestCase):
