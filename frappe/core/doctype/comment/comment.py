@@ -71,6 +71,7 @@ class Comment(Document):
 	def validate(self):
 		if not self.comment_email:
 			self.comment_email = frappe.utils.get_user_display_id(frappe.session.user)
+			self.comment_by = frappe.utils.get_fullname()
 		self.content = frappe.utils.sanitize_html(
 			self.content, always_sanitize=True, disallowed_tags=["form", "input", "button"]
 		)
