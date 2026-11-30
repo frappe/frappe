@@ -360,7 +360,7 @@ frappe.ui.Modal = class Modal {
 				this.ignore_outside_click = false;
 				return;
 			}
-			if (e.target !== this.element) return;
+			if (e.target !== this.element || this.opts.backdrop === false) return;
 			if (this.dismissible === "static") this.bounce();
 			else if (this.dismissible) this.hide("outside");
 		};
