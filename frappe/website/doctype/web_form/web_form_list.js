@@ -94,7 +94,7 @@ frappe.listview_settings["Web Form"] = {
 					label: __("Banner Image"),
 					fieldname: "banner_image",
 					fieldtype: "Attach Image",
-					make_attachment_public: 1,
+					options: { make_attachments_public: 1 },
 				},
 				{
 					label: __("Description"),
