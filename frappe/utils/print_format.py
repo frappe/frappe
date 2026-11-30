@@ -97,7 +97,7 @@ def download_multi_pdf(
 	return _download_multi_pdf(doctype, name, format, no_letterhead, letterhead, options)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def download_multi_pdf_async(
 	doctype: str | dict[str, list[str]],
 	name: str | list[str],
