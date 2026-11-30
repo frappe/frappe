@@ -2150,6 +2150,25 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertEqual(web_form.created_new_doctype, 0)
 
+	def test_created_new_doctype_cannot_be_changed_by_update(self):
+		owner = self.new_web_form("Test Web Form Flag Owner")
+		other = self.new_web_form("Test Web Form Flag Other", doc_type=owner.doc_type)
+
+		with test_user(roles=["System Manager", "Website Manager"]) as user, self.set_user(user.name):
+			other = frappe.get_doc("Web Form", other.name)
+			other.created_new_doctype = 1
+			other.web_form_fields[0].label = "Overwritten"
+			other.save()
+
+			owner = frappe.get_doc("Web Form", owner.name)
+			owner.created_new_doctype = 0
+			owner.save()
+
+			doctype = frappe.get_doc("DocType", owner.doc_type)
+			self.assertEqual(other.created_new_doctype, 0)
+			self.assertEqual(owner.created_new_doctype, 1)
+			self.assertEqual(doctype.fields[0].label, "First Name")
+
 	def test_typed_fieldnames_are_made_valid_for_the_doctype(self):
 		web_form = self.new_web_form(
 			"Test Web Form Typed Fieldnames",
