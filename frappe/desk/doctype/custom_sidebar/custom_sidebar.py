@@ -638,7 +638,9 @@ def save_layer(
 	return module_payload()
 
 
-def reduced_layer(address: SidebarAddress, user: str | None, doc, sent: list[dict]) -> list[dict]:
+def reduced_layer(
+	address: SidebarAddress, user: str | None, doc: CustomSidebar, sent: list[dict]
+) -> list[dict]:
 	"""The rows a save of `sent` stores in `doc`, the layer `user` edits.
 
 	A user's editor shows only what they may read, so their save also keeps what their stored layer
@@ -653,15 +655,14 @@ def reduced_layer(address: SidebarAddress, user: str | None, doc, sent: list[dic
 
 	shown = resolved_for(address, user, [*below_layers, doc])[0]
 	rows = [] if address.module == PRIVATE_MODULE else address.base_rows
-	everything = filter_sidebar_items(rows, perm_ctx, check_permission=False)
-	levels = [layer.sidebar_items for layer in below_layers]
 	return reduce_for_viewer(
 		below,
 		hidden,
 		sent,
-		{item_key(item) for item in shown},
-		whole=resolve_rows(everything, levels),
-		current=resolve_rows(everything, [*levels, doc.sidebar_items]),
+		seen={item_key(item) for item in shown},
+		base=filter_sidebar_items(rows, perm_ctx, check_permission=False),
+		levels=[layer.sidebar_items for layer in below_layers],
+		stored=doc.sidebar_items,
 	)
 
 

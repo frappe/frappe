@@ -564,9 +564,10 @@ class TestASaveKeepsWhatTheyCannotSeeNow(IntegrationTestCase):
 			shown_below,
 			{item_key(entry): bool(entry["hidden"]) for entry in shown_below},
 			change(view),
-			{item_key(entry) for entry in view},
-			resolve_rows(base, below),
-			resolve_rows(base, [*below, stored]),
+			seen={item_key(entry) for entry in view},
+			base=base,
+			levels=below,
+			stored=stored,
 		)
 		return [frappe._dict(row) for row in rows]
 
@@ -628,6 +629,21 @@ class TestASaveKeepsWhatTheyCannotSeeNow(IntegrationTestCase):
 
 		self.assertEqual(self.everything(base, resaved), ["B=B", "X=X", "A=A"])
 		self.assertNotIn("Gone", [row.link_to for row in resaved])
+
+	def test_an_item_the_site_added_stays_the_sites(self):
+		"""Not copied into their layer as an item of theirs, so the site's later changes to it still
+		reach them."""
+		base = sidebar("A", "B")
+		added = {"type": "Link", "link_type": "DocType", "link_to": "X", "label": "X", "added": 1}
+		site = save(base, [*sidebar("A", "B"), added])
+		stored = save(base, sidebar("B", "A", "X"), [site])
+		cannot_open_x = lambda entry: entry.get("link_to") != "X"  # noqa: E731
+
+		resaved = self.resave(base, stored, cannot_open_x, self.hide("A"), [site])
+
+		self.assertFalse([row for row in resaved if row.get("added")])
+		relabelled = save(base, [*sidebar("A", "B"), {**added, "label": "Site X"}])
+		self.assertEqual(self.everything(base, relabelled, resaved), ["B=B", "X=Site X"])
 
 	def test_nothing_changes_for_any_arrangement_and_any_viewer(self):
 		"""A user arranges the whole sidebar, over a site layer or not, in a layer stored either way,
