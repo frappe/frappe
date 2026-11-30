@@ -193,7 +193,7 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 
 	emit(event, reason) {
 		for (const handler of [...(this.listeners?.[event] || [])]) {
-			handler.call(this, this, reason);
+			handler.call(this, reason, this);
 		}
 	}
 

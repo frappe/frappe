@@ -169,7 +169,7 @@ class FileUploader {
 
 		this.wrapper = this.dialog.body;
 		this.dialog.show();
-		this.dialog.on("hidden", (dialog) => dialog.$wrapper.remove());
+		this.dialog.on("hidden", (_reason, dialog) => dialog.$wrapper.remove());
 	}
 }
 
