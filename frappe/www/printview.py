@@ -290,7 +290,7 @@ def get_rendered_template(
 
 	copy_labels = get_copy_labels(print_format)
 	doc.flags.copy_label = copy_labels[copy_index] if copy_labels else None
-	copy_label = escape_html(cstr(doc.flags.copy_label))
+	copy_label = cstr(doc.flags.copy_label)
 
 	template = None
 	if hook_func := frappe.get_hooks("get_print_format_template"):

@@ -31,8 +31,7 @@
 The Print Format's `copies` table, outside `format_data`, prints one copy per row in one PDF: `[{"label": "Original"}, {"label": "Duplicate"}]`.
 
 - `copy_label` is the label of the copy being printed: in HTML blocks, Jinja formats, letter heads, `visible_if` and Typst blocks. A Static Text block takes `{copy_label}`.
-- It is empty when the format has no rows. In a letter head write `{{ copy_label or '' }}`: report and other letter heads that get no label print a plain `{{ copy_label }}` as it is written.
-- Where the output is HTML it is HTML-escaped, so compare plain labels: `copy_label == 'Original'`.
+- It is the label as saved, and empty when the format has no rows or where no copy is printed, as in report letter heads.
 - `global_variables` run once per copy.
 
 ## Sections
