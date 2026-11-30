@@ -1533,9 +1533,13 @@ class Document(_DocumentBase):
 				set_workflow_state_on_action(self, workflow, self._action)
 
 	def set_workflow_state_on_cancel(self):
-		from frappe.model.workflow import set_workflow_state_on_action
+		from frappe.model.workflow import set_workflow_state_on_action, validate_docstatus_change
 
 		if workflow := self.meta.get_workflow(self):
+			workflow_doc = frappe.get_cached_doc("Workflow", workflow)
+			state_field = workflow_doc.workflow_state_field
+			if self.get(state_field) == self._doc_before_save.get(state_field):
+				validate_docstatus_change(self, workflow_doc)
 			set_workflow_state_on_action(self, workflow, "cancel")
 
 	def validate_set_only_once(self):
