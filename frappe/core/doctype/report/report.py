@@ -634,6 +634,8 @@ class Report(Document):
 def get_filter_default(row, user):
 	if row.default == "__user":
 		default = user
+	elif row.default == "user_fullname":
+		default = frappe.get_cached_value("User", user, "full_name")
 	elif not row.default and row.fieldtype == "Link" and row.options != "User":
 		default = get_link_user_default(row, user)
 	elif row.fieldtype == "Datetime" and cstr(row.default).lower() == "now":

@@ -316,7 +316,8 @@ def validate_workflow(doc):
 	if getattr(doc, "_doc_before_save", None):
 		current_state = doc._doc_before_save.get(workflow.workflow_state_field)
 
-	if current_state in workflow.get_peer_states():
+	entered_from_peer = current_state in workflow.get_peer_states()
+	if entered_from_peer:
 		current_state = get_state_for_docstatus(workflow, doc.docstatus)
 		doc.set(workflow.workflow_state_field, current_state)
 
@@ -358,6 +359,45 @@ def validate_workflow(doc):
 				_("Workflow State transition not allowed from {0} to {1}").format(bold_current, bold_next),
 				WorkflowPermissionError,
 			)
+
+		if not any(has_approval_access(frappe.session.user, doc._doc_before_save, d) for d in transition):
+			frappe.throw(_("Self approval is not allowed"), WorkflowPermissionError)
+
+	elif not entered_from_peer and doc.docstatus != (
+		doc._doc_before_save.docstatus if doc._doc_before_save else DocStatus.DRAFT
+	):
+		validate_docstatus_change(doc, workflow)
+
+
+def validate_docstatus_change(doc, workflow):
+	"""Move `doc` along a transition the user may take into its new docstatus.
+
+	Raises WorkflowPermissionError when the workflow has transitions into that docstatus
+	but none the user may take from the current state.
+	"""
+	target_states = {d.state for d in workflow.states if cint(d.doc_status) == doc.docstatus}
+	transitions = [d for d in workflow.transitions if d.next_state in target_states]
+	if not transitions:
+		return
+
+	current_state = doc.get(workflow.workflow_state_field)
+	roles = frappe.get_roles()
+	for transition in transitions:
+		if (
+			transition.state == current_state
+			and transition.allowed in roles
+			and is_transition_condition_satisfied(transition, doc)
+			and has_approval_access(frappe.session.user, doc, transition)
+		):
+			doc.set(workflow.workflow_state_field, transition.next_state)
+			return
+
+	message = (
+		_("You cannot submit this document from workflow state {0}")
+		if doc.docstatus.is_submitted()
+		else _("You cannot cancel this document from workflow state {0}")
+	)
+	frappe.throw(message.format(frappe.bold(current_state)), WorkflowPermissionError)
 
 
 def get_workflow(doctype, doc: "Document | dict | None" = None) -> "Workflow | None":
