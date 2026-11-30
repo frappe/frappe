@@ -1,0 +1,55 @@
+frappe.ui.form.file_script = {
+	refresh(frm, fieldname) {
+		if (frm.is_new()) {
+			frm.saved_script_source = null;
+			frm.saved_script_name = null;
+		} else if (!frm.is_dirty() || frm.saved_script_name !== frm.doc.name) {
+			frm.saved_script_source = frm.doc.script_source;
+			frm.saved_script_name = frm.doc.name;
+		}
+		this.toggle(frm, fieldname);
+
+		const editor_url = frm.doc.script_source === "File" && frm.doc.__onload?.editor_url;
+		if (editor_url) {
+			frm.add_custom_button(__("Open in Editor"), () =>
+				window.open(editor_url, "_blank", "noopener,noreferrer")
+			);
+		}
+	},
+
+	script_source(frm, fieldname) {
+		const moving_to_file =
+			!frm.is_new() &&
+			frm.saved_script_source !== "File" &&
+			frm.doc.script_source === "File";
+		if (!moving_to_file) {
+			this.toggle(frm, fieldname);
+			return;
+		}
+		frappe.confirm(
+			__(
+				"Switching to File moves this script's code to the server and cannot be undone. Continue?"
+			),
+			() => this.toggle(frm, fieldname),
+			() => frm.set_value("script_source", frm.saved_script_source || "Database")
+		);
+	},
+
+	toggle(frm, fieldname) {
+		const is_file = frm.doc.script_source === "File";
+		frm.set_df_property(fieldname, "read_only", is_file ? 1 : 0);
+		frm.set_df_property(
+			"script_source",
+			"read_only",
+			frm.saved_script_source === "File" ? 1 : 0
+		);
+		if (is_file && frm.doc.__onload?.file_path) {
+			frm.set_intro(
+				__("This script's code lives on the server at {0}. Edit it there.", [
+					frm.doc.__onload.file_path,
+				]),
+				"blue"
+			);
+		}
+	},
+};

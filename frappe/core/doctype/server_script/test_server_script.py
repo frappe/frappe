@@ -708,7 +708,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script.run_method("onload")
 			self.assertEqual(
 				script.get_onload("editor_url"),
-				f"https://pilot.example.com/editor/site/{frappe.local.site}?open=test%20file%20editor%20link.py",
+				f"https://pilot.example.com/editor/site/{frappe.local.site}?open=server_script%2Ftest%20file%20editor%20link.py",
 			)
 
 		with patch.dict(frappe.conf, pilot_urls):
@@ -876,7 +876,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		from frappe.core.doctype.server_script.server_script import delete_file_script
 
-		path = frappe.get_site_path("server_scripts", "test_orphan_file.py")
+		path = frappe.get_site_path("scripts", "server_script", "test_orphan_file.py")
 		os.makedirs(os.path.dirname(path), exist_ok=True)
 		with open(path, "w") as f:
 			f.write("# orphan\n")
