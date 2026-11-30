@@ -255,12 +255,7 @@ def _restore(
 			click.secho(f"File {sql_file_path} not found.", fg="red")
 			sys.exit(1)
 
-	err, out = frappe.utils.execute_in_shell(f"file {sql_file_path}", check_exit_code=True)
-	if err:
-		click.secho("Failed to detect type of backup file", fg="red")
-		sys.exit(1)
-
-	if "AES" in out.decode().split(":")[-1].strip():
+	if _is_encrypted(sql_file_path):
 		if encryption_key:
 			click.secho("Encrypted backup file detected. Decrypting using provided key.", fg="yellow")
 
@@ -401,12 +396,7 @@ def partial_restore(context: CliCtxObj, sql_file_path, verbose, encryption_key=N
 		click.secho("Partial restore is not supported for SQLite databases", fg="red")
 		sys.exit(1)
 
-	err, out = frappe.utils.execute_in_shell(f"file {sql_file_path}", check_exit_code=True)
-	if err:
-		click.secho("Failed to detect type of backup file", fg="red")
-		sys.exit(1)
-
-	if "cipher" in out.decode().split(":")[-1].strip():
+	if _is_encrypted(sql_file_path):
 		if encryption_key:
 			click.secho("Encrypted backup file detected. Decrypting using provided key.", fg="yellow")
 			key = encryption_key
