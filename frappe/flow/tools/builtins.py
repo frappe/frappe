@@ -18,6 +18,7 @@ from frappe.database.utils import DefaultOrderBy
 from frappe.flow.lib.tool import Pending, Tool, ToolContext, tool
 from frappe.flow.utils.safe_exec import safe_exec
 from frappe.handler import run_server_script
+from frappe.mcp.tools import form_dict
 from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
@@ -815,7 +816,7 @@ def _doc_actions(doc: Any, meta: Any) -> dict[str, Any]:
 	return {
 		"lifecycle": [a for a in lifecycle if a],
 		"workflow": sorted(_workflow_actions(doc)),
-		"methods": _whitelisted_methods(doc.doctype),
+		"methods": _whitelisted_methods(meta),
 	}
 
 
@@ -830,24 +831,16 @@ def _workflow_actions(doc: Any) -> set[str]:
 		return set()
 
 
-def _whitelisted_methods(doctype: str) -> list[str]:
+def _whitelisted_methods(meta: Any) -> list[str]:
 	"""Custom whitelisted controller methods (the app-specific form buttons), excluding base Document methods."""
-	from frappe.model.base_document import get_controller
-	from frappe.model.document import Document
-
-	try:
-		controller = get_controller(doctype)
-	except Exception:
+	if meta.istable:
 		return []
 	base = set(dir(Document))
-	methods = set()
-	for attr_name in dir(controller):
-		if attr_name.startswith("_") or attr_name in base:
-			continue
-		attr = getattr(controller, attr_name, None)
-		if callable(attr) and getattr(attr, "__func__", attr) in frappe.whitelisted:
-			methods.add(attr_name)
-	return sorted(methods)
+	return [
+		name
+		for name, _fn, _class in discovery._get_doctype_methods(meta.name)
+		if not name.startswith("_") and name not in base
+	]
 
 
 def _resolve_method(doc: Any, action: str) -> Any:
@@ -1180,18 +1173,13 @@ def _undo_batch(record: str, error: Exception, ctx: ToolContext) -> NoReturn:
 def _call_as_request(call: Callable[[], Any], args: dict[str, Any]) -> Any:
 	"""Run `call` as desk's API call does: `args` are the request's form_dict, and
 	what it puts in frappe.response is its reply, which may not be a file."""
-	form_dict, response = frappe.local.form_dict, frappe.local.response
-	# a request's starting response; server scripts only see a non-empty one
-	frappe.local.form_dict, frappe.local.response = frappe._dict(args), frappe._dict({"docs": []})
-	try:
+	with form_dict(args):
 		result = call()
 		if frappe.response.get("type"):
 			raise ValueError(
 				f"It replies with a {frappe.response.type} file, not data, so it can't run here."
 			)
 		return frappe.response.get("message") if result is None else result
-	finally:
-		frappe.local.form_dict, frappe.local.response = form_dict, response
 
 
 def is_function_path(action: Any) -> bool:
