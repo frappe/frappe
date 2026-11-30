@@ -150,6 +150,28 @@ const fixtures: Array<Activity | CustomActivity> = [
 			isPrivate: false,
 		},
 	},
+	// two adds by one author fold into "added tags Urgent VIP"; the removal stays its own row
+	{
+		type: "tag_log",
+		key: "tag_log:T1",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T1", action: "added", tag: "Urgent", color: "Red" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T2",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T2", action: "added", tag: "VIP", color: "Violet" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T3",
+		timestamp: "2026-06-28 11:25:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T3", action: "removed", tag: "Billing", color: "Blue" },
+	},
 	{
 		type: "log",
 		key: "log:L1",

@@ -6,6 +6,7 @@ export { default as CommentItem } from "./CommentItem.vue";
 export { default as RecordEmailItem } from "./RecordEmailItem.vue";
 export { default as RecordCommentItem } from "./RecordCommentItem.vue";
 export { default as LogItem } from "./LogItem.vue";
+export { default as TagLogItem } from "./TagLogItem.vue";
 export { default as VersionItem } from "./VersionItem.vue";
 export { addPendingActivity } from "./pendingRows";
 export { useActivityTimeline } from "./useActivityTimeline";
@@ -26,9 +27,15 @@ export type {
   EmailItemSlots,
   Pagination,
   PendingActivity,
+<<<<<<< HEAD
   RecordCommentItemProps,
   RecordEmailItemProps,
   RecordEmailItemSlots,
+=======
+  TagLogActivity,
+  TagLogItemProps,
+  TagLogTag,
+>>>>>>> c714a3a (feat(timeline): show tag added and removed rows)
   UserInfo,
   VersionActivity,
   VersionChange,

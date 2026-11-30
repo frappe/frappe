@@ -5,6 +5,7 @@
 import type {
   Activity,
   LogActivity,
+  TagLogActivity,
   VersionActivity,
   VersionChange,
 } from "./types";
@@ -48,11 +49,60 @@ function withinGap(prev: Activity, next: Activity): boolean {
   );
 }
 
-// All consecutive-run grouping passes, in order: version folding, then assignment folding.
+// All consecutive-run grouping passes, in order: version, assignment, then tag folding.
 export function groupActivities(activities: Activity[]): Activity[] {
   let _activities = groupVersionActivities(activities);
   _activities = groupAssignmentActivities(_activities);
+  _activities = groupTagActivities(_activities);
   return _activities;
+}
+
+// Fold consecutive same-author, same-action tag rows ≤15m apart into one row whose
+// `tags` lists every chip; the key stays the first row's so Vue reuses the item.
+export function groupTagActivities(activities: Activity[]): Activity[] {
+  const out: Activity[] = [];
+  let run: TagLogActivity[] = [];
+  const flush = () => {
+    const first = run[0];
+    const last = run[run.length - 1];
+    if (first && last)
+      out.push(
+        run.length === 1
+          ? first
+          : {
+              ...last,
+              key: first.key,
+              data: {
+                ...first.data,
+                tags: run.map(({ data }) => ({
+                  tag: data.tag,
+                  color: data.color ?? null,
+                })),
+              },
+            }
+      );
+    run = [];
+  };
+  for (const a of activities) {
+    const last = run[run.length - 1];
+    if (a.type !== "tag_log") {
+      flush();
+      out.push(a);
+      continue;
+    }
+    if (
+      last &&
+      !(
+        last.author?.email === a.author?.email &&
+        last.data.action === a.data.action &&
+        withinGap(last, a)
+      )
+    )
+      flush();
+    run.push(a);
+  }
+  flush();
+  return out;
 }
 
 // Fold consecutive same-author version rows ≤15m apart; any other row splits the run.
