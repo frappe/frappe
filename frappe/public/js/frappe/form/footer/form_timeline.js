@@ -769,14 +769,9 @@ class FormTimeline extends BaseTimeline {
 
 	delete_comment(comment_name) {
 		frappe.confirm(__("Delete comment?"), () => {
-			return frappe
-				.xcall("frappe.client.delete", {
-					doctype: "Comment",
-					name: comment_name,
-				})
-				.then(() => {
-					frappe.utils.play_sound("delete");
-				});
+			return frappe.db.delete_doc("Comment", comment_name).then(() => {
+				frappe.utils.play_sound("delete");
+			});
 		});
 	}
 

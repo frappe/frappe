@@ -179,26 +179,17 @@ frappe.ui.form.Sidebar = class {
 	show_auto_repeat_status() {
 		if (this.frm.meta.allow_auto_repeat && this.frm.doc.auto_repeat) {
 			const me = this;
-			frappe.call({
-				method: "frappe.client.get_value",
-				args: {
-					doctype: "Auto Repeat",
-					filters: {
-						name: this.frm.doc.auto_repeat,
-					},
-					fieldname: ["frequency"],
-				},
-				type: "QUERY",
-				callback: function (res) {
+			frappe.db
+				.get_value("Auto Repeat", { name: this.frm.doc.auto_repeat }, "frequency")
+				.then(({ message }) => {
 					let el = me.sidebar.find(".auto-repeat-status");
-					el.find("span").html(__("Repeats {0}", [__(res.message.frequency)]));
+					el.find("span").html(__("Repeats {0}", [__(message.frequency)]));
 					el.closest(".sidebar-section").removeClass("hidden");
 					el.show();
 					el.on("click", function () {
 						frappe.set_route("Form", "Auto Repeat", me.frm.doc.auto_repeat);
 					});
-				},
-			});
+				});
 		}
 	}
 

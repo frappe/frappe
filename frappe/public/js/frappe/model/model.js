@@ -525,20 +525,7 @@ $.extend(frappe.model, {
 
 	get_value: function (doctype, filters, fieldname, callback) {
 		if (callback) {
-			frappe.call({
-				method: "frappe.client.get_value",
-				args: {
-					doctype: doctype,
-					fieldname: fieldname,
-					filters: filters,
-				},
-				type: "QUERY",
-				callback: function (r) {
-					if (!r.exc) {
-						callback(r.message);
-					}
-				},
-			});
+			frappe.db.get_value(doctype, filters, fieldname, callback);
 		} else {
 			if (
 				["number", "string"].includes(typeof filters) &&
@@ -774,12 +761,11 @@ $.extend(frappe.model, {
 			__("Confirm"),
 			__("Permanently delete {0}?", [title.bold()]),
 			function () {
+				const path = `${encodeURIComponent(doctype)}/${encodeURIComponent(docname)}`;
 				return frappe.call({
-					method: "frappe.client.delete",
-					args: {
-						doctype: doctype,
-						name: docname,
-					},
+					url: `/api/v2/document/${path}/`,
+					type: "DELETE",
+					api_version: "v2",
 					freeze: true,
 					freeze_message: __("Deleting {0}...", [title]),
 					callback: function (r, rt) {
