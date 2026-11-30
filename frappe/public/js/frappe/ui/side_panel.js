@@ -25,8 +25,20 @@ function passes_depends_on(expression, doc, parent) {
 	return Array.isArray(value) ? value.length > 0 : Boolean(value);
 }
 
+const HTML_MEDIA_SELECTOR = "img, svg, hr, video, audio, iframe, canvas, object, embed";
+
+// An HTML field whose options show nothing, such as an empty placeholder <div>, is filled by a
+// form script, which never runs here.
+function is_script_filled_html(df) {
+	if (df.fieldtype !== "HTML") return false;
+	if (!df.options) return true;
+	const body = new DOMParser().parseFromString(df.options, "text/html").body;
+	return !body.textContent.trim() && !body.querySelector(HTML_MEDIA_SELECTOR);
+}
+
 function read_only_status(control) {
 	if (cint(control.df.hidden) || cint(control.df.hidden_due_to_dependency)) return "None";
+	if (is_script_filled_html(control.df)) return "None";
 	const permlevels = control.layout?.side_panel_permlevels;
 	if (permlevels && !permlevels.includes(cint(control.df.permlevel))) return "None";
 	return "Read";
@@ -288,11 +300,25 @@ function skeleton_form(meta) {
 	const skip = (df) =>
 		SKELETON_SKIP_FIELDTYPES.has(df.fieldtype) || cint(df.hidden) || Boolean(df.depends_on);
 
-	// The form opens on its first tab; a first field that is not a Tab Break starts one too.
-	const tab_labels = meta.fields
-		.filter((df) => df.fieldtype === "Tab Break")
-		.map((df) => df.label);
-	if (meta.fields[0]?.fieldtype !== "Tab Break") tab_labels.unshift(__("Details"));
+	// A first field that is not a Tab Break starts a tab too. The form hides a tab with nothing
+	// it can show and opens on the first one left.
+	const all_tabs = [];
+	for (const df of meta.fields) {
+		if (df.fieldtype === "Tab Break") all_tabs.push({ label: df.label, fields: [] });
+		else {
+			if (!all_tabs.length) all_tabs.push({ label: __("Details"), fields: [] });
+			all_tabs[all_tabs.length - 1].fields.push(df);
+		}
+	}
+	const shown_tabs = all_tabs.filter((tab) =>
+		tab.fields.some(
+			(df) =>
+				!["Section Break", "Column Break"].includes(df.fieldtype) &&
+				!cint(df.hidden) &&
+				!is_script_filled_html(df)
+		)
+	);
+	const tab_labels = shown_tabs.map((tab) => tab.label);
 
 	const sections = [];
 	let section = null;
@@ -302,7 +328,6 @@ function skeleton_form(meta) {
 	// follows it in the DOM, hidden fields included. So the mark goes on when the last field
 	// of the column in the meta is a table we drew.
 	let column_ends_on_drawn_field = false;
-	let in_first_tab = true;
 
 	const close_column = () => {
 		if (column?.length && column_ends_on_drawn_field) {
@@ -332,12 +357,7 @@ function skeleton_form(meta) {
 		section.columns.push(column);
 	};
 
-	for (const df of meta.fields) {
-		if (df.fieldtype === "Tab Break") {
-			if (!in_first_tab || sections.length) break;
-			in_first_tab = false;
-			continue;
-		}
+	for (const df of shown_tabs[0]?.fields || []) {
 		if (df.fieldtype === "Section Break") {
 			open_section(df);
 			continue;
