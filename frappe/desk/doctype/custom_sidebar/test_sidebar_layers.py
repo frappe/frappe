@@ -9,6 +9,7 @@ from unittest.mock import patch
 import frappe
 from frappe.desk.doctype.custom_sidebar.address import SidebarAddress
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
+	CustomSidebar,
 	add_site_sidebar_item,
 	add_user_sidebar_item,
 	drop_layers_saying_nothing,
@@ -417,18 +418,33 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 			with self.subTest(user=user):
 				SidebarAddress.of(self.first).new_layer(user).insert(ignore_permissions=True)
 				duplicate = SidebarAddress.of(self.first).new_layer(user)
-				with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
-					duplicate.db_insert()
+				# Postgres aborts the transaction on the refused insert; the next subtest needs it.
+				frappe.db.savepoint("duplicate_layer")
+				try:
+					with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
+						duplicate.db_insert()
+				finally:
+					frappe.db.rollback(save_point="duplicate_layer")
 
 	def test_a_racing_first_save_is_told_to_reload(self):
 		"""Two first saves of one layer: the second finds the first's row through the unique index
-		and is refused with the stale-save message, not a database error."""
-		SidebarAddress.of(self.first).new_layer(self.user).insert(ignore_permissions=True)
+		and is refused with the stale-save message, not a database error. The request can still
+		use the database afterwards, which on Postgres takes a savepoint."""
+		first = SidebarAddress.of(self.first).new_layer(self.user).insert(ignore_permissions=True)
 
-		# What a request that looked before the other's insert committed sees: no layer yet.
-		with patch.object(SidebarAddress, "own_layer_name", return_value=None):
+		# What a request that looked before the other's insert committed sees: no layer yet, and
+		# `validate_unique` cannot see the other's uncommitted row either.
+		with (
+			patch.object(SidebarAddress, "own_layer_name", return_value=None),
+			patch.object(CustomSidebar, "validate_unique"),
+		):
 			with self.assertRaises(frappe.TimestampMismatchError):
 				save_layer(SidebarAddress.of(self.first), self.user, [{"key": key("Note")}])
+
+		self.assertEqual(
+			frappe.get_all("Custom Sidebar", {"sidebar": self.first, "user": self.user}, pluck="name"),
+			[first.name],
+		)
 
 	def test_deleting_the_second_sidebar_leaves_the_module_layer_to_the_first(self):
 		site, _mine = self.old_layers()
