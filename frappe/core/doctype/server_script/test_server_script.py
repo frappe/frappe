@@ -927,6 +927,8 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script_type="API",
 			api_method="test_file_api",
 			allow_guest=1,
+			enable_rate_limit=1,
+			rate_limit_count=1000,
 		)
 		script.execute_method()
 		self.assertEqual(frappe.response.pop("message"), "hello from file")
@@ -950,6 +952,8 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.assertEqual(requests.post(url).status_code, 403)
 
 		script.allow_guest = 1
+		script.enable_rate_limit = 1
+		script.rate_limit_count = 1000
 		script.save()
 		frappe.db.commit()
 		self.assertEqual(requests.post(url).json()["message"], "private")
@@ -1234,5 +1238,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		script.reload()
 		script.allow_guest = 1
+		script.enable_rate_limit = 1
+		script.rate_limit_count = 1000
 		script.save()
 		self.assertEqual(frappe.db.get_value("Server Script", script.name, "allow_guest"), 1)
