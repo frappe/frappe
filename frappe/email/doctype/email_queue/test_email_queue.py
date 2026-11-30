@@ -14,10 +14,7 @@ from frappe.database import get_db
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
-<<<<<<< HEAD
-=======
-from frappe.utils import add_to_date, get_user_by_email, now_datetime
->>>>>>> bef9edb (fix: date scheduled emails with the time they are sent)
+from frappe.utils import add_to_date, now_datetime
 
 
 class TestEmailQueue(IntegrationTestCase):
