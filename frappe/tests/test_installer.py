@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 import frappe
 from frappe.defaults import _clear_cache
-<<<<<<< HEAD
 from frappe.installer import (
 	add_module_defs,
 	install_app,
@@ -16,12 +15,8 @@ from frappe.installer import (
 	parse_required_app_name,
 	remove_from_installed_apps,
 )
-from frappe.tests import IntegrationTestCase, UnitTestCase
-=======
-from frappe.installer import add_module_defs, install_app, remove_from_installed_apps
 from frappe.model.sync import sync_for
-from frappe.tests import IntegrationTestCase
->>>>>>> 2e0dd46 (fix(install): sync MCP Access Role before System Settings on a new site)
+from frappe.tests import IntegrationTestCase, UnitTestCase
 
 # an app that is not on the bench, so no remote can name it
 FAKE_APP = "zzz_test_app"
