@@ -1951,8 +1951,12 @@ class TestSidebarIsAppContent(IntegrationTestCase):
 			save_site_sidebar,
 		)
 
+		make_report(self.module, "Test App Content Report")
+		target = "Link|Report|Test App Content Report||"
+		frappe.clear_cache()
+
 		with no_developer_mode():
-			save_site_sidebar(self.module, items=[{"key": "whatever", "hidden": 1}])
+			save_site_sidebar(self.module, items=[{"key": target, "hidden": 1}])
 
 		site_layer = get_customization(self.module, None)
 		self.assertIsNotNone(site_layer)
@@ -1963,7 +1967,7 @@ class TestSidebarIsAppContent(IntegrationTestCase):
 			force=True,
 			ignore_permissions=True,
 		)
-		self.assertEqual([(row.key, row.hidden) for row in site_layer.sidebar_items], [("whatever", 1)])
+		self.assertEqual([(item_key(row), row.hidden) for row in site_layer.sidebar_items], [(target, 1)])
 
 	def test_a_new_workspace_links_itself_through_the_site_layer(self):
 		"""The one runtime path that used to write the document. Creating a workspace in a module that
@@ -2474,9 +2478,16 @@ class TestAppSidebarLayer(IntegrationTestCase):
 			for field in frappe.get_meta("Sidebar Item").fields
 			if field.fieldtype not in layout
 		}
-		# `navigate_to_tab`, `hidden` and `added` are set by `app_item` itself; `key` is cleared
-		# by `clear_stored_keys`, for the reason it gives.
-		handled = set(ARRANGED_ITEM_FIELDS) | {"navigate_to_tab", "hidden", "added", "key"}
+		# `navigate_to_tab`, `hidden` and `added` are set by `app_item` itself; `key`, `overrides`
+		# and `anchors` are cleared by `clear_stored_keys`, for the reason it gives.
+		handled = set(ARRANGED_ITEM_FIELDS) | {
+			"navigate_to_tab",
+			"hidden",
+			"added",
+			"key",
+			"overrides",
+			"anchors",
+		}
 
 		self.assertEqual(columns - handled, set())
 

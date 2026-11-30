@@ -363,8 +363,10 @@ test.describe("Arrangement editor: a module's sidebar", () => {
 		},
 	];
 
-	const READ = "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_user_sidebar_layer";
+	// Both of a sidebar's layers open through one read, which hands back the stamps a save returns.
+	const READ = "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_sidebar_layer";
 	const SAVE = "frappe.desk.doctype.custom_sidebar.custom_sidebar.save_sidebar_customization";
+	const STATE = { items: ITEMS, below: ITEMS, modified: "", site_modified: "" };
 
 	let module_sidebars;
 	let other_module;
@@ -388,13 +390,13 @@ test.describe("Arrangement editor: a module's sidebar", () => {
 				(module) => module !== frappe.app.sidebar.current_module
 			)
 		);
-		await open_sidebar_editor(page, { [READ]: ITEMS, [SAVE]: { module_sidebars } });
+		await open_sidebar_editor(page, { [READ]: STATE, [SAVE]: { module_sidebars } });
 	});
 
 	test("keeps the first row where the sidebar draws its first link", async ({ page }) => {
 		await page.evaluate(() => window.__editor.close());
 		const live = await page.locator(".sidebar-items .item-anchor").first().boundingBox();
-		await open_sidebar_editor(page, { [READ]: ITEMS, [SAVE]: { module_sidebars } });
+		await open_sidebar_editor(page, { [READ]: STATE, [SAVE]: { module_sidebars } });
 
 		const editing = await page.locator(".ws-row").first().boundingBox();
 		expect(Math.abs(editing.y - live.y)).toBeLessThanOrEqual(1);
@@ -519,14 +521,12 @@ test.describe("Arrangement editor: a module's sidebar", () => {
 	test("takes a row off for everyone with the cross, which leaves the list and saves it hidden", async ({
 		page,
 	}) => {
-		const SITE_READ =
-			"frappe.desk.doctype.custom_sidebar.custom_sidebar.get_site_sidebar_layer";
 		const SITE_SAVE = "frappe.desk.doctype.custom_sidebar.custom_sidebar.save_site_sidebar";
 		// Reopened as a curator, which is who the site's layer opens for.
 		await page.evaluate(() => {
 			frappe.user.has_role = () => true;
 		});
-		await open_sidebar_editor(page, { [SITE_READ]: ITEMS, [SITE_SAVE]: { module_sidebars } });
+		await open_sidebar_editor(page, { [READ]: STATE, [SITE_SAVE]: { module_sidebars } });
 
 		await expect(page.locator(".sidebar-header .ws-layer-phrase")).toHaveText("for everyone");
 		await row_control(page, 0, ".ws-remove").click({ force: true });
