@@ -177,6 +177,14 @@ class DBTable:
 		for c in frappe.db.get_table_columns_description(self.table_name):
 			self.current_columns[c.name.lower()] = c
 
+	def columns_to_fill_nulls(self):
+		return [
+			col
+			for col in {*self.change_nullability, *self.change_type}
+			if (col.not_nullable or col.fieldtype in NOT_NULL_TYPES)
+			and not self.current_columns.get(col.fieldname.lower(), {}).get("not_nullable")
+		]
+
 	def alter(self):
 		pass
 

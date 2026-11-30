@@ -2,7 +2,7 @@ import click
 
 import frappe
 from frappe import _
-from frappe.database.schema import NOT_NULL_TYPES, DbColumn, DBTable
+from frappe.database.schema import DbColumn, DBTable
 from frappe.query_builder.functions import Count, Trim
 from frappe.utils.defaults import get_not_null_defaults
 
@@ -185,16 +185,15 @@ class MariaDBTable(DBTable):
 					f"ADD UNIQUE INDEX IF NOT EXISTS `{col.fieldname}` (`{col.fieldname}`)"
 				)
 
-		for col in {*self.change_nullability, *self.change_type}:
-			if col.not_nullable or col.fieldtype in NOT_NULL_TYPES:
-				try:
-					table = frappe.qb.DocType(self.doctype)
-					frappe.qb.update(table).set(
-						col.fieldname, col.default or get_not_null_defaults(col.fieldtype)
-					).where(table[col.fieldname].isnull()).run()
-				except Exception:
-					print(f"Failed to update data in {self.table_name} for {col.fieldname}")
-					raise
+		for col in self.columns_to_fill_nulls():
+			try:
+				table = frappe.qb.DocType(self.doctype)
+				frappe.qb.update(table).set(
+					col.fieldname, col.default or get_not_null_defaults(col.fieldtype)
+				).where(table[col.fieldname].isnull()).run()
+			except Exception:
+				print(f"Failed to update data in {self.table_name} for {col.fieldname}")
+				raise
 
 		self.run_alter(add_column_query)
 		self.run_alter(drop_index_query)
