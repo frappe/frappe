@@ -32,14 +32,20 @@ export function searchLinks(doctype, query = "", referenceDoctype = null) {
 	});
 }
 
-// Labels for picked values, which a page of search results may leave out.
-function labelLinks(doctype, names, referenceDoctype = null) {
-	return search(doctype, {
+// Labels for picked values, which a page of search results may leave out. Search also leaves out
+// what a Link field can't pick, such as disabled users, so those get Desk's title lookup.
+async function labelLinks(doctype, names, referenceDoctype = null) {
+	const found = await search(doctype, {
 		txt: "",
 		filters: { name: ["in", names] },
 		reference_doctype: referenceDoctype,
 		page_length: names.length,
 	});
+	const missing = names.filter((name) => !found.some((option) => option.value === name));
+	const titles = await Promise.all(
+		missing.map((name) => call("frappe.desk.search.get_link_title", { doctype, docname: name }))
+	);
+	return [...found, ...missing.map((name, i) => ({ value: name, label: titles[i] || name }))];
 }
 
 // The labels a view's searches and lookups found, by doctype and name, for as long as the view

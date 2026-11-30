@@ -180,6 +180,7 @@ test("link and multilink search the server, keeping their options while it loads
 		let finish;
 		transport.answers["frappe.desk.search.search_link"] = ({ txt }) =>
 			txt ? new Promise((resolve) => (finish = resolve)) : [{ value: "tool-1" }];
+		transport.answers["frappe.desk.search.get_link_title"] = ({ docname }) => docname;
 		const el = mount(t, FieldControl, {
 			field: { name: "tools", type: typeName, label: "Tools", link: "Flow Tool" },
 			doc: {
@@ -222,6 +223,18 @@ test("a picked value outside the search results shows its label, not its name", 
 		await until(() => el.textContent.includes("Ann Smith"));
 		assert.ok(!el.textContent.includes("a1b2c3"), typeName);
 	}
+});
+
+test("a pick that search leaves out, such as a disabled user, gets Desk's title", async (t) => {
+	transport.answers["frappe.desk.search.search_link"] = () => [];
+	transport.answers["frappe.desk.search.get_link_title"] = ({ docname }) =>
+		docname === "d4e5f6" ? "Dora Gone" : docname;
+	const el = mount(t, FieldControl, {
+		field: { name: "run_as", type: "link", label: "Run as", link: "User" },
+		doc: { doctype: "Flow Agent", run_as: "d4e5f6" },
+	});
+	await until(() => el.textContent.includes("Dora Gone"));
+	assert.ok(!el.textContent.includes("d4e5f6"));
 });
 
 test("a pick keeps its label when a later search leaves it out", async (t) => {
