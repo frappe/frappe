@@ -113,16 +113,13 @@ export class FrappeDataProvider {
 
 	// Returns the column the server saved, which may differ from toColumn.
 	async moveCard(input) {
-		const r = await frappe.call({
-			method: "frappe.client.set_value",
-			args: {
-				doctype: this.config.doctype,
-				name: input.cardId,
-				fieldname: this.config.field_name,
-				value: input.toColumn,
-			},
-		});
-		return r.message && r.message[this.config.field_name];
+		const { message } = await frappe.db.set_value(
+			this.config.doctype,
+			input.cardId,
+			this.config.field_name,
+			input.toColumn
+		);
+		return message && message[this.config.field_name];
 	}
 
 	// Returns {failed: names not moved, saved: {name: saved column}}.
