@@ -337,11 +337,13 @@ class Sidebar(Document, DeskViews):
 		frappe.cache.delete_key("bootinfo")
 
 	def on_trash(self):
+		from frappe.desk.doctype.custom_sidebar.custom_sidebar import release_sidebar_layers
 		from frappe.desk.doctype.dock.dock import remove_sidebar_rows
 
 		# a dock row is a Dynamic Link, which no delete checks, so it would stay behind pointing at
 		# nothing
 		remove_sidebar_rows(self.name)
+		release_sidebar_layers(self)
 
 	def validate_item_routes(self):
 		for item in self.items:
@@ -360,6 +362,9 @@ class Sidebar(Document, DeskViews):
 		"""
 		for item in self.items:
 			item.key = None
+			# What a layer row says about the item it names. A base row is the item.
+			item.overrides = None
+			item.anchors = None
 
 	def validate_app_content(self):
 		"""Allow editing a sidebar only in developer mode, because a sidebar belongs to its app.
@@ -1521,8 +1526,9 @@ class SidebarContext:
 
 	`bases` is keyed by shell, not by module, because a module may own more than one. Asking
 	about a shell the context was not built for raises a `KeyError` instead of returning
-	nothing. `layers` stays keyed by module, because a `Custom Sidebar` is anchored to a module,
-	so every shell under a module takes that module's customizations.
+	nothing. `layers` is keyed by shell too, because a `Custom Sidebar` is keyed by the sidebar
+	it changes. A layer stored before that is keyed by module, and every shell under the module
+	takes it until the shell has one of its own (`custom_sidebar.address`).
 
 	`user` is checked, not trusted. Some of what is fetched here belongs to one user, such as
 	their private pages and onboardings, so reusing the context for another user would show them
@@ -1539,19 +1545,19 @@ class SidebarContext:
 
 	@classmethod
 	def for_modules(cls, modules: list[str], user: str) -> "SidebarContext":
-		from frappe.desk.doctype.custom_sidebar.custom_sidebar import get_layers_for
+		from frappe.desk.doctype.custom_sidebar.address import get_layers_for
 		from frappe.desk.doctype.module_onboarding.module_onboarding import get_permitted_onboardings
 
+		bases = get_sidebar_bases(modules)
 		return cls(
 			user=user,
-			bases=get_sidebar_bases(modules),
+			bases=bases,
 			workspaces=get_module_workspaces(),
 			private_rows=get_private_workspaces(user),
 			onboardings=get_permitted_onboardings(),
-			# The site's customizations and this user's own, in one query for the whole set.
-			# See `get_layers_for` for why this is one read per user rather than one per
-			# module.
-			layers=get_layers_for(user, modules),
+			# The site's customizations and this user's own, in one query for the whole set,
+			# keyed by shell. See `get_layers_for`.
+			layers=get_layers_for(user, modules, {shell: base.module for shell, base in bases.items()}),
 			# `is_item_allowed` is a method on `DeskViews`, so it needs an instance. One
 			# throwaway `Workspace` is shared by every permission check below.
 			perm_ctx=frappe.new_doc("Workspace"),
@@ -1653,12 +1659,7 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 
 	# Customizations are applied after the permission filter, never before, so a customization
 	# cannot bring back an item the user is not allowed to see.
-	#
-	# Layers are anchored to the module, not the shell, because a `Custom Sidebar` is: every
-	# shell under one module takes that module's layers. A site adding a second sidebar under a
-	# module inherits that. Re-anchoring would change what a customization names, not how a
-	# sidebar resolves.
-	layers = context.layers.get(base.module, [])
+	layers = context.layers.get(shell, [])
 	hidden = set()
 	if layers:
 		filtered, hidden = merged_arrangement(filtered, layers)
@@ -1761,7 +1762,7 @@ def resolve_private_sidebar(
 	"""
 	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
 
-	layers = [layer for layer in context.layers.get(PRIVATE_MODULE, []) if layer.user == user]
+	layers = [layer for layer in context.layers.get(shell, []) if layer.user == user]
 	items = []
 	if layers:
 		items, _hidden = merged_arrangement([], layers)
@@ -1964,9 +1965,8 @@ def get_module_base(module: str, shell: str | None = None) -> frappe._dict:
 	answers which base the layer being edited sits on, and a customization anchored to a module
 	with exactly one shell sits on that shell whatever it is called.
 
-	The unhandled case is a module owning two shells: the layer is one document, so editing from
-	the second shell reads the first one's rows. That is a property of `Custom Sidebar`, not of
-	this function.
+	A module owning two shells gives each its own layer when the editor names the shell
+	(`custom_sidebar.address`); a caller naming only the module gets the module's own.
 	"""
 	bases = get_sidebar_bases([module])
 	return bases.get(shell) or bases.get(module) or next(iter(bases.values()))
