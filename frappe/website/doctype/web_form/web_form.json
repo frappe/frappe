@@ -90,7 +90,7 @@
   },
   {
    "default": "0",
-   "description": "If enabled, Frappe exports the form to the module folder.",
+   "description": "Ship as files in the selected module, tracked in git.",
    "fieldname": "is_standard",
    "fieldtype": "Check",
    "label": "Is standard",
@@ -495,7 +495,7 @@
    "link_fieldname": "web_form"
   }
  ],
- "modified": "2026-11-26 04:23:47.968041",
+ "modified": "2026-11-26 23:00:35.450165",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Web Form",
