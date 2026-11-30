@@ -185,14 +185,15 @@ function document_path(doctype, name) {
 
 function call_v2_api(type, path, args = {}, opts = {}) {
 	return new Promise((resolve, reject) => {
-		frappe.call({
-			url: `/api/v2/${path}`,
-			type,
-			args,
-			api_version: "v2",
-			callback: (r) => resolve(r.data),
-			error: (r) => reject(r?.message),
-			...opts,
-		});
+		frappe
+			.call({
+				url: `/api/v2/${path}`,
+				type,
+				args,
+				api_version: "v2",
+				callback: (r) => resolve(r.data),
+				...opts,
+			})
+			.fail(reject);
 	});
 }
