@@ -259,7 +259,6 @@ class BaseNotificationsView {
 class NotificationsView extends BaseNotificationsView {
 	make() {
 		this.notifications_icon = this.parent.find(".notifications-icon");
-		frappe.ui.tooltip(this.notifications_icon, { text: __("Notifications"), delay: 600 });
 
 		this.setup_notification_listeners();
 
