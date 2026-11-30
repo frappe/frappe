@@ -3,9 +3,12 @@
 		<template #trigger>
 			<slot />
 		</template>
-		<div class="flex w-52 flex-col">
+		<!-- Capped to the space reka measures, so all colours stay reachable on a phone -->
+		<div
+			class="flex max-h-[calc(var(--reka-popover-content-available-height)-0.5rem)] w-52 flex-col"
+		>
 			<p
-				class="flex items-center gap-2 border-b border-outline-gray-2 px-3 py-2 text-base text-ink-gray-8"
+				class="flex shrink-0 items-center gap-2 border-b border-outline-gray-2 px-3 py-2 text-base text-ink-gray-8"
 			>
 				<span
 					class="size-2.5 shrink-0 rounded-full"
@@ -13,7 +16,7 @@
 				/>
 				<span class="min-w-0 truncate">{{ tag }}</span>
 			</p>
-			<div class="flex flex-col p-1">
+			<div class="flex min-h-0 flex-col overflow-y-auto p-1">
 				<!-- frappe-ui has no single-choice colour list; tabindex -1 keeps the
 				     popover's autofocus off the first row -->
 				<button
