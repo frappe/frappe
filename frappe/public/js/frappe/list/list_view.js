@@ -496,7 +496,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.make_new_doc();
 				}
 			};
-			const options = this.get_create_options(primary_action);
+			const options = this.get_create_options();
 			const create_button = this.page.set_primary_action(
 				// CSS swaps to the short label below the md breakpoint, so the
 				// button stays right when the window is resized
@@ -548,28 +548,26 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	// The other ways this DocType can be created, offered on the Add button's chevron.
 	// Without one, the Add button stays a plain button.
-	get_create_options(primary_action) {
-		const create = [
-			{
-				label: __("Add manually"),
-				icon: "plus",
-				description: __("Fill in a blank form"),
-				onclick: primary_action,
-			},
-		];
+	get_create_options() {
+		const groups = [];
 		if (this.meta.enable_upload_first_workflow) {
-			create.push({
-				label: __("Upload"),
-				icon: "upload",
-				description: __("Create from PDFs or images"),
-				onclick: () =>
-					frappe.require("upload_first.bundle.js", () =>
-						frappe.ui.form.upload_first(this.doctype)
-					),
+			groups.push({
+				group: __("Create"),
+				hide_label: true,
+				options: [
+					{
+						label: __("Upload"),
+						icon: "upload",
+						description: __("Create from PDFs or images"),
+						onclick: () =>
+							frappe.require("upload_first.bundle.js", () =>
+								frappe.ui.form.upload_first(this.doctype)
+							),
+					},
+				],
 			});
 		}
 
-		const groups = [{ group: __("Create"), hide_label: true, options: create }];
 		if (frappe.model.can_import(this.doctype, null, this.meta)) {
 			groups.push({
 				group: __("Import"),
@@ -585,7 +583,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			});
 		}
 
-		if (create.length > 1 || groups.length > 1) return groups;
+		if (groups.length) return groups;
 	}
 
 	make_new_doc() {
