@@ -985,7 +985,7 @@ class TestLabelSheet(IntegrationTestCase):
 					}
 				),
 			}
-		).insert(ignore_permissions=True)
+		).insert()
 
 	def print_labels(self, descriptions, **kwargs):
 		from frappe.utils.print_format import _download_multi_pdf
@@ -1002,7 +1002,7 @@ class TestLabelSheet(IntegrationTestCase):
 			frappe.as_json(names),
 			format=label_format.name,
 			no_letterhead=True,
-			options=frappe.as_json({"page-size": "A4"}),
+			options=frappe.as_json({"page-size": "Letter"}),
 			**kwargs,
 		)
 		return PdfReader(io.BytesIO(frappe.local.response.filecontent))
@@ -1023,7 +1023,7 @@ class TestLabelSheet(IntegrationTestCase):
 	def test_sheet_takes_the_page_size_choice(self):
 		reader = self.print_labels(["Oak"], label_columns=3, label_rows=1)
 
-		self.assertAlmostEqual(float(reader.pages[0].mediabox.width), 210 * 72 / 25.4, places=1)
+		self.assertAlmostEqual(float(reader.pages[0].mediabox.width), 216 * 72 / 25.4, places=1)
 
 	def test_labels_beyond_the_limit_are_refused(self):
 		from frappe.utils.print_format import LabelSheetError
