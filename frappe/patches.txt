@@ -1,4 +1,5 @@
 [pre_model_sync]
+frappe.patches.v16_0.sync_mcp_access_role
 frappe.patches.v16_0.rename_slack_webhook_url
 frappe.patches.v16_0.enable_setup_complete #01-07-2025 re-run-patch
 frappe.patches.v15_0.remove_implicit_primary_key
