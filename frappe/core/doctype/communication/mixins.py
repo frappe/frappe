@@ -9,20 +9,7 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 )
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.email.doctype.email_account.email_account import EmailAccount
-<<<<<<< HEAD
-from frappe.utils import get_formatted_email, get_url, parse_addr
-=======
-from frappe.utils import (
-	cstr,
-	escape_html,
-	get_email_address,
-	get_email_addresses,
-	get_formatted_email,
-	get_url,
-	get_url_to_form,
-	parse_addr,
-)
->>>>>>> ca67509 (fix(email): send copies of incoming email as a notification from the Email Account)
+from frappe.utils import escape_html, get_formatted_email, get_url, get_url_to_form, parse_addr
 
 
 class CommunicationEmailMixin:
@@ -313,20 +300,7 @@ class CommunicationEmailMixin:
 			print_format=print_format, print_html=print_html, print_language=print_language
 		)
 		incoming_email_account = self.get_incoming_email_account()
-<<<<<<< HEAD
-		return {
-=======
-
-		reply_to = None
-
-		# If this is a reply to an existing email, set reply_to as the sender of the reply
-		if self.in_reply_to and not is_inbound_mail_communcation:
-			reply_to = self.get_mail_sender_with_displayname()
-		elif incoming_email_account:
-			reply_to = incoming_email_account.email_id
-
 		input_dict = {
->>>>>>> ca67509 (fix(email): send copies of incoming email as a notification from the Email Account)
 			"recipients": recipients,
 			"cc": cc,
 			"bcc": bcc,
