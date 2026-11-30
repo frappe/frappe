@@ -1,4 +1,5 @@
 import datetime
+import json
 import re
 import warnings
 from functools import lru_cache
@@ -48,6 +49,19 @@ IS_SET_EMPTY_VALUES: dict[str, int | str | None] = {
 	"Date": None,
 	"Datetime": None,
 }
+
+
+class EscapedLikeCriterion(Criterion):
+	def __init__(self, criterion: Criterion):
+		super().__init__()
+		self.criterion = criterion
+
+	def nodes_(self):
+		yield self
+		yield from self.criterion.nodes_()
+
+	def get_sql(self, **kwargs: Any) -> str:
+		return f"{self.criterion.get_sql(**kwargs)} ESCAPE '!'"
 
 
 def _apply_date_field_filter_conversion(value, operator: str, doctype: str, field):
@@ -625,13 +639,35 @@ class Engine:
 		if isinstance(value, Document):
 			frappe.throw(_("Document cannot be used as a filter value"))
 		_operator = operator
+		escape_like = False
+
+		if (
+			isinstance(field, str)
+			and field in ("_assign", "_liked_by")
+			and _operator.casefold() in ("in", "not in")
+			and _value
+		):
+			values = _value.split(",") if isinstance(_value, str) else _value
+			if members := [v for v in values if v]:
+				member_operator = "=" if _operator.casefold() == "in" else "!="
+				criteria = [
+					self._build_criterion_for_simple_filter(field, v, member_operator, doctype)
+					for v in members
+				]
+				if empty_members := [v for v in values if not v]:
+					criteria.append(
+						self._build_criterion_for_simple_filter(field, empty_members, _operator, doctype)
+					)
+				return Criterion.any(criteria) if member_operator == "=" else Criterion.all(criteria)
 
 		# _assign and _liked_by store a JSON array of user ids, so `=`/`!=` never match a
 		# single member; treat them as `like`/`not like` against the serialized value.
 		if isinstance(field, str) and field in ("_assign", "_liked_by") and _operator in ("=", "!="):
 			_operator = "like" if _operator == "=" else "not like"
 			if isinstance(_value, str) and _value:
-				_value = f"%{_value}%"
+				member = json.dumps(_value).replace("!", "!!").replace("%", "!%").replace("_", "!_")
+				_value = f"%{member}%"
+				escape_like = True
 
 		if _operator.lower() in ("timespan", "previous", "next"):
 			from frappe.model.db_query import get_date_range
@@ -764,7 +800,8 @@ class Engine:
 
 				_field = functions.IfNull(_field, ValueWrapper(fallback_value))
 
-			return operator_fn(_field, _value)
+			criterion = operator_fn(_field, _value)
+			return EscapedLikeCriterion(criterion) if escape_like else criterion
 
 	def _parse_nested_filters(self, nested_list: list | tuple) -> "Criterion | None":
 		"""Parses a nested filter list like [cond1, 'and', cond2, 'or', cond3, ...] into a pypika Criterion."""
