@@ -559,17 +559,22 @@ def save_layer(
 
 	# ignore_permissions: a user arranging their own sidebar does not need write access to this
 	# doctype. Only their own layer is touched, and the arrangement is re-filtered by permissions
-	# on every boot whatever is stored here.
+	# on every boot whatever is stored here. The savepoint lets the refusal below, and a caller that
+	# catches it, still query: Postgres aborts the transaction on a failed statement.
+	savepoint = "save_sidebar_layer"
+	frappe.db.savepoint(savepoint)
 	try:
 		doc.save(ignore_permissions=True)
 	except (frappe.UniqueValidationError, frappe.DuplicateEntryError):
 		# Another first save of this layer landed first (`on_doctype_update`).
+		frappe.db.rollback(save_point=savepoint)
 		frappe.clear_last_message()
 		frappe.throw(
 			_("Someone saved this sidebar after you opened it. Reload it and make your change again."),
 			frappe.TimestampMismatchError,
 			title=_("Sidebar Changed"),
 		)
+	frappe.db.release_savepoint(savepoint)
 
 	return module_payload()
 
