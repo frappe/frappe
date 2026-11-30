@@ -366,7 +366,7 @@ function close_grid_and_dialog() {
 		cur_dialog &&
 		!cur_dialog.no_cancel_flag &&
 		!cur_dialog.static &&
-		cur_dialog.modal?.dismissible !== false
+		cur_dialog.modal?.dismissible === true
 	) {
 		cur_dialog.cancel();
 		return false;
