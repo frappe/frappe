@@ -15,6 +15,8 @@ from frappe.desk.doctype.custom_sidebar.arrangement import (
 	resolve_rows,
 )
 from frappe.desk.doctype.sidebar.sidebar import is_linked, item_key, validate_item_route
+from frappe.desk.doctype.sidebar_item.sidebar_item import item_type_columns, set_item_columns
+from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import offered_item_types
 from frappe.desk.doctype.workspace.workspace import (
 	check_layer_keeps_its_owner,
 	check_workspace_manager,
@@ -43,6 +45,10 @@ class CustomSidebar(Document):
 		user: DF.Link | None
 	# end: auto-generated types
 
+	def before_validate(self):
+		previous = self.get_doc_before_save()
+		set_item_columns(self.sidebar_items, previous.sidebar_items if previous else ())
+
 	def validate(self):
 		check_layer_keeps_its_owner(self)
 		self.validate_target()
@@ -50,6 +56,7 @@ class CustomSidebar(Document):
 		self.validate_item_routes()
 		self.drop_private_workspaces()
 		self.anchor_the_items()
+		self.validate_added_item_types()
 
 	def validate_target(self):
 		"""Check what the layer arranges in the model rather than in the endpoints, since
@@ -117,7 +124,7 @@ class CustomSidebar(Document):
 		the layers are for. So is a page with no owner at all: `get_workspaces` shows one to
 		everybody, so it is a shared page in all but the column, and a layer may hold it.
 		"""
-		named = {row.link_to for row in self.sidebar_items if row.link_type == "Workspace" and row.link_to}
+		named = {row.link_to for row in self.sidebar_items if row.item_type == "Workspace" and row.link_to}
 		if not named:
 			return
 
@@ -137,7 +144,7 @@ class CustomSidebar(Document):
 				[
 					row
 					for row in self.sidebar_items
-					if not (row.link_type == "Workspace" and row.link_to in private)
+					if not (row.item_type == "Workspace" and row.link_to in private)
 				],
 			)
 
@@ -152,15 +159,60 @@ class CustomSidebar(Document):
 
 		A linked row's stored key is blanked here. Its columns are its identity, and a rename
 		rewrites them for base and delta together, so a key stored beside them would survive the
-		rename still naming the old target.
+		rename still naming the old target. The exception is a reference to an item its app gave
+		that fixed key: that key is the item's identity (`item_key`), so the reference keeps it.
+		Any other key would make the row name nothing. An added row names itself by its columns,
+		so it never takes another item's key.
 		"""
 		self.set(
 			"sidebar_items",
 			[row for row in self.sidebar_items if row.added or is_linked(row) or row.key],
 		)
+		keyed = [row for row in self.sidebar_items if row.key and "|" not in row.key]
+		fixed = self.fixed_keys() if keyed else set()
 		for row in self.sidebar_items:
-			if is_linked(row):
+			if not row.key:
+				continue
+			if is_linked(row) and (row.added or row.key not in fixed):
 				row.key = None
+			elif row.added and row.key in fixed:
+				# An added section is its own item, never a shipped one.
+				row.key = None
+
+	def fixed_keys(self) -> set[str]:
+		"""The fixed keys the sidebars this layer arranges give their rows."""
+		sidebars = (
+			[self.sidebar]
+			if self.sidebar
+			else frappe.get_all("Sidebar", {"module": self.module, "not_a_desk_shell": 0}, pluck="name")
+		)
+		return set(
+			frappe.get_all(
+				"Sidebar Item",
+				filters={"parenttype": "Sidebar", "parent": ["in", sidebars or [""]], "key": ["is", "set"]},
+				pluck="key",
+			)
+		)
+
+	def validate_added_item_types(self):
+		"""Refuse an added row of a type this sidebar does not offer (`offered_item_types`), the
+		rule every Add menu shows. Rows the layer added before are left alone, so a layer an app
+		has since narrowed still saves."""
+		before = self.get_doc_before_save()
+		already = {item_key(row) for row in before.sidebar_items if row.added} if before else set()
+		new = [row for row in self.sidebar_items if row.added and item_key(row) not in already]
+		if not new:
+			return
+
+		offered = offered_item_types(self.sidebar, self.module)
+		for row in new:
+			if row.item_type not in offered:
+				frappe.throw(
+					_("{0} items cannot be added to this sidebar.").format(
+						frappe.bold(row.item_type or _("Untyped"))
+					),
+					title=_("Item Type Not Allowed"),
+				)
 
 	def _validate_links(self):
 		"""Skip link validation, because a row names a document rather than referencing it.
@@ -397,6 +449,8 @@ def get_sidebar_layer(layer: str = "user", sidebar: str | None = None, module: s
 		"items": arrangement_of(address, user),
 		"below": arrangement_of(address, user, include_own=False),
 		"modified": address.stamp(user),
+		# What its Add menu offers: the rule a save enforces (`offered_item_types`).
+		"item_types": offered_item_types(address.sidebar, address.module),
 	}
 	if user:
 		state["site_modified"] = address.stamp(None)
@@ -610,14 +664,20 @@ def add_user_sidebar_item(module: str, user: str, item: dict) -> None:
 	the row lands at the end of the sidebar and nothing else in it moves
 	(`frappe/desk/layers.py`).
 
-	An item already present is skipped, so the caller does not have to check.
+	An item already present is skipped, so the caller does not have to check, and so is an item of
+	a kind this sidebar does not take (`offered_item_types`).
 	"""
 	for doc in SidebarAddress.of(module=module).layers_for_an_addition(user):
 		append_once(doc, item, ignore_permissions=False)
 
 
 def append_once(doc, item: dict, ignore_permissions: bool) -> None:
-	"""Append `item` to a layer as an added row, unless the layer already holds it."""
+	"""Append `item` to a layer as an added row, unless the layer already holds it or its sidebar
+	does not take items of that kind (`offered_item_types`): the system adding a row for a new page
+	follows the rule a person's save does, rather than failing the page's own save."""
+	if item_type_columns(item)[0] not in offered_item_types(doc.sidebar, doc.module):
+		return
+
 	if any(item_key(row) == item_key(item) for row in doc.sidebar_items):
 		return
 
@@ -641,8 +701,13 @@ def release_sidebar_layers(sidebar) -> None:
 	the deleted sidebar's layers are dropped instead.
 	"""
 	lock_layer_writes()
-	last = sidebar.module and not frappe.db.exists(
-		"Sidebar", {"module": sidebar.module, "name": ["!=", sidebar.name]}
+	# A sidebar drawn outside desk was never the module's, so its layers go with it.
+	last = (
+		sidebar.module
+		and not sidebar.not_a_desk_shell
+		and not frappe.db.exists(
+			"Sidebar", {"module": sidebar.module, "name": ["!=", sidebar.name], "not_a_desk_shell": 0}
+		)
 	)
 	address = SidebarAddress(sidebar.module, sidebar.module, None) if last else None
 	for layer in frappe.get_all("Custom Sidebar", filters={"sidebar": sidebar.name}, fields=["name", "user"]):
@@ -679,7 +744,7 @@ def layers_holding(
 		.distinct()
 		.where(
 			(item.parenttype == "Custom Sidebar")
-			& (item.link_type == "Workspace")
+			& (item.item_type == "Workspace")
 			& (item.link_to == link_to)
 		)
 	)
@@ -757,7 +822,7 @@ def remove_workspace_rows(link_to: str, owner: str | None = None) -> None:
 		"Sidebar Item",
 		{
 			"parenttype": "Custom Sidebar",
-			"link_type": "Workspace",
+			"item_type": "Workspace",
 			"link_to": link_to,
 			"parent": ["in", names],
 		},
@@ -846,7 +911,7 @@ def relabel_workspace_rows(link_to: str, label: str) -> None:
 		"Sidebar Item",
 		{
 			"parenttype": "Custom Sidebar",
-			"link_type": "Workspace",
+			"item_type": "Workspace",
 			"link_to": link_to,
 			"added": 1,
 			"parent": ["in", [layer.name for layer in layers]],
@@ -868,7 +933,7 @@ def add_site_sidebar_item(module: str, item: dict) -> None:
 	This is not `save_site_sidebar`, which replaces the whole arrangement. That is right when a
 	user has just arranged it and wrong when one row is added, because it would drop every
 	preference the site had recorded. An item already present is skipped, so the caller does not
-	have to check.
+	have to check, and so is an item of a kind this sidebar does not take.
 	"""
 	# ignore_permissions: creating the workspace is what earned this row, and the arrangement is
 	# re-filtered by permissions on every boot whatever is stored here.
