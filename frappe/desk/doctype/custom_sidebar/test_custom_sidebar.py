@@ -371,7 +371,9 @@ class TestIdentityIsMadeOfRealColumns(CustomizationTestCase):
 			save_sidebar_customization(module, json.dumps([{"key": target["key"], "hidden": 1}]))
 
 			row = get_customization(module, USER).sidebar_items[0]
-			self.assertEqual((row.link_type, row.link_to), ("Report", report.name))
+			self.assertEqual(
+				(row.item_type, row.link_doctype, row.link_to), ("Report", "Report", report.name)
+			)
 			self.assertFalse(row.key, "a linked row stores no id beside its columns")
 
 	def test_hiding_an_item_does_not_stop_anyone_deleting_it(self):

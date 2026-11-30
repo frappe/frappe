@@ -907,14 +907,16 @@ def add_to_sidebar(workspace):
 	#
 	# The computed branch is still the common one, and it needs no link: `get_module_contents`
 	# reads public workspaces, so a workspace appears in a computed base on its own.
-	shells = frappe.get_all("Sidebar", filters={"module": workspace.module}, pluck="name")
+	shells = frappe.get_all(
+		"Sidebar", filters={"module": workspace.module, "not_a_desk_shell": 0}, pluck="name"
+	)
 	if not shells:
 		return
 
 	# Already listed by a shipped sidebar, in any of the module's shells.
 	for shell in shells:
 		sidebar = frappe.get_cached_doc("Sidebar", shell)
-		if any(item.link_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
+		if any(item.item_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
 			return
 
 	add_site_sidebar_item(
