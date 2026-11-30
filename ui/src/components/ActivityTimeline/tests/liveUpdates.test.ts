@@ -11,9 +11,10 @@ vi.mock("../../../socket", () => ({
   }),
   subscribeToDoc: () => () => {},
 }));
+// no DOM here; stripHtml's real entity decoding is covered in stripHtml.test.ts
 vi.mock("../utils", () => ({
   getAssignee: () => undefined,
-  stripHtml: (html: string) => html,
+  stripHtml: (html: string) => html.replaceAll("&amp;", "&"),
 }));
 
 const { createLiveUpdates } = await import("../liveUpdates");
@@ -114,6 +115,14 @@ describe("live tag rows", () => {
       data: { action: "removed", tag: "VIP", color: "Red" },
     });
     expect(t.refresh).not.toHaveBeenCalled();
+  });
+
+  it("decode a sanitized tag name", () => {
+    const t = tagTicket([
+      { type: "tag_log", key: "tag_log:1", data: { tag: "R&D", color: "Blue" } } as Activity,
+    ]);
+    t.send("2", "R&amp;D");
+    expect(t.resource.data[1]).toMatchObject({ data: { tag: "R&D", color: "Blue" } });
   });
 
   it("refetch when the colour is unknown", () => {

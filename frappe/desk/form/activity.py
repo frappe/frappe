@@ -292,6 +292,9 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 	for c in comment_log_data.attachment_logs:
 		out.append(attachment_log_activity(c, get_author_info(c.owner, user_info)))
 
+	# Comment content is sanitized on insert, so "R&D" is stored as "R&amp;D"
+	for c in comment_log_data.tag_logs:
+		c.content = unescape_html(c.content)
 	tag_colors = dict(
 		frappe.get_all(
 			"Tag",

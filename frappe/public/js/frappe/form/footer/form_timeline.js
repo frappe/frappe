@@ -7,23 +7,6 @@ import {
 	get_user_message,
 } from "./version_timeline_content_builder";
 
-// Tag colour name to Desk's `.indicator` dot class; Desk has no teal dot, so it borrows cyan.
-const TAG_INDICATOR_COLORS = {
-	Gray: "gray",
-	Black: "darkgrey",
-	Blue: "blue",
-	Green: "green",
-	Red: "red",
-	Pink: "pink",
-	Orange: "orange",
-	Amber: "amber",
-	Yellow: "yellow",
-	Cyan: "cyan",
-	Teal: "cyan",
-	Violet: "violet",
-	Purple: "purple",
-};
-
 class FormTimeline extends BaseTimeline {
 	make() {
 		super.make();
@@ -478,15 +461,24 @@ class FormTimeline extends BaseTimeline {
 
 	get_tag_timeline_contents() {
 		const tag_logs = this.doc_info.tag_logs || [];
-		this.load_tag_colors(tag_logs.map((log) => log.content));
+		// the shared colour cache, as the sidebar chips use; redraw once it first loads
+		if (tag_logs.length && !this.tag_colors_requested) {
+			this.tag_colors_requested = true;
+			frappe.tags.load_colors().then(() => this.refresh());
+		}
 
 		return tag_logs.map((tag_log) => {
 			const user_link = get_user_link(tag_log.owner);
-			const color = TAG_INDICATOR_COLORS[this.tag_colors?.[tag_log.content]];
-			const name = frappe.utils.escape_html(tag_log.content);
-			const tag = color
-				? `<span class="indicator align-middle ${color}"></span><b>${name}</b>`
-				: `<b>${name}</b>`;
+			// Comment content is stored sanitized ("R&amp;D"); the badge escapes it again
+			const name = frappe.utils.unescape_html(tag_log.content);
+			// max-width lets a long name truncate inside the row instead of overflowing it
+			const style = `${frappe.tags.color_style(name)} max-width: 100%;`;
+			const tag = frappe.ui.badge.html({
+				label: name,
+				title: name,
+				css_class: "align-middle",
+				attrs: { style },
+			});
 			const content =
 				tag_log.comment_type === "Tag Removed"
 					? get_user_message(
@@ -501,24 +493,6 @@ class FormTimeline extends BaseTimeline {
 					  );
 			return { icon: "tag", icon_size: "sm", creation: tag_log.creation, content };
 		});
-	}
-
-	// docinfo rows carry only the tag name; fetch missing colours once, then redraw
-	load_tag_colors(tags) {
-		this.tag_colors ??= {};
-		const missing = [...new Set(tags)].filter((tag) => !(tag in this.tag_colors));
-		if (!missing.length) return;
-		missing.forEach((tag) => (this.tag_colors[tag] = null));
-		frappe.db
-			.get_list("Tag", {
-				filters: { name: ["in", missing] },
-				fields: ["name", "color"],
-				limit: missing.length,
-			})
-			.then((rows) => {
-				rows.forEach((row) => (this.tag_colors[row.name] = row.color));
-				if (rows.some((row) => row.color)) this.refresh();
-			});
 	}
 
 	get_milestone_timeline_contents() {
