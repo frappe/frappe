@@ -538,8 +538,9 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	value = _(key.name if as_dict else key[0])
-	return (cstr(value).casefold().startswith(query.casefold()) is not True, value)
+	name = cstr(key.name if as_dict else key[0])
+	value = _(name)
+	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
 
 
 def filter_translated(values, txt: str, as_dict: bool) -> list:
@@ -548,8 +549,9 @@ def filter_translated(values, txt: str, as_dict: bool) -> list:
 		result
 		for result in values
 		if any(
-			re.search(f"{re.escape(txt)}.*", _(cstr(value)) or "", re.IGNORECASE)
+			re.search(f"{re.escape(txt)}.*", text, re.IGNORECASE)
 			for value in (result.values() if as_dict else result)
+			for text in (cstr(value), _(cstr(value)))
 		)
 	]
 
