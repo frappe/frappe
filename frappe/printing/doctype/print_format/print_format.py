@@ -53,6 +53,7 @@ class PrintFormat(Document):
 
 		absolute_value: DF.Check
 		align_labels_right: DF.Check
+		attach_pdf_on_submit: DF.Check
 		classic_format_data: DF.Code | None
 		converted_from: DF.Data | None
 		css: DF.Code | None
@@ -186,6 +187,24 @@ class PrintFormat(Document):
 		self.validate_conditions()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
+		self.validate_attach_pdf_on_submit()
+
+	def validate_attach_pdf_on_submit(self):
+		if not self.attach_pdf_on_submit or self.disabled:
+			return
+
+		label = frappe.bold(self.meta.get_translated_label("attach_pdf_on_submit"))
+		if self.print_format_for == "Report" or self.raw_printing or self.print_format_type == "JS":
+			message = _("Clear {0}. Report, raw printing and JS formats have no PDF to attach.").format(label)
+		elif not frappe.get_meta(self.doc_type).is_submittable:
+			message = _("Clear {0}. {1} cannot be submitted.").format(label, frappe.bold(_(self.doc_type)))
+		elif self.roles:
+			message = _(
+				"Clear {0} or remove the roles. Anyone who can read the document could open the attached PDF."
+			).format(label)
+		else:
+			return
+		frappe.throw(message, title=_("PDF cannot be attached on submit"))
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:

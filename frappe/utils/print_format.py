@@ -2,12 +2,15 @@ import http
 import os
 import tempfile
 import uuid
+from functools import partial
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
+from frappe.cache_manager import get_doctype_map
 from frappe.core.doctype.access_log.access_log import make_access_log
+from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 from frappe.desk.link_title import get_report_link_titles
 from frappe.desk.query_report import (
 	add_total_row,
@@ -477,8 +480,6 @@ def attach_pdf(
 	settings: str | None = None,
 ) -> dict:
 	"""Attach the printed PDF to the document as a private file, rewriting the one this method attached earlier for the same format."""
-	from frappe.core.doctype.file.utils import get_safe_file_name
-
 	doc = frappe.get_doc(doctype, name)
 	validate_print_permission(doc)
 	doc.check_permission("write")
@@ -498,7 +499,7 @@ def attach_pdf(
 			settings=settings,
 		)
 
-	file_name = get_safe_file_name(f"{doc.name} - {format_name}.pdf")
+	file_name = _get_printed_pdf_name(doc, format_name)
 	previous = frappe.get_all(
 		"File",
 		filters={
@@ -521,21 +522,154 @@ def attach_pdf(
 		file.save()
 	else:
 		_create_printed_pdf_folder()
-		file = frappe.get_doc(
-			{
-				"doctype": "File",
-				"file_name": file_name,
-				"content": pdf_file,
-				"attached_to_doctype": doc.doctype,
-				"attached_to_name": doc.name,
-				"folder": PRINTED_PDF_FOLDER,
-				"is_private": 1,
-			}
-		).insert()
-		if file.file_name != file_name:
-			file.db_set("file_name", file_name)
+		file = _insert_printed_pdf(doc, file_name, pdf_file, folder=PRINTED_PDF_FOLDER)
 
 	return {"file_name": file.file_name, "file_url": file.file_url, "kept_previous": kept_previous}
+
+
+def _get_printed_pdf_name(doc: Document, format_name: str) -> str:
+	from frappe.core.doctype.file.utils import get_safe_file_name
+
+	return get_safe_file_name(f"{doc.name} - {format_name}.pdf")
+
+
+def _insert_printed_pdf(
+	doc: Document,
+	file_name: str,
+	content: bytes,
+	folder: str | None = None,
+	ignore_permissions: bool = False,
+) -> Document:
+	file = frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": file_name,
+			"content": content,
+			"attached_to_doctype": doc.doctype,
+			"attached_to_name": doc.name,
+			"folder": folder,
+			"is_private": 1,
+		}
+	).insert(ignore_permissions=ignore_permissions)
+	if file.file_name != file_name:
+		file.db_set("file_name", file_name)
+	return file
+
+
+def attach_pdf_on_submit(doc: Document, method: str | None = None):
+	flags = frappe.local.flags
+	if flags.in_import or flags.in_patch or flags.in_install or flags.in_migrate:
+		return
+	for print_format in _get_formats_to_attach(doc.doctype):
+		frappe.db.after_commit.add(
+			partial(
+				_enqueue_submitted_pdf,
+				doc.doctype,
+				doc.name,
+				print_format,
+				frappe.session.user,
+				job_id=f"attach_pdf_on_submit::{doc.doctype}::{doc.name}::{doc.creation}::{print_format}",
+			)
+		)
+
+
+def _get_formats_to_attach(doctype: str) -> list[str]:
+	# the column is missing between a deploy and its migrate
+	if not frappe.get_meta("Print Format").has_field("attach_pdf_on_submit"):
+		return []
+	formats = get_doctype_map(
+		"Print Format",
+		doctype,
+		filters={"doc_type": doctype, "attach_pdf_on_submit": 1, "disabled": 0},
+	)
+	return [row.name for row in formats]
+
+
+def _enqueue_submitted_pdf(doctype: str, name: str | int, print_format: str, submitted_by: str, job_id: str):
+	try:
+		frappe.enqueue(
+			_attach_submitted_pdf,
+			queue="long",
+			job_id=job_id,
+			deduplicate=True,
+			doctype=doctype,
+			name=name,
+			print_format=print_format,
+			submitted_by=submitted_by,
+		)
+	except frappe.QueueOverloaded:
+		# the document is already submitted, so this must not reach the user
+		frappe.clear_last_message()
+		raise
+
+
+def _attach_submitted_pdf(doctype: str, name: str | int, print_format: str, submitted_by: str):
+	try:
+		doc = frappe.get_doc(doctype, name)
+	except frappe.DoesNotExistError:
+		frappe.log_error(
+			title="PDF not attached on submit",
+			message=f"{doctype} {name} was renamed or deleted before its PDF was attached.",
+		)
+		return
+	if not doc.docstatus.is_submitted():
+		return
+	if print_format not in _get_formats_to_attach(doctype):
+		_report_unattached_pdf(
+			doctype,
+			name,
+			print_format,
+			submitted_by,
+			message=f"{print_format} was renamed, deleted, disabled or no longer attaches its PDF on submit.",
+		)
+		return
+
+	session_user = frappe.session.user
+	frappe.set_user(submitted_by)  # nosemgrep: frappe-setuser
+	try:
+		content = _print_submitted_pdf(doc, print_format)
+		_insert_printed_pdf(doc, _get_printed_pdf_name(doc, print_format), content, ignore_permissions=True)
+	except (frappe.QueryDeadlockError, frappe.QueryTimeoutError, frappe.RetryBackgroundJobError):
+		raise
+	except Exception:
+		frappe.db.rollback()
+		_report_unattached_pdf(doctype, name, print_format, submitted_by)
+	finally:
+		frappe.set_user(session_user)  # nosemgrep: frappe-setuser
+
+
+def _print_submitted_pdf(doc: Document, print_format: str) -> bytes:
+	from frappe.translate import get_user_lang
+
+	language = get_document_print_language(doc.doctype, doc.name, print_format) or get_user_lang()
+	frappe.local.flags.ignore_print_permissions = True
+	try:
+		with print_language(language):
+			return frappe.get_print(doc.doctype, doc.name, print_format, doc=doc, as_pdf=True)
+	finally:
+		frappe.local.flags.ignore_print_permissions = False
+
+
+def _report_unattached_pdf(
+	doctype: str, name: str | int, print_format: str, submitted_by: str, message: str | None = None
+):
+	frappe.log_error(
+		title="PDF not attached on submit",
+		message=message,
+		reference_doctype=doctype,
+		reference_name=name,
+	)
+	enqueue_create_notification(
+		[submitted_by],
+		{
+			"type": "Alert",
+			"document_type": doctype,
+			"document_name": name,
+			"subject": _("The PDF of {0} {1} could not be attached with {2}").format(
+				_(doctype), frappe.bold(str(name)), frappe.bold(print_format)
+			),
+		},
+	)
 
 
 def _attachments_are_protected(doc: Document) -> bool:
