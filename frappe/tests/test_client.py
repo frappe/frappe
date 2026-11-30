@@ -381,6 +381,42 @@ class TestClient(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "updated")
 		todo.delete()
 
+	def test_a_save_keeps_the_rows_of_other_documents(self):
+		from frappe.client import insert, save, set_value
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.core.doctype.user_permission.test_user_permission import create_user
+
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1, "if_owner": 1}],
+		).insert()
+		self.addCleanup(parent.delete, force=True)
+		user = create_user("test_client_child_rows@example.com", "_Test Role")
+		other = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "other"}]}).insert()
+		row = {"name": other.items[0].name, "some_fieldname": "sent"}
+
+		with self.set_user(user.name):
+			doc = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "own"}]}).insert()
+			sent = doc.as_dict()
+			save(sent | {"items": [*sent["items"], row]})
+			set_value(parent.name, doc.name, "items", [row])
+			insert(
+				{
+					"doctype": child,
+					"parenttype": parent.name,
+					"parent": doc.name,
+					"parentfield": "items",
+					**row,
+				}
+			)
+
+		self.assertEqual(
+			frappe.db.get_value(child, row["name"], ["parent", "some_fieldname"]), (other.name, "other")
+		)
+		doc.reload()
+		self.assertEqual([d.some_fieldname for d in doc.items], ["sent", "sent"])
+
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value
 
