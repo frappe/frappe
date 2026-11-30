@@ -11,6 +11,7 @@
   "repeat_header_footer",
   "print_generated_pdf",
   "pdf_generator",
+  "tagged_pdf",
   "max_bulk_print_docs",
   "max_concurrent_bulk_exports",
   "column_break_4",
@@ -206,13 +207,20 @@
    "fieldtype": "Int",
    "label": "Max Concurrent Bulk Exports Per User",
    "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Adds headings, tables and reading order for screen readers to PDFs made with chrome. Headers and footers may be left out. Files get larger, and PDFs combined from several prints are not tagged.",
+   "fieldname": "tagged_pdf",
+   "fieldtype": "Check",
+   "label": "Tagged PDF"
   }
  ],
  "icon": "fa fa-cog",
- "index_web_pages_for_search": 1,
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-10-25 12:17:11.871169",
+ "modified": "2026-11-30 20:07:17.939930",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Settings",

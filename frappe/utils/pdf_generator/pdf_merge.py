@@ -50,10 +50,12 @@ class PDFTransformer:
 
 		if footer:
 			footer_height = footer.pages[0].mediabox.top
+			self.mark_as_artifacts(footer.pages, "/Type /Pagination /Subtype /Footer", body)
 			body_transform = footer_height
 
 		if header:
 			header_height = header.pages[0].mediabox.top
+			self.mark_as_artifacts(header.pages, "/Type /Pagination /Subtype /Header", body)
 			header_transform = body_height + footer_height
 
 		# full page height: the body was rendered on a page shortened by the
@@ -141,6 +143,16 @@ class PDFTransformer:
 						destination.zoom,
 					]
 				)
+
+	@staticmethod
+	def mark_as_artifacts(pages, properties, body):
+		"""Screen readers skip artifacts. Does nothing unless `body`, which `pages` get merged into, is tagged."""
+		if "/MarkInfo" not in body.root_object:
+			return
+		for page in pages:
+			content = page.get_contents()
+			content.set_data(f"/Artifact <<{properties}>> BDC\n".encode() + content.get_data() + b"\nEMC")
+			page.replace_contents(content)
 
 	def _transform(self, page, page_top, ty):
 		from pypdf.generic import FloatObject
