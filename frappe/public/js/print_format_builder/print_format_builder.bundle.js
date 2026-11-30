@@ -77,7 +77,7 @@ class PrintFormatBuilder {
 			(value) => {
 				// the icon is the only affordance, so its tooltip carries the state
 				const label = value ? __("Hide Preview") : __("Show Preview");
-				$preview_btn.data("es-tooltip").set_text(label);
+				$preview_btn.attr("aria-label", label).data("es-tooltip").set_text(label);
 			}
 		);
 	}
