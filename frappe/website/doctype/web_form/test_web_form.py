@@ -8,7 +8,7 @@ from frappe.core.doctype.user.test_user import test_user
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, set_request
+from frappe.utils import add_to_date, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	accept,
 	delete,
@@ -366,6 +366,33 @@ class TestWebForm(IntegrationTestCase):
 		# delete_multiple with a native list of docnames
 		delete_multiple("manage-events", [event_name])
 		self.assertFalse(frappe.db.exists("Event", event_name))
+
+	def test_anonymous_form_attaches_users_private_file(self):
+		web_form = self.make_temp_web_form(
+			doc_type="Contact",
+			login_required=0,
+			anonymous=1,
+			web_form_fields=[
+				{"fieldname": "first_name", "fieldtype": "Data", "label": "First Name"},
+				{"fieldname": "image", "fieldtype": "Attach Image", "label": "Image"},
+			],
+		)
+
+		frappe.set_user("test@example.com")
+		file = frappe.get_doc(
+			doctype="File", file_name="restricted.png", content="restricted", is_private=1
+		).insert(ignore_permissions=True)
+
+		doc = accept(
+			web_form=web_form.name,
+			data={"doctype": "Contact", "first_name": "_Test Contact", "image": file.file_url},
+		)
+
+		file.reload()
+		self.assertEqual(
+			(file.attached_to_doctype, file.attached_to_name, file.attached_to_field, file.owner),
+			("Contact", doc.name, "image", "Guest"),
+		)
 
 	def test_edit(self):
 		self.test_accept()
@@ -1649,7 +1676,10 @@ class TestWebForm(IntegrationTestCase):
 		frappe.clear_document_cache("Web Form", "manage-events")
 
 	def create_website_user(self, email):
-		if not frappe.db.exists("User", email):
+		if user := get_user_by_email(email):
+			return user
+
+		return (
 			frappe.get_doc(
 				{
 					"doctype": "User",
@@ -1657,9 +1687,10 @@ class TestWebForm(IntegrationTestCase):
 					"first_name": "Web Form Key Holder",
 					"user_type": "Website User",
 				}
-			).insert(ignore_permissions=True)
-
-		return email
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
 
 	def create_web_form_request(
 		self, web_form_values=None, doc_values=None, expires_on=None, reference_docname=None

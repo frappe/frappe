@@ -98,7 +98,7 @@ class Database:
 	MAX_COLUMN_LENGTH = 64
 
 	OPTIONAL_COLUMNS = ("_user_tags", "_comments", "_assign", "_liked_by")
-	DEFAULT_SHORTCUTS = ("_Login", "__user", "_Full Name", "Today", "__today", "now", "Now")
+	DEFAULT_SHORTCUTS = ("_Login", "__user", "user_fullname", "_Full Name", "Today", "__today", "now", "Now")
 	STANDARD_VARCHAR_COLUMNS = ("name", "owner", "modified_by")
 	DEFAULT_COLUMNS = ("name", "creation", "modified", "modified_by", "owner", "docstatus", "idx")
 	CHILD_TABLE_COLUMNS = ("parent", "parenttype", "parentfield")

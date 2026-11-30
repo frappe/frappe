@@ -13,6 +13,7 @@ VARCHAR_CAST_PATTERN = re.compile(r"varchar\(([\d]+)\)")
 CONFIGURABLE_DECIMAL_TYPES = ("Currency", "Float", "Percent")
 DEFAULT_DECIMAL_LENGTH = 21
 DEFAULT_DECIMAL_PRECISION = 9
+MAX_DECIMAL_LENGTH = 65
 
 
 class InvalidColumnName(frappe.ValidationError):
@@ -175,6 +176,14 @@ class DBTable:
 		# TODO: figure out a way to get key data
 		for c in frappe.db.get_table_columns_description(self.table_name):
 			self.current_columns[c.name.lower()] = c
+
+	def columns_to_fill_nulls(self):
+		return [
+			col
+			for col in {*self.change_nullability, *self.change_type}
+			if (col.not_nullable or col.fieldtype in NOT_NULL_TYPES)
+			and not self.current_columns.get(col.fieldname.lower(), {}).get("not_nullable")
+		]
 
 	def alter(self):
 		pass

@@ -24,3 +24,6 @@ export {
   UpdateKey,
   fieldErrorKey,
 } from "./types";
+
+// The box a side panel or form row draws its control in: hover and focus looks.
+export { default as FieldBox } from "./FieldBox.vue";

@@ -14,7 +14,7 @@ from frappe.automation_engine.actions.base import (
 	render_context,
 	render_value,
 )
-from frappe.utils import cint, flt, validate_email_address
+from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 
 NUMERIC_FIELDTYPES = ("Int", "Float", "Currency", "Percent")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
@@ -367,7 +367,7 @@ class AssignToUser(AutomationAction):
 				"description": render_value(params.get("description"), doc, context) or doc.doctype,
 			}
 		)
-		return _("Assigned to {0}").format(", ".join(users))
+		return _("Assigned to {0}").format(", ".join(get_user_display_id(user) for user in users))
 
 
 class CallWebhook(AutomationAction):
@@ -567,13 +567,18 @@ def _guard_url(url: str):
 
 def _send_guarded_request(method, url, headers, payload, timeout):
 	"""Follow redirects by hand so every hop is guarded; requests would only check the first."""
-	import requests
+	from requests.adapters import Retry
+
+	from frappe.utils.safe_exec import get_safe_request_session
 
 	body = frappe.as_json(payload) if payload else None
 	headers = {"Content-Type": "application/json", **(headers or {})} if body else dict(headers or {})
+	session = get_safe_request_session()
+	for adapter in session.adapters.values():
+		adapter.max_retries = Retry(total=0, read=False)
 	for _hop in range(MAX_REDIRECTS + 1):
 		_guard_url(url)
-		response = requests.request(
+		response = session.request(
 			method=method, url=url, data=body, headers=headers, timeout=timeout, allow_redirects=False
 		)
 		location = response.headers.get("Location") if response.is_redirect else None

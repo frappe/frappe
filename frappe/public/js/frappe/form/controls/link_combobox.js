@@ -482,9 +482,9 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		const key = cache_key(open_args);
 		if (no_stamp.has(key)) return Promise.resolve(null);
 		// plain request so errors don't show dialogs
-		const call = (method, body) =>
-			fetch(`/api/method/${method}`, {
-				method: "POST",
+		const call = (path, body) =>
+			fetch(`/api/v2/${path}`, {
+				method: "QUERY",
 				headers: {
 					"Content-Type": "application/json",
 					Accept: "application/json",
@@ -496,16 +496,16 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 					if (!res.ok) throw new Error(res.statusText);
 					return res.json();
 				})
-				.then((r) => r.message);
+				.then((r) => r.data);
 		const stamp_filters_value = stamp_filters(filters);
+		const dt = encodeURIComponent(doctype);
 		// count shows deletes, max modified shows edits and inserts
 		return Promise.all([
-			call("frappe.client.get_count", { doctype, filters: stamp_filters_value }),
-			call("frappe.client.get_list", {
-				doctype,
+			call(`doctype/${dt}/count`, { filters: stamp_filters_value }),
+			call(`document/${dt}`, {
 				filters: stamp_filters_value,
 				fields: [{ MAX: "modified", as: "m" }],
-				limit_page_length: 1,
+				limit: 1,
 			}),
 		])
 			.then(([n, rows]) => {
