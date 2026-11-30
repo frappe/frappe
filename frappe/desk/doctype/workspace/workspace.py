@@ -2,11 +2,11 @@
 # License: MIT. See LICENSE
 
 from collections import defaultdict
-from json import loads
+from json import dumps, loads
 
 import frappe
 from frappe import _
-from frappe.desk.desktop import save_new_widget
+from frappe.desk.desktop import get_items_hidden_from_user, restore_hidden_blocks, save_new_widget
 from frappe.desk.utils import validate_route_conflict
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
@@ -214,6 +214,17 @@ class Workspace(Document):
 		for idx, card in enumerate(config):
 			links = loads(card.get("links"))
 
+			# the edit dialog only lists the links this user may see: keep the others
+			sent = {(link.get("link_type"), link.get("link_to")) for link in links}
+			hidden_links = [
+				link
+				for link in (self.flags.hidden_card_links or {}).get(card.get("label"), [])
+				if (link.get("link_type"), link.get("link_to")) not in sent
+			]
+			if hidden_links:
+				links = links + hidden_links
+				card["link_count"] = len(links)
+
 			# remove duplicate before adding
 			for idx, link in enumerate(self.links):
 				if link.get("label") == card.get("label") and link.get("type") == "Card Break":
@@ -331,6 +342,11 @@ def save_page(title: str, public: str | int, new_widgets: str, blocks: str):
 		doc = frappe.get_doc("Workspace", pages[0])
 	else:
 		frappe.throw(_("Workspace not found"), frappe.DoesNotExistError)
+
+	# keep what the editor never received: items this user is not allowed to see
+	hidden = get_items_hidden_from_user(doc)
+	blocks = dumps(restore_hidden_blocks(loads(doc.content or "[]"), loads(blocks), hidden))
+	doc.flags.hidden_card_links = hidden.card_links
 
 	doc.content = blocks
 	doc.save(ignore_permissions=True)

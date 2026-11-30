@@ -155,6 +155,101 @@ class TestWorkspace(FrappeTestCase):
 	# 		self.assertEqual(len(cards), 1)
 
 
+class TestWorkspaceSaveKeepsHiddenItems(FrappeTestCase):
+	# no Test Module setUp: its deferred Module Def deletions break later tests
+	def test_save_page_keeps_items_hidden_from_the_saving_user(self):
+		"""Saving a workspace must not delete the items the saving user cannot see."""
+		import json
+
+		from frappe.desk.desktop import get_desktop_page
+		from frappe.desk.doctype.workspace.workspace import save_page
+
+		title = "Test Hidden Items"
+		blocks = [
+			{"id": "b1", "type": "shortcut", "data": {"shortcut_name": "Todos", "col": 3}},
+			{"id": "b2", "type": "shortcut", "data": {"shortcut_name": "Roles", "col": 3}},
+			{"id": "b3", "type": "card", "data": {"card_name": "Admin Card", "col": 4}},
+			{"id": "b4", "type": "card", "data": {"card_name": "Mixed Card", "col": 4}},
+			{"id": "b5", "type": "quick_list", "data": {"quick_list_name": "Role List", "col": 4}},
+		]
+		frappe.get_doc(
+			{
+				"doctype": "Workspace",
+				"label": title,
+				"title": title,
+				"public": 1,
+				"content": json.dumps(blocks),
+				"shortcuts": [
+					{"label": "Todos", "type": "DocType", "link_to": "ToDo"},
+					{"label": "Roles", "type": "DocType", "link_to": "Role"},
+				],
+				"quick_lists": [{"label": "Role List", "document_type": "Role"}],
+				"links": [
+					{"type": "Card Break", "label": "Admin Card", "link_count": 1},
+					{"type": "Link", "label": "Role", "link_type": "DocType", "link_to": "Role"},
+					{"type": "Card Break", "label": "Mixed Card", "link_count": 2},
+					{"type": "Link", "label": "ToDo", "link_type": "DocType", "link_to": "ToDo"},
+					{"type": "Link", "label": "Role", "link_type": "DocType", "link_to": "Role"},
+				],
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Workspace", title, force=True)
+
+		user = "test-workspace-hidden@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{"doctype": "User", "email": user, "first_name": "Hidden", "send_welcome_email": 0}
+			).insert()
+			self.addCleanup(frappe.delete_doc, "User", user, force=True)
+		frappe.get_doc("User", user).add_roles("Workspace Manager")
+
+		def stored():
+			doc = frappe.get_doc("Workspace", title)
+			return (
+				[s.link_to for s in doc.shortcuts],
+				[q.document_type for q in doc.quick_lists],
+				[(link.type, link.label) for link in doc.links],
+				[b["id"] for b in json.loads(doc.content)],
+			)
+
+		before = stored()
+
+		with self.set_user(user):
+			self.assertFalse(frappe.has_permission("Role", "read"))
+			page = get_desktop_page(json.dumps({"name": title, "title": title, "public": 1}))
+			sent = {
+				"shortcut": {s["name"] for s in page["shortcuts"]["items"]},
+				"card": {c["name"] for c in page["cards"]["items"]},
+				"quick_list": {q["name"] for q in page["quick_lists"]["items"]},
+			}
+			doc = frappe.get_doc("Workspace", title)
+			labels = {
+				"shortcut": {s.label for s in doc.shortcuts if s.name in sent["shortcut"]},
+				"card": {c.label for c in doc.links if c.name in sent["card"]},
+				"quick_list": {q.label for q in doc.quick_lists if q.name in sent["quick_list"]},
+			}
+			self.assertEqual(labels, {"shortcut": {"Todos"}, "card": {"Mixed Card"}, "quick_list": set()})
+
+			# what the editor saves: only the blocks it could render, one of them resized
+			editor_blocks = [b for b in blocks if b["data"][b["type"] + "_name"] in labels[b["type"]]]
+			editor_blocks[0] = {**editor_blocks[0], "data": {**editor_blocks[0]["data"], "col": 6}}
+			save_page(title, 1, json.dumps({}), json.dumps(editor_blocks))
+			self.assertEqual(stored(), before)
+
+			# re-saving the Mixed Card edit dialog, which only lists ToDo
+			mixed = next(c for c in page["cards"]["items"] if c["name"] in sent["card"])
+			card = {"label": "Mixed Card", "link_count": 1, "links": json.dumps(mixed["links"], default=str)}
+			save_page(title, 1, json.dumps({"card": [card]}), json.dumps(editor_blocks))
+			links = stored()[2]
+			self.assertEqual(
+				links[links.index(("Card Break", "Mixed Card")) + 1 :], [("Link", "ToDo"), ("Link", "Role")]
+			)
+
+			# a visible item the user deletes is still deleted
+			save_page(title, 1, json.dumps({}), json.dumps(editor_blocks[1:]))
+			self.assertEqual(stored()[0], ["Role"])
+
+
 def create_module(module_name):
 	module = frappe.get_doc({"doctype": "Module Def", "module_name": module_name, "app_name": "frappe"})
 	module.insert(ignore_if_duplicate=True)

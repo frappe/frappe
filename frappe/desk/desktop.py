@@ -553,6 +553,95 @@ def get_custom_report_list(module):
 	]
 
 
+WIDGET_TABLES = {
+	"shortcut": "shortcuts",
+	"chart": "charts",
+	"quick_list": "quick_lists",
+	"number_card": "number_cards",
+	"custom_block": "custom_blocks",
+}
+
+
+def get_items_hidden_from_user(doc):
+	"""Return what `doc` stores but `get_desktop_page` does not send to the current user.
+
+	The desk only receives the widgets and card links the user may see (permissions,
+	country, active domains, onboarding roles), and the workspace editor can only save
+	back what it received. Without this, saving a workspace deletes every item the
+	saving user cannot see, for every user.
+
+	Returns `{"blocks": {block_type: {name, ...}}, "card_links": {card_label: [link, ...]}}`.
+	`blocks` holds the content-block names whose widget is wholly hidden; `card_links`
+	holds the hidden links of cards that are otherwise visible.
+	"""
+	hidden = _dict(blocks=_dict(), card_links=_dict())
+	try:
+		workspace = Workspace({"name": doc.name, "title": doc.title, "public": doc.public})
+		workspace.build_workspace()
+	except (frappe.PermissionError, DoesNotExistError):
+		frappe.clear_last_message()
+		return hidden
+
+	def hidden_labels(rows, visible_items):
+		# compare row names, not labels: the labels sent to the desk are translated
+		visible = {item.get("name") for item in visible_items}
+		shown = {row.label for row in rows if row.name in visible}
+		return {row.label for row in rows if row.name not in visible} - shown
+
+	for block_type, table in WIDGET_TABLES.items():
+		hidden.blocks[block_type] = hidden_labels(doc.get(table), getattr(workspace, table)["items"])
+
+	visible_cards = {card.get("name"): card for card in workspace.cards["items"]}
+	card_breaks = [row for row in doc.links if row.type == "Card Break"]
+	hidden.blocks["card"] = hidden_labels(card_breaks, visible_cards.values())
+
+	card_label, shown_links = None, None
+	for row in doc.links:
+		if row.type == "Card Break":
+			card = visible_cards.get(row.name)
+			card_label = row.label
+			shown_links = {link.get("name") for link in card.get("links", [])} if card else None
+		elif shown_links is not None and row.name not in shown_links:
+			hidden.card_links.setdefault(card_label, []).append(row.as_dict())
+
+	shown_onboardings = {item.get("label") for item in workspace.onboardings["items"]}
+	hidden.blocks["onboarding"] = {
+		name
+		for name in (getattr(workspace, "onboarding_list", None) or [])
+		if _(name) not in shown_onboardings
+	}
+	return hidden
+
+
+def restore_hidden_blocks(saved_blocks, new_blocks, hidden):
+	"""Put back the content blocks of items the saving user could not see.
+
+	`saved_blocks` is the stored content, `new_blocks` what the editor sent. A block is
+	restored only when its item is in `hidden` and the editor did not send it; it goes
+	right after the nearest block that preceded it in the stored content.
+	"""
+
+	def key(block):
+		block_type = block.get("type")
+		return block_type, (block.get("data") or {}).get(f"{block_type}_name")
+
+	result = list(new_blocks)
+	sent_by_id = {block["id"]: block for block in result if block.get("id")}
+	present = {key(block) for block in result}
+	anchor = None
+	for block in saved_blocks:
+		if block.get("id") in sent_by_id:
+			anchor = sent_by_id[block["id"]]
+			continue
+		block_type, name = key(block)
+		if name and name in hidden.blocks.get(block_type, ()) and (block_type, name) not in present:
+			index = 0 if anchor is None else next(i for i, b in enumerate(result) if b is anchor) + 1
+			result.insert(index, block)
+			present.add((block_type, name))
+			anchor = block
+	return result
+
+
 def save_new_widget(doc, page, blocks, new_widgets):
 	if loads(new_widgets):
 		widgets = _dict(loads(new_widgets))
