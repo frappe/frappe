@@ -25,8 +25,16 @@ function passes_depends_on(expression, doc, parent) {
 	return Array.isArray(value) ? value.length > 0 : Boolean(value);
 }
 
-// An HTML field without options is filled by a form script, which never runs here.
-const is_script_filled_html = (df) => df.fieldtype === "HTML" && !df.options;
+const HTML_MEDIA_SELECTOR = "img, svg, hr, video, audio, iframe, canvas, object, embed";
+
+// An HTML field whose options show nothing, such as an empty placeholder <div>, is filled by a
+// form script, which never runs here.
+function is_script_filled_html(df) {
+	if (df.fieldtype !== "HTML") return false;
+	if (!df.options) return true;
+	const body = new DOMParser().parseFromString(df.options, "text/html").body;
+	return !body.textContent.trim() && !body.querySelector(HTML_MEDIA_SELECTOR);
+}
 
 function read_only_status(control) {
 	if (cint(control.df.hidden) || cint(control.df.hidden_due_to_dependency)) return "None";
@@ -306,6 +314,7 @@ function skeleton_form(meta) {
 		tab.fields.some(
 			(df) =>
 				!["Section Break", "Column Break"].includes(df.fieldtype) &&
+				!cint(df.hidden) &&
 				!is_script_filled_html(df)
 		)
 	);
