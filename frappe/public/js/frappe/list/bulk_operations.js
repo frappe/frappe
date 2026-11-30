@@ -177,7 +177,7 @@ export default class BulkOperations {
 
 			let pdf_options;
 			if (args.page_size === "Custom") {
-				if (args.page_height === 0 || args.page_width === 0) {
+				if (!(args.page_height && args.page_width)) {
 					frappe.throw(__("Page height and width cannot be zero"));
 				}
 				pdf_options = JSON.stringify({
@@ -190,9 +190,6 @@ export default class BulkOperations {
 
 			let label_args = {};
 			if (args.label_sheet) {
-				if (args.page_size === "Custom" && !(args.page_height && args.page_width)) {
-					frappe.throw(__("Page height and width cannot be zero"));
-				}
 				label_args = {
 					label_columns: cint(args.label_columns),
 					label_rows: cint(args.label_rows),
