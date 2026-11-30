@@ -43,7 +43,9 @@ from frappe.tests.utils.test_capabilities import TestService, requires_test_serv
 from frappe.utils import (
 	add_days,
 	add_to_date,
+	extract_email_id,
 	get_email_addresses,
+	get_mail_sender,
 	get_url,
 	get_user_by_email,
 	get_user_display_id,
@@ -1113,6 +1115,15 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
 
+	def test_get_mail_sender(self):
+		self.assertIsNone(get_mail_sender("Administrator"))
+		self.assertIsNone(get_mail_sender("Guest"))
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
+			with self.set_user(user.name):
+				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
+
 	def test_users_cant_take_invalid_domain_emails(self):
 		toggle_test_mode(False)
 		self.addCleanup(toggle_test_mode, True)
@@ -1236,6 +1247,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
 
+		self.assertIsNone(get_user_by_email(None))
 		admin_email = frappe.db.get_value("User", "Administrator", "email")
 		self.assertIsNone(get_user_by_email(admin_email))
 		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
@@ -1246,6 +1258,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
 		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		self.assertIsNone(get_user_display_id(None))
 
 	def test_get_system_managers(self):
 		from frappe.email import get_system_managers as get_system_manager_emails

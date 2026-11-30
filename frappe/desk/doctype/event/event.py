@@ -192,9 +192,7 @@ class Event(Document):
 		communication.subject = self.subject
 		communication.content = self.description if self.description else self.subject
 		communication.communication_date = self.starts_on
-		communication.sender = (
-			self.owner if self.owner in frappe.STANDARD_USERS else get_email_address(self.owner)
-		)
+		communication.sender = None if self.owner == "Guest" else get_email_address(self.owner)
 		communication.sender_full_name = get_fullname(self.owner)
 		communication.reference_doctype = self.doctype
 		communication.reference_name = self.name
