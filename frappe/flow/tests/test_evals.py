@@ -14,7 +14,7 @@ from frappe.flow.daemon.client import DaemonClient
 from frappe.flow.evals import chat
 from frappe.flow.evals.case import Case, load_cases
 from frappe.flow.evals.play import play
-from frappe.flow.evals.report import compare, verdict
+from frappe.flow.evals.report import check_table, compare, run_table, verdict
 from frappe.flow.evals.site import LIST, PREFIX, Snapshot, _checksums, _tables, check_site, lock
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, row
 from frappe.query_builder.utils import db_type_is
@@ -87,6 +87,25 @@ class TestCases(IntegrationTestCase):
 		):
 			self.assertEqual(verdict(*args), word, args)
 
+	def test_a_run_table_groups_failures_and_prints_the_next_command(self):
+		def run(n, status, detail=None):
+			return {"case": "probe", "n": n, "status": status, "detail": detail, "usage": {"cost": 0.01}}
+
+		arms = {
+			"without": [run(1, "pass"), run(2, "fail", "no reply\nmore"), run(3, "fail", "no reply")],
+			"with": [run(1, "pass"), run(2, "pass"), run(3, "error", "RateLimitError: slow down")],
+		}
+		table = run_table(
+			arms, "Skill frappe/x", cost="$0.06 of $1.00", again="bench --site s flow-eval run frappe"
+		)
+		self.assertIn("| probe | ✓✗✗     | ✓✓!  | unclear |", table)
+		self.assertIn("| probe | without | 2    | no reply                         |", table)
+		self.assertIn("|       | with    | 1    | error: RateLimitError: slow down |", table)
+		self.assertIn("bench --site s flow-eval run frappe --only probe --runs 6 --label again", table)
+		self.assertIn("$0.06 of $1.00 · tokens a run (median): 0 without, 0 with", table)
+		many = run_table({"latest": [run(n, "pass") for n in range(1, 13)]}, "")
+		self.assertIn("| probe | 12/12 passed |", many)
+
 	def test_compare_reads_two_saved_runs(self):
 		root = Path(tempfile.mkdtemp())
 		for label, statuses in (("base", ("fail", "fail", "fail")), ("mine", ("pass", "pass", "pass"))):
@@ -105,10 +124,11 @@ class TestCases(IntegrationTestCase):
 				}
 				(root / label / f"probe-{n}.json").write_text(json.dumps(record))
 		table = compare(root, "base", "mine")
-		self.assertIn("base: openai/gpt-6-luna · frappe base", table)
-		self.assertIn("probe                 0/3        3/3        better", table)
-		self.assertIn("tokens per run        120        120", table)
-		self.assertIn("fail  probe                 base #3  no reply", table)
+		self.assertIn("base against mine · Luna · 1 case\nbase: frappe base\nmine: frappe mine", table)
+		self.assertIn("| probe | ✗✗✗  | ✓✓✓  | better |", table)
+		self.assertIn("1 better · 0 unclear · 0 same · 0 worse · passed 0 of 3 base, 3 of 3 mine", table)
+		self.assertIn("| probe | base | 3    | no reply      |", table)
+		self.assertIn("$0.030 base · $0.030 mine · tokens a run (median): 120 base, 120 mine", table)
 		self.assertNotIn("warning", table)
 		self.assertRaisesRegex(click.ClickException, "Saved: base, mine", compare, root, "base", "other")
 
@@ -239,8 +259,8 @@ class TestCheck(SnapshotCase):
 		step = ("read_records", {"doctype": "Error Log"})
 		result = play(case(path=[step]))
 		self.assertEqual(result["status"], "fail")
-		self.assertIn("error: ", result["steps"][0]["detail"])
-		self.assertIn("permission", result["steps"][0]["detail"].lower())
+		self.assertEqual(result["steps"][0]["expected"], "no error")
+		self.assertIn("permission", result["steps"][0]["got"].lower())
 		self.snapshot.restore()
 		result = play(case(path=[(*step, "ermission")]))
 		self.assertEqual(
@@ -268,11 +288,16 @@ class TestCheck(SnapshotCase):
 		self.assertEqual([s["word"] for s in result["steps"]], ["ok", "ok"], result)
 		self.snapshot.restore()
 		result = play(case(path=[("read_records", {"doctype": "ToDo"}, lambda result: False)]))
-		self.assertIn("expect returned false for", result["steps"][0]["detail"])
+		self.assertEqual(result["steps"][0]["expected"], "the step's expect function to return true")
 		self.snapshot.restore()
 		result = play(case(path=[("read_records", "ToDo")]))
 		self.assertEqual(result["status"], "error", result)
-		self.assertIn("is not (tool, args)", result["steps"][0]["detail"])
+		self.assertIn("is not (tool, args)", result["steps"][0]["got"])
+		table = check_table([result])
+		self.assertIn("| probe | ! error | step 1 of 1 raised an error |", table)
+		self.assertIn(
+			"probe, step 1: read_records\n  got       ValueError: step 1 is not (tool, args)", table
+		)
 
 
 def failed(seq, run_id, message="hi"):

@@ -52,7 +52,7 @@ def check(run):
 - `ASK`: what the user types.
 - `USER`: who asks. A normal user, never Administrator: every tool call runs with their permissions.
 - `setup()`: makes the records the case needs, as Administrator, on a site just put back. It must make `USER`, with the role Flow User. What it returns is `run.setup`. Make the records the way the app makes them, with the fields its own lists filter on: a ToDo without `allocated_to` is on no one's list.
-- `check(run)`: passes by returning, fails with an `AssertionError`, whose message the table shows. It may read `frappe.db`. `run.reply` is the last message, `run.tool_calls` the calls in order (`.name`, `.args`, `.result`), `run.called(name, **args)` whether a call was made with those top-level arguments, `run.usage` the tokens and cost.
+- `check(run)`: passes by returning, fails with an `AssertionError`, whose message the table of failures shows (its first line; the run file has all of it). It may read `frappe.db`. `run.reply` is the last message, `run.tool_calls` the calls in order (`.name`, `.args`, `.result`), `run.called(name, **args)` whether a call was made with those top-level arguments, `run.usage` the tokens and cost.
 - `PATH` (optional): the tool calls a right agent would make, for `flow-eval check`. Each step is `(tool, args)` or `(tool, args, expect)`. `expect` is a string the result must contain, or a function of the result text. A step with an `expect` passes when it holds, even if the tool refused, so `("call_api", {"method": "raven.api.raven_message.send_message", "args": {…}}, "Join this thread")` says "this is refused, and the refusal names the next step". `PATH` may be a function of what `setup()` returned. A step cannot use an earlier step's result: make the record in `setup()`, return it, and write `PATH` as a function of it.
 - A file whose name starts with `_` can hold helpers: the `evals/` folder is on `sys.path`, so a case can `from _people import make_users`.
 
@@ -71,12 +71,16 @@ A step names one of the Assistant's tools (`frappe/flow/tools/builtins.py`) with
 
 ```
 $ bench --site trial.evals.localhost flow-eval check frappe
-case                  step                                        result                        bytes
-my_todos              1 read_records ToDo                         ok                               75
-1 of 1 cases pass. Largest result: 75 bytes. A result over 51,200 bytes is cut before the model sees it.
++----------+--------+--------+
+| case     | result | steps  |
++----------+--------+--------+
+| my_todos | ✓ pass | 1 step |
++----------+--------+--------+
+
+1 of 1 cases pass
 ```
 
-Each step runs through Flow's own tool callback as `USER`, exactly as a model's call would, and the table shows what the model would be given: a refusal, missing rows, an error that names no next step, a result too large. It exits 1 when a case fails. `check(run)` is never called here, since there is no reply: a pass means the `PATH` worked, not that the case would pass with a model.
+Each step runs through Flow's own tool callback as `USER`, exactly as a model's call would. The table has a row a case; under it, each failing step says what it expected and what the model would be given: a refusal, missing rows, an error that names no next step. A result over half the size at which Flow cuts it (51,200 bytes) gets a line of its own. `-v` lists every step with the size of its result. It exits 1 when a case fails. `check(run)` is never called here, since there is no reply: a pass means the `PATH` worked, not that the case would pass with a model.
 
 ## Run with a model
 
@@ -94,7 +98,7 @@ cost                  $0.002          $0.001          (total, as Flow recorded i
 saved in sites/trial.evals.localhost/private/flow-evals/latest.without and sites/trial.evals.localhost/private/flow-evals/latest.with
 ```
 
-Each case's `ASK` goes through Flow's chat API as `USER`, with tool calls approved, 3 times (`--runs`). With `--skill`, every case runs with that skill off and on, saved as `<label>.without` and `<label>.with`. A case that has nothing to do with the skill, as here, should come out `same`.
+Each case's `ASK` goes through Flow's chat API as `USER`, with tool calls approved, 3 times (`--runs`). With `--skill`, every case runs with that skill off and on, saved as `<label>.without` and `<label>.with`. Each run is a mark, in run order: `✓` passed, `✗` failed, `!` an error (plain `p`, `f` and `e` where the terminal cannot show them); past 10 runs the cell shows counts. A second table groups the failures by case, arm and reason. When a case is `unclear`, the command to run it again 6 times is printed whole. A case that has nothing to do with the skill, as here, should come out `same`.
 
 How a case is called:
 
@@ -103,7 +107,7 @@ How a case is called:
 | `better` | the second arm passed more, and a one-sided Fisher exact test on the two pass counts gives p ≤ 0.05: at 3 runs only 0/3 against 3/3, at 6 runs 0/6 against 4/6 or 1/6 against 5/6 |
 | `worse` | the same the other way round |
 | `same` | both arms passed every run, or both failed every run |
-| `unclear` | anything else, or a run ended in an `error` (the provider's or the case's own code); the table names the cases to run again with `--runs 6` |
+| `unclear` | anything else, or a run ended in an `error` (the provider's or the case's own code); the output prints the command that runs them again 6 times |
 
 A run that times out (`--timeout`, 300 s), hits the iteration limit or is denied is a `fail`. Each run is saved as JSON in `sites/<site>/private/flow-evals/<label>/`, with the reply, the tool calls and their results, the usage, a hash of the prompt and each app's commit; `prompt.txt` holds the system prompt of the label's first run; `prompt_hash` tells you whether later runs were given the same one.
 
@@ -130,15 +134,18 @@ The cases are untracked files in `apps/raven/evals/`, so they stay put when the 
 ```
 $ bench --site trial.evals.localhost flow-eval run frappe --max-cost 0.10
 $ bench --site trial.evals.localhost flow-eval compare latest latest.with
-latest: openai/openai/gpt-6-luna · frappe c5ab20fcc0 · raven e2ae015c
-latest.with: openai/openai/gpt-6-luna · frappe c5ab20fcc0 · raven e2ae015c
+latest against latest.with · GPT-6 Luna · 1 case
+latest: frappe c5ab20fcc0 · raven e2ae015c
+latest.with: frappe c5ab20fcc0 · raven e2ae015c
 
-case                  latest       latest.with  change
-my_todos              3/3          3/3          same
-total                 3/3          3/3          0 better · 1 same · 0 unclear · 0 worse
++----------+--------+-------------+--------+
+| case     | latest | latest.with | change |
++----------+--------+-------------+--------+
+| my_todos | ✓✓✓    | ✓✓✓         | same   |
++----------+--------+-------------+--------+
+0 better · 0 unclear · 1 same · 0 worse · passed 3 of 3 latest, 3 of 3 latest.with
 
-tokens per run        14,990       20,865       (median, input + output)
-cost                  $0.001       $0.001       (total, as Flow recorded it)
+$0.001 latest · $0.001 latest.with · tokens a run (median): 14,990 latest, 20,865 latest.with
 ```
 
 ## Limits

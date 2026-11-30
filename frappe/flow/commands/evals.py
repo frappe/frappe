@@ -20,8 +20,9 @@ def flow_eval():
 @flow_eval.command("check")
 @click.argument("app")
 @only_option
+@click.option("-v", "--verbose", is_flag=True, help="Every step as a row, with the size of its result.")
 @pass_context
-def check(context, app, only):
+def check(context, app, only, verbose):
 	"""Play each case's PATH through Flow's tools as its user. Calls no model."""
 	from frappe.flow.assistant import ASSISTANT_AGENT_NAME
 	from frappe.flow.evals.play import play
@@ -37,7 +38,7 @@ def check(context, app, only):
 			for case in cases:
 				snapshot.restore()
 				results.append(play(case))
-	click.echo(check_table(results))
+	click.echo(check_table(results, verbose))
 	if any(r["status"] in ("fail", "error") for r in results):
 		raise SystemExit(1)
 
@@ -59,10 +60,11 @@ def check(context, app, only):
 def run(context, app, label, **opts):
 	"""Send each case's ask through Flow's chat as its user, on the site's model. Costs model calls."""
 	from frappe.flow.evals.chat import Stop, preflight, run_all
-	from frappe.flow.evals.report import LABEL, run_table
+	from frappe.flow.evals.report import LABEL, run_table, spent
 
 	if not LABEL.match(label):
 		raise click.ClickException("--label may hold letters, digits, - and _ only.")
+	asked = opts["skill"]
 	if skill := opts["skill"]:
 		skill = opts["skill"] = skill if "/" in skill else f"{app}/{skill}"
 	with _evals(context, app, opts.pop("only")) as (cases, snapshot):
@@ -70,13 +72,12 @@ def run(context, app, label, **opts):
 			names = ", ".join(frappe.get_all("Flow Skill", {"app": app}, pluck="name")) or "none"
 			raise click.ClickException(f"No Flow Skill {skill}. Skills of {app}: {names}.")
 		opts["model"] = preflight(opts["model"])
-		model_id = frappe.db.get_value("Flow Model", opts["model"], "model_id")
 		root = _root()
 		arms = (
 			[(root / f"{label}.without", 0), (root / f"{label}.with", 1)] if skill else [(root / label, None)]
 		)
 		click.echo(
-			f"{len(cases) * opts['runs'] * len(arms)} runs on {model_id}, stops at ${opts['max_cost']:.2f}"
+			f"Running {len(cases) * opts['runs'] * len(arms)} chats one after another; stops at ${opts['max_cost']:.2f}."
 		)
 		stopped = None
 		with snapshot:
@@ -85,12 +86,22 @@ def run(context, app, label, **opts):
 			except Stop as stop:
 				stopped, records = stop, stop.records
 	commits = records[0]["commits"] if records else {}
-	header = f"flow-eval run {app}{f' --skill {skill}' if skill else ''}    {opts['runs']} runs a case · {model_id}"
-	header += "".join(f" · {a} {commits.get(a, '?')}" for a in dict.fromkeys((app, "frappe")))
-	by_arm = {folder.name: [r for r in records if r["label"] == folder.name] for folder, _ in arms}
-	click.echo(run_table(by_arm, header, advice=True, max_cost=opts["max_cost"]))
+	site, n = get_site(context), len(cases)
+	header = f"Skill {skill}" if skill else f"App {app}"
+	header += f" · {opts['model']} · " + " · ".join(
+		f"{a} {commits.get(a, '?')}" for a in dict.fromkeys((app, "frappe"))
+	)
+	header += f" · {n} case{'s' * (n != 1)}, {opts['runs']} run{'s' * (opts['runs'] != 1)} each"
+	by_arm = {f.name.removeprefix(f"{label}."): [r for r in records if r["label"] == f.name] for f, _ in arms}
+	again = f"bench --site {site} flow-eval run {app}" + f" --skill {asked}" * bool(skill)
 	click.echo(
-		"saved in " + " and ".join(f"sites/{get_site(context)}/private/flow-evals/{n}" for n in by_arm)
+		run_table(
+			by_arm,
+			header,
+			cost=f"${spent(records):.3f} of ${opts['max_cost']:.2f}",
+			saved=f"saved in sites/{site}/private/flow-evals/{label}{'.*' if skill else ''}",
+			again="" if stopped else again,
+		)
 	)
 	if stopped:
 		click.echo(f"Stopped: {stopped}")

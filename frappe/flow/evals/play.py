@@ -10,10 +10,11 @@ from frappe.flow.evals.case import Case, as_user, last_line, run_setup
 
 
 def play(case: Case) -> dict[str, Any]:
-	"""The steps of one case's PATH, each {step, ok, word, bytes, detail}; a failed step ends it."""
+	"""The steps of one case's PATH, each {n, tool, target, word, bytes, expected, got}; a failed
+	step ends it."""
 	from frappe.flow.daemon.callback import tool_callback
 
-	result = {"case": case.name, "status": "pass", "steps": [], "detail": None}
+	result = {"case": case.name, "status": "pass", "steps": [], "total": 0, "detail": None}
 	if case.path is None:
 		return {**result, "status": "no PATH"}
 	try:
@@ -22,6 +23,7 @@ def play(case: Case) -> dict[str, Any]:
 		session = _session(case)
 	except Exception as exc:
 		return {**result, "status": "error", "detail": last_line(exc)}
+	result["total"] = len(steps)
 	for n, step in enumerate(steps, 1):
 		tool, args, expect = str(step), {}, ()
 		try:
@@ -31,17 +33,18 @@ def play(case: Case) -> dict[str, Any]:
 			out = tool_callback(session, tool, args)
 			frappe.db.commit()  # as the web request that runs a model's tool call does; nosemgrep: frappe-manual-commit
 			content = out.get("content") or ""
-			ok, why = _judge(expect[0] if expect else None, content, out.get("is_error"))
+			ok, expected = _judge(expect[0] if expect else None, content, out.get("is_error"))
+			got = content
 		except Exception as exc:
 			frappe.db.rollback()
-			out, content, ok, why = {}, "", None, last_line(exc)
+			out, content, ok, expected, got = {}, "", None, None, last_line(exc)
 		word = "error" if ok is None else "fail" if not ok else "ok"
 		if ok and out.get("is_error"):
 			word = "ok (refused, as expected)"
 		if ok and _over_cap(content):
 			word = "ok, over the cap"
-		step = {"step": f"{n} {tool} {_target(args)}", "word": word, "bytes": len(content.encode())}
-		result["steps"].append({**step, "detail": why})
+		step = {"n": n, "tool": tool, "target": _target(args), "word": word, "bytes": len(content.encode())}
+		result["steps"].append({**step, "expected": expected, "got": got[:1000]})
 		if not ok:
 			result["status"] = "error" if ok is None else "fail"
 			break
@@ -61,13 +64,13 @@ def _session(case: Case) -> str:
 	return doc.name
 
 
-def _judge(expect: Any, content: str, is_error: bool) -> tuple[bool, str | None]:
-	shown = " ".join(content[:300].split())
+def _judge(expect: Any, content: str, is_error: bool) -> tuple[bool, str]:
+	"""Whether the result is what the step expects, and what it expects, in words."""
 	if expect is None:
-		return (True, None) if not is_error else (False, f"error: {shown}")
+		return not is_error, "no error"
 	if callable(expect):
-		return (True, None) if expect(content) else (False, f"expect returned false for: {shown}")
-	return (True, None) if expect in content else (False, f'expected "{expect}" in: {shown}')
+		return bool(expect(content)), "the step's expect function to return true"
+	return expect in content, f'"{expect}" in the result'
 
 
 def _over_cap(content: str) -> bool:
@@ -79,6 +82,4 @@ def _over_cap(content: str) -> bool:
 def _target(call_args: dict) -> str:
 	if not isinstance(call_args, dict):
 		return ""
-	if method := call_args.get("method"):
-		return str(method).rsplit(".", 1)[-1]
-	return str(call_args.get("doctype") or "")
+	return str(call_args.get("method") or call_args.get("doctype") or "")
