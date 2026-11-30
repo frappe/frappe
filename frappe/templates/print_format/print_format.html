@@ -47,7 +47,7 @@
 	{#- HTML preview: render layout.header once at the top of the body -#}
 	{%- if not for_chrome and layout.header -%}
 	{%- if layout.header is string -%}
-	<div class="document-header-content">{{ frappe.render_template(layout.header, {'doc': doc, 'copy_label': frappe.utils.escape_html(doc.flags.copy_label or '')}) }}</div>
+	<div class="document-header-content">{{ frappe.render_template(layout.header, {'doc': doc, 'copy_label': doc.flags.copy_label or ''}) }}</div>
 	{%- elif layout.header.columns -%}
 	{{ macros.render_zone(layout.header, doc, 'document-header-content') }}
 	{%- endif -%}
@@ -162,7 +162,7 @@
 	{#- HTML preview: layout.footer and the letterhead footer once, pinned to the page bottom -#}
 	{%- set preview_footer -%}
 	{%- if layout.footer is string -%}
-	<div class="document-footer-content">{{ frappe.render_template(layout.footer, {'doc': doc, 'copy_label': frappe.utils.escape_html(doc.flags.copy_label or '')}) }}</div>
+	<div class="document-footer-content">{{ frappe.render_template(layout.footer, {'doc': doc, 'copy_label': doc.flags.copy_label or ''}) }}</div>
 	{%- elif layout.footer and layout.footer.columns -%}
 	{{ macros.render_zone(layout.footer, doc, 'document-footer-content') }}
 	{%- endif -%}

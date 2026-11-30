@@ -2,7 +2,7 @@
 	{%- if df.fieldtype=="Table" -%}
 		{{ render_table(df, doc) }}
 	{%- elif df.fieldtype=="HTML" and df.options -%}
-		<div>{{ frappe.render_template(df.options, {"doc": doc, "copy_label": frappe.utils.escape_html(doc.flags and doc.flags.copy_label or '')}) or "" }}</div>
+		<div>{{ frappe.render_template(df.options, {"doc": doc, "copy_label": doc.flags and doc.flags.copy_label or ''}) or "" }}</div>
 	{%- elif df.fieldtype in ("Text", "Code", "Long Text") -%}
 		{{ render_text_field(df, doc) }}
 	{%- elif df.fieldtype in ("Image", "Attach Image")
@@ -162,7 +162,7 @@ data-fieldname="{{ df.fieldname }}" data-fieldtype="{{ df.fieldtype }}"
 		<img src="{{ doc[df.fieldname]|e }}" class="img-responsive"
 			{%- if df.print_width %} style="width: {{ get_width(df) }};"{% endif %}>
 	{% elif df.fieldtype=="HTML" %}
-		{{ frappe.render_template(df.options, {"doc":doc, "copy_label": frappe.utils.escape_html((parent_doc or doc).flags and (parent_doc or doc).flags.copy_label or '')}) }}
+		{{ frappe.render_template(df.options, {"doc":doc, "copy_label": (parent_doc or doc).flags and (parent_doc or doc).flags.copy_label or ''}) }}
 	{% elif df.fieldtype=="Currency" %}
 		{{ doc.get_formatted(df.fieldname, parent_doc or doc, translated=df.translatable) }}
 	{% elif df.options == "Email" and df.fieldtype in ("Data", "Small Text") and doc[df.fieldname] %}
@@ -202,7 +202,7 @@ data-fieldname="{{ df.fieldname }}" data-fieldtype="{{ df.fieldtype }}"
 		<div class="letter-head">{{ letter_head }}</div>
 	{% endif %}
 	{% if print_heading_template %}
-		{{ frappe.render_template(print_heading_template, {"doc":doc, "copy_label": frappe.utils.escape_html(doc.flags and doc.flags.copy_label or '')}) }}
+		{{ frappe.render_template(print_heading_template, {"doc":doc, "copy_label": doc.flags and doc.flags.copy_label or ''}) }}
 	{% else %}
 	<div class="print-heading">
 		<h2>

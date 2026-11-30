@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.printing.fieldtypes import CONTENT_FIELDTYPES
 from frappe.printing.layout import iter_fields, iter_layout_columns, iter_zones, zone_repeats, zone_show_on
-from frappe.utils.data import cint, cstr, escape_html, flt
+from frappe.utils.data import cint, cstr, flt
 from frappe.utils.jinja_globals import is_rtl
 
 ZONE_PAGE_CLASSES = {
@@ -36,7 +36,6 @@ def render_jinja_template(
 	# The caller must hold the "print" permission on the document before reaching this line.
 	try:
 		context = {
-			"copy_label": "",
 			**global_variables_context(global_variables, doc),
 			"doc": doc,
 			"get_qr_code": get_qr_code,
@@ -62,11 +61,8 @@ def global_variables_context(template: str | None, doc) -> dict:
 		frappe.throw(_("Illegal template"))
 	try:
 		with safe_render_flags():
-			module = (
-				get_jenv()
-				.from_string(template)
-				.make_module({"doc": doc, "copy_label": escape_html(cstr(doc.flags.copy_label))})
-			)
+			context = {"doc": doc, "copy_label": cstr(doc.flags.copy_label)}
+			module = get_jenv().from_string(template).make_module(context)
 	except Exception as e:
 		frappe.throw(
 			_("The global variables of this print format could not be set: {0}").format(str(e)),
@@ -1068,7 +1064,7 @@ class PrintFormatGenerator:
 			return None
 
 		page_no_html = self._page_number_html(page_pos) if wants_page_no else None
-		ctx = {"doc": self.context.doc, "copy_label": escape_html(cstr(self.doc.flags.copy_label))}
+		ctx = {"doc": self.context.doc, "copy_label": cstr(self.doc.flags.copy_label)}
 
 		parts = []
 		body_parts = []
@@ -1414,7 +1410,7 @@ class PrintFormatGenerator:
 	def set_field_renderers(self, layout):
 		eval_locals = condition_locals(self.doc, self.print_settings)
 		self.jinja_context = {
-			"copy_label": escape_html(cstr(self.doc.flags.copy_label)),
+			"copy_label": cstr(self.doc.flags.copy_label),
 			**global_variables_context(layout.get("global_variables"), self.doc),
 			"doc": self.doc,
 			"get_qr_code": get_qr_code,
