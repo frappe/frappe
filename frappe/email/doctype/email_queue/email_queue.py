@@ -320,12 +320,22 @@ class EmailQueue(Document):
 		Note: Used separate query to avoid deadlock
 		"""
 		days = days or 31
+		cutoff = Now() - Interval(days=days)
 		email_queue = frappe.qb.DocType("Email Queue")
 		email_recipient = frappe.qb.DocType("Email Queue Recipient")
 
+		# Emails scheduled for later (send_after) are kept until they are `days` past their send time,
+		# otherwise an email scheduled further ahead than `days` is deleted before it is sent.
+		kept_scheduled = (
+			frappe.qb.from_(email_queue).select(email_queue.name).where(email_queue.send_after >= cutoff)
+		)
+
 		# Delete queue table
 		(
-			frappe.qb.from_(email_queue).delete().where(email_queue.creation < (Now() - Interval(days=days)))
+			frappe.qb.from_(email_queue)
+			.delete()
+			.where(email_queue.creation < cutoff)
+			.where(email_queue.send_after.isnull() | (email_queue.send_after < cutoff))
 		).run()
 
 		# delete child tables, note that this has potential to leave some orphan
@@ -334,7 +344,8 @@ class EmailQueue(Document):
 		(
 			frappe.qb.from_(email_recipient)
 			.delete()
-			.where(email_recipient.creation < (Now() - Interval(days=days)))
+			.where(email_recipient.creation < cutoff)
+			.where(email_recipient.parent.notin(kept_scheduled))
 		).run()
 
 

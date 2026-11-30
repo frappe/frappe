@@ -51,6 +51,41 @@ class TestEmailQueue(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Email Queue", new_record.name))
 		self.assertTrue(frappe.db.exists("Email Queue Recipient", {"parent": new_record.name}))
 
+	def test_scheduled_email_is_kept_until_sent(self):
+		from frappe.email.doctype.email_queue.email_queue import EmailQueue
+
+		def make_record(send_after):
+			record = frappe.get_doc(
+				{
+					"doctype": "Email Queue",
+					"sender": "Test <test@example.com>",
+					"message": "Test message",
+					"status": "Not Sent",
+					"priority": 1,
+					"send_after": send_after,
+					"recipients": [{"recipient": "test_auth@test.com"}],
+				}
+			).insert()
+			# written long ago
+			record.creation = "2010-01-01 00:00:01"
+			record.recipients[0].creation = record.creation
+			record.db_update_all()
+			return record
+
+		scheduled = make_record(frappe.utils.add_days(frappe.utils.now_datetime(), 10))
+		recently_due = make_record(frappe.utils.add_days(frappe.utils.now_datetime(), -10))
+		long_due = make_record("2010-02-01 00:00:01")
+
+		EmailQueue.clear_old_logs()
+
+		# not sent yet or due less than 30 days ago: kept, with its recipients
+		for record in (scheduled, recently_due):
+			self.assertTrue(frappe.db.exists("Email Queue", record.name))
+			self.assertTrue(frappe.db.exists("Email Queue Recipient", {"parent": record.name}))
+
+		self.assertFalse(frappe.db.exists("Email Queue", long_due.name))
+		self.assertFalse(frappe.db.exists("Email Queue Recipient", {"parent": long_due.name}))
+
 	def test_failed_email_notification(self):
 		subject = frappe.generate_hash()
 		email_record = frappe.new_doc("Email Queue")
