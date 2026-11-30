@@ -54,7 +54,7 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 		const settings = this.view_user_settings;
 		return {
 			layout: settings.card_layout === "Compact" ? "Compact" : "Grid",
-			cards_per_row: Math.min(Math.max(cint(settings.cards_per_row) || 4, 2), 6),
+			cards_per_row: Math.min(Math.max(cint(settings.cards_per_row) || 4, 3), 5),
 			lines: Array.isArray(settings.card_lines) ? settings.card_lines : null,
 		};
 	}

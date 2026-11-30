@@ -77,7 +77,7 @@ frappe.views.ImageViewSettings = class ImageViewSettings {
 					fieldname: "cards_per_row",
 					fieldtype: "Select",
 					label: __("Cards per Row"),
-					options: ["2", "3", "4", "5", "6"],
+					options: ["3", "4", "5"],
 					default: String(settings.cards_per_row),
 					depends_on: "eval:doc.card_layout == 'Compact'",
 				},
