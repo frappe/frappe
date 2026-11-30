@@ -6,66 +6,36 @@
 	width: 100%;
 
 	> .form-control,
-	> .form-control-plaintext,
-	> .custom-select,
-	> .custom-file {
+	> .form-control-plaintext {
 		position: relative;
 		flex: 1 1 auto;
 		width: 1%;
 		min-width: 0;
 		margin-bottom: 0;
 
-		+ .form-control,
-		+ .custom-select,
-		+ .custom-file {
+		+ .form-control {
 			margin-left: -$input-border-width;
 		}
 	}
 
-	> .form-control:focus,
-	> .custom-select:focus,
-	> .custom-file .custom-file-input:focus ~ .custom-file-label {
+	> .form-control:focus {
 		z-index: 3;
 	}
 
-	> .custom-file .custom-file-input:focus {
-		z-index: 4;
-	}
-
-	> .form-control,
-	> .custom-select {
+	> .form-control {
 		&:not(:first-child) {
 			@include border-left-radius(0);
 		}
 	}
 
-	> .custom-file {
-		display: flex;
-		align-items: center;
-
-		&:not(:last-child) .custom-file-label,
-		&:not(:last-child) .custom-file-label::after {
-			@include border-right-radius(0);
-		}
-		&:not(:first-child) .custom-file-label {
-			@include border-left-radius(0);
-		}
-	}
-
 	&:not(.has-validation) {
-		> .form-control:not(:last-child),
-		> .custom-select:not(:last-child),
-		> .custom-file:not(:last-child) .custom-file-label,
-		> .custom-file:not(:last-child) .custom-file-label::after {
+		> .form-control:not(:last-child) {
 			@include border-right-radius(0);
 		}
 	}
 
 	&.has-validation {
-		> .form-control:nth-last-child(n + 3),
-		> .custom-select:nth-last-child(n + 3),
-		> .custom-file:nth-last-child(n + 3) .custom-file-label,
-		> .custom-file:nth-last-child(n + 3) .custom-file-label::after {
+		> .form-control:nth-last-child(n + 3) {
 			@include border-right-radius(0);
 		}
 	}
@@ -120,13 +90,11 @@
 	}
 }
 
-.input-group-lg > .form-control:not(textarea),
-.input-group-lg > .custom-select {
+.input-group-lg > .form-control:not(textarea) {
 	height: $input-height-lg;
 }
 
 .input-group-lg > .form-control,
-.input-group-lg > .custom-select,
 .input-group-lg > .input-group-prepend > .input-group-text,
 .input-group-lg > .input-group-append > .input-group-text,
 .input-group-lg > .input-group-prepend > .btn,
@@ -137,13 +105,11 @@
 	@include border-radius($input-border-radius-lg);
 }
 
-.input-group-sm > .form-control:not(textarea),
-.input-group-sm > .custom-select {
+.input-group-sm > .form-control:not(textarea) {
 	height: $input-height-sm;
 }
 
 .input-group-sm > .form-control,
-.input-group-sm > .custom-select,
 .input-group-sm > .input-group-prepend > .input-group-text,
 .input-group-sm > .input-group-append > .input-group-text,
 .input-group-sm > .input-group-prepend > .btn,
@@ -152,11 +118,6 @@
 	@include font-size($input-font-size-sm);
 	line-height: $input-line-height-sm;
 	@include border-radius($input-border-radius-sm);
-}
-
-.input-group-lg > .custom-select,
-.input-group-sm > .custom-select {
-	padding-right: $custom-select-padding-x + $custom-select-indicator-padding;
 }
 
 .input-group > .input-group-prepend > .btn,
