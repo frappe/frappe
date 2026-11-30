@@ -116,10 +116,171 @@ body {
 				}
 			}
 
+			#otp_div:empty {
+				display: none;
+			}
+
+			.otp-steps {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+				display: flex;
+				flex-direction: column;
+				gap: 24px;
+				counter-reset: otp-step;
+				// anchors the QR code, so it lines up with the top of the first step
+				position: relative;
+
+				> li {
+					counter-increment: otp-step;
+					// the number hangs in the margin, so step text lines up with the title
+
+					// a phone has no margin to hang it in
+					@include media-breakpoint-down(xs) {
+						padding-inline-start: 32px;
+					}
+
+					> * + * {
+						margin-top: 12px;
+					}
+
+					&::before {
+						content: counter(otp-step);
+						float: inline-start;
+						margin-inline-start: -32px;
+						width: 20px;
+						height: 20px;
+						border-radius: 50%;
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						background-color: var(--surface-gray-2);
+						color: var(--ink-gray-6);
+						@include get_textstyle("sm", "regular");
+						line-height: 1;
+					}
+				}
+
+				.otp-step-title {
+					display: block;
+					margin: 0;
+					color: var(--ink-gray-9);
+					@include get_textstyle("base", "medium");
+					line-height: 20px;
+				}
+
+				.otp-step-note {
+					margin: 4px 0 0;
+				}
+
+				.form-group {
+					width: 100%;
+				}
+			}
+
+			.otp-on-phone {
+				display: none;
+			}
+
+			@include media-breakpoint-down(xs) {
+				.otp-on-desktop {
+					display: none;
+				}
+
+				.otp-on-phone {
+					display: block;
+				}
+
+				a.otp-on-phone {
+					display: flex;
+				}
+			}
+
+			.otp-setup-side {
+				width: 192px;
+				display: flex;
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 2px;
+
+				// on a wide screen the code floats beside its step, outside the
+				// column, so the text keeps the same centred column as sign in
+				@include media-breakpoint-up(lg) {
+					position: absolute;
+					top: 0;
+					align-items: center;
+					inset-inline-start: calc(100% + 64px);
+				}
+			}
+
 			.otp-qr-code {
-				width: 200px;
-				height: 200px;
+				width: 160px;
+				height: 160px;
+				padding: 10px;
+				border: 1px solid var(--outline-gray-2);
+				border-radius: var(--radius-7);
+				margin-bottom: 6px;
+				// always dark on white, so the app can read it in dark mode too
+				background-color: #fff;
+			}
+
+			.otp-side-link,
+			.otp-manual summary {
+				width: fit-content;
+				padding: 5px 6px;
 				border-radius: var(--radius);
+				white-space: nowrap;
+				cursor: pointer;
+				color: var(--ink-gray-8);
+				text-decoration: none;
+
+				&:hover {
+					background-color: var(--surface-gray-2);
+				}
+			}
+
+			.otp-manual {
+				width: 100%;
+
+				summary {
+					margin: 0 auto;
+					list-style: none;
+
+					&::-webkit-details-marker {
+						display: none;
+					}
+				}
+
+				&[open] summary {
+					display: none;
+				}
+
+				.otp-manual-note {
+					margin: 0 0 6px;
+				}
+
+				.otp-manual-key {
+					display: flex;
+					flex-wrap: wrap;
+					align-items: center;
+					gap: 4px 8px;
+
+					.otp-setup-key {
+						flex: 1 1 auto;
+						white-space: nowrap;
+
+						span:last-child {
+							margin-inline-end: 0;
+						}
+					}
+				}
+			}
+
+			// phones have no QR column: the steps take the full width
+			@include media-breakpoint-down(xs) {
+				.otp-setup-side {
+					display: none;
+				}
 			}
 
 			.otp-setup-key {

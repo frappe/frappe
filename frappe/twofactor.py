@@ -205,6 +205,7 @@ def get_otp_app_setup_obj(user, otp_secret):
 		"method": "OTP App",
 		"qrcode": get_qr_svg_code(totp_uri).decode(),
 		"otp_secret": otp_secret,
+		"totp_uri": totp_uri,
 	}
 
 
@@ -355,7 +356,7 @@ def get_qr_svg_code(totp_uri):
 	svg = ""
 	stream = BytesIO()
 	try:
-		url.svg(stream, scale=4, background="#eee", module_color="#222")
+		url.svg(stream, scale=4, background="#fff", module_color="#222")
 		svg = stream.getvalue().decode().replace("\n", "")
 		svg = b64encode(svg.encode())
 	finally:
