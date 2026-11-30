@@ -87,3 +87,17 @@ test("a slot tag in a comment is not a slot", () => {
 
 	assert.deepEqual(slots, [{ name: "footer", type: "named" }])
 })
+
+test("fixed names survive beside names that are only known at run time", () => {
+	const slots = loadSlots({
+		"Card.vue": `
+			<template><div /></template>
+			<script setup lang="ts">
+			type Kind = { type: "email" } | { type: "comment" }
+			defineSlots<{ [K in Kind as \`item-\${K["type"]}\`]?: () => any } & { load_more?: () => any }>()
+			</script>
+		`,
+	})
+
+	assert.deepEqual(slots, [{ name: "load_more", type: "named" }])
+})
