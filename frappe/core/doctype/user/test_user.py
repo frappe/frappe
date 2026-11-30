@@ -1247,6 +1247,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
 
+		self.assertIsNone(get_user_by_email(None))
 		admin_email = frappe.db.get_value("User", "Administrator", "email")
 		self.assertIsNone(get_user_by_email(admin_email))
 		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
@@ -1257,6 +1258,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
 		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		self.assertIsNone(get_user_display_id(None))
 
 	def test_get_system_managers(self):
 		from frappe.email import get_system_managers as get_system_manager_emails

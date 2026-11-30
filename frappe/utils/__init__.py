@@ -81,27 +81,30 @@ def get_fullname(user=None):
 
 
 def get_email_address(user=None):
-	"""get the email address of the user from User"""
+	"""Return the user's email, or None if the user doesn't exist.
+
+	An empty `user` means the session user, so pass an optional field as `user and get_email_address(user)`.
+	"""
 	if not user:
 		user = frappe.session.user
 
 	return frappe.get_cached_value("User", user, "email")
 
 
-def get_user_display_id(user: str | None = None) -> str:
-	"""Return how to refer to a user in text shown to people: their email, or the ID for
-	Administrator, Guest and users that no longer exist.
+def get_user_display_id(user: str | None) -> str | None:
+	"""Return how to refer to a user, in text or in a record that names them (such as a comment's
+	author): their email, or the ID for Administrator, Guest and users that no longer exist.
 
-	Display only. For an address (mail sender or recipient, a stored address), use `get_email_address`.
+	Not an address: use `get_mail_sender` for a sender, `get_email_addresses` for recipients and
+	`get_email_address` for an address to store.
 	"""
-	user = user or frappe.session.user
-	if user in frappe.STANDARD_USERS:
+	if not user or user in frappe.STANDARD_USERS:
 		return user
 
 	return get_email_address(user) or user
 
 
-def get_email_addresses(users: Iterable[str]) -> set[str]:
+def get_email_addresses(users: Iterable[str | None]) -> set[str]:
 	"""Return the emails of the given users.
 
 	Not aligned with `users`: Guest, users that don't exist and users without an email are left out.
@@ -120,13 +123,16 @@ def get_email_addresses(users: Iterable[str]) -> set[str]:
 
 
 def get_user_by_email(
-	email: str, *, include_standard_users: bool = False, enabled: bool | None = None
+	email: str | None, *, include_standard_users: bool = False, enabled: bool | None = None
 ) -> str | None:
 	"""Return the ID of the user with this email, or None.
 
 	Administrator and Guest are left out unless `include_standard_users` is True.
 	`enabled` limits the match to enabled (True) or disabled (False) users; None matches either.
 	"""
+	if not email:
+		return None
+
 	filters = {"email": email.strip().lower()}
 	if not include_standard_users:
 		filters["name"] = ("not in", frappe.STANDARD_USERS)
