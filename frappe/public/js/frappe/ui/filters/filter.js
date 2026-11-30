@@ -498,8 +498,10 @@ frappe.ui.Filter = class {
 			}
 		}
 		if (RECORD_PICKERS.includes(df.fieldtype)) {
-			const link_filters = JSON.parse(df.link_filters || "[]").filter(
-				(filter) => !String(filter[3]).startsWith("eval:")
+			const link_filters = Object.fromEntries(
+				JSON.parse(df.link_filters || "[]")
+					.filter((filter) => !String(filter[3]).startsWith("eval:"))
+					.map(([, fieldname, operator, value]) => [fieldname, [operator, value]])
 			);
 			df.get_data = (txt) => frappe.db.get_link_options(df.options, txt, link_filters, 20);
 			df.change = () => this.on_change();

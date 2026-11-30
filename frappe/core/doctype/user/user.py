@@ -34,7 +34,6 @@ from frappe.utils import (
 	format_datetime,
 	get_fullname,
 	get_mail_sender,
-	get_system_timezone,
 	get_user_by_email,
 	get_user_display_id,
 	now_datetime,
@@ -1094,7 +1093,7 @@ class User(Document):
 
 	def set_time_zone(self):
 		if not self.time_zone:
-			self.time_zone = get_system_timezone()
+			self.time_zone = frappe.get_system_settings("time_zone")
 		elif self.has_value_changed("time_zone"):
 			validate_time_zone(self.time_zone)
 
