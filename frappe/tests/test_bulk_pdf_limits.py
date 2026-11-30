@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.print_format import (
 	download_multi_pdf,
 	download_multi_pdf_async,
+	get_label_sheet,
 	get_max_bulk_print_docs,
 	get_max_concurrent_bulk_exports,
 )
@@ -71,3 +72,51 @@ class TestBulkPdfLimits(IntegrationTestCase):
 			with self.assertRaises(frappe.RateLimitExceededError):
 				download_multi_pdf_async(doctype="User", name=["a"])
 			self.assertEqual(inner.call_count, 2)
+
+	def test_label_copies_count_towards_document_limit(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		frappe.db.set_single_value("Print Settings", "max_bulk_print_docs", 5)
+		cache_key = self._pacing_key()
+		frappe.cache.delete(cache_key)
+		self.addCleanup(frappe.cache.delete, cache_key)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "more than 5 labels"):
+			download_multi_pdf_async(
+				doctype="User", name=["a", "b"], label_columns=3, label_rows=8, label_copies=3
+			)
+
+	def test_label_copies_must_be_positive(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		cache_key = self._pacing_key()
+		frappe.cache.delete(cache_key)
+		self.addCleanup(frappe.cache.delete, cache_key)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Copies must be"):
+			download_multi_pdf_async(
+				doctype="User", name=["a", "b"], label_columns=3, label_rows=8, label_copies=0
+			)
+
+	def test_label_sheet_rejects_impossible_layouts(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		for layout in (
+			{"columns": 3, "rows": 0},
+			{"columns": -1, "rows": 8},
+			{"columns": 10**400, "rows": 1, "gap_x": 0.0},
+			{"columns": 3, "rows": 100},
+			{"columns": 3, "rows": 8, "margin_x": -1},
+			{"columns": 3, "rows": 8, "gap_y": float("nan")},
+			{"columns": 3, "rows": 8, "margin_y": float("inf")},
+		):
+			with self.assertRaises(frappe.ValidationError, msg=layout):
+				get_label_sheet({"page-size": "A4"}, **layout)
+
+	def test_label_sheet_rejects_dimensions_with_a_unit(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with self.assertRaisesRegex(frappe.ValidationError, "numbers in mm"):
+			get_label_sheet({"page-width": "330mm", "page-height": "480mm"}, columns=4, rows=12)
