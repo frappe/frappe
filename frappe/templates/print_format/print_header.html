@@ -3,6 +3,6 @@
 </style>
 <header>
 	{%- if letterhead -%}
-	<div class="letter-head">{{ frappe.render_template(letterhead.content, {'doc': doc}) }}</div>
+	<div class="letter-head">{{ frappe.render_template(letterhead.content, {'doc': doc, 'copy_label': frappe.utils.escape_html(doc.flags.copy_label or '')}) }}</div>
 	{%- endif -%}
 </header>
