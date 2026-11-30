@@ -639,24 +639,26 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			this.selected_page_count >= this.virtualization_threshold
 				? ensure_list_virtualization_loaded()
 				: Promise.resolve();
-		return load_virtualization
-			.catch(() => {
+		return Promise.all([
+			load_virtualization.catch(() => {
 				this._virtualization_bundle_failed = true;
+			}),
+			// tag pills render synchronously, so their colours must be cached first
+			frappe.tags.load_colors(),
+		]).then(() =>
+			super.refresh().then(() => {
+				if (refresh_header && !this._header_rendered_in_list) {
+					this.render_header(true);
+					this.apply_column_widths();
+				}
+				this._header_rendered_in_list = false;
+				this.render_count();
+				this.update_checkbox();
+				this.update_url_with_filters();
+				this.setup_realtime_updates();
+				this.apply_styles_basedon_dropdown();
 			})
-			.then(() =>
-				super.refresh().then(() => {
-					if (refresh_header && !this._header_rendered_in_list) {
-						this.render_header(true);
-						this.apply_column_widths();
-					}
-					this._header_rendered_in_list = false;
-					this.render_count();
-					this.update_checkbox();
-					this.update_url_with_filters();
-					this.setup_realtime_updates();
-					this.apply_styles_basedon_dropdown();
-				})
-			);
+		);
 	}
 
 	update_checkbox() {
@@ -1934,7 +1936,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (tag) {
 				if (colored) {
 					color = frappe.get_palette(tag);
-					style = `background-color: var(${color[0]}); color: var(${color[1]})`;
+					style =
+						frappe.tags.color_style(tag) ||
+						`background-color: var(${color[0]}); color: var(${color[1]})`;
 				}
 
 				return `<div class="tag-pill ellipsis" title="${frappe.utils.escape_html(
@@ -3230,6 +3234,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.disable_list_update = true;
 					bulk_operations.add_tags(this.get_checked_items(true), () => {
 						this.disable_list_update = false;
+						frappe.tags.reset_colors();
 						this.refresh();
 					});
 				},

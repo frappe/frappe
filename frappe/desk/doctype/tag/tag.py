@@ -115,6 +115,16 @@ def get_tags_for_app(app: str, txt: str = "") -> list[dict]:
 	)
 
 
+@frappe.whitelist(methods=["GET"])
+def get_tag_colors() -> dict[str, str]:
+	"""Colour of every Tag that has one, for Desk's tag pills."""
+	return dict(
+		frappe.get_list(
+			"Tag", filters={"color": ["is", "set"]}, fields=["name", "color"], limit=0, as_list=True
+		)
+	)
+
+
 @frappe.whitelist(methods=["POST"])
 def update_document_tags(
 	doctype: str,

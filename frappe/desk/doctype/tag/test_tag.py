@@ -2,7 +2,13 @@ from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.user.test_user import test_user
-from frappe.desk.doctype.tag.tag import DocTags, add_tag, get_tags_for_app, update_document_tags
+from frappe.desk.doctype.tag.tag import (
+	DocTags,
+	add_tag,
+	get_tag_colors,
+	get_tags_for_app,
+	update_document_tags,
+)
 from frappe.desk.form.load import get_docinfo
 from frappe.desk.reportview import get_stats
 from frappe.tests import IntegrationTestCase
@@ -108,6 +114,14 @@ class TestAppTags(IntegrationTestCase):
 		)
 		self.assertEqual(get_tags_for_app("app_b", "vi"), [{"name": "VIP", "color": "Amber"}])
 		self.assertRaises(frappe.ValidationError, get_tags_for_app, "not_installed")
+
+	def test_get_tag_colors(self, _):
+		update_document_tags("ToDo", self.todo.name, "app_b", added=[{"name": "VIP", "color": "Red"}])
+		add_tag("Desk Only", "ToDo", self.todo.name)
+		frappe.get_doc({"doctype": "Tag", "name": "No Colour"}).insert()
+
+		# Desk lists every tag, whatever its apps; a tag without colour is left out.
+		self.assertEqual(get_tag_colors(), {"VIP": "Red", "Desk Only": "Gray"})
 
 	def test_update_document_tags_needs_write_permission(self, _):
 		with set_user(self.stranger.name):
