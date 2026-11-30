@@ -594,7 +594,6 @@ $(document).ready(function () {
 $(document).on("page-change", function () {
 	$(document).trigger("apply_permissions");
 	$(DROPDOWN_TOGGLES).each((i, toggle) => setup_dropdown(toggle));
-	document.querySelectorAll(".es-tabs[data-static-tabs]").forEach(setup_static_tabs);
 
 	$.extend(frappe, frappe.get_cookies());
 	frappe.session = { user: frappe.user_id };
@@ -604,6 +603,7 @@ $(document).on("page-change", function () {
 	frappe.bind_filters();
 	frappe.highlight_code_blocks();
 	frappe.add_link_to_headings();
+	document.querySelectorAll(".es-tabs[data-static-tabs]").forEach(setup_static_tabs);
 	frappe.make_navbar_active();
 	// scroll to hash
 	if (window.location.hash) {
