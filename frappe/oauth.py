@@ -70,17 +70,12 @@ class OAuthWebRequestValidator(RequestValidator):
 		return scopes
 
 	def validate_response_type(self, client_id, response_type, client, request, *args, **kwargs):
-		allowed_response_types = [
-			# From OAuth Client response_type field
-			client.response_type.lower(),
-			# OIDC
-			"id_token",
-			"id_token token",
-			"code id_token",
-			"code token id_token",
-		]
+		allowed_response_types = {
+			"code": ("code", "code id_token"),
+			"token": ("token", "id_token", "id_token token"),
+		}
 
-		return response_type in allowed_response_types
+		return response_type in allowed_response_types.get(client.response_type.lower(), ())
 
 	# Post-authorization
 
