@@ -501,6 +501,7 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, overrides: d
 		for style in get_print_format_styles(BeautifulSoup(f"<style>{css}</style>", "html.parser"))
 		if style.name in ("page-size", "orientation")
 		or (style.name in ("page-width", "page-height") and re.fullmatch(PAGE_LENGTH, style.value.strip()))
+		or (style.name in PAGE_MARGIN_SIDES and re.fullmatch(f"0|{PAGE_LENGTH}", style.value.strip()))
 	}
 	html_pdf = print_format and (print_format.pdf_generator or resolve_pdf_generator()) in (
 		"chrome",
@@ -531,7 +532,11 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, overrides: d
 	if cstr(page_options.get("orientation")).lower() == "landscape" and page_width < page_height:
 		page_width, page_height = page_height, page_width
 	return frappe.get_template("templates/print_formats/preview_page.css").render(
-		{"page_width": page_width, "page_height": page_height, "page_margin": get_page_margin(print_format)}
+		{
+			"page_width": page_width,
+			"page_height": page_height,
+			"page_margin": get_page_margin(print_format, page_options),
+		}
 	)
 
 
@@ -876,6 +881,7 @@ def get_print_style(
 	return css
 
 
+<<<<<<< HEAD
 def get_page_size_mm(overrides: dict | None = None) -> tuple[float, float]:
 	from frappe.utils.print_format_generator import page_size_mm
 
@@ -896,9 +902,17 @@ def get_page_margin(print_format: "PrintFormat" | None = None) -> str:
 		or not print_format.css
 		or (print_format.pdf_generator or resolve_pdf_generator()) not in ("chrome", "PlutoPrint")
 	):
+=======
+def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
+	if not print_format or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS:
+>>>>>>> a4179fa (fix(print): preview uses the .print-format margins of the format)
 		return " ".join(["15mm"] * 4)
 
-	margins = get_page_rule_margins(print_format.css)
+	page_rule_margins = get_page_rule_margins(print_format.css) if print_format.css else {}
+	print_format_margins = {
+		side: value for side, value in (page_options or {}).items() if side in PAGE_MARGIN_SIDES
+	}
+	margins = page_rule_margins | print_format_margins
 	return " ".join(margins.get(side, "15mm") for side in PAGE_MARGIN_SIDES)
 
 
