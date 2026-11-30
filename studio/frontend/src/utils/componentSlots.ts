@@ -75,21 +75,23 @@ async function registerCustomComponentPaths(components: CustomVueComponentMeta[]
 const slotsCache = reactive(new Map<string, Slot[]>())
 
 async function getComponentSlots(componentName: string, isCustomVueComponent?: boolean) {
-	const cached = slotsCache.get(componentName)
-	if (cached) return cached
-	const slots = isCustomVueComponent
-		? await fetchCustomComponentSlots(componentName)
-		: getLibraryComponentSlots(componentName)
-	if (slots) slotsCache.set(componentName, slots)
-	return slots ?? []
+	if (isCustomVueComponent && !slotsCache.has(componentName)) {
+		const slots = await fetchCustomComponentSlots(componentName)
+		if (slots) slotsCache.set(componentName, slots)
+	}
+	return getCachedSlots(componentName)
 }
 
 function componentHasDefaultSlot(componentName: string): boolean {
+	return getCachedSlots(componentName).some((slot) => slot.type === "default")
+}
+
+function getCachedSlots(componentName: string): Slot[] {
 	if (!slotsCache.has(componentName)) {
 		const slots = getLibraryComponentSlots(componentName)
 		if (slots) slotsCache.set(componentName, slots)
 	}
-	return (slotsCache.get(componentName) ?? []).some((slot) => slot.type === "default")
+	return slotsCache.get(componentName) ?? []
 }
 
 function invalidateComponentCache(componentName: string) {
