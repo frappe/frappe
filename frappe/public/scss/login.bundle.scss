@@ -203,12 +203,29 @@ body {
 				align-items: flex-start;
 				gap: 2px;
 
+				// under the QR code the key stacks: the key, then its copy button
+				.otp-manual-key {
+					flex-direction: column;
+					align-items: flex-start;
+					gap: 2px;
+					margin-top: 6px;
+
+					.otp-setup-key {
+						width: 100%;
+						text-align: center;
+					}
+				}
+
 				// on a wide screen the code floats beside its step, outside the
 				// column, so the text keeps the same centred column as sign in
 				@include media-breakpoint-up(lg) {
 					position: absolute;
 					top: 0;
 					align-items: center;
+
+					.otp-manual-key {
+						align-items: center;
+					}
 					inset-inline-start: calc(100% + 64px);
 				}
 			}

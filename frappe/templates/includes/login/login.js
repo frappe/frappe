@@ -510,12 +510,13 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 			);
 		}
 		if (otp_secret) {
-			var copy_label = {{ _("Copy") | tojson }};
 			// a phone can't scan its own screen, so the key is the way in there
 			var on_phone = window.matchMedia('(max-width: 575.98px)').matches;
+			// beside the QR code the button has to name what it copies; on a phone the line above does
+			var copy_label = on_phone ? {{ _("Copy") | tojson }} : {{ _("Copy setup key") | tojson }};
 			var $manual = $('<details class="otp-manual">').append(
 				$('<summary>').text({{ _("Can't scan? Use a setup key") | tojson }}),
-				$('<p class="otp-manual-note">').text({{ _("Type this key into your authenticator app") | tojson }}),
+				on_phone ? $('<p class="otp-manual-note">').text({{ _("Type this key into your authenticator app") | tojson }}) : null,
 				$('<div class="otp-manual-key">').append(
 					$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk))),
 					$('<button type="button" class="es-button" data-variant="ghost">').text(copy_label).on('click', function () {
