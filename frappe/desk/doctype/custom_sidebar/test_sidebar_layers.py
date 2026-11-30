@@ -4,14 +4,19 @@
 """Layers keyed by sidebar, stored as overrides and anchors, on a real site."""
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.desk.doctype.custom_sidebar.address import SidebarAddress
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
+	add_site_sidebar_item,
+	add_user_sidebar_item,
+	drop_layers_saying_nothing,
 	get_customization,
 	get_sidebar_layer,
 	reset_to_standard,
 	reset_user_sidebar,
+	save_layer,
 	save_sidebar_customization,
 	save_site_sidebar,
 )
@@ -304,21 +309,136 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 		self.assertEqual(self.shown(self.second), ["File", "Event"])
 		self.assertEqual(frappe.db.count("Custom Sidebar", {"module": MODULE, "user": self.user}), 2)
 
-	def test_a_module_layer_applies_to_both_until_one_has_its_own(self):
-		old = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": self.user})
-		old.append("sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": "File", "hidden": 1})
-		old.insert(ignore_permissions=True)
+	def old_layers(self):
+		"""The module's layers from before layers were keyed by sidebar, which reach both sidebars:
+		the site hides File, and the user renames Event. Both are items of the second sidebar."""
+		site = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": ""})
+		site.append("sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": "File", "hidden": 1})
+		site.insert(ignore_permissions=True)
+
+		mine = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": self.user})
+		mine.append(
+			"sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": "Event", "label": "My Event"}
+		)
+		mine.insert(ignore_permissions=True)
+		return site, mine
+
+	def second_as_the_user_sees_it(self) -> list[tuple]:
+		frappe.set_user(USER)
+		shown = [(i["link_to"], i["label"]) for i in resolve_sidebar(self.second, USER).items]
+		frappe.set_user("Administrator")
+		return shown
+
+	def assert_the_second_sidebar_keeps_them(self, write):
+		old = self.old_layers()
+		self.assertEqual(self.second_as_the_user_sees_it(), [("Event", "My Event")])
+
+		write()
+
+		self.assertEqual(self.second_as_the_user_sees_it(), [("Event", "My Event")])
+		for layer in old:
+			self.assertFalse(frappe.db.get_value("Custom Sidebar", layer.name, "sidebar"))
+
+	def test_a_site_save_of_the_first_keeps_the_modules_layer_for_the_second(self):
+		self.assert_the_second_sidebar_keeps_them(
+			lambda: save_site_sidebar(sidebar=self.first, items=self.read("site", self.first)["items"])
+		)
+
+	def test_a_public_workspace_keeps_the_modules_layer_for_the_second(self):
+		page = {
+			"type": "Link",
+			"link_type": "Workspace",
+			"link_to": "Test Layers Shared Page",
+			"label": "Page",
+		}
+		self.assert_the_second_sidebar_keeps_them(lambda: add_site_sidebar_item(MODULE, page))
+
+	def test_a_user_save_of_the_first_keeps_the_modules_layer_for_the_second(self):
+		def write():
+			frappe.set_user(USER)
+			save_sidebar_customization(sidebar=self.first, items=self.read(sidebar=self.first)["items"])
+			frappe.set_user("Administrator")
+
+		self.assert_the_second_sidebar_keeps_them(write)
+
+	def test_a_private_page_keeps_the_modules_layer_for_the_second(self):
+		page = {"type": "Link", "link_type": "Workspace", "link_to": "Test Layers Own Page", "label": "Mine"}
+		self.assert_the_second_sidebar_keeps_them(lambda: add_user_sidebar_item(MODULE, self.user, page))
+
+	def test_the_first_sidebar_starts_from_a_copy_of_the_modules_layer(self):
+		_site, mine = self.old_layers()
+		frappe.set_user(USER)
+		save_sidebar_customization(sidebar=self.first, label="Mine")
+
+		own = SidebarAddress.of(self.first).layer(self.user)
+		self.assertNotEqual(own.name, mine.name)
+		self.assertEqual((own.label, [r.link_to for r in own.sidebar_items]), ("Mine", ["Event"]))
+
+	def test_a_new_link_reaches_every_sidebar_while_the_module_layer_is_shared(self):
+		self.old_layers()
+		frappe.set_user(USER)
+		save_sidebar_customization(sidebar=self.first, items=[{"key": key("Note")}])
+		frappe.set_user("Administrator")
+
+		page = {
+			"type": "Link",
+			"link_type": "URL",
+			"url": "https://example.com/handbook",
+			"label": "Handbook",
+		}
+		add_user_sidebar_item(MODULE, self.user, page)
 
 		frappe.set_user(USER)
-		self.assertEqual(self.shown(self.second), ["Event"])
+		for shell in (self.first, self.second):
+			labels = [i["label"] for i in resolve_sidebar(shell, USER).items]
+			self.assertIn("Handbook", labels, shell)
 
-		save_sidebar_customization(sidebar=self.second, items=self.read(sidebar=self.second)["items"])
-		self.assertEqual(self.shown(self.second), ["Event"])
-		self.assertIsNone(frappe.db.get_value("Custom Sidebar", old.name, "sidebar"))
+	def test_a_reset_holds_after_its_last_page_goes(self):
+		"""The empty layer a reset leaves in front of the module's layer is not cleaned away."""
+		self.old_layers()
+		frappe.set_user(USER)
+		reset_user_sidebar(sidebar=self.first)
+		frappe.set_user("Administrator")
 
-		# the module's own sidebar takes the module's layer over on its first save
-		save_sidebar_customization(sidebar=self.first, items=self.read(sidebar=self.first)["items"])
-		self.assertEqual(frappe.db.get_value("Custom Sidebar", old.name, "sidebar"), self.first)
+		drop_layers_saying_nothing([SidebarAddress.of(self.first).layer(self.user).name])
+
+		frappe.set_user(USER)
+		self.assertEqual([i["label"] for i in resolve_sidebar(self.first, USER).items], ["ToDo", "Note"])
+
+	def test_reset_to_standard_of_one_sidebar_holds_while_the_module_layer_is_shared(self):
+		site, _mine = self.old_layers()
+		reset_to_standard(sidebar=self.second)
+
+		self.assertTrue(frappe.db.exists("Custom Sidebar", site.name))
+		self.assertEqual(self.second_as_the_user_sees_it(), [("Event", "Event"), ("File", "File")])
+
+	def test_one_layer_per_sidebar_and_level_is_enforced_in_the_schema(self):
+		for user in (self.user, None):
+			with self.subTest(user=user):
+				SidebarAddress.of(self.first).new_layer(user).insert(ignore_permissions=True)
+				duplicate = SidebarAddress.of(self.first).new_layer(user)
+				with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
+					duplicate.db_insert()
+
+	def test_a_racing_first_save_is_told_to_reload(self):
+		"""Two first saves of one layer: the second finds the first's row through the unique index
+		and is refused with the stale-save message, not a database error."""
+		SidebarAddress.of(self.first).new_layer(self.user).insert(ignore_permissions=True)
+
+		# What a request that looked before the other's insert committed sees: no layer yet.
+		with patch.object(SidebarAddress, "own_layer_name", return_value=None):
+			with self.assertRaises(frappe.TimestampMismatchError):
+				save_layer(SidebarAddress.of(self.first), self.user, [{"key": key("Note")}])
+
+	def test_deleting_the_second_sidebar_leaves_the_module_layer_to_the_first(self):
+		site, _mine = self.old_layers()
+		frappe.set_user(USER)
+		save_sidebar_customization(sidebar=self.second, items=[{"key": key("File")}])
+		frappe.set_user("Administrator")
+
+		frappe.delete_doc("Sidebar", self.second, force=True)
+		self.assertTrue(frappe.db.exists("Custom Sidebar", site.name))
+		self.assertFalse(frappe.db.exists("Custom Sidebar", {"sidebar": self.second}))
 
 	def test_resetting_one_sidebar_leaves_the_other(self):
 		frappe.set_user(USER)
@@ -346,6 +466,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			reset_to_standard(module=MODULE, sidebar=self.second)
 
+	def test_a_sidebar_of_another_module_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			SidebarAddress.of(self.second, "Users")
 

@@ -64,16 +64,15 @@ class SidebarAddress:
 		return cls(shell=module, module=module, sidebar=None)
 
 	@cached_property
-	def is_module_sidebar(self) -> bool:
-		"""Whether this is the sidebar a module-keyed layer was arranged against: the one an editor
-		opened when it could only name the module."""
-		from frappe.desk.doctype.sidebar.sidebar import get_module_shell
-
+	def shares_module_layer(self) -> bool:
+		"""Whether the module's layer from before layers were keyed by sidebar applies to more than
+		this sidebar. It applies to every sidebar of the module, so it is shared while the module
+		has more than one. Then a write for one sidebar never rewrites or removes it; only an
+		addition the system makes for the whole module is appended to it (`layers_for_an_addition`)."""
 		if not self.sidebar or not self.module:
-			return not self.sidebar
+			return False
 
-		document = get_module_shell(self.module)
-		return bool(document) and document.name == self.sidebar
+		return frappe.db.count("Sidebar", {"module": self.module}) > 1
 
 	# -----------------------------------------------------------------------------------
 	# The layers
@@ -96,26 +95,40 @@ class SidebarAddress:
 		"""The layers under the one `user` edits: the site's under a user's, nothing under the site's."""
 		return self.layers(None) if user else []
 
-	def own_layer_name(self, user: str | None, for_update: bool = False) -> str | None:
+	def own_layer_name(self, user: str | None) -> str | None:
 		if not self.sidebar:
 			return None
-		filters = {"sidebar": self.sidebar, "user": level_filter(user)}
-		return frappe.db.get_value("Custom Sidebar", filters, "name", for_update=for_update)
+		return frappe.db.get_value("Custom Sidebar", {"sidebar": self.sidebar, "user": level_filter(user)})
 
-	def module_layer_name(self, user: str | None, for_update: bool = False) -> str | None:
+	def module_layer_name(self, user: str | None) -> str | None:
 		if not self.module:
 			return None
 		filters = {"module": self.module, "sidebar": ["is", "not set"], "user": level_filter(user)}
-		return frappe.db.get_value("Custom Sidebar", filters, "name", for_update=for_update)
+		return frappe.db.get_value("Custom Sidebar", filters)
+
+	def reset_every_layer(self) -> None:
+		"""Drop every layer of this sidebar, at every level and for every user.
+
+		While the module's older layers are shared, they stay for the module's other sidebars, and
+		this one is given an empty layer in front of each, so none of them applies here either.
+		"""
+		lock_layer_writes()
+		delete_layers(self.every_layer_name())
+
+		if not self.shares_module_layer:
+			return
+
+		older = {"module": self.module, "sidebar": ["is", "not set"]}
+		for user in frappe.get_all("Custom Sidebar", filters=older, pluck="user"):
+			self.new_layer(user or None).insert(ignore_permissions=True)
 
 	def every_layer_name(self) -> list[str]:
 		"""Every layer this sidebar owns, at every level and for every user, and the module's older
-		layers when this is the module's own sidebar. Another sidebar of the module leaves those to
-		the sidebars that still use them."""
+		layers unless the module's other sidebars still use them."""
 		names = []
 		if self.sidebar:
 			names = frappe.get_all("Custom Sidebar", filters={"sidebar": self.sidebar}, pluck="name")
-		if self.module and self.is_module_sidebar:
+		if self.module and not self.shares_module_layer:
 			names += frappe.get_all(
 				"Custom Sidebar", filters={"module": self.module, "sidebar": ["is", "not set"]}, pluck="name"
 			)
@@ -124,39 +137,81 @@ class SidebarAddress:
 	def reset_layer(self, user: str | None) -> None:
 		"""Drop this sidebar's layer at one level, so the layer below shows through.
 
-		The module's older layer is shared with the module's other sidebars, so another sidebar
-		resetting is given an empty layer of its own instead, which says nothing and stops the
-		module's applying to it.
+		While the module's older layer is shared, it stays for the module's other sidebars, and
+		this one is given an empty layer of its own, which says nothing and stops the module's
+		applying to it.
 		"""
+		lock_layer_writes()
 		if name := self.own_layer_name(user):
 			frappe.delete_doc("Custom Sidebar", name, ignore_permissions=True, force=True)
 
 		if not (name := self.module_layer_name(user)):
 			return
 
-		if self.is_module_sidebar:
-			frappe.delete_doc("Custom Sidebar", name, ignore_permissions=True, force=True)
+		if self.shares_module_layer:
+			self.new_layer(user).insert(ignore_permissions=True)
 		else:
-			self.writable_layer(user).insert(ignore_permissions=True)
+			frappe.delete_doc("Custom Sidebar", name, ignore_permissions=True, force=True)
 
 	def writable_layer(self, user: str | None) -> "frappe.Document":
-		"""The layer a save at this level writes, locked until the request commits.
+		"""The layer a save at this level writes, its row, or the row it is copied from, locked
+		until the request commits.
 
-		The module's layer from before is taken over when this is the sidebar it was arranged
-		against, so it is rewritten rather than left behind. Another sidebar of the module starts a
-		layer of its own, and the module's stops applying to it.
+		With no layer of its own yet, this sidebar takes over the module's layer from before, so it
+		is rewritten rather than left behind. While the module's other sidebars still use that
+		layer, it is copied instead, so it goes on applying to them unchanged. The copy is read
+		under the module layer's lock, so it holds what an addition just appended to it.
 		"""
-		name = self.own_layer_name(user)
-		if not name and self.is_module_sidebar:
-			name = self.module_layer_name(user)
+		lock_layer_writes()
+		if name := self.own_layer_name(user):
+			return locked_layer(name)
 
-		if name:
-			doc = frappe.get_doc("Custom Sidebar", name, for_update=True)
-		else:
-			doc = frappe.new_doc("Custom Sidebar").update({"module": self.module, "user": user or SITE_LAYER})
+		if not (name := self.module_layer_name(user)):
+			return self.new_layer(user)
 
+		if self.shares_module_layer:
+			copy = frappe.copy_doc(locked_layer(name))
+			copy.sidebar = self.sidebar
+			return copy
+
+		doc = locked_layer(name)
 		doc.sidebar = self.sidebar
 		return doc
+
+	def layers_for_an_addition(self, user: str | None) -> list:
+		"""The layers an item the system adds to the module's sidebar goes in, at one level.
+
+		A link the system adds, such as a new workspace's, has always gone in the module's layer
+		and so reached every sidebar of the module. While that layer is shared it still does: the
+		row goes in the module's layer, for the sidebars with no layer of their own, and in each
+		layer a sidebar of the module does have.
+		"""
+		lock_layer_writes()
+		if not self.shares_module_layer:
+			return [self.writable_layer(user)]
+
+		# The module's layer first, the lock a first write's copy also takes, so a sidebar's copy
+		# made at the same time either holds this row already or is found below.
+		module_layer = [locked_layer(name)] if (name := self.module_layer_name(user)) else []
+
+		sidebars = frappe.get_all("Sidebar", filters={"module": self.module}, pluck="name")
+		filters = {"sidebar": ["in", sidebars], "user": level_filter(user)}
+		own = [
+			name
+			for (name,) in frappe.db.get_values(
+				"Custom Sidebar", filters, "name", order_by="name asc", for_update=True
+			)
+		]
+		layers = [*module_layer, *(locked_layer(name) for name in own)]
+		if module_layer or len(own) == len(sidebars):
+			return layers
+
+		return [*layers, SidebarAddress(self.module, self.module, None).new_layer(user)]
+
+	def new_layer(self, user: str | None) -> "frappe.Document":
+		return frappe.new_doc("Custom Sidebar").update(
+			{"sidebar": self.sidebar, "module": self.module, "user": user or SITE_LAYER}
+		)
 
 	# -----------------------------------------------------------------------------------
 	# Who may edit the site layer, and whether a save is stale
@@ -196,13 +251,13 @@ class SidebarAddress:
 		"""The `modified` of this sidebar's layer at one level, as an editor is handed it: an empty
 		string when there is none. Read from the table, not the document cache.
 
-		`for_update` makes it a locking read, which sees a save another request committed since this
-		one started; a plain read under REPEATABLE READ would not.
+		`for_update` locks that one row by name, which is a read that sees a save another request
+		committed since this one started. The name is found without a lock: a locking read filtered
+		on other columns would lock every row it scanned.
 		"""
-		name = self.own_layer_name(user, for_update) or self.module_layer_name(user, for_update)
-		if not name:
-			return ""
-		return str(frappe.db.get_value("Custom Sidebar", name, "modified", for_update=for_update))
+		name = self.own_layer_name(user) or self.module_layer_name(user)
+		modified = name and frappe.db.get_value("Custom Sidebar", name, "modified", for_update=for_update)
+		return str(modified) if modified else ""
 
 	def check_not_stale(self, user: str | None, modified: str | None, site_modified: str | None) -> None:
 		"""Refuse a save made against a layer someone has saved since the editor opened.
@@ -210,7 +265,8 @@ class SidebarAddress:
 		`modified` is the stamp of the layer being saved, as the editor read it, and an empty string
 		when there was none. A user's save also sends the site layer's, since a change made for
 		everyone underneath is just as invisible to them. A stamp not sent is not checked, which is
-		what older clients do. Call it after `writable_layer`, which holds the lock.
+		what older clients do. Call it after `writable_layer`, which holds the layer's own row, so
+		every save takes its locks in one order: its own row, then the site's.
 		"""
 		if modified is not None and not same_stamp(self.stamp(user, for_update=True), modified):
 			frappe.throw(
@@ -231,6 +287,48 @@ class SidebarAddress:
 				frappe.TimestampMismatchError,
 				title=_("Sidebar Changed"),
 			)
+
+
+def lock_layer_writes() -> None:
+	"""Take the one lock every write to sidebar layers takes first, so they run one at a time.
+
+	A layer that stores only its changes holds a few rows, so the rows a save deletes and inserts
+	sit next to other layers' rows in `Sidebar Item`'s parent index, and two saves at once
+	deadlock on each other's gap locks. Saves are rare and short, so ordering them all costs
+	nothing anybody waits for. The row is `Custom Sidebar`'s own `DocType`, which only a
+	doctype sync writes; reads are not blocked.
+	"""
+	frappe.db.get_value("DocType", "Custom Sidebar", "name", for_update=True)
+
+
+def locked_layer(name: str) -> "frappe.Document":
+	"""A layer whose row is locked until the request commits.
+
+	Only the row, by name. `get_doc(..., for_update=True)` also reads the child rows FOR UPDATE,
+	which takes gap locks on `Sidebar Item`'s parent index for the whole request; two saves of
+	neighbouring layers then deadlock on each other's inserts. The child rows are locked by the
+	save itself, as every document save does.
+
+	The plain load reads this request's snapshot, which is older than the lock when another save
+	of this layer committed while this one waited. Then, and only then, it is read again FOR
+	UPDATE, which sees that save.
+	"""
+	modified = frappe.db.get_value("Custom Sidebar", name, "modified", for_update=True)
+	doc = frappe.get_doc("Custom Sidebar", name)
+	if get_datetime(doc.modified) != get_datetime(modified):
+		doc = frappe.get_doc("Custom Sidebar", name, for_update=True)
+	return doc
+
+
+def delete_layers(names: list[str]) -> None:
+	"""Delete layers users' first and the site's last, the order a save locks them in."""
+	lock_layer_writes()
+	if not names:
+		return
+
+	levels = frappe.get_all("Custom Sidebar", filters={"name": ["in", names]}, fields=["name", "user"])
+	for layer in sorted(levels, key=lambda layer: not layer.user):
+		frappe.delete_doc("Custom Sidebar", layer.name, ignore_permissions=True, force=True)
 
 
 def level_filter(user: str | None):

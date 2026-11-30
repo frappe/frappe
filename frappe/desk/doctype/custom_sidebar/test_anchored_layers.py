@@ -391,6 +391,61 @@ class TestAUserWhoCannotSeeEverything(IntegrationTestCase):
 		self.assertEqual(before, ["d2", "d1", "#Old S2", "c2", "#Old S1", "Home"])
 		self.assertEqual(names(seen_by(base, [resaved], user)), before)
 
+	def test_an_old_site_layer_that_moved_whole_sections_saved_again_looks_the_same_to_them(self):
+		"""The editor's block reorder, as the upgrade check found it on ERPNext's Selling sidebar:
+		whole sections moved between the links with their members, members reordered inside them,
+		and a user who cannot open one of the members."""
+		base = sidebar(
+			"Home",
+			"Dashboard",
+			"Customer",
+			"Sales Order",
+			"#Reports",
+			"  Analytics",
+			"  Register",
+			"  Profit",
+			"#Items",
+			"  Item",
+			"  Price",
+			"  Rule",
+			"#Setup",
+			"  Group",
+			"  Territory",
+		)
+		blocks = [
+			"#Items",
+			"  Rule",
+			"  Item",
+			"  Price",
+			"#Reports",
+			"  Profit",
+			"  Analytics",
+			"  Register",
+		]
+		old_specs = [
+			"Sales Order",
+			"Home",
+			*blocks,
+			"#Setup",
+			"  Group",
+			"  Territory",
+			"Dashboard",
+			"Customer",
+		]
+		old = [frappe._dict(item(spec), added=0, hidden=0) for spec in old_specs]
+
+		editor_view, hidden = resolve_rows(base, [old])
+		resaved = [frappe._dict(row) for row in reduce_arrangement(base, hidden, editor_view)]
+		user = viewer("Item")
+
+		before = drawn(seen_by(base, [old], user))
+		self.assertEqual(before, [spec for spec in old_specs if spec.strip() != "Item"])
+		self.assertEqual(drawn(seen_by(base, [resaved], user)), before)
+
+		# Sanity: merging after the permission filter, as boot did before, gets this one wrong.
+		filtered_first, _hidden = resolve_rows([entry for entry in base if user(entry)], [resaved])
+		self.assertNotEqual(drawn(filtered_first), before)
+
 	def test_a_site_move_next_to_a_row_they_cannot_see(self):
 		base = sidebar("A", "B", "C", "D")
 		site = save(base, sidebar("A", "C", "D", "B"))

@@ -3,7 +3,12 @@
 
 import frappe
 from frappe import _
-from frappe.desk.doctype.custom_sidebar.address import SidebarAddress
+from frappe.desk.doctype.custom_sidebar.address import (
+	SITE_LAYER,
+	SidebarAddress,
+	delete_layers,
+	lock_layer_writes,
+)
 from frappe.desk.doctype.custom_sidebar.arrangement import (
 	reduce_arrangement,
 	resolve_for_viewer,
@@ -54,6 +59,9 @@ class CustomSidebar(Document):
 		everything that finds layers by module (a module being deleted, Reset to standard) still
 		finds it. A sidebar its app ships with no module has none.
 		"""
+		# The site layer is `''`, never NULL, so one index entry stands for it (`on_doctype_update`).
+		self.user = self.user or SITE_LAYER
+
 		if self.sidebar:
 			if not frappe.db.exists("Sidebar", self.sidebar):
 				frappe.throw(_("{0} is not a sidebar.").format(frappe.bold(self.sidebar)))
@@ -506,9 +514,10 @@ def reset_site_sidebar(module: str | None = None, sidebar: str | None = None):
 def reset_to_standard(module: str | None = None, sidebar: str | None = None):
 	"""Remove every layer from a sidebar, so it goes back to the one its app ships.
 
-	The other two resets drop one layer and let the next show through. This drops all of them:
-	afterwards there is no `Custom Sidebar` for it, and everyone sees the arrangement the app
-	ships, or the computed base for a module no app shipped one for. That is why it is called
+	The other two resets drop one layer and let the next show through. This drops all of them,
+	and everyone sees the arrangement the app ships, or the computed base for a module no app
+	shipped one for. Named by sidebar while its module's older layers are shared, it leaves those
+	for the module's other sidebars and puts an empty layer in front of each for this one. That is why it is called
 	"to Standard" rather than "one layer down".
 
 	Named by module, it reaches every layer of the module, as it always has. It reaches every
@@ -522,13 +531,10 @@ def reset_to_standard(module: str | None = None, sidebar: str | None = None):
 	if module or not address.sidebar:
 		# Every sidebar of the module, so the module's curators decide, as they always have.
 		check_workspace_manager(_("You need to be Workspace Manager to reset this for everyone."))
-		names = frappe.get_all("Custom Sidebar", filters={"module": address.module}, pluck="name")
+		delete_layers(frappe.get_all("Custom Sidebar", filters={"module": address.module}, pluck="name"))
 	else:
 		layer_user(address, "site")
-		names = address.every_layer_name()
-
-	for name in names:
-		frappe.delete_doc("Custom Sidebar", name, ignore_permissions=True, force=True)
+		address.reset_every_layer()
 
 	return module_payload()
 
@@ -559,7 +565,16 @@ def save_layer(
 	# ignore_permissions: a user arranging their own sidebar does not need write access to this
 	# doctype. Only their own layer is touched, and the arrangement is re-filtered by permissions
 	# on every boot whatever is stored here.
-	doc.save(ignore_permissions=True)
+	try:
+		doc.save(ignore_permissions=True)
+	except (frappe.UniqueValidationError, frappe.DuplicateEntryError):
+		# Another first save of this layer landed first (`on_doctype_update`).
+		frappe.clear_last_message()
+		frappe.throw(
+			_("Someone saved this sidebar after you opened it. Reload it and make your change again."),
+			frappe.TimestampMismatchError,
+			title=_("Sidebar Changed"),
+		)
 
 	return module_payload()
 
@@ -592,7 +607,12 @@ def add_user_sidebar_item(module: str, user: str, item: dict) -> None:
 
 	An item already present is skipped, so the caller does not have to check.
 	"""
-	doc = SidebarAddress.of(module=module).writable_layer(user)
+	for doc in SidebarAddress.of(module=module).layers_for_an_addition(user):
+		append_once(doc, item, ignore_permissions=False)
+
+
+def append_once(doc, item: dict, ignore_permissions: bool) -> None:
+	"""Append `item` to a layer as an added row, unless the layer already holds it."""
 	if any(item_key(row) == item_key(item) for row in doc.sidebar_items):
 		return
 
@@ -601,26 +621,34 @@ def add_user_sidebar_item(module: str, user: str, item: dict) -> None:
 	# your own, or anyone's if you curate navigation for everyone (`has_permission`). A page's
 	# owner writing their own layer passes it, and so does a Workspace Manager making a page for
 	# somebody else. Nobody else can reach here, because `Workspace.validate_private_page_is_yours`
-	# refuses the page itself.
-	doc.save()
+	# refuses the page itself. The site's additions pass `ignore_permissions`, for the reason
+	# `add_site_sidebar_item` gives.
+	doc.save(ignore_permissions=ignore_permissions)
 
 
 def release_sidebar_layers(sidebar) -> None:
 	"""Hand a deleted sidebar's layers back to its module, or drop them.
 
-	The module's own sidebar going away leaves the module drawing its computed base, and its
+	The module's last sidebar going away leaves the module drawing its computed base, and its
 	layers go on applying there, keyed by module again, which is what they did before layers were
-	keyed by sidebar. A layer that would clash with a module-keyed one at its level is dropped, and
-	so are the layers of any other sidebar, which nothing draws any more.
+	keyed by sidebar. Each is the latest word at its level, so it replaces a module-keyed layer
+	left there. While the module has other sidebars, a module-keyed layer would reach them too, so
+	the deleted sidebar's layers are dropped instead.
 	"""
-	address = SidebarAddress.of(sidebar.name)
-	keep = address.is_module_sidebar and address.module
+	lock_layer_writes()
+	last = sidebar.module and not frappe.db.exists(
+		"Sidebar", {"module": sidebar.module, "name": ["!=", sidebar.name]}
+	)
+	address = SidebarAddress(sidebar.module, sidebar.module, None) if last else None
 	for layer in frappe.get_all("Custom Sidebar", filters={"sidebar": sidebar.name}, fields=["name", "user"]):
-		if keep and not address.module_layer_name(layer.user or None):
-			frappe.db.set_value("Custom Sidebar", layer.name, "sidebar", None, update_modified=False)
-			forget_layers([layer])
-		else:
+		if not address:
 			frappe.delete_doc("Custom Sidebar", layer.name, ignore_permissions=True, force=True)
+			continue
+
+		if older := address.module_layer_name(layer.user or None):
+			frappe.delete_doc("Custom Sidebar", older, ignore_permissions=True, force=True)
+		frappe.db.set_value("Custom Sidebar", layer.name, "sidebar", None, update_modified=False)
+		forget_layers([layer])
 
 
 def layers_holding(
@@ -718,6 +746,7 @@ def remove_workspace_rows(link_to: str, owner: str | None = None) -> None:
 	if not layers:
 		return
 
+	lock_layer_writes()
 	names = [layer.name for layer in layers]
 	frappe.db.delete(
 		"Sidebar Item",
@@ -748,16 +777,20 @@ def drop_layers_saying_nothing(names: list[str]) -> None:
 
 	The layers are deleted as documents, in one call with every name, because a `Custom Sidebar` is
 	a document: `on_trash` clears its owner's boot, and the deletion is recorded like any other.
+
+	An empty layer of a sidebar that stands in front of its module's older layer is not saying
+	nothing: it says that layer no longer applies here, which is what a reset left. It is kept.
 	"""
-	unopinionated = frappe.get_all(
+	layers = frappe.get_all(
 		"Custom Sidebar",
 		filters={
 			"name": ["in", names],
 			"label": ["in", ["", None]],
 			"header_icon": ["in", ["", None]],
 		},
-		pluck="name",
+		fields=["name", "sidebar", "module", "user"],
 	)
+	unopinionated = [layer.name for layer in layers if not hides_a_module_layer(layer)]
 	if not unopinionated:
 		return
 
@@ -773,6 +806,16 @@ def drop_layers_saying_nothing(names: list[str]) -> None:
 	if empty:
 		# ignore_permissions for the reason the caller gives: this is cleanup after a page is gone.
 		frappe.delete_doc("Custom Sidebar", empty, ignore_permissions=True, force=True)
+
+
+def hides_a_module_layer(layer: frappe._dict) -> bool:
+	"""Whether a sidebar's layer stands in front of its module's older layer at the same level."""
+	if not layer.sidebar or not layer.module:
+		return False
+
+	return bool(
+		SidebarAddress(layer.sidebar, layer.module, layer.sidebar).module_layer_name(layer.user or None)
+	)
 
 
 def relabel_workspace_rows(link_to: str, label: str) -> None:
@@ -793,6 +836,7 @@ def relabel_workspace_rows(link_to: str, label: str) -> None:
 	if not layers:
 		return
 
+	lock_layer_writes()
 	frappe.db.set_value(
 		"Sidebar Item",
 		{
@@ -821,14 +865,10 @@ def add_site_sidebar_item(module: str, item: dict) -> None:
 	preference the site had recorded. An item already present is skipped, so the caller does not
 	have to check.
 	"""
-	doc = SidebarAddress.of(module=module).writable_layer(None)
-	if any(item_key(row) == item_key(item) for row in doc.sidebar_items):
-		return
-
-	doc.append("sidebar_items", {**item, "added": 1})
 	# ignore_permissions: creating the workspace is what earned this row, and the arrangement is
 	# re-filtered by permissions on every boot whatever is stored here.
-	doc.save(ignore_permissions=True)
+	for doc in SidebarAddress.of(module=module).layers_for_an_addition(None):
+		append_once(doc, item, ignore_permissions=True)
 
 
 def _save_customization(
@@ -852,6 +892,19 @@ def base_items(module: str) -> list[dict]:
 	from frappe.desk.doctype.sidebar.sidebar import get_module_base
 
 	return [dict(row) for row in get_module_base(module).rows]
+
+
+def on_doctype_update():
+	"""Index how a layer is found: by sidebar or by module, and by level. Boot and every save look
+	layers up this way.
+
+	One layer per sidebar and level is enforced in the schema, the way `Dock` does it. Two first
+	saves of one layer at once both find nothing and insert, and `validate_unique` cannot see
+	the other's uncommitted row; the index makes the second fail instead of leaving two layers.
+	A layer from before layers were keyed by sidebar has no sidebar, and NULLs never clash.
+	"""
+	frappe.db.add_unique("Custom Sidebar", ["sidebar", "user"], constraint_name="unique_sidebar_layer")
+	frappe.db.add_index("Custom Sidebar", ["module", "user"])
 
 
 # ---------------------------------------------------------------------------------------
