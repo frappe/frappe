@@ -260,7 +260,14 @@ frappe.ui.Page = class Page {
 		if (is_mobile) {
 			const tooltip = this.indicator.data("es-tooltip");
 			if (tooltip) tooltip.set_text(label);
-			else frappe.ui.tooltip(this.indicator, { text: label, delay: 0 });
+			else {
+				frappe.ui.tooltip(this.indicator, { text: label, delay: 0 });
+				this.indicator.on("click", () => {
+					const tooltip = this.indicator.data("es-tooltip");
+					tooltip.show();
+					$(document).one("pointerdown", () => tooltip.hide());
+				});
+			}
 		}
 	}
 
