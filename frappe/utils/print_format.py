@@ -588,6 +588,7 @@ def _get_formats_to_attach(doctype: str) -> list[str]:
 
 
 def _enqueue_submitted_pdf(doctype: str, name: str | int, print_format: str, submitted_by: str, job_id: str):
+	messages = len(frappe.local.message_log)
 	try:
 		frappe.enqueue(
 			_attach_submitted_pdf,
@@ -600,9 +601,10 @@ def _enqueue_submitted_pdf(doctype: str, name: str | int, print_format: str, sub
 			submitted_by=submitted_by,
 		)
 	except frappe.QueueOverloaded:
-		# the document is already submitted, so this must not reach the user
-		frappe.clear_last_message()
-		raise
+		_report_unattached_pdf(doctype, name, print_format, submitted_by, defer_insert=True)
+	finally:
+		# the document is already submitted, so the queue's error must not reach the user
+		del frappe.local.message_log[messages:]
 
 
 def _attach_submitted_pdf(doctype: str, name: str | int, print_format: str, submitted_by: str):
@@ -653,13 +655,19 @@ def _print_submitted_pdf(doc: Document, print_format: str) -> bytes:
 
 
 def _report_unattached_pdf(
-	doctype: str, name: str | int, print_format: str, submitted_by: str, message: str | None = None
+	doctype: str,
+	name: str | int,
+	print_format: str,
+	submitted_by: str,
+	message: str | None = None,
+	defer_insert: bool = False,
 ):
 	frappe.log_error(
 		title="PDF not attached on submit",
 		message=message,
 		reference_doctype=doctype,
 		reference_name=name,
+		defer_insert=defer_insert,
 	)
 	enqueue_create_notification(
 		[submitted_by],
