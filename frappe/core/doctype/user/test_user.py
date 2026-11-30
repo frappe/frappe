@@ -1214,6 +1214,27 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			found = user_query("User", "_test_find_me", "name", 0, 20, {})
 			self.assertIn(user.name, [row[0] for row in found])
 
+	def test_users_are_found_by_full_name_and_id_prefix(self):
+		from frappe.core.doctype.user.user import user_query
+
+		def found(txt):
+			return [row[0] for row in user_query("User", txt, "name", 0, 20, {})]
+
+		with (
+			test_user(roles=["Desk User"]) as searcher,
+			test_user(
+				roles=["Desk User"],
+				generated_id=True,
+				first_name="_Test Zelda",
+				last_name="Quill",
+				email="_test_zelda@example.com",
+			) as user,
+			self.set_user(searcher.name),
+		):
+			self.assertIn(user.name, found("_Test Zelda Quill"))
+			self.assertIn(user.name, found(user.name[:4]))
+			self.assertNotIn(user.name, found(user.name[2:8]))
+
 	def test_set_user_takes_an_email(self):
 		with test_user(roles=[], generated_id=True) as user:
 			with self.set_user(f" {user.email.upper()} "):
