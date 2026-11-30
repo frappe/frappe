@@ -283,6 +283,7 @@ frappe.ui.Page = class Page {
 			tooltip_label = frappe.unscrub(icon);
 		}
 
+		button.attr("aria-label", __(tooltip_label));
 		button.appendTo(this.icon_group.removeClass("hide"));
 		button.click(click);
 		frappe.ui.tooltip(button, { text: __(tooltip_label), delay: 600 });
