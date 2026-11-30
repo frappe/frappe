@@ -225,7 +225,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const rect = this.$container[0].getBoundingClientRect();
 		if (!rect) return;
 		const bottom_gap = 8;
-		const tab_bar = document.querySelector("frappe-mobile-nav.desk-mobile-nav");
+		const tab_bar = document.querySelector("es-bottom-bar.desk-mobile-nav");
 		const available = Math.max(
 			220,
 			Math.floor(

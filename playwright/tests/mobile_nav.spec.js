@@ -48,14 +48,14 @@ test.describe("Phone tab bar", () => {
 	test("a single doctype has the tab bar, not a back button", async ({ page, desk }) => {
 		await open_on_phone(page, desk, "/desk/system-settings");
 		await expect(page.locator(".page-head .page-back-button")).toBeHidden();
-		await expect(page.locator("frappe-mobile-nav")).toBeVisible();
+		await expect(page.locator("es-bottom-bar")).toBeVisible();
 	});
 
 	test("a document form has a back button instead of the tab bar", async ({ page, desk }) => {
 		await open_on_phone(page, desk, "/desk/todo");
 		await page.evaluate(() => frappe.set_route("Form", "ToDo", "new-todo-1"));
 		await expect(page.locator(".page-head .page-back-button:visible")).toHaveCount(1);
-		await expect(page.locator("frappe-mobile-nav")).toBeHidden();
+		await expect(page.locator("es-bottom-bar")).toBeHidden();
 	});
 
 	test("a list loads the next page as it scrolls", async ({ page, desk }) => {
