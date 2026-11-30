@@ -103,6 +103,9 @@ def get_static_default_value(df, doctype_user_permissions, allowed_records):
 		if df.default == "__user":
 			return frappe.session.user
 
+		elif df.default == "user_fullname":
+			return frappe.get_cached_value("User", frappe.session.user, "full_name")
+
 		elif df.default == "Today":
 			return nowdate()
 

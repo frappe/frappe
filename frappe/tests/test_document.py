@@ -461,6 +461,15 @@ class TestDocument(IntegrationTestCase):
 		self.assertTrue(xss not in d.subject)
 		self.assertTrue(escaped_xss in d.subject)
 
+		# unfinished tag
+		d.description = "<img src=x onerror=alert(1) "
+		d.subject = subject + " eval:doc.a<doc.b"
+		d.save()
+		d.reload()
+
+		self.assertEqual(d.description, "&lt;img src=x onerror=alert(1) ")
+		self.assertEqual(d.subject, subject + " eval:doc.a<doc.b")
+
 		# inserted as submitted
 		xss = '<img src="x" onerror="alert(1)">'
 		submitted = frappe.new_doc(self.test_submittable_insert().doctype)

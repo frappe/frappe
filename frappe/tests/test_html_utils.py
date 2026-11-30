@@ -5,7 +5,7 @@
 import itertools
 import unittest
 
-from frappe.utils.html_utils import has_html_tags, sanitize_html
+from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags, sanitize_html
 
 # Fragments chosen for the boundaries between "looks like a tag" and "is a tag".
 FRAGMENTS = (
@@ -63,3 +63,19 @@ class TestHasHtmlTags(unittest.TestCase):
 
 	def test_sanitize_html_still_strips_scripts(self):
 		self.assertNotIn("<script>", sanitize_html("<div><script>alert(1)</script>ok</div>"))
+
+
+class TestEscapeUnfinishedTags(unittest.TestCase):
+	def test_start_tags_are_escaped(self):
+		for text, expected in (
+			("<img src=x onerror=alert(1) ", "&lt;img src=x onerror=alert(1) "),
+			("a<b", "a&lt;b"),
+			("<div", "&lt;div"),
+		):
+			with self.subTest(text=text):
+				self.assertEqual(escape_unfinished_tags(text), expected)
+
+	def test_text_without_start_tags_is_unchanged(self):
+		for text in ("plain text", "a < b", "<3 love", "x</p", "&lt;b"):
+			with self.subTest(text=text):
+				self.assertEqual(escape_unfinished_tags(text), text)

@@ -343,16 +343,17 @@ def post_process():
 
 	for request in result:
 		for call in request["calls"]:
-			formatted_query = sqlparse.format(
-				call["query"].strip(), keyword_case="upper", reindent=True, strip_comments=True
+			executed_query = call["query"].strip()
+			call["query"] = sqlparse.format(
+				executed_query, keyword_case="upper", reindent=True, strip_comments=True
 			)
-			call["query"] = formatted_query
 
 			# Collect EXPLAIN for executed query
-			if config.explain and is_query_type(formatted_query, ("select", "update", "delete")):
+			if config.explain and is_query_type(executed_query, ("select", "update", "delete")):
 				# Only SELECT/UPDATE/DELETE queries can be "EXPLAIN"ed
 				try:
-					call["explain_result"] = frappe.db.sql(f"EXPLAIN {formatted_query}", as_dict=True)
+					# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
+					call["explain_result"] = frappe.db.sql(f"EXPLAIN {executed_query}", as_dict=True)
 				except Exception:
 					pass
 		mark_duplicates(request)
