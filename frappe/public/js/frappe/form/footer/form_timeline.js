@@ -7,6 +7,23 @@ import {
 	get_user_message,
 } from "./version_timeline_content_builder";
 
+// Tag colour name to Desk's `.indicator` dot class; Desk has no teal dot, so it borrows cyan.
+const TAG_INDICATOR_COLORS = {
+	Gray: "gray",
+	Black: "darkgrey",
+	Blue: "blue",
+	Green: "green",
+	Red: "red",
+	Pink: "pink",
+	Orange: "orange",
+	Amber: "amber",
+	Yellow: "yellow",
+	Cyan: "cyan",
+	Teal: "cyan",
+	Violet: "violet",
+	Purple: "purple",
+};
+
 class FormTimeline extends BaseTimeline {
 	make() {
 		super.make();
@@ -172,6 +189,7 @@ class FormTimeline extends BaseTimeline {
 			this.timeline_items.push(...this.get_custom_timeline_contents());
 			this.timeline_items.push(...this.get_assignment_timeline_contents());
 			this.timeline_items.push(...this.get_attachment_timeline_contents());
+			this.timeline_items.push(...this.get_tag_timeline_contents());
 			this.timeline_items.push(...this.get_info_timeline_contents());
 			this.timeline_items.push(...this.get_milestone_timeline_contents());
 		}
@@ -456,6 +474,51 @@ class FormTimeline extends BaseTimeline {
 		});
 
 		return attachment_timeline_contents;
+	}
+
+	get_tag_timeline_contents() {
+		const tag_logs = this.doc_info.tag_logs || [];
+		this.load_tag_colors(tag_logs.map((log) => log.content));
+
+		return tag_logs.map((tag_log) => {
+			const user_link = get_user_link(tag_log.owner);
+			const color = TAG_INDICATOR_COLORS[this.tag_colors?.[tag_log.content]];
+			const name = frappe.utils.escape_html(tag_log.content);
+			const tag = color
+				? `<span class="indicator align-middle ${color}"></span><b>${name}</b>`
+				: `<b>${name}</b>`;
+			const content =
+				tag_log.comment_type === "Tag Removed"
+					? get_user_message(
+							tag_log.owner,
+							__("You removed tag {0}", [tag], "Form timeline"),
+							__("{0} removed tag {1}", [user_link, tag], "Form timeline")
+					  )
+					: get_user_message(
+							tag_log.owner,
+							__("You added tag {0}", [tag], "Form timeline"),
+							__("{0} added tag {1}", [user_link, tag], "Form timeline")
+					  );
+			return { icon: "tag", icon_size: "sm", creation: tag_log.creation, content };
+		});
+	}
+
+	// docinfo rows carry only the tag name; fetch missing colours once, then redraw
+	load_tag_colors(tags) {
+		this.tag_colors ??= {};
+		const missing = [...new Set(tags)].filter((tag) => !(tag in this.tag_colors));
+		if (!missing.length) return;
+		missing.forEach((tag) => (this.tag_colors[tag] = null));
+		frappe.db
+			.get_list("Tag", {
+				filters: { name: ["in", missing] },
+				fields: ["name", "color"],
+				limit: missing.length,
+			})
+			.then((rows) => {
+				rows.forEach((row) => (this.tag_colors[row.name] = row.color));
+				if (rows.some((row) => row.color)) this.refresh();
+			});
 	}
 
 	get_milestone_timeline_contents() {

@@ -1,7 +1,7 @@
 import type { createResource } from "frappe-ui";
 import { getSocketInstance, subscribeToDoc } from "../../socket";
 import { hasUnresolvedRowOfType } from "./pendingRows";
-import type { Activity, UserInfo } from "./types";
+import type { Activity, TagLogActivity, UserInfo } from "./types";
 import { getAssignee, stripHtml } from "./utils";
 
 export type Unsubscribe = () => void;
@@ -46,6 +46,16 @@ export function createLiveUpdates(
     if (!activity) return;
     // mirror the server-side visibleTypes filter
     if (visibleTypes && !visibleTypes.includes(activity.type)) return;
+
+    // the payload has no tag colour: reuse one the feed knows, else refetch to get it
+    if (activity.type === "tag_log" && action !== "delete") {
+      const tag = activity.data.tag;
+      const known = ((resource.data as Activity[] | undefined) ?? []).find(
+        (a): a is TagLogActivity => a.type === "tag_log" && a.data.tag === tag
+      );
+      activity.data.color = known?.data.color ?? null;
+      if (!activity.data.color) refresh();
+    }
 
     // A row of a type still in flight cannot be told apart from the one being waited for, and
     // drawing both is a visible duplicate. The refetch below brings it in a moment later.
@@ -104,7 +114,7 @@ export function createLiveUpdates(
   };
 
   const handlers: Record<string, (...args: unknown[]) => void> = {
-    docinfo_update: onUpdate, // comments, emails, likes, assignments, attachments
+    docinfo_update: onUpdate, // comments, emails, likes, assignments, attachments, tags
     doc_update: onDocUpdate, // field changes
     disconnect: onDisconnect,
     connect: onConnect,
@@ -208,6 +218,19 @@ function normalizeLiveActivity(
         },
       };
     }
+
+    case "tag_logs":
+      return {
+        type: "tag_log",
+        key: `tag_log:${name}`,
+        timestamp,
+        author,
+        data: {
+          name,
+          action: doc.comment_type === "Tag Removed" ? "removed" : "added",
+          tag: String(doc.content ?? ""),
+        },
+      };
 
     case "communications":
       return {

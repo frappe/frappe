@@ -92,6 +92,22 @@ export type AttachmentLogActivity = BaseActivity<
   }
 >;
 
+export interface TagLogTag {
+  tag: string;
+  /** Tag colour name (e.g. "Blue"); absent when the Tag was deleted, drawn gray */
+  color?: string | null;
+}
+
+export type TagLogActivity = BaseActivity<
+  "tag_log",
+  TagLogTag & {
+    name: string;
+    action: "added" | "removed";
+    /** set when consecutive same-author, same-action rows fold into one */
+    tags?: TagLogTag[];
+  }
+>;
+
 export type LogActivity = BaseActivity<
   "log",
   {
@@ -164,6 +180,7 @@ export type Activity =
   | EmailActivity
   | CommentActivity
   | AttachmentLogActivity
+  | TagLogActivity
   | LogActivity
   | VersionActivity;
 
@@ -218,6 +235,10 @@ export interface CommentItemSlots {
 
 export interface LogItemProps {
   activity: LogActivity | AttachmentLogActivity;
+}
+
+export interface TagLogItemProps {
+  activity: TagLogActivity;
 }
 
 export interface VersionItemProps {

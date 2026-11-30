@@ -79,3 +79,47 @@ describe("live rows held back while your comment saves", () => {
     expect(t.keys()).toEqual([]);
   });
 });
+
+describe("live tag rows", () => {
+  function tagTicket(feed: Activity[]) {
+    const docname = String(++ticket);
+    const resource = { data: feed, fetched: true };
+    const refresh = vi.fn(() => Promise.resolve());
+    createLiveUpdates("HD Ticket", docname, resource as never, undefined, refresh)();
+    refresh.mockClear(); // subscribe's own catch-up refetch
+    const send = (name: string, content: string, comment_type = "Tag") =>
+      handlers.docinfo_update({
+        action: "add",
+        key: "tag_logs",
+        doc: {
+          name,
+          content,
+          comment_type,
+          reference_doctype: "HD Ticket",
+          reference_name: docname,
+          creation: "",
+        },
+      });
+    return { resource, refresh, send };
+  }
+
+  it("take a colour the feed already knows", () => {
+    const t = tagTicket([
+      { type: "tag_log", key: "tag_log:1", data: { tag: "VIP", color: "Red" } } as Activity,
+    ]);
+    t.send("2", "VIP", "Tag Removed");
+    expect(t.resource.data[1]).toMatchObject({
+      type: "tag_log",
+      key: "tag_log:2",
+      data: { action: "removed", tag: "VIP", color: "Red" },
+    });
+    expect(t.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refetch when the colour is unknown", () => {
+    const t = tagTicket([]);
+    t.send("1", "New");
+    expect(t.resource.data[0]).toMatchObject({ key: "tag_log:1", data: { tag: "New" } });
+    expect(t.refresh).toHaveBeenCalled();
+  });
+});
