@@ -11,7 +11,7 @@ function inline_css_imports(css) {
 	const charset = css.match(/^(\uFEFF|@charset\s*"[^"]*";)/)?.[0] || "";
 	const body = css
 		.slice(charset.length)
-		.replace(/@import\s*["']([^"']+\.css)["'];?/g, (rule, url) => {
+		.replace(/@import\s*["']([^"']+\.css)["'];/g, (rule, url) => {
 			const file = sass_options.loadPaths
 				.map((dir) => path.join(dir, url))
 				.find((candidate) => fs.existsSync(candidate));
