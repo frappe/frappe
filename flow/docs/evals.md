@@ -86,16 +86,17 @@ Each step runs through Flow's own tool callback as `USER`, exactly as a model's 
 
 ```
 $ bench --site trial.evals.localhost flow-eval run frappe --skill print-formats --max-cost 0.10
-6 runs on openai/openai/gpt-6-luna, stops at $0.10
-flow-eval run frappe --skill frappe/print-formats    3 runs a case · openai/openai/gpt-6-luna · frappe c5ab20fcc0
+Running 6 chats one after another; stops at $0.10.
+Skill frappe/print-formats · GPT-6 Luna · frappe 03a7d0cc1f · 1 case, 3 runs each
 
-case                  latest.without  latest.with     change
-my_todos              3/3             3/3             same
-total                 3/3             3/3             0 better · 1 same · 0 unclear · 0 worse
++----------+---------+------+--------+
+| case     | without | with | change |
++----------+---------+------+--------+
+| my_todos | ✓✓✓     | ✓✓✓  | same   |
++----------+---------+------+--------+
+0 better · 0 unclear · 1 same · 0 worse · passed 3 of 3 without, 3 of 3 with
 
-tokens per run        20,522          20,865          (median, input + output)
-cost                  $0.002          $0.001          (total, as Flow recorded it) · $0.002 of $0.10
-saved in sites/trial.evals.localhost/private/flow-evals/latest.without and sites/trial.evals.localhost/private/flow-evals/latest.with
+$0.003 of $0.10 · tokens a run (median): 20,524 without, 20,873 with · saved in sites/trial.evals.localhost/private/flow-evals/latest.*
 ```
 
 Each case's `ASK` goes through Flow's chat API as `USER`, with tool calls approved, 3 times (`--runs`). With `--skill`, every case runs with that skill off and on, saved as `<label>.without` and `<label>.with`. Each run is a mark, in run order: `✓` passed, `✗` failed, `!` an error (`p` and `f` where the terminal cannot show `✓` and `✗`); past 10 runs the cell shows counts. A second table groups the failures by case, arm and reason. When a case is `unclear`, the command to run it again 6 times is printed whole. A case that has nothing to do with the skill, as here, should come out `same`.
@@ -158,3 +159,5 @@ $0.001 latest · $0.001 latest.with · tokens a run (median): 14,990 latest, 20,
 ## What it costs
 
 On GPT-6 Luna, 51 runs of Raven's cases cost $0.105 in all: $0.0016 a run (median), about 71,000 tokens. So 12 cases run 3 times with and without a skill (72 runs) cost about $0.15 on Luna; a dearer model costs more in proportion. The one-time copy took 5.6 s on a site with frappe and Raven (333 tables).
+
+The cost the command shows, and the one `--max-cost` stops on, is LiteLLM's estimate from its own price table, not your provider's bill. About 95% of a run's input is cache reads, which the table counts at a tenth of the input price: a provider that bills them in full charges about six times what the table shows (one of Raven's runs: $0.0069 shown, $0.042 at the full input price).
