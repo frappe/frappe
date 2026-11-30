@@ -409,7 +409,7 @@ class BackupGenerator:
 			backup_path = self.backup_path_files if folder == "public" else self.backup_path_private_files
 			is_private = folder == "private"
 			archived_paths = [files_path]
-			scripts_path = frappe.get_site_path("server_scripts")
+			scripts_path = frappe.get_site_path("scripts")
 			if is_private and os.path.isdir(scripts_path):
 				archived_paths.append(scripts_path)
 			# a streamed backup writes to a named pipe, which cannot be appended to
