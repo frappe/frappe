@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.website.path_resolver import PathResolver
@@ -57,3 +60,40 @@ class TestWebPage(IntegrationTestCase):
 			self.assertIn("<div>DocField</div>", content)
 		finally:
 			web_page.delete()
+
+	def test_file_context_script_runs_plain_python(self):
+		web_page = frappe.get_doc(
+			doctype="Web Page",
+			title="Test File Context",
+			published=1,
+			content_type="HTML",
+			dynamic_template=1,
+			main_section_html="<div>{{ greeting }}</div>",
+			script_source="File",
+		).insert()
+		path = web_page.get_file_path()
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		self.assertTrue(path.endswith("scripts/web_page/test-file-context.py"))
+
+		Path(path).write_text("import json\ncontext.greeting = 'file:' + json.dumps([1])\n")
+		with self.enable_safe_exec():
+			self.assertIn("<div>file:[1]</div>", get_response_content("/test-file-context"))
+
+		web_page.delete()
+		self.assertFalse(os.path.exists(path))
+
+	def test_switching_to_file_moves_context_script(self):
+		web_page = frappe.get_doc(
+			doctype="Web Page",
+			title="Test Moved Context",
+			context_script="context.greeting = 'moved'",
+		).insert()
+		self.addCleanup(web_page.delete)
+		path = web_page.get_file_path()
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+
+		web_page.script_source = "File"
+		web_page.save()
+
+		self.assertEqual(Path(path).read_text(), "context.greeting = 'moved'")
+		self.assertFalse(frappe.db.get_value("Web Page", web_page.name, "context_script"))
