@@ -64,10 +64,8 @@ def check_user_tags(dt):
 
 @frappe.whitelist()
 def add_tag(tag: str, dt: str, dn: str, color: str | None = None):
-	"adds a new tag to a record, and creates the Tag master"
-	DocTags(dt).add(dn, tag, color=color or desk_tag_color(tag))
-
-	return tag
+	"""Add a tag to a record and create the Tag master; return the stored tag name."""
+	return DocTags(dt).add(dn, tag, color=color or desk_tag_color(tag))
 
 
 @frappe.whitelist()
@@ -185,28 +183,41 @@ class DocTags:
 		"""Return tag for a particular item."""
 		return (frappe.db.get_value(self.dt, dn, "_user_tags", ignore=1) or "").strip()
 
-	def add(self, dn, tag, app: str | None = None, color: str | None = None):
-		"""Add a user tag and log a Tag comment."""
+	def add(self, dn, tag, app: str | None = None, color: str | None = None) -> str:
+		"""Add a user tag and log a Tag comment; return the stored tag name."""
 		tag = self.ensure_tag(tag, app=app, color=color)
 		old = self.get_tags(dn).split(",")
 		if tag not in old:
 			self.update(dn, [*old, tag], old_tags=set(filter(None, old)))
+		return tag
 
 	def ensure_tag(self, tag, app: str | None = None, color: str | None = None) -> str:
 		"""Create the Tag master or give it `app`; return the stored name.
 		A new Tag gets `color` (default Gray); an existing Tag keeps its colour."""
+		if app:
+			validate_app(app)
 		if existing := frappe.db.exists("Tag", tag):
 			# Tag names match case-insensitively; reuse the stored spelling.
 			tag = existing
-			if app and not frappe.db.exists("Tag App", {"parenttype": "Tag", "parent": tag, "app_name": app}):
-				tag_doc = frappe.get_doc("Tag", tag)
-				tag_doc.append("apps", {"app_name": app})
-				tag_doc.save(ignore_permissions=True)
 		else:
-			tag_doc = frappe.get_doc({"doctype": "Tag", "name": tag, "color": color or "Gray"})
-			if app:
-				tag_doc.append("apps", {"app_name": app})
-			tag_doc.insert(ignore_permissions=True)
+			# MariaDB 11.6+ (snapshot isolation) still rolls back a request that loses this race with 1020.
+			frappe.get_doc({"doctype": "Tag", "name": tag, "color": color or "Gray"}).insert(
+				ignore_permissions=True, ignore_if_duplicate=True
+			)
+		if app and not frappe.db.exists("Tag App", {"parenttype": "Tag", "parent": tag, "app_name": app}):
+			# A row insert, not a Tag save, so parallel requests do not conflict on the Tag row.
+			# The unique (parent, app_name) index drops a parallel duplicate.
+			row = frappe.get_doc(
+				{
+					"doctype": "Tag App",
+					"parenttype": "Tag",
+					"parentfield": "apps",
+					"parent": tag,
+					"app_name": app,
+					"idx": frappe.db.count("Tag App", {"parent": tag}) + 1,
+				}
+			)
+			row.db_insert(ignore_if_duplicate=True)
 		return tag
 
 	def remove(self, dn, tag):

@@ -104,10 +104,26 @@ class TestAppTags(IntegrationTestCase):
 		update_document_tags("ToDo", other.name, "app_b", added=[{"name": "Stale"}])
 		self.assertEqual(self.tag("Stale"), ("Gray", ["uninstalled_app", "app_b"]))
 
+	def test_app_row_added_without_tag_save(self, _):
+		frappe.get_doc({"doctype": "Tag", "name": "Shared", "color": "Red"}).insert()
+		modified = frappe.db.get_value("Tag", "Shared", "modified")
+		DocTags("ToDo").ensure_tag("Shared", app="app_b")
+		# No Tag save, so parallel requests that add apps do not conflict on the Tag row.
+		self.assertEqual(frappe.db.get_value("Tag", "Shared", "modified"), modified)
+
+		row = {"doctype": "Tag App", "parenttype": "Tag", "parentfield": "apps", "parent": "Shared"}
+		frappe.get_doc({**row, "app_name": "app_b"}).db_insert(ignore_if_duplicate=True)
+		self.assertEqual(self.tag("Shared"), ("Red", ["app_b"]))
+
 	def test_desk_add_tag_has_no_app(self, _):
 		add_tag("Desk Only", "ToDo", self.todo.name)
 		# Desk stores the colour it already drew the tag in
 		self.assertEqual(self.tag("Desk Only"), ("Green", []))
+
+	def test_desk_add_tag_returns_stored_spelling(self, _):
+		frappe.get_doc({"doctype": "Tag", "name": "Case Red", "color": "Red"}).insert()
+		self.assertEqual(add_tag("case red", "ToDo", self.todo.name), "Case Red")
+		self.assertEqual(self.todo.get_tags(), ["Case Red"])
 
 	def test_get_tags_for_app(self, _):
 		update_document_tags(
