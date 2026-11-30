@@ -123,14 +123,20 @@ class TestTagLogActivities(IntegrationTestCase):
 		frappe.get_doc(doctype="Tag", name="_Test Timeline Tag", color="Blue").insert(
 			ignore_if_duplicate=True
 		)
+		frappe.get_doc(doctype="Tag", name="_Test R&D", color="Green").insert(ignore_if_duplicate=True)
 		todo.add_comment("Tag", "_Test Timeline Tag")
 		todo.add_comment("Tag Removed", "_Test Deleted Tag")
+		todo.add_comment("Tag", "_Test R&D")
 
 		rows = get_activity_timeline("ToDo", todo.name, ["tag_log"])["activities"]
 
-		self.assertEqual(
+		self.assertCountEqual(
 			[(r["data"]["action"], r["data"]["tag"], r["data"]["color"]) for r in rows],
-			[("added", "_Test Timeline Tag", "Blue"), ("removed", "_Test Deleted Tag", None)],
+			[
+				("added", "_Test Timeline Tag", "Blue"),
+				("removed", "_Test Deleted Tag", None),
+				("added", "_Test R&D", "Green"),
+			],
 		)
 		self.assertTrue(all(r["key"] == f"tag_log:{r['data']['name']}" for r in rows))
 		self.assertNotIn(

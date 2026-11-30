@@ -228,7 +228,8 @@ function normalizeLiveActivity(
         data: {
           name,
           action: doc.comment_type === "Tag Removed" ? "removed" : "added",
-          tag: String(doc.content ?? ""),
+          // stored sanitized ("R&amp;D"); tag names never hold < or >
+          tag: stripHtml(String(doc.content ?? "")),
         },
       };
 
