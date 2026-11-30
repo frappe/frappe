@@ -501,6 +501,17 @@ function setup_dropdown(toggle) {
 	return dropdown;
 }
 
+function setup_static_tabs(root) {
+	const tabs = [...root.querySelectorAll('[role="tab"]')].map((button) => ({
+		label: button.textContent.trim(),
+		content: document.getElementById(button.getAttribute("aria-controls")).firstElementChild,
+	}));
+	const el = frappe.ui.tabs({ tabs })[0];
+	const label = root.querySelector('[role="tablist"]').getAttribute("aria-label");
+	if (label) el.querySelector('[role="tablist"]').setAttribute("aria-label", label);
+	root.replaceWith(el);
+}
+
 function dropdown_menu_options(menu) {
 	const groups = [{ group: "", hide_label: true, options: [] }];
 	for (const el of menu.children) {
@@ -583,6 +594,7 @@ $(document).ready(function () {
 $(document).on("page-change", function () {
 	$(document).trigger("apply_permissions");
 	$(DROPDOWN_TOGGLES).each((i, toggle) => setup_dropdown(toggle));
+	document.querySelectorAll(".es-tabs[data-static-tabs]").forEach(setup_static_tabs);
 
 	$.extend(frappe, frappe.get_cookies());
 	frappe.session = { user: frappe.user_id };
