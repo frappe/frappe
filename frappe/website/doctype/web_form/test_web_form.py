@@ -1982,6 +1982,27 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("DocField", {"parent": web_form.doc_type}, "fieldtype"), "Data")
 		self.assertEqual(frappe.db.get_column_type(web_form.doc_type, "first_name"), column_type)
 
+	def test_sync_fields_to_doctype_changes_table_to_table_multiselect_with_records(self):
+		web_form = self.new_web_form(
+			"Test Web Form Sync Table MultiSelect",
+			fields=[
+				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
+				{"fieldname": "roles", "label": "Roles", "fieldtype": "Table", "options": "Has Role"},
+			],
+		)
+		record = frappe.get_doc(
+			{"doctype": web_form.doc_type, "first_name": "Faris", "roles": [{"role": "Desk User"}]}
+		).insert()
+
+		for fieldtype in ("Table MultiSelect", "Table"):
+			web_form.reload()
+			web_form.web_form_fields[1].fieldtype = fieldtype
+			web_form.save()
+
+			self.assertEqual(frappe.get_meta(web_form.doc_type).get_field("roles").fieldtype, fieldtype)
+			record.reload()
+			self.assertEqual([d.role for d in record.roles], ["Desk User"])
+
 	def test_sync_fields_to_doctype_changes_fieldtype_without_records(self):
 		web_form = self.new_web_form("Test Web Form Sync Type No Records")
 

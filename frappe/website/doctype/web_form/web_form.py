@@ -428,8 +428,8 @@ class WebForm(WebsiteGenerator):
 				continue
 
 			if CustomizeForm.allow_fieldtype_change(df.fieldtype, new_type):
-				old_length = cint(frappe.db.type_map.get(df.fieldtype)[1])
-				new_length = cint(frappe.db.type_map.get(new_type)[1])
+				old_length = cint((frappe.db.type_map.get(df.fieldtype) or ("", ""))[1])
+				new_length = cint((frappe.db.type_map.get(new_type) or ("", ""))[1])
 				if new_length and (not old_length or old_length > new_length):
 					new_df = frappe._dict(df.as_dict(), fieldtype=new_type, label=d.label or d.fieldname)
 					customize_form.validate_fieldtype_length(new_df)
