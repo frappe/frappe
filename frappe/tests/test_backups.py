@@ -411,7 +411,7 @@ class TestServerScriptsBackup(IntegrationTestCase):
 	SCRIPT = "zz_backup_test.py"
 
 	def setUp(self):
-		self.scripts_dir = frappe.get_site_path("server_scripts")
+		self.scripts_dir = frappe.get_site_path("scripts", "server_script")
 		os.makedirs(self.scripts_dir, exist_ok=True)
 		self.script_path = os.path.join(self.scripts_dir, self.SCRIPT)
 		with open(self.script_path, "w") as f:
@@ -423,7 +423,7 @@ class TestServerScriptsBackup(IntegrationTestCase):
 			return archive.getnames()
 
 	def has_script(self, names):
-		return any(name.endswith(f"server_scripts/{self.SCRIPT}") for name in names)
+		return any(name.endswith(f"scripts/server_script/{self.SCRIPT}") for name in names)
 
 	def test_private_files_backup_includes_server_scripts(self):
 		with TemporaryDirectory() as directory:
@@ -436,7 +436,7 @@ class TestServerScriptsBackup(IntegrationTestCase):
 		real_get_site_path = frappe.get_site_path
 
 		def get_site_path(*parts):
-			if parts == ("server_scripts",):
+			if parts == ("scripts",):
 				return os.path.join(directory, "missing")
 			return real_get_site_path(*parts)
 
