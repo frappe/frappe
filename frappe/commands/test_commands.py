@@ -1153,8 +1153,8 @@ class TestCommandUtils(IntegrationTestCase):
 				sys.executable,
 				"-c",
 				"import json, sys, frappe; frappe.init(sys.argv[1]); "
-				"from frappe.commands.test_commands import _run_console_session; "
-				"_run_console_session(sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3]))",
+				+ "from frappe.commands.test_commands import _run_console_session; "
+				+ "_run_console_session(sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3]))",
 				frappe.local.site,
 				json.dumps(cells),
 				json.dumps(["--autoreload"] if autoreload else []),
@@ -1181,8 +1181,8 @@ class TestCommandUtils(IntegrationTestCase):
 		self.run_console(
 			[
 				"assert not {'context', 'site', 'autoreload', 'register', 'terminal', "
-				"'all_apps', 'failed_to_import', 'app', 'InteractiveShellEmbed', 'ultratb'} "
-				"& (set(locals()) | set(globals()))",
+				+ "'all_apps', 'failed_to_import', 'app', 'InteractiveShellEmbed', 'ultratb'} "
+				+ "& (set(locals()) | set(globals()))",
 			]
 		)
 
