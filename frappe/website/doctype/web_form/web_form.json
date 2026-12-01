@@ -19,6 +19,7 @@
   "module",
   "is_standard",
   "created_new_doctype",
+  "doctype_fields_hash",
   "section_break_1",
   "introduction_text",
   "settings_tab",
@@ -126,6 +127,14 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Created New DocType",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "doctype_fields_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "DocType Fields Hash",
    "no_copy": 1,
    "read_only": 1
   },
@@ -497,7 +506,7 @@
    "link_fieldname": "web_form"
   }
  ],
- "modified": "2026-11-30 11:22:53.279030",
+ "modified": "2026-12-01 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Web Form",

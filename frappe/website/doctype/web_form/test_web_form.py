@@ -1945,6 +1945,154 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		fieldnames = [df.fieldname for df in frappe.get_meta(web_form.doc_type).fields]
 		self.assertEqual(fieldnames, ["first_name", "city", "notes"])
 
+	def new_web_form_with_desk_section(self, title):
+		"""DocType: first_name, Internal (Desk), notes (Desk), More (form), last_name, Extra (Desk), extra (Desk)."""
+		web_form = self.new_web_form(
+			title,
+			fields=[
+				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
+				{"label": "More", "fieldtype": "Section Break"},
+				{"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"},
+			],
+		)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		for row in (
+			{"fieldname": "internal", "label": "Internal", "fieldtype": "Section Break"},
+			{"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"},
+			{"fieldname": "extra_section", "label": "Extra", "fieldtype": "Section Break"},
+			{"fieldname": "extra", "label": "Extra Field", "fieldtype": "Data"},
+		):
+			doctype.append("fields", row)
+		fields = doctype.fields
+		doctype.fields = [fields[0], *fields[3:5], *fields[1:3], *fields[5:]]
+		for idx, df in enumerate(doctype.fields, 1):
+			df.idx = idx
+		doctype.save()
+		return frappe.get_doc("Web Form", web_form.name)
+
+	def get_labels(self, doctype):
+		return [df.label for df in frappe.get_doc("DocType", doctype).fields]
+
+	def test_sync_fields_to_doctype_keeps_breaks_added_from_desk(self):
+		web_form = self.new_web_form_with_desk_section("Test Web Form Desk Breaks")
+		layout = ["First Name", "Internal", "Notes", "More", "Last Name", "Extra", "Extra Field"]
+		self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+		web_form.save()
+		self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+		# the form's own break follows the form, and a new field stays out of the Desk section
+		web_form.web_form_fields[1].label = "Details"
+		web_form.append("web_form_fields", {"fieldname": "city", "label": "City", "fieldtype": "Data"})
+		web_form.save()
+		layout[3] = "Details"
+		layout.insert(5, "City")
+		self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+		# so do a removed break and a removed field
+		web_form.web_form_fields = [web_form.web_form_fields[0], web_form.web_form_fields[3]]
+		web_form.save()
+		self.assertEqual(
+			self.get_labels(web_form.doc_type),
+			["First Name", "Internal", "Notes", "City", "Extra", "Extra Field"],
+		)
+
+	def test_sync_fields_to_doctype_keeps_own_break_relabelled_from_desk(self):
+		web_form = self.new_web_form_with_desk_section("Test Web Form Relabelled Break")
+		layout = self.get_labels(web_form.doc_type)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields[3].label = "Renamed"
+		doctype.save()
+
+		web_form.save()
+		self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+	def test_sync_fields_to_doctype_does_not_duplicate_breaks_from_get_fields(self):
+		for fieldname in ("internal", ""):
+			with self.subTest(fieldname=fieldname):
+				web_form = self.new_web_form_with_desk_section(f"Test Web Form Get Fields {fieldname}")
+				layout = self.get_labels(web_form.doc_type)
+				rows = list(web_form.web_form_fields)
+				section = web_form.append(
+					"web_form_fields",
+					{"fieldname": fieldname, "label": "Internal", "fieldtype": "Section Break"},
+				)
+				notes = web_form.append(
+					"web_form_fields", {"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"}
+				)
+				web_form.web_form_fields = [rows[0], section, notes, *rows[1:]]
+				for idx, row in enumerate(web_form.web_form_fields, 1):
+					row.idx = idx
+				web_form.save()
+				self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+				# the builder clears a break's fieldname
+				section.fieldname = ""
+				web_form.save()
+				self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+				# the form owns the section now
+				web_form.web_form_fields.remove(section)
+				web_form.save()
+				layout.remove("Internal")
+				self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+	def test_sync_fields_to_doctype_keeps_desk_break_that_looks_like_its_own(self):
+		web_form = self.new_web_form_with_desk_section("Test Web Form Twin Break")
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields[1].label = "More"
+		doctype.save()
+		layout = self.get_labels(web_form.doc_type)
+		self.assertEqual(layout[1:4], ["More", "Notes", "More"])
+
+		web_form.save()
+		self.assertEqual(self.get_labels(web_form.doc_type), layout)
+
+	def test_field_editor_permission_not_needed_after_desk_break(self):
+		web_form = self.new_web_form_with_desk_section("Test Web Form Desk Break Permission")
+
+		with test_user(roles=["Website Manager"]) as user:
+			with self.set_user(user.name):
+				web_form = frappe.get_doc("Web Form", web_form.name)
+				web_form.success_title = "Thanks"
+				web_form.save()
+
+	def test_created_doctype_changed_until_web_form_is_saved(self):
+		from frappe.desk.form.load import run_onload
+
+		web_form = self.new_web_form("Test Web Form DocType Changed")
+		self.assertFalse(web_form.created_doctype_changed())
+
+		# the sync's own DocType save is not a change from Desk
+		web_form.append("web_form_fields", {"fieldname": "city", "label": "City", "fieldtype": "Data"})
+		web_form.save()
+		self.assertFalse(web_form.created_doctype_changed())
+
+		desk_rows = [
+			{"label": "Internal", "fieldtype": "Section Break"},
+			{"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"},
+		]
+		for row in desk_rows:
+			with self.subTest(fieldtype=row["fieldtype"]):
+				doctype = frappe.get_doc("DocType", web_form.doc_type)
+				doctype.append("fields", row)
+				doctype.save()
+
+				web_form = frappe.get_doc("Web Form", web_form.name)
+				run_onload(web_form)
+				self.assertTrue(web_form.get_onload().get("created_doctype_changed"))
+
+				web_form.save()
+				self.assertFalse(web_form.created_doctype_changed())
+
+	def test_created_doctype_not_changed_by_permission_edit(self):
+		web_form = self.new_web_form("Test Web Form DocType Permission Edit")
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.append("permissions", {"role": "Website Manager", "read": 1})
+		doctype.save()
+
+		self.assertFalse(frappe.get_doc("Web Form", web_form.name).created_doctype_changed())
+
 	def test_delete_all_removes_created_doctype_with_its_web_form_and_report(self):
 		for with_record in (False, True):
 			with self.subTest(with_record=with_record):

@@ -61,7 +61,10 @@ frappe.ui.form.on("Web Form", {
 		const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
 
 		frm.footer?.wrapper.toggle(!on_builder_tab);
-		frm.form_wrapper.find(".form-message").toggle(!on_builder_tab);
+		frm.form_wrapper
+			.find(".form-message")
+			.not(created_doctype_changed(frm) ? frm.$intro_message : null)
+			.toggle(!on_builder_tab);
 		frm.form_wrapper.toggleClass("mb-1", on_builder_tab);
 		sync_form_sidebar(frm);
 	},
@@ -90,14 +93,7 @@ frappe.ui.form.on("Web Form", {
 		);
 		frm.set_df_property("doc_type", "read_only", frm.doc.created_new_doctype);
 		frm.set_df_property("web_form_fields", "read_only", cannot_edit_created_doctype(frm));
-		frm.set_intro(
-			cannot_edit_created_doctype(frm)
-				? __(
-						"Only a user who can edit DocType {0} can change the fields of this Web Form.",
-						[frappe.utils.bold(frm.doc.doc_type)]
-				  )
-				: ""
-		);
+		set_doctype_intro(frm);
 		frm.refresh_field("web_form_fields");
 	},
 
@@ -957,6 +953,31 @@ function show_created_doctype_deleted(frm) {
 		}</p>`
 	);
 	dialog.show();
+}
+
+function created_doctype_changed(frm) {
+	return Boolean(frm.doc.__onload?.created_doctype_changed);
+}
+
+function set_doctype_intro(frm) {
+	const doctype = frappe.utils.bold(frm.doc.doc_type);
+	if (cannot_edit_created_doctype(frm)) {
+		frm.set_intro(
+			__("Only a user who can edit DocType {0} can change the fields of this Web Form.", [
+				doctype,
+			])
+		);
+	} else if (created_doctype_changed(frm)) {
+		frm.set_intro(
+			__(
+				"DocType {0} has changed. Saving this form may overwrite some of those changes. Use Get Fields to bring in new fields first.",
+				[doctype]
+			),
+			"yellow"
+		);
+	} else {
+		frm.set_intro("");
+	}
 }
 
 function designs_own_doctype(frm) {
