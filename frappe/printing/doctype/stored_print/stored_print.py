@@ -412,3 +412,8 @@ def is_default_page(print_format: "PrintFormat", page_settings: dict) -> bool:
 		default = {}
 	print_settings = {**frappe.get_cached_doc("Print Settings").as_dict(), **default}
 	return all(print_settings.get(key) == value for key, value in page_settings.items())
+
+
+def on_doctype_update():
+	# the locking read of one format must not touch the rows of another
+	frappe.db.add_index("Stored Print", ["print_format", "reference_name"])
