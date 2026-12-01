@@ -48,20 +48,24 @@ export default function componentSlots() {
 		// changed, so other edits still update in place. Nothing imports the slots of an app's
 		// own component, and to return that module would reload the whole editor: the editor
 		// gets the new slots in an event.
-		handleHotUpdate({ file, modules, server }) {
-			invalidateTypeCache(file)
-			const changed = [...served]
-				.filter(([component, entry]) => [component, ...entry.typeFiles].includes(file))
-				.filter(([component, entry]) => entry.slots !== track(component).slots)
-				.map(([component]) => server.moduleGraph.getModuleById(PREFIX + component))
-			const imported = changed.filter((module) => module.importers.size)
-			for (const module of changed.filter((module) => !module.importers.size)) {
-				server.moduleGraph.invalidateModule(module)
-				const component = module.id.slice(PREFIX.length)
-				const data = { file: component, slots: JSON.parse(served.get(component).slots) }
-				server.ws.send({ type: "custom", event: "studio:component-slots-changed", data })
-			}
-			if (imported.length) return [...modules, ...imported]
+		handleHotUpdate: {
+			// after plugin-vue, which returns its own list of modules and drops any other
+			order: "post",
+			handler({ file, modules, server }) {
+				invalidateTypeCache(file)
+				const changed = [...served]
+					.filter(([component, entry]) => [component, ...entry.typeFiles].includes(file))
+					.filter(([component, entry]) => entry.slots !== track(component).slots)
+					.map(([component]) => server.moduleGraph.getModuleById(PREFIX + component))
+				const imported = changed.filter((module) => module.importers.size)
+				for (const module of changed.filter((module) => !module.importers.size)) {
+					server.moduleGraph.invalidateModule(module)
+					const component = module.id.slice(PREFIX.length)
+					const data = { file: component, slots: JSON.parse(served.get(component).slots) }
+					server.ws.send({ type: "custom", event: "studio:component-slots-changed", data })
+				}
+				if (imported.length) return [...modules, ...imported]
+			},
 		},
 	}
 }

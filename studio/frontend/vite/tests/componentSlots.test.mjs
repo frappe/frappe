@@ -103,7 +103,7 @@ test("an edit to an imported slots type updates the component's slots", () => {
 		plugin.load(id)
 		assert.ok(watched.includes(types))
 
-		const update = () => plugin.handleHotUpdate({ file: types, modules: [], server })?.map((module) => module.id)
+		const update = () => plugin.handleHotUpdate.handler({ file: types, modules: [], server })?.map((module) => module.id)
 		assert.equal(update(), undefined)
 
 		fs.writeFileSync(types, "export interface CardSlots { header?: () => any; footer?: () => any }")
@@ -121,10 +121,10 @@ test("an edit to an imported slots type updates the component's slots", () => {
 		const moved = path.join(folder, "moved.ts")
 		fs.writeFileSync(moved, fs.readFileSync(types, "utf-8"))
 		fs.writeFileSync(path.join(folder, "Card.vue"), component.replace("./types", "./moved"))
-		plugin.handleHotUpdate({ file: path.join(folder, "Card.vue"), modules: [], server })
+		plugin.handleHotUpdate.handler({ file: path.join(folder, "Card.vue"), modules: [], server })
 		assert.equal(sent.length, 1)
 		fs.writeFileSync(moved, "export interface CardSlots { body?: () => any }")
-		plugin.handleHotUpdate({ file: moved, modules: [], server })
+		plugin.handleHotUpdate.handler({ file: moved, modules: [], server })
 		assert.equal(sent.length, 2)
 	})
 })
