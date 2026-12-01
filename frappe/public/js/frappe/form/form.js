@@ -237,7 +237,7 @@ frappe.ui.form.Form = class FrappeForm {
 			action: () => this.print_doc(),
 			page: this.page,
 			description: __("Print document"),
-			condition: () => frappe.model.can_print(this.doctype, this) && !this.meta.issingle,
+			condition: () => frappe.model.can_print_doc(this),
 		});
 
 		let grid_shortcut_keys = [
