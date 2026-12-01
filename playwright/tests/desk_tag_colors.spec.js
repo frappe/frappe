@@ -125,11 +125,32 @@ for (const [label, viewport] of [
 			await page.goto(`/desk/todo?name=${encodeURIComponent(todo.name)}`);
 			const red_pill = page.locator(`.list-row .tag-pill[title="${red}"]`);
 			await expect(red_pill).toBeVisible();
-			expect(await background(red_pill)).toBe(await token_color(page, "--surface-red-2"));
+			await expect
+				.poll(() => background(red_pill))
+				.toBe(await token_color(page, "--surface-red-2"));
 			await expect(page.locator(`.list-row .tag-pill[title="${plain}"]`)).toHaveAttribute(
 				"style",
 				/avatar-bg/
 			);
+		});
+
+		test("legacy Kanban card shows a tag in its stored colour", async ({ page, admin }) => {
+			test.skip(label === "phone", "one viewport covers the Kanban card");
+			const board = `Tag colours ${Date.now()}`;
+			await admin.insert_doc("Kanban Board", {
+				kanban_board_name: board,
+				reference_doctype: "ToDo",
+				field_name: "status",
+				columns: [{ column_name: "Open" }, { column_name: "Closed" }],
+			});
+			// new boards start on Kanban v2; only older boards still use this engine
+			await admin.set_value("Kanban Board", board, { use_kanban_v2: 0 });
+			await page.goto(`/desk/todo/view/kanban/${encodeURIComponent(board)}`);
+			const red_pill = page.locator(`.kanban-card .tag-pill[title="${red}"]`);
+			await expect(red_pill).toBeVisible();
+			await expect
+				.poll(() => background(red_pill))
+				.toBe(await token_color(page, "--surface-red-2"));
 		});
 	});
 }
