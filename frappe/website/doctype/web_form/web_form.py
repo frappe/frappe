@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Page Break")
 DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
 BREAK_FIELDNAME_PREFIX = "web_form_break_"
+SYNCED_PROPERTIES = ("label", "fieldtype", "options", "reqd", "default", "description")
 
 
 class WebForm(WebsiteGenerator):
@@ -230,8 +231,7 @@ class WebForm(WebsiteGenerator):
 
 	def create_new_doctype(self, keep_web_form=False):
 		# leave room for the "-N" suffix
-		ascii_name = unicodedata.normalize("NFKD", cstr(self.name)).encode("ascii", "ignore").decode()
-		slug = re.sub(r"[^\w -]+", "", ascii_name, flags=re.ASCII).strip(" -_")
+		slug = re.sub(r"[^\w -]+", "", to_ascii(self.name), flags=re.ASCII).strip(" -_")
 		slug = slug or frappe.generate_hash(length=10)
 		base = f"webform-{slug}"[: frappe.db.MAX_COLUMN_LENGTH - len("tab") - 4]
 		doctype_name = append_number_if_name_exists("DocType", base)
@@ -244,21 +244,7 @@ class WebForm(WebsiteGenerator):
 				"custom": cint(not self.exports_created_doctype()),
 				"autoname": "hash",
 				"naming_rule": "Random",
-				"fields": self.get_fields_for_new_doctype(),
-				"permissions": [
-					{
-						"role": "System Manager",
-						"read": 1,
-						"write": 1,
-						"create": 1,
-						"delete": 1,
-						"print": 1,
-						"email": 1,
-						"export": 1,
-						"report": 1,
-						"share": 1,
-					}
-				],
+				"fields": [self.as_docfield(d) for d in self.web_form_fields],
 			}
 		)
 		try:
@@ -330,24 +316,14 @@ class WebForm(WebsiteGenerator):
 					title=_("Fieldname Cannot Be Changed"),
 				)
 
-	def get_fields_for_new_doctype(self):
-		return [self.as_docfield(d) for d in self.web_form_fields]
-
 	def as_docfield(self, web_form_field):
 		fieldtype = web_form_field.fieldtype.replace("Page Break", "Tab Break")
 		fieldname = web_form_field.fieldname
 		if fieldtype in DOCTYPE_BREAK_FIELDTYPES:
 			# the row name is stable, the builder clears a break's fieldname
 			fieldname = f"{BREAK_FIELDNAME_PREFIX}{web_form_field.name}".lower()
-		return {
-			"fieldname": fieldname,
-			"label": web_form_field.label,
-			"fieldtype": fieldtype,
-			"options": web_form_field.options,
-			"reqd": web_form_field.reqd,
-			"default": web_form_field.default,
-			"description": web_form_field.description,
-		}
+		values = {key: web_form_field.get(key) for key in SYNCED_PROPERTIES}
+		return {**values, "fieldname": fieldname, "fieldtype": fieldtype}
 
 	def sync_fields_to_doctype(self):
 		"""Deletes DocType fields removed from the form. Fields and breaks added from Desk stay
@@ -358,7 +334,7 @@ class WebForm(WebsiteGenerator):
 		target_doctype = frappe.get_doc("DocType", self.doc_type)
 		before = [field_signature(df) for df in target_doctype.fields]
 
-		rows = self.get_fields_for_new_doctype()
+		rows = [self.as_docfield(d) for d in self.web_form_fields]
 		own, desk = self.split_docfields(target_doctype.fields, rows)
 
 		fields = []
@@ -1302,17 +1278,19 @@ def get_web_form_module(doc):
 		return get_doc_module(doc.module, doc.doctype, doc.name)
 
 
+def to_ascii(text):
+	return unicodedata.normalize("NFKD", cstr(text)).encode("ascii", "ignore").decode()
+
+
 def scrub_fieldname(text):
-	text = unicodedata.normalize("NFKD", cstr(text)).encode("ascii", "ignore").decode()
-	fieldname = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+	fieldname = re.sub(r"[^a-z0-9]+", "_", to_ascii(text).lower()).strip("_")
 	if fieldname[:1].isdigit():
 		fieldname = f"field_{fieldname}"
 	return fieldname[: frappe.db.MAX_COLUMN_LENGTH - 1].rstrip("_")
 
 
 def field_signature(df):
-	keys = ("fieldname", "label", "fieldtype", "options", "reqd", "default", "description")
-	return tuple(df.get(key) or None for key in keys)
+	return tuple(df.get(key) or None for key in ("fieldname", *SYNCED_PROPERTIES))
 
 
 def get_break_positions(fields, form_rows):
@@ -1343,6 +1321,7 @@ def get_web_form_managed_fields(doctype):
 	fields = [doc.as_docfield(d) for d in doc.web_form_fields if d.fieldname]
 	return {
 		"web_form": web_form,
+		"properties": SYNCED_PROPERTIES,
 		"fields": [df for df in fields if df["fieldtype"] not in DOCTYPE_BREAK_FIELDTYPES],
 	}
 
