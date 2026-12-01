@@ -58,28 +58,25 @@ export function groupActivities(activities: Activity[]): Activity[] {
   return _activities;
 }
 
-// Fold consecutive same-author tag rows ≤15m apart into one row with `added` / `removed`
-// name lists; the key stays the first row's so Vue reuses the item.
+// Fold consecutive same-author tag rows ≤15m apart into one row with the net `added` /
+// `removed` name lists (a tag removed then added back is in neither); a run that nets to
+// nothing shows no row. The key stays the first row's so Vue reuses the item.
 export function groupTagActivities(activities: Activity[]): Activity[] {
   const out: Activity[] = [];
   let run: TagLogActivity[] = [];
   const flush = () => {
     const first = run[0];
     const last = run[run.length - 1];
-    if (first && last)
-      out.push(
-        run.length === 1
-          ? first
-          : {
-              ...last,
-              key: first.key,
-              data: {
-                ...first.data,
-                added: tagNames(run, "added"),
-                removed: tagNames(run, "removed"),
-              },
-            }
-      );
+    if (first && last && run.length === 1) out.push(first);
+    else if (first && last) {
+      const { added, removed } = netTags(run);
+      if (added.length || removed.length)
+        out.push({
+          ...last,
+          key: first.key,
+          data: { ...first.data, added, removed },
+        });
+    }
     run = [];
   };
   for (const a of activities) {
@@ -97,11 +94,14 @@ export function groupTagActivities(activities: Activity[]): Activity[] {
   return out;
 }
 
-function tagNames(run: TagLogActivity[], action: "added" | "removed") {
-  const names = run
-    .filter((a) => a.data.action === action)
-    .map((a) => a.data.tag);
-  return [...new Set(names)];
+// +1 per add, −1 per remove, in first-seen order; a tag that nets to 0 changed nothing.
+function netTags(run: TagLogActivity[]) {
+  const net = new Map<string, number>();
+  for (const a of run)
+    net.set(a.data.tag, (net.get(a.data.tag) ?? 0) + (a.data.action === "added" ? 1 : -1));
+  const names = (sign: number) =>
+    [...net].filter(([, n]) => Math.sign(n) === sign).map(([tag]) => tag);
+  return { added: names(1), removed: names(-1) };
 }
 
 // Whole strings so translators see each one; looked up per call, after translations load.
