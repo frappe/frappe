@@ -751,8 +751,12 @@ def write_layer(
 	frappe.db.savepoint(savepoint)
 	try:
 		doc.save(ignore_permissions=True)
-	except (frappe.UniqueValidationError, frappe.DuplicateEntryError):
-		# Another first save of this layer landed first (`on_doctype_update`).
+	except Exception as error:
+		# Another first save of this layer landed first (`on_doctype_update`). Frappe 16 on Postgres
+		# raises the violation raw, since it knows a unique index only by a `_key` name.
+		raced = isinstance(error, frappe.UniqueValidationError | frappe.DuplicateEntryError)
+		if not (raced or frappe.db.is_duplicate_entry(error)):
+			raise
 		frappe.db.rollback(save_point=savepoint)
 		frappe.clear_last_message()
 		frappe.throw(

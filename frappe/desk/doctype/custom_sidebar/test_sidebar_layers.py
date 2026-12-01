@@ -499,8 +499,13 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 				# Postgres aborts the transaction on the refused insert; the next subtest needs it.
 				frappe.db.savepoint("duplicate_layer")
 				try:
-					with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
+					# Frappe 16 on Postgres raises the violation raw (see `write_layer`).
+					with self.assertRaises(Exception) as refused:
 						duplicate.db_insert()
+					raced = isinstance(
+						refused.exception, frappe.DuplicateEntryError | frappe.UniqueValidationError
+					)
+					self.assertTrue(raced or frappe.db.is_duplicate_entry(refused.exception))
 				finally:
 					frappe.db.rollback(save_point="duplicate_layer")
 
