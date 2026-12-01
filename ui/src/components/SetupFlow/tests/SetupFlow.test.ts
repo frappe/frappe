@@ -4,11 +4,14 @@ import type { App, Ref } from "vue";
 import type { SetupFlowResult, SetupStepSlotProps } from "../types";
 
 const capture = vi.hoisted(() => vi.fn());
+const askAgainWhileOff = vi.hoisted(() => vi.fn());
 const telemetry = vi.hoisted(() => ({ on: null as unknown as Ref<boolean> }));
 vi.mock("../../../telemetry", async () => {
   const { reactive, ref } = await import("vue");
   telemetry.on = ref(true);
-  return { useTelemetry: () => reactive({ capture, isEnabled: telemetry.on }) };
+  return {
+    useTelemetry: () => reactive({ capture, askAgainWhileOff, isEnabled: telemetry.on }),
+  };
 });
 
 // jsdom has no matchMedia; the header's theme switch reads the OS scheme through it.
@@ -338,6 +341,7 @@ describe("SetupFlow", () => {
     telemetry.on.value = false;
     await mountFlow();
     expect(capture).not.toHaveBeenCalledWith("setup_started");
+    expect(askAgainWhileOff).toHaveBeenCalled();
     telemetry.on.value = true;
     await nextTick();
     expect(capture).toHaveBeenCalledWith("setup_started");
