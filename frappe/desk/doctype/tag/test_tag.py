@@ -182,6 +182,22 @@ class TestAppTags(IntegrationTestCase):
 		logs = [(c.comment_type, c.content) for c in frappe.response["docinfo"].tag_logs]
 		self.assertCountEqual(logs, [("Tag", "Urgent"), ("Tag", "VIP"), ("Tag Removed", "VIP")])
 
+	def test_tag_change_sends_doc_update(self, _):
+		def doc_updates(**changes):
+			with patch("frappe.publish_realtime") as publish:
+				update_document_tags("ToDo", self.todo.name, "frappe", **changes)
+			return [
+				c
+				for c in publish.call_args_list
+				if c.args[0] == "doc_update" and c.kwargs.get("doctype") == "ToDo"
+			]
+
+		[sent] = doc_updates(added=[{"name": "Live"}])
+		self.assertEqual(sent.kwargs["docname"], self.todo.name)
+		# an unchanged tag list sends nothing, so open pickers do not reload for no reason
+		self.assertEqual(doc_updates(added=[{"name": "live"}]), [])
+		self.assertEqual(len(doc_updates(removed=["Live"])), 1)
+
 	def test_tag_validation(self, _):
 		tag = frappe.get_doc({"doctype": "Tag", "name": "Checked", "color": "Magenta"})
 		self.assertRaises(frappe.ValidationError, tag.insert)

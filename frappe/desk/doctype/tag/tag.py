@@ -143,7 +143,8 @@ def update_document_tags(
 ) -> str:
 	"""Add and remove tags on one document for `app`. Returns the new `_user_tags`."""
 	validate_app(app)
-	frappe.get_doc(doctype, docname).check_permission("write")
+	doc = frappe.get_doc(doctype, docname)
+	doc.check_permission("write")
 
 	added = [{"name": (tag.get("name") or "").strip(), "color": tag.get("color")} for tag in added or []]
 	if any(not tag["name"] or "," in tag["name"] for tag in added):
@@ -161,6 +162,8 @@ def update_document_tags(
 	if tl != list(filter(None, current)):
 		# One update for all tags: it still logs one comment per added or removed tag.
 		doc_tags.update(docname, tl, old_tags=set(filter(None, current)))
+		# doc_update lets other open TagPickers reload their chips
+		doc.notify_update()
 	return ",".join(tl)
 
 
