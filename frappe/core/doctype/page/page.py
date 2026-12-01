@@ -12,6 +12,7 @@ from frappe.desk.form.meta import get_code_files_via_hooks, get_js
 from frappe.desk.utils import validate_route_conflict
 from frappe.model.document import Document
 from frappe.model.utils import render_include
+from frappe.modules.utils import check_app_file_write_allowed
 
 
 class Page(Document):
@@ -165,6 +166,7 @@ class Page(Document):
 		it renders. Neither is overwritten, so a page that already has them keeps
 		what its developer wrote.
 		"""
+		check_app_file_write_allowed()
 		title = self.title or self.name
 
 		# Both files go where `export_module_json` just wrote the page's own json,
@@ -215,6 +217,7 @@ class Page(Document):
 			frappe.db.after_commit(self.delete_folder_with_contents)
 
 	def delete_folder_with_contents(self):
+		check_app_file_write_allowed()
 		try:
 			module_path = get_module_path(self.module)
 			dir_path = os.path.join(module_path, "page", frappe.scrub(self.name))

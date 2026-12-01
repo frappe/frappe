@@ -7,7 +7,7 @@ from pathlib import Path
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.modules import get_module_path, scrub
+from frappe.modules import check_app_file_write_allowed, get_module_path, scrub
 from frappe.modules.export_file import export_to_files
 
 FOLDER_NAME = "dashboard_chart_source"
@@ -57,6 +57,7 @@ class DashboardChartSource(Document):
 
 	def delete_folder(self):
 		"""Delete the folder for this dashboard chart source."""
+		check_app_file_write_allowed()
 		path = self.get_folder_path()
 		if path.exists():
 			shutil.rmtree(path, ignore_errors=True)

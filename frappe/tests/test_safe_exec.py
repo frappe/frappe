@@ -232,6 +232,19 @@ class TestSafeExec(IntegrationTestCase):
 		safe_exec(f"print('{test_str}')")
 		self.assertEqual(frappe.local.debug_log[-1], test_str)
 
+	def test_app_files_not_writable_from_scripts(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		self.assertRaises(
+			frappe.PermissionError, safe_exec, "frappe.get_doc('DocType', 'ToDo').make_controller_template()"
+		)
+		self.assertRaises(
+			frappe.PermissionError,
+			frappe.safe_eval,
+			"doc.make_controller_template()",
+			eval_locals={"doc": doctype},
+		)
+		doctype.make_controller_template()
+
 
 class TestSSRFGuard(IntegrationTestCase):
 	def start_server(self, handler_cls):

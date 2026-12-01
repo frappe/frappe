@@ -17,7 +17,11 @@ from frappe.desk.doctype.desktop_settings.desktop_settings import is_desktop_ico
 from frappe.model.document import Document
 from frappe.modules.export_file import strip_default_fields
 from frappe.modules.import_file import import_file_by_path
-from frappe.modules.utils import create_directory_on_app_path, get_app_level_files
+from frappe.modules.utils import (
+	check_app_file_write_allowed,
+	create_directory_on_app_path,
+	get_app_level_files,
+)
 
 
 class DesktopIcon(Document):
@@ -92,6 +96,7 @@ class DesktopIcon(Document):
 				icon_file_doc.write(frappe.as_json(doc_export) + "\n")
 
 	def delete_desktop_icon_file(self):
+		check_app_file_write_allowed()
 		folder_path = create_directory_on_app_path("desktop_icon", self.app)
 		file_path = os.path.join(folder_path, f"{frappe.scrub(self.label)}.json")
 		if os.path.exists(file_path):

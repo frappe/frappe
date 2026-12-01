@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.modules.export_file import get_module_path, scrub_dt_dn, write_document_file
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.website.utils import clear_cache
 
 
@@ -79,11 +80,13 @@ class WebTemplate(Document):
 		self.create_template_file(html)
 
 	def import_from_files(self):
+		check_app_file_write_allowed()
 		self.template = self.get_template(standard=True)
 		rmtree(self.get_template_folder())
 
 	def create_template_file(self, html=None):
 		"""Touch a HTML file for the Web Template and add existing content, if any."""
+		check_app_file_write_allowed()
 		if self.standard:
 			path = self.get_template_path()
 			if not os.path.exists(path):

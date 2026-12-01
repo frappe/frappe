@@ -158,7 +158,11 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 
 	assert eval_globals["__builtins__"] == {}, "safe_eval must run with empty __builtins__"
 
-	return eval(_compile_code(code, filename="<safe_eval>", mode="eval"), eval_globals, eval_locals)
+	frappe.flags.in_safe_eval = (frappe.flags.in_safe_eval or 0) + 1
+	try:
+		return eval(_compile_code(code, filename="<safe_eval>", mode="eval"), eval_globals, eval_locals)
+	finally:
+		frappe.flags.in_safe_eval -= 1
 
 
 def _validate_safe_eval_syntax(code):

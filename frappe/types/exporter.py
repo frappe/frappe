@@ -19,6 +19,7 @@ from pathlib import Path
 import frappe
 from frappe import scrub
 from frappe.model import NO_VALUE_FIELDS, table_fields
+from frappe.modules import check_app_file_write_allowed
 from frappe.types import DF
 
 field_template = "{field}: {type}"
@@ -70,6 +71,7 @@ class TypeExporter:
 		)
 
 	def export_types(self):
+		check_app_file_write_allowed()
 		self._guess_indentation()
 		new_code = self._generate_code()
 		self._replace_or_add_code(new_code)

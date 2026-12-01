@@ -36,7 +36,7 @@ from frappe.model import (
 from frappe.model.docfield import supports_translation
 from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
 from frappe.model.meta import Meta
-from frappe.modules import get_doc_path, make_boilerplate
+from frappe.modules import check_app_file_write_allowed, get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
 from frappe.permissions import ALL_USER_ROLE, AUTOMATIC_ROLES, SYSTEM_USER_ROLE
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
@@ -682,6 +682,7 @@ class DocType(Document):
 		if not self.has_value_changed("has_web_view"):
 			return
 
+		check_app_file_write_allowed()
 		despaced_name = self.name.replace(" ", "")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
@@ -767,6 +768,7 @@ class DocType(Document):
 			clear_controller_cache(self.name)
 
 	def rename_files_and_folders(self, old, new):
+		check_app_file_write_allowed()
 		# move files
 		new_path = get_doc_path(self.module, "doctype", new)
 		old_path = get_doc_path(self.module, "doctype", old)
@@ -783,6 +785,7 @@ class DocType(Document):
 		frappe.msgprint(_("Renamed files and replaced code in controllers, please check!"))
 
 	def rename_inside_controller(self, new, old, new_path):
+		check_app_file_write_allowed()
 		for fname in ("{}.js", "{}.py", "{}_list.js", "{}_calendar.js", "test_{}.py", "test_{}.js"):
 			fname = os.path.join(new_path, fname.format(frappe.scrub(new)))
 			if os.path.exists(fname):

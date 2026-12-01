@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.modules.export_file import delete_folder
+from frappe.modules.utils import check_app_file_write_allowed
 
 
 class ModuleDef(Document):
@@ -157,6 +158,7 @@ class ModuleDef(Document):
 			frappe.db.after_commit.add(self.delete_module_from_file)
 
 	def delete_module_from_file(self):
+		check_app_file_write_allowed()
 		try:
 			delete_folder(self.module_name, "Module Def", self.name)
 		except frappe.DoesNotExistError:

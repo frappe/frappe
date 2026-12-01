@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.model import std_fields
 from frappe.model.document import Document
-from frappe.modules.utils import get_module_path
+from frappe.modules.utils import check_app_file_write_allowed, get_module_path
 from frappe.utils import cstr, strip_html
 
 
@@ -164,6 +164,7 @@ class ListFilter(Document):
 		)
 
 	def export_layout(self):
+		check_app_file_write_allowed()
 		path = self.get_export_path()
 		frappe.create_folder(os.path.dirname(path))
 		with open(path, "w+") as f:  # nosemgrep

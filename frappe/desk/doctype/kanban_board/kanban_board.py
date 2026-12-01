@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.utils.user_settings import clear_user_settings_cache
-from frappe.modules.utils import get_module_path
+from frappe.modules.utils import check_app_file_write_allowed, get_module_path
 from frappe.utils import cint
 
 
@@ -108,6 +108,7 @@ class KanbanBoard(Document):
 		self.remove_export()
 
 	def remove_export(self):
+		check_app_file_write_allowed()
 		path = self.get_export_path()
 		if os.path.exists(path):
 			os.remove(path)
@@ -127,6 +128,7 @@ class KanbanBoard(Document):
 		)
 
 	def export_board(self):
+		check_app_file_write_allowed()
 		path = self.get_export_path()
 		frappe.create_folder(os.path.dirname(path))
 		with open(path, "w+") as f:  # nosemgrep

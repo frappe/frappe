@@ -7,7 +7,7 @@ from pathlib import Path
 
 import frappe
 import frappe.model
-from frappe.modules import get_module_path, scrub, scrub_dt_dn
+from frappe.modules import check_app_file_write_allowed, get_module_path, scrub, scrub_dt_dn
 
 
 def export_doc(doc):
@@ -38,6 +38,7 @@ def export_to_files(record_list=None, record_module=None, verbose=0, create_init
 
 
 def write_document_file(doc, record_module=None, create_init=True, folder_name=None, record_app=None):
+	check_app_file_write_allowed()
 	doc_export = doc.as_dict(no_nulls=True, ignore_computed_child_tables=True)
 	doc.run_method("before_export", doc_export)
 
