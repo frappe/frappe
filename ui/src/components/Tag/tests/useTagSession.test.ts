@@ -139,6 +139,29 @@ describe("saving", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  it("shows the new document's tags when a save fails after the docname changed", async () => {
+    const { props, open, session } = await picker();
+    let failNow!: () => void;
+    call.mockImplementation(async (method, args) => {
+      if (method.endsWith(".update_document_tags")) {
+        await new Promise<void>((r) => (failNow = r));
+        throw { messages: ["Not permitted"] };
+      }
+      return fakeServer(method, args);
+    });
+    open.value = true;
+    await settle();
+    session.localTags.value = ["vip", "urgent"];
+    open.value = false;
+    await settle();
+    props.docname = "2";
+    await settle();
+    failNow();
+    await settle();
+    expect(toastError).toHaveBeenCalled();
+    expect(session.localTags.value).toEqual(["billing"]);
+  });
+
   it("puts the saved tags back and shows a toast when the save fails", async () => {
     const { open, session, onSaved } = await picker();
     failSave = true;
