@@ -87,9 +87,8 @@ dependencies = [
     "xlrd~=2.0.2",
     "zxcvbn~=4.5.0",
     "markdownify~=1.2.3",
-    # studio
-    "litellm==1.103.2",
     # flow
+    "litellm==1.103.2",
     "frappe-flow==0.1.28",
     "onnxruntime~=1.27",
     "pdfplumber~=0.11",
