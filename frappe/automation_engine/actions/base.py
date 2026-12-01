@@ -30,17 +30,33 @@ def render_value(value, doc, context=None):
 
 
 def render_flow_template(template, values):
-	"""Render a flow's template. The `frappe` helpers in templates skip permission checks, so a
-	flow last saved by someone without System Manager renders with document data only."""
-	rule = (values.get("context") or {}).get("rule")
-	if not rule or is_trusted_author(rule.modified_by):
+	"""Render a flow's template, with only plain data unless the flow is trusted."""
+	from jinja2 import TemplateError
+
+	from frappe.utils.jinja import _get_jenv
+
+	if is_trusted_flow((values.get("context") or {}).get("rule")):
 		return frappe.render_template(template, values)  # nosemgrep
-	return _render_data_only(template, values)
+	try:
+		return _get_jenv().overlay(loader=None).from_string(template).render(plain_values(values))
+	except (TemplateError, TypeError) as e:
+		frappe.throw(str(e), title=_("Template Error"))
+
+
+def evaluate_condition(rule, condition: str, values: dict) -> bool:
+	"""Evaluate a flow or step condition, with only plain data unless the flow is trusted."""
+	if not is_trusted_flow(rule):
+		values = plain_values(values)
+	return bool(frappe.safe_eval(condition, None, values))
+
+
+def is_trusted_flow(rule) -> bool:
+	"""The `frappe` helpers and document methods skip permission checks, so templates and
+	conditions get them only in a flow a System Manager both created and last saved."""
+	return not rule or (is_trusted_author(rule.owner) and is_trusted_author(rule.modified_by))
 
 
 def is_trusted_author(user: str | None = None) -> bool:
-	"""A System Manager's flow may use every action and template helper; anyone else's is held
-	to their own role permissions."""
 	return "System Manager" in frappe.get_roles(user)
 
 
@@ -52,22 +68,28 @@ def has_role_permission(doctype: str, ptype: str) -> bool:
 	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
 
 
-def _render_data_only(template, values):
-	from jinja2 import TemplateError
+def plain_values(values: dict) -> dict:
+	"""Documents become the fields the current user may read, with no methods to call."""
+	return {
+		key: _plain_context(value) if key == "context" else _plain_doc(value) for key, value in values.items()
+	}
 
+
+def _plain_context(context):
+	return frappe._dict(
+		{key: (context or {}).get(key) for key in ("payload", "steps", "records", "branches")}
+	)
+
+
+def _plain_doc(value):
 	from frappe.model.document import Document
-	from frappe.utils.jinja import _get_jenv
 	from frappe.utils.safe_exec import SafeDoc
 
-	data = {
-		key: SafeDoc(value.as_dict()) if isinstance(value, Document) else value
-		for key, value in values.items()
-		if key != "context"
-	}
-	try:
-		return _get_jenv().overlay(loader=None).from_string(template).render(data)
-	except (TemplateError, TypeError) as e:
-		frappe.throw(str(e), title=_("Template Error"))
+	if not isinstance(value, Document):
+		return value
+	readable = frappe.get_doc(value.as_dict())
+	readable.apply_fieldlevel_read_permissions()
+	return SafeDoc(readable.as_dict())
 
 
 def render_context(doc, context=None):

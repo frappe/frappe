@@ -13,7 +13,6 @@ from frappe.automation_engine.actions.base import (
 	AutomationParamError,
 	has_role_permission,
 	render_context,
-	render_flow_template,
 	render_value,
 )
 from frappe.utils import cint, flt, get_user_display_id, validate_email_address
@@ -317,10 +316,12 @@ class SendNotification(AutomationAction):
 	def _content(self, params, doc, context):
 		if params.get("email_template"):
 			template = frappe.get_doc("Email Template", params["email_template"])
-			values = render_context(doc, context)
 			return (
-				render_flow_template(template.subject, values),
-				render_flow_template(template.response or template.response_html or "", values),
+				# The template body is an Email Template, already an authored artefact.
+				frappe.render_template(template.subject, render_context(doc, context)),  # nosemgrep
+				frappe.render_template(  # nosemgrep
+					template.response or template.response_html or "", render_context(doc, context)
+				),
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
 			params.get("message") or "", doc, context
@@ -488,6 +489,10 @@ class RunScript(AutomationAction):
 
 	def permitted(self, doctype):
 		return has_role_permission("Server Script", "read")
+
+	def check_permission(self, params, doctype):
+		if not self.permitted(doctype):
+			raise AutomationParamError(_("You do not have read permission on Server Script"))
 
 	def validate_linked_script(self, name):
 		"""Wiring a script up is not authoring one: anyone who may read it may point a flow at it."""

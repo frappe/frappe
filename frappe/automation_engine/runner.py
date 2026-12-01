@@ -7,7 +7,7 @@ from contextlib import contextmanager
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import StopAutomation, get_action_registry
+from frappe.automation_engine.actions.base import StopAutomation, evaluate_condition, get_action_registry
 from frappe.automation_engine.conditions import condition_values, evaluate_related_condition
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.events import get_wait_outcome, schedule_event_wait
@@ -440,7 +440,7 @@ def _step_condition_matches(step, doc, context) -> bool:
 	if not condition:
 		return True
 	target = _target_doc(step, doc, context, permission_type="read")
-	return bool(frappe.safe_eval(condition, None, {"doc": doc, "target": target, "context": context}))
+	return evaluate_condition(context["rule"], condition, {"doc": doc, "target": target, "context": context})
 
 
 def _append_step(steps, step, idx, status, detail, duration):

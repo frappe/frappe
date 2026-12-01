@@ -128,6 +128,11 @@ class AutomationFlow(Document):
 		keys.add(row.step_key)
 
 	def validate_execution_identity(self):
+		from frappe.automation_engine.actions.base import is_trusted_author
+
+		if not is_trusted_author() and not frappe.flags.in_automation_run:
+			self.run_as = "Automation User"
+			self.automation_user = frappe.session.user
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return

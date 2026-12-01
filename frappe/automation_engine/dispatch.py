@@ -3,6 +3,7 @@
 
 import frappe
 from frappe.automation_engine import settings
+from frappe.automation_engine.actions.base import evaluate_condition
 from frappe.automation_engine.conditions import evaluate_filter_tree
 from frappe.automation_engine.queue import DRAIN_QUEUE, QUEUE, WAITING_STATES, queue_status
 from frappe.automation_engine.registry import get_automations_for
@@ -80,7 +81,7 @@ def matches_rule(rule, doc) -> bool:
 			return False
 		if rule.filters and not evaluate_filter_tree(doc, frappe.parse_json(rule.filters)):
 			return False
-		return not rule.condition or bool(frappe.safe_eval(rule.condition, None, {"doc": doc}))
+		return not rule.condition or evaluate_condition(rule, rule.condition, {"doc": doc})
 	except Exception:
 		frappe.log_error(
 			title=f"Automation Flow match failed: {rule.name}",

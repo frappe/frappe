@@ -52,6 +52,13 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		self.assertNotIn("Email Account", api.get_permitted_doctypes("create", "Email Account"))
 		self.assertNotIn("Server Script", api.get_permitted_doctypes("read", "Server Script"))
 
+	def test_flow_always_runs_as_its_author(self):
+		for run_as in ("Triggering User", "Document Owner", "Automation User"):
+			doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})
+			doc.run_as, doc.automation_user = run_as, "Administrator"
+			doc.insert()
+			self.assertEqual((doc.run_as, doc.automation_user), ("Automation User", frappe.session.user))
+
 	def test_saving_a_step_the_author_cannot_do_fails(self):
 		with self.assertRaises(frappe.ValidationError):
 			flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
@@ -64,6 +71,11 @@ class TestNonAdminAuthor(IntegrationTestCase):
 class TestSystemManagerAuthor(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
+
+	def test_flow_keeps_chosen_run_as(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": ["Administrator"]})
+		doc.run_as = "Triggering User"
+		self.assertEqual(doc.insert().run_as, "Triggering User")
 
 	def test_capabilities_list_every_action(self):
 		actions = [a["action_type"] for a in api.get_automation_capabilities("Email Account")["actions"]]

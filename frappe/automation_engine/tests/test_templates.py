@@ -2,9 +2,10 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.automation_engine.actions.base import render_value
+from frappe.automation_engine.actions.base import evaluate_condition, render_value
 from frappe.automation_engine.actions.core import SendNotification
 from frappe.automation_engine.conditions import _render_filters
+from frappe.automation_engine.dispatch import matches_rule
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 
@@ -18,46 +19,96 @@ class TestFlowTemplates(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		self.todo = make_todo(description="hello")
 
-	def saved_by(self, roles):
-		user = self.enterContext(test_user(roles=roles, generated_id=True))
-		return {"rule": frappe._dict(modified_by=user.name)}
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def make_user(self, roles):
+		return self.enterContext(test_user(roles=roles, generated_id=True)).name
+
+	def flow_by(self, owner, modified_by=None):
+		return {"rule": frappe._dict(name="AUTO-TEST", owner=owner, modified_by=modified_by or owner)}
+
+	def non_admin_flow(self):
+		return self.flow_by(self.make_user(["Desk User"]))
 
 	def test_non_admin_flow_template_cannot_call_frappe(self):
-		context = self.saved_by(["Desk User"])
 		with self.assertRaises(frappe.ValidationError):
-			render_value("{{ frappe.get_all('User', pluck='name') }}", self.todo, context)
+			render_value("{{ frappe.get_all('User', pluck='name') }}", self.todo, self.non_admin_flow())
 
 	def test_non_admin_flow_template_renders_document_fields(self):
-		context = self.saved_by(["Desk User"])
+		context = self.non_admin_flow()
 		self.assertEqual(render_value("Note: {{ doc.description }}", self.todo, context), "Note: hello")
 
 	def test_non_admin_flow_template_cannot_call_document_methods(self):
-		context = self.saved_by(["Desk User"])
 		with self.assertRaises(frappe.ValidationError):
-			render_value("{{ doc.db_set('description', 'changed') }}", self.todo, context)
+			render_value("{{ doc.db_set('description', 'changed') }}", self.todo, self.non_admin_flow())
 		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
 
 	def test_system_manager_flow_template_keeps_frappe_helpers(self):
-		context = self.saved_by(["System Manager"])
+		context = self.flow_by(self.make_user(["System Manager"]))
 		self.assertEqual(
 			render_value("{{ frappe.db.exists('ToDo', doc.name) }}", self.todo, context), self.todo.name
 		)
 
-	def test_non_admin_email_template_cannot_call_frappe(self):
+	def test_admin_saving_a_non_admin_flow_does_not_trust_it(self):
+		context = self.flow_by(self.make_user(["Desk User"]), modified_by="Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			render_value("{{ frappe.get_all('User') }}", self.todo, context)
+
+	def test_non_admin_saving_an_admin_flow_does_not_trust_it(self):
+		context = self.flow_by("Administrator", modified_by=self.make_user(["Desk User"]))
+		with self.assertRaises(frappe.ValidationError):
+			render_value("{{ frappe.get_all('User') }}", self.todo, context)
+
+	def test_non_admin_flow_template_hides_fields_above_author_permlevel(self):
+		target = frappe.get_doc("User", self.make_user(["Desk User"]))
+		target.db_set("reset_password_key", "secret-key")
+		author = self.make_user(["Desk User"])
+		frappe.set_user(author)
+		rendered = render_value("{{ doc.reset_password_key }}", target.reload(), self.flow_by(author))
+		self.assertNotIn("secret-key", rendered)
+
+	def test_email_template_keeps_frappe_helpers_in_non_admin_flow(self):
 		template = frappe.get_doc(
 			{
 				"doctype": "Email Template",
-				"name": "Automation Data Only Template",
+				"name": "Automation Trusted Template",
 				"subject": "Hi {{ doc.description }}",
-				"response": "{{ frappe.get_all('User') }}",
+				"response": "{{ frappe.db.exists('ToDo', doc.name) }}",
 			}
 		).insert(ignore_permissions=True)
-		context = self.saved_by(["Desk User"])
-		with self.assertRaises(frappe.ValidationError):
-			SendNotification()._content({"email_template": template.name}, self.todo, context)
+		subject, message = SendNotification()._content(
+			{"email_template": template.name}, self.todo, self.non_admin_flow()
+		)
+		self.assertEqual((subject, message), ("Hi hello", self.todo.name))
 
 	def test_non_admin_filter_value_cannot_call_frappe(self):
-		context = {**self.saved_by(["Desk User"]), "records": {}}
+		context = {**self.non_admin_flow(), "records": {}}
 		filters = [["ToDo", "description", "=", "{{ frappe.db.sql('select name from tabUser') }}"]]
 		with self.assertRaises(frappe.ValidationError):
 			_render_filters(filters, context)
+
+
+class TestFlowConditions(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		self.todo = make_todo(description="hello")
+		author = self.enterContext(test_user(roles=["Desk User"], generated_id=True)).name
+		self.rule = frappe._dict(
+			name="AUTO-TEST", owner=author, modified_by=author, trigger_type="Doc Updated", filters=None
+		)
+
+	def test_non_admin_step_condition_reads_document_fields(self):
+		self.assertTrue(evaluate_condition(self.rule, "doc.description == 'hello'", {"doc": self.todo}))
+
+	def test_non_admin_step_condition_cannot_call_document_methods(self):
+		values = {"doc": self.todo, "context": {"rule": frappe.get_doc("ToDo", self.todo.name)}}
+		for condition in ("doc.db_set('description', 'x')", "context.rule.db_set('description', 'x')"):
+			with self.assertRaises((AttributeError, TypeError)):
+				evaluate_condition(self.rule, condition, values)
+		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
+
+	def test_non_admin_flow_condition_cannot_call_document_methods(self):
+		self.rule.condition = "doc.db_set('description', 'x') or True"
+		self.assertFalse(matches_rule(self.rule, self.todo))
+		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
