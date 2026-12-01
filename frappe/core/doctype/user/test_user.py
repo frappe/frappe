@@ -1115,6 +1115,11 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
 
+		with test_user(roles=[], generated_id=True, enabled=0) as user:
+			self.assertEqual(get_email_addresses([user.name]), set())
+			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
+
 	def test_get_mail_sender(self):
 		self.assertIsNone(get_mail_sender("Administrator"))
 		self.assertIsNone(get_mail_sender("Guest"))
