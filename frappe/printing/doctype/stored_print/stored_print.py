@@ -171,6 +171,15 @@ def get_stored_print(
 	return max(stored_prints, key=lambda row: (row.idx, row.creation), default=None)
 
 
+def get_stored_files(doctype: str, name: str | int) -> list[str]:
+	"""The system adds these, so they take no attachment slot and an amendment doesn't copy them."""
+	if not get_formats_to_store(doctype):
+		return []
+	return frappe.get_all(
+		"Stored Print", {**get_reference(doctype, name), "file": ("is", "set")}, pluck="file"
+	)
+
+
 def enqueue_store(stored_print: str, doctype: str, name: str | int, print_format: str, submitted_by: str):
 	newest = get_stored_print(doctype, name, print_format)
 	if not newest or newest.name != stored_print:
@@ -254,7 +263,10 @@ def render_and_store(stored_print: str, doc: Document, print_format: "PrintForma
 			"attached_to_name": doc.name,
 			"is_private": 1,
 		}
-	).insert(ignore_permissions=True)
+	)
+	file.flags.skip_attachment_limit = True
+	file.flags.skip_file_size_check = True
+	file.insert(ignore_permissions=True)
 	frappe.db.set_value(
 		"Stored Print",
 		stored_print,

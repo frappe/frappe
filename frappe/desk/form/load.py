@@ -220,6 +220,8 @@ def get_milestones(doctype, name, start=0, limit=20):
 
 
 def get_attachments(dt, dn):
+	from frappe.printing.doctype.stored_print.stored_print import get_stored_files
+
 	files = frappe.get_all(
 		"File",
 		fields=[
@@ -234,6 +236,9 @@ def get_attachments(dt, dn):
 		],
 		filters={"attached_to_name": str(dn), "attached_to_doctype": dt},
 	)
+	stored_files = get_stored_files(dt, dn)
+	for file in files:
+		file.is_stored_print = file.name in stored_files
 	restricted = get_permlevel_restricted_fieldnames(dt)
 	if not restricted:
 		return files
