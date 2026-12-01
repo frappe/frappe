@@ -94,7 +94,6 @@ dependencies = [
     "markdownify~=1.2.2",
     # studio
     "litellm==1.103.2",
-    "json_repair~=0.59",
     # flow
     "frappe-flow==0.1.28",
     "onnxruntime~=1.27",

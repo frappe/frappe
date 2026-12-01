@@ -54,8 +54,6 @@ Studio ships with the Frappe Framework (`develop`, v17). There is nothing to ins
 	```
 4. Access the studio page at `studio.localhost:8000/studio` in your web browser, or through *Studio* in the desk's Build sidebar.
 
-To use the AI assistant, set your OpenRouter API key in Studio Settings.
-
 **For Frontend Development & Exported Apps**
 
 You need this setup to work on Studio's frontend, and to build standard (exported) apps, whose pages and scripts live in your Frappe app's `studio` folder — the editor loads them off disk through the vite dev server.

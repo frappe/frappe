@@ -1,4 +1,5 @@
 import frappe
+<<<<<<< HEAD
 from frappe.studio.ai.session import AISession
 from frappe.studio.doctype.studio_app.test_studio_app import make_studio_app, make_studio_page
 from frappe.tests import IntegrationTestCase
@@ -42,3 +43,16 @@ class TestPermissions(IntegrationTestCase):
 			self.assertIn(name, frappe.get_list(doctype, pluck="name", user=self.owner))
 			self.assertIn(name, frappe.get_list(doctype, pluck="name", user="Administrator"))
 			self.assertNotIn(name, frappe.get_list(doctype, pluck="name", user=self.other))
+=======
+from frappe.utils import get_user_by_email
+
+
+def make_studio_user(email: str) -> str:
+	if existing := get_user_by_email(email):
+		return existing
+
+	user = frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0]})
+	user.insert(ignore_permissions=True)
+	user.add_roles("Studio User")
+	return user.name
+>>>>>>> 89e4589 (refactor(studio): remove the old in-editor AI agent)
