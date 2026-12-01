@@ -148,8 +148,18 @@ def send_login_link(email: str, redirect_to: str | None = None):
 		queue="short",
 		email=email,
 		lang=frappe.local.lang,
-		redirect_to=sanitize_redirect(redirect_to),
+		redirect_to=site_redirect(redirect_to),
 	)
+
+
+def site_redirect(redirect_to: str | None) -> str | None:
+	"""`redirect_to` on this site's own URL. Anyone can ask for a link to someone else's email, so the
+	asking request's host is not trusted."""
+	redirect_to = sanitize_redirect(redirect_to)
+	if not redirect_to:
+		return redirect_to
+	path = urlparse(redirect_to)._replace(scheme="", netloc="").geturl()
+	return get_url(path, allow_header_override=False)
 
 
 def _send_login_link(email: str, lang: str, redirect_to: str | None = None):
