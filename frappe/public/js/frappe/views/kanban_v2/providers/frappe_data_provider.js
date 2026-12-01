@@ -124,23 +124,17 @@ export class FrappeDataProvider {
 
 	// Returns {failed: names not moved, saved: {name: saved column}}.
 	async moveCards(cardIds, toColumn) {
-		const r = await frappe.call({
-			method: "frappe.client.bulk_update",
-			args: {
-				docs: cardIds.map((name) => ({
-					doctype: this.config.doctype,
-					docname: name,
-					[this.config.field_name]: toColumn,
-				})),
-			},
-		});
-		const failed = ((r.message && r.message.failed_docs) || []).map((f) => f.doc.docname);
-		const rows = await frappe.db.get_list(this.config.doctype, {
-			filters: { name: ["in", cardIds] },
-			fields: ["name", this.config.field_name],
-			limit: cardIds.length,
-		});
-		const saved = Object.fromEntries(rows.map((d) => [d.name, d[this.config.field_name]]));
+		const failed = [];
+		const saved = {};
+		// one save per card: v2 bulk update may hand a batch to a background job,
+		// and the board needs every card's result now
+		for (const cardId of cardIds) {
+			try {
+				saved[cardId] = await this.moveCard({ cardId, toColumn });
+			} catch {
+				failed.push(cardId);
+			}
+		}
 		return { failed, saved };
 	}
 
