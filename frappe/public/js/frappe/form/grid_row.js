@@ -727,6 +727,9 @@ export default class GridRow {
 
 			let colsize = col[1];
 
+			if (this.doc) {
+				this.fetch_missing_link_title(df, this.doc[df.fieldname]);
+			}
 			let txt = this.doc
 				? frappe.format(this.doc[df.fieldname], df, null, this.doc)
 				: __(df.label, null, df.parent);
@@ -1494,6 +1497,25 @@ export default class GridRow {
 			this.grid.grid_pagination.go_to_page(new_page);
 		}
 	}
+	fetch_missing_link_title(df, value) {
+		if (!["Link", "Dynamic Link"].includes(df?.fieldtype)) {
+			return;
+		}
+		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
+		if (
+			!value ||
+			!(frappe.boot?.link_title_doctypes || []).includes(doctype) ||
+			frappe.utils.get_link_title(doctype, value) !== undefined
+		) {
+			return;
+		}
+		frappe.utils.fetch_link_title(doctype, value).then(() => {
+			if (frappe.utils.get_link_title(doctype, value) !== undefined) {
+				this.refresh_field(df.fieldname);
+			}
+		});
+	}
+
 	refresh_field(fieldname, txt) {
 		let fields =
 			this.grid.user_defined_columns && this.grid.user_defined_columns.length > 0
@@ -1504,6 +1526,7 @@ export default class GridRow {
 
 		// format values if no frm
 		if (df && this.doc) {
+			this.fetch_missing_link_title(df, this.doc[fieldname]);
 			txt = frappe.format(this.doc[fieldname], df, null, this.doc);
 		}
 
