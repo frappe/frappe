@@ -1,5 +1,5 @@
 .btn,
-.close {
+.close:where(:not(.es-toast__close)) {
 	@extend .es-button;
 }
 
@@ -31,7 +31,7 @@
 
 .btn-link,
 .btn-ghost,
-.close {
+.close:where(:not(.es-toast__close)) {
 	@extend [data-variant="ghost"];
 }
 
@@ -44,7 +44,7 @@
 }
 
 .icon-btn,
-.close {
+.close:where(:not(.es-toast__close)) {
 	@extend [data-icon-button="true"];
 }
 
@@ -71,7 +71,7 @@
 	flex-wrap: wrap;
 }
 
-.close {
+.close:where(:not(.es-toast__close)) {
 	float: right;
 	font-size: var(--text-2xl);
 }

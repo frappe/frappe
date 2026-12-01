@@ -59,7 +59,7 @@ function render_content($el, opts) {
 	const close =
 		opts.closable === false
 			? ""
-			: `<button class="es-toast__close" type="button" aria-label="${escape(
+			: `<button class="es-toast__close close" type="button" aria-label="${escape(
 					__("Close")
 			  )}">${frappe.utils.icon("x", "sm", "", "", "", true)}</button>`;
 
