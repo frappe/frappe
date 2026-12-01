@@ -23,7 +23,7 @@
 					<EditorTableMenu />
 
 					<div
-						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2.5"
+						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto border-b border-outline-gray-1 px-2.5 pb-2.5"
 					>
 						<EditorContent
 							class="prose-sm max-w-full flex-1 pb-8 pt-4 [&_p.reply-to-content]:hidden"
@@ -109,7 +109,7 @@
 						<!-- Host content pinned above the utilities row, e.g. actions staged for send. -->
 						<slot name="footer" />
 
-						<div class="flex items-center justify-between gap-2 px-2.5 pb-2.5">
+						<div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
 							<!-- Starts 8px into the gutter: 6px is the sm icon inset, which puts
 							     the first glyph's box on the body text edge, and 2px absorb the
 							     glyph's own side bearing so its ink lines up with the text ink. -->
@@ -435,13 +435,3 @@ function reset() {
 
 defineExpose({ editor, focus, reset, submit });
 </script>
-
-<style scoped>
-/* The body scrolls straight into the toolbar with no separator, so a scrolled
-   line would be sliced at the toolbar edge. Fade the bottom 18px instead; the
-   body's own bottom padding keeps the last line clear of it at the scroll end. */
-.composer-body {
-	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-	mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-}
-</style>

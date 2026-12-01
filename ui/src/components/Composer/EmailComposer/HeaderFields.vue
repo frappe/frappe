@@ -65,7 +65,7 @@
 				@move="(recipient) => moveRecipient('bcc', recipient)"
 			/>
 		</Row>
-		<div class="mr-1.5 mt-2 border-b bg-surface-gray-1"></div>
+		<div class="-ml-2.5 -mr-1 mt-2 border-b border-outline-gray-1"></div>
 	</div>
 </template>
 
