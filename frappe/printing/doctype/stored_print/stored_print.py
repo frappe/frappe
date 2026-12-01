@@ -236,10 +236,12 @@ def render_and_store(stored_print: str, doc: Document, print_format: "PrintForma
 		return
 
 	file_name = f"{doc.name} - {print_format.name} - {newest.creation:%Y-%m-%d %H-%M-%S}.pdf"
+	# in bytes, a name on disk has at most 255 of them
+	file_name = file_name.encode()[-frappe.db.VARCHAR_LEN :].decode(errors="ignore")
 	file = frappe.get_doc(
 		{
 			"doctype": "File",
-			"file_name": get_safe_file_name(file_name[-frappe.db.VARCHAR_LEN :]),
+			"file_name": get_safe_file_name(file_name),
 			"content": content,
 			"attached_to_doctype": doc.doctype,
 			"attached_to_name": doc.name,
