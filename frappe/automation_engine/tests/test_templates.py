@@ -235,3 +235,7 @@ class TestMissingRule(IntegrationTestCase):
 	def test_template_without_a_rule_renders_plain_data(self):
 		with self.assertRaises(frappe.ValidationError):
 			render_flow_template("{{ frappe.get_all('User') }}", {}, None)
+
+	def test_step_with_unknown_target_doctype_cannot_be_checked(self):
+		with self.assertRaises(AutomationParamError):
+			SetFieldValue().check_permission({"field": "x", "value": "y"}, None)
