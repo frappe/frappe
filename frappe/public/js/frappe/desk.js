@@ -432,7 +432,7 @@ frappe.Application = class Application {
 					}
 
 					me.logged_out = true;
-					me.redirect_to_login();
+					window.location.href = "/login";
 				},
 			});
 		});
