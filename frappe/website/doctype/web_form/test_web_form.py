@@ -1,16 +1,23 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import json
+import os
+import shutil
+from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.doctype.doctype import clear_permissions_cache
 from frappe.core.doctype.user.test_user import test_user
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.desk.form.linked_with import delete_all_linked_docs, get_linked_docs_to_delete
+from frappe.desk.form.load import run_onload
+from frappe.modules import get_doc_path, get_module_path
+from frappe.modules.import_file import import_doc
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, cint, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
+	WebForm,
 	accept,
 	delete,
 	delete_multiple,
@@ -1697,6 +1704,14 @@ class TestWebForm(IntegrationTestCase):
 		frappe.clear_document_cache("Web Form", "manage-events")
 
 
+def make_field(label, fieldtype="Data", **kwargs):
+	return {"label": label, "fieldtype": fieldtype, **kwargs}
+
+
+def named_field(label, fieldtype="Data", **kwargs):
+	return make_field(label, fieldtype, fieldname=frappe.scrub(label), **kwargs)
+
+
 class TestWebFormNewDocType(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -1710,23 +1725,28 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				"doctype": "Web Form",
 				"title": title,
 				"module": "Website",
-				"web_form_fields": fields
-				or [
-					{
-						"fieldname": "first_name",
-						"label": "First Name",
-						"fieldtype": "Data",
-						"reqd": 1,
-					}
-				],
+				"web_form_fields": fields or [named_field("First Name", reqd=1)],
 				**kwargs,
 			}
 		)
 		self.addCleanup(lambda: self.delete_web_form_and_doctype(web_form.name, f"webform-{web_form.name}"))
 		web_form.insert()
-		if web_form.created_new_doctype:
+		# a passed DocType is not ours to delete
+		if web_form.created_new_doctype and not kwargs.get("doc_type"):
 			self.addCleanup(self.delete_web_form_and_doctype, web_form.name, web_form.doc_type)
 		return web_form
+
+	def add_field(self, web_form, label):
+		web_form.append("web_form_fields", named_field(label))
+		web_form.save()
+
+	def add_desk_row(self, doctype, row):
+		doctype = frappe.get_doc("DocType", doctype)
+		doctype.append("fields", row)
+		doctype.save()
+
+	def get_docfield(self, web_form, fieldname):
+		return frappe.get_meta(web_form.doc_type).get_field(fieldname)
 
 	def delete_web_form_and_doctype(self, web_form_name, doctype_name):
 		frappe.delete_doc("Web Form", web_form_name, ignore_permissions=True, force=True)
@@ -1766,8 +1786,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form = self.new_web_form(
 			"Test Web Form Managed Fields",
 			fields=[
-				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data", "reqd": 1},
-				{"fieldname": "details", "label": "Details", "fieldtype": "Section Break"},
+				named_field("First Name", reqd=1),
+				named_field("Details", "Section Break"),
 			],
 		)
 
@@ -1777,6 +1797,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		self.assertEqual(managed["web_form"], web_form.name)
 		self.assertEqual([df["fieldname"] for df in managed["fields"]], ["first_name"])
 		self.assertEqual(managed["fields"][0]["reqd"], 1)
+		self.assertIn("label", managed["properties"])
 
 		other = frappe.get_doc("DocType", "Note")
 		other.run_method("onload")
@@ -1829,55 +1850,39 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				web_form.introduction_text = "Still editable"
 				web_form.save()
 
-				web_form.append(
-					"web_form_fields", {"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"}
-				)
+				web_form.append("web_form_fields", named_field("Last Name"))
 				with self.assertRaisesRegex(frappe.PermissionError, "Only a user who can edit DocType"):
 					web_form.save()
 
-		self.assertFalse(frappe.get_meta(web_form.doc_type).has_field("last_name"))
+		self.assertFalse(self.get_docfield(web_form, "last_name"))
 
 	def test_sync_fields_to_doctype_adds_new_field_after_creation(self):
 		web_form = self.new_web_form("Test Web Form Sync DocType")
 		doctype_name = web_form.doc_type
 
-		web_form.append(
-			"web_form_fields",
-			{"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"},
-		)
-		web_form.save()
+		self.add_field(web_form, "Last Name")
 
 		meta = frappe.get_meta(doctype_name)
 		self.assertTrue(meta.has_field("last_name"))
 		self.assertEqual(meta.get_field("last_name").label, "Last Name")
 
-	def test_sync_fields_to_doctype_updates_label_and_fieldtype(self):
-		web_form = self.new_web_form("Test Web Form Sync Field Change")
-
-		web_form.web_form_fields[0].update({"label": "Given Name", "fieldtype": "Small Text"})
-		web_form.save()
-
-		field = frappe.get_meta(web_form.doc_type).get_field("first_name")
-		self.assertEqual(field.label, "Given Name")
-		self.assertEqual(field.fieldtype, "Small Text")
-
-	def test_sync_fields_to_doctype_updates_other_properties(self):
+	def test_sync_fields_to_doctype_updates_properties(self):
 		web_form = self.new_web_form("Test Web Form Sync Properties")
-
-		web_form.web_form_fields[0].update({"reqd": 0, "default": "Ada", "description": "As on your ID"})
-		web_form.save()
-
-		field = frappe.get_meta(web_form.doc_type).get_field("first_name")
-		self.assertEqual(field.reqd, 0)
-		self.assertEqual(field.default, "Ada")
-		self.assertEqual(field.description, "As on your ID")
+		for values in (
+			{"label": "Given Name", "fieldtype": "Small Text"},
+			{"reqd": 0, "default": "Ada", "description": "As on your ID"},
+		):
+			web_form.web_form_fields[0].update(values)
+			web_form.save()
+			field = self.get_docfield(web_form, "first_name")
+			self.assertEqual({key: field.get(key) for key in values}, values)
 
 	def test_sync_fields_to_doctype_removes_deleted_field_and_keeps_data(self):
 		web_form = self.new_web_form(
 			"Test Web Form Sync Remove",
 			fields=[
-				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
-				{"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"},
+				named_field("First Name"),
+				named_field("Last Name"),
 			],
 		)
 		record = frappe.get_doc({"doctype": web_form.doc_type, "last_name": "Lovelace"}).insert()
@@ -1885,16 +1890,16 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.web_form_fields.pop()
 		web_form.save()
 
-		self.assertFalse(frappe.get_meta(web_form.doc_type).has_field("last_name"))
+		self.assertFalse(self.get_docfield(web_form, "last_name"))
 		self.assertEqual(frappe.db.get_value(web_form.doc_type, record.name, "last_name"), "Lovelace")
 
 	def test_sync_fields_to_doctype_follows_web_form_order(self):
 		web_form = self.new_web_form(
 			"Test Web Form Sync Order",
 			fields=[
-				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
-				{"label": "More", "fieldtype": "Page Break"},
-				{"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"},
+				named_field("First Name"),
+				make_field("More", "Page Break"),
+				named_field("Last Name"),
 			],
 		)
 
@@ -1907,13 +1912,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 	def test_sync_fields_to_doctype_keeps_fields_added_from_desk(self):
 		web_form = self.new_web_form("Test Web Form Sync Desk Field")
-		doctype = frappe.get_doc("DocType", web_form.doc_type)
-		doctype.append("fields", {"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"})
-		doctype.save()
+		self.add_desk_row(web_form.doc_type, named_field("Notes", "Small Text"))
 
 		web_form.reload()
-		web_form.append("web_form_fields", {"fieldname": "city", "label": "City", "fieldtype": "Data"})
-		web_form.save()
+		self.add_field(web_form, "City")
 
 		fieldnames = [df.fieldname for df in frappe.get_meta(web_form.doc_type).fields]
 		self.assertEqual(fieldnames, ["first_name", "city", "notes"])
@@ -1923,15 +1925,15 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form = self.new_web_form(
 			title,
 			fields=[
-				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
-				{"label": "More", "fieldtype": "Section Break"},
-				{"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"},
+				named_field("First Name"),
+				make_field("More", "Section Break"),
+				named_field("Last Name"),
 			],
 		)
 		doctype = frappe.get_doc("DocType", web_form.doc_type)
 		for row in (
-			{"fieldname": "internal", "label": "Internal", "fieldtype": "Section Break"},
-			{"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"},
+			named_field("Internal", "Section Break"),
+			named_field("Notes", "Small Text"),
 			{"fieldname": "extra_section", "label": "Extra", "fieldtype": "Section Break"},
 			{"fieldname": "extra", "label": "Extra Field", "fieldtype": "Data"},
 		):
@@ -1956,8 +1958,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		# the form's own break follows the form, and a new field stays out of the Desk section
 		web_form.web_form_fields[1].label = "Details"
-		web_form.append("web_form_fields", {"fieldname": "city", "label": "City", "fieldtype": "Data"})
-		web_form.save()
+		self.add_field(web_form, "City")
 		layout[3] = "Details"
 		layout.insert(5, "City")
 		self.assertEqual(self.get_labels(web_form.doc_type), layout)
@@ -1990,9 +1991,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 					"web_form_fields",
 					{"fieldname": fieldname, "label": "Internal", "fieldtype": "Section Break"},
 				)
-				notes = web_form.append(
-					"web_form_fields", {"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"}
-				)
+				notes = web_form.append("web_form_fields", named_field("Notes", "Small Text"))
 				web_form.web_form_fields = [rows[0], section, notes, *rows[1:]]
 				for idx, row in enumerate(web_form.web_form_fields, 1):
 					row.idx = idx
@@ -2031,25 +2030,20 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				web_form.save()
 
 	def test_created_doctype_changed_until_web_form_is_saved(self):
-		from frappe.desk.form.load import run_onload
-
 		web_form = self.new_web_form("Test Web Form DocType Changed")
 		self.assertFalse(web_form.created_doctype_changed())
 
 		# the sync's own DocType save is not a change from Desk
-		web_form.append("web_form_fields", {"fieldname": "city", "label": "City", "fieldtype": "Data"})
-		web_form.save()
+		self.add_field(web_form, "City")
 		self.assertFalse(web_form.created_doctype_changed())
 
 		desk_rows = [
-			{"label": "Internal", "fieldtype": "Section Break"},
-			{"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"},
+			make_field("Internal", "Section Break"),
+			named_field("Notes", "Small Text"),
 		]
 		for row in desk_rows:
 			with self.subTest(fieldtype=row["fieldtype"]):
-				doctype = frappe.get_doc("DocType", web_form.doc_type)
-				doctype.append("fields", row)
-				doctype.save()
+				self.add_desk_row(web_form.doc_type, row)
 
 				web_form = frappe.get_doc("Web Form", web_form.name)
 				run_onload(web_form)
@@ -2107,8 +2101,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form = self.new_web_form(
 			"Test Web Form Sync Table MultiSelect",
 			fields=[
-				{"fieldname": "first_name", "label": "First Name", "fieldtype": "Data"},
-				{"fieldname": "roles", "label": "Roles", "fieldtype": "Table", "options": "Has Role"},
+				named_field("First Name"),
+				named_field("Roles", "Table", options="Has Role"),
 			],
 		)
 		record = frappe.get_doc(
@@ -2120,7 +2114,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			web_form.web_form_fields[1].fieldtype = fieldtype
 			web_form.save()
 
-			self.assertEqual(frappe.get_meta(web_form.doc_type).get_field("roles").fieldtype, fieldtype)
+			self.assertEqual(self.get_docfield(web_form, "roles").fieldtype, fieldtype)
 			record.reload()
 			self.assertEqual([d.role for d in record.roles], ["Desk User"])
 
@@ -2130,19 +2124,19 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.web_form_fields[0].fieldtype = "Int"
 		web_form.save()
 
-		self.assertEqual(frappe.get_meta(web_form.doc_type).get_field("first_name").fieldtype, "Int")
+		self.assertEqual(self.get_docfield(web_form, "first_name").fieldtype, "Int")
 
 	def test_new_doctype_names_fields_added_without_fieldname(self):
 		web_form = self.new_web_form(
 			"Test Web Form Builder DocType",
 			fields=[
-				{"label": "Full Name", "fieldtype": "Data"},
-				{"label": "Full Name", "fieldtype": "Data"},
-				{"label": "Owner", "fieldtype": "Data"},
+				make_field("Full Name"),
+				make_field("Full Name"),
+				make_field("Owner"),
 				{"fieldtype": "Section Break"},
 				{"fieldtype": "Int"},
-				{"label": "More", "fieldtype": "Page Break"},
-				{"label": "Notes?", "fieldtype": "Small Text"},
+				make_field("More", "Page Break"),
+				make_field("Notes?", "Small Text"),
 			],
 		)
 
@@ -2154,25 +2148,38 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			self.assertTrue(meta.has_field(fieldname), fieldname)
 		self.assertEqual([df.label for df in meta.get("fields", {"fieldtype": "Tab Break"})], ["More"])
 
-	def test_new_doctype_names_fields_within_doctype_rules(self):
+	def test_fieldnames_are_made_valid_for_the_doctype(self):
 		long_label = "A" * 70
-		web_form = self.new_web_form(
-			"Test Web Form Reserved Fieldnames",
-			fields=[
-				{"label": "Meta", "fieldtype": "Data"},
-				{"label": "Save", "fieldtype": "Data"},
-				{"label": long_label, "fieldtype": "Data"},
-				{"label": long_label, "fieldtype": "Data"},
-			],
-		)
-
 		max_length = frappe.db.MAX_COLUMN_LENGTH - 1
-		fieldnames = [d.fieldname for d in web_form.web_form_fields]
-		self.assertEqual(fieldnames, ["meta_2", "save_2", "a" * max_length, "a" * (max_length - 2) + "_2"])
-
-		meta = frappe.get_meta(web_form.doc_type)
-		for fieldname in fieldnames:
-			self.assertTrue(meta.has_field(fieldname), fieldname)
+		cases = {
+			"Reserved And Long": [
+				(make_field("Meta"), "meta_2"),
+				(make_field("Save"), "save_2"),
+				(make_field("Autoname"), "autoname_2"),
+				(make_field(long_label), "a" * max_length),
+				(make_field(long_label), "a" * (max_length - 2) + "_2"),
+			],
+			"Typed": [
+				(make_field("Upper", fieldname="UPPER"), "upper"),
+				(make_field("A B", fieldname="a.b"), "a_b"),
+				(make_field("Mine", fieldname="My Field"), "my_field"),
+				(make_field("???", "Int"), "int"),
+				(make_field("Café"), "cafe"),
+			],
+			"Digit First": [
+				(make_field("1st Choice"), "field_1st_choice"),
+				(make_field("2"), "field_2"),
+				(make_field("Three", fieldname="3"), "field_3"),
+				(make_field("9" * 70), f"field_{'9' * 57}"),
+			],
+		}
+		for title, rows in cases.items():
+			with self.subTest(title):
+				fields, expected = map(list, zip(*rows, strict=True))
+				web_form = self.new_web_form(f"Test Web Form Fieldnames {title}", fields=fields)
+				self.assertEqual([d.fieldname for d in web_form.web_form_fields], expected)
+				docfields = frappe.get_meta(web_form.doc_type).fields
+				self.assertEqual([df.fieldname for df in docfields], expected)
 
 	def test_new_doctype_name_fits_doctype_limit_for_long_title(self):
 		web_form = self.new_web_form("Test Web Form " + "Long Title " * 6)
@@ -2194,23 +2201,16 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form = self.new_web_form("Test Web Form Builder Sync DocType")
 		doctype_name = web_form.doc_type
 
-		web_form.append("web_form_fields", {"label": "Last Name", "fieldtype": "Data"})
+		web_form.append("web_form_fields", make_field("Last Name"))
 		web_form.save()
 
 		self.assertEqual(web_form.web_form_fields[-1].fieldname, "last_name")
 		self.assertTrue(frappe.get_meta(doctype_name).has_field("last_name"))
 
 	def test_existing_doctype_does_not_name_fields(self):
-		web_form = frappe.get_doc(
-			{
-				"doctype": "Web Form",
-				"title": "Test Web Form Unnamed Field",
-				"module": "Website",
-				"doc_type": "Event",
-				"web_form_fields": [{"label": "Made Up", "fieldtype": "Data"}],
-			}
-		).insert()
-		self.addCleanup(frappe.delete_doc, "Web Form", web_form.name, force=True)
+		web_form = self.new_web_form(
+			"Test Web Form Unnamed Field", fields=[make_field("Made Up")], doc_type="Event"
+		)
 
 		self.assertFalse(web_form.web_form_fields[0].fieldname)
 
@@ -2219,30 +2219,16 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		custom_doctype = new_doctype(
 			"Test Web Form Manual DocType",
-			fields=[{"fieldname": "existing_field", "label": "Existing Field", "fieldtype": "Data"}],
+			fields=[named_field("Existing Field")],
 		).insert()
 		self.addCleanup(self.delete_web_form_and_doctype, "", custom_doctype.name)
 
-		web_form = frappe.get_doc(
-			{
-				"doctype": "Web Form",
-				"title": "Test Web Form Manual DocType Selection",
-				"module": "Website",
-				"doc_type": custom_doctype.name,
-				"web_form_fields": [
-					{"fieldname": "existing_field", "label": "Existing Field", "fieldtype": "Data"},
-					{"fieldname": "not_on_doctype", "label": "Not On DocType", "fieldtype": "Data"},
-				],
-			}
-		)
-		self.addCleanup(
-			lambda: frappe.delete_doc("Web Form", web_form.name, ignore_permissions=True, force=True)
-			if web_form.name and frappe.db.exists("Web Form", web_form.name)
-			else None
-		)
-
 		with self.assertRaises(frappe.ValidationError):
-			web_form.insert()
+			self.new_web_form(
+				"Test Web Form Manual DocType Selection",
+				fields=[named_field("Existing Field"), named_field("Not On DocType")],
+				doc_type=custom_doctype.name,
+			)
 
 		self.assertFalse(frappe.get_meta(custom_doctype.name).has_field("not_on_doctype"))
 
@@ -2254,17 +2240,12 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			web_form.save()
 
 	def test_created_new_doctype_is_not_taken_from_input(self):
-		web_form = frappe.get_doc(
-			{
-				"doctype": "Web Form",
-				"title": "Test Web Form Preset Created Flag",
-				"module": "Website",
-				"doc_type": "Note",
-				"created_new_doctype": 1,
-				"web_form_fields": [{"fieldname": "title", "label": "Title", "fieldtype": "Data"}],
-			}
-		).insert()
-		self.addCleanup(frappe.delete_doc, "Web Form", web_form.name, ignore_permissions=True, force=True)
+		web_form = self.new_web_form(
+			"Test Web Form Preset Created Flag",
+			fields=[named_field("Title")],
+			doc_type="Note",
+			created_new_doctype=1,
+		)
 
 		self.assertEqual(web_form.created_new_doctype, 0)
 
@@ -2287,38 +2268,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			self.assertEqual(owner.created_new_doctype, 1)
 			self.assertEqual(doctype.fields[0].label, "First Name")
 
-	def test_typed_fieldnames_are_made_valid_for_the_doctype(self):
-		web_form = self.new_web_form(
-			"Test Web Form Typed Fieldnames",
-			fields=[
-				{"fieldname": "UPPER", "label": "Upper", "fieldtype": "Data"},
-				{"fieldname": "a.b", "label": "A B", "fieldtype": "Data"},
-				{"fieldname": "My Field", "label": "Mine", "fieldtype": "Data"},
-				{"label": "???", "fieldtype": "Int"},
-				{"label": "Café", "fieldtype": "Data"},
-				{"label": "Autoname", "fieldtype": "Data"},
-			],
-		)
-
-		expected = ["upper", "a_b", "my_field", "int", "cafe", "autoname_2"]
-		self.assertEqual([d.fieldname for d in web_form.web_form_fields], expected)
-		self.assertEqual([df.fieldname for df in frappe.get_meta(web_form.doc_type).fields], expected)
-
-	def test_digit_first_fieldnames_get_a_prefix(self):
-		web_form = self.new_web_form(
-			"Test WF Issue 16 Digit Fieldnames",
-			fields=[
-				{"label": "1st Choice", "fieldtype": "Data"},
-				{"label": "2", "fieldtype": "Data"},
-				{"fieldname": "3", "label": "Three", "fieldtype": "Data"},
-				{"label": "9" * 70, "fieldtype": "Data"},
-			],
-		)
-
-		expected = ["field_1st_choice", "field_2", "field_3", f"field_{'9' * 57}"]
-		self.assertEqual([d.fieldname for d in web_form.web_form_fields], expected)
-		self.assertEqual([df.fieldname for df in frappe.get_meta(web_form.doc_type).fields], expected)
-
 	def test_saved_fieldname_cannot_be_changed(self):
 		web_form = self.new_web_form("Test Web Form Rename Fieldname")
 		web_form.web_form_fields[0].fieldname = "given_name"
@@ -2329,7 +2278,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.reload()
 		web_form.append("web_form_fields", {"fieldname": "given_name", "label": "Given", "fieldtype": "Data"})
 		web_form.save()
-		self.assertTrue(frappe.get_meta(web_form.doc_type).has_field("given_name"))
+		self.assertTrue(self.get_docfield(web_form, "given_name"))
 
 	def test_failed_doctype_creation_leaves_nothing_behind(self):
 		title = "Test Web Form Row Size Too Large"
@@ -2345,7 +2294,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 	def test_doctype_is_created_on_first_save_with_a_field(self):
 		web_form = self.new_web_form(
 			"Test WF Issue 19 Deferred",
-			fields=[{"fieldname": "details", "label": "Details", "fieldtype": "Section Break"}],
+			fields=[named_field("Details", "Section Break")],
 		)
 		doctype_name = "webform-test-wf-issue-19-deferred"
 
@@ -2353,7 +2302,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("DocType", doctype_name))
 
 		web_form.reload()
-		web_form.append("web_form_fields", {"label": "First Name", "fieldtype": "Data"})
+		web_form.append("web_form_fields", make_field("First Name"))
 		web_form.save()
 
 		self.assertEqual(web_form.doc_type, doctype_name)
@@ -2363,7 +2312,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 	def test_failed_doctype_creation_on_update_keeps_web_form(self):
 		web_form = self.new_web_form(
 			"Test WF Issue 19 Update Failure",
-			fields=[{"fieldname": "details", "label": "Details", "fieldtype": "Section Break"}],
+			fields=[named_field("Details", "Section Break")],
 		)
 		web_form.reload()
 		for i in range(200):
@@ -2380,30 +2329,23 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Add a field"):
 			self.new_web_form(
 				"Test WF Issue 19 Publish",
-				fields=[{"fieldname": "details", "label": "Details", "fieldtype": "Section Break"}],
+				fields=[named_field("Details", "Section Break")],
 				published=1,
 			)
 
 	def test_insert_does_not_sync_fields_to_the_doctype_it_just_created(self):
-		from unittest.mock import patch
-
-		from frappe.website.doctype.web_form.web_form import WebForm
-
 		with patch.object(WebForm, "sync_fields_to_doctype") as sync:
 			web_form = self.new_web_form("Test Web Form No Sync On Insert")
 
 		sync.assert_not_called()
 		web_form.reload()
-		web_form.append(
-			"web_form_fields", {"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"}
-		)
-		web_form.save()
-		self.assertTrue(frappe.get_meta(web_form.doc_type).has_field("last_name"))
+		self.add_field(web_form, "Last Name")
+		self.assertTrue(self.get_docfield(web_form, "last_name"))
 
 	def test_fieldtype_change_rejects_values_too_long_for_new_type(self):
 		web_form = self.new_web_form(
 			"Test Web Form Shrink Fieldtype",
-			fields=[{"fieldname": "notes", "label": "Notes", "fieldtype": "Small Text"}],
+			fields=[named_field("Notes", "Small Text")],
 		)
 		frappe.get_doc({"doctype": web_form.doc_type, "notes": "x" * 500}).insert()
 		web_form.web_form_fields[0].fieldtype = "Data"
@@ -2411,11 +2353,9 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "too long"):
 			web_form.save()
 
-		self.assertEqual(frappe.get_meta(web_form.doc_type).get_field("notes").fieldtype, "Small Text")
+		self.assertEqual(self.get_docfield(web_form, "notes").fieldtype, "Small Text")
 
 	def test_reimport_keeps_created_doctype(self):
-		from frappe.modules.import_file import import_doc
-
 		web_form = self.new_web_form("Test Web Form Reimport")
 		import_doc(web_form.as_dict(convert_dates_to_str=True))
 
@@ -2434,7 +2374,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form = self.new_web_form("Test WF Issue 17 Default Label", fields=[{"fieldtype": "Int"}])
 
 		self.assertEqual(web_form.web_form_fields[0].label, "Int")
-		self.assertEqual(frappe.get_meta(web_form.doc_type).get_field("int").label, "Int")
+		self.assertEqual(self.get_docfield(web_form, "int").label, "Int")
 
 	def test_standard_web_form_needs_module(self):
 		for module in (None, "Custom"):
@@ -2442,11 +2382,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				self.new_web_form("Test WF Issue 8 Standard", module=module, is_standard=1)
 
 		self.assertFalse(frappe.db.exists("DocType", "webform-test-wf-issue-8-standard"))
-
-		import os
-		import shutil
-
-		from frappe.modules import get_module_path
 
 		# in developer mode a standard form exports into the app
 		web_forms_path = os.path.join(get_module_path("Desk"), "web_form")
@@ -2458,24 +2393,16 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			else os.path.join(web_forms_path, "test_wf_issue_8_standard_with_doctype"),
 			ignore_errors=True,
 		)
-		web_form = frappe.get_doc(
-			{
-				"doctype": "Web Form",
-				"title": "Test WF Issue 8 Standard With DocType",
-				"doc_type": "Note",
-				"is_standard": 1,
-				"web_form_fields": [{"fieldname": "title", "label": "Title", "fieldtype": "Data"}],
-			}
-		).insert()
-		self.addCleanup(frappe.delete_doc, "Web Form", web_form.name, ignore_permissions=True, force=True)
+		web_form = self.new_web_form(
+			"Test WF Issue 8 Standard With DocType",
+			fields=[named_field("Title")],
+			doc_type="Note",
+			module=None,
+			is_standard=1,
+		)
 		self.assertEqual(web_form.module, "Desk")
 
 	def enable_developer_mode(self, web_form_name):
-		import os
-		import shutil
-
-		from frappe.modules import get_module_path
-
 		previous = frappe.local.conf.developer_mode
 		frappe.local.conf.developer_mode = 1
 		self.addCleanup(lambda: frappe.local.conf.update(developer_mode=previous))
@@ -2488,10 +2415,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			self.addCleanup(shutil.rmtree, os.path.join(module_path, *path), ignore_errors=True)
 
 	def assert_doctype_exported(self, web_form):
-		import os
-
-		from frappe.modules import get_doc_path
-
 		self.assertEqual(
 			frappe.db.get_value("DocType", web_form.doc_type, ["custom", "module"]), (0, "Website")
 		)
@@ -2509,11 +2432,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assert_doctype_exported(web_form)
 
-		web_form.append(
-			"web_form_fields", {"fieldname": "last_name", "label": "Last Name", "fieldtype": "Data"}
-		)
-		web_form.save()
-		self.assertTrue(frappe.get_meta(web_form.doc_type).has_field("last_name"))
+		self.add_field(web_form, "Last Name")
+		self.assertTrue(self.get_docfield(web_form, "last_name"))
 
 		doctype = frappe.get_doc("DocType", web_form.doc_type)
 		doctype.run_method("onload")
@@ -2561,8 +2481,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		doctype_name = web_form.doc_type
 		frappe.delete_doc("DocType", doctype_name, force=True)
 		frappe.db.commit()  # nosemgrep
-
-		from frappe.desk.form.load import run_onload
 
 		web_form = frappe.get_doc("Web Form", web_form.name)
 		run_onload(web_form)

@@ -112,48 +112,25 @@ frappe.ui.form.on("DocType", {
 
 	confirm_web_form_overwrite(frm) {
 		const managed = frm.doc.__onload?.web_form_managed_fields;
-		const changed = managed && get_fields_overwritten_by_web_form(frm, managed.fields);
+		const changed = managed && get_fields_overwritten_by_web_form(frm, managed);
 		if (!changed?.length) return;
 
+		const web_form_link = frappe.utils.get_form_link("Web Form", managed.web_form, true);
+		const labels = changed.map((f) => frappe.utils.escape_html(f.label || f.fieldname));
 		return new Promise((resolve) => {
-			let decided = false;
-			const dialog = new frappe.ui.Dialog({
-				title: __("Fields Managed by Web Form"),
-				primary_action_label: __("Save Anyway"),
-				primary_action: () => {
-					decided = true;
-					dialog.hide();
+			frappe.confirm(
+				__(
+					"Web Form {0} manages these fields: {1}. Saving the Web Form overwrites your changes to them.",
+					[web_form_link, labels.join(", ")]
+				),
+				resolve,
+				() => {
+					frappe.validated = false;
 					resolve();
 				},
-				secondary_action_label: __("Discard"),
-				secondary_action: () => {
-					decided = true;
-					frappe.validated = false;
-					dialog.hide();
-					reset_fields_managed_by_web_form(frm, changed).then(resolve);
-				},
-			});
-			dialog.onhide = () => {
-				if (decided) return;
-				frappe.validated = false;
-				resolve();
-			};
-
-			const web_form_link = `<a href="/desk/web-form/${encodeURIComponent(
-				managed.web_form
-			)}">${frappe.utils.escape_html(managed.web_form)}</a>`;
-			dialog.$body.append(
-				`<p>${__(
-					"Web Form {0} manages these fields: {1}. Saving the Web Form overwrites your changes to them.",
-					[
-						web_form_link,
-						changed
-							.map((f) => frappe.utils.escape_html(f.label || f.fieldname))
-							.join(", "),
-					]
-				)}</p>`
+				__("Save Anyway"),
+				__("Cancel")
 			);
-			dialog.show();
 		});
 	},
 
@@ -212,48 +189,20 @@ frappe.ui.form.on("DocField", {
 	},
 });
 
-const WEB_FORM_MANAGED_PROPS = ["label", "fieldtype", "options", "reqd", "default", "description"];
-
 function by_fieldname(fields) {
 	return Object.fromEntries((fields || []).map((df) => [df.fieldname, df]));
 }
 
-function get_fields_overwritten_by_web_form(frm, managed_fields) {
+function get_fields_overwritten_by_web_form(frm, { fields, properties }) {
 	const differs = (a, b) =>
-		!a || !b
-			? a !== b
-			: WEB_FORM_MANAGED_PROPS.some((key) => (a[key] || null) !== (b[key] || null));
+		!a || !b ? a !== b : properties.some((key) => (a[key] || null) !== (b[key] || null));
 
 	const current = by_fieldname(frm.doc.fields);
 	const saved = by_fieldname(frm.saved_fields);
-	return managed_fields.filter((managed) => {
+	return fields.filter((managed) => {
 		const df = current[managed.fieldname];
 		return differs(df, managed) && differs(df, saved[managed.fieldname]);
 	});
-}
-
-// other unsaved changes stay
-async function reset_fields_managed_by_web_form(frm, managed_fields) {
-	const current = by_fieldname(frm.doc.fields);
-	const saved = by_fieldname(frm.saved_fields);
-	const fields = [...frm.doc.fields];
-
-	for (const { fieldname } of managed_fields) {
-		const df = current[fieldname];
-		const saved_df = saved[fieldname];
-		if (!saved_df) {
-			fields.splice(fields.indexOf(df), 1);
-		} else if (df) {
-			WEB_FORM_MANAGED_PROPS.forEach((prop) => (df[prop] = saved_df[prop]));
-		} else {
-			fields.splice(saved_df.idx - 1, 0, { ...saved_df });
-		}
-	}
-
-	fields.forEach((df, i) => (df.idx = i + 1));
-	await frm.set_value("fields", fields);
-	await frappe.form_builder?.store?.fetch();
-	frm.dirty();
 }
 
 function render_form_builder(frm) {
