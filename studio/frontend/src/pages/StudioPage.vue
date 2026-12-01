@@ -307,8 +307,7 @@ watch(
 			!pageCanvas.value?.canvasProps?.settingCanvas &&
 			!store.settingPage &&
 			!store.savingPage &&
-			!store.pageConflict &&
-			!canvasStore.isAIStreaming
+			!store.pageConflict
 		) {
 			store.savingPage = true
 			if (canvasStore.editingMode === "page") {
