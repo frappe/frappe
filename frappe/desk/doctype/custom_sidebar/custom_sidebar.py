@@ -22,7 +22,11 @@ from frappe.desk.doctype.custom_sidebar.unseen import reduce_for_viewer
 from frappe.desk.doctype.sidebar.sidebar import is_linked, item_key, validate_item_route
 from frappe.desk.doctype.sidebar_item.sidebar_item import item_type_columns, set_item_columns
 from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import offered_item_types
-from frappe.desk.doctype.workspace.workspace import check_workspace_manager, is_workspace_manager
+from frappe.desk.doctype.workspace.workspace import (
+	check_layer_keeps_its_owner,
+	check_workspace_manager,
+	is_workspace_manager,
+)
 from frappe.model.document import Document
 from frappe.utils import escape_html
 
@@ -52,6 +56,7 @@ class CustomSidebar(Document):
 		set_item_columns(self.sidebar_items, previous.sidebar_items if previous else ())
 
 	def validate(self):
+		check_layer_keeps_its_owner(self)
 		self.validate_target()
 		self.validate_unique()
 		self.validate_item_routes()
