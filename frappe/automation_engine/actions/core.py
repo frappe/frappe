@@ -325,9 +325,9 @@ class SendNotification(AutomationAction):
 			return (
 				# The template body is an Email Template, already an authored artefact.
 				frappe.render_template(template.subject, values),  # nosemgrep
-				frappe.render_template(
+				frappe.render_template(  # nosemgrep
 					template.response or template.response_html or "", values
-				),  # nosemgrep
+				),
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
 			params.get("message") or "", doc, context
