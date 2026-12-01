@@ -255,6 +255,10 @@ body.modal-open[style^="padding-right"] {
 .modal.fade .modal-dialog {
 	transition: transform 150ms ease-in;
 	transform: scale(0.98);
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }
 
 .modal.fade.slow .modal-dialog {
@@ -360,7 +364,6 @@ body.modal-open[style^="padding-right"] {
 }
 
 .dialog-assignment-row {
-	display: flex;
 	align-items: center;
 	padding: 5px 15px;
 	border-radius: var(--radius-md);

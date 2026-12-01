@@ -1,12 +1,18 @@
 .table {
 	width: 100%;
 	margin-bottom: $spacer;
-	color: $table-color;
 	background-color: $table-bg;
+
+	@if not $desk-element-styles {
+		color: $table-color;
+	}
 
 	th,
 	td {
-		padding: $table-cell-padding;
+		@if not $desk-element-styles {
+			padding: $table-cell-padding;
+		}
+
 		vertical-align: top;
 		border-top: $table-border-width solid $table-border-color;
 	}

@@ -2,13 +2,10 @@
 	display: block;
 	width: 100%;
 	font-family: $input-font-family;
-	@include font-size($input-font-size);
 	line-height: $input-line-height;
 	color: $input-color;
 	background-color: $input-bg;
 	background-clip: padding-box;
-
-	@include border-radius($input-border-radius, 0);
 
 	@include box-shadow($input-box-shadow);
 	@include component-transition($input-transition);

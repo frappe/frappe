@@ -10,19 +10,20 @@ h6,
 .h4,
 .h5,
 .h6 {
-	margin-bottom: $headings-margin-bottom;
 	font-family: $headings-font-family;
-	font-weight: $headings-font-weight;
-	line-height: $headings-line-height;
-	color: $headings-color;
+
+	@if not $desk-element-styles {
+		margin-bottom: $headings-margin-bottom;
+		font-weight: $headings-font-weight;
+		line-height: $headings-line-height;
+		color: $headings-color;
+	}
 }
 
-h1,
-.h1 {
+#{if($desk-element-styles, ".h1", "h1, .h1")} {
 	@include font-size($h1-font-size);
 }
-h2,
-.h2 {
+#{if($desk-element-styles, ".h2", "h2, .h2")} {
 	@include font-size($h2-font-size);
 }
 h3,
@@ -54,8 +55,7 @@ hr {
 	border-top: $hr-border-width solid $hr-border-color;
 }
 
-small,
-.small {
+#{if($desk-element-styles, "small", "small, .small")} {
 	@include font-size($small-font-size);
 	font-weight: $font-weight-normal;
 }

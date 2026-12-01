@@ -24,7 +24,10 @@ kbd {
 pre {
 	display: block;
 	@include font-size($code-font-size);
-	color: $pre-color;
+
+	@if not $desk-element-styles {
+		color: $pre-color;
+	}
 
 	code {
 		@include font-size(inherit);

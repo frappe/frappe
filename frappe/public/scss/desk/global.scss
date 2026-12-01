@@ -582,8 +582,44 @@ h1,
 h2,
 h3,
 h4 {
-	color: var(--text-color);
 	margin-bottom: var(--margin-md);
+}
+
+h5,
+h6,
+.h1,
+.h2,
+.h3,
+.h4,
+.h5,
+.h6 {
+	margin-bottom: $headings-margin-bottom;
+}
+
+h2,
+h3,
+h4,
+h5,
+h6,
+.h1,
+.h2,
+.h3,
+.h4,
+.h5,
+.h6 {
+	line-height: $headings-line-height;
+}
+
+h4,
+h5,
+h6,
+.h1,
+.h2,
+.h3,
+.h4,
+.h5,
+.h6 {
+	font-weight: $headings-font-weight;
 }
 
 h1,
@@ -601,8 +637,6 @@ h6,
 	color: var(--heading-color);
 }
 
-h1,
-h2,
 h3 {
 	font-weight: bold;
 }

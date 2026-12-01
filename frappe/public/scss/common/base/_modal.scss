@@ -24,10 +24,6 @@
 	width: auto;
 	margin: $modal-dialog-margin;
 	pointer-events: none;
-
-	.modal.fade & {
-		@include component-transition($modal-transition);
-	}
 }
 
 .modal-dialog-scrollable {

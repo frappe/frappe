@@ -25,12 +25,15 @@ section {
 }
 
 body {
-	margin: 0;
 	font-family: $font-family-base;
 	@include font-size($font-size-base);
 	line-height: $line-height-base;
 	text-align: left;
-	background-color: $body-bg;
+
+	@if not $desk-element-styles {
+		margin: 0;
+		background-color: $body-bg;
+	}
 }
 
 [tabindex="-1"]:focus:not(:focus-visible) {
@@ -54,7 +57,10 @@ h6 {
 
 p {
 	margin-top: 0;
-	margin-bottom: $paragraph-margin-bottom;
+
+	@if not $desk-element-styles {
+		margin-bottom: $paragraph-margin-bottom;
+	}
 }
 
 abbr[title] {
@@ -146,8 +152,11 @@ pre,
 code,
 kbd,
 samp {
-	font-family: $font-family-monospace;
 	@include font-size(1em);
+}
+
+#{if($desk-element-styles, "pre, code, samp", "pre, code, kbd, samp")} {
+	font-family: $font-family-monospace;
 }
 
 pre {
