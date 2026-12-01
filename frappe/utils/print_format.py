@@ -374,6 +374,7 @@ def _download_multi_pdf(
 					"is_private": 1,
 				}
 			)
+			_file.flags.skip_file_size_check = True
 			_file.save()
 			frappe.publish_realtime(
 				f"task_complete:{task_id}",
