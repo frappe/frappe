@@ -436,6 +436,11 @@ class TestStoredPrint(IntegrationTestCase):
 		self.assertRaises(frappe.PermissionError, stored_print.save)
 		self.assertRaises(frappe.PermissionError, frappe.copy_doc(stored_print).insert)
 
+	def test_stored_print_is_not_deleted_on_its_own(self):
+		doc = self.submit_and_store()
+		with self.assertRaisesRegex(frappe.ValidationError, "belongs to its document"):
+			frappe.delete_doc("Stored Print", self.get_stored_print(doc).name, ignore_permissions=True)
+
 	def test_changed_file_renders(self):
 		doc = self.submit_and_store()
 		file = frappe.get_doc("File", self.get_stored_print(doc).file)
