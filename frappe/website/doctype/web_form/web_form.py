@@ -242,6 +242,7 @@ def get_context(context):
 
 	def get_context(self, context):
 		"""Build context to render the `web_form.html` template"""
+		context.is_new = False
 		context.in_edit_mode = False
 		context.in_view_mode = False
 
