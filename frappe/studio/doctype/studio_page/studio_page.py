@@ -8,6 +8,7 @@ from frappe import _
 from frappe.exceptions import TimestampMismatchError
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.studio.doctype.studio_component.studio_component import (
 	delete_component_files,
 	get_components_for_blocks,
@@ -230,6 +231,7 @@ class StudioPage(Document):
 		doc_before_save = self.get_doc_before_save()
 		if not doc_before_save:
 			return
+		check_app_file_write_allowed()
 
 		old_stem = frappe.scrub(doc_before_save.page_title)
 		old_folder = os.path.join(

@@ -542,6 +542,7 @@ class Sidebar(Document, DeskViews):
 			return
 
 		if previous.standard and previous.is_exported():
+			check_app_file_write_allowed()
 			shutil.rmtree(os.path.dirname(previous.exported_file_path()), ignore_errors=True)
 
 	def export_sidebar(self):

@@ -5,6 +5,7 @@ from typing import Literal
 import frappe
 from frappe import _
 from frappe.model import child_table_fields, display_fieldtypes, no_value_fields, std_fields, table_fields
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.studio import components
 from frappe.studio.constants import STANDARD_COMPONENT_NAMES
 from frappe.studio.doctype.studio_component.studio_component import find_component
@@ -462,6 +463,8 @@ def _validate_studio_file_access(permission_type: str = "read", on_disk: bool = 
 	"""Check Studio App permissions and require developer mode for files on disk."""
 	if on_disk and not frappe.conf.developer_mode:
 		frappe.throw(_("Editing Studio code files is only allowed in developer mode."))
+	if on_disk and permission_type != "read":
+		check_app_file_write_allowed()
 	frappe.has_permission("Studio App", ptype=permission_type, throw=True)
 
 

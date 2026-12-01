@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.studio.export import (
 	SYNC_FLAGS,
 	can_export,
@@ -310,6 +311,7 @@ class StudioComponent(Document):
 
 
 def rename_component_files(folder: str, old_stem: str, new_stem: str):
+	check_app_file_write_allowed()
 	old_script = find_script_file(folder, old_stem)
 	if os.path.exists(old_script):
 		os.replace(old_script, os.path.join(folder, new_stem + os.path.splitext(old_script)[1]))

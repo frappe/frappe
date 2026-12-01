@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 import frappe
 from frappe import _
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.studio.build import can_build_bundle, get_editor_assets
 from frappe.studio.doctype.studio_component.studio_component import get_component_name
 from frappe.studio.export import (
@@ -553,6 +554,7 @@ class StudioApp(WebsiteGenerator):
 
 	def write_exported_files(self, files: list[dict]):
 		"""Add copied files without replacing incompatible files already in the export folder."""
+		check_app_file_write_allowed()
 		targets = {}
 		for file in files:
 			if (
@@ -619,6 +621,7 @@ def validate_app_name(name: str):
 
 
 def move_folder(source: str, destination: str):
+	check_app_file_write_allowed()
 	if not os.path.exists(source) or os.path.exists(destination):
 		return
 	frappe.create_folder(os.path.dirname(destination))
