@@ -2,7 +2,6 @@ import components from "@/data/components"
 import { componentFolders } from "@/utils/components"
 import { reactive } from "vue"
 import type { CustomVueComponentMeta } from "@/runtime/types/vue"
-import { parseSlotsFromTemplate } from "@/utils/slotParser.js"
 
 type Slot = { name: string; type: "named" | "default" }
 
@@ -127,16 +126,14 @@ async function fetchCustomComponentSlots(componentName: string): Promise<Slot[] 
 	if (!filePath) return
 
 	try {
-		// Use Vite's ?raw import to get unprocessed file content as a string. In dev, a unique
-		// query busts the browser's ES-module cache so a re-fetch after invalidateComponentCache
-		// (HMR content edit) gets the new source instead of the stale cached module.
-		const cacheBust = import.meta.env.DEV ? `&t=${Date.now()}` : ""
-		const module = await import(/* @vite-ignore */ `${filePath}?raw${cacheBust}`)
+		// A new query each time gets past the browser's module cache, so a fetch after the file
+		// changed gives the new slots.
+		const module = await import(/* @vite-ignore */ `${filePath}?slots&t=${Date.now()}`)
 		// the app changed while this file loaded, and the name now belongs to another file
 		if (customComponentFilePaths.get(componentName) !== filePath) return
-		return module.default ? parseSlotsFromTemplate(module.default) : undefined
+		return module.default
 	} catch (error) {
-		console.error(`Error fetching custom component template ${componentName}:`, error)
+		console.error(`Error fetching custom component slots ${componentName}:`, error)
 	}
 }
 

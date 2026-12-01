@@ -17,7 +17,7 @@ function withComponent(files, callback) {
 
 function loadSlots(files) {
 	return withComponent(files, (folder, plugin) => {
-		const code = plugin.load.call({ addWatchFile() {} }, `\0slots:${path.join(folder, "Card.vue")}`)
+		const code = plugin.load(`\0slots:${path.join(folder, "Card.vue")}`)
 		return JSON.parse(code.replace("export default ", ""))
 	})
 }
@@ -86,7 +86,7 @@ test("names that are only known at run time do not hide the fixed names or the t
 	])
 })
 
-test("an edit to an imported slots type reloads the component's slots", () => {
+test("an edit to an imported slots type updates the component's slots", () => {
 	const component = `
 		<template><div /></template>
 		<script setup lang="ts">
@@ -98,13 +98,29 @@ test("an edit to an imported slots type reloads the component's slots", () => {
 		const id = `\0slots:${path.join(folder, "Card.vue")}`
 		const types = path.join(folder, "types.ts")
 		const watched = []
-		plugin.load.call({ addWatchFile: (file) => watched.push(file) }, id)
+		const invalidated = []
+		let importers = new Set(["componentSlots.ts"])
+		const server = {
+			watcher: { add: (files) => watched.push(...files), on: (event, listener) => (server.onChange = listener) },
+			moduleGraph: {
+				getModuleById: (moduleId) => ({ id: moduleId, importers }),
+				invalidateModule: (module) => invalidated.push(module.id),
+			},
+		}
+		plugin.configureServer(server)
+		plugin.load(id)
 		assert.ok(watched.includes(types))
 
-		const server = { moduleGraph: { getModuleById: (moduleId) => moduleId } }
-		assert.equal(plugin.handleHotUpdate({ file: types, modules: [], server }), undefined)
+		const update = () => plugin.handleHotUpdate({ file: types, modules: [], server })?.map((module) => module.id)
+		assert.equal(update(), undefined)
 
 		fs.writeFileSync(types, "export interface CardSlots { header?: () => any; footer?: () => any }")
-		assert.deepEqual(plugin.handleHotUpdate({ file: types, modules: [], server }), [id])
+		assert.deepEqual(update(), [id])
+
+		// an app's own component is fetched at run time, so nothing imports its slots
+		importers = new Set()
+		assert.equal(update(), undefined)
+		server.onChange(path.join(folder, "Card.vue"))
+		assert.deepEqual(invalidated, [id])
 	})
 })
