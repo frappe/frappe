@@ -38,7 +38,13 @@ from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
 from frappe.model.meta import Meta
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
-from frappe.permissions import ALL_USER_ROLE, AUTOMATIC_ROLES, SYSTEM_USER_ROLE
+from frappe.permissions import (
+	ALL_USER_ROLE,
+	AUTOMATIC_ROLES,
+	SYSTEM_USER_ROLE,
+	get_rule_key,
+	sync_custom_perms_with_standard,
+)
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
 from frappe.website.utils import clear_cache
 
@@ -238,6 +244,7 @@ class DocType(Document):
 		validate_fields(self)
 		self.validate_decimal_lengths()
 		self.check_indexing_for_dashboard_links()
+		self.set_aside_removed_permissions()
 		if not self.istable:
 			validate_permissions(self)
 
@@ -581,6 +588,13 @@ class DocType(Document):
 			self.make_repeatable()
 		self.change_modified_of_parent()
 		make_module_and_roles(self)
+		if self.flags.standard_perms_before_import is not None:
+			sync_custom_perms_with_standard(
+				self.name,
+				self.flags.standard_perms_before_import,
+				self.permissions,
+				self.flags.removed_permissions,
+			)
 
 		self.update_fields_to_fetch()
 
@@ -892,6 +906,8 @@ class DocType(Document):
 				with open(path) as txtfile:
 					olddoc = json.loads(txtfile.read())
 
+				self.add_removed_permissions(docdict, olddoc.get("permissions", []))
+
 				old_field_names = [f["fieldname"] for f in olddoc.get("fields", [])]
 				if old_field_names:
 					new_field_dicts = []
@@ -911,6 +927,46 @@ class DocType(Document):
 					docdict["fields"] = new_field_dicts
 			except ValueError:
 				pass
+
+	def add_removed_permissions(self, docdict, permissions_in_file):
+		standard_rule_keys = set()
+		for permission in docdict["permissions"]:
+			standard_rule_keys.add(get_rule_key(permission))
+
+		removed_permissions = {}
+		for permission in permissions_in_file:
+			if permission.get("deleted"):
+				removed_permissions[get_rule_key(permission)] = permission
+
+		for permission in self.flags.removed_permissions or []:
+			exported_permission = {}
+			for fieldname, value in permission.as_dict(
+				no_default_fields=True, no_child_table_fields=True, no_private_properties=True
+			).items():
+				if value:
+					exported_permission[fieldname] = value
+			removed_permissions[get_rule_key(permission)] = exported_permission
+
+		for rule_key, permission in removed_permissions.items():
+			if rule_key not in standard_rule_keys and permission.get("sync_to_custom_permissions"):
+				docdict["permissions"].append(permission)
+
+	def set_aside_removed_permissions(self):
+		self.flags.removed_permissions = []
+		kept_permissions = []
+		for permission in self.permissions:
+			if permission.get("deleted"):
+				self.flags.removed_permissions.append(permission)
+			else:
+				kept_permissions.append(permission)
+		self.set("permissions", kept_permissions)
+
+	def before_import(self):
+		self.set_aside_removed_permissions()
+		if frappe.db.exists("DocType", self.name):
+			self.flags.standard_perms_before_import = frappe.get_all(
+				"DocPerm", filters={"parent": self.name}, fields="*"
+			)
 
 	@staticmethod
 	def prepare_for_import(docdict):
@@ -961,9 +1017,11 @@ class DocType(Document):
 
 	def export_doc(self):
 		"""Export to standard folder `[module]/doctype/[name]/[name].json`."""
-		from frappe.modules.export_file import export_to_files
+		from frappe.modules.export_file import write_document_file
 
-		export_to_files(record_list=[["DocType", self.name]], create_init=True)
+		doctype = frappe.get_doc("DocType", self.name)
+		doctype.flags.removed_permissions = self.flags.removed_permissions
+		write_document_file(doctype, create_init=True)
 
 	def make_controller_template(self):
 		"""Make boilerplate controller template."""
