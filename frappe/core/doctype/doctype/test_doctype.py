@@ -25,8 +25,16 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.desk.form.load import getdoc
 from frappe.model.delete_doc import delete_controllers
 from frappe.model.sync import remove_orphan_doctypes
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_table_name
+=======
+from frappe.modules.import_file import import_doc
+from frappe.tests import IntegrationTestCase
+from frappe.tests.utils.test_capabilities import TestService, requires_test_service
+from frappe.utils import get_table_name, get_user_by_email
+from frappe.utils.safe_exec import safe_exec
+>>>>>>> f70afe6 (fix: write DocType files only in developer mode)
 
 
 class TestDocType(FrappeTestCase):
@@ -48,6 +56,41 @@ class TestDocType(FrappeTestCase):
 			doc = new_doctype(name).insert()
 			doc.delete()
 
+<<<<<<< HEAD
+=======
+	def test_controller_files_need_developer_mode(self):
+		with self.enable_safe_exec(), patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError,
+				safe_exec,
+				"frappe.get_doc('DocType', 'ToDo').make_controller_template()",
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		self.assertRaises(frappe.NameError, doctype.make_controller_template)
+
+	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
+	def test_validate_name_fits_postgres_identifier(self):
+		self.assertRaises(frappe.NameError, new_doctype("Test " + "x" * 56).insert)
+
+	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
+	def test_import_rejects_name_longer_than_postgres_identifier(self):
+		doctype = new_doctype("Test " + "x" * 56).as_dict()
+		with patch.dict(frappe.local.flags):
+			self.assertRaises(frappe.NameError, import_doc, doctype)
+
+	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
+	def test_table_name_check_skips_virtual_doctypes(self):
+		doctype = new_doctype("Test " + "x" * 56, is_virtual=1)
+		DBTable(doctype.name, Meta(doctype)).validate()
+
+	@skipIf(
+		frappe.conf and frappe.conf.db_type == "sqlite",
+		"Not for SQLite for now",
+	)
+>>>>>>> f70afe6 (fix: write DocType files only in developer mode)
 	def test_making_sequence_on_change(self):
 		frappe.delete_doc_if_exists("DocType", self._testMethodName)
 		dt = new_doctype(self._testMethodName).insert(ignore_permissions=True)
