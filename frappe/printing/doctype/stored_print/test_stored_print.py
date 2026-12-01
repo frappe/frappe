@@ -472,6 +472,20 @@ class TestStoredPrint(IntegrationTestCase):
 			attach_pdf(doc.doctype, doc.name, self.print_format.name)
 		self.assertEqual(self.print(doc), content)
 
+	def test_stored_pdf_takes_no_attachment_slot(self):
+		with patch.object(frappe.get_meta(DOCTYPE), "max_attachments", 1):
+			doc = self.submit_and_store()
+			attach_pdf(doc.doctype, doc.name, self.print_format.name)
+			doc.update({"some_fieldname": "Changed"}).save()
+			self.store(doc)
+		self.assertTrue(self.get_stored_print(doc).file)
+
+	def test_amendment_gets_no_stored_pdf(self):
+		doc = self.submit_and_store()
+		doc.cancel()
+		amendment = frappe.copy_doc(doc).update({"docstatus": 0, "amended_from": doc.name}).insert()
+		self.assertFalse(self.get_files(amendment))
+
 	def test_update_after_submit_stores_again(self):
 		doc = self.submit_and_store()
 		doc.some_fieldname = "Changed"
