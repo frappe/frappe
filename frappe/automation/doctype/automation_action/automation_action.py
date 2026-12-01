@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
+import frappe
+from frappe import _
 from frappe.model.document import Document
 
 
@@ -36,4 +38,13 @@ class AutomationAction(Document):
 		target: DF.Data | None
 	# end: auto-generated types
 
-	pass
+	def validate(self):
+		self.reject_change_outside_flow()
+
+	def on_trash(self):
+		self.reject_change_outside_flow()
+
+	def reject_change_outside_flow(self):
+		"""A flow's save never reaches here. A step changed on its own would skip the flow's
+		checks and leave the flow looking like its last editor wrote the step."""
+		frappe.throw(_("Save the Automation Flow to change its steps"), frappe.PermissionError)
