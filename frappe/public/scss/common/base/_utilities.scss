@@ -394,9 +394,6 @@ $spacing-sides: (
 	}
 }
 
-.text-justify {
-	text-align: justify !important;
-}
 .text-wrap {
 	white-space: normal !important;
 }
@@ -437,14 +434,7 @@ $spacing-sides: (
 
 @each $name,
 	$color
-		in (
-			primary: $primary,
-			secondary: #7c7c7c,
-			success: #28a745,
-			warning: #ffc107,
-			danger: #e03636,
-			dark: $dark
-		)
+		in (secondary: #7c7c7c, success: #28a745, warning: #ffc107, danger: #e03636, dark: $dark)
 {
 	.text-#{$name} {
 		color: $color !important;
