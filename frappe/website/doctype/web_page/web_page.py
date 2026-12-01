@@ -71,7 +71,8 @@ class WebPage(WebsiteGenerator):
 
 	def validate(self):
 		self.validate_dates()
-		validate_breadcrumbs(self.breadcrumbs)
+		if not frappe.flags.in_import:
+			validate_breadcrumbs(self.breadcrumbs)
 		self.set_route()
 		if not self.dynamic_route:
 			self.route = quoted(self.route)
