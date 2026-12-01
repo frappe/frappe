@@ -1,4 +1,10 @@
-import { validated, resolve_content } from "./utils.js";
+import {
+	after_transition,
+	reflow,
+	resolve_content,
+	transition_duration,
+	validated,
+} from "./utils.js";
 import { scrollbar_width, page_behind, guard_focus, trap_tab, return_focus } from "./overlay.js";
 
 frappe.provide("frappe.ui");
@@ -37,33 +43,6 @@ const STICKY_CONTENT = ".sticky-top";
 
 const open_modals = [];
 const page_lock = { count: 0, restore: [] };
-
-const reflow = (element) => element.offsetHeight;
-
-function transition_ms(element) {
-	if (!element) return 0;
-	const style = getComputedStyle(element);
-	return (
-		((parseFloat(style.transitionDuration) || 0) + (parseFloat(style.transitionDelay) || 0)) *
-		1000
-	);
-}
-
-function after_transition(element, callback, duration = transition_ms(element)) {
-	let timer;
-	const done = (event) => {
-		if (event && event.target !== element) return;
-		cancel();
-		callback();
-	};
-	const cancel = () => {
-		element.removeEventListener("transitionend", done);
-		clearTimeout(timer);
-	};
-	element.addEventListener("transitionend", done);
-	timer = setTimeout(done, duration);
-	return cancel;
-}
 
 function lock_page(width) {
 	if (page_lock.count++) return;
@@ -418,7 +397,7 @@ frappe.ui.Modal = class Modal {
 					0
 				);
 			},
-			transition_ms(this.dialog)
+			transition_duration(this.dialog)
 		);
 		this.element.focus();
 	}

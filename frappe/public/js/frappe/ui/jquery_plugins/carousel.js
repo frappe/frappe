@@ -1,11 +1,5 @@
-import {
-	after_transition,
-	call_method,
-	get_selector,
-	is_touch_device,
-	reflow,
-	trigger,
-} from "./utils";
+import { after_transition, reflow } from "../components/utils.js";
+import { call_method, get_selector, is_touch_device, trigger } from "./utils";
 
 const DATA_KEY = "bs.carousel";
 const EVENT_KEY = ".bs.carousel";
