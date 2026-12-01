@@ -297,7 +297,7 @@ def _pdf_repeats_large_content_stream(reader: "PdfReader", max_repeated_bytes: i
 	"""
 	from collections import Counter
 
-	from pypdf.generic import IndirectObject
+	from pypdf.generic import IndirectObject, StreamObject
 
 	uses = Counter()
 	for page in reader.pages:
@@ -306,7 +306,7 @@ def _pdf_repeats_large_content_stream(reader: "PdfReader", max_repeated_bytes: i
 			continue
 		resolved = contents.get_object()
 		for obj in resolved if isinstance(resolved, list) else [contents]:
-			if isinstance(obj, IndirectObject):
+			if isinstance(obj, IndirectObject) and isinstance(obj.get_object(), StreamObject):
 				uses[obj] += 1
 
 	repeated_bytes = 0
