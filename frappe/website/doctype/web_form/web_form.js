@@ -1,5 +1,9 @@
 frappe.ui.form.on("Web Form", {
-	setup: function () {
+	setup: function (frm) {
+		frm.set_query("print_format", () => ({
+			filters: { doc_type: frm.doc.doc_type, disabled: 0 },
+		}));
+
 		frappe.meta.docfield_map["Web Form Field"].fieldtype.formatter = (value) => {
 			const prefix = {
 				"Page Break": "--red-600",
