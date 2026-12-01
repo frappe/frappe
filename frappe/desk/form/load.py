@@ -236,9 +236,10 @@ def get_attachments(dt, dn):
 		],
 		filters={"attached_to_name": str(dn), "attached_to_doctype": dt},
 	)
-	stored_files = get_stored_files(dt, dn)
-	for file in files:
-		file.is_stored_print = file.name in stored_files
+	if frappe.get_meta(dt).max_attachments:
+		stored_files = get_stored_files(dt, dn)
+		for file in files:
+			file.is_stored_print = file.name in stored_files
 	restricted = get_permlevel_restricted_fieldnames(dt)
 	if not restricted:
 		return files

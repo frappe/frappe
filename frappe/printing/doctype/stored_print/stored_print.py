@@ -74,19 +74,23 @@ def store_on_update_after_submit(doc: Document, method: str | None = None):
 		insert_stored_prints(doctype, name)
 
 
-def delete_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = False):
-	delete_stored_prints(doc.doctype, old)
+def end_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = False):
+	# a PDF with the old name stays attached, so its row stays too
+	for stored_print in get_stored_prints(doc.doctype, old):
+		frappe.db.set_value(
+			"Stored Print", stored_print.name, {"reference_name": cstr(new), "print_format": ""}
+		)
 
 
 def delete_on_trash(doc: Document, method: str | None = None):
-	delete_stored_prints(doc.doctype, doc.name)
-
-
-def delete_stored_prints(doctype: str, name: str | int):
-	if not get_formats_to_store(doctype):
-		return
-	for stored_print in frappe.get_all("Stored Print", get_reference(doctype, name), pluck="name"):
-		frappe.db.delete("Stored Print", {"name": stored_print})
+	for stored_print in get_stored_prints(doc.doctype, doc.name):
+		frappe.delete_doc(
+			"Stored Print",
+			stored_print.name,
+			ignore_permissions=True,
+			ignore_on_trash=True,
+			delete_permanently=True,
+		)
 
 
 @contextmanager
@@ -171,13 +175,17 @@ def get_stored_print(
 	return max(stored_prints, key=lambda row: (row.idx, row.creation), default=None)
 
 
+def get_stored_prints(doctype: str, name: str | int) -> list["frappe._dict"]:
+	"""All rows of a document, those without a format too: their PDFs don't print any more."""
+	# a site that is not migrated yet has no table
+	if not frappe.get_meta(doctype).is_submittable or not frappe.db.table_exists("Stored Print"):
+		return []
+	return frappe.get_all("Stored Print", get_reference(doctype, name), ["name", "file"])
+
+
 def get_stored_files(doctype: str, name: str | int) -> list[str]:
 	"""The system adds these, so they take no attachment slot and an amendment doesn't copy them."""
-	if not get_formats_to_store(doctype):
-		return []
-	return frappe.get_all(
-		"Stored Print", {**get_reference(doctype, name), "file": ("is", "set")}, pluck="file"
-	)
+	return [stored_print.file for stored_print in get_stored_prints(doctype, name) if stored_print.file]
 
 
 def enqueue_store(stored_print: str, doctype: str, name: str | int, print_format: str, submitted_by: str):

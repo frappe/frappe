@@ -358,20 +358,23 @@ class PrintFormat(Document):
 
 		before = self.get_doc_before_save()
 		if self.get("store_pdf_on_submit") and (not before or before.get("store_pdf_on_submit")):
-			self.delete_stored_prints(reference_doctype=("!=", self.doc_type))
+			self.end_stored_prints(keep_doctype=self.doc_type)
 		else:
-			self.delete_stored_prints()
+			self.end_stored_prints()
 
 		self.export_doc()
 		self.clear_default_print_format_if_disabled()
 
-	def delete_stored_prints(self, **filters):
+	def end_stored_prints(self, keep_doctype: str | None = None):
 		# a site that is not migrated yet has no table
 		if not frappe.db.table_exists("Stored Print"):
 			return
-		names = frappe.get_all("Stored Print", {"print_format": self.name, **filters}, pluck="name")
+		filters = {"print_format": self.name}
+		if keep_doctype:
+			filters["reference_doctype"] = ("!=", keep_doctype)
+		names = frappe.get_all("Stored Print", filters, pluck="name")
 		for batch in create_batch(names, 1000):
-			frappe.db.delete("Stored Print", {"name": ("in", batch)})
+			frappe.db.set_value("Stored Print", {"name": ("in", batch)}, "print_format", "")
 
 	def clear_default_print_format_if_disabled(self):
 		"""If this format is disabled while set as its DocType's default, unset it as default."""
@@ -401,7 +404,7 @@ class PrintFormat(Document):
 
 	def before_rename(self, old: str, new: str, merge: bool = False):
 		if merge:
-			self.delete_stored_prints()
+			self.end_stored_prints()
 
 	def after_rename(self, old: str, new: str, *args, **kwargs):
 		if self.doc_type:
@@ -432,7 +435,7 @@ class PrintFormat(Document):
 			frappe.clear_cache(doctype=self.doc_type)
 			if frappe.db.exists("DocType", self.doc_type):
 				self.clear_default_print_format()
-		self.delete_stored_prints()
+		self.end_stored_prints()
 
 
 def _iter_conditions(layout):
