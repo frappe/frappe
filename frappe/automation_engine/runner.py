@@ -9,6 +9,7 @@ from frappe import _
 from frappe.automation_engine import settings
 from frappe.automation_engine.actions.base import (
 	StopAutomation,
+	author_can_read,
 	evaluate_condition,
 	get_action_registry,
 	is_trusted_flow,
@@ -54,6 +55,8 @@ def execute_automation(queue_name: str):
 	event = get_wait_outcome(row) if row.resume_run else None
 	rule = frappe.get_cached_doc("Automation Flow", row.automation)
 	doc = _load_target(row)
+	if doc is not None and not row.resume_run and not author_can_read(rule, doc.doctype, doc):
+		return _settle_queue_row(row, "Skipped")
 	run, steps, snapshot = _run_state(rule, row, doc)
 
 	if doc is None and row.ref_doctype and row.ref_name:

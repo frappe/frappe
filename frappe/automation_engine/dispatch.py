@@ -3,7 +3,12 @@
 
 import frappe
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import evaluate_condition
+from frappe.automation_engine.actions.base import (
+	author_can_read,
+	evaluate_condition,
+	is_trusted_flow,
+	plain_values,
+)
 from frappe.automation_engine.conditions import evaluate_filter_tree
 from frappe.automation_engine.queue import DRAIN_QUEUE, QUEUE, WAITING_STATES, queue_status
 from frappe.automation_engine.registry import get_automations_for
@@ -76,10 +81,15 @@ def _log_depth_refusal(doc, max_depth):
 
 def matches_rule(rule, doc) -> bool:
 	"""Whether `doc` satisfies the rule's trigger field, filters and condition."""
+	from frappe.model.document import Document
+
 	try:
+		if isinstance(doc, Document) and not author_can_read(rule, doc.doctype, doc):
+			return False
 		if rule.trigger_type == "Field Value Changed" and not _field_changed(rule, doc):
 			return False
-		if rule.filters and not evaluate_filter_tree(doc, frappe.parse_json(rule.filters)):
+		filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule)["doc"]
+		if rule.filters and not evaluate_filter_tree(filter_doc, frappe.parse_json(rule.filters)):
 			return False
 		return not rule.condition or evaluate_condition(rule, rule.condition, {"doc": doc})
 	except Exception:

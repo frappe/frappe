@@ -62,27 +62,11 @@ class TestNonAdminAuthor(IntegrationTestCase):
 	def test_builder_validation_reports_malformed_params(self):
 		self.assertFalse(api.validate_action_params("SetFieldValue", "Email Account", "{not json")["valid"])
 
-	def test_filter_on_a_field_the_author_cannot_read_is_rejected(self):
-		frappe.set_user("Administrator")
-		author = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Desk User"], generated_id=True))
-		frappe.set_user(author.name)
-		doc = flow("User", "SendNotification", {"recipients": [author.name]})
-		doc.filters = json.dumps([["reset_password_key", "=", "x"]])
-		with self.assertRaises(frappe.PermissionError):
-			doc.insert()
-
 	def author_with_user_read(self):
 		frappe.set_user("Administrator")
 		author = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Desk User"], generated_id=True))
 		frappe.set_user(author.name)
 		return author.name
-
-	def test_child_table_filter_the_author_cannot_read_is_rejected(self):
-		author = self.author_with_user_read()
-		doc = flow("User", "SendNotification", {"recipients": [author]})
-		doc.filters = json.dumps([["Has Role", "role", "=", "System Manager"]])
-		with self.assertRaises(frappe.PermissionError):
-			doc.insert()
 
 	def test_trigger_field_the_author_cannot_read_is_rejected(self):
 		author = self.author_with_user_read()

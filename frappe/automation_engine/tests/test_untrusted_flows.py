@@ -1,0 +1,121 @@
+# Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
+# License: MIT. See LICENSE
+
+import json
+
+import frappe
+from frappe.automation_engine.api import get_runs
+from frappe.automation_engine.dispatch import matches_rule
+from frappe.automation_engine.events import emit
+from frappe.automation_engine.registry import clear_automation_cache
+from frappe.automation_engine.runner import RUN, execute_automation
+from frappe.automation_engine.scheduler import _matching_names
+from frappe.automation_engine.tests.test_automation_runner import make_automation, set_field
+from frappe.core.doctype.user.test_user import test_user
+from frappe.tests import IntegrationTestCase
+
+QUEUE = "Automation Trigger Queue"
+SUBSCRIPTION = "Automation Event Subscription"
+REPLY_EVENT = "tests.reply"
+NOOP = [set_field("priority", "Low")]
+
+
+class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		self.hooks = self.patch_hooks({"automation_events": [REPLY_EVENT]})
+		self.hooks.__enter__()
+		clear_automation_cache()
+		self.author = self.enterContext(test_user(roles=["Desk User"], generated_id=True)).name
+		self.hidden = frappe.get_doc({"doctype": "ToDo", "description": "admin only"}).insert()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		self.hooks.__exit__(None, None, None)
+		clear_automation_cache()
+
+	def untrusted(self, name):
+		frappe.db.set_value(
+			"Automation Flow", name, {"owner": self.author, "modified_by": self.author}, update_modified=False
+		)
+		frappe.clear_document_cache("Automation Flow", name)
+		clear_automation_cache()
+		return frappe.get_doc("Automation Flow", name)
+
+	def author_todo(self):
+		frappe.set_user(self.author)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "author's"}).insert()
+		frappe.set_user("Administrator")
+		return todo
+
+	def test_scheduler_selects_only_records_the_author_can_read(self):
+		own = self.author_todo()
+		rule = self.untrusted(make_automation(NOOP, trigger_type="Scheduled", cron_expression="0 * * * *"))
+		names = _matching_names(rule)
+		self.assertIn(own.name, names)
+		self.assertNotIn(self.hidden.name, names)
+
+	def test_scheduler_selects_nothing_when_a_filter_reads_a_hidden_field(self):
+		rule = self.untrusted(
+			make_automation(
+				[set_field("first_name", "x")],
+				trigger_type="Scheduled",
+				cron_expression="0 * * * *",
+				document_type="User",
+			)
+		)
+		for filters in ([["reset_password_key", "is", "set"]], [["Has Role", "role", "=", "System Manager"]]):
+			rule.filters = json.dumps(filters)
+			self.assertEqual(_matching_names(rule), [])
+
+	def test_document_event_skips_records_the_author_cannot_read(self):
+		rule = self.untrusted(make_automation(NOOP))
+		self.assertFalse(matches_rule(rule, self.hidden))
+
+	def test_queued_record_the_author_cannot_read_creates_no_run(self):
+		flow = self.untrusted(make_automation(NOOP))
+		row = frappe.get_doc(
+			{
+				"doctype": QUEUE,
+				"automation": flow.name,
+				"ref_doctype": "ToDo",
+				"ref_name": self.hidden.name,
+				"status": "Pending",
+			}
+		).insert(ignore_permissions=True)
+		execute_automation(row.name)
+		self.assertFalse(frappe.db.exists(RUN, {"automation": flow.name}))
+		self.assertEqual(frappe.db.get_value(QUEUE, row.name, "status"), "Skipped")
+
+	def test_wait_is_resumed_only_by_an_event_about_a_readable_record(self):
+		todo = self.author_todo()
+		params = {"event_name": REPLY_EVENT, "correlation_key": "{{ doc.name }}", "timeout_value": 2}
+		params["timeout_unit"] = "Days"
+		flow = self.untrusted(
+			make_automation([{"step_type": "WaitForEvent", "params": json.dumps(params)}, *NOOP])
+		)
+		row = frappe.get_doc(
+			{"doctype": QUEUE, "automation": flow.name, "ref_doctype": "ToDo", "ref_name": todo.name}
+		).insert(ignore_permissions=True)
+		execute_automation(row.name)
+
+		emit(REPLY_EVENT, doc=self.hidden, correlation_key=todo.name, payload={"secret": 1})
+		status = frappe.db.get_value(SUBSCRIPTION, {"event_name": REPLY_EVENT}, "status")
+		self.assertEqual(status, "Waiting")
+		emit(REPLY_EVENT, doc=todo, correlation_key=todo.name, payload={"reply": 1})
+		status = frappe.db.get_value(SUBSCRIPTION, {"event_name": REPLY_EVENT}, "status")
+		self.assertEqual(status, "Matched")
+
+	def test_run_history_is_not_capped(self):
+		flow = make_automation(NOOP)
+		for _ in range(25):
+			frappe.get_doc(
+				{
+					"doctype": RUN,
+					"automation": flow,
+					"status": "Success",
+					"reference_doctype": "ToDo",
+					"reference_name": self.hidden.name,
+				}
+			).insert(ignore_permissions=True)
+		self.assertEqual(len(get_runs("ToDo", self.hidden.name)), 25)

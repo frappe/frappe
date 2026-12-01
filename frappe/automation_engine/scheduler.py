@@ -127,8 +127,7 @@ def _queue_matching_docs(rule, fire_at: datetime) -> int:
 
 def _matching_names(rule) -> list[str]:
 	filters = frappe.parse_json(rule.filters) if rule.filters else None
-	names = frappe.get_all(rule.document_type, filters=filters, pluck="name")
-	return _condition_filtered(rule, names)
+	return _condition_filtered(rule, _select_names(rule, filters))
 
 
 def _condition_filtered(rule, names: list[str]) -> list[str]:
@@ -253,8 +252,25 @@ def _due_names(rule, target) -> list[str]:
 		*_normalize_filters(frappe.parse_json(rule.filters) if rule.filters else None),
 		[rule.date_field, "between", [target, target]],
 	]
-	names = frappe.get_all(rule.document_type, filters=filters, pluck="name")
-	return _condition_filtered(rule, names)
+	return _condition_filtered(rule, _select_names(rule, filters))
+
+
+def _select_names(rule, filters) -> list[str]:
+	"""An untrusted flow selects as its author, so its filters only see what the author can read."""
+	if is_trusted_flow(rule):
+		return frappe.get_all(rule.document_type, filters=filters, pluck="name")
+	try:
+		return frappe.get_list(
+			rule.document_type,
+			filters=filters,
+			pluck="name",
+			limit_page_length=0,
+			user=untrusted_author(rule),
+		)
+	except frappe.PermissionError:
+		# one flow's author losing access must not stop every other flow this tick
+		frappe.log_error(title=f"Automation Flow {rule.name} cannot select records")
+		return []
 
 
 def _normalize_filters(stored) -> list:

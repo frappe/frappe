@@ -5,7 +5,7 @@
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import render_flow_template
+from frappe.automation_engine.actions.base import author_can_read, is_trusted_flow, render_flow_template
 from frappe.automation_engine.dispatch import kick_drainer, matches_rule, queue_trigger
 from frappe.automation_engine.queue import QUEUE
 from frappe.automation_engine.registry import get_custom_event_map
@@ -21,7 +21,7 @@ def emit(event, doc=None, payload=None, correlation_key=None) -> dict:
 	payload = {**(payload or {}), "event_name": event}
 	_validate_payload_size(payload)
 	queued = _queue_event_flows(event, doc, payload)
-	resumed = _claim_subscriptions(event, correlation_key, payload)
+	resumed = _claim_subscriptions(event, correlation_key, payload, doc)
 	if queued or resumed:
 		frappe.db.after_commit.add(kick_drainer)
 	return {"queued": queued, "resumed": resumed}
@@ -193,7 +193,7 @@ def _subject_document(event, payload):
 	return frappe.get_doc(reference["doctype"], reference["name"])
 
 
-def _claim_subscriptions(event, correlation_key, payload) -> int:
+def _claim_subscriptions(event, correlation_key, payload, doc=None) -> int:
 	if not correlation_key:
 		return 0
 	names = frappe.get_all(
@@ -201,7 +201,20 @@ def _claim_subscriptions(event, correlation_key, payload) -> int:
 		filters={"event_name": event, "correlation_key": correlation_key, "status": "Waiting"},
 		pluck="name",
 	)
-	return sum(_claim_subscription(name, payload) for name in names)
+	return sum(
+		_claim_subscription(name, payload) for name in names if _may_receive(name, event, payload, doc)
+	)
+
+
+def _may_receive(subscription, event, payload, doc) -> bool:
+	"""An untrusted flow's wait only takes an event about a record its author can read."""
+	run = frappe.db.get_value(SUBSCRIPTION, subscription, "run")
+	automation = frappe.db.get_value("Automation Run", run, "automation") if run else None
+	rule = frappe.get_cached_doc("Automation Flow", automation) if automation else None
+	if is_trusted_flow(rule):
+		return True
+	subject = event_subject(event, payload) or (doc and {"doctype": doc.doctype, "name": doc.name})
+	return bool(subject) and author_can_read(rule, subject["doctype"], subject["name"])
 
 
 def _claim_subscription(name, payload) -> int:
