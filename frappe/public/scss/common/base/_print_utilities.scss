@@ -7,7 +7,7 @@
 }
 
 .border {
-	border: $border-width solid $border-color !important;
+	border: 1px solid $border-color !important;
 }
 
 .border-0 {
@@ -15,15 +15,15 @@
 }
 
 .rounded-sm {
-	border-radius: $border-radius-sm !important;
+	border-radius: var(--radius) !important;
 }
 
 .rounded {
-	border-radius: $border-radius !important;
+	border-radius: var(--radius) !important;
 }
 
 .rounded-lg {
-	border-radius: $border-radius-lg !important;
+	border-radius: var(--radius-lg) !important;
 }
 
 .flex-column {
@@ -47,15 +47,15 @@
 }
 
 .shadow-sm {
-	box-shadow: $box-shadow-sm !important;
+	box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075) !important;
 }
 
 .shadow {
-	box-shadow: $box-shadow !important;
+	box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
 }
 
 .shadow-lg {
-	box-shadow: $box-shadow-lg !important;
+	box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.175) !important;
 }
 
 .shadow-none {

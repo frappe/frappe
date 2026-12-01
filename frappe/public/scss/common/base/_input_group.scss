@@ -13,7 +13,7 @@
 		margin-bottom: 0;
 
 		+ .form-control {
-			margin-left: -$input-border-width;
+			margin-left: -1px;
 		}
 	}
 
@@ -21,22 +21,24 @@
 		z-index: 3;
 	}
 
-	> .form-control {
-		&:not(:first-child) {
-			@include border-left-radius(0);
+	> .form-control:not(:first-child) {
+		@if $enable-rounded {
+			border-top-left-radius: 0;
+			border-bottom-left-radius: 0;
 		}
 	}
 
-	&:not(.has-validation) {
-		> .form-control:not(:last-child) {
-			@include border-right-radius(0);
+	&:not(.has-validation) > .form-control:not(:last-child) {
+		@if $enable-rounded {
+			border-top-right-radius: 0;
+			border-bottom-right-radius: 0;
 		}
 	}
 }
 
 .input-group-append {
 	display: flex;
-	margin-left: -$input-border-width;
+	margin-left: -1px;
 
 	.btn {
 		position: relative;
@@ -48,15 +50,19 @@
 	}
 
 	.btn + .btn {
-		margin-left: -$input-border-width;
+		margin-left: -1px;
 	}
 }
 
-.input-group:not(.has-validation) > .input-group-append:not(:last-child) > .btn,
-.input-group > .input-group-append:last-child > .btn:not(:last-child):not(.dropdown-toggle) {
-	@include border-right-radius(0);
-}
+@if $enable-rounded {
+	.input-group:not(.has-validation) > .input-group-append:not(:last-child) > .btn,
+	.input-group > .input-group-append:last-child > .btn:not(:last-child):not(.dropdown-toggle) {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+	}
 
-.input-group > .input-group-append > .btn {
-	@include border-left-radius(0);
+	.input-group > .input-group-append > .btn {
+		border-top-left-radius: 0;
+		border-bottom-left-radius: 0;
+	}
 }

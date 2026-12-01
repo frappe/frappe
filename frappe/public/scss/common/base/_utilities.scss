@@ -6,31 +6,41 @@
 	vertical-align: middle !important;
 }
 
-@include bg-variant(".bg-light", map-get($theme-colors, light), true);
+.bg-light {
+	background-color: $light !important;
+}
+
+a.bg-light,
+button.bg-light {
+	&:hover,
+	&:focus {
+		background-color: darken($light, 10%) !important;
+	}
+}
 
 .bg-white {
-	background-color: $white !important;
+	background-color: #fff !important;
 }
 
 .border-top {
-	border-top: $border-width solid $border-color !important;
+	border-top: 1px solid $border-color !important;
 }
 .border-right {
-	border-right: $border-width solid $border-color !important;
+	border-right: 1px solid $border-color !important;
 }
 .border-bottom {
-	border-bottom: $border-width solid $border-color !important;
+	border-bottom: 1px solid $border-color !important;
 }
 .border-left {
-	border-left: $border-width solid $border-color !important;
+	border-left: 1px solid $border-color !important;
 }
 
 .border-primary {
-	border-color: map-get($theme-colors, primary) !important;
+	border-color: $primary !important;
 }
 
 .border-white {
-	border-color: $white !important;
+	border-color: #fff !important;
 }
 
 .rounded-circle {
@@ -41,36 +51,58 @@
 	border-radius: 0 !important;
 }
 
-.clearfix {
-	@include clearfix();
+.clearfix::after {
+	display: block;
+	clear: both;
+	content: "";
 }
 
-$display-classes: (
-	d-none,
-	d-block,
-	d-flex,
-	d-inline-flex,
-	d-sm-none,
-	d-sm-block,
-	d-md-none,
-	d-md-block,
-	d-lg-none,
-	d-lg-block,
-	d-lg-flex,
-	d-xl-block
-);
+.d-none {
+	display: none !important;
+}
+.d-block {
+	display: block !important;
+}
+.d-flex {
+	display: flex !important;
+}
+.d-inline-flex {
+	display: inline-flex !important;
+}
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	@include media-breakpoint-up($breakpoint) {
-		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
+@media (min-width: 576px) {
+	.d-sm-none {
+		display: none !important;
+	}
+	.d-sm-block {
+		display: block !important;
+	}
+}
 
-		@each $value in $displays {
-			@if index($display-classes, d#{$infix}-#{$value}) {
-				.d#{$infix}-#{$value} {
-					display: $value !important;
-				}
-			}
-		}
+@media (min-width: 768px) {
+	.d-md-none {
+		display: none !important;
+	}
+	.d-md-block {
+		display: block !important;
+	}
+}
+
+@media (min-width: 992px) {
+	.d-lg-none {
+		display: none !important;
+	}
+	.d-lg-block {
+		display: block !important;
+	}
+	.d-lg-flex {
+		display: flex !important;
+	}
+}
+
+@media (min-width: 1200px) {
+	.d-xl-block {
+		display: block !important;
 	}
 }
 
@@ -102,7 +134,7 @@ $display-classes: (
 }
 
 .embed-responsive-16by9::before {
-	padding-top: percentage(divide(9, 16));
+	padding-top: 56.25%;
 }
 
 .flex-row {
@@ -159,7 +191,7 @@ $display-classes: (
 	top: 0;
 	right: 0;
 	left: 0;
-	z-index: $zindex-fixed;
+	z-index: 1030;
 }
 
 .fixed-bottom {
@@ -167,23 +199,39 @@ $display-classes: (
 	right: 0;
 	bottom: 0;
 	left: 0;
-	z-index: $zindex-fixed;
+	z-index: 1030;
 }
 
 .sticky-top {
 	@supports (position: sticky) {
 		position: sticky;
 		top: 0;
-		z-index: $zindex-sticky;
+		z-index: 1020;
 	}
 }
 
 .sr-only {
-	@include sr-only();
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .sr-only-focusable {
-	@include sr-only-focusable();
+	&:active,
+	&:focus {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+		white-space: normal;
+	}
 }
 
 .w-50 {
@@ -275,21 +323,11 @@ $spacing-classes: (
 );
 
 $spacing-sides: (
-	"": (
-		"",
-	),
-	"t": (
-		"-top",
-	),
-	"r": (
-		"-right",
-	),
-	"b": (
-		"-bottom",
-	),
-	"l": (
-		"-left",
-	),
+	"": "",
+	"t": "-top",
+	"r": "-right",
+	"b": "-bottom",
+	"l": "-left",
 	"x": (
 		"-right",
 		"-left",
@@ -310,35 +348,33 @@ $spacing-sides: (
 	}
 }
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	@include media-breakpoint-up($breakpoint) {
-		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
-
-		@each $prop, $abbrev in (margin: m, padding: p) {
-			@each $size, $length in $spacers {
-				@each $side, $dirs in $spacing-sides {
-					@include spacing-class(
-						#{$abbrev}#{$side}#{$infix}-#{$size},
-						$prop,
-						$dirs,
-						$length
-					);
-				}
-			}
-		}
-
+@mixin spacing-utilities($infix) {
+	@each $prop, $abbrev in (margin: m, padding: p) {
 		@each $size, $length in $spacers {
-			@if "#{$size}"!="0" {
-				@each $side, $dirs in $spacing-sides {
-					@include spacing-class(m#{$side}#{$infix}-n#{$size}, margin, $dirs, -$length);
-				}
+			@each $side, $dirs in $spacing-sides {
+				@include spacing-class(
+					#{$abbrev}#{$side}#{$infix}-#{$size},
+					$prop,
+					$dirs,
+					$length
+				);
 			}
-		}
-
-		@each $side, $dirs in $spacing-sides {
-			@include spacing-class(m#{$side}#{$infix}-auto, margin, $dirs, auto);
 		}
 	}
+	@each $size, $length in $spacers {
+		@each $side, $dirs in $spacing-sides {
+			@include spacing-class(m#{$side}#{$infix}-n#{$size}, margin, $dirs, -$length);
+		}
+	}
+	@each $side, $dirs in $spacing-sides {
+		@include spacing-class(m#{$side}#{$infix}-auto, margin, $dirs, auto);
+	}
+}
+
+@include spacing-utilities("");
+
+@media (min-width: 768px) {
+	@include spacing-utilities("-md");
 }
 
 .stretched-link {
@@ -366,7 +402,9 @@ $spacing-sides: (
 }
 
 .text-truncate {
-	@include text-truncate();
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .text-left {
@@ -376,7 +414,7 @@ $spacing-sides: (
 	text-align: right !important;
 }
 
-@include media-breakpoint-up(md) {
+@media (min-width: 768px) {
 	.text-md-left {
 		text-align: left !important;
 	}
@@ -387,15 +425,33 @@ $spacing-sides: (
 }
 
 .font-weight-bold {
-	font-weight: $font-weight-bold !important;
+	font-weight: 700 !important;
 }
 
 .text-white {
-	color: $white !important;
+	color: #fff !important;
 }
 
-@each $color in (primary, secondary, success, warning, danger, dark) {
-	@include text-emphasis-variant(".text-#{$color}", map-get($theme-colors, $color), true);
+@each $name,
+	$color
+		in (
+			primary: $primary,
+			secondary: #7c7c7c,
+			success: #28a745,
+			warning: #ffc107,
+			danger: #e03636,
+			dark: $dark
+		)
+{
+	.text-#{$name} {
+		color: $color !important;
+	}
+	a.text-#{$name} {
+		&:hover,
+		&:focus {
+			color: darken($color, 15%) !important;
+		}
+	}
 }
 
 .text-muted {

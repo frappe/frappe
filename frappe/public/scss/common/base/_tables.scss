@@ -1,7 +1,6 @@
 .table {
 	width: 100%;
 	margin-bottom: $spacer;
-	background-color: $table-bg;
 
 	@if not $desk-element-styles {
 		color: $table-color;
@@ -10,42 +9,42 @@
 	th,
 	td {
 		@if not $desk-element-styles {
-			padding: $table-cell-padding;
+			padding: 0.75rem;
 		}
 
 		vertical-align: top;
-		border-top: $table-border-width solid $table-border-color;
+		border-top: 1px solid $table-border-color;
 	}
 
 	thead th {
 		vertical-align: bottom;
-		border-bottom: (2 * $table-border-width) solid $table-border-color;
+		border-bottom: 2px solid $table-border-color;
 	}
 
 	tbody + tbody {
-		border-top: (2 * $table-border-width) solid $table-border-color;
+		border-top: 2px solid $table-border-color;
 	}
 }
 
 .table-sm {
 	th,
 	td {
-		padding: $table-cell-padding-sm;
+		padding: 0.3rem;
 	}
 }
 
 .table-bordered {
-	border: $table-border-width solid $table-border-color;
+	border: 1px solid $table-border-color;
 
 	th,
 	td {
-		border: $table-border-width solid $table-border-color;
+		border: 1px solid $table-border-color;
 	}
 
 	thead {
 		th,
 		td {
-			border-bottom-width: 2 * $table-border-width;
+			border-bottom-width: 2px;
 		}
 	}
 }
@@ -59,19 +58,13 @@
 	}
 }
 
-.table-striped {
-	tbody tr:nth-of-type(#{$table-striped-order}) {
-		background-color: $table-accent-bg;
-	}
+.table-striped tbody tr:nth-of-type(odd) {
+	background-color: rgba(0, 0, 0, 0.05);
 }
 
-.table-hover {
-	tbody tr {
-		@include hover() {
-			color: $table-hover-color;
-			background-color: $table-hover-bg;
-		}
-	}
+.table-hover tbody tr:hover {
+	color: $table-hover-color;
+	background-color: rgba(0, 0, 0, 0.075);
 }
 
 .table-responsive {

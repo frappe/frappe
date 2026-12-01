@@ -20,14 +20,15 @@
 
 .navbar-brand {
 	display: inline-block;
-	padding-top: $navbar-brand-padding-y;
-	padding-bottom: $navbar-brand-padding-y;
+	padding-top: 0.40625rem;
+	padding-bottom: 0.40625rem;
 	margin-right: $navbar-padding-x;
-	@include font-size($navbar-brand-font-size);
+	font-size: $navbar-brand-font-size;
 	line-height: inherit;
 	white-space: nowrap;
 
-	@include hover-focus() {
+	&:hover,
+	&:focus {
 		text-decoration: none;
 	}
 }
@@ -57,14 +58,17 @@
 }
 
 .navbar-toggler {
-	padding: $navbar-toggler-padding-y $navbar-toggler-padding-x;
-	@include font-size($navbar-toggler-font-size);
+	padding: 0.25rem 0.75rem;
+	font-size: $navbar-toggler-font-size;
 	line-height: 1;
 	background-color: transparent;
-	border: $border-width solid transparent;
-	@include border-radius($navbar-toggler-border-radius);
+	border: 1px solid transparent;
+	@if $enable-rounded {
+		border-radius: 0.375rem;
+	}
 
-	@include hover-focus() {
+	&:hover,
+	&:focus {
 		text-decoration: none;
 	}
 }
@@ -79,100 +83,124 @@
 }
 
 .navbar-expand {
-	@each $breakpoint in map-keys($grid-breakpoints) {
-		$next: breakpoint-next($breakpoint, $grid-breakpoints);
-		$infix: breakpoint-infix($next, $grid-breakpoints);
+	&-lg {
+		@media (max-width: 991.98px) {
+			> .container,
+			> .container-fluid {
+				padding-right: 0;
+				padding-left: 0;
+			}
+		}
 
-		@if $infix == "" or $infix == "-lg" {
-			&#{$infix} {
-				@include media-breakpoint-down($breakpoint) {
-					%container-navbar-expand-#{$breakpoint} {
-						padding-right: 0;
-						padding-left: 0;
-					}
+		@media (min-width: 992px) {
+			flex-flow: row nowrap;
+			justify-content: flex-start;
 
-					> .container,
-					> .container-fluid {
-						@extend %container-navbar-expand-#{$breakpoint};
-					}
+			.navbar-nav {
+				flex-direction: row;
+
+				.dropdown-menu {
+					position: absolute;
 				}
 
-				@include media-breakpoint-up($next) {
-					flex-flow: row nowrap;
-					justify-content: flex-start;
-
-					.navbar-nav {
-						flex-direction: row;
-
-						.dropdown-menu {
-							position: absolute;
-						}
-
-						.nav-link {
-							padding-right: $navbar-nav-link-padding-x;
-							padding-left: $navbar-nav-link-padding-x;
-						}
-					}
-
-					%container-nesting-#{$breakpoint} {
-						flex-wrap: nowrap;
-					}
-
-					> .container,
-					> .container-fluid {
-						@extend %container-nesting-#{$breakpoint};
-					}
-
-					.navbar-collapse {
-						display: flex !important;
-
-						flex-basis: auto;
-					}
-
-					.navbar-toggler {
-						display: none;
-					}
+				.nav-link {
+					padding-right: 1rem;
+					padding-left: 1rem;
 				}
 			}
+
+			> .container,
+			> .container-fluid {
+				flex-wrap: nowrap;
+			}
+
+			.navbar-collapse {
+				display: flex !important;
+				flex-basis: auto;
+			}
+
+			.navbar-toggler {
+				display: none;
+			}
+		}
+	}
+
+	& {
+		flex-flow: row nowrap;
+		justify-content: flex-start;
+
+		> .container,
+		> .container-fluid {
+			padding-right: 0;
+			padding-left: 0;
+		}
+
+		.navbar-nav {
+			flex-direction: row;
+
+			.dropdown-menu {
+				position: absolute;
+			}
+
+			.nav-link {
+				padding-right: 1rem;
+				padding-left: 1rem;
+			}
+		}
+
+		> .container,
+		> .container-fluid {
+			flex-wrap: nowrap;
+		}
+
+		.navbar-collapse {
+			display: flex !important;
+			flex-basis: auto;
+		}
+
+		.navbar-toggler {
+			display: none;
 		}
 	}
 }
 
 .navbar-light {
 	.navbar-brand {
-		color: $navbar-light-brand-color;
+		color: rgba(0, 0, 0, 0.9);
 
-		@include hover-focus() {
-			color: $navbar-light-brand-hover-color;
+		&:hover,
+		&:focus {
+			color: rgba(0, 0, 0, 0.9);
 		}
 	}
 
 	.navbar-nav {
 		.nav-link {
 			@if not $website-element-styles {
-				color: $navbar-light-color;
+				color: rgba(0, 0, 0, 0.5);
 
-				@include hover-focus() {
-					color: $navbar-light-hover-color;
+				&:hover,
+				&:focus {
+					color: rgba(0, 0, 0, 0.7);
 				}
 			}
 
 			&.disabled {
-				color: $navbar-light-disabled-color;
+				color: rgba(0, 0, 0, 0.3);
 			}
 		}
 
 		#{if($website-element-styles, ".show > .nav-link, .active > .nav-link, .nav-link.show", ".show > .nav-link, .active > .nav-link, .nav-link.show, .nav-link.active")} {
-			color: $navbar-light-active-color;
+			color: rgba(0, 0, 0, 0.9);
 		}
 	}
 
 	.navbar-toggler {
-		color: $navbar-light-color;
-		border-color: $navbar-light-toggler-border-color;
+		color: rgba(0, 0, 0, 0.5);
+		border-color: rgba(0, 0, 0, 0.1);
 	}
 
 	.navbar-toggler-icon {
-		background-image: escape-svg($navbar-light-toggler-icon-bg);
+		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%280, 0, 0, 0.5%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
 	}
 }

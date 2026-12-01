@@ -1,16 +1,39 @@
 .form-control {
 	display: block;
 	width: 100%;
-	font-family: $input-font-family;
-	line-height: $input-line-height;
+	line-height: 1.5;
 	color: $input-color;
 	background-color: $input-bg;
 	background-clip: padding-box;
+	@if $enable-shadows {
+		box-shadow: $input-box-shadow;
+	}
+	transition: $input-transition;
+	@if $input-transition != none {
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
 
-	@include box-shadow($input-box-shadow);
-	@include component-transition($input-transition);
-
-	@include form-control-focus($ignore-warning: true);
+	&:focus {
+		color: $input-focus-color;
+		background-color: $input-focus-bg;
+		border-color: $input-focus-border-color;
+		outline: 0;
+		@if $enable-shadows {
+			$shadows: ();
+			@each $shadow in ($input-box-shadow, $input-focus-box-shadow) {
+				@if $shadow != none {
+					$shadows: append($shadows, $shadow, comma);
+				}
+			}
+			@if length($shadows) > 0 {
+				box-shadow: $shadows;
+			}
+		} @else {
+			box-shadow: $input-focus-box-shadow;
+		}
+	}
 
 	&::placeholder {
 		color: $input-placeholder-color;
@@ -33,19 +56,19 @@ input[type="month"] {
 	}
 }
 
-select.form-control {
-	&:-moz-focusring {
-		color: transparent;
-		text-shadow: 0 0 0 $input-color;
-	}
+select.form-control:-moz-focusring {
+	color: transparent;
+	text-shadow: 0 0 0 $input-color;
 }
 
 .form-control-sm {
-	height: $input-height-sm;
-	padding: $input-padding-y-sm $input-padding-x-sm;
-	@include font-size($input-font-size-sm);
-	line-height: $input-line-height-sm;
-	@include border-radius($input-border-radius-sm);
+	height: calc(1.5em + 0.5rem + 2px);
+	padding: 0.25rem 0.5rem;
+	font-size: $input-font-size-sm;
+	line-height: 1.5;
+	@if $enable-rounded {
+		border-radius: var(--radius);
+	}
 }
 
 select.form-control {
@@ -55,23 +78,20 @@ select.form-control {
 	}
 }
 
-textarea.form-control {
-}
-
 .form-group {
-	margin-bottom: $form-group-margin-bottom;
+	margin-bottom: 1rem;
 }
 
 .form-check {
 	position: relative;
 	display: block;
-	padding-left: $form-check-input-gutter;
+	padding-left: 1.25rem;
 }
 
 .form-check-input {
 	position: absolute;
-	margin-top: $form-check-input-margin-y;
-	margin-left: -$form-check-input-gutter;
+	margin-top: 0.3rem;
+	margin-left: -1.25rem;
 
 	&[disabled] ~ .form-check-label,
 	&:disabled ~ .form-check-label {
@@ -84,19 +104,16 @@ textarea.form-control {
 }
 
 .form-control.is-invalid {
-	border-color: $form-feedback-invalid-color;
-
-	@if $enable-validation-icons {
-		padding-right: $input-height-inner !important;
-		background-image: escape-svg($form-feedback-icon-invalid);
-		background-repeat: no-repeat;
-		background-position: right $input-height-inner-quarter center;
-		background-size: $input-height-inner-half $input-height-inner-half;
-	}
+	border-color: #e03636;
+	padding-right: calc(1.5em + 0.75rem) !important;
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23e03636' viewBox='0 0 12 12'%3e%3ccircle cx='6' cy='6' r='4.5'/%3e%3cpath stroke-linejoin='round' d='M5.8 3.6h.4L6 6.5z'/%3e%3ccircle cx='6' cy='8.2' r='.6' fill='%23e03636' stroke='none'/%3e%3c/svg%3e");
+	background-repeat: no-repeat;
+	background-position: right calc(0.375em + 0.1875rem) center;
+	background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
 
 	&:focus {
-		border-color: $form-feedback-invalid-color;
-		box-shadow: 0 0 0 $input-focus-width rgba($form-feedback-invalid-color, 0.25);
+		border-color: #e03636;
+		box-shadow: 0 0 0 $input-focus-width rgba(224, 54, 54, 0.25);
 	}
 }
 
@@ -109,7 +126,7 @@ textarea.form-control {
 		width: 100%;
 	}
 
-	@include media-breakpoint-up(sm) {
+	@media (min-width: 576px) {
 		label {
 			display: flex;
 			align-items: center;
@@ -142,11 +159,12 @@ textarea.form-control {
 			width: auto;
 			padding-left: 0;
 		}
+
 		.form-check-input {
 			position: relative;
 			flex-shrink: 0;
 			margin-top: 0;
-			margin-right: $form-check-input-margin-x;
+			margin-right: 0.25rem;
 			margin-left: 0;
 		}
 	}

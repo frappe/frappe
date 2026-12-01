@@ -6,20 +6,23 @@
 }
 
 #{if($website-element-styles, ".container-fluid", ".container, .container-fluid")} {
-	padding-right: $grid-gutter-width * 0.5;
-	padding-left: $grid-gutter-width * 0.5;
+	padding-right: 15px;
+	padding-left: 15px;
 }
 
-@each $breakpoint, $container-max-width in $container-max-widths {
-	@include media-breakpoint-up($breakpoint, $grid-breakpoints) {
+@each $min, $width in (576px: 540px, 768px: 840px, 992px: 1090px, 1200px: 1290px) {
+	@media (min-width: $min) {
 		.container {
-			max-width: $container-max-width;
+			max-width: $width;
 		}
 	}
 }
 
 .row {
-	@include make-row();
+	display: flex;
+	flex-wrap: wrap;
+	margin-right: -15px;
+	margin-left: -15px;
 }
 
 .no-gutters {
@@ -34,34 +37,45 @@
 }
 
 %grid-column {
-	@include make-col-ready();
+	position: relative;
+	width: 100%;
+	padding-right: 15px;
+	padding-left: 15px;
 }
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
+$col-widths: 8.33333333%, 16.66666667%, 25%, 33.33333333%, 41.66666667%, 50%, 58.33333333%,
+	66.66666667%, 75%, 83.33333333%, 91.66666667%, 100%;
 
-	@for $i from 1 through $grid-columns {
+@mixin grid-columns($infix) {
+	.col#{$infix} {
+		flex-basis: 0;
+		flex-grow: 1;
+		max-width: 100%;
+	}
+	@for $i from 1 through 12 {
+		.col#{$infix}-#{$i} {
+			flex: 0 0 nth($col-widths, $i);
+			max-width: nth($col-widths, $i);
+		}
+	}
+}
+
+@each $infix in "", "-sm", "-md", "-lg", "-xl", "-2xl" {
+	@for $i from 1 through 12 {
 		.col#{$infix}-#{$i} {
 			@extend %grid-column;
 		}
 	}
-
 	.col#{$infix} {
 		@extend %grid-column;
 	}
+}
 
-	@include media-breakpoint-up($breakpoint, $grid-breakpoints) {
-		.col#{$infix} {
-			flex-basis: 0;
-			flex-grow: 1;
-			max-width: 100%;
-		}
+@include grid-columns("");
 
-		@for $i from 1 through $grid-columns {
-			.col#{$infix}-#{$i} {
-				@include make-col($i, $grid-columns);
-			}
-		}
+@each $infix, $min in (-sm: 576px, -md: 768px, -lg: 992px, -xl: 1200px, -2xl: 1440px) {
+	@media (min-width: $min) {
+		@include grid-columns($infix);
 	}
 }
 
@@ -70,9 +84,9 @@
 }
 
 .order-last {
-	order: $grid-columns + 1;
+	order: 13;
 }
 
 .offset-4 {
-	@include make-col-offset(4, $grid-columns);
+	margin-left: 33.33333333%;
 }

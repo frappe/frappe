@@ -1,18 +1,33 @@
 :root {
-	@each $color, $value in $colors {
-		--#{$color}: #{$value};
+	--blue: #007bff;
+	--indigo: #6610f2;
+	--purple: #6f42c1;
+	--pink: #e83e8c;
+	--red: #dc3545;
+	--orange: #fd7e14;
+	--yellow: #ffc107;
+	--green: #28a745;
+	--teal: #20c997;
+	--cyan: #17a2b8;
+	--white: #fff;
+	--gray: #7c7c7c;
+	--gray-dark: #383838;
+	--primary: #{$primary};
+	--secondary: #7c7c7c;
+	--success: #28a745;
+	--info: #17a2b8;
+	--warning: #ffc107;
+	--danger: #e03636;
+	@if not $website-element-styles {
+		--light: #{$light};
 	}
-
-	@each $color, $value in $theme-colors {
-		@if not($website-element-styles and $color == light) {
-			--#{$color}: #{$value};
-		}
-	}
-
-	@each $bp, $value in $grid-breakpoints {
-		--breakpoint-#{$bp}: #{$value};
-	}
-
+	--dark: #{$dark};
+	--breakpoint-xs: 0;
+	--breakpoint-sm: 576px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 992px;
+	--breakpoint-xl: 1200px;
+	--breakpoint-2xl: 1440px;
 	--font-family-sans-serif: #{inspect($font-family-sans-serif)};
-	--font-family-monospace: #{inspect($font-family-monospace)};
+	--font-family-monospace: #{'SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'};
 }

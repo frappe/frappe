@@ -7,7 +7,7 @@
 html {
 	line-height: 1.15;
 	-webkit-text-size-adjust: 100%;
-	-webkit-tap-highlight-color: rgba($black, 0);
+	-webkit-tap-highlight-color: rgba(0, 0, 0, 0);
 }
 
 article,
@@ -24,11 +24,11 @@ section {
 }
 
 body {
-	line-height: $line-height-base;
+	line-height: 1.5;
 	text-align: left;
 
 	@if not $website-element-styles {
-		@include font-size($font-size-base);
+		font-size: $font-size-base;
 	}
 
 	@if not $desk-element-styles {
@@ -55,7 +55,7 @@ p {
 	margin-top: 0;
 
 	@if not $desk-element-styles {
-		margin-bottom: $paragraph-margin-bottom;
+		margin-bottom: 1rem;
 	}
 }
 
@@ -87,7 +87,7 @@ ul ol {
 }
 
 dt {
-	font-weight: $dt-font-weight;
+	font-weight: 700;
 }
 
 dd {
@@ -101,17 +101,17 @@ blockquote {
 
 b,
 strong {
-	font-weight: $font-weight-bolder;
+	font-weight: bolder;
 }
 
 small {
-	@include font-size(80%);
+	font-size: 80%;
 }
 
 sub,
 sup {
 	position: relative;
-	@include font-size(75%);
+	font-size: 75%;
 	line-height: 0;
 	vertical-align: baseline;
 }
@@ -125,12 +125,12 @@ sup {
 
 a {
 	color: $link-color;
-	text-decoration: $link-decoration;
+	text-decoration: none;
 	background-color: transparent;
 
-	@include hover() {
+	&:hover {
 		color: $link-hover-color;
-		text-decoration: $link-hover-decoration;
+		text-decoration: underline;
 	}
 }
 
@@ -138,7 +138,7 @@ a:not([href]):not([class]) {
 	color: inherit;
 	text-decoration: none;
 
-	@include hover() {
+	&:hover {
 		color: inherit;
 		text-decoration: none;
 	}
@@ -148,11 +148,12 @@ pre,
 code,
 kbd,
 samp {
-	@include font-size(1em);
+	font-size: 1em;
 }
 
 #{if($desk-element-styles or $website-element-styles, "pre, code, samp", "pre, code, kbd, samp")} {
-	font-family: $font-family-monospace;
+	font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+		monospace;
 }
 
 pre {
@@ -180,21 +181,20 @@ table {
 }
 
 caption {
-	padding-top: $table-cell-padding;
-	padding-bottom: $table-cell-padding;
+	padding-top: 0.75rem;
+	padding-bottom: 0.75rem;
 	color: $table-caption-color;
 	text-align: left;
 	caption-side: bottom;
 }
 
 th {
-	font-weight: $table-th-font-weight;
 	text-align: -webkit-match-parent;
 }
 
 label {
 	display: inline-block;
-	margin-bottom: $label-margin-bottom;
+	margin-bottom: 0.5rem;
 }
 
 button {
@@ -212,7 +212,7 @@ optgroup,
 textarea {
 	margin: 0;
 	font-family: inherit;
-	@include font-size(inherit);
+	font-size: inherit;
 	line-height: inherit;
 }
 
@@ -241,14 +241,12 @@ button,
 	-webkit-appearance: button;
 }
 
-@if $enable-pointer-cursor-for-buttons {
-	button,
-	[type="button"],
-	[type="reset"],
-	[type="submit"] {
-		&:not(:disabled) {
-			cursor: pointer;
-		}
+button,
+[type="button"],
+[type="reset"],
+[type="submit"] {
+	&:not(:disabled) {
+		cursor: pointer;
 	}
 }
 
@@ -287,7 +285,7 @@ legend {
 	max-width: 100%;
 	padding: 0;
 	margin-bottom: 0.5rem;
-	@include font-size(1.5rem);
+	font-size: 1.5rem;
 	line-height: inherit;
 	color: inherit;
 	white-space: normal;

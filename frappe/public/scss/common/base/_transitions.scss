@@ -1,26 +1,33 @@
 .fade {
-	@include component-transition($transition-fade);
+	transition: opacity 0.15s linear;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 
 	&:not(.show) {
 		opacity: 0;
 	}
 }
 
-.collapse {
-	&:not(.show) {
-		display: none;
-	}
+.collapse:not(.show) {
+	display: none;
 }
 
 .collapsing {
 	position: relative;
 	height: 0;
 	overflow: hidden;
-	@include component-transition($transition-collapse);
+	transition: height 0.35s ease;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 
 	&.width {
 		width: 0;
 		height: auto;
-		@include component-transition($transition-collapse-width);
+		transition: width 0.35s ease;
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
 	}
 }

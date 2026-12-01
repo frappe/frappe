@@ -1,5 +1,5 @@
 code {
-	@include font-size($code-font-size);
+	font-size: 87.5%;
 	color: $code-color;
 	word-wrap: break-word;
 
@@ -9,28 +9,34 @@ code {
 }
 
 kbd {
-	@include font-size($kbd-font-size);
-	@include border-radius($border-radius-sm);
-	@include box-shadow($kbd-box-shadow);
+	font-size: 87.5%;
+	@if $enable-rounded {
+		border-radius: var(--radius);
+	}
+	@if $enable-shadows {
+		box-shadow: inset 0 -0.1rem 0 rgba(0, 0, 0, 0.25);
+	}
 
 	kbd {
 		padding: 0;
-		@include font-size(100%);
-		font-weight: $nested-kbd-font-weight;
-		@include box-shadow(none);
+		font-size: 100%;
+		font-weight: 700;
+		@if $enable-shadows {
+			box-shadow: none;
+		}
 	}
 }
 
 pre {
 	display: block;
-	@include font-size($code-font-size);
+	font-size: 87.5%;
 
 	@if not $desk-element-styles {
-		color: $pre-color;
+		color: #171717;
 	}
 
 	code {
-		@include font-size(inherit);
+		font-size: inherit;
 		color: inherit;
 		word-break: normal;
 	}

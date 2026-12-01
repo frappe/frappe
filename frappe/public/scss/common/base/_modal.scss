@@ -11,7 +11,7 @@
 	position: fixed;
 	top: 0;
 	left: 0;
-	z-index: $zindex-modal;
+	z-index: 1050;
 	display: none;
 	width: 100%;
 	height: 100%;
@@ -22,16 +22,16 @@
 .modal-dialog {
 	position: relative;
 	width: auto;
-	margin: $modal-dialog-margin;
+	margin: 0.5rem;
 	pointer-events: none;
 }
 
 .modal-dialog-scrollable {
 	display: flex;
-	max-height: subtract(100%, $modal-dialog-margin * 2);
+	max-height: calc(100% - 1rem);
 
 	.modal-content {
-		max-height: subtract(100vh, $modal-dialog-margin * 2);
+		max-height: calc(100vh - 1rem);
 		overflow: hidden;
 	}
 
@@ -72,17 +72,20 @@
 	display: flex;
 	flex-direction: column;
 	width: 100%;
-	color: $modal-content-color;
 	pointer-events: auto;
 	background-color: $modal-content-bg;
 	background-clip: padding-box;
 	border: if(
 		$modal-content-border-width == 0,
 		0,
-		$modal-content-border-width solid $modal-content-border-color
+		$modal-content-border-width solid rgba(0, 0, 0, 0.2)
 	);
-	@include border-radius($modal-content-border-radius);
-	@include box-shadow($modal-content-box-shadow-xs);
+	@if $enable-rounded {
+		border-radius: $modal-content-border-radius;
+	}
+	@if $enable-shadows {
+		box-shadow: $modal-content-box-shadow-xs;
+	}
 	outline: 0;
 }
 
@@ -90,7 +93,7 @@
 	position: fixed;
 	top: 0;
 	left: 0;
-	z-index: $zindex-modal-backdrop;
+	z-index: 1040;
 	width: 100vw;
 	height: 100vh;
 
@@ -103,30 +106,32 @@
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
-	padding: $modal-header-padding;
+	padding: 1rem 1rem;
 	border-bottom: if(
 		$modal-header-border-width == 0,
 		0,
 		$modal-header-border-width solid $modal-header-border-color
 	);
-	@include border-top-radius($modal-content-inner-border-radius);
+	@if $enable-rounded {
+		border-top-left-radius: $modal-content-inner-border-radius;
+		border-top-right-radius: $modal-content-inner-border-radius;
+	}
 
 	.close {
-		padding: $modal-header-padding;
-		margin: (-$modal-header-padding-y) (-$modal-header-padding-x) (-$modal-header-padding-y)
-			auto;
+		padding: 1rem 1rem;
+		margin: -1rem -1rem -1rem auto;
 	}
 }
 
 .modal-title {
 	margin-bottom: 0;
-	line-height: $modal-title-line-height;
+	line-height: 1.5;
 }
 
 .modal-body {
 	position: relative;
 	flex: 1 1 auto;
-	padding: $modal-inner-padding;
+	padding: 1rem;
 }
 
 .modal-footer {
@@ -134,30 +139,33 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
-	padding: $modal-inner-padding - $modal-footer-margin-between * 0.5;
+	padding: 0.75rem;
 	border-top: if(
 		$modal-footer-border-width == 0,
 		0,
 		$modal-footer-border-width solid $modal-footer-border-color
 	);
-	@include border-bottom-radius($modal-content-inner-border-radius);
+	@if $enable-rounded {
+		border-bottom-right-radius: $modal-content-inner-border-radius;
+		border-bottom-left-radius: $modal-content-inner-border-radius;
+	}
 
 	> * {
-		margin: $modal-footer-margin-between * 0.5;
+		margin: 0.25rem;
 	}
 }
 
-@include media-breakpoint-up(sm) {
+@media (min-width: 576px) {
 	.modal-dialog {
 		max-width: $modal-md;
 		margin: $modal-dialog-margin-y-sm-up auto;
 	}
 
 	.modal-dialog-scrollable {
-		max-height: subtract(100%, $modal-dialog-margin-y-sm-up * 2);
+		max-height: calc(100% - #{$modal-dialog-margin-y-sm-up * 2});
 
 		.modal-content {
-			max-height: subtract(100vh, $modal-dialog-margin-y-sm-up * 2);
+			max-height: calc(100vh - #{$modal-dialog-margin-y-sm-up * 2});
 		}
 	}
 
@@ -168,7 +176,9 @@
 	}
 
 	.modal-content {
-		@include box-shadow($modal-content-box-shadow-sm-up);
+		@if $enable-shadows {
+			box-shadow: $modal-content-box-shadow-sm-up;
+		}
 	}
 
 	.modal-sm {
@@ -176,14 +186,14 @@
 	}
 }
 
-@include media-breakpoint-up(lg) {
+@media (min-width: 992px) {
 	.modal-lg,
 	.modal-xl {
 		max-width: $modal-lg;
 	}
 }
 
-@include media-breakpoint-up(xl) {
+@media (min-width: 1200px) {
 	.modal-xl {
 		max-width: $modal-xl;
 	}
