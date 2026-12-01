@@ -1,4 +1,4 @@
-{% macro render_item(item, submenu=False, parent=False) %}
+{% macro render_item(item, parent=False) %}
 {% if item.child_items %}
 
 {% if parent %}
@@ -10,7 +10,7 @@
 	</a>
   	<ul class="dropdown-menu" aria-labelledby="{{ dropdown_id }}">
 		{% for child in item.child_items %}
-			{{ render_item(child, True) }}
+			{{ render_item(child) }}
 	  {% endfor %}
 	</ul>
 </li>
@@ -22,7 +22,7 @@
 	</a>
 	<ul class="dropdown-menu" aria-labelledby="{{ dropdown_id }}">
 		{% for child in item.child_items %}
-			{{ render_item(child, True) }}
+			{{ render_item(child) }}
 	{% endfor %}
 	</ul>
 </li>
