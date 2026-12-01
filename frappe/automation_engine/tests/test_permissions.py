@@ -6,7 +6,7 @@ import json
 import frappe
 from frappe.automation_engine import api
 from frappe.core.doctype.user.test_user import test_user
-from frappe.permissions import add_permission, update_permission_property
+from frappe.permissions import add_permission, reset_perms, update_permission_property
 from frappe.tests import IntegrationTestCase
 
 AUTHOR_ROLE = "Automation Author Test"
@@ -74,6 +74,18 @@ class TestNonAdminAuthor(IntegrationTestCase):
 	def test_saving_a_step_the_author_cannot_do_fails(self):
 		with self.assertRaises(frappe.PermissionError):
 			flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
+
+	def test_if_owner_permission_allows_the_step(self):
+		author = frappe.session.user
+		frappe.set_user("Administrator")
+		add_permission("Email Account", AUTHOR_ROLE, 0)
+		self.addCleanup(reset_perms, "Email Account")
+		for ptype in ("write", "if_owner"):
+			update_permission_property("Email Account", AUTHOR_ROLE, 0, ptype, 1)
+		frappe.set_user(author)
+		actions = [a["action_type"] for a in api.get_automation_capabilities("Email Account")["actions"]]
+		self.assertIn("SetFieldValue", actions)
+		flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
 
 	def test_saving_a_create_step_for_a_doctype_the_author_cannot_create_fails(self):
 		with self.assertRaises(frappe.PermissionError):
