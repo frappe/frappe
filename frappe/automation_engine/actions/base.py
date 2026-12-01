@@ -25,11 +25,11 @@ USER_CONTROL = "users"
 def render_value(value, doc, context=None):
 	"""Render a Jinja-templated string against the document; pass through non-templates."""
 	if isinstance(value, str) and "{{" in value:
-		return render_template(value, render_context(doc, context))
+		return render_flow_template(value, render_context(doc, context))
 	return value
 
 
-def render_template(template, values):
+def render_flow_template(template, values):
 	"""Render a flow's template. The `frappe` helpers in templates skip permission checks, so a
 	flow last saved by someone without System Manager renders with document data only."""
 	rule = (values.get("context") or {}).get("rule")

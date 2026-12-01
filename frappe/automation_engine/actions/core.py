@@ -13,7 +13,7 @@ from frappe.automation_engine.actions.base import (
 	AutomationParamError,
 	has_role_permission,
 	render_context,
-	render_template,
+	render_flow_template,
 	render_value,
 )
 from frappe.utils import cint, flt, get_user_display_id, validate_email_address
@@ -319,8 +319,8 @@ class SendNotification(AutomationAction):
 			template = frappe.get_doc("Email Template", params["email_template"])
 			values = render_context(doc, context)
 			return (
-				render_template(template.subject, values),
-				render_template(template.response or template.response_html or "", values),
+				render_flow_template(template.subject, values),
+				render_flow_template(template.response or template.response_html or "", values),
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
 			params.get("message") or "", doc, context

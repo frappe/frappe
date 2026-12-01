@@ -5,7 +5,7 @@ import ast
 
 import frappe
 from frappe import _
-from frappe.automation_engine.actions.base import render_template
+from frappe.automation_engine.actions.base import render_flow_template
 from frappe.automation_engine.relationships import (
 	get_relationship_definition,
 	load_record,
@@ -174,7 +174,7 @@ def _template_context(context, templates) -> dict:
 
 def _render_value(value, render_context):
 	if isinstance(value, str) and "{{" in value:
-		return render_template(value, render_context)
+		return render_flow_template(value, render_context)
 	if isinstance(value, list):
 		return [_render_value(item, render_context) for item in value]
 	if isinstance(value, dict):

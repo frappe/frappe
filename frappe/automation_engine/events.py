@@ -5,7 +5,7 @@
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import render_template
+from frappe.automation_engine.actions.base import render_flow_template
 from frappe.automation_engine.dispatch import kick_drainer, matches_rule, queue_trigger
 from frappe.automation_engine.queue import QUEUE
 from frappe.automation_engine.registry import get_custom_event_map
@@ -235,7 +235,7 @@ def _timeout_seconds(params) -> int:
 def _render(value, context):
 	if not isinstance(value, str) or "{{" not in value:
 		return value
-	return render_template(
+	return render_flow_template(
 		value,
 		{
 			"doc": context.get("trigger_doc"),
