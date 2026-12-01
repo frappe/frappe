@@ -211,7 +211,8 @@ class TestSidebarCustomization(CustomizationTestCase):
 			json.dumps(
 				[
 					{"key": first["key"]},
-					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "User", "label": "Mine"},
+					# Not User, which the base ships: one item sent twice is refused.
+					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "ToDo", "label": "Mine"},
 					{"key": second["key"]},
 				]
 			),

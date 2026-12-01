@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from collections import Counter
+
 import frappe
 from frappe import _
 from frappe.desk.doctype.custom_sidebar.address import (
@@ -10,6 +12,7 @@ from frappe.desk.doctype.custom_sidebar.address import (
 	lock_layer_writes,
 )
 from frappe.desk.doctype.custom_sidebar.arrangement import (
+	as_sent,
 	reduce_arrangement,
 	resolve_for_viewer,
 	resolve_rows,
@@ -20,6 +23,7 @@ from frappe.desk.doctype.sidebar_item.sidebar_item import item_type_columns, set
 from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import offered_item_types
 from frappe.desk.doctype.workspace.workspace import check_workspace_manager, is_workspace_manager
 from frappe.model.document import Document
+from frappe.utils import escape_html
 
 
 class CustomSidebar(Document):
@@ -52,6 +56,7 @@ class CustomSidebar(Document):
 		self.validate_item_routes()
 		self.drop_private_workspaces()
 		self.anchor_the_items()
+		self.validate_one_row_per_item()
 		self.validate_added_item_types()
 
 	def validate_target(self):
@@ -164,16 +169,14 @@ class CustomSidebar(Document):
 			"sidebar_items",
 			[row for row in self.sidebar_items if row.added or is_linked(row) or row.key],
 		)
-		keyed = [row for row in self.sidebar_items if row.key and "|" not in row.key]
-		fixed = self.fixed_keys() if keyed else set()
+		fixed = self.fixed_keys_named_by(self.sidebar_items)
 		for row in self.sidebar_items:
-			if not row.key:
-				continue
-			if is_linked(row) and (row.added or row.key not in fixed):
-				row.key = None
-			elif row.added and row.key in fixed:
-				# An added section is its own item, never a shipped one.
-				row.key = None
+			row.key = kept_key(row, fixed)
+
+	def fixed_keys_named_by(self, rows: list) -> set[str]:
+		"""`fixed_keys`, asked only when a row holds a key that could be one."""
+		keyed = [row for row in rows if row.get("key") and "|" not in row.get("key")]
+		return self.fixed_keys() if keyed else set()
 
 	def fixed_keys(self) -> set[str]:
 		"""The fixed keys the sidebars this layer arranges give their rows."""
@@ -188,6 +191,20 @@ class CustomSidebar(Document):
 				filters={"parenttype": "Sidebar", "parent": ["in", sidebars or [""]], "key": ["is", "set"]},
 				pluck="key",
 			)
+		)
+
+	def validate_one_row_per_item(self):
+		"""Every write to a layer, not only the editor's save (`refuse_duplicate_items`).
+
+		The rows it replaces are the stored ones, or the module layer's for a sidebar's first layer
+		copied from it (`SidebarAddress.writable_layer`). They are read with the keys a save leaves
+		them (`kept_key`), as the rows being saved now are.
+		"""
+		before = self.get_doc_before_save()
+		rows = before.sidebar_items if before else self.flags.copied_rows or []
+		fixed = self.fixed_keys_named_by(rows)
+		refuse_duplicate_items(
+			self.sidebar_items, [{**row.as_dict(), "key": kept_key(row, fixed)} for row in rows]
 		)
 
 	def validate_added_item_types(self):
@@ -236,6 +253,16 @@ class CustomSidebar(Document):
 			frappe.cache.hdel("bootinfo", self.user)
 		else:
 			frappe.cache.delete_key("bootinfo")
+
+
+def kept_key(row, fixed: set[str]) -> str | None:
+	"""The key a stored row keeps (`CustomSidebar.anchor_the_items`)."""
+	if is_linked(row) and (row.added or row.key not in fixed):
+		return None
+	if row.added and row.key in fixed:
+		# An added section is its own item, never a shipped one.
+		return None
+	return row.key
 
 
 def get_customization(module: str, user: str | None) -> "CustomSidebar | None":
@@ -645,6 +672,9 @@ def reduced_layer(
 
 	below_layers = address.layers_below(user)
 	below, hidden, perm_ctx = resolved_for(address, user, below_layers)
+	# Before the reduction, which folds two rows for one item into one. Read as the reduction reads
+	# them: an added linked row is named by its columns, whatever key it was sent with.
+	refuse_duplicate_items([as_sent(row) for row in sent], below)
 	if not user or not doc.sidebar_items:
 		return reduce_arrangement(below, hidden, sent)
 
@@ -659,6 +689,31 @@ def reduced_layer(
 		levels=[layer.sidebar_items for layer in below_layers],
 		stored=doc.sidebar_items,
 	)
+
+
+def refuse_duplicate_items(rows: list, before: list) -> None:
+	"""Refuse rows that name one item (`item_key`) more often than `before` does.
+
+	The merge keeps one row per item and drops the rest without a word, so the same DocType added
+	twice, or two sections with one label, would lose one of them. What `before` already holds more
+	than once still saves: a layer stored before this check, or a sidebar its app ships that way.
+
+	Not while installing or migrating: a refusal there would stop an upgrade, with nobody to read it.
+	"""
+	if frappe.flags.in_patch or frappe.flags.in_migrate or frappe.flags.in_install:
+		return
+
+	allowed = Counter(item_key(row) for row in before)
+	counts = Counter(item_key(row) for row in rows)
+	for row in rows:
+		key = item_key(row)
+		if counts[key] > max(allowed[key], 1):
+			frappe.throw(
+				_("{0} is on this sidebar more than once. Remove one of them and save again.").format(
+					frappe.bold(escape_html(row.get("label") or row.get("link_to") or row.get("url") or key))
+				),
+				title=_("Item Already on the Sidebar"),
+			)
 
 
 def sent_rows(items: list | str) -> list[dict]:
