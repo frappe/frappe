@@ -231,19 +231,17 @@ def render_and_store(stored_print: str, doc: Document, print_format: "PrintForma
 	if not newest or newest.name != stored_print or newest.file:
 		return
 
-	file_name = get_safe_file_name(f"{doc.name} - {print_format.name}.pdf")
+	file_name = f"{doc.name} - {print_format.name} - {newest.creation:%Y-%m-%d %H-%M-%S}.pdf"
 	file = frappe.get_doc(
 		{
 			"doctype": "File",
-			"file_name": file_name,
+			"file_name": get_safe_file_name(file_name[-frappe.db.VARCHAR_LEN :]),
 			"content": content,
 			"attached_to_doctype": doc.doctype,
 			"attached_to_name": doc.name,
 			"is_private": 1,
 		}
 	).insert(ignore_permissions=True)
-	if file.file_name != file_name:
-		file.db_set("file_name", file_name)
 	frappe.db.set_value(
 		"Stored Print",
 		stored_print,
