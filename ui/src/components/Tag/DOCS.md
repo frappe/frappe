@@ -28,6 +28,10 @@
   `frappe.desk.doctype.tag.tag.update_document_tags` call with all adds and removes,
   then emits `change` with the document's new tags.
 - A failed save shows a toast and puts back the saved tags.
+- Live: `update_document_tags` sends `doc_update`. Each open picker of that document then
+  loads its tags again, even with a `tags` prop. An open session keeps its edits, and
+  `change` fires only for this picker's own saves.
+- `useTagSession` (internal) holds the tags and the session, so it is tested without a DOM.
 - Typing a new name offers "Create". The user then picks a colour. A name with a comma is refused.
 - Applied tags of other apps show too. When the picker closes, they join this app.
 - Slot `search-suffix` sits at the end of the search box, e.g. for a shortcut hint.

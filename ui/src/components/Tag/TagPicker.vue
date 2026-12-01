@@ -101,17 +101,15 @@
 </template>
 
 <script setup lang="ts">
-// Editing runs as a session: it opens with the picker and ends once both the
-// picker and TagColorPicker are closed. The close sends one add/remove batch.
 import { useEventListener, useMediaQuery } from "@vueuse/core";
-import { Badge, call, createResource, MultiSelect, toast, Tooltip } from "frappe-ui";
-import { computed, h, onBeforeUnmount, ref, watch } from "vue";
+import { Badge, call, createResource, MultiSelect, Tooltip } from "frappe-ui";
+import { computed, h, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import { colorToken } from "./colors";
 import Tag from "./Tag.vue";
-import { diffTags, parseTags } from "./tagBatch";
 import TagColorPicker from "./TagColorPicker.vue";
 import type { TagPickerEmits, TagPickerProps, TagRecord } from "./types";
+import { useTagSession } from "./useTagSession";
 
 const API = "frappe.desk.doctype.tag.tag";
 // sentinel option value: picking it starts tag creation instead of a toggle
@@ -135,22 +133,16 @@ const wide = useMediaQuery("(min-width: 640px)");
 const side = computed(() => (wide.value ? "left" : "bottom"));
 const colorPickerOpen = ref(false);
 const queryText = ref("");
-// savedTags: the document's tags on the server; localTags: the session's working copy
-const savedTags = ref<string[]>([]);
-const localTags = ref<string[]>([]);
-const appliedAtOpen = ref<string[]>([]);
-let session = { doctype: props.doctype, docname: props.docname };
-// saves run one at a time, so an older answer never lands after a newer one
-let saveQueue = Promise.resolve();
-let pendingSaves = 0;
 
 const pendingTag = ref("");
-// colour for a not-yet-created tag; the server applies colour on create only
-const pendingColors = ref<Record<string, string>>({});
+const { localTags, appliedAtOpen, pendingColors, appliedColors, acceptsTagName } = useTagSession(
+	props,
+	tagPickerOpen,
+	colorPickerOpen,
+	(tags) => emit("change", tags)
+);
 
 const appTags = computed<TagRecord[]>(() => tagList.data || []);
-// get_tags_for_app skips applied tags of other apps; a tag has one colour everywhere
-const appliedColors = ref<Record<string, string>>({});
 
 const visibleTags = computed(() =>
 	localTags.value.length > VISIBLE_TAGS + 1
@@ -225,42 +217,10 @@ function tagColor(tag: string) {
 	return appTags.value.find((t) => t.name === tag)?.color ?? appliedColors.value[tag];
 }
 
-async function loadAppliedColors(names: string[]) {
-	if (!names.length) return;
-	const rows = await call<TagRecord[]>("frappe.client.get_list", {
-		doctype: "Tag",
-		filters: { name: ["in", names] },
-		fields: ["name", "color"],
-		limit_page_length: 0,
-	});
-	if (savedTags.value !== names) return;
-	appliedColors.value = Object.fromEntries(rows.map((t) => [t.name, t.color]));
-}
-
-async function loadDocumentTags() {
-	if (props.tags !== undefined) {
-		savedTags.value = parseTags(props.tags);
-		return;
-	}
-	const { doctype, docname } = props;
-	const doc = await call<{ _user_tags?: string } | undefined>("frappe.client.get_value", {
-		doctype,
-		fieldname: "_user_tags",
-		filters: docname,
-	});
-	if (props.doctype === doctype && props.docname === docname) {
-		savedTags.value = parseTags(doc?._user_tags);
-	}
-}
-
 async function startCreate() {
 	const tag = queryText.value.trim();
 	if (colorPickerOpen.value || !tag || localTags.value.includes(tag)) return;
-	// _user_tags is a comma-separated column; a comma would split the tag apart
-	if (tag.includes(",")) {
-		toast.error(__("Tag cannot contain commas"));
-		return;
-	}
+	if (!acceptsTagName(tag)) return;
 	// a Tag of another app is not in tagList and keeps its stored colour
 	const [existing] = await call<TagRecord[]>("frappe.client.get_list", {
 		doctype: "Tag",
@@ -297,56 +257,6 @@ function addExistingTag({ name, color }: TagRecord) {
 	localTags.value = [...localTags.value, name];
 }
 
-function syncTagChanges() {
-	const next = localTags.value;
-	const { added, removed } = diffTags(appliedAtOpen.value, next, pendingColors.value);
-	pendingColors.value = {};
-	if (!added.length && !removed.length) {
-		adoptServerTags();
-		return;
-	}
-	// rebase so a session reopened mid-request doesn't resend this batch
-	appliedAtOpen.value = [...next];
-	const target = { ...session };
-	pendingSaves++;
-	saveQueue = saveQueue.then(() => saveBatch(target, added, removed));
-}
-
-async function saveBatch(
-	{ doctype, docname }: typeof session,
-	added: ReturnType<typeof diffTags>["added"],
-	removed: string[]
-) {
-	try {
-		const result = await call<string>(`${API}.update_document_tags`, {
-			doctype,
-			docname,
-			app: props.app,
-			added,
-			removed,
-		});
-		const tags = parseTags(result);
-		if (props.doctype === doctype && props.docname === docname) savedTags.value = tags;
-		emit("change", tags);
-	} catch (error: any) {
-		toast.error(error?.messages?.join(", ") || __("Failed to update tags"));
-		// a queued save will still answer; rolling back now would drop its chips
-		if (pendingSaves === 1) localTags.value = [...savedTags.value];
-	} finally {
-		pendingSaves--;
-	}
-}
-
-// mid-session this would make reka re-highlight the first checked row, and a
-// stale reload would briefly resurrect just-removed chips
-function adoptServerTags() {
-	if (tagPickerOpen.value || colorPickerOpen.value || pendingSaves) return;
-	const tags = savedTags.value;
-	const local = localTags.value;
-	if (tags.length === local.length && tags.every((t, i) => local[i] === t)) return;
-	localTags.value = [...tags];
-}
-
 // capture: pre-empts reka's Enter handler and host shortcuts, and stops
 // TagColorPicker, opened by this keypress, from picking a colour on it too
 useEventListener(
@@ -362,11 +272,6 @@ useEventListener(
 	{ capture: true }
 );
 
-watch(() => [props.doctype, props.docname, props.tags], loadDocumentTags, { immediate: true });
-// immediate: tags known at mount are set before this watcher exists
-watch(savedTags, adoptServerTags, { immediate: true });
-watch(savedTags, loadAppliedColors, { immediate: true });
-
 watch(localTags, (next) => {
 	// selecting the create row is a model change; divert it to the colour step
 	if (next.includes(CREATE_VALUE)) {
@@ -377,29 +282,11 @@ watch(localTags, (next) => {
 
 watch(tagPickerOpen, (open) => {
 	queryText.value = "";
-	if (open) {
-		// mid-session the colour step still owns the batch; rebasing here would
-		// drop whatever was unticked before the create started
-		if (!colorPickerOpen.value) {
-			appliedAtOpen.value = [...localTags.value];
-			session = { doctype: props.doctype, docname: props.docname };
-		}
-		tagList.submit({ app: props.app });
-	} else if (!colorPickerOpen.value) {
-		// the create flow hands the session to the colour popover
-		syncTagChanges();
-	}
+	if (open) tagList.submit({ app: props.app });
 });
 
 watch(colorPickerOpen, (open) => {
-	if (!open) {
-		pendingTag.value = "";
-		syncTagChanges();
-	}
-});
-
-onBeforeUnmount(() => {
-	if (tagPickerOpen.value || colorPickerOpen.value) syncTagChanges();
+	if (!open) pendingTag.value = "";
 });
 </script>
 
