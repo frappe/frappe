@@ -47,24 +47,42 @@
 			</div>
 		</Row>
 
-		<Row v-if="showCc && openCc" label="CC">
-			<RecipientSelect
-				v-model="cc"
-				class="flex-1"
-				:search="search"
-				@show-cc-bcc="revealCcBcc"
-				@move="(recipient) => moveRecipient('cc', recipient)"
-			/>
-		</Row>
-		<Row v-if="showBcc && openBcc" label="BCC">
-			<RecipientSelect
-				v-model="bcc"
-				class="flex-1"
-				:search="search"
-				@show-cc-bcc="revealCcBcc"
-				@move="(recipient) => moveRecipient('bcc', recipient)"
-			/>
-		</Row>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showCc && openCc" class="grid grid-rows-[1fr]">
+				<Row label="CC" class="min-h-0">
+					<RecipientSelect
+						v-model="cc"
+						class="flex-1"
+						:search="search"
+						@show-cc-bcc="revealCcBcc"
+						@move="(recipient) => moveRecipient('cc', recipient)"
+					/>
+				</Row>
+			</div>
+		</Transition>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showBcc && openBcc" class="grid grid-rows-[1fr]">
+				<Row label="BCC" class="min-h-0">
+					<RecipientSelect
+						v-model="bcc"
+						class="flex-1"
+						:search="search"
+						@show-cc-bcc="revealCcBcc"
+						@move="(recipient) => moveRecipient('bcc', recipient)"
+					/>
+				</Row>
+			</div>
+		</Transition>
 		<div class="-ml-2.5 -mr-1 mt-2 border-b border-outline-gray-1"></div>
 	</div>
 </template>
@@ -74,6 +92,7 @@ import { computed, ref, watch } from "vue";
 import { Button, Select } from "frappe-ui";
 import RecipientSelect from "./RecipientSelect.vue";
 import Row from "./HeaderRow.vue";
+import { ROW_ENTER, ROW_HIDDEN, ROW_LEAVE } from "../rowTransition";
 import type { Recipient, RecipientSearch } from "../types";
 
 // Private to EmailComposer, which always passes every flag; required props

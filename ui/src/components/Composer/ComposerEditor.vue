@@ -209,6 +209,7 @@ import { sanitizeHtml } from "../../utils/sanitize";
 import { isAllowedType } from "../FileUpload/useUploader";
 import type { ComposerEditorProps, CoreSubmitPayload, UploadedFile } from "./types";
 import { fullToolbar } from "./toolbar";
+import { ROW_ENTER, ROW_HIDDEN, ROW_LEAVE } from "./rowTransition";
 
 const props = withDefaults(defineProps<ComposerEditorProps>(), {
 	placeholder: "Type your message…",
@@ -332,12 +333,6 @@ const attachments = ref<UploadedFile[]>([]);
 const CHIP_ENTER = "transition duration-150 ease-out motion-reduce:transition-none";
 const CHIP_LEAVE = "transition duration-100 ease-in motion-reduce:transition-none";
 const CHIP_HIDDEN = "scale-90 opacity-0";
-// Height animates through grid rows (0fr ↔ 1fr), which needs no measured height.
-const ROW_ENTER =
-	"overflow-hidden transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none";
-const ROW_LEAVE =
-	"overflow-hidden transition-[grid-template-rows,opacity] duration-150 ease-in motion-reduce:transition-none";
-const ROW_HIDDEN = "!grid-rows-[0fr] opacity-0";
 const isUploading = ref(false);
 function addAttachment(file: UploadedFile) {
 	if (attachments.value.length >= props.maxAttachments) {
