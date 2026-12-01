@@ -708,7 +708,6 @@ frappe.ui.form.Attachments = class Attachments {
 				this.attachment_uploaded(file_doc);
 			},
 			restrictions,
-			sheet: this.frm.page.sidebar_sheet,
 		});
 	}
 	get_args() {

@@ -366,6 +366,49 @@ body[data-route^="Form"] {
 		}
 	}
 
+	.overlay-sidebar {
+		@media (max-width: 992px) {
+			margin-top: 0 !important;
+			position: fixed;
+			background: var(--fg-color);
+			top: 0;
+			left: 0;
+			transform: translateX(-110%);
+			z-index: 1300;
+			box-shadow: var(--shadow-base);
+			height: 100%;
+			width: 40%;
+			display: block !important;
+			transition: transform 200ms ease-in-out;
+
+			&.opened {
+				transform: translateX(0);
+				overflow-y: auto;
+			}
+
+			.divider {
+				height: 1px;
+				background-color: var(--border-color);
+				opacity: 0.7;
+			}
+		}
+
+		@media (max-width: 768px) {
+			width: 60%;
+		}
+	}
+
+	div.close-sidebar {
+		position: fixed;
+		top: 0;
+		right: 0;
+		opacity: 0.3;
+		background: #000;
+		z-index: 1100;
+		height: 100%;
+		width: 100%;
+	}
+
 	.module-sidebar-nav {
 		margin-top: 15px;
 
@@ -779,84 +822,7 @@ body[data-route^="Form"] .attachment-preview {
 	margin-bottom: 10px;
 }
 
-.form-sidebar .sidebar-empty {
-	display: none;
-	padding-bottom: var(--padding-sm);
-	color: var(--text-light);
-	@include get_textstyle("sm", "regular");
-}
-
-// in the narrow-screen sheet, which pads its body already
-.es-bottom-sheet__body .form-sidebar {
-	.sidebar-section {
-		padding: calc(var(--spacing) * 2) 0;
-		border-bottom: 1px solid var(--outline-gray-1);
-
-		&:last-child {
-			border-bottom: none;
-		}
-	}
-
-	.assignments:not(:has(.dialog-assignment-row)) + .sidebar-empty,
-	.form-attachments:not(:has(.attachment-row)) .sidebar-empty,
-	.form-tags:not(:has(.form-tag-row)) .sidebar-empty,
-	.shares:not(:has(.es-avatar)) + .sidebar-empty {
-		display: block;
-	}
-}
-
-// the sheet has the title and these actions in its own header
-.es-bottom-sheet__body .form-sidebar {
-	.sidebar-meta-details,
-	.form-stats-likes {
-		display: none;
-	}
-}
-
-.es-bottom-sheet__subheader:has(.sidebar-sheet-actions) {
-	padding-bottom: calc(var(--spacing) * 3);
-	border-bottom: 1px solid var(--outline-gray-1);
-}
-
-.sidebar-sheet-actions {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-	gap: calc(var(--spacing) * 2);
-
-	.es-button {
-		--es-bt-h: calc(var(--spacing) * 14);
-		flex-direction: column;
-		gap: var(--spacing);
-		padding-inline: var(--spacing);
-		font-size: var(--text-xs);
-
-		&[aria-pressed="true"] .icon {
-			fill: currentColor;
-		}
-	}
-}
-
-// finger-size rows and buttons in the narrow-screen sheet
-.es-bottom-sheet .form-sidebar {
-	.form-sidebar-items,
-	.dialog-assignment-row,
-	.attachment-row .data-pill {
-		min-height: calc(var(--spacing) * 10);
-	}
-
-	.form-tag {
-		min-height: calc(var(--spacing) * 8);
-	}
-
-	.es-button,
-	.form-tag .es-badge__affix {
-		position: relative;
-
-		&::after {
-			content: "";
-			position: absolute;
-			inset: calc(var(--spacing) * -1.5);
-		}
-	}
+// menus open on the body, under the narrow-screen sidebar (1300)
+body:has(.overlay-sidebar.opened) .es-menu {
+	z-index: 1301;
 }
