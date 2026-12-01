@@ -683,6 +683,7 @@ class DocType(Document):
 			return
 
 		check_app_file_write_allowed()
+		self.validate_name()
 		despaced_name = self.name.replace(" ", "")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
@@ -769,6 +770,7 @@ class DocType(Document):
 
 	def rename_files_and_folders(self, old, new):
 		check_app_file_write_allowed()
+		self.validate_name(new)
 		# move files
 		new_path = get_doc_path(self.module, "doctype", new)
 		old_path = get_doc_path(self.module, "doctype", old)
@@ -786,6 +788,7 @@ class DocType(Document):
 
 	def rename_inside_controller(self, new, old, new_path):
 		check_app_file_write_allowed()
+		self.validate_name(new)
 		for fname in ("{}.js", "{}.py", "{}_list.js", "{}_calendar.js", "test_{}.py", "test_{}.js"):
 			fname = os.path.join(new_path, fname.format(frappe.scrub(new)))
 			if os.path.exists(fname):
@@ -966,10 +969,13 @@ class DocType(Document):
 		"""Export to standard folder `[module]/doctype/[name]/[name].json`."""
 		from frappe.modules.export_file import export_to_files
 
+		self.validate_name()
+
 		export_to_files(record_list=[["DocType", self.name]], create_init=True)
 
 	def make_controller_template(self):
 		"""Make boilerplate controller template."""
+		self.validate_name()
 		make_boilerplate("controller._py", self)
 
 		if not self.istable:

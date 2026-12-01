@@ -15,7 +15,7 @@ from frappe.integrations.doctype.notification_webhook_url.notification_webhook_u
 	NotificationWebhookURL,
 )
 from frappe.model.document import Document
-from frappe.modules.utils import export_module_json, get_doc_module
+from frappe.modules.utils import check_app_file_write_allowed, export_module_json, get_doc_module
 from frappe.utils import (
 	add_to_date,
 	cast,
@@ -844,6 +844,7 @@ def get_context(context):
 				)
 
 			if frappe.conf.developer_mode and not frappe.flags.in_test:
+				check_app_file_write_allowed()
 				frappe.db.after_commit(self.delete_notification_folder)
 
 		clear_notification_cache()

@@ -4,6 +4,7 @@ from unittest.mock import patch
 import frappe
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
+from frappe.model.document import Document, execute_action
 from frappe.tests import IntegrationTestCase
 from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import (
@@ -244,6 +245,16 @@ class TestSafeExec(IntegrationTestCase):
 			eval_locals={"doc": doctype},
 		)
 		doctype.make_controller_template()
+
+	def test_actions_queued_from_scripts_run_as_scripts(self):
+		with patch("frappe.utils.background_jobs.enqueue") as enqueue:
+			safe_exec("frappe.get_doc('DocType', 'ToDo').queue_action('make_controller_template')")
+
+		job = enqueue.call_args.kwargs
+		job.pop("enqueue_after_commit")
+		with patch.object(frappe.db, "rollback"), patch.object(Document, "add_comment") as add_comment:
+			execute_action(**job)
+		self.assertIn("App files cannot be written", add_comment.call_args.args[1])
 
 
 class TestSSRFGuard(IntegrationTestCase):

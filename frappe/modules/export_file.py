@@ -139,6 +139,7 @@ def exported_file_path(root: str, dt: str, dn: str) -> str:
 
 
 def delete_folder(module, dt, dn, record_app=None):
+	check_app_file_write_allowed()
 	is_custom_module = frappe.db.get_value("Module Def", module, "custom") if module else None
 	root = export_root(module, is_custom_module, record_app)
 

@@ -19,7 +19,7 @@ from frappe.desk.reportview import (
 )
 from frappe.model.create_new import get_static_default_value
 from frappe.model.document import Document
-from frappe.modules import make_boilerplate
+from frappe.modules import check_app_file_write_allowed, make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cast, cint, cstr, get_datetime, get_timedelta, now, nowtime, sbool
 from frappe.utils.safe_exec import check_safe_sql_query, safe_exec
@@ -157,6 +157,7 @@ class Report(Document):
 				frappe.throw(_("You are not allowed to delete Standard Report"))
 
 			if frappe.conf.developer_mode and not frappe.flags.in_test:
+				check_app_file_write_allowed()
 				frappe.db.after_commit(self.delete_report_folder)
 
 		delete_custom_role("report", self.name)

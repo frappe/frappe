@@ -12,7 +12,7 @@ import time
 import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterable
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import cached_property, wraps
 from types import MappingProxyType
 from typing import (
@@ -55,7 +55,7 @@ from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
 from frappe.model.naming import set_new_name, validate_name
 from frappe.model.utils import is_virtual_doctype, simple_singledispatch
 from frappe.model.utils.link_count import notify_link_count
-from frappe.modules import load_doctype_module
+from frappe.modules import in_user_script, load_doctype_module
 from frappe.types import DF
 from frappe.types.filter import FilterSignature
 from frappe.utils import (
@@ -2729,6 +2729,9 @@ class Document(_DocumentBase):
 		if enqueue_after_commit:
 			frappe.db.after_rollback.add(self.unlock)
 
+		if in_user_script():
+			kwargs["__from_script"] = True
+
 		return enqueue(
 			"frappe.model.document.execute_action",
 			__doctype=self.doctype,
@@ -4297,12 +4300,15 @@ def _identity(doc: Document, *args, **kwargs) -> Document:
 	return doc
 
 
-def execute_action(__doctype, __name, __action, **kwargs):
+def execute_action(__doctype, __name, __action, __from_script=False, **kwargs):
 	"""Execute an action on a document (called by background worker)"""
+	from frappe.utils.safe_exec import safe_exec_flags
+
 	doc = frappe.get_doc(__doctype, __name)
 	doc.unlock()
 	try:
-		getattr(doc, __action)(**kwargs)
+		with safe_exec_flags() if __from_script else nullcontext():
+			getattr(doc, __action)(**kwargs)
 	except Exception:
 		frappe.db.rollback()
 

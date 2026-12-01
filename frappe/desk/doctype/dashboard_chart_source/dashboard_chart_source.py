@@ -48,6 +48,7 @@ class DashboardChartSource(Document):
 		if not frappe.conf.developer_mode and not frappe.flags.in_migrate:
 			frappe.throw(_("Deletion of this document is only permitted in developer mode."))
 
+		check_app_file_write_allowed()
 		frappe.db.after_commit.add(self.delete_folder)
 
 	def read_config(self) -> str:

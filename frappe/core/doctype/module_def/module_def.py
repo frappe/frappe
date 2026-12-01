@@ -155,6 +155,7 @@ class ModuleDef(Document):
 			return
 
 		if frappe.local.module_app.get(frappe.scrub(self.name)):
+			check_app_file_write_allowed()
 			frappe.db.after_commit.add(self.delete_module_from_file)
 
 	def delete_module_from_file(self):

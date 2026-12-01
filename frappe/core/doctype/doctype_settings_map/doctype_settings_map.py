@@ -6,6 +6,7 @@ import os
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.modules.utils import check_app_file_write_allowed
 
 
 class DocTypeSettingsMap(Document):
@@ -96,9 +97,11 @@ class DocTypeSettingsMap(Document):
 			and not frappe.flags.in_test
 			and not (frappe.flags.in_migrate or frappe.flags.in_install or frappe.flags.in_patch)
 		):
+			check_app_file_write_allowed()
 			frappe.db.after_commit(self.delete_export_file)
 
 	def delete_export_file(self):
+		check_app_file_write_allowed()
 		path = self.get_export_path()
 		if os.path.exists(path):
 			os.remove(path)

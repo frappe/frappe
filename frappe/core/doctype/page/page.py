@@ -214,6 +214,7 @@ class Page(Document):
 
 		delete_custom_role("page", self.name)
 		if frappe.conf.developer_mode:
+			check_app_file_write_allowed()
 			frappe.db.after_commit(self.delete_folder_with_contents)
 
 	def delete_folder_with_contents(self):

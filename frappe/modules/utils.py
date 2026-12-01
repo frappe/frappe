@@ -382,9 +382,13 @@ def get_app_publisher(module: str) -> str:
 	return frappe.get_hooks(hook="app_publisher", app_name=app)[0]
 
 
+def in_user_script() -> bool:
+	return bool(frappe.flags.in_safe_exec or frappe.flags.in_safe_eval or frappe.flags.in_render_safe_exec)
+
+
 def check_app_file_write_allowed() -> None:
 	"""Refuse writes to app files while user scripts run, as scripts must not change app code."""
-	if frappe.flags.in_safe_exec or frappe.flags.in_safe_eval or frappe.flags.in_render_safe_exec:
+	if in_user_script():
 		frappe.throw(_("App files cannot be written from a script"), frappe.PermissionError)
 
 
