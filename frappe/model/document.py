@@ -1221,6 +1221,8 @@ class Document(_DocumentBase):
 
 		# loop through attachments
 		for attach_item in get_attachments(self.doctype, self.amended_from):
+			if attach_item.is_stored_print:
+				continue
 			# save attachments to new doc
 			_file = frappe.get_doc(
 				{
