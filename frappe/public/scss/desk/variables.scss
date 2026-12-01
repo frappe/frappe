@@ -12,20 +12,7 @@ $border-color: var(--border-color);
 $code-color: var(--purple-600);
 
 $border-radius: var(--radius);
-$border-radius-sm: var(--radius);
 $border-radius-lg: var(--radius-lg);
-
-$container-max-widths: (
-	sm: 540px,
-	md: 840px,
-	lg: 1090px,
-	xl: 1290px,
-);
-
-$theme-colors: (
-	"primary": $primary,
-	"danger": $danger,
-);
 
 $navbar-height: 48px;
 
@@ -57,7 +44,6 @@ $modal-content-border-radius: var(--radius-xl);
 $modal-content-inner-border-radius: var(--radius-xl);
 $modal-content-box-shadow-xs: var(--elevation-xl);
 $modal-content-box-shadow-sm-up: var(--elevation-xl);
-$modal-backdrop-bg: var(--gray-800);
 $modal-dialog-margin-y-sm-up: 3rem;
 $modal-sm: 28rem;
 $modal-md: 32rem;
@@ -71,13 +57,11 @@ $input-disabled-bg: var(--input-disabled-bg);
 $input-color: var(--text-color);
 $input-box-shadow: none;
 $input-focus-border-color: var(--gray-500);
-$input-border-radius: var(--radius);
 $input-btn-focus-width: 2px;
 $input-focus-box-shadow: 0 0 0 $input-btn-focus-width rgba($gray-600, 0.25);
 $input-transition: none;
 
 // button
-$btn-border-radius: 0.375rem;
 
 // mark
 $mark-bg: #fdf9af;
@@ -85,22 +69,14 @@ $mark-padding: 0;
 
 // popover
 $enable-shadows: true;
-$popover-border-radius: 12px;
 $popover-bg: var(--popover-bg);
 $popover-box-shadow: var(--shadow-2xl);
 $popover-body-padding-x: var(--padding-md);
 $popover-body-padding-y: var(--padding-md);
-$popover-border-color: transparent;
-$popover-arrow-outer-color: var(--dark-border-color);
-$popover-header-bg: white;
 
 // progress bar
-$progress-bar-bg: var(--progress-bar-bg);
 
-$navbar-nav-link-padding-x: 1rem;
-$navbar-padding-y: 1rem;
 $card-border-radius: 0.75rem;
-$card-spacer-y: 0.5rem;
 
 $spacer: 14px;
 
