@@ -557,10 +557,13 @@ def run_before_print(doc: "Document", print_settings: dict) -> None:
 
 	Shared by the legacy template renderer and the builder generator so both
 	prepare the document the same way before rendering."""
+	from frappe.printing.doctype.stored_print.stored_print import printing_document
+
 	doc.flags.in_print = True
 	doc.flags.print_settings = print_settings
 	set_link_titles(doc)
-	doc.run_method("before_print", print_settings)
+	with printing_document(doc.doctype, doc.name):
+		doc.run_method("before_print", print_settings)
 	convert_markdown(doc)
 
 

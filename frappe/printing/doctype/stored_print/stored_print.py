@@ -25,7 +25,7 @@ from frappe.utils.print_utils import (
 	_run_print_pdf_hooks,
 	resolve_pdf_generator,
 )
-from frappe.www.printview import validate_print_permission
+from frappe.www.printview import run_before_print, validate_print_permission
 
 if TYPE_CHECKING:
 	from frappe.printing.doctype.print_format.print_format import PrintFormat
@@ -322,6 +322,7 @@ def print_stored_pdf(
 	if content is None:
 		return None
 
+	run_before_print(doc, frappe.get_cached_doc("Print Settings").as_dict())
 	_run_print_pdf_hooks(doc.doctype, doc.name, print_format)
 	make_access_log(
 		doctype=doc.doctype,
