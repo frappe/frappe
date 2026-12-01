@@ -609,13 +609,9 @@ class DocType(Document):
 		if not self.has_value_changed("has_web_view"):
 			return
 
-<<<<<<< HEAD
-		despaced_name = self.name.replace(" ", "_")
-=======
 		check_doctype_files_writable()
 		self.validate_name()
-		despaced_name = self.name.replace(" ", "")
->>>>>>> f70afe6 (fix: write DocType files only in developer mode)
+		despaced_name = self.name.replace(" ", "_")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
 		controller_path = frappe.get_module_path(
