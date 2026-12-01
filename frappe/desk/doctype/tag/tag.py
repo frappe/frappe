@@ -266,10 +266,12 @@ class DocTags:
 
 
 def log_tag_changes(doc, old_tags: set[str], new_tags: set[str]) -> None:
+	# the live timeline row reads the author's name from comment_by
+	author = frappe.utils.get_fullname()
 	for tag in sorted(new_tags - old_tags):
-		doc.add_comment("Tag", tag)
+		doc.add_comment("Tag", tag, comment_by=author)
 	for tag in sorted(old_tags - new_tags):
-		doc.add_comment("Tag Removed", tag)
+		doc.add_comment("Tag Removed", tag, comment_by=author)
 
 
 def delete_tags_for_document(doc):
