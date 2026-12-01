@@ -81,8 +81,7 @@ fieldset:disabled a.btn {
 		}
 
 		&:not(:disabled):not(.disabled):active,
-		&:not(:disabled):not(.disabled).active,
-		.show > &.dropdown-toggle {
+		&:not(:disabled):not(.disabled).active {
 			color: $text;
 			background-color: darken($color, 10%);
 			border-color: darken($color, 12.5%);
@@ -134,25 +133,6 @@ input[type="button"] {
 
 .dropdown {
 	position: relative;
-}
-
-.dropdown-toggle {
-	white-space: nowrap;
-
-	&::after {
-		display: inline-block;
-		margin-left: 0.255em;
-		vertical-align: 0.255em;
-		content: "";
-		border-top: 0.3em solid;
-		border-right: 0.3em solid transparent;
-		border-bottom: 0;
-		border-left: 0.3em solid transparent;
-	}
-
-	&:empty::after {
-		margin-left: 0;
-	}
 }
 
 .dropdown-divider {
@@ -219,7 +199,7 @@ input[type="button"] {
 		margin-left: -1px;
 	}
 
-	> .btn:not(:last-child):not(.dropdown-toggle),
+	> .btn:not(:last-child),
 	> .btn-group:not(:last-child) > .btn {
 		border-top-right-radius: 0;
 		border-bottom-right-radius: 0;
@@ -229,14 +209,6 @@ input[type="button"] {
 	> .btn-group:not(:first-child) > .btn {
 		border-top-left-radius: 0;
 		border-bottom-left-radius: 0;
-	}
-}
-
-.btn-group.show .dropdown-toggle {
-	box-shadow: var(--shadow-inset);
-
-	&.btn-link {
-		box-shadow: none;
 	}
 }
 

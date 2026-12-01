@@ -25,8 +25,7 @@
 	}
 
 	&:not(:disabled):not(.disabled):active,
-	&:not(:disabled):not(.disabled).active,
-	.show > &.dropdown-toggle {
+	&:not(:disabled):not(.disabled).active {
 		color: $gray-900;
 		background-color: $gray-300;
 		border-color: $gray-200;
