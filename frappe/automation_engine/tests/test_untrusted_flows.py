@@ -11,7 +11,7 @@ from frappe.automation_engine.events import emit
 from frappe.automation_engine.registry import clear_automation_cache
 from frappe.automation_engine.runner import RUN, execute_automation
 from frappe.automation_engine.scheduler import _matching_names
-from frappe.automation_engine.tests.test_automation_runner import make_automation, set_field
+from frappe.automation_engine.tests.test_automation_runner import make_automation, set_field, wait
 from frappe.automation_engine.tests.test_events import SUBJECT_EVENT, SUBJECT_HOOKS
 from frappe.core.doctype.user.test_user import test_user
 from frappe.permissions import add_permission, update_permission_property
@@ -169,3 +169,59 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		flow = self.untrusted(make_automation(NOOP))
 		with self.assertRaises(frappe.PermissionError):
 			trial_run(flow.name, self.hidden.name)
+
+	def test_waiting_run_keeps_its_untrusted_start_after_an_admin_saves_the_flow(self):
+		todo = self.author_todo()
+		flow = make_automation(
+			[wait(1), set_field("description", "{{ frappe.db.exists('ToDo', doc.name) }}")]
+		)
+		frappe.db.set_value("Automation Flow", flow, "modified_by", self.author, update_modified=False)
+		frappe.clear_document_cache("Automation Flow", flow)
+		row = frappe.get_doc(
+			{"doctype": QUEUE, "automation": flow, "ref_doctype": "ToDo", "ref_name": todo.name}
+		).insert(ignore_permissions=True)
+		execute_automation(row.name)
+
+		frappe.db.set_value("Automation Flow", flow, "modified_by", "Administrator", update_modified=False)
+		frappe.clear_document_cache("Automation Flow", flow)
+		execute_automation(frappe.db.get_value(QUEUE, {"automation": flow, "resume_run": ("is", "set")}))
+		self.assertNotEqual(frappe.db.get_value("ToDo", todo.name, "description"), todo.name)
+
+	def flow_author(self):
+		role = "Automation Author Test"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
+		add_permission("Automation Flow", role, 0)
+		update_permission_property("Automation Flow", role, 0, "create", 1)
+		add_permission("User", role, 0)
+		return self.enterContext(test_user(roles=["Desk User", role], generated_id=True)).name
+
+	def test_date_field_the_author_cannot_read_is_rejected_on_save(self):
+		frappe.set_user(self.flow_author())
+		flow = frappe.get_doc(
+			{
+				"doctype": "Automation Flow",
+				"title": "Hidden date",
+				"trigger_type": "Date Based",
+				"document_type": "User",
+				"date_field": "last_reset_password_key_generated_on",
+				"date_direction": "Before",
+			}
+		)
+		with self.assertRaisesRegex(frappe.PermissionError, "cannot (use|filter)"):
+			flow.insert()
+
+	def test_scheduled_filter_the_author_cannot_use_is_rejected_on_save(self):
+		frappe.set_user(self.flow_author())
+		flow = frappe.get_doc(
+			{
+				"doctype": "Automation Flow",
+				"title": "Hidden filter",
+				"trigger_type": "Scheduled",
+				"cron_expression": "0 * * * *",
+				"document_type": "User",
+				"filters": json.dumps([["reset_password_key", "is", "set"]]),
+			}
+		)
+		with self.assertRaisesRegex(frappe.PermissionError, "cannot (use|filter)"):
+			flow.insert()

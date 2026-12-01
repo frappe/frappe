@@ -156,17 +156,23 @@ class AutomationFlow(Document):
 			frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
 
 	def validate_author_can_read(self):
-		"""An untrusted author's flow may only target what they can read, and only watch a field
-		they can read; the engine selects records as the author."""
+		"""An untrusted author's flow may only target, watch and filter on what they can read."""
 		from frappe.automation_engine.actions.base import field_readable, has_role_permission
 
 		for doctype in {self.document_type, *self.get_action_targets().values()} - {None}:
 			if not has_role_permission(doctype, "read"):
 				frappe.throw(_("You cannot read {0}").format(_(doctype)), frappe.PermissionError)
-		if self.trigger_field and not field_readable(
-			self.document_type, self.trigger_field, frappe.session.user
-		):
-			frappe.throw(_("You cannot use the field {0}").format(self.trigger_field), frappe.PermissionError)
+		for fieldname in (self.trigger_field, self.date_field):
+			if fieldname and not field_readable(self.document_type, fieldname, frappe.session.user):
+				frappe.throw(_("You cannot use the field {0}").format(fieldname), frappe.PermissionError)
+		if self.filters and self.trigger_type in ("Scheduled", "Date Based"):
+			# these filters are queried as the author, so try them once now
+			try:
+				frappe.get_list(
+					self.document_type, filters=frappe.parse_json(self.filters), limit_page_length=1
+				)
+			except frappe.PermissionError:
+				frappe.throw(_("You cannot filter on a field you cannot read"), frappe.PermissionError)
 
 	def validate_branch(self, row):
 		"""A step inside an If must name that If (by idx) and which arm it belongs to."""

@@ -58,6 +58,8 @@ def execute_automation(queue_name: str):
 	if doc is not None and not row.resume_run and not author_can_read(rule, doc.doctype, doc):
 		return _settle_queue_row(row, "Skipped")
 	run, steps, snapshot = _run_state(rule, row, doc)
+	if row.resume_run:
+		rule = _rule_as_started(rule, run)
 
 	if doc is None and row.ref_doctype and row.ref_name:
 		return _finalize(run, rule, row, "Skipped", steps, error="Target document not found")
@@ -96,6 +98,13 @@ def _run_state(rule, row, doc):
 		return _resumed_run_state(row)
 	snapshot = [_action_snapshot(action) for action in rule.actions]
 	return _create_run(rule, row, snapshot, doc), [], snapshot
+
+
+def _rule_as_started(rule, run):
+	"""A run that started untrusted resumes untrusted, even if a System Manager saved the flow
+	while it waited: the steps it resumes are the ones its untrusted author saved."""
+	author = (frappe.parse_json(run.run_state) if run.run_state else {}).get("untrusted_author")
+	return frappe._dict(rule.as_dict(), owner=author, modified_by=author) if author else rule
 
 
 def _resumed_run_state(row):
@@ -179,6 +188,7 @@ def _context(row, run, rule, doc, event=None) -> dict:
 		"steps": state.get("step_outputs") or {},
 		"records": state.get("records") or resolve_relationships(doc, frappe.parse_json(run.relationships)),
 		"branches": state.get("branches") or {},
+		"untrusted_author": None if is_trusted_flow(rule) else untrusted_author(rule),
 	}
 
 
@@ -562,6 +572,7 @@ def _run_values(status, steps, error_summary, context=None) -> dict:
 				"step_outputs": context["steps"],
 				"records": context["records"],
 				"branches": context["branches"],
+				"untrusted_author": context["untrusted_author"],
 			}
 		)
 	if status != "Waiting":
