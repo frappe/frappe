@@ -21,7 +21,13 @@ from frappe.website.doctype.web_form_request.web_form_request import (
 	get_web_form_request,
 	get_web_form_request_query,
 )
-from frappe.website.utils import get_boot_data, get_comment_list, get_sidebar_items, validate_breadcrumbs
+from frappe.website.utils import (
+	abs_url,
+	get_boot_data,
+	get_comment_list,
+	get_sidebar_items,
+	validate_breadcrumbs,
+)
 from frappe.website.website_generator import WebsiteGenerator
 
 if TYPE_CHECKING:
@@ -106,6 +112,9 @@ class WebForm(WebsiteGenerator):
 				frappe.throw(_("You need to be in developer mode to edit a Standard Web Form"))
 
 		self.set_access_flags()
+
+		if self.success_url:
+			self.success_url = abs_url(self.success_url)
 
 		if not frappe.flags.in_import:
 			self.validate_fields()
