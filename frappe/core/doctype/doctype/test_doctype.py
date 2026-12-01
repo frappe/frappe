@@ -68,7 +68,8 @@ class TestDocType(IntegrationTestCase):
 	def test_controller_files_need_a_valid_name(self):
 		doctype = frappe.get_doc("DocType", "ToDo")
 		doctype.name = "ToDo\nvalue = 1"
-		self.assertRaises(frappe.NameError, doctype.make_controller_template)
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_validate_name_fits_postgres_identifier(self):
