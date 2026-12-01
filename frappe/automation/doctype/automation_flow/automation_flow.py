@@ -100,13 +100,18 @@ class AutomationFlow(Document):
 	def validate_action_params(self, action, row, targets):
 		"""An action reports a bad param by raising, which reaches the user as a bare 500;
 		rethrowing it names the row and reads like every other save error."""
-		from frappe.automation_engine.actions.base import AutomationParamError
+		from frappe.automation_engine.actions.base import AutomationParamError, is_trusted_author
 
 		params = frappe.parse_json(row.params) if row.params else {}
 		try:
 			action.validate(params, targets.get(row.target))
 		except AutomationParamError as e:
 			frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)))
+		if not is_trusted_author():
+			try:
+				action.check_permission(params, targets.get(row.target))
+			except AutomationParamError as e:
+				frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)), frappe.PermissionError)
 		targets.update(action.output_targets(params, row.output_alias))
 
 	def get_action_targets(self):

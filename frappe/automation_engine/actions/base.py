@@ -184,9 +184,25 @@ class AutomationAction:
 	supported_trigger_types: list | None = None
 	params_schema: ClassVar[list] = []
 	output_schema: ClassVar[dict | None] = None
+	# role permission a non-System Manager author needs on the step's target doctype
+	required_permission: ClassVar[str | None] = None
 
 	def validate(self, params: dict, doctype: str):
 		"""Override to validate params against `doctype`; raise AutomationParamError."""
+
+	def permitted(self, doctype: str | None) -> bool:
+		return not (self.required_permission and doctype) or has_role_permission(
+			doctype, self.required_permission
+		)
+
+	def check_permission(self, params: dict, doctype: str | None):
+		"""Raise AutomationParamError when a non-System Manager author may not save this step."""
+		if self.required_permission and not doctype:
+			raise AutomationParamError(_("Pick a target whose Document Type is known"))
+		if not self.permitted(doctype):
+			raise AutomationParamError(
+				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))
+			)
 
 	def output_doctype(self, params: dict) -> str | None:
 		"""DocType of the reference this action returns, when it is known at save time.
