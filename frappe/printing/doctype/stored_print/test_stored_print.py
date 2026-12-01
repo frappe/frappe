@@ -9,6 +9,7 @@ from pypdf import PdfReader, PdfWriter
 import frappe
 from frappe import _
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.model.document import Document
 from frappe.printing.doctype.stored_print.stored_print import (
 	get_stored_print,
 	print_stored_pdf,
@@ -19,7 +20,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import CallbackManager
 from frappe.utils.print_format import _download_multi_pdf, attach_pdf, download_pdf
 from frappe.utils.print_format_generator import download_pdf as download_builder_pdf
-from frappe.www.printview import validate_print_permission
+from frappe.www.printview import run_before_print, validate_print_permission
 
 DOCTYPE = "Test Stored Print"
 USER = "test@example.com"
@@ -137,6 +138,16 @@ class TestStoredPrint(IntegrationTestCase):
 			"submitted_by": USER,
 		}
 		self.assertEqual(jobs, [expected])
+
+	def test_changes_in_one_transaction_queue_one_job(self):
+		doc = frappe.get_doc({"doctype": DOCTYPE, "some_fieldname": "_Test"}).insert()
+
+		def submit_and_change():
+			doc.submit()
+			doc.update({"some_fieldname": "Changed"}).save()
+
+		jobs = self.get_jobs(submit_and_change)
+		self.assertEqual([job["stored_print"] for job in jobs], [self.get_stored_print(doc).name])
 
 	def test_unflagged_format_is_not_queued(self):
 		self.edit_format(store_pdf_on_submit=0)
@@ -400,6 +411,20 @@ class TestStoredPrint(IntegrationTestCase):
 		):
 			self.assertIsNone(self.print(doc))
 
+	def test_file_that_is_not_downloadable_renders(self):
+		doc = self.submit_and_store()
+		with patch("frappe.core.doctype.file.file.File.is_downloadable", return_value=False):
+			self.assertIsNone(self.print(doc))
+
+	def test_guest_renders(self):
+		doc = self.submit_and_store()
+		with (
+			patch("frappe.printing.doctype.stored_print.stored_print.validate_print_permission"),
+			patch("frappe.core.doctype.file.file.File.is_downloadable", return_value=True),
+			self.set_user("Guest"),
+		):
+			self.assertIsNone(self.print(doc))
+
 	def test_user_without_print_permission_is_refused(self):
 		doc = self.submit_and_store()
 		with self.set_user("Guest"):
@@ -448,6 +473,16 @@ class TestStoredPrint(IntegrationTestCase):
 		jobs = self.get_jobs(doc.save)
 		self.assertIsNone(self.print(doc))
 		self.assertEqual(len(jobs), 1)
+
+	def test_row_saved_on_its_own_stores_again(self):
+		doc = self.submit_and_store(rows=[{"role": "System Manager"}])
+		row = doc.rows[0]
+		row.flags.ignore_validate_update_after_submit = True
+		for change in ({"role": "All"}, {"idx": 2}):
+			stored_print = self.get_stored_print(doc).name
+			with self.subTest(change):
+				row.update(change).save()
+				self.assertNotEqual(self.get_stored_print(doc).name, stored_print)
 
 	def test_update_without_a_change_keeps_the_stored_pdf(self):
 		doc = self.submit_and_store()
@@ -528,6 +563,20 @@ class TestStoredPrint(IntegrationTestCase):
 		with self.patch_hooks({"on_print_pdf": [hook]}):
 			self.print(doc)
 		self.assertEqual(printed, [((DOCTYPE, doc.name),)])
+
+	def test_before_print_may_refuse_the_stored_pdf(self):
+		doc = self.submit_and_store()
+		with patch.object(Document, "before_print", create=True, side_effect=frappe.ValidationError):
+			self.assertRaises(frappe.ValidationError, self.print, doc)
+
+	def test_before_print_may_save_the_document(self):
+		def save(print_settings):
+			frappe.get_doc(DOCTYPE, doc.name).update({"some_fieldname": "Printed"}).save()
+
+		doc = self.submit_and_store()
+		with patch.object(Document, "before_print", create=True, side_effect=save):
+			run_before_print(doc, frappe._dict())
+		self.assertTrue(self.get_stored_print(doc).file)
 
 	def test_print_hook_may_change_another_document(self):
 		doc, other = self.submit_and_store(), self.submit_and_store()
