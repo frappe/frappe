@@ -221,4 +221,4 @@ function resolveProperty(
 	return { type: type as string, inputType, options }
 }
 
-export { getComponentProps, componentFolders }
+export { getComponentProps }
