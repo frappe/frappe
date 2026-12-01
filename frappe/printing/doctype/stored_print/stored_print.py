@@ -54,15 +54,17 @@ class StoredPrint(Document):
 
 def store_on_submit(doc: Document, method: str | None = None):
 	if not is_bulk_load():
-		insert_stored_prints(doc)
+		insert_stored_prints(doc.doctype, doc.name)
 
 
 def store_on_update_after_submit(doc: Document, method: str | None = None):
+	# a row saved on its own changes its document
+	doctype, name = (doc.parenttype, doc.parent) if doc.meta.istable else (doc.doctype, doc.name)
 	# what a print hook saves is not a new version to store
-	if (doc.doctype, cstr(doc.name)) in (frappe.flags.printed_documents or ()):
+	if (doctype, cstr(name)) in (frappe.flags.printed_documents or ()):
 		return
-	if get_formats_to_store(doc.doctype) and has_changed(doc):
-		insert_stored_prints(doc)
+	if get_formats_to_store(doctype) and has_changed(doc):
+		insert_stored_prints(doctype, name)
 
 
 def delete_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = False):
@@ -100,6 +102,8 @@ def has_changed(doc: Document) -> bool:
 	if not before or get_diff(before, doc):
 		return True
 	# get_diff does not see rows that only changed places
+	if doc.meta.istable:
+		return before.idx != doc.idx
 	return [(row.name, row.idx) for row in before.get_all_children()] != [
 		(row.name, row.idx) for row in doc.get_all_children()
 	]
@@ -121,15 +125,15 @@ def get_formats_to_store(doctype: str) -> list[str]:
 	return [row.name for row in formats]
 
 
-def insert_stored_prints(doc: Document):
+def insert_stored_prints(doctype: str, name: str | int):
 	"""A row per format, without a file until its job has printed. Only the newest row of a
 	document and format counts, so this also ends the PDF stored before."""
-	for print_format in get_formats_to_store(doc.doctype):
-		previous = get_stored_print(doc.doctype, doc.name, print_format)
+	for print_format in get_formats_to_store(doctype):
+		previous = get_stored_print(doctype, name, print_format)
 		stored_print = frappe.get_doc(
 			{
 				"doctype": "Stored Print",
-				**get_reference(doc.doctype, doc.name),
+				**get_reference(doctype, name),
 				"print_format": print_format,
 				"idx": previous.idx + 1 if previous else 1,
 				# None would become the user's default on insert
@@ -141,9 +145,7 @@ def insert_stored_prints(doc: Document):
 		if is_bulk_load() or frappe.get_cached_value("Print Format", print_format, "disabled"):
 			continue
 		frappe.db.after_commit.add(
-			partial(
-				enqueue_store, stored_print.name, doc.doctype, doc.name, print_format, frappe.session.user
-			)
+			partial(enqueue_store, stored_print.name, doctype, name, print_format, frappe.session.user)
 		)
 
 
