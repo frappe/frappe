@@ -104,31 +104,20 @@ describe("live tag rows", () => {
     return { resource, refresh, send };
   }
 
-  it("take a colour the feed already knows", () => {
-    const t = tagTicket([
-      { type: "tag_log", key: "tag_log:1", data: { tag: "VIP", color: "Red" } } as Activity,
-    ]);
+  it("add a removed tag row without a refetch", () => {
+    const t = tagTicket([]);
     t.send("2", "VIP", "Tag Removed");
-    expect(t.resource.data[1]).toMatchObject({
+    expect(t.resource.data[0]).toMatchObject({
       type: "tag_log",
       key: "tag_log:2",
-      data: { action: "removed", tag: "VIP", color: "Red" },
+      data: { action: "removed", tag: "VIP" },
     });
     expect(t.refresh).not.toHaveBeenCalled();
   });
 
   it("decode a sanitized tag name", () => {
-    const t = tagTicket([
-      { type: "tag_log", key: "tag_log:1", data: { tag: "R&D", color: "Blue" } } as Activity,
-    ]);
-    t.send("2", "R&amp;D");
-    expect(t.resource.data[1]).toMatchObject({ data: { tag: "R&D", color: "Blue" } });
-  });
-
-  it("refetch when the colour is unknown", () => {
     const t = tagTicket([]);
-    t.send("1", "New");
-    expect(t.resource.data[0]).toMatchObject({ key: "tag_log:1", data: { tag: "New" } });
-    expect(t.refresh).toHaveBeenCalled();
+    t.send("2", "R&amp;D");
+    expect(t.resource.data[0]).toMatchObject({ data: { action: "added", tag: "R&D" } });
   });
 });

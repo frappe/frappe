@@ -34,8 +34,11 @@ export type {
 =======
   TagLogActivity,
   TagLogItemProps,
+<<<<<<< HEAD
   TagLogTag,
 >>>>>>> c714a3a (feat(timeline): show tag added and removed rows)
+=======
+>>>>>>> f2ce3b5 (fix(timeline): show tag rows as plain text and fold adds and removes)
   UserInfo,
   VersionActivity,
   VersionChange,

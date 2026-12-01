@@ -57,8 +57,8 @@ export function groupActivities(activities: Activity[]): Activity[] {
   return _activities;
 }
 
-// Fold consecutive same-author, same-action tag rows ≤15m apart into one row whose
-// `tags` lists every chip; the key stays the first row's so Vue reuses the item.
+// Fold consecutive same-author tag rows ≤15m apart into one row with `added` / `removed`
+// name lists; the key stays the first row's so Vue reuses the item.
 export function groupTagActivities(activities: Activity[]): Activity[] {
   const out: Activity[] = [];
   let run: TagLogActivity[] = [];
@@ -74,10 +74,8 @@ export function groupTagActivities(activities: Activity[]): Activity[] {
               key: first.key,
               data: {
                 ...first.data,
-                tags: run.map(({ data }) => ({
-                  tag: data.tag,
-                  color: data.color ?? null,
-                })),
+                added: tagNames(run, "added"),
+                removed: tagNames(run, "removed"),
               },
             }
       );
@@ -90,19 +88,43 @@ export function groupTagActivities(activities: Activity[]): Activity[] {
       out.push(a);
       continue;
     }
-    if (
-      last &&
-      !(
-        last.author?.email === a.author?.email &&
-        last.data.action === a.data.action &&
-        withinGap(last, a)
-      )
-    )
+    if (last && !(last.author?.email === a.author?.email && withinGap(last, a)))
       flush();
     run.push(a);
   }
   flush();
   return out;
+}
+
+function tagNames(run: TagLogActivity[], action: "added" | "removed") {
+  const names = run
+    .filter((a) => a.data.action === action)
+    .map((a) => a.data.tag);
+  return [...new Set(names)];
+}
+
+// "added tags A, B & removed tag C" as phrases; the first row's action leads
+export function tagPhrases({
+  action,
+  tag,
+  added,
+  removed,
+}: TagLogActivity["data"]) {
+  const names = {
+    added: added ?? (action === "added" ? [tag] : []),
+    removed: removed ?? (action === "removed" ? [tag] : []),
+  };
+  const order =
+    action === "removed"
+      ? (["removed", "added"] as const)
+      : (["added", "removed"] as const);
+  return order
+    .filter((a) => names[a].length)
+    .map((a) => ({
+      action: a,
+      names: names[a],
+      verb: `${a} ${names[a].length > 1 ? "tags" : "tag"}`,
+    }));
 }
 
 // Fold consecutive same-author version rows ≤15m apart; any other row splits the run.

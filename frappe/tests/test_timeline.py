@@ -120,10 +120,6 @@ class TestControllerActivities(IntegrationTestCase):
 class TestTagLogActivities(IntegrationTestCase):
 	def test_tag_comments_become_tag_log_rows(self):
 		todo = frappe.get_doc(doctype="ToDo", description="tag timeline test").insert()
-		frappe.get_doc(doctype="Tag", name="_Test Timeline Tag", color="Blue").insert(
-			ignore_if_duplicate=True
-		)
-		frappe.get_doc(doctype="Tag", name="_Test R&D", color="Green").insert(ignore_if_duplicate=True)
 		todo.add_comment("Tag", "_Test Timeline Tag")
 		todo.add_comment("Tag Removed", "_Test Deleted Tag")
 		todo.add_comment("Tag", "_Test R&D")
@@ -131,11 +127,11 @@ class TestTagLogActivities(IntegrationTestCase):
 		rows = get_activity_timeline("ToDo", todo.name, ["tag_log"])["activities"]
 
 		self.assertCountEqual(
-			[(r["data"]["action"], r["data"]["tag"], r["data"]["color"]) for r in rows],
+			[(r["data"]["action"], r["data"]["tag"]) for r in rows],
 			[
-				("added", "_Test Timeline Tag", "Blue"),
-				("removed", "_Test Deleted Tag", None),
-				("added", "_Test R&D", "Green"),
+				("added", "_Test Timeline Tag"),
+				("removed", "_Test Deleted Tag"),
+				("added", "_Test R&D"),
 			],
 		)
 		self.assertTrue(all(r["key"] == f"tag_log:{r['data']['name']}" for r in rows))

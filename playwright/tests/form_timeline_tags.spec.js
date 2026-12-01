@@ -10,7 +10,10 @@ for (const [label, viewport] of [
 	test.describe(`Form timeline tags (${label})`, () => {
 		test.use({ viewport });
 
-		test("shows added and removed tags with their colour, live", async ({ page, api }) => {
+		test("shows added and removed tags as plain text in one row, live", async ({
+			page,
+			api,
+		}) => {
 			const suffix = `${label}-${Date.now()}`;
 			const red = `Red ${suffix}`;
 			const plain = `Plain ${suffix}`;
@@ -25,9 +28,7 @@ for (const [label, viewport] of [
 			await page.goto(`/desk/todo/${todo.name}`);
 			const feed = page.locator(timeline);
 			await expect(feed).toContainText(`added tag ${red}`);
-			await expect(
-				feed.locator(".timeline-content", { hasText: red }).locator(".indicator.red")
-			).toBeVisible();
+			await expect(feed.locator(".timeline-content .indicator")).toHaveCount(0);
 
 			const tag_comments = async () =>
 				(
@@ -58,11 +59,11 @@ for (const [label, viewport] of [
 				docs.forEach((doc) => listener({ doc, key: "tag_logs", action: "add" }));
 			}, added);
 
-			await expect(feed).toContainText(`removed tag ${red}`, { timeout: 30000 });
-			// a new tag gets Gray, so its colour arrives with the follow-up fetch
-			await expect(
-				feed.locator(".timeline-content", { hasText: plain }).locator(".indicator.gray")
-			).toBeVisible();
+			// all three changes are by one user within minutes, so they fold into one row
+			await expect(feed).toContainText(`added tags ${red}, ${plain} & removed tag ${red}`, {
+				timeout: 30000,
+			});
+			await expect(feed.locator(".timeline-content", { hasText: red })).toHaveCount(1);
 		});
 	});
 }
