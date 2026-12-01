@@ -11,6 +11,7 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	has_role_permission,
 	render_context,
 	render_template,
 	render_value,
@@ -49,6 +50,7 @@ def _as_list(value) -> list:
 
 class SetFieldValue(AutomationAction):
 	action_type = "SetFieldValue"
+	required_permission = "write"
 	label = "Set Field Value"
 	description = "Set value of document fields."
 	params_schema: ClassVar[list] = [
@@ -117,6 +119,13 @@ class CreateDocument(AutomationAction):
 		if not frappe.db.exists("DocType", params.get("doctype")):
 			raise AutomationParamError(_("Unknown DocType"), fieldname="doctype")
 
+	def check_permission(self, params, doctype):
+		target = params.get("doctype")
+		if target and not has_role_permission(target, "create"):
+			raise AutomationParamError(
+				_("You do not have create permission on {0}").format(_(target)), fieldname="doctype"
+			)
+
 	def output_doctype(self, params):
 		return params.get("doctype")
 
@@ -136,6 +145,7 @@ class CreateDocument(AutomationAction):
 
 class IncrementFieldValue(AutomationAction):
 	action_type = "IncrementFieldValue"
+	required_permission = "write"
 	label = "Increment Field Value"
 	description = "Add a number to a field on the target document."
 	params_schema: ClassVar[list] = [
@@ -475,6 +485,9 @@ class RunScript(AutomationAction):
 			self.validate_linked_script(name)
 		else:
 			self.validate_own_script(script)
+
+	def permitted(self, doctype):
+		return has_role_permission("Server Script", "read")
 
 	def validate_linked_script(self, name):
 		"""Wiring a script up is not authoring one: anyone who may read it may point a flow at it."""

@@ -33,9 +33,23 @@ def render_template(template, values):
 	"""Render a flow's template. The `frappe` helpers in templates skip permission checks, so a
 	flow last saved by someone without System Manager renders with document data only."""
 	rule = (values.get("context") or {}).get("rule")
-	if not rule or "System Manager" in frappe.get_roles(rule.modified_by):
+	if not rule or is_trusted_author(rule.modified_by):
 		return frappe.render_template(template, values)  # nosemgrep
 	return _render_data_only(template, values)
+
+
+def is_trusted_author(user: str | None = None) -> bool:
+	"""A System Manager's flow may use every action and template helper; anyone else's is held
+	to their own role permissions."""
+	return "System Manager" in frappe.get_roles(user)
+
+
+def has_role_permission(doctype: str, ptype: str) -> bool:
+	"""Role permission only: a document shared with the user must not count for the doctype."""
+	from frappe.permissions import get_role_permissions
+
+	perms = get_role_permissions(frappe.get_meta(doctype))
+	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
 
 
 def _render_data_only(template, values):
@@ -98,9 +112,23 @@ class AutomationAction:
 	supported_trigger_types: list | None = None
 	params_schema: ClassVar[list] = []
 	output_schema: ClassVar[dict | None] = None
+	# role permission a non-System Manager author needs on the step's target doctype
+	required_permission: ClassVar[str | None] = None
 
 	def validate(self, params: dict, doctype: str):
 		"""Override to validate params against `doctype`; raise AutomationParamError."""
+
+	def permitted(self, doctype: str | None) -> bool:
+		return not (self.required_permission and doctype) or has_role_permission(
+			doctype, self.required_permission
+		)
+
+	def check_permission(self, params: dict, doctype: str | None):
+		"""Raise AutomationParamError when a non-System Manager author may not save this step."""
+		if not self.permitted(doctype):
+			raise AutomationParamError(
+				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))
+			)
 
 	def output_doctype(self, params: dict) -> str | None:
 		"""DocType of the reference this action returns, when it is known at save time.

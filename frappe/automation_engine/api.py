@@ -6,7 +6,12 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.automation_engine.actions.base import AutomationParamError, get_action, get_action_registry
+from frappe.automation_engine.actions.base import (
+	AutomationParamError,
+	get_action,
+	get_action_registry,
+	is_trusted_author,
+)
 from frappe.automation_engine.dispatch import kick_drainer, queue_trigger
 from frappe.automation_engine.events import registered_events
 from frappe.automation_engine.queue import QUEUE
@@ -38,6 +43,7 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 	_check_config_permission()
 	if doctype:
 		frappe.has_permission(doctype, throw=True)
+	trusted = is_trusted_author()
 	return {
 		"triggers": TRIGGER_TYPES,
 		# Every event, for a Wait step; only those about this DocType, for a trigger.
@@ -46,9 +52,25 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 		"fields": _doc_fields(doctype) if doctype else [],
 		"relationships": get_relationship_definitions(doctype),
 		"actions": [
-			a.as_dict() for a in get_action_registry().values() if _applies(a, doctype, trigger_type)
+			a.as_dict()
+			for a in get_action_registry().values()
+			if _applies(a, doctype, trigger_type) and (trusted or a.permitted(doctype))
 		],
 	}
+
+
+@frappe.whitelist()
+def get_permitted_doctypes(ptype: str = "read", search_text: str | None = None) -> list[str]:
+	"""Non-child DocTypes the user's roles grant `ptype` on, for a builder's DocType pickers."""
+	from frappe.permissions import get_valid_perms
+
+	_check_config_permission()
+	filters = [["istable", "=", 0]]
+	if search_text:
+		filters.append(["name", "like", f"%{search_text}%"])
+	if not is_trusted_author():
+		filters.append(["name", "in", list({p.parent for p in get_valid_perms() if p.get(ptype)})])
+	return frappe.get_all("DocType", filters=filters, pluck="name", order_by="name", limit=20)
 
 
 @frappe.whitelist()
