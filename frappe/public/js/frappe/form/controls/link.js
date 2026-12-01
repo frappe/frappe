@@ -500,7 +500,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			args.filters = filters_str;
 		}
 		frappe.call({
-			type: use_get ? "GET" : "POST",
+			type: use_get ? "GET" : "QUERY",
 			method: "frappe.desk.search.search_link",
 			no_spinner: true,
 			cache: use_get,
@@ -1004,7 +1004,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					docname: value,
 					fields_to_fetch: columns_to_fetch,
 				},
-				can_cache ? "GET" : "POST",
+				can_cache ? "GET" : "QUERY",
 				{ cache: can_cache }
 			)
 			.then((response) => {
