@@ -46,7 +46,7 @@ class FrappeValueError(ValueError):
 	http_status_code = 417
 
 
-def handle_rpc_call(method: str, doctype: str | None = None):
+def handle_rpc_call(method: str, doctype: str | None = None, *, check_http_method: bool = True):
 	from frappe.modules.utils import load_doctype_module
 
 	if doctype:
@@ -64,7 +64,8 @@ def handle_rpc_call(method: str, doctype: str | None = None):
 	method = resolve_method(method)
 
 	is_whitelisted(method)
-	is_valid_http_method(method)
+	if check_http_method:
+		is_valid_http_method(method)
 
 	return frappe.call(method, **frappe.form_dict)
 

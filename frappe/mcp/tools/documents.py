@@ -77,8 +77,16 @@ def list_documents(
 	order_by: str | None = None,
 	start: int = 0,
 	limit: int = 20,
+	parent_doctype: str | None = None,
 ) -> dict:
-	arguments = {"filters": filters, "fields": fields, "order_by": order_by, "start": start, "limit": limit}
+	arguments = {
+		"filters": filters,
+		"fields": fields,
+		"order_by": order_by,
+		"start": start,
+		"limit": limit,
+		"parent_doctype": parent_doctype,
+	}
 	with form_dict({key: value for key, value in arguments.items() if value is not None}):
 		documents = v2.document_list(doctype)
 		# The REST handler's pagination metadata belongs to its temporary response.

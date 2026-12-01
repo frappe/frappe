@@ -12,13 +12,12 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 import frappe
 from frappe import _
-from frappe.api import discovery
+from frappe.api import discovery, v2
 from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
 from frappe.database.utils import DefaultOrderBy
 from frappe.flow.lib.tool import Pending, Tool, ToolContext, tool
 from frappe.flow.utils.safe_exec import safe_exec
-from frappe.handler import run_server_script
-from frappe.mcp.tools import form_dict
+from frappe.mcp.tools import documents, form_dict
 from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
@@ -249,6 +248,8 @@ def read_records(
 	A single DocType returns its one record, with every field unless `fields` is given.
 	For a child table used by more than one DocType, pass the one you mean as `parent_doctype`.
 	"""
+	if isinstance(fields, str | tuple):  # from execute, which skips the argument check
+		fields = [fields] if isinstance(fields, str) else list(fields)
 	if frappe.get_meta(doctype).issingle:
 		records = _read_single(doctype, filters, fields)
 		return {"total": len(records), "records": records}
@@ -260,17 +261,15 @@ def read_records(
 		else:
 			filters = {**(filters or {}), "parenttype": parent_doctype}
 	query = {"filters": filters, "fields": fields or ["name"], "parent_doctype": parent_doctype}
-	records = frappe.get_list(doctype, **query, limit=limit + 1, order_by=order_by or DefaultOrderBy)
-	total = _count(doctype, query) if len(records) > limit else len(records)
-	return {"total": total, "records": records[:limit]}
+	found = documents.list_documents(doctype, **query, limit=limit, order_by=order_by or DefaultOrderBy)
+	records = found["documents"]
+	total = _count(doctype, query) if found["has_next_page"] else len(records)
+	return {"total": total, "records": records}
 
 
 def _read_single(doctype: str, filters: dict | None, fields: list[str] | None) -> list[dict[str, Any]]:
 	"""A Single's one record as its form shows it to this user, if it matches `filters`."""
-	doc = frappe.get_doc(doctype)
-	doc.check_permission("read")
-	doc.apply_fieldlevel_read_permissions()
-	values = doc.as_dict(no_nulls=True)
+	values = frappe.read_doc(doctype).as_dict(no_nulls=True)
 	if filters and not frappe.utils.evaluate_filters(values, filters):
 		return []
 	return [{f: values.get(f) for f in fields} if fields else values]
@@ -869,7 +868,8 @@ def _apply_action(doctype: str, name: str, action: str, args: dict[str, Any]) ->
 		run_workflow_transition(doc, action)
 		return {"name": doc.name, "action": action}
 	if _resolve_method(doc, action) is not None:
-		return doc.run_method(action, **args)
+		result = doc.run_method(action, **args)
+		return v2.replace_with_masked(result, doc, doc.copy_with_fieldlevel_read_permissions())
 	raise ValueError(f"Unknown action {action!r} for {doctype}")
 
 
@@ -891,17 +891,26 @@ def create(doctype: str, records: list[dict[str, Any]], *, ctx: ToolContext) -> 
 	if not frappe.has_permission(doctype, "create"):
 		raise PermissionError(f"No permission to create {doctype}")
 
+	autoname = (frappe.get_meta(doctype).autoname or "").lower()
 	created: list[str] = []
 	frappe.db.savepoint(_BATCH_SAVEPOINT)
 	for row, values in enumerate(records):
 		try:
-			doc = frappe.new_doc(doctype)
-			doc.update(values or {})
-			doc.insert()
-			created.append(doc.name)
+			created.append(documents.create_document(doctype, _new_record(values, autoname))["name"])
 		except Exception as e:
 			_undo_batch(f"Record {row + 1} of {len(records)}", e, ctx)
 	return {"doctype": doctype, "created": created}
+
+
+def _new_record(values: dict | None, autoname: str) -> dict[str, Any]:
+	"""`values` for `create_document`, keeping a given name only where the DocType asks for one, as an insert does."""
+	values = {k: v for k, v in (values or {}).items() if k not in ("as_dict", "parent_doc", "parentfield")}
+	name = values.pop("name", None)
+	if name and autoname == "prompt":
+		values["__newname"] = name
+	elif name and autoname == "uuid":
+		values["name"] = name
+	return values
 
 
 @tool(
@@ -929,10 +938,9 @@ def update(doctype: str, names: list[str], values: dict[str, Any], *, ctx: ToolC
 			if frappe.get_meta(doctype).istable:
 				doc, row = _parent_and_row(doctype, name)
 				row.update(values or {})
+				doc.save()
 			else:
-				doc = frappe.get_doc(doctype, name)
-				doc.update(values or {})
-			doc.save()
+				documents.update_document(doctype, name, values or {})
 			updated.append(name)
 		except Exception as e:
 			_undo_batch(name, e, ctx)
@@ -965,7 +973,8 @@ def delete(doctype: str, names: list[str], *, ctx: ToolContext) -> dict[str, Any
 				parent.remove(row)
 				parent.save()
 			else:
-				frappe.delete_doc(doctype, name, ignore_missing=False)
+				with form_dict({}):  # v2 sets the reply's HTTP status
+					documents.delete_document(doctype, name)
 			deleted.append(name)
 		except Exception as e:
 			_undo_batch(name, e, ctx)
@@ -1095,19 +1104,11 @@ def call_api(method: str, args: dict[str, Any] | None = None, *, ctx: ToolContex
 
 def _call_api(method: str, args: dict[str, Any] | None = None, *, ctx: ToolContext) -> dict[str, Any]:
 	args = args or {}
-	script = _api_server_script(method)
-	if not script and not is_function_path(method):
+	if not _api_server_script(method) and not is_function_path(method):
 		frappe.throw(_("Pass a whitelisted API's path from find_apis."), title=_("Invalid API"))
 	frappe.db.savepoint(_BATCH_SAVEPOINT)
 	try:
-		if script:
-			call = partial(run_server_script, script)
-		else:
-			fn = frappe.get_attr(frappe.override_whitelisted_method(method))
-			frappe.is_whitelisted(fn)
-			# nosemgrep: frappe-codeinjection-eval
-			call = partial(frappe.call, fn, **args)
-		result = _call_as_request(call, args)
+		result = _call_as_request(partial(v2.handle_rpc_call, method, check_http_method=False), args)
 	except Exception as e:
 		_undo_batch(method, e, ctx)  # by its path, as the model called it
 	if isinstance(result, Document):
