@@ -159,9 +159,9 @@ def update_document_tags(
 		if tag and tag.lower() not in seen:
 			seen.add(tag.lower())
 			tl.append(tag)
-	if tl != list(filter(None, current)):
+	if tl != [tag for tag in current if tag]:
 		# One update for all tags: it still logs one comment per added or removed tag.
-		doc_tags.update(docname, tl, old_tags=set(filter(None, current)))
+		doc_tags.update(docname, tl, old_tags={t for t in current if t})
 		# doc_update lets other open TagPickers reload their chips
 		doc.notify_update()
 	return ",".join(tl)
@@ -191,7 +191,7 @@ class DocTags:
 		tag = self.ensure_tag(tag, app=app, color=color)
 		old = self.get_tags(dn).split(",")
 		if tag not in old:
-			self.update(dn, [*old, tag], old_tags=set(filter(None, old)))
+			self.update(dn, [*old, tag], old_tags={t for t in old if t})
 		return tag
 
 	def ensure_tag(self, tag, app: str | None = None, color: str | None = None) -> str:
@@ -226,7 +226,7 @@ class DocTags:
 	def remove(self, dn, tag):
 		"""Remove a user tag."""
 		tl = self.get_tags(dn).split(",")
-		self.update(dn, [x for x in tl if x.lower() != tag.lower()], old_tags=set(filter(None, tl)))
+		self.update(dn, [x for x in tl if x.lower() != tag.lower()], old_tags={t for t in tl if t})
 
 	def remove_all(self, dn):
 		"""Remove all user tags (call before delete)."""
@@ -241,12 +241,12 @@ class DocTags:
 			tl = unique(filter(lambda x: x, tl))
 			tags = ",".join(tl)
 		if old_tags is None:
-			old_tags = set(filter(None, self.get_tags(dn).split(",")))
+			old_tags = {t for t in self.get_tags(dn).split(",") if t}
 		try:
 			frappe.db.set_value(self.dt, dn, "_user_tags", tags, update_modified=False)
 			doc = frappe.get_lazy_doc(self.dt, dn)
 			update_tags(doc, tags)
-			log_tag_changes(doc, old_tags, set(filter(None, tags.split(","))))
+			log_tag_changes(doc, old_tags, {t for t in tags.split(",") if t})
 		except Exception as e:
 			if frappe.db.is_missing_column(e):
 				if not tags:

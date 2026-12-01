@@ -520,7 +520,7 @@ class FormTimeline extends BaseTimeline {
 			const content = get_user_message(
 				owner,
 				__("You {0}", [text], "Form timeline"),
-				__("{0} {1}", [get_user_link(owner), text], "Form timeline")
+				`${get_user_link(owner)} ${text}`
 			);
 			return { icon: "tag", icon_size: "sm", creation, content };
 		});
