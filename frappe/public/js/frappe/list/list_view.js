@@ -1245,13 +1245,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// after every render, not only a scroll load: a first page or a filtered page that
 		// fits on screen leaves the list end in view, and nothing else would report it
 		if (this.load_on_scroll) this.observe_list_end();
-		if (this.tags_shown) this.paint_tag_colors();
+		this.paint_tag_colors();
 	}
 
 	// The rows do not wait for the colours: pills show the hashed colour, then the stored one.
 	paint_tag_colors() {
+		const $pills = this.$result.find(".tag-pill");
+		if (!$pills.length) return;
 		frappe.tags.load_colors().then(() => {
-			this.$result.find(".tag-pill").each((_, pill) => {
+			$pills.each((_, pill) => {
 				const style = frappe.tags.color_style(pill.title);
 				if (style) pill.setAttribute("style", style);
 			});

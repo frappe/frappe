@@ -128,6 +128,15 @@ class TestAppTags(IntegrationTestCase):
 		self.assertEqual(add_tag("case red", "ToDo", self.todo.name), "Case Red")
 		self.assertEqual(self.todo.get_tags(), ["Case Red"])
 
+	def test_desk_add_tag_keeps_a_tag_held_in_another_case(self, _):
+		frappe.get_doc({"doctype": "Tag", "name": "Urgent", "color": "Red"}).insert()
+		frappe.db.set_value("ToDo", self.todo.name, "_user_tags", "urgent", update_modified=False)
+		add_tag("urgent", "ToDo", self.todo.name)
+		self.assertEqual(self.todo.get_tags(), ["urgent"])
+		self.assertFalse(
+			frappe.db.exists("Comment", {"reference_name": self.todo.name, "comment_type": "Tag"})
+		)
+
 	def test_get_tags_for_app(self, _):
 		update_document_tags(
 			"ToDo",

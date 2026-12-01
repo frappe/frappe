@@ -191,7 +191,7 @@ class DocTags:
 		A new Tag gets `color`, else the colour Desk hashes from its name."""
 		tag = self.ensure_tag(tag, app=app, color=color or desk_tag_color(tag))
 		old = self.get_tags(dn).split(",")
-		if tag not in old:
+		if tag.lower() not in {t.lower() for t in old}:
 			self.update(dn, [*old, tag], old_tags={t for t in old if t})
 		return tag
 
