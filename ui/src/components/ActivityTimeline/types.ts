@@ -92,19 +92,16 @@ export type AttachmentLogActivity = BaseActivity<
   }
 >;
 
-export interface TagLogTag {
-  tag: string;
-  /** Tag colour name (e.g. "Blue"); absent when the Tag was deleted, drawn gray */
-  color?: string | null;
-}
-
 export type TagLogActivity = BaseActivity<
   "tag_log",
-  TagLogTag & {
+  {
     name: string;
+    /** of the first row when folded; that phrase comes first */
     action: "added" | "removed";
-    /** set when consecutive same-author, same-action rows fold into one */
-    tags?: TagLogTag[];
+    tag: string;
+    /** set when consecutive same-author rows fold: the tag names per action */
+    added?: string[];
+    removed?: string[];
   }
 >;
 

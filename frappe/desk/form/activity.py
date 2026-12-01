@@ -292,19 +292,6 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 	for c in comment_log_data.attachment_logs:
 		out.append(attachment_log_activity(c, get_author_info(c.owner, user_info)))
 
-	# Comment content is sanitized on insert, so "R&D" is stored as "R&amp;D"
-	for c in comment_log_data.tag_logs:
-		c.content = unescape_html(c.content)
-	tag_colors = dict(
-		frappe.get_all(
-			"Tag",
-			filters={"name": ("in", list({c.content for c in comment_log_data.tag_logs}))},
-			fields=["name", "color"],
-			as_list=True,
-		)
-		if comment_log_data.tag_logs
-		else []
-	)
 	for c in comment_log_data.tag_logs:
 		out.append(
 			{
@@ -315,9 +302,8 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 				"data": {
 					"name": c.name,
 					"action": "removed" if c.comment_type == "Tag Removed" else "added",
-					"tag": c.content,
-					# a deleted Tag has no colour; clients draw it gray
-					"color": tag_colors.get(c.content),
+					# Comment content is sanitized on insert, so "R&D" is stored as "R&amp;D"
+					"tag": unescape_html(c.content),
 				},
 			}
 		)

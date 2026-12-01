@@ -5,33 +5,26 @@
 	>
 		<span class="min-w-0 break-words text-ink-gray-5">
 			<span class="text-ink-gray-8">{{ activity.author?.fullname }}</span>
-			{{ verb }}
-			<Tag
-				v-for="t in tags"
-				:key="t.tag"
-				:label="t.tag"
-				:color="t.color"
-				class="me-1 align-middle"
-				data-slot="tag"
-			/>
+			<template v-for="(phrase, i) in phrases" :key="phrase.action">
+				<!-- the compiler drops the space after the names, so it lives in the string -->
+				{{ i ? " & " : " " }}{{ phrase.verb }}
+				<template v-for="(name, j) in phrase.names" :key="name"
+					>{{ j ? ", " : ""
+					}}<span class="text-ink-gray-8" data-slot="tag">{{ name }}</span></template
+				>
+			</template>
 		</span>
-		<!-- Wraps under the chips on a narrow screen instead of squeezing them -->
 		<TimeAgo :timestamp="activity.timestamp" class="ms-auto shrink-0 text-sm" />
 	</div>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { Tag } from "../Tag";
+import { tagPhrases } from "./grouping";
 import TimeAgo from "./TimeAgo.vue";
 import type { TagLogItemProps } from "./types";
 
 const props = defineProps<TagLogItemProps>();
 
-const tags = computed(() => props.activity.data.tags ?? [props.activity.data]);
-
-const verb = computed(() => {
-	const plural = tags.value.length > 1 ? "tags" : "tag";
-	return props.activity.data.action === "removed" ? `removed ${plural}` : `added ${plural}`;
-});
+const phrases = computed(() => tagPhrases(props.activity.data));
 </script>

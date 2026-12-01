@@ -126,7 +126,7 @@ the `#item-{type}` / `#icon-{type}` slot names.
 | `comment`        | `CommentItem` | `content`, `attachments`                              |
 | `log`            | `LogItem`     | `subtype` (like / assigned / workflow / …), `text`    |
 | `attachment_log` | `LogItem`     | `action` (added / removed), `fileName`, `fileUrl`     |
-| `tag_log`        | `TagLogItem`  | `action` (added / removed), `tag`, `color`, `tags`    |
+| `tag_log`        | `TagLogItem`  | `action` (added / removed), `tag`, `added`, `removed` |
 | `version`        | `VersionItem` | folded field changes (`prefix`, `from`→`to`, `group`) |
 
 Every activity also carries `key` (v-for key + scroll anchor, prefixed by type, e.g.
@@ -193,9 +193,8 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
-`TagLogItem` draws "Jane added tag <chip>" from a `tag_log` row. The chip dot takes the
-Tag's `color`; a deleted Tag has no colour and draws gray. Live rows carry no colour, so
-the feed reuses one it already holds for that tag, else it refetches.
+`TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
+(the `Tag` component shows colours).
 
 `LogItem` / `TagLogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
 `#item-{type}` if you need to change them.
@@ -397,10 +396,10 @@ assignee (+1 assigned, −1 removed): anyone who nets to zero (assigned then una
 within the run) is **dropped**, and named survivors **merge into one comma-joined row per
 direction** (assigned / removed).
 
-**Tag folding** — consecutive `tag_log` rows by the same author with the same action, ≤15
-min apart, fold into one row whose `data.tags` lists every chip ("added tags Urgent VIP").
-A different action, author or any row in between splits the run. Override the row with
-`#item-tag_log`; it receives the folded row.
+**Tag folding** — consecutive `tag_log` rows by the same author, ≤15 min apart, fold into
+one row whose `data.added` / `data.removed` list the tag names ("added tags Urgent, VIP &
+removed tag Billing"). A different author or any row in between splits the run. Override
+the row with `#item-tag_log`; it receives the folded row.
 
 | input                                      | output                                                |
 | ------------------------------------------ | ----------------------------------------------------- |

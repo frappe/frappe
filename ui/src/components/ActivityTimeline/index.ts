@@ -27,7 +27,6 @@ export type {
   PendingActivity,
   TagLogActivity,
   TagLogItemProps,
-  TagLogTag,
   UserInfo,
   VersionActivity,
   VersionChange,

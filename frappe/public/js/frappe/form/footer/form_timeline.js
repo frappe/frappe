@@ -460,38 +460,54 @@ class FormTimeline extends BaseTimeline {
 	}
 
 	get_tag_timeline_contents() {
-		const tag_logs = this.doc_info.tag_logs || [];
-		// the shared colour cache, as the sidebar chips use; redraw once it first loads
-		if (tag_logs.length && !this.tag_colors_requested) {
-			this.tag_colors_requested = true;
-			frappe.tags.load_colors().then(() => this.refresh());
+		// One row per run of a user's tag changes ≤15 min apart, as @framework/ui folds them
+		const logs = [...(this.doc_info.tag_logs || [])].sort((a, b) =>
+			a.creation.localeCompare(b.creation)
+		);
+		const runs = [];
+		for (const log of logs) {
+			const run = runs[runs.length - 1];
+			const time = frappe.datetime.str_to_obj(log.creation).getTime();
+			if (run && run.owner === log.owner && time - run.last <= 15 * 60 * 1000) {
+				run.logs.push(log);
+				run.last = time;
+			} else {
+				runs.push({ owner: log.owner, creation: log.creation, last: time, logs: [log] });
+			}
 		}
 
-		return tag_logs.map((tag_log) => {
-			const user_link = get_user_link(tag_log.owner);
-			// Comment content is stored sanitized ("R&amp;D"); the badge escapes it again
-			const name = frappe.utils.unescape_html(tag_log.content);
-			// max-width lets a long name truncate inside the row instead of overflowing it
-			const style = `${frappe.tags.color_style(name)} max-width: 100%;`;
-			const tag = frappe.ui.badge.html({
-				label: name,
-				title: name,
-				css_class: "align-middle",
-				attrs: { style },
-			});
-			const content =
-				tag_log.comment_type === "Tag Removed"
-					? get_user_message(
-							tag_log.owner,
-							__("You removed tag {0}", [tag], "Form timeline"),
-							__("{0} removed tag {1}", [user_link, tag], "Form timeline")
-					  )
-					: get_user_message(
-							tag_log.owner,
-							__("You added tag {0}", [tag], "Form timeline"),
-							__("{0} added tag {1}", [user_link, tag], "Form timeline")
-					  );
-			return { icon: "tag", icon_size: "sm", creation: tag_log.creation, content };
+		return runs.map(({ owner, creation, logs }) => {
+			const names = { added: [], removed: [] };
+			for (const log of logs) {
+				const list = names[log.comment_type === "Tag Removed" ? "removed" : "added"];
+				// content is stored sanitized ("R&amp;D"), not fully escaped
+				const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
+				const name = `<span class="text-color">${tag}</span>`;
+				if (!list.includes(name)) list.push(name);
+			}
+			const added = names.added.join(", ");
+			const removed = names.removed.join(", ");
+			const phrases = {
+				added:
+					names.added.length > 1
+						? __("added tags {0}", [added], "Form timeline")
+						: __("added tag {0}", [added], "Form timeline"),
+				removed:
+					names.removed.length > 1
+						? __("removed tags {0}", [removed], "Form timeline")
+						: __("removed tag {0}", [removed], "Form timeline"),
+			};
+			const first = logs[0].comment_type === "Tag Removed" ? "removed" : "added";
+			const text = [first, first === "added" ? "removed" : "added"]
+				.filter((action) => names[action].length)
+				.map((action) => phrases[action])
+				.join(" & ");
+			const content = get_user_message(
+				owner,
+				__("You {0}", [text], "Form timeline"),
+				__("{0} {1}", [get_user_link(owner), text], "Form timeline")
+			);
+			return { icon: "tag", icon_size: "sm", creation, content };
 		});
 	}
 

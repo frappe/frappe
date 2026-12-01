@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupActivities } from "../grouping";
+import { groupActivities, tagPhrases } from "../grouping";
 import type { Activity, TagLogActivity, VersionActivity } from "../types";
 
 const at = (min: number) => `2026-01-01 10:${String(min).padStart(2, "0")}:00`;
@@ -83,27 +83,29 @@ const tagLog = (
     key,
     timestamp: at(min),
     author: by,
-    data: { name: key, action, tag, color: "Blue" },
+    data: { name: key, action, tag },
   } as TagLogActivity);
 
 describe("groupTagActivities", () => {
-  it("folds same-author, same-action rows into one row with every tag", () => {
-    const out = groupActivities([tagLog("t1", 0, "Urgent"), tagLog("t2", 0, "VIP")]);
+  it("folds same-author adds and removes into one row with the names per action", () => {
+    const out = groupActivities([
+      tagLog("t1", 0, "Urgent"),
+      tagLog("t2", 0, "VIP"),
+      tagLog("t3", 1, "Billing", "removed"),
+      tagLog("t4", 2, "Urgent"),
+    ]);
     expect(out).toHaveLength(1);
     expect(out[0].key).toBe("t1");
-    expect((out[0] as TagLogActivity).data.tags?.map((t) => t.tag)).toEqual([
-      "Urgent",
-      "VIP",
-    ]);
+    expect((out[0] as TagLogActivity).data).toMatchObject({
+      action: "added",
+      added: ["Urgent", "VIP"],
+      removed: ["Billing"],
+    });
   });
 
-  it("splits on a different action, author, gap or row in between", () => {
+  it("splits on a different author, gap or row in between", () => {
     const other = { email: "b@x", fullname: "B" };
     const keys = (rows: Activity[]) => groupActivities(rows).map((a) => a.key);
-    expect(keys([tagLog("t1", 0, "A"), tagLog("t2", 0, "B", "removed")])).toEqual([
-      "t1",
-      "t2",
-    ]);
     expect(keys([tagLog("t1", 0, "A"), tagLog("t2", 0, "B", "added", other)])).toEqual([
       "t1",
       "t2",
@@ -116,8 +118,29 @@ describe("groupTagActivities", () => {
     ]);
   });
 
-  it("leaves a single row without a tags list", () => {
+  it("leaves a single row without name lists", () => {
     const out = groupActivities([tagLog("t1", 0, "A")]);
-    expect((out[0] as TagLogActivity).data.tags).toBeUndefined();
+    expect((out[0] as TagLogActivity).data.added).toBeUndefined();
+  });
+});
+
+describe("tagPhrases", () => {
+  const text = (data: Partial<TagLogActivity["data"]>) =>
+    tagPhrases({ name: "1", action: "added", tag: "A", ...data })
+      .map((p) => `${p.verb} ${p.names.join(", ")}`)
+      .join(" & ");
+
+  it("uses the singular for one tag", () => {
+    expect(text({})).toBe("added tag A");
+    expect(text({ action: "removed", tag: "Bad UX" })).toBe("removed tag Bad UX");
+  });
+
+  it("puts the first row's action first in a folded row", () => {
+    expect(
+      text({ added: ["docs missing", "Audit Needed", "duplicate"], removed: ["Bad UX"] })
+    ).toBe("added tags docs missing, Audit Needed, duplicate & removed tag Bad UX");
+    expect(text({ action: "removed", added: ["A"], removed: ["B", "C"] })).toBe(
+      "removed tags B, C & added tag A"
+    );
   });
 });
