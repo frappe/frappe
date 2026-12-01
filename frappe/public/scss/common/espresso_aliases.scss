@@ -8,8 +8,7 @@
 .btn-success,
 .btn-info,
 .btn-warning,
-.btn-danger,
-.btn-secondary-dark {
+.btn-danger {
 	@extend [data-variant="solid"];
 }
 
