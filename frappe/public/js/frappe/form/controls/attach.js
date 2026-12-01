@@ -108,7 +108,6 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			options.fieldname = this.df.fieldname;
 			options.field_doctype = this.doctype;
 			options.keep_grid_form_open = true;
-			options.sheet = this.frm.page.sidebar_sheet;
 			options.make_attachments_public = this.df.make_attachment_public
 				? 1
 				: this.frm.meta.make_attachments_public;
