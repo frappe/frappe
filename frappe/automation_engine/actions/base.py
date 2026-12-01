@@ -91,7 +91,8 @@ def has_role_permission(doctype: str, ptype: str) -> bool:
 	"""Role permission only: a document shared with the user must not count for the doctype."""
 	from frappe.permissions import get_role_permissions
 
-	perms = get_role_permissions(frappe.get_meta(doctype))
+	# as the owner, so a permission granted only "if owner" counts
+	perms = get_role_permissions(frappe.get_meta(doctype), is_owner=True)
 	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
 
 
