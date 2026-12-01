@@ -13,6 +13,7 @@ from frappe.desk.doctype.custom_sidebar.address import (
 )
 from frappe.desk.doctype.custom_sidebar.arrangement import (
 	as_sent,
+	is_section,
 	reduce_arrangement,
 	resolve_for_viewer,
 	resolve_rows,
@@ -467,7 +468,12 @@ def get_sidebar_layer(layer: str = "user", sidebar: str | None = None, module: s
 	site's: a save sends them back, and is refused when either layer was saved in between.
 	"""
 	address = SidebarAddress.of(sidebar, module)
-	user = layer_user(address, layer)
+	return layer_state(address, layer_user(address, layer))
+
+
+def layer_state(address: SidebarAddress, user: str | None) -> dict:
+	"""What an editor of one layer opens on (`get_sidebar_layer`), for a caller that has checked who
+	may edit it."""
 	state = {
 		"items": arrangement_of(address, user),
 		"below": arrangement_of(address, user, include_own=False),
@@ -479,6 +485,40 @@ def get_sidebar_layer(layer: str = "user", sidebar: str | None = None, module: s
 		state["site_modified"] = address.stamp(None)
 
 	return state
+
+
+def get_resolved_sidebar_items(sidebar: str) -> list[dict]:
+	"""Return a sidebar's rows as they render for the session user, in order.
+
+	For an app that draws a sidebar of its own. The site's layer and the user's are applied, rows
+	the user may not see are left out, and so are hidden rows and the rows of a hidden section. A
+	section is a Section Break row followed by its rows with `child` 1.
+
+	Permission is the session user's, so there is no `user` argument. A section whose rows the user
+	may not see is still returned, as desk's boot returns it. Desk's boot resolves its module
+	sidebars itself (`sidebar.resolve_sidebar`), which adds a user's private pages and keeps the
+	rows of a hidden section.
+
+	Not cached: a handful of queries and a permission check per row, so read it once per page
+	load, not on every request.
+	"""
+	address = SidebarAddress.of(sidebar)
+	user = frappe.session.user
+	resolved, hidden, _perm_ctx = resolved_for(address, user, address.layers(user))
+	return without_hidden_sections(resolved, hidden)
+
+
+def without_hidden_sections(resolved: list[dict], hidden: dict[str, bool]) -> list[dict]:
+	"""The rows that render: `without_hidden`'s list, without the rows of a hidden section too."""
+	shown = []
+	section_hidden = False
+	for item in resolved:
+		if is_section(item):
+			section_hidden = hidden.get(item_key(item), False)
+		if not (item.get("child") and section_hidden):
+			shown.append(item)
+
+	return without_hidden(shown, hidden)[0]
 
 
 @frappe.whitelist()
@@ -626,6 +666,66 @@ def save_layer(
 	modified: str | None = None,
 	site_modified: str | None = None,
 ) -> dict:
+	"""Store one layer of `address` (`write_layer`) and return the desk state it invalidates."""
+	write_layer(
+		address,
+		user,
+		items,
+		label=label,
+		header_icon=header_icon,
+		modified=modified,
+		site_modified=site_modified,
+	)
+	return module_payload()
+
+
+def save_sidebar_layer(
+	sidebar: str,
+	layer: str,
+	items: list[dict] | None,
+	*,
+	label: str | None = None,
+	header_icon: str | None = None,
+	modified: str | None = None,
+	site_modified: str | None = None,
+) -> dict:
+	"""Save one layer of one sidebar and return the layer as `get_sidebar_layer` reads it.
+
+	For an app that draws a sidebar of its own. It takes what the desk endpoints take
+	(`save_sidebar_customization`, `save_site_sidebar`) and checks the same: who may edit the site
+	layer, a stale `modified` / `site_modified`, and two rows for one item. It does not build the
+	desk's module payload, which those endpoints return.
+
+	A guest has no layer of their own: the desk endpoints are closed to guests, and a wrapper that
+	is not must not let one visitor change the sidebar of every other.
+	"""
+	if layer == "user" and frappe.session.user == "Guest":
+		frappe.throw(_("Log in to customize this sidebar."), frappe.PermissionError)
+
+	address = SidebarAddress.of(sidebar)
+	user = layer_user(address, layer)
+	write_layer(
+		address,
+		user,
+		items,
+		label=label,
+		header_icon=header_icon,
+		modified=modified,
+		site_modified=site_modified,
+	)
+	return layer_state(address, user)
+
+
+def write_layer(
+	address: SidebarAddress,
+	user: str | None,
+	items: list | str | None,
+	*,
+	label: str | None = None,
+	header_icon: str | None = None,
+	modified: str | None = None,
+	site_modified: str | None = None,
+) -> None:
 	"""Store one layer of `address`: its header, and the arrangement `items` reduces to."""
 	doc = address.writable_layer(user)
 	address.check_not_stale(user, modified, site_modified)
@@ -642,7 +742,7 @@ def save_layer(
 	# doctype. Only their own layer is touched, and the arrangement is re-filtered by permissions
 	# on every boot whatever is stored here. The savepoint lets the refusal below, and a caller that
 	# catches it, still query: Postgres aborts the transaction on a failed statement.
-	savepoint = "save_sidebar_layer"
+	savepoint = "write_sidebar_layer"
 	frappe.db.savepoint(savepoint)
 	try:
 		doc.save(ignore_permissions=True)
@@ -656,8 +756,6 @@ def save_layer(
 			title=_("Sidebar Changed"),
 		)
 	frappe.db.release_savepoint(savepoint)
-
-	return module_payload()
 
 
 def reduced_layer(
