@@ -10,10 +10,7 @@ for (const [label, viewport] of [
 	test.describe(`Form timeline tags (${label})`, () => {
 		test.use({ viewport });
 
-		test("folds tag changes into one row and drops a tag that nets out, live", async ({
-			page,
-			api,
-		}) => {
+		test("shows one plain row per tag change, live", async ({ page, api }) => {
 			const suffix = `${label}-${Date.now()}`;
 			const red = `Red ${suffix}`;
 			const plain = `Plain ${suffix}`;
@@ -59,12 +56,13 @@ for (const [label, viewport] of [
 				docs.forEach((doc) => listener({ doc, key: "tag_logs", action: "add" }));
 			}, added);
 
-			// one user's changes within minutes fold into one row; red was added and removed, so it nets out
-			await expect(feed).toContainText(`added tag ${plain}`, { timeout: 30000 });
-			await expect(feed.locator(".timeline-content", { hasText: red })).toHaveCount(0);
+			const row = (text) => feed.locator(".timeline-content", { hasText: text });
+			await expect(row(`added tag ${plain}`)).toHaveCount(1, { timeout: 30000 });
+			await expect(row(`removed tag ${red}`)).toHaveCount(1);
+			await expect(row(`added tag ${red}`)).toHaveCount(1);
 		});
 
-		test("does not fold tag changes across a comment", async ({ page, api }) => {
+		test("orders tag rows around a comment", async ({ page, api }) => {
 			const suffix = `${label}-${Date.now()}`;
 			const todo = await api.insert_doc("ToDo", { description: `Tag order ${suffix}` });
 			const tag = (name) =>

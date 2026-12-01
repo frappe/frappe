@@ -174,10 +174,7 @@ class FormTimeline extends BaseTimeline {
 			this.timeline_items.push(...this.get_attachment_timeline_contents());
 			this.timeline_items.push(...this.get_info_timeline_contents());
 			this.timeline_items.push(...this.get_milestone_timeline_contents());
-			// last, so a run of tag changes never folds across another row
-			this.timeline_items.push(
-				...this.get_tag_timeline_contents(this.timeline_items.map((item) => item.creation))
-			);
+			this.timeline_items.push(...this.get_tag_timeline_contents());
 		}
 	}
 
@@ -462,75 +459,25 @@ class FormTimeline extends BaseTimeline {
 		return attachment_timeline_contents;
 	}
 
-	get_tag_timeline_contents(other_times = []) {
-		// One row per run of a user's tag changes ≤15 min apart, as @framework/ui folds them
-		const logs = [...(this.doc_info.tag_logs || [])].sort((a, b) =>
-			a.creation.localeCompare(b.creation)
-		);
-		const runs = [];
-		for (const log of logs) {
-			const run = runs[runs.length - 1];
-			const time = frappe.datetime.str_to_obj(log.creation).getTime();
-			if (
-				run &&
-				run.owner === log.owner &&
-				time - run.last <= 15 * 60 * 1000 &&
-				!other_times.some((t) => t > run.last_creation && t < log.creation)
-			) {
-				run.logs.push(log);
-				run.last = time;
-				run.last_creation = log.creation;
-			} else {
-				runs.push({
-					owner: log.owner,
-					creation: log.creation,
-					last: time,
-					last_creation: log.creation,
-					logs: [log],
-				});
-			}
-		}
-
-		return runs.flatMap(({ owner, creation, logs }) => {
-			// net each tag over the run (+1 added, -1 removed): removed then added back is no change
-			const net = new Map();
-			for (const log of logs) {
-				// content is stored sanitized ("R&amp;D"), not fully escaped
-				const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
-				const step = log.comment_type === "Tag Removed" ? -1 : 1;
-				net.set(tag, (net.get(tag) || 0) + step);
-			}
-			const names = { added: [], removed: [] };
-			for (const [tag, n] of net) {
-				if (n)
-					names[n > 0 ? "added" : "removed"].push(
-						`<span class="text-color">${tag}</span>`
-					);
-			}
-			if (!names.added.length && !names.removed.length) return [];
-			const added = names.added.join(", ");
-			const removed = names.removed.join(", ");
-			const phrases = {
-				added:
-					names.added.length > 1
-						? __("added tags {0}", [added], "Form timeline")
-						: __("added tag {0}", [added], "Form timeline"),
-				removed:
-					names.removed.length > 1
-						? __("removed tags {0}", [removed], "Form timeline")
-						: __("removed tag {0}", [removed], "Form timeline"),
+	get_tag_timeline_contents() {
+		return (this.doc_info.tag_logs || []).map((log) => {
+			// content is stored sanitized ("R&amp;D"), not fully escaped
+			const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
+			const name = `<span class="text-color">${tag}</span>`;
+			const text =
+				log.comment_type === "Tag Removed"
+					? __("removed tag {0}", [name], "Form timeline")
+					: __("added tag {0}", [name], "Form timeline");
+			return {
+				icon: "tag",
+				icon_size: "sm",
+				creation: log.creation,
+				content: get_user_message(
+					log.owner,
+					__("You {0}", [text], "Form timeline"),
+					`${get_user_link(log.owner)} ${text}`
+				),
 			};
-			const first = logs[0].comment_type === "Tag Removed" ? "removed" : "added";
-			const text = [first, first === "added" ? "removed" : "added"]
-				.filter((action) => names[action].length)
-				.map((action) => phrases[action])
-				.join(" & ");
-			const content = get_user_message(
-				owner,
-				__("You {0}", [text], "Form timeline"),
-				`${get_user_link(owner)} ${text}`
-			);
-			return [{ icon: "tag", icon_size: "sm", creation, content }];
 		});
 	}
 
