@@ -534,12 +534,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.page.hide_sidebar || !frappe.boot.desk_settings.form_sidebar) {
 			return;
 		}
-		let label = __("Toggle Sidebar");
-		if (frappe.is_mobile()) {
-			label = __("Details");
-		}
+		const in_sheet = frappe.utils.is_xs() || frappe.utils.is_sm();
 		this.page.add_menu_item(
-			label,
+			in_sheet ? __("Details") : __("Toggle Sidebar"),
 			() => {
 				this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
 			},
