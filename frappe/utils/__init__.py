@@ -106,22 +106,21 @@ def get_user_display_id(user: str | None = None) -> str:
 	return get_email_address(user) or user
 
 
-def get_email_addresses(users: Iterable[str | None]) -> set[str]:
+def get_email_addresses(users: Iterable[str | None], *, enabled: bool | None = True) -> set[str]:
 	"""Return the emails of the given users.
 
 	Not aligned with `users`: Guest, users that don't exist and users without an email are left out.
+	`enabled` limits them to enabled (True, the default) or disabled (False) users; None includes either.
 	"""
 	users = {user for user in users if user}
 	if not users:
 		return set()
 
-	return set(
-		frappe.get_all(
-			"User",
-			filters=[["name", "in", users], ["name", "!=", "Guest"], ["email", "is", "set"]],
-			pluck="email",
-		)
-	)
+	filters = [["name", "in", users], ["name", "!=", "Guest"], ["email", "is", "set"]]
+	if enabled is not None:
+		filters.append(["enabled", "=", int(enabled)])
+
+	return set(frappe.get_all("User", filters=filters, pluck="email"))
 
 
 def get_user_by_email(
