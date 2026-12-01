@@ -172,9 +172,12 @@ class FormTimeline extends BaseTimeline {
 			this.timeline_items.push(...this.get_custom_timeline_contents());
 			this.timeline_items.push(...this.get_assignment_timeline_contents());
 			this.timeline_items.push(...this.get_attachment_timeline_contents());
-			this.timeline_items.push(...this.get_tag_timeline_contents());
 			this.timeline_items.push(...this.get_info_timeline_contents());
 			this.timeline_items.push(...this.get_milestone_timeline_contents());
+			// last, so a run of tag changes never folds across another row
+			this.timeline_items.push(
+				...this.get_tag_timeline_contents(this.timeline_items.map((item) => item.creation))
+			);
 		}
 	}
 
@@ -459,7 +462,7 @@ class FormTimeline extends BaseTimeline {
 		return attachment_timeline_contents;
 	}
 
-	get_tag_timeline_contents() {
+	get_tag_timeline_contents(other_times = []) {
 		// One row per run of a user's tag changes ≤15 min apart, as @framework/ui folds them
 		const logs = [...(this.doc_info.tag_logs || [])].sort((a, b) =>
 			a.creation.localeCompare(b.creation)
@@ -468,11 +471,23 @@ class FormTimeline extends BaseTimeline {
 		for (const log of logs) {
 			const run = runs[runs.length - 1];
 			const time = frappe.datetime.str_to_obj(log.creation).getTime();
-			if (run && run.owner === log.owner && time - run.last <= 15 * 60 * 1000) {
+			if (
+				run &&
+				run.owner === log.owner &&
+				time - run.last <= 15 * 60 * 1000 &&
+				!other_times.some((t) => t > run.last_creation && t < log.creation)
+			) {
 				run.logs.push(log);
 				run.last = time;
+				run.last_creation = log.creation;
 			} else {
-				runs.push({ owner: log.owner, creation: log.creation, last: time, logs: [log] });
+				runs.push({
+					owner: log.owner,
+					creation: log.creation,
+					last: time,
+					last_creation: log.creation,
+					logs: [log],
+				});
 			}
 		}
 
