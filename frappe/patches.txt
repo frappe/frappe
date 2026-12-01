@@ -313,7 +313,6 @@ frappe.studio.doctype.studio_page.patches.migrate_watchers_to_page_script
 frappe.studio.doctype.studio_page.patches.migrate_espresso_color_tokens_v2
 frappe.studio.doctype.studio_page.patches.migrate_text_size_tokens_v2
 frappe.studio.doctype.studio_page.patches.migrate_event_actions_to_script
-frappe.studio.doctype.studio_ai_session.patches.migrate_ai_session_messages_to_doctype
 frappe.studio.doctype.studio_page.patches.migrate_slot_content_to_blocks
 frappe.studio.doctype.studio_page.patches.fold_raw_styles_into_base_styles
 frappe.studio.doctype.studio_page.patches.migrate_blocks_to_frappe_ui_v1
@@ -341,6 +340,7 @@ frappe.patches.v16_0.set_language_and_time_zone_on_sites_without_a_region
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v17_0.resolve_user_fullname_in_help_articles
 frappe.patches.v17_0.clear_factory_user_time_zone
+frappe.patches.v16_0.delete_studio_settings_values
 
 
 [post_fixture_sync]
