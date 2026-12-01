@@ -276,13 +276,13 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 
 	submit(doc) {
 		var me = this;
+		const path = [doc.doctype, doc.name].map(encodeURIComponent).join("/");
 		frappe.call({
-			method: "frappe.client.submit",
-			args: {
-				doc: doc,
-			},
+			url: `/api/v2/document/${path}/method/submit/`,
+			type: "POST",
+			api_version: "v2",
 			callback: function (r) {
-				me.process_after_insert(r);
+				me.process_after_insert({ message: r.data });
 				cur_frm && cur_frm.reload_doc();
 			},
 		});

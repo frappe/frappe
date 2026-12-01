@@ -124,21 +124,29 @@ export class FrappeDataProvider {
 
 	// Returns {failed: names not moved, saved: {name: saved column}}.
 	async moveCards(cardIds, toColumn) {
-		const r = await frappe.call({
-			method: "frappe.client.bulk_update",
-			args: {
-				docs: cardIds.map((name) => ({
-					doctype: this.config.doctype,
-					docname: name,
-					[this.config.field_name]: toColumn,
-				})),
-			},
-		});
-		const failed = ((r.message && r.message.failed_docs) || []).map((f) => f.doc.docname);
+		const failed = [];
+		const done = [];
+		// v2 runs a batch above 20 as a background job, whose result cannot be read back here
+		for (let i = 0; i < cardIds.length; i += 20) {
+			const names = cardIds.slice(i, i + 20);
+			const r = await frappe.call({
+				url: `/api/v2/document/${encodeURIComponent(this.config.doctype)}/bulk_update`,
+				type: "POST",
+				api_version: "v2",
+				json: true,
+				args: {
+					docs: names.map((name) => ({ name, [this.config.field_name]: toColumn })),
+				},
+			});
+			if (r.data.job_id) continue;
+			failed.push(...r.data.failed.map((f) => f.name));
+			done.push(...names);
+		}
+		if (!done.length) return { failed, saved: {} };
 		const rows = await frappe.db.get_list(this.config.doctype, {
-			filters: { name: ["in", cardIds] },
+			filters: { name: ["in", done] },
 			fields: ["name", this.config.field_name],
-			limit: cardIds.length,
+			limit: done.length,
 		});
 		const saved = Object.fromEntries(rows.map((d) => [d.name, d[this.config.field_name]]));
 		return { failed, saved };
