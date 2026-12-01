@@ -120,7 +120,6 @@ def _plain_context(context, author):
 
 def _plain_doc(value, author):
 	from frappe.model.document import Document
-	from frappe.utils.safe_exec import SafeDoc
 
 	if not isinstance(value, Document):
 		return value
@@ -130,7 +129,41 @@ def _plain_doc(value, author):
 	for table in value.meta.get_table_fields():
 		for row in data.get(table.fieldname) or []:
 			_keep_readable(row, frappe.get_meta(table.options), read, unmasked)
-	return SafeDoc(data)
+	return PlainDoc(data)
+
+
+class PlainDoc(frappe._dict):
+	"""A SafeDoc where a field wins over a dict method of the same name, as it does on a
+	Document: `doc.items` is the child table, not `dict.items`."""
+
+	def __init__(self, data):
+		dict.__init__(self, data)
+		for key, value in dict.items(self):
+			if isinstance(value, list):
+				dict.__setitem__(self, key, [self._row(row) for row in value])
+
+	def _row(self, row):
+		if not isinstance(row, dict):
+			return row
+		row = PlainDoc(row)
+		object.__setattr__(row, "parent_doc", self)
+		return row
+
+	def __getattribute__(self, name):
+		if not name.startswith("_") and dict.__contains__(self, name):
+			return dict.__getitem__(self, name)
+		return super().__getattribute__(name)
+
+	@property
+	def meta(self):
+		from frappe.utils.safe_exec import SafeDoc
+
+		return SafeDoc.meta.fget(self)
+
+	def get_formatted(self, *args, **kwargs):
+		from frappe.utils.safe_exec import SafeDoc
+
+		return SafeDoc.get_formatted(self, *args, **kwargs)
 
 
 def _keep_readable(data, meta, read, unmasked):

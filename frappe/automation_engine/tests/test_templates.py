@@ -65,6 +65,17 @@ class TestFlowTemplates(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				render_value("{{ frappe.utils.%s }}" % helper, self.todo, self.non_admin_flow())
 
+	def test_non_admin_flow_reads_a_field_named_like_a_dict_method(self):
+		sidebar = frappe.get_doc({"doctype": "Workspace Sidebar", "items": [{"label": "A"}, {"label": "B"}]})
+		context = self.non_admin_flow()
+		template = "{% for row in doc.items %}{{ row.label }}{% endfor %}"
+		self.assertEqual(render_value(template, sidebar, context), "AB")
+		self.assertTrue(evaluate_condition(context["rule"], "doc.items[1].label == 'B'", {"doc": sidebar}))
+
+	def test_non_admin_flow_template_formats_a_field(self):
+		rendered = render_value("{{ doc.get_formatted('status') }}", self.todo, self.non_admin_flow())
+		self.assertEqual(rendered, "Open")
+
 	def test_system_manager_flow_template_keeps_frappe_helpers(self):
 		context = self.flow_by(self.make_user(["System Manager"]))
 		self.assertEqual(
