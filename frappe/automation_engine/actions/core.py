@@ -11,11 +11,13 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	field_readable,
 	has_role_permission,
 	is_trusted_flow,
 	plain_values,
 	render_context,
 	render_value,
+	untrusted_author,
 )
 from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 
@@ -170,9 +172,22 @@ class IncrementFieldValue(AutomationAction):
 		if not df or df.fieldtype not in NUMERIC_FIELDTYPES:
 			raise AutomationParamError(_("Choose a numeric field"), fieldname="field")
 
+	def check_permission(self, params, doctype):
+		# the step returns the field's old value, so the author must be able to read it
+		super().check_permission(params, doctype)
+		if doctype and not field_readable(doctype, params.get("field"), frappe.session.user):
+			raise AutomationParamError(
+				_("You cannot use the field {0}").format(params.get("field")), fieldname="field"
+			)
+
 	def execute(self, doc, params, context):
 		_require_doc(doc, self.label)
 		field = params["field"]
+		rule = (context or {}).get("rule")
+		if not is_trusted_flow(rule) and not field_readable(doc.doctype, field, untrusted_author(rule)):
+			frappe.throw(
+				_("This flow's author cannot use the field {0}").format(field), frappe.PermissionError
+			)
 		amount = flt(render_value(params.get("amount"), doc, context))
 		# Lock the row first, then re-read: two runs incrementing the same document serialize
 		# here instead of both adding to the same stale value.

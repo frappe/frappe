@@ -4,14 +4,17 @@
 import json
 
 import frappe
-from frappe.automation_engine.api import get_runs
+from frappe.automation_engine.actions.core import IncrementFieldValue
+from frappe.automation_engine.api import get_runs, trial_run
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.events import emit
 from frappe.automation_engine.registry import clear_automation_cache
 from frappe.automation_engine.runner import RUN, execute_automation
 from frappe.automation_engine.scheduler import _matching_names
 from frappe.automation_engine.tests.test_automation_runner import make_automation, set_field
+from frappe.automation_engine.tests.test_events import SUBJECT_EVENT, SUBJECT_HOOKS
 from frappe.core.doctype.user.test_user import test_user
+from frappe.permissions import add_permission, update_permission_property
 from frappe.tests import IntegrationTestCase
 
 QUEUE = "Automation Trigger Queue"
@@ -23,7 +26,8 @@ NOOP = [set_field("priority", "Low")]
 class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.hooks = self.patch_hooks({"automation_events": [REPLY_EVENT]})
+		events = [REPLY_EVENT, *SUBJECT_HOOKS["automation_events"]]
+		self.hooks = self.patch_hooks({"automation_events": events})
 		self.hooks.__enter__()
 		clear_automation_cache()
 		self.author = self.enterContext(test_user(roles=["Desk User"], generated_id=True)).name
@@ -119,3 +123,49 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 				}
 			).insert(ignore_permissions=True)
 		self.assertEqual(len(get_runs("ToDo", self.hidden.name)), 25)
+
+	def test_increment_step_cannot_read_a_hidden_field(self):
+		role = "Automation User Writer Test"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
+		add_permission("User", role, 0)
+		update_permission_property("User", role, 0, "write", 1)
+		writer = self.enterContext(test_user(roles=["Desk User", role], generated_id=True)).name
+		frappe.set_user(writer)
+		with self.assertRaisesRegex(Exception, "login_after"):
+			IncrementFieldValue().check_permission({"field": "login_after", "amount": 1}, "User")
+		flow = frappe._dict(name="AUTO-TEST", owner=writer, modified_by=writer)
+		with self.assertRaises(frappe.PermissionError):
+			IncrementFieldValue().execute(
+				frappe.get_doc("User", writer), {"field": "login_after", "amount": 1}, {"rule": flow}
+			)
+
+	def test_event_about_a_deleted_record_does_not_break_the_emitter(self):
+		todo = self.author_todo()
+		params = {"event_name": SUBJECT_EVENT, "correlation_key": "{{ doc.name }}", "timeout_value": 2}
+		params["timeout_unit"] = "Days"
+		flow = self.untrusted(
+			make_automation([{"step_type": "WaitForEvent", "params": json.dumps(params)}, *NOOP])
+		)
+		row = frappe.get_doc(
+			{"doctype": QUEUE, "automation": flow.name, "ref_doctype": "ToDo", "ref_name": todo.name}
+		).insert(ignore_permissions=True)
+		execute_automation(row.name)
+		emit(SUBJECT_EVENT, correlation_key=todo.name, payload={"ref_doctype": "ToDo", "ref_name": "gone"})
+		status = frappe.db.get_value(SUBSCRIPTION, {"event_name": SUBJECT_EVENT}, "status")
+		self.assertEqual(status, "Waiting")
+
+	def test_docless_event_flow_is_not_queued_without_a_readable_record(self):
+		create = {"action_type": "CreateDocument", "params": json.dumps({"doctype": "ToDo"})}
+		flow = self.untrusted(
+			make_automation(
+				[create], trigger_type="Custom Event", document_type=None, custom_event=REPLY_EVENT
+			)
+		)
+		emit(REPLY_EVENT, payload={"value": 1})
+		self.assertFalse(frappe.db.exists(QUEUE, {"automation": flow.name}))
+
+	def test_trial_run_refuses_a_record_the_author_cannot_read(self):
+		flow = self.untrusted(make_automation(NOOP))
+		with self.assertRaises(frappe.PermissionError):
+			trial_run(flow.name, self.hidden.name)

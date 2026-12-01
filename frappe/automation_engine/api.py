@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.automation_engine.actions.base import (
 	AutomationParamError,
+	author_can_read,
 	get_action,
 	get_action_registry,
 	is_trusted_author,
@@ -305,6 +306,8 @@ def _trial_target(automation: str, docname: str | None):
 	frappe.has_permission("Automation Flow", "write", doc=rule, throw=True)
 	if rule.document_type and docname:
 		frappe.has_permission(rule.document_type, "read", doc=docname, throw=True)
+		if not author_can_read(rule, rule.document_type, docname):
+			frappe.throw(_("This flow's author cannot read {0}").format(docname), frappe.PermissionError)
 	elif docname:
 		frappe.throw(_("Document-less automations do not accept a document name"))
 	return rule

@@ -171,6 +171,8 @@ def _queue_event_flows(event, doc, payload) -> int:
 		target = subject_doc if subject_doc and rule.document_type == subject_doc.doctype else doc
 		if rule.document_type and (not target or target.doctype != rule.document_type):
 			continue
+		if not is_trusted_flow(rule) and not _author_reads_event(rule, subject_doc, target):
+			continue
 		if target and not matches_rule(rule, target):
 			continue
 		queue_trigger(
@@ -211,10 +213,13 @@ def _may_receive(subscription, event, payload, doc) -> bool:
 	run = frappe.db.get_value(SUBSCRIPTION, subscription, "run")
 	automation = frappe.db.get_value("Automation Run", run, "automation") if run else None
 	rule = frappe.get_cached_doc("Automation Flow", automation) if automation else None
-	if is_trusted_flow(rule):
-		return True
-	subject = event_subject(event, payload) or (doc and {"doctype": doc.doctype, "name": doc.name})
-	return bool(subject) and author_can_read(rule, subject["doctype"], subject["name"])
+	return is_trusted_flow(rule) or _author_reads_event(rule, _subject_document(event, payload), doc)
+
+
+def _author_reads_event(rule, subject_doc, doc) -> bool:
+	"""An untrusted flow only hears an event whose records its author can all read."""
+	records = [record for record in (subject_doc, doc) if record]
+	return bool(records) and all(author_can_read(rule, record.doctype, record) for record in records)
 
 
 def _claim_subscription(name, payload) -> int:
