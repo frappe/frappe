@@ -51,13 +51,11 @@ export function useLiveEditor() {
 	// dev; content edits hot-reload on their own). Reload the app's component set.
 	const onCustomComponentsChanged = () => store.setCustomComponents()
 
-	// 3. A custom .vue component's content changed on disk. Vite hot-reloads its rendered module,
-	// but our template/slot caches keep the stale copy — so a newly added/removed <slot> wouldn't
-	// affect droppability. Drop the caches for the edited component and re-warm its slots.
-	const onCustomComponentFileChanged = ({ path }: { path: string }) => {
-		const component = store.customVueComponents.find(
-			(comp) => `${comp.studio_app}/${comp.studio_file_path}` === path,
-		)
+	// 3. The slots of a custom .vue component changed, in its own file or in a slots type it
+	// imports (Vite emits this in dev). Vite hot-reloads the rendered module, but the slot cache
+	// keeps the old list, so droppability would not follow.
+	const onCustomComponentSlotsChanged = ({ file }: { file: string }) => {
+		const component = store.customVueComponents.find((comp) => comp.file_path === file)
 		if (!component) return
 		invalidateComponentCache(component.component_name)
 		void getComponentSlots(component.component_name, true)
@@ -77,13 +75,13 @@ export function useLiveEditor() {
 		socket?.on("studio_doc_update", onDiskSync)
 		import.meta.hot?.on("studio:files-changed", onStudioFilesChanged)
 		import.meta.hot?.on("studio:custom-components-changed", onCustomComponentsChanged)
-		import.meta.hot?.on("studio:file-changed", onCustomComponentFileChanged)
+		import.meta.hot?.on("studio:component-slots-changed", onCustomComponentSlotsChanged)
 	})
 	onBeforeUnmount(() => {
 		socket?.off("studio_doc_update", onDiskSync)
 		import.meta.hot?.off("studio:files-changed", onStudioFilesChanged)
 		import.meta.hot?.off("studio:custom-components-changed", onCustomComponentsChanged)
-		import.meta.hot?.off("studio:file-changed", onCustomComponentFileChanged)
+		import.meta.hot?.off("studio:component-slots-changed", onCustomComponentSlotsChanged)
 	})
 }
 

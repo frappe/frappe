@@ -3,10 +3,8 @@ import { componentFolders } from "@/utils/components"
 import { reactive } from "vue"
 import type { CustomVueComponentMeta } from "@/runtime/types/vue"
 
-type Slot = { name: string; type: "named" | "default" }
-
-// "?slots" gives the slots of each file, read at build time by vite/componentSlots.js
-const frappeUISlots: Record<string, Slot[]> = import.meta.glob(
+// "?slots" gives the slot names of each file, read at build time by vite/componentSlots.js
+const frappeUISlots: Record<string, string[]> = import.meta.glob(
 	[
 		"../../node_modules/frappe-ui/src/components/**/*.vue",
 		"../../node_modules/frappe-ui/src/molecules/**/*.vue",
@@ -19,14 +17,14 @@ const frappeUISlots: Record<string, Slot[]> = import.meta.glob(
 	{ query: "?slots", eager: true, import: "default" },
 )
 
-const studioSlots: Record<string, Slot[]> = import.meta.glob("@/runtime/components/core/*/*.vue", {
+const studioSlots: Record<string, string[]> = import.meta.glob("@/runtime/components/core/*/*.vue", {
 	query: "?slots",
 	eager: true,
 	import: "default",
 })
 
 // @framework/ui components (apps/frappe/ui)
-const frameworkUISlots: Record<string, Slot[]> = import.meta.glob(
+const frameworkUISlots: Record<string, string[]> = import.meta.glob(
 	["../../../../ui/src/components/**/*.vue", "!**/*.story.vue"],
 	{ query: "?slots", eager: true, import: "default" },
 )
@@ -71,7 +69,7 @@ async function registerCustomComponentPaths(components: CustomVueComponentMeta[]
 	await Promise.all(components.map((comp) => getComponentSlots(comp.component_name, true)))
 }
 
-const slotsCache = reactive(new Map<string, Slot[]>())
+const slotsCache = reactive(new Map<string, string[]>())
 
 async function getComponentSlots(componentName: string, isCustomVueComponent?: boolean) {
 	if (isCustomVueComponent && !slotsCache.has(componentName)) {
@@ -82,10 +80,10 @@ async function getComponentSlots(componentName: string, isCustomVueComponent?: b
 }
 
 function componentHasDefaultSlot(componentName: string): boolean {
-	return getCachedSlots(componentName).some((slot) => slot.type === "default")
+	return getCachedSlots(componentName).includes("default")
 }
 
-function getCachedSlots(componentName: string): Slot[] {
+function getCachedSlots(componentName: string): string[] {
 	if (!slotsCache.has(componentName)) {
 		const slots = getLibraryComponentSlots(componentName)
 		if (slots) slotsCache.set(componentName, slots)
@@ -97,7 +95,7 @@ function invalidateComponentCache(componentName: string) {
 	slotsCache.delete(componentName)
 }
 
-function getLibraryComponentSlots(componentName: string): Slot[] | undefined {
+function getLibraryComponentSlots(componentName: string): string[] | undefined {
 	if (components.isFrappeUIComponent(componentName)) return getFrappeUISlots(componentName)
 	if (components.isFrameworkUIComponent(componentName)) {
 		const relativePath = frameworkUIComponentPaths[componentName]
@@ -110,7 +108,7 @@ function getLibraryComponentSlots(componentName: string): Slot[] | undefined {
 // glob. The scan covers cases where the file name doesn't drive the path: molecules under
 // molecules/<family>/ (List family) and grouped families whose parts share one
 // folder (SettingsDialog/SettingsRow.vue, …).
-function getFrappeUISlots(componentName: string): Slot[] | undefined {
+function getFrappeUISlots(componentName: string): string[] | undefined {
 	const base = "../../node_modules/frappe-ui/src"
 	const folderName = componentFolders[componentName] || componentName
 	const path = [
@@ -121,7 +119,7 @@ function getFrappeUISlots(componentName: string): Slot[] | undefined {
 	return path ? frappeUISlots[path] : undefined
 }
 
-async function fetchCustomComponentSlots(componentName: string): Promise<Slot[] | undefined> {
+async function fetchCustomComponentSlots(componentName: string): Promise<string[] | undefined> {
 	const filePath = customComponentFilePaths.get(componentName)
 	if (!filePath) return
 

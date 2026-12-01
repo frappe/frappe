@@ -15,19 +15,21 @@ export default function componentSlots() {
 	const served = new Map()
 	let watcher
 
+	// not addWatchFile: in dev it also makes each file an import of the slots module, and
+	// then any edit to a component reloads the page
+	function track(file) {
+		const entry = readSlots(file)
+		served.set(file, entry)
+		watcher?.add([file, ...entry.typeFiles])
+		return entry
+	}
+
 	return {
 		name: "studio-component-slots",
 		enforce: "pre",
 
-		// The editor fetches the slots of an app's own component again when the file changes
-		// (studio:file-changed). This listener runs before that event is sent, so the fetch
-		// gets the new slots.
 		configureServer(server) {
 			watcher = server.watcher
-			watcher.on("change", (file) => {
-				const module = server.moduleGraph.getModuleById(PREFIX + file)
-				if (module) server.moduleGraph.invalidateModule(module)
-			})
 		},
 
 		async resolveId(source, importer) {
@@ -38,27 +40,27 @@ export default function componentSlots() {
 
 		load(id) {
 			if (!id.startsWith(PREFIX)) return null
-			const file = id.slice(PREFIX.length)
-			const entry = readSlots(file)
-			served.set(file, entry)
-			// not addWatchFile: in dev it also makes each file an import of this module, and
-			// then any edit to a component reloads the page
-			watcher?.add([file, ...entry.typeFiles])
-			return `export default ${entry.slots}`
+			return `export default ${track(id.slice(PREFIX.length)).slots}`
 		},
 
 		// Vite does not link a virtual module to the files it was made from, so a component or
 		// a slots type edited in dev kept its old slots. Reload only the components whose slots
 		// changed, so other edits still update in place. Nothing imports the slots of an app's
-		// own component, and to return that module would reload the whole editor.
+		// own component, and to return that module would reload the whole editor: the editor
+		// fetches those slots again when it gets the event.
 		handleHotUpdate({ file, modules, server }) {
 			invalidateTypeCache(file)
 			const changed = [...served]
 				.filter(([component, entry]) => [component, ...entry.typeFiles].includes(file))
-				.filter(([component, entry]) => entry.slots !== readSlots(component).slots)
+				.filter(([component, entry]) => entry.slots !== track(component).slots)
 				.map(([component]) => server.moduleGraph.getModuleById(PREFIX + component))
-				.filter((module) => module.importers.size)
-			if (changed.length) return [...modules, ...changed]
+			const imported = changed.filter((module) => module.importers.size)
+			for (const module of changed.filter((module) => !module.importers.size)) {
+				server.moduleGraph.invalidateModule(module)
+				const component = module.id.slice(PREFIX.length)
+				server.ws.send({ type: "custom", event: "studio:component-slots-changed", data: { file: component } })
+			}
+			if (imported.length) return [...modules, ...imported]
 		},
 	}
 }
@@ -67,39 +69,28 @@ export default function componentSlots() {
 // ones a render function draws, and the declared type misses the ones nobody typed, so a
 // component's slots are both lists together.
 function readSlots(file) {
-	const source = fs.readFileSync(file, "utf-8")
-	const slots = parseSlotsFromTemplate(source)
-	const found = new Set(slots.map((slot) => slot.name))
-	const declared = readDeclaredSlots(file, source)
-	for (const name of declared.names) {
-		if (!found.has(name)) slots.push({ name, type: name === "default" ? "default" : "named" })
-	}
-	return { slots: JSON.stringify(slots), typeFiles: declared.typeFiles }
+	const { descriptor } = parse(fs.readFileSync(file, "utf-8"), { filename: file })
+	const declared = readDeclaredSlots(file, descriptor)
+	const names = new Set([...readTemplateSlots(descriptor.template?.ast), ...declared.names])
+	return { slots: JSON.stringify([...names]), typeFiles: declared.typeFiles }
 }
 
-function parseSlotsFromTemplate(template) {
-	const slots = new Map()
+const ATTRIBUTE = 6
+const DIRECTIVE = 7
 
-	// a comment can name a slot tag without drawing one
-	const markup = template.replace(/<!--[\s\S]*?-->/g, "")
-
-	for (const [, attributes] of markup.matchAll(/<slot\b([^>]*)>/gi)) {
-		// `<slot :name="…">` is a dynamic forwarder (e.g. Link → Combobox), not a real
-		// default slot — skip it rather than misreading the missing static name as "default"
-		if (/:name\s*=/i.test(attributes)) continue
-		const named = attributes.match(/(?:^|\s)name\s*=\s*["']([^"']*)["']/i)
-		const name = named?.[1] || "default"
-		if (!slots.has(name)) {
-			slots.set(name, { name, type: named ? "named" : "default" })
-		}
-	}
-	return [...slots.values()]
+function readTemplateSlots(node) {
+	if (!node) return []
+	const names = (node.children ?? []).flatMap(readTemplateSlots)
+	if (node.tag !== "slot") return names
+	// `<slot :name="…">` passes a slot on under a name that is only known at run time
+	const isDynamic = node.props.some((prop) => prop.type === DIRECTIVE && prop.arg?.content === "name")
+	if (isDynamic) return names
+	const name = node.props.find((prop) => prop.type === ATTRIBUTE && prop.name === "name")?.value?.content
+	return [name || "default", ...names]
 }
 
-function readDeclaredSlots(file, source) {
+function readDeclaredSlots(file, { script, scriptSetup }) {
 	const none = { names: [], typeFiles: [] }
-	if (!DECLARES_SLOTS.test(source)) return none
-	const { script, scriptSetup } = parse(source, { filename: file }).descriptor
 	const content = [scriptSetup, script].find((block) => DECLARES_SLOTS.test(block?.content))?.content
 	if (!content) return none
 	const ast = babelParse(content, { sourceType: "module", plugins: ["typescript"] }).program.body

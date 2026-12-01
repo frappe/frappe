@@ -32,22 +32,18 @@ test("a component's slots are the ones in its template and the ones it declares"
 			<template>
 				<!-- <slot name="removed" /> -->
 				<header><slot name="header" /></header>
-				<slot />
+				<slot name="default" />
 				<Inner><template v-for="name in names" #[name]><slot :name="name" /></template></Inner>
 			</template>
 			<script setup lang="ts">
 			import type { CardSlots } from "./types"
 			defineSlots<CardSlots>()
+			const example = '<slot name="example" />'
 			</script>
 		`,
 	})
 
-	assert.deepEqual(slots, [
-		{ name: "header", type: "named" },
-		{ name: "default", type: "default" },
-		{ name: "item-prefix", type: "named" },
-		{ name: "label", type: "named" },
-	])
+	assert.deepEqual(slots, ["header", "default", "item-prefix", "label"])
 })
 
 test("a component with a render function gives the slots in its options", () => {
@@ -63,10 +59,7 @@ test("a component with a render function gives the slots in its options", () => 
 		`,
 	})
 
-	assert.deepEqual(slots, [
-		{ name: "prefix", type: "named" },
-		{ name: "default", type: "default" },
-	])
+	assert.deepEqual(slots, ["prefix", "default"])
 })
 
 test("names that are only known at run time do not hide the fixed names or the template's slots", () => {
@@ -80,10 +73,7 @@ test("names that are only known at run time do not hide the fixed names or the t
 		`,
 	})
 
-	assert.deepEqual(slots, [
-		{ name: "footer", type: "named" },
-		{ name: "load_more", type: "named" },
-	])
+	assert.deepEqual(slots, ["footer", "load_more"])
 })
 
 test("an edit to an imported slots type updates the component's slots", () => {
@@ -99,13 +89,15 @@ test("an edit to an imported slots type updates the component's slots", () => {
 		const types = path.join(folder, "types.ts")
 		const watched = []
 		const invalidated = []
+		const sent = []
 		let importers = new Set(["componentSlots.ts"])
 		const server = {
-			watcher: { add: (files) => watched.push(...files), on: (event, listener) => (server.onChange = listener) },
+			watcher: { add: (files) => watched.push(...files) },
 			moduleGraph: {
 				getModuleById: (moduleId) => ({ id: moduleId, importers }),
 				invalidateModule: (module) => invalidated.push(module.id),
 			},
+			ws: { send: (message) => sent.push(message.data.file) },
 		}
 		plugin.configureServer(server)
 		plugin.load(id)
@@ -116,11 +108,23 @@ test("an edit to an imported slots type updates the component's slots", () => {
 
 		fs.writeFileSync(types, "export interface CardSlots { header?: () => any; footer?: () => any }")
 		assert.deepEqual(update(), [id])
+		assert.deepEqual(sent, [])
 
 		// an app's own component is fetched at run time, so nothing imports its slots
 		importers = new Set()
+		fs.writeFileSync(types, "export interface CardSlots { header?: () => any }")
 		assert.equal(update(), undefined)
-		server.onChange(path.join(folder, "Card.vue"))
 		assert.deepEqual(invalidated, [id])
+		assert.deepEqual(sent, [path.join(folder, "Card.vue")])
+
+		// the type moves to another file with the same names, and then that file changes
+		const moved = path.join(folder, "moved.ts")
+		fs.writeFileSync(moved, fs.readFileSync(types, "utf-8"))
+		fs.writeFileSync(path.join(folder, "Card.vue"), component.replace("./types", "./moved"))
+		plugin.handleHotUpdate({ file: path.join(folder, "Card.vue"), modules: [], server })
+		assert.equal(sent.length, 1)
+		fs.writeFileSync(moved, "export interface CardSlots { body?: () => any }")
+		plugin.handleHotUpdate({ file: moved, modules: [], server })
+		assert.equal(sent.length, 2)
 	})
 })
