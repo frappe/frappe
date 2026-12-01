@@ -65,5 +65,33 @@ for (const [label, viewport] of [
 			});
 			await expect(feed.locator(".timeline-content", { hasText: red })).toHaveCount(1);
 		});
+
+		test("does not fold tag changes across a comment", async ({ page, api }) => {
+			const suffix = `${label}-${Date.now()}`;
+			const todo = await api.insert_doc("ToDo", { description: `Tag order ${suffix}` });
+			const tag = (name) =>
+				api.call("frappe.desk.doctype.tag.tag.update_document_tags", {
+					doctype: "ToDo",
+					docname: todo.name,
+					app: "frappe",
+					added: [{ name }],
+				});
+			await tag(`First ${suffix}`);
+			await api.insert_doc("Comment", {
+				comment_type: "Comment",
+				reference_doctype: "ToDo",
+				reference_name: todo.name,
+				content: `Between ${suffix}`,
+			});
+			await tag(`Second ${suffix}`);
+
+			await page.goto(`/desk/todo/${todo.name}`);
+			const rows = page.locator(timeline).locator(".timeline-content", {
+				hasText: "added tag",
+			});
+			await expect(rows).toHaveCount(2);
+			await expect(rows.nth(0)).toContainText(`added tag Second ${suffix}`);
+			await expect(rows.nth(1)).toContainText(`added tag First ${suffix}`);
+		});
 	});
 }
