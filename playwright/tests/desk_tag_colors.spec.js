@@ -148,9 +148,25 @@ for (const [label, viewport] of [
 			await page.goto(`/desk/todo/view/kanban/${encodeURIComponent(board)}`);
 			const red_pill = page.locator(`.kanban-card .tag-pill[title="${red}"]`);
 			await expect(red_pill).toBeVisible();
-			await expect
-				.poll(() => background(red_pill))
-				.toBe(await token_color(page, "--surface-red-2"));
+			// the stored colour, not a hashed one that happens to be red
+			await expect(red_pill).toHaveAttribute("style", /--surface-red-2/);
+		});
+
+		test("Kanban v2 card shows a tag in its stored colour", async ({ page, admin }) => {
+			test.skip(label === "phone", "one viewport covers the Kanban card");
+			const board = `Tag colours v2 ${Date.now()}`;
+			await admin.insert_doc("Kanban Board", {
+				kanban_board_name: board,
+				reference_doctype: "ToDo",
+				field_name: "status",
+				show_tags_on_card: 1,
+				columns: [{ column_name: "Open" }, { column_name: "Closed" }],
+			});
+			await page.goto(`/desk/todo/view/kanban/${encodeURIComponent(board)}`);
+			const red_pill = page.locator(`.es-badge[title="${red}"]`).first();
+			await expect(red_pill).toBeVisible();
+			// the stored colour, not a hashed one that happens to be red
+			await expect(red_pill).toHaveAttribute("style", /--surface-red-2/);
 		});
 	});
 }
