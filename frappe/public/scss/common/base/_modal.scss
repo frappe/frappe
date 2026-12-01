@@ -1,10 +1,5 @@
 .modal-open {
 	overflow: hidden;
-
-	.modal {
-		overflow-x: hidden;
-		overflow-y: auto;
-	}
 }
 
 .modal {
@@ -12,10 +7,8 @@
 	top: 0;
 	left: 0;
 	z-index: 1050;
-	display: none;
 	width: 100%;
 	height: 100%;
-	overflow: hidden;
 	outline: 0;
 }
 
@@ -47,7 +40,6 @@
 
 .modal-dialog-centered {
 	&::before {
-		display: block;
 		height: min-content;
 		content: "";
 	}
@@ -91,27 +83,21 @@
 
 .modal-backdrop {
 	position: fixed;
-	top: 0;
 	left: 0;
 	z-index: 1040;
 	width: 100vw;
 	height: 100vh;
-
-	&.fade {
-		opacity: 0;
-	}
 }
 
 .modal-header {
-	display: flex;
-	align-items: flex-start;
 	justify-content: space-between;
-	padding: 1rem 1rem;
-	border-bottom: if(
-		$modal-header-border-width == 0,
-		0,
-		$modal-header-border-width solid $modal-header-border-color
-	);
+	@if not $desk-element-styles {
+		border-bottom: if(
+			$modal-header-border-width == 0,
+			0,
+			$modal-header-border-width solid $modal-header-border-color
+		);
+	}
 	@if $enable-rounded {
 		border-top-left-radius: $modal-content-inner-border-radius;
 		border-top-right-radius: $modal-content-inner-border-radius;
@@ -125,33 +111,27 @@
 
 .modal-title {
 	margin-bottom: 0;
-	line-height: 1.5;
 }
 
 .modal-body {
 	position: relative;
 	flex: 1 1 auto;
-	padding: 1rem;
 }
 
 .modal-footer {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: flex-end;
-	padding: 0.75rem;
-	border-top: if(
-		$modal-footer-border-width == 0,
-		0,
-		$modal-footer-border-width solid $modal-footer-border-color
-	);
+	@if not $desk-element-styles {
+		border-top: if(
+			$modal-footer-border-width == 0,
+			0,
+			$modal-footer-border-width solid $modal-footer-border-color
+		);
+	}
 	@if $enable-rounded {
 		border-bottom-right-radius: $modal-content-inner-border-radius;
 		border-bottom-left-radius: $modal-content-inner-border-radius;
-	}
-
-	> * {
-		margin: 0.25rem;
 	}
 }
 
@@ -166,12 +146,6 @@
 
 		.modal-content {
 			max-height: calc(100vh - #{$modal-dialog-margin-y-sm-up * 2});
-		}
-	}
-
-	.modal-dialog-centered {
-		&::before {
-			height: min-content;
 		}
 	}
 

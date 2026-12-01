@@ -1,7 +1,6 @@
 .form-control {
 	display: block;
 	width: 100%;
-	line-height: 1.5;
 	color: $input-color;
 	background-color: $input-bg;
 	background-clip: padding-box;
@@ -37,7 +36,6 @@
 
 	&::placeholder {
 		color: $input-placeholder-color;
-		opacity: 1;
 	}
 
 	&:disabled,
@@ -61,13 +59,15 @@ select.form-control:-moz-focusring {
 	text-shadow: 0 0 0 $input-color;
 }
 
-.form-control-sm {
-	height: calc(1.5em + 0.5rem + 2px);
-	padding: 0.25rem 0.5rem;
-	font-size: $input-font-size-sm;
-	line-height: 1.5;
-	@if $enable-rounded {
-		border-radius: var(--radius);
+@if not $desk-element-styles {
+	.form-control-sm {
+		height: calc(1.5em + 0.5rem + 2px);
+		padding: 0.25rem 0.5rem;
+		font-size: $input-font-size-sm;
+		line-height: 1.5;
+		@if $enable-rounded {
+			border-radius: var(--radius);
+		}
 	}
 }
 

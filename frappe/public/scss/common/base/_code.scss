@@ -28,7 +28,6 @@ kbd {
 }
 
 pre {
-	display: block;
 	font-size: 87.5%;
 
 	@if not $desk-element-styles {
@@ -38,6 +37,8 @@ pre {
 	code {
 		font-size: inherit;
 		color: inherit;
-		word-break: normal;
+		@if not $desk-element-styles and not $website-element-styles {
+			word-break: normal;
+		}
 	}
 }

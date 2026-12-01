@@ -59,9 +59,12 @@ hr {
 	border-top: 1px solid rgba(0, 0, 0, 0.1);
 }
 
-#{if($desk-element-styles, "small", "small, .small")} {
-	font-size: 0.875em;
-	font-weight: 400;
+@if not $desk-element-styles {
+	small,
+	.small {
+		font-size: 0.875em;
+		font-weight: 400;
+	}
 }
 
 mark,

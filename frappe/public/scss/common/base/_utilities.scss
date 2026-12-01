@@ -206,7 +206,10 @@ button.bg-light {
 	@supports (position: sticky) {
 		position: sticky;
 		top: 0;
-		z-index: 1020;
+
+		@if not $desk-element-styles {
+			z-index: 1020;
+		}
 	}
 }
 

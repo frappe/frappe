@@ -1,8 +1,8 @@
 .table {
 	width: 100%;
-	margin-bottom: $spacer;
 
 	@if not $desk-element-styles {
+		margin-bottom: $spacer;
 		color: $table-color;
 	}
 

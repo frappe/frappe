@@ -10,19 +10,6 @@ html {
 	-webkit-tap-highlight-color: rgba(0, 0, 0, 0);
 }
 
-article,
-aside,
-figcaption,
-figure,
-footer,
-header,
-hgroup,
-main,
-nav,
-section {
-	display: block;
-}
-
 body {
 	line-height: 1.5;
 	text-align: left;
@@ -99,13 +86,17 @@ blockquote {
 	margin: 0 0 1rem;
 }
 
-b,
-strong {
-	font-weight: bolder;
+@if not $desk-element-styles and not $website-element-styles {
+	b,
+	strong {
+		font-weight: bolder;
+	}
 }
 
-small {
-	font-size: 80%;
+@if $website-element-styles {
+	small {
+		font-size: 80%;
+	}
 }
 
 sub,
@@ -126,7 +117,6 @@ sup {
 a {
 	color: $link-color;
 	text-decoration: none;
-	background-color: transparent;
 
 	&:hover {
 		color: $link-hover-color;
@@ -172,7 +162,6 @@ img {
 }
 
 svg {
-	overflow: hidden;
 	vertical-align: middle;
 }
 
@@ -188,17 +177,9 @@ caption {
 	caption-side: bottom;
 }
 
-th {
-	text-align: -webkit-match-parent;
-}
-
 label {
 	display: inline-block;
 	margin-bottom: 0.5rem;
-}
-
-button {
-	border-radius: 0;
 }
 
 button:focus:not(:focus-visible) {
@@ -214,20 +195,6 @@ textarea {
 	font-family: inherit;
 	font-size: inherit;
 	line-height: inherit;
-}
-
-button,
-input {
-	overflow: visible;
-}
-
-button,
-select {
-	text-transform: none;
-}
-
-[role="button"] {
-	cursor: pointer;
 }
 
 select {
@@ -263,12 +230,13 @@ input[type="checkbox"] {
 	padding: 0;
 }
 
-input[type="radio"] {
-	box-sizing: border-box;
+@if not $desk-element-styles {
+	input[type="radio"] {
+		box-sizing: border-box;
+	}
 }
 
 textarea {
-	overflow: auto;
 	resize: vertical;
 }
 

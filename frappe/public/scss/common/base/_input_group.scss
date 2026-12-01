@@ -6,11 +6,9 @@
 	width: 100%;
 
 	> .form-control {
-		position: relative;
 		flex: 1 1 auto;
 		width: 1%;
 		min-width: 0;
-		margin-bottom: 0;
 
 		+ .form-control {
 			margin-left: -1px;
@@ -29,7 +27,7 @@
 	}
 
 	&:not(.has-validation) > .form-control:not(:last-child) {
-		@if $enable-rounded {
+		@if $enable-rounded and not $desk-element-styles {
 			border-top-right-radius: 0;
 			border-bottom-right-radius: 0;
 		}

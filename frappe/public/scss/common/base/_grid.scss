@@ -10,10 +10,12 @@
 	padding-left: 15px;
 }
 
-@each $min, $width in (576px: 540px, 768px: 840px, 992px: 1090px, 1200px: 1290px) {
-	@media (min-width: $min) {
-		.container {
-			max-width: $width;
+@if not $desk-element-styles {
+	@each $min, $width in (576px: 540px, 768px: 840px, 992px: 1090px, 1200px: 1290px) {
+		@media (min-width: $min) {
+			.container {
+				max-width: $width;
+			}
 		}
 	}
 }

@@ -127,7 +127,10 @@
 
 	& {
 		flex-flow: row nowrap;
-		justify-content: flex-start;
+
+		@if not $desk-element-styles {
+			justify-content: flex-start;
+		}
 
 		> .container,
 		> .container-fluid {
