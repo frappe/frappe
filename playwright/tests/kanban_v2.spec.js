@@ -62,7 +62,10 @@ test.describe("Kanban v2 Board", () => {
 		await expect
 			.poll(() => page.evaluate(() => frappe.quick_entry?.doc.description))
 			.toContain("New Kanban Test ToDo");
-		const save_todo = page.waitForResponse(is_post_to("frappe.client.save"));
+		const save_todo = page.waitForResponse(
+			(res) =>
+				res.request().method() === "POST" && res.url().includes("/api/v2/document/ToDo")
+		);
 		await page.locator(".modal-footer .btn-modal-primary:visible").last().click();
 		await save_todo;
 
