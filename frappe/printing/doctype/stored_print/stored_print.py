@@ -51,6 +51,13 @@ class StoredPrint(Document):
 
 	_DOCTYPE_NAME = "Stored Print"
 
+	def on_trash(self):
+		# without the newest row, the PDF from before the last change would print again
+		frappe.throw(
+			_("A stored print belongs to its document. Delete the PDF attached there to get a fresh one."),
+			title=_("Cannot Delete"),
+		)
+
 
 def store_on_submit(doc: Document, method: str | None = None):
 	if not is_bulk_load():
