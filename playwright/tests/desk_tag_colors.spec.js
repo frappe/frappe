@@ -36,11 +36,11 @@ for (const [label, viewport] of [
 			red = `Red ${suffix}`;
 			plain = `Plain ${suffix}`;
 			todo = await api.insert_doc("ToDo", { description: `Tag colours ${suffix}` });
-			// a tag of another app only: Desk still shows it
+			// a tag added through an app's picker: Desk still shows it
 			await api.call("frappe.desk.doctype.tag.tag.update_document_tags", {
 				doctype: "ToDo",
 				docname: todo.name,
-				app: "helpdesk",
+				app: "frappe",
 				added: [{ name: red, color: "Red" }],
 			});
 			await admin.insert_doc("Tag", { name: plain });

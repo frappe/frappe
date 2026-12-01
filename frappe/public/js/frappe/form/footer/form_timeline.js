@@ -464,19 +464,23 @@ class FormTimeline extends BaseTimeline {
 			// content is stored sanitized ("R&amp;D"), not fully escaped
 			const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
 			const name = `<span class="text-color">${tag}</span>`;
-			const text =
-				log.comment_type === "Tag Removed"
-					? __("removed tag {0}", [name], "Form timeline")
-					: __("added tag {0}", [name], "Form timeline");
+			const user_link = get_user_link(log.owner);
 			return {
 				icon: "tag",
 				icon_size: "sm",
 				creation: log.creation,
-				content: get_user_message(
-					log.owner,
-					__("You {0}", [text], "Form timeline"),
-					`${get_user_link(log.owner)} ${text}`
-				),
+				content:
+					log.comment_type === "Tag Removed"
+						? get_user_message(
+								log.owner,
+								__("You removed tag {0}", [name], "Form timeline"),
+								__("{0} removed tag {1}", [user_link, name], "Form timeline")
+						  )
+						: get_user_message(
+								log.owner,
+								__("You added tag {0}", [name], "Form timeline"),
+								__("{0} added tag {1}", [user_link, name], "Form timeline")
+						  ),
 			};
 		});
 	}

@@ -5,6 +5,7 @@ from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.doctype.tag.tag import (
 	DocTags,
 	add_tag,
+	desk_tag_color,
 	get_tag_colors,
 	get_tags_for_app,
 	update_document_tags,
@@ -119,6 +120,8 @@ class TestAppTags(IntegrationTestCase):
 		add_tag("Desk Only", "ToDo", self.todo.name)
 		# Desk stores the colour it already drew the tag in
 		self.assertEqual(self.tag("Desk Only"), ("Green", []))
+		self.todo.add_tag("Desk Only Code")
+		self.assertEqual(self.tag("Desk Only Code")[0], desk_tag_color("Desk Only Code"))
 
 	def test_desk_add_tag_returns_stored_spelling(self, _):
 		frappe.get_doc({"doctype": "Tag", "name": "Case Red", "color": "Red"}).insert()

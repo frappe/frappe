@@ -65,7 +65,7 @@ def check_user_tags(dt):
 @frappe.whitelist()
 def add_tag(tag: str, dt: str, dn: str, color: str | None = None):
 	"""Add a tag to a record and create the Tag master; return the stored tag name."""
-	return DocTags(dt).add(dn, tag, color=color or desk_tag_color(tag))
+	return DocTags(dt).add(dn, tag, color=color)
 
 
 @frappe.whitelist()
@@ -79,7 +79,7 @@ def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str |
 	docs = frappe.parse_json(docs)
 	for doc in docs:
 		for tag in tags:
-			DocTags(dt).add(doc, tag, color=color or desk_tag_color(tag))
+			DocTags(dt).add(doc, tag, color=color)
 
 
 def desk_tag_color(tag: str) -> str:
@@ -187,8 +187,9 @@ class DocTags:
 		return (frappe.db.get_value(self.dt, dn, "_user_tags", ignore=1) or "").strip()
 
 	def add(self, dn, tag, app: str | None = None, color: str | None = None) -> str:
-		"""Add a user tag and log a Tag comment; return the stored tag name."""
-		tag = self.ensure_tag(tag, app=app, color=color)
+		"""Add a user tag and log a Tag comment; return the stored tag name.
+		A new Tag gets `color`, else the colour Desk hashes from its name."""
+		tag = self.ensure_tag(tag, app=app, color=color or desk_tag_color(tag))
 		old = self.get_tags(dn).split(",")
 		if tag not in old:
 			self.update(dn, [*old, tag], old_tags={t for t in old if t})
