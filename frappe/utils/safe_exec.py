@@ -6,7 +6,7 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
-from functools import cache, lru_cache
+from functools import cache, lru_cache, wraps
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -187,6 +187,25 @@ def safe_exec_flags():
 		# Always ensure that the flag is decremented
 		frappe.flags.in_safe_exec -= 1
 		assert frappe.flags.in_safe_exec >= 0, "in_safe_exec flag must never go negative"
+
+
+class ScriptCallbacks:
+	"""Callbacks a script registers on commit or rollback run with the script flags set."""
+
+	__slots__ = ("_manager",)
+
+	def __init__(self, manager):
+		self._manager = manager
+
+	def add(self, func):
+		@wraps(func)
+		def run_as_script(*args, **kwargs):
+			with safe_exec_flags():
+				return func(*args, **kwargs)
+
+		self._manager.add(run_as_script)
+
+	__call__ = add
 
 
 class SafeDoc(frappe._dict):
@@ -714,10 +733,10 @@ def exec_safe_globals():
 				add_index=frappe.db.add_index,
 				commit=frappe.db.commit,
 				rollback=frappe.db.rollback,
-				after_commit=frappe.db.after_commit,
-				before_commit=frappe.db.before_commit,
-				after_rollback=frappe.db.after_rollback,
-				before_rollback=frappe.db.before_rollback,
+				after_commit=ScriptCallbacks(frappe.db.after_commit),
+				before_commit=ScriptCallbacks(frappe.db.before_commit),
+				after_rollback=ScriptCallbacks(frappe.db.after_rollback),
+				before_rollback=ScriptCallbacks(frappe.db.before_rollback),
 			),
 		),
 	)

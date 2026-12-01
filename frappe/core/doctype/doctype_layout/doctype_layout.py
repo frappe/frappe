@@ -57,7 +57,9 @@ class DocTypeLayout(Document):
 		import os
 
 		from frappe.modules.export_file import strip_default_fields
-		from frappe.modules.utils import get_module_path
+		from frappe.modules.utils import check_app_file_write_allowed, get_module_path
+
+		check_app_file_write_allowed()
 
 		module_path = get_module_path(self.module)
 		folder = os.path.join(module_path, "doctype", frappe.scrub(self.document_type), "doctype_layout")

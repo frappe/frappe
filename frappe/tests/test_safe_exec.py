@@ -5,6 +5,7 @@ import frappe
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
 from frappe.model.document import Document, execute_action
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.tests import IntegrationTestCase
 from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import (
@@ -244,7 +245,16 @@ class TestSafeExec(IntegrationTestCase):
 			"doc.make_controller_template()",
 			eval_locals={"doc": doctype},
 		)
-		doctype.make_controller_template()
+
+		safe_exec(
+			"frappe.db.after_commit.add(write_app_file)",
+			_locals={"write_app_file": check_app_file_write_allowed},
+		)
+		self.assertRaises(frappe.PermissionError, frappe.db.after_commit.run)
+
+		with patch("frappe.core.doctype.doctype.doctype.make_boilerplate") as make_boilerplate:
+			doctype.make_controller_template()
+		make_boilerplate.assert_called()
 
 	def test_actions_queued_from_scripts_run_as_scripts(self):
 		with patch("frappe.utils.background_jobs.enqueue") as enqueue:

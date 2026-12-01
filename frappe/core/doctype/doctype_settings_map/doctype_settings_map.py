@@ -61,6 +61,7 @@ class DocTypeSettingsMap(Document):
 		if frappe.flags.in_import or not self.is_standard or not frappe.conf.developer_mode:
 			return
 
+		check_app_file_write_allowed()
 		from frappe.modules.export_file import strip_default_fields
 
 		doc_export = self.as_dict(no_nulls=True, ignore_computed_child_tables=True)
