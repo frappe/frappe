@@ -101,13 +101,13 @@ class Trigger:
 				{
 					"doctype": "Flow Trigger",
 					"title": self.name,
-					"app": self.app,
 					"enabled": 1,
-					"is_system_generated": 1,
 				}
 			)
 		doc.update(
 			{
+				"app": self.app,
+				"is_system_generated": 1,
 				"agent": self.agent,
 				"event": "Scheduled" if self.cron else "DocType Event",
 				"target_doctype": self.doctype,

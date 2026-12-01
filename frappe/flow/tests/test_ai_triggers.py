@@ -556,6 +556,12 @@ class TestShippedTriggers(IntegrationTestCase):
 			("on_update", None, "Look again at {{ doc.name }}.", 0),
 		)
 
+		frappe.db.set_value("Flow Trigger", doc.name, {"app": None, "is_system_generated": 0})
+		with self.hooked("reshipped_triggers"):
+			sync_triggers()
+		doc.reload()
+		self.assertEqual((doc.app, doc.is_system_generated, doc.enabled), ("frappe", 1, 0))
+
 	def test_a_trigger_waits_for_its_agent(self):
 		with self.hooked("shipped_triggers"):
 			sync_triggers()
