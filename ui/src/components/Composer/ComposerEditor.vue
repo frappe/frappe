@@ -194,8 +194,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { useScroll } from "@vueuse/core";
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
+import { useEventListener, useResizeObserver } from "@vueuse/core";
 import { Button, Spinner, toast } from "frappe-ui";
 import LucidePaperclip from "~icons/lucide/paperclip";
 import {
@@ -230,7 +230,16 @@ const editor = computed(() => editorRef.value?.editor);
 
 // Edge fades track scroll position so each side fades only while clipped.
 const toolbarScroller = useTemplateRef<HTMLElement>("toolbarScroller");
-const { arrivedState: toolbarArrived } = useScroll(toolbarScroller);
+const toolbarArrived = reactive({ left: true, right: true });
+// measured on resize too: a row that mounts hidden or narrows overflows without scrolling
+function measureToolbar() {
+	const row = toolbarScroller.value;
+	if (!row) return;
+	toolbarArrived.left = row.scrollLeft <= 0;
+	toolbarArrived.right = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+}
+useEventListener(toolbarScroller, "scroll", measureToolbar, { passive: true });
+useResizeObserver(toolbarScroller, measureToolbar);
 
 const mentionItems = computed(() =>
 	(props.mentions ?? []).map((option) => ({
