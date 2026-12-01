@@ -93,6 +93,17 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		with self.assertRaises(AutomationParamError):
 			AutomationAction().check_permission({}, "Email Account")
 
+	def test_a_step_cannot_be_changed_outside_its_flow(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]}).insert()
+		step = frappe.get_doc("Automation Action", doc.actions[0].name)
+		step.params = json.dumps({"recipients": ["Administrator"]})
+		with self.assertRaises(frappe.PermissionError):
+			step.save()
+		with self.assertRaises(frappe.PermissionError):
+			frappe.delete_doc("Automation Action", step.name)
+		doc.actions[0].params = step.params
+		doc.save()
+
 	def test_saving_a_create_step_for_a_doctype_the_author_cannot_create_fails(self):
 		with self.assertRaises(frappe.PermissionError):
 			flow("Email Account", "CreateDocument", {"doctype": "Server Script"}).insert()

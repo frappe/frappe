@@ -156,6 +156,9 @@ class PlainDoc:
 	def __contains__(self, key):
 		return key in self._data
 
+	def __iter__(self):
+		return iter(self._data)
+
 	def __repr__(self):
 		return repr(self.as_dict())
 
@@ -178,10 +181,14 @@ class PlainDoc:
 
 		return SafeDoc.meta.fget(self)
 
-	def get_formatted(self, *args, **kwargs):
+	def get_formatted(self, fieldname, doc=None, **kwargs):
 		from frappe.utils.safe_exec import SafeDoc
 
-		return SafeDoc.get_formatted(self, *args, **kwargs)
+		doc = doc or self.parent_doc
+		if isinstance(doc, PlainDoc):
+			doc = SafeDoc(doc.as_dict())
+		# the formatter changes rows in place, which needs dicts
+		return SafeDoc(self.as_dict()).get_formatted(fieldname, doc, **kwargs)
 
 
 def _keep_readable(data, meta, read, unmasked):

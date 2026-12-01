@@ -14,7 +14,7 @@ from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
 from frappe.automation_engine.relationships import get_relationship_targets
-from frappe.automation_engine.runner import _execution_user, _skip_detail
+from frappe.automation_engine.runner import _execution_user, _skip_detail, _target_permission
 from frappe.automation_engine.scheduler import _condition_filtered
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
@@ -77,6 +77,23 @@ class TestFlowTemplates(IntegrationTestCase):
 	def test_non_admin_flow_template_formats_a_field(self):
 		rendered = render_value("{{ doc.get_formatted('status') }}", self.todo, self.non_admin_flow())
 		self.assertEqual(rendered, "Open")
+
+	def test_non_admin_flow_template_formats_a_multiselect_table(self):
+		group = frappe.get_doc({"doctype": "User Group", "user_group_members": [{"user": "Administrator"}]})
+		template = "{{ doc.get_formatted('user_group_members') }}"
+		self.assertIn("Administrator", render_value(template, group, self.non_admin_flow()))
+
+	def test_non_admin_flow_template_lists_field_names(self):
+		rendered = render_value(
+			"{% for key in doc %}{{ key }} {% endfor %}", self.todo, self.non_admin_flow()
+		)
+		self.assertIn("description", rendered.split())
+
+	def test_non_admin_step_needs_only_its_declared_permission_to_run(self):
+		non_admin, admin = self.non_admin_flow(), self.flow_by("Administrator")
+		self.assertEqual(_target_permission(SendNotification(), non_admin), "read")
+		self.assertEqual(_target_permission(SetFieldValue(), non_admin), "write")
+		self.assertEqual(_target_permission(SendNotification(), admin), "write")
 
 	def test_system_manager_flow_template_keeps_frappe_helpers(self):
 		context = self.flow_by(self.make_user(["System Manager"]))

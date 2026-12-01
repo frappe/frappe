@@ -382,11 +382,19 @@ def _run_one(registry, step, doc, context, idx):
 			doc.reload()
 
 
+def _target_permission(handler, context) -> str:
+	"""What the step needs on its target. An untrusted flow's step needs what it declared, so a
+	step its author could save can also run."""
+	if not handler or is_trusted_flow(context.get("rule")):
+		return "write"
+	return (handler.requires_document and handler.required_permission) or "read"
+
+
 def _try_action(handler, step, doc, context, params, savepoint, idx, started):
 	frappe.db.savepoint(savepoint)
 	messages_before = len(frappe.local.message_log)
 	try:
-		target = _target_doc(step, doc, context, permission_type="write")
+		target = _target_doc(step, doc, context, permission_type=_target_permission(handler, context))
 		if not handler:
 			raise ValueError(f"Unknown action type: {step.get('action_type')}")
 		handler.validate(params, target.doctype if target else None)
