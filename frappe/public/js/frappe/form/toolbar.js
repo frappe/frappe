@@ -1100,7 +1100,10 @@ frappe.ui.form.Toolbar = class Toolbar {
 					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
 					this.page.sidebar_sheet = null;
 					// moved back once the sheet is gone: now, it would slide out empty
-					setTimeout(() => sidebar.addClass("hidden-xs hidden-sm").appendTo(home), 250);
+					setTimeout(() => {
+						if (this.page.sidebar_sheet) return;
+						sidebar.addClass("hidden-xs hidden-sm").appendTo(home);
+					}, 250);
 				},
 			});
 			// a dialog opened from the sidebar goes over the page, not over the sheet
