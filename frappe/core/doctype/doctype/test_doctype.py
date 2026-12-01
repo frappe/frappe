@@ -33,6 +33,7 @@ from frappe.modules.import_file import import_doc
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_table_name, get_user_by_email
+from frappe.utils.safe_exec import safe_exec
 
 
 class TestDocType(IntegrationTestCase):
@@ -53,6 +54,19 @@ class TestDocType(IntegrationTestCase):
 
 			doc = new_doctype(name).insert()
 			doc.delete()
+
+	def test_controller_files_need_developer_mode(self):
+		with self.enable_safe_exec(), patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError,
+				safe_exec,
+				"frappe.get_doc('DocType', 'ToDo').make_controller_template()",
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_validate_name_fits_postgres_identifier(self):
