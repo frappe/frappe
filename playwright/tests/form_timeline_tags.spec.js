@@ -10,7 +10,7 @@ for (const [label, viewport] of [
 	test.describe(`Form timeline tags (${label})`, () => {
 		test.use({ viewport });
 
-		test("shows added and removed tags as plain text in one row, live", async ({
+		test("folds tag changes into one row and drops a tag that nets out, live", async ({
 			page,
 			api,
 		}) => {
@@ -59,11 +59,9 @@ for (const [label, viewport] of [
 				docs.forEach((doc) => listener({ doc, key: "tag_logs", action: "add" }));
 			}, added);
 
-			// all three changes are by one user within minutes, so they fold into one row
-			await expect(feed).toContainText(`added tags ${red}, ${plain} & removed tag ${red}`, {
-				timeout: 30000,
-			});
-			await expect(feed.locator(".timeline-content", { hasText: red })).toHaveCount(1);
+			// one user's changes within minutes fold into one row; red was added and removed, so it nets out
+			await expect(feed).toContainText(`added tag ${plain}`, { timeout: 30000 });
+			await expect(feed.locator(".timeline-content", { hasText: red })).toHaveCount(0);
 		});
 
 		test("does not fold tag changes across a comment", async ({ page, api }) => {

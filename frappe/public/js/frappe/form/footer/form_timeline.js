@@ -491,15 +491,23 @@ class FormTimeline extends BaseTimeline {
 			}
 		}
 
-		return runs.map(({ owner, creation, logs }) => {
-			const names = { added: [], removed: [] };
+		return runs.flatMap(({ owner, creation, logs }) => {
+			// net each tag over the run (+1 added, -1 removed): removed then added back is no change
+			const net = new Map();
 			for (const log of logs) {
-				const list = names[log.comment_type === "Tag Removed" ? "removed" : "added"];
 				// content is stored sanitized ("R&amp;D"), not fully escaped
 				const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
-				const name = `<span class="text-color">${tag}</span>`;
-				if (!list.includes(name)) list.push(name);
+				const step = log.comment_type === "Tag Removed" ? -1 : 1;
+				net.set(tag, (net.get(tag) || 0) + step);
 			}
+			const names = { added: [], removed: [] };
+			for (const [tag, n] of net) {
+				if (n)
+					names[n > 0 ? "added" : "removed"].push(
+						`<span class="text-color">${tag}</span>`
+					);
+			}
+			if (!names.added.length && !names.removed.length) return [];
 			const added = names.added.join(", ");
 			const removed = names.removed.join(", ");
 			const phrases = {
@@ -522,7 +530,7 @@ class FormTimeline extends BaseTimeline {
 				__("You {0}", [text], "Form timeline"),
 				`${get_user_link(owner)} ${text}`
 			);
-			return { icon: "tag", icon_size: "sm", creation, content };
+			return [{ icon: "tag", icon_size: "sm", creation, content }];
 		});
 	}
 

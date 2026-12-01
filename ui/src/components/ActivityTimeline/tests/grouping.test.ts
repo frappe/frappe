@@ -118,6 +118,28 @@ describe("groupTagActivities", () => {
     ]);
   });
 
+  it("drops a tag whose changes cancel out", () => {
+    // removed First Ticket, added ABC, removed ABC, added First Ticket back, added VIP
+    const out = groupActivities([
+      tagLog("t1", 0, "First Ticket", "removed"),
+      tagLog("t2", 0, "ABC"),
+      tagLog("t3", 1, "ABC", "removed"),
+      tagLog("t4", 1, "First Ticket"),
+      tagLog("t5", 2, "VIP"),
+    ]);
+    expect(out).toHaveLength(1);
+    expect((out[0] as TagLogActivity).data).toMatchObject({ added: ["VIP"], removed: [] });
+  });
+
+  it("shows no row when every change cancels out", () => {
+    const out = groupActivities([
+      tagLog("t1", 0, "ABC"),
+      tagLog("t2", 1, "ABC", "removed"),
+      comment(2),
+    ]);
+    expect(out.map((a) => a.key)).toEqual(["c2"]);
+  });
+
   it("leaves a single row without name lists", () => {
     const out = groupActivities([tagLog("t1", 0, "A")]);
     expect((out[0] as TagLogActivity).data.added).toBeUndefined();
