@@ -205,7 +205,7 @@ export function evaluate_depends_on_value(expression, doc) {
 	if (!doc) return;
 
 	let out = null;
-	let parent = store.doc;
+	let parent = store.is_web_form ? store.frm.doc : store.doc;
 
 	if (typeof expression === "boolean") {
 		out = expression;
