@@ -44,10 +44,9 @@ def render_flow_template(template, values, rule):
 
 
 def evaluate_condition(rule, condition: str, values: dict) -> bool:
-	"""Evaluate a flow or step condition, with only plain data unless the flow is trusted."""
-	if not is_trusted_flow(rule):
-		values = plain_values(values, rule)
-	return bool(frappe.safe_eval(condition, None, values))
+	"""Evaluate a flow or step condition on plain data, so it can read records but never call
+	their methods."""
+	return bool(frappe.safe_eval(condition, None, plain_values(values, rule)))
 
 
 def is_trusted_flow(rule) -> bool:
@@ -101,8 +100,9 @@ def field_readable(doctype: str, fieldname: str, user: str) -> bool:
 
 
 def plain_values(values: dict, rule) -> dict:
-	"""Documents become the fields the flow's author may read, with no methods to call."""
-	author = untrusted_author(rule)
+	"""Documents become plain data with no methods to call. An untrusted flow's hold only the
+	fields its author may read."""
+	author = None if is_trusted_flow(rule) else untrusted_author(rule)
 	return {
 		key: _plain_context(value, author) if key == "context" else _plain_doc(value, author)
 		for key, value in values.items()
@@ -110,8 +110,9 @@ def plain_values(values: dict, rule) -> dict:
 
 
 def _plain_context(context, author):
-	keys = ("payload", "event", "steps", "records", "branches", "run")
-	return frappe._dict({key: _plain_doc((context or {}).get(key), author) for key in keys})
+	context = context or {}
+	keys = context.keys() if author is None else ("payload", "event", "steps", "records", "branches", "run")
+	return frappe._dict({key: _plain_doc(context.get(key), author) for key in keys})
 
 
 def _plain_doc(value, author):
@@ -124,12 +125,13 @@ def _plain_doc(value, author):
 		return [_plain_doc(item, author) for item in value]
 	if not isinstance(value, Document):
 		return value
-	read, unmasked = readable_permlevels(value.doctype, author)
 	data = value.as_dict()
-	_keep_readable(data, value.meta, read, unmasked)
-	for table in value.meta.get_table_fields():
-		for row in data.get(table.fieldname) or []:
-			_keep_readable(row, frappe.get_meta(table.options), read, unmasked)
+	if author is not None:
+		read, unmasked = readable_permlevels(value.doctype, author)
+		_keep_readable(data, value.meta, read, unmasked)
+		for table in value.meta.get_table_fields():
+			for row in data.get(table.fieldname) or []:
+				_keep_readable(row, frappe.get_meta(table.options), read, unmasked)
 	return SafeDoc(data)
 
 

@@ -263,6 +263,27 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 			RunScript().execute(self.todo, {"script": "x = 1"}, {"rule": self.flow})
 
 
+class TestTrustedFlowConditions(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		self.todo = make_todo(description="hello")
+		self.rule = frappe._dict(name="AUTO-TEST", owner="Administrator", modified_by="Administrator")
+
+	def test_trusted_condition_cannot_call_document_methods(self):
+		values = {"doc": self.todo, "context": {"rule": frappe.get_doc("ToDo", self.todo.name)}}
+		for condition in ("doc.db_set('description', 'x')", "context['rule'].db_set('description', 'x')"):
+			with self.assertRaises((AttributeError, TypeError)):
+				evaluate_condition(self.rule, condition, values)
+		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
+
+	def test_trusted_condition_still_reads_every_field_and_the_context(self):
+		user = frappe.get_doc("User", "Administrator")
+		user.reset_password_key = "admin-key"
+		values = {"doc": user, "context": {"steps": {"s": {"delta": 2}}, "payload": {"x": 1}}}
+		condition = "doc.reset_password_key == 'admin-key' and context['steps']['s']['delta'] == 2"
+		self.assertTrue(evaluate_condition(self.rule, condition, values))
+
+
 class TestMissingRule(IntegrationTestCase):
 	def test_template_without_a_rule_renders_plain_data(self):
 		with self.assertRaises(frappe.ValidationError):
