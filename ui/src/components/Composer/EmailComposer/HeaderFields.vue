@@ -54,15 +54,17 @@
 			:leave-to-class="ROW_HIDDEN"
 		>
 			<div v-if="showCc && openCc" class="grid grid-rows-[1fr]">
-				<Row label="CC" class="min-h-0">
-					<RecipientSelect
-						v-model="cc"
-						class="flex-1"
-						:search="search"
-						@show-cc-bcc="revealCcBcc"
-						@move="(recipient) => moveRecipient('cc', recipient)"
-					/>
-				</Row>
+				<div class="min-h-0">
+					<Row label="CC">
+						<RecipientSelect
+							v-model="cc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('cc', recipient)"
+						/>
+					</Row>
+				</div>
 			</div>
 		</Transition>
 		<Transition
@@ -72,15 +74,17 @@
 			:leave-to-class="ROW_HIDDEN"
 		>
 			<div v-if="showBcc && openBcc" class="grid grid-rows-[1fr]">
-				<Row label="BCC" class="min-h-0">
-					<RecipientSelect
-						v-model="bcc"
-						class="flex-1"
-						:search="search"
-						@show-cc-bcc="revealCcBcc"
-						@move="(recipient) => moveRecipient('bcc', recipient)"
-					/>
-				</Row>
+				<div class="min-h-0">
+					<Row label="BCC">
+						<RecipientSelect
+							v-model="bcc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('bcc', recipient)"
+						/>
+					</Row>
+				</div>
 			</div>
 		</Transition>
 		<div class="-ml-2.5 -mr-1 mt-2 border-b border-outline-gray-1"></div>
