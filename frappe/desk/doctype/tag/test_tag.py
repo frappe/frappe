@@ -116,6 +116,14 @@ class TestAppTags(IntegrationTestCase):
 		frappe.get_doc({**row, "app_name": "app_b"}).db_insert(ignore_if_duplicate=True)
 		self.assertEqual(self.tag("Shared"), ("Red", ["app_b"]))
 
+	def test_tag_save_keeps_app_rows_added_after_load(self, _):
+		frappe.get_doc({"doctype": "Tag", "name": "Shared", "color": "Red"}).insert()
+		form = frappe.get_doc("Tag", "Shared")
+		DocTags("ToDo").ensure_tag("Shared", app="app_b")
+		form.color = "Blue"
+		form.save()
+		self.assertEqual(self.tag("Shared"), ("Blue", ["app_b"]))
+
 	def test_desk_add_tag_has_no_app(self, _):
 		add_tag("Desk Only", "ToDo", self.todo.name)
 		# Desk stores the colour it already drew the tag in

@@ -117,6 +117,28 @@ describe("saving", () => {
     expect(onSaved).toHaveBeenCalledWith(["urgent"]);
   });
 
+  it("shows the new document's tags when the docname changes mid-save", async () => {
+    const { props, open, session, onSaved } = await picker();
+    let answerSave!: () => void;
+    call.mockImplementation(async (method, args) => {
+      if (method.endsWith(".update_document_tags"))
+        await new Promise<void>((r) => (answerSave = r));
+      return fakeServer(method, args);
+    });
+    open.value = true;
+    await settle();
+    session.localTags.value = ["vip", "urgent"];
+    open.value = false;
+    await settle();
+    props.docname = "2";
+    await settle();
+    answerSave();
+    await settle();
+    expect(server["1"]).toBe("vip,urgent");
+    expect(session.localTags.value).toEqual(["billing"]);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("puts the saved tags back and shows a toast when the save fails", async () => {
     const { open, session, onSaved } = await picker();
     failSave = true;

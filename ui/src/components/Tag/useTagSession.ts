@@ -106,6 +106,7 @@ export function useTagSession(
     added: ReturnType<typeof diffTags>["added"],
     removed: string[],
   ) {
+    let current = true;
     try {
       const result = await call<string>(`${API}.update_document_tags`, {
         doctype,
@@ -115,9 +116,11 @@ export function useTagSession(
         removed,
       });
       const tags = parseTags(result);
-      if (props.doctype === doctype && props.docname === docname)
+      current = props.doctype === doctype && props.docname === docname;
+      if (current) {
         savedTags.value = tags;
-      onSaved(tags);
+        onSaved(tags);
+      }
     } catch (error: any) {
       toast.error(error?.messages?.join(", ") || __("Failed to update tags"));
       // a queued save will still answer; rolling back now would drop its chips
@@ -125,6 +128,8 @@ export function useTagSession(
     } finally {
       pendingSaves--;
       saveCount++;
+      // the picker moved to another document mid-save, and its load was dropped meanwhile
+      if (!current && !pendingSaves) loadDocumentTags();
     }
   }
 

@@ -50,6 +50,14 @@ class Tag(Document):
 				_("These apps are not installed: {0}").format(", ".join(sorted(missing))),
 				title=_("App Not Installed"),
 			)
+		if not self.is_new():
+			# apps insert their rows directly, so a form loaded before that does not hold them
+			held = {row.app_name for row in self.apps}
+			for app_name in frappe.get_all(
+				"Tag App", filters={"parenttype": "Tag", "parent": self.name}, pluck="app_name"
+			):
+				if app_name not in held:
+					self.append("apps", {"app_name": app_name})
 
 
 def check_user_tags(dt):
