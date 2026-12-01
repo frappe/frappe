@@ -21,7 +21,7 @@ from frappe.website.doctype.web_form_request.web_form_request import (
 	get_web_form_request,
 	get_web_form_request_query,
 )
-from frappe.website.utils import get_boot_data, get_comment_list, get_sidebar_items
+from frappe.website.utils import get_boot_data, get_comment_list, get_sidebar_items, validate_breadcrumbs
 from frappe.website.website_generator import WebsiteGenerator
 
 if TYPE_CHECKING:
@@ -110,6 +110,7 @@ class WebForm(WebsiteGenerator):
 		if not frappe.flags.in_import:
 			self.validate_fields()
 			self.warn_about_empty_pages()
+			validate_breadcrumbs(self.breadcrumbs)
 
 		self.validate_hidden_and_mandatory()
 		self.validate_guest_key_link_fields()
