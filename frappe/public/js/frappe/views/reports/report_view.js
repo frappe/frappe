@@ -1391,9 +1391,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						content: status[0],
 						editable: false,
 					};
-				} else {
-					// no status values found
-					this.remove_column_from_datatable(col);
 				}
 			} else if (col.field in d) {
 				let rendered_value = d[col.field];
