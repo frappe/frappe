@@ -202,6 +202,26 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		condition = "doc.reset_password_key == 'secret-key'"
 		self.assertFalse(evaluate_condition(rule, condition, {"doc": target.reload()}))
 
+	def test_non_admin_condition_cannot_reach_a_document_nested_in_step_outputs(self):
+		values = {
+			"doc": self.todo,
+			"context": {"steps": {"s": {"doc": frappe.get_doc("ToDo", self.todo.name)}}},
+		}
+		with self.assertRaises((AttributeError, TypeError)):
+			evaluate_condition(self.flow, "context.steps['s']['doc'].db_set('description', 'x')", values)
+		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
+
+	def test_scheduled_condition_on_readable_fields_still_matches(self):
+		rule = frappe._dict(
+			name="AUTO-TEST",
+			owner=self.author,
+			modified_by=self.author,
+			document_type="ToDo",
+			condition="doc.description == 'hello'",
+			filters=None,
+		)
+		self.assertEqual(_condition_filtered(rule, [self.todo.name]), [self.todo.name])
+
 	def test_checking_a_non_admin_condition_keeps_the_request_intact(self):
 		frappe.local.form_dict = frappe._dict(keep="me")
 		evaluate_condition(self.flow, "True", {"doc": self.todo})

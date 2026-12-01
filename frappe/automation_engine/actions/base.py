@@ -80,9 +80,24 @@ def has_role_permission(doctype: str, ptype: str) -> bool:
 
 def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
 	"""Permlevels `user`'s roles may read on `doctype`, and those they may see unmasked."""
-	roles = set(frappe.get_roles(user))
-	perms = [p for p in frappe.get_meta(doctype).permissions if p.role in roles]
-	return {p.permlevel for p in perms if p.get("read")}, {p.permlevel for p in perms if p.get("mask")}
+	meta = frappe.get_meta(doctype)
+	return meta.get_permlevel_access("read", user=user), meta.get_permlevel_access("mask", user=user)
+
+
+def field_readable(doctype: str, fieldname: str, user: str, child_doctype: str | None = None) -> bool:
+	"""Whether `user` may read `fieldname` unmasked; a child doctype's field also needs its table."""
+	read, unmasked = readable_permlevels(doctype, user)
+
+	def visible(df):
+		return (not df.permlevel or df.permlevel in read) and (not df.get("mask") or df.permlevel in unmasked)
+
+	meta = frappe.get_meta(doctype)
+	if child_doctype and child_doctype != doctype:
+		if not any(visible(df) for df in meta.get_table_fields() if df.options == child_doctype):
+			return False
+		meta = frappe.get_meta(child_doctype)
+	df = meta.get_field(fieldname)
+	return not df or visible(df)
 
 
 def plain_values(values: dict, rule) -> dict:
@@ -103,6 +118,10 @@ def _plain_doc(value, author):
 	from frappe.model.document import Document
 	from frappe.utils.safe_exec import SafeDoc
 
+	if isinstance(value, dict):
+		return frappe._dict({key: _plain_doc(item, author) for key, item in value.items()})
+	if isinstance(value, list | tuple):
+		return [_plain_doc(item, author) for item in value]
 	if not isinstance(value, Document):
 		return value
 	read, unmasked = readable_permlevels(value.doctype, author)

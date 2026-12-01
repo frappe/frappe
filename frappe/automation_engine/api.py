@@ -133,7 +133,9 @@ def run_manually(automation: str, docname: str | None = None) -> dict:
 def get_runs(reference_doctype: str, reference_name: str) -> list:
 	"""Return the run history for a document (timeline feed)."""
 	frappe.has_permission(reference_doctype, "read", doc=reference_name, throw=True)
-	return frappe.get_all(
+	if not frappe.has_permission(RUN, "read"):
+		return []
+	return frappe.get_list(
 		RUN,
 		filters={"reference_doctype": reference_doctype, "reference_name": reference_name},
 		fields=[

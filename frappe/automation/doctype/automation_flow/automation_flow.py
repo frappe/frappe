@@ -64,12 +64,16 @@ class AutomationFlow(Document):
 	# end: auto-generated types
 
 	def validate(self):
+		from frappe.automation_engine.actions.base import is_trusted_author
+
 		# saving a flow is authoring it, even when a running flow does the save
 		in_run, frappe.flags.in_automation_run = frappe.flags.in_automation_run, False
 		try:
 			self.validate_document_type()
 			self.validate_trigger_config()
 			self.validate_execution_identity()
+			if not is_trusted_author():
+				self.validate_author_can_read()
 			self.validate_actions()
 			if self.enabled:
 				self.validate_ready_to_enable()
@@ -144,7 +148,6 @@ class AutomationFlow(Document):
 		if not is_trusted_author():
 			self.run_as = "Automation User"
 			self.automation_user = frappe.session.user
-			self.validate_filter_fields()
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return
@@ -152,21 +155,22 @@ class AutomationFlow(Document):
 		if not frappe.db.get_value("User", self.automation_user, "enabled"):
 			frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
 
-	def validate_filter_fields(self):
-		"""Filters run as plain queries, so an author may only filter on fields they can read."""
-		from frappe.automation_engine.actions.base import readable_permlevels
+	def validate_author_can_read(self):
+		"""An untrusted author's flow may only target, and test fields of, what they can read."""
+		from frappe.automation_engine.actions.base import field_readable, has_role_permission
 		from frappe.automation_engine.conditions import filter_fieldnames
 
-		if not (self.document_type and self.filters):
+		for doctype in {self.document_type, *self.get_action_targets().values()} - {None}:
+			if not has_role_permission(doctype, "read"):
+				frappe.throw(_("You cannot read {0}").format(_(doctype)), frappe.PermissionError)
+		if not self.document_type:
 			return
-		meta = frappe.get_meta(self.document_type)
-		read, _unmasked = readable_permlevels(self.document_type, frappe.session.user)
-		for fieldname in filter_fieldnames(frappe.parse_json(self.filters)):
-			df = meta.get_field(fieldname)
-			if df and df.permlevel and df.permlevel not in read:
-				frappe.throw(
-					_("You cannot filter on {0}").format(_(df.label or fieldname)), frappe.PermissionError
-				)
+		fields = {(None, f) for f in (self.trigger_field, self.date_field) if f}
+		if self.filters:
+			fields |= filter_fieldnames(frappe.parse_json(self.filters))
+		for child_doctype, fieldname in fields:
+			if not field_readable(self.document_type, fieldname, frappe.session.user, child_doctype):
+				frappe.throw(_("You cannot use the field {0}").format(fieldname), frappe.PermissionError)
 
 	def validate_branch(self, row):
 		"""A step inside an If must name that If (by idx) and which arm it belongs to."""

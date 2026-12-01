@@ -35,6 +35,7 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		for ptype in ("write", "create"):
 			update_permission_property("Automation Flow", AUTHOR_ROLE, 0, ptype, 1)
 		user = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Inbox User"], generated_id=True))
+		self.author = user.name
 		frappe.set_user(user.name)
 
 	def tearDown(self):
@@ -69,6 +70,49 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		doc.filters = json.dumps([["reset_password_key", "=", "x"]])
 		with self.assertRaises(frappe.PermissionError):
 			doc.insert()
+
+	def author_with_user_read(self):
+		frappe.set_user("Administrator")
+		author = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Desk User"], generated_id=True))
+		frappe.set_user(author.name)
+		return author.name
+
+	def test_child_table_filter_the_author_cannot_read_is_rejected(self):
+		author = self.author_with_user_read()
+		doc = flow("User", "SendNotification", {"recipients": [author]})
+		doc.filters = json.dumps([["Has Role", "role", "=", "System Manager"]])
+		with self.assertRaises(frappe.PermissionError):
+			doc.insert()
+
+	def test_trigger_field_the_author_cannot_read_is_rejected(self):
+		author = self.author_with_user_read()
+		doc = flow("User", "SendNotification", {"recipients": [author]})
+		doc.trigger_type, doc.trigger_field = "Field Value Changed", "reset_password_key"
+		with self.assertRaises(frappe.PermissionError):
+			doc.insert()
+
+	def test_flow_on_a_doctype_the_author_cannot_read_is_rejected(self):
+		with self.assertRaises(frappe.PermissionError):
+			flow("Server Script", "SendNotification", {"recipients": [frappe.session.user]}).insert()
+
+	def test_runs_are_listed_only_to_users_who_can_read_them(self):
+		frappe.set_user("Administrator")
+		todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "x", "allocated_to": "Administrator"}
+		).insert()
+		admin_flow = flow("ToDo", "SendNotification", {"recipients": ["Administrator"]}).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Automation Run",
+				"automation": admin_flow.name,
+				"status": "Success",
+				"reference_doctype": "ToDo",
+				"reference_name": todo.name,
+			}
+		).insert(ignore_permissions=True)
+		frappe.share.add("ToDo", todo.name, self.author, read=1, flags={"ignore_share_permission": True})
+		frappe.set_user(self.author)
+		self.assertEqual(api.get_runs("ToDo", todo.name), [])
 
 	def test_output_alias_named_context_is_rejected(self):
 		doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})

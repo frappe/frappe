@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import frappe
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import is_trusted_flow
+from frappe.automation_engine.actions.base import field_readable, is_trusted_flow, untrusted_author
 from frappe.automation_engine.conditions import condition_fieldnames
 from frappe.automation_engine.dispatch import kick_drainer, matches_rule, queue_trigger
 from frappe.automation_engine.queue import QUEUE, WAITING_STATES
@@ -139,11 +139,18 @@ def _condition_filtered(rule, names: list[str]) -> list[str]:
 	"""
 	if not rule.condition:
 		return names
-	# a bulk-fetched row cannot have an untrusted author's unreadable fields removed
-	fields = _condition_columns(rule) if is_trusted_flow(rule) else None
+	fields = _condition_columns(rule)
+	if fields and not is_trusted_flow(rule) and not _author_reads(rule, fields):
+		fields = None
 	if fields is None:
 		return [name for name in names if matches_rule(rule, frappe.get_doc(rule.document_type, name))]
 	return [row.name for row in _condition_rows(rule, names, fields) if matches_rule(rule, row)]
+
+
+def _author_reads(rule, fields: set[str]) -> bool:
+	"""A bulk-fetched row is plain columns, so it may only carry fields the author can read."""
+	author = untrusted_author(rule)
+	return all(field_readable(rule.document_type, field, author) for field in fields)
 
 
 def _condition_rows(rule, names: list[str], fields: set[str]) -> list:
