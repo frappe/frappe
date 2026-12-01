@@ -2202,7 +2202,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		}
 		for title, rows in cases.items():
 			with self.subTest(title):
-				fields, expected = map(list, zip(*rows, strict=True))
+				fields = [field for field, _ in rows]
+				expected = [fieldname for _, fieldname in rows]
 				web_form = self.new_web_form(f"Test Web Form Fieldnames {title}", fields=fields)
 				self.assertEqual([d.fieldname for d in web_form.web_form_fields], expected)
 				docfields = frappe.get_meta(web_form.doc_type).fields
