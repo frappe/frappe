@@ -1,5 +1,6 @@
 import base64
 import contextlib
+import http.client
 import json
 import re
 import socket
@@ -190,10 +191,16 @@ def _fetch_external_resource(
 						url = urllib.parse.urljoin(url, redirect_url)
 						continue
 					response.raise_for_status()
-					while chunk := response.raw.read1(65536):
+					# urllib3 has no read1 before 2.2, and read() can go past the size limit
+					has_read1 = hasattr(response.raw, "read1")
+					read1 = response.raw.read1 if has_read1 else response.raw._fp.read1
+					while chunk := read1(65536):
 						content += chunk
 						if len(content) > max_size or time.monotonic() > deadline:
 							return None
+					# without its read1, urllib3 doesn't notice a cut-off file
+					if not has_read1 and response.raw.length_remaining not in (None, len(content)):
+						return None
 					encoding = response.headers.get("Content-Encoding", "identity").lower()
 					if encoding == "gzip":
 						decoder = zlib.decompressobj(zlib.MAX_WBITS | 16)
@@ -208,8 +215,10 @@ def _fetch_external_resource(
 	except (
 		requests.RequestException,
 		urllib3.exceptions.HTTPError,
+		http.client.HTTPException,
 		BlockedRequest,
 		OSError,
+		OverflowError,
 		ValueError,
 		zlib.error,
 	):
@@ -236,7 +245,8 @@ class Page:
 		if error:
 			raise RuntimeError(f"Error attaching to target: {error}")
 		self.session_id = result["sessionId"]
-		self.send("Page.enable")
+		# shorter than a job's default 5 minute limit
+		self.send("Page.enable", timeout=120)
 		self.frame_id = None
 		self.get_frame_id_on_demand()
 		self.set_media_emulation("print")
@@ -263,7 +273,14 @@ class Page:
 		def send_resource(read):
 			if read.cancelled():
 				return
-			if not (resource := read.result()):
+			try:
+				resource = read.result()
+			except Exception:
+				# an unanswered request holds the page until its load timeout
+				fail_request()
+				frappe.log_error(title="PDF Generator could not load an external file")
+				return
+			if not resource:
 				fail_request()
 				return
 			content, headers, status_code = resource
@@ -427,7 +444,7 @@ class Page:
 
 		# Start listening for requestPaused event
 		self.session.start_listener(
-			"Fetch.requestPaused", on_request_paused_event, self.session_id, self.target_id, self.frame_id
+			"Fetch.requestPaused", on_request_paused_event, self.session_id, self.target_id
 		)
 
 		# Enable request interception for the specified URL pattern
@@ -574,7 +591,7 @@ class Page:
 		try:
 			result = self.evaluate(js)
 			height = result.get("result", {}).get("value", 0) or 0
-		except Exception:
+		except RuntimeError:
 			try:
 				self.send("DOM.enable")
 				doc_result, _err = self.send("DOM.getDocument")
@@ -716,7 +733,8 @@ class Page:
 		return PdfReader(BytesIO(pdf_data))
 
 	def close(self):
-		self.send("Fetch.disable")
-		_result, error = self.send("Target.closeTarget", {"targetId": self.target_id})
+		# neither command waits for the page's content, so a shorter limit is safe
+		self.send("Fetch.disable", timeout=120)
+		_result, error = self.send("Target.closeTarget", {"targetId": self.target_id}, timeout=120)
 		if error:
 			raise RuntimeError(f"Error closing target: {error}")

@@ -1085,7 +1085,7 @@ class Document(_DocumentBase):
 			d._validate_code_fields()
 			d._sync_autoname_field()
 			d._extract_images_from_text_editor()
-			d._sanitize_content()
+			d._sanitize_content(getattr(self, "_action", None))
 			d._save_passwords()
 			d._validate_length()
 		if self.is_new():
@@ -2613,6 +2613,15 @@ class Document(_DocumentBase):
 				):
 					value = None
 
+				elif (
+					convert_dates_to_str
+					and fieldtype in ("Datetime", "Date")
+					and isinstance(value, str)
+					and frappe.db.db_type == "sqlite"
+				):
+					# SQLite keeps the text as given; the other databases cast it to the column's type
+					value = get_datetime(value) if fieldtype == "Datetime" else getdate(value)
+
 			if convert_dates_to_str and isinstance(value, DatetimeTypes):
 				value = str(value)
 
@@ -2775,7 +2784,7 @@ class Document(_DocumentBase):
 
 		args:
 		        ignore_if_duplicate: ignore primary key collision
-		                                        at database level (postgres)
+		                                        at database level (postgres, sqlite)
 		                                        in python (mariadb)
 		"""
 		if not self.name:
@@ -2794,6 +2803,8 @@ class Document(_DocumentBase):
 			conflict_handler = "on conflict (name) do nothing"
 			if self.meta.autoname == "hash":
 				returning = "RETURNING name"
+		elif ignore_if_duplicate and frappe.db.db_type == "sqlite":
+			conflict_handler = "on conflict (name) do nothing"
 
 		if not self.creation:
 			self.creation = self.modified = now()
@@ -2838,6 +2849,18 @@ class Document(_DocumentBase):
 					raise frappe.DuplicateEntryError(self.doctype, self.name, e)
 
 			elif frappe.db.is_unique_key_violation(e):
+				if (
+					not ignore_if_duplicate
+					and frappe.db.db_type == "sqlite"
+					and frappe.db.exists(self.doctype, self.name)
+				):
+					frappe.msgprint(
+						_("{0} {1} already exists").format(_(self.doctype), frappe.bold(self.name)),
+						title=_("Duplicate Name"),
+						indicator="red",
+					)
+					raise frappe.DuplicateEntryError(self.doctype, self.name, e)
+
 				# unique constraint
 				self.show_unique_validation_message(e)
 
@@ -3352,13 +3375,15 @@ class Document(_DocumentBase):
 						title=_("Cannot Update After Submit"),
 					)
 
-	def _sanitize_content(self):
+	def _sanitize_content(self, action=None):
 		"""Sanitize HTML and Email in field values. Used to prevent XSS.
 
 		- Ignore if 'Ignore XSS Filter' is checked or fieldtype is 'Code'
 		"""
 		if frappe.flags.in_install:
 			return
+
+		action = action or getattr(self, "_action", None)
 
 		for fieldname, value in self.get_valid_dict(ignore_virtual=True).items():
 			if not value or not isinstance(value, str):
@@ -3381,9 +3406,9 @@ class Document(_DocumentBase):
 				df.get("ignore_xss_filter")
 				or (df.get("fieldtype") in ("Data", "Small Text", "Text") and df.get("options") == "Email")
 				or df.get("fieldtype") in ("Attach", "Attach Image", "Barcode", "Code", "JSON")
-				# cancelled and submit but not update after submit should be ignored
 				or self.docstatus.is_cancelled()
-				or (self.docstatus.is_submitted() and not df.get("allow_on_submit"))
+				# fields locked after submit can't change, so leave them as stored
+				or (action == "update_after_submit" and not df.get("allow_on_submit") and not self.is_new())
 			):
 				continue
 

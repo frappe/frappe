@@ -19,7 +19,7 @@ from frappe.database.database import savepoint
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.email_body import add_attachment, get_email, get_formatted_html
 from frappe.email.frappemail import FrappeMail
-from frappe.email.queue import get_unsubcribed_url, get_unsubscribe_message
+from frappe.email.queue import UNSUBSCRIBE_METHOD, get_unsubcribed_url, get_unsubscribe_message
 from frappe.email.smtp import SMTPServer
 from frappe.model.document import Document
 from frappe.query_builder import DocType, Interval
@@ -184,6 +184,26 @@ class EmailQueue(Document):
 
 		return True
 
+	def claim(self) -> bool:
+		"""Set the status to "Sending" and reload, unless another worker did it first.
+
+		Commits the open transaction first, so that SQLite writes from a fresh snapshot.
+		"""
+		frappe.db.commit()  # nosemgrep
+		email_queue = frappe.qb.DocType("Email Queue")
+		(
+			frappe.qb.update(email_queue)
+			.set(email_queue.status, "Sending")
+			.set(email_queue.modified, now())
+			.where(email_queue.name == self.name)
+			.where(email_queue.status.isin(["Not Sent", "Partially Sent"]))
+		).run()
+		claimed = frappe.db._cursor.rowcount == 1
+		if claimed:
+			self.reload()
+
+		return claimed
+
 	def send(
 		self,
 		smtp_server_instance: SMTPServer = None,
@@ -193,6 +213,9 @@ class EmailQueue(Document):
 		"""Send emails to recipients."""
 
 		if not self.can_send_now() and not force_send:
+			return
+
+		if not self.claim():
 			return
 
 		with SendMailContext(self, smtp_server_instance, frappe_mail_client) as ctx:
@@ -348,6 +371,7 @@ class SendMailContext:
 		else:
 			update_fields = {"status": "Sent"}
 
+		self.end_read_snapshot()
 		self.queue_doc.update_status(**update_fields, commit=True)
 
 		if not exc_type and self.queue_doc.redact_message_after_send:
@@ -377,7 +401,13 @@ class SendMailContext:
 
 	def update_recipient_status_to_sent(self, recipient):
 		self.sent_to_atleast_one_recipient = True
+		self.end_read_snapshot()
 		recipient.update_db(status="Sent", commit=True)
+
+	def end_read_snapshot(self):
+		"""Commit before writing the send result, so a write committed elsewhere during the slow send
+		does not make SQLite refuse this write as coming from a stale snapshot."""
+		frappe.db.commit()  # nosemgrep
 
 	def get_message_object(self, message):
 		policy = SMTP.clone(refold_source="none")
@@ -387,6 +417,7 @@ class SendMailContext:
 		# sourcery skip: avoid-builtin-shadow
 		map = {
 			"tracker": "<!--email_open_check-->",
+			"tracker_text": "<!--email_open_check_text-->",
 			"unsubscribe_url": "<!--unsubscribe_url-->",
 			"cc": "<!--cc_message-->",
 			"recipient": "<!--recipient-->",
@@ -402,6 +433,9 @@ class SendMailContext:
 
 		message = message.replace(self.message_placeholder("tracker"), self.get_tracker_str(recipient_email))
 		message = message.replace(
+			self.message_placeholder("tracker_text"), self.get_tracker_text(recipient_email)
+		)
+		message = message.replace(
 			self.message_placeholder("unsubscribe_url"), self.get_unsubscribe_str(recipient_email)
 		)
 		message = message.replace(self.message_placeholder("cc"), self.get_receivers_str())
@@ -411,7 +445,7 @@ class SendMailContext:
 		message = self.include_attachments(message, recipient_email)
 		return message
 
-	def get_tracker_str(self, recipient_email) -> str:
+	def get_tracker_url(self, recipient_email: str) -> str:
 		tracker_url = ""
 		if self.queue_doc.get("email_read_tracker_url"):
 			email_read_tracker_url = self.queue_doc.email_read_tracker_url
@@ -429,11 +463,18 @@ class SendMailContext:
 		):
 			tracker_url = f"{get_url()}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={self.queue_doc.communication}"
 
+		return tracker_url
+
+	def get_tracker_str(self, recipient_email) -> str:
+		tracker_url = self.get_tracker_url(recipient_email)
 		if tracker_url:
 			tracker_url_html = f'<img src="{tracker_url}"/>'
 			return quopri.encodestring(tracker_url_html.encode()).decode()
 
 		return ""
+
+	def get_tracker_text(self, recipient_email: str) -> str:
+		return quopri.encodestring(self.get_tracker_url(recipient_email).encode()).decode()
 
 	def get_unsubscribe_str(self, recipient_email: str) -> str:
 		unsubscribe_url = ""
@@ -723,7 +764,7 @@ class QueueBuilder:
 
 	@property
 	def unsubscribe_method(self):
-		return self._unsubscribe_method or "/api/method/frappe.email.queue.unsubscribe"
+		return self._unsubscribe_method or UNSUBSCRIBE_METHOD
 
 	def _get_emails_list(self, emails=None):
 		emails = split_emails(emails) if isinstance(emails, str) else (emails or [])
@@ -754,18 +795,21 @@ class QueueBuilder:
 			return email_account.default_sender
 		return self._sender
 
-	def email_text_content(self):
+	def email_text_content(self, html_content: str | None = None) -> str:
+		html_content = html_content or self.email_html_content()
 		unsubscribe_msg = self.unsubscribe_message()
-		unsubscribe_text_message = (unsubscribe_msg and unsubscribe_msg.text) or ""
+		text_content = self._text_content
 
-		if self._text_content:
-			return self._text_content + unsubscribe_text_message
+		if not text_content:
+			try:
+				text_content = html_to_plain_text(html_content, exclude=".email-unsubscribe")
+			except Exception:
+				text_content = "See html attachment"
 
-		try:
-			text_content = html_to_plain_text(self._message)
-		except Exception:
-			text_content = "See html attachment"
-		return text_content + unsubscribe_text_message
+		text_content += (unsubscribe_msg and unsubscribe_msg.text) or ""
+		if "<!--email_open_check-->" in html_content:
+			text_content += "\n<!--email_open_check_text-->\n"
+		return text_content
 
 	def email_html_content(self):
 		email_account = self.get_outgoing_email_account()
@@ -866,12 +910,13 @@ class QueueBuilder:
 		email_account = self.get_outgoing_email_account()
 		if email_account.always_bcc:
 			self._bcc = [*self.bcc, email_account.always_bcc]
+		html_content = self.email_html_content()
 		mail = get_email(
 			recipients=self.final_recipients(),
 			sender=self.sender,
 			subject=self.subject,
-			formatted=self.email_html_content(),
-			text_content=self.email_text_content(),
+			formatted=html_content,
+			text_content=self.email_text_content(html_content),
 			attachments=self._attachments,
 			reply_to=self.reply_to,
 			cc=self.final_cc(),
@@ -892,11 +937,26 @@ class QueueBuilder:
 			mail.set_header("Auto-Submitted", self.auto_submitted)
 		if self.read_receipt:
 			mail.msg_root["Disposition-Notification-To"] = self.sender
-		if self.in_reply_to:
-			if message_id := frappe.db.get_value("Communication", self.in_reply_to, "message_id"):
-				message_id = message_id.strip("<> \t\n")
-				mail.set_in_reply_to(f"<{message_id}>")
+		self.set_thread_headers(mail)
 		return mail
+
+	def set_thread_headers(self, mail):
+		"""Set In-Reply-To to the replied Communication, and References to it plus the received mail this one copies."""
+		parent_message_id = self.in_reply_to and frappe.db.get_value(
+			"Communication", self.in_reply_to, "message_id"
+		)
+		received_message_id = self.communication and frappe.db.get_value(
+			"Communication", {"name": self.communication, "sent_or_received": "Received"}, "message_id"
+		)
+		references = [
+			f"<{message_id.strip('<> \t\n')}>"
+			for message_id in (parent_message_id, received_message_id)
+			if message_id
+		]
+		if parent_message_id:
+			mail.set_in_reply_to(references[0])
+		if references:
+			mail.set_header("References", " ".join(references))
 
 	def process(self, send_now=False) -> EmailQueue | None:
 		"""Build and return the email queues those are created.
@@ -959,7 +1019,7 @@ class QueueBuilder:
 		frappe_mail_client = None
 		smtp_server_instance = None
 		for name in queue_names:
-			q = frappe.get_doc("Email Queue", name, for_update=True)
+			q = frappe.get_doc("Email Queue", name)
 			if not frappe_mail_client and not smtp_server_instance:
 				email_account = q.get_email_account(raise_error=True)
 

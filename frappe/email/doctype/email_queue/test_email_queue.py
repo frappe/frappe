@@ -1,13 +1,18 @@
 # Copyright (c) 2015, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
+import re
 import smtplib
 import textwrap
 from email import message_from_bytes, message_from_string
 from unittest.mock import MagicMock, patch
 
+from bs4 import BeautifulSoup
+
 import frappe
-from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit
+from frappe.database import get_db
+from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import db_type_is, run_only_if
 
 
 class TestEmailQueue(IntegrationTestCase):
@@ -96,6 +101,70 @@ class TestEmailQueue(IntegrationTestCase):
 		q2 = frappe.new_doc("Email Queue", email_account="_Test Email Account 1")
 		self.assertIsNot(get_server(frappe.new_doc("Email Queue")), get_server(q1))
 		self.assertIs(get_server(q1), get_server(q2))
+
+	def test_send_and_send_now_skip_email_claimed_by_another_worker(self):
+		email_record = frappe.new_doc(
+			"Email Queue",
+			sender="Test <test@example.com>",
+			show_as_cc="",
+			message="Test message",
+			status="Not Sent",
+			priority=1,
+			recipients=[{"recipient": "test_claimed@example.com"}],
+		).insert()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
+		frappe.db.set_value("Email Queue", email_record.name, "status", "Sending")
+
+		with self.set_user("test@example.com"), patch.dict(frappe.flags, sent_mail=None):
+			email_record.send()
+			self.assertIsNone(frappe.flags.sent_mail)
+
+			send_now(email_record.name, force_send=True)
+			self.assertIsNone(frappe.flags.sent_mail)
+		self.assertEqual(frappe.db.get_value("Email Queue", email_record.name, "status"), "Sending")
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_send_records_result_when_another_connection_commits_during_send(self):
+		email_record = frappe.new_doc(
+			"Email Queue",
+			sender="Test <test@example.com>",
+			show_as_cc="",
+			message="Test message",
+			status="Not Sent",
+			priority=1,
+			recipients=[{"recipient": "test_concurrent@example.com"}],
+		).insert()
+		frappe.db.commit()  # frees the SQLite writer lock for the other connection; nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
+		self.addCleanup(frappe.db.delete, "DefaultValue", {"defkey": "email_queue_concurrent_write"})
+		other = get_db(cur_db_name=frappe.conf.db_name)
+		other.connect()
+		self.addCleanup(other.close)
+
+		def commit_elsewhere(**kwargs):
+			frappe.db.sql("select name from `tabEmail Queue` limit 1")  # as building the message does
+			other.sql(
+				"insert into `tabDefaultValue` (name, parent, defkey, defvalue) values (%s, '__default', %s, 'x')",
+				(frappe.generate_hash(), "email_queue_concurrent_write"),
+			)
+			other.commit()
+
+		mock_smtp_server = MagicMock()
+		mock_smtp_server.session.has_extn.return_value = False
+		mock_smtp_server.session.sendmail.side_effect = commit_elsewhere
+
+		frappe.flags.testing_email = True
+		try:
+			email_record.send(smtp_server_instance=mock_smtp_server)
+		finally:
+			frappe.flags.testing_email = False
+
+		self.assertEqual(frappe.db.get_value("Email Queue", email_record.name, "status"), "Sent")
+		self.assertEqual(
+			frappe.db.get_value("Email Queue Recipient", {"parent": email_record.name}, "status"), "Sent"
+		)
 
 	def test_redacts_message_only_once_sent(self):
 		"""A failed send must keep the message intact, it is the only copy the retry has."""
@@ -233,6 +302,80 @@ class TestEmailQueue(IntegrationTestCase):
 					[part.get_content_type() for part in message.walk()],
 					["multipart/mixed", "multipart/alternative", "text/plain", "text/html", "text/plain"],
 				)
+
+	def test_plain_text_part_has_urls_of_html_part(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		unsubscribe = {
+			"reference_doctype": "User",
+			"reference_name": "Administrator",
+			"unsubscribe_message": "Unsubscribe",
+		}
+		body_links = (
+			'<p>Read <a href="https://example.com/docs">the docs</a>.</p>'
+			'<p><a href="https://example.com/raw">https://example.com/raw</a></p>'
+			'<p><a href="mailto:jane@example.com">jane@example.com</a></p>'
+		)
+		for case, kwargs, url_count in (
+			("no URLs", {}, 0),
+			("masthead", {"brand_name": "Example"}, 1),
+			("brand logo", {"brand_logo": "https://example.com/logo.png"}, 2),
+			("body links", {"message": body_links}, 2),
+			("unsubscribe link", unsubscribe, 1),
+			("tracker", {"email_read_tracker_url": "/api/method/frappe.ping"}, 1),
+			(
+				"all",
+				{
+					"brand_name": "Example",
+					"brand_logo": "https://example.com/logo.png",
+					"message": body_links,
+					"email_read_tracker_url": "/api/method/frappe.ping",
+					**unsubscribe,
+				},
+				6,
+			),
+		):
+			with self.subTest(case=case):
+				text, html = self.get_sent_parts(**kwargs)
+				soup = BeautifulSoup(html, "html.parser")
+				html_urls = [link["href"] for link in soup.find_all("a", href=re.compile("^https?://"))]
+				html_urls += [image["src"] for image in soup.find_all("img", src=re.compile("^https?://"))]
+
+				self.assertEqual(len(html_urls), url_count)
+				self.assertCountEqual(re.findall(r"https?://[^\s()]+", text), html_urls)
+				self.assertNotIn("<!--", text)
+
+	def test_plain_text_part_has_words_of_html_part(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.addCleanup(
+			frappe.db.set_default, "email_footer_address", frappe.db.get_default("email_footer_address")
+		)
+		frappe.db.set_default("email_footer_address", "Example Technologies\nMumbai, India")
+		frappe.set_user("test@example.com")
+
+		text, html = self.get_sent_parts(
+			brand_name="Example", header=["Assignment Update", "blue"], message="<p>Your task is due.</p>"
+		)
+		html_words = BeautifulSoup(html, "html.parser").body.get_text(" ").split()
+
+		self.assertIn("Mumbai,", html_words)
+		self.assertEqual([word for word in text.split() if "://" not in word], html_words)
+
+	def get_sent_parts(self, brand_name=None, brand_logo=None, message="<p>Hello</p>", **kwargs):
+		"""Return the decoded plain-text and HTML parts of a message sent to customer@example.com."""
+		with (
+			patch("frappe.email.email_body.get_brand_name", return_value=brand_name),
+			patch("frappe.email.email_body.get_brand_logo", return_value=brand_logo),
+		):
+			queue = frappe.sendmail(
+				recipients=["customer@example.com"],
+				subject="Parts",
+				message=message,
+				with_container=True,
+				**kwargs,
+			)
+		message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
+		return [part.get_payload(decode=True).decode() for part in message.get_payload()]
 
 	def test_reply_to_address_matching(self):
 		for reply_to, recipient, is_kept in (

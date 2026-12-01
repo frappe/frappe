@@ -218,6 +218,29 @@ class TestDocument(IntegrationTestCase):
 		self.assertEqual(saved.subject, "saved after a whole-second insert")
 		self.assertEqual(saved.creation, get_datetime("2026-10-15 10:33:29"))
 
+	def test_date_strings_are_stored_in_the_column_type(self):
+		with self.set_user("test@example.com"):
+			event = frappe.get_doc(
+				{
+					"doctype": "Event",
+					"subject": "_Test all day",
+					"starts_on": "2026-01-05",
+					"ends_on": "2026-01-05 18:30",
+					"event_type": "Private",
+				}
+			).insert()
+			todo = frappe.get_doc(
+				{"doctype": "ToDo", "description": "_Test date", "date": "2026-01-05 18:30:00"}
+			).insert()
+
+		on_the_day = {"starts_on": [">=", "2026-01-05 00:00:00"], "ends_on": "2026-01-05 18:30:00"}
+		self.assertEqual(
+			frappe.get_all("Event", {"name": event.name, **on_the_day}, pluck="name"), [event.name]
+		)
+		self.assertEqual(
+			frappe.get_all("ToDo", {"name": todo.name, "date": "2026-01-05"}, pluck="name"), [todo.name]
+		)
+
 	def test_first_save_of_a_single(self):
 		doctype = new_doctype(
 			issingle=1, fields=[{"fieldname": "note", "fieldtype": "Data", "label": "Note"}]
@@ -381,6 +404,33 @@ class TestDocument(IntegrationTestCase):
 
 		self.assertTrue(xss not in d.subject)
 		self.assertTrue(escaped_xss in d.subject)
+
+		# inserted as submitted
+		xss = '<img src="x" onerror="alert(1)">'
+		submittable = new_doctype(is_submittable=1).insert().name
+		submitted = frappe.new_doc(submittable)
+		submitted.some_fieldname = xss
+		submitted.docstatus = 1
+		submitted.insert()
+		self.assertEqual(submitted.some_fieldname, '<img src="x">')
+
+		# edited and submitted in one save
+		draft = frappe.new_doc(submittable).insert()
+		draft.some_fieldname = xss
+		draft.submit()
+		self.assertEqual(draft.some_fieldname, '<img src="x">')
+
+		# row added after submit to an allow on submit table
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			is_submittable=1,
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items", "allow_on_submit": 1}],
+		).insert()
+		doc = frappe.new_doc(parent.name).insert()
+		doc.submit()
+		doc.append("items", {"some_fieldname": xss})
+		doc.save()
+		self.assertEqual(doc.items[0].some_fieldname, '<img src="x">')
 
 	def test_naming_series(self):
 		data = ["TEST-", "TEST/17-18/.test_data./.####", "TEST.YYYY.MM.####"]

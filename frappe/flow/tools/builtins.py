@@ -1043,6 +1043,8 @@ def run_action(
 ) -> dict[str, Any]:
 	"""Run a document action found via describe: submit, cancel, amend, rename, a workflow transition, or a whitelisted method.
 
+	`args` is {"new_name": ...} for rename, which takes exactly one name, and the arguments
+	describe_api lists for a document method. Submit, cancel, amend and workflow transitions ignore it.
 	A whitelisted function's dotted path runs once with `args` as its arguments, ignoring `doctype`
 	and `names`; one its developer marked a read runs without asking the user.
 	If it fails on any record, none are changed.

@@ -406,6 +406,15 @@ def determine_consecutive_week_number(datetime):
 
 
 def getseries(key, digits):
+	if frappe.db.db_type == "sqlite":
+		current = frappe.db.sql(
+			"""INSERT INTO `tabSeries` (`name`, `current`) VALUES (%s, 1)
+			ON CONFLICT (`name`) DO UPDATE SET `current` = `current` + 1
+			RETURNING `current`""",
+			(key,),
+		)[0][0]
+		return ("%0" + str(digits) + "d") % current
+
 	# series created ?
 	# Using frappe.qb as frappe.get_values does not allow order_by=None
 	series = DocType("Series")
@@ -537,9 +546,12 @@ def append_number_if_name_exists(doctype, value, fieldname="name", separator="-"
 		)
 
 		if last:
-			count = str(cint(last[0][0].rsplit(separator, 1)[1]) + 1)
+			count = cint(last[0][0].rsplit(separator, 1)[1]) + 1
 		else:
-			count = "1"
+			count = 1
+
+		while frappe.db.exists(doctype, {fieldname: f"{value}{separator}{count}"}):
+			count += 1
 
 		value = f"{value}{separator}{count}"
 

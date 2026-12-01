@@ -496,7 +496,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.make_new_doc();
 				}
 			};
-			const options = this.get_create_options(primary_action);
+			const options = this.get_create_options();
 			const create_button = this.page.set_primary_action(
 				// CSS swaps to the short label below the md breakpoint, so the
 				// button stays right when the window is resized
@@ -548,28 +548,26 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	// The other ways this DocType can be created, offered on the Add button's chevron.
 	// Without one, the Add button stays a plain button.
-	get_create_options(primary_action) {
-		const create = [
-			{
-				label: __("Add manually"),
-				icon: "plus",
-				description: __("Fill in a blank form"),
-				onclick: primary_action,
-			},
-		];
+	get_create_options() {
+		const groups = [];
 		if (this.meta.enable_upload_first_workflow) {
-			create.push({
-				label: __("Upload"),
-				icon: "upload",
-				description: __("Create from PDFs or images"),
-				onclick: () =>
-					frappe.require("upload_first.bundle.js", () =>
-						frappe.ui.form.upload_first(this.doctype)
-					),
+			groups.push({
+				group: __("Create"),
+				hide_label: true,
+				options: [
+					{
+						label: __("Upload"),
+						icon: "upload",
+						description: __("Create from PDFs or images"),
+						onclick: () =>
+							frappe.require("upload_first.bundle.js", () =>
+								frappe.ui.form.upload_first(this.doctype)
+							),
+					},
+				],
 			});
 		}
 
-		const groups = [{ group: __("Create"), hide_label: true, options: create }];
 		if (frappe.model.can_import(this.doctype, null, this.meta)) {
 			groups.push({
 				group: __("Import"),
@@ -585,7 +583,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			});
 		}
 
-		if (create.length > 1 || groups.length > 1) return groups;
+		if (groups.length) return groups;
 	}
 
 	make_new_doc() {
@@ -1113,6 +1111,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				);
 				this.column_max_widths[fieldname] = newWidth;
 				this.save_column_width(fieldname, newWidth);
+				this.toggle_right_border();
 			}
 			fieldname = null;
 		});
@@ -1853,18 +1852,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			this.parent.page.main.parent().addClass("disable-scrolling");
 		}
 
-		// if no scroll then remove borders
-		let list_row = this.$result.find(".list-row-container .list-row").first();
-		let frappe_list_width = this.$frappe_list.width();
-		let left_width = list_row.find(".level-left").first().width();
-		let right_width = list_row.find(".level-right").first().width();
-
-		// if listview is not scrollable then hide border
-		if (left_width < frappe_list_width - right_width) {
-			this.$result.find(".list-row-container .list-row .level-right").addClass("border-0");
-		}
-
+		this.toggle_right_border();
 		this.sync_right_width();
+	}
+
+	toggle_right_border() {
+		const result_container = this.$result.parent()[0];
+		this.$result
+			.find(".list-row-container .list-row .level-right")
+			.toggleClass("border-0", result_container.scrollWidth <= result_container.clientWidth);
 	}
 
 	// The header's right side holds the count, each row's the timestamp and comment
@@ -2192,6 +2188,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_realtime_updates();
 		this.setup_action_handler();
 		this.setup_keyboard_navigation();
+		new ResizeObserver(() => this.toggle_right_border()).observe(this.$result.parent()[0]);
 	}
 
 	setup_keyboard_navigation() {

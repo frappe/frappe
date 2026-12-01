@@ -371,6 +371,59 @@ class PrintViewTest(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			self.assertIn("width: 148mm", get_preview_page_css(print_format))
 
+	def test_preview_sheet_uses_the_print_format_class_margins(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			print_format_type="Jinja",
+			pdf_generator="chrome",
+			css="@page { margin: 20mm; } .print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }",
+			html="{{ doc.title }}",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			out = get_html_and_style(doc="Note", name=note.name, print_format=print_format.name)
+
+		self.assertIn("padding: 10mm 0 20mm 0;", out["page_style"])
+
+	def test_preview_sheet_uses_the_print_format_class_margins_in_the_format_html(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			print_format_type="Jinja",
+			pdf_generator="chrome",
+			css="@page { margin: 20mm; }",
+			html="<style>.print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }</style>",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			out = get_html_and_style(doc="Note", name=note.name, print_format=print_format.name)
+
+		self.assertIn("padding: 10mm 0 20mm 0;", out["page_style"])
+
+	def test_wkhtmltopdf_preview_sheet_uses_the_print_format_class_margins(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			print_format_type="Jinja",
+			pdf_generator="wkhtmltopdf",
+			html="<style>.print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }</style>",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			out = get_html_and_style(doc="Note", name=note.name, print_format=print_format.name)
+
+		self.assertIn("padding: 10mm 0 15mm 0;", out["page_style"])
+
 	def test_before_print_runs_in_builder_renderer(self):
 		from frappe.utils.print_format_generator import PrintFormatGenerator
 

@@ -79,7 +79,13 @@ frappe.ui.form.Form = class FrappeForm {
 		this.events = {};
 		this.fetch_dict = {};
 		this.parent = parent;
-		this.doctype_layout = frappe.get_meta(doctype_layout_name);
+		// get_meta only finds DocTypes, and a layout isn't one
+		this.doctype_layout = (() => {
+			if (!doctype_layout_name) return null;
+			const layout = frappe.get_doc("DocType Layout", doctype_layout_name);
+			if (layout && layout.document_type === doctype) return layout;
+			return null;
+		})();
 		this.undo_manager = new UndoManager({ frm: this });
 		this.setup_meta(doctype);
 		this.debounced_reload_doc = frappe.utils.debounce(this.reload_doc.bind(this), 1000);

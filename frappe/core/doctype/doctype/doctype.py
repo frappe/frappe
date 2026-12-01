@@ -234,7 +234,6 @@ class DocType(Document):
 			validate_permissions(self)
 
 		self.make_amendable()
-		self.make_repeatable()
 		self.validate_nestedset()
 		self.validate_child_table()
 		self.validate_website()
@@ -563,6 +562,8 @@ class DocType(Document):
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
 			raise e
 
+		if not self.flags.ignore_validate:
+			self.make_repeatable()
 		self.change_modified_of_parent()
 		make_module_and_roles(self)
 
@@ -980,7 +981,7 @@ class DocType(Document):
 			if not frappe.db.exists(
 				"Custom Field", {"fieldname": "auto_repeat", "dt": self.name}
 			) and not frappe.db.exists("DocField", {"fieldname": "auto_repeat", "parent": self.name}):
-				insert_after = self.fields[len(self.fields) - 1].fieldname
+				insert_after = self.fields[-1].fieldname if self.fields else None
 				df = dict(
 					fieldname="auto_repeat",
 					label="Auto Repeat",
@@ -1300,6 +1301,10 @@ def _test_connection_query(doctype, field, idx):
 	filters[field] = ""
 
 	try:
+		# SQLite treats unknown double-quoted identifiers as string literals, so an
+		# invalid link field can otherwise make this validation query appear valid.
+		if frappe.db.db_type == "sqlite" and field not in frappe.get_meta(doctype).get_valid_columns():
+			raise InvalidFieldNameError(field)
 		frappe.get_all(doctype, filters=filters, limit=1, distinct=True, ignore_ifnull=True)
 	except Exception as e:
 		frappe.clear_last_message()

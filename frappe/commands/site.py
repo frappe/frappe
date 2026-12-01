@@ -849,6 +849,12 @@ def use(site, sites_path="."):
 @click.option("--verbose", default=False, is_flag=True, help="Add verbosity")
 @click.option("--compress", default=False, is_flag=True, help="Compress private and public files")
 @click.option("--old-backup-metadata", default=False, is_flag=True, help="Use older backup metadata")
+@click.option(
+	"--for-mariadb",
+	default=False,
+	is_flag=True,
+	help="On a SQLite site, write the database as MariaDB SQL that can be restored on a MariaDB site",
+)
 @pass_context
 def backup(
 	context: CliCtxObj,
@@ -864,6 +870,7 @@ def backup(
 	include="",
 	exclude="",
 	old_backup_metadata=False,
+	for_mariadb=False,
 ):
 	"Backup"
 
@@ -893,6 +900,7 @@ def backup(
 				force=True,
 				old_backup_metadata=old_backup_metadata,
 				rollback_callback=rollback_callback,
+				for_mariadb=for_mariadb,
 			)
 		except Exception:
 			click.secho(
@@ -1466,15 +1474,18 @@ def get_standard_tables():
 	import re
 
 	tables = []
-	sql_file = os.path.join(
-		"..",
-		"apps",
-		"frappe",
-		"frappe",
-		"database",
-		frappe.conf.db_type,
-		f"framework_{frappe.conf.db_type}.sql",
-	)
+	database_folder = os.path.join("..", "apps", "frappe", "frappe", "database", frappe.conf.db_type)
+	if frappe.conf.db_type == "sqlite":
+		import sqlite3
+		from contextlib import closing
+
+		framework_db = os.path.join(database_folder, "framework_sqlite.db")
+		with closing(sqlite3.connect(f"file:{framework_db}?immutable=1", uri=True)) as connection:
+			return [
+				row[0] for row in connection.execute("select name from sqlite_master where type = 'table'")
+			]
+
+	sql_file = os.path.join(database_folder, f"framework_{frappe.conf.db_type}.sql")
 	content = open(sql_file).read().splitlines()
 
 	for line in content:
