@@ -1030,7 +1030,9 @@ class TestImage(IntegrationTestCase):
 		page = PdfReader(buf).pages[0]
 		writer = PdfWriter()
 		for _ in range(4):
-			writer.add_page(page)
+			new_page = writer.add_page(page)
+			del new_page["/Contents"]
+			new_page.replace_contents(page.get_contents())
 		out = io.BytesIO()
 		writer.write(out)
 
@@ -1038,6 +1040,36 @@ class TestImage(IntegrationTestCase):
 			optimize_pdf(out.getvalue())
 
 		replace.assert_called_once()
+
+	def test_optimize_pdf_skips_reused_content_stream(self):
+		from pypdf import PdfReader, PdfWriter
+		from pypdf.generic import ArrayObject, NameObject
+
+		from frappe.utils.pdf import optimize_pdf
+
+		buf = io.BytesIO()
+		Image.new("RGB", (10, 10)).save(buf, format="PDF")
+		page = PdfReader(buf).pages[0]
+
+		def shared(wrap):
+			writer = PdfWriter()
+			for _ in range(4):
+				writer.add_page(page)
+			for writer_page in writer.pages:
+				writer_page[NameObject("/Contents")] = wrap(writer, writer_page.raw_get("/Contents"))
+			out = io.BytesIO()
+			writer.write(out)
+			return out.getvalue()
+
+		for wrap in (
+			lambda writer, ref: ref,
+			lambda writer, ref: ArrayObject([ref]),
+			lambda writer, ref: writer._add_object(ArrayObject([ref])),
+		):
+			content = shared(wrap)
+			with patch("pypdf.PdfWriter.compress_identical_objects") as compress_identical:
+				self.assertEqual(optimize_pdf(content), content)
+			compress_identical.assert_not_called()
 
 	def test_optimize_pdf_skips_unprocessable_image_but_optimizes_rest(self):
 		from pypdf import PdfReader, PdfWriter

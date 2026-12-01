@@ -290,6 +290,25 @@ def _pdf_has_oversized_image(reader: "PdfReader", max_pixels: int) -> bool:
 	return False
 
 
+def _pdf_reuses_content_stream(reader: "PdfReader") -> bool:
+	"""Whether any page content stream is drawn more than once, by several pages or within one page."""
+	from pypdf.generic import IndirectObject
+
+	seen = set()
+	for page in reader.pages:
+		contents = page.get("/Contents")
+		if contents is None:
+			continue
+		resolved = contents.get_object()
+		for obj in resolved if isinstance(resolved, list) else [contents]:
+			if not isinstance(obj, IndirectObject):
+				continue
+			if (obj.idnum, obj.generation) in seen:
+				return True
+			seen.add((obj.idnum, obj.generation))
+	return False
+
+
 def _image_xobjects(
 	page_or_form: "DictionaryObject",
 	path: tuple[str, ...] = (),
@@ -333,6 +352,9 @@ def optimize_pdf(content: bytes, quality: int = 85, max_dim: int = 1600, notify:
 			return content
 
 		if _pdf_has_oversized_image(reader, Image.MAX_IMAGE_PIXELS):
+			return content
+
+		if _pdf_reuses_content_stream(reader):
 			return content
 
 		writer = PdfWriter(clone_from=reader)
