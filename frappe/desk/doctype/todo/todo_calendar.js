@@ -10,6 +10,10 @@ frappe.views.calendar["ToDo"] = {
 		allDay: "allDay",
 	},
 	gantt: true,
+	gantt_statuses: {
+		done: ["Closed"],
+		stopped: ["Cancelled"],
+	},
 	filters: [
 		{
 			fieldtype: "Link",
