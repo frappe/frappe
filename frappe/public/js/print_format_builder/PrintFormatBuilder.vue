@@ -220,21 +220,15 @@ async function open_print_settings() {
 		fields: fields.map((df) => ({ ...df, default: doc[df.fieldname] })),
 		primary_action_label: __("Save"),
 		primary_action: (values) => {
-			frappe
-				.call("frappe.client.set_value", {
-					doctype: SETTINGS_DOCTYPE,
-					name: SETTINGS_DOCTYPE,
-					fieldname: values,
-				})
-				.then(() => {
-					Object.assign(doc, values);
-					print_settings_rev.value++;
-					dialog.hide();
-					frappe.show_alert({
-						message: __("Print Settings updated"),
-						indicator: "green",
-					});
+			frappe.db.set_value(SETTINGS_DOCTYPE, SETTINGS_DOCTYPE, values).then(() => {
+				Object.assign(doc, values);
+				print_settings_rev.value++;
+				dialog.hide();
+				frappe.show_alert({
+					message: __("Print Settings updated"),
+					indicator: "green",
 				});
+			});
 		},
 	});
 	dialog.show();
