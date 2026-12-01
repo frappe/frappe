@@ -93,18 +93,24 @@ def download_pdf(
 		from frappe.utils.print_format import download_pdf as download_jinja_pdf
 
 		return download_jinja_pdf(doctype, cstr(name), format=print_format.name, letterhead=letterhead)
-	_run_print_pdf_hooks(doctype, name, print_format.name)
-	generator = PrintFormatGenerator(
-		print_format, doc, letterhead, style=style, settings=frappe.parse_json(settings)
+	from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
+
+	pdf = print_stored_pdf(
+		doctype, name, print_format.name, letterhead=letterhead, style=style, settings=settings
 	)
-	pdf = generator.render_pdf()
-	make_access_log(
-		doctype=doc.doctype,
-		document=doc.name,
-		file_type="PDF",
-		method="Print",
-		page=f"Print Format: {print_format.name}",
-	)
+	if not pdf:
+		_run_print_pdf_hooks(doctype, name, print_format.name)
+		generator = PrintFormatGenerator(
+			print_format, doc, letterhead, style=style, settings=frappe.parse_json(settings)
+		)
+		pdf = generator.render_pdf()
+		make_access_log(
+			doctype=doc.doctype,
+			document=doc.name,
+			file_type="PDF",
+			method="Print",
+			page=f"Print Format: {print_format.name}",
+		)
 
 	frappe.local.response.filename = "{name}.pdf".format(name=cstr(name).replace(" ", "-").replace("/", "-"))
 	frappe.local.response.filecontent = pdf

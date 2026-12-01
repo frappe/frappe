@@ -1158,7 +1158,23 @@ frappe.ui.form.PrintView = class {
 			.catch(fail);
 	}
 
+	prints_from_store() {
+		const print_format = this.get_print_format();
+		return (
+			cint(print_format.store_pdf_on_submit) &&
+			!cint(print_format.disabled) &&
+			this.frm.doc.docstatus === 1
+		);
+	}
+
 	render_page(method, printit = false, pdf_generator) {
+		if (this.prints_from_store()) {
+			if (printit) {
+				this.print_pdf();
+				return;
+			}
+			pdf_generator = this.get_print_format().pdf_generator;
+		}
 		let w = window.open(this.get_page_url(method, printit, pdf_generator));
 		if (!w) {
 			frappe.msgprint(__("Please enable pop-ups"));
