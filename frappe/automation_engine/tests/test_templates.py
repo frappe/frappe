@@ -77,6 +77,8 @@ class TestFlowTemplates(IntegrationTestCase):
 	def test_non_admin_flow_template_formats_a_field(self):
 		rendered = render_value("{{ doc.get_formatted('status') }}", self.todo, self.non_admin_flow())
 		self.assertEqual(rendered, "Open")
+		positional = "{{ doc.get_formatted('status', doc, None, False, True) }}"
+		self.assertEqual(render_value(positional, self.todo, self.non_admin_flow()), "Open")
 
 	def test_non_admin_flow_template_formats_a_multiselect_table(self):
 		group = frappe.get_doc({"doctype": "User Group", "user_group_members": [{"user": "Administrator"}]})

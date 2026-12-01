@@ -181,14 +181,14 @@ class PlainDoc:
 
 		return SafeDoc.meta.fget(self)
 
-	def get_formatted(self, fieldname, doc=None, **kwargs):
+	def get_formatted(self, fieldname, doc=None, *args, **kwargs):
 		from frappe.utils.safe_exec import SafeDoc
 
 		doc = doc or self.parent_doc
 		if isinstance(doc, PlainDoc):
 			doc = SafeDoc(doc.as_dict())
 		# the formatter changes rows in place, which needs dicts
-		return SafeDoc(self.as_dict()).get_formatted(fieldname, doc, **kwargs)
+		return SafeDoc(self.as_dict()).get_formatted(fieldname, doc, *args, **kwargs)
 
 
 def _keep_readable(data, meta, read, unmasked):
