@@ -90,15 +90,13 @@ function fill_from_file(frm) {
 			"extraction_error",
 		])
 		.then(({ message }) => {
-			if (!message || frm.upload_first_review !== review || review.closed) return;
-			// the form is shared by every document of its DocType
-			if (frm.docname !== review.docname) return;
+			if (!message || !is_current(frm, review)) return;
 
 			if (message.extraction_status === "Started") return wait_for_file(frm);
 			stop_waiting(review);
 			if (message.extraction_status === "Completed") {
-				apply_values(frm, extracted_values(message.extracted_values));
-				return report_skipped(frm, extracted_values(message.skipped_values));
+				apply_values(frm, frappe.utils.parse_json(message.extracted_values) || {});
+				return report_skipped(frm, frappe.utils.parse_json(message.skipped_values) || {});
 			}
 
 			// never read, or read and failed: either way, read it now
@@ -122,7 +120,7 @@ function read_file(frm, error) {
 			entry: review.entry.name,
 		})
 		.then((status) => {
-			if (frm.upload_first_review !== review || review.closed) return;
+			if (!is_current(frm, review)) return;
 			if (status === "Started") return wait_for_file(frm);
 			// the DocType does not ask for extraction, so the form is filled in by hand
 			if (!status) return;
@@ -151,16 +149,12 @@ function report_failure(frm, error) {
 	});
 }
 
-function extracted_values(raw) {
-	if (!raw) return {};
-	if (typeof raw !== "string") return raw;
-	try {
-		return JSON.parse(raw);
-	} catch (e) {
-		// the form is still usable by hand, so a bad value is logged and skipped
-		console.error("Attachment Queue: could not read the extracted values", e);
-		return {};
-	}
+/**
+ * Whether `review` is still the one open on this document. The form is shared by every
+ * document of its DocType, so another document in it, or a closed review, is left alone.
+ */
+function is_current(frm, review) {
+	return frm.upload_first_review === review && !review.closed && frm.docname === review.docname;
 }
 
 /**
@@ -204,11 +198,7 @@ function apply_values(frm, values) {
 	const filled = {};
 	for (const [fieldname, value] of Object.entries(values)) {
 		const field = frm.get_field(fieldname);
-		if (!field) continue;
-		const current = frm.doc[fieldname];
-		if (!current || current == frappe.model.get_default_value(field.df, frm.doc)) {
-			filled[fieldname] = value;
-		}
+		if (field && !answered(field.df, frm.doc, value)) filled[fieldname] = value;
 	}
 
 	const fieldnames = Object.keys(filled);
@@ -218,7 +208,6 @@ function apply_values(frm, values) {
 	frm.upload_first_review.filled = true;
 
 	frm.set_value(filled).then(() => {
-		fieldnames.forEach((fieldname) => mark_filled(frm, fieldname));
 		frappe.show_alert({
 			message: __("{0} fields filled in from the file. Check them before saving.", [
 				fieldnames.length,
@@ -229,13 +218,32 @@ function apply_values(frm, values) {
 }
 
 /**
+ * Whether the reader has answered `df` on `doc`. A value every new document starts with is not
+ * an answer, nor is a table whose rows hold nothing in the fields the file states for them.
+ */
+function answered(df, doc, value) {
+	const current = doc[df.fieldname];
+	if (!frappe.model.table_fields.includes(df.fieldtype)) {
+		return !!current && current != frappe.model.get_default_value(df, doc);
+	}
+
+	const fieldnames = [...new Set(value.flatMap(Object.keys))];
+	return (current || []).some((row) =>
+		fieldnames.some((fieldname) => {
+			const row_df = frappe.meta.get_docfield(df.options, fieldname, row.name);
+			return row_df && answered(row_df, row);
+		})
+	);
+}
+
+/**
  * List what the file stated that the document could not hold. Only the reader can act on
  * these — a supplier the file names but the site has no record of is theirs to create —
  * so dropping them silently leaves the form looking half read for no visible reason.
  */
 function report_skipped(frm, skipped) {
 	const review = frm.upload_first_review;
-	const fieldnames = Object.keys(skipped || {});
+	const fieldnames = Object.keys(skipped);
 	// its own flag: a read that failed and then succeeded still has these to report
 	if (!fieldnames.length || review.listed) return;
 	review.listed = true;
@@ -244,7 +252,7 @@ function report_skipped(frm, skipped) {
 		.map((fieldname) => {
 			const { label, value, reason } = skipped[fieldname];
 			return `<tr>
-				<td>${frappe.utils.escape_html(label || fieldname)}</td>
+				<td>${frappe.utils.escape_html(label)}</td>
 				<td>${frappe.utils.escape_html(value)}</td>
 				<td class="text-muted">${frappe.utils.escape_html(reason)}</td>
 			</tr>`;
@@ -264,15 +272,6 @@ function report_skipped(frm, skipped) {
 			</table>`,
 		indicator: "orange",
 	});
-}
-
-/** Show which fields came from the file, until the reader edits them. */
-function mark_filled(frm, fieldname) {
-	const field = frm.get_field(fieldname);
-	if (!field || !field.$wrapper) return;
-
-	field.$wrapper.addClass("filled-from-file");
-	field.$wrapper.one("change input", () => field.$wrapper.removeClass("filled-from-file"));
 }
 
 function open_pane(frm) {

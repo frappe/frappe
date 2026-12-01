@@ -17,10 +17,14 @@ from frappe.core.doctype.attachment_queue.extraction import (
 	readable_error,
 )
 from frappe.core.doctype.attachment_queue.test_attachment_queue import minimal_pdf
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+from frappe.model import table_fields
 from frappe.tests import IntegrationTestCase
 from frappe.utils.file_manager import save_file
 
 TARGET_DOCTYPE = "ToDo"
+# a core DocType with child tables, since ToDo has none
+TABLE_DOCTYPE = "Contact"
 
 
 def set_target(test, **settings):
@@ -49,6 +53,16 @@ def make_entry(**fields):
 			**fields,
 		}
 	).insert()
+
+
+def make_user(first_name):
+	return (
+		frappe.get_doc(
+			{"doctype": "User", "email": f"{uuid4().hex[:8]}@example.com", "first_name": first_name}
+		)
+		.insert()
+		.name
+	)
 
 
 class TestFieldSchema(IntegrationTestCase):
@@ -106,6 +120,25 @@ class TestCoerceValues(IntegrationTestCase):
 		self.assertEqual(skipped["allocated_to"]["value"], "nobody@example.com")
 		self.assertIn("User", skipped["allocated_to"]["reason"])
 
+	def test_matches_a_link_by_the_title_the_file_states(self):
+		"""A file names a record by what it is called, not by its ID."""
+		title = f"Extraction {uuid4().hex[:8]}"
+		user = make_user(title)
+
+		kept, _skipped = self.coerce({"allocated_to": title})
+
+		self.assertEqual(kept["allocated_to"], user)
+
+	def test_reports_a_title_more_than_one_record_holds(self):
+		title = f"Extraction {uuid4().hex[:8]}"
+		make_user(title)
+		make_user(title)
+
+		kept, skipped = self.coerce({"allocated_to": title})
+
+		self.assertEqual(kept, {})
+		self.assertIn("allocated_to", skipped)
+
 	def test_reports_a_date_the_field_cannot_read(self):
 		kept, skipped = self.coerce({"date": "sometime next spring"})
 
@@ -136,6 +169,120 @@ class TestCoerceValues(IntegrationTestCase):
 		self.assertEqual(skipped["allocated_to"]["label"], "Allocated To")
 
 
+class TestChildTables(IntegrationTestCase):
+	"""Rows of a child table, read against the child DocType's own fields."""
+
+	def coerce(self, values):
+		return coerce_values(TABLE_DOCTYPE, values)
+
+	def test_offers_a_table_with_the_fields_of_its_rows(self):
+		offered = {field["fieldname"]: field for field in field_schema(TABLE_DOCTYPE)}
+		rows = {field["fieldname"]: field for field in offered["email_ids"]["rows"]}
+
+		self.assertEqual(offered["email_ids"]["fieldtype"], "Table")
+		self.assertTrue(rows["email_id"]["required"])
+		self.assertEqual(rows["is_primary"]["fieldtype"], "Check")
+		# rows are offered one level deep: a form does not edit tables inside them
+		for table in offered.values():
+			for field in table.get("rows", []):
+				self.assertNotIn(field["fieldtype"], table_fields)
+
+	def test_keeps_each_row_coerced_to_its_fields(self):
+		kept, skipped = self.coerce(
+			{
+				"email_ids": [
+					{"email_id": "billing@example.com", "is_primary": "Yes"},
+					{"email_id": "sales@example.com"},
+				]
+			}
+		)
+
+		self.assertEqual(
+			kept["email_ids"],
+			[{"email_id": "billing@example.com", "is_primary": 1}, {"email_id": "sales@example.com"}],
+		)
+		self.assertEqual(skipped, {})
+
+	def test_reports_a_row_value_against_the_row_it_came_from(self):
+		kept, skipped = self.coerce(
+			{
+				"email_ids": [
+					{"email_id": "billing@example.com", "no_such_field": "x"},
+					{"is_primary": "probably"},
+				]
+			}
+		)
+
+		# the second row held nothing the child DocType could take, so it is not added
+		self.assertEqual(kept["email_ids"], [{"email_id": "billing@example.com"}])
+		self.assertIn("no such field", skipped["email_ids.1.no_such_field"]["reason"])
+		self.assertEqual(skipped["email_ids.2.is_primary"]["value"], "probably")
+		self.assertEqual(skipped["email_ids.2.is_primary"]["label"], "Email IDs row 2: Is Primary")
+
+	def test_reports_a_table_that_is_not_a_list_of_rows(self):
+		kept, skipped = self.coerce({"email_ids": "billing@example.com", "first_name": "Jane"})
+
+		self.assertEqual(kept, {"first_name": "Jane"})
+		self.assertIn("list of rows", skipped["email_ids"]["reason"])
+
+	def test_reports_a_row_that_is_not_keyed_by_fieldname(self):
+		kept, skipped = self.coerce({"email_ids": ["billing@example.com"]})
+
+		self.assertEqual(kept, {})
+		self.assertEqual(skipped["email_ids.1"]["value"], "billing@example.com")
+
+	def test_says_nothing_about_a_table_the_file_left_empty(self):
+		self.assertEqual(self.coerce({"email_ids": []}), ({}, {}))
+
+
+class TestLinksFromTitles(IntegrationTestCase):
+	"""A Link the file left blank, filled from the record's title the file states instead, as an
+	invoice row states an item's name but never its ID."""
+
+	def setUp(self):
+		# ToDo has no field fetched from a record's title, as an invoice row's item_name is
+		create_custom_field(
+			TARGET_DOCTYPE,
+			{
+				"fieldname": "allocated_to_name",
+				"label": "Allocated To Name",
+				"fieldtype": "Data",
+				"fetch_from": "allocated_to.full_name",
+				"insert_after": "allocated_to",
+			},
+		)
+		self.addCleanup(self.drop_title_field)
+
+	def drop_title_field(self):
+		frappe.db.rollback()
+		frappe.delete_doc("Custom Field", f"{TARGET_DOCTYPE}-allocated_to_name")
+		frappe.db.commit()  # nosemgrep
+		frappe.clear_cache(doctype=TARGET_DOCTYPE)
+
+	def test_fills_the_link_from_the_title(self):
+		title = f"Extraction {uuid4().hex[:8]}"
+		user = make_user(title)
+
+		kept, skipped = coerce_values(TARGET_DOCTYPE, {"allocated_to_name": title})
+
+		self.assertEqual(kept["allocated_to"], user)
+		self.assertEqual(skipped, {})
+
+	def test_reports_a_title_no_record_holds(self):
+		kept, skipped = coerce_values(TARGET_DOCTYPE, {"allocated_to_name": "Nobody Named This"})
+
+		self.assertNotIn("allocated_to", kept)
+		self.assertEqual(skipped["allocated_to"]["value"], "Nobody Named This")
+		self.assertIn("User", skipped["allocated_to"]["reason"])
+
+	def test_keeps_the_link_the_file_states(self):
+		kept, _skipped = coerce_values(
+			TARGET_DOCTYPE, {"allocated_to": "Administrator", "allocated_to_name": "Somebody Else"}
+		)
+
+		self.assertEqual(kept["allocated_to"], "Administrator")
+
+
 class TestCoerce(IntegrationTestCase):
 	"""Fieldtypes ToDo has none of, against a field that is only its type here."""
 
@@ -160,7 +307,7 @@ class TestCoerce(IntegrationTestCase):
 
 	def test_reads_a_datetime_and_a_time(self):
 		self.assertEqual(self.coerce("Datetime", "2026-03-04 09:30:00"), "2026-03-04 09:30:00")
-		self.assertEqual(self.coerce("Time", "09:30:00"), "9:30:00")
+		self.assertEqual(self.coerce("Time", "09:30:00"), "09:30:00")
 		self.assertIsNone(self.coerce("Datetime", "whenever"))
 
 
