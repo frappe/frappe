@@ -907,14 +907,16 @@ def add_to_sidebar(workspace):
 	#
 	# The computed branch is still the common one, and it needs no link: `get_module_contents`
 	# reads public workspaces, so a workspace appears in a computed base on its own.
-	shells = frappe.get_all("Sidebar", filters={"module": workspace.module}, pluck="name")
+	shells = frappe.get_all(
+		"Sidebar", filters={"module": workspace.module, "not_a_desk_shell": 0}, pluck="name"
+	)
 	if not shells:
 		return
 
 	# Already listed by a shipped sidebar, in any of the module's shells.
 	for shell in shells:
 		sidebar = frappe.get_cached_doc("Sidebar", shell)
-		if any(item.link_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
+		if any(item.item_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
 			return
 
 	add_site_sidebar_item(
@@ -1391,3 +1393,15 @@ def get_permission_query_conditions(user=None):
 		"(`tabWorkspace`.`public` = 1 or ifnull(`tabWorkspace`.`for_user`, '') = '' "
 		f"or `tabWorkspace`.`for_user` = {frappe.db.escape(user)})"
 	)
+
+
+def check_layer_keeps_its_owner(doc) -> None:
+	"""Refuse moving a `Custom Sidebar` or `Dock` layer to another user, unless the caller is a
+	Workspace Manager.
+
+	Their `has_permission` can only read `user` off the document being saved, so naming yourself
+	would otherwise be enough to pass it and take someone else's layer or the site's.
+	"""
+	before = doc.get_doc_before_save()
+	if before and (before.user or "") != (doc.user or ""):
+		check_workspace_manager(_("You need to be Workspace Manager to move this layer to another user."))

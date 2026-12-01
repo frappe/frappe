@@ -4,9 +4,9 @@
 import json
 
 import frappe
+from frappe.desk.doctype.custom_sidebar.address import get_layers_for
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
 	get_customization,
-	get_layers_for,
 	get_site_sidebar_layer,
 	get_user_sidebar_layer,
 	remove_workspace_rows,
@@ -211,7 +211,8 @@ class TestSidebarCustomization(CustomizationTestCase):
 			json.dumps(
 				[
 					{"key": first["key"]},
-					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "User", "label": "Mine"},
+					# Not User, which the base ships: one item sent twice is refused.
+					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "ToDo", "label": "Mine"},
 					{"key": second["key"]},
 				]
 			),
@@ -371,7 +372,9 @@ class TestIdentityIsMadeOfRealColumns(CustomizationTestCase):
 			save_sidebar_customization(module, json.dumps([{"key": target["key"], "hidden": 1}]))
 
 			row = get_customization(module, USER).sidebar_items[0]
-			self.assertEqual((row.link_type, row.link_to), ("Report", report.name))
+			self.assertEqual(
+				(row.item_type, row.link_doctype, row.link_to), ("Report", "Report", report.name)
+			)
 			self.assertFalse(row.key, "a linked row stores no id beside its columns")
 
 	def test_hiding_an_item_does_not_stop_anyone_deleting_it(self):
@@ -544,6 +547,43 @@ class TestUserRowsAreTheUsers(CustomizationTestCase):
 		self.assertFalse(frappe.db.exists("Custom Sidebar", {"user": USER}))
 		# the site layer is nobody's personal preference
 		self.assertTrue(frappe.db.exists("Custom Sidebar", {"user": ""}))
+
+
+class TestALayerKeepsItsOwner(CustomizationTestCase):
+	"""`has_permission` reads `user` off the document being saved, so naming yourself on someone
+	else's layer must not be what lets you write it."""
+
+	def setUp(self):
+		super().setUp()
+		make_user(OTHER, ["Desk User"])
+
+	def tearDown(self):
+		super().tearDown()
+		frappe.delete_doc("User", OTHER, force=True, ignore_missing=True)
+
+	def take(self, name):
+		from frappe.client import set_value
+
+		frappe.set_user(OTHER)
+		with self.assertRaises(frappe.PermissionError):
+			set_value("Custom Sidebar", name, "user", OTHER)
+		frappe.set_user("Administrator")
+
+	def test_nobody_takes_another_users_layer(self):
+		self.as_user()
+		save_sidebar_customization(MODULE, json.dumps([]))
+		frappe.set_user("Administrator")
+		name = frappe.db.get_value("Custom Sidebar", {"module": MODULE, "user": USER})
+
+		self.take(name)
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", name, "user"), USER)
+
+	def test_nobody_takes_the_site_layer(self):
+		save_site_sidebar(MODULE, json.dumps([]))
+		name = frappe.db.get_value("Custom Sidebar", {"module": MODULE, "user": ""})
+
+		self.take(name)
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", name, "user"), "")
 
 
 class TestOnlyTheOwnersLayerHoldsAPrivatePage(CustomizationTestCase):
@@ -997,21 +1037,22 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 		self.assertEqual(resolved.index(member), resolved.index(section) + 1)
 
 	def test_an_entry_can_be_put_into_a_section_and_taken_back_out(self):
-		"""Where an entry is dropped decides which section it is in, so the arrangement states
-		membership for every row it holds, including a row that has just stopped being a member, which
-		is the half a `Check` cannot express as an override. Both directions are tested together
-		because only the second is new: claiming a membership would work by accident, while un-claiming
-		one needs the value stored rather than overridden.
+		"""Where an entry is dropped decides which section it is in. Both directions are tested
+		together, because a layer that stores only its changes has to say "no longer a member" as
+		well as "now a member", and a `Check` alone cannot.
 		"""
 		items = self.base_items()
-		target = next(i for i in items if i["type"] != "Section Break")
-		keys = [i["key"] for i in items]
+		target = next(i for i in items if i["type"] != "Section Break" and not i["child"])
+		section = next(i for i in items if i["type"] == "Section Break")
+		keys = [i["key"] for i in items if i["key"] != target["key"]]
 
-		def membership():
-			return next(i for i in self.items() if i["key"] == target["key"])["child"]
+		def placed():
+			resolved = self.items()
+			at = next(index for index, i in enumerate(resolved) if i["key"] == target["key"])
+			return resolved[at]["child"], resolved[at - 1]["key"] if at else None
 
-		def drag(child):
-			rows = self.arrange("user", keys)
+		def drag(order, child):
+			rows = self.arrange("user", order)
 			for row in rows:
 				if row["key"] == target["key"]:
 					row["child"] = child
@@ -1019,12 +1060,16 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 
 		self.as_user()
 
-		drag(1)
-		self.assertEqual(membership(), 1)
+		# dropped just under the section's header, so it is the section's first member
+		into = keys.index(section["key"]) + 1
+		drag([*keys[:into], target["key"], *keys[into:]], 1)
+		self.assertEqual(placed(), (1, section["key"]))
 
-		# ... and dragged back out from under it, which the layer has to be able to say
-		drag(0)
-		self.assertEqual(membership(), 0)
+		# ... and dragged back out, to just above the header, which the layer has to be able to say
+		above = keys.index(section["key"])
+		drag([*keys[:above], target["key"], *keys[above:]], 0)
+		self.assertEqual(placed()[0], 0)
+		self.assertEqual(self.keys()[self.keys().index(target["key"]) + 1], section["key"])
 
 	def test_a_site_can_be_put_back_to_what_the_apps_ship(self):
 		"""The other reset. `reset_user_sidebar` has its own test; this one had no caller at all until
@@ -1165,6 +1210,49 @@ class TestAnAddedItemIsStillPermissionChecked(CustomizationTestCase):
 
 		frappe.set_user(MANAGER)
 		self.assertIn("https://example.com", [item["url"] for item in self.items()])
+
+
+class TestTheEditorHidesWhatTheReaderMayNotOpen(CustomizationTestCase):
+	"""A user's editor opens on what is in front of them, so a row the site added for others does not
+	show there either. The site's own editor keeps it, or the next save would drop it."""
+
+	def setUp(self):
+		super().setUp()
+		make_user(MANAGER, ["Desk User", "Workspace Manager"])
+		save_site_sidebar(
+			MODULE,
+			json.dumps(
+				[
+					*self.base_items(),
+					{
+						"added": 1,
+						"type": "Link",
+						"link_type": "DocType",
+						"link_to": "Custom Field",
+						"label": "Custom Field",
+					},
+				]
+			),
+		)
+
+	def tearDown(self):
+		super().tearDown()
+		frappe.delete_doc("User", MANAGER, force=True, ignore_missing=True)
+
+	def links(self, read):
+		return [item["link_to"] for item in read(MODULE)]
+
+	def test_a_reader_who_may_not_open_it_does_not_see_it(self):
+		frappe.set_user(MANAGER)
+		self.assertNotIn("Custom Field", self.links(get_user_sidebar_layer))
+
+	def test_a_reader_who_may_open_it_does(self):
+		self.as_user()
+		self.assertIn("Custom Field", self.links(get_user_sidebar_layer))
+
+	def test_the_site_layer_keeps_it_for_a_curator_who_may_not_open_it(self):
+		frappe.set_user(MANAGER)
+		self.assertIn("Custom Field", self.links(get_site_sidebar_layer))
 
 
 class TestPageRouteIsPartOfTheIdentity(CustomizationTestCase):
