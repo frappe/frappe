@@ -91,7 +91,7 @@
   {
    "default": "0",
    "depends_on": "eval:frappe.boot.developer_mode",
-   "description": "Ship as files in the selected module, tracked in git.",
+   "description": "Ship as files in the selected module.",
    "fieldname": "is_standard",
    "fieldtype": "Check",
    "label": "Is standard",
