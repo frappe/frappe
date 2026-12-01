@@ -9,8 +9,10 @@ from pypdf import PdfReader, PdfWriter
 import frappe
 from frappe import _
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.desk.form.load import get_attachments
 from frappe.model.document import Document
 from frappe.printing.doctype.stored_print.stored_print import (
+	get_stored_files,
 	get_stored_print,
 	print_stored_pdf,
 	printing_document,
@@ -79,10 +81,7 @@ class TestStoredPrint(IntegrationTestCase):
 		).insert()
 
 	def edit_format(self, **values):
-		user = frappe.session.user
-		frappe.set_user("Administrator")
 		frappe.get_doc("Print Format", self.print_format.name).update(values).save()
-		frappe.set_user(user)
 
 	def submit(self, **enqueue):
 		"""Submit a document; return it with the store jobs its commit queued."""
@@ -291,7 +290,6 @@ class TestStoredPrint(IntegrationTestCase):
 		self.assertEqual(notify.call_args.args[0], [USER])
 
 	def test_refused_formats(self):
-		frappe.set_user("Administrator")
 		refused = {
 			"raw": {"raw_printing": 1, "raw_commands": "{{ doc.name }}"},
 			"js": {"print_format_type": "JS"},
@@ -369,8 +367,11 @@ class TestStoredPrint(IntegrationTestCase):
 	def test_new_default_letter_head_prints_the_stored_pdf(self):
 		doc = self.submit_and_store(letter_head="_Test Stored Print")
 		default = "_Test Stored Print Default"
-		frappe.db.set_value("Letter Head", {"is_default": 1}, "is_default", 0)
+		for name in frappe.get_all("Letter Head", {"is_default": 1}, pluck="name"):
+			frappe.db.set_value("Letter Head", name, "is_default", 0)
+			self.addCleanup(frappe.db.set_value, "Letter Head", name, "is_default", 1)
 		frappe.db.set_value("Letter Head", default, "is_default", 1)
+		self.addCleanup(frappe.db.set_value, "Letter Head", default, "is_default", 0)
 		frappe.db.set_value("Letter Head", "_Test Stored Print", "disabled", 1)
 		self.addCleanup(frappe.db.set_value, "Letter Head", "_Test Stored Print", "disabled", 0)
 		self.assertTrue(self.print(doc, letterhead=default))
@@ -386,9 +387,8 @@ class TestStoredPrint(IntegrationTestCase):
 
 	def test_print_settings_without_letter_head(self):
 		doc = self.submit_and_store(letter_head="_Test Stored Print")
-		frappe.db.set_single_value("Print Settings", "with_letterhead", 0)
-		self.addCleanup(frappe.db.set_single_value, "Print Settings", "with_letterhead", 1)
-		self.assertIsNone(self.print(doc))
+		with self.change_settings("Print Settings", with_letterhead=0):
+			self.assertIsNone(self.print(doc))
 
 	def test_empty_settings_print_the_stored_pdf(self):
 		doc = self.submit_and_store()
@@ -480,6 +480,11 @@ class TestStoredPrint(IntegrationTestCase):
 			self.store(doc)
 		self.assertTrue(self.get_stored_print(doc).file)
 
+	def test_form_knows_the_stored_pdf(self):
+		doc = self.submit_and_store()
+		with patch.object(frappe.get_meta(DOCTYPE), "max_attachments", 1):
+			self.assertTrue(get_attachments(doc.doctype, doc.name)[0].is_stored_print)
+
 	def test_amendment_gets_no_stored_pdf(self):
 		doc = self.submit_and_store()
 		doc.cancel()
@@ -547,15 +552,27 @@ class TestStoredPrint(IntegrationTestCase):
 		frappe.rename_doc(DOCTYPE, new_name, doc.name, force=True)
 		self.assertIsNone(self.print(doc))
 
-	def test_merged_format_drops_its_stored_prints(self):
-		frappe.set_user("Administrator")
+	def test_renamed_document_keeps_its_stored_files(self):
+		doc = self.submit_and_store()
+		file = self.get_stored_print(doc).file
+		new_name = frappe.rename_doc(DOCTYPE, doc.name, f"{doc.name}-1", force=True)
+		self.assertEqual(get_stored_files(DOCTYPE, new_name), [file])
+
+	def test_unticked_format_keeps_its_stored_files(self):
+		doc = self.submit_and_store()
+		file = self.get_stored_print(doc).file
+		self.edit_format(store_pdf_on_submit=0)
+		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
+		self.assertEqual(get_stored_files(DOCTYPE, doc.name), [file])
+
+	def test_merged_format_ends_its_stored_prints(self):
 		print_format = self.make_format("_Test Stored Print Merged")
 		doc, _jobs = self.submit()
 		stored_print = self.get_stored_print(doc, print_format.name).name
 		frappe.rename_doc("Print Format", print_format.name, self.print_format.name, force=True, merge=True)
-		self.assertFalse(frappe.db.exists("Stored Print", stored_print))
+		self.assertFalse(frappe.db.get_value("Stored Print", stored_print, "print_format"))
 
-	def test_format_of_another_doctype_drops_its_stored_prints(self):
+	def test_format_of_another_doctype_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		self.edit_format(doc_type="ToDo", disabled=1)
 		self.addCleanup(self.edit_format, doc_type=DOCTYPE, disabled=0)
@@ -616,28 +633,26 @@ class TestStoredPrint(IntegrationTestCase):
 		doc.update({"some_fieldname": "Changed"}).save()
 		self.assertNotEqual(self.get_stored_print(doc).name, stored_print)
 
-	def test_reimported_unticked_format_drops_its_stored_prints(self):
+	def test_reimported_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
-		frappe.set_user("Administrator")
 		frappe.delete_doc("Print Format", self.print_format.name, for_reload=True)
 		self.make_format(self.print_format.name, store_pdf_on_submit=0)
 		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_unticked_format_drops_its_stored_prints(self):
+	def test_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		self.edit_format(store_pdf_on_submit=0)
 		self.edit_format(store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_ticked_again_format_drops_its_stored_prints(self):
+	def test_ticked_again_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		frappe.db.set_value("Print Format", self.print_format.name, "store_pdf_on_submit", 0)
 		self.edit_format(store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_deleted_format_drops_its_stored_prints(self):
-		frappe.set_user("Administrator")
+	def test_deleted_format_ends_its_stored_prints(self):
 		print_format = self.make_format("_Test Stored Print Deleted")
 		doc, _jobs = self.submit()
 		self.store(doc, stored_print=self.get_stored_print(doc, print_format.name).name)
