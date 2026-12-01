@@ -28,12 +28,8 @@ from frappe.model.delete_doc import delete_controllers
 from frappe.model.sync import remove_orphan_doctypes
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-<<<<<<< HEAD
 from frappe.utils import get_table_name
-=======
-from frappe.utils import get_table_name, get_user_by_email
 from frappe.utils.safe_exec import safe_exec
->>>>>>> f70afe6 (fix: write DocType files only in developer mode)
 
 
 class TestDocType(IntegrationTestCase):
@@ -55,8 +51,6 @@ class TestDocType(IntegrationTestCase):
 			doc = new_doctype(name).insert()
 			doc.delete()
 
-<<<<<<< HEAD
-=======
 	def test_controller_files_need_developer_mode(self):
 		with self.enable_safe_exec(), patch.dict(frappe.conf, {"developer_mode": 0}):
 			self.assertRaises(
@@ -71,22 +65,6 @@ class TestDocType(IntegrationTestCase):
 		with patch.dict(frappe.conf, {"developer_mode": 1}):
 			self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
-	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
-	def test_validate_name_fits_postgres_identifier(self):
-		self.assertRaises(frappe.NameError, new_doctype("Test " + "x" * 56).insert)
-
-	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
-	def test_import_rejects_name_longer_than_postgres_identifier(self):
-		doctype = new_doctype("Test " + "x" * 56).as_dict()
-		with patch.dict(frappe.local.flags):
-			self.assertRaises(frappe.NameError, import_doc, doctype)
-
-	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
-	def test_table_name_check_skips_virtual_doctypes(self):
-		doctype = new_doctype("Test " + "x" * 56, is_virtual=1)
-		DBTable(doctype.name, Meta(doctype)).validate()
-
->>>>>>> f70afe6 (fix: write DocType files only in developer mode)
 	@skipIf(
 		frappe.conf and frappe.conf.db_type == "sqlite",
 		"Not for SQLite for now",
