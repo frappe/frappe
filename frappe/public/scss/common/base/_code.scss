@@ -35,8 +35,3 @@ pre {
 		word-break: normal;
 	}
 }
-
-.pre-scrollable {
-	max-height: $pre-scrollable-max-height;
-	overflow-y: scroll;
-}

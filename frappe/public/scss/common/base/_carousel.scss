@@ -39,28 +39,6 @@
 	transform: translateX(-100%);
 }
 
-.carousel-fade {
-	.carousel-item {
-		opacity: 0;
-		transition-property: opacity;
-		transform: none;
-	}
-
-	.carousel-item.active,
-	.carousel-item-next.carousel-item-left,
-	.carousel-item-prev.carousel-item-right {
-		z-index: 1;
-		opacity: 1;
-	}
-
-	.active.carousel-item-left,
-	.active.carousel-item-right {
-		z-index: 0;
-		opacity: 0;
-		@include component-transition(opacity 0s $carousel-transition-duration);
-	}
-}
-
 .carousel-control-prev,
 .carousel-control-next {
 	position: absolute;

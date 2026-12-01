@@ -15,13 +15,3 @@
 .figure {
 	display: inline-block;
 }
-
-.figure-img {
-	margin-bottom: $spacer * 0.5;
-	line-height: 1;
-}
-
-.figure-caption {
-	@include font-size($figure-caption-font-size);
-	color: $figure-caption-color;
-}

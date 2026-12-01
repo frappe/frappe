@@ -17,12 +17,6 @@
 	.container-fluid {
 		@extend %container-flex-properties;
 	}
-
-	@each $breakpoint, $container-max-width in $container-max-widths {
-		> .container#{breakpoint-infix($breakpoint, $container-max-widths)} {
-			@extend %container-flex-properties;
-		}
-	}
 }
 
 .navbar-brand {
@@ -57,12 +51,6 @@
 	}
 }
 
-.navbar-text {
-	display: inline-block;
-	padding-top: $nav-link-padding-y;
-	padding-bottom: $nav-link-padding-y;
-}
-
 .navbar-collapse {
 	flex-basis: 100%;
 	flex-grow: 1;
@@ -91,79 +79,60 @@
 	background: 50% / 100% 100% no-repeat;
 }
 
-.navbar-nav-scroll {
-	max-height: $navbar-nav-scroll-max-height;
-	overflow-y: auto;
-}
-
 .navbar-expand {
 	@each $breakpoint in map-keys($grid-breakpoints) {
 		$next: breakpoint-next($breakpoint, $grid-breakpoints);
 		$infix: breakpoint-infix($next, $grid-breakpoints);
 
-		&#{$infix} {
-			@include media-breakpoint-down($breakpoint) {
-				%container-navbar-expand-#{$breakpoint} {
-					padding-right: 0;
-					padding-left: 0;
-				}
+		@if $infix == "" or $infix == "-lg" {
+			&#{$infix} {
+				@include media-breakpoint-down($breakpoint) {
+					%container-navbar-expand-#{$breakpoint} {
+						padding-right: 0;
+						padding-left: 0;
+					}
 
-				> .container,
-				> .container-fluid {
-					@extend %container-navbar-expand-#{$breakpoint};
-				}
-
-				@each $size, $container-max-width in $container-max-widths {
-					> .container#{breakpoint-infix($size, $container-max-widths)} {
+					> .container,
+					> .container-fluid {
 						@extend %container-navbar-expand-#{$breakpoint};
 					}
 				}
-			}
 
-			@include media-breakpoint-up($next) {
-				flex-flow: row nowrap;
-				justify-content: flex-start;
+				@include media-breakpoint-up($next) {
+					flex-flow: row nowrap;
+					justify-content: flex-start;
 
-				.navbar-nav {
-					flex-direction: row;
+					.navbar-nav {
+						flex-direction: row;
 
-					.dropdown-menu {
-						position: absolute;
+						.dropdown-menu {
+							position: absolute;
+						}
+
+						.nav-link {
+							padding-right: $navbar-nav-link-padding-x;
+							padding-left: $navbar-nav-link-padding-x;
+						}
 					}
 
-					.nav-link {
-						padding-right: $navbar-nav-link-padding-x;
-						padding-left: $navbar-nav-link-padding-x;
+					%container-nesting-#{$breakpoint} {
+						flex-wrap: nowrap;
 					}
-				}
 
-				%container-nesting-#{$breakpoint} {
-					flex-wrap: nowrap;
-				}
-
-				> .container,
-				> .container-fluid {
-					@extend %container-nesting-#{$breakpoint};
-				}
-
-				@each $size, $container-max-width in $container-max-widths {
-					> .container#{breakpoint-infix($size, $container-max-widths)} {
+					> .container,
+					> .container-fluid {
 						@extend %container-nesting-#{$breakpoint};
 					}
-				}
 
-				.navbar-nav-scroll {
-					overflow: visible;
-				}
+					.navbar-collapse {
+						display: flex !important;
 
-				.navbar-collapse {
-					display: flex !important;
+						flex-basis: auto;
+					}
 
-					flex-basis: auto;
-				}
-
-				.navbar-toggler {
-					display: none;
+					.navbar-toggler {
+						display: none;
+					}
 				}
 			}
 		}
@@ -207,67 +176,5 @@
 
 	.navbar-toggler-icon {
 		background-image: escape-svg($navbar-light-toggler-icon-bg);
-	}
-
-	.navbar-text {
-		color: $navbar-light-color;
-		a {
-			color: $navbar-light-active-color;
-
-			@include hover-focus() {
-				color: $navbar-light-active-color;
-			}
-		}
-	}
-}
-
-.navbar-dark {
-	.navbar-brand {
-		color: $navbar-dark-brand-color;
-
-		@include hover-focus() {
-			color: $navbar-dark-brand-hover-color;
-		}
-	}
-
-	.navbar-nav {
-		.nav-link {
-			color: $navbar-dark-color;
-
-			@include hover-focus() {
-				color: $navbar-dark-hover-color;
-			}
-
-			&.disabled {
-				color: $navbar-dark-disabled-color;
-			}
-		}
-
-		.show > .nav-link,
-		.active > .nav-link,
-		.nav-link.show,
-		.nav-link.active {
-			color: $navbar-dark-active-color;
-		}
-	}
-
-	.navbar-toggler {
-		color: $navbar-dark-color;
-		border-color: $navbar-dark-toggler-border-color;
-	}
-
-	.navbar-toggler-icon {
-		background-image: escape-svg($navbar-dark-toggler-icon-bg);
-	}
-
-	.navbar-text {
-		color: $navbar-dark-color;
-		a {
-			color: $navbar-dark-active-color;
-
-			@include hover-focus() {
-				color: $navbar-dark-active-color;
-			}
-		}
 	}
 }

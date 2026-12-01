@@ -7,25 +7,8 @@
 .align-middle {
 	vertical-align: middle !important;
 }
-.align-bottom {
-	vertical-align: bottom !important;
-}
-.align-text-bottom {
-	vertical-align: text-bottom !important;
-}
-.align-text-top {
-	vertical-align: text-top !important;
-}
 
-@each $color, $value in $theme-colors {
-	@include bg-variant(".bg-#{$color}", $value, true);
-}
-
-@if $enable-gradients {
-	@each $color, $value in $theme-colors {
-		@include bg-gradient-variant(".bg-gradient-#{$color}", $value, true);
-	}
-}
+@include bg-variant(".bg-light", map-get($theme-colors, light), true);
 
 .bg-white {
 	background-color: $white !important;
@@ -54,23 +37,9 @@
 .border-0 {
 	border: 0 !important;
 }
-.border-top-0 {
-	border-top: 0 !important;
-}
-.border-right-0 {
-	border-right: 0 !important;
-}
-.border-bottom-0 {
-	border-bottom: 0 !important;
-}
-.border-left-0 {
-	border-left: 0 !important;
-}
 
-@each $color, $value in $theme-colors {
-	.border-#{$color} {
-		border-color: $value !important;
-	}
+.border-primary {
+	border-color: map-get($theme-colors, primary) !important;
 }
 
 .border-white {
@@ -85,36 +54,12 @@
 	border-radius: $border-radius !important;
 }
 
-.rounded-top {
-	border-top-left-radius: $border-radius !important;
-	border-top-right-radius: $border-radius !important;
-}
-
-.rounded-right {
-	border-top-right-radius: $border-radius !important;
-	border-bottom-right-radius: $border-radius !important;
-}
-
-.rounded-bottom {
-	border-bottom-right-radius: $border-radius !important;
-	border-bottom-left-radius: $border-radius !important;
-}
-
-.rounded-left {
-	border-top-left-radius: $border-radius !important;
-	border-bottom-left-radius: $border-radius !important;
-}
-
 .rounded-lg {
 	border-radius: $border-radius-lg !important;
 }
 
 .rounded-circle {
 	border-radius: 50% !important;
-}
-
-.rounded-pill {
-	border-radius: $rounded-pill !important;
 }
 
 .rounded-0 {
@@ -125,22 +70,31 @@
 	@include clearfix();
 }
 
+$display-classes: (
+	d-none,
+	d-block,
+	d-flex,
+	d-inline-flex,
+	d-sm-none,
+	d-sm-block,
+	d-md-none,
+	d-md-block,
+	d-lg-none,
+	d-lg-block,
+	d-lg-flex,
+	d-xl-block
+);
+
 @each $breakpoint in map-keys($grid-breakpoints) {
 	@include media-breakpoint-up($breakpoint) {
 		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
 
 		@each $value in $displays {
-			.d#{$infix}-#{$value} {
-				display: $value !important;
+			@if index($display-classes, d#{$infix}-#{$value}) {
+				.d#{$infix}-#{$value} {
+					display: $value !important;
+				}
 			}
-		}
-	}
-}
-
-@media print {
-	@each $value in $displays {
-		.d-print-#{$value} {
-			display: $value !important;
 		}
 	}
 }
@@ -172,165 +126,72 @@
 	}
 }
 
-@each $embed-responsive-aspect-ratio in $embed-responsive-aspect-ratios {
-	$embed-responsive-aspect-ratio-x: nth($embed-responsive-aspect-ratio, 1);
-	$embed-responsive-aspect-ratio-y: nth($embed-responsive-aspect-ratio, 2);
-
-	.embed-responsive-#{$embed-responsive-aspect-ratio-x}by#{$embed-responsive-aspect-ratio-y} {
-		&::before {
-			padding-top: percentage(
-				divide($embed-responsive-aspect-ratio-y, $embed-responsive-aspect-ratio-x)
-			);
-		}
-	}
+.embed-responsive-16by9::before {
+	padding-top: percentage(divide(9, 16));
 }
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	@include media-breakpoint-up($breakpoint) {
-		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
-
-		.flex#{$infix}-row {
-			flex-direction: row !important;
-		}
-		.flex#{$infix}-column {
-			flex-direction: column !important;
-		}
-		.flex#{$infix}-row-reverse {
-			flex-direction: row-reverse !important;
-		}
-		.flex#{$infix}-column-reverse {
-			flex-direction: column-reverse !important;
-		}
-
-		.flex#{$infix}-wrap {
-			flex-wrap: wrap !important;
-		}
-		.flex#{$infix}-nowrap {
-			flex-wrap: nowrap !important;
-		}
-		.flex#{$infix}-wrap-reverse {
-			flex-wrap: wrap-reverse !important;
-		}
-		.flex#{$infix}-fill {
-			flex: 1 1 auto !important;
-		}
-		.flex#{$infix}-grow-0 {
-			flex-grow: 0 !important;
-		}
-		.flex#{$infix}-grow-1 {
-			flex-grow: 1 !important;
-		}
-		.flex#{$infix}-shrink-0 {
-			flex-shrink: 0 !important;
-		}
-		.flex#{$infix}-shrink-1 {
-			flex-shrink: 1 !important;
-		}
-
-		.justify-content#{$infix}-start {
-			justify-content: flex-start !important;
-		}
-		.justify-content#{$infix}-end {
-			justify-content: flex-end !important;
-		}
-		.justify-content#{$infix}-center {
-			justify-content: center !important;
-		}
-		.justify-content#{$infix}-between {
-			justify-content: space-between !important;
-		}
-		.justify-content#{$infix}-around {
-			justify-content: space-around !important;
-		}
-
-		.align-items#{$infix}-start {
-			align-items: flex-start !important;
-		}
-		.align-items#{$infix}-end {
-			align-items: flex-end !important;
-		}
-		.align-items#{$infix}-center {
-			align-items: center !important;
-		}
-		.align-items#{$infix}-baseline {
-			align-items: baseline !important;
-		}
-		.align-items#{$infix}-stretch {
-			align-items: stretch !important;
-		}
-
-		.align-content#{$infix}-start {
-			align-content: flex-start !important;
-		}
-		.align-content#{$infix}-end {
-			align-content: flex-end !important;
-		}
-		.align-content#{$infix}-center {
-			align-content: center !important;
-		}
-		.align-content#{$infix}-between {
-			align-content: space-between !important;
-		}
-		.align-content#{$infix}-around {
-			align-content: space-around !important;
-		}
-		.align-content#{$infix}-stretch {
-			align-content: stretch !important;
-		}
-
-		.align-self#{$infix}-auto {
-			align-self: auto !important;
-		}
-		.align-self#{$infix}-start {
-			align-self: flex-start !important;
-		}
-		.align-self#{$infix}-end {
-			align-self: flex-end !important;
-		}
-		.align-self#{$infix}-center {
-			align-self: center !important;
-		}
-		.align-self#{$infix}-baseline {
-			align-self: baseline !important;
-		}
-		.align-self#{$infix}-stretch {
-			align-self: stretch !important;
-		}
-	}
+.flex-row {
+	flex-direction: row !important;
+}
+.flex-column {
+	flex-direction: column !important;
+}
+.flex-wrap {
+	flex-wrap: wrap !important;
+}
+.flex-nowrap {
+	flex-wrap: nowrap !important;
+}
+.flex-fill {
+	flex: 1 1 auto !important;
+}
+.flex-grow-1 {
+	flex-grow: 1 !important;
+}
+.flex-shrink-0 {
+	flex-shrink: 0 !important;
+}
+.justify-content-end {
+	justify-content: flex-end !important;
+}
+.justify-content-center {
+	justify-content: center !important;
+}
+.justify-content-between {
+	justify-content: space-between !important;
+}
+.align-items-start {
+	align-items: flex-start !important;
+}
+.align-items-end {
+	align-items: flex-end !important;
+}
+.align-items-center {
+	align-items: center !important;
+}
+.align-items-baseline {
+	align-items: baseline !important;
+}
+.align-self-center {
+	align-self: center !important;
 }
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	@include media-breakpoint-up($breakpoint) {
-		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
-
-		.float#{$infix}-left {
-			float: left !important;
-		}
-		.float#{$infix}-right {
-			float: right !important;
-		}
-		.float#{$infix}-none {
-			float: none !important;
-		}
-	}
+.float-right {
+	float: right !important;
 }
 
-@each $value in $user-selects {
-	.user-select-#{$value} {
-		user-select: $value !important;
-	}
+.overflow-auto {
+	overflow: auto !important;
+}
+.overflow-hidden {
+	overflow: hidden !important;
 }
 
-@each $value in $overflows {
-	.overflow-#{$value} {
-		overflow: $value !important;
-	}
+.position-fixed {
+	position: fixed !important;
 }
-
-@each $position in $positions {
-	.position-#{$position} {
-		position: $position !important;
-	}
+.position-sticky {
+	position: sticky !important;
 }
 
 .fixed-top {
@@ -378,33 +239,203 @@
 	box-shadow: none !important;
 }
 
-@each $prop, $abbrev in (width: w, height: h) {
-	@each $size, $length in $sizes {
-		.#{$abbrev}-#{$size} {
-			#{$prop}: $length !important;
+.w-50 {
+	width: 50% !important;
+}
+.w-75 {
+	width: 75% !important;
+}
+.w-100 {
+	width: 100% !important;
+}
+.w-auto {
+	width: auto !important;
+}
+.h-100 {
+	height: 100% !important;
+}
+.h-auto {
+	height: auto !important;
+}
+
+$spacing-classes: (
+	m-0,
+	mt-0,
+	my-0,
+	mr-0,
+	mb-0,
+	ml-0,
+	m-1,
+	mt-1,
+	my-1,
+	mr-1,
+	mx-1,
+	mb-1,
+	ml-1,
+	m-2,
+	mt-2,
+	my-2,
+	mr-2,
+	mx-2,
+	mb-2,
+	ml-2,
+	m-3,
+	mt-3,
+	my-3,
+	mr-3,
+	mx-3,
+	mb-3,
+	ml-3,
+	mt-4,
+	my-4,
+	mr-4,
+	mx-4,
+	mb-4,
+	ml-4,
+	m-5,
+	mt-5,
+	my-5,
+	mx-5,
+	mb-5,
+	ml-5,
+	mt-6,
+	mx-6,
+	mb-6,
+	ml-6,
+	mt-7,
+	my-7,
+	mb-7,
+	mt-8,
+	my-8,
+	mb-8,
+	mt-10,
+	mb-10,
+	mt-12,
+	mb-12,
+	p-0,
+	pt-0,
+	py-0,
+	pr-0,
+	px-0,
+	pb-0,
+	pl-0,
+	p-1,
+	pt-1,
+	py-1,
+	pr-1,
+	px-1,
+	pb-1,
+	pl-1,
+	p-2,
+	pt-2,
+	py-2,
+	pr-2,
+	px-2,
+	pb-2,
+	pl-2,
+	p-3,
+	pt-3,
+	py-3,
+	pr-3,
+	px-3,
+	pb-3,
+	pl-3,
+	p-4,
+	pt-4,
+	py-4,
+	pr-4,
+	px-4,
+	pb-4,
+	pl-4,
+	p-5,
+	pt-5,
+	py-5,
+	px-5,
+	pb-5,
+	pl-5,
+	p-6,
+	pt-6,
+	py-6,
+	px-6,
+	pb-6,
+	pl-6,
+	py-7,
+	pb-7,
+	p-8,
+	pt-8,
+	py-8,
+	px-8,
+	pb-8,
+	pl-8,
+	p-10,
+	pt-10,
+	py-10,
+	px-10,
+	pb-10,
+	pl-10,
+	py-12,
+	pr-12,
+	px-12,
+	p-14,
+	py-14,
+	p-16,
+	pt-16,
+	py-16,
+	pb-16,
+	pl-16,
+	py-20,
+	px-20,
+	pb-24,
+	py-40,
+	mx-n1,
+	mt-n6,
+	m-auto,
+	mt-auto,
+	my-auto,
+	mr-auto,
+	mx-auto,
+	ml-auto,
+	mx-md-0,
+	mb-md-3,
+	mb-md-4,
+	mb-md-8,
+	p-md-4
+);
+
+$spacing-sides: (
+	"": (
+		"",
+	),
+	"t": (
+		"-top",
+	),
+	"r": (
+		"-right",
+	),
+	"b": (
+		"-bottom",
+	),
+	"l": (
+		"-left",
+	),
+	"x": (
+		"-right",
+		"-left",
+	),
+	"y": (
+		"-top",
+		"-bottom",
+	),
+);
+
+@mixin spacing-class($name, $prop, $dirs, $value) {
+	@if index($spacing-classes, $name) {
+		.#{$name} {
+			@each $dir in $dirs {
+				#{$prop}#{$dir}: $value !important;
+			}
 		}
 	}
-}
-
-.mw-100 {
-	max-width: 100% !important;
-}
-.mh-100 {
-	max-height: 100% !important;
-}
-
-.min-vw-100 {
-	min-width: 100vw !important;
-}
-.min-vh-100 {
-	min-height: 100vh !important;
-}
-
-.vw-100 {
-	width: 100vw !important;
-}
-.vh-100 {
-	height: 100vh !important;
 }
 
 @each $breakpoint in map-keys($grid-breakpoints) {
@@ -413,70 +444,27 @@
 
 		@each $prop, $abbrev in (margin: m, padding: p) {
 			@each $size, $length in $spacers {
-				.#{$abbrev}#{$infix}-#{$size} {
-					#{$prop}: $length !important;
-				}
-				.#{$abbrev}t#{$infix}-#{$size},
-				.#{$abbrev}y#{$infix}-#{$size} {
-					#{$prop}-top: $length !important;
-				}
-				.#{$abbrev}r#{$infix}-#{$size},
-				.#{$abbrev}x#{$infix}-#{$size} {
-					#{$prop}-right: $length !important;
-				}
-				.#{$abbrev}b#{$infix}-#{$size},
-				.#{$abbrev}y#{$infix}-#{$size} {
-					#{$prop}-bottom: $length !important;
-				}
-				.#{$abbrev}l#{$infix}-#{$size},
-				.#{$abbrev}x#{$infix}-#{$size} {
-					#{$prop}-left: $length !important;
+				@each $side, $dirs in $spacing-sides {
+					@include spacing-class(
+						#{$abbrev}#{$side}#{$infix}-#{$size},
+						$prop,
+						$dirs,
+						$length
+					);
 				}
 			}
 		}
 
 		@each $size, $length in $spacers {
 			@if "#{$size}"!="0" {
-				.m#{$infix}-n#{$size} {
-					margin: -$length !important;
-				}
-				.mt#{$infix}-n#{$size},
-				.my#{$infix}-n#{$size} {
-					margin-top: -$length !important;
-				}
-				.mr#{$infix}-n#{$size},
-				.mx#{$infix}-n#{$size} {
-					margin-right: -$length !important;
-				}
-				.mb#{$infix}-n#{$size},
-				.my#{$infix}-n#{$size} {
-					margin-bottom: -$length !important;
-				}
-				.ml#{$infix}-n#{$size},
-				.mx#{$infix}-n#{$size} {
-					margin-left: -$length !important;
+				@each $side, $dirs in $spacing-sides {
+					@include spacing-class(m#{$side}#{$infix}-n#{$size}, margin, $dirs, -$length);
 				}
 			}
 		}
 
-		.m#{$infix}-auto {
-			margin: auto !important;
-		}
-		.mt#{$infix}-auto,
-		.my#{$infix}-auto {
-			margin-top: auto !important;
-		}
-		.mr#{$infix}-auto,
-		.mx#{$infix}-auto {
-			margin-right: auto !important;
-		}
-		.mb#{$infix}-auto,
-		.my#{$infix}-auto {
-			margin-bottom: auto !important;
-		}
-		.ml#{$infix}-auto,
-		.mx#{$infix}-auto {
-			margin-left: auto !important;
+		@each $side, $dirs in $spacing-sides {
+			@include spacing-class(m#{$side}#{$infix}-auto, margin, $dirs, auto);
 		}
 	}
 }
@@ -495,10 +483,6 @@
 	}
 }
 
-.text-monospace {
-	font-family: $font-family-monospace !important;
-}
-
 .text-justify {
 	text-align: justify !important;
 }
@@ -508,83 +492,45 @@
 .text-nowrap {
 	white-space: nowrap !important;
 }
+
 .text-truncate {
 	@include text-truncate();
 }
 
-@each $breakpoint in map-keys($grid-breakpoints) {
-	@include media-breakpoint-up($breakpoint) {
-		$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
+.text-left {
+	text-align: left !important;
+}
+.text-right {
+	text-align: right !important;
+}
+.text-center {
+	text-align: center !important;
+}
 
-		.text#{$infix}-left {
-			text-align: left !important;
-		}
-		.text#{$infix}-right {
-			text-align: right !important;
-		}
-		.text#{$infix}-center {
-			text-align: center !important;
-		}
+@include media-breakpoint-up(md) {
+	.text-md-left {
+		text-align: left !important;
 	}
 }
 
-.text-lowercase {
-	text-transform: lowercase !important;
-}
 .text-uppercase {
 	text-transform: uppercase !important;
 }
-.text-capitalize {
-	text-transform: capitalize !important;
-}
 
-.font-weight-light {
-	font-weight: $font-weight-light !important;
-}
-.font-weight-lighter {
-	font-weight: $font-weight-lighter !important;
-}
-.font-weight-normal {
-	font-weight: $font-weight-normal !important;
-}
 .font-weight-bold {
 	font-weight: $font-weight-bold !important;
-}
-.font-weight-bolder {
-	font-weight: $font-weight-bolder !important;
-}
-.font-italic {
-	font-style: italic !important;
 }
 
 .text-white {
 	color: $white !important;
 }
 
-@each $color, $value in $theme-colors {
-	@include text-emphasis-variant(".text-#{$color}", $value, true);
+@each $color in (primary, secondary, success, warning, danger, dark) {
+	@include text-emphasis-variant(".text-#{$color}", map-get($theme-colors, $color), true);
 }
 
-.text-body {
-	color: $body-color !important;
-}
 .text-muted {
 	color: $text-muted !important;
-}
-
-.text-black-50 {
-	color: rgba($black, 0.5) !important;
-}
-.text-white-50 {
-	color: rgba($white, 0.5) !important;
-}
-
-.text-hide {
-	@include text-hide($ignore-warning: true);
-}
-
-.text-decoration-none {
-	text-decoration: none !important;
 }
 
 .text-break {

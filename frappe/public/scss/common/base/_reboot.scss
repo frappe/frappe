@@ -52,7 +52,6 @@ h4,
 h5,
 h6 {
 	margin-top: 0;
-	margin-bottom: $headings-margin-bottom;
 }
 
 p {
@@ -61,7 +60,6 @@ p {
 }
 
 abbr[title] {
-	text-decoration: underline;
 	text-decoration: underline dotted;
 	cursor: help;
 	border-bottom: 0;
@@ -188,7 +186,6 @@ caption {
 
 th {
 	font-weight: $table-th-font-weight;
-	text-align: inherit;
 	text-align: -webkit-match-parent;
 }
 

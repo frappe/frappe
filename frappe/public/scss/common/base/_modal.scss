@@ -64,7 +64,6 @@
 
 	&::before {
 		display: block;
-		height: subtract(100vh, $modal-dialog-margin * 2);
 		height: min-content;
 		content: "";
 	}
@@ -168,14 +167,6 @@
 	}
 }
 
-.modal-scrollbar-measure {
-	position: absolute;
-	top: -9999px;
-	width: 50px;
-	height: 50px;
-	overflow: scroll;
-}
-
 @include media-breakpoint-up(sm) {
 	.modal-dialog {
 		max-width: $modal-md;
@@ -194,7 +185,6 @@
 		min-height: subtract(100%, $modal-dialog-margin-y-sm-up * 2);
 
 		&::before {
-			height: subtract(100vh, $modal-dialog-margin-y-sm-up * 2);
 			height: min-content;
 		}
 	}

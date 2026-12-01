@@ -1,53 +1,71 @@
-@if $enable-grid-classes {
-	.container,
-	.container-fluid {
-		@include make-container();
+.container,
+.container-fluid {
+	@include make-container();
+}
+
+@each $breakpoint, $container-max-width in $container-max-widths {
+	@include media-breakpoint-up($breakpoint, $grid-breakpoints) {
+		.container {
+			max-width: $container-max-width;
+		}
+	}
+}
+
+.row {
+	@include make-row();
+}
+
+.no-gutters {
+	margin-right: 0;
+	margin-left: 0;
+
+	> .col,
+	> [class*="col-"] {
+		padding-right: 0;
+		padding-left: 0;
+	}
+}
+
+%grid-column {
+	@include make-col-ready();
+}
+
+@each $breakpoint in map-keys($grid-breakpoints) {
+	$infix: breakpoint-infix($breakpoint, $grid-breakpoints);
+
+	@for $i from 1 through $grid-columns {
+		.col#{$infix}-#{$i} {
+			@extend %grid-column;
+		}
 	}
 
-	@each $breakpoint, $container-max-width in $container-max-widths {
-		.container-#{$breakpoint} {
-			@extend .container-fluid;
+	.col#{$infix} {
+		@extend %grid-column;
+	}
+
+	@include media-breakpoint-up($breakpoint, $grid-breakpoints) {
+		.col#{$infix} {
+			flex-basis: 0;
+			flex-grow: 1;
+			max-width: 100%;
 		}
 
-		@include media-breakpoint-up($breakpoint, $grid-breakpoints) {
-			%responsive-container-#{$breakpoint} {
-				max-width: $container-max-width;
-			}
-
-			$extend-breakpoint: true;
-
-			@each $name, $width in $grid-breakpoints {
-				@if ($extend-breakpoint) {
-					.container#{breakpoint-infix($name, $grid-breakpoints)} {
-						@extend %responsive-container-#{$breakpoint};
-					}
-
-					@if ($breakpoint == $name) {
-						$extend-breakpoint: false;
-					}
-				}
+		@for $i from 1 through $grid-columns {
+			.col#{$infix}-#{$i} {
+				@include make-col($i, $grid-columns);
 			}
 		}
 	}
 }
 
-@if $enable-grid-classes {
-	.row {
-		@include make-row();
-	}
-
-	.no-gutters {
-		margin-right: 0;
-		margin-left: 0;
-
-		> .col,
-		> [class*="col-"] {
-			padding-right: 0;
-			padding-left: 0;
-		}
-	}
+.order-first {
+	order: -1;
 }
 
-@if $enable-grid-classes {
-	@include make-grid-columns();
+.order-last {
+	order: $grid-columns + 1;
+}
+
+.offset-4 {
+	@include make-col-offset(4, $grid-columns);
 }
