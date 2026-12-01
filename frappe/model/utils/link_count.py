@@ -27,6 +27,7 @@ ignore_doctypes = {
 	"Document Follow",
 	"Console Log",
 	"User",
+	"Stored Print",
 }
 
 
