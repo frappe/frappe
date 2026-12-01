@@ -2,11 +2,18 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.automation_engine.actions.base import evaluate_condition, is_trusted_flow, render_value
-from frappe.automation_engine.actions.core import SendNotification
+from frappe.automation_engine.actions.base import (
+	AutomationParamError,
+	evaluate_condition,
+	is_trusted_flow,
+	render_flow_template,
+	render_value,
+)
+from frappe.automation_engine.actions.core import SendNotification, SetFieldValue
 from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
+from frappe.automation_engine.relationships import get_relationship_targets
 from frappe.automation_engine.runner import _execution_user, _skip_detail
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
@@ -175,3 +182,31 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		step = {"step_condition": "doc.reset_password_key == 'x'"}
 		detail = _skip_detail(step, target.reload(), {"rule": self.flow, "records": {}})
 		self.assertNotIn("secret-key", frappe.as_json(detail))
+
+	def test_record_alias_named_context_cannot_make_a_flow_trusted(self):
+		context = {"rule": self.flow, "records": {"context": {"doctype": "ToDo", "name": self.todo.name}}}
+		filters = [["ToDo", "description", "=", "{{ frappe.db.sql('select 1') }} context"]]
+		with self.assertRaises(frappe.ValidationError):
+			_render_filters(filters, context)
+
+	def test_reserved_alias_names_are_rejected(self):
+		for alias in ("context", "doc", "target", "payload"):
+			with self.assertRaisesRegex(frappe.ValidationError, "reserved"):
+				get_relationship_targets("ToDo", [{"alias": alias, "relationship": "x"}])
+
+	def test_flow_condition_hides_fields_the_author_cannot_read(self):
+		target = frappe.get_doc("User", self.author)
+		target.db_set("reset_password_key", "secret-key")
+		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
+		condition = "doc.reset_password_key == 'secret-key'"
+		self.assertFalse(evaluate_condition(rule, condition, {"doc": target.reload()}))
+
+
+class TestMissingRule(IntegrationTestCase):
+	def test_template_without_a_rule_renders_plain_data(self):
+		with self.assertRaises(frappe.ValidationError):
+			render_flow_template("{{ frappe.get_all('User') }}", {}, None)
+
+	def test_step_with_unknown_target_doctype_cannot_be_checked(self):
+		with self.assertRaises(AutomationParamError):
+			SetFieldValue().check_permission({"field": "x", "value": "y"}, None)

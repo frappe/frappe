@@ -199,9 +199,19 @@ def _parse_relationships(relationships) -> list[dict]:
 	return [dict(item) for item in parsed]
 
 
+RESERVED_ALIASES = ("context", "doc", "target", "trigger", "payload")
+
+
+def validate_alias_name(alias: str):
+	"""Templates and conditions read these names, so an alias must not shadow them."""
+	if alias in RESERVED_ALIASES:
+		frappe.throw(_("{0} is a reserved name and cannot be used as an alias").format(alias))
+
+
 def _validate_alias(item, aliases):
 	if not item.get("alias") or not item.get("relationship"):
 		frappe.throw(_("Each relationship needs an alias and relationship name"))
+	validate_alias_name(item["alias"])
 	if item["alias"] in aliases:
 		frappe.throw(_("Duplicate record alias: {0}").format(item["alias"]))
 	if (item.get("source") or "trigger") not in aliases:

@@ -80,9 +80,12 @@ def validate_action_params(
 	"""Return {valid, errors:[{fieldname, message}]} for a single action's params."""
 	_check_config_permission()
 	action = get_action(action_type)
+	parsed = frappe.parse_json(params) or {}
 	try:
 		_validate_action_context(action, doctype, trigger_type)
-		action.validate(frappe.parse_json(params) or {}, doctype)
+		action.validate(parsed, doctype)
+		if not is_trusted_author():
+			action.check_permission(parsed, doctype)
 		return {"valid": True, "errors": []}
 	except AutomationParamError as e:
 		return {"valid": False, "errors": [{"fieldname": e.fieldname, "message": str(e)}]}

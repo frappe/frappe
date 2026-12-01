@@ -2,13 +2,13 @@
 # License: MIT. See LICENSE
 
 import time
-from contextlib import contextmanager
 
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
 from frappe.automation_engine.actions.base import (
 	StopAutomation,
+	acting_as,
 	evaluate_condition,
 	get_action_registry,
 	is_trusted_flow,
@@ -179,20 +179,10 @@ def _context(row, run, rule, doc, event=None) -> dict:
 	}
 
 
-@contextmanager
 def _execution_identity(rule, row, doc):
-	# frappe.set_user rebuilds local.session in place, and local.session IS session_obj.data,
-	# which the request writes back to tabSessions on the way out. Restoring the user alone
-	# would persist an emptied session and log the caller out; the whole session has to go back.
-	previous = frappe._dict(frappe.session)
 	# Switching identity is the point - the flow's run_as policy, validated on save, decides the
 	# user, and every step still runs its own permission checks.
-	frappe.set_user(_execution_user(rule, row, doc))  # nosemgrep
-	try:
-		yield
-	finally:
-		frappe.set_user(previous.user)  # nosemgrep
-		frappe.local.session.update(previous)
+	return acting_as(_execution_user(rule, row, doc))
 
 
 def _execution_user(rule, row, doc):
@@ -413,7 +403,7 @@ def _skip_detail(step, doc, context) -> dict:
 	target = _target_doc(step, doc, context, permission_type="read") if condition else None
 	scope = {"doc": doc, "target": target}
 	if not is_trusted_flow(context.get("rule")):
-		scope = plain_values(scope)
+		scope = plain_values(scope, context.get("rule"))
 	return {
 		"note": True,
 		"detail": _("Step condition did not match"),

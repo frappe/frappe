@@ -146,7 +146,7 @@ def _render_filters(filters, context):
 	templates = list(_templates(filters))
 	if not templates:
 		return filters
-	return _render_value(filters, _template_context(context, templates))
+	return _render_value(filters, _template_context(context, templates), context.get("rule"))
 
 
 def _templates(value):
@@ -172,13 +172,13 @@ def _template_context(context, templates) -> dict:
 	return {"context": context, **records}
 
 
-def _render_value(value, render_context):
+def _render_value(value, render_context, rule):
 	if isinstance(value, str) and "{{" in value:
-		return render_flow_template(value, render_context)
+		return render_flow_template(value, render_context, rule)
 	if isinstance(value, list):
-		return [_render_value(item, render_context) for item in value]
+		return [_render_value(item, render_context, rule) for item in value]
 	if isinstance(value, dict):
-		return {key: _render_value(item, render_context) for key, item in value.items()}
+		return {key: _render_value(item, render_context, rule) for key, item in value.items()}
 	return value
 
 

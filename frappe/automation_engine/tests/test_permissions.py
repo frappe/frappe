@@ -52,6 +52,18 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		self.assertNotIn("Email Account", api.get_permitted_doctypes("create", "Email Account"))
 		self.assertNotIn("Server Script", api.get_permitted_doctypes("read", "Server Script"))
 
+	def test_builder_validation_reports_steps_the_author_cannot_do(self):
+		result = api.validate_action_params(
+			"SetFieldValue", "Email Account", json.dumps({"field": "email_id", "value": "x"})
+		)
+		self.assertFalse(result["valid"])
+
+	def test_output_alias_named_context_is_rejected(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})
+		doc.actions[0].output_alias = "context"
+		with self.assertRaises(frappe.ValidationError):
+			doc.insert()
+
 	def test_flow_always_runs_as_its_author(self):
 		for run_as in ("Triggering User", "Document Owner", "Automation User"):
 			doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})

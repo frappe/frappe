@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 
+from contextlib import contextmanager
 from typing import ClassVar
 
 import frappe
@@ -25,20 +26,20 @@ USER_CONTROL = "users"
 def render_value(value, doc, context=None):
 	"""Render a Jinja-templated string against the document; pass through non-templates."""
 	if isinstance(value, str) and "{{" in value:
-		return render_flow_template(value, render_context(doc, context))
+		return render_flow_template(value, render_context(doc, context), (context or {}).get("rule"))
 	return value
 
 
-def render_flow_template(template, values):
+def render_flow_template(template, values, rule):
 	"""Render a flow's template, with only plain data unless the flow is trusted."""
 	from jinja2 import TemplateError
 
 	from frappe.utils.jinja import _get_jenv
 
-	if is_trusted_flow((values.get("context") or {}).get("rule")):
+	if is_trusted_flow(rule):
 		return frappe.render_template(template, values)  # nosemgrep
 	try:
-		return _get_jenv().overlay(loader=None).from_string(template).render(plain_values(values))
+		return _get_jenv().overlay(loader=None).from_string(template).render(plain_values(values, rule))
 	except (TemplateError, TypeError) as e:
 		frappe.throw(str(e), title=_("Template Error"))
 
@@ -46,23 +47,24 @@ def render_flow_template(template, values):
 def evaluate_condition(rule, condition: str, values: dict) -> bool:
 	"""Evaluate a flow or step condition, with only plain data unless the flow is trusted."""
 	if not is_trusted_flow(rule):
-		values = plain_values(values)
+		values = plain_values(values, rule)
 	return bool(frappe.safe_eval(condition, None, values))
 
 
 def is_trusted_flow(rule) -> bool:
 	"""The `frappe` helpers and document methods skip permission checks, so templates and
 	conditions get them only in a flow a System Manager both created and last saved."""
-	if rule is None:
-		return True
-	return bool(rule.get("owner") and rule.get("modified_by")) and (
+	return bool(rule and rule.get("owner") and rule.get("modified_by")) and (
 		is_trusted_author(rule.owner) and is_trusted_author(rule.modified_by)
 	)
 
 
 def untrusted_author(rule) -> str:
 	"""The user an untrusted flow acts as: whichever of its editors is not a System Manager."""
-	return rule.modified_by if not is_trusted_author(rule.modified_by) else rule.owner
+	for user in (rule.get("modified_by"), rule.get("owner")) if rule else ():
+		if user and not is_trusted_author(user):
+			return user
+	return "Guest"
 
 
 def is_trusted_author(user: str | None = None) -> bool:
@@ -77,8 +79,30 @@ def has_role_permission(doctype: str, ptype: str) -> bool:
 	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
 
 
-def plain_values(values: dict) -> dict:
-	"""Documents become the fields the current user may read, with no methods to call."""
+@contextmanager
+def acting_as(user: str):
+	# frappe.set_user rebuilds local.session in place, and local.session IS session_obj.data,
+	# which the request writes back to tabSessions on the way out. Restoring the user alone
+	# would persist an emptied session and log the caller out; the whole session has to go back.
+	previous = frappe._dict(frappe.session)
+	frappe.set_user(user)  # nosemgrep
+	try:
+		yield
+	finally:
+		frappe.set_user(previous.user)  # nosemgrep
+		frappe.local.session.update(previous)
+
+
+def plain_values(values: dict, rule) -> dict:
+	"""Documents become the fields the flow's author may read, with no methods to call."""
+	author = untrusted_author(rule)
+	if author == frappe.session.user:
+		return _plain_values(values)
+	with acting_as(author):
+		return _plain_values(values)
+
+
+def _plain_values(values):
 	return {
 		key: _plain_context(value) if key == "context" else _plain_doc(value) for key, value in values.items()
 	}
@@ -155,6 +179,8 @@ class AutomationAction:
 
 	def check_permission(self, params: dict, doctype: str | None):
 		"""Raise AutomationParamError when a non-System Manager author may not save this step."""
+		if self.required_permission and not doctype:
+			raise AutomationParamError(_("Pick a target whose Document Type is known"))
 		if not self.permitted(doctype):
 			raise AutomationParamError(
 				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))

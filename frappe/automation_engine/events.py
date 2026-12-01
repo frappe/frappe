@@ -242,6 +242,7 @@ def _render(value, context):
 			"context": context,
 			"payload": context.get("payload") or {},
 		},
+		context.get("rule"),
 	)
 
 

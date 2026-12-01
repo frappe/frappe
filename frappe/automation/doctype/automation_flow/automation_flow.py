@@ -121,11 +121,14 @@ class AutomationFlow(Document):
 
 	def validate_action_aliases(self, row, targets):
 		from frappe.automation_engine.conditions import validate_related_condition
+		from frappe.automation_engine.relationships import validate_alias_name
 
 		row.target = row.target or "trigger"
 		if row.target not in targets:
 			frappe.throw(_("Row {0}: unknown target alias {1}").format(row.idx, row.target))
 		validate_related_condition(row.related_condition, targets)
+		if row.output_alias:
+			validate_alias_name(row.output_alias)
 		if row.output_alias and row.output_alias in targets:
 			frappe.throw(_("Row {0}: duplicate output alias {1}").format(row.idx, row.output_alias))
 
