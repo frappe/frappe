@@ -11,6 +11,8 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	has_role_permission,
+	is_trusted_flow,
 	render_context,
 	render_value,
 )
@@ -508,6 +510,11 @@ class RunScript(AutomationAction):
 	def execute(self, doc, params, context):
 		from frappe.utils.safe_exec import safe_exec
 
+		rule = (context or {}).get("rule")
+		if not is_trusted_flow(rule) and not (
+			params.get("server_script") and has_role_permission("Server Script", "read")
+		):
+			frappe.throw(_("Only a System Manager's flow can run this script step"), frappe.PermissionError)
 		scope = render_context(doc, context)
 		scope["result"] = frappe._dict()
 		# The drainer owns the transaction: a step that commits would strand the rows it
@@ -518,7 +525,6 @@ class RunScript(AutomationAction):
 				_locals=scope, restrict_commit_rollback=True
 			)
 		else:
-			rule = context.get("rule") if context else None
 			# Running the author's code is the action; validate() gates the step on
 			# server_script_enabled and a System Manager author, and safe_exec re-checks the flag.
 			# nosemgrep
