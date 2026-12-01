@@ -587,3 +587,38 @@ class TestPdf(IntegrationTestCase):
 
 		self.assertAlmostEqual(browser.body_page.options["paperWidth"], 6.93, delta=0.05)
 		self.assertAlmostEqual(browser.body_page.options["paperHeight"], 9.84, delta=0.05)
+
+
+class TestChromeCdpReliability(IntegrationTestCase):
+	"""Unit tests for CDP failure handling — no chromium process involved."""
+
+	def make_client(self):
+		from frappe.utils.pdf_generator.cdp_connection import CDPSocketClient
+
+		client = CDPSocketClient("ws://never-connected")
+		self.addCleanup(client.loop.close)
+		return client
+
+	def test_command_fails_when_the_connection_closes(self):
+		from unittest.mock import AsyncMock
+
+		client = self.make_client()
+		client.connection = AsyncMock()
+		client.connection.send.side_effect = lambda _: client.loop.create_task(client._listen())
+
+		with self.assertRaisesRegex(ConnectionError, "connection closed"):
+			client.send("Page.printToPDF", timeout=1)
+		self.assertFalse(client.pending_messages)
+
+	def test_send_times_out_when_chromium_never_responds(self):
+		class FakeConnection:
+			async def send(self, message):
+				pass
+
+		client = self.make_client()
+		client.connection = FakeConnection()
+		client.COMMAND_TIMEOUT = 0.05
+
+		with self.assertRaisesRegex(TimeoutError, "did not respond"):
+			client.loop.run_until_complete(client._send("Page.printToPDF"))
+		self.assertFalse(client.pending_messages)

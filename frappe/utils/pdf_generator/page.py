@@ -245,7 +245,8 @@ class Page:
 		if error:
 			raise RuntimeError(f"Error attaching to target: {error}")
 		self.session_id = result["sessionId"]
-		self.send("Page.enable")
+		# shorter than a job's default 5 minute limit
+		self.send("Page.enable", timeout=120)
 		self.frame_id = None
 		self.get_frame_id_on_demand()
 		self.set_media_emulation("print")
@@ -590,7 +591,7 @@ class Page:
 		try:
 			result = self.evaluate(js)
 			height = result.get("result", {}).get("value", 0) or 0
-		except Exception:
+		except RuntimeError:
 			try:
 				self.send("DOM.enable")
 				doc_result, _err = self.send("DOM.getDocument")
@@ -732,7 +733,8 @@ class Page:
 		return PdfReader(BytesIO(pdf_data))
 
 	def close(self):
-		self.send("Fetch.disable")
-		_result, error = self.send("Target.closeTarget", {"targetId": self.target_id})
+		# neither command waits for the page's content, so a shorter limit is safe
+		self.send("Fetch.disable", timeout=120)
+		_result, error = self.send("Target.closeTarget", {"targetId": self.target_id}, timeout=120)
 		if error:
 			raise RuntimeError(f"Error closing target: {error}")
