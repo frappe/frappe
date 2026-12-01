@@ -273,14 +273,6 @@
 	}
 }
 
-@mixin make-container($gutter: $grid-gutter-width) {
-	width: 100%;
-	padding-right: $gutter * 0.5;
-	padding-left: $gutter * 0.5;
-	margin-right: auto;
-	margin-left: auto;
-}
-
 @mixin make-row($gutter: $grid-gutter-width) {
 	display: flex;
 	flex-wrap: wrap;

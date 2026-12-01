@@ -1,6 +1,13 @@
 .container,
 .container-fluid {
-	@include make-container();
+	width: 100%;
+	margin-right: auto;
+	margin-left: auto;
+}
+
+#{if($website-element-styles, ".container-fluid", ".container, .container-fluid")} {
+	padding-right: $grid-gutter-width * 0.5;
+	padding-left: $grid-gutter-width * 0.5;
 }
 
 @each $breakpoint, $container-max-width in $container-max-widths {

@@ -4,7 +4,9 @@
 	}
 
 	@each $color, $value in $theme-colors {
-		--#{$color}: #{$value};
+		@if not($website-element-styles and $color == light) {
+			--#{$color}: #{$value};
+		}
 	}
 
 	@each $bp, $value in $grid-breakpoints {

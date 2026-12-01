@@ -149,10 +149,12 @@
 
 	.navbar-nav {
 		.nav-link {
-			color: $navbar-light-color;
+			@if not $website-element-styles {
+				color: $navbar-light-color;
 
-			@include hover-focus() {
-				color: $navbar-light-hover-color;
+				@include hover-focus() {
+					color: $navbar-light-hover-color;
+				}
 			}
 
 			&.disabled {
@@ -160,10 +162,7 @@
 			}
 		}
 
-		.show > .nav-link,
-		.active > .nav-link,
-		.nav-link.show,
-		.nav-link.active {
+		#{if($website-element-styles, ".show > .nav-link, .active > .nav-link, .nav-link.show", ".show > .nav-link, .active > .nav-link, .nav-link.show, .nav-link.active")} {
 			color: $navbar-light-active-color;
 		}
 	}

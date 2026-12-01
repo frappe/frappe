@@ -13,25 +13,31 @@ h6,
 	font-family: $headings-font-family;
 
 	@if not $desk-element-styles {
-		margin-bottom: $headings-margin-bottom;
-		font-weight: $headings-font-weight;
-		line-height: $headings-line-height;
 		color: $headings-color;
 	}
 }
 
-#{if($desk-element-styles, ".h1", "h1, .h1")} {
+@if not $desk-element-styles {
+	#{if($website-element-styles, "h5, h6, .h1, .h2, .h3, .h4, .h5, .h6", "h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6")} {
+		margin-bottom: $headings-margin-bottom;
+		font-weight: $headings-font-weight;
+	}
+
+	#{if($website-element-styles, "h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6", "h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6")} {
+		line-height: $headings-line-height;
+	}
+}
+
+#{if($desk-element-styles or $website-element-styles, ".h1", "h1, .h1")} {
 	@include font-size($h1-font-size);
 }
-#{if($desk-element-styles, ".h2", "h2, .h2")} {
+#{if($desk-element-styles or $website-element-styles, ".h2", "h2, .h2")} {
 	@include font-size($h2-font-size);
 }
-h3,
-.h3 {
+#{if($website-element-styles, ".h3", "h3, .h3")} {
 	@include font-size($h3-font-size);
 }
-h4,
-.h4 {
+#{if($website-element-styles, ".h4", "h4, .h4")} {
 	@include font-size($h4-font-size);
 }
 h5,
@@ -43,9 +49,11 @@ h6,
 	@include font-size($h6-font-size);
 }
 
-.lead {
-	@include font-size($lead-font-size);
-	font-weight: $lead-font-weight;
+@if not $website-element-styles {
+	.lead {
+		@include font-size($lead-font-size);
+		font-weight: $lead-font-weight;
+	}
 }
 
 hr {

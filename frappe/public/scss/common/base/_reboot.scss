@@ -5,7 +5,6 @@
 }
 
 html {
-	font-family: sans-serif;
 	line-height: 1.15;
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: rgba($black, 0);
@@ -25,10 +24,12 @@ section {
 }
 
 body {
-	font-family: $font-family-base;
-	@include font-size($font-size-base);
 	line-height: $line-height-base;
 	text-align: left;
+
+	@if not $website-element-styles {
+		@include font-size($font-size-base);
+	}
 
 	@if not $desk-element-styles {
 		margin: 0;
@@ -46,12 +47,7 @@ hr {
 	overflow: visible;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
+#{if($website-element-styles, "h5, h6", "h1, h2, h3, h4, h5, h6")} {
 	margin-top: 0;
 }
 
@@ -155,7 +151,7 @@ samp {
 	@include font-size(1em);
 }
 
-#{if($desk-element-styles, "pre, code, samp", "pre, code, kbd, samp")} {
+#{if($desk-element-styles or $website-element-styles, "pre, code, samp", "pre, code, kbd, samp")} {
 	font-family: $font-family-monospace;
 }
 
@@ -266,8 +262,11 @@ button::-moz-focus-inner,
 
 input[type="radio"],
 input[type="checkbox"] {
-	box-sizing: border-box;
 	padding: 0;
+}
+
+input[type="radio"] {
+	box-sizing: border-box;
 }
 
 textarea {
