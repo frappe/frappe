@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
+import hashlib
 import json
 import os
 import re
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Page Break")
 DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
+BREAK_FIELDNAME_PREFIX = "web_form_break_"
 
 
 class WebForm(WebsiteGenerator):
@@ -67,6 +69,7 @@ class WebForm(WebsiteGenerator):
 		created_new_doctype: DF.Check
 		custom_css: DF.Code | None
 		doc_type: DF.Link | None
+		doctype_fields_hash: DF.Data | None
 		dynamic_filters_json: DF.JSON | None
 		hide_footer: DF.Check
 		hide_navbar: DF.Check
@@ -160,11 +163,24 @@ class WebForm(WebsiteGenerator):
 	def onload(self):
 		super().onload()
 		self.set_onload("created_doctype_deleted", self.created_doctype_deleted())
+		self.set_onload("created_doctype_changed", self.created_doctype_changed())
 
 	def created_doctype_deleted(self):
 		return bool(
 			self.created_new_doctype and self.doc_type and not frappe.db.exists("DocType", self.doc_type)
 		)
+
+	def created_doctype_changed(self):
+		"""Whether the DocType's fields were edited outside this Web Form since its last save."""
+		if not self.created_new_doctype or not self.doctype_fields_hash:
+			return False
+
+		current = get_doctype_fields_hash(self.doc_type)
+		return bool(current) and current != self.doctype_fields_hash
+
+	def set_doctype_fields_hash(self):
+		if self.created_new_doctype:
+			self.db_set("doctype_fields_hash", get_doctype_fields_hash(self.doc_type), update_modified=False)
 
 	@frappe.whitelist()
 	def recreate_doctype(self):
@@ -242,6 +258,7 @@ class WebForm(WebsiteGenerator):
 			raise
 
 		self.db_set({"doc_type": new_doctype.name, "created_new_doctype": 1}, update_modified=False)
+		self.set_doctype_fields_hash()
 
 	def discard_half_created_doctype(self, doctype_name, keep_web_form=False):
 		"""Creating the table commits, so a failure after it leaves this Web Form and the DocType saved."""
@@ -293,6 +310,8 @@ class WebForm(WebsiteGenerator):
 
 		saved = {d.name: d.fieldname for d in before.web_form_fields if d.fieldname}
 		for d in self.web_form_fields:
+			if d.fieldtype in LAYOUT_FIELDTYPES:
+				continue
 			if d.name in saved and d.fieldname != saved[d.name]:
 				frappe.throw(
 					_(
@@ -306,8 +325,12 @@ class WebForm(WebsiteGenerator):
 
 	def as_docfield(self, web_form_field):
 		fieldtype = web_form_field.fieldtype.replace("Page Break", "Tab Break")
+		fieldname = web_form_field.fieldname
+		if fieldtype in DOCTYPE_BREAK_FIELDTYPES:
+			# the row name is stable, the builder clears a break's fieldname
+			fieldname = f"{BREAK_FIELDNAME_PREFIX}{web_form_field.name}".lower()
 		return {
-			"fieldname": web_form_field.fieldname,
+			"fieldname": fieldname,
 			"label": web_form_field.label,
 			"fieldtype": fieldtype,
 			"options": web_form_field.options,
@@ -317,30 +340,24 @@ class WebForm(WebsiteGenerator):
 		}
 
 	def sync_fields_to_doctype(self):
-		"""Deletes DocType fields removed from the form. Fields added from Desk stay at the end."""
-		if not self.created_new_doctype:
-			return
-
-		if not self.doc_type or not frappe.db.exists("DocType", self.doc_type):
+		"""Deletes DocType fields removed from the form. Fields and breaks added from Desk stay
+		before the form row that follows them, or at the end."""
+		if not self.created_new_doctype or self.created_doctype_deleted():
 			return
 
 		target_doctype = frappe.get_doc("DocType", self.doc_type)
 		before = [field_signature(df) for df in target_doctype.fields]
 
-		docfields = {
-			df.fieldname: df for df in target_doctype.fields if df.fieldtype not in DOCTYPE_BREAK_FIELDTYPES
-		}
+		rows = self.get_fields_for_new_doctype()
+		own, desk = self.split_docfields(target_doctype.fields, rows)
 
 		fields = []
-		for d in self.web_form_fields:
-			new = self.as_docfield(d)
-			if docfield := docfields.pop(d.fieldname, None):
-				docfield.update(new)
-				new = docfield
-			fields.append(new)
-
-		removed = self.get_removed_fieldnames()
-		fields += [df for fieldname, df in docfields.items() if fieldname not in removed]
+		for row in rows:
+			fields += desk.pop(row["fieldname"], [])
+			if docfield := own.get(row["fieldname"]):
+				docfield.update(row)
+			fields.append(docfield or row)
+		fields += desk.pop(None, [])
 
 		if [field_signature(df) for df in fields] == before:
 			return
@@ -358,6 +375,34 @@ class WebForm(WebsiteGenerator):
 		for idx, df in enumerate(target_doctype.fields, 1):
 			df.idx = idx
 		target_doctype.save()
+
+	def split_docfields(self, docfields, rows):
+		"""Form rows by fieldname, and Desk rows by the form row they precede (None: the last ones)."""
+		form_rows = {row["fieldname"] for row in rows}
+		removed = self.get_removed_fieldnames()
+		synced = {df.fieldname for df in docfields}
+		row_positions = zip(get_break_positions(rows, form_rows), rows, strict=True)
+		claimable = {position: row for position, row in row_positions if row["fieldname"] not in synced}
+		positions = get_break_positions(docfields, form_rows)
+
+		own, desk, pending = {}, {}, []
+		for df, position in zip(docfields, positions, strict=True):
+			is_break = df.fieldtype in DOCTYPE_BREAK_FIELDTYPES
+			# a Desk break that Get Fields brought into the form
+			claimed = is_break and df.fieldname not in form_rows and claimable.pop(position, None)
+			key = claimed["fieldname"] if claimed else df.fieldname
+
+			if key in form_rows:
+				own[key] = df
+				desk[key] = pending
+				pending = []
+			elif df.fieldname in removed or (is_break and df.fieldname.startswith(BREAK_FIELDNAME_PREFIX)):
+				continue
+			else:
+				pending.append(df)
+
+		desk[None] = pending
+		return own, desk
 
 	def get_removed_fieldnames(self):
 		before = self.get_doc_before_save()
@@ -495,6 +540,7 @@ class WebForm(WebsiteGenerator):
 			else:
 				self.make_created_doctype_standard()
 				self.sync_fields_to_doctype()
+				self.set_doctype_fields_hash()
 
 		path = export_module_json(self, self.is_standard, self.module)
 
@@ -1255,11 +1301,26 @@ def scrub_fieldname(text):
 
 
 def field_signature(df):
-	"""A break's fieldname is random, so it is left out."""
-	keys = ("label", "fieldtype", "options", "reqd", "default", "description")
-	if df.get("fieldtype") not in DOCTYPE_BREAK_FIELDTYPES:
-		keys = ("fieldname", *keys)
+	keys = ("fieldname", "label", "fieldtype", "options", "reqd", "default", "description")
 	return tuple(df.get(key) or None for key in keys)
+
+
+def get_break_positions(fields, form_rows):
+	"""For each field, its type, label and the next form field, which identify a break."""
+	positions, following = [], None
+	for df in reversed(fields):
+		positions.append((df.get("fieldtype"), df.get("label") or None, following))
+		if df.get("fieldtype") not in DOCTYPE_BREAK_FIELDTYPES and df.get("fieldname") in form_rows:
+			following = df.get("fieldname")
+	return positions[::-1]
+
+
+def get_doctype_fields_hash(doctype):
+	if not frappe.db.exists("DocType", doctype):
+		return None
+
+	signatures = [field_signature(df) for df in frappe.get_doc("DocType", doctype).fields]
+	return hashlib.sha256(json.dumps(signatures).encode()).hexdigest()
 
 
 def get_web_form_managed_fields(doctype):
