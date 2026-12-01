@@ -68,6 +68,7 @@ test.describe("Web Form", () => {
 
 	test("Create Web Form", async ({ page, desk }) => {
 		await page.goto("/desk/web-form/new");
+		await page.getByRole("tab", { name: "Details", exact: true }).click();
 
 		await desk.fill_field("title", "Note");
 		await desk.fill_field("doc_type", "Note", "Link");
