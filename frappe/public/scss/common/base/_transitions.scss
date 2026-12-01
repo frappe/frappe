@@ -12,22 +12,3 @@
 .collapse:not(.show) {
 	display: none;
 }
-
-.collapsing {
-	position: relative;
-	height: 0;
-	overflow: hidden;
-	transition: height 0.35s ease;
-	@media (prefers-reduced-motion: reduce) {
-		transition: none;
-	}
-
-	&.width {
-		width: 0;
-		height: auto;
-		transition: width 0.35s ease;
-		@media (prefers-reduced-motion: reduce) {
-			transition: none;
-		}
-	}
-}
