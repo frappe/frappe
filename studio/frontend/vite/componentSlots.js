@@ -47,7 +47,7 @@ export default function componentSlots() {
 		// a slots type edited in dev kept its old slots. Reload only the components whose slots
 		// changed, so other edits still update in place. Nothing imports the slots of an app's
 		// own component, and to return that module would reload the whole editor: the editor
-		// fetches those slots again when it gets the event.
+		// gets the new slots in an event.
 		handleHotUpdate({ file, modules, server }) {
 			invalidateTypeCache(file)
 			const changed = [...served]
@@ -58,7 +58,8 @@ export default function componentSlots() {
 			for (const module of changed.filter((module) => !module.importers.size)) {
 				server.moduleGraph.invalidateModule(module)
 				const component = module.id.slice(PREFIX.length)
-				server.ws.send({ type: "custom", event: "studio:component-slots-changed", data: { file: component } })
+				const data = { file: component, slots: JSON.parse(served.get(component).slots) }
+				server.ws.send({ type: "custom", event: "studio:component-slots-changed", data })
 			}
 			if (imported.length) return [...modules, ...imported]
 		},

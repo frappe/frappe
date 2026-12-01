@@ -2,7 +2,7 @@ import { inject, onMounted, onBeforeUnmount } from "vue"
 import { useDebounceFn } from "@vueuse/core"
 
 import { fetchApp } from "@/utils/helpers"
-import { invalidateComponentCache, getComponentSlots } from "@/utils/componentSlots"
+import { setCustomComponentSlots } from "@/utils/componentSlots"
 import useStudioStore from "@/stores/studioStore"
 import useComponentStore from "@/runtime/stores/componentStore"
 import { registerStudioComponentScripts } from "@/runtime/data/studioComponentScripts"
@@ -52,14 +52,10 @@ export function useLiveEditor() {
 	const onCustomComponentsChanged = () => store.setCustomComponents()
 
 	// 3. The slots of a custom .vue component changed, in its own file or in a slots type it
-	// imports (Vite emits this in dev). Vite hot-reloads the rendered module, but the slot cache
-	// keeps the old list, so droppability would not follow.
-	const onCustomComponentSlotsChanged = ({ file }: { file: string }) => {
-		const component = store.customVueComponents.find((comp) => comp.file_path === file)
-		if (!component) return
-		invalidateComponentCache(component.component_name)
-		void getComponentSlots(component.component_name, true)
-	}
+	// imports (Vite emits this in dev). Vite hot-reloads the rendered module, but droppability
+	// follows the slot list.
+	const onCustomComponentSlotsChanged = ({ file, slots }: { file: string; slots: string[] }) =>
+		setCustomComponentSlots(file, slots)
 
 	// 4. A file was added or removed in a studio folder. When it is a component script, the
 	// component must load from the new file, or stop loading from the removed one. An export

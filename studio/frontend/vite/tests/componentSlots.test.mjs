@@ -97,7 +97,7 @@ test("an edit to an imported slots type updates the component's slots", () => {
 				getModuleById: (moduleId) => ({ id: moduleId, importers }),
 				invalidateModule: (module) => invalidated.push(module.id),
 			},
-			ws: { send: (message) => sent.push(message.data.file) },
+			ws: { send: (message) => sent.push(message.data) },
 		}
 		plugin.configureServer(server)
 		plugin.load(id)
@@ -115,7 +115,7 @@ test("an edit to an imported slots type updates the component's slots", () => {
 		fs.writeFileSync(types, "export interface CardSlots { header?: () => any }")
 		assert.equal(update(), undefined)
 		assert.deepEqual(invalidated, [id])
-		assert.deepEqual(sent, [path.join(folder, "Card.vue")])
+		assert.deepEqual(sent, [{ file: path.join(folder, "Card.vue"), slots: ["header"] }])
 
 		// the type moves to another file with the same names, and then that file changes
 		const moved = path.join(folder, "moved.ts")
