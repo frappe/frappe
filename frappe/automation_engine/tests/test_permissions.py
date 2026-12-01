@@ -87,6 +87,12 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		self.assertIn("SetFieldValue", actions)
 		flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
 
+	def test_an_action_that_declares_nothing_needs_write(self):
+		from frappe.automation_engine.actions.base import AutomationAction, AutomationParamError
+
+		with self.assertRaises(AutomationParamError):
+			AutomationAction().check_permission({}, "Email Account")
+
 	def test_saving_a_create_step_for_a_doctype_the_author_cannot_create_fails(self):
 		with self.assertRaises(frappe.PermissionError):
 			flow("Email Account", "CreateDocument", {"doctype": "Server Script"}).insert()

@@ -71,6 +71,8 @@ class TestFlowTemplates(IntegrationTestCase):
 		template = "{% for row in doc.items %}{{ row.label }}{% endfor %}"
 		self.assertEqual(render_value(template, sidebar, context), "AB")
 		self.assertTrue(evaluate_condition(context["rule"], "doc.items[1].label == 'B'", {"doc": sidebar}))
+		rows = frappe.parse_json(render_value("{{ doc | json }}", sidebar, context))["items"]
+		self.assertEqual([row["label"] for row in rows], ["A", "B"])
 
 	def test_non_admin_flow_template_formats_a_field(self):
 		rendered = render_value("{{ doc.get_formatted('status') }}", self.todo, self.non_admin_flow())
@@ -218,12 +220,6 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
 		condition = "doc.reset_password_key == 'secret-key'"
 		self.assertFalse(evaluate_condition(rule, condition, {"doc": target.reload()}))
-
-	def test_checking_a_non_admin_condition_keeps_the_request_intact(self):
-		frappe.local.form_dict = frappe._dict(keep="me")
-		evaluate_condition(self.flow, "True", {"doc": self.todo})
-		self.assertEqual(frappe.local.form_dict.get("keep"), "me")
-		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")

@@ -132,27 +132,45 @@ def _plain_doc(value, author):
 	return PlainDoc(data)
 
 
-class PlainDoc(frappe._dict):
-	"""A SafeDoc where a field wins over a dict method of the same name, as it does on a
-	Document: `doc.items` is the child table, not `dict.items`."""
+class PlainDoc:
+	"""A document's readable fields, with nothing to call but what a SafeDoc offers. Not a
+	dict, so a field named like a dict method reads as the field: `doc.items` is the table."""
 
-	def __init__(self, data):
-		dict.__init__(self, data)
-		for key, value in dict.items(self):
-			if isinstance(value, list):
-				dict.__setitem__(self, key, [self._row(row) for row in value])
+	def __init__(self, data: dict, parent_doc=None):
+		self.parent_doc = parent_doc
+		self._data = {key: self._rows(value) for key, value in data.items()}
 
-	def _row(self, row):
-		if not isinstance(row, dict):
-			return row
-		row = PlainDoc(row)
-		object.__setattr__(row, "parent_doc", self)
-		return row
+	def _rows(self, value):
+		if not isinstance(value, list):
+			return value
+		return [PlainDoc(row, self) if isinstance(row, dict) else row for row in value]
 
-	def __getattribute__(self, name):
-		if not name.startswith("_") and dict.__contains__(self, name):
-			return dict.__getitem__(self, name)
-		return super().__getattribute__(name)
+	def __getattr__(self, name):
+		if name.startswith("_"):
+			raise AttributeError(name)
+		return self._data.get(name)
+
+	def __getitem__(self, key):
+		return self._data[key]
+
+	def __contains__(self, key):
+		return key in self._data
+
+	def __repr__(self):
+		return repr(self.as_dict())
+
+	def get(self, key, default=None):
+		return self._data.get(key, default)
+
+	def as_dict(self) -> dict:
+		return {
+			key: [row.as_dict() if isinstance(row, PlainDoc) else row for row in value]
+			if isinstance(value, list)
+			else value
+			for key, value in self._data.items()
+		}
+
+	__json__ = as_dict
 
 	@property
 	def meta(self):
@@ -218,24 +236,25 @@ class AutomationAction:
 	supported_trigger_types: list | None = None
 	params_schema: ClassVar[list] = []
 	output_schema: ClassVar[dict | None] = None
-	# role permission a non-System Manager author needs on the step's target doctype
-	required_permission: ClassVar[str | None] = None
+	# role permission a non-System Manager author needs on the document the step acts on;
+	# a step that only reads it declares "read"
+	required_permission: ClassVar[str | None] = "write"
 
 	def validate(self, params: dict, doctype: str):
 		"""Override to validate params against `doctype`; raise AutomationParamError."""
 
 	def permitted(self, doctype: str | None) -> bool:
-		return not (self.required_permission and doctype) or has_role_permission(
-			doctype, self.required_permission
-		)
+		needed = self.requires_document and self.required_permission
+		return not (needed and doctype) or has_role_permission(doctype, needed)
 
 	def check_permission(self, params: dict, doctype: str | None):
 		"""Raise AutomationParamError when a non-System Manager author may not save this step."""
-		if self.required_permission and not doctype:
+		needed = self.requires_document and self.required_permission
+		if needed and needed != "read" and not doctype:
 			raise AutomationParamError(_("Pick a target whose Document Type is known"))
 		if not self.permitted(doctype):
 			raise AutomationParamError(
-				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))
+				_("You do not have {0} permission on {1}").format(_(needed), _(doctype))
 			)
 
 	def output_doctype(self, params: dict) -> str | None:
