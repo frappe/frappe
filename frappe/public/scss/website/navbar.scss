@@ -93,21 +93,6 @@
 	}
 }
 
-.navbar.bg-dark {
-	.nav-link {
-		white-space: nowrap;
-		color: $light;
-
-		&:hover {
-			color: $primary;
-		}
-	}
-
-	.nav-item {
-		padding: 0rem 1rem;
-	}
-}
-
 .navbar-light .navbar-nav .nav-link {
 	color: $gray-700;
 	font-size: $font-size-sm;

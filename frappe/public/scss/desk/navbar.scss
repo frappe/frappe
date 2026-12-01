@@ -188,25 +188,3 @@
 		}
 	}
 }
-
-.navbar.bg-dark {
-	.dropdown-menu {
-		font-size: var(--text-xs);
-		background-color: $gray-800;
-		border-radius: 0;
-	}
-
-	.nav-link {
-		white-space: nowrap;
-		color: $gray-100;
-
-		&:hover {
-			color: $primary;
-		}
-	}
-
-	.nav-item {
-		padding: 0rem 1rem;
-		@extend .my-auto;
-	}
-}
