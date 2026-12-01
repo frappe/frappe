@@ -238,37 +238,41 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		let me = this;
 		return new Promise((resolve) => {
 			me.update_doc(values);
-			frappe.db
-				.insert(me.dialog.doc)
-				.then(
-					(doc) => {
-						if (
-							doc.docstatus === 0 &&
-							frappe.model.can_submit(me.doctype) &&
-							!frappe.model.has_workflow(me.doctype)
-						) {
-							frappe.run_serially([
-								() => (me.dialog.working = true),
-								() => {
-									me.dialog.set_primary_action(__("Submit"), function () {
-										me.submit(doc);
-									});
-								},
-							]);
-						} else {
-							me.process_after_insert({ message: doc });
-						}
-						resolve(me.dialog.doc);
-					},
-					() => {
-						if (!me.skip_redirect_on_error) {
-							me.open_doc(true);
-						}
+			const draft = me.dialog.doc;
+			const save =
+				draft.__islocal || !draft.name
+					? frappe.db.insert(draft)
+					: frappe.db
+							.set_value(me.doctype, draft.name, draft)
+							.then(({ message }) => message);
+			save.then(
+				(doc) => {
+					if (
+						doc.docstatus === 0 &&
+						frappe.model.can_submit(me.doctype) &&
+						!frappe.model.has_workflow(me.doctype)
+					) {
+						frappe.run_serially([
+							() => (me.dialog.working = true),
+							() => {
+								me.dialog.set_primary_action(__("Submit"), function () {
+									me.submit(doc);
+								});
+							},
+						]);
+					} else {
+						me.process_after_insert({ message: doc });
 					}
-				)
-				.finally(() => {
-					me.dialog.working = false;
-				});
+					resolve(me.dialog.doc);
+				},
+				() => {
+					if (!me.skip_redirect_on_error) {
+						me.open_doc(true);
+					}
+				}
+			).finally(() => {
+				me.dialog.working = false;
+			});
 		});
 	}
 
