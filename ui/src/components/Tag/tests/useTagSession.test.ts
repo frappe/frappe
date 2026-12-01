@@ -173,6 +173,53 @@ describe("live updates", () => {
     expect(session.localTags.value).toEqual(["vip", "theirs", "mine"]);
   });
 
+  it("keeps its own save when a reload read the tags before it", async () => {
+    const { open, session } = await picker();
+    // hold the save and the reload, then answer the save first
+    let answerSave!: () => void;
+    let answerReload!: () => void;
+    call.mockImplementation(async (method, args) => {
+      if (method.endsWith(".update_document_tags"))
+        await new Promise<void>((r) => (answerSave = r));
+      if (method === "frappe.client.get_value") {
+        const stale = fakeServer(method, args);
+        await new Promise<void>((r) => (answerReload = r));
+        return stale;
+      }
+      return fakeServer(method, args);
+    });
+    open.value = true;
+    await settle();
+    session.localTags.value = ["vip", "new"];
+    open.value = false;
+    await settle();
+    handlers.doc_update({ doctype: "HD Ticket", name: "1", modified: "" });
+    await settle();
+    answerSave();
+    await settle();
+    answerReload();
+    await settle();
+    expect(session.localTags.value).toEqual(["vip", "new"]);
+  });
+
+  it("keeps the newest reload when two reloads answer out of order", async () => {
+    const { session } = await picker();
+    const answers: (() => void)[] = [];
+    call.mockImplementation(async (method, args) => {
+      const result = fakeServer(method, args);
+      if (method === "frappe.client.get_value")
+        await new Promise<void>((r) => answers.push(r));
+      return result;
+    });
+    await otherUserSets("1", "vip,old");
+    await otherUserSets("1", "vip,newest");
+    answers[1]();
+    await settle();
+    answers[0]();
+    await settle();
+    expect(session.localTags.value).toEqual(["vip", "newest"]);
+  });
+
   it("stops listening once the picker is gone", async () => {
     const { scope } = await picker();
     const leave = subscribeToDoc.mock.results[0].value;

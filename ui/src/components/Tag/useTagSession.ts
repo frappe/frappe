@@ -30,8 +30,10 @@ export function useTagSession(
   // saves run one at a time, so an older answer never lands after a newer one
   let saveQueue = Promise.resolve();
   let pendingSaves = 0;
-  // bumped per save, so a reload that started before it cannot land after it
+  // bumped when a save starts and ends, so a reload that overlapped one is dropped
   let saveCount = 0;
+  // only the newest reload may land; reloads can answer out of order
+  let fetchSeq = 0;
 
   async function loadAppliedColors(names: string[]) {
     if (!names.length) return;
@@ -54,6 +56,7 @@ export function useTagSession(
 
   async function fetchDocumentTags() {
     const { doctype, docname } = props;
+    const seq = ++fetchSeq;
     const saves = saveCount;
     const doc = await call<{ _user_tags?: string } | undefined>(
       "frappe.client.get_value",
@@ -62,7 +65,9 @@ export function useTagSession(
     if (
       props.doctype === doctype &&
       props.docname === docname &&
-      saves === saveCount
+      seq === fetchSeq &&
+      saves === saveCount &&
+      !pendingSaves
     ) {
       savedTags.value = parseTags(doc?._user_tags);
     }
@@ -119,6 +124,7 @@ export function useTagSession(
       if (pendingSaves === 1) localTags.value = [...savedTags.value];
     } finally {
       pendingSaves--;
+      saveCount++;
     }
   }
 
