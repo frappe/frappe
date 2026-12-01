@@ -144,12 +144,29 @@ class AutomationFlow(Document):
 		if not is_trusted_author():
 			self.run_as = "Automation User"
 			self.automation_user = frappe.session.user
+			self.validate_filter_fields()
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return
 		self.automation_user = self.automation_user or "Administrator"
 		if not frappe.db.get_value("User", self.automation_user, "enabled"):
 			frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
+
+	def validate_filter_fields(self):
+		"""Filters run as plain queries, so an author may only filter on fields they can read."""
+		from frappe.automation_engine.actions.base import readable_permlevels
+		from frappe.automation_engine.conditions import filter_fieldnames
+
+		if not (self.document_type and self.filters):
+			return
+		meta = frappe.get_meta(self.document_type)
+		read, _unmasked = readable_permlevels(self.document_type, frappe.session.user)
+		for fieldname in filter_fieldnames(frappe.parse_json(self.filters)):
+			df = meta.get_field(fieldname)
+			if df and df.permlevel and df.permlevel not in read:
+				frappe.throw(
+					_("You cannot filter on {0}").format(_(df.label or fieldname)), frappe.PermissionError
+				)
 
 	def validate_branch(self, row):
 		"""A step inside an If must name that If (by idx) and which arm it belongs to."""

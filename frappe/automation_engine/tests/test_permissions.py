@@ -58,6 +58,18 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		)
 		self.assertFalse(result["valid"])
 
+	def test_builder_validation_reports_malformed_params(self):
+		self.assertFalse(api.validate_action_params("SetFieldValue", "Email Account", "{not json")["valid"])
+
+	def test_filter_on_a_field_the_author_cannot_read_is_rejected(self):
+		frappe.set_user("Administrator")
+		author = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Desk User"], generated_id=True))
+		frappe.set_user(author.name)
+		doc = flow("User", "SendNotification", {"recipients": [author.name]})
+		doc.filters = json.dumps([["reset_password_key", "=", "x"]])
+		with self.assertRaises(frappe.PermissionError):
+			doc.insert()
+
 	def test_output_alias_named_context_is_rejected(self):
 		doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})
 		doc.actions[0].output_alias = "context"

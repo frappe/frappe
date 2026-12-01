@@ -12,6 +12,8 @@ from frappe.automation_engine.actions.base import (
 	AutomationAction,
 	AutomationParamError,
 	has_role_permission,
+	is_trusted_flow,
+	plain_values,
 	render_context,
 	render_value,
 )
@@ -316,12 +318,16 @@ class SendNotification(AutomationAction):
 	def _content(self, params, doc, context):
 		if params.get("email_template"):
 			template = frappe.get_doc("Email Template", params["email_template"])
+			values = render_context(doc, context)
+			rule = (context or {}).get("rule")
+			if not is_trusted_flow(rule):
+				values = plain_values(values, rule)
 			return (
 				# The template body is an Email Template, already an authored artefact.
-				frappe.render_template(template.subject, render_context(doc, context)),  # nosemgrep
-				frappe.render_template(  # nosemgrep
-					template.response or template.response_html or "", render_context(doc, context)
-				),
+				frappe.render_template(template.subject, values),  # nosemgrep
+				frappe.render_template(
+					template.response or template.response_html or "", values
+				),  # nosemgrep
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
 			params.get("message") or "", doc, context
@@ -525,6 +531,11 @@ class RunScript(AutomationAction):
 	def execute(self, doc, params, context):
 		from frappe.utils.safe_exec import safe_exec
 
+		rule = (context or {}).get("rule")
+		if not is_trusted_flow(rule) and not (
+			params.get("server_script") and has_role_permission("Server Script", "read")
+		):
+			frappe.throw(_("Only a System Manager's flow can run this script step"), frappe.PermissionError)
 		scope = render_context(doc, context)
 		scope["result"] = frappe._dict()
 		# The drainer owns the transaction: a step that commits would strand the rows it
@@ -535,7 +546,6 @@ class RunScript(AutomationAction):
 				_locals=scope, restrict_commit_rollback=True
 			)
 		else:
-			rule = context.get("rule") if context else None
 			# Running the author's code is the action; validate() gates the step on
 			# server_script_enabled and a System Manager author, and safe_exec re-checks the flag.
 			# nosemgrep

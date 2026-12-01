@@ -48,6 +48,17 @@ def evaluate_filter_tree(doc, filters) -> bool:
 	return _evaluate_sequence(doc, filters)
 
 
+def filter_fieldnames(filters) -> set[str]:
+	"""Fieldnames the builder's condition list reads, at any nesting depth."""
+	if isinstance(filters, dict):
+		return set(filters)
+	if not isinstance(filters, list | tuple):
+		return set()
+	if filters and isinstance(filters[0], str) and filters[0] not in CONJUNCTIONS and len(filters) >= 2:
+		return {filters[1] if len(filters) >= 4 else filters[0]}
+	return set().union(*(filter_fieldnames(item) for item in filters)) if filters else set()
+
+
 def _normalise_row(row):
 	"""Rewrite an operator the builder spells differently to the one frappe accepts."""
 	if isinstance(row, list | tuple) and len(row) >= 2 and row[1] in OPERATOR_ALIASES:

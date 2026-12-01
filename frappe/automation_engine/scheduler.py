@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 import frappe
 from frappe.automation_engine import settings
+from frappe.automation_engine.actions.base import is_trusted_flow
 from frappe.automation_engine.conditions import condition_fieldnames
 from frappe.automation_engine.dispatch import kick_drainer, matches_rule, queue_trigger
 from frappe.automation_engine.queue import QUEUE, WAITING_STATES
@@ -138,7 +139,8 @@ def _condition_filtered(rule, names: list[str]) -> list[str]:
 	"""
 	if not rule.condition:
 		return names
-	fields = _condition_columns(rule)
+	# a bulk-fetched row cannot have an untrusted author's unreadable fields removed
+	fields = _condition_columns(rule) if is_trusted_flow(rule) else None
 	if fields is None:
 		return [name for name in names if matches_rule(rule, frappe.get_doc(rule.document_type, name))]
 	return [row.name for row in _condition_rows(rule, names, fields) if matches_rule(rule, row)]

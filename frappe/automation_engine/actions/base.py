@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 
 
-from contextlib import contextmanager
 from typing import ClassVar
 
 import frappe
@@ -79,49 +78,50 @@ def has_role_permission(doctype: str, ptype: str) -> bool:
 	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
 
 
-@contextmanager
-def acting_as(user: str):
-	# frappe.set_user rebuilds local.session in place, and local.session IS session_obj.data,
-	# which the request writes back to tabSessions on the way out. Restoring the user alone
-	# would persist an emptied session and log the caller out; the whole session has to go back.
-	previous = frappe._dict(frappe.session)
-	frappe.set_user(user)  # nosemgrep
-	try:
-		yield
-	finally:
-		frappe.set_user(previous.user)  # nosemgrep
-		frappe.local.session.update(previous)
+def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
+	"""Permlevels `user`'s roles may read on `doctype`, and those they may see unmasked."""
+	roles = set(frappe.get_roles(user))
+	perms = [p for p in frappe.get_meta(doctype).permissions if p.role in roles]
+	return {p.permlevel for p in perms if p.get("read")}, {p.permlevel for p in perms if p.get("mask")}
 
 
 def plain_values(values: dict, rule) -> dict:
 	"""Documents become the fields the flow's author may read, with no methods to call."""
 	author = untrusted_author(rule)
-	if author == frappe.session.user:
-		return _plain_values(values)
-	with acting_as(author):
-		return _plain_values(values)
-
-
-def _plain_values(values):
 	return {
-		key: _plain_context(value) if key == "context" else _plain_doc(value) for key, value in values.items()
+		key: _plain_context(value, author) if key == "context" else _plain_doc(value, author)
+		for key, value in values.items()
 	}
 
 
-def _plain_context(context):
+def _plain_context(context, author):
 	keys = ("payload", "event", "steps", "records", "branches", "run")
-	return frappe._dict({key: _plain_doc((context or {}).get(key)) for key in keys})
+	return frappe._dict({key: _plain_doc((context or {}).get(key), author) for key in keys})
 
 
-def _plain_doc(value):
+def _plain_doc(value, author):
 	from frappe.model.document import Document
 	from frappe.utils.safe_exec import SafeDoc
 
 	if not isinstance(value, Document):
 		return value
-	readable = frappe.get_doc(value.as_dict())
-	readable.apply_fieldlevel_read_permissions()
-	return SafeDoc(readable.as_dict())
+	read, unmasked = readable_permlevels(value.doctype, author)
+	data = value.as_dict()
+	_keep_readable(data, value.meta, read, unmasked)
+	for table in value.meta.get_table_fields():
+		for row in data.get(table.fieldname) or []:
+			_keep_readable(row, frappe.get_meta(table.options), read, unmasked)
+	return SafeDoc(data)
+
+
+def _keep_readable(data, meta, read, unmasked):
+	from frappe.model.utils.mask import mask_field_value
+
+	for df in meta.fields:
+		if df.permlevel and df.permlevel not in read:
+			data.pop(df.fieldname, None)
+		elif df.get("mask") and df.permlevel not in unmasked:
+			data[df.fieldname] = mask_field_value(df, data.get(df.fieldname))
 
 
 def render_context(doc, context=None):

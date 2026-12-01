@@ -9,12 +9,13 @@ from frappe.automation_engine.actions.base import (
 	render_flow_template,
 	render_value,
 )
-from frappe.automation_engine.actions.core import SendNotification, SetFieldValue
+from frappe.automation_engine.actions.core import RunScript, SendNotification, SetFieldValue
 from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
 from frappe.automation_engine.relationships import get_relationship_targets
 from frappe.automation_engine.runner import _execution_user, _skip_detail
+from frappe.automation_engine.scheduler import _condition_filtered
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 
@@ -200,6 +201,46 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
 		condition = "doc.reset_password_key == 'secret-key'"
 		self.assertFalse(evaluate_condition(rule, condition, {"doc": target.reload()}))
+
+	def test_checking_a_non_admin_condition_keeps_the_request_intact(self):
+		frappe.local.form_dict = frappe._dict(keep="me")
+		evaluate_condition(self.flow, "True", {"doc": self.todo})
+		self.assertEqual(frappe.local.form_dict.get("keep"), "me")
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
+		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
+		rule = frappe._dict(
+			name="AUTO-TEST",
+			owner=self.author,
+			modified_by=self.author,
+			document_type="User",
+			condition="doc.reset_password_key == 'secret-key'",
+			filters=None,
+		)
+		self.assertEqual(_condition_filtered(rule, [self.author]), [])
+
+	def test_email_template_sees_only_fields_the_author_can_read(self):
+		target = frappe.get_doc("User", self.author)
+		target.db_set("reset_password_key", "secret-key")
+		template = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": "Automation Author Fields Template",
+				"subject": "{{ frappe.db.exists('User', doc.name) }}",
+				"response": "key: {{ doc.reset_password_key }}",
+			}
+		).insert(ignore_permissions=True)
+		frappe.set_user(self.author)
+		subject, message = SendNotification()._content(
+			{"email_template": template.name}, target.reload(), {"rule": self.flow}
+		)
+		self.assertEqual(subject, self.author)
+		self.assertNotIn("secret-key", message)
+
+	def test_non_admin_flow_cannot_run_an_inline_script(self):
+		with self.assertRaises(frappe.PermissionError):
+			RunScript().execute(self.todo, {"script": "x = 1"}, {"rule": self.flow})
 
 
 class TestMissingRule(IntegrationTestCase):
