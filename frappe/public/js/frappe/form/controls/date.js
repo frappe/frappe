@@ -79,6 +79,7 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 			},
 			onShow: (_, animation_completed) => {
 				if (animation_completed) return;
+				this.sync_date_format();
 				this.datepicker.$datepicker
 					.find(".datepicker--button:visible")
 					.text(this.today_text);
@@ -98,6 +99,18 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 			},
 			...this.get_df_options(),
 		};
+	}
+
+	sync_date_format() {
+		// The system date format can change after the picker is created (e.g. the setup
+		// wizard switches it when the country changes). Keep the picker in sync, otherwise
+		// it writes dates in a format that `parse` no longer understands.
+		const sysdefaults = frappe.boot.sysdefaults;
+		const date_format =
+			sysdefaults && sysdefaults.date_format ? sysdefaults.date_format : "yyyy-mm-dd";
+		if (this.datepicker.opts.dateFormat !== date_format) {
+			this.datepicker.update("dateFormat", date_format);
+		}
 	}
 
 	get_start_date() {
