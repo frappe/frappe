@@ -1,8 +1,8 @@
 import fs from "fs"
 import { babelParse, invalidateTypeCache, parse, resolveTypeElements, walk } from "vue/compiler-sfc"
-import { parseSlotsFromTemplate } from "../src/utils/slotParser.js"
 
-const QUERY = "?slots"
+// a file fetched at run time has a cache key after the query
+const QUERY = /\?slots(&.*)?$/
 const PREFIX = "\0slots:"
 const DECLARES_SLOTS = /defineSlots|SlotsType/
 
@@ -13,14 +13,26 @@ const DECLARES_SLOTS = /defineSlots|SlotsType/
 export default function componentSlots() {
 	// component file -> the slots last served and the type files they came from
 	const served = new Map()
+	let watcher
 
 	return {
 		name: "studio-component-slots",
 		enforce: "pre",
 
+		// The editor fetches the slots of an app's own component again when the file changes
+		// (studio:file-changed). This listener runs before that event is sent, so the fetch
+		// gets the new slots.
+		configureServer(server) {
+			watcher = server.watcher
+			watcher.on("change", (file) => {
+				const module = server.moduleGraph.getModuleById(PREFIX + file)
+				if (module) server.moduleGraph.invalidateModule(module)
+			})
+		},
+
 		async resolveId(source, importer) {
-			if (!source.endsWith(QUERY)) return null
-			const resolved = await this.resolve(source.slice(0, -QUERY.length), importer, { skipSelf: true })
+			if (!QUERY.test(source)) return null
+			const resolved = await this.resolve(source.replace(QUERY, ""), importer, { skipSelf: true })
 			return resolved && PREFIX + resolved.id
 		},
 
@@ -29,19 +41,23 @@ export default function componentSlots() {
 			const file = id.slice(PREFIX.length)
 			const entry = readSlots(file)
 			served.set(file, entry)
-			for (const watched of [file, ...entry.typeFiles]) this.addWatchFile(watched)
+			// not addWatchFile: in dev it also makes each file an import of this module, and
+			// then any edit to a component reloads the page
+			watcher?.add([file, ...entry.typeFiles])
 			return `export default ${entry.slots}`
 		},
 
 		// Vite does not link a virtual module to the files it was made from, so a component or
 		// a slots type edited in dev kept its old slots. Reload only the components whose slots
-		// changed, so other edits still update in place.
+		// changed, so other edits still update in place. Nothing imports the slots of an app's
+		// own component, and to return that module would reload the whole editor.
 		handleHotUpdate({ file, modules, server }) {
 			invalidateTypeCache(file)
 			const changed = [...served]
-				.filter(([component, entry]) => component === file || entry.typeFiles.includes(file))
+				.filter(([component, entry]) => [component, ...entry.typeFiles].includes(file))
 				.filter(([component, entry]) => entry.slots !== readSlots(component).slots)
 				.map(([component]) => server.moduleGraph.getModuleById(PREFIX + component))
+				.filter((module) => module.importers.size)
 			if (changed.length) return [...modules, ...changed]
 		},
 	}
@@ -59,6 +75,25 @@ function readSlots(file) {
 		if (!found.has(name)) slots.push({ name, type: name === "default" ? "default" : "named" })
 	}
 	return { slots: JSON.stringify(slots), typeFiles: declared.typeFiles }
+}
+
+function parseSlotsFromTemplate(template) {
+	const slots = new Map()
+
+	// a comment can name a slot tag without drawing one
+	const markup = template.replace(/<!--[\s\S]*?-->/g, "")
+
+	for (const [, attributes] of markup.matchAll(/<slot\b([^>]*)>/gi)) {
+		// `<slot :name="…">` is a dynamic forwarder (e.g. Link → Combobox), not a real
+		// default slot — skip it rather than misreading the missing static name as "default"
+		if (/:name\s*=/i.test(attributes)) continue
+		const named = attributes.match(/(?:^|\s)name\s*=\s*["']([^"']*)["']/i)
+		const name = named?.[1] || "default"
+		if (!slots.has(name)) {
+			slots.set(name, { name, type: named ? "named" : "default" })
+		}
+	}
+	return [...slots.values()]
 }
 
 function readDeclaredSlots(file, source) {
