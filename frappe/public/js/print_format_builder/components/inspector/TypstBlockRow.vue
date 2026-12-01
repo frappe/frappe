@@ -15,7 +15,7 @@ import { useSelectedField } from "./useSelectedField";
 
 const { selected_field } = useSelectedField();
 const hint = __(
-	"Write Typst here. Use {0} for values in text and {1} for a value as a quoted string in code. Check the PDF preview to see the result.",
+	"Write Typst here. Use {0} in text, {1} for a quoted string. Check the PDF preview to see the result.",
 	["{{ doc.field_name }}", "{{ doc.field_name | typst_str }}"]
 );
 </script>

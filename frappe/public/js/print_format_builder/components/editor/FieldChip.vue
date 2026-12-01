@@ -178,10 +178,10 @@ function edit_typst() {
 		key: "typst",
 		field: {
 			label: __("Typst Markup"),
-			description: __(
-				"Write Typst here. Use {0} for values in text and {1} for a value as a quoted string in code. Check the PDF preview to see the result.",
-				["{{ doc.field_name }}", "{{ doc.field_name | typst_str }}"]
-			),
+			description: __("Use {0} in text, {1} for a quoted string.", [
+				"{{ doc.field_name }}",
+				"{{ doc.field_name | typst_str }}",
+			]),
 		},
 		clean: (typst) => typst || "",
 	});
