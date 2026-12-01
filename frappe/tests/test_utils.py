@@ -1030,9 +1030,7 @@ class TestImage(IntegrationTestCase):
 		page = PdfReader(buf).pages[0]
 		writer = PdfWriter()
 		for _ in range(4):
-			new_page = writer.add_page(page)
-			del new_page["/Contents"]
-			new_page.replace_contents(page.get_contents())
+			writer.add_page(page)
 		out = io.BytesIO()
 		writer.write(out)
 
@@ -1041,32 +1039,28 @@ class TestImage(IntegrationTestCase):
 
 		replace.assert_called_once()
 
-	def test_optimize_pdf_skips_reused_content_stream(self):
-		from pypdf import PdfReader, PdfWriter
-		from pypdf.generic import ArrayObject, NameObject
+	def test_optimize_pdf_skips_large_content_stream_drawn_on_every_page(self):
+		from pypdf import PdfWriter
+		from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject
 
-		from frappe.utils.pdf import optimize_pdf
+		from frappe.utils.pdf import MAX_REPEATED_CONTENT_BYTES, optimize_pdf
 
-		buf = io.BytesIO()
-		Image.new("RGB", (10, 10)).save(buf, format="PDF")
-		page = PdfReader(buf).pages[0]
-
-		def shared(wrap):
-			writer = PdfWriter()
-			for _ in range(4):
-				writer.add_page(page)
-			for writer_page in writer.pages:
-				writer_page[NameObject("/Contents")] = wrap(writer, writer_page.raw_get("/Contents"))
-			out = io.BytesIO()
-			writer.write(out)
-			return out.getvalue()
+		stream = DecodedStreamObject()
+		stream.set_data(b"q Q\n" * (MAX_REPEATED_CONTENT_BYTES // 8))
 
 		for wrap in (
 			lambda writer, ref: ref,
 			lambda writer, ref: ArrayObject([ref]),
 			lambda writer, ref: writer._add_object(ArrayObject([ref])),
 		):
-			content = shared(wrap)
+			writer = PdfWriter()
+			ref = writer._add_object(stream.flate_encode())
+			for _ in range(4):
+				writer.add_blank_page(100, 100)[NameObject("/Contents")] = wrap(writer, ref)
+			out = io.BytesIO()
+			writer.write(out)
+			content = out.getvalue()
+
 			with patch("pypdf.PdfWriter.compress_identical_objects") as compress_identical:
 				self.assertEqual(optimize_pdf(content), content)
 			compress_identical.assert_not_called()

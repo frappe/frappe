@@ -11,6 +11,7 @@ from frappe.utils.data import get_url
 from frappe.utils.jinja_globals import is_rtl
 
 LARGE_PDF_SIZE = 2 * 1024 * 1024
+MAX_REPEATED_CONTENT_BYTES = 10 * 1024 * 1024
 
 if TYPE_CHECKING:
 	from collections.abc import Iterator
@@ -290,22 +291,30 @@ def _pdf_has_oversized_image(reader: "PdfReader", max_pixels: int) -> bool:
 	return False
 
 
-def _pdf_reuses_content_stream(reader: "PdfReader") -> bool:
-	"""Whether any page content stream is drawn more than once, by several pages or within one page."""
+def _pdf_repeats_large_content_stream(reader: "PdfReader", max_repeated_bytes: int) -> bool:
+	"""Whether page content streams drawn more than once add up to more than `max_repeated_bytes`
+	of decoded data beyond their first use. Decodes each such stream once.
+	"""
+	from collections import Counter
+
 	from pypdf.generic import IndirectObject
 
-	seen = set()
+	uses = Counter()
 	for page in reader.pages:
 		contents = page.get("/Contents")
 		if contents is None:
 			continue
 		resolved = contents.get_object()
 		for obj in resolved if isinstance(resolved, list) else [contents]:
-			if not isinstance(obj, IndirectObject):
-				continue
-			if (obj.idnum, obj.generation) in seen:
+			if isinstance(obj, IndirectObject):
+				uses[obj] += 1
+
+	repeated_bytes = 0
+	for ref, count in uses.items():
+		if count > 1:
+			repeated_bytes += len(ref.get_object().get_data()) * (count - 1)
+			if repeated_bytes > max_repeated_bytes:
 				return True
-			seen.add((obj.idnum, obj.generation))
 	return False
 
 
@@ -354,7 +363,7 @@ def optimize_pdf(content: bytes, quality: int = 85, max_dim: int = 1600, notify:
 		if _pdf_has_oversized_image(reader, Image.MAX_IMAGE_PIXELS):
 			return content
 
-		if _pdf_reuses_content_stream(reader):
+		if _pdf_repeats_large_content_stream(reader, MAX_REPEATED_CONTENT_BYTES):
 			return content
 
 		writer = PdfWriter(clone_from=reader)
