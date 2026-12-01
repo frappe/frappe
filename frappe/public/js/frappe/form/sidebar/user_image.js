@@ -54,7 +54,6 @@ frappe.ui.form.setup_user_image_event = function (frm) {
 				field.make_input();
 			}
 			field.$input.trigger("attach_doc_image");
-			frm.page.close_sidebar?.();
 		};
 
 		frm.sidebar.image_wrapper

@@ -91,35 +91,36 @@ def get_email_address(user=None):
 	return frappe.get_cached_value("User", user, "email")
 
 
-def get_user_display_id(user: str | None) -> str | None:
+def get_user_display_id(user: str | None = None) -> str:
 	"""Return how to refer to a user, in text or in a record that names them (such as a comment's
 	author): their email, or the ID for Administrator, Guest and users that no longer exist.
 
+	An empty `user` means the session user, so pass an optional field as `user and get_user_display_id(user)`.
 	Not an address: use `get_mail_sender` for a sender, `get_email_addresses` for recipients and
 	`get_email_address` for an address to store.
 	"""
-	if not user or user in frappe.STANDARD_USERS:
+	user = user or frappe.session.user
+	if user in frappe.STANDARD_USERS:
 		return user
 
 	return get_email_address(user) or user
 
 
-def get_email_addresses(users: Iterable[str | None]) -> set[str]:
+def get_email_addresses(users: Iterable[str | None], *, enabled: bool | None = True) -> set[str]:
 	"""Return the emails of the given users.
 
 	Not aligned with `users`: Guest, users that don't exist and users without an email are left out.
+	`enabled` limits them to enabled (True, the default) or disabled (False) users; None includes either.
 	"""
 	users = {user for user in users if user}
 	if not users:
 		return set()
 
-	return set(
-		frappe.get_all(
-			"User",
-			filters=[["name", "in", users], ["name", "!=", "Guest"], ["email", "is", "set"]],
-			pluck="email",
-		)
-	)
+	filters = [["name", "in", users], ["name", "!=", "Guest"], ["email", "is", "set"]]
+	if enabled is not None:
+		filters.append(["enabled", "=", int(enabled)])
+
+	return set(frappe.get_all("User", filters=filters, pluck="email"))
 
 
 def get_user_by_email(

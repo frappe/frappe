@@ -64,8 +64,9 @@ test.describe("Dashboard links", () => {
 		await page
 			.locator('[data-doctype="Contact"][data-fieldname="first_name"]')
 			.pressSequentially("Admin");
-		const saved = page.waitForResponse((res) =>
-			res.url().includes("/api/method/frappe.client.save")
+		const saved = page.waitForResponse(
+			(res) =>
+				res.request().method() === "POST" && res.url().includes("/api/v2/document/Contact")
 		);
 		await page.getByRole("button", { name: "Save", exact: true }).click();
 		expect((await saved).status()).toBe(200);

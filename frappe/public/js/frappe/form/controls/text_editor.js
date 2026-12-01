@@ -427,6 +427,7 @@ frappe.ui.form.ControlTextEditor = class ControlTextEditor extends frappe.ui.for
 				magicUrl: {
 					globalRegularExpression: /(https?:\/\/|www\.)[\w.-]+\.[\w.-]+([/?#]\S*)?/gi,
 					urlRegularExpression: /(https?:\/\/|www\.)[\w.-]+\.[\w.-]+([/?#]\S*)?/i,
+					normalizeUrlOptions: { stripWWW: false, removeTrailingSlash: false },
 				},
 				mention: this.get_mention_options(),
 				keyboard: {

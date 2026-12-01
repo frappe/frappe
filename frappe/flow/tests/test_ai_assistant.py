@@ -102,10 +102,12 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		)
 		doc.set("tools", [{"tool": builtin_name(BUILTIN_TOOLS[0].name)}])
 		doc.save(ignore_permissions=True)
+		frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "app", None)
 
 		sync_builtin_assistant(model=self.model.name)
 
 		doc.reload()
+		self.assertEqual(doc.app, "frappe")
 		self.assertEqual(doc.instructions, ASSISTANT_INSTRUCTIONS)
 		self.assertEqual(doc.max_iterations, ASSISTANT_MAX_ITERATIONS)
 		self.assertEqual([row.tool for row in doc.tools], [builtin_name(tool.name) for tool in BUILTIN_TOOLS])

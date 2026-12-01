@@ -69,10 +69,16 @@ class SidebarAddress:
 		this sidebar. It applies to every sidebar of the module, so it is shared while the module
 		has more than one. Then a write for one sidebar never rewrites or removes it; only an
 		addition the system makes for the whole module is appended to it (`layers_for_an_addition`)."""
-		if not self.sidebar or not self.module:
+		if not self.sidebar or not self.module or self.is_outside_desk:
 			return False
 
-		return frappe.db.count("Sidebar", {"module": self.module}) > 1
+		return frappe.db.count("Sidebar", {"module": self.module, "not_a_desk_shell": 0}) > 1
+
+	@cached_property
+	def is_outside_desk(self) -> bool:
+		"""Whether this sidebar is drawn by its own app outside desk (`not_a_desk_shell`). It is none
+		of its module's desk sidebars, so the module's layer from before never applies to it."""
+		return bool(self.sidebar and frappe.db.get_value("Sidebar", self.sidebar, "not_a_desk_shell"))
 
 	# -----------------------------------------------------------------------------------
 	# The layers
@@ -101,7 +107,7 @@ class SidebarAddress:
 		return frappe.db.get_value("Custom Sidebar", {"sidebar": self.sidebar, "user": level_filter(user)})
 
 	def module_layer_name(self, user: str | None) -> str | None:
-		if not self.module:
+		if not self.module or self.is_outside_desk:
 			return None
 		filters = {"module": self.module, "sidebar": ["is", "not set"], "user": level_filter(user)}
 		return frappe.db.get_value("Custom Sidebar", filters)
@@ -172,6 +178,8 @@ class SidebarAddress:
 		if self.shares_module_layer:
 			copy = frappe.copy_doc(locked_layer(name))
 			copy.sidebar = self.sidebar
+			# What the copy replaces, for the checks that compare a save with it.
+			copy.flags.copied_rows = copy.sidebar_items[:]
 			return copy
 
 		doc = locked_layer(name)
@@ -194,7 +202,9 @@ class SidebarAddress:
 		# made at the same time either holds this row already or is found below.
 		module_layer = [locked_layer(name)] if (name := self.module_layer_name(user)) else []
 
-		sidebars = frappe.get_all("Sidebar", filters={"module": self.module}, pluck="name")
+		sidebars = frappe.get_all(
+			"Sidebar", filters={"module": self.module, "not_a_desk_shell": 0}, pluck="name"
+		)
 		filters = {"sidebar": ["in", sidebars], "user": level_filter(user)}
 		own = [
 			name
@@ -219,10 +229,13 @@ class SidebarAddress:
 
 	@property
 	def base_rows(self) -> list:
-		"""The rows the layers apply to: the shipped sidebar's, or the module's computed ones."""
+		"""The rows the layers apply to: the shipped sidebar's, or the module's computed ones.
+
+		A sidebar drawn outside desk is not one of its module's desk shells, so its own rows are read.
+		"""
 		from frappe.desk.doctype.sidebar.sidebar import get_module_base, get_sidebar_items
 
-		if self.module:
+		if self.module and not self.is_outside_desk:
 			return get_module_base(self.module, self.shell).rows
 
 		return get_sidebar_items([self.sidebar]).get(self.sidebar, [])

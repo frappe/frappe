@@ -29,6 +29,7 @@ class FileUploader {
 		allow_toggle_optimize,
 		allow_google_drive,
 		keep_grid_form_open = false,
+		sheet,
 	} = {}) {
 		frm?.attachments?.max_reached?.(true);
 
@@ -48,7 +49,9 @@ class FileUploader {
 		);
 		this.can_toggle_private = allow_toggle_private;
 
-		if (!wrapper) {
+		if (!wrapper && (sheet?.is_open || frappe.is_mobile())) {
+			this.make_sheet(dialog_title, sheet);
+		} else if (!wrapper) {
 			this.make_dialog(dialog_title, keep_grid_form_open);
 		} else {
 			this.wrapper = wrapper.get ? wrapper.get(0) : wrapper;
@@ -65,7 +68,7 @@ class FileUploader {
 		}
 
 		let app = createApp(FileUploaderComponent, {
-			show_upload_button: !Boolean(this.dialog),
+			show_upload_button: !this.dialog && !this.in_sheet,
 			doctype,
 			docname,
 			fieldname,
@@ -109,11 +112,12 @@ class FileUploader {
 			() => this.uploader.files,
 			(files) => {
 				let all_private = files.every((file) => file.private);
+				const label = all_private ? __("Set all public") : __("Set all private");
 				if (this.dialog && this.can_toggle_private) {
-					this.dialog.set_secondary_action_label(
-						all_private ? __("Set all public") : __("Set all private")
-					);
+					this.dialog.set_secondary_action_label(label);
 				}
+				this.private_button &&
+					frappe.ui.button.dress(this.private_button, { label, size: "md" });
 			},
 			{ deep: true }
 		);
@@ -123,6 +127,7 @@ class FileUploader {
 			(close_dialog) => {
 				if (close_dialog) {
 					this.dialog && this.dialog.hide();
+					this.close_sheet();
 				}
 			}
 		);
@@ -130,6 +135,7 @@ class FileUploader {
 		watch(
 			() => this.uploader.hide_dialog_footer,
 			(hide_dialog_footer) => {
+				if (this.on_sheet()) this.sheet.footer.hidden = hide_dialog_footer;
 				if (!this.dialog) return;
 				this.dialog.footer.toggleClass("hide", hide_dialog_footer);
 				this.dialog.set_static_backdrop(hide_dialog_footer);
@@ -143,6 +149,58 @@ class FileUploader {
 
 	upload_files() {
 		return this.uploader.upload_files(this.dialog);
+	}
+
+	// on a phone: its own sheet, or a step of the sheet it was opened from
+	make_sheet(title, sheet) {
+		this.in_sheet = true;
+		this.wrapper = document.createElement("div");
+		const step = {
+			title: title || __("Upload"),
+			content: this.wrapper,
+			footer: () => this.sheet_footer(),
+		};
+		if (sheet?.is_open) {
+			this.sheet = sheet;
+			this.is_step = true;
+			sheet.push(step);
+			return;
+		}
+		frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]).then(() => {
+			this.sheet = new frappe.ui.BottomSheet({ ...step, show_close: true });
+			this.sheet.open();
+		});
+	}
+
+	sheet_footer() {
+		const footer = [];
+		if (this.can_toggle_private) {
+			this.private_button = frappe.ui.button({
+				label: __("Set all private"),
+				size: "md",
+				onclick: () => this.uploader.toggle_all_private(),
+			});
+			footer.push(this.private_button);
+		}
+		footer.push(
+			frappe.ui.button({
+				label: __("Upload"),
+				loading_label: __("Uploading"),
+				variant: "solid",
+				size: "md",
+				onclick: () => Promise.resolve(this.upload_files()).catch(() => {}),
+			})
+		);
+		return footer;
+	}
+
+	on_sheet() {
+		return this.sheet?.is_open && this.sheet.current_step().content === this.wrapper;
+	}
+
+	close_sheet() {
+		if (!this.on_sheet()) return;
+		this.is_step ? this.sheet.pop() : this.sheet.close();
 	}
 
 	make_dialog(title, keep_grid_form_open) {

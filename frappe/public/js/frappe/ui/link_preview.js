@@ -82,7 +82,7 @@ frappe.ui.LinkPreview = class {
 				.attr("href");
 			// input
 			this.doctype = this.element.attr("data-target");
-			this.name = this.element.val();
+			this.name = this.element.data("control")?.get_input_value() ?? this.element.val();
 		}
 	}
 

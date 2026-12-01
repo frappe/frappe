@@ -1096,7 +1096,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				{
 					filters: this.get_filter_values(),
 					report_name: this.report_name,
-				}
+				},
+				"QUERY"
 			)
 			.then((reports) => {
 				this.queued_prepared_reports = reports;
