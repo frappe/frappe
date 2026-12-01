@@ -5,6 +5,7 @@ import ast
 
 import frappe
 from frappe import _
+from frappe.automation_engine.actions.base import render_flow_template
 from frappe.automation_engine.relationships import (
 	get_relationship_definition,
 	load_record,
@@ -145,7 +146,7 @@ def _render_filters(filters, context):
 	templates = list(_templates(filters))
 	if not templates:
 		return filters
-	return _render_value(filters, _template_context(context, templates))
+	return _render_value(filters, _template_context(context, templates), context.get("rule"))
 
 
 def _templates(value):
@@ -171,14 +172,13 @@ def _template_context(context, templates) -> dict:
 	return {"context": context, **records}
 
 
-def _render_value(value, render_context):
+def _render_value(value, render_context, rule):
 	if isinstance(value, str) and "{{" in value:
-		# The template is a saved related-condition filter value, authored with the flow.
-		return frappe.render_template(value, render_context)  # nosemgrep
+		return render_flow_template(value, render_context, rule)
 	if isinstance(value, list):
-		return [_render_value(item, render_context) for item in value]
+		return [_render_value(item, render_context, rule) for item in value]
 	if isinstance(value, dict):
-		return {key: _render_value(item, render_context) for key, item in value.items()}
+		return {key: _render_value(item, render_context, rule) for key, item in value.items()}
 	return value
 
 

@@ -25,11 +25,121 @@ USER_CONTROL = "users"
 def render_value(value, doc, context=None):
 	"""Render a Jinja-templated string against the document; pass through non-templates."""
 	if isinstance(value, str) and "{{" in value:
-		# The template is an action parameter, authored by the System Manager who configured the
-		# flow - the same trust model as Notification and Email Template.
-		# nosemgrep
-		return frappe.render_template(value, render_context(doc, context))
+		return render_flow_template(value, render_context(doc, context), (context or {}).get("rule"))
 	return value
+
+
+def render_flow_template(template, values, rule):
+	"""Render a flow's template, with only plain data unless the flow is trusted."""
+	from jinja2 import TemplateError
+
+	from frappe.utils.jinja import _get_jenv
+
+	if is_trusted_flow(rule):
+		return frappe.render_template(template, values)  # nosemgrep
+	try:
+		values = {"frappe": {"utils": plain_utils()}, **plain_values(values, rule)}
+		return _get_jenv().overlay(loader=None).from_string(template).render(values)
+	except (TemplateError, TypeError) as e:
+		frappe.throw(str(e), title=_("Template Error"))
+
+
+# these read users and files, which an untrusted flow's author may not be allowed to
+UNSAFE_PLAIN_UTILS = (
+	"get_user_info_for_avatar",
+	"image_to_base64",
+	"pdf_to_base64",
+	"get_thumbnail_base64_for_image",
+	"get_image_thumbnail_uri",
+)
+
+
+def plain_utils() -> dict:
+	from frappe.utils.safe_exec import SAFE_DATA_UTILS
+
+	return frappe._dict({k: v for k, v in SAFE_DATA_UTILS.items() if k not in UNSAFE_PLAIN_UTILS})
+
+
+def evaluate_condition(rule, condition: str, values: dict) -> bool:
+	"""Evaluate a flow or step condition, with only plain data unless the flow is trusted."""
+	if not is_trusted_flow(rule):
+		values = plain_values(values, rule)
+	return bool(frappe.safe_eval(condition, None, values))
+
+
+def is_trusted_flow(rule) -> bool:
+	"""The `frappe` helpers and document methods skip permission checks, so templates and
+	conditions get them only in a flow a System Manager both created and last saved."""
+	return bool(rule and rule.get("owner") and rule.get("modified_by")) and (
+		is_trusted_author(rule.owner) and is_trusted_author(rule.modified_by)
+	)
+
+
+def untrusted_author(rule) -> str:
+	"""The user an untrusted flow acts as: whichever of its editors is not a System Manager."""
+	for user in (rule.get("modified_by"), rule.get("owner")) if rule else ():
+		if user and not is_trusted_author(user):
+			return user
+	return "Guest"
+
+
+def is_trusted_author(user: str | None = None) -> bool:
+	return "System Manager" in frappe.get_roles(user)
+
+
+def has_role_permission(doctype: str, ptype: str) -> bool:
+	"""Role permission only: a document shared with the user must not count for the doctype."""
+	from frappe.permissions import get_role_permissions
+
+	perms = get_role_permissions(frappe.get_meta(doctype))
+	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
+
+
+def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
+	"""Permlevels `user`'s roles may read on `doctype`, and those they may see unmasked."""
+	meta = frappe.get_meta(doctype)
+	return set(meta.get_permlevel_access("read", user=user)), set(
+		meta.get_permlevel_access("mask", user=user)
+	)
+
+
+def plain_values(values: dict, rule) -> dict:
+	"""Documents become the fields the flow's author may read, with no methods to call."""
+	author = untrusted_author(rule)
+	return {
+		key: _plain_context(value, author) if key == "context" else _plain_doc(value, author)
+		for key, value in values.items()
+	}
+
+
+def _plain_context(context, author):
+	keys = ("payload", "event", "steps", "records", "branches", "run")
+	return frappe._dict({key: _plain_doc((context or {}).get(key), author) for key in keys})
+
+
+def _plain_doc(value, author):
+	from frappe.model.document import Document
+	from frappe.utils.safe_exec import SafeDoc
+
+	if not isinstance(value, Document):
+		return value
+	read, unmasked = readable_permlevels(value.doctype, author)
+	data = value.as_dict()
+	_keep_readable(data, value.meta, read, unmasked)
+	for table in value.meta.get_table_fields():
+		for row in data.get(table.fieldname) or []:
+			_keep_readable(row, frappe.get_meta(table.options), read, unmasked)
+	return SafeDoc(data)
+
+
+def _keep_readable(data, meta, read, unmasked):
+	from frappe.model.utils.mask import mask_field_value
+
+	for df in meta.fields:
+		if df.permlevel and df.permlevel not in read:
+			data.pop(df.fieldname, None)
+		elif df.get("mask") and df.permlevel not in unmasked:
+			data[df.fieldname] = mask_field_value(df, data.get(df.fieldname))
 
 
 def render_context(doc, context=None):

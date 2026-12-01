@@ -11,6 +11,8 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	has_role_permission,
+	is_trusted_flow,
 	render_context,
 	render_value,
 )
@@ -469,8 +471,14 @@ class RunScript(AutomationAction):
 	def execute(self, doc, params, context):
 		from frappe.utils.safe_exec import safe_exec
 
+		rule = (context or {}).get("rule")
+		if not is_trusted_flow(rule) and not (
+			params.get("server_script") and has_role_permission("Server Script", "read")
+		):
+			frappe.throw(_("Only a System Manager's flow can run this script step"), frappe.PermissionError)
 		scope = render_context(doc, context)
 		scope["result"] = frappe._dict()
+<<<<<<< HEAD
 		script, filename = self._source(params, context)
 		# Running the author's code is the action; validate() gates the step on
 		# server_script_enabled and a System Manager author, and safe_exec re-checks the flag.
@@ -483,6 +491,25 @@ class RunScript(AutomationAction):
 			restrict_commit_rollback=True,
 			script_filename=filename,
 		)
+=======
+		# The drainer owns the transaction: a step that commits would strand the rows it
+		# leaves behind mid-run.
+		if name := params.get("server_script"):
+			# Read at run time, not from the step: the script is edited where it lives.
+			frappe.get_cached_doc("Server Script", name).run_script(
+				_locals=scope, restrict_commit_rollback=True
+			)
+		else:
+			# Running the author's code is the action; validate() gates the step on
+			# server_script_enabled and a System Manager author, and safe_exec re-checks the flag.
+			# nosemgrep
+			safe_exec(
+				params.get("script") or "",
+				_locals=scope,
+				restrict_commit_rollback=True,
+				script_filename=f"automation_{rule.name}" if rule else "automation",
+			)
+>>>>>>> 2a0ba1f (fix(automation): hold a non-admin's flow to plain data and its author)
 		result = dict(scope.get("result") or {})
 		result.setdefault("detail", _("Ran script"))
 		return result

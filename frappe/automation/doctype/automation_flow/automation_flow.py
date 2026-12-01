@@ -64,12 +64,17 @@ class AutomationFlow(Document):
 	# end: auto-generated types
 
 	def validate(self):
-		self.validate_document_type()
-		self.validate_trigger_config()
-		self.validate_execution_identity()
-		self.validate_actions()
-		if self.enabled:
-			self.validate_ready_to_enable()
+		# saving a flow is authoring it, even when a running flow does the save
+		in_run, frappe.flags.in_automation_run = frappe.flags.in_automation_run, False
+		try:
+			self.validate_document_type()
+			self.validate_trigger_config()
+			self.validate_execution_identity()
+			self.validate_actions()
+			if self.enabled:
+				self.validate_ready_to_enable()
+		finally:
+			frappe.flags.in_automation_run = in_run
 
 	def validate_ready_to_enable(self):
 		"""Only allow enabling a rule whose every part can actually run today."""
@@ -126,6 +131,11 @@ class AutomationFlow(Document):
 		keys.add(row.step_key)
 
 	def validate_execution_identity(self):
+		from frappe.automation_engine.actions.base import is_trusted_author
+
+		if not is_trusted_author():
+			self.run_as = "Automation User"
+			self.automation_user = frappe.session.user
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return
