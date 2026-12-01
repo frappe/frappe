@@ -5,6 +5,7 @@ import json
 
 import frappe
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
+	add_site_sidebar_item,
 	add_user_sidebar_item,
 	get_customization,
 	get_site_sidebar_layer,
@@ -13,6 +14,10 @@ from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
 	save_site_sidebar,
 )
 from frappe.desk.doctype.custom_sidebar.test_custom_sidebar import MODULE, CustomizationTestCase
+from frappe.desk.doctype.custom_sidebar.test_sidebar_layers import MODULE as LAYERS_MODULE
+from frappe.desk.doctype.custom_sidebar.test_sidebar_layers import USER as LAYERS_USER
+from frappe.desk.doctype.custom_sidebar.test_sidebar_layers import SidebarLayersTestCase, row
+from frappe.desk.doctype.sidebar.test_sidebar import system_write
 
 TODO = {"added": 1, "type": "Link", "link_type": "DocType", "link_to": "ToDo", "label": "My ToDos"}
 NOTE = {"added": 1, "type": "Link", "link_type": "DocType", "link_to": "Note", "label": "Notes"}
@@ -20,6 +25,17 @@ NOTE = {"added": 1, "type": "Link", "link_type": "DocType", "link_to": "Note", "
 
 def section(label: str) -> dict:
 	return {"added": 1, "type": "Section Break", "label": label, "collapsible": 1}
+
+
+def seed_layer(rows: list[dict], **fields):
+	"""Store a layer holding `rows` as one stored before this check would hold them, past `validate`."""
+	doc = frappe.get_doc({"doctype": "Custom Sidebar", **fields})
+	doc.insert(ignore_permissions=True)
+	for item in rows:
+		doc.append("sidebar_items", item).db_insert()
+
+	frappe.clear_cache()
+	return frappe.get_doc("Custom Sidebar", doc.name)
 
 
 class TestASaveRefusesTwoRowsForOneItem(CustomizationTestCase):
@@ -86,6 +102,10 @@ class TestASaveRefusesTwoRowsForOneItem(CustomizationTestCase):
 
 		self.assertIn("My ToDos", str(refused.exception))
 
+	def test_the_message_escapes_the_label(self):
+		label = "<img src=x onerror=alert(1)>"
+		self.assertRefused("site", [{**TODO, "label": label}, TODO], "&lt;img")
+
 	def test_distinct_items_still_save(self):
 		self.save("user", [section("Follow-ups"), TODO, section("Later"), NOTE])
 
@@ -100,19 +120,11 @@ class TestALayerStoredWithTwoRowsForOneItem(CustomizationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		self.layer = self.seed_layer(
-			self.user, [section("Follow-ups"), TODO, section("Follow-ups"), {**TODO, "label": "Again"}, NOTE]
+		self.layer = seed_layer(
+			[section("Follow-ups"), TODO, section("Follow-ups"), {**TODO, "label": "Again"}, NOTE],
+			module=MODULE,
+			user=self.user,
 		)
-
-	def seed_layer(self, user: str | None, rows: list[dict]):
-		"""Store `rows` as they were stored before this check, past `validate`."""
-		doc = frappe.get_doc({"doctype": "Custom Sidebar", "module": MODULE, "user": user or ""})
-		doc.insert(ignore_permissions=True)
-		for row in rows:
-			doc.append("sidebar_items", row).db_insert()
-
-		frappe.clear_cache()
-		return frappe.get_doc("Custom Sidebar", doc.name)
 
 	def test_it_resolves_as_before(self):
 		"""The first row of each identity wins, as the merge has always had it."""
@@ -153,3 +165,52 @@ class TestALayerStoredWithTwoRowsForOneItem(CustomizationTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			self.layer.save()
+
+	def test_the_site_layer_too(self):
+		site = seed_layer([TODO, {**TODO, "label": "Again"}], module=MODULE, user="")
+		add_site_sidebar_item(
+			MODULE, {"type": "Link", "link_type": "DocType", "link_to": "Event", "label": "Events"}
+		)
+		save_site_sidebar(MODULE, label="Site Says")
+
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", site.name, "label"), "Site Says")
+
+
+class TestWhatASaveReplaces(SidebarLayersTestCase):
+	"""What a save is compared with, where that is not simply the stored layer."""
+
+	def ship_rows(self, rows: list[dict]) -> None:
+		doc = frappe.get_doc("Sidebar", self.ship(LAYERS_MODULE, []))
+		doc.set("items", rows)
+		with system_write():
+			doc.save(ignore_permissions=True)
+		frappe.clear_cache()
+
+	def test_a_sidebars_first_layer_copied_from_its_modules(self):
+		"""While a module has two sidebars, a first save to one copies the module's layer. The copy
+		holds what that layer held, so it is not refused for it."""
+		self.ship(LAYERS_MODULE, ["ToDo"])
+		second = self.ship("Test Sidebar Layers Two", ["Event"])
+		self.addCleanup(frappe.delete_doc, "Sidebar", second, force=True, ignore_missing=True)
+		seed_layer([TODO, {**TODO, "label": "Again"}], module=LAYERS_MODULE, user=LAYERS_USER)
+
+		frappe.set_user(LAYERS_USER)
+		save_sidebar_customization(sidebar=second, label="Mine")
+
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", {"sidebar": second}, "label"), "Mine")
+
+	def test_a_key_its_app_has_since_dropped(self):
+		"""A reference by fixed key and an added row for the same DocType were two items. Once the
+		app drops the key they are one, on both sides of the comparison."""
+		self.ship_rows([row("ToDo", key="todo"), row("Note")])
+		layer = seed_layer(
+			[{**row("ToDo"), "key": "todo", "label": "Mine"}, {**TODO, "label": "Mine too"}],
+			sidebar=LAYERS_MODULE,
+			user=LAYERS_USER,
+		)
+		self.ship(LAYERS_MODULE, ["ToDo", "Note"])
+
+		frappe.set_user(LAYERS_USER)
+		layer.reload()
+		layer.label = "Relabelled"
+		layer.save()

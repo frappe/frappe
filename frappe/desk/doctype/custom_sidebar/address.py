@@ -178,6 +178,8 @@ class SidebarAddress:
 		if self.shares_module_layer:
 			copy = frappe.copy_doc(locked_layer(name))
 			copy.sidebar = self.sidebar
+			# What the copy replaces, for the checks that compare a save with it.
+			copy.flags.copied_rows = copy.sidebar_items[:]
 			return copy
 
 		doc = locked_layer(name)
