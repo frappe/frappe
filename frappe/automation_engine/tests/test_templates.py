@@ -2,10 +2,12 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.automation_engine.actions.base import evaluate_condition, render_value
+from frappe.automation_engine.actions.base import evaluate_condition, is_trusted_flow, render_value
 from frappe.automation_engine.actions.core import SendNotification
 from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
+from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
+from frappe.automation_engine.runner import _execution_user, _skip_detail
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 
@@ -112,3 +114,64 @@ class TestFlowConditions(IntegrationTestCase):
 		self.rule.condition = "doc.db_set('description', 'x') or True"
 		self.assertFalse(matches_rule(self.rule, self.todo))
 		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
+
+	def test_flow_without_owner_is_not_trusted(self):
+		self.assertFalse(is_trusted_flow(frappe._dict(name="AUTO-TEST")))
+
+	def test_non_admin_condition_reads_event_and_run(self):
+		run = frappe._dict(creation="2026-01-01")
+		values = {"doc": self.todo, "context": {"event": {"outcome": "Matched"}, "run": run}}
+		condition = "context['event']['outcome'] == 'Matched' and context.run.creation == '2026-01-01'"
+		self.assertTrue(evaluate_condition(self.rule, condition, values))
+
+
+class TestNonAdminFlowAtRunTime(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		clear_automation_cache()
+		self.author = self.enterContext(test_user(roles=["Desk User"], generated_id=True)).name
+		self.todo = make_todo(description="hello")
+		flow = frappe.get_doc(
+			{
+				"doctype": "Automation Flow",
+				"title": "Untrusted Rule",
+				"trigger_type": "Doc Updated",
+				"document_type": "ToDo",
+				"condition": "doc.db_set('description', 'x') or True",
+				"run_as": "Automation User",
+				"automation_user": "Administrator",
+				"enabled": 1,
+				"actions": [
+					{"action_type": "SetFieldValue", "params": '{"field": "priority", "value": "Low"}'}
+				],
+			}
+		).insert()
+		frappe.db.set_value(
+			"Automation Flow",
+			flow.name,
+			{"owner": self.author, "modified_by": self.author},
+			update_modified=False,
+		)
+		clear_automation_cache()
+		frappe.clear_document_cache("Automation Flow", flow.name)
+		self.flow = frappe.get_doc("Automation Flow", flow.name)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		clear_automation_cache()
+
+	def test_admin_triggering_a_non_admin_flow_does_not_trust_it(self):
+		rule = next(r for r in get_automations_for("ToDo") if r.name == self.flow.name)
+		self.assertFalse(matches_rule(rule, self.todo))
+		self.assertEqual(frappe.db.get_value("ToDo", self.todo.name, "description"), "hello")
+
+	def test_non_admin_flow_runs_as_its_author_whatever_was_saved(self):
+		self.assertEqual(_execution_user(self.flow, frappe._dict(), self.todo), self.author)
+
+	def test_skipped_step_log_hides_fields_above_author_permlevel(self):
+		target = frappe.get_doc("User", self.author)
+		target.db_set("reset_password_key", "secret-key")
+		frappe.set_user(self.author)
+		step = {"step_condition": "doc.reset_password_key == 'x'"}
+		detail = _skip_detail(step, target.reload(), {"rule": self.flow, "records": {}})
+		self.assertNotIn("secret-key", frappe.as_json(detail))

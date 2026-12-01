@@ -59,12 +59,21 @@ class TestNonAdminAuthor(IntegrationTestCase):
 			doc.insert()
 			self.assertEqual((doc.run_as, doc.automation_user), ("Automation User", frappe.session.user))
 
+	def test_checks_apply_when_a_running_flow_saves_a_flow(self):
+		frappe.flags.in_automation_run = True
+		self.addCleanup(setattr, frappe.flags, "in_automation_run", None)
+		doc = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})
+		doc.run_as, doc.automation_user = "Automation User", "Administrator"
+		self.assertEqual(doc.insert().automation_user, frappe.session.user)
+		with self.assertRaises(frappe.PermissionError):
+			flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
+
 	def test_saving_a_step_the_author_cannot_do_fails(self):
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaises(frappe.PermissionError):
 			flow("Email Account", "SetFieldValue", {"field": "email_id", "value": "x"}).insert()
 
 	def test_saving_a_create_step_for_a_doctype_the_author_cannot_create_fails(self):
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaises(frappe.PermissionError):
 			flow("Email Account", "CreateDocument", {"doctype": "Server Script"}).insert()
 
 

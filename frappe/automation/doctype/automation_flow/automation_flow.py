@@ -64,12 +64,17 @@ class AutomationFlow(Document):
 	# end: auto-generated types
 
 	def validate(self):
-		self.validate_document_type()
-		self.validate_trigger_config()
-		self.validate_execution_identity()
-		self.validate_actions()
-		if self.enabled:
-			self.validate_ready_to_enable()
+		# saving a flow is authoring it, even when a running flow does the save
+		in_run, frappe.flags.in_automation_run = frappe.flags.in_automation_run, False
+		try:
+			self.validate_document_type()
+			self.validate_trigger_config()
+			self.validate_execution_identity()
+			self.validate_actions()
+			if self.enabled:
+				self.validate_ready_to_enable()
+		finally:
+			frappe.flags.in_automation_run = in_run
 
 	def validate_ready_to_enable(self):
 		"""Only allow enabling a rule whose every part can actually run today."""
@@ -100,10 +105,13 @@ class AutomationFlow(Document):
 		params = frappe.parse_json(row.params) if row.params else {}
 		try:
 			action.validate(params, targets.get(row.target))
-			if not frappe.flags.in_automation_run and not is_trusted_author():
-				action.check_permission(params, targets.get(row.target))
 		except AutomationParamError as e:
 			frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)))
+		if not is_trusted_author():
+			try:
+				action.check_permission(params, targets.get(row.target))
+			except AutomationParamError as e:
+				frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)), frappe.PermissionError)
 		targets.update(action.output_targets(params, row.output_alias))
 
 	def get_action_targets(self):
@@ -130,7 +138,7 @@ class AutomationFlow(Document):
 	def validate_execution_identity(self):
 		from frappe.automation_engine.actions.base import is_trusted_author
 
-		if not is_trusted_author() and not frappe.flags.in_automation_run:
+		if not is_trusted_author():
 			self.run_as = "Automation User"
 			self.automation_user = frappe.session.user
 		self.run_as = self.run_as or "Automation User"

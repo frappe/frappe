@@ -7,7 +7,14 @@ from contextlib import contextmanager
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import StopAutomation, evaluate_condition, get_action_registry
+from frappe.automation_engine.actions.base import (
+	StopAutomation,
+	evaluate_condition,
+	get_action_registry,
+	is_trusted_flow,
+	plain_values,
+	untrusted_author,
+)
 from frappe.automation_engine.conditions import condition_values, evaluate_related_condition
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.events import get_wait_outcome, schedule_event_wait
@@ -189,6 +196,8 @@ def _execution_identity(rule, row, doc):
 
 
 def _execution_user(rule, row, doc):
+	if not is_trusted_flow(rule):
+		return untrusted_author(rule)
 	if rule.run_as == "Triggering User":
 		return row.triggered_by or rule.owner
 	if rule.run_as == "Document Owner" and doc:
@@ -402,11 +411,14 @@ def _skip_detail(step, doc, context) -> dict:
 	"""Why a gated step was passed over: the condition source, and the values it read."""
 	condition = step.get("step_condition") or ""
 	target = _target_doc(step, doc, context, permission_type="read") if condition else None
+	scope = {"doc": doc, "target": target}
+	if not is_trusted_flow(context.get("rule")):
+		scope = plain_values(scope)
 	return {
 		"note": True,
 		"detail": _("Step condition did not match"),
 		"condition": condition or step.get("related_condition") or "",
-		"condition_values": condition_values(condition, {"doc": doc, "target": target}),
+		"condition_values": condition_values(condition, scope),
 	}
 
 

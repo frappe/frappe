@@ -53,7 +53,16 @@ def evaluate_condition(rule, condition: str, values: dict) -> bool:
 def is_trusted_flow(rule) -> bool:
 	"""The `frappe` helpers and document methods skip permission checks, so templates and
 	conditions get them only in a flow a System Manager both created and last saved."""
-	return not rule or (is_trusted_author(rule.owner) and is_trusted_author(rule.modified_by))
+	if rule is None:
+		return True
+	return bool(rule.get("owner") and rule.get("modified_by")) and (
+		is_trusted_author(rule.owner) and is_trusted_author(rule.modified_by)
+	)
+
+
+def untrusted_author(rule) -> str:
+	"""The user an untrusted flow acts as: whichever of its editors is not a System Manager."""
+	return rule.modified_by if not is_trusted_author(rule.modified_by) else rule.owner
 
 
 def is_trusted_author(user: str | None = None) -> bool:
@@ -76,9 +85,8 @@ def plain_values(values: dict) -> dict:
 
 
 def _plain_context(context):
-	return frappe._dict(
-		{key: (context or {}).get(key) for key in ("payload", "steps", "records", "branches")}
-	)
+	keys = ("payload", "event", "steps", "records", "branches", "run")
+	return frappe._dict({key: _plain_doc((context or {}).get(key)) for key in keys})
 
 
 def _plain_doc(value):

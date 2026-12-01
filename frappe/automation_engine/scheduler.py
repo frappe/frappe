@@ -38,7 +38,16 @@ def _due_scheduled_rules(now: datetime) -> list:
 		"Automation Flow",
 		filters={"enabled": 1, "trigger_type": "Scheduled"},
 		or_filters=[["next_run", "is", "not set"], ["next_run", "<=", now]],
-		fields=["name", "document_type", "cron_expression", "filters", "condition", "creation"],
+		fields=[
+			"name",
+			"document_type",
+			"cron_expression",
+			"filters",
+			"condition",
+			"creation",
+			"owner",
+			"modified_by",
+		],
 	)
 
 
@@ -201,6 +210,8 @@ def _date_based_rules() -> list:
 			"date_direction",
 			"filters",
 			"condition",
+			"owner",
+			"modified_by",
 		],
 	)
 
