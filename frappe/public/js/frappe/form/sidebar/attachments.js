@@ -32,7 +32,7 @@ frappe.ui.form.Attachments = class Attachments {
 		this.setup_preview_area();
 	}
 	max_reached(raise_exception = false) {
-		const attachment_count = Object.keys(this.get_attachments()).length;
+		const attachment_count = this.get_attachment_count();
 		const attachment_limit = this.frm.meta.max_attachments;
 		if (attachment_limit && attachment_count >= attachment_limit) {
 			if (raise_exception) {
@@ -93,6 +93,10 @@ frappe.ui.form.Attachments = class Attachments {
 
 	get_attachments() {
 		return this.frm.get_docinfo()?.attachments || [];
+	}
+
+	get_attachment_count() {
+		return this.get_attachments().filter((attachment) => !attachment.is_stored_print).length;
 	}
 
 	render_attachments(attachments) {
@@ -691,7 +695,7 @@ frappe.ui.form.Attachments = class Attachments {
 		const restrictions = {};
 		if (this.frm.meta.max_attachments) {
 			restrictions.max_number_of_files =
-				this.frm.meta.max_attachments - this.frm.attachments.get_attachments().length;
+				this.frm.meta.max_attachments - this.get_attachment_count();
 		}
 
 		new frappe.ui.FileUploader({
