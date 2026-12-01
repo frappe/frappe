@@ -33,7 +33,12 @@ from frappe.utils import get_datetime, get_site_url, get_user_by_email, now
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.logging import get_log_db, log_table
 from frappe.utils.password import check_password
-from frappe.www.login import _generate_temporary_login_link, _send_login_link, send_login_link
+from frappe.www.login import (
+	_generate_temporary_login_link,
+	_send_login_link,
+	login_via_key,
+	send_login_link,
+)
 
 
 def add_user(email, password, username=None, mobile_no=None):
@@ -423,6 +428,27 @@ class TestAuth(IntegrationTestCase):
 
 		admin_email = frappe.db.get_value("User", "Administrator", "email")
 		self.assertRaises(frappe.DoesNotExistError, _generate_temporary_login_link, admin_email, 10)
+
+	def test_login_link_waits_for_2fa(self):
+		def open_link():
+			key = _generate_temporary_login_link(self.test_user_email, 10).rsplit("key=", 1)[1]
+			login_manager = Mock()
+			with patch.object(frappe.local, "login_manager", login_manager, create=True):
+				login_via_key(key)
+			return login_manager.login_as
+
+		with patch("frappe.www.login.redirect_post_login"):
+			open_link().assert_called_once()
+
+		system_settings = frappe.get_doc("System Settings")
+		system_settings.enable_two_factor_auth = 1
+		system_settings.two_factor_method = "OTP App"
+		system_settings.flags.ignore_mandatory = True
+		system_settings.save(ignore_permissions=True)
+		self.addCleanup(self.set_system_settings, "enable_two_factor_auth", 0)
+
+		open_link().assert_not_called()
+		self.assertEqual(frappe.local.response.http_status_code, 403)
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_login_with_email_link(self):
