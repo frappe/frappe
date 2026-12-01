@@ -262,3 +262,9 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		flow = self.untrusted(make_automation(NOOP, trigger_type="Custom Event", custom_event=SUBJECT_EVENT))
 		emit(SUBJECT_EVENT, doc=self.hidden, payload={"ref_doctype": "ToDo", "ref_name": todo.name})
 		self.assertFalse(frappe.db.exists(QUEUE, {"automation": flow.name}))
+
+	def test_owner_cannot_be_changed_after_the_flow_is_created(self):
+		flow = self.untrusted(make_automation(NOOP))
+		flow.owner = "Administrator"
+		with self.assertRaises(frappe.CannotChangeConstantError):
+			flow.save()

@@ -86,9 +86,9 @@ def matches_rule(rule, doc) -> bool:
 	from frappe.model.document import Document
 
 	try:
-		if isinstance(doc, Document) and not author_can_read(rule, doc.doctype, doc):
-			return False
 		if rule.trigger_type == "Field Value Changed" and not _field_changed(rule, doc):
+			return False
+		if isinstance(doc, Document) and not author_can_read(rule, doc.doctype, doc):
 			return False
 		if rule.filters:
 			filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule)["doc"]
