@@ -10,7 +10,6 @@ import frappe
 from frappe import _
 from frappe.cache_manager import get_doctype_map
 from frappe.core.doctype.access_log.access_log import make_access_log
-from frappe.core.doctype.file.file import has_permission
 from frappe.core.doctype.file.utils import get_safe_file_name
 from frappe.core.doctype.version.version import get_diff
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
@@ -348,7 +347,8 @@ def get_stored_pdf(
 	file = frappe.get_doc("File", stored.file)
 	if (file.attached_to_doctype, file.attached_to_name) != (doc.doctype, cstr(doc.name)):
 		return None
-	if not has_permission(file, "read"):
+	# a private file is never open to guests
+	if frappe.session.user == "Guest" or not file.is_downloadable():
 		return None
 	try:
 		content = file.get_content(encodings=[])
