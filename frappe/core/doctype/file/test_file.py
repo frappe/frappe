@@ -829,102 +829,6 @@ class TestFile(IntegrationTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-<<<<<<< HEAD
-=======
-	def test_permission_check_on_file_of_unreadable_document_shows_no_message(self):
-		note = frappe.get_doc(doctype="Note", title="Unreadable note").insert()
-		file = frappe.get_doc(
-			doctype="File",
-			file_name="test_unreadable_note.txt",
-			content="x",
-			is_private=1,
-			attached_to_doctype="Note",
-			attached_to_name=note.name,
-		).insert()
-
-		with self.set_user("test@example.com"):
-			frappe.clear_messages()
-			self.assertFalse(frappe.has_permission("File", "read", doc=file))
-			self.assertFalse(frappe.message_log)
-
-	def insert_case_variant_files(self, **attached_to):
-		files = []
-		for owner, file_url in (
-			("test@example.com", "/private/files/CaseCheck.txt"),
-			("test4@example.com", "/private/files/casecheck.txt"),
-		):
-			with self.set_user(owner):
-				file = frappe.new_doc("File")
-				file.update(
-					{
-						"file_name": file_url.split("/")[-1],
-						"file_url": file_url,
-						"is_private": 1,
-						**attached_to,
-					}
-				)
-				file.set_new_name()
-				file.db_insert()
-			self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
-			files.append(file)
-		return files
-
-	def test_find_file_by_url_ignores_urls_that_differ_in_case(self):
-		self.insert_case_variant_files()
-
-		with self.set_user("test4@example.com"):
-			self.assertIsNone(find_file_by_url("/private/files/CaseCheck.txt"))
-			self.assertEqual(
-				find_file_by_url("/private/files/casecheck.txt").owner, get_user_by_email("test4@example.com")
-			)
-
-	def test_find_file_by_url_checks_an_unreadable_doctype_once(self):
-		for i in range(3):
-			translation = frappe.get_doc(
-				doctype="Translation",
-				language="de",
-				source_text=f"Shared {i}",
-				translated_text=f"Geteilt {i}",
-			).insert()
-			file = frappe.get_doc(
-				doctype="File",
-				file_name="test_shared_translation.txt",
-				content="shared translation",
-				is_private=1,
-				attached_to_doctype="Translation",
-				attached_to_name=translation.name,
-			).insert()
-
-		with self.set_user("test4@example.com"):
-			find_file_by_url(file.file_url)
-			with self.assertQueryCount(3):
-				self.assertIsNone(find_file_by_url(file.file_url))
-
-	def test_remove_file_by_url_ignores_urls_that_differ_in_case(self):
-		note = frappe.get_doc(doctype="Note", title="Case check", public=1).insert()
-		self.addCleanup(note.delete)
-		upper, lower = self.insert_case_variant_files(attached_to_doctype="Note", attached_to_name=note.name)
-
-		remove_file_by_url("/private/files/CaseCheck.txt", doctype="Note", name=note.name)
-
-		self.assertFalse(frappe.db.exists("File", upper.name))
-		self.assertTrue(frappe.db.exists("File", lower.name))
-
-	def test_private_file_access_matches_the_exact_file_url(self):
-		self.insert_case_variant_files()
-
-		with self.set_user("test@example.com"):
-			file = frappe.get_doc(doctype="File", file_url="/private/files/casecheck.txt", is_private=1)
-			self.assertRaises(frappe.PermissionError, file.insert)
-
-	@run_only_if(db_type_is.MARIADB)
-	def test_private_file_access_without_an_exact_url_match(self):
-		self.insert_case_variant_files()
-
-		with self.set_user("test2@example.com"):
-			file = frappe.get_doc(doctype="File", file_url="/private/files/CASECHECK.txt", is_private=1)
-			self.assertRaises(frappe.PermissionError, file.insert)
-
 	def test_unique_url(self):
 		file = frappe.get_doc(doctype="File", name="abc123", file_url="/private/files/a#b?.txt", is_private=1)
 		self.assertEqual(file.unique_url, "/private/files/a%23b%3F.txt?fid=abc123")
@@ -932,7 +836,6 @@ class TestFile(IntegrationTestCase):
 		file.file_url = "/api/method/app.get_file?key=private/a.txt"
 		self.assertEqual(file.unique_url, file.file_url)
 
->>>>>>> 0f135ce (fix: add fid only to local private file URLs)
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
 
