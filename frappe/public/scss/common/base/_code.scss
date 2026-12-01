@@ -37,8 +37,6 @@ pre {
 	code {
 		font-size: inherit;
 		color: inherit;
-		@if not $desk-element-styles and not $website-element-styles {
-			word-break: normal;
-		}
+		word-break: normal;
 	}
 }

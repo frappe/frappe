@@ -86,11 +86,9 @@ blockquote {
 	margin: 0 0 1rem;
 }
 
-@if not $desk-element-styles and not $website-element-styles {
-	b,
-	strong {
-		font-weight: bolder;
-	}
+b,
+strong {
+	font-weight: bolder;
 }
 
 sub,
@@ -171,9 +169,17 @@ caption {
 	caption-side: bottom;
 }
 
+th {
+	text-align: -webkit-match-parent;
+}
+
 label {
 	display: inline-block;
 	margin-bottom: 0.5rem;
+}
+
+button {
+	border-radius: 0;
 }
 
 button:focus:not(:focus-visible) {
@@ -189,6 +195,15 @@ textarea {
 	font-family: inherit;
 	font-size: inherit;
 	line-height: inherit;
+}
+
+button,
+select {
+	text-transform: none;
+}
+
+[role="button"] {
+	cursor: pointer;
 }
 
 select {
