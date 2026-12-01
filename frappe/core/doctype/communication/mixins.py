@@ -9,7 +9,15 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 )
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.email.doctype.email_account.email_account import EmailAccount
-from frappe.utils import cstr, escape_html, get_formatted_email, get_url, get_url_to_form, parse_addr
+from frappe.utils import (
+	cstr,
+	escape_html,
+	get_email_addresses,
+	get_formatted_email,
+	get_url,
+	get_url_to_form,
+	parse_addr,
+)
 
 
 class CommunicationEmailMixin:
@@ -100,12 +108,12 @@ class CommunicationEmailMixin:
 			if notification_recipient := self.get_notification_recipient():
 				cc.append(notification_recipient)
 			cc = set(cc) - {self.sender_mailid}
-			assignees = set(self.get_assignees()) - {self.sender_mailid}
+			assignees = set(self.get_assignees())
 			# Check and remove If user disabled notifications for incoming emails on assigned document.
 			for assignee in assignees.copy():
 				if not is_email_enabled_for_feature(assignee, "enable_email_threads_on_assigned_document"):
 					assignees.remove(assignee)
-			cc.update(assignees)
+			cc.update(get_email_addresses(assignees) - {self.sender_mailid})
 
 		cc = set(cc) - set(self.filter_thread_notification_disbled_users(cc))
 		cc = cc - set(self.mail_recipients(is_inbound_mail_communcation=is_inbound_mail_communcation))

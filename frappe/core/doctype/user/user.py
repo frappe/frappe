@@ -30,7 +30,7 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
-	get_formatted_email,
+	get_mail_sender,
 	get_system_timezone,
 	now_datetime,
 	today,
@@ -606,9 +606,7 @@ class User(Document):
 
 		args.update(add_args)
 
-		sender = (
-			frappe.session.user not in STANDARD_USERS and get_formatted_email(frappe.session.user)
-		) or None
+		sender = get_mail_sender()
 
 		if custom_template:
 			email_template = frappe.get_doc("Email Template", custom_template).get_formatted_email(
