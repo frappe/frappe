@@ -1,6 +1,7 @@
 import frappe
+from frappe.utils.password import delete_all_passwords_for
 
 
 def execute():
-	frappe.db.delete("__Auth", {"doctype": "Studio Settings"})
+	delete_all_passwords_for("Studio Settings", "Studio Settings")
 	frappe.db.delete("Singles", {"doctype": "Studio Settings"})
