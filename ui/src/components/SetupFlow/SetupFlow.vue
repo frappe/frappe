@@ -159,6 +159,7 @@ whenTelemetryOn(() => {
 	capture("setup_started");
 	viewed(current.value);
 });
+telemetry.askAgainWhileOff();
 watch(current, (index) => {
 	stepStartedAt = Date.now();
 	viewed(index);
