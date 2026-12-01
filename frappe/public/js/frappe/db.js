@@ -97,6 +97,11 @@ frappe.db = {
 		if (doc.parenttype || frappe.model.is_table(doc.doctype)) {
 			return frappe.xcall("frappe.client.insert", { doc });
 		}
+		// a local doc's name is a placeholder; v2 would keep it as the real name
+		if (doc.__islocal) {
+			doc = { ...doc };
+			delete doc.name;
+		}
 		return call_v2_api("POST", `document/${encodeURIComponent(doc.doctype)}`, doc, {
 			json: true,
 		});

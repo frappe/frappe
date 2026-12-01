@@ -92,7 +92,10 @@ test.describe("Kanban v2 Board", () => {
 		await expect(first_open_card).toBeAttached();
 
 		const name = await first_open_card.getAttribute("data-name");
-		const set_value = page.waitForResponse(is_post_to("frappe.client.set_value"));
+		const set_value = page.waitForResponse(
+			(res) =>
+				res.request().method() === "PATCH" && res.url().includes("/api/v2/document/ToDo/")
+		);
 		// native HTML5 drag and drop can't be simulated reliably, so call the move directly
 		await page.evaluate(
 			(name) => cur_list._kanban.board.engine.applyMove(name, "Open", "Closed", 0),

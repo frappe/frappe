@@ -167,9 +167,8 @@ if (frappe.views.KanbanView) {
 				store.update_state({ cards });
 
 				if (field && !quick_entry) {
-					return insert_doc(doc).then(function (r) {
+					return insert_doc(doc).then(function (updated_doc) {
 						// update the card in place with the updated doc
-						const updated_doc = r.message;
 						const index = store.cards.findIndex((card) => card.name === old_name);
 						const card = prepare_card(updated_doc, store);
 						const new_cards = store.cards.slice();
@@ -1646,15 +1645,10 @@ if (frappe.views.KanbanView) {
 	}
 
 	function insert_doc(doc) {
-		return frappe.call({
-			method: "frappe.client.insert",
-			args: {
-				doc: doc,
-			},
-			callback: function () {
-				frappe.model.clear_doc(doc.doctype, doc.name);
-				frappe.show_alert({ message: __("Saved"), indicator: "green" }, 1);
-			},
+		return frappe.db.insert(doc).then((saved) => {
+			frappe.model.clear_doc(doc.doctype, doc.name);
+			frappe.show_alert({ message: __("Saved"), indicator: "green" }, 1);
+			return saved;
 		});
 	}
 
