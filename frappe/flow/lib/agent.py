@@ -128,9 +128,8 @@ class Agent:
 			if not frappe.db.exists("Flow Model", doc.model):
 				doc.model = self.model
 		else:
-			doc = frappe.get_doc(
-				{"doctype": "Flow Agent", "title": self.name, "app": self.app, "model": self.model}
-			)
+			doc = frappe.get_doc({"doctype": "Flow Agent", "title": self.name, "model": self.model})
+		doc.app = self.app
 		doc.description = self.description
 		doc.instructions = self.instructions
 		doc.max_iterations = self.max_iterations
