@@ -25,11 +25,35 @@ USER_CONTROL = "users"
 def render_value(value, doc, context=None):
 	"""Render a Jinja-templated string against the document; pass through non-templates."""
 	if isinstance(value, str) and "{{" in value:
-		# The template is an action parameter, authored by the System Manager who configured the
-		# flow - the same trust model as Notification and Email Template.
-		# nosemgrep
-		return frappe.render_template(value, render_context(doc, context))
+		return render_template(value, render_context(doc, context))
 	return value
+
+
+def render_template(template, values):
+	"""Render a flow's template. The `frappe` helpers in templates skip permission checks, so a
+	flow last saved by someone without System Manager renders with document data only."""
+	rule = (values.get("context") or {}).get("rule")
+	if not rule or "System Manager" in frappe.get_roles(rule.modified_by):
+		return frappe.render_template(template, values)  # nosemgrep
+	return _render_data_only(template, values)
+
+
+def _render_data_only(template, values):
+	from jinja2 import TemplateError
+
+	from frappe.model.document import Document
+	from frappe.utils.jinja import _get_jenv
+	from frappe.utils.safe_exec import SafeDoc
+
+	data = {
+		key: SafeDoc(value.as_dict()) if isinstance(value, Document) else value
+		for key, value in values.items()
+		if key != "context"
+	}
+	try:
+		return _get_jenv().overlay(loader=None).from_string(template).render(data)
+	except (TemplateError, TypeError) as e:
+		frappe.throw(str(e), title=_("Template Error"))
 
 
 def render_context(doc, context=None):
