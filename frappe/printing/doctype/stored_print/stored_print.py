@@ -165,6 +165,9 @@ def get_stored_print(
 
 
 def enqueue_store(stored_print: str, doctype: str, name: str | int, print_format: str, submitted_by: str):
+	newest = get_stored_print(doctype, name, print_format)
+	if not newest or newest.name != stored_print:
+		return
 	messages = len(frappe.local.message_log)
 	try:
 		frappe.enqueue(
