@@ -1,6 +1,7 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import datetime
+import inspect
 import time
 from unittest.mock import Mock, patch
 
@@ -16,13 +17,9 @@ from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-<<<<<<< HEAD
-from frappe.utils import get_datetime, get_site_url, now
-=======
-from frappe.utils import get_datetime, get_site_url, get_url, get_user_by_email, now
->>>>>>> 2386b2a (test: login link redirect ignores the asking host)
+from frappe.utils import get_datetime, get_site_url, get_url, now
 from frappe.utils.data import add_to_date, sha256_hash
-from frappe.www.login import _generate_temporary_login_link
+from frappe.www.login import _generate_temporary_login_link, _send_login_link, send_login_link
 
 
 def add_user(email, password, username=None, mobile_no=None):
@@ -309,8 +306,6 @@ class TestAuth(IntegrationTestCase):
 		else:
 			self.fail("Rate limting not working")
 
-<<<<<<< HEAD
-=======
 	def test_login_link_is_sent_from_a_job(self):
 		for email in (self.test_user_email, "no-such-user@example.com"):
 			with (
@@ -368,7 +363,6 @@ class TestAuth(IntegrationTestCase):
 
 		self.assertEqual(sent_in, ["de"])
 
->>>>>>> 71e989b (test: login link redirect)
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_correct_cookie_expiry_set(self):
 		client = FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)

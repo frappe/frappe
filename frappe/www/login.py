@@ -141,8 +141,6 @@ def send_login_link(email: str, redirect_to: str | None = None):
 	if not frappe.get_system_settings("login_with_email_link"):
 		return
 
-<<<<<<< HEAD
-=======
 	frappe.enqueue(
 		_send_login_link,
 		queue="short",
@@ -165,7 +163,6 @@ def site_redirect(redirect_to: str | None) -> str | None:
 def _send_login_link(email: str, lang: str, redirect_to: str | None = None):
 	frappe.local.lang = lang
 
->>>>>>> f082606 (fix: return to the page that asked for an email login link)
 	try:
 		expiry = frappe.get_system_settings("login_with_email_link_expiry") or 10
 		link = _generate_temporary_login_link(email, expiry, redirect_to)
@@ -201,13 +198,9 @@ def _generate_temporary_login_link(email: str, expiry: int, redirect_to: str | N
 	if not frappe.db.exists("User", {"name": email, "enabled": 1}):
 		frappe.throw(_("No active user found with email address {0}").format(email), frappe.DoesNotExistError)
 	key = frappe.generate_hash()
-<<<<<<< HEAD
 	frappe.cache.set_value(f"one_time_login_key:{key}", email, expires_in_sec=expiry * 60)
-=======
-	frappe.cache.set_value(f"one_time_login_key:{key}", user, expires_in_sec=expiry * 60)
 	if redirect_to:
 		frappe.cache.set_value(f"one_time_login_redirect:{key}", redirect_to, expires_in_sec=expiry * 60)
->>>>>>> f082606 (fix: return to the page that asked for an email login link)
 
 	return get_url(f"/api/method/frappe.www.login.login_via_key?key={key}", allow_header_override=False)
 
@@ -216,13 +209,6 @@ def _generate_temporary_login_link(email: str, expiry: int, redirect_to: str | N
 @rate_limit(limit=get_login_with_email_link_ratelimit, seconds=60 * 60)
 def login_via_key(key: str):
 	cache_key = f"one_time_login_key:{key}"
-<<<<<<< HEAD
-	email = frappe.cache.get_value(cache_key)
-
-	if email:
-		frappe.cache.delete_value(cache_key)
-		frappe.local.login_manager.login_as(email)
-=======
 	user = frappe.cache.get_value(cache_key)
 	redirect_key = f"one_time_login_redirect:{key}"
 	redirect_to = frappe.cache.get_value(redirect_key)
@@ -230,7 +216,6 @@ def login_via_key(key: str):
 	if user:
 		frappe.cache.delete_value([cache_key, redirect_key])
 		frappe.local.login_manager.login_as(user)
->>>>>>> f082606 (fix: return to the page that asked for an email login link)
 
 		redirect_post_login(
 			desk_user=frappe.db.get_value("User", frappe.session.user, "user_type") == "System User",
