@@ -59,7 +59,7 @@ def execute_automation(queue_name: str):
 		return _settle_queue_row(row, "Skipped")
 	run, steps, snapshot = _run_state(rule, row, doc)
 	if row.resume_run:
-		rule = _rule_as_started(rule, run)
+		rule = rule_as_started(rule, run)
 
 	if doc is None and row.ref_doctype and row.ref_name:
 		return _finalize(run, rule, row, "Skipped", steps, error="Target document not found")
@@ -100,7 +100,7 @@ def _run_state(rule, row, doc):
 	return _create_run(rule, row, snapshot, doc), [], snapshot
 
 
-def _rule_as_started(rule, run):
+def rule_as_started(rule, run):
 	"""A run that started untrusted resumes untrusted, even if a System Manager saved the flow
 	while it waited: the steps it resumes are the ones its untrusted author saved."""
 	author = (frappe.parse_json(run.run_state) if run.run_state else {}).get("untrusted_author")

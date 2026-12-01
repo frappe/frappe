@@ -210,9 +210,18 @@ def _claim_subscriptions(event, correlation_key, payload, doc=None) -> int:
 
 def _may_receive(subscription, event, payload, doc) -> bool:
 	"""An untrusted flow's wait only takes an event about a record its author can read."""
-	run = frappe.db.get_value(SUBSCRIPTION, subscription, "run")
-	automation = frappe.db.get_value("Automation Run", run, "automation") if run else None
-	rule = frappe.get_cached_doc("Automation Flow", automation) if automation else None
+	# Deferred: runner imports this module at load time.
+	from frappe.automation_engine.runner import rule_as_started
+
+	name = frappe.db.get_value(SUBSCRIPTION, subscription, "run")
+	run = (
+		frappe.db.get_value("Automation Run", name, ["automation", "run_state"], as_dict=True)
+		if name
+		else None
+	)
+	rule = None
+	if run and run.automation:
+		rule = rule_as_started(frappe.get_cached_doc("Automation Flow", run.automation), run)
 	return is_trusted_flow(rule) or _author_reads_event(rule, _subject_document(event, payload), doc)
 
 

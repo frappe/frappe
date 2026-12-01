@@ -225,3 +225,20 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		)
 		with self.assertRaisesRegex(frappe.PermissionError, "cannot (use|filter)"):
 			flow.insert()
+
+	def test_waiting_run_that_started_untrusted_ignores_unreadable_events_after_an_admin_save(self):
+		todo = self.author_todo()
+		params = {"event_name": REPLY_EVENT, "correlation_key": "{{ doc.name }}", "timeout_value": 2}
+		params["timeout_unit"] = "Days"
+		flow = make_automation([{"step_type": "WaitForEvent", "params": json.dumps(params)}, *NOOP])
+		frappe.db.set_value("Automation Flow", flow, "modified_by", self.author, update_modified=False)
+		frappe.clear_document_cache("Automation Flow", flow)
+		row = frappe.get_doc(
+			{"doctype": QUEUE, "automation": flow, "ref_doctype": "ToDo", "ref_name": todo.name}
+		).insert(ignore_permissions=True)
+		execute_automation(row.name)
+
+		frappe.db.set_value("Automation Flow", flow, "modified_by", "Administrator", update_modified=False)
+		frappe.clear_document_cache("Automation Flow", flow)
+		emit(REPLY_EVENT, doc=self.hidden, correlation_key=todo.name, payload={"secret": 1})
+		self.assertEqual(frappe.db.get_value(SUBSCRIPTION, {"event_name": REPLY_EVENT}, "status"), "Waiting")
