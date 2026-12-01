@@ -96,7 +96,6 @@ import { computed, ref, watch } from "vue";
 import { Button, Select } from "frappe-ui";
 import RecipientSelect from "./RecipientSelect.vue";
 import Row from "./HeaderRow.vue";
-import { ROW_ENTER, ROW_HIDDEN, ROW_LEAVE } from "../rowTransition";
 import type { Recipient, RecipientSearch } from "../types";
 
 // Private to EmailComposer, which always passes every flag; required props
@@ -135,6 +134,13 @@ watch(
 	},
 	{ immediate: true }
 );
+
+// Same transition as the attachments row in ComposerEditor; height animates through grid rows (0fr ↔ 1fr), which needs no measured height.
+const ROW_ENTER =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_LEAVE =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_HIDDEN = "!grid-rows-[0fr] opacity-0";
 
 const openCc = ref(false);
 const openBcc = ref(false);
