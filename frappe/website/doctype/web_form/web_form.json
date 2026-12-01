@@ -213,6 +213,7 @@
    "options": "Web Form Field"
   },
   {
+   "depends_on": "eval:!doc.__onload?.created_doctype_deleted",
    "fieldname": "form_builder_tab",
    "fieldtype": "Tab Break",
    "label": "Form"
