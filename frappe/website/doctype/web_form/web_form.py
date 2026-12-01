@@ -324,7 +324,7 @@ class WebForm(WebsiteGenerator):
 	def get_docfields(self, web_form_fields):
 		"""Form rows as DocField values by fieldname. Custom Fields are not the form's to sync."""
 		custom = {df.fieldname for df in frappe.get_meta(self.doc_type).get_custom_fields()}
-		rows = map(self.as_docfield, web_form_fields)
+		rows = [self.as_docfield(d) for d in web_form_fields]
 		return {row["fieldname"]: row for row in rows if row["fieldname"] not in custom}
 
 	def get_docfield_changes(self):
