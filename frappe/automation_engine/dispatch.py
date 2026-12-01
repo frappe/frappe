@@ -91,7 +91,7 @@ def matches_rule(rule, doc) -> bool:
 		if isinstance(doc, Document) and not author_can_read(rule, doc.doctype, doc):
 			return False
 		if rule.filters:
-			filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule)["doc"]
+			filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule, mask=False)["doc"]
 			if not evaluate_filter_tree(filter_doc, frappe.parse_json(rule.filters)):
 				return False
 		return not rule.condition or evaluate_condition(rule, rule.condition, {"doc": doc})

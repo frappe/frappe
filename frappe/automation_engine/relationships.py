@@ -36,6 +36,30 @@ def get_relationship_definition(source_doctype: str, relationship: str) -> dict:
 	return _public(_definition(source_doctype, relationship))
 
 
+def relationship_readable(source_doctype: str, relationship: str, user: str) -> bool:
+	"""Whether `user` may read every field this relationship follows."""
+	from frappe.automation_engine.actions.base import field_readable
+
+	definition = _definition(source_doctype, relationship)
+	kind, fieldname = definition.get("kind"), definition.get("fieldname")
+	if kind in ("link", "dynamic_link"):
+		fields = (fieldname, definition.get("doctype_fieldname"))
+		return all(field_readable(source_doctype, field, user) for field in fields if field)
+	if kind == "child_link":
+		table = definition["table_fieldname"]
+		child = frappe.get_meta(source_doctype).get_field(table).options
+		return field_readable(source_doctype, table, user) and field_readable(
+			child, fieldname, user, permissions_from=source_doctype
+		)
+	if kind == "reverse_link":
+		return field_readable(definition["target_doctype"], fieldname, user)
+	if kind == "reverse_child_link":
+		return field_readable(
+			definition["child_doctype"], fieldname, user, permissions_from=definition["target_doctype"]
+		)
+	return True
+
+
 def get_relationship_targets(source_doctype: str | None, relationships) -> dict[str, str | None]:
 	"""Validate the flow's predeclared aliases and return {alias: target doctype}"""
 	targets = {"trigger": source_doctype}

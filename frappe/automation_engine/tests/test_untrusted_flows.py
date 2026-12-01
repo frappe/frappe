@@ -5,7 +5,7 @@ import json
 
 import frappe
 from frappe.automation_engine.actions.core import IncrementFieldValue
-from frappe.automation_engine.api import get_runs, trial_run
+from frappe.automation_engine.api import get_automation_capabilities, get_runs, trial_run
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.events import emit
 from frappe.automation_engine.registry import clear_automation_cache
@@ -194,6 +194,7 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		add_permission("Automation Flow", role, 0)
 		update_permission_property("Automation Flow", role, 0, "create", 1)
 		add_permission("User", role, 0)
+		add_permission("Role Profile", role, 0)
 		return self.enterContext(test_user(roles=["Desk User", role], generated_id=True)).name
 
 	def test_date_field_the_author_cannot_read_is_rejected_on_save(self):
@@ -268,3 +269,43 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		flow.owner = "Administrator"
 		with self.assertRaises(frappe.CannotChangeConstantError):
 			flow.save()
+
+	def test_relationship_on_a_link_field_the_author_cannot_read_is_rejected(self):
+		frappe.set_user(self.flow_author())
+		flow = frappe.get_doc(
+			{
+				"doctype": "Automation Flow",
+				"title": "Hidden link",
+				"trigger_type": "Manual",
+				"document_type": "User",
+				"relationships": json.dumps([{"alias": "profile", "relationship": "role_profile_name"}]),
+			}
+		)
+		with self.assertRaisesRegex(frappe.PermissionError, "cannot use"):
+			flow.insert()
+
+	def test_builder_hides_relationships_on_fields_the_author_cannot_read(self):
+		frappe.set_user(self.flow_author())
+		names = [r["name"] for r in get_automation_capabilities("User")["relationships"]]
+		self.assertNotIn("role_profile_name", names)
+
+	def test_flow_filters_match_masked_fields_on_their_real_value(self):
+		todo = self.author_todo()
+		frappe.make_property_setter(
+			{
+				"doctype": "ToDo",
+				"fieldname": "description",
+				"property": "mask",
+				"value": "1",
+				"property_type": "Check",
+			}
+		)
+		frappe.clear_cache(doctype="ToDo")
+		rule = frappe._dict(
+			name="AUTO-TEST",
+			owner=self.author,
+			modified_by=self.author,
+			trigger_type="Doc Updated",
+			filters=json.dumps([["description", "=", "author's"]]),
+		)
+		self.assertTrue(matches_rule(rule, frappe.get_doc("ToDo", todo.name)))

@@ -158,10 +158,21 @@ class AutomationFlow(Document):
 	def validate_author_can_read(self):
 		"""An untrusted author's flow may only target, watch and filter on what they can read."""
 		from frappe.automation_engine.actions.base import field_readable, has_role_permission
+		from frappe.automation_engine.relationships import relationship_readable
 
-		for doctype in {self.document_type, *self.get_action_targets().values()} - {None}:
+		targets = self.get_action_targets()
+		for doctype in {self.document_type, *targets.values()} - {None}:
 			if not has_role_permission(doctype, "read"):
 				frappe.throw(_("You cannot read {0}").format(_(doctype)), frappe.PermissionError)
+		followed = [frappe.parse_json(row.related_condition) for row in self.actions if row.related_condition]
+		followed += frappe.parse_json(self.relationships) if self.relationships else []
+		for item in followed:
+			source = targets.get(item.get("source") or "trigger")
+			if source and not relationship_readable(source, item["relationship"], frappe.session.user):
+				frappe.throw(
+					_("You cannot use the relationship {0}").format(item["relationship"]),
+					frappe.PermissionError,
+				)
 		for fieldname in (self.trigger_field, self.date_field):
 			if fieldname and not field_readable(self.document_type, fieldname, frappe.session.user):
 				frappe.throw(_("You cannot use the field {0}").format(fieldname), frappe.PermissionError)

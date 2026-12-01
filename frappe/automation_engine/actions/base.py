@@ -90,44 +90,46 @@ def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
 	return meta.get_permlevel_access("read", user=user), meta.get_permlevel_access("mask", user=user)
 
 
-def field_readable(doctype: str, fieldname: str, user: str) -> bool:
-	"""Whether `user` may read `fieldname` of `doctype` unmasked."""
-	read, unmasked = readable_permlevels(doctype, user)
+def field_readable(doctype: str, fieldname: str, user: str, permissions_from: str | None = None) -> bool:
+	"""Whether `user` may read `fieldname` of `doctype` unmasked; a child doctype's field takes its
+	parent's permissions, named in `permissions_from`."""
+	read, unmasked = readable_permlevels(permissions_from or doctype, user)
 	df = frappe.get_meta(doctype).get_field(fieldname)
 	return not df or (
 		(not df.permlevel or df.permlevel in read) and (not df.get("mask") or df.permlevel in unmasked)
 	)
 
 
-def plain_values(values: dict, rule) -> dict:
+def plain_values(values: dict, rule, mask: bool = True) -> dict:
 	"""Documents become plain data with no methods to call. An untrusted flow's hold only the
-	fields its author may read."""
+	fields its author may read; `mask=False` keeps masked values, as a permitted query matches."""
 	author = None if is_trusted_flow(rule) else untrusted_author(rule)
 	return {
-		key: _plain_context(value, author) if key == "context" else _plain_doc(value, author)
+		key: _plain_context(value, author, mask) if key == "context" else _plain_doc(value, author, mask)
 		for key, value in values.items()
 	}
 
 
-def _plain_context(context, author):
+def _plain_context(context, author, mask):
 	context = context or {}
 	keys = context.keys() if author is None else ("payload", "event", "steps", "records", "branches", "run")
-	return frappe._dict({key: _plain_doc(context.get(key), author) for key in keys})
+	return frappe._dict({key: _plain_doc(context.get(key), author, mask) for key in keys})
 
 
-def _plain_doc(value, author):
+def _plain_doc(value, author, mask=True):
 	from frappe.model.document import Document
 	from frappe.utils.safe_exec import SafeDoc
 
 	if isinstance(value, dict):
-		return frappe._dict({key: _plain_doc(item, author) for key, item in value.items()})
+		return frappe._dict({key: _plain_doc(item, author, mask) for key, item in value.items()})
 	if isinstance(value, list | tuple):
-		return [_plain_doc(item, author) for item in value]
+		return [_plain_doc(item, author, mask) for item in value]
 	if not isinstance(value, Document):
 		return value
 	data = value.as_dict()
 	if author is not None:
 		read, unmasked = readable_permlevels(value.doctype, author)
+		unmasked = unmasked if mask else None
 		_keep_readable(data, value.meta, read, unmasked)
 		for table in value.meta.get_table_fields():
 			for row in data.get(table.fieldname) or []:
@@ -141,7 +143,7 @@ def _keep_readable(data, meta, read, unmasked):
 	for df in meta.fields:
 		if df.permlevel and df.permlevel not in read:
 			data.pop(df.fieldname, None)
-		elif df.get("mask") and df.permlevel not in unmasked:
+		elif unmasked is not None and df.get("mask") and df.permlevel not in unmasked:
 			data[df.fieldname] = mask_field_value(df, data.get(df.fieldname))
 
 

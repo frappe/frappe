@@ -16,7 +16,7 @@ from frappe.automation_engine.actions.base import (
 from frappe.automation_engine.dispatch import kick_drainer, queue_trigger
 from frappe.automation_engine.events import registered_events
 from frappe.automation_engine.queue import QUEUE
-from frappe.automation_engine.relationships import get_relationship_definitions
+from frappe.automation_engine.relationships import get_relationship_definitions, relationship_readable
 from frappe.automation_engine.runner import RUN, execute_automation, run_steps
 from frappe.utils import cint, now
 
@@ -51,7 +51,11 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 		"custom_events": registered_events(),
 		"trigger_events": registered_events(doctype) if doctype else [],
 		"fields": _doc_fields(doctype) if doctype else [],
-		"relationships": get_relationship_definitions(doctype),
+		"relationships": [
+			definition
+			for definition in get_relationship_definitions(doctype)
+			if trusted or relationship_readable(doctype, definition["name"], frappe.session.user)
+		],
 		"actions": [
 			a.as_dict()
 			for a in get_action_registry().values()
