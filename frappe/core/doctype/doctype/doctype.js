@@ -22,8 +22,6 @@ frappe.ui.form.on("DocType", {
 				frappe.throw(fields);
 			}
 		}
-
-		return frm.events.confirm_web_form_overwrite(frm);
 	},
 
 	after_save: function (frm) {
@@ -99,39 +97,11 @@ frappe.ui.form.on("DocType", {
 			? __("In Grid View")
 			: __("In List View");
 
-		if (!frm.is_dirty()) {
-			frm.saved_fields = JSON.parse(JSON.stringify(frm.doc.fields || []));
-		}
-
 		frm.cscript.autoname(frm);
 		frm.cscript.set_naming_rule_description(frm);
 		frm.trigger("setup_default_views");
 
 		render_form_builder(frm);
-	},
-
-	confirm_web_form_overwrite(frm) {
-		const managed = frm.doc.__onload?.web_form_managed_fields;
-		const changed = managed && get_fields_overwritten_by_web_form(frm, managed);
-		if (!changed?.length) return;
-
-		const web_form_link = frappe.utils.get_form_link("Web Form", managed.web_form, true);
-		const labels = changed.map((f) => frappe.utils.escape_html(f.label || f.fieldname));
-		return new Promise((resolve) => {
-			frappe.confirm(
-				__(
-					"Web Form {0} manages these fields: {1}. Saving the Web Form overwrites your changes to them.",
-					[web_form_link, labels.join(", ")]
-				),
-				resolve,
-				() => {
-					frappe.validated = false;
-					resolve();
-				},
-				__("Save Anyway"),
-				__("Cancel")
-			);
-		});
 	},
 
 	istable: (frm) => {
@@ -188,22 +158,6 @@ frappe.ui.form.on("DocField", {
 		frm.trigger("setup_default_views");
 	},
 });
-
-function by_fieldname(fields) {
-	return Object.fromEntries((fields || []).map((df) => [df.fieldname, df]));
-}
-
-function get_fields_overwritten_by_web_form(frm, { fields, properties }) {
-	const differs = (a, b) =>
-		!a || !b ? a !== b : properties.some((key) => (a[key] || null) !== (b[key] || null));
-
-	const current = by_fieldname(frm.doc.fields);
-	const saved = by_fieldname(frm.saved_fields);
-	return fields.filter((managed) => {
-		const df = current[managed.fieldname];
-		return differs(df, managed) && differs(df, saved[managed.fieldname]);
-	});
-}
 
 function render_form_builder(frm) {
 	if (frappe.form_builder && frappe.form_builder.doctype === frm.doc.name) {

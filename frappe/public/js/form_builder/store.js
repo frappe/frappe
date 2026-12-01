@@ -46,7 +46,7 @@ export const useStore = defineStore("form-builder-store", () => {
 				!previous.label &&
 				!frappe.model.layout_fields.includes(previous.fieldtype)
 			) {
-				previous.label = __(previous.fieldtype);
+				previous.label = previous.fieldtype;
 			}
 		}
 	);
