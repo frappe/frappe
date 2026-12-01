@@ -683,7 +683,6 @@ class DocType(Document):
 			return
 
 		check_app_file_write_allowed()
-		self.validate_name()
 		despaced_name = self.name.replace(" ", "")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
@@ -731,6 +730,8 @@ class DocType(Document):
 
 		self.check_developer_mode()
 		self.validate_name(new)
+		if not self.custom and not frappe.flags.in_patch:
+			check_app_file_write_allowed()
 
 		if merge:
 			frappe.throw(_("DocType can not be merged"))
@@ -770,7 +771,6 @@ class DocType(Document):
 
 	def rename_files_and_folders(self, old, new):
 		check_app_file_write_allowed()
-		self.validate_name(new)
 		# move files
 		new_path = get_doc_path(self.module, "doctype", new)
 		old_path = get_doc_path(self.module, "doctype", old)
@@ -788,7 +788,6 @@ class DocType(Document):
 
 	def rename_inside_controller(self, new, old, new_path):
 		check_app_file_write_allowed()
-		self.validate_name(new)
 		for fname in ("{}.js", "{}.py", "{}_list.js", "{}_calendar.js", "test_{}.py", "test_{}.js"):
 			fname = os.path.join(new_path, fname.format(frappe.scrub(new)))
 			if os.path.exists(fname):

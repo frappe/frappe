@@ -66,6 +66,7 @@ class WebTemplate(Document):
 	def on_trash(self):
 		if frappe.conf.developer_mode and self.standard:
 			# delete template html and json files
+			check_app_file_write_allowed()
 			rmtree(self.get_template_folder())
 
 	def export_to_files(self):

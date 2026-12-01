@@ -17,6 +17,7 @@ from frappe.desk.doctype.workspace.workspace import (
 )
 from frappe.desk.layers import resolve_layers
 from frappe.model.document import Document
+from frappe.modules.utils import check_app_file_write_allowed
 
 # Cached address of every `Dock` on the site (app, user and standard), so resolving one costs a
 # redis read instead of a query. Same approach as `Custom Sidebar`'s customized-keys cache, and it
@@ -494,6 +495,7 @@ def check_developer_mode() -> None:
 	developer-mode site rewrite an app's shipped dock or delete its folder. `Dock`'s own
 	permissions name `Workspace Manager`, the same role the site layer gates on.
 	"""
+	check_app_file_write_allowed()
 	if frappe.conf.developer_mode:
 		return
 

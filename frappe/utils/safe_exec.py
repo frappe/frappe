@@ -6,7 +6,7 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
-from functools import cache, lru_cache, wraps
+from functools import cache, lru_cache
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -190,7 +190,7 @@ def safe_exec_flags():
 
 
 class ScriptCallbacks:
-	"""Callbacks a script registers on commit or rollback run with the script flags set."""
+	"""Lets a script add commit and rollback callbacks, but not run or clear the queue."""
 
 	__slots__ = ("_manager",)
 
@@ -198,12 +198,7 @@ class ScriptCallbacks:
 		self._manager = manager
 
 	def add(self, func):
-		@wraps(func)
-		def run_as_script(*args, **kwargs):
-			with safe_exec_flags():
-				return func(*args, **kwargs)
-
-		self._manager.add(run_as_script)
+		self._manager.add(func)
 
 	__call__ = add
 
@@ -815,7 +810,8 @@ def safe_enqueue(function, **kwargs):
 def call_whitelisted_function(function, **kwargs):
 	"""Executes a whitelisted function or Server Script of type API"""
 
-	return call_with_form_dict(lambda: execute_cmd(function), kwargs)
+	with safe_exec_flags():
+		return call_with_form_dict(lambda: execute_cmd(function), kwargs)
 
 
 def run_script(script, **kwargs):

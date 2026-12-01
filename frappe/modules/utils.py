@@ -90,6 +90,8 @@ def export_customizations(
 	if not frappe.conf.developer_mode:
 		frappe.throw(_("Only allowed to export customizations in developer mode"))
 
+	check_app_file_write_allowed()
+
 	custom = {
 		"custom_fields": frappe.get_all(
 			"Custom Field",
@@ -383,13 +385,16 @@ def get_app_publisher(module: str) -> str:
 
 
 def in_user_script() -> bool:
-	return bool(frappe.flags.in_safe_exec or frappe.flags.in_safe_eval or frappe.flags.in_render_safe_exec)
+	flags = getattr(frappe.local, "flags", None)
+	return bool(flags and (flags.in_safe_exec or flags.in_safe_eval or flags.in_render_safe_exec))
 
 
 def check_app_file_write_allowed() -> None:
 	"""Refuse writes to app files while user scripts run, as scripts must not change app code."""
 	if in_user_script():
-		frappe.throw(_("App files cannot be written from a script"), frappe.PermissionError)
+		frappe.throw(
+			_("App files cannot be written from a script"), frappe.PermissionError, title=_("Not Allowed")
+		)
 
 
 def make_boilerplate(template: str, doc: "Document" | "frappe._dict", opts: dict | "frappe._dict" = None):

@@ -631,6 +631,9 @@ def delete_controllers(doctype, module):
 	"""
 	Delete controller code in the doctype folder
 	"""
+	from frappe.modules.utils import check_app_file_write_allowed
+
+	check_app_file_write_allowed()
 	module_path = get_module_path(module)
 	dir_path = os.path.join(module_path, "doctype", frappe.scrub(doctype))
 

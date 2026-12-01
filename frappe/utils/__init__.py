@@ -1213,6 +1213,17 @@ def is_git_url(url: str) -> bool:
 	return bool(re.match(pattern, url))
 
 
+def _run_with_script_flags(func: Callable) -> Callable:
+	from frappe.utils.safe_exec import safe_exec_flags
+
+	@functools.wraps(func)
+	def wrapper(*args, **kwargs):
+		with safe_exec_flags():
+			return func(*args, **kwargs)
+
+	return wrapper
+
+
 class CallbackManager:
 	"""Manage callbacks.
 
@@ -1239,7 +1250,13 @@ class CallbackManager:
 		self._functions = deque()
 
 	def add(self, func: Callable) -> None:
-		"""Add a function to queue, functions are executed in order of addition."""
+		"""Add a function to queue, functions are executed in order of addition.
+
+		A function added while a user script runs also runs with the script flags set."""
+		from frappe.modules.utils import in_user_script
+
+		if in_user_script():
+			func = _run_with_script_flags(func)
 		self._functions.append(func)
 
 	def __call__(self, func: Callable) -> None:

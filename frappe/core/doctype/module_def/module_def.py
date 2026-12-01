@@ -111,6 +111,7 @@ class ModuleDef(Document):
 
 	def create_modules_folder(self):
 		"""Creates a folder `[app]/[module]` and adds `__init__.py`"""
+		check_app_file_write_allowed()
 		module_path = frappe.get_app_path(self.app_name, self.name)
 		if not os.path.exists(module_path):
 			os.mkdir(module_path)
@@ -119,6 +120,7 @@ class ModuleDef(Document):
 
 	def add_to_modules_txt(self):
 		"""Adds to `[app]/modules.txt`"""
+		check_app_file_write_allowed()
 		modules = None
 		if not frappe.local.module_app.get(frappe.scrub(self.name)):
 			with open(frappe.get_app_path(self.app_name, "modules.txt")) as f:

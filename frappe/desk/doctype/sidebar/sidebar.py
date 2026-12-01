@@ -48,6 +48,7 @@ from frappe.desk.doctype.sidebar_item.sidebar_item import (
 from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.utils.modules import get_code_only_module_heirs, get_module_placement
 
 # The fields copied unchanged from a source item row into a `Sidebar Item`.
@@ -721,6 +722,7 @@ def check_developer_mode() -> None:
 	`standard` means there is a file inside an app, and only a developer's site writes files
 	into apps.
 	"""
+	check_app_file_write_allowed()
 	if frappe.conf.developer_mode:
 		return
 

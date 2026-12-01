@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 from frappe.modules import scrub
 from frappe.modules.export_file import strip_default_fields
+from frappe.modules.utils import check_app_file_write_allowed
 from frappe.studio.sync_json import cache_synced_file_hash
 from frappe.studio.utils import validate_installed_app
 
@@ -14,6 +15,7 @@ SYNC_FLAGS = ("in_import", "in_migrate", "in_install", "in_uninstall", "in_patch
 
 
 def write_document_file(doc, folder=None, exclude_fields=None, filename=None):
+	check_app_file_write_allowed()
 	doc_export = doc.as_dict(no_nulls=True)
 	doc.run_method("before_export", doc_export)
 	doc_export = strip_default_fields(doc, doc_export)
@@ -42,6 +44,7 @@ def write_code_file(doc, folder, code_field, extension, filename=None):
 
 	`filename` overrides the stem (without extension) so the code file can match its sibling
 	JSON's name (e.g. a page's <scrub(page_title)>.js beside <scrub(page_title)>.json)."""
+	check_app_file_write_allowed()
 	fname = filename or scrub(doc.name)
 	path = os.path.join(folder, f"{fname}.{extension}")
 	if Path(path).resolve().is_relative_to(Path(frappe.get_site_path()).resolve()):
@@ -53,11 +56,13 @@ def write_code_file(doc, folder, code_field, extension, filename=None):
 
 
 def delete_folder(path=None):
+	check_app_file_write_allowed()
 	if path and os.path.exists(path):
 		shutil.rmtree(path, ignore_errors=True)
 
 
 def delete_file(path, *joins):
+	check_app_file_write_allowed()
 	if not path:
 		return
 	path = os.path.join(path, *joins)

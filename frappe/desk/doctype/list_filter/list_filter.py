@@ -149,6 +149,7 @@ class ListFilter(Document):
 			)
 
 		# Otherwise the next migrate brings the layout back.
+		check_app_file_write_allowed()
 		path = self.get_export_path()
 		if os.path.exists(path):
 			os.remove(path)

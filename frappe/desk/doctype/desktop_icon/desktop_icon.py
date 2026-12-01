@@ -88,6 +88,7 @@ class DesktopIcon(Document):
 			self.standard and self.app and not frappe.flags.in_import and frappe.conf.developer_mode
 		)
 		if allow_export:
+			check_app_file_write_allowed()
 			folder_path = create_directory_on_app_path("desktop_icon", self.app)
 			file_path = os.path.join(folder_path, f"{frappe.scrub(self.label)}.json")
 			doc_export = self.as_dict(no_nulls=True, no_private_properties=True)
@@ -118,6 +119,7 @@ class DesktopIcon(Document):
 
 
 def delete_desktop_icon_file(app, label):
+	check_app_file_write_allowed()
 	folder_path = create_directory_on_app_path("desktop_icon", app)
 	file_path = os.path.join(folder_path, f"{frappe.scrub(label)}.json")
 	if os.path.exists(file_path):
