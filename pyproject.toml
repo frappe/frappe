@@ -91,13 +91,7 @@ dependencies = [
     "tzdata~=2026.5",
     "xlrd~=2.0.2",
     "zxcvbn~=4.5.0",
-<<<<<<< HEAD
     "markdownify~=1.2.2",
-    # studio
-    "litellm==1.103.2",
-=======
-    "markdownify~=1.2.3",
->>>>>>> c03fb05 (fix(studio): delete saved Studio Settings values on migrate)
     # flow
     "litellm==1.103.2",
     "frappe-flow==0.1.28",

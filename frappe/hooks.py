@@ -162,25 +162,7 @@ permission_query_conditions = {
 	"Document Follow": "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions",
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_permission_query_conditions",
 	"Dock": "frappe.desk.doctype.dock.dock.get_permission_query_conditions",
-<<<<<<< HEAD
 	"Workspace": "frappe.desk.doctype.workspace.workspace.get_permission_query_conditions",
-	"Studio AI Session": "frappe.studio.permissions.session_query_conditions",
-	"Studio AI Message": "frappe.studio.permissions.message_query_conditions",
-=======
-	"DocType": "frappe.app_state.get_module_permission_query_conditions",
-	"Page": "frappe.app_state.get_module_permission_query_conditions",
-	"Workspace": [
-		"frappe.app_state.get_module_permission_query_conditions",
-		"frappe.desk.doctype.workspace.workspace.get_permission_query_conditions",
-	],
-	"Workspace Sidebar": "frappe.app_state.get_module_permission_query_conditions",
-	"Print Format": "frappe.app_state.get_module_permission_query_conditions",
-	"Notification": "frappe.app_state.get_module_permission_query_conditions",
-	"Web Form": "frappe.app_state.get_module_permission_query_conditions",
-	"Client Script": "frappe.app_state.get_module_permission_query_conditions",
-	"Server Script": "frappe.app_state.get_module_permission_query_conditions",
-	"Desktop Icon": "frappe.app_state.get_app_permission_query_conditions",
->>>>>>> 89e4589 (refactor(studio): remove the old in-editor AI agent)
 	"Flow Session": "frappe.flow.permissions.session_query_conditions",
 	"Flow Run": "frappe.flow.permissions.session_query_conditions",
 	"Flow Agent Memory": "frappe.flow.permissions.memory_query_conditions",
