@@ -2,6 +2,7 @@
 // folding (version summaries + assignment netting) the `activities` computed runs
 // over the fetched feed. No resource/socket imports so the logic stays unit-testable
 // in isolation.
+import { translate } from "../../utils/translate";
 import type {
   Activity,
   LogActivity,
@@ -103,6 +104,12 @@ function tagNames(run: TagLogActivity[], action: "added" | "removed") {
   return [...new Set(names)];
 }
 
+// Whole strings so translators see each one; looked up per call, after translations load.
+const VERBS = {
+  added: ["added tag", "added tags"],
+  removed: ["removed tag", "removed tags"],
+};
+
 // "added tags A, B & removed tag C" as phrases; the first row's action leads
 export function tagPhrases({
   action,
@@ -123,7 +130,7 @@ export function tagPhrases({
     .map((a) => ({
       action: a,
       names: names[a],
-      verb: `${a} ${names[a].length > 1 ? "tags" : "tag"}`,
+      verb: translate(VERBS[a][names[a].length > 1 ? 1 : 0]),
     }));
 }
 
