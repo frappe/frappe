@@ -270,7 +270,7 @@ doc_events = {
 		],
 		"after_rename": [
 			"frappe.desk.notifications.clear_doctype_notifications",
-			"frappe.printing.doctype.stored_print.stored_print.delete_on_rename",
+			"frappe.printing.doctype.stored_print.stored_print.end_on_rename",
 		],
 		"on_cancel": [
 			"frappe.desk.notifications.clear_doctype_notifications",
