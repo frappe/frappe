@@ -269,7 +269,7 @@ input[type="button"] {
 	border-radius: var(--radius-full);
 }
 
-@each $name in secondary, warning, danger, light, dark {
+@each $name in light {
 	.badge-#{$name} {
 		color: desk-color-text($name);
 		background-color: map-get($desk-colors, $name);
