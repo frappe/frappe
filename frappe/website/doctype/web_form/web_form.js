@@ -918,7 +918,7 @@ function cannot_edit_created_doctype(frm) {
 function show_created_doctype_deleted(frm) {
 	const can_recreate = frappe.model.can_create("DocType");
 	const can_delete = frappe.model.can_delete("Web Form");
-	const doctype = frappe.utils.escape_html(frm.doc.doc_type).bold();
+	const doctype = frappe.utils.bold(frm.doc.doc_type);
 	const dialog = new frappe.ui.Dialog({
 		title: __("DocType Deleted"),
 		primary_action_label: can_recreate ? __("Recreate DocType") : null,
@@ -926,7 +926,7 @@ function show_created_doctype_deleted(frm) {
 			? () =>
 					frm.call("recreate_doctype").then(() => {
 						dialog.hide();
-						frm.reload_doc();
+						frm.reload_doc().then(() => get_builder_tab(frm)?.set_active());
 					})
 			: null,
 		secondary_action_label: can_delete ? __("Delete Web Form") : null,
