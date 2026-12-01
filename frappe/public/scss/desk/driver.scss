@@ -48,6 +48,7 @@ div#driver-popover-item {
 
 		button.driver-close-btn {
 			@extend .btn-link;
+			@extend .text-muted;
 			@extend .px-0;
 		}
 
