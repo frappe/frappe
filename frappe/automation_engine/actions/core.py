@@ -50,7 +50,6 @@ def _as_list(value) -> list:
 
 class SetFieldValue(AutomationAction):
 	action_type = "SetFieldValue"
-	required_permission = "write"
 	label = "Set Field Value"
 	description = "Set value of document fields."
 	params_schema: ClassVar[list] = [
@@ -145,7 +144,6 @@ class CreateDocument(AutomationAction):
 
 class IncrementFieldValue(AutomationAction):
 	action_type = "IncrementFieldValue"
-	required_permission = "write"
 	label = "Increment Field Value"
 	description = "Add a number to a field on the target document."
 	params_schema: ClassVar[list] = [
@@ -225,6 +223,7 @@ def _assignees(doc) -> list:
 
 class SendNotification(AutomationAction):
 	action_type = "SendNotification"
+	required_permission = "read"
 	label = "Send Notification"
 	description = "Send an email or system notification."
 	params_schema: ClassVar[list] = [
@@ -308,6 +307,7 @@ class SendNotification(AutomationAction):
 
 class AssignToUser(AutomationAction):
 	action_type = "AssignToUser"
+	required_permission = "read"
 	label = "Assign to User"
 	description = "Assign the document to user(s)."
 	params_schema: ClassVar[list] = [
