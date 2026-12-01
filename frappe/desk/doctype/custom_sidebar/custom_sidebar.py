@@ -57,6 +57,7 @@ class CustomSidebar(Document):
 
 	def validate(self):
 		check_layer_keeps_its_owner(self)
+		self.check_site_layer_stays()
 		self.validate_target()
 		self.validate_unique()
 		self.validate_item_routes()
@@ -64,6 +65,30 @@ class CustomSidebar(Document):
 		self.anchor_the_items()
 		self.validate_one_row_per_item()
 		self.validate_added_item_types()
+
+	def check_site_layer_stays(self):
+		"""Refuse moving a site layer to another sidebar, module or user unless the caller may edit
+		the sidebar it is on.
+
+		`has_permission` reads the sidebar off the layer being saved, so an editor of one sidebar
+		could otherwise point another sidebar's layer at theirs and save it. A save that skips
+		permissions is the system's own, such as a sidebar taking over its module's layer
+		(`SidebarAddress.writable_layer`).
+		"""
+		before = self.get_doc_before_save()
+		if self.flags.ignore_permissions or not before or before.user:
+			return
+
+		stored, submitted = site_address(before), site_address(self)
+		same = (stored.shell, stored.sidebar or None) == (submitted.shell, submitted.sidebar or None)
+		# A move to a user counts too: that layer could then be moved and handed back to the site.
+		if (self.user or not same) and not stored.is_site_editor():
+			frappe.throw(
+				_("You need the {0} role to move this sidebar's layer for everyone.").format(
+					" / ".join(_(role) for role in stored.editor_roles)
+				),
+				frappe.PermissionError,
+			)
 
 	def validate_target(self):
 		"""Check what the layer arranges in the model rather than in the endpoints, since
@@ -1178,9 +1203,14 @@ def has_permission(doc, ptype="read", user=None, debug=False):
 	if not doc.user:
 		# The site layer, by the same rule as the endpoints: the sidebar's editor roles, which
 		# are Workspace Manager unless its app names others.
-		return SidebarAddress(doc.sidebar or doc.module, doc.module, doc.sidebar).is_site_editor(user)
+		return site_address(doc).is_site_editor(user)
 
 	return user == "Administrator" or is_workspace_manager(user) or doc.user == user
+
+
+def site_address(layer) -> SidebarAddress:
+	"""The sidebar a layer arranges, as far as who edits its site layer goes."""
+	return SidebarAddress(layer.sidebar or layer.module, layer.module, layer.sidebar)
 
 
 def get_permission_query_conditions(user=None):
