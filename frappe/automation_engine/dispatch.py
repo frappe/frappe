@@ -6,8 +6,10 @@ from frappe.automation_engine import settings
 from frappe.automation_engine.actions.base import (
 	author_can_read,
 	evaluate_condition,
+	field_readable,
 	is_trusted_flow,
 	plain_values,
+	untrusted_author,
 )
 from frappe.automation_engine.conditions import evaluate_filter_tree
 from frappe.automation_engine.queue import DRAIN_QUEUE, QUEUE, WAITING_STATES, queue_status
@@ -88,9 +90,10 @@ def matches_rule(rule, doc) -> bool:
 			return False
 		if rule.trigger_type == "Field Value Changed" and not _field_changed(rule, doc):
 			return False
-		filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule)["doc"]
-		if rule.filters and not evaluate_filter_tree(filter_doc, frappe.parse_json(rule.filters)):
-			return False
+		if rule.filters:
+			filter_doc = doc if is_trusted_flow(rule) else plain_values({"doc": doc}, rule)["doc"]
+			if not evaluate_filter_tree(filter_doc, frappe.parse_json(rule.filters)):
+				return False
 		return not rule.condition or evaluate_condition(rule, rule.condition, {"doc": doc})
 	except Exception:
 		frappe.log_error(
@@ -101,6 +104,10 @@ def matches_rule(rule, doc) -> bool:
 
 
 def _field_changed(rule, doc) -> bool:
+	if not is_trusted_flow(rule) and not field_readable(
+		doc.doctype, rule.trigger_field, untrusted_author(rule)
+	):
+		return False
 	before = doc.get_doc_before_save()
 	if not before:
 		return False

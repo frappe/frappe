@@ -47,12 +47,6 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		self.assertNotIn("SetFieldValue", actions)
 		self.assertNotIn("RunScript", actions)
 
-	def test_permitted_doctypes_follow_role_permissions(self):
-		readable = api.get_permitted_doctypes("read", "Email Account")
-		self.assertIn("Email Account", readable)
-		self.assertNotIn("Email Account", api.get_permitted_doctypes("create", "Email Account"))
-		self.assertNotIn("Server Script", api.get_permitted_doctypes("read", "Server Script"))
-
 	def test_builder_validation_reports_steps_the_author_cannot_do(self):
 		result = api.validate_action_params(
 			"SetFieldValue", "Email Account", json.dumps({"field": "email_id", "value": "x"})
@@ -142,6 +136,3 @@ class TestSystemManagerAuthor(IntegrationTestCase):
 		actions = [a["action_type"] for a in api.get_automation_capabilities("Email Account")["actions"]]
 		self.assertIn("SetFieldValue", actions)
 		self.assertIn("RunScript", actions)
-
-	def test_permitted_doctypes_list_every_doctype(self):
-		self.assertIn("Server Script", api.get_permitted_doctypes("create", "Server Script"))

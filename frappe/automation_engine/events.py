@@ -171,7 +171,7 @@ def _queue_event_flows(event, doc, payload) -> int:
 		target = subject_doc if subject_doc and rule.document_type == subject_doc.doctype else doc
 		if rule.document_type and (not target or target.doctype != rule.document_type):
 			continue
-		if not is_trusted_flow(rule) and not _author_reads_event(rule, subject_doc, target):
+		if not is_trusted_flow(rule) and not _author_reads_event(rule, subject_doc, doc):
 			continue
 		if target and not matches_rule(rule, target):
 			continue

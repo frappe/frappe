@@ -242,3 +242,23 @@ class TestUntrustedFlowsSeeOnlyWhatTheAuthorCanRead(IntegrationTestCase):
 		frappe.clear_document_cache("Automation Flow", flow)
 		emit(REPLY_EVENT, doc=self.hidden, correlation_key=todo.name, payload={"secret": 1})
 		self.assertEqual(frappe.db.get_value(SUBSCRIPTION, {"event_name": REPLY_EVENT}, "status"), "Waiting")
+
+	def test_field_change_on_a_field_the_author_cannot_read_does_not_match(self):
+		user = frappe.get_doc("User", self.author)
+		user._doc_before_save = frappe.copy_doc(user)
+		user.reset_password_key = "changed"
+		rule = frappe._dict(
+			name="AUTO-TEST",
+			owner=self.author,
+			modified_by=self.author,
+			trigger_type="Field Value Changed",
+			trigger_field="reset_password_key",
+		)
+		self.assertTrue(frappe.has_permission("User", "read", doc=user, user=self.author))
+		self.assertFalse(matches_rule(rule, user))
+
+	def test_event_flow_is_not_queued_when_the_emitted_record_is_unreadable(self):
+		todo = self.author_todo()
+		flow = self.untrusted(make_automation(NOOP, trigger_type="Custom Event", custom_event=SUBJECT_EVENT))
+		emit(SUBJECT_EVENT, doc=self.hidden, payload={"ref_doctype": "ToDo", "ref_name": todo.name})
+		self.assertFalse(frappe.db.exists(QUEUE, {"automation": flow.name}))

@@ -91,20 +91,13 @@ def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
 	return meta.get_permlevel_access("read", user=user), meta.get_permlevel_access("mask", user=user)
 
 
-def field_readable(doctype: str, fieldname: str, user: str, child_doctype: str | None = None) -> bool:
-	"""Whether `user` may read `fieldname` unmasked; a child doctype's field also needs its table."""
+def field_readable(doctype: str, fieldname: str, user: str) -> bool:
+	"""Whether `user` may read `fieldname` of `doctype` unmasked."""
 	read, unmasked = readable_permlevels(doctype, user)
-
-	def visible(df):
-		return (not df.permlevel or df.permlevel in read) and (not df.get("mask") or df.permlevel in unmasked)
-
-	meta = frappe.get_meta(doctype)
-	if child_doctype and child_doctype != doctype:
-		if not any(visible(df) for df in meta.get_table_fields() if df.options == child_doctype):
-			return False
-		meta = frappe.get_meta(child_doctype)
-	df = meta.get_field(fieldname)
-	return not df or visible(df)
+	df = frappe.get_meta(doctype).get_field(fieldname)
+	return not df or (
+		(not df.permlevel or df.permlevel in read) and (not df.get("mask") or df.permlevel in unmasked)
+	)
 
 
 def plain_values(values: dict, rule) -> dict:

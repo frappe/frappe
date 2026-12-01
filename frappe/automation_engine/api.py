@@ -61,20 +61,6 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 
 
 @frappe.whitelist()
-def get_permitted_doctypes(ptype: str = "read", search_text: str | None = None) -> list[str]:
-	"""Non-child DocTypes the user's roles grant `ptype` on, for a builder's DocType pickers."""
-	from frappe.permissions import get_valid_perms
-
-	_check_config_permission()
-	filters = [["istable", "=", 0]]
-	if search_text:
-		filters.append(["name", "like", f"%{search_text}%"])
-	if not is_trusted_author():
-		filters.append(["name", "in", list({p.parent for p in get_valid_perms() if p.get(ptype)})])
-	return frappe.get_all("DocType", filters=filters, pluck="name", order_by="name", limit=20)
-
-
-@frappe.whitelist()
 def validate_action_params(
 	action_type: str, doctype: str | None, params: str, trigger_type: str | None = None
 ) -> dict:
