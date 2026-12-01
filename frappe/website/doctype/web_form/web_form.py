@@ -438,7 +438,6 @@ def get_context(context):
 			"No {0} found",
 			"No comments yet.",
 			"No Images",
-			"No more items to display",
 			("No", "Dismiss confirmation dialog"),
 			"Not Saved",
 			"Optimize",
