@@ -1723,10 +1723,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				_value = _value * out_of_ratings;
 			}
 
-			const title_value =
-				typeof value_display === "string" && !strip_html_required
-					? _value
-					: frappe.utils.escape_html(_value);
+			const title_value = strip_html_required
+				? frappe.utils.escape_html(frappe.utils.html2text(cstr(value_display)))
+				: typeof value_display === "string"
+				? _value
+				: frappe.utils.escape_html(_value);
 
 			let masked_fields = frappe.get_meta(this.doctype).masked_fields || [];
 			let is_masked = masked_fields.includes(df.fieldname);
