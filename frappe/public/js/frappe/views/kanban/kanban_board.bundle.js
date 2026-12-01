@@ -1333,6 +1333,7 @@ if (frappe.views.KanbanView) {
 								(indicators) =>
 									indicators.map((color) => ({
 										label: __(color),
+										css_class: `indicator ${frappe.scrub(color, "-")}`,
 										onclick: () => store.set_indicator({ column, color }),
 									}))
 							),
