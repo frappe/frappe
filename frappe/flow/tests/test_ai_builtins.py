@@ -5,8 +5,9 @@ import json
 from unittest.mock import Mock, patch
 
 import frappe
-from frappe.api import discovery
+from frappe.api import discovery, v2
 from frappe.core.doctype.rq_worker.rq_worker import RQWorker
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.flow import ToolContext
 from frappe.flow.tools.builtins import (
@@ -31,7 +32,7 @@ from frappe.flow.utils.safe_exec import NeedsApproval
 from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
-from frappe.utils import get_user_by_email
+from frappe.utils import get_user_by_email, set_request
 
 CTX = ToolContext(session_id="test", agent="Test Agent", user="Administrator")
 MODULE = "frappe.flow.tests.test_ai_builtins"
@@ -75,6 +76,11 @@ def read_only_not_whitelisted() -> str:
 @whitelist_for_tests(methods=["GET"])
 def get_only() -> str:
 	return "get"
+
+
+@whitelist_for_tests()
+def echo_record(self) -> ToDo:
+	return self
 
 
 @whitelist_for_tests()
@@ -349,6 +355,16 @@ class TestReadRecords(IntegrationTestCase):
 			result = read_records(doctype="RQ Worker", limit=2, ctx=CTX)
 
 		self.assertEqual(result, {"total": 7, "records": workers[:2]})
+
+	def test_fields_from_code_may_be_one_string(self):
+		frappe.get_doc({"doctype": "ToDo", "description": "flow string fields"}).insert()
+		found = read_records.func(
+			doctype="ToDo",
+			filters={"description": "flow string fields"},
+			fields="description, status",
+			ctx=CTX,
+		)
+		self.assertEqual(found["records"], [{"description": "flow string fields", "status": "Open"}])
 
 	def test_reads_a_single_when_it_matches_the_filters(self):
 		# CI's site skips the setup wizard, which sets the time zone
@@ -778,6 +794,15 @@ class TestReadOnlyCalls(IntegrationTestCase):
 			with self.subTest(read_only=raw):
 				self.assertTrue(execute.requires_confirmation({"code": "", "read_only": raw}))
 
+	def test_a_get_only_function_runs_with_or_without_a_request(self):
+		path = f"{MODULE}.get_only"
+		self.assertEqual(call_api(method=path, ctx=self.ctx)["result"], "get")
+		set_request(method="POST")
+		self.addCleanup(delattr, frappe.local, "request")
+		self.assertEqual(call_api(method=path, ctx=self.ctx)["result"], "get")
+		with self.assertRaises(frappe.PermissionError):
+			v2.handle_rpc_call(path)
+
 	def test_a_read_function_runs_once_and_the_database_refuses_its_writes(self):
 		result = self.run_function("read_only_whoami")
 		self.assertEqual(result["result"], [self.user, "System Manager"])
@@ -950,6 +975,34 @@ class TestWriteTools(IntegrationTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(PermissionError):
 			create(doctype="User", records=[{"email": "x@example.com"}], ctx=CTX)
+
+	def test_a_given_name_is_kept_only_where_the_doctype_asks_for_one(self):
+		frappe.set_user(_user("flow-name-probe@example.com"))
+		records = [{"name": "flow-named-todo", "description": "named", "as_dict": 1, "parentfield": "x"}]
+		[todo] = create(doctype="ToDo", records=records, ctx=CTX)["created"]
+		self.assertNotEqual(todo, "flow-named-todo")
+		frappe.set_user("Administrator")
+		self.assertEqual(
+			create(doctype="UTM Source", records=[{"name": "flow-named-source"}], ctx=CTX)["created"],
+			["flow-named-source"],
+		)
+
+	def test_a_delete_leaves_the_reply_as_it_was(self):
+		delete(doctype="ToDo", names=[self.todo.name], ctx=CTX)
+		self.assertNotIn("http_status_code", frappe.local.response)
+
+	def test_a_method_result_hides_the_fields_the_user_cannot_read(self):
+		make_property_setter("ToDo", "priority", "permlevel", 1, "Int")
+		self.addCleanup(frappe.clear_cache, doctype="ToDo")
+		user = _user("flow-mask-probe@example.com")
+		frappe.set_user(user)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "masked", "allocated_to": user}).insert()
+		frappe.db.set_value("ToDo", todo.name, "priority", "High")
+		with patch.object(ToDo, "echo_record", echo_record, create=True):
+			result = run_action(doctype="ToDo", names=[todo.name], action="echo_record", ctx=CTX)
+		[row] = result["results"]
+		self.assertEqual(row["result"].description, "masked")
+		self.assertIsNone(row["result"].get("priority"))
 
 	def test_a_lost_savepoint_is_reported(self):
 		def end_savepoint_then_fail(doc, *args, **kwargs):
