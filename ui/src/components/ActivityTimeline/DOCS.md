@@ -377,16 +377,16 @@ already-translated data** (what kind of change it is + the words), and the **fro
 owns all cross-row merging, before→after layout, and truncation**, because merging is a
 cross-row decision that must recompute on every reload.
 
-**Version folding** — consecutive same-author `version` rows ≤15 min apart collapse into
+**Version folding** — consecutive same-author `version` rows ≤10 min apart collapse into
 one summary (`VersionItem` renders it as an "N changes over M minutes" session group).
-One sentence: _consecutive changes by the same author within 15 minutes fold into one
+One sentence: _consecutive changes by the same author within 10 minutes fold into one
 row._
 
 - **Same field across saves** → net `first.from → last.to`; every hop is kept in `history`
   (revealed by a chevron). **No-op churn** (`H→B→H`) stays visible — the chevron shows
   the round trip.
 - **Any visible row in between** (a comment, a call) **splits the fold**, as does a
-  **>15 min gap** — the feed never reorders against other rows. Rows the consumer
+  **>10 min gap** — the feed never reorders against other rows. Rows the consumer
   filters out before rendering can't split anything.
 - Row **identity keys off the first row** (stable as the run grows, so Vue keeps its
   expanded state); the timestamp comes from the last.
@@ -396,7 +396,7 @@ assignee (+1 assigned, −1 removed): anyone who nets to zero (assigned then una
 within the run) is **dropped**, and named survivors **merge into one comma-joined row per
 direction** (assigned / removed).
 
-**Tag folding** — consecutive `tag_log` rows by the same author, ≤15 min apart, fold into
+**Tag folding** — consecutive `tag_log` rows by the same author, ≤10 min apart, fold into
 one row whose `data.added` / `data.removed` list the tag names ("added tags Urgent, VIP &
 removed tag Billing"). A different author or any row in between splits the run. Override
 the row with `#item-tag_log`; it receives the folded row.

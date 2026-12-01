@@ -35,10 +35,10 @@ export function timeValue(ts?: string): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-// Split a run when consecutive rows are >15m apart, so unrelated edit sessions
+// Split a run when consecutive rows are >10m apart, so unrelated edit sessions
 // don't fold together. (A single save writes all its fields at one timestamp, so
 // this only ever splits between distinct saves — never within one.)
-const VERSION_FOLD_MAX_GAP_MS = 15 * 60 * 1000;
+const VERSION_FOLD_MAX_GAP_MS = 10 * 60 * 1000;
 
 // True when `next` is close enough to `prev` (within the version-fold gap) to stay
 // in the same run; a missing timestamp never splits.
@@ -58,7 +58,7 @@ export function groupActivities(activities: Activity[]): Activity[] {
   return _activities;
 }
 
-// Fold consecutive same-author tag rows ≤15m apart into one row with the net `added` /
+// Fold consecutive same-author tag rows ≤10m apart into one row with the net `added` /
 // `removed` name lists (a tag removed then added back is in neither); a run that nets to
 // nothing shows no row. The key stays the first row's so Vue reuses the item.
 export function groupTagActivities(activities: Activity[]): Activity[] {
@@ -134,7 +134,7 @@ export function tagPhrases({
     }));
 }
 
-// Fold consecutive same-author version rows ≤15m apart; any other row splits the run.
+// Fold consecutive same-author version rows ≤10m apart; any other row splits the run.
 export function groupVersionActivities(activities: Activity[]): Activity[] {
   const out: Activity[] = [];
   let run: VersionActivity[] = [];

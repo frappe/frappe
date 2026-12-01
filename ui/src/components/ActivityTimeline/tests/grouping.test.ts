@@ -52,10 +52,10 @@ describe("groupVersionActivities", () => {
     expect(out.map((a) => a.type)).toEqual(["version", "comment", "version"]);
   });
 
-  it("splits on a >15m gap between saves", () => {
+  it("splits on a >10m gap between saves", () => {
     const out = groupActivities([
       version("v1", 0, "A", "B"),
-      version("v2", 20, "B", "C"),
+      version("v2", 12, "B", "C"),
     ]);
     expect(out).toHaveLength(2);
   });
