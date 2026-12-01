@@ -534,8 +534,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.page.hide_sidebar || !frappe.boot.desk_settings.form_sidebar) {
 			return;
 		}
+		const in_sheet = frappe.utils.is_xs() || frappe.utils.is_sm();
 		this.page.add_menu_item(
-			__("Toggle Sidebar"),
+			in_sheet ? __("Details") : __("Toggle Sidebar"),
 			() => {
 				this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
 			},
@@ -1072,37 +1073,93 @@ frappe.ui.form.Toolbar = class Toolbar {
 
 	setup_sidebar_toggle(sidebar_wrapper) {
 		if (frappe.utils.is_xs() || frappe.utils.is_sm()) {
-			this.setup_overlay_sidebar(sidebar_wrapper);
+			this.open_sidebar_sheet();
 		} else {
 			sidebar_wrapper.toggle();
 		}
 		$(document.body).trigger("toggleSidebar");
 	}
 
-	setup_overlay_sidebar(sidebar_wrapper) {
-		sidebar_wrapper.find(".close-sidebar").remove();
-		sidebar_wrapper.css("display", "");
-		let overlay_sidebar = sidebar_wrapper.find(".overlay-sidebar").addClass("opened");
-		$('<div class="close-sidebar">').hide().appendTo(sidebar_wrapper).fadeIn();
-		let scroll_container = $("html").css("overflow-y", "hidden");
-		const close_on_wide = () => {
-			if (!window.matchMedia("(max-width: 992px)").matches) this.close_sidebar();
-		};
-
-		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
-		$(window).on("resize", close_on_wide);
-
-		this.close_sidebar = () => {
-			$(window).off("resize", close_on_wide);
-			scroll_container.css("overflow-y", "");
-			sidebar_wrapper.find("div.close-sidebar").fadeOut(() => {
-				overlay_sidebar
-					.removeClass("opened")
-					.find(".dropdown-toggle")
-					.removeClass("text-muted");
+	open_sidebar_sheet() {
+		frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]).then(() => {
+			const sidebar = this.frm.sidebar.sidebar;
+			const home = sidebar.parent();
+			const close_on_wide = () => {
+				if (!window.matchMedia("(max-width: 992px)").matches) sheet.close();
+			};
+			const title = frappe.utils.html2text(this.frm.get_title());
+			const sheet = new frappe.ui.BottomSheet({
+				title: __(title),
+				subtitle: title !== this.frm.doc.name ? this.frm.doc.name : "",
+				header: () => this.sidebar_sheet_actions(),
+				content: sidebar.removeClass("hidden-xs hidden-sm").get(0),
+				snap_points: ["half", "full"],
+				show_close: true,
+				on_close: () => {
+					$(window).off("resize", close_on_wide);
+					$(document).off("frappe.ui.Dialog:shown.sidebar_sheet");
+					this.page.sidebar_sheet = null;
+					// moved back once the sheet is gone: now, it would slide out empty
+					setTimeout(() => {
+						if (this.page.sidebar_sheet) return;
+						sidebar.addClass("hidden-xs hidden-sm").appendTo(home);
+					}, 250);
+				},
 			});
+			// a dialog opened from the sidebar goes over the page, not over the sheet
+			$(document).on(
+				"frappe.ui.Dialog:shown.sidebar_sheet",
+				() => sheet.steps.length < 2 && sheet.close()
+			);
+			$(window).on("resize", close_on_wide);
+			this.page.sidebar_sheet = sheet;
+			sheet.open();
+		});
+	}
+
+	sidebar_sheet_actions() {
+		const sidebar = this.frm.sidebar;
+		const action = (label, icon, onclick) =>
+			frappe.ui.button({ label, icon, size: "md", onclick });
+		const actions = $('<div class="sidebar-sheet-actions"></div>');
+
+		if (frappe.model.can_print_doc(this.frm)) {
+			actions.append(action(__("Print"), "printer", () => this.frm.print_doc()));
+			if (this.frm.get_perm(0, "write")) {
+				actions.append(action(__("Attach PDF"), "file-plus", () => this.attach_pdf()));
+			}
+		}
+
+		const like = action("", "heart", () => {
+			frappe.ui.toggle_like(
+				sidebar.like_wrapper,
+				this.frm.doctype,
+				this.frm.doc.name,
+				() => {
+					sidebar.refresh_like();
+					show_like();
+				}
+			);
+		});
+		const show_like = () => {
+			const liked = frappe.ui.is_liked(this.frm.doc);
+			frappe.ui.button.dress(like, {
+				label: liked ? __("Liked") : __("Like"),
+				icon: "heart",
+			});
+			like.attr("aria-pressed", liked);
 		};
+		show_like();
+		actions.append(like);
+
+		if (this.is_title_editable() || this.can_rename()) {
+			actions.append(
+				action(__("Rename"), "square-pen", () =>
+					sidebar.sidebar.find(".form-title-edit button").trigger("click")
+				)
+			);
+		}
+		return actions;
 	}
 
 	follow() {
