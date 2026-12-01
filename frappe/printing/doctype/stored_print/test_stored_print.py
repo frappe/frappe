@@ -9,8 +9,10 @@ from pypdf import PdfReader, PdfWriter
 import frappe
 from frappe import _
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.desk.form.load import get_attachments
 from frappe.model.document import Document
 from frappe.printing.doctype.stored_print.stored_print import (
+	get_stored_files,
 	get_stored_print,
 	print_stored_pdf,
 	printing_document,
@@ -480,6 +482,11 @@ class TestStoredPrint(IntegrationTestCase):
 			self.store(doc)
 		self.assertTrue(self.get_stored_print(doc).file)
 
+	def test_form_knows_the_stored_pdf(self):
+		doc = self.submit_and_store()
+		with patch.object(frappe.get_meta(DOCTYPE), "max_attachments", 1):
+			self.assertTrue(get_attachments(doc.doctype, doc.name)[0].is_stored_print)
+
 	def test_amendment_gets_no_stored_pdf(self):
 		doc = self.submit_and_store()
 		doc.cancel()
@@ -547,15 +554,28 @@ class TestStoredPrint(IntegrationTestCase):
 		frappe.rename_doc(DOCTYPE, new_name, doc.name, force=True)
 		self.assertIsNone(self.print(doc))
 
-	def test_merged_format_drops_its_stored_prints(self):
+	def test_renamed_document_keeps_its_stored_files(self):
+		doc = self.submit_and_store()
+		file = self.get_stored_print(doc).file
+		new_name = frappe.rename_doc(DOCTYPE, doc.name, f"{doc.name}-1", force=True)
+		self.assertEqual(get_stored_files(DOCTYPE, new_name), [file])
+
+	def test_unticked_format_keeps_its_stored_files(self):
+		doc = self.submit_and_store()
+		file = self.get_stored_print(doc).file
+		self.edit_format(store_pdf_on_submit=0)
+		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
+		self.assertEqual(get_stored_files(DOCTYPE, doc.name), [file])
+
+	def test_merged_format_ends_its_stored_prints(self):
 		frappe.set_user("Administrator")
 		print_format = self.make_format("_Test Stored Print Merged")
 		doc, _jobs = self.submit()
 		stored_print = self.get_stored_print(doc, print_format.name).name
 		frappe.rename_doc("Print Format", print_format.name, self.print_format.name, force=True, merge=True)
-		self.assertFalse(frappe.db.exists("Stored Print", stored_print))
+		self.assertFalse(frappe.db.get_value("Stored Print", stored_print, "print_format"))
 
-	def test_format_of_another_doctype_drops_its_stored_prints(self):
+	def test_format_of_another_doctype_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		self.edit_format(doc_type="ToDo", disabled=1)
 		self.addCleanup(self.edit_format, doc_type=DOCTYPE, disabled=0)
@@ -616,7 +636,7 @@ class TestStoredPrint(IntegrationTestCase):
 		doc.update({"some_fieldname": "Changed"}).save()
 		self.assertNotEqual(self.get_stored_print(doc).name, stored_print)
 
-	def test_reimported_unticked_format_drops_its_stored_prints(self):
+	def test_reimported_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		frappe.set_user("Administrator")
 		frappe.delete_doc("Print Format", self.print_format.name, for_reload=True)
@@ -624,19 +644,19 @@ class TestStoredPrint(IntegrationTestCase):
 		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_unticked_format_drops_its_stored_prints(self):
+	def test_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		self.edit_format(store_pdf_on_submit=0)
 		self.edit_format(store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_ticked_again_format_drops_its_stored_prints(self):
+	def test_ticked_again_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		frappe.db.set_value("Print Format", self.print_format.name, "store_pdf_on_submit", 0)
 		self.edit_format(store_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
-	def test_deleted_format_drops_its_stored_prints(self):
+	def test_deleted_format_ends_its_stored_prints(self):
 		frappe.set_user("Administrator")
 		print_format = self.make_format("_Test Stored Print Deleted")
 		doc, _jobs = self.submit()
