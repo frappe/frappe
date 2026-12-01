@@ -27,14 +27,6 @@
 
 	.modal.fade & {
 		@include component-transition($modal-transition);
-		transform: $modal-fade-transform;
-	}
-	.modal.show & {
-		transform: $modal-show-transform;
-	}
-
-	.modal.modal-static & {
-		transform: $modal-scale-transform;
 	}
 }
 
@@ -58,10 +50,6 @@
 }
 
 .modal-dialog-centered {
-	display: flex;
-	align-items: center;
-	min-height: subtract(100%, $modal-dialog-margin * 2);
-
 	&::before {
 		display: block;
 		height: min-content;
@@ -109,13 +97,9 @@
 	z-index: $zindex-modal-backdrop;
 	width: 100vw;
 	height: 100vh;
-	background-color: $modal-backdrop-bg;
 
 	&.fade {
 		opacity: 0;
-	}
-	&.show {
-		opacity: $modal-backdrop-opacity;
 	}
 }
 
@@ -182,8 +166,6 @@
 	}
 
 	.modal-dialog-centered {
-		min-height: subtract(100%, $modal-dialog-margin-y-sm-up * 2);
-
 		&::before {
 			height: min-content;
 		}

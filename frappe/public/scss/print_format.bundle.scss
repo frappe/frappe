@@ -3,6 +3,13 @@
 @import "./common/global.scss";
 @import "./common/icons.scss";
 @import "./common/base/index";
+@import "./common/base/print_utilities";
+
+body {
+	font-weight: $font-weight-base;
+	color: $body-color;
+}
+
 @import "./espresso_components";
 @import "./common/espresso_aliases";
 @import "./common/quill_content.scss";
