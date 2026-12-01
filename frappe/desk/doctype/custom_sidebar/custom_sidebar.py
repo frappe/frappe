@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from collections import Counter
+
 import frappe
 from frappe import _
 from frappe.desk.doctype.custom_sidebar.address import (
@@ -24,6 +26,7 @@ from frappe.desk.doctype.workspace.workspace import (
 	is_workspace_manager,
 )
 from frappe.model.document import Document
+from frappe.utils import escape_html
 
 
 class CustomSidebar(Document):
@@ -57,6 +60,7 @@ class CustomSidebar(Document):
 		self.validate_item_routes()
 		self.drop_private_workspaces()
 		self.anchor_the_items()
+		self.validate_one_row_per_item()
 		self.validate_added_item_types()
 
 	def validate_target(self):
@@ -194,6 +198,11 @@ class CustomSidebar(Document):
 				pluck="key",
 			)
 		)
+
+	def validate_one_row_per_item(self):
+		"""Every write to a layer, not only the editor's save (`refuse_duplicate_items`)."""
+		before = self.get_doc_before_save()
+		refuse_duplicate_items(self.sidebar_items, before.sidebar_items if before else [])
 
 	def validate_added_item_types(self):
 		"""Refuse an added row of a type this sidebar does not offer (`offered_item_types`), the
@@ -650,6 +659,8 @@ def reduced_layer(
 
 	below_layers = address.layers_below(user)
 	below, hidden, perm_ctx = resolved_for(address, user, below_layers)
+	# Before the reduction, which folds two rows for one item into one.
+	refuse_duplicate_items(sent, below)
 	if not user or not doc.sidebar_items:
 		return reduce_arrangement(below, hidden, sent)
 
@@ -664,6 +675,26 @@ def reduced_layer(
 		levels=[layer.sidebar_items for layer in below_layers],
 		stored=doc.sidebar_items,
 	)
+
+
+def refuse_duplicate_items(rows: list, before: list) -> None:
+	"""Refuse rows that name one item (`item_key`) more often than `before` does.
+
+	The merge keeps one row per item and drops the rest without a word, so the same DocType added
+	twice, or two sections with one label, would lose one of them. What `before` already holds more
+	than once, such as a layer stored before this check, still saves.
+	"""
+	allowed = Counter(item_key(row) for row in before)
+	counts = Counter(item_key(row) for row in rows)
+	for row in rows:
+		key = item_key(row)
+		if counts[key] > max(allowed[key], 1):
+			frappe.throw(
+				_("{0} is on this sidebar more than once. Remove one of them and save again.").format(
+					frappe.bold(escape_html(row.get("label") or key))
+				),
+				title=_("Item Already on the Sidebar"),
+			)
 
 
 def sent_rows(items: list | str) -> list[dict]:
