@@ -300,13 +300,18 @@ class TestEmail(FrappeTestCase):
 				"Support <support@example.com>",
 			),
 			("support@example.com", "Support <support@example.com>"),
-			("Jane Doe <jane@customer.example>", "Jane Doe <support@example.com>"),
+			("Jane Doe <jane@customer.example>", "Jane Doe via Support <support@example.com>"),
+			("John Doe <john@example.com>", "John Doe via Support <support@example.com>"),
 			("Support <support@example.com>", "Support <support@example.com>"),
-			("山田太郎 <taro@customer.example>", "山田太郎 <support@example.com>"),
-			("=?utf-8?b?5bGx55Sw5aSq6YOO?= <taro@customer.example>", "山田太郎 <support@example.com>"),
+			("Jane Doe <SUPPORT@example.com>", "Jane Doe <support@example.com>"),
+			("山田太郎 <taro@customer.example>", "山田太郎 via Support <support@example.com>"),
+			(
+				"=?utf-8?b?5bGx55Sw5aSq6YOO?= <taro@customer.example>",
+				"山田太郎 via Support <support@example.com>",
+			),
 			(
 				"=?utf-8?q?Jane=0D=0AX-Injected=3A_yes?= <jane@customer.example>",
-				'"Jane X-Injected: yes" <support@example.com>',
+				'"Jane X-Injected: yes via Support" <support@example.com>',
 			),
 		):
 			with self.subTest(sender=sender):
@@ -317,14 +322,17 @@ class TestEmail(FrappeTestCase):
 			get_mail("jane@customer.example", address_named_account).sender, "support@example.com"
 		)
 		self.assertEqual(
+			get_mail("Jane Doe <jane@customer.example>", address_named_account).sender, "support@example.com"
+		)
+		self.assertEqual(
 			get_mail("Jane Doe <jane@customer.example>", address_named_account, 0, 1).sender,
 			"jane@customer.example",
 		)
 
-		longest_name = "山" * (frappe.db.VARCHAR_LEN - len(" <support@example.com>"))
+		longest_name = "山" * (frappe.db.VARCHAR_LEN - len(" via Support <support@example.com>"))
 		self.assertEqual(
 			get_mail(f"{longest_name} <taro@customer.example>").sender,
-			f"{longest_name} <support@example.com>",
+			f"{longest_name} via Support <support@example.com>",
 		)
 		self.assertEqual(
 			get_mail(f"{longest_name}山 <taro@customer.example>").sender, "Support <support@example.com>"
@@ -336,6 +344,47 @@ class TestEmail(FrappeTestCase):
 		self.assertEqual(mail.reply_to, sender)
 		self.assertEqual(mail.msg_root["X-Original-From"], sender)
 		self.assertEqual(get_mail(sender, use_account_email=0).sender, sender)
+		self.assertEqual(
+			get_mail("Jane Doe <jane@customer.example>", use_account_name=1).sender,
+			"Support <support@example.com>",
+		)
+
+	def test_sender_display_name_is_never_an_email_address(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		email_account.name = email_account.email_id
+		email_account.always_use_account_email_id_as_sender = 0
+		email_account.always_use_account_name_as_sender_name = 0
+
+		for sender, expected in (
+			(None, email_account.email_id),
+			('"jane@customer.example" <jane@customer.example>', "jane@customer.example"),
+			("=?utf-8?q?jane=40customer.example?= <jane@customer.example>", "jane@customer.example"),
+			("Jane Doe <jane@customer.example>", "Jane Doe <jane@customer.example>"),
+		):
+			with (
+				self.subTest(sender=sender),
+				patch.object(QueueBuilder, "get_outgoing_email_account", return_value=email_account),
+			):
+				frappe.sendmail(
+					recipients=["test1@example.com"],
+					sender=sender,
+					subject="Test Sender",
+					message="Test Sender",
+					now=True,
+				)
+				email_queue = frappe.get_last_doc("Email Queue")
+				self.assertEqual(email_queue.sender, expected)
+				self.assertEqual(email.message_from_string(email_queue.message)["From"], expected)
+
+		from frappe.email.email_body import EMail
+
+		mail = EMail(
+			"jane@customer.example, john@customer.example",
+			["test@example.com"],
+			"Subject",
+			email_account=email_account,
+		)
+		self.assertRaises(frappe.InvalidEmailAddressError, mail.validate)
 
 	def test_unsubscribe(self):
 		from frappe.email.queue import unsubscribe
@@ -376,6 +425,52 @@ class TestEmail(FrappeTestCase):
 
 		frappe.get_doc("Email Queue", email_queue).send()
 		self.assertTrue("Unsubscribe" in frappe.safe_decode(frappe.flags.sent_mail))
+
+	def test_unsubscribe_link_hides_recipient(self):
+		from urllib.parse import parse_qs
+
+		from frappe.email.queue import get_unsubcribed_url, unsubscribe
+		from frappe.utils import set_request
+		from frappe.utils.verified_command import verify_request
+
+		self.addCleanup(setattr, frappe.local, "request", None)
+		QueueBuilder(
+			recipients=["test@example.com"],
+			sender="admin@example.com",
+			reference_doctype="User",
+			reference_name="Administrator",
+			subject="Testing Email Queue",
+			message="This is mail is queued!",
+			unsubscribe_message="Unsubscribe",
+		).process()
+		frappe.get_last_doc("Email Queue").send()
+
+		email_obj = email.message_from_string(frappe.safe_decode(frappe.flags.sent_mail))
+		html = next(part for part in email_obj.walk() if part.get_content_type() == "text/html")
+		query_string = re.search(
+			r'/api/method/frappe.email.queue.unsubscribe\?([^"]+)"', html.get_payload(decode=True).decode()
+		).group(1)
+		self.assertNotIn("example.com", query_string)
+
+		set_request(method="GET", query_string=query_string)
+		self.assertTrue(verify_request())
+		params = parse_qs(query_string)
+		unsubscribe(doctype=params["doctype"][0], name=params["name"][0], token=params["token"][0])
+		self.assertTrue(
+			frappe.db.exists(
+				"Email Unsubscribe",
+				{"reference_doctype": "User", "reference_name": "Administrator", "email": "test@example.com"},
+			)
+		)
+
+		set_request(method="GET", query_string=query_string.replace("token=", "token=A"))
+		self.assertFalse(verify_request())
+		self.assertRaises(
+			frappe.ValidationError, unsubscribe, doctype="User", name="Administrator", token="x"
+		)
+
+		custom_url = get_unsubcribed_url("User", "Administrator", "test@example.com", "/unsubscribe", None)
+		self.assertIn("email=test%40example.com", custom_url)
 
 	def test_read_tracker_in_queued_email(self):
 		self.addCleanup(frappe.set_user, "Administrator")
