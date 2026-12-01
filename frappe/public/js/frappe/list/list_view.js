@@ -1782,11 +1782,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Select") {
 				html = _value
 					? frappe.ui.badge.html({
-							label: __(_value),
-							theme: frappe.utils.guess_colour(_value),
+							label: __(value_display),
+							theme: frappe.utils.guess_colour(value_display),
 							css_class: `${filterable} ellipsis`.trim(),
 							attrs: {
-								"data-filter": `${escaped_fieldname},=,${escaped_value}`,
+								"data-filter": `${fieldname},=,${cstr(value)}`,
 							},
 					  })
 					: "";
