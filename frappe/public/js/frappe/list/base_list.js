@@ -722,7 +722,10 @@ class FilterArea {
 		this.user_setting_fields =
 			frappe.get_user_settings(this.list_view.doctype)?.group_by_fields || [];
 
-		if (["assigned_to", "owner", "tags"].some((v) => this.user_setting_fields.includes(v))) {
+		if (
+			!this.list_view.meta.is_virtual &&
+			["assigned_to", "owner", "tags"].some((v) => this.user_setting_fields.includes(v))
+		) {
 			this.render_non_standard_fields_filter();
 		}
 	}
@@ -815,6 +818,7 @@ class FilterArea {
 		}
 
 		const fields_dict = this.list_view.page.fields_dict;
+		const boxed_fields = new Set();
 
 		return filters.reduce((out, filter) => {
 			const [dt, fieldname, condition, value] = filter;
@@ -822,7 +826,11 @@ class FilterArea {
 			out.non_standard_filters = out.non_standard_filters || [];
 
 			// set in list view area if filters are present
-			if (frappe.ui.FilterGroup.fits_box(fields_dict[fieldname], condition, value)) {
+			if (
+				!boxed_fields.has(fieldname) &&
+				frappe.ui.FilterGroup.fits_box(fields_dict[fieldname], condition, value)
+			) {
+				boxed_fields.add(fieldname);
 				// standard filter
 				out.promise = out.promise.then(() => {
 					// Set match type for fields that support it
@@ -1093,11 +1101,6 @@ class FilterArea {
 			operator = "is";
 			value = "not set";
 		}
-		if (fieldname === "_assign") {
-			operator = "like";
-			value = `%${value}%`;
-		}
-
 		return this.list_view.filter_area.add(this.list_view.doctype, fieldname, operator, value);
 	}
 

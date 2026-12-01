@@ -346,6 +346,7 @@ def create_json_gz_file(data, dt, dn, report_name):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def download_attachment(dn: str):
 	pr = frappe.get_doc("Prepared Report", dn)
 	if not frappe.has_permission("Prepared Report", "read", doc=pr):

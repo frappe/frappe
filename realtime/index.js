@@ -57,6 +57,7 @@ function get_app_handlers(app) {
 	if (fs.existsSync(abs_path)) {
 		try {
 			handler = require(file);
+			if (handler?.__esModule) handler = handler.default;
 		} catch (err) {
 			console.warn(`failed to load event handlers from ${abs_path}`);
 			console.warn(err);
@@ -71,6 +72,7 @@ realtime.on("connection", on_connection);
 
 // Consume events sent from python via redis pub-sub channel.
 const subscriber = get_redis_subscriber();
+subscriber.on("error", (err) => console.warn("realtime: redis error", err.message));
 
 (async () => {
 	await subscriber.connect();
