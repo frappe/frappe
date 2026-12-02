@@ -668,10 +668,10 @@ class TestQueryMethod(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 200)
 
 	def test_get_only_endpoints_accept_query(self):
-		# get_boot_translations is whitelisted with methods=["GET"]
+		# get_workflow_methods is whitelisted with methods=["GET"]
 		response = self.query(
-			self.method("frappe.translate.get_boot_translations"),
-			{"sid": self.sid, "lang": "en"},
+			self.method("frappe.workflow.doctype.workflow.workflow.get_workflow_methods"),
+			{"sid": self.sid},
 		)
 		self.assertEqual(response.status_code, 200)
 
