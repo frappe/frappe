@@ -134,12 +134,15 @@ def _plain_context(context, author):
 
 
 def _plain_doc(value, author):
+	from frappe.model import optional_fields
 	from frappe.model.document import Document
 
 	if not isinstance(value, Document):
 		return value
 	read, unmasked = readable_permlevels(value.doctype, author)
 	data = value.as_dict()
+	# as_dict leaves these columns out, and a flow may filter on them
+	data.update({column: value.get(column) for column in optional_fields if column not in data})
 	_keep_readable(data, value.meta, read, unmasked)
 	for table in value.meta.get_table_fields():
 		for row in data.get(table.fieldname) or []:

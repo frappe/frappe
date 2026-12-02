@@ -516,11 +516,18 @@ class RunScript(AutomationAction):
 			self.validate_own_script(script)
 
 	def permitted(self, doctype, user=None):
-		return has_role_permission("Server Script", "read", user)
+		# the script is handed the target, so its author needs what the run will ask for
+		return has_role_permission("Server Script", "read", user) and (
+			not doctype or has_role_permission(doctype, self.required_permission, user)
+		)
 
 	def check_permission(self, params, doctype, user=None):
-		if not self.permitted(doctype, user):
+		if not has_role_permission("Server Script", "read", user):
 			raise AutomationParamError(_("You do not have read permission on Server Script"))
+		if not self.permitted(doctype, user):
+			raise AutomationParamError(
+				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))
+			)
 
 	def validate_linked_script(self, name):
 		"""Wiring a script up is not authoring one: anyone who may read it may point a flow at it."""
