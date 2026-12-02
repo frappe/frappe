@@ -87,13 +87,28 @@ def is_trusted_author(user: str | None = None) -> bool:
 	return "System Manager" in frappe.get_roles(user)
 
 
-def has_role_permission(doctype: str, ptype: str) -> bool:
+def has_role_permission(doctype: str, ptype: str, user: str | None = None) -> bool:
 	"""Role permission only: a document shared with the user must not count for the doctype."""
 	from frappe.permissions import get_role_permissions
 
 	# as the owner, so a permission granted only "if owner" counts
-	perms = get_role_permissions(frappe.get_meta(doctype), is_owner=True)
+	perms = get_role_permissions(frappe.get_meta(doctype), user=user, is_owner=True)
 	return bool(perms.get(ptype) or perms.get("if_owner", {}).get(ptype))
+
+
+def field_readable(doctype: str, fieldname: str, user: str) -> bool:
+	"""Whether `user` may read `fieldname` unmasked. A standard column has no permlevel."""
+	df = frappe.get_meta(doctype).get_field(fieldname)
+	if not df:
+		return True
+	read, unmasked = readable_permlevels(doctype, user)
+	return (not df.permlevel or df.permlevel in read) and (not df.get("mask") or df.permlevel in unmasked)
+
+
+def field_writable(doctype: str, fieldname: str, user: str | None = None) -> bool:
+	meta = frappe.get_meta(doctype)
+	df = meta.get_field(fieldname)
+	return not (df and df.permlevel) or df.permlevel in meta.get_permlevel_access("write", user=user)
 
 
 def readable_permlevels(doctype: str, user: str) -> tuple[set[int], set[int]]:
@@ -244,22 +259,27 @@ class AutomationAction:
 	params_schema: ClassVar[list] = []
 	output_schema: ClassVar[dict | None] = None
 	# role permission a non-System Manager author needs on the document the step acts on;
-	# a step that only reads it declares "read"
+	# a step that only reads it declares "read". A step with no document overrides `permitted`.
 	required_permission: ClassVar[str | None] = "write"
 
 	def validate(self, params: dict, doctype: str):
 		"""Override to validate params against `doctype`; raise AutomationParamError."""
 
-	def permitted(self, doctype: str | None) -> bool:
-		needed = self.requires_document and self.required_permission
-		return not (needed and doctype) or has_role_permission(doctype, needed)
+	def permitted(self, doctype: str | None, user: str | None = None) -> bool:
+		"""Whether a non-System Manager `user` may use this step on `doctype`."""
+		if not self.requires_document:
+			return False
+		needed = self.required_permission
+		return not (needed and doctype) or has_role_permission(doctype, needed, user)
 
-	def check_permission(self, params: dict, doctype: str | None):
+	def check_permission(self, params: dict, doctype: str | None, user: str | None = None):
 		"""Raise AutomationParamError when a non-System Manager author may not save this step."""
-		needed = self.requires_document and self.required_permission
+		if not self.requires_document:
+			raise AutomationParamError(_("Only a System Manager can add this step"))
+		needed = self.required_permission
 		if needed and needed != "read" and not doctype:
 			raise AutomationParamError(_("Pick a target whose Document Type is known"))
-		if not self.permitted(doctype):
+		if not self.permitted(doctype, user):
 			raise AutomationParamError(
 				_("You do not have {0} permission on {1}").format(_(needed), _(doctype))
 			)
