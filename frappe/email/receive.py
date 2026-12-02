@@ -38,6 +38,7 @@ from frappe.utils import (
 	parse_addr,
 	sanitize_html,
 	strip,
+	validate_email_address,
 )
 from frappe.utils.html_utils import clean_email_html
 from frappe.utils.user import is_system_user
@@ -512,7 +513,7 @@ class Email:
 		else:
 			self.from_email = extract_email_id(_from_email)
 
-		self.from_email = self.from_email.lower()
+		self.from_email = validate_email_address(self.from_email.lower()) or None
 		self.from_real_name = parse_addr(_from_email)[0] if "@" in _from_email else _from_email
 
 	@staticmethod
