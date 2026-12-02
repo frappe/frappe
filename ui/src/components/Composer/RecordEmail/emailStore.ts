@@ -1,10 +1,11 @@
-import { reactive, readonly, shallowReactive } from "vue";
+import { reactive, readonly, shallowReactive, watch } from "vue";
 import {
   addressList,
   asEmailDraft,
   emailFields,
   type EmailDraft,
 } from "./emailDraft";
+import { recallEmailDrafts, rememberEmailDrafts } from "./emailDraftMemory";
 
 /**
  * The record the writer is on, whether it shows, and how many opens it has had. `floating`
@@ -17,8 +18,9 @@ const state = reactive({
   opens: 0,
   floating: true,
 });
-/** Each record's unsent email, kept for the session, so switching records loses nothing. */
-const drafts = reactive(new Map<string, Partial<EmailDraft>>());
+/** Each record's unsent email, kept in the browser, so switching records or a reload loses nothing. */
+const drafts = reactive(new Map<string, Partial<EmailDraft>>(recallEmailDrafts()));
+watch(drafts, () => rememberEmailDrafts(drafts), { deep: true });
 /** Bumped when a draft changes from outside its writer, which then redraws from the store. */
 const revisions = reactive(new Map<string, number>());
 /** The element each mounted record page docks its writer in. */
