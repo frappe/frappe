@@ -362,7 +362,7 @@ def create_doc(doctype: str):
 	data.pop("doctype", None)
 
 	if frappe.is_table(doctype):
-		doc = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		_parent, doc = frappe.client.insert_child_doc({**data, "doctype": doctype})
 		return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 	doc = frappe.new_doc(doctype, **data)

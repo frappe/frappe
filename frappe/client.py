@@ -540,20 +540,14 @@ def insert_doc(doc) -> "Document":
 
 	doc = frappe._dict(doc)
 	if frappe.is_table(doc.doctype):
-		if not (doc.parenttype and doc.parent and doc.parentfield):
-			frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
-
-		# inserting a child record
-		parent = frappe.get_doc(doc.parenttype, doc.parent)
-		parent.append(doc.parentfield, doc)
-		parent.save()
+		parent, _row = insert_child_doc(doc)
 		return parent
 
 	return frappe.get_doc(doc).insert()
 
 
-def insert_child_doc(doc: dict) -> "Document":
-	"""Insert a child row through its parent and return the row.
+def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
+	"""Insert a child row through its parent and return the parent and the row.
 
 	The parent is saved, so its write permission, docstatus and validation apply."""
 	doc = frappe._dict(doc)
@@ -577,7 +571,7 @@ def insert_child_doc(doc: dict) -> "Document":
 	doc.pop("name", None)
 	row = parent.append(doc.parentfield, doc)
 	parent.save()
-	return row
+	return parent, row
 
 
 def delete_doc(doctype, name):

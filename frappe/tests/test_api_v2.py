@@ -465,7 +465,28 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		for path in self.paths:
 			with self.subTest(path=path):
 				self.insert_row(path, self.name, name=row, item="moved")
+		response = make_request(
+			get_test_client(use_cookies=False).post,
+			args=("/api/method/frappe.client.insert",),
+			kwargs={
+				"json": {
+					"doc": {
+						"doctype": self.child,
+						"parenttype": self.doctype,
+						"parent": self.name,
+						"parentfield": "rows",
+						"name": row,
+						"item": "moved",
+					}
+				},
+				"headers": {"Authorization": self.authorization},
+			},
+			site=frappe.local.site,
+		)
+		frappe.db.rollback()
+		self.assertEqual(response.status_code, 200)
 		self.assertEqual(frappe.db.get_value(self.child, row, ["parent", "item"]), (other, "other"))
+		self.assertEqual(self.items(self.name)[-1], "moved")
 
 
 class TestApiV2CreateFieldLevelRead(FrappeAPITestCase):
