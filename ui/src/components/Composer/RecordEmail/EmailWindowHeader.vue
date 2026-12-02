@@ -6,7 +6,7 @@
 			<span class="font-medium text-ink-gray-8">{{ __("Email") }}</span>
 			<span class="text-ink-gray-5"> · {{ title }}</span>
 		</span>
-		<div class="ml-auto flex shrink-0">
+		<div ref="buttons" class="ml-auto flex shrink-0">
 			<Button
 				v-if="hooks.openRecord && !onRecordPage"
 				icon="lucide-external-link"
@@ -23,7 +23,7 @@
 				:label="__('Pop out')"
 				:tooltip="__('Pop out')"
 				data-email-pop-out
-				@click="floatEmail(true)"
+				@click="move(popOutEmail)"
 			/>
 			<Button
 				v-else-if="onRecordPage && !isPhone"
@@ -32,7 +32,7 @@
 				:label="__('Dock')"
 				:tooltip="__('Dock')"
 				data-email-dock-button
-				@click="floatEmail(false)"
+				@click="move(dockEmail)"
 			/>
 			<Button
 				icon="lucide-minimize-2"
@@ -47,11 +47,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from "vue";
+import { computed, inject, nextTick, useTemplateRef } from "vue";
 import { Button } from "frappe-ui";
 import { usePhone } from "../../../composables/usePhone";
 import { translate as __ } from "../../../utils/translate";
-import { floatEmail, hasEmailDock } from "./emailStore";
+import { dockEmail, hasEmailDock, popOutEmail } from "./emailStore";
 import { EmailComposerHostKey } from "./hostOptions";
 
 const props = defineProps<{ doctype: string; name: string; title: string; docked?: boolean }>();
@@ -60,4 +60,14 @@ const emit = defineEmits<{ minimize: [] }>();
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
 const onRecordPage = computed(() => hasEmailDock(props.doctype, props.name));
+const buttons = useTemplateRef<HTMLElement>("buttons");
+
+// The button swaps and the window moves, so focus goes to the button that moves it back.
+async function move(place: () => void) {
+	place();
+	await nextTick();
+	buttons.value
+		?.querySelector<HTMLElement>("[data-email-pop-out], [data-email-dock-button]")
+		?.focus();
+}
 </script>

@@ -154,6 +154,20 @@ describe("RecordEmailDock", () => {
     );
   });
 
+  it("keeps the keyboard on the button that moves the writer back", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    find("[data-email-pop-out]")!.focus();
+    find("[data-email-pop-out]")!.click();
+    await settle();
+    expect(document.activeElement).toBe(find("[data-email-dock-button]"));
+
+    find("[data-email-dock-button]")!.click();
+    await settle();
+    expect(document.activeElement).toBe(find("[data-email-pop-out]"));
+  });
+
   it("keeps a popped-out writer floating on another openEmail of its record", async () => {
     await mount();
     openEmail("Lead", "L-1");

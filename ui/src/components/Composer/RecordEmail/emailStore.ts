@@ -100,9 +100,14 @@ export function isEmailOpenOn(doctype: string, name: string) {
   return state.open && state.doctype === doctype && state.name === name;
 }
 
-/** Moves the open writer between the record page's dock and a floating window. */
-export function floatEmail(floating: boolean) {
-  state.floating = floating;
+/** Moves the open writer out of its record page into a floating window. */
+export function popOutEmail() {
+  state.floating = true;
+}
+
+/** Moves the open writer back into its record page. */
+export function dockEmail() {
+  state.floating = false;
 }
 
 /** The record's page is on screen and docks its writer in `element`. */
