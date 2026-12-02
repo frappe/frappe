@@ -7,6 +7,7 @@ import { htmlToText } from "../RichText/html";
 import { groupIban } from "../Fields/dataOptions";
 import { durationUnits } from "../Fields/durationUnits";
 import { isEmptyValue } from "./emptyValue";
+import { translate as __ } from "../../utils/translate";
 
 export interface DisplayOptions extends FormatFieldOptions {
   /** The record, for a fieldtype that reads a sibling field: Image, Dynamic Link. */
@@ -42,12 +43,12 @@ export function isSummaryField(fieldtype: string): boolean {
 
 /** One line standing in for a value the row cannot render: a count, a first line, or `Set`. */
 export function summarize(value: unknown, fieldtype: string): string {
-  if (isEmptyValue(value)) return "Not set";
+  if (isEmptyValue(value)) return __("Not set");
   if (Array.isArray(value))
-    return `${value.length} ${value.length === 1 ? "item" : "items"}`;
+    return value.length === 1 ? __("1 item") : __("{0} items", [value.length]);
   if (fieldtype === "Text Editor") return firstLine(htmlToText(String(value)));
   if (CODE.includes(fieldtype)) return firstLine(String(value));
-  return "Set";
+  return __("Set");
 }
 
 /** A field's display string; `''` when empty, so each caller draws its own placeholder. */
@@ -64,7 +65,7 @@ export function displayValue(
   if (fieldtype === "Image") return summarize(sibling(field, options), fieldtype);
   if (isSummaryField(fieldtype)) return summarize(value, fieldtype);
   // A Check has no unset state: an absent value is `No`, not a placeholder.
-  if (fieldtype === "Check") return value ? "Yes" : "No";
+  if (fieldtype === "Check") return value ? __("Yes") : __("No");
   if (isEmptyValue(value)) return "";
   if (NUMBER_FIELDTYPES.includes(fieldtype))
     return formatField(value, { ...options, fieldtype });
@@ -161,5 +162,5 @@ function formatDateTime(value: string, format: string): string {
 
 function firstLine(text: string): string {
   const line = text.split("\n").find((l) => l.trim() !== "");
-  return line ? line.trim().replace(/\s+/g, " ") : "Not set";
+  return line ? line.trim().replace(/\s+/g, " ") : __("Not set");
 }

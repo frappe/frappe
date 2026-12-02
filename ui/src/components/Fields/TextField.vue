@@ -16,7 +16,7 @@
 		<template v-if="!panel && field.description && !error?.length" #description>
 			<FieldDescription :html="field.description" />
 		</template>
-		<template v-if="url || phone || mail" #suffix>
+		<template v-if="url || mail || (phone && actions && !row)" #suffix>
 			<FieldActionButtons
 				v-if="(phone || mail) && !row"
 				:field="field"

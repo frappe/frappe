@@ -4,6 +4,7 @@ import { createApp, h, nextTick, ref } from "vue";
 import type { App } from "vue";
 import TextField from "../TextField.vue";
 import ReadOnlyField from "../ReadOnlyField.vue";
+import PhoneField from "../PhoneField.vue";
 import { displayValue } from "../../FormLayout/displayValue";
 import type { FieldMeta } from "../types";
 
@@ -184,5 +185,20 @@ describe("a Data field nobody can edit", () => {
     expect(displayValue("BI4210000100010000332045181", data("IBAN"))).toBe(
       "BI4210000100010000332045181"
     );
+  });
+});
+
+describe("a Phone value with no host actions", () => {
+  // A suffix slot, even an empty one, widens the input's right padding to make room.
+  it.each([
+    ["Data", TextField],
+    ["Phone", PhoneField],
+  ] as const)("draws no suffix on a %s field", (fieldtype, component) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const field = { ...data("Phone"), fieldtype };
+    app = createApp({ render: () => h(component, { field, modelValue: "+91 98765 43210" }) });
+    app.mount(host);
+    expect(host.querySelector("input")?.className).not.toMatch(/\bpe-(7|8|9|10)\b/);
   });
 });

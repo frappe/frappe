@@ -1,7 +1,7 @@
 import { inject } from "vue";
 import { displayValue } from "./displayValue";
 import { dateTimeFormats, getFormatDefaults, resolvePrecision } from "./formatDefaults";
-import { getDocValueReader, resolveFieldCurrency } from "./resolveCurrency";
+import { resolveFieldCurrency } from "./resolveCurrency";
 import type { RecordContext } from "./pickSiblingValue";
 import { LinkTitlesKey } from "../Fields/types";
 import type { FieldMeta } from "../Fields/types";
@@ -26,7 +26,6 @@ export function useFieldDisplay(): FieldDisplay {
           ? resolveFieldCurrency(field.options, {
               ...records,
               defaultCurrency: defaults.currency,
-              getDocValue: getDocValueReader(),
             })
           : undefined,
       numberFormat: defaults.number_format,

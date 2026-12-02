@@ -12,8 +12,8 @@
 		<template v-if="!panel && field.description && !error?.length" #description>
 			<FieldDescription :html="field.description" />
 		</template>
-		<!-- A grid cell passes its row, and draws no actions. -->
-		<template v-if="!row" #suffix>
+		<!-- A grid cell passes its row, and draws no actions; an empty suffix would still pad the input. -->
+		<template v-if="!row && actions" #suffix>
 			<FieldActionButtons :field="field" :value="modelValue" :record="record" />
 		</template>
 	</TextInput>
@@ -22,8 +22,10 @@
 <script setup lang="ts">
 // Minimal `type=tel` text box; value is the raw string. Core's `controls/phone.js`
 // adds an ISD picker and stores a composite `"ISD-number"` — a later upgrade.
+import { inject } from "vue";
 import { TextInput } from "frappe-ui";
 import FieldActionButtons from "./FieldActionButtons.vue";
+import { FieldActionsKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import FieldDescription from "./FieldDescription.vue";
 import { useInputFrame } from "./inputFrame";
@@ -31,4 +33,5 @@ import { useInputFrame } from "./inputFrame";
 const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
 const frame = useInputFrame(props);
+const actions = inject(FieldActionsKey, null);
 </script>
