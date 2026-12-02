@@ -15,4 +15,4 @@
 		{{ _('Get PDF') }}
 	</a>
 </div>
-{% if open_pdf %}<script>window.location.replace({{ pdf_url|tojson }});</script>{% endif %}
+{% if open_pdf or open_stored_pdf %}<script>window.location.replace({{ pdf_url|tojson }});</script>{% endif %}

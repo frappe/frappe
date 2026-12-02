@@ -254,16 +254,37 @@ def _download_multi_pdf(
 		"""Route one document into the shared writer — builder formats through the
 		generator (which dispatches Typst), everything else through get_print."""
 		with print_language(get_document_print_language(print_doctype, print_name, format) or language):
+			from pypdf import PdfReader
+
 			from frappe.printing.doctype.print_format.classic_converter import (
 				get_default_print_format,
 				uses_beta_renderer,
 			)
+			from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
+			from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
 			from frappe.utils.print_utils import (
 				_print_format_doc_or_none,
 				_run_print_pdf_hooks,
 				resolve_pdf_generator,
 			)
 			from frappe.www.printview import set_link_titles, validate_print
+
+			def append_pdf(pdf):
+				reader = PdfReader(BytesIO(pdf))
+				first_new_page = len(pdf_writer.pages)
+				pdf_writer.append_pages_from_reader(reader)
+				PDFTransformer.resolve_internal_links(pdf_writer, reader, first_new_page)
+				return pdf_writer
+
+			if stored_pdf := print_stored_pdf(
+				print_doctype,
+				print_name,
+				format,
+				no_letterhead=no_letterhead,
+				letterhead=letterhead,
+				page_settings=page_settings(options),
+			):
+				return append_pdf(stored_pdf)
 
 			pf_doc = _print_format_doc_or_none(format, print_doctype)
 			if not (
@@ -281,9 +302,6 @@ def _download_multi_pdf(
 					pdf_options=classic_page_options(options),
 				)
 
-			from pypdf import PdfReader
-
-			from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
 			from frappe.utils.print_format_generator import PrintFormatGenerator
 
 			doc = frappe.get_doc(print_doctype, print_name)
@@ -307,11 +325,7 @@ def _download_multi_pdf(
 				method="Print",
 				page=f"Print Format: {pf.name}",
 			)
-			reader = PdfReader(BytesIO(pdf))
-			first_new_page = len(pdf_writer.pages)
-			pdf_writer.append_pages_from_reader(reader)
-			PDFTransformer.resolve_internal_links(pdf_writer, reader, first_new_page)
-			return pdf_writer
+			return append_pdf(pdf)
 
 	if not isinstance(doctype, dict):
 		result = frappe.parse_json(name)
@@ -443,11 +457,24 @@ def download_pdf(
 	style: str | None = None,
 	settings: str | None = None,
 ):
+	from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
+
+	own_doc = doc
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print_permission(doc)
 
 	with print_language(language):
-		pdf_file = frappe.get_print(
+		pdf_file = not own_doc and print_stored_pdf(
+			doctype,
+			name,
+			format,
+			no_letterhead=no_letterhead,
+			letterhead=letterhead,
+			pdf_generator=pdf_generator,
+			style=style,
+			settings=settings,
+		)
+		pdf_file = pdf_file or frappe.get_print(
 			doctype,
 			name,
 			format,
@@ -931,22 +958,37 @@ def print_by_server(
 
 		from pypdf import PdfWriter
 
-		output = PdfWriter()
-		output = frappe.get_print(
+		from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
+
+		stored_pdf = not doc and print_stored_pdf(
 			doctype,
 			name,
 			print_format,
-			style=style,
-			doc=doc,
 			no_letterhead=no_letterhead,
 			letterhead=letterhead,
-			as_pdf=True,
-			output=output,
+			style=style,
 			settings=settings,
 		)
+		output = PdfWriter()
+		if not stored_pdf:
+			output = frappe.get_print(
+				doctype,
+				name,
+				print_format,
+				style=style,
+				doc=doc,
+				no_letterhead=no_letterhead,
+				letterhead=letterhead,
+				as_pdf=True,
+				output=output,
+				settings=settings,
+			)
 		with tempfile.NamedTemporaryFile(prefix="frappe-pdf-", suffix=".pdf", delete=False) as f:
 			file_path = f.name
-			output.write(f)
+			if stored_pdf:
+				f.write(stored_pdf)
+			else:
+				output.write(f)
 		conn.printFile(print_settings.printer_name, file_path, name, {})
 	except cups.IPPError:
 		frappe.throw(_("Printing failed"))

@@ -260,8 +260,14 @@ doc_events = {
 			"frappe.search.sqlite_search.update_doc_index",
 			"frappe.flow.triggers.dispatch",
 		],
-		"on_submit": "frappe.flow.triggers.dispatch",
-		"after_rename": "frappe.desk.notifications.clear_doctype_notifications",
+		"on_submit": [
+			"frappe.flow.triggers.dispatch",
+			"frappe.printing.doctype.stored_print.stored_print.store_on_submit",
+		],
+		"after_rename": [
+			"frappe.desk.notifications.clear_doctype_notifications",
+			"frappe.printing.doctype.stored_print.stored_print.end_on_rename",
+		],
 		"on_cancel": [
 			"frappe.desk.notifications.clear_doctype_notifications",
 			"frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
@@ -273,6 +279,7 @@ doc_events = {
 			"frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
 			"frappe.search.sqlite_search.delete_doc_index",
 			"frappe.core.doctype.attachment_queue.attachment_queue.unlink_deleted_document",
+			"frappe.printing.doctype.stored_print.stored_print.delete_on_trash",
 			"frappe.flow.triggers.dispatch",
 		],
 		"on_update_after_submit": [
@@ -280,6 +287,7 @@ doc_events = {
 			"frappe.automation.doctype.assignment_rule.assignment_rule.apply",
 			"frappe.automation.doctype.assignment_rule.assignment_rule.update_due_date",
 			"frappe.core.doctype.file.utils.attach_files_to_document",
+			"frappe.printing.doctype.stored_print.stored_print.store_on_update_after_submit",
 		],
 		"on_change": [
 			"frappe.automation.doctype.milestone_tracker.milestone_tracker.evaluate_milestone",
@@ -533,6 +541,7 @@ ignore_links_on_delete = [
 	"Email Unsubscribe",
 	"Activity Log",
 	"File",
+	"Stored Print",
 	"Version",
 	"Document Follow",
 	"Comment",
