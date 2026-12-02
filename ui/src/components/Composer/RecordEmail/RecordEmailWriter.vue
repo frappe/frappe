@@ -282,8 +282,21 @@ function fresh(): EmailDraft {
 	return { ...emptyEmailDraft(), subject: props.subject, content: props.signature ?? "" };
 }
 
-const { from, to, cc, bcc, subject, content, quoted, attachments, upload, attach, forget, draft } =
-	useEmailDraft(props.doctype, props.name, fresh);
+const {
+	from,
+	to,
+	cc,
+	bcc,
+	subject,
+	content,
+	quoted,
+	attachments,
+	upload,
+	uploading,
+	attach,
+	forget,
+	draft,
+} = useEmailDraft(props.doctype, props.name, fresh);
 
 const editor = useTemplateRef<{ editor?: any }>("editor");
 const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
@@ -310,7 +323,10 @@ const senderGroups = computed(() => [
 		})),
 	},
 ]);
-const canSend = computed(() => to.value.length > 0 && hasOwnBody(draft(), fresh()));
+// Never mid-upload: the file would go missing from the email.
+const canSend = computed(
+	() => !uploading.value && to.value.length > 0 && hasOwnBody(draft(), fresh())
+);
 
 onMounted(() => {
 	editor.value?.editor?.commands.focus("start");

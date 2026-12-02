@@ -1,4 +1,4 @@
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { upload as uploadFile } from "frappe-ui";
 import type { Recipient, UploadedFile } from "../types";
 import { isFreshEmailDraft, type EmailDraft } from "./emailDraft";
@@ -29,6 +29,9 @@ export function useEmailDraft(
   const quoted = ref(stored.quoted);
   const attachments = ref<UploadedFile[]>([...stored.attachments]);
   const inReplyTo = stored.inReplyTo;
+  const uploads = ref(0);
+  /** A file, attached or inline, is still on its way up; the email cannot go without it. */
+  const uploading = computed(() => uploads.value > 0);
 
   watch([from, to, cc, bcc, subject, content, attachments], save, {
     deep: true,
@@ -36,13 +39,14 @@ export function useEmailDraft(
 
   /** Uploads a file onto the record, privately, as the editor's inline media and the attach button do. */
   function upload(file: File, options?: UploadOptions) {
+    uploads.value++;
     return uploadFile(file, {
       private: true,
       doctype,
       docname: name,
       signal: options?.signal,
       onProgress: options?.onProgress,
-    });
+    }).finally(() => uploads.value--);
   }
 
   async function attach(file: File) {
@@ -89,6 +93,7 @@ export function useEmailDraft(
     quoted,
     attachments,
     upload,
+    uploading,
     attach,
     forget,
     draft,
