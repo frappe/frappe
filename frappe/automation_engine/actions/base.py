@@ -258,8 +258,9 @@ class AutomationAction:
 	supported_trigger_types: list | None = None
 	params_schema: ClassVar[list] = []
 	output_schema: ClassVar[dict | None] = None
-	# role permission a non-System Manager author needs on the document the step acts on;
-	# a step that only reads it declares "read". A step with no document overrides `permitted`.
+	# role permission a non-System Manager author needs on the document the step is given;
+	# a step that only reads it declares "read", one that never touches it None.
+	# A step that needs no document also overrides `permitted` to say who may add it.
 	required_permission: ClassVar[str | None] = "write"
 
 	def validate(self, params: dict, doctype: str):
