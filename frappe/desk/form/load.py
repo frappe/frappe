@@ -12,6 +12,14 @@ import frappe.desk.form.meta
 import frappe.utils
 from frappe import _, _dict
 from frappe.core.doctype.comment.comment import get_document_comments
+<<<<<<< HEAD
+=======
+from frappe.deprecation_dumpster import (
+	get_title_values_for_link_and_dynamic_link_fields,
+	get_title_values_for_table_and_multiselect_fields,
+)
+from frappe.desk.doctype.tag.tag import get_tag_colors
+>>>>>>> f1572fe (fix(tags): draw Desk sidebar tags in their stored colour on first paint)
 from frappe.desk.form.document_follow import is_document_followed
 from frappe.desk.link_title import send_link_titles
 from frappe.model.document import Document
@@ -112,6 +120,7 @@ def get_docinfo(
 	docinfo = frappe._dict(user_info={})
 
 	add_comments(doc, docinfo)
+	tags = get_tags(doc.doctype, doc.name)
 
 	docinfo.update(
 		{
@@ -128,7 +137,9 @@ def get_docinfo(
 			"additional_timeline_content": get_additional_timeline_content(doc.doctype, doc.name),
 			"milestones": get_milestones(doc.doctype, doc.name, limit=0),
 			"is_document_followed": is_document_followed(doc.doctype, doc.name, frappe.session.user),
-			"tags": get_tags(doc.doctype, doc.name),
+			"tags": tags,
+			# the sidebar draws the pills in their stored colour before Desk loads every tag colour
+			"tag_colors": get_tag_colors(tags.split(",")) if tags else {},
 			"document_email": get_document_email(doc.doctype, doc.name),
 		}
 	)

@@ -195,10 +195,12 @@ frappe.ui.Tags = class {
 				this.onTagClick(label);
 			});
 		}
-		frappe.tags.load_colors().then(() => {
+		const paint = () => {
 			const style = frappe.tags.color_style(label);
 			if (style) $tag.removeAttr("data-theme").attr("style", style);
-		});
+		};
+		paint();
+		frappe.tags.load_colors().then(paint);
 		return $tag;
 	}
 
