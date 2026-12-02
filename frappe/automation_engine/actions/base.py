@@ -44,13 +44,17 @@ def render_flow_template(template, values, rule):
 		frappe.throw(str(e), title=_("Template Error"))
 
 
-# these read users and files, which an untrusted flow's author may not be allowed to
+# these read or create records and files, which an untrusted flow's author may not be allowed to
 UNSAFE_PLAIN_UTILS = (
 	"get_user_info_for_avatar",
 	"image_to_base64",
 	"pdf_to_base64",
 	"get_thumbnail_base64_for_image",
 	"get_image_thumbnail_uri",
+	"evaluate_filters",
+	"map_trackers",
+	"parse_and_map_trackers_from_url",
+	"add_trackers_to_url",
 )
 
 

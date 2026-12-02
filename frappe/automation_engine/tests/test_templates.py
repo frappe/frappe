@@ -76,6 +76,18 @@ class TestFlowTemplates(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				render_value("{{ frappe.utils.%s }}" % helper, self.todo, self.non_admin_flow())
 
+	def test_non_admin_flow_template_cannot_read_or_create_records(self):
+		helpers = (
+			"map_trackers({'utm_source': 'flow-made'}, True)",
+			"parse_and_map_trackers_from_url('https://x.test/?utm_source=flow-made', True)",
+			"add_trackers_to_url('https://x.test', 'flow-made', 'a')",
+			"evaluate_filters(doc, [['ToDo', 'name', 'descendants of', 'x']])",
+		)
+		for helper in helpers:
+			with self.assertRaises(frappe.ValidationError):
+				render_value("{{ frappe.utils.%s }}" % helper, self.todo, self.non_admin_flow())
+		self.assertFalse(frappe.db.exists("UTM Source", "flow-made"))
+
 	def test_non_admin_flow_reads_a_field_named_like_a_dict_method(self):
 		sidebar = frappe.get_doc({"doctype": "Workspace Sidebar", "items": [{"label": "A"}, {"label": "B"}]})
 		context = self.non_admin_flow()
