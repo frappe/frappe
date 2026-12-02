@@ -48,6 +48,21 @@ def evaluate_filter_tree(doc, filters) -> bool:
 	return _evaluate_sequence(doc, filters)
 
 
+def filter_rows(filters) -> list:
+	"""Every leaf row of the builder's condition list, without its and/or grouping."""
+	if isinstance(filters, dict):
+		return [[fieldname] for fieldname in filters]
+	rows = []
+	for item in filters or []:
+		if isinstance(item, str):
+			continue
+		if item and isinstance(item[0], list | tuple):
+			rows.extend(filter_rows(item))
+		else:
+			rows.append(list(item))
+	return rows
+
+
 def _normalise_row(row):
 	"""Rewrite an operator the builder spells differently to the one frappe accepts."""
 	if isinstance(row, list | tuple) and len(row) >= 2 and row[1] in OPERATOR_ALIASES:

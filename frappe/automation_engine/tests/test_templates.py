@@ -240,6 +240,26 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		condition = "doc.reset_password_key == 'secret-key'"
 		self.assertFalse(evaluate_condition(rule, condition, {"doc": target.reload()}))
 
+	def test_flow_filters_and_trigger_field_hide_what_the_author_cannot_read(self):
+		target = frappe.get_doc("User", self.author)
+		target.db_set("reset_password_key", "secret-key")
+		target.reload()
+		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
+		rule.filters = '[["reset_password_key", "=", "secret-key"]]'
+		self.assertFalse(matches_rule(rule, target))
+		rule.update(owner="Administrator", modified_by="Administrator")
+		self.assertTrue(matches_rule(rule, target))
+
+		target.reset_password_key = "changed"
+		target._doc_before_save = frappe.get_doc("User", self.author)
+		changed = frappe._dict(
+			name="AUTO-TEST", trigger_type="Field Value Changed", trigger_field="reset_password_key"
+		)
+		changed.update(owner=self.author, modified_by=self.author)
+		self.assertFalse(matches_rule(changed, target))
+		changed.update(owner="Administrator", modified_by="Administrator")
+		self.assertTrue(matches_rule(changed, target))
+
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
 		rule = frappe._dict(
