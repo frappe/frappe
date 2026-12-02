@@ -432,7 +432,7 @@ def is_document_amended(doctype: str, docname: str | int):
 	return False
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "QUERY"])
 def validate_link_and_fetch(
 	doctype: str,
 	docname: str | int,
