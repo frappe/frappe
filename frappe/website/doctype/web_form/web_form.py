@@ -283,7 +283,10 @@ class WebForm(WebsiteGenerator):
 			frappe.msgprint(
 				_(
 					"DocType {0} already has {1}, so the new fields got other names. To use those fields and their data, add them with Get Fields instead."
-				).format(frappe.bold(self.doc_type), ", ".join(map(frappe.bold, kept_on_doctype))),
+				).format(
+					frappe.bold(self.doc_type),
+					", ".join(frappe.bold(fieldname) for fieldname in kept_on_doctype),
+				),
 				title=_("Fields Already on the DocType"),
 			)
 
