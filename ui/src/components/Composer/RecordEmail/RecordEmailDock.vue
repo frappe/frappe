@@ -18,6 +18,6 @@ watch(
 		addEmailDock(doctype, name, element);
 		onCleanup(() => removeEmailDock(doctype, name, element));
 	},
-	{ immediate: true }
+	{ immediate: true, flush: "sync" }
 );
 </script>

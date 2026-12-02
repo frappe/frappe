@@ -1,15 +1,25 @@
 // A record page's dock: openEmail docks the writer in it, the writer pops out and back as the same
 // writer with the same draft, and the page closing closes a docked writer.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, h, nextTick, ref, type App } from "vue";
+import {
+  createApp,
+  defineComponent,
+  h,
+  nextTick,
+  onMounted,
+  ref,
+  type App,
+} from "vue";
 
-const { call, phone } = vi.hoisted(() => ({
+const { call, upload, phone } = vi.hoisted(() => ({
   call: vi.fn(),
+  upload: vi.fn(),
   phone: { value: false },
 }));
 vi.mock("frappe-ui", async (importOriginal) => ({
   ...((await importOriginal()) as object),
   call,
+  upload,
 }));
 vi.mock("../../../../composables/usePhone", async () => {
   const { ref } = await import("vue");
@@ -40,6 +50,7 @@ import {
   hasEmailDraft,
   openEmail,
   openEmailAway,
+  readEmailDraft,
   saveEmailDraft,
 } from "../emailStore";
 
@@ -51,6 +62,26 @@ const DOCS: Record<string, Record<string, any>> = {
 let app: App | undefined;
 /** The record whose page is on screen, or "" for none. */
 const page = ref("L-1");
+/** Bumped to draw the page again, as a router view keyed by the path does. */
+const pageKey = ref(0);
+/** How many docks the page has. */
+const dockCount = ref(1);
+
+/** A record page with its docks, which may open the writer as it mounts. */
+const RecordPage = defineComponent({
+  props: { name: { type: String, required: true }, openOnMount: Boolean },
+  setup(props) {
+    onMounted(() => props.openOnMount && openEmail("Lead", props.name));
+    return () =>
+      h(
+        "main",
+        { "data-page": props.name },
+        Array.from({ length: dockCount.value }, () =>
+          h(RecordEmailDock, { doctype: "Lead", name: props.name })
+        )
+      );
+  },
+});
 
 beforeEach(() => {
   call.mockImplementation(async (method: string, args: Record<string, any>) =>
@@ -63,19 +94,19 @@ afterEach(() => {
   closeEmail();
   phone.value = false;
   page.value = "L-1";
+  pageKey.value = 0;
+  dockCount.value = 1;
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
   document.body.innerHTML = "";
 });
 
-async function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}, openOnMount = false) {
   const root = document.createElement("div");
   document.body.appendChild(root);
   app = createApp({
     render: () => [
       page.value
-        ? h("main", { "data-page": page.value }, [
-            h(RecordEmailDock, { doctype: "Lead", name: page.value }),
-          ])
+        ? h(RecordPage, { key: pageKey.value, name: page.value, openOnMount })
         : null,
       h(EmailComposerHost, props),
     ],
@@ -215,6 +246,69 @@ describe("RecordEmailDock", () => {
     await settle();
     expect(windowState()).toBe("floating");
     expect(find("[data-email-dock-button]")).toBeNull();
+  });
+
+  it("docks a writer the page opens as it mounts", async () => {
+    await mount({}, true);
+    expect(inDock("[data-email-window]")).not.toBeNull();
+    expect(windowState()).toBe("docked");
+  });
+
+  it("stays docked when the page draws again for the same record", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    const writer = find("[data-email-writer]");
+    pageKey.value++;
+    await settle();
+    expect(emailWriterState.open).toBe(true);
+    expect(inDock("[data-email-writer]")).toBe(writer);
+  });
+
+  it("moves to the record's other dock when one of two closes", async () => {
+    dockCount.value = 2;
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    const [first, second] = document.querySelectorAll("[data-email-dock]");
+    expect(second.querySelector("[data-email-window]")).not.toBeNull();
+    dockCount.value = 1;
+    await settle();
+    expect(emailWriterState.open).toBe(true);
+    expect(first.querySelector("[data-email-window]")).not.toBeNull();
+  });
+
+  it("pops out, rather than closes, when its page closes during an upload, so the file lands", async () => {
+    let done!: (file: object) => void;
+    upload.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    const input = find("[data-email-writer] input[type=file]")!;
+    const file = new File(["x"], "deck.pdf");
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    page.value = "";
+    await settle();
+    expect(emailWriterState.open).toBe(true);
+    expect(windowState()).toBe("floating");
+
+    done({ name: "FILE-1", file_name: "deck.pdf", file_url: "/f/deck.pdf" });
+    await settle();
+    expect(readEmailDraft("Lead", "L-1").attachments).toMatchObject([
+      { name: "FILE-1" },
+    ]);
+  });
+
+  it("stays open on a phone when its page closes, as a BottomSheet or its pill", async () => {
+    phone.value = true;
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    page.value = "";
+    await settle();
+    expect(emailWriterState.open).toBe(true);
+    expect(find("[data-email-window]")).not.toBeNull();
   });
 
   it("leaves the dock alone on a phone, where the writer is a BottomSheet", async () => {

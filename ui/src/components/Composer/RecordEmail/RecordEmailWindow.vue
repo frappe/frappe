@@ -13,7 +13,7 @@
 					:title="record.title.value"
 					@minimize="minimized = true"
 				/>
-				<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
+				<RecordEmailWriter v-if="ready" ref="writer" :key="revision" v-bind="writerProps">
 					<template v-if="$slots.emoji" #emoji="slotProps">
 						<slot name="emoji" v-bind="slotProps" />
 					</template>
@@ -44,7 +44,7 @@
 				/>
 			</template>
 			<div class="flex h-full min-h-0 flex-col">
-				<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
+				<RecordEmailWriter v-if="ready" ref="writer" :key="revision" v-bind="writerProps">
 					<template v-if="$slots.emoji" #emoji="slotProps">
 						<slot name="emoji" v-bind="slotProps" />
 					</template>
@@ -67,12 +67,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, watch } from "vue";
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from "vue";
 import { BottomSheet } from "frappe-ui";
 import { FloatingWindow } from "frappe-ui/experimental";
 import { usePhone } from "../../../composables/usePhone";
 import { sessionUser } from "../../../utils/session";
-import { emailDock, emailDraftRevision, emailWriterState } from "./emailStore";
+import {
+	closeEmail,
+	emailDock,
+	emailDraftRevision,
+	emailWriterState,
+	hasEmailDock,
+	isEmailOpenOn,
+	popOutEmail,
+} from "./emailStore";
 import { useEmailRecord } from "./emailRecord";
 import { useDockedEditorHeight } from "./dockedEditorHeight";
 import EmailDockGrip from "./EmailDockGrip.vue";
@@ -95,6 +103,7 @@ const windowMode = computed(() => (dock.value ? "docked" : "floating"));
 const mode = ref<"floating" | "minimized" | "docked">(windowMode.value);
 const { height: editorHeight, resize: resizeEditor } = useDockedEditorHeight(user);
 const record = useEmailRecord(props.doctype, props.name);
+const writer = useTemplateRef<{ uploading: boolean }>("writer");
 const signature = ref<string | null>(hooks.signature ? null : "");
 const ready = computed(() => record.ready.value && signature.value !== null);
 // A draft set from outside the writer, as a failed send does, draws in a fresh editor.
@@ -123,6 +132,22 @@ if (hooks.signature)
 // The window restores the mode it last had for the user; the store's placement wins. After the
 // window drew the restored mode, so it sees the change back.
 watch([mode, windowMode], () => (mode.value = windowMode.value), { flush: "post" });
+
+// The record's page closed. A page that takes its place in the same tick, as a remount does,
+// keeps the writer; else a docked writer closes and its draft stays. On a phone, or with a file
+// on its way up, the writer pops out instead.
+watch(
+	() => hasEmailDock(props.doctype, props.name),
+	async (onPage) => {
+		if (onPage || emailWriterState.floating) return;
+		await nextTick();
+		const { doctype, name } = props;
+		const stays = emailWriterState.floating || hasEmailDock(doctype, name);
+		if (stays || !isEmailOpenOn(doctype, name)) return;
+		if (isPhone.value || writer.value?.uploading) popOutEmail();
+		else closeEmail();
+	}
+);
 
 // Another open of this record brings the minimized writer back up.
 watch(

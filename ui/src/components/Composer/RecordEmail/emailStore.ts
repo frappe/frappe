@@ -43,8 +43,8 @@ onStoredEmailDraft(({ user, doctype, name, draft }) => {
   bump(key);
 });
 
-/** The element each mounted record page docks its writer in. */
-const docks = shallowReactive(new Map<string, HTMLElement>());
+/** The elements each mounted record page docks its writer in; the newest one takes it. */
+const docks = shallowReactive(new Map<string, HTMLElement[]>());
 
 export const emailWriterState = readonly(state);
 
@@ -116,25 +116,27 @@ export function addEmailDock(
   name: string,
   element: HTMLElement
 ) {
-  docks.set(recordKey(doctype, name), element);
+  const key = recordKey(doctype, name);
+  docks.set(key, [...(docks.get(key) ?? []), element]);
 }
 
-/** The record's page closed: a writer docked in it closes too, and its draft stays. */
+/** The record's page closed; the writer decides whether it closes too. */
 export function removeEmailDock(
   doctype: string,
   name: string,
   element: HTMLElement
 ) {
-  if (emailDock(doctype, name) !== element) return;
-  docks.delete(recordKey(doctype, name));
-  if (isEmailOpenOn(doctype, name) && !state.floating) closeEmail();
+  const key = recordKey(doctype, name);
+  const rest = (docks.get(key) ?? []).filter((one) => one !== element);
+  if (rest.length) docks.set(key, rest);
+  else docks.delete(key);
 }
 
 export function emailDock(
   doctype: string,
   name: string
 ): HTMLElement | undefined {
-  return docks.get(recordKey(doctype, name));
+  return docks.get(recordKey(doctype, name))?.at(-1);
 }
 
 export function hasEmailDock(doctype: string, name: string) {

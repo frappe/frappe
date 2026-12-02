@@ -367,6 +367,8 @@ const canSend = computed(
 		hasOwnBody(draft(), fresh())
 );
 
+defineExpose({ uploading });
+
 // An opted-out address in a hidden Cc or Bcc row shows, so it can be removed.
 watch(unsubscribed, (emails) => {
 	const has = (list: typeof cc.value) => list.some((one) => emails.includes(one.email));
