@@ -1,6 +1,7 @@
 # Copyright (c) 2017, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
 import json
+import os
 import socket
 from contextlib import contextmanager
 from io import BytesIO
@@ -311,6 +312,27 @@ class TestWebhook(IntegrationTestCase):
 		enqueue_webhook(user, webhook)
 
 		self.assertTrue(frappe.get_all("Webhook Request Log", pluck="name"))
+
+	def test_condition_cannot_call_document_methods(self):
+		marker = f"webhook-{frappe.generate_hash()}.txt"
+		path = frappe.get_site_path("public", "files", marker)
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		webhook = frappe.get_doc(
+			{
+				"doctype": "Webhook",
+				"name": marker,
+				"webhook_doctype": "File",
+				"webhook_docevent": "after_insert",
+				"request_url": "https://example.invalid/",
+				"request_method": "POST",
+				"enabled": 0,
+				"condition": f"doc.set('file_name', '{marker}') or doc.set('file_url', '/files/{marker}')"
+				" or doc.set('_content', b'written') or doc.write_file()",
+			}
+		)
+
+		self.assertRaises(frappe.ValidationError, webhook.insert)
+		self.assertFalse(os.path.exists(path))
 
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def test_webhook_with_array_body(self):

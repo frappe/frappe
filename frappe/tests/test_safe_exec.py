@@ -102,6 +102,43 @@ class TestSafeExec(IntegrationTestCase):
 		)
 		self.assertEqual(1, frappe.safe_eval("int(enabled)", eval_locals=user.as_dict()))
 
+	def document_context(self):
+		note = frappe.get_doc(doctype="Note", title="Before", public=1).insert()
+		note.load_doc_before_save()
+		note.title = "After"
+		note.append("seen_by", {"user": "Administrator"})
+		return {"doc": note}
+
+	def test_safe_eval_refuses_document_writes(self):
+		context = self.document_context()
+		for expression in (
+			"doc.save()",
+			"doc.db_set('title', 'x')",
+			"doc.flags",
+			"doc.get('flags')",
+			"doc.get('_doc_before_save')",
+			"doc.seen_by[0].delete()",
+			"doc.get_doc_before_save().save()",
+		):
+			with self.subTest(expression):
+				self.assertRaises(AttributeError, frappe.safe_eval, expression, eval_locals=context)
+
+	def test_safe_eval_reads_documents(self):
+		context = self.document_context()
+		for expression, expected in {
+			"doc.title": "After",
+			"doc.get('title')": "After",
+			"doc.get('missing', 'default')": "default",
+			"doc.seen_by[0].user": "Administrator",
+			"doc.get('seen_by', {'user': 'Administrator'})[0].get('user')": "Administrator",
+			"doc.is_new()": False,
+			"doc.has_value_changed('title')": True,
+			"doc.get_doc_before_save().title": "Before",
+			"doc.get_formatted('title')": "After",
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, eval_locals=context), expected)
+
 	def test_safe_eval_wal(self):
 		self.assertRaises(SyntaxError, frappe.safe_eval, "(x := (40+2))")
 

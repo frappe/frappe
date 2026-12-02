@@ -6,7 +6,7 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
-from functools import cache, lru_cache
+from functools import cache, lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -26,6 +26,7 @@ from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
 from frappe.locale import get_date_format, get_number_format, get_time_format
+from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.rename_doc import rename_doc
@@ -902,6 +903,11 @@ def _getitem(obj, key):
 	return obj[key]
 
 
+# Expressions may only read a document: these methods never change it.
+READ_ONLY_DOCUMENT_METHODS = frozenset(
+	{"get", "get_doc_before_save", "get_formatted", "has_value_changed", "is_new"}
+)
+
 UNSAFE_ATTRIBUTES = {
 	# Generator Attributes
 	"gi_frame",
@@ -950,7 +956,26 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 	# Use vanilla getattr to raise correct attribute error. Safe exec has been supressing attribute
 	# error which is bad for DX/UX in general.
-	return getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	value = getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	if isinstance(object, BaseDocument):
+		_validate_document_attribute(name, value)
+		if name == "get":
+			return partial(_get_document_field, object)
+	return value
+
+
+def _get_document_field(doc, fieldname, *args, **kwargs):
+	"""`doc.get()` for expressions, with the same checks as `doc.<fieldname>`."""
+	value = doc.get(fieldname, *args, **kwargs)
+	if isinstance(fieldname, str):
+		_validate_attribute_read(doc, fieldname)
+		_validate_document_attribute(fieldname, value)
+	return value
+
+
+def _validate_document_attribute(name, value):
+	if name == "flags" or (callable(value) and name not in READ_ONLY_DOCUMENT_METHODS):
+		raise AttributeError(f'Expressions cannot use "{name}" of a document')
 
 
 def _validate_attribute_read(object, name):

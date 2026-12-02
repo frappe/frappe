@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+import os
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -100,6 +101,22 @@ class TestNotification(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
+
+	def test_condition_preview_cannot_call_document_methods(self):
+		marker = f"notification-{frappe.generate_hash()}.txt"
+		path = frappe.get_site_path("public", "files", marker)
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		file = frappe.get_doc(doctype="File", file_name=f"{marker}.src.txt", content=b"source").insert()
+		notification = frappe.new_doc(
+			"Notification",
+			document_type="File",
+			condition_type="Python",
+			condition=f"doc.set('file_name', '{marker}') or doc.set('file_url', '/files/{marker}')"
+			" or doc.set('_content', b'written') or doc.write_file()",
+		)
+
+		notification.preview_meets_condition(file.name)
+		self.assertFalse(os.path.exists(path))
 
 	def test_new_and_save(self):
 		"""Check creating a new communication triggers a notification."""
