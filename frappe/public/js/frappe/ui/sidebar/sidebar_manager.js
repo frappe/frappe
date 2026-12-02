@@ -293,12 +293,7 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 	}
 
 	async read() {
-<<<<<<< HEAD
 		const items = await this.read_items();
-=======
-		const items = await frappe.xcall(this.layer_config.read, this.layer_args(), "QUERY");
-		this.folded = null;
->>>>>>> 0a0f277 (refactor: ensure GET / QUERY method on normal http requests)
 
 		this.entries = new Map(items.map((item) => [item.key, item]));
 		// The layer's own order, with hidden entries kept in place. This read returns every
@@ -315,11 +310,11 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 		if (!config.state) {
 			this.stamps = null;
 			this.item_types = null;
-			return frappe.xcall(config.read, this.layer_args());
+			return frappe.xcall(config.read, this.layer_args(), "QUERY");
 		}
 
 		const args = { ...this.layer_args(), layer: config.layer };
-		const state = await frappe.xcall(config.state, args, "GET");
+		const state = await frappe.xcall(config.state, args, "QUERY");
 		this.stamps = { modified: state.modified, site_modified: state.site_modified };
 		this.item_types = state.item_types || null;
 		return state.items;

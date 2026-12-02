@@ -10,12 +10,8 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.dashboard_chart.dashboard_chart import get
 from frappe.tests import IntegrationTestCase
-<<<<<<< HEAD
-from frappe.utils import formatdate, get_first_day, get_last_day, getdate, now_datetime
-=======
 from frappe.utils import formatdate, get_first_day, get_last_day, get_user_by_email, getdate, now_datetime
 from frappe.utils.dashboard import update_last_synced_on
->>>>>>> 7263984 (refactor: update last synced in background and test)
 from frappe.utils.dateutils import get_period, get_period_ending
 
 

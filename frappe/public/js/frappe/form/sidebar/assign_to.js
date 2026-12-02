@@ -164,26 +164,7 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 				})
 				.then((response) => {
 					user_group_members = response.map((group_member) => group_member.user);
-<<<<<<< HEAD
 					me.dialog.set_value("assign_to", user_group_members);
-=======
-					return frappe.xcall(
-						"frappe.desk.search.search_link",
-						{
-							doctype: "User",
-							txt: "",
-							filters: { enabled: 1, name: ["in", user_group_members] },
-							page_length: 0,
-						},
-						"QUERY"
-					);
-				})
-				.then((users) => {
-					me.dialog.set_value(
-						"assign_to",
-						users.map((user) => user.value)
-					);
->>>>>>> 0a0f277 (refactor: ensure GET / QUERY method on normal http requests)
 				});
 		}
 	}
