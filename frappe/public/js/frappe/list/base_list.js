@@ -533,7 +533,6 @@ frappe.views.BaseList = class BaseList {
 
 	get_call_args() {
 		const args = this.get_args();
-		// a view or app that sets its own `method` keeps calling it
 		const request = this.method
 			? { method: this.method, args }
 			: {
@@ -604,7 +603,6 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	prepare_data(r) {
-		// names and images of assigned users, for their avatars
 		Object.assign(frappe.boot.user_info, this.method ? r.message?.user_info : r.user_info);
 		const data = this.get_rows(r);
 

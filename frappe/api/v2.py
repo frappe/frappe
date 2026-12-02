@@ -121,6 +121,7 @@ def select_fields(doc: dict, fields: list) -> dict:
 	return selected
 
 
+@frappe.read_only()
 def document_list(doctype: str) -> list[dict[str, Any]]:
 	"""
 	GET /api/v2/document/<doctype>?fields=[...],filters={...},...
