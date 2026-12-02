@@ -295,6 +295,39 @@ class TestDocument(IntegrationTestCase):
 		d.append("roles", {"role": ("Guest", "Administrator")})
 		self.assertRaises(AssertionError, d._validate_links)
 
+	def test_link_validation_reads_child_links_in_one_query(self):
+		roles = frappe.get_all("Role", filters={"disabled": 0}, pluck="name", order_by="name", limit=10)
+		user = frappe.new_doc("User", email="test_bulk_link_validation@example.com", first_name="Bulk")
+		for role in roles:
+			user.append("roles", {"role": role})
+		user.append("roles", {"role": roles[1].upper()})
+		user._action = "save"
+
+		with self.capture_role_queries() as role_queries:
+			user._validate_links()
+
+		self.assertEqual(len(role_queries), 2)
+		self.assertEqual([d.role for d in user.roles], [*roles, roles[1]])
+
+		user.append("roles", {"role": "_Test Missing Role"})
+		self.assertRaises(frappe.LinkValidationError, user._validate_links)
+
+	@contextmanager
+	def capture_role_queries(self):
+		queries = []
+		orig_sql = frappe.db.__class__.sql
+
+		def sql(db, query, *args, **kwargs):
+			if "`tabRole`" in str(query):
+				queries.append(str(query))
+			return orig_sql(db, query, *args, **kwargs)
+
+		frappe.db.__class__.sql = sql
+		try:
+			yield queries
+		finally:
+			frappe.db.__class__.sql = orig_sql
+
 	def test_validate(self):
 		d = self.test_insert()
 		d.starts_on = "2014-01-01"
