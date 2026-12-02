@@ -32,8 +32,10 @@ export type {
   FieldComponentEmits,
   FieldAddress,
   FieldError,
+  CodeError,
 } from "./types";
 export {
+  CodeErrorsKey,
   DocKey,
   FieldErrorsKey,
   LinkTitlesKey,

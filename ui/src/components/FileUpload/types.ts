@@ -8,6 +8,8 @@
  * Frappe's `/api/method/upload_file`, but any consumer can inject its own.
  */
 
+import type { InjectionKey } from "vue";
+
 /**
  * Per-upload server options. Mirrors the `upload_file` form fields the default
  * transport sends. Folder defaults to `Home/Attachments`; `optimize` (+ the
@@ -36,7 +38,10 @@ export type UploadTransport = (
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
   }
-) => Promise<{ file_url: string }>;
+) => Promise<{ file_url: string; name?: string }>;
+
+/** A host's transport for every upload under it, e.g. one that refuses where nothing may be written. */
+export const UploadTransportKey: InjectionKey<UploadTransport> = Symbol("UploadTransport");
 
 /**
  * Upload restrictions, in desk's shape (`max_file_size` in bytes,

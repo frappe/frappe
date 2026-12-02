@@ -107,6 +107,7 @@ import { Dialog } from "frappe-ui";
 import { Grid } from "../Grid";
 import TextareaField from "./TextareaField.vue";
 import type { GridColumn } from "../Grid";
+import { htmlToText } from "../RichText/html";
 import { fieldsToLayout } from "../FormLayout/fieldsToLayout";
 import { resolveFieldConditionals } from "../FormLayout/resolveLayout";
 import { layoutFields, newRowValues } from "../FormLayout/newRowValues";
@@ -257,6 +258,7 @@ const SUMMARY_FIELDTYPES = new Set([
 	"JSON",
 	"Markdown Editor",
 	"HTML Editor",
+	"Text Editor",
 	"Table",
 	"Table MultiSelect",
 	"Image",
@@ -358,6 +360,8 @@ function cellSummary(field: FieldNode, value: any, row: Record<string, any>): st
 		}
 		case "Heading":
 			return field.label ?? "";
+		case "Text Editor":
+			return oneLine(htmlToText(value)) || "—";
 		case "HTML": {
 			const text = (field.options ?? "")
 				.replace(/<[^>]*>/g, " ")
