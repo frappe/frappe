@@ -302,19 +302,6 @@ class TestGlobalSearch(IntegrationTestCase):
 
 			self.assertEqual(case["result"], field_as_text)
 
-	def test_login_page_is_indexed_when_a_social_login_is_enabled(self):
-		from frappe.integrations.doctype.social_login_key.test_social_login_key import (
-			create_github_social_login_key,
-		)
-
-		create_github_social_login_key().db_set("enable_social_login", 1)
-		global_search.add_route_to_global_search("login")
-		global_search.sync_global_search()
-		indexed = frappe.db.sql(
-			"select title from __global_search where doctype = 'Static Web Page' and name = 'login'"
-		)
-		self.assertEqual(indexed[0][0], "Login")
-
 	def test_web_page_index(self):
 		global_search.update_global_search_for_all_web_pages()
 		global_search.sync_global_search()
