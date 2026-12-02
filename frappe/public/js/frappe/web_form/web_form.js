@@ -262,13 +262,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 					field.refresh_input();
 				}
 
-				if (
-					field.df.reqd &&
-					field.df.fieldtype === "Text Editor" &&
-					is_null(strip_html(cstr(value)))
-				)
-					errors.push(__(field.df.label));
-
 				if (field.df.invalid) invalid_values.push(__(field.df.label));
 			}
 		}

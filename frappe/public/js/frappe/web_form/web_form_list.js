@@ -178,8 +178,8 @@ export default class WebFormList {
 	more() {
 		this.web_list_start += this.page_length;
 		this.fetch_data().then((res) => {
-			if (res.message.length === 0) {
-				frappe.msgprint(__("No more items to display"));
+			if (res.message.length < this.page_length) {
+				this.remove_more();
 			}
 			this.append_rows(res.message);
 		});
