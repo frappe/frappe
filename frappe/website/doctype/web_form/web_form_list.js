@@ -51,13 +51,6 @@ frappe.listview_settings["Web Form"] = {
 					fieldtype: "Link",
 					options: "DocType",
 					reqd: !can_create_doctype,
-					onchange() {
-						let doc_type = dialog.get_value("doc_type");
-						if (!doc_type) return;
-						frappe.db
-							.get_value("DocType", doc_type, "module")
-							.then((r) => dialog.set_value("module", r.message?.module));
-					},
 				},
 				{
 					label: __("Is standard"),

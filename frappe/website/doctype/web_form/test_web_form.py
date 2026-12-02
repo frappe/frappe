@@ -16,6 +16,7 @@ from frappe.modules import get_doc_path, get_module_path
 from frappe.modules.import_file import import_doc
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils import add_to_date, cint, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	WebForm,
@@ -1753,6 +1754,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		frappe.delete_doc("Web Form", web_form_name, ignore_permissions=True, force=True)
 		if frappe.db.exists("DocType", doctype_name):
 			frappe.delete_doc("DocType", doctype_name, ignore_permissions=True, force=True)
+		if frappe.db.table_exists(doctype_name, cached=False):
+			frappe.db.sql_ddl(f"drop table `tab{doctype_name}`")
 		# creating the table committed the DocType, so a rollback would bring it back
 		frappe.db.commit()  # nosemgrep
 
@@ -2062,10 +2065,44 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Following fields are missing"):
 			web_form.validate_submission(frappe.new_doc(web_form.doc_type))
 
-		web_form.introduction_text = "Saved again"
-		web_form.save()
+		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
+			web_form = frappe.get_doc("Web Form", web_form.name)
+			web_form.introduction_text = "Saved again"
+			web_form.save()
 		self.assertTrue(self.get_docfield(web_form, "phone"))
 		web_form.validate_submission(frappe.new_doc(web_form.doc_type))
+
+	def test_field_deleted_from_desk_is_not_restored_over_a_column_of_another_type(self):
+		web_form = self.new_web_form(
+			"Test Web Form Desk Retyped Field", fields=[named_field("First Name"), named_field("Notes")]
+		)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields[1].fieldtype = "Long Text"
+		doctype.save()
+		frappe.get_doc({"doctype": web_form.doc_type, "notes": "x" * 500}).insert()
+		doctype.reload()
+		doctype.fields = [df for df in doctype.fields if df.fieldname != "notes"]
+		doctype.save()
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		web_form.introduction_text = "Saved again"
+		with self.assertRaisesRegex(frappe.ValidationError, "still holds data of another type"):
+			web_form.save()
+
+	def test_fixture_insert_keeps_created_doctype(self):
+		source = self.new_web_form("Test Web Form Fixture Source")
+		frappe.get_doc({"doctype": source.doc_type, "first_name": "Faris"}).insert()
+		fixture = frappe.copy_doc(source)
+		fixture.title = "Test Web Form Fixture Copy"
+		fixture.route = "test-web-form-fixture-copy"
+		fixture.created_new_doctype = 1
+		self.addCleanup(
+			lambda: frappe.delete_doc("Web Form", fixture.name, force=True, ignore_permissions=True)
+		)
+		with patch.dict(frappe.flags, {"in_import": True}):
+			fixture.insert()
+
+		self.assertEqual((fixture.doc_type, fixture.created_new_doctype), (source.doc_type, 1))
 
 	def test_new_field_named_like_a_field_kept_on_the_doctype(self):
 		web_form = self.new_web_form(
@@ -2119,6 +2156,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			self.new_web_form(
 				"Test Web Form Caller Work", fields=[named_field("Bad", "Link", options="No Such DocType")]
 			)
+		# runs before the commit in delete_web_form_and_doctype
+		self.addCleanup(frappe.delete_doc, "ToDo", todo.name, force=True)
 
 		frappe.db.rollback(save_point="caller")
 		self.assertTrue(frappe.db.exists("ToDo", todo.name))
@@ -2248,7 +2287,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 	def test_new_doctype_name_fits_doctype_limit_for_long_title(self):
 		web_form = self.new_web_form("Test Web Form " + "Long Title " * 6)
-		self.addCleanup(frappe.delete_doc, "DocType", web_form.doc_type, ignore_permissions=True, force=True)
 
 		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
 		self.assertTrue(f"webform-{web_form.name}".startswith(web_form.doc_type))
@@ -2256,8 +2294,6 @@ class TestWebFormNewDocType(IntegrationTestCase):
 	def test_new_doctype_names_differ_for_long_titles_with_same_start(self):
 		first = self.new_web_form("Test Web Form " + "Long Title " * 6 + "One")
 		second = self.new_web_form("Test Web Form " + "Long Title " * 6 + "Two")
-		for doctype in (first.doc_type, second.doc_type):
-			self.addCleanup(frappe.delete_doc, "DocType", doctype, ignore_permissions=True, force=True)
 
 		self.assertEqual(second.doc_type, f"{first.doc_type}-1")
 		self.assertLessEqual(len(second.doc_type), frappe.db.MAX_COLUMN_LENGTH - len("tab"))
@@ -2345,6 +2381,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.save()
 		self.assertTrue(self.get_docfield(web_form, "given_name"))
 
+	@run_only_if(db_type_is.MARIADB)
 	def test_failed_doctype_creation_leaves_nothing_behind(self):
 		title = "Test Web Form Row Size Too Large"
 		fields = [{"label": f"Field {i}", "fieldtype": "Data"} for i in range(200)]
@@ -2374,6 +2411,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Web Form", web_form.name, "created_new_doctype"), 1)
 		self.assertTrue(frappe.get_meta(doctype_name).has_field("first_name"))
 
+	@run_only_if(db_type_is.MARIADB)
 	def test_failed_doctype_creation_on_update_keeps_web_form(self):
 		web_form = self.new_web_form(
 			"Test WF Issue 19 Update Failure",
