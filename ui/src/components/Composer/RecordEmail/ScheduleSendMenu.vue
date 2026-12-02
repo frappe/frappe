@@ -55,7 +55,7 @@ import { Button, DateTimePicker, Dialog, ErrorMessage, dayjs, type Dayjs } from 
 import ActionMenu from "../../ActionMenu/ActionMenu.vue";
 import { translate as __ } from "../../../utils/translate";
 import type { EmailSchedule } from "./emailPost";
-import { emailSchedule, readerZone, scheduleGroups } from "./scheduleSlots";
+import { emailSchedule, pickedTime, readerZone, scheduleGroups } from "./scheduleSlots";
 
 defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ schedule: [schedule: EmailSchedule] }>();
@@ -80,7 +80,7 @@ const groups = computed(() => [
 	{ items: [{ label: __("Custom date & time…"), onClick: () => (picking.value = true) }] },
 ]);
 
-const pickedAt = computed(() => (picked.value ? dayjs.tz(picked.value, readerZone()) : null));
+const pickedAt = computed(() => (picked.value ? pickedTime(picked.value) : null));
 const pickedInFuture = computed(() => Boolean(pickedAt.value?.isAfter(dayjs())));
 
 function askSlot(time: Dayjs) {

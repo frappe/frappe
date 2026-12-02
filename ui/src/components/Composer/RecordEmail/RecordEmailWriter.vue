@@ -197,13 +197,17 @@
 							<div class="flex">
 								<Button
 									variant="solid"
-									class="rounded-r-none"
+									:class="{ 'rounded-r-none': canSchedule }"
 									:label="isPhone ? __('Send') : `${__('Send')} (${shortcut})`"
 									:disabled="!canSend"
 									data-email-send
 									@click="send()"
 								/>
-								<ScheduleSendMenu :disabled="!canSend" @schedule="send" />
+								<ScheduleSendMenu
+									v-if="canSchedule"
+									:disabled="!canSend"
+									@schedule="send"
+								/>
 							</div>
 						</div>
 					</div>
@@ -247,6 +251,7 @@ import {
 import EmailTemplatePicker from "./EmailTemplatePicker.vue";
 import { EmailComposerHostKey } from "./hostOptions";
 import ScheduleSendMenu from "./ScheduleSendMenu.vue";
+import { systemZone } from "./scheduleSlots";
 import { useEmailDraft } from "./useEmailDraft";
 
 const props = defineProps<{
@@ -292,6 +297,8 @@ const templates = ref<EmailTemplateOption[]>([]);
 const sent = ref(false);
 const choice = ref<SenderChoice>({ senders: [], from: from.value });
 const search = hooks.searchRecipients ?? searchRecipients;
+// Without the site's zone a scheduled time would go out at the wrong hour.
+const canSchedule = Boolean(systemZone());
 
 const fromAccount = computed(() => choice.value.senders.find((one) => one.email === from.value));
 const senderGroups = computed(() => [

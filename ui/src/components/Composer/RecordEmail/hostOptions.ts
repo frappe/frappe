@@ -18,7 +18,14 @@ export interface EmailWriterUser {
   user_image?: string | null;
 }
 
-/** The app's hooks into the floating email writer; every one is optional. */
+/**
+ * The app's hooks into the floating email writer; every one is optional.
+ *
+ * Schedule send needs the site's time zone, as the server reads `send_after` on the site's
+ * clock: set frappe-ui's `setConfig("systemTimezone", …)` (and `localTimezone` for the user's
+ * own), or run on a Frappe page whose `frappe.boot` has it. Without one, the writer offers
+ * Send only.
+ */
 export interface EmailComposerHostOptions {
   /** The subject a new email starts with; without it, the record's subject or title field, else its name. */
   subject?: (doctype: string, doc: Record<string, any>) => string;

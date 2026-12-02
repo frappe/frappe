@@ -46,6 +46,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, provide, ref } from "vue";
+import { getConfig, setConfig } from "frappe-ui";
 import { FieldActionButtons, FieldActionsKey, isEmailField } from "../../Fields";
 import type { FieldActions } from "../../Fields";
 import { EmailComposerHost, openEmailAway } from "../index";
@@ -81,6 +82,10 @@ const leads = [
 ];
 
 const lastSent = ref("");
+
+// Schedule send reads the site's zone; this fake site runs on the reader's clock.
+if (!getConfig("systemTimezone"))
+	setConfig("systemTimezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 // The host's actions: Email on an email field, and Call on every Phone field, unavailable here.
 const fieldActions: FieldActions = {
