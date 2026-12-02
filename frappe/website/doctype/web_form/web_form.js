@@ -41,7 +41,12 @@ frappe.ui.form.on("Web Form", {
 		on_controlled_access_change(frm);
 
 		if (frm.doc.__onload?.created_doctype_deleted) {
-			show_created_doctype_deleted(frm);
+			frm.set_intro(created_doctype_deleted_message(frm), "yellow");
+			if (frappe.model.can_create("DocType")) {
+				frm.add_custom_button(__("Recreate DocType"), () =>
+					show_created_doctype_deleted(frm)
+				);
+			}
 			return;
 		}
 
@@ -54,6 +59,12 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("render_dynamic_filters_table");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
+	},
+
+	onload_post_render(frm) {
+		if (frm.doc.__onload?.created_doctype_deleted) {
+			show_created_doctype_deleted(frm);
+		}
 	},
 
 	on_tab_change: function (frm) {
@@ -918,7 +929,6 @@ function cannot_edit_created_doctype(frm) {
 function show_created_doctype_deleted(frm) {
 	const can_recreate = frappe.model.can_create("DocType");
 	const can_delete = frappe.model.can_delete("Web Form");
-	const doctype = frappe.utils.bold(frm.doc.doc_type);
 	const dialog = new frappe.ui.Dialog({
 		title: __("DocType Deleted"),
 		primary_action_label: can_recreate ? __("Recreate DocType") : null,
@@ -938,17 +948,21 @@ function show_created_doctype_deleted(frm) {
 					})
 			: null,
 	});
-	dialog.$body.append(
-		`<p>${
-			can_recreate
-				? __(
-						"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Recreating brings back its old records.",
-						[doctype]
-				  )
-				: __("DocType {0} was deleted. Ask a System Manager to recreate it.", [doctype])
-		}</p>`
-	);
+	dialog.$body.append(`<p>${created_doctype_deleted_message(frm)}</p>`);
 	dialog.show();
+}
+
+function created_doctype_deleted_message(frm) {
+	const doctype = frappe.utils.bold(frm.doc.doc_type);
+	return frappe.model.can_create("DocType")
+		? __(
+				"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Recreating brings back its old records.",
+				[doctype]
+		  )
+		: __(
+				"DocType {0} was deleted. Ask a System Manager to recreate it. Until then you can change this form's settings, but not its fields.",
+				[doctype]
+		  );
 }
 
 function set_doctype_intro(frm) {

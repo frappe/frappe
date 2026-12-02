@@ -2178,6 +2178,37 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertEqual(web_form.web_form_fields[-1].fieldname, "phone_2")
 
+	def test_settings_save_while_created_doctype_is_deleted(self):
+		web_form = self.new_web_form("Test Web Form Deleted DocType Settings", published=1)
+		doctype = web_form.doc_type
+		frappe.delete_doc("DocType", doctype, force=True)
+
+		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
+			web_form = frappe.get_doc("Web Form", web_form.name)
+			web_form.published = 0
+			web_form.save()
+			saved = frappe.db.get_value("Web Form", web_form.name, ["published", "doc_type"])
+			self.assertEqual(saved, (0, doctype))
+
+			web_form.web_form_fields[0].label = "Given Name"
+			with self.assertRaisesRegex(frappe.ValidationError, "Recreate it before you change the fields"):
+				web_form.save()
+
+	def test_deleted_doctype_still_blocks_a_web_form_that_did_not_create_it(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		doctype = new_doctype(fields=[named_field("First Name")]).insert()
+		self.addCleanup(self.delete_web_form_and_doctype, "", doctype.name)
+		web_form = self.new_web_form(
+			"Test Web Form Deleted Linked DocType", doc_type=doctype.name, fields=[named_field("First Name")]
+		)
+		frappe.delete_doc("DocType", doctype.name, force=True)
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		web_form.published = 0
+		with self.assertRaises(frappe.LinkValidationError):
+			web_form.save()
+
 	def test_sync_fields_to_doctype_leaves_custom_fields_alone(self):
 		web_form = self.new_web_form("Test Web Form Custom Field")
 		create_custom_field(

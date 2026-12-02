@@ -120,6 +120,7 @@ class WebForm(WebsiteGenerator):
 		elif not frappe.flags.in_import:
 			self.created_new_doctype = 0
 		self.validate_created_doctype_unchanged()
+		self.validate_fields_unchanged_while_doctype_deleted()
 
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
@@ -179,6 +180,31 @@ class WebForm(WebsiteGenerator):
 		return bool(
 			self.created_new_doctype and self.doc_type and not frappe.db.exists("DocType", self.doc_type)
 		)
+
+	def get_invalid_links(self, is_submittable=False, link_value_cache=None):
+		deleted_doctype = self.created_doctype_deleted() and self.doc_type
+		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, link_value_cache)
+		if deleted_doctype:
+			# doc_type is locked and Recreate needs it, so it must not block the other settings
+			self.doc_type = deleted_doctype
+			invalid_links = [link for link in invalid_links if link[0] != "doc_type"]
+		return invalid_links, cancelled_links
+
+	def validate_fields_unchanged_while_doctype_deleted(self):
+		before = self.get_doc_before_save()
+		if not (before and self.created_doctype_deleted()):
+			return
+
+		def signature(rows):
+			return [{k: v or None for k, v in self.as_docfield(d).items()} for d in rows]
+
+		if signature(before.web_form_fields) != signature(self.web_form_fields):
+			frappe.throw(
+				_(
+					"DocType {0} was deleted. Recreate it before you change the fields of this Web Form."
+				).format(frappe.bold(self.doc_type)),
+				title=_("Recreate DocType First"),
+			)
 
 	@frappe.whitelist()
 	def recreate_doctype(self):
@@ -467,7 +493,8 @@ class WebForm(WebsiteGenerator):
 		from frappe.model import no_value_fields
 
 		if self.created_new_doctype:
-			self.validate_fieldtype_changes()
+			if not self.created_doctype_deleted():
+				self.validate_fieldtype_changes()
 			return
 
 		# a new DocType is made from these fields after save
