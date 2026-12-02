@@ -582,6 +582,88 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 200, response.json)
 		self.assertCountEqual(response.json["data"], [[name] for name in self.todos])
 
+	def test_with_comment_count(self):
+		for content in ("first", "second"):
+			frappe.get_doc(
+				doctype="Comment",
+				comment_type="Comment",
+				reference_doctype="ToDo",
+				reference_name=self.todos[0],
+				content=content,
+			).insert()
+		frappe.db.commit()  # nosemgrep
+		response = self.list(
+			"ToDo",
+			fields=["name", "_comments"],
+			filters={"description": self.description},
+			with_comment_count=1,
+		)
+		counts = {row["name"]: row["_comment_count"] for row in response.json["data"]}
+		self.assertEqual(counts, {self.todos[0]: 2, self.todos[1]: 0, self.todos[2]: 0})
+		self.assertFalse(any("_comments" in row for row in response.json["data"]))
+
+	def test_with_user_info(self):
+		frappe.db.set_value("ToDo", self.todos[0], "_assign", frappe.as_json([self.user]))
+		frappe.db.commit()  # nosemgrep
+		query = {"fields": ["name", "_assign"], "filters": {"description": self.description}}
+		self.assertNotIn("user_info", self.list("ToDo", **query).json)
+		user_info = self.list("ToDo", **query, with_user_info=1).json["user_info"]
+		self.assertEqual(list(user_info), [self.user])
+		self.assertEqual(user_info[self.user]["fullname"], "API List Args")
+
+	def test_with_link_titles(self):
+		query = {"fields": ["name", "allocated_to"], "filters": {"description": self.description}}
+		self.assertNotIn("_link_titles", self.list("ToDo", **query).json)
+		titles = self.list("ToDo", **query, with_link_titles=1).json["_link_titles"]
+		self.assertEqual(titles, {f"User::{self.user}": "API List Args"})
+
+	def test_with_link_titles_for_each_field_form(self):
+		title = {f"User::{self.user}": "API List Args"}
+		for fields in (
+			["name", "allocated_to.full_name", "allocated_to"],
+			["name", "`tabToDo`.`allocated_to`"],
+			["name", "tabToDo.allocated_to"],
+			["name", "allocated_to as assignee"],
+			["name", "`tabToDo`.`allocated_to` AS 'ToDo:allocated_to'"],
+			["*"],
+			["name", "allocated_to", {"NOW": None}],
+		):
+			with self.subTest(fields=fields):
+				response = self.list(
+					"ToDo", fields=fields, filters={"description": self.description}, with_link_titles=1
+				)
+				self.assertEqual(
+					response.json["_link_titles"].get(f"User::{self.user}"), title[f"User::{self.user}"]
+				)
+
+	def test_with_link_titles_and_child_table_fields(self):
+		query = {"fields": ["name", {"seen_by": ["user"]}], "filters": {"name": self.note}}
+		without_titles = self.list("Note", **query).json["data"]
+		self.assertEqual(self.list("Note", **query, with_link_titles=1).json["data"], without_titles)
+
+	def test_with_link_titles_for_aliased_child_table_column(self):
+		response = self.get(
+			self.resource("Note"),
+			{
+				"sid": self.sid,
+				"fields": frappe.as_json(["name", "`tabNote Seen By`.`user` as 'Note Seen By:user'"]),
+				"filters": frappe.as_json({"name": self.note}),
+				"with_link_titles": 1,
+			},
+		)
+		self.assertEqual(response.json["data"], [{"name": self.note, "Note Seen By:user": self.user}])
+		self.assertEqual(response.json["_link_titles"], {f"User::{self.user}": "API List Args"})
+
+	def test_with_comment_count_and_distinct(self):
+		response = self.list(
+			"ToDo",
+			fields=["name"],
+			filters={"description": self.description},
+			distinct=1,
+			with_comment_count=1,
+		)
+		self.assertEqual([row["_comment_count"] for row in response.json["data"]], [0, 0, 0])
+
 
 class TestMethodAPIV2(FrappeAPITestCase):
 	version = "v2"
