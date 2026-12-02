@@ -83,6 +83,41 @@ select.form-control {
 	margin-bottom: 1rem;
 }
 
+.form-row {
+	display: flex;
+	flex-wrap: wrap;
+	margin-right: -5px;
+	margin-left: -5px;
+
+	> .col,
+	> [class*="col-"] {
+		padding-right: 5px;
+		padding-left: 5px;
+	}
+}
+
+.col-form-label {
+	padding-top: calc(0.375rem + 1px);
+	padding-bottom: calc(0.375rem + 1px);
+	margin-bottom: 0;
+	font-size: inherit;
+	line-height: 1.5;
+}
+
+.col-form-label-lg {
+	padding-top: calc(0.5rem + 1px);
+	padding-bottom: calc(0.5rem + 1px);
+	font-size: $font-size-lg;
+	line-height: 1.5;
+}
+
+.col-form-label-sm {
+	padding-top: calc(0.25rem + 1px);
+	padding-bottom: calc(0.25rem + 1px);
+	font-size: $input-font-size-sm;
+	line-height: 1.5;
+}
+
 .form-check {
 	position: relative;
 	display: block;
