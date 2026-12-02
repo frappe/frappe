@@ -393,7 +393,16 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		)
 		self.doctype = (
 			new_doctype(
-				fields=[{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": self.child}],
+				fields=[
+					{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": self.child},
+					{
+						"fieldname": "locked_rows",
+						"fieldtype": "Table",
+						"label": "Locked Rows",
+						"options": self.child,
+						"permlevel": 1,
+					},
+				],
 				is_submittable=1,
 				permissions=[{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0}],
 			)
@@ -414,12 +423,12 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		finally:
 			super().tearDown()
 
-	def insert_row(self, path, parent, **values):
+	def insert_row(self, path, parent, parentfield="rows", **values):
 		response = make_request(
 			get_test_client(use_cookies=False).post,
 			args=(f"{path}/{self.child}",),
 			kwargs={
-				"json": {"parenttype": self.doctype, "parent": parent, "parentfield": "rows", **values},
+				"json": {"parenttype": self.doctype, "parent": parent, "parentfield": parentfield, **values},
 				"headers": {"Authorization": self.authorization},
 			},
 			site=frappe.local.site,
@@ -451,12 +460,40 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		self.assertEqual(self.items(self.name), ["first"])
 
 	def test_insert_into_submitted_parent_fails(self):
+		update_permission_property(self.doctype, "Desk User", 0, "submit", 1)
 		frappe.get_doc(self.doctype, self.name).submit()
 		frappe.db.commit()  # nosemgrep
 		for path in self.paths:
 			with self.subTest(path=path):
-				self.assertNotEqual(self.insert_row(path, self.name, item="x").status_code, 200)
+				response = self.insert_row(path, self.name, item="x")
+				self.assertEqual(response.status_code, 417)
+				self.assertIn("UpdateAfterSubmitError", response.get_data(as_text=True))
 		self.assertEqual(self.items(self.name), ["first"])
+
+	def test_delete_from_submitted_parent_fails(self):
+		for ptype in ("submit", "delete"):
+			update_permission_property(self.doctype, "Desk User", 0, ptype, 1)
+		frappe.get_doc(self.doctype, self.name).submit()
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				response = make_request(
+					get_test_client(use_cookies=False).delete,
+					args=(f"{path}/{self.child}/{row}",),
+					kwargs={"headers": {"Authorization": self.authorization}},
+					site=frappe.local.site,
+				)
+				frappe.db.rollback()
+				self.assertNotEqual(response.status_code, 202)
+		self.assertEqual(self.items(self.name), ["first"])
+
+	def test_insert_needs_write_on_table_permlevel(self):
+		for path in self.paths:
+			with self.subTest(path=path):
+				response = self.insert_row(path, self.name, parentfield="locked_rows", item="x")
+				self.assertEqual(response.status_code, 403)
+		self.assertEqual(frappe.db.count(self.child, {"parent": self.name}), 1)
 
 	def test_insert_does_not_move_existing_row(self):
 		other = frappe.get_doc(doctype=self.doctype, rows=[{"item": "other"}]).insert().name
@@ -1278,7 +1315,7 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 		for email in (cls.DESK_USER, cls.WEBSITE_USER):
 			if user := get_user_by_email(email):
 				frappe.delete_doc("User", user, force=True)
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
 
 	def setUp(self) -> None:

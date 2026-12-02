@@ -554,7 +554,8 @@ def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
 	if not (doc.parenttype and doc.parent and doc.parentfield):
 		frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
 
-	parent = frappe.get_doc(doc.parenttype, doc.parent)
+	# lock the parent so concurrent inserts into it wait instead of failing the timestamp check
+	parent = frappe.get_doc(doc.parenttype, doc.parent, for_update=True)
 	table_field = parent.meta.get_field(doc.parentfield)
 	if (
 		not table_field
@@ -564,8 +565,13 @@ def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
 		frappe.throw(
 			_("{0} is not a valid parentfield for {1}").format(
 				frappe.bold(doc.parentfield), frappe.bold(doc.doctype)
-			)
+			),
+			title=_("Invalid Parent Field"),
 		)
+
+	# the save would drop a row in a table the user cannot write
+	if not parent.has_permlevel_access_to(doc.parentfield, table_field, permission_type="write"):
+		parent.raise_no_permission_to("write")
 
 	# always a new row: a sent name would update an existing row in place
 	doc.pop("name", None)
