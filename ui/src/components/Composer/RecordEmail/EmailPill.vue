@@ -1,4 +1,4 @@
-<!-- The minimized writer, as CRM's composer pill: the writer's avatar and the draft's opening words, or Reply to the record. -->
+<!-- The minimized writer: the writer's avatar and the draft's opening words, or Reply to the record. -->
 <template>
 	<div
 		class="flex items-center gap-1 rounded-6 bg-surface-elevation-2 py-1.5 pl-2 pr-1.5 shadow-md"
@@ -45,8 +45,8 @@ import { computed, inject } from "vue";
 import { Avatar, Button } from "frappe-ui";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
-import { draftPreview } from "./emailDraft";
-import { closeEmail, storedEmailDraft } from "./emailStore";
+import { draftPreview, emptyEmailDraft, hasOwnBody } from "./emailDraft";
+import { closeEmail, readEmailDraft } from "./emailStore";
 import { EmailComposerHostKey } from "./hostOptions";
 
 const props = defineProps<{ doctype: string; name: string; title: string; signature: string }>();
@@ -56,7 +56,8 @@ const hooks = inject(EmailComposerHostKey, {});
 const user = computed(() => hooks.user?.() ?? { name: sessionUser() ?? "" });
 // A body that is only the signature is no draft yet.
 const preview = computed(() => {
-	const content = storedEmailDraft(props.doctype, props.name)?.content ?? "";
-	return content === props.signature ? "" : draftPreview(content);
+	const draft = readEmailDraft(props.doctype, props.name);
+	const fresh = { ...emptyEmailDraft(), content: props.signature };
+	return hasOwnBody(draft, fresh) ? draftPreview(draft.content) : "";
 });
 </script>
