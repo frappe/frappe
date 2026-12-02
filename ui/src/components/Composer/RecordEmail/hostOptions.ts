@@ -43,6 +43,15 @@ export interface EmailComposerHostOptions {
   user?: () => EmailWriterUser;
   /** The To, Cc and Bcc lookup; without it, Frappe's contact list. */
   searchRecipients?: RecipientSearch;
+  /**
+   * The given addresses that opted out of the record's emails. The writer names them under the
+   * body and holds Send until they are removed. A failed read lets the email go.
+   */
+  unsubscribed?: (
+    doctype: string,
+    name: string,
+    emails: string[]
+  ) => Promise<string[]> | string[];
 }
 
 export const EmailComposerHostKey: InjectionKey<EmailComposerHostOptions> =

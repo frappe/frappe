@@ -110,6 +110,23 @@
 			</details>
 			<EditorTableMenu />
 			<div class="flex flex-col gap-2">
+				<div
+					v-if="unsubscribed.length"
+					role="status"
+					class="mx-4 flex items-center gap-2 rounded-6 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-7"
+					data-email-unsubscribed
+				>
+					<span
+						class="lucide-info size-4 shrink-0 text-ink-amber-5"
+						aria-hidden="true"
+					/>
+					{{
+						__(
+							"{0} unsubscribed from emails for this record, so they won't receive this email.",
+							[unsubscribed.join(", ")]
+						)
+					}}
+				</div>
 				<div v-if="attachments.length" class="flex flex-wrap gap-2 px-4">
 					<Button
 						v-for="file in attachments"
@@ -223,7 +240,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, useTemplateRef } from "vue";
+import { computed, inject, onMounted, ref, useTemplateRef, watch } from "vue";
 import { Button, toast } from "frappe-ui";
 import {
 	Editor,
@@ -254,6 +271,7 @@ import { EmailComposerHostKey } from "./hostOptions";
 import ScheduleSendMenu from "./ScheduleSendMenu.vue";
 import { systemZone } from "./scheduleSlots";
 import { useEmailDraft } from "./useEmailDraft";
+import { useUnsubscribed } from "./useUnsubscribed";
 
 const props = defineProps<{
 	doctype: string;
@@ -325,10 +343,28 @@ const senderGroups = computed(() => [
 		})),
 	},
 ]);
+const { unsubscribed, checking } = useUnsubscribed(
+	props.doctype,
+	props.name,
+	() => [...new Set([...to.value, ...cc.value, ...bcc.value].map((one) => one.email))],
+	hooks.unsubscribed
+);
 // Never mid-upload: the file would go missing from the email.
 const canSend = computed(
-	() => !uploading.value && to.value.length > 0 && hasOwnBody(draft(), fresh())
+	() =>
+		!uploading.value &&
+		!checking.value &&
+		!unsubscribed.value.length &&
+		to.value.length > 0 &&
+		hasOwnBody(draft(), fresh())
 );
+
+// An opted-out address in a hidden Cc or Bcc row shows, so it can be removed.
+watch(unsubscribed, (emails) => {
+	const has = (list: typeof cc.value) => list.some((one) => emails.includes(one.email));
+	if (has(cc.value)) showCc.value = true;
+	if (has(bcc.value)) showBcc.value = true;
+});
 
 onMounted(() => {
 	editor.value?.editor?.commands.focus("start");
