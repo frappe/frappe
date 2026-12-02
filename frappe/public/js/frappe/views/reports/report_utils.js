@@ -125,9 +125,13 @@ frappe.report_utils = {
 		}
 
 		return frappe
-			.xcall("frappe.desk.query_report.get_script", {
-				report_name: report_name,
-			})
+			.xcall(
+				"frappe.desk.query_report.get_script",
+				{
+					report_name: report_name,
+				},
+				"GET"
+			)
 			.then((r) => {
 				frappe.dom.eval(r.script);
 				return frappe.after_ajax(() => {

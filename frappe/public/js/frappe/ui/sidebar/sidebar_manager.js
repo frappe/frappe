@@ -310,11 +310,11 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 		if (!config.state) {
 			this.stamps = null;
 			this.item_types = null;
-			return frappe.xcall(config.read, this.layer_args());
+			return frappe.xcall(config.read, this.layer_args(), "QUERY");
 		}
 
 		const args = { ...this.layer_args(), layer: config.layer };
-		const state = await frappe.xcall(config.state, args, "GET");
+		const state = await frappe.xcall(config.state, args, "QUERY");
 		this.stamps = { modified: state.modified, site_modified: state.site_modified };
 		this.item_types = state.item_types || null;
 		return state.items;
