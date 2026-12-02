@@ -407,6 +407,68 @@ describe("EmailComposerHost", () => {
     expect(makeArgs()?.attachments).toEqual(["FILE-1"]);
   });
 
+  describe("an attachment's File", () => {
+    const deleted = () =>
+      call.mock.calls
+        .filter(([method]) => method === "frappe.client.delete")
+        .map(([, args]) => args);
+    const ATTACHED = {
+      to: ["ada@example.com"],
+      content: "<p>Hello</p>",
+      attachments: [{ ...UPLOADED, file_type: "" }],
+    };
+
+    async function openAttached() {
+      saveEmailDraft("Lead", "L-1", ATTACHED);
+      await mount();
+      openEmailAway("Lead", "L-1", "ada@example.com");
+      await settle();
+    }
+
+    it("is deleted when its chip is removed", async () => {
+      await openAttached();
+      find("[data-email-attachment] .lucide-x")!.click();
+      await settle();
+      expect(find("[data-email-attachment]")).toBeNull();
+      expect(deleted()).toEqual([{ doctype: "File", name: "FILE-1" }]);
+    });
+
+    it("is deleted on Discard", async () => {
+      await openAttached();
+      find("[data-email-discard]")!.click();
+      await settle();
+      expect(deleted()).toEqual([{ doctype: "File", name: "FILE-1" }]);
+    });
+
+    it("is deleted when it lands after a Discard", async () => {
+      saveEmailDraft("Lead", "L-1", { ...ATTACHED, attachments: [] });
+      await mount();
+      openEmailAway("Lead", "L-1", "ada@example.com");
+      await settle();
+      const finish = pickFile();
+      find("[data-email-discard]")!.click();
+      await settle();
+      finish();
+      await settle();
+      expect(deleted()).toEqual([{ doctype: "File", name: "FILE-1" }]);
+      expect(readEmailDraft("Lead", "L-1").attachments).toEqual([]);
+    });
+
+    it("stays on send, minimize and a switch to another record", async () => {
+      await openAttached();
+      find("[data-email-minimize]")!.click();
+      await settle();
+      openEmailAway("Lead", "L-2", "grace@example.com");
+      await settle();
+      openEmailAway("Lead", "L-1", "ada@example.com");
+      await settle();
+      find("[data-email-send]")!.click();
+      await settle();
+      expect(makeArgs()?.attachments).toEqual(["FILE-1"]);
+      expect(deleted()).toEqual([]);
+    });
+  });
+
   it("does not send or schedule without a body of its own or a recipient", async () => {
     const signature = () => "<p>-- Ann</p>";
     saveEmailDraft("Lead", "L-2", { content: "<p>Hello</p>" });
