@@ -37,10 +37,10 @@ import {
   clearEmailDraft,
   closeEmail,
   emailWriterState,
+  hasEmailDraft,
   openEmail,
   openEmailAway,
   saveEmailDraft,
-  storedEmailDraft,
 } from "../emailStore";
 
 const DOCS: Record<string, Record<string, any>> = {
@@ -188,7 +188,7 @@ describe("RecordEmailDock", () => {
     await settle();
     expect(emailWriterState.open).toBe(false);
     expect(find("[data-email-window]")).toBeNull();
-    expect(storedEmailDraft("Lead", "L-1")).toBeDefined();
+    expect(hasEmailDraft("Lead", "L-1")).toBe(true);
   });
 
   it("keeps a popped-out writer open when its page closes", async () => {
@@ -214,3 +214,27 @@ describe("RecordEmailDock", () => {
   });
 });
 
+
+describe("hasEmailDraft", () => {
+  it("is true only while the record holds an unsent email", () => {
+    expect(hasEmailDraft("Lead", "L-1")).toBe(false);
+    saveEmailDraft("Lead", "L-1", { content: "<p>Hi</p>" });
+    expect(hasEmailDraft("Lead", "L-1")).toBe(true);
+    clearEmailDraft("Lead", "L-1");
+    expect(hasEmailDraft("Lead", "L-1")).toBe(false);
+  });
+});
+
+describe("the minimized pill", () => {
+  it("sits over the page's bottom bar by the --email-pill-bottom CSS variable", async () => {
+    page.value = "";
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    find("[data-email-minimize]")!.click();
+    await settle();
+    expect(find("[data-email-pill]")?.className).toContain(
+      "bottom-[var(--email-pill-bottom,1.5rem)]"
+    );
+  });
+});

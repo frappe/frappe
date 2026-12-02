@@ -116,6 +116,11 @@ export function hasEmailDock(doctype: string, name: string) {
   return docks.has(recordKey(doctype, name));
 }
 
+/** The record holds an unsent email, as a page's own Email button may show. */
+export function hasEmailDraft(doctype: string, name: string) {
+  return drafts.has(recordKey(doctype, name));
+}
+
 /** The fields the record's draft holds, or undefined when it holds none. */
 export function storedEmailDraft(
   doctype: string,

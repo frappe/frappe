@@ -51,7 +51,10 @@
 		</FloatingWindow>
 		<EmailPill
 			v-if="minimized"
-			:class="!dock && 'fixed bottom-6 right-6 z-40 w-80 max-sm:inset-x-4 max-sm:w-auto'"
+			:class="
+				!dock &&
+				'fixed bottom-[var(--email-pill-bottom,1.5rem)] right-6 z-40 w-80 max-sm:inset-x-4 max-sm:w-auto'
+			"
 			:doctype="doctype"
 			:name="name"
 			:title="record.title.value"
