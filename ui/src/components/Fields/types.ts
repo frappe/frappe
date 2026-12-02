@@ -157,6 +157,10 @@ export function isEmailField(field: FieldMeta): boolean {
   return field.fieldtype === "Data" && field.options === "Email";
 }
 
+export function isPhoneField(field: FieldMeta): boolean {
+  return field.fieldtype === "Phone" || (field.fieldtype === "Data" && field.options === "Phone");
+}
+
 /** Writes a field's live value into the doc on every change. Pure state sync. */
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =
   Symbol("FormLayoutUpdate");

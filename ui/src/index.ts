@@ -9,6 +9,13 @@ export type {
   FieldComponentEmits,
 } from "./components/FormLayout";
 export * from "./components/Composer";
+export type { FieldAction, FieldActions, FieldRecord } from "./components/Fields";
+export {
+	FieldActionButtons,
+	FieldActionsKey,
+	isEmailField,
+	isPhoneField,
+} from "./components/Fields";
 export { useDoctypeMeta } from "./composables/useDoctypeMeta";
 export type { UseDoctypeMeta, DoctypeMeta } from "./composables/useDoctypeMeta";
 export * from "./utils";
