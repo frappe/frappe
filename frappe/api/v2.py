@@ -9,6 +9,8 @@ Note:
 """
 
 import json
+import re
+from functools import cached_property
 from typing import Any
 
 from werkzeug.routing import Rule
@@ -40,6 +42,9 @@ def get_bulk_operation_async_threshold(doctype: str | None = None) -> int:
 		value = conf
 
 	return cint(value)
+
+
+BACKTICK_FIELD = re.compile(r"`tab([^`]+)`\.`([^`]+)`")
 
 
 class FrappeValueError(ValueError):
@@ -301,18 +306,34 @@ class ListExtras:
 		frappe.response["user_info"] = user_info
 
 	def send_link_titles(self, rows: list) -> None:
-		from frappe.desk.reportview import send_compressed_link_titles
+		from frappe.desk.link_title import get_report_link_titles, send_link_titles
 
-		# reportview does not know the child table form {"<table field>": [...]}
-		fields = [f for f in self.fields if not (isinstance(f, dict) and self.is_child_table_field(f))]
 		keys = list(rows[0])
-		send_compressed_link_titles(
-			frappe._dict(doctype=self.doctype, fields=fields),
-			{"keys": keys, "values": [[row.get(key) for key in keys] for row in rows]},
-		)
+		columns = [self.link_column(key) for key in keys]
+		values = [[row.get(key) for key in keys] for row in rows]
+		send_link_titles(get_report_link_titles(columns, values))
 
-	def is_child_table_field(self, field: dict) -> bool:
-		return any(isinstance(value, list) for value in field.values())
+	def link_column(self, key: str) -> dict | None:
+		from frappe.model.meta import get_default_df
+
+		doctype = self.doctype_of_column.get(key, self.doctype)
+		df = frappe.get_meta(doctype).get_field(key) or get_default_df(key)
+		if df and df.fieldtype == "Link":
+			return {
+				"fieldname": key,
+				"fieldtype": "Link",
+				"options": df.options,
+				"ignore_user_permissions": df.ignore_user_permissions,
+			}
+
+	@cached_property
+	def doctype_of_column(self) -> dict[str, str]:
+		"""Doctype of each field requested as `tab<doctype>`.`<field>`: how report views ask for child table columns."""
+		doctypes = {}
+		for field in self.fields:
+			if isinstance(field, str) and (match := BACKTICK_FIELD.fullmatch(field.strip())):
+				doctypes.setdefault(match[2], match[1])
+		return doctypes
 
 
 def paginate(data: list, limit: int) -> list:

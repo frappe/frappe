@@ -617,6 +617,23 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		titles = self.list("ToDo", **query, with_link_titles=1).json["_link_titles"]
 		self.assertEqual(titles, {f"User::{self.user}": "API List Args"})
 
+	def test_with_link_titles_for_each_field_form(self):
+		title = {f"User::{self.user}": "API List Args"}
+		for fields in (
+			["name", "allocated_to.full_name", "allocated_to"],
+			["name", "`tabToDo`.`allocated_to`"],
+			["name", "tabToDo.allocated_to"],
+			["*"],
+			["name", "allocated_to", {"NOW": None}],
+		):
+			with self.subTest(fields=fields):
+				response = self.list(
+					"ToDo", fields=fields, filters={"description": self.description}, with_link_titles=1
+				)
+				self.assertEqual(
+					response.json["_link_titles"].get(f"User::{self.user}"), title[f"User::{self.user}"]
+				)
+
 	def test_with_link_titles_and_child_table_fields(self):
 		query = {"fields": ["name", {"seen_by": ["user"]}], "filters": {"name": self.note}}
 		without_titles = self.list("Note", **query).json["data"]
