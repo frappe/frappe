@@ -1,54 +1,64 @@
-<!-- The writer for one record: a floating window on a computer, a BottomSheet on a phone, a pill while minimized. -->
+<!-- The writer for one record: docked in its page or floating on a computer, a BottomSheet on a phone, a pill while minimized. -->
 <template>
-	<BottomSheet v-if="isPhone" :open="!minimized" @update:open="(open) => (minimized = !open)">
-		<div class="flex h-[80vh] flex-col" data-email-window>
-			<EmailWindowHeader
-				:doctype="doctype"
-				:name="name"
-				:title="record.title.value"
-				@minimize="minimized = true"
-			/>
-			<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
-				<template v-if="$slots.emoji" #emoji="slotProps">
-					<slot name="emoji" v-bind="slotProps" />
-				</template>
-			</RecordEmailWriter>
-		</div>
-	</BottomSheet>
-	<FloatingWindow
-		v-else
-		v-model:mode="mode"
-		:minimizable="false"
-		:storageKey="`framework-ui-email-window-${user}`"
-		class="group/composer pointer-events-auto bg-surface-elevation-2"
-		:class="{ hidden: minimized }"
-		data-email-window
-	>
-		<template #header>
-			<EmailWindowHeader
-				:doctype="doctype"
-				:name="name"
-				:title="record.title.value"
-				@minimize="minimized = true"
-			/>
-		</template>
-		<div class="flex h-full min-h-0 flex-col">
-			<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
-				<template v-if="$slots.emoji" #emoji="slotProps">
-					<slot name="emoji" v-bind="slotProps" />
-				</template>
-			</RecordEmailWriter>
-		</div>
-	</FloatingWindow>
-	<EmailPill
-		v-if="minimized"
-		class="fixed bottom-6 right-6 z-40 w-80 max-sm:inset-x-4 max-sm:w-auto"
-		:doctype="doctype"
-		:name="name"
-		:title="record.title.value"
-		:signature="signature ?? ''"
-		@open="minimized = false"
-	/>
+	<Teleport :to="dock ?? 'body'" :disabled="!dock">
+		<BottomSheet
+			v-if="isPhone"
+			:open="!minimized"
+			@update:open="(open) => (minimized = !open)"
+		>
+			<div class="flex h-[80vh] flex-col" data-email-window>
+				<EmailWindowHeader
+					:doctype="doctype"
+					:name="name"
+					:title="record.title.value"
+					@minimize="minimized = true"
+				/>
+				<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
+					<template v-if="$slots.emoji" #emoji="slotProps">
+						<slot name="emoji" v-bind="slotProps" />
+					</template>
+				</RecordEmailWriter>
+			</div>
+		</BottomSheet>
+		<FloatingWindow
+			v-else
+			v-model:mode="mode"
+			:minimizable="false"
+			:storageKey="`framework-ui-email-window-${user}`"
+			class="group/composer pointer-events-auto bg-surface-elevation-2"
+			:class="{
+				hidden: minimized,
+				'min-h-0 shadow-md [&_[data-email-body]]:max-h-[35vh]': dock,
+			}"
+			data-email-window
+		>
+			<template #header>
+				<EmailWindowHeader
+					:doctype="doctype"
+					:name="name"
+					:title="record.title.value"
+					:docked="Boolean(dock)"
+					@minimize="minimized = true"
+				/>
+			</template>
+			<div class="flex h-full min-h-0 flex-col">
+				<RecordEmailWriter v-if="ready" :key="revision" v-bind="writerProps">
+					<template v-if="$slots.emoji" #emoji="slotProps">
+						<slot name="emoji" v-bind="slotProps" />
+					</template>
+				</RecordEmailWriter>
+			</div>
+		</FloatingWindow>
+		<EmailPill
+			v-if="minimized"
+			:class="!dock && 'fixed bottom-6 right-6 z-40 w-80 max-sm:inset-x-4 max-sm:w-auto'"
+			:doctype="doctype"
+			:name="name"
+			:title="record.title.value"
+			:signature="signature ?? ''"
+			@open="minimized = false"
+		/>
+	</Teleport>
 </template>
 
 <script setup lang="ts">
@@ -57,7 +67,7 @@ import { BottomSheet } from "frappe-ui";
 import { FloatingWindow } from "frappe-ui/experimental";
 import { usePhone } from "../../../composables/usePhone";
 import { sessionUser } from "../../../utils/session";
-import { emailDraftRevision, emailWriterState } from "./emailStore";
+import { emailDock, emailDraftRevision, emailWriterState } from "./emailStore";
 import { useEmailRecord } from "./emailRecord";
 import EmailPill from "./EmailPill.vue";
 import EmailWindowHeader from "./EmailWindowHeader.vue";
@@ -69,8 +79,13 @@ const props = defineProps<{ doctype: string; name: string }>();
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
 const user = hooks.user?.().name ?? sessionUser() ?? "";
-const mode = ref<"floating" | "minimized" | "docked">("floating");
 const minimized = ref(false);
+// The page's dock, unless the writer floats; a phone always takes the BottomSheet.
+const dock = computed(() =>
+	isPhone.value || emailWriterState.floating ? undefined : emailDock(props.doctype, props.name)
+);
+const windowMode = computed(() => (dock.value ? "docked" : "floating"));
+const mode = ref<"floating" | "minimized" | "docked">(windowMode.value);
 const record = useEmailRecord(props.doctype, props.name);
 const signature = ref<string | null>(hooks.signature ? null : "");
 const ready = computed(() => record.ready.value && signature.value !== null);
@@ -95,6 +110,10 @@ if (hooks.signature)
 		(html) => (signature.value = html ?? ""),
 		() => (signature.value = "")
 	);
+
+// The window restores the mode it last had for the user; the store's placement wins. After the
+// window drew the restored mode, so it sees the change back.
+watch([mode, windowMode], () => (mode.value = windowMode.value), { flush: "post" });
 
 // Another open of this record brings the minimized writer back up.
 watch(

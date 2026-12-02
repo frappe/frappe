@@ -1,4 +1,4 @@
-import { reactive, readonly } from "vue";
+import { reactive, readonly, shallowReactive } from "vue";
 import {
   addressList,
   asEmailDraft,
@@ -6,16 +6,30 @@ import {
   type EmailDraft,
 } from "./emailDraft";
 
-/** The record the floating writer is on, whether it shows, and how many opens it has had. */
-const state = reactive({ doctype: "", name: "", open: false, opens: 0 });
+/**
+ * The record the writer is on, whether it shows, and how many opens it has had. `floating`
+ * keeps it out of the record page's dock.
+ */
+const state = reactive({
+  doctype: "",
+  name: "",
+  open: false,
+  opens: 0,
+  floating: true,
+});
 /** Each record's unsent email, kept for the session, so switching records loses nothing. */
 const drafts = reactive(new Map<string, Partial<EmailDraft>>());
 /** Bumped when a draft changes from outside its writer, which then redraws from the store. */
 const revisions = reactive(new Map<string, number>());
+/** The element each mounted record page docks its writer in. */
+const docks = shallowReactive(new Map<string, HTMLElement>());
 
 export const emailWriterState = readonly(state);
 
-/** Opens the writer on a record; `draft`'s fields go over a draft the record holds. */
+/**
+ * Opens the writer on a record; `draft`'s fields go over a draft the record holds. On the record's
+ * page it docks; a writer already open on the record stays where it is.
+ */
 export function openEmail(
   doctype: string,
   name: string,
@@ -27,7 +41,10 @@ export function openEmail(
     replaceEmailDraft(doctype, name, { ...stored, ...fields });
   else if (!stored && Object.keys(fields).length)
     drafts.set(recordKey(doctype, name), fields);
-  show(doctype, name);
+  const floating = isEmailOpenOn(doctype, name)
+    ? state.floating
+    : !hasEmailDock(doctype, name);
+  show(doctype, name, floating);
 }
 
 /** Opens the writer on a record whose page is not on screen, as a list row's email button does. */
@@ -41,7 +58,7 @@ export function openEmailAway(
     addRecipients(doctype, name, addresses);
   else if (addresses.length)
     drafts.set(recordKey(doctype, name), { to: addresses });
-  show(doctype, name);
+  show(doctype, name, true);
 }
 
 /** Adds the addresses to the To of an unsent draft the record holds; the rest of it stays. */
@@ -61,6 +78,42 @@ export function closeEmail() {
 
 export function isEmailOpenOn(doctype: string, name: string) {
   return state.open && state.doctype === doctype && state.name === name;
+}
+
+/** Moves the open writer between the record page's dock and a floating window. */
+export function floatEmail(floating: boolean) {
+  state.floating = floating;
+}
+
+/** The record's page is on screen and docks its writer in `element`. */
+export function addEmailDock(
+  doctype: string,
+  name: string,
+  element: HTMLElement
+) {
+  docks.set(recordKey(doctype, name), element);
+}
+
+/** The record's page closed: a writer docked in it closes too, and its draft stays. */
+export function removeEmailDock(
+  doctype: string,
+  name: string,
+  element: HTMLElement
+) {
+  if (emailDock(doctype, name) !== element) return;
+  docks.delete(recordKey(doctype, name));
+  if (isEmailOpenOn(doctype, name) && !state.floating) closeEmail();
+}
+
+export function emailDock(
+  doctype: string,
+  name: string
+): HTMLElement | undefined {
+  return docks.get(recordKey(doctype, name));
+}
+
+export function hasEmailDock(doctype: string, name: string) {
+  return docks.has(recordKey(doctype, name));
 }
 
 /** The fields the record's draft holds, or undefined when it holds none. */
@@ -103,8 +156,14 @@ export function emailDraftRevision(doctype: string, name: string): number {
   return revisions.get(recordKey(doctype, name)) ?? 0;
 }
 
-function show(doctype: string, name: string) {
-  Object.assign(state, { doctype, name, open: true, opens: state.opens + 1 });
+function show(doctype: string, name: string, floating: boolean) {
+  Object.assign(state, {
+    doctype,
+    name,
+    open: true,
+    opens: state.opens + 1,
+    floating,
+  });
 }
 
 function recordKey(doctype: string, name: string) {
