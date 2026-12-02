@@ -29,7 +29,8 @@ export default class GridRow {
 				if (
 					$(e.target).hasClass("grid-row-check") ||
 					$(e.target).hasClass("row-index") ||
-					$(e.target).parent().hasClass("row-index")
+					$(e.target).parent().hasClass("row-index") ||
+					$(e.target).closest("a[href]").length
 				) {
 					return;
 				}
