@@ -1,6 +1,7 @@
 <template>
 	<div class="flex h-full flex-col">
 		<BackHeader
+			v-if="!guided || selected || gmailOpen"
 			ref="header"
 			:title="title"
 			:dirty="dirty"
@@ -47,25 +48,47 @@
 						</a>
 					</p>
 					<fieldset :disabled="saving">
-						<AccountFields v-model:form="form" :service="selected" :error="invalid" />
+						<AccountFields
+							v-model:form="form"
+							:service="selected"
+							:guided="guided"
+							:error="invalid"
+						/>
 					</fieldset>
 				</form>
 			</template>
+			<GmailForm
+				v-else-if="guided && gmailOpen"
+				class="mt-6"
+				:controller="controller"
+				:client-id="oneClick.data?.GMail?.client_id"
+				:initial-email="gmailStart?.email"
+				:wrong-mailbox="gmailStart?.wrongMailbox"
+				:blocked="gmailStart?.blocked"
+				guided
+				@manual="setUpGmail"
+			/>
 			<template v-else>
-				<h3 :id="headingId" class="mb-3 mt-6 text-base-semibold text-ink-gray-8">
+				<h3
+					:id="headingId"
+					class="mb-3 text-base-semibold text-ink-gray-8"
+					:class="guided ? 'mt-0.5' : 'mt-6'"
+				>
 					{{ __("Choose your email provider") }}
 				</h3>
 				<div
 					ref="tiles"
 					role="group"
 					:aria-labelledby="headingId"
-					class="grid grid-cols-1 gap-2 sm:grid-cols-3"
+					class="grid grid-cols-1 gap-2"
+					:class="guided ? 'sm:grid-cols-2' : 'sm:grid-cols-3'"
 				>
 					<Button
 						v-for="s in offered"
 						:key="s.service"
 						variant="outline"
-						class="[height:theme(spacing.11)] [justify-content:start] hover:border-outline-gray-4"
+						class="[justify-content:start] hover:border-outline-gray-4"
+						:class="guided ? '[height:auto] py-2.5' : '[height:theme(spacing.11)]'"
 						:label="s.label"
 						:loading="connecting === s"
 						:disabled="Boolean(connecting) && connecting !== s"
@@ -84,12 +107,18 @@
 								aria-hidden="true"
 							/>
 						</template>
+						<span v-if="guided" class="flex min-w-0 flex-col text-left">
+							<span class="truncate text-base text-ink-gray-8">{{ s.label }}</span>
+							<span class="truncate text-sm text-ink-gray-5">{{ hint(s) }}</span>
+						</span>
+						<template v-else>{{ s.label }}</template>
 					</Button>
 				</div>
 				<ErrorMessage v-if="connectError" class="mt-3" :message="connectError" />
 			</template>
 		</ScrollArea>
 		<GmailConnect
+			v-if="!guided"
 			v-model:open="gmailOpen"
 			:controller="controller"
 			:client-id="oneClick.data?.GMail?.client_id"
@@ -108,6 +137,7 @@ import AccountFields from "./AccountFields.vue";
 import BackHeader from "./BackHeader.vue";
 import Banner from "./Banner.vue";
 import GmailConnect from "./GmailConnect.vue";
+import GmailForm from "./GmailForm.vue";
 import { emptyForm, errorText, services, validate } from "./services";
 import type { EmailAccountsController, EmailService, FieldError } from "./types";
 import { useOneClick } from "./useEmailAccounts";
@@ -116,9 +146,15 @@ const props = defineProps<{
 	controller: EmailAccountsController;
 	providers?: string[];
 	/** Opens on Gmail's Connect dialog with this address. */
-	gmail?: { email: string; wrongMailbox?: boolean };
+	gmail?: { email: string; wrongMailbox?: boolean; blocked?: boolean };
+	/** Onboarding layout: no header on the tiles, Gmail's steps in place of its dialog. */
+	guided?: boolean;
 }>();
-const emit = defineEmits<{ back: []; created: [service: string]; dirty: [dirty: boolean] }>();
+const emit = defineEmits<{
+	back: [];
+	created: [service: string, email: string];
+	dirty: [dirty: boolean];
+}>();
 
 const oneClick = useOneClick();
 const offered = computed(() =>
@@ -138,6 +174,23 @@ const invalid = ref<FieldError>();
 const saving = ref(false);
 const gmailStart = shallowRef(props.gmail);
 const gmailOpen = ref(Boolean(props.gmail));
+watch(
+	() => props.gmail,
+	(start) => {
+		if (!start) return;
+		selected.value = null;
+		gmailStart.value = start;
+		gmailOpen.value = true;
+	}
+);
+
+function hint(service: EmailService) {
+	if (oneClick.data?.[service.service]) return __("Sign in with one click");
+	if (service.outgoingOnly) return __("Sending only");
+	if (service.kind === "frappe-mail") return __("API key");
+	if (service.kind === "custom") return __("IMAP and SMTP");
+	return __("App password");
+}
 
 async function choose(service: EmailService) {
 	connectError.value = null;
@@ -178,6 +231,7 @@ async function setUpGmail(email: string) {
 const header = ref<{ focus(): void }>();
 const title = computed(() => {
 	const service = selected.value;
+	if (props.guided && gmailOpen.value) return __("Connect Gmail");
 	if (!service) return __("New email account");
 	if (service.kind === "custom") return __("New custom email account");
 	return __("New {0} account", [service.label]);
@@ -185,6 +239,14 @@ const title = computed(() => {
 
 const tiles = ref<HTMLElement>();
 async function back() {
+	if (props.guided && gmailOpen.value && !selected.value) {
+		gmailOpen.value = false;
+		gmailStart.value = undefined;
+		await nextTick();
+		const i = offered.value.findIndex((s) => s.service === "GMail");
+		tiles.value?.querySelectorAll("button")[i]?.focus();
+		return;
+	}
 	if (!selected.value) return emit("back");
 	const i = offered.value.indexOf(selected.value);
 	selected.value = null;
@@ -197,6 +259,7 @@ async function back() {
 
 async function create() {
 	const service = selected.value!;
+	if (props.guided) form.value.email_account_name = form.value.email_id.trim();
 	invalid.value = validate(service, form.value);
 	if (invalid.value) return;
 	const focused = document.activeElement as HTMLElement | null;
@@ -204,7 +267,7 @@ async function create() {
 	try {
 		await props.controller.create(service, form.value);
 		toast.success(__("Email account created"));
-		emit("created", service.service);
+		emit("created", service.service, form.value.email_id);
 	} catch (e) {
 		toast.error(errorText(e) || __("Couldn't create the email account"));
 		saving.value = false;

@@ -4,6 +4,7 @@
 		class="relative flex flex-col gap-6 [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
 	>
 		<FormControl
+			v-if="!guided"
 			v-model="form.email_account_name"
 			:label="__('Account name')"
 			:placeholder="__('Support')"
@@ -127,7 +128,7 @@
 				</div>
 			</div>
 		</template>
-		<div class="flex flex-col divide-y divide-outline-gray-2">
+		<div v-if="!guided" class="flex flex-col divide-y divide-outline-gray-2">
 			<SettingsRow
 				v-if="!service.outgoingOnly"
 				:title="__('Receive email')"
@@ -158,6 +159,8 @@ const props = defineProps<{
 	editing?: boolean;
 	/** Signed in with OAuth, so there are no credentials to edit. */
 	oauth?: boolean;
+	/** Leaves out the account name and the Receive and Send switches, keeping their values. */
+	guided?: boolean;
 	/** A problem `validate()` found, shown on its field, which takes focus. */
 	error?: FieldError;
 }>();

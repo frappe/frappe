@@ -2,6 +2,7 @@ import { reactive, watch } from "vue";
 import { call, createListResource, createResource } from "frappe-ui";
 import {
   authKind,
+  isConnectedResult,
   mailboxAddress,
   markSignInStarted,
   missingDefaults,
@@ -235,10 +236,7 @@ export function useEmailAccounts(doctype: string): EmailAccountsController {
 
   const started = Boolean(controller.signIn) && takeSignInStarted();
   if (controller.signIn) controller.signIn.started = started;
-  if (
-    controller.signIn?.result === "connected" ||
-    controller.signIn?.result === "connected_receive_only"
-  ) {
+  if (isConnectedResult(controller.signIn?.result)) {
     const signIn = controller.signIn;
     const stop = watch(
       () => controller.accounts,
