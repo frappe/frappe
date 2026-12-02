@@ -313,6 +313,35 @@ describe("EmailComposerHost", () => {
     });
   });
 
+  it("shows the last list at once and reads it again on each open", async () => {
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    find("[data-email-templates]")!.click();
+    await settle();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+
+    let answer!: (list: unknown) => void;
+    call.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve))
+    );
+    find("[data-email-templates]")!.click();
+    await settle();
+    const names = () =>
+      [...document.body.querySelectorAll("[data-email-template]")].map(
+        (card) => card.querySelector("span")?.textContent?.trim()
+      );
+    expect(names()).toEqual(["Follow up"]);
+
+    answer([...TEMPLATES, { name: "New one", response: "<p>Hey</p>" }]);
+    await settle();
+    expect(names()).toEqual(["Follow up", "New one"]);
+    expect(
+      call.mock.calls.filter(([method]) => method === "frappe.client.get_list")
+    ).toHaveLength(2);
+  });
+
   it("sends, closes, and hands the host the sent email and a View action", async () => {
     const onSent = vi.fn();
     const viewSent = vi.fn();
