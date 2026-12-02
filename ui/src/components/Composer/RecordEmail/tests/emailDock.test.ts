@@ -214,7 +214,6 @@ describe("RecordEmailDock", () => {
   });
 });
 
-
 describe("hasEmailDraft", () => {
   it("is true only while the record holds an unsent email with a body of its own", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
@@ -233,7 +232,12 @@ describe("hasEmailDraft", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
     saveEmailDraft("Lead", "L-1", {
       attachments: [
-        { name: "F-1", file_name: "a.pdf", file_url: "/f/a.pdf", file_type: "PDF" },
+        {
+          name: "F-1",
+          file_name: "a.pdf",
+          file_url: "/f/a.pdf",
+          file_type: "PDF",
+        },
       ],
     });
     expect(hasEmailDraft("Lead", "L-1")).toBe(true);

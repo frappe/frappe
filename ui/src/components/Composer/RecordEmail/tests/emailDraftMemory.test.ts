@@ -52,7 +52,14 @@ describe("email drafts in the browser", () => {
   });
 
   it("skip what the browser holds that is not a draft", async () => {
-    localStorage.setItem(KEY, JSON.stringify([1, ["x", null], ['["Lead","L-1"]', { content: "<p>Hi</p>" }]]));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify([
+        1,
+        ["x", null],
+        ['["Lead","L-1"]', { content: "<p>Hi</p>" }],
+      ])
+    );
     const store = await reload();
     expect(store.readEmailDraft("Lead", "L-1").content).toBe("<p>Hi</p>");
 

@@ -60,7 +60,9 @@ describe("postEmail", () => {
     await postEmail("Lead", "L-1", { ...DRAFT, attachments: [] }, "<p>Hi</p>", {
       schedule,
     });
-    expect(capture.mock.calls).toEqual([["email_scheduled", { doctype: "Lead" }]]);
+    expect(capture.mock.calls).toEqual([
+      ["email_scheduled", { doctype: "Lead" }],
+    ]);
 
     capture.mockClear();
     call.mockRejectedValueOnce(new Error("down"));

@@ -20,7 +20,9 @@ const state = reactive({
   floating: true,
 });
 /** Each record's unsent email, kept in the browser, so switching records or a reload loses nothing. */
-const drafts = reactive(new Map<string, Partial<EmailDraft>>(recallEmailDrafts()));
+const drafts = reactive(
+  new Map<string, Partial<EmailDraft>>(recallEmailDrafts())
+);
 watch(drafts, () => rememberEmailDrafts(drafts), { deep: true });
 /** Bumped when a draft changes from outside its writer, which then redraws from the store. */
 const revisions = reactive(new Map<string, number>());

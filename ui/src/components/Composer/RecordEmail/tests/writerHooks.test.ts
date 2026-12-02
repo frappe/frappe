@@ -21,7 +21,12 @@ vi.mock("../../../../composables/useDoctypeMeta", async () => {
 });
 
 import EmailComposerHost from "../EmailComposerHost.vue";
-import { clearEmailDraft, closeEmail, openEmailAway, saveEmailDraft } from "../emailStore";
+import {
+  clearEmailDraft,
+  closeEmail,
+  openEmailAway,
+  saveEmailDraft,
+} from "../emailStore";
 import { resetEmailTemplates } from "../emailTemplates";
 
 const DOC = { doctype: "Lead", name: "L-1", lead_name: "Ada Lovelace" };
@@ -77,8 +82,9 @@ async function openWith(draft: { to?: string[]; cc?: string[] }) {
 
 describe("unsubscribed", () => {
   it("names the opted-out recipients and holds Send", async () => {
-    const unsubscribed = vi.fn(async (_d: string, _n: string, emails: string[]) =>
-      emails.filter((email) => email.startsWith("gone"))
+    const unsubscribed = vi.fn(
+      async (_d: string, _n: string, emails: string[]) =>
+        emails.filter((email) => email.startsWith("gone"))
     );
     await mount({ unsubscribed });
     await openWith({ to: ["ada@example.com", "gone@example.com"] });
@@ -95,7 +101,8 @@ describe("unsubscribed", () => {
   it("shows a hidden Cc row an opted-out address sits in", async () => {
     let answer!: (emails: string[]) => void;
     await mount({
-      unsubscribed: () => new Promise<string[]>((resolve) => (answer = resolve)),
+      unsubscribed: () =>
+        new Promise<string[]>((resolve) => (answer = resolve)),
     });
     await openWith({ to: ["ada@example.com"], cc: ["gone@example.com"] });
     const labels = () =>
