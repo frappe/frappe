@@ -284,6 +284,14 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		self.assertNotIn("secret-key", message)
 		self.assertIn(self.author, message)
 
+	def test_flow_filter_on_assignment_still_matches(self):
+		self.todo._assign = '["someone@example.com"]'
+		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
+		rule.filters = '[["_assign", "like", "%someone@example.com%"]]'
+		self.assertTrue(matches_rule(rule, self.todo))
+		rule.filters = '[["_assign", "like", "%nobody@example.com%"]]'
+		self.assertFalse(matches_rule(rule, self.todo))
+
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
 		rule = frappe._dict(

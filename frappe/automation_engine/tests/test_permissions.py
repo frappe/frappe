@@ -161,6 +161,29 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			doc.save()
 
+	def test_system_manager_can_switch_off_a_flow_whose_author_is_disabled(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": [self.author]}).insert()
+		frappe.set_user("Administrator")
+		frappe.db.set_value("User", self.author, "enabled", 0)
+		doc.reload()
+		doc.enabled = 0
+		doc.save()
+		doc.enabled = 1
+		with self.assertRaises(frappe.ValidationError):
+			doc.save()
+
+	def test_script_step_needs_write_on_its_target(self):
+		from frappe.automation_engine.actions.core import RunScript
+
+		frappe.set_user("Administrator")
+		add_permission("Server Script", AUTHOR_ROLE, 0)
+		self.addCleanup(reset_perms, "Server Script")
+		frappe.set_user(self.author)
+		RunScript().check_permission({"server_script": "x"}, None)
+		with self.assertRaises(frappe.ValidationError):
+			RunScript().check_permission({"server_script": "x"}, "Email Account")
+		self.assertFalse(RunScript().permitted("Email Account"))
+
 	def test_editing_a_system_managers_flow_keeps_its_run_as(self):
 		frappe.set_user("Administrator")
 		doc = flow("Email Account", "SendNotification", {"recipients": ["Administrator"]})
