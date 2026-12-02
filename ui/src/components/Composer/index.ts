@@ -4,6 +4,23 @@
 // in frappe-ui's FloatingWindow.
 export { default as EmailComposer } from "./EmailComposer/EmailComposer.vue";
 export { default as CommentComposer } from "./CommentComposer/CommentComposer.vue";
+// A record's email writer, floated by `EmailComposerHost` (mount it once); `openEmailAway`
+// opens it on any record, such as a list row's, and each record keeps its own draft.
+export { default as EmailComposerHost } from "./RecordEmail/EmailComposerHost.vue";
+export {
+  addRecipients,
+  closeEmail,
+  emailWriterState,
+  openEmail,
+  openEmailAway,
+} from "./RecordEmail/emailStore";
+export { replyDraft } from "./RecordEmail/emailReply";
+export type { EmailDraft } from "./RecordEmail/emailDraft";
+export type {
+  EmailComposerHostOptions,
+  EmailSent,
+  EmailWriterUser,
+} from "./RecordEmail/hostOptions";
 export {
   ClearFormatting,
   compactToolbar,
