@@ -15,24 +15,25 @@
 					<h3 v-if="group.label" class="px-3 pb-1 pt-2 text-sm text-ink-gray-5">
 						{{ group.label }}
 					</h3>
-					<button
+					<ItemListRow
 						v-for="item in group.items"
 						:key="item.label"
+						as="button"
 						type="button"
-						class="flex items-center gap-3 rounded-4 px-3 py-2.5 text-start text-p-base text-ink-gray-8 hover:bg-surface-gray-2 disabled:opacity-50"
+						size="lg"
 						:disabled="item.disabled"
+						:aria-disabled="item.disabled || undefined"
+						class="gap-3 text-start hover:bg-surface-gray-2"
 						@click="pick(item)"
 					>
-						<span
-							v-if="item.icon"
-							:class="[item.icon, 'size-4 shrink-0']"
-							aria-hidden="true"
-						/>
-						<span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
-						<span v-if="item.suffix" class="shrink-0 text-ink-gray-5">{{
-							item.suffix
-						}}</span>
-					</button>
+						<template v-if="item.icon" #prefix>
+							<span :class="[item.icon, 'size-4']" aria-hidden="true" />
+						</template>
+						<span class="block truncate">{{ item.label }}</span>
+						<template v-if="item.suffix" #suffix>
+							<span class="text-ink-gray-5">{{ item.suffix }}</span>
+						</template>
+					</ItemListRow>
 				</section>
 			</div>
 		</BottomSheet>
@@ -44,7 +45,7 @@
 
 <script setup lang="ts">
 import { computed, h, ref } from "vue";
-import { BottomSheet, Dropdown } from "frappe-ui";
+import { BottomSheet, Dropdown, ItemListRow } from "frappe-ui";
 import { usePhone } from "../../composables/usePhone";
 import type { ActionMenuGroup, ActionMenuItem } from "./types";
 
@@ -74,7 +75,9 @@ const options = computed(() =>
 	}))
 );
 
+// ItemListRow only looks disabled; the click still arrives.
 function pick(item: ActionMenuItem) {
+	if (item.disabled) return;
 	open.value = false;
 	item.onClick();
 }
