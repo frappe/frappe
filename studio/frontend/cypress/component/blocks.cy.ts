@@ -1,6 +1,10 @@
 import { pinia } from "../support/component"
 
 import { setActivePinia } from "pinia"
+import { defineComponent, h } from "vue"
+
+import AppComponent from "@/runtime/components/AppComponent.vue"
+import { registerGlobalComponents } from "@/runtime/globals"
 
 import Block from "@/runtime/utils/block"
 import { COMPONENTS } from "@/data/components"
@@ -74,6 +78,26 @@ describe("slot content", () => {
 		expect(slot.slotContent).to.have.length(1)
 		expect(slot.slotContent[0]).to.be.instanceOf(Block)
 		expect(slot.slotContent[0].componentId).to.equal("row-1")
+	})
+
+	it("keeps what a component shows without a default slot when only a named slot is set", () => {
+		const block = getBlockInstance({
+			componentId: "button-1",
+			componentName: "Button",
+			componentProps: { label: "Add" },
+			componentSlots: {
+				prefix: {
+					slotName: "prefix",
+					slotContent: [{ componentId: "icon-1", componentName: "container", originalElement: "span" }],
+				},
+			},
+		})
+		cy.mount(
+			defineComponent({ setup: () => () => h(AppComponent, { block }) }),
+			{ global: { plugins: [pinia, { install: registerGlobalComponents }] } },
+		)
+		cy.get('[data-component-id="button-1"]').should("contain.text", "Add")
+		cy.get('[data-component-id="icon-1"]').should("exist")
 	})
 
 	// The undo history and autosave copy the page. If the copy uses the same slot object as the

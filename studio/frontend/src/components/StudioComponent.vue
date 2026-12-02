@@ -35,6 +35,17 @@
 			:class="classes"
 			ref="componentRef"
 		>
+			<!-- Only create a default slot from children when they exist; an empty slot would override the component’s fallback content.
+			Workaround: v-for avoids a Vue issue where v-if on a slot prevents native elements from updating their children. -->
+			<template v-for="slotName in block.hasChildren() ? ['default'] : []" :key="slotName" v-slot:[slotName]>
+				<StudioComponent
+					v-for="child in block.children"
+					:key="child.componentId"
+					:block="child"
+					:breakpoint="breakpoint"
+				/>
+			</template>
+
 			<!-- Dynamically render named slots -->
 			<template
 				v-for="(slot, slotName) in block?.componentSlots"
@@ -64,13 +75,6 @@
 					:data-breakpoint="breakpoint"
 				/>
 			</template>
-
-			<StudioComponent
-				v-for="child in block?.children"
-				:key="child.componentId"
-				:block="child"
-				:breakpoint="breakpoint"
-			/>
 		</component>
 	</template>
 
