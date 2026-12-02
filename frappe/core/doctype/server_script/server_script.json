@@ -1,5 +1,6 @@
 {
  "actions": [],
+ "allow_rename": 1,
  "autoname": "Prompt",
  "creation": "2019-09-30 11:56:57.943241",
  "doctype": "DocType",
@@ -174,7 +175,7 @@
    "link_fieldname": "server_script"
   }
  ],
- "modified": "2026-11-30 23:30:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Server Script",
