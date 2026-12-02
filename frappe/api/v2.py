@@ -503,7 +503,7 @@ def execute_bulk_delete_docs(doctype: str, names: list[str | int]):
 		frappe.db.savepoint(savepoint)
 
 		try:
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append(name)
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
@@ -576,7 +576,7 @@ def execute_bulk_delete(docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append({"doctype": doctype, "name": name})
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)

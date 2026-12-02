@@ -486,6 +486,38 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 				)
 				frappe.db.rollback()
 				self.assertNotEqual(response.status_code, 202)
+		for path, body in (
+			(f"/api/v2/document/{self.child}/bulk_delete", {"names": [row]}),
+			("/api/v2/method/bulk_delete", {"docs": [{"doctype": self.child, "name": row}]}),
+		):
+			with self.subTest(path=path):
+				response = make_request(
+					get_test_client(use_cookies=False).post,
+					args=(path,),
+					kwargs={"json": body, "headers": {"Authorization": self.authorization}},
+					site=frappe.local.site,
+				)
+				frappe.db.rollback()
+				self.assertEqual(response.json["data"]["failure_count"], 1)
+		self.assertEqual(self.items(self.name), ["first"])
+
+	def test_shared_parent_insert_and_delete(self):
+		update_permission_property(self.doctype, "Desk User", 0, "write", 0)
+		frappe.share.add(self.doctype, self.name, self.user, write=1, notify=0)
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				response = self.insert_row(path, self.name, item=path)
+				self.assertEqual(response.status_code, 200)
+				row = response.json["data"]["name"]
+				response = make_request(
+					get_test_client(use_cookies=False).delete,
+					args=(f"{path}/{self.child}/{row}",),
+					kwargs={"headers": {"Authorization": self.authorization}},
+					site=frappe.local.site,
+				)
+				frappe.db.rollback()
+				self.assertEqual(response.status_code, 202)
 		self.assertEqual(self.items(self.name), ["first"])
 
 	def test_delete_needs_write_on_table_permlevel(self):

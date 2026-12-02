@@ -569,15 +569,23 @@ def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
 			title=_("Invalid Parent Field"),
 		)
 
-	# the save would drop a row in a table the user cannot write
-	if not parent.has_permlevel_access_to(doc.parentfield, table_field, permission_type="write"):
-		parent.raise_no_permission_to("write")
+	check_table_write_access(parent, table_field)
 
 	# always a new row: a sent name would update an existing row in place
 	doc.pop("name", None)
 	row = parent.append(doc.parentfield, doc)
 	parent.save()
 	return parent, row
+
+
+def check_table_write_access(parent: "Document", table_field) -> None:
+	"""Raise if the user cannot write the table at its permlevel: the parent save would undo the change."""
+	if (
+		table_field.permlevel
+		and frappe.session.user != "Administrator"
+		and not parent.has_permlevel_access_to(table_field.fieldname, table_field, permission_type="write")
+	):
+		parent.raise_no_permission_to("write")
 
 
 def delete_doc(doctype, name):
@@ -593,13 +601,12 @@ def delete_doc(doctype, name):
 
 		assert len(values) == 3, "expected parenttype, parent and parentfield for child table row"
 		parenttype, parent, parentfield = values
-		parent = frappe.get_doc(parenttype, parent)
+		# lock the parent so concurrent deletes from it wait instead of failing the timestamp check
+		parent = frappe.get_doc(parenttype, parent, for_update=True)
 		if not parent.has_permission("write"):
 			raise frappe.DoesNotExistError(doctype=doctype)
 
-		# the save would put back a row in a table the user cannot write
-		if not parent.has_permlevel_access_to(parentfield, permission_type="write"):
-			parent.raise_no_permission_to("write")
+		check_table_write_access(parent, parent.meta.get_field(parentfield))
 
 		for row in parent.get(parentfield):
 			if row.name == name:
