@@ -223,7 +223,7 @@ class DatabaseQuery:
 			# a distinct row without the document's name can stand for several documents
 			and (not distinct or getattr(query, "_selects_own_name", False))
 		)
-		# selected after the permission check: never user-requestable, popped in _add_comment_count
+		# selected after the permission check: never user-requestable, popped in add_comment_count
 		if with_comment_count and not group_by and "_comments" in columns:
 			query = query.select(frappe.qb.DocType(self.doctype)._comments)
 
@@ -234,7 +234,7 @@ class DatabaseQuery:
 			result = query.run(debug=debug, as_dict=not as_list, update=update)
 
 		if with_comment_count:
-			self._add_comment_count(result)
+			add_comment_count(result)
 
 		# Save user settings if requested
 		if save_user_settings:
@@ -246,27 +246,6 @@ class DatabaseQuery:
 			self._save_user_settings(user_settings, user_settings_fields, save_user_settings_fields)
 
 		return result
-
-	def _add_comment_count(self, result: list[Any]) -> None:
-		"""Add comment count to each result row by parsing _comments field.
-
-		This method adds a _comment_count field to each row based on the _comments field content.
-		It parses the JSON structure to count the number of comments.
-
-		Args:
-			result: List of result dictionaries to modify
-		"""
-		if not result:
-			return
-
-		for row in result:
-			if not isinstance(row, dict):
-				continue
-			try:
-				comments_data = json.loads(row.pop("_comments", None) or "[]")
-				row["_comment_count"] = len(comments_data) if isinstance(comments_data, list) else 0
-			except (json.JSONDecodeError, TypeError):
-				row["_comment_count"] = 0
 
 	def _save_user_settings(
 		self,
@@ -386,3 +365,30 @@ class DatabaseQuery:
 
 		# Use frappe.call to filter kwargs and call controller
 		return frappe.call(controller.get_list, args=kwargs, **kwargs)
+
+
+def get_order_by(doctype, meta) -> str:
+	"""Return the default `order by` clause of a DocType, from its sort settings."""
+	if meta.sort_field and "," in meta.sort_field:
+		# multiple sort given in doctype definition, e.g. `idx desc, creation desc`
+		return ", ".join(
+			f"{f_split[0].strip()} {f_split[1].strip()}"
+			for f in meta.sort_field.split(",")
+			if (f_split := f.split(maxsplit=2))
+		)
+
+	sort_field = meta.sort_field or "creation"
+	sort_order = (meta.sort_field and meta.sort_order) or "desc"
+	return f"{sort_field} {sort_order}"
+
+
+def add_comment_count(rows: list) -> None:
+	"""Replace the `_comments` of each dict row with its `_comment_count`."""
+	for row in rows:
+		if not isinstance(row, dict):
+			continue
+		try:
+			comments = json.loads(row.pop("_comments", None) or "[]")
+		except (json.JSONDecodeError, TypeError):
+			comments = []
+		row["_comment_count"] = len(comments) if isinstance(comments, list) else 0

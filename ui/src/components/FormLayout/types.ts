@@ -89,6 +89,10 @@ export interface RawMetaField {
   reqd?: boolean | 0 | 1;
   /** Decimal places; arrives as a number or numeric string from the backend. */
   precision?: number | string;
+  /** A Duration that folds days into hours. */
+  hide_days?: boolean | 0 | 1;
+  /** A Duration that rounds to the minute. */
+  hide_seconds?: boolean | 0 | 1;
   hidden?: boolean | 0 | 1;
   read_only?: boolean | 0 | 1;
   /** Field-level permission level; access is DocPerm rows × user roles. */
@@ -104,6 +108,8 @@ export interface RawMetaField {
   perm_denied?: boolean | 0 | 1;
   /** Whether a child-table field shows as a grid column. */
   in_list_view?: boolean | 0 | 1;
+  /** A child-table field's grid width, 1–10; 0 is Auto. */
+  columns?: number;
   /** Whether the field is surfaced as a default Quick Filter input (the
    *  `in_standard_filter` flag CRM's `get_quick_filters` reads). */
   in_standard_filter?: boolean | 0 | 1;

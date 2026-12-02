@@ -8,9 +8,10 @@ from flow_harness.session.config import SessionConfig
 
 import frappe
 from frappe.flow.daemon import lifecycle
-from frappe.flow.daemon.client import DaemonClient, DaemonError
+from frappe.flow.daemon.client import DaemonClient, DaemonDown, DaemonError
 from frappe.flow.doctype.flow_session.flow_session import FlowSession
 from frappe.flow.doctype.flow_session_attachment.test_flow_session_attachment import png_bytes
+from frappe.flow.lib.session import FlowServerDown
 from frappe.flow.memory import store as memory_store
 from frappe.flow.permissions import FLOW_USER_ROLE
 from frappe.flow.tests.test_fake_daemon import TITLE, FakeDaemon, pause
@@ -124,6 +125,15 @@ class TestClearOldLogs(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("File", file))
 		self.server_delete.assert_not_called()
 
+	def test_a_guests_old_chat_is_purged(self):
+		chat, run, _ = self._session_with_run(age_days=100, source="Manual")
+		frappe.db.set_value("Flow Session", chat, "owner", "Guest", update_modified=False)
+
+		FlowSession.clear_old_logs(days=30)
+
+		self.assertFalse(frappe.db.exists("Flow Session", chat))
+		self.assertFalse(frappe.db.exists("Flow Run", run))
+
 	def test_old_session_and_linked_run_and_messages_are_purged(self):
 		old_session, old_run, old_file = self._session_with_run(age_days=100)
 		frappe.share.add_docshare("Flow Session", old_session, "Administrator")
@@ -184,7 +194,7 @@ class TestClearOldLogs(IntegrationTestCase):
 			frappe.delete_doc("Flow Session", session, ignore_permissions=True)
 		queries = [str(c.args[0]).lower() for c in sql.call_args_list]
 		[update] = [q for q in queries if q.startswith("update") and "tabflow agent memory" in q]
-		self.assertIn("where `name` in", update)
+		self.assertRegex(update, r"where [`\"]name[`\"] in")
 		self.assertIsNone(frappe.db.get_value("Flow Agent Memory", memory.name, "source_run"))
 
 	def test_purge_locks_the_chats_before_their_rows(self):
@@ -364,6 +374,39 @@ class TestFlowSessionOnTheServer(IntegrationTestCase):
 		self.session.chat("hello there")
 		self.assertEqual(self.calls("run")[-1], ("run", self.session.name, "hello there"))
 
+	def test_chat_tells_the_date_once_the_prompts_date_may_be_stale(self):
+		started = "2026-11-23 09:00:00"
+		self.session.db_set("creation", started, update_modified=False)
+		with self.freeze_time("2026-11-23 18:00:00"):
+			self.session.chat("same day")
+		self.assertEqual(self.calls("run")[-1], ("run", self.session.name, "same day"))
+		with self.freeze_time("2026-11-30 10:00:00"):
+			self.session.chat("a week later")
+		self.assertEqual(
+			self.calls("run")[-1],
+			("run", self.session.name, "a week later\n<today>Today is Monday, 2026-11-30.</today>"),
+		)
+
+	def test_chat_tells_an_owner_in_another_zone_their_own_date(self):
+		zone = "Etc/GMT+12" if frappe.utils.get_system_timezone() != "Etc/GMT+12" else "Etc/GMT-14"
+		owner = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "today-zone@example.com",
+				"first_name": "Zone",
+				"time_zone": zone,
+				"send_welcome_email": 0,
+			}
+		).insert()
+		self.session.db_set("owner", owner.name, update_modified=False)
+		with self.freeze_time("2026-11-30 12:00:00", is_utc=True):
+			self.session.db_set("creation", frappe.utils.now(), update_modified=False)
+			self.session.chat("hello")
+		date = {"Etc/GMT+12": "Monday, 2026-11-30", "Etc/GMT-14": "Tuesday, 2026-12-01"}[zone]
+		self.assertEqual(
+			self.calls("run")[-1], ("run", self.session.name, f"hello\n<today>Today is {date}.</today>")
+		)
+
 	def test_chat_uploads_images_for_a_vision_model_and_drops_them_when_refused(self):
 		file_doc = frappe.get_doc(
 			{"doctype": "File", "file_name": "pic.png", "content": png_bytes(), "is_private": 1}
@@ -459,6 +502,15 @@ class TestFlowSessionOnTheServer(IntegrationTestCase):
 				self.assertRaisesRegex(frappe.ValidationError, message),
 			):
 				self.session.chat("hello")
+		self.assertEqual(self.runs(), 0)
+
+	def test_a_server_that_is_down_answers_503_and_nothing_is_recorded(self):
+		with (
+			patch.object(self.daemon, "run", side_effect=DaemonDown(None, "ConnectError")),
+			self.assertRaises(FlowServerDown) as caught,
+		):
+			self.session.chat("hello")
+		self.assertEqual(caught.exception.http_status_code, 503)
 		self.assertEqual(self.runs(), 0)
 
 

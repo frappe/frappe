@@ -254,14 +254,9 @@ class StudioPage(Document):
 
 	def on_trash(self):
 		validate_standard_app_change(self)
-		self.delete_ai_sessions()
 		if can_export(self):
 			delete_folder(self.get_folder_path())
 			self.delete_unused_component_files(deleting=True)
-
-	def delete_ai_sessions(self):
-		for session in frappe.get_all("Studio AI Session", filters={"page": self.name}, pluck="name"):
-			frappe.delete_doc("Studio AI Session", session, ignore_missing=True)
 
 	def validate_variables(self):
 		# check for duplicate variable names and show the duplicate variable name
@@ -575,7 +570,7 @@ def get_app_page(app_name: str, page_name: str, cached: bool = True) -> "StudioP
 	return page
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def get_page(app_name: str, page_name: str, preview: bool = False) -> dict:
 	"""Serve a page definition to the app renderer in a single call.
 

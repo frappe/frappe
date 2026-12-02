@@ -145,7 +145,14 @@ frappe.ui.form.PrintView = class {
 					},
 				};
 			},
-			change: () => this.refresh_print_format(),
+			change: () => {
+				frappe.model.user_settings.save(
+					this.frm.doctype,
+					"print_format",
+					this.selected_format()
+				);
+				this.refresh_print_format();
+			},
 		});
 		this.print_format_selector = this.print_format_field.$input;
 
@@ -301,14 +308,16 @@ frappe.ui.form.PrintView = class {
 			this.render_style_options();
 			this.preview();
 		});
-		frappe.xcall("frappe.printing.page.print.print.get_print_styles").then((names) => {
-			const rank = (name) =>
-				STANDARD_PRINT_STYLES.includes(name)
-					? STANDARD_PRINT_STYLES.indexOf(name)
-					: STANDARD_PRINT_STYLES.length;
-			this.print_styles = names.sort((a, b) => rank(a) - rank(b));
-			this.render_style_options();
-		});
+		frappe
+			.xcall("frappe.printing.page.print.print.get_print_styles", undefined, "GET")
+			.then((names) => {
+				const rank = (name) =>
+					STANDARD_PRINT_STYLES.includes(name)
+						? STANDARD_PRINT_STYLES.indexOf(name)
+						: STANDARD_PRINT_STYLES.length;
+				this.print_styles = names.sort((a, b) => rank(a) - rank(b));
+				this.render_style_options();
+			});
 	}
 
 	render_style_options() {
@@ -979,10 +988,23 @@ frappe.ui.form.PrintView = class {
 				14
 			);
 			me.printer_setting_dialog();
-		} else if (cint(me.print_settings.print_generated_pdf)) {
+		} else if (cint(me.print_settings.print_generated_pdf) || me.has_page_specific_zone()) {
 			me.print_pdf();
 		} else {
 			me.render_page("/printview?", true);
+		}
+	}
+
+	has_page_specific_zone() {
+		const print_format = this.get_print_format();
+		if (!this.renders_via_generator(print_format)) return false;
+		try {
+			const layout = JSON.parse(print_format.format_data || "{}");
+			return [layout?.header, layout?.footer].some(
+				(zone) => zone?.show_on && zone.show_on !== "every_page"
+			);
+		} catch (_) {
+			return false;
 		}
 	}
 
@@ -1009,6 +1031,7 @@ frappe.ui.form.PrintView = class {
 	network_printer_setting_dialog(callback) {
 		frappe.call({
 			method: "frappe.printing.doctype.network_printer_settings.network_printer_settings.get_network_printer_settings",
+			type: "GET",
 			callback: function (r) {
 				if (r.message) {
 					let d = new frappe.ui.Dialog({
@@ -1246,10 +1269,18 @@ frappe.ui.form.PrintView = class {
 	}
 
 	set_default_print_format() {
+		const remembered = frappe.model.user_settings[this.frm.doctype]?.print_format;
+		const usable = frappe.meta.get_print_formats(this.frm.doctype).includes(remembered);
 		const default_format =
-			this.frm._layout_print_format || this.frm.meta.default_print_format || "";
+			this.frm._layout_print_format ||
+			(usable ? remembered : this.frm.meta.default_print_format) ||
+			"";
 		const restricted = frappe.meta.get_restricted_print_formats(this.frm.doctype);
-		this.set_print_format_value(restricted.includes(default_format) ? "" : default_format);
+		this.set_print_format_value(
+			restricted.includes(default_format) || default_format === "Standard"
+				? ""
+				: default_format
+		);
 	}
 
 	// apps like Print Designer replace setup_sidebar and only provide

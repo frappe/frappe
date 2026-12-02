@@ -61,6 +61,11 @@
 	color: inherit;
 }
 
+.print-format-doc pre,
+.print-format-doc pre code {
+	word-break: break-word;
+}
+
 /* Left-right (section-level): label shrinks to content width, value takes the rest */
 .print-format-doc .field.left-right,
 .print-format-doc .field.field-inline {
@@ -662,6 +667,12 @@ body.print-format-doc .letter-head,
 
 .print-format-doc li[data-list] {
 	counter-set: list-1 list-2 list-3 list-4 list-5 list-6 list-7 list-8;
+}
+.print-format-doc .ql-editor li[data-list] {
+	padding-left: 0;
+}
+.print-format-doc .ql-editor .ql-ui {
+	display: none;
 }
 .print-format-doc li[data-list="bullet"] {
 	list-style-type: disc;

@@ -17,6 +17,9 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.database import savepoint
 from frappe.database.schema import (
+	CONFIGURABLE_DECIMAL_TYPES,
+	DEFAULT_DECIMAL_LENGTH,
+	MAX_DECIMAL_LENGTH,
 	validate_column_length,
 	validate_column_name,
 	validate_table_name_length,
@@ -233,12 +236,12 @@ class DocType(Document):
 		self.set("can_change_name_type", validate_autoincrement_autoname(self))
 		self.validate_document_type()
 		validate_fields(self)
+		self.validate_decimal_lengths()
 		self.check_indexing_for_dashboard_links()
 		if not self.istable:
 			validate_permissions(self)
 
 		self.make_amendable()
-		self.make_repeatable()
 		self.validate_nestedset()
 		self.validate_child_table()
 		self.validate_website()
@@ -574,6 +577,8 @@ class DocType(Document):
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
 			raise e
 
+		if not self.flags.ignore_validate:
+			self.make_repeatable()
 		self.change_modified_of_parent()
 		make_module_and_roles(self)
 
@@ -677,6 +682,8 @@ class DocType(Document):
 		if not self.has_value_changed("has_web_view"):
 			return
 
+		check_doctype_files_writable()
+		self.validate_name()
 		despaced_name = self.name.replace(" ", "")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
@@ -762,6 +769,7 @@ class DocType(Document):
 			clear_controller_cache(self.name)
 
 	def rename_files_and_folders(self, old, new):
+		check_doctype_files_writable()
 		# move files
 		new_path = get_doc_path(self.module, "doctype", new)
 		old_path = get_doc_path(self.module, "doctype", old)
@@ -778,6 +786,8 @@ class DocType(Document):
 		frappe.msgprint(_("Renamed files and replaced code in controllers, please check!"))
 
 	def rename_inside_controller(self, new, old, new_path):
+		check_doctype_files_writable()
+		self.validate_name(new)
 		for fname in ("{}.js", "{}.py", "{}_list.js", "{}_calendar.js", "test_{}.py", "test_{}.js"):
 			fname = os.path.join(new_path, fname.format(frappe.scrub(new)))
 			if os.path.exists(fname):
@@ -930,6 +940,12 @@ class DocType(Document):
 		if "field_order" in docdict:
 			del docdict["field_order"]
 
+	def validate_decimal_lengths(self):
+		previous = self.get_doc_before_save()
+		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
+		for df in self.fields:
+			validate_decimal_length(df, old_fields.get(df.fieldname))
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -952,10 +968,15 @@ class DocType(Document):
 		"""Export to standard folder `[module]/doctype/[name]/[name].json`."""
 		from frappe.modules.export_file import export_to_files
 
+		check_doctype_files_writable()
+		self.validate_name()
+
 		export_to_files(record_list=[["DocType", self.name]], create_init=True)
 
 	def make_controller_template(self):
 		"""Make boilerplate controller template."""
+		check_doctype_files_writable()
+		self.validate_name()
 		make_boilerplate("controller._py", self)
 
 		if not self.istable:
@@ -1018,7 +1039,7 @@ class DocType(Document):
 			if not frappe.db.exists(
 				"Custom Field", {"fieldname": "auto_repeat", "dt": self.name}
 			) and not frappe.db.exists("DocField", {"fieldname": "auto_repeat", "parent": self.name}):
-				insert_after = self.fields[len(self.fields) - 1].fieldname
+				insert_after = self.fields[-1].fieldname if self.fields else None
 				df = dict(
 					fieldname="auto_repeat",
 					label="Auto Repeat",
@@ -1191,6 +1212,16 @@ class DocType(Document):
 			self.links = unique_links
 
 
+def check_doctype_files_writable() -> None:
+	"""DocType files are written into apps, which only a developer's site or an install does."""
+	if not (frappe.conf.developer_mode or frappe.flags.allow_doctype_export):
+		frappe.throw(
+			_("DocType files can only be written in developer mode."),
+			frappe.PermissionError,
+			title=_("Not Allowed"),
+		)
+
+
 def validate_series(dt, autoname=None, name=None):
 	"""Validate if `autoname` property is correctly set."""
 	if not autoname:
@@ -1340,7 +1371,7 @@ def validate_links_table_fieldnames(meta):
 
 		if not field_exists:
 			message = _("Document Links Row #{0}: Could not find field {1} in {2} DocType").format(
-				index, frappe.bold(link.table_fieldname), frappe.bold(meta.name)
+				index, frappe.bold(link.table_fieldname), frappe.bold(link.parent_doctype)
 			)
 			frappe.throw(message, frappe.ValidationError, _("Invalid Table Fieldname"))
 
@@ -1372,6 +1403,25 @@ def validate_fields_for_doctype(doctype):
 	meta = frappe.get_meta(doctype, cached=False)
 	validate_links_table_fieldnames(meta)
 	validate_fields(meta)
+
+
+def validate_decimal_length(df, old_df=None):
+	if df.fieldtype not in CONFIGURABLE_DECIMAL_TYPES or not cint(df.length):
+		return
+
+	if old_df and old_df.fieldtype == df.fieldtype and cint(old_df.length) == cint(df.length):
+		return
+
+	if frappe.flags.in_install or frappe.flags.in_migrate:
+		return
+
+	if not DEFAULT_DECIMAL_LENGTH <= cint(df.length) <= MAX_DECIMAL_LENGTH:
+		frappe.throw(
+			_("Length of {0} must be between {1} and {2}").format(
+				frappe.bold(df.label or df.fieldname), DEFAULT_DECIMAL_LENGTH, MAX_DECIMAL_LENGTH
+			),
+			title=_("Invalid Length"),
+		)
 
 
 # this is separate because it is also called via custom field
@@ -1409,7 +1459,7 @@ def validate_fields(meta: Meta):
 				title=_("Invalid Fieldname"),
 			)
 
-		if fieldname in RESERVED_DOCFIELD_NAMES and docname != "DocType":
+		if fieldname in RESERVED_DOCFIELD_NAMES and docname not in ("DocType", "Customize Form"):
 			frappe.throw(
 				_("{0}: fieldname cannot be set to reserved field {1} in DocType").format(
 					frappe.bold(docname),
@@ -1767,6 +1817,14 @@ def validate_fields(meta: Meta):
 			return
 		if docfield.fieldtype not in ["Table MultiSelect", "Table"]:
 			return
+
+		if docfield.fieldtype == "Table" and meta.istable:
+			frappe.throw(
+				_("Child Table {0} cannot have a Table field {1}").format(
+					frappe.bold(meta.name), frappe.bold(docfield.fieldname)
+				),
+				title=_("Invalid Field Type"),
+			)
 
 		doctype = docfield.options
 		child_doctype_meta = frappe.get_meta(doctype)

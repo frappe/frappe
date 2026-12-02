@@ -86,16 +86,19 @@ function defaultValue(field: FieldNode): any {
  * The date-ish types are `""` rather than the `null` the server sends
  * (`get_valid_dict` nulls an empty datetime on every write), as ticket 56
  * decided. The difference is only ever visible before the first save.
+ * JSON is `null`: the JSON column refuses `""`.
  */
 function emptyValue(field: FieldNode): any {
   if (COLLECTIONS.has(field.fieldtype)) return [];
   if (NUMBERS.has(field.fieldtype)) return 0;
+  if (field.fieldtype === "JSON") return null;
   return "";
 }
 
 /** A Select with no default lands on its first option, as desk does. */
 function firstOption(field: FieldNode): string | undefined {
   if (field.fieldtype !== "Select") return undefined;
+  if (field.choices) return field.choices[0]?.value || undefined;
   const options = typeof field.options === "string" ? field.options : "";
   return options.split("\n")[0] || undefined;
 }

@@ -468,6 +468,9 @@ def get_context(context):
 			if field.fieldtype == "Select" and field.options:
 				messages.extend(field.options.split("\n"))
 
+		for field in context.web_form_doc.get("web_form_fields", []):
+			messages.extend(df.get("label") for df in field.get("fields") or [])
+
 		# When at least one field in self.web_form_fields has fieldtype "Table" then add "No data" to messages
 		if any(field.fieldtype == "Table" for field in self.web_form_fields):
 			messages.extend(
@@ -987,6 +990,8 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 			frappe.throw(_("You have already submitted a response to this form"))
 		doc = frappe.new_doc(doctype)
 
+	doc.flags.uploaded_by = user
+
 	# Set ignore_mandatory flag if allow_incomplete is enabled
 	if web_form.allow_incomplete:
 		doc.flags.ignore_mandatory = True
@@ -998,7 +1003,7 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 		value = data.get(fieldname, "")
 
 		if df and df.fieldtype in ("Attach", "Attach Image"):
-			if value and "data:" and "base64" in value:
+			if value and "data:" in value and "base64" in value:
 				files.append((fieldname, value))
 				if not doc.name:
 					doc.set(fieldname, "")
@@ -1162,7 +1167,7 @@ def check_webform_perm(doctype, name):
 			return True
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 @frappe.read_only()
 def get_web_form_filters(web_form_name: str):
 	web_form = frappe.get_doc("Web Form", web_form_name)
@@ -1170,7 +1175,7 @@ def get_web_form_filters(web_form_name: str):
 	return [field for field in web_form.web_form_fields if field.show_in_filter]
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(key="web_form", limit=10, seconds=60)
 @frappe.read_only()
 def get_web_form_list(
@@ -1231,7 +1236,8 @@ def get_web_form_list(
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(key="web_form_name", limit=30, seconds=60)
 @frappe.read_only()
 def get_form_data(
 	doctype: str,
@@ -1241,6 +1247,9 @@ def get_form_data(
 ):
 	web_form = frappe.get_doc("Web Form", web_form_name)
 	web_form.raise_if_unpublished()
+
+	if doctype != web_form.doc_type:
+		frappe.throw(_("Not Permitted"), frappe.PermissionError)
 
 	if web_form.login_required and frappe.session.user == "Guest":
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)

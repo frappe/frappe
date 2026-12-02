@@ -167,6 +167,8 @@ def set_default(key, value, parent, parenttype="__default"):
 			# Nothing has changed
 			return
 		frappe.db.delete("DefaultValue", {"defkey": key, "parent": parent})
+	elif value is None:
+		return
 	if value is not None:
 		add_default(key, value, parent, parenttype)
 	else:
@@ -270,4 +272,10 @@ def get_defaults_for(parent="__default"):
 def _clear_cache(parent):
 	if frappe.flags.in_install:
 		return
+
+	if frappe.flags.in_setup_wizard and parent in common_default_keys:
+		# run_post_setup_complete clears all caches once the stages end
+		clear_defaults_cache(parent)
+		return
+
 	frappe.clear_cache(user=parent if parent not in common_default_keys else None)

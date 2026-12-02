@@ -1,5 +1,6 @@
 import frappe
 from frappe.studio.build import get_editor_assets
+from frappe.studio.doctype.studio_app.studio_app import get_vite_dev_server_port
 from frappe.utils import cint
 
 no_cache = 1
@@ -13,10 +14,11 @@ def get_context(context):
 	context.site_name = frappe.local.site
 	context.socketio_port = cint(frappe.conf.socketio_port)
 	context.is_developer_mode = cint(frappe.conf.developer_mode)
+	context.vite_dev_server_port = get_vite_dev_server_port() if context.is_developer_mode else 0
 	context.assets = get_editor_assets("index.html")
 
 
-@frappe.whitelist(methods=["POST"], allow_guest=True)  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def get_context_for_dev():
 	if not frappe.conf.developer_mode:
 		frappe.throw(frappe._("This method is only meant for developer mode"))

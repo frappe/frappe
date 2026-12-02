@@ -13,7 +13,7 @@ from frappe.desk.utils import validate_route_conflict
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
 from frappe.modules.export_file import delete_folder, export_to_files
-from frappe.utils import strip_html
+from frappe.utils import get_user_display_id, strip_html
 from frappe.utils.html_utils import sanitize_html
 
 
@@ -91,8 +91,9 @@ class Workspace(Document, DeskViews):
 		# that is guarded by the right to create a module, which is a higher bar than this one and
 		# held by a different role. Checking again here would let someone create a module and then
 		# be refused a page for it, leaving a module nobody can reach.
+		before = self.get_doc_before_save()
 		if (
-			self.public
+			(self.public or (before and before.public))
 			and not self.flags.with_module
 			and not is_workspace_manager()
 			and not disable_saving_as_public()
@@ -170,13 +171,19 @@ class Workspace(Document, DeskViews):
 		wrote a row into that person's own sidebar (`add_private_to_sidebar`), which is one user
 		changing another user's navigation.
 
+		The page as stored counts as well as the page being saved. `has_permission` can only read
+		`for_user` off the document in front of it, so naming yourself would otherwise be enough to
+		pass it and take someone else's page.
+
 		System writes are left alone. An install, a migration, a patch or a fixture import is the
 		site building itself rather than a user acting, and they run as Administrator in any case.
 		"""
-		if self.public or not self.for_user:
-			return
-
-		if self.for_user == frappe.session.user or is_workspace_manager():
+		owners = {
+			page.for_user
+			for page in (self, self.get_doc_before_save())
+			if page and not page.public and page.for_user
+		}
+		if owners <= {frappe.session.user} or is_workspace_manager():
 			return
 
 		if any(
@@ -788,7 +795,7 @@ def new_page(new_page: dict):
 
 	elif not frappe.has_permission(doctype="Workspace", ptype="create"):
 		frappe.flags.error_message = _("User {0} does not have the permission to create a Workspace.").format(
-			frappe.bold(frappe.session.user)
+			frappe.bold(get_user_display_id())
 		)
 		raise frappe.PermissionError
 
@@ -926,14 +933,16 @@ def add_to_sidebar(workspace):
 	#
 	# The computed branch is still the common one, and it needs no link: `get_module_contents`
 	# reads public workspaces, so a workspace appears in a computed base on its own.
-	shells = frappe.get_all("Sidebar", filters={"module": workspace.module}, pluck="name")
+	shells = frappe.get_all(
+		"Sidebar", filters={"module": workspace.module, "not_a_desk_shell": 0}, pluck="name"
+	)
 	if not shells:
 		return
 
 	# Already listed by a shipped sidebar, in any of the module's shells.
 	for shell in shells:
 		sidebar = frappe.get_cached_doc("Sidebar", shell)
-		if any(item.link_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
+		if any(item.item_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
 			return
 
 	add_site_sidebar_item(
@@ -1098,13 +1107,26 @@ def get_manageable_workspaces():
 		filters = {}
 	else:
 		filters = {"public": 0, "for_user": frappe.session.user}
-	return frappe.get_all(
+	workspaces = frappe.get_all(
 		"Workspace",
 		fields=fields,
 		filters=filters,
 		order_by="public desc, sequence_id asc",
 		ignore_permissions=True,
 	)
+	if owners := {w.for_user for w in workspaces if w.for_user}:
+		emails = dict(
+			frappe.get_all(
+				"User",
+				filters=[["name", "in", owners], ["name", "not in", frappe.STANDARD_USERS]],
+				fields=["name", "email"],
+				as_list=True,
+			)
+		)
+		for workspace in workspaces:
+			if workspace.for_user:
+				workspace.owner_display_id = emails.get(workspace.for_user) or workspace.for_user
+	return workspaces
 
 
 @frappe.whitelist()
@@ -1404,3 +1426,24 @@ def check_layer_keeps_its_owner(doc) -> None:
 	before = doc.get_doc_before_save()
 	if before and (before.user or "") != (doc.user or ""):
 		check_workspace_manager(_("You need to be Workspace Manager to move this layer to another user."))
+
+
+def has_permission(doc, ptype="read", user=None, debug=False):
+	"""Keep a private page to its owner and Workspace Managers.
+
+	A page with no owner stays open to everyone, because `get_workspaces` shows it to everyone.
+	"""
+	user = user or frappe.session.user
+	return bool(doc.public or not doc.for_user or doc.for_user == user or is_workspace_manager(user))
+
+
+def get_permission_query_conditions(user=None):
+	"""Keep other users' private pages out of list queries, which `has_permission` does not reach."""
+	user = user or frappe.session.user
+	if is_workspace_manager(user):
+		return ""
+
+	return (
+		"(`tabWorkspace`.`public` = 1 or ifnull(`tabWorkspace`.`for_user`, '') = '' "
+		f"or `tabWorkspace`.`for_user` = {frappe.db.escape(user)})"
+	)

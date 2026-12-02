@@ -10,7 +10,7 @@ const doctype_name = custom_submittable_doctype.name;
 function track_failed_report_requests(page) {
 	const failed_requests = [];
 	page.on("response", (response) => {
-		if (response.url().includes("frappe.desk.reportview.get") && !response.ok()) {
+		if (response.url().includes("/api/v2/document/") && !response.ok()) {
 			failed_requests.push(response.url());
 		}
 	});
@@ -68,9 +68,7 @@ test.describe("Report View", () => {
 
 	test("Field with enabled allow_on_submit should be editable.", async ({ page, api }) => {
 		const value_update = page.waitForResponse(
-			(res) =>
-				res.request().method() === "POST" &&
-				res.url().includes("api/method/frappe.client.set_value")
+			(res) => res.request().method() === "PATCH" && res.url().includes("/api/v2/document/")
 		);
 		await page.goto(`/desk/List/${doctype_name}/Report`);
 
@@ -209,9 +207,7 @@ test.describe("Report View selection with child table column", () => {
 		await expect(page.locator(".dt-row-2")).toBeVisible();
 
 		await page.locator(".dt-row-1 .dt-cell--col-0 input[type='checkbox']").click();
-		const reloaded = page.waitForResponse((r) =>
-			r.url().includes("frappe.desk.reportview.get")
-		);
+		const reloaded = page.waitForResponse((r) => r.url().includes("/api/v2/document/"));
 		await page.evaluate(() => {
 			cur_list.last_args = null;
 			cur_list.refresh();

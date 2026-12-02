@@ -151,10 +151,11 @@ class RoleTab {
 		return {};
 	}
 	save_roles_on_doc(doctype, name, transform) {
-		return frappe.db.get_doc(doctype, name).then((doc) => {
-			doc.roles = transform(doc.roles || []);
-			return client_save(doc);
-		});
+		return frappe.db
+			.get_doc(doctype, name)
+			.then((doc) =>
+				frappe.db.set_value(doctype, name, { roles: transform(doc.roles || []) })
+			);
 	}
 }
 
@@ -184,12 +185,14 @@ class RoleProfilesTab extends RoleTab {
 	}
 
 	get_data() {
-		return get_list("Has Role", {
-			filters: { role: this.role, parenttype: "Role Profile" },
-			fields: ["parent"],
-			limit: 0,
-			parent_doctype: "Role Profile",
-		}).then((rows) => unique_parents(rows).map((parent) => ({ name: parent })));
+		return frappe.db
+			.get_list("Has Role", {
+				filters: { role: this.role, parenttype: "Role Profile" },
+				fields: ["parent"],
+				limit: 0,
+				parent_doctype: "Role Profile",
+			})
+			.then((rows) => unique_parents(rows).map((parent) => ({ name: parent })));
 	}
 }
 
@@ -229,17 +232,19 @@ class UsersTab extends RoleTab {
 	}
 
 	get_data() {
-		return get_list("Has Role", {
-			filters: { role: this.role, parenttype: "User" },
-			fields: ["parent"],
-			limit: 0,
-			parent_doctype: "User",
-		}).then((rows) => this.fetch_users(unique_parents(rows)));
+		return frappe.db
+			.get_list("Has Role", {
+				filters: { role: this.role, parenttype: "User" },
+				fields: ["parent"],
+				limit: 0,
+				parent_doctype: "User",
+			})
+			.then((rows) => this.fetch_users(unique_parents(rows)));
 	}
 
 	fetch_users(names) {
 		if (!names.length) return [];
-		return get_list("User", {
+		return frappe.db.get_list("User", {
 			filters: { name: ["in", names], enabled: 1 },
 			fields: ["name", "full_name", "email"],
 			order_by: "full_name asc",
@@ -582,7 +587,7 @@ class DocumentsTab extends RoleTab {
 
 class RoleAccessTab extends RoleTab {
 	get_data() {
-		return get_list(this.access_doctype, {
+		return frappe.db.get_list(this.access_doctype, {
 			filters: [["Has Role", "role", "=", this.role]],
 			fields: this.meta_fields,
 			order_by: "name asc",
@@ -819,16 +824,6 @@ class ReplicateRoleDialog {
 // ============================================================
 // Helpers
 // ============================================================
-
-function client_save(doc) {
-	return frappe.call({ method: "frappe.client.save", args: { doc } });
-}
-
-function get_list(doctype, args) {
-	return frappe
-		.call({ method: "frappe.desk.reportview.get_list", args: { doctype, ...args } })
-		.then((r) => r.message);
-}
 
 function unique_parents(rows) {
 	return [...new Set(rows.map((row) => row.parent))];

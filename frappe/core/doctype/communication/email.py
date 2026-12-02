@@ -14,8 +14,8 @@ from frappe.email.email_body import get_message_id
 from frappe.utils import (
 	cint,
 	get_datetime,
-	get_formatted_email,
 	get_imaginary_pixel_response,
+	get_mail_sender,
 	get_string_between,
 	list_to_str,
 	now_datetime,
@@ -91,6 +91,9 @@ def make(
 			"are deprecated or unsupported",
 			category=DeprecationWarning,
 		)
+
+	if not frappe.permissions.is_system_user():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	if doctype and name:
 		frappe.has_permission(doctype, doc=name, ptype="email", throw=True)
@@ -186,7 +189,7 @@ def _make(
 ) -> dict[str, str]:
 	"""Internal method to make a new communication that ignores Permission checks."""
 
-	sender = sender or get_formatted_email(frappe.session.user)
+	sender = sender or get_mail_sender()
 	recipients = list_to_str(recipients) if isinstance(recipients, list) else recipients
 	cc = list_to_str(cc) if isinstance(cc, list) else cc
 	bcc = list_to_str(bcc) if isinstance(bcc, list) else bcc
@@ -329,7 +332,7 @@ def add_attachments(name: str, attachments: Iterable[str | dict]) -> None:
 		_file.save(ignore_permissions=True)
 
 
-@frappe.whitelist(allow_guest=True, methods=("GET",))
+@frappe.whitelist(allow_guest=True, methods=("GET",), rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def mark_email_as_seen(name: str | None = None):
 	commit_after_response(lambda: _mark_email_as_seen(name))
 	frappe.response.update(frappe.utils.get_imaginary_pixel_response())

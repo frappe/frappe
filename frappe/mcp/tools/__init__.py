@@ -15,6 +15,7 @@ from pydantic.json_schema import GenerateJsonSchema
 import frappe
 from frappe.mcp.protocol import INVALID_PARAMS, METHOD_NOT_FOUND, McpError
 from frappe.monitor import add_data_to_monitor
+from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.utils import strip_html
 from frappe.utils.response import json_handler
 
@@ -81,6 +82,14 @@ class Tool:
 		return definition
 
 
+@dataclass(frozen=True)
+class ToolResult:
+	"""A tool's JSON value, with content blocks such as images that follow its text."""
+
+	value: dict
+	content: tuple[dict, ...] = ()
+
+
 def registry() -> tuple[Tool, ...]:
 	from frappe.mcp.tools.discover import (
 		GET_DOCTYPE_SCHEMA,
@@ -99,7 +108,7 @@ def registry() -> tuple[Tool, ...]:
 	)
 	from frappe.mcp.tools.methods import CALL_DOCUMENT_METHOD, CALL_METHOD
 
-	return (
+	registered_tools = (
 		SEARCH_DOCTYPES,
 		GET_DOCTYPE_SCHEMA,
 		SEARCH_METHODS,
@@ -114,6 +123,17 @@ def registry() -> tuple[Tool, ...]:
 		CALL_METHOD,
 		CALL_DOCUMENT_METHOD,
 	)
+	if SYSTEM_USER_ROLE in frappe.get_roles():
+		return registered_tools
+
+	method_tools = (
+		SEARCH_METHODS,
+		GET_METHOD_SCHEMA,
+		LIST_DOCUMENT_METHODS,
+		CALL_METHOD,
+		CALL_DOCUMENT_METHOD,
+	)
+	return tuple(tool for tool in registered_tools if tool not in method_tools)
 
 
 def definitions() -> list[dict]:
@@ -135,7 +155,10 @@ def call(params: dict) -> dict:
 		return error_result(validation_message(error))
 
 	with form_dict(arguments.model_dump()):
-		return success_result(tool.handler(**frappe.form_dict))
+		result = tool.handler(**frappe.form_dict)
+		if isinstance(result, ToolResult):
+			return success_result(result.value, result.content)
+		return success_result(result)
 
 
 @contextmanager
@@ -152,12 +175,12 @@ def form_dict(arguments: dict) -> Iterator[dict]:
 		frappe.local.response = original_response
 
 
-def success_result(value: Any) -> dict:
+def success_result(value: Any, content: tuple[dict, ...] = ()) -> dict:
 	structured = value if isinstance(value, dict) else {"result": value}
 	# Normalize dates and other Frappe values before the request commits.
 	text = json.dumps(structured, default=json_handler, allow_nan=False)
 	return {
-		"content": [{"type": "text", "text": text}],
+		"content": [{"type": "text", "text": text}, *content],
 		"structuredContent": json.loads(text),
 		"isError": False,
 	}

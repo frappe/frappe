@@ -10,6 +10,11 @@ import frappe
 from frappe import _, cstr, get_module_path
 from frappe.core.doctype.access_log.access_log import make_access_log
 from frappe.core.doctype.document_share_key.document_share_key import is_expired
+from frappe.deprecation_dumpster import (
+	set_title_values_for_link_and_dynamic_link_fields,
+	set_title_values_for_table_and_multiselect_fields,
+)
+from frappe.desk.link_title import get_doc_link_titles
 from frappe.printing.doctype.print_format.print_format import can_print_with, check_print_format_roles
 from frappe.utils import cint, escape_html, flt, strip_html
 from frappe.utils.jinja_globals import is_rtl
@@ -64,7 +69,10 @@ def get_context(context) -> PrintContext:
 	if frappe.form_dict.doc:
 		doc = frappe.form_dict.doc
 	else:
-		doc = frappe.get_lazy_doc(frappe.form_dict.doctype, frappe.form_dict.name)
+		doctype = frappe.form_dict.doctype
+		if frappe.db.exists("DocType", doctype, True) != doctype:
+			raise frappe.DoesNotExistError(doctype="DocType")
+		doc = frappe.get_lazy_doc(doctype, frappe.form_dict.name)
 
 	settings = frappe.parse_json(frappe.form_dict.settings)
 
@@ -72,7 +80,9 @@ def get_context(context) -> PrintContext:
 
 	meta = frappe.get_meta(doc.doctype)
 
-	print_format, standalone = resolve_print_format(None, meta)
+	print_format, standalone = resolve_print_format(
+		None, meta, frappe._dict(doctype=frappe.form_dict.doctype, name=frappe.form_dict.name)
+	)
 
 	print_format_name = getattr(print_format, "name", "Standard")
 	pdf_generator = resolve_pdf_generator(print_format, frappe.form_dict.get("pdf_generator"))
@@ -98,8 +108,11 @@ def get_context(context) -> PrintContext:
 	if standalone:
 		validate_print_permission(doc)
 
+		from frappe.printing.layout import has_page_specific_zone
 		from frappe.utils.print_format_generator import get_html
 
+		context["print_from_pdf"] = has_page_specific_zone(getattr(print_format, "format_data", None))
+		context["open_pdf"] = context["print_from_pdf"] and cint(frappe.form_dict.trigger_print)
 		body = get_html(
 			doctype=frappe.form_dict.doctype,
 			name=frappe.form_dict.name,
@@ -108,9 +121,10 @@ def get_context(context) -> PrintContext:
 			letterhead=letterhead,
 			no_letterhead=frappe.form_dict.no_letterhead,
 			style=frappe.form_dict.style,
-			trigger_print=cint(frappe.form_dict.trigger_print),
+			trigger_print=cint(frappe.form_dict.trigger_print) and not context["print_from_pdf"],
 			action_banner=frappe.render_template("templates/print_formats/print_action_banner.html", context),
 			settings=settings,
+			print_filename=context["print_filename"],
 		)
 	else:
 		body = get_rendered_template(
@@ -162,7 +176,9 @@ def cast_client_values(document: "Document"):
 				del frappe.local.message_log[messages:]
 
 
-def get_print_format_doc(print_format_name: str, meta: "Meta") -> "PrintFormat" | None:
+def get_print_format_doc(
+	print_format_name: str, meta: "Meta", doc: "Document | None" = None
+) -> "PrintFormat" | None:
 	"""Return print format document."""
 	requested = print_format_name or frappe.form_dict.format
 	print_format_name = requested or meta.default_print_format or "Standard"
@@ -172,26 +188,28 @@ def get_print_format_doc(print_format_name: str, meta: "Meta") -> "PrintFormat" 
 
 	def fetch(name):
 		try:
-			doc = frappe.get_doc("Print Format", name)
+			print_format = frappe.get_doc("Print Format", name)
 		except frappe.DoesNotExistError:
 			frappe.clear_last_message()
 			return None
-		if can_print_with(doc):
-			return doc
-		if name == requested and name != meta.default_print_format:
-			check_print_format_roles(doc)
+		if can_print_with(print_format):
+			return print_format
+		if name == requested and name != meta.default_print_format and not has_share_key(doc):
+			check_print_format_roles(print_format)
 		return None
 
 	# a renamed or deleted format — or a caller interpolating a missing name into
 	# the url — resolves to the doctype's default, like an omitted name does
-	if doc := fetch(print_format_name):
-		return doc
+	if print_format := fetch(print_format_name):
+		return print_format
 	if meta.default_print_format in (None, "", "Standard", print_format_name):
 		return None
 	return fetch(meta.default_print_format)
 
 
-def resolve_print_format(print_format_name: "str | None", meta: "Meta") -> tuple["PrintFormat", bool]:
+def resolve_print_format(
+	print_format_name: "str | None", meta: "Meta", doc: "Document | None" = None
+) -> tuple["PrintFormat", bool]:
 	"""Resolve a print format name to its document — falling back to the doctype's
 	default beta format — and whether it renders through the beta renderer."""
 	from frappe.printing.doctype.print_format.classic_converter import (
@@ -199,7 +217,9 @@ def resolve_print_format(print_format_name: "str | None", meta: "Meta") -> tuple
 		uses_beta_renderer,
 	)
 
-	print_format = get_print_format_doc(print_format_name, meta=meta) or get_default_print_format(meta.name)
+	print_format = get_print_format_doc(print_format_name, meta=meta, doc=doc) or get_default_print_format(
+		meta.name
+	)
 	return print_format, uses_beta_renderer(print_format)
 
 
@@ -283,8 +303,6 @@ def get_rendered_template(
 				</script>
 			"""
 
-	convert_markdown(doc)
-
 	args = {
 		"doc": doc,
 		"meta": frappe.get_meta(doc.doctype),
@@ -309,46 +327,7 @@ def set_link_titles(doc: "Document") -> None:
 	if not doc.get("__link_titles"):
 		setattr(doc, "__link_titles", {})
 
-	meta = frappe.get_meta(doc.doctype)
-	set_title_values_for_link_and_dynamic_link_fields(meta, doc)
-	set_title_values_for_table_and_multiselect_fields(meta, doc)
-
-
-def set_title_values_for_link_and_dynamic_link_fields(
-	meta: "Meta", doc: "Document", parent_doc: "Document" | None = None
-) -> None:
-	if parent_doc and not parent_doc.get("__link_titles"):
-		setattr(parent_doc, "__link_titles", {})
-	elif doc and not doc.get("__link_titles"):
-		setattr(doc, "__link_titles", {})
-
-	for field in meta.get_link_fields() + meta.get_dynamic_link_fields():
-		if not doc.get(field.fieldname):
-			continue
-
-		# If link field, then get doctype from options
-		# If dynamic link field, then get doctype from dependent field
-		doctype = field.options if field.fieldtype == "Link" else doc.get(field.options)
-
-		meta = frappe.get_meta(doctype)
-		if not meta or not meta.title_field or not meta.show_title_field_in_link:
-			continue
-
-		link_title = frappe.get_cached_value(doctype, doc.get(field.fieldname), meta.title_field)
-		if parent_doc:
-			parent_doc.__link_titles[f"{doctype}::{doc.get(field.fieldname)}"] = link_title
-		elif doc:
-			doc.__link_titles[f"{doctype}::{doc.get(field.fieldname)}"] = link_title
-
-
-def set_title_values_for_table_and_multiselect_fields(meta: "Meta", doc: "Document") -> None:
-	for field in meta.get_table_fields(include_computed=True):
-		if not doc.get(field.fieldname):
-			continue
-
-		_meta = frappe.get_meta(field.options)
-		for value in doc.get(field.fieldname):
-			set_title_values_for_link_and_dynamic_link_fields(_meta, value, doc)
+	doc.__link_titles.update(get_doc_link_titles(doc))
 
 
 def convert_markdown(doc: "Document") -> None:
@@ -357,7 +336,7 @@ def convert_markdown(doc: "Document") -> None:
 		if field.fieldtype == "Text Editor":
 			value = doc.get(field.fieldname)
 			if value and "<!-- markdown -->" in value:
-				doc.set(field.fieldname, frappe.utils.md_to_html(value))
+				doc.set(field.fieldname, frappe.utils.sanitize_html(frappe.utils.md_to_html(value)))
 
 
 @frappe.whitelist()
@@ -431,6 +410,7 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, html: str = 
 		for style in get_print_format_styles(soup)
 		if style.name in ("page-size", "orientation")
 		or (style.name in ("page-width", "page-height") and re.fullmatch(PAGE_LENGTH, style.value.strip()))
+		or (style.name in PAGE_MARGIN_SIDES and re.fullmatch(f"0|{PAGE_LENGTH}", style.value.strip()))
 	}
 	paper_size = print_format and print_format.paper_size
 	if any(page_options.get(key) for key in ("page-size", "page-width", "page-height")):
@@ -462,7 +442,11 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, html: str = 
 	if cstr(page_options.get("orientation")).lower() == "landscape" and page_width < page_height:
 		page_width, page_height = page_height, page_width
 	return frappe.get_template("templates/print_formats/preview_page.css").render(
-		{"page_width": page_width, "page_height": page_height, "page_margin": get_page_margin(print_format)}
+		{
+			"page_width": page_width,
+			"page_height": page_height,
+			"page_margin": get_page_margin(print_format, page_options),
+		}
 	)
 
 
@@ -562,7 +546,7 @@ def validate_print(doc: "Document", print_settings: dict | None = None) -> None:
 
 
 def run_before_print(doc: "Document", print_settings: dict) -> None:
-	"""Prepare Link titles and fire the document's ``before_print`` hook.
+	"""Prepare Link titles and markdown values and fire the document's ``before_print`` hook.
 
 	Shared by the legacy template renderer and the builder generator so both
 	prepare the document the same way before rendering."""
@@ -570,6 +554,17 @@ def run_before_print(doc: "Document", print_settings: dict) -> None:
 	doc.flags.print_settings = print_settings
 	set_link_titles(doc)
 	doc.run_method("before_print", print_settings)
+	convert_markdown(doc)
+
+
+def has_share_key(doc: "Document | dict | None") -> bool:
+	key = frappe.form_dict.key
+	if not doc or not doc.get("name") or not isinstance(key, str):
+		return False
+	try:
+		return validate_key(key, doc) is not False
+	except frappe.exceptions.LinkExpired:
+		return False
 
 
 def validate_key(key: str, doc: "Document") -> None:
@@ -780,15 +775,15 @@ def get_print_style(
 	return css
 
 
-def get_page_margin(print_format: "PrintFormat" | None = None) -> str:
-	if (
-		not print_format
-		or not print_format.css
-		or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS
-	):
+def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
+	if not print_format or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS:
 		return " ".join(["15mm"] * 4)
 
-	margins = get_page_rule_margins(print_format.css)
+	page_rule_margins = get_page_rule_margins(print_format.css) if print_format.css else {}
+	print_format_margins = {
+		side: value for side, value in (page_options or {}).items() if side in PAGE_MARGIN_SIDES
+	}
+	margins = page_rule_margins | print_format_margins
 	return " ".join(margins.get(side, "15mm") for side in PAGE_MARGIN_SIDES)
 
 
