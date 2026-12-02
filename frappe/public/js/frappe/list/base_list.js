@@ -51,7 +51,6 @@ frappe.views.BaseList = class BaseList {
 		this.page_length = frappe.is_large_screen() ? 100 : 20;
 		this.selected_page_count = this.page_length;
 		this.data = [];
-		this.method = "frappe.desk.reportview.get";
 
 		this.can_create = frappe.model.can_create(this.doctype);
 		this.can_write = frappe.model.can_write(this.doctype);
@@ -534,13 +533,29 @@ frappe.views.BaseList = class BaseList {
 
 	get_call_args() {
 		const args = this.get_args();
+		const request = this.method
+			? { method: this.method, args }
+			: {
+					url: `/api/v2/document/${encodeURIComponent(this.doctype)}`,
+					api_version: "v2",
+					args: this.get_v2_args(args),
+			  };
 		return {
-			method: this.method,
+			...request,
 			type: "QUERY",
-			args: args,
 			freeze: this.freeze_on_refresh || false,
 			freeze_message: this.freeze_message || __("Loading") + "...",
 		};
+	}
+
+	get_v2_args({ doctype, page_length, view, ...args }) {
+		return { ...args, limit: page_length, with_user_info: 1 };
+	}
+
+	get_rows(r) {
+		if (!this.method) return r.data || [];
+		const data = r.message || [];
+		return Array.isArray(data) ? data : frappe.utils.dict(data.keys, data.values);
 	}
 
 	before_refresh() {
@@ -588,13 +603,8 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-
-		// extract user_info for assignments
-		Object.assign(frappe.boot.user_info, data.user_info);
-		delete data.user_info;
-
-		data = !Array.isArray(data) ? frappe.utils.dict(data.keys, data.values) : data;
+		Object.assign(frappe.boot.user_info, this.method ? r.message?.user_info : r.user_info);
+		const data = this.get_rows(r);
 
 		if (this.start === 0) {
 			this.data = data;

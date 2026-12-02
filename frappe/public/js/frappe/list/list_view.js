@@ -2725,11 +2725,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		call_args.args.filters.push([this.doctype, "name", "in", names]);
 		call_args.args.start = 0;
 
-		frappe.call(call_args).then(({ message }) => {
-			if (!message) return;
-			const data = frappe.utils.dict(message.keys, message.values);
+		frappe.call(call_args).then((r) => {
+			const data = this.get_rows(r);
 
-			if (!(data && data.length)) {
+			if (!data.length) {
 				// this doc was changed and should not be visible
 				// in the listview according to filters applied
 				// let's remove it manually
