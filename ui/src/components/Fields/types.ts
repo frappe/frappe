@@ -9,12 +9,20 @@ import type { FieldNode, FormLayoutSchema } from "../FormLayout/types";
  * both `FormLayout` (form fields) and the ListView `Filter` / `Quick Filter`
  * controls. `FieldNode` (FormLayout's layout node) extends this with a `ui` overlay.
  */
+/** One choice of a `Select` or `Autocomplete`: the stored value and what the reader sees. */
+export interface OptionChoice {
+  value: string;
+  label: string;
+}
+
 export interface FieldMeta {
   fieldname: string;
   fieldtype: string;
   label?: string;
   /** Target doctype for `Link` fields, or child doctype for `Table` (Frappe `options`). */
   options?: string;
+  /** A `Select` or `Autocomplete`'s choices with labels, when a script set them; `options` then holds their values. */
+  choices?: OptionChoice[];
   /** Link search filters. */
   filters?: Record<string, unknown>;
   /**
@@ -36,8 +44,14 @@ export interface FieldMeta {
   default?: string;
   /** Decimal places for numeric fields (Float/Currency/Percent); from meta. */
   precision?: number;
+  /** A `Duration` that folds days into hours. */
+  hideDays?: boolean;
+  /** A `Duration` that rounds to the minute. */
+  hideSeconds?: boolean;
   /** Initial grid-column width in px for a child-table column; omit for flexible. */
   width?: number;
+  /** The DocField's `columns`: its width as a grid column, 1–10 on desk v1's map; omit for Auto. */
+  gridColumns?: number;
   description?: string;
   placeholder?: string;
   /** Static visibility; `resolveLayout` may flip this from `dependsOn`. */
@@ -81,6 +95,14 @@ export interface FieldComponentProps {
   row?: Record<string, any>;
   /** Drawn under the input. Only the host sets it; a control never does. */
   error?: FieldError;
+  /** Drawn in a panel row: ghost, no label, description or error text; the row draws them. */
+  panel?: boolean;
+  /** The id of the row's error message, so a panel control can point at it with `aria-describedby`. */
+  errorId?: string;
+  /** A picker in a panel row opens its popover when it mounts: the row was opened by a pointer. */
+  openPicker?: boolean;
+  /** The record the control sits on, for the actions an app placed on a Phone or Email field. */
+  record?: FieldRecord;
 }
 
 export type FieldError = string | string[];
