@@ -3,7 +3,7 @@ import {
   addressList,
   asEmailDraft,
   emailFields,
-  hasDraftBody,
+  hasOwnBody,
   type EmailDraft,
 } from "./emailDraft";
 import { sessionUser } from "../../../utils/session";
@@ -149,7 +149,7 @@ export function hasEmailDock(doctype: string, name: string) {
  */
 export function hasEmailDraft(doctype: string, name: string) {
   const stored = storedEmailDraft(doctype, name);
-  return Boolean(stored) && hasDraftBody(asEmailDraft(stored!));
+  return Boolean(stored) && hasOwnBody(asEmailDraft(stored!));
 }
 
 /** The fields the record's draft holds, or undefined when it holds none. */

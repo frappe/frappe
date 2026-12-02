@@ -359,7 +359,7 @@ const canSend = computed(
 		!checking.value &&
 		!unsubscribed.value.length &&
 		to.value.length > 0 &&
-		hasOwnBody(draft(), fresh())
+		hasOwnBody(draft(), fresh().content)
 );
 
 defineExpose({ uploading });
