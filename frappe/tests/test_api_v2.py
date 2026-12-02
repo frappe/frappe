@@ -501,6 +501,29 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 				self.assertEqual(response.json["data"]["failure_count"], 1)
 		self.assertEqual(self.items(self.name), ["first"])
 
+	def test_delete_orphaned_row(self):
+		for path in self.paths:
+			with self.subTest(path=path):
+				parent = frappe.get_doc(self.doctype, self.name)
+				row = parent.append("rows", {"item": "orphan"})
+				parent.save()
+				# as left behind when its custom table field is removed
+				frappe.db.set_value(self.child, row.name, "parentfield", "removed_rows")
+				frappe.db.commit()  # nosemgrep
+				response = make_request(
+					get_test_client(use_cookies=False).delete,
+					args=(f"{path}/{self.child}/{row.name}",),
+					kwargs={"headers": {"Authorization": self.authorization}},
+					site=frappe.local.site,
+				)
+				frappe.db.rollback()
+				self.assertEqual(response.status_code, 403)
+				self.assertTrue(frappe.db.exists(self.child, row.name))
+				response = self.delete(f"{path}/{self.child}/{row.name}", query_string={"sid": self.sid})
+				frappe.db.rollback()
+				self.assertEqual(response.status_code, 202)
+				self.assertFalse(frappe.db.exists(self.child, row.name))
+
 	def test_shared_parent_insert_and_delete(self):
 		update_permission_property(self.doctype, "Desk User", 0, "write", 0)
 		frappe.share.add(self.doctype, self.name, self.user, write=1, notify=0)

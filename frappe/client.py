@@ -601,12 +601,18 @@ def delete_doc(doctype, name):
 
 		assert len(values) == 3, "expected parenttype, parent and parentfield for child table row"
 		parenttype, parent, parentfield = values
+		table_field = frappe.get_meta(parenttype).get_field(parentfield)
+		if not (table_field and table_field.options == doctype and frappe.db.exists(parenttype, parent)):
+			# an orphaned row (its table field or parent is gone) is not part of a document
+			frappe.delete_doc(doctype, name, ignore_missing=False)
+			return
+
 		# lock the parent so concurrent deletes from it wait instead of failing the timestamp check
 		parent = frappe.get_doc(parenttype, parent, for_update=True)
 		if not parent.has_permission("write"):
 			raise frappe.DoesNotExistError(doctype=doctype)
 
-		check_table_write_access(parent, parent.meta.get_field(parentfield))
+		check_table_write_access(parent, table_field)
 
 		for row in parent.get(parentfield):
 			if row.name == name:
