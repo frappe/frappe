@@ -1,6 +1,10 @@
 // The buttons a host places on a field's value: none without a provider, one as an icon, more as a menu.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, h, nextTick, type App } from "vue";
+import { createApp, h, nextTick, ref, type App } from "vue";
+
+const phone = ref(false);
+vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
+
 import FieldActionButtons from "../FieldActionButtons.vue";
 import { isEmailField } from "../dataOptions";
 import { FieldActionsKey, type FieldAction, type FieldActions } from "../types";
@@ -16,6 +20,7 @@ const RECORD = { doctype: "Lead", name: "L-1", surface: "list" as const };
 let app: App | undefined;
 
 afterEach(() => {
+  phone.value = false;
   app?.unmount();
   app = undefined;
   document.body.innerHTML = "";
@@ -38,6 +43,11 @@ async function render(
   app.mount(host);
   await nextTick();
   return host;
+}
+
+async function settle() {
+  for (let i = 0; i < 5; i++) await nextTick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const action = (act: string, run = vi.fn()): FieldAction => ({
@@ -73,6 +83,59 @@ describe("FieldActionButtons", () => {
     const host = await render({ for: () => [action("Email"), action("Copy")] });
     expect(host.querySelector('[data-slot="field-action"]')).toBeNull();
     expect(host.querySelector('[data-slot="field-actions"]')).not.toBeNull();
+  });
+
+  describe("the menu", () => {
+    async function openMenu(onRowClick = vi.fn()) {
+      const email = vi.fn();
+      const call = vi.fn();
+      const host = await render(
+        {
+          for: () => [
+            action("Email", email),
+            { ...action("Call", call), unavailable: "Calling is not set up" },
+          ],
+        },
+        "a@example.com",
+        onRowClick
+      );
+      const trigger = host.querySelector<HTMLElement>(
+        '[data-slot="field-actions"]'
+      )!;
+      trigger.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          pointerType: "mouse",
+        })
+      );
+      trigger.click();
+      await settle();
+      return { email, call };
+    }
+
+    const item = (label: string) =>
+      [
+        ...document.body.querySelectorAll<HTMLElement>(
+          '[role="menuitem"], [data-action-menu-sheet] button'
+        ),
+      ].find((one) => one.textContent?.includes(label))!;
+
+    for (const device of ["a computer", "a phone"])
+      it(`opens on ${device}, runs an item, and skips a disabled one`, async () => {
+        phone.value = device === "a phone";
+        const onRowClick = vi.fn();
+        const { email, call } = await openMenu(onRowClick);
+
+        expect(item("Email")).toBeTruthy();
+        expect(onRowClick).not.toHaveBeenCalled();
+        item("Call").click();
+        await settle();
+        expect(call).not.toHaveBeenCalled();
+        item("Email").click();
+        await settle();
+        expect(email).toHaveBeenCalledOnce();
+      });
   });
 
   it("draws nothing for an empty value, without asking the host", async () => {
