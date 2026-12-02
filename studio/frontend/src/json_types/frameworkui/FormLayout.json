@@ -138,6 +138,26 @@
                                 "options": {
                                   "type": "string"
                                 },
+                                "linkMark": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "color",
+                                        "image"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "choices": {
                                   "type": "array",
                                   "items": {
@@ -365,6 +385,26 @@
         "options": {
           "type": "string"
         },
+        "linkMark": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "color",
+                "image"
+              ]
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ],
+          "additionalProperties": false
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -584,6 +624,26 @@
                             },
                             "options": {
                               "type": "string"
+                            },
+                            "linkMark": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "color",
+                                    "image"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "field"
+                              ],
+                              "additionalProperties": false
                             },
                             "choices": {
                               "type": "array",
