@@ -266,6 +266,9 @@ class WebForm(WebsiteGenerator):
 
 		# a new field must not take over a field added from Desk
 		taken |= existing
+		if existing and unnamed:
+			# a field deleted in Desk keeps its column and data
+			taken.update(frappe.db.get_table_columns(self.doc_type))
 		max_length = frappe.db.MAX_COLUMN_LENGTH - 1
 		kept_on_doctype = []
 		for d in unnamed:

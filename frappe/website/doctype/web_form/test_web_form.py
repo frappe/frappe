@@ -2135,6 +2135,22 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		messages = [m.get("message") for m in frappe.get_message_log()]
 		self.assertTrue(any("Get Fields" in m for m in messages))
 
+	def test_new_field_skips_column_of_a_field_deleted_in_desk(self):
+		web_form = self.new_web_form(
+			"Test Web Form Deleted Column Name", fields=[named_field("First Name"), named_field("Phone")]
+		)
+		web_form.web_form_fields.pop()
+		web_form.save()
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields = [df for df in doctype.fields if df.fieldname != "phone"]
+		doctype.save()
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		web_form.append("web_form_fields", make_field("Phone", fieldtype="Int"))
+		web_form.save()
+
+		self.assertEqual(web_form.web_form_fields[-1].fieldname, "phone_2")
+
 	def test_sync_fields_to_doctype_leaves_custom_fields_alone(self):
 		web_form = self.new_web_form("Test Web Form Custom Field")
 		create_custom_field(
