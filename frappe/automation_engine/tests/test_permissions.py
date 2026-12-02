@@ -158,6 +158,7 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		self.assertEqual((doc.run_as, doc.automation_user), ("Automation User", self.author))
 		doc.actions[0].action_type = "SetFieldValue"
 		doc.actions[0].params = json.dumps({"field": "email_id", "value": "x"})
+		doc.enabled = 1
 		with self.assertRaises(frappe.PermissionError):
 			doc.save()
 
@@ -170,6 +171,20 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		doc.save()
 		doc.enabled = 1
 		with self.assertRaises(frappe.ValidationError):
+			doc.save()
+
+	def test_system_manager_can_switch_off_a_flow_whose_author_lost_access(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": [self.author]})
+		doc.filters = json.dumps([["email_id", "like", "%a%"]])
+		doc.insert()
+		frappe.set_user("Administrator")
+		frappe.db.delete("Has Role", {"parent": self.author, "role": "Inbox User"})
+		frappe.clear_cache(user=self.author)
+		doc.reload()
+		doc.enabled = 0
+		doc.save()
+		doc.enabled = 1
+		with self.assertRaises(frappe.PermissionError):
 			doc.save()
 
 	def test_script_step_needs_write_on_its_target(self):
