@@ -35,7 +35,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			this.page_title = __("Report:") + " " + this.page_title;
 		}
 		this.view = "Report";
-		this.method = "frappe.desk.reportview.get";
 
 		const route = frappe.get_route();
 		if (route.length === 4) {
@@ -205,8 +204,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
 		const row_key = this.get_row_key();
 		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 
