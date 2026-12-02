@@ -24,7 +24,7 @@
 			v-else
 			v-model:mode="mode"
 			:minimizable="false"
-			:storageKey="`framework-ui-email-window-${user}`"
+			:storageKey="user && `framework-ui-email-window-${user}`"
 			class="group/composer pointer-events-auto bg-surface-elevation-2"
 			:class="{
 				hidden: minimized,
@@ -85,7 +85,7 @@ const props = defineProps<{ doctype: string; name: string }>();
 
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
-const user = hooks.user?.().name ?? sessionUser() ?? "";
+const user = sessionUser();
 const minimized = ref(false);
 // The page's dock, unless the writer floats; a phone always takes the BottomSheet.
 const dock = computed(() =>

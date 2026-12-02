@@ -1,4 +1,4 @@
-import { reactive, readonly, shallowReactive, watch } from "vue";
+import { reactive, readonly, shallowReactive } from "vue";
 import {
   addressList,
   asEmailDraft,
@@ -6,7 +6,12 @@ import {
   hasDraftBody,
   type EmailDraft,
 } from "./emailDraft";
-import { recallEmailDrafts, rememberEmailDrafts } from "./emailDraftMemory";
+import { sessionUser } from "../../../utils/session";
+import {
+  onStoredEmailDraft,
+  recallEmailDrafts,
+  rememberEmailDraft,
+} from "./emailDraftMemory";
 
 /**
  * The record the writer is on, whether it shows, and how many opens it has had. `floating`
@@ -19,13 +24,25 @@ const state = reactive({
   opens: 0,
   floating: true,
 });
-/** Each record's unsent email, kept in the browser, so switching records or a reload loses nothing. */
-const drafts = reactive(
-  new Map<string, Partial<EmailDraft>>(recallEmailDrafts())
-);
-watch(drafts, () => rememberEmailDrafts(drafts), { deep: true });
+/**
+ * Each record's unsent email for the signed-in user, kept in the browser, so switching records or
+ * a reload loses nothing. Read it through `userDrafts()`.
+ */
+const drafts = reactive(new Map<string, Partial<EmailDraft>>());
+/** The user `drafts` belongs to; undefined before the first read. */
+let draftsUser: string | null | undefined;
 /** Bumped when a draft changes from outside its writer, which then redraws from the store. */
 const revisions = reactive(new Map<string, number>());
+
+// Another tab's save or send changes the draft here too, and an open writer redraws with it.
+onStoredEmailDraft(({ user, doctype, name, draft }) => {
+  if (user !== draftsUser) return;
+  const key = recordKey(doctype, name);
+  if (draft) drafts.set(key, draft);
+  else drafts.delete(key);
+  bump(key);
+});
+
 /** The element each mounted record page docks its writer in. */
 const docks = shallowReactive(new Map<string, HTMLElement>());
 
@@ -41,11 +58,11 @@ export function openEmail(
   draft: Record<string, unknown> = {}
 ) {
   const fields = emailFields(draft);
-  const stored = drafts.get(recordKey(doctype, name));
+  const stored = storedEmailDraft(doctype, name);
   if (stored && Object.keys(fields).length)
     replaceEmailDraft(doctype, name, { ...stored, ...fields });
   else if (!stored && Object.keys(fields).length)
-    drafts.set(recordKey(doctype, name), fields);
+    saveEmailDraft(doctype, name, fields);
   const floating = isEmailOpenOn(doctype, name)
     ? state.floating
     : !hasEmailDock(doctype, name);
@@ -59,16 +76,14 @@ export function openEmailAway(
   to: string | string[]
 ) {
   const addresses = addressList(to);
-  if (drafts.has(recordKey(doctype, name)))
-    addRecipients(doctype, name, addresses);
-  else if (addresses.length)
-    drafts.set(recordKey(doctype, name), { to: addresses });
+  if (storedEmailDraft(doctype, name)) addRecipients(doctype, name, addresses);
+  else if (addresses.length) saveEmailDraft(doctype, name, { to: addresses });
   show(doctype, name, true);
 }
 
 /** Adds the addresses to the To of an unsent draft the record holds; the rest of it stays. */
 export function addRecipients(doctype: string, name: string, to: string[]) {
-  const stored = drafts.get(recordKey(doctype, name));
+  const stored = storedEmailDraft(doctype, name);
   if (!stored) return;
   const before = stored.to ?? [];
   const next = addressList([...before, ...to]);
@@ -135,7 +150,7 @@ export function storedEmailDraft(
   doctype: string,
   name: string
 ): Partial<EmailDraft> | undefined {
-  return drafts.get(recordKey(doctype, name));
+  return userDrafts().get(recordKey(doctype, name));
 }
 
 export function readEmailDraft(doctype: string, name: string): EmailDraft {
@@ -148,7 +163,8 @@ export function saveEmailDraft(
   name: string,
   draft: Partial<EmailDraft>
 ) {
-  drafts.set(recordKey(doctype, name), draft);
+  userDrafts().set(recordKey(doctype, name), draft);
+  remember(doctype, name, draft);
 }
 
 /** Sets a draft from outside its writer; an open writer redraws with it. */
@@ -157,13 +173,13 @@ export function replaceEmailDraft(
   name: string,
   draft: Partial<EmailDraft>
 ) {
-  const key = recordKey(doctype, name);
-  drafts.set(key, draft);
-  revisions.set(key, (revisions.get(key) ?? 0) + 1);
+  saveEmailDraft(doctype, name, draft);
+  bump(recordKey(doctype, name));
 }
 
 export function clearEmailDraft(doctype: string, name: string) {
-  drafts.delete(recordKey(doctype, name));
+  userDrafts().delete(recordKey(doctype, name));
+  remember(doctype, name, undefined);
 }
 
 export function emailDraftRevision(doctype: string, name: string): number {
@@ -178,6 +194,31 @@ function show(doctype: string, name: string, floating: boolean) {
     opens: state.opens + 1,
     floating,
   });
+}
+
+/** The session user's drafts, read from the browser again when the user changes. */
+function userDrafts() {
+  const user = sessionUser();
+  if (user === draftsUser) return drafts;
+  draftsUser = user;
+  drafts.clear();
+  for (const stored of user ? recallEmailDrafts(user) : [])
+    drafts.set(recordKey(stored.doctype, stored.name), stored.draft!);
+  return drafts;
+}
+
+// Without a signed-in user, drafts stay in the tab.
+function remember(
+  doctype: string,
+  name: string,
+  draft: Partial<EmailDraft> | undefined
+) {
+  if (draftsUser)
+    rememberEmailDraft({ user: draftsUser, doctype, name, draft });
+}
+
+function bump(key: string) {
+  revisions.set(key, (revisions.get(key) ?? 0) + 1);
 }
 
 function recordKey(doctype: string, name: string) {

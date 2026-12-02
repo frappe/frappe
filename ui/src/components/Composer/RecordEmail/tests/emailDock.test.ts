@@ -220,7 +220,11 @@ describe("the docked writer's grip", () => {
   const pointer = (type: string, clientY: number) =>
     grip().dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
 
-  afterEach(() => localStorage.clear());
+  beforeEach(() => (document.cookie = "user_id=ada@example.com"));
+  afterEach(() => {
+    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    localStorage.clear();
+  });
 
   it("shows only while docked, with a label for assistive tech", async () => {
     await mount();
@@ -273,7 +277,7 @@ describe("the docked writer's grip", () => {
     expect(body().style.height).toBe("184px");
   });
 
-  it("keeps the height for the next open, and leaves a floating writer alone", async () => {
+  it("keeps the height for the user's next open, and leaves a floating writer alone", async () => {
     await mount();
     openEmail("Lead", "L-1");
     await settle();
@@ -290,6 +294,19 @@ describe("the docked writer's grip", () => {
     find("[data-email-pop-out]")!.click();
     await settle();
     expect(body().style.height).toBe("");
+  });
+
+  it("stores nothing in the browser without a signed-in user", async () => {
+    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    pointer("pointerdown", 500);
+    pointer("pointermove", 260);
+    pointer("pointerup", 260);
+    await settle();
+    expect(body().style.height).toBe("240px");
+    expect(localStorage.length).toBe(0);
   });
 });
 
