@@ -57,6 +57,7 @@ class Webhook(Document):
 			"on_trash",
 			"on_update_after_submit",
 			"on_change",
+			"after_rename",
 			"workflow_transition",
 		]
 		webhook_doctype: DF.Link
