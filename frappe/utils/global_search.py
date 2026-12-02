@@ -315,6 +315,7 @@ def get_routes_to_index():
 def add_route_to_global_search(route):
 	from bs4 import BeautifulSoup
 
+	from frappe.auth import CookieManager
 	from frappe.utils import set_request
 	from frappe.website.serve import get_response_content
 
@@ -323,6 +324,8 @@ def add_route_to_global_search(route):
 
 	try:
 		set_request(method="GET", path=route)
+		# a page may set a cookie, as the login page does when a social login is enabled
+		frappe.local.cookie_manager = CookieManager()
 		content = get_response_content(route)
 		soup = BeautifulSoup(content, "html.parser")
 		page_content = soup.find(class_="page_content")
