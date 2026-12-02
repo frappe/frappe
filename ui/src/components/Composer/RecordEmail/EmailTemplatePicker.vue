@@ -48,15 +48,8 @@
 					/>
 				</button>
 			</div>
-			<div v-else class="mt-2 flex h-56 flex-col items-center justify-center">
-				<div class="text-lg text-ink-gray-4">{{ __("No Templates Found") }}</div>
-				<Button
-					v-if="creatable"
-					:label="__('Create New')"
-					class="mt-4"
-					data-email-template-create
-					@click="emit('create')"
-				/>
+			<div v-else class="flex h-56 items-center justify-center text-lg text-ink-gray-4">
+				{{ __("No Templates Found") }}
 			</div>
 		</template>
 	</Dialog>

@@ -232,7 +232,7 @@ describe("createTemplate", () => {
     expect(find("[data-email-template]")).toBeNull();
   });
 
-  it("offers Create on an empty list too", async () => {
+  it("offers one Create on an empty list too", async () => {
     call.mockImplementation(async (method: string) =>
       method === "frappe.client.get" ? DOC : []
     );
@@ -242,6 +242,6 @@ describe("createTemplate", () => {
     const creates = [
       ...document.querySelectorAll("[data-email-template-create]"),
     ].map((button) => button.textContent?.trim());
-    expect(creates).toEqual(["Create", "Create New"]);
+    expect(creates).toEqual(["Create"]);
   });
 });
