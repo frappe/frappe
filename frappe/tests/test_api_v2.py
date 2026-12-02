@@ -488,6 +488,24 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 				self.assertNotEqual(response.status_code, 202)
 		self.assertEqual(self.items(self.name), ["first"])
 
+	def test_delete_needs_write_on_table_permlevel(self):
+		parent = frappe.get_doc(self.doctype, self.name)
+		parent.append("locked_rows", {"item": "locked"})
+		parent.save()
+		row = parent.locked_rows[0].name
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				response = make_request(
+					get_test_client(use_cookies=False).delete,
+					args=(f"{path}/{self.child}/{row}",),
+					kwargs={"headers": {"Authorization": self.authorization}},
+					site=frappe.local.site,
+				)
+				frappe.db.rollback()
+				self.assertEqual(response.status_code, 403)
+		self.assertTrue(frappe.db.exists(self.child, row))
+
 	def test_insert_needs_write_on_table_permlevel(self):
 		for path in self.paths:
 			with self.subTest(path=path):

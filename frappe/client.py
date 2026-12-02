@@ -597,6 +597,10 @@ def delete_doc(doctype, name):
 		if not parent.has_permission("write"):
 			raise frappe.DoesNotExistError(doctype=doctype)
 
+		# the save would put back a row in a table the user cannot write
+		if not parent.has_permlevel_access_to(parentfield, permission_type="write"):
+			parent.raise_no_permission_to("write")
+
 		for row in parent.get(parentfield):
 			if row.name == name:
 				parent.remove(row)
