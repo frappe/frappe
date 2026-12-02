@@ -13,7 +13,11 @@
 	}
 
 	.container,
-	.container-fluid {
+	.container-fluid,
+	.container-sm,
+	.container-md,
+	.container-lg,
+	.container-xl {
 		@extend %container-flex-properties;
 	}
 }

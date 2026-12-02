@@ -1,21 +1,25 @@
+$breakpoint-containers: ".container-sm, .container-md, .container-lg, .container-xl";
+
 .container,
-.container-fluid {
+.container-fluid,
+#{$breakpoint-containers} {
 	width: 100%;
 	margin-right: auto;
 	margin-left: auto;
 }
 
-#{if($website-element-styles, ".container-fluid", ".container, .container-fluid")} {
+#{if($website-element-styles, ".container-fluid", ".container, .container-fluid")},
+#{$breakpoint-containers} {
 	padding-right: 15px;
 	padding-left: 15px;
 }
 
-@if not $desk-element-styles {
-	@each $min, $width in (576px: 540px, 768px: 840px, 992px: 1090px, 1200px: 1290px) {
-		@media (min-width: $min) {
-			.container {
-				max-width: $width;
-			}
+$containers: if($desk-element-styles, (), (".container",));
+@each $infix, $min, $width in (sm 576px 540px, md 768px 840px, lg 992px 1090px, xl 1200px 1290px) {
+	$containers: append($containers, ".container-#{$infix}", comma);
+	@media (min-width: $min) {
+		#{$containers} {
+			max-width: $width;
 		}
 	}
 }
@@ -48,16 +52,47 @@
 $col-widths: 8.33333333%, 16.66666667%, 25%, 33.33333333%, 41.66666667%, 50%, 58.33333333%,
 	66.66666667%, 75%, 83.33333333%, 91.66666667%, 100%;
 
+$row-col-widths: 100%, 50%, 33.3333333333%, 25%, 20%, 16.6666666667%;
+
 @mixin grid-columns($infix) {
 	.col#{$infix} {
 		flex-basis: 0;
 		flex-grow: 1;
 		max-width: 100%;
 	}
+	@for $i from 1 through 6 {
+		.row-cols#{$infix}-#{$i} > * {
+			flex: 0 0 nth($row-col-widths, $i);
+			max-width: nth($row-col-widths, $i);
+		}
+	}
+	.col#{$infix}-auto {
+		flex: 0 0 auto;
+		width: auto;
+		max-width: 100%;
+	}
 	@for $i from 1 through 12 {
 		.col#{$infix}-#{$i} {
 			flex: 0 0 nth($col-widths, $i);
 			max-width: nth($col-widths, $i);
+		}
+	}
+	.order#{$infix}-first {
+		order: -1;
+	}
+	.order#{$infix}-last {
+		order: 13;
+	}
+	@for $i from 0 through 12 {
+		.order#{$infix}-#{$i} {
+			order: $i;
+		}
+	}
+	@for $i from 0 through 11 {
+		@if not($infix == "" and $i == 0) {
+			.offset#{$infix}-#{$i} {
+				margin-left: if($i == 0, 0, nth($col-widths, $i));
+			}
 		}
 	}
 }
@@ -68,7 +103,8 @@ $col-widths: 8.33333333%, 16.66666667%, 25%, 33.33333333%, 41.66666667%, 50%, 58
 			@extend %grid-column;
 		}
 	}
-	.col#{$infix} {
+	.col#{$infix},
+	.col#{$infix}-auto {
 		@extend %grid-column;
 	}
 }
@@ -79,8 +115,4 @@ $col-widths: 8.33333333%, 16.66666667%, 25%, 33.33333333%, 41.66666667%, 50%, 58
 	@media (min-width: $min) {
 		@include grid-columns($infix);
 	}
-}
-
-.offset-4 {
-	margin-left: 33.33333333%;
 }
