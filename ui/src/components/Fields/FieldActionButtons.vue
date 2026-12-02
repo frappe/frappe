@@ -14,8 +14,15 @@
 			/>
 		</span>
 	</Tooltip>
-	<ActionMenu v-else-if="actions.length" :groups="menu" :title="field.label">
-		<span class="inline-flex" @click.stop.prevent @pointerdown.stop>
+	<!-- Prevented on the way down and stopped on the way up, so the menu's own trigger still sees the click. -->
+	<span
+		v-else-if="actions.length"
+		class="inline-flex"
+		@click.capture.prevent
+		@click.stop
+		@pointerdown.stop
+	>
+		<ActionMenu :groups="menu" :title="field.label">
 			<Button
 				variant="ghost"
 				size="sm"
@@ -24,8 +31,8 @@
 				data-slot="field-actions"
 				:class="buttonClass"
 			/>
-		</span>
-	</ActionMenu>
+		</ActionMenu>
+	</span>
 </template>
 
 <script setup lang="ts">
