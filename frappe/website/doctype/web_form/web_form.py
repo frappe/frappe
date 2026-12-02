@@ -525,7 +525,8 @@ class WebForm(WebsiteGenerator):
 			)
 			if not definition or definition == column_types[fieldname]:
 				continue
-			if frappe.db.exists(self.doc_type, {fieldname: ("is", "set")}):
+			table = frappe.qb.DocType(self.doc_type)
+			if frappe.qb.from_(table).select(1).where(table[fieldname].isnotnull()).limit(1).run():
 				frappe.throw(
 					_(
 						"Field {0} was deleted from DocType {1}, and its column still holds data of another type. Add the field back from the DocType, or remove it from this form."
