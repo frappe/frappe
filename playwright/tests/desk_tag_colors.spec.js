@@ -84,6 +84,19 @@ for (const [label, viewport] of [
 			await expect(plain_pill).not.toHaveAttribute("style", /surface/);
 		});
 
+		test("form sidebar draws a tag in its stored colour before all colours load", async ({
+			page,
+		}) => {
+			test.skip(label === "phone", "one viewport covers the first paint");
+			// hold back the page-wide colours, so only the form's docinfo can give the colour
+			await page.route("**/frappe.desk.doctype.tag.tag.get_tag_colors*", () => {});
+			await open_form(page, todo.name, label);
+			const red_pill = page.locator(`.form-tag[title="${red}"]`);
+			await expect(red_pill).toBeVisible();
+			await expect(red_pill).toHaveAttribute("style", /--surface-red-2/);
+			await expect(red_pill).not.toHaveAttribute("data-theme", /.+/);
+		});
+
 		test("form sidebar paints a new tag in its colour", async ({ page }) => {
 			const fresh = `Fresh ${label}-${Date.now()}`;
 			await open_form(page, todo.name, label);

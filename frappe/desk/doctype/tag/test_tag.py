@@ -201,6 +201,7 @@ class TestAppTags(IntegrationTestCase):
 		get_docinfo(self.todo)
 		logs = [(c.comment_type, c.content) for c in frappe.response["docinfo"].tag_logs]
 		self.assertCountEqual(logs, [("Tag", "Urgent"), ("Tag", "VIP"), ("Tag Removed", "VIP")])
+		self.assertEqual(frappe.response["docinfo"].tag_colors, {"Urgent": "Gray"})
 
 	def test_tag_change_sends_doc_update(self, _):
 		def doc_updates(**changes):
