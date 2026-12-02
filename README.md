@@ -140,3 +140,5 @@ To setup the repository locally follow the steps mentioned below:
 		</picture>
 	</a>
 </div>
+
+<!-- Test comment: verifying branch and push setup. -->
