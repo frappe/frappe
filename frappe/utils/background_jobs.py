@@ -180,7 +180,7 @@ def enqueue(
 			if not frappe.local.flags.in_migrate:
 				raise
 			job = None
-		if job and job.get_status(refresh=False) in (JobStatus.QUEUED, JobStatus.STARTED):
+		if _is_job_pending(job):
 			frappe.logger().error(f"Not queueing job {job.id} because it is in queue already")
 			return
 		elif job:
@@ -790,7 +790,17 @@ def create_job_id(job_id: str | None = None) -> str:
 
 
 def is_job_enqueued(job_id: str) -> bool:
-	return get_job_status(job_id) in (JobStatus.QUEUED, JobStatus.STARTED)
+	return _is_job_pending(get_job(job_id))
+
+
+def _is_job_pending(job: Job | None) -> bool:
+	if not job:
+		return False
+	status = job.get_status(refresh=False)
+	if status == JobStatus.STARTED:
+		# a dead worker can leave "started" behind with no started registry entry for RQ to clean up
+		return bool(job.execution_registry.get_execution_ids()) or job in job.started_job_registry
+	return status == JobStatus.QUEUED
 
 
 def get_job_status(job_id: str) -> JobStatus | None:

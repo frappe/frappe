@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 from redis.exceptions import ConnectionError
 from rq import Queue
-from rq.job import Job
+from rq.executions import Execution
+from rq.job import Job, JobStatus
 from werkzeug.local import Local
 
 import frappe
@@ -25,6 +26,7 @@ from frappe.utils.background_jobs import (
 	get_queue,
 	get_queues_timeout,
 	get_redis_conn,
+	is_job_enqueued,
 )
 
 
@@ -109,6 +111,24 @@ class TestBackgroundJobs(IntegrationTestCase):
 			self.assertRaises(ConnectionError),
 		):
 			frappe.enqueue("frappe.ping", job_id="test-dedup-without-redis", deduplicate=True)
+
+	def test_started_job_counts_as_enqueued_only_while_running(self):
+		job_id = "test-stale-started-job"
+		job = Job.create(
+			"frappe.ping",
+			id=create_job_id(job_id),
+			origin=generate_qname("short"),
+			status=JobStatus.STARTED,
+			connection=get_redis_conn(),
+		)
+		job.save()
+		self.addCleanup(job.delete)
+		self.assertFalse(is_job_enqueued(job_id))
+
+		with job.connection.pipeline() as pipeline:
+			Execution.create(job, ttl=60, pipeline=pipeline)
+			pipeline.execute()
+		self.assertTrue(is_job_enqueued(job_id))
 
 	def test_enqueue_passes_retry_kwarg_to_method(self):
 		job = frappe.enqueue("frappe.tests.test_background_jobs.echo_retry", queue="short", retry=3)
