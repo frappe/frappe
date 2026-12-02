@@ -17,6 +17,7 @@ from frappe.core.doctype.comment.comment import update_comment_in_doc
 from frappe.core.doctype.communication.email import validate_email
 from frappe.core.doctype.communication.mixins import CommunicationEmailMixin
 from frappe.core.utils import get_parent_doc
+from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.model.document import Document
 from frappe.utils import (
 	cstr,
@@ -150,6 +151,7 @@ class Communication(Document, CommunicationEmailMixin):
 			self.set_timeline_links()
 			self.deduplicate_timeline_links()
 
+		self.set_standard_user_sender()
 		self.set_sender_full_name()
 
 		if self.is_new():
@@ -335,34 +337,45 @@ class Communication(Document, CommunicationEmailMixin):
 	def update_db(self, **kwargs):
 		frappe.db.set_value(self.DOCTYPE, self.name, kwargs)
 
+	def set_standard_user_sender(self):
+		"""Mail sent as Administrator or Guest goes from the outgoing email account, so that is the sender.
+		Otherwise Administrator is its email and Guest no sender."""
+		if self.sender not in frappe.STANDARD_USERS:
+			return
+
+		if self.sent_or_received == "Sent" and self.communication_medium == "Email":
+			email_account = EmailAccount.find_outgoing(match_by_doctype=self.reference_doctype)
+			self.sender = email_account and email_account.email_id
+			self.sender_full_name = self.sender_full_name or (email_account and email_account.name)
+		elif self.sender == "Administrator":
+			email, full_name = frappe.db.get_value("User", "Administrator", ["email", "full_name"])
+			self.sender = email
+			self.sender_full_name = self.sender_full_name or full_name
+		else:
+			self.sender = None
+			self.sender_full_name = self.sender_full_name or "Guest"
+
 	def set_sender_full_name(self):
 		if not self.sender_full_name and self.sender:
-			if self.sender == "Administrator":
-				self.sender_full_name = frappe.db.get_value("User", "Administrator", "full_name")
-				self.sender = frappe.db.get_value("User", "Administrator", "email")
-			elif self.sender == "Guest":
-				self.sender_full_name = self.sender
-				self.sender = None
-			else:
-				if self.sent_or_received == "Sent":
-					validate_email_address(self.sender, throw=True)
-				sender_name, sender_email = parse_addr(self.sender)
-				if sender_name == sender_email:
-					sender_name = None
+			if self.sent_or_received == "Sent":
+				validate_email_address(self.sender, throw=True)
+			sender_name, sender_email = parse_addr(self.sender)
+			if sender_name == sender_email:
+				sender_name = None
 
-				self.sender = sender_email
-				self.sender_full_name = sender_name
+			self.sender = sender_email
+			self.sender_full_name = sender_name
 
-				if not self.sender_full_name:
-					self.sender_full_name = frappe.db.get_value("User", self.sender, "full_name")
+			if not self.sender_full_name:
+				self.sender_full_name = frappe.db.get_value("User", self.sender, "full_name")
 
-				if not self.sender_full_name:
-					self.sender_full_name = frappe.db.get_value(
-						"Contact", {"email_id": sender_email}, "full_name"
-					)
+			if not self.sender_full_name:
+				self.sender_full_name = frappe.db.get_value(
+					"Contact", {"email_id": sender_email}, "full_name"
+				)
 
-				if not self.sender_full_name:
-					self.sender_full_name = sender_email
+			if not self.sender_full_name:
+				self.sender_full_name = sender_email
 
 	def set_delivery_status(self, commit=False):
 		"""Look into the status of Email Queue linked to this Communication and set the Delivery Status of this Communication"""
