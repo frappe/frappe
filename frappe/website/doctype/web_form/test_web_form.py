@@ -1812,8 +1812,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 	def test_invalid_web_form_does_not_leave_doctype_behind(self):
 		self.new_web_form("Test Web Form Taken Route", route="test-web-form-taken-route")
 
+		frappe.db.savepoint("route_clash")
 		with self.assertRaises(frappe.UniqueValidationError):
 			self.new_web_form("Test Web Form Route Clash", route="test-web-form-taken-route")
+		frappe.db.rollback(save_point="route_clash")
 
 		self.assertFalse(frappe.db.exists("DocType", "webform-test-web-form-route-clash"))
 
@@ -2225,6 +2227,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		record = frappe.get_doc(
 			{"doctype": web_form.doc_type, "first_name": "Faris", "roles": [{"role": "Desk User"}]}
 		).insert()
+		self.addCleanup(record.delete)
 
 		for fieldtype in ("Table MultiSelect", "Table"):
 			web_form.reload()
@@ -2287,7 +2290,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				(make_field("1st Choice"), "field_1st_choice"),
 				(make_field("2"), "field_2"),
 				(make_field("Three", fieldname="3"), "field_3"),
-				(make_field("9" * 70), f"field_{'9' * 57}"),
+				(make_field("9" * 70), "field_" + "9" * (max_length - len("field_"))),
 			],
 		}
 		for title, rows in cases.items():
