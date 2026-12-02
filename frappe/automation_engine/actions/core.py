@@ -141,22 +141,26 @@ class CreateDocument(AutomationAction):
 			raise AutomationParamError(
 				_("You do not have create permission on {0}").format(_(target)), fieldname="doctype"
 			)
+		_check_fields_writable(target, self._values(params), user)
 
 	def output_doctype(self, params):
 		return params.get("doctype")
 
 	def execute(self, doc, params, context):
 		target = frappe.new_doc(params["doctype"])
-		values = params.get("values")
-		if isinstance(values, str):
-			values = frappe.parse_json(values)
-		for field, value in (values or {}).items():
+		for field, value in self._values(params).items():
 			target.set(field, render_value(value, doc, context))
 		target.insert()
 		return {
 			"detail": _("Created {0} {1}").format(params["doctype"], target.name),
 			"destination_reference": {"doctype": target.doctype, "name": target.name},
 		}
+
+	def _values(self, params) -> dict:
+		values = params.get("values")
+		if isinstance(values, str):
+			values = frappe.parse_json(values)
+		return values or {}
 
 
 class IncrementFieldValue(AutomationAction):

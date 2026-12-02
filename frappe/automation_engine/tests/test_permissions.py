@@ -142,6 +142,20 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			SetFieldValue().check_permission({"field": "reset_password_key", "value": "x"}, "User")
 
+	def test_created_document_cannot_set_a_field_above_the_authors_write_level(self):
+		from frappe.automation_engine.actions.core import CreateDocument
+
+		frappe.set_user("Administrator")
+		add_permission("User", AUTHOR_ROLE, 0)
+		self.addCleanup(reset_perms, "User")
+		update_permission_property("User", AUTHOR_ROLE, 0, "create", 1)
+		frappe.set_user(self.author)
+		CreateDocument().check_permission({"doctype": "User", "values": {"first_name": "x"}}, None)
+		with self.assertRaises(frappe.ValidationError):
+			CreateDocument().check_permission(
+				{"doctype": "User", "values": '{"reset_password_key": "x"}'}, None
+			)
+
 	def test_step_with_no_document_needs_a_system_manager(self):
 		actions = [a["action_type"] for a in api.get_automation_capabilities("Email Account")["actions"]]
 		self.assertNotIn("CallWebhook", actions)
