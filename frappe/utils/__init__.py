@@ -162,14 +162,15 @@ def get_formatted_email(user, mail=None):
 
 
 def get_mail_sender(user: str | None = None) -> str | None:
-	"""Return the From address for mail a user (by default, the session user) sends, as
-	`John Doe <johndoe@example.com>`.
+	"""Return the sender to pass to `frappe.sendmail` or `frappe.core.doctype.communication.email.make`
+	for mail a user (by default, the session user) sends: `John Doe <johndoe@example.com>`, or the ID for
+	Administrator and Guest, whose mail goes from the outgoing email account.
 
-	None for Administrator and Guest, so that the mail goes from the default outgoing email account.
+	Not an address to store: use `get_email_address` for that.
 	"""
 	user = user or frappe.session.user
 	if user in frappe.STANDARD_USERS:
-		return None
+		return user
 
 	return get_formatted_email(user) or None
 
