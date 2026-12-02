@@ -246,6 +246,21 @@ describe("EmailComposerHost", () => {
     );
   });
 
+  it("offers Reply on the pill when the body is only the signature, as the editor redrew it", async () => {
+    saveEmailDraft("Lead", "L-1", {
+      to: ["ada@example.com"],
+      content: '<p>-- Ann</p><p class="signature"></p>',
+    });
+    await mount({ signature: () => "<p>-- Ann</p>" });
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    find("[data-email-minimize]")!.click();
+    await settle();
+    expect(find("[data-email-pill]")?.textContent).toContain(
+      "Reply to Ada Lovelace"
+    );
+  });
+
   it("closes on Discard and drops the draft", async () => {
     saveEmailDraft("Lead", "L-1", {
       to: ["ada@example.com"],
