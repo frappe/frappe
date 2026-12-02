@@ -1,6 +1,11 @@
 <template>
 	<div :class="panel ? undefined : 'space-y-1.5'">
-		<FormLabel v-if="field.label && !panel" :id="labelId" :label="field.label" :required="field.reqd" />
+		<FormLabel
+			v-if="field.label && !panel"
+			:id="labelId"
+			:label="field.label"
+			:required="field.reqd"
+		/>
 		<div
 			v-if="field.readOnly"
 			class="min-h-7 rounded-4 border border-transparent bg-surface-gray-1 px-2 py-1"
