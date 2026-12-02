@@ -103,6 +103,7 @@ import { translate as __ } from "../../utils/translate";
 import RecordAnchor from "./RecordAnchor.vue";
 import PickerListFit from "../Fields/PickerListFit.vue";
 import { useFittedPlaceholder } from "./fittedPlaceholder";
+import { useLinkTitle } from "./useLinkTitle";
 import type { LinkExposed, LinkProps, LinkEmits } from "./types";
 
 const props = withDefaults(defineProps<LinkProps>(), {
@@ -154,6 +155,14 @@ const searchOptions = computed(() =>
 	props.idLabels ? options.data.value?.map(toIdOption) ?? null : options.data.value
 );
 
+// With no `title` from the caller, the value's own title is read, so it shows before the search runs.
+const readTitle = useLinkTitle(
+	() => props.doctype,
+	model,
+	() => !props.title && !props.idLabels
+);
+const title = computed(() => props.title || readTitle.value);
+
 const createNewOption: ComboboxCustomOption = {
 	type: "custom",
 	key: "create",
@@ -167,8 +176,8 @@ const createNewOption: ComboboxCustomOption = {
 const linkOptions = computed<ComboboxOption[]>(() => {
 	let _options: ComboboxOption[] = searchOptions.value || [];
 	const known = model.value && _options.some((option: any) => option.value === model.value);
-	if (props.title && model.value && !known) {
-		_options = [{ label: props.title, value: model.value }, ..._options];
+	if (title.value && model.value && !known) {
+		_options = [{ label: title.value, value: model.value }, ..._options];
 	}
 	if (props.creatable) {
 		return [..._options, createNewOption];

@@ -25,7 +25,7 @@
 		v-model:open="open"
 		:doctype="field.options ?? ''"
 		:filters="field.filters"
-		:title="title"
+		:title="isName ? value ?? undefined : title"
 		:idLabels="isName"
 		:label="field.label"
 		:description="field.description"
@@ -68,6 +68,7 @@ import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import { useLinkCreate } from "./useLinkCreate";
 import { useLinkMark } from "./useLinkMark";
 import { useRecordLink } from "./useRecordLink";
+import { useLinkTitle } from "../Link/useLinkTitle";
 import LinkMark from "./LinkMark.vue";
 import LinkValue from "./LinkValue.vue";
 import FieldDescription from "./FieldDescription.vue";
@@ -110,11 +111,20 @@ const mark = useLinkMark(
 	() => props.modelValue
 );
 
-const title = computed(() =>
+const knownTitle = computed(() =>
 	isName.value
 		? undefined
 		: (props.modelValue
 				? titles?.value[`${props.field.options}::${props.modelValue}`]
 				: undefined) ?? linkCreate.title(props.modelValue)
 );
+
+// A value the host holds no title for reads its own; `name` shows the ID.
+const readTitle = useLinkTitle(
+	() => props.field.options,
+	() => value.value,
+	() => !isName.value && !knownTitle.value
+);
+
+const title = computed(() => knownTitle.value ?? readTitle.value);
 </script>

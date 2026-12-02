@@ -2,6 +2,7 @@
 // `message` rows that endpoint answers with. Fetch is faked at the wire.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchLinks } from "../searchLinks";
+import { readLinkTitle } from "../readLinkTitle";
 import { useLinkSearch } from "../../../composables/useLinkSearch";
 
 const rows = [
@@ -51,5 +52,23 @@ describe("a Link search on develop", () => {
       { value: "admin@example.com", label: "Administrator", description: "Admin" },
       { value: "jane@example.com", label: "jane@example.com", description: "Jane" },
     ]);
+  });
+});
+
+describe("readLinkTitle", () => {
+  it("posts the doctype and name to get_link_title and returns its answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        fetched.push({ url, init });
+        return new Response(JSON.stringify({ message: "Acme Corp" }), { status: 200 });
+      })
+    );
+    expect(await readLinkTitle("Customer", "CUST-1")).toBe("Acme Corp");
+    expect(fetched[0].url).toBe("/api/method/frappe.desk.search.get_link_title");
+    expect(JSON.parse(fetched[0].init.body as string)).toEqual({
+      doctype: "Customer",
+      docname: "CUST-1",
+    });
   });
 });

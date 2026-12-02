@@ -49,6 +49,7 @@ import { pickSiblingValue } from "../FormLayout/pickSiblingValue";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import { useLinkCreate } from "./useLinkCreate";
 import { useRecordLink } from "./useRecordLink";
+import { useLinkTitle } from "../Link/useLinkTitle";
 import LinkValue from "./LinkValue.vue";
 import FieldDescription from "./FieldDescription.vue";
 
@@ -93,9 +94,14 @@ const linkCreate = useLinkCreate({
 
 const record = useRecordLink(doctype, value);
 
-const title = computed(
+const knownTitle = computed(
 	() =>
 		(value.value ? titles?.value[`${doctype.value}::${value.value}`] : undefined) ??
 		linkCreate.title(value.value)
 );
+
+// A value the host holds no title for reads its own.
+const readTitle = useLinkTitle(doctype, value, () => !knownTitle.value);
+
+const title = computed(() => knownTitle.value ?? readTitle.value);
 </script>
