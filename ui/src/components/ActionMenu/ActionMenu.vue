@@ -1,7 +1,7 @@
 <!-- frappe-ui's Dropdown on a computer; on a phone the same items in a BottomSheet. The default slot is the trigger. -->
 <template>
 	<template v-if="isPhone">
-		<span class="contents" @click.stop="open = true">
+		<span class="contents" @click.stop="open = !disabled">
 			<slot />
 		</span>
 		<BottomSheet v-model:open="open" :title="title">
@@ -38,13 +38,13 @@
 			</div>
 		</BottomSheet>
 	</template>
-	<Dropdown v-else :options="options" :align="align">
+	<Dropdown v-else v-model:open="open" :options="options" :align="align" :disabled="disabled">
 		<slot />
 	</Dropdown>
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref } from "vue";
+import { computed, h } from "vue";
 import { BottomSheet, Dropdown, ItemListRow } from "frappe-ui";
 import { usePhone } from "../../composables/usePhone";
 import type { ActionMenuGroup, ActionMenuItem } from "./types";
@@ -54,10 +54,12 @@ const props = defineProps<{
 	/** The sheet's title on a phone. */
 	title?: string;
 	align?: "start" | "center" | "end";
+	/** The trigger cannot open the menu. */
+	disabled?: boolean;
 }>();
 
 const isPhone = usePhone();
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 
 const options = computed(() =>
 	props.groups.map((group) => ({

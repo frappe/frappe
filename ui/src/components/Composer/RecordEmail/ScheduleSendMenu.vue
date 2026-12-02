@@ -1,6 +1,12 @@
 <!-- The chevron joined to Send: a slot today or tomorrow, confirmed first, or a time the reader picks. -->
 <template>
-	<ActionMenu :groups="groups" :title="__('Schedule send')" align="end">
+	<ActionMenu
+		v-model:open="menuOpen"
+		:groups="groups"
+		:title="__('Schedule send')"
+		align="end"
+		:disabled="disabled"
+	>
 		<Button
 			variant="solid"
 			icon="lucide-chevron-down"
@@ -9,7 +15,6 @@
 			:tooltip="__('Schedule send')"
 			:disabled="disabled"
 			data-schedule-send
-			@pointerdown="openedAt = dayjs()"
 		/>
 	</ActionMenu>
 	<Dialog
@@ -55,6 +60,7 @@ import { emailSchedule, readerZone, scheduleGroups } from "./scheduleSlots";
 defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ schedule: [schedule: EmailSchedule] }>();
 
+const menuOpen = ref(false);
 const openedAt = ref(dayjs());
 const picking = ref(false);
 const picked = ref("");
@@ -64,8 +70,11 @@ const slot = ref<EmailSchedule | null>(null);
 watch(picking, (open) => {
 	if (open) picked.value = "";
 });
+// Read as the menu opens, by pointer or keyboard, so a past slot of today is never offered.
+watch(menuOpen, (open) => {
+	if (open) openedAt.value = dayjs();
+});
 
-// Rebuilt as the menu opens, so "today" never goes stale.
 const groups = computed(() => [
 	...scheduleGroups(openedAt.value.tz(readerZone()), askSlot),
 	{ items: [{ label: __("Custom date & time…"), onClick: () => (picking.value = true) }] },
