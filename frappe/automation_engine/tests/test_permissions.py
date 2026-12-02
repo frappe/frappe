@@ -196,6 +196,8 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		frappe.set_user(self.author)
 		RunScript().check_permission({"server_script": "x"}, None)
 		with self.assertRaises(frappe.ValidationError):
+			RunScript().check_permission({"script": "x = 1"}, None)
+		with self.assertRaises(frappe.ValidationError):
 			RunScript().check_permission({"server_script": "x"}, "Email Account")
 		self.assertFalse(RunScript().permitted("Email Account"))
 
