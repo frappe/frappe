@@ -11,7 +11,7 @@ from werkzeug.wrappers import Request
 
 import frappe
 from frappe.auth import CookieManager, LoginAttemptTracker, validate_auth, validate_ip_address
-from frappe.core.doctype.user.user import generate_keys
+from frappe.core.doctype.user.user import User, generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
 from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -116,6 +116,18 @@ class TestAuth(IntegrationTestCase):
 
 		# Login by email should work
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
+
+	def test_email_login_ignores_case_and_spaces(self):
+		user = User.find_by_credentials(f" {self.test_user_email.upper()} ", self.test_user_password)
+		self.assertEqual(user.name, self.test_user_email)
+		self.assertTrue(user.is_authenticated)
+
+	def test_administrator_logs_in_by_name_not_email(self):
+		user = User.find_by_credentials("administrator", "", validate_password=False)
+		self.assertEqual(user.name, "Administrator")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertIsNone(User.find_by_credentials(admin_email, "", validate_password=False))
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_username(self):

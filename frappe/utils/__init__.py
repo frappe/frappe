@@ -86,7 +86,7 @@ def get_email_address(user=None):
 	if not user:
 		user = frappe.session.user
 
-	return frappe.db.get_value("User", user, "email")
+	return frappe.get_cached_value("User", user, "email")
 
 
 def get_user_display_id(user: str | None = None) -> str:
