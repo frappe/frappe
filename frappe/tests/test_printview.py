@@ -314,11 +314,11 @@ class PrintViewTest(IntegrationTestCase):
 			format_data="{}",
 		).insert()
 
-		self.assertNotEqual(note.get("print_heading"), note.name)
+		self.assertNotEqual(note.get("print_heading"), note.title)
 
 		PrintFormatGenerator(print_format, note)
 
-		self.assertEqual(note.print_heading, note.name)
+		self.assertEqual(note.print_heading, note.title)
 		self.assertTrue(note.flags.in_print)
 
 	def test_unresolvable_format_falls_back_to_the_doctype_default(self):
