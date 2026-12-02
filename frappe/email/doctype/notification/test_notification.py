@@ -118,6 +118,22 @@ class TestNotification(IntegrationTestCase):
 		notification.preview_meets_condition(file.name)
 		self.assertFalse(os.path.exists(path))
 
+	def test_condition_sees_only_the_document(self):
+		todo = frappe.get_doc(doctype="ToDo", description="Before").insert()
+		notification = frappe.new_doc("Notification", document_type="ToDo", condition_type="Python")
+
+		notification.condition = "doc.description == 'Before' and frappe.utils.getdate(doc.creation) <= frappe.utils.getdate(nowdate())"
+		self.assertEqual(notification.preview_meets_condition(todo.name), "Yes")
+
+		for condition in (
+			"frappe.db.get_value('ToDo', doc.name, 'description') == 'Before'",
+			"frappe.db.set_value('ToDo', doc.name, 'description', 'After') or True",
+		):
+			with self.subTest(condition):
+				notification.condition = condition
+				self.assertNotEqual(notification.preview_meets_condition(todo.name), "Yes")
+		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "Before")
+
 	def test_new_and_save(self):
 		"""Check creating a new communication triggers a notification."""
 		communication = frappe.new_doc("Communication")

@@ -162,6 +162,15 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 	return eval(_compile_code(code, filename="<safe_eval>", mode="eval"), eval_globals, eval_locals)
 
 
+def expression_safe_globals():
+	"""Expressions see the document and data helpers: no writes, files or network calls."""
+	utils = NamespaceDict(SAFE_DATA_UTILS)
+	utils.pop("map_trackers")  # inserts UTM records
+	utils.pop("parse_and_map_trackers_from_url")  # calls map_trackers
+	utils.pop("get_image_thumbnail_uri")  # reads files and fetches URLs
+	return NamespaceDict(frappe=NamespaceDict(utils=utils))
+
+
 def _validate_safe_eval_syntax(code):
 	BLOCKED_NODES = (ast.NamedExpr, ast.Lambda)
 

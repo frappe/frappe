@@ -684,6 +684,52 @@ class TestDocument(IntegrationTestCase):
 			single.save()
 			assert_virtual_field_not_stored("BYE")
 
+	def test_virtual_field_options_see_only_the_document(self):
+		expressions = {
+			"loud_title": "frappe.utils.cstr(doc.title).upper()",
+			"get_value": "frappe.db.get_value(doc.doctype, doc.name, 'title')",
+			"get_doc": "frappe.get_doc('User', doc.owner).full_name",
+			"qb_select": "frappe.qb.from_(doc.doctype).select('title').run()",
+			"set_value": "frappe.db.set_value(doc.doctype, doc.name, 'title', 'changed')",
+			"sendmail": "frappe.sendmail(recipients=['test@example.com'], subject='x')",
+			"get_request": "frappe.make_get_request('https://example.com')",
+			"create_tracker": "frappe.utils.map_trackers({'utm_source': doc.name}, create=True)",
+			"create_tracker_from_url": "frappe.utils.parse_and_map_trackers_from_url('/?utm_medium=' + doc.name, True)",
+			"thumbnail": "frappe.utils.get_image_thumbnail_uri('https://example.com/a.png')",
+		}
+		doctype = new_doctype(
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				*(
+					{"fieldname": name, "fieldtype": "Data", "label": name, "is_virtual": 1, "options": expr}
+					for name, expr in expressions.items()
+				),
+			],
+		).insert()
+		self.addCleanup(doctype.delete, force=True)
+		doc = frappe.get_doc({"doctype": doctype.name, "title": "original"}).insert()
+
+		def read(fieldname):
+			return doc.get_virtual_field_value(doc.meta.get_field(fieldname))
+
+		self.assertEqual(read("loud_title"), "ORIGINAL")
+		for fieldname in (
+			"get_value",
+			"get_doc",
+			"qb_select",
+			"set_value",
+			"sendmail",
+			"get_request",
+			"create_tracker",
+			"create_tracker_from_url",
+			"thumbnail",
+		):
+			with self.subTest(fieldname):
+				self.assertRaises(AttributeError, read, fieldname)
+		self.assertEqual(frappe.db.get_value(doctype.name, doc.name, "title"), "original")
+		self.assertFalse(frappe.db.exists("UTM Source", doc.name))
+		self.assertFalse(frappe.db.exists("UTM Medium", doc.name))
+
 	def test_run_method(self):
 		doc = frappe.get_last_doc("User")
 
