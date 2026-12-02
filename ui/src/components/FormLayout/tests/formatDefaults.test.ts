@@ -18,16 +18,16 @@ describe('getFormatDefaults', () => {
     expect(getFormatDefaults()).toEqual({
       number_format: DEFAULT_NUMBER_FORMAT,
       rounding_method: DEFAULT_ROUNDING_METHOD,
-      date_format: 'dd-mm-yyyy',
-      time_format: 'HH:mm:ss',
+      date_format: 'yyyy-mm-dd',
     })
   })
 
-  it("gives the pickers dayjs formats, dd-mm-yyyy when boot has no date_format", () => {
+  // An app with no sysdefaults keeps the pickers' old look: ISO dates, no seconds on a Time.
+  it("keeps frappe-ui's picker looks when boot has no date or time format", () => {
     expect(dateTimeFormats()).toEqual({
-      date: 'DD-MM-YYYY',
-      time: 'HH:mm:ss',
-      datetime: 'DD-MM-YYYY HH:mm:ss',
+      date: 'YYYY-MM-DD',
+      time: 'HH:mm',
+      datetime: 'YYYY-MM-DD HH:mm:ss',
     })
     setFormatDefaults({ date_format: 'mm/dd/yyyy', time_format: 'HH:mm' })
     expect(dateTimeFormats().datetime).toBe('MM/DD/YYYY HH:mm')

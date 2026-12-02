@@ -21,9 +21,13 @@ export interface FormatDefaults {
 const LIB_FALLBACK = {
   number_format: DEFAULT_NUMBER_FORMAT,
   rounding_method: DEFAULT_ROUNDING_METHOD,
-  date_format: "dd-mm-yyyy",
-  time_format: "HH:mm:ss",
+  // ISO, as frappe-ui's pickers show a date with no format; an app that boots `sysdefaults` gets the user's.
+  date_format: "yyyy-mm-dd",
 } satisfies FormatDefaults;
+
+/** frappe-ui's own time looks, kept while the boot gives no `time_format`. */
+const PICKER_TIME = "HH:mm";
+const PICKER_DATETIME_TIME = "HH:mm:ss";
 
 /**
  * App/test override, layered over the boot read. Reactive so a `setFormatDefaults()`
@@ -76,7 +80,11 @@ export function dateTimeFormats(): { date: string; time: string; datetime: strin
   const d = getFormatDefaults();
   // Frappe's `dd-mm-yyyy` is dayjs's `DD-MM-YYYY`; a `time_format` is already dayjs.
   const date = d.date_format.toUpperCase();
-  return { date, time: d.time_format, datetime: `${date} ${d.time_format}` };
+  return {
+    date,
+    time: d.time_format ?? PICKER_TIME,
+    datetime: `${date} ${d.time_format ?? PICKER_DATETIME_TIME}`,
+  };
 }
 
 /** Decimal places for a numeric field: its own `precision`, else the site's, else `undefined`. */

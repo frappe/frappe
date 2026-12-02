@@ -32,6 +32,7 @@ export function useFieldDisplay(): FieldDisplay {
       roundingMethod: defaults.rounding_method,
       dateFormat: formats.date,
       timeFormat: formats.time,
+      datetimeFormat: formats.datetime,
       doc: records.row ?? records.doc ?? undefined,
       linkTitles: titles?.value,
     });

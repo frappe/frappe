@@ -38,6 +38,27 @@ function render(component: Component, fieldtype: string, initial: string | null)
 }
 
 describe("the date pickers", () => {
+  // Helpdesk, WhatsApp and Studio boot no sysdefaults: their pickers keep frappe-ui's own look.
+  it.each([
+    ["Date", DateField, "2026-11-03", "2026-11-03"],
+    ["Datetime", DatetimeField, "2026-11-03 09:15:30", "2026-11-03 09:15:30"],
+    ["Time", TimeField, "09:15:30", "09:15"],
+  ])("show a %s as before with no date or time format", async (fieldtype, component, value, text) => {
+    const { input } = render(component, fieldtype, value);
+    await nextTick();
+    expect(input.value).toBe(text);
+  });
+
+  it("read a typed date year first with no date format", async () => {
+    const { input, committed } = render(DateField, "Date", null);
+    input.dispatchEvent(new Event("focus"));
+    input.value = "2026-03-04";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("blur"));
+    await nextTick();
+    expect(committed).toEqual(["2026-03-04"]);
+  });
+
   it("read a typed date day first in a dd-mm-yyyy format", async () => {
     setFormatDefaults({ date_format: "dd-mm-yyyy" });
     const { input, committed } = render(DateField, "Date", null);

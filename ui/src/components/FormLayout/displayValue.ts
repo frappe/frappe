@@ -17,6 +17,8 @@ export interface DisplayOptions extends FormatFieldOptions {
   /** dayjs formats for Date, Time and Datetime; ISO when omitted. */
   dateFormat?: string;
   timeFormat?: string;
+  /** Defaults to the date and time formats joined. */
+  datetimeFormat?: string;
 }
 
 const CODE = ["Code", "JSON", "Markdown Editor", "HTML Editor"];
@@ -79,6 +81,7 @@ function formatValue(
 ): string {
   const titles = options.linkTitles ?? {};
   const { dateFormat = "YYYY-MM-DD", timeFormat = "HH:mm:ss" } = options;
+  const datetimeFormat = options.datetimeFormat ?? `${dateFormat} ${timeFormat}`;
   switch (field.fieldtype) {
     case "Link":
       return linkTitle(field.options, value, titles);
@@ -95,7 +98,7 @@ function formatValue(
     case "Time":
       return formatTime(String(value), timeFormat);
     case "Datetime":
-      return formatDateTime(String(value), `${dateFormat} ${timeFormat}`);
+      return formatDateTime(String(value), datetimeFormat);
     case "Password":
       return PASSWORD_MASK;
     case "Select":
