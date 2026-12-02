@@ -162,28 +162,40 @@ describe("RecordEmailDock", () => {
     expect(find("[data-email-open-record]")).not.toBeNull();
   });
 
-  it("pops out and docks back as the same writer, so the draft and the cursor stay", async () => {
+  it("pops out and docks back as the same writer, so the draft, the selection and undo stay", async () => {
     await mount();
     openEmail("Lead", "L-1");
     await settle();
     const writer = find("[data-email-writer]");
+    const editor = (find(".ProseMirror") as any).editor;
+    editor.commands.insertContent("Still typing");
+    editor.commands.setTextSelection({ from: 2, to: 6 });
     const subject = find("[data-email-subject]") as HTMLInputElement;
-    subject.value = "Still typing";
+    subject.value = "Still here";
     subject.dispatchEvent(new Event("input"));
 
+    const expectKept = () => {
+      expect((find(".ProseMirror") as any).editor).toBe(editor);
+      expect(editor.isDestroyed).toBe(false);
+      expect(editor.getText()).toBe("Still typing");
+      expect(editor.state.selection).toMatchObject({ from: 2, to: 6 });
+      expect(editor.can().undo()).toBe(true);
+      expect((find("[data-email-subject]") as HTMLInputElement).value).toBe(
+        "Still here"
+      );
+    };
     find("[data-email-pop-out]")!.click();
     await settle();
     expect(windowState()).toBe("floating");
     expect(inDock("[data-email-window]")).toBeNull();
     expect(find("[data-email-writer]")).toBe(writer);
+    expectKept();
 
     find("[data-email-dock-button]")!.click();
     await settle();
     expect(windowState()).toBe("docked");
     expect(inDock("[data-email-writer]")).toBe(writer);
-    expect((find("[data-email-subject]") as HTMLInputElement).value).toBe(
-      "Still typing"
-    );
+    expectKept();
   });
 
   it("keeps the keyboard on the button that moves the writer back", async () => {
