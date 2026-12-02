@@ -4,6 +4,13 @@
 // in frappe-ui's FloatingWindow.
 export { default as EmailComposer } from "./EmailComposer/EmailComposer.vue";
 export { default as CommentComposer } from "./CommentComposer/CommentComposer.vue";
+export {
+  ClearFormatting,
+  compactToolbar,
+  fullToolbar,
+  ListGroup,
+  menuButton,
+} from "./toolbar";
 export type {
   CommentComposerEmits,
   CommentComposerProps,
