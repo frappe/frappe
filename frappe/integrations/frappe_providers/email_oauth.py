@@ -13,7 +13,6 @@ from oauthlib.oauth2 import WebApplicationClient
 
 import frappe
 from frappe import _
-from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.integrations.frappe_providers.cloud_settings import PilotClient, is_v2_site
 from frappe.integrations.utils import make_get_request
 from frappe.utils.caching import redis_cache
@@ -28,6 +27,7 @@ FRAPPE_CLOUD_RELAY = "frappe-cloud-relay:"
 DEFAULT_LANDING = "/desk/email-account"
 # ONE_CLICK_PROVIDERS' keys; a relay app's Token URI ends in one
 Provider = Literal["microsoft", "google", "yahoo", "yandex"]
+SMTP_DISABLED = ("smtp_disabled", "smtp_disabled_personal")
 # Mail settings per provider, keyed like Central's Email OAuth Provider records; Central sends the OAuth side (scopes)
 ONE_CLICK_PROVIDERS: dict[Provider, dict] = {
 	"microsoft": {
@@ -296,21 +296,13 @@ def connect_mailbox(
 		return "already_connected", email
 
 	connected_app = create_relay_app(note, email, token)
-	receive_only_fallback = (
-		personal
-		and not account_name
-		and bool(
-			frappe.db.exists("Email Account", {"default_outgoing": 1, "enable_outgoing": 1})
-			or EmailAccount.get_account_details_from_site_config()
-		)
-	)
 	result = try_save_email_account(
-		note, email, connected_app, personal, retries_receive_only=receive_only_fallback
+		note, email, connected_app, personal, retries_receive_only=not account_name
 	)
-	if result == "smtp_disabled_personal" and receive_only_fallback:
+	if result in SMTP_DISABLED and not account_name:
 		result = try_save_email_account(note, email, connected_app, personal, outgoing=False)
 		if not result:
-			return "connected_receive_only", email
+			return ("connected_receive_only" if personal else "connected_smtp_disabled"), email
 	if result:
 		delete_relay_app(connected_app)
 		return result, email
@@ -335,7 +327,7 @@ def try_save_email_account(
 		result = matched_error(note["provider"], "save", str(e)) or "failed"
 		if result == "smtp_disabled" and personal:
 			result = "smtp_disabled_personal"
-		if not (retries_receive_only and result == "smtp_disabled_personal"):
+		if not (retries_receive_only and result in SMTP_DISABLED):
 			frappe.log_error("Email OAuth connect failed")
 		return result
 

@@ -786,14 +786,77 @@ class TestCallback(IntegrationTestCase):
 
 		self.assertIn("email_oauth=connected_receive_only", self.landed())
 
+	def test_mailbox_with_smtp_off_is_added_for_receiving_only_without_a_sender(self) -> None:
+		self.without_default_outgoing()
+
+		def refuse_smtp(account: EmailAccount) -> None:
+			if account.enable_outgoing:
+				raise frappe.ValidationError("5.7.139 SmtpClientAuthentication is disabled for the Mailbox")
+
+		for tid, result in ((PERSONAL, "connected_receive_only"), ("work-tenant", "connected_smtp_disabled")):
+			self.pilot.return_value = token("one@email-oauth.example.com", tid=tid)
+			with (
+				self.subTest(result),
+				patch.object(EmailAccount, "validate", autospec=True, side_effect=refuse_smtp),
+				patch("frappe.log_error") as log,
+			):
+				email_oauth.callback(state=self.note(), code="c")
+				log.assert_not_called()
+				self.assertIn(f"email_oauth={result}&", self.landed())
+				account = frappe.get_doc("Email Account", {"email_id": "one@email-oauth.example.com"})
+				self.assertEqual((account.enable_incoming, account.enable_outgoing), (1, 0))
+				frappe.delete_doc("Email Account", account.name, force=True)
+				email_oauth.delete_relay_app(account.connected_app)
+				self.assertFalse(frappe.db.exists("Connected App", account.connected_app))
+
+	def test_refused_receive_only_retry_leaves_nothing_behind(self) -> None:
+		self.without_default_outgoing()
+		apps = frappe.db.count("Connected App")
+		caches = frappe.db.count("Token Cache")
+
+		def refuse(account: EmailAccount) -> None:
+			if account.enable_outgoing:
+				raise frappe.ValidationError("5.7.139 SmtpClientAuthentication is disabled for the Mailbox")
+			raise frappe.ValidationError("User is authenticated but not connected.")
+
+		with (
+			patch.object(EmailAccount, "validate", autospec=True, side_effect=refuse),
+			patch("frappe.log_error") as log,
+		):
+			email_oauth.callback(state=self.note(), code="c")
+
+		log.assert_called_once_with("Email OAuth connect failed")
+		self.assertIn("email_oauth=imap_disabled&", self.landed())
+		self.assertFalse(frappe.db.exists("Email Account", {"email_id": "one@email-oauth.example.com"}))
+		self.assertEqual(frappe.db.count("Connected App"), apps)
+		self.assertEqual(frappe.db.count("Token Cache"), caches)
+
+	def test_work_mailbox_with_smtp_off_is_added_for_receiving_only_beside_a_sender(self) -> None:
+		self.without_default_outgoing()
+		frappe.conf.mail_server = "smtp.example.com"
+		self.pilot.return_value = token("one@email-oauth.example.com", tid="work-tenant")
+
+		def refuse_smtp(account: EmailAccount) -> None:
+			if account.enable_outgoing:
+				raise frappe.ValidationError("5.7.139 SmtpClientAuthentication is disabled for the Mailbox")
+
+		with (
+			patch.object(EmailAccount, "validate", autospec=True, side_effect=refuse_smtp),
+			patch("frappe.log_error") as log,
+		):
+			email_oauth.callback(state=self.note(), code="c")
+
+		log.assert_not_called()
+		self.assertIn("email_oauth=connected_smtp_disabled&", self.landed())
+		account = frappe.get_doc("Email Account", {"email_id": "one@email-oauth.example.com"})
+		self.assertEqual((account.enable_incoming, account.enable_outgoing), (1, 0))
+		self.assertEqual(account.smtp_server, "smtp.office365.com")
+
 	def test_failed_save_leaves_nothing_behind(self) -> None:
 		self.without_default_outgoing()
 		apps = frappe.db.count("Connected App")
 		caches = frappe.db.count("Token Cache")
-		smtp_off = "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled"
 		for message, tid, result in (
-			(smtp_off, PERSONAL, "smtp_disabled_personal"),
-			(smtp_off, "work-tenant", "smtp_disabled"),
 			("User is authenticated but not connected.", PERSONAL, "imap_disabled"),
 			("Something else", PERSONAL, "failed"),
 		):
