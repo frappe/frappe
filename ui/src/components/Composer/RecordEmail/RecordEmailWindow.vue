@@ -1,4 +1,4 @@
-<!-- The writer for one record: CRM's floating composer window on a computer, a BottomSheet on a phone, a pill while minimized. -->
+<!-- The writer for one record: a floating window on a computer, a BottomSheet on a phone, a pill while minimized. -->
 <template>
 	<BottomSheet v-if="isPhone" :open="!minimized" @update:open="(open) => (minimized = !open)">
 		<div class="flex h-[80vh] flex-col" data-email-window>

@@ -1,4 +1,4 @@
-<!-- A record's email over its draft, laid out as CRM's compact writer: header rows, body, then attach, templates, text tools and Send with schedule. -->
+<!-- A record's email over its draft: header rows, body, then templates, attach, text tools and Send with schedule. -->
 <template>
 	<Editor
 		ref="editor"

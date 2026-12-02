@@ -14,7 +14,7 @@
 
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { emailWriterState, openEmailAway } from "./emailStore";
+import { emailWriterState } from "./emailStore";
 import { EmailComposerHostKey, type EmailComposerHostOptions } from "./hostOptions";
 import RecordEmailWindow from "./RecordEmailWindow.vue";
 
@@ -30,6 +30,4 @@ provide(EmailComposerHostKey, props);
 const recordKey = computed(() =>
 	JSON.stringify([emailWriterState.doctype, emailWriterState.name])
 );
-
-defineExpose({ openEmailAway });
 </script>

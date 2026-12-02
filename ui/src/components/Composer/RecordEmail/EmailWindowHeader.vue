@@ -1,4 +1,4 @@
-<!-- The writer window's title bar, as CRM's record composer draws it: Email · the record, then its buttons. -->
+<!-- The writer window's title bar: Email · the record, then its buttons. -->
 <template>
 	<div class="flex items-center gap-2 px-4 pb-1.5 pt-3" data-email-window-header>
 		<span class="lucide-mail size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
