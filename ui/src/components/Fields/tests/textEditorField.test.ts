@@ -72,6 +72,13 @@ async function editorIn(root: HTMLElement): Promise<TiptapEditor> {
 }
 
 describe("a Text Editor in a panel row", () => {
+  it("leaves the label and description to the row", async () => {
+    const { root } = mount("<p>Hello</p>", { panel: true });
+    await editorIn(root);
+    expect(root.querySelector("label")).toBeNull();
+    expect(root.querySelector("[role='textbox']")?.getAttribute("aria-label")).toBe("Notes");
+  });
+
   it("has no frame, label or fixed toolbar, and writes like the form editor", async () => {
     const { root, onInput } = mount("<p>Hello</p>", { panel: true, label: undefined });
     const editor = await editorIn(root);
@@ -128,6 +135,26 @@ describe("an editable Text Editor", () => {
       expect(onChange).not.toHaveBeenCalled();
     }
   );
+
+  it("keeps a desk v1 H1 heading through an edit", async () => {
+    const { root, onInput } = mount("<h1>Title</h1><p>x</p>");
+    const editor = await editorIn(root);
+    editor.commands.focus("end");
+    await frame();
+    editor.commands.insertContent("!");
+    expect(onInput.mock.lastCall?.[0]).toMatch(/^<h1[^>]*>Title<\/h1><p>x!<\/p>$/);
+  });
+
+  it("commits nothing on a focus and blur with no edit", async () => {
+    const { root, onInput, onChange } = mount("<h2>Title</h2><p>x</p>");
+    const editor = await editorIn(root);
+    editor.commands.focus("end");
+    await frame();
+    editor.commands.blur();
+    await frame();
+    expect(onInput).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
 
   it("draws its Paragraph button pressed, not disabled, in a paragraph", async () => {
     const { root } = mount("<p>Hello</p>");
@@ -282,10 +309,26 @@ describe("a Text Editor's image upload", () => {
     return upload(file);
   }
 
-  it("uploads a detached private file on a saved record too, for its save to adopt", async () => {
+  it("attaches a private file to a saved record, with no fieldname", async () => {
     const media = await uploadIn({ doc: { doctype: "Note", name: "N-1" } });
-    expect(transport.mock.calls[0][1]).toEqual({ isPrivate: true });
+    expect(transport.mock.calls[0][1]).toEqual({
+      isPrivate: true,
+      attachTo: { doctype: "Note", docname: "N-1" },
+    });
     expect(media.file_url).toBe("/private/files/a.png");
+  });
+
+  it("attaches a row's image to the parent record", async () => {
+    await uploadIn({
+      doc: { doctype: "Note Item", name: "row-1" },
+      parentDoc: { doctype: "Note", name: "N-1" },
+    });
+    expect(transport.mock.calls[0][1].attachTo).toEqual({ doctype: "Note", docname: "N-1" });
+  });
+
+  it("uploads a detached private file for a record not saved yet", async () => {
+    await uploadIn({ doc: { doctype: "Note", name: "new-note-1", __islocal: 1 } });
+    expect(transport.mock.calls[0][1]).toEqual({ isPrivate: true, attachTo: undefined });
   });
 });
 

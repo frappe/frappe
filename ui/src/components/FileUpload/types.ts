@@ -22,6 +22,8 @@ export interface UploadArgs {
   optimize?: boolean;
   maxWidth?: number;
   maxHeight?: number;
+  /** The record the File hangs on; a private file is then readable by whoever can read the record. */
+  attachTo?: { doctype: string; docname: string; fieldname?: string };
 }
 
 /**

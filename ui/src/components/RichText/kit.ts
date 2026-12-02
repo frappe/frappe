@@ -30,7 +30,8 @@ import type { MentionSuggestionItem } from "frappe-ui/editor";
 /** The kit with no iframe. With no `mentions`, stored mentions draw but `@` opens no menu. */
 export function richTextKit(mentions?: MaybeRefOrGetter<MentionSuggestionItem[]>) {
   return RichTextKit.configure({
-    heading: { levels: [2, 3, 4, 5, 6] },
+    // H1 stays parseable, so a desk v1 value keeps its headings; the toolbar offers none.
+    heading: { levels: [1, 2, 3, 4, 5, 6] },
     mention: mentions ? { items: mentions } : {},
     // Server sanitizing drops iframes, so a pasted URL would become an embed lost on save.
     iframe: false,

@@ -22,7 +22,7 @@
 					class="min-h-7 max-w-full px-2 py-1 text-base leading-5"
 					role="textbox"
 					aria-multiline="true"
-					:aria-label="field.placeholder"
+					:aria-label="field.label || field.placeholder"
 					:aria-describedby="describedBy"
 					:aria-invalid="invalid || undefined"
 					:aria-required="field.reqd || undefined"
@@ -74,7 +74,7 @@ import { isEmptyHtml } from "../RichText/html";
 import { richTextBubble, richTextKit, richTextToolbar, useToolbarKey } from "../RichText/kit";
 import { uploadMedia } from "../RichText/upload";
 import { UploadTransportKey } from "../FileUpload/types";
-import type { FieldMeta } from "./types";
+import { DocKey, ParentDocKey, type FieldMeta } from "./types";
 
 const props = defineProps<{
 	field: FieldMeta;
@@ -146,7 +146,11 @@ watch(
 function onInput(html: string | null) {
 	const previous = value.value;
 	buffer.value = html ?? "";
-	if (pluginsOnly || value.value === previous) return;
+	if (pluginsOnly) {
+		if (atFocus === previous) atFocus = value.value;
+		return;
+	}
+	if (value.value === previous) return;
 	emit("update:modelValue", value.value);
 	if (atFocus === null) emit("change", value.value);
 }
@@ -167,11 +171,16 @@ function onFocusOut(event: FocusEvent) {
 	atFocus = null;
 }
 
-// A detached file: the record's save adopts it and applies `make_attachments_public`.
-// Never `attached_to_field`: the File would then overwrite this field's HTML with its URL.
+// A private File on a saved record hangs on it, so whoever reads the record sees the image; a row's
+// image hangs on its parent. Never `attached_to_field`: the File would overwrite this HTML with its URL.
 const transport = inject(UploadTransportKey, undefined);
+const doc = inject(DocKey, null);
+const parentDoc = inject(ParentDocKey, null);
 function upload(file: File, options?: MediaUploadRequestOptions) {
-	return uploadMedia(file, options, undefined, transport);
+	const record = parentDoc?.value ?? doc?.value;
+	const saved = record?.doctype && record.name && !record.__islocal;
+	const attachTo = saved ? { doctype: record.doctype, docname: record.name } : undefined;
+	return uploadMedia(file, options, { isPrivate: true, attachTo }, transport);
 }
 
 const maxHeight = computed(() => {

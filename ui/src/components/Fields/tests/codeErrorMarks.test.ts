@@ -85,6 +85,16 @@ describe("Code field compile errors", () => {
     expect(marks(view)).toEqual([]);
   });
 
+  it("leaves the cursor alone when only another field's errors change", async () => {
+    const { codeErrors, view } = await mountField([ERROR]);
+    await vi.waitFor(() => expect(view.state.selection.main.head).toBe(AT));
+    view.dispatch({ selection: { anchor: 0 } });
+    codeErrors.value = [ERROR, { ...ERROR, field: "other" }];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(view.state.selection.main.head).toBe(0);
+    expect(marks(view)).toHaveLength(1);
+  });
+
   it("marks only the field the error names", async () => {
     const { view } = await mountField([{ ...ERROR, field: "other" }]);
     await new Promise((resolve) => setTimeout(resolve, 20));

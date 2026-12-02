@@ -249,9 +249,13 @@ const codeErrors = computed(() =>
 	inRow ? [] : (hostErrors?.value ?? []).filter((e) => e.field === props.field.fieldname)
 );
 const markGutter = shallowRef<Extension[]>([]);
+// Another field's errors changing rebuilds this list too; marking again would move the cursor.
+let markedErrors = "[]";
 
 async function showCodeErrors(errors: typeof codeErrors.value) {
-	if (!errors.length && !markGutter.value.length) return;
+	const key = JSON.stringify(errors);
+	if (key === markedErrors) return;
+	markedErrors = key;
 	try {
 		const lint = await import("@codemirror/lint");
 		// `linter(null)` keeps the marks in the config; the editor's reconfigure drops them otherwise.
@@ -260,7 +264,7 @@ async function showCodeErrors(errors: typeof codeErrors.value) {
 			await nextTick();
 		}
 		const view = editor.value?.editor;
-		if (!view || errors !== codeErrors.value) return;
+		if (!view || key !== markedErrors) return;
 		markCodeErrors(view, errors, lint);
 	} catch (error) {
 		console.error(error);
