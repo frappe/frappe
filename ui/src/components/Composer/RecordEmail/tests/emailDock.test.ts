@@ -41,6 +41,7 @@ vi.mock("../../../../composables/useDoctypeMeta", async () => {
   };
 });
 
+import { FloatingWindow } from "frappe-ui/experimental";
 import EmailComposerHost from "../EmailComposerHost.vue";
 import RecordEmailDock from "../RecordEmailDock.vue";
 import {
@@ -319,6 +320,76 @@ describe("RecordEmailDock", () => {
     expect(inDock("[data-email-window]")).toBeNull();
     expect(find("[data-email-window]")).not.toBeNull();
     expect(find("[data-email-dock-button]")).toBeNull();
+  });
+});
+
+describe("another FloatingWindow", () => {
+  const otherMode = ref("docked");
+
+  async function mountWithOther() {
+    page.value = "";
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    app = createApp({
+      render: () => [
+        h(FloatingWindow, {
+          mode: otherMode.value,
+          "onUpdate:mode": (mode: string) => (otherMode.value = mode),
+        }),
+        h(EmailComposerHost),
+      ],
+    });
+    app.mount(root);
+    await settle();
+  }
+
+  afterEach(() => {
+    otherMode.value = "docked";
+    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    localStorage.clear();
+  });
+
+  it("pops out over the floating writer, which minimizes to its pill", async () => {
+    await mountWithOther();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    otherMode.value = "floating";
+    await settle();
+    expect(otherMode.value).toBe("floating");
+    expect(find("[data-email-pill]")).not.toBeNull();
+
+    find("[data-email-pill] button")!.click();
+    await settle();
+    expect(windowState()).toBe("floating");
+    expect(otherMode.value).toBe("docked");
+  });
+
+  it("pops out while the writer is minimized, and the writer stays minimized", async () => {
+    await mountWithOther();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    find("[data-email-minimize]")!.click();
+    await settle();
+    otherMode.value = "floating";
+    await settle();
+    expect(otherMode.value).toBe("floating");
+    expect(find("[data-email-pill]")).not.toBeNull();
+  });
+
+  it("does not decide where the writer opens by the mode the window stored", async () => {
+    document.cookie = "user_id=ada@example.com";
+    localStorage.setItem(
+      "framework-ui-email-window-ada@example.com",
+      JSON.stringify({
+        mode: "docked",
+        rect: { x: 10, y: 10, width: 460, height: 520 },
+      })
+    );
+    await mountWithOther();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    expect(windowState()).toBe("floating");
+    expect(find("[data-email-pill]")).toBeNull();
   });
 });
 

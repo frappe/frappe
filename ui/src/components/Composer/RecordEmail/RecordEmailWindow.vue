@@ -24,7 +24,7 @@
 			v-else
 			v-model:mode="mode"
 			:minimizable="false"
-			:storageKey="user && `framework-ui-email-window-${user}`"
+			:storageKey="windowKey"
 			class="group/composer pointer-events-auto bg-surface-elevation-2"
 			:class="{
 				hidden: minimized,
@@ -99,8 +99,13 @@ const minimized = ref(false);
 const dock = computed(() =>
 	isPhone.value || emailWriterState.floating ? undefined : emailDock(props.doctype, props.name)
 );
-const windowMode = computed(() => (dock.value ? "docked" : "floating"));
+// Out of the page only while it shows, so a minimized writer leaves FloatingWindow's one
+// detached window to others.
+const windowMode = computed(() =>
+	emailWriterState.floating && !minimized.value ? "floating" : "docked"
+);
 const mode = ref<"floating" | "minimized" | "docked">(windowMode.value);
+const windowKey = windowStorageKey();
 const { height: editorHeight, resize: resizeEditor } = useDockedEditorHeight(user);
 const record = useEmailRecord(props.doctype, props.name);
 const writer = useTemplateRef<{ uploading: boolean }>("writer");
@@ -129,9 +134,11 @@ if (hooks.signature)
 		() => (signature.value = "")
 	);
 
-// The window restores the mode it last had for the user; the store's placement wins. After the
-// window drew the restored mode, so it sees the change back.
-watch([mode, windowMode], () => (mode.value = windowMode.value), { flush: "post" });
+watch(windowMode, (value) => (mode.value = value));
+// Another window popped out and docked this one, as FloatingWindow lets one out at a time.
+watch(mode, (value) => {
+	if (value === "docked" && windowMode.value === "floating") minimized.value = true;
+});
 
 // The record's page closed. A page that takes its place in the same tick, as a remount does,
 // keeps the writer; else a docked writer closes and its draft stays. On a phone, or with a file
@@ -154,4 +161,17 @@ watch(
 	() => emailWriterState.opens,
 	() => (minimized.value = false)
 );
+
+// FloatingWindow restores the mode it stored with the position; the store's placement decides it.
+function windowStorageKey() {
+	if (!user) return null;
+	const key = `framework-ui-email-window-${user}`;
+	try {
+		const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+		if (saved) localStorage.setItem(key, JSON.stringify({ ...saved, mode: windowMode.value }));
+	} catch {
+		// FloatingWindow reads the same storage and starts from its defaults.
+	}
+	return key;
+}
 </script>
