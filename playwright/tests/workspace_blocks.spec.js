@@ -125,8 +125,7 @@ test.describe("Workspace Blocks", () => {
 		await quick_list.hover();
 		const refresh_list = page.waitForResponse(
 			(res) =>
-				res.request().method() === "POST" &&
-				res.url().includes("api/method/frappe.desk.reportview.get")
+				res.request().method() === "QUERY" && res.url().includes("/api/v2/document/ToDo")
 		);
 		await quick_list.locator(".widget-control .refresh-list").click();
 		await refresh_list;
