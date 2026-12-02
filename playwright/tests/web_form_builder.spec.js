@@ -292,9 +292,8 @@ test.describe("Web Form Builder", () => {
 			.click();
 		await page
 			.locator('[data-fieldname="web_form_fields"] .grid-selection-bar')
-			.getByRole("button", { name: "Actions" })
+			.getByRole("button", { name: "Delete" })
 			.click();
-		await page.locator('.es-menu [role="menuitem"]', { hasText: "Delete" }).click();
 
 		// a tab switch syncs neither editor, the canvas re-reads the rows on save
 		await desk.save();

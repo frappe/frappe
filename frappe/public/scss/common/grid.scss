@@ -817,7 +817,7 @@
 	font-size: var(--text-base);
 	color: var(--ink-gray-8);
 	white-space: nowrap;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
 }
 
 .grid-selection-summary,
@@ -844,13 +844,25 @@
 	text-overflow: ellipsis;
 }
 
+.grid-selection-buttons {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--spacing) * 1);
+}
+
+@include media-breakpoint-up(md) {
+	.grid-selection-menu {
+		display: none;
+	}
+}
+
 @include media-breakpoint-down(sm) {
 	.grid-selection-bar {
 		gap: calc(var(--spacing) * 1);
 		grid-template-columns: minmax(0, 1fr) auto auto;
 	}
 
-	.grid-selection-check,
+	.grid-selection-buttons,
 	.grid-selection-divider,
 	.grid-selection-select-all {
 		display: none;

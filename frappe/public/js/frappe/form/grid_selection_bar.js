@@ -15,6 +15,7 @@ export default class GridSelectionBar {
 			theme,
 			onclick: () => action(this.grid.get_selected_children(), this.grid),
 		});
+		this.refresh_visible_actions();
 	}
 
 	toggle_action(name, show) {
@@ -23,6 +24,7 @@ export default class GridSelectionBar {
 		} else {
 			this.hidden_actions.add(name);
 		}
+		this.refresh_visible_actions();
 	}
 
 	refresh() {
@@ -30,13 +32,20 @@ export default class GridSelectionBar {
 		this.grid.wrapper.toggleClass("grid-has-selection", count > 0);
 		this.$label.text(count === 1 ? __("1 row selected") : __("{0} rows selected", [count]));
 		this.$select_all.prop("disabled", count === this.grid.data.length);
-		this.$menu
-			.add(this.$divider)
-			.toggleClass(
-				"hidden",
-				!this.get_actions().some((item) => !item.condition || item.condition())
-			);
+		this.refresh_actions();
 		this.refresh_pager();
+	}
+
+	refresh_visible_actions() {
+		if (this.grid.wrapper.hasClass("grid-has-selection")) {
+			this.refresh_actions();
+		}
+	}
+
+	refresh_actions() {
+		const actions = this.get_actions().filter((item) => !item.condition || item.condition());
+		this.render_buttons(actions);
+		this.$menu.add(this.$divider).toggleClass("hidden", !actions.length);
 	}
 
 	debounced_refresh = frappe.utils.debounce(() => this.refresh(), 100);
@@ -94,8 +103,8 @@ export default class GridSelectionBar {
 			.filter(([name, item]) => item && !this.hidden_actions.has(name))
 			.map(([, item]) => item);
 		return [
-			...visible,
 			...this.custom_actions.values(),
+			...visible,
 			{
 				label: __("Select All"),
 				icon: "list-checks",
@@ -104,6 +113,10 @@ export default class GridSelectionBar {
 				onclick: () => this.select_all(true),
 			},
 		];
+	}
+
+	render_buttons(actions) {
+		this.$buttons.empty().append(actions.map((action) => this.make_action_button(action)));
 	}
 
 	refresh_pager() {
@@ -124,8 +137,14 @@ export default class GridSelectionBar {
 			onclick: () => this.select_all(true),
 		});
 
+		this.$buttons = $(`<div class="grid-selection-buttons"></div>`);
 		this.$menu = frappe.ui.dropdown({
-			button: { icon: "ellipsis", variant: "ghost", tooltip: __("Actions") },
+			button: {
+				icon: "ellipsis",
+				variant: "ghost",
+				tooltip: __("Actions"),
+				css_class: "grid-selection-menu",
+			},
 			options: () => this.get_actions(),
 			side: "top",
 			align: "start",
@@ -138,12 +157,10 @@ export default class GridSelectionBar {
 
 		this.$wrapper = $(`<div class="grid-selection-bar"></div>`)
 			.append(
-				$(`<div class="grid-selection-summary"></div>`).append(
-					$(`<input type="checkbox" class="grid-selection-check" checked disabled>`),
-					this.$label
-				),
+				$(`<div class="grid-selection-summary"></div>`).append(this.$label),
 				this.make_pager(),
 				$(`<div class="grid-selection-actions"></div>`).append(
+					this.$buttons,
 					this.$menu,
 					this.$divider,
 					this.$select_all,
@@ -177,6 +194,13 @@ export default class GridSelectionBar {
 			this.$next
 		);
 		return this.$pager;
+	}
+
+	make_action_button({ label, icon, theme, onclick }) {
+		if (icon) {
+			return this.make_button({ icon, theme, tooltip: label, onclick });
+		}
+		return this.make_button({ label, theme, onclick });
 	}
 
 	make_button(opts) {
