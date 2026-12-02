@@ -107,7 +107,7 @@ class AutomationFlow(Document):
 			action.validate(params, targets.get(row.target))
 		except AutomationParamError as e:
 			frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)))
-		if author := self.untrusted_author():
+		if author := self.author_to_check():
 			try:
 				action.check_permission(params, targets.get(row.target), author)
 			except AutomationParamError as e:
@@ -144,6 +144,12 @@ class AutomationFlow(Document):
 			if user and not is_trusted_author(user):
 				return user
 
+	def author_to_check(self) -> str | None:
+		"""The untrusted author to hold the flow to. A System Manager switching off someone
+		else's flow is not held to an author who has since lost access."""
+		author = self.untrusted_author()
+		return None if author != frappe.session.user and not self.enabled else author
+
 	def validate_execution_identity(self):
 		from frappe.automation_engine.actions.base import is_trusted_author
 
@@ -155,15 +161,15 @@ class AutomationFlow(Document):
 				self.run_as, self.automation_user = before.run_as, before.automation_user
 			else:
 				self.run_as, self.automation_user = "Automation User", author
-			self.validate_readable_fields(author)
+			if self.author_to_check():
+				self.validate_readable_fields(author)
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return
 		self.automation_user = self.automation_user or "Administrator"
 		if frappe.db.get_value("User", self.automation_user, "enabled"):
 			return
-		if author and author != frappe.session.user and not self.enabled:
-			# a System Manager can still switch off a flow whose author is gone
+		if author and not self.author_to_check():
 			return
 		frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
 
