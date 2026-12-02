@@ -37,7 +37,7 @@ export type LinkEmits = {
 
 export interface LinkExposed {
   reload: () => void;
-  /** `fresh` skips the browser's cached answer and replaces it. */
+  /** `fresh` asks past any cached answer, as after a record is created. */
   search: (text: string, options?: { fresh?: boolean }) => void;
   focus: () => void;
 }

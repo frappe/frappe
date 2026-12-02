@@ -86,6 +86,20 @@ describe("useLinkSearch", () => {
     expect(api.searchLinks).toHaveBeenCalledWith("Contact", expect.objectContaining({ txt: "x" }));
   });
 
+  it("hides the rows of an earlier doctype or filters until the new answer lands", async () => {
+    api.searchLinks.mockResolvedValueOnce([{ value: "CUST-1" }]);
+    const doctype = ref("Customer");
+    const filters = ref<Record<string, unknown>>({});
+    const search = useLinkSearch(doctype, filters);
+    await search.search("");
+    expect(search.data.value?.map((row) => row.value)).toEqual(["CUST-1"]);
+    doctype.value = "Supplier";
+    expect(search.data.value).toBeNull();
+    doctype.value = "Customer";
+    filters.value = { disabled: 0 };
+    expect(search.data.value).toBeNull();
+  });
+
   it("keeps the failure and the last good answer", async () => {
     api.searchLinks
       .mockResolvedValueOnce([{ value: "ok" }])

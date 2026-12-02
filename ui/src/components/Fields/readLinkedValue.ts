@@ -7,7 +7,7 @@ import { call } from "frappe-ui";
 export async function readLinkedValue(doctype: string, name: string, field: string): Promise<string | null> {
   const row = await call<Record<string, string | null> | undefined>("frappe.client.get_value", {
     doctype,
-    filters: name,
+    filters: { name },
     fieldname: field,
   });
   return row?.[field] ?? null;

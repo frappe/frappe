@@ -24,7 +24,9 @@ export function useLinkSearch(
   filters: MaybeRefOrGetter<unknown> = {},
   limit?: number
 ): UseLinkSearch {
-  const data = shallowRef<LinkSearchOption[] | null>(null);
+  // Rows with the doctype and filters they answer, so a changed target never shows stale rows.
+  const answer = shallowRef<{ key: string; rows: LinkSearchOption[] } | null>(null);
+  const currentKey = () => JSON.stringify([toValue(doctype) ?? "", toValue(filters) ?? null]);
   const loading = ref(false);
   const error = ref<unknown>(null);
   let generation = 0;
@@ -33,11 +35,12 @@ export function useLinkSearch(
     const target = toValue(doctype);
     if (!target) return;
     const mine = ++generation;
+    const key = currentKey();
     loading.value = true;
     try {
       const found = await searchLinks(target, { txt, filters: toValue(filters), limit });
       if (mine !== generation) return;
-      data.value = (found ?? []).map(toLinkOption);
+      answer.value = { key, rows: (found ?? []).map(toLinkOption) };
       error.value = null;
     } catch (failure) {
       if (mine === generation) error.value = failure;
@@ -47,7 +50,7 @@ export function useLinkSearch(
   }
 
   return {
-    data: computed(() => data.value),
+    data: computed(() => (answer.value?.key === currentKey() ? answer.value.rows : null)),
     loading: computed(() => loading.value),
     error: computed(() => error.value),
     search,
