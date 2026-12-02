@@ -1798,7 +1798,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		field = meta.get_field("first_name")
 		self.assertEqual(field.label, "First Name")
 		self.assertEqual(field.fieldtype, "Data")
-		self.assertEqual(field.reqd, 1)
+		self.assertEqual(field.reqd, 0)
 
 	def test_created_doctype_uses_hash_naming(self):
 		frappe.clear_messages()
@@ -2049,22 +2049,65 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			(first_name.label, first_name.reqd, first_name.description), ("Given Name", 1, "As on your ID")
 		)
 
-	def test_removed_field_stays_mandatory_while_another_web_form_uses_it(self):
-		for used in (False, True):
-			with self.subTest(used=used):
-				web_form = self.new_web_form(
-					f"Test Web Form Remove Field {cint(used)}",
-					fields=[named_field("First Name"), named_field("Phone", reqd=1)],
-				)
-				if used:
-					self.new_web_form(
-						"Test Web Form Other User",
-						fields=[named_field("Phone")],
-						doc_type=web_form.doc_type,
-					)
-				web_form.web_form_fields.pop()
-				web_form.save()
-				self.assertEqual(self.get_docfield(web_form, "phone").reqd, cint(used))
+	def test_mandatory_is_kept_on_each_web_form(self):
+		web_form = self.new_web_form(
+			"Test Web Form Mandatory Per Form",
+			fields=[named_field("First Name"), named_field("Phone", reqd=1)],
+		)
+		self.assertEqual(self.get_docfield(web_form, "phone").reqd, 0)
+
+		other = self.new_web_form(
+			"Test Web Form Mandatory Other", fields=[named_field("Phone", reqd=1)], doc_type=web_form.doc_type
+		)
+		frappe.db.set_value("DocField", {"parent": web_form.doc_type, "fieldname": "phone"}, "reqd", 1)
+		frappe.clear_cache(doctype=web_form.doc_type)
+		web_form.web_form_fields.pop()
+		web_form.save()
+		self.assertEqual(self.get_docfield(web_form, "phone").reqd, 0)
+		with self.assertRaisesRegex(frappe.ValidationError, "Mandatory Information missing"):
+			other.validate_submission(frappe.new_doc(web_form.doc_type))
+
+	def test_optional_row_clears_mandatory_set_from_desk(self):
+		web_form = self.new_web_form("Test Web Form Optional Row")
+		self.add_desk_row(web_form.doc_type, named_field("Approver", reqd=1))
+
+		web_form.reload()
+		# brought in with Get Fields, then unticked before the save
+		web_form.append("web_form_fields", named_field("Approver"))
+		web_form.save()
+		self.assertEqual(self.get_docfield(web_form, "approver").reqd, 0)
+
+	def test_field_deleted_from_desk_comes_back_on_save(self):
+		web_form = self.new_web_form(
+			"Test Web Form Desk Deleted Field", fields=[named_field("First Name"), named_field("Phone")]
+		)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields = [df for df in doctype.fields if df.fieldname != "phone"]
+		doctype.save()
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "Following fields are missing"):
+			web_form.validate_submission(frappe.new_doc(web_form.doc_type))
+
+		web_form.introduction_text = "Saved again"
+		web_form.save()
+		self.assertTrue(self.get_docfield(web_form, "phone"))
+		web_form.validate_submission(frappe.new_doc(web_form.doc_type))
+
+	def test_new_field_named_like_a_field_kept_on_the_doctype(self):
+		web_form = self.new_web_form(
+			"Test Web Form Kept Field Name", fields=[named_field("First Name"), named_field("Phone")]
+		)
+		web_form.web_form_fields.pop()
+		web_form.save()
+
+		frappe.clear_messages()
+		web_form.append("web_form_fields", make_field("Phone"))
+		web_form.save()
+
+		self.assertEqual(web_form.web_form_fields[-1].fieldname, "phone_2")
+		messages = [m.get("message") for m in frappe.get_message_log()]
+		self.assertTrue(any("Get Fields" in m for m in messages))
 
 	def test_sync_fields_to_doctype_leaves_custom_fields_alone(self):
 		web_form = self.new_web_form("Test Web Form Custom Field")
@@ -2524,6 +2567,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 	def test_deleted_created_doctype_can_be_recreated(self):
 		web_form = self.new_web_form("Test Web Form Recreate Deleted DocType")
 		doctype_name = web_form.doc_type
+		record = frappe.get_doc({"doctype": doctype_name, "first_name": "Ada"}).insert()
 		frappe.delete_doc("DocType", doctype_name, force=True)
 		frappe.db.commit()  # nosemgrep
 
@@ -2534,6 +2578,7 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.recreate_doctype()
 		self.assertEqual(frappe.db.get_value("Web Form", web_form.name, "doc_type"), doctype_name)
 		self.assertTrue(frappe.get_meta(doctype_name).has_field("first_name"))
+		self.assertEqual(frappe.db.get_value(doctype_name, record.name, "first_name"), "Ada")
 
 		web_form.reload()
 		run_onload(web_form)

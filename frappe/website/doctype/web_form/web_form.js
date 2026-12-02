@@ -941,7 +941,7 @@ function show_created_doctype_deleted(frm) {
 		`<p>${
 			can_recreate
 				? __(
-						"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Old records cannot be restored.",
+						"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Recreating brings back its old records.",
 						[doctype]
 				  )
 				: __("DocType {0} was deleted. Ask a System Manager to recreate it.", [doctype])

@@ -42,7 +42,8 @@ if TYPE_CHECKING:
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Page Break")
 DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
 BREAK_FIELDNAME_PREFIX = "web_form_break_"
-SYNCED_PROPERTIES = ("label", "fieldtype", "options", "reqd", "default", "description")
+# reqd is not synced: each Web Form enforces its own mandatory rows on submission
+SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
 
 
 class WebForm(WebsiteGenerator):
@@ -180,7 +181,7 @@ class WebForm(WebsiteGenerator):
 
 	@frappe.whitelist()
 	def recreate_doctype(self):
-		"""Records of the deleted DocType are not restored."""
+		"""Deleting a DocType keeps its table, so the old records come back."""
 		self.check_permission("write")
 		frappe.has_permission("DocType", "create", throw=True)
 		if self.created_doctype_deleted():
@@ -260,7 +261,7 @@ class WebForm(WebsiteGenerator):
 		existing = set()
 		if self.created_new_doctype and not self.created_doctype_deleted():
 			existing = {df.fieldname for df in frappe.get_meta(self.doc_type).fields}
-		unnamed = []
+		unnamed, named = [], set()
 		for d in self.web_form_fields:
 			if d.fieldtype in LAYOUT_FIELDTYPES:
 				continue
@@ -268,12 +269,14 @@ class WebForm(WebsiteGenerator):
 			valid = d.fieldname and (d.fieldname in existing or d.fieldname == scrub_fieldname(d.fieldname))
 			if valid and d.fieldname not in taken:
 				taken.add(d.fieldname)
+				named.add(d.fieldname)
 			else:
 				unnamed.append(d)
 
 		# a new field must not take over a field added from Desk
 		taken |= existing
 		max_length = frappe.db.MAX_COLUMN_LENGTH - 1
+		kept_on_doctype = []
 		for d in unnamed:
 			base = scrub_fieldname(d.fieldname or d.label) or scrub_fieldname(d.fieldtype)
 			fieldname, suffix = base, 1
@@ -283,6 +286,16 @@ class WebForm(WebsiteGenerator):
 
 			d.fieldname = fieldname
 			taken.add(fieldname)
+			if base in existing - named:
+				kept_on_doctype.append(base)
+
+		if kept_on_doctype:
+			frappe.msgprint(
+				_(
+					"DocType {0} already has {1}, so the new fields got other names. To use those fields and their data, add them with Get Fields instead."
+				).format(frappe.bold(self.doc_type), ", ".join(map(frappe.bold, kept_on_doctype))),
+				title=_("Fields Already on the DocType"),
+			)
 
 	def validate_created_doctype_unchanged(self):
 		if not self.created_new_doctype or not self.has_value_changed("doc_type"):
@@ -307,7 +320,7 @@ class WebForm(WebsiteGenerator):
 			if d.name in saved and d.fieldname != saved[d.name]:
 				frappe.throw(
 					_(
-						"Fieldname {0} of field {1} cannot be changed. Remove the field and add a new one."
+						"Fieldname {0} of field {1} cannot be changed. A new field gets a new fieldname, and this one stays on the DocType with its data."
 					).format(frappe.bold(saved[d.name]), frappe.bold(d.label or d.fieldname)),
 					title=_("Fieldname Cannot Be Changed"),
 				)
@@ -338,21 +351,21 @@ class WebForm(WebsiteGenerator):
 		return saved, rows, changes
 
 	def sync_fields_to_doctype(self):
-		"""Copies only what this save changed, so edits made from Desk stay. A field removed from
-		the form stays on the DocType."""
+		"""Copies only what this save changed, so edits made from Desk stay, except the order:
+		a layout change applies the form's order. A field removed from the form stays on the
+		DocType, and a form field deleted from Desk is added back."""
 		if not self.created_new_doctype or self.created_doctype_deleted():
 			return
 
 		saved, rows, changes = self.get_docfield_changes()
-		layout_changed = list(saved) != list(rows)
-		if not layout_changed and not any(changes.values()):
-			return
-
+		optional = self.get_fieldnames_made_optional(saved.keys() - rows.keys())
 		target_doctype = frappe.get_doc("DocType", self.doc_type)
 		before = [field_signature(df) for df in target_doctype.fields]
 		fields = target_doctype.fields
 
-		if layout_changed:
+		missing = rows.keys() - {df.fieldname for df in fields}
+		restore = any(rows[fieldname]["fieldtype"] not in DOCTYPE_BREAK_FIELDTYPES for fieldname in missing)
+		if list(saved) != list(rows) or restore:
 			own, desk = self.split_docfields(fields, list(rows.values()))
 			fields = []
 			for fieldname, row in rows.items():
@@ -362,10 +375,9 @@ class WebForm(WebsiteGenerator):
 				fields.append(docfield)
 			fields += desk.pop(None, [])
 
-		unused = self.get_unused_fieldnames(saved.keys() - rows.keys())
 		for df in fields:
 			df.update(changes.get(df.fieldname, {}))
-			if df.fieldname in unused:
+			if df.fieldname in optional:
 				df.reqd = 0
 
 		if [field_signature(df) for df in fields] == before:
@@ -385,16 +397,14 @@ class WebForm(WebsiteGenerator):
 			df.idx = idx
 		target_doctype.save()
 
-	def get_unused_fieldnames(self, removed):
-		"""Removed fields that no other Web Form on the DocType uses."""
-		if not removed:
-			return set()
-
-		other_forms = frappe.get_all(
-			"Web Form", filters={"doc_type": self.doc_type, "name": ("!=", self.name)}, pluck="name"
-		)
-		used = frappe.get_all("Web Form Field", filters={"parent": ("in", other_forms)}, pluck="fieldname")
-		return removed - set(used)
+	def get_fieldnames_made_optional(self, removed):
+		"""Fields this save removed or made optional. The DocType never gets a mandatory field
+		from the form, so a form field is not blocked by another form's rule."""
+		was_reqd = {d.fieldname: d.reqd for d in self.get_doc_before_save().web_form_fields}
+		made_optional = {
+			d.fieldname for d in self.web_form_fields if not d.reqd and was_reqd.get(d.fieldname, 1)
+		}
+		return removed | made_optional
 
 	def split_docfields(self, docfields, rows):
 		"""Form rows by fieldname, and Desk rows by the form row they precede (None: the last ones)."""
@@ -1088,11 +1098,29 @@ def get_context(context):
 		browser is the only thing enforcing them, which anyone can walk past by posting
 		straight to `accept` -- guests included, since the endpoint allows them.
 		"""
+		if self.created_new_doctype:
+			self.validate_fields_on_doctype(doc.meta)
+
 		if not self.allow_incomplete:
 			self.validate_mandatory(doc, uploaded_fields)
 
 		self.validate_data_field_options(doc)
 		self.validate_user_permitted_links(doc)
+
+	def validate_fields_on_doctype(self, meta):
+		"""A field deleted from Desk comes back on the next Web Form save. Until then, its
+		answers would be dropped without an error."""
+		from frappe.model import display_fieldtypes
+
+		missing = [
+			d.label or d.fieldname
+			for d in self.web_form_fields
+			if d.fieldname
+			and d.fieldtype not in (*display_fieldtypes, *LAYOUT_FIELDTYPES)
+			and not meta.has_field(d.fieldname)
+		]
+		if missing:
+			frappe.throw(_("Following fields are missing:") + "<br>" + "<br>".join(missing))
 
 	def validate_user_permitted_links(self, doc):
 		meta = frappe.get_meta(self.doc_type)
@@ -1316,7 +1344,7 @@ def scrub_fieldname(text):
 
 
 def field_signature(df):
-	return tuple(df.get(key) or None for key in ("fieldname", *SYNCED_PROPERTIES))
+	return tuple(df.get(key) or None for key in ("fieldname", "reqd", *SYNCED_PROPERTIES))
 
 
 def get_break_positions(fields, form_rows):
