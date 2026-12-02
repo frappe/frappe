@@ -75,6 +75,14 @@ def is_trusted_flow(rule) -> bool:
 	)
 
 
+def author_can_read(rule, doc) -> bool:
+	"""A trusted flow acts on any record. An untrusted one runs as its author, so a record the
+	author cannot read would only ever fail."""
+	return is_trusted_flow(rule) or frappe.has_permission(
+		doc.doctype, "read", doc=doc, user=untrusted_author(rule)
+	)
+
+
 def untrusted_author(rule) -> str:
 	"""The user an untrusted flow acts as: whichever of its editors is not a System Manager."""
 	for user in (rule.get("modified_by"), rule.get("owner")) if rule else ():
