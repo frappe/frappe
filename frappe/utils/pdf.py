@@ -7,7 +7,7 @@ import mimetypes
 import os
 import subprocess
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pdfkit
 import pdfkit.api
@@ -379,7 +379,7 @@ def _get_base64_image(src):
 	"""Return base64 version of image if user has permission to view it"""
 	try:
 		parsed_url = urlparse(src)
-		path = parsed_url.path
+		path = unquote(parsed_url.path)
 		query = parse_qs(parsed_url.query)
 		mime_type = mimetypes.guess_type(path)[0]
 		if mime_type is None or not mime_type.startswith("image/"):
