@@ -1,12 +1,8 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-<<<<<<< HEAD
-=======
 import shutil
-from base64 import b64encode
 from pathlib import Path
->>>>>>> 7a91d82 (test: well-known app files)
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 from urllib.parse import parse_qs, urljoin, urlparse
