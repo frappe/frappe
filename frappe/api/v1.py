@@ -47,6 +47,10 @@ def handle_rpc_call(method: str):
 def create_doc(doctype: str):
 	data = get_request_form_data()
 	data.pop("doctype", None)
+	if frappe.is_table(doctype):
+		return frappe.client.insert_child_doc(
+			{**data, "doctype": doctype}
+		).copy_with_fieldlevel_read_permissions()
 	return frappe.new_doc(doctype, **data).insert().copy_with_fieldlevel_read_permissions()
 
 

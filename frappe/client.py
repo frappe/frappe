@@ -552,6 +552,34 @@ def insert_doc(doc) -> "Document":
 	return frappe.get_doc(doc).insert()
 
 
+def insert_child_doc(doc: dict) -> "Document":
+	"""Insert a child row through its parent and return the row.
+
+	The parent is saved, so its write permission, docstatus and validation apply."""
+	doc = frappe._dict(doc)
+	if not (doc.parenttype and doc.parent and doc.parentfield):
+		frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
+
+	parent = frappe.get_doc(doc.parenttype, doc.parent)
+	table_field = parent.meta.get_field(doc.parentfield)
+	if (
+		not table_field
+		or table_field.fieldtype not in frappe.model.table_fields
+		or table_field.options != doc.doctype
+	):
+		frappe.throw(
+			_("{0} is not a valid parentfield for {1}").format(
+				frappe.bold(doc.parentfield), frappe.bold(doc.doctype)
+			)
+		)
+
+	# always a new row: a sent name would update an existing row in place
+	doc.pop("name", None)
+	row = parent.append(doc.parentfield, doc)
+	parent.save()
+	return row
+
+
 def delete_doc(doctype, name):
 	"""Deletes document
 	if doctype is a child table, then deletes the child record using the parent doc

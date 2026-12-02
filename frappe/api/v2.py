@@ -361,6 +361,10 @@ def create_doc(doctype: str):
 	data = frappe.form_dict
 	data.pop("doctype", None)
 
+	if frappe.is_table(doctype):
+		doc = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		return doc.copy_with_fieldlevel_read_permissions().as_dict()
+
 	doc = frappe.new_doc(doctype, **data)
 
 	if (name := data.get("name")) and isinstance(name, str | int):

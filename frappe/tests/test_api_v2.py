@@ -358,6 +358,116 @@ class TestApiV2UpdatePermissions(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 403)
 
 
+class TestApiChildRowInsert(FrappeAPITestCase):
+	"""A child row created over REST is saved through its parent."""
+
+	paths = ("/api/resource", "/api/v2/document")
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		email = "api.childinsert@example.com"
+		if not (user := get_user_by_email(email)):
+			user = (
+				frappe.get_doc(
+					doctype="User",
+					email=email,
+					first_name="API Child Insert",
+					roles=[{"role": "Desk User"}],
+					send_welcome_email=0,
+				)
+				.insert()
+				.name
+			)
+		self.user = user
+		keys = generate_keys(self.user)
+		self.authorization = f"token {keys['api_key']}:{keys['api_secret']}"
+		self.child = (
+			new_doctype(
+				fields=[{"fieldname": "item", "fieldtype": "Data", "label": "Item"}],
+				istable=1,
+				permissions=[],
+			)
+			.insert()
+			.name
+		)
+		self.doctype = (
+			new_doctype(
+				fields=[{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": self.child}],
+				is_submittable=1,
+				permissions=[{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0}],
+			)
+			.insert()
+			.name
+		)
+		self.name = frappe.get_doc(doctype=self.doctype, rows=[{"item": "first"}]).insert().name
+		frappe.db.commit()  # nosemgrep
+
+	def tearDown(self):
+		try:
+			frappe.set_user("Administrator")
+			frappe.db.rollback()
+			frappe.delete_doc("DocType", self.doctype, force=True)
+			frappe.delete_doc("DocType", self.child, force=True)
+			frappe.delete_doc_if_exists("User", self.user)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDown()
+
+	def insert_row(self, path, parent, **values):
+		response = make_request(
+			get_test_client(use_cookies=False).post,
+			args=(f"{path}/{self.child}",),
+			kwargs={
+				"json": {"parenttype": self.doctype, "parent": parent, "parentfield": "rows", **values},
+				"headers": {"Authorization": self.authorization},
+			},
+			site=frappe.local.site,
+		)
+		# read what the request committed
+		frappe.db.rollback()
+		return response
+
+	def items(self, parent):
+		return frappe.get_all(self.child, {"parent": parent}, pluck="item", order_by="idx")
+
+	def test_insert_saves_parent(self):
+		for path in self.paths:
+			with self.subTest(path=path):
+				response = self.insert_row(path, self.name, item=path)
+				self.assertEqual(response.status_code, 200)
+				self.assertEqual(self.items(self.name)[-1], path)
+		self.assertEqual(frappe.db.get_value(self.doctype, self.name, "modified_by"), self.user)
+		self.assertEqual(
+			frappe.get_all(self.child, {"parent": self.name}, pluck="idx", order_by="idx"), [1, 2, 3]
+		)
+
+	def test_insert_needs_write_on_parent(self):
+		update_permission_property(self.doctype, "Desk User", 0, "write", 0)
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				self.assertEqual(self.insert_row(path, self.name, item="x").status_code, 403)
+		self.assertEqual(self.items(self.name), ["first"])
+
+	def test_insert_into_submitted_parent_fails(self):
+		frappe.get_doc(self.doctype, self.name).submit()
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				self.assertNotEqual(self.insert_row(path, self.name, item="x").status_code, 200)
+		self.assertEqual(self.items(self.name), ["first"])
+
+	def test_insert_does_not_move_existing_row(self):
+		other = frappe.get_doc(doctype=self.doctype, rows=[{"item": "other"}]).insert().name
+		row = frappe.db.get_value(self.child, {"parent": other})
+		frappe.db.commit()  # nosemgrep
+		for path in self.paths:
+			with self.subTest(path=path):
+				self.insert_row(path, self.name, name=row, item="moved")
+		self.assertEqual(frappe.db.get_value(self.child, row, ["parent", "item"]), (other, "other"))
+
+
 class TestApiV2CreateFieldLevelRead(FrappeAPITestCase):
 	version = "v2"
 
