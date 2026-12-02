@@ -46,7 +46,7 @@ import type { FieldMeta, FieldRecord } from "./types";
 const props = defineProps<{ field: FieldMeta; value: unknown; record?: FieldRecord }>();
 
 const buttonClass =
-	"!size-5 shrink-0 !p-0 text-ink-gray-5 hover:text-ink-gray-7 disabled:!text-ink-gray-3 [&>span]:!size-3.5";
+	"!size-5 shrink-0 !p-0 disabled:!text-ink-gray-8 [&>span]:!size-3.5";
 
 const host = inject(FieldActionsKey, null);
 
