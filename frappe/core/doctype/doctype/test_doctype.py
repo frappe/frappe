@@ -18,6 +18,10 @@ from frappe.core.doctype.doctype.doctype import (
 	validate_links_table_fieldnames,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+<<<<<<< HEAD
+=======
+from frappe.database.schema import DBTable, get_definition
+>>>>>>> caad8b1 (test: precision without length keeps the default decimal scale)
 from frappe.desk.form.load import getdoc
 from frappe.tests.utils import FrappeTestCase
 
@@ -738,6 +742,10 @@ class TestDocType(FrappeTestCase):
 		).insert(ignore_if_duplicate=True)
 		decimal_field_type = frappe.db.get_column_type(doctype.name, "decimal_field")
 		self.assertIn("(30,3)", decimal_field_type.lower())
+
+	def test_decimal_precision_without_length_keeps_default_scale(self):
+		for precision in (0, "0", 2):
+			self.assertEqual(get_definition("Currency", precision=precision), get_definition("Currency"))
 
 	def test_decimal_field_precision_exceeds_length(self):
 		doctype = new_doctype(
