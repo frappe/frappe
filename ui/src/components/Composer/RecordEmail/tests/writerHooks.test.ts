@@ -22,6 +22,7 @@ vi.mock("../../../../composables/useDoctypeMeta", async () => {
 
 import EmailComposerHost from "../EmailComposerHost.vue";
 import { clearEmailDraft, closeEmail, openEmailAway, saveEmailDraft } from "../emailStore";
+import { resetEmailTemplates } from "../emailTemplates";
 
 const DOC = { doctype: "Lead", name: "L-1", lead_name: "Ada Lovelace" };
 const TEMPLATES = [{ name: "Follow up", subject: "Hi", response: "<p>Hi</p>" }];
@@ -30,6 +31,7 @@ let app: App | undefined;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetEmailTemplates();
   call.mockImplementation(async (method: string) => {
     if (method === "frappe.client.get") return DOC;
     if (method === "frappe.client.get_list") return TEMPLATES;
@@ -150,5 +152,43 @@ describe("telemetry", () => {
       ["email_template_applied", { doctype: "Lead" }],
       ["emoji_inserted_in_email", { emoji: "🎉" }],
     ]);
+  });
+});
+
+describe("createTemplate", () => {
+  async function openPicker() {
+    await openWith({ to: ["ada@example.com"] });
+    find("[data-email-templates]")!.click();
+    await settle();
+  }
+
+  it("shows no Create without the hook", async () => {
+    await mount();
+    await openPicker();
+    expect(find("[data-email-template]")).not.toBeNull();
+    expect(find("[data-email-template-create]")).toBeNull();
+  });
+
+  it("closes the picker and hands the hook the doctype", async () => {
+    const createTemplate = vi.fn();
+    await mount({ createTemplate });
+    await openPicker();
+    find("[data-email-template-create]")!.click();
+    await settle();
+    expect(createTemplate).toHaveBeenCalledWith("Lead");
+    expect(find("[data-email-template]")).toBeNull();
+  });
+
+  it("offers Create on an empty list too", async () => {
+    call.mockImplementation(async (method: string) =>
+      method === "frappe.client.get" ? DOC : []
+    );
+    await mount({ createTemplate: vi.fn() });
+    await openPicker();
+    expect(document.body.textContent).toContain("No Templates Found");
+    const creates = [
+      ...document.querySelectorAll("[data-email-template-create]"),
+    ].map((button) => button.textContent?.trim());
+    expect(creates).toEqual(["Create", "Create New"]);
   });
 });

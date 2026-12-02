@@ -235,7 +235,9 @@
 	<EmailTemplatePicker
 		v-model:open="pickingTemplate"
 		:templates="templates"
+		:creatable="Boolean(hooks.createTemplate)"
 		@apply="applyTemplate"
+		@create="createTemplate"
 	/>
 </template>
 
@@ -413,6 +415,11 @@ async function applyTemplate(template: string) {
 	} catch {
 		toast.error(__("Could not apply the template {0}", [template]));
 	}
+}
+
+function createTemplate() {
+	pickingTemplate.value = false;
+	hooks.createTemplate?.(props.doctype);
 }
 
 async function onFilePicked(event: Event) {

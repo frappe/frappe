@@ -43,6 +43,8 @@ export interface EmailComposerHostOptions {
   user?: () => EmailWriterUser;
   /** The To, Cc and Bcc lookup; without it, Frappe's contact list. */
   searchRecipients?: RecipientSearch;
+  /** With it, the template picker has Create, which closes the picker and calls it with the doctype. */
+  createTemplate?: (doctype: string) => void;
   /**
    * The given addresses that opted out of the record's emails. The writer names them under the
    * body and holds Send until they are removed. A failed read lets the email go.
