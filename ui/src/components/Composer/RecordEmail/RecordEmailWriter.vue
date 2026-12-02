@@ -20,7 +20,7 @@
 						<Button
 							variant="ghost"
 							iconRight="lucide-chevron-down"
-							class="min-w-0"
+							class="-ml-2 min-w-0"
 							:aria-label="__('From: {0}', [from])"
 							data-email-from
 						>
@@ -76,7 +76,7 @@
 					<input
 						v-model="subject"
 						:aria-label="__('Subject')"
-						class="h-8 flex-1 border-none bg-transparent py-0 pl-1.5 pr-2 text-base text-ink-gray-9 focus:border-none focus:!shadow-none focus-visible:!ring-0"
+						class="h-8 flex-1 border-none bg-transparent px-0 py-0 text-base text-ink-gray-9 focus:border-none focus:!shadow-none focus-visible:!ring-0"
 						data-email-subject
 					/>
 				</div>
@@ -233,7 +233,7 @@ defineSlots<{
 
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
-const labelClass = "w-16 shrink-0 text-base leading-8 text-ink-gray-5";
+const labelClass = "shrink-0 text-base leading-8 text-ink-gray-5";
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘⏎" : "Ctrl+⏎";
 const extensions = [
 	RichTextKit.configure({ heading: { levels: [2, 3, 4, 5, 6] }, iframe: false }),
