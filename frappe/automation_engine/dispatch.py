@@ -4,6 +4,7 @@
 import frappe
 from frappe.automation_engine import settings
 from frappe.automation_engine.actions.base import (
+	author_can_read,
 	evaluate_condition,
 	field_readable,
 	is_trusted_flow,
@@ -84,6 +85,8 @@ def matches_rule(rule, doc) -> bool:
 	"""Whether `doc` satisfies the rule's trigger field, filters and condition."""
 	try:
 		if rule.trigger_type == "Field Value Changed" and not _field_changed(rule, doc):
+			return False
+		if not author_can_read(rule, doc):
 			return False
 		if not (rule.filters or rule.condition):
 			return True

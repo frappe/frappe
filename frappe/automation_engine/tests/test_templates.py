@@ -20,7 +20,7 @@ from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
 from frappe.automation_engine.relationships import get_relationship_targets
 from frappe.automation_engine.runner import _execution_user, _skip_detail, _target_permission
-from frappe.automation_engine.scheduler import _condition_filtered
+from frappe.automation_engine.scheduler import _condition_filtered, _matching_names
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 
@@ -286,11 +286,33 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 
 	def test_flow_filter_on_assignment_still_matches(self):
 		self.todo._assign = '["someone@example.com"]'
+		self.share_todo()
 		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
 		rule.filters = '[["_assign", "like", "%someone@example.com%"]]'
 		self.assertTrue(matches_rule(rule, self.todo))
 		rule.filters = '[["_assign", "like", "%nobody@example.com%"]]'
 		self.assertFalse(matches_rule(rule, self.todo))
+
+	def share_todo(self):
+		frappe.share.add("ToDo", self.todo.name, self.author, flags={"ignore_share_permission": True})
+
+	def test_flow_skips_a_record_its_author_cannot_read(self):
+		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
+		self.assertFalse(matches_rule(rule, self.todo))
+		self.share_todo()
+		self.assertTrue(matches_rule(rule, self.todo))
+		rule.update(owner="Administrator", modified_by="Administrator")
+		self.assertTrue(matches_rule(rule, make_todo()))
+
+	def test_scheduled_flow_selects_only_records_its_author_can_read(self):
+		hidden = make_todo(description="scheduled")
+		self.todo.db_set("description", "scheduled")
+		self.share_todo()
+		rule = frappe._dict(name="AUTO-TEST", owner=self.author, modified_by=self.author)
+		rule.update(document_type="ToDo", filters='[["description", "=", "scheduled"]]')
+		self.assertEqual(_matching_names(rule), [self.todo.name])
+		rule.update(owner="Administrator", modified_by="Administrator")
+		self.assertCountEqual(_matching_names(rule), [self.todo.name, hidden.name])
 
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
