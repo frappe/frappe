@@ -76,10 +76,11 @@ const signature = ref<string | null>(hooks.signature ? null : "");
 const ready = computed(() => record.ready.value && signature.value !== null);
 // A draft set from outside the writer, as a failed send does, draws in a fresh editor.
 const revision = computed(() => emailDraftRevision(props.doctype, props.name));
-const subject = computed(() =>
-	hooks.subject && record.doc.value
-		? hooks.subject(props.doctype, record.doc.value)
-		: record.defaultSubject()
+// A hook that returns "" leaves the subject to the record's own default.
+const subject = computed(
+	() =>
+		(record.doc.value && hooks.subject?.(props.doctype, record.doc.value)) ||
+		record.defaultSubject()
 );
 const writerProps = computed(() => ({
 	doctype: props.doctype,

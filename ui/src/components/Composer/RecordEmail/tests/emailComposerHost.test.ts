@@ -181,6 +181,13 @@ describe("EmailComposerHost", () => {
     expect(subjectInput()?.value).toBe("Deal: Analytical");
   });
 
+  it("falls back to the record's title when the hook returns an empty subject", async () => {
+    await mount({ subject: () => "" });
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    expect(subjectInput()?.value).toBe("Ada Lovelace");
+  });
+
   it("starts the subject with the record's title without a hook", async () => {
     await mount();
     openEmailAway("Lead", "L-1", "ada@example.com");
