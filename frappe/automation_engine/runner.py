@@ -55,6 +55,8 @@ def execute_automation(queue_name: str):
 	rule = frappe.get_cached_doc("Automation Flow", row.automation)
 	doc = _load_target(row)
 	run, steps, snapshot = _run_state(rule, row, doc)
+	if row.resume_run:
+		rule = rule_as_started(rule, run)
 
 	if doc is None and row.ref_doctype and row.ref_name:
 		return _finalize(run, rule, row, "Skipped", steps, error="Target document not found")
@@ -85,6 +87,13 @@ def _execute_plan(rule, row, run, doc, steps, snapshot, event):
 	finally:
 		frappe.flags.automation_depth = previous_depth
 		frappe.flags.in_automation_run = previous_run
+
+
+def rule_as_started(rule, run):
+	"""A run that started untrusted resumes untrusted, even if a System Manager saved the flow
+	while it waited: the steps it resumes are the ones its untrusted author saved."""
+	author = (frappe.parse_json(run.run_state) if run.run_state else {}).get("untrusted_author")
+	return frappe._dict(rule.as_dict(), owner=author, modified_by=author) if author else rule
 
 
 def _run_state(rule, row, doc):
@@ -172,6 +181,7 @@ def _context(row, run, rule, doc, event=None) -> dict:
 		"queue_row": row,
 		"run": run,
 		"rule": rule,
+		"untrusted_author": None if is_trusted_flow(rule) else untrusted_author(rule),
 		"trigger_doc": doc,
 		"steps": state.get("step_outputs") or {},
 		"records": state.get("records") or resolve_relationships(doc, frappe.parse_json(run.relationships)),
@@ -567,6 +577,7 @@ def _run_values(status, steps, error_summary, context=None) -> dict:
 				"step_outputs": context["steps"],
 				"records": context["records"],
 				"branches": context["branches"],
+				"untrusted_author": context.get("untrusted_author"),
 			}
 		)
 	if status != "Waiting":

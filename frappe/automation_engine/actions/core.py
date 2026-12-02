@@ -483,6 +483,9 @@ class RunScript(AutomationAction):
 		)
 
 	def check_permission(self, params, doctype, user=None):
+		if not params.get("server_script"):
+			# an untrusted flow refuses to run a written script, whoever saved it
+			raise AutomationParamError(_("Only a System Manager's flow can run a written script"))
 		if not has_role_permission("Server Script", "read", user):
 			raise AutomationParamError(_("You do not have read permission on Server Script"))
 		if not self.permitted(doctype, user):

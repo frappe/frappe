@@ -19,7 +19,13 @@ from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
 from frappe.automation_engine.relationships import get_relationship_targets
-from frappe.automation_engine.runner import _execution_user, _skip_detail, _target_permission
+from frappe.automation_engine.runner import (
+	_execution_user,
+	_run_values,
+	_skip_detail,
+	_target_permission,
+	rule_as_started,
+)
 from frappe.automation_engine.scheduler import _condition_filtered, _matching_names
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
@@ -313,6 +319,22 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		self.assertEqual(_matching_names(rule), [self.todo.name])
 		rule.update(owner="Administrator", modified_by="Administrator")
 		self.assertCountEqual(_matching_names(rule), [self.todo.name, hidden.name])
+
+	def test_resumed_run_keeps_the_trust_it_started_with(self):
+		context = {"steps": {}, "records": {}, "branches": {}, "untrusted_author": self.author}
+		run = frappe._dict(run_state=_run_values("Waiting", [], None, context)["run_state"])
+		frappe.db.set_value(
+			"Automation Flow", self.flow.name, "modified_by", "Administrator", update_modified=False
+		)
+		frappe.db.set_value(
+			"Automation Flow", self.flow.name, "owner", "Administrator", update_modified=False
+		)
+		saved_by_admin = frappe.get_doc("Automation Flow", self.flow.name)
+		self.assertTrue(is_trusted_flow(saved_by_admin))
+		resumed = rule_as_started(saved_by_admin, run)
+		self.assertFalse(is_trusted_flow(resumed))
+		self.assertEqual(_execution_user(resumed, frappe._dict(), None), self.author)
+		self.assertIs(rule_as_started(saved_by_admin, frappe._dict(run_state=None)), saved_by_admin)
 
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
