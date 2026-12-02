@@ -10,21 +10,22 @@ export interface EmailTemplateOption {
 
 const LIMIT = 50;
 
-const lists = new Map<string, Promise<EmailTemplateOption[]>>();
+const lists = new Map<string, EmailTemplateOption[]>();
 
-/** Templates made for the doctype, or for none; read once a session, again after a failure. */
-export function listEmailTemplates(
+/** The doctype's templates as last read this session, to show while a fresh read runs. */
+export function cachedEmailTemplates(
+  doctype: string
+): EmailTemplateOption[] | undefined {
+  return lists.get(doctype);
+}
+
+/** Reads the templates made for the doctype, or for none, and keeps them for the next open. */
+export async function listEmailTemplates(
   doctype: string
 ): Promise<EmailTemplateOption[]> {
-  if (!lists.has(doctype))
-    lists.set(
-      doctype,
-      fetchTemplates(doctype).catch((error) => {
-        lists.delete(doctype);
-        throw error;
-      })
-    );
-  return lists.get(doctype)!;
+  const list = await fetchTemplates(doctype);
+  lists.set(doctype, list);
+  return list;
 }
 
 /** Forgets the session's lists; for tests. */

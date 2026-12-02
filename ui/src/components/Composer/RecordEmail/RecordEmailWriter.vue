@@ -244,6 +244,7 @@ import { postEmail, type EmailSchedule } from "./emailPost";
 import { chooseSender, searchRecipients, type SenderChoice } from "./emailSenders";
 import { closeEmail } from "./emailStore";
 import {
+	cachedEmailTemplates,
 	listEmailTemplates,
 	renderEmailTemplate,
 	type EmailTemplateOption,
@@ -348,7 +349,9 @@ function insert(text: string) {
 	editor.value?.editor?.chain().focus().insertContent(text).run();
 }
 
+// The last list shows at once; each open reads it again, so a new template shows up.
 async function openTemplates() {
+	templates.value = cachedEmailTemplates(props.doctype) ?? [];
 	pickingTemplate.value = true;
 	try {
 		templates.value = await listEmailTemplates(props.doctype);
