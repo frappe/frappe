@@ -255,8 +255,8 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		except Exception as e:
 			frappe.throw(_("Error in {0}.get_list: {1}").format(doctype, str(e) or type(e).__name__))
 
-	if distinct:
-		# a distinct row can stand for several documents
+	if distinct and not getattr(query, "_selects_own_name", False):
+		# a distinct row without the name can stand for several documents
 		extras.comment_count = False
 	elif extras.comment_count and not group_by and frappe.db.has_column(doctype, "_comments"):
 		# selected after the permission check: `_comments` itself is never sent
@@ -280,20 +280,14 @@ class ListExtras:
 
 	def send(self, rows: list) -> list:
 		if self.comment_count:
-			self.add_comment_count(rows)
+			from frappe.model.qb_query import add_comment_count
+
+			add_comment_count(rows)
 		if self.user_info:
 			self.send_user_info(rows)
 		if self.link_titles and self.fields and rows:
 			self.send_link_titles(rows)
 		return rows
-
-	def add_comment_count(self, rows: list) -> None:
-		for row in rows:
-			try:
-				comments = json.loads(row.pop("_comments", None) or "[]")
-			except (json.JSONDecodeError, TypeError):
-				comments = []
-			row["_comment_count"] = len(comments) if isinstance(comments, list) else 0
 
 	def send_user_info(self, rows: list) -> None:
 		from frappe.utils import add_user_info
@@ -309,11 +303,16 @@ class ListExtras:
 	def send_link_titles(self, rows: list) -> None:
 		from frappe.desk.reportview import send_compressed_link_titles
 
+		# reportview does not know the child table form {"<table field>": [...]}
+		fields = [f for f in self.fields if not (isinstance(f, dict) and self.is_child_table_field(f))]
 		keys = list(rows[0])
 		send_compressed_link_titles(
-			frappe._dict(doctype=self.doctype, fields=self.fields),
+			frappe._dict(doctype=self.doctype, fields=fields),
 			{"keys": keys, "values": [[row.get(key) for key in keys] for row in rows]},
 		)
+
+	def is_child_table_field(self, field: dict) -> bool:
+		return any(isinstance(value, list) for value in field.values())
 
 
 def paginate(data: list, limit: int) -> list:

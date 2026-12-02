@@ -535,7 +535,6 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			frappe.db.delete("Comment", {"reference_doctype": "ToDo", "reference_name": ("in", self.todos)})
 			for name in self.todos:
 				frappe.delete_doc_if_exists("ToDo", name)
 			frappe.delete_doc_if_exists("Note", self.note)
@@ -617,6 +616,21 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		self.assertNotIn("_link_titles", self.list("ToDo", **query).json)
 		titles = self.list("ToDo", **query, with_link_titles=1).json["_link_titles"]
 		self.assertEqual(titles, {f"User::{self.user}": "API List Args"})
+
+	def test_with_link_titles_and_child_table_fields(self):
+		query = {"fields": ["name", {"seen_by": ["user"]}], "filters": {"name": self.note}}
+		without_titles = self.list("Note", **query).json["data"]
+		self.assertEqual(self.list("Note", **query, with_link_titles=1).json["data"], without_titles)
+
+	def test_with_comment_count_and_distinct(self):
+		response = self.list(
+			"ToDo",
+			fields=["name"],
+			filters={"description": self.description},
+			distinct=1,
+			with_comment_count=1,
+		)
+		self.assertEqual([row["_comment_count"] for row in response.json["data"]], [0, 0, 0])
 
 
 class TestMethodAPIV2(FrappeAPITestCase):
