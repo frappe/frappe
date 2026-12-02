@@ -1,6 +1,7 @@
 import logging
 import time
 from datetime import timedelta
+from unittest import TestResult
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -18,6 +19,19 @@ class TestTestUtils(IntegrationTestCase):
 		currency.save()
 
 		self.assertDocumentEqual(currency.as_dict(), currency)
+
+	def test_rollback_runs_when_teardown_skips_super(self):
+		description = f"rollback {frappe.generate_hash()}"
+
+		class SkipsSuperTearDown(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=description).insert()
+
+			def tearDown(self):
+				pass
+
+		self.assertTrue(SkipsSuperTearDown().run(TestResult()).wasSuccessful())
+		self.assertFalse(frappe.db.exists("ToDo", {"description": description}))
 
 	def test_thread_locals(self):
 		frappe.flags.temp_flag_to_be_discarded = True

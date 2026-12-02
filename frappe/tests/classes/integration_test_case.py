@@ -28,6 +28,9 @@ class IntegrationTestCase(UnitTestCase):
 
 	Note: If you override `setUpClass`, make sure to call `super().setUpClass()`
 	to maintain the functionality of this base class.
+
+	Each test's uncommitted writes are rolled back after its cleanups run, so
+	fixtures created in `setUpClass` must be committed to outlive the first test.
 	"""
 
 	TEST_SITE = "test_site"
@@ -86,6 +89,13 @@ class IntegrationTestCase(UnitTestCase):
 	def tearDown(self) -> None:
 		# Add any per-test teardown code here
 		super().tearDown()
+
+	def doCleanups(self) -> bool:
+		try:
+			return super().doCleanups()
+		finally:
+			_rollback_db()
+			frappe.local.request_cache.clear()
 
 	@contextmanager
 	def primary_connection(self) -> AbstractContextManager[None]:
