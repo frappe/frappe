@@ -28,11 +28,13 @@
 			class="group/composer pointer-events-auto bg-surface-elevation-2"
 			:class="{
 				hidden: minimized,
-				'min-h-0 shadow-md [&_[data-email-body]]:max-h-[35vh]': dock,
+				'min-h-0 shadow-md': dock,
+				'[&_[data-email-body]]:max-h-[35vh]': dock && !editorHeight,
 			}"
 			data-email-window
 		>
 			<template #header>
+				<EmailDockGrip v-if="dock" :height="editorHeight" @resize="resizeEditor" />
 				<EmailWindowHeader
 					:doctype="doctype"
 					:name="name"
@@ -72,6 +74,8 @@ import { usePhone } from "../../../composables/usePhone";
 import { sessionUser } from "../../../utils/session";
 import { emailDock, emailDraftRevision, emailWriterState } from "./emailStore";
 import { useEmailRecord } from "./emailRecord";
+import { useDockedEditorHeight } from "./dockedEditorHeight";
+import EmailDockGrip from "./EmailDockGrip.vue";
 import EmailPill from "./EmailPill.vue";
 import EmailWindowHeader from "./EmailWindowHeader.vue";
 import { EmailComposerHostKey } from "./hostOptions";
@@ -89,6 +93,7 @@ const dock = computed(() =>
 );
 const windowMode = computed(() => (dock.value ? "docked" : "floating"));
 const mode = ref<"floating" | "minimized" | "docked">(windowMode.value);
+const { height: editorHeight, resize: resizeEditor } = useDockedEditorHeight(user);
 const record = useEmailRecord(props.doctype, props.name);
 const signature = ref<string | null>(hooks.signature ? null : "");
 const ready = computed(() => record.ready.value && signature.value !== null);
@@ -106,6 +111,7 @@ const writerProps = computed(() => ({
 	doc: record.doc.value!,
 	subject: subject.value,
 	signature: signature.value ?? "",
+	bodyHeight: dock.value && editorHeight.value ? editorHeight.value : undefined,
 }));
 
 if (hooks.signature)

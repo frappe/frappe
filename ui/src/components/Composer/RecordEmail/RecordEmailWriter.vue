@@ -93,7 +93,9 @@
 				</div>
 			</div>
 			<EditorContent
-				class="prose-sm mx-4 min-h-28 max-w-none flex-1 overflow-y-auto border-t border-outline-gray-2 py-3"
+				class="prose-sm mx-4 min-h-28 max-w-none overflow-y-auto border-t border-outline-gray-2 py-3"
+				:class="bodyHeight ? 'flex-none' : 'flex-1'"
+				:style="bodyHeight ? { height: `${bodyHeight}px` } : undefined"
 				data-email-body
 			/>
 			<details v-if="quoted" class="mx-4 mb-2">
@@ -285,6 +287,8 @@ const props = defineProps<{
 	subject: string;
 	/** What a new email's body starts as. */
 	signature?: string;
+	/** The body's height in pixels, as the docked writer's grip sets it; without it, the body fills the writer. */
+	bodyHeight?: number;
 }>();
 
 defineSlots<{

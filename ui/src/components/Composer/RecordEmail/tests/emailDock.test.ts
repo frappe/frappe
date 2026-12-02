@@ -214,6 +214,85 @@ describe("RecordEmailDock", () => {
   });
 });
 
+describe("the docked writer's grip", () => {
+  const body = () => find("[data-email-body]")!;
+  const grip = () => find("[data-email-resize]")!;
+  const pointer = (type: string, clientY: number) =>
+    grip().dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
+
+  afterEach(() => localStorage.clear());
+
+  it("shows only while docked, with a label for assistive tech", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    expect(grip().getAttribute("aria-label")).toBe("Resize editor");
+    expect(body().style.height).toBe("");
+
+    find("[data-email-pop-out]")!.click();
+    await settle();
+    expect(find("[data-email-resize]")).toBeNull();
+  });
+
+  it("makes the body taller dragged up and shorter dragged down, within 112px and 60% of the window", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    pointer("pointerdown", 500);
+    pointer("pointermove", 300);
+    await settle();
+    expect(body().style.height).toBe("200px");
+
+    pointer("pointermove", 700);
+    await settle();
+    expect(body().style.height).toBe("112px");
+
+    pointer("pointermove", -2000);
+    pointer("pointerup", -2000);
+    await settle();
+    expect(body().style.height).toBe(
+      `${Math.round(window.innerHeight * 0.6)}px`
+    );
+  });
+
+  it("steps the height with the up and down arrows", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    pointer("pointerdown", 500);
+    pointer("pointermove", 300);
+    pointer("pointerup", 300);
+    await settle();
+    grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+    await settle();
+    expect(body().style.height).toBe("216px");
+    grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    await settle();
+    grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    await settle();
+    expect(body().style.height).toBe("184px");
+  });
+
+  it("keeps the height for the next open, and leaves a floating writer alone", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await settle();
+    pointer("pointerdown", 500);
+    pointer("pointermove", 260);
+    pointer("pointerup", 260);
+    await settle();
+    closeEmail();
+    await settle();
+
+    openEmail("Lead", "L-1");
+    await settle();
+    expect(body().style.height).toBe("240px");
+    find("[data-email-pop-out]")!.click();
+    await settle();
+    expect(body().style.height).toBe("");
+  });
+});
+
 describe("hasEmailDraft", () => {
   it("is true only while the record holds an unsent email with a body of its own", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
