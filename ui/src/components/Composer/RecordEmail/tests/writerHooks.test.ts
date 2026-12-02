@@ -93,7 +93,7 @@ describe("unsubscribed", () => {
       "gone@example.com",
     ]);
     expect(find("[data-email-unsubscribed]")?.textContent).toContain(
-      "gone@example.com unsubscribed from emails for this record"
+      "gone@example.com unsubscribed from emails for this record, so this address won't receive this email."
     );
     expect(find("[data-email-send]")).toHaveProperty("disabled", true);
   });
@@ -133,10 +133,56 @@ describe("unsubscribed", () => {
     expect(find("[data-email-send]")).toHaveProperty("disabled", false);
   });
 
-  it("holds Send while the read is on its way", async () => {
+  it("holds Send while the read is on its way, for up to 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await mount({ unsubscribed: () => new Promise(() => {}) });
     await openWith({ to: ["ada@example.com"] });
     expect(find("[data-email-send]")).toHaveProperty("disabled", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    vi.useRealTimers();
+    expect(find("[data-email-send]")).toHaveProperty("disabled", false);
+  });
+
+  it("lets the email go when the hook answers with no list", async () => {
+    await mount({ unsubscribed: () => undefined });
+    await openWith({ to: ["ada@example.com"] });
+    expect(find("[data-email-unsubscribed]")).toBeNull();
+    expect(find("[data-email-send]")).toHaveProperty("disabled", false);
+  });
+
+  it("names several in a list, and shows a Cc row whatever the address's case", async () => {
+    await mount({
+      unsubscribed: () => ["GONE@example.com", "left@example.com"],
+    });
+    await openWith({
+      to: ["ada@example.com", "left@example.com"],
+      cc: ["gone@example.com"],
+    });
+    expect(find("[data-email-unsubscribed]")?.textContent?.trim()).toBe(
+      "GONE@example.com and left@example.com unsubscribed from emails for this record, so these addresses won't receive this email."
+    );
+    const labels = [
+      ...document.querySelectorAll("[data-email-writer] span.leading-8"),
+    ].map((span) => span.textContent?.trim());
+    expect(labels).toContain("Cc");
+  });
+
+  it("ignores an answer for recipients that changed since", async () => {
+    const answers: ((emails: string[]) => void)[] = [];
+    await mount({
+      unsubscribed: () =>
+        new Promise<string[]>((resolve) => answers.push(resolve)),
+    });
+    await openWith({ to: ["ada@example.com", "gone@example.com"] });
+    find('[aria-label="Remove recipient"]')!.click();
+    await settle();
+    expect(answers).toHaveLength(2);
+    answers[1]([]);
+    answers[0](["gone@example.com"]);
+    await settle();
+    expect(find("[data-email-unsubscribed]")).toBeNull();
+    expect(find("[data-email-send]")).toHaveProperty("disabled", false);
   });
 });
 

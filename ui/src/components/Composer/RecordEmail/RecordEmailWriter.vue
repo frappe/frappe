@@ -122,12 +122,7 @@
 						class="lucide-info size-4 shrink-0 text-ink-amber-5"
 						aria-hidden="true"
 					/>
-					{{
-						__(
-							"{0} unsubscribed from emails for this record, so they won't receive this email.",
-							[unsubscribed.join(", ")]
-						)
-					}}
+					{{ unsubscribedNote }}
 				</div>
 				<div v-if="attachments.length" class="flex flex-wrap gap-2 px-4">
 					<Button
@@ -369,9 +364,23 @@ const canSend = computed(
 
 defineExpose({ uploading });
 
+const unsubscribedNote = computed(() => {
+	const emails = new Intl.ListFormat(undefined).format(unsubscribed.value);
+	return unsubscribed.value.length === 1
+		? __(
+				"{0} unsubscribed from emails for this record, so this address won't receive this email.",
+				[emails]
+		  )
+		: __(
+				"{0} unsubscribed from emails for this record, so these addresses won't receive this email.",
+				[emails]
+		  );
+});
+
 // An opted-out address in a hidden Cc or Bcc row shows, so it can be removed.
 watch(unsubscribed, (emails) => {
-	const has = (list: typeof cc.value) => list.some((one) => emails.includes(one.email));
+	const gone = new Set(emails.map((email) => email.toLowerCase()));
+	const has = (list: typeof cc.value) => list.some((one) => gone.has(one.email.toLowerCase()));
 	if (has(cc.value)) showCc.value = true;
 	if (has(bcc.value)) showBcc.value = true;
 });

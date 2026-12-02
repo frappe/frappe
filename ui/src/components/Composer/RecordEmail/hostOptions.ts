@@ -47,7 +47,8 @@ export interface EmailComposerHostOptions {
   createTemplate?: (doctype: string) => void;
   /**
    * The given addresses that opted out of the record's emails. The writer names them under the
-   * body and holds Send until they are removed. A failed read lets the email go.
+   * body and holds Send until they are removed. A failed read, an answer that is not a list, or
+   * no answer in 10 seconds lets the email go.
    */
   unsubscribed?: (
     doctype: string,

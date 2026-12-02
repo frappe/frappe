@@ -1,9 +1,11 @@
 import { ref, watch } from "vue";
 import type { EmailComposerHostOptions } from "./hostOptions";
 
+const TIMEOUT = 10_000;
+
 /**
  * The recipients the host's `unsubscribed` hook says opted out of the record's emails, read again
- * as the recipients change. `checking` is true while a read is on its way.
+ * as the recipients change. `checking` is true while a read is on its way, up to 10 seconds.
  */
 export function useUnsubscribed(
   doctype: string,
@@ -25,10 +27,7 @@ export function useUnsubscribed(
         return;
       }
       checking.value = true;
-      // The server drops unsubscribed recipients itself, so a failed read lets the email go.
-      const found = await Promise.resolve()
-        .then(() => hook(doctype, name, emails))
-        .catch(() => []);
+      const found = await readInTime(() => hook(doctype, name, emails));
       if (stale) return;
       unsubscribed.value = found;
       checking.value = false;
@@ -37,4 +36,21 @@ export function useUnsubscribed(
   );
 
   return { unsubscribed, checking };
+}
+
+// The server drops unsubscribed recipients itself, so a failed, late or malformed answer lets the
+// email go.
+function readInTime(
+  read: () => Promise<string[]> | string[]
+): Promise<string[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(reject, TIMEOUT);
+  });
+  return Promise.race([Promise.resolve().then(read), late])
+    .then(
+      (answer) => (Array.isArray(answer) ? answer : []),
+      () => []
+    )
+    .finally(() => clearTimeout(timer));
 }
