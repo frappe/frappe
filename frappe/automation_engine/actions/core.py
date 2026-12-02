@@ -14,6 +14,7 @@ from frappe.automation_engine.actions.base import (
 	field_writable,
 	has_role_permission,
 	is_trusted_flow,
+	plain_values,
 	render_context,
 	render_value,
 )
@@ -109,6 +110,7 @@ class SetFieldValue(AutomationAction):
 
 class CreateDocument(AutomationAction):
 	action_type = "CreateDocument"
+	required_permission = None
 	label = "Create Document"
 	description = "Create a new document."
 	requires_document = False
@@ -296,11 +298,16 @@ class SendNotification(AutomationAction):
 	def _content(self, params, doc, context):
 		if params.get("email_template"):
 			template = frappe.get_doc("Email Template", params["email_template"])
+			values = render_context(doc, context)
+			rule = (context or {}).get("rule")
+			if not is_trusted_flow(rule):
+				# the template is trusted, but the flow's author picked what it is rendered with
+				values = plain_values(values, rule)
 			return (
 				# The template body is an Email Template, already an authored artefact.
-				frappe.render_template(template.subject, render_context(doc, context)),  # nosemgrep
+				frappe.render_template(template.subject, values),  # nosemgrep
 				frappe.render_template(  # nosemgrep
-					template.response or template.response_html or "", render_context(doc, context)
+					template.response or template.response_html or "", values
 				),
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
@@ -363,6 +370,7 @@ class AssignToUser(AutomationAction):
 
 class CallWebhook(AutomationAction):
 	action_type = "CallWebhook"
+	required_permission = None
 	label = "Call Webhook"
 	description = "Send an HTTP request to an external URL."
 	requires_document = False
