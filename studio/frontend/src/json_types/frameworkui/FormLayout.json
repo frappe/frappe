@@ -179,6 +179,9 @@
                                 "precision": {
                                   "type": "number"
                                 },
+                                "maxHeight": {
+                                  "type": "string"
+                                },
                                 "hideDays": {
                                   "type": "boolean"
                                 },
@@ -406,6 +409,9 @@
         "precision": {
           "type": "number"
         },
+        "maxHeight": {
+          "type": "string"
+        },
         "hideDays": {
           "type": "boolean"
         },
@@ -625,6 +631,9 @@
                             },
                             "precision": {
                               "type": "number"
+                            },
+                            "maxHeight": {
+                              "type": "string"
                             },
                             "hideDays": {
                               "type": "boolean"
