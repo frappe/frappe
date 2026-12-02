@@ -19,7 +19,8 @@ export function useEmailDraft(
   name: string,
   fresh: () => EmailDraft
 ) {
-  const stored = { ...fresh(), ...storedEmailDraft(doctype, name) };
+  const saved = storedEmailDraft(doctype, name);
+  const stored = { ...fresh(), ...saved };
   const from = ref(stored.from);
   const to = ref(asRecipients(stored.to));
   const cc = ref(asRecipients(stored.cc));
@@ -37,6 +38,7 @@ export function useEmailDraft(
   watch([from, to, cc, bcc, subject, content, attachments], save, {
     deep: true,
   });
+  if (saved?.attachments?.length) void dropDeletedFiles(saved.attachments);
 
   /** Uploads a file onto the record, privately, as the editor's inline media and the attach button do. */
   function upload(file: File, options?: UploadOptions) {
@@ -83,6 +85,23 @@ export function useEmailDraft(
       inReplyTo,
       quoted: quoted.value,
     };
+  }
+
+  // A File deleted since the draft was saved would fail the send. Unread, the attachments stay.
+  async function dropDeletedFiles(files: UploadedFile[]) {
+    const names = files.map((file) => file.name);
+    const found = await call<{ name: string }[]>("frappe.client.get_list", {
+      doctype: "File",
+      filters: { name: ["in", names] },
+      fields: ["name"],
+      limit_page_length: names.length,
+    }).catch(() => names.map((one) => ({ name: one })));
+    const kept = new Set(found.map((file) => file.name));
+    const deleted = names.filter((one) => !kept.has(one));
+    if (deleted.length)
+      attachments.value = attachments.value.filter(
+        (file) => !deleted.includes(file.name)
+      );
   }
 
   // An untouched writer keeps nothing, so the next open starts fresh.

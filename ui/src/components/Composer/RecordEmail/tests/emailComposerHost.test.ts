@@ -77,14 +77,18 @@ const TEMPLATES = [
 ];
 
 let app: App | undefined;
+/** The Files the server holds. */
+let files = [{ name: "FILE-1" }];
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetEmailTemplates();
   setConfig("systemTimezone", "UTC");
+  files = [{ name: "FILE-1" }];
   call.mockImplementation(async (method: string, args: Record<string, any>) => {
     if (method === "frappe.client.get") return DOCS[args.name];
-    if (method === "frappe.client.get_list") return TEMPLATES;
+    if (method === "frappe.client.get_list")
+      return args.doctype === "File" ? files : TEMPLATES;
     if (method.endsWith("get_email_template"))
       return {
         subject: `Hello ${args.doc.lead_name}`,
@@ -503,6 +507,44 @@ describe("EmailComposerHost", () => {
       await settle();
       expect(deleted()).toEqual([{ doctype: "File", name: "FILE-1" }]);
       expect(readEmailDraft("Lead", "L-1").attachments).toEqual([]);
+    });
+
+    it("leaves a saved draft when it was deleted, read in one request", async () => {
+      files = [{ name: "FILE-2" }];
+      const kept = { ...UPLOADED, name: "FILE-2", file_name: "notes.pdf" };
+      saveEmailDraft("Lead", "L-1", {
+        ...ATTACHED,
+        attachments: [...ATTACHED.attachments, kept],
+      });
+      await mount();
+      openEmailAway("Lead", "L-1", "ada@example.com");
+      await settle();
+      const reads = call.mock.calls.filter(
+        ([method, args]) =>
+          method === "frappe.client.get_list" && args.doctype === "File"
+      );
+      expect(reads).toHaveLength(1);
+      expect(reads[0][1].filters).toEqual({
+        name: ["in", ["FILE-1", "FILE-2"]],
+      });
+      expect(
+        [...document.querySelectorAll("[data-email-attachment]")].map((chip) =>
+          chip.textContent?.trim()
+        )
+      ).toEqual(["notes.pdf"]);
+      expect(
+        readEmailDraft("Lead", "L-1").attachments.map((file) => file.name)
+      ).toEqual(["FILE-2"]);
+    });
+
+    it("is not read for a draft without attachments", async () => {
+      saveEmailDraft("Lead", "L-1", { ...ATTACHED, attachments: [] });
+      await mount();
+      openEmailAway("Lead", "L-1", "ada@example.com");
+      await settle();
+      expect(call.mock.calls.some(([, args]) => args?.doctype === "File")).toBe(
+        false
+      );
     });
 
     it("stays on send, minimize and a switch to another record", async () => {
