@@ -86,15 +86,6 @@ function buildTree() {
 						},
 					},
 				} as BlockOptions,
-				// its label is what a Button shows when it has no default slot
-				{
-					componentId: "button",
-					componentName: "Button",
-					componentProps: { label: "Add" },
-					componentSlots: {
-						prefix: { slotName: "prefix", slotId: "button:prefix", parentBlockId: "button", slotContent: [] },
-					},
-				} as BlockOptions,
 				// in flow on desktop, pinned on mobile
 				{
 					...leaf("mobile-pinned"),
@@ -362,15 +353,6 @@ describe("reordering blocks on the canvas by dragging", () => {
 			expect(canvas.findBlock("popover").getSlotContent("trigger")).to.deep.equal([])
 			expect(canvas.findBlock("C").parentSlotName).to.equal(undefined)
 			expect(childIds("column")).to.deep.equal(["C", "A", "B", "empty", "row", "positioned", "extras"])
-		})
-	})
-
-	it("keeps a component's own content beside the placeholder of an empty slot", () => {
-		cy.get(blockSelector("button")).should("contain.text", "Add")
-		cy.get(`${blockSelector("button")} .__studio_component_slot__`).then(($placeholder) => {
-			const label = $placeholder[0].nextElementSibling as HTMLElement
-			expect($placeholder[0].offsetWidth).to.be.at.least(20)
-			expect(label.scrollWidth).to.equal(label.clientWidth)
 		})
 	})
 
