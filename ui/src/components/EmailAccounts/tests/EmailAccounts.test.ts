@@ -217,7 +217,10 @@ it("reports a new one-click mailbox as created, then drops the result from the U
   const onCreated = await landWith(
     "email_oauth=connected&email_oauth_mailbox=sales%40example.com",
   );
-  expect(onCreated).toHaveBeenCalledWith("GMail");
+  expect(onCreated).toHaveBeenCalledWith(
+    "GMail",
+    expect.objectContaining({ email_id: "sales@example.com" }),
+  );
   expect(toasted()).toEqual(["Connected sales@example.com"]);
   expect(window.location.pathname + window.location.search).toBe(
     "/helpdesk/tickets?status=Open",
@@ -242,7 +245,10 @@ it("reports a new one-click mailbox only once its account loads", async () => {
   button("Retry").click();
   await settle();
   expect(onCreated).toHaveBeenCalledOnce();
-  expect(onCreated).toHaveBeenCalledWith("GMail");
+  expect(onCreated).toHaveBeenCalledWith(
+    "GMail",
+    expect.objectContaining({ email_id: "sales@example.com" }),
+  );
 });
 
 const defaultsSet = () =>
@@ -312,4 +318,92 @@ it("opens Gmail's Connect dialog with the admin's steps from a blocked sign-in",
   await settle();
   expect(dialog()?.textContent).toContain("Your Google Workspace admin must allow Frappe first");
   expect(dialog()?.textContent).toContain("gid");
+});
+
+
+const labels = () =>
+  [...root.querySelectorAll("label")].map((l) => l.textContent?.trim());
+
+function fill(label: string, value: string) {
+  const input = [...root.querySelectorAll("input")].find((i) =>
+    i.labels?.[0]?.textContent?.includes(label),
+  )!;
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+}
+
+it("guided: opens on the tiles with how each one connects, and shows the new mailbox once created", async () => {
+  oneClick = { "Outlook.com": { label: "Outlook", client_id: null } };
+  const onCreated = vi.fn();
+  await mount({ guided: true, onCreated });
+  expect(button("Back:")).toBeUndefined();
+  expect(root.querySelector("li")).toBeNull();
+  expect(button("Outlook").textContent).toContain("Sign in with one click");
+  expect(button("Yahoo").textContent).toContain("App password");
+
+  button("Yahoo").click();
+  await settle();
+  expect(labels()).not.toContain("Account name");
+  expect(root.textContent).not.toContain("Receive email");
+  fill("Email address", "sales@example.com");
+  fill("App password", "secret");
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await settle();
+
+  const [, { doc }] = call.mock.calls.find(
+    ([method]) => method === "frappe.client.insert",
+  )!;
+  expect(doc.email_account_name).toBe("sales@example.com");
+  expect(doc.enable_incoming).toBe(1);
+  expect(doc.enable_outgoing).toBe(1);
+  expect(onCreated).toHaveBeenCalledWith(
+    "Yahoo Mail",
+    expect.objectContaining({ email_id: "sales@example.com" }),
+  );
+  expect(root.textContent).toContain("Connected");
+  expect(root.querySelector("form")).toBeNull();
+});
+
+it("guided: shows Gmail's steps in place of its dialog, and Back returns to the tiles", async () => {
+  oneClick = {
+    GMail: { label: "Gmail", client_id: "123.apps.googleusercontent.com" },
+  };
+  await mount({ guided: true });
+  button("Gmail").click();
+  await settle();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(button("Back:").textContent).toContain("Connect Gmail");
+  expect(labels()).toContain("Email address");
+
+  button("Back:").click();
+  await settle();
+  expect(button("Back:")).toBeUndefined();
+  expect(button("Gmail")).toBeDefined();
+});
+
+it("guided: shows a failed sign-in above the tiles", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/setup?email_oauth=cancelled&email_oauth_mailbox=sales%40example.com",
+  );
+  await mount({ guided: true });
+  expect(root.textContent).toContain("Couldn't connect sales@example.com");
+  expect(button("Gmail")).toBeDefined();
+});
+
+it("a work mailbox with SMTP AUTH off, with no other sender, says it can't send yet and links Microsoft's steps", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/setup?email_oauth=connected_smtp_disabled&email_oauth_mailbox=sales%40example.com&email_oauth_provider=microsoft",
+  );
+  await mount({ guided: true });
+  expect(root.textContent).toContain("Connected sales@example.com for receiving only");
+  expect(root.textContent).toContain(
+    "SMTP AUTH is turned off for this mailbox, so replies can't go out from it yet.",
+  );
+  expect(root.textContent).not.toContain("Replies go out from");
+  const link = root.querySelector<HTMLAnchorElement>("a[href*='learn.microsoft.com']");
+  expect(link?.textContent).toContain("How to turn it on");
 });
