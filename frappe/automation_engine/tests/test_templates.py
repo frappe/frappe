@@ -9,7 +9,12 @@ from frappe.automation_engine.actions.base import (
 	render_flow_template,
 	render_value,
 )
-from frappe.automation_engine.actions.core import RunScript, SendNotification, SetFieldValue
+from frappe.automation_engine.actions.core import (
+	CreateDocument,
+	RunScript,
+	SendNotification,
+	SetFieldValue,
+)
 from frappe.automation_engine.conditions import _render_filters
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.registry import clear_automation_cache, get_automations_for
@@ -96,6 +101,8 @@ class TestFlowTemplates(IntegrationTestCase):
 		self.assertEqual(_target_permission(SendNotification(), non_admin), "read")
 		self.assertEqual(_target_permission(SetFieldValue(), non_admin), "write")
 		self.assertEqual(_target_permission(SendNotification(), admin), "write")
+		self.assertEqual(_target_permission(RunScript(), non_admin), "write")
+		self.assertEqual(_target_permission(CreateDocument(), non_admin), "read")
 
 	def test_system_manager_flow_template_keeps_frappe_helpers(self):
 		context = self.flow_by(self.make_user(["System Manager"]))
@@ -259,6 +266,23 @@ class TestNonAdminFlowAtRunTime(IntegrationTestCase):
 		self.assertFalse(matches_rule(changed, target))
 		changed.update(owner="Administrator", modified_by="Administrator")
 		self.assertTrue(matches_rule(changed, target))
+
+	def test_email_template_sees_only_fields_the_author_can_read(self):
+		target = frappe.get_doc("User", self.author)
+		target.db_set("reset_password_key", "secret-key")
+		template = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": "Automation Hidden Field Template",
+				"subject": "{{ doc.name }}",
+				"response": "key={{ doc.reset_password_key }} {{ frappe.db.exists('User', doc.name) }}",
+			}
+		).insert()
+		params = {"email_template": template.name}
+		subject, message = SendNotification()._content(params, target.reload(), {"rule": self.flow})
+		self.assertEqual(subject, self.author)
+		self.assertNotIn("secret-key", message)
+		self.assertIn(self.author, message)
 
 	def test_scheduled_condition_hides_fields_the_author_cannot_read(self):
 		frappe.get_doc("User", self.author).db_set("reset_password_key", "secret-key")
