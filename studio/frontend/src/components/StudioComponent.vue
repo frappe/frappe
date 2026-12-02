@@ -64,11 +64,11 @@
 						:data-component-id="block.componentId"
 					/>
 				</SlotScopeProvider>
-				<!-- drop target for an empty slot: fill the slot's available space so the
-				     overlay spans it (w-full for width; grow/self-stretch fill flex slot areas) -->
+				<!-- drop target for an empty slot. It fills free space but has no fixed width, so it
+				     does not push out content beside it. -->
 				<div
 					v-else
-					:class="[slotClasses, 'min-h-5 w-full grow self-stretch']"
+					:class="[slotClasses, 'min-h-5 min-w-5 grow self-stretch']"
 					:data-slot-id="slot.slotId"
 					:data-slot-name="slotName"
 					:data-component-id="block.componentId"
