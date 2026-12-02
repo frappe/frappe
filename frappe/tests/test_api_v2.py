@@ -535,6 +535,7 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
+			frappe.db.delete("Comment", {"reference_doctype": "ToDo", "reference_name": ("in", self.todos)})
 			for name in self.todos:
 				frappe.delete_doc_if_exists("ToDo", name)
 			frappe.delete_doc_if_exists("Note", self.note)
@@ -581,6 +582,41 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		)
 		self.assertEqual(response.status_code, 200, response.json)
 		self.assertCountEqual(response.json["data"], [[name] for name in self.todos])
+
+	def test_with_comment_count(self):
+		for content in ("first", "second"):
+			frappe.get_doc(
+				doctype="Comment",
+				comment_type="Comment",
+				reference_doctype="ToDo",
+				reference_name=self.todos[0],
+				content=content,
+			).insert()
+		frappe.db.commit()  # nosemgrep
+		response = self.list(
+			"ToDo",
+			fields=["name", "_comments"],
+			filters={"description": self.description},
+			with_comment_count=1,
+		)
+		counts = {row["name"]: row["_comment_count"] for row in response.json["data"]}
+		self.assertEqual(counts, {self.todos[0]: 2, self.todos[1]: 0, self.todos[2]: 0})
+		self.assertFalse(any("_comments" in row for row in response.json["data"]))
+
+	def test_with_user_info(self):
+		frappe.db.set_value("ToDo", self.todos[0], "_assign", frappe.as_json([self.user]))
+		frappe.db.commit()  # nosemgrep
+		query = {"fields": ["name", "_assign"], "filters": {"description": self.description}}
+		self.assertNotIn("user_info", self.list("ToDo", **query).json)
+		user_info = self.list("ToDo", **query, with_user_info=1).json["user_info"]
+		self.assertEqual(list(user_info), [self.user])
+		self.assertEqual(user_info[self.user]["fullname"], "API List Args")
+
+	def test_with_link_titles(self):
+		query = {"fields": ["name", "allocated_to"], "filters": {"description": self.description}}
+		self.assertNotIn("_link_titles", self.list("ToDo", **query).json)
+		titles = self.list("ToDo", **query, with_link_titles=1).json["_link_titles"]
+		self.assertEqual(titles, {f"User::{self.user}": "API List Args"})
 
 
 class TestMethodAPIV2(FrappeAPITestCase):

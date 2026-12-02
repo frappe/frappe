@@ -139,10 +139,15 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		group_by: Group by field
 		distinct: Return unique rows only (default: False)
 		as_dict: Return results as dictionary (default: True)
+		with_comment_count: Add `_comment_count` to each row (default: False)
+		with_link_titles: Send the titles of Link values as `_link_titles` (default: False)
+		with_user_info: Send the name and image of users in `_assign` as `user_info` (default: False)
 
 	Response:
 		frappe.response["data"]: List of document records as dicts
 		frappe.response["has_next_page"]: Indicates if more pages are available
+		frappe.response["_link_titles"]: With `with_link_titles`, `{"<doctype>::<name>": title}`
+		frappe.response["user_info"]: With `with_user_info`, user details keyed by user
 
 	Controller Customization:
 		Doctype controllers can customize queries by implementing a static get_list(query) method
@@ -174,6 +179,13 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 	debug: bool = bool(args.get("debug", False))
 	distinct: bool = sbool(args.get("distinct", False))
 	as_dict: bool = sbool(args.get("as_dict", True))
+	extras = ListExtras(
+		doctype,
+		fields,
+		comment_count=as_dict and sbool(args.get("with_comment_count", False)),
+		link_titles=as_dict and sbool(args.get("with_link_titles", False)),
+		user_info=as_dict and sbool(args.get("with_user_info", False)),
+	)
 
 	if fields and not isinstance(fields, list):
 		raise FrappeValueError("'fields' must be a list")
@@ -205,7 +217,8 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 			distinct=distinct,
 			as_list=not as_dict,
 		)
-		return paginate(data, limit)
+		extras.comment_count = False
+		return extras.send(paginate(data, limit))
 
 	query = frappe.qb.get_query(
 		table=doctype,
@@ -242,8 +255,65 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		except Exception as e:
 			frappe.throw(_("Error in {0}.get_list: {1}").format(doctype, str(e) or type(e).__name__))
 
+	if distinct:
+		# a distinct row can stand for several documents
+		extras.comment_count = False
+	elif extras.comment_count and not group_by and frappe.db.has_column(doctype, "_comments"):
+		# selected after the permission check: `_comments` itself is never sent
+		query = query.select(frappe.qb.DocType(doctype)._comments)
+
 	data = query.run(as_dict=as_dict, debug=debug, as_list=not as_dict)
-	return paginate(data, limit)
+	return extras.send(paginate(data, limit))
+
+
+class ListExtras:
+	"""What desk list and report views need next to the rows, as `frappe.desk.reportview.get` sends it."""
+
+	def __init__(
+		self, doctype: str, fields: list | None, comment_count: bool, link_titles: bool, user_info: bool
+	):
+		self.doctype = doctype
+		self.fields = fields
+		self.comment_count = comment_count
+		self.link_titles = link_titles
+		self.user_info = user_info
+
+	def send(self, rows: list) -> list:
+		if self.comment_count:
+			self.add_comment_count(rows)
+		if self.user_info:
+			self.send_user_info(rows)
+		if self.link_titles and self.fields and rows:
+			self.send_link_titles(rows)
+		return rows
+
+	def add_comment_count(self, rows: list) -> None:
+		for row in rows:
+			try:
+				comments = json.loads(row.pop("_comments", None) or "[]")
+			except (json.JSONDecodeError, TypeError):
+				comments = []
+			row["_comment_count"] = len(comments) if isinstance(comments, list) else 0
+
+	def send_user_info(self, rows: list) -> None:
+		from frappe.utils import add_user_info
+
+		users = set()
+		for row in rows:
+			if assigned := row.get("_assign"):
+				users.update(json.loads(assigned))
+		user_info = {}
+		add_user_info(users, user_info)
+		frappe.response["user_info"] = user_info
+
+	def send_link_titles(self, rows: list) -> None:
+		from frappe.desk.reportview import send_compressed_link_titles
+
+		keys = list(rows[0])
+		send_compressed_link_titles(
+			frappe._dict(doctype=self.doctype, fields=self.fields),
+			{"keys": keys, "values": [[row.get(key) for key in keys] for row in rows]},
+		)
 
 
 def paginate(data: list, limit: int) -> list:
