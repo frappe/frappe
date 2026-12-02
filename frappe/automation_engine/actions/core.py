@@ -11,6 +11,7 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	field_writable,
 	has_role_permission,
 	is_trusted_flow,
 	render_context,
@@ -48,6 +49,13 @@ def _as_list(value) -> list:
 	return list(value)
 
 
+def _check_fields_writable(doctype, fields, user):
+	"""A save quietly restores a field above the user's permlevel, so the step would do nothing."""
+	for field in fields:
+		if doctype and field and not field_writable(doctype, field, user):
+			raise AutomationParamError(_("You cannot change the field {0}").format(field), fieldname="field")
+
+
 class SetFieldValue(AutomationAction):
 	action_type = "SetFieldValue"
 	label = "Set Field Value"
@@ -71,6 +79,10 @@ class SetFieldValue(AutomationAction):
 				raise AutomationParamError(
 					_("{0} has no field {1}").format(doctype, field), fieldname="field"
 				)
+
+	def check_permission(self, params, doctype, user=None):
+		super().check_permission(params, doctype, user)
+		_check_fields_writable(doctype, self._pairs(params), user)
 
 	def execute(self, doc, params, context):
 		_require_doc(doc, self.label)
@@ -118,9 +130,12 @@ class CreateDocument(AutomationAction):
 		if not frappe.db.exists("DocType", params.get("doctype")):
 			raise AutomationParamError(_("Unknown DocType"), fieldname="doctype")
 
-	def check_permission(self, params, doctype):
+	def permitted(self, doctype, user=None):
+		return True
+
+	def check_permission(self, params, doctype, user=None):
 		target = params.get("doctype")
-		if target and not has_role_permission(target, "create"):
+		if target and not has_role_permission(target, "create", user):
 			raise AutomationParamError(
 				_("You do not have create permission on {0}").format(_(target)), fieldname="doctype"
 			)
@@ -166,6 +181,10 @@ class IncrementFieldValue(AutomationAction):
 		df = frappe.get_meta(doctype).get_field(field)
 		if not df or df.fieldtype not in NUMERIC_FIELDTYPES:
 			raise AutomationParamError(_("Choose a numeric field"), fieldname="field")
+
+	def check_permission(self, params, doctype, user=None):
+		super().check_permission(params, doctype, user)
+		_check_fields_writable(doctype, [params.get("field")], user)
 
 	def execute(self, doc, params, context):
 		_require_doc(doc, self.label)
@@ -488,11 +507,11 @@ class RunScript(AutomationAction):
 		else:
 			self.validate_own_script(script)
 
-	def permitted(self, doctype):
-		return has_role_permission("Server Script", "read")
+	def permitted(self, doctype, user=None):
+		return has_role_permission("Server Script", "read", user)
 
-	def check_permission(self, params, doctype):
-		if not self.permitted(doctype):
+	def check_permission(self, params, doctype, user=None):
+		if not self.permitted(doctype, user):
 			raise AutomationParamError(_("You do not have read permission on Server Script"))
 
 	def validate_linked_script(self, name):

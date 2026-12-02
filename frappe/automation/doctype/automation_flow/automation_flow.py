@@ -100,16 +100,16 @@ class AutomationFlow(Document):
 	def validate_action_params(self, action, row, targets):
 		"""An action reports a bad param by raising, which reaches the user as a bare 500;
 		rethrowing it names the row and reads like every other save error."""
-		from frappe.automation_engine.actions.base import AutomationParamError, is_trusted_author
+		from frappe.automation_engine.actions.base import AutomationParamError
 
 		params = frappe.parse_json(row.params) if row.params else {}
 		try:
 			action.validate(params, targets.get(row.target))
 		except AutomationParamError as e:
 			frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)))
-		if not is_trusted_author():
+		if author := self.untrusted_author():
 			try:
-				action.check_permission(params, targets.get(row.target))
+				action.check_permission(params, targets.get(row.target), author)
 			except AutomationParamError as e:
 				frappe.throw(_("Row {0}: {1}").format(row.idx, str(e)), frappe.PermissionError)
 		targets.update(action.output_targets(params, row.output_alias))
@@ -135,18 +135,50 @@ class AutomationFlow(Document):
 			frappe.throw(_("Row {0}: Step Key must be unique").format(row.idx))
 		keys.add(row.step_key)
 
+	def untrusted_author(self) -> str | None:
+		"""Who the flow will run as once saved, when it will not be trusted: the saver, or
+		else the owner, whichever is not a System Manager."""
+		from frappe.automation_engine.actions.base import is_trusted_author
+
+		for user in (frappe.session.user, self.owner):
+			if user and not is_trusted_author(user):
+				return user
+
 	def validate_execution_identity(self):
 		from frappe.automation_engine.actions.base import is_trusted_author
 
-		if not is_trusted_author():
-			self.run_as = "Automation User"
-			self.automation_user = frappe.session.user
+		if author := self.untrusted_author():
+			before = self.get_doc_before_save()
+			if before and is_trusted_author(self.owner):
+				# only a System Manager changes how a System Manager's flow runs
+				self.run_as, self.automation_user = before.run_as, before.automation_user
+			else:
+				self.run_as, self.automation_user = "Automation User", author
+			self.validate_readable_fields(author)
 		self.run_as = self.run_as or "Automation User"
 		if self.run_as != "Automation User":
 			return
 		self.automation_user = self.automation_user or "Administrator"
 		if not frappe.db.get_value("User", self.automation_user, "enabled"):
 			frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
+
+	def validate_readable_fields(self, author):
+		"""An untrusted flow may only watch and filter on fields of its own document type that
+		its author can read; anything else would tell them about a value they cannot see."""
+		from frappe.automation_engine.actions.base import field_readable
+		from frappe.automation_engine.conditions import filter_rows
+		from frappe.model import default_fields, optional_fields
+
+		if not self.document_type:
+			return
+		meta = frappe.get_meta(self.document_type)
+		fields = [(self.document_type, name) for name in (self.trigger_field, self.date_field) if name]
+		for row in filter_rows(frappe.parse_json(self.filters)) if self.filters else []:
+			fields.append((row[0], row[1]) if len(row) >= 4 else (self.document_type, row[0]))
+		for doctype, fieldname in fields:
+			known = fieldname in ("name", *default_fields, *optional_fields) or meta.has_field(fieldname)
+			if doctype != self.document_type or not known or not field_readable(doctype, fieldname, author):
+				frappe.throw(_("You cannot use the field {0}").format(fieldname), frappe.PermissionError)
 
 	def validate_branch(self, row):
 		"""A step inside an If must name that If (by idx) and which arm it belongs to."""

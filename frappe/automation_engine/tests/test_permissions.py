@@ -35,6 +35,7 @@ class TestNonAdminAuthor(IntegrationTestCase):
 		for ptype in ("write", "create"):
 			update_permission_property("Automation Flow", AUTHOR_ROLE, 0, ptype, 1)
 		user = self.enterContext(test_user(roles=[AUTHOR_ROLE, "Inbox User"], generated_id=True))
+		self.author = user.name
 		frappe.set_user(user.name)
 
 	def tearDown(self):
@@ -103,6 +104,74 @@ class TestNonAdminAuthor(IntegrationTestCase):
 			frappe.delete_doc("Automation Action", step.name)
 		doc.actions[0].params = step.params
 		doc.save()
+
+	def user_flow(self, **fields):
+		doc = flow("User", "SendNotification", {"recipients": [frappe.session.user]})
+		doc.update(fields)
+		return doc
+
+	def test_trigger_and_date_fields_the_author_cannot_read_are_rejected(self):
+		for fields in (
+			{"trigger_type": "Field Value Changed", "trigger_field": "reset_password_key"},
+			{"trigger_type": "Date Based", "date_field": "last_reset_password_key_generated_on"},
+		):
+			with self.assertRaises(frappe.PermissionError):
+				self.user_flow(**fields).insert()
+
+	def test_filters_the_author_cannot_read_are_rejected(self):
+		for row in (
+			["reset_password_key", "=", "x"],
+			["Has Role", "role", "=", "System Manager"],
+			["role_profile_name.role_profile", "=", "x"],
+		):
+			with self.assertRaises(frappe.PermissionError):
+				self.user_flow(filters=json.dumps([["enabled", "=", 1], "or", [row]])).insert()
+		readable = flow("Email Account", "SendNotification", {"recipients": [frappe.session.user]})
+		readable.filters = json.dumps([["owner", "=", "Administrator"], ["email_id", "like", "%a%"]])
+		readable.insert()
+
+	def test_field_above_the_authors_write_level_cannot_be_set(self):
+		from frappe.automation_engine.actions.core import SetFieldValue
+
+		frappe.set_user("Administrator")
+		add_permission("User", AUTHOR_ROLE, 0)
+		self.addCleanup(reset_perms, "User")
+		update_permission_property("User", AUTHOR_ROLE, 0, "write", 1)
+		frappe.set_user(self.author)
+		SetFieldValue().check_permission({"field": "first_name", "value": "x"}, "User")
+		with self.assertRaises(frappe.ValidationError):
+			SetFieldValue().check_permission({"field": "reset_password_key", "value": "x"}, "User")
+
+	def test_step_with_no_document_needs_a_system_manager(self):
+		actions = [a["action_type"] for a in api.get_automation_capabilities("Email Account")["actions"]]
+		self.assertNotIn("CallWebhook", actions)
+		self.assertIn("CreateDocument", actions)
+		with self.assertRaises(frappe.PermissionError):
+			flow("Email Account", "CallWebhook", {"url": "https://example.com"}).insert()
+
+	def test_system_manager_saving_the_authors_flow_is_held_to_the_author(self):
+		doc = flow("Email Account", "SendNotification", {"recipients": [self.author]}).insert()
+		frappe.set_user("Administrator")
+		doc.reload()
+		doc.run_as = "Triggering User"
+		doc.save()
+		self.assertEqual((doc.run_as, doc.automation_user), ("Automation User", self.author))
+		doc.actions[0].action_type = "SetFieldValue"
+		doc.actions[0].params = json.dumps({"field": "email_id", "value": "x"})
+		with self.assertRaises(frappe.PermissionError):
+			doc.save()
+
+	def test_editing_a_system_managers_flow_keeps_its_run_as(self):
+		frappe.set_user("Administrator")
+		doc = flow("Email Account", "SendNotification", {"recipients": ["Administrator"]})
+		doc.run_as = "Triggering User"
+		doc.insert()
+		frappe.set_user(self.author)
+		doc.reload()
+		doc.title, doc.run_as, doc.automation_user = "Renamed", "Automation User", self.author
+		doc.save()
+		self.assertEqual(doc.title, "Renamed")
+		self.assertEqual((doc.run_as, doc.automation_user), ("Triggering User", "Administrator"))
 
 	def test_saving_a_create_step_for_a_doctype_the_author_cannot_create_fails(self):
 		with self.assertRaises(frappe.PermissionError):
