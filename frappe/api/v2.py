@@ -44,9 +44,6 @@ def get_bulk_operation_async_threshold(doctype: str | None = None) -> int:
 	return cint(value)
 
 
-BACKTICK_FIELD = re.compile(r"`tab([^`]+)`\.`([^`]+)`")
-
-
 class FrappeValueError(ValueError):
 	http_status_code = 417
 
@@ -316,8 +313,8 @@ class ListExtras:
 	def link_column(self, key: str) -> dict | None:
 		from frappe.model.meta import get_default_df
 
-		doctype = self.doctype_of_column.get(key, self.doctype)
-		df = frappe.get_meta(doctype).get_field(key) or get_default_df(key)
+		doctype, fieldname = self.source_of_key.get(key, (self.doctype, key))
+		df = frappe.get_meta(doctype).get_field(fieldname) or get_default_df(fieldname)
 		if df and df.fieldtype == "Link":
 			return {
 				"fieldname": key,
@@ -327,13 +324,20 @@ class ListExtras:
 			}
 
 	@cached_property
-	def doctype_of_column(self) -> dict[str, str]:
-		"""Doctype of each field requested as `tab<doctype>`.`<field>`: how report views ask for child table columns."""
-		doctypes = {}
+	def source_of_key(self) -> dict[str, tuple[str, str]]:
+		"""Doctype and fieldname behind each row key of a field requested with a table or an alias."""
+		from frappe.database.query import FIELD_PARSE_REGEX
+
+		sources = {}
 		for field in self.fields:
-			if isinstance(field, str) and (match := BACKTICK_FIELD.fullmatch(field.strip())):
-				doctypes.setdefault(match[2], match[1])
-		return doctypes
+			if not isinstance(field, str):
+				continue
+			source, *alias = re.split(r"\s+as\s+", field.strip(), maxsplit=1, flags=re.IGNORECASE)
+			if match := FIELD_PARSE_REGEX.fullmatch(source):
+				table, fieldname = match[2], match[4]
+				key = alias[0].strip("`\"'") if alias else fieldname
+				sources.setdefault(key, (table[3:] if table else self.doctype, fieldname))
+		return sources
 
 
 def paginate(data: list, limit: int) -> list:

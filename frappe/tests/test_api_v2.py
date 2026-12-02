@@ -623,6 +623,8 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 			["name", "allocated_to.full_name", "allocated_to"],
 			["name", "`tabToDo`.`allocated_to`"],
 			["name", "tabToDo.allocated_to"],
+			["name", "allocated_to as assignee"],
+			["name", "`tabToDo`.`allocated_to` AS 'ToDo:allocated_to'"],
 			["*"],
 			["name", "allocated_to", {"NOW": None}],
 		):
@@ -638,6 +640,19 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 		query = {"fields": ["name", {"seen_by": ["user"]}], "filters": {"name": self.note}}
 		without_titles = self.list("Note", **query).json["data"]
 		self.assertEqual(self.list("Note", **query, with_link_titles=1).json["data"], without_titles)
+
+	def test_with_link_titles_for_aliased_child_table_column(self):
+		response = self.get(
+			self.resource("Note"),
+			{
+				"sid": self.sid,
+				"fields": frappe.as_json(["name", "`tabNote Seen By`.`user` as 'Note Seen By:user'"]),
+				"filters": frappe.as_json({"name": self.note}),
+				"with_link_titles": 1,
+			},
+		)
+		self.assertEqual(response.json["data"], [{"name": self.note, "Note Seen By:user": self.user}])
+		self.assertEqual(response.json["_link_titles"], {f"User::{self.user}": "API List Args"})
 
 	def test_with_comment_count_and_distinct(self):
 		response = self.list(
