@@ -17,6 +17,9 @@ export { isEmptyValue } from "./emptyValue";
 export { useFieldDisplay } from "./useFieldDisplay";
 export type { FieldDisplay } from "./useFieldDisplay";
 export { CommitKey, LinkTitlesKey, NO_COMMIT } from "./types";
+// A host fills these to give Link fields marks, a Create row and record pages.
+export { CreateRecordKey, LinkMarksKey, RecordLinkKey } from "../Fields/types";
+export type { CreateRecord, LinkMarkSource, RecordLink } from "../Fields/types";
 export { newRowValues, layoutFields } from "./newRowValues";
 export { evaluateDependsOn } from "./dependsOn";
 export {

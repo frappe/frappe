@@ -44,3 +44,11 @@ export {
 
 // The box a side panel or form row draws its control in: hover and focus looks.
 export { default as FieldBox } from "./FieldBox.vue";
+
+// Pickers: a Link value's mark and record address, and the host's Create and record pages.
+export { default as LinkMark } from "./LinkMark.vue";
+export { useLinkMark } from "./useLinkMark";
+export { useRecordLink } from "./useRecordLink";
+export { default as SelectedChip } from "../TableMultiSelect/SelectedChip.vue";
+export type { CreateRecord, LinkMarkSource, RecordLink } from "./types";
+export { CreateRecordKey, LinkMarksKey, RecordLinkKey } from "./types";
