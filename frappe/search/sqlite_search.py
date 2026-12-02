@@ -908,6 +908,9 @@ class SQLiteSearch(ABC):
 		filter_params = []
 
 		if filters:
+			# Filter names are written into the SQL text, so only index columns may be used.
+			columns = {"doc_id", *self.schema["text_fields"], *self.schema["metadata_fields"]}
+
 			# Build filter conditions dynamically
 			for field, values in filters.items():
 				if not values and isinstance(values, list):
@@ -916,6 +919,11 @@ class SQLiteSearch(ABC):
 					continue
 
 				if not values:  # Skip empty filters
+					continue
+
+				if field not in columns:
+					# Match nothing rather than drop it: dropping a filter widens the results.
+					filter_conditions.append("1=0")
 					continue
 
 				# Check if this is a LIKE filter (list with 'LIKE' operator)

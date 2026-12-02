@@ -812,6 +812,40 @@ class TestSQLiteSearchAPI(IntegrationTestCase):
 		self.assertEqual(incomplete, 0, "every doctype should be marked complete")
 
 
+class FilterFieldSearch(TestSQLiteSearch):
+	INDEX_NAME = "test_filter_field_search.db"
+
+
+class TestSearchFilterFields(IntegrationTestCase):
+	def setUp(self):
+		self.search = FilterFieldSearch()
+		self.search.drop_index()
+		self.search._ensure_fts_table()
+		row = {"doctype": "Note", "content": "Deploy steps", "owner": "Administrator", "modified": 0}
+		self.search._index_documents(
+			[{**row, "name": "a", "title": "Deploy plan"}, {**row, "name": "b", "title": "Deploy notes"}]
+		)
+
+	def tearDown(self):
+		self.search.drop_index()
+
+	def names(self, filters):
+		return sorted(row["name"] for row in self.search.search("deploy", filters=filters)["results"])
+
+	def test_a_filter_on_an_index_column_applies(self):
+		self.assertEqual(self.names({"name": "a"}), ["a"])
+		self.assertEqual(self.names({"title": "Deploy notes"}), ["b"])
+
+	def test_a_filter_name_that_is_not_a_column_never_reaches_the_sql(self):
+		# Filter names are written into the SQL text; only their values are bound.
+		with patch.object(self.search, "sql", wraps=self.search.sql) as sql:
+			self.assertEqual(self.names({"not_a_column": "Note"}), [])
+		self.assertNotIn("not_a_column", " ".join(call.args[0] for call in sql.call_args_list))
+
+	def test_an_empty_filter_is_skipped_whatever_its_name(self):
+		self.assertEqual(self.names({"not_a_column": None}), ["a", "b"])
+
+
 class TestStripSurrogates(IntegrationTestCase):
 	"""Unit tests for the strip_surrogates helper.
 
