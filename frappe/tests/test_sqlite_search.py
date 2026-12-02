@@ -1080,6 +1080,60 @@ class TestRowMap(IntegrationTestCase):
 		self.assertEqual(self.rows(), [("Note:renamed", "Release plan")])
 
 
+class QueueBatchSearch(TestSQLiteSearch):
+	INDEX_NAME = "test_queue_batch_search.db"
+	INDEX_QUEUE_BATCH_SIZE = 2
+
+
+class TestIndexQueueBatch(IntegrationTestCase):
+	def setUp(self):
+		self.search = QueueBatchSearch()
+		self.search.drop_index()
+		self.search._ensure_fts_table()
+
+	def tearDown(self):
+		self.search.drop_index()
+
+	def run_queue(self):
+		with patch("frappe.search.sqlite_search.get_search_classes", return_value=[QueueBatchSearch]):
+			index_docs_in_queue()
+
+	def column(self, sql):
+		return [row[0] for row in self.search.sql(sql, read_only=True)]
+
+	def test_a_run_takes_the_index_batch_size_from_the_queue(self):
+		for name in ("a", "b", "c", "d", "e"):
+			self.search.add_to_queue(f"Note:missing-{name}")
+		self.run_queue()
+		self.assertEqual(len(self.column("SELECT doc_id FROM search_index_queue")), 3)
+
+	def test_a_document_queued_again_during_a_run_stays_queued(self):
+		# Saved again after the run read it: the run indexed the older version.
+		def saved_again(doc):
+			self.search.add_to_queue(f"User:{doc.name}")
+
+		self.search.add_to_queue("User:Administrator")
+		with patch.object(QueueBatchSearch, "prepare_document", side_effect=saved_again):
+			self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_index_queue"), ["User:Administrator"])
+
+	def test_a_queued_document_that_no_longer_indexes_loses_its_row(self):
+		# Say it now falls outside the index's filters: prepare_document returns None.
+		row = {"doctype": "User", "title": "Administrator", "content": "admin", "owner": "Administrator"}
+		self.search._index_documents([{**row, "name": "Administrator", "modified": 0}])
+		self.search.add_to_queue("User:Administrator")
+		with patch.object(QueueBatchSearch, "prepare_document", return_value=None):
+			self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_fts"), [])
+
+	def test_a_queued_document_deleted_without_its_hooks_loses_its_row(self):
+		row = {"doctype": "Note", "title": "Gone", "content": "gone", "owner": "Administrator"}
+		self.search._index_documents([{**row, "name": "missing-a", "modified": 0}])
+		self.search.add_to_queue("Note:missing-a")
+		self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_fts"), [])
+
+
 class TestStripSurrogates(IntegrationTestCase):
 	"""Unit tests for the strip_surrogates helper.
 

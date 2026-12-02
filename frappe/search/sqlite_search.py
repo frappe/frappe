@@ -135,6 +135,9 @@ class SQLiteSearch(ABC):
 	A second pass over everything indexed. Turn it off where search() is never called.
 	"""
 
+	INDEX_QUEUE_BATCH_SIZE = 30
+	"""Queued documents indexed per run of index_docs_in_queue, which runs every 5 minutes."""
+
 	@staticmethod
 	def scoring_function(func):
 		"""
@@ -1586,8 +1589,14 @@ class SQLiteSearch(ABC):
 
 	def add_to_queue(self, doc_id):
 		"""Add a doc_id to the indexing queue."""
-		# Using INSERT OR IGNORE to prevent duplicate entries in the queue
-		self.sql("INSERT OR IGNORE INTO search_index_queue (doc_id) VALUES (?)", (doc_id,), commit=True)
+		# One entry per doc_id, given a new rowid even when already queued: a run deletes only the
+		# rowids it read, so a document saved again mid-run stays queued for the next run.
+		self.sql(
+			"""INSERT OR REPLACE INTO search_index_queue (rowid, doc_id)
+			VALUES ((SELECT ifnull(max(rowid), 0) + 1 FROM search_index_queue), ?)""",
+			(doc_id,),
+			commit=True,
+		)
 
 	def remove_doc(self, doctype, docname):
 		"""Remove a single document from the index."""
@@ -2142,10 +2151,14 @@ def index_docs_in_queue():
 			continue
 
 		def process_queue(cursor):
-			rows = cursor.execute("SELECT doc_id FROM search_index_queue LIMIT 30").fetchall()
+			rows = cursor.execute(
+				"SELECT rowid, doc_id FROM search_index_queue LIMIT ?", (search.INDEX_QUEUE_BATCH_SIZE,)
+			).fetchall()
 			doc_ids = [row["doc_id"] for row in rows]
 			documents = []
 			failed_doc_ids = []
+			# Deleted, or no longer indexable (say, outside the index's filters): their rows go.
+			gone_doc_ids = []
 
 			for doc_id in doc_ids:
 				try:
@@ -2154,14 +2167,18 @@ def index_docs_in_queue():
 					document = search.prepare_document(doc)
 					if document:
 						documents.append(document)
+					else:
+						gone_doc_ids.append(doc_id)
 				except frappe.DoesNotExistError:
-					# Doc was deleted before the queue was processed — skip it
-					continue
+					gone_doc_ids.append(doc_id)
 				except Exception:
 					failed_doc_ids.append(doc_id)
 
 			if documents:
 				search._index_documents(documents)
+
+			if gone_doc_ids:
+				search._delete_rows(cursor, gone_doc_ids)
 
 			if failed_doc_ids:
 				frappe.log_error(
@@ -2170,9 +2187,12 @@ def index_docs_in_queue():
 				)
 
 			# Cleanup processed doc_ids from the queue
-			if doc_ids:
-				placeholders_for_delete = ",".join(["?" for _ in doc_ids])
-				delete_sql = f"DELETE FROM search_index_queue WHERE doc_id IN ({placeholders_for_delete})"
-				cursor.execute(delete_sql, doc_ids)
+			if rows:
+				# By rowid: an entry queued again during this run has a new one and stays. One bound
+				# value, so a large batch stays under SQLite's limit on bound variables.
+				cursor.execute(
+					"DELETE FROM search_index_queue WHERE rowid IN (SELECT value FROM json_each(?))",
+					(json.dumps([row["rowid"] for row in rows]),),
+				)
 
 		search._with_connection(process_queue)
