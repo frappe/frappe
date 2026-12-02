@@ -1,8 +1,9 @@
 // Every fieldtype a Frappe DocField can hold resolves through the registry; the ones with
 // no control of their own are listed, so a new fieldtype or a new control shows up here.
 import { describe, expect, it } from "vitest";
+import { defineComponent, effectScope } from "vue";
 import docfield from "../../../../../frappe/core/doctype/docfield/docfield.json";
-import { getFieldComponent } from "../fieldTypes";
+import { getFieldComponent, getFieldTypes, registerFieldType } from "../fieldTypes";
 import TextField from "../TextField.vue";
 
 const FIELDTYPES: string[] = docfield.fields
@@ -35,5 +36,19 @@ describe("the fieldtype registry", () => {
 
   it("resolves every fieldtype to a component", () => {
     for (const fieldtype of FIELDTYPES) expect(getFieldComponent(fieldtype)).toBeTruthy();
+  });
+
+  it("lists exactly the fieldtypes that do not fall back", () => {
+    const listed = new Set(getFieldTypes());
+    const fallbacks = new Set([...LAYOUT, ...FALLS_BACK_TO_TEXT]);
+    expect(FIELDTYPES.filter((fieldtype) => listed.has(fieldtype) === fallbacks.has(fieldtype))).toEqual([]);
+  });
+
+  it("lists an app's fieldtype while its scope lives, and drops it after", () => {
+    const scope = effectScope();
+    scope.run(() => registerFieldType("Signature", defineComponent({}), { global: false }));
+    expect(getFieldTypes()).toContain("Signature");
+    scope.stop();
+    expect(getFieldTypes()).not.toContain("Signature");
   });
 });

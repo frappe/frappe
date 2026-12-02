@@ -64,6 +64,11 @@ export function getFieldComponent(fieldtype: string): Component {
   return registry.get(fieldtype) ?? registry.get(FALLBACK)!;
 }
 
+/** The fieldtypes with a control of their own: built-in ones plus app and active scoped registrations. */
+export function getFieldTypes(): string[] {
+  return [...registry.keys()].filter((fieldtype) => fieldtype !== FALLBACK);
+}
+
 registerFieldType("Link", LinkField);
 registerFieldType("Select", SelectField);
 registerFieldType("Check", CheckField);
@@ -126,5 +131,7 @@ registerFieldType("Table MultiSelect", TableMultiSelectField);
 
 // buildLayoutFromMeta marks `Read Only` as `readOnly`, which TextField disables.
 registerFieldType("Read Only", TextField);
+
+registerFieldType("Data", TextField);
 
 registerFieldType(FALLBACK, TextField);

@@ -1,6 +1,6 @@
 export { default as FormLayout } from "./FormLayout.vue";
 export { useFieldTypes } from "./useFieldTypes";
-export { registerFieldType, getFieldComponent } from "../Fields/fieldTypes";
+export { registerFieldType, getFieldComponent, getFieldTypes } from "../Fields/fieldTypes";
 export type { RegisterFieldTypeOptions } from "../Fields/fieldTypes";
 export { gridColumnWidth } from "../Fields/gridColumnWidth";
 
