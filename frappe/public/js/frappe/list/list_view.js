@@ -1732,6 +1732,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				_value = _value * out_of_ratings;
 			}
 
+			const title_value = strip_html_required
+				? frappe.utils.escape_html(frappe.utils.html2text(cstr(value_display)))
+				: typeof value_display === "string"
+				? _value
+				: frappe.utils.escape_html(_value);
+
 			let masked_fields = frappe.get_meta(this.doctype).masked_fields || [];
 			let is_masked = masked_fields.includes(df.fieldname);
 
@@ -1747,11 +1753,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Select") {
 				html = _value
 					? frappe.ui.badge.html({
-							label: __(_value),
-							theme: frappe.utils.guess_colour(_value),
+							label: __(value_display),
+							theme: frappe.utils.guess_colour(value_display),
 							css_class: `${filterable} ellipsis`.trim(),
 							attrs: {
-								"data-filter": `${escaped_fieldname},=,${escaped_value}`,
+								"data-filter": `${fieldname},=,${cstr(value)}`,
 							},
 					  })
 					: "";
@@ -1766,7 +1772,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				</span>`;
 			} else if (df.fieldtype === "Percent") {
 				return `<div style="width: 100%;"
-					title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+					title="${__(label)}: ${title_value}">
 					${format()}
 				</div>`;
 			} else {
@@ -1777,7 +1783,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 
 			return `<span class="ellipsis"
-				title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+				title="${__(label)}: ${title_value}">
 				${html}
 			</span>`;
 		};
