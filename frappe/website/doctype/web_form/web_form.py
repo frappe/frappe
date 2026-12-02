@@ -363,6 +363,11 @@ class WebForm(WebsiteGenerator):
 
 		saved, rows, changes = self.get_docfield_changes()
 		optional = self.get_fieldnames_made_optional(saved.keys() - rows.keys())
+		on_doctype = {df.fieldname for df in frappe.get_meta(self.doc_type).fields}
+		unchanged = list(saved) == list(rows) and not any(changes.values()) and not optional
+		if unchanged and rows.keys() <= on_doctype:
+			return
+
 		target_doctype = frappe.get_doc("DocType", self.doc_type, for_update=True)
 		before = [field_signature(df) for df in target_doctype.fields]
 		fields = target_doctype.fields
@@ -387,8 +392,7 @@ class WebForm(WebsiteGenerator):
 		if [field_signature(df) for df in fields] == before:
 			return
 
-		only_restores = list(saved) == list(rows) and not any(changes.values()) and not optional
-		if only_restores:
+		if unchanged:
 			target_doctype.flags.ignore_permissions = True
 		elif not frappe.has_permission("DocType", "write", self.doc_type):
 			frappe.throw(
@@ -510,12 +514,15 @@ class WebForm(WebsiteGenerator):
 		self.validate_restored_columns(meta, rows)
 
 	def validate_restored_columns(self, meta, rows):
-		"""Desk keeps the column of a deleted field, so restoring it with another type would alter
-		that column and its data."""
+		"""Desk keeps the column of a deleted field. Records exist here, so altering it can fail."""
+		restored = {fieldname: row for fieldname, row in rows.items() if not meta.get_field(fieldname)}
+		if not restored:
+			return
+
 		columns = frappe.db.get_table_columns_description(get_table_name(self.doc_type))
 		column_types = {column.name.lower(): column.type for column in columns}
-		for fieldname, row in rows.items():
-			if meta.get_field(fieldname) or fieldname not in column_types:
+		for fieldname, row in restored.items():
+			if fieldname not in column_types:
 				continue
 			definition = get_definition(
 				row["fieldtype"],
@@ -525,14 +532,18 @@ class WebForm(WebsiteGenerator):
 			)
 			if not definition or definition == column_types[fieldname]:
 				continue
-			table = frappe.qb.DocType(self.doc_type)
-			if frappe.qb.from_(table).select(1).where(table[fieldname].isnotnull()).limit(1).run():
-				frappe.throw(
-					_(
-						"Field {0} was deleted from DocType {1}, and its column still holds data of another type. Add the field back from the DocType, or remove it from this form."
-					).format(frappe.bold(row["label"] or fieldname), frappe.bold(self.doc_type)),
-					title=_("Field Cannot Be Restored"),
-				)
+			if (
+				definition == "json"
+				and column_types[fieldname] == "longtext"
+				and frappe.db.db_type == "mariadb"
+			):
+				continue
+			frappe.throw(
+				_(
+					"Field {0} was deleted from DocType {1}, and its column still has another type. Add the field back from the DocType, or remove it from this form."
+				).format(frappe.bold(row["label"] or fieldname), frappe.bold(self.doc_type)),
+				title=_("Field Cannot Be Restored"),
+			)
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
