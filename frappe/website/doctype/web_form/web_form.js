@@ -83,6 +83,7 @@ frappe.ui.form.on("Web Form", {
 			frm.doc.created_new_doctype ? "eval:!doc.__islocal" : ""
 		);
 		frm.set_df_property("doc_type", "read_only", frm.doc.created_new_doctype);
+		frm.toggle_reqd("doc_type", !frappe.model.can_create("DocType"));
 		frm.set_df_property("web_form_fields", "read_only", cannot_edit_created_doctype(frm));
 		set_doctype_intro(frm);
 		frm.refresh_field("web_form_fields");
@@ -958,7 +959,8 @@ function set_doctype_intro(frm) {
 }
 
 function designs_own_doctype(frm) {
-	return Boolean(!frm.doc.doc_type || frm.doc.created_new_doctype);
+	if (frm.doc.created_new_doctype) return true;
+	return !frm.doc.doc_type && frappe.model.can_create("DocType");
 }
 
 function render_form_builder(frm) {
