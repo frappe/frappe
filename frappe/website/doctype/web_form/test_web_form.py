@@ -2086,23 +2086,21 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		web_form = frappe.get_doc("Web Form", web_form.name)
 		web_form.introduction_text = "Saved again"
-		with self.assertRaisesRegex(frappe.ValidationError, "still holds data of another type"):
+		with self.assertRaisesRegex(frappe.ValidationError, "still has another type"):
 			web_form.save()
 
-	def test_empty_string_counts_as_data_when_restoring_with_another_type(self):
+	def test_empty_column_is_not_restored_with_another_type(self):
 		web_form = self.new_web_form(
 			"Test Web Form Desk Empty Column", fields=[named_field("First Name"), named_field("Code")]
 		)
 		frappe.get_doc({"doctype": web_form.doc_type, "first_name": "Faris"}).insert()
-		table = frappe.qb.DocType(web_form.doc_type)
-		frappe.qb.update(table).set(table.code, "").run()
 		doctype = frappe.get_doc("DocType", web_form.doc_type)
 		doctype.fields = [df for df in doctype.fields if df.fieldname != "code"]
 		doctype.save()
 
 		web_form = frappe.get_doc("Web Form", web_form.name)
 		web_form.web_form_fields[1].fieldtype = "Int"
-		with self.assertRaisesRegex(frappe.ValidationError, "still holds data of another type"):
+		with self.assertRaisesRegex(frappe.ValidationError, "still has another type"):
 			web_form.save()
 
 	def test_fixture_insert_keeps_created_doctype(self):
