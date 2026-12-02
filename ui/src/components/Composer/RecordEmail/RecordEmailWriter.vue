@@ -14,7 +14,10 @@
 			@keydown.meta.enter.capture.stop="send()"
 		>
 			<div class="flex flex-col gap-1 pb-2">
-				<div v-if="choice.senders.length > 1" class="mx-4 flex min-h-8 items-center gap-2">
+				<div
+					v-if="choice.senders.length > 1"
+					class="mx-4 flex min-h-8 items-baseline gap-2"
+				>
 					<span :class="labelClass">{{ __("From") }}</span>
 					<ActionMenu :groups="senderGroups" :title="__('From')" align="start">
 						<Button
@@ -35,7 +38,7 @@
 				</div>
 				<div class="mx-4 flex min-h-8 items-start gap-2">
 					<span :class="labelClass">{{ __("To") }}</span>
-					<RecipientSelect v-model="to" class="min-w-0 flex-1 py-1.5" :search="search" />
+					<RecipientSelect v-model="to" class="min-w-0 flex-1 py-1" :search="search" />
 					<div class="flex gap-1.5 py-0.5">
 						<Button
 							:label="__('Cc')"
@@ -61,17 +64,13 @@
 				</div>
 				<div v-if="showCc" class="mx-4 flex min-h-8 items-start gap-2">
 					<span :class="labelClass">{{ __("Cc") }}</span>
-					<RecipientSelect v-model="cc" class="min-w-0 flex-1 py-1.5" :search="search" />
+					<RecipientSelect v-model="cc" class="min-w-0 flex-1 py-1" :search="search" />
 				</div>
 				<div v-if="showBcc" class="mx-4 flex min-h-8 items-start gap-2">
 					<span :class="labelClass">{{ __("Bcc") }}</span>
-					<RecipientSelect
-						v-model="bcc"
-						class="min-w-0 flex-1 py-1.5"
-						:search="search"
-					/>
+					<RecipientSelect v-model="bcc" class="min-w-0 flex-1 py-1" :search="search" />
 				</div>
-				<div class="mx-4 flex min-h-8 items-center gap-2">
+				<div class="mx-4 flex min-h-8 items-baseline gap-2">
 					<span :class="labelClass">{{ __("Subject") }}</span>
 					<input
 						v-model="subject"
