@@ -77,8 +77,8 @@ const TEMPLATES = [
 ];
 
 let app: App | undefined;
-/** The Files the server holds. */
-let files = [{ name: "FILE-1" }];
+/** The Files the server holds; null fails the read. */
+let files: { name: string }[] | null = [{ name: "FILE-1" }];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -87,8 +87,11 @@ beforeEach(() => {
   files = [{ name: "FILE-1" }];
   call.mockImplementation(async (method: string, args: Record<string, any>) => {
     if (method === "frappe.client.get") return DOCS[args.name];
-    if (method === "frappe.client.get_list")
-      return args.doctype === "File" ? files : TEMPLATES;
+    if (method === "frappe.client.get_list" && args.doctype === "File") {
+      if (!files) throw new Error("down");
+      return files;
+    }
+    if (method === "frappe.client.get_list") return TEMPLATES;
     if (method.endsWith("get_email_template"))
       return {
         subject: `Hello ${args.doc.lead_name}`,
@@ -535,6 +538,14 @@ describe("EmailComposerHost", () => {
       expect(
         readEmailDraft("Lead", "L-1").attachments.map((file) => file.name)
       ).toEqual(["FILE-2"]);
+    });
+
+    it("stays when the read fails", async () => {
+      files = null;
+      await openAttached();
+      expect(find("[data-email-attachment]")?.textContent).toContain(
+        "deck.pdf"
+      );
     });
 
     it("is not read for a draft without attachments", async () => {

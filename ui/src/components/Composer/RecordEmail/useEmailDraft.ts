@@ -90,12 +90,17 @@ export function useEmailDraft(
   // A File deleted since the draft was saved would fail the send. Unread, the attachments stay.
   async function dropDeletedFiles(files: UploadedFile[]) {
     const names = files.map((file) => file.name);
-    const found = await call<{ name: string }[]>("frappe.client.get_list", {
-      doctype: "File",
-      filters: { name: ["in", names] },
-      fields: ["name"],
-      limit_page_length: names.length,
-    }).catch(() => names.map((one) => ({ name: one })));
+    let found: { name: string }[];
+    try {
+      found = await call("frappe.client.get_list", {
+        doctype: "File",
+        filters: { name: ["in", names] },
+        fields: ["name"],
+        limit_page_length: names.length,
+      });
+    } catch {
+      return;
+    }
     const kept = new Set(found.map((file) => file.name));
     const deleted = names.filter((one) => !kept.has(one));
     if (deleted.length)
