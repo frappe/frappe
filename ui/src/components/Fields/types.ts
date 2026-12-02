@@ -114,8 +114,6 @@ export const LinkTitlesKey: InjectionKey<Ref<Record<string, string>>> =
 
 /** A button a host places on a field's value, such as Email on an address or Call on a number. */
 export interface FieldAction {
-  /** A stable id for the action, such as `"email"` or `"crm.call"`. */
-  act: string;
   label: string;
   /** A `lucide-*` icon class; defaults to `lucide-zap`. */
   icon?: string;
@@ -127,7 +125,11 @@ export interface FieldAction {
   run: () => void;
 }
 
-/** The record a field sits on, and whether the control draws on its page or in a list row. */
+/**
+ * The record a field sits on, and where the value is drawn. `surface` lets one host act by
+ * place: Email on a record's page can open the page's own composer, Email in a list row
+ * the floating writer (`openEmailAway`).
+ */
 export interface FieldRecord {
   doctype: string;
   name: string;
@@ -149,6 +151,11 @@ export interface FieldActions {
 
 export const FieldActionsKey: InjectionKey<FieldActions | null> =
   Symbol("FieldActions");
+
+/** A Data field whose options say Email. */
+export function isEmailField(field: FieldMeta): boolean {
+  return field.fieldtype === "Data" && field.options === "Email";
+}
 
 /** Writes a field's live value into the doc on every change. Pure state sync. */
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =

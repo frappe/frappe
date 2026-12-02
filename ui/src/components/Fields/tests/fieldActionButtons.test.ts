@@ -6,8 +6,12 @@ const phone = ref(false);
 vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
 
 import FieldActionButtons from "../FieldActionButtons.vue";
-import { isEmailField } from "../dataOptions";
-import { FieldActionsKey, type FieldAction, type FieldActions } from "../types";
+import {
+  FieldActionsKey,
+  isEmailField,
+  type FieldAction,
+  type FieldActions,
+} from "../types";
 
 const FIELD = {
   fieldname: "email_id",
@@ -50,9 +54,8 @@ async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-const action = (act: string, run = vi.fn()): FieldAction => ({
-  act,
-  label: act,
+const action = (label: string, run = vi.fn()): FieldAction => ({
+  label,
   icon: "lucide-mail",
   run,
 });

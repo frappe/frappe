@@ -170,12 +170,15 @@ const recordEmailSnippet = `<!-- Once, at the app's root. Every hook is optional
 app.provide(FieldActionsKey, {
   for(field, value, record) {
     if (field.fieldtype === "Phone")
-      return [{ act: "call", label: "Call", icon: "lucide-phone",
+      return [{ label: "Call", icon: "lucide-phone",
                 unavailable: calling ? undefined : "Calling is not set up",
                 run: () => call(value) }];
+    // A list row floats the writer; a record's page may open its own composer.
     if (record && isEmailField(field))
-      return [{ act: "email", label: "Email", icon: "lucide-mail",
-                run: () => openEmailAway(record.doctype, record.name, value) }];
+      return [{ label: "Email", icon: "lucide-mail",
+                run: () => record.surface === "list"
+                  ? openEmailAway(record.doctype, record.name, value)
+                  : composeOnPage(value) }];
     return [];
   },
 });

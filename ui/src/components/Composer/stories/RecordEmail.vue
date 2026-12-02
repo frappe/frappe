@@ -94,7 +94,6 @@ const fieldActions: FieldActions = {
 		if (field.fieldtype === "Phone")
 			return [
 				{
-					act: "call",
 					label: "Call",
 					icon: "lucide-phone",
 					unavailable: "Calling is not set up",
@@ -104,7 +103,6 @@ const fieldActions: FieldActions = {
 		if (!isEmailField(field)) return [];
 		return [
 			{
-				act: "email",
 				label: "Email",
 				icon: "lucide-mail",
 				run: () => openEmailAway(record.doctype, record.name, value),
