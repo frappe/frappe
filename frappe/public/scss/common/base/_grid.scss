@@ -14,7 +14,7 @@ $breakpoint-containers: ".container-sm, .container-md, .container-lg, .container
 	padding-left: 15px;
 }
 
-$containers: if($desk-element-styles, (), (".container",));
+$containers: if($desk-element-styles, (), ".container");
 @each $infix, $min, $width in (sm 576px 540px, md 768px 840px, lg 992px 1090px, xl 1200px 1290px) {
 	$containers: append($containers, ".container-#{$infix}", comma);
 	@media (min-width: $min) {
