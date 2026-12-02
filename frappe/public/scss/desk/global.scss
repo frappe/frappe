@@ -1,136 +1,3 @@
-$button-shadow: inset 0 1px 0 rgba(#fff, 0.15), 0 1px 1px rgba(#000, 0.075);
-
-.btn {
-	display: inline-block;
-	color: var(--text-muted);
-	text-align: center;
-	vertical-align: middle;
-	user-select: none;
-	background-color: transparent;
-	padding: 0.5rem 1rem;
-	line-height: 1.5;
-	outline: 0;
-	transition: none;
-
-	&:hover {
-		color: var(--text-muted);
-		text-decoration: none;
-	}
-
-	&:focus,
-	&.focus {
-		outline: 0;
-		box-shadow: $input-focus-box-shadow;
-	}
-
-	&.disabled,
-	&:disabled {
-		opacity: 0.65;
-		box-shadow: none;
-	}
-
-	&:not(:disabled):not(.disabled) {
-		cursor: pointer;
-
-		&:active,
-		&.active {
-			box-shadow: var(--shadow-inset);
-
-			&:focus {
-				box-shadow: $input-focus-box-shadow, var(--shadow-inset);
-			}
-		}
-	}
-}
-
-a.btn.disabled,
-fieldset:disabled a.btn {
-	pointer-events: none;
-}
-
-@each $name in primary, secondary, success, info, warning, danger, light {
-	$color: map-get($desk-colors, $name);
-	$text: desk-color-text($name);
-	$ring: 0 0 0 2px rgba(mix($text, $color, 15%), 0.5);
-
-	.btn-#{if($name == light, default, $name)} {
-		color: $text;
-		background-color: $color;
-		border-color: $color;
-		box-shadow: $button-shadow;
-
-		&:hover {
-			color: $text;
-			background-color: darken($color, 7.5%);
-			border-color: darken($color, 10%);
-		}
-
-		&:focus,
-		&.focus {
-			color: $text;
-			background-color: darken($color, 7.5%);
-			border-color: darken($color, 10%);
-			box-shadow: $button-shadow, $ring;
-		}
-
-		&.disabled,
-		&:disabled {
-			color: $text;
-			background-color: $color;
-			border-color: $color;
-		}
-
-		&:not(:disabled):not(.disabled):active,
-		&:not(:disabled):not(.disabled).active {
-			color: $text;
-			background-color: darken($color, 10%);
-			border-color: darken($color, 12.5%);
-
-			&:focus {
-				box-shadow: var(--shadow-inset), $ring;
-			}
-		}
-	}
-}
-
-.btn-link {
-	font-weight: 400;
-	color: var(--text-color);
-	text-decoration: none;
-
-	&:hover {
-		color: var(--text-color);
-	}
-
-	&:focus,
-	&.focus {
-		text-decoration: underline;
-	}
-
-	&:disabled,
-	&.disabled {
-		color: $gray-600;
-		pointer-events: none;
-	}
-}
-
-.btn-block {
-	display: block;
-	width: 100%;
-
-	+ .btn-block {
-		margin-top: 0.5rem;
-	}
-}
-
-input[type="submit"],
-input[type="reset"],
-input[type="button"] {
-	&.btn-block {
-		width: 100%;
-	}
-}
-
 .dropdown {
 	position: relative;
 }
@@ -174,41 +41,6 @@ input[type="button"] {
 		color: var(--gray-600);
 		pointer-events: none;
 		background-color: transparent;
-	}
-}
-
-.btn-group {
-	position: relative;
-	display: inline-flex;
-	vertical-align: middle;
-
-	> .btn {
-		position: relative;
-		flex: 1 1 auto;
-
-		&:hover,
-		&:focus,
-		&:active,
-		&.active {
-			z-index: 1;
-		}
-	}
-
-	> .btn:not(:first-child),
-	> .btn-group:not(:first-child) {
-		margin-left: -1px;
-	}
-
-	> .btn:not(:last-child),
-	> .btn-group:not(:last-child) > .btn {
-		border-top-right-radius: 0;
-		border-bottom-right-radius: 0;
-	}
-
-	> .btn:not(:first-child),
-	> .btn-group:not(:first-child) > .btn {
-		border-top-left-radius: 0;
-		border-bottom-left-radius: 0;
 	}
 }
 
@@ -261,6 +93,10 @@ input[type="button"] {
 	&:empty {
 		display: none;
 	}
+
+	@media print {
+		border: 1px solid #000;
+	}
 }
 
 .badge-pill {
@@ -273,39 +109,6 @@ input[type="button"] {
 	.badge-#{$name} {
 		color: desk-color-text($name);
 		background-color: map-get($desk-colors, $name);
-	}
-}
-
-.alert {
-	position: relative;
-	padding: 0.75rem 1.25rem;
-	margin-bottom: 1rem;
-	border: 1px solid transparent;
-	border-radius: var(--radius);
-}
-
-.progress {
-	display: flex;
-	overflow: hidden;
-	line-height: 0;
-	font-size: 0.65625rem;
-	background-color: $gray-200;
-	border-radius: var(--radius);
-}
-
-.progress-bar {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	overflow: hidden;
-	color: var(--white);
-	text-align: center;
-	white-space: nowrap;
-	background-color: var(--progress-bar-bg);
-	transition: width 0.6s ease;
-
-	@media (prefers-reduced-motion: reduce) {
-		transition: none;
 	}
 }
 
@@ -333,16 +136,6 @@ input[type="button"] {
 	color: var(--text-muted);
 }
 
-.modal-content {
-	--modal-bg: var(--surface-elevation-1);
-}
-
-@include media-breakpoint-up(sm) {
-	.modal-dialog-top {
-		margin-top: calc(20vh + 2rem);
-	}
-}
-
 html {
 	background-color: var(--bg-color);
 }
@@ -361,9 +154,7 @@ a {
 	outline: 0;
 }
 
-a:focus-visible,
-.btn:focus-visible,
-.btn-reset:focus-visible {
+a:focus-visible {
 	box-shadow: var(--focus-default);
 	outline: none;
 }
@@ -426,10 +217,6 @@ a.badge-hover {
 pre {
 	color: var(--text-light);
 	white-space: pre-wrap;
-}
-
-.container {
-	max-width: 100%;
 }
 
 .col-xs-1 {
@@ -550,69 +337,6 @@ footer {
 	text-decoration: none !important;
 }
 
-h1,
-h2,
-h3,
-h4 {
-	margin-bottom: var(--margin-md);
-}
-
-h5,
-h6,
-.h1,
-.h2,
-.h3,
-.h4,
-.h5,
-.h6 {
-	margin-bottom: $headings-margin-bottom;
-}
-
-h2,
-h3,
-h4,
-h5,
-h6,
-.h1,
-.h2,
-.h3,
-.h4,
-.h5,
-.h6 {
-	line-height: $headings-line-height;
-}
-
-h4,
-h5,
-h6,
-.h1,
-.h2,
-.h3,
-.h4,
-.h5,
-.h6 {
-	font-weight: $headings-font-weight;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-.h1,
-.h2,
-.h3,
-.h4,
-.h5,
-.h6 {
-	color: var(--heading-color);
-}
-
-h3 {
-	font-weight: bold;
-}
-
 p {
 	margin-bottom: var(--margin-sm);
 }
@@ -651,24 +375,6 @@ h2 {
 	}
 }
 
-.btn-group-sm > .btn,
-.btn-sm {
-	padding: var(--padding-xs) var(--padding-sm);
-	@include get_textstyle("base", "regular");
-	line-height: 1.5;
-	border-radius: var(--radius);
-}
-
-.btn-group {
-	.btn {
-		box-shadow: none;
-
-		&:nth-child(2) {
-			border-left: 1px solid var(--btn-group-border-color);
-		}
-	}
-}
-
 .select-group-btn {
 	.dropdown-toggle-split {
 		padding-left: 0.375rem !important;
@@ -677,15 +383,7 @@ h2 {
 	}
 }
 
-.btn-xs {
-	@extend .btn-sm;
-	line-height: 1.2;
-	padding: var(--padding-xs) var(--padding-sm);
-	font-size: var(--text-xs);
-}
-
 .input-xs {
-	height: 26px;
 	@include get_textstyle("base", "regular");
 }
 
@@ -801,15 +499,6 @@ kbd {
 	letter-spacing: 0.06em;
 	height: 20px;
 	padding: 4px 8px;
-}
-
-.table {
-	color: var(--text-color);
-
-	th,
-	td {
-		padding: 0.5rem;
-	}
 }
 
 .appreciation {

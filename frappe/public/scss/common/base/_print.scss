@@ -46,30 +46,4 @@
 	body {
 		min-width: 992px !important;
 	}
-	.container {
-		min-width: 992px !important;
-	}
-
-	.navbar {
-		display: none;
-	}
-	.badge {
-		border: 1px solid #000;
-	}
-
-	.table {
-		border-collapse: collapse !important;
-
-		td,
-		th {
-			background-color: #fff !important;
-		}
-	}
-
-	.table-bordered {
-		th,
-		td {
-			border: 1px solid #e2e2e2 !important;
-		}
-	}
 }

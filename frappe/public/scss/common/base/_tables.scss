@@ -77,3 +77,32 @@
 		border: 0;
 	}
 }
+
+@if $desk-element-styles {
+	.table {
+		color: var(--text-color);
+
+		th,
+		td {
+			padding: 0.5rem;
+		}
+	}
+}
+
+@media print {
+	.table {
+		border-collapse: collapse !important;
+
+		td,
+		th {
+			background-color: #fff !important;
+		}
+	}
+
+	.table-bordered {
+		th,
+		td {
+			border: 1px solid #e2e2e2 !important;
+		}
+	}
+}

@@ -1,33 +1,3 @@
-.navbar {
-	padding: 0;
-	.navbar-nav {
-		align-items: center;
-		.nav-item {
-			height: var(--navbar-height);
-			display: flex;
-			align-items: center;
-
-			&.active {
-				border-bottom: 1px solid var(--primary);
-			}
-
-			.nav-link {
-				vertical-align: middle;
-				line-height: 1;
-			}
-		}
-	}
-}
-
-@media (max-width: map-get($grid-breakpoints, "lg")) {
-	.navbar {
-		padding: 0 1rem;
-
-		.navbar-modal-search {
-			width: 75vw;
-		}
-	}
-}
 @media (max-width: map-get($grid-breakpoints, "sm")) {
 	.navbar-collapse {
 		.navbar-nav {

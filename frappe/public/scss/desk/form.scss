@@ -169,12 +169,6 @@ body.full-width {
 	text-align: right;
 }
 
-.form-control:disabled,
-.form-control[readonly] {
-	color: var(--text-muted);
-	cursor: not-allowed;
-}
-
 .comment-box {
 	margin-top: var(--margin-lg);
 	padding: 0;
@@ -471,16 +465,6 @@ body.full-width {
 	@media (max-width: map-get($grid-breakpoints, "md")) {
 		overflow: hidden;
 		overflow-x: scroll;
-	}
-}
-
-.form-group {
-	&.frappe-control:last-child {
-		margin-bottom: 0.5rem;
-	}
-
-	&:last-child.frappe-control[data-fieldtype="Table"] {
-		margin-bottom: 0.5rem;
 	}
 }
 

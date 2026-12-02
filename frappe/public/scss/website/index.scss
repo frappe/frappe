@@ -32,64 +32,6 @@ $website-element-styles: true;
 	line-height: 1.6;
 }
 
-.container {
-	padding-left: 1.25rem;
-	padding-right: 1.25rem;
-}
-
-@include media-breakpoint-up(sm) {
-	.container {
-		padding-left: 0;
-		padding-right: 0;
-	}
-}
-
-@include media-breakpoint-up(lg) {
-	.container {
-		padding-left: 2.5rem;
-		padding-right: 2.5rem;
-	}
-}
-
-@include media-breakpoint-up(xl) {
-	.container {
-		padding-left: 5rem;
-		padding-right: 5rem;
-	}
-}
-
-@include media-breakpoint-up(2xl) {
-	.container {
-		padding-left: 1.5rem;
-		padding-right: 1.5rem;
-	}
-}
-
-.dropdown-menu {
-	padding: 0.25rem;
-	box-shadow: var(--shadow-2xl);
-	border-color: var(--gray-200);
-}
-
-.dropdown-item {
-	border-radius: $dropdown-border-radius;
-	padding: var(--dropdown-padding) !important;
-}
-
-.dropdown-item:active {
-	color: var(--fg-color);
-	text-decoration: none;
-	background-color: var(--gray-600);
-}
-
-.dropdown-item:active:hover {
-	color: var(--fg-color);
-}
-
-.dropdown-menu a:hover {
-	cursor: pointer;
-}
-
 .input-dark {
 	background-color: $dark;
 	border-color: darken($primary, 40%);

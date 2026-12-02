@@ -153,15 +153,6 @@ textarea {
 	-webkit-transform: translate(-50%, -50%);
 }
 
-.btn-link {
-	box-shadow: none !important;
-	outline: none;
-	.icon,
-	&:hover {
-		text-decoration: none !important;
-	}
-}
-
 .hidden {
 	@extend .d-none;
 }

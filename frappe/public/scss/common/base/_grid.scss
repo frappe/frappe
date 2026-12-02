@@ -14,6 +14,53 @@ $breakpoint-containers: ".container-sm, .container-md, .container-lg, .container
 	padding-left: 15px;
 }
 
+@if $desk-element-styles {
+	.container {
+		max-width: 100%;
+	}
+}
+
+@if $website-element-styles {
+	.container {
+		padding-left: 1.25rem;
+		padding-right: 1.25rem;
+	}
+
+	@include media-breakpoint-up(sm) {
+		.container {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	@include media-breakpoint-up(lg) {
+		.container {
+			padding-left: 2.5rem;
+			padding-right: 2.5rem;
+		}
+	}
+
+	@include media-breakpoint-up(xl) {
+		.container {
+			padding-left: 5rem;
+			padding-right: 5rem;
+		}
+	}
+
+	@include media-breakpoint-up(2xl) {
+		.container {
+			padding-left: 1.5rem;
+			padding-right: 1.5rem;
+		}
+	}
+}
+
+@media print {
+	.container {
+		min-width: 992px !important;
+	}
+}
+
 $containers: if($desk-element-styles, (), ".container");
 @each $infix, $min, $width in (sm 576px 540px, md 768px 840px, lg 992px 1090px, xl 1200px 1290px) {
 	$containers: append($containers, ".container-#{$infix}", comma);

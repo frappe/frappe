@@ -1,3 +1,146 @@
+.modal-open {
+	overflow: hidden;
+}
+
+.modal-dialog {
+	position: relative;
+	width: auto;
+	margin: 0.5rem;
+	pointer-events: none;
+}
+
+.modal-dialog-scrollable {
+	display: flex;
+	max-height: calc(100% - 1rem);
+
+	.modal-content {
+		max-height: calc(100vh - 1rem);
+		overflow: hidden;
+	}
+
+	.modal-header,
+	.modal-footer {
+		flex-shrink: 0;
+	}
+
+	.modal-body {
+		overflow-y: auto;
+	}
+}
+
+.modal-content {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	pointer-events: auto;
+	background-color: $modal-content-bg;
+	background-clip: padding-box;
+	border: if(
+		$modal-content-border-width == 0,
+		0,
+		$modal-content-border-width solid rgba(0, 0, 0, 0.2)
+	);
+	@if $enable-rounded {
+		border-radius: $modal-content-border-radius;
+	}
+	@if $enable-shadows {
+		box-shadow: $modal-content-box-shadow-xs;
+	}
+	outline: 0;
+	--modal-bg: var(--surface-elevation-1);
+}
+
+.modal-header {
+	justify-content: space-between;
+	@if not $desk-element-styles {
+		border-bottom: if(
+			$modal-header-border-width == 0,
+			0,
+			$modal-header-border-width solid $modal-header-border-color
+		);
+	}
+	@if $enable-rounded {
+		border-top-left-radius: $modal-content-inner-border-radius;
+		border-top-right-radius: $modal-content-inner-border-radius;
+	}
+
+	.close {
+		padding: 1rem 1rem;
+		margin: -1rem -1rem -1rem auto;
+	}
+}
+
+.modal-title {
+	margin-bottom: 0;
+}
+
+.modal-body {
+	position: relative;
+	flex: 1 1 auto;
+}
+
+.modal-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	@if not $desk-element-styles {
+		border-top: if(
+			$modal-footer-border-width == 0,
+			0,
+			$modal-footer-border-width solid $modal-footer-border-color
+		);
+	}
+	@if $enable-rounded {
+		border-bottom-right-radius: $modal-content-inner-border-radius;
+		border-bottom-left-radius: $modal-content-inner-border-radius;
+	}
+}
+
+@media (min-width: 576px) {
+	.modal-dialog {
+		max-width: $modal-md;
+		margin: $modal-dialog-margin-y-sm-up auto;
+	}
+
+	@if $desk-element-styles {
+		.modal-dialog-top {
+			margin-top: calc(20vh + 2rem);
+		}
+	}
+
+	.modal-dialog-scrollable {
+		max-height: calc(100% - #{$modal-dialog-margin-y-sm-up * 2});
+
+		.modal-content {
+			max-height: calc(100vh - #{$modal-dialog-margin-y-sm-up * 2});
+		}
+	}
+
+	.modal-content {
+		@if $enable-shadows {
+			box-shadow: $modal-content-box-shadow-sm-up;
+		}
+	}
+
+	.modal-sm {
+		max-width: $modal-sm;
+	}
+}
+
+@media (min-width: 992px) {
+	.modal-lg,
+	.modal-xl {
+		max-width: $modal-lg;
+	}
+}
+
+@media (min-width: 1200px) {
+	.modal-xl {
+		max-width: $modal-xl;
+	}
+}
+
 h5.modal-title {
 	margin: 0px !important;
 }
@@ -73,6 +216,14 @@ body.modal-open[style^="padding-right"] {
 }
 
 .modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 1050;
+	width: 100%;
+	height: 100%;
+	outline: 0;
+
 	// Same scrollbar as body
 	scrollbar-width: auto;
 
@@ -237,6 +388,12 @@ body.modal-open[style^="padding-right"] {
 }
 
 .modal-backdrop {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 1040;
+	width: 100vw;
+	height: 100vh;
 	background-color: var(--black-200);
 
 	&.show {
@@ -246,10 +403,6 @@ body.modal-open[style^="padding-right"] {
 
 [data-theme="dark"] .modal-backdrop {
 	background-color: var(--black-700);
-}
-
-.fade.slow {
-	transition: opacity 0.4s linear;
 }
 
 .modal.fade .modal-dialog {
@@ -439,6 +592,25 @@ body.modal-open[style^="padding-right"] {
 	display: flex;
 	align-items: center;
 	min-height: calc(100% - 1rem);
+
+	&::before {
+		height: min-content;
+		content: "";
+	}
+
+	&.modal-dialog-scrollable {
+		flex-direction: column;
+		justify-content: center;
+		height: 100%;
+
+		.modal-content {
+			max-height: none;
+		}
+
+		&::before {
+			content: none;
+		}
+	}
 }
 
 @media (min-width: 576px) {

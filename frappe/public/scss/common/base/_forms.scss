@@ -1,6 +1,12 @@
 .form-control {
+	position: relative;
 	display: block;
 	width: 100%;
+	height: var(--input-height);
+	padding: var(--input-padding);
+	border: none;
+	border-radius: var(--radius);
+	@include get_textstyle("base", "regular");
 	color: $input-color;
 	background-color: $input-bg;
 	background-clip: padding-box;
@@ -43,6 +49,14 @@
 	&[readonly] {
 		background-color: $input-disabled-bg;
 		opacity: 1;
+		@if $desk-element-styles {
+			color: var(--text-muted);
+			cursor: not-allowed;
+		}
+	}
+
+	&.bold {
+		font-weight: var(--weight-medium);
 	}
 }
 
@@ -62,9 +76,6 @@ select.form-control:-moz-focusring {
 
 @if not $desk-element-styles {
 	.form-control-sm {
-		height: calc(1.5em + 0.5rem + 2px);
-		padding: 0.25rem 0.5rem;
-		font-size: $input-font-size-sm;
 		line-height: 1.5;
 		@if $enable-rounded {
 			border-radius: var(--radius);
@@ -73,14 +84,33 @@ select.form-control:-moz-focusring {
 }
 
 select.form-control {
+	-webkit-appearance: none;
+	-moz-appearance: none;
+	appearance: none;
+	padding-block: 0px;
+
 	&[size],
 	&[multiple] {
 		height: auto;
 	}
 }
 
+textarea.form-control {
+	height: 120px;
+}
+
 .form-group {
 	margin-bottom: 1rem;
+
+	@if $desk-element-styles {
+		&.frappe-control:last-child {
+			margin-bottom: 0.5rem;
+		}
+
+		&:last-child.frappe-control[data-fieldtype="Table"] {
+			margin-bottom: 0.5rem;
+		}
+	}
 }
 
 .form-row {

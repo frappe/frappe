@@ -35,6 +35,16 @@
 	@extend [data-variant="ghost"];
 }
 
+.btn-link {
+	outline: none;
+	box-shadow: none !important;
+
+	.icon,
+	&:hover {
+		text-decoration: none !important;
+	}
+}
+
 .btn-md {
 	@extend [data-size="md"];
 }
@@ -116,6 +126,10 @@
 	&:empty {
 		display: none;
 	}
+
+	@media print {
+		border: 1px solid #000;
+	}
 }
 
 .badge-primary,
@@ -172,6 +186,14 @@
 .dropdown-menu {
 	@extend .es-menu;
 	@extend .es-menu__group;
+	@if $website-element-styles {
+		box-shadow: var(--shadow-2xl);
+		border-color: var(--gray-200);
+
+		a:hover {
+			cursor: pointer;
+		}
+	}
 	position: absolute;
 	top: 100%;
 	left: 0;
@@ -188,6 +210,19 @@
 
 .dropdown-item {
 	@extend .es-menu__item;
+	@if $website-element-styles {
+		padding: var(--dropdown-padding) !important;
+
+		&:active {
+			color: var(--fg-color);
+			text-decoration: none;
+			background-color: var(--gray-600);
+
+			&:hover {
+				color: var(--fg-color);
+			}
+		}
+	}
 }
 
 .dropdown-header {
@@ -264,10 +299,12 @@
 .progress {
 	@extend .es-progress__track;
 	@extend [data-size="xl"];
+	box-shadow: none;
 }
 
 .progress-bar {
 	@extend .es-progress__fill;
+	box-shadow: none;
 }
 
 .spinner-border,
