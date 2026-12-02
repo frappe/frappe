@@ -601,9 +601,10 @@ def delete_doc(doctype, name):
 
 		assert len(values) == 3, "expected parenttype, parent and parentfield for child table row"
 		parenttype, parent, parentfield = values
-		table_field = frappe.get_meta(parenttype).get_field(parentfield)
+		meta = frappe.db.exists("DocType", parenttype) and frappe.get_meta(parenttype)
+		table_field = meta and meta.get_field(parentfield)
 		if not (table_field and table_field.options == doctype and frappe.db.exists(parenttype, parent)):
-			# an orphaned row (its table field or parent is gone) is not part of a document
+			# an orphaned row (its parent doctype, table field or parent is gone) is not part of a document
 			frappe.delete_doc(doctype, name, ignore_missing=False)
 			return
 

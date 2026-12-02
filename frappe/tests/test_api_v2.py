@@ -1,3 +1,4 @@
+import itertools
 import typing
 from random import choice
 from unittest.mock import patch
@@ -502,13 +503,14 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		self.assertEqual(self.items(self.name), ["first"])
 
 	def test_delete_orphaned_row(self):
-		for path in self.paths:
-			with self.subTest(path=path):
+		# as left behind when its custom table field or its parent doctype is removed
+		orphans = (("parentfield", "removed_rows"), ("parenttype", "Removed Parent DocType"))
+		for path, (field, value) in itertools.product(self.paths, orphans):
+			with self.subTest(path=path, field=field):
 				parent = frappe.get_doc(self.doctype, self.name)
 				row = parent.append("rows", {"item": "orphan"})
 				parent.save()
-				# as left behind when its custom table field is removed
-				frappe.db.set_value(self.child, row.name, "parentfield", "removed_rows")
+				frappe.db.set_value(self.child, row.name, field, value)
 				frappe.db.commit()  # nosemgrep
 				response = make_request(
 					get_test_client(use_cookies=False).delete,
