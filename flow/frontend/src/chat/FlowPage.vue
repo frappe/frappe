@@ -169,7 +169,7 @@ import { FrappeClient } from "../api/client.js";
 import * as transport from "../api/frappe.js";
 import { connectSocket } from "../api/socket.js";
 import { createPage } from "../page.js";
-import { askedSession, embedded, inPanel, ownsWindow, panelHost } from "../panel.js";
+import { useHostMode } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
@@ -204,6 +204,8 @@ const MODES = [
 ];
 
 const props = defineProps({ boot: { type: Object, required: true } });
+const mode = useHostMode();
+const { embedded, inPanel, ownsWindow, panelHost } = mode;
 // what the page and the store save, per user
 const storageKey = `flow.page.${props.boot.user?.name ?? "user"}`;
 
@@ -501,7 +503,7 @@ onMounted(async () => {
 // in the panel or on an app's page, a chat the user didn't pick: the one it last showed, or Back
 // to one, either of which may since be gone. One an app asked for is picked
 function reopened(id) {
-	return !ownsWindow && id !== askedSession;
+	return !ownsWindow && id !== mode.askedSession;
 }
 onBeforeUnmount(() => {
 	uninstallShortcuts?.();

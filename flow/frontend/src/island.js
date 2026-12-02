@@ -4,7 +4,6 @@ import { frappeRequest, setConfig } from "frappe-ui";
 
 import App from "./App.vue";
 import { loadBoot } from "./boot.js";
-import { setAskedSession, setEmbedded, setPanel } from "./panel.js";
 import { routes } from "./router.js";
 import "./index.css";
 
@@ -30,9 +29,6 @@ export async function mount(el, context) {
 	// a bare `embedded` on Vue's <Island> comes as ""
 	const embedded = !panel && [true, ""].includes(context.props?.embedded);
 	const hosted = Boolean(panel) || embedded;
-	setPanel(panel);
-	setEmbedded(embedded);
-	setAskedSession(context.props?.asked);
 	// the host's skeleton shows until the mount resolves, so a hosted chat loads boot first and
 	// draws at once; a failed load leaves App to try again and say why
 	const boot = hosted ? await loadBoot().catch(() => null) : context.props?.boot;
@@ -62,7 +58,6 @@ export async function mount(el, context) {
 		...island,
 		update(next) {
 			update(next);
-			if (next.asked) setAskedSession(next.asked);
 			if (next.path && next.path !== router.currentRoute.value.fullPath) router.replace(next.path);
 		},
 	};

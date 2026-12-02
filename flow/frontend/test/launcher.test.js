@@ -51,12 +51,12 @@ function embeddedChat() {
 	return { el, box };
 }
 
-test("a chat on an app's page puts the open panel away, its island unmounted", async () => {
+test("a chat on an app's page puts the open panel away, and nothing opens it beside that chat", async () => {
 	assert.equal(mounts.length, 1);
 	assert.equal(panel().inert, false);
 	const { el } = embeddedChat();
 	assert.equal(panel().inert, true);
-	assert.equal(mounts[0].unmounted, true);
+	assert.equal(mounts[0].unmounted, false);
 	assert.equal(saved().open, false);
 
 	// Cmd/Ctrl+I and the app's toggles go to the chat on the page, and the panel stays away
@@ -68,14 +68,16 @@ test("a chat on an app's page puts the open panel away, its island unmounted", a
 	toggle.click();
 	toggle.remove();
 	assert.equal(el.shadowRoot.activeElement, el.shadowRoot.querySelector("textarea"));
-	assert.equal(mounts.length, 1);
+	assert.equal(panel().inert, true);
+	// so does an app that asks for a chat
+	el.shadowRoot.activeElement.blur();
+	window.flow.open({ session: "S9" });
+	assert.equal(el.shadowRoot.activeElement, el.shadowRoot.querySelector("textarea"));
 	assert.equal(panel().inert, true);
 
-	// the app moves on to another page: the panel opens again, on a new island
+	// the app moves on to another page: the panel opens again, its island as it was
 	el.remove();
 	pressToggle();
-	assert.equal(mounts.length, 2);
-	assert.equal(mounts[1].options.props.panel, "app");
+	assert.equal(mounts.length, 1);
 	assert.equal(panel().inert, false);
-	await mounts[1].ready;
 });

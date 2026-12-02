@@ -32,6 +32,7 @@ import { __ } from "@flow/ui-core/translate.js";
 
 import { loadBoot } from "./boot.js";
 import FlowPage from "./chat/FlowPage.vue";
+import { hostMode } from "./panel.js";
 
 // the island's props; see island.js
 const props = defineProps({
@@ -42,6 +43,7 @@ const props = defineProps({
 	asked: { type: String, default: null },
 });
 const emit = defineEmits(["close", "navigate", "title", "actions"]);
+provide("flowMode", hostMode(props));
 provide("flowHost", {
 	close: () => emit("close"),
 	title: (title) => emit("title", title),

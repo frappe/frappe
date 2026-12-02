@@ -43,7 +43,7 @@ import SettingsPage from "@flow/ui-core/components/SettingsPage.vue";
 import SettingsRow from "@flow/ui-core/components/SettingsRow.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
-import { ownsWindow } from "../panel.js";
+import { useHostMode } from "../panel.js";
 import DocForm from "./DocForm.vue";
 import { SPECS } from "./specs.js";
 
@@ -56,5 +56,6 @@ const flow = inject("flow");
 const page = inject("flowPage");
 const user = computed(() => page.state.boot.user ?? { name: "", full_name: "" });
 const siteSettings = computed(() => page.can("Flow Settings", "read"));
+const { ownsWindow } = useHostMode();
 const { colorScheme, setColorScheme } = ownsWindow ? useColorScheme() : {};
 </script>

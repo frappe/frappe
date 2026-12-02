@@ -5,7 +5,7 @@ import { isPageEvent } from "@flow/ui-core/inert.js";
 import { __ } from "@flow/ui-core/translate.js";
 
 import { call } from "../api/frappe.js";
-import { inPanel } from "../panel.js";
+import { useHostMode } from "../panel.js";
 import { newDoc } from "./specs.js";
 
 // What a list of records and a record's form do, for settings and for the setup forms in the
@@ -79,6 +79,7 @@ export function useRecordList(spec, { query, filters = () => ({}) }) {
 // to `emit` as "saved" and "deleted"; Cmd+S / Ctrl+S saves, as in the Desk, where `form` (the
 // form element) sits: a page's record doesn't save under a dialog's.
 export function useRecord(props, emit) {
+	const mode = useHostMode();
 	const page = inject("flowPage");
 	const doc = ref(null);
 	const original = ref("");
@@ -145,7 +146,7 @@ export function useRecord(props, emit) {
 	function onKey(event) {
 		// in the launcher's panel, Cmd+S is the page's around it; on an app's page, the app's
 		// outside the chat
-		if (inPanel || isPageEvent(event, form.value)) return;
+		if (mode.inPanel || isPageEvent(event, form.value)) return;
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
 			event.preventDefault();
 			const dialogOf = (el) => el?.closest?.("[role=dialog]") ?? null;

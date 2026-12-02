@@ -80,6 +80,9 @@ class FlowLauncher {
 	}
 
 	open({ focus = true, slide = true } = {}) {
+		// the chat on an app's page is the one to use while it is there
+		const embedded = embedded_chat();
+		if (embedded) return composer_in(embedded.shadowRoot)?.focus({ preventScroll: true });
 		if (slide) this.slide();
 		this.state.open = true;
 		if (!this.island) this.make_island();
@@ -102,14 +105,9 @@ class FlowLauncher {
 		target?.focus({ preventScroll: true });
 	}
 
-	// a chat on an app's page takes the panel's place. The island keeps its mode in its module,
-	// which both chats would share, so the panel's goes, and a toggle mounts it again later
+	// a chat on an app's page takes the panel's place
 	give_way() {
 		if (this.state.open) this.minimize();
-		this.island?.unmount();
-		this.island = null;
-		this.host.removeAttribute("data-ready");
-		this.host.removeAttribute("data-failed");
 	}
 
 	// hidden, not removed, so the chat doesn't lay itself out and animate in again
@@ -132,9 +130,7 @@ class FlowLauncher {
 	}
 
 	toggle() {
-		const embedded = embedded_chat();
-		if (embedded) composer_in(embedded.shadowRoot)?.focus({ preventScroll: true });
-		else if (this.state.open) this.minimize();
+		if (this.state.open && !embedded_chat()) this.minimize();
 		else this.open();
 	}
 
@@ -145,7 +141,7 @@ class FlowLauncher {
 			this.state.path = `/s/${session}`;
 			this.island?.update({ path: this.state.path, asked: session });
 		}
-		if (!this.state.open) return this.open();
+		if (!this.state.open || embedded_chat()) return this.open();
 		this.save();
 		this.focus_chat();
 	}

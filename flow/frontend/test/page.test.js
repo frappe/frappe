@@ -36,7 +36,7 @@ const { routes } = await import("../src/router.js");
 const router = createRouter({ history: createWebHistory("/flow"), routes });
 const { coreDialog, loadComponent, loadModule, transport } = await import("./helpers/components.js");
 // the copy the compiled components import
-const { setEmbedded, setPanel } = await loadModule("panel.js");
+const { hostMode } = await loadModule("panel.js");
 const FlowPage = await loadComponent("chat/FlowPage.vue");
 const ShareChat = await loadComponent("chat/ShareChat.vue");
 const SetupState = await loadComponent("chat/SetupState.vue");
@@ -97,10 +97,12 @@ async function until(check) {
 
 const ann = { name: "u-ann", email: "ann@example.com", full_name: "Ann", user_image: null };
 const bob = { name: "u-bob", email: "bob@example.com", full_name: "Bob", user_image: null };
-function mountPage(t, props = { boot }) {
+// `mode` is how the chat is hosted, as App gives it; none is the /flow page
+function mountPage(t, props = { boot }, mode = null) {
 	const el = document.createElement("div");
 	document.body.append(el);
 	const app = createApp(FlowPage, props).use(router);
+	if (mode) app.provide("flowMode", mode);
 	app.mount(el);
 	t.after(() => {
 		app.unmount();
@@ -315,7 +317,8 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 		"frappe.desk.search.search_link": [],
 	});
 	transport.calls.length = 0;
-	const el = mountPage(t, { boot: admin });
+	const hosted = { ...hostMode({}) };
+	const el = mountPage(t, { boot: admin }, hosted);
 	// a file waits in the open chat's box, under the page that follows
 	await until(() => called("frappe.flow.api.entries"));
 	const chat = el.querySelector("textarea").closest("main");
@@ -349,9 +352,9 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 			new dom.window.KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true })
 		);
 	// in the launcher's panel it is left to the page around it
-	setPanel("desk");
+	hosted.inPanel = true;
 	pressSave(title());
-	setPanel(null);
+	hosted.inPanel = false;
 	await nextTick();
 	assert.ok(!called("frappe.client.insert"));
 	const over = document.body.appendChild(document.createElement("div"));
@@ -636,14 +639,9 @@ test("an explicit conversation URL opens even outside the recent session list, s
 
 test("in the panel a chat that cannot open gives way to a new one without a word, unless an app asked for it", async (t) => {
 	const { toast } = await import("./helpers/components.js");
-	const { setAskedSession } = await loadModule("panel.js");
 	const saved = { ...transport.answers };
-	setPanel("desk");
-	t.after(() => {
-		Object.assign(transport.answers, saved);
-		setPanel(null);
-		setAskedSession(null);
-	});
+	const hosted = reactive({ panel: "desk", asked: null });
+	t.after(() => Object.assign(transport.answers, saved));
 	transport.answers["frappe.flow.api.session"] = ({ session }) => {
 		throw new Error(`Flow Session ${session} not found`);
 	};
@@ -652,12 +650,12 @@ test("in the panel a chat that cannot open gives way to a new one without a word
 	// the chat the panel last showed, since deleted
 	await router.replace("/s/gone");
 	transport.calls.length = 0;
-	mountPage(t);
+	mountPage(t, { boot }, hostMode(hosted));
 	await until(() => called("frappe.flow.api.session") && router.currentRoute.value.path === "/");
 	assert.deepEqual(toast.errors, []);
 
 	// one an app asked for
-	setAskedSession("wrong");
+	hosted.asked = "wrong";
 	await router.replace("/s/wrong");
 	await until(() => toast.errors.length);
 	assert.deepEqual(toast.errors, ["Flow Session wrong not found"]);
@@ -1046,11 +1044,7 @@ test("a first message sent while the chat list loads keeps the page on its new c
 test("on an app's page the chat is only the conversation, flat on its own surface; it reports its title to the app and leaves the window's keys, title and history to it", async (t) => {
 	const { keyboardShortcuts } = await import("./helpers/components.js");
 	const saved = { ...transport.answers };
-	setEmbedded(true);
-	t.after(() => {
-		Object.assign(transport.answers, saved);
-		setEmbedded(false);
-	});
+	t.after(() => Object.assign(transport.answers, saved));
 	transport.answers["frappe.flow.api.session"] = { ...session, name: "titled", title: "Q3 plan" };
 	await router.replace("/");
 	transport.calls.length = 0;
@@ -1061,6 +1055,7 @@ test("on an app's page the chat is only the conversation, flat on its own surfac
 	document.body.append(el);
 	const admin = { ...boot, permissions: { "Flow Model": ["read", "write", "create", "delete"] } };
 	const app = createApp(FlowPage, { boot: admin }).use(router);
+	app.provide("flowMode", hostMode({ embedded: true }));
 	app.provide("flowHost", { title: (title) => titles.push(title), actions() {} });
 	app.mount(el);
 	t.after(() => {
@@ -1128,11 +1123,9 @@ test("on an app's page the chat draws no header: the app's header gets its title
 	const App = await loadComponent("App.vue");
 	const saved = { ...transport.answers };
 	const savedDialog = { ...coreDialog };
-	setEmbedded(true);
 	t.after(() => {
 		Object.assign(transport.answers, saved);
 		Object.assign(coreDialog, savedDialog);
-		setEmbedded(false);
 	});
 	const chats = {
 		mine: { title: "Q3 plan" },
@@ -1229,4 +1222,26 @@ test("on an app's page the chat draws no header: the app's header gets its title
 	await until(() => labels().includes("Rename"));
 	await router.replace("/");
 	await until(() => titles.at(-1) === null && labels().join() === "All chats");
+});
+
+test("a panel and an app's page in one window each stay as they were mounted, whichever came last", async (t) => {
+	const App = await loadComponent("App.vue");
+	await router.replace("/s/S1");
+	const mountApp = (props) => {
+		const el = document.createElement("div");
+		document.body.append(el);
+		const app = createApp(App, { boot, ...props }).use(router);
+		app.mount(el);
+		t.after(() => {
+			app.unmount();
+			el.remove();
+		});
+		return el;
+	};
+	const page = mountApp({ embedded: true });
+	const panel = mountApp({ panel: "desk" });
+	const later = mountApp({ embedded: true });
+	await until(() => panel.querySelector("header"));
+	assert.equal(page.querySelector("header"), null);
+	assert.equal(later.querySelector("header"), null);
 });
