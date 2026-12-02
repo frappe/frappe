@@ -6,6 +6,17 @@ export { registerFieldType, getFieldComponent } from "./fieldTypes";
 export type { RegisterFieldTypeOptions } from "./fieldTypes";
 
 export { fieldtypeToLanguage } from "./fieldtypeToLanguage";
+export { focusField } from "./focusField";
+export { drawsReadValue } from "./readView";
+export { default as ReadOnlyField } from "./ReadOnlyField.vue";
+export { default as ReadValue } from "./ReadValue.vue";
+export { LINE_HEIGHT, MAX_HEIGHT, MAX_LINES, PADDING, useTextareaGrow } from "./useTextareaGrow";
+export { default as FieldDescription } from "./FieldDescription.vue";
+export { descriptionText } from "./fieldDescription";
+export { dataHref, groupIban } from "./dataOptions";
+export type { DataHref } from "./dataOptions";
+export { default as DataOpenLink } from "./DataOpenLink.vue";
+export { default as ColorSwatch } from "./ColorSwatch.vue";
 
 // Buttons a host places on a field's value (Email, Call), drawn by `FieldActionButtons`.
 export type { FieldAction, FieldActions, FieldRecord } from "./types";
@@ -15,6 +26,7 @@ export { default as FieldActionButtons } from "./FieldActionButtons.vue";
 // The field contract every value-input satisfies, plus the form-context
 // injection keys the deep-injection inputs (Table/Number/Image/DynamicLink) read.
 export type {
+  OptionChoice,
   FieldMeta,
   FieldComponentProps,
   FieldComponentEmits,
