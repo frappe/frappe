@@ -4,14 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, type App } from "vue";
 import { setConfig } from "frappe-ui";
 
-const { call, toast } = vi.hoisted(() => ({
+const { call, toast, upload } = vi.hoisted(() => ({
   call: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
+  upload: vi.fn(),
 }));
 vi.mock("frappe-ui", async (importOriginal) => ({
   ...((await importOriginal()) as object),
   call,
   toast,
+  upload,
 }));
 vi.mock("../../../../composables/useDoctypeMeta", async () => {
   const { computed } = await import("vue");
@@ -123,6 +125,27 @@ const find = (selector: string) =>
 const subjectInput = () =>
   find("[data-email-subject]") as HTMLInputElement | null;
 const makeArgs = () => call.mock.calls.find(([method]) => method === MAKE)?.[1];
+const UPLOADED = {
+  name: "FILE-1",
+  file_name: "deck.pdf",
+  file_url: "/private/files/deck.pdf",
+};
+
+/** Picks a file in the writer's Attach input; the upload ends when the returned function is called. */
+function pickFile() {
+  let finish!: () => void;
+  upload.mockReturnValueOnce(
+    new Promise((resolve) => (finish = () => resolve(UPLOADED)))
+  );
+  const input = find('[data-email-writer] input[type="file"]') as HTMLInputElement;
+  Object.defineProperty(input, "files", {
+    value: [new File(["x"], "deck.pdf")],
+    configurable: true,
+  });
+  input.dispatchEvent(new Event("change"));
+  return finish;
+}
+
 const buttonNamed = (text: string) =>
   [...document.body.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === text
@@ -351,6 +374,37 @@ describe("EmailComposerHost", () => {
     await settle();
     expect(find("[data-email-send]")).not.toBeNull();
     expect(find("[data-schedule-send]")).toBeNull();
+  });
+
+  it("holds Send and schedule send while a file uploads", async () => {
+    saveEmailDraft("Lead", "L-1", {
+      to: ["ada@example.com"],
+      content: "<p>Hello</p>",
+    });
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    const finish = pickFile();
+    await settle();
+
+    expect(upload).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ private: true, doctype: "Lead", docname: "L-1" })
+    );
+    expect(find("[data-email-send]")).toHaveProperty("disabled", true);
+    expect(find("[data-schedule-send]")).toHaveProperty("disabled", true);
+    find("[data-email-writer]")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })
+    );
+    await settle();
+    expect(makeArgs()).toBeUndefined();
+
+    finish();
+    await settle();
+    expect(find("[data-email-attachment]")?.textContent).toContain("deck.pdf");
+    find("[data-email-send]")!.click();
+    await settle();
+    expect(makeArgs()?.attachments).toEqual(["FILE-1"]);
   });
 
   it("does not send or schedule without a body of its own or a recipient", async () => {
