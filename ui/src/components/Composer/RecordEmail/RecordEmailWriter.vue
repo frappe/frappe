@@ -16,7 +16,7 @@
 			<div class="flex flex-col gap-1 pb-2">
 				<div
 					v-if="choice.senders.length > 1"
-					class="mx-4 flex min-h-8 items-baseline gap-2"
+					class="mx-4 flex min-h-8 items-baseline gap-3"
 				>
 					<span :class="labelClass">{{ __("From") }}</span>
 					<ActionMenu :groups="senderGroups" :title="__('From')" align="start">
@@ -36,9 +36,13 @@
 						</Button>
 					</ActionMenu>
 				</div>
-				<div class="mx-4 flex min-h-8 items-start gap-2">
+				<div class="mx-4 flex min-h-8 items-start gap-3">
 					<span :class="labelClass">{{ __("To") }}</span>
-					<RecipientSelect v-model="to" class="min-w-0 flex-1 py-1" :search="search" />
+					<RecipientSelect
+						v-model="to"
+						class="min-w-0 flex-1 py-1 [&_input]:min-w-12"
+						:search="search"
+					/>
 					<div class="flex gap-1.5 py-0.5">
 						<Button
 							:label="__('Cc')"
@@ -62,15 +66,23 @@
 						/>
 					</div>
 				</div>
-				<div v-if="showCc" class="mx-4 flex min-h-8 items-start gap-2">
+				<div v-if="showCc" class="mx-4 flex min-h-8 items-start gap-3">
 					<span :class="labelClass">{{ __("Cc") }}</span>
-					<RecipientSelect v-model="cc" class="min-w-0 flex-1 py-1" :search="search" />
+					<RecipientSelect
+						v-model="cc"
+						class="min-w-0 flex-1 py-1 [&_input]:min-w-12"
+						:search="search"
+					/>
 				</div>
-				<div v-if="showBcc" class="mx-4 flex min-h-8 items-start gap-2">
+				<div v-if="showBcc" class="mx-4 flex min-h-8 items-start gap-3">
 					<span :class="labelClass">{{ __("Bcc") }}</span>
-					<RecipientSelect v-model="bcc" class="min-w-0 flex-1 py-1" :search="search" />
+					<RecipientSelect
+						v-model="bcc"
+						class="min-w-0 flex-1 py-1 [&_input]:min-w-12"
+						:search="search"
+					/>
 				</div>
-				<div class="mx-4 flex min-h-8 items-baseline gap-2">
+				<div class="mx-4 flex min-h-8 items-baseline gap-3">
 					<span :class="labelClass">{{ __("Subject") }}</span>
 					<input
 						v-model="subject"
@@ -117,59 +129,82 @@
 						</template>
 					</Button>
 				</div>
-				<div
-					class="flex justify-between gap-2 overflow-hidden px-2.5 pb-3 max-sm:flex-col"
-				>
-					<div class="flex items-center gap-1 overflow-x-auto">
-						<Button
-							variant="ghost"
-							icon="lucide-layout-template"
-							:label="__('Insert Email Template')"
-							:tooltip="__('Insert Email Template')"
-							data-email-templates
-							@click="openTemplates"
-						/>
-						<Button
-							variant="ghost"
-							icon="lucide-paperclip"
-							:label="__('Attach a File')"
-							:tooltip="__('Attach a File')"
-							:loading="attaching"
-							@click="fileInput?.click()"
-						/>
-						<input ref="fileInput" type="file" class="hidden" @change="onFilePicked" />
-						<Button
-							variant="ghost"
-							icon="lucide-case-sensitive"
-							:class="{ '!bg-surface-gray-3': showTextTools }"
-							:aria-pressed="showTextTools"
-							:label="showTextTools ? __('Hide text tools') : __('Text tools')"
-							:tooltip="showTextTools ? __('Hide text tools') : __('Text tools')"
-							@click="showTextTools = !showTextTools"
-						/>
-						<EditorFixedMenu v-if="showTextTools" :items="fullToolbar" />
-						<slot name="emoji" :insert="insert">
+				<div class="flex flex-col gap-1.5 px-2.5 pb-3">
+					<EditorFixedMenu
+						v-if="showTextTools"
+						class="overflow-x-auto border-b border-outline-gray-1 pb-1.5"
+						:items="fullToolbar"
+					/>
+					<div class="flex items-center justify-between gap-2">
+						<div class="flex items-center gap-1">
 							<Button
 								variant="ghost"
-								icon="lucide-smile"
-								:label="__('Insert Emoji')"
-								:tooltip="__('Insert Emoji')"
-								@click="insert(':')"
+								icon="lucide-layout-template"
+								:label="__('Insert Email Template')"
+								:tooltip="__('Insert Email Template')"
+								data-email-templates
+								@click="openTemplates"
 							/>
-						</slot>
-					</div>
-					<div class="mt-2 flex items-center justify-end gap-2 sm:mt-0">
-						<Button :label="__('Discard')" data-email-discard @click="discard" />
-						<div class="flex">
 							<Button
-								variant="solid"
-								class="rounded-r-none"
-								:label="isPhone ? __('Send') : `${__('Send')} (${shortcut})`"
-								:disabled="!canSend"
-								data-email-send
-								@click="send()"
+								variant="ghost"
+								icon="lucide-paperclip"
+								:label="__('Attach a File')"
+								:tooltip="__('Attach a File')"
+								:loading="attaching"
+								@click="fileInput?.click()"
 							/>
-							<ScheduleSendMenu :disabled="!canSend" @schedule="send" />
+							<input
+								ref="fileInput"
+								type="file"
+								class="hidden"
+								@change="onFilePicked"
+							/>
+							<Button
+								variant="ghost"
+								icon="lucide-case-sensitive"
+								:class="{ '!bg-surface-gray-3': showTextTools }"
+								:aria-pressed="showTextTools"
+								:label="showTextTools ? __('Hide text tools') : __('Text tools')"
+								:tooltip="showTextTools ? __('Hide text tools') : __('Text tools')"
+								@click="showTextTools = !showTextTools"
+							/>
+							<slot name="emoji" :insert="insert">
+								<Button
+									variant="ghost"
+									icon="lucide-smile"
+									:label="__('Insert Emoji')"
+									:tooltip="__('Insert Emoji')"
+									@click="insert(':')"
+								/>
+							</slot>
+						</div>
+						<div class="flex items-center gap-2">
+							<Button
+								v-if="isPhone"
+								variant="ghost"
+								icon="lucide-trash-2"
+								:label="__('Discard')"
+								:tooltip="__('Discard')"
+								data-email-discard
+								@click="discard"
+							/>
+							<Button
+								v-else
+								:label="__('Discard')"
+								data-email-discard
+								@click="discard"
+							/>
+							<div class="flex">
+								<Button
+									variant="solid"
+									class="rounded-r-none"
+									:label="isPhone ? __('Send') : `${__('Send')} (${shortcut})`"
+									:disabled="!canSend"
+									data-email-send
+									@click="send()"
+								/>
+								<ScheduleSendMenu :disabled="!canSend" @schedule="send" />
+							</div>
 						</div>
 					</div>
 				</div>
