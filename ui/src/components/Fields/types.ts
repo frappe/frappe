@@ -112,6 +112,44 @@ export const ParentDocKey: InjectionKey<Ref<Record<string, any>> | null> =
 export const LinkTitlesKey: InjectionKey<Ref<Record<string, string>>> =
   Symbol("FormLayoutLinkTitles");
 
+/** A button a host places on a field's value, such as Email on an address or Call on a number. */
+export interface FieldAction {
+  /** A stable id for the action, such as `"email"` or `"crm.call"`. */
+  act: string;
+  label: string;
+  /** A `lucide-*` icon class; defaults to `lucide-zap`. */
+  icon?: string;
+  /**
+   * Why the action cannot run now (no permission, email or calling not set up).
+   * Set, the button still shows, disabled, with this as its tooltip.
+   */
+  unavailable?: string;
+  run: () => void;
+}
+
+/** The record a field sits on, and whether the control draws on its page or in a list row. */
+export interface FieldRecord {
+  doctype: string;
+  name: string;
+  surface: "record" | "list";
+}
+
+/**
+ * The host's field actions; with no provider, `FieldActionButtons` draws none. An action that
+ * applies to the field is returned even when it cannot run, with `unavailable` set.
+ */
+export interface FieldActions {
+  /** The actions for this field and value, in the order the host gives them. */
+  for: (
+    field: FieldMeta,
+    value: unknown,
+    record?: FieldRecord
+  ) => FieldAction[];
+}
+
+export const FieldActionsKey: InjectionKey<FieldActions | null> =
+  Symbol("FieldActions");
+
 /** Writes a field's live value into the doc on every change. Pure state sync. */
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =
   Symbol("FormLayoutUpdate");

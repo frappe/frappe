@@ -25,5 +25,11 @@ export {
   fieldErrorKey,
 } from "./types";
 
+// Buttons a host places on a field's value (Email, Call), drawn by `FieldActionButtons`.
+export type { FieldAction, FieldActions, FieldRecord } from "./types";
+export { FieldActionsKey } from "./types";
+export { default as FieldActionButtons } from "./FieldActionButtons.vue";
+export { isEmailField } from "./dataOptions";
+
 // The box a side panel or form row draws its control in: hover and focus looks.
 export { default as FieldBox } from "./FieldBox.vue";
