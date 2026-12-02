@@ -19,6 +19,19 @@ const sourceImports = {
 	},
 };
 
+// frappe-ui keeps its dialog stack on `globalThis`, so the island would share the stack of the
+// host app's frappe-ui. That stack is a ref of the host's Vue, which the island's Vue cannot
+// watch: `dialog.confirm()` adds to it and the island's <Dialogs /> never draws. One build is
+// one module graph, so state kept in the module is already one per island
+const ownState = {
+	name: "frappe-ui-own-state",
+	enforce: "pre",
+	load(id) {
+		if (id.split("?")[0].endsWith("/frappe-ui/src/utils/moduleSingleton.ts"))
+			return "export const moduleSingleton = (key, create) => create();";
+	},
+};
+
 // the island's one entry holds its code, and CodeField, loaded later, imports from it. Without
 // this, Rollup moves the code into a chunk behind a stub entry, which the launcher's prefetch of
 // the entry would miss
@@ -34,7 +47,7 @@ await buildIslands({
 	subdir: "flow",
 	entries: { "frappe.flow.chat": "frontend/src/island.js" },
 	budget: 1.5 * 1024 * 1024,
-	plugins: [sourceImports, containerQueries, wholeEntry],
+	plugins: [sourceImports, ownState, containerQueries, wholeEntry],
 	production: process.argv.includes("--production"),
 	watch: process.argv.includes("--watch"),
 });
