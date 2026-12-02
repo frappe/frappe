@@ -13,6 +13,7 @@ from frappe.core.api.file import get_max_file_size
 from frappe.core.doctype.doctype.doctype import HiddenAndMandatoryWithoutDefaultError
 from frappe.core.doctype.file.utils import remove_file_by_url
 from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
+from frappe.database.schema import get_definition
 from frappe.desk.form.meta import get_code_files_via_hooks
 from frappe.model import child_table_fields, default_fields
 from frappe.model.document import RESERVED_KEYWORDS, Document
@@ -20,7 +21,7 @@ from frappe.model.naming import append_number_if_name_exists
 from frappe.modules.utils import export_module_json, get_doc_module
 from frappe.permissions import check_doctype_permission, get_allowed_docs_for_doctype, get_user_permissions
 from frappe.rate_limiter import rate_limit
-from frappe.utils import cint, cstr, dict_with_keys, now_datetime, strip_html
+from frappe.utils import cint, cstr, dict_with_keys, get_table_name, now_datetime, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.data import escape_html
 from frappe.website.doctype.web_form_request.web_form_request import (
@@ -301,7 +302,7 @@ class WebForm(WebsiteGenerator):
 			)
 
 	def validate_created_doctype_unchanged(self):
-		if not self.created_new_doctype or not self.has_value_changed("doc_type"):
+		if not self.created_new_doctype or self.is_new() or not self.has_value_changed("doc_type"):
 			return
 
 		frappe.throw(
@@ -362,7 +363,7 @@ class WebForm(WebsiteGenerator):
 
 		saved, rows, changes = self.get_docfield_changes()
 		optional = self.get_fieldnames_made_optional(saved.keys() - rows.keys())
-		target_doctype = frappe.get_doc("DocType", self.doc_type)
+		target_doctype = frappe.get_doc("DocType", self.doc_type, for_update=True)
 		before = [field_signature(df) for df in target_doctype.fields]
 		fields = target_doctype.fields
 
@@ -386,7 +387,10 @@ class WebForm(WebsiteGenerator):
 		if [field_signature(df) for df in fields] == before:
 			return
 
-		if not frappe.has_permission("DocType", "write", self.doc_type):
+		only_restores = list(saved) == list(rows) and not any(changes.values()) and not optional
+		if only_restores:
+			target_doctype.flags.ignore_permissions = True
+		elif not frappe.has_permission("DocType", "write", self.doc_type):
 			frappe.throw(
 				_("Only a user who can edit DocType {0} can change the fields of this Web Form.").format(
 					frappe.bold(self.doc_type)
@@ -502,6 +506,32 @@ class WebForm(WebsiteGenerator):
 				).format(frappe.bold(label), df.fieldtype, new_type),
 				title=_("Field Type Change Not Allowed"),
 			)
+
+		self.validate_restored_columns(meta, rows)
+
+	def validate_restored_columns(self, meta, rows):
+		"""Desk keeps the column of a deleted field, so restoring it with another type would alter
+		that column and its data."""
+		columns = frappe.db.get_table_columns_description(get_table_name(self.doc_type))
+		column_types = {column.name.lower(): column.type for column in columns}
+		for fieldname, row in rows.items():
+			if meta.get_field(fieldname) or fieldname not in column_types:
+				continue
+			definition = get_definition(
+				row["fieldtype"],
+				precision=row.get("precision"),
+				length=row.get("length"),
+				options=row.get("options"),
+			)
+			if not definition or definition == column_types[fieldname]:
+				continue
+			if frappe.db.exists(self.doc_type, {fieldname: ("is", "set")}):
+				frappe.throw(
+					_(
+						"Field {0} was deleted from DocType {1}, and its column still holds data of another type. Add the field back from the DocType, or remove it from this form."
+					).format(frappe.bold(row["label"] or fieldname), frappe.bold(self.doc_type)),
+					title=_("Field Cannot Be Restored"),
+				)
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
