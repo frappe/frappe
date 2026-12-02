@@ -506,10 +506,15 @@ class Email:
 			self.from_email = None
 			return
 
-		if _reply_to and not frappe.db.get_value(
-			"Email Account", {"email_id": extract_email_id(_reply_to), "enable_incoming": 1}, "email_id"
+		reply_to_email = extract_email_id(_reply_to) if _reply_to else None
+		if (
+			reply_to_email
+			and validate_email_address(reply_to_email)
+			and not frappe.db.get_value(
+				"Email Account", {"email_id": reply_to_email, "enable_incoming": 1}, "email_id"
+			)
 		):
-			self.from_email = extract_email_id(_reply_to)
+			self.from_email = reply_to_email
 		else:
 			self.from_email = extract_email_id(_from_email)
 
