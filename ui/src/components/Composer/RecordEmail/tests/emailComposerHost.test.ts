@@ -2,6 +2,7 @@
 // schedule send, and a second record's open.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, type App } from "vue";
+import { setConfig } from "frappe-ui";
 
 const { call, toast } = vi.hoisted(() => ({
   call: vi.fn(),
@@ -78,6 +79,7 @@ let app: App | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   resetEmailTemplates();
+  setConfig("systemTimezone", "UTC");
   call.mockImplementation(async (method: string, args: Record<string, any>) => {
     if (method === "frappe.client.get") return DOCS[args.name];
     if (method === "frappe.client.get_list") return TEMPLATES;
@@ -91,6 +93,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  setConfig("systemTimezone", null);
   app?.unmount();
   app = undefined;
   closeEmail();
@@ -339,6 +342,15 @@ describe("EmailComposerHost", () => {
       /^\d{4}-\d\d-\d\d (09|13|18):00:00$/
     );
     expect(toast.success.mock.lastCall![0]).toMatch(/^Email scheduled for /);
+  });
+
+  it("offers no schedule send without the site's time zone", async () => {
+    setConfig("systemTimezone", null);
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    expect(find("[data-email-send]")).not.toBeNull();
+    expect(find("[data-schedule-send]")).toBeNull();
   });
 
   it("does not send or schedule without a body of its own or a recipient", async () => {
