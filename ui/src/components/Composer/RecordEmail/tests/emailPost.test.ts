@@ -6,6 +6,8 @@ const { call, toast } = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("frappe-ui", () => ({ call, toast }));
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("../../../../telemetry", () => ({ useTelemetry: () => ({ capture }) }));
 
 import { asEmailDraft } from "../emailDraft";
 import { postEmail } from "../emailPost";
@@ -45,6 +47,27 @@ afterEach(() => {
 });
 
 describe("postEmail", () => {
+  it("captures the sent email and its attachments for telemetry", async () => {
+    await postEmail("Lead", "L-1", DRAFT, "<p>Hi</p>");
+    expect(capture.mock.calls).toEqual([
+      ["email_attachments_added"],
+      ["email_sent", { doctype: "Lead" }],
+    ]);
+  });
+
+  it("captures a scheduled email, and nothing for a failed one", async () => {
+    const schedule = { sendAfter: "2026-12-03 09:00:00", label: "Tomorrow" };
+    await postEmail("Lead", "L-1", { ...DRAFT, attachments: [] }, "<p>Hi</p>", {
+      schedule,
+    });
+    expect(capture.mock.calls).toEqual([["email_scheduled", { doctype: "Lead" }]]);
+
+    capture.mockClear();
+    call.mockRejectedValueOnce(new Error("down"));
+    await postEmail("Lead", "L-2", DRAFT, "<p>Hi</p>");
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it("closes the writer and clears the draft before the answer", () => {
     openEmailAway("Lead", "L-1", "a@example.com");
     void postEmail("Lead", "L-1", DRAFT, "<p>Hi</p>");

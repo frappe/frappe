@@ -185,7 +185,7 @@
 								:tooltip="showTextTools ? __('Hide text tools') : __('Text tools')"
 								@click="showTextTools = !showTextTools"
 							/>
-							<slot name="emoji" :insert="insert">
+							<slot name="emoji" :insert="insertEmoji">
 								<Button
 									variant="ghost"
 									icon="lucide-smile"
@@ -251,6 +251,7 @@ import {
 } from "frappe-ui/editor";
 import ActionMenu from "../../ActionMenu/ActionMenu.vue";
 import { usePhone } from "../../../composables/usePhone";
+import { useTelemetry } from "../../../telemetry";
 import { sanitizeHtml } from "../../../utils/sanitize";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
@@ -291,6 +292,7 @@ defineSlots<{
 
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
+const { capture } = useTelemetry();
 const labelClass = "shrink-0 text-base leading-8 text-ink-gray-5";
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘⏎" : "Ctrl+⏎";
 const extensions = [
@@ -385,6 +387,11 @@ function insert(text: string) {
 	editor.value?.editor?.chain().focus().insertContent(text).run();
 }
 
+function insertEmoji(emoji: string) {
+	insert(emoji);
+	capture("emoji_inserted_in_email", { emoji });
+}
+
 // The last list shows at once; each open reads it again, so a new template shows up.
 async function openTemplates() {
 	templates.value = cachedEmailTemplates(props.doctype) ?? [];
@@ -402,6 +409,7 @@ async function applyTemplate(template: string) {
 		const rendered = await renderEmailTemplate(template, props.doc, from.value);
 		if (rendered.subject) subject.value = rendered.subject;
 		if (rendered.message) content.value = rendered.message;
+		capture("email_template_applied", { doctype: props.doctype });
 	} catch {
 		toast.error(__("Could not apply the template {0}", [template]));
 	}

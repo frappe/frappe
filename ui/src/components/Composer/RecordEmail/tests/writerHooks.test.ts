@@ -8,6 +8,8 @@ vi.mock("frappe-ui", async (importOriginal) => ({
   call,
   toast: { success: vi.fn(), error: vi.fn() },
 }));
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("../../../../telemetry", () => ({ useTelemetry: () => ({ capture }) }));
 vi.mock("../../../../composables/useDoctypeMeta", async () => {
   const { computed } = await import("vue");
   return {
@@ -22,14 +24,19 @@ import EmailComposerHost from "../EmailComposerHost.vue";
 import { clearEmailDraft, closeEmail, openEmailAway, saveEmailDraft } from "../emailStore";
 
 const DOC = { doctype: "Lead", name: "L-1", lead_name: "Ada Lovelace" };
+const TEMPLATES = [{ name: "Follow up", subject: "Hi", response: "<p>Hi</p>" }];
 
 let app: App | undefined;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  call.mockImplementation(async (method: string) =>
-    method === "frappe.client.get" ? DOC : []
-  );
+  call.mockImplementation(async (method: string) => {
+    if (method === "frappe.client.get") return DOC;
+    if (method === "frappe.client.get_list") return TEMPLATES;
+    if (method.endsWith("get_email_template"))
+      return { subject: "Hello", message: "<p>Templated</p>" };
+    return [];
+  });
 });
 afterEach(() => {
   app?.unmount();
@@ -39,10 +46,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}, slots = {}) {
   const root = document.createElement("div");
   document.body.appendChild(root);
-  app = createApp({ render: () => h(EmailComposerHost, props) });
+  app = createApp({ render: () => h(EmailComposerHost, props, slots) });
   app.mount(root);
   await settle();
 }
@@ -121,5 +128,27 @@ describe("unsubscribed", () => {
     await mount({ unsubscribed: () => new Promise(() => {}) });
     await openWith({ to: ["ada@example.com"] });
     expect(find("[data-email-send]")).toHaveProperty("disabled", true);
+  });
+});
+
+describe("telemetry", () => {
+  it("captures an applied template and an emoji from the app's picker", async () => {
+    await mount(
+      {},
+      {
+        emoji: ({ insert }: { insert: (text: string) => void }) =>
+          h("button", { "data-emoji": "", onClick: () => insert("🎉") }),
+      }
+    );
+    await openWith({ to: ["ada@example.com"] });
+    find("[data-email-templates]")!.click();
+    await settle();
+    find("[data-email-template]")!.click();
+    await settle();
+    find("[data-emoji]")!.click();
+    expect(capture.mock.calls).toEqual([
+      ["email_template_applied", { doctype: "Lead" }],
+      ["emoji_inserted_in_email", { emoji: "🎉" }],
+    ]);
   });
 });
