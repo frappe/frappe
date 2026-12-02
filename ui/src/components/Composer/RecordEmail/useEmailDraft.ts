@@ -1,5 +1,5 @@
 import { computed, ref, watch } from "vue";
-import { upload as uploadFile } from "frappe-ui";
+import { call, upload as uploadFile } from "frappe-ui";
 import type { Recipient, UploadedFile } from "../types";
 import { isFreshEmailDraft, type EmailDraft } from "./emailDraft";
 import {
@@ -30,6 +30,7 @@ export function useEmailDraft(
   const attachments = ref<UploadedFile[]>([...stored.attachments]);
   const inReplyTo = stored.inReplyTo;
   const uploads = ref(0);
+  let discarded = false;
   /** A file, attached or inline, is still on its way up; the email cannot go without it. */
   const uploading = computed(() => uploads.value > 0);
 
@@ -50,16 +51,24 @@ export function useEmailDraft(
   }
 
   async function attach(file: File) {
-    attachments.value = [
-      ...attachments.value,
-      asAttachment(await upload(file)),
-    ];
+    const uploaded = asAttachment(await upload(file));
+    if (discarded) return deleteFile(uploaded);
+    attachments.value = [...attachments.value, uploaded];
   }
 
+  /** Takes the file off the email and deletes it from the record. */
   function forget(file: UploadedFile) {
     attachments.value = attachments.value.filter(
       (one) => one.name !== file.name
     );
+    deleteFile(file);
+  }
+
+  /** Drops the draft and deletes its attachments, as well as any upload still on its way. */
+  function discard() {
+    discarded = true;
+    attachments.value.forEach(deleteFile);
+    clearEmailDraft(doctype, name);
   }
 
   function draft(): EmailDraft {
@@ -96,8 +105,16 @@ export function useEmailDraft(
     uploading,
     attach,
     forget,
+    discard,
     draft,
   };
+}
+
+// The upload made the File private on the record; one left behind is harmless.
+function deleteFile(file: UploadedFile) {
+  call("frappe.client.delete", { doctype: "File", name: file.name }).catch(
+    () => {}
+  );
 }
 
 function asAttachment(file: Record<string, any>): UploadedFile {

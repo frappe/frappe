@@ -242,7 +242,7 @@ import { fullToolbar } from "../toolbar";
 import { emptyEmailDraft, hasOwnBody, type EmailDraft } from "./emailDraft";
 import { postEmail, type EmailSchedule } from "./emailPost";
 import { chooseSender, searchRecipients, type SenderChoice } from "./emailSenders";
-import { closeEmail, clearEmailDraft } from "./emailStore";
+import { closeEmail } from "./emailStore";
 import {
 	listEmailTemplates,
 	renderEmailTemplate,
@@ -295,6 +295,7 @@ const {
 	uploading,
 	attach,
 	forget,
+	discard: discardDraft,
 	draft,
 } = useEmailDraft(props.doctype, props.name, fresh);
 
@@ -390,7 +391,7 @@ function fileIcon(fileName: string) {
 }
 
 function discard() {
-	clearEmailDraft(props.doctype, props.name);
+	discardDraft();
 	closeEmail();
 }
 
