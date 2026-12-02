@@ -147,7 +147,8 @@ class AutomationFlow(Document):
 	def validate_execution_identity(self):
 		from frappe.automation_engine.actions.base import is_trusted_author
 
-		if author := self.untrusted_author():
+		author = self.untrusted_author()
+		if author:
 			before = self.get_doc_before_save()
 			if before and is_trusted_author(self.owner):
 				# only a System Manager changes how a System Manager's flow runs
@@ -159,8 +160,12 @@ class AutomationFlow(Document):
 		if self.run_as != "Automation User":
 			return
 		self.automation_user = self.automation_user or "Administrator"
-		if not frappe.db.get_value("User", self.automation_user, "enabled"):
-			frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
+		if frappe.db.get_value("User", self.automation_user, "enabled"):
+			return
+		if author and author != frappe.session.user and not self.enabled:
+			# a System Manager can still switch off a flow whose author is gone
+			return
+		frappe.throw(_("Automation User {0} is disabled or missing").format(self.automation_user))
 
 	def validate_readable_fields(self, author):
 		"""An untrusted flow may only watch and filter on fields of its own document type that
