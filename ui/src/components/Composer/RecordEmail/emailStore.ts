@@ -3,6 +3,7 @@ import {
   addressList,
   asEmailDraft,
   emailFields,
+  hasDraftBody,
   type EmailDraft,
 } from "./emailDraft";
 import { recallEmailDrafts, rememberEmailDrafts } from "./emailDraftMemory";
@@ -118,9 +119,13 @@ export function hasEmailDock(doctype: string, name: string) {
   return docks.has(recordKey(doctype, name));
 }
 
-/** The record holds an unsent email, as a page's own Email button may show. */
+/**
+ * The record holds an unsent email with a body of its own, as a page's own Email button may show.
+ * A signature counts unless it sits in a `.signature` element; To and the subject do not count.
+ */
 export function hasEmailDraft(doctype: string, name: string) {
-  return drafts.has(recordKey(doctype, name));
+  const stored = storedEmailDraft(doctype, name);
+  return Boolean(stored) && hasDraftBody(asEmailDraft(stored!));
 }
 
 /** The fields the record's draft holds, or undefined when it holds none. */

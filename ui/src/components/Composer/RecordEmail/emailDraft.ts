@@ -89,6 +89,15 @@ export function isFreshEmailDraft(draft: EmailDraft, fresh: EmailDraft) {
   );
 }
 
+/** Text or media of its own in the body, a `.signature` left out, or an attachment; headers do not count. */
+export function hasDraftBody({ content, attachments }: EmailDraft) {
+  if (attachments.length) return true;
+  const body = new DOMParser().parseFromString(content || "", "text/html").body;
+  for (const signature of Array.from(body.querySelectorAll(".signature")))
+    signature.remove();
+  return !isBlankHtml(body.innerHTML);
+}
+
 /** The body's first line of text, the signature left out, as the minimized writer shows it. */
 export function draftPreview(html: string): string {
   const body = new DOMParser().parseFromString(html || "", "text/html").body;
