@@ -7,6 +7,7 @@ import frappe
 from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.desk.reportview import _reorder_by_visible_names, export_query, extract_fieldnames, get
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestReportview(IntegrationTestCase):
