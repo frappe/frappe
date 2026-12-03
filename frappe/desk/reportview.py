@@ -109,6 +109,12 @@ def get_count() -> int | None:
 		"v18",
 		"frappe.desk.reportview.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count.",
 	)
+	return count_from_form_dict()
+
+
+@frappe.read_only()
+def count_from_form_dict() -> int | None:
+	"""Count the documents described by the request's form dict, as `get_count` does."""
 	from frappe.query_builder.functions import Count
 
 	args = get_form_params()

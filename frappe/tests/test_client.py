@@ -1,9 +1,11 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 
+import warnings
 from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.user.test_user import test_user
+from frappe.deprecation_dumpster import FrappeDeprecationWarning
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
@@ -380,6 +382,33 @@ class TestClient(IntegrationTestCase):
 		self.assertEqual(result["failed_docs"], [])
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "updated")
 		todo.delete()
+
+	def test_deprecation_warns_only_from_rpc_methods(self):
+		from frappe.desk.reportview import count_from_form_dict
+
+		todo = frappe.get_doc(doctype="ToDo", description="deprecation").insert()
+
+		def deprecations(call):
+			with warnings.catch_warnings(record=True) as caught:
+				warnings.simplefilter("always")
+				call()
+			return [w for w in caught if issubclass(w.category, FrappeDeprecationWarning)]
+
+		def form_count():
+			frappe.form_dict.doctype = "ToDo"
+			return count_from_form_dict()
+
+		for call in (
+			lambda: frappe.set_value("ToDo", todo.name, "description", "internal"),
+			lambda: frappe.client.count("ToDo"),
+			form_count,
+		):
+			self.assertEqual(deprecations(call), [])
+
+		self.assertEqual(
+			len(deprecations(lambda: frappe.client.set_value("ToDo", todo.name, "description", "rpc"))), 1
+		)
+		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
 
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value

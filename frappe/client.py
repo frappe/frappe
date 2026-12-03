@@ -88,13 +88,22 @@ def get_count(
 	deprecation_warning(
 		"2026-12-03", "v18", "frappe.client.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count."
 	)
-	from frappe.desk.reportview import get_count
+	return count(doctype, filters, debug)
+
+
+def count(
+	doctype: str,
+	filters: str | list | dict[str, Any] | None = None,
+	debug: int | bool = False,
+) -> int | None:
+	"""Count the documents of `doctype` the user can read that match `filters`."""
+	from frappe.desk.reportview import count_from_form_dict
 
 	frappe.form_dict.doctype = doctype
 	frappe.form_dict.filters = get_safe_filters(filters)
 	frappe.form_dict.debug = debug
 
-	return get_count()
+	return count_from_form_dict()
 
 
 @frappe.whitelist()
@@ -206,6 +215,13 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 		"v18",
 		"frappe.client.set_value is deprecated, use PATCH /api/v2/document/<doctype>/<name>.",
 	)
+	return set_document_value(doctype, name, fieldname, value)
+
+
+def set_document_value(
+	doctype: str, name: str | int, fieldname: str | dict[str, Any], value: Any | None = None
+):
+	"""Set one field, or a dict of fields, on a document through its save and return it."""
 
 	values = {}
 	if value is None:
