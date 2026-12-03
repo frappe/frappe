@@ -17,6 +17,10 @@ inputs:
     required: false
     description: 'Download the assets built for the base commit instead of building, when the pull request changes no frontend file'
     default: false
+  site-cache:
+    required: false
+    description: 'restore: start MariaDB jobs from the site saved on the base branch and migrate it; save: install a new site and save it'
+    default: restore
   enable-coverage:
     required: false
     default: false
@@ -205,6 +209,22 @@ runs:
         ${{ github.workspace }}/sites/assets/locale
       key: ${{ steps.built-assets.outputs.key }}
 
+  - id: test-site
+    if: ${{ inputs.db == 'mariadb' }}
+    shell: bash -e {0}
+    env:
+      BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+    run: echo "prefix=test-site-mariadb-${BRANCH#refs/heads/}-" >> "$GITHUB_OUTPUT"
+
+  - name: Restore test site
+    id: test-site-restore
+    if: ${{ inputs.db == 'mariadb' && inputs.site-cache == 'restore' }}
+    uses: actions/cache/restore@v4
+    with:
+      path: ${{ runner.temp }}/test-site
+      key: ${{ steps.test-site.outputs.prefix }}${{ github.sha }}
+      restore-keys: ${{ steps.test-site.outputs.prefix }}
+
   - name: Restore island toolchain
     id: island-toolchain-restore
     uses: actions/cache/restore@v4
@@ -248,6 +268,8 @@ runs:
       DB: ${{ inputs.db }}
       BUILD_ASSETS: ${{ inputs.build-assets }}
       ASSETS_RESTORED: ${{ steps.built-assets-restore.outputs.cache-hit }}
+      SITE_CACHE: ${{ inputs.site-cache }}
+      SAVED_SITE_KEY: ${{ steps.test-site-restore.outputs.cache-matched-key }}
       PREBUILT_ASSETS: ${{ inputs.prebuilt-assets }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       BASE_REF: ${{ github.base_ref }}
@@ -316,12 +338,27 @@ runs:
         build_pid=$!
       fi
 
-      bench new-site test_site \
-        --db-type "$DB" \
-        --db-host 127.0.0.1 \
-        --db-name test_frappe \
-        --db-password test_frappe \
-        --verbose
+      new_site() {
+        bench new-site test_site \
+          --db-type "$DB" \
+          --db-host 127.0.0.1 \
+          --db-name test_frappe \
+          --db-password test_frappe \
+          "$@"
+      }
+      saved_site="$RUNNER_TEMP/test-site/test_site.sql.gz"
+      if [ -f "$saved_site" ] && new_site --source-sql "$saved_site" && bench --site test_site migrate; then
+        echo "Migrated the test site saved from ${SAVED_SITE_KEY}"
+      elif [ -f "$saved_site" ]; then
+        echo "The saved test site did not migrate, installing a new one"
+        new_site --verbose --force
+      else
+        new_site --verbose
+        if [ "$SITE_CACHE" == "save" ] && [ "$DB" == "mariadb" ]; then
+          mkdir -p "$(dirname "$saved_site")"
+          bench --site test_site backup --backup-path-db "$saved_site"
+        fi
+      fi
       bench --site test_site set-config allow_tests 1 --parse
       bench --site test_site set-config host_name "http://test_site:8000"
       bench --site test_site set-config auto_email_id "test@example.com"
@@ -360,6 +397,13 @@ runs:
         ${{ github.workspace }}/sites/assets/assets-rtl.json
         ${{ github.workspace }}/sites/assets/locale
       key: ${{ steps.built-assets.outputs.key }}
+
+  - name: Save test site
+    if: ${{ inputs.db == 'mariadb' && inputs.site-cache == 'save' }}
+    uses: actions/cache/save@v4
+    with:
+      path: ${{ runner.temp }}/test-site
+      key: ${{ steps.test-site.outputs.prefix }}${{ github.sha }}
 
   - name: Save yarn cache
     if: ${{ github.ref == 'refs/heads/develop' && inputs.build-assets == 'true' && steps.yarn-cache-restore.outputs.cache-hit != 'true' }}

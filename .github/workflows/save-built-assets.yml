@@ -35,5 +35,6 @@ jobs:
           python-version: '3.14'
           node-version: 24
           build-assets: true
+          site-cache: save
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
           db: mariadb
