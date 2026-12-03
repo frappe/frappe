@@ -8,6 +8,7 @@ from frappe.core.doctype.data_import.importer import build_fields_dict_for_colum
 from frappe.core.doctype.data_import.test_importer import create_doctype_if_not_exists
 from frappe.core.page.permission_manager.permission_manager import add, reset, update
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 doctype_name = "DocType for Export"
 
@@ -34,6 +35,16 @@ class ContactExportProvider(ContactImportProvider):
 
 
 class TestExporter(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.addClassCleanup(
+			drop_test_doctypes,
+			doctype_name,
+			"Child 1 of " + doctype_name,
+			"Child 2 of " + doctype_name,
+		)
+
 	def setUp(self):
 		create_doctype_if_not_exists(doctype_name)
 
