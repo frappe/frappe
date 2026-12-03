@@ -252,32 +252,28 @@ export function missingDefaults(
   );
 }
 
-/** The first problem with `form`, and the field it is on. A blank secret is fine when editing. */
-export function validate(
+/** Every problem with `form`, by field, in submit order. Blank secrets are fine when editing. */
+export function fieldErrors(
   service: EmailService,
   form: AccountForm,
   editing = false,
   oauth = false,
-): FieldError | undefined {
+): FieldError[] {
+  const errors: FieldError[] = [];
+  const add = (field: FieldError["field"], message: string) =>
+    errors.push({ field, message });
   if (!form.email_account_name.trim())
-    return {
-      field: "email_account_name",
-      message: __("Account name is required"),
-    };
+    add("email_account_name", __("Account name is required"));
   if (!EMAIL.test(form.email_id))
-    return { field: "email_id", message: __("Enter a valid email address") };
-  if (oauth) return;
+    add("email_id", __("Enter a valid email address"));
+  if (oauth) return errors;
   if (service.kind === "frappe-mail") {
     if (!form.frappe_mail_site)
-      return {
-        field: "frappe_mail_site",
-        message: __("Frappe Mail site is required"),
-      };
-    if (!form.api_key)
-      return { field: "api_key", message: __("API key is required") };
+      add("frappe_mail_site", __("Frappe Mail site is required"));
+    if (!form.api_key) add("api_key", __("API key is required"));
     if (!form.api_secret && !editing)
-      return { field: "api_secret", message: __("API secret is required") };
-    return;
+      add("api_secret", __("API secret is required"));
+    return errors;
   }
   if (service.kind === "custom" && !form.domain) {
     if (
@@ -285,29 +281,32 @@ export function validate(
       !form.smtp_server &&
       (form.enable_incoming || form.enable_outgoing)
     )
-      return {
-        field: "domain",
-        message: __("Pick an email domain or enter the server settings"),
-      };
-    if (form.enable_incoming && !form.email_server)
-      return {
-        field: "email_server",
-        message: __("Incoming server is required"),
-      };
-    if (form.enable_outgoing && !form.smtp_server)
-      return {
-        field: "smtp_server",
-        message: __("Outgoing server is required"),
-      };
+      add("domain", __("Pick an email domain or enter the server settings"));
+    else {
+      if (form.enable_incoming && !form.email_server)
+        add("email_server", __("Incoming server is required"));
+      if (form.enable_outgoing && !form.smtp_server)
+        add("smtp_server", __("Outgoing server is required"));
+    }
   }
   if (!form.password && !editing)
-    return {
-      field: "password",
-      message:
-        service.kind === "custom"
-          ? __("Password is required")
-          : __("App password is required"),
-    };
+    add(
+      "password",
+      service.kind === "custom"
+        ? __("Password is required")
+        : __("App password is required"),
+    );
+  return errors;
+}
+
+/** The first problem `fieldErrors` finds. */
+export function validate(
+  service: EmailService,
+  form: AccountForm,
+  editing = false,
+  oauth = false,
+): FieldError | undefined {
+  return fieldErrors(service, form, editing, oauth)[0];
 }
 
 export function authKind(account: EmailAccountDoc): AuthKind {

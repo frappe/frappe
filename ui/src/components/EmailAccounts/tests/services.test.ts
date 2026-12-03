@@ -14,6 +14,7 @@ import {
   saveErrorText,
   serviceOf,
   services,
+  fieldErrors,
   validate,
 } from "../services";
 import type { AccountForm, EmailAccountDoc } from "../types";
@@ -151,6 +152,18 @@ describe("credentials", () => {
     expect(credentials(service("Frappe Mail"), form())).not.toHaveProperty(
       "api_secret",
     );
+  });
+});
+
+describe("fieldErrors", () => {
+  it("names every missing field, in the order a submit reports them", () => {
+    expect(
+      fieldErrors(
+        service("GMail"),
+        form({ email_account_name: "", email_id: "nope", password: "" }),
+      ).map((e) => e.field),
+    ).toEqual(["email_account_name", "email_id", "password"]);
+    expect(fieldErrors(service("GMail"), form())).toEqual([]);
   });
 });
 

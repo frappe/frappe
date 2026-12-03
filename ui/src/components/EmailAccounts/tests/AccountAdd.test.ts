@@ -216,6 +216,25 @@ it("reports a failed create in a toast, keeps the form and refocuses the field",
   expect(document.activeElement).toBe(field);
 });
 
+it("flags a field once it is left with a problem, and clears it once fixed", async () => {
+  mountCreate(vi.fn());
+  await new Promise((resolve) => setTimeout(resolve));
+  button("Gmail").click();
+  await nextTick();
+  const name = [...root.querySelectorAll("input")].find((i) =>
+    i.labels?.[0]?.textContent?.includes("Account name"),
+  )!;
+
+  name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  await nextTick();
+  expect(root.textContent).toContain("Account name is required");
+  expect(root.textContent).not.toContain("App password is required");
+
+  fill("Account name", "Support");
+  await nextTick();
+  expect(root.textContent).not.toContain("Account name is required");
+});
+
 it("shows a wrong Gmail password on its field, saying to use an app password", async () => {
   vi.mocked(toast.error).mockClear();
   let fail!: (e: Error) => void;
@@ -236,6 +255,11 @@ it("shows a wrong Gmail password on its field, saying to use an app password", a
     i.labels?.[0]?.textContent?.includes("App password"),
   )!;
   expect(password.getAttribute("aria-invalid")).toBe("true");
+
+  fill("App password", "abcdabcdabcdabcd");
+  await nextTick();
+  expect(root.textContent).not.toContain("Use the app password you created");
+  expect(password.getAttribute("aria-invalid")).not.toBe("true");
 });
 
 const GMAIL = { label: "Gmail", client_id: "gid.apps.googleusercontent.com" };
@@ -331,6 +355,12 @@ it("flags a wrong Gmail address only once the field is left, and clears it once 
   expect(text()).not.toContain("Enter a valid email address");
 });
 
+/** Guided Gmail's Continue: to its second page, or on to the form. */
+async function next() {
+  button("Continue")!.click();
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
 async function openGuidedGmail(
   connect: (service: string, email?: string) => Promise<boolean>,
   gmail?: { email: string; wrongMailbox?: boolean; blocked?: boolean },
@@ -355,8 +385,8 @@ it("guided: keeps a personal Gmail address fixed on the app password form", asyn
   fill("Email address", "support.acme@gmail.com");
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
-  button("Continue").click();
-  await new Promise((resolve) => setTimeout(resolve));
+  await next();
+  await next();
 
   const address = root.querySelector<HTMLInputElement>('input[type="email"]')!;
   expect(address.value).toBe("support.acme@gmail.com");
@@ -370,8 +400,8 @@ it("guided: asks for an account name on the app password form", async () => {
   fill("Email address", "support.acme@gmail.com");
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
-  button("Continue").click();
-  await new Promise((resolve) => setTimeout(resolve));
+  await next();
+  await next();
 
   fill("Account name", "Acme Support");
   fill("App password", "abcdabcdabcdabcd");
@@ -404,6 +434,9 @@ it("guided: shows the admin's steps for a company address, with Sign in with Goo
   fill("Email address", "support@fabkart.example.com");
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
+  expect(root.textContent).not.toContain("Turn on 2-Step Verification");
+  expect(root.textContent).not.toContain("Your Google Workspace admin must allow Frappe first");
+  await next();
 
   expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
   expect(root.textContent).toContain(GMAIL.client_id);
@@ -418,6 +451,9 @@ it("guided: shows Google's app password screen for a personal address", async ()
   fill("Email address", "support.acme@gmail.com");
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
+  expect(root.textContent).not.toContain("Turn on 2-Step Verification");
+  expect(root.textContent).not.toContain("Your Google Workspace admin must allow Frappe first");
+  await next();
 
   expect(
     root.querySelector("[data-slot=app-password-demo]")?.textContent,
