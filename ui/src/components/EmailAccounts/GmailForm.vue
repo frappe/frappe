@@ -69,7 +69,10 @@
 						:label="__('How to create one')"
 					/>
 				</div>
-				<GmailAdminSteps v-else-if="kind === 'company' && !unavailable" :client-id="clientId" />
+				<GmailAdminSteps
+					v-else-if="kind === 'company' && !unavailable"
+					:client-id="clientId"
+				/>
 			</Transition>
 			<ErrorMessage v-if="error" :message="error" />
 		</form>
