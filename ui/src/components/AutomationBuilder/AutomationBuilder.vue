@@ -205,7 +205,7 @@ const props = defineProps({
 	parentLabel: { type: String, default: () => __("Automations") },
 	/** A link query for the DocType pickers, called with `filters.ptype` of "read" or "create". */
 	doctypeQuery: { type: String, default: "" },
-	/** Flows always run as this user: run-as fields are hidden and new flows default to them. */
+	/** Flows always run as this user: run-as fields are hidden and every save sets it. */
 	runAsUser: { type: String, default: "" },
 });
 
@@ -592,6 +592,7 @@ function validateBeforeSave() {
 function payload(source = doc) {
 	return {
 		...source,
+		...(props.runAsUser && { run_as: "Automation User", automation_user: props.runAsUser }),
 		title: source.title || __("Untitled automation"),
 		filters: normalizedJsonString(source.filters, []),
 		relationships: JSON.stringify(normalizedRelationships(source)),
