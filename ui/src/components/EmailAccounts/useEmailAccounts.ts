@@ -157,7 +157,7 @@ export function useEmailAccounts(doctype: string): EmailAccountsController {
 
     async create(service, form) {
       const doc = newAccount(service, form, doctype);
-      await list.insert.submit({
+      const saved: EmailAccountDoc = await list.insert.submit({
         ...doc,
         ...Object.fromEntries(
           missingDefaults(controller.accounts, doc).map((kind) => [
@@ -167,6 +167,7 @@ export function useEmailAccounts(doctype: string): EmailAccountsController {
         ),
       });
       await load();
+      return saved;
     },
 
     async update(account, changes, newName) {

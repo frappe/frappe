@@ -426,7 +426,7 @@ export function wrongPasswordError(
   e: unknown,
   service: EmailService,
 ): FieldError | undefined {
-  if (!/AUTHENTICATIONFAILED|Invalid credentials/i.test(errorText(e))) return;
+  if ((e as { exc_type?: string } | null)?.exc_type !== "InvalidEmailCredentials") return;
   return {
     field: "password",
     message:

@@ -19,7 +19,7 @@
 			:error="errorOn('email_id')"
 			:required="!oauth"
 		>
-			<template v-if="(guided || fixedEmail) && service.logo" #prefix>
+			<template v-if="guided && service.logo" #prefix>
 				<img :src="service.logo" alt="" class="size-4 object-contain" />
 			</template>
 		</FormControl>
@@ -141,7 +141,7 @@ const props = defineProps<{
 	editing?: boolean;
 	/** Signed in with OAuth, so there are no credentials to edit. */
 	oauth?: boolean;
-	/** Leaves out Account name and the Receive and Send switches, keeping their values. */
+	/** Leaves out the Receive and Send switches, keeping their values. */
 	guided?: boolean;
 	/** Chosen on an earlier screen, so not editable. */
 	fixedEmail?: boolean;

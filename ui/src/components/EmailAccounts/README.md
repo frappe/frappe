@@ -32,15 +32,15 @@ const unsaved = ref(false);
   account, such as `["GMail", "Outlook.com", ""]`, where `""` is Custom email. All of them by
   default.
 - **`created(service, account)`**: a mailbox was added, with a password or API key, or by one-click
-  sign-in, for host side effects such as onboarding steps and telemetry. `account` is the new
-  Email Account once the list holds it. A reconnect is not a new mailbox and does not emit it.
+  sign-in, for host side effects such as onboarding steps and telemetry. `account` is the saved
+  Email Account. A reconnect is not a new mailbox and does not emit it.
 - **`guided`**: for onboarding. The panel only adds a mailbox: it opens on the provider tiles,
   with no list, edit or header, and each tile says how it connects. For a Google Workspace
   address, a card explains the admin's one-time approval and lists their steps, with
   Sign in with Google below it; a personal Gmail address shows how to create an app password. The
-  form leaves out Account name, naming the mailbox after its address as one-click sign-in
-  does, and the Receive and Send switches (both on), and a sign-in result shows above the tiles. Once a mailbox is added the
-  panel shows it as connected. It fits its content's height; the host renders its own heading
+  form leaves out the Receive and Send switches (both on) and signs in with a button below it,
+  and a sign-in result shows above the tiles. Once a mailbox is added the panel shows it as
+  connected. It fits its content's height; the host renders its own heading
   and actions around it.
 - **`dirty`**: true while an add or edit form has unsaved changes, false on the list, after a
   save, after confirming Back, and when the panel unmounts. The panel's own Back asks before
