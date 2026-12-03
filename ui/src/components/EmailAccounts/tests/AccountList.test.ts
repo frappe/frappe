@@ -249,6 +249,17 @@ it("merges Receive and Send into Mail has stopped for a mailbox that needs recon
   expect(root.querySelector("[data-open]")!.textContent).toContain("Support");
 });
 
+it("locks Receive on an outgoing-only mailbox, and shows the mail icon for one with no logo", () => {
+  remount({ accounts: [{ ...account("Relay", 0), service: "Sendgrid" }, { ...account("Own", 0), service: "" }] });
+  const [relay, own] = [...root.querySelectorAll("li")];
+  const switchOf = (li: Element, name: string) =>
+    li.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
+  expect(switchOf(relay, "Receive").disabled).toBe(true);
+  expect(switchOf(relay, "Send").disabled).toBe(false);
+  expect(own.querySelector("[data-open] img")).toBeNull();
+  expect(own.querySelector("[data-open] .lucide-mail")).not.toBeNull();
+});
+
 it("opens a mailbox from Edit in its row menu", async () => {
   const open = vi.fn();
   remount({}, { onOpen: open });
