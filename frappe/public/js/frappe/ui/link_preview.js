@@ -36,7 +36,7 @@ frappe.ui.LinkPreview = class {
 				const { doctype, name } = this;
 				this.data_timeout = setTimeout(() => {
 					this.get_preview_data(doctype, name).then((data) => {
-						if (!data) return;
+						if (!data || this.get_doc_key(element) !== key) return;
 						$(element).data("link-preview", { key, data });
 						$(element).data("es-hover-card")?.data_ready();
 					});
