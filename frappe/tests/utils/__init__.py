@@ -81,7 +81,7 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 	Deletes as Administrator. Deleting writes a "Deleted" comment and a Deleted Document row, also for documents deleted
 	with it, such as a user's Notification Settings. Those rows are removed, as are the documents'
 	permission logs, also for documents that are already gone, such as ones a request deleted.
-	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
+	A deleted user's sessions are removed too. Rolls back the open transaction first and commits at the end, so register it as a cleanup.
 	"""
 	frappe.db.rollback()
 	if frappe.db.db_type == "sqlite":
@@ -93,7 +93,18 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 		for name in names:
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
 	_delete_deletion_records(doctype, names, since)
+	if doctype == "User" and names:
+		_delete_sessions(names)
 	frappe.db.commit()
+
+
+def _delete_sessions(users):
+	# deleting a user logs it out only when a login manager is set, which a test cleanup lacks
+	sessions = frappe.qb.DocType("Sessions")
+	sids = frappe.qb.from_(sessions).select(sessions.sid).where(sessions.user.isin(users)).run(pluck=True)
+	if sids:
+		frappe.db.delete("Sessions", {"sid": ("in", sids)})
+		frappe.cache.hdel("session", sids)
 
 
 def drop_test_doctypes(*doctypes: str) -> None:

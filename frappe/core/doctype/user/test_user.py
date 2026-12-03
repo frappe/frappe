@@ -38,7 +38,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.test_query_builder import db_type_is, unimplemented_for
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.utils import delete_committed_docs, toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
 	add_days,
@@ -1612,10 +1612,13 @@ def test_user(
 		commit and frappe.db.commit()
 	finally:
 		contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
-		user.delete(force=True, ignore_permissions=True)
-		for contact in contacts:
-			frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
-		commit and frappe.db.commit()
+		if commit:
+			delete_committed_docs("User", user.name)
+			delete_committed_docs("Contact", *contacts)
+		else:
+			user.delete(force=True, ignore_permissions=True)
+			for contact in contacts:
+				frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
 
 
 def get_or_create_user(email: str) -> str:
