@@ -215,7 +215,7 @@ it("reports a failed create in a toast, keeps the form and refocuses the field",
   expect(document.activeElement).toBe(field);
 });
 
-it("shows a wrong Gmail password on its field, with the app password hint only then", async () => {
+it("shows a wrong Gmail password on its field, saying to use an app password", async () => {
   vi.mocked(toast.error).mockClear();
   let fail!: (e: Error) => void;
   mountCreate(() => new Promise<void>((_, reject) => (fail = reject)));
@@ -225,9 +225,8 @@ it("shows a wrong Gmail password on its field, with the app password hint only t
   fail(new Error("[AUTHENTICATIONFAILED] Invalid credentials (Failure)"));
   await new Promise((resolve) => setTimeout(resolve));
   expect(toast.error).not.toHaveBeenCalled();
-  expect(root.textContent).toContain("Gmail didn't accept this password.");
   expect(root.textContent).toContain(
-    "Use the 16-letter app password you generate in Google.",
+    "Use the app password you created, not your Gmail one.",
   );
   const password = [...root.querySelectorAll("input")].find((i) =>
     i.labels?.[0]?.textContent?.includes("App password"),
@@ -237,13 +236,11 @@ it("shows a wrong Gmail password on its field, with the app password hint only t
 
 const GMAIL = { label: "Gmail", client_id: "gid.apps.googleusercontent.com" };
 const inDialog = (name: string) =>
-  [
-    ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-  ].find((b) => b.textContent?.trim().startsWith(name));
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
+    b.textContent?.trim().startsWith(name),
+  );
 
-async function openGmail(
-  connect: (service: string, email?: string) => Promise<boolean> = vi.fn(),
-) {
+async function openGmail(connect: (service: string, email?: string) => Promise<boolean> = vi.fn()) {
   oneClick.services = { GMail: GMAIL };
   root = document.createElement("div");
   document.body.append(root);
@@ -255,18 +252,14 @@ async function openGmail(
 }
 
 async function type(address: string) {
-  const input = document.querySelector<HTMLInputElement>(
-    '[role="dialog"] input[type="email"]',
-  )!;
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="email"]')!;
   input.value = address;
   input.dispatchEvent(new Event("input"));
   await nextTick();
 }
 
 async function leave() {
-  document
-    .querySelector('[role="dialog"] input[type="email"]')!
-    .dispatchEvent(new Event("blur"));
+  document.querySelector('[role="dialog"] input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
 }
 
@@ -282,9 +275,7 @@ it("opens a personal Gmail address in the form with an app password, without sig
 
   expect(connect).not.toHaveBeenCalled();
   expect(title()).toContain("New Gmail account");
-  const email = [...root.querySelectorAll("input")].find(
-    (i) => i.type === "email",
-  )!;
+  const email = [...root.querySelectorAll("input")].find((i) => i.type === "email")!;
   expect(email.value).toBe("support.acme@gmail.com");
   expect(root.textContent).toContain("App password");
 });
@@ -293,20 +284,16 @@ it("signs a company address in with Google, shows the admin's client ID once the
   const connect = vi.fn(async () => false);
   await openGmail(connect);
   await type("support@fabkart.example.com");
-  expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain(
-    GMAIL.client_id,
-  );
+  expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain(GMAIL.client_id);
   await leave();
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
-    GMAIL.client_id,
-  );
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(GMAIL.client_id);
 
   inDialog("Continue")!.click();
   await new Promise((resolve) => setTimeout(resolve));
   expect(connect).toHaveBeenCalledWith("GMail", "support@fabkart.example.com");
-  expect(
-    document.querySelector('[role="dialog"] [role="status"]')?.textContent,
-  ).toContain("Google sign-in isn't available right now");
+  expect(document.querySelector('[role="dialog"] [role="status"]')?.textContent).toContain(
+    "Google sign-in isn't available right now",
+  );
   expect(inDialog("Continue")).toBeUndefined();
 
   inDialog("Set up manually")!.click();
@@ -322,9 +309,7 @@ it("shows a company address's admin steps on Enter without signing in", async ()
 
   form.dispatchEvent(new Event("submit", { cancelable: true }));
   await nextTick();
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
-    GMAIL.client_id,
-  );
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(GMAIL.client_id);
   form.dispatchEvent(new Event("submit", { cancelable: true }));
   await nextTick();
   expect(connect).not.toHaveBeenCalled();
@@ -344,11 +329,16 @@ it("flags a wrong Gmail address only once the field is left, and clears it once 
 async function openGuidedGmail(
   connect: (service: string, email?: string) => Promise<boolean>,
   gmail?: { email: string; wrongMailbox?: boolean; blocked?: boolean },
+  create: () => Promise<void> = vi.fn(),
 ) {
   oneClick.services = { GMail: GMAIL };
   root = document.createElement("div");
   document.body.append(root);
-  app = createApp(AccountAdd, { controller: { connect }, guided: true, gmail });
+  app = createApp(AccountAdd, {
+    controller: { connect, create },
+    guided: true,
+    gmail,
+  });
   app.mount(root);
   await new Promise((resolve) => setTimeout(resolve));
   if (!gmail) button("Gmail").click();
@@ -367,6 +357,28 @@ it("guided: keeps a personal Gmail address fixed on the app password form", asyn
   expect(address.value).toBe("support.acme@gmail.com");
   expect(address.disabled).toBe(true);
   expect(root.querySelector("img[src*='gmail' i]")).not.toBeNull();
+});
+
+it("guided: names an app password account after its address", async () => {
+  const create = vi.fn(async () => {});
+  await openGuidedGmail(vi.fn(), undefined, create);
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  button("Continue").click();
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(root.textContent).not.toContain("Account name");
+  fill("App password", "abcdabcdabcdabcd");
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ service: "GMail" }),
+    expect.objectContaining({
+      email_account_name: "support.acme@gmail.com",
+      email_id: "support.acme@gmail.com",
+    }),
+  );
 });
 
 it("guided: after another Google account signs in, offers only signing in again for a company address", async () => {
@@ -405,7 +417,9 @@ it("guided: shows Google's app password screen for a personal address", async ()
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
 
-  expect(root.textContent).toContain("Generated app password");
+  expect(
+    root.querySelector("[data-slot=app-password-demo]")?.textContent,
+  ).toContain("Generated app password");
   expect(root.textContent).toContain("Turn on 2-Step Verification");
 });
 

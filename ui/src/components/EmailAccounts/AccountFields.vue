@@ -1,9 +1,10 @@
 <template>
 	<div
 		ref="root"
-		class="relative flex flex-col gap-6 [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
+		class="account-fields relative flex flex-col gap-6 [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
 	>
 		<FormControl
+			v-if="!guided"
 			v-model="form.email_account_name"
 			:label="__('Account name')"
 			:placeholder="__('Support')"
@@ -53,28 +54,7 @@
 				autocomplete="new-password"
 				:error="errorOn('password')"
 				:required="!editing"
-				:class="{
-					'flex flex-col [&>[data-slot=description]]:order-last [&>[role=alert][data-slot=error]]:static':
-						gmailPasswordHelp,
-				}"
-			>
-				<template v-if="gmailPasswordHelp" #description>
-					{{ __("Use the 16-letter app password you generate in Google.") }}
-					<a
-						href="https://support.google.com/accounts/answer/185833"
-						target="_blank"
-						rel="noopener"
-						class="text-ink-gray-8 underline"
-					>
-						{{ __("How to create one") }}
-						<span
-							class="lucide-arrow-up-right inline-block size-3"
-							aria-hidden="true"
-						/>
-						<span class="sr-only">{{ __("(opens in new tab)") }}</span>
-					</a>
-				</template>
-			</Password>
+			/>
 		</template>
 		<template v-if="service.kind === 'custom'">
 			<Link
@@ -151,7 +131,7 @@
 
 <script setup lang="ts">
 import { FormControl, Password, SettingsRow, Switch } from "frappe-ui";
-import { computed, ref, watch } from "vue";
+import { ref, watch } from "vue";
 import { Link } from "../Link";
 import { translate as __ } from "../../utils/translate";
 import type { AccountForm, EmailService, FieldError } from "./types";
@@ -162,7 +142,7 @@ const props = defineProps<{
 	editing?: boolean;
 	/** Signed in with OAuth, so there are no credentials to edit. */
 	oauth?: boolean;
-	/** Leaves out the Receive and Send switches, keeping their values. */
+	/** Leaves out Account name and the Receive and Send switches, keeping their values. */
 	guided?: boolean;
 	/** Chosen on an earlier screen, so not editable. */
 	fixedEmail?: boolean;
@@ -170,9 +150,6 @@ const props = defineProps<{
 	error?: FieldError;
 }>();
 const form = defineModel<AccountForm>("form", { required: true });
-const gmailPasswordHelp = computed(
-	() => props.service.service === "GMail" && !props.editing && Boolean(errorOn("password"))
-);
 const root = ref<HTMLElement>();
 
 watch(
@@ -189,3 +166,20 @@ function openDesk(path: string) {
 	window.open(`/desk/email-domain/${path}`, "_blank", "noopener");
 }
 </script>
+
+<style scoped>
+.account-fields :deep([data-slot="error"]) {
+	animation: field-error-in 150ms ease-out;
+}
+@keyframes field-error-in {
+	from {
+		opacity: 0;
+		transform: translateY(-2px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.account-fields :deep([data-slot="error"]) {
+		animation: none;
+	}
+}
+</style>

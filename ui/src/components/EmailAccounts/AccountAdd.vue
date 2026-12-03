@@ -265,14 +265,17 @@ async function back() {
 
 async function create() {
 	const service = selected.value!;
-	invalid.value = validate(service, form.value);
+	const values = props.guided
+		? { ...form.value, email_account_name: form.value.email_id }
+		: form.value;
+	invalid.value = validate(service, values);
 	if (invalid.value) return;
 	const focused = document.activeElement as HTMLElement | null;
 	saving.value = true;
 	try {
-		await props.controller.create(service, form.value);
+		await props.controller.create(service, values);
 		toast.success(__("Email account created"));
-		emit("created", service.service, form.value.email_id);
+		emit("created", service.service, values.email_id);
 	} catch (e) {
 		invalid.value = wrongPasswordError(e, service);
 		if (!invalid.value) toast.error(errorText(e) || __("Couldn't create the email account"));

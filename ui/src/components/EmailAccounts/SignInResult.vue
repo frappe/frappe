@@ -14,19 +14,7 @@
 		@dismiss="dismiss"
 	>
 		<template #description>
-			<template v-if="result === 'connected_smtp_disabled'">
-				{{
-					defaultOutgoing
-						? __(
-								"SMTP AUTH is turned off for this mailbox. Replies go out from {0}.",
-								[defaultOutgoing]
-						  )
-						: __(
-								"SMTP AUTH is turned off for this mailbox, so replies can't go out from it yet."
-						  )
-				}}
-			</template>
-			<template v-else-if="receiveOnly">
+			<template v-if="receiveOnly">
 				{{
 					defaultOutgoing
 						? __(
@@ -34,7 +22,7 @@
 								[defaultOutgoing]
 						  )
 						: __(
-								"Microsoft doesn't let this mailbox send email from other apps, so replies can't go out from it."
+								"Microsoft doesn't let this mailbox send email from other apps. Replies go out from your default outgoing account."
 						  )
 				}}
 			</template>
@@ -79,7 +67,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ dismiss: []; gmail: [email: string] }>();
 /**
- * A sign-in result: `connected_receive_only`, `connected_smtp_disabled` or the code of why it
+ * A sign-in result: `connected_receive_only` or the code of why it
  * failed; null once dismissed.
  */
 const result = defineModel<string | null>("result", { required: true });
