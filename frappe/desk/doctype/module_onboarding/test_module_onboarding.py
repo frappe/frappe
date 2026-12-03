@@ -9,6 +9,7 @@ from frappe.core.doctype.module_def.test_module_def import custom_module
 from frappe.desk.desktop import get_desktop_page, update_onboarding_step
 from frappe.desk.doctype.sidebar.test_sidebar import no_developer_mode
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 USER = "test-onboarding@example.com"
@@ -203,11 +204,10 @@ class TestStepCompletion(OnboardingTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		# Committed fixtures cannot be removed by the test framework's rollback.
-		for doctype in (cls.record_doctype, cls.submittable_doctype):
-			frappe.delete_doc("DocType", doctype, force=True, ignore_missing=True)
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
+		try:
+			drop_test_doctypes(cls.record_doctype, cls.submittable_doctype)
+		finally:
+			super().tearDownClass()
 
 	def make_record(self, doctype: str, submit: bool = False):
 		doc = frappe.get_doc({"doctype": doctype, "some_fieldname": "example"})
