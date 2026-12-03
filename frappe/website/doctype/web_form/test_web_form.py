@@ -2150,8 +2150,19 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertTrue(frappe.get_meta(web_form.doc_type).has_field("web_form_break_desk"))
 
-	def test_number_default_must_match_its_fieldtype(self):
-		for fieldtype, default in (("Int", "abc"), ("Int", "1.5"), ("Float", "1e3"), ("Check", "2")):
+	def test_default_must_fit_its_column(self):
+		rejected = (
+			("Int", "1.5"),
+			("Float", "1e3"),
+			("Check", "2"),
+			("Duration", "abc"),
+			("Rating", "5"),
+			("Date", "2026-13-45"),
+			("Datetime", "abc"),
+			("Time", "abc"),
+			("JSON", "{"),
+		)
+		for fieldtype, default in rejected:
 			with (
 				self.subTest(fieldtype=fieldtype, default=default),
 				self.assertRaises(frappe.ValidationError),
@@ -2161,10 +2172,12 @@ class TestWebFormNewDocType(IntegrationTestCase):
 					fields=[make_field("Amount", fieldtype, default=default)],
 				)
 
+		accepted = (("Float", "-2.5"), ("Rating", "0.6"), ("Date", "Today"), ("JSON", '{"a": 1}'))
 		web_form = self.new_web_form(
-			"Test Web Form Number Default", fields=[make_field("Amount", "Float", default="-2.5")]
+			"Test Web Form Valid Defaults",
+			fields=[make_field(f"Value {i}", t, default=v) for i, (t, v) in enumerate(accepted)],
 		)
-		self.assertEqual(self.get_docfield(web_form, "amount").default, "-2.5")
+		frappe.get_doc({"doctype": web_form.doc_type}).insert(ignore_permissions=True)
 
 	def test_settings_save_while_created_doctype_is_deleted(self):
 		web_form = self.new_web_form("Test Web Form Deleted DocType Settings", published=1)
@@ -2439,6 +2452,17 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			owner.doc_type = "Note"
 			with self.assertRaisesRegex(frappe.ValidationError, "DocType cannot be changed"):
 				owner.save()
+
+	def test_new_row_above_saved_row_does_not_take_its_fieldname(self):
+		web_form = self.new_web_form("Test Web Form Row Above Saved")
+		row = web_form.append("web_form_fields", named_field("First Name"))
+		web_form.web_form_fields.reverse()
+		for idx, d in enumerate(web_form.web_form_fields, 1):
+			d.idx = idx
+		web_form.save()
+
+		self.assertEqual([d.fieldname for d in web_form.web_form_fields], ["first_name_2", "first_name"])
+		self.assertEqual(row.fieldname, "first_name_2")
 
 	def test_saved_fieldname_cannot_be_changed(self):
 		web_form = self.new_web_form("Test Web Form Rename Fieldname")
