@@ -91,6 +91,7 @@ def get_permitted_report_print_format(print_format: str) -> frappe._dict:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_print_format_data(print_format: str):
 	pf = get_permitted_report_print_format(print_format)
 
@@ -137,6 +138,9 @@ def generate_report_result(
 	columns, result, message, chart, report_summary, skip_total_row = ljust_list(res, 6)
 	columns = [get_column_as_dict(col) for col in (columns or [])]
 	report_column_names = [col["fieldname"] for col in columns]
+	options_ignoring_user_permissions = {
+		col["fieldname"]: col.get("options") for col in columns if col.get("ignore_user_permissions")
+	}
 	# convert to list of dicts
 
 	result = normalize_result(result, columns)
@@ -154,6 +158,16 @@ def generate_report_result(
 	if custom_columns:
 		for custom_column in custom_columns:
 			columns.insert(custom_column["insert_after_index"] + 1, custom_column)
+
+	# only the report's own columns may skip user permissions, not saved or added ones
+	for column in columns:
+		if (
+			column["fieldname"] in options_ignoring_user_permissions
+			and column.get("options") == options_ignoring_user_permissions[column["fieldname"]]
+		):
+			column["ignore_user_permissions"] = 1
+		else:
+			column.pop("ignore_user_permissions", None)
 
 	# all columns which are not in original report
 	report_custom_columns = [column for column in columns if column["fieldname"] not in report_column_names]
@@ -212,6 +226,7 @@ def normalize_result(result, columns):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_script(report_name: str):
 	report = get_report_doc(report_name)
 	module = report.module or frappe.db.get_value("DocType", report.ref_doctype, "module")
@@ -884,8 +899,9 @@ def add_total_row(
 		if fieldtype == "Link" and options == "Currency":
 			total_row[col_idx] = result[0].get(fieldname) if is_row_dict else result[0][col_idx]
 
+	row_count = len([row for row in result if not (is_tree and row.get(parent_field))]) or 1
 	for col_idx in has_percent:
-		total_row[col_idx] = flt(total_row[col_idx]) / len(result)
+		total_row[col_idx] = flt(total_row[col_idx]) / row_count
 
 	first_col_fieldtype = None
 	if isinstance(columns[0], str):
@@ -904,6 +920,7 @@ def add_total_row(
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_data_for_custom_field(doctype: str, field: str, names: str | list[str] | None = None):
 	if not frappe.has_permission(doctype, "read"):
 		frappe.throw(_("Not Permitted to read {0}").format(_(doctype)), frappe.PermissionError)
@@ -1140,7 +1157,7 @@ def get_linked_doctypes(columns, data):
 
 	for idx in range(len(columns)):
 		df = columns_dict[idx]
-		if df.get("fieldtype") == "Link":
+		if df.get("fieldtype") == "Link" and not df.get("ignore_user_permissions"):
 			if data and isinstance(data[0], list | tuple):
 				linked_doctypes[df["options"]] = idx
 			else:
@@ -1243,8 +1260,6 @@ def validate_filters_permissions(report_name, filters=None, user=None, js_filter
 		if field.get("fieldname") in filters and field.get("fieldtype") == "Link":
 			linked_doctype = field.get("options")
 			if not has_permission(
-				doctype=linked_doctype, ptype="read", doc=filters[field.get("fieldname")], user=user
-			) and not has_permission(
 				doctype=linked_doctype, ptype="select", doc=filters[field.get("fieldname")], user=user
 			):
 				frappe.throw(

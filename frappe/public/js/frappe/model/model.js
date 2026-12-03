@@ -504,6 +504,7 @@ $.extend(frappe.model, {
 					fieldname: fieldname,
 					filters: filters,
 				},
+				type: "QUERY",
 				callback: function (r) {
 					if (!r.exc) {
 						callback(r.message);
@@ -538,8 +539,8 @@ $.extend(frappe.model, {
 		if ($.isPlainObject(doctype)) {
 			// first parameter is the doc, shift parameters to the left
 			doc = doctype;
-			fieldname = docname;
 			value = fieldname;
+			fieldname = docname;
 		} else {
 			doc = locals[doctype] && locals[doctype][docname];
 		}

@@ -1,7 +1,6 @@
 import {
 	componentHasDefaultSlot,
 	getComponentSlots,
-	getComponentTemplate,
 	registerCustomComponentPaths,
 } from "@/utils/componentSlots"
 
@@ -17,13 +16,10 @@ describe("custom components", () => {
 
 	it("re-reads the slots of a component whose file changed with the app", async () => {
 		await registerCustomComponentPaths([cardIn("app_a")])
-		expect(await getComponentSlots("Card", true)).to.deep.equal([{ name: "header", type: "named" }])
+		expect(await getComponentSlots("Card", true)).to.deep.equal(["header"])
 
 		await registerCustomComponentPaths([cardIn("app_b")])
-		expect(await getComponentSlots("Card", true)).to.deep.equal([
-			{ name: "default", type: "default" },
-			{ name: "footer", type: "named" },
-		])
+		expect(await getComponentSlots("Card", true)).to.deep.equal(["default", "footer"])
 		expect(componentHasDefaultSlot("Card")).to.equal(true)
 
 		await registerCustomComponentPaths([])
@@ -31,7 +27,7 @@ describe("custom components", () => {
 		expect(componentHasDefaultSlot("Card")).to.equal(false)
 
 		await registerCustomComponentPaths([cardIn("app_a")])
-		expect(await getComponentSlots("Card", true)).to.deep.equal([{ name: "header", type: "named" }])
+		expect(await getComponentSlots("Card", true)).to.deep.equal(["header"])
 	})
 
 	it("ignores an earlier app's component import after switching apps", () => {
@@ -43,12 +39,8 @@ describe("custom components", () => {
 			await registerCustomComponentPaths([cardIn("app_b")])
 			await earlierLoad
 
-			expect(await getComponentSlots("Card", true)).to.deep.equal([
-				{ name: "default", type: "default" },
-				{ name: "footer", type: "named" },
-			])
+			expect(await getComponentSlots("Card", true)).to.deep.equal(["default", "footer"])
 			expect(componentHasDefaultSlot("Card")).to.equal(true)
-			expect(getComponentTemplate("Card")).to.contain('name="footer"')
 		})
 	})
 })

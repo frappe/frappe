@@ -243,7 +243,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					valid_fields.includes(f[1]) ||
 					(table_doctypes.includes(f[0]) && frappe.meta.has_field(f[0], f[1]))
 			)
-			.uniqBy((f) => `${f[0]}.${f[1]}`);
+			.uniqBy(JSON.stringify);
 	}
 
 	setup_page() {
@@ -496,7 +496,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.make_new_doc();
 				}
 			};
-			const options = this.get_create_options(primary_action);
+			const options = this.get_create_options();
 			const create_button = this.page.set_primary_action(
 				// CSS swaps to the short label below the md breakpoint, so the
 				// button stays right when the window is resized
@@ -548,28 +548,26 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	// The other ways this DocType can be created, offered on the Add button's chevron.
 	// Without one, the Add button stays a plain button.
-	get_create_options(primary_action) {
-		const create = [
-			{
-				label: __("Add manually"),
-				icon: "plus",
-				description: __("Fill in a blank form"),
-				onclick: primary_action,
-			},
-		];
+	get_create_options() {
+		const groups = [];
 		if (this.meta.enable_upload_first_workflow) {
-			create.push({
-				label: __("Upload"),
-				icon: "upload",
-				description: __("Create from PDFs or images"),
-				onclick: () =>
-					frappe.require("upload_first.bundle.js", () =>
-						frappe.ui.form.upload_first(this.doctype)
-					),
+			groups.push({
+				group: __("Create"),
+				hide_label: true,
+				options: [
+					{
+						label: __("Upload"),
+						icon: "upload",
+						description: __("Create from PDFs or images"),
+						onclick: () =>
+							frappe.require("upload_first.bundle.js", () =>
+								frappe.ui.form.upload_first(this.doctype)
+							),
+					},
+				],
 			});
 		}
 
-		const groups = [{ group: __("Create"), hide_label: true, options: create }];
 		if (frappe.model.can_import(this.doctype, null, this.meta)) {
 			groups.push({
 				group: __("Import"),
@@ -585,7 +583,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			});
 		}
 
-		if (create.length > 1 || groups.length > 1) return groups;
+		if (groups.length) return groups;
 	}
 
 	make_new_doc() {
@@ -1081,6 +1079,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			".list-row-head .list-col-resize-handle",
 			(e) => {
 				e.preventDefault();
+				if (this.list_view_settings?.disable_scrolling) {
+					frappe.show_alert({
+						message: __(
+							"Column width cannot be saved because Disable Scrolling is enabled in List Settings"
+						),
+						indicator: "orange",
+					});
+					return;
+				}
 				const $col = $(e.target).closest(".list-row-col");
 				fieldname = $col.attr("data-fieldname");
 				if (!fieldname || fieldname === "undefined") return;
@@ -1113,6 +1120,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				);
 				this.column_max_widths[fieldname] = newWidth;
 				this.save_column_width(fieldname, newWidth);
+				this.toggle_right_border();
 			}
 			fieldname = null;
 		});
@@ -1724,6 +1732,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				_value = _value * out_of_ratings;
 			}
 
+			const title_value = strip_html_required
+				? frappe.utils.escape_html(frappe.utils.html2text(cstr(value_display)))
+				: typeof value_display === "string"
+				? _value
+				: frappe.utils.escape_html(_value);
+
 			let masked_fields = frappe.get_meta(this.doctype).masked_fields || [];
 			let is_masked = masked_fields.includes(df.fieldname);
 
@@ -1739,11 +1753,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Select") {
 				html = _value
 					? frappe.ui.badge.html({
-							label: __(_value),
-							theme: frappe.utils.guess_colour(_value),
+							label: __(value_display),
+							theme: frappe.utils.guess_colour(value_display),
 							css_class: `${filterable} ellipsis`.trim(),
 							attrs: {
-								"data-filter": `${escaped_fieldname},=,${escaped_value}`,
+								"data-filter": `${fieldname},=,${cstr(value)}`,
 							},
 					  })
 					: "";
@@ -1758,7 +1772,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				</span>`;
 			} else if (df.fieldtype === "Percent") {
 				return `<div style="width: 100%;"
-					title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+					title="${__(label)}: ${title_value}">
 					${format()}
 				</div>`;
 			} else {
@@ -1769,7 +1783,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 
 			return `<span class="ellipsis"
-				title="${__(label)}: ${frappe.utils.escape_html(_value)}">
+				title="${__(label)}: ${title_value}">
 				${html}
 			</span>`;
 		};
@@ -1853,18 +1867,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			this.parent.page.main.parent().addClass("disable-scrolling");
 		}
 
-		// if no scroll then remove borders
-		let list_row = this.$result.find(".list-row-container .list-row").first();
-		let frappe_list_width = this.$frappe_list.width();
-		let left_width = list_row.find(".level-left").first().width();
-		let right_width = list_row.find(".level-right").first().width();
-
-		// if listview is not scrollable then hide border
-		if (left_width < frappe_list_width - right_width) {
-			this.$result.find(".list-row-container .list-row .level-right").addClass("border-0");
-		}
-
+		this.toggle_right_border();
 		this.sync_right_width();
+	}
+
+	toggle_right_border() {
+		const result_container = this.$result.parent()[0];
+		this.$result
+			.find(".list-row-container .list-row .level-right")
+			.toggleClass("border-0", result_container.scrollWidth <= result_container.clientWidth);
 	}
 
 	// The header's right side holds the count, each row's the timestamp and comment
@@ -1922,7 +1933,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					label: fullname,
 					image,
 					css_class: "filterable",
-					attrs: { "data-filter": `_assign,like,%${user}%` },
+					attrs: { "data-filter": `_assign,=,${user}` },
 				};
 			});
 			assigned_to = `<div class="list-assignments d-flex align-items-center">
@@ -2192,6 +2203,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_realtime_updates();
 		this.setup_action_handler();
 		this.setup_keyboard_navigation();
+		new ResizeObserver(() => this.toggle_right_border()).observe(this.$result.parent()[0]);
 	}
 
 	setup_keyboard_navigation() {
@@ -2585,12 +2597,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			$this.toggleClass("liked");
 
 			if ($this.hasClass("liked")) {
-				this.filter_area.add(
-					this.doctype,
-					"_liked_by",
-					"like",
-					"%" + frappe.session.user + "%"
-				);
+				this.filter_area.add(this.doctype, "_liked_by", "=", frappe.session.user);
 			} else {
 				this.filter_area.remove("_liked_by");
 			}
@@ -2690,6 +2697,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				// let's remove it manually
 				this.data = this.data.filter((d) => !names.includes(d.name));
 				this.remove_list_items(names);
+				this.render_count();
 				return;
 			}
 
@@ -2728,6 +2736,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 			this.toggle_result_area();
 			this.render_list();
+			this.render_count();
 		});
 	}
 
@@ -3003,7 +3012,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				fieldname: "tags",
 			},
 		];
-		fields = fields.concat(default_fields_dict);
+		if (!this.meta.is_virtual) fields = fields.concat(default_fields_dict);
 
 		group_by_fields.push({
 			label: __(this.doctype),
@@ -3615,9 +3624,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					});
 				} else if (Array.isArray(value)) {
 					filters.push([doctype, field, value[0], value[1]]);
-				} else if (["_assign", "_liked_by"].includes(field)) {
-					// stored as a JSON array, so an exact match can never hit
-					filters.push([doctype, field, "like", `%${value}%`]);
 				} else {
 					filters.push([doctype, field, "=", value]);
 				}

@@ -72,11 +72,11 @@ class DbManager:
 		# Handle gzipped backups
 		if source.endswith(".gz"):
 			if gzip := which("gzip"):
-				command.extend([gzip, "-cd", source, "|"])
+				command.extend([gzip, "-cd", shlex.quote(source), "|"])
 			else:
 				raise Exception("`gzip` not installed")
 		else:
-			command.extend(["cat", source, "|"])
+			command.extend(["cat", shlex.quote(source), "|"])
 
 		if frappe.conf.db_type == "mariadb":
 			# Newer versions of MariaDB add in a line that'll break on older versions, so remove it

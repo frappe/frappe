@@ -303,7 +303,6 @@ def _restore(
 
 	# Extract public and/or private files to the restored site, if user has given the path
 	if with_public_files:
-		# Decrypt data if there is a Key
 		with_public_files = get_bench_relative_path(with_public_files)
 		if encryption_key and _is_encrypted(with_public_files):
 			with decrypt_backup(with_public_files, encryption_key):
@@ -315,7 +314,6 @@ def _restore(
 		os.remove(public)
 
 	if with_private_files:
-		# Decrypt data if there is a Key
 		with_private_files = get_bench_relative_path(with_private_files)
 		if encryption_key and _is_encrypted(with_private_files):
 			with decrypt_backup(with_private_files, encryption_key):
@@ -846,7 +844,8 @@ def _use(site, sites_path="."):
 def use(site, sites_path="."):
 	from frappe.installer import update_site_config
 
-	if os.path.exists(os.path.join(sites_path, site)):
+	site = os.path.basename(os.path.normpath(site))
+	if os.path.exists(os.path.join(sites_path, site, "site_config.json")):
 		sites_path = os.getcwd()
 		conifg = os.path.join(sites_path, "common_site_config.json")
 		update_site_config("default_site", site, validate=False, site_config_path=conifg)

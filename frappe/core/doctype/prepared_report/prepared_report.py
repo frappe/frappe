@@ -342,10 +342,12 @@ def create_json_gz_file(data, dt, dn, report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def download_attachment(dn: str):
 	pr = frappe.get_doc("Prepared Report", dn)
 	if not frappe.has_permission("Prepared Report", "read", doc=pr):
@@ -365,14 +367,17 @@ def get_permission_query_condition(user):
 
 	from frappe.utils.user import UserPermissions
 
-	user = UserPermissions(user)
+	user_perms = UserPermissions(user)
 
-	if "System Manager" in user.roles:
+	if "System Manager" in user_perms.roles:
 		return None
 
-	reports = [frappe.db.escape(report) for report in user.get_all_reports().keys()]
+	reports = [frappe.db.escape(report) for report in user_perms.get_all_reports().keys()]
 
-	return """`tabPrepared Report`.report_name in ({reports})""".format(reports=",".join(reports))
+	reports = ",".join(reports)
+	owner = frappe.db.escape(user)
+
+	return f"""`tabPrepared Report`.report_name in ({reports}) and `tabPrepared Report`.owner = {owner}"""
 
 
 def has_permission(doc, user):
@@ -388,7 +393,7 @@ def has_permission(doc, user):
 	if "System Manager" in user.roles:
 		return True
 
-	return doc.report_name in user.get_all_reports().keys()
+	return doc.report_name in user.get_all_reports().keys() and doc.owner == user.name
 
 
 @frappe.whitelist()
@@ -451,6 +456,7 @@ def convert_json_to_csv(prepared_report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	frappe.get_doc(

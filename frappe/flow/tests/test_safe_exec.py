@@ -3,10 +3,12 @@
 
 from unittest.mock import patch
 
+import orjson
+
 import frappe
 from frappe.flow.utils.safe_exec import get_flow_safe_globals, safe_exec
 from frappe.tests import IntegrationTestCase
-from frappe.utils.safe_exec import ServerScriptNotEnabled
+from frappe.utils.safe_exec import ServerScriptNotEnabled, get_safe_globals
 
 SENDMAIL = 'frappe.sendmail(recipients=["someone@example.com"], attachments=attachments)'
 
@@ -104,6 +106,12 @@ class TestFlowSafeExec(IntegrationTestCase):
 		):
 			with self.subTest(code), self.assertRaises(error):
 				safe_exec(code)
+
+	def test_a_change_to_orjson_stays_in_its_own_run(self):
+		self._run("orjson.dumps = len\norjson.loads = len")
+		for g in (get_flow_safe_globals(), get_safe_globals()):
+			self.assertIs(g.orjson.dumps, orjson.dumps)
+			self.assertIs(g.orjson.loads, orjson.loads)
 
 	def test_enqueue_takes_only_the_function_and_its_arguments(self):
 		with patch("frappe.flow.utils.safe_exec.safe_enqueue") as queued:

@@ -55,7 +55,7 @@ class EmailTemplate(Document):
 		from frappe.email.doctype.email_account.email_account import EmailAccount
 		from frappe.email.email_body import get_footer, get_signature
 
-		if sender:
+		if sender and sender not in frappe.STANDARD_USERS:
 			kwargs = {"match_by_email": sender}
 		else:
 			kwargs = {"match_by_doctype": doc.get("doctype")}

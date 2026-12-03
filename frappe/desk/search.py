@@ -155,6 +155,10 @@ def search_widget(
 			)
 			ignore_user_permissions = False
 
+	if ignore_user_permissions:
+		# past user permissions, return only what a link dropdown shows
+		searchfield, filter_fields = None, None
+
 	start = cint(start)
 	page_length = cint(page_length)
 
@@ -180,6 +184,7 @@ def search_widget(
 		filters = {}
 
 	if query:  # Query = custom search query i.e. python function
+		query = frappe.override_whitelisted_method(query)
 		meta = frappe.get_meta(doctype)
 		# For translated doctypes, pass empty txt, no offset and a large page_length so the custom
 		# query returns all records without SQL-level text filtering or paging; Python-level
@@ -361,6 +366,9 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 		# a read-only or hidden field has no search box, so only a crafted request names it
 		return not any(field.read_only or field.hidden for field in fields)
 
+	if not can_fill_form(form_doctype):
+		return False
+
 	meta = frappe.get_meta(form_doctype)
 	matched_child_field = None
 	locked_child_field = False
@@ -461,6 +469,16 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 	return True
 
 
+def can_fill_form(doctype: str) -> bool:
+	"""Whether the user may create or edit `doctype`, or for a child table, a form that holds it."""
+	from frappe.desk.form.linked_with import get_parent_doctypes
+
+	forms = get_parent_doctypes([doctype])[doctype] if frappe.is_table(doctype) else [doctype]
+	return any(
+		has_permission(form, ptype, print_logs=False) for form in forms for ptype in ("create", "write")
+	)
+
+
 def get_std_fields_list(meta, key):
 	# get additional search fields
 	sflist = ["name"]
@@ -521,8 +539,9 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	value = _(key.name if as_dict else key[0])
-	return (cstr(value).casefold().startswith(query.casefold()) is not True, value)
+	name = cstr(key.name if as_dict else key[0])
+	value = _(name)
+	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
 
 
 def filter_translated(values, txt: str, as_dict: bool) -> list:
@@ -531,8 +550,9 @@ def filter_translated(values, txt: str, as_dict: bool) -> list:
 		result
 		for result in values
 		if any(
-			re.search(f"{re.escape(txt)}.*", _(cstr(value)) or "", re.IGNORECASE)
+			re.search(f"{re.escape(txt)}.*", text, re.IGNORECASE)
 			for value in (result.values() if as_dict else result)
+			for text in (cstr(value), _(cstr(value)))
 		)
 	]
 

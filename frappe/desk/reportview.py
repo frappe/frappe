@@ -499,6 +499,14 @@ def run_report_view_export_job(user_email, form_params, csv_params):
 	send_report_email(user_email, report_name, file_extension, content, attached_to_name=report_name)
 
 
+def _restrict_to_names(form_params, doctype, names):
+	from frappe.types.filter import Filters
+
+	filters = Filters(form_params.get("filters") or [], doctype=doctype)
+	filters.append(("name", "in", names), doctype)
+	form_params["filters"] = filters
+
+
 def _export_query(form_params, csv_params, populate_response=True):
 	from frappe.desk.utils import get_csv_bytes, provide_binary_file
 	from frappe.utils.xlsxutils import get_default_xlsx_styles, handle_html, make_xlsx
@@ -521,14 +529,14 @@ def _export_query(form_params, csv_params, populate_response=True):
 		visible_names = None
 
 	if selection := form_params.pop("selected_items", None):
-		form_params["filters"] = {"name": ("in", json.loads(selection))}
+		_restrict_to_names(form_params, doctype, frappe.parse_json(selection))
 
 	# visible_names is the client's ordered display sequence
 	# When present, take precedence over generic filters/order/pagination: fetch
 	# exactly those rows, then reorder in Python below.
 	# Mirrors the visible_idx pattern in Query Report.
 	if visible_names:
-		form_params["filters"] = {"name": ("in", visible_names)}
+		_restrict_to_names(form_params, doctype, visible_names)
 		form_params["order_by"] = None
 		form_params.pop("page_length", None)
 		form_params.pop("limit_page_length", None)
@@ -701,6 +709,7 @@ def get_field_info(fields, parent_doctype):
 
 		doctype = doctype or parent_doctype
 		options = None
+		ignore_user_permissions = 0
 
 		# Special-case the primary `name` column on the parent doctype
 		if doctype == parent_doctype and fieldname == "name":
@@ -720,6 +729,7 @@ def get_field_info(fields, parent_doctype):
 				fieldtype = df.fieldtype
 				translatable = df.translatable or False
 				options = df.options
+				ignore_user_permissions = df.ignore_user_permissions or 0
 
 				if df.fieldtype == "Link" and options and frappe.get_meta(options).translated_doctype:
 					translatable = True
@@ -740,6 +750,7 @@ def get_field_info(fields, parent_doctype):
 				"fieldtype": fieldtype,
 				"translatable": translatable,
 				"options": options,
+				"ignore_user_permissions": ignore_user_permissions,
 			}
 		)
 
@@ -925,6 +936,7 @@ def get_stats(stats: str, doctype: str, filters: str | None = None):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_filter_dashboard_data(stats: str, doctype: str, filters: str | None = None):
 	"""get tags info"""
 	import json

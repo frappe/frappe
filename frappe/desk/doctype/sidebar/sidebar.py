@@ -38,8 +38,13 @@ from itertools import chain, count
 import frappe
 from frappe import _
 from frappe.desk.desk_views import DeskViews
+from frappe.desk.doctype.sidebar_item.sidebar_item import (
+	as_payload_row,
+	as_payload_shape,
+	payload_columns,
+	set_item_columns,
+)
 from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE
-from frappe.desk.utils import is_item_allowed
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
 from frappe.utils.modules import get_code_only_module_heirs, get_module_placement
@@ -173,21 +178,50 @@ class Sidebar(Document, DeskViews):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.core.doctype.has_role.has_role import HasRole
+		from frappe.desk.doctype.sidebar_allowed_item_type.sidebar_allowed_item_type import (
+			SidebarAllowedItemType,
+		)
 		from frappe.desk.doctype.sidebar_item.sidebar_item import SidebarItem
 		from frappe.types import DF
 
+		allowed_item_types: DF.TableMultiSelect[SidebarAllowedItemType]
 		app: DF.Autocomplete | None
+		editor_roles: DF.TableMultiSelect[HasRole]
 		header_icon: DF.Icon | None
 		items: DF.Table[SidebarItem]
 		merged_from: DF.LongText | None
 		module: DF.Link | None
+		not_a_desk_shell: DF.Check
 		standard: DF.Check
 		title: DF.Data
 	# end: auto-generated types
 
+	@classmethod
+	def prepare_for_import(cls, docdict: dict) -> None:
+		"""Drop the `key` an item written with `type` / `link_type` carries.
+
+		Before keys were fixed, a shipped row's key meant nothing and nothing read it, so a value
+		left there by older code must not become the row's identity now.
+		"""
+		for item in docdict.get("items") or []:
+			if not item.get("item_type") and (item.get("type") or item.get("link_type")):
+				item.pop("key", None)
+
 	def before_naming(self):
 		# the name is the title, so the default has to be in place before naming reads it
 		self.set_default_title()
+
+	def _validate_links(self):
+		# The item columns are settled first, on a save and on an import alike, because `link_to` is
+		# checked against `link_doctype`, which an edit of `link_type` alone changes.
+		previous = self.get_doc_before_save()
+		set_item_columns(self.items, previous.items if previous else ())
+		super()._validate_links()
+
+	def before_validate(self):
+		# Before validating, because an import skips `validate` and still stores the rows.
+		self.validate_fixed_keys()
 
 	def validate(self):
 		self.validate_app_content()
@@ -197,7 +231,8 @@ class Sidebar(Document, DeskViews):
 		self.validate_title_has_its_own_url()
 		self.validate_standard()
 		self.validate_item_routes()
-		self.clear_stored_keys()
+		self.validate_item_types()
+		self.clear_layer_columns()
 
 	def before_save(self):
 		self.rename_to_title()
@@ -331,29 +366,66 @@ class Sidebar(Document, DeskViews):
 		rename_sidebar_rows(old_name, new_name)
 
 	def on_trash(self):
+		from frappe.desk.doctype.custom_sidebar.custom_sidebar import release_sidebar_layers
 		from frappe.desk.doctype.dock.dock import remove_sidebar_rows
 
 		# a dock row is a Dynamic Link, which no delete checks, so it would stay behind pointing at
 		# nothing
 		remove_sidebar_rows(self.name)
+		release_sidebar_layers(self)
 
 	def validate_item_routes(self):
 		for item in self.items:
 			validate_item_route(item)
 
-	def clear_stored_keys(self):
-		"""Blank the `key` column on every item.
+	def validate_item_types(self):
+		"""Refuse a row of a type this sidebar's app cannot ship: another app's type does not draw
+		here. Every row of a shipped sidebar is the app's to choose, so `allowed_item_types`, which
+		narrows what layers add, does not apply."""
+		from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import app_of_type, get_item_types
 
-		A base row is identified by its own columns, so it needs no stored key. The column only
-		means something on a `Custom Sidebar` row, where a reference to a Section Break has no
-		other way to name it.
+		types = get_item_types()
+		app = self.app or (get_module_placement(self.module) if self.module else None)
+		for item in self.items:
+			item_type = types.get(item.item_type)
+			if item_type and app_of_type(item_type) not in ("frappe", app):
+				frappe.throw(
+					_("Row {0}: {1} items belong to another app's sidebars.").format(
+						item.idx, frappe.bold(item.item_type)
+					),
+					title=_("Item Type Not Allowed"),
+				)
 
-		On a base row a stored key would be a second, possibly stale answer to the same question.
-		Rows shipped before keys changed still carry one. Every import runs `validate`, so the
-		app's next update clears them.
+	def validate_fixed_keys(self):
+		"""Refuse a fixed key that two rows share or that could be mistaken for a computed one.
+
+		A shipped row with a key is recognised by it (`item_key`), so a key is an identity the app
+		promises to keep. A computed identity of a linked row joins its columns with `|`, and an
+		unlinked row's is ten hex digits (`unlinked_key`), so a key shaped like either could collide
+		with another row's. Run before validating, so an import refuses one too.
+		"""
+		seen = set()
+		for item in self.items:
+			if not item.key:
+				continue
+			if "|" in item.key or is_computed_key(item.key) or item.key in seen:
+				frappe.throw(
+					_("Row {0}: {1} cannot be a key. Keys are unique within a sidebar and hold no |.").format(
+						item.idx, frappe.bold(item.key)
+					),
+					title=_("Invalid Key"),
+				)
+			seen.add(item.key)
+
+	def clear_layer_columns(self):
+		"""Blank what a layer row says about the item it names. A shipped row is the item.
+
+		Its `key` stays: an app may give a shipped row a fixed key, and it is then recognised by
+		it whatever its label or link (see `item_key`).
 		"""
 		for item in self.items:
-			item.key = None
+			item.overrides = None
+			item.anchors = None
 
 	def validate_app_content(self):
 		"""Allow editing a sidebar only in developer mode, because a sidebar belongs to its app.
@@ -679,7 +751,7 @@ def check_shell(module: str, shell: str | None) -> None:
 	if frappe.db.exists("Sidebar", {"name": shell, "module": module}):
 		return
 
-	if shell == module and not frappe.db.exists("Sidebar", {"module": module}):
+	if shell == module and not frappe.db.exists("Sidebar", {"module": module, "not_a_desk_shell": 0}):
 		return
 
 	frappe.throw(
@@ -702,7 +774,7 @@ def get_sidebar(module: str) -> "Sidebar | None":
 	so most modules have none and get a computed base instead. So does a module whose only
 	sidebar is named something else.
 	"""
-	name = frappe.db.get_value("Sidebar", {"name": module, "module": module})
+	name = frappe.db.get_value("Sidebar", {"name": module, "module": module, "not_a_desk_shell": 0})
 	return frappe.get_doc("Sidebar", name) if name else None
 
 
@@ -733,9 +805,10 @@ def get_module_shell(module: str, shell: str | None = None) -> "Sidebar | None":
 	the module's contents to answer, because the answer here is only ever a document that already
 	exists.
 	"""
+	desk_shell = {"module": module, "not_a_desk_shell": 0}
 	name = shell and frappe.db.get_value("Sidebar", {"name": shell, "module": module})
-	name = name or frappe.db.get_value("Sidebar", {"name": module, "module": module})
-	name = name or frappe.db.get_value("Sidebar", {"module": module}, order_by="name asc")
+	name = name or frappe.db.get_value("Sidebar", {"name": module, **desk_shell})
+	name = name or frappe.db.get_value("Sidebar", desk_shell, order_by="name asc")
 
 	return frappe.get_doc("Sidebar", name) if name else None
 
@@ -881,9 +954,10 @@ def save_app_sidebar(module: str, items: list | str, shell: str | None = None) -
 		items = json.loads(items)
 
 	doc = app_document(module, shell)
+	fixed_keys = {item.key for item in doc.items if item.key}
 	doc.set("items", [])
 	for row in items:
-		doc.append("items", app_item(row))
+		doc.append("items", app_item(row, fixed_keys))
 
 	doc.standard = 1
 	doc.app = get_module_placement(module)
@@ -938,16 +1012,22 @@ def app_document(module: str, shell: str | None = None) -> "Sidebar":
 	return get_module_shell(module, shell) or materialize_base(module)
 
 
-def app_item(row: dict) -> dict:
-	"""Return one arranged row as a `Sidebar Item` on the app's own document."""
+def app_item(row: dict, fixed_keys: set[str]) -> dict:
+	"""Return one arranged row as a `Sidebar Item` on the app's own document.
+
+	The editor sends every row with the key the payload gave it. Only a fixed key the document
+	already held is kept; a computed one stored here would freeze an identity that is meant to
+	follow the row's columns.
+	"""
+	row = as_payload_shape(row)
 	item = {field: row.get(field) for field in ARRANGED_ITEM_FIELDS}
+	item["key"] = row.get("key") if row.get("key") in fixed_keys else None
 
 	# The payload calls it `tab`. The column does not.
 	item["navigate_to_tab"] = row.get("tab")
 	item["hidden"] = int(bool(row.get("hidden")))
 	# `added` belongs to a row in a layer above a base, where it says the row brings its own
-	# item. A base row is the item, so the flag has nothing to say here. The `key` the editor
-	# sent is dropped by `clear_stored_keys` on save, for the reason it explains.
+	# item. A base row is the item, so the flag has nothing to say here.
 	item["added"] = 0
 
 	return item
@@ -966,10 +1046,11 @@ def validate_item_route(item) -> None:
 	if not route:
 		return
 
-	if item.get("link_type") != "Page":
+	link_type = payload_columns(item)[1]
+	if link_type != "Page":
 		frappe.throw(
 			_("Only a Page item has a route inside it. {0} links a {1}.").format(
-				frappe.bold(item.get("label") or item.get("link_to")), item.get("link_type")
+				frappe.bold(item.get("label") or item.get("link_to")), link_type
 			),
 			title=_("Route Not Allowed"),
 		)
@@ -988,30 +1069,42 @@ def item_key(item) -> str:
 	"""Return the identity of one sidebar item. A customization row uses this to name the item
 	it refers to.
 
-	There are two shapes, one per kind of row:
+	There are three shapes:
 
+	- A row with a fixed key is that key. An app may give a shipped row one, so the row is
+	  recognised whatever its label or link; a reference to it stores the same key. A fixed key
+	  holds no `|` (`Sidebar.validate_fixed_keys`), which is how it is told from a computed one.
 	- A row that links somewhere is identified by the columns it already has, so nothing extra
-	  is stored and a rename does not break it. See `LINKED_IDENTITY_FIELDS`.
+	  is stored and a rename does not break it. See `LINKED_IDENTITY_FIELDS`. `type` and
+	  `link_type` are read as the desk reads them (`payload_columns`), so an item converted to
+	  an item type keeps its identity, and a list and a saved view of one DocType are two items.
 	- A row that links nowhere, such as a Section Break or a spacer, is identified by a hash of
-	  its type and label. Using the label is safe: the section labels we generate are constants
-	  in the code, at most three per module, and all different.
+	  its type and label, unless it stores the key it is known by.
 
-	Only a customization row stores that hash. A reference to a Section Break has nothing else
-	to name it by, and the reference is allowed to override the label. A base row computes its
-	key each time and stores nothing, which `Sidebar.clear_stored_keys` enforces and boot never
-	reads. So a stored key reaching here always came from a customization, never from an older
-	version of this function.
+	A customization row stores the hash for a reference to a Section Break, which has nothing else
+	to name it by, and a fixed key for a reference to an item that has one. A linked reference
+	stores no key (`CustomSidebar.anchor_the_items`).
 
 	This function only reads columns the rows already carry, so importing the same JSON twice
 	produces the same identities. Standard child rows are hash-named and recreated on every
 	import, which is why a customization can never point at a row's `name`.
 	"""
-	if is_linked(item):
-		*columns, route = (item.get(field) or "" for field in LINKED_IDENTITY_FIELDS)
-		key = "|".join(columns)
-		return f"{key}|{route}" if route else key
+	key = item.get("key")
+	if not is_linked(item):
+		return key or unlinked_key(item)
 
-	return item.get("key") or unlinked_key(item)
+	if key and "|" not in key:
+		return key
+
+	type, link_type = payload_columns(item)
+	*columns, route = (type, link_type, *(item.get(field) for field in LINKED_IDENTITY_FIELDS[2:]))
+	key = "|".join(column or "" for column in columns)
+	return f"{key}|{route}" if route else key
+
+
+def is_computed_key(key: str) -> bool:
+	"""Whether `key` has the shape `unlinked_key` gives, rather than one an app chose."""
+	return bool(re.fullmatch(r"[0-9a-f]{10}", key))
 
 
 def unlinked_key(item) -> str:
@@ -1021,7 +1114,7 @@ def unlinked_key(item) -> str:
 	because the label was left out. Including the label removes those collisions, and dropping
 	the position number stops every customization below an inserted row from being re-pointed.
 	"""
-	identity = f"{item.get('type') or ''}|{item.get('label') or ''}"
+	identity = f"{payload_columns(item)[0] or ''}|{item.get('label') or ''}"
 	return hashlib.sha1(identity.encode()).hexdigest()[:10]
 
 
@@ -1500,8 +1593,9 @@ class SidebarContext:
 
 	`bases` is keyed by shell, not by module, because a module may own more than one. Asking
 	about a shell the context was not built for raises a `KeyError` instead of returning
-	nothing. `layers` stays keyed by module, because a `Custom Sidebar` is anchored to a module,
-	so every shell under a module takes that module's customizations.
+	nothing. `layers` is keyed by shell too, because a `Custom Sidebar` is keyed by the sidebar
+	it changes. A layer stored before that is keyed by module, and every shell under the module
+	takes it until the shell has one of its own (`custom_sidebar.address`).
 
 	`user` is checked, not trusted. Some of what is fetched here belongs to one user, such as
 	their private pages and onboardings, so reusing the context for another user would show them
@@ -1518,19 +1612,19 @@ class SidebarContext:
 
 	@classmethod
 	def for_modules(cls, modules: list[str], user: str) -> "SidebarContext":
-		from frappe.desk.doctype.custom_sidebar.custom_sidebar import get_layers_for
+		from frappe.desk.doctype.custom_sidebar.address import get_layers_for
 		from frappe.desk.doctype.module_onboarding.module_onboarding import get_permitted_onboardings
 
+		bases = get_sidebar_bases(modules)
 		return cls(
 			user=user,
-			bases=get_sidebar_bases(modules),
+			bases=bases,
 			workspaces=get_module_workspaces(),
 			private_rows=get_private_workspaces(user),
 			onboardings=get_permitted_onboardings(),
-			# The site's customizations and this user's own, in one query for the whole set.
-			# See `get_layers_for` for why this is one read per user rather than one per
-			# module.
-			layers=get_layers_for(user, modules),
+			# The site's customizations and this user's own, in one query for the whole set,
+			# keyed by shell. See `get_layers_for`.
+			layers=get_layers_for(user, modules, {shell: base.module for shell, base in bases.items()}),
 			# `is_item_allowed` is a method on `DeskViews`, so it needs an instance. One
 			# throwaway `Workspace` is shared by every permission check below.
 			perm_ctx=frappe.new_doc("Workspace"),
@@ -1617,7 +1711,7 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	resolved on its own, through its own module, so a module's other shells come along and the
 	answer matches what a batch would give.
 	"""
-	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
+	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_for_viewer
 
 	if context is None:
 		context = SidebarContext.for_modules([module_of_shell(shell) or shell], user)
@@ -1628,19 +1722,13 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 	if base.module == PRIVATE_MODULE:
 		return resolve_private_sidebar(shell, user, context, base)
 
-	filtered = filter_sidebar_items(base.rows, context.perm_ctx)
-
-	# Customizations are applied after the permission filter, never before, so a customization
-	# cannot bring back an item the user is not allowed to see.
-	#
-	# Layers are anchored to the module, not the shell, because a `Custom Sidebar` is: every
-	# shell under one module takes that module's layers. A site adding a second sidebar under a
-	# module inherits that. Re-anchoring would change what a customization names, not how a
-	# sidebar resolves.
-	layers = context.layers.get(base.module, [])
+	# The permission filter has the last word, so a customization cannot bring back an item the
+	# user is not allowed to see. An anchored layer is applied before it, since its anchors name
+	# the neighbours its editor saw (`arrangement.resolve_for_viewer`).
+	layers = context.layers.get(shell, [])
 	hidden = set()
 	if layers:
-		filtered, hidden = merged_arrangement(filtered, layers)
+		filtered, hidden = merged_for_viewer(base.rows, layers, context.perm_ctx)
 		# An added row is the one kind that gets past that check, because it brings an item the
 		# base never held, so the filter above never saw it. Checking it here keeps the rule
 		# true for rows that bring their own item as well as rows that name an existing one.
@@ -1650,7 +1738,9 @@ def resolve_sidebar(shell: str, user: str, context: SidebarContext | None = None
 		# default, and a module nobody has customized has to honour that. `merge_layers` gives
 		# the same answer for an empty list of layers, at the cost of copying every item of
 		# every module on every boot to get there.
-		filtered = [item for item in filtered if not item.get("hidden")]
+		filtered = [
+			item for item in filter_sidebar_items(base.rows, context.perm_ctx) if not item.get("hidden")
+		]
 
 	# The user's private pages, for the ones no row names yet. A page made since rows were written
 	# has one in this user's own layer and is already above; this is the fallback for every page
@@ -1740,7 +1830,7 @@ def resolve_private_sidebar(
 	"""
 	from frappe.desk.doctype.custom_sidebar.custom_sidebar import merged_arrangement
 
-	layers = [layer for layer in context.layers.get(PRIVATE_MODULE, []) if layer.user == user]
+	layers = [layer for layer in context.layers.get(shell, []) if layer.user == user]
 	items = []
 	if layers:
 		items, _hidden = merged_arrangement([], layers)
@@ -1862,9 +1952,11 @@ def get_sidebar_bases(modules: list[str]) -> dict[str, frappe._dict]:
 	Costs one query for the documents, one for their items, and one batch for the rest, whether
 	that is one module or seventy.
 	"""
+	# A sidebar its own app draws outside desk is no shell of desk's, so its module gets the
+	# shell it would have without it.
 	documents = frappe.get_all(
 		"Sidebar",
-		filters={"module": ["in", modules]},
+		filters={"module": ["in", modules], "not_a_desk_shell": 0},
 		fields=["name", "module", "title", "app", "header_icon"],
 		order_by="name asc",
 	)
@@ -1941,9 +2033,8 @@ def get_module_base(module: str, shell: str | None = None) -> frappe._dict:
 	answers which base the layer being edited sits on, and a customization anchored to a module
 	with exactly one shell sits on that shell whatever it is called.
 
-	The unhandled case is a module owning two shells: the layer is one document, so editing from
-	the second shell reads the first one's rows. That is a property of `Custom Sidebar`, not of
-	this function.
+	A module owning two shells gives each its own layer when the editor names the shell
+	(`custom_sidebar.address`); a caller naming only the module gets the module's own.
 	"""
 	bases = get_sidebar_bases([module])
 	return bases.get(shell) or bases.get(module) or next(iter(bases.values()))
@@ -1964,7 +2055,8 @@ def sidebar_for_module(payload: dict, module: str) -> dict | None:
 
 
 def get_sidebar_items(sidebar_names):
-	"""Return every `Sidebar Item` row for the given sidebars, grouped by sidebar."""
+	"""Return every `Sidebar Item` row for the given sidebars, grouped by sidebar, in the shape
+	the boot payload is built from (`as_payload_row`)."""
 	if not sidebar_names:
 		return {}
 
@@ -1975,11 +2067,15 @@ def get_sidebar_items(sidebar_names):
 		fields=[
 			"parent",
 			"idx",
-			# `key` is not read on purpose. A base row is identified by the columns below, and
-			# a value left in that column by older code must not override them. Rows written
-			# before that change still carry one until their app re-imports the sidebar.
-			"type",
+			# A fixed key the app gave the row (see `item_key`). Keys older code left on shipped
+			# rows were blanked when items became item types.
+			"key",
+			"item_type",
 			"label",
+			"link_doctype",
+			# What a row says without an item type, which is only a row the patch has not reached
+			# yet, such as on a migrate that stopped part way (`payload_columns` falls back to it).
+			"type",
 			"link_type",
 			"link_to",
 			"icon",
@@ -2001,7 +2097,10 @@ def get_sidebar_items(sidebar_names):
 		],
 		order_by="idx asc",
 	):
-		items.setdefault(item.parent, []).append(item)
+		if not item.item_type:
+			# A row the patch has not reached yet. Nothing read a key off a shipped row before it.
+			item.key = None
+		items.setdefault(item.parent, []).append(as_payload_row(item))
 
 	return items
 
@@ -2082,7 +2181,7 @@ def get_private_workspaces(user: str) -> dict[str, list[frappe._dict]]:
 	return rows
 
 
-def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
+def filter_sidebar_items(items, perm_ctx, check_permission: bool = True, keep_unseen: bool = False):
 	"""Turn sidebar item rows into boot payload entries, dropping duplicates and anything this
 	user cannot see.
 
@@ -2098,31 +2197,36 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 	so it is not part of what the site or the app arranged. Either editor writes the whole
 	arrangement, so a screen with an item filtered out of it would drop that item's row on the
 	next save. See `layer_arrangement` and `get_app_sidebar_layer`.
+
+	`keep_unseen` keeps what this user cannot see, marked `unseen`, for a merge that has to run
+	over the whole sidebar before the filter does (`arrangement.resolve_for_viewer`).
 	"""
-	filtered = []
-	seen = set()
+	from frappe.desk.doctype.sidebar_item_type.visibility import ItemVisibility
+
+	unique = {}
 	for item in items:
-		key = item_key(item)
-		if key in seen:
-			continue
-		seen.add(key)
+		unique.setdefault(item_key(item), item)
 
-		# Check permission first, so nothing below runs for an item about to be dropped. This
-		# walks every module on every boot, so an item the user cannot see should cost no
-		# queries.
-		if (
-			check_permission
-			and item.type not in ("Section Break", "Spacer")
-			and not is_item_allowed(item.link_to, item.link_type, perm_ctx)
-		):
+	# Check permission first, so nothing below runs for an item about to be dropped. This walks
+	# every module on every boot, so an item the user cannot see should cost no queries. Each
+	# item's type says which rule decides (`Sidebar Item Type.permission_rule`).
+	visible = None
+	if check_permission:
+		visible = {id(item) for item in ItemVisibility(perm_ctx).visible(list(unique.values()))}
+
+	filtered = []
+	for key, item in unique.items():
+		unseen = visible is not None and id(item) not in visible
+		if unseen and not keep_unseen:
 			continue
 
+		type, link_type = payload_columns(item)
 		entry = {
 			"key": key,
 			"label": _(item.label),
 			"link_to": item.link_to,
-			"link_type": item.link_type,
-			"type": item.type,
+			"link_type": link_type,
+			"type": type,
 			"icon": item.icon,
 			"child": item.child,
 			"collapsible": item.collapsible,
@@ -2144,7 +2248,12 @@ def filter_sidebar_items(items, perm_ctx, check_permission: bool = True):
 		if item.hidden:
 			entry["hidden"] = 1
 
-		attach_report(entry, item.link_type, item.link_to)
+		if unseen:
+			# Kept only so a merge can place rows around it (`resolve_for_viewer`), and dropped
+			# after, so it is not given the facts a link needs to draw.
+			entry["unseen"] = 1
+		else:
+			attach_report(entry, link_type, item.link_to)
 
 		filtered.append(entry)
 
@@ -2193,14 +2302,16 @@ def allowed_added_item(item: dict, perm_ctx) -> bool:
 
 	A row that links nowhere, such as a Section Break or a spacer, is never blocked, the same
 	exception the filter makes. The check uses `is_linked`, the same test that decides a row's
-	identity, rather than testing for a link type: `Sidebar Item.link_type` has a column
-	default, so a section added by a layer arrives claiming to be a DocType link to nothing, and
-	only Administrator may see a DocType called None.
+	identity, rather than testing for a link type: a section written before item types carried
+	`link_type`'s old column default, so it arrives claiming to be a DocType link to nothing, and
+	only Administrator may see a DocType called None. Which rule decides is the item's type's.
 	"""
+	from frappe.desk.doctype.sidebar_item_type.visibility import ItemVisibility
+
 	if not item.get("added") or not is_linked(item):
 		return True
 
-	return is_item_allowed(item.get("link_to"), item.get("link_type"), perm_ctx)
+	return bool(ItemVisibility(perm_ctx).visible([item]))
 
 
 def append_derived_items(items, rows, perm_ctx, hidden=()):
@@ -2287,15 +2398,14 @@ def doctype_landing_route(item: dict) -> str | None:
 	if not meta or meta.istable:
 		return None
 
-	slug = frappe.utils.slug(item["link_to"])
-	route = f"/desk/{slug}/{item['link_to']}" if meta.issingle else f"/desk/{slug}"
+	route = "/desk/" + frappe.utils.slug(item["link_to"])
 	if item.get("tab"):
 		route += f"#{item['tab']}"
 
 	return route
 
 
-# The kinds of thing a desk route can name, each a `Sidebar Item.link_type`. `URL` is absent
+# The kinds of thing a desk route can name, each a payload `link_type` (`payload_columns`). `URL` is absent
 # because a URL row points outside the desk and has no shell to open in. `Workspace` is absent
 # because the desk already holds the answer: which shell a workspace belongs to is stored on the
 # shell, in `module_sidebars[shell].workspaces`, and the desk reads it there

@@ -342,23 +342,24 @@ class Meta(Document):
 		These fields are of type Data, Link, Text, Readonly and their
 		fetch_from property is set as `link_fieldname`.`source_fieldname`"""
 
-		out = []
+		if link_fieldname:
+			return list(self._fields_to_fetch_by_link.get(link_fieldname, ()))
 
-		if not link_fieldname:
-			link_fields = [df.fieldname for df in self.get_link_fields()]
+		link_fields = {df.fieldname for df in self.get_link_fields()}
+		return [df for df in self.fields if _get_fetch_from_link_fieldname(df) in link_fields]
 
+	@cached_property
+	def _fields_to_fetch_by_link(self):
+		out = {}
 		for df in self.fields:
-			if df.fieldtype not in NO_VALUE_FIELDS and getattr(df, "fetch_from", None):
-				if link_fieldname:
-					if df.fetch_from.startswith(link_fieldname + "."):
-						out.append(df)
-				else:
-					if "." in df.fetch_from:
-						fieldname = df.fetch_from.split(".", 1)[0]
-						if fieldname in link_fields:
-							out.append(df)
+			if link_fieldname := _get_fetch_from_link_fieldname(df):
+				out.setdefault(link_fieldname, []).append(df)
 
 		return out
+
+	@cached_property
+	def _link_fields_to_validate(self):
+		return self.get_link_fields() + self.get_dynamic_link_fields()
 
 	def get_list_fields(self):
 		list_fields = ["name"] + [
@@ -1063,6 +1064,14 @@ def _update_field_order_based_on_insert_after(field_order, insert_after_map):
 
 
 CACHE_PROPERTIES = frozenset(prop for prop, value in vars(Meta).items() if isinstance(value, cached_property))
+
+
+def _get_fetch_from_link_fieldname(df):
+	fetch_from = getattr(df, "fetch_from", None)
+	if df.fieldtype in NO_VALUE_FIELDS or not fetch_from or "." not in fetch_from:
+		return None
+
+	return fetch_from.split(".", 1)[0]
 
 
 def _serialize(doc, no_nulls=False, *, is_child=False):
