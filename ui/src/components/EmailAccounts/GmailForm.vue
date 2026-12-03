@@ -58,25 +58,11 @@
 						:label="__('How to create one')"
 					/>
 				</div>
-				<GoogleApprovalCard v-else-if="adminFirst" class="mt-4" :client-id="clientId" />
-				<section
-					v-else-if="kind === 'company' && !unavailable"
-					class="mt-4 flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
-				>
-					<div class="flex flex-col gap-1">
-						<h4 class="text-p-base-medium text-ink-gray-8">
-							{{ __("Your Google Workspace admin must allow Frappe first") }}
-						</h4>
-						<p class="text-p-base text-ink-gray-6">
-							{{
-								__(
-									"This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
-								)
-							}}
-						</p>
-					</div>
-					<GmailAdminSteps :client-id="clientId" />
-				</section>
+				<GmailAdminSteps
+					v-else-if="adminFirst || (kind === 'company' && !unavailable)"
+					class="mt-4"
+					:client-id="clientId"
+				/>
 			</AutoHeight>
 			<ErrorMessage v-if="error" :message="error" />
 		</form>
@@ -142,7 +128,6 @@ import AppPasswordCard from "./AppPasswordCard.vue";
 import AutoHeight from "./AutoHeight.vue";
 import Banner from "./Banner.vue";
 import GmailAdminSteps from "./GmailAdminSteps.vue";
-import GoogleApprovalCard from "./GoogleApprovalCard.vue";
 import { APP_PASSWORD_HELP } from "./google";
 import { mailboxAddress, serviceOf } from "./services";
 import type { EmailAccountsController } from "./types";

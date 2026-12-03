@@ -400,7 +400,7 @@ it("guided: shows the admin's steps for a company address, with Sign in with Goo
   root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
   await nextTick();
 
-  expect(root.textContent).toContain("Your Google admin approves Frappe once");
+  expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
   expect(root.textContent).toContain(GMAIL.client_id);
   expect(root.textContent).not.toContain("Google hasn't verified this app");
   expect(button("Continue as admin")).toBeUndefined();
