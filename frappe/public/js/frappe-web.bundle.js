@@ -46,7 +46,6 @@ import "./frappe/model/meta.js";
 import "./frappe/model/model.js";
 import "./frappe/model/perm.js";
 
-
 import "../../website/js/website.js";
 import "./frappe/socketio_client.js";
 import "./frappe/utils/logout.js";
