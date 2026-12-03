@@ -968,6 +968,8 @@ body:has(.overlay-sidebar.opened) .es-menu {
 }
 
 .attachments-dialog {
+	--checkbox-right-margin: 0;
+
 	// the search field has no label; don't keep room for one
 	.control-label:empty {
 		display: none;
@@ -989,10 +991,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 		@include get_textstyle("sm", "regular");
 		color: var(--ink-gray-6);
 		cursor: pointer;
-
-		input {
-			margin: 0;
-		}
 	}
 }
 
@@ -1024,7 +1022,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 
 		.attachment-select {
 			flex-shrink: 0;
-			margin: 0;
 		}
 
 		.ellipsis-width {

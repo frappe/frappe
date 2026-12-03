@@ -202,7 +202,9 @@ frappe.ui.form.Attachments = class Attachments {
 			{
 				label: attachment.is_private ? __("Make public") : __("Make private"),
 				icon: attachment.is_private ? "globe" : "lock",
-				condition: () => this.can_delete_attachment(),
+				condition: () =>
+					this.can_delete_attachment() &&
+					(!attachment.is_private || this.can_make_public()),
 				onclick: () => this.toggle_attachment_privacy(attachment),
 			},
 			{
@@ -215,28 +217,45 @@ frappe.ui.form.Attachments = class Attachments {
 		];
 	}
 
+	can_make_public() {
+		return !this.frm.meta.force_private_attachments && frappe.utils.can_upload_public_files();
+	}
+
 	toggle_attachment_privacy(attachment) {
 		const name = attachment.file_name;
 		const make_private = !attachment.is_private;
-		const request = frappe
-			.xcall("frappe.client.set_value", {
-				doctype: "File",
-				name: attachment.name,
-				fieldname: "is_private",
-				value: make_private ? 1 : 0,
-			})
-			.then((file) => {
-				Object.assign(attachment, {
+		const copies = this.get_attachments().filter((a) => a.file_name === name);
+		// the server points the document's Attach field at the moved file, so the form reloads
+		const reloads = copies.some((a) => a.attached_to_field);
+		if (reloads && this.frm.is_dirty()) {
+			frappe.msgprint({
+				title: __("Save your changes first"),
+				message: __("The form reloads after this, so unsaved changes would be lost."),
+			});
+			return;
+		}
+		const request = Promise.all(
+			copies.map((a) =>
+				frappe.xcall("frappe.client.set_value", {
+					doctype: "File",
+					name: a.name,
+					fieldname: "is_private",
+					value: make_private ? 1 : 0,
+				})
+			)
+		).then((files) => {
+			files.forEach((file, i) =>
+				Object.assign(copies[i], {
 					is_private: file.is_private,
 					file_url: file.file_url,
-				});
-				// the server also points the document's Attach field at the moved file
-				if (file.attached_to_field) {
-					this.frm.reload_doc();
-				} else {
-					this.refresh();
-				}
-			});
+				})
+			);
+			if (reloads) {
+				this.frm.reload_doc();
+			} else {
+				this.refresh();
+			}
+		});
 		return frappe.ui.toast.promise(request, {
 			loading: make_private
 				? __("Making {0} private...", [name])
