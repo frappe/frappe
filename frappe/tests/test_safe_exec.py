@@ -87,6 +87,18 @@ class TestSafeExec(IntegrationTestCase):
 			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
 		)
 
+	def test_safe_eval_expression_globals(self):
+		from frappe.utils.safe_exec import expression_safe_globals
+
+		self.assertEqual(frappe.safe_eval("frappe.utils.flt('1.5')", expression_safe_globals()), 1.5)
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "frappe.get_doc('User', 'Guest')", expression_safe_globals()
+		)
+
+		utils = get_safe_globals().frappe.utils
+		self.assertIsNone(frappe.safe_eval("utils.get('map_trackers')", None, {"utils": utils}))
+		self.assertIsNotNone(utils.get("map_trackers"))
+
 	def test_safe_eval(self):
 		TEST_CASES = {
 			"1+1": 2,
