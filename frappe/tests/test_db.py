@@ -18,6 +18,7 @@ from frappe.query_builder import Field
 from frappe.query_builder.functions import Concat_ws
 from frappe.tests import IntegrationTestCase, UnitTestCase, timeout
 from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
+from frappe.tests.utils import delete_committed_docs
 from frappe.utils import add_days, get_user_by_email, now, random_string, set_request
 from frappe.utils.data import now_datetime
 from frappe.utils.testutils import clear_custom_fields
@@ -2801,7 +2802,7 @@ class TestConcurrency(IntegrationTestCase):
 		note.title = note.content = frappe.generate_hash()
 		note.insert()
 		frappe.db.commit()  # ensure that second connection can see the document
-		self.addCleanup(delete_committed_doc, note.doctype, note.name)
+		self.addCleanup(delete_committed_docs, note.doctype, note.name)
 
 		with self.primary_connection():
 			n1 = frappe.get_doc(note.doctype, note.name)
@@ -2814,7 +2815,7 @@ class TestConcurrency(IntegrationTestCase):
 	def test_stale_sqlite_snapshot_cannot_overwrite_a_newer_value(self):
 		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), content="original").insert()
 		frappe.db.commit()
-		self.addCleanup(delete_committed_doc, note.doctype, note.name)
+		self.addCleanup(delete_committed_docs, note.doctype, note.name)
 
 		with self.primary_connection():
 			stale_note = frappe.get_doc(note.doctype, note.name)
@@ -2839,7 +2840,7 @@ class TestConcurrency(IntegrationTestCase):
 		note.title = note.content = frappe.generate_hash()
 		note.insert()
 		frappe.db.commit()  # ensure that second connection can see the document
-		self.addCleanup(delete_committed_doc, note.doctype, note.name)
+		self.addCleanup(delete_committed_docs, note.doctype, note.name)
 		original_title = note.title
 		new_title = frappe.generate_hash()
 
@@ -2869,12 +2870,6 @@ def drop_custom_field(doctype, fieldname):
 		frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN `{fieldname}`")
 	frappe.db.commit()
 	frappe.clear_cache(doctype=doctype)
-
-
-def delete_committed_doc(doctype, name):
-	frappe.db.rollback()
-	frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
-	frappe.db.commit()
 
 
 def bad_hook(*args, **kwargs):

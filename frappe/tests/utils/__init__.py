@@ -74,6 +74,53 @@ def toggle_test_mode(enable: bool):
 	frappe.local.flags.in_test = enable
 
 
+def delete_committed_docs(doctype: str, *names: str) -> None:
+	"""Delete documents a test committed, with the records their deletion writes.
+
+	Deleting writes a "Deleted" comment and a Deleted Document row, also for documents deleted
+	with it, such as a user's Notification Settings. Those rows are removed, as are the documents'
+	permission logs, also for documents that are already gone, such as ones a request deleted.
+	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
+	"""
+	frappe.db.rollback()
+	since = frappe.utils.now_datetime()
+	for name in names:
+		frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	_delete_deletion_records(doctype, names, since)
+	frappe.db.commit()
+
+
+def drop_test_doctypes(*doctypes: str) -> None:
+	"""Drop DocTypes a test created, with their tables, customizations and permission logs.
+
+	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
+	"""
+	frappe.db.rollback()
+	since = frappe.utils.now_datetime()
+	for doctype in doctypes:
+		frappe.db.delete("Custom Field", {"dt": doctype})
+		frappe.db.delete("Property Setter", {"doc_type": doctype})
+		frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
+	_delete_deletion_records("DocType", doctypes, since)
+	frappe.db.commit()
+
+
+def _delete_deletion_records(doctype: str, names, since) -> None:
+	names = list(names)
+	if not names:
+		return
+	subjects = [f"{frappe._(doctype)} {name}" for name in names]
+	for filters in (
+		{"reference_doctype": doctype, "subject": ("in", subjects)},
+		{"creation": (">=", since)},
+	):
+		frappe.db.delete("Comment", {"comment_type": "Deleted", **filters})
+	frappe.db.delete("Deleted Document", {"deleted_doctype": doctype, "deleted_name": ("in", names)})
+	frappe.db.delete("Deleted Document", {"creation": (">=", since)})
+	frappe.db.delete("Permission Log", {"for_doctype": doctype, "for_document": ("in", names)})
+
+
 def wait_for_job(job_id: str, wait_timeout: float = 10):
 	"""Wait for an enqueued job to stop running, so a test does not race the worker.
 

@@ -13,6 +13,7 @@ from frappe.custom.doctype.custom_field.custom_field import (
 )
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestCustomField(IntegrationTestCase):
@@ -21,7 +22,7 @@ class TestCustomField(IntegrationTestCase):
 			{"fieldname": fieldname, "fieldtype": "Data", "label": fieldname} for fieldname in fieldnames
 		]
 		doctype = new_doctype(fields=fields).insert().name
-		self.addCleanup(drop_doctype, doctype)
+		self.addCleanup(drop_test_doctypes, doctype)
 		return doctype
 
 	def test_create_custom_fields(self):
@@ -96,7 +97,7 @@ class TestCustomField(IntegrationTestCase):
 			}
 		)
 		doc.insert()
-		self.addCleanup(drop_doctype, doc.name)
+		self.addCleanup(drop_test_doctypes, doc.name)
 
 		# Add a custom Section Break after the first section
 		custom_section = frappe.get_doc(
@@ -173,7 +174,7 @@ class TestCustomField(IntegrationTestCase):
 			}
 		)
 		doc.insert()
-		self.addCleanup(drop_doctype, doc.name)
+		self.addCleanup(drop_test_doctypes, doc.name)
 
 		# A custom Tab Break should be appended after the first tab instead of splitting it
 		frappe.get_doc(
@@ -266,12 +267,3 @@ class TestCustomField(IntegrationTestCase):
 			{"doctype": "Custom Field", "dt": "ToDo", "label": "é" * 40, "fieldtype": "Data"}
 		)
 		self.assertRaises(frappe.ValidationError, field.insert)
-
-
-def drop_doctype(doctype):
-	frappe.db.rollback()
-	frappe.db.delete("Custom Field", {"dt": doctype})
-	frappe.db.delete("Property Setter", {"doc_type": doctype})
-	frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True)
-	frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
-	frappe.db.commit()
