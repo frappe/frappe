@@ -17,12 +17,14 @@ const pending = new Set();
  */
 const OFFERED_PARAMS = { RunScript: ["server_script"] };
 
-const PTYPE_FILTERS = { read: { ptype: "read" }, create: { ptype: "create" } };
-
-/** A DocType picker searches with the host's link query when given one; it filters by `ptype`. */
-export function doctypeSearch(query, ptype, filters = {}) {
+/** A DocType picker searches with the host's link query when given one, adding the `ptype` it needs. */
+export function doctypeSearch(
+  query: string,
+  ptype: "read" | "create",
+  filters: Record<string, unknown> = {}
+) {
   if (!query) return { query: "", filters };
-  return { query, filters: PTYPE_FILTERS[ptype] };
+  return { query, filters: { ...filters, ptype } };
 }
 
 export function capabilitiesFor(doctype) {
