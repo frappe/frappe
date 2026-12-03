@@ -37,6 +37,7 @@ from frappe.desk.doctype.sidebar.sidebar import (
 from frappe.desk.doctype.sidebar_item.sidebar_item import payload_columns
 from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE, ensure_module
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_audit_records_since
 from frappe.utils import get_user_by_email
 
 MODULE = "Test Sidebar Module"
@@ -126,6 +127,13 @@ def make_report(module: str, name: str):
 			"is_standard": "No",
 		}
 	).insert(ignore_permissions=True)
+
+
+def delete_reports(module: str):
+	"""Delete a module's reports with their role rows, which a raw delete of the reports leaves."""
+	if reports := frappe.get_all("Report", {"module": module}, pluck="name"):
+		frappe.db.delete("Has Role", {"parenttype": "Report", "parent": ("in", reports)})
+		frappe.db.delete("Report", {"name": ("in", reports)})
 
 
 def make_page(module: str, name: str):
@@ -1265,6 +1273,7 @@ class TestSidebarStandard(IntegrationTestCase):
 	"""
 
 	def setUp(self):
+		self.started = frappe.utils.now_datetime()
 		frappe.set_user("Administrator")
 		if not frappe.db.exists("Module Def", MODULE):
 			with no_developer_mode():
@@ -1284,6 +1293,7 @@ class TestSidebarStandard(IntegrationTestCase):
 		# durable and the framework's rollback will not undo it. Commit the cleanup too, or a
 		# standard row for a module with no folder outlives the test and breaks every later
 		# save of it.
+		delete_audit_records_since(self.started)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_module_content(self):
@@ -1299,7 +1309,7 @@ class TestSidebarStandard(IntegrationTestCase):
 		"""
 		for name in frappe.get_all("Sidebar", filters={"module": MODULE}, pluck="name"):
 			frappe.delete_doc("Sidebar", name, force=True, ignore_permissions=True)
-		frappe.db.delete("Report", {"module": MODULE})
+		delete_reports(MODULE)
 
 	def with_content(self):
 		"""Something for the module's computed base to be built out of."""
@@ -1621,6 +1631,7 @@ class TestAppRootedSidebar(IntegrationTestCase):
 	"""
 
 	def setUp(self):
+		self.started = frappe.utils.now_datetime()
 		frappe.set_user("Administrator")
 		self.app_path = frappe.get_app_path("frappe")
 		self.clear_sidebars()
@@ -1630,6 +1641,7 @@ class TestAppRootedSidebar(IntegrationTestCase):
 		self.clear_sidebars()
 		# `remove_orphan_entities` commits, so a row written before it is already durable and
 		# the framework's rollback will not take it back out.
+		delete_audit_records_since(self.started)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_sidebars(self):
@@ -2267,6 +2279,7 @@ class TestAppSidebarLayer(IntegrationTestCase):
 	"""
 
 	def setUp(self):
+		self.started = frappe.utils.now_datetime()
 		frappe.set_user("Administrator")
 		if not frappe.db.exists("Module Def", MODULE):
 			with no_developer_mode():
@@ -2284,6 +2297,7 @@ class TestAppSidebarLayer(IntegrationTestCase):
 			frappe.delete_doc("Module Def", MODULE, force=True, ignore_missing=True)
 		# `remove_orphan_entities` commits, so anything written before it is already durable and
 		# the framework's rollback will not undo it. See `TestSidebarStandard.tearDown`.
+		delete_audit_records_since(self.started)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_module_content(self):
@@ -2291,7 +2305,7 @@ class TestAppSidebarLayer(IntegrationTestCase):
 			frappe.delete_doc("Sidebar", name, force=True, ignore_permissions=True)
 		for name in frappe.get_all("Custom Sidebar", filters={"module": MODULE}, pluck="name"):
 			frappe.delete_doc("Custom Sidebar", name, force=True, ignore_permissions=True)
-		frappe.db.delete("Report", {"module": MODULE})
+		delete_reports(MODULE)
 
 	def with_content(self):
 		"""Two reports, so the module's computed base has an order worth rearranging."""
