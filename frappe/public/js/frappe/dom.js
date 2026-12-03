@@ -352,7 +352,7 @@ frappe.get_modal = function (title, content) {
 						<span class="indicator hidden"></span>
 						<h4 class="modal-title">${title}</h4>
 					</div>
-					<div class="modal-actions d-flex">
+					<div class="modal-actions flex">
 						${frappe.ui.button.html({
 							icon: "minimize-2",
 							variant: "ghost",

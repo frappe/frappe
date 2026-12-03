@@ -129,7 +129,7 @@ export default class LayoutFieldSelector {
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-			const can_remove = is_subject || is_status ? "hide" : "d-flex";
+			const can_remove = is_subject || is_status ? "hide" : "flex";
 			const width = this.get_field_width(field, idx);
 
 			rows += `

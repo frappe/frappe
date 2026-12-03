@@ -304,6 +304,8 @@
 		}
 
 		.comment-count {
+			display: flex;
+			align-items: center;
 			min-width: 35px;
 			gap: var(--margin-xs);
 

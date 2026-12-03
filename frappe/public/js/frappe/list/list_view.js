@@ -1970,7 +1970,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					attrs: { "data-filter": `_assign,=,${user}` },
 				};
 			});
-			assigned_to = `<div class="list-assignments d-flex align-items-center">
+			assigned_to = `<div class="list-assignments flex align-items-center">
 					${frappe.ui.avatar_group.html({
 						avatars,
 						max: this.max_number_of_avatars - 1,
@@ -1981,7 +1981,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		let comment_count = null;
 		if (this.list_view_settings && !this.list_view_settings.disable_comment_count) {
-			comment_count = `<span class="comment-count d-flex align-items-center">
+			comment_count = `<span class="comment-count">
 				${frappe.utils.icon("message-circle")}
 				<span class="count">${doc._comment_count > 99 ? "99+" : doc._comment_count || 0}</span>
 			</span>`;
@@ -1989,7 +1989,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		html += `
 			<div class="level-item list-row-activity hidden-xs">
-				<div class="list-assignments-container hidden-md hidden-xs d-flex">
+				<div class="list-assignments-container hidden-md hidden-xs flex">
 					${assigned_to}
 				</div>
 				<span class="modified">${modified}</span>

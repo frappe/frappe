@@ -18,7 +18,7 @@ frappe.ui.form.ControlMultiSelectList = class ControlMultiSelectList extends (
 					</li>
 					<div class="selectable-items">
 					</div>
-					<li class="d-flex justify-content-end">
+					<li class="flex justify-content-end">
 						<button class="btn btn-secondary btn-xs select-all-options text-nowrap mr-2">
 							${__("Select All")}
 						</button>
