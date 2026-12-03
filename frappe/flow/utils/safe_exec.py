@@ -319,7 +319,7 @@ def get_flow_safe_globals(*, tool_context: ToolContext | None = None) -> Namespa
 
 	out = NamespaceDict(
 		json=NamespaceDict(loads=json.loads, dumps=json.dumps),
-		orjson=SAFE_ORJSON,
+		orjson=NamespaceDict(SAFE_ORJSON),
 		as_json=frappe.as_json,
 		dict=dict,
 		_dict=frappe._dict,
