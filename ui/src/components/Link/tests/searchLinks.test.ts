@@ -42,6 +42,11 @@ describe("searchLinks", () => {
     await searchLinks("User", { txt: "", limit: 5 });
     expect(JSON.parse(fetched[0].init.body as string).page_length).toBe(5);
   });
+
+  it("sends a query to search_link when set", async () => {
+    await searchLinks("DocType", { txt: "", query: "app.api.doctypes" });
+    expect(JSON.parse(fetched[0].init.body as string).query).toBe("app.api.doctypes");
+  });
 });
 
 describe("a Link search on develop", () => {
