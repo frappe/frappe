@@ -8,12 +8,7 @@ import orjson
 import frappe
 from frappe.flow.utils.safe_exec import get_flow_safe_globals, safe_exec
 from frappe.tests import IntegrationTestCase
-<<<<<<< HEAD
-from frappe.utils.safe_exec import ServerScriptNotEnabled
-=======
-from frappe.utils import get_user_by_email
 from frappe.utils.safe_exec import ServerScriptNotEnabled, get_safe_globals
->>>>>>> f78ef11 (fix(flow): give each sandbox run its own orjson namespace)
 
 SENDMAIL = 'frappe.sendmail(recipients=["someone@example.com"], attachments=attachments)'
 
