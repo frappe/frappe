@@ -10,7 +10,7 @@ from rq.timeouts import JobTimeoutException
 
 import frappe
 from frappe import _
-from frappe.client import get_count
+from frappe.client import count as count_documents
 from frappe.core.doctype.data_import.exporter import Exporter, get_export_filters
 from frappe.core.doctype.data_import.importer import UPSERT, Importer
 from frappe.model import CORE_DOCTYPES
@@ -401,7 +401,7 @@ def get_export_count(
 	doctype: str,
 	filters: str | dict[str, Any] | list[list[Any]] | None = None,
 ) -> int:
-	return get_count(doctype, get_export_filters(doctype, filters))
+	return count_documents(doctype, get_export_filters(doctype, filters))
 
 
 @frappe.whitelist()
