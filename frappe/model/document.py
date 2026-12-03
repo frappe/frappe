@@ -2133,11 +2133,11 @@ class Document(_DocumentBase):
 						value = getattr(self, fieldname)
 
 					elif options := getattr(df, "options", None):
-						from frappe.utils.safe_exec import get_safe_globals
+						from frappe.utils.safe_exec import expression_safe_globals
 
 						value = frappe.safe_eval(
 							code=options,
-							eval_globals=get_safe_globals(),
+							eval_globals=expression_safe_globals(),
 							eval_locals={"doc": self},
 						)
 
