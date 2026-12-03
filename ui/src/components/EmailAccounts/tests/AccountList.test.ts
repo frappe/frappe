@@ -89,16 +89,21 @@ it("turns a direction on from its row's toggle, holding the whole row until it s
   const row = () => root.querySelector("li")!;
   const locked = () =>
     [...row().querySelectorAll<HTMLButtonElement>('[role="switch"], [data-open]')].map((b) => b.disabled);
+  // the hover covers the whole row, switches and menu included, but not while it saves
+  const hovers = () => row().firstElementChild!.classList.contains("hover:bg-surface-gray-1");
+  expect(hovers()).toBe(true);
   (row().querySelector('[role="switch"]') as HTMLButtonElement).click();
   await new Promise((resolve) => setTimeout(resolve));
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Sales" }), { enable_incoming: 1 });
   expect([row().getAttribute("aria-busy"), ...locked()]).toEqual(["true", true, true, true]);
+  expect(hovers()).toBe(false);
   // the switch shows what was picked while it saves
   expect(row().querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
 
   saved();
   await new Promise((resolve) => setTimeout(resolve));
   expect([row().getAttribute("aria-busy"), ...locked()]).toEqual(["false", false, false, false]);
+  expect(hovers()).toBe(true);
 });
 
 it("asks before turning off sending on the default outgoing account, and saves only if confirmed", async () => {

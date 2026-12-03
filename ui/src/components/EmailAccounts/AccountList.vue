@@ -147,151 +147,165 @@
 					<li
 						v-for="(account, i) in controller.accounts.slice(0, shown)"
 						:key="account.name"
-						class="flex min-w-0 items-center border-b border-outline-gray-1 py-1 transition-opacity"
+						class="border-b border-outline-gray-1 py-1 transition-opacity"
 						:class="{ 'opacity-60': saving.has(account.name) }"
 						:aria-busy="saving.has(account.name)"
 					>
-						<!-- frappe-ui has no clickable row; ItemListRow is for listboxes -->
-						<button
-							type="button"
-							data-open
-							class="flex min-w-36 flex-1 items-center gap-3 rounded-6 px-2 py-1.5 text-start enabled:hover:bg-surface-gray-1"
-							:disabled="saving.has(account.name)"
-							@click="emit('open', account.name)"
-						>
-							<Avatar size="lg" :class="{ 'opacity-60': isOff(account) }">
-								<img
-									v-if="serviceOf(account).logo"
-									:src="serviceOf(account).logo"
-									alt=""
-									class="size-full object-contain"
-								/>
-								<span
-									v-else
-									class="lucide-mail block size-full text-ink-gray-6"
-									aria-hidden="true"
-								/>
-							</Avatar>
-							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span
-									:id="`${ids.heading}-${i}`"
-									class="truncate text-base-medium"
-									:class="isOff(account) ? 'text-ink-gray-5' : 'text-ink-gray-8'"
-									:title="account.email_account_name"
-								>
-									{{ account.email_account_name }}
-								</span>
-								<span
-									class="flex min-w-0 text-sm"
-									:class="isOff(account) ? 'text-ink-gray-4' : 'text-ink-gray-5'"
-								>
-									<span class="truncate" :title="account.email_id">
-										{{ account.email_id }}
-									</span>
-									<!-- outside the truncated email, so a narrow row still says Disabled -->
-									<span v-if="isOff(account)" class="shrink-0 whitespace-pre">
-										&middot; <span>{{ __("Disabled") }}</span>
-									</span>
-								</span>
-							</span>
-						</button>
+						<!-- inside the li, so the rounded hover leaves the row border straight -->
 						<div
-							v-if="account.status === 'needs-reconnect'"
-							role="group"
-							:aria-labelledby="`${ids.heading}-${i}`"
-							class="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 ps-2"
+							class="flex min-w-0 items-center rounded-6"
+							:class="{ 'hover:bg-surface-gray-1': !saving.has(account.name) }"
 						>
-							<span
-								class="flex min-w-0 items-center gap-1.5 text-sm text-ink-amber-8"
+							<!-- frappe-ui has no clickable row; ItemListRow is for listboxes -->
+							<button
+								type="button"
+								data-open
+								class="flex min-w-36 flex-1 items-center gap-3 rounded-6 px-2 py-1.5 text-start"
+								:disabled="saving.has(account.name)"
+								@click="emit('open', account.name)"
+							>
+								<Avatar size="lg" :class="{ 'opacity-60': isOff(account) }">
+									<img
+										v-if="serviceOf(account).logo"
+										:src="serviceOf(account).logo"
+										alt=""
+										class="size-full object-contain"
+									/>
+									<span
+										v-else
+										class="lucide-mail block size-full text-ink-gray-6"
+										aria-hidden="true"
+									/>
+								</Avatar>
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span
+										:id="`${ids.heading}-${i}`"
+										class="truncate text-base-medium"
+										:class="
+											isOff(account) ? 'text-ink-gray-5' : 'text-ink-gray-8'
+										"
+										:title="account.email_account_name"
+									>
+										{{ account.email_account_name }}
+									</span>
+									<span
+										class="flex min-w-0 text-sm"
+										:class="
+											isOff(account) ? 'text-ink-gray-4' : 'text-ink-gray-5'
+										"
+									>
+										<span class="truncate" :title="account.email_id">
+											{{ account.email_id }}
+										</span>
+										<!-- outside the truncated email, so a narrow row still says Disabled -->
+										<span
+											v-if="isOff(account)"
+											class="shrink-0 whitespace-pre"
+										>
+											&middot; <span>{{ __("Disabled") }}</span>
+										</span>
+									</span>
+								</span>
+							</button>
+							<div
+								v-if="account.status === 'needs-reconnect'"
+								role="group"
+								:aria-labelledby="`${ids.heading}-${i}`"
+								class="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 ps-2"
 							>
 								<span
-									class="lucide-triangle-alert size-4 shrink-0"
-									aria-hidden="true"
-								/>
-								<span class="truncate">{{ __("Mail has stopped") }}</span>
-							</span>
-							<Button
-								v-if="reconnectable(account, oneClick.data)"
-								class="shrink-0"
-								variant="outline"
-								:label="__('Reconnect')"
-								:loading="reconnecting === account.name"
-								:disabled="Boolean(reconnecting)"
-								@click="reconnect(account, $event)"
-							/>
-							<Button
-								v-else
-								class="shrink-0"
-								variant="outline"
-								icon-right="lucide-arrow-up-right"
-								:href="deskUrl(account.name)"
-							>
-								{{ __("Open in Desk") }}
-								<span class="sr-only">{{ __("(opens in new tab)") }}</span>
-							</Button>
-						</div>
-						<div
-							v-else
-							role="group"
-							:aria-labelledby="`${ids.heading}-${i}`"
-							class="flex shrink-0"
-						>
-							<span class="flex w-16 justify-center">
-								<Switch
-									size="md"
-									:aria-label="__('Receive')"
-									:model-value="
-										saving.get(account.name)?.enable_incoming ??
-										Boolean(account.enable_incoming)
-									"
-									:disabled="
-										serviceOf(account).outgoingOnly || saving.has(account.name)
-									"
-									@update:model-value="
-										(on) => toggle(account, 'enable_incoming', on)
-									"
-								/>
-							</span>
-							<span class="flex w-16 justify-center">
-								<Switch
-									size="md"
-									:aria-label="__('Send')"
-									:model-value="
-										saving.get(account.name)?.enable_outgoing ??
-										Boolean(account.enable_outgoing)
-									"
-									:disabled="saving.has(account.name)"
-									@update:model-value="
-										(on) => toggle(account, 'enable_outgoing', on)
-									"
-								/>
-							</span>
-						</div>
-						<span class="flex w-8 shrink-0 justify-end">
-							<Spinner
-								v-if="saving.has(account.name)"
-								class="size-4 text-ink-gray-6"
-							/>
-							<Dropdown
-								v-else
-								align="end"
-								:options="[
-									{
-										label: __('Edit'),
-										icon: 'lucide-pencil',
-										onClick: () => emit('open', account.name),
-									},
-								]"
-							>
+									class="flex min-w-0 items-center gap-1.5 text-sm text-ink-amber-8"
+								>
+									<span
+										class="lucide-triangle-alert size-4 shrink-0"
+										aria-hidden="true"
+									/>
+									<span class="truncate">{{ __("Mail has stopped") }}</span>
+								</span>
 								<Button
-									variant="ghost"
-									icon="lucide-ellipsis"
-									:aria-label="
-										__('Actions for {0}', [account.email_account_name])
-									"
+									v-if="reconnectable(account, oneClick.data)"
+									class="shrink-0"
+									variant="outline"
+									:label="__('Reconnect')"
+									:loading="reconnecting === account.name"
+									:disabled="Boolean(reconnecting)"
+									@click="reconnect(account, $event)"
 								/>
-							</Dropdown>
-						</span>
+								<Button
+									v-else
+									class="shrink-0"
+									variant="outline"
+									icon-right="lucide-arrow-up-right"
+									:href="deskUrl(account.name)"
+								>
+									{{ __("Open in Desk") }}
+									<span class="sr-only">{{ __("(opens in new tab)") }}</span>
+								</Button>
+							</div>
+							<div
+								v-else
+								role="group"
+								:aria-labelledby="`${ids.heading}-${i}`"
+								class="flex shrink-0"
+							>
+								<span class="flex w-16 justify-center">
+									<Switch
+										size="md"
+										:aria-label="__('Receive')"
+										:model-value="
+											saving.get(account.name)?.enable_incoming ??
+											Boolean(account.enable_incoming)
+										"
+										:disabled="
+											serviceOf(account).outgoingOnly ||
+											saving.has(account.name)
+										"
+										@update:model-value="
+											(on) => toggle(account, 'enable_incoming', on)
+										"
+									/>
+								</span>
+								<span class="flex w-16 justify-center">
+									<Switch
+										size="md"
+										:aria-label="__('Send')"
+										:model-value="
+											saving.get(account.name)?.enable_outgoing ??
+											Boolean(account.enable_outgoing)
+										"
+										:disabled="saving.has(account.name)"
+										@update:model-value="
+											(on) => toggle(account, 'enable_outgoing', on)
+										"
+									/>
+								</span>
+							</div>
+							<span class="flex w-8 shrink-0 justify-end">
+								<Spinner
+									v-if="saving.has(account.name)"
+									class="size-4 text-ink-gray-6"
+								/>
+								<Dropdown
+									v-else
+									align="end"
+									:options="[
+										{
+											label: __('Edit'),
+											icon: 'lucide-pencil',
+											onClick: () => emit('open', account.name),
+										},
+									]"
+								>
+									<Button
+										variant="ghost"
+										icon="lucide-ellipsis"
+										:aria-label="
+											__('Actions for {0}', [account.email_account_name])
+										"
+									/>
+								</Dropdown>
+							</span>
+						</div>
 					</li>
 				</ul>
 				<Button
