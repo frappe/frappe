@@ -32,7 +32,8 @@
 				data-slot="setup-flow-scroll"
 				class="flex flex-1 flex-col lg:min-h-0 lg:overflow-y-auto"
 			>
-				<main class="mx-auto flex w-full max-w-md flex-1 flex-col pb-10 pt-[12vh]">
+				<main class="mx-auto flex w-full max-w-md flex-1 flex-col lg:min-h-0">
+					<div class="h-[12vh]" aria-hidden="true" />
 					<div class="flex h-7 items-center justify-between">
 						<span class="text-sm text-ink-gray-6">{{ stepOf }}</span>
 						<Button
@@ -52,7 +53,7 @@
 						size="sm"
 						:aria-label="stepOf"
 					/>
-					<div class="mt-8">
+					<div class="shrink-0 pb-8 pt-8">
 						<slot
 							name="step"
 							:step="steps[current]"
