@@ -36,9 +36,9 @@ const unsaved = ref(false);
   Email Account once the list holds it. A reconnect is not a new mailbox and does not emit it.
 - **`guided`**: for onboarding. The panel only adds a mailbox: it opens on the provider tiles,
   with no list, edit or header, and each tile says how it connects. For a Google Workspace
-  address, a card explains the admin's one-time approval and Continue as admin opens their steps,
-  ending in Sign in with Google; a personal Gmail address shows how to create an app password. The
-  form leaves out the account name (the address is used) and the Receive and Send switches (both
+  address, a card explains the admin's one-time approval and lists their steps, with
+  Sign in with Google below it; a personal Gmail address shows how to create an app password. The
+  form leaves out the Receive and Send switches (both
   on), and a sign-in result shows above the tiles. Once a mailbox is added the
   panel shows it as connected. It fits its content's height; the host renders its own heading
   and actions around it.

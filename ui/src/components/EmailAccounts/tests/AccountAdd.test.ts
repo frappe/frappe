@@ -215,6 +215,26 @@ it("reports a failed create in a toast, keeps the form and refocuses the field",
   expect(document.activeElement).toBe(field);
 });
 
+it("shows a wrong Gmail password on its field, with the app password hint only then", async () => {
+  vi.mocked(toast.error).mockClear();
+  let fail!: (e: Error) => void;
+  mountCreate(() => new Promise<void>((_, reject) => (fail = reject)));
+  await submitGmail();
+  expect(root.textContent).not.toContain("16-letter app password");
+
+  fail(new Error("[AUTHENTICATIONFAILED] Invalid credentials (Failure)"));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(root.textContent).toContain("Gmail didn't accept this password.");
+  expect(root.textContent).toContain(
+    "Use a 16-letter app password, not your Gmail password.",
+  );
+  const password = [...root.querySelectorAll("input")].find((i) =>
+    i.labels?.[0]?.textContent?.includes("App password"),
+  )!;
+  expect(password.getAttribute("aria-invalid")).toBe("true");
+});
+
 const GMAIL = { label: "Gmail", client_id: "gid.apps.googleusercontent.com" };
 const inDialog = (name: string) =>
   [
@@ -335,6 +355,20 @@ async function openGuidedGmail(
   await new Promise((resolve) => setTimeout(resolve));
 }
 
+it("guided: keeps a personal Gmail address fixed on the app password form", async () => {
+  await openGuidedGmail(vi.fn());
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  button("Continue").click();
+  await new Promise((resolve) => setTimeout(resolve));
+
+  const address = root.querySelector<HTMLInputElement>('input[type="email"]')!;
+  expect(address.value).toBe("support.acme@gmail.com");
+  expect(address.disabled).toBe(true);
+  expect(root.querySelector("img[src*='gmail' i]")).not.toBeNull();
+});
+
 it("guided: after another Google account signs in, offers only signing in again for a company address", async () => {
   await openGuidedGmail(vi.fn(), {
     email: "support@fabkart.example.com",
@@ -347,7 +381,7 @@ it("guided: after another Google account signs in, offers only signing in again 
   expect(root.textContent).not.toContain("or set up manually");
 });
 
-it("guided: explains Google's approval for a company address, then signs in from the admin's steps", async () => {
+it("guided: shows the admin's steps for a company address, with Sign in with Google below", async () => {
   const connect = vi.fn(async () => true);
   await openGuidedGmail(connect);
   fill("Email address", "support@fabkart.example.com");
@@ -355,16 +389,12 @@ it("guided: explains Google's approval for a company address, then signs in from
   await nextTick();
 
   expect(root.textContent).toContain("Your Google admin approves Frappe once");
-  expect(root.textContent).toContain("Google hasn't verified this app");
-  expect(button("Sign in with Google")).toBeUndefined();
+  expect(root.textContent).toContain(GMAIL.client_id);
+  expect(root.textContent).not.toContain("Google hasn't verified this app");
+  expect(button("Continue as admin")).toBeUndefined();
   expect(button("Use an app password instead")).toBeUndefined();
 
-  button("Continue as admin").click();
-  await new Promise((resolve) => setTimeout(resolve));
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain(GMAIL.client_id);
-
-  inDialog("Sign in with Google")!.click();
+  button("Sign in with Google")!.click();
   await new Promise((resolve) => setTimeout(resolve));
   expect(connect).toHaveBeenCalledWith("GMail", "support@fabkart.example.com");
 });
@@ -376,7 +406,7 @@ it("guided: shows Google's app password screen for a personal address", async ()
   await nextTick();
 
   expect(root.textContent).toContain("Generated app password");
-  expect(root.textContent).toContain("Use an app password");
+  expect(root.textContent).toContain("Turn on 2-Step Verification");
 });
 
 it("guided: shows the admin's steps in place after Google blocked the sign-in", async () => {

@@ -343,8 +343,9 @@ it("guided: opens on the tiles with how each one connects, and shows the new mai
 
   button("Yahoo").click();
   await settle();
-  expect(labels()).not.toContain("Account name");
+  expect(root.textContent).toContain("Account name");
   expect(root.textContent).not.toContain("Receive email");
+  fill("Account name", "Sales");
   fill("Email address", "sales@example.com");
   fill("App password", "secret");
   root.querySelector("form")!.dispatchEvent(new Event("submit"));
@@ -353,7 +354,7 @@ it("guided: opens on the tiles with how each one connects, and shows the new mai
   const [, { doc }] = call.mock.calls.find(
     ([method]) => method === "frappe.client.insert",
   )!;
-  expect(doc.email_account_name).toBe("sales@example.com");
+  expect(doc.email_account_name).toBe("Sales");
   expect(doc.enable_incoming).toBe(1);
   expect(doc.enable_outgoing).toBe(1);
   expect(onCreated).toHaveBeenCalledWith(
@@ -372,7 +373,7 @@ it("guided: shows Gmail's steps in place of its dialog, and Back returns to the 
   button("Gmail").click();
   await settle();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(button("Back:").textContent).toContain("Connect Gmail");
+  expect(button("Back:").textContent).not.toContain("Connect Gmail");
   expect(labels()).toContain("Email address");
 
   button("Back:").click();

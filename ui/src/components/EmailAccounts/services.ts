@@ -429,6 +429,18 @@ export function errorText(e: unknown): string {
   return message ?? "";
 }
 
+/** The mail server refused the address and password, as a field error to show on the password. */
+export function wrongPasswordError(
+  e: unknown,
+  service: EmailService,
+): FieldError | undefined {
+  if (!/AUTHENTICATIONFAILED|Invalid credentials/i.test(errorText(e))) return;
+  return {
+    field: "password",
+    message: __("{0} didn't accept this password.", [service.label]),
+  };
+}
+
 /** `oneClick`: the services the site signs in in one click now, from `get_one_click_services`. */
 export function reconnectable(
   account: Pick<EmailAccount, "authKind" | "service">,
