@@ -47,6 +47,9 @@ def handle_rpc_call(method: str):
 def create_doc(doctype: str):
 	data = get_request_form_data()
 	data.pop("doctype", None)
+	if frappe.is_table(doctype):
+		_parent, row = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		return row.copy_with_fieldlevel_read_permissions()
 	return frappe.new_doc(doctype, **data).insert().copy_with_fieldlevel_read_permissions()
 
 
@@ -69,8 +72,7 @@ def update_doc(doctype: str, name: str):
 
 
 def delete_doc(doctype: str, name: str):
-	# TODO: child doc handling
-	frappe.delete_doc(doctype, name, ignore_missing=False)
+	frappe.client.delete_doc(doctype, name)
 	frappe.response.http_status_code = 202
 	return "ok"
 
