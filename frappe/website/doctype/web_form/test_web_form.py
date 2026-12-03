@@ -2188,6 +2188,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			("Datetime", "abc"),
 			("Time", "abc"),
 			("JSON", "{"),
+			("Int", "99999999999"),
+			("Currency", "1" * 13),
+			("Date", "2026-W03-4"),
+			("Time", "10:30:00+05:30"),
 		)
 		for fieldtype, default in rejected:
 			with (
