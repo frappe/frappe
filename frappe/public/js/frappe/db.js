@@ -53,23 +53,11 @@ frappe.db = {
 		);
 	},
 	set_value: function (doctype, docname, fieldname, value, callback) {
-		let request;
-		if (frappe.model.is_table(doctype)) {
-			// v2 saves a child row on its own and returns the row, not the parent
-			request = frappe.xcall("frappe.client.set_value", {
-				doctype,
-				name: docname,
-				fieldname,
-				value,
-			});
-		} else {
-			const values =
-				typeof fieldname === "object" ? fieldname : { [fieldname]: as_form_value(value) };
-			request = call_v2_api("PATCH", document_path(doctype, docname), values, {
-				json: true,
-			});
-		}
-		return request.then((message) => {
+		const values =
+			typeof fieldname === "object" ? fieldname : { [fieldname]: as_form_value(value) };
+		return call_v2_api("PATCH", document_path(doctype, docname), values, {
+			json: true,
+		}).then((message) => {
 			callback && callback(message);
 			return { message };
 		});
@@ -93,10 +81,6 @@ frappe.db = {
 			});
 	},
 	insert: function (doc) {
-		// v2 inserts a child row on its own, without saving the parent
-		if (doc.parenttype || frappe.model.is_table(doc.doctype)) {
-			return frappe.xcall("frappe.client.insert", { doc });
-		}
 		// a local doc's name is a placeholder; v2 would keep it as the real name
 		if (doc.__islocal) {
 			doc = { ...doc };
