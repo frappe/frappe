@@ -6,6 +6,7 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
+from copy import deepcopy
 from functools import cache, lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
@@ -970,6 +971,7 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 		_validate_document_attribute(name, value)
 		if name == "get":
 			return partial(_get_document_field, object)
+		return _detach(value)
 	return value
 
 
@@ -979,6 +981,15 @@ def _get_document_field(doc, fieldname, *args, **kwargs):
 	if isinstance(fieldname, str):
 		_validate_attribute_read(doc, fieldname)
 		_validate_document_attribute(fieldname, value)
+	return _detach(value)
+
+
+def _detach(value):
+	"""Copy lists and dicts, so their own methods (`clear`, `pop`, `update`) cannot change the document."""
+	if isinstance(value, list):
+		return [item if isinstance(item, BaseDocument) else deepcopy(item) for item in value]
+	if isinstance(value, dict):
+		return deepcopy(value)
 	return value
 
 

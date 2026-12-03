@@ -127,6 +127,13 @@ class TestSafeExec(IntegrationTestCase):
 			AttributeError, frappe.safe_eval, "doc.get('_doc_before_save')", eval_locals=context
 		)
 
+	def test_safe_eval_cannot_change_child_tables(self):
+		context = self.document_context()
+		for expression in ("doc.seen_by.clear()", "doc.get('seen_by').pop()"):
+			with self.subTest(expression):
+				frappe.safe_eval(expression, eval_locals=context)
+				self.assertEqual(len(context["doc"].seen_by), 1)
+
 	def test_safe_eval_reads_documents(self):
 		context = self.document_context()
 		for expression, expected in {
