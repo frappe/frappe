@@ -351,6 +351,41 @@ class TestDocument(IntegrationTestCase):
 		d.append("roles", {"role": ("Guest", "Administrator")})
 		self.assertRaises(AssertionError, d._validate_links)
 
+	def test_link_filters_validation(self):
+		desk_role = frappe.get_doc({"doctype": "Role", "role_name": "_Test Desk Role", "desk_access": 1})
+		desk_role.insert(ignore_if_duplicate=True)
+		portal_role = frappe.get_doc({"doctype": "Role", "role_name": "_Test Portal Role", "desk_access": 0})
+		portal_role.insert(ignore_if_duplicate=True)
+
+		doctype = new_doctype(
+			fields=[
+				{"fieldname": "desk_access", "fieldtype": "Check", "label": "Desk Access"},
+				{
+					"fieldname": "role",
+					"fieldtype": "Link",
+					"label": "Role",
+					"options": "Role",
+					"link_filters": '[["Role", "desk_access", "=", "eval:doc.desk_access"]]',
+				},
+			]
+		).insert()
+
+		doc = frappe.get_doc({"doctype": doctype.name, "desk_access": 1, "role": portal_role.name})
+		self.assertRaises(frappe.LinkValidationError, doc.insert)
+
+		doc.role = desk_role.name
+		doc.insert()
+
+		# values saved before the filter applied are not checked again
+		doc.db_set("role", portal_role.name)
+		doc.reload()
+		doc.save()
+
+		doc.role = desk_role.name
+		doc.save()
+		doc.role = portal_role.name
+		self.assertRaises(frappe.LinkValidationError, doc.save)
+
 	def test_validate(self):
 		d = self.test_insert()
 		d.starts_on = "2014-01-01"
