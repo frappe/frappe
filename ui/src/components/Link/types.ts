@@ -5,6 +5,8 @@ export interface LinkProps extends Omit<InputLabelingProps, "error"> {
   error?: AtomLabelingProps["error"];
   doctype: string;
   filters?: Record<string, unknown>;
+  /** A whitelisted link query to search with instead of the doctype's own search. */
+  query?: string;
   creatable?: boolean;
   redirectable?: boolean;
   editable?: boolean;
