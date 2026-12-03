@@ -387,6 +387,7 @@ class TestFire(IntegrationTestCase):
 		fields = _Fields(name="x", items=[frappe._dict(qty=2), frappe._dict(qty=3)])
 		self.assertEqual(fields.items[1].qty, 3)  # a field, not dict.items
 		self.assertTrue(_eval_condition("len(doc.items) == 2 and doc.items[0].qty == 2", fields))
+		self.assertTrue(_eval_condition("not utils.pdf_to_base64 and not utils.map_trackers", fields))
 
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "template test"}).insert()
 		for template in ("{{ frappe.db.get_value('User', 'Administrator', 'name') }}", "{{ doc.save() }}"):
@@ -394,6 +395,19 @@ class TestFire(IntegrationTestCase):
 				frappe.db.set_value("Flow Trigger", self.trigger.name, "prompt_template", template)
 				with self.assertRaises(UndefinedError):
 					fire(self.trigger.name, target_doctype="ToDo", target_name=todo.name)
+
+		frappe.db.set_value(
+			"Flow Trigger",
+			self.trigger.name,
+			{
+				"condition": "doc.setdefault('extra', 'added') and True",
+				"prompt_template": "[{{ doc.extra }}]",
+			},
+		)
+		run = frappe.get_doc(
+			"Flow Run", fire(self.trigger.name, target_doctype="ToDo", target_name=todo.name)
+		)
+		self.assertEqual(run.input, "[]")
 
 	def test_the_prompt_leaves_out_fields_the_run_user_cannot_read(self):
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
