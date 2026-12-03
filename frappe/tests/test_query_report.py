@@ -901,6 +901,7 @@ data = columns, result
 		self.assertNotIn("ignore_user_permissions", result["columns"][0])
 
 	def test_link_titles_skip_user_permissions_for_columns_that_ignore_them(self):
+		self.enable_link_titles("User")
 		viewer, assigner = self.restrict_to_own_user()
 		column = {"fieldname": "assigned_by", "fieldtype": "Link", "options": "User"}
 		rows = [{"assigned_by": assigner}]
