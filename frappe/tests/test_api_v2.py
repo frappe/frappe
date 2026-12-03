@@ -439,7 +439,7 @@ class TestApiChildRows(FrappeAPITestCase):
 		return response
 
 	def update_row(self, via, row, values):
-		"""Update `row` through one of the update routes; return whether it succeeded."""
+		"""Update `row` through one of the update routes and return the response."""
 		requests = {
 			"v1": ("put", f"/api/resource/{self.child}/{row}", values),
 			"v2": ("patch", f"/api/v2/document/{self.child}/{row}", values),
@@ -458,6 +458,16 @@ class TestApiChildRows(FrappeAPITestCase):
 				"/api/v2/method/bulk_update",
 				{"docs": [{"doctype": self.child, "name": row, **values}]},
 			),
+			"save": (
+				"post",
+				"/api/method/frappe.client.save",
+				{"doc": {"doctype": self.child, "name": row, **values}},
+			),
+			"client_bulk": (
+				"post",
+				"/api/method/frappe.client.bulk_update",
+				{"docs": [{"doctype": self.child, "docname": row, **values}]},
+			),
 		}
 		method, path, body = requests[via]
 		response = make_request(
@@ -467,11 +477,22 @@ class TestApiChildRows(FrappeAPITestCase):
 			site=frappe.local.site,
 		)
 		frappe.db.rollback()
-		if via.startswith("bulk"):
-			return response.status_code == 200 and not response.json["data"]["failure_count"]
+		return response
+
+	@staticmethod
+	def bulk_errors(via, response):
+		"""The errors a bulk route reported for its one document."""
+		if via == "client_bulk":
+			return [failed["exc"] for failed in response.json["message"]["failed_docs"]]
+		return [failed["error"] for failed in response.json["data"]["failed"]]
+
+	def updated(self, via, response):
+		if via in self.bulk_routes:
+			return response.status_code == 200 and not self.bulk_errors(via, response)
 		return response.status_code == 200
 
-	update_routes = ("v1", "v2", "set_value", "bulk_docs", "bulk")
+	bulk_routes = ("bulk_docs", "bulk", "client_bulk")
+	update_routes = ("v1", "v2", "set_value", "save", *bulk_routes)
 
 	def items(self, parent):
 		return frappe.get_all(self.child, {"parent": parent}, pluck="item", order_by="idx")
@@ -493,6 +514,25 @@ class TestApiChildRows(FrappeAPITestCase):
 		for path in self.paths:
 			with self.subTest(path=path):
 				self.assertEqual(self.insert_row(path, self.name, item="x").status_code, 403)
+		response = make_request(
+			get_test_client(use_cookies=False).post,
+			args=("/api/method/frappe.client.save",),
+			kwargs={
+				"json": {
+					"doc": {
+						"doctype": self.child,
+						"parenttype": self.doctype,
+						"parent": self.name,
+						"parentfield": "rows",
+						"item": "x",
+					}
+				},
+				"headers": {"Authorization": self.authorization},
+			},
+			site=frappe.local.site,
+		)
+		frappe.db.rollback()
+		self.assertEqual(response.status_code, 403)
 		self.assertEqual(self.items(self.name), ["first"])
 
 	def test_insert_into_submitted_parent_fails(self):
@@ -603,7 +643,7 @@ class TestApiChildRows(FrappeAPITestCase):
 		for via in self.update_routes:
 			with self.subTest(via=via):
 				before = frappe.db.get_value(self.doctype, self.name, "modified")
-				self.assertTrue(self.update_row(via, row, {"item": via}))
+				self.assertTrue(self.updated(via, self.update_row(via, row, {"item": via})))
 				self.assertEqual(self.items(self.name), [via])
 				self.assertGreater(frappe.db.get_value(self.doctype, self.name, "modified"), before)
 
@@ -616,8 +656,9 @@ class TestApiChildRows(FrappeAPITestCase):
 		frappe.db.commit()  # nosemgrep
 		for via, target in itertools.product(self.update_routes, (draft.name, submitted.name)):
 			with self.subTest(via=via, target=target):
-				self.update_row(via, row, {"parent": target, "item": via})
-				self.assertEqual(frappe.db.get_value(self.child, row, "parent"), self.name)
+				response = self.update_row(via, row, {"parent": target, "item": via})
+				self.assertTrue(self.updated(via, response))
+				self.assertEqual(self.items(self.name), [via])
 		self.assertEqual(self.items(draft.name), ["draft"])
 		self.assertEqual(self.items(submitted.name), ["submitted"])
 
@@ -629,7 +670,12 @@ class TestApiChildRows(FrappeAPITestCase):
 		frappe.db.commit()  # nosemgrep
 		for via in self.update_routes:
 			with self.subTest(via=via):
-				self.assertFalse(self.update_row(via, row, {"item": "changed"}))
+				response = self.update_row(via, row, {"item": "changed"})
+				if via in self.bulk_routes:
+					self.assertEqual(response.status_code, 200)
+					self.assertEqual(len(self.bulk_errors(via, response)), 1)
+				else:
+					self.assertEqual(response.status_code, 403)
 		self.assertEqual(frappe.db.get_value(self.child, row, "item"), "locked")
 
 	def test_insert_needs_write_on_table_permlevel(self):

@@ -244,6 +244,13 @@ def save(doc: str | dict[str, Any]):
 	:param doc: JSON or dict object with the properties of the document to be updated"""
 	doc = frappe.parse_json(doc)
 
+	if frappe.is_table(doc.get("doctype")):
+		if doc.get("__islocal") or not doc.get("name"):
+			_parent, row = insert_child_doc(doc)
+		else:
+			_parent, row = update_child_doc(doc["doctype"], doc["name"], doc)
+		return row.copy_with_fieldlevel_read_permissions().as_dict()
+
 	doc = frappe.get_doc(doc)
 	doc.save()
 
@@ -305,6 +312,10 @@ def bulk_update(docs: str | list):
 	for doc in docs:
 		doc.pop("flags", None)
 		try:
+			if frappe.is_table(doc["doctype"]):
+				update_child_doc(doc["doctype"], doc["docname"], doc)
+				continue
+
 			existing_doc = frappe.get_doc(doc["doctype"], doc["docname"])
 			existing_doc.update(doc)
 			existing_doc.save()
@@ -589,7 +600,7 @@ def update_child_doc(doctype: str, name: str, values: dict) -> tuple["Document",
 		raise frappe.DoesNotExistError(doctype=doctype)
 
 	row.check_permission("write")
-	ignored = {"name", "doctype", "flags", *frappe.model.child_table_fields}
+	ignored = {"name", "docname", "doctype", "flags", "__islocal", *frappe.model.child_table_fields}
 	row.update({field: value for field, value in values.items() if field not in ignored})
 	parent.save()
 	return parent, row
