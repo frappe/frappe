@@ -318,9 +318,6 @@ export function authKind(account: EmailAccountDoc): AuthKind {
     : "oauth-custom";
 }
 
-/** Sign-in results that added the mailbox with sending off. */
-const RECEIVE_ONLY_RESULTS = ["connected_receive_only", "connected_smtp_disabled"];
-
 /** Whether a sign-in result added a new mailbox. */
 export function isConnectedResult(result?: string | null): boolean {
   return result === "connected" || isReceiveOnlyResult(result);
@@ -328,7 +325,7 @@ export function isConnectedResult(result?: string | null): boolean {
 
 /** Whether a sign-in result added a new mailbox that only receives. */
 export function isReceiveOnlyResult(result?: string | null): boolean {
-  return RECEIVE_ONLY_RESULTS.includes(result ?? "");
+  return result === "connected_receive_only";
 }
 
 /**
@@ -392,9 +389,6 @@ export function oauthMessage(result: string, provider?: string | null): string {
   );
 }
 
-const SMTP_AUTH_HELP =
-  "https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission#enable-smtp-auth-for-specific-mailboxes";
-
 /** The provider's help page for fixing a sign-in result, when it has one. */
 export function oauthHelpLink(
   result: string,
@@ -402,12 +396,10 @@ export function oauthHelpLink(
 ): string | undefined {
   const links: Record<string, Record<string, string>> = {
     microsoft: {
-      smtp_disabled: SMTP_AUTH_HELP,
-      connected_smtp_disabled: SMTP_AUTH_HELP,
+      smtp_disabled:
+        "https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission#enable-smtp-auth-for-specific-mailboxes",
     },
-    google: {
-      imap_disabled: "https://mail.google.com/mail/u/0/#settings/fwdandpop",
-    },
+    google: { imap_disabled: "https://mail.google.com/mail/u/0/#settings/fwdandpop" },
     yandex: { imap_disabled: "https://mail.yandex.com/#setup/client" },
   };
   return links[provider ?? ""]?.[result];
@@ -437,7 +429,10 @@ export function wrongPasswordError(
   if (!/AUTHENTICATIONFAILED|Invalid credentials/i.test(errorText(e))) return;
   return {
     field: "password",
-    message: __("{0} didn't accept this password.", [service.label]),
+    message:
+      service.service === "GMail"
+        ? __("Use the app password you created, not your Gmail one.")
+        : __("{0} didn't accept this password.", [service.label]),
   };
 }
 
@@ -458,15 +453,9 @@ export function saveErrorText(
   e: unknown,
 ): string {
   const text = errorText(e);
-  if (
-    account.service !== "Outlook.com" ||
-    !text.includes("SmtpClientAuthentication")
-  )
-    return text;
+  if (account.service !== "Outlook.com" || !text.includes("SmtpClientAuthentication")) return text;
   return oauthMessage(
-    account.smtp_server === "smtp-mail.outlook.com"
-      ? "smtp_disabled_personal"
-      : "smtp_disabled",
+    account.smtp_server === "smtp-mail.outlook.com" ? "smtp_disabled_personal" : "smtp_disabled",
     "microsoft",
   );
 }

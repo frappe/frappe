@@ -1,43 +1,12 @@
 <template>
 	<section class="overflow-hidden rounded-6 border border-outline-gray-2">
-		<figure
-			class="flex flex-col items-center gap-2.5 border-b border-outline-gray-1 bg-surface-gray-1 px-4 pb-3 pt-5"
-		>
-			<div
-				class="w-full max-w-64 rounded-6 border border-outline-gray-1 bg-surface-base p-3.5"
-				aria-hidden="true"
-			>
-				<p class="text-base-medium text-ink-gray-8">
-					{{ __("Generated app password") }}
-				</p>
-				<p class="mt-1.5 text-xs text-ink-gray-6">
-					{{ __("Your app password for your device") }}
-				</p>
-				<div
-					class="mt-1 flex h-10 items-center justify-center gap-1.5 rounded-4 bg-surface-gray-1 text-base-medium tracking-wide"
-				>
-					<span class="text-ink-gray-8">uhqi</span>
-					<span class="text-ink-gray-3">****</span>
-					<span class="text-ink-gray-3">****</span>
-					<span class="text-ink-gray-8">ezzy</span>
-				</div>
-				<div class="mt-2.5 flex flex-col gap-1">
-					<span class="h-1 w-16 rounded-full bg-surface-gray-2" />
-					<span class="h-1 w-full rounded-full bg-surface-gray-2" />
-					<span class="h-1 w-4/5 rounded-full bg-surface-gray-2" />
-				</div>
-			</div>
-			<figcaption class="text-center text-xs text-ink-gray-6">
-				{{ __("Google shows a screen like this. Copy the 16 letters.") }}
-			</figcaption>
-		</figure>
+		<AppPasswordDemo class="border-b border-outline-gray-1" />
 		<div class="flex flex-col gap-1.5 px-5 py-4">
 			<p class="text-p-sm text-ink-gray-6">
-				{{
-					__(
-						"Turn on 2-Step Verification, create an app password in your Google Account, then paste it on the next screen."
-					)
-				}}
+				<template v-for="(part, i) in steps" :key="i">
+					<strong v-if="i % 2" class="font-medium text-ink-gray-8">{{ part }}</strong>
+					<template v-else>{{ part }}</template>
+				</template>
 			</p>
 			<Button
 				class="mt-1.5 self-start"
@@ -53,5 +22,15 @@
 <script setup lang="ts">
 import { Button } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
+import AppPasswordDemo from "./AppPasswordDemo.vue";
 import { APP_PASSWORD_HELP } from "./google";
+
+const bold = [__("2-Step Verification"), __("app password")];
+/** The sentence split at its placeholders: odd parts are the bold terms. */
+const steps = __(
+	"Turn on {0}, create an {1} in your Google Account, then paste it on the next screen.",
+	["{0}", "{1}"]
+)
+	.split(/\{(\d)\}/)
+	.map((part, i) => (i % 2 ? bold[Number(part)] : part));
 </script>

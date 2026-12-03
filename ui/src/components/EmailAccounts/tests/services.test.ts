@@ -139,10 +139,7 @@ describe("emptyForm", () => {
 
   it("fills in a saved secret masked", () => {
     const account = doc({ password: "******", api_secret: "****" });
-    expect(emptyForm(account)).toMatchObject({
-      password: "******",
-      api_secret: "****",
-    });
+    expect(emptyForm(account)).toMatchObject({ password: "******", api_secret: "****" });
   });
 });
 
@@ -273,52 +270,25 @@ describe("reconnectable", () => {
   it("reconnects a Frappe Cloud sign-in only while its service signs in in one click, an own OAuth app anywhere", () => {
     const outlook = { service: "Outlook.com" };
     expect(reconnectable({ ...outlook, authKind: "oauth" }, {})).toBe(false);
-    expect(reconnectable({ ...outlook, authKind: "oauth-custom" }, {})).toBe(
-      true,
-    );
+    expect(reconnectable({ ...outlook, authKind: "oauth-custom" }, {})).toBe(true);
 
     const oneClick = { "Outlook.com": { label: "Outlook", client_id: null } };
-    expect(reconnectable({ ...outlook, authKind: "oauth" }, oneClick)).toBe(
-      true,
-    );
-    expect(
-      reconnectable({ service: "GMail", authKind: "oauth" }, oneClick),
-    ).toBe(false);
-    expect(reconnectable({ ...outlook, authKind: "password" }, oneClick)).toBe(
-      false,
-    );
+    expect(reconnectable({ ...outlook, authKind: "oauth" }, oneClick)).toBe(true);
+    expect(reconnectable({ service: "GMail", authKind: "oauth" }, oneClick)).toBe(false);
+    expect(reconnectable({ ...outlook, authKind: "password" }, oneClick)).toBe(false);
   });
 });
 
 describe("saveErrorText", () => {
   it("explains Microsoft's SMTP refusal, and passes other errors through", () => {
-    const refused = {
-      messages: [
-        "Please check your email login credentials. 535 5.7.139 SmtpClientAuthentication is disabled for the Mailbox",
-      ],
-    };
-    const personal = {
-      service: "Outlook.com",
-      smtp_server: "smtp-mail.outlook.com",
-    };
-    expect(saveErrorText(personal, refused)).toBe(
-      oauthMessage("smtp_disabled_personal", "microsoft"),
+    const refused = { messages: ["Please check your email login credentials. 535 5.7.139 SmtpClientAuthentication is disabled for the Mailbox"] };
+    const personal = { service: "Outlook.com", smtp_server: "smtp-mail.outlook.com" };
+    expect(saveErrorText(personal, refused)).toBe(oauthMessage("smtp_disabled_personal", "microsoft"));
+    expect(saveErrorText({ ...personal, smtp_server: "smtp.office365.com" }, refused)).toBe(
+      oauthMessage("smtp_disabled", "microsoft"),
     );
-    expect(
-      saveErrorText(
-        { ...personal, smtp_server: "smtp.office365.com" },
-        refused,
-      ),
-    ).toBe(oauthMessage("smtp_disabled", "microsoft"));
-    expect(
-      saveErrorText(
-        { service: "GMail", smtp_server: "smtp.gmail.com" },
-        refused,
-      ),
-    ).toBe(refused.messages[0]);
-    expect(saveErrorText(personal, { messages: ["Not permitted"] })).toBe(
-      "Not permitted",
-    );
+    expect(saveErrorText({ service: "GMail", smtp_server: "smtp.gmail.com" }, refused)).toBe(refused.messages[0]);
+    expect(saveErrorText(personal, { messages: ["Not permitted"] })).toBe("Not permitted");
   });
 });
 
@@ -368,9 +338,7 @@ describe("oauthMessage", () => {
     expect(oauthMessage("admin_approval")).toBe(
       "Your admin must approve Frappe first.",
     );
-    expect(oauthMessage("cancelled", "microsoft")).toBe(
-      "Sign-in was cancelled.",
-    );
+    expect(oauthMessage("cancelled", "microsoft")).toBe("Sign-in was cancelled.");
     expect(oauthMessage("<b>x</b>", "microsoft")).toBe(
       "Couldn't connect. Please try again.",
     );
@@ -381,12 +349,8 @@ describe("oauthMessage", () => {
       "learn.microsoft.com",
     );
     expect(oauthHelpLink("smtp_disabled", "google")).toBeUndefined();
-    expect(oauthHelpLink("imap_disabled", "google")).toContain(
-      "mail.google.com",
-    );
-    expect(oauthHelpLink("imap_disabled", "yandex")).toContain(
-      "mail.yandex.com",
-    );
+    expect(oauthHelpLink("imap_disabled", "google")).toContain("mail.google.com");
+    expect(oauthHelpLink("imap_disabled", "yandex")).toContain("mail.yandex.com");
     expect(oauthHelpLink("smtp_disabled")).toBeUndefined();
     expect(oauthHelpLink("cancelled", "microsoft")).toBeUndefined();
   });
@@ -394,11 +358,7 @@ describe("oauthMessage", () => {
 
 describe("sign-in results", () => {
   it("counts only the results that added a mailbox as connected", () => {
-    for (const result of [
-      "connected",
-      "connected_receive_only",
-      "connected_smtp_disabled",
-    ]) {
+    for (const result of ["connected", "connected_receive_only"]) {
       expect(isConnectedResult(result)).toBe(true);
     }
     for (const result of [
@@ -414,7 +374,6 @@ describe("sign-in results", () => {
 
   it("marks a mailbox added with sending off as receive-only", () => {
     expect(isReceiveOnlyResult("connected_receive_only")).toBe(true);
-    expect(isReceiveOnlyResult("connected_smtp_disabled")).toBe(true);
     expect(isReceiveOnlyResult("connected")).toBe(false);
   });
 });
