@@ -104,6 +104,7 @@ jobs:
           python-version: '3.14'
           node-version: 24
           disable-socketio: true
+          site-cache: save
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
           db: ${{ matrix.db }}
         env:
