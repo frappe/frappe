@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.boot import get_additional_filters_from_hooks
 from frappe.database.operator_map import NESTED_SET_OPERATORS, OPERATOR_MAP, func_is
+from frappe.database.schema import WORD_CHARS
 from frappe.database.utils import (
 	DefaultOrderBy,
 	FilterValue,
@@ -250,7 +251,7 @@ WORDS_PATTERN = re.compile(r"\w+")
 COMMA_PATTERN = re.compile(r",\s*(?![^()]*\))")
 
 # Pattern for validating simple field names (alphanumeric + underscore)
-SIMPLE_FIELD_PATTERN = re.compile(r"^\w+$")
+SIMPLE_FIELD_PATTERN = re.compile(rf"^[{WORD_CHARS}]+$")
 
 # Pattern for detecting SQL function calls: identifier followed by opening parenthesis
 FUNCTION_CALL_PATTERN = re.compile(r"^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\(", flags=re.ASCII)
@@ -266,7 +267,8 @@ FUNCTION_CALL_PATTERN = re.compile(r"^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\(", flags=re.
 #   - Single-quoted aliases with colons (used by reportview child fields):
 #     - ... as 'Child:field'
 ALLOWED_FIELD_PATTERN = re.compile(
-	r"^(?:(`[\w\s-]+`|\w+)\.)?(`\w+`|\w+)(?:\s+as\s+(?:`[\w\s-]+`|'[\w\s:-]+'|\w+))?$",
+	rf"^(?:(`[{WORD_CHARS}\s-]+`|[{WORD_CHARS}]+)\.)?(`[{WORD_CHARS}]+`|[{WORD_CHARS}]+)"
+	rf"(?:\s+as\s+(?:`[{WORD_CHARS}\s-]+`|'[{WORD_CHARS}\s:-]+'|[{WORD_CHARS}]+))?$",
 	flags=re.IGNORECASE,
 )
 
@@ -275,16 +277,16 @@ ALLOWED_FIELD_PATTERN = re.compile(
 # Group 2: Optional table name (e.g., `tabDocType` or tabDocType or `tabNote Seen By`)
 # Group 3: Optional quote for field name
 # Group 4: Field name (e.g., `field` or field)
-FIELD_PARSE_REGEX = re.compile(r"^(?:(`?)(tab[\w\s-]+)\1\.)?(`?)(\w+)\3$")
+FIELD_PARSE_REGEX = re.compile(rf"^(?:(`?)(tab[{WORD_CHARS}\s-]+)\1\.)?(`?)([{WORD_CHARS}]+)\3$")
 
 # Like FIELD_PARSE_REGEX but compulsary table name with backticks
-BACKTICK_FIELD_PARSE_REGEX = re.compile(r"^`tab([\w\s-]+)`\.(`?)(\w+)\2$")
+BACKTICK_FIELD_PARSE_REGEX = re.compile(rf"^`tab([{WORD_CHARS}\s-]+)`\.(`?)([{WORD_CHARS}]+)\2$")
 
 # Pattern to match child table field notation: tabChildDoc.field or `tabChild Doc`.field
 # Group 1: Child doctype name (without 'tab' prefix)
 # Group 2: Optional quote for fieldname
 # Group 3: Fieldname
-CHILD_TABLE_FIELD_PATTERN = re.compile(r'^[`"]?tab([\w\s]+)[`"]?\.([`"]?)(\w+)\2$')
+CHILD_TABLE_FIELD_PATTERN = re.compile(rf'^[`"]?tab([{WORD_CHARS}\s]+)[`"]?\.([`"]?)([{WORD_CHARS}]+)\2$')
 
 # Maximum value of an unsigned 64-bit integer
 MAX_LIMIT = 18446744073709551615
