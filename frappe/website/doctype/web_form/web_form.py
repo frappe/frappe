@@ -45,6 +45,14 @@ DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
 BREAK_FIELDNAME_PREFIX = "web_form_break_"
 # reqd is not synced: each Web Form enforces its own mandatory rows on submission
 SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
+DECIMAL_PATTERN = r"-?\d+(\.\d+)?"
+NUMBER_DEFAULT_PATTERNS = {
+	"Check": r"[01]",
+	"Int": r"-?\d+",
+	"Float": DECIMAL_PATTERN,
+	"Currency": DECIMAL_PATTERN,
+	"Percent": DECIMAL_PATTERN,
+}
 
 
 class WebForm(WebsiteGenerator):
@@ -125,6 +133,7 @@ class WebForm(WebsiteGenerator):
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
 			self.validate_saved_fieldnames_unchanged()
+			self.validate_number_defaults()
 
 		if not self.doc_type and (before := self.get_doc_before_save()) and before.doc_type:
 			frappe.throw(_("Select a DocType"), frappe.MandatoryError)
@@ -285,23 +294,31 @@ class WebForm(WebsiteGenerator):
 
 	def set_fieldnames(self):
 		taken = {*default_fields, *child_table_fields, *RESERVED_KEYWORDS, *dir(Document), "autoname"}
-		existing = set()
+		existing = {}
 		if self.created_new_doctype and not self.created_doctype_deleted():
-			existing = {df.fieldname for df in frappe.get_meta(self.doc_type).fields}
+			existing = {df.fieldname: df.fieldtype for df in frappe.get_meta(self.doc_type).fields}
+		before = self.get_doc_before_save()
+		saved = {(d.name, d.fieldname) for d in before.web_form_fields} if before else set()
 		unnamed, named = [], set()
 		for d in self.web_form_fields:
 			if d.fieldtype in LAYOUT_FIELDTYPES:
 				continue
 			d.label = d.label or d.fieldtype
 			valid = d.fieldname and (d.fieldname in existing or d.fieldname == scrub_fieldname(d.fieldname))
-			if valid and d.fieldname not in taken:
+			# like Get Fields, a new row may reuse a DocType field only with its type
+			takes_over = (
+				d.fieldname in existing
+				and existing[d.fieldname] != d.fieldtype
+				and (d.name, d.fieldname) not in saved
+			)
+			if valid and not takes_over and d.fieldname not in taken:
 				taken.add(d.fieldname)
 				named.add(d.fieldname)
 			else:
 				unnamed.append(d)
 
 		# a new field must not take over a field added from Desk
-		taken |= existing
+		taken.update(existing)
 		if existing and unnamed:
 			# a field deleted in Desk keeps its column and data
 			taken.update(frappe.db.get_table_columns(self.doc_type))
@@ -316,7 +333,7 @@ class WebForm(WebsiteGenerator):
 
 			d.fieldname = fieldname
 			taken.add(fieldname)
-			if base in existing - named:
+			if base in existing.keys() - named:
 				kept_on_doctype.append(base)
 
 		if kept_on_doctype:
@@ -354,8 +371,19 @@ class WebForm(WebsiteGenerator):
 				frappe.throw(
 					_(
 						"Fieldname {0} of field {1} cannot be changed. A new field gets a new fieldname, and this one stays on the DocType with its data."
-					).format(frappe.bold(saved[d.name]), frappe.bold(d.label or d.fieldname)),
+					).format(frappe.bold(saved[d.name]), frappe.bold(escape_html(d.label or d.fieldname))),
 					title=_("Fieldname Cannot Be Changed"),
+				)
+
+	def validate_number_defaults(self):
+		for d in self.web_form_fields:
+			pattern = NUMBER_DEFAULT_PATTERNS.get(d.fieldtype)
+			if pattern and d.default and not re.fullmatch(pattern, cstr(d.default).strip()):
+				frappe.throw(
+					_("Default of {0} is not a valid {1} value.").format(
+						frappe.bold(escape_html(d.label)), _(d.fieldtype)
+					),
+					title=_("Invalid Default"),
 				)
 
 	def as_docfield(self, web_form_field):
@@ -453,6 +481,9 @@ class WebForm(WebsiteGenerator):
 		row_positions = zip(get_break_positions(rows, form_rows), rows, strict=True)
 		claimable = {position: row for position, row in row_positions if row["fieldname"] not in synced}
 		positions = get_break_positions(docfields, form_rows)
+		removed_breaks = {
+			self.as_docfield(d)["fieldname"] for d in self.get_doc_before_save().web_form_fields
+		} - form_rows
 
 		own, desk, pending = {}, {}, []
 		for df, position in zip(docfields, positions, strict=True):
@@ -465,7 +496,7 @@ class WebForm(WebsiteGenerator):
 				own[key] = df
 				desk[key] = pending
 				pending = []
-			elif is_break and df.fieldname.startswith(BREAK_FIELDNAME_PREFIX):
+			elif is_break and df.fieldname in removed_breaks:
 				continue
 			else:
 				pending.append(df)
@@ -537,7 +568,7 @@ class WebForm(WebsiteGenerator):
 			frappe.throw(
 				_(
 					"Field {0} cannot be changed from {1} to {2}, because the form already has records."
-				).format(frappe.bold(label), df.fieldtype, new_type),
+				).format(frappe.bold(escape_html(label)), df.fieldtype, new_type),
 				title=_("Field Type Change Not Allowed"),
 			)
 
@@ -571,7 +602,7 @@ class WebForm(WebsiteGenerator):
 			frappe.throw(
 				_(
 					"Field {0} was deleted from DocType {1}, and its column still has another type. Add the field back from the DocType, or remove it from this form."
-				).format(frappe.bold(row["label"] or fieldname), frappe.bold(self.doc_type)),
+				).format(frappe.bold(escape_html(row["label"] or fieldname)), frappe.bold(self.doc_type)),
 				title=_("Field Cannot Be Restored"),
 			)
 
@@ -1188,7 +1219,7 @@ def get_context(context):
 		from frappe.model import display_fieldtypes
 
 		missing = [
-			d.label or d.fieldname
+			escape_html(d.label or d.fieldname)
 			for d in self.web_form_fields
 			if d.fieldname
 			and d.fieldtype not in (*display_fieldtypes, *LAYOUT_FIELDTYPES)

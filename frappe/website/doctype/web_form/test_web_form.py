@@ -2178,6 +2178,51 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertEqual(web_form.web_form_fields[-1].fieldname, "phone_2")
 
+	def test_typed_fieldname_reuses_desk_field_only_with_its_type(self):
+		web_form = self.new_web_form("Test Web Form Typed Fieldname")
+		self.add_desk_row(web_form.doc_type, named_field("Notes", "Small Text"))
+		web_form.reload()
+
+		web_form.append("web_form_fields", make_field("Score", "Int", fieldname="notes"))
+		web_form.append("web_form_fields", make_field("Remarks", "Small Text", fieldname="notes"))
+		web_form.save()
+
+		self.assertEqual([d.fieldname for d in web_form.web_form_fields[1:]], ["notes_2", "notes"])
+		notes = self.get_docfield(web_form, "notes")
+		self.assertEqual((notes.fieldtype, notes.label), ("Small Text", "Remarks"))
+
+	def test_sync_fields_to_doctype_keeps_desk_break_with_web_form_prefix(self):
+		web_form = self.new_web_form(
+			"Test Web Form Prefixed Desk Break", fields=[named_field("First Name"), named_field("Last Name")]
+		)
+		self.add_desk_row(
+			web_form.doc_type,
+			{"fieldname": "web_form_break_desk", "label": "Desk", "fieldtype": "Section Break"},
+		)
+		web_form.reload()
+		web_form.web_form_fields.reverse()
+		for idx, row in enumerate(web_form.web_form_fields, 1):
+			row.idx = idx
+		web_form.save()
+
+		self.assertTrue(frappe.get_meta(web_form.doc_type).has_field("web_form_break_desk"))
+
+	def test_number_default_must_match_its_fieldtype(self):
+		for fieldtype, default in (("Int", "abc"), ("Int", "1.5"), ("Float", "1e3"), ("Check", "2")):
+			with (
+				self.subTest(fieldtype=fieldtype, default=default),
+				self.assertRaises(frappe.ValidationError),
+			):
+				self.new_web_form(
+					f"Test Web Form Default {fieldtype} {default}",
+					fields=[make_field("Amount", fieldtype, default=default)],
+				)
+
+		web_form = self.new_web_form(
+			"Test Web Form Number Default", fields=[make_field("Amount", "Float", default="-2.5")]
+		)
+		self.assertEqual(self.get_docfield(web_form, "amount").default, "-2.5")
+
 	def test_settings_save_while_created_doctype_is_deleted(self):
 		web_form = self.new_web_form("Test Web Form Deleted DocType Settings", published=1)
 		doctype = web_form.doc_type

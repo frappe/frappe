@@ -30,6 +30,7 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	refresh: function (frm) {
+		frm.__previous_doc_type = frm.doc.doc_type;
 		add_embed_link(frm);
 
 		if (frm.doc.is_standard && !frappe.boot.developer_mode) {
@@ -215,10 +216,23 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	doc_type: function (frm) {
-		frm.trigger("toggle_new_doctype_fields");
-		frm.trigger("set_fields");
-		// so the add-field picker offers the new doctype's fields
-		render_form_builder(frm);
+		// the builder reloads from web_form_fields, so canvas edits must be saved there first
+		get_form_builder(frm)?.store.update_fields();
+		if (frm.doc.doc_type && !frm.__previous_doc_type && has_value_fields(frm)) {
+			frappe.confirm(
+				__(
+					"The fields you added are removed, because the form will use the fields of {0}. Continue?",
+					[frappe.utils.bold(frm.doc.doc_type)]
+				),
+				() => {
+					frm.clear_table("web_form_fields");
+					apply_doc_type(frm);
+				},
+				() => frm.set_value("doc_type", "")
+			);
+			return;
+		}
+		apply_doc_type(frm);
 	},
 
 	allow_multiple: function (frm) {
@@ -976,6 +990,20 @@ function set_doctype_intro(frm) {
 	} else {
 		frm.set_intro("");
 	}
+}
+
+function apply_doc_type(frm) {
+	frm.__previous_doc_type = frm.doc.doc_type;
+	frm.trigger("toggle_new_doctype_fields");
+	frm.trigger("set_fields");
+	// so the add-field picker offers the new doctype's fields
+	render_form_builder(frm);
+}
+
+function has_value_fields(frm) {
+	return (frm.doc.web_form_fields || []).some(
+		(d) => !["Section Break", "Column Break", "Page Break"].includes(d.fieldtype)
+	);
 }
 
 function designs_own_doctype(frm) {
