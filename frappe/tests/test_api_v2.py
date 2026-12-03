@@ -662,6 +662,71 @@ class TestApiChildRows(FrappeAPITestCase):
 		self.assertEqual(self.items(draft.name), ["draft"])
 		self.assertEqual(self.items(submitted.name), ["submitted"])
 
+	def test_bulk_action_on_child_rows(self):
+		update_permission_property(self.doctype, "Desk User", 0, "submit", 1)
+		frappe.db.set_value("User", self.user, "bulk_actions", 1)
+		other = frappe.get_doc(doctype=self.doctype, rows=[{"item": "other"}]).insert().name
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		frappe.db.commit()  # nosemgrep
+
+		def bulk_action(action, data=None):
+			response = make_request(
+				get_test_client(use_cookies=False).post,
+				args=(
+					"/api/method/frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
+				),
+				kwargs={
+					"json": {"doctype": self.child, "docnames": [row], "action": action, "data": data},
+					"headers": {"Authorization": self.authorization},
+				},
+				site=frappe.local.site,
+			)
+			frappe.db.rollback()
+			return response.json["message"]
+
+		self.assertEqual(bulk_action("update", {"parent": other, "item": "bulk"}), [])
+		self.assertEqual(self.items(self.name), ["bulk"])
+		self.assertEqual(self.items(other), ["other"])
+
+		frappe.get_doc(self.doctype, self.name).submit()
+		frappe.db.commit()  # nosemgrep
+		self.assertEqual(bulk_action("cancel"), [row])
+		self.assertEqual(frappe.db.get_value(self.child, row, "docstatus"), 1)
+
+	def test_autoincrement_child_rows(self):
+		child = new_doctype(
+			fields=[{"fieldname": "item", "fieldtype": "Data", "label": "Item"}],
+			istable=1,
+			autoname="autoincrement",
+			permissions=[],
+		).insert()
+		parent = new_doctype(
+			fields=[{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": child.name}],
+			permissions=[{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0}],
+		).insert()
+		self.addCleanup(frappe.delete_doc, "DocType", child.name, force=True)
+		self.addCleanup(frappe.delete_doc, "DocType", parent.name, force=True)
+		doc = frappe.get_doc(doctype=parent.name, rows=[{"item": "first"}, {"item": "second"}]).insert()
+		first, second = (row.name for row in doc.rows)
+		frappe.db.commit()  # nosemgrep
+
+		def request(method, path, body=None):
+			response = make_request(
+				getattr(get_test_client(use_cookies=False), method),
+				args=(f"{path}/{child.name}/{first if method != 'delete' else second}",),
+				kwargs={"json": body, "headers": {"Authorization": self.authorization}},
+				site=frappe.local.site,
+			)
+			frappe.db.rollback()
+			return response.status_code
+
+		self.assertEqual(request("put", "/api/resource", {"item": "v1"}), 200)
+		self.assertEqual(frappe.db.get_value(child.name, first, "item"), "v1")
+		self.assertEqual(request("patch", "/api/v2/document", {"item": "v2"}), 200)
+		self.assertEqual(frappe.db.get_value(child.name, first, "item"), "v2")
+		self.assertEqual(request("delete", "/api/v2/document"), 202)
+		self.assertFalse(frappe.db.exists(child.name, second))
+
 	def test_update_needs_write_on_table_permlevel(self):
 		parent = frappe.get_doc(self.doctype, self.name)
 		parent.append("locked_rows", {"item": "locked"})

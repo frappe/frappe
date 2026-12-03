@@ -595,7 +595,7 @@ def update_child_doc(doctype: str, name: str, values: dict) -> tuple["Document",
 
 	# lock the parent so concurrent updates to it wait instead of failing the timestamp check
 	parent = frappe.get_doc(placement.parenttype, placement.parent, for_update=True)
-	row = next((row for row in parent.get(placement.parentfield) or [] if row.name == name), None)
+	row = next((row for row in parent.get(placement.parentfield) or [] if str(row.name) == str(name)), None)
 	if not row:
 		raise frappe.DoesNotExistError(doctype=doctype)
 
@@ -644,7 +644,7 @@ def delete_doc(doctype, name):
 		check_table_write_access(parent, table_field)
 
 		for row in parent.get(parentfield):
-			if row.name == name:
+			if str(row.name) == str(name):
 				parent.remove(row)
 				parent.save()
 				break
