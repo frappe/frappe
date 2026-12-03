@@ -175,11 +175,57 @@ def measure_time(func):
 	return wrapper
 
 
+<<<<<<< HEAD
+=======
+@measure_time
+def get_pdf(
+	html: str,
+	options: dict | None = None,
+	output: "PdfWriter" | None = None,
+	print_format: str | None = None,
+	pdf_generator: str = "chrome",
+):
+	"""Render `html` to PDF with Chromium or PlutoPrint."""
+	from pypdf import PdfReader
+
+	from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
+	from frappe.utils.pdf_generator.pluto import PlutoBrowser, plutoprint_can_render
+
+	options = dict(options or {})
+	password = options.pop("password", None)
+	if pdf_generator == "PlutoPrint" and not options.get("page-ranges") and plutoprint_can_render(html):
+		pdf = PDFTransformer(PlutoBrowser(print_format, html, options)).transform_pdf(output=output)
+	else:
+		from frappe.utils.chromium import ChromiumManager
+		from frappe.utils.pdf_generator.browser import Browser
+
+		generator, token = ChromiumManager.acquire()
+		try:
+			browser = Browser(generator, print_format, html, options)
+			pdf = PDFTransformer(browser).transform_pdf(output=output)
+		finally:
+			generator.release(token)
+
+	if output:
+		return pdf
+	if len(pdf) > LARGE_PDF_SIZE and any(
+		any(_image_xobjects(page)) for page in PdfReader(io.BytesIO(pdf)).pages
+	):
+		pdf = optimize_pdf(pdf, notify=False)
+	if password:
+		pdf = encrypt_pdf(pdf, password)
+	return pdf
+
+
+PDF_ENCRYPTION_ALGORITHM = "AES-256"
+
+
+>>>>>>> 1b4d168 (fix(security): encrypt PDFs with AES-256 and raise PBKDF2 rounds to 600k)
 def encrypt_pdf(content: bytes, password: str) -> bytes:
 	from pypdf import PdfReader, PdfWriter
 
 	writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
-	writer.encrypt(password)
+	writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
