@@ -1,5 +1,17 @@
 <template>
-	<div class="flex flex-col gap-5">
+	<section class="flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3">
+		<div class="flex flex-col gap-1">
+			<h4 class="text-p-base-medium text-ink-gray-8">
+				{{ __("Your Google Workspace admin must allow Frappe first") }}
+			</h4>
+			<p class="text-p-base text-ink-gray-6">
+				{{
+					__(
+						"This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
+					)
+				}}
+			</p>
+		</div>
 		<ol>
 			<li v-for="(step, i) in stepItems" :key="i" class="relative flex gap-3 pb-5 last:pb-0">
 				<span
@@ -51,7 +63,7 @@
 				@click="copyText(adminRequest(clientId), __('Steps copied'))"
 			/>
 		</slot>
-	</div>
+	</section>
 </template>
 
 <script setup lang="ts">
