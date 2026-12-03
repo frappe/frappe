@@ -113,7 +113,8 @@
 						v-else
 						:model-value="params[field.fieldname]"
 						:doctype="field.options"
-						:filters="field.link_filters || {}"
+						:filters="linkSearch(field).filters"
+						:query="linkSearch(field).query"
 						:label="field.label"
 						:required="Boolean(field.reqd)"
 						variant="outline"
@@ -156,10 +157,11 @@ import { translate as __ } from "../../utils/translate";
 import { Link } from "../Link";
 import FieldToken from "./AutomationFieldToken.vue";
 import WorkflowUserPicker from "./AutomationUserPicker.vue";
+import { doctypeSearch } from "./capabilities";
 import { formatJsonFieldValue, parseJsonFieldInput, useFieldRows } from "./params";
 import HelpIcon from "~icons/lucide/circle-help";
 import { Button, Combobox, FormControl, Tooltip } from "frappe-ui";
-import { computed, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 
 const props = defineProps({
 	action: { type: Object, required: true },
@@ -170,6 +172,15 @@ const props = defineProps({
 });
 
 const action = computed(() => props.action);
+const doctypeQuery = inject("automationDoctypeQuery", ref(""));
+
+/** A Link to DocType names the document type a step creates. */
+function linkSearch(field) {
+	const filters = field.link_filters || {};
+	if (field.options !== "DocType") return { query: "", filters };
+	return doctypeSearch(doctypeQuery.value, "create", filters);
+}
+
 const isSetFieldValue = computed(() => action.value.action_type === "SetFieldValue");
 const isIncrement = computed(() => action.value.action_type === "IncrementFieldValue");
 const NUMERIC_FIELDTYPES = ["Int", "Float", "Currency", "Percent"];
