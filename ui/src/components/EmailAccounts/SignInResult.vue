@@ -32,7 +32,7 @@
 				:href="helpLink"
 				target="_blank"
 				rel="noopener"
-				class="text-ink-gray-8 underline"
+				class="mt-1 block w-fit text-ink-gray-8 underline"
 			>
 				{{ __("How to turn it on") }}
 				<span class="lucide-arrow-up-right inline-block size-3" aria-hidden="true" />
@@ -41,7 +41,7 @@
 			<button
 				v-if="adminSteps"
 				type="button"
-				class="text-ink-gray-8 underline"
+				class="mt-1 block w-fit text-ink-gray-8 underline"
 				@click="emit('gmail', mailbox ?? '')"
 			>
 				{{ __("Show what your admin needs") }}
