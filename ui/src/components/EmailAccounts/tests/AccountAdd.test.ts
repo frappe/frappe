@@ -359,7 +359,7 @@ it("guided: keeps a personal Gmail address fixed on the app password form", asyn
   expect(root.querySelector("img[src*='gmail' i]")).not.toBeNull();
 });
 
-it("guided: names an app password account after its address", async () => {
+it("guided: asks for an account name on the app password form", async () => {
   const create = vi.fn(async () => {});
   await openGuidedGmail(vi.fn(), undefined, create);
   fill("Email address", "support.acme@gmail.com");
@@ -368,14 +368,14 @@ it("guided: names an app password account after its address", async () => {
   button("Continue").click();
   await new Promise((resolve) => setTimeout(resolve));
 
-  expect(root.textContent).not.toContain("Account name");
+  fill("Account name", "Acme Support");
   fill("App password", "abcdabcdabcdabcd");
   root.querySelector("form")!.dispatchEvent(new Event("submit"));
   await new Promise((resolve) => setTimeout(resolve));
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({ service: "GMail" }),
     expect.objectContaining({
-      email_account_name: "support.acme@gmail.com",
+      email_account_name: "Acme Support",
       email_id: "support.acme@gmail.com",
     }),
   );

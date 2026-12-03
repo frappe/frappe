@@ -1,7 +1,7 @@
 <template>
 	<div class="flex h-full flex-col">
 		<BackHeader
-			v-if="!guided || selected || gmailOpen"
+			v-if="!guided"
 			ref="header"
 			:title="title"
 			:dirty="dirty"
@@ -56,6 +56,15 @@
 							:error="invalid"
 						/>
 					</fieldset>
+					<Button
+						v-if="guided"
+						class="mt-5 self-end"
+						type="submit"
+						variant="solid"
+						size="md"
+						:label="__('Sign in')"
+						:loading="saving"
+					/>
 				</form>
 			</template>
 			<GmailForm
@@ -236,7 +245,6 @@ async function setUpGmail(email: string) {
 const header = ref<{ focus(): void }>();
 const title = computed(() => {
 	const service = selected.value;
-	if (props.guided && (gmailOpen.value || service)) return __("Back");
 	if (!service) return __("New email account");
 	if (service.kind === "custom") return __("New custom email account");
 	return __("New {0} account", [service.label]);
@@ -253,6 +261,10 @@ async function back() {
 		return;
 	}
 	if (!selected.value) return emit("back");
+	if (props.guided && emailFromGmail.value) {
+		gmailStart.value = { email: form.value.email_id };
+		gmailOpen.value = true;
+	}
 	const i = offered.value.indexOf(selected.value);
 	selected.value = null;
 	unavailable.value = false;
@@ -263,11 +275,15 @@ async function back() {
 	tiles.value?.querySelectorAll("button")[i]?.focus();
 }
 
+/** Guided mode has no Back of its own: the host shows one while `screen` isn't `providers`. */
+const screen = computed(() =>
+	selected.value ? "form" : props.guided && gmailOpen.value ? "gmail" : "providers"
+);
+defineExpose({ screen, back });
+
 async function create() {
 	const service = selected.value!;
-	const values = props.guided
-		? { ...form.value, email_account_name: form.value.email_id }
-		: form.value;
+	const values = form.value;
 	invalid.value = validate(service, values);
 	if (invalid.value) return;
 	const focused = document.activeElement as HTMLElement | null;

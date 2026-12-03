@@ -66,11 +66,13 @@ const button = (name: string) =>
     b.textContent?.trim().startsWith(name),
   )!;
 
+let panel: { screen: string; back(): void };
+
 async function mount(props: Record<string, unknown> = {}) {
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(EmailAccounts, { doctype: "HD Ticket", ...props });
-  app.mount(root);
+  panel = app.mount(root) as unknown as typeof panel;
   await settle();
 }
 
@@ -343,17 +345,19 @@ it("guided: opens on the tiles with how each one connects, and shows the new mai
 
   button("Yahoo").click();
   await settle();
-  expect(root.textContent).not.toContain("Account name");
+  expect(labels()).toContain("Account name *(required)");
   expect(root.textContent).not.toContain("Receive email");
+  fill("Account name", "Sales");
   fill("Email address", "sales@example.com");
   fill("App password", "secret");
+  expect(button("Sign in").getAttribute("type")).toBe("submit");
   root.querySelector("form")!.dispatchEvent(new Event("submit"));
   await settle();
 
   const [, { doc }] = call.mock.calls.find(
     ([method]) => method === "frappe.client.insert",
   )!;
-  expect(doc.email_account_name).toBe("sales@example.com");
+  expect(doc.email_account_name).toBe("Sales");
   expect(doc.enable_incoming).toBe(1);
   expect(doc.enable_outgoing).toBe(1);
   expect(onCreated).toHaveBeenCalledWith(
@@ -364,7 +368,7 @@ it("guided: opens on the tiles with how each one connects, and shows the new mai
   expect(root.querySelector("form")).toBeNull();
 });
 
-it("guided: shows Gmail's steps in place of its dialog, and Back returns to the tiles", async () => {
+it("guided: shows Gmail's steps in place of its dialog, and the host's Back returns to the tiles", async () => {
   oneClick = {
     GMail: { label: "Gmail", client_id: "123.apps.googleusercontent.com" },
   };
@@ -372,13 +376,34 @@ it("guided: shows Gmail's steps in place of its dialog, and Back returns to the 
   button("Gmail").click();
   await settle();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(button("Back:").textContent).not.toContain("Connect Gmail");
-  expect(labels()).toContain("Email address");
-
-  button("Back:").click();
-  await settle();
   expect(button("Back:")).toBeUndefined();
+  expect(labels()).toContain("Email address");
+  expect(panel.screen).toBe("gmail");
+
+  panel.back();
+  await settle();
+  expect(panel.screen).toBe("providers");
   expect(button("Gmail")).toBeDefined();
+});
+
+it("guided: Back from the app password form returns to the Gmail screen with its address", async () => {
+  oneClick = { GMail: { label: "Gmail", client_id: "gid" } };
+  await mount({ guided: true });
+  button("Gmail").click();
+  await settle();
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await settle();
+  button("Continue").click();
+  await settle();
+  expect(panel.screen).toBe("form");
+
+  panel.back();
+  await settle();
+  expect(panel.screen).toBe("gmail");
+  expect(root.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(
+    "support.acme@gmail.com",
+  );
 });
 
 it("guided: shows a failed sign-in above the tiles", async () => {

@@ -27,6 +27,7 @@
 		</div>
 		<AccountAdd
 			v-else
+			ref="add"
 			guided
 			:controller="controller"
 			:providers="providers"
@@ -66,7 +67,7 @@
 
 <script setup lang="ts">
 import { Badge, Spinner, toast } from "frappe-ui";
-import { h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import AccountAdd from "./AccountAdd.vue";
 import AccountEdit from "./AccountEdit.vue";
@@ -102,6 +103,11 @@ const provider = controller.signIn?.provider ?? null;
 
 const view = ref<"list" | "add">(props.guided ? "add" : "list");
 const added = shallowRef<EmailAccount>();
+const add = ref<InstanceType<typeof AccountAdd>>();
+/** Guided mode's screen, for the host's Back and step actions. */
+const screen = computed(() => (added.value ? "connected" : add.value?.screen ?? "providers"));
+defineExpose({ screen, back: () => add.value?.back() });
+
 const landing = isConnectedResult(oauthResult.value);
 const gmail = shallowRef<{ email: string; wrongMailbox?: boolean; blocked?: boolean }>();
 function openGmail(start: { email: string; wrongMailbox?: boolean; blocked?: boolean }) {

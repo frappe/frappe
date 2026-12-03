@@ -113,7 +113,11 @@
 					@click="submit"
 				/>
 				<p v-if="kind" class="text-center text-p-sm text-ink-gray-6">
-					{{ __("Opens the setup form with this address filled in.") }}
+					{{
+						guided && kind === "personal"
+							? __("Next, you'll paste your app password.")
+							: __("Opens the setup form with this address filled in.")
+					}}
 				</p>
 			</template>
 		</div>

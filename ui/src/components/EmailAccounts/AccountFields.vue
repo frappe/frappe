@@ -4,7 +4,6 @@
 		class="account-fields relative flex flex-col gap-6 [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
 	>
 		<FormControl
-			v-if="!guided"
 			v-model="form.email_account_name"
 			:label="__('Account name')"
 			:placeholder="__('Support')"
