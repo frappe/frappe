@@ -59,7 +59,7 @@
 				}"
 			>
 				<template v-if="gmailPasswordHelp" #description>
-					{{ __("Use a 16-letter app password, not your Gmail password.") }}
+					{{ __("Use the 16-letter app password you generate in Google.") }}
 					<a
 						href="https://support.google.com/accounts/answer/185833"
 						target="_blank"

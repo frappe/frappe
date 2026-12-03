@@ -227,7 +227,7 @@ it("shows a wrong Gmail password on its field, with the app password hint only t
   expect(toast.error).not.toHaveBeenCalled();
   expect(root.textContent).toContain("Gmail didn't accept this password.");
   expect(root.textContent).toContain(
-    "Use a 16-letter app password, not your Gmail password.",
+    "Use the 16-letter app password you generate in Google.",
   );
   const password = [...root.querySelectorAll("input")].find((i) =>
     i.labels?.[0]?.textContent?.includes("App password"),
