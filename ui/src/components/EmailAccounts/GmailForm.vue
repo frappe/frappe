@@ -28,50 +28,56 @@
 				:error="invalid ? __('Enter a valid email address') : undefined"
 				autofocus
 				@blur="checked = email.trim()"
-			/>
-			<AppPasswordCard v-if="kind === 'personal' && guided" />
-			<div
-				v-else-if="kind === 'personal'"
-				class="flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
 			>
-				<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-					<span class="text-base-medium text-ink-gray-8">
-						{{ __("Personal Gmail connects with an app password") }}
-					</span>
-					<p class="text-p-base text-ink-gray-6">
-						{{
-							__(
-								"Turn on 2-Step Verification, then create a 16-character app password in your Google Account."
-							)
-						}}
-					</p>
+				<template #prefix>
+					<img :src="GMAIL_LOGO" alt="" class="size-4 object-contain" />
+				</template>
+			</TextInput>
+			<AutoHeight class="-mt-4">
+				<AppPasswordCard v-if="kind === 'personal' && guided" class="mt-4" />
+				<div
+					v-else-if="kind === 'personal'"
+					class="mt-4 flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
+				>
+					<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+						<span class="text-base-medium text-ink-gray-8">
+							{{ __("Personal Gmail connects with an app password") }}
+						</span>
+						<p class="text-p-base text-ink-gray-6">
+							{{
+								__(
+									"Turn on 2-Step Verification, then create a 16-character app password in your Google Account."
+								)
+							}}
+						</p>
+					</div>
+					<Button
+						variant="outline"
+						:href="APP_PASSWORD_HELP"
+						icon-right="lucide-arrow-up-right"
+						:label="__('How to create one')"
+					/>
 				</div>
-				<Button
-					variant="outline"
-					:href="APP_PASSWORD_HELP"
-					icon-right="lucide-arrow-up-right"
-					:label="__('How to create one')"
-				/>
-			</div>
-			<GoogleApprovalCard v-else-if="adminFirst" :client-id="clientId" />
-			<section
-				v-else-if="kind === 'company' && !unavailable"
-				class="flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
-			>
-				<div class="flex flex-col gap-1">
-					<h4 class="text-p-base-medium text-ink-gray-8">
-						{{ __("Your Google Workspace admin must allow Frappe first") }}
-					</h4>
-					<p class="text-p-base text-ink-gray-6">
-						{{
-							__(
-								"This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
-							)
-						}}
-					</p>
-				</div>
-				<GmailAdminSteps :client-id="clientId" />
-			</section>
+				<GoogleApprovalCard v-else-if="adminFirst" class="mt-4" :client-id="clientId" />
+				<section
+					v-else-if="kind === 'company' && !unavailable"
+					class="mt-4 flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
+				>
+					<div class="flex flex-col gap-1">
+						<h4 class="text-p-base-medium text-ink-gray-8">
+							{{ __("Your Google Workspace admin must allow Frappe first") }}
+						</h4>
+						<p class="text-p-base text-ink-gray-6">
+							{{
+								__(
+									"This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
+								)
+							}}
+						</p>
+					</div>
+					<GmailAdminSteps :client-id="clientId" />
+				</section>
+			</AutoHeight>
 			<ErrorMessage v-if="error" :message="error" />
 		</form>
 		<div class="mt-2 flex flex-col gap-2">
@@ -79,30 +85,14 @@
 				<Button
 					variant="solid"
 					size="md"
-					icon-left="lucide-shield-check"
-					:label="__('Continue as admin')"
-					@click="adminStepsOpen = true"
+					:label="__('Sign in with Google')"
+					icon-right="lucide-arrow-up-right"
+					:loading="connecting"
+					@click="submit"
 				/>
-				<Dialog
-					v-model:open="adminStepsOpen"
-					:title="__('Approve Frappe in Google Admin')"
-				>
-					<GmailAdminSteps :client-id="clientId">
-						<div class="flex flex-col gap-1.5 border-t border-outline-gray-1 pt-4">
-							<Button
-								variant="solid"
-								size="md"
-								:label="__('Sign in with Google')"
-								icon-right="lucide-arrow-up-right"
-								:loading="connecting"
-								@click="submit"
-							/>
-							<p class="text-center text-p-sm text-ink-gray-5">
-								{{ __("Approval can take a few minutes to apply.") }}
-							</p>
-						</div>
-					</GmailAdminSteps>
-				</Dialog>
+				<p class="text-center text-p-sm text-ink-gray-5">
+					{{ __("Approval can take a few minutes to apply.") }}
+				</p>
 			</template>
 			<template v-else-if="kind === 'company' && !unavailable">
 				<Button
@@ -145,15 +135,16 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, ErrorMessage, TextInput } from "frappe-ui";
+import { Button, ErrorMessage, TextInput } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import AppPasswordCard from "./AppPasswordCard.vue";
+import AutoHeight from "./AutoHeight.vue";
 import Banner from "./Banner.vue";
 import GmailAdminSteps from "./GmailAdminSteps.vue";
 import GoogleApprovalCard from "./GoogleApprovalCard.vue";
 import { APP_PASSWORD_HELP } from "./google";
-import { mailboxAddress } from "./services";
+import { mailboxAddress, serviceOf } from "./services";
 import type { EmailAccountsController } from "./types";
 
 const props = defineProps<{
@@ -170,6 +161,7 @@ const props = defineProps<{
 	blocked?: boolean;
 }>();
 const emit = defineEmits<{ manual: [email: string] }>();
+const GMAIL_LOGO = serviceOf({ service: "GMail" }).logo;
 
 const email = ref(props.initialEmail ?? "");
 /** The address as of the last blur or submit, which the steps and actions follow. */
@@ -177,7 +169,6 @@ const checked = ref(email.value);
 const wrongMailbox = ref(Boolean(props.wrongMailbox));
 const unavailable = ref(false);
 const connecting = ref(false);
-const adminStepsOpen = ref(false);
 const error = ref<unknown>(null);
 watch(email, (value) => {
 	if (value !== props.initialEmail) wrongMailbox.value = false;

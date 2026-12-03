@@ -31,7 +31,7 @@
 						:title="__('{0} sign-in isn\'t available right now', [selected.label])"
 						:description="__('You can still set it up manually.')"
 					/>
-					<p v-if="selected.help" class="text-p-sm text-ink-gray-6">
+					<p v-if="selected.help && !guided" class="text-p-sm text-ink-gray-6">
 						{{ selected.help }}
 						<a
 							:href="selected.helpLink"
@@ -52,6 +52,7 @@
 							v-model:form="form"
 							:service="selected"
 							:guided="guided"
+							:fixed-email="emailFromGmail"
 							:error="invalid"
 						/>
 					</fieldset>
@@ -138,7 +139,7 @@ import BackHeader from "./BackHeader.vue";
 import Banner from "./Banner.vue";
 import GmailConnect from "./GmailConnect.vue";
 import GmailForm from "./GmailForm.vue";
-import { emptyForm, errorText, services, validate } from "./services";
+import { emptyForm, errorText, services, validate, wrongPasswordError } from "./services";
 import type { EmailAccountsController, EmailService, FieldError } from "./types";
 import { useOneClick } from "./useEmailAccounts";
 
@@ -171,6 +172,8 @@ const form = ref(emptyForm());
 const dirty = computed(() => JSON.stringify(form.value) !== blank);
 watch(dirty, (value) => emit("dirty", value));
 const invalid = ref<FieldError>();
+/** Whether the address came from the Gmail screen, so the form keeps it as is. */
+const emailFromGmail = ref(false);
 const saving = ref(false);
 const gmailStart = shallowRef(props.gmail);
 const gmailOpen = ref(Boolean(props.gmail));
@@ -216,6 +219,7 @@ async function choose(service: EmailService) {
 		unavailable.value = true;
 	}
 	selected.value = service;
+	emailFromGmail.value = false;
 	await nextTick();
 	header.value?.focus();
 }
@@ -224,6 +228,7 @@ async function setUpGmail(email: string) {
 	gmailOpen.value = false;
 	selected.value = services.find((s) => s.service === "GMail")!;
 	form.value.email_id = email;
+	emailFromGmail.value = true;
 	await nextTick();
 	header.value?.focus();
 }
@@ -231,7 +236,7 @@ async function setUpGmail(email: string) {
 const header = ref<{ focus(): void }>();
 const title = computed(() => {
 	const service = selected.value;
-	if (props.guided && gmailOpen.value) return __("Connect Gmail");
+	if (props.guided && (gmailOpen.value || service)) return __("Back");
 	if (!service) return __("New email account");
 	if (service.kind === "custom") return __("New custom email account");
 	return __("New {0} account", [service.label]);
@@ -252,6 +257,7 @@ async function back() {
 	selected.value = null;
 	unavailable.value = false;
 	form.value = emptyForm();
+	emailFromGmail.value = false;
 	invalid.value = undefined;
 	await nextTick();
 	tiles.value?.querySelectorAll("button")[i]?.focus();
@@ -259,7 +265,6 @@ async function back() {
 
 async function create() {
 	const service = selected.value!;
-	if (props.guided) form.value.email_account_name = form.value.email_id.trim();
 	invalid.value = validate(service, form.value);
 	if (invalid.value) return;
 	const focused = document.activeElement as HTMLElement | null;
@@ -269,7 +274,8 @@ async function create() {
 		toast.success(__("Email account created"));
 		emit("created", service.service, form.value.email_id);
 	} catch (e) {
-		toast.error(errorText(e) || __("Couldn't create the email account"));
+		invalid.value = wrongPasswordError(e, service);
+		if (!invalid.value) toast.error(errorText(e) || __("Couldn't create the email account"));
 		saving.value = false;
 		await nextTick();
 		if (document.activeElement === document.body) focused?.focus();

@@ -4,7 +4,6 @@
 		class="relative flex flex-col gap-6 [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
 	>
 		<FormControl
-			v-if="!guided"
 			v-model="form.email_account_name"
 			:label="__('Account name')"
 			:placeholder="__('Support')"
@@ -16,10 +15,14 @@
 			type="email"
 			:label="__('Email address')"
 			placeholder="support@example.com"
-			:disabled="oauth"
+			:disabled="oauth || fixedEmail"
 			:error="errorOn('email_id')"
 			:required="!oauth"
-		/>
+		>
+			<template v-if="(guided || fixedEmail) && service.logo" #prefix>
+				<img :src="service.logo" alt="" class="size-4 object-contain" />
+			</template>
+		</FormControl>
 		<template v-if="!oauth">
 			<template v-if="service.kind === 'frappe-mail'">
 				<FormControl
@@ -50,13 +53,13 @@
 				autocomplete="new-password"
 				:error="errorOn('password')"
 				:required="!editing"
+				:class="{
+					'flex flex-col [&>[data-slot=description]]:order-last [&>[role=alert][data-slot=error]]:static':
+						gmailPasswordHelp,
+				}"
 			>
-				<template v-if="service.service === 'GMail' && !editing" #description>
-					{{
-						__(
-							"A 16-character password you create in your Google Account, not your Gmail password. Needs 2-Step Verification."
-						)
-					}}
+				<template v-if="gmailPasswordHelp" #description>
+					{{ __("Use a 16-letter app password, not your Gmail password.") }}
 					<a
 						href="https://support.google.com/accounts/answer/185833"
 						target="_blank"
@@ -148,7 +151,7 @@
 
 <script setup lang="ts">
 import { FormControl, Password, SettingsRow, Switch } from "frappe-ui";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { Link } from "../Link";
 import { translate as __ } from "../../utils/translate";
 import type { AccountForm, EmailService, FieldError } from "./types";
@@ -159,12 +162,17 @@ const props = defineProps<{
 	editing?: boolean;
 	/** Signed in with OAuth, so there are no credentials to edit. */
 	oauth?: boolean;
-	/** Leaves out the account name and the Receive and Send switches, keeping their values. */
+	/** Leaves out the Receive and Send switches, keeping their values. */
 	guided?: boolean;
+	/** Chosen on an earlier screen, so not editable. */
+	fixedEmail?: boolean;
 	/** A problem `validate()` found, shown on its field, which takes focus. */
 	error?: FieldError;
 }>();
 const form = defineModel<AccountForm>("form", { required: true });
+const gmailPasswordHelp = computed(
+	() => props.service.service === "GMail" && !props.editing && Boolean(errorOn("password"))
+);
 const root = ref<HTMLElement>();
 
 watch(
