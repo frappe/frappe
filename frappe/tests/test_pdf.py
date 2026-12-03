@@ -148,6 +148,27 @@ class TestPdf(IntegrationTestCase):
 		self.assertTrue(reader.is_encrypted)
 		self.assertTrue(reader.decrypt(password))
 
+	def test_password_is_encrypted_with_aes_256(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		reader = PdfReader(io.BytesIO(pdfgen.encrypt_pdf(blank_pdf(), "qwe")))
+		encryption = reader.trailer["/Encrypt"]
+		self.assertEqual((encryption["/V"], encryption["/R"]), (5, 6))
+
+	def test_password_opens_pdf_raw_or_normalized(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		password = "\u095c\u3000\uff11"
+		pdf = pdfgen.encrypt_pdf(blank_pdf(), password)
+		self.assertTrue(PdfReader(io.BytesIO(pdf)).decrypt(password.encode()))
+		self.assertTrue(PdfReader(io.BytesIO(pdf)).decrypt(password))
+
+	def test_password_of_only_invisible_characters_is_refused(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		with self.assertRaises(frappe.ValidationError):
+			pdfgen.encrypt_pdf(blank_pdf(), "\u00ad\u200b")
+
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter
 
