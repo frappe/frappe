@@ -1008,6 +1008,7 @@ class QueueBuilder:
 					),
 					now=frappe.in_test or send_now,
 					queue="long",
+					enqueue_after_commit=not (frappe.in_test or send_now),
 				)
 
 	def send_emails(self, queue_data, final_recipients):
