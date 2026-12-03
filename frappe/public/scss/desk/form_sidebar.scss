@@ -222,14 +222,6 @@
 		.form-print {
 			display: flex;
 			gap: calc(var(--spacing) * 0.5);
-
-			button:hover {
-				background: var(--btn-default-hover-bg);
-			}
-
-			svg {
-				margin: 0px;
-			}
 		}
 	}
 }
@@ -946,7 +938,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 	.form-sidebar-activity-name {
 		align-self: flex-start;
 		max-width: 100%;
-		cursor: default;
 	}
 
 	.form-sidebar-view-activity {

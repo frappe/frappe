@@ -291,12 +291,12 @@ frappe.ui.form.Sidebar = class {
 			absolute ? frappe.datetime.str_to_user(datetime) : comment_when(datetime);
 		const row = (user, message) =>
 			$(`<div class="form-sidebar-activity-user">
-				<div class="form-sidebar-activity-name ellipsis text-ink-gray-8" tabindex="0"></div>
+				<a class="form-sidebar-activity-name ellipsis text-ink-gray-8"></a>
 				<div class="text-ink-gray-5">${message}</div>
 			</div>`)
 				.find(".form-sidebar-activity-name")
 				.text(frappe.user.full_name(user))
-				.attr("data-user", user)
+				.attr({ "data-user": user, href: frappe.utils.get_form_link("User", user) })
 				.end();
 
 		// cards from the last render would outlive their names
