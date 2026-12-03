@@ -262,12 +262,7 @@ $spacing-classes: (
 	my-auto,
 	mr-auto,
 	mx-auto,
-	ml-auto,
-	mx-md-0,
-	mb-md-3,
-	mb-md-4,
-	mb-md-8,
-	p-md-4
+	ml-auto
 );
 
 $spacing-sides: (
@@ -320,10 +315,6 @@ $spacing-sides: (
 }
 
 @include spacing-utilities("");
-
-@media (min-width: 768px) {
-	@include spacing-utilities("-md");
-}
 
 .stretched-link {
 	&::after {
