@@ -1,3 +1,37 @@
+:root {
+	--blue: #007bff;
+	--indigo: #6610f2;
+	--purple: #6f42c1;
+	--pink: #e83e8c;
+	--red: #dc3545;
+	--orange: #fd7e14;
+	--yellow: #ffc107;
+	--green: #28a745;
+	--teal: #20c997;
+	--cyan: #17a2b8;
+	--white: #fff;
+	--gray: #7c7c7c;
+	--gray-dark: #383838;
+	--primary: #{$primary};
+	--secondary: #7c7c7c;
+	--success: #28a745;
+	--info: #17a2b8;
+	--warning: #ffc107;
+	--danger: #e03636;
+	@if not $website-element-styles {
+		--light: #{$light};
+	}
+	--dark: #{$dark};
+	--breakpoint-xs: 0;
+	--breakpoint-sm: 576px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 992px;
+	--breakpoint-xl: 1200px;
+	--breakpoint-2xl: 1440px;
+	--font-family-sans-serif: #{inspect($font-family-sans-serif)};
+	--font-family-monospace: #{'SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'};
+}
+
 *,
 *::before,
 *::after {
@@ -307,4 +341,97 @@ template {
 
 [hidden] {
 	display: none !important;
+}
+
+code {
+	font-size: 87.5%;
+	color: $code-color;
+	word-wrap: break-word;
+
+	a > & {
+		color: inherit;
+	}
+}
+
+kbd {
+	font-size: 87.5%;
+	@if $enable-rounded {
+		border-radius: var(--radius);
+	}
+	@if $enable-shadows {
+		box-shadow: inset 0 -0.1rem 0 rgba(0, 0, 0, 0.25);
+	}
+
+	kbd {
+		padding: 0;
+		font-size: 100%;
+		font-weight: 700;
+		@if $enable-shadows {
+			box-shadow: none;
+		}
+	}
+}
+
+pre {
+	font-size: 87.5%;
+
+	@if not $desk-element-styles {
+		color: #171717;
+	}
+
+	code {
+		font-size: inherit;
+		color: inherit;
+		word-break: normal;
+	}
+}
+
+@media print {
+	*,
+	*::before,
+	*::after {
+		text-shadow: none !important;
+		box-shadow: none !important;
+	}
+
+	a:not(.btn) {
+		text-decoration: underline;
+	}
+
+	abbr[title]::after {
+		content: " (" attr(title) ")";
+	}
+
+	pre {
+		white-space: pre-wrap !important;
+	}
+	pre,
+	blockquote {
+		border: 1px solid #999999;
+		page-break-inside: avoid;
+	}
+
+	tr,
+	img {
+		page-break-inside: avoid;
+	}
+
+	p,
+	h2,
+	h3 {
+		orphans: 3;
+		widows: 3;
+	}
+
+	h2,
+	h3 {
+		page-break-after: avoid;
+	}
+
+	@page {
+		size: a3;
+	}
+	body {
+		min-width: 992px !important;
+	}
 }

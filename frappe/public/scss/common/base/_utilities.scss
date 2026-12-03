@@ -184,14 +184,6 @@ button.bg-light {
 	z-index: 1030;
 }
 
-.fixed-bottom {
-	position: fixed;
-	right: 0;
-	bottom: 0;
-	left: 0;
-	z-index: 1030;
-}
-
 @if $desk-element-styles {
 	.sticky-top {
 		z-index: 1019;
@@ -235,9 +227,6 @@ button.bg-light {
 
 .w-50 {
 	width: 50% !important;
-}
-.w-75 {
-	width: 75% !important;
 }
 .w-100 {
 	width: 100% !important;
