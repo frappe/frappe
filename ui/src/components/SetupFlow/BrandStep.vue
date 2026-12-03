@@ -41,7 +41,6 @@
 		<Button
 			type="submit"
 			variant="solid"
-			size="md"
 			class="self-end"
 			:label="text.save"
 			:loading="saving"
