@@ -25,7 +25,17 @@ class TestWriteDocument(McpTestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
+			frappe.db.rollback()
+			# a request that deletes a ToDo writes its "Deleted" comment with an agent version
+			deletion_comments = frappe.get_all(
+				"Comment",
+				{"comment_type": "Deleted", "subject": ("in", [f"ToDo {name}" for name in self.names])},
+				pluck="name",
+			)
 			delete_committed_docs("ToDo", *self.names)
+			if deletion_comments:
+				frappe.db.delete("Version", {"ref_doctype": "Comment", "docname": ("in", deletion_comments)})
+				frappe.db.commit()  # nosemgrep
 		finally:
 			super().tearDown()
 
