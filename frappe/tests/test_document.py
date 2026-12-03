@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 import inspect
 import pickle
+import shutil
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import timedelta
@@ -20,6 +21,7 @@ from frappe.model.base_document import BaseDocument
 from frappe.model.document import Document, LazyChildTable, LazyDocument, _get_extended_class
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs, drop_new_doctypes_on_cleanup, drop_test_doctypes
 from frappe.utils import cint, get_datetime, get_user_by_email, now_datetime, set_request
 from frappe.website.serve import get_response
 
@@ -56,7 +58,15 @@ class TestToDoExtension(Document):
 		return "extension_method_called"
 
 
+def delete_queued_emails(filters):
+	frappe.db.rollback()
+	delete_committed_docs("Email Queue", *frappe.get_all("Email Queue", filters, pluck="name"))
+
+
 class TestDocument(IntegrationTestCase):
+	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
+
 	def test_get_return_empty_list_for_table_field_if_none(self):
 		d = frappe.get_doc({"doctype": "User"})
 		self.assertEqual(d.get("roles"), [])
@@ -443,6 +453,8 @@ class TestDocument(IntegrationTestCase):
 
 	def test_xss_filter(self):
 		d = self.test_insert()
+		self.addCleanup(delete_committed_docs, "Event", d.name)
+		self.addCleanup(delete_queued_emails, {"reference_doctype": "Event", "reference_name": d.name})
 		subject = d.subject
 
 		# script
@@ -608,6 +620,7 @@ class TestDocument(IntegrationTestCase):
 		note.content = "some content"
 		note.title = frappe.generate_hash(length=20)
 		note.insert()
+		self.addCleanup(delete_committed_docs, "Note", note.name)
 
 		def patch_note(class_=None):
 			return patch("frappe.controllers", new={frappe.local.site: {"Note": class_ or CustomTestNote}})
@@ -634,10 +647,8 @@ class TestDocument(IntegrationTestCase):
 			try:
 				yield custom_field.insert(ignore_if_duplicate=True)
 			finally:
-				custom_field.delete()
-				# to truly delete the field
-				# creation is commited due to DDL
-				frappe.db.commit()
+				# creation is committed due to DDL
+				delete_committed_docs("Custom Field", custom_field.name)
 
 		with patch_note():
 			doc = frappe.get_last_doc("Note")
@@ -682,7 +693,6 @@ class TestDocument(IntegrationTestCase):
 			],
 			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1}],
 		).insert()
-		self.addCleanup(doctype.delete, force=True)
 		user = create_user("test_single_virtual_fields@example.com", "_Test Role")
 
 		def assert_virtual_field_not_stored(expected_value):
@@ -862,7 +872,6 @@ class TestDocument(IntegrationTestCase):
 		skipped by the database rather than caught in python.
 		"""
 		doctype = new_doctype(unique=True).insert()
-		self.addCleanup(doctype.delete, force=True)
 
 		first = frappe.get_doc(doctype=doctype.name, some_fieldname="_Test Unique Value").insert()
 		frappe.get_doc(doctype=doctype.name, some_fieldname="_Test Unique Value").insert(
@@ -1173,9 +1182,10 @@ class TestDocumentWebView(IntegrationTestCase):
 
 		from frappe.modules.utils import get_doc_path, scrub
 
-		frappe.flags.allow_doctype_export = True
+		self.enterContext(patch.dict(frappe.flags, {"allow_doctype_export": True}))
 
 		frappe.delete_doc_if_exists("DocType", "Test WebViewDocType", force=1)
+		self.addCleanup(drop_test_doctypes, "Test WebViewDocType")
 		test_doctype = new_doctype(
 			"Test WebViewDocType",
 			custom=0,
@@ -1188,6 +1198,7 @@ class TestDocumentWebView(IntegrationTestCase):
 		test_doctype.insert()
 
 		doc_path = Path(get_doc_path(test_doctype.module, test_doctype.doctype, test_doctype.name))
+		self.addCleanup(shutil.rmtree, doc_path, ignore_errors=True)
 		controller_file_path = doc_path / f"{scrub(test_doctype.name)}.py"
 
 		# enable web view
@@ -1439,14 +1450,14 @@ class TestGetDocs(IntegrationTestCase):
 					],
 				}
 			).insert()
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.delete(cls.child_dt)
-		frappe.db.delete(cls.parent_dt)
-		frappe.delete_doc("DocType", cls.parent_dt, force=True)
-		frappe.delete_doc("DocType", cls.child_dt, force=True)
-		super().tearDownClass()
+		try:
+			drop_test_doctypes(cls.parent_dt, cls.child_dt)
+		finally:
+			super().tearDownClass()
 
 	def test_returns_document_instances(self):
 		docs = frappe.get_docs(self.parent_dt)
@@ -1601,6 +1612,25 @@ class TestReadDoc(IntegrationTestCase):
 				{"role": role, "read": 1, "write": 1, "permlevel": 0},
 			],
 		).insert()
+
+	@classmethod
+	def tearDownClass(cls):
+		try:
+			drop_test_doctypes(cls.doctype.name)
+			contacts = frappe.get_all("Contact", {"user": cls.reader}, pluck="name")
+			delete_queued_emails(
+				{
+					"name": (
+						"in",
+						frappe.get_all("Email Queue Recipient", {"recipient": cls.reader}, pluck="parent"),
+					)
+				}
+			)
+			delete_committed_docs("User", cls.reader)
+			delete_committed_docs("Contact", *contacts)
+			delete_committed_docs("Role", "Test Read Doc Role")
+		finally:
+			super().tearDownClass()
 
 	def setUp(self):
 		self.docname = (
