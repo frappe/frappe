@@ -162,6 +162,17 @@ def _as_administrator():
 		frappe.set_user(user)
 
 
+def delete_audit_records_since(since) -> None:
+	"""Delete the deletion records and permission logs written since `since`.
+
+	For tests that cannot roll back because the code they call commits: their own deletions and
+	role changes are then committed with the audit records they write.
+	"""
+	frappe.db.delete("Comment", {"comment_type": "Deleted", "creation": (">=", since)})
+	frappe.db.delete("Deleted Document", {"creation": (">=", since)})
+	frappe.db.delete("Permission Log", {"creation": (">=", since)})
+
+
 def _delete_deletion_records(doctype: str, names, since) -> None:
 	names = list(names)
 	if not names:
