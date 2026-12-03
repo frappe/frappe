@@ -92,10 +92,7 @@ class TestPassword(IntegrationTestCase):
 		from passlib.hash import pbkdf2_sha256
 
 		password = "Eastern_43A1W"
-		weak_hash = pbkdf2_sha256.using(rounds=29000).hash(password)
-		frappe.qb.update(Auth).set(Auth.password, weak_hash).where(
-			(Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "password")
-		).run()
+		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
 
 		self.assertTrue(check_password(user, password))
 
@@ -211,8 +208,8 @@ def get_password_list(doc):
 	)
 
 
-def set_raw_hash(user, pwd):
+def set_raw_hash(user, pwd, hasher=passlibctx):
 	"""Stores a hash of pwd as-is, like before normalization."""
-	frappe.qb.update(Auth).set(Auth.password, passlibctx.hash(pwd)).where(
+	frappe.qb.update(Auth).set(Auth.password, hasher.hash(pwd)).where(
 		(Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "password")
 	).run()
