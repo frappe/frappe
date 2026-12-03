@@ -6,6 +6,7 @@ from uuid import uuid4
 import frappe
 from frappe.core.doctype.attachment_queue.attachment_queue import AttachmentQueue
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
 from frappe.utils import add_to_date, cstr, get_user_by_email, now
 from frappe.utils.file_manager import save_file
 
@@ -90,13 +91,8 @@ class TestAttachmentQueue(IntegrationTestCase):
 
 	def forget_target(self, doctype_name: str, role_name: str):
 		"""Creating the DocType changed the schema, so both outlive the rollback."""
-		frappe.db.rollback()
-
-		for doctype, name in (("DocType", doctype_name), ("Role", role_name)):
-			if frappe.db.exists(doctype, name):
-				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
-
-		frappe.db.commit()  # nosemgrep
+		drop_test_doctypes(doctype_name)
+		delete_committed_docs("Role", role_name)
 
 	def make_file(self, marker: str, file_name: str):
 		# Unique bytes and name per run, so the content-hash de-duplication in File can never
@@ -116,16 +112,10 @@ class TestAttachmentQueue(IntegrationTestCase):
 
 	def forget_committed(self, queue_name: str, *file_urls: str):
 		"""Remove a row a schema change made permanent."""
+		delete_committed_docs("Attachment Queue", queue_name)
 		frappe.db.rollback()
-
-		if frappe.db.exists("Attachment Queue", queue_name):
-			frappe.delete_doc("Attachment Queue", queue_name, force=True, ignore_permissions=True)
-
-		for file_url in file_urls:
-			for name in frappe.get_all("File", filters={"file_url": file_url}, pluck="name"):
-				frappe.delete_doc("File", name, force=True, ignore_permissions=True)
-
-		frappe.db.commit()  # nosemgrep
+		files = frappe.get_all("File", filters={"file_url": ("in", file_urls)}, pluck="name")
+		delete_committed_docs("File", *files)
 
 	def make_target_document(self):
 		target = frappe.get_doc({"doctype": TARGET_DOCTYPE, "description": f"AQ {uuid4().hex[:8]}"})
