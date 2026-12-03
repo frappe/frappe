@@ -4,7 +4,6 @@ export type {
   AccountStatus,
   AuthKind,
   EmailAccount,
-  EmailAccountDoc,
   EmailAccountsController,
   OneClickService,
   SignInReturn,

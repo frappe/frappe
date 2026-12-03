@@ -87,7 +87,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
 	/** A mailbox was added, with a password or API key or by one-click sign-in. */
-	created: [service: string, account: EmailAccountDoc];
+	created: [service: string, account?: EmailAccount];
 }>();
 /**
  * Whether an add or edit form has unsaved changes; the host reads it to guard its own
@@ -102,7 +102,7 @@ const mailbox = controller.signIn?.mailbox ?? null;
 const provider = controller.signIn?.provider ?? null;
 
 const view = ref<"list" | "add">(props.guided ? "add" : "list");
-const added = shallowRef<EmailAccountDoc>();
+const added = shallowRef<EmailAccount>();
 const add = ref<InstanceType<typeof AccountAdd>>();
 /** Guided mode's screen, for the host's Back and step actions. */
 const screen = computed(() => (added.value ? "connected" : add.value?.screen ?? "providers"));
@@ -140,7 +140,8 @@ function backToList(focus: string) {
 	editing.value = undefined;
 }
 
-function onCreated(service: string, account: EmailAccountDoc) {
+function onCreated(service: string, saved: EmailAccountDoc) {
+	const account = controller.accounts.find((a) => a.name === saved.name);
 	if (props.guided) added.value = account;
 	else backToList("");
 	emit("created", service, account);
