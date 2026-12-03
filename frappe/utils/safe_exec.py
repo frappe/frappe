@@ -152,8 +152,8 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 
 	_validate_safe_eval_syntax(code)
 
-	if not eval_globals:
-		eval_globals = {}
+	eval_globals = _remove_excluded_utils(eval_globals or {})
+	eval_locals = _remove_excluded_utils(eval_locals)
 
 	eval_globals["__builtins__"] = {}
 	eval_globals.update(WHITELISTED_SAFE_EVAL_GLOBALS)
@@ -161,6 +161,37 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 	assert eval_globals["__builtins__"] == {}, "safe_eval must run with empty __builtins__"
 
 	return eval(_compile_code(code, filename="<safe_eval>", mode="eval"), eval_globals, eval_locals)
+
+
+def expression_safe_globals():
+	utils = NamespaceDict(SAFE_DATA_UTILS)
+	utils.pop("map_trackers")
+	utils.pop("parse_and_map_trackers_from_url")
+	utils.pop("get_image_thumbnail_uri")
+	return NamespaceDict(frappe=NamespaceDict(utils=utils))
+
+
+def _remove_excluded_utils(namespace, depth=0):
+	if not issubclass(type(namespace), dict) or depth > 3:
+		return namespace
+
+	removed_keys, filtered_values = [], {}
+	for key, value in dict.items(namespace):
+		if id(value) in _EXCLUDED_EXPRESSION_UTIL_IDS:
+			removed_keys.append(key)
+		elif issubclass(type(value), dict):
+			filtered = _remove_excluded_utils(value, depth + 1)
+			if filtered is not value:
+				filtered_values[key] = filtered
+
+	if not removed_keys and not filtered_values:
+		return namespace
+
+	filtered_namespace = copy.copy(namespace)
+	for key in removed_keys:
+		dict.__delitem__(filtered_namespace, key)
+	dict.update(filtered_namespace, filtered_values)
+	return filtered_namespace
 
 
 def _validate_safe_eval_syntax(code):
@@ -903,6 +934,13 @@ def _getitem(obj, key):
 		raise SyntaxError("Key starts with _")
 	return obj[key]
 
+
+EXCLUDED_EXPRESSION_UTILS = (
+	frappe.utils.data.map_trackers,
+	frappe.utils.data.parse_and_map_trackers_from_url,
+	frappe.utils.data.get_image_thumbnail_uri,
+)
+_EXCLUDED_EXPRESSION_UTIL_IDS = frozenset(id(function) for function in EXCLUDED_EXPRESSION_UTILS)
 
 EXPRESSION_DOCUMENT_METHODS = frozenset(
 	{"get", "get_doc_before_save", "get_formatted", "has_value_changed", "is_new"}
