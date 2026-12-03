@@ -41,6 +41,7 @@
     "cliui": "^7.0.4",
     "cookie": "^0.7.0",
     "cropperjs": "^1.5.12",
+    "dompurify": "^3.4.0",
     "driver.js": "^0.9.8",
     "editorjs-undo": "0.1.6",
     "esbuild": "^0.28.1",
