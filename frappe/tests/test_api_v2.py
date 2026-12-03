@@ -359,8 +359,8 @@ class TestApiV2UpdatePermissions(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 403)
 
 
-class TestApiChildRowInsert(FrappeAPITestCase):
-	"""A child row created over REST is saved through its parent."""
+class TestApiChildRows(FrappeAPITestCase):
+	"""A child row created, updated or deleted over REST is saved through its parent."""
 
 	paths = ("/api/resource", "/api/v2/document")
 
@@ -437,6 +437,41 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		# read what the request committed
 		frappe.db.rollback()
 		return response
+
+	def update_row(self, via, row, values):
+		"""Update `row` through one of the update routes; return whether it succeeded."""
+		requests = {
+			"v1": ("put", f"/api/resource/{self.child}/{row}", values),
+			"v2": ("patch", f"/api/v2/document/{self.child}/{row}", values),
+			"set_value": (
+				"post",
+				"/api/method/frappe.client.set_value",
+				{"doctype": self.child, "name": row, "fieldname": values},
+			),
+			"bulk_docs": (
+				"post",
+				f"/api/v2/document/{self.child}/bulk_update",
+				{"docs": [{"name": row, **values}]},
+			),
+			"bulk": (
+				"post",
+				"/api/v2/method/bulk_update",
+				{"docs": [{"doctype": self.child, "name": row, **values}]},
+			),
+		}
+		method, path, body = requests[via]
+		response = make_request(
+			getattr(get_test_client(use_cookies=False), method),
+			args=(path,),
+			kwargs={"json": body, "headers": {"Authorization": self.authorization}},
+			site=frappe.local.site,
+		)
+		frappe.db.rollback()
+		if via.startswith("bulk"):
+			return response.status_code == 200 and not response.json["data"]["failure_count"]
+		return response.status_code == 200
+
+	update_routes = ("v1", "v2", "set_value", "bulk_docs", "bulk")
 
 	def items(self, parent):
 		return frappe.get_all(self.child, {"parent": parent}, pluck="item", order_by="idx")
@@ -562,6 +597,40 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 				frappe.db.rollback()
 				self.assertEqual(response.status_code, 403)
 		self.assertTrue(frappe.db.exists(self.child, row))
+
+	def test_update_saves_parent(self):
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		for via in self.update_routes:
+			with self.subTest(via=via):
+				before = frappe.db.get_value(self.doctype, self.name, "modified")
+				self.assertTrue(self.update_row(via, row, {"item": via}))
+				self.assertEqual(self.items(self.name), [via])
+				self.assertGreater(frappe.db.get_value(self.doctype, self.name, "modified"), before)
+
+	def test_update_does_not_move_row(self):
+		update_permission_property(self.doctype, "Desk User", 0, "submit", 1)
+		draft = frappe.get_doc(doctype=self.doctype, rows=[{"item": "draft"}]).insert()
+		submitted = frappe.get_doc(doctype=self.doctype, rows=[{"item": "submitted"}]).insert()
+		submitted.submit()
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		frappe.db.commit()  # nosemgrep
+		for via, target in itertools.product(self.update_routes, (draft.name, submitted.name)):
+			with self.subTest(via=via, target=target):
+				self.update_row(via, row, {"parent": target, "item": via})
+				self.assertEqual(frappe.db.get_value(self.child, row, "parent"), self.name)
+		self.assertEqual(self.items(draft.name), ["draft"])
+		self.assertEqual(self.items(submitted.name), ["submitted"])
+
+	def test_update_needs_write_on_table_permlevel(self):
+		parent = frappe.get_doc(self.doctype, self.name)
+		parent.append("locked_rows", {"item": "locked"})
+		parent.save()
+		row = parent.locked_rows[0].name
+		frappe.db.commit()  # nosemgrep
+		for via in self.update_routes:
+			with self.subTest(via=via):
+				self.assertFalse(self.update_row(via, row, {"item": "changed"}))
+		self.assertEqual(frappe.db.get_value(self.child, row, "item"), "locked")
 
 	def test_insert_needs_write_on_table_permlevel(self):
 		for path in self.paths:

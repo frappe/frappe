@@ -385,15 +385,15 @@ def copy_doc(doctype: str, name: str, ignore_no_copy: bool = True):
 def update_doc(doctype: str, name: str):
 	data = frappe.form_dict
 
+	if frappe.is_table(doctype):
+		_parent, doc = frappe.client.update_child_doc(doctype, name, data)
+		return doc.copy_with_fieldlevel_read_permissions().as_dict()
+
 	doc = frappe.get_doc(doctype, name, for_update=True)
 	doc.check_permission("write")
 	data.pop("flags", None)
 	doc.update(data)
 	doc.save()
-
-	# check for child table doctype
-	if doc.get("parenttype"):
-		frappe.get_doc(doc.parenttype, doc.parent).save()
 
 	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
@@ -643,13 +643,16 @@ def execute_bulk_update_docs(doctype: str, docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			doc = frappe.get_doc(doctype, name, for_update=True)
 			item_copy = item.copy()
 			item_copy.pop("name")
 			item_copy.pop("flags", None)
 
-			doc.update(item_copy)
-			doc.save()
+			if frappe.is_table(doctype):
+				_parent, doc = frappe.client.update_child_doc(doctype, name, item_copy)
+			else:
+				doc = frappe.get_doc(doctype, name, for_update=True)
+				doc.update(item_copy)
+				doc.save()
 
 			updated.append(name)
 			frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions().as_dict())
@@ -724,14 +727,17 @@ def execute_bulk_update(docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			doc = frappe.get_doc(doctype, name, for_update=True)
 			item_copy = item.copy()
 			item_copy.pop("doctype")
 			item_copy.pop("name")
 			item_copy.pop("flags", None)
 
-			doc.update(item_copy)
-			doc.save()
+			if frappe.is_table(doctype):
+				_parent, doc = frappe.client.update_child_doc(doctype, name, item_copy)
+			else:
+				doc = frappe.get_doc(doctype, name, for_update=True)
+				doc.update(item_copy)
+				doc.save()
 
 			updated.append({"doctype": doctype, "name": name})
 			frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions().as_dict())

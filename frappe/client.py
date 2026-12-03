@@ -204,17 +204,12 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 
 	values = editable
 
-	# check for child table doctype
-	if not frappe.get_meta(doctype).istable:
+	if frappe.is_table(doctype):
+		doc, _row = update_child_doc(doctype, name, values)
+	else:
 		doc = frappe.get_doc(doctype, name)
 		doc.update(values)
-	else:
-		doc = frappe.db.get_value(doctype, name, ["parenttype", "parent"], as_dict=True)
-		doc = frappe.get_doc(doc.parenttype, doc.parent)
-		child = doc.getone({"doctype": doctype, "name": name})
-		child.update(values)
-
-	doc.save()
+		doc.save()
 
 	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
@@ -574,6 +569,28 @@ def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
 	# always a new row: a sent name would update an existing row in place
 	doc.pop("name", None)
 	row = parent.append(doc.parentfield, doc)
+	parent.save()
+	return parent, row
+
+
+def update_child_doc(doctype: str, name: str, values: dict) -> tuple["Document", "Document"]:
+	"""Update a child row through its parent and return the parent and the row.
+
+	The parent is saved, so its write permission, docstatus and validation apply.
+	The row stays where it is: fields that place it in a parent are ignored."""
+	placement = frappe.db.get_value(doctype, name, ["parenttype", "parent", "parentfield"], as_dict=True)
+	if not placement:
+		raise frappe.DoesNotExistError(doctype=doctype)
+
+	# lock the parent so concurrent updates to it wait instead of failing the timestamp check
+	parent = frappe.get_doc(placement.parenttype, placement.parent, for_update=True)
+	row = next((row for row in parent.get(placement.parentfield) or [] if row.name == name), None)
+	if not row:
+		raise frappe.DoesNotExistError(doctype=doctype)
+
+	row.check_permission("write")
+	ignored = {"name", "doctype", "flags", *frappe.model.child_table_fields}
+	row.update({field: value for field, value in values.items() if field not in ignored})
 	parent.save()
 	return parent, row
 
