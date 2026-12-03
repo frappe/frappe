@@ -56,6 +56,10 @@ def create_doc(doctype: str):
 def update_doc(doctype: str, name: str):
 	data = get_request_form_data()
 
+	if frappe.is_table(doctype):
+		_parent, row = frappe.client.update_child_doc(doctype, name, data)
+		return row.copy_with_fieldlevel_read_permissions()
+
 	doc = frappe.get_doc(doctype, name, for_update=True)
 	doc.check_permission("write")
 	if "flags" in data:
@@ -63,10 +67,6 @@ def update_doc(doctype: str, name: str):
 
 	doc.update(data)
 	doc.save()
-
-	# check for child table doctype
-	if doc.get("parenttype"):
-		frappe.get_doc(doc.parenttype, doc.parent).save()
 
 	return doc.copy_with_fieldlevel_read_permissions()
 
