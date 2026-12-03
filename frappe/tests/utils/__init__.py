@@ -81,7 +81,7 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 	Deletes as Administrator. Deleting writes a "Deleted" comment and a Deleted Document row, also for documents deleted
 	with it, such as a user's Notification Settings. Those rows are removed, as are the documents'
 	permission logs, also for documents that are already gone, such as ones a request deleted.
-	A deleted user's sessions are removed too. Rolls back the open transaction first and commits at the end, so register it as a cleanup.
+	So are the versions of their comments, and a deleted user's sessions. Rolls back the open transaction first and commits at the end, so register it as a cleanup.
 	"""
 	frappe.db.rollback()
 	if frappe.db.db_type == "sqlite":
@@ -89,10 +89,20 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 		# invalidates this connection's snapshot
 		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")
 	since = frappe.utils.now_datetime()
+	comments = (
+		frappe.get_all(
+			"Comment", {"reference_doctype": doctype, "reference_name": ("in", names)}, pluck="name"
+		)
+		if names
+		else []
+	)
 	with _as_administrator():
 		for name in names:
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
 	_delete_deletion_records(doctype, names, since)
+	if comments:
+		# deleting a document deletes its comments directly, which keeps their versions
+		frappe.db.delete("Version", {"ref_doctype": "Comment", "docname": ("in", comments)})
 	if doctype == "User" and names:
 		_delete_sessions(names)
 	frappe.db.commit()

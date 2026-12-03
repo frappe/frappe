@@ -12,6 +12,7 @@ import frappe
 from frappe.mcp import protocol, tools
 from frappe.mcp.test_utils import McpTestCase
 from frappe.tests import UnitTestCase
+from frappe.tests.utils import delete_committed_docs
 
 
 class ExampleArguments(tools.ToolArguments):
@@ -172,8 +173,7 @@ class TestToolExecution(McpTestCase):
 		try:
 			self.assertTrue(frappe.db.exists("ToDo", name))
 		finally:
-			frappe.delete_doc("ToDo", name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", name)
 
 	def test_modern_tool_call(self):
 		tool = tools.Tool("example", ExampleArguments, Mock(return_value={"ok": True}))

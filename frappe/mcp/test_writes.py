@@ -7,6 +7,7 @@ import frappe
 from frappe.api import v2
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.mcp.test_utils import McpTestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.utils import get_user_by_email
 
 
@@ -24,9 +25,7 @@ class TestWriteDocument(McpTestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			for name in self.names:
-				frappe.delete_doc_if_exists("ToDo", name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *self.names)
 		finally:
 			super().tearDown()
 
