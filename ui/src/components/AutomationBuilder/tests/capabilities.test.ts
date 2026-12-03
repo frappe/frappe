@@ -15,7 +15,7 @@ describe("doctype search", () => {
   it("searches with the host's query, filtered by permission type", () => {
     expect(doctypeSearch("app.api.doctypes", "create", { istable: 0 })).toEqual({
       query: "app.api.doctypes",
-      filters: { ptype: "create" },
+      filters: { istable: 0, ptype: "create" },
     });
   });
 });
