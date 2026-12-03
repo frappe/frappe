@@ -30,7 +30,7 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	refresh: function (frm) {
-		frm.__previous_doc_type = frm.doc.doc_type;
+		frm.__previous_doc_type = frm.__saved_doc_type = frm.doc.doc_type;
 		add_embed_link(frm);
 
 		if (frm.doc.is_standard && !frappe.boot.developer_mode) {
@@ -219,7 +219,7 @@ frappe.ui.form.on("Web Form", {
 		// the builder reloads from web_form_fields, so canvas edits must be saved there first
 		get_form_builder(frm)?.store.update_fields();
 		if (
-			frm.is_new() &&
+			!frm.__saved_doc_type &&
 			frm.doc.doc_type &&
 			!frm.__previous_doc_type &&
 			has_value_fields(frm)

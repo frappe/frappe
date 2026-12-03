@@ -2485,13 +2485,20 @@ class TestWebFormNewDocType(IntegrationTestCase):
 				owner.save()
 
 	def test_desk_default_is_checked_when_the_form_changes_the_type(self):
-		web_form = self.new_web_form("Test Web Form Desk Default")
+		web_form = self.new_web_form(
+			"Test Web Form Desk Default",
+			fields=[named_field("Qty", "Int"), named_field("Starts", default="2026-01-05")],
+		)
 		doctype = frappe.get_doc("DocType", web_form.doc_type)
-		doctype.fields[0].default = "TBD"
+		doctype.fields[0].default = "1.0"
+		doctype.fields[1].default = "TBD"
 		doctype.save()
 
 		web_form.reload()
-		web_form.web_form_fields[0].fieldtype = "Date"
+		web_form.introduction_text = "Unrelated change"
+		web_form.save()
+
+		web_form.web_form_fields[1].fieldtype = "Date"
 		with self.assertRaisesRegex(frappe.ValidationError, "not a valid Date value"):
 			web_form.save()
 
