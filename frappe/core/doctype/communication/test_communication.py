@@ -1,17 +1,19 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import email
+from email.utils import parseaddr
 from typing import TYPE_CHECKING
 
 import frappe
 from frappe.core.doctype.communication.communication import Communication, get_emails, parse_email
 from frappe.core.doctype.communication.email import add_attachments, make
+from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_url_to_form
 
 if TYPE_CHECKING:
 	from frappe.contacts.doctype.contact.contact import Contact
-	from frappe.email.doctype.email_account.email_account import EmailAccount
 
 test_records = frappe.get_test_records("Communication")
 
@@ -422,28 +424,33 @@ class TestCommunicationEmailMixin(FrappeTestCase):
 		doc.delete()
 		comm.delete()
 
+	def new_inbound_communication(self, assignee, in_reply_to=None) -> Communication:
+		reference = frappe.new_doc("ToDo", description="Inbound mail").insert(ignore_permissions=True)
+		frappe.new_doc(
+			"ToDo",
+			description="Assigned",
+			allocated_to=assignee.name,
+			reference_type="ToDo",
+			reference_name=reference.name,
+		).insert(ignore_permissions=True)
+
+		comm = self.new_communication(recipients=["support@example.com"])
+		comm.db_set(
+			{
+				"reference_doctype": "ToDo",
+				"reference_name": reference.name,
+				"sent_or_received": "Received",
+				"in_reply_to": in_reply_to,
+			}
+		)
+		return comm
+
 	def test_inbound_notification_is_addressed_to_assignee(self):
 		owner = self.new_user(email="inbound.owner@example.com", thread_notify=1)
 		assignee = self.new_user(email="inbound.assignee@example.com", thread_notify=1)
 
 		with self.set_user(owner.name):
-			reference = frappe.new_doc("ToDo", description="Inbound mail").insert(ignore_permissions=True)
-			frappe.new_doc(
-				"ToDo",
-				description="Assigned",
-				allocated_to=assignee.name,
-				reference_type="ToDo",
-				reference_name=reference.name,
-			).insert(ignore_permissions=True)
-
-			comm = self.new_communication(recipients=["support@example.com"])
-			comm.db_set(
-				{
-					"reference_doctype": "ToDo",
-					"reference_name": reference.name,
-					"sent_or_received": "Received",
-				}
-			)
+			comm = self.new_inbound_communication(assignee)
 			comm.send_email(is_inbound_mail_communcation=True)
 
 		queue = EmailQueue.find_one_by_filters(communication=comm.name)
@@ -453,6 +460,31 @@ class TestCommunicationEmailMixin(FrappeTestCase):
 		self.assertIsNone(message["CC"])
 		self.assertFalse(queue.show_as_cc)
 		self.assertCountEqual([row.recipient for row in queue.recipients], [owner.email, assignee.email])
+
+	def test_inbound_copy_of_reply_is_a_notification_from_the_account(self):
+		owner = self.new_user(email="inbound.owner@example.com", thread_notify=1)
+		assignee = self.new_user(email="inbound.assignee@example.com", thread_notify=1)
+
+		with self.set_user(owner.name):
+			parent = self.new_communication(recipients=["sender@test.com"])
+			comm = self.new_inbound_communication(assignee, in_reply_to=parent.name)
+			comm.send_email(is_inbound_mail_communcation=True)
+
+		queue = EmailQueue.find_one_by_filters(communication=comm.name)
+		message = email.message_from_string(queue.message)
+		html = next(
+			part.get_payload(decode=True).decode()
+			for part in message.walk()
+			if part.get_content_type() == "text/html"
+		)
+		account = EmailAccount.find_outgoing(match_by_doctype="ToDo")
+
+		self.assertEqual(parseaddr(message["From"]), (account.name, account.email_id))
+		self.assertEqual(message["Reply-To"], comm.get_incoming_email_account().email_id)
+		self.assertIn(f"New Email on {comm.reference_name}", html)
+		self.assertIn("sender@test.com", html)
+		self.assertIn("Test content", html)
+		self.assertIn(get_url_to_form("ToDo", comm.reference_name), html)
 
 	def test_add_attachments_by_filename(self):
 		to_list = ["to <to@test.com>"]

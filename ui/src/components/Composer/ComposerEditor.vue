@@ -23,7 +23,7 @@
 					<EditorTableMenu />
 
 					<div
-						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2.5"
+						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto border-b border-outline-gray-1 px-2.5 pb-2.5"
 					>
 						<EditorContent
 							class="prose-sm max-w-full flex-1 pb-8 pt-4 [&_p.reply-to-content]:hidden"
@@ -88,7 +88,7 @@
 						<!-- Host content pinned above the utilities row, e.g. actions staged for send. -->
 						<slot name="footer" />
 
-						<div class="flex items-center justify-between gap-2 px-2.5 pb-2.5">
+						<div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
 							<!-- Starts 8px into the gutter: 6px is the sm icon inset, which puts
 							     the first glyph's box on the body text edge, and 2px absorb the
 							     glyph's own side bearing so its ink lines up with the text ink. -->
@@ -126,7 +126,7 @@
 										class="mx-1 h-5 w-px shrink-0 bg-surface-gray-3"
 										aria-hidden="true"
 									/>
-									<EditorFixedMenu :items="emailToolbar" button-size="sm" />
+									<EditorFixedMenu :items="toolbar" button-size="sm" />
 								</div>
 								<div
 									v-show="!toolbarArrived.left"
@@ -173,8 +173,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { useScroll } from "@vueuse/core";
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
+import { useEventListener, useResizeObserver } from "@vueuse/core";
 import { Button, Spinner, toast } from "frappe-ui";
 import LucideFile from "~icons/lucide/file";
 import LucideFileArchive from "~icons/lucide/file-archive";
@@ -191,60 +191,17 @@ import {
 	EditorFixedMenu,
 	EditorTableMenu,
 	RichTextKit,
-	Paragraph,
-	H2,
-	H3,
-	H4,
-	Separator,
-	Bold,
-	Italic,
-	FontColor,
-	AlignLeft,
-	AlignCenter,
-	AlignRight,
-	BulletList,
-	OrderedList,
-	InsertImage,
-	InsertVideo,
-	InsertLink,
-	Blockquote,
-	InlineCode,
-	HorizontalRule,
-	InsertTable,
 } from "frappe-ui/editor";
 import { sanitizeHtml } from "../../utils/sanitize";
 import { isAllowedType } from "../FileUpload/useUploader";
 import type { ComposerEditorProps, CoreSubmitPayload, UploadedFile } from "./types";
-
-const emailToolbar = [
-	Paragraph,
-	H2,
-	H3,
-	H4,
-	Separator,
-	Bold,
-	Italic,
-	FontColor,
-	Separator,
-	AlignLeft,
-	AlignCenter,
-	AlignRight,
-	BulletList,
-	OrderedList,
-	Separator,
-	InsertImage,
-	InsertVideo,
-	InsertLink,
-	Blockquote,
-	InlineCode,
-	HorizontalRule,
-	InsertTable,
-];
+import { fullToolbar } from "./toolbar";
 
 const props = withDefaults(defineProps<ComposerEditorProps>(), {
 	placeholder: "Type your message…",
 	submitLabel: "Send",
 	maxAttachments: 10,
+	toolbar: () => fullToolbar,
 });
 
 const emit = defineEmits<{
@@ -259,7 +216,16 @@ const editor = computed(() => editorRef.value?.editor);
 
 // Edge fades track scroll position so each side fades only while clipped.
 const toolbarScroller = useTemplateRef<HTMLElement>("toolbarScroller");
-const { arrivedState: toolbarArrived } = useScroll(toolbarScroller);
+const toolbarArrived = reactive({ left: true, right: true });
+// measured on resize too: a row that mounts hidden or narrows overflows without scrolling
+function measureToolbar() {
+	const row = toolbarScroller.value;
+	if (!row) return;
+	toolbarArrived.left = row.scrollLeft <= 0;
+	toolbarArrived.right = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+}
+useEventListener(toolbarScroller, "scroll", measureToolbar, { passive: true });
+useResizeObserver(toolbarScroller, measureToolbar);
 
 const mentionItems = computed(() =>
 	(props.mentions ?? []).map((option) => ({
@@ -470,13 +436,3 @@ function reset() {
 
 defineExpose({ editor, focus, reset, submit });
 </script>
-
-<style scoped>
-/* The body scrolls straight into the toolbar with no separator, so a scrolled
-   line would be sliced at the toolbar edge. Fade the bottom 18px instead; the
-   body's own bottom padding keeps the last line clear of it at the scroll end. */
-.composer-body {
-	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-	mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-}
-</style>
