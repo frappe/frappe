@@ -195,6 +195,28 @@ test.describe("Form Timeline", () => {
 		await expect(page.locator(".form-footer .comment-count")).toContainText("(1)");
 	});
 
+	test("shows a comment draft again after visiting another document", async ({ page, api }) => {
+		const first = await new_todo(api);
+		const second = await new_todo(api);
+		await open_form(page, "todo", first.name);
+		const box = page.locator(".timeline-comment-box");
+
+		await page.locator(".timeline-add-menu").click();
+		await choose_menu_item(page, "Comment");
+		await box.locator(".ql-editor").fill("A draft to keep");
+
+		const go_to = (name) =>
+			page.evaluate((name) => frappe.set_route("Form", "ToDo", name), name);
+		await go_to(second.name);
+		await expect(page).toHaveURL(new RegExp(encodeURIComponent(second.name)));
+		await expect(box).toBeHidden();
+
+		await go_to(first.name);
+		await expect(box).toBeVisible();
+		await expect(box.locator(".ql-editor")).toHaveText("A draft to keep");
+		await expect(page.locator(".timeline-comment-send")).toBeEnabled();
+	});
+
 	test("edits one comment at a time", async ({ page, api }) => {
 		const todo = await new_todo(api);
 		const first = await add_comment(api, todo, "First comment");

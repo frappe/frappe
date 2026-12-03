@@ -525,6 +525,11 @@ $timeline-comment-input-height: 32px;
 			outline: none;
 			box-shadow: var(--focus-default);
 		}
+
+		// until fit_file_list_chips has counted what is hidden
+		&:empty {
+			display: none;
+		}
 	}
 
 	.timeline-file {
