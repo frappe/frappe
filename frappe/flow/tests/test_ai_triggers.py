@@ -399,7 +399,10 @@ class TestFire(IntegrationTestCase):
 		frappe.db.set_value(
 			"Flow Trigger",
 			self.trigger.name,
-			{"condition": "doc.setdefault('extra', 'added') and True", "prompt_template": "[{{ doc.extra }}]"},
+			{
+				"condition": "doc.setdefault('extra', 'added') and True",
+				"prompt_template": "[{{ doc.extra }}]",
+			},
 		)
 		run = frappe.get_doc(
 			"Flow Run", fire(self.trigger.name, target_doctype="ToDo", target_name=todo.name)

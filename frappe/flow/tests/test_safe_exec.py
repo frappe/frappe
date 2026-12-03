@@ -82,7 +82,9 @@ class TestFlowSafeExec(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("ToDo", result["created"][0]))
 
 	def test_format_value_and_get_fullname_read_no_other_record(self):
-		frappe.db.set_value("User", "Administrator", {"api_key": "flow-sandbox-key", "mobile_no": "9811112222"})
+		frappe.db.set_value(
+			"User", "Administrator", {"api_key": "flow-sandbox-key", "mobile_no": "9811112222"}
+		)
 		user = self._desk_user()
 		frappe.set_user(user)
 		code = (
@@ -90,6 +92,11 @@ class TestFlowSafeExec(IntegrationTestCase):
 			"_dict(doctype='x', name='y', u='Administrator'))"
 		)
 		self.assertNotIn("flow-sandbox-key", self._run(code))
+		code = (
+			"result = frappe.format_value(1, {'fieldtype': 'Currency', 'options': 'currency'}, "
+			"_dict(currency='XTS'))"
+		)
+		self.assertIn("XTS", self._run(code))
 		self.assertNotEqual(
 			self._run("result = frappe.get_fullname(('mobile_no', 'like', '98%'))"), "Administrator"
 		)

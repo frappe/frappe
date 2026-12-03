@@ -236,6 +236,9 @@ def _permissioned_count(doctype, filters=None) -> int:
 
 def _format_value(value, df=None, doc=None, currency=None, translated=False, format=None):
 	# with a real doc, a Currency field's options can name any record's field to read as the symbol
+	options = frappe.utils.cstr(df.get("options")) if df and not isinstance(df, str) else ""
+	if not currency and doc and options and ":" not in options:
+		currency = doc.get(options)
 	return frappe.format_value(
 		value, df, doc=frappe._dict(), currency=currency, translated=translated, format=format
 	)
