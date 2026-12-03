@@ -61,7 +61,6 @@
 						class="mt-5 self-end"
 						type="submit"
 						variant="solid"
-						size="md"
 						:label="__('Sign in')"
 						:loading="saving"
 					/>

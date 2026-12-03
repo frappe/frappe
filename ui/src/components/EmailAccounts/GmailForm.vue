@@ -75,7 +75,7 @@
 			<template v-if="adminFirst">
 				<Button
 					variant="solid"
-					size="md"
+					:size="guided ? 'sm' : 'md'"
 					:label="__('Sign in with Google')"
 					icon-right="lucide-arrow-up-right"
 					:loading="connecting"
@@ -88,14 +88,14 @@
 			<template v-else-if="kind === 'company' && !unavailable">
 				<Button
 					variant="solid"
-					size="md"
+					:size="guided ? 'sm' : 'md'"
 					:label="__('Continue')"
 					icon-right="lucide-arrow-up-right"
 					:loading="connecting"
 					@click="submit"
 				/>
 				<Button
-					size="md"
+					:size="guided ? 'sm' : 'md'"
 					:label="__('Set up manually')"
 					:disabled="connecting"
 					@click="emit('manual', email)"
@@ -104,7 +104,7 @@
 			<template v-else-if="kind === 'company'">
 				<Button
 					variant="solid"
-					size="md"
+					:size="guided ? 'sm' : 'md'"
 					:label="__('Set up manually')"
 					@click="emit('manual', email)"
 				/>
@@ -112,7 +112,7 @@
 			<template v-else>
 				<Button
 					variant="solid"
-					size="md"
+					:size="guided ? 'sm' : 'md'"
 					:label="__('Continue')"
 					:disabled="!kindOf(email.trim())"
 					@click="submit"
