@@ -334,6 +334,17 @@ class TestWebhook(IntegrationTestCase):
 		self.assertRaises(frappe.ValidationError, webhook.insert)
 		self.assertFalse(os.path.exists(path))
 
+	def test_condition_cannot_use_utils_that_write(self):
+		note = frappe.get_doc(doctype="Note", title=f"webhook-{frappe.generate_hash()}").insert()
+		webhook = frappe.new_doc("Webhook", webhook_doctype="Note")
+
+		webhook.condition = "utils.cint(doc.public) == 0"
+		self.assertEqual(webhook.preview_meets_condition(note.name), "Yes")
+
+		webhook.condition = "utils.map_trackers({'utm_source': doc.title}, create=True)"
+		self.assertNotEqual(webhook.preview_meets_condition(note.name), "Yes")
+		self.assertFalse(frappe.db.exists("UTM Source", note.title))
+
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def test_webhook_with_array_body(self):
 		"""Check if array request body are supported."""

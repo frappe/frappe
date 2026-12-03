@@ -387,6 +387,8 @@ class TestFire(IntegrationTestCase):
 		fields = _Fields(name="x", items=[frappe._dict(qty=2), frappe._dict(qty=3)])
 		self.assertEqual(fields.items[1].qty, 3)  # a field, not dict.items
 		self.assertTrue(_eval_condition("len(doc.items) == 2 and doc.items[0].qty == 2", fields))
+		self.assertFalse(_eval_condition("utils.map_trackers({'utm_source': doc.name}, create=True)", fields))
+		self.assertFalse(frappe.db.exists("UTM Source", "x"))
 
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "template test"}).insert()
 		for template in ("{{ frappe.db.get_value('User', 'Administrator', 'name') }}", "{{ doc.save() }}"):
