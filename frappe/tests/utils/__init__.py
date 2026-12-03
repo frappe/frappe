@@ -120,6 +120,26 @@ def drop_test_doctypes(*doctypes: str) -> None:
 	frappe.db.commit()
 
 
+def drop_new_doctypes_on_cleanup(test_case) -> None:
+	"""Drop the DocTypes, tables and sequences created from now on when `test_case` ends.
+
+	Creating a DocType runs DDL, which commits on MariaDB, so the rollback after a test does not
+	remove it.
+	"""
+	doctypes = set(frappe.get_all("DocType", pluck="name"))
+	tables = set(frappe.db.get_tables(cached=False))
+	test_case.addCleanup(_drop_new_doctypes, doctypes, tables)
+
+
+def _drop_new_doctypes(doctypes_before, tables_before):
+	frappe.db.rollback()
+	new_doctypes = set(frappe.get_all("DocType", pluck="name")) - doctypes_before
+	new_tables = set(frappe.db.get_tables(cached=False)) - tables_before
+	drop_test_doctypes(*new_doctypes, *(table[3:] for table in new_tables if table.startswith("tab")))
+	for sequence in (table for table in new_tables if not table.startswith("tab")):
+		frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{sequence}`")
+
+
 @contextmanager
 def _as_administrator():
 	# some on_trash hooks check the session user even when permissions are ignored
