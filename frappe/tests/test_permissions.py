@@ -26,7 +26,12 @@ from frappe.permissions import (
 )
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import make_test_records_for_doctype
+from frappe.tests.utils import (
+	delete_committed_docs,
+	drop_new_doctypes_on_cleanup,
+	drop_test_doctypes,
+	make_test_records_for_doctype,
+)
 from frappe.utils import get_user_by_email
 from frappe.utils.data import now_datetime
 from frappe.utils.user import UserPermissions
@@ -44,20 +49,13 @@ class TestPermissions(IntegrationTestCase):
 		cls.test2_user = get_user_by_email("test2@example.com")
 		cls.test3_user = get_user_by_email("test3@example.com")
 
-		user = frappe.get_doc("User", cls.test1_user)
-		user.add_roles("Website Manager")
-		user.add_roles("System Manager")
-
-		user = frappe.get_doc("User", cls.test2_user)
-		user.add_roles("Blogger")
-
-		user = frappe.get_doc("User", cls.test3_user)
-		user.add_roles("Sales User")
-
-		user = frappe.get_doc("User", get_user_by_email("testperm@example.com"))
-		user.add_roles("Website Manager")
-
 	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
+		frappe.get_doc("User", self.test1_user).add_roles("Website Manager", "System Manager")
+		frappe.get_doc("User", self.test2_user).add_roles("Blogger")
+		frappe.get_doc("User", self.test3_user).add_roles("Sales User")
+		frappe.get_doc("User", get_user_by_email("testperm@example.com")).add_roles("Website Manager")
+
 		frappe.clear_cache(doctype="Test Blog Post")
 
 		reset("Test Blogger")
@@ -133,31 +131,25 @@ class TestPermissions(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			return perms
 
-		try:
-			frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
-
-			for name, if_owner in ((owner_only_dt, 1), (shared_dt, 0)):
-				new_doctype(
-					name,
-					fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
-					permissions=[{"role": role_name, "read": 1, "export": 1, "if_owner": if_owner}],
-				).insert()
-
-			user = frappe.get_doc(
-				doctype="User", email=user_email, first_name="Export Boot", send_welcome_email=0
+		frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
+		# inserting the DocTypes commits the role and them
+		self.addCleanup(delete_committed_docs, "Role", role_name)
+		self.addCleanup(drop_test_doctypes, owner_only_dt, shared_dt)
+		for name, if_owner in ((owner_only_dt, 1), (shared_dt, 0)):
+			new_doctype(
+				name,
+				fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
+				permissions=[{"role": role_name, "read": 1, "export": 1, "if_owner": if_owner}],
 			).insert()
-			user.add_roles(role_name)
 
-			perms = boot_perms(user.name)
-			self.assertIn(owner_only_dt, perms.can_export)
-			self.assertIn(shared_dt, perms.can_export)
-		finally:
-			frappe.set_user("Administrator")
-			delete_user()
-			frappe.delete_doc("Role", role_name, ignore_missing=True, force=True)
-			for name in (owner_only_dt, shared_dt):
-				frappe.delete_doc("DocType", name, ignore_missing=True, force=True)
-			frappe.db.commit()
+		user = frappe.get_doc(
+			doctype="User", email=user_email, first_name="Export Boot", send_welcome_email=0
+		).insert()
+		user.add_roles(role_name)
+
+		perms = boot_perms(user.name)
+		self.assertIn(owner_only_dt, perms.can_export)
+		self.assertIn(shared_dt, perms.can_export)
 
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
@@ -902,6 +894,7 @@ class TestPermissions(IntegrationTestCase):
 		"""custom docperms should completely override standard ones"""
 		standard_role = "Desk User"
 		custom_role = frappe.new_doc("Role", role_name=frappe.generate_hash()).insert().name
+		self.addCleanup(delete_committed_docs, "Role", custom_role)
 		with self.set_user("Administrator"):
 			doctype = new_doctype(permissions=[{"role": standard_role, "read": 1}]).insert().name
 
