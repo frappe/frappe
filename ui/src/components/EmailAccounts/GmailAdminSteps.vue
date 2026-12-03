@@ -29,19 +29,19 @@
 					<span class="text-p-base-medium text-ink-gray-8">{{ step.title }}</span>
 					<p class="text-p-sm text-ink-gray-6">{{ step.description }}</p>
 					<Button
-						v-if="i === 0"
+						v-if="step.link"
 						class="mt-1 self-start"
 						variant="outline"
-						:href="ADMIN_CONSOLE"
+						:href="step.link"
 						icon-right="lucide-arrow-up-right"
 						:label="__('Open Google Admin console')"
 					/>
 					<div
-						v-if="i === 1 && clientId"
+						v-if="step.clientId"
 						class="mt-1 flex items-center gap-1 rounded-4 bg-surface-gray-2 py-1 pl-2 pr-1"
 					>
 						<code class="min-w-0 flex-1 truncate text-sm text-ink-gray-8">
-							{{ clientId }}
+							{{ step.clientId }}
 						</code>
 						<Button
 							variant="ghost"
@@ -49,7 +49,7 @@
 							icon="lucide-copy"
 							:tooltip="__('Copy client ID')"
 							:aria-label="__('Copy client ID')"
-							@click="copyText(clientId, __('Client ID copied'))"
+							@click="copyText(step.clientId, __('Client ID copied'))"
 						/>
 					</div>
 				</div>
@@ -70,7 +70,7 @@
 import { Button } from "frappe-ui";
 import { computed } from "vue";
 import { translate as __ } from "../../utils/translate";
-import { ADMIN_CONSOLE, adminRequest, adminSteps, copyText } from "./google";
+import { adminRequest, adminSteps, copyText } from "./google";
 
 const props = defineProps<{
 	/** For a Google Workspace admin to allow; none when Frappe Cloud didn't send it. */

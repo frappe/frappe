@@ -74,7 +74,7 @@ import AccountEdit from "./AccountEdit.vue";
 import AccountList from "./AccountList.vue";
 import { errorText, isConnectedResult, serviceOf } from "./services";
 import SignInResult from "./SignInResult.vue";
-import type { EmailAccount } from "./types";
+import type { EmailAccount, EmailAccountDoc } from "./types";
 import { useEmailAccounts } from "./useEmailAccounts";
 
 const props = defineProps<{
@@ -87,7 +87,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
 	/** A mailbox was added, with a password or API key or by one-click sign-in. */
-	created: [service: string, account?: EmailAccount];
+	created: [service: string, account: EmailAccountDoc];
 }>();
 /**
  * Whether an add or edit form has unsaved changes; the host reads it to guard its own
@@ -102,7 +102,7 @@ const mailbox = controller.signIn?.mailbox ?? null;
 const provider = controller.signIn?.provider ?? null;
 
 const view = ref<"list" | "add">(props.guided ? "add" : "list");
-const added = shallowRef<EmailAccount>();
+const added = shallowRef<EmailAccountDoc>();
 const add = ref<InstanceType<typeof AccountAdd>>();
 /** Guided mode's screen, for the host's Back and step actions. */
 const screen = computed(() => (added.value ? "connected" : add.value?.screen ?? "providers"));
@@ -140,10 +140,7 @@ function backToList(focus: string) {
 	editing.value = undefined;
 }
 
-function onCreated(service: string, email: string) {
-	const account = controller.accounts.find(
-		(a) => a.email_id.toLowerCase() === email.trim().toLowerCase()
-	);
+function onCreated(service: string, account: EmailAccountDoc) {
 	if (props.guided) added.value = account;
 	else backToList("");
 	emit("created", service, account);

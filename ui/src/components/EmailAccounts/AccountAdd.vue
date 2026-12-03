@@ -52,7 +52,7 @@
 							v-model:form="form"
 							:service="selected"
 							:guided="guided"
-							:fixed-email="emailFromGmail"
+							:fixed-email="guided && emailFromGmail"
 							:error="invalid"
 						/>
 					</fieldset>
@@ -69,6 +69,7 @@
 			</template>
 			<GmailForm
 				v-else-if="guided && gmailOpen"
+				:key="gmailVisits"
 				class="mt-6"
 				:controller="controller"
 				:client-id="oneClick.data?.GMail?.client_id"
@@ -149,7 +150,12 @@ import Banner from "./Banner.vue";
 import GmailConnect from "./GmailConnect.vue";
 import GmailForm from "./GmailForm.vue";
 import { emptyForm, errorText, services, validate, wrongPasswordError } from "./services";
-import type { EmailAccountsController, EmailService, FieldError } from "./types";
+import type {
+	EmailAccountDoc,
+	EmailAccountsController,
+	EmailService,
+	FieldError,
+} from "./types";
 import { useOneClick } from "./useEmailAccounts";
 
 const props = defineProps<{
@@ -162,7 +168,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
 	back: [];
-	created: [service: string, email: string];
+	created: [service: string, account: EmailAccountDoc];
 	dirty: [dirty: boolean];
 }>();
 
@@ -186,6 +192,8 @@ const emailFromGmail = ref(false);
 const saving = ref(false);
 const gmailStart = shallowRef(props.gmail);
 const gmailOpen = ref(Boolean(props.gmail));
+/** Remounts the Gmail screen when the host opens it again, so it starts from the new address. */
+const gmailVisits = ref(0);
 watch(
 	() => props.gmail,
 	(start) => {
@@ -193,6 +201,7 @@ watch(
 		selected.value = null;
 		gmailStart.value = start;
 		gmailOpen.value = true;
+		gmailVisits.value++;
 	}
 );
 
@@ -283,15 +292,14 @@ defineExpose({ screen, back });
 
 async function create() {
 	const service = selected.value!;
-	const values = form.value;
-	invalid.value = validate(service, values);
+	invalid.value = validate(service, form.value);
 	if (invalid.value) return;
 	const focused = document.activeElement as HTMLElement | null;
 	saving.value = true;
 	try {
-		await props.controller.create(service, values);
+		const account = await props.controller.create(service, form.value);
 		toast.success(__("Email account created"));
-		emit("created", service.service, values.email_id);
+		emit("created", service.service, account);
 	} catch (e) {
 		invalid.value = wrongPasswordError(e, service);
 		if (!invalid.value) toast.error(errorText(e) || __("Couldn't create the email account"));

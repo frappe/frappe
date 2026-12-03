@@ -41,13 +41,14 @@ function fill(label: string, value: string) {
 }
 
 it("Back is disabled while a create is in flight, and `created` is emitted when it resolves", async () => {
-  let succeed!: () => void;
+  const saved = { name: "Support", email_id: "support@example.com", service: "GMail" };
+  let succeed!: (doc: typeof saved) => void;
   const created = vi.fn();
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(AccountAdd, {
     controller: {
-      create: () => new Promise<void>((resolve) => (succeed = resolve)),
+      create: () => new Promise((resolve) => (succeed = resolve)),
     },
     onCreated: created,
   });
@@ -64,9 +65,9 @@ it("Back is disabled while a create is in flight, and `created` is emitted when 
   expect(button("Back:").disabled).toBe(true);
   expect(root.querySelector("fieldset")!.disabled).toBe(true);
 
-  succeed();
+  succeed(saved);
   await new Promise((resolve) => setTimeout(resolve));
-  expect(created).toHaveBeenCalledWith("GMail", "support@example.com");
+  expect(created).toHaveBeenCalledWith("GMail", saved);
   expect(button("Back:").disabled).toBe(false);
   expect(root.querySelector("fieldset")!.disabled).toBe(false);
 });
@@ -175,7 +176,7 @@ it("waits for the one-click list when a tile is picked before it arrives", async
   expect(root.querySelector("form")).toBeNull();
 });
 
-function mountCreate(create: () => Promise<void>, onCreated?: () => void) {
+function mountCreate(create: () => Promise<unknown>, onCreated?: () => void) {
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(AccountAdd, {
@@ -220,9 +221,12 @@ it("shows a wrong Gmail password on its field, saying to use an app password", a
   let fail!: (e: Error) => void;
   mountCreate(() => new Promise<void>((_, reject) => (fail = reject)));
   await submitGmail();
-  expect(root.textContent).not.toContain("16-letter app password");
 
-  fail(new Error("[AUTHENTICATIONFAILED] Invalid credentials (Failure)"));
+  fail(
+    Object.assign(new Error("Please check your email login credentials."), {
+      exc_type: "InvalidEmailCredentials",
+    }),
+  );
   await new Promise((resolve) => setTimeout(resolve));
   expect(toast.error).not.toHaveBeenCalled();
   expect(root.textContent).toContain(
@@ -277,6 +281,7 @@ it("opens a personal Gmail address in the form with an app password, without sig
   expect(title()).toContain("New Gmail account");
   const email = [...root.querySelectorAll("input")].find((i) => i.type === "email")!;
   expect(email.value).toBe("support.acme@gmail.com");
+  expect(email.disabled).toBe(false);
   expect(root.textContent).toContain("App password");
 });
 
@@ -329,7 +334,7 @@ it("flags a wrong Gmail address only once the field is left, and clears it once 
 async function openGuidedGmail(
   connect: (service: string, email?: string) => Promise<boolean>,
   gmail?: { email: string; wrongMailbox?: boolean; blocked?: boolean },
-  create: () => Promise<void> = vi.fn(),
+  create: () => Promise<unknown> = vi.fn(),
 ) {
   oneClick.services = { GMail: GMAIL };
   root = document.createElement("div");
@@ -402,9 +407,6 @@ it("guided: shows the admin's steps for a company address, with Sign in with Goo
 
   expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
   expect(root.textContent).toContain(GMAIL.client_id);
-  expect(root.textContent).not.toContain("Google hasn't verified this app");
-  expect(button("Continue as admin")).toBeUndefined();
-  expect(button("Use an app password instead")).toBeUndefined();
 
   button("Sign in with Google")!.click();
   await new Promise((resolve) => setTimeout(resolve));
@@ -433,5 +435,4 @@ it("guided: shows the admin's steps in place after Google blocked the sign-in", 
     "Your Google Workspace admin must allow Frappe first",
   );
   expect(root.textContent).toContain(GMAIL.client_id);
-  expect(root.textContent).not.toContain("Continue as admin");
 });

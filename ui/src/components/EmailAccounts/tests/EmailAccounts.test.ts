@@ -44,6 +44,8 @@ beforeEach(() => {
           enable_outgoing: 1,
         },
       ];
+    if (method === "frappe.client.insert")
+      return { name: args.doc.email_account_name, ...args.doc };
     if (method === "frappe.client.set_value")
       return { name: args.name, ...args.fieldname };
     if (method === CONNECT) return "https://login.example.com/authorize";
@@ -417,3 +419,22 @@ it("guided: shows a failed sign-in above the tiles", async () => {
   expect(button("Gmail")).toBeDefined();
 });
 
+it("guided: opening the admin's steps from a blocked sign-in replaces the address on an open Gmail screen", async () => {
+  oneClick = { GMail: { label: "Gmail", client_id: "gid" } };
+  window.history.replaceState(
+    null,
+    "",
+    "/setup?email_oauth=admin_approval&email_oauth_mailbox=support%40fabkart.example.com&email_oauth_provider=google",
+  );
+  await mount({ guided: true });
+  button("Gmail").click();
+  await settle();
+  fill("Email address", "someone@else.example.com");
+
+  button("Show what your admin needs").click();
+  await settle();
+  expect(root.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(
+    "support@fabkart.example.com",
+  );
+  expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
+});
