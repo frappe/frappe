@@ -41,7 +41,6 @@ BREAK_FIELDNAME_PREFIX = "web_form_break_"
 SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
 DECIMAL_PATTERN = r"-?\d+(\.\d+)?"
 NUMBER_DEFAULT_PATTERNS = {
-	"Check": r"[01]",
 	"Int": r"-?\d+",
 	"Float": DECIMAL_PATTERN,
 	"Currency": DECIMAL_PATTERN,
@@ -121,12 +120,18 @@ class WebForm(WebsiteGenerator):
 			self.created_new_doctype = before.created_new_doctype
 		elif not frappe.flags.in_import:
 			self.created_new_doctype = 0
-		self.validate_created_doctype_unchanged()
+		self.created_doctype_deleted(refresh=True)
+		if self.created_new_doctype and before and self.has_value_changed("doc_type"):
+			frappe.throw(
+				_("This Web Form created DocType {0}, so its DocType cannot be changed.").format(
+					frappe.bold(before.doc_type)
+				),
+				title=_("DocType Cannot Be Changed"),
+			)
 		self.validate_fields_unchanged_while_doctype_deleted()
 
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
-			self.validate_saved_fieldnames_unchanged()
 			self.validate_number_defaults()
 
 		if not self.doc_type and (before := self.get_doc_before_save()) and before.doc_type:
@@ -173,15 +178,17 @@ class WebForm(WebsiteGenerator):
 
 	def onload(self):
 		super().onload()
-		self.set_onload("created_doctype_deleted", self.created_doctype_deleted())
+		self.set_onload("created_doctype_deleted", self.created_doctype_deleted(refresh=True))
 
-	def created_doctype_deleted(self):
-		return bool(
-			self.created_new_doctype and self.doc_type and not frappe.db.exists("DocType", self.doc_type)
-		)
+	def created_doctype_deleted(self, refresh=False):
+		if not (self.created_new_doctype and self.doc_type):
+			return False
+		if refresh or self.flags.created_doctype_deleted is None:
+			self.flags.created_doctype_deleted = not frappe.db.exists("DocType", self.doc_type)
+		return self.flags.created_doctype_deleted
 
 	def get_invalid_links(self, is_submittable=False, link_value_cache=None):
-		deleted_doctype = self.created_doctype_deleted() and self.doc_type
+		deleted_doctype = self.created_doctype_deleted(refresh=True) and self.doc_type
 		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, link_value_cache)
 		if deleted_doctype:
 			# doc_type is locked and Recreate needs it, so it must not block the other settings
@@ -210,7 +217,7 @@ class WebForm(WebsiteGenerator):
 		"""Deleting a DocType keeps its table, so the old records come back."""
 		self.check_permission("write")
 		frappe.has_permission("DocType", "create", throw=True)
-		if self.created_doctype_deleted():
+		if self.created_doctype_deleted(refresh=True):
 			self.create_new_doctype(keep_web_form=True)
 
 	def validate_standard_module(self):
@@ -288,18 +295,23 @@ class WebForm(WebsiteGenerator):
 		if self.created_new_doctype and not self.created_doctype_deleted():
 			existing = {df.fieldname: df.fieldtype for df in frappe.get_meta(self.doc_type).fields}
 		before = self.get_doc_before_save()
-		saved = {(d.name, d.fieldname) for d in before.web_form_fields} if before else set()
+		saved = {d.name: d.fieldname for d in before.web_form_fields if d.fieldname} if before else {}
 		unnamed, named = [], set()
 		for d in self.web_form_fields:
 			if d.fieldtype in LAYOUT_FIELDTYPES:
 				continue
 			d.label = d.label or d.fieldtype
+			if d.name in saved and d.fieldname != saved[d.name]:
+				frappe.throw(
+					_(
+						"Fieldname {0} of field {1} cannot be changed. A new field gets a new fieldname, and this one stays on the DocType with its data."
+					).format(frappe.bold(saved[d.name]), frappe.bold(escape_html(d.label))),
+					title=_("Fieldname Cannot Be Changed"),
+				)
 			valid = d.fieldname and (d.fieldname in existing or d.fieldname == scrub_fieldname(d.fieldname))
 			# like Get Fields, a new row may reuse a DocType field only with its type
 			takes_over = (
-				d.fieldname in existing
-				and existing[d.fieldname] != d.fieldtype
-				and (d.name, d.fieldname) not in saved
+				d.fieldname in existing and existing[d.fieldname] != d.fieldtype and d.name not in saved
 			)
 			if valid and not takes_over and d.fieldname not in taken:
 				taken.add(d.fieldname)
@@ -336,34 +348,6 @@ class WebForm(WebsiteGenerator):
 				),
 				title=_("Fields Already on the DocType"),
 			)
-
-	def validate_created_doctype_unchanged(self):
-		if not self.created_new_doctype or self.is_new() or not self.has_value_changed("doc_type"):
-			return
-
-		frappe.throw(
-			_("This Web Form created DocType {0}, so its DocType cannot be changed.").format(
-				frappe.bold(self.get_doc_before_save().doc_type)
-			),
-			title=_("DocType Cannot Be Changed"),
-		)
-
-	def validate_saved_fieldnames_unchanged(self):
-		before = self.get_doc_before_save()
-		if not before:
-			return
-
-		saved = {d.name: d.fieldname for d in before.web_form_fields if d.fieldname}
-		for d in self.web_form_fields:
-			if d.fieldtype in LAYOUT_FIELDTYPES:
-				continue
-			if d.name in saved and d.fieldname != saved[d.name]:
-				frappe.throw(
-					_(
-						"Fieldname {0} of field {1} cannot be changed. A new field gets a new fieldname, and this one stays on the DocType with its data."
-					).format(frappe.bold(saved[d.name]), frappe.bold(escape_html(d.label or d.fieldname))),
-					title=_("Fieldname Cannot Be Changed"),
-				)
 
 	def validate_number_defaults(self):
 		for d in self.web_form_fields:
@@ -534,23 +518,25 @@ class WebForm(WebsiteGenerator):
 
 	def validate_fieldtype_changes(self):
 		"""The DocType saves its fields before it alters the column, so this must run before the sync."""
-		if not frappe.db.exists(self.doc_type, {}):
+		meta = frappe.get_meta(self.doc_type)
+		_saved, rows, changes = self.get_docfield_changes()
+		retyped = {
+			fieldname: (df, changed["fieldtype"])
+			for fieldname, changed in changes.items()
+			if (df := meta.get_field(fieldname))
+			and changed.get("fieldtype") not in (None, df.fieldtype, *DOCTYPE_BREAK_FIELDTYPES)
+		}
+		restores = any(not meta.get_field(fieldname) for fieldname in rows)
+		if not (retyped or restores) or not frappe.db.exists(self.doc_type, {}):
 			return
 
-		meta = frappe.get_meta(self.doc_type)
-		customize_form = frappe.get_doc({"doctype": "Customize Form", "doc_type": self.doc_type})
-		_saved, rows, changes = self.get_docfield_changes()
-		for fieldname, changed in changes.items():
-			df = meta.get_field(fieldname)
-			new_type = changed.get("fieldtype")
-			if not df or new_type in (None, df.fieldtype, *DOCTYPE_BREAK_FIELDTYPES):
-				continue
+		for fieldname, (df, new_type) in retyped.items():
 			label = rows[fieldname]["label"] or fieldname
-
 			if CustomizeForm.allow_fieldtype_change(df.fieldtype, new_type):
 				old_length = cint((frappe.db.type_map.get(df.fieldtype) or ("", ""))[1])
 				new_length = cint((frappe.db.type_map.get(new_type) or ("", ""))[1])
 				if new_length and (not old_length or old_length > new_length):
+					customize_form = frappe.get_doc({"doctype": "Customize Form", "doc_type": self.doc_type})
 					new_df = frappe._dict(df.as_dict(), fieldtype=new_type, label=label)
 					customize_form.validate_fieldtype_length(new_df)
 				continue
