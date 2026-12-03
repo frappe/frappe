@@ -16,11 +16,15 @@ from frappe.utils import cstr, encode
 Auth = Table("__Auth")
 MAX_PASSWORD_SIZE = 512
 
+PBKDF2_ROUNDS = 600_000
+
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
+	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
+	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
 )
 
 

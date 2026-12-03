@@ -147,6 +147,14 @@ class TestPdf(IntegrationTestCase):
 		reader = PdfReader(io.BytesIO(pdf))
 		self.assertTrue(reader.is_encrypted)
 		self.assertTrue(reader.decrypt(password))
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
+		self.assertEqual(reader.trailer["/Encrypt"]["/R"], 6)
+
+	def test_encrypt_pdf_uses_aes_256(self):
+		pdf = pdfgen.encrypt_pdf(pdfgen.get_pdf(self.html), "qwe")
+		reader = PdfReader(io.BytesIO(pdf))
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
+		self.assertTrue(reader.decrypt("qwe"))
 
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter

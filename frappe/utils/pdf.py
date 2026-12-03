@@ -129,11 +129,14 @@ def get_pdf(
 	return pdf
 
 
+PDF_ENCRYPTION_ALGORITHM = "AES-256"
+
+
 def encrypt_pdf(content: bytes, password: str) -> bytes:
 	from pypdf import PdfReader, PdfWriter
 
 	writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
-	writer.encrypt(password)
+	writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
