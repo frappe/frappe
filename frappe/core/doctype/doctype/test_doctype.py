@@ -31,7 +31,7 @@ from frappe.model.meta import Meta
 from frappe.model.sync import remove_orphan_doctypes
 from frappe.modules.import_file import import_doc
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import drop_test_doctypes
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_table_name, get_user_by_email
 from frappe.utils.safe_exec import safe_exec
@@ -39,18 +39,7 @@ from frappe.utils.safe_exec import safe_exec
 
 class TestDocType(IntegrationTestCase):
 	def setUp(self):
-		# creating a DocType runs DDL, which commits; drop whatever a test leaves behind
-		self.doctypes_before = set(frappe.get_all("DocType", pluck="name"))
-		self.tables_before = set(frappe.db.get_tables(cached=False))
-		self.addCleanup(self.drop_new_doctypes)
-
-	def drop_new_doctypes(self):
-		frappe.db.rollback()
-		new_doctypes = set(frappe.get_all("DocType", pluck="name")) - self.doctypes_before
-		new_tables = set(frappe.db.get_tables(cached=False)) - self.tables_before
-		drop_test_doctypes(*new_doctypes, *(table[3:] for table in new_tables if table.startswith("tab")))
-		for sequence in (table for table in new_tables if not table.startswith("tab")):
-			frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{sequence}`")
+		drop_new_doctypes_on_cleanup(self)
 
 	def tearDown(self):
 		frappe.db.rollback()
