@@ -1002,6 +1002,40 @@ class TestInboundMail(IntegrationTestCase):
 		communication = inbound_mail.process()
 		self.assertTrue(communication._attachments)
 
+	def test_inbound_mail_with_invalid_sender(self):
+		"""A sender that is not a valid email address must not fail the entire pull.
+
+		The mail is still imported (with an empty sender), so that the next pull
+		recognises it instead of retrying and failing forever.
+		"""
+		mail_content = self.get_test_mail(fname="incoming-1.raw").replace(
+			"From: Rushabh Mehta <test_sender@example.com>",
+			"Message-ID: <invalid-sender@example.com>\nFrom: administrateur",
+		)
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+
+		communication = InboundMail(mail_content, email_account, 12345, 1).process()
+
+		self.assertFalse(communication.sender)
+		self.assertEqual(communication.sender_full_name, "administrateur")
+		self.assertTrue(frappe.db.exists("Communication", communication.name))
+
+		# the same mail must be recognised on the next pull instead of failing again
+		reprocessed = InboundMail(mail_content, email_account, 12345, 1).process()
+		self.assertEqual(communication.name, reprocessed.name)
+
+	def test_invalid_reply_to_falls_back_to_from(self):
+		"""An invalid Reply-To must not hide a valid From address."""
+		mail_content = self.get_test_mail(fname="incoming-1.raw").replace(
+			"From: Rushabh Mehta <test_sender@example.com>",
+			"From: Rushabh Mehta <test_sender@example.com>\nReply-To: administrateur",
+		)
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+
+		communication = InboundMail(mail_content, email_account, 12345, 1).process()
+
+		self.assertEqual(communication.sender, "test_sender@example.com")
+
 
 def cleanup(sender=None):
 	filters = {}
