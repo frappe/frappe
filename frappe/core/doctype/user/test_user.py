@@ -67,10 +67,12 @@ class TestUser(IntegrationTestCase):
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
 
 	def tearDown(self):
-		# disable password strength test
+		# some tests commit these settings, so reset them in a transaction of their own
+		frappe.db.rollback()
 		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
 		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
 		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
+		frappe.db.commit()
 		frappe.set_user("Administrator")
 
 	def test_role_listing_requires_role_read(self):
@@ -1462,7 +1464,10 @@ def test_user(
 		yield user
 		commit and frappe.db.commit()
 	finally:
+		contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
 		user.delete(force=True, ignore_permissions=True)
+		for contact in contacts:
+			frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
 		commit and frappe.db.commit()
 
 
