@@ -133,7 +133,7 @@
 			</div>
 
 			<div
-				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 px-2 pb-2 text-sm text-ink-gray-5"
+				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 ps-2 pb-2 text-sm text-ink-gray-5"
 				aria-hidden="true"
 			>
 				<span class="min-w-0 flex-1 truncate">{{ __("Mailbox") }}</span>
