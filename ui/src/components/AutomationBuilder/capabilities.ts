@@ -17,6 +17,14 @@ const pending = new Set();
  */
 const OFFERED_PARAMS = { RunScript: ["server_script"] };
 
+const PTYPE_FILTERS = { read: { ptype: "read" }, create: { ptype: "create" } };
+
+/** A DocType picker searches with the host's link query when given one; it filters by `ptype`. */
+export function doctypeSearch(query, ptype, filters = {}) {
+  if (!query) return { query: "", filters };
+  return { query, filters: PTYPE_FILTERS[ptype] };
+}
+
 export function capabilitiesFor(doctype) {
   return doctype ? cache[doctype] || null : null;
 }
