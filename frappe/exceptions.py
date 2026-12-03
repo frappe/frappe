@@ -289,6 +289,10 @@ class PrintFormatError(ValidationError):
 	pass
 
 
+class DocumentAccessNotAllowedError(ValidationError):
+	"""An expression tried to call a method or read `flags` on a document."""
+
+
 class TooManyWritesError(Exception):
 	pass
 

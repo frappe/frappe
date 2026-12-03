@@ -984,7 +984,9 @@ def _get_document_field(doc, fieldname, *args, **kwargs):
 
 def _validate_document_attribute(name, value):
 	if name == "flags" or (callable(value) and name not in READ_ONLY_DOCUMENT_METHODS):
-		raise AttributeError(f'Expressions cannot use "{name}" of a document')
+		raise frappe.DocumentAccessNotAllowedError(
+			_("Expressions cannot use {0} of a document").format(frappe.bold(name))
+		)
 
 
 def _validate_attribute_read(object, name):

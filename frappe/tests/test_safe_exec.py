@@ -116,12 +116,16 @@ class TestSafeExec(IntegrationTestCase):
 			"doc.db_set('title', 'x')",
 			"doc.flags",
 			"doc.get('flags')",
-			"doc.get('_doc_before_save')",
 			"doc.seen_by[0].delete()",
 			"doc.get_doc_before_save().save()",
 		):
 			with self.subTest(expression):
-				self.assertRaises(AttributeError, frappe.safe_eval, expression, eval_locals=context)
+				self.assertRaises(
+					frappe.DocumentAccessNotAllowedError, frappe.safe_eval, expression, eval_locals=context
+				)
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "doc.get('_doc_before_save')", eval_locals=context
+		)
 
 	def test_safe_eval_reads_documents(self):
 		context = self.document_context()
