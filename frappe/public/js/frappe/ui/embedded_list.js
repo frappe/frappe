@@ -279,7 +279,8 @@ frappe.ui.EmbeddedList = class EmbeddedList {
 
 		if (col.type === "actions") {
 			return `<td class="text-center embedded-list-actions" data-col-idx="${col_idx}">${this.build_actions_html(
-				col
+				col,
+				row
 			)}</td>`;
 		}
 
@@ -332,7 +333,7 @@ frappe.ui.EmbeddedList = class EmbeddedList {
 		return `<td${td_class()}${col_attr}>${frappe.utils.escape_html(raw ?? "")}</td>`;
 	}
 
-	build_actions_html(col) {
+	build_actions_html(col, row) {
 		return (col.actions || [])
 			.map((action, action_idx) =>
 				// only danger actions take the red theme, others stay neutral gray
@@ -346,6 +347,10 @@ frappe.ui.EmbeddedList = class EmbeddedList {
 					attrs: { "data-action-idx": String(action_idx) },
 				})
 			)
+			.filter((html, action_idx) => {
+				const { condition } = col.actions[action_idx];
+				return !condition || condition(row);
+			})
 			.join("");
 	}
 

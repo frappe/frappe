@@ -5,6 +5,7 @@
 // (frappe.ui.PermissionDialog / frappe.perm_editor), so the Role form and the DocType
 // Settings permissions tab share one implementation.
 const { PERM_FLAGS, ALL_PERM_FLAGS, capitalize } = frappe.perm_editor;
+const NON_SCRIPT_REPORT_TYPES = ["Report Builder", "Custom Report"];
 
 frappe.ui.form.on("Role", {
 	refresh(frm) {
@@ -635,7 +636,7 @@ class RoleAccessTab extends RoleTab {
 		};
 	}
 
-	remove_action_column() {
+	remove_action_column(condition) {
 		return {
 			type: "actions",
 			actions: [
@@ -643,6 +644,7 @@ class RoleAccessTab extends RoleTab {
 					label: __("Remove"),
 					icon: "x",
 					danger: true,
+					condition,
 					confirm: __("Remove this role's access to {0}?"),
 					confirm_field: "name",
 					action: (row, refresh) => this.remove(row.name).then(refresh),
@@ -662,7 +664,9 @@ class RoleAccessTab extends RoleTab {
 					fieldtype: "Link",
 					options: this.access_doctype,
 					reqd: 1,
-					get_query: () => ({ filters: { name: ["not in", not_in(existing)] } }),
+					get_query: () => ({
+						filters: { name: ["not in", not_in(existing)], ...this.add_filters() },
+					}),
 				},
 			],
 			primary_action_label: __("Add"),
@@ -684,6 +688,10 @@ class RoleAccessTab extends RoleTab {
 		dialog.show();
 	}
 
+	add_filters() {
+		return {};
+	}
+
 	add_role(record_name) {
 		return this.save_roles_on_doc(this.access_doctype, record_name, (roles) => {
 			if (!roles.find((r) => r.role === this.role)) roles.push({ role: this.role });
@@ -703,7 +711,7 @@ class ReportsTab extends RoleAccessTab {
 		super(frm, "report_roles_html");
 		this.access_doctype = "Report";
 		this.label = "Report";
-		this.meta_fields = ["name", "module", "report_type", "ref_doctype"];
+		this.meta_fields = ["name", "module", "report_type", "ref_doctype", "is_standard"];
 	}
 
 	report_route(row) {
@@ -713,8 +721,24 @@ class ReportsTab extends RoleAccessTab {
 		return ["query-report", row.name];
 	}
 
-	can_edit() {
+	can_edit_standard() {
 		return frappe.session.user === "Administrator" && !!frappe.boot.developer_mode;
+	}
+
+	can_edit_scripts() {
+		return frappe.user.has_role("Script Manager");
+	}
+
+	can_edit_report(row) {
+		if (row.is_standard === "Yes") return this.can_edit_standard();
+		return this.can_edit_scripts() || NON_SCRIPT_REPORT_TYPES.includes(row.report_type);
+	}
+
+	add_filters() {
+		const filters = {};
+		if (!this.can_edit_standard()) filters.is_standard = "No";
+		if (!this.can_edit_scripts()) filters.report_type = ["in", NON_SCRIPT_REPORT_TYPES];
+		return filters;
 	}
 
 	list_config() {
@@ -733,7 +757,7 @@ class ReportsTab extends RoleAccessTab {
 					route: (row) => this.report_route(row),
 				},
 				{ label: __("Module"), fieldname: "module" },
-				can_edit && this.remove_action_column(),
+				can_edit && this.remove_action_column((row) => this.can_edit_report(row)),
 			].filter(Boolean),
 			get_data: () => this.get_data(),
 		};
