@@ -157,6 +157,7 @@ class TestWebhook(IntegrationTestCase):
 			wh.update(wh_fields)
 			wh.insert()
 			cls.sample_webhooks.append(wh)
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
@@ -202,7 +203,9 @@ class TestWebhook(IntegrationTestCase):
 		self.test_user.email = "user1@integration.webhooks.test.com"
 		self.test_user.first_name = "user1"
 		self.test_user.send_welcome_email = False
-		frappe.db.commit()
+		# deliver the user's after_insert webhook, which waits for a commit
+		with patch.object(frappe.db, "commit"):
+			frappe.db.after_commit.run()
 
 	def tearDown(self) -> None:
 		self.user.delete()
