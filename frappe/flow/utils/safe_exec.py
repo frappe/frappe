@@ -28,7 +28,7 @@ from frappe.utils.background_jobs import enqueue
 from frappe.utils.inplacevar import protected_inplacevar
 from frappe.utils.print_utils import _print_format_doc_or_none
 from frappe.utils.safe_exec import (
-	SAFE_DATA_UTILS,
+	PLAIN_DATA_UTILS,
 	SAFE_EXCEPTIONS,
 	SAFE_ORJSON,
 	SERVER_SCRIPT_FILE_PREFIX,
@@ -234,6 +234,21 @@ def _permissioned_count(doctype, filters=None) -> int:
 	return rows[0].get("total") if rows else 0
 
 
+def _format_value(value, df=None, doc=None, currency=None, translated=False, format=None):
+	# with a real doc, a Currency field's options can name any record's field to read as the symbol
+	return frappe.format_value(
+		value, df, doc=frappe._dict(), currency=currency, translated=translated, format=format
+	)
+
+
+def _get_fullname(user=None):
+	# a guest could otherwise learn whether an email has an account, and whose
+	if frappe.session.user == "Guest":
+		return user or "Guest"
+	# a non-string user would be read as filters on the User table
+	return frappe.utils.get_fullname(frappe.utils.cstr(user))
+
+
 _SKIP_BUILTINS = frozenset(
 	{
 		"execute",
@@ -352,10 +367,10 @@ def get_flow_safe_globals(*, tool_context: ToolContext | None = None) -> Namespa
 			errprint=frappe.errprint,
 			bold=frappe.bold,
 			sanitize_html=frappe.utils.sanitize_html,
-			get_fullname=frappe.utils.get_fullname,
-			format=frappe.format_value,
-			format_value=frappe.format_value,
-			utils=NamespaceDict(**SAFE_DATA_UTILS),
+			get_fullname=_get_fullname,
+			format=_format_value,
+			format_value=_format_value,
+			utils=NamespaceDict(**PLAIN_DATA_UTILS),
 			db=NamespaceDict(
 				get_list=_permissioned_get_list,
 				get_value=_permissioned_get_value,

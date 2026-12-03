@@ -97,7 +97,7 @@ def fire(
 		if doc:
 			doc.apply_fieldlevel_read_permissions()
 		fields = _Fields(doc.as_dict()) if doc else None
-		if fields and t.condition and not _eval_condition(t.condition, fields):
+		if fields and t.condition and not _eval_condition(t.condition, _Fields(doc.as_dict())):
 			return None
 
 		# not frappe.render_template, which gives templates database access
@@ -159,9 +159,9 @@ class _Fields(dict):
 
 def _eval_condition(condition: str, doc: _Fields) -> bool:
 	from frappe.flow.utils.conditions import evaluate_condition
-	from frappe.utils.safe_exec import get_safe_globals
+	from frappe.utils.safe_exec import PLAIN_DATA_UTILS
 
-	context = {"doc": doc, "utils": get_safe_globals().get("frappe").get("utils")}
+	context = {"doc": doc, "utils": frappe._dict(PLAIN_DATA_UTILS)}
 	try:
 		return evaluate_condition(condition, context)
 	except Exception:

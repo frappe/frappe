@@ -7,7 +7,7 @@ import frappe
 from frappe.flow.utils.safe_exec import get_flow_safe_globals, safe_exec
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
-from frappe.utils.safe_exec import ServerScriptNotEnabled
+from frappe.utils.safe_exec import UNSAFE_DATA_UTILS, ServerScriptNotEnabled
 
 SENDMAIL = 'frappe.sendmail(recipients=["someone@example.com"], attachments=attachments)'
 
@@ -38,6 +38,9 @@ class TestFlowSafeExec(IntegrationTestCase):
 		self.assertNotIn("get_all", g.frappe)
 		self.assertNotIn("qb", g.frappe)
 		self.assertNotIn("csrf_token", g.frappe.session)
+		for name in UNSAFE_DATA_UTILS:
+			self.assertNotIn(name, g.frappe.utils)
+		self.assertIn("nowdate", g.frappe.utils)
 		self.assertIn("get_list", g.frappe)
 		for name in ("get_value", "get_single_value", "exists", "count"):
 			self.assertIn(name, g.frappe.db)
@@ -77,6 +80,21 @@ class TestFlowSafeExec(IntegrationTestCase):
 		result = self._run('result = create("ToDo", [{"description": "made in sandbox"}])')
 		self.assertEqual(len(result["created"]), 1)
 		self.assertTrue(frappe.db.exists("ToDo", result["created"][0]))
+
+	def test_format_value_and_get_fullname_read_no_other_record(self):
+		frappe.db.set_value("User", "Administrator", {"api_key": "flow-sandbox-key", "mobile_no": "9811112222"})
+		user = self._desk_user()
+		frappe.set_user(user)
+		code = (
+			"result = frappe.format_value(1, {'fieldtype': 'Currency', 'options': 'User:u:api_key'}, "
+			"_dict(doctype='x', name='y', u='Administrator'))"
+		)
+		self.assertNotIn("flow-sandbox-key", self._run(code))
+		self.assertNotEqual(
+			self._run("result = frappe.get_fullname(('mobile_no', 'like', '98%'))"), "Administrator"
+		)
+		frappe.set_user("Guest")
+		self.assertEqual(self._run(f'result = frappe.get_fullname("{user}")'), user)
 
 	def test_get_value_reads_a_single(self):
 		time_zone = frappe.db.get_single_value("System Settings", "time_zone")

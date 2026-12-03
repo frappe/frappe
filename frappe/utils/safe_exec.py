@@ -1120,6 +1120,21 @@ assert SAFE_DATA_UTILS.keys() == set(VALID_UTILS), (
 	"every whitelisted util name must resolve to a frappe.utils.data attribute"
 )
 
+# file, image and record helpers, which skip the caller's permissions
+UNSAFE_DATA_UTILS = (
+	"get_user_info_for_avatar",
+	"image_to_base64",
+	"pdf_to_base64",
+	"get_thumbnail_base64_for_image",
+	"get_image_thumbnail_uri",
+	"evaluate_filters",
+	"map_trackers",
+	"parse_and_map_trackers_from_url",
+	"add_trackers_to_url",
+)
+assert set(UNSAFE_DATA_UTILS) <= SAFE_DATA_UTILS.keys(), "every unsafe util name must be a whitelisted util"
+PLAIN_DATA_UTILS = {key: value for key, value in SAFE_DATA_UTILS.items() if key not in UNSAFE_DATA_UTILS}
+
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {
 	"int": int,
