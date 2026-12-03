@@ -1,5 +1,33 @@
 import { after_transition, reflow } from "../components/utils.js";
-import { call_method, get_selector, is_touch_device, trigger } from "./utils";
+
+const is_touch_device = () => "ontouchstart" in document.documentElement;
+
+function get_selector(element) {
+	let selector = element.getAttribute("data-target");
+	if (!selector || selector === "#") {
+		const href = element.getAttribute("href");
+		selector = href && href !== "#" ? href.trim() : "";
+	}
+
+	try {
+		return document.querySelector(selector) ? selector : null;
+	} catch {
+		return null;
+	}
+}
+
+function trigger(element, name, props) {
+	const event = $.Event(name, props);
+	$(element).trigger(event);
+	return event;
+}
+
+function call_method(plugin, method, ...args) {
+	if (typeof plugin[method] !== "function" || method.startsWith("_")) {
+		throw new TypeError(`No method named "${method}"`);
+	}
+	return plugin[method](...args);
+}
 
 const DATA_KEY = "bs.carousel";
 const EVENT_KEY = ".bs.carousel";
