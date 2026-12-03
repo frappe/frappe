@@ -1202,7 +1202,6 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		for name in ("_test_owner@example.com", "admin@example.com", "admin@frappe.invalid"):
 			user = frappe.new_doc("User", email=f"_test_{frappe.generate_hash(length=6)}@example.com")
 			user.first_name = "Clash"
-			user.flags.skip_email_from_name = True
 			user.insert(set_name=name)
 
 		with self.assertRaisesRegex(frappe.ValidationError, r"_test_owner@example\.com \([^)]*Administrator"):
