@@ -72,6 +72,10 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
 	"""
 	frappe.db.rollback()
+	if frappe.db.db_type == "sqlite":
+		# take the writer slot before delete reads, or a request that committed meanwhile
+		# invalidates this connection's snapshot
+		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")
 	since = frappe.utils.now_datetime()
 	for name in names:
 		frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
