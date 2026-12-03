@@ -140,7 +140,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 	# on_change doesn't fire on insert; and each webhook's condition is evaluated per-document.
 	try:
 		from frappe.integrations.doctype.webhook import get_all_webhooks, supported_events
-		from frappe.integrations.doctype.webhook.webhook import get_context
+		from frappe.integrations.doctype.webhook.webhook import get_condition_context
 
 		if method in supported_events and not (
 			flags.in_import or flags.in_patch or flags.in_install or flags.in_migrate
@@ -154,7 +154,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 					continue
 				condition = webhook.get("condition")
 				if condition and doc is not None:
-					if not frappe.safe_eval(condition, eval_locals=get_context(doc)):
+					if not frappe.safe_eval(condition, eval_locals=get_condition_context(doc)):
 						continue
 				handlers.append(f"Webhook: {webhook.get('name')}")
 				apps.add("webhook")
