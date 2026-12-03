@@ -115,6 +115,7 @@ def drop_test_doctypes(*doctypes: str) -> None:
 			frappe.db.delete(child, {"parent": doctype, "parenttype": "DocType"})
 		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype})
 		frappe.db.delete("Comment", {"comment_type": "Deleted", "reference_doctype": doctype})
+		frappe.db.delete("Singles", {"doctype": doctype})
 		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
 	_delete_deletion_records("DocType", doctypes, since)
 	frappe.db.commit()
