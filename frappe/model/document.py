@@ -2052,6 +2052,73 @@ class Document(_DocumentBase):
 			msg = ", ".join(each[2] for each in cancelled_links)
 			frappe.throw(_("Cannot link cancelled document: {0}").format(msg), frappe.CancelledLinkError)
 
+		self._validate_link_filters()
+
+	def _validate_link_filters(self):
+		"""Check new or changed link values against the field's `link_filters`."""
+		matched = set()
+		for doc in [self, *self.get_all_children()]:
+			previous = self._get_previous_version(doc)
+			for df in doc.meta.get_link_fields():
+				value = doc.get(df.fieldname)
+				if not (df.get("link_filters") and value):
+					continue
+
+				if previous and previous.get(df.fieldname) == value:
+					continue
+
+				filters = self._get_link_filters(doc, df)
+				key = (df.options, value, frappe.as_json(filters))
+				if not filters or key in matched:
+					continue
+
+				if not frappe.db.exists(df.options, [["name", "=", value], *filters]):
+					self._throw_link_filter_error(doc, df, value)
+
+				matched.add(key)
+
+	def _get_previous_version(self, doc):
+		"""Return `doc` as it was before this save, or None if it is new."""
+		before_save = self.get_doc_before_save()
+		if not before_save or doc is self:
+			return before_save
+
+		return next((row for row in before_save.get(doc.parentfield) or [] if row.name == doc.name), None)
+
+	def _get_link_filters(self, doc, df):
+		"""Return `df.link_filters` with `eval:` values computed for `doc`, as the desk does."""
+		filters = []
+		for link_filter in frappe.parse_json(df.link_filters):
+			link_doctype, fieldname, operator, value = link_filter[:4]
+			if isinstance(value, str) and value.startswith("eval:"):
+				try:
+					value = self._eval_link_filter_value(doc, value[5:])
+				except (SyntaxError, NameError, AttributeError):
+					# written in JavaScript for the desk, so the server cannot apply it
+					continue
+
+			filters.append([link_doctype, fieldname, operator, value])
+
+		return filters
+
+	def _eval_link_filter_value(self, doc, expression):
+		parent = None if doc is self else self.get_valid_dict(sanitize=False, ignore_virtual=True)
+		context = {"doc": doc.get_valid_dict(sanitize=False, ignore_virtual=True), "parent": parent}
+		return frappe.safe_eval(expression.strip(), None, context)
+
+	def _throw_link_filter_error(self, doc, df, value):
+		label = _(df.label, context=df.parent)
+		if doc is self:
+			message = _("{0}: {1} does not match the filters set for this field").format(
+				label, frappe.bold(value)
+			)
+		else:
+			message = _("Row #{0}: {1}: {2} does not match the filters set for this field").format(
+				doc.idx, label, frappe.bold(value)
+			)
+
+		frappe.throw(message, frappe.LinkValidationError)
+
 	def get_all_children(self, parenttype=None, *, include_computed=False) -> list["Document"]:
 		"""
 		Return all child documents from **Table** type fields in a list.
