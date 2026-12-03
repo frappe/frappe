@@ -35,7 +35,7 @@
 	background-color: var(--surface-sidebar);
 }
 
-.settings-dialog-sidebar-title {
+.settings-dialog-sidebar-heading {
 	padding: calc(var(--spacing) * 3) calc(var(--spacing) * 3) calc(var(--spacing) * 2);
 	font-size: var(--text-lg);
 	font-weight: var(--weight-semibold);
@@ -366,7 +366,7 @@ table + .settings-dialog-section-heading {
 	}
 
 	.settings-dialog-group-header,
-	.settings-dialog-sidebar-title,
+	.settings-dialog-sidebar-heading,
 	.settings-dialog-sidebar-footer {
 		display: none;
 	}

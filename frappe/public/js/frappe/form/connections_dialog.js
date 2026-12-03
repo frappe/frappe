@@ -1,17 +1,6 @@
 const PAGE_LENGTH = 20;
 const MAX_COLUMNS = 3;
 
-const BADGE_THEMES = {
-	orange: "amber",
-	yellow: "amber",
-	purple: "violet",
-	pink: "red",
-	cyan: "blue",
-	"light-blue": "blue",
-	grey: "gray",
-	darkgrey: "gray",
-};
-
 frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 	constructor({ frm, doctype }) {
 		this.frm = frm;
@@ -40,7 +29,11 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 			title: __("Connections"),
 			sidebar_title: __("Connections"),
 			sidebar_footer: linked.length
-				? __("{0} records across {1} types", [total_label, linked.length])
+				? total === 1
+					? __("1 record")
+					: linked.length === 1
+					? __("{0} records", [total_label])
+					: __("{0} records across {1} types", [total_label, linked.length])
 				: "",
 			default_tab: doctype || (linked[0] || connections[0])?.doctype,
 			tabs: groups,
@@ -288,7 +281,7 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 		return indicator
 			? frappe.ui.badge.html({
 					label: indicator[0],
-					theme: BADGE_THEMES[indicator[1]] || indicator[1],
+					theme: indicator[1],
 			  })
 			: "";
 	}
@@ -317,7 +310,8 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 
 	make_new(doctype) {
 		this.dialog.hide();
-		this.frm.make_new(doctype, this.dashboard.get_link_fieldname(doctype));
+		const group = this.dashboard.data.transactions.find((g) => g.items.includes(doctype));
+		this.frm.make_new(doctype, group?.fieldnames?.[doctype] || group?.fieldname);
 	}
 
 	async open_list_view(doctype) {

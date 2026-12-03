@@ -242,7 +242,7 @@ frappe.ui.SettingsDialog = class SettingsDialog extends frappe.ui.Dialog {
 		this.render_sidebar_header();
 
 		if (this.sidebar_title) {
-			$('<div class="settings-dialog-sidebar-title"></div>')
+			$('<div class="settings-dialog-sidebar-heading"></div>')
 				.text(this.sidebar_title)
 				.appendTo(this.$sidebar);
 		}

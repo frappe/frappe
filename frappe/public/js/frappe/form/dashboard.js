@@ -258,9 +258,28 @@ frappe.ui.form.Dashboard = class FormDashboard {
 	show_connections_in_sidebar() {
 		// only while the sidebar sits beside the form; below this width it is a slide-in
 		// panel (form_sidebar.scss .overlay-sidebar), so the links keep their tab
+		const sidebar = this.frm.sidebar;
 		return Boolean(
-			this.frm.sidebar?.connections && !window.matchMedia("(max-width: 992px)").matches
+			sidebar?.connections &&
+				!this.frm.page.single_column &&
+				sidebar.sidebar.parent().css("display") !== "none" &&
+				!window.matchMedia("(max-width: 992px)").matches
 		);
+	}
+
+	refresh_connections() {
+		if (!this.has_connections()) return;
+		if (this.show_connections_in_sidebar()) {
+			if (!this.data.reports?.length) this.links_area.hide();
+			this.frm.sidebar.connections.refresh();
+			return;
+		}
+		this.render_links();
+		if (this._fetched_counts) {
+			this.update_badges(this.frm.dashboard_data?.count);
+		} else {
+			this.load_counts();
+		}
 	}
 
 	has_connections() {
@@ -282,16 +301,19 @@ frappe.ui.form.Dashboard = class FormDashboard {
 
 	get_connections() {
 		// count is null when it is unknown (not fetched, timed out, a custom count method)
+		const seen = new Set();
 		return (this.data?.transactions || []).flatMap((group) =>
-			group.items.map((doctype) => {
-				const found = this.link_counts?.[doctype];
-				return {
-					doctype,
-					group: group.label,
-					count: found ? found.count : null,
-					icon: this.data.doctype_icons?.[doctype],
-				};
-			})
+			group.items
+				.filter((doctype) => !seen.has(doctype) && seen.add(doctype))
+				.map((doctype) => {
+					const found = this.link_counts?.[doctype];
+					return {
+						doctype,
+						group: group.label,
+						count: found ? found.count : null,
+						icon: this.data.doctype_icons?.[doctype],
+					};
+				})
 		);
 	}
 
