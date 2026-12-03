@@ -66,7 +66,7 @@
 						/>
 					</div>
 				</main>
-				<slot name="footer" />
+				<slot name="footer" :step="steps[current]" :index="current" />
 			</div>
 		</section>
 		<aside
