@@ -33,11 +33,17 @@
 					<img :src="GMAIL_LOGO" alt="" class="size-4 object-contain" />
 				</template>
 			</TextInput>
-			<AutoHeight class="-mt-4">
-				<AppPasswordCard v-if="kind === 'personal' && guided" class="mt-4" />
+			<Transition
+				mode="out-in"
+				enter-active-class="transition-opacity duration-150 ease-out motion-reduce:transition-none"
+				enter-from-class="opacity-0"
+				leave-active-class="transition-opacity duration-100 ease-in motion-reduce:transition-none"
+				leave-to-class="opacity-0"
+			>
+				<AppPasswordCard v-if="kind === 'personal' && guided" />
 				<div
 					v-else-if="kind === 'personal'"
-					class="mt-4 flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
+					class="flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
 				>
 					<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
 						<span class="text-base-medium text-ink-gray-8">
@@ -60,10 +66,9 @@
 				</div>
 				<GmailAdminSteps
 					v-else-if="adminFirst || (kind === 'company' && !unavailable)"
-					class="mt-4"
 					:client-id="clientId"
 				/>
-			</AutoHeight>
+			</Transition>
 			<ErrorMessage v-if="error" :message="error" />
 		</form>
 		<div class="mt-2 flex flex-col gap-2">
@@ -129,7 +134,6 @@ import { Button, ErrorMessage, TextInput } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import AppPasswordCard from "./AppPasswordCard.vue";
-import AutoHeight from "./AutoHeight.vue";
 import Banner from "./Banner.vue";
 import GmailAdminSteps from "./GmailAdminSteps.vue";
 import { APP_PASSWORD_HELP } from "./google";
