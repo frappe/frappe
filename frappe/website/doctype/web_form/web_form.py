@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
+import datetime
 import json
 import os
 import re
@@ -45,12 +46,43 @@ DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
 BREAK_FIELDNAME_PREFIX = "web_form_break_"
 # reqd is not synced: each Web Form enforces its own mandatory rows on submission
 SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
-DECIMAL_PATTERN = r"-?\d+(\.\d+)?"
-NUMBER_DEFAULT_PATTERNS = {
-	"Int": r"-?\d+",
-	"Float": DECIMAL_PATTERN,
-	"Currency": DECIMAL_PATTERN,
-	"Percent": DECIMAL_PATTERN,
+
+
+def is_decimal(value):
+	return bool(re.fullmatch(r"-?\d+(\.\d+)?", value))
+
+
+def is_json(value):
+	try:
+		json.loads(value)
+	except ValueError:
+		return False
+	return True
+
+
+def parses_as(parse):
+	def check(value):
+		try:
+			parse(value)
+		except ValueError:
+			return False
+		return True
+
+	return check
+
+
+# a default the column cannot store fails the ALTER or every insert
+DEFAULT_CHECKS = {
+	"Int": lambda value: bool(re.fullmatch(r"-?\d+", value)),
+	"Float": is_decimal,
+	"Currency": is_decimal,
+	"Percent": is_decimal,
+	"Duration": is_decimal,
+	"Rating": lambda value: is_decimal(value) and 0 <= float(value) <= 1,
+	"Date": parses_as(datetime.date.fromisoformat),
+	"Datetime": parses_as(datetime.datetime.fromisoformat),
+	"Time": parses_as(datetime.time.fromisoformat),
+	"JSON": is_json,
 }
 
 
@@ -138,7 +170,7 @@ class WebForm(WebsiteGenerator):
 
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
-			self.validate_number_defaults()
+			self.validate_defaults()
 
 		if not self.doc_type and (before := self.get_doc_before_save()) and before.doc_type:
 			frappe.throw(_("Select a DocType"), frappe.MandatoryError)
@@ -307,7 +339,8 @@ class WebForm(WebsiteGenerator):
 		before = self.get_doc_before_save()
 		saved = {d.name: d.fieldname for d in before.web_form_fields if d.fieldname} if before else {}
 		unnamed, named = [], set()
-		for d in self.web_form_fields:
+		# saved rows keep their fieldnames, so a new row cannot take one first
+		for d in sorted(self.web_form_fields, key=lambda d: d.name not in saved):
 			if d.fieldtype in LAYOUT_FIELDTYPES:
 				continue
 			d.label = d.label or d.fieldtype
@@ -359,10 +392,12 @@ class WebForm(WebsiteGenerator):
 				title=_("Fields Already on the DocType"),
 			)
 
-	def validate_number_defaults(self):
+	def validate_defaults(self):
 		for d in self.web_form_fields:
-			pattern = NUMBER_DEFAULT_PATTERNS.get(d.fieldtype)
-			if pattern and d.default and not re.fullmatch(pattern, cstr(d.default).strip()):
+			check = DEFAULT_CHECKS.get(d.fieldtype)
+			if not check or not d.default or d.default in frappe.db.DEFAULT_SHORTCUTS:
+				continue
+			if not check(cstr(d.default).strip()):
 				frappe.throw(
 					_("Default of {0} is not a valid {1} value.").format(
 						frappe.bold(escape_html(d.label)), _(d.fieldtype)
