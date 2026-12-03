@@ -51,9 +51,6 @@ frappe.ui.toolbar.Toolbar = class {
 		frappe.searchdialog.search = this.search;
 
 		if (!frappe.boot.desk_settings.notifications) {
-			// hide the help section
-			$(".navbar .vertical-bar").removeClass("d-sm-block");
-			$(".dropdown-help").removeClass("d-lg-block");
 			return;
 		}
 		frappe.provide("frappe.help");
