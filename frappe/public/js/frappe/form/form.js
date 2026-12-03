@@ -168,7 +168,7 @@ frappe.ui.form.Form = class FrappeForm {
 
 		this.viewers = new frappe.ui.form.FormViewers({
 			frm: this,
-			parent: $('<div class="form-viewers d-flex"></div>').prependTo(this.page.page_actions),
+			parent: $('<div class="form-viewers flex"></div>').prependTo(this.page.page_actions),
 		});
 
 		// navigate records keyboard shortcuts
