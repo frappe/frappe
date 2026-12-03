@@ -381,8 +381,6 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(results, {"enable_telemetry": doc.enable_telemetry})
 
 	def test_log_touched_tables(self):
-		if frappe.db.has_column("ToDo", "todo_custom_field"):
-			frappe.db.sql_ddl("ALTER TABLE `tabToDo` DROP COLUMN `todo_custom_field`")
 		frappe.flags.in_migrate = True
 		frappe.flags.touched_tables = set()
 		frappe.db.set_single_value("System Settings", "backup_limit", 5)
@@ -400,25 +398,24 @@ class TestDB(IntegrationTestCase):
 
 		if frappe.db.db_type != "postgres":
 			frappe.flags.touched_tables = set()
-			frappe.db.sql("UPDATE tabToDo SET description = 'Updated Description'")
+			frappe.db.sql("UPDATE tabToDo SET description = 'Updated Description' WHERE name = %s", todo.name)
 			self.assertNotIn("tabToDo SET", frappe.flags.touched_tables)
 			self.assertIn("tabToDo", frappe.flags.touched_tables)
 
 		frappe.flags.touched_tables = set()
 		todo.delete()
 		self.assertIn("tabToDo", frappe.flags.touched_tables)
+		frappe.flags.in_migrate = False
+		frappe.flags.touched_tables.clear()
 
+	def test_log_touched_tables_for_custom_field(self):
+		drop_custom_field("ToDo", "todo_custom_field")
+		frappe.flags.in_migrate = True
 		frappe.flags.touched_tables = set()
-		cf = create_custom_field("ToDo", {"label": "ToDo Custom Field"})
-		# deleting the Custom Field leaves its column on the table, so without dropping it the next
-		# run adds no column, logs no ALTER TABLE, and never sees tabToDo as touched
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, "ALTER TABLE `tabToDo` DROP COLUMN `todo_custom_field`")
-		if cf:
-			self.addCleanup(cf.delete)
+		create_custom_field("ToDo", {"label": "ToDo Custom Field"})
+		self.addCleanup(drop_custom_field, "ToDo", "todo_custom_field")
 		self.assertIn("tabToDo", frappe.flags.touched_tables)
 		self.assertIn("tabCustom Field", frappe.flags.touched_tables)
-		frappe.db.commit()
 		frappe.flags.in_migrate = False
 		frappe.flags.touched_tables.clear()
 
@@ -526,6 +523,7 @@ class TestDB(IntegrationTestCase):
 					"fieldtype": "Data",
 				},
 			)
+			self.addCleanup(drop_custom_field, test_doctype, field.lower())
 
 		# Create custom fields for test_doctype
 		for field in fields:
@@ -667,7 +665,6 @@ class TestDB(IntegrationTestCase):
 			frappe.db.rollback(save_point=save_point)
 			doc_kept = frappe.get_doc(doctype="ToDo", description="nope").save()
 			created_docs.append(doc_kept.name)
-		frappe.db.commit()
 
 		for d in failed_docs:
 			self.assertFalse(frappe.db.exists("ToDo", d))
@@ -692,8 +689,6 @@ class TestDB(IntegrationTestCase):
 				doc_gone = frappe.get_doc(doctype="ToDo", description="nope").save()
 				failed_docs.append(doc_gone.name)
 				raise SpecificExc
-
-		frappe.db.commit()
 
 		for d in failed_docs:
 			self.assertFalse(frappe.db.exists("ToDo", d))
@@ -2133,11 +2128,10 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 
 
 class TestDBSetValue(IntegrationTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.todo1 = frappe.get_doc(doctype="ToDo", description="test_set_value 1").insert()
-		cls.todo2 = frappe.get_doc(doctype="ToDo", description="test_set_value 2").insert()
+	def setUp(self):
+		super().setUp()
+		self.todo1 = frappe.get_doc(doctype="ToDo", description="test_set_value 1").insert()
+		self.todo2 = frappe.get_doc(doctype="ToDo", description="test_set_value 2").insert()
 
 	def test_update_single_doctype_field(self):
 		value = frappe.db.get_single_value("System Settings", "deny_multiple_sessions")
@@ -2279,10 +2273,6 @@ class TestDBSetValue(IntegrationTestCase):
 		frappe.db.set_value(self.todo2.doctype, self.todo2.name, "description", description)
 		cached_doc = frappe.get_cached_doc(self.todo2.doctype, self.todo2.name)
 		self.assertEqual(cached_doc.description, description)
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
 
 
 @run_only_if(db_type_is.POSTGRES)
@@ -2793,6 +2783,7 @@ class TestConcurrency(IntegrationTestCase):
 		note.title = note.content = frappe.generate_hash()
 		note.insert()
 		frappe.db.commit()  # ensure that second connection can see the document
+		self.addCleanup(delete_committed_doc, note.doctype, note.name)
 
 		with self.primary_connection():
 			n1 = frappe.get_doc(note.doctype, note.name)
@@ -2805,6 +2796,7 @@ class TestConcurrency(IntegrationTestCase):
 	def test_stale_sqlite_snapshot_cannot_overwrite_a_newer_value(self):
 		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), content="original").insert()
 		frappe.db.commit()
+		self.addCleanup(delete_committed_doc, note.doctype, note.name)
 
 		with self.primary_connection():
 			stale_note = frappe.get_doc(note.doctype, note.name)
@@ -2829,6 +2821,7 @@ class TestConcurrency(IntegrationTestCase):
 		note.title = note.content = frappe.generate_hash()
 		note.insert()
 		frappe.db.commit()  # ensure that second connection can see the document
+		self.addCleanup(delete_committed_doc, note.doctype, note.name)
 		original_title = note.title
 		new_title = frappe.generate_hash()
 
@@ -2848,6 +2841,22 @@ class TestConcurrency(IntegrationTestCase):
 			frappe.db.rollback()
 			new_value = frappe.db.get_value("Note", note.name, "title", cache=True)
 			self.assertEqual(new_value, new_title)
+
+
+def drop_custom_field(doctype, fieldname):
+	"""Remove a custom field and its column, which ALTER TABLE committed."""
+	frappe.db.rollback()
+	frappe.db.delete("Custom Field", {"dt": doctype, "fieldname": fieldname})
+	if frappe.db.has_column(doctype, fieldname):
+		frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN `{fieldname}`")
+	frappe.db.commit()
+	frappe.clear_cache(doctype=doctype)
+
+
+def delete_committed_doc(doctype, name):
+	frappe.db.rollback()
+	frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	frappe.db.commit()
 
 
 def bad_hook(*args, **kwargs):
@@ -3413,7 +3422,6 @@ class TestBulkInsertCopy(IntegrationTestCase):
 
 		rows = [("a", 1, "x"), ("b", 2, None), ("c\twith\ttabs", 3, "line\nbreak")]
 		frappe.db.bulk_insert("BulkLoadTest", ["name", "qty", "note"], rows)
-		frappe.db.commit()  # nosemgrep
 
 		got = frappe.db.sql("SELECT `name`, `qty`, `note` FROM `tabBulkLoadTest` ORDER BY `qty`")
 		self.assertEqual(len(got), 3)
@@ -3431,7 +3439,6 @@ class TestBulkInsertCopy(IntegrationTestCase):
 
 		value = datetime.timedelta(hours=2, minutes=30, seconds=15)
 		frappe.db.bulk_insert("BulkTimeTest", ["name", "at"], [("a", value)])
-		frappe.db.commit()  # nosemgrep
 
 		self.assertEqual(frappe.db.sql('SELECT "at" FROM "tabBulkTimeTest"')[0][0], value)
 
@@ -3444,7 +3451,6 @@ class TestBulkInsertCopy(IntegrationTestCase):
 		self.addCleanup(frappe.db.sql_ddl, "DROP TABLE IF EXISTS `tabBulkFlagTest`")
 
 		frappe.db.bulk_insert("BulkFlagTest", ["name", "flag"], [("a", True), ("b", False)])
-		frappe.db.commit()  # nosemgrep
 
 		got = dict(frappe.db.sql('SELECT "name", "flag" FROM "tabBulkFlagTest"'))
 		self.assertEqual(got["a"], 1)
