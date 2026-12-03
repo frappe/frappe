@@ -394,11 +394,16 @@ class WebForm(WebsiteGenerator):
 			)
 
 	def validate_defaults(self):
+		meta = (
+			self.created_new_doctype and not self.created_doctype_deleted() and frappe.get_meta(self.doc_type)
+		)
 		for d in self.web_form_fields:
 			check = DEFAULT_CHECKS.get(d.fieldtype)
-			if not check or not d.default or d.default in frappe.db.DEFAULT_SHORTCUTS:
+			# a default set from Desk stays on the DocField when the form changes its type
+			default = d.default or (meta and (df := meta.get_field(d.fieldname)) and df.default)
+			if not check or not default or default in frappe.db.DEFAULT_SHORTCUTS:
 				continue
-			if not check(cstr(d.default).strip()):
+			if not check(cstr(default).strip()):
 				frappe.throw(
 					_("Default of {0} is not a valid {1} value.").format(
 						frappe.bold(escape_html(d.label)), _(d.fieldtype)
