@@ -384,13 +384,20 @@ class WebForm(WebsiteGenerator):
 			)
 
 	def validate_defaults(self):
+		before = self.get_doc_before_save()
+		saved = {d.name: d for d in before.web_form_fields} if before else {}
 		meta = (
 			self.created_new_doctype and not self.created_doctype_deleted() and frappe.get_meta(self.doc_type)
 		)
 		for d in self.web_form_fields:
+			old = saved.get(d.name)
+			default_changed = not old or (d.default or None) != (old.default or None)
+			if not default_changed and old.fieldtype == d.fieldtype:
+				continue
+			# the sync copies only changed values, so an unchanged row keeps the DocField's default
+			df = not default_changed and meta and meta.get_field(d.fieldname)
+			default = df.default if df else d.default
 			check = DEFAULT_CHECKS.get(d.fieldtype)
-			# a default set from Desk stays on the DocField when the form changes its type
-			default = d.default or (meta and (df := meta.get_field(d.fieldname)) and df.default)
 			if not check or not default or default in frappe.db.DEFAULT_SHORTCUTS:
 				continue
 			if not check(cstr(default).strip()):
