@@ -150,6 +150,7 @@
 					:selected-step="selectedStep"
 					:targets="targetsFor(selectedStep)"
 					:loading="loading"
+					:run-as-user="runAsUser"
 					@update="patchDoc"
 				/>
 			</div>
@@ -193,7 +194,7 @@ import {
 } from "frappe-ui";
 import WorkflowIcon from "~icons/lucide/workflow";
 import CollapseIcon from "~icons/lucide/chevrons-left";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, provide, reactive, ref, toRef, watch } from "vue";
 
 const props = defineProps({
 	/** The Automation Flow to edit; empty starts a new one. */
@@ -202,7 +203,13 @@ const props = defineProps({
 	doctype: { type: String, default: "" },
 	/** The breadcrumb that closes the builder. */
 	parentLabel: { type: String, default: () => __("Automations") },
+	/** A link query for the DocType pickers, called with `filters.ptype` of "read" or "create". */
+	doctypeQuery: { type: String, default: "" },
+	/** Flows always run as this user: run-as fields are hidden and new flows default to them. */
+	runAsUser: { type: String, default: "" },
 });
+
+provide("automationDoctypeQuery", toRef(props, "doctypeQuery"));
 
 const emit = defineEmits(["close", "saved", "update:dirty"]);
 const root = ref(null);
@@ -313,7 +320,7 @@ function defaultDoc() {
 		condition: "",
 		relationships: "[]",
 		run_as: "Automation User",
-		automation_user: "",
+		automation_user: props.runAsUser,
 		revalidate_on_run: 0,
 		actions: [],
 		stop_on_error: 1,
