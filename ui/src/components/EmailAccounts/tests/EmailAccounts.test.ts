@@ -392,3 +392,19 @@ it("guided: shows a failed sign-in above the tiles", async () => {
   expect(button("Gmail")).toBeDefined();
 });
 
+it("a work mailbox with SMTP AUTH off, with no other sender, says it can't send yet and links Microsoft's steps", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/setup?email_oauth=connected_smtp_disabled&email_oauth_mailbox=sales%40example.com&email_oauth_provider=microsoft",
+  );
+  await mount({ guided: true });
+  expect(root.textContent).toContain("Connected sales@example.com for receiving only");
+  expect(root.textContent).toContain(
+    "SMTP AUTH is turned off for this mailbox, so replies can't go out from it yet.",
+  );
+  expect(root.textContent).not.toContain("Replies go out from");
+  const link = root.querySelector<HTMLAnchorElement>("a[href*='learn.microsoft.com']");
+  expect(link?.textContent).toContain("How to turn it on");
+});
+

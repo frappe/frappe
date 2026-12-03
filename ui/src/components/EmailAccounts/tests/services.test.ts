@@ -358,7 +358,11 @@ describe("oauthMessage", () => {
 
 describe("sign-in results", () => {
   it("counts only the results that added a mailbox as connected", () => {
-    for (const result of ["connected", "connected_receive_only"]) {
+    for (const result of [
+      "connected",
+      "connected_receive_only",
+      "connected_smtp_disabled",
+    ]) {
       expect(isConnectedResult(result)).toBe(true);
     }
     for (const result of [
@@ -374,6 +378,7 @@ describe("sign-in results", () => {
 
   it("marks a mailbox added with sending off as receive-only", () => {
     expect(isReceiveOnlyResult("connected_receive_only")).toBe(true);
+    expect(isReceiveOnlyResult("connected_smtp_disabled")).toBe(true);
     expect(isReceiveOnlyResult("connected")).toBe(false);
   });
 });
