@@ -470,6 +470,9 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 			width = length if length else DEFAULT_DECIMAL_LENGTH
 			precision_is_set = precision not in (None, "")
 			precision = precision if precision_is_set else DEFAULT_DECIMAL_PRECISION
+			if not length:
+				# precision alone is a display setting, so it must not drop stored decimals
+				precision = max(cint(precision), DEFAULT_DECIMAL_PRECISION)
 			if cint(precision) > cint(width):
 				precision = width
 			assert cint(precision) <= cint(width), "decimal precision must not exceed width"
