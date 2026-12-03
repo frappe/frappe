@@ -9,6 +9,8 @@ Note:
 """
 
 import json
+import re
+from functools import cached_property
 from typing import Any
 
 from werkzeug.routing import Rule
@@ -22,6 +24,7 @@ from frappe.database.utils import DefaultOrderBy
 from frappe.handler import is_valid_http_method, resolve_method, run_server_script, upload_file
 from frappe.mcp import handle as handle_mcp
 from frappe.model.utils import is_virtual_doctype
+from frappe.utils import sbool
 
 PERMISSION_MAP = {
 	"GET": "read",
@@ -118,6 +121,7 @@ def select_fields(doc: dict, fields: list) -> dict:
 	return selected
 
 
+@frappe.read_only()
 def document_list(doctype: str) -> list[dict[str, Any]]:
 	"""
 	GET /api/v2/document/<doctype>?fields=[...],filters={...},...
@@ -130,15 +134,23 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 	Query Parameters (accessible via frappe.form_dict):
 		fields: JSON string of field names to fetch
 		filters: JSON string of filters to apply
+		or_filters: JSON string of filters of which any one must match
+		parent_doctype: Parent DocType, when listing a child table
 		order_by: Order by field
 		start: Starting offset for pagination (default: 0)
-		limit: Maximum number of records to fetch (default: 20)
+		limit: Maximum number of records to fetch (default: 20, 0 for all)
 		group_by: Group by field
+		distinct: Return unique rows only (default: False)
 		as_dict: Return results as dictionary (default: True)
+		with_comment_count: Add `_comment_count` to each row (default: False)
+		with_link_titles: Send the titles of Link values as `_link_titles` (default: False)
+		with_user_info: Send the name and image of users in `_assign` as `user_info` (default: False)
 
 	Response:
 		frappe.response["data"]: List of document records as dicts
 		frappe.response["has_next_page"]: Indicates if more pages are available
+		frappe.response["_link_titles"]: With `with_link_titles`, `{"<doctype>::<name>": title}`
+		frappe.response["user_info"]: With `with_user_info`, user details keyed by user
 
 	Controller Customization:
 		Doctype controllers can customize queries by implementing a static get_list(query) method
@@ -161,45 +173,69 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 	args = frappe.form_dict
 	fields: list | None = frappe.parse_json(args.get("fields", None))
 	filters: dict | None = frappe.parse_json(args.get("filters", None))
+	or_filters: list | dict | None = frappe.parse_json(args.get("or_filters", None))
+	parent_doctype: str | None = args.get("parent_doctype", None)
 	order_by: str | None = args.get("order_by", DefaultOrderBy)
 	start: int = cint(args.get("start", 0))
 	limit: int = cint(args.get("limit", 20))
 	group_by: str | None = args.get("group_by", None)
 	debug: bool = bool(args.get("debug", False))
-	as_dict: bool = bool(args.get("as_dict", True))
+	distinct: bool = sbool(args.get("distinct", False))
+	as_dict: bool = sbool(args.get("as_dict", True))
+	extras = ListExtras(
+		doctype,
+		fields,
+		comment_count=as_dict and sbool(args.get("with_comment_count", False)),
+		link_titles=as_dict and sbool(args.get("with_link_titles", False)),
+		user_info=as_dict and sbool(args.get("with_user_info", False)),
+	)
 
 	if fields and not isinstance(fields, list):
 		raise FrappeValueError("'fields' must be a list")
 	if filters and not isinstance(filters, (list, dict)):
 		raise FrappeValueError("'filters' must be a list or dictionary")
+	if or_filters and not isinstance(or_filters, (list, dict)):
+		raise FrappeValueError("'or_filters' must be a list or dictionary")
+	if parent_doctype and not isinstance(parent_doctype, str):
+		raise FrappeValueError("'parent_doctype' must be a string")
 	if order_by and not isinstance(order_by, str):
 		raise FrappeValueError("'order_by' must be a string")
 	if group_by and not isinstance(group_by, str):
 		raise FrappeValueError("'group_by' must be a string")
+
+	# one extra row tells whether there is a next page
+	fetch_limit = limit + 1 if limit else 0
 
 	if is_virtual_doctype(doctype):
 		data = frappe.get_list(
 			doctype,
 			fields=fields,
 			filters=filters,
+			or_filters=or_filters,
+			parent_doctype=parent_doctype,
 			order_by=order_by,
 			start=start,
-			limit=limit + 1,
+			limit=fetch_limit,
 			group_by=group_by,
+			distinct=distinct,
 			as_list=not as_dict,
 		)
-		frappe.response["has_next_page"] = len(data) > limit
-		return data[:limit]
+		extras.comment_count = False
+		return extras.send(paginate(data, limit))
 
 	query = frappe.qb.get_query(
 		table=doctype,
 		fields=fields,
 		filters=filters,
+		or_filters=or_filters,
+		parent_doctype=parent_doctype,
 		order_by=order_by,
 		offset=start,
-		limit=limit + 1,  # Fetch one extra to check if there's a next page
+		limit=fetch_limit,
 		group_by=group_by,
+		distinct=distinct,
 		ignore_permissions=False,
+		db_query_compat=True,
 	)
 
 	# Check if the doctype controller has a static get_list method
@@ -222,7 +258,93 @@ def document_list(doctype: str) -> list[dict[str, Any]]:
 		except Exception as e:
 			frappe.throw(_("Error in {0}.get_list: {1}").format(doctype, str(e) or type(e).__name__))
 
+	if distinct and not getattr(query, "_selects_own_name", False):
+		# a distinct row without the name can stand for several documents
+		extras.comment_count = False
+	elif extras.comment_count and not group_by and frappe.db.has_column(doctype, "_comments"):
+		# selected after the permission check: `_comments` itself is never sent
+		query = query.select(frappe.qb.DocType(doctype)._comments)
+
 	data = query.run(as_dict=as_dict, debug=debug, as_list=not as_dict)
+	return extras.send(paginate(data, limit))
+
+
+class ListExtras:
+	"""What desk list and report views need next to the rows, as `frappe.desk.reportview.get` sends it."""
+
+	def __init__(
+		self, doctype: str, fields: list | None, comment_count: bool, link_titles: bool, user_info: bool
+	):
+		self.doctype = doctype
+		self.fields = fields
+		self.comment_count = comment_count
+		self.link_titles = link_titles
+		self.user_info = user_info
+
+	def send(self, rows: list) -> list:
+		if self.comment_count:
+			from frappe.model.qb_query import add_comment_count
+
+			add_comment_count(rows)
+		if self.user_info:
+			self.send_user_info(rows)
+		if self.link_titles and self.fields and rows:
+			self.send_link_titles(rows)
+		return rows
+
+	def send_user_info(self, rows: list) -> None:
+		from frappe.utils import add_user_info
+
+		users = set()
+		for row in rows:
+			if assigned := row.get("_assign"):
+				users.update(json.loads(assigned))
+		user_info = {}
+		add_user_info(users, user_info)
+		frappe.response["user_info"] = user_info
+
+	def send_link_titles(self, rows: list) -> None:
+		from frappe.desk.link_title import get_report_link_titles, send_link_titles
+
+		keys = list(rows[0])
+		columns = [self.link_column(key) for key in keys]
+		values = [[row.get(key) for key in keys] for row in rows]
+		send_link_titles(get_report_link_titles(columns, values))
+
+	def link_column(self, key: str) -> dict | None:
+		from frappe.model.meta import get_default_df
+
+		doctype, fieldname = self.source_of_key.get(key, (self.doctype, key))
+		df = frappe.get_meta(doctype).get_field(fieldname) or get_default_df(fieldname)
+		if df and df.fieldtype == "Link":
+			return {
+				"fieldname": key,
+				"fieldtype": "Link",
+				"options": df.options,
+				"ignore_user_permissions": df.ignore_user_permissions,
+			}
+
+	@cached_property
+	def source_of_key(self) -> dict[str, tuple[str, str]]:
+		"""Doctype and fieldname behind each row key of a field requested with a table or an alias."""
+		from frappe.database.query import FIELD_PARSE_REGEX
+
+		sources = {}
+		for field in self.fields:
+			if not isinstance(field, str):
+				continue
+			source, *alias = re.split(r"\s+as\s+", field.strip(), maxsplit=1, flags=re.IGNORECASE)
+			if match := FIELD_PARSE_REGEX.fullmatch(source):
+				table, fieldname = match[2], match[4]
+				key = alias[0].strip("`\"'") if alias else fieldname
+				sources.setdefault(key, (table[3:] if table else self.doctype, fieldname))
+		return sources
+
+
+def paginate(data: list, limit: int) -> list:
+	if not limit:
+		frappe.response["has_next_page"] = False
+		return data
 	frappe.response["has_next_page"] = len(data) > limit
 	return data[:limit]
 
@@ -238,6 +360,10 @@ def count(doctype: str) -> int:
 def create_doc(doctype: str):
 	data = frappe.form_dict
 	data.pop("doctype", None)
+
+	if frappe.is_table(doctype):
+		_parent, doc = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 	doc = frappe.new_doc(doctype, **data)
 
@@ -377,7 +503,7 @@ def execute_bulk_delete_docs(doctype: str, names: list[str | int]):
 		frappe.db.savepoint(savepoint)
 
 		try:
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append(name)
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
@@ -450,7 +576,7 @@ def execute_bulk_delete(docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append({"doctype": doctype, "name": name})
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)

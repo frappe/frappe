@@ -10,6 +10,7 @@ import traceback
 from contextlib import suppress
 from email.parser import Parser
 from email.policy import SMTP
+from email.utils import formatdate
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -187,6 +188,26 @@ class EmailQueue(Document):
 
 		return True
 
+	def claim(self) -> bool:
+		"""Set the status to "Sending" and reload, unless another worker did it first.
+
+		Commits the open transaction first, so that SQLite writes from a fresh snapshot.
+		"""
+		frappe.db.commit()  # nosemgrep
+		email_queue = frappe.qb.DocType("Email Queue")
+		(
+			frappe.qb.update(email_queue)
+			.set(email_queue.status, "Sending")
+			.set(email_queue.modified, now())
+			.where(email_queue.name == self.name)
+			.where(email_queue.status.isin(["Not Sent", "Partially Sent"]))
+		).run()
+		claimed = frappe.db._cursor.rowcount == 1
+		if claimed:
+			self.reload()
+
+		return claimed
+
 	def send(
 		self,
 		smtp_server_instance: SMTPServer = None,
@@ -196,6 +217,9 @@ class EmailQueue(Document):
 		"""Send emails to recipients."""
 
 		if not self.can_send_now() and not force_send:
+			return
+
+		if not self.claim():
 			return
 
 		with SendMailContext(self, smtp_server_instance, frappe_mail_client) as ctx:
@@ -410,6 +434,7 @@ class SendMailContext:
 		# sourcery skip: avoid-builtin-shadow
 		map = {
 			"tracker": "<!--email_open_check-->",
+			"tracker_text": "<!--email_open_check_text-->",
 			"unsubscribe_url": "<!--unsubscribe_url-->",
 			"cc": "<!--cc_message-->",
 			"recipient": "<!--recipient-->",
@@ -425,6 +450,9 @@ class SendMailContext:
 
 		message = message.replace(self.message_placeholder("tracker"), self.get_tracker_str(recipient_email))
 		message = message.replace(
+			self.message_placeholder("tracker_text"), self.get_tracker_text(recipient_email)
+		)
+		message = message.replace(
 			self.message_placeholder("unsubscribe_url"), self.get_unsubscribe_str(recipient_email)
 		)
 		message = message.replace(self.message_placeholder("cc"), self.get_receivers_str())
@@ -434,7 +462,7 @@ class SendMailContext:
 		message = self.include_attachments(message, recipient_email)
 		return message
 
-	def get_tracker_str(self, recipient_email) -> str:
+	def get_tracker_url(self, recipient_email: str) -> str:
 		tracker_url = ""
 		if self.queue_doc.get("email_read_tracker_url"):
 			email_read_tracker_url = self.queue_doc.email_read_tracker_url
@@ -452,11 +480,18 @@ class SendMailContext:
 		):
 			tracker_url = f"{get_url()}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={self.queue_doc.communication}"
 
+		return tracker_url
+
+	def get_tracker_str(self, recipient_email) -> str:
+		tracker_url = self.get_tracker_url(recipient_email)
 		if tracker_url:
 			tracker_url_html = f'<img src="{tracker_url}"/>'
 			return quopri.encodestring(tracker_url_html.encode()).decode()
 
 		return ""
+
+	def get_tracker_text(self, recipient_email: str) -> str:
+		return quopri.encodestring(self.get_tracker_url(recipient_email).encode()).decode()
 
 	def get_unsubscribe_str(self, recipient_email: str) -> str:
 		unsubscribe_url = ""
@@ -489,6 +524,9 @@ class SendMailContext:
 
 		if self.is_only_reply_to_address(message_obj, recipient_email):
 			del message_obj["Reply-To"]
+
+		if message_obj["Date"]:
+			message_obj.replace_header("Date", formatdate())
 
 		for attachment in self.attachments:
 			add_attachment(**attachment, parent=message_obj)
@@ -585,7 +623,7 @@ def retry_sending(queues: str | list[str]):
 	email_queue = frappe.qb.DocType("Email Queue")
 	frappe.qb.update(email_queue).set(email_queue.status, "Not Sent").set(email_queue.modified, now()).set(
 		email_queue.modified_by, frappe.session.user
-	).where(email_queue.name.isin(queues) & email_queue.status == "Error").run()
+	).where(email_queue.name.isin(queues) & (email_queue.status == "Error")).run()
 
 
 @frappe.whitelist()
@@ -771,23 +809,26 @@ class QueueBuilder:
 
 	@property
 	def sender(self):
-		if not self._sender or self._sender == "Administrator":
+		if not self._sender or self._sender in frappe.STANDARD_USERS:
 			email_account = self.get_outgoing_email_account()
 			return email_account.default_sender
 		return self._sender
 
-	def email_text_content(self):
+	def email_text_content(self, html_content: str | None = None) -> str:
+		html_content = html_content or self.email_html_content()
 		unsubscribe_msg = self.unsubscribe_message()
-		unsubscribe_text_message = (unsubscribe_msg and unsubscribe_msg.text) or ""
+		text_content = self._text_content
 
-		if self._text_content:
-			return self._text_content + unsubscribe_text_message
+		if not text_content:
+			try:
+				text_content = html_to_plain_text(html_content, exclude=".email-unsubscribe")
+			except Exception:
+				text_content = "See html attachment"
 
-		try:
-			text_content = html_to_plain_text(self._message)
-		except Exception:
-			text_content = "See html attachment"
-		return text_content + unsubscribe_text_message
+		text_content += (unsubscribe_msg and unsubscribe_msg.text) or ""
+		if "<!--email_open_check-->" in html_content:
+			text_content += "\n<!--email_open_check_text-->\n"
+		return text_content
 
 	def email_html_content(self):
 		email_account = self.get_outgoing_email_account()
@@ -894,12 +935,13 @@ class QueueBuilder:
 		email_account = self.get_outgoing_email_account()
 		if email_account.always_bcc:
 			self._bcc = [*self.bcc, email_account.always_bcc]
+		html_content = self.email_html_content()
 		mail = get_email(
 			recipients=self.final_recipients(),
 			sender=self.sender,
 			subject=self.subject,
-			formatted=self.email_html_content(),
-			text_content=self.email_text_content(),
+			formatted=html_content,
+			text_content=self.email_text_content(html_content),
 			attachments=self._attachments,
 			reply_to=self.reply_to,
 			cc=self.final_cc(),
@@ -1002,7 +1044,7 @@ class QueueBuilder:
 		frappe_mail_client = None
 		smtp_server_instance = None
 		for name in queue_names:
-			q = frappe.get_doc("Email Queue", name, for_update=True)
+			q = frappe.get_doc("Email Queue", name)
 			if not frappe_mail_client and not smtp_server_instance:
 				email_account = q.get_email_account(raise_error=True)
 

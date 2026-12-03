@@ -718,8 +718,8 @@ frappe.views.CommunicationComposer = class {
 			)?.default_print_language;
 		}
 
-		let lang = document_lang || print_format_lang || frappe.boot.lang;
-		this.dialog.set_value("print_language", lang);
+		let lang = this.print_language || document_lang || print_format_lang || frappe.boot.lang;
+		this.dialog.set_value("print_language", lang).then(() => this.render_print_card_meta());
 	}
 
 	show_template_banner(template_name) {
@@ -1299,6 +1299,7 @@ frappe.views.CommunicationComposer = class {
 
 		if (this.print_format) delete last_edited.select_print_format;
 		if (this.letter_head != null) delete last_edited.select_letter_head;
+		if (this.print_language) delete last_edited.print_language;
 		await this.dialog.set_values(last_edited);
 		this.content_set = true;
 	}
@@ -1899,7 +1900,7 @@ frappe.views.CommunicationComposer = class {
 	async get_signature(sender_email) {
 		let signature = frappe.boot.user.email_signature;
 
-		if (!signature) {
+		if (!signature && frappe.model.can_read("Email Account")) {
 			let filters = {
 				add_signature: 1,
 			};

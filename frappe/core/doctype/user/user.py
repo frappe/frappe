@@ -33,9 +33,8 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
-	get_formatted_email,
 	get_fullname,
-	get_system_timezone,
+	get_mail_sender,
 	get_user_by_email,
 	get_user_display_id,
 	now_datetime,
@@ -60,7 +59,6 @@ from frappe.www.login import sanitize_redirect
 desk_properties = (
 	"search_bar",
 	"notifications",
-	"list_sidebar",
 	"bulk_actions",
 	"view_switcher",
 	"form_sidebar",
@@ -135,7 +133,6 @@ class User(Document):
 		last_name: DF.Data | None
 		last_password_reset_date: DF.Date | None
 		last_reset_password_key_generated_on: DF.Datetime | None
-		list_sidebar: DF.Check
 		location: DF.Data | None
 		login_after: DF.Int
 		login_before: DF.Int
@@ -650,9 +647,7 @@ class User(Document):
 
 		args.update(add_args)
 
-		sender = (
-			frappe.session.user not in STANDARD_USERS and get_formatted_email(frappe.session.user)
-		) or None
+		sender = get_mail_sender()
 
 		if custom_template:
 			email_template = frappe.get_doc("Email Template", custom_template).get_formatted_email(
@@ -1121,7 +1116,7 @@ class User(Document):
 
 	def set_time_zone(self):
 		if not self.time_zone:
-			self.time_zone = get_system_timezone()
+			self.time_zone = frappe.get_system_settings("time_zone")
 		elif self.has_value_changed("time_zone"):
 			validate_time_zone(self.time_zone)
 
@@ -1582,10 +1577,11 @@ def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: i
 	}
 
 	# Check if we have a search term, and decide the filters depending on the search term
-	search_fields = ["name", "first_name", "middle_name", "last_name", "email"]
-	if searchfield not in search_fields:
+	search_fields = ["full_name", "email"]
+	if searchfield not in (*search_fields, "name"):
 		search_fields.append(searchfield)
 	or_filters = [[field, "like", f"%{txt}%"] for field in search_fields]
+	or_filters.append(["name", "like", f"{txt}%"])
 
 	if filters:
 		if not (filters.get("ignore_user_type") and frappe.session.data.user_type == "System User"):

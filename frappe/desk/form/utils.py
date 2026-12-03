@@ -11,6 +11,7 @@ import frappe.desk.form.meta
 from frappe import _
 from frappe.core.doctype.file.utils import extract_images_from_html
 from frappe.desk.form.document_follow import _follow_document
+from frappe.model import get_permitted_fields
 from frappe.query_builder.functions import Cast, IfNull
 from frappe.utils import strip_html
 
@@ -39,7 +40,6 @@ def add_comment(
 			"comment_type": "Comment",
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
-			"comment_by": frappe.utils.get_fullname(),
 			"content": extract_images_from_html(reference_doc, content, is_private=True),
 		}
 	)
@@ -95,6 +95,10 @@ def get_next(
 	sort_order: str = "desc",
 	sort_field: str = "creation",
 ):
+	frappe.has_permission(doctype, "read", value, throw=True)
+	if sort_field not in get_permitted_fields(doctype, ignore_virtual=True):
+		frappe.throw(_("You cannot sort by {0}").format(sort_field), frappe.PermissionError)
+
 	prev = int(prev)
 	if not filters:
 		filters = []

@@ -80,14 +80,20 @@ $.extend(frappe, {
 		if (opts.freeze) {
 			frappe.freeze();
 		}
+		const cmd = opts.args.cmd || "";
+		let url = opts.url;
+		if (!url && cmd) {
+			url = `/api/method/${cmd}`;
+			delete opts.args.cmd;
+		}
 		return $.ajax({
 			type: opts.type || "POST",
-			url: opts.url || "/",
+			url: url || "/",
 			data: opts.args,
 			dataType: "json",
 			headers: {
 				"X-Frappe-CSRF-Token": frappe.csrf_token,
-				"X-Frappe-CMD": (opts.args && opts.args.cmd) || "" || "",
+				"X-Frappe-CMD": cmd,
 			},
 			statusCode: opts.statusCode || {
 				404: function () {
@@ -392,8 +398,12 @@ $.extend(frappe, {
 	show_language_picker() {
 		if (frappe.session.user === "Guest" && window.show_language_picker) {
 			frappe
-				.call("frappe.translate.get_all_languages", {
-					with_language_name: true,
+				.call({
+					method: "frappe.translate.get_all_languages",
+					args: {
+						with_language_name: true,
+					},
+					type: "GET",
 				})
 				.then((res) => {
 					let language_list = res.message;

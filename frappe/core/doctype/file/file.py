@@ -1022,8 +1022,8 @@ class File(Document):
 		"""Unique URL contains file ID in URL to speed up permisison checks."""
 		from urllib.parse import urlencode
 
-		if self.is_private:
-			return self.file_url + "?" + urlencode({"fid": self.name})
+		if self.is_private and self.file_url.startswith("/private/files/"):
+			return quote(self.file_url) + "?" + urlencode({"fid": self.name})
 		else:
 			return self.file_url
 

@@ -308,14 +308,16 @@ frappe.ui.form.PrintView = class {
 			this.render_style_options();
 			this.preview();
 		});
-		frappe.xcall("frappe.printing.page.print.print.get_print_styles").then((names) => {
-			const rank = (name) =>
-				STANDARD_PRINT_STYLES.includes(name)
-					? STANDARD_PRINT_STYLES.indexOf(name)
-					: STANDARD_PRINT_STYLES.length;
-			this.print_styles = names.sort((a, b) => rank(a) - rank(b));
-			this.render_style_options();
-		});
+		frappe
+			.xcall("frappe.printing.page.print.print.get_print_styles", undefined, "GET")
+			.then((names) => {
+				const rank = (name) =>
+					STANDARD_PRINT_STYLES.includes(name)
+						? STANDARD_PRINT_STYLES.indexOf(name)
+						: STANDARD_PRINT_STYLES.length;
+				this.print_styles = names.sort((a, b) => rank(a) - rank(b));
+				this.render_style_options();
+			});
 	}
 
 	render_style_options() {
@@ -565,15 +567,6 @@ frappe.ui.form.PrintView = class {
 		}
 	}
 
-	// bind_events () {
-	// 	// // hide print view on pressing escape, only if there is no focus on any input
-	// 	// $(document).on("keydown", function (e) {
-	// 	// 	if (e.which === 27 && me.frm && e.target === document.body) {
-	// 	// 		me.hide();
-	// 	// 	}
-	// 	// });
-	// }
-
 	setup_customize_dialog() {
 		let print_format = this.get_print_format();
 		$(document).on("new-print-format", (e) => {
@@ -621,6 +614,7 @@ frappe.ui.form.PrintView = class {
 	}
 
 	handle_print_keys(e) {
+		if (e.key === "Escape") return this.go_to_form_view();
 		if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
 		const key = e.key.toLowerCase();
 		if (key === "p") {
@@ -639,20 +633,18 @@ frappe.ui.form.PrintView = class {
 			letter_head: this.selected_letterhead() || "",
 			print_style: this.get_print_style() || undefined,
 			print_settings: Object.keys(settings).length ? settings : undefined,
-		};
-		const set_print_options = (composer) => {
-			if (this.lang_code) composer.dialog.set_value("print_language", this.lang_code);
+			print_language: this.lang_code || undefined,
 		};
 		const form = this.frm.email_doc
 			? this.frm
 			: frappe.views.formview?.[this.frm.doctype]?.frm;
 		if (form && form.docname === this.frm.docname) {
-			set_print_options(form.email_doc(undefined, print_options));
+			form.email_doc(undefined, print_options);
 			return;
 		}
 		frappe.set_route("Form", this.frm.doctype, this.frm.docname).then(() => {
 			const frm = frappe.views.formview?.[this.frm.doctype]?.frm;
-			frm && set_print_options(frm.email_doc(undefined, print_options));
+			frm?.email_doc(undefined, print_options);
 		});
 	}
 
@@ -676,6 +668,16 @@ frappe.ui.form.PrintView = class {
 				description,
 				ignore_inputs: true,
 			});
+		});
+
+		frappe.ui.keys.add_shortcut({
+			shortcut: "escape",
+			action: (e) => {
+				if (e.target !== document.body) return false;
+				this.go_to_form_view();
+			},
+			page: this.page,
+			description: __("Back to Form"),
 		});
 	}
 
@@ -1029,6 +1031,7 @@ frappe.ui.form.PrintView = class {
 	network_printer_setting_dialog(callback) {
 		frappe.call({
 			method: "frappe.printing.doctype.network_printer_settings.network_printer_settings.get_network_printer_settings",
+			type: "GET",
 			callback: function (r) {
 				if (r.message) {
 					let d = new frappe.ui.Dialog({

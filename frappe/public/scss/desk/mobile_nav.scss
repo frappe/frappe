@@ -1,5 +1,5 @@
 // Placement of the phone tab bar (frappe.ui.MobileNav). The bar's own look ships with
-// the <frappe-mobile-nav> element; this file only pins it to the bottom of the screen.
+// the <es-bottom-bar> element; this file only pins it to the bottom of the screen.
 
 :root {
 	// 56px row + 1px top border, plus the home-indicator inset on notched phones
@@ -8,13 +8,13 @@
 
 // Tag-qualified: the element copies its class onto the <nav> it renders, and these
 // rules are for the host only.
-frappe-mobile-nav.desk-mobile-nav {
+es-bottom-bar.desk-mobile-nav {
 	display: none;
 }
 
 @include media-breakpoint-down(sm) {
 	// see MobileNav.apply_page_visibility for when <body> has the class
-	body.has-mobile-nav frappe-mobile-nav.desk-mobile-nav {
+	body.has-mobile-nav es-bottom-bar.desk-mobile-nav {
 		display: block;
 		position: fixed;
 		left: 0;
@@ -100,6 +100,7 @@ frappe-mobile-nav.desk-mobile-nav {
 
 .desk-mobile-sheet-dock-item {
 	flex: 0 0 64px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

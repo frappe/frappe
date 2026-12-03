@@ -237,7 +237,7 @@ frappe.ui.form.Form = class FrappeForm {
 			action: () => this.print_doc(),
 			page: this.page,
 			description: __("Print document"),
-			condition: () => frappe.model.can_print(this.doctype, this) && !this.meta.issingle,
+			condition: () => frappe.model.can_print_doc(this),
 		});
 
 		let grid_shortcut_keys = [
@@ -351,7 +351,7 @@ frappe.ui.form.Form = class FrappeForm {
 		frappe.model.on(
 			me.doctype,
 			"*",
-			function (fieldname, value, doc, skip_dirty_trigger = false) {
+			function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 				// set input
 				if (doc.name == me.docname) {
 					if (!skip_dirty_trigger) {
@@ -368,7 +368,7 @@ frappe.ui.form.Form = class FrappeForm {
 						field.validate(value);
 
 					me.layout.schedule_refresh_dependency();
-					return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+					return me.script_manager.trigger(fieldname, doc.doctype, doc.name, old_value);
 				}
 			}
 		);
@@ -383,14 +383,19 @@ frappe.ui.form.Form = class FrappeForm {
 			frappe.model.on(
 				df.options,
 				"*",
-				function (fieldname, value, doc, skip_dirty_trigger = false) {
+				function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 					if (doc.parent == me.docname && doc.parentfield === df.fieldname) {
 						if (!skip_dirty_trigger) {
 							me.dirty();
 						}
 
 						me.fields_dict[df.fieldname].grid.set_value(fieldname, value, doc);
-						return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+						return me.script_manager.trigger(
+							fieldname,
+							doc.doctype,
+							doc.name,
+							old_value
+						);
 					}
 				}
 			);
@@ -1752,6 +1757,11 @@ frappe.ui.form.Form = class FrappeForm {
 			return;
 		}
 
+		const [view, doctype, docname] = frappe.get_route();
+		if (view !== "Form" || doctype !== this.doctype || docname !== old) {
+			return;
+		}
+
 		frappe.re_route[frappe.router.get_sub_path()] = `${encodeURIComponent(
 			frappe.router.slug(this.doctype)
 		)}/${encodeURIComponent(name)}`;
@@ -2495,6 +2505,15 @@ frappe.ui.form.Form = class FrappeForm {
 
 		if (fieldname) {
 			if (fields.some((df) => df.fieldname === fieldname && links_to_parent(df))) {
+				new_doc[fieldname] = this.doc.name;
+				return;
+			}
+
+			const dynamic_link = fields.find(
+				(df) => df.fieldname === fieldname && df.fieldtype === "Dynamic Link"
+			);
+			if (dynamic_link) {
+				new_doc[dynamic_link.options] = this.doctype;
 				new_doc[fieldname] = this.doc.name;
 				return;
 			}

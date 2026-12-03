@@ -16,6 +16,7 @@ export interface DocPermRow {
 export interface DoctypeMeta {
   name: string;
   title_field?: string;
+  subject_field?: string;
   fields?: RawMetaField[];
   permissions?: DocPermRow[];
 }

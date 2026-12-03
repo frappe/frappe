@@ -40,7 +40,7 @@ class Note(Document):
 			self.content = "<span></span>"
 
 	def before_print(self, settings=None):
-		self.print_heading = self.name
+		self.print_heading = self.title
 		self.sub_heading = ""
 
 	def clear_cache(self):

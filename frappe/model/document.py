@@ -74,7 +74,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import get_absolute_url, get_datetime, get_timedelta, getdate
 from frappe.utils.defaults import get_not_null_defaults
-from frappe.utils.html_utils import has_html_tags, unescape_html
+from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags, unescape_html
 
 if TYPE_CHECKING:
 	from typing import Self
@@ -1184,6 +1184,8 @@ class Document(_DocumentBase):
 
 		if self._action != "cancel":
 			self._validate()
+		else:
+			self.set_workflow_state_on_cancel()
 
 		if self._action == "update_after_submit":
 			self.validate_update_after_submit()
@@ -1438,7 +1440,7 @@ class Document(_DocumentBase):
 			d._validate_code_fields()
 			d._sync_autoname_field()
 			d._extract_images_from_text_editor()
-			d._sanitize_content()
+			d._sanitize_content(getattr(self, "_action", None))
 			d._save_passwords()
 			d._validate_length()
 		if self.is_new():
@@ -1529,6 +1531,16 @@ class Document(_DocumentBase):
 			validate_workflow(self)
 			if self._action != "save":
 				set_workflow_state_on_action(self, workflow, self._action)
+
+	def set_workflow_state_on_cancel(self):
+		from frappe.model.workflow import set_workflow_state_on_action, validate_docstatus_change
+
+		if workflow := self.meta.get_workflow(self):
+			workflow_doc = frappe.get_cached_doc("Workflow", workflow)
+			state_field = workflow_doc.workflow_state_field
+			if self.get(state_field) == self._doc_before_save.get(state_field):
+				validate_docstatus_change(self, workflow_doc)
+			set_workflow_state_on_action(self, workflow, "cancel")
 
 	def validate_set_only_once(self):
 		"""Validate that fields are not changed if not in insert"""
@@ -3177,6 +3189,15 @@ class Document(_DocumentBase):
 				):
 					value = None
 
+				elif (
+					convert_dates_to_str
+					and fieldtype in ("Datetime", "Date")
+					and isinstance(value, str)
+					and frappe.db.db_type == "sqlite"
+				):
+					# SQLite keeps the text as given; the other databases cast it to the column's type
+					value = get_datetime(value) if fieldtype == "Datetime" else getdate(value)
+
 			if convert_dates_to_str and isinstance(value, DatetimeTypes):
 				value = str(value)
 
@@ -3962,13 +3983,15 @@ class Document(_DocumentBase):
 						title=_("Cannot Update After Submit"),
 					)
 
-	def _sanitize_content(self):
+	def _sanitize_content(self, action=None):
 		"""Sanitize HTML and Email in field values. Used to prevent XSS.
 
 		- Ignore if 'Ignore XSS Filter' is checked or fieldtype is 'Code'
 		"""
 		if frappe.flags.in_install:
 			return
+
+		action = action or getattr(self, "_action", None)
 
 		for fieldname, value in self.get_valid_dict(ignore_virtual=True).items():
 			if not value or not isinstance(value, str):
@@ -3991,14 +4014,17 @@ class Document(_DocumentBase):
 				df.get("ignore_xss_filter")
 				or (df.get("fieldtype") in ("Data", "Small Text", "Text") and df.get("options") == "Email")
 				or df.get("fieldtype") in ("Attach", "Attach Image", "Barcode", "Code", "JSON")
-				# cancelled and submit but not update after submit should be ignored
 				or self.docstatus.is_cancelled()
-				or (self.docstatus.is_submitted() and not df.get("allow_on_submit"))
+				# fields locked after submit can't change, so leave them as stored
+				or (action == "update_after_submit" and not df.get("allow_on_submit") and not self.is_new())
 			):
 				continue
 
-			else:
+			elif has_html_tags(value):
 				sanitized_value = sanitize_html(value, linkify=df and df.fieldtype == "Text Editor")
+
+			elif df and df.fieldtype in ("Text Editor", "HTML Editor", "Markdown Editor"):
+				sanitized_value = escape_unfinished_tags(value)
 
 			self.set(fieldname, sanitized_value)
 

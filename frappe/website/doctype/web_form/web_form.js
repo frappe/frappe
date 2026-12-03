@@ -1,5 +1,9 @@
 frappe.ui.form.on("Web Form", {
-	setup: function () {
+	setup: function (frm) {
+		frm.set_query("print_format", () => ({
+			filters: { doc_type: frm.doc.doc_type, disabled: 0 },
+		}));
+
 		frappe.meta.docfield_map["Web Form Field"].fieldtype.formatter = (value) => {
 			const prefix = {
 				"Page Break": "--red-600",
@@ -7,7 +11,9 @@ frappe.ui.form.on("Web Form", {
 				"Column Break": "--yellow-600",
 			};
 			if (prefix[value]) {
-				value = `<span class="bold" style="color: var(${prefix[value]})">${value}</span>`;
+				value = `<span class="bold" style="color: var(${prefix[value]})">${__(
+					value
+				)}</span>`;
 			}
 			return value;
 		};

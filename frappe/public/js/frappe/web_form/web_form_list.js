@@ -35,8 +35,12 @@ export default class WebFormList {
 		let filter_area = $(".web-list-filters");
 
 		frappe
-			.call("frappe.website.doctype.web_form.web_form.get_web_form_filters", {
-				web_form_name: this.web_form_name,
+			.call({
+				method: "frappe.website.doctype.web_form.web_form.get_web_form_filters",
+				args: {
+					web_form_name: this.web_form_name,
+				},
+				type: "GET",
 			})
 			.then((response) => {
 				let fields = response.message;
@@ -174,8 +178,8 @@ export default class WebFormList {
 	more() {
 		this.web_list_start += this.page_length;
 		this.fetch_data().then((res) => {
-			if (res.message.length === 0) {
-				frappe.msgprint(__("No more items to display"));
+			if (res.message.length < this.page_length) {
+				this.remove_more();
 			}
 			this.append_rows(res.message);
 		});

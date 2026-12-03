@@ -430,7 +430,7 @@ def is_document_amended(doctype: str, docname: str | int):
 	return False
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "QUERY"])
 def validate_link_and_fetch(
 	doctype: str,
 	docname: str | int,
@@ -540,16 +540,52 @@ def insert_doc(doc) -> "Document":
 
 	doc = frappe._dict(doc)
 	if frappe.is_table(doc.doctype):
-		if not (doc.parenttype and doc.parent and doc.parentfield):
-			frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
-
-		# inserting a child record
-		parent = frappe.get_doc(doc.parenttype, doc.parent)
-		parent.append(doc.parentfield, doc)
-		parent.save()
+		parent, _row = insert_child_doc(doc)
 		return parent
 
 	return frappe.get_doc(doc).insert()
+
+
+def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
+	"""Insert a child row through its parent and return the parent and the row.
+
+	The parent is saved, so its write permission, docstatus and validation apply."""
+	doc = frappe._dict(doc)
+	if not (doc.parenttype and doc.parent and doc.parentfield):
+		frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
+
+	# lock the parent so concurrent inserts into it wait instead of failing the timestamp check
+	parent = frappe.get_doc(doc.parenttype, doc.parent, for_update=True)
+	table_field = parent.meta.get_field(doc.parentfield)
+	if (
+		not table_field
+		or table_field.fieldtype not in frappe.model.table_fields
+		or table_field.options != doc.doctype
+	):
+		frappe.throw(
+			_("{0} is not a valid parentfield for {1}").format(
+				frappe.bold(doc.parentfield), frappe.bold(doc.doctype)
+			),
+			title=_("Invalid Parent Field"),
+		)
+
+	check_table_write_access(parent, table_field)
+
+	# always a new row: a sent name would update an existing row in place
+	doc.pop("name", None)
+	row = parent.append(doc.parentfield, doc)
+	parent.save()
+	return parent, row
+
+
+def check_table_write_access(parent: "Document", table_field) -> None:
+	"""Raise if the user cannot write the table at its permlevel: the parent save would undo the change."""
+	if (
+		table_field.permlevel
+		and frappe.session.user != "Administrator"
+		and not parent.has_permlevel_access_to(table_field.fieldname, table_field, permission_type="write")
+	):
+		parent.raise_no_permission_to("write")
 
 
 def delete_doc(doctype, name):
@@ -565,9 +601,19 @@ def delete_doc(doctype, name):
 
 		assert len(values) == 3, "expected parenttype, parent and parentfield for child table row"
 		parenttype, parent, parentfield = values
-		parent = frappe.get_doc(parenttype, parent)
+		meta = frappe.db.exists("DocType", parenttype) and frappe.get_meta(parenttype)
+		table_field = meta and meta.get_field(parentfield)
+		if not (table_field and table_field.options == doctype and frappe.db.exists(parenttype, parent)):
+			# an orphaned row (its parent doctype, table field or parent is gone) is not part of a document
+			frappe.delete_doc(doctype, name, ignore_missing=False)
+			return
+
+		# lock the parent so concurrent deletes from it wait instead of failing the timestamp check
+		parent = frappe.get_doc(parenttype, parent, for_update=True)
 		if not parent.has_permission("write"):
 			raise frappe.DoesNotExistError(doctype=doctype)
+
+		check_table_write_access(parent, table_field)
 
 		for row in parent.get(parentfield):
 			if row.name == name:

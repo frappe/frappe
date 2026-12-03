@@ -262,13 +262,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 					field.refresh_input();
 				}
 
-				if (
-					field.df.reqd &&
-					field.df.fieldtype === "Text Editor" &&
-					is_null(strip_html(cstr(value)))
-				)
-					errors.push(__(field.df.label));
-
 				if (field.df.invalid) invalid_values.push(__(field.df.label));
 			}
 		}
@@ -389,7 +382,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	save() {
-		let is_new = this.is_new;
 		// submit attempted: allow mandatory fields to show the error highlight
 		this.primary_action_fulfilled = true;
 		let valid = this.validate && this.validate();
@@ -436,18 +428,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 					this.handle_success(response.message);
 					frappe.web_form.events.trigger("after_save");
 					this.after_save && this.after_save();
-					// args doctype and docname added to link doctype in file manager
-					if (is_new && (response.message.attachment || response.message.file)) {
-						frappe.call({
-							type: "POST",
-							method: "frappe.handler.upload_file",
-							args: {
-								file_url: response.message.attachment || response.message.file,
-								doctype: response.message.doctype,
-								docname: response.message.name,
-							},
-						});
-					}
 				}
 			},
 			always: function () {

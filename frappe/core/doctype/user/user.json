@@ -57,7 +57,6 @@
   "dock_mode",
   "list_settings_section",
   "bulk_actions",
-  "list_sidebar",
   "view_switcher",
   "form_settings_section",
   "form_sidebar",
@@ -824,12 +823,6 @@
   },
   {
    "default": "1",
-   "fieldname": "list_sidebar",
-   "fieldtype": "Check",
-   "label": "Show sidebar"
-  },
-  {
-   "default": "1",
    "fieldname": "bulk_actions",
    "fieldtype": "Check",
    "label": "Allow bulk actions",
@@ -956,7 +949,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-11-25 05:27:22.869949",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

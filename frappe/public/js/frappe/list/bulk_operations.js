@@ -177,18 +177,20 @@ export default class BulkOperations {
 
 	get_letterhead_options() {
 		const letterhead_options = [__("No Letterhead")];
+		// synchronous: print() uses the options right away
 		frappe.call({
-			method: "frappe.client.get_list",
+			url: `/api/v2/document/${encodeURIComponent("Letter Head")}`,
+			api_version: "v2",
 			args: {
-				doctype: "Letter Head",
 				fields: ["name", "is_default"],
 				filters: { disabled: 0, letter_head_for: "DocType" },
-				limit_page_length: 0,
+				limit: 0,
 			},
 			async: false,
+			type: "QUERY",
 			callback(r) {
-				if (r.message) {
-					r.message.forEach((letterhead) => {
+				if (r.data) {
+					r.data.forEach((letterhead) => {
 						if (letterhead.is_default) {
 							letterhead_options.unshift(letterhead.name);
 						} else {

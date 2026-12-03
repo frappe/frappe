@@ -24,6 +24,7 @@ import TableMultiSelectField from "./TableMultiSelectField.vue";
 import TextField from "./TextField.vue";
 import TextareaField from "./TextareaField.vue";
 import TimeField from "./TimeField.vue";
+import { NUMBER_FIELDTYPES } from "../FormLayout/formatNumber";
 
 /** Process-global fieldtype → component registry. */
 const registry = new Map<string, Component>();
@@ -63,6 +64,11 @@ export function getFieldComponent(fieldtype: string): Component {
   return registry.get(fieldtype) ?? registry.get(FALLBACK)!;
 }
 
+/** The fieldtypes with a control of their own: built-in ones plus app and active scoped registrations. */
+export function getFieldTypes(): string[] {
+  return [...registry.keys()].filter((fieldtype) => fieldtype !== FALLBACK);
+}
+
 registerFieldType("Link", LinkField);
 registerFieldType("Select", SelectField);
 registerFieldType("Check", CheckField);
@@ -72,7 +78,7 @@ registerFieldType("Time", TimeField);
 
 // One numeric control formats per fieldtype with lib defaults; apps register
 // their own for site-accurate settings (see formatNumber.ts).
-for (const t of ["Int", "Long Int", "Float", "Currency", "Percent"]) {
+for (const t of NUMBER_FIELDTYPES) {
   registerFieldType(t, NumberField);
 }
 
@@ -125,5 +131,7 @@ registerFieldType("Table MultiSelect", TableMultiSelectField);
 
 // buildLayoutFromMeta marks `Read Only` as `readOnly`, which TextField disables.
 registerFieldType("Read Only", TextField);
+
+registerFieldType("Data", TextField);
 
 registerFieldType(FALLBACK, TextField);
