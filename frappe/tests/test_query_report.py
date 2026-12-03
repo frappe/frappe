@@ -15,6 +15,7 @@ from frappe.desk.query_report import (
 	run,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder, make_xlsx
 
 
@@ -1286,7 +1287,7 @@ data = columns, result
 		"""User permission restricting test@example.com to their own User; returns them and another user."""
 		from frappe.permissions import add_user_permission
 
-		viewer, other = "test@example.com", "test1@example.com"
+		viewer, other = get_user_by_email("test@example.com"), get_user_by_email("test1@example.com")
 		add_user_permission("User", viewer, viewer, ignore_permissions=True)
 		self.addCleanup(frappe.cache.hdel, "user_permissions", viewer)
 		return viewer, other
