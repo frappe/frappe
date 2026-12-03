@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 import frappe
 from frappe.mcp import tools
 from frappe.mcp.test_utils import McpTestCase
+from frappe.tests.utils import delete_committed_docs
 
 CALLBACK_QUEUES = ("before_commit", "after_commit", "before_rollback", "after_rollback")
 
@@ -141,9 +142,7 @@ class TestToolCallbacks(McpTestCase):
 			cleanup.assert_called_once_with()
 		finally:
 			frappe.set_user("Administrator")
-			for name in names:
-				frappe.delete_doc_if_exists("ToDo", name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *names)
 
 	def test_commit_during_rollback_cleanup_does_not_mask_tool_error(self):
 		def handler():
@@ -205,6 +204,4 @@ class TestToolCallbacks(McpTestCase):
 			self.assertFalse(frappe.db.exists("ToDo", names[0]))
 		finally:
 			frappe.set_user("Administrator")
-			for name in names:
-				frappe.delete_doc_if_exists("ToDo", name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *names)
