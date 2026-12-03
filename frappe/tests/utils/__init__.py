@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from contextlib import contextmanager
 from functools import wraps
 
 import frappe
@@ -66,7 +67,7 @@ def toggle_test_mode(enable: bool):
 def delete_committed_docs(doctype: str, *names: str) -> None:
 	"""Delete documents a test committed, with the records their deletion writes.
 
-	Deleting writes a "Deleted" comment and a Deleted Document row, also for documents deleted
+	Deletes as Administrator. Deleting writes a "Deleted" comment and a Deleted Document row, also for documents deleted
 	with it, such as a user's Notification Settings. Those rows are removed, as are the documents'
 	permission logs, also for documents that are already gone, such as ones a request deleted.
 	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
@@ -77,8 +78,9 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 		# invalidates this connection's snapshot
 		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")
 	since = frappe.utils.now_datetime()
-	for name in names:
-		frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	with _as_administrator():
+		for name in names:
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
 	_delete_deletion_records(doctype, names, since)
 	frappe.db.commit()
 
@@ -93,10 +95,24 @@ def drop_test_doctypes(*doctypes: str) -> None:
 	for doctype in doctypes:
 		frappe.db.delete("Custom Field", {"dt": doctype})
 		frappe.db.delete("Property Setter", {"doc_type": doctype})
-		frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True)
+		with _as_administrator():
+			frappe.delete_doc(
+				"DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True
+			)
 		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
 	_delete_deletion_records("DocType", doctypes, since)
 	frappe.db.commit()
+
+
+@contextmanager
+def _as_administrator():
+	# some on_trash hooks check the session user even when permissions are ignored
+	user = frappe.session.user
+	frappe.set_user("Administrator")
+	try:
+		yield
+	finally:
+		frappe.set_user(user)
 
 
 def _delete_deletion_records(doctype: str, names, since) -> None:
