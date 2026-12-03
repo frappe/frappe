@@ -4,6 +4,7 @@ $website-element-styles: true;
 @import "../../css/fonts/inter/inter.scss";
 @import "../common/quill";
 @import "../common/base/index";
+@import "../common/base/carousel";
 @import "~cropperjs/dist/cropper.min";
 @import "../common/mixins";
 @import "../common/global";
