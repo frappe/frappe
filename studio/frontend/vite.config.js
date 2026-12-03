@@ -110,7 +110,9 @@ export default defineConfig(({ command }) => {
 			// www/studio.html and the renderer template read the entry assets from here
 			manifest: true,
 			target: "es2015",
-			sourcemap: true,
+			// Sourcemaps add about 500 MB to the build's peak memory.
+			sourcemap: false,
+			reportCompressedSize: false,
 			chunkSizeWarningLimit: 1000,
 		},
 		optimizeDeps: {
