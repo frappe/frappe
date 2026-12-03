@@ -10,6 +10,7 @@ from frappe.auth import LoginManager
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
+	PBKDF2_ROUNDS,
 	Auth,
 	check_password,
 	decrypt,
@@ -86,6 +87,18 @@ class TestPassword(IntegrationTestCase):
 
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
+
+	def test_weak_hash_is_upgraded_on_login(self, user="test@example.com"):
+		from passlib.hash import pbkdf2_sha256
+
+		password = "Eastern_43A1W"
+		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
+
+		self.assertTrue(check_password(user, password))
+
+		new_hash = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertEqual(int(new_hash.split("$")[2]), PBKDF2_ROUNDS)
+		self.assertTrue(passlibctx.verify(password, new_hash))
 
 	def test_unicode_password_normalized(self, user="test@example.com"):
 		nfc = "Caf\u00e9_43A1W"
@@ -195,8 +208,8 @@ def get_password_list(doc):
 	)
 
 
-def set_raw_hash(user, pwd):
+def set_raw_hash(user, pwd, hasher=passlibctx):
 	"""Stores a hash of pwd as-is, like before normalization."""
-	frappe.qb.update(Auth).set(Auth.password, passlibctx.hash(pwd)).where(
+	frappe.qb.update(Auth).set(Auth.password, hasher.hash(pwd)).where(
 		(Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "password")
 	).run()
