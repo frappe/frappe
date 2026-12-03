@@ -3141,7 +3141,8 @@ class Document(_DocumentBase):
 
 			elif (
 				df.fieldname != "amended_from"
-				and "docstatus" in values_to_fetch
+				and is_submittable
+				and meta.is_submittable
 				and DocStatus(values.docstatus or 0).is_cancelled()
 			):
 				cancelled_links.append((df.fieldname, docname, get_msg(df, docname)))
