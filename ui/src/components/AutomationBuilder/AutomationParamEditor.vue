@@ -113,8 +113,8 @@
 						v-else
 						:model-value="params[field.fieldname]"
 						:doctype="field.options"
-						:filters="linkSearch(field).filters"
-						:query="linkSearch(field).query"
+						:filters="linkSearches[field.fieldname].filters"
+						:query="linkSearches[field.fieldname].query"
 						:label="field.label"
 						:required="Boolean(field.reqd)"
 						variant="outline"
@@ -173,10 +173,20 @@ const props = defineProps({
 
 const action = computed(() => props.action);
 const doctypeQuery = inject("automationDoctypeQuery", ref(""));
+const NO_FILTERS = {};
+
+/** One stable search per Link param, so re-renders don't make its Link search again. */
+const linkSearches = computed(() =>
+	Object.fromEntries(
+		(props.schema?.params_schema || [])
+			.filter((field) => field.fieldtype === "Link")
+			.map((field) => [field.fieldname, linkSearch(field)])
+	)
+);
 
 /** A Link to DocType names the document type a step creates. */
 function linkSearch(field) {
-	const filters = field.link_filters || {};
+	const filters = field.link_filters || NO_FILTERS;
 	if (field.options !== "DocType") return { query: "", filters };
 	return doctypeSearch(doctypeQuery.value, "create", filters);
 }
