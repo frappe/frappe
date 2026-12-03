@@ -150,12 +150,7 @@ import Banner from "./Banner.vue";
 import GmailConnect from "./GmailConnect.vue";
 import GmailForm from "./GmailForm.vue";
 import { emptyForm, errorText, services, validate, wrongPasswordError } from "./services";
-import type {
-	EmailAccountDoc,
-	EmailAccountsController,
-	EmailService,
-	FieldError,
-} from "./types";
+import type { EmailAccountDoc, EmailAccountsController, EmailService, FieldError } from "./types";
 import { useOneClick } from "./useEmailAccounts";
 
 const props = defineProps<{
