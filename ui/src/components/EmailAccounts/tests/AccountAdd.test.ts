@@ -7,8 +7,7 @@ import type { OneClickService } from "../types";
 
 const oneClick = vi.hoisted(() => ({
   services: {} as
-    | Record<string, OneClickService>
-    | Promise<Record<string, OneClickService>>,
+    Record<string, OneClickService> | Promise<Record<string, OneClickService>>,
 }));
 vi.mock("frappe-ui", async (importOriginal) => {
   const ui = await importOriginal<typeof import("frappe-ui")>();
@@ -42,13 +41,14 @@ function fill(label: string, value: string) {
 }
 
 it("Back is disabled while a create is in flight, and `created` is emitted when it resolves", async () => {
-  let succeed!: () => void;
+  const saved = { name: "Support", email_id: "support@example.com", service: "GMail" };
+  let succeed!: (doc: typeof saved) => void;
   const created = vi.fn();
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(AccountAdd, {
     controller: {
-      create: () => new Promise<void>((resolve) => (succeed = resolve)),
+      create: () => new Promise((resolve) => (succeed = resolve)),
     },
     onCreated: created,
   });
@@ -65,9 +65,9 @@ it("Back is disabled while a create is in flight, and `created` is emitted when 
   expect(button("Back:").disabled).toBe(true);
   expect(root.querySelector("fieldset")!.disabled).toBe(true);
 
-  succeed();
+  succeed(saved);
   await new Promise((resolve) => setTimeout(resolve));
-  expect(created).toHaveBeenCalledWith("GMail");
+  expect(created).toHaveBeenCalledWith("GMail", saved);
   expect(button("Back:").disabled).toBe(false);
   expect(root.querySelector("fieldset")!.disabled).toBe(false);
 });
@@ -176,7 +176,7 @@ it("waits for the one-click list when a tile is picked before it arrives", async
   expect(root.querySelector("form")).toBeNull();
 });
 
-function mountCreate(create: () => Promise<void>, onCreated?: () => void) {
+function mountCreate(create: () => Promise<unknown>, onCreated?: () => void) {
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(AccountAdd, {
@@ -214,6 +214,52 @@ it("reports a failed create in a toast, keeps the form and refocuses the field",
   expect(created).not.toHaveBeenCalled();
   expect(field.value).toBe("Support");
   expect(document.activeElement).toBe(field);
+});
+
+it("flags a field once it is left with a problem, and clears it once fixed", async () => {
+  mountCreate(vi.fn());
+  await new Promise((resolve) => setTimeout(resolve));
+  button("Gmail").click();
+  await nextTick();
+  const name = [...root.querySelectorAll("input")].find((i) =>
+    i.labels?.[0]?.textContent?.includes("Account name"),
+  )!;
+
+  name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  await nextTick();
+  expect(root.textContent).toContain("Account name is required");
+  expect(root.textContent).not.toContain("App password is required");
+
+  fill("Account name", "Support");
+  await nextTick();
+  expect(root.textContent).not.toContain("Account name is required");
+});
+
+it("shows a wrong Gmail password on its field, saying to use an app password", async () => {
+  vi.mocked(toast.error).mockClear();
+  let fail!: (e: Error) => void;
+  mountCreate(() => new Promise<void>((_, reject) => (fail = reject)));
+  await submitGmail();
+
+  fail(
+    Object.assign(new Error("Please check your email login credentials."), {
+      exc_type: "InvalidEmailCredentials",
+    }),
+  );
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(root.textContent).toContain(
+    "Use the app password you created, not your Gmail one.",
+  );
+  const password = [...root.querySelectorAll("input")].find((i) =>
+    i.labels?.[0]?.textContent?.includes("App password"),
+  )!;
+  expect(password.getAttribute("aria-invalid")).toBe("true");
+
+  fill("App password", "abcdabcdabcdabcd");
+  await nextTick();
+  expect(root.textContent).not.toContain("Use the app password you created");
+  expect(password.getAttribute("aria-invalid")).not.toBe("true");
 });
 
 const GMAIL = { label: "Gmail", client_id: "gid.apps.googleusercontent.com" };
@@ -259,6 +305,7 @@ it("opens a personal Gmail address in the form with an app password, without sig
   expect(title()).toContain("New Gmail account");
   const email = [...root.querySelectorAll("input")].find((i) => i.type === "email")!;
   expect(email.value).toBe("support.acme@gmail.com");
+  expect(email.disabled).toBe(false);
   expect(root.textContent).toContain("App password");
 });
 
@@ -306,4 +353,122 @@ it("flags a wrong Gmail address only once the field is left, and clears it once 
   expect(text()).toContain("Enter a valid email address");
   await type("support.acme@gmail.com");
   expect(text()).not.toContain("Enter a valid email address");
+});
+
+/** Guided Gmail's Continue: to its second page, or on to the form. */
+async function next() {
+  button("Continue")!.click();
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
+async function openGuidedGmail(
+  connect: (service: string, email?: string) => Promise<boolean>,
+  gmail?: { email: string; wrongMailbox?: boolean; blocked?: boolean },
+  create: () => Promise<unknown> = vi.fn(),
+) {
+  oneClick.services = { GMail: GMAIL };
+  root = document.createElement("div");
+  document.body.append(root);
+  app = createApp(AccountAdd, {
+    controller: { connect, create },
+    guided: true,
+    gmail,
+  });
+  app.mount(root);
+  await new Promise((resolve) => setTimeout(resolve));
+  if (!gmail) button("Gmail").click();
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
+it("guided: keeps a personal Gmail address fixed on the app password form", async () => {
+  await openGuidedGmail(vi.fn());
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  await next();
+  await next();
+
+  const address = root.querySelector<HTMLInputElement>('input[type="email"]')!;
+  expect(address.value).toBe("support.acme@gmail.com");
+  expect(address.disabled).toBe(true);
+  expect(root.querySelector("img[src*='gmail' i]")).not.toBeNull();
+});
+
+it("guided: asks for an account name on the app password form", async () => {
+  const create = vi.fn(async () => {});
+  await openGuidedGmail(vi.fn(), undefined, create);
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  await next();
+  await next();
+
+  fill("Account name", "Acme Support");
+  fill("App password", "abcdabcdabcdabcd");
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ service: "GMail" }),
+    expect.objectContaining({
+      email_account_name: "Acme Support",
+      email_id: "support.acme@gmail.com",
+    }),
+  );
+});
+
+it("guided: after another Google account signs in, offers only signing in again for a company address", async () => {
+  await openGuidedGmail(vi.fn(), {
+    email: "support@fabkart.example.com",
+    wrongMailbox: true,
+  });
+
+  expect(root.textContent).toContain(
+    "That isn't the address you entered. Sign in with support@fabkart.example.com.",
+  );
+  expect(root.textContent).not.toContain("or set up manually");
+});
+
+it("guided: shows the admin's steps for a company address, with Sign in with Google below", async () => {
+  const connect = vi.fn(async () => true);
+  await openGuidedGmail(connect);
+  fill("Email address", "support@fabkart.example.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  expect(root.textContent).not.toContain("Turn on 2-Step Verification");
+  expect(root.textContent).not.toContain("Your Google Workspace admin must allow Frappe first");
+  await next();
+
+  expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
+  expect(root.textContent).toContain(GMAIL.client_id);
+
+  button("Sign in with Google")!.click();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(connect).toHaveBeenCalledWith("GMail", "support@fabkart.example.com");
+});
+
+it("guided: shows Google's app password screen for a personal address", async () => {
+  await openGuidedGmail(vi.fn());
+  fill("Email address", "support.acme@gmail.com");
+  root.querySelector('input[type="email"]')!.dispatchEvent(new Event("blur"));
+  await nextTick();
+  expect(root.textContent).not.toContain("Turn on 2-Step Verification");
+  expect(root.textContent).not.toContain("Your Google Workspace admin must allow Frappe first");
+  await next();
+
+  expect(
+    root.querySelector("[data-slot=app-password-demo]")?.textContent,
+  ).toContain("Generated app password");
+  expect(root.textContent).toContain("Turn on 2-Step Verification");
+});
+
+it("guided: shows the admin's steps in place after Google blocked the sign-in", async () => {
+  await openGuidedGmail(vi.fn(), {
+    email: "support@fabkart.example.com",
+    blocked: true,
+  });
+
+  expect(root.textContent).toContain(
+    "Your Google Workspace admin must allow Frappe first",
+  );
+  expect(root.textContent).toContain(GMAIL.client_id);
 });
