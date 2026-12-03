@@ -12,6 +12,7 @@ from frappe.core.doctype.user_permission.user_permission import (
 from frappe.permissions import add_permission, has_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -20,7 +21,7 @@ class TestUserPermission(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		setup_for_tests()
-		drop_doctype("Person")
+		drop_test_doctypes("Person")
 		create_person_tree_doctype()
 		doc_field = {"label": "DocType", "fieldname": "doc", "fieldtype": "Link", "options": "DocType"}
 		cls.doctype_with_field_default = new_doctype(fields=[{**doc_field, "default": "ToDo"}]).insert().name
@@ -28,7 +29,7 @@ class TestUserPermission(IntegrationTestCase):
 		cls.doctype_to_delete = new_doctype().insert().name
 		frappe.db.commit()
 		cls.addClassCleanup(
-			drop_doctypes,
+			drop_test_doctypes,
 			"Person",
 			cls.doctype_with_field_default,
 			cls.doctype_without_default,
@@ -328,18 +329,6 @@ def create_person_tree_doctype():
 	)
 	doc.is_tree = 1
 	doc.insert()
-
-
-def drop_doctype(doctype):
-	frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True)
-	frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
-
-
-def drop_doctypes(*doctypes):
-	frappe.set_user("Administrator")
-	for doctype in doctypes:
-		drop_doctype(doctype)
-	frappe.db.commit()
 
 
 def create_user(email, *roles):
