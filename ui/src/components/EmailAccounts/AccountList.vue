@@ -147,7 +147,7 @@
 					<li
 						v-for="(account, i) in controller.accounts.slice(0, shown)"
 						:key="account.name"
-						class="border-b border-outline-gray-1 py-1 transition-opacity"
+						class="border-b border-outline-gray-1 py-1 transition-opacity last:border-b-0"
 						:class="{ 'opacity-60': saving.has(account.name) }"
 						:aria-busy="saving.has(account.name)"
 					>
@@ -178,32 +178,35 @@
 									/>
 								</Avatar>
 								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-									<span
-										:id="`${ids.heading}-${i}`"
-										class="truncate text-base-medium"
-										:class="
-											isOff(account) ? 'text-ink-gray-5' : 'text-ink-gray-8'
-										"
-										:title="account.email_account_name"
-									>
-										{{ account.email_account_name }}
+									<span class="flex min-w-0 items-center gap-2">
+										<span
+											:id="`${ids.heading}-${i}`"
+											class="truncate text-base-medium"
+											:class="
+												isOff(account)
+													? 'text-ink-gray-5'
+													: 'text-ink-gray-8'
+											"
+											:title="account.email_account_name"
+										>
+											{{ account.email_account_name }}
+										</span>
+										<!-- outside the truncated name, so a narrow row still says Disabled -->
+										<Badge
+											v-if="isOff(account)"
+											class="shrink-0"
+											size="sm"
+											:label="__('Disabled')"
+										/>
 									</span>
 									<span
-										class="flex min-w-0 text-sm"
+										class="truncate text-sm"
 										:class="
 											isOff(account) ? 'text-ink-gray-4' : 'text-ink-gray-5'
 										"
+										:title="account.email_id"
 									>
-										<span class="truncate" :title="account.email_id">
-											{{ account.email_id }}
-										</span>
-										<!-- outside the truncated email, so a narrow row still says Disabled -->
-										<span
-											v-if="isOff(account)"
-											class="shrink-0 whitespace-pre"
-										>
-											&middot; <span>{{ __("Disabled") }}</span>
-										</span>
+										{{ account.email_id }}
 									</span>
 								</span>
 							</button>
@@ -326,7 +329,17 @@ const logoIcons = new Map<string, FunctionalComponent>();
 </script>
 
 <script setup lang="ts">
-import { Avatar, Button, Dropdown, ScrollArea, Select, Spinner, Switch, toast } from "frappe-ui";
+import {
+	Avatar,
+	Badge,
+	Button,
+	Dropdown,
+	ScrollArea,
+	Select,
+	Spinner,
+	Switch,
+	toast,
+} from "frappe-ui";
 import { computed, h, nextTick, onMounted, reactive, ref, useId } from "vue";
 import { translate as __ } from "../../utils/translate";
 import Banner from "./Banner.vue";

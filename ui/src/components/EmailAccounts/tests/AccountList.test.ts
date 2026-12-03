@@ -240,8 +240,11 @@ it("lists each mailbox as a row: name and email, then Receive and Send switches 
   });
   expect(rows).toEqual([
     { mailbox: ["Sales", "sales@example.com"], group: "Sales", switches: ["Receive:false", "Send:true"] },
-    { mailbox: ["Old", "old@example.com · Disabled"], group: "Old", switches: ["Receive:false", "Send:false"] },
+    { mailbox: ["OldDisabled", "old@example.com"], group: "Old", switches: ["Receive:false", "Send:false"] },
   ]);
+  // Disabled is a badge right after the name, outside the truncated name
+  const nameLine = root.querySelectorAll("li")[1].querySelector("[data-open] > span:last-child > span")!;
+  expect([...nameLine.children].map((c) => c.textContent!.trim())).toEqual(["Old", "Disabled"]);
   expect(root.textContent).not.toContain("Mailboxes");
 });
 
