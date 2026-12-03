@@ -151,6 +151,10 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 	)
 
 
+def expression_safe_globals():
+	return NamespaceDict(frappe=NamespaceDict(utils=NamespaceDict(SAFE_DATA_UTILS)))
+
+
 def _validate_safe_eval_syntax(code):
 	BLOCKED_NODES = (ast.NamedExpr, ast.Lambda)
 
