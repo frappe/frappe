@@ -212,7 +212,12 @@ frappe.ui.form.on("Web Form", {
 	doc_type: function (frm) {
 		// the builder reloads from web_form_fields, so canvas edits must be saved there first
 		get_form_builder(frm)?.store.update_fields();
-		if (frm.doc.doc_type && !frm.__previous_doc_type && has_value_fields(frm)) {
+		if (
+			frm.is_new() &&
+			frm.doc.doc_type &&
+			!frm.__previous_doc_type &&
+			has_value_fields(frm)
+		) {
 			frappe.confirm(
 				__(
 					"The fields you added are removed, because the form will use the fields of {0}. Continue?",
