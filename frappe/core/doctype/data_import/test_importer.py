@@ -968,6 +968,7 @@ class TestImporter(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Currency", "_Test User Language"))
 
 	def test_invalid_link_and_select_values_warn_once_per_column(self):
+		import os
 		import tempfile
 
 		from frappe.core.doctype.data_import.importer import ImportFile
@@ -977,6 +978,7 @@ class TestImporter(IntegrationTestCase):
 			f.write("Description,Status,Allocated To\n")
 			for i in range(3):
 				f.write(f"Task {i},Bogus,nobody@example.com\n")
+		self.addCleanup(os.remove, f.name)
 		import_file = ImportFile("ToDo", f.name, import_type="Insert New Records", console=True)
 		# Row warnings are only raised while rows are parsed into documents.
 		import_file.get_payloads_for_import()
