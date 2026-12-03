@@ -69,11 +69,11 @@ class TestUser(IntegrationTestCase):
 	def tearDown(self):
 		# some tests commit these settings, so reset them in a transaction of their own
 		frappe.db.rollback()
+		frappe.set_user("Administrator")
 		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
 		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
 		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
 		frappe.db.commit()
-		frappe.set_user("Administrator")
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
@@ -876,12 +876,12 @@ class TestUser(IntegrationTestCase):
 			user.save()
 			self.assertFalse(user.default_app)
 
-			frappe.set_user(user.name)
-			user.db_set("default_app", "next_erp")
-			user.reload()
-			self.assertTrue(user.default_app)
+			with self.set_user(user.name):
+				user.db_set("default_app", "next_erp")
+				user.reload()
+				self.assertTrue(user.default_app)
 
-			get_default_path()  # defaults will also trigger hooks logic
+				get_default_path()  # defaults will also trigger hooks logic
 
 	def test_reset_password_finds_the_user_by_email(self):
 		from frappe.core.doctype.user.user import reset_password
@@ -1101,6 +1101,7 @@ class TestUser(IntegrationTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			self.addCleanup(delete_alerts_for, user.name)
 			response = self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
 				{"user": user.name, "reason": "test", "sid": self.sid},
@@ -1108,6 +1109,13 @@ class TestImpersonation(FrappeAPITestCase):
 			self.assertEqual(response.status_code, 200)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+def delete_alerts_for(user):
+	frappe.db.rollback()
+	delete_committed_docs(
+		"Notification Log", *frappe.get_all("Notification Log", {"for_user": user}, pluck="name")
+	)
 
 
 class TestUserEmailHelpers(IntegrationTestCase):
