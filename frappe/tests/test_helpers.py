@@ -1,4 +1,5 @@
 import frappe
+from frappe.tests.utils import delete_audit_records_since
 
 
 def create_test_blog_post():
@@ -263,9 +264,13 @@ def create_test_blogger_records():
 
 def setup_for_tests():
 	frappe.set_user("Administrator")
+	since = frappe.utils.now_datetime()
 	frappe.delete_doc_if_exists("DocType", "Test Blog Post")
 	frappe.delete_doc_if_exists("DocType", "Test Blog Category")
 	frappe.delete_doc_if_exists("DocType", "Test Blogger")
 	create_test_blog_category()
 	create_test_blogger()
 	create_test_blog_post()
+	# recreating the DocTypes commits through DDL, so commit the records and remove what deleting them wrote
+	delete_audit_records_since(since)
+	frappe.db.commit()  # nosemgrep
