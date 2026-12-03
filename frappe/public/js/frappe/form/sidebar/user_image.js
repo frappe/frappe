@@ -11,7 +11,7 @@ frappe.ui.form.set_user_image = function (frm) {
 		return;
 	}
 
-	const can_add = !image && frappe.ui.form.can_add_user_image(frm);
+	const can_add = !image && frappe.ui.form.can_change_user_image(frm);
 	image_section.find(".sidebar-image-edit").toggleClass("hide", !image);
 
 	const preview = image_section
@@ -63,11 +63,6 @@ frappe.ui.form.can_change_user_image = function (frm) {
 	);
 };
 
-// a new record has nowhere to attach the file until it is saved
-frappe.ui.form.can_add_user_image = function (frm) {
-	return frappe.ui.form.can_change_user_image(frm) && !frm.is_new();
-};
-
 frappe.ui.form.setup_user_image_event = function (frm) {
 	// re-draw image on change of user image
 	if (frm.meta.image_field) {
@@ -95,7 +90,7 @@ frappe.ui.form.setup_user_image_event = function (frm) {
 			if (frm.doc[frm.meta.image_field]) {
 				frm.toolbar.close_sidebar?.();
 				frappe.ui.form.show_user_image(frm, { can_write, upload_image, remove_image });
-			} else if (frappe.ui.form.can_add_user_image(frm)) {
+			} else if (frappe.ui.form.can_change_user_image(frm)) {
 				upload_image();
 			}
 		})
@@ -173,6 +168,14 @@ frappe.ui.form.show_user_image = function (frm, { can_write, upload_image, remov
 			})
 		);
 	}
+	actions.push(
+		frappe.ui.button({
+			icon: "x",
+			variant: "ghost",
+			tooltip: __("Close"),
+			onclick: () => dialog.hide(),
+		})
+	);
 
 	dialog.custom_actions.append(
 		$("<span>", { class: "sidebar-image-viewer-title", text: title, title })

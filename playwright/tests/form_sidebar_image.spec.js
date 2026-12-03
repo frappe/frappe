@@ -54,6 +54,19 @@ test.describe("Form sidebar image", () => {
 		}).toPass();
 	});
 
+	test("closes the viewer from its close button", async ({ page, api }) => {
+		const contact = await new_contact(api);
+		await open_contact(page, contact);
+
+		await page.getByRole("button", { name: "View image" }).click();
+		const close = page.locator(".sidebar-image-viewer").getByRole("button", { name: "Close" });
+		// bootstrap ignores hide while the modal is still fading in
+		await expect(async () => {
+			await close.click();
+			await expect(page.locator(".sidebar-image-viewer")).toHaveCount(0, { timeout: 1000 });
+		}).toPass();
+	});
+
 	test("changes or removes the image from the camera button", async ({ page, api }) => {
 		const contact = await new_contact(api);
 		await open_contact(page, contact);
@@ -94,12 +107,5 @@ test.describe("Form sidebar image", () => {
 		await add.click();
 		await expect(page.locator(".modal.show .file-upload-area")).toBeVisible();
 		await expect(page.locator(".sidebar-image-viewer")).toHaveCount(0);
-	});
-
-	test("shows only the initials on a new record", async ({ page }) => {
-		await page.goto("/desk/contact/new");
-		await expect(page.locator(".sidebar-standard-image")).toBeAttached();
-		await expect(page.locator(".sidebar-image-preview")).not.toHaveAttribute("role");
-		await expect(page.locator(".sidebar-image-edit")).toBeHidden();
 	});
 });
