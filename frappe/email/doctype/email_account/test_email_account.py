@@ -20,19 +20,28 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
 
+def set_test_email_account(test_case, **values):
+	"""Set fields of _Test Email Account 1 for a whole class and put them back after it.
+
+	Commits, because each test rolls back what it did not commit.
+	"""
+	previous = frappe.db.get_value("Email Account", "_Test Email Account 1", list(values), as_dict=True)
+	test_case.addClassCleanup(_restore_test_email_account, previous)
+	frappe.db.set_value("Email Account", "_Test Email Account 1", values, update_modified=False)
+	frappe.db.commit()  # nosemgrep
+
+
+def _restore_test_email_account(values):
+	frappe.db.rollback()
+	frappe.db.set_value("Email Account", "_Test Email Account 1", values, update_modified=False)
+	frappe.db.commit()  # nosemgrep
+
+
 class TestEmailAccount(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 1)
-		email_account.db_set("enable_auto_reply", 1)
-		email_account.db_set("use_imap", 1)
-
-	@classmethod
-	def tearDownClass(cls):
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 0)
+		set_test_email_account(cls, enable_incoming=1, enable_auto_reply=1, use_imap=1)
 
 	def setUp(self):
 		frappe.flags.mute_emails = False
@@ -817,13 +826,7 @@ class TestInboundMail(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 1)
-
-	@classmethod
-	def tearDownClass(cls):
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 0)
+		set_test_email_account(cls, enable_incoming=1)
 
 	def setUp(self):
 		cleanup()
