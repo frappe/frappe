@@ -30,6 +30,7 @@ frappe.provide("frappe.ui");
  * @property {function} onclick Called with { query, combobox }; closes the panel, unless `keep_open`.
  * @property {boolean} [keep_open] Keep the panel open after the click (MultiCombobox).
  * @property {function} [condition] Called with { query }; false hides the row.
+ * @property {boolean} [highlight] Highlight this row ahead of the list rows when it shows.
  */
 
 /**
@@ -1267,7 +1268,10 @@ frappe.ui.Combobox = class Combobox {
 		// highlight the current value, or the first row when searching
 		const current = query ? null : this.rows.find((r) => r.option.value === this.value);
 		this.highlight(
-			current || this.nav_rows.find((r) => !(r.option && r.option.disabled)) || null
+			current ||
+				this.footer_rows.find((r) => r.custom.highlight) ||
+				this.nav_rows.find((r) => !(r.option && r.option.disabled)) ||
+				null
 		);
 		this.navigated = false;
 		this.pointer_highlight = false;

@@ -171,12 +171,14 @@ frappe.ui.form.Sidebar = class {
 		for (const action of this.actions) {
 			const has_items = action.has_items(docinfo);
 			const allowed = action.allowed();
+			const had_focus = action.$button.is(":focus");
 			this.sidebar.find(action.section).toggleClass("hidden", !has_items);
 			action.$button.toggleClass("hidden", !allowed).prop("disabled", has_items);
 			if (action.add_button) {
-				this.sidebar
+				const $add = this.sidebar
 					.find(`${action.section} ${action.add_button}`)
 					.toggleClass("hidden", !allowed);
+				if (had_focus && has_items) $add.trigger("focus");
 			}
 			any ||= has_items;
 		}
@@ -191,10 +193,6 @@ frappe.ui.form.Sidebar = class {
 		this.sidebar
 			.find(".form-attachments .form-sidebar-section-count")
 			.text(this.frm.attachments.get_attachments().length || "");
-	}
-
-	get_user_tags() {
-		return cstr(this.frm.doc._user_tags).split(",").filter(Boolean);
 	}
 
 	setup_copy_event() {

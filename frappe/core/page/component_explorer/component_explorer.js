@@ -2791,28 +2791,6 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 				},
 			],
 		},
-		Tag: {
-			helper: "frappe.ui.tag",
-			html: (opts) => frappe.ui.tag.html(opts),
-			groups: [
-				{
-					title: __("Sizes"),
-					items: [
-						{ label: "Respond in 24h", size: "sm" },
-						{ label: "Respond in 24h" },
-						{ label: "Respond in 24h", size: "lg" },
-					],
-				},
-				{
-					title: __("Removable (the ✕ is a button; bind to .es-tag__remove)"),
-					items: [
-						{ label: "Respond in 24h", size: "sm", removable: true },
-						{ label: "Respond in 24h", removable: true },
-						{ label: "Respond in 24h", size: "lg", removable: true },
-					],
-				},
-			],
-		},
 		Badge: {
 			helper: "frappe.ui.badge",
 			html: (opts) => frappe.ui.badge.html(opts),

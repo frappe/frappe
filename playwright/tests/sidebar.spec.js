@@ -159,7 +159,7 @@ test.describe("Sidebar", () => {
 		// a new name each run, so the combobox offers to create it
 		const name = `pw-tag-${Date.now()}`;
 		const tags = page.locator(".form-tags");
-		const tag = tags.locator(".es-tag", { hasText: name });
+		const tag = tags.locator(".form-tag", { hasText: name });
 
 		await expect(tags).toBeHidden();
 		await page.locator('.form-sidebar-action[data-action="tags"]').click();
@@ -180,7 +180,7 @@ test.describe("Sidebar", () => {
 		await expect(page.locator(".es-combobox__panel [role='option']")).toHaveCount(0);
 		await input.press("Escape");
 
-		await tag.getByRole("button", { name: `Remove ${name}` }).click();
+		await tag.getByRole("button", { name: "Remove" }).click();
 		await expect(tag).toHaveCount(0);
 		await expect(tags).toBeHidden();
 

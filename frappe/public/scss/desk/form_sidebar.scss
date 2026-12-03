@@ -805,7 +805,7 @@ body:has(.overlay-sidebar.opened) .es-menu {
 			color: var(--ink-gray-6);
 		}
 
-		.form-tags.read-only .form-tag .es-tag__remove {
+		.form-tags.read-only .form-tag .es-badge__affix {
 			display: none;
 		}
 

@@ -116,6 +116,7 @@ frappe.ui.Tags = class {
 							!combobox.rows.some((row) => row.option.label.toLowerCase() === text)
 						);
 					},
+					highlight: true,
 					onclick: ({ query }) => this.select(query.trim()),
 				},
 			],
@@ -168,20 +169,32 @@ frappe.ui.Tags = class {
 	}
 
 	get_tag(label) {
-		let $tag = frappe.ui.tag({
+		let $tag = frappe.ui.badge({
 			label: label,
 			theme: this.get_tag_theme(label),
-			removable: true,
+			size: "lg",
+			icon_right: "x",
 			css_class: "form-tag",
 			title: label,
 		});
 
-		$tag.find(".es-tag__label").addClass("pill-label");
+		// the badge's label span; also the onTagClick target
+		$tag.find(".es-badge__label").addClass("pill-label ellipsis");
 
-		$tag.find(".es-tag__remove").on("click", () => {
-			this.removeTag(label);
-			$tag.closest(".form-tag-row").remove();
-		});
+		// the ✕ is the only click target — the badge itself stays inert
+		const $remove = $tag.find(".es-badge__affix");
+		$remove
+			.attr({ role: "button", tabindex: 0, "aria-label": __("Remove") })
+			.on("click", () => {
+				this.removeTag(label);
+				$tag.closest(".form-tag-row").remove();
+			})
+			.on("keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					$remove.trigger("click");
+				}
+			});
 
 		if (this.onTagClick) {
 			$tag.on("click", ".pill-label", () => {
@@ -192,7 +205,7 @@ frappe.ui.Tags = class {
 	}
 
 	get_tag_theme(label) {
-		// same tag → same color, spread over the tag's themes
+		// same tag → same color, spread over the badge's curated themes
 		const themes = ["blue", "green", "amber", "red", "violet"];
 		let hash = 0;
 		for (let i = 0; i < label.length; i++) {

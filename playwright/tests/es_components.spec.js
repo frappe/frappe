@@ -403,21 +403,6 @@ test.describe("Espresso components", () => {
 		});
 	});
 
-	test.describe("Tag", () => {
-		test.beforeEach(async ({ page }) => {
-			await show(page, "Tag");
-		});
-
-		test("a removable tag's ✕ is a labelled button", async ({ page }) => {
-			const tags = explorer_group(page, "Removable").locator(".es-tag");
-			await expect(tags).toHaveCount(3);
-			await expect(
-				tags.nth(1).getByRole("button", { name: "Remove Respond in 24h" })
-			).toBeVisible();
-			await expect(explorer_group(page, "Sizes").locator(".es-tag__remove")).toHaveCount(0);
-		});
-	});
-
 	test.describe("Bottom Sheet", () => {
 		test.beforeEach(async ({ page }) => {
 			await show(page, "Bottom Sheet");
