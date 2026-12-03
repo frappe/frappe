@@ -1,6 +1,6 @@
 <template>
 	<div class="flex flex-col gap-4">
-		<form class="flex flex-col gap-4" novalidate @submit.prevent="checked = email.trim()">
+		<form class="flex flex-col gap-4" novalidate @submit.prevent="guided ? next() : check()">
 			<Banner
 				v-if="unavailable"
 				:title="__('Google sign-in isn\'t available right now')"
@@ -20,6 +20,7 @@
 				"
 			/>
 			<TextInput
+				v-if="!guide"
 				v-model="email"
 				type="email"
 				:label="__('Email address')"
@@ -27,22 +28,26 @@
 				:description="__('The Gmail or Google Workspace email ID you\'re connecting.')"
 				:error="invalid ? __('Enter a valid email address') : undefined"
 				autofocus
-				@blur="checked = email.trim()"
+				@blur="check"
 			>
 				<template #prefix>
 					<img :src="GMAIL_LOGO" alt="" class="size-4 object-contain" />
 				</template>
 			</TextInput>
+			<template v-if="guide">
+				<AppPasswordCard v-if="kind === 'personal'" />
+				<GmailAdminSteps v-else-if="!unavailable" :client-id="clientId" />
+			</template>
 			<Transition
+				v-else-if="!guided"
 				mode="out-in"
 				enter-active-class="transition-opacity duration-150 ease-out motion-reduce:transition-none"
 				enter-from-class="opacity-0"
 				leave-active-class="transition-opacity duration-100 ease-in motion-reduce:transition-none"
 				leave-to-class="opacity-0"
 			>
-				<AppPasswordCard v-if="kind === 'personal' && guided" />
 				<div
-					v-else-if="kind === 'personal'"
+					v-if="kind === 'personal'"
 					class="flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
 				>
 					<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
@@ -64,38 +69,65 @@
 						:label="__('How to create one')"
 					/>
 				</div>
-				<GmailAdminSteps
-					v-else-if="adminFirst || (kind === 'company' && !unavailable)"
-					:client-id="clientId"
-				/>
+				<GmailAdminSteps v-else-if="kind === 'company' && !unavailable" :client-id="clientId" />
 			</Transition>
 			<ErrorMessage v-if="error" :message="error" />
 		</form>
-		<div class="mt-2 flex flex-col gap-2">
-			<template v-if="adminFirst">
+		<div v-if="guided" class="flex flex-row-reverse items-center gap-3">
+			<Button
+				v-if="!guide"
+				variant="solid"
+				:label="__('Continue')"
+				:disabled="!kindOf(email.trim())"
+				@click="next"
+			/>
+			<template v-else-if="kind === 'personal'">
+				<Button variant="solid" :label="__('Continue')" @click="submit" />
+				<p :class="hint">{{ __("Next, you'll paste your app password.") }}</p>
+			</template>
+			<template v-else-if="adminFirst">
 				<Button
 					variant="solid"
-					:size="guided ? 'sm' : 'md'"
 					:label="__('Sign in with Google')"
 					icon-right="lucide-arrow-up-right"
 					:loading="connecting"
 					@click="submit"
 				/>
-				<p class="text-center text-p-sm text-ink-gray-5">
-					{{ __("Approval can take a few minutes to apply.") }}
-				</p>
+				<p :class="hint">{{ __("Approval may take a few minutes.") }}</p>
 			</template>
-			<template v-else-if="kind === 'company' && !unavailable">
+			<Button
+				v-else-if="unavailable"
+				variant="solid"
+				:label="__('Set up manually')"
+				@click="emit('manual', email)"
+			/>
+			<template v-else>
 				<Button
 					variant="solid"
-					:size="guided ? 'sm' : 'md'"
 					:label="__('Continue')"
 					icon-right="lucide-arrow-up-right"
 					:loading="connecting"
 					@click="submit"
 				/>
 				<Button
-					:size="guided ? 'sm' : 'md'"
+					:label="__('Set up manually')"
+					:disabled="connecting"
+					@click="emit('manual', email)"
+				/>
+			</template>
+		</div>
+		<div v-else class="mt-2 flex flex-col gap-2">
+			<template v-if="kind === 'company' && !unavailable">
+				<Button
+					variant="solid"
+					size="md"
+					:label="__('Continue')"
+					icon-right="lucide-arrow-up-right"
+					:loading="connecting"
+					@click="submit"
+				/>
+				<Button
+					size="md"
 					:label="__('Set up manually')"
 					:disabled="connecting"
 					@click="emit('manual', email)"
@@ -104,7 +136,7 @@
 			<template v-else-if="kind === 'company'">
 				<Button
 					variant="solid"
-					:size="guided ? 'sm' : 'md'"
+					size="md"
 					:label="__('Set up manually')"
 					@click="emit('manual', email)"
 				/>
@@ -112,17 +144,13 @@
 			<template v-else>
 				<Button
 					variant="solid"
-					:size="guided ? 'sm' : 'md'"
+					size="md"
 					:label="__('Continue')"
 					:disabled="!kindOf(email.trim())"
 					@click="submit"
 				/>
 				<p v-if="kind" class="text-center text-p-sm text-ink-gray-6">
-					{{
-						guided && kind === "personal"
-							? __("Next, you'll paste your app password.")
-							: __("Opens the setup form with this address filled in.")
-					}}
+					{{ __("Opens the setup form with this address filled in.") }}
 				</p>
 			</template>
 		</div>
@@ -155,6 +183,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ manual: [email: string] }>();
 const GMAIL_LOGO = serviceOf({ service: "GMail" }).logo;
+/** Guided mode puts the hint at the start of the buttons' row. */
+const hint = "me-auto text-p-base text-ink-gray-6";
 
 const email = ref(props.initialEmail ?? "");
 /** The address as of the last blur or submit, which the steps and actions follow. */
@@ -173,6 +203,8 @@ function kindOf(value: string) {
 	return /@(gmail|googlemail)\.com$/i.test(address) ? "personal" : "company";
 }
 const kind = computed(() => kindOf(checked.value));
+/** Guided mode's second page: the app password guide or the admin's steps, after Continue. */
+const guide = ref(Boolean(props.guided && kindOf(email.value)));
 /** Onboarding with a Workspace address: explain Google's approval, sign in from the admin's steps. */
 const adminFirst = computed(
 	() => kind.value === "company" && !unavailable.value && props.guided && !props.blocked
@@ -180,6 +212,26 @@ const adminFirst = computed(
 const invalid = computed(
 	() => Boolean(checked.value) && !kind.value && !kindOf(email.value.trim())
 );
+
+function check() {
+	checked.value = email.value.trim();
+}
+
+function next() {
+	check();
+	if (!kind.value) return;
+	if (kind.value === "company" && unavailable.value) return emit("manual", checked.value);
+	guide.value = true;
+}
+
+/** Leaves the second page for the address; false when there is no page to go back to. */
+function back() {
+	if (!guide.value) return false;
+	guide.value = false;
+	error.value = null;
+	return true;
+}
+defineExpose({ back });
 
 async function submit() {
 	const address = email.value.trim();

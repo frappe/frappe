@@ -5,11 +5,7 @@
 				{{ __("Your Google Workspace admin must allow Frappe first") }}
 			</h4>
 			<p class="text-p-base text-ink-gray-6">
-				{{
-					__(
-						"This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
-					)
-				}}
+				{{ __("A one-time step. Send these to your admin, or do them yourself.") }}
 			</p>
 		</div>
 		<ol>
@@ -67,10 +63,11 @@
 </template>
 
 <script setup lang="ts">
-import { Button } from "frappe-ui";
+import { useClipboard } from "@vueuse/core";
+import { Button, toast } from "frappe-ui";
 import { computed } from "vue";
 import { translate as __ } from "../../utils/translate";
-import { adminRequest, adminSteps, copyText } from "./google";
+import { adminRequest, adminSteps } from "./google";
 
 const props = defineProps<{
 	/** For a Google Workspace admin to allow; none when Frappe Cloud didn't send it. */
@@ -78,4 +75,15 @@ const props = defineProps<{
 }>();
 
 const stepItems = computed(() => adminSteps(props.clientId));
+
+/** `legacy` copies on http sites too, where the browser has no Clipboard API. */
+const { copy } = useClipboard({ legacy: true });
+async function copyText(text: string, done: string) {
+	try {
+		await copy(text);
+		toast.success(done);
+	} catch {
+		toast.error(__("Couldn't copy. Select the text and copy it yourself."));
+	}
+}
 </script>

@@ -22,7 +22,8 @@
 			<template v-if="selected">
 				<form
 					:id="formId"
-					class="mt-6 flex flex-col gap-4"
+					class="flex flex-col gap-4"
+					:class="{ 'mt-6': !guided }"
 					novalidate
 					@submit.prevent="create"
 				>
@@ -68,8 +69,8 @@
 			</template>
 			<GmailForm
 				v-else-if="guided && gmailOpen"
+				ref="gmailForm"
 				:key="gmailVisits"
-				class="mt-6"
 				:controller="controller"
 				:client-id="oneClick.data?.GMail?.client_id"
 				:initial-email="gmailStart?.email"
@@ -81,8 +82,8 @@
 			<template v-else>
 				<h3
 					:id="headingId"
-					class="mb-3 text-base-semibold text-ink-gray-8"
-					:class="guided ? 'mt-0.5' : 'mt-6'"
+					class="text-base-semibold text-ink-gray-8"
+					:class="guided ? 'sr-only' : 'mb-3 mt-6'"
 				>
 					{{ __("Choose your email provider") }}
 				</h3>
@@ -186,6 +187,7 @@ const form = ref(emptyForm());
 const dirty = computed(() => JSON.stringify(form.value) !== blank);
 watch(dirty, (value) => emit("dirty", value));
 const invalid = ref<FieldError>();
+watch(form, () => (invalid.value = undefined), { deep: true });
 /** Whether the address came from the Gmail screen, so the form keeps it as is. */
 const emailFromGmail = ref(false);
 const saving = ref(false);
@@ -259,8 +261,10 @@ const title = computed(() => {
 });
 
 const tiles = ref<HTMLElement>();
+const gmailForm = ref<InstanceType<typeof GmailForm>>();
 async function back() {
 	if (props.guided && gmailOpen.value && !selected.value) {
+		if (gmailForm.value?.back()) return;
 		gmailOpen.value = false;
 		gmailStart.value = undefined;
 		await nextTick();
@@ -278,7 +282,6 @@ async function back() {
 	unavailable.value = false;
 	form.value = emptyForm();
 	emailFromGmail.value = false;
-	invalid.value = undefined;
 	await nextTick();
 	tiles.value?.querySelectorAll("button")[i]?.focus();
 }

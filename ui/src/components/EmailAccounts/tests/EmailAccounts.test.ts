@@ -398,7 +398,16 @@ it("guided: Back from the app password form returns to the Gmail screen with its
   await settle();
   button("Continue").click();
   await settle();
+  expect(root.querySelector('input[type="email"]')).toBeNull();
+  expect(root.textContent).toContain("Turn on 2-Step Verification");
+  button("Continue").click();
+  await settle();
   expect(panel.screen).toBe("form");
+
+  panel.back();
+  await settle();
+  expect(panel.screen).toBe("gmail");
+  expect(root.textContent).toContain("Turn on 2-Step Verification");
 
   panel.back();
   await settle();
@@ -433,8 +442,11 @@ it("guided: opening the admin's steps from a blocked sign-in replaces the addres
 
   button("Show what your admin needs").click();
   await settle();
+  expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
+
+  panel.back();
+  await settle();
   expect(root.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(
     "support@fabkart.example.com",
   );
-  expect(root.textContent).toContain("Your Google Workspace admin must allow Frappe first");
 });

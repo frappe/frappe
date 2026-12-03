@@ -6,8 +6,9 @@
 		<FormControl
 			v-model="form.email_account_name"
 			:label="__('Account name')"
-			:placeholder="__('Support')"
+			:placeholder="__('Acme Support')"
 			:error="errorOn('email_account_name')"
+			@focusout="leave('email_account_name')"
 			required
 		/>
 		<FormControl
@@ -17,6 +18,7 @@
 			placeholder="support@example.com"
 			:disabled="oauth || fixedEmail"
 			:error="errorOn('email_id')"
+			@focusout="leave('email_id')"
 			:required="!oauth"
 		>
 			<template v-if="guided && service.logo" #prefix>
@@ -30,12 +32,14 @@
 					:label="__('Frappe Mail site')"
 					placeholder="https://frappemail.com"
 					:error="errorOn('frappe_mail_site')"
+					@focusout="leave('frappe_mail_site')"
 					required
 				/>
 				<FormControl
 					v-model="form.api_key"
 					:label="__('API key')"
 					:error="errorOn('api_key')"
+					@focusout="leave('api_key')"
 					required
 				/>
 				<Password
@@ -43,6 +47,7 @@
 					:label="__('API secret')"
 					autocomplete="new-password"
 					:error="errorOn('api_secret')"
+					@focusout="leave('api_secret')"
 					:required="!editing"
 				/>
 			</template>
@@ -52,6 +57,7 @@
 				:label="service.kind === 'custom' ? __('Password') : __('App password')"
 				autocomplete="new-password"
 				:error="errorOn('password')"
+				@focusout="leave('password')"
 				:required="!editing"
 			/>
 		</template>
@@ -63,6 +69,7 @@
 				:placeholder="__('Search email domains')"
 				:description="__('Leave empty to enter the server settings yourself.')"
 				:error="errorOn('domain')"
+				@focusout="leave('domain')"
 				creatable
 				redirectable
 				@create="(query) => openDesk(`new?domain_name=${encodeURIComponent(query)}`)"
@@ -75,6 +82,7 @@
 						:label="__('Incoming server (IMAP)')"
 						placeholder="imap.example.com"
 						:error="errorOn('email_server')"
+						@focusout="leave('email_server')"
 						:required="form.enable_incoming"
 					/>
 					<FormControl
@@ -95,6 +103,7 @@
 						:label="__('Outgoing server (SMTP)')"
 						placeholder="smtp.example.com"
 						:error="errorOn('smtp_server')"
+						@focusout="leave('smtp_server')"
 						:required="form.enable_outgoing"
 					/>
 					<FormControl
@@ -130,9 +139,10 @@
 
 <script setup lang="ts">
 import { FormControl, Password, SettingsRow, Switch } from "frappe-ui";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { Link } from "../Link";
 import { translate as __ } from "../../utils/translate";
+import { fieldErrors } from "./services";
 import type { AccountForm, EmailService, FieldError } from "./types";
 
 const props = defineProps<{
@@ -157,8 +167,20 @@ watch(
 	{ flush: "post" }
 );
 
+const problems = computed(() =>
+	fieldErrors(props.service, form.value, props.editing, props.oauth)
+);
+/** Fields left with a problem: each shows it until it is fixed, like Gmail's address field. */
+const left = ref(new Set<FieldError["field"]>());
+
+function leave(field: FieldError["field"]) {
+	if (problems.value.some((p) => p.field === field)) left.value.add(field);
+	else left.value.delete(field);
+}
+
 function errorOn(field: FieldError["field"]) {
-	return props.error?.field === field ? props.error.message : undefined;
+	if (props.error?.field === field) return props.error.message;
+	if (left.value.has(field)) return problems.value.find((p) => p.field === field)?.message;
 }
 
 function openDesk(path: string) {

@@ -1,4 +1,3 @@
-import { toast } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 
 export const ADMIN_CONSOLE =
@@ -33,12 +32,10 @@ export function adminSteps(clientId?: string | null): AdminStep[] {
       clientId,
     },
     {
-      title: __("Choose who can connect"),
-      description: __("All users, or the group that has the support mailbox."),
-    },
-    {
       title: __("Set access to Trusted"),
-      description: __("Select Trusted, click Continue, then Finish."),
+      description: __(
+        "Choose all users or the support mailbox's group, then select Trusted and Finish.",
+      ),
     },
   ];
 }
@@ -55,13 +52,4 @@ export function adminRequest(clientId?: string | null): string {
     ),
     ...lines,
   ].join("\n");
-}
-
-export async function copyText(text: string, done: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(done);
-  } catch {
-    toast.error(__("Couldn't copy. Select the text and copy it yourself."));
-  }
 }
