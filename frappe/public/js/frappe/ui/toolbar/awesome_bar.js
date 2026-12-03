@@ -45,7 +45,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			<div class="modal-divider"></div>
 		</div>`;
 
-		let search_modal_footer = `<div class="awesomebar-modal-footer flex justify-between w-100">
+		let search_modal_footer = `<div class="awesomebar-modal-footer flex justify-between w-full">
 			<div class="help-navigation">
 				<span class="help-item-navigate">
 					<span class="help-item">${frappe.utils.icon("arrow-up", "xs")}</span>

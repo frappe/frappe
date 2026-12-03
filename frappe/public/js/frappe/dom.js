@@ -329,7 +329,7 @@ frappe.get_data_pill = (
 	`);
 	if (remove_action) {
 		let remove_btn = $(`
-			<span class="remove-btn cursor-pointer flex align-items-center">
+			<span class="remove-btn cursor-pointer flex items-center">
 				${frappe.utils.icon("x", "sm")}
 			</span>
 		`);

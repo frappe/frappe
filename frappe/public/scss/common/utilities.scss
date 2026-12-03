@@ -25,20 +25,8 @@
  * same thing. */
 
 /* ---- display ---- */
-.flex {
-	display: flex;
-}
-
-.inline-flex {
-	display: inline-flex;
-}
-
 .grid {
 	display: grid;
-}
-
-.block {
-	display: block;
 }
 
 /* ---- grid ---- */
@@ -80,22 +68,6 @@
 }
 
 /* ---- alignment ---- */
-.items-start {
-	align-items: flex-start;
-}
-
-.items-center {
-	align-items: center;
-}
-
-.items-end {
-	align-items: flex-end;
-}
-
-.items-baseline {
-	align-items: baseline;
-}
-
 .items-stretch {
 	align-items: stretch;
 }
@@ -108,29 +80,9 @@
 	align-self: flex-end;
 }
 
-.justify-start {
-	justify-content: flex-start;
-}
-
-.justify-center {
-	justify-content: center;
-}
-
-.justify-between {
-	justify-content: space-between;
-}
-
-.justify-end {
-	justify-content: flex-end;
-}
-
 /* ---- flex sizing ---- */
 .flex-1 {
 	flex: 1 1 0%;
-}
-
-.grow {
-	flex-grow: 1;
 }
 
 .shrink-0 {
@@ -249,10 +201,6 @@ $important-steps: ("0", "1", "2", "3", "4", "5", "6", "8");
 }
 
 /* ---- sizing / overflow ---- */
-.w-full {
-	width: 100%;
-}
-
 .w-0 {
 	width: 0;
 }
@@ -321,12 +269,6 @@ $min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 	max-height: spacing-step(80);
 }
 
-.truncate {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .overflow-hidden {
 	overflow: hidden !important;
 }
@@ -341,10 +283,6 @@ $min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 
 .overflow-y-auto {
 	overflow-y: auto;
-}
-
-.whitespace-nowrap {
-	white-space: nowrap;
 }
 
 .whitespace-pre-wrap {
@@ -532,10 +470,6 @@ $focus-colors: "default", "red", "green", "amber", "blue", "violet";
 }
 
 /* ---- rounded corners (from the espresso radius tokens) ---- */
-.rounded-none {
-	border-radius: var(--radius-none);
-}
-
 .rounded-sm {
 	border-radius: var(--radius-sm) !important;
 }
@@ -630,3 +564,5 @@ $radius-sizes: (
 		display: none;
 	}
 }
+
+@import "shared_utilities";

@@ -875,7 +875,7 @@ class FilterArea {
 			}
 
 			return `<div class="group-by-field list-link form-group frappe-control input-max-width">
-						<a class="btn btn-default btn-sm flex justify-between list-sidebar-button w-100"
+						<a class="btn btn-default btn-sm flex justify-between list-sidebar-button w-full"
 						data-label="${label}" data-fieldname="${fieldname}" data-fieldtype="${fieldtype}"
 						href="#" onclick="return false;">
 							<span class="ellipsis">${__(label)}</span>

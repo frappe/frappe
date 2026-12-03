@@ -63,7 +63,7 @@ function toggle(prop, event) {
 		/>
 
 		<!-- label -->
-		<span class="lb-field-label flex-grow-1">
+		<span class="lb-field-label grow">
 			<span class="field-display-label">{{
 				field.label || base.label || field.fieldname
 			}}</span>

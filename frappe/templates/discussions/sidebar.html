@@ -5,7 +5,7 @@
 	<div class="mr-4">
 		{{ avatar(creator.name, size="avatar-medium") }}
 	</div>
-	<div class="flex-grow-1">
+	<div class="grow">
 		<div class="discussion-topic-title">{{ topic.title }}</div>
 		<div class="sidebar-topic">
 			<svg class="icon icon-sm m-0 mr-2">
@@ -14,7 +14,7 @@
 			<div class="topic-author">{{ creator.full_name }}</div>
 			<div class="ml-2 frappe-timestamp small" data-timestamp="{{ topic.creation }}"> {{ frappe.utils.pretty_date(topic.creation) }} </div>
 			<div class="ml-auto">
-				<span class="flex align-items-center">
+				<span class="flex items-center">
 					<svg class="icon icon-sm mr-1"><use href="#icon-message-circle"></use></svg>
 					<span class="reply-count">{{ replies | length }}</span>
 				</span>

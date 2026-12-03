@@ -1970,7 +1970,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					attrs: { "data-filter": `_assign,=,${user}` },
 				};
 			});
-			assigned_to = `<div class="list-assignments flex align-items-center">
+			assigned_to = `<div class="list-assignments flex items-center">
 					${frappe.ui.avatar_group.html({
 						avatars,
 						max: this.max_number_of_avatars - 1,

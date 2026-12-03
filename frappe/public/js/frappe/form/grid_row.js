@@ -270,7 +270,7 @@ export default class GridRow {
 			this.row_index = $(
 				`<div class="row-index col search">
 					<input type="text" class="form-control input-xs text-center" >
-					<span style="width: 33px;" class="d-block"></span>
+					<span style="width: 33px;" class="block"></span>
 				</div>`
 			).appendTo(this.row);
 

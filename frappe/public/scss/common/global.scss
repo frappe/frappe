@@ -153,12 +153,8 @@ textarea {
 	-webkit-transform: translate(-50%, -50%);
 }
 
-.hidden {
-	@extend .d-none;
-}
-
 .hide {
-	@extend .d-none;
+	@extend .hidden;
 }
 
 .margin {

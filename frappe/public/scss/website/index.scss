@@ -74,12 +74,8 @@ a.card-link:hover {
 	text-decoration: underline;
 }
 
-.hidden {
-	@extend .d-none;
-}
-
 .hide-control {
-	@extend .d-none;
+	@extend .hidden;
 }
 
 .text-underline {
@@ -160,7 +156,7 @@ h5.modal-title {
 }
 
 .hidden-xs {
-	@extend .d-block;
+	display: block !important;
 
 	@include media-breakpoint-between(xs, sm) {
 		display: none !important;
@@ -168,8 +164,11 @@ h5.modal-title {
 }
 
 .visible-xs {
-	@extend .d-block;
-	@extend .d-sm-none;
+	display: block !important;
+
+	@include media-breakpoint-up(sm) {
+		display: none !important;
+	}
 }
 
 .form-section {

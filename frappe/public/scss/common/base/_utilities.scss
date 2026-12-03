@@ -43,24 +43,14 @@ button.bg-light {
 	border-radius: 50% !important;
 }
 
-.rounded-0 {
-	border-radius: 0 !important;
-}
-
 .clearfix::after {
 	display: block;
 	clear: both;
 	content: "";
 }
 
-.d-none {
+.hidden {
 	display: none !important;
-}
-.d-block {
-	display: block !important;
-}
-.d-inline-flex {
-	display: inline-flex !important;
 }
 
 @media (min-width: 576px) {
@@ -137,30 +127,6 @@ button.bg-light {
 .flex-fill {
 	flex: 1 1 auto !important;
 }
-.flex-grow-1 {
-	flex-grow: 1 !important;
-}
-.justify-content-end {
-	justify-content: flex-end !important;
-}
-.justify-content-center {
-	justify-content: center !important;
-}
-.justify-content-between {
-	justify-content: space-between !important;
-}
-.align-items-start {
-	align-items: flex-start !important;
-}
-.align-items-end {
-	align-items: flex-end !important;
-}
-.align-items-center {
-	align-items: center !important;
-}
-.align-items-baseline {
-	align-items: baseline !important;
-}
 .align-self-center {
 	align-self: center !important;
 }
@@ -227,9 +193,6 @@ button.bg-light {
 
 .w-50 {
 	width: 50% !important;
-}
-.w-100 {
-	width: 100% !important;
 }
 .w-auto {
 	width: auto !important;
@@ -379,16 +342,6 @@ $spacing-sides: (
 .text-wrap {
 	white-space: normal !important;
 }
-.text-nowrap {
-	white-space: nowrap !important;
-}
-
-.text-truncate {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .text-left {
 	text-align: left !important;
 }

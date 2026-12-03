@@ -717,7 +717,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					: "";
 				const $trigger = $(
 					`<a href="#" onclick="return false" class="text-base ${
-						avatar ? "d-inline-flex align-items-center gap-2" : ""
+						avatar ? "inline-flex items-center gap-2" : ""
 					}">${avatar}${frappe.utils.escape_html(opts.__trigger || __("@jane"))}</a>`
 				);
 				frappe.ui.hover_card($trigger, opts);
@@ -734,7 +734,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							content: () => {
 								const wrap = $(`
 									<div>
-										<div class="flex gap-3 align-items-center">
+										<div class="flex gap-3 items-center">
 											${frappe.ui.avatar.html({ label: "Jane Smith", theme: "blue", size: "lg" })}
 											<div>
 												<div class="text-base-medium text-ink-gray-8">Jane Smith</div>
