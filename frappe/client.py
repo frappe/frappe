@@ -7,6 +7,7 @@ import frappe
 import frappe.model
 import frappe.utils
 from frappe import _
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.reportview import validate_args
 from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION, search_widget
 from frappe.utils import attach_expanded_links, get_safe_filters
@@ -45,6 +46,9 @@ def get_list(
 	:param order_by: Order by this fieldname
 	:param limit_start: Start at this index
 	:param limit_page_length: Number of records to be returned (default 20)"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_list is deprecated, use GET /api/v2/document/<doctype>."
+	)
 
 	args = frappe._dict(
 		doctype=doctype,
@@ -81,6 +85,9 @@ def get_count(
 	debug: int | bool = False,
 	cache: int | bool = False,
 ):
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count."
+	)
 	from frappe.desk.reportview import get_count
 
 	frappe.form_dict.doctype = doctype
@@ -102,6 +109,9 @@ def get(
 	:param doctype: DocType of the document to be returned
 	:param name: return document of this `name`
 	:param filters: If name is not set, filter by these values and return the first match"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get is deprecated, use GET /api/v2/document/<doctype>/<name>."
+	)
 
 	if name:
 		doc = frappe.read_doc(doctype, name)
@@ -127,6 +137,11 @@ def get_value(
 	:param doctype: DocType to be queried
 	:param fieldname: Field to be returned (default `name`)
 	:param filters: dict or string for identifying the record"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_value is deprecated, use GET /api/v2/document/<doctype> with fields and filters.",
+	)
 
 	if not frappe.has_permission(doctype, parent_doctype=parent):
 		frappe.throw(_("No permission for {0}").format(_(doctype)), frappe.PermissionError)
@@ -170,6 +185,11 @@ def get_value(
 
 @frappe.whitelist()
 def get_single_value(doctype: str, field: str):
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_single_value is deprecated, use GET /api/v2/document/<doctype>/<doctype>.",
+	)
 	return frappe.read_doc(doctype).get(field)
 
 
@@ -181,6 +201,11 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 	:param name: name of the document
 	:param fieldname: fieldname string or JSON / dict with key value pair
 	:param value: value if fieldname is JSON / dict"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.set_value is deprecated, use PATCH /api/v2/document/<doctype>/<name>.",
+	)
 
 	values = {}
 	if value is None:
@@ -224,6 +249,9 @@ def insert(doc: str | dict[str, Any] | None = None):
 	"""Insert a document
 
 	:param doc: JSON or dict object to be inserted"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.insert is deprecated, use POST /api/v2/document/<doctype>."
+	)
 	doc = frappe.parse_json(doc)
 
 	return insert_doc(doc).copy_with_fieldlevel_read_permissions().as_dict()
@@ -234,6 +262,11 @@ def insert_many(docs: str | list[dict[str, Any]] | None = None):
 	"""Insert multiple documents
 
 	:param docs: JSON or list of dict objects to be inserted in one request"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.insert_many is deprecated, use POST /api/v2/document/<doctype> for each document.",
+	)
 	docs = frappe.parse_json(docs)
 
 	if len(docs) > 200:
@@ -247,6 +280,9 @@ def save(doc: str | dict[str, Any]):
 	"""Update (save) an existing document
 
 	:param doc: JSON or dict object with the properties of the document to be updated"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.save is deprecated, use PUT /api/v2/document/<doctype>/<name>."
+	)
 	doc = frappe.parse_json(doc)
 
 	doc = frappe.get_doc(doc)
@@ -271,6 +307,11 @@ def submit(doc: str | dict[str, Any]):
 	"""Submit a document
 
 	:param doc: JSON or dict object to be submitted remotely"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.submit is deprecated, use POST /api/v2/document/<doctype>/<name>/method/submit.",
+	)
 	doc = frappe.parse_json(doc)
 
 	doc = frappe.get_doc(doc)
@@ -285,6 +326,11 @@ def cancel(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be cancelled
 	:param name: name of the document to be cancelled"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.cancel is deprecated, use POST /api/v2/document/<doctype>/<name>/method/cancel.",
+	)
 	wrapper = frappe.get_doc(doctype, name)
 	wrapper.cancel()
 
@@ -297,6 +343,11 @@ def delete(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be deleted
 	:param name: name of the document to be deleted"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.delete is deprecated, use DELETE /api/v2/document/<doctype>/<name>.",
+	)
 	delete_doc(doctype, name)
 
 
@@ -305,6 +356,11 @@ def bulk_update(docs: str | list):
 	"""Bulk update documents
 
 	:param docs: JSON list of documents to be updated remotely. Each document must have `docname` property"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.bulk_update is deprecated, use POST /api/v2/document/<doctype>/bulk_update.",
+	)
 	docs = frappe.parse_json(docs)
 	failed_docs = []
 	for doc in docs:
