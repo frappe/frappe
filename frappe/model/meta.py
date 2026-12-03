@@ -365,10 +365,6 @@ class Meta(Document):
 
 		return out
 
-	@cached_property
-	def _link_fields_to_validate(self):
-		return self.get_link_fields() + self.get_dynamic_link_fields()
-
 	def get_list_fields(self):
 		list_fields = ["name"] + [
 			d.fieldname for d in self.fields if (d.in_list_view and d.fieldtype in data_fieldtypes)
