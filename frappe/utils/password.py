@@ -39,9 +39,6 @@ def validate_password_size(pwd, label=None):
 
 
 def verify_password(pwd, hashed):
-	if passlibctx.needs_update(hashed):
-		verify_against_placeholder(pwd)
-
 	normalized = normalize_password(pwd)
 	if passlibctx.verify(normalized, hashed):
 		return True, passlibctx.needs_update(hashed)
@@ -49,6 +46,9 @@ def verify_password(pwd, hashed):
 	# hash saved before normalization, check raw input as before, rehash on match
 	if normalized != pwd and passlibctx.verify(pwd, hashed):
 		return True, True
+
+	if passlibctx.needs_update(hashed):
+		verify_against_placeholder(pwd)
 
 	return False, False
 
