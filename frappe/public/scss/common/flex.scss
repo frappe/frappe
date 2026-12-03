@@ -6,10 +6,6 @@
    new classes don't — that's why you add "flex" too. Delete this file
    once nothing uses it. */
 
-.flex {
-	display: flex;
-}
-
 .flex-column {
 	@extend .flex;
 	flex-direction: column !important;
