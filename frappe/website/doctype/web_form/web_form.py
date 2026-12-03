@@ -43,7 +43,8 @@ SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
 
 
 def is_decimal(value):
-	return bool(re.fullmatch(r"-?\d+(\.\d+)?", value))
+	# decimal(21,9) holds 12 integer digits
+	return bool(re.fullmatch(r"-?\d{1,12}(\.\d+)?", value))
 
 
 def is_json(value):
@@ -54,28 +55,28 @@ def is_json(value):
 	return True
 
 
-def parses_as(parse):
+def parses_as(parse, pattern):
 	def check(value):
 		try:
 			parse(value)
 		except ValueError:
 			return False
-		return True
+		return bool(re.fullmatch(pattern, value))
 
 	return check
 
 
 # a default the column cannot store fails the ALTER or every insert
 DEFAULT_CHECKS = {
-	"Int": lambda value: bool(re.fullmatch(r"-?\d+", value)),
+	"Int": lambda value: bool(re.fullmatch(r"-?\d+", value)) and abs(int(value)) < 2**31,
 	"Float": is_decimal,
 	"Currency": is_decimal,
 	"Percent": is_decimal,
 	"Duration": is_decimal,
 	"Rating": lambda value: is_decimal(value) and 0 <= float(value) <= 1,
-	"Date": parses_as(datetime.date.fromisoformat),
-	"Datetime": parses_as(datetime.datetime.fromisoformat),
-	"Time": parses_as(datetime.time.fromisoformat),
+	"Date": parses_as(datetime.date.fromisoformat, r"\d{4}-\d\d-\d\d"),
+	"Datetime": parses_as(datetime.datetime.fromisoformat, r"\d{4}-\d\d-\d\d([ T][\d:.]+)?"),
+	"Time": parses_as(datetime.time.fromisoformat, r"[\d:.]+"),
 	"JSON": is_json,
 }
 
