@@ -28,6 +28,7 @@ from frappe.permissions import (
 	clear_user_permissions_for_doctype,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_audit_records_since, delete_committed_docs
 
 REF_DOCTYPE = "ToDo"
 ADMIN_ONLY_DOCTYPE = "User"  # Desk users cannot create User docs.
@@ -78,13 +79,15 @@ def _ensure_template_manager_role():
 	frappe.clear_cache()
 
 
-def _drop_template_manager_role():
-	frappe.db.delete(
-		"Custom DocPerm",
-		{"parent": "Document Template", "role": TEMPLATE_MANAGER_ROLE},
-	)
-	if frappe.db.exists("Role", TEMPLATE_MANAGER_ROLE):
-		frappe.delete_doc("Role", TEMPLATE_MANAGER_ROLE, force=True, ignore_permissions=True)
+def _drop_template_manager_role(keep_custom_perms: bool):
+	"""Remove the role, and the custom permissions `setup_custom_perms` copied unless they existed."""
+	frappe.db.rollback()
+	filters = {"parent": "Document Template"}
+	if keep_custom_perms:
+		filters["role"] = TEMPLATE_MANAGER_ROLE
+	frappe.db.delete("Custom DocPerm", filters)
+	frappe.db.commit()  # nosemgrep
+	delete_committed_docs("Role", TEMPLATE_MANAGER_ROLE)
 	frappe.clear_cache()
 
 
@@ -92,21 +95,23 @@ class TestDocumentTemplate(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		cls.started = frappe.utils.now_datetime()
+		cls.had_custom_perms = bool(frappe.db.exists("Custom DocPerm", {"parent": "Document Template"}))
 		_ensure_template_manager_role()
 		_delete_test_templates()
 		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
-		_drop_template_manager_role()
-		_delete_test_templates()
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
+		try:
+			_drop_template_manager_role(keep_custom_perms=cls.had_custom_perms)
+			delete_audit_records_since(cls.started)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDownClass()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		_delete_test_templates()
-		frappe.db.commit()  # nosemgrep
 		super().tearDown()
 
 	def _make_template(
