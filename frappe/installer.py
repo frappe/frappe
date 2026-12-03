@@ -1039,20 +1039,11 @@ def extract_files(site_name, file_path):
 		)
 
 	try:
-<<<<<<< HEAD
-		if file_path.endswith(".tar"):
-			subprocess.check_output(["tar", "xvf", tar_path, "--strip", "2"], cwd=abs_site_path)
-		elif file_path.endswith(".tgz"):
-			subprocess.check_output(["tar", "zxvf", tar_path, "--strip", "2"], cwd=abs_site_path)
-	except Exception:
-		raise
-=======
 		subprocess.run(
 			["tar", "xf", os.path.abspath(file_path), "--strip", "2"],
 			cwd=abs_site_path,
 			check=True,
 		)
->>>>>>> 6e49ebb (fix(restore): Cleanup copy during failure and throw proper error message)
 	finally:
 		frappe.destroy()
 

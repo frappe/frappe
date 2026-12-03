@@ -304,14 +304,7 @@ def _restore(
 			with decrypt_backup(with_public_files, encryption_key):
 				extract_files(site, with_public_files)
 		else:
-<<<<<<< HEAD
-			public = extract_files(site, with_public_files)
-
-		# Removing temporarily created file
-		os.remove(public)
-=======
 			extract_files(site, with_public_files)
->>>>>>> 6e49ebb (fix(restore): Cleanup copy during failure and throw proper error message)
 
 	if with_private_files:
 		# Decrypt data if there is a Key
@@ -319,14 +312,7 @@ def _restore(
 			with decrypt_backup(with_private_files, encryption_key):
 				extract_files(site, with_private_files)
 		else:
-<<<<<<< HEAD
-			private = extract_files(site, with_private_files)
-
-		# Removing temporarily created file
-		os.remove(private)
-=======
 			extract_files(site, with_private_files)
->>>>>>> 6e49ebb (fix(restore): Cleanup copy during failure and throw proper error message)
 
 	success_message = "Site {} has been restored{}".format(
 		site, " with files" if (with_public_files or with_private_files) else ""
