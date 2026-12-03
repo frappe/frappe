@@ -39,6 +39,7 @@ class ParallelTestRunner:
 		failfast=False,
 		retries=0,
 		selected_tests=None,
+		test_durations=None,
 	):
 		self.app = app
 		self.site = site
@@ -50,6 +51,7 @@ class ParallelTestRunner:
 		self.retries = retries
 		# App-relative test file paths, e.g. `frappe/tests/test_api.py`. None runs all of them.
 		self.selected_tests = selected_tests
+		self.test_durations = test_durations
 		self.test_file_list = []
 		self.total_test_weight = 0
 		self.test_result = None
@@ -187,8 +189,8 @@ class ParallelTestRunner:
 	def get_test_file_list(self):
 		# Load balance based on total # of tests ~ each runner should get roughly same # of tests.
 		test_list = get_all_tests(self.app)
+		app_root = os.path.dirname(frappe.get_app_path(self.app))
 		if self.selected_tests is not None:
-			app_root = os.path.dirname(frappe.get_app_path(self.app))
 			test_list = [
 				test
 				for test in test_list
@@ -196,6 +198,20 @@ class ParallelTestRunner:
 			]
 
 		test_counts = [self.get_test_weight(test) for test in test_list]
+		if self.test_durations:
+			paths = [os.path.relpath(os.path.join(*test), app_root) for test in test_list]
+			known = [
+				(self.test_durations[path], count)
+				for path, count in zip(paths, test_counts, strict=True)
+				if path in self.test_durations
+			]
+			seconds_per_count = sum(seconds for seconds, _ in known) / max(
+				sum(count for _, count in known), 1
+			)
+			test_counts = [
+				self.test_durations.get(path, count * seconds_per_count)
+				for path, count in zip(paths, test_counts, strict=True)
+			]
 		test_chunks = split_by_weight(test_list, test_counts, chunk_count=self.total_builds)
 
 		return test_chunks[self.build_number - 1]

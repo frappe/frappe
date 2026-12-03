@@ -150,5 +150,6 @@ if __name__ == "__main__":
 			total_builds=total_builds,
 			retries=1,
 			selected_tests=selected_tests,
+			test_durations=json.loads((Path(__file__).parent / "test_durations.json").read_text()),
 		)
 		runner.setup_and_run()
