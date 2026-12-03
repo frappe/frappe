@@ -99,7 +99,8 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 def drop_test_doctypes(*doctypes: str) -> None:
 	"""Drop DocTypes a test created, with their tables, customizations and permission logs.
 
-	Rolls back the open transaction first and commits at the end, so register it as a cleanup.
+	Also removes the field and permission rows left when a test deleted only the DocType record,
+	and the deletion records of documents of these DocTypes. Rolls back the open transaction first and commits at the end, so register it as a cleanup.
 	"""
 	frappe.db.rollback()
 	since = frappe.utils.now_datetime()
@@ -110,6 +111,10 @@ def drop_test_doctypes(*doctypes: str) -> None:
 			frappe.delete_doc(
 				"DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True
 			)
+		for child in ("DocField", "DocPerm", "DocType Action", "DocType Link", "DocType State"):
+			frappe.db.delete(child, {"parent": doctype, "parenttype": "DocType"})
+		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype})
+		frappe.db.delete("Comment", {"comment_type": "Deleted", "reference_doctype": doctype})
 		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
 	_delete_deletion_records("DocType", doctypes, since)
 	frappe.db.commit()
