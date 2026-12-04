@@ -252,7 +252,7 @@ function subscribeToLiveUpdates(
   };
   onMounted(() => {
     socket.emit("doc_subscribe", doctype, docname); // subscribes to doc updates for this doctype:docname
-    socket.on("docinfo_update", onUpdate); // subscribes to live communications, comments, likes, assignments, attachments
+    socket.on("docinfo_update", onUpdate); // subscribes to live communications, comments, likes, assignments, attachments, tags
     socket.on("doc_update", onDocUpdate); // subscribes to field changes
   });
   onUnmounted(() => {
@@ -339,6 +339,20 @@ function normalizeLiveActivity(
         },
       };
     }
+
+    case "tag_logs":
+      return {
+        type: "tag_log",
+        key: `tag_log:${name}`,
+        timestamp,
+        author,
+        data: {
+          name,
+          action: doc.comment_type === "Tag Removed" ? "removed" : "added",
+          // stored sanitized ("R&amp;D"); tag names never hold < or >
+          tag: stripHtml(String(doc.content ?? "")),
+        },
+      };
 
     case "communications":
       return {

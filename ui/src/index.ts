@@ -15,6 +15,7 @@ export * from "./utils";
 export * from "./components/Grid";
 export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
+export * from "./components/Tag";
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
 export * from "./components/InviteUser";

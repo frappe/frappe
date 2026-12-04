@@ -667,6 +667,19 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	after_render() {
 		this.$no_result.html(this.get_no_result_message());
 		this.setup_new_doc_event();
+		this.paint_tag_colors();
+	}
+
+	// The rows do not wait for the colours: pills show the hashed colour, then the stored one.
+	paint_tag_colors() {
+		const $pills = this.$result.find(".tag-pill");
+		if (!$pills.length) return;
+		frappe.tags.load_colors().then(() => {
+			$pills.each((_, pill) => {
+				const style = frappe.tags.color_style(pill.title);
+				if (style) pill.setAttribute("style", style);
+			});
+		});
 	}
 
 	render() {
@@ -1126,7 +1139,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (tag) {
 				if (colored) {
 					color = frappe.get_palette(tag);
-					style = `background-color: var(${color[0]}); color: var(${color[1]})`;
+					style =
+						frappe.tags.color_style(tag) ||
+						`background-color: var(${color[0]}); color: var(${color[1]})`;
 				}
 
 				return `<div class="tag-pill ellipsis" title="${tag}" style="${style}">${tag}</div>`;
@@ -2287,6 +2302,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					bulk_operations.add_tags(this.get_checked_items(true), () => {
 						this.disable_list_update = false;
 						this.clear_checked_items();
+						frappe.tags.reset_colors();
 						this.refresh();
 					});
 				},

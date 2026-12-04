@@ -1,6 +1,52 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
+frappe.provide("frappe.tags");
+
+const avatar = (hue) => [`--${hue}-avatar-bg`, `--${hue}-avatar-color`];
+// Tag `color` option -> [background, text] tokens. The avatar pairs are the ones
+// frappe.get_palette draws tags in, so a stored Desk colour looks as it did before.
+const TAG_COLOR_TOKENS = {
+	Gray: avatar("gray"),
+	Black: ["--bg-dark-gray", "--text-on-dark-gray"],
+	Blue: avatar("blue"),
+	Green: avatar("green"),
+	Teal: avatar("dark-green"),
+	Red: avatar("red"),
+	Pink: avatar("pink"),
+	Orange: avatar("orange"),
+	Amber: avatar("yellow"),
+	Yellow: avatar("yellow"),
+	Cyan: ["--bg-cyan", "--text-on-cyan"],
+	Violet: avatar("purple"),
+	Purple: avatar("purple"),
+};
+
+Object.assign(frappe.tags, {
+	colors: {},
+
+	// One call per page; reset_colors() makes the next call fetch again.
+	load_colors() {
+		if (!frappe.tags._colors_promise) {
+			frappe.tags._colors_promise = frappe
+				.xcall("frappe.desk.doctype.tag.tag.get_tag_colors", {}, "GET")
+				.then((colors) => (frappe.tags.colors = colors || {}))
+				.catch(() => (frappe.tags._colors_promise = null));
+		}
+		return frappe.tags._colors_promise;
+	},
+
+	reset_colors() {
+		frappe.tags._colors_promise = null;
+	},
+
+	/** Inline style for a tag pill in its stored colour, or "" when the tag has none. */
+	color_style(tag) {
+		const tokens = TAG_COLOR_TOKENS[frappe.tags.colors[tag]];
+		return tokens ? `background-color: var(${tokens[0]}); color: var(${tokens[1]});` : "";
+	},
+});
+
 frappe.ui.Tags = class {
 	constructor({ parent, placeholder, tagsList, onTagAdd, onTagRemove, onTagClick, onChange }) {
 		this.tagsList = tagsList || [];
@@ -128,6 +174,12 @@ frappe.ui.Tags = class {
 				this.onTagClick(label);
 			});
 		}
+		const paint = () => {
+			const style = frappe.tags.color_style(label);
+			if (style) $tag.removeAttr("data-theme").attr("style", style);
+		};
+		paint();
+		frappe.tags.load_colors().then(paint);
 		return $tag;
 	}
 };

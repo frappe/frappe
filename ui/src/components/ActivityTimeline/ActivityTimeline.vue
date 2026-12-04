@@ -89,6 +89,10 @@
 										"
 										:activity="activity"
 									/>
+									<TagLogItem
+										v-else-if="activity.type === 'tag_log'"
+										:activity="activity"
+									/>
 									<VersionItem
 										v-else-if="activity.type === 'version'"
 										:activity="activity"
@@ -119,6 +123,7 @@ import DotIcon from "./DotIcon.vue";
 import { groupActivities } from "./grouping";
 import LoadMoreButton from "./LoadMoreButton.vue";
 import LogItem from "./LogItem.vue";
+import TagLogItem from "./TagLogItem.vue";
 import type { Activity, ActivityTimelineProps, CustomActivity } from "./types";
 import VersionItem from "./VersionItem.vue";
 
@@ -235,6 +240,7 @@ function isOneLinerActivity(activity: Activity): boolean {
 	return (
 		activity.type === "log" ||
 		activity.type === "attachment_log" ||
+		activity.type === "tag_log" ||
 		activity.type === "version"
 	);
 }
