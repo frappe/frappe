@@ -70,6 +70,7 @@ class TestFrappeClient(IntegrationTestCase):
 
 	def test_list_docs(self):
 		server = self.client()
+		server.insert({"doctype": "Note", "title": "test_list_docs"})
 		doc_list = server.get_list("Note")
 
 		self.assertTrue(len(doc_list))
