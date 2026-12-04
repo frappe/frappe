@@ -1,4 +1,4 @@
-const DATA_KEY = "bs.carousel";
+const DATA_KEY = "carousel";
 const DEFAULTS = { interval: 5000, pause: "hover", wrap: true };
 const METHODS = ["next", "prev", "pause", "cycle", "dispose"];
 
