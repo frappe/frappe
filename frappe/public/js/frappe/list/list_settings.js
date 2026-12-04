@@ -147,7 +147,7 @@ export default class ListSettings {
 			}
 			let is_sortable = idx == 0 ? `` : `sortable`;
 			let show_sortable_handle = idx == 0 ? `hide` : ``;
-			let can_remove = idx == 0 || is_status_field(me.fields[idx]) ? `hide` : `d-flex`;
+			let can_remove = idx == 0 || is_status_field(me.fields[idx]) ? `hide` : `flex`;
 			let label = __(me.fields[idx].label, null, me.doctype);
 			if (repeated_labels.has(me.fields[idx].label))
 				label += ` (${me.fields[idx].fieldname})`;
@@ -159,12 +159,12 @@ export default class ListSettings {
 	 				data-label="${me.fields[idx].label}"
 	 				data-type="${me.fields[idx].type}">
 
-					<div class="row flex-fill align-items-center">
-						<div class="col-1 flex align-items-center justify-content-center px-1">
+					<div class="row flex-fill items-center">
+						<div class="col-1 flex items-center justify-center px-1">
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_sortable_handle)}
 						</div>
 
-						<div class="col flex align-items-center px-0">
+						<div class="col flex items-center px-0">
 							${label}
 						</div>
 
@@ -183,8 +183,8 @@ export default class ListSettings {
 							>
 						</div>
 
-						<div class="col-1 flex align-items-center justify-content-center px-0">
-							<a class="text-muted remove-field align-items-center ${can_remove}"
+						<div class="col-1 flex items-center justify-center px-0">
+							<a class="text-muted remove-field items-center ${can_remove}"
 							   data-fieldname="${me.fields[idx].fieldname}">
 								${frappe.utils.icon("x", "xs")}
 							</a>

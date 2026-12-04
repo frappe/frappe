@@ -1,16 +1,3 @@
-.form-control {
-	border: none;
-	height: var(--input-height);
-	@include get_textstyle("base", "regular");
-	border-radius: var(--radius);
-	padding: var(--input-padding);
-	position: relative;
-}
-
-.form-control.bold {
-	font-weight: var(--weight-medium);
-}
-
 .like-disabled-input {
 	.for-description {
 		@include get_textstyle("sm", "regular");

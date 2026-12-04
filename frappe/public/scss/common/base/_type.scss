@@ -1,0 +1,146 @@
+@if not $desk-element-styles {
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6,
+	.h1,
+	.h2,
+	.h3,
+	.h4,
+	.h5,
+	.h6 {
+		color: $headings-color;
+	}
+
+	#{if($website-element-styles, "h5, h6, .h1, .h2, .h3, .h4, .h5, .h6", "h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6")} {
+		margin-bottom: $headings-margin-bottom;
+		font-weight: 500;
+	}
+
+	#{if($website-element-styles, "h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6", "h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6")} {
+		line-height: 1.2;
+	}
+}
+
+#{if($desk-element-styles or $website-element-styles, ".h1", "h1, .h1")} {
+	font-size: $h1-font-size;
+}
+#{if($desk-element-styles or $website-element-styles, ".h2", "h2, .h2")} {
+	font-size: $h2-font-size;
+}
+#{if($website-element-styles, ".h3", "h3, .h3")} {
+	font-size: $h3-font-size;
+}
+#{if($website-element-styles, ".h4", "h4, .h4")} {
+	font-size: $h4-font-size;
+}
+h5,
+.h5 {
+	font-size: $h5-font-size;
+}
+h6,
+.h6 {
+	font-size: $h6-font-size;
+}
+
+@if not $website-element-styles {
+	.lead {
+		font-size: $lead-font-size;
+		font-weight: 300;
+	}
+}
+
+hr {
+	margin-top: $hr-margin-y;
+	margin-bottom: $hr-margin-y;
+	border: 0;
+	border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+#{if($desk-element-styles, "small", "small, .small")} {
+	font-size: 0.875em;
+	font-weight: 400;
+}
+
+mark,
+.mark {
+	padding: $mark-padding;
+	background-color: $mark-bg;
+}
+
+.list-unstyled {
+	padding-left: 0;
+	list-style: none;
+}
+
+.blockquote {
+	margin-bottom: $spacer;
+	font-size: $blockquote-font-size;
+}
+
+@if $desk-element-styles {
+	h1,
+	h2,
+	h3,
+	h4 {
+		margin-bottom: var(--margin-md);
+	}
+
+	h5,
+	h6,
+	.h1,
+	.h2,
+	.h3,
+	.h4,
+	.h5,
+	.h6 {
+		margin-bottom: $headings-margin-bottom;
+	}
+
+	h2,
+	h3,
+	h4,
+	h5,
+	h6,
+	.h1,
+	.h2,
+	.h3,
+	.h4,
+	.h5,
+	.h6 {
+		line-height: $headings-line-height;
+	}
+
+	h4,
+	h5,
+	h6,
+	.h1,
+	.h2,
+	.h3,
+	.h4,
+	.h5,
+	.h6 {
+		font-weight: $headings-font-weight;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6,
+	.h1,
+	.h2,
+	.h3,
+	.h4,
+	.h5,
+	.h6 {
+		color: var(--heading-color);
+	}
+
+	h3 {
+		font-weight: bold;
+	}
+}

@@ -7,6 +7,7 @@ import frappe
 import frappe.model
 import frappe.utils
 from frappe import _
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.reportview import validate_args
 from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION, search_widget
 from frappe.utils import attach_expanded_links, get_safe_filters
@@ -45,7 +46,40 @@ def get_list(
 	:param order_by: Order by this fieldname
 	:param limit_start: Start at this index
 	:param limit_page_length: Number of records to be returned (default 20)"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_list is deprecated, use GET /api/v2/document/<doctype>."
+	)
+	return list_documents(
+		doctype,
+		fields=fields,
+		filters=filters,
+		group_by=group_by,
+		order_by=order_by,
+		limit_start=limit_start,
+		limit_page_length=limit_page_length,
+		parent=parent,
+		debug=debug,
+		as_dict=as_dict,
+		or_filters=or_filters,
+		expand=expand,
+	)
 
+
+def list_documents(
+	doctype: str,
+	fields: str | list[str | dict[str, Any]] | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	group_by: str | list[str] | None = None,
+	order_by: str | list[str] | None = None,
+	limit_start: int | str | None = None,
+	limit_page_length: int | str = 20,
+	parent: str | None = None,
+	debug: bool | int = False,
+	as_dict: bool | int = True,
+	or_filters: str | list[list] | dict[str, Any] | None = None,
+	expand: str | list[str] | None = None,
+):
+	"""Return the documents of `doctype` the user can read, as `get_list` does."""
 	args = frappe._dict(
 		doctype=doctype,
 		parent_doctype=parent,
@@ -81,13 +115,25 @@ def get_count(
 	debug: int | bool = False,
 	cache: int | bool = False,
 ):
-	from frappe.desk.reportview import get_count
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count."
+	)
+	return count(doctype, filters, debug)
+
+
+def count(
+	doctype: str,
+	filters: str | list | dict[str, Any] | None = None,
+	debug: int | bool = False,
+) -> int | None:
+	"""Count the documents of `doctype` the user can read that match `filters`."""
+	from frappe.desk.reportview import count_from_form_dict
 
 	frappe.form_dict.doctype = doctype
 	frappe.form_dict.filters = get_safe_filters(filters)
 	frappe.form_dict.debug = debug
 
-	return get_count()
+	return count_from_form_dict()
 
 
 @frappe.whitelist()
@@ -102,6 +148,9 @@ def get(
 	:param doctype: DocType of the document to be returned
 	:param name: return document of this `name`
 	:param filters: If name is not set, filter by these values and return the first match"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get is deprecated, use GET /api/v2/document/<doctype>/<name>."
+	)
 
 	if name:
 		doc = frappe.read_doc(doctype, name)
@@ -127,6 +176,11 @@ def get_value(
 	:param doctype: DocType to be queried
 	:param fieldname: Field to be returned (default `name`)
 	:param filters: dict or string for identifying the record"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_value is deprecated, use GET /api/v2/document/<doctype> with fields and filters.",
+	)
 
 	if not frappe.has_permission(doctype, parent_doctype=parent):
 		frappe.throw(_("No permission for {0}").format(_(doctype)), frappe.PermissionError)
@@ -170,6 +224,11 @@ def get_value(
 
 @frappe.whitelist()
 def get_single_value(doctype: str, field: str):
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_single_value is deprecated, use GET /api/v2/document/<doctype>/<doctype>.",
+	)
 	return frappe.read_doc(doctype).get(field)
 
 
@@ -181,6 +240,18 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 	:param name: name of the document
 	:param fieldname: fieldname string or JSON / dict with key value pair
 	:param value: value if fieldname is JSON / dict"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.set_value is deprecated, use PATCH /api/v2/document/<doctype>/<name>.",
+	)
+	return set_document_value(doctype, name, fieldname, value)
+
+
+def set_document_value(
+	doctype: str, name: str | int, fieldname: str | dict[str, Any], value: Any | None = None
+):
+	"""Set one field, or a dict of fields, on a document through its save and return it."""
 
 	values = {}
 	if value is None:
@@ -219,6 +290,9 @@ def insert(doc: str | dict[str, Any] | None = None):
 	"""Insert a document
 
 	:param doc: JSON or dict object to be inserted"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.insert is deprecated, use POST /api/v2/document/<doctype>."
+	)
 	doc = frappe.parse_json(doc)
 
 	return insert_doc(doc).copy_with_fieldlevel_read_permissions().as_dict()
@@ -229,6 +303,11 @@ def insert_many(docs: str | list[dict[str, Any]] | None = None):
 	"""Insert multiple documents
 
 	:param docs: JSON or list of dict objects to be inserted in one request"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.insert_many is deprecated, use POST /api/v2/document/<doctype> for each document.",
+	)
 	docs = frappe.parse_json(docs)
 
 	if len(docs) > 200:
@@ -242,6 +321,9 @@ def save(doc: str | dict[str, Any]):
 	"""Update (save) an existing document
 
 	:param doc: JSON or dict object with the properties of the document to be updated"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.save is deprecated, use PUT /api/v2/document/<doctype>/<name>."
+	)
 	doc = frappe.parse_json(doc)
 
 	if frappe.is_table(doc.get("doctype")):
@@ -264,6 +346,11 @@ def rename_doc(doctype: str, old_name: str | int, new_name: str | int, merge: bo
 	:param doctype: DocType of the document to be renamed
 	:param old_name: Current `name` of the document to be renamed
 	:param new_name: New `name` to be set"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.rename_doc is deprecated, use POST /api/v2/document/<doctype>/<name>/method/rename with name and merge.",
+	)
 	new_name = frappe.rename_doc(doctype, old_name, new_name, merge=merge)
 	return new_name
 
@@ -273,6 +360,11 @@ def submit(doc: str | dict[str, Any]):
 	"""Submit a document
 
 	:param doc: JSON or dict object to be submitted remotely"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.submit is deprecated, use POST /api/v2/document/<doctype>/<name>/method/submit.",
+	)
 	doc = frappe.parse_json(doc)
 
 	doc = frappe.get_doc(doc)
@@ -287,6 +379,11 @@ def cancel(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be cancelled
 	:param name: name of the document to be cancelled"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.cancel is deprecated, use POST /api/v2/document/<doctype>/<name>/method/cancel.",
+	)
 	wrapper = frappe.get_doc(doctype, name)
 	wrapper.cancel()
 
@@ -299,6 +396,11 @@ def delete(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be deleted
 	:param name: name of the document to be deleted"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.delete is deprecated, use DELETE /api/v2/document/<doctype>/<name>.",
+	)
 	delete_doc(doctype, name)
 
 
@@ -307,6 +409,11 @@ def bulk_update(docs: str | list):
 	"""Bulk update documents
 
 	:param docs: JSON list of documents to be updated remotely. Each document must have `docname` property"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.bulk_update is deprecated, use POST /api/v2/document/<doctype>/bulk_update.",
+	)
 	docs = frappe.parse_json(docs)
 	failed_docs = []
 	for doc in docs:
@@ -364,6 +471,11 @@ def get_password(doctype: str, name: str | int, fieldname: str):
 	:param name: `name` of the document that holds the password
 	:param fieldname: `fieldname` of the password property
 	"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_password is deprecated, read the password in server code with doc.get_password(fieldname).",
+	)
 	frappe.only_for("System Manager")
 	return frappe.read_doc(doctype, name).get_password(fieldname)
 
@@ -376,6 +488,11 @@ get_js = frappe.whitelist()(_get_js)
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_time_zone():
 	"""Return the default time zone."""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_time_zone is deprecated with no replacement; desk code can read frappe.boot.time_zone.",
+	)
 	return {"time_zone": frappe.defaults.get_defaults().get("time_zone")}
 
 
@@ -400,6 +517,11 @@ def attach_file(
 	:param decode_base64: decode filedata from base64 encode, default is False
 	:param is_private: Attach file as private file (1 or 0), default is 1
 	:param docfield: file to attach to (optional)"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.attach_file is deprecated, use POST /api/v2/document/File (base64 content with decode) or POST /api/v2/method/upload_file.",
+	)
 
 	doc = frappe.get_lazy_doc(doctype, docname, check_permission="write")
 

@@ -350,11 +350,11 @@ def paginate(data: list, limit: int) -> list:
 
 
 def count(doctype: str) -> int:
-	from frappe.desk.reportview import get_count
+	from frappe.desk.reportview import count_from_form_dict
 
 	frappe.form_dict.doctype = doctype
 
-	return get_count()
+	return count_from_form_dict()
 
 
 def create_doc(doctype: str):

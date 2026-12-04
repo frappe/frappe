@@ -34,7 +34,7 @@ def seed_layer(rows: list[dict], **fields):
 	for item in rows:
 		doc.append("sidebar_items", item).db_insert()
 
-	frappe.clear_cache()
+	frappe.clear_cache(doctype="Sidebar")
 	return frappe.get_doc("Custom Sidebar", doc.name)
 
 
@@ -184,7 +184,7 @@ class TestWhatASaveReplaces(SidebarLayersTestCase):
 		doc.set("items", rows)
 		with system_write():
 			doc.save(ignore_permissions=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 	def test_a_sidebars_first_layer_copied_from_its_modules(self):
 		"""While a module has two sidebars, a first save to one copies the module's layer. The copy
