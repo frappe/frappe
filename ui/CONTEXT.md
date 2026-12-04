@@ -135,11 +135,11 @@ sign-in, whose Connected App's token URI starts with `frappe-cloud-relay:`), or
 **OAuth: custom app** (a Connected App the site set up itself).
 
 **Account status**:
-An account's state, shown on its card in the list. **Needs reconnect**: an OAuth account
-with no token left (Frappe drops the token when the provider rejects its refresh); its card
-has a badge and a Reconnect footer instead of the toggles. Anything else is **Active**, and
-its card's **Receive** and **Send** toggles say which way it works, with a **Disabled** badge
-when both are off.
+An account's state, shown on its row in the list. **Needs reconnect**: an OAuth account
+with no token left (Frappe drops the token when the provider rejects its refresh); its row
+shows a "Mail stopped" badge after the name, and Reconnect (or Open in Desk) in place of the
+toggles. Anything else is **Active**, and its row's **Receive** and **Send** toggles say which
+way it works. When both are off, its row is dimmed and shows a "Disabled" badge after the name.
 
 **Reconnect**:
 Signing an existing OAuth account in again, from its edit screen or its Desk form, which moves
