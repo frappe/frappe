@@ -758,7 +758,14 @@ def get_request_session(max_retries=5):
 
 
 def markdown(text, sanitize=True, linkify=True):
-	html = text if is_html(text) else frappe.utils.md_to_html(text)
+	from bs4 import BeautifulSoup
+
+	html = (
+		text
+		if is_html(text)
+		and ("<!-- markdown -->" not in text or bool(BeautifulSoup(text, "html.parser").find()))
+		else frappe.utils.md_to_html(text)
+	)
 
 	if sanitize:
 		html = html.replace("<!-- markdown -->", "")
@@ -1073,13 +1080,13 @@ def get_bench_relative_path(file_path):
 	else:
 		base_path = "."
 
-	file_path = os.path.join(base_path, file_path)
+	full_path = os.path.join(base_path, file_path)
 
-	if not os.path.exists(file_path):
-		print(f"Invalid path {file_path[3:]}")
+	if not os.path.exists(full_path):
+		print(f"Invalid path {file_path}")
 		sys.exit(1)
 
-	return os.path.abspath(file_path)
+	return os.path.abspath(full_path)
 
 
 def groupby_metric(iterable: dict[str, list], key: str):

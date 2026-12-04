@@ -67,6 +67,22 @@
 			><code>{{ quickSnippet }}</code></pre>
 		</section>
 
+		<section class="mb-10">
+			<div class="text-base font-medium text-ink-gray-8">Compact toolbar</div>
+			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
+				<code>toolbar</code> replaces the formatting row. <code>compactToolbar</code> keeps
+				bold, italic, link, list and image one click away and moves the rest under a More
+				menu; build your own from editor items, <code>ListGroup</code> and
+				<code>menuButton</code>.
+			</p>
+			<div class="rounded-5 border border-outline-gray-2 bg-surface-base p-2">
+				<EmailComposer v-model="compactBody" :toolbar="compactToolbar" />
+			</div>
+			<pre
+				class="mt-3 overflow-auto rounded-6 bg-surface-gray-2 p-3 text-xs text-ink-gray-8"
+			><code>{{ compactSnippet }}</code></pre>
+		</section>
+
 		<section class="mb-4">
 			<div class="text-base font-medium text-ink-gray-8">Custom utilities</div>
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
@@ -82,11 +98,15 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
+import { compactToolbar, EmailComposer } from "../index";
 import CommentThread from "./CommentThread.vue";
 import CustomUtility from "./CustomUtility.vue";
 import DockedCompose from "./DockedCompose.vue";
 import QuickReply from "./QuickReply.vue";
 import TicketReply from "./TicketReply.vue";
+
+const compactBody = ref("");
 
 const ticketSnippet = `<!-- Docked renders in-flow; the title bar pops the whole section out. -->
 <FloatingWindow title="TICKET-1042 Reply" :minimizable="false">
@@ -137,4 +157,8 @@ const utilitySnippet = `<EmailComposer ref="composer" v-model="body">
     <Dropdown :options="cannedReplies"><Button :icon="LucideZap" /></Dropdown>
   </template>
 </EmailComposer>`;
+
+const compactSnippet = `<EmailComposer v-model="body" :toolbar="compactToolbar" @submit="onSend" />
+
+import { compactToolbar, EmailComposer } from "@framework/ui";`;
 </script>
