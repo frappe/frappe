@@ -243,10 +243,13 @@
 								</span>
 							</div>
 							<span class="flex w-8 shrink-0 justify-end">
-								<Spinner
+								<!-- same box as the sm icon Button, so the spinner sits on the ⋯ icon -->
+								<span
 									v-if="saving.has(account.name)"
-									class="size-4 text-ink-gray-6"
-								/>
+									class="flex size-7 items-center justify-center"
+								>
+									<Spinner class="size-4 text-ink-gray-6" />
+								</span>
 								<Dropdown
 									v-else
 									align="end"
