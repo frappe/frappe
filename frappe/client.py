@@ -316,6 +316,11 @@ def rename_doc(doctype: str, old_name: str | int, new_name: str | int, merge: bo
 	:param doctype: DocType of the document to be renamed
 	:param old_name: Current `name` of the document to be renamed
 	:param new_name: New `name` to be set"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.rename_doc is deprecated, use POST /api/v2/document/<doctype>/<name>/method/rename with name and merge.",
+	)
 	new_name = frappe.rename_doc(doctype, old_name, new_name, merge=merge)
 	return new_name
 
@@ -477,6 +482,9 @@ def attach_file(
 	:param decode_base64: decode filedata from base64 encode, default is False
 	:param is_private: Attach file as private file (1 or 0), default is 1
 	:param docfield: file to attach to (optional)"""
+	deprecation_warning(
+		"2026-12-04", "v18", "frappe.client.attach_file is deprecated, use POST /api/v2/method/upload_file."
+	)
 
 	doc = frappe.get_lazy_doc(doctype, docname, check_permission="write")
 
