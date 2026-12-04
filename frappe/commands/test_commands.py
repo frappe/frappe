@@ -1409,12 +1409,30 @@ class TestSiteMigration(BaseTestCommands):
 
 class TestAddNewUser(BaseTestCommands):
 	def test_create_user(self):
-		self.addCleanup(delete_committed_docs, "User", "test@gmail.com")
-		self.execute(
-			"bench --site {site} add-user test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
-		)
-		self.assertEqual(self.returncode, 0)
-		user = frappe.get_doc("User", get_user_by_email("test@gmail.com"))
+		# A separate bench process is not in test mode, so saving the user hands the contact to the
+		# background worker, which could still be writing it while the cleanup deletes the user.
+		# Run the command here, on this connection, where it creates the contact right away.
+		with patch("frappe.init"), patch("frappe.connect"), patch("frappe.destroy"):
+			result = CliRunner().invoke(
+				frappe.commands.site.add_user_for_sites,
+				[
+					"test@gmail.com",
+					*("--first-name", "test", "--last-name", "test", "--password", "123"),
+					*(
+						"--user-type",
+						"System User",
+						"--add-role",
+						"Accounts User",
+						"--add-role",
+						"Sales User",
+					),
+				],
+				obj=frappe._dict(sites=[frappe.local.site]),
+			)
+		if user_id := get_user_by_email("test@gmail.com"):
+			self.addCleanup(delete_committed_docs, "User", user_id)
+		self.assertEqual(result.exit_code, 0, result.output)
+		user = frappe.get_doc("User", user_id)
 		roles = {r.role for r in user.roles}
 		self.assertEqual({"Accounts User", "Sales User"}, roles)
 
