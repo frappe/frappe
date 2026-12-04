@@ -34,7 +34,8 @@ class FormTimeline extends BaseTimeline {
 			this.activity_tabs.set_value("all");
 		}
 		if (!same_doc && this.comment_box_wrapper) {
-			this.toggle_comment_box(this.has_comment_draft(), { focus: false });
+			const draft = this.frm.comment_drafts?.[this.frm.docname] || "";
+			this.toggle_comment_box(this.has_comment_draft(draft), { focus: false });
 		}
 		super.refresh();
 		this.frm.trigger("timeline_refresh");
@@ -111,8 +112,7 @@ class FormTimeline extends BaseTimeline {
 		this.toggle_comment_box(false);
 	}
 
-	has_comment_draft() {
-		const value = this.frm.comment_box.get_value() || "";
+	has_comment_draft(value = this.frm.comment_box.get_value() || "") {
 		return Boolean(strip_html(value).trim() || value.includes("<img"));
 	}
 
@@ -988,7 +988,6 @@ class FormTimeline extends BaseTimeline {
 	}
 
 	setup_comment_actions(comment_wrapper, doc) {
-
 		let current_user = frappe.session.user;
 		if (["Administrator", doc.owner].includes(current_user)) {
 			this.add_dropdown_item(comment_wrapper, [
