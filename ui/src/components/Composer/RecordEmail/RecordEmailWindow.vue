@@ -60,7 +60,6 @@
 			:doctype="doctype"
 			:name="name"
 			:title="record.title.value"
-			:signature="signature ?? ''"
 			@open="minimized = false"
 		/>
 	</Teleport>
@@ -76,9 +75,11 @@ import {
 	closeEmail,
 	emailDock,
 	emailDraftRevision,
+	emailSignature,
 	emailWriterState,
 	hasEmailDock,
 	isEmailOpenOn,
+	loadEmailSignature,
 	popOutEmail,
 } from "./emailStore";
 import { useEmailRecord } from "./emailRecord";
@@ -109,8 +110,9 @@ const windowKey = windowStorageKey();
 const { height: editorHeight, resize: resizeEditor } = useDockedEditorHeight(user);
 const record = useEmailRecord(props.doctype, props.name);
 const writer = useTemplateRef<{ uploading: boolean }>("writer");
-const signature = ref<string | null>(hooks.signature ? null : "");
-const ready = computed(() => record.ready.value && signature.value !== null);
+// Each open reads the signature again, so a changed one shows.
+const signatureLoaded = ref(false);
+const ready = computed(() => record.ready.value && signatureLoaded.value);
 // A draft set from outside the writer, as a failed send does, draws in a fresh editor.
 const revision = computed(() => emailDraftRevision(props.doctype, props.name));
 // A hook that returns "" leaves the subject to the record's own default.
@@ -124,15 +126,11 @@ const writerProps = computed(() => ({
 	name: props.name,
 	doc: record.doc.value!,
 	subject: subject.value,
-	signature: signature.value ?? "",
+	signature: emailSignature(),
 	bodyHeight: dock.value && editorHeight.value ? editorHeight.value : undefined,
 }));
 
-if (hooks.signature)
-	Promise.resolve(hooks.signature()).then(
-		(html) => (signature.value = html ?? ""),
-		() => (signature.value = "")
-	);
+loadEmailSignature(hooks.signature).then(() => (signatureLoaded.value = true));
 
 watch(windowMode, (value) => (mode.value = value));
 // Another window popped out and docked this one, as FloatingWindow lets one out at a time.

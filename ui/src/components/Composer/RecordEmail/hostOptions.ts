@@ -38,9 +38,9 @@ export interface EmailComposerHostOptions {
   /** The accounts the user may send as, `label` being the account's name; two or more show a From row. Without it, the server picks. */
   senders?: () => Promise<Recipient[]> | Recipient[];
   /**
-   * HTML a new email's body starts with. Wrap it in an element with the `signature` class: a body
-   * that holds only the signature then counts as no draft in `hasEmailDraft` too, which does not
-   * know the signature.
+   * HTML a new email's body starts with; start it with an empty paragraph, such as
+   * `<p></p><p>-- Ann</p>`, so the user writes above it. Found by its text, the signature never
+   * counts as a draft or shows in a draft's preview. Read when the host mounts and on each open.
    */
   signature?: () => Promise<string> | string;
   /** The person writing; without it, the session user by id. */

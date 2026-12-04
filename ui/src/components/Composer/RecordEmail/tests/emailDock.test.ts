@@ -49,6 +49,7 @@ import {
   closeEmail,
   emailWriterState,
   hasEmailDraft,
+  loadEmailSignature,
   openEmail,
   openEmailAway,
   readEmailDraft,
@@ -98,6 +99,7 @@ afterEach(() => {
   pageKey.value = 0;
   dockCount.value = 1;
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
+  void loadEmailSignature();
   document.body.innerHTML = "";
 });
 
@@ -510,11 +512,12 @@ describe("hasEmailDraft", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
   });
 
-  it("leaves out To, the subject and a .signature, and counts an attachment", () => {
+  it("leaves out To, the subject and the host's signature, and counts an attachment", async () => {
+    await mount({ signature: () => '<div class="signature">-- Ann</div>' });
     saveEmailDraft("Lead", "L-1", {
       to: ["ada@example.com"],
       subject: "Hi",
-      content: '<p></p><p class="signature">-- Ann</p>',
+      content: "<p></p><p>-- Ann</p>",
     });
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
     saveEmailDraft("Lead", "L-1", {

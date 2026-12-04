@@ -1,4 +1,4 @@
-import { reactive, readonly, shallowReactive } from "vue";
+import { reactive, readonly, ref, shallowReactive } from "vue";
 import {
   addressList,
   asEmailDraft,
@@ -45,6 +45,8 @@ onStoredEmailDraft(({ user, doctype, name, draft }) => {
 
 /** The elements each mounted record page docks its writer in; the newest one takes it. */
 const docks = shallowReactive(new Map<string, HTMLElement[]>());
+/** The host's signature, which the store leaves out of a draft's body. */
+const signature = ref("");
 
 export const emailWriterState = readonly(state);
 
@@ -145,11 +147,27 @@ export function hasEmailDock(doctype: string, name: string) {
 
 /**
  * The record holds an unsent email with a body of its own, as a page's own Email button may show.
- * A signature counts unless it sits in a `.signature` element; To and the subject do not count.
+ * To, the subject and the host's signature do not count.
  */
 export function hasEmailDraft(doctype: string, name: string) {
   const stored = storedEmailDraft(doctype, name);
-  return Boolean(stored) && hasOwnBody(asEmailDraft(stored!));
+  return Boolean(stored) && hasOwnBody(asEmailDraft(stored!), emailSignature());
+}
+
+/** The host's signature as last loaded; "" before it loads or without one. */
+export function emailSignature() {
+  return signature.value;
+}
+
+/** Reads the host's signature again; a failed read keeps the last one. */
+export async function loadEmailSignature(
+  hook?: () => Promise<string> | string
+) {
+  try {
+    signature.value = (hook ? await hook() : "") ?? "";
+  } catch {
+    // The writer opens with the signature it had.
+  }
 }
 
 /** The fields the record's draft holds, or undefined when it holds none. */
