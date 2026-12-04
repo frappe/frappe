@@ -128,7 +128,11 @@ class TestQuery(IntegrationTestCase):
 		self.assertEqual(matching("not like", "%100\\% \\_Ltd%"), {"100x yLtd"})
 
 		todo = frappe.qb.DocType("ToDo")
-		query = frappe.qb.from_(todo).select(todo.name).where(todo.description.like("100\\% \\_Ltd"))
+		query = (
+			frappe.qb.from_(todo)
+			.select(todo.name)
+			.where(todo.description.like("100\\% \\_Ltd") & todo.name.isin(list(names.values())))
+		)
 		self.assertEqual(query.run(pluck=True), [names["100% _Ltd"]])
 
 	def test_string_fields(self):
