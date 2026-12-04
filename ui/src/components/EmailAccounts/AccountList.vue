@@ -212,7 +212,7 @@
 							>
 								<span class="flex w-16 justify-center">
 									<Switch
-										size="md"
+										size="sm"
 										:aria-label="__('Receive')"
 										:model-value="
 											saving.get(account.name)?.enable_incoming ??
@@ -229,7 +229,7 @@
 								</span>
 								<span class="flex w-16 justify-center">
 									<Switch
-										size="md"
+										size="sm"
 										:aria-label="__('Send')"
 										:model-value="
 											saving.get(account.name)?.enable_outgoing ??
