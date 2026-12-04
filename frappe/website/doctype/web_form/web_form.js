@@ -44,6 +44,7 @@ frappe.ui.form.on("Web Form", {
 
 		if (frm.doc.__onload?.created_doctype_deleted) {
 			frm.set_intro(created_doctype_deleted_message(frm), "yellow");
+			frm.set_df_property("doc_type", "read_only", 1);
 			if (frappe.model.can_create("DocType")) {
 				frm.add_custom_button(__("Recreate DocType"), () =>
 					show_created_doctype_deleted(frm)
@@ -52,7 +53,7 @@ frappe.ui.form.on("Web Form", {
 			return;
 		}
 
-		frm.trigger("toggle_new_doctype_fields");
+		frm.trigger("set_doctype_controls");
 		frm.trigger("set_fields");
 		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
@@ -89,8 +90,8 @@ frappe.ui.form.on("Web Form", {
 		}
 	},
 
-	toggle_new_doctype_fields(frm) {
-		let editable = designs_own_doctype(frm);
+	set_doctype_controls(frm) {
+		let editable = creates_fields(frm);
 		frm.fields_dict.web_form_fields.grid.update_docfield_property(
 			"fieldname",
 			"fieldtype",
@@ -484,8 +485,6 @@ frappe.ui.form.on("Web Form Field", {
 		}
 	},
 	fieldname: function (frm, doctype, name) {
-		if (!frm.doc.doc_type) return;
-
 		let doc = frappe.get_doc(doctype, name);
 		let df = frappe.meta.get_docfield(frm.doc.doc_type, doc.fieldname);
 		if (!df) return;
@@ -1001,7 +1000,7 @@ function set_doctype_intro(frm) {
 
 function apply_doc_type(frm) {
 	frm.__previous_doc_type = frm.doc.doc_type;
-	frm.trigger("toggle_new_doctype_fields");
+	frm.trigger("set_doctype_controls");
 	frm.trigger("set_fields");
 	// so the add-field picker offers the new doctype's fields
 	render_form_builder(frm);
@@ -1013,7 +1012,7 @@ function has_value_fields(frm) {
 	);
 }
 
-function designs_own_doctype(frm) {
+function creates_fields(frm) {
 	if (frm.doc.created_new_doctype) return true;
 	return !frm.doc.doc_type && frappe.model.can_create("DocType");
 }
@@ -1026,7 +1025,7 @@ function render_form_builder(frm) {
 		builder.docname = frm.doc.name;
 		builder.doctype = frm.doc.doc_type;
 		builder.force_read_only = is_builder_read_only(frm);
-		builder.creates_fields = designs_own_doctype(frm);
+		builder.creates_fields = creates_fields(frm);
 		builder.update_store();
 		builder.setup_page_actions();
 		builder.store.fetch();
@@ -1049,7 +1048,7 @@ function render_form_builder(frm) {
 		builder.doctype = frm.doc.doc_type;
 		builder.is_web_form = true;
 		builder.force_read_only = is_builder_read_only(frm);
-		builder.creates_fields = designs_own_doctype(frm);
+		builder.creates_fields = creates_fields(frm);
 		builder.init(true);
 		builder.store.fetch();
 		return;
@@ -1074,7 +1073,7 @@ function render_form_builder(frm) {
 				is_source_field: is_web_form_field,
 				validate_page_limit,
 				force_read_only: is_builder_read_only(frm),
-				creates_fields: designs_own_doctype(frm),
+				creates_fields: creates_fields(frm),
 			});
 			frappe.web_form_builder.docname = frm.doc.name;
 		})
