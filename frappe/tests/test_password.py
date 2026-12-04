@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import unicodedata
+from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 
@@ -9,10 +10,12 @@ from frappe.auth import LoginManager
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
+	PBKDF2_ROUNDS,
 	Auth,
 	check_password,
 	decrypt,
 	encrypt,
+	get_encryption_key,
 	passlibctx,
 	update_password,
 )
@@ -84,6 +87,18 @@ class TestPassword(IntegrationTestCase):
 
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
+
+	def test_weak_hash_is_upgraded_on_login(self, user="test@example.com"):
+		from passlib.hash import pbkdf2_sha256
+
+		password = "Eastern_43A1W"
+		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
+
+		self.assertTrue(check_password(user, password))
+
+		new_hash = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertEqual(int(new_hash.split("$")[2]), PBKDF2_ROUNDS)
+		self.assertTrue(passlibctx.verify(password, new_hash))
 
 	def test_unicode_password_normalized(self, user="test@example.com"):
 		nfc = "Caf\u00e9_43A1W"
@@ -170,6 +185,16 @@ class TestPassword(IntegrationTestCase):
 
 		pass
 
+	def test_encryption_key_another_process_wrote_is_not_replaced(self):
+		key_on_disk = get_encryption_key()
+		stale_conf = frappe._dict(
+			{key: value for key, value in frappe.conf.items() if key != "encryption_key"}
+		)
+
+		with patch.object(frappe.local, "conf", stale_conf):
+			self.assertEqual(get_encryption_key(), key_on_disk)
+		self.assertEqual(frappe.get_site_config()["encryption_key"], key_on_disk)
+
 
 def get_password_list(doc):
 	return frappe.db.sql(
@@ -183,8 +208,8 @@ def get_password_list(doc):
 	)
 
 
-def set_raw_hash(user, pwd):
+def set_raw_hash(user, pwd, hasher=passlibctx):
 	"""Stores a hash of pwd as-is, like before normalization."""
-	frappe.qb.update(Auth).set(Auth.password, passlibctx.hash(pwd)).where(
+	frappe.qb.update(Auth).set(Auth.password, hasher.hash(pwd)).where(
 		(Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "password")
 	).run()

@@ -1096,7 +1096,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				{
 					filters: this.get_filter_values(),
 					report_name: this.report_name,
-				}
+				},
+				"QUERY"
 			)
 			.then((reports) => {
 				this.queued_prepared_reports = reports;
@@ -2092,7 +2093,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 						args,
 					});
 				} else {
-					open_url_post(frappe.request.url, args);
+					const { cmd, ...params } = args;
+					open_url_post(`/api/method/${cmd}`, params);
 				}
 				this.export_dialog.hide();
 			}

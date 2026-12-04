@@ -11,6 +11,7 @@ from frappe.utils.data import get_url
 from frappe.utils.jinja_globals import is_rtl
 
 LARGE_PDF_SIZE = 2 * 1024 * 1024
+MAX_REPEATED_CONTENT_BYTES = 10 * 1024 * 1024
 
 if TYPE_CHECKING:
 	from collections.abc import Iterator
@@ -128,11 +129,14 @@ def get_pdf(
 	return pdf
 
 
+PDF_ENCRYPTION_ALGORITHM = "AES-256"
+
+
 def encrypt_pdf(content: bytes, password: str) -> bytes:
 	from pypdf import PdfReader, PdfWriter
 
 	writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
-	writer.encrypt(password)
+	writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
@@ -290,6 +294,33 @@ def _pdf_has_oversized_image(reader: "PdfReader", max_pixels: int) -> bool:
 	return False
 
 
+def _pdf_repeats_large_content_stream(reader: "PdfReader", max_repeated_bytes: int) -> bool:
+	"""Whether page content streams drawn more than once add up to more than `max_repeated_bytes`
+	of decoded data beyond their first use. Decodes each such stream once.
+	"""
+	from collections import Counter
+
+	from pypdf.generic import IndirectObject, StreamObject
+
+	uses = Counter()
+	for page in reader.pages:
+		contents = page.get("/Contents")
+		if contents is None:
+			continue
+		resolved = contents.get_object()
+		for obj in resolved if isinstance(resolved, list) else [contents]:
+			if isinstance(obj, IndirectObject) and isinstance(obj.get_object(), StreamObject):
+				uses[obj] += 1
+
+	repeated_bytes = 0
+	for ref, count in uses.items():
+		if count > 1:
+			repeated_bytes += len(ref.get_object().get_data()) * (count - 1)
+			if repeated_bytes > max_repeated_bytes:
+				return True
+	return False
+
+
 def _image_xobjects(
 	page_or_form: "DictionaryObject",
 	path: tuple[str, ...] = (),
@@ -333,6 +364,9 @@ def optimize_pdf(content: bytes, quality: int = 85, max_dim: int = 1600, notify:
 			return content
 
 		if _pdf_has_oversized_image(reader, Image.MAX_IMAGE_PIXELS):
+			return content
+
+		if _pdf_repeats_large_content_stream(reader, MAX_REPEATED_CONTENT_BYTES):
 			return content
 
 		writer = PdfWriter(clone_from=reader)

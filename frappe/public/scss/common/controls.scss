@@ -44,14 +44,6 @@
 	}
 }
 
-// select
-select.form-control {
-	-webkit-appearance: none;
-	-moz-appearance: none;
-	appearance: none;
-	padding-block: 0px;
-}
-
 // table multiselect
 // common/form loads later in the website bundle and would win on source order;
 // the doubled selector outranks its .form-control height and padding
@@ -100,15 +92,15 @@ select.form-control {
 
 /* multiselect list */
 .multiselect-list {
+	&.input-xs {
+		height: 26px;
+	}
+
 	.status-text {
 		position: absolute;
 		top: 4px;
 		left: 8px;
 		right: 8px;
-	}
-
-	.dropdown-menu {
-		width: 100%;
 	}
 
 	ul {
@@ -324,9 +316,34 @@ select.form-control {
 }
 
 /* progress bar */
-.progress,
-.progress-bar {
-	box-shadow: none;
+@if $desk-element-styles {
+	.progress {
+		box-shadow: none;
+		display: flex;
+		height: 10px;
+		overflow: hidden;
+		line-height: 0;
+		font-size: 0.65625rem;
+		background-color: $gray-200;
+		border-radius: var(--radius);
+	}
+
+	.progress-bar {
+		box-shadow: none;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		overflow: hidden;
+		color: var(--white);
+		text-align: center;
+		white-space: nowrap;
+		background-color: var(--progress-bar-bg);
+		transition: width 0.6s ease;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
 }
 
 a.progress-small {
@@ -360,10 +377,6 @@ a.progress-small {
 
 .progress-bar-warning {
 	background-color: var(--orange-500);
-}
-
-textarea.form-control {
-	height: 120px;
 }
 
 .link-select-row {

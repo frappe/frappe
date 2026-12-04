@@ -14,6 +14,7 @@ import frappe
 import frappe.permissions
 from frappe import _
 from frappe.core.doctype.access_log.access_log import make_access_log
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.link_title import get_report_link_titles, send_link_titles
 from frappe.model import child_table_fields, default_fields, get_permitted_fields, optional_fields
 from frappe.model.document import get_controller
@@ -41,6 +42,9 @@ _FIELDNAME_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 @frappe.whitelist()
 @frappe.read_only()
 def get():
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.desk.reportview.get is deprecated, use GET /api/v2/document/<doctype>."
+	)
 	args = get_form_params()
 	with_link_titles = sbool(args.pop("with_link_titles", False))
 
@@ -79,6 +83,11 @@ def send_compressed_link_titles(args, data):
 @frappe.whitelist()
 @frappe.read_only()
 def get_list():
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_list is deprecated, use GET /api/v2/document/<doctype>.",
+	)
 	args = get_form_params()
 
 	if is_virtual_doctype(args.doctype):
@@ -95,6 +104,17 @@ def get_list():
 @frappe.whitelist()
 @frappe.read_only()
 def get_count() -> int | None:
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count.",
+	)
+	return count_from_form_dict()
+
+
+@frappe.read_only()
+def count_from_form_dict() -> int | None:
+	"""Count the documents described by the request's form dict, as `get_count` does."""
 	from frappe.query_builder.functions import Count
 
 	args = get_form_params()
@@ -792,6 +812,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 
 		doctype = doctype or parent_doctype
 		options = None
+		ignore_user_permissions = 0
 
 		# Special-case the primary `name` column on the parent doctype
 		if doctype == parent_doctype and fieldname == "name":
@@ -811,6 +832,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				fieldtype = df.fieldtype
 				translatable = df.translatable or False
 				options = df.options
+				ignore_user_permissions = df.ignore_user_permissions or 0
 
 				if df.fieldtype == "Link" and options and frappe.get_meta(options).translated_doctype:
 					translatable = True
@@ -831,6 +853,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				"fieldtype": fieldtype,
 				"translatable": translatable,
 				"options": options,
+				"ignore_user_permissions": ignore_user_permissions,
 			}
 		)
 

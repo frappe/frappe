@@ -177,6 +177,7 @@ class TestComment(IntegrationTestCase):
 			with set_user(user):
 				comment = test_doc.add_comment("Info", f"by {user}")
 			self.assertEqual(comment.comment_email, user)
+			self.assertEqual(comment.comment_by, frappe.utils.get_fullname(user))
 
 	def test_user_not_logged_in(self):
 		some_system_user = frappe.db.get_value("User", {"name": ("not in", frappe.STANDARD_USERS)})

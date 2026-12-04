@@ -177,10 +177,6 @@
 	color: var(--text-color);
 }
 
-.discussions-header .btn {
-	float: right;
-}
-
 .empty-state {
 	border: 1px solid var(--gray-300);
 	border-radius: var(--radius-lg);

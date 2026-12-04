@@ -1,5 +1,5 @@
 import type { Extension } from "@tiptap/core";
-import type { UploadedMedia } from "frappe-ui/editor";
+import type { MenuItem, UploadedMedia } from "frappe-ui/editor";
 
 export interface Recipient {
   email: string;
@@ -47,6 +47,11 @@ interface BaseComposerProps {
   allowedFileTypes?: string[];
   /** Host is performing the send: the submit button shows a spinner and ignores clicks. */
   submitting?: boolean;
+  /**
+   * Formatting tools in the utilities row. Defaults to `fullToolbar`; pass
+   * `compactToolbar`, or a list built from editor items, `ListGroup` and `menuButton`.
+   */
+  toolbar?: MenuItem[];
 }
 
 export interface ComposerEditorProps extends BaseComposerProps {

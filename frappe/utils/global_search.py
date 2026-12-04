@@ -328,6 +328,7 @@ def get_routes_to_index():
 def add_route_to_global_search(route):
 	from bs4 import BeautifulSoup
 
+	from frappe.auth import CookieManager
 	from frappe.utils import set_request
 	from frappe.website.serve import get_response_content
 
@@ -336,6 +337,8 @@ def add_route_to_global_search(route):
 
 	try:
 		set_request(method="GET", path=route)
+		# a page may set a cookie, as the login page does when a social login is enabled
+		frappe.local.cookie_manager = CookieManager()
 		content = get_response_content(route)
 		soup = BeautifulSoup(content, "html.parser")
 		page_content = soup.find(class_="page_content")
@@ -521,7 +524,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	from frappe.desk.doctype.global_search_settings.global_search_settings import (
 		get_doctypes_for_global_search,
 	)
-	from frappe.query_builder.functions import Match
+	from frappe.query_builder.functions import Lower, Match
 
 	results = []
 	sorted_results = []
@@ -542,6 +545,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 			frappe.qb.from_(global_search)
 			.select(global_search.doctype, global_search.name, global_search.content, rank.as_("rank"))
 			.where(rank)
+			.orderby(Lower(global_search.name) == word.lower(), order=frappe.qb.desc)
 			.orderby("rank", order=frappe.qb.desc)
 			.limit(limit)
 		)
@@ -558,7 +562,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 
 		results.extend(result)
 
-	for r in sort_search_results(results, allowed_doctypes):
+	for r in sort_search_results(results, allowed_doctypes, text):
 		if r.rank > 0.0:
 			try:
 				meta = frappe.get_meta(r.doctype)
@@ -575,10 +579,11 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	return sorted_results
 
 
-def sort_search_results(results: list, doctypes: list[str]) -> list:
-	"""Order hits by the DocType priority from Global Search Settings, then by relevance."""
+def sort_search_results(results: list, doctypes: list[str], text: str = "") -> list:
+	"""Order hits by exact name match, then the DocType priority from Global Search Settings, then relevance."""
 	priority = {doctype: idx for idx, doctype in enumerate(doctypes)}
-	return sorted(results, key=lambda r: (priority[r.doctype], -r.rank))
+	words = {word.strip().lower() for word in text.split("&")}
+	return sorted(results, key=lambda r: (r.name.lower() not in words, priority[r.doctype], -r.rank))
 
 
 WEB_SEARCH_MAX_SEGMENTS = 5

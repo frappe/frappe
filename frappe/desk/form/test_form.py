@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
+from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
 from frappe.desk.form.utils import _sort_field_fallback, add_comment, get_next
 from frappe.tests import IntegrationTestCase
@@ -111,3 +112,31 @@ class TestForm(IntegrationTestCase):
 		finally:
 			for name in notes:
 				frappe.delete_doc("Note", name, force=1, ignore_permissions=True)
+
+	def test_get_next_needs_read_on_the_current_document(self):
+		user = create_user("get-next@example.com", "Desk User")
+		hidden = frappe.get_doc(
+			doctype="Event", subject="Hidden", event_type="Private", starts_on="2026-01-01 10:00:00"
+		).insert()
+
+		with set_user(user.name):
+			first, second = (
+				frappe.get_doc(
+					doctype="Event", subject=subject, event_type="Private", starts_on="2026-01-01 10:00:00"
+				).insert()
+				for subject in ("A", "B")
+			)
+			filters = {"name": ["in", [first.name, second.name]]}
+
+			self.assertEqual(
+				get_next(
+					"Event", first.name, prev=0, sort_field="subject", sort_order="asc", filters=filters
+				),
+				second.name,
+			)
+			with self.assertRaises(frappe.PermissionError):
+				get_next(
+					"Event", hidden.name, prev=0, sort_field="subject", sort_order="asc", filters=filters
+				)
+			with self.assertRaises(frappe.PermissionError):
+				get_next("Event", first.name, prev=0, sort_field="not_a_column", filters=filters)

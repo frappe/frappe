@@ -693,6 +693,26 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(response.json["error"], "invalid_request")
 		self.assertEqual(response.json["description"], "Code challenge required.")
 
+	def test_code_client_cannot_use_implicit_response_types(self):
+		update_client_for_auth_code_grant(self.client_id, public=True)
+
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		for response_type in ("id_token token", "id_token", "code token id_token"):
+			with self.subTest(response_type=response_type):
+				response = self.get(
+					"/api/method/frappe.integrations.oauth2.authorize",
+					{
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"response_type": response_type,
+						"redirect_uri": self.redirect_uri,
+						"nonce": frappe.generate_hash(),
+					},
+				)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], "unauthorized_client")
+
 	def test_public_client_rejects_invalid_pkce_verifier(self):
 		response = self.request_pkce_token("invalid-verifier")
 

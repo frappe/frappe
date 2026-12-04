@@ -42,6 +42,22 @@
 		</section>
 
 		<section class="mb-10">
+			<div class="text-base font-medium text-ink-gray-8">Email a record from a list</div>
+			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
+				<code>EmailComposerHost</code>, mounted once, floats a record's email writer in
+				<code>FloatingWindow</code> (a <code>BottomSheet</code> on a phone). The host
+				provides <code>FieldActionsKey</code>, so <code>FieldActionButtons</code> draws an
+				Email button on each address, and its <code>run</code> calls
+				<code>openEmailAway</code>. Each record keeps its own draft; pick a template or
+				schedule the send from the utilities row. The server is faked here.
+			</p>
+			<RecordEmail />
+			<pre
+				class="mt-3 overflow-auto rounded-6 bg-surface-gray-2 p-3 text-xs text-ink-gray-8"
+			><code>{{ recordEmailSnippet }}</code></pre>
+		</section>
+
+		<section class="mb-10">
 			<div class="text-base font-medium text-ink-gray-8">Comment thread</div>
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
 				An activity feed with <code>CommentComposer</code> pinned underneath. Type
@@ -67,6 +83,22 @@
 			><code>{{ quickSnippet }}</code></pre>
 		</section>
 
+		<section class="mb-10">
+			<div class="text-base font-medium text-ink-gray-8">Compact toolbar</div>
+			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
+				<code>toolbar</code> replaces the formatting row. <code>compactToolbar</code> keeps
+				bold, italic, link, list and image one click away and moves the rest under a More
+				menu; build your own from editor items, <code>ListGroup</code> and
+				<code>menuButton</code>.
+			</p>
+			<div class="rounded-5 border border-outline-gray-2 bg-surface-base p-2">
+				<EmailComposer v-model="compactBody" :toolbar="compactToolbar" />
+			</div>
+			<pre
+				class="mt-3 overflow-auto rounded-6 bg-surface-gray-2 p-3 text-xs text-ink-gray-8"
+			><code>{{ compactSnippet }}</code></pre>
+		</section>
+
 		<section class="mb-4">
 			<div class="text-base font-medium text-ink-gray-8">Custom utilities</div>
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
@@ -82,11 +114,16 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
+import { compactToolbar, EmailComposer } from "../index";
 import CommentThread from "./CommentThread.vue";
 import CustomUtility from "./CustomUtility.vue";
 import DockedCompose from "./DockedCompose.vue";
 import QuickReply from "./QuickReply.vue";
+import RecordEmail from "./RecordEmail.vue";
 import TicketReply from "./TicketReply.vue";
+
+const compactBody = ref("");
 
 const ticketSnippet = `<!-- Docked renders in-flow; the title bar pops the whole section out. -->
 <FloatingWindow title="TICKET-1042 Reply" :minimizable="false">
@@ -119,6 +156,36 @@ const dockedSnippet = `<FloatingWindow title="New message">
   />
 </FloatingWindow>`;
 
+const recordEmailSnippet = `<!-- Once, at the app's root. Every hook is optional. -->
+<EmailComposerHost
+  :subject="(doctype, doc) => \`\${doc.lead_name} × Acme\`"
+  :senders="() => [{ email: 'sales@example.com', label: 'Sales' }]"
+  :signature="() => signatureHtml"
+  :user="() => ({ name: user.name, full_name: user.full_name, user_image: user.image })"
+  :openRecord="(doctype, name) => router.push({ name: doctype, params: { name } })"
+  :viewSent="(doctype, name) => router.push({ name: doctype, params: { name }, hash: '#emails' })"
+  :onSent="({ doctype, name, communication, sendAfter }) => refresh(name)"
+/>
+
+app.provide(FieldActionsKey, {
+  for(field, value, record) {
+    if (field.fieldtype === "Phone")
+      return [{ label: "Call", icon: "lucide-phone",
+                unavailable: calling ? undefined : "Calling is not set up",
+                run: () => call(value) }];
+    // A list row floats the writer; a record's page may open its own composer.
+    if (record && isEmailField(field))
+      return [{ label: "Email", icon: "lucide-mail",
+                run: () => record.surface === "list"
+                  ? openEmailAway(record.doctype, record.name, value)
+                  : composeOnPage(value) }];
+    return [];
+  },
+});
+
+<!-- In a list cell -->
+<FieldActionButtons :field="field" :value="value" :record="{ doctype, name, surface: 'list' }" />`;
+
 const commentSnippet = `<CommentComposer v-model="draft" :mentions="teammates" @submit="onComment" />
 
 async function onComment(payload) {
@@ -137,4 +204,8 @@ const utilitySnippet = `<EmailComposer ref="composer" v-model="body">
     <Dropdown :options="cannedReplies"><Button :icon="LucideZap" /></Dropdown>
   </template>
 </EmailComposer>`;
+
+const compactSnippet = `<EmailComposer v-model="body" :toolbar="compactToolbar" @submit="onSend" />
+
+import { compactToolbar, EmailComposer } from "@framework/ui";`;
 </script>
