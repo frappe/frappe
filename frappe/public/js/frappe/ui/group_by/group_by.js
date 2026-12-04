@@ -71,6 +71,7 @@ frappe.ui.GroupBy = class {
 				doctype,
 				fieldname,
 				placeholder: __("Select Group By..."),
+				label: __("Group By"),
 				select: (doctype, fieldname) => this.set_group_by_field(idx, doctype, fieldname),
 			});
 		});
@@ -83,21 +84,23 @@ frappe.ui.GroupBy = class {
 				doctype: aggregate.aggregate_on_doctype,
 				fieldname: aggregate.aggregate_on_field,
 				placeholder: __("Select Field..."),
+				label: __("Aggregate On"),
 				select: (doctype, fieldname) =>
 					this.set_aggregate_on_field(idx, doctype, fieldname),
 			});
 		});
 	}
 
-	make_field_select(parent, fields, { doctype, fieldname, placeholder, select }) {
+	make_field_select(parent, fields, { doctype, fieldname, placeholder, label, select }) {
 		const field_select = new frappe.ui.FieldSelect({
 			parent,
 			doctype: this.doctype,
 			filter_fields: fields,
 			input_class: "input-xs",
+			placeholder,
+			label,
 			select,
 		});
-		field_select.$input.attr({ placeholder, "aria-label": placeholder });
 		field_select.set_value(doctype, fieldname);
 		$(parent).data("field_select", field_select);
 	}
