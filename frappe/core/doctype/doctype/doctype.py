@@ -50,6 +50,15 @@ ILLEGAL_FIELDNAME_PATTERN = re.compile("""['",./%@()<>{}]""")
 WHITESPACE_PADDING_PATTERN = re.compile(r"^[ \t\n\r]+|[ \t\n\r]+$", flags=re.ASCII)
 START_WITH_LETTERS_PATTERN = re.compile(r"^(?![\W])[^\d_\s][\w -]+$", flags=re.ASCII)
 FIELD_PATTERN = re.compile("{(.*?)}", flags=re.UNICODE)
+DATE_DEFAULT_FORMATS = {
+	"Date": (re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$"), "Today", "YYYY-MM-DD"),
+	"Datetime": (
+		re.compile(r"^\d{4}-\d{1,2}-\d{1,2}( \d{1,2}:\d{2}(:\d{2}(\.\d{1,6})?)?)?$"),
+		"Now",
+		"YYYY-MM-DD HH:MM:SS",
+	),
+	"Time": (re.compile(r"^\d{1,2}:[0-5]\d(:[0-5]\d(\.\d{1,6})?)?$"), "Now", "HH:MM:SS"),
+}
 
 
 class InvalidFieldNameError(frappe.ValidationError):
@@ -1567,6 +1576,20 @@ def validate_fields(meta: Meta):
 					)
 				)
 
+	def is_valid_date_default(fieldtype, default):
+		if default == "Today":
+			return fieldtype != "Time"
+		if default.lower() == "now":
+			return fieldtype != "Date"
+		if not DATE_DEFAULT_FORMATS[fieldtype][0].match(default):
+			return False
+		if fieldtype == "Time":
+			return True
+		try:
+			return bool(get_datetime(default))
+		except ValueError:
+			return False
+
 	def check_illegal_default(d):
 		if d.fieldtype == "Check" and not d.default:
 			d.default = "0"
@@ -1591,6 +1614,15 @@ def validate_fields(meta: Meta):
 					_("Default value for {0} must be in the list of options.").format(
 						frappe.bold(d.fieldname)
 					)
+				)
+		if d.fieldtype in DATE_DEFAULT_FORMATS and d.default and not cstr(d.default).startswith(":"):
+			if not is_valid_date_default(d.fieldtype, cstr(d.default)):
+				_pattern, shortcut, date_format = DATE_DEFAULT_FORMATS[d.fieldtype]
+				frappe.throw(
+					_("Default value for {0} must be {1} or in {2} format").format(
+						frappe.bold(d.label or d.fieldname), shortcut, date_format
+					),
+					title=_("Invalid Default"),
 				)
 
 	def check_precision(d):

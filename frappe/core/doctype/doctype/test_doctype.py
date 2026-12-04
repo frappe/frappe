@@ -180,6 +180,32 @@ class TestDocType(IntegrationTestCase):
 		)
 		self.assertEqual(frappe.get_meta(dt.name).get_field("some_fieldname").fieldtype, "Data")
 
+	def test_date_default_must_be_a_date(self):
+		for fieldtype, default in (
+			("Date", "tomorrow"),
+			("Date", "26-11-2026"),
+			("Datetime", "now()"),
+			("Time", "10:75"),
+			("Date", "Now"),
+			("Time", "Today"),
+			("Date", "__today"),
+		):
+			dt = new_doctype(
+				fields=[{"fieldname": "due", "label": "Due", "fieldtype": fieldtype, "default": default}]
+			)
+			self.assertRaises(frappe.ValidationError, dt.insert)
+
+		for fieldtype, default in (
+			("Date", "Today"),
+			("Date", "2099-12-31"),
+			("Time", "9:00:00"),
+			("Time", "Now"),
+			("Datetime", "now"),
+		):
+			new_doctype(
+				fields=[{"fieldname": "due", "label": "Due", "fieldtype": fieldtype, "default": default}]
+			).insert()
+
 	def test_validate_search_fields(self):
 		doc = new_doctype("Test Search Fields")
 		doc.search_fields = "some_fieldname"
