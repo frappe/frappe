@@ -61,6 +61,7 @@ frappe.ui.form.Sidebar = class {
 			this.frm.attachments.refresh();
 			this.frm.shared.refresh();
 
+			Object.assign(frappe.tags.colors, this.frm.get_docinfo()?.tag_colors);
 			this.frm.tags && this.frm.tags.refresh(this.frm.get_docinfo()?.tags);
 
 			this.refresh_web_view_count();

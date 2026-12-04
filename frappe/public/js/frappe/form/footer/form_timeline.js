@@ -174,6 +174,7 @@ class FormTimeline extends BaseTimeline {
 			this.timeline_items.push(...this.get_attachment_timeline_contents());
 			this.timeline_items.push(...this.get_info_timeline_contents());
 			this.timeline_items.push(...this.get_milestone_timeline_contents());
+			this.timeline_items.push(...this.get_tag_timeline_contents());
 		}
 	}
 
@@ -456,6 +457,32 @@ class FormTimeline extends BaseTimeline {
 		});
 
 		return attachment_timeline_contents;
+	}
+
+	get_tag_timeline_contents() {
+		return (this.doc_info.tag_logs || []).map((log) => {
+			// content is stored sanitized ("R&amp;D"), not fully escaped
+			const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
+			const name = `<span class="text-color">${tag}</span>`;
+			const user_link = get_user_link(log.owner);
+			return {
+				icon: "tag",
+				icon_size: "sm",
+				creation: log.creation,
+				content:
+					log.comment_type === "Tag Removed"
+						? get_user_message(
+								log.owner,
+								__("You removed tag {0}", [name], "Form timeline"),
+								__("{0} removed tag {1}", [user_link, name], "Form timeline")
+						  )
+						: get_user_message(
+								log.owner,
+								__("You added tag {0}", [name], "Form timeline"),
+								__("{0} added tag {1}", [user_link, name], "Form timeline")
+						  ),
+			};
+		});
 	}
 
 	get_milestone_timeline_contents() {
