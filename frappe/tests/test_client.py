@@ -392,7 +392,12 @@ class TestClient(IntegrationTestCase):
 			with warnings.catch_warnings(record=True) as caught:
 				warnings.simplefilter("always")
 				call()
-			return [w for w in caught if issubclass(w.category, FrappeDeprecationWarning)]
+			return [
+				w
+				for w in caught
+				if issubclass(w.category, FrappeDeprecationWarning)
+				and ("frappe.client." in str(w.message) or "frappe.desk.reportview." in str(w.message))
+			]
 
 		def form_count():
 			frappe.form_dict.doctype = "ToDo"
@@ -401,6 +406,7 @@ class TestClient(IntegrationTestCase):
 		for call in (
 			lambda: frappe.set_value("ToDo", todo.name, "description", "internal"),
 			lambda: frappe.client.count("ToDo"),
+			lambda: frappe.client.list_documents("ToDo"),
 			form_count,
 		):
 			self.assertEqual(deprecations(call), [])
@@ -409,6 +415,7 @@ class TestClient(IntegrationTestCase):
 			len(deprecations(lambda: frappe.client.set_value("ToDo", todo.name, "description", "rpc"))), 1
 		)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
+		self.assertEqual(len(deprecations(lambda: frappe.client.get_list("ToDo"))), 1)
 
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value

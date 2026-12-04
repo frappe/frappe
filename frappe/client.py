@@ -49,7 +49,37 @@ def get_list(
 	deprecation_warning(
 		"2026-12-03", "v18", "frappe.client.get_list is deprecated, use GET /api/v2/document/<doctype>."
 	)
+	return list_documents(
+		doctype,
+		fields=fields,
+		filters=filters,
+		group_by=group_by,
+		order_by=order_by,
+		limit_start=limit_start,
+		limit_page_length=limit_page_length,
+		parent=parent,
+		debug=debug,
+		as_dict=as_dict,
+		or_filters=or_filters,
+		expand=expand,
+	)
 
+
+def list_documents(
+	doctype: str,
+	fields: str | list[str | dict[str, Any]] | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	group_by: str | list[str] | None = None,
+	order_by: str | list[str] | None = None,
+	limit_start: int | str | None = None,
+	limit_page_length: int | str = 20,
+	parent: str | None = None,
+	debug: bool | int = False,
+	as_dict: bool | int = True,
+	or_filters: str | list[list] | dict[str, Any] | None = None,
+	expand: str | list[str] | None = None,
+):
+	"""Return the documents of `doctype` the user can read, as `get_list` does."""
 	args = frappe._dict(
 		doctype=doctype,
 		parent_doctype=parent,
