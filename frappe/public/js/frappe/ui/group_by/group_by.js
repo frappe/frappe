@@ -138,6 +138,26 @@ frappe.ui.GroupBy = class {
 			this.aggregate_function_select.val("count");
 			this.aggregate_function = "count";
 		}
+<<<<<<< HEAD
+=======
+		// the aggregate field options depend on the group by doctypes
+		if (!was_grouped || doctype !== previous_doctype) {
+			// a Tab out of the popover has already moved focus on
+			const had_focus = this.$group_by_area[0].contains(document.activeElement);
+			this.render_group_by_area();
+			// re-rendering drops focus, move it on like Tab would
+			if (had_focus) {
+				this.$group_by_area
+					.find(".group-by-field-select")
+					.eq(idx)
+					.closest(".group-by-row")
+					.find(".remove-group-by-row")
+					.trigger("focus");
+			}
+		}
+		this.apply_group_by_and_refresh();
+	}
+>>>>>>> 9ec33ce (fix: keep combobox Enter, Home, End and Tab picks steady while rows load)
 
 		this.toggle_aggregate_on_field();
 		this.aggregate_on && this.aggregate_on_select.val(this.aggregate_on_field);
