@@ -5,7 +5,7 @@
 		<meta charset="UTF-8" />
 		<link rel="icon" href="{{ favicon or '/assets/frappe/studio/favicon.png' }}" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>{{ app_title }}</title>
+		<title>{% block title %}{{ app_title }}{% endblock %}</title>
 
 		{% for stylesheet in stylesheets %}
 			<link rel="stylesheet" href="{{ stylesheet }}" crossorigin>
@@ -14,9 +14,10 @@
 		{% if script %}
 			<script type="module" src="{{ script }}" crossorigin></script>
 		{% endif %}
+		{% block head %}{% endblock %}
 	</head>
 	<body class="h-full">
-		<div id="app" class="h-full"></div>
+		<div id="app" class="h-full">{% block app %}{% endblock %}</div>
 		<div id="modals"></div>
 		<div id="popovers"></div>
 		<script>
