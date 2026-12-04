@@ -17,7 +17,7 @@
 						:options="fields"
 						@change="add_new_field"
 						:placeholder="
-							picks_source_fields
+							is_source_field_picker
 								? __('Search fields...')
 								: __('Search fieldtypes...')
 						"
@@ -63,9 +63,9 @@ const selected = computed(() => {
 
 const show = ref(false);
 const autocomplete_value = ref("");
-const picks_source_fields = computed(() => store.is_web_form && !store.creates_fields);
+const is_source_field_picker = computed(() => store.is_web_form && !store.creates_fields);
 const fields = computed(() => {
-	if (picks_source_fields.value) return unplaced_source_fields();
+	if (is_source_field_picker.value) return unplaced_source_fields();
 
 	let fieldtypes = store.is_web_form ? web_form_fieldtypes() : frappe.model.all_fieldtypes;
 	let fields = fieldtypes
@@ -118,7 +118,7 @@ function add_new_field(field) {
 	if (!value) return;
 
 	let df;
-	if (picks_source_fields.value) {
+	if (is_source_field_picker.value) {
 		// the picker offers the source doctype's own fields, so `value` is a fieldname
 		let source_df = store.source_doctype_fields.find((f) => f.fieldname === value);
 		if (!source_df) return;
