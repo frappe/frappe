@@ -8,7 +8,7 @@ from types import MappingProxyType
 import frappe
 from frappe.cache_manager import clear_defaults_cache
 from frappe.database.utils import get_query_type
-from frappe.utils import cint
+from frappe.utils import CallbackManager, cint
 
 from ..utils.generators import get_missing_records_module_overrides, make_test_records
 from .unit_test_case import UnitTestCase
@@ -93,13 +93,14 @@ class IntegrationTestCase(UnitTestCase):
 
 	def run(self, result=None):
 		frappe.db.savepoint(_TEST_SAVEPOINT)
+		self._queued_callbacks = {name: len(getattr(frappe.db, name)) for name in _TRANSACTION_CALLBACKS}
 		return super().run(result)
 
 	def doCleanups(self) -> bool:
 		try:
 			return super().doCleanups()
 		finally:
-			_rollback_test()
+			_rollback_test(getattr(self, "_queued_callbacks", None))
 			frappe.local.request_cache.clear()
 
 	@contextmanager
@@ -209,23 +210,45 @@ def _commit_watcher():
 
 
 _TEST_SAVEPOINT = "integration_test"
+_TRANSACTION_CALLBACKS = ("before_commit", "after_commit", "before_rollback", "after_rollback")
 
 
-def _rollback_test():
+def _rollback_test(queued_callbacks):
 	"""Undo the test's uncommitted writes, keeping what `setUpClass` left uncommitted.
 
-	A commit or a full rollback during the test releases the savepoint, so roll back fully then.
+	Runs the rollback callbacks the test queued, which clear caches and remove written files, and
+	drops its commit callbacks. A commit or a full rollback during the test releases the savepoint,
+	so roll back fully then.
 	"""
+	queued_callbacks = queued_callbacks or dict.fromkeys(_TRANSACTION_CALLBACKS, 0)
+	added = {
+		name: _take_added(getattr(frappe.db, name), queued_callbacks[name]) for name in _TRANSACTION_CALLBACKS
+	}
 	try:
+		_run_callbacks(added["before_rollback"])
 		frappe.db.rollback(save_point=_TEST_SAVEPOINT)
 	except Exception:
 		_rollback_db()
 	else:
 		frappe.db.value_cache.clear()
-		frappe.db.before_commit.reset()
-		frappe.db.after_commit.reset()
+		_run_callbacks(added["after_rollback"])
 	# defaults are cached outside the database, so a rolled back change would stay cached
 	clear_defaults_cache()
+
+
+def _take_added(callbacks, count):
+	"""Remove and return the callbacks queued after the first `count`."""
+	added = []
+	while len(callbacks) > count:
+		added.insert(0, callbacks._functions.pop())
+	return added
+
+
+def _run_callbacks(functions):
+	callbacks = CallbackManager()
+	for function in functions:
+		callbacks.add(function)
+	frappe.db.run_after_transaction_callbacks(callbacks)
 
 
 def _rollback_db():
