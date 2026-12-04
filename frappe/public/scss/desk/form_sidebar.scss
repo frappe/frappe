@@ -793,12 +793,10 @@ body:has(.overlay-sidebar.opened) .es-menu {
 		gap: var(--spacing);
 		padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
 
-		// beats the generic section padding
 		&.border-bottom {
 			padding-bottom: calc(var(--spacing) * 2.5);
 		}
 
-		// the sections below bring their own top padding
 		&:not(.border-bottom) {
 			padding-bottom: 0;
 		}
@@ -820,7 +818,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 			display: none;
 		}
 
-		// rows bleed into the padding, like the connections rows
 		.form-assignments .dialog-assignment-row,
 		.attachment-row {
 			margin: 0 calc(var(--spacing) * -1.5);
@@ -844,13 +841,8 @@ body:has(.overlay-sidebar.opened) .es-menu {
 			display: flex;
 			align-items: center;
 			gap: var(--spacing);
-
-			> .es-avatar {
-				margin: 0;
-			}
 		}
 
-		// touch screens have no hover, so they keep the actions
 		.form-assignments .dialog-assignment-row {
 			.btn-group {
 				opacity: 0;
@@ -893,10 +885,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 				}
 			}
 		}
-
-		> .sidebar-section {
-			padding-bottom: 0;
-		}
 	}
 
 	.form-sidebar-activity {
@@ -931,11 +919,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 		@include get_textstyle("sm", "regular");
 	}
 
-	.form-sidebar-activity-name {
-		align-self: flex-start;
-		max-width: 100%;
-	}
-
 	.form-sidebar-view-activity {
 		align-self: flex-start;
 		margin-top: var(--spacing);
@@ -957,7 +940,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 	}
 }
 
-// the header button's icon or label lines up with the row actions below it
 .form-sidebar .form-sidebar-items > .es-button {
 	margin-inline-end: calc(var(--spacing) * -2.25);
 

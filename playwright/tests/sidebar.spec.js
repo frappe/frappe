@@ -107,7 +107,6 @@ test.describe("Sidebar", () => {
 		await page.locator(".layout-side-section:visible").evaluate((el) => el.scrollTo(0, 0));
 		await expect(page.locator(".add-attachment-btn")).toBeHidden();
 
-		// three attachments show, then "N more" shows the rest
 		await expect(page.locator(".attachment-row")).toHaveCount(3);
 		await expect(page.locator(".show-all-btn")).toContainText("9 more");
 		await page.locator(".show-all-btn").click();
@@ -132,7 +131,6 @@ test.describe("Sidebar", () => {
 			},
 			true
 		);
-		// Desk Users read public Notes but edit only their own
 		const note = await admin.insert_doc("Note", { title: "Sidebar reader note", public: 1 });
 
 		const context = await browser.newContext({ baseURL, storageState: undefined });

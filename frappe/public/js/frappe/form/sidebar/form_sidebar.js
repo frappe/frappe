@@ -47,24 +47,26 @@ frappe.ui.form.Sidebar = class {
 
 	setup_activity_fade() {
 		const $activity = this.sidebar.find(".form-sidebar-activity");
-		// the column scrolls; the sidebar itself does when it is the small-screen overlay
-		const scrollers = [this.page.sidebar[0], this.sidebar[0]].filter(Boolean);
+		const scroll_containers = [this.page.sidebar[0], this.sidebar[0]].filter(Boolean);
 		const update = () => {
-			const behind = scrollers.some(
+			const behind = scroll_containers.some(
 				(el) => el.scrollHeight - el.scrollTop - el.clientHeight > 1
 			);
 			$activity.toggleClass("has-content-behind", behind);
 		};
-		// the form makes a new sidebar on every render, in the same page column
-		const previous = this.page.sidebar_fade;
-		if (previous) {
-			previous.observer.disconnect();
-			previous.scrollers.forEach((el) => el.removeEventListener("scroll", previous.update));
+		const previous_sidebar_fade = this.page.sidebar_fade;
+		if (previous_sidebar_fade) {
+			previous_sidebar_fade.observer.disconnect();
+			previous_sidebar_fade.scroll_containers.forEach((el) =>
+				el.removeEventListener("scroll", previous_sidebar_fade.update)
+			);
 		}
-		scrollers.forEach((el) => el.addEventListener("scroll", update, { passive: true }));
+		scroll_containers.forEach((el) =>
+			el.addEventListener("scroll", update, { passive: true })
+		);
 		const observer = new ResizeObserver(update);
-		scrollers.forEach((el) => observer.observe(el));
-		this.page.sidebar_fade = { observer, scrollers, update };
+		scroll_containers.forEach((el) => observer.observe(el));
+		this.page.sidebar_fade = { observer, scroll_containers, update };
 	}
 
 	setup_keyboard_shortcuts() {
@@ -104,7 +106,6 @@ frappe.ui.form.Sidebar = class {
 				icon: "users",
 				label: __("Assign"),
 				section: ".form-assignments",
-				// the server only asks for read access to assign
 				allowed: () => true,
 				has_items: (docinfo) => Boolean(docinfo.assignments?.length),
 				click: () => this.frm.assign_to.add(),
@@ -178,7 +179,6 @@ frappe.ui.form.Sidebar = class {
 			}
 			any ||= has_items;
 		}
-		// removing a tag needs write access too
 		this.sidebar.find(".form-tags").toggleClass("read-only", !this.frm.has_perm("write"));
 		const can_act = this.actions.some((action) => action.allowed());
 		this.$actions.toggleClass("hidden", !can_act);
@@ -195,7 +195,7 @@ frappe.ui.form.Sidebar = class {
 		tags.activate();
 		tags.$input.focus();
 		tags.$input.one("blur", () => {
-			// after the tag (if any) was added on focusout
+			// blur fires before the focusout that adds the typed tag
 			setTimeout(() => {
 				this.tags_open = false;
 				this.refresh_actions();
@@ -295,8 +295,6 @@ frappe.ui.form.Sidebar = class {
 				.attr({ "data-user": user, href: frappe.utils.get_form_link("User", user) })
 				.end();
 
-		// cards from the last render would outlive their names
-		(this.activity_cards || []).forEach((card) => card.destroy());
 		const $users = this.sidebar
 			.find(".form-sidebar-activity-users")
 			.empty()
@@ -304,18 +302,14 @@ frappe.ui.form.Sidebar = class {
 				row(this.frm.doc.modified_by, __("Edited {0}", [when(this.frm.doc.modified)])),
 				row(this.frm.doc.owner, __("Created {0}", [when(this.frm.doc.creation)]))
 			);
-		this.activity_cards = $users
-			.find(".form-sidebar-activity-name")
-			.toArray()
-			.map(
-				(name) =>
-					new frappe.ui.HoverCard(name, {
-						side: "top",
-						align: "start",
-						css_class: "form-sidebar-user-card",
-						content: () => this.get_user_card(name.dataset.user),
-					})
-			);
+		$users.find(".form-sidebar-activity-name").each((i, name) =>
+			frappe.ui.hover_card(name, {
+				side: "top",
+				align: "start",
+				css_class: "form-sidebar-user-card",
+				content: () => this.get_user_card(name.dataset.user),
+			})
+		);
 
 		if (this.frm.timeline) {
 			frappe.ui
@@ -334,7 +328,6 @@ frappe.ui.form.Sidebar = class {
 
 	get_user_card(user) {
 		const info = frappe.user_info(user);
-		// fits the hover card's fixed width; a long email truncates, with the full one on hover
 		const $card = $(`<div class="flex items-center gap-2 min-w-0">
 			<div class="shrink-0">${frappe.avatar(user, "avatar-medium")}</div>
 			<div class="flex flex-col min-w-0">
