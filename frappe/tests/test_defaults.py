@@ -86,6 +86,7 @@ class TestDefaults(IntegrationTestCase):
 		set_global_default("Country", "United States")
 		self.assertEqual(get_user_default("Country"), "India")
 
+<<<<<<< HEAD
 		frappe.db.set_value("User Permission", perm_doc.name, "is_default", 0)
 		clear_user_default("Country")
 		self.assertEqual(get_user_default("Country"), None)
@@ -95,3 +96,30 @@ class TestDefaults(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 		self.assertEqual(get_user_default("Country"), "United States")
+=======
+			perm_doc.is_default = 1
+			perm_doc.save(ignore_permissions=True)
+			set_global_default("Country", "United States")
+			self.assertEqual(get_user_default("Country"), "India")
+			self.assertEqual(get_user_default("country"), "India")
+
+			perm_doc.is_default = 0
+			perm_doc.save(ignore_permissions=True)
+			clear_user_default("Country")
+			self.assertEqual(get_user_default("Country"), None)
+			self.assertEqual(get_user_default("country"), None)
+
+			frappe.get_doc(
+				doctype="User Permission", user=user, allow="Country", for_value="United States"
+			).insert(ignore_permissions=True)
+
+			self.assertEqual(get_user_default("Country"), "United States")
+			self.assertEqual(get_user_default("country"), "United States")
+
+			# a permitted default chosen by the user beats the User Permission default
+			perm_doc.is_default = 1
+			perm_doc.save(ignore_permissions=True)
+			set_user_default("country", "United States")
+			self.assertEqual(get_user_default("Country"), "United States")
+			self.assertEqual(get_user_default("country"), "United States")
+>>>>>>> 04792fd (fix(defaults): use User Permission default for scrubbed keys)
