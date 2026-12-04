@@ -19,7 +19,6 @@ const FALLS_BACK_TO_TEXT = [
   "Barcode",
   "Icon",
   "Signature",
-  "Text Editor",
   "Vue Component",
 ];
 

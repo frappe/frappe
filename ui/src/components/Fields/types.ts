@@ -51,6 +51,8 @@ export interface FieldMeta {
   default?: string;
   /** Decimal places for numeric fields (Float/Currency/Percent); from meta. */
   precision?: number;
+  /** The height a tall control grows to before it scrolls; a CSS length, or pixels when bare. */
+  maxHeight?: string;
   /** A `Duration` that folds days into hours. */
   hideDays?: boolean;
   /** A `Duration` that rounds to the minute. */
@@ -218,6 +220,18 @@ export function isPhoneField(field: FieldMeta): boolean {
 /** Writes a field's live value into the doc on every change. Pure state sync. */
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =
   Symbol("FormLayoutUpdate");
+
+/** A compile error in a Code field's text; line and column count from 1. */
+export interface CodeError {
+  field: string;
+  line: number;
+  column: number;
+  message: string;
+}
+
+/** Compile errors a host marks in its top-level Code fields, by fieldname; null cuts them off. */
+export const CodeErrorsKey: InjectionKey<Ref<readonly CodeError[]> | null> =
+  Symbol("CodeErrors");
 
 /** Where a child row sits: its table's fieldname plus `name ?? __row_id`. */
 export interface RowAddress {
