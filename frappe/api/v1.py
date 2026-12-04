@@ -32,7 +32,7 @@ def document_list(doctype: str):
 			frappe.form_dict[param] = sbool(param_val)
 
 	# evaluate frappe.get_list
-	return frappe.call(frappe.client.get_list, doctype, **frappe.form_dict)
+	return frappe.call(frappe.client.list_documents, doctype, **frappe.form_dict)
 
 
 def handle_rpc_call(method: str):
