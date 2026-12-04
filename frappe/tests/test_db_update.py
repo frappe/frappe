@@ -18,6 +18,7 @@ from frappe.utils import cstr
 
 class TestDBUpdate(IntegrationTestCase):
 	def setUp(self):
+		super().setUp()
 		drop_new_doctypes_on_cleanup(self)
 
 	def reset_user_fields(self, *fieldnames):
@@ -373,8 +374,6 @@ class TestDBUpdate(IntegrationTestCase):
 		"""A plain index added by hand on one field is kept by the next alter"""
 
 		doctype = new_doctype(fields=[{"fieldname": "status", "fieldtype": "Data"}]).insert()
-		# add_index is DDL and commits itself, so undo what it leaves behind
-
 		frappe.db.add_index(doctype.name, ["status"])
 		self.assertEqual(
 			frappe.db.get_value(
