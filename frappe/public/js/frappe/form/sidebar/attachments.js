@@ -234,28 +234,23 @@ frappe.ui.form.Attachments = class Attachments {
 			});
 			return;
 		}
-		const request = Promise.all(
-			copies.map((a) =>
-				frappe.xcall("frappe.client.set_value", {
+		// one at a time: the server only removes the old file once no copy points at it
+		const request = (async () => {
+			for (const copy of copies) {
+				const file = await frappe.xcall("frappe.client.set_value", {
 					doctype: "File",
-					name: a.name,
+					name: copy.name,
 					fieldname: "is_private",
 					value: make_private ? 1 : 0,
-				})
-			)
-		).then((files) => {
-			files.forEach((file, i) =>
-				Object.assign(copies[i], {
-					is_private: file.is_private,
-					file_url: file.file_url,
-				})
-			);
+				});
+				Object.assign(copy, { is_private: file.is_private, file_url: file.file_url });
+			}
 			if (reloads) {
 				this.frm.reload_doc();
 			} else {
 				this.refresh();
 			}
-		});
+		})();
 		return frappe.ui.toast.promise(request, {
 			loading: make_private
 				? __("Making {0} private...", [name])
