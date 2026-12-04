@@ -1055,7 +1055,7 @@ export function date(ctx) {
 		{ label: __("On or after"), value: ">=" },
 		...set_options(df),
 	];
-	let condition = "Between";
+	let condition = DAY_CONDITIONS.includes(ctx.condition) ? ctx.condition : "Between";
 	if (rule?.[0] === "is" || DAY_CONDITIONS.includes(rule?.[0])) condition = condition_of(rule);
 	let current = rule ? { condition: rule[0], value: rule[1] } : null;
 	const configs = frappe.boot.additional_filters_config;
@@ -1682,7 +1682,11 @@ export function number(ctx) {
 	const percent = df.fieldtype === "Percent";
 	const rating = df.fieldtype === "Rating";
 	const whole = df.fieldtype === "Int";
-	const start = percent || rating || df.fieldtype === "Currency" ? ">=" : "=";
+	const start = options.some((o) => o.value === ctx.condition)
+		? ctx.condition
+		: percent || rating || df.fieldtype === "Currency"
+		? ">="
+		: "=";
 	let condition = rule ? condition_of(rule) : start;
 	const scale = scale_of(df);
 	const shown = (v) => {

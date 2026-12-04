@@ -1440,10 +1440,7 @@
 	flex-wrap: wrap;
 	gap: calc(var(--spacing) * 2);
 	height: auto;
-	margin-inline: 0;
 	padding: calc(var(--spacing) * 2);
-	flex-shrink: 0;
-	border: 0;
 	border-radius: 0;
 	background: transparent;
 }
@@ -1548,7 +1545,6 @@
 	height: calc(var(--spacing) * 8);
 	padding-inline: calc(var(--spacing) * 3);
 	margin: calc(var(--spacing) * 2);
-	border: 0;
 	border-radius: var(--radius);
 	background: var(--control-bg);
 }

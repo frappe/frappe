@@ -509,7 +509,8 @@ class ChipBox {
 	set_value(value) {
 		const df = this.chips.resolved(this.df);
 		let condition = "=";
-		if (is_tree(df)) condition = "descendants of (inclusive)";
+		if (df.condition) condition = df.condition;
+		else if (is_tree(df)) condition = "descendants of (inclusive)";
 		else if (df.match === "like" || kind_of(df) === "text") condition = "like";
 		const filter_value = condition === "like" ? like_value(value) : value;
 		const empty = is_blank(value) || (df.fieldtype === "Check" && !cint(value));
@@ -872,7 +873,9 @@ frappe.ui.FilterChips = class FilterChips {
 			},
 			get_query: this.boxes.get(key_of(doctype, fieldname))?.get_query || df.get_query,
 			others: this.filters.filter((f) => !on_field(f, doctype, fieldname)),
-			condition: this.opts.conditions?.[this.condition_key(doctype, fieldname)],
+			// a list's custom_filter_configs can set the condition a field starts with
+			condition:
+				this.opts.conditions?.[this.condition_key(doctype, fieldname)] || df.condition,
 			remember: (condition) =>
 				this.opts.on_condition?.(this.condition_key(doctype, fieldname), condition),
 			hint: peer_hint,

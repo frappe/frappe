@@ -906,15 +906,20 @@ class FilterArea {
 	remove(fieldname) {
 		const fields_dict = this.get_boxes();
 
-		if (fieldname in fields_dict) {
-			fields_dict[fieldname].set_value("");
-		}
-
-		// a range is two rows on one field; a child table's same-named field stays unless it is the only one
-		const rows = this.filter_list.filters.filter((f) => f.field?.df.fieldname == fieldname);
-		const own = rows.filter((f) => f.fieldselect?.selected_doctype === this.list_view.doctype);
-		(own.length ? own : rows.slice(0, 1)).forEach((f) => f.remove());
-		this.filter_list.apply();
+		const drop = () => {
+			// a range is two rows on one field; a child table's same-named field stays unless it is the only one
+			const rows = this.filter_list.filters.filter(
+				(f) => f.field?.df.fieldname == fieldname
+			);
+			const own = rows.filter(
+				(f) => f.fieldselect?.selected_doctype === this.list_view.doctype
+			);
+			(own.length ? own : rows.slice(0, 1)).forEach((f) => f.remove());
+			this.filter_list.apply();
+			this.sync_filter_chips(true);
+		};
+		if (fieldname in fields_dict) return fields_dict[fieldname].set_value("").then(drop);
+		drop();
 		return Promise.resolve();
 	}
 
