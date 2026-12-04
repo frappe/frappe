@@ -6,6 +6,7 @@ from contextlib import AbstractContextManager, contextmanager
 from types import MappingProxyType
 
 import frappe
+from frappe.cache_manager import clear_defaults_cache
 from frappe.database.utils import get_query_type
 from frappe.utils import cint
 
@@ -29,8 +30,8 @@ class IntegrationTestCase(UnitTestCase):
 	Note: If you override `setUpClass`, make sure to call `super().setUpClass()`
 	to maintain the functionality of this base class.
 
-	Each test's uncommitted writes are rolled back after its cleanups run, so
-	fixtures created in `setUpClass` must be committed to outlive the first test.
+	Each test's uncommitted writes are rolled back after its cleanups run, back to the state
+	`setUpClass` left. Uncommitted class fixtures are rolled back when the class ends.
 	"""
 
 	TEST_SITE = "test_site"
@@ -90,11 +91,15 @@ class IntegrationTestCase(UnitTestCase):
 		# Add any per-test teardown code here
 		super().tearDown()
 
+	def run(self, result=None):
+		frappe.db.savepoint(_TEST_SAVEPOINT)
+		return super().run(result)
+
 	def doCleanups(self) -> bool:
 		try:
 			return super().doCleanups()
 		finally:
-			_rollback_db()
+			_rollback_test()
 			frappe.local.request_cache.clear()
 
 	@contextmanager
@@ -201,6 +206,26 @@ def _commit_watcher():
 
 	logger.warning("Transaction committed during tests.")
 	traceback.print_stack(limit=10)
+
+
+_TEST_SAVEPOINT = "integration_test"
+
+
+def _rollback_test():
+	"""Undo the test's uncommitted writes, keeping what `setUpClass` left uncommitted.
+
+	A commit or a full rollback during the test releases the savepoint, so roll back fully then.
+	"""
+	try:
+		frappe.db.rollback(save_point=_TEST_SAVEPOINT)
+	except Exception:
+		_rollback_db()
+	else:
+		frappe.db.value_cache.clear()
+		frappe.db.before_commit.reset()
+		frappe.db.after_commit.reset()
+	# defaults are cached outside the database, so a rolled back change would stay cached
+	clear_defaults_cache()
 
 
 def _rollback_db():
