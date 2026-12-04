@@ -493,6 +493,19 @@
 	margin-right: 0px !important;
 }
 
+.match-type-dropdown-btn {
+	border-top-left-radius: 0 !important;
+	border-bottom-left-radius: 0 !important;
+	height: var(--btn-height);
+	border-left: 1px solid var(--btn-group-border-color);
+	display: flex;
+	align-items: center;
+
+	&:focus {
+		box-shadow: none !important;
+	}
+}
+
 // in the phone sheet the boxes stack, so each one rings on its own
 .es-bottom-sheet {
 	.es-filter-panel__picker .es-filter-picker__condition:has(input:focus) {
@@ -506,29 +519,29 @@
 		.es-filter-picker__input:not(.es-filter-picker__search *, .es-filter-picker__value
 			*):focus {
 		outline: none;
-		box-shadow: $input-focus-box-shadow;
+		box-shadow: var(--focus-default);
 	}
 
 	// a barcode's box and its scan button are one box: the ring goes round both
 	.es-filter-panel__picker
 		.es-filter-picker__input:focus:has(+ .es-filter-picker__scan:not([hidden])) {
-		clip-path: inset(-2px 0 -2px -2px);
+		clip-path: inset(-3px 0 -3px -3px);
 	}
 
 	.es-filter-panel__picker .es-filter-picker__input:focus + .es-filter-picker__scan {
-		box-shadow: $input-focus-box-shadow;
-		clip-path: inset(-2px -2px -2px 0);
+		box-shadow: var(--focus-default);
+		clip-path: inset(-3px -3px -3px 0);
 	}
 
 	// right to left, the scan button sits on the left: the cut sides swap
 	[dir="rtl"] & {
 		.es-filter-panel__picker
 			.es-filter-picker__input:focus:has(+ .es-filter-picker__scan:not([hidden])) {
-			clip-path: inset(-2px -2px -2px 0);
+			clip-path: inset(-3px -3px -3px 0);
 		}
 
 		.es-filter-panel__picker .es-filter-picker__input:focus + .es-filter-picker__scan {
-			clip-path: inset(-2px 0 -2px -2px);
+			clip-path: inset(-3px 0 -3px -3px);
 		}
 	}
 }

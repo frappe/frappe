@@ -155,8 +155,7 @@ test.describe("List filter", () => {
 			const value = page.locator(
 				'.filter-popover .filter-field input[data-fieldname="name"]'
 			);
-			// a chip's text is matched anywhere: its row holds the pattern
-			await expect(value).toHaveValue("%first%");
+			await expect(value).toHaveValue("first");
 			await value.fill("second");
 			await desk.close_list_filter();
 
@@ -183,7 +182,7 @@ test.describe("List filter", () => {
 			expect(await applied(page)).toContainEqual(["description", "like", "%todo"]);
 		});
 
-		test("clearing a toolbar date chip drops its filter", async ({ page, desk }) => {
+		test("clearing a toolbar date box drops its filter", async ({ page, desk }) => {
 			await desk.go_to_list("ToDo");
 			await desk.clear_filters();
 			await page.evaluate(() =>
@@ -192,10 +191,9 @@ test.describe("List filter", () => {
 			const url = () => page.evaluate(() => location.search);
 			await expect.poll(url).toContain("date=");
 
-			const label = await page.evaluate(() => __(frappe.meta.get_label("ToDo", "date")));
-			await page
-				.locator(`.es-filter-chip[aria-label="${label}"] .es-filter-chip__remove`)
-				.click();
+			const box = page.locator('.standard-filter-section input[data-fieldname="date"]');
+			await box.fill("");
+			await box.blur();
 			await expect.poll(url).not.toContain("date=");
 		});
 
@@ -338,8 +336,8 @@ test.describe("List filter", () => {
 
 	test.describe("quick filter chips", () => {
 		let original;
-		const set_filter_panel = (admin, value) =>
-			admin.set_value("System Settings", "System Settings", { filter_button_opens: value });
+		const set_list_filters = (admin, value) =>
+			admin.set_value("System Settings", "System Settings", { list_filters: value });
 		const chip = (page, label) => page.locator(`.es-filter-chip[aria-label="${label}"]`);
 		const panel = (page) => page.locator(".es-filter-panel");
 		const row = (list, label) =>
@@ -353,13 +351,33 @@ test.describe("List filter", () => {
 
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
-				.filter_button_opens;
-			if (original !== "Filter Panel") await set_filter_panel(admin, "Filter Panel");
+				.list_filters;
+			if (original !== "Filter Panel") await set_list_filters(admin, "Filter Panel");
 		});
 
 		test.afterAll(async ({ admin }) => {
 			if (original !== "Filter Panel")
-				await set_filter_panel(admin, original || "Filter List");
+				await set_list_filters(admin, original || "Advanced Filters");
+		});
+
+		test("a typed chip's row holds its pattern, and × clears a date chip", async ({
+			page,
+			desk,
+		}) => {
+			await desk.go_to_list("ToDo");
+			await desk.clear_filters();
+			await page.evaluate(() => cur_list.page.fields_dict.name.set_value("first"));
+			// a chip's text is matched anywhere: its row holds the pattern
+			await expect.poll(() => applied(page)).toEqual([["name", "like", "%first%"]]);
+
+			await page.evaluate(() =>
+				cur_list.page.fields_dict.date.set_value(frappe.datetime.get_today())
+			);
+			const url = () => page.evaluate(() => location.search);
+			await expect.poll(url).toContain("date=");
+			const label = await page.evaluate(() => __(frappe.meta.get_label("ToDo", "date")));
+			await chip(page, label).locator(".es-filter-chip__remove").click();
+			await expect.poll(url).not.toContain("date=");
 		});
 
 		test("a chip filters the list, and × clears it", async ({ page, desk }) => {

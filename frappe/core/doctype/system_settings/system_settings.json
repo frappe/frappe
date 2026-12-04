@@ -101,7 +101,7 @@
   "hide_empty_read_only_fields",
   "disable_product_suggestion",
   "use_classic_charts",
-  "filter_button_opens",
+  "list_filters",
   "backups_tab",
   "sec_backup_limit",
   "backup_limit",
@@ -924,18 +924,18 @@
    "fieldtype": "HTML"
   },
   {
-   "default": "Filter List",
-   "description": "Filter List shows the filters as rows. Filter Panel lets you filter by any field, one field at a time. Each user can change this in My Settings.",
-   "fieldname": "filter_button_opens",
+   "default": "Advanced Filters",
+   "description": "Advanced Filters keeps the filter boxes above the list and the filter rows. Filter Panel shows common filters as chips above the list, and the Filter button opens a panel of every field. Each user can change this in My Settings.",
+   "fieldname": "list_filters",
    "fieldtype": "Select",
-   "label": "Filter Button Opens",
-   "options": "Filter List\nFilter Panel"
+   "label": "List Filters",
+   "options": "Advanced Filters\nFilter Panel"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 20:45:29.599564",
+ "modified": "2026-12-04 15:19:30.353900",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

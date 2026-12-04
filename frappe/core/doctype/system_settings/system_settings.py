@@ -68,7 +68,6 @@ class SystemSettings(Document):
 		enable_telemetry: DF.Check
 		enable_two_factor_auth: DF.Check
 		encrypt_backup: DF.Check
-		filter_button_opens: DF.Literal["Filter List", "Filter Panel"]
 		first_day_of_the_week: DF.Literal[
 			"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 		]
@@ -80,6 +79,7 @@ class SystemSettings(Document):
 		hide_footer_in_auto_email_reports: DF.Check
 		language: DF.Link
 		link_field_results_limit: DF.Int
+		list_filters: DF.Literal["Advanced Filters", "Filter Panel"]
 		log_api_requests: DF.Check
 		login_with_email_link: DF.Check
 		login_with_email_link_expiry: DF.Int

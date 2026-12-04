@@ -37,27 +37,34 @@ frappe.views.ListFilterChips = class ListFilterChips {
 
 	async make() {
 		const { area, list_view } = this;
-		const { doctype, meta, settings, view_name } = list_view;
-		const configs = list_view.custom_filter_configs || settings.custom_filter_configs;
+		const { doctype, meta, settings, view_name, is_board } = list_view;
+		// a board keeps its own few quick filters, as before: no list configs, ID or title field
+		const configs =
+			!is_board && (list_view.custom_filter_configs || settings.custom_filter_configs);
 		const custom = configs ? await (typeof configs === "function" ? configs() : configs) : [];
 		// a board left while its configs loaded: these chips are no longer wanted
 		if (this.gone) return;
-		const group_by_fields = frappe.get_user_settings(doctype)?.group_by_fields || [];
+		const group_by_fields = is_board
+			? []
+			: frappe.get_user_settings(doctype)?.group_by_fields || [];
 		// a DocField's own `doctype` is "DocField"; the chips need the one it belongs to
 		const fields = meta.fields
 			.filter(
 				(df) =>
-					(df.fieldname === meta.title_field ||
+					!list_view.panel_without_chips &&
+					((!is_board && df.fieldname === meta.title_field) ||
 						((df.in_standard_filter || group_by_fields.includes(df.fieldname)) &&
 							frappe.model.is_value_type(df.fieldtype))) &&
 					!is_scan_helper(df) &&
 					!list_view.hidden_chip_fields?.includes(df.fieldname) &&
 					frappe.perm.has_perm(doctype, df.permlevel)
 			)
+			// a board's header stays one row
+			.slice(0, is_board ? 4 : undefined)
 			.map((df) => ({ ...df, doctype }));
 		fields.unshift(...custom.map((df) => ({ ...df, doctype: df.doctype || doctype })));
 		fields.sort((a, b) => (a.fieldtype === "Check") - (b.fieldtype === "Check"));
-		if (!settings.hide_name_filter) {
+		if (!is_board && !settings.hide_name_filter) {
 			fields.unshift({
 				fieldname: "name",
 				label: "ID",
@@ -100,15 +107,11 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			...this.chip_opts,
 			filters: from_link?.length ? from_link : start.filter((f) => f.length >= 4),
 			onchange: (filters) => this.set_rows(filters),
-			on_advanced: (doctype, fieldname) => {
-				if (frappe.defaults.use_filter_panel())
-					this.open_panel({ view: "advanced", focus: { doctype, fieldname } });
-				else if (frappe.is_mobile()) area.filter_list.open_sheet();
-				else area.filter_list.popover.open();
-			},
+			on_advanced: (doctype, fieldname) =>
+				this.open_panel({ view: "advanced", focus: { doctype, fieldname } }),
 			onopen: () => this.close_on_route_change(),
 			open_picker: (df) => {
-				if (!frappe.is_mobile() || !frappe.defaults.use_filter_panel()) return false;
+				if (!frappe.is_mobile()) return false;
 				this.open_panel({ focus: { doctype: df.doctype, fieldname: df.fieldname } });
 				return true;
 			},
@@ -116,6 +119,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		for (const df of fields.filter((df) => df.doctype === doctype)) {
 			list_view.page.fields_dict[df.fieldname] = chips.box_of(doctype, df.fieldname);
 		}
+		if (list_view.panel_without_chips) return;
 		area.standard_filters_wrapper = list_view.page.page_form.find(".standard-filter-section");
 		area.standard_filters_wrapper.append(chips.$wrapper);
 		// the page shows its form row once a field is added; the chips add none
@@ -160,7 +164,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		const chips = this.area.filter_chips.$wrapper[0];
 		const buttons = this.list_view.page.page_form.find(".filter-section")[0];
 		if (!buttons) return;
-		const observer = new ResizeObserver(() => {
+		const keep_room = () => {
 			const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;
 			const button = buttons.querySelector(".filter-button");
 			chips.style.setProperty("--filter-section-width", `${buttons.offsetWidth + gap}px`);
@@ -168,7 +172,10 @@ frappe.views.ListFilterChips = class ListFilterChips {
 				"--filter-section-height",
 				`${(button?.offsetHeight || 0) + gap}px`
 			);
-		});
+		};
+		// before the first paint too, so the chips don't wrap again once it is measured
+		keep_room();
+		const observer = new ResizeObserver(keep_room);
 		observer.observe(buttons);
 		this.observers.push(observer);
 	}
@@ -191,9 +198,9 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	}
 
 	/** Rows being rebuilt from the chips keep the chips' own filters. */
-	sync_now() {
+	sync_now({ draw_later = false } = {}) {
 		if (this.pending) return;
-		this.area.filter_chips?.set_filters(this.area.filter_list.get_filters());
+		this.area.filter_chips?.set_filters(this.area.filter_list.get_filters(), { draw_later });
 	}
 
 	open_panel({ view, focus } = {}) {

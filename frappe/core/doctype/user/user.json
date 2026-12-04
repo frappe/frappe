@@ -50,7 +50,7 @@
   "mute_sounds",
   "desk_theme",
   "code_editor_type",
-  "filter_button_opens",
+  "list_filters",
   "navigation_settings_section",
   "search_bar",
   "notifications",
@@ -772,10 +772,10 @@
   },
   {
    "description": "Leave empty to use the choice in System Settings.",
-   "fieldname": "filter_button_opens",
+   "fieldname": "list_filters",
    "fieldtype": "Select",
-   "label": "Filter Button Opens",
-   "options": "\nFilter List\nFilter Panel"
+   "label": "List Filters",
+   "options": "\nAdvanced Filters\nFilter Panel"
   },
   {
    "collapsible": 1,
@@ -956,7 +956,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-03 20:45:31.040556",
+ "modified": "2026-12-04 15:19:30.809622",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

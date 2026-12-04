@@ -244,7 +244,6 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 
 		this._on_board_height_sync = () => {
 			this.sync_board_height();
-			this.place_id_filter();
 			// a phone board is built differently, so turning a tablet rebuilds it; a pinch zoom doesn't
 			const zoomed =
 				window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01;
@@ -422,7 +421,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		if (this.current_board !== board_name) return;
 		this.setup_meta();
 		this.setup_toolbar();
-		// before the board loads: it reads its filters from the chips
+		// before the board loads: it reads its filters from the boxes and the panel
 		await this.setup_quick_filters();
 		this.sync_filter_group_to_board();
 		this.mount_board();
@@ -723,9 +722,6 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	setup_filter_bar() {
 		const $filter_section = this.$filter_section;
 		$filter_section.empty();
-		this.$mobile_id = $('<div class="mobile-id-filter hidden-lg"></div>').appendTo(
-			$filter_section
-		);
 
 		this.setup_filter_button($filter_section);
 		this.setup_group_button($filter_section);
@@ -734,25 +730,58 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	}
 
 	async setup_quick_filters() {
+		const page = this.page;
 		if (!this.$quick_filters) {
 			this.$quick_filters = $(
 				'<div class="standard-filter-section kanban-v2-quick-filters flex"></div>'
 			).insertBefore(this.$filter_section);
 		}
-		await this.setup_filter_chips();
-		this.place_id_filter();
-	}
+		if (frappe.defaults.use_filter_panel()) {
+			await this.setup_filter_chips();
+			return;
+		}
+		// the boxes' filters outlive them (board or swimlane change), each replacing the filter its
+		// box would hold: the new boxes take back the ones they can hold, the rest stay in the panel
+		const quick = this.get_quick_filters();
+		const boxed = new Set(quick.map(([, fn]) => fn));
+		this.filters = (this.filters || [])
+			.filter(
+				([doctype, fn, cond, val]) =>
+					!(
+						doctype === this.doctype &&
+						boxed.has(fn) &&
+						frappe.ui.FilterGroup.fits_box(page.fields_dict[fn], cond, val)
+					)
+			)
+			.concat(quick);
+		(this._quick_filter_fields || []).forEach((fn) => {
+			const f = page.fields_dict[fn];
+			if (f) {
+				f.$wrapper && f.$wrapper.remove();
+				delete page.fields_dict[fn];
+			}
+		});
+		this.$quick_filters.empty();
+		this._quick_filter_fields = [];
 
-	/** The ID chip sits beside the buttons on a phone, as on the list view. */
-	place_id_filter() {
-		const chips = this.chips_area?.filter_chips;
-		const id = chips?.chip_of(this.doctype, "name")?.$wrapper[0];
-		if (!id || !this.$mobile_id) return;
-		const phone = window.matchMedia("(max-width: 767.98px)").matches;
-		const target = phone ? this.$mobile_id : chips.$wrapper;
-		if (id.parentElement === target[0]) return;
-		if (phone) target.append(id);
-		else target.prepend(id);
+		const excluded = new Set([this.field_name, this.group_by_field].filter(Boolean));
+		const meta = frappe.get_meta(this.doctype);
+		const dfs = (meta?.fields || [])
+			.filter(
+				(df) =>
+					df.in_standard_filter &&
+					frappe.model.is_value_type(df.fieldtype) &&
+					!excluded.has(df.fieldname) &&
+					frappe.perm.has_perm(this.doctype, df.permlevel)
+			)
+			.slice(0, 4); // keep the header a single row
+
+		dfs.forEach((df) => {
+			page.add_field(this.quick_filter_config(df), this.$quick_filters);
+			this._quick_filter_fields.push(df.fieldname);
+		});
+
+		await this.seed_quick_filters();
 	}
 
 	async setup_filter_chips() {
@@ -773,6 +802,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				meta: frappe.get_meta(doctype),
 				settings: frappe.listview_settings[doctype] || {},
 				view_name: "Kanban",
+				is_board: true,
 				// the board's columns already split the cards by this field
 				hidden_chip_fields: [this.field_name],
 				filters: this.filters,
@@ -793,17 +823,118 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		if (this._chips_turn !== turn) chips.destroy();
 	}
 
-	get_effective_filters(extra) {
-		return (this.filters || []).concat(extra || []);
+	/** Mirrors the list view's standard filters. */
+	quick_filter_config(df) {
+		let fieldtype = df.fieldtype;
+		let condition = "=";
+		let options = df.options;
+		if (
+			[
+				"Text",
+				"Small Text",
+				"Text Editor",
+				"HTML Editor",
+				"Markdown Editor",
+				"Data",
+				"Code",
+				"Phone",
+				"JSON",
+				"Read Only",
+			].includes(fieldtype)
+		) {
+			fieldtype = "Data";
+			condition = "like";
+		}
+		if (df.fieldtype === "Select" && df.options) {
+			options = df.options.split("\n");
+			if (options.length && options[0] !== "") options.unshift("");
+			options = options.join("\n");
+		}
+		// a tree's box takes the branch under the picked node, as on the list view
+		if (df.fieldtype === "Link" && df.options && frappe.boot.treeviews.includes(df.options)) {
+			condition = "descendants of (inclusive)";
+		}
+		return {
+			fieldtype,
+			label: __(df.label, null, df.parent),
+			options,
+			fieldname: df.fieldname,
+			condition,
+			is_filter: 1,
+			ignore_link_validation: fieldtype === "Dynamic Link",
+			onchange: () => this.on_filter_change(),
+		};
 	}
 
+	/** A filter a quick filter box can hold lives in that box, as on the list view. */
+	async seed_quick_filters() {
+		const seeds = new Map();
+		this.filters = (this.filters || []).filter(([doctype, fn, cond, val]) => {
+			const box = doctype === this.doctype && this.page.fields_dict[fn];
+			if (!box || seeds.has(box)) return true;
+			if (!frappe.ui.FilterGroup.fits_box(box, cond, val)) return true;
+			box.df.match_type = cond;
+			// only the pair of wildcards the box adds itself: "%#4" (ends with) stays as it is
+			const pair = cond === "like" && typeof val === "string" && /^%.*%$/s.test(val);
+			seeds.set(box, pair ? val.slice(1, -1) : val);
+			return false;
+		});
+		this._seeding_quick = true;
+		try {
+			await Promise.all([...seeds].map(([box, value]) => box.set_value(value)));
+		} finally {
+			this._seeding_quick = false;
+		}
+	}
+
+	get_quick_filters() {
+		const out = [];
+		(this._quick_filter_fields || []).forEach((fn) => {
+			const field = this.page.fields_dict[fn];
+			if (!field) return;
+			let value = field.get_value();
+			// like the list view; also lets an unchecked Check clear the filter
+			if (!value) return;
+			const match = field.df.match_type || field.df.condition || "=";
+			let condition = "=";
+			if (match === "like") {
+				condition = "like";
+				if (typeof value === "string" && !value.includes("%")) value = "%" + value + "%";
+			} else if (match === "=") {
+				if (typeof value === "string") value = value.replace(/^%+|%+$/g, "");
+			} else {
+				condition = field.df.condition || match;
+			}
+			out.push([this.doctype, fn, condition, value]);
+		});
+		return out;
+	}
+
+	/** The panel's filters and the quick filter boxes together. */
+	get_effective_filters(extra) {
+		return (this.filters || []).concat(this.get_quick_filters(), extra || []);
+	}
+
+	/** A panel edit can change a box too, so both wait and reload once. */
 	on_filter_change() {
+		if (this._seeding_quick) return;
 		this._apply_filters =
 			this._apply_filters || frappe.utils.debounce(() => this.apply_filters(), 300);
 		this._apply_filters();
 	}
 
+	/** The quick filter boxes and the panel's rows, in one reload. */
 	async clear_filters() {
+		this._seeding_quick = true;
+		try {
+			await Promise.all(
+				(this._quick_filter_fields || []).map((fn) =>
+					this.page.fields_dict[fn].set_value("")
+				)
+			);
+		} finally {
+			this._seeding_quick = false;
+		}
 		this.filter_group.clear_filters();
 		this.apply_filters();
 	}
@@ -901,6 +1032,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		if (next === (this.group_by_field || null)) return;
 		this.group_by_field = next;
 		this.setup_group_button();
+		await this.setup_quick_filters(); // drop the now-active swimlane field from quick filters
 		this.sync_filter_group_to_board();
 		this.sync_board_height();
 		this.mount_board();
@@ -923,12 +1055,13 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			filter_button,
 			filter_x_button,
 			default_filters: [],
+			// the quick filter boxes show as rows in the panel, as on the list view
 			toolbar: {
 				get_standard_field: (fieldname) => {
 					const field = this.page.fields_dict[fieldname];
 					return field?.is_filter_chip ? undefined : field;
 				},
-				get_standard_filters: () => [],
+				get_standard_filters: () => this.get_quick_filters(),
 				clear: () => this.clear_filters(),
 				get filter_chips() {
 					return page.chips_area?.filter_chips;

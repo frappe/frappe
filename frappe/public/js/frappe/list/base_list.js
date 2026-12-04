@@ -323,10 +323,12 @@ frappe.views.BaseList = class BaseList {
 
 	setup_filter_area() {
 		if (this.hide_filters) return;
-		this.filter_area = new FilterArea(this);
+		this.filter_area = frappe.defaults.use_filter_panel()
+			? new QuickFilterArea(this)
+			: new FilterArea(this);
 
 		// filter chips load their code first; list scripts reach them in onload, after this
-		return this.filter_area.ready.then(() => {
+		return Promise.resolve(this.filter_area.ready).then(() => {
 			if (!this.filters?.length) return;
 			return this.filter_area.set(this.filters).catch(() => {
 				this.filter_area.clear(false);
@@ -733,31 +735,33 @@ class FilterArea {
 	}
 
 	place_id_filter() {
-		const id_filter =
-			this.filter_chips?.chip_of(this.list_view.doctype, "name")?.$wrapper[0] ||
-			this.list_view.page.fields_dict.name?.wrapper;
+		const id_filter = this.list_view.page.fields_dict.name;
 		if (!id_filter || !this.$mobile_id_filter) return;
 
 		// matchMedia keeps placement in sync with the toolbar media queries in list.scss
 		const mobile_layout = window.matchMedia("(max-width: 767.98px)").matches;
-		const target = mobile_layout
-			? this.$mobile_id_filter
-			: this.filter_chips?.$wrapper || this.standard_filters_wrapper;
-		if (id_filter.parentElement === target[0]) return;
+		const target = mobile_layout ? this.$mobile_id_filter : this.standard_filters_wrapper;
+		if (id_filter.wrapper.parentElement === target[0]) return;
 
 		if (mobile_layout) {
-			target.append(id_filter);
+			target.append(id_filter.wrapper);
 		} else {
-			target.prepend(id_filter);
+			target.prepend(id_filter.wrapper);
 		}
 	}
 
 	setup() {
-		// a chips bundle that fails to load leaves the list, and its Filter button's rows, working
-		this.ready = this.list_view.hide_page_form
-			? Promise.resolve()
-			: this.make_filter_chips().catch((e) => console.error(e));
+		if (!this.list_view.hide_page_form) this.make_standard_filters();
 		this.make_filter_list();
+		this.user_setting_fields =
+			frappe.get_user_settings(this.list_view.doctype)?.group_by_fields || [];
+
+		if (
+			!this.list_view.meta.is_virtual &&
+			["assigned_to", "owner", "tags"].some((v) => this.user_setting_fields.includes(v))
+		) {
+			this.render_non_standard_fields_filter();
+		}
 	}
 
 	get() {
@@ -802,13 +806,11 @@ class FilterArea {
 				);
 			})
 			.then(() => {
-				this.sync_filter_chips(true);
 				refresh && this.list_view.refresh();
 			});
 	}
 
 	refresh_list_view() {
-		this.sync_filter_chips();
 		// the filter button counts the toolbar boxes too
 		this.filter_list.update_filter_button();
 		if (this.trigger_refresh) {
@@ -841,17 +843,9 @@ class FilterArea {
 		return this.get_boxes()[fieldname];
 	}
 
+	/** The toolbar's filter boxes, by fieldname. */
 	get_boxes() {
-		const fields_dict = this.list_view.page.fields_dict;
-		return Object.fromEntries(
-			Object.entries(fields_dict).filter(([, field]) => !field.is_filter_chip)
-		);
-	}
-
-	// with chips, a range counts as one filter on the Filter button
-	filter_count() {
-		if (!this.filter_chips) return null;
-		return new Set(this.get().map((f) => `${f[0]}.${f[1]}`)).size;
+		return this.list_view.page.fields_dict;
 	}
 
 	set_standard_filter(filters) {
@@ -897,6 +891,287 @@ class FilterArea {
 		}, {});
 	}
 
+	render_non_standard_fields_filter() {
+		let get_item_html = (fieldname) => {
+			let label, fieldtype;
+			if (fieldname === "assigned_to") {
+				label = __("Assigned To");
+				fieldtype = "Link";
+			} else if (fieldname === "owner") {
+				label = __("Created By");
+				fieldtype = "Link";
+			} else if (fieldname === "tags") {
+				label = __("Tags");
+			}
+
+			return `<div class="group-by-field list-link form-group frappe-control input-max-width">
+						<a class="btn btn-default btn-sm flex justify-between list-sidebar-button w-full"
+						data-label="${label}" data-fieldname="${fieldname}" data-fieldtype="${fieldtype}"
+						href="#" onclick="return false;">
+							<span class="ellipsis">${__(label)}</span>
+							<span>${frappe.utils.icon("chevrons-up-down", "xs")}</span>
+						</a>
+			</div>`;
+		};
+
+		let filtes_to_add = [];
+
+		if (this.user_setting_fields.includes("owner")) {
+			filtes_to_add.push("owner");
+		}
+
+		if (this.user_setting_fields.includes("assigned_to")) {
+			filtes_to_add.push("assigned_to");
+		}
+
+		if (this.user_setting_fields.includes("tags")) {
+			filtes_to_add.push("tags");
+		}
+
+		let html = filtes_to_add.map(get_item_html).join("");
+		this.list_view.page.page_form.find(".standard-filter-section").append(html);
+		this.setup_non_standard_items_dropdown();
+	}
+
+	setup_non_standard_items_dropdown() {
+		let standard_filter_container = this.list_view.page.page_form.find(
+			".standard-filter-section"
+		);
+		standard_filter_container.find(".group-by-field > a").each((i, button) => {
+			let $dropdown = $(`<div class="group-by-dropdown"></div>`);
+			let popover = new frappe.ui.Popover({
+				trigger: button,
+				content: () => $dropdown[0],
+				on_open: () => this.load_group_by_dropdown($(button), $dropdown),
+			});
+			$dropdown.on("click", ".group-by-item", (e) => {
+				popover.close();
+				this.filter_by($(button).data("fieldname"), $(e.currentTarget));
+			});
+		});
+	}
+
+	load_group_by_dropdown($button, $dropdown) {
+		this.set_dropdown_loading_state($dropdown);
+		let fieldname = $button.attr("data-fieldname");
+		let fieldtype = $button.attr("data-fieldtype");
+
+		if (fieldname == "tags") {
+			$dropdown.addClass("list-stats-dropdown");
+			this.get_stats($dropdown);
+			return;
+		}
+		this.get_group_by_count(fieldname).then((field_count_list) => {
+			if (field_count_list.length) {
+				if (fieldname == "assigned_to") {
+					fieldname = "_assign";
+				}
+				if (fieldname == "tags") {
+					fieldname = "_user_tags";
+				}
+				let applied_filter = this.list_view.get_filter_value(fieldname);
+				this.render_dropdown_items(field_count_list, fieldtype, $dropdown, applied_filter);
+				this.setup_search($dropdown);
+			} else {
+				this.set_empty_state($dropdown);
+			}
+		});
+	}
+
+	filter_by(fieldname, $target) {
+		let is_selected = $target.hasClass("selected");
+		let value =
+			typeof $target.data("value") === "string"
+				? decodeURIComponent($target.data("value").trim())
+				: $target.data("value");
+
+		if (fieldname == "assigned_to") {
+			fieldname = "_assign";
+		}
+		if (fieldname == "tags") {
+			fieldname = "_user_tags";
+		}
+
+		return this.list_view.filter_area.remove(fieldname).then(() => {
+			if (is_selected) return;
+			return this.apply_filter(fieldname, value);
+		});
+	}
+
+	render_dropdown_items(fields, fieldtype, $dropdown, applied_filter) {
+		let standard_html = `
+			<div class="dropdown-search mb-1">
+				<input type="text"
+					placeholder="${__("Search")}"
+					data-element="search"
+					class="dropdown-search-input form-control input-xs"
+				>
+			</div>
+		`;
+		let applied_filter_html = "";
+		let dropdown_items_html = "";
+
+		fields.map((field) => {
+			if (field.name === applied_filter) {
+				applied_filter_html = this.get_dropdown_html(field, fieldtype, true);
+			} else {
+				dropdown_items_html += this.get_dropdown_html(field, fieldtype);
+			}
+		});
+
+		let dropdown_html = standard_html + applied_filter_html + dropdown_items_html;
+		$dropdown.toggleClass("has-selected", Boolean(applied_filter_html));
+		$dropdown.html(dropdown_html);
+	}
+
+	get_dropdown_html(field, fieldtype, applied = false) {
+		let label;
+		if (field.name == null) {
+			label = __("Not Set");
+		} else if (field.name === frappe.session.user) {
+			label = __("Me");
+		} else if (fieldtype && fieldtype == "Check") {
+			label = field.name == "0" ? __("No") : __("Yes");
+		} else if (fieldtype && fieldtype == "Link" && field.title) {
+			label = __(field.title);
+		} else {
+			label = __(field.name);
+		}
+		let value = field.name == null ? "" : encodeURIComponent(field.name);
+		let applied_html = applied
+			? `<span class="applied"> ${frappe.utils.icon("check", "xs")} </span>`
+			: "";
+		return `<div class="group-by-item ${applied ? "selected" : ""}" data-value="${value}">
+			<a class="dropdown-item flex justify-between" href="#" onclick="return false;">
+				<span class="group-by-value ellipsis" data-name="${field.name}">
+					${applied_html}
+					${label}
+					${
+						field.description
+							? `<br><span class="small text-muted">${frappe.utils.escape_html(
+									field.description
+							  )}</span>`
+							: ""
+					}
+				</span>
+				<span class="group-by-count">${field.count}</span>
+			</a>
+		</div>`;
+	}
+
+	get_stats($dropdown) {
+		let me = this;
+
+		frappe.call({
+			method: "frappe.desk.reportview.get_sidebar_stats",
+			type: "GET",
+			args: {
+				stats: ["_user_tags"],
+				doctype: me.list_view.doctype,
+				// wait for list filter area to be generated before getting filters, or fallback to default filters
+				filters:
+					(me.list_view.filter_area
+						? me.list_view.get_filters_for_args()
+						: me.default_filters) || [],
+			},
+			callback: function (r) {
+				let stats = (r.message.stats || {})["_user_tags"] || [];
+				me.render_stat(stats, $dropdown);
+				frappe.utils.setup_search($dropdown, ".stat-link", ".stat-label");
+			},
+		});
+	}
+
+	render_stat(stats, $dropdown) {
+		let args = {
+			stats: stats,
+			label: __("Tags"),
+			applied_filter: this.list_view.get_filter_value("_user_tags"),
+		};
+
+		let tag_list = $(frappe.render_template("list_sidebar_stat", args)).on(
+			"click",
+			".stat-link",
+			(e) => {
+				let fieldname = $(e.currentTarget).attr("data-field");
+				let label = $(e.currentTarget).attr("data-label");
+				let condition = "like";
+				let existing = this.list_view.filter_area.filter_list.get_filter(fieldname);
+				if (existing) {
+					existing.remove();
+				}
+				if (label == "No Tags") {
+					label = "not set";
+					condition = "is";
+				}
+				this.list_view.filter_area.add(this.doctype, fieldname, condition, label);
+			}
+		);
+
+		$dropdown.html(tag_list);
+	}
+
+	get_group_by_count(field) {
+		let current_filters = this.list_view.get_filters_for_args();
+
+		current_filters = current_filters.filter(
+			(f_arr) => !f_arr.includes(field === "assigned_to" ? "_assign" : field)
+		);
+
+		let args = {
+			doctype: this.list_view.doctype,
+			current_filters: current_filters,
+			field: field,
+		};
+
+		return frappe
+			.call({
+				method: "frappe.desk.listview.get_group_by_count",
+				args: args,
+				type: "QUERY",
+			})
+			.then((r) => {
+				let field_counts = r.message || [];
+				field_counts = field_counts.filter((f) => f.count !== 0);
+				let current_user = field_counts.find((f) => f.name === frappe.session.user);
+				field_counts = field_counts.filter(
+					(f) => !["Guest", "Administrator", frappe.session.user].includes(f.name)
+				);
+				// Set frappe.session.user on top of the list
+				if (current_user) field_counts.unshift(current_user);
+				return field_counts;
+			});
+	}
+
+	apply_filter(fieldname, value) {
+		let operator = "=";
+		if (value === "" || (fieldname === "_user_tags" && value === __("No Tags"))) {
+			operator = "is";
+			value = "not set";
+		}
+		return this.list_view.filter_area.add(this.list_view.doctype, fieldname, operator, value);
+	}
+
+	set_dropdown_loading_state($dropdown) {
+		$dropdown.html(`<li>
+			<div class="empty-state group-by-loading">
+				${__("Loading...")}
+			</div>
+		</li>`);
+	}
+
+	setup_search($dropdown) {
+		frappe.utils.setup_search($dropdown, ".group-by-item", ".group-by-value", "data-name");
+	}
+
+	set_empty_state($dropdown) {
+		$dropdown.html(
+			`<div class="empty-state group-by-empty">
+				${__("No filters found")}
+			</div>`
+		);
+	}
+
 	remove_filters(filters) {
 		filters.map((f) => {
 			this.remove(f[1]);
@@ -906,20 +1181,13 @@ class FilterArea {
 	remove(fieldname) {
 		const fields_dict = this.get_boxes();
 
-		const drop = () => {
-			// a range is two rows on one field; a child table's same-named field stays unless it is the only one
-			const rows = this.filter_list.filters.filter(
-				(f) => f.field?.df.fieldname == fieldname
-			);
-			const own = rows.filter(
-				(f) => f.fieldselect?.selected_doctype === this.list_view.doctype
-			);
-			(own.length ? own : rows.slice(0, 1)).forEach((f) => f.remove());
-			this.filter_list.apply();
-			this.sync_filter_chips(true);
-		};
-		if (fieldname in fields_dict) return fields_dict[fieldname].set_value("").then(drop);
-		drop();
+		if (fieldname in fields_dict) {
+			fields_dict[fieldname].set_value("");
+		}
+
+		let filter = this.filter_list.get_filter(fieldname);
+		if (filter) filter.remove();
+		this.filter_list.apply();
 		return Promise.resolve();
 	}
 
@@ -938,33 +1206,220 @@ class FilterArea {
 			// last, so the filter count drops once, after the toolbar boxes are empty
 			this.filter_list.clear_filters();
 			this.filter_list.filter_order = [];
-			// the chips follow the rows, also when the list isn't refreshed yet
-			this.sync_filter_chips(true);
 			this.trigger_refresh = true;
-			if (promises.length === 0 && refresh) {
+			if (promises.length === 0) {
 				// refresh if there are no standard fields
 				this.debounced_refresh_list_view();
 			}
 		});
 	}
 
-	async make_filter_chips() {
-		await frappe.views.load_filter_chips();
-		this.chips = new frappe.views.ListFilterChips(this);
-		await this.chips.make();
+	async make_standard_filters() {
+		this.standard_filters_wrapper = this.list_view.page.page_form.find(
+			".standard-filter-section"
+		);
+		let fields = [];
+
+		if (!this.list_view.settings.hide_name_filter) {
+			let field = {
+				fieldtype: "Data",
+				label: "ID",
+				condition: "like",
+				fieldname: "name",
+				onchange: () => this.debounced_refresh_list_view(),
+			};
+
+			fields.push(field);
+		}
+
+		if (
+			this.list_view.custom_filter_configs ||
+			this.list_view.settings.custom_filter_configs
+		) {
+			const custom_filter_configs =
+				this.list_view.custom_filter_configs ||
+				this.list_view.settings.custom_filter_configs;
+			await Promise.resolve(
+				typeof custom_filter_configs === "function"
+					? custom_filter_configs()
+					: custom_filter_configs
+			).then((configs) => {
+				configs.forEach((config) => {
+					config.onchange = () => this.debounced_refresh_list_view();
+				});
+
+				fields = fields.concat(configs);
+			});
+		}
+
+		const doctype_fields = this.list_view.meta.fields;
+		const title_field = this.list_view.meta.title_field;
+		const user_setting_fields =
+			frappe.get_user_settings(this.list_view.doctype)?.group_by_fields || [];
+
+		fields = fields.concat(
+			doctype_fields
+				.filter(
+					(df) =>
+						(df.fieldname === title_field ||
+							((df.in_standard_filter ||
+								user_setting_fields.includes(df.fieldname)) &&
+								frappe.model.is_value_type(df.fieldtype))) &&
+						frappe.perm.has_perm(this.list_view.doctype, df.permlevel)
+				)
+				.map((df) => {
+					let options = df.options;
+					let condition = "=";
+					let fieldtype = df.fieldtype;
+					if (
+						[
+							"Text",
+							"Small Text",
+							"Text Editor",
+							"HTML Editor",
+							"Markdown Editor",
+							"Data",
+							"Code",
+							"Phone",
+							"JSON",
+							"Read Only",
+						].includes(fieldtype)
+					) {
+						fieldtype = "Data";
+						condition = "like";
+					}
+					if (df.fieldtype == "Select" && df.options) {
+						options = df.options.split("\n");
+						if (options.length > 0 && options[0] != "") {
+							options.unshift("");
+							options = options.join("\n");
+						}
+					}
+					if (
+						df.fieldtype == "Link" &&
+						df.options &&
+						frappe.boot.treeviews.includes(df.options)
+					) {
+						condition = "descendants of (inclusive)";
+					}
+
+					return {
+						fieldtype: fieldtype,
+						label: __(df.label, null, df.parent),
+						options: options,
+						fieldname: df.fieldname,
+						condition: condition,
+						onchange: () => this.debounced_refresh_list_view(),
+						ignore_link_validation: fieldtype === "Dynamic Link",
+						is_filter: 1,
+						link_filters: df.link_filters,
+					};
+				})
+		);
+
+		// sort fields to move checkboxes at the end
+		fields.sort((a, b) => {
+			if (a.fieldtype === "Check" && b.fieldtype !== "Check") {
+				return 1;
+			} else if (a.fieldtype !== "Check" && b.fieldtype === "Check") {
+				return -1;
+			} else {
+				return 0;
+			}
+		});
+
+		fields.map((df) => {
+			this.list_view.page.add_field(df, this.standard_filters_wrapper);
+
+			const input_fieldtypes = [
+				"Data",
+				"Text",
+				"Small Text",
+				"Long Text",
+				"Code",
+				"Phone",
+				"Read Only",
+				"Barcode",
+			];
+
+			if (input_fieldtypes.includes(df.fieldtype)) {
+				const saved_conditions =
+					frappe.get_user_settings(this.list_view.doctype, this.list_view.view_name)
+						.filter_conditions || {};
+				df.match_type = saved_conditions[df.fieldname] || df.condition || "=";
+				this.filter_field_with_match_type(df);
+			}
+		});
+
+		this.place_id_filter();
 	}
 
-	/** `now` once the rows have settled, so a caller awaiting add() or clear() reads the chips. */
-	sync_filter_chips(now) {
-		if (!now) return this.chips?.sync();
-		this.chips?.sync.cancel();
-		this.chips?.sync_now();
-	}
+	filter_field_with_match_type(df) {
+		setTimeout(() => {
+			const field = this.list_view.page.fields_dict[df.fieldname];
+			if (!field || !field.$wrapper) return;
 
-	toggle_filter_panel() {
-		this.chips?.toggle_panel();
-	}
+			const $input = field.$wrapper.find("input").first();
+			if (!$input.length || $input.closest(".input-group").length) return;
 
+			const getIcon = (match_type) => {
+				if (match_type === "=") {
+					return frappe.utils.icon("equal");
+				} else {
+					return frappe.utils.icon("equal-approximately");
+				}
+			};
+
+			$input.wrap('<div class="input-group"></div>');
+			const $inputGroup = $input.parent();
+
+			const $dropdown = $(`
+			<div class="input-group-btn mr-0">
+				<button type="button" class="btn btn-default  match-type-dropdown-btn">
+					${getIcon(df.match_type || "≈")}
+
+				</button>
+			</div>
+		`);
+
+			$inputGroup.append($dropdown);
+
+			const set_match_type = (new_type) => {
+				const current_type = field.df.match_type || "≈";
+
+				if (new_type === current_type) return;
+
+				field.df.match_type = new_type;
+				$dropdown.find("button").html(getIcon(new_type));
+
+				const saved_conditions =
+					frappe.get_user_settings(this.list_view.doctype, this.list_view.view_name)
+						.filter_conditions || {};
+				this.list_view.save_view_user_settings?.({
+					filter_conditions: { ...saved_conditions, [df.fieldname]: new_type },
+				});
+
+				let value = field.get_value?.();
+				if (new_type === "=" && value) {
+					field.set_value(value.replace(/^%+|%+$/g, ""));
+				}
+
+				// Only trigger refresh if field has a value
+				if (value) {
+					this.debounced_refresh_list_view();
+				}
+			};
+
+			new frappe.ui.Dropdown({
+				trigger: $dropdown.find("button"),
+				align: "end",
+				options: [
+					{ label: __("Equals"), onclick: () => set_match_type("=") },
+					{ label: __("Like"), onclick: () => set_match_type("like") },
+				],
+			});
+		}, 100);
+	}
 	get_standard_filters() {
 		const filters = [];
 		const fields_dict = this.get_boxes();
@@ -1023,10 +1478,137 @@ class FilterArea {
 	is_being_edited() {
 		// returns true if user is currently editing filters
 		return (
-			(this.filter_list &&
-				this.filter_list.wrapper &&
-				this.filter_list.wrapper.find(".filter-box:visible").length > 0) ||
-			Boolean(this.filter_chips?.open_key || this.chips?.popover?.is_open)
+			this.filter_list &&
+			this.filter_list.wrapper &&
+			this.filter_list.wrapper.find(".filter-box:visible").length > 0
+		);
+	}
+}
+
+/** List Filters set to Filter Panel: chips above the list, and the Filter button opens the panel. */
+class QuickFilterArea extends FilterArea {
+	place_id_filter() {
+		const id_filter = this.filter_chips?.chip_of(this.list_view.doctype, "name")?.$wrapper[0];
+		if (!id_filter || !this.$mobile_id_filter) return;
+
+		// matchMedia keeps placement in sync with the toolbar media queries in list.scss
+		const mobile_layout = window.matchMedia("(max-width: 767.98px)").matches;
+		const target = mobile_layout ? this.$mobile_id_filter : this.filter_chips.$wrapper;
+		if (id_filter.parentElement === target[0]) return;
+
+		if (mobile_layout) {
+			target.append(id_filter);
+		} else {
+			target.prepend(id_filter);
+		}
+	}
+
+	setup() {
+		// a chips bundle that fails to load leaves the list, and its Filter button's rows, working
+		const { hide_page_form, panel_without_chips } = this.list_view;
+		this.ready =
+			hide_page_form && !panel_without_chips
+				? Promise.resolve()
+				: this.make_filter_chips().catch((e) => console.error(e));
+		this.make_filter_list();
+	}
+
+	add(...args) {
+		return super.add(...args).then(() => this.sync_filter_chips(true));
+	}
+
+	refresh_list_view() {
+		this.sync_filter_chips();
+		super.refresh_list_view();
+	}
+
+	get_boxes() {
+		const fields_dict = this.list_view.page.fields_dict;
+		return Object.fromEntries(
+			Object.entries(fields_dict).filter(([, field]) => !field.is_filter_chip)
+		);
+	}
+
+	// with chips, a range counts as one filter on the Filter button
+	filter_count() {
+		if (!this.filter_chips) return null;
+		return new Set(this.get().map((f) => `${f[0]}.${f[1]}`)).size;
+	}
+
+	remove(fieldname) {
+		const fields_dict = this.get_boxes();
+
+		const drop = () => {
+			// a range is two rows on one field; a child table's same-named field stays unless it is the only one
+			const rows = this.filter_list.filters.filter(
+				(f) => f.field?.df.fieldname == fieldname
+			);
+			const own = rows.filter(
+				(f) => f.fieldselect?.selected_doctype === this.list_view.doctype
+			);
+			(own.length ? own : rows.slice(0, 1)).forEach((f) => f.remove());
+			this.filter_list.apply();
+			this.sync_filter_chips(true);
+		};
+		const run = () =>
+			fieldname in fields_dict ? fields_dict[fieldname].set_value("").then(drop) : drop();
+		// a chip change still on its way would add its filter back after this; else drop it now,
+		// as a remove() followed straight by add() expects
+		return this.chips?.pending ? this.chips.queue.then(run) : Promise.resolve(run());
+	}
+
+	clear(refresh = true) {
+		if (!refresh) {
+			this.trigger_refresh = false;
+		}
+
+		const promises = [];
+		const fields_dict = this.get_boxes();
+		for (let key in fields_dict) {
+			const field = fields_dict[key];
+			promises.push(() => field.set_value(""));
+		}
+		// a chip change still on its way would add its filter back after this
+		return Promise.resolve(this.chips?.pending && this.chips.queue)
+			.then(() => frappe.run_serially(promises))
+			.then(() => {
+				// last, so the filter count drops once, after the toolbar boxes are empty
+				this.filter_list.clear_filters();
+				this.filter_list.filter_order = [];
+				// the chips follow the rows, also when the list isn't refreshed yet
+				this.sync_filter_chips(true);
+				this.trigger_refresh = true;
+				// an empty chip isn't set again, so it no longer refreshes the list itself
+				if (refresh) this.debounced_refresh_list_view();
+			});
+	}
+
+	async make_filter_chips() {
+		await frappe.views.load_filter_chips();
+		this.chips = new frappe.views.ListFilterChips(this);
+		await this.chips.make();
+	}
+
+	/** `now` once the rows have settled, so a caller awaiting add() or clear() reads the chips. */
+	sync_filter_chips(now) {
+		if (!now) return this.chips?.sync();
+		this.chips?.sync.cancel();
+		// the chips hold the filters at once; the bar is drawn once a clear-then-set has settled
+		this.chips?.sync_now({ draw_later: true });
+	}
+
+	toggle_filter_panel() {
+		this.chips?.toggle_panel();
+	}
+
+	is_being_edited() {
+		return (
+			super.is_being_edited() ||
+			Boolean(
+				this.filter_chips?.open_key ||
+					this.chips?.popover?.is_open ||
+					this.chips?.sheet?.is_open
+			)
 		);
 	}
 }

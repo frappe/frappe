@@ -51,7 +51,7 @@ export function hook_conditions(df) {
 
 /** Standard fields are always filled, except the lists kept in text. */
 export function can_be_empty(df) {
-	return df.match === "like" || frappe.model.is_non_std_field(df.fieldname);
+	return Boolean(df.match) || frappe.model.is_non_std_field(df.fieldname);
 }
 
 export const strip_like = (value) => String(value).replace(/^%|%$/g, "");
@@ -113,7 +113,8 @@ export function std_field(doctype, fieldname) {
 	const df = { ...found, icon: STD_ICONS[fieldname] };
 	if (LISTED_IN_TEXT[fieldname]) {
 		const options = LISTED_IN_TEXT[fieldname];
-		return { ...df, label: __(df.label), fieldtype: "Link", options, match: "like" };
+		const match = fieldname === "_user_tags" ? "like" : "member";
+		return { ...df, label: __(df.label), fieldtype: "Link", options, match };
 	}
 	return { ...df, label: __(df.label), options: fieldname === "name" ? doctype : df.options };
 }

@@ -99,12 +99,6 @@
 	max-inline-size: calc(var(--spacing) * 48);
 }
 
-@media (max-width: 767.98px) {
-	.list-page-form .filter-section {
-		max-width: 100%;
-	}
-}
-
 .mobile-id-filter {
 	flex: 0 1 auto;
 	min-width: 0;

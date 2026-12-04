@@ -4,7 +4,8 @@
 //
 // `toolbar` links the host's quick filter boxes: they show as rows here while
 // the box stays their home. It has get_standard_field(fieldname),
-// get_standard_filters() and clear().
+// get_standard_filters() and clear(); optionally filter_chips,
+// toggle_filter_panel() and filter_count(), for the Filter panel and the count.
 
 const filter_key = ([doctype, fieldname]) => `${doctype}.${fieldname}`;
 
@@ -79,8 +80,7 @@ frappe.ui.FilterGroup = class {
 		this.popover.trigger_el.removeEventListener("click", this.popover.ontriggerclick);
 		this.filter_button[0].addEventListener("click", (e) => {
 			e.preventDefault();
-			if (this.toolbar?.filter_chips && frappe.defaults.use_filter_panel())
-				this.toolbar.toggle_filter_panel();
+			if (this.toolbar?.filter_chips) this.toolbar.toggle_filter_panel();
 			else if (frappe.is_mobile()) this.open_sheet();
 			else this.popover.toggle();
 		});
@@ -639,6 +639,10 @@ frappe.ui.FilterGroup = class {
 			const box_condition = box.df.match_type || box.df.condition || "=";
 			if (box_condition === condition && box.get_value() == box_value) return;
 			box.df.match_type = condition;
+			// text boxes show which of equals and like they match by
+			box.$wrapper
+				.find(".match-type-dropdown-btn")
+				.html(frappe.utils.icon(condition === "=" ? "equal" : "equal-approximately"));
 			box.set_value(box_value);
 			return;
 		}

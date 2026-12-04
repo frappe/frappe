@@ -466,14 +466,14 @@ export function values(ctx) {
 	const listed = listed_options(df);
 	const counts = typeof df.counts === "function" ? df.counts() : !!df.counts;
 
-	let positive =
-		!rule ||
-		["=", "in", "descendants of (inclusive)", "like"].includes(rule[0]) ||
-		(rule[0] === "is" && rule[1] !== "set");
+	let positive = rule
+		? ["=", "in", "descendants of (inclusive)", "like"].includes(rule[0]) ||
+		  (rule[0] === "is" && rule[1] !== "set")
+		: !["!=", "not in", "not like"].includes(ctx.condition);
 	let picked = [];
 	if (rule?.[0] === "is") picked = [NOT_SET];
 	else if (["in", "not in"].includes(rule?.[0])) picked = list_of(rule[1]);
-	else if (rule) picked = [like ? strip_like(rule[1]) : rule[1]];
+	else if (rule) picked = [rule[0].includes("like") ? strip_like(rule[1]) : rule[1]];
 	// a tick changes a row where it is, as in the MultiCombobox
 	let pinned = picked.slice();
 	let query = "";
@@ -1697,10 +1697,16 @@ export function number(ctx) {
 	// no minus on a field that can't be negative; amounts and quantities can be
 	const limits = {
 		min: rating ? 0 : df.min_value ? Number(df.min_value) : df.non_negative ? 0 : null,
-		max: rating ? scale : df.max_value ? Number(df.max_value) : percent ? 100 : null,
+		max: rating ? scale : df.max_value ? Number(df.max_value) : null,
 	};
-	if (percent && limits.min == null) limits.min = 0;
-	const bounded = limits.min != null && limits.max != null;
+	// a percent can be below 0 or above 100 (a loss, an overrun); the slider still spans 0 to 100
+	const track =
+		limits.min != null && limits.max != null
+			? limits
+			: percent
+			? { min: limits.min ?? 0, max: limits.max ?? 100 }
+			: null;
+	const bounded = !!track;
 	const currency = df.fieldtype === "Currency";
 	const code = frappe.defaults.get_default("currency");
 	// a currency set per record (options name a field) has no one symbol
@@ -1857,8 +1863,8 @@ export function number(ctx) {
 	}
 
 	function draw_slider() {
-		const { min, max } = limits;
-		const step = rating ? 0.5 : 1;
+		const { min, max } = track;
+		const step = rating ? 0.5 : whole ? 1 : (max - min) / 100;
 		const pair = condition === "Between";
 		const $track = $('<div class="es-filter-picker__slider-track"></div>');
 		const knob = (label) =>
@@ -1933,9 +1939,10 @@ export function number(ctx) {
 				Math.abs(value - Number($high.val())) < Math.abs(value - Number($low.val()));
 			(near_high ? $high : $low).val(value).trigger("input").trigger("focus");
 		});
+		const mark_at = (n) => (whole ? Math.round(n) : n);
 		const marks = rating
 			? Array.from({ length: max - min + 1 }, (_, i) => min + i)
-			: [0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f);
+			: [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => mark_at(min + (max - min) * f)))];
 		const $scale = $('<div class="es-filter-picker__scale" aria-hidden="true"></div>');
 		const unit = { Percent: "%", Rating: "★" }[df.fieldtype] || "";
 		marks.forEach((n) =>

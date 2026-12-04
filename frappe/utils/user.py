@@ -259,7 +259,7 @@ class UserPermissions:
 				"first_name",
 				"language",
 				"last_name",
-				"filter_button_opens",
+				"list_filters",
 				"mute_sounds",
 				"show_absolute_datetime_in_timeline",
 				"send_me_a_copy",

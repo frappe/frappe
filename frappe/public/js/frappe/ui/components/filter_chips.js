@@ -101,8 +101,11 @@ function condition_name(condition) {
 function picker_conditions(df) {
 	let conditions;
 	if (is_tree(df)) conditions = ["=", "descendants of (inclusive)", "is"];
-	// Assigned To, Liked By and Tags hold a list as text, so one value matches with like
+	// Tags are held as text, so one tag matches with like
 	else if (df.match === "like") conditions = ["like", "not like", "is"];
+	// Assigned To and Liked By match a whole member; old "like" filters still open here
+	else if (df.match === "member")
+		conditions = ["=", "!=", "in", "not in", "like", "not like", "is"];
 	else {
 		const kind = kind_of(df);
 		conditions = Object.keys(WORDS[kind]);
@@ -509,13 +512,17 @@ class ChipBox {
 	set_value(value) {
 		const df = this.chips.resolved(this.df);
 		let condition = "=";
-		if (df.condition) condition = df.condition;
+		if (df.typed) condition = this.chips.text_match(df);
+		else if (df.condition) condition = df.condition;
 		else if (is_tree(df)) condition = "descendants of (inclusive)";
 		else if (df.match === "like" || kind_of(df) === "text") condition = "like";
 		const filter_value = condition === "like" ? like_value(value) : value;
 		const empty = is_blank(value) || (df.fieldtype === "Check" && !cint(value));
 		const rules = empty ? [] : [[condition, filter_value]];
-		return Promise.resolve(this.chips.set_rules(this.df.doctype, this.df.fieldname, rules));
+		const { doctype, fieldname } = this.df;
+		// an unchanged value doesn't reload the list, as a form control's doesn't
+		if (same_rules(rules, this.chips.rules_of(doctype, fieldname))) return Promise.resolve();
+		return Promise.resolve(this.chips.set_rules(doctype, fieldname, rules));
 	}
 
 	set_input(value) {
@@ -530,7 +537,14 @@ class ChipBox {
 		this.$wrapper.prop("hidden", !show);
 	}
 
-	refresh() {}
+	get value() {
+		return this.get_value();
+	}
+
+	refresh() {
+		this.chips.render();
+		this.toggle(!this.df.hidden);
+	}
 }
 
 /** The host sends outside changes to `set_filters()` and hears the bar's via `onchange`. */
@@ -562,13 +576,24 @@ frappe.ui.FilterChips = class FilterChips {
 		this.render();
 	}
 
-	set_filters(filters) {
+	/** `draw_later`: the filters change now, the bar redraws once they stop changing. */
+	set_filters(filters, { draw_later = false } = {}) {
 		const next = (filters || []).map((f) => f.slice(0, 4));
 		// the rows hand back what the chips just set: nothing to redraw
 		const text = (list) => JSON.stringify(list.map((f) => [...f.slice(0, 3), String(f[3])]));
 		if (text(next) === text(this.filters)) return;
 		this.filters = next;
-		// outside changes close gaps at once; only a click in the bar keeps chips under the pointer
+		if (draw_later) {
+			// a list clears its filters, then sets them from a link: only the end is drawn
+			this.draw_soon ??= frappe.utils.debounce(() => this.draw_outside_change(), 80);
+			return this.draw_soon();
+		}
+		this.draw_outside_change();
+	}
+
+	// outside changes close gaps at once; only a click in the bar keeps chips under the pointer
+	draw_outside_change() {
+		if (this.gone) return;
 		const holding = this.holding;
 		this.holding = false;
 		this.render();
@@ -637,6 +662,19 @@ frappe.ui.FilterChips = class FilterChips {
 		const label = __(df.label, null, doctype);
 		if (doctype === this.doctype) return { ...df, doctype, label };
 		return { ...df, doctype, label: `${label} (${this.table_label(doctype)})` };
+	}
+
+	/** Equals or Like for a typed chip: its rule, the user's last pick, the list's config, then the table size. */
+	text_match(df) {
+		const { doctype, fieldname } = df;
+		const [rule] = this.rules_of(doctype, fieldname);
+		if (rule?.[0] === "=" || rule?.[0] === "like") return rule[0];
+		const picked = this.opts.conditions?.[this.condition_key(doctype, fieldname)];
+		if (picked) return picked === "=" ? "=" : "like";
+		if (df.condition === "=" || df.condition === "like") return df.condition;
+		// a big table matches a whole value, as its Filter panel and rows do
+		const large = df.fieldtype === "Data" && frappe.get_meta(doctype)?.is_large_table;
+		return large ? "=" : "like";
 	}
 
 	condition_key(doctype, fieldname) {
@@ -772,15 +810,7 @@ frappe.ui.FilterChips = class FilterChips {
 		};
 		if (df.typed) {
 			const key = this.condition_key(doctype, fieldname);
-			const match = () => {
-				const [rule] = this.rules_of(doctype, fieldname);
-				if (rule?.[0] === "=" || rule?.[0] === "like") return rule[0];
-				const picked = this.opts.conditions?.[key];
-				if (picked) return picked === "=" ? "=" : "like";
-				// a big table matches a whole value, as its Filter panel and rows do
-				const large = df.fieldtype === "Data" && frappe.get_meta(doctype)?.is_large_table;
-				return large ? "=" : "like";
-			};
+			const match = () => this.text_match(df);
 			const write = (text, condition) => {
 				const rule = condition === "=" ? ["=", text] : ["like", like_value(text)];
 				this.set_rules(doctype, fieldname, text ? to_rules(df, [rule]) : []);

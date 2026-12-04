@@ -50,9 +50,7 @@ test.describe("Form", () => {
 		await page.goto("/desk/contact");
 
 		await desk.clear_filters();
-		const name_filter = page.locator(
-			'.es-filter-chip[aria-label="ID"] .es-filter-chip__input'
-		);
+		const name_filter = page.locator('.standard-filter-section [data-fieldname="name"] input');
 		await name_filter.pressSequentially("Test Form Contact 3");
 		await name_filter.blur();
 		await desk.click_listview_row_item_with_text("Test Form Contact 3");
