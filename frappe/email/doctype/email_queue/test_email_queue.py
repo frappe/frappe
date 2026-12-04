@@ -14,19 +14,8 @@ from frappe.database import get_db
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
-from frappe.tests.utils import delete_committed_docs
+from frappe.tests.utils import delete_docs_if_committed
 from frappe.utils import add_to_date, get_user_by_email, now_datetime
-
-
-def _delete_committed(doctype, *names):
-	"""Delete the documents among `names` that are still there after a rollback.
-
-	Sending commits the queue (`EmailQueue.claim`, `SendMailContext`), so the rollback after a test
-	does not remove it.
-	"""
-	frappe.db.rollback()
-	if names := [name for name in names if name and frappe.db.exists(doctype, name)]:
-		delete_committed_docs(doctype, *names)
 
 
 class TestEmailQueue(IntegrationTestCase):
@@ -87,9 +76,9 @@ class TestEmailQueue(IntegrationTestCase):
 		email_record.reference_doctype = "User"
 		email_record.reference_name = "Administrator"
 		email_record.insert()
-		self.addCleanup(_delete_committed, "Email Queue", email_record.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 		self.addCleanup(
-			lambda: _delete_committed(
+			lambda: delete_docs_if_committed(
 				"Notification Log",
 				*frappe.get_all(
 					"Notification Log",
@@ -138,7 +127,7 @@ class TestEmailQueue(IntegrationTestCase):
 			priority=1,
 			recipients=[{"recipient": "test_refused@example.com"}],
 		).insert()
-		self.addCleanup(_delete_committed, "Email Queue", email_record.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		mock_session = MagicMock()
 		mock_session.has_extn.return_value = False
@@ -167,7 +156,7 @@ class TestEmailQueue(IntegrationTestCase):
 			priority=1,
 			recipients=[{"recipient": "test_claimed@example.com"}],
 		).insert()
-		self.addCleanup(_delete_committed, "Email Queue", email_record.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 		frappe.db.set_value("Email Queue", email_record.name, "status", "Sending")
 
 		with self.set_user(get_user_by_email("test@example.com")), patch.dict(frappe.flags, sent_mail=None):
@@ -245,7 +234,7 @@ class TestEmailQueue(IntegrationTestCase):
 			redact_message_after_send=1,
 			recipients=[{"recipient": "test_redact@example.com"}],
 		).insert()
-		self.addCleanup(_delete_committed, "Email Queue", email_record.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		mock_session = MagicMock()
 		mock_session.has_extn.return_value = False
@@ -476,7 +465,7 @@ class TestEmailQueue(IntegrationTestCase):
 			message="Test message",
 			attachments=[{"print_format_attachment": 1, "doctype": "User", "name": user}],
 		)
-		self.addCleanup(_delete_committed, "Email Queue", email_record.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		with patch(
 			"frappe.attach_print", return_value={"fname": "test.pdf", "fcontent": b"%PDF"}
@@ -513,9 +502,9 @@ class TestEmailQueue(IntegrationTestCase):
 		frappe.set_user("test@example.com")
 		user = get_user_by_email("test@example.com")
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Print attachment"}).insert()
-		self.addCleanup(_delete_committed, "ToDo", todo.name)
+		self.addCleanup(delete_docs_if_committed, "ToDo", todo.name)
 		self.addCleanup(
-			lambda: _delete_committed(
+			lambda: delete_docs_if_committed(
 				"Document Share Key",
 				*frappe.get_all(
 					"Document Share Key",
@@ -533,9 +522,9 @@ class TestEmailQueue(IntegrationTestCase):
 			send_email=True,
 			print_format="Standard",
 		)
-		self.addCleanup(_delete_committed, "Communication", communication["name"])
+		self.addCleanup(delete_docs_if_committed, "Communication", communication["name"])
 		email_queue = frappe.get_doc("Email Queue", {"communication": communication["name"]})
-		self.addCleanup(_delete_committed, "Email Queue", email_queue.name)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_queue.name)
 		rendered_as = []
 
 		def attach_print(**kwargs):

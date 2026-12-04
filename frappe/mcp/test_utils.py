@@ -35,10 +35,7 @@ class McpTestCase(IntegrationTestCase):
 
 	def delete_user(self, user):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
-		contacts = frappe.get_all("Contact", {"user": user}, pluck="name")
 		delete_committed_docs("User", user)
-		delete_committed_docs("Contact", *contacts)
 
 	def request(self, payload=None, *, method="POST", headers=None, body=None, path="/api/v2/mcp", auth=True):
 		request_headers = {"Content-Type": "application/json", "Accept": "application/json"}
