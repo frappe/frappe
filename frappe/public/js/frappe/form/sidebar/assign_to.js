@@ -27,7 +27,7 @@ frappe.ui.form.AssignTo = class AssignTo {
 	}
 	render(assignments) {
 		this.frm.get_docinfo().assignments = assignments;
-		this.frm.sidebar?.refresh_actions?.();
+		this.frm.sidebar?.refresh_actions();
 
 		let assignments_wrapper = this.parent.find(".assignments");
 
