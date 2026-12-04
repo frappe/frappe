@@ -155,7 +155,7 @@ const displayField = useFieldDisplay();
 
 const kind = computed(() => rowKind(props.field));
 const summary = computed(
-	() => kind.value.heavy && !!props.summaryOpensDetails?.(props.field.fieldname),
+	() => kind.value.heavy && !!props.summaryOpensDetails?.(props.field.fieldname)
 );
 const control = computed(() => resolveField(props.field.fieldtype));
 const value = computed(() => doc.value[props.field.fieldname]);
@@ -210,11 +210,7 @@ const message = computed(() => {
 	return [error.value ?? []]
 		.flat()
 		.map((one) =>
-			withoutOwnRecordPrefix(
-				String(one),
-				[doctype, doctype ? __(doctype) : undefined],
-				name,
-			),
+			withoutOwnRecordPrefix(String(one), [doctype, doctype ? __(doctype) : undefined], name)
 		)
 		.join(" ");
 });
@@ -223,10 +219,10 @@ const message = computed(() => {
 const pickable = computed(
 	() =>
 		!kind.value.chips ||
-		!!props.field.childFields?.find((f) => f.fieldtype === "Link")?.options,
+		!!props.field.childFields?.find((f) => f.fieldtype === "Link")?.options
 );
 const imageUrl = computed(() =>
-	props.field.fieldtype === "Image" ? doc.value[props.field.options ?? ""] || "" : "",
+	props.field.fieldtype === "Image" ? doc.value[props.field.options ?? ""] || "" : ""
 );
 const previewing = ref(false);
 const interactive = computed(() => summary.value || !props.field.readOnly || !!imageUrl.value);
@@ -239,7 +235,7 @@ const placeholder = computed(() =>
 	props.field.fieldtype !== "Image" &&
 	props.field.fieldtype !== "Geolocation"
 		? props.field.placeholder || __("Add {0}...", [props.field.label ?? props.field.fieldname])
-		: "",
+		: ""
 );
 
 // Only a script's own control gets `ui.props` as they are; a stock control draws the row's ghost box,
@@ -282,7 +278,7 @@ const email = computed(() => isEmailField(props.field));
 const actionRecord = computed(() =>
 	props.record
 		? { doctype: props.record.doctype, name: props.record.name, surface: "record" as const }
-		: undefined,
+		: undefined
 );
 const address = computed(() => dataHref(props.field, value.value));
 // An editable row's click opens its editor, so its address waits on the arrow.
@@ -290,10 +286,10 @@ const opensAddress = computed(
 	() =>
 		!!address.value &&
 		(address.value.kind === "web" ||
-			(interactive.value && !(email.value && props.suppressMailto))),
+			(interactive.value && !(email.value && props.suppressMailto)))
 );
 const hasActions = computed(
-	() => summary.value || opensAddress.value || phone.value || email.value,
+	() => summary.value || opensAddress.value || phone.value || email.value
 );
 
 const recordLink = useRecordLink(linkedDoctype, () => value.value || null);

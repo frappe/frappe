@@ -102,7 +102,7 @@ const props = defineProps<{
 const titles = inject(LinkTitlesKey, null);
 const mark = useLinkMark(
 	() => props.field,
-	() => props.value,
+	() => props.value
 );
 
 const root = ref<HTMLElement | null>(null);
@@ -110,12 +110,12 @@ const clamped = ref<HTMLElement | null>(null);
 
 const chipList = computed(() => selectedLinks(props.value, props.field, titles?.value ?? {}));
 const valueColor = computed(() =>
-	props.error ? "text-ink-red-6" : props.display ? "text-ink-gray-8" : "text-ink-gray-4",
+	props.error ? "text-ink-red-6" : props.display ? "text-ink-gray-8" : "text-ink-gray-4"
 );
 const address = computed(() => dataHref(props.field, props.value));
 // The row draws one dot per character, as the open input does, and never holds the value in the page.
 const secret = computed(() =>
-	props.field.fieldtype === "Password" ? String(props.value ?? "").length : 0,
+	props.field.fieldtype === "Password" ? String(props.value ?? "").length : 0
 );
 
 defineExpose({ root, clamped });

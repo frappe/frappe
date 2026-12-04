@@ -133,7 +133,7 @@ const parts: { label: string; fields: FieldNode[] }[] = [
 ];
 
 const open = reactive<Record<string, boolean>>(
-	Object.fromEntries(parts.map((part) => [part.label, true])),
+	Object.fromEntries(parts.map((part) => [part.label, true]))
 );
 const committed = ref("");
 const expanded = ref("");
