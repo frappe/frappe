@@ -803,7 +803,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		this._apply_filters();
 	}
 
-	clear_filters() {
+	async clear_filters() {
 		this.filter_group.clear_filters();
 		this.apply_filters();
 	}

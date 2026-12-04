@@ -1578,7 +1578,7 @@ const site_marks = (text, format = get_number_format()) => {
 const amount_value = (text) => {
 	const [, number, word] = String(text).match(/^(-?[\d.]+)([a-z]+)$/i) || [];
 	const times = word && SHORTHAND[word.toLowerCase()];
-	if (times) return String(flt(Number(number) * times));
+	if (times) return String(+(Number(number) * times).toPrecision(15));
 	return /e/i.test(text) && !Number.isNaN(Number(text)) ? String(Number(text)) : String(text);
 };
 
