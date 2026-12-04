@@ -24,7 +24,8 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	refresh: function (frm) {
-		frm.__previous_doc_type = frm.__saved_doc_type = frm.doc.doc_type;
+		frm.__previous_doc_type = frm.doc.doc_type;
+		frm.__saved_doc_type = frm.is_new() ? "" : frm.doc.doc_type;
 		add_embed_link(frm);
 
 		if (frm.doc.is_standard && !frappe.boot.developer_mode) {
