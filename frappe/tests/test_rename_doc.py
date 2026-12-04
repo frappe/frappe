@@ -156,8 +156,6 @@ class TestRenameDoc(IntegrationTestCase):
 		old_name = choice(self.available_documents)
 		new_name = old_name + ".new"
 		self.assertEqual(new_name, frappe.rename_doc(self.test_doctype, old_name, new_name, force=True))
-		self.available_documents.remove(old_name)
-		self.available_documents.append(new_name)
 
 	def test_merging_docs(self):
 		"""Merge two documents via frappe.rename_doc"""
@@ -169,7 +167,6 @@ class TestRenameDoc(IntegrationTestCase):
 
 		merged_todo = frappe.rename_doc(self.test_doctype, first_todo, second_todo, merge=True, force=True)
 		merged_todo_doc = frappe.get_doc(self.test_doctype, merged_todo)
-		self.available_documents.remove(first_todo)
 
 		with self.assertRaises(DoesNotExistError):
 			frappe.get_doc(self.test_doctype, first_todo)
@@ -306,8 +303,6 @@ class TestRenameDoc(IntegrationTestCase):
 		doc = frappe.get_doc(self.test_doctype, name)
 		doc.rename(new_name, merge=bool(frappe.db.exists(self.test_doctype, new_name)))
 		self.assertEqual(doc.name, new_name)
-		self.available_documents.append(new_name)
-		self.available_documents.remove(name)
 
 	def test_parenttype(self):
 		child = new_doctype(istable=1).insert()
