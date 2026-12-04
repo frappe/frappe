@@ -27,10 +27,21 @@ def get_user_default(key, user=None):
 			d = d[0]
 		else:
 			d = user_defaults.get(frappe.scrub(key), None)
+<<<<<<< HEAD
 			user_permission_default = get_user_permission_default(key, user_defaults)
 			if not d:
 				# If no default value is found, use the User Permission value
 				d = user_permission_default
+=======
+			value = (isinstance(d, list | tuple) and d[0]) or d
+			if not value or not_in_user_permission(key, value, user):
+				# the stored default is missing or not permitted for the user
+				d = get_user_permission_default(key, user_defaults, user)
+	else:
+		value = (isinstance(d, list | tuple) and d[0]) or d
+		if not value or not_in_user_permission(key, value, user):
+			d = get_user_permission_default(frappe.unscrub(key), user_defaults, user) or d
+>>>>>>> 04792fd (fix(defaults): use User Permission default for scrubbed keys)
 
 	value = (isinstance(d, list | tuple) and d[0]) or d
 	if not_in_user_permission(key, value, user):
