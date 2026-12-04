@@ -203,7 +203,7 @@ def get_value(
 	if frappe.get_meta(doctype).issingle:
 		value = get_single_values(doctype, fields, filters, as_dict=as_dict, debug=debug)
 	else:
-		value = list_documents(
+		value = get_list(
 			doctype,
 			filters=filters,
 			fields=fields,
