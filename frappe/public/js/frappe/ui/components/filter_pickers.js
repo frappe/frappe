@@ -825,7 +825,9 @@ export function values(ctx) {
 				if (c.name == null) return { ...not_set, count: c.count };
 				if (people && c.name === me) return { ...me_option(), count: c.count };
 				const label = c.title || (people ? frappe.user.full_name(c.name) : c.name);
-				return { value: c.name, label, count: c.count, search: `${label} ${c.name}` };
+				const description = people ? undefined : c.description;
+				const search = [label, c.name, description].filter(Boolean).join(" ");
+				return { value: c.name, label, description, count: c.count, search };
 			});
 		if (people) await add_pictures(list);
 		return list;

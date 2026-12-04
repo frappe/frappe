@@ -262,10 +262,12 @@ frappe.views.ListFilterChips = class ListFilterChips {
 						...this.chip_opts,
 						filters: this.next_draft || this.area.filter_chips.filters,
 					});
+					// what a list script set on a box after load: its options and query
 					for (const box of this.area.filter_chips.boxes.values()) {
-						if (!box.get_query) continue;
 						const copy = this.draft.box_of(box.df.doctype, box.df.fieldname);
-						if (copy) copy.get_query = box.get_query;
+						if (!copy) continue;
+						copy.df.options = box.df.options;
+						if (box.get_query) copy.get_query = box.get_query;
 					}
 					this.next_draft = null;
 					this.draft.on_render(update);
