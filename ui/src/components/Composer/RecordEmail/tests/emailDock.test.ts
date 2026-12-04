@@ -55,6 +55,7 @@ import {
   readEmailDraft,
   saveEmailDraft,
 } from "../emailStore";
+import { flushEmailDrafts } from "../emailDraftMemory";
 
 const DOCS: Record<string, Record<string, any>> = {
   "L-1": { doctype: "Lead", name: "L-1", lead_name: "Ada Lovelace" },
@@ -113,6 +114,10 @@ afterEach(() => {
   dockCount.value = 1;
   addComment.mockReset();
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
+  // A save waits 500ms to write; write it now, so it cannot land in a later test's storage.
+  flushEmailDrafts();
+  localStorage.clear();
+  document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   void loadEmailSignature();
   document.body.innerHTML = "";
 });
@@ -371,11 +376,7 @@ describe("another FloatingWindow", () => {
     await settle();
   }
 
-  afterEach(() => {
-    otherMode.value = "docked";
-    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    localStorage.clear();
-  });
+  afterEach(() => (otherMode.value = "docked"));
 
   it("pops out over the floating writer, which minimizes to its pill", async () => {
     await mountWithOther();
@@ -428,10 +429,6 @@ describe("the docked writer's grip", () => {
     grip().dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
 
   beforeEach(() => (document.cookie = "user_id=ada@example.com"));
-  afterEach(() => {
-    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    localStorage.clear();
-  });
 
   it("shows only while docked, with a label for assistive tech", async () => {
     await mount();
