@@ -128,8 +128,6 @@ Object.assign(frappe.ui.form.Attachments.prototype, {
 		);
 	},
 
-	// a few at a time, then one refresh for all of them; the first failure (whose error
-	// the server already showed) stops the rest
 	async remove_attachments(files) {
 		const queue = [...files];
 		const removed = [];
@@ -141,7 +139,7 @@ Object.assign(frappe.ui.form.Attachments.prototype, {
 				try {
 					await frappe.xcall(method, args, type);
 					removed.push(file.name);
-				} catch (e) {
+				} catch {
 					failed++;
 					queue.length = 0;
 				}
@@ -151,7 +149,7 @@ Object.assign(frappe.ui.form.Attachments.prototype, {
 		this.frm.get_docinfo().attachments = this.get_attachments().filter(
 			(a) => !removed.includes(a.name)
 		);
-		this.selected_files?.clear();
+		this.selected_files.clear();
 		this.refresh();
 		this.frm.sidebar.reload_docinfo();
 		return { removed: removed.length, failed };
@@ -193,14 +191,13 @@ Object.assign(frappe.ui.form.Attachments.prototype, {
 						this.last_ticked_index = index;
 						this.update_selection();
 					})
-					// outside the name's ellipsis box, which would clip its focus ring
 					.prependTo($row.find(".data-pill"));
 			}
 			this.all_dialog_list.append($row);
 		});
 		this.last_ticked_index = null;
 		const existing = new Set(this.get_attachments().map((a) => a.file_name));
-		this.selected_files?.forEach(
+		this.selected_files.forEach(
 			(name) => existing.has(name) || this.selected_files.delete(name)
 		);
 		this.update_selection();

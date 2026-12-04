@@ -4,7 +4,7 @@ frappe.ui.form.Attachments = class Attachments {
 	constructor(opts) {
 		$.extend(this, opts);
 
-		this.attachments_page_length = 3; // show n attachments, then "N more"
+		this.attachments_page_length = 3; // show n attachments initially
 		this.attachment_preview_width_key = "form_attachment_preview_width";
 		this.max_csv_preview_size = 5 * 1024 * 1024;
 		this.attachment_preview_width = this.get_stored_preview_width();
@@ -61,7 +61,7 @@ frappe.ui.form.Attachments = class Attachments {
 			.toggle(!max_reached && this.frm.has_perm("write"));
 
 		// add attachment objects
-		var attachments = frappe.utils.sort(this.get_attachments().slice(), "creation", "string");
+		let attachments = frappe.utils.sort(this.get_attachments().slice(), "creation", "string");
 		this.render_attachments(attachments);
 		this.setup_show_all_button(attachments);
 		if (this.all_dialog?.display) this.render_all_dialog_list();
@@ -145,7 +145,6 @@ frappe.ui.form.Attachments = class Attachments {
 				${frappe.utils.icon(attachment.is_private ? "lock" : "globe", "sm ml-0")}
 			</span>`;
 
-		// a div rather than the data pill's button, so the menu button can sit inside it
 		let $attachment_row = $(`<div class="attachment-row">
 				<div class="data-pill">
 					<div class="flex align-center ellipsis">
@@ -225,7 +224,6 @@ frappe.ui.form.Attachments = class Attachments {
 		const name = attachment.file_name;
 		const make_private = !attachment.is_private;
 		const copies = this.get_attachments().filter((a) => a.file_name === name);
-		// the server points the document's Attach field at the moved file, so the form reloads
 		const reloads = copies.some((a) => a.attached_to_field);
 		if (reloads && this.frm.is_dirty()) {
 			frappe.msgprint({
@@ -234,7 +232,7 @@ frappe.ui.form.Attachments = class Attachments {
 			});
 			return;
 		}
-		// one at a time: the server only removes the old file once no copy points at it
+		// one at a time, or the old file is never removed
 		const request = (async () => {
 			for (const copy of copies) {
 				const file = await frappe.xcall("frappe.client.set_value", {
@@ -264,7 +262,6 @@ frappe.ui.form.Attachments = class Attachments {
 
 	delete_attachment(attachment) {
 		frappe.confirm(__("Are you sure you want to delete the attachment?"), () => {
-			// files attached twice under one name go together
 			this.get_attachments()
 				.filter((a) => a.file_name === attachment.file_name)
 				.forEach((a) => this.remove_attachment(a.name));

@@ -772,7 +772,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 	z-index: 1301;
 }
 
-// shared by the sidebar and the all-attachments dialog
 @mixin attachment-row-hover {
 	.data-pill {
 		border-radius: var(--radius);
@@ -784,11 +783,9 @@ body:has(.overlay-sidebar.opened) .es-menu {
 
 		cursor: pointer;
 
-		// sits 2px inside the row
 		.attachment-actions {
 			opacity: 0;
 			margin-inline-end: calc(var(--spacing) * -1);
-			border-radius: var(--radius-3);
 		}
 
 		&:hover .attachment-actions,
@@ -970,7 +967,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 .attachments-dialog {
 	--checkbox-right-margin: 0;
 
-	// the search field has no label; don't keep room for one
 	.control-label:empty {
 		display: none;
 	}
@@ -1016,7 +1012,6 @@ body:has(.overlay-sidebar.opened) .es-menu {
 			> div {
 				flex: 1;
 				min-width: 0;
-				gap: calc(var(--spacing) * 2);
 			}
 		}
 
