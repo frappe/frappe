@@ -96,10 +96,7 @@ frappe.pages["dashboard-view"].on_page_load = function (wrapper) {
 
 	/** The missing state, for an unknown dashboard name. It needs only the name. */
 	function show_missing(name) {
-		page.set_breadcrumbs([
-			{ label: __("Dashboard"), href: "/desk/dashboard" },
-			{ label: name },
-		]);
+		page.set_breadcrumbs([{ label: name }]);
 		frappe.utils.set_title(__("Dashboard"));
 		content.append(
 			frappe.ui.empty_state({
@@ -205,16 +202,13 @@ frappe.pages["dashboard-view"].on_page_load = function (wrapper) {
 	}
 
 	/**
-	 * The document is the last crumb, and also names the browser tab. An island may title a
+	 * The document is the only crumb, and also names the browser tab. An island may title a
 	 * document differently from its name, so the label is what it reported and the route
 	 * segment only reaches the document. `Dashboard.show` below does the same.
 	 */
 	function set_island_title(docname, title) {
 		const label = title || docname;
-		page.set_breadcrumbs([
-			{ label: __("Dashboard"), href: "/desk/dashboard" },
-			{ label: label },
-		]);
+		page.set_breadcrumbs([{ label: label }]);
 		frappe.utils.set_title(label);
 	}
 
@@ -293,10 +287,7 @@ class Dashboard {
 	}
 
 	set_breadcrumbs(docname) {
-		this.page.set_breadcrumbs([
-			{ label: __("Dashboard"), href: "/desk/dashboard" },
-			{ label: __(docname) },
-		]);
+		this.page.set_breadcrumbs([{ label: __(docname) }]);
 	}
 
 	// A reader who may see none of the dashboard's charts and cards would
