@@ -684,6 +684,8 @@ class TestDB(IntegrationTestCase):
 			frappe.db.rollback(save_point=save_point)
 			doc_kept = frappe.get_doc(doctype="ToDo", description="nope").save()
 			created_docs.append(doc_kept.name)
+		self.addCleanup(delete_committed_docs, "ToDo", *created_docs)
+		frappe.db.commit()
 
 		for d in failed_docs:
 			self.assertFalse(frappe.db.exists("ToDo", d))
@@ -708,6 +710,8 @@ class TestDB(IntegrationTestCase):
 				doc_gone = frappe.get_doc(doctype="ToDo", description="nope").save()
 				failed_docs.append(doc_gone.name)
 				raise SpecificExc
+		self.addCleanup(delete_committed_docs, "ToDo", *created_docs)
+		frappe.db.commit()
 
 		for d in failed_docs:
 			self.assertFalse(frappe.db.exists("ToDo", d))

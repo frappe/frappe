@@ -21,6 +21,7 @@ class TestFrappeClient(IntegrationTestCase):
 	PASSWORD = frappe.conf.admin_password or "admin"
 
 	def setUp(self):
+		super().setUp()
 		self.started = frappe.utils.now_datetime()
 
 	def tearDown(self):

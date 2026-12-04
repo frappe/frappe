@@ -65,6 +65,7 @@ def delete_queued_emails(filters):
 
 class TestDocument(IntegrationTestCase):
 	def setUp(self):
+		super().setUp()
 		drop_new_doctypes_on_cleanup(self)
 
 	def test_get_return_empty_list_for_table_field_if_none(self):
