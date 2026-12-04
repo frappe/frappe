@@ -935,6 +935,77 @@ class TestNotification(IntegrationTestCase):
 
 		email_template.delete()
 
+	def test_use_styled_template_wraps_email_in_auth_wrapper(self):
+		"""use_styled_template should send the email through the same wrapper as auth emails."""
+		frappe.delete_doc_if_exists("Notification", "Test Styled Template Notification")
+		notification = frappe.get_doc(
+			{
+				"doctype": "Notification",
+				"name": "Test Styled Template Notification",
+				"document_type": "ToDo",
+				"event": "Save",
+				"channel": "Email",
+				"use_styled_template": 1,
+				"subject": "ToDo saved",
+				"message": "Styled template content",
+				"recipients": [{"receiver_by_document_field": "owner"}],
+			}
+		).insert()
+
+		todo = frappe.new_doc("ToDo")
+		todo.description = "Checking styled template wrapper"
+		todo.insert()
+
+		frappe.flags.testing_email = True
+		try:
+			notification.send(todo)
+		finally:
+			frappe.flags.testing_email = False
+
+		email_queue = frappe.get_doc(
+			"Email Queue", {"reference_doctype": "ToDo", "reference_name": todo.name}
+		)
+		self.assertIn("email-card", email_queue.message)
+		self.assertIn("Styled template content", email_queue.message)
+
+		todo.delete(ignore_permissions=True)
+		notification.delete()
+
+	def test_without_use_styled_template_email_has_no_auth_wrapper(self):
+		"""Default behaviour (use_styled_template unset) should not change: no wrapper markup in the email."""
+		frappe.delete_doc_if_exists("Notification", "Test Unstyled Template Notification")
+		notification = frappe.get_doc(
+			{
+				"doctype": "Notification",
+				"name": "Test Unstyled Template Notification",
+				"document_type": "ToDo",
+				"event": "Save",
+				"channel": "Email",
+				"subject": "ToDo saved",
+				"message": "Plain template content",
+				"recipients": [{"receiver_by_document_field": "owner"}],
+			}
+		).insert()
+
+		todo = frappe.new_doc("ToDo")
+		todo.description = "Checking default has no styled wrapper"
+		todo.insert()
+
+		frappe.flags.testing_email = True
+		try:
+			notification.send(todo)
+		finally:
+			frappe.flags.testing_email = False
+
+		email_queue = frappe.get_doc(
+			"Email Queue", {"reference_doctype": "ToDo", "reference_name": todo.name}
+		)
+		self.assertNotIn("email-card", email_queue.message)
+		self.assertIn("Plain template content", email_queue.message)
+
+		todo.delete(ignore_permissions=True)
+		notification.delete()
+
 	def test_email_template_rejected_for_non_email_channel(self):
 		"""email_template is only meaningful for the Email channel and should be rejected elsewhere."""
 		frappe.delete_doc_if_exists("Email Template", "Test ToDo Email Template Channel")
