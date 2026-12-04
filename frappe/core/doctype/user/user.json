@@ -50,6 +50,7 @@
   "mute_sounds",
   "desk_theme",
   "code_editor_type",
+  "filter_button_opens",
   "navigation_settings_section",
   "search_bar",
   "notifications",
@@ -770,6 +771,13 @@
    "options": "vscode\nvim\nemacs"
   },
   {
+   "description": "Leave empty to use the choice in System Settings.",
+   "fieldname": "filter_button_opens",
+   "fieldtype": "Select",
+   "label": "Filter Button Opens",
+   "options": "\nFilter List\nFilter Panel"
+  },
+  {
    "collapsible": 1,
    "fieldname": "app_section",
    "fieldtype": "Section Break",
@@ -948,7 +956,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-11-25 21:30:00.000000",
+ "modified": "2026-12-03 20:45:31.040556",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

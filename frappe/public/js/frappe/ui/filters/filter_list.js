@@ -75,11 +75,12 @@ frappe.ui.FilterGroup = class {
 		});
 		this.set_clear_all_filters_event();
 
-		// on every click: the chips' panel, else the rows in a sheet on phones or a popover
+		// on every click: the chips' panel when used, else the rows in a sheet on phones or a popover
 		this.popover.trigger_el.removeEventListener("click", this.popover.ontriggerclick);
 		this.filter_button[0].addEventListener("click", (e) => {
 			e.preventDefault();
-			if (this.toolbar?.filter_chips) this.toolbar.toggle_filter_panel();
+			if (this.toolbar?.filter_chips && frappe.defaults.use_filter_panel())
+				this.toolbar.toggle_filter_panel();
 			else if (frappe.is_mobile()) this.open_sheet();
 			else this.popover.toggle();
 		});
@@ -517,9 +518,11 @@ frappe.ui.FilterGroup = class {
 	set_clear_all_filters_event() {
 		if (!this.filter_x_button) return;
 
-		this.filter_x_button.on("click", () => {
-			// the button hides once nothing is filtered: focus goes to the Filter button beside it
-			if (this.filter_x_button.is(":focus")) this.filter_button?.trigger("focus");
+		this.filter_x_button.on("click", (e) => {
+			// the button hides once nothing is filtered: from the keyboard, focus goes to Filter
+			if (!e.detail && this.filter_x_button.is(":focus")) {
+				this.filter_button?.trigger("focus");
+			}
 			this.clear_all();
 		});
 	}

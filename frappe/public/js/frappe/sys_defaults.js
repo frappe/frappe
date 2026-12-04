@@ -23,4 +23,11 @@ Object.assign(frappe.defaults, {
 	get_user_default: function (key) {
 		return this.get_global_default(key);
 	},
+	// the user's own choice, else System Settings'
+	use_filter_panel: function () {
+		const choice =
+			frappe.boot.user?.filter_button_opens ||
+			this.get_global_default("filter_button_opens");
+		return choice === "Filter Panel";
+	},
 });

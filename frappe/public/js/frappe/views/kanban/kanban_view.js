@@ -190,7 +190,8 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 	}
 
 	setup_page() {
-		this.hide_page_form = !frappe.defaults.is_enabled("use_smart_filters");
+		// the board's columns already split the cards by this field
+		this.hidden_chip_fields = [this.board.field_name];
 		this.hide_card_layout = true;
 		this.hide_sort_selector = true;
 		super.setup_page();

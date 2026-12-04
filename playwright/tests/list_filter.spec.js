@@ -155,8 +155,9 @@ test.describe("List filter", () => {
 			const value = page.locator(
 				'.filter-popover .filter-field input[data-fieldname="name"]'
 			);
-			await expect(value).toHaveValue("first");
-			await value.fill("second");
+			// a chip's text is matched anywhere: its row holds the pattern
+			await expect(value).toHaveValue("%first%");
+			await value.fill("%second%");
 			await desk.close_list_filter();
 
 			await expect.poll(() => box_value(page, "name")).toBe("second");
@@ -182,7 +183,7 @@ test.describe("List filter", () => {
 			expect(await applied(page)).toContainEqual(["description", "like", "%todo"]);
 		});
 
-		test("clearing a toolbar date box drops its filter", async ({ page, desk }) => {
+		test("clearing a toolbar date chip drops its filter", async ({ page, desk }) => {
 			await desk.go_to_list("ToDo");
 			await desk.clear_filters();
 			await page.evaluate(() =>
@@ -191,9 +192,10 @@ test.describe("List filter", () => {
 			const url = () => page.evaluate(() => location.search);
 			await expect.poll(url).toContain("date=");
 
-			const box = page.locator('.standard-filter-section input[data-fieldname="date"]');
-			await box.fill("");
-			await box.blur();
+			const label = await page.evaluate(() => __(frappe.meta.get_label("ToDo", "date")));
+			await page
+				.locator(`.es-filter-chip[aria-label="${label}"] .es-filter-chip__remove`)
+				.click();
 			await expect.poll(url).not.toContain("date=");
 		});
 
@@ -336,8 +338,8 @@ test.describe("List filter", () => {
 
 	test.describe("quick filter chips", () => {
 		let original;
-		const set_smart_filters = (admin, value) =>
-			admin.set_value("System Settings", "System Settings", { use_smart_filters: value });
+		const set_filter_panel = (admin, value) =>
+			admin.set_value("System Settings", "System Settings", { filter_button_opens: value });
 		const chip = (page, label) => page.locator(`.es-filter-chip[aria-label="${label}"]`);
 		const panel = (page) => page.locator(".es-filter-panel");
 		const row = (list, label) =>
@@ -351,12 +353,13 @@ test.describe("List filter", () => {
 
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
-				.use_smart_filters;
-			if (!original) await set_smart_filters(admin, 1);
+				.filter_button_opens;
+			if (original !== "Filter Panel") await set_filter_panel(admin, "Filter Panel");
 		});
 
 		test.afterAll(async ({ admin }) => {
-			if (!original) await set_smart_filters(admin, 0);
+			if (original !== "Filter Panel")
+				await set_filter_panel(admin, original || "Filter List");
 		});
 
 		test("a chip filters the list, and × clears it", async ({ page, desk }) => {
@@ -561,7 +564,7 @@ test.describe("List filter", () => {
 			await page.locator(".filter-sheet-clear").click();
 			await footer_button(page, "Apply").click();
 			await expect.poll(() => applied(page)).toHaveLength(0);
-			expect(await box_value(page, "status")).toBeFalsy();
+			await expect.poll(() => box_value(page, "status")).toBeFalsy();
 		});
 
 		test("shows option labels, forgets an abandoned filter and discards edits without Apply", async ({

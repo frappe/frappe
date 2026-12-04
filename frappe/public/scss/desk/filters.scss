@@ -523,8 +523,10 @@
 
 	.es-filter-panel__search:focus-within,
 	.es-filter-panel__picker
-		:is(.es-filter-picker__search, .es-filter-picker__duration):focus-within,
-	.es-filter-panel__picker .es-filter-picker__input:not(.es-filter-picker__search *):focus {
+		:is(.es-filter-picker__search, .es-filter-picker__duration, .es-filter-picker__value):focus-within,
+	.es-filter-panel__picker
+		.es-filter-picker__input:not(.es-filter-picker__search *, .es-filter-picker__value
+			*):focus {
 		outline: none;
 		box-shadow: $input-focus-box-shadow;
 	}
@@ -538,6 +540,18 @@
 	.es-filter-panel__picker .es-filter-picker__input:focus + .es-filter-picker__scan {
 		box-shadow: $input-focus-box-shadow;
 		clip-path: inset(-2px -2px -2px 0);
+	}
+
+	// right to left, the scan button sits on the left: the cut sides swap
+	[dir="rtl"] & {
+		.es-filter-panel__picker
+			.es-filter-picker__input:focus:has(+ .es-filter-picker__scan:not([hidden])) {
+			clip-path: inset(-2px -2px -2px 0);
+		}
+
+		.es-filter-panel__picker .es-filter-picker__input:focus + .es-filter-picker__scan {
+			clip-path: inset(-2px 0 -2px -2px);
+		}
 	}
 }
 

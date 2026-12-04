@@ -795,6 +795,7 @@ docfield_properties = {
 	"options": "Text",
 	"sort_options": "Check",
 	"icon": "Data",
+	"filter_group": "Data",
 	"fetch_from": "Small Text",
 	"fetch_if_empty": "Check",
 	"show_dashboard": "Check",

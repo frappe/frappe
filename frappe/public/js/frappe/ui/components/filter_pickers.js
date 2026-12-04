@@ -13,25 +13,16 @@ import {
 	value_label,
 } from "./filter_utils.js";
 
-// The pickers FilterChips opens, one per kind of field. Each takes a context:
-//   df     the field
-//   doctype  the DocType being filtered (Link searches run for it)
-//   rules  the field's filters now, as [condition, value]
-//   set(rules)  replace them; [] removes the filter
-// and returns the element shown in the chip's Popover; an element with a `destroy()` is told
-// when the picker closes.
+// a picker takes ctx { df, doctype, rules, set(rules) }; its element's `destroy()` runs on close
 
 const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
 // a phone (or a tablet, or a phone on its side) would bring up its keyboard over the picker
 const has_soft_keyboard = () =>
 	window.matchMedia("(max-width: 767.98px), (pointer: coarse)").matches;
 
-// a picker's first field takes focus right after the Popover has placed its own (before any key
-// typed meanwhile is read), unless its host keeps focus (`ctx.autofocus` false); phones keep the
-// keyboard down
+// focus once the Popover has placed its own, before typed keys are read; phones keep the keyboard down
 export function focus_soon(el, ctx) {
 	if (!el || ctx?.autofocus === false || has_soft_keyboard()) return;
-	// a box that holds a value gets the cursor after it, as a text box does
 	const take = () => {
 		if (!el.isConnected) return false;
 		el.focus({ preventScroll: true });
@@ -46,7 +37,6 @@ export function focus_soon(el, ctx) {
 		return true;
 	};
 	queueMicrotask(() => {
-		// a picker put on the page later than its Popover opened
 		if (!take()) setTimeout(take, 30);
 	});
 }
@@ -54,12 +44,7 @@ export function focus_soon(el, ctx) {
 const rows_of = (list, rows_selector) =>
 	[...list.querySelectorAll(rows_selector)].filter((el) => !el.disabled && el.offsetParent);
 
-/**
- * Up and Down move focus between a list's rows, Home and End to its ends. Down in `entry` (a box
- * above) steps into the list, and Up on the first row steps back to it. As in a Menu, a row is
- * lit only by the keys or the pointer: focus put there on open lights nothing until a key is
- * pressed, and a row hovered takes focus once the keys are in the list.
- */
+/** As in a Menu, a row is lit only by keys or the pointer, not by focus put there on open. */
 function arrow_keys(list, rows_selector, entry = null) {
 	const rows = () => rows_of(list, rows_selector);
 	const focused_row = () =>
@@ -93,7 +78,7 @@ function arrow_keys(list, rows_selector, entry = null) {
 	list.addEventListener("keydown", (e) => {
 		const all = rows();
 		const at = all.indexOf(document.activeElement);
-		// a key the search box inside the list already used (Down into the list) is done
+		// the search box inside the list already used this key
 		if (at < 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
 		const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
 		if (to == null) return;
@@ -101,7 +86,6 @@ function arrow_keys(list, rows_selector, entry = null) {
 		if (to < 0) entry?.focus();
 		else all[Math.min(to, all.length - 1)].focus();
 	});
-	// Down from the box goes on from a row the pointer lit, else to the first
 	entry?.addEventListener("keydown", (e) => {
 		if (e.key !== "ArrowDown" || e.altKey) return;
 		const all = rows();
@@ -112,18 +96,9 @@ function arrow_keys(list, rows_selector, entry = null) {
 	});
 }
 
-/**
- * A list under a search box, keyed as a Combobox is: focus stays in `input`, and at most one row
- * is lit, by the pointer or by Up and Down. Up on the first row goes back to the box; Enter
- * clicks the lit row.
- *
- * Returns `lit()`, the lit row if any; `first(n)`, to light the nth row as n Downs would;
- * `reset()`, to put the light out once the rows answer a new search; and `settle()`, for after
- * a redraw.
- */
+/** Combobox-style keys: focus stays in `input`. Returns { lit, first, reset, settle }. */
 export function search_keys(list, rows_selector, input) {
 	let lit = null;
-	// the row the keys lit, which the light goes back to as the pointer leaves
 	let keyed = null;
 	let pointer_lit = false;
 	const rows = () => rows_of(list, rows_selector);
@@ -152,7 +127,6 @@ export function search_keys(list, rows_selector, input) {
 		if (!shown(lit)) light(null);
 	};
 
-	// a click on a row leaves focus in the box
 	list.addEventListener("pointerdown", (e) => {
 		if (e.target.closest(rows_selector)) e.preventDefault();
 	});
@@ -174,7 +148,6 @@ export function search_keys(list, rows_selector, input) {
 		let to;
 		if (e.key === "ArrowDown") to = Math.min(at + 1, all.length - 1);
 		else if (e.key === "ArrowUp" && at >= 0) to = at - 1;
-		// with text typed, Home and End move the caret
 		else if (e.key === "Home" && !input.value) to = 0;
 		else if (e.key === "End" && !input.value) to = all.length - 1;
 		else if (e.key === "Enter" && shown(lit)) {
@@ -198,19 +171,22 @@ export function search_keys(list, rows_selector, input) {
 	};
 }
 
-/**
- * Overlay scrollbars give no hint that more rows follow: while they do, the list's edge fades, as
- * the Combobox's does. Returns the update, for after the rows change.
- */
+/** Overlay scrollbars give no hint that more rows follow, so the list's edge fades. */
 export function scroll_cue(list) {
 	const update = () => {
-		const below = list.scrollHeight - list.scrollTop - list.clientHeight > 2;
+		// what the borders don't explain is a scrollbar; RTL puts it on the left
+		const style = getComputedStyle(list);
+		const across = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+		const down = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+		const bar = list.offsetWidth - list.clientWidth - across > 0;
+		const sideways_bar = list.offsetHeight - list.clientHeight - down > 0;
+		const below = !bar && list.scrollHeight - list.scrollTop - list.clientHeight > 2;
 		list.toggleAttribute("data-more-below", below);
-		list.toggleAttribute("data-more-above", list.scrollTop > 2);
-		// a row that scrolls sideways (the chips on a short screen); RTL counts down from 0
+		list.toggleAttribute("data-more-above", !bar && list.scrollTop > 2);
 		const before = Math.abs(list.scrollLeft);
-		list.toggleAttribute("data-more-start", before > 2);
-		list.toggleAttribute("data-more-end", list.scrollWidth - list.clientWidth - before > 2);
+		const after = list.scrollWidth - list.clientWidth - before;
+		list.toggleAttribute("data-more-start", !sideways_bar && before > 2);
+		list.toggleAttribute("data-more-end", !sideways_bar && after > 2);
 	};
 	list.addEventListener("scroll", update, { passive: true });
 	return () => requestAnimationFrame(update);
@@ -235,13 +211,10 @@ const FIELDTYPE_ICONS = {
 	Phone: "phone",
 };
 
-// the DocField's own icon, else one for its type
-export const icon_of = (df) => df.icon || FIELDTYPE_ICONS[df.fieldtype] || "type";
+// a field's own icon is free text a System Manager typed: only a plain icon name is drawn
+export const icon_of = (df) =>
+	(/^[\w-]+$/.test(df.icon || "") && df.icon) || FIELDTYPE_ICONS[df.fieldtype] || "type";
 
-/**
- * A condition and what it takes, read as one box: the condition's menu on the left, the inputs
- * beside it. Returns the box; `$box.condition` is the one picked.
- */
 function condition_box({ label, options, value }, on_pick) {
 	const $box = $('<div class="es-filter-picker__condition" role="group"></div>').attr(
 		"aria-label",
@@ -250,30 +223,25 @@ function condition_box({ label, options, value }, on_pick) {
 	const text = (v) => options.find((o) => o.value === v)?.label || "";
 	const $trigger = frappe.ui.dropdown({
 		button: { label: text(value), icon_right: "chevron-down", variant: "ghost" },
-		options: () => {
-			const item = (o) => ({
+		options: () =>
+			options.map((o) => ({
 				label: o.label,
 				selected: o.value === $box.condition,
+				icon_right: o.value === $box.condition ? "check" : null,
 				onclick: () => {
 					if (o.value === $box.condition) return;
 					$current.text(o.label);
 					$trigger.attr("aria-label", __("Condition: {0}", [o.label]));
 					$box.condition = o.value;
 					on_pick(o.value);
+					// the value is typed next; the menu hands focus back to its button first
+					if (!has_soft_keyboard()) {
+						setTimeout(() => $box.find("input:visible").first().trigger("focus"));
+					}
 				},
-			});
-			// "Is set" and "Is not set" sit apart, below a line: they take no value
-			const empty = options.filter((o) => is_set_condition(o.value));
-			const rest = options.filter((o) => !is_set_condition(o.value)).map(item);
-			if (!empty.length || !rest.length) return options.map(item);
-			return [
-				...rest,
-				{ group: __("Empty or not"), hide_label: true, options: empty.map(item) },
-			];
-		},
+			})),
 	});
-	// every condition's words share one cell, so the button keeps the longest one's width and
-	// the box beside it doesn't move when the condition changes
+	// all condition words share one cell, so the box beside it doesn't move when it changes
 	let $label = $trigger.find(".es-button__label");
 	if (!$label.length) $label = $('<span class="es-button__label"></span>').prependTo($trigger);
 	const $current = $("<span></span>").text(text(value));
@@ -292,7 +260,6 @@ function condition_box({ label, options, value }, on_pick) {
 	return $box;
 }
 
-// an empty field, or any value: every condition menu but the checkbox's ends with these
 const set_options = (df) =>
 	can_be_empty(df)
 		? [
@@ -301,13 +268,9 @@ const set_options = (df) =>
 		  ]
 		: [];
 
-// "at most" and "less than" keep the upper end of a range; the others its lower end
 const upper_end = (condition) => ["<", "<="].includes(condition);
 
-/**
- * The value a number kept when its condition changes between one box and a range: "at least 5"
- * becomes "from 5", "Between 5 and 9" becomes "at most 9". Null when there is nothing to carry.
- */
+/** "at least 5" becomes "from 5"; "Between 5 and 9" becomes "at most 9". */
 function carried_value(was, now, { value, from, to }) {
 	if (is_set_condition(was) || is_set_condition(now)) return null;
 	if (now === "Between" && was !== "Between" && !is_blank(value)) {
@@ -323,7 +286,6 @@ function carried_value(was, now, { value, from, to }) {
 const is_set_condition = (condition) => String(condition).startsWith("is:");
 const set_rule = (condition) => [["is", condition.slice(3)]];
 const condition_of = (rule) => (rule[0] === "is" ? `is:${rule[1]}` : rule[0]);
-// From after To means the same span
 const in_order = (a, b) => (a != null && b != null && a > b ? [b, a] : [a, b]);
 
 function show_set_hint($box, df, condition) {
@@ -392,8 +354,7 @@ function input_el({ placeholder, value = "", label, type = "text" }) {
 		.val(value);
 }
 
-// a range's two boxes, each followed by its name: shown once the box is filled where the
-// boxes stack and their placeholders are gone (a phone)
+// on a phone the boxes stack and lose placeholders, so a filled box shows its name
 function range_boxes($from, $to) {
 	const name = (text) =>
 		$('<span class="es-filter-picker__box-label" aria-hidden="true"></span>').text(text);
@@ -402,7 +363,21 @@ function range_boxes($from, $to) {
 
 const PAGE = 20;
 
-// Select options as rows: text options, or { value, label } ones (Document Status)
+function matching(rows, query, text = (r) => r.label) {
+	const q = query.toLowerCase();
+	if (!q) return rows;
+	const rank = (r) => {
+		const t = String(r.label).toLowerCase();
+		return t === q ? 0 : t.startsWith(q) ? 1 : 2;
+	};
+	const length = (r) => (rank(r) < 2 ? String(r.label).length : 0);
+	return rows
+		.filter((r) => String(text(r)).toLowerCase().includes(q))
+		.map((r, i) => [rank(r), length(r), i, r])
+		.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+		.map(([, , , r]) => r);
+}
+
 function listed_options(df) {
 	if (!["Select", "Autocomplete"].includes(df.fieldtype)) return null;
 	const options = Array.isArray(df.options) ? df.options : String(df.options || "").split("\n");
@@ -425,8 +400,7 @@ function link_filters_of(df) {
 	}
 }
 
-// a Link field's get_query in any of its forms (filters, { filters, query }, a method, a function
-// of the form, which a list doesn't have) as search_link's arguments
+// any form of get_query (filters, { filters, query }, a method) as search_link's arguments
 function query_args(get_query) {
 	const q = typeof get_query === "function" ? get_query() : get_query;
 	if (typeof q === "string") return { query: q };
@@ -447,11 +421,34 @@ function search_filters(df, filters, people) {
 }
 
 const NOT_SET = "\u0000not set";
-// the user search leaves out the built-in users, yet records are made by them too
+const asked_people = new Map(); // person -> their lookup
+
+/** Looks up people the desk hasn't met, once; a failed lookup is retried. Resolves true if any found. */
+export async function load_people(users) {
+	const wanted = [...new Set(users)].filter(
+		(u) => u && u !== NOT_SET && !frappe.boot.user_info[u]
+	);
+	const unknown = wanted.filter((u) => !asked_people.has(u));
+	if (unknown.length) {
+		const lookup = frappe
+			.xcall("frappe.desk.form.load.get_user_info_for_viewers", { users: unknown }, "QUERY")
+			.then((found) => {
+				frappe.update_user_info(found || {});
+				return Object.keys(found || {}).length > 0;
+			})
+			.catch(() => {
+				unknown.forEach((u) => asked_people.delete(u));
+				return false;
+			});
+		unknown.forEach((u) => asked_people.set(u, lookup));
+	}
+	// a lookup already on its way for someone is waited for, not skipped
+	const lookups = [...new Set(wanted.map((u) => asked_people.get(u)))];
+	return (await Promise.all(lookups)).some(Boolean);
+}
 const STANDARD_USERS = ["Administrator", "Guest"];
 
-// a user search row's name: its title, or its search fields without the ID, as a site that
-// doesn't show titles in links sends it
+// sites that don't show titles in links send search fields without the ID
 function person_name({ value, label, description }) {
 	if (label && label !== value) return strip_html(label);
 	const rest = strip_html(description || "")
@@ -459,16 +456,11 @@ function person_name({ value, label, description }) {
 		.filter((part) => part && part !== value);
 	return rest.join(", ") || value;
 }
-// a picked row glides to its group gently enough for the eye to follow it
-const MOTION = { duration: 300, easing: "cubic-bezier(0, 0, 0.2, 1)" };
-
 export function values(ctx) {
 	const { df } = ctx;
 	const [rule] = ctx.rules;
 	const people = df.fieldtype === "Link" && df.options === "User";
-	// a record in a tree stands for its branch, so one is picked at a time
 	const tree = is_tree(df);
-	// Assigned To and Tags hold a list as text: one value at a time, matched with like
 	const like = df.match === "like";
 	const single = tree || like;
 	const listed = listed_options(df);
@@ -482,12 +474,12 @@ export function values(ctx) {
 	if (rule?.[0] === "is") picked = [NOT_SET];
 	else if (["in", "not in"].includes(rule?.[0])) picked = list_of(rule[1]);
 	else if (rule) picked = [like ? strip_like(rule[1]) : rule[1]];
+	// a tick changes a row where it is, as in the MultiCombobox
+	let pinned = picked.slice();
 	let query = "";
-	// the search the rows answer, and an Enter or a Down pressed before they did
 	let answered = "";
 	let enter_waiting = false;
 	let down_waiting = 0;
-	// closed: a search still on its way changes nothing
 	let gone = false;
 	let rows = [];
 	let start = 0;
@@ -496,6 +488,8 @@ export function values(ctx) {
 	let failed = false;
 	let request = 0;
 	const known = new Map(); // value -> row, so a pick keeps its label and picture
+	let pictured = false;
+	let counting = null;
 	const not_set = { value: NOT_SET, label: __("Not set") };
 	// values come back from the filter rows as text ("0" for 0), so they compare as text
 	const is_picked = (value) => picked.some((p) => String(p) === String(value));
@@ -513,8 +507,7 @@ export function values(ctx) {
 	const cue = scroll_cue($list[0]);
 	const $status = $('<span class="sr-only" role="status"></span>');
 
-	// one box, as the other pickers have: the condition's menu, then the search; a tree gets the
-	// search alone, as the server has no "not under"
+	// a tree gets the search alone: the server has no "not under"
 	const $field = $('<label class="es-filter-picker__search"></label>');
 	const $search = input_el({
 		placeholder: __("Search {0}", [__(df.label, null, df.doctype)]),
@@ -524,7 +517,6 @@ export function values(ctx) {
 		.prop("hidden", true)
 		.on("click", () => {
 			$search.val("").trigger("input");
-			// a phone's keyboard stays down; the next tap in the box brings it back
 			if (has_soft_keyboard()) $search.trigger("blur");
 			else $search.trigger("focus");
 		});
@@ -536,17 +528,16 @@ export function values(ctx) {
 	}, 250);
 	$search.on("input", () => {
 		query = $search.val().trim();
+		if (!query) pinned = picked.slice();
 		$clear.prop("hidden", !query);
 		enter_waiting = false;
 		down_waiting = 0;
 		search();
 	});
-	// Enter, or Down, before this search has answered waits for its rows, rather than landing on
-	// old ones; Enter with no row lit picks the first match
+	// Enter or Down before the search answers waits for its rows, not old ones
 	$search.on("keydown", (e) => {
 		if (!["Enter", "ArrowDown"].includes(e.key) || !query) return;
 		if (e.originalEvent?.isComposing || e.keyCode === 229) return;
-		// a next page on its way keeps the rows shown; only a new search's rows are awaited
 		const waiting = answered !== query || (loading && !start);
 		if (!waiting && (e.key === "ArrowDown" || keys.lit())) return;
 		e.preventDefault();
@@ -596,7 +587,6 @@ export function values(ctx) {
 	}
 
 	function toggle(value) {
-		// a radio stays picked; Clear or the chip's × takes it off
 		if (single && is_picked(value)) return;
 		if (is_picked(value)) {
 			picked = picked.filter((v) => String(v) !== String(value));
@@ -612,17 +602,14 @@ export function values(ctx) {
 		render();
 	}
 
-	// "Not set" leads the values, and typing the start of its name finds it
 	function shows_not_set() {
 		return (
 			can_be_empty(df) &&
 			not_set.label.toLowerCase().startsWith(query.toLowerCase()) &&
-			!is_picked(NOT_SET) &&
 			!rows.some((r) => r.value === NOT_SET)
 		);
 	}
 
-	// a list that keeps one value keeps the first match: a second Enter changes nothing
 	function pick_first() {
 		const shown = shows_not_set() ? [not_set, ...rows] : rows;
 		const first = single ? shown[0] : shown.find((r) => !is_picked(r.value));
@@ -634,22 +621,33 @@ export function values(ctx) {
 		const $row = $(
 			'<button type="button" class="es-menu__item" role="option" tabindex="-1"></button>'
 		).attr("aria-selected", selected ? "true" : "false");
-		// a list that keeps one value (a tree, Assigned To) marks it with a radio, not a tick box
 		const mark = icon(positive ? "check" : "minus");
 		$row.append(
 			single
 				? '<span class="es-combobox__radio" aria-hidden="true"></span>'
 				: `<span class="es-combobox__check" aria-hidden="true">${mark}</span>`
 		);
-		if (people) {
-			$row.append(
+		if (pictured && !people) {
+			$row.addClass("es-filter-picker__person").append(
 				option.value === NOT_SET
 					? '<span class="es-menu__icon-space"></span>'
 					: frappe.ui.avatar.html({
-							label:
-								option.value === frappe.session.user
-									? option.description
-									: option.label,
+							label: option.label,
+							image: option.image,
+							shape: "square",
+							size: "sm",
+					  })
+			);
+		}
+		if (people) {
+			$row.addClass("es-filter-picker__person").append(
+				option.value === NOT_SET
+					? '<span class="es-menu__icon-space"></span>'
+					: frappe.ui.avatar.html({
+							label: (option.value === frappe.session.user
+								? frappe.user_info(option.value).fullname
+								: option.label
+							).replace(/^_+/, ""),
 							image: frappe.user_info(option.value)?.image,
 							size: "sm",
 					  })
@@ -661,7 +659,8 @@ export function values(ctx) {
 				$('<span class="es-menu__description"></span>').text(option.description)
 			);
 		}
-		$row.append($label).on("click", () => toggle(option.value));
+		$row.append($label);
+		$row.on("click", () => toggle(option.value));
 		if (option.count != null) {
 			$row.append($('<span class="es-filter-picker__count"></span>').text(option.count));
 		}
@@ -669,54 +668,28 @@ export function values(ctx) {
 		return $row;
 	}
 
-	function slide(was) {
-		if (!was.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		for (const [key, $el] of drawn) {
-			const el = $el[0];
-			if (!was.has(key)) {
-				el.animate(
-					[{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1 }],
-					MOTION
-				);
-				continue;
-			}
-			const dy = was.get(key) - el.getBoundingClientRect().top;
-			if (Math.abs(dy) < 1) continue;
-			el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], MOTION);
-		}
-	}
-
 	function header_el(title, clear) {
 		const $header = $('<div class="es-filter-picker__group"></div>');
 		$header.append($('<span class="es-menu__group-label"></span>').text(title));
 		if (clear) {
 			$header.append(
-				frappe.ui.button({
-					label: __("Clear"),
-					size: "sm",
-					variant: "ghost",
-					onclick: () => {
+				$('<button type="button" class="es-filter-picker__clear"></button>')
+					.text(__("Clear"))
+					.on("click", () => {
 						picked = [];
 						save();
 						render();
-						// the button is gone: focus stays in the picker, so Escape still closes it
+						// the link is gone: focus stays in the picker, so Escape still closes it
 						$search.trigger("focus");
-					},
-				})
+					})
 			);
 		}
 		return $header;
 	}
 
-	// rows and headers stay the same elements from one draw to the next, so a ticked row slides
-	// to its new place instead of jumping
 	const drawn = new Map();
 	function render() {
 		const top = $list.scrollTop();
-		const was = new Map();
-		for (const [key, $el] of drawn) {
-			if ($el[0].isConnected) was.set(key, $el[0].getBoundingClientRect().top);
-		}
 		$list.children().detach();
 		const shown = new Set();
 		const add = (key, make) => {
@@ -724,50 +697,53 @@ export function values(ctx) {
 			shown.add(key);
 			return drawn.get(key).appendTo($list);
 		};
-		// a count, a name or a second line that arrives later (Not set before the counts, a
-		// person's name after a search), or Is turned to Is not, gets a fresh row
+		// a row whose count, name or second line changes is drawn fresh
 		const add_row = (option) =>
 			add(
-				`o:${positive}:${option.value}:${option.count ?? ""}:${option.label}:${
+				`o:${positive}:${pictured}:${option.value}:${option.count ?? ""}:${option.label}:${
 					option.description || ""
 				}`,
 				() => row_el(option)
 			).attr("aria-selected", is_picked(option.value) ? "true" : "false");
-		const show_picked = picked.length && !query;
-		const rest = show_picked ? rows.filter((r) => !is_picked(r.value)) : rows;
-		const unpicked = shows_not_set() ? [not_set, ...rest] : rest;
-		if (show_picked) {
-			add("h:selected", () => header_el("", ctx.clear !== false))
-				.find(".es-menu__group-label")
-				.text(
-					positive
-						? __("Selected · {0}", [picked.length])
-						: __("Excluded · {0}", [picked.length])
-				);
-			picked.forEach((v) => add_row(option_of(v)));
+		const is_pinned = (value) => pinned.some((p) => String(p) === String(value));
+		const show_pinned = !listed && pinned.length && !query;
+		const rest = show_pinned ? rows.filter((r) => !is_pinned(r.value)) : rows;
+		const unpicked =
+			shows_not_set() && !(show_pinned && is_pinned(NOT_SET)) ? [not_set, ...rest] : rest;
+		const own_clear = ctx.clear !== false && picked.length;
+		if (listed && ctx.clear !== false && pinned.length && !query) {
+			const title = !picked.length
+				? __("None selected")
+				: positive
+				? __("{0} selected", [picked.length])
+				: __("{0} excluded", [picked.length]);
+			add(`h:count:${title}:${own_clear}`, () => header_el(title, own_clear));
+		} else if (show_pinned) {
+			const title = positive ? __("Selected") : __("Excluded");
+			add(`h:selected:${title}:${own_clear}`, () => header_el(title, own_clear));
+			pinned.forEach((v) => add_row(option_of(v)));
 			if (unpicked.length || loading) add("h:all", () => header_el(__("All")));
 		}
 		unpicked.forEach(add_row);
 		for (const key of [...drawn.keys()]) if (!shown.has(key)) drawn.delete(key);
-		// loading looks as the Combobox's does: a spinner in the search, placeholder rows while
-		// the list is empty, and a row at the end while more pages are left
 		$spinner.prop("hidden", !loading || Boolean(start));
-		if (loading && !rows.length) {
+		if (loading) {
+			const mark = frappe.ui.skeleton.html({
+				css_class: `es-filter-picker__ghost-mark ${
+					single ? "rounded-full" : "rounded-sm"
+				}`,
+			});
+			const avatar = people
+				? frappe.ui.skeleton.html({ css_class: "size-5 shrink-0 rounded-full" })
+				: "";
 			$list.append(
-				$('<div class="es-menu__group"></div>').append(
-					["55%", "70%", "45%"].map(
+				$('<div class="es-filter-picker__loading" aria-hidden="true"></div>').append(
+					["40%", "50%", "60%"].map(
 						(width) =>
-							`<div class="flex items-center gap-2 px-2 py-1.5">${frappe.ui.skeleton.html(
-								{ css_class: "size-6 rounded-full" }
-							)}${frappe.ui.skeleton.html({ width, height: "12px" })}</div>`
+							`<div class="es-filter-picker__ghost flex items-center gap-2 min-h-8 px-2">${mark}${avatar}${frappe.ui.skeleton.html(
+								{ width, height: "10px" }
+							)}</div>`
 					)
-				)
-			);
-		} else if (more && rows.length) {
-			$list.append(
-				$('<div class="es-menu__loading" aria-hidden="true"></div>').append(
-					'<span class="es-spinner"></span>',
-					document.createTextNode(__("Loading more..."))
 				)
 			);
 		} else if (failed) {
@@ -794,29 +770,28 @@ export function values(ctx) {
 		$list.append($end, $status);
 		$status.text(loading && start ? __("Loading more...") : "");
 		$list.scrollTop(top);
-		slide(was);
 		keys.settle();
 		cue();
-		// rows gliding into place still make the list look taller; look again once they land
-		setTimeout(cue, MOTION.duration);
 	}
 
-	// the values these records have, most used first, with how many have each
 	let counted;
 	async function load_counts() {
 		if (!counted) {
 			loading = true;
 			render();
-			counted = await fetch_counts().catch(() => {
-				failed = true;
-				return [];
-			});
+			// one count query while typing goes on; a failed one is asked again on the next key
+			counting = counting || fetch_counts();
+			const found = await counting.catch(() => null);
 			if (gone) return;
-			counted.forEach((r) => known.set(String(r.value), r));
 			loading = false;
+			failed = !found;
+			if (!found) counting = null;
+			else {
+				counted = found;
+				counted.forEach((r) => known.set(String(r.value), r));
+			}
 		}
-		const q = query.toLowerCase();
-		rows = counted.filter((r) => !q || (r.search || r.label).toLowerCase().includes(q));
+		rows = matching(counted || [], query, (r) => r.search || r.label);
 		render();
 		answer(query);
 	}
@@ -830,7 +805,6 @@ export function values(ctx) {
 			});
 			return (stats._user_tags || [])
 				.map(([tag, count], i, all) =>
-					// the server ends the list with the records that have no tags
 					i === all.length - 1
 						? { ...not_set, count }
 						: { value: tag, label: tag, count }
@@ -844,7 +818,7 @@ export function values(ctx) {
 			field: Object.keys(keys).find((key) => keys[key] === df.fieldname) || df.fieldname,
 		});
 		const me = frappe.session.user;
-		return counts
+		const list = counts
 			.filter((c) => c.count)
 			.sort((a, b) => (b.name === me) - (a.name === me))
 			.map((c) => {
@@ -853,6 +827,12 @@ export function values(ctx) {
 				const label = c.title || (people ? frappe.user.full_name(c.name) : c.name);
 				return { value: c.name, label, count: c.count, search: `${label} ${c.name}` };
 			});
+		if (people) await add_pictures(list);
+		return list;
+	}
+
+	function add_pictures(list) {
+		return load_people(list.map((option) => option.value));
 	}
 
 	function standard_users(found) {
@@ -873,7 +853,7 @@ export function values(ctx) {
 		const me = frappe.session.user;
 		const name = frappe.user_info(me).fullname;
 		const label = __("Me");
-		return { value: me, label, description: name, search: `${label} ${name} ${me}` };
+		return { value: me, label, description: me, search: `${label} ${name} ${me}` };
 	}
 
 	function me_first(list, add) {
@@ -885,8 +865,6 @@ export function values(ctx) {
 		return [mine, ...rest];
 	}
 
-	// rows now answer `asked`: a Down pressed while they were on their way lights the first, and
-	// an Enter picks
 	function answer(asked) {
 		if (gone) return;
 		if (asked !== answered) keys.reset();
@@ -894,6 +872,12 @@ export function values(ctx) {
 		if (asked !== query) return;
 		if (down_waiting) keys.first(down_waiting);
 		if (enter_waiting) keys.lit() ? keys.lit().click() : pick_first();
+		else if (asked && !keys.lit()) {
+			// the row Enter picks is lit while typing, as in a combobox
+			const rows = [...$list[0].querySelectorAll(".es-menu__item")];
+			const at = single ? 0 : rows.findIndex((row) => row.ariaSelected !== "true");
+			if (rows[at]) keys.first(at + 1);
+		}
 		down_waiting = 0;
 		enter_waiting = false;
 	}
@@ -902,8 +886,7 @@ export function values(ctx) {
 		if (counts) return load_counts();
 		const asked = query;
 		if (listed) {
-			const q = query.toLowerCase();
-			rows = listed.filter((o) => !q || o.label.toLowerCase().includes(q));
+			rows = matching(listed, query);
 			rows.forEach((r) => known.set(String(r.value), r));
 			render();
 			return answer(asked);
@@ -913,8 +896,7 @@ export function values(ctx) {
 		failed = false;
 		if (!start) rows = [];
 		render();
-		// a list script's get_query narrows the records; people filters cover everyone who can
-		// own or be assigned a document
+		// people filters cover everyone who can own or be assigned a document
 		const { query: method, filters, ...extra } = query_args(ctx.get_query);
 		let page;
 		try {
@@ -931,15 +913,14 @@ export function values(ctx) {
 					reference_doctype: ctx.doctype,
 					link_fieldname: df.fieldname,
 					filters: search_filters(df, filters, people),
+					include_image: people ? 0 : 1,
 				},
 				no_spinner: true,
 				silent: true,
 			});
 		} catch {
-			// the server shows why (no permission, a bad query); the list stops loading
 			failed = id === request;
 		}
-		// an older search that answers late is dropped
 		if (gone || id !== request) return;
 		const found = (page?.message || []).map((r) => {
 			const option = people
@@ -948,6 +929,7 @@ export function values(ctx) {
 						value: r.value,
 						label: strip_html(r.label || r.value),
 						description: strip_html(r.description || ""),
+						image: r.image,
 				  };
 			known.set(String(option.value), option);
 			// the chip reads the same name the row showed, for records the desk hasn't seen
@@ -956,6 +938,11 @@ export function values(ctx) {
 			}
 			return option;
 		});
+		if (people) {
+			await add_pictures(found);
+			if (gone || id !== request) return;
+		}
+		pictured = pictured || found.some((option) => option.image);
 		more = found.length === PAGE;
 		const asks_me = !query || __("Me").toLowerCase().startsWith(query.toLowerCase());
 		const add_me = !start && asks_me && !method && !filters;
@@ -996,7 +983,6 @@ const PERIODS = [
 	["next 7 days", "next 30 days", "next month"],
 ];
 
-/** A desk timespan ("last month") as its label ("Last Month"), as the Advanced rows name it. */
 let period_labels;
 export const period_label = (value) => {
 	period_labels ??= new Map(
@@ -1007,7 +993,6 @@ export const period_label = (value) => {
 	return period_labels.get(value) ?? __(String(value).replace(/\b\w/g, (c) => c.toUpperCase()));
 };
 
-// the days a timespan covers, to show on the calendar (the server decides the filter itself)
 function period_range(value) {
 	const today = moment().startOf("day");
 	if (value === "today") return [today, today];
@@ -1039,8 +1024,6 @@ function period_range(value) {
 	return [start, start.clone().endOf(m[2]).startOf("day")];
 }
 
-// a typed date: the user's day/month order with any of - / . between, short or long, then ISO and
-// "5 Nov 2026"; null when blank, undefined when it can't be read
 function read_day(text) {
 	const t = text.trim();
 	if (!t) return null;
@@ -1073,8 +1056,6 @@ export function date(ctx) {
 	let condition = "Between";
 	if (rule?.[0] === "is" || DAY_CONDITIONS.includes(rule?.[0])) condition = condition_of(rule);
 	let current = rule ? { condition: rule[0], value: rule[1] } : null;
-	// periods an app adds through the filters_config hook (Fiscal Year), fetched once and kept
-	// where the Advanced rows keep them
 	const configs = frappe.boot.additional_filters_config;
 	const choices_of = (field) =>
 		(field?.options || []).map((o) =>
@@ -1090,7 +1071,7 @@ export function date(ctx) {
 
 	const $root = $('<div class="es-filter-picker es-filter-picker--date"></div>');
 	const $head = $('<div class="es-filter-picker__head"></div>').appendTo($root);
-	const $error = $('<p class="es-filter-picker__error" role="alert" hidden></p>');
+	const $error = $('<p class="es-filter-picker__hint" role="status" hidden></p>');
 	const $hint = $('<p class="es-filter-picker__hint"></p>').text(ctx.hint || "");
 	const $body = $('<div class="es-filter-picker__body flex min-h-0"></div>').appendTo($root);
 	const $periods = $(
@@ -1117,9 +1098,7 @@ export function date(ctx) {
 		}
 	);
 
-	// the days kept when the condition changes: a single day keeps its date, a range or a
-	// period keeps the end that still means the same ("1 – 5 Aug", then "on or after": 1 Aug),
-	// and a single day becomes the matching side of a range ("before 5 Aug": up to 4 Aug)
+	// keep the end that still means the same: "1 – 5 Aug", then "on or after", gives 1 Aug
 	function day_rules(was, now, days) {
 		if (is_set_condition(now)) return set_rule(now);
 		if (!was) return [];
@@ -1161,7 +1140,6 @@ export function date(ctx) {
 		ctx.set(rules);
 	}
 
-	// the days the filter covers now; a Between open at one end has a null there
 	function span() {
 		if (!current) return null;
 		if (current.condition === "Timespan") return period_range(current.value);
@@ -1194,8 +1172,8 @@ export function date(ctx) {
 			(from === undefined && $from.val() ? $from : $to).attr("aria-invalid", "true");
 			$error
 				.text(
-					__("Can't read {0}. Type a date like {1}.", [
-						bad,
+					__("Can’t read “{0}”. Type a date like {1}.", [
+						String(bad).trim(),
 						show(frappe.datetime.get_today()),
 					])
 				)
@@ -1215,8 +1193,7 @@ export function date(ctx) {
 
 	// a box shown as unreadable is read again even when its text is back to what is applied
 	const changed = () => `${$from.val()}|${$to.val()}` !== before || !$error.prop("hidden");
-	// typing applies on Enter or on leaving the boxes, and only when something was typed, so a
-	// period such as "This Month" stays a period when the boxes are left as they were
+	// only typed text applies, so a period like "This Month" stays a period when the boxes are left
 	let before = "";
 	for (const $input of [$from, $to]) {
 		$input.on("keydown", (e) => {
@@ -1242,8 +1219,7 @@ export function date(ctx) {
 			const save = () => {
 				if (!gone && changed()) commit_typed();
 			};
-			// a calendar day pressed is clicked next: the typed day is saved first, so the click
-			// adds to it ("From" typed, "To" clicked)
+			// a calendar day pressed next adds to the typed day, so save first
 			if (pressing === "calendar") return save();
 			// saved once focus has landed, so the redraw keeps it on the row Tab moved to
 			setTimeout(save);
@@ -1258,7 +1234,6 @@ export function date(ctx) {
 	$periods.on("pointerdown", press("period"));
 	$calendar.on("pointerdown", press("calendar"));
 
-	// a menu row beside the calendar; a phone's are buttons, the pick the outline button
 	function period_row(label, active, rule) {
 		let $row;
 		if (frappe.is_mobile()) {
@@ -1267,6 +1242,7 @@ export function date(ctx) {
 			const $label = $('<span class="es-menu__label"></span>').text(label);
 			frappe.ui.tooltip($label, { text: label, only_on_overflow: true });
 			$row = $('<button type="button" class="es-menu__item"></button>').append($label);
+			if (active) $row.append(icon("check"));
 		}
 		return $row
 			.attr("aria-pressed", active ? "true" : "false")
@@ -1279,15 +1255,13 @@ export function date(ctx) {
 			});
 	}
 
-	// a phone shows the boxes and the calendar a pick filled, at the pane's top, not the period
-	// the redraw scrolled to; a popover's periods scroll in a column of their own
+	// on a phone, show the boxes and calendar at the top, not the period the redraw scrolled to
 	function show_top() {
 		const $scroller = $root.closest(".es-bottom-sheet .es-filter-panel__picker");
 		requestAnimationFrame(() => $scroller.scrollTop(0));
 	}
 
-	// a phone has no room for forty fiscal years: one button opens them in a menu under it, the
-	// current year first. It is kept across redraws, so focus comes back to it when the menu closes
+	// a phone has no room for forty fiscal years: one button opens them in a menu
 	const hook_menus = new Map();
 	function hook_menu(hook) {
 		const is_on = (choice) =>
@@ -1318,7 +1292,6 @@ export function date(ctx) {
 		return $menu.attr("data-state", on ? "checked" : null);
 	}
 
-	// the period holding today first (a `query_value` is its from and to days), then as listed
 	function hook_choices(hook) {
 		const today = frappe.datetime.get_today();
 		const now = hook.choices.find(
@@ -1378,7 +1351,6 @@ export function date(ctx) {
 			const rule = (ctx.others || []).find((f) => f[1] === hook.depends_on && f[2] === "=");
 			args[hook.depends_on] = rule?.[3];
 		}
-		// the server says why it failed; the period group just stays out
 		configs[hook.key].data = await frappe.xcall(hook.get_field, args).catch(() => null);
 		if (gone) return;
 		hook.choices = choices_of(configs[hook.key].data);
@@ -1391,35 +1363,41 @@ export function date(ctx) {
 	}
 
 	function show_picked() {
+		const list = $periods[0];
 		const picked = $periods.find('[data-state="checked"]')[0];
-		if (picked) picked.scrollIntoView({ block: "nearest" });
-		else $periods.scrollTop(0);
+		const seen = (el) => {
+			const box = el.getBoundingClientRect();
+			const view = list.getBoundingClientRect();
+			return box.top >= view.top && box.bottom <= view.bottom;
+		};
+		if (!picked) return $periods.scrollTop(0);
+		if (seen(picked)) return;
+		const group = picked.closest(".es-filter-picker__period-group") || picked;
+		list.scrollTop += group.getBoundingClientRect().top - list.getBoundingClientRect().top;
 	}
 
-	// the month to show: the one with today when the span runs past it, else the span's last
 	function view_date(days) {
 		const [from, to] = days || [];
 		const end = to || from;
-		if (!end) return new Date();
-		if (from && from.isSameOrBefore(moment(), "day") && end.isAfter(moment(), "day")) {
-			return new Date();
-		}
+		const today = user_today();
+		if (!end) return today;
+		if (from && from.isSameOrBefore(today, "day") && end.isAfter(today, "day")) return today;
 		return end.toDate();
 	}
 
 	let calendar;
-	// closed: what was typed is saved once, and nothing after touches the calendar
 	let gone = false;
-	// the first day of a span picked on the calendar, until the second click
 	let first_day = null;
 	function make_calendar() {
 		calendar?.destroy();
 		const days = span();
+		$calendar.attr("data-range", condition === "Between" ? "" : null);
 		calendar = new AirDatepicker($calendar[0], {
 			inline: true,
 			range: condition === "Between",
+			navTitles: { days: "MMMM yyyy" },
 			toggleSelected: false,
-			locale: frappe.ui.form.get_datepicker_locale(),
+			locale: one_letter_days(frappe.ui.form.get_datepicker_locale()),
 			firstDay: frappe.datetime.get_first_day_of_the_week_index(),
 			selectedDates: (days || []).filter(Boolean).map((d) => d.toDate()),
 			startDate: view_date(days),
@@ -1432,13 +1410,11 @@ export function date(ctx) {
 				if (condition !== "Between") {
 					apply([[condition, picked[0]]]);
 				} else if (picked.length === 1) {
-					// two clicks make a span: the first marks where it starts, and filters on that
-					// day by itself only if the picker closes before the second
+					// the first click alone filters on that day only if the picker closes before the second
 					first_day = picked[0];
 					$from.val(show(first_day));
 					$to.val("");
 					before = `${$from.val()}|${$to.val()}`;
-					// a sheet's Apply counts it as a change, as it does a typed date
 					$from.trigger("input");
 					draw_periods();
 					return;
@@ -1449,14 +1425,23 @@ export function date(ctx) {
 				draw_periods();
 			},
 		});
+		// one day (before, after, on) is most often today
+		if (condition !== "Between") {
+			frappe.ui
+				.button({
+					label: __("Today"),
+					variant: "ghost",
+					css_class: "es-filter-picker__today",
+					onclick: () => calendar.selectDate(user_today()),
+				})
+				.insertBefore($calendar.find('.air-datepicker-nav--action[data-action="next"]'));
+		}
 	}
 
-	// after a period or typed dates: the calendar shows them without rebuilding
 	function show_on_calendar() {
 		if (gone) return;
 		const days = (span() || []).filter(Boolean);
-		// selecting a day would also turn to its month; the month is set once, below, and a day
-		// being pressed keeps it, or the redrawn month loses the click
+		// a redrawn month would lose the click on a day being pressed
 		calendar.opts.moveToOtherMonthsOnSelect = false;
 		calendar.clear({ silent: true });
 		if (days.length)
@@ -1478,7 +1463,7 @@ export function date(ctx) {
 		$box.find(".es-filter-picker__input").detach();
 		$box.children(".es-filter-picker__box-label").remove();
 		$from.attr({
-			placeholder: condition === "Between" ? __("From") : show(frappe.datetime.get_today()),
+			placeholder: condition === "Between" ? __("From") : __("Pick a date"),
 			"aria-label": condition === "Between" ? __("From date") : __("Date"),
 		});
 		const empty_check = is_set_condition(condition);
@@ -1497,8 +1482,7 @@ export function date(ctx) {
 	hooks.forEach(load_hook);
 	setTimeout(show_picked);
 	if (!is_set_condition(condition)) focus_soon($from[0], ctx);
-	// the bar calls this when the picker closes, so the calendar goes with its panel; a date
-	// typed but not yet entered is kept, as the other pickers keep theirs
+	// a typed date not yet entered is kept, as the other pickers keep theirs
 	$root[0].destroy = () => {
 		if (gone) return;
 		if (first_day) apply([["Between", [first_day, first_day]]]);
@@ -1510,9 +1494,9 @@ export function date(ctx) {
 }
 
 const number_options = (df) => [
-	{ label: __("Between"), value: "Between" },
 	{ label: __("Equals"), value: "=" },
 	{ label: __("Not equals"), value: "!=" },
+	{ label: __("Between"), value: "Between" },
 	{ label: __("More than"), value: ">" },
 	{ label: __("Less than"), value: "<" },
 	{ label: __("At least"), value: ">=" },
@@ -1521,8 +1505,6 @@ const number_options = (df) => [
 ];
 
 // a pill clicked again lets go, so none may be picked
-// a phone's choices are buttons in even rows, the pick the outline button; wider screens keep
-// Tab Buttons. `data-count` sets the rows out
 function choice_buttons($row, choices, on_pick) {
 	const phone = frappe.is_mobile();
 	$row.addClass(phone ? "es-filter-picker__choices" : "es-tab-buttons").attr(
@@ -1553,58 +1535,202 @@ function mark_choices($row) {
 	});
 }
 
+// pasted "₹ 3,00,000.50" reads 300000.50; amounts may be typed short: 10k, 1.5L, 2Cr
+const SHORTHAND = {
+	k: 1e3,
+	l: 1e5,
+	lac: 1e5,
+	lacs: 1e5,
+	lakh: 1e5,
+	lakhs: 1e5,
+	m: 1e6,
+	mn: 1e6,
+	cr: 1e7,
+	crore: 1e7,
+	crores: 1e7,
+};
+
+// the site's own marks: "1.234,50" in a #.###,## format is 1234.50
+const amount_text = (text, format = get_number_format()) => {
+	const { decimal_str, group_sep } = window.get_number_format_info(format);
+	let typed = String(text).replace(/\s/g, "");
+	if (group_sep.trim()) typed = typed.split(group_sep).join("");
+	if (decimal_str && decimal_str !== ".") typed = typed.split(decimal_str).join(".");
+	if (/^-?\d*\.?\d+e\d*$/i.test(typed)) return typed;
+	const [, body, tail] = typed.match(/^(.*?)([a-z]*)$/i);
+	const word = tail.toLowerCase();
+	const keeps = word === "e" || Object.keys(SHORTHAND).some((w) => word && w.startsWith(word));
+	const [whole, ...rest] = body.replace(/[^\d.-]/g, "").split(".");
+	const number = whole.replace(/(?!^)-/g, "") + (rest.length ? `.${rest.join("")}` : "");
+	return number + (keeps ? tail : "");
+};
+
+// a number held with "." shown with the site's decimal mark: "1.5" is "1,5" in #.###,##
+const site_marks = (text, format = get_number_format()) => {
+	const { decimal_str } = window.get_number_format_info(format);
+	return decimal_str && decimal_str !== "."
+		? String(text).replace(".", decimal_str)
+		: String(text);
+};
+
+const amount_value = (text) => {
+	const [, number, word] = String(text).match(/^(-?[\d.]+)([a-z]+)$/i) || [];
+	const times = word && SHORTHAND[word.toLowerCase()];
+	if (times) return String(flt(Number(number) * times));
+	return /e/i.test(text) && !Number.isNaN(Number(text)) ? String(Number(text)) : String(text);
+};
+
+/** `$value.raw()` gets what was typed, `$value.raw(v)` sets it. */
+function number_box({
+	placeholder,
+	label,
+	prefix = "",
+	suffix = "",
+	group = false,
+	format = get_number_format(),
+}) {
+	const $value = $('<label class="es-filter-picker__value"></label>');
+	const $input = input_el({ placeholder, label }).attr("inputmode", "decimal");
+	const $suffix = $(
+		'<span class="es-filter-picker__affix shrink-0 text-ink-gray-5" aria-hidden="true"></span>'
+	).text(suffix);
+	$value.append(
+		prefix
+			? $(
+					'<span class="es-filter-picker__affix shrink-0 text-ink-gray-5" aria-hidden="true"></span>'
+			  ).text(prefix)
+			: "",
+		$input,
+		suffix ? $suffix : ""
+	);
+	$value.toggleClass("es-filter-picker__value--unit", Boolean(suffix));
+	let raw = "";
+	let typing = false;
+	let pointing = false;
+	const shown = () => {
+		if (!group || typing || !/\d/.test(raw) || Number.isNaN(Number(raw)))
+			return site_marks(raw, format);
+		const decimals = (raw.split(".")[1] || "").length;
+		return format_number(Number(raw), format, decimals);
+	};
+	const draw = () => {
+		$input.val(shown());
+		$suffix.toggleClass("ps-1", raw === "");
+	};
+	$value.raw = (value) => {
+		if (value === undefined) return raw;
+		raw = value == null ? "" : String(value);
+		draw();
+	};
+	$value.input = $input;
+	$input.on("input", () => {
+		const el = $input[0];
+		const clean = amount_text(el.value, format);
+		// the box keeps the site's decimal mark: a "." written back would read as a group mark
+		const typed = site_marks(clean, format);
+		if (typed !== el.value) {
+			// a dropped letter or minus leaves the caret where it was
+			const at = amount_text(
+				el.value.slice(0, el.selectionStart ?? el.value.length),
+				format
+			).length;
+			el.value = typed;
+			el.setSelectionRange(at, at);
+		}
+		raw = amount_value(clean);
+		$suffix.toggleClass("ps-1", raw === "");
+	});
+	if (group) {
+		$input.on("pointerdown", () => (pointing = !typing));
+		// clicking into "5,00,000" keeps the caret after the same digit once the commas go
+		$input.on("pointerup", () => {
+			if (!pointing) return;
+			pointing = false;
+			const el = $input[0];
+			const at = amount_text(
+				el.value.slice(0, el.selectionStart ?? el.value.length),
+				format
+			).length;
+			typing = true;
+			draw();
+			el.setSelectionRange(at, at);
+		});
+		$input.on("focus", () => {
+			if (pointing) return;
+			typing = true;
+			draw();
+			$input[0].select();
+		});
+	}
+	$input.on("blur", () => {
+		typing = false;
+		pointing = false;
+		if (["-", ".", "-."].includes(raw) || Number.isNaN(Number(raw))) raw = "";
+		draw();
+	});
+	draw();
+	return $value;
+}
+
 export function number(ctx) {
 	const { df } = ctx;
 	if (df.fieldtype === "Duration") return duration(ctx);
 	const [rule] = ctx.rules;
 	const options = number_options(df);
-	// a count or an amount is usually matched exactly; a percent is read in ranges
-	const start = df.fieldtype === "Percent" ? "Between" : "=";
-	let condition = rule ? condition_of(rule) : start;
-	// typed as people count it (stars), saved as the field stores it
-	const scale = scale_of(df);
+	const percent = df.fieldtype === "Percent";
 	const rating = df.fieldtype === "Rating";
-	// number boxes give "2.5" whatever the site's number format, so they read with Number()
+	const whole = df.fieldtype === "Int";
+	const start = percent || rating || df.fieldtype === "Currency" ? ">=" : "=";
+	let condition = rule ? condition_of(rule) : start;
+	const scale = scale_of(df);
 	const shown = (v) => {
 		if (is_blank(v)) return "";
 		if (rating) return stars_of(df, Number(v));
 		return Number(v);
 	};
+	// no minus on a field that can't be negative; amounts and quantities can be
+	const limits = {
+		min: rating ? 0 : df.min_value ? Number(df.min_value) : df.non_negative ? 0 : null,
+		max: rating ? scale : df.max_value ? Number(df.max_value) : percent ? 100 : null,
+	};
+	if (percent && limits.min == null) limits.min = 0;
+	const bounded = limits.min != null && limits.max != null;
+	const currency = df.fieldtype === "Currency";
+	const code = frappe.defaults.get_default("currency");
+	// a currency set per record (options name a field) has no one symbol
+	const symbol = currency && !df.options ? window.get_currency_symbol(code) || "" : "";
+	const on_right = currency && frappe.model.get_value(":Currency", code, "symbol_on_right");
+	const box = (placeholder, label) =>
+		number_box({
+			placeholder,
+			label,
+			group: currency,
+			prefix: on_right ? "" : symbol,
+			// an amount reads in its currency's own format, as its chip and the list do
+			format: get_number_format(currency ? code : undefined),
+			suffix: on_right ? symbol : { Percent: "%", Rating: "★" }[df.fieldtype] || "",
+		});
+	const $from = box(__("From"), __("From"));
+	const $to = box(__("To"), __("To"));
+	const unit = currency || percent || rating;
+	const $value = box(unit ? "0" : __("Type a number"), __(df.label, null, df.doctype));
 	const [from, to] = rule?.[0] === "Between" ? list_of(rule[1]).map(shown) : [];
-	const bounds = df.fieldtype === "Percent" ? [0, 100] : null;
-	const unit = { Percent: " %", Rating: " ★" }[df.fieldtype] || "";
+	$from.raw(from ?? "");
+	$to.raw(to ?? "");
+	$value.raw(rule && !["Between", "is"].includes(rule[0]) ? shown(rule[1]) : "");
 
-	const $root = $('<div class="es-filter-picker es-filter-picker--number"></div>');
-	const $from = input_el({
-		type: "number",
-		placeholder: __("From") + unit,
-		label: __("From"),
-		value: from ?? "",
-	});
-	const $to = input_el({
-		type: "number",
-		placeholder: __("To") + unit,
-		label: __("To"),
-		value: to ?? "",
-	});
-	const $value = input_el({
-		type: "number",
-		placeholder: __("Value") + unit,
-		label: __(df.label, null, df.doctype),
-		value: rule && !["Between", "is"].includes(rule[0]) ? shown(rule[1]) : "",
-	});
 	const $box = condition_box(
 		{ label: __(df.label, null, df.doctype), options, value: condition },
 		(value) => {
 			const carried = carried_value(condition, value, {
-				value: $value.val(),
-				from: $from.val(),
-				to: $to.val(),
+				value: $value.raw(),
+				from: $from.raw(),
+				to: $to.raw(),
 			});
-			if (carried && "value" in carried) $value.val(carried.value);
+			if (carried && "value" in carried) $value.raw(carried.value);
 			else if (carried) {
-				$from.val(carried.from);
-				$to.val(carried.to);
+				$from.raw(carried.from);
+				$to.raw(carried.to);
 			}
 			condition = value;
 			draw();
@@ -1612,9 +1738,12 @@ export function number(ctx) {
 		}
 	);
 	const $extra = $('<div class="es-filter-picker__extra"></div>');
-	$root.append($box, $extra);
+	const $root = $('<div class="es-filter-picker es-filter-picker--number"></div>').append(
+		$box,
+		$extra
+	);
 
-	const num = (v) => (is_blank(v) ? null : flt(Number(v)));
+	const num = (v) => (is_blank(v) || Number.isNaN(Number(v)) ? null : flt(Number(v)));
 	const stored = (v) => {
 		if (v == null) return "";
 		return rating ? rating_of(df, v) : v;
@@ -1623,136 +1752,208 @@ export function number(ctx) {
 		if (is_set_condition(condition)) return ctx.set(set_rule(condition));
 		if (not_whole()) return;
 		if (condition === "Between") {
-			const [a, b] = in_order(num($from.val()), num($to.val()));
+			const [a, b] = in_order(num($from.raw()), num($to.raw()));
 			return ctx.set(a == null && b == null ? [] : [["Between", [stored(a), stored(b)]]]);
 		}
-		const v = num($value.val());
+		const v = num($value.raw());
 		ctx.set(v == null ? [] : [[condition, stored(v)]]);
 	}
-	// a save after typing stops; one still waiting when the picker closes runs then (`flush`)
 	const later = frappe.utils.debounce(save, 300);
-	// a whole-number field takes no decimals: one typed stays in the box with a line saying why,
-	// and nothing is saved until the number is whole again
-	const whole = df.fieldtype === "Int";
-	const $whole_hint = $('<p class="es-filter-picker__hint" hidden></p>')
+	// a decimal in a whole-number field stays in the box but isn't saved
+	const $whole_hint = $('<p class="es-filter-picker__hint" role="status" hidden></p>')
 		.text(__("{0} takes whole numbers only", [__(df.label, null, df.doctype)]))
 		.insertAfter($box);
 	// only the boxes shown count: a box the condition hid keeps its text but isn't saved
 	const shown_boxes = () =>
 		is_set_condition(condition) ? [] : condition === "Between" ? [$from, $to] : [$value];
-	const not_whole = () =>
-		whole && shown_boxes().some(($i) => !Number.isInteger(Number($i.val() || 0)));
-	[$from, $to, $value].forEach(($i) => {
-		$i.attr("inputmode", whole ? "numeric" : "decimal");
-		if (whole) {
-			$i.attr("step", 1).on("keydown", (e) => {
-				if (["e", "E"].includes(e.key)) e.preventDefault();
+	const not_whole = () => whole && shown_boxes().some(($b) => $b.raw().includes("."));
+	const tidy = ($b) => {
+		const v = num($b.raw());
+		if (v == null) return;
+		if (limits.max != null && v > limits.max) $b.raw(limits.max);
+		else if (limits.min != null && v < limits.min) $b.raw(limits.min);
+	};
+	// leaving both boxes, or Enter, puts a reversed range in order; From to To doesn't
+	const settle = () => {
+		const [a, b] = [num($from.raw()), num($to.raw())];
+		if (condition !== "Between" || a == null || b == null || a <= b) return;
+		const low = $to.raw();
+		$to.raw($from.raw());
+		$from.raw(low);
+	};
+	$box.on("focusout", (e) => {
+		if (!$box[0].contains(e.relatedTarget)) settle();
+	});
+	$box.on("keydown", (e) => {
+		if (e.key === "Enter") settle();
+	});
+	for (const $b of [$from, $to, $value]) {
+		const $i = $b.input;
+		if (rating) {
+			$i.on("change", () => {
+				if ($b.raw() !== "") $b.raw(shown(stored(num($b.raw()))));
 			});
 		}
-		// a Rating takes whole or half stars, from none up to the field's own count
-		if (rating) {
-			$i.attr({ min: 0, max: scale, step: 0.5 })
-				.on("keydown", (e) => {
-					if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault();
-				})
-				.on("change", () => {
-					if ($i.val() !== "") $i.val(shown(stored(num($i.val()))));
-				});
-		}
-		// From after To is the same span (it saves so): once both boxes are left, they read so
-		$i.on("blur", (e) => {
-			if (condition !== "Between" || [$from[0], $to[0]].includes(e.relatedTarget)) return;
-			const [a, b] = [num($from.val()), num($to.val())];
-			if (a == null || b == null || a <= b) return;
-			const low = $to.val();
-			$to.val($from.val());
-			$from.val(low);
-		});
 		$i.on("input", () => {
-			// "3." is still being typed: the box reads empty until the next digit
-			if ($i[0].validity?.badInput) return;
-			const $ranges = $extra.children(".es-filter-picker__ranges");
-			if ($ranges.length) mark_choices($ranges);
 			$whole_hint.prop("hidden", !not_whole());
+			tidy($b);
+			mark_choices($extra.children(".es-filter-picker__ranges"));
+			sync_slider();
 			if (not_whole()) return later.cancel();
-			if (rating && Number($i.val()) > scale) $i.val(scale);
 			later();
 		});
-	});
+	}
 
+	// Equals / Not equals take one exact value, so they get no slider or ranges
+	let sync_slider = () => {};
 	function draw() {
-		$box.find(".es-filter-picker__input").detach();
+		$box.find(".es-filter-picker__value").detach();
 		$box.children(".es-filter-picker__box-label").remove();
 		$extra.empty();
+		sync_slider = () => {};
 		show_set_hint($box, df, condition);
 		$whole_hint.prop("hidden", !not_whole());
 		if (is_set_condition(condition)) return;
 		$box.append(condition === "Between" ? range_boxes($from, $to) : [$value]);
-		if (!bounds) return;
-		if (condition === "Between") {
-			const cuts = [0, 25, 50, 75, 100];
-			const $ranges = $('<div class="es-filter-picker__ranges" role="group"></div>')
-				.attr("aria-label", __("Common ranges"))
-				.appendTo($extra);
-			const ranges = cuts.slice(0, -1).map((a, i) => {
-				const b = cuts[i + 1];
-				return {
-					label: `${a}–${b}%`,
-					on: () => num($from.val()) === a && num($to.val()) === b,
-					pick: (on) => {
-						$from.val(on ? "" : a);
-						$to.val(on ? "" : b);
-						save();
-						draw();
-						// the redrawn range keeps focus, so the keyboard (and Escape) stays here
-						$extra.find(".es-filter-picker__ranges").children().eq(i).trigger("focus");
-					},
-				};
+		if (!bounded || ["=", "!="].includes(condition)) return;
+		if (condition === "Between" && percent) return draw_ranges();
+		if (condition === "Between" && !rating) return;
+		draw_slider();
+	}
+
+	function draw_ranges() {
+		const cuts = [0, 5, 10, 25, 50, 100];
+		const $ranges = $('<div class="es-filter-picker__ranges" role="group"></div>')
+			.attr("aria-label", __("Common ranges"))
+			.appendTo($extra);
+		const ranges = cuts.slice(0, -1).map((a, i) => {
+			const b = cuts[i + 1];
+			return {
+				label: b === 100 ? `${a}+` : `${a}–${b}`,
+				on: () => num($from.raw()) === a && num($to.raw()) === b,
+				pick: (on) => {
+					$from.raw(on ? "" : a);
+					$to.raw(on ? "" : b);
+					save();
+					draw();
+					// the redrawn range keeps focus, so the keyboard (and Escape) stays here
+					$extra.find(".es-filter-picker__ranges").children().eq(i).trigger("focus");
+				},
+			};
+		});
+		choice_buttons($ranges, ranges);
+	}
+
+	function draw_slider() {
+		const { min, max } = limits;
+		const step = rating ? 0.5 : 1;
+		const pair = condition === "Between";
+		const $track = $('<div class="es-filter-picker__slider-track"></div>');
+		const knob = (label) =>
+			$('<input type="range" class="es-filter-picker__slider">').attr({
+				min,
+				max,
+				step,
+				"aria-label": label,
 			});
-			choice_buttons($ranges, ranges);
-		} else if (["<", ">", "<=", ">="].includes(condition)) {
-			const $slider = $('<input type="range" class="es-filter-picker__slider">')
-				.attr({
-					min: bounds[0],
-					max: bounds[1],
-					step: 0.5,
-					"aria-label": __(df.label, null, df.doctype),
-				})
-				.val(num($value.val()) ?? bounds[0])
-				.on("input", () => {
-					$value.val($slider.val());
-					paint_kept($slider, bounds, condition);
-					later();
-				});
-			$value.off("input.slider").on("input.slider", () => {
-				$slider.val($value.val());
-				paint_kept($slider, bounds, condition);
-			});
-			paint_kept($slider, bounds, condition);
-			const $scale = $('<div class="es-filter-picker__scale" aria-hidden="true"></div>');
-			// each mark sits where the knob does at that value
-			[0, 25, 50, 75, 100].forEach((n) =>
-				$scale.append(
-					$("<span></span>")
-						.text(`${n}%`)
-						.css("--at", n / 100)
-				)
+		const $low = knob(pair ? __("From") : __(df.label, null, df.doctype));
+		const $high = pair ? knob(__("To")) : $();
+		$track.append($low, $high);
+		const paint = () => {
+			// a knob's centre sits half its width in from each end; at an end the fill reaches it
+			const at = (v) =>
+				v <= min
+					? "0%"
+					: v >= max
+					? "100%"
+					: `calc(var(--knob-size) / 2 + (100% - var(--knob-size)) * ${
+							(v - min) / (max - min)
+					  })`;
+			const kept = Number($low.val());
+			const [a, b] = pair
+				? [kept, Number($high.val())].sort((x, y) => x - y)
+				: [">", ">="].includes(condition)
+				? [kept, max]
+				: [min, kept];
+			$track[0].style.setProperty("--kept-start", at(a));
+			$track[0].style.setProperty("--kept-end", at(b));
+			$track.toggleClass(
+				"es-filter-picker__slider-track--empty",
+				pair && num($from.raw()) == null && num($to.raw()) == null
 			);
-			$extra.append($slider, $scale);
-		}
+		};
+		sync_slider = () => {
+			if (pair) {
+				$low.val(num($from.raw()) ?? min);
+				$high.val(num($to.raw()) ?? max);
+			} else {
+				$low.val(num($value.raw()) ?? min);
+			}
+			paint();
+		};
+		$low.on("input", () => {
+			(pair ? $from : $value).raw($low.val());
+			paint();
+			later();
+		});
+		$high.on("input", () => {
+			$to.raw($high.val());
+			paint();
+			later();
+		});
+		sync_slider();
+		$track.on("pointerdown", (e) => {
+			if (e.target !== $track[0]) return;
+			const box = $track[0].getBoundingClientRect();
+			const knob_size = $low[0].offsetHeight;
+			const share = Math.min(
+				1,
+				Math.max(0, (e.clientX - box.left - knob_size / 2) / (box.width - knob_size))
+			);
+			const from_start = frappe.utils.is_rtl() ? 1 - share : share;
+			const near = Math.round((min + (max - min) * from_start) / step) * step;
+			// a click within a few pixels of a labelled mark means that mark: 75, not 76
+			const px = (n) => ((n - min) / (max - min)) * (box.width - knob_size);
+			const mark = marks.find((n) => Math.abs(px(n) - px(near)) <= 4);
+			const value = mark ?? near;
+			const near_high =
+				pair &&
+				Math.abs(value - Number($high.val())) < Math.abs(value - Number($low.val()));
+			(near_high ? $high : $low).val(value).trigger("input").trigger("focus");
+		});
+		const marks = rating
+			? Array.from({ length: max - min + 1 }, (_, i) => min + i)
+			: [0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f);
+		const $scale = $('<div class="es-filter-picker__scale" aria-hidden="true"></div>');
+		const unit = { Percent: "%", Rating: "★" }[df.fieldtype] || "";
+		marks.forEach((n) =>
+			$scale.append(
+				$("<span></span>")
+					.text(`${+n.toFixed(2)}${unit}`)
+					.css("--at", (n - min) / (max - min))
+			)
+		);
+		$extra.append($track, $scale);
 	}
 
 	draw();
-	focus_soon((condition === "Between" ? $from : $value)[0], ctx);
+	focus_soon((condition === "Between" ? $from : $value).input[0], ctx);
 	$root[0].destroy = later.flush;
 	return $root[0];
 }
 
-// parts of the day a time filter offers at once; each stays within one day
+// the user's own today, as the form's Date field takes it, not the computer's
+const user_today = () => frappe.datetime.str_to_obj(frappe.datetime.now_date());
+
+const one_letter_days = (locale) => ({
+	...locale,
+	daysMin: locale.daysMin.map((day) => [...day][0]),
+});
+
 const DAY_PARTS = () => [
-	[__("Morning"), "06:00", "11:59"],
-	[__("Afternoon"), "12:00", "16:59"],
-	[__("Evening"), "17:00", "20:59"],
+	[__("Morning"), "06:00", "12:00"],
+	[__("Afternoon"), "12:00", "17:00"],
+	[__("Evening"), "17:00", "21:00"],
 ];
 
 const show_time = (hhmm) => {
@@ -1760,10 +1961,7 @@ const show_time = (hhmm) => {
 	return hhmm && time.isValid() ? time.format("HH:mm") : hhmm || "";
 };
 
-/**
- * A typed time as "HH:mm": "9", "930", "0930" or "9:30".
- * Null for an empty box, undefined for one that isn't a time.
- */
+/** "9", "930", "0930" or "9:30" as "HH:mm"; null when empty, undefined when not a time. */
 function read_time(text) {
 	const t = String(text || "").trim();
 	if (!t) return null;
@@ -1775,7 +1973,6 @@ function read_time(text) {
 	return time.isValid() ? time.format("HH:mm") : undefined;
 }
 
-/** A time of day: a date's conditions without its calendar, and parts of the day for a range. */
 export function time(ctx) {
 	const { df } = ctx;
 	const [rule] = ctx.rules;
@@ -1789,7 +1986,6 @@ export function time(ctx) {
 		...set_options(df),
 	];
 	let condition = rule ? condition_of(rule) : "Between";
-	// the server keeps seconds too; the box shows hours and minutes
 	const shown = (v) => (is_blank(v) ? "" : show_time(String(v).slice(0, 5)));
 	const [from, to] = rule?.[0] === "Between" ? list_of(rule[1]).map(shown) : [];
 
@@ -1821,7 +2017,7 @@ export function time(ctx) {
 			save();
 		}
 	);
-	const $error = $('<p class="es-filter-picker__error" role="alert" hidden></p>');
+	const $error = $('<p class="es-filter-picker__hint" role="status" hidden></p>');
 	const $extra = $('<div class="es-filter-picker__extra"></div>');
 	$root.append($box, $error, $extra);
 
@@ -1831,20 +2027,22 @@ export function time(ctx) {
 		$bad?.attr("aria-invalid", "true");
 		$error.text(text || "").prop("hidden", !$bad);
 	}
-	// a box it can't read, or a range across midnight, saves nothing and says why
 	function save() {
 		if (is_set_condition(condition)) return show_error(), ctx.set(set_rule(condition));
 		const $bad = boxes().find(($i) => read_time($i.val()) === undefined);
 		if ($bad) {
 			return show_error(
 				$bad,
-				__("Can't read {0}. Type a time like {1}.", [$bad.val(), show_time("09:30")])
+				__("Can’t read “{0}”. Type a time like {1}.", [
+					$bad.val().trim(),
+					show_time("09:30"),
+				])
 			);
 		}
 		if (condition === "Between") {
 			const [a, b] = [read_time($from.val()), read_time($to.val())];
 			if (a && b && a > b) {
-				return show_error($to, __("A time range can't cross midnight."));
+				return show_error($to, __("A time range can’t cross midnight."));
 			}
 			show_error();
 			return ctx.set(a == null && b == null ? [] : [["Between", [a || "", b || ""]]]);
@@ -1862,7 +2060,6 @@ export function time(ctx) {
 			if ($parts.length) mark_choices($parts);
 			later();
 		})
-		// "930" becomes "09:30"
 		.on("blur", function () {
 			const read = read_time(this.value);
 			if (read) this.value = show_time(read);
@@ -1905,22 +2102,8 @@ export function time(ctx) {
 	return $root[0];
 }
 
-// the slider fills the side the filter keeps: past the knob for "at least", up to it for "at most";
-// the knob's centre sits half its width in from each end
-function paint_kept($slider, [min, max], condition) {
-	const share = (Number($slider.val()) - min) / (max - min);
-	const at = `calc(var(--knob-size) / 2 + (100% - var(--knob-size)) * ${share})`;
-	const above = [">", ">="].includes(condition);
-	$slider[0].style.setProperty("--kept-start", above ? at : "0%");
-	$slider[0].style.setProperty("--kept-end", above ? "100%" : at);
-}
-
 const MINUTE = 60;
-const HOUR = 3600;
-const DAY = 24 * HOUR;
-// the ruler's marks sit evenly, not to scale, so minutes and hours both get room
-const TIME_MARKS = [0, 15, 30, 60, 120, 240, 480, 1440].map((m) => m * MINUTE);
-const TIME_PRESETS = TIME_MARKS.slice(1);
+const TIME_PRESETS = [15, 30, 60, 120, 240, 480, 1440].map((m) => m * MINUTE);
 const TIME_RANGES = [
 	[0, 15],
 	[15, 60],
@@ -1928,26 +2111,7 @@ const TIME_RANGES = [
 	[240, 480],
 	[480, 1440],
 ].map(([a, b]) => [a * MINUTE, b * MINUTE]);
-const time_step = (s) => (s < HOUR ? 5 * MINUTE : s < 4 * HOUR ? 15 * MINUTE : 30 * MINUTE);
 
-// where a time sits along the ruler, from 0 to 1; a day or more sits at the end
-function time_place(s) {
-	const last = TIME_MARKS.length - 1;
-	if (s >= DAY) return 1;
-	let i = 0;
-	while (s > TIME_MARKS[i + 1]) i++;
-	return (i + (s - TIME_MARKS[i]) / (TIME_MARKS[i + 1] - TIME_MARKS[i])) / last;
-}
-
-function time_at(place) {
-	const last = TIME_MARKS.length - 1;
-	const x = Math.min(Math.max(place, 0), 1) * last;
-	const i = Math.min(last - 1, Math.floor(x));
-	const s = TIME_MARKS[i] + (x - i) * (TIME_MARKS[i + 1] - TIME_MARKS[i]);
-	return Math.round(s / time_step(s)) * time_step(s);
-}
-
-// hours and minutes, as the form's Duration field takes them
 function duration_input(label, get, set) {
 	const $group = $('<span class="es-filter-picker__duration" role="group"></span>').attr(
 		"aria-label",
@@ -1957,13 +2121,14 @@ function duration_input(label, get, set) {
 		const $input = $(
 			'<input class="es-filter-picker__segment" inputmode="numeric" autocomplete="off" placeholder="0">'
 		).attr("aria-label", `${label} ${name}`);
-		const $unit = $('<span class="es-filter-picker__unit" aria-hidden="true"></span>');
+		const $unit = $(
+			'<span class="es-filter-picker__unit ms-0.5 me-2 text-ink-gray-5" aria-hidden="true"></span>'
+		);
 		$group.append($input, $unit.text(unit));
 		return $input;
 	};
 	const $hours = part(__("hours"), __("h", null, "Hours (Field: Duration)"));
 	const $minutes = part(__("minutes"), __("m", null, "Minutes (Field: Duration)"));
-	// each box as wide as its digits, so "1 h 30 m" reads as one time
 	const fit = (input) => (input.style.width = `${Math.max(input.value.length, 1)}ch`);
 	$group.fill = () => {
 		const s = get();
@@ -1993,169 +2158,10 @@ function duration_input(label, get, set) {
 				() => this === document.activeElement && this.value === "0" && this.select()
 			);
 		});
-	// the box's empty room types the hours, as a plain input would
 	$group.on("click", (e) => e.target === $group[0] && $hours.trigger("focus"));
 	$group.fill();
 	$group.first_input = $hours;
 	return $group;
-}
-
-/**
- * A ruler from 0 to a day: the part the filter keeps is filled, and knobs mark its times. Drag
- * a knob, click the ruler or a mark, or use the arrow keys; `pick(key, seconds, done)` gets each
- * change, `done` once the person lets go.
- */
-function time_ruler({ label, state, pick }) {
-	const $ruler = $('<div class="es-filter-picker__ruler"></div>');
-	const $track = $('<div class="es-filter-picker__track" aria-hidden="true"></div>');
-	const kept = [0, 1].map(() =>
-		$('<div class="es-filter-picker__kept" aria-hidden="true"></div>')
-	);
-	const knobs = [0, 1].map(() =>
-		$('<span class="es-filter-picker__knob" role="slider" tabindex="0"></span>')
-			.attr({ "aria-valuemin": 0, "aria-valuemax": DAY })
-			.append('<span class="es-filter-picker__knob-time" aria-hidden="true"></span>')
-	);
-	$ruler.append($track, ...kept, ...knobs);
-
-	// a click picks the nearer end of a range, or the empty one on its side
-	const nearest = (s) => {
-		const { condition, from, to } = state();
-		if (condition !== "Between") return "value";
-		if (from == null && to == null) return "from";
-		if (to == null) return s >= from ? "to" : "from";
-		if (from == null) return s <= to ? "from" : "to";
-		return Math.abs(s - from) <= Math.abs(s - to) ? "from" : "to";
-	};
-	// a range's ends don't cross
-	const within = (key, s) => {
-		const { from, to } = state();
-		s = Math.max(s, 0);
-		if (key === "from" && to != null) return Math.min(s, to);
-		if (key === "to" && from != null) return Math.max(s, from);
-		return s;
-	};
-	const choose = (s, done) => {
-		const key = nearest(s);
-		pick(key, within(key, s), done);
-	};
-
-	TIME_MARKS.forEach((s) => {
-		$('<button type="button" class="es-filter-picker__mark"></button>')
-			.text(time_text(s))
-			.css("inset-inline-start", `${time_place(s) * 100}%`)
-			.on("click", () => choose(s, true))
-			.appendTo($ruler);
-	});
-
-	const time_of = (e) => {
-		const box = $track[0].getBoundingClientRect();
-		const place = (e.clientX - box.left) / box.width;
-		return time_at(frappe.utils.is_rtl() ? 1 - place : place);
-	};
-	$ruler[0].addEventListener("pointerdown", (e) => {
-		const bare = [$ruler, $track, ...kept].some(($part) => $part[0] === e.target);
-		if (bare) choose(time_of(e), true);
-	});
-	let dragging = null;
-	knobs.forEach(($knob) => {
-		const knob = $knob[0];
-		knob.addEventListener("pointerdown", (e) => {
-			e.preventDefault();
-			dragging = $knob.attr("data-key");
-			$ruler.attr("data-dragging", "");
-			knob.setPointerCapture(e.pointerId);
-			knob.focus();
-		});
-		knob.addEventListener("pointermove", (e) => {
-			if (dragging) pick(dragging, within(dragging, time_of(e)), false);
-		});
-		const drop = () => {
-			if (!dragging) return;
-			// a resting knob let go without a move sets nothing
-			if (state()[dragging] != null) pick(dragging, state()[dragging], true);
-			dragging = null;
-			$ruler.removeAttr("data-dragging");
-		};
-		knob.addEventListener("pointerup", drop);
-		knob.addEventListener("pointercancel", drop);
-		knob.addEventListener("keydown", (e) => {
-			const key = $knob.attr("data-key");
-			const s = state()[key] ?? 0;
-			const forward = frappe.utils.is_rtl() ? "ArrowLeft" : "ArrowRight";
-			const back = forward === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
-			const next = {
-				[forward]: s + time_step(s),
-				ArrowUp: s + time_step(s),
-				[back]: s - time_step(Math.max(s - 1, 0)),
-				ArrowDown: s - time_step(Math.max(s - 1, 0)),
-				PageUp: s + HOUR,
-				PageDown: s - HOUR,
-				Home: 0,
-				End: DAY,
-			}[e.key];
-			if (next == null) return;
-			e.preventDefault();
-			pick(key, within(key, next), false);
-		});
-	});
-
-	$ruler.update = () => {
-		const { condition, value, from, to } = state();
-		const at = (s) => (s == null ? null : time_place(s));
-		const gap = 0.02;
-		let spans = [];
-		if (condition === "Between") {
-			if (from != null || to != null) spans = [[at(from) ?? 0, at(to) ?? 1]];
-		} else if (value != null) {
-			const v = at(value);
-			spans = {
-				">": [[v, 1]],
-				">=": [[v, 1]],
-				"<": [[0, v]],
-				"<=": [[0, v]],
-				"!=": [
-					[0, Math.max(v - gap, 0)],
-					[Math.min(v + gap, 1), 1],
-				],
-			}[condition] || [[v, v]];
-		}
-		kept.forEach(($kept, i) => {
-			const [a, b] = spans[i] || [0, 0];
-			$kept.attr("data-empty", b > a ? null : "").css({
-				"inset-inline-start": `${a * 100}%`,
-				width: `${(b - a) * 100}%`,
-			});
-		});
-		// knobs close together put their times on their outer sides, so the two don't overlap
-		const apart = from != null && to != null ? (at(to) - at(from)) * $track[0].offsetWidth : 0;
-		$ruler.attr(
-			"data-close",
-			condition === "Between" && apart < 56 && from != null && to != null ? "" : null
-		);
-		const keys = condition === "Between" ? ["from", "to"] : ["value"];
-		knobs.forEach(($knob, i) => {
-			const key = keys[i];
-			$knob.prop("hidden", !key);
-			if (!key) return;
-			const s = state()[key];
-			// an end not set yet rests at 0: an empty range's two knobs sit as one
-			const name = { from: __("From"), to: __("To") }[key] || label;
-			$knob
-				.attr({
-					"data-key": key,
-					"data-empty": s == null ? "" : null,
-					"aria-label": name,
-					"aria-valuenow": s ?? null,
-					"aria-valuetext": s == null ? null : time_text(s),
-				})
-				.css("inset-inline-start", `${time_place(s ?? 0) * 100}%`)
-				.attr("data-not", condition === "!=" ? "" : null)
-				.children()
-				.text(s == null ? "" : time_text(s));
-		});
-	};
-	return $ruler;
 }
 
 export function duration(ctx) {
@@ -2186,7 +2192,6 @@ export function duration(ctx) {
 	const inputs = {};
 	const typed = (key) => (s) => {
 		times[key] = s;
-		$ruler.update();
 		mark_choices($choices);
 		later();
 	};
@@ -2198,23 +2203,25 @@ export function duration(ctx) {
 	inputs.from = duration_input(__("From"), () => times.from, typed("from"));
 	inputs.to = duration_input(__("To"), () => times.to, typed("to"));
 
-	const $ruler = time_ruler({
-		label: __(df.label, null, df.doctype),
-		state: () => ({ condition, ...times }),
-		pick: (key, s, done) => {
-			times[key] = s;
-			inputs[key].fill();
-			$ruler.update();
-			mark_choices($choices);
-			if (done) save();
-			else later();
-		},
-	});
 	const $choices = $(
-		'<div class="es-filter-picker__ranges es-filter-picker__times mt-3" role="group"></div>'
+		'<div class="es-filter-picker__ranges es-filter-picker__times" role="group"></div>'
 	);
-	const $extra = $('<div class="es-filter-picker__extra"></div>').append($ruler, $choices);
+	const $extra = $('<div class="es-filter-picker__extra"></div>').append($choices);
 	$root.append($box, $extra);
+
+	const settle = () => {
+		if (condition !== "Between" || times.from == null || times.to == null) return;
+		if (times.from <= times.to) return;
+		[times.from, times.to] = [times.to, times.from];
+		inputs.from.fill();
+		inputs.to.fill();
+	};
+	$box.on("focusout", (e) => {
+		if (!$box[0].contains(e.relatedTarget)) settle();
+	});
+	$box.on("keydown", (e) => {
+		if (e.key === "Enter") settle();
+	});
 
 	function save() {
 		if (is_set_condition(condition)) return ctx.set(set_rule(condition));
@@ -2244,7 +2251,6 @@ export function duration(ctx) {
 			  }));
 		choice_buttons($choices, choices, () => {
 			Object.values(inputs).forEach(($input) => $input.fill());
-			$ruler.update();
 			mark_choices($choices);
 			save();
 		});
@@ -2261,7 +2267,6 @@ export function duration(ctx) {
 			condition === "Between" ? range_boxes(inputs.from, inputs.to) : [inputs.value]
 		);
 		draw_choices();
-		$ruler.update();
 	}
 
 	draw();
@@ -2270,51 +2275,25 @@ export function duration(ctx) {
 	return $root[0];
 }
 
-/**
- * The Duration icon with a hand that turns to a time: the minutes set its angle, and an hour more
- * or less adds a turn (two at most, so a big jump stays readable). `turn(null)` puts it back.
- */
-export function stopwatch() {
-	const $icon =
-		$(`<svg class="icon icon-sm es-filter-stopwatch" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-		<line x1="10" x2="14" y1="2" y2="2" />
-		<circle cx="12" cy="14" r="8" />
-		<line class="es-filter-stopwatch__hand" x1="12" x2="12" y1="14" y2="9.76" />
-	</svg>`);
-	const hand = $icon.find(".es-filter-stopwatch__hand")[0];
-	const REST = 45;
-	let angle = REST;
-	let last = null;
-	hand.style.transform = `rotate(${REST}deg)`;
-	$icon[0].turn = (s) => {
-		const target = s == null ? REST : ((s % HOUR) / HOUR) * 360;
-		const hours =
-			s != null && last != null ? Math.floor(s / HOUR) - Math.floor(last / HOUR) : 0;
-		const turns = Math.max(-2, Math.min(2, hours));
-		let next = Math.floor(angle / 360) * 360 + target + turns * 360;
-		if (!turns && next - angle > 180) next -= 360;
-		if (!turns && angle - next > 180) next += 360;
-		angle = next;
-		last = s;
-		hand.style.transform = `rotate(${angle}deg)`;
-	};
-	return $icon[0];
-}
-
 export function text(ctx) {
 	const { df } = ctx;
 	const [rule] = ctx.rules;
+	// a file or a signature is stored as a URL or an image's data: only whether it is there matters
+	const file = ["Attach", "Attach Image", "Signature"].includes(df.fieldtype);
 	const options = [
-		{ label: __("Contains"), value: "like" },
-		{ label: __("Doesn't contain"), value: "not like" },
-		{ label: __("Equals"), value: "=" },
-		{ label: __("Not equals"), value: "!=" },
+		...(file
+			? []
+			: [
+					{ label: __("Like"), value: "like" },
+					{ label: __("Not like"), value: "not like" },
+					{ label: __("Equals"), value: "=" },
+					{ label: __("Not equals"), value: "!=" },
+			  ]),
 		...set_options(df),
 	];
-	// a big table matches a whole value unless the person chose otherwise, as its rows do
 	const large = df.fieldtype === "Data" && frappe.get_meta(ctx.doctype)?.is_large_table;
-	// a barcode is read whole, from a scanner or a label
-	let condition = ctx.condition || (large || df.fieldtype === "Barcode" ? "=" : "like");
+	let condition =
+		ctx.condition || (file ? "is:set" : large || df.fieldtype === "Barcode" ? "=" : "like");
 	if (rule) condition = condition_of(rule);
 	const $root = $('<div class="es-filter-picker es-filter-picker--text"></div>');
 	const $input = input_el({
@@ -2377,18 +2356,18 @@ export function check(ctx) {
 			[1, __("Yes")],
 			[0, __("No")],
 		].forEach(([v, label], index) => {
+			// one Tab stop for the pair, on the picked answer, as a radio group has
+			const stop = value === v || (value == null && index === 0);
 			$('<button type="button" class="es-menu__item" role="radio"></button>')
-				.attr("aria-checked", value === v ? "true" : "false")
+				.attr({ "aria-checked": value === v ? "true" : "false", tabindex: stop ? 0 : -1 })
 				.append(
 					'<span class="es-combobox__radio" aria-hidden="true"></span>',
 					$('<span class="es-menu__label"></span>').text(label)
 				)
 				.on("click", () => {
-					// a radio stays picked; Clear or the chip's × takes it off
 					if (value === v) return;
 					value = v;
 					ctx.set([["=", value]]);
-					// the option pressed keeps focus once redrawn, so the keyboard stays here
 					draw(index);
 				})
 				.appendTo($root);
@@ -2397,27 +2376,41 @@ export function check(ctx) {
 	};
 	draw();
 	arrow_keys($root[0], ".es-menu__item");
+	$root.on("focusin", ".es-menu__item", (e) => {
+		$root.children().attr("tabindex", -1);
+		e.currentTarget.setAttribute("tabindex", 0);
+	});
+	focus_soon($root.children('[tabindex="0"]')[0], ctx);
 	return $root[0];
 }
 
-// a filter the picker can't show: what it is, one line per condition, and where to edit it
 export function advanced_notice(ctx, lines, on_edit) {
 	const $root = $('<div class="es-filter-picker es-filter-picker--notice"></div>');
 	$root.append(
 		...lines.map((line) => $('<p class="m-0 text-base text-ink-gray-8"></p>').text(line))
 	);
-	// the button says where to change them; without one, a line does
+	// one condition on a Datetime is here only for its time of day
+	const timed = ctx.df.fieldtype === "Datetime" && ctx.rules.length === 1;
+	if (!on_edit) {
+		$root.append(
+			$('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(
+				__("These conditions can be changed in Advanced filters.")
+			)
+		);
+		return $root[0];
+	}
 	$root.append(
-		on_edit
-			? frappe.ui.button({
-					label: __("Edit in Advanced filters"),
-					icon_right: "arrow-right",
-					css_class: "es-filter-picker__forward",
-					onclick: on_edit,
-			  })
-			: $('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(
-					__("These conditions can be changed in Advanced filters.")
-			  )
+		$('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(
+			timed
+				? __("To filter by a time of day, use Advanced filters.")
+				: __("This filter is too detailed to change here. Edit it in Advanced filters.")
+		),
+		frappe.ui.button({
+			label: __("Edit in Advanced filters"),
+			icon_right: "arrow-right",
+			css_class: "es-filter-picker__forward",
+			onclick: on_edit,
+		})
 	);
 	return $root[0];
 }

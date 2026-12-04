@@ -1,13 +1,12 @@
 import { test, expect } from "../support";
 
-// The list view's filter on a v2 board: its quick filter boxes are rows in the panel, as on a list.
+// The list view's filter on a v2 board: its quick filter chips are rows in the panel, as on a list.
 
 const BOARD = "_Test Filter Kanban";
 
 const board_filters = (page) =>
 	page.evaluate(() => cur_list._kanban.get_effective_filters().map((f) => f.slice(1, 4)));
-const priority_box = (page) =>
-	page.locator('.kanban-v2-quick-filters select[data-fieldname="priority"]');
+const chip = (page, label) => page.locator(`.es-filter-chip[aria-label="${label}"]`);
 
 test.describe("Kanban filter", () => {
 	test.beforeAll(async ({ admin }) => {
@@ -32,14 +31,22 @@ test.describe("Kanban filter", () => {
 		await admin.remove_doc("Kanban Board", BOARD, true);
 	});
 
-	test("keeps a quick filter as a panel row, also while its field is the swimlane", async ({
+	test("keeps a chip's filter as a panel row, also while its field is the swimlane", async ({
 		page,
 		desk,
 	}) => {
 		await page.goto(`/desk/todo/view/kanban/${BOARD}`);
 		await expect(page.locator(".kanban-v2-container")).toBeAttached();
+		// the columns already split the cards by status
+		await expect(chip(page, "Status")).toHaveCount(0);
 
-		await priority_box(page).selectOption("Medium");
+		await chip(page, "Priority").locator(".es-filter-chip__main").click();
+		await page
+			.locator(".es-filter-picker .es-menu__item")
+			.filter({ has: page.locator(".es-menu__label", { hasText: /^Medium/ }) })
+			.first()
+			.click();
+		await page.keyboard.press("Escape");
 		await expect(page.locator(".filter-selector .filter-label")).toHaveText("1");
 		await expect.poll(() => board_filters(page)).toEqual([["priority", "=", "Medium"]]);
 
@@ -47,15 +54,14 @@ test.describe("Kanban filter", () => {
 		await expect(page.locator(".filter-popover .filter-field select")).toHaveValue("Medium");
 		await desk.close_list_filter();
 
-		// the swimlane field has no box, so its filter stays in the panel
+		// the swimlane field keeps its chip and its filter
 		await page.evaluate(() => cur_list._kanban.set_group_by("priority"));
-		await expect(priority_box(page)).toHaveCount(0);
 		await expect(page.locator(".filter-selector .filter-label")).toHaveText("1");
+		await expect(chip(page, "Priority")).toContainText("Medium");
 		expect(await board_filters(page)).toEqual([["priority", "=", "Medium"]]);
 
-		// and goes back to the box once the board is not grouped by it
 		await page.evaluate(() => cur_list._kanban.set_group_by(null));
-		await expect(priority_box(page)).toHaveValue("Medium");
 		expect(await board_filters(page)).toEqual([["priority", "=", "Medium"]]);
+		await expect(chip(page, "Priority")).toContainText("Medium");
 	});
 });

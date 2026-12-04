@@ -88,6 +88,7 @@ class CustomField(Document):
 			"Time",
 			"Vue Component",
 		]
+		filter_group: DF.Data | None
 		hidden: DF.Check
 		hide_border: DF.Check
 		hide_days: DF.Check

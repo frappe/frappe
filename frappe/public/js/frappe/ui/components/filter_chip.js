@@ -7,45 +7,25 @@ export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 
 /**
  * @typedef {Object} FilterChipOpts
- * @property {string} label The field the chip filters on (pre-translated). HTML-escaped.
- * @property {string} [icon] Lucide icon name shown before the label.
- * @property {string} [value] What the filter keeps, as text ("Unpaid, Overdue"). Empty: the chip is
- *   empty — dashed, with a chevron — and has no remove button.
- * @property {string} [template] The chip's words, translated as one sentence: {0} is the label,
- *   {1} the value (`__("{0} is not {1}")`), so each language keeps its own word order. Without it
- *   the chip reads "Label: value".
- * @property {Element|JQuery|function} [content] The picker that opens under the chip; a function is
- *   called fresh on every open, as Popover content is.
- * @property {Object} [input] Makes the chip a box typed into directly, with no picker:
- *   `{ placeholder, debounce = 250, onchange(text, chip) }`.
- * @property {function} [onremove] Called with the chip when × is pressed. An input chip clears its
- *   box and calls `input.onchange("")` instead.
- * @property {function} [onclick] For a chip with no `content`: called with the chip on click.
- * @property {function} [onpress] Called with the chip when it is clicked, before its picker opens;
- *   returning false keeps the picker shut, for a host that shows it somewhere else.
- * @property {function} [onopen] Called with the chip after its picker opens.
+ * @property {string} label Field label, translated; HTML-escaped.
+ * @property {string} [icon] Lucide icon before the label.
+ * @property {string} [value] Value text; empty gives a dashed chip with no remove button.
+ * @property {string} [template] Sentence translated whole: {0} label, {1} value. Default "Label: value".
+ * @property {Element|JQuery|function} [content] Picker under the chip; a function runs on every open.
+ * @property {Object} [input] Typed box, no picker: `{ placeholder, debounce = 250, onchange(text, chip), match }`.
+ * @property {function} [onremove] Called on ×; an input chip calls `input.onchange("")` instead.
+ * @property {function} [onclick] For a chip with no `content`: called on click.
+ * @property {function} [onpress] Called before the picker opens; return false to keep it shut.
+ * @property {function} [onopen] Called after the picker opens.
  * @property {function} [onclose] Called with the chip and Popover's close reason.
- * @property {string} [popover_class] Extra classes on the picker's panel, e.g. its width.
+ * @property {string} [popover_class] Extra classes on the picker panel.
  * @property {string} [css_class] Extra classes on the chip.
  */
 
 const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
 const is_touch = () => window.matchMedia("(pointer: coarse)").matches;
 
-/**
- * One filter, as a chip: empty (dashed, "Status ⌄") until it holds a value, then filled
- * ("Status: Unpaid, Overdue ×"). Clicking it opens its picker in a Popover; × removes it.
- * The chip only shows a filter — the caller owns the filter and calls `set()` when it changes.
- * @example
- * const chip = new frappe.ui.FilterChip({
- *     label: __("Status"),
- *     icon: "circle-dot",
- *     value: __("Unpaid, Overdue"),
- *     content: () => build_status_picker(),
- *     onremove: (chip) => clear_status_filter(),
- * });
- * chip.set({ value: "" });
- */
+/** One filter as a chip. The caller owns the filter and calls `set()` when it changes. */
 frappe.ui.FilterChip = class FilterChip {
 	/** @param {FilterChipOpts} opts */
 	constructor(opts = {}) {
@@ -78,14 +58,17 @@ frappe.ui.FilterChip = class FilterChip {
 		this.$main = $('<button type="button" class="es-filter-chip__main"></button>').appendTo(
 			this.$wrapper
 		);
-		const tip = frappe.ui.tooltip(this.$main, { text: "", align: "start" }).data("es-tooltip");
+		const tip = (this.tip = frappe.ui
+			.tooltip(this.$main, { text: "", align: "start" })
+			.data("es-tooltip"));
 		const set_tip = () => {
 			const cut = [...this.$main[0].children].some((el) => el.scrollWidth > el.clientWidth);
 			tip.set_text(this.sentence && (cut || this.more) ? this.sentence : "");
 		};
-		// before the tooltip's own listeners decide whether to show
+		// capture phase: runs before the tooltip's own listeners
 		this.$main[0].addEventListener("pointerenter", set_tip, true);
-		this.$main[0].addEventListener("focus", set_tip, true);
+		// on the chip, so it runs before the tooltip's own focus listener on the button
+		this.$wrapper[0].addEventListener("focusin", set_tip, true);
 		if (this.opts.content) {
 			this.make_popover();
 			const popover = this.popover;
@@ -112,19 +95,15 @@ frappe.ui.FilterChip = class FilterChip {
 			placeholder: input.placeholder ?? __("Search"),
 			"aria-label": __("Search {0}", [this.opts.label]),
 		});
-		// the colon stays outside the name, so a name cut short still reads "Cheque/Reference…:"
-		this.$colon = $('<span class="es-filter-chip__colon" aria-hidden="true">:</span>');
-		this.$main.append(
-			icon(this.opts.icon || "search"),
-			this.$prefix,
-			this.$colon,
-			this.$input
-		);
+		// without `for` the label would own its first control, the match button
+		frappe.dom.set_unique_id(this.$input);
+		this.$main.attr("for", this.$input.attr("id"));
+		this.$main.append(this.$prefix, this.make_match(), this.$input);
 
-		const changed = frappe.utils.debounce(() => {
+		const changed = (this.changed = frappe.utils.debounce(() => {
 			this.typing = false;
 			input.onchange?.(this.$input.val().trim(), this);
-		}, input.debounce ?? 250);
+		}, input.debounce ?? 250));
 		this.$input.on("input", () => {
 			this.typing = true;
 			this.value = this.$input.val().trim();
@@ -136,7 +115,7 @@ frappe.ui.FilterChip = class FilterChip {
 				e.preventDefault();
 				this.popover.open();
 			} else if (e.key === "Escape") {
-				// focus stays in the box; a change still waiting applies now
+				// a change still waiting applies now
 				changed.flush();
 			}
 		});
@@ -154,11 +133,31 @@ frappe.ui.FilterChip = class FilterChip {
 		}
 	}
 
-	// a tap on a cut-short name shows its tooltip, without moving into the box and raising the keyboard
+	make_match() {
+		const match = this.opts.input.match;
+		if (!match) return "";
+		const words = { "=": __("Equals"), like: __("Like") };
+		this.$match = $('<button type="button" class="es-filter-chip__match"></button>');
+		frappe.ui.dropdown({
+			trigger: this.$match,
+			options: () =>
+				Object.entries(words).map(([condition, label]) => ({
+					label,
+					icon_right: condition === match.value() ? "check" : null,
+					onclick: () => {
+						match.onchange(condition);
+						this.render();
+					},
+				})),
+		});
+		return this.$match;
+	}
+
+	// a tap on a cut-short name shows its tooltip without raising the keyboard
 	show_whole_name() {
-		const tip = frappe.ui
+		const tip = (this.prefix_tip = frappe.ui
 			.tooltip(this.$prefix, { text: this.opts.label, only_on_overflow: true })
-			.data("es-tooltip");
+			.data("es-tooltip"));
 		this.$prefix.on("click", (e) => {
 			const name = this.$prefix[0];
 			if (!is_touch() || name.scrollWidth <= name.clientWidth) return;
@@ -183,7 +182,7 @@ frappe.ui.FilterChip = class FilterChip {
 				this.opts.onopen?.(this);
 			},
 			on_close: (reason) => {
-				// a typed box's label can't hold focus: return it to the box, so Tab goes on from there
+				// a typed box's label can't hold focus: return it to the box so Tab goes on from there
 				if (this.$input && ["escape", "tab"].includes(reason))
 					this.$input.trigger("focus");
 				this.opts.onclose?.(this, reason);
@@ -191,18 +190,14 @@ frappe.ui.FilterChip = class FilterChip {
 		});
 	}
 
-	/**
-	 * Show the filter's current value; an empty value empties the chip. `locked` is for a filter
-	 * a typed box can't hold: the box is read-only and a click opens `content` instead.
-	 */
+	/** `locked`: the typed box can't hold this filter, so it is read-only and a click opens `content`. */
 	set({ value, template, locked, more, full } = {}) {
 		if (value !== undefined) this.value = value || "";
 		if (template !== undefined) this.template = template || "";
 		if (more !== undefined) this.more = more || "";
 		if (full !== undefined) this.full = full || "";
 		if (locked !== undefined) this.locked = Boolean(locked);
-		// someone typing keeps what they typed (a change still on its way, or the same text with
-		// spaces round it); a change made elsewhere replaces it
+		// keep what the user is typing; a change made elsewhere replaces it
 		const keep =
 			this.$input?.is(":focus") && (this.typing || this.$input.val().trim() === this.value);
 		if (this.$input && !keep) this.$input.val(this.value);
@@ -247,7 +242,7 @@ frappe.ui.FilterChip = class FilterChip {
 					parts.at(-1) === null &&
 					/^\p{P}+$/u.test(words)
 				) {
-					// a colon right after the name stays with it: "Status:"
+					// keep the colon on the name's line: "Status:"
 					name += escape(words);
 				} else if (words) {
 					parts.push(`<span class="es-filter-chip__operator">${escape(words)}</span>`);
@@ -265,7 +260,17 @@ frappe.ui.FilterChip = class FilterChip {
 
 	render_input() {
 		this.$prefix.text(this.opts.label);
-		this.$colon.prop("hidden", this.locked);
+		const match = this.opts.input.match;
+		if (match) {
+			const label = match.value() === "=" ? __("Equals") : __("Like");
+			const drawn = match.value() === "=" ? "equal" : "equal-approximately";
+			if (this.$match.attr("data-icon") !== drawn) {
+				this.$match.html(icon(drawn)).attr("data-icon", drawn);
+			}
+			this.$match
+				.prop("hidden", this.locked)
+				.attr({ title: label, "aria-label": __("{0}: {1}", [this.opts.label, label]) });
+		}
 		this.$input
 			.prop("readOnly", this.locked)
 			.attr("aria-haspopup", this.locked ? "dialog" : null);
@@ -290,11 +295,11 @@ frappe.ui.FilterChip = class FilterChip {
 		const had_focus = this.$wrapper[0].contains(document.activeElement);
 		this.close();
 		this.opts.onremove?.(this);
-		// its × hides once the chip is empty: focus stays on the chip
+		// × hides once the chip is empty, so keep focus on the chip
 		if (had_focus && this.$wrapper[0].isConnected) this.focus();
 	}
 
-	/** Move focus to the chip: its box when typed into, else its button. Not on touch screens. */
+	/** Not on touch screens. */
 	focus() {
 		if (is_touch()) return;
 		(this.$input || this.$main).trigger("focus");
@@ -304,14 +309,13 @@ frappe.ui.FilterChip = class FilterChip {
 		this.popover?.open();
 	}
 
-	/** Keep the chip at least as wide as it is now, so a shorter value moves nothing after it. */
+	/** Hold the width so a shorter value moves nothing after it. */
 	hold_width() {
 		const width = this.$wrapper[0].getBoundingClientRect().width;
 		if (width > parseFloat(this.$wrapper[0].style.minWidth || 0))
 			this.$wrapper.css("min-width", width);
 	}
 
-	/** Let go of a held width; the chip eases to its own size. */
 	release_width() {
 		const el = this.$wrapper[0];
 		if (!el.style.minWidth) return;
@@ -327,6 +331,10 @@ frappe.ui.FilterChip = class FilterChip {
 	}
 
 	destroy() {
+		// a bubble showing for this chip goes with it
+		this.changed?.cancel();
+		this.tip?.destroy();
+		this.prefix_tip?.destroy();
 		this.popover?.destroy();
 		this.$wrapper.remove();
 	}

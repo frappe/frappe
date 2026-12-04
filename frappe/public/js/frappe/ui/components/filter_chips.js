@@ -1,6 +1,6 @@
 import { fill, SETTLE, still } from "./filter_chip.js";
 import * as pickers from "./filter_pickers.js";
-import { advanced_notice, icon_of, period_label, scroll_cue } from "./filter_pickers.js";
+import { advanced_notice, period_label, scroll_cue } from "./filter_pickers.js";
 import {
 	can_be_empty,
 	duration_text,
@@ -21,30 +21,20 @@ frappe.provide("frappe.ui");
 /**
  * @typedef {Object} FilterChipsOpts
  * @property {string} doctype The DocType being filtered; Link searches run for it.
- * @property {Object[]} [fields] Quick filters, always on the bar: DocFields ({ fieldname, label,
- *   fieldtype, options, icon }), each with the `doctype` it belongs to when that isn't `doctype`
- *   above (a desk DocField's own `doctype` is "DocField", so pass it). A text field's chip is a box
- *   typed into, as the ID search is; `typed: false` gives it a picker instead.
- * @property {Array[]} [filters] The filters to start with: [doctype, fieldname, condition, value].
+ * @property {Object[]} [fields] Quick filters: DocFields, with `doctype` when not the one above.
+ * @property {Array[]} [filters] Starting filters: [doctype, fieldname, condition, value].
  * @property {function} [onchange] Called with every filter after a chip changes one.
- * @property {function} [on_advanced] Called with (doctype, fieldname) for a filter the pickers
- *   can't show, such as two conditions on one field; the host opens its own editor for it.
- * @property {function} [get_field] Called with (doctype, fieldname) for a filtered field that
- *   isn't a quick filter; returns its DocField. Defaults to the DocType's meta.
- * @property {Object} [conditions] { key: "=" | "like" }: how a text field matches when nothing
- *   is set yet, as the person last chose it. The key is the fieldname, or "Table.fieldname" for
- *   a child table's field.
+ * @property {function} [on_advanced] Called with (doctype, fieldname) for a filter the pickers can't show.
+ * @property {function} [get_field] (doctype, fieldname) → DocField for a non-quick field; default: meta.
+ * @property {Object} [conditions] { key: "=" | "like" } last text match; key: fieldname or "Table.fieldname".
  * @property {function} [on_condition] Called with (key, condition) when that choice changes.
  * @property {function} [onopen] Called with the field when its chip's picker opens.
- * @property {function} [open_picker] Called with the field when its chip is clicked; returning true
- *   means the host showed the picker itself (a phone's sheet), so the chip's own stays shut.
+ * @property {function} [open_picker] Called with the field on click; true means the host showed the picker.
  *
- * A field may also carry `get_query` (as a Link field does) to narrow its records, and
- * `counts: true` to list its values with how many records have each (or a function, asked each
- * time its picker opens, that returns whether to).
+ * A field may also carry `typed: false` (picker for a text field), `get_query` and `counts`.
  */
 
-// one sentence each ({0} the field, {1} the value), so a language keeps its own word order
+// one sentence each, so a language keeps its own word order
 const WORDS = {
 	values: {
 		"=": "",
@@ -97,8 +87,7 @@ const WORDS = {
 const PLAIN = () => __("{0}: {1}");
 const NAMED = () => __("{0} {2} {1}", null, "Filter chip: field, condition, value");
 
-// a condition the chips have no words for (set in Advanced filters) reads with its name there; a
-// sign (">=") reads the same in every language
+// a condition with no words here reads with its Advanced filters name
 let filter_words;
 function condition_name(condition) {
 	if (!/\p{L}/u.test(condition)) return condition;
@@ -109,7 +98,6 @@ function condition_name(condition) {
 	return filter_words.get_condition_label(condition);
 }
 
-/** The conditions a field's picker can show; any other is edited in the host's own editor. */
 function picker_conditions(df) {
 	let conditions;
 	if (is_tree(df)) conditions = ["=", "descendants of (inclusive)", "is"];
@@ -126,33 +114,15 @@ function picker_conditions(df) {
 
 const is_contains = (value) => /^%.*%$/.test(String(value));
 
-// people the desk hasn't loaded (a website user, say) are looked up once, so a chip reads their
-// name rather than their email after a reload
-const asked_names = new Set();
+// a chip shows a person's name, not their email, once the desk has met them
 function name_people(users, on_found) {
-	const missing = users.filter(
-		(u) =>
-			u &&
-			!asked_names.has(u) &&
-			!frappe.boot.user_info?.[u] &&
-			!frappe.utils.get_link_title("User", u)
-	);
-	if (!missing.length) return;
-	missing.forEach((u) => asked_names.add(u));
-	frappe
-		.xcall("frappe.client.get_list", {
-			doctype: "User",
-			filters: { name: ["in", missing] },
-			fields: ["name", "full_name"],
-			limit_page_length: missing.length,
-		})
-		.then((found) => {
-			const named = found.filter((u) => u.full_name);
-			named.forEach((u) => frappe.utils.add_link_title("User", u.name, u.full_name));
-			if (named.length) on_found();
-		})
-		.catch(() => {});
+	pickers.load_people(users).then((found) => found && on_found());
 }
+
+// a % the person typed is their own wildcard: "%todo" ends with todo
+const like_value = (text) => (String(text).includes("%") ? String(text) : `%${text}%`);
+const typed_text = (pattern) => (is_contains(pattern) ? strip_like(pattern) : String(pattern));
+
 const box_holds = (rules) =>
 	rules.length === 1 &&
 	(rules[0][0] === "=" || (rules[0][0] === "like" && is_contains(rules[0][1])));
@@ -165,21 +135,15 @@ function whole_days([condition, value]) {
 	return values.every((v) => is_blank(v) || /^\d{4}-\d{2}-\d{2}$/.test(String(v)));
 }
 
-// a Datetime day is the person's own: it starts at their midnight, sent in the system's time
-// zone as the desk stores it; whole minutes, so a time format without seconds keeps it
+// a Datetime day starts at the user's midnight, sent in the system time zone as stored
 const midnight = (day) => frappe.datetime.convert_to_system_tz(`${day} 00:00:00`);
 const next_day = (day) => frappe.datetime.add_days(day, 1);
-// the person's day that a stored time starts, or null when it isn't their midnight
 function day_starting(value) {
 	const local = frappe.datetime.convert_to_user_tz(value);
 	return /^\d{4}-\d{2}-\d{2} 00:00:00/.test(local) ? local.slice(0, 10) : null;
 }
 
-/**
- * A picker's rules as filters the host's rows and the server can hold: they have no Between for
- * numbers or for a range open at one end, and a Datetime day runs from one of the person's
- * midnights to the next. `from_rules` reads them back.
- */
+/** Server filters have no Between for numbers or open ranges; `from_rules` reads them back. */
 function to_rules(df, rules) {
 	if (df.fieldtype === "Time") return rules.flatMap(time_rules);
 	const kind = kind_of(df);
@@ -203,8 +167,7 @@ const whole_time = (value, end) => {
 		.join(":");
 };
 
-// the time picker shows hours and minutes and writes a start at :00, an end at :59; a filter
-// with other seconds goes to Advanced filters, or an edit would change it
+// the picker writes :00 and :59; other seconds go to Advanced filters so an edit can't change them
 const in_minutes = ([condition, value]) => {
 	const fits = (v, end) => {
 		const seconds = /^\d{1,2}:\d{1,2}:(\d{1,2})/.exec(String(v ?? ""))?.[1];
@@ -215,7 +178,7 @@ const in_minutes = ([condition, value]) => {
 	return fits(from) && fits(to, true);
 };
 
-// the duration picker shows hours and minutes; a filter with other seconds goes to Advanced filters
+// the picker shows whole minutes; other seconds go to Advanced filters
 const in_whole_minutes = ([condition, value]) =>
 	condition === "is" || list_of(value).every((v) => Number(v) % 60 === 0);
 
@@ -251,7 +214,6 @@ function datetime_rules([condition, value]) {
 	return [[condition, value]];
 }
 
-/** A field's filters as its picker shows them, the other way round from `to_rules`. */
 function from_rules(df, rules) {
 	const kind = kind_of(df);
 	if (kind === "time") {
@@ -281,7 +243,6 @@ function datetime_from_rules(rules) {
 		const [first, after] = [day_starting(from[1]), day_starting(until[1])];
 		if (!first || !after) return rules;
 		const last = frappe.datetime.add_days(after, -1);
-		// an empty span ("from 6 Nov, before 6 Nov") is no range: it stays as two conditions
 		if (last < first) return rules;
 		return first === last ? [["=", first]] : [["Between", [first, last]]];
 	}
@@ -293,8 +254,7 @@ function datetime_from_rules(rules) {
 
 const has_time = (value) => / \d{2}:\d{2}/.test(String(value));
 
-// a Datetime value with a time of day shows it, as the person's own clock reads it; midnight is
-// left out only where it starts a whole day, as day filters are saved (">=" and "<")
+// midnight is left out only where it starts a whole day, as day filters are saved
 function day_text(value, timed = false, day_start = true) {
 	const local =
 		timed && has_time(value)
@@ -327,7 +287,6 @@ function range_text(from, to, timed = false) {
 
 const span = (from, to) => __("{0} – {1}", [from, to], "a range of dates");
 const month_name = (day) => frappe.ui.form.get_datepicker_locale().monthsShort[day.month()];
-// "3 Mar", or "Mar 3" where the person's date format puts the month first
 const month_first = () => /^m/i.test(frappe.datetime.get_user_date_fmt());
 
 function short_day(day, with_year = false) {
@@ -338,17 +297,42 @@ function short_day(day, with_year = false) {
 	return month_first() ? `${date}, ${day.year()}` : `${date} ${day.year()}`;
 }
 
-function number_text(df, raw) {
-	// stored as a number or plain "2.5", not in the site's number format
+// short only when nothing is lost; a true minus sign keeps "−₹900 – −₹500" apart
+const SHORT_UNITS = { k: 1e3, l: 1e5, cr: 1e7, m: 1e6, b: 1e9 };
+function short_money(size, format = get_number_format(frappe.defaults.get_default("currency"))) {
+	if (size < 1000) return null;
+	const short = frappe.utils
+		.shorten_number(size, frappe.sys_defaults.country, 4, 1)
+		.replace(" ", "");
+	const [, number, unit] = short.match(/^([\d.]+)([a-z]+)$/i) || [];
+	const back = unit && Number(number) * (SHORT_UNITS[unit.toLowerCase()] || NaN);
+	if (!(Math.abs(back - size) < 0.005)) return null;
+	// the currency's decimal mark: "1,5K" where a comma is the decimal
+	const { decimal_str } = window.get_number_format_info(format);
+	return decimal_str && decimal_str !== "." ? short.replace(".", decimal_str) : short;
+}
+
+// `symbol_shown` false when the currency varies by record, as the Advanced rows show it
+function money_text(value, exact, symbol_shown = true) {
+	const currency = frappe.defaults.get_default("currency");
+	const symbol = (symbol_shown && window.get_currency_symbol(currency)) || "";
+	const size = Math.abs(value);
+	const short = !exact && short_money(size);
+	const amount =
+		short || format_number(size, get_number_format(currency), size % 1 ? undefined : 0);
+	const text = frappe.model.get_value(":Currency", currency, "symbol_on_right")
+		? `${amount} ${symbol}`.trim()
+		: `${symbol}${amount}`;
+	return value < 0 ? `−${text}` : text;
+}
+
+function number_text(df, raw, exact = false) {
 	const value = Number(raw);
 	if (df.fieldtype === "Percent")
 		return frappe.form.formatters.Percent(value, df, { only_value: true });
-	if (df.fieldtype === "Rating") return `${stars_of(df, value)} ★`;
+	if (df.fieldtype === "Rating") return `${stars_of(df, value)}★`;
 	if (df.fieldtype === "Duration") return duration_text(value);
-	if (df.fieldtype === "Currency") {
-		const precision = value % 1 ? undefined : 0;
-		return format_currency(value, frappe.defaults.get_default("currency"), precision);
-	}
+	if (df.fieldtype === "Currency") return money_text(value, exact, !df.options);
 	return format_number(value, null, df.fieldtype === "Int" ? 0 : undefined);
 }
 
@@ -363,7 +347,6 @@ function value_text(df, condition, value) {
 			? [strip_like(value)]
 			: values_of(condition, value);
 		const labels = values.map((v) => value_label(df, v));
-		// "is not Draft or On Hold": with "or", it's plain that both are left out
 		if (labels.length === 2 && condition === "not in") return __("{0} or {1}", labels);
 		return labels.join(", ");
 	}
@@ -386,18 +369,17 @@ function value_text(df, condition, value) {
 	}
 	if (condition === "Between") {
 		const [from, to] = list_of(value);
-		return `${number_text(df, from)} – ${number_text(df, to)}`;
+		// both ends short or both in full, never "₹1.5K – ₹1,622.97"
+		const exact =
+			df.fieldtype === "Currency" &&
+			[from, to].some(
+				(v) => !is_blank(v) && Math.abs(v) >= 1000 && !short_money(Math.abs(v))
+			);
+		return `${number_text(df, from, exact)} – ${number_text(df, to, exact)}`;
 	}
-	return number_text(df, value);
+	return number_text(df, value, ["=", "!="].includes(condition));
 }
 
-/**
- * What a chip says about a field's filters: its sentence ({0} the field, {1} the value) and the
- * value.
- * @param {Object} df The field.
- * @param {Array[]} rules Its filters, as [condition, value].
- * @returns {{template: string, value: string, more?: string, full?: string}}
- */
 function describe(df, rules) {
 	if (!rules.length) return { template: "", value: "" };
 	if (rules.length > 1) {
@@ -420,14 +402,12 @@ function describe(df, rules) {
 	if (kind === "date" && condition === "!=") {
 		return { template: __("{0} not on {1}"), value: value_text(df, "=", value) };
 	}
-	// a number range open at one end reads as that end: "at least 500"
 	if (kind === "number" && condition === "Between") {
 		const [from, to] = list_of(value).concat(["", ""]);
 		if (is_blank(to) && !is_blank(from)) return describe(df, [[">=", from]]);
 		if (is_blank(from) && !is_blank(to)) return describe(df, [["<=", to]]);
 	}
-	// a pattern reads as "contains" only when it is one ("%Echo%"); "Echo%", or a % or _ inside
-	// (wildcards to the server), reads as it is
+	// only "%Echo%" reads as contains; other % or _ are server wildcards and read as typed
 	if (["like", "not like"].includes(condition) && df.match !== "like") {
 		const contains = /^%[^%_]*%$/.test(String(value));
 		const words = contains
@@ -447,7 +427,9 @@ function describe(df, rules) {
 	}
 	const template = word ? word() : PLAIN();
 	const full = value_text(df, condition, value);
-	// a list names its first value and counts the rest, so the chip stays short: "To Bill +2"
+	if (condition === "descendants of (inclusive)") {
+		return { template, value: __("{0} and below", [full]) };
+	}
 	const labels =
 		kind === "values" ? values_of(condition, value).map((v) => value_label(df, v)) : [];
 	if (labels.length > 2 || (labels.length === 2 && condition !== "not in")) {
@@ -498,10 +480,7 @@ const same_rules = (a, b) => {
 	return text(a) === text(b);
 };
 
-/**
- * A chip as the toolbar box it stands in for, so list scripts written for the boxes keep
- * working: `listview.page.fields_dict.party_type.get_query = …`, `get_value()`, `set_value()`.
- */
+/** A chip's `page.fields_dict` entry, so list scripts' `get_query`, `get_value()` keep working. */
 class ChipBox {
 	constructor(chips, df) {
 		this.chips = chips;
@@ -520,7 +499,7 @@ class ChipBox {
 	get_value() {
 		const [rule] = this.chips.rules_for(this.df);
 		if (!rule || !["=", "like", "descendants of (inclusive)"].includes(rule[0])) return "";
-		return rule[0] === "like" ? strip_like(rule[1]) : rule[1];
+		return rule[0] === "like" ? typed_text(rule[1]) : rule[1];
 	}
 
 	get_input_value() {
@@ -532,8 +511,7 @@ class ChipBox {
 		let condition = "=";
 		if (is_tree(df)) condition = "descendants of (inclusive)";
 		else if (df.match === "like" || kind_of(df) === "text") condition = "like";
-		const filter_value = condition === "like" ? `%${strip_like(value)}%` : value;
-		// an unticked checkbox box filtered nothing
+		const filter_value = condition === "like" ? like_value(value) : value;
 		const empty = is_blank(value) || (df.fieldtype === "Check" && !cint(value));
 		const rules = empty ? [] : [[condition, filter_value]];
 		this.chips.set_rules(this.df.doctype, this.df.fieldname, rules);
@@ -544,7 +522,6 @@ class ChipBox {
 		return this.set_value(value);
 	}
 
-	// a script that changed `df.options` (a Select's choices) redraws the chip with them
 	set_options() {
 		this.chips.render();
 	}
@@ -556,19 +533,7 @@ class ChipBox {
 	refresh() {}
 }
 
-/**
- * A bar of filter chips: the quick filters stay on it, empty or not; a filter on any other field
- * gets a chip after them, which goes once that filter is removed. Clicking a chip opens the
- * picker for its field type; × removes its filters. The bar holds the filter list: the host
- * passes changes made elsewhere through `set_filters()` and hears the bar's through `onchange`.
- * @example
- * const chips = new frappe.ui.FilterChips({
- *     doctype: "ToDo",
- *     fields: [{ fieldname: "status", label: __("Status"), fieldtype: "Select", options: "Open\nClosed" }],
- *     onchange: (filters) => list.set_filters(filters),
- * });
- * chips.$wrapper.appendTo(toolbar);
- */
+/** The host sends outside changes to `set_filters()` and hears the bar's via `onchange`. */
 frappe.ui.FilterChips = class FilterChips {
 	/** @param {FilterChipsOpts} opts */
 	constructor(opts = {}) {
@@ -592,19 +557,18 @@ frappe.ui.FilterChips = class FilterChips {
 		);
 		this.$wrapper.data("es-filter-chips", this);
 		this.cue = scroll_cue(this.$wrapper[0]);
-		new ResizeObserver(this.cue).observe(this.$wrapper[0]);
+		this.resize_observer = new ResizeObserver(this.cue);
+		this.resize_observer.observe(this.$wrapper[0]);
 		this.render();
 	}
 
-	/** Show the filters as they are now, after they changed somewhere else. */
 	set_filters(filters) {
 		const next = (filters || []).map((f) => f.slice(0, 4));
 		// the rows hand back what the chips just set: nothing to redraw
 		const text = (list) => JSON.stringify(list.map((f) => [...f.slice(0, 3), String(f[3])]));
 		if (text(next) === text(this.filters)) return;
 		this.filters = next;
-		// filters replaced from outside the bar (a layout, Advanced filters, a link) close up at
-		// once: only what is clicked in the bar keeps its place under the pointer
+		// outside changes close gaps at once; only a click in the bar keeps chips under the pointer
 		const holding = this.holding;
 		this.holding = false;
 		this.render();
@@ -621,35 +585,30 @@ frappe.ui.FilterChips = class FilterChips {
 			.map((f) => [f[2], f[3]]);
 	}
 
-	/** A field's filters as its picker shows them: a number range is one rule, not two. */
 	rules_for(df) {
 		const stored = this.rules_of(df.doctype, df.fieldname);
-		// the words the person picked ("after 5 Nov", not "on or after 6 Nov"), while the
-		// filter is still the one they made
+		// keep the words the user picked ("after 5 Nov") while the filter is still theirs
 		const picked = this.last_picked.get(key_of(df.doctype, df.fieldname));
 		if (picked && same_rules(to_rules(df, picked), stored)) return picked;
 		return from_rules(df, stored);
 	}
 
-	/** A field's chip, for a host that shows it somewhere else; it stays where it is put. */
 	chip_of(doctype, fieldname) {
 		return this.chips.get(key_of(doctype, fieldname));
 	}
 
-	/** Replace one field's filters (`rules`: [condition, value] pairs) and tell the host. */
 	set_rules(doctype, fieldname, rules) {
+		if (this.gone) return;
 		const mine = (f) => on_field(f, doctype, fieldname);
 		const at = this.filters.findIndex(mine);
 		const rest = this.filters.filter((f) => !mine(f));
 		const added = rules.map(([condition, value]) => [doctype, fieldname, condition, value]);
-		// a field keeps its place among the filters as its values change
 		rest.splice(at === -1 ? rest.length : at, 0, ...added);
 		this.filters = rest;
 		this.render();
 		this.opts.onchange?.(this.get_filters());
 	}
 
-	/** A quick filter as the toolbar box it replaces, for scripts written for the boxes. */
 	box_of(doctype, fieldname) {
 		const key = key_of(doctype, fieldname);
 		if (!this.boxes.has(key)) {
@@ -680,12 +639,10 @@ frappe.ui.FilterChips = class FilterChips {
 		return { ...df, doctype, label: `${label} (${this.table_label(doctype)})` };
 	}
 
-	/** Where a field's chosen condition is kept: its name, or table and name for a table's field. */
 	condition_key(doctype, fieldname) {
 		return doctype === this.doctype ? fieldname : `${doctype}.${fieldname}`;
 	}
 
-	/** A child table by its label on the form ("Items"); by its DocType when two tables share it. */
 	table_label(child) {
 		const tables = frappe.meta
 			.get_table_fields(this.doctype)
@@ -693,10 +650,7 @@ frappe.ui.FilterChips = class FilterChips {
 		return tables.length === 1 && tables[0].label ? __(tables[0].label) : __(child);
 	}
 
-	/**
-	 * A picker closed by a press on another chip redraws the chips once that press is over:
-	 * a chip moved from under the pointer would lose the click.
-	 */
+	// redraw after the press: a chip moved from under the pointer would lose the click
 	hold_for_press() {
 		if (this.held) return;
 		this.held = true;
@@ -711,9 +665,9 @@ frappe.ui.FilterChips = class FilterChips {
 	}
 
 	render() {
-		if (this.held) return;
+		// a late answer (a person's name) finds the bar gone
+		if (this.held || this.gone) return;
 		const quick = this.fields.map((df) => key_of(df.doctype, df.fieldname));
-		// other filtered fields, in the order they were added; an open picker keeps its chip
 		const filtered = this.filters.map((f) => key_of(f[0], f[1]));
 		this.extra_keys = [
 			...this.extra_keys.filter((k) => filtered.includes(k) || k === this.open_key),
@@ -721,7 +675,6 @@ frappe.ui.FilterChips = class FilterChips {
 		].filter((k, i, all) => !quick.includes(k) && all.indexOf(k) === i);
 
 		const wanted = [...quick, ...this.extra_keys];
-		// a chip that goes while it has focus hands it to the chip that takes its place
 		let refocus = null;
 		for (const [key, chip] of this.chips) {
 			if (!wanted.includes(key)) {
@@ -746,8 +699,7 @@ frappe.ui.FilterChips = class FilterChips {
 			}
 			const df = this.resolved(chip.df);
 			const rules = this.rules_for(chip.df);
-			// a typed box holds one "contains" or "is" text; any other filter turns it read-only,
-			// and a click opens the picker
+			// a typed box holds one "contains" or "is" text; any other filter locks it
 			const locked = Boolean(df.typed && rules.length && !box_holds(rules));
 			const words = describe(df, rules);
 			// a chip being cleared is never held; a page load or applied filter changes a chip at once
@@ -771,7 +723,6 @@ frappe.ui.FilterChips = class FilterChips {
 			// a chip only moves when it is out of place: moving a focused one drops its focus
 			const el = chip.$wrapper[0];
 			if (el.parentElement && el.parentElement !== bar) continue;
-			// a gap left by a chip that went stays where it is, between its neighbours
 			const placed = [...bar.children].filter((c) => !c.matches(".es-filter-chips__gap"));
 			if (placed[position] !== el) bar.insertBefore(el, placed[position] || null);
 			position++;
@@ -784,7 +735,6 @@ frappe.ui.FilterChips = class FilterChips {
 		this.listeners.forEach((fn) => fn());
 	}
 
-	/** Call `fn` after every redraw, such as a picker elsewhere changing a filter. */
 	on_render(fn) {
 		this.listeners.push(fn);
 	}
@@ -821,28 +771,43 @@ frappe.ui.FilterChips = class FilterChips {
 			},
 		};
 		if (df.typed) {
+			const key = this.condition_key(doctype, fieldname);
+			const match = () => {
+				const [rule] = this.rules_of(doctype, fieldname);
+				if (rule?.[0] === "=" || rule?.[0] === "like") return rule[0];
+				const picked = this.opts.conditions?.[key];
+				if (picked) return picked === "=" ? "=" : "like";
+				// a big table matches a whole value, as its Filter panel and rows do
+				const large = df.fieldtype === "Data" && frappe.get_meta(doctype)?.is_large_table;
+				return large ? "=" : "like";
+			};
+			const write = (text, condition) => {
+				const rule = condition === "=" ? ["=", text] : ["like", like_value(text)];
+				this.set_rules(doctype, fieldname, text ? to_rules(df, [rule]) : []);
+			};
 			chip = new frappe.ui.FilterChip({
 				label,
-				icon: icon_of(df),
 				...popup,
 				input: {
-					onchange: (text) => {
-						const exact =
-							this.opts.conditions?.[this.condition_key(doctype, fieldname)] === "=";
-						const rule = exact ? ["=", text] : ["like", `%${text}%`];
-						this.set_rules(doctype, fieldname, text ? to_rules(df, [rule]) : []);
+					onchange: (text) => write(text, match()),
+					match: {
+						value: match,
+						onchange: (condition) => {
+							if (this.opts.conditions) this.opts.conditions[key] = condition;
+							this.opts.on_condition?.(key, condition);
+							const text = chip.$input.val().trim();
+							if (text) write(text, condition);
+						},
 					},
 				},
 			});
 			chip.set = ({ template, value, locked } = {}) => {
-				// the box shows the text typed, not the chip's sentence, unless it can't be typed
 				const [rule] = this.rules_of(doctype, fieldname);
 				const typed = !rule
 					? ""
 					: rule[0].includes("like")
 					? strip_like(rule[1])
 					: rule[1];
-				// a read-only box reads the sentence after its name: "doesn't contain “Golf”"
 				const words = fill(template || PLAIN(), ["", value]).trim();
 				frappe.ui.FilterChip.prototype.set.call(chip, {
 					value: locked ? words.replace(/^:\s*/, "") : typed,
@@ -852,7 +817,6 @@ frappe.ui.FilterChips = class FilterChips {
 		} else {
 			chip = new frappe.ui.FilterChip({
 				label,
-				icon: icon_of(df),
 				...popup,
 				onremove: () => this.set_rules(doctype, fieldname, []),
 			});
@@ -861,7 +825,6 @@ frappe.ui.FilterChips = class FilterChips {
 		return chip;
 	}
 
-	/** Whether a field's filters fit its picker; if not, they are edited in the host's rows. */
 	fits(doctype, fieldname) {
 		const field = this.field_of(doctype, fieldname);
 		if (!field) return false;
@@ -879,7 +842,6 @@ frappe.ui.FilterChips = class FilterChips {
 		);
 	}
 
-	/** Each of a field's filters in words, one per condition: "Checked At after 5 Nov, 10:00". */
 	words_of(df, rules) {
 		return rules.map((rule) => {
 			const { template, value, full = value } = describe(df, [rule]);
@@ -887,12 +849,7 @@ frappe.ui.FilterChips = class FilterChips {
 		});
 	}
 
-	/**
-	 * The picker for a field, wherever it is shown: under its chip or in a filter panel. A filter
-	 * it can't show gets a note whose button calls `on_advanced`. `hint` is a gray line under
-	 * the date and text pickers' box. `autofocus` false leaves focus where it is; `clear` false
-	 * drops a value list's own Clear, for a host that shows one.
-	 */
+	/** `hint` is a gray line under the box; `clear` false drops a value list's own Clear. */
 	picker_for(given, { on_advanced, hint = "", autofocus = true, clear = true } = {}) {
 		const { doctype, fieldname } = given;
 		// the bar's own field wins, so a panel picks as the chip does (the ID box is typed)
@@ -901,7 +858,6 @@ frappe.ui.FilterChips = class FilterChips {
 		const rules = this.rules_for(df);
 		const peer = field.fieldtype === "Dynamic Link" && df.fieldtype === "Data";
 		const peer_label = peer && (this.field_of(doctype, df.options)?.label || df.options);
-		// a list needs one type; two picked can't share a list
 		const peer_hint = !peer
 			? hint
 			: this.rules_of(doctype, df.options).length
@@ -916,7 +872,6 @@ frappe.ui.FilterChips = class FilterChips {
 				this.set_rules(doctype, fieldname, to_rules(df, next));
 			},
 			get_query: this.boxes.get(key_of(doctype, fieldname))?.get_query || df.get_query,
-			// the other filters, for counts that follow them
 			others: this.filters.filter((f) => !on_field(f, doctype, fieldname)),
 			condition: this.opts.conditions?.[this.condition_key(doctype, fieldname)],
 			remember: (condition) =>
@@ -929,10 +884,7 @@ frappe.ui.FilterChips = class FilterChips {
 		return advanced_notice(ctx, this.words_of(df, rules), on_advanced);
 	}
 
-	/**
-	 * While on, a chip that gets shorter keeps its width, so it doesn't move under the pointer.
-	 * Off lets every chip settle.
-	 */
+	/** Keep shrinking chips' widths so nothing moves under the pointer. */
 	hold_widths(on) {
 		this.holding = on;
 		if (on) return;
@@ -940,7 +892,6 @@ frappe.ui.FilterChips = class FilterChips {
 		this.$wrapper.children(".es-filter-chips__gap").each((i, gap) => close_gap(gap));
 	}
 
-	// a removed chip fades where it was while its room closes
 	leave_gap(chip) {
 		const el = chip.$wrapper[0];
 		if (!el.isConnected || !el.offsetWidth || still()) return;
@@ -954,12 +905,13 @@ frappe.ui.FilterChips = class FilterChips {
 		close_gap(gap);
 	}
 
-	/** Close the chip whose picker is open, if any. */
 	close() {
 		this.chips.get(this.open_key)?.close();
 	}
 
 	destroy() {
+		this.gone = true;
+		this.resize_observer?.disconnect();
 		this.picker?.destroy?.();
 		for (const chip of this.chips.values()) chip.destroy();
 		this.chips.clear();
@@ -967,12 +919,7 @@ frappe.ui.FilterChips = class FilterChips {
 	}
 };
 
-/**
- * Convenience form: build FilterChips and return the bar. The instance (for `set_filters()`,
- * `get_filters()`) is on `.data("es-filter-chips")`.
- * @param {FilterChipsOpts} opts
- * @returns {JQuery}
- */
+/** Returns the bar; the instance is on `.data("es-filter-chips")`. */
 frappe.ui.filter_chips = function (opts = {}) {
 	return new frappe.ui.FilterChips(opts).$wrapper;
 };

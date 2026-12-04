@@ -101,7 +101,7 @@
   "hide_empty_read_only_fields",
   "disable_product_suggestion",
   "use_classic_charts",
-  "use_smart_filters",
+  "filter_button_opens",
   "backups_tab",
   "sec_backup_limit",
   "backup_limit",
@@ -916,17 +916,18 @@
    "fieldtype": "HTML"
   },
   {
-   "default": "0",
-   "description": "Lists show filter chips above the rows, and the Filter button opens a panel to filter by any field.",
-   "fieldname": "use_smart_filters",
-   "fieldtype": "Check",
-   "label": "Use Smart Filters"
+   "default": "Filter List",
+   "description": "Filter List shows the filters as rows. Filter Panel lets you filter by any field, one field at a time. Each user can change this in My Settings.",
+   "fieldname": "filter_button_opens",
+   "fieldtype": "Select",
+   "label": "Filter Button Opens",
+   "options": "Filter List\nFilter Panel"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-11-18 12:37:04.005929",
+ "modified": "2026-12-03 20:45:29.599564",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

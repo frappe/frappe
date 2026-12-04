@@ -4,6 +4,7 @@ const BOOT_USER_FIELDS = [
 	"first_name",
 	"last_name",
 	"email_signature",
+	"filter_button_opens",
 	"language",
 	"mute_sounds",
 	"send_me_a_copy",
@@ -104,6 +105,7 @@ async function _load_user_data() {
 		"send_me_a_copy",
 		"send_read_receipt",
 		"show_absolute_datetime_in_timeline",
+		"filter_button_opens",
 	]);
 	return response.message;
 }
@@ -749,6 +751,10 @@ const _CHANGEABLE = {
 			reqd: 1,
 		},
 	}),
+	filter_button_opens: (user_data) => ({
+		title: __("Filter Button Opens"),
+		field: _filter_panel_field(user_data),
+	}),
 	email_signature: (user_data) => ({
 		title: __("Email Signature"),
 		field: {
@@ -778,6 +784,25 @@ function _change_user_field({ field, title, on_save }) {
 
 // ─── Lists ────────────────────────────────────────────────────────────────────
 
+// empty follows System Settings, so the empty choice names what that is
+function _filter_panel_field(user_data) {
+	const system = frappe.defaults.get_global_default("filter_button_opens") || "Filter List";
+	return {
+		fieldtype: "Select",
+		fieldname: "filter_button_opens",
+		label: __("Filter Button Opens"),
+		description: __(
+			"Filter List shows the filters as rows. Filter Panel lets you filter by any field, one field at a time."
+		),
+		options: [
+			{ label: __("System default ({0})", [__(system)]), value: "" },
+			{ label: __("Filter List"), value: "Filter List" },
+			{ label: __("Filter Panel"), value: "Filter Panel" },
+		],
+		default: user_data.filter_button_opens || "",
+	};
+}
+
 function _lists_tab(user_data) {
 	return {
 		id: "lists",
@@ -785,9 +810,10 @@ function _lists_tab(user_data) {
 		icon: "list",
 		title: __("Lists"),
 		description: __("Configure list view behaviour."),
-		fields: _switch_fields("lists", user_data),
+		fields: [_filter_panel_field(user_data), ..._switch_fields("lists", user_data)],
 		render(panel) {
 			_bind_section_autosave(panel, "lists");
+			_bind_switch_autosave(panel, ["filter_button_opens"]);
 		},
 	};
 }

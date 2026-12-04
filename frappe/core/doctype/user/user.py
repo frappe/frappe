@@ -113,6 +113,7 @@ class User(Document):
 		email: DF.Data
 		email_signature: DF.TextEditor | None
 		enabled: DF.Check
+		filter_button_opens: DF.Literal["", "Filter List", "Filter Panel"]
 		first_name: DF.Data
 		follow_assigned_documents: DF.Check
 		follow_commented_documents: DF.Check

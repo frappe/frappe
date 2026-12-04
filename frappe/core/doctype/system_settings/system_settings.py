@@ -66,6 +66,7 @@ class SystemSettings(Document):
 		enable_telemetry: DF.Check
 		enable_two_factor_auth: DF.Check
 		encrypt_backup: DF.Check
+		filter_button_opens: DF.Literal["Filter List", "Filter Panel"]
 		first_day_of_the_week: DF.Literal[
 			"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 		]
@@ -122,7 +123,6 @@ class SystemSettings(Document):
 		two_factor_method: DF.Literal["OTP App", "SMS", "Email"]
 		use_classic_charts: DF.Check
 		use_number_format_from_currency: DF.Check
-		use_smart_filters: DF.Check
 		welcome_email_template: DF.Link | None
 	# end: auto-generated types
 
