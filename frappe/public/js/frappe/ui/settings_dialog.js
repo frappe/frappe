@@ -147,7 +147,7 @@ frappe.ui.SettingsDialogPanel = class SettingsDialogPanel {
  *       title: __("Settings"),
  *       // sidebar_title: optional heading above the tabs
  *       // sidebar_footer: optional muted line pinned below them
- *       // compact: true for a tighter tab sidebar (long lists of tabs)
+ *       // compact: true for a tighter tab sidebar
  *       default_tab: "preferences",
  *       // optional: what the settings belong to, shown above the tab rail
  *       sidebar_header: { title: __("ToDo"), description: __("Document Settings"), icon: "file" },

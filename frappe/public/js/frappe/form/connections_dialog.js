@@ -15,7 +15,6 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 		const connections = this.dashboard.get_connections();
 		const linked = connections.filter((c) => c.count);
 		const total = linked.reduce((sum, c) => sum + cint(c.count), 0);
-		// a type at the server's cap of 100 may have more
 		const total_label = linked.some((c) => cint(c.count) > 99) ? `${total}+` : total;
 
 		const groups = [];
@@ -110,9 +109,7 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 	}
 
 	get_filters(doctype) {
-		// a dashboard's dynamic link can name a field that only some of its doctypes have
-		// (e.g. Customer's "quotation_to" applies to Quotation, not Opportunity); the link
-		// field itself can be in a child table
+		// ERPNext dashboards can name a link field only some linked doctypes have
 		const filters = this.dashboard.get_link_filters(doctype);
 		if (!filters) return null;
 		const link_fieldname = this.dashboard.get_link_fieldname(doctype);
@@ -155,7 +152,9 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 		await frappe.model.with_doctype(doctype);
 		const filters = this.get_filters(doctype);
 		const list_filters = filters && this.get_list_filters(doctype, filters);
-		const child_filter = list_filters?.some(([field_doctype]) => field_doctype !== doctype);
+		const filters_on_child_table = list_filters?.some(
+			([field_doctype]) => field_doctype !== doctype
+		);
 		const fields = this.get_fields(doctype, filters);
 		const meta = frappe.get_meta(doctype);
 		const me = this;
@@ -176,8 +175,7 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 							doctype,
 							fields: fields.fields,
 							filters: list_filters,
-							// a link in a child table matches once per row
-							group_by: child_filter ? "name" : undefined,
+							group_by: filters_on_child_table ? "name" : undefined,
 							or_filters: txt
 								? [
 										["name", "like", `%${txt}%`],

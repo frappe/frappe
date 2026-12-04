@@ -56,20 +56,17 @@ test.describe("Dashboard links", () => {
 
 		await page.goto(`/desk/user/${test_user_id}`);
 
-		// the sidebar lists the linked contact, the old tab is gone
 		await expect(contact_item).toContainText("Contact");
 		await expect(
 			page.locator(".form-tabs-list [data-toggle='tab']:visible")
 		).not.toContainText(["Connections"]);
 
-		// the dialog opens on the clicked doctype
 		await contact_item.click();
 		await expect(
 			page.locator('.settings-dialog-tab-item.active[data-tab-id="Contact"]')
 		).toBeVisible();
 		await expect(rows.first()).toBeVisible();
 
-		// a new linked contact from the dialog
 		await panel.getByRole("button", { name: "New", exact: true }).click();
 		await desk
 			.get_open_dialog()
@@ -85,19 +82,16 @@ test.describe("Dashboard links", () => {
 		await page.goto(`/desk/user/${test_user_id}`);
 		await expect(contact_item.locator(".form-connections-count")).toContainText("2");
 
-		// "Open in list view" routes with the link filter
 		await page.locator(".form-connections-all").first().click();
 		await page.locator('.settings-dialog-tab-item[data-tab-id="Contact"]').click();
 		await panel.getByRole("button", { name: "Open in list view" }).click();
 		await expect(page).toHaveURL(/\/contact/);
 
-		// a row opens the record
 		await page.goto(`/desk/user/${test_user_id}`);
 		await contact_item.click();
 		await rows.first().click();
 		await expect(page).toHaveURL(/\/contact\/.+/);
 
-		// delete the new contact
 		await page.goto("/desk/contact");
 		await expect(desk.listview_row_items.nth(0)).toContainText("Admin");
 		await page.locator(".list-subject > .select-like > .list-row-checkbox").nth(0).click();
@@ -161,7 +155,6 @@ test.describe("Dashboard links", () => {
 	test("Report link in dashboard", async ({ page, desk, test_user_id }) => {
 		await page.goto(`/desk/user/${test_user_id}`);
 		await expect(page.locator('.form-connections-item[data-doctype="Contact"]')).toBeVisible();
-		// reports have no place in the sidebar, they stay in the dashboard tab
 		await page.evaluate(() => {
 			cur_frm.dashboard.data.reports = [
 				{
@@ -188,7 +181,6 @@ test.describe("Dashboard links", () => {
 		await expect.poll(() => page.evaluate(() => cur_frm.doc.title)).toBe("Test Linking");
 		await page.getByRole("button", { name: "Save", exact: true }).click();
 
-		// nothing is linked yet; the dialog is still reachable to make the first one
 		await page.locator(".form-connections-all").click();
 		await page
 			.locator('.settings-dialog-tab-item[data-tab-id="Doctype With Child Table"]')

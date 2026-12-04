@@ -256,8 +256,6 @@ frappe.ui.form.Dashboard = class FormDashboard {
 	}
 
 	show_connections_in_sidebar() {
-		// only while the sidebar sits beside the form; below this width it is a slide-in
-		// panel (form_sidebar.scss .overlay-sidebar), so the links keep their tab
 		const sidebar = this.frm.sidebar;
 		return Boolean(
 			sidebar?.connections &&
@@ -299,14 +297,12 @@ frappe.ui.form.Dashboard = class FormDashboard {
 
 	load_counts() {
 		if (!this._counts_promise) {
-			// a failed request already shows its error; render without counts
 			this._counts_promise = Promise.resolve(this.set_open_count()).catch(() => {});
 		}
 		return this._counts_promise;
 	}
 
 	get_connections() {
-		// count is null when it is unknown (not fetched, timed out, a custom count method)
 		const seen = new Set();
 		return (this.data?.transactions || []).flatMap((group) =>
 			group.items

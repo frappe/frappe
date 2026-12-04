@@ -1,13 +1,11 @@
 const SHOWN_IN_SIDEBAR = 4;
 
-// doctype icons can be lucide names, legacy "fa fa-*" classes or empty
 frappe.ui.form.connection_icon_name = (icon) =>
 	icon && !/\s/.test(icon) && document.getElementById(`icon-${icon}`) ? icon : "file";
 
 frappe.ui.form.connection_icon = (icon) =>
 	frappe.utils.icon(frappe.ui.form.connection_icon_name(icon), "sm");
 
-// the server stops counting at 100, so 100 means "100 or more"
 frappe.ui.form.connection_count = (count) => (cint(count) > 99 ? "99+" : count);
 
 frappe.ui.form.SidebarConnections = class SidebarConnections {
@@ -25,7 +23,6 @@ frappe.ui.form.SidebarConnections = class SidebarConnections {
 		if (!dashboard?.has_connections()) return;
 
 		const request = (this.request = {});
-		// counts cost a query per linked type: fetch them once the section is on screen
 		this.when_in_view(() => {
 			if (request !== this.request) return;
 			dashboard.load_counts().then(() => {
@@ -36,7 +33,6 @@ frappe.ui.form.SidebarConnections = class SidebarConnections {
 
 	when_in_view(callback) {
 		this.observer?.disconnect();
-		// the section is hidden until rendered
 		if (!this.marker)
 			this.marker = $('<div class="form-connections-marker">').insertBefore(this.wrapper);
 		this.observer = new IntersectionObserver((entries) => {

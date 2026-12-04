@@ -3,7 +3,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: calc(var(--spacing) * 0.5);
-		// rows bleed into the padding so icons line up with the heading's
 		margin: var(--spacing) calc(var(--spacing) * -1.5) 0;
 	}
 
@@ -49,7 +48,7 @@
 		flex: 1;
 	}
 
-	// room for the search box's focus ring, which the scrolling body would clip
+	// keeps the search box's focus ring from being clipped by the scrolling body
 	.connections-records {
 		padding-top: calc(var(--spacing) * 0.75);
 	}
