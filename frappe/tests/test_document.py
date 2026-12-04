@@ -59,6 +59,21 @@ class TestToDoExtension(Document):
 		return "extension_method_called"
 
 
+def new_doc_with_child_rows(values: list[str], unique: bool = False) -> Document:
+	child_table = new_doctype(istable=1, unique=unique).insert().name
+	parent = new_doctype(
+		fields=[{"fieldtype": "Table", "options": child_table, "fieldname": "child_table"}]
+	).insert()
+	return frappe.get_doc(
+		{"doctype": parent.name, "child_table": [{"some_fieldname": value} for value in values]}
+	)
+
+
+def count_inserts(queries: Mock, doctype: str) -> int:
+	insert = re.compile(rf"\s*INSERT INTO [`\"]tab{re.escape(doctype)}[`\"]", re.IGNORECASE)
+	return len([call for call in queries.call_args_list if insert.match(str(call.args[0]))])
+
+
 class TestDocument(IntegrationTestCase):
 	def test_get_return_empty_list_for_table_field_if_none(self):
 		d = frappe.get_doc({"doctype": "User"})
@@ -122,6 +137,59 @@ class TestDocument(IntegrationTestCase):
 		d.insert()
 		self.assertTrue(d.name.startswith("EV"))
 		self.assertEqual(frappe.db.get_value("Event", d.name, "subject"), "test-doc-test-event 2")
+
+	def test_child_rows_are_inserted_one_at_a_time_by_default(self):
+		doc = new_doc_with_child_rows(["first", "second", "third"])
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries:
+			doc.insert()
+
+		self.assertEqual(count_inserts(queries, doc.child_table[0].doctype), 3)
+
+	def test_child_rows_of_a_table_set_to_insert_in_bulk_use_one_query(self):
+		doc = new_doc_with_child_rows(["first", "second", "third"])
+		with (
+			patch.object(Document, "insert_in_bulk", True),
+			patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries,
+		):
+			doc.insert()
+
+		child_doctype = doc.child_table[0].doctype
+		self.assertEqual(count_inserts(queries, child_doctype), 1)
+		self.assertFalse([row for row in doc.child_table if row.is_new()])
+
+		saved_rows = frappe.get_all(
+			child_doctype,
+			filters={"parent": doc.name},
+			fields=["name", "idx", "some_fieldname", "parenttype", "parentfield", "owner", "creation"],
+			order_by="idx",
+		)
+		self.assertEqual(
+			[
+				(row.name, row.idx, row.some_fieldname, row.parenttype, row.parentfield, row.owner)
+				for row in saved_rows
+			],
+			[
+				(row.name, row.idx, row.some_fieldname, doc.doctype, "child_table", frappe.session.user)
+				for row in doc.child_table
+			],
+		)
+		self.assertEqual(
+			[get_datetime(row.creation) for row in saved_rows],
+			[get_datetime(row.creation) for row in doc.child_table],
+		)
+
+	def test_bulk_insert_raises_the_same_unique_error_as_row_by_row_insert(self):
+		parent = new_doc_with_child_rows(["taken"], unique=True).insert().doctype
+
+		for insert_in_bulk in (False, True):
+			doc = frappe.get_doc(
+				{
+					"doctype": parent,
+					"child_table": [{"some_fieldname": f"new {insert_in_bulk}"}, {"some_fieldname": "taken"}],
+				}
+			)
+			with patch.object(Document, "insert_in_bulk", insert_in_bulk):
+				self.assertRaises(frappe.UniqueValidationError, doc.insert)
 
 	def test_update(self):
 		d = self.test_insert()
