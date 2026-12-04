@@ -1360,18 +1360,9 @@ class TestAddNewUser(BaseTestCommands):
 		with patch("frappe.init"), patch("frappe.connect"), patch("frappe.destroy"):
 			result = CliRunner().invoke(
 				frappe.commands.site.add_user_for_sites,
-				[
-					"test@gmail.com",
-					*("--first-name", "test", "--last-name", "test", "--password", "123"),
-					*(
-						"--user-type",
-						"System User",
-						"--add-role",
-						"Accounts User",
-						"--add-role",
-						"Sales User",
-					),
-				],
+				shlex.split(
+					"test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
+				),
 				obj=frappe._dict(sites=[frappe.local.site]),
 			)
 		self.assertEqual(result.exit_code, 0, result.output)
