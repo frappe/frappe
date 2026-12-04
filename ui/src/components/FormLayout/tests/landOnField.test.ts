@@ -86,6 +86,17 @@ describe("landOnField", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("lands nowhere with a root that is not mounted yet", async () => {
+    render();
+    expect(await landOnField(LAYOUT, "title", { root: null })).toBe(false);
+  });
+
+  it("does not land in a closed section", async () => {
+    render();
+    host!.querySelector(".field")!.closest(".form-section-content")!.setAttribute("data-state", "closed");
+    expect(await landOnField(LAYOUT, "title", { root: host })).toBe(false);
+  });
+
   it("gives up on a field the form does not draw", async () => {
     render();
     const showTab = vi.fn();

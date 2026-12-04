@@ -7,31 +7,38 @@ import type { FormLayoutSchema } from "./types";
 export interface LandOnFieldOptions {
   /** Shows the tab with this identity (`identifyTabs`); the host's `v-model:tab` setter. */
   showTab?: (identity: string) => void;
-  /** Where the form is drawn; defaults to the document. */
+  /** Where the form is drawn; the document when absent. A `null` root (not mounted yet) lands nowhere. */
   root?: ParentNode | null;
   /** Puts the cursor in the field's control. Defaults to true. */
   cursor?: boolean;
 }
 
+// Each landing takes a number; an older one still polling stops once a newer one starts.
+let landings = 0;
 // The one landing still waiting for a lazy control; the next landing stops it.
 let stopWaiting = () => {};
 
-/** True once the field's cell is in view, with the cursor in its control unless `cursor` is false. */
+/**
+ * True once the field's cell is in view, with the cursor in its control unless `cursor` is false.
+ * False when the form does not draw the field, or draws it in a closed section.
+ */
 export async function landOnField(
   layout: FormLayoutSchema,
   fieldname: string,
-  { showTab, root, cursor = true }: LandOnFieldOptions = {}
+  { showTab, root = document, cursor = true }: LandOnFieldOptions = {}
 ): Promise<boolean> {
   stopWaiting();
+  const landing = ++landings;
   const tab = tabOf(layout, fieldname);
   if (tab) showTab?.(tab.identity);
-  const selector = `.field[data-fieldname="${fieldname}"]`;
+  const selector = `.field[data-fieldname="${CSS.escape(fieldname)}"]`;
   // The strip mounts a tab's panel a frame after the model moves.
-  for (let frame = 0; frame < 10; frame++) {
+  for (let frame = 0; frame < 10 && landing === landings; frame++) {
     await nextTick();
-    const cell = (root ?? document).querySelector<HTMLElement>(selector);
+    const cell = root?.querySelector<HTMLElement>(selector);
     // A form locked while its save runs takes no cursor until the lock lifts.
     if (cell && !cell.closest("[inert]")) {
+      if (cell.closest('.form-section-content[data-state="closed"]')) return false;
       cell.scrollIntoView({ block: "center" });
       if (cursor) stopWaiting = focusField(cell);
       return true;

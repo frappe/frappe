@@ -229,8 +229,11 @@
 			</div>
 		</div>
 
-		<!-- No columns (e.g. child meta absent). -->
-		<div v-else class="text-sm text-ink-gray-4">No columns to display</div>
+		<!-- No columns (e.g. child meta absent, or the host hid them all): settings stay reachable. -->
+		<div v-else class="flex items-center justify-between gap-2 text-sm text-ink-gray-4">
+			No columns to display
+			<slot name="settings" />
+		</div>
 
 		<div v-if="showActions" class="flex gap-2">
 			<Button

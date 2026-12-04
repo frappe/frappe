@@ -30,7 +30,7 @@ afterEach(() => {
   host?.remove();
 });
 
-function render(settings?: Component, readOnly = false) {
+function render(settings?: Component, readOnly = false, hidden = false) {
   host = document.createElement("div");
   document.body.appendChild(host);
   app = createApp({
@@ -41,7 +41,9 @@ function render(settings?: Component, readOnly = false) {
           fieldtype: "Table",
           options: "Sales Item",
           readOnly,
-          childFields: [{ fieldname: "qty", fieldtype: "Data", label: "Qty" }],
+          childFields: [
+            { fieldname: "qty", fieldtype: "Data", label: "Qty", override: { hidden } },
+          ],
         },
         modelValue: [{ name: "a", qty: 1 }],
       }),
@@ -61,6 +63,12 @@ describe("a Table field's header settings", () => {
 
   it("draws it on a read-only table too", () => {
     render(Gear, true);
+    expect(host!.querySelector("[data-gear]")).not.toBeNull();
+  });
+
+  it("keeps it reachable when the host hid every column", () => {
+    render(Gear, false, true);
+    expect(host!.textContent).toContain("No columns to display");
     expect(host!.querySelector("[data-gear]")).not.toBeNull();
   });
 
