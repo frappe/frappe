@@ -126,16 +126,15 @@ body {
 				padding: 0;
 				display: flex;
 				flex-direction: column;
-				gap: 24px;
+				gap: calc(var(--spacing) * 6);
 				counter-reset: otp-step;
 				position: relative;
 
 				> li {
 					counter-increment: otp-step;
-					// the number hangs in the margin, so step text lines up with the title
 
 					> * + * {
-						margin-top: 12px;
+						margin-top: calc(var(--spacing) * 3);
 					}
 
 					@include media-breakpoint-up(lg) {
@@ -147,9 +146,9 @@ body {
 					&::before {
 						content: counter(otp-step);
 						float: inline-start;
-						margin-inline-start: -32px;
-						width: 20px;
-						height: 20px;
+						margin-inline-start: calc(var(--spacing) * -8);
+						width: calc(var(--spacing) * 5);
+						height: calc(var(--spacing) * 5);
 						border-radius: 50%;
 						display: flex;
 						align-items: center;
@@ -166,15 +165,11 @@ body {
 					margin: 0;
 					color: var(--ink-gray-9);
 					@include get_textstyle("base", "medium");
-					line-height: 20px;
+					line-height: calc(var(--spacing) * 5);
 				}
 
 				.otp-step-note {
-					margin: 4px 0 0;
-				}
-
-				.form-group {
-					width: 100%;
+					margin: var(--spacing) 0 0;
 				}
 			}
 
@@ -197,15 +192,15 @@ body {
 			}
 
 			.otp-setup-side {
-				width: 192px;
+				width: calc(var(--spacing) * 48);
 				display: flex;
 				flex-direction: column;
 				align-items: flex-start;
-				gap: 2px;
+				gap: calc(var(--spacing) * 0.5);
 
 				.otp-manual-key {
 					flex-direction: column;
-					margin-top: 6px;
+					margin-top: calc(var(--spacing) * 1.5);
 
 					.otp-setup-key {
 						width: 100%;
@@ -213,31 +208,28 @@ body {
 					}
 				}
 
-				// on a wide screen the code floats beside its step, outside the
-				// column, so the text keeps the same centred column as sign in
 				@include media-breakpoint-up(lg) {
 					position: absolute;
 					top: 0;
 					align-items: center;
-					inset-inline-start: calc(100% + 64px);
+					inset-inline-start: calc(100% + var(--spacing) * 16);
 				}
 			}
 
 			.otp-qr-code {
-				width: 160px;
-				height: 160px;
-				padding: 10px;
+				width: calc(var(--spacing) * 40);
+				height: calc(var(--spacing) * 40);
+				padding: calc(var(--spacing) * 2.5);
 				border: 1px solid var(--outline-gray-2);
 				border-radius: var(--radius-7);
-				margin-bottom: 6px;
-				// always dark on white, so the app can read it in dark mode too
-				background-color: #fff;
+				margin-bottom: calc(var(--spacing) * 1.5);
+				background-color: var(--white);
 			}
 
 			.otp-side-link,
 			.otp-manual summary {
 				width: fit-content;
-				padding: 5px 6px;
+				padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 1.5);
 				border-radius: var(--radius);
 				white-space: nowrap;
 				cursor: pointer;
@@ -269,7 +261,7 @@ body {
 					display: flex;
 					flex-wrap: wrap;
 					align-items: center;
-					gap: 4px 8px;
+					gap: var(--spacing) calc(var(--spacing) * 2);
 
 					.otp-setup-key {
 						flex: 1 1 auto;

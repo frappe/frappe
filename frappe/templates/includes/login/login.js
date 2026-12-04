@@ -289,7 +289,6 @@ login.set_invalid = function (message) {
 	}
 	login.hide_loading();
 	if ($("#twofactor_div").is(":visible")) {
-		// the button keeps its label; the error belongs to the code field
 		login.show_field_error("login_token", message);
 		$("#login_token").focus().select();
 		return;
@@ -413,9 +412,9 @@ var verify_token = function (event) {
 	});
 }
 
-var otp_logo;
+let otp_logo;
 
-var request_otp = function (opts) {
+const request_otp = function (opts) {
 	otp_logo = otp_logo || $('.login-content:visible .app-logo').attr('src');
 	opts = Object.assign({
 		title: {{ _("Verification") | tojson }},
@@ -458,18 +457,18 @@ var request_otp = function (opts) {
 	$("#login_token").get(0)?.focus();
 }
 
-var otp_step = function (title, ...notes) {
-	var $head = $('<div>').append($('<p class="otp-step-title">').text(title), notes);
+const otp_step = function (title, ...notes) {
+	const $head = $('<div>').append($('<p class="otp-step-title">').text(title), notes);
 	return $('<li>').append($head);
 }
 
-var otp_note = function (text, extra_class) {
+const otp_note = function (text, extra_class) {
 	return $('<p class="otp-step-note">').addClass(extra_class || '').text(text);
 }
 
-var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
+const continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 	if (qrcode) {
-		var on_phone = window.matchMedia('(max-width: 575.98px)').matches;
+		const on_phone = window.matchMedia('(max-width: 575.98px)').matches;
 		request_otp({
 			title: on_phone ? {{ _("Two-factor setup") | tojson }} : {{ _("Set up two-factor authentication") | tojson }},
 			subtitle: {{ _("Link an authenticator app to finish signing in.") | tojson }},
@@ -477,13 +476,13 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 			button: {{ _("Finish and sign in") | tojson }},
 		});
 
-		var $open_app = otp_step(
+		const $open_app = otp_step(
 			{{ _("Open an authenticator app") | tojson }},
 			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords. Install one if you don't have it.") | tojson }}, 'otp-on-desktop'),
 			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords.") | tojson }}, 'otp-on-phone')
 		);
 
-		var $add_account = otp_step(
+		const $add_account = otp_step(
 			{{ _("Add this account to the app") | tojson }},
 			otp_note({{ _("In the app, tap + and scan the code. A camera app can't read it.") | tojson }}, 'otp-on-desktop')
 		);
@@ -494,41 +493,38 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 					.text({{ _("Open authenticator app") | tojson }})
 			);
 		}
-		// the code sits outside the column, beside its step, so the text stays centred like sign in
-		var $qrcode = $('<img class="otp-qr-code otp-on-desktop">').attr({
+		const $qrcode = $('<img class="otp-qr-code otp-on-desktop">').attr({
 			src: "data:image/svg+xml;base64," + qrcode,
 			alt: {{ _("QR code to scan with your authenticator app") | tojson }},
 		});
-		var $side = $('<div class="otp-setup-side otp-on-desktop">').append($qrcode);
-		// a Mac can hold the codes itself (Passwords, 1Password), and opens this link in that app.
-		// iPads also report "Mac" but have a touch screen.
-		var on_mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
+		const $side = $('<div class="otp-setup-side otp-on-desktop">').append($qrcode);
+		// iPadOS also reports "Mac"
+		const on_mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
 		if (totp_uri && on_mac) {
 			$side.append(
 				$('<a class="otp-side-link">').attr('href', totp_uri).text({{ _("Use an app on this Mac") | tojson }})
 			);
 		}
 		if (otp_secret) {
-			var copy_label = {{ _("Copy") | tojson }};
-			var $manual = $('<details class="otp-manual">').append(
+			const copy_label = {{ _("Copy") | tojson }};
+			const $manual = $('<details class="otp-manual">').append(
 				$('<summary>').text(on_phone ? {{ _("Or use a setup key") | tojson }} : {{ _("Can't scan? Use a setup key") | tojson }}),
 				$('<div class="otp-manual-key">').append(
 					$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk))),
 					$('<button type="button" class="es-button" data-variant="ghost">').text(copy_label).on('click', function () {
-						var $btn = $(this);
+						const $btn = $(this);
 						frappe.utils.copy_to_clipboard(otp_secret);
 						$btn.text({{ _("Copied") | tojson }});
 						setTimeout(() => $btn.text(copy_label), 2000);
 					})
 				)
 			);
-			// without the link there is no other way in on a phone, so the key starts open
 			$manual.prop('open', on_phone && !totp_uri);
 			(on_phone ? $add_account : $side).append($manual);
 		}
 		$add_account.append($side);
 
-		var $enter_code = $('<li>').append(
+		const $enter_code = $('<li>').append(
 			$('<div>').append(
 				$('#twofactor_div label[for="login_token"]').attr('class', 'otp-step-title'),
 				otp_note({{ _("This is a new code, not the one sent to your email.") | tojson }})
@@ -538,7 +534,7 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 
 		$('#otp_div').append($('<ol class="otp-steps">').append($open_app, $add_account, $enter_code));
 
-		var $submit = $('#verify_token').prop('disabled', true);
+		const $submit = $('#verify_token').prop('disabled', true);
 		$('#login_token').attr('placeholder', '000 000').removeAttr('required').on('input', function () {
 			$submit.prop('disabled', this.value.replace(/\D/g, '').length < 6);
 		});
