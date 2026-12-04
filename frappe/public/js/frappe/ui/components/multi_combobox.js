@@ -381,6 +381,8 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		super.render(empty_text);
 		const target = this.highlighted;
 		if (pending_enter && target && target.option) this.activate(target);
+		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
+		else if (pending_enter && !target && !this.query && this.input_el) this.close("owner");
 	}
 
 	// highlight the first row to add: Enter on a Selected row would remove it
@@ -436,6 +438,8 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			this.highlight(null);
 		}
 		this.step_from = option.value;
+		// the next letter starts a new jump, not one that finds the picked row again
+		this.typeahead_buffer = "";
 		return written;
 	}
 

@@ -1019,6 +1019,16 @@ frappe.ui.Combobox = class Combobox {
 			this.rows_pending &&
 			!!(this.query || typeahead) &&
 			!["escape", "select", "disabled", "hidden"].includes(reason);
+		// an Enter pressed while a Down waited for the next page picks that page's first new row
+		const next_page =
+			this.enter_when_loaded &&
+			this.loading_more &&
+			!["escape", "select", "disabled", "hidden"].includes(reason)
+				? {
+						promise: this.loading_more.promise,
+						loaded: new Set(this.rows.map((r) => r.option.value)),
+				  }
+				: null;
 		const query = this.query;
 		this.panel = null;
 		this.rows = [];
@@ -1062,7 +1072,10 @@ frappe.ui.Combobox = class Combobox {
 
 		panel.setAttribute("data-state", "closed");
 		setTimeout(() => panel.remove(), EXIT_MS + 50);
-		const late_pick = enter_waiting ? this.pick_when_loaded(query, typeahead, reason) : null;
+		const late_pick =
+			enter_waiting || next_page
+				? this.pick_when_loaded(query, typeahead, reason, next_page)
+				: null;
 		const committed = this.opts.on_close && this.opts.on_close(late_pick ? "select" : reason);
 		if (late_pick) {
 			this.hold_clear();
@@ -1084,7 +1097,7 @@ frappe.ui.Combobox = class Combobox {
 
 	// The Enter pressed before the close picks, once the rows arrive, the row the list would have lit.
 	// Resolves with the field's write, so Ctrl+S waits; false when dropped, so a waiting Ctrl+S is not sent.
-	pick_when_loaded(query, typeahead, reason) {
+	pick_when_loaded(query, typeahead, reason, next_page = null) {
 		const token = (this.late_pick = {});
 		const value_at_close = JSON.stringify(this.get_value());
 		const target_at_close = this.opts.target && this.opts.target();
@@ -1108,7 +1121,9 @@ frappe.ui.Combobox = class Combobox {
 			(this.opts.target && this.opts.target()) !== target_at_close;
 		return new Promise((resolve) =>
 			resolve(
-				this.last_request && this.last_request.query === query
+				next_page
+					? next_page.promise
+					: this.last_request && this.last_request.query === query
 					? this.last_request.promise
 					: typeof this.options === "function"
 					? this.options(query, { start: 0 })
@@ -1119,14 +1134,16 @@ frappe.ui.Combobox = class Combobox {
 				if (outdated()) return end(false);
 				this.late_pick = null;
 				const normalized = normalize_options(unpack(rows).rows);
-				const { options, start } = this.late_pick_rows(normalized.groups);
-				const option = typeahead
-					? typeahead_match(options, (o) => o.label, typeahead, start)
-					: options.find((o) => !this.filterable || matches(o, query));
+				const option = next_page
+					? normalized.groups
+							.flatMap((group) => group.options)
+							.find((o) => !o.disabled && !next_page.loaded.has(o.value))
+					: this.late_pick_option(normalized.groups, query, typeahead);
 				if (option) {
 					this.release_clear();
 					return this.select(option);
 				}
+				if (next_page) return leave_rule();
 				// the field reads these rows instead of searching again
 				this.normalized = normalized;
 				this.settled_request_id = this.request_id;
@@ -1138,6 +1155,13 @@ frappe.ui.Combobox = class Combobox {
 				this.late_pick = null;
 				return leave_rule();
 			});
+	}
+
+	late_pick_option(groups, query, typeahead) {
+		const { options, start } = this.late_pick_rows(groups);
+		return typeahead
+			? typeahead_match(options, (o) => o.label, typeahead, start)
+			: options.find((o) => !this.filterable || matches(o, query));
 	}
 
 	// the rows a waiting Enter picks from, in list order, and where typeahead starts
@@ -1325,6 +1349,7 @@ frappe.ui.Combobox = class Combobox {
 			console.error(error);
 			value = [];
 		}
+		token.promise = Promise.resolve(value);
 		const current = () =>
 			this.panel && this.loading_more === token && token.request_id === this.request_id;
 		Promise.resolve(value).then(
@@ -1376,13 +1401,12 @@ frappe.ui.Combobox = class Combobox {
 		// a list above the field grows upward
 		this.reposition(from);
 		if (this.step_when_loaded) {
+			const enter = this.enter_when_loaded;
 			this.step_when_loaded = false;
 			this.step(1);
-			// an Enter pressed while the Down waited picks the row it reached
-			if (this.enter_when_loaded && !this.step_when_loaded) {
-				this.enter_when_loaded = false;
-				this.activate(this.highlighted);
-			}
+			// an Enter pressed while the Down waited picks the row it reached, or waits for the next page
+			if (enter && this.step_when_loaded) this.enter_when_loaded = true;
+			else if (enter) this.activate(this.highlighted);
 		}
 	}
 
@@ -1735,12 +1759,16 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	step(direction, edge) {
+		// the shown rows are about to be replaced
+		if (this.rows_pending) return;
 		const rows = this.nav_rows.filter((r) => !(r.option && r.option.disabled));
 		if (!rows.length) return;
 		this.navigated = true;
 		this.pointer_highlight = false;
 		this.unlit_after_pick = false;
 		this.step_when_loaded = false;
+		// a move cancels an Enter that waited for the next page
+		this.enter_when_loaded = false;
 		let current = rows.indexOf(this.highlighted);
 		// nothing lit after a pick: move on from the picked row
 		if (current < 0 && this.step_from != null) {
@@ -1826,15 +1854,20 @@ frappe.ui.Combobox = class Combobox {
 				break;
 			// typed text keeps Home and End for the caret; otherwise first and last row
 			case "Home":
-				if (this.caret_keys) break;
+			case "End": {
+				const home = e.key === "Home";
+				if (this.caret_keys) {
+					if (e.shiftKey) break;
+					// macOS would scroll the page instead
+					handled();
+					const pos = home ? 0 : this.input.value.length;
+					this.input.setSelectionRange(pos, pos);
+					break;
+				}
 				handled();
-				this.step(1, true);
+				this.step(home ? 1 : -1, true);
 				break;
-			case "End":
-				if (this.caret_keys) break;
-				handled();
-				this.step(-1, true);
-				break;
+			}
 			case "Enter":
 				handled();
 				// rows still loading: pick when they arrive (see render)
