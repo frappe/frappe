@@ -104,6 +104,17 @@ RECENT_MONTH_BOOST = 1.2  # Documents from last 30 days
 RECENT_QUARTER_BOOST = 1.1  # Documents from last 90 days
 
 
+# Each document's rows in search_fts. doc_id has no index of its own in an FTS5 table, so finding
+# a document's rows by it reads the whole index; this map finds them by rowid instead.
+ROW_MAP_DDL = """
+	CREATE TABLE IF NOT EXISTS search_fts_rows (
+		doc_id TEXT NOT NULL,
+		row INTEGER NOT NULL,
+		PRIMARY KEY (doc_id, row)
+	) WITHOUT ROWID
+"""
+
+
 class SQLiteSearch(ABC):
 	"""
 	Abstract base class for SQLite FTS5-based full-text search for Frappe.
@@ -374,7 +385,7 @@ class SQLiteSearch(ABC):
 
 				# Clear existing index data for fresh build
 				if temp_db_path and not is_continuation:
-					self._with_connection(lambda cursor: cursor.execute("DELETE FROM search_fts"))
+					self._with_connection(self._clear_rows)
 
 				self._initialize_index_progress()
 
@@ -908,6 +919,9 @@ class SQLiteSearch(ABC):
 		filter_params = []
 
 		if filters:
+			# Filter names are written into the SQL text, so only index columns may be used.
+			columns = {"doc_id", *self.schema["text_fields"], *self.schema["metadata_fields"]}
+
 			# Build filter conditions dynamically
 			for field, values in filters.items():
 				if not values and isinstance(values, list):
@@ -916,6 +930,11 @@ class SQLiteSearch(ABC):
 					continue
 
 				if not values:  # Skip empty filters
+					continue
+
+				if field not in columns:
+					# Match nothing rather than drop it: dropping a filter widens the results.
+					filter_conditions.append("1=0")
 					continue
 
 				# Check if this is a LIKE filter (list with 'LIKE' operator)
@@ -1347,6 +1366,10 @@ class SQLiteSearch(ABC):
 		tokenizer = self.schema["tokenizer"]
 
 		def create_tables(cursor):
+			fresh = not cursor.execute(
+				"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_fts'"
+			).fetchone()
+
 			# Create the FTS table with dynamic columns
 			cursor.execute(f"""
                 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
@@ -1356,6 +1379,10 @@ class SQLiteSearch(ABC):
                     tokenize="{tokenizer}"
                 )
             """)
+
+			# An empty map would miss an existing index's rows; refresh_row_map maps those after migrate.
+			if fresh:
+				cursor.execute(ROW_MAP_DDL)
 
 			# Create the vocabulary and trigram tables
 			cursor.execute("""
@@ -1464,17 +1491,81 @@ class SQLiteSearch(ABC):
 
 					values_to_insert.append(tuple(values))
 
-				# Delete existing rows for these doc_ids first using a single statement
+				# Delete existing rows for these doc_ids first
 				if doc_ids_to_delete:
-					placeholders_for_delete = ",".join(["?" for _ in doc_ids_to_delete])
-					delete_sql = f"DELETE FROM search_fts WHERE doc_id IN ({placeholders_for_delete})"
-					cursor.execute(delete_sql, doc_ids_to_delete)
+					self._delete_rows(cursor, doc_ids_to_delete)
 
 				# Insert the chunk
 				if values_to_insert:
-					cursor.executemany(insert_sql, values_to_insert)
+					self._insert_rows(cursor, insert_sql, values_to_insert)
 
 		self._with_connection(index_chunks)
+
+	def _clear_rows(self, cursor):
+		cursor.execute("DELETE FROM search_fts")
+		if self._tracks_rows(cursor):
+			cursor.execute("DELETE FROM search_fts_rows")
+
+	def refresh_row_map(self):
+		"""Rebuild the row map from the index, creating it for an index built without one.
+
+		Runs after every migrate, so rows an app patch rewrote with its own SQL are mapped again.
+		"""
+
+		def refresh(cursor):
+			# One write transaction from the start: indexing must never see the map empty.
+			cursor.execute("BEGIN IMMEDIATE")
+			cursor.execute(ROW_MAP_DDL)
+			cursor.execute("DELETE FROM search_fts_rows")
+			cursor.execute("INSERT INTO search_fts_rows SELECT doc_id, rowid FROM search_fts")
+
+		self._with_connection(refresh)
+
+	def _tracks_rows(self, cursor):
+		return bool(
+			cursor.execute(
+				"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_fts_rows'"
+			).fetchone()
+		)
+
+	def _delete_rows(self, cursor, doc_ids):
+		"""Delete the index rows of these documents.
+
+		Ids are bound as one JSON value: a batch can outnumber SQLite's limit on bound variables.
+		"""
+		doc_ids_json = json.dumps(doc_ids)
+		if not self._tracks_rows(cursor):
+			cursor.execute(
+				"DELETE FROM search_fts WHERE doc_id IN (SELECT value FROM json_each(?))", (doc_ids_json,)
+			)
+			return
+
+		# Rows an app deletes or rewrites with its own SQL leave stale entries whose rowid can be
+		# reused, so doc_id is checked too.
+		cursor.execute(
+			"""DELETE FROM search_fts
+			WHERE rowid IN (
+				SELECT row FROM search_fts_rows WHERE doc_id IN (SELECT value FROM json_each(?))
+			)
+			AND doc_id IN (SELECT value FROM json_each(?))""",
+			(doc_ids_json, doc_ids_json),
+		)
+		cursor.execute(
+			"DELETE FROM search_fts_rows WHERE doc_id IN (SELECT value FROM json_each(?))", (doc_ids_json,)
+		)
+
+	def _insert_rows(self, cursor, insert_sql, values):
+		"""Insert index rows, and map each to its document."""
+		if not self._tracks_rows(cursor):
+			cursor.executemany(insert_sql, values)
+			return
+
+		# New rows get rowids above the current highest, so that range is exactly this insert.
+		last = cursor.execute("SELECT max(rowid) FROM search_fts").fetchone()[0] or 0
+		cursor.executemany(insert_sql, values)
+		cursor.execute(
+			"INSERT INTO search_fts_rows SELECT doc_id, rowid FROM search_fts WHERE rowid > ?", (last,)
+		)
 
 	def index_doc(self, doctype, docname):
 		"""Index a single document."""
@@ -1488,7 +1579,7 @@ class SQLiteSearch(ABC):
 		"""Remove a single document from the index."""
 		self.raise_if_not_indexed()
 		doc_id = f"{doctype}:{docname}"
-		self.sql("DELETE FROM search_fts WHERE doc_id = ?", (doc_id,), commit=True)
+		self._with_connection(lambda cursor: self._delete_rows(cursor, [doc_id]))
 
 	# Utility Methods
 
@@ -1949,6 +2040,11 @@ def build_index_in_background():
 			_enqueue_index_job(search_class_path, is_continuation=False)
 		else:
 			print(f"Index for {search_class_path} already exists")
+			try:
+				search.refresh_row_map()
+			except (sqlite3.Error, SQLiteSearchIndexMissingError):
+				# An index problem must not fail migrate; re-indexing keeps reading the whole index.
+				frappe.log_error(title=f"Could not map the rows of {search_class_path}")
 
 
 def update_doc_index(doc: Document, method=None):
