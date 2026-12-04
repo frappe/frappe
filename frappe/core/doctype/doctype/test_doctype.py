@@ -39,6 +39,7 @@ from frappe.utils.safe_exec import safe_exec
 
 class TestDocType(IntegrationTestCase):
 	def setUp(self):
+		super().setUp()
 		drop_new_doctypes_on_cleanup(self)
 
 	def tearDown(self):
