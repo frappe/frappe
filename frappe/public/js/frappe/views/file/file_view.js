@@ -285,7 +285,7 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 			.map((d) => {
 				const icon_class = d.icon_class + "-large";
 				const align_file_body_class =
-					d._type == "image" ? "align-flex-start" : "align-center";
+					d._type == "image" ? "items-start" : "align-center";
 				const file_url = frappe.utils.escape_html(d.file_url);
 				const absolute_file_url = base_url + file_url;
 				let file_body_html =
