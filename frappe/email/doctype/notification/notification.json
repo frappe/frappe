@@ -383,7 +383,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.channel == 'Email'",
-   "description": "Send this email inside the styled wrapper used for auth emails like password reset and login.",
+   "description": "Send this email in the same card layout as the login and password reset emails.",
    "fieldname": "use_styled_template",
    "fieldtype": "Check",
    "label": "Use Styled Template"
@@ -393,7 +393,7 @@
  "icon": "bell-dot",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-04 18:00:55.407595",
+ "modified": "2026-12-05 02:52:55.298346",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Notification",
