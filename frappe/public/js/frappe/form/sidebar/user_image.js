@@ -75,7 +75,7 @@ frappe.ui.form.setup_user_image_event = function (frm) {
 
 	const can_write = frappe.ui.form.can_change_user_image(frm);
 	const upload_image = function () {
-		var field = frm.get_field(frm.meta.image_field);
+		const field = frm.get_field(frm.meta.image_field);
 		if (!field.$input) {
 			field.make_input();
 		}
