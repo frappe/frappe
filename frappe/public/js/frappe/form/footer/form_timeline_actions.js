@@ -1,11 +1,6 @@
 // Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-// The parts of the form timeline that only run after the first render or a
-// click: comment edit, delete and publish, email compose, filters, menus and
-// scroll anchoring. Kept out of form.bundle.js; FormTimeline mixes them in on
-// first use (see load_timeline_actions).
-
 const timelines_with_pending_deletes = new Set();
 let pending_delete_listeners = false;
 function track_pending_deletes(timeline) {
@@ -128,7 +123,6 @@ frappe.ui.form.form_timeline_actions = {
 	start_comment_edit(editor) {
 		const current = this.active_comment_edit;
 		const open = () => {
-			// set first, so closing the other editor doesn't run a pending refresh
 			this.active_comment_edit = editor;
 			if (current !== editor) current?.close();
 			editor.open();
@@ -193,8 +187,7 @@ frappe.ui.form.form_timeline_actions = {
 	},
 
 	send_pending_deletes() {
-		// the page is going away: a request that outlives it, since a normal
-		// call would be cancelled and the comment would come back
+		// keepalive: a normal request is cancelled when the page unloads
 		Object.keys(this.pending_deletes || {}).forEach((name) => {
 			clearTimeout(this.pending_deletes[name].timer);
 			delete this.pending_deletes[name];
@@ -267,13 +260,11 @@ frappe.ui.form.form_timeline_actions = {
 				email_accounts.includes(frappe.session.user_email) &&
 				communication_doc.sender != frappe.session.user_email
 			) {
-				// add recipients to cc if replying sender is different from last email
 				const recipients = communication_doc.recipients.split(",").map((r) => r.trim());
 				args.cc =
 					recipients.filter((r) => r != frappe.session.user_email).join(", ") + ", ";
 			}
 			if (reply_all) {
-				// if reply_all then add cc and bcc as well.
 				args.cc += cstr(communication_doc.cc);
 				args.bcc = cstr(communication_doc.bcc);
 			}
@@ -385,7 +376,6 @@ frappe.ui.form.form_timeline_actions = {
 		});
 		const card = $(el).data("es-hover-card");
 		$(el).on("click", () => card.open());
-		// the card's own listeners missed the event that got us here
 		if (event_type === "click") card.open();
 		else setTimeout(() => el.matches(":hover, :focus") && card.open(), 300);
 	},
@@ -593,7 +583,6 @@ frappe.ui.form.form_timeline_actions = {
 				return;
 			}
 			more.style.display = "none";
-			// not displayed: nothing to measure yet
 			if (!list.offsetParent || list.scrollWidth <= list.clientWidth) return;
 
 			more.style.display = "";

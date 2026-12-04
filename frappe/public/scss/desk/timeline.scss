@@ -1,11 +1,11 @@
-$timeline-avatar-size: 28px;
-$timeline-rail-size: 16px;
-$timeline-gutter: 20px;
-$timeline-comment-input-height: 32px;
+$timeline-avatar-size: calc(var(--spacing) * 7);
+$timeline-rail-size: calc(var(--spacing) * 4);
+$timeline-gutter: calc(var(--spacing) * 5);
+$timeline-comment-input-height: calc(var(--spacing) * 8);
 
 @keyframes timeline-item-flash {
 	from {
-		background-color: var(--surface-amber-2, var(--surface-gray-3));
+		background-color: var(--surface-amber-2);
 	}
 }
 
@@ -13,7 +13,6 @@ $timeline-comment-input-height: 32px;
 	position: relative;
 	padding-top: var(--padding-lg);
 	padding-inline: calc(var(--spacing) * 3.75);
-	// scrolling here lands the sticky header exactly where it pins
 	scroll-margin-top: calc(var(--page-head-height) - var(--padding-lg));
 
 	.timeline-item.activity-title {
@@ -86,9 +85,6 @@ $timeline-comment-input-height: 32px;
 			align-items: flex-start;
 			gap: $timeline-gutter;
 
-			// a size up from the rail icons to balance the input, still centred on
-			// the rail (the negative margins keep its box rail-wide), so the input
-			// lines up with the cards below
 			.es-avatar {
 				margin-inline: calc((#{$timeline-rail-size} - var(--es-av-size)) / 2);
 				margin-top: calc((#{$timeline-comment-input-height} - var(--es-av-size)) / 2);
@@ -107,7 +103,7 @@ $timeline-comment-input-height: 32px;
 				border-radius: var(--radius-md);
 				background-color: var(--surface-gray-2);
 				font-size: var(--text-base);
-				line-height: 20px;
+				line-height: calc(var(--spacing) * 5);
 			}
 
 			.ql-editor.ql-blank::before {
@@ -188,14 +184,14 @@ $timeline-comment-input-height: 32px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		height: 28px;
+		height: calc(var(--spacing) * 7);
 		margin-top: calc(var(--spacing) * -1.5);
 		background-color: var(--bg-color);
 		--icon-stroke: var(--ink-gray-5);
 
 		.icon {
-			width: 16px;
-			height: 16px;
+			width: calc(var(--spacing) * 4);
+			height: calc(var(--spacing) * 4);
 		}
 	}
 
@@ -206,11 +202,11 @@ $timeline-comment-input-height: 32px;
 
 		&:before {
 			content: " ";
-			width: 6px;
-			height: 6px;
+			width: calc(var(--spacing) * 1.5);
+			height: calc(var(--spacing) * 1.5);
 			border-radius: 50%;
 			background: var(--ink-gray-4);
-			box-shadow: 0 0 0 4px var(--bg-color);
+			box-shadow: 0 0 0 calc(var(--spacing) * 1) var(--bg-color);
 		}
 	}
 
@@ -287,8 +283,7 @@ $timeline-comment-input-height: 32px;
 
 	$leading-trim: calc((1.15em - 1.5em) / 2);
 
-	.timeline-body > .timeline-content:not(.frappe-card):not(:has(> .timeline-message-box)),
-	.timeline-message-summary {
+	.timeline-body > .timeline-content:not(.frappe-card):not(:has(> .timeline-message-box)) {
 		line-height: 1.5;
 		margin-block: $leading-trim;
 	}
@@ -321,7 +316,6 @@ $timeline-comment-input-height: 32px;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: calc(var(--spacing) * 1);
-		vertical-align: baseline;
 		--icon-stroke: var(--ink-gray-5);
 
 		> .icon {
@@ -333,7 +327,7 @@ $timeline-comment-input-height: 32px;
 	}
 	.timeline-change-new {
 		padding: calc(var(--spacing) * 0.75) calc(var(--spacing) * 1.5);
-		border-radius: 5px;
+		border-radius: var(--radius-2);
 		background-color: var(--surface-gray-2);
 		font-size: var(--text-sm);
 		line-height: 1.15;
@@ -344,7 +338,7 @@ $timeline-comment-input-height: 32px;
 	}
 	.timeline-change-old,
 	.timeline-change-new {
-		max-width: 240px;
+		max-width: calc(var(--spacing) * 60);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -361,7 +355,7 @@ $timeline-comment-input-height: 32px;
 		padding: calc(var(--spacing) * 3.5);
 		border: 1px solid var(--outline-gray-1);
 		border-radius: var(--radius-lg);
-		background-color: var(--surface-elevation-1, var(--bg-color));
+		background-color: var(--surface-elevation-1);
 	}
 
 	.timeline-changes-grid {
@@ -399,8 +393,12 @@ $timeline-comment-input-height: 32px;
 	}
 
 	.timeline-message-box .content.timeline-content-clamped {
-		max-height: 500px;
-		mask-image: linear-gradient(to bottom, black calc(100% - 64px), transparent);
+		max-height: calc(var(--spacing) * 125);
+		mask-image: linear-gradient(
+			to bottom,
+			black calc(100% - var(--spacing) * 16),
+			transparent
+		);
 	}
 
 	.timeline-message-more {
@@ -437,7 +435,7 @@ $timeline-comment-input-height: 32px;
 		font-weight: var(--weight-medium);
 		color: var(--ink-gray-7);
 		text-decoration: underline dotted var(--ink-gray-4);
-		text-underline-offset: 3px;
+		text-underline-offset: calc(var(--spacing) * 0.75);
 		cursor: pointer;
 
 		&:hover {
@@ -480,7 +478,7 @@ $timeline-comment-input-height: 32px;
 	}
 
 	.timeline-row-value {
-		max-width: 240px;
+		max-width: calc(var(--spacing) * 60);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -500,7 +498,7 @@ $timeline-comment-input-height: 32px;
 
 		.timeline-file {
 			flex: none;
-			max-width: 240px;
+			max-width: calc(var(--spacing) * 60);
 			margin-block: 0;
 		}
 	}
@@ -509,7 +507,7 @@ $timeline-comment-input-height: 32px;
 		flex: none;
 		padding: calc(var(--spacing) * 0.75) calc(var(--spacing) * 1.5);
 		border: 1px solid var(--outline-gray-2);
-		border-radius: 5px;
+		border-radius: var(--radius-2);
 		background-color: transparent;
 		font-family: inherit;
 		font-size: var(--text-sm);
@@ -526,7 +524,6 @@ $timeline-comment-input-height: 32px;
 			box-shadow: var(--focus-default);
 		}
 
-		// until fit_file_list_chips has counted what is hidden
 		&:empty {
 			display: none;
 		}
@@ -539,7 +536,7 @@ $timeline-comment-input-height: 32px;
 		max-width: 100%;
 		padding: calc(var(--spacing) * 0.75) calc(var(--spacing) * 1.5);
 		border: 1px solid var(--outline-gray-2);
-		border-radius: 5px;
+		border-radius: var(--radius-2);
 		font-size: var(--text-sm);
 		line-height: 1.15;
 		color: var(--ink-gray-7);
@@ -579,8 +576,6 @@ $timeline-comment-input-height: 32px;
 		}
 	}
 
-	// tight leading needs no trim on top, which keeps the line level with the
-	// rail icon; the bottom trim keeps the card where it was
 	.timeline-message-summary {
 		line-height: 1.15;
 		margin-block: 0 calc((1.15em - 1.5em) / 2);
@@ -596,7 +591,6 @@ $timeline-comment-input-height: 32px;
 		display: flex;
 		align-items: flex-start;
 		gap: var(--margin-sm);
-		// 10px from the summary's 1.15 box, which is trimmed by the leading above
 		margin-top: calc(calc(var(--spacing) * 2.5) + (1.5em - 1.15em) / 2);
 		padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
 		border: 1px solid var(--outline-gray-1);
@@ -611,8 +605,6 @@ $timeline-comment-input-height: 32px;
 			}
 		}
 
-		// the 28px buttons overflow into the padding instead of stretching a
-		// one-line card, so the space above and below the text stays even
 		.actions {
 			margin-block: calc(var(--spacing) * -1);
 			margin-inline-end: calc(var(--spacing) * -1.5);
@@ -690,9 +682,6 @@ $timeline-comment-input-height: 32px;
 			white-space: nowrap;
 		}
 
-		// a long message shows its start and opens on demand; it never scrolls on
-		// its own, so the wheel always moves the page (wide tables still scroll
-		// sideways)
 		.content {
 			overflow-x: auto;
 			overflow-y: hidden;
@@ -729,7 +718,7 @@ $timeline-comment-input-height: 32px;
 		&[data-communication-type="Communication"] .content blockquote {
 			margin: var(--margin-sm) 0;
 			padding-inline-start: calc(var(--spacing) * 3);
-			border-inline-start: 2px solid var(--outline-gray-2);
+			border-inline-start: calc(var(--spacing) * 0.5) solid var(--outline-gray-2);
 			color: var(--ink-gray-5);
 		}
 
@@ -744,7 +733,7 @@ $timeline-comment-input-height: 32px;
 			align-items: center;
 			gap: calc(var(--spacing) * 1.5);
 
-			> *:not(.indicator-pill):not(.es-badge):not(.es-button) {
+			> *:not(.es-badge):not(.es-button) {
 				color: var(--ink-gray-5);
 			}
 		}
@@ -796,7 +785,7 @@ $timeline-comment-input-height: 32px;
 		background-color: var(--surface-gray-2);
 
 		.ql-editor {
-			min-height: 40px;
+			min-height: calc(var(--spacing) * 10);
 			padding: 0;
 			border: none;
 			background-color: transparent;
@@ -824,7 +813,7 @@ $timeline-comment-input-height: 32px;
 
 		.timeline-content .timeline-change-old,
 		.timeline-content .timeline-change-new {
-			max-width: 120px;
+			max-width: calc(var(--spacing) * 30);
 		}
 
 		.timeline-message-box .timeline-message-date {
@@ -849,7 +838,6 @@ $timeline-comment-input-height: 32px;
 				justify-self: start;
 			}
 
-			// the arrow too, or it centres on the value plus its margin
 			.timeline-change > * {
 				margin-bottom: calc(var(--spacing) * 3);
 			}
@@ -906,17 +894,11 @@ $timeline-comment-input-height: 32px;
 	--icon-stroke: var(--ink-red-5);
 }
 
-// sized to its rows (the popover default is a fixed width), one line each
 .timeline-others-card {
 	width: max-content;
-	min-width: 220px;
-	max-width: 360px;
+	min-width: calc(var(--spacing) * 55);
+	max-width: calc(var(--spacing) * 90);
 	padding: calc(var(--spacing) * 1);
-}
-
-.timeline-others-list {
-	display: flex;
-	flex-direction: column;
 }
 
 .timeline-others-row {
@@ -927,8 +909,8 @@ $timeline-comment-input-height: 32px;
 
 	.avatar {
 		flex: none;
-		width: 20px;
-		height: 20px;
+		width: calc(var(--spacing) * 5);
+		height: calc(var(--spacing) * 5);
 	}
 
 	.timeline-others-name {

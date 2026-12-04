@@ -599,10 +599,10 @@
 }
 
 .ql-bubble .ql-tooltip {
-	padding: 4px;
+	padding: calc(var(--spacing) * 1);
 	border-radius: var(--radius-lg);
 	background-color: var(--surface-elevation-2);
-	box-shadow: 0 0 0 1px var(--outline-gray-1), var(--elevation-2xl, var(--shadow-lg));
+	box-shadow: 0 0 0 1px var(--outline-gray-1), var(--elevation-2xl);
 	color: var(--ink-gray-8);
 	z-index: 3;
 
@@ -611,8 +611,8 @@
 	}
 
 	input[type="text"] {
-		width: 220px;
-		height: 28px;
+		width: calc(var(--spacing) * 55);
+		height: calc(var(--spacing) * 7);
 		padding: 0 calc(var(--spacing) * 2);
 		background: transparent;
 		color: var(--ink-gray-8);
@@ -632,7 +632,7 @@
 	.ql-formats {
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
+		gap: calc(var(--spacing) * 0.5);
 		margin: 0;
 
 		& + .ql-formats {
@@ -647,8 +647,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 28px;
-		height: 28px;
+		width: calc(var(--spacing) * 7);
+		height: calc(var(--spacing) * 7);
 		padding: 0;
 		border-radius: var(--radius-md);
 		color: var(--ink-gray-7);
@@ -666,16 +666,16 @@
 	}
 
 	.ql-picker {
-		width: 28px;
-		height: 28px;
+		width: calc(var(--spacing) * 7);
+		height: calc(var(--spacing) * 7);
 		color: var(--ink-gray-7);
 	}
 
 	.ql-picker-options {
-		padding: 4px;
+		padding: calc(var(--spacing) * 1);
 		border-radius: var(--radius-md);
 		background-color: var(--surface-elevation-2);
-		box-shadow: 0 0 0 1px var(--outline-gray-1), var(--elevation-2xl, var(--shadow-lg));
+		box-shadow: 0 0 0 1px var(--outline-gray-1), var(--elevation-2xl);
 	}
 
 	.icon {

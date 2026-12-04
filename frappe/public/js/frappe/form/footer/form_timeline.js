@@ -66,8 +66,7 @@ class FormTimeline extends BaseTimeline {
 	setup_new_event_button() {
 		if (this.frm.meta.allow_events_in_timeline) {
 			const create_event = () => this.create_event();
-			// the old New Event button stays (never shown) so apps that hide it,
-			// like ERPNext's CRM forms, hide the menu item too
+			// kept hidden: apps that hide New Event (ERPNext's CRM forms) hide the menu item too
 			const legacy_button = this.add_action_button(__("New Event"), create_event).attr(
 				"hidden",
 				true
@@ -223,7 +222,7 @@ class FormTimeline extends BaseTimeline {
 	}
 
 	setup_value_tooltips() {
-		frappe.ui.Tooltip?.delegate(
+		frappe.ui.Tooltip.delegate(
 			this.timeline_wrapper,
 			".timeline-change-old, .timeline-change-new, .timeline-row-value",
 			{ only_on_overflow: true }
@@ -241,7 +240,7 @@ class FormTimeline extends BaseTimeline {
 				this.open_others_card(e.currentTarget, e.type);
 			}
 		});
-		frappe.ui.Tooltip?.delegate(this.timeline_wrapper, ".timeline-version-link", {
+		frappe.ui.Tooltip.delegate(this.timeline_wrapper, ".timeline-version-link", {
 			text: __("Open version", null, "Form timeline"),
 		});
 	}
@@ -319,17 +318,15 @@ class FormTimeline extends BaseTimeline {
 		this.timeline_wrapper.on("click", ".timeline-file-more", (e) =>
 			this.toggle_file_list(e.currentTarget)
 		);
-		if (window.ResizeObserver) {
-			let frame;
-			new ResizeObserver(() => {
-				cancelAnimationFrame(frame);
-				frame = requestAnimationFrame(() => {
-					this.fit_file_lists();
-					// a timeline in a hidden tab (ERPNext's CRM forms) is measured once shown
-					this.clamp_long_messages();
-				});
-			}).observe(this.timeline_items_wrapper[0]);
-		}
+		let frame;
+		new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				this.fit_file_lists();
+				// a timeline in a hidden tab (ERPNext's CRM forms) is measured once shown
+				this.clamp_long_messages();
+			});
+		}).observe(this.timeline_items_wrapper[0]);
 	}
 
 	fit_file_lists() {
@@ -435,7 +432,6 @@ class FormTimeline extends BaseTimeline {
 		this.active_comment_edit = null;
 		if (this.keep_scroll_position.is_lazy) {
 			super.render_timeline_items();
-			// the first render has no position to keep; later ones do
 			(window.requestIdleCallback || setTimeout)(() =>
 				load_timeline_actions().catch(() => {})
 			);
@@ -445,7 +441,6 @@ class FormTimeline extends BaseTimeline {
 		this.all_changes_link?.remove();
 		this.all_changes_link = null;
 		if (this.active_filter === "changes") this.add_all_changes_link();
-		// only set by the lazy actions, so they are loaded by now
 		this.pending_highlight && this.flash_pending_highlight();
 		this.update_filter_empty_state();
 		this.fit_file_lists();
@@ -1065,7 +1060,6 @@ class FormTimeline extends BaseTimeline {
 	}
 }
 
-// loaded from form_timeline_actions.bundle.js on first use, see load_timeline_actions
 const LAZY_ACTIONS = [
 	"edit_comment",
 	"start_comment_edit",
@@ -1107,7 +1101,6 @@ function load_timeline_actions() {
 		.then(() => {
 			const proto = FormTimeline.prototype;
 			for (const [method, fn] of Object.entries(frappe.ui.form.form_timeline_actions)) {
-				// leave a method alone if an app has patched it since
 				if (!(method in proto) || proto[method].is_lazy) proto[method] = fn;
 			}
 		})

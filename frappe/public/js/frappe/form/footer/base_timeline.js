@@ -108,8 +108,8 @@ class BaseTimeline {
 
 	get_timeline_item(item) {
 		// item can have content*, creation*,
-		// user, timeline_badge, icon, icon_size,
-		// hide_timestamp, show_timestamp, is_card
+		// timeline_badge, icon, icon_size,
+		// hide_timestamp, is_card
 		const timeline_item = $(`<div class="timeline-item">`);
 
 		if (item.name == "load-more") {

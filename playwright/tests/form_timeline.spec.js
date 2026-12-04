@@ -3,7 +3,6 @@ import child_table_doctype from "../fixtures/child_table_doctype";
 import child_table_doctype_1 from "../fixtures/child_table_doctype_1";
 import doctype_with_child_table from "../fixtures/doctype_with_child_table";
 
-// `.timeline-items` also matches the action bar above the feed
 const timeline = ".form-footer .timeline-items:not(.timeline-actions)";
 const entry = `${timeline} > .timeline-item`;
 const comment = (name) => `${entry}[data-doctype="Comment"][data-name="${name}"]`;
@@ -136,7 +135,6 @@ test.describe("Form Timeline", () => {
 				},
 			});
 		}
-		// narrow enough that the chips can't all fit on one line
 		await page.setViewportSize({ width: 480, height: 900 });
 		await open_form(page, "todo", todo.name);
 
@@ -248,7 +246,6 @@ test.describe("Form Timeline", () => {
 		await open_form(page, "todo", todo.name);
 
 		await open_comment_menu(page, first.name, "Edit");
-		// a live update while editing waits until the editor closes
 		await add_comment(api, todo, "Arrived while editing");
 		await page.evaluate(() => cur_frm.timeline.refresh());
 

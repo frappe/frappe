@@ -127,7 +127,6 @@ function get_version_timeline_content(version_doc, frm) {
 
 	const impersonated_by = data.impersonated_by;
 
-	// field changes carry a details block which must stay after the suffixes
 	out = out.map((message) => (typeof message === "string" ? { summary: message } : message));
 
 	if (data.agent) {
@@ -207,7 +206,6 @@ function get_changed_row_fields(data, frm) {
 	return changes;
 }
 
-// values are cut off visually with a tooltip; this only bounds the markup
 const MAX_VALUE_LENGTH = 300;
 
 function get_field_changes_comment(version_doc, changes, updater_reference_link) {
@@ -427,7 +425,6 @@ function get_check_value(value, df) {
 }
 
 function is_empty_value(value) {
-	// an unticked box still reads No; only a value never set is left out
 	return value == null || value === "";
 }
 
@@ -476,7 +473,6 @@ function get_user_message(user, message_self, message_other) {
 	if (!frappe.utils.is_current_user(user)) {
 		return message_other;
 	}
-	// highlight "You" only when the translation starts with it
 	const you = __("You");
 	const rest = message_self.slice(you.length);
 	if (message_self.startsWith(you) && /^\s/.test(rest)) {
