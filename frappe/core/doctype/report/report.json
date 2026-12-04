@@ -16,6 +16,7 @@
   "column_break_4",
   "report_type",
   "letter_head",
+  "default_print_format",
   "add_total_row",
   "disabled",
   "prepared_report",
@@ -113,6 +114,12 @@
    "fieldtype": "Link",
    "label": "Letter Head",
    "options": "Letter Head"
+  },
+  {
+   "fieldname": "default_print_format",
+   "fieldtype": "Link",
+   "label": "Default Print Format",
+   "options": "Print Format"
   },
   {
    "fieldname": "section_break_6",
@@ -245,7 +252,7 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-22 00:05:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",

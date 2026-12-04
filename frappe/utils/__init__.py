@@ -86,7 +86,7 @@ def get_email_address(user=None):
 	if not user:
 		user = frappe.session.user
 
-	return frappe.db.get_value("User", user, "email")
+	return frappe.get_cached_value("User", user, "email")
 
 
 def get_user_display_id(user: str | None = None) -> str:
@@ -664,7 +664,7 @@ def get_disk_usage():
 	files_path = get_files_path()
 	if not os.path.exists(files_path):
 		return 0
-	_err, out = execute_in_shell(f"du -hsm {files_path}")
+	_err, out = execute_in_shell(["du", "-hsm", files_path])
 	return cint(out.split("\n")[-2].split("\t")[0])
 
 
@@ -1084,13 +1084,13 @@ def get_bench_relative_path(file_path):
 	else:
 		base_path = "."
 
-	file_path = os.path.join(base_path, file_path)
+	full_path = os.path.join(base_path, file_path)
 
-	if not os.path.exists(file_path):
-		print(f"Invalid path {file_path[3:]}")
+	if not os.path.exists(full_path):
+		print(f"Invalid path {file_path}")
 		sys.exit(1)
 
-	return os.path.abspath(file_path)
+	return os.path.abspath(full_path)
 
 
 def groupby_metric(iterable: dict[str, list], key: str):

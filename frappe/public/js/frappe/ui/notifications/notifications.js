@@ -188,18 +188,18 @@ frappe.ui.Notifications = class Notifications {
 
 	mark_all_as_read(e) {
 		e.stopImmediatePropagation();
-		this.body.find(".unread").removeClass("unread");
-		frappe.call("frappe.desk.doctype.notification_log.notification_log.mark_all_as_read");
-		this.tabs.notifications?.update_count_badge(0);
+		this.tabs.notifications?.mark_all_as_read();
 	}
 };
 
 frappe.ui.notifications = {
 	get_notification_config() {
-		return frappe.xcall("frappe.desk.notifications.get_notification_info").then((r) => {
-			frappe.ui.notifications.config = r;
-			return r;
-		});
+		return frappe
+			.xcall("frappe.desk.notifications.get_notification_info", undefined, "GET")
+			.then((r) => {
+				frappe.ui.notifications.config = r;
+				return r;
+			});
 	},
 
 	show_open_count_list(doctype) {
@@ -312,6 +312,31 @@ class NotificationsView extends BaseNotificationsView {
 		}
 	}
 
+	mark_as_read(notification_log, $el) {
+		notification_log.read = 1;
+		frappe
+			.call("frappe.desk.doctype.notification_log.notification_log.mark_as_read", {
+				docname: notification_log.name,
+			})
+			.then(() => {
+				$el.removeClass("unread");
+				this.update_count_badge(Math.max(this.unread_count - 1, 0));
+			})
+			.catch(() => {
+				notification_log.read = 0;
+			});
+	}
+
+	mark_all_as_read() {
+		frappe
+			.call("frappe.desk.doctype.notification_log.notification_log.mark_all_as_read")
+			.then(() => {
+				this.dropdown_items.forEach((notification_log) => (notification_log.read = 1));
+				this.container.find(".unread").removeClass("unread");
+				this.update_count_badge(0);
+			});
+	}
+
 	insert_into_dropdown() {
 		let new_item = this.dropdown_items[0];
 		let new_item_html = this.get_dropdown_item_html(new_item);
@@ -342,8 +367,6 @@ class NotificationsView extends BaseNotificationsView {
 		let user = notification_log.from_user;
 		let user_avatar = frappe.avatar(user, "avatar-medium user-avatar");
 
-		// Unread is indicated but not individually dismissible -- the only way to
-		// clear it is "Mark all as read" in the header.
 		let item_html = $(`<a class="recent-item notification-item ${read_class}"
 				href="${doc_link}"
 				data-name="${notification_log.name}"
@@ -355,6 +378,7 @@ class NotificationsView extends BaseNotificationsView {
 			</a>`);
 
 		item_html.on("click", () => {
+			!notification_log.read && this.mark_as_read(notification_log, item_html);
 			this.notifications_icon.trigger("click");
 		});
 
@@ -421,6 +445,7 @@ class NotificationsView extends BaseNotificationsView {
 
 	update_count_badge(count) {
 		this.unread_count = count;
+		frappe.boot.notification_unread_count = count;
 		// the unread count is the only unread affordance any bell gets -- update it wherever a bell
 		// lives (sidebar, dock, desktop navbar). Re-queried each call so it also covers
 		// bells created after this view (the dock).

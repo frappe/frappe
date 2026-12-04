@@ -150,6 +150,11 @@ class FrappeAPITestCase(IntegrationTestCase):
 	def delete(self, path, **kwargs) -> TestResponse:
 		return make_request(target=self.TEST_CLIENT.delete, args=(path,), kwargs=kwargs)
 
+	def query(self, path, data, **kwargs) -> TestResponse:
+		return make_request(
+			target=self.TEST_CLIENT.open, args=(path,), kwargs={"method": "QUERY", "json": data, **kwargs}
+		)
+
 	def tearDown(self) -> None:
 		frappe.db.rollback()
 		return super().tearDown()
@@ -605,6 +610,131 @@ class TestMethodAPI(FrappeAPITestCase):
 		self.assertEqual(response.json["message"], test_data)
 
 
+class TestQueryMethod(FrappeAPITestCase):
+	"""QUERY (RFC 10008) is a safe method with a request body: parsed like POST,
+	but DB transactions are rolled back like GET."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": f"query method test {frappe.generate_hash()}"}
+		).insert()
+		frappe.db.commit()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.delete_doc_if_exists("ToDo", cls.todo.name)
+		frappe.db.commit()
+		super().tearDownClass()
+
+	def test_document_list_v1(self):
+		response = self.query(
+			self.resource("ToDo"),
+			{
+				"sid": self.sid,
+				"fields": ["name", "description"],
+				"filters": [["ToDo", "description", "=", self.todo.description]],
+			},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(len(response.json["data"]), 1)
+		self.assertEqual(response.json["data"][0]["name"], self.todo.name)
+
+	def test_document_list_v2(self):
+		response = self.query(
+			"/api/v2/document/ToDo",
+			{
+				"sid": self.sid,
+				"fields": ["name"],
+				"filters": {"description": self.todo.description},
+			},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(len(response.json["data"]), 1)
+		self.assertEqual(response.json["data"][0]["name"], self.todo.name)
+
+	def test_count_v2(self):
+		response = self.query(
+			"/api/v2/doctype/ToDo/count",
+			{"sid": self.sid, "filters": {"description": self.todo.description}},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json["data"], 1)
+
+	def test_rpc_call(self):
+		response = self.query(self.method("frappe.tests.test_api.test"), {"sid": self.sid, "message": "hi"})
+		self.assertEqual(response.status_code, 200)
+
+	def test_get_only_endpoints_accept_query(self):
+		# get_workflow_methods is whitelisted with methods=["GET"]
+		response = self.query(
+			self.method("frappe.workflow.doctype.workflow.workflow.get_workflow_methods"),
+			{"sid": self.sid},
+		)
+		self.assertEqual(response.status_code, 200)
+
+	def test_respects_allowed_methods(self):
+		method = frappe.get_attr("frappe.tests.test_api.test")
+
+		with (
+			patch.dict(frappe.allowed_http_methods_for_whitelisted_func, {method: ["POST"]}),
+			suppress_stdout(),
+		):
+			response = self.query(self.method("frappe.tests.test_api.test"), {"sid": self.sid})
+
+		self.assertEqual(response.status_code, 403)
+
+	def test_execute_doc_method_v1(self):
+		response = self.query(
+			self.resource("Website Theme", "Standard"),
+			{"sid": self.sid, "run_method": "get_apps"},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json["data"])
+
+	def test_execute_doc_method_v2(self):
+		response = self.query(
+			"/api/v2/document/Website Theme/Standard/method/get_apps",
+			{"sid": self.sid},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json["data"])
+
+	def test_run_doc_method_v2(self):
+		dns = frappe.get_doc("Document Naming Settings")
+		response = self.query(
+			"/api/v2/method/run_doc_method",
+			{
+				"sid": self.sid,
+				"document": dns.as_dict(),
+				"method": "get_transactions_and_prefixes",
+			},
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json["data"])
+		self.assertGreaterEqual(len(response.json["docs"]), 1)
+
+	def test_writes_are_rolled_back(self):
+		description = f"must not persist {frappe.generate_hash()}"
+		response = self.query(
+			self.method("frappe.tests.test_api.create_todo_for_testing"),
+			{"sid": self.sid, "description": description},
+		)
+		self.assertEqual(response.status_code, 200)
+		name = response.json["message"]
+		self.assertTrue(name)
+
+		frappe.db.rollback()  # discard our own snapshot so we see the latest committed state
+		self.assertFalse(frappe.db.exists("ToDo", name))
+		self.assertFalse(frappe.db.exists("ToDo", {"description": description}))
+
+	def test_website_routes_not_served(self):
+		response = self.query("/login", {"sid": self.sid})
+		self.assertEqual(response.status_code, 404)
+
+
 class TestReadOnlyMode(FrappeAPITestCase):
 	"""During migration if read only mode can be enabled.
 	Test if reads work well and writes are blocked"""
@@ -777,3 +907,8 @@ def test(
 @whitelist_for_tests(allow_guest=True)
 def test_array(data: typing.Any):
 	return data
+
+
+@whitelist_for_tests()
+def create_todo_for_testing(description: str):
+	return frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name

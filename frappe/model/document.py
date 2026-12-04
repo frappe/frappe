@@ -51,6 +51,7 @@ from frappe.utils import (
 	cast_fieldtype,
 	cint,
 	compare,
+	create_batch,
 	cstr,
 	date_diff,
 	file_lock,
@@ -1035,13 +1036,18 @@ class Document(_DocumentBase):
 
 	def set_user_and_timestamp(self):
 		self._original_modified = self.modified
-		self.modified = now()
-		self.modified_by = frappe.session.user
+		keep = self.flags.keep_user_and_timestamp
+		if not (keep and self.modified):
+			self.modified = now()
+			self.modified_by = frappe.session.user
 
 		# We'd probably want the creation and owner to be set via API
 		# or Data import at some point, that'd have to be handled here
 		if self.is_new() and not (
-			frappe.flags.in_install or frappe.flags.in_patch or frappe.flags.in_migrate
+			frappe.flags.in_install
+			or frappe.flags.in_patch
+			or frappe.flags.in_migrate
+			or (keep and self.creation)
 		):
 			self.creation = self.modified
 			self.owner = self.modified_by
@@ -1483,10 +1489,12 @@ class Document(_DocumentBase):
 		if self.flags.ignore_links or self._action == "cancel":
 			return
 
-		invalid_links, cancelled_links = self.get_invalid_links()
+		children = self.get_all_children()
+		prefetched = self._prefetch_link_values([self, *children])
+		invalid_links, cancelled_links = self.get_invalid_links(prefetched=prefetched)
 
-		for d in self.get_all_children():
-			result = d.get_invalid_links(is_submittable=self.meta.is_submittable)
+		for d in children:
+			result = d.get_invalid_links(is_submittable=self.meta.is_submittable, prefetched=prefetched)
 			invalid_links.extend(result[0])
 			cancelled_links.extend(result[1])
 
@@ -1497,6 +1505,41 @@ class Document(_DocumentBase):
 		if cancelled_links:
 			msg = ", ".join(each[2] for each in cancelled_links)
 			frappe.throw(_("Cannot link cancelled document: {0}").format(msg), frappe.CancelledLinkError)
+
+	def _prefetch_link_values(self, docs):
+		names_by_query = self._get_link_names_to_prefetch(docs)
+		prefetched = {}
+		for (doctype, values_to_fetch), names in names_by_query.items():
+			if len(names) < 2:
+				continue
+
+			rows = prefetched.setdefault((doctype, values_to_fetch), {})
+			for batch in create_batch(list(names), 1000):
+				for row in frappe.db.get_values(
+					doctype, {"name": ("in", batch)}, values_to_fetch, as_dict=True, order_by=None
+				):
+					rows[row.name] = row
+
+		return prefetched
+
+	def _get_link_names_to_prefetch(self, docs):
+		names_by_query = {}
+		metas = {}
+		for doc in docs:
+			is_submittable = self.meta.is_submittable or doc.meta.is_submittable
+			for df in doc.meta._link_fields_to_validate:
+				docname = doc.get(df.fieldname)
+				if df.fieldtype != "Link" or not docname or not isinstance(docname, str) or not df.options:
+					continue
+
+				meta = metas.get(df.options) or metas.setdefault(df.options, frappe.get_meta(df.options))
+				if meta.issingle or meta.get("is_virtual"):
+					continue
+
+				values_to_fetch = doc._get_link_values_to_fetch(df, meta, is_submittable)[1]
+				names_by_query.setdefault((df.options, values_to_fetch), set()).add(docname)
+
+		return names_by_query
 
 	def get_all_children(self, parenttype=None, *, include_computed=False) -> list["Document"]:
 		"""
@@ -2165,6 +2208,8 @@ class Document(_DocumentBase):
 		enqueue_after_commit = kwargs.pop("enqueue_after_commit", None)
 		if enqueue_after_commit is None:
 			enqueue_after_commit = True
+		if enqueue_after_commit:
+			frappe.db.after_rollback.add(self.unlock)
 
 		return enqueue(
 			"frappe.model.document.execute_action",
@@ -2271,7 +2316,10 @@ class Document(_DocumentBase):
 
 		from frappe.deferred_insert import deferred_insert
 
+		creation, owner = self.creation, self.owner
 		self.set_user_and_timestamp()
+		self.creation = creation or self.modified
+		self.owner = owner or self.modified_by
 
 		doc = self.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True)
 		deferred_insert(doctype=self.doctype, records=doc)
@@ -2544,11 +2592,11 @@ class Document(_DocumentBase):
 		return self.meta.get_table_fields(include_computed=include_computed)
 
 	def _evaluate_virtual_field_options(self, options):
-		from frappe.utils.safe_exec import get_safe_globals
+		from frappe.utils.safe_exec import expression_safe_globals
 
 		return frappe.safe_eval(
 			code=options,
-			eval_globals=get_safe_globals(),
+			eval_globals=expression_safe_globals(),
 			eval_locals={"doc": self},
 		)
 
@@ -3050,7 +3098,7 @@ class Document(_DocumentBase):
 
 		return missing
 
-	def get_invalid_links(self, is_submittable=False):
+	def get_invalid_links(self, is_submittable=False, prefetched=None):
 		"""Return list of invalid links and also update fetch values if not set."""
 
 		is_submittable = is_submittable or self.meta.is_submittable
@@ -3065,63 +3113,20 @@ class Document(_DocumentBase):
 		invalid_links = []
 		cancelled_links = []
 
-		for df in self.meta.get_link_fields() + self.meta.get("fields", {"fieldtype": ("=", "Dynamic Link")}):
+		for df in self.meta._link_fields_to_validate:
 			docname = self.get(df.fieldname)
 			if not docname:
 				continue
 
 			assert isinstance(docname, str | int), f"Unexpected value for field {df.fieldname}: {docname}"
 
-			if df.fieldtype == "Link":
-				doctype = df.options
-				if not doctype:
-					frappe.throw(_("Options not set for link field {0}").format(df.fieldname))
-			else:
-				assert df.fieldtype == "Dynamic Link"
-				doctype = self.get(df.options)
-				if not doctype:
-					frappe.throw(_("{0} must be set first").format(_(self.meta.get_label(df.options))))
-				invalidate_distinct_link_doctypes(df.parent, df.options, doctype)
-
+			doctype = self._get_link_doctype(df)
 			meta = frappe.get_meta(doctype)
 			if not meta.istable:
 				notify_link_count(doctype, docname)
 
-			check_docstatus = is_submittable and frappe.get_meta(doctype).is_submittable
-
-			# get a map of values ot fetch along with this link query
-			# that are mapped as link_fieldname.source_fieldname in Options of
-			# Readonly or Data or Text type fields
-			fields_to_fetch = [
-				_df
-				for _df in self.meta.get_fields_to_fetch(df.fieldname)
-				if not _df.get("fetch_if_empty")
-				or (_df.get("fetch_if_empty") and not self.get(_df.fieldname))
-			]
-			values_to_fetch = (
-				"name",
-				*(_df.fetch_from.split(".")[-1] for _df in fields_to_fetch),
-			)
-			if check_docstatus:
-				values_to_fetch += ("docstatus",)
-
-			if not meta.get("is_virtual"):
-				values = frappe.db.get_value(
-					doctype, docname, values_to_fetch, as_dict=True, cache=True, order_by=None
-				)
-				if not values:  # NOTE: DB Value cache does negative caching, which is hard to remove now.
-					values = frappe.db.get_value(
-						doctype, docname, values_to_fetch, as_dict=True, order_by=None
-					)
-			else:
-				values = frappe.get_doc(doctype, docname).as_dict()
-
-			# fallback to dict with field_to_fetch=None if link field value is not found
-			# (for compatibility, `values` must have same data type)
-			values = values or _dict.fromkeys(values_to_fetch, None)
-
-			if getattr(meta, "issingle", 0):
-				values.name = doctype
+			fields_to_fetch, values_to_fetch = self._get_link_values_to_fetch(df, meta, is_submittable)
+			values = self._get_link_values(doctype, docname, meta, values_to_fetch, prefetched)
 
 			if not df.get("is_virtual"):
 				# MySQL is case insensitive. Preserve case of the original docname in the Link Field.
@@ -3136,12 +3141,62 @@ class Document(_DocumentBase):
 
 			elif (
 				df.fieldname != "amended_from"
-				and check_docstatus
+				and is_submittable
+				and meta.is_submittable
 				and DocStatus(values.docstatus or 0).is_cancelled()
 			):
 				cancelled_links.append((df.fieldname, docname, get_msg(df, docname)))
 
 		return invalid_links, cancelled_links
+
+	def _get_link_doctype(self, df):
+		if df.fieldtype == "Link":
+			if not df.options:
+				frappe.throw(_("Options not set for link field {0}").format(df.fieldname))
+			return df.options
+
+		assert df.fieldtype == "Dynamic Link"
+		doctype = self.get(df.options)
+		if not doctype:
+			frappe.throw(_("{0} must be set first").format(_(self.meta.get_label(df.options))))
+		invalidate_distinct_link_doctypes(df.parent, df.options, doctype)
+		return doctype
+
+	def _get_link_values_to_fetch(self, df, meta, is_submittable):
+		# get a map of values ot fetch along with this link query
+		# that are mapped as link_fieldname.source_fieldname in Options of
+		# Readonly or Data or Text type fields
+		fields_to_fetch = [
+			_df
+			for _df in self.meta.get_fields_to_fetch(df.fieldname)
+			if not _df.get("fetch_if_empty") or not self.get(_df.fieldname)
+		]
+		values_to_fetch = ("name", *(_df.fetch_from.split(".")[-1] for _df in fields_to_fetch))
+		if is_submittable and meta.is_submittable:
+			values_to_fetch += ("docstatus",)
+
+		return fields_to_fetch, values_to_fetch
+
+	def _get_link_values(self, doctype, docname, meta, values_to_fetch, prefetched=None):
+		if meta.get("is_virtual"):
+			values = frappe.get_doc(doctype, docname).as_dict()
+		elif prefetched and (row := prefetched.get((doctype, values_to_fetch), {}).get(docname)):
+			values = row
+		else:
+			values = frappe.db.get_value(
+				doctype, docname, values_to_fetch, as_dict=True, cache=True, order_by=None
+			)
+			if not values:  # NOTE: DB Value cache does negative caching, which is hard to remove now.
+				values = frappe.db.get_value(doctype, docname, values_to_fetch, as_dict=True, order_by=None)
+
+		# fallback to dict with field_to_fetch=None if link field value is not found
+		# (for compatibility, `values` must have same data type)
+		values = values or _dict.fromkeys(values_to_fetch, None)
+
+		if getattr(meta, "issingle", 0):
+			values.name = doctype
+
+		return values
 
 	def set_fetch_from_value(self, doctype, df, values):
 		fetch_from_fieldname = df.fetch_from.split(".")[-1]

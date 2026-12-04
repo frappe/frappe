@@ -199,6 +199,7 @@ frappe.integrations.doctype.oauth_bearer_token.patches.clear_old_tokens
 execute:frappe.db.truncate("Desktop Icon")
 frappe.patches.v16_0.merge_studio_into_frappe
 frappe.patches.v16_0.merge_flow_into_frappe
+frappe.patches.v16_0.set_user_email_from_name #1
 
 [post_model_sync]
 execute:frappe.get_doc('Role', 'Guest').save() # remove desk access
@@ -274,6 +275,7 @@ frappe.patches.v16_0.move_custom_sidebar_workspaces
 frappe.patches.v16_0.convert_personal_sidebars
 frappe.patches.v16_0.remove_modules_made_from_generated_sidebars
 frappe.patches.v16_0.notify_apps_to_convert_sidebar_fixtures
+frappe.patches.v16_0.convert_sidebar_item_types
 frappe.patches.v16_0.keep_existing_sites_on_desktop_icons
 frappe.patches.v16_0.rename_lucide_workspace_icons
 frappe.patches.v16_0.backfill_print_settings_bulk_export_limits
@@ -296,7 +298,6 @@ frappe.studio.doctype.studio_page.patches.migrate_watchers_to_page_script
 frappe.studio.doctype.studio_page.patches.migrate_espresso_color_tokens_v2
 frappe.studio.doctype.studio_page.patches.migrate_text_size_tokens_v2
 frappe.studio.doctype.studio_page.patches.migrate_event_actions_to_script
-frappe.studio.doctype.studio_ai_session.patches.migrate_ai_session_messages_to_doctype
 frappe.studio.doctype.studio_page.patches.migrate_slot_content_to_blocks
 frappe.studio.doctype.studio_page.patches.fold_raw_styles_into_base_styles
 frappe.studio.doctype.studio_page.patches.migrate_blocks_to_frappe_ui_v1
@@ -320,3 +321,9 @@ frappe.patches.v17_0.keep_flow_user_trigger_sessions_private
 frappe.patches.v16_0.set_language_and_time_zone_on_sites_without_a_region
 frappe.patches.v16_0.unescape_currency_number_format
 execute:frappe.db.create_sequence_table()  # backfill SQLite sequence emulation table on existing sites
+frappe.patches.v10_0.reload_countries_and_currencies # 2026-11-24
+frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
+frappe.patches.v17_0.clear_factory_user_time_zone
+frappe.patches.v16_0.delete_studio_settings_values
+frappe.patches.v17_0.strip_display_names_from_email_unsubscribe
+frappe.patches.v16_0.unsubscribe_placeholder_emails

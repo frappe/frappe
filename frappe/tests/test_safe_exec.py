@@ -69,6 +69,36 @@ class TestSafeExec(IntegrationTestCase):
 		safe_exec("""out = frappe.utils.cint("1")""", None, _locals)
 		self.assertEqual(_locals["out"], 1)
 
+	def test_safe_eval_reads_documents(self):
+		note = frappe.new_doc("Note", title="Title")
+		note.append("seen_by", {"user": "Administrator"})
+		context = {"doc": note}
+
+		for expression, expected in {
+			"doc.title": "Title",
+			"doc.get('title')": "Title",
+			"doc.seen_by[0].user": "Administrator",
+			"doc.is_new()": True,
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, eval_locals=context), expected)
+
+		self.assertRaises(
+			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
+		)
+
+	def test_safe_eval_expression_globals(self):
+		from frappe.utils.safe_exec import expression_safe_globals
+
+		self.assertEqual(frappe.safe_eval("frappe.utils.flt('1.5')", expression_safe_globals()), 1.5)
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "frappe.get_doc('User', 'Guest')", expression_safe_globals()
+		)
+
+		utils = get_safe_globals().frappe.utils
+		self.assertIsNone(frappe.safe_eval("utils.get('map_trackers')", None, {"utils": utils}))
+		self.assertIsNotNone(utils.get("map_trackers"))
+
 	def test_safe_eval(self):
 		TEST_CASES = {
 			"1+1": 2,

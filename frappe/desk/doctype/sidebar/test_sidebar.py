@@ -34,6 +34,7 @@ from frappe.desk.doctype.sidebar.sidebar import (
 	shell_slug,
 	unmark_as_standard,
 )
+from frappe.desk.doctype.sidebar_item.sidebar_item import payload_columns
 from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE, ensure_module
 from frappe.tests import IntegrationTestCase
 
@@ -286,13 +287,21 @@ class TestItemIdentity(IntegrationTestCase):
 
 		self.assertNotEqual(before, after)
 
-	def test_a_stored_key_never_beats_a_link(self):
-		"""A key stored beside the columns could only be a staler second answer: it would survive a
-		rename still naming what the row used to point at.
+	def test_a_computed_key_stored_beside_a_link_never_beats_it(self):
+		"""Such a key could only be a staler second answer: it would survive a rename still naming
+		what the row used to point at.
 		"""
-		row = {"type": "Link", "link_type": "DocType", "link_to": "User", "key": "stale-0"}
+		row = {"type": "Link", "link_type": "DocType", "link_to": "User", "key": "Link|DocType|Old User||"}
 
-		self.assertEqual(item_key(row), item_key({k: v for k, v in row.items() if k != "key"}))
+		self.assertEqual(item_key(row), "Link|DocType|User||")
+
+	def test_a_fixed_key_is_the_identity(self):
+		"""An app may give a shipped row a key, and the row is then recognised by it whatever its
+		label or link. A fixed key holds no `|`, which is how it is told from a computed one.
+		"""
+		row = {"type": "Link", "link_type": "DocType", "link_to": "User", "key": "users"}
+
+		self.assertEqual(item_key(row), "users")
 
 	def test_unlinked_rows_are_told_apart_by_their_label(self):
 		"""Every Section Break used to collide, which is what the ordinal was for. Including the label
@@ -322,37 +331,30 @@ class TestItemIdentity(IntegrationTestCase):
 
 		self.assertFalse(hasattr(frappe.new_doc("Sidebar"), "validate_unique_keys"))
 
-	def test_a_base_row_stores_no_key_at_all(self):
-		"""There is nothing to keep in step with the columns, so nothing is written. A key an older
-		derivation left behind is cleared rather than used, so the same section is identified the
-		same way on an upgraded site and a fresh one.
+	def test_a_base_row_keeps_the_key_its_app_gives_it(self):
+		"""A row with no key is identified by its columns, as it always was. A key an older
+		derivation left behind never reaches a stored row: import drops it from a row written with
+		`type` / `link_type`, and the patch that converted stored rows blanked it.
 		"""
-		with sidebarless_module("Test Unkeyed Rows Module") as module:
+		with sidebarless_module("Test Keyed Rows Module") as module:
 			doc = make_sidebar(module)
-			doc.append("items", {"type": "Section Break", "label": "Reports", "key": "9f8e7d6c5b-2"})
+			doc.append("items", {"item_type": "Section", "label": "Reports", "key": "reports"})
 			with developer_mode():
 				doc.save(ignore_permissions=True)
 
-			self.assertEqual([row.key for row in doc.items], [None, None])
-			self.assertEqual(item_key(doc.items[1]), item_key({"type": "Section Break", "label": "Reports"}))
+			self.assertEqual([row.key for row in doc.items], [None, "reports"])
+			self.assertEqual(item_key(doc.items[1]), "reports")
 
-	def test_boot_does_not_read_a_stale_key_off_a_base_row(self):
-		"""Clearing on save retires them as each app re-imports its sidebar. Until then the rows are
-		still in the database, and the resolution must not pick them up.
-		"""
+	def test_boot_reads_the_key_an_app_gave_a_row(self):
 		from frappe.desk.doctype.sidebar.sidebar import get_sidebar_bases
 
-		with sidebarless_module("Test Stale Key Module") as module:
+		with sidebarless_module("Test Fixed Key Module") as module:
 			doc = make_sidebar(module)
-			# behind `validate`'s back, the way a row written by the old derivation still looks
-			frappe.db.set_value(
-				"Sidebar Item", doc.items[0].name, "key", "9f8e7d6c5b-0", update_modified=False
-			)
+			frappe.db.set_value("Sidebar Item", doc.items[0].name, "key", "users", update_modified=False)
 
 			base = get_sidebar_bases([module])[module]
 
-			self.assertIsNone(base.rows[0].get("key"))
-			self.assertEqual(item_key(base.rows[0]), "Link|DocType|User||")
+			self.assertEqual(item_key(base.rows[0]), "users")
 
 
 class TestSidebarDocument(IntegrationTestCase):
@@ -1271,8 +1273,8 @@ class TestSidebarStandard(IntegrationTestCase):
 			self.assertEqual(doc.title, base.title)
 			self.assertEqual(doc.header_icon, base.header_icon)
 			self.assertEqual(
-				[(item_key(row), row.type, row.link_to) for row in doc.items],
-				[(item_key(row), row.type, row.link_to) for row in base.rows],
+				[(item_key(row), payload_columns(row), row.link_to) for row in doc.items],
+				[(item_key(row), payload_columns(row), row.link_to) for row in base.rows],
 			)
 
 	def test_marking_an_authored_document_exports_it_as_it_stands(self):
@@ -1884,8 +1886,12 @@ class TestSidebarIsAppContent(IntegrationTestCase):
 			save_site_sidebar,
 		)
 
+		make_report(self.module, "Test App Content Report")
+		target = "Link|Report|Test App Content Report||"
+		frappe.clear_cache()
+
 		with no_developer_mode():
-			save_site_sidebar(self.module, items=[{"key": "whatever", "hidden": 1}])
+			save_site_sidebar(self.module, items=[{"key": target, "hidden": 1}])
 
 		site_layer = get_customization(self.module, None)
 		self.assertIsNotNone(site_layer)
@@ -1896,7 +1902,7 @@ class TestSidebarIsAppContent(IntegrationTestCase):
 			force=True,
 			ignore_permissions=True,
 		)
-		self.assertEqual([(row.key, row.hidden) for row in site_layer.sidebar_items], [("whatever", 1)])
+		self.assertEqual([(item_key(row), row.hidden) for row in site_layer.sidebar_items], [(target, 1)])
 
 	def test_a_new_workspace_links_itself_through_the_site_layer(self):
 		"""The one runtime path that used to write the document. Creating a workspace in a module that
@@ -1929,7 +1935,7 @@ class TestSidebarIsAppContent(IntegrationTestCase):
 			ignore_permissions=True,
 		)
 		self.assertEqual(
-			[(row.link_type, row.link_to) for row in site_layer.sidebar_items if row.added],
+			[(row.item_type, row.link_to) for row in site_layer.sidebar_items if row.added],
 			[("Workspace", workspace.name)],
 		)
 		# and the app's own sidebar is exactly as the app wrote it
@@ -2396,9 +2402,19 @@ class TestAppSidebarLayer(IntegrationTestCase):
 			for field in frappe.get_meta("Sidebar Item").fields
 			if field.fieldtype not in layout
 		}
-		# `navigate_to_tab`, `hidden` and `added` are set by `app_item` itself; `key` is cleared
-		# by `clear_stored_keys`, for the reason it gives.
-		handled = set(ARRANGED_ITEM_FIELDS) | {"navigate_to_tab", "hidden", "added", "key"}
+		# `navigate_to_tab`, `hidden`, `added` and `key` are set by `app_item` itself; `overrides`
+		# and `anchors` are cleared by `clear_layer_columns`. The payload's `type` and `link_type`
+		# are stored as `item_type` and `link_doctype`.
+		handled = set(ARRANGED_ITEM_FIELDS) | {
+			"navigate_to_tab",
+			"hidden",
+			"added",
+			"key",
+			"overrides",
+			"anchors",
+			"item_type",
+			"link_doctype",
+		}
 
 		self.assertEqual(columns - handled, set())
 

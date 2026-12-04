@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 import inspect
 import pickle
+import re
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import timedelta
@@ -19,8 +20,11 @@ from frappe.model.base_document import BaseDocument
 from frappe.model.document import Document, LazyChildTable, LazyDocument, _get_extended_class
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils import cint, get_datetime, now_datetime, set_request
 from frappe.website.serve import get_response
+
+ROLE_TABLE = re.compile(r"[`\"]tabRole[`\"]")
 
 
 class CustomTestNote(Note):
@@ -294,6 +298,74 @@ class TestDocument(IntegrationTestCase):
 
 		d.append("roles", {"role": ("Guest", "Administrator")})
 		self.assertRaises(AssertionError, d._validate_links)
+
+	def test_link_validation_reads_child_links_in_one_query(self):
+		roles = frappe.get_all("Role", filters={"disabled": 0}, pluck="name", order_by="name", limit=10)
+		user = self.new_user_with_roles(roles)
+
+		with self.capture_role_queries() as role_queries:
+			user._validate_links()
+
+		self.assertEqual(len(role_queries), 1)
+		self.assertEqual([d.role for d in user.roles], roles)
+
+		user.append("roles", {"role": "_Test Missing Role"})
+		self.assertRaises(frappe.LinkValidationError, user._validate_links)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_bulk_link_validation_keeps_case_correction(self):
+		roles = frappe.get_all("Role", filters={"disabled": 0}, pluck="name", order_by="name", limit=10)
+		user = self.new_user_with_roles([*roles, roles[1].upper()])
+
+		user._validate_links()
+
+		self.assertEqual([d.role for d in user.roles], [*roles, roles[1]])
+
+	def test_cancelled_link_allowed_on_doctype_that_is_not_submittable(self):
+		submittable = new_doctype(is_submittable=1).insert().name
+		cancelled = frappe.new_doc(submittable).insert()
+		cancelled.submit()
+		cancelled.cancel()
+
+		doctype = new_doctype(
+			fields=[
+				{"fieldname": "reference", "fieldtype": "Link", "options": submittable, "label": "Reference"},
+				{
+					"fieldname": "reference_status",
+					"fieldtype": "Int",
+					"fetch_from": "reference.docstatus",
+					"label": "Reference Status",
+				},
+			]
+		).insert()
+
+		doc = frappe.new_doc(doctype.name, reference=cancelled.name).insert()
+
+		self.assertEqual(doc.reference, cancelled.name)
+		self.assertEqual(doc.reference_status, 2)
+
+	def new_user_with_roles(self, roles):
+		user = frappe.new_doc("User", email="test_bulk_link_validation@example.com", first_name="Bulk")
+		for role in roles:
+			user.append("roles", {"role": role})
+		user._action = "save"
+		return user
+
+	@contextmanager
+	def capture_role_queries(self):
+		queries = []
+		orig_sql = frappe.db.__class__.sql
+
+		def sql(db, query, *args, **kwargs):
+			if ROLE_TABLE.search(str(query)):
+				queries.append(str(query))
+			return orig_sql(db, query, *args, **kwargs)
+
+		frappe.db.__class__.sql = sql
+		try:
+			yield queries
+		finally:
+			frappe.db.__class__.sql = orig_sql
 
 	def test_validate(self):
 		d = self.test_insert()

@@ -9,11 +9,11 @@
  "field_order": [
   "details_section",
   "label",
-  "link_type",
+  "item_type",
+  "link_doctype",
   "icon",
   "is_default_module",
   "column_break_krzu",
-  "type",
   "link_to",
   "route",
   "child",
@@ -34,18 +34,14 @@
   "customization_section",
   "hidden",
   "added",
+  "overrides",
+  "anchors",
   "provenance_section",
-  "key"
+  "key",
+  "type",
+  "link_type"
  ],
  "fields": [
-  {
-   "default": "Link",
-   "fieldname": "type",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Type",
-   "options": "Link\nSection Break\nSpacer"
-  },
   {
    "fieldname": "label",
    "fieldtype": "Data",
@@ -53,31 +49,40 @@
    "label": "Label"
   },
   {
-   "default": "DocType",
-   "depends_on": "eval: doc.type == 'Link'",
-   "fieldname": "link_type",
-   "fieldtype": "Select",
+   "description": "What kind of item this is: DocType, Report, Section, View... The kinds are records apps ship (`Sidebar Item Type`). Rows written before it existed said this with `type` and `link_type`, which import still reads.",
+   "fieldname": "item_type",
+   "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Link Type",
-   "options": "DocType\nPage\nReport\nWorkspace\nDashboard\nURL"
+   "label": "Item Type",
+   "options": "Sidebar Item Type"
   },
   {
-   "depends_on": "eval: doc.link_type != \"URL\" && doc.type == 'Link'",
+   "depends_on": "eval: doc.link_to || !['URL', 'Section', 'Spacer'].includes(doc.item_type)",
+   "description": "The DocType `Link To` names a record of. Filled from the item type when left blank.",
+   "fetch_from": "item_type.target_doctype",
+   "fetch_if_empty": 1,
+   "fieldname": "link_doctype",
+   "fieldtype": "Link",
+   "label": "Link DocType",
+   "options": "DocType"
+  },
+  {
+   "depends_on": "eval: !['URL', 'Section', 'Spacer'].includes(doc.item_type)",
    "fieldname": "link_to",
    "fieldtype": "Dynamic Link",
    "in_list_view": 1,
    "label": "Link To",
-   "options": "link_type"
+   "options": "link_doctype"
   },
   {
-   "depends_on": "eval: doc.link_type == \"Page\"",
+   "depends_on": "eval: doc.item_type == \"Page\"",
    "description": "Path inside the page, e.g. \"payroll\" opens /desk/<page>/payroll. No leading slash, query or fragment.",
    "fieldname": "route",
    "fieldtype": "Data",
    "label": "Route"
   },
   {
-   "depends_on": "eval: doc.type == \"Link\" || doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type != \"Spacer\"",
    "fieldname": "icon",
    "fieldtype": "Icon",
    "in_list_view": 1,
@@ -93,14 +98,14 @@
   },
   {
    "default": "0",
-   "depends_on": "eval: doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type == \"Section\"",
    "fieldname": "indent",
    "fieldtype": "Check",
    "label": "Indent"
   },
   {
    "default": "1",
-   "depends_on": "eval: doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type == \"Section\"",
    "fieldname": "collapsible",
    "fieldtype": "Check",
    "label": "Collapsible"
@@ -115,20 +120,20 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval: doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type == \"Section\"",
    "fieldname": "display_section",
    "fieldtype": "Section Break",
    "label": "Display"
   },
   {
-   "depends_on": "eval: doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type == \"Section\"",
    "fieldname": "collapsible_column",
    "fieldtype": "Column Break",
    "label": "Collapsible"
   },
   {
    "default": "0",
-   "depends_on": "eval: doc.type == \"Section Break\"",
+   "depends_on": "eval: doc.item_type == \"Section\"",
    "fieldname": "keep_closed",
    "fieldtype": "Check",
    "label": "Keep Closed"
@@ -138,7 +143,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval: doc.link_type == \"URL\"",
+   "depends_on": "eval: doc.item_type == \"URL\"",
    "fieldname": "url",
    "fieldtype": "Data",
    "label": "URL"
@@ -167,7 +172,7 @@
    "options": "JSON"
   },
   {
-   "depends_on": "eval: doc.link_type == \"DocType\" && doc.link_to",
+   "depends_on": "eval: doc.item_type == \"DocType\" && doc.link_to",
    "fieldname": "navigate_to_tab",
    "fieldtype": "Autocomplete",
    "label": "Tab"
@@ -179,7 +184,7 @@
   },
   {
    "default": "1",
-   "depends_on": "eval:doc.link_type === \"URL\";",
+   "depends_on": "eval:doc.item_type === \"URL\";",
    "fieldname": "open_in_new_tab",
    "fieldtype": "Check",
    "label": "Open in New Tab"
@@ -213,15 +218,49 @@
    "label": "Added"
   },
   {
+   "description": "On a customization row: the JSON list of fields this layer sets on the item, so a field not listed follows the layer below. Blank on rows saved before layers stored only their changes, where a non-empty label or icon overrides.",
+   "fieldname": "overrides",
+   "fieldtype": "Code",
+   "label": "Overrides",
+   "options": "JSON"
+  },
+  {
+   "description": "On a customization row: an ordered JSON list of where this layer puts the item, each naming after, before or parent_key (a section). The first that resolves wins. A layer whose rows carry this stores only its changes; one whose rows do not is a whole arrangement, resolved as it always was.",
+   "fieldname": "anchors",
+   "fieldtype": "Code",
+   "label": "Anchors",
+   "options": "JSON"
+  },
+  {
    "collapsible": 1,
    "fieldname": "provenance_section",
    "fieldtype": "Section Break"
   },
   {
-   "description": "Only meaningful on a `Custom Sidebar` row referring to a base item that has no link -- a Section Break or a spacer -- which is the one kind of row with nothing else to name it by. A base row stores none: an unlinked one is identified by a hash of its type and label, and a linked one by its own link columns, which is what lets a rename repair the base row and the customization naming it together.",
+   "description": "Which item this row is. On a shipped row, a fixed key the app gives it, such as `leads` or `public_views`: the row is then recognised by it whatever its label or link, so an app may rename a section without detaching what sites and users changed. Blank on a shipped row means it is recognised by its own columns, as before. On a `Custom Sidebar` row, the key of the item a reference names when its columns cannot: a fixed key, or the hash of an unlinked row's type and label.",
    "fieldname": "key",
    "fieldtype": "Data",
    "label": "Key",
+   "read_only": 1
+  },
+  {
+   "default": "Link",
+   "description": "What this row was before item types: Link, Section Break or Spacer. Kept filled from Item Type on every save and import, for code that reads it from a stored row; can be removed on develop with the retired batch in frappe/desk/RETIRING.md.",
+   "fieldname": "type",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Type",
+   "options": "Link\nSection Break\nSpacer",
+   "read_only": 1
+  },
+  {
+   "default": "DocType",
+   "description": "The kind of link this row was before item types. Blank for an item type with no old equivalent, such as View. Kept filled from Item Type on every save and import, for code that reads it from a stored row; can be removed on develop with the retired batch in frappe/desk/RETIRING.md.",
+   "fieldname": "link_type",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Link Type",
+   "options": "DocType\nPage\nReport\nWorkspace\nDashboard\nURL",
    "read_only": 1
   }
  ],
@@ -229,7 +268,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-05 03:08:11.109545",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Sidebar Item",

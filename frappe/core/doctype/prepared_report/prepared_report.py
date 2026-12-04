@@ -342,10 +342,12 @@ def create_json_gz_file(data, dt, dn, report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def download_attachment(dn: str):
 	pr = frappe.get_doc("Prepared Report", dn)
 	if not frappe.has_permission("Prepared Report", "read", doc=pr):
@@ -454,6 +456,7 @@ def convert_json_to_csv(prepared_report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	frappe.get_doc(

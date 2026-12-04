@@ -509,6 +509,18 @@ class TestPdf(IntegrationTestCase):
 		# If image was actually retrieved then size will be  in few kbs, else bytes.
 		self.assertGreaterEqual(len(pdf), 10_000)
 
+	def test_inline_private_image_with_encoded_url(self):
+		with open(frappe.get_app_path("frappe", "tests/data/sample_image_for_optimization.jpg"), "rb") as f:
+			content = f.read()
+
+		file = frappe.get_doc(
+			doctype="File", file_name="my image.jpg", content=content, is_private=1
+		).insert()
+		self.addCleanup(file.delete)
+
+		html = pdfgen.inline_private_images(f'<img src="{file.unique_url}">')
+		self.assertIn('src="data:image/jpeg;base64,', html)
+
 	def test_pdf_contains_js_detects_document_level_js(self):
 		content = pdf_with_document_level_js()
 		self.assertFalse(js_reachable_without_resolving_indirects(content))

@@ -12,6 +12,9 @@
   "header_icon",
   "column_break_defn",
   "app",
+  "editor_roles",
+  "allowed_item_types",
+  "not_a_desk_shell",
   "items_section",
   "items",
   "provenance_section",
@@ -55,6 +58,13 @@
    "options": "Installed Applications"
   },
   {
+   "description": "Who may customize this sidebar for everyone. Blank means Workspace Manager. An app sets it for a sidebar it draws itself.",
+   "fieldname": "editor_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles That Customize For Everyone",
+   "options": "Has Role"
+  },
+  {
    "fieldname": "items_section",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -88,12 +98,26 @@
    "fieldtype": "Long Text",
    "label": "Merged From",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Drawn by its own app outside desk, such as CRM's. Desk gives it no /desk/<title> page and leaves it out of the sidebars it draws; its layers are still customized through Frappe.",
+   "fieldname": "not_a_desk_shell",
+   "fieldtype": "Check",
+   "label": "Not a Desk Shell"
+  },
+  {
+   "description": "The kinds of item a site or a user may add to this sidebar. Blank means every addable kind Frappe or this sidebar's app ships.",
+   "fieldname": "allowed_item_types",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Item Types",
+   "options": "Sidebar Allowed Item Type"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-27 14:57:28.772713",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Sidebar",

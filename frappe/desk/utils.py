@@ -148,6 +148,7 @@ def send_report_email(
 			"folder": EXPORTED_REPORT_FOLDER_PATH,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	file_url = frappe.utils.get_url(_file.get_url())

@@ -70,7 +70,7 @@ export function useCanvasEvents(
 			if (store.mode === "container") {
 				childBlock.setBaseStyle("borderWidth", "1px");
 				childBlock.setBaseStyle("borderStyle", "solid");
-				childBlock.setBaseStyle("borderColor", "var(--outline-gray-2");
+				childBlock.setBaseStyle("borderColor", "var(--outline-gray-2)");
 			}
 
 			const mouseMoveHandler = (mouseMoveEvent: MouseEvent) => {

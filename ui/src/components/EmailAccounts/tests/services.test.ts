@@ -4,6 +4,8 @@ import {
   credentials,
   emptyForm,
   errorText,
+  isConnectedResult,
+  isReceiveOnlyResult,
   mailboxAddress,
   newAccount,
   oauthHelpLink,
@@ -12,6 +14,7 @@ import {
   saveErrorText,
   serviceOf,
   services,
+  fieldErrors,
   validate,
 } from "../services";
 import type { AccountForm, EmailAccountDoc } from "../types";
@@ -149,6 +152,18 @@ describe("credentials", () => {
     expect(credentials(service("Frappe Mail"), form())).not.toHaveProperty(
       "api_secret",
     );
+  });
+});
+
+describe("fieldErrors", () => {
+  it("names every missing field, in the order a submit reports them", () => {
+    expect(
+      fieldErrors(
+        service("GMail"),
+        form({ email_account_name: "", email_id: "nope", password: "" }),
+      ).map((e) => e.field),
+    ).toEqual(["email_account_name", "email_id", "password"]);
+    expect(fieldErrors(service("GMail"), form())).toEqual([]);
   });
 });
 
@@ -351,5 +366,27 @@ describe("oauthMessage", () => {
     expect(oauthHelpLink("imap_disabled", "yandex")).toContain("mail.yandex.com");
     expect(oauthHelpLink("smtp_disabled")).toBeUndefined();
     expect(oauthHelpLink("cancelled", "microsoft")).toBeUndefined();
+  });
+});
+
+describe("sign-in results", () => {
+  it("counts only the results that added a mailbox as connected", () => {
+    for (const result of ["connected", "connected_receive_only"]) {
+      expect(isConnectedResult(result)).toBe(true);
+    }
+    for (const result of [
+      "reconnected",
+      "smtp_disabled",
+      "cancelled",
+      null,
+      undefined,
+    ]) {
+      expect(isConnectedResult(result)).toBe(false);
+    }
+  });
+
+  it("marks a mailbox added with sending off as receive-only", () => {
+    expect(isReceiveOnlyResult("connected_receive_only")).toBe(true);
+    expect(isReceiveOnlyResult("connected")).toBe(false);
   });
 });
