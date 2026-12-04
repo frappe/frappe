@@ -225,4 +225,7 @@ def after_migrate():
 		return
 
 	doc = frappe.get_doc("Website Theme", website_theme)
-	doc.save()  # Just re-saving re-generates the theme.
+	try:
+		doc.save()  # Just re-saving re-generates the theme.
+	except frappe.ValidationError:
+		frappe.log_error(f"Website Theme {website_theme} could not be compiled")

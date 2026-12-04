@@ -141,11 +141,6 @@
 		}
 	}
 
-	a.close {
-		position: absolute;
-		right: 5px;
-	}
-
 	.form-sidebar-stats {
 		li:first-child {
 			@include flex(flex, space-between, center, null);

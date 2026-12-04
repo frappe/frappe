@@ -9,6 +9,7 @@ from unittest.mock import patch
 import frappe
 from frappe.desk.doctype.custom_sidebar.address import SidebarAddress
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
+	CustomSidebar,
 	add_site_sidebar_item,
 	add_user_sidebar_item,
 	drop_layers_saying_nothing,
@@ -47,7 +48,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 	def ship(self, title: str, names: list[str], module: str | None = MODULE, **fields) -> str:
 		"""A sidebar an app ships, as an import writes it."""
@@ -60,7 +61,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 		doc.set("items", [row(name) for name in names])
 		with system_write():
 			doc.save(ignore_permissions=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		return doc.name
 
 	def shown(self, shell: str = MODULE) -> list[str]:
@@ -201,6 +202,84 @@ class TestAUserWhoCannotSeeEverything(SidebarLayersTestCase):
 		frappe.set_user(self.viewer)
 		self.assertNotIn(hidden_from_them, self.shown())
 		self.assertNotIn(hidden_from_them, [i["link_to"] for i in self.read()["items"]])
+
+
+class TestARowTheyCannotReadNow(SidebarLayersTestCase):
+	"""A user's own customization of an item they lose read access to is still theirs: a save made
+	while they cannot see it keeps it, and it holds again when access comes back."""
+
+	def setUp(self):
+		super().setUp()
+		self.ship(MODULE, ["ToDo", "Role", "Note", "Module Def", "Event"])
+		self.viewer = make_user(OTHER, ["Desk User", "System Manager"]).name
+		self.addCleanup(frappe.delete_doc, "User", self.viewer, force=True, ignore_missing=True)
+
+	def labelled(self) -> list[tuple[str, str]]:
+		return [(i["link_to"], i["label"]) for i in resolve_sidebar(MODULE, frappe.session.user).items]
+
+	def access(self, give: bool):
+		frappe.set_user("Administrator")
+		user = frappe.get_doc("User", self.viewer)
+		user.add_roles("System Manager") if give else user.remove_roles("System Manager")
+		frappe.clear_cache(user=self.viewer)
+		frappe.set_user(self.viewer)
+
+	def test_a_save_while_they_cannot_read_it_keeps_their_customization(self):
+		frappe.set_user(self.viewer)
+		items = {i["link_to"]: i for i in self.read()["items"]}
+		items["Role"]["label"] = "People Roles"
+		items["Module Def"]["hidden"] = 1
+		save_sidebar_customization(
+			sidebar=MODULE, items=[items[name] for name in ("Role", "ToDo", "Note", "Module Def", "Event")]
+		)
+		before = self.labelled()
+		self.assertEqual(before[0], ("Role", "People Roles"))
+		self.assertNotIn("Module Def", [name for name, _label in before])
+
+		self.access(give=False)
+		mine = self.read()["items"]
+		self.assertNotIn("Role", [i["link_to"] for i in mine], "sanity: they cannot read Role now")
+		for item in mine:
+			item["hidden"] = int(item["hidden"] or item["link_to"] == "Note")
+		save_sidebar_customization(sidebar=MODULE, items=mine)
+
+		self.access(give=True)
+		self.assertEqual(self.labelled(), [entry for entry in before if entry[0] != "Note"])
+
+	def test_a_save_while_they_cannot_read_it_keeps_their_old_layers_customization(self):
+		"""A layer stored before layers held only changes: the row is rewritten as one, in place."""
+		old = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": self.viewer})
+		for name, label in (("Event", None), ("ToDo", None), ("Role", "People Roles"), ("Note", None)):
+			old.append(
+				"sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": name, "label": label}
+			)
+		old.insert(ignore_permissions=True)
+
+		frappe.set_user(self.viewer)
+		before = self.labelled()
+		self.assertEqual([name for name, _label in before][:4], ["Event", "ToDo", "Role", "Note"])
+
+		self.access(give=False)
+		mine = self.read()["items"]
+		for item in mine:
+			item["hidden"] = int(item["hidden"] or item["link_to"] == "Note")
+		save_sidebar_customization(sidebar=MODULE, items=mine)
+
+		self.access(give=True)
+		self.assertEqual(self.labelled(), [entry for entry in before if entry[0] != "Note"])
+
+	def test_a_row_naming_what_no_sidebar_holds_is_still_dropped(self):
+		frappe.set_user(self.viewer)
+		items = {i["link_to"]: i for i in self.read()["items"]}
+		items["Event"]["label"] = "Meetings"
+		save_sidebar_customization(sidebar=MODULE, items=list(items.values()))
+
+		frappe.set_user("Administrator")
+		self.ship(MODULE, ["ToDo", "Role", "Note", "Module Def"])
+
+		frappe.set_user(self.viewer)
+		save_sidebar_customization(sidebar=MODULE, items=self.read()["items"])
+		self.assertEqual(get_customization(MODULE, self.viewer).sidebar_items, [])
 
 
 class TestStaleSaves(SidebarLayersTestCase):
@@ -417,18 +496,33 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 			with self.subTest(user=user):
 				SidebarAddress.of(self.first).new_layer(user).insert(ignore_permissions=True)
 				duplicate = SidebarAddress.of(self.first).new_layer(user)
-				with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
-					duplicate.db_insert()
+				# Postgres aborts the transaction on the refused insert; the next subtest needs it.
+				frappe.db.savepoint("duplicate_layer")
+				try:
+					with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
+						duplicate.db_insert()
+				finally:
+					frappe.db.rollback(save_point="duplicate_layer")
 
 	def test_a_racing_first_save_is_told_to_reload(self):
 		"""Two first saves of one layer: the second finds the first's row through the unique index
-		and is refused with the stale-save message, not a database error."""
-		SidebarAddress.of(self.first).new_layer(self.user).insert(ignore_permissions=True)
+		and is refused with the stale-save message, not a database error. The request can still
+		use the database afterwards, which on Postgres takes a savepoint."""
+		first = SidebarAddress.of(self.first).new_layer(self.user).insert(ignore_permissions=True)
 
-		# What a request that looked before the other's insert committed sees: no layer yet.
-		with patch.object(SidebarAddress, "own_layer_name", return_value=None):
+		# What a request that looked before the other's insert committed sees: no layer yet, and
+		# `validate_unique` cannot see the other's uncommitted row either.
+		with (
+			patch.object(SidebarAddress, "own_layer_name", return_value=None),
+			patch.object(CustomSidebar, "validate_unique"),
+		):
 			with self.assertRaises(frappe.TimestampMismatchError):
 				save_layer(SidebarAddress.of(self.first), self.user, [{"key": key("Note")}])
+
+		self.assertEqual(
+			frappe.get_all("Custom Sidebar", {"sidebar": self.first, "user": self.user}, pluck="name"),
+			[first.name],
+		)
 
 	def test_deleting_the_second_sidebar_leaves_the_module_layer_to_the_first(self):
 		site, _mine = self.old_layers()

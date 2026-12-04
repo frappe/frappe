@@ -3134,11 +3134,11 @@ class Document(_DocumentBase):
 		return self.meta.get_table_fields(include_computed=include_computed)
 
 	def _evaluate_virtual_field_options(self, options):
-		from frappe.utils.safe_exec import get_safe_globals
+		from frappe.utils.safe_exec import expression_safe_globals
 
 		return frappe.safe_eval(
 			code=options,
-			eval_globals=get_safe_globals(),
+			eval_globals=expression_safe_globals(),
 			eval_locals={"doc": self},
 		)
 

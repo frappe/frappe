@@ -129,7 +129,7 @@ export default class LayoutFieldSelector {
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-			const can_remove = is_subject || is_status ? "hide" : "d-flex";
+			const can_remove = is_subject || is_status ? "hide" : "flex";
 			const width = this.get_field_width(field, idx);
 
 			rows += `
@@ -138,11 +138,11 @@ export default class LayoutFieldSelector {
 					data-fieldname="${field.fieldname}"
 					data-label="${field.label}"
 					data-type="${field.type || ""}">
-					<div class="row flex-fill align-items-center">
-						<div class="col-1 flex align-items-center justify-content-center px-1">
+					<div class="row flex-fill items-center">
+						<div class="col-1 flex items-center justify-center px-1">
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_handle)}
 						</div>
-						<div class="col flex align-items-center px-0">
+						<div class="col flex items-center px-0">
 							${frappe.utils.escape_html(__(field.label, null, this.doctype))}
 						</div>
 						<div class="col-2">
@@ -155,8 +155,8 @@ export default class LayoutFieldSelector {
 								value="${width}"
 							>
 						</div>
-						<div class="col-1 flex align-items-center justify-content-center px-0">
-							<a class="text-muted remove-field align-items-center ${can_remove}"
+						<div class="col-1 flex items-center justify-center px-0">
+							<a class="text-muted remove-field items-center ${can_remove}"
 								data-fieldname="${field.fieldname}">
 								${frappe.utils.icon("x", "xs")}
 							</a>

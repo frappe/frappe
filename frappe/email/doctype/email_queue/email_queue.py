@@ -10,6 +10,7 @@ import traceback
 from contextlib import suppress
 from email.parser import Parser
 from email.policy import SMTP
+from email.utils import formatdate
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -524,6 +525,9 @@ class SendMailContext:
 		if self.is_only_reply_to_address(message_obj, recipient_email):
 			del message_obj["Reply-To"]
 
+		if message_obj["Date"]:
+			message_obj.replace_header("Date", formatdate())
+
 		for attachment in self.attachments:
 			add_attachment(**attachment, parent=message_obj)
 
@@ -805,7 +809,7 @@ class QueueBuilder:
 
 	@property
 	def sender(self):
-		if not self._sender or self._sender == "Administrator":
+		if not self._sender or self._sender in frappe.STANDARD_USERS:
 			email_account = self.get_outgoing_email_account()
 			return email_account.default_sender
 		return self._sender
@@ -1014,6 +1018,7 @@ class QueueBuilder:
 					),
 					now=frappe.in_test or send_now,
 					queue="long",
+					enqueue_after_commit=not (frappe.in_test or send_now),
 				)
 
 	def send_emails(self, queue_data, final_recipients):

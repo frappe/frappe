@@ -226,36 +226,26 @@ export default class QuickListWidget extends Widget {
 
 			let quick_list_filter = frappe.utils.process_filter_expression(this.quick_list_filter);
 
-			let args = {
-				method: "frappe.desk.reportview.get",
-				type: "QUERY",
-				args: {
-					doctype: this.document_type,
-					fields: fields,
+			frappe.db
+				.get_list(this.document_type, {
+					fields,
 					filters: quick_list_filter,
 					order_by: "creation desc",
-					start: 0,
-					page_length: 4,
-				},
-			};
+					limit: 4,
+				})
+				.then((data) => {
+					this.body.empty();
 
-			frappe.call(args).then((r) => {
-				if (!r.message) return;
-				let data = r.message;
+					if (!data.length) {
+						this.render_no_data_state();
+						return;
+					}
 
-				this.body.empty();
-				data = !Array.isArray(data) ? frappe.utils.dict(data.keys, data.values) : data;
-
-				if (!data.length) {
-					this.render_no_data_state();
-					return;
-				}
-
-				this.quick_list = data.map((doc) => this.setup_quick_list_item(doc));
-				this.quick_list.forEach(($quick_list_item) =>
-					$quick_list_item.appendTo(this.body)
-				);
-			});
+					this.quick_list = data.map((doc) => this.setup_quick_list_item(doc));
+					this.quick_list.forEach(($quick_list_item) =>
+						$quick_list_item.appendTo(this.body)
+					);
+				});
 		});
 	}
 

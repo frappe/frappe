@@ -1,33 +1,3 @@
-.navbar {
-	padding: 0;
-	.navbar-nav {
-		align-items: center;
-		.nav-item {
-			height: var(--navbar-height);
-			display: flex;
-			align-items: center;
-
-			&.active {
-				border-bottom: 1px solid var(--primary);
-			}
-
-			.nav-link {
-				vertical-align: middle;
-				line-height: 1;
-			}
-		}
-	}
-}
-
-@media (max-width: map-get($grid-breakpoints, "lg")) {
-	.navbar {
-		padding: 0 1rem;
-
-		.navbar-modal-search {
-			width: 75vw;
-		}
-	}
-}
 @media (max-width: map-get($grid-breakpoints, "sm")) {
 	.navbar-collapse {
 		.navbar-nav {
@@ -90,36 +60,6 @@
 .navbar-cta {
 	@include media-breakpoint-up(lg) {
 		margin-left: 1rem;
-	}
-}
-
-.navbar.bg-dark {
-	.dropdown-menu {
-		font-size: 0.75rem;
-		background-color: $dark;
-		border-radius: 0;
-	}
-
-	.nav-link {
-		white-space: nowrap;
-		color: $light;
-
-		&:hover {
-			color: $primary;
-		}
-	}
-
-	.nav-item {
-		padding: 0rem 1rem;
-	}
-
-	.dropdown-item {
-		color: $light;
-
-		&:hover {
-			background-color: $dark;
-			color: $primary;
-		}
 	}
 }
 

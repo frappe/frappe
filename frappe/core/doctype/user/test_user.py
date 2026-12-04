@@ -43,7 +43,9 @@ from frappe.tests.utils.test_capabilities import TestService, requires_test_serv
 from frappe.utils import (
 	add_days,
 	add_to_date,
+	extract_email_id,
 	get_email_addresses,
+	get_mail_sender,
 	get_url,
 	get_user_by_email,
 	get_user_display_id,
@@ -1113,6 +1115,20 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
 
+		with test_user(roles=[], generated_id=True, enabled=0) as user:
+			self.assertEqual(get_email_addresses([user.name]), set())
+			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
+
+	def test_get_mail_sender(self):
+		self.assertEqual(get_mail_sender("Administrator"), "Administrator")
+		self.assertEqual(get_mail_sender("Guest"), "Guest")
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
+			with self.set_user(user.name):
+				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
+
 	def test_users_cant_take_invalid_domain_emails(self):
 		toggle_test_mode(False)
 		self.addCleanup(toggle_test_mode, True)
@@ -1203,6 +1219,27 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			found = user_query("User", "_test_find_me", "name", 0, 20, {})
 			self.assertIn(user.name, [row[0] for row in found])
 
+	def test_users_are_found_by_full_name_and_id_prefix(self):
+		from frappe.core.doctype.user.user import user_query
+
+		def found(txt):
+			return [row[0] for row in user_query("User", txt, "name", 0, 20, {})]
+
+		with (
+			test_user(roles=["Desk User"]) as searcher,
+			test_user(
+				roles=["Desk User"],
+				generated_id=True,
+				first_name="_Test Zelda",
+				last_name="Quill",
+				email="_test_zelda@example.com",
+			) as user,
+			self.set_user(searcher.name),
+		):
+			self.assertIn(user.name, found("_Test Zelda Quill"))
+			self.assertIn(user.name, found(user.name[:4]))
+			self.assertNotIn(user.name, found(user.name[2:8]))
+
 	def test_set_user_takes_an_email(self):
 		with test_user(roles=[], generated_id=True) as user:
 			with self.set_user(f" {user.email.upper()} "):
@@ -1236,6 +1273,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
 
+		self.assertIsNone(get_user_by_email(None))
 		admin_email = frappe.db.get_value("User", "Administrator", "email")
 		self.assertIsNone(get_user_by_email(admin_email))
 		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
@@ -1246,6 +1284,8 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
 		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		with self.set_user("Guest"):
+			self.assertEqual(get_user_display_id(), "Guest")
 
 	def test_get_system_managers(self):
 		from frappe.email import get_system_managers as get_system_manager_emails

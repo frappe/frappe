@@ -1,0 +1,86 @@
+<!-- frappe-ui's Dropdown on a computer; on a phone the same items in a BottomSheet. The default slot is the trigger. -->
+<template>
+	<template v-if="isPhone">
+		<span class="contents" @click.stop="open = !disabled">
+			<slot />
+		</span>
+		<BottomSheet v-model:open="open" :title="title">
+			<div class="flex flex-col px-2 pb-8" data-action-menu-sheet>
+				<section
+					v-for="(group, index) in groups"
+					:key="index"
+					class="flex flex-col"
+					:class="{ 'mt-1 border-t border-outline-gray-1 pt-1': index > 0 }"
+				>
+					<h3 v-if="group.label" class="px-3 pb-1 pt-2 text-sm text-ink-gray-5">
+						{{ group.label }}
+					</h3>
+					<ItemListRow
+						v-for="item in group.items"
+						:key="item.label"
+						as="button"
+						type="button"
+						size="lg"
+						:disabled="item.disabled"
+						:aria-disabled="item.disabled || undefined"
+						class="gap-3 text-start hover:bg-surface-gray-2"
+						@click="pick(item)"
+					>
+						<template v-if="item.icon" #prefix>
+							<span :class="[item.icon, 'size-4']" aria-hidden="true" />
+						</template>
+						<span class="block truncate">{{ item.label }}</span>
+						<template v-if="item.suffix" #suffix>
+							<span class="text-ink-gray-5">{{ item.suffix }}</span>
+						</template>
+					</ItemListRow>
+				</section>
+			</div>
+		</BottomSheet>
+	</template>
+	<Dropdown v-else v-model:open="open" :options="options" :align="align" :disabled="disabled">
+		<slot />
+	</Dropdown>
+</template>
+
+<script setup lang="ts">
+import { computed, h } from "vue";
+import { BottomSheet, Dropdown, ItemListRow } from "frappe-ui";
+import { usePhone } from "../../composables/usePhone";
+import type { ActionMenuGroup, ActionMenuItem } from "./types";
+
+const props = defineProps<{
+	groups: ActionMenuGroup[];
+	/** The sheet's title on a phone. */
+	title?: string;
+	align?: "start" | "center" | "end";
+	/** The trigger cannot open the menu. */
+	disabled?: boolean;
+}>();
+
+const isPhone = usePhone();
+const open = defineModel<boolean>("open", { default: false });
+
+const options = computed(() =>
+	props.groups.map((group) => ({
+		group: group.label ?? "",
+		hideLabel: !group.label,
+		options: group.items.map((item) => ({
+			label: item.label,
+			icon: item.icon,
+			disabled: item.disabled,
+			onClick: item.onClick,
+			slots: item.suffix
+				? { suffix: () => h("span", { class: "text-ink-gray-5" }, item.suffix) }
+				: undefined,
+		})),
+	}))
+);
+
+// ItemListRow only looks disabled; the click still arrives.
+function pick(item: ActionMenuItem) {
+	if (item.disabled) return;
+	open.value = false;
+	item.onClick();
+}
+</script>

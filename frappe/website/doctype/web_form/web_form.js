@@ -1,5 +1,9 @@
 frappe.ui.form.on("Web Form", {
-	setup: function () {
+	setup: function (frm) {
+		frm.set_query("print_format", () => ({
+			filters: { doc_type: frm.doc.doc_type, disabled: 0 },
+		}));
+
 		frappe.meta.docfield_map["Web Form Field"].fieldtype.formatter = (value) => {
 			const prefix = {
 				"Page Break": "--red-600",
@@ -7,7 +11,9 @@ frappe.ui.form.on("Web Form", {
 				"Column Break": "--yellow-600",
 			};
 			if (prefix[value]) {
-				value = `<span class="bold" style="color: var(${prefix[value]})">${value}</span>`;
+				value = `<span class="bold" style="color: var(${prefix[value]})">${__(
+					value
+				)}</span>`;
 			}
 			return value;
 		};
@@ -497,11 +503,11 @@ class GetFieldsDialog {
 				>
 			</div>
 			<div class="flex flex-wrap gap-2 mt-3 mb-3">
-				<button class="btn btn-default btn-xs" data-action="select_all">${__("Select All")}</button>
-				<button class="btn btn-default btn-xs" data-action="select_mandatory">
+				<button class="es-button" data-size="xs" data-action="select_all">${__("Select All")}</button>
+				<button class="es-button" data-size="xs" data-action="select_mandatory">
 					${__("Select Mandatory")}
 				</button>
-				<button class="btn btn-default btn-xs" data-action="unselect_all">${__("Unselect All")}</button>
+				<button class="es-button" data-size="xs" data-action="unselect_all">${__("Unselect All")}</button>
 			</div>
 		`);
 		frappe.utils.bind_actions_with_object($header, this);

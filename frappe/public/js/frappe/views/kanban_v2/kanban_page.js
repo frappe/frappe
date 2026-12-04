@@ -225,7 +225,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const rect = this.$container[0].getBoundingClientRect();
 		if (!rect) return;
 		const bottom_gap = 8;
-		const tab_bar = document.querySelector("frappe-mobile-nav.desk-mobile-nav");
+		const tab_bar = document.querySelector("es-bottom-bar.desk-mobile-nav");
 		const available = Math.max(
 			220,
 			Math.floor(
@@ -1077,13 +1077,11 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			},
 			async ({ board_name }) => {
 				const { name, owner, creation, modified, modified_by, ...fields } = this.board_doc;
-				const board = await frappe.xcall("frappe.client.insert", {
-					doc: {
-						...fields,
-						kanban_board_name: board_name,
-						is_standard: "No",
-						module: null,
-					},
+				const board = await frappe.db.insert({
+					...fields,
+					kanban_board_name: board_name,
+					is_standard: "No",
+					module: null,
 				});
 				frappe.set_route("List", this.doctype, "Kanban", board.name);
 			},

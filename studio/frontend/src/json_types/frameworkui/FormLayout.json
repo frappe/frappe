@@ -138,6 +138,45 @@
                                 "options": {
                                   "type": "string"
                                 },
+                                "linkMark": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "color",
+                                        "image"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "filters": {
                                   "type": "object",
                                   "additionalProperties": {}
@@ -160,7 +199,16 @@
                                 "precision": {
                                   "type": "number"
                                 },
+                                "hideDays": {
+                                  "type": "boolean"
+                                },
+                                "hideSeconds": {
+                                  "type": "boolean"
+                                },
                                 "width": {
+                                  "type": "number"
+                                },
+                                "gridColumns": {
                                   "type": "number"
                                 },
                                 "description": {
@@ -337,6 +385,45 @@
         "options": {
           "type": "string"
         },
+        "linkMark": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "color",
+                "image"
+              ]
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ],
+          "additionalProperties": false
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
         "filters": {
           "type": "object",
           "additionalProperties": {}
@@ -359,7 +446,16 @@
         "precision": {
           "type": "number"
         },
+        "hideDays": {
+          "type": "boolean"
+        },
+        "hideSeconds": {
+          "type": "boolean"
+        },
         "width": {
+          "type": "number"
+        },
+        "gridColumns": {
           "type": "number"
         },
         "description": {
@@ -529,6 +625,45 @@
                             "options": {
                               "type": "string"
                             },
+                            "linkMark": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "color",
+                                    "image"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "choices": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "filters": {
                               "type": "object",
                               "additionalProperties": {}
@@ -551,7 +686,16 @@
                             "precision": {
                               "type": "number"
                             },
+                            "hideDays": {
+                              "type": "boolean"
+                            },
+                            "hideSeconds": {
+                              "type": "boolean"
+                            },
                             "width": {
+                              "type": "number"
+                            },
+                            "gridColumns": {
                               "type": "number"
                             },
                             "description": {
