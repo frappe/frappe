@@ -90,7 +90,10 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 
 	show_all_dialog() {
-		frappe.require("attachments_dialog.bundle.js").then(() => this.make_all_dialog());
+		this.all_dialog_loading ??= frappe
+			.require("attachments_dialog.bundle.js")
+			.then(() => this.make_all_dialog())
+			.finally(() => delete this.all_dialog_loading);
 	}
 
 	get_attachments() {
@@ -244,6 +247,7 @@ frappe.ui.form.Attachments = class Attachments {
 				Object.assign(copy, { is_private: file.is_private, file_url: file.file_url });
 			}
 			if (reloads) {
+				this.all_dialog?.hide();
 				this.frm.reload_doc();
 			} else {
 				this.refresh();
@@ -262,9 +266,14 @@ frappe.ui.form.Attachments = class Attachments {
 
 	delete_attachment(attachment) {
 		frappe.confirm(__("Are you sure you want to delete the attachment?"), () => {
-			this.get_attachments()
-				.filter((a) => a.file_name === attachment.file_name)
-				.forEach((a) => this.remove_attachment(a.name));
+			const copies = this.get_attachments().filter(
+				(a) => a.file_name === attachment.file_name
+			);
+			const remove_next = () => {
+				const copy = copies.shift();
+				if (copy) this.remove_attachment(copy.name, remove_next);
+			};
+			remove_next();
 		});
 	}
 

@@ -129,16 +129,20 @@ Object.assign(frappe.ui.form.Attachments.prototype, {
 	},
 
 	async remove_attachments(files) {
-		const queue = [...files];
+		const queue = [...new Set(files.map((f) => f.file_name))].map((name) =>
+			files.filter((f) => f.file_name === name)
+		);
 		const removed = [];
 		let failed = 0;
 		const worker = async () => {
 			while (queue.length) {
-				const file = queue.shift();
-				const { method, type, args } = this.get_remove_request(file.name);
+				const copies = queue.shift();
 				try {
-					await frappe.xcall(method, args, type);
-					removed.push(file.name);
+					for (const file of copies) {
+						const { method, type, args } = this.get_remove_request(file.name);
+						await frappe.xcall(method, args, type);
+						removed.push(file.name);
+					}
 				} catch {
 					failed++;
 					queue.length = 0;
