@@ -119,6 +119,13 @@ def get_test_webhook(config):
 		wh.delete()
 
 
+def _forget_webhook_queue():
+	# the rollback after a test drops the flush queued with these webhooks, which is only queued
+	# again once the queue is empty, so a queue a test leaves behind is never sent
+	if hasattr(frappe.local, "_webhook_queue"):
+		del frappe.local._webhook_queue
+
+
 class TestWebhook(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -169,6 +176,8 @@ class TestWebhook(IntegrationTestCase):
 
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def setUp(self):
+		_forget_webhook_queue()
+		self.addCleanup(_forget_webhook_queue)
 		# retrieve or create a User webhook for `after_insert`
 		self.responses = responses.RequestsMock()
 		self.responses.start()
