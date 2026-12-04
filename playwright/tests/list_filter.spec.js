@@ -157,7 +157,7 @@ test.describe("List filter", () => {
 			);
 			// a chip's text is matched anywhere: its row holds the pattern
 			await expect(value).toHaveValue("%first%");
-			await value.fill("%second%");
+			await value.fill("second");
 			await desk.close_list_filter();
 
 			await expect.poll(() => box_value(page, "name")).toBe("second");

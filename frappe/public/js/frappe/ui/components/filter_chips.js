@@ -333,7 +333,7 @@ function number_text(df, raw, exact = false) {
 	if (df.fieldtype === "Rating") return `${stars_of(df, value)}★`;
 	if (df.fieldtype === "Duration") return duration_text(value);
 	if (df.fieldtype === "Currency") return money_text(value, exact, !df.options);
-	return format_number(value, null, df.fieldtype === "Int" ? 0 : undefined);
+	return format_number(value, null, df.fieldtype === "Int" || value % 1 === 0 ? 0 : undefined);
 }
 
 // only "in" and "not in" hold a list; another value keeps its commas ("Acme, Inc.")
@@ -514,8 +514,7 @@ class ChipBox {
 		const filter_value = condition === "like" ? like_value(value) : value;
 		const empty = is_blank(value) || (df.fieldtype === "Check" && !cint(value));
 		const rules = empty ? [] : [[condition, filter_value]];
-		this.chips.set_rules(this.df.doctype, this.df.fieldname, rules);
-		return Promise.resolve();
+		return Promise.resolve(this.chips.set_rules(this.df.doctype, this.df.fieldname, rules));
 	}
 
 	set_input(value) {
@@ -606,7 +605,7 @@ frappe.ui.FilterChips = class FilterChips {
 		rest.splice(at === -1 ? rest.length : at, 0, ...added);
 		this.filters = rest;
 		this.render();
-		this.opts.onchange?.(this.get_filters());
+		return this.opts.onchange?.(this.get_filters());
 	}
 
 	box_of(doctype, fieldname) {

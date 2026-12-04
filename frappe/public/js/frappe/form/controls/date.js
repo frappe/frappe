@@ -333,8 +333,8 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	const fits_below = space_below >= picker.height + offset;
 	const above = !fits_below && space_above > picker.height + offset;
 	let top = above ? input.top - picker.height - offset : input.bottom + offset;
-	// no room on either side (a phone on its side): stay on screen, over the box if needed
-	if (!above && !fits_below) {
+	// no room on either side on a touch screen (a phone on its side): stay on screen, over the box if needed
+	if (!above && !fits_below && window.matchMedia("(pointer: coarse)").matches) {
 		top = Math.max(
 			window.innerHeight - picker.height - offset,
 			Math.max(visible_top, 0) + offset

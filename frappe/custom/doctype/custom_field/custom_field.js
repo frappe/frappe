@@ -53,6 +53,10 @@ frappe.ui.form.on("Custom Field", {
 			set_field_options("insert_after", "");
 			return;
 		}
+		// the Filter panel never reads a child table's Filter Group
+		frappe.model.with_doctype(frm.doc.dt, () =>
+			frm.toggle_display("filter_group", !frappe.get_meta(frm.doc.dt).istable)
+		);
 		var insert_after = frm.doc.insert_after || null;
 		return frappe.call({
 			method: "frappe.custom.doctype.custom_field.custom_field.get_fields_label",

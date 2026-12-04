@@ -697,6 +697,14 @@
 	background: linear-gradient(to left, transparent 50%, var(--fc-band) 50%);
 }
 
+[dir="rtl"] .es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-from-:not(.-range-to-) {
+	background: linear-gradient(to left, transparent 50%, var(--fc-band) 50%);
+}
+
+[dir="rtl"] .es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-to-:not(.-range-from-) {
+	background: linear-gradient(to right, transparent 50%, var(--fc-band) 50%);
+}
+
 .es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-from-:not(.-range-to-)::before {
 	border-start-end-radius: 0;
 	border-end-end-radius: 0;
@@ -1428,6 +1436,7 @@
 }
 
 .es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition {
+	box-shadow: none;
 	flex-wrap: wrap;
 	gap: calc(var(--spacing) * 2);
 	height: auto;

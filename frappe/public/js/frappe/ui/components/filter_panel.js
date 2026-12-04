@@ -280,7 +280,11 @@ frappe.ui.FilterPanel = class FilterPanel {
 		}
 		for (const row of this.rows) {
 			// drawn by CSS, so the label's own text (its tooltip, its search) stays the field's name
-			row.$row.children(".es-menu__label").attr("data-where", row.section.label);
+			// a table and a form section can share a name ("Items")
+			const { label, table } = row.section;
+			row.$row
+				.children(".es-menu__label")
+				.attr("data-where", table ? __("{0} table", [label]) : label);
 		}
 		const score = (row) => {
 			const label = String(row.df.label).toLowerCase();

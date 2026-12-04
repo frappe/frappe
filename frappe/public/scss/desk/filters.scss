@@ -493,11 +493,6 @@
 	margin-right: 0px !important;
 }
 
-// a box being typed in rings as a form input does; its condition button keeps a button's ring
-.es-filter-picker__condition:has(input:focus) {
-	box-shadow: $input-focus-box-shadow;
-}
-
 // in the phone sheet the boxes stack, so each one rings on its own
 .es-bottom-sheet {
 	.es-filter-panel__picker .es-filter-picker__condition:has(input:focus) {

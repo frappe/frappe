@@ -939,8 +939,8 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							doctype: "ToDo",
 							fields: EXPLORER_FILTER_FIELDS,
 							filters: [
-								["ToDo", "date", ">=", "2026-11-01"],
-								["ToDo", "date", "<=", "2026-11-30"],
+								["ToDo", "date", ">", "2026-11-01"],
+								["ToDo", "date", "<", "2026-11-30"],
 							],
 							on_advanced: (doctype, fieldname) =>
 								frappe.ui.toast({

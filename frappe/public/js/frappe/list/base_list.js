@@ -802,7 +802,7 @@ class FilterArea {
 				);
 			})
 			.then(() => {
-				this.sync_filter_chips();
+				this.sync_filter_chips(true);
 				refresh && this.list_view.refresh();
 			});
 	}
@@ -934,7 +934,7 @@ class FilterArea {
 			this.filter_list.clear_filters();
 			this.filter_list.filter_order = [];
 			// the chips follow the rows, also when the list isn't refreshed yet
-			this.sync_filter_chips();
+			this.sync_filter_chips(true);
 			this.trigger_refresh = true;
 			if (promises.length === 0 && refresh) {
 				// refresh if there are no standard fields
@@ -949,8 +949,11 @@ class FilterArea {
 		await this.chips.make();
 	}
 
-	sync_filter_chips() {
-		this.chips?.sync();
+	/** `now` once the rows have settled, so a caller awaiting add() or clear() reads the chips. */
+	sync_filter_chips(now) {
+		if (!now) return this.chips?.sync();
+		this.chips?.sync.cancel();
+		this.chips?.sync_now();
 	}
 
 	toggle_filter_panel() {

@@ -423,7 +423,7 @@ function search_filters(df, filters, people) {
 const NOT_SET = "\u0000not set";
 const asked_people = new Map(); // person -> their lookup
 
-/** Looks up people the desk hasn't met, once; a failed lookup is retried. Resolves true if any found. */
+/** Looks up people the desk hasn't met, once; a failed lookup is retried. Resolves true if any of them is now known. */
 export async function load_people(users) {
 	const wanted = [...new Set(users)].filter(
 		(u) => u && u !== NOT_SET && !frappe.boot.user_info[u]
@@ -443,8 +443,8 @@ export async function load_people(users) {
 		unknown.forEach((u) => asked_people.set(u, lookup));
 	}
 	// a lookup already on its way for someone is waited for, not skipped
-	const lookups = [...new Set(wanted.map((u) => asked_people.get(u)))];
-	return (await Promise.all(lookups)).some(Boolean);
+	await Promise.all(new Set(wanted.map((u) => asked_people.get(u))));
+	return wanted.some((u) => frappe.boot.user_info[u]);
 }
 const STANDARD_USERS = ["Administrator", "Guest"];
 
@@ -680,7 +680,7 @@ export function values(ctx) {
 						save();
 						render();
 						// the link is gone: focus stays in the picker, so Escape still closes it
-						$search.trigger("focus");
+						if (!has_soft_keyboard()) $search.trigger("focus");
 					})
 			);
 		}
@@ -1769,11 +1769,12 @@ export function number(ctx) {
 	const shown_boxes = () =>
 		is_set_condition(condition) ? [] : condition === "Between" ? [$from, $to] : [$value];
 	const not_whole = () => whole && shown_boxes().some(($b) => $b.raw().includes("."));
-	const tidy = ($b) => {
+	// below the minimum waits for the box to be left: "25" with a minimum of 18 starts as "2"
+	const tidy = ($b, typing) => {
 		const v = num($b.raw());
 		if (v == null) return;
 		if (limits.max != null && v > limits.max) $b.raw(limits.max);
-		else if (limits.min != null && v < limits.min) $b.raw(limits.min);
+		else if (!typing && limits.min != null && v < limits.min) $b.raw(limits.min);
 	};
 	// leaving both boxes, or Enter, puts a reversed range in order; From to To doesn't
 	const settle = () => {
@@ -1796,13 +1797,18 @@ export function number(ctx) {
 				if ($b.raw() !== "") $b.raw(shown(stored(num($b.raw()))));
 			});
 		}
-		$i.on("input", () => {
+		const typed = (typing) => {
 			$whole_hint.prop("hidden", !not_whole());
-			tidy($b);
+			tidy($b, typing);
 			mark_choices($extra.children(".es-filter-picker__ranges"));
 			sync_slider();
 			if (not_whole()) return later.cancel();
 			later();
+		};
+		$i.on("input", () => typed(true));
+		$i.on("blur", () => {
+			const v = num($b.raw());
+			if (v != null && limits.min != null && v < limits.min) typed(false);
 		});
 	}
 
@@ -2166,7 +2172,7 @@ function duration_input(label, get, set) {
 	return $group;
 }
 
-export function duration(ctx) {
+function duration(ctx) {
 	const { df } = ctx;
 	const [rule] = ctx.rules;
 	let condition = rule ? condition_of(rule) : "Between";
