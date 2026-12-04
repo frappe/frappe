@@ -320,6 +320,11 @@ input.es-combobox__value:disabled {
     cursor: default;
 }
 
+/* the badge's line is as tall as its text, so a cut-off label would also cut the tails of g, y and p */
+.es-combobox__pill > .truncate {
+    line-height: calc(var(--spacing) * 4);
+}
+
 .es-combobox__pill a {
     color: inherit;
 }
