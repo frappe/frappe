@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet
 import frappe
 from frappe.auth import LoginManager
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
 	PBKDF2_ROUNDS,
@@ -88,9 +89,10 @@ class TestPassword(IntegrationTestCase):
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
 
-	def test_weak_hash_is_upgraded_on_login(self, user="test@example.com"):
+	def test_weak_hash_is_upgraded_on_login(self):
 		from passlib.hash import pbkdf2_sha256
 
+		user = get_user_by_email("test@example.com")
 		password = "Eastern_43A1W"
 		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
 
