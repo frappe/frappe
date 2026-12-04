@@ -31,6 +31,10 @@ def get_user_default(key, user=None):
 			if not value or not_in_user_permission(key, value, user):
 				# the stored default is missing or not permitted for the user
 				d = get_user_permission_default(key, user_defaults, user)
+	else:
+		value = (isinstance(d, list | tuple) and d[0]) or d
+		if not value or not_in_user_permission(key, value, user):
+			d = get_user_permission_default(frappe.unscrub(key), user_defaults, user) or d
 
 	value = (isinstance(d, list | tuple) and d[0]) or d
 	if not_in_user_permission(key, value, user):
