@@ -156,7 +156,6 @@ test.describe("Sidebar", () => {
 			description: "Sidebar Tag ToDo",
 		});
 		await page.goto(`/desk/todo/${todo.message.name}`);
-		// a new name each run, so the combobox offers to create it
 		const name = `pw-tag-${Date.now()}`;
 		const tags = page.locator(".form-tags");
 		const tag = tags.locator(".form-tag", { hasText: name });
@@ -174,7 +173,6 @@ test.describe("Sidebar", () => {
 		await page.reload();
 		await expect(tag).toBeVisible();
 
-		// the same tag in other letter case is not offered again
 		await page.locator(".form-tags .add-tags-btn").click();
 		await input.fill(name.toUpperCase());
 		await expect(page.locator(".es-combobox__panel [role='option']")).toHaveCount(0);

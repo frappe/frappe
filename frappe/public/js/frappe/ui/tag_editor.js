@@ -7,7 +7,7 @@ frappe.ui.TagEditor = class TagEditor {
 		- user_tags
 		- doctype
 		- docname
-		- picker: add tags from a combobox instead of the inline input
+		- picker
 		*/
 		$.extend(this, opts);
 

@@ -13,7 +13,6 @@ frappe.ui.Tags = class {
 		get_options,
 	}) {
 		this.tagsList = tagsList || [];
-		// (txt) => tags to pick from, in a frappe.ui.Combobox instead of the inline input
 		this.get_options = get_options;
 		this.onTagAdd = onTagAdd;
 		this.onTagRemove = onTagRemove;
@@ -98,7 +97,6 @@ frappe.ui.Tags = class {
 		const combobox = new frappe.ui.Combobox({
 			trigger: $trigger,
 			search_placeholder: __("Add a tag"),
-			// the server searches the tags
 			filterable: false,
 			options: async (txt) =>
 				(await this.get_options(txt)).filter((tag) => !this.has_tag(tag)),
@@ -107,7 +105,6 @@ frappe.ui.Tags = class {
 					type: "custom",
 					icon: "plus",
 					label: ({ query }) => __('Create tag "{0}"', [query.trim()]),
-					// not for a tag already on the document, or one in the rows
 					condition: ({ query }) => {
 						const text = query.trim().toLowerCase();
 						return (
@@ -120,9 +117,8 @@ frappe.ui.Tags = class {
 					onclick: ({ query }) => this.select(query.trim()),
 				},
 			],
-			on_change: (tag) => tag != null && this.select(tag),
+			on_change: (tag) => this.select(tag),
 		});
-		return combobox;
 	}
 
 	activate() {

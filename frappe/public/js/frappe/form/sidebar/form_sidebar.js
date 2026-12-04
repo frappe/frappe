@@ -156,7 +156,7 @@ frappe.ui.form.Sidebar = class {
 					onclick: action.click,
 				})
 				.appendTo(this.$actions);
-			if (action.picker) this.frm.tags?.tags?.make_picker(action.$button);
+			if (action.picker) this.frm.tags.tags?.make_picker(action.$button);
 		}
 
 		$(this.frm.wrapper)

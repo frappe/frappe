@@ -52,7 +52,7 @@ frappe.provide("frappe.ui");
  * @property {boolean} [open_on_focus=false] With `value_input`: focus opens the panel.
  * @property {boolean} [arrow_keys_open=true] Arrow keys open the closed trigger.
  * @property {Array<{icon: string, title: string, href?: string, css_class?: string, onclick?: function, shortcut?: "ctrl+enter"}>} [actions] Extra trigger buttons (`action_els`).
- * @property {Element|JQuery} [trigger] Open the panel from this element (a button of the host's) instead of a field of its own. It shows no value, clear button or chevron, and keeps no value: every pick reaches on_change.
+ * @property {Element|JQuery} [trigger] Open the panel from this button instead of a field; keeps no value, so every pick reaches on_change.
  * @property {function} [before_open] Called with the instance before the panel is built; return false to keep it closed.
  * @property {function} [on_change] Called with (value, option).
  * @property {function} [on_open]
@@ -381,7 +381,6 @@ frappe.ui.Combobox = class Combobox {
 		t.addEventListener("keydown", this.onkeydown);
 	}
 
-	// the trigger has focus while the panel is open: arrows go to the panel, Escape and Tab close it
 	handle_open_trigger_key(e) {
 		if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
 			e.preventDefault();
@@ -396,7 +395,6 @@ frappe.ui.Combobox = class Combobox {
 		}
 	}
 
-	// the host's own button opens the panel; there is no field, so nothing shows a value
 	adopt_trigger() {
 		const t = (this.trigger_el = $(this.opts.trigger)[0]);
 		this.$trigger = $(t);
@@ -425,7 +423,6 @@ frappe.ui.Combobox = class Combobox {
 				this.handle_open_trigger_key(e);
 				return;
 			}
-			// Enter and Space click the button; arrows and typing open it as on a field
 			const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
 			if (arrow && this.opts.arrow_keys_open !== false) {
 				e.preventDefault();
@@ -498,7 +495,6 @@ frappe.ui.Combobox = class Combobox {
 		this.is_disabled = !!disabled;
 		const t = this.trigger_el;
 		if (this.opts.trigger) {
-			// the host's button keeps its own disabled look and tab order
 			if (this.is_disabled) this.close("disabled");
 			return;
 		}
@@ -530,7 +526,6 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	set_display() {
-		// a host's button shows no value
 		if (!this.value_el) return;
 		const option = this.selected;
 		const text = option ? option.label : this.value == null ? null : String(this.value);
@@ -1284,7 +1279,6 @@ frappe.ui.Combobox = class Combobox {
 		this.reposition(from);
 		this.update_scroll_cue();
 
-		// Enter pressed while loading: pick a row, or a custom row that takes the highlight
 		if (this.pending_activate) {
 			this.pending_activate = false;
 			if (this.highlighted?.option || this.highlighted?.custom?.highlight) {
@@ -1439,7 +1433,6 @@ frappe.ui.Combobox = class Combobox {
 
 	select(option) {
 		if (this.opts.trigger) {
-			// a host's button keeps no value: every pick is a change
 			this.close("select");
 			this.opts.on_change && this.opts.on_change(option.value, option);
 			return;

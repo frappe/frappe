@@ -69,7 +69,6 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 		Combobox: {
 			helper: "frappe.ui.combobox",
 			stacked: true,
-			// each example gets a button of its own to open from
 			make: (opts) =>
 				frappe.ui.combobox(
 					opts.__trigger ? { ...opts, trigger: frappe.ui.button(opts.__trigger) } : opts

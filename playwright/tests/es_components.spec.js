@@ -394,7 +394,6 @@ test.describe("Espresso components", () => {
 			await expect(page.locator(".es-combobox__panel")).toHaveCount(0);
 			await expect(button).toHaveText("Add tag");
 
-			// the create row takes what was typed
 			await button.click();
 			await input.fill("brand new");
 			await expect(options).toHaveText(['Create tag "brand new"']);
