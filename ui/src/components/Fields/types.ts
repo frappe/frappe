@@ -267,6 +267,8 @@ export interface CommitChannel {
   /** A live edit whose commit has not arrived yet; `flush` fires it on save. */
   pending(fieldname: string, value: any, row?: RowAddress): void;
   commit(fieldname: string, value: any, row?: RowAddress): void;
+  /** Drops a field's live edit that was cancelled. Optional: callers use `discard?.()`. */
+  discard?(fieldname: string, row?: RowAddress): void;
   rowChanged(row: RowAddress, change: RowChange): void;
 }
 
@@ -274,6 +276,7 @@ export interface CommitChannel {
 export const NO_COMMIT: CommitChannel = {
   pending: () => {},
   commit: () => {},
+  discard: () => {},
   rowChanged: () => {},
 };
 
