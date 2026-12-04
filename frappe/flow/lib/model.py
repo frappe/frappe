@@ -40,6 +40,40 @@ def _model_provider(model) -> str:
 	return model.provider or model.model_id.partition("/")[0]
 
 
+# Prefixes LiteLLM always routes to the provider they name. Others, such as cohere/ (to cohere_chat),
+# and bare ids may route elsewhere, so they still ask LiteLLM, which adds ~170 MB to this worker.
+SELF_ROUTED_PREFIXES = frozenset(
+	(
+		"openai",
+		"anthropic",
+		"openrouter",
+		"gemini",
+		"deepseek",
+		"mistral",
+		"groq",
+		"xai",
+		"together_ai",
+		"fireworks_ai",
+		"perplexity",
+		"ollama",
+	)
+)
+
+
+def _litellm_provider(model_id: str) -> str | None:
+	"""The provider LiteLLM routes `model_id` to, read without LiteLLM where the prefix decides it."""
+	prefix, separator, model = model_id.partition("/")
+	is_anthropic_text = prefix == "anthropic" and model.startswith(("claude-2", "claude-instant"))
+	if separator and prefix in SELF_ROUTED_PREFIXES and not is_anthropic_text:
+		return prefix
+	try:
+		import litellm
+
+		return litellm.get_llm_provider(model_id)[1]
+	except Exception:
+		return None
+
+
 def clear_enabled_cache() -> None:
 	"""Clears now and again once the transaction ends, so a read in between can't keep the old answer."""
 	_delete_enabled_cache()
@@ -83,13 +117,7 @@ def resolve_provider_credentials(model_id: str, provider: str | None = None) -> 
 				title=_("Grove Turned Off"),
 			)
 		return site_credentials()
-	try:
-		import litellm
-
-		provider = litellm.get_llm_provider(model_id)[1]
-	except Exception:
-		return {}
-
+	provider = _litellm_provider(model_id)
 	if not provider or not frappe.db.exists("Flow Provider", provider):
 		return {}
 

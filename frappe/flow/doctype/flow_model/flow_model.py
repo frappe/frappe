@@ -176,11 +176,17 @@ class FlowModel(Document):
 def _detect_context_window(model_id: str) -> int:
 	"""Max input tokens for `model_id` per litellm, else for the id behind its prefix
 	(a gateway's custom_openai/openai/gpt-x), or 0 if neither is mapped."""
-	import litellm
+	from flow_harness.model.catalog import TABLE_PROVIDERS, model_info
 
+	if model_id.partition("/")[0] in TABLE_PROVIDERS:
+		get_model_info = model_info
+	else:
+		import litellm
+
+		get_model_info = litellm.get_model_info
 	for candidate in (model_id, model_id.partition("/")[2]):
 		try:
-			window = litellm.get_model_info(candidate).get("max_input_tokens")
+			window = (get_model_info(candidate) or {}).get("max_input_tokens")
 		except Exception:
 			continue
 		if window:
