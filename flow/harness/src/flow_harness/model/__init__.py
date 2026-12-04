@@ -19,6 +19,7 @@ from flow_harness.model.litellm import LiteLLMModel
 from flow_harness.model.mock import MockModel
 from flow_harness.model.providers.codex import CodexAuthProvider, CodexModel
 from flow_harness.model.providers.grove import grove_model
+from flow_harness.model.providers.openai_compatible import OpenAICompatibleModel, is_openai_compatible
 from flow_harness.model.providers.opencode import opencode_go_model
 from flow_harness.model.retry import run_with_retries
 
@@ -47,6 +48,8 @@ def get_model(
 	build_model = _NATIVE_PROVIDERS.get(name.split("/", 1)[0])
 	if build_model is not None:
 		return build_model(name, **kwargs)
+	if is_openai_compatible(name, api_base):
+		return OpenAICompatibleModel(name, **kwargs)
 	return LiteLLMModel(name, **kwargs)
 
 

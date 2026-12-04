@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -33,14 +35,14 @@ from flow_harness.events import (
 )
 from flow_harness.model.base import Model, ModelRequest
 from flow_harness.model.cancellation import ModelCancelled, await_with_cancellation, iterate_with_cancellation
-from flow_harness.model.catalog import load_litellm, model_supports_images
+from flow_harness.model.catalog import TABLE_PROVIDERS, load_litellm, model_info, model_supports_images
 from flow_harness.model.content import (
 	ResolvedImage,
 	resolve_tool_images,
 	resolve_user_content,
 	tool_result_text,
 )
-from flow_harness.model.errors import normalize_litellm_error
+from flow_harness.model.errors import ProviderError, normalize_litellm_error
 from flow_harness.model.retry import run_with_retries
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
@@ -149,16 +151,14 @@ class LiteLLMModel(Model):
 		cancellation: asyncio.Event | None,
 		tool_display_templates: Mapping[str, str],
 	) -> AsyncIterator[AnyEvent]:
-		litellm = load_litellm()
-
 		try:
 			response = await await_with_cancellation(
-				asyncio.wait_for(litellm.acompletion(**kwargs), _completion_timeout(kwargs)), cancellation
+				asyncio.wait_for(self._complete(kwargs), _completion_timeout(kwargs)), cancellation
 			)
 		except ModelCancelled:
 			raise
 		except Exception as exc:
-			raise normalize_litellm_error(exc, provider=self.provider) from exc
+			raise self._provider_error(exc) from exc
 		choice = (_attr(response, "choices") or [None])[0]
 		message = _attr(choice, "message")
 		content = _message_content(message)
@@ -175,7 +175,10 @@ class LiteLLMModel(Model):
 			),
 		)
 		yield with_tool_call_displays(result, tool_display_templates)
-		yield _usage_event(_attr(response, "usage"), _cost(response))
+		raw_usage = _attr(response, "usage")
+		yield self._priced(
+			_usage_event(raw_usage, _cost(response)), raw_usage, _attr(response, "service_tier")
+		)
 
 	async def _stream_response(
 		self,
@@ -183,8 +186,6 @@ class LiteLLMModel(Model):
 		cancellation: asyncio.Event | None,
 		tool_display_templates: Mapping[str, str],
 	) -> AsyncIterator[AnyEvent]:
-		litellm = load_litellm()
-
 		kwargs["stream"] = True
 		kwargs["stream_options"] = {"include_usage": True}
 		assembler = _ResponseAssembler(tool_display_templates=tool_display_templates)
@@ -198,7 +199,7 @@ class LiteLLMModel(Model):
 			stream = cast(
 				AsyncIterator[Any],
 				await await_with_cancellation(
-					asyncio.wait_for(litellm.acompletion(**kwargs), timeout),
+					asyncio.wait_for(self._complete(kwargs), timeout),
 					cancellation,
 				),
 			)
@@ -208,7 +209,7 @@ class LiteLLMModel(Model):
 		except ModelCancelled:
 			assembler.finish_reason = "aborted"  # keep any partial content in the terminal
 		except Exception as exc:
-			error = normalize_litellm_error(exc, provider=self.provider)
+			error = self._provider_error(exc)
 			# LiteLLM withholds the finish reason until its trailing usage chunk.
 			finish_reason = assembler.finish_reason or _attr(stream, "received_finish_reason")
 			if error.kind not in {"timeout", "transport"} or finish_reason is None:
@@ -216,24 +217,39 @@ class LiteLLMModel(Model):
 			assembler.finish_reason = finish_reason
 			chunks = _attr(stream, "chunks")
 			if chunks:
-				response = litellm.stream_chunk_builder(
+				response = load_litellm().stream_chunk_builder(
 					chunks=chunks, messages=kwargs["messages"], logging_obj=_attr(stream, "logging_obj")
 				)
 				assembler.raw_usage = _attr(response, "usage")
 
 		yield assembler.assistant_message(self)
-		yield assembler.usage()
+		yield self._priced(assembler.usage(), assembler.raw_usage, assembler.service_tier)
+
+	async def _complete(self, kwargs: dict[str, Any]) -> Any:
+		"""One provider call: the response, or with `stream` set an async iterator of chunks."""
+		return await load_litellm().acompletion(**kwargs)
+
+	def _provider_error(self, error: Exception) -> ProviderError:
+		return normalize_litellm_error(error, provider=self.provider)
+
+	def _priced(self, usage: Usage, raw_usage: Any, service_tier: str | None) -> Usage:
+		"""The usage with a cost: the one the response states, else one priced from the table."""
+		if not usage.cost and _attr(raw_usage, "cost") is None:
+			usage.cost = self._table_cost(raw_usage, service_tier)
+		return usage
+
+	def _table_cost(self, usage: Any, service_tier: str | None) -> float:
+		"""LiteLLM states the cost on its responses; other transports price usage from the table."""
+		return 0.0
 
 
 def _completion_timeout(kwargs: Mapping[str, Any]) -> float | None:
 	"""Use HTTPX's read limit for response silence, including explicitly disabled limits."""
-	from litellm.litellm_core_utils.request_timeout_resolver import get_configured_request_timeout
-
 	timeout = kwargs.get("timeout")
 	if timeout is None:
 		timeout = kwargs.get("request_timeout")
 	if timeout is None:
-		timeout = get_configured_request_timeout()
+		timeout = _configured_request_timeout()
 	if timeout is None:
 		timeout = STREAM_IDLE_TIMEOUT_SECONDS
 	if isinstance(timeout, httpx.Timeout):
@@ -241,21 +257,36 @@ def _completion_timeout(kwargs: Mapping[str, Any]) -> float | None:
 	return float(timeout)
 
 
+def _configured_request_timeout() -> float | None:
+	"""litellm's configured request timeout; before litellm is loaded, its REQUEST_TIMEOUT source."""
+	if "litellm" in sys.modules:
+		from litellm.litellm_core_utils.request_timeout_resolver import get_configured_request_timeout
+
+		return get_configured_request_timeout()
+	value = os.getenv("REQUEST_TIMEOUT")
+	return float(value) if value else None
+
+
 def litellm_limits(name: str) -> tuple[int | None, int | None]:
 	"""(context window, max output) from LiteLLM's catalog, else from the id behind the
 	prefix when the full name has no window (a gateway's custom_openai/openai/gpt-x)."""
-	litellm = load_litellm()
-
+	lookup = model_info if name.partition("/")[0] in TABLE_PROVIDERS else _litellm_model_info
 	for candidate in filter(None, (name, name.partition("/")[2])):
-		try:
-			info = litellm.get_model_info(candidate)
-		except Exception:
+		info = lookup(candidate)
+		if info is None:
 			continue
 		context = info.get("max_input_tokens") or info.get("max_tokens")
 		if context:
 			output = info.get("max_output_tokens")
 			return int(context), int(output) if output else None
 	return None, None
+
+
+def _litellm_model_info(name: str) -> dict[str, Any] | None:
+	try:
+		return load_litellm().get_model_info(name)
+	except Exception:
+		return None
 
 
 @dataclass(slots=True)
@@ -277,11 +308,13 @@ class _ResponseAssembler:
 	finish_reason: str | None = None
 	response_id: str | None = None
 	response_model: str | None = None
+	service_tier: str | None = None
 
 	def add_chunk(self, chunk: Any) -> list[AnyEvent]:
 		"""Fold one chunk into the assembly; return the live deltas it produced."""
 		self.response_id = self.response_id or _attr(chunk, "id")
 		self.response_model = self.response_model or _attr(chunk, "model")
+		self.service_tier = self.service_tier or _attr(chunk, "service_tier")
 		events: list[AnyEvent] = []
 		choices = _attr(chunk, "choices") or []
 		if choices:
@@ -567,6 +600,8 @@ def _uses_explicit_prompt_caching(model: str) -> bool:
 	prefix = model.split("/", 1)[0]
 	if prefix == "anthropic":
 		return True
+	if prefix == "openai":  # LiteLLM keeps an explicit provider, and OpenAI caches on its own
+		return False
 	try:
 		litellm = load_litellm()
 

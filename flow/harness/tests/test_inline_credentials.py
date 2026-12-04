@@ -1,7 +1,9 @@
 """Client-managed model credentials: the policy gate, redaction, and auth precedence."""
 
 import asyncio
+import json
 
+import httpx
 from fastapi.testclient import TestClient
 
 from flow_harness.model.auth import ResolvedModelAuth, resolve_model_auth
@@ -173,11 +175,16 @@ def test_resolve_model_auth_prefers_inline(tmp_path):
 async def test_every_model_call_carries_the_inline_credentials_and_params(tmp_path, monkeypatch):
 	calls = []
 
-	async def completion(**kwargs):
-		calls.append(kwargs)
-		return {"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}]}
+	def completion(request: httpx.Request) -> httpx.Response:
+		calls.append(request)
+		return httpx.Response(
+			200, json={"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}]}
+		)
 
-	monkeypatch.setattr("litellm.acompletion", completion)
+	client = httpx.AsyncClient
+	monkeypatch.setattr(
+		httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(completion), **kwargs)
+	)
 	session = _store(tmp_path).create(
 		SessionConfig(
 			cwd=str(tmp_path),
@@ -194,8 +201,8 @@ async def test_every_model_call_carries_the_inline_credentials_and_params(tmp_pa
 
 	assert len(calls) == 2  # the turn and the title
 	for call in calls:
-		assert (call["api_key"], call["api_base"], call["provider"]) == (
-			KEY,
-			"http://gw.localhost",
+		assert (str(call.url), call.headers["authorization"], json.loads(call.content)["provider"]) == (
+			"http://gw.localhost/chat/completions",
+			f"Bearer {KEY}",
 			{"zdr": True},
 		)

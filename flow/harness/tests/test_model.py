@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -726,3 +727,79 @@ async def test_litellm_usage_maps_cache_tokens_and_the_stream_cost(monkeypatch):
 	events = await _collect(LiteLLMModel("openai/gpt-4o").run(ModelRequest(messages=[])))
 
 	assert events[-1].cost == 0.002
+
+
+async def test_a_gateway_event_may_span_lines_and_the_last_may_end_the_stream(monkeypatch):
+	from flow_harness.events import TextDelta
+	from flow_harness.model.providers.openai_compatible import OpenAICompatibleModel
+
+	stream = (
+		'data: {"choices": [{"index": 0,\n'
+		'data:  "delta": {"content": "Hello"}, "finish_reason": null}]}\n'
+		"\n"
+		'data: {"choices": [{"index": 0, "delta": {"content": " there"}, "finish_reason": "stop"}]}\n'
+	)
+
+	def respond(request: httpx.Request) -> httpx.Response:
+		return httpx.Response(200, text=stream, headers={"content-type": "text/event-stream"})
+
+	client = httpx.AsyncClient
+	monkeypatch.setattr(
+		httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs)
+	)
+	model = OpenAICompatibleModel("openai/test", api_key="k", api_base="http://gw.localhost")
+
+	events = [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
+
+	assert [event.text for event in events if isinstance(event, TextDelta)] == ["Hello", " there"]
+
+
+@pytest.mark.parametrize("cost", [0.123, 0.0])
+async def test_a_gateway_cost_wins_over_the_cost_table(monkeypatch, cost):
+	from flow_harness.events import Usage
+	from flow_harness.model.providers.openai_compatible import OpenAICompatibleModel
+
+	reply = {
+		"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}],
+		"usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": cost},
+	}
+	client = httpx.AsyncClient
+	monkeypatch.setattr(
+		httpx,
+		"AsyncClient",
+		lambda **kwargs: client(
+			transport=httpx.MockTransport(lambda request: httpx.Response(200, json=reply)), **kwargs
+		),
+	)
+	model = OpenAICompatibleModel("openai/gpt-4o-mini", api_key="k", api_base="http://gw.localhost")
+
+	events = [
+		event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")], stream=False))
+	]
+
+	assert [event.cost for event in events if isinstance(event, Usage)] == [cost]
+
+
+async def test_a_gateway_call_takes_litellm_s_reasoning_rename_and_key_fallback(monkeypatch):
+	from flow_harness.model.providers.openai_compatible import OpenAICompatibleModel
+
+	sent = []
+	reply = {"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}]}
+
+	def respond(request: httpx.Request) -> httpx.Response:
+		sent.append(request)
+		return httpx.Response(200, json=reply)
+
+	client = httpx.AsyncClient
+	monkeypatch.setattr(
+		httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs)
+	)
+	monkeypatch.setenv("OPENAI_API_KEY", "sk-from-env")
+	model = OpenAICompatibleModel("openai/gpt-6-astra", api_base="http://gw.localhost")
+
+	request = ModelRequest(messages=[UserMessage(content="hi")], stream=False, max_output_tokens=100)
+	[event async for event in model.run(request)]
+
+	body = json.loads(sent[0].content)
+	assert (body.get("max_completion_tokens"), "max_tokens" in body) == (100, False)
+	assert sent[0].headers["authorization"] == "Bearer sk-from-env"

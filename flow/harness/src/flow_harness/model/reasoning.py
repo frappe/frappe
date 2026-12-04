@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from flow_harness.events import ReasoningEffort
-from flow_harness.model.catalog import load_litellm
+from flow_harness.model.catalog import TABLE_PROVIDERS, load_litellm, model_info
 
 # pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
 # pi clamps both down to high on this path, and so does flow.
@@ -77,6 +77,8 @@ def _litellm_params(model: str, effort: ReasoningEffort) -> dict[str, Any] | Non
 
 
 def _model_info(model: str) -> dict[str, Any] | None:
+	if model.partition("/")[0] in TABLE_PROVIDERS:
+		return model_info(model)
 	litellm = load_litellm()
 
 	try:
