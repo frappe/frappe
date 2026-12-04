@@ -171,14 +171,14 @@ class TestDBUpdate(IntegrationTestCase):
 	@run_only_if(db_type_is.POSTGRES)
 	def test_nullability_change_keeps_dynamic_defaults_dynamic(self):
 		doctype = new_doctype(
-			fields=[{"fieldname": "starts_day", "fieldtype": "Date", "default": "Today"}]
+			fields=[{"fieldname": "assigned_to", "fieldtype": "Data", "default": "__user"}]
 		).insert()
 
 		doctype.fields[0].not_nullable = 1
 		doctype.save()
 
-		expression = get_column_default_expression(f"tab{doctype.name}", "starts_day")
-		self.assertFalse(expression, msg=f"starts_day kept a frozen literal default: {expression}")
+		expression = get_column_default_expression(f"tab{doctype.name}", "assigned_to")
+		self.assertFalse(expression, msg=f"assigned_to kept a frozen literal default: {expression}")
 
 	def test_bigint_conversion(self):
 		doctype = new_doctype(fields=[{"fieldname": "int_field", "fieldtype": "Int"}]).insert()
@@ -277,7 +277,7 @@ class TestDBUpdate(IntegrationTestCase):
 
 		# '' is not a date, so there is no valid not-null default for the blank
 		doctype.fields[1].fieldtype = "Date"
-		with self.assertRaisesRegex(frappe.ValidationError, "cannot be converted"):
+		with self.assertRaisesRegex(frappe.ValidationError, "must have a fixed default value"):
 			doctype.save()
 		frappe.db.rollback()
 

@@ -20,6 +20,8 @@ from frappe.database.schema import (
 	CONFIGURABLE_DECIMAL_TYPES,
 	DEFAULT_DECIMAL_LENGTH,
 	MAX_DECIMAL_LENGTH,
+	get_definition,
+	is_dynamic_default,
 	validate_column_length,
 	validate_column_name,
 	validate_table_name_length,
@@ -1625,6 +1627,27 @@ def validate_fields(meta: Meta):
 					title=_("Invalid Default"),
 				)
 
+	def is_uuid_link(d):
+		if d.fieldtype != "Link":
+			return False
+		if d.options == meta.get("name"):
+			return meta.get("autoname") == "UUID"
+		return get_definition("Link", options=d.options) == "uuid"
+
+	def check_not_nullable_default(d):
+		if not d.not_nullable:
+			return
+		if d.fieldtype not in ("Date", "Datetime", "Time", "JSON") and not is_uuid_link(d):
+			return
+
+		if not d.default or is_dynamic_default(d.default):
+			frappe.throw(
+				_("Not Nullable field {0} must have a fixed default value").format(
+					frappe.bold(d.label or d.fieldname)
+				),
+				title=_("Invalid Default"),
+			)
+
 	def check_precision(d):
 		if (
 			d.fieldtype in ("Currency", "Float", "Percent")
@@ -1999,6 +2022,7 @@ def validate_fields(meta: Meta):
 			check_in_global_search(d)
 			check_illegal_depends_on_conditions(d)
 			check_illegal_default(d)
+			check_not_nullable_default(d)
 			check_child_table_option(d)
 			check_max_height(d)
 			check_no_of_ratings(d)

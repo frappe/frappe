@@ -206,6 +206,33 @@ class TestDocType(IntegrationTestCase):
 				fields=[{"fieldname": "due", "label": "Due", "fieldtype": fieldtype, "default": default}]
 			).insert()
 
+	def test_not_nullable_date_needs_a_fixed_default(self):
+		for default in (None, "Today"):
+			dt = new_doctype(
+				fields=[
+					{
+						"fieldname": "due",
+						"label": "Due",
+						"fieldtype": "Date",
+						"default": default,
+						"not_nullable": 1,
+					}
+				]
+			)
+			self.assertRaises(frappe.ValidationError, dt.insert)
+
+		new_doctype(
+			fields=[
+				{
+					"fieldname": "due",
+					"label": "Due",
+					"fieldtype": "Date",
+					"default": "2099-12-31",
+					"not_nullable": 1,
+				}
+			]
+		).insert()
+
 	def test_validate_search_fields(self):
 		doc = new_doctype("Test Search Fields")
 		doc.search_fields = "some_fieldname"
