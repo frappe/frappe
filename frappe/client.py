@@ -436,6 +436,11 @@ def get_password(doctype: str, name: str | int, fieldname: str):
 	:param name: `name` of the document that holds the password
 	:param fieldname: `fieldname` of the password property
 	"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_password is deprecated, read the password in server code with doc.get_password(fieldname).",
+	)
 	frappe.only_for("System Manager")
 	return frappe.read_doc(doctype, name).get_password(fieldname)
 
