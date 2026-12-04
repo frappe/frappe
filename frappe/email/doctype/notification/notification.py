@@ -629,7 +629,7 @@ def get_context(context):
 			print_letterhead=print_letterhead,
 			communication=communication,
 			with_container=cint(self.use_styled_template),
-			wrapper="templates/emails/auth_email.html" if self.use_styled_template else None,
+			wrapper="templates/emails/auth_email.html" if cint(self.use_styled_template) else None,
 		)
 
 	def send_webhook_message(self, doc, context):
