@@ -8,7 +8,7 @@ import time
 import httpx
 import pytest
 
-from flow_harness.cli.daemon import bind_unix, spawn_private, teardown
+from flow_harness.cli.daemon import bind_unix, inherited_socket, spawn_private, teardown
 from flow_harness.config import UDS_URL
 
 
@@ -52,6 +52,17 @@ def test_orphaned_daemon_exits_on_parent_death(tmp_path):
 		assert d.process.poll() is not None
 	finally:
 		teardown(d)
+
+
+@pytest.mark.parametrize("listen_pid", [None, "1"])
+def test_a_socket_passed_to_another_process_is_not_taken(monkeypatch, listen_pid):
+	monkeypatch.setenv("LISTEN_FDS", "1")
+	if listen_pid is None:
+		monkeypatch.delenv("LISTEN_PID", raising=False)
+	else:
+		monkeypatch.setenv("LISTEN_PID", listen_pid)
+
+	assert inherited_socket() is None
 
 
 def test_bind_unix_listens_and_replaces_stale_file(tmp_path):

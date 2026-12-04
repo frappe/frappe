@@ -53,7 +53,14 @@ class DaemonClient:
 
 		if not frappe.conf.flow_server_secret:
 			raise DaemonError(None, "this site is not provisioned; run `bench flow-server setup`")
-		return cls(str(lifecycle.socket_path()), frappe.conf.flow_server_secret, site=frappe.local.site)
+		client = cls(str(lifecycle.socket_path()), frappe.conf.flow_server_secret, site=frappe.local.site)
+		# A daemon that systemd starts on this connection needs longer to answer than one call may wait.
+		try:
+			client._call("GET", "/healthz", timeout=lifecycle.START_TIMEOUT)
+		except DaemonError:
+			client.close()
+			raise
+		return client
 
 	def __enter__(self) -> DaemonClient:
 		return self

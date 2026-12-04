@@ -182,7 +182,8 @@ apt-dependencies = ["libgl1", "libglib2.0-0"]
 
 [tool.pilot.processes.flow_server]
 frappe_command = ["flow-server", "serve"]
-env = { FLOW_SERVER_MANAGER = "supervisor" }
+socket = "flow-server/flow.sock"
+env = { FLOW_SERVER_MANAGER = "supervisor", FLOW_IDLE_EXIT_SECONDS = "600" }
 
 [tool.ruff]
 line-length = 110
