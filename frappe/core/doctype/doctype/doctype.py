@@ -1414,7 +1414,7 @@ def _test_connection_query(doctype, field, idx):
 
 
 def validate_fields_for_doctype(doctype):
-	meta = frappe.get_meta(doctype, cached=False)
+	meta = Meta(doctype)
 	validate_links_table_fieldnames(meta)
 	validate_fields(meta)
 

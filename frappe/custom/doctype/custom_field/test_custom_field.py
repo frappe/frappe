@@ -222,6 +222,24 @@ class TestCustomField(IntegrationTestCase):
 
 		field.delete()
 
+	def test_refused_custom_field_is_not_cached(self):
+		frappe.get_meta("ToDo")
+		# drops the rollback callback an earlier test queued, as in a fresh request
+		frappe.db.commit()  # nosemgrep
+		field = frappe.get_doc(
+			doctype="Custom Field",
+			dt="ToDo",
+			label="Refused Link",
+			fieldname="refused_link",
+			fieldtype="Link",
+			options="No Such DocType",
+		)
+		self.assertRaises(frappe.ValidationError, field.insert)
+		frappe.db.rollback()
+
+		self.assertIsNone(frappe.get_meta("ToDo").get_field("refused_link"))
+		frappe.get_doc(doctype="ToDo", description="Something").insert()
+
 	def test_delete_custom_fields(self):
 		doctype = "ToDo"
 		fields = [
