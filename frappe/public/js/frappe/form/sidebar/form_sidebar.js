@@ -168,6 +168,7 @@ frappe.ui.form.Sidebar = class {
 		if (!this.actions) return;
 		const docinfo = this.frm.get_docinfo() || {};
 		let any = false;
+		let $focus_next = null;
 		for (const action of this.actions) {
 			const has_items = action.has_items(docinfo);
 			const allowed = action.allowed();
@@ -178,7 +179,7 @@ frappe.ui.form.Sidebar = class {
 				const $add = this.sidebar
 					.find(`${action.section} ${action.add_button}`)
 					.toggleClass("hidden", !allowed);
-				if (had_focus && has_items) $add.trigger("focus");
+				if (had_focus && has_items) $focus_next = $add;
 			}
 			any ||= has_items;
 		}
@@ -190,6 +191,7 @@ frappe.ui.form.Sidebar = class {
 		const has_connections = !this.sidebar.find(".form-connections").hasClass("hidden");
 		this.$sections.toggleClass("hidden", !any).toggleClass("border-bottom", has_connections);
 		this.$actions.toggleClass("border-bottom", !any && has_connections);
+		$focus_next?.trigger("focus");
 		this.sidebar
 			.find(".form-attachments .form-sidebar-section-count")
 			.text(this.frm.attachments.get_attachments().length || "");

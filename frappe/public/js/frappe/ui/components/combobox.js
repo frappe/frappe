@@ -1284,10 +1284,12 @@ frappe.ui.Combobox = class Combobox {
 		this.reposition(from);
 		this.update_scroll_cue();
 
-		// Enter pressed while loading: pick a row, not a custom row
+		// Enter pressed while loading: pick a row, or a custom row that takes the highlight
 		if (this.pending_activate) {
 			this.pending_activate = false;
-			if (this.highlighted && this.highlighted.option) this.activate(this.highlighted);
+			if (this.highlighted?.option || this.highlighted?.custom?.highlight) {
+				this.activate(this.highlighted);
+			}
 		}
 	}
 
