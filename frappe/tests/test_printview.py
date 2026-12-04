@@ -283,6 +283,24 @@ class PrintViewTest(IntegrationTestCase):
 
 		self.assertIn("width: 148.0mm", out["page_style"])
 
+	def test_preview_sheet_uses_the_print_format_class_margins_in_the_format_html(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			print_format_type="Jinja",
+			pdf_generator="chrome",
+			css="@page { margin: 20mm; }",
+			html="<style>.print-format { margin-left: 0mm; margin-right: 0mm; margin-top: 10mm; }</style>",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			out = get_html_and_style(doc="Note", name=note.name, print_format=print_format.name)
+
+		self.assertIn("padding: 10mm 0 20mm 0;", out["page_style"])
+
 	def test_before_print_runs_in_builder_renderer(self):
 		from frappe.utils.print_format_generator import PrintFormatGenerator
 
@@ -296,11 +314,11 @@ class PrintViewTest(IntegrationTestCase):
 			format_data="{}",
 		).insert()
 
-		self.assertNotEqual(note.get("print_heading"), note.name)
+		self.assertNotEqual(note.get("print_heading"), note.title)
 
 		PrintFormatGenerator(print_format, note)
 
-		self.assertEqual(note.print_heading, note.name)
+		self.assertEqual(note.print_heading, note.title)
 		self.assertTrue(note.flags.in_print)
 
 	def test_unresolvable_format_falls_back_to_the_doctype_default(self):

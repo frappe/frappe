@@ -157,7 +157,7 @@ export class Desk {
 
 	async select_form_tab(label) {
 		await this.page
-			.locator(".form-tabs-list [data-toggle='tab']", { hasText: label })
+			.locator(".form-tabs-list [role='tab']", { hasText: label })
 			.first()
 			.click();
 	}

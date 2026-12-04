@@ -921,10 +921,10 @@ def generate_hash(txt: str | None = None, length: int = 56) -> str:
 
 
 def set_value(doctype, docname, fieldname, value=None):
-	"""Set document value. Calls `frappe.client.set_value`"""
+	"""Set document value. Calls `frappe.client.set_document_value`"""
 	import frappe.client
 
-	return frappe.client.set_value(doctype, docname, fieldname, value)
+	return frappe.client.set_document_value(doctype, docname, fieldname, value)
 
 
 def get_meta_module(doctype):

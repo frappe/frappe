@@ -62,7 +62,7 @@ a site. It cannot convert a component of an exported app, because the JSON
 file is its source. Convert each one in the same change:
 
 1. Create `studio_components/<component_id>.js` beside the JSON, if the
-   component has no script file:
+   component has no script file. Use `.ts` in an app that writes TypeScript:
 
    ```js
    export default {
@@ -104,25 +104,40 @@ COMPONENT_IDS = ["header", "category_grid", "kb_settings"]
 def execute():
 	sync_studio_apps("helpdesk")
 	for component_id in COMPONENT_IDS:
-		if frappe.db.exists("Studio Component", component_id):
-			frappe.delete_doc("Studio Component", component_id, force=True)
+		if not frappe.db.exists("Studio Component", component_id):
+			continue
+		component = frappe.get_doc("Studio Component", component_id)
+		if component.is_standard and not component.get_usages():
+			component.delete(force=True)
 ```
 
-Import the app's files first, as the patch does. Studio imports them again at
-the end of `bench migrate`, but that is after the patches. On a site in
-developer mode, a delete of the global record before the app component exists
-also deletes the app's component files.
+- **Import the app's files first**, as the patch does. Studio imports them
+  again at the end of `bench migrate`, but that is after the patches. Before
+  the import, the app's own pages count as usages of the global component.
+- **Delete only a component that nothing uses.** Another Studio App on the
+  site can use the global component, and a generic id such as `header` makes
+  this likely. Studio refuses to delete a component that is in use, also with
+  `force=True`, and the error stops `bench migrate`. `get_usages()` does not
+  count the pages of an app that has its own component with that id.
+- **Delete only a standard component.** A component from an app's files has
+  `is_standard` set. One without it was made on the site and is not yours to
+  delete.
 
-Do not delete a global component that a database app on a site may use. A
-component that the Frappe app shipped under an id specific to the app is safe
-to delete. For a generic id such as `header`, check the pages on the sites you
-manage first, or keep the global record.
+A global record that the patch keeps does no harm. Your app uses its own
+component first.
+
+On a site in developer mode, a delete of a global component also deletes its
+JSON and script from the folder of each exported app that has the file and no
+component of its own with that id. Run the patch on a development site only
+after the app's components are imported, and check `git status` in the other
+apps on the bench afterwards.
 
 ## Checks
 
 1. Run `bench --site <site> migrate` on a development site.
 2. Confirm that each moved component exists as `<studio_app>/<component_id>`,
-   and that the old `<component_id>` record is gone.
+   and that the old `<component_id>` record is gone, unless another app uses
+   it.
 3. Open each page of the app in the editor and in the published app. Check for
    the missing-component placeholder and for console errors.
 4. Save one page in developer mode. The component files must stay in place,
@@ -152,6 +167,9 @@ separately from this migration:
    such as the signed-in user, import a composable from the app's files in
    the component script. The component can then get that state without a
    page variable or a prop on every page.
+4. **Get the router and the socket in `setup`.** A component's `setup` does
+   not get the page `context`. Use `useRouter()` and `useRoute()` from
+   `vue-router`, and `inject("socket")` from `vue`.
 
 The component can still use values returned by its own `setup()`, slot values
 such as `dataItem`, and the built-in `route`, `router`, `socket`, `toast`, and

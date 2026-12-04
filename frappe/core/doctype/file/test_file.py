@@ -1025,6 +1025,13 @@ class TestFile(IntegrationTestCase):
 			file = frappe.get_doc(doctype="File", file_url="/private/files/CASECHECK.txt", is_private=1)
 			self.assertRaises(frappe.PermissionError, file.insert)
 
+	def test_unique_url(self):
+		file = frappe.get_doc(doctype="File", name="abc123", file_url="/private/files/a#b?.txt", is_private=1)
+		self.assertEqual(file.unique_url, "/private/files/a%23b%3F.txt?fid=abc123")
+
+		file.file_url = "/api/method/app.get_file?key=private/a.txt"
+		self.assertEqual(file.unique_url, file.file_url)
+
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
 

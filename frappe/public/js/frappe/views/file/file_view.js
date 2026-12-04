@@ -290,7 +290,7 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 				const absolute_file_url = base_url + file_url;
 				let file_body_html =
 					d._type == "image"
-						? `<div class="file-image"><img class="w-100" src="${file_url}" alt="${d.file_name}"></div>`
+						? `<div class="file-image"><img class="w-full" src="${file_url}" alt="${d.file_name}"></div>`
 						: frappe.utils.icon(icon_class, {
 								width: "40px",
 								height: "45px",
@@ -310,7 +310,7 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 				return `
 				<a href="${this.get_route_url(d)}"
 					draggable="${draggable}" class="file-wrapper ellipsis" data-name="${name}">
-					<div class="file-header level w-100">
+					<div class="file-header level w-full">
 						<input class="level-item list-row-checkbox hidden-xs" type="checkbox" data-name="${name}">
 						${!d.is_folder ? copy_url_btn : ""}
 					</div>

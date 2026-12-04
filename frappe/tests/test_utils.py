@@ -13,6 +13,7 @@ from mimetypes import guess_type
 from typing import Literal
 from unittest.mock import patch
 
+import responses
 from hypothesis import given
 from hypothesis import strategies as st
 from PIL import Image
@@ -910,6 +911,25 @@ class TestImage(IntegrationTestCase):
 		self.addCleanup(os.remove, public)
 		self.assertTrue(get_image_thumbnail_uri("/files/thumbnail_public.jpg").startswith("data:image/"))
 
+	def test_image_thumbnail_fetch_rechecks_resolved_address(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		frappe.local._print_thumbnail_cache = {}
+		url = "https://images.example.com/photo.jpg"
+		addresses = iter(("93.184.216.34", "127.0.0.1"))
+
+		def getaddrinfo(host, *args, **kwargs):
+			return [(2, 1, 6, "", (next(addresses), 0))]
+
+		with (
+			open(frappe.get_app_path("frappe", "tests", "data", "exif_sample_image.jpg"), "rb") as image,
+			responses.RequestsMock(assert_all_requests_are_fired=False) as mocked,
+			patch("socket.getaddrinfo", side_effect=getaddrinfo),
+		):
+			mocked.add(responses.GET, url, body=image.read())
+			self.assertEqual(get_image_thumbnail_uri(url), url)
+			self.assertFalse(mocked.calls)
+
 	def test_optimize_image(self):
 		image_file_path = frappe.get_app_path("frappe", "tests", "data", "sample_image_for_optimization.jpg")
 		content_type = guess_type(image_file_path)[0]
@@ -1018,6 +1038,32 @@ class TestImage(IntegrationTestCase):
 			optimize_pdf(out.getvalue())
 
 		replace.assert_called_once()
+
+	def test_optimize_pdf_skips_large_content_stream_drawn_on_every_page(self):
+		from pypdf import PdfWriter
+		from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject
+
+		from frappe.utils.pdf import MAX_REPEATED_CONTENT_BYTES, optimize_pdf
+
+		stream = DecodedStreamObject()
+		stream.set_data(b"q Q\n" * (MAX_REPEATED_CONTENT_BYTES // 8))
+
+		for wrap in (
+			lambda writer, ref: ref,
+			lambda writer, ref: ArrayObject([ref]),
+			lambda writer, ref: writer._add_object(ArrayObject([ref])),
+		):
+			writer = PdfWriter()
+			ref = writer._add_object(stream.flate_encode())
+			for _ in range(4):
+				writer.add_blank_page(100, 100)[NameObject("/Contents")] = wrap(writer, ref)
+			out = io.BytesIO()
+			writer.write(out)
+			content = out.getvalue()
+
+			with patch("pypdf.PdfWriter.compress_identical_objects") as compress_identical:
+				self.assertEqual(optimize_pdf(content), content)
+			compress_identical.assert_not_called()
 
 	def test_optimize_pdf_skips_unprocessable_image_but_optimizes_rest(self):
 		from pypdf import PdfReader, PdfWriter

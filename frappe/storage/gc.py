@@ -196,6 +196,9 @@ def delete_blob(blob, cutoff, logger, stats: dict, *, columns: list[dict] | None
 
 def is_still_orphan(blob_name: str, cutoff, *, columns: list[dict] | None = None):
 	"""Lock the blob row; return its current location if still unreferenced and stale, else None."""
+	if frappe.db.db_type == "sqlite":
+		frappe.db.sql("UPDATE `tabFile Blob` SET `modified` = `modified` WHERE `name` = %s", blob_name)
+
 	row = frappe.db.get_value(
 		"File Blob", blob_name, ["modified", "key", "driver", "is_private"], for_update=True, as_dict=True
 	)

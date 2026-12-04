@@ -19,57 +19,16 @@
 				@click="emit('add')"
 			/>
 		</div>
-		<Banner
+		<SignInResult
 			v-if="oauthResult"
+			v-model:result="oauthResult"
 			class="mt-6 shrink-0"
-			:theme="receiveOnly ? 'amber' : oauthResult === 'cancelled' ? 'gray' : 'red'"
-			:title="
-				receiveOnly
-					? oauthMailbox
-						? __('Connected {0} for receiving only', [oauthMailbox])
-						: __('Connected for receiving only')
-					: oauthMailbox
-					? __('Couldn\'t connect {0}', [oauthMailbox])
-					: __('Couldn\'t connect the mailbox')
-			"
-			dismissible
-			@dismiss="dismissResult"
-		>
-			<template #description>
-				<template v-if="receiveOnly">
-					{{
-						defaultOutgoing
-							? __(
-									"Microsoft doesn't let this mailbox send email from other apps. Replies go out from {0}.",
-									[defaultOutgoing]
-							  )
-							: __(
-									"Microsoft doesn't let this mailbox send email from other apps. Replies go out from your default outgoing account."
-							  )
-					}}
-				</template>
-				<template v-else>{{ oauthMessage(oauthResult, oauthProvider) }}</template>
-				<a
-					v-if="helpLink"
-					:href="helpLink"
-					target="_blank"
-					rel="noopener"
-					class="text-ink-gray-8 underline"
-				>
-					{{ __("How to turn it on") }}
-					<span class="lucide-arrow-up-right inline-block size-3" aria-hidden="true" />
-					<span class="sr-only">{{ __("(opens in new tab)") }}</span>
-				</a>
-				<button
-					v-if="adminSteps"
-					type="button"
-					class="text-ink-gray-8 underline"
-					@click="emit('gmail', oauthMailbox ?? '')"
-				>
-					{{ __("Show what your admin needs") }}
-				</button>
-			</template>
-		</Banner>
+			:mailbox="oauthMailbox"
+			:provider="oauthProvider"
+			:controller="controller"
+			@dismiss="newOrRetry()?.focus()"
+			@gmail="(email) => emit('gmail', email)"
+		/>
 		<div
 			v-if="controller.loading && !controller.accounts.length && !controller.error"
 			class="flex flex-1 items-center justify-center"
@@ -293,16 +252,9 @@ import { Avatar, Badge, Button, ScrollArea, Select, Spinner, Switch, toast } fro
 import { computed, h, nextTick, onMounted, reactive, ref, useId } from "vue";
 import { translate as __ } from "../../utils/translate";
 import Banner from "./Banner.vue";
+import SignInResult from "./SignInResult.vue";
 import { confirmDefaultsOff } from "./confirmDiscard";
-import {
-	deskUrl,
-	errorText,
-	oauthHelpLink,
-	oauthMessage,
-	reconnectable,
-	saveErrorText,
-	serviceOf,
-} from "./services";
+import { deskUrl, errorText, reconnectable, saveErrorText, serviceOf } from "./services";
 import type { EmailAccount, EmailAccountsController } from "./types";
 import { useOneClick } from "./useEmailAccounts";
 
@@ -318,19 +270,6 @@ const props = defineProps<{
 const emit = defineEmits<{ add: []; open: [name: string]; gmail: [email: string] }>();
 const oneClick = useOneClick();
 const oauthResult = defineModel<string | null>("oauthResult");
-const helpLink = computed(
-	() => oauthResult.value && oauthHelpLink(oauthResult.value, props.oauthProvider)
-);
-const receiveOnly = computed(() => oauthResult.value === "connected_receive_only");
-const defaultOutgoing = computed(
-	() => props.controller.accounts.find((a) => a.default_outgoing)?.email_id
-);
-const adminSteps = computed(
-	() =>
-		oauthResult.value === "admin_approval" &&
-		props.oauthProvider === "google" &&
-		Boolean(oneClick.data?.GMail)
-);
 const ids = { heading: useId(), incoming: useId(), outgoing: useId(), mailboxes: useId() };
 
 const newButton = ref<{ $el: HTMLElement }>();
@@ -362,11 +301,6 @@ async function retry() {
 	await props.controller.load();
 	await nextTick();
 	if (document.activeElement === document.body) newOrRetry()?.focus();
-}
-
-function dismissResult() {
-	oauthResult.value = null;
-	newOrRetry()?.focus();
 }
 
 function defaultOf(kind: "incoming" | "outgoing") {

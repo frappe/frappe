@@ -3,7 +3,6 @@
 
 import json
 import os
-import re
 import shutil
 import tempfile
 from contextlib import contextmanager
@@ -192,6 +191,23 @@ class TestStudioApp(FrappeTestCase):
 		):
 			self.assertEqual(app.get_boot(), {})
 		log_error.assert_called_once_with(title=f"studio_app_boot failed for {app.name}")
+
+	def test_a_template_extends_the_app_page(self):
+		context = get_renderer_context(make_studio_app(app_title="Listed App", app_name="listed-app"))
+		for parent in ("app_renderer.html", "studio_renderer.html"):
+			with self.subTest(parent=parent):
+				html = frappe.render_template(
+					f'{{% extends "templates/generators/{parent}" %}}'
+					"{% block title %}Acme{% endblock %}"
+					'{% block head %}<meta name="description" content="A partner">{% endblock %}'
+					"{% block app %}<h1>Acme</h1>{% endblock %}",
+					context,
+				)
+				self.assertIn("<title>Acme</title>", html)
+				head = html.split("</head>")[0]
+				self.assertIn('<meta name="description" content="A partner">', head)
+				self.assertIn('<div id="app" class="h-full"><h1>Acme</h1></div>', html)
+				self.assertIn('window.app_name = "listed-app"', html)
 
 	def test_serves_only_apps_with_published_pages(self):
 		served_app = make_studio_app(app_title="Served App", app_name="served-app")
@@ -750,9 +766,8 @@ class TestStudioAppBuilder(FrappeTestCase):
 
 	def test_build_resolves_framework_ui(self):
 		"""A bench never installs ui/node_modules, so @framework/ui's own dependencies
-		(marked, leaflet, …) must resolve from Studio's node_modules in app builds."""
-		framework_ui_package = os.path.join(frappe.get_app_source_path("frappe"), "ui", "package.json")
-
+		(marked, leaflet, …) must resolve from Studio's node_modules in app builds.
+		A dependency that does not resolve fails the build."""
 		app = make_studio_app(app_title="Framework UI App", app_name="framework-ui-app")
 		blocks = json.dumps([{"componentName": "FormLayout", "children": []}])
 		make_studio_page(app.name, page_title="Form Page", blocks=blocks, published=1)
@@ -762,10 +777,7 @@ class TestStudioAppBuilder(FrappeTestCase):
 		self.addCleanup(shutil.rmtree, builder.out_dir)
 		builder.build()
 
-		with open(framework_ui_package) as f:
-			dependencies = json.load(f)["dependencies"]
-		bundled = get_bundled_packages(builder.out_dir)
-		self.assertTrue(bundled & dependencies.keys(), f"no @framework/ui dependency in {bundled}")
+		self.assertIn("FormLayout", builder.components)
 
 
 ROUTER_FILE_SOURCE = """export default {
@@ -898,20 +910,6 @@ def get_built_css(out_dir: str) -> str:
 	]
 	with open(os.path.join(assets_dir, css_files[0])) as f:
 		return f.read()
-
-
-def get_bundled_packages(out_dir: str) -> set[str]:
-	"""Names of node_modules packages listed as sources in the build's sourcemaps."""
-	packages = set()
-	assets_dir = os.path.join(out_dir, "assets")
-	for file_name in os.listdir(assets_dir):
-		if not file_name.endswith(".js.map"):
-			continue
-		with open(os.path.join(assets_dir, file_name)) as f:
-			sources = json.load(f)["sources"]
-		for source in sources:
-			packages.update(re.findall(r"node_modules/((?:@[^/]+/)?[^/]+)/", source))
-	return packages
 
 
 def argument(command: list[str], flag: str) -> str | None:

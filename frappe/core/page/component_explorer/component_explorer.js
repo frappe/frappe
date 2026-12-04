@@ -717,7 +717,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					: "";
 				const $trigger = $(
 					`<a href="#" onclick="return false" class="text-base ${
-						avatar ? "d-inline-flex align-items-center gap-2" : ""
+						avatar ? "inline-flex items-center gap-2" : ""
 					}">${avatar}${frappe.utils.escape_html(opts.__trigger || __("@jane"))}</a>`
 				);
 				frappe.ui.hover_card($trigger, opts);
@@ -734,7 +734,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							content: () => {
 								const wrap = $(`
 									<div>
-										<div class="flex gap-3 align-items-center">
+										<div class="flex gap-3 items-center">
 											${frappe.ui.avatar.html({ label: "Jane Smith", theme: "blue", size: "lg" })}
 											<div>
 												<div class="text-base-medium text-ink-gray-8">Jane Smith</div>
@@ -923,6 +923,101 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							side: "top",
 							align: "end",
 							content: "Hangs off the top edge, right ends lined up.",
+						},
+					],
+				},
+			],
+		},
+		Modal: {
+			helper: "frappe.ui.modal",
+			groups: [
+				{
+					title: __("Basic (your own actions in the footer)"),
+					items: [
+						{
+							button: { label: __("Archive project") },
+							title: __("Archive this project?"),
+							content: __("Its tasks stay readable, but nobody can add to them."),
+							actions: [
+								{ label: __("Cancel"), onclick: (e, modal) => modal.hide() },
+								{
+									label: __("Archive"),
+									variant: "solid",
+									onclick: (e, modal) => {
+										frappe.ui.toast({ message: __("Project archived") });
+										modal.hide();
+									},
+								},
+							],
+						},
+					],
+				},
+				{
+					title: __("Sizes"),
+					items: [
+						{
+							button: { label: __("Small") },
+							size: "small",
+							title: __("Small"),
+							content: __("Narrower than the default."),
+						},
+						{
+							button: { label: __("Default") },
+							title: __("Default"),
+							content: __("The width most dialogs use."),
+						},
+						{
+							button: { label: __("Large") },
+							size: "large",
+							title: __("Large"),
+							content: __("For forms with two columns."),
+						},
+						{
+							button: { label: __("Extra large") },
+							size: "extra-large",
+							title: __("Extra large"),
+							content: __("For forms with three or more columns."),
+						},
+					],
+				},
+				{
+					title: __("Near the top of the screen"),
+					items: [
+						{
+							button: { label: __("Top") },
+							position: "top",
+							title: __("Top"),
+							content: __(
+								"Sits near the top of the screen instead of in the middle."
+							),
+						},
+					],
+				},
+				{
+					title: __("Static (Escape and a click outside bounce it)"),
+					items: [
+						{
+							button: { label: __("Static") },
+							dismissible: "static",
+							show_close_button: false,
+							title: __("Static"),
+							content: __("Only the button closes it."),
+							actions: [{ label: __("Done"), onclick: (e, modal) => modal.hide() }],
+						},
+					],
+				},
+				{
+					title: __("Events (hide and hidden get the reason)"),
+					items: [
+						{
+							button: { label: __("Close me any way") },
+							title: __("Events"),
+							content: __(
+								"Press Escape, click outside, use the close button or Done."
+							),
+							actions: [{ label: __("Done"), onclick: (e, modal) => modal.hide() }],
+							on_hidden: (reason) =>
+								frappe.ui.toast({ message: __("Closed: {0}", [reason]) }),
 						},
 					],
 				},

@@ -597,6 +597,11 @@ frappe.request.report_error = function (xhr, request_opts) {
 			exc = data.exc;
 		}
 		delete data.exc;
+	} else if (Array.isArray(data.errors)) {
+		exc = data.errors
+			.map((error) => error.exception)
+			.filter(Boolean)
+			.join("\n");
 	} else {
 		exc = "";
 	}

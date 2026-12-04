@@ -215,10 +215,18 @@ export default class GroupedRows {
 		};
 	}
 
+	/** The rows of a reportview.get response; the users they mention go to the boot's user info. */
+	rows_of(message) {
+		const data = message || {};
+		Object.assign(frappe.boot.user_info, data.user_info);
+		delete data.user_info;
+		return Array.isArray(data) ? data : frappe.utils.dict(data.keys, data.values);
+	}
+
 	/** A page of groups from a `group_request` response: `{ items, has_more }`. */
 	groups_of(message, depth, page_length) {
 		const { fieldname } = this.levels[depth];
-		const rows = this.list.rows_of(message);
+		const rows = this.rows_of(message);
 		if (fieldname === "_assign")
 			return { items: this.assignee_groups(rows, depth), has_more: false };
 
@@ -497,7 +505,7 @@ export default class GroupedRows {
 		};
 		return Promise.resolve(frappe.call({ method: "frappe.desk.reportview.get", args })).then(
 			(r) => {
-				const rows = this.list.rows_of(r.message);
+				const rows = this.rows_of(r.message);
 				for (const group of groups) {
 					const own = rows.filter((row) => row[fieldname] === group.value);
 					group.totals = this.merge_groups(
@@ -662,9 +670,10 @@ export default class GroupedRows {
 		};
 		return Promise.resolve(frappe.call({ method: "frappe.desk.reportview.get", args })).then(
 			(r) => {
-				const groups = this.list
-					.rows_of(r.message)
-					.map((row) => ({ count: row.count, totals: this.totals_of(row) }));
+				const groups = this.rows_of(r.message).map((row) => ({
+					count: row.count,
+					totals: this.totals_of(row),
+				}));
 				if (split.length) return this.merge_groups(groups);
 				return groups[0] || { count: 0, totals: {} };
 			}
@@ -1491,8 +1500,9 @@ export default class GroupedRows {
 			start,
 			page_length,
 		});
-		return Promise.resolve(frappe.call({ method: list.method, args })).then((r) => {
-			const rows = list.rows_of(r.message);
+		const method = list.method || "frappe.desk.reportview.get";
+		return Promise.resolve(frappe.call({ method, args })).then((r) => {
+			const rows = this.rows_of(r.message);
 			return { items: rows, has_more: rows.length === page_length };
 		});
 	}

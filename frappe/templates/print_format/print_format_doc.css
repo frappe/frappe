@@ -548,6 +548,12 @@ body.print-format-doc .letter-head,
 	max-width: 100%;
 }
 
+.print-format-doc .field .value img,
+.print-format-doc .child-table td img {
+	max-width: 100%;
+	height: auto;
+}
+
 .print-format-doc .field[data-fieldtype="Rating"] .rating-star {
 	width: 1.5em;
 }

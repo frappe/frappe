@@ -331,8 +331,10 @@ frappe.ui.form.Dashboard = class FormDashboard {
 		this.render_report_links();
 
 		// bind links
-		transactions_area_body.find(".badge-link").on("click", function () {
-			me.open_document_list($(this).closest(".document-link"));
+		transactions_area_body.find(".badge-link").on("click auxclick", function (e) {
+			me.open_in_new_tab_if_asked(e, () =>
+				me.open_document_list($(this).closest(".document-link"))
+			);
 		});
 
 		// bind open notifications
@@ -355,10 +357,19 @@ frappe.ui.form.Dashboard = class FormDashboard {
 		if (this.data.reports && this.data.reports.length) {
 			$(frappe.render_template("report_links", this.data)).appendTo(parent);
 			// bind reports
-			parent.find(".report-link").on("click", (e) => {
-				this.open_report($(e.target).parent());
+			parent.find(".report-link").on("click auxclick", (e) => {
+				this.open_in_new_tab_if_asked(e, () => this.open_report($(e.target).parent()));
 			});
 		}
+	}
+
+	open_in_new_tab_if_asked(e, open) {
+		if (e.button > 1) return;
+		const new_tab = e.ctrlKey || e.metaKey || e.button === 1;
+		frappe.open_in_new_tab = new_tab;
+		open();
+		frappe.open_in_new_tab = false;
+		if (new_tab) frappe.route_options = null;
 	}
 
 	open_report($link) {

@@ -119,6 +119,9 @@
 					right: `${store.studioLayout.showRightPanel ? store.studioLayout.rightPanelWidth : 0}px`,
 				}"
 			>
+				<template v-slot:header>
+					<ViteDevServerAlert />
+				</template>
 				<template v-slot:afterCanvas="{ rootBlock }">
 					<OverlayList v-if="rootBlock" :rootBlock="rootBlock" />
 				</template>
@@ -213,17 +216,19 @@ import OverlayList from "@/components/OverlayList.vue"
 import Code from "@/components/Code.vue"
 import PasteConflictDialog from "@/components/PasteConflictDialog.vue"
 import StudioCommandPalette from "@/components/CommandPalette/StudioCommandPalette.vue"
-import PageScriptHost from "@/components/PageScriptHost.vue"
+import PageScriptHost from "@/runtime/components/PageScriptHost.vue"
+import ViteDevServerAlert from "@/components/ViteDevServerAlert.vue"
 
 import useStudioStore from "@/stores/studioStore"
 import useCanvasStore from "@/stores/canvasStore"
 import useComponentEditorStore from "@/stores/componentEditorStore"
 import blockController from "@/utils/blockController"
-import { usePageScope } from "@/stores/codeStore"
+import { usePageScope } from "@/runtime/stores/codeStore"
 import { studioPages } from "@/data/studioPages"
-import type { StudioPage } from "@/types/Studio/StudioPage"
+import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
 import { useStudioEvents } from "@/utils/useStudioEvents"
-import { getBlockCopy, getRootBlock } from "@/utils/serializer"
+import { getBlockCopy } from "@/runtime/utils/serializer"
+import { getRootBlock } from "@/utils/blockTemplate"
 import { useStudioCompletions, useDynamicValueCompletions } from "@/utils/completions/useStudioCompletions"
 import { toast } from "frappe-ui"
 
@@ -302,8 +307,7 @@ watch(
 			!pageCanvas.value?.canvasProps?.settingCanvas &&
 			!store.settingPage &&
 			!store.savingPage &&
-			!store.pageConflict &&
-			!canvasStore.isAIStreaming
+			!store.pageConflict
 		) {
 			store.savingPage = true
 			if (canvasStore.editingMode === "page") {

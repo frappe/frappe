@@ -74,7 +74,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import get_absolute_url, get_datetime, get_timedelta, getdate
 from frappe.utils.defaults import get_not_null_defaults
-from frappe.utils.html_utils import has_html_tags, unescape_html
+from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags, unescape_html
 
 if TYPE_CHECKING:
 	from typing import Self
@@ -1184,6 +1184,8 @@ class Document(_DocumentBase):
 
 		if self._action != "cancel":
 			self._validate()
+		else:
+			self.set_workflow_state_on_cancel()
 
 		if self._action == "update_after_submit":
 			self.validate_update_after_submit()
@@ -1529,6 +1531,16 @@ class Document(_DocumentBase):
 			validate_workflow(self)
 			if self._action != "save":
 				set_workflow_state_on_action(self, workflow, self._action)
+
+	def set_workflow_state_on_cancel(self):
+		from frappe.model.workflow import set_workflow_state_on_action, validate_docstatus_change
+
+		if workflow := self.meta.get_workflow(self):
+			workflow_doc = frappe.get_cached_doc("Workflow", workflow)
+			state_field = workflow_doc.workflow_state_field
+			if self.get(state_field) == self._doc_before_save.get(state_field):
+				validate_docstatus_change(self, workflow_doc)
+			set_workflow_state_on_action(self, workflow, "cancel")
 
 	def validate_set_only_once(self):
 		"""Validate that fields are not changed if not in insert"""
@@ -3104,11 +3116,11 @@ class Document(_DocumentBase):
 		return self.meta.get_table_fields(include_computed=include_computed)
 
 	def _evaluate_virtual_field_options(self, options):
-		from frappe.utils.safe_exec import get_safe_globals
+		from frappe.utils.safe_exec import expression_safe_globals
 
 		return frappe.safe_eval(
 			code=options,
-			eval_globals=get_safe_globals(),
+			eval_globals=expression_safe_globals(),
 			eval_locals={"doc": self},
 		)
 
@@ -3176,6 +3188,15 @@ class Document(_DocumentBase):
 					getattr(df, "unique", False) and cstr(value).strip() == ""
 				):
 					value = None
+
+				elif (
+					convert_dates_to_str
+					and fieldtype in ("Datetime", "Date")
+					and isinstance(value, str)
+					and frappe.db.db_type == "sqlite"
+				):
+					# SQLite keeps the text as given; the other databases cast it to the column's type
+					value = get_datetime(value) if fieldtype == "Datetime" else getdate(value)
 
 			if convert_dates_to_str and isinstance(value, DatetimeTypes):
 				value = str(value)
@@ -3999,8 +4020,11 @@ class Document(_DocumentBase):
 			):
 				continue
 
-			else:
+			elif has_html_tags(value):
 				sanitized_value = sanitize_html(value, linkify=df and df.fieldtype == "Text Editor")
+
+			elif df and df.fieldtype in ("Text Editor", "HTML Editor", "Markdown Editor"):
+				sanitized_value = escape_unfinished_tags(value)
 
 			self.set(fieldname, sanitized_value)
 

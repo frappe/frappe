@@ -2,7 +2,7 @@
 	<Dialog v-model:open="store.showSettingsDialog" size="5xl" bare>
 		<template #default="{ close }">
 			<Dialog.Title class="sr-only">Settings</Dialog.Title>
-			<Dialog.Description class="sr-only">Configure this app, its pages and the AI assistant.</Dialog.Description>
+			<Dialog.Description class="sr-only">Configure this app and its pages.</Dialog.Description>
 			<div class="flex h-[88vh] max-h-[min(800px,calc(100vh-6rem))] overflow-hidden">
 				<div class="flex w-48 shrink-0 flex-col gap-5 bg-surface-gray-1 p-4 px-2">
 					<span class="text-md-semibold px-2 text-ink-gray-9">Settings</span>

@@ -9,6 +9,7 @@ import studioFolderWatcher from "./vite/studioFolderWatcher"
 import studioRootAlias from "./vite/studioRootAlias"
 import frameworkUIAlias from "./vite/frameworkUIAlias"
 import lucideStaticAlias from "./vite/lucideStaticAlias"
+import componentSlots from "./vite/componentSlots"
 import frameworkui from "@framework/ui/vite"
 
 const viteDevServerPort = getViteDevServerPort()
@@ -70,6 +71,7 @@ export default defineConfig(({ command }) => {
 				jinjaBootData: false,
 			}),
 			frameworkui(),
+			componentSlots(),
 			studioRootAlias(),
 			// Root must be the frontend dir
 			sharedDependencyResolver(path.resolve(__dirname)),
@@ -108,7 +110,9 @@ export default defineConfig(({ command }) => {
 			// www/studio.html and the renderer template read the entry assets from here
 			manifest: true,
 			target: "es2015",
-			sourcemap: true,
+			// Sourcemaps add about 500 MB to the build's peak memory.
+			sourcemap: false,
+			reportCompressedSize: false,
 			chunkSizeWarningLimit: 1000,
 		},
 		optimizeDeps: {

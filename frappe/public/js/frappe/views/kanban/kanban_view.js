@@ -331,11 +331,10 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 		call_args.args.filters.push([this.doctype, "name", "in", names]);
 		call_args.args.start = 0;
 
-		frappe.call(call_args).then(({ message }) => {
-			if (!message) return;
-			const data = frappe.utils.dict(message.keys, message.values);
+		frappe.call(call_args).then((r) => {
+			const data = this.get_rows(r);
 
-			if (!(data && data.length)) {
+			if (!data.length) {
 				this.data = this.data.filter((d) => !names.includes(d.name));
 			} else {
 				const index_by_name = new Map(this.data.map((doc, i) => [doc.name, i]));
