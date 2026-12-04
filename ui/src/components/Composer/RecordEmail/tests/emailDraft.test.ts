@@ -127,25 +127,35 @@ describe("a body of its own", () => {
   const signed = asEmailDraft({ content: '<p class="signature">-- Ann</p>' });
 
   it("is not just the signature a fresh open starts with", () => {
-    expect(hasOwnBody(signed, signed)).toBe(false);
+    expect(hasOwnBody(signed, signed.content)).toBe(false);
     expect(isFreshEmailDraft(signed, signed)).toBe(true);
     expect(
-      hasOwnBody({ ...signed, content: "<p>Hi</p><p>-- Ann</p>" }, signed)
+      hasOwnBody(
+        { ...signed, content: "<p>Hi</p><p>-- Ann</p>" },
+        signed.content
+      )
     ).toBe(true);
+  });
+
+  it("leaves out a .signature element without knowing the signature, and the signature's text with it", () => {
+    expect(hasOwnBody(signed)).toBe(false);
+    const plain = asEmailDraft({ content: "<p>-- Ann</p>" });
+    expect(hasOwnBody(plain)).toBe(true);
+    expect(hasOwnBody(plain, "<p>-- Ann</p>")).toBe(false);
   });
 
   it("counts an image or an attachment", () => {
     const fresh = asEmailDraft({});
-    expect(
-      hasOwnBody({ ...fresh, content: '<p><img src="x.png"></p>' }, fresh)
-    ).toBe(true);
+    expect(hasOwnBody({ ...fresh, content: '<p><img src="x.png"></p>' })).toBe(
+      true
+    );
     const file = {
       name: "F-1",
       file_name: "a.pdf",
       file_url: "/f",
       file_type: "PDF",
     };
-    expect(hasOwnBody({ ...fresh, attachments: [file] }, fresh)).toBe(true);
+    expect(hasOwnBody({ ...fresh, attachments: [file] })).toBe(true);
   });
 });
 

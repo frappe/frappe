@@ -45,7 +45,7 @@ import { computed, inject } from "vue";
 import { Avatar, Button } from "frappe-ui";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
-import { draftPreview, emptyEmailDraft, hasOwnBody } from "./emailDraft";
+import { draftPreview, hasOwnBody } from "./emailDraft";
 import { closeEmail, readEmailDraft } from "./emailStore";
 import { EmailComposerHostKey } from "./hostOptions";
 
@@ -57,7 +57,6 @@ const user = computed(() => hooks.user?.() ?? { name: sessionUser() ?? "" });
 // A body that is only the signature is no draft yet.
 const preview = computed(() => {
 	const draft = readEmailDraft(props.doctype, props.name);
-	const fresh = { ...emptyEmailDraft(), content: props.signature };
-	return hasOwnBody(draft, fresh) ? draftPreview(draft.content) : "";
+	return hasOwnBody(draft, props.signature) ? draftPreview(draft.content) : "";
 });
 </script>

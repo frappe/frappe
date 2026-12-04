@@ -1,5 +1,5 @@
 <template>
-	<div class="rounded-5 border border-outline-gray-2 bg-surface-base">
+	<div class="rounded-5 border border-outline-gray-2 bg-surface-base" data-story-list>
 		<div
 			class="grid grid-cols-[1fr_1.4fr_1fr] border-b border-outline-gray-2 px-4 py-2 text-sm text-ink-gray-5"
 		>
@@ -13,7 +13,12 @@
 			class="grid grid-cols-[1fr_1.4fr_1fr] items-center border-b border-outline-gray-1 px-4 py-2.5 last:border-b-0"
 			data-story-row
 		>
-			<span class="truncate text-base text-ink-gray-8">{{ lead.lead_name }}</span>
+			<Button
+				variant="ghost"
+				class="-ml-2 min-w-0 justify-self-start"
+				:label="lead.lead_name"
+				@click="opened = lead"
+			/>
 			<div class="flex min-w-0 items-center gap-2">
 				<FieldActionButtons
 					:field="EMAIL_FIELD"
@@ -32,25 +37,29 @@
 			</div>
 		</div>
 		<p v-if="lastSent" class="px-4 py-2 text-p-sm text-ink-gray-5">{{ lastSent }}</p>
-		<EmailComposerHost
-			:subject="(doctype: string, doc: Record<string, any>) => `${doc.lead_name} × Acme`"
-			:senders="senders"
-			:signature="() => '<p></p><p class=&quot;signature&quot;>-- Ann, Acme sales</p>'"
-			:user="() => ({ name: 'ann@example.com', full_name: 'Ann Lee' })"
-			:openRecord="(doctype: string, name: string) => (lastSent = `Open ${doctype} ${name}`)"
-			:viewSent="(doctype: string, name: string) => (lastSent = `View ${doctype} ${name}`)"
-			:onSent="onSent"
-		/>
 	</div>
+	<RecordPageEmail class="mt-4" :lead="opened" />
+	<EmailComposerHost
+		:subject="(doctype: string, doc: Record<string, any>) => `${doc.lead_name} × Acme`"
+		:senders="senders"
+		:signature="() => '<p></p><p class=&quot;signature&quot;>-- Ann, Acme sales</p>'"
+		:user="() => ({ name: 'ann@example.com', full_name: 'Ann Lee' })"
+		:openRecord="(doctype: string, name: string) => openPage(name)"
+		:viewSent="(doctype: string, name: string) => (lastSent = `View ${doctype} ${name}`)"
+		:onSent="onSent"
+		:unsubscribed="unsubscribed"
+		:createTemplate="(doctype: string) => (lastSent = `Create a template for ${doctype}`)"
+	/>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, provide, ref } from "vue";
-import { getConfig, setConfig } from "frappe-ui";
+import { Button, getConfig, setConfig } from "frappe-ui";
 import { FieldActionButtons, FieldActionsKey, isEmailField } from "../../Fields";
 import type { FieldActions } from "../../Fields";
 import { EmailComposerHost, openEmailAway } from "../index";
 import type { EmailSent } from "../index";
+import RecordPageEmail from "./RecordPageEmail.vue";
 
 const EMAIL_FIELD = { fieldname: "email_id", fieldtype: "Data", options: "Email", label: "Email" };
 const PHONE_FIELD = { fieldname: "mobile_no", fieldtype: "Phone", label: "Mobile" };
@@ -82,6 +91,15 @@ const leads = [
 ];
 
 const lastSent = ref("");
+const opened = ref(leads[0]);
+
+function openPage(name: string) {
+	opened.value = leads.find((lead) => lead.name === name) ?? opened.value;
+}
+
+// Grace opted out of the leads' emails.
+const unsubscribed = (_doctype: string, _name: string, emails: string[]) =>
+	emails.filter((email) => email === "grace@example.com");
 
 // Schedule send reads the site's zone; this fake site runs on the reader's clock.
 if (!getConfig("systemTimezone"))
