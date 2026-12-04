@@ -22,7 +22,7 @@ from frappe.core.doctype.data_import.importer import (
 )
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, unimplemented_for
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import cint, flt, format_duration, get_user_by_email, getdate
 from frappe.utils.number_format import NumberFormat
 
@@ -39,27 +39,14 @@ SAMPLE_IMPORT_FILES = (
 # Importer commits after every row, so the rollback after a test does not remove what an import touched.
 
 
-def _delete_committed(doctype, *names):
-	"""Delete the documents among `names` that are still there after a rollback."""
-	frappe.db.rollback()
-	if names := [name for name in names if name and frappe.db.exists(doctype, name)]:
-		delete_committed_docs(doctype, *names)
-
-
 def _delete_rows(doctype, filters=None):
 	frappe.db.rollback()
 	frappe.db.delete(doctype, filters)
 	frappe.db.commit()  # nosemgrep
 
 
-def _delete_user(user):
-	contacts = frappe.get_all("Contact", {"user": user}, pluck="name")
-	_delete_committed("User", user)
-	_delete_committed("Contact", *contacts)
-
-
 def _delete_sample_import_files():
-	_delete_committed(
+	delete_docs_if_committed(
 		"File", *frappe.get_all("File", {"file_name": ("in", SAMPLE_IMPORT_FILES)}, pluck="name")
 	)
 
@@ -70,11 +57,11 @@ def _set_default(key, value):
 
 
 def _register_data_import_cleanup(test_case, data_import):
-	test_case.addCleanup(_delete_committed, "Data Import", data_import.name)
+	test_case.addCleanup(delete_docs_if_committed, "Data Import", data_import.name)
 
 
 def _register_file_cleanup(test_case, file_doc):
-	test_case.addCleanup(_delete_committed, "File", file_doc.name)
+	test_case.addCleanup(delete_docs_if_committed, "File", file_doc.name)
 
 
 class RecordingImportProvider(ImportProvider):
@@ -696,7 +683,7 @@ class TestImporter(IntegrationTestCase):
 		data_import.start_import()
 		contact = frappe.db.get_value("Contact", {"first_name": "Zed Create Test"}, ["name", "gender"])
 		if contact:
-			self.addCleanup(_delete_committed, "Contact", contact[0])
+			self.addCleanup(delete_docs_if_committed, "Contact", contact[0])
 		self.assertEqual(data_import.reload().status, "Success")
 		self.assertTrue(frappe.db.exists("Gender", gender))
 		self.assertEqual(contact[1], gender)
@@ -719,7 +706,7 @@ class TestImporter(IntegrationTestCase):
 			data_import.start_import()
 		contact = frappe.db.get_value("Contact", {"first_name": "Zed Allowed Test"}, ["name", "gender"])
 		if contact:
-			self.addCleanup(_delete_committed, "Contact", contact[0])
+			self.addCleanup(delete_docs_if_committed, "Contact", contact[0])
 		self.assertEqual(data_import.reload().status, "Success")
 		self.assertEqual(
 			frappe.db.get_value("Gender", gender, "owner"), get_user_by_email("test@example.com")
@@ -750,7 +737,7 @@ class TestImporter(IntegrationTestCase):
 
 	def _contact_import_creating_gender(self, gender, first_name):
 		"""A saved Contact import whose missing Gender is marked to be created when the import runs."""
-		self.addCleanup(_delete_committed, "Gender", gender)
+		self.addCleanup(delete_docs_if_committed, "Gender", gender)
 		import_file = frappe.get_doc(
 			doctype="File",
 			content=f"First Name,Gender\n{first_name},{gender}\n",
@@ -784,7 +771,7 @@ class TestImporter(IntegrationTestCase):
 				"roles": [{"role": "Sales User"}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(_delete_user, user.name)
+		self.addCleanup(delete_docs_if_committed, "User", user.name)
 		return user.name
 
 	def _contact_import_with_late_bad_row(self):
@@ -957,7 +944,7 @@ class TestImporter(IntegrationTestCase):
 		)
 		import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
-		self.addCleanup(_delete_committed, "Currency", "_Test User Language")
+		self.addCleanup(delete_docs_if_committed, "Currency", "_Test User Language")
 
 		with (
 			self.set_user("test@example.com"),
@@ -1020,7 +1007,7 @@ class TestImporter(IntegrationTestCase):
 				}
 			).insert()
 			self.addCleanup(_delete_rows, "Data Import Log", {"data_import": import_doc.name})
-			self.addCleanup(_delete_committed, import_doctype, import_doc.name)
+			self.addCleanup(delete_docs_if_committed, import_doctype, import_doc.name)
 
 			Importer(doctype_name, data_import=import_doc).import_data()
 
@@ -1146,7 +1133,7 @@ class TestImporter(IntegrationTestCase):
 		)
 		import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
-		self.addCleanup(_delete_committed, "Currency", "_Test Number Format")
+		self.addCleanup(delete_docs_if_committed, "Currency", "_Test Number Format")
 
 		data_import = self.get_importer("Currency", import_file)
 		data_import.start_import()

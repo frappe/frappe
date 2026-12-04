@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since, delete_committed_docs
+from frappe.tests.utils import delete_audit_records_since, delete_committed_docs, drop_columns
 from frappe.utils.testutils import add_custom_field
 
 CUSTOM_FIELDS = {"test_ref_doc": ("Link", "DocType"), "test_ref_name": ("Dynamic Link", "test_ref_doc")}
@@ -22,9 +22,7 @@ class TestDynamicLinks(IntegrationTestCase):
 		try:
 			delete_committed_docs("Custom Field", *(f"Event-{fieldname}" for fieldname in CUSTOM_FIELDS))
 			# deleting a custom field keeps its column
-			for fieldname in CUSTOM_FIELDS:
-				frappe.db.sql_ddl(f"ALTER TABLE `tabEvent` DROP COLUMN IF EXISTS `{fieldname}`")
-			frappe.clear_cache(doctype="Event")
+			drop_columns("Event", *CUSTOM_FIELDS)
 			delete_audit_records_since(cls.started)
 			frappe.db.commit()  # nosemgrep
 		finally:
