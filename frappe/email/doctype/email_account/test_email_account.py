@@ -1131,10 +1131,12 @@ def cleanup(sender=None):
 	if sender:
 		filters.update({"sender": sender})
 
-	names = frappe.get_list("Communication", filters=filters, fields=["name"])
-	for name in names:
-		frappe.delete_doc_if_exists("Communication", name.name)
-		frappe.delete_doc_if_exists("Communication Link", {"parent": name.name})
+	names = frappe.get_all("Communication", filters=filters, pluck="name")
+	if not names:
+		return
+	# the rollback after each test restores these rows, so deleting them one by one costs every test
+	frappe.db.delete("Communication Link", {"parent": ("in", names)})
+	frappe.db.delete("Communication", {"name": ("in", names)})
 
 
 class IMAPMailbox:
