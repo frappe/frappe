@@ -98,8 +98,13 @@ frappe.ui.Tags = class {
 			trigger: $trigger,
 			search_placeholder: __("Add a tag"),
 			filterable: false,
-			options: async (txt) =>
-				(await this.get_options(txt)).filter((tag) => !this.has_tag(tag)),
+			options: async (txt) => {
+				const typed = txt.trim().toLowerCase();
+				const tags = (await this.get_options(txt)).filter((tag) => !this.has_tag(tag));
+				return tags.sort(
+					(a, b) => (b.toLowerCase() === typed) - (a.toLowerCase() === typed)
+				);
+			},
 			footer: [
 				{
 					type: "custom",
