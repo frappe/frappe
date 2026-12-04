@@ -2,6 +2,7 @@ import { reactive, readonly, ref, shallowReactive } from "vue";
 import {
   addressList,
   asEmailDraft,
+  draftPreview,
   emailFields,
   hasOwnBody,
   type EmailDraft,
@@ -62,7 +63,7 @@ export function openEmail(
   const fields = emailFields(draft);
   const stored = storedEmailDraft(doctype, name);
   if (stored && Object.keys(fields).length)
-    replaceEmailDraft(doctype, name, { ...stored, ...fields });
+    setEmailDraft(doctype, name, { ...stored, ...fields });
   else if (!stored && Object.keys(fields).length)
     saveEmailDraft(doctype, name, fields);
   const floating = isEmailOpenOn(doctype, name)
@@ -83,6 +84,34 @@ export function openEmailAway(
   show(doctype, name, true);
 }
 
+/** The record's unsent email, or undefined when it holds none. */
+export function getEmailDraft(
+  doctype: string,
+  name: string
+): EmailDraft | undefined {
+  const stored = storedEmailDraft(doctype, name);
+  return stored && asEmailDraft(stored);
+}
+
+/**
+ * Sets the record's unsent email without opening the writer, as an import of an app's older
+ * drafts does; the given fields are the whole draft. An open writer redraws with it.
+ */
+export function setEmailDraft(
+  doctype: string,
+  name: string,
+  draft: Partial<EmailDraft>
+) {
+  saveEmailDraft(doctype, name, emailFields(draft));
+  bump(recordKey(doctype, name));
+}
+
+/** The first line of the record's draft, the signature left out, as a pill shows it; "" for none. */
+export function emailDraftPreview(doctype: string, name: string): string {
+  const stored = storedEmailDraft(doctype, name);
+  return stored ? draftPreview(stored.content ?? "", emailSignature()) : "";
+}
+
 /** Adds the addresses to the To of an unsent draft the record holds; the rest of it stays. */
 export function addRecipients(doctype: string, name: string, to: string[]) {
   const stored = storedEmailDraft(doctype, name);
@@ -90,7 +119,7 @@ export function addRecipients(doctype: string, name: string, to: string[]) {
   const before = stored.to ?? [];
   const next = addressList([...before, ...to]);
   if (next.length > before.length)
-    replaceEmailDraft(doctype, name, { ...stored, to: next });
+    setEmailDraft(doctype, name, { ...stored, to: next });
 }
 
 /** Hides the writer; the record's draft stays. */
@@ -190,16 +219,6 @@ export function saveEmailDraft(
 ) {
   userDrafts().set(recordKey(doctype, name), draft);
   remember(doctype, name, draft);
-}
-
-/** Sets a draft from outside its writer; an open writer redraws with it. */
-export function replaceEmailDraft(
-  doctype: string,
-  name: string,
-  draft: Partial<EmailDraft>
-) {
-  saveEmailDraft(doctype, name, draft);
-  bump(recordKey(doctype, name));
 }
 
 export function clearEmailDraft(doctype: string, name: string) {

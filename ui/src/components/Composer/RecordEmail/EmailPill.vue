@@ -45,8 +45,7 @@ import { computed, inject } from "vue";
 import { Avatar, Button } from "frappe-ui";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
-import { draftPreview } from "./emailDraft";
-import { closeEmail, emailSignature, readEmailDraft } from "./emailStore";
+import { closeEmail, emailDraftPreview } from "./emailStore";
 import { EmailComposerHostKey } from "./hostOptions";
 
 const props = defineProps<{ doctype: string; name: string; title: string }>();
@@ -54,7 +53,5 @@ const emit = defineEmits<{ open: [] }>();
 
 const hooks = inject(EmailComposerHostKey, {});
 const user = computed(() => hooks.user?.() ?? { name: sessionUser() ?? "" });
-const preview = computed(() =>
-	draftPreview(readEmailDraft(props.doctype, props.name).content, emailSignature())
-);
+const preview = computed(() => emailDraftPreview(props.doctype, props.name));
 </script>
