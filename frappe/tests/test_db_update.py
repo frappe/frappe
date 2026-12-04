@@ -282,6 +282,26 @@ class TestDBUpdate(IntegrationTestCase):
 		frappe.db.rollback()
 
 	@run_only_if(db_type_is.MARIADB)
+	def test_type_change_that_would_lose_values_is_refused(self):
+		for old_type, value, new_type in (
+			("Text", "x" * 200, "Data"),
+			("Data", "not json", "JSON"),
+			("Int", 1000, "Check"),
+			("Data", "2026-02-30", "Date"),
+			("Int", 5, "Date"),
+		):
+			with self.subTest(old_type=old_type, new_type=new_type):
+				dt = new_doctype(
+					fields=[{"fieldname": "value", "label": "Value", "fieldtype": old_type}]
+				).insert()
+				frappe.get_doc(doctype=dt.name, value=value).insert()
+
+				dt.fields[0].fieldtype = new_type
+				self.assertRaises(frappe.ValidationError, dt.save)
+				frappe.db.rollback()
+				self.assertEqual(frappe.get_meta(dt.name).get_field("value").fieldtype, old_type)
+
+	@run_only_if(db_type_is.MARIADB)
 	def test_blank_values_are_coerced_so_the_conversion_can_proceed(self):
 		"""An empty string only fails to cast because it is empty; migrate makes it the default"""
 

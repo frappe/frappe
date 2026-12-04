@@ -1,10 +1,25 @@
+import re
+
 import click
+from pypika.functions import Length
+from pypika.terms import CustomFunction
 
 import frappe
 from frappe import _
-from frappe.database.schema import DbColumn, DBTable
-from frappe.query_builder.functions import Count, Trim
+from frappe.database.schema import DbColumn, DBTable, get_definition
+from frappe.query_builder.functions import Abs, Cast, Count, Max, Trim
+from frappe.utils import cstr, escape_html
 from frappe.utils.defaults import get_not_null_defaults
+
+INTEGER_VALUE = r"^[[:space:]]*[-+]?[0-9]+[[:space:]]*$"
+DECIMAL_VALUE = r"^[[:space:]]*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?[[:space:]]*$"
+INTEGER_BITS = {"tinyint": 7, "int": 31, "bigint": 63}
+DECIMAL_TYPE = re.compile(r"^decimal\((\d+),(\d+)\)")
+VARCHAR_TYPE = re.compile(r"^varchar\((\d+)\)")
+CharLength = CustomFunction("CHAR_LENGTH", ["value"])
+RTrim = CustomFunction("RTRIM", ["value"])
+JsonValid = CustomFunction("JSON_VALID", ["value"])
+TEXT_MAX_BYTES = 65535
 
 
 class MariaDBTable(DBTable):
@@ -73,6 +88,10 @@ class MariaDBTable(DBTable):
 	def alter(self):
 		for col in self.columns.values():
 			col.build_for_alter_table(self.current_columns.get(col.fieldname.lower()))
+
+		if not frappe.flags.in_migrate:
+			# ALTER commits the save first, so refuse values it would reject before running it
+			self.validate_type_changes()
 
 		add_column_query = [f"ADD COLUMN `{col.fieldname}` {col.get_definition()}" for col in self.add_column]
 		columns_to_modify = set(self.change_type + self.set_default + self.change_nullability)
@@ -247,6 +266,61 @@ class MariaDBTable(DBTable):
 			.limit(1)
 			.run()
 		)
+
+	def validate_type_changes(self):
+		for col in self.change_type:
+			count, example = self.get_unconvertible_values(col)
+			if not count:
+				continue
+
+			label = self.meta.get_field(col.fieldname).label or col.fieldname
+			frappe.throw(
+				_(
+					"Cannot change {0} to {1}, as {2} record(s) have values that cannot be converted, like {3}"
+				).format(
+					frappe.bold(label),
+					_(col.fieldtype),
+					count,
+					frappe.bold(escape_html(example[:50]) or '""'),
+				),
+				title=_("Incompatible Values"),
+			)
+
+	def get_unconvertible_values(self, col: DbColumn) -> tuple[int, str]:
+		current_type = self.current_columns[col.fieldname.lower()].type
+		from_text = "char" in current_type or "text" in current_type
+		new_type = get_definition(col.fieldtype, col.precision, col.length, options=col.options)
+		table = frappe.qb.DocType(self.doctype)
+		field = table[col.fieldname]
+		if bits := INTEGER_BITS.get(new_type.split("(")[0]):
+			cannot_convert = Cast(field, "DECIMAL(65)")[-(2**bits) : 2**bits - 1].negate()
+			if from_text:
+				cannot_convert |= field.regexp(INTEGER_VALUE).negate()
+		elif decimal := DECIMAL_TYPE.match(new_type):
+			precision, scale = (int(group) for group in decimal.groups())
+			cannot_convert = Abs(Cast(field, "DECIMAL(65,30)")) >= 10 ** (precision - scale)
+			if from_text:
+				cannot_convert |= field.regexp(DECIMAL_VALUE).negate()
+		elif new_type.startswith(("date", "time", "uuid")):
+			cannot_convert = Cast(field, new_type).isnull()
+		elif new_type == "json":
+			cannot_convert = JsonValid(field) == 0
+		elif not from_text:
+			return 0, ""
+		elif varchar := VARCHAR_TYPE.match(new_type):
+			cannot_convert = CharLength(RTrim(field)) > int(varchar.group(1))
+		elif new_type == "text":
+			cannot_convert = Length(field) > TEXT_MAX_BYTES
+		else:
+			return 0, ""
+
+		count, example = (
+			frappe.qb.from_(table)
+			.select(Count("*"), Max(field))
+			.where(field.isnotnull() & cannot_convert)
+			.run()[0]
+		)
+		return count, cstr(example)
 
 	def set_blank_values_to_default(self) -> bool:
 		"""Blank out values that only fail to cast because they are empty, so the conversion

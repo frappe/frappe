@@ -35,7 +35,7 @@ from frappe.model import (
 )
 from frappe.model.docfield import supports_translation
 from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
-from frappe.model.meta import Meta
+from frappe.model.meta import Meta, clear_meta_cache
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
 from frappe.permissions import ALL_USER_ROLE, AUTOMATIC_ROLES, SYSTEM_USER_ROLE
@@ -381,7 +381,7 @@ class DocType(Document):
 		except frappe.DoesNotExistError:
 			old_fields_to_fetch = []
 
-		new_meta = frappe.get_meta(self, cached=False)
+		new_meta = Meta(self)
 
 		self.flags.update_fields_to_fetch_queries = []
 
@@ -571,6 +571,9 @@ class DocType(Document):
 		if self.get("can_change_name_type"):
 			self.setup_autoincrement_and_sequence()
 
+		# self links read this meta during the schema update
+		clear_meta_cache(self.name)
+		frappe.db.after_rollback.add(lambda: clear_meta_cache(self.name))
 		try:
 			frappe.db.updatedb(self.name, Meta(self))
 		except Exception as e:
