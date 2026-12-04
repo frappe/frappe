@@ -103,7 +103,7 @@ $.fn.carousel = function (config) {
 	});
 };
 
-$(document).on("click.bs.carousel", "[data-slide], [data-slide-to]", function (e) {
+$(document).on("click", "[data-slide], [data-slide-to]", function (e) {
 	const target = this.closest(".carousel");
 	if (!target) return;
 	e.preventDefault();
@@ -113,4 +113,4 @@ $(document).on("click.bs.carousel", "[data-slide], [data-slide-to]", function (e
 	);
 });
 
-$(window).on("load.bs.carousel", () => $('[data-ride="carousel"]').carousel());
+$(window).on("load", () => $('[data-ride="carousel"]').carousel());
