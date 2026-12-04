@@ -92,6 +92,8 @@ it("turns a direction on from its row's toggle, holding the whole row until it s
   // the hover covers the whole row, switches and menu included, but not while it saves
   const hovers = () => row().firstElementChild!.classList.contains("hover:bg-surface-gray-1");
   expect(hovers()).toBe(true);
+  // the text and divider sit on the content edges; only the hover goes past them
+  expect(row().firstElementChild!.classList.contains("-mx-2")).toBe(true);
   (row().querySelector('[role="switch"]') as HTMLButtonElement).click();
   await new Promise((resolve) => setTimeout(resolve));
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Sales" }), { enable_incoming: 1 });

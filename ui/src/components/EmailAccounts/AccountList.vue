@@ -92,7 +92,7 @@
 			</div>
 
 			<div
-				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 px-2 pb-2 text-sm text-ink-gray-5"
+				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 pb-2 text-sm text-ink-gray-5"
 				aria-hidden="true"
 			>
 				<span class="min-w-0 flex-1 truncate">{{ __("Mailbox") }}</span>
@@ -101,7 +101,7 @@
 				<span class="w-8 shrink-0" />
 			</div>
 			<!-- only the mailboxes scroll; the defaults stay in view -->
-			<ScrollArea class="-mx-3 min-h-0 flex-1" viewport-class="px-3">
+			<ScrollArea class="-mx-4 min-h-0 flex-1" viewport-class="px-4">
 				<ul ref="rows" :aria-labelledby="ids.heading" class="pb-4">
 					<li
 						v-for="(account, i) in controller.accounts.slice(0, shown)"
@@ -110,9 +110,10 @@
 						:class="{ 'opacity-60': saving.has(account.name) }"
 						:aria-busy="saving.has(account.name)"
 					>
-						<!-- inside the li, so the rounded hover leaves the row border straight -->
+						<!-- inside the li, so the rounded hover leaves the row border straight;
+						it bleeds 8px past the content edges, short of the ScrollArea's scrollbar -->
 						<div
-							class="flex min-w-0 items-center rounded-4 pe-2"
+							class="-mx-2 flex min-w-0 items-center rounded-4 pe-2"
 							:class="{ 'hover:bg-surface-gray-1': !saving.has(account.name) }"
 						>
 							<!-- frappe-ui has no clickable row; ItemListRow is for listboxes -->
