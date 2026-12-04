@@ -60,17 +60,7 @@ from frappe.www.login import sanitize_redirect
 user_module = frappe.core.doctype.user.user
 
 
-PASSWORD_SETTINGS = ("enable_password_policy", "minimum_password_score", "password_reset_limit")
-
-
 class TestUser(IntegrationTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.password_settings = {
-			field: frappe.db.get_single_value("System Settings", field) for field in PASSWORD_SETTINGS
-		}
-
 	def setUp(self):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
@@ -80,7 +70,9 @@ class TestUser(IntegrationTestCase):
 		# some tests commit these settings, so reset them in a transaction of their own
 		frappe.db.rollback()
 		frappe.set_user("Administrator")
-		frappe.db.set_single_value("System Settings", self.password_settings)
+		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
+		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
+		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
 		frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
