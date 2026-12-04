@@ -10,6 +10,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import (
 	delete_audit_records_since,
 	delete_committed_docs,
+	drop_columns,
 	make_test_records_for_doctype,
 )
 
@@ -21,9 +22,7 @@ class TestCustomizeForm(IntegrationTestCase):
 	def tearDownClass(cls):
 		try:
 			# deleting a custom field keeps its column
-			for column in ("custom_test_field", "custom_test_add_custom_field_via_customize_form"):
-				frappe.db.sql_ddl(f"ALTER TABLE `tabEvent` DROP COLUMN IF EXISTS `{column}`")
-			frappe.clear_cache(doctype="Event")
+			drop_columns("Event", "custom_test_field", "custom_test_add_custom_field_via_customize_form")
 		finally:
 			super().tearDownClass()
 

@@ -17,7 +17,7 @@ from frappe.model.workflow import (
 	get_workflow_names,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes, make_test_records
+from frappe.tests.utils import delete_committed_docs, drop_columns, drop_test_doctypes, make_test_records
 from frappe.utils import get_user_by_email, random_string
 
 
@@ -956,7 +956,7 @@ def create_workflow_state_field(doctype):
 
 def drop_workflow_state_field(doctype, since):
 	delete_committed_docs("Custom Field", f"{doctype}-workflow_state")
-	frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN IF EXISTS `workflow_state`")
+	drop_columns(doctype, "workflow_state")
 	frappe.db.delete(
 		"Permission Log", {"for_doctype": "DocType", "for_document": doctype, "creation": (">=", since)}
 	)
