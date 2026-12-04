@@ -14,6 +14,7 @@ frappe.listview_settings["Web Form"] = {
 	new_web_form_dialog() {
 		let route_edited = false;
 		let can_create_doctype = frappe.model.can_create("DocType");
+		let route_from = (title) => (title || "").toLowerCase().replace(/ /g, "-");
 
 		let dialog = new frappe.ui.Dialog({
 			title: __("New Web Form"),
@@ -26,7 +27,7 @@ frappe.listview_settings["Web Form"] = {
 					onchange() {
 						if (route_edited) return;
 						let title = dialog.get_value("title");
-						dialog.set_value("route", frappe.utils.scrub_route(title));
+						dialog.set_value("route", route_from(title));
 					},
 				},
 				{
@@ -36,7 +37,7 @@ frappe.listview_settings["Web Form"] = {
 					onchange() {
 						let title = dialog.get_value("title");
 						let route = dialog.get_value("route") || "";
-						route_edited = route !== frappe.utils.scrub_route(title);
+						route_edited = route !== route_from(title);
 						if (!route) {
 							route_edited = false;
 							if (title) dialog.fields_dict.title.df.onchange();

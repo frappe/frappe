@@ -211,7 +211,8 @@ frappe.ui.form.on("Web Form", {
 
 	title: function (frm) {
 		if (frm.doc.__islocal) {
-			frm.set_value("route", frappe.utils.scrub_route(frm.doc.title));
+			var page_name = frm.doc.title.toLowerCase().replace(/ /g, "-");
+			frm.set_value("route", page_name);
 		}
 	},
 
