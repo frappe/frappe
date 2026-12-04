@@ -26,7 +26,7 @@
 import { provide, reactive, ref } from "vue";
 import { CommitKey, DocKey, UpdateKey } from "../../FormLayout/types";
 import type { FieldNode } from "../../FormLayout/types";
-import { FieldErrorsKey } from "../../Fields/types";
+import { FieldErrorsKey, RecordLinkKey } from "../../Fields/types";
 import SidePanelFieldRow from "../SidePanelFieldRow.vue";
 import SidePanelSection from "../SidePanelSection.vue";
 
@@ -151,4 +151,8 @@ provide(CommitKey, {
 	rowChanged: () => {},
 });
 provide(FieldErrorsKey, errors);
+provide(RecordLinkKey, {
+	href: (doctype: string, name: string) => `/app/${doctype.toLowerCase()}/${name}`,
+	open: (doctype: string, name: string) => (expanded.value = `${doctype} ${name}`),
+});
 </script>
