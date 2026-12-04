@@ -103,9 +103,8 @@ function picker_conditions(df) {
 	if (is_tree(df)) conditions = ["=", "descendants of (inclusive)", "is"];
 	// Tags are held as text, so one tag matches with like
 	else if (df.match === "like") conditions = ["like", "not like", "is"];
-	// Assigned To and Liked By match a whole member; old "like" filters still open here
-	else if (df.match === "member")
-		conditions = ["=", "!=", "in", "not in", "like", "not like", "is"];
+	// Assigned To and Liked By match a whole member; a "like" rule stays in Advanced filters
+	else if (df.match === "member") conditions = ["=", "!=", "in", "not in", "is"];
 	else {
 		const kind = kind_of(df);
 		conditions = Object.keys(WORDS[kind]);

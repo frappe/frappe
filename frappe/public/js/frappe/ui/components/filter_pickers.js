@@ -473,7 +473,7 @@ export function values(ctx) {
 	let picked = [];
 	if (rule?.[0] === "is") picked = [NOT_SET];
 	else if (["in", "not in"].includes(rule?.[0])) picked = list_of(rule[1]);
-	else if (rule) picked = [rule[0].includes("like") ? strip_like(rule[1]) : rule[1]];
+	else if (rule) picked = [like ? strip_like(rule[1]) : rule[1]];
 	// a tick changes a row where it is, as in the MultiCombobox
 	let pinned = picked.slice();
 	let query = "";
