@@ -416,7 +416,6 @@ var verify_token = function (event) {
 var otp_logo;
 
 var request_otp = function (opts) {
-	// same head as the sign in screen: logo, title, one line under it
 	otp_logo = otp_logo || $('.login-content:visible .app-logo').attr('src');
 	opts = Object.assign({
 		title: {{ _("Verification") | tojson }},
@@ -470,8 +469,6 @@ var otp_note = function (text, extra_class) {
 
 var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 	if (qrcode) {
-		// first login: walk the user through linking an authenticator app.
-		// a phone can't scan its own screen and has less room, so it gets a shorter version
 		var on_phone = window.matchMedia('(max-width: 575.98px)').matches;
 		request_otp({
 			title: on_phone ? {{ _("Two-factor setup") | tojson }} : {{ _("Set up two-factor authentication") | tojson }},
@@ -519,10 +516,9 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 					$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk))),
 					$('<button type="button" class="es-button" data-variant="ghost">').text(copy_label).on('click', function () {
 						var $btn = $(this);
-						navigator.clipboard?.writeText(otp_secret).then(function () {
-							$btn.text({{ _("Copied") | tojson }});
-							setTimeout(() => $btn.text(copy_label), 2000);
-						});
+						frappe.utils.copy_to_clipboard(otp_secret);
+						$btn.text({{ _("Copied") | tojson }});
+						setTimeout(() => $btn.text(copy_label), 2000);
 					})
 				)
 			);
@@ -542,7 +538,6 @@ var continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 
 		$('#otp_div').append($('<ol class="otp-steps">').append($open_app, $add_account, $enter_code));
 
-		// nothing to submit until all six digits are in
 		var $submit = $('#verify_token').prop('disabled', true);
 		$('#login_token').attr('placeholder', '000 000').removeAttr('required').on('input', function () {
 			$submit.prop('disabled', this.value.replace(/\D/g, '').length < 6);

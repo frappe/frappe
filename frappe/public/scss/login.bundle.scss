@@ -128,7 +128,6 @@ body {
 				flex-direction: column;
 				gap: 24px;
 				counter-reset: otp-step;
-				// anchors the QR code, so it lines up with the top of the first step
 				position: relative;
 
 				> li {
@@ -137,6 +136,12 @@ body {
 
 					> * + * {
 						margin-top: 12px;
+					}
+
+					@include media-breakpoint-up(lg) {
+						> .otp-setup-side {
+							margin-top: 0;
+						}
 					}
 
 					&::before {
@@ -198,11 +203,8 @@ body {
 				align-items: flex-start;
 				gap: 2px;
 
-				// under the QR code the key stacks: the key, then its copy button
 				.otp-manual-key {
 					flex-direction: column;
-					align-items: flex-start;
-					gap: 2px;
 					margin-top: 6px;
 
 					.otp-setup-key {
@@ -217,10 +219,6 @@ body {
 					position: absolute;
 					top: 0;
 					align-items: center;
-
-					.otp-manual-key {
-						align-items: center;
-					}
 					inset-inline-start: calc(100% + 64px);
 				}
 			}
@@ -284,14 +282,9 @@ body {
 				}
 			}
 
-			// phones have no QR column: the steps take the full width
 			@include media-breakpoint-down(xs) {
 				.otp-setup-side {
 					display: none;
-				}
-
-				.otp-manual[open] .otp-manual-key {
-					margin-top: 0;
 				}
 			}
 
@@ -373,7 +366,6 @@ body {
 	}
 }
 
-// two-factor screens: no single word left alone on the last line
 .page-card-head-text .otp-title {
 	text-wrap: balance;
 }
