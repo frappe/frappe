@@ -14,8 +14,7 @@
   "extraction_run",
   "column_break_extraction",
   "extraction_error",
-  "extracted_values",
-  "skipped_values"
+  "extracted_values"
  ],
  "fields": [
   {
@@ -87,18 +86,11 @@
    "fieldtype": "JSON",
    "label": "Extracted Values",
    "read_only": 1
-  },
-  {
-   "description": "Values the file stated that the document could not hold, and why.",
-   "fieldname": "skipped_values",
-   "fieldtype": "JSON",
-   "label": "Skipped Values",
-   "read_only": 1
   }
  ],
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-04 12:00:00.000000",
+ "modified": "2026-12-04 14:39:20.946538",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Attachment Queue",

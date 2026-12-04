@@ -86,7 +86,6 @@ function fill_from_file(frm) {
 		.get_value(QUEUE_DOCTYPE, review.entry.name, [
 			"extraction_status",
 			"extracted_values",
-			"skipped_values",
 			"extraction_error",
 		])
 		.then(({ message }) => {
@@ -95,8 +94,7 @@ function fill_from_file(frm) {
 			if (message.extraction_status === "Started") return wait_for_file(frm);
 			stop_waiting(review);
 			if (message.extraction_status === "Completed") {
-				apply_values(frm, frappe.utils.parse_json(message.extracted_values) || {});
-				return report_skipped(frm, frappe.utils.parse_json(message.skipped_values) || {});
+				return apply_values(frm, frappe.utils.parse_json(message.extracted_values) || {});
 			}
 
 			// never read, or read and failed: either way, read it now
@@ -234,44 +232,6 @@ function answered(df, doc, value) {
 			return row_df && answered(row_df, row);
 		})
 	);
-}
-
-/**
- * List what the file stated that the document could not hold. Only the reader can act on
- * these — a supplier the file names but the site has no record of is theirs to create —
- * so dropping them silently leaves the form looking half read for no visible reason.
- */
-function report_skipped(frm, skipped) {
-	const review = frm.upload_first_review;
-	const fieldnames = Object.keys(skipped);
-	// its own flag: a read that failed and then succeeded still has these to report
-	if (!fieldnames.length || review.listed) return;
-	review.listed = true;
-
-	const rows = fieldnames
-		.map((fieldname) => {
-			const { label, value, reason } = skipped[fieldname];
-			return `<tr>
-				<td>${frappe.utils.escape_html(label)}</td>
-				<td>${frappe.utils.escape_html(value)}</td>
-				<td class="text-muted">${frappe.utils.escape_html(reason)}</td>
-			</tr>`;
-		})
-		.join("");
-
-	frappe.msgprint({
-		title: __("Left Out of the Form"),
-		message: `<p>${__("The file states these, but {0} cannot hold them as written.", [
-			__(frm.doctype),
-		])}</p>
-			<table class="table table-bordered">
-				<thead><tr>
-					<th>${__("Field")}</th><th>${__("In the file")}</th><th>${__("Why")}</th>
-				</tr></thead>
-				<tbody>${rows}</tbody>
-			</table>`,
-		indicator: "orange",
-	});
 }
 
 function open_pane(frm) {

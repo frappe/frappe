@@ -30,7 +30,6 @@ class AttachmentQueue(Document):
 		extraction_error: DF.SmallText | None
 		extraction_run: DF.Link | None
 		extraction_status: DF.Literal["", "Started", "Completed", "Failed"]
-		skipped_values: DF.JSON | None
 		source_file: DF.Attach
 	# end: auto-generated types
 

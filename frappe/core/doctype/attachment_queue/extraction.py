@@ -17,7 +17,7 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.core.doctype.attachment_queue.attachment_queue import publish_queue_update, queued_file
+from frappe.core.doctype.attachment_queue.attachment_queue import queued_file
 from frappe.flow import Agent, ToolContext, tool
 from frappe.flow.lib.agent import with_app_prefix
 from frappe.model import table_fields
@@ -140,7 +140,6 @@ def read_now(entry: str) -> str:
 			"extraction_status": "Started",
 			"extraction_error": None,
 			"extracted_values": None,
-			"skipped_values": None,
 		},
 		update_modified=False,
 	)
@@ -192,7 +191,7 @@ def field_schema(doctype: str) -> list[dict[str, Any]]:
 	for df in extractable_fields(doctype):
 		entry: dict[str, Any] = {
 			"fieldname": df.fieldname,
-			"label": field_label(df),
+			"label": _(df.label or df.fieldname),
 			"fieldtype": df.fieldtype,
 		}
 		if df.reqd:
@@ -200,7 +199,7 @@ def field_schema(doctype: str) -> list[dict[str, Any]]:
 		if df.description:
 			entry["description"] = _(df.description)
 		if df.fieldtype == "Select":
-			entry["options"] = select_options(df)
+			entry["options"] = df.get_select_options()
 		elif df.fieldtype == "Link":
 			entry["links_to"] = df.options
 		elif df.fieldtype in TABLE_FIELDTYPES:
@@ -217,25 +216,15 @@ def propose_extraction(values: dict[str, Any], *, ctx: ToolContext) -> dict[str,
 	takes a list of rows, each keyed by the fieldnames of its rows.
 
 	Values the target DocType cannot hold — an unknown fieldname, a Select option that does
-	not exist, a Link to a missing record, an unparseable date — are skipped, and reported
-	to the reader rather than discarded. Returns the fieldnames that were kept and, for
-	each one skipped, why the field could not hold it.
+	not exist, a Link to a missing record, an unparseable date — are left out. Returns the
+	fieldnames that were kept.
 	"""
 	doc = frappe.get_doc(QUEUE_DOCTYPE, entry_of_session(ctx.session_id))
 	frappe.has_permission(doc.document_type, "create", throw=True)
 
-	kept, skipped = coerce_values(doc.document_type, values)
-	doc.db_set(
-		{
-			"extracted_values": json.dumps(kept, default=str),
-			"skipped_values": json.dumps(skipped, default=str),
-		},
-		update_modified=False,
-	)
-	return {
-		"kept": sorted(kept),
-		"skipped": {name: entry["reason"] for name, entry in sorted(skipped.items())},
-	}
+	kept = coerce_values(doc.document_type, values)
+	doc.db_set("extracted_values", json.dumps(kept, default=str), update_modified=False)
+	return {"kept": sorted(kept)}
 
 
 def entry_of_session(session: str) -> str:
@@ -252,116 +241,29 @@ def entry_of_session(session: str) -> str:
 	return entry
 
 
-def coerce_values(doctype: str, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict]]:
-	"""Split `values` into the ones `doctype` can hold, coerced to its field types, and the
-	ones it cannot, each with the value the file stated and why the field cannot hold it.
-
-	A field the file left blank is in neither: there is nothing to fill in and nothing to
-	report. The rest are worth reporting, since the reader is the only one who can act on
-	them — usually by creating the record a Link names.
-	"""
+def coerce_values(doctype: str, values: dict[str, Any]) -> dict[str, Any]:
+	"""The `values` `doctype` can hold, coerced to its field types. A blank value, or one the
+	field cannot hold, is left out."""
 	extractable = {df.fieldname: df for df in extractable_fields(doctype)}
 
 	kept: dict[str, Any] = {}
-	skipped: dict[str, dict[str, Any]] = {}
 	for fieldname, value in (values or {}).items():
-		if value is None or (isinstance(value, str) and not value.strip()):
-			continue
-
 		df = extractable.get(fieldname)
-		if df is None:
-			skipped[cstr(fieldname)] = skipped_value(
-				cstr(fieldname), value, _("{0} has no such field").format(_(doctype))
-			)
+		if df is None or value is None or (isinstance(value, str) and not value.strip()):
 			continue
-
-		if df.fieldtype in TABLE_FIELDTYPES:
-			rows, row_skipped = coerce_rows(df, value)
-			skipped.update(row_skipped)
-			if rows:
-				kept[fieldname] = rows
-			continue
-
 		coerced = coerce(df, value)
-		if coerced is None:
-			skipped[df.fieldname] = skipped_value(field_label(df), value, skip_reason(df))
-		else:
+		if coerced is not None:
 			kept[fieldname] = coerced
-
-	links_from_titles(extractable, kept, skipped)
-	return kept, skipped
+	return kept
 
 
-def links_from_titles(fields: dict[str, Any], kept: dict[str, Any], skipped: dict[str, dict]) -> None:
-	"""Fill in a Link the file left blank from the record's title, which the file does state. An
-	invoice names an item but never its ID, and the name lands in the field fetched from the
-	item's title (`item_name`, fetched from `item_code.item_name`). A title no record holds is
-	reported as left out."""
-	for df in fields.values():
-		link_fieldname, _sep, source = (df.fetch_from or "").partition(".")
-		link = fields.get(link_fieldname)
-		title = kept.get(df.fieldname)
-		if not (link and link.fieldtype == "Link" and title) or link_fieldname in kept | skipped:
-			continue
-		if source != frappe.get_meta(link.options).title_field:
-			continue
-
-		if name := link_name(link.options, title):
-			kept[link_fieldname] = name
-		else:
-			skipped[link_fieldname] = skipped_value(field_label(link), title, skip_reason(link))
-
-
-def coerce_rows(df, value: Any) -> tuple[list[dict[str, Any]], dict[str, dict]]:
-	"""The rows of table `df` its child DocType can hold, and what it cannot, each skipped value
-	keyed `<table>.<row>.<field>` and labelled with the row of the file it came from."""
-	label = field_label(df)
+def coerce_rows(df, value: Any) -> list[dict[str, Any]] | None:
+	"""The rows of table `df`, each with the values its child DocType can hold. A row holding
+	none of them is left out, and so is a table with no rows left."""
 	if not isinstance(value, list):
-		return [], {df.fieldname: skipped_value(label, value, _("this field holds a list of rows"))}
-
-	rows: list[dict[str, Any]] = []
-	skipped: dict[str, dict[str, Any]] = {}
-	for idx, row in enumerate(value, 1):
-		row_label = _("{0} row {1}").format(label, idx)
-		if not isinstance(row, dict):
-			skipped[f"{df.fieldname}.{idx}"] = skipped_value(
-				row_label, row, _("a row holds its values by fieldname")
-			)
-			continue
-
-		kept, row_skipped = coerce_values(df.options, row)
-		for fieldname, entry in row_skipped.items():
-			skipped[f"{df.fieldname}.{idx}.{fieldname}"] = {
-				**entry,
-				"label": f"{row_label}: {entry['label']}",
-			}
-		if kept:
-			rows.append(kept)
-	return rows, skipped
-
-
-def field_label(df) -> str:
-	return _(df.label or df.fieldname)
-
-
-def skipped_value(label: str, value: Any, reason: str) -> dict[str, str]:
-	"""A value the file stated that the document cannot hold, as the review lists it."""
-	return {"label": label, "value": cstr(value), "reason": reason}
-
-
-def skip_reason(df) -> str:
-	"""Why `df` cannot hold what the file stated, in the reader's own terms."""
-	if df.fieldtype == "Link":
-		return _("there is no {0} by this name").format(_(df.options))
-	if df.fieldtype == "Select":
-		return _("this field does not offer that option")
-	if df.fieldtype in NUMERIC_FIELDTYPES:
-		return _("this field holds a number")
-	if df.fieldtype in MOMENT_PARSERS:
-		return _("this is not a date the field can read")
-	if df.fieldtype == "Check":
-		return _("this field holds a yes or a no")
-	return _("the field cannot hold this value")
+		return None
+	rows = [coerce_values(df.options, row) for row in value if isinstance(row, dict)]
+	return [row for row in rows if row] or None
 
 
 def coerce(df, value: Any) -> Any:
@@ -370,12 +272,14 @@ def coerce(df, value: Any) -> Any:
 	The model is an untrusted client here: anything it sends that the field would reject is
 	turned away, so the form is never filled with a value that blocks saving it.
 	"""
+	if df.fieldtype in TABLE_FIELDTYPES:
+		return coerce_rows(df, value)
 	if df.fieldtype in NUMERIC_FIELDTYPES:
 		return parse_number(df.fieldtype, value)
 	if df.fieldtype == "Check":
 		return CHECK_WORDS.get(cstr(value).strip().lower())
 	if df.fieldtype == "Select":
-		return cstr(value) if cstr(value) in select_options(df) else None
+		return cstr(value) if cstr(value) in df.get_select_options() else None
 	if df.fieldtype == "Link":
 		return link_name(df.options, cstr(value))
 	if df.fieldtype in MOMENT_PARSERS:
@@ -432,10 +336,6 @@ def parse_moment(fieldtype: str, value: Any) -> str | None:
 	return cstr(parsed) if parsed is not None else None
 
 
-def select_options(df) -> list[str]:
-	return [option for option in (df.options or "").split("\n") if option.strip()]
-
-
 def extraction_complete(run) -> None:
 	"""Flow Run on_complete: the entry is done being read, one way or the other."""
 	if run.reference_doctype != QUEUE_DOCTYPE or not run.reference_name:
@@ -443,8 +343,9 @@ def extraction_complete(run) -> None:
 
 	doc = frappe.get_doc(QUEUE_DOCTYPE, run.reference_name)
 	if run.status == "Completed" and doc.extracted_values:
-		doc.db_set({"extraction_status": "Completed", "extraction_error": None}, update_modified=False)
-		publish_queue_update(doc.document_type)
+		doc.db_set(
+			{"extraction_status": "Completed", "extraction_error": None}, update_modified=False, notify=True
+		)
 	else:
 		fail(doc, run.error or _("Flow did not report any field values for this file."))
 
@@ -453,8 +354,8 @@ def fail(doc, error: str) -> None:
 	doc.db_set(
 		{"extraction_status": "Failed", "extraction_error": readable_error(error)},
 		update_modified=False,
+		notify=True,
 	)
-	publish_queue_update(doc.document_type)
 
 
 def readable_error(error: str | None) -> str:

@@ -17,7 +17,6 @@ from frappe.core.doctype.attachment_queue.extraction import (
 	readable_error,
 )
 from frappe.core.doctype.attachment_queue.test_attachment_queue import minimal_pdf
-from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.model import table_fields
 from frappe.tests import IntegrationTestCase
 from frappe.utils.file_manager import save_file
@@ -93,80 +92,44 @@ class TestCoerceValues(IntegrationTestCase):
 		return coerce_values(TARGET_DOCTYPE, values)
 
 	def test_keeps_a_value_each_field_can_hold(self):
-		kept, skipped = self.coerce({"description": "Invoice 42", "priority": "High", "date": "2026-03-04"})
+		kept = self.coerce({"description": "Invoice 42", "priority": "High", "date": "2026-03-04"})
 
 		self.assertEqual(kept, {"description": "Invoice 42", "priority": "High", "date": "2026-03-04"})
-		self.assertEqual(skipped, {})
 
-	def test_reports_a_fieldname_the_doctype_does_not_have(self):
-		kept, skipped = self.coerce({"no_such_field": "x", "description": "kept"})
+	def test_leaves_out_a_fieldname_the_doctype_does_not_have(self):
+		self.assertEqual(self.coerce({"no_such_field": "x", "description": "kept"}), {"description": "kept"})
 
-		self.assertEqual(kept, {"description": "kept"})
-		self.assertEqual(skipped["no_such_field"]["value"], "x")
-		self.assertIn("no such field", skipped["no_such_field"]["reason"])
+	def test_leaves_out_a_select_option_that_does_not_exist(self):
+		self.assertEqual(self.coerce({"priority": "Extremely Urgent"}), {})
 
-	def test_reports_a_select_option_that_does_not_exist(self):
-		kept, skipped = self.coerce({"priority": "Extremely Urgent"})
-
-		self.assertEqual(kept, {})
-		self.assertEqual(skipped["priority"]["value"], "Extremely Urgent")
-		self.assertIn("option", skipped["priority"]["reason"])
-
-	def test_reports_a_link_to_a_record_that_does_not_exist(self):
-		"""The case the reader can act on: the file names a record the site does not have."""
-		kept, skipped = self.coerce({"allocated_to": "nobody@example.com"})
-
-		self.assertEqual(kept, {})
-		self.assertEqual(skipped["allocated_to"]["value"], "nobody@example.com")
-		self.assertIn("User", skipped["allocated_to"]["reason"])
+	def test_leaves_out_a_link_to_a_record_that_does_not_exist(self):
+		self.assertEqual(self.coerce({"allocated_to": "nobody@example.com"}), {})
 
 	def test_matches_a_link_by_the_title_the_file_states(self):
 		"""A file names a record by what it is called, not by its ID."""
 		title = f"Extraction {uuid4().hex[:8]}"
 		user = make_user(title)
 
-		kept, _skipped = self.coerce({"allocated_to": title})
+		self.assertEqual(self.coerce({"allocated_to": title}), {"allocated_to": user})
 
-		self.assertEqual(kept["allocated_to"], user)
-
-	def test_reports_a_title_more_than_one_record_holds(self):
+	def test_leaves_out_a_title_more_than_one_record_holds(self):
 		title = f"Extraction {uuid4().hex[:8]}"
 		make_user(title)
 		make_user(title)
 
-		kept, skipped = self.coerce({"allocated_to": title})
+		self.assertEqual(self.coerce({"allocated_to": title}), {})
 
-		self.assertEqual(kept, {})
-		self.assertIn("allocated_to", skipped)
-
-	def test_reports_a_date_the_field_cannot_read(self):
-		kept, skipped = self.coerce({"date": "sometime next spring"})
-
-		self.assertEqual(kept, {})
-		self.assertIn("date", skipped["date"]["reason"])
+	def test_leaves_out_a_date_the_field_cannot_read(self):
+		self.assertEqual(self.coerce({"date": "sometime next spring"}), {})
 
 	def test_reads_a_date_the_model_wrote_in_another_format(self):
-		kept, _skipped = self.coerce({"date": "04-03-2026"})
+		self.assertEqual(self.coerce({"date": "04-03-2026"})["date"], "2026-03-04")
 
-		self.assertEqual(kept["date"], "2026-03-04")
+	def test_leaves_out_a_field_the_file_left_blank(self):
+		self.assertEqual(self.coerce({"description": "   ", "priority": None}), {})
 
-	def test_says_nothing_about_a_field_the_file_left_blank(self):
-		# nothing to fill in and nothing for the reader to do about it
-		kept, skipped = self.coerce({"description": "   ", "priority": None})
-
-		self.assertEqual(kept, {})
-		self.assertEqual(skipped, {})
-
-	def test_reports_a_read_only_field_the_model_offered_anyway(self):
-		kept, skipped = self.coerce({"assignment_rule": "anything"})
-
-		self.assertEqual(kept, {})
-		self.assertIn("assignment_rule", skipped)
-
-	def test_carries_a_label_so_the_reader_recognises_the_field(self):
-		_kept, skipped = self.coerce({"allocated_to": "nobody@example.com"})
-
-		self.assertEqual(skipped["allocated_to"]["label"], "Allocated To")
+	def test_leaves_out_a_read_only_field_the_model_offered_anyway(self):
+		self.assertEqual(self.coerce({"assignment_rule": "anything"}), {})
 
 
 class TestChildTables(IntegrationTestCase):
@@ -188,7 +151,7 @@ class TestChildTables(IntegrationTestCase):
 				self.assertNotIn(field["fieldtype"], table_fields)
 
 	def test_keeps_each_row_coerced_to_its_fields(self):
-		kept, skipped = self.coerce(
+		kept = self.coerce(
 			{
 				"email_ids": [
 					{"email_id": "billing@example.com", "is_primary": "Yes"},
@@ -201,10 +164,9 @@ class TestChildTables(IntegrationTestCase):
 			kept["email_ids"],
 			[{"email_id": "billing@example.com", "is_primary": 1}, {"email_id": "sales@example.com"}],
 		)
-		self.assertEqual(skipped, {})
 
-	def test_reports_a_row_value_against_the_row_it_came_from(self):
-		kept, skipped = self.coerce(
+	def test_leaves_out_what_a_row_cannot_hold(self):
+		kept = self.coerce(
 			{
 				"email_ids": [
 					{"email_id": "billing@example.com", "no_such_field": "x"},
@@ -215,72 +177,17 @@ class TestChildTables(IntegrationTestCase):
 
 		# the second row held nothing the child DocType could take, so it is not added
 		self.assertEqual(kept["email_ids"], [{"email_id": "billing@example.com"}])
-		self.assertIn("no such field", skipped["email_ids.1.no_such_field"]["reason"])
-		self.assertEqual(skipped["email_ids.2.is_primary"]["value"], "probably")
-		self.assertEqual(skipped["email_ids.2.is_primary"]["label"], "Email IDs row 2: Is Primary")
 
-	def test_reports_a_table_that_is_not_a_list_of_rows(self):
-		kept, skipped = self.coerce({"email_ids": "billing@example.com", "first_name": "Jane"})
+	def test_leaves_out_a_table_that_is_not_a_list_of_rows(self):
+		kept = self.coerce({"email_ids": "billing@example.com", "first_name": "Jane"})
 
 		self.assertEqual(kept, {"first_name": "Jane"})
-		self.assertIn("list of rows", skipped["email_ids"]["reason"])
 
-	def test_reports_a_row_that_is_not_keyed_by_fieldname(self):
-		kept, skipped = self.coerce({"email_ids": ["billing@example.com"]})
+	def test_leaves_out_a_row_that_is_not_keyed_by_fieldname(self):
+		self.assertEqual(self.coerce({"email_ids": ["billing@example.com"]}), {})
 
-		self.assertEqual(kept, {})
-		self.assertEqual(skipped["email_ids.1"]["value"], "billing@example.com")
-
-	def test_says_nothing_about_a_table_the_file_left_empty(self):
-		self.assertEqual(self.coerce({"email_ids": []}), ({}, {}))
-
-
-class TestLinksFromTitles(IntegrationTestCase):
-	"""A Link the file left blank, filled from the record's title the file states instead, as an
-	invoice row states an item's name but never its ID."""
-
-	def setUp(self):
-		# ToDo has no field fetched from a record's title, as an invoice row's item_name is
-		create_custom_field(
-			TARGET_DOCTYPE,
-			{
-				"fieldname": "allocated_to_name",
-				"label": "Allocated To Name",
-				"fieldtype": "Data",
-				"fetch_from": "allocated_to.full_name",
-				"insert_after": "allocated_to",
-			},
-		)
-		self.addCleanup(self.drop_title_field)
-
-	def drop_title_field(self):
-		frappe.db.rollback()
-		frappe.delete_doc("Custom Field", f"{TARGET_DOCTYPE}-allocated_to_name")
-		frappe.db.commit()  # nosemgrep
-		frappe.clear_cache(doctype=TARGET_DOCTYPE)
-
-	def test_fills_the_link_from_the_title(self):
-		title = f"Extraction {uuid4().hex[:8]}"
-		user = make_user(title)
-
-		kept, skipped = coerce_values(TARGET_DOCTYPE, {"allocated_to_name": title})
-
-		self.assertEqual(kept["allocated_to"], user)
-		self.assertEqual(skipped, {})
-
-	def test_reports_a_title_no_record_holds(self):
-		kept, skipped = coerce_values(TARGET_DOCTYPE, {"allocated_to_name": "Nobody Named This"})
-
-		self.assertNotIn("allocated_to", kept)
-		self.assertEqual(skipped["allocated_to"]["value"], "Nobody Named This")
-		self.assertIn("User", skipped["allocated_to"]["reason"])
-
-	def test_keeps_the_link_the_file_states(self):
-		kept, _skipped = coerce_values(
-			TARGET_DOCTYPE, {"allocated_to": "Administrator", "allocated_to_name": "Somebody Else"}
-		)
-
-		self.assertEqual(kept["allocated_to"], "Administrator")
+	def test_leaves_out_a_table_the_file_left_empty(self):
+		self.assertEqual(self.coerce({"email_ids": []}), {})
 
 
 class TestCoerce(IntegrationTestCase):
