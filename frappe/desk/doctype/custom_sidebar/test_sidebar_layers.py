@@ -48,7 +48,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 	def ship(self, title: str, names: list[str], module: str | None = MODULE, **fields) -> str:
 		"""A sidebar an app ships, as an import writes it."""
@@ -61,7 +61,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 		doc.set("items", [row(name) for name in names])
 		with system_write():
 			doc.save(ignore_permissions=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		return doc.name
 
 	def shown(self, shell: str = MODULE) -> list[str]:

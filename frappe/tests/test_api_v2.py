@@ -359,8 +359,8 @@ class TestApiV2UpdatePermissions(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 403)
 
 
-class TestApiChildRowInsert(FrappeAPITestCase):
-	"""A child row created over REST is saved through its parent."""
+class TestApiChildRows(FrappeAPITestCase):
+	"""A child row created, updated or deleted over REST is saved through its parent."""
 
 	paths = ("/api/resource", "/api/v2/document")
 
@@ -438,6 +438,62 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		frappe.db.rollback()
 		return response
 
+	def update_row(self, via, row, values):
+		"""Update `row` through one of the update routes and return the response."""
+		requests = {
+			"v1": ("put", f"/api/resource/{self.child}/{row}", values),
+			"v2": ("patch", f"/api/v2/document/{self.child}/{row}", values),
+			"set_value": (
+				"post",
+				"/api/method/frappe.client.set_value",
+				{"doctype": self.child, "name": row, "fieldname": values},
+			),
+			"bulk_docs": (
+				"post",
+				f"/api/v2/document/{self.child}/bulk_update",
+				{"docs": [{"name": row, **values}]},
+			),
+			"bulk": (
+				"post",
+				"/api/v2/method/bulk_update",
+				{"docs": [{"doctype": self.child, "name": row, **values}]},
+			),
+			"save": (
+				"post",
+				"/api/method/frappe.client.save",
+				{"doc": {"doctype": self.child, "name": row, **values}},
+			),
+			"client_bulk": (
+				"post",
+				"/api/method/frappe.client.bulk_update",
+				{"docs": [{"doctype": self.child, "docname": row, **values}]},
+			),
+		}
+		method, path, body = requests[via]
+		response = make_request(
+			getattr(get_test_client(use_cookies=False), method),
+			args=(path,),
+			kwargs={"json": body, "headers": {"Authorization": self.authorization}},
+			site=frappe.local.site,
+		)
+		frappe.db.rollback()
+		return response
+
+	@staticmethod
+	def bulk_errors(via, response):
+		"""The errors a bulk route reported for its one document."""
+		if via == "client_bulk":
+			return [failed["exc"] for failed in response.json["message"]["failed_docs"]]
+		return [failed["error"] for failed in response.json["data"]["failed"]]
+
+	def updated(self, via, response):
+		if via in self.bulk_routes:
+			return response.status_code == 200 and not self.bulk_errors(via, response)
+		return response.status_code == 200
+
+	bulk_routes = ("bulk_docs", "bulk", "client_bulk")
+	update_routes = ("v1", "v2", "set_value", "save", *bulk_routes)
+
 	def items(self, parent):
 		return frappe.get_all(self.child, {"parent": parent}, pluck="item", order_by="idx")
 
@@ -458,6 +514,25 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 		for path in self.paths:
 			with self.subTest(path=path):
 				self.assertEqual(self.insert_row(path, self.name, item="x").status_code, 403)
+		response = make_request(
+			get_test_client(use_cookies=False).post,
+			args=("/api/method/frappe.client.save",),
+			kwargs={
+				"json": {
+					"doc": {
+						"doctype": self.child,
+						"parenttype": self.doctype,
+						"parent": self.name,
+						"parentfield": "rows",
+						"item": "x",
+					}
+				},
+				"headers": {"Authorization": self.authorization},
+			},
+			site=frappe.local.site,
+		)
+		frappe.db.rollback()
+		self.assertEqual(response.status_code, 403)
 		self.assertEqual(self.items(self.name), ["first"])
 
 	def test_insert_into_submitted_parent_fails(self):
@@ -562,6 +637,111 @@ class TestApiChildRowInsert(FrappeAPITestCase):
 				frappe.db.rollback()
 				self.assertEqual(response.status_code, 403)
 		self.assertTrue(frappe.db.exists(self.child, row))
+
+	def test_update_saves_parent(self):
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		for via in self.update_routes:
+			with self.subTest(via=via):
+				before = frappe.db.get_value(self.doctype, self.name, "modified")
+				self.assertTrue(self.updated(via, self.update_row(via, row, {"item": via})))
+				self.assertEqual(self.items(self.name), [via])
+				self.assertGreater(frappe.db.get_value(self.doctype, self.name, "modified"), before)
+
+	def test_update_does_not_move_row(self):
+		update_permission_property(self.doctype, "Desk User", 0, "submit", 1)
+		draft = frappe.get_doc(doctype=self.doctype, rows=[{"item": "draft"}]).insert()
+		submitted = frappe.get_doc(doctype=self.doctype, rows=[{"item": "submitted"}]).insert()
+		submitted.submit()
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		frappe.db.commit()  # nosemgrep
+		for via, target in itertools.product(self.update_routes, (draft.name, submitted.name)):
+			with self.subTest(via=via, target=target):
+				response = self.update_row(via, row, {"parent": target, "item": via})
+				self.assertTrue(self.updated(via, response))
+				self.assertEqual(self.items(self.name), [via])
+		self.assertEqual(self.items(draft.name), ["draft"])
+		self.assertEqual(self.items(submitted.name), ["submitted"])
+
+	def test_bulk_action_on_child_rows(self):
+		update_permission_property(self.doctype, "Desk User", 0, "submit", 1)
+		frappe.db.set_value("User", self.user, "bulk_actions", 1)
+		other = frappe.get_doc(doctype=self.doctype, rows=[{"item": "other"}]).insert().name
+		row = frappe.db.get_value(self.child, {"parent": self.name})
+		frappe.db.commit()  # nosemgrep
+
+		def bulk_action(action, data=None):
+			response = make_request(
+				get_test_client(use_cookies=False).post,
+				args=(
+					"/api/method/frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
+				),
+				kwargs={
+					"json": {"doctype": self.child, "docnames": [row], "action": action, "data": data},
+					"headers": {"Authorization": self.authorization},
+				},
+				site=frappe.local.site,
+			)
+			frappe.db.rollback()
+			return response.json["message"]
+
+		self.assertEqual(bulk_action("update", {"parent": other, "item": "bulk"}), [])
+		self.assertEqual(self.items(self.name), ["bulk"])
+		self.assertEqual(self.items(other), ["other"])
+
+		frappe.get_doc(self.doctype, self.name).submit()
+		frappe.db.commit()  # nosemgrep
+		self.assertEqual(bulk_action("cancel"), [row])
+		self.assertEqual(frappe.db.get_value(self.child, row, "docstatus"), 1)
+
+	def test_autoincrement_child_rows(self):
+		child = new_doctype(
+			fields=[{"fieldname": "item", "fieldtype": "Data", "label": "Item"}],
+			istable=1,
+			autoname="autoincrement",
+			permissions=[],
+		).insert()
+		parent = new_doctype(
+			fields=[{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": child.name}],
+			permissions=[{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0}],
+		).insert()
+		self.addCleanup(frappe.delete_doc, "DocType", child.name, force=True)
+		self.addCleanup(frappe.delete_doc, "DocType", parent.name, force=True)
+		doc = frappe.get_doc(doctype=parent.name, rows=[{"item": "first"}, {"item": "second"}]).insert()
+		first, second = (row.name for row in doc.rows)
+		frappe.db.commit()  # nosemgrep
+
+		def request(method, path, body=None):
+			response = make_request(
+				getattr(get_test_client(use_cookies=False), method),
+				args=(f"{path}/{child.name}/{first if method != 'delete' else second}",),
+				kwargs={"json": body, "headers": {"Authorization": self.authorization}},
+				site=frappe.local.site,
+			)
+			frappe.db.rollback()
+			return response.status_code
+
+		self.assertEqual(request("put", "/api/resource", {"item": "v1"}), 200)
+		self.assertEqual(frappe.db.get_value(child.name, first, "item"), "v1")
+		self.assertEqual(request("patch", "/api/v2/document", {"item": "v2"}), 200)
+		self.assertEqual(frappe.db.get_value(child.name, first, "item"), "v2")
+		self.assertEqual(request("delete", "/api/v2/document"), 202)
+		self.assertFalse(frappe.db.exists(child.name, second))
+
+	def test_update_needs_write_on_table_permlevel(self):
+		parent = frappe.get_doc(self.doctype, self.name)
+		parent.append("locked_rows", {"item": "locked"})
+		parent.save()
+		row = parent.locked_rows[0].name
+		frappe.db.commit()  # nosemgrep
+		for via in self.update_routes:
+			with self.subTest(via=via):
+				response = self.update_row(via, row, {"item": "changed"})
+				if via in self.bulk_routes:
+					self.assertEqual(response.status_code, 200)
+					self.assertEqual(len(self.bulk_errors(via, response)), 1)
+				else:
+					self.assertEqual(response.status_code, 403)
+		self.assertEqual(frappe.db.get_value(self.child, row, "item"), "locked")
 
 	def test_insert_needs_write_on_table_permlevel(self):
 		for path in self.paths:

@@ -27,6 +27,8 @@ RULE_FIELDS = (
 	"condition",
 	"revalidate_on_run",
 	"stop_on_error",
+	"owner",
+	"modified_by",
 )
 
 
