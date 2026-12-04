@@ -168,7 +168,7 @@ class TestAccessLog(IntegrationTestCase):
 		make_access_log(doctype=self.test_doctype, document=self.test_document)
 		self._flush_deferred_access_logs()
 
-		name = frappe.get_last_doc("Access Log").name
+		name = frappe.get_last_doc("Access Log", filters={"reference_document": self.test_document}).name
 		self.addCleanup(self._delete_log, name)
 
 		listed = frappe.get_all("Access Log", filters={"name": name}, fields=["name", "export_from"])
