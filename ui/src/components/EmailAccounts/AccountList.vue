@@ -92,7 +92,7 @@
 			</div>
 
 			<div
-				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 ps-2 pb-2 text-sm text-ink-gray-5"
+				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 px-2 pb-2 text-sm text-ink-gray-5"
 				aria-hidden="true"
 			>
 				<span class="min-w-0 flex-1 truncate">{{ __("Mailbox") }}</span>
@@ -112,14 +112,14 @@
 					>
 						<!-- inside the li, so the rounded hover leaves the row border straight -->
 						<div
-							class="flex min-w-0 items-center rounded-6"
+							class="flex min-w-0 items-center rounded-4 pe-2"
 							:class="{ 'hover:bg-surface-gray-1': !saving.has(account.name) }"
 						>
 							<!-- frappe-ui has no clickable row; ItemListRow is for listboxes -->
 							<button
 								type="button"
 								data-open
-								class="flex min-w-36 flex-1 items-center gap-3 rounded-6 px-2 py-1.5 text-start"
+								class="flex min-w-36 flex-1 items-center gap-3 rounded-4 px-2 py-1.5 text-start"
 								:disabled="saving.has(account.name)"
 								@click="emit('open', account.name)"
 							>
