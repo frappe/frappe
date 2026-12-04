@@ -2475,6 +2475,19 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "not a valid Date value"):
 			web_form.save()
 
+	def test_row_default_is_checked_when_the_form_changes_the_type(self):
+		web_form = self.new_web_form(
+			"Test Web Form Row Default", fields=[named_field("Starts", default="TBD")]
+		)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields[0].default = "2026-01-05"
+		doctype.save()
+
+		web_form.reload()
+		web_form.web_form_fields[0].fieldtype = "Date"
+		with self.assertRaisesRegex(frappe.ValidationError, "not a valid Date value"):
+			web_form.save()
+
 	def test_new_row_above_saved_row_does_not_take_its_fieldname(self):
 		web_form = self.new_web_form("Test Web Form Row Above Saved")
 		row = web_form.append("web_form_fields", named_field("First Name"))

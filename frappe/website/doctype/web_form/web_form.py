@@ -394,19 +394,19 @@ class WebForm(WebsiteGenerator):
 			default_changed = not old or (d.default or None) != (old.default or None)
 			if not default_changed and old.fieldtype == d.fieldtype:
 				continue
-			# the sync copies only changed values, so an unchanged row keeps the DocField's default
+			# an unchanged default stays on the DocField, and a restored field takes the row's
 			df = not default_changed and meta and meta.get_field(d.fieldname)
-			default = df.default if df else d.default
 			check = DEFAULT_CHECKS.get(d.fieldtype)
-			if not check or not default or default in frappe.db.DEFAULT_SHORTCUTS:
-				continue
-			if not check(cstr(default).strip()):
-				frappe.throw(
-					_("Default of {0} is not a valid {1} value.").format(
-						frappe.bold(escape_html(d.label)), _(d.fieldtype)
-					),
-					title=_("Invalid Default"),
-				)
+			for default in {d.default, df.default if df else None}:
+				if not check or not default or default in frappe.db.DEFAULT_SHORTCUTS:
+					continue
+				if not check(cstr(default).strip()):
+					frappe.throw(
+						_("Default of {0} is not a valid {1} value.").format(
+							frappe.bold(escape_html(d.label)), _(d.fieldtype)
+						),
+						title=_("Invalid Default"),
+					)
 
 	def as_docfield(self, web_form_field):
 		fieldtype = web_form_field.fieldtype.replace("Page Break", "Tab Break")
