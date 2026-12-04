@@ -160,6 +160,98 @@ class TestDocument(IntegrationTestCase):
 		link.save()
 		self.assertEqual(link.row_value, "new")
 
+	def test_a_child_row_keeps_its_name_only_in_its_own_document(self):
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1, "if_owner": 1}],
+		).insert()
+		other_parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}]
+		).insert()
+		self.addCleanup(parent.delete, force=True)
+		self.addCleanup(other_parent.delete, force=True)
+		user = create_user("test_child_row_owner@example.com", "_Test Role")
+
+		b = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "b"}]}).insert()
+		c = frappe.get_doc({"doctype": other_parent.name, "items": [{"some_fieldname": "c"}]}).insert()
+		with self.set_user(user.name):
+			a = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "a"}]}).insert()
+			own = a.items[0].name
+			a.update(
+				{
+					"items": [
+						{"name": own, "some_fieldname": "a changed"},
+						{"name": b.items[0].name, "some_fieldname": "from a"},
+						{"name": c.items[0].name, "some_fieldname": "from a"},
+						{"name": "no-such-row", "some_fieldname": "new"},
+					]
+				}
+			)
+			a.save()
+
+		for doc in (b, c):
+			self.assertEqual(
+				frappe.db.get_value(child, doc.items[0].name, ["parent", "parenttype", "some_fieldname"]),
+				(doc.name, doc.doctype, doc.items[0].some_fieldname),
+			)
+
+		a.reload()
+		self.assertEqual([d.some_fieldname for d in a.items], ["a changed", "from a", "from a", "new"])
+		self.assertEqual(a.items[0].name, own)
+		self.assertFalse({d.name for d in a.items[1:]} & {b.items[0].name, c.items[0].name, "no-such-row"})
+
+	def test_a_child_row_of_an_autoincrement_child_doctype_keeps_its_name(self):
+		child = new_doctype(istable=1, autoname="autoincrement").insert().name
+		parent = new_doctype(fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}]).insert()
+		self.addCleanup(parent.delete, force=True)
+
+		other = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "other"}]}).insert()
+		doc = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "own"}]}).insert()
+		own = doc.items[0].name
+		doc.update(
+			{
+				"items": [
+					{"name": str(own), "some_fieldname": "own changed"},
+					{"name": str(other.items[0].name), "some_fieldname": "sent"},
+				]
+			}
+		)
+		frappe.flags.in_import = True
+		try:
+			doc.save()
+		finally:
+			frappe.flags.in_import = False
+
+		doc.reload()
+		self.assertEqual([d.some_fieldname for d in doc.items], ["own changed", "sent"])
+		self.assertEqual(doc.items[0].name, own)
+		self.assertNotEqual(doc.items[1].name, other.items[0].name)
+		self.assertEqual(frappe.db.get_value(child, other.items[0].name, "parent"), other.name)
+
+	def test_a_child_row_moved_to_another_table_of_its_document(self):
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[
+				{"fieldtype": "Table", "options": child, "fieldname": "items"},
+				{"fieldtype": "Table", "options": child, "fieldname": "other_items"},
+			]
+		).insert()
+		self.addCleanup(parent.delete, force=True)
+
+		doc = frappe.get_doc(
+			{"doctype": parent.name, "items": [{"some_fieldname": "x"}, {"some_fieldname": "y"}]}
+		).insert()
+		row = doc.items[0]
+		doc.remove(row)
+		doc.append("other_items", row)
+		doc.save()
+
+		doc.reload()
+		self.assertEqual([d.some_fieldname for d in doc.items], ["y"])
+		self.assertEqual([d.some_fieldname for d in doc.other_items], ["x"])
+		self.assertEqual(frappe.db.count(child, {"parent": doc.name}), 2)
+
 	def test_insert_with_child(self):
 		d = frappe.get_doc(
 			{
