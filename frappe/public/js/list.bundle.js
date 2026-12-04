@@ -15,7 +15,6 @@ import "./frappe/list/list_view.js";
 import "./frappe/list/list_factory.js";
 
 import "./frappe/list/list_view_select.js";
-import "./frappe/list/list_sidebar_stat.html";
 import "./frappe/list/list_view_permission_restrictions.html";
 
 import "./frappe/views/gantt/gantt_view.js";

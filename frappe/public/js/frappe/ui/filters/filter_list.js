@@ -639,10 +639,6 @@ frappe.ui.FilterGroup = class {
 			const box_condition = box.df.match_type || box.df.condition || "=";
 			if (box_condition === condition && box.get_value() == box_value) return;
 			box.df.match_type = condition;
-			// text boxes show which of equals and like they match by
-			box.$wrapper
-				.find(".match-type-dropdown-btn")
-				.html(frappe.utils.icon(condition === "=" ? "equal" : "equal-approximately"));
 			box.set_value(box_value);
 			return;
 		}

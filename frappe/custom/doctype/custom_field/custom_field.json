@@ -578,7 +578,7 @@
    "label": "Icon"
   },
   {
-   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\"].includes(doc.fieldtype)",
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Button\", \"Image\", \"Password\", \"Attachment Gallery\"].includes(doc.fieldtype)",
    "description": "Group that shows this field in the Filter panel. Leave empty to use its form section.",
    "fieldname": "filter_group",
    "fieldtype": "Data",
@@ -590,7 +590,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-04 10:40:30.275666",
+ "modified": "2026-12-04 11:46:45.724999",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",
