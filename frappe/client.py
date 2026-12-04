@@ -458,6 +458,11 @@ get_js = frappe.whitelist()(_get_js)
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_time_zone():
 	"""Return the default time zone."""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_time_zone is deprecated with no replacement; desk code can read frappe.boot.time_zone.",
+	)
 	return {"time_zone": frappe.defaults.get_defaults().get("time_zone")}
 
 
