@@ -49,12 +49,22 @@ for (const [label, viewport] of [
 			const added = (await tag_comments()).filter((c) => !before.has(c.name));
 			expect(added).toHaveLength(2);
 
-			// hand the rows to the form's docinfo_update listener as the socket would,
-			// so the check does not hang on the realtime server being reachable
-			await page.evaluate((docs) => {
-				const [listener] = frappe.realtime.socket.listeners("docinfo_update");
-				docs.forEach((doc) => listener({ doc, key: "tag_logs", action: "add" }));
-			}, added);
+			// give realtime 10s to deliver the rows, then hand only the missing ones to the
+			// listener: no hang without realtime, no second copy with it
+			await page.evaluate(
+				async ({ docs, docname }) => {
+					const missing = () => {
+						const logs = frappe.model.docinfo.ToDo?.[docname]?.tag_logs || [];
+						return docs.filter((doc) => !logs.some((log) => log.name === doc.name));
+					};
+					for (let i = 0; i < 50 && missing().length; i++) {
+						await new Promise((resolve) => setTimeout(resolve, 200));
+					}
+					const [listener] = frappe.realtime.socket.listeners("docinfo_update");
+					missing().forEach((doc) => listener({ doc, key: "tag_logs", action: "add" }));
+				},
+				{ docs: added, docname: todo.name }
+			);
 
 			const row = (text) => feed.locator(".timeline-content", { hasText: text });
 			await expect(row(`added tag ${plain}`)).toHaveCount(1, { timeout: 30000 });
