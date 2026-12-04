@@ -5,7 +5,7 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 	constructor({ frm, doctype }) {
 		this.frm = frm;
 		this.dashboard = frm.dashboard;
-		Promise.all([
+		this.ready = Promise.all([
 			this.dashboard.load_counts(),
 			frappe.require("embedded_list.bundle.js"),
 		]).then(() => this.make(doctype));

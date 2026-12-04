@@ -183,6 +183,7 @@ frappe.ui.form.Dashboard = class FormDashboard {
 	refresh() {
 		this.reset();
 		this._counts_promise = null;
+		this.link_counts = null;
 		if (this.frm.doc.__islocal || !frappe.boot.desk_settings.dashboard) {
 			return;
 		}

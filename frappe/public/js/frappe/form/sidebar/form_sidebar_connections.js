@@ -99,8 +99,10 @@ frappe.ui.form.SidebarConnections = class SidebarConnections {
 	}
 
 	open_dialog(doctype) {
-		frappe
+		if (this.opening) return;
+		this.opening = frappe
 			.require("connections_dialog.bundle.js")
-			.then(() => new frappe.ui.form.ConnectionsDialog({ frm: this.frm, doctype }));
+			.then(() => new frappe.ui.form.ConnectionsDialog({ frm: this.frm, doctype }).ready)
+			.finally(() => (this.opening = null));
 	}
 };
