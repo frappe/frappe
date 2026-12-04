@@ -29,7 +29,8 @@ export default class GridRow {
 				if (
 					$(e.target).hasClass("grid-row-check") ||
 					$(e.target).hasClass("row-index") ||
-					$(e.target).parent().hasClass("row-index")
+					$(e.target).parent().hasClass("row-index") ||
+					$(e.target).closest("a[href]").length
 				) {
 					return;
 				}
@@ -270,7 +271,7 @@ export default class GridRow {
 			this.row_index = $(
 				`<div class="row-index col search">
 					<input type="text" class="form-control input-xs text-center" >
-					<span style="width: 33px;" class="d-block"></span>
+					<span style="width: 33px;" class="block"></span>
 				</div>`
 			).appendTo(this.row);
 
@@ -337,7 +338,7 @@ export default class GridRow {
 				if (!this.configure_columns) {
 					const edit_msg = __("Edit", "", "Edit grid row");
 					this.open_form_button = $(`
-						<div class="btn-open-row" data-toggle="tooltip" data-placement="right" title="${edit_msg}">
+						<div class="btn-open-row">
 							<a>${frappe.utils.icon("pencil", "xs")}</a>
 						</div>
 					`).appendTo(this.open_form_button);
@@ -351,7 +352,11 @@ export default class GridRow {
 							}
 						});
 
-					this.open_form_button.tooltip({ delay: { show: 600, hide: 100 } });
+					frappe.ui.tooltip(this.open_form_button, {
+						text: edit_msg,
+						side: "right",
+						delay: 600,
+					});
 				}
 
 				if (this.is_too_small()) {

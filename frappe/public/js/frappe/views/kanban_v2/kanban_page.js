@@ -1375,6 +1375,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			size,
 			title: tag,
 		});
+		frappe.tags.load_colors().then(() => {
+			const style = frappe.tags.color_style(tag);
+			if (style) $badge.removeAttr("data-theme").attr("style", style);
+		});
 		return $badge[0];
 	}
 

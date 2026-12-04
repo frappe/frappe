@@ -204,8 +204,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
 		const row_key = this.get_row_key();
 		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 

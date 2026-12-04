@@ -121,6 +121,7 @@ def select_fields(doc: dict, fields: list) -> dict:
 	return selected
 
 
+@frappe.read_only()
 def document_list(doctype: str) -> list[dict[str, Any]]:
 	"""
 	GET /api/v2/document/<doctype>?fields=[...],filters={...},...
@@ -349,16 +350,20 @@ def paginate(data: list, limit: int) -> list:
 
 
 def count(doctype: str) -> int:
-	from frappe.desk.reportview import get_count
+	from frappe.desk.reportview import count_from_form_dict
 
 	frappe.form_dict.doctype = doctype
 
-	return get_count()
+	return count_from_form_dict()
 
 
 def create_doc(doctype: str):
 	data = frappe.form_dict
 	data.pop("doctype", None)
+
+	if frappe.is_table(doctype):
+		_parent, doc = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 	doc = frappe.new_doc(doctype, **data)
 
@@ -380,15 +385,15 @@ def copy_doc(doctype: str, name: str, ignore_no_copy: bool = True):
 def update_doc(doctype: str, name: str):
 	data = frappe.form_dict
 
+	if frappe.is_table(doctype):
+		_parent, doc = frappe.client.update_child_doc(doctype, name, data)
+		return doc.copy_with_fieldlevel_read_permissions().as_dict()
+
 	doc = frappe.get_doc(doctype, name, for_update=True)
 	doc.check_permission("write")
 	data.pop("flags", None)
 	doc.update(data)
 	doc.save()
-
-	# check for child table doctype
-	if doc.get("parenttype"):
-		frappe.get_doc(doc.parenttype, doc.parent).save()
 
 	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
@@ -498,7 +503,7 @@ def execute_bulk_delete_docs(doctype: str, names: list[str | int]):
 		frappe.db.savepoint(savepoint)
 
 		try:
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append(name)
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
@@ -571,7 +576,7 @@ def execute_bulk_delete(docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			frappe.delete_doc(doctype, name, ignore_missing=False)
+			frappe.client.delete_doc(doctype, name)
 			deleted.append({"doctype": doctype, "name": name})
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
@@ -638,13 +643,16 @@ def execute_bulk_update_docs(doctype: str, docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			doc = frappe.get_doc(doctype, name, for_update=True)
 			item_copy = item.copy()
 			item_copy.pop("name")
 			item_copy.pop("flags", None)
 
-			doc.update(item_copy)
-			doc.save()
+			if frappe.is_table(doctype):
+				_parent, doc = frappe.client.update_child_doc(doctype, name, item_copy)
+			else:
+				doc = frappe.get_doc(doctype, name, for_update=True)
+				doc.update(item_copy)
+				doc.save()
 
 			updated.append(name)
 			frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions().as_dict())
@@ -719,14 +727,17 @@ def execute_bulk_update(docs: list):
 			if isinstance(name, int):
 				name = str(name)
 
-			doc = frappe.get_doc(doctype, name, for_update=True)
 			item_copy = item.copy()
 			item_copy.pop("doctype")
 			item_copy.pop("name")
 			item_copy.pop("flags", None)
 
-			doc.update(item_copy)
-			doc.save()
+			if frappe.is_table(doctype):
+				_parent, doc = frappe.client.update_child_doc(doctype, name, item_copy)
+			else:
+				doc = frappe.get_doc(doctype, name, for_update=True)
+				doc.update(item_copy)
+				doc.save()
 
 			updated.append({"doctype": doctype, "name": name})
 			frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions().as_dict())

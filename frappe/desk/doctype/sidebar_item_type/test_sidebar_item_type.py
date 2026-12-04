@@ -48,7 +48,7 @@ class ItemTypeTestCase(SidebarLayersTestCase):
 		doc.set("items", rows)
 		with system_write():
 			doc.save(ignore_permissions=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		return doc.name
 
 	def make_type(self, name: str, module: str, rule: str = "Always Visible", addable: int = 1) -> None:
@@ -519,7 +519,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		self.store_as_before([MODULE, layer.name], spell=str.lower)
 
 		execute()
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		frappe.set_user(USER)
 		after = resolve_sidebar(MODULE, USER).items
 		self.assertEqual([i["label"] for i in after], expected)
@@ -569,7 +569,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		self.assertTrue(any(spelled in (anchors or "") for anchors in stored), stored)
 
 		execute()
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		frappe.set_user(USER)
 		self.assertEqual([(i["label"], i["child"]) for i in resolve_sidebar(MODULE, USER).items], expected)
 
@@ -650,7 +650,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		frappe.set_user("Administrator")
 		self.store_as_before([MODULE, layer.name])
 		execute()
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 		frappe.set_user(USER)
 		layer = get_customization(MODULE, self.user)

@@ -539,10 +539,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const containerRect = container.getBoundingClientRect();
 		const btnRect = btn[0].getBoundingClientRect();
 		if (btnRect.right > containerRect.right) {
-			this.page
-				.set_primary_action({ label: __("Add"), options }, primary_action, "plus")
-				.attr("title", add_button_label)
-				.tooltip();
+			const $btn = this.page.set_primary_action(
+				{ label: __("Add"), options },
+				primary_action,
+				"plus"
+			);
+			const tooltip = $btn.data("es-tooltip");
+			if (tooltip) tooltip.set_text(add_button_label);
+			else frappe.ui.tooltip($btn, { text: add_button_label, delay: 0 });
 		}
 	}
 
@@ -1241,6 +1245,19 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// after every render, not only a scroll load: a first page or a filtered page that
 		// fits on screen leaves the list end in view, and nothing else would report it
 		if (this.load_on_scroll) this.observe_list_end();
+		this.paint_tag_colors();
+	}
+
+	// The rows do not wait for the colours: pills show the hashed colour, then the stored one.
+	paint_tag_colors() {
+		const $pills = this.$result.find(".tag-pill");
+		if (!$pills.length) return;
+		frappe.tags.load_colors().then(() => {
+			$pills.each((_, pill) => {
+				const style = frappe.tags.color_style(pill.title);
+				if (style) pill.setAttribute("style", style);
+			});
+		});
 	}
 
 	render() {
@@ -1471,18 +1488,18 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				this.count_upper_bound &&
 				(this.total_count == this.count_upper_bound || this.total_count == null)
 			) {
-				$count.attr(
-					"title",
-					__(
+				$count.data("es-tooltip")?.destroy();
+				frappe.ui.tooltip($count, {
+					text: __(
 						"The count shown is an estimated count. Click here to see the accurate count."
-					)
-				);
-				$count.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" });
+					),
+					delay: 600,
+				});
 				$count.css("cursor", "pointer");
 				$count.on("click", () => {
 					me.count_upper_bound = 0;
 					$count.off("click");
-					$count.tooltip("disable");
+					$count.data("es-tooltip").destroy();
 					me.freeze();
 					me.render_count();
 					$count.css("cursor", "");
@@ -1731,12 +1748,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		const format = () => {
 			if (df.fieldtype === "Percent") {
-				return `<div class="progress" style="margin: 0px;">
-						<div class="progress-bar progress-bar-success" role="progressbar"
-							aria-valuenow="${value}"
-							aria-valuemin="0" aria-valuemax="100" style="width: ${Math.round(value)}%;">
-						</div>
-					</div>`;
+				return frappe.ui.progress.html({ value: flt(value), size: "md" });
 			} else if (df.fieldtype === "Data") {
 				return frappe.format(frappe.utils.escape_html(value), df, null, doc);
 			} else {
@@ -1935,7 +1947,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (tag) {
 				if (colored) {
 					color = frappe.get_palette(tag);
-					style = `background-color: var(${color[0]}); color: var(${color[1]})`;
+					style =
+						frappe.tags.color_style(tag) ||
+						`background-color: var(${color[0]}); color: var(${color[1]})`;
 				}
 
 				return `<div class="tag-pill ellipsis" title="${frappe.utils.escape_html(
@@ -1971,7 +1985,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					attrs: { "data-filter": `_assign,=,${user}` },
 				};
 			});
-			assigned_to = `<div class="list-assignments d-flex align-items-center">
+			assigned_to = `<div class="list-assignments flex items-center">
 					${frappe.ui.avatar_group.html({
 						avatars,
 						max: this.max_number_of_avatars - 1,
@@ -1982,7 +1996,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		let comment_count = null;
 		if (this.list_view_settings && !this.list_view_settings.disable_comment_count) {
-			comment_count = `<span class="comment-count d-flex align-items-center">
+			comment_count = `<span class="comment-count">
 				${frappe.utils.icon("message-circle")}
 				<span class="count">${doc._comment_count > 99 ? "99+" : doc._comment_count || 0}</span>
 			</span>`;
@@ -1990,7 +2004,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		html += `
 			<div class="level-item list-row-activity hidden-xs">
-				<div class="list-assignments-container hidden-md hidden-xs d-flex">
+				<div class="list-assignments-container hidden-md hidden-xs flex">
 					${assigned_to}
 				</div>
 				<span class="modified">${modified}</span>
@@ -2033,26 +2047,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		let dropdown_container = "";
 
 		if (this.settings.dropdown_button) {
-			let button_actions = "";
-			this.settings.dropdown_button.buttons.forEach((button, index) => {
-				if (!button.show || button.show(doc)) {
-					let description = button.get_description ? button.get_description(doc) : "";
-					button_actions += `
-						<a class="dropdown-item" href="#" onclick="return false;" data-idx="${doc._idx}" button-idx="${index}" title="${description}">
-							${button.get_label}
-						</a>
-					`;
-				}
-			});
-
 			let dropdown_buttons = "";
-			if (button_actions) {
+			if (this.get_dropdown_buttons(doc).length) {
 				dropdown_buttons = `
-					<button type="button" class="btn btn-xs btn-default ellipsis" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+					<button type="button" class="btn btn-xs btn-default ellipsis" data-idx="${doc._idx}">
 						${this.settings.dropdown_button.get_label}
 						${frappe.utils.icon("chevrons-up-down", "xs")}
 					</button>
-					<div role="menu" class="dropdown-menu">${button_actions}</div>
 				`;
 			}
 
@@ -2063,6 +2064,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			`;
 		}
 		return dropdown_container;
+	}
+
+	get_dropdown_buttons(doc) {
+		return this.settings.dropdown_button.buttons.filter(
+			(button) => !button.show || button.show(doc)
+		);
 	}
 
 	apply_styles_basedon_dropdown() {
@@ -2400,7 +2407,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				return;
 			}
 
-			if ($target.is("[data-toggle='dropdown']")) return true;
+			if ($target.closest(".inner-group-button > button").length) return true;
 
 			// don't open form when checkbox, like, filterable are clicked
 			if (
@@ -2531,18 +2538,21 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			return false;
 		});
 
-		this.$result.on("click", ".inner-group-button .dropdown-item", (e) => {
-			const $button = $(e.currentTarget);
-			const doc = this.data[$button.attr("data-idx")];
-			const btn_idx = parseInt($button.attr("button-idx"), 10);
-			const button = this.settings.dropdown_button.buttons[btn_idx];
-
-			if (button && button.action) {
-				button.action(doc);
-			}
-
-			e.stopPropagation();
-			return false;
+		this.$result.on("click", ".inner-group-button > button", (e) => {
+			const $group = $(e.currentTarget).parent();
+			if ($group.data("es_dropdown")) return;
+			const doc = this.data[$(e.currentTarget).attr("data-idx")];
+			const dropdown = new frappe.ui.Dropdown({
+				trigger: e.currentTarget,
+				options: () =>
+					this.get_dropdown_buttons(doc).map((button) => ({
+						label: button.get_label,
+						description: button.get_description?.(doc),
+						onclick: () => button.action?.(doc),
+					})),
+			});
+			$group.data("es_dropdown", dropdown);
+			dropdown.open();
 		});
 	}
 
@@ -2725,11 +2735,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		call_args.args.filters.push([this.doctype, "name", "in", names]);
 		call_args.args.start = 0;
 
-		frappe.call(call_args).then(({ message }) => {
-			if (!message) return;
-			const data = frappe.utils.dict(message.keys, message.values);
+		frappe.call(call_args).then((r) => {
+			const data = this.get_rows(r);
 
-			if (!(data && data.length)) {
+			if (!data.length) {
 				// this doc was changed and should not be visible
 				// in the listview according to filters applied
 				// let's remove it manually
@@ -3236,6 +3245,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.disable_list_update = true;
 					bulk_operations.add_tags(this.get_checked_items(true), () => {
 						this.disable_list_update = false;
+						frappe.tags.reset_colors();
 						this.refresh();
 					});
 				},

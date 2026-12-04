@@ -40,6 +40,7 @@ frappe.listview_settings["Print Format"] = {
 				fieldtype: "Link",
 				options: "DocType",
 				default: active.doc_type || "",
+				get_query: () => ({ filters: { istable: 0 } }),
 				depends_on: 'eval:doc.print_format_for !== "Report"',
 				mandatory_depends_on: 'eval:doc.print_format_for !== "Report"',
 			},

@@ -168,6 +168,7 @@ export function mapField(
     reqd: !!field.reqd,
     default: field.default,
     precision: coercePrecision(field.precision),
+    linkMark: field.link_mark,
     description: field.description,
     hidden: !!field.hidden,
     permlevel: field.permlevel,
@@ -186,6 +187,10 @@ export function mapField(
     // Child-table columns. Nested grids aren't supported (no deeper childMetas).
     ...(holdsChildRows(field.fieldtype)
       ? { childFields: resolveChildFields(field, childMetas, decorate) }
+      : {}),
+    ...(field.columns ? { gridColumns: field.columns } : {}),
+    ...(field.fieldtype === "Duration"
+      ? { hideDays: !!field.hide_days, hideSeconds: !!field.hide_seconds }
       : {}),
     // The row-edit dialog renders the full child form; `Table MultiSelect` has
     // no row dialog, so only `Table` carries a `childLayout`.

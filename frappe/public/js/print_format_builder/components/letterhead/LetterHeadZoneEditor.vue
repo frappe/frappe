@@ -39,9 +39,12 @@ let zone_content = computed(() => letterhead.value?.[F.value.content] ?? "");
 let is_selected = computed(() =>
 	props.zone === "header" ? store.selected_letterhead.value : store.selected_lh_footer.value
 );
-let empty_label = computed(() =>
-	letterhead.value ? __("{0} is empty — click to add", [letterhead.value.name]) : ""
-);
+let empty_label = computed(() => {
+	if (!letterhead.value) return "";
+	return props.zone === "header"
+		? __("No header in {0}, click to add one", [letterhead.value.name])
+		: __("No footer in {0}, click to add one", [letterhead.value.name]);
+});
 
 function select_zone() {
 	store.select_letterhead({ footer: props.zone !== "header" });

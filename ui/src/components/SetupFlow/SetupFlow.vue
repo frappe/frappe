@@ -1,7 +1,8 @@
 <template>
 	<div class="grid min-h-screen bg-surface-base" :class="$slots.preview ? 'lg:grid-cols-2' : ''">
 		<!-- From lg up the column is the screen's height and only the step scrolls, so a step
-		that grows (a question opening under a list) never moves the header or the footer. -->
+		that grows (a question opening under a list) never moves the header. The footer scrolls
+		with the step, below it. -->
 		<section class="flex min-h-screen flex-col px-4 py-5 sm:px-8 lg:h-screen">
 			<header class="flex h-8 items-center justify-between gap-4">
 				<slot name="brand" />
@@ -32,7 +33,7 @@
 				data-slot="setup-flow-scroll"
 				class="flex flex-1 flex-col lg:min-h-0 lg:overflow-y-auto"
 			>
-				<main class="mx-auto flex w-full max-w-md flex-1 flex-col pb-10 pt-[12vh]">
+				<main class="mx-auto flex w-full max-w-md flex-1 flex-col pb-8 pt-[8vh]">
 					<div class="flex h-7 items-center justify-between">
 						<span class="text-sm text-ink-gray-6">{{ stepOf }}</span>
 						<Button
@@ -52,7 +53,7 @@
 						size="sm"
 						:aria-label="stepOf"
 					/>
-					<div class="mt-8">
+					<div class="mt-6">
 						<slot
 							name="step"
 							:step="steps[current]"
@@ -65,8 +66,8 @@
 						/>
 					</div>
 				</main>
+				<slot name="footer" :step="steps[current]" :index="current" />
 			</div>
-			<slot name="footer" />
 		</section>
 		<aside
 			v-if="$slots.preview"

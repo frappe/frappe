@@ -1,4 +1,4 @@
-import type { InjectionKey, Ref } from "vue";
+import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
 // Type-only (erased at build) — `FieldMeta`'s Table fields carry FormLayout's
 // richer node/schema, while `FieldNode extends FieldMeta`. The cycle is purely
 // at the type level, so it disappears in the compiled output.
@@ -9,12 +9,27 @@ import type { FieldNode, FormLayoutSchema } from "../FormLayout/types";
  * both `FormLayout` (form fields) and the ListView `Filter` / `Quick Filter`
  * controls. `FieldNode` (FormLayout's layout node) extends this with a `ui` overlay.
  */
+/** One choice of a `Select` or `Autocomplete`: the stored value and what the reader sees. */
+export interface OptionChoice {
+  value: string;
+  label: string;
+}
+
+export interface LinkMarkSource {
+  kind: "color" | "image";
+  field: string;
+}
+
 export interface FieldMeta {
   fieldname: string;
   fieldtype: string;
   label?: string;
   /** Target doctype for `Link` fields, or child doctype for `Table` (Frappe `options`). */
   options?: string;
+  /** What a `Link` value's mark is read from on its target: a `color` field or an `image_field`. */
+  linkMark?: LinkMarkSource;
+  /** A `Select` or `Autocomplete`'s choices with labels, when a script set them; `options` then holds their values. */
+  choices?: OptionChoice[];
   /** Link search filters. */
   filters?: Record<string, unknown>;
   /**
@@ -36,8 +51,16 @@ export interface FieldMeta {
   default?: string;
   /** Decimal places for numeric fields (Float/Currency/Percent); from meta. */
   precision?: number;
+  /** The height a tall control grows to before it scrolls; a CSS length, or pixels when bare. */
+  maxHeight?: string;
+  /** A `Duration` that folds days into hours. */
+  hideDays?: boolean;
+  /** A `Duration` that rounds to the minute. */
+  hideSeconds?: boolean;
   /** Initial grid-column width in px for a child-table column; omit for flexible. */
   width?: number;
+  /** The DocField's `columns`: its width as a grid column, 1–10 on desk v1's map; omit for Auto. */
+  gridColumns?: number;
   description?: string;
   placeholder?: string;
   /** Static visibility; `resolveLayout` may flip this from `dependsOn`. */
@@ -81,6 +104,14 @@ export interface FieldComponentProps {
   row?: Record<string, any>;
   /** Drawn under the input. Only the host sets it; a control never does. */
   error?: FieldError;
+  /** Drawn in a panel row: ghost, no label, description or error text; the row draws them. */
+  panel?: boolean;
+  /** The id of the row's error message, so a panel control can point at it with `aria-describedby`. */
+  errorId?: string;
+  /** A picker in a panel row opens its popover when it mounts: the row was opened by a pointer. */
+  openPicker?: boolean;
+  /** The record the control sits on, for the actions an app placed on a Phone or Email field. */
+  record?: FieldRecord;
 }
 
 export type FieldError = string | string[];
@@ -112,9 +143,95 @@ export const ParentDocKey: InjectionKey<Ref<Record<string, any>> | null> =
 export const LinkTitlesKey: InjectionKey<Ref<Record<string, string>>> =
   Symbol("FormLayoutLinkTitles");
 
+/** The mark values a `Link` value shows before it, keyed `Doctype::name`: a colour or an image address. */
+export const LinkMarksKey: InjectionKey<Ref<Record<string, string>>> = Symbol("FormLayoutLinkMarks");
+
+/** The host's Create, which a Link, Dynamic Link or Table MultiSelect field offers; absent or null, it offers none. */
+export interface CreateRecord {
+  /** Resolves with the saved record, or `null` when nothing was saved here. */
+  open: (
+    doctype: string,
+    options: { values: Record<string, unknown> }
+  ) => Promise<Record<string, any> | null>;
+  /** Whether the person may create the doctype's records; false while its meta loads. */
+  useRight: (doctype: MaybeRefOrGetter<string>) => ComputedRef<boolean>;
+}
+
+export const CreateRecordKey: InjectionKey<CreateRecord | null> = Symbol("CreateRecord");
+
+/** The host's record pages, which a Link or Dynamic Link field opens; absent or null, it opens none. */
+export interface RecordLink {
+  /** The record's address, or `null` when its doctype has none. */
+  href: (doctype: string, name: string) => string | null;
+  open: (doctype: string, name: string) => void;
+}
+
+export const RecordLinkKey: InjectionKey<RecordLink | null> = Symbol("RecordLink");
+
+/** A button a host places on a field's value, such as Email on an address or Call on a number. */
+export interface FieldAction {
+  label: string;
+  /** A `lucide-*` icon class; defaults to `lucide-zap`. */
+  icon?: string;
+  /**
+   * Why the action cannot run now (no permission, email or calling not set up).
+   * Set, the button still shows, disabled, with this as its tooltip.
+   */
+  unavailable?: string;
+  run: () => void;
+}
+
+/**
+ * The record a field sits on, and where the value is drawn. `surface` lets one host act by
+ * place: Email on a record's page can open the page's own composer, Email in a list row
+ * the floating writer (`openEmailAway`).
+ */
+export interface FieldRecord {
+  doctype: string;
+  name: string;
+  surface: "record" | "list";
+}
+
+/**
+ * The host's field actions; with no provider, `FieldActionButtons` draws none. An action that
+ * applies to the field is returned even when it cannot run, with `unavailable` set.
+ */
+export interface FieldActions {
+  /** The actions for this field and value, in the order the host gives them. */
+  for: (
+    field: FieldMeta,
+    value: unknown,
+    record?: FieldRecord
+  ) => FieldAction[];
+}
+
+export const FieldActionsKey: InjectionKey<FieldActions | null> =
+  Symbol("FieldActions");
+
+/** A Data field whose options say Email. */
+export function isEmailField(field: FieldMeta): boolean {
+  return field.fieldtype === "Data" && field.options === "Email";
+}
+
+export function isPhoneField(field: FieldMeta): boolean {
+  return field.fieldtype === "Phone" || (field.fieldtype === "Data" && field.options === "Phone");
+}
+
 /** Writes a field's live value into the doc on every change. Pure state sync. */
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =
   Symbol("FormLayoutUpdate");
+
+/** A compile error in a Code field's text; line and column count from 1. */
+export interface CodeError {
+  field: string;
+  line: number;
+  column: number;
+  message: string;
+}
+
+/** Compile errors a host marks in its top-level Code fields, by fieldname; null cuts them off. */
+export const CodeErrorsKey: InjectionKey<Ref<readonly CodeError[]> | null> =
+  Symbol("CodeErrors");
 
 /** Where a child row sits: its table's fieldname plus `name ?? __row_id`. */
 export interface RowAddress {
