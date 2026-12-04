@@ -299,7 +299,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			variant: "ghost",
 			size: "xs",
 			attrs: { tabindex: "-1" },
-			onclick: () => this.clear(),
+			onclick: () => {
+				this.clear();
+				// typed text too, so leaving doesn't add it back
+				this.set_query("");
+			},
 		})[0];
 		// keep focus in the search box
 		this.status_clear.addEventListener("pointerdown", (e) => e.preventDefault());
