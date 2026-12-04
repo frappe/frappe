@@ -1022,7 +1022,7 @@ frappe.ui.Combobox = class Combobox {
 		// an Enter pressed while a Down waited for the next page picks that page's first new row
 		const next_page =
 			this.enter_when_loaded &&
-			this.loading_more &&
+			this.loading_more?.request_id === this.request_id &&
 			!["escape", "select", "disabled", "hidden"].includes(reason)
 				? {
 						promise: this.loading_more.promise,

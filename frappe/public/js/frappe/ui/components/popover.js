@@ -211,7 +211,9 @@ frappe.ui.Popover = class Popover {
 	handle_tab(e) {
 		// Tab skips hidden controls, so the last one it can reach decides
 		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter((el) =>
-			el.checkVisibility({ visibilityProperty: true })
+			el.checkVisibility
+				? el.checkVisibility({ visibilityProperty: true })
+				: el.getClientRects().length > 0
 		);
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];
