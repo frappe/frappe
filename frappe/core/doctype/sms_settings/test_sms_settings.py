@@ -21,6 +21,10 @@ class TestSMSSettings(IntegrationTestCase):
 		self.sms_settings.save()
 
 	def test_user_without_allowed_role_is_blocked(self):
+		user = get_user_by_email("test@example.com")
+		frappe.db.delete("Has Role", {"parent": user, "role": "System Manager"})
+		frappe.clear_cache(user=user)
+		self.addCleanup(frappe.clear_cache, user=user)
 		frappe.set_user("test@example.com")
 		self.assertRaises(frappe.PermissionError, check_sms_permission)
 
