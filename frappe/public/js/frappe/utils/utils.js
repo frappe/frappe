@@ -316,20 +316,6 @@ Object.assign(frappe.utils, {
 			txt.toLowerCase().substr(0, 8) == "https://"
 		);
 	},
-	// Mirrors WebsiteGenerator.scrub so the portal serves the route.
-	scrub_route(title) {
-		return (title || "")
-			.toLowerCase()
-			.replace(/[~!@#$%^&*+()<>,."'?]/g, "")
-			.replace(/[:/]/g, "-")
-			.split(/\s+/)
-			.filter(Boolean)
-			.join("-")
-			.replace(/-+/g, "-")
-			.slice(0, 140)
-			.replace(/_/g, "-");
-	},
-
 	to_title_case: function (string, with_space = false) {
 		let titlecased_string = string.toLowerCase().replace(/(?:^|[\s-/])\w/g, function (match) {
 			return match.toUpperCase();
