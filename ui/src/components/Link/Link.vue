@@ -106,11 +106,7 @@ const forwardedSlots = computed(() =>
 
 const options = createResource({
 	url: "frappe.desk.search.search_link",
-	params: {
-		doctype: props.doctype,
-		txt: "",
-		filters: props.filters,
-	},
+	params: searchParams(""),
 	method: "POST",
 	resourceFetcher: frappeRequest,
 	transform: (data: LinkOption[]): LinkOption[] =>
@@ -144,15 +140,14 @@ const showEdit = computed(() => props.editable && !!model.value);
 
 const loadOptions = (txt: string = "") => {
 	if (!props.doctype) return;
-	options.update({
-		params: {
-			txt,
-			doctype: props.doctype,
-			filters: props.filters,
-		},
-	});
+	options.update({ params: searchParams(txt) });
 	options.reload();
 };
+
+function searchParams(txt: string) {
+	const params = { txt, doctype: props.doctype, filters: props.filters };
+	return props.query ? { ...params, query: props.query } : params;
+}
 
 const handleInputChange = debounce((value: string) => {
 	loadOptions(value || "");
@@ -164,7 +159,7 @@ const clearValue = () => {
 	comboboxRef.value?.focus();
 };
 
-watch([() => props.doctype, () => props.filters], () => loadOptions(""), {
+watch([() => props.doctype, () => props.filters, () => props.query], () => loadOptions(""), {
 	immediate: true,
 	deep: true,
 });
