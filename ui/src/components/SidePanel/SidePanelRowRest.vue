@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import type { FieldNode } from "../FormLayout/types";
-import { DocKey, LinkTitlesKey } from "../Fields/types";
+import { LinkTitlesKey } from "../Fields/types";
 import { dataHref } from "../Fields/dataOptions";
 import { fileName } from "../Fields/fileName";
 import { useLinkMark } from "../Fields/useLinkMark";
@@ -84,6 +84,7 @@ import { translate as __ } from "../../utils/translate";
 
 const props = defineProps<{
 	field: FieldNode;
+	value: unknown;
 	display: string;
 	placeholder: string;
 	/** An editable or summary row: it takes the pointer. */
@@ -98,25 +99,23 @@ const props = defineProps<{
 	describedBy?: string;
 }>();
 
-const doc = inject(DocKey)!;
 const titles = inject(LinkTitlesKey, null);
-const value = computed(() => doc.value[props.field.fieldname]);
 const mark = useLinkMark(
 	() => props.field,
-	() => value.value,
+	() => props.value,
 );
 
 const root = ref<HTMLElement | null>(null);
 const clamped = ref<HTMLElement | null>(null);
 
-const chipList = computed(() => selectedLinks(value.value, props.field, titles?.value ?? {}));
+const chipList = computed(() => selectedLinks(props.value, props.field, titles?.value ?? {}));
 const valueColor = computed(() =>
 	props.error ? "text-ink-red-6" : props.display ? "text-ink-gray-8" : "text-ink-gray-4",
 );
-const address = computed(() => dataHref(props.field, value.value));
+const address = computed(() => dataHref(props.field, props.value));
 // The row draws one dot per character, as the open input does, and never holds the value in the page.
 const secret = computed(() =>
-	props.field.fieldtype === "Password" ? String(value.value ?? "").length : 0,
+	props.field.fieldtype === "Password" ? String(props.value ?? "").length : 0,
 );
 
 defineExpose({ root, clamped });

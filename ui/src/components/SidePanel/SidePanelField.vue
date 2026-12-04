@@ -81,6 +81,6 @@ function measure() {
 useResizeObserver(text, measure);
 watch(
 	() => props.label,
-	() => nextTick(measure),
+	() => nextTick(measure)
 );
 </script>

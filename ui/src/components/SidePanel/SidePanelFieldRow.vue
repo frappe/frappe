@@ -51,6 +51,7 @@
 				v-else
 				ref="restView"
 				:field="field"
+				:value="value"
 				:display="display"
 				:placeholder="placeholder"
 				:interactive="interactive"
@@ -144,8 +145,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ expand: [field: FieldNode] }>();
 
-const doc = inject(DocKey)!;
-const update = inject(UpdateKey)!;
+const doc = inject(DocKey) ?? missing("DocKey");
+const update = inject(UpdateKey) ?? missing("UpdateKey");
 const channel = inject(CommitKey, NO_COMMIT);
 const resolveField = inject(ResolveFieldKey, getFieldComponent);
 const titles = inject(LinkTitlesKey, null);
@@ -237,7 +238,7 @@ const placeholder = computed(() =>
 	!summary.value &&
 	props.field.fieldtype !== "Image" &&
 	props.field.fieldtype !== "Geolocation"
-		? props.field.placeholder || __("Add {0}...", [props.field.label])
+		? props.field.placeholder || __("Add {0}...", [props.field.label ?? props.field.fieldname])
 		: "",
 );
 
@@ -306,6 +307,10 @@ function linkedDoctype(): string {
 	if (fieldtype === "Link") return options ?? "";
 	if (fieldtype === "Dynamic Link" && options) return doc.value[options] ?? "";
 	return "";
+}
+
+function missing(key: string): never {
+	throw new Error(`SidePanelFieldRow needs a ${key} provider: the record it reads and writes.`);
 }
 
 // A screen reader reads the label's description with the field that takes focus.

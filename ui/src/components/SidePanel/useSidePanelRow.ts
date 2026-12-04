@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { focusField } from "../Fields/focusField";
 import { placeCaret, placeCaretAtPoint, textOffsetAt } from "./openAtClick";
 
@@ -142,12 +142,21 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
     if (next && !isInside(next)) editing.value = false;
   }
 
+  // The release is watched only from a press, so an idle row holds no document listener.
   function press() {
     pressed = true;
+    document.addEventListener("pointerup", releasePress, true);
+    document.addEventListener("pointercancel", releasePress, true);
   }
 
   function releasePress() {
+    stopWatchingRelease();
     setTimeout(() => (pressed = false));
+  }
+
+  function stopWatchingRelease() {
+    document.removeEventListener("pointerup", releasePress, true);
+    document.removeEventListener("pointercancel", releasePress, true);
   }
 
   // A press on a blank part of the page moves focus nowhere, so `focusout` cannot tell it from a press in a popover.
@@ -243,14 +252,7 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
     host.addEventListener("focusin", typeHeld, { once: true });
   }
 
-  onMounted(() => {
-    document.addEventListener("pointerup", releasePress, true);
-    document.addEventListener("pointercancel", releasePress, true);
-  });
-  onBeforeUnmount(() => {
-    document.removeEventListener("pointerup", releasePress, true);
-    document.removeEventListener("pointercancel", releasePress, true);
-  });
+  onBeforeUnmount(stopWatchingRelease);
 
   return {
     editing,

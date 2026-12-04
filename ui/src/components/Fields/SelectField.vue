@@ -24,11 +24,8 @@ import { usePickerFrame } from "./inputFrame";
 
 const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
-const pickerFrame = usePickerFrame(props);
-// On a side panel row the list opens over the row (frappe-ui's item-aligned list), as CRM draws it.
-const frame = computed(() =>
-	props.panel ? { variant: "ghost", size: "sm", class: "w-full" } : pickerFrame.value,
-);
+// On a side panel row the list opens over the row, as CRM draws it.
+const frame = usePickerFrame(props, { overRow: true });
 const open = ref(!!props.openPicker);
 
 const value = computed<string | null>({

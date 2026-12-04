@@ -24,15 +24,15 @@ function mount(render: () => VNode) {
 
 function field(
   props: Record<string, unknown>,
-  slots: Record<string, () => unknown> = {},
+  slots: Record<string, () => unknown> = {}
 ) {
   const opened: number[] = [];
   const root = mount(() =>
     h(
       SidePanelField,
       { label: "Website", ...props, onOpen: () => opened.push(1) },
-      { default: () => h("input", { "data-slot": "control" }), ...slots },
-    ),
+      { default: () => h("input", { "data-slot": "control" }), ...slots }
+    )
   );
   return { root, opened };
 }
@@ -54,7 +54,7 @@ describe("SidePanelField", () => {
     expect(row.className).toContain("grid-cols-[130px_minmax(0,1fr)]");
     expect(row.textContent).toContain("Website");
     expect(
-      root.querySelector(".field-box input[data-slot=control]"),
+      root.querySelector(".field-box input[data-slot=control]")
     ).not.toBeNull();
   });
 
@@ -68,11 +68,11 @@ describe("SidePanelField", () => {
 
   it("gives an editable row the hover fill and a read-only row none", () => {
     expect(field({}).root.querySelector(".field-box")!.className).toContain(
-      "hover:bg-surface-gray-2",
+      "hover:bg-surface-gray-2"
     );
     app?.unmount();
     expect(
-      field({ readOnly: true }).root.querySelector(".field-box")!.className,
+      field({ readOnly: true }).root.querySelector(".field-box")!.className
     ).not.toContain("hover:bg-surface-gray-2");
   });
 
@@ -115,14 +115,14 @@ describe("SidePanelField", () => {
       hrefLabel: "Open Flash Technologies",
     });
     expect(root.querySelector("a")!.getAttribute("aria-label")).toBe(
-      "Open Flash Technologies",
+      "Open Flash Technologies"
     );
   });
 
   it("draws the actions slot beside the arrow", () => {
     const { root } = field(
       {},
-      { actions: () => h("button", { class: "edit" }) },
+      { actions: () => h("button", { class: "edit" }) }
     );
     expect(root.querySelector(".field-box button.edit")).not.toBeNull();
   });
@@ -142,8 +142,8 @@ describe("SidePanelSection", () => {
         {
           default: () => h("div", { class: "row" }, "Industry"),
           actions: () => h("button", { class: "action" }),
-        },
-      ),
+        }
+      )
     );
     return { root, open };
   }

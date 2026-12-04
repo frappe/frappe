@@ -11,16 +11,28 @@
 				>*</span
 			>
 		</div>
-		<div class="flex min-w-0 items-start">
+		<div class="group/field flex min-w-0 items-start">
 			<div class="min-w-0 flex-1"><slot /></div>
-			<slot name="actions" />
+			<div v-if="href || $slots.actions" class="flex h-7 shrink-0 items-center gap-1.5 pe-2">
+				<RecordAnchor
+					v-if="href"
+					:href="href"
+					:aria-label="hrefLabel"
+					:title="hrefLabel"
+					class="lucide-arrow-up-right size-3.5 shrink-0 text-ink-gray-5 opacity-0 hover:text-ink-gray-7 focus-visible:opacity-100 group-hover/field:opacity-100"
+					@open="emit('open')"
+				/>
+				<slot name="actions" />
+			</div>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
+import RecordAnchor from "../Link/RecordAnchor.vue";
 import { translate as __ } from "../../utils/translate";
 
 defineOptions({ inheritAttrs: false });
-defineProps<{ label: string; required?: boolean }>();
+defineProps<{ label: string; required?: boolean; href?: string | null; hrefLabel?: string }>();
+const emit = defineEmits<{ open: [] }>();
 </script>
