@@ -1,6 +1,6 @@
 <!-- The writer for one record: docked in its page or floating on a computer, a BottomSheet on a phone, a pill while minimized. -->
 <template>
-	<Teleport :to="dock ?? 'body'" :disabled="!dock">
+	<Teleport :to="dock?.element ?? 'body'" :disabled="!dock">
 		<BottomSheet
 			v-if="isPhone"
 			:open="!minimized"
@@ -61,7 +61,11 @@
 			:name="name"
 			:title="record.title.value"
 			@open="minimized = false"
-		/>
+		>
+			<template v-if="dock" #actions>
+				<component :is="dock.pillActions" />
+			</template>
+		</EmailPill>
 	</Teleport>
 </template>
 

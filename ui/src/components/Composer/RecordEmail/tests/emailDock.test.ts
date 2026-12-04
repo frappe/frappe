@@ -68,6 +68,8 @@ const page = ref("L-1");
 const pageKey = ref(0);
 /** How many docks the page has. */
 const dockCount = ref(1);
+/** Called by the page's own button in the docked pill. */
+const addComment = vi.fn();
 
 /** A record page with its docks, which may open the writer as it mounts. */
 const RecordPage = defineComponent({
@@ -79,7 +81,18 @@ const RecordPage = defineComponent({
         "main",
         { "data-page": props.name },
         Array.from({ length: dockCount.value }, () =>
-          h(RecordEmailDock, { doctype: "Lead", name: props.name })
+          h(
+            RecordEmailDock,
+            { doctype: "Lead", name: props.name },
+            {
+              "pill-actions": () =>
+                h(
+                  "button",
+                  { "data-page-action": "", onClick: addComment },
+                  "Add a comment"
+                ),
+            }
+          )
         )
       );
   },
@@ -98,6 +111,7 @@ afterEach(() => {
   page.value = "L-1";
   pageKey.value = 0;
   dockCount.value = 1;
+  addComment.mockReset();
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
   void loadEmailSignature();
   document.body.innerHTML = "";
@@ -500,6 +514,45 @@ describe("the docked writer's grip", () => {
     await settle();
     expect(body().style.height).toBe("240px");
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe("the dock's pill-actions slot", () => {
+  async function minimize() {
+    await settle();
+    find("[data-email-minimize]")!.click();
+    await settle();
+  }
+
+  it("puts the page's own buttons in the docked pill, before Close", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await minimize();
+    const action = inDock("[data-email-pill] [data-page-action]");
+    expect(action?.nextElementSibling?.matches("[data-email-pill-close]")).toBe(
+      true
+    );
+    action!.click();
+    expect(addComment).toHaveBeenCalledOnce();
+  });
+
+  it("leaves them out of a floating writer's pill and off the open writer", async () => {
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    expect(find("[data-page-action]")).toBeNull();
+    await minimize();
+    expect(find("[data-email-pill]")).not.toBeNull();
+    expect(find("[data-page-action]")).toBeNull();
+  });
+
+  it("leaves them out on a phone", async () => {
+    phone.value = true;
+    await mount();
+    openEmail("Lead", "L-1");
+    await minimize();
+    expect(find("[data-email-pill]")).not.toBeNull();
+    expect(find("[data-page-action]")).toBeNull();
   });
 });
 

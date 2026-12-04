@@ -27,6 +27,7 @@
 			:tooltip="__('Open email draft')"
 			@click="emit('open')"
 		/>
+		<slot name="actions" />
 		<Button
 			icon="lucide-x"
 			variant="ghost"
@@ -50,6 +51,11 @@ import { EmailComposerHostKey } from "./hostOptions";
 
 const props = defineProps<{ doctype: string; name: string; title: string }>();
 const emit = defineEmits<{ open: [] }>();
+
+defineSlots<{
+	/** More buttons before Close, as a page's own docked pill has. */
+	actions?: () => any;
+}>();
 
 const hooks = inject(EmailComposerHostKey, {});
 const user = computed(() => hooks.user?.() ?? { name: sessionUser() ?? "" });

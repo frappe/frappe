@@ -1,4 +1,10 @@
-import { reactive, readonly, ref, shallowReactive } from "vue";
+import {
+  reactive,
+  readonly,
+  ref,
+  shallowReactive,
+  type FunctionalComponent,
+} from "vue";
 import {
   addressList,
   asEmailDraft,
@@ -44,8 +50,14 @@ onStoredEmailDraft(({ user, doctype, name, draft }) => {
   bump(key);
 });
 
-/** The elements each mounted record page docks its writer in; the newest one takes it. */
-const docks = shallowReactive(new Map<string, HTMLElement[]>());
+/** A mounted record page's place for the writer, and what the page adds to the docked pill. */
+export interface EmailDock {
+  element: HTMLElement;
+  pillActions: FunctionalComponent;
+}
+
+/** The docks of each record's mounted pages; the newest one takes the writer. */
+const docks = shallowReactive(new Map<string, EmailDock[]>());
 /** The host's signature, which the store leaves out of a draft's body. */
 const signature = ref("");
 
@@ -141,14 +153,10 @@ export function dockEmail() {
   state.floating = false;
 }
 
-/** The record's page is on screen and docks its writer in `element`. */
-export function addEmailDock(
-  doctype: string,
-  name: string,
-  element: HTMLElement
-) {
+/** The record's page is on screen and docks its writer in `dock.element`. */
+export function addEmailDock(doctype: string, name: string, dock: EmailDock) {
   const key = recordKey(doctype, name);
-  docks.set(key, [...(docks.get(key) ?? []), element]);
+  docks.set(key, [...(docks.get(key) ?? []), dock]);
 }
 
 /** The record's page closed; the writer decides whether it closes too. */
@@ -158,7 +166,7 @@ export function removeEmailDock(
   element: HTMLElement
 ) {
   const key = recordKey(doctype, name);
-  const rest = (docks.get(key) ?? []).filter((one) => one !== element);
+  const rest = (docks.get(key) ?? []).filter((one) => one.element !== element);
   if (rest.length) docks.set(key, rest);
   else docks.delete(key);
 }
@@ -166,7 +174,7 @@ export function removeEmailDock(
 export function emailDock(
   doctype: string,
   name: string
-): HTMLElement | undefined {
+): EmailDock | undefined {
   return docks.get(recordKey(doctype, name))?.at(-1);
 }
 
