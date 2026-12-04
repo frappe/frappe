@@ -289,7 +289,7 @@ frappe.ui.form.ConnectionsDialog = class ConnectionsDialog {
 	format_value(df, doc) {
 		const value = doc[df.fieldname];
 		if (value == null || value === "") return "";
-		if (["Date", "Datetime"].includes(df.fieldtype)) {
+		if (df.fieldtype === "Date") {
 			return frappe.utils.escape_html(
 				frappe.datetime
 					.str_to_obj(value)
