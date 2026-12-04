@@ -48,6 +48,18 @@ class TestDocType(FrappeTestCase):
 			doc = new_doctype(name).insert()
 			doc.delete()
 
+	def test_controller_files_need_developer_mode(self):
+		with patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError, frappe.get_doc("DocType", "ToDo").make_controller_template
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			self.assertRaises(frappe.NameError, doctype.make_controller_template)
+
 	def test_making_sequence_on_change(self):
 		frappe.delete_doc_if_exists("DocType", self._testMethodName)
 		dt = new_doctype(self._testMethodName).insert(ignore_permissions=True)
