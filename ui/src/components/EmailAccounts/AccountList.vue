@@ -151,9 +151,16 @@
 										>
 											{{ account.email_account_name }}
 										</span>
-										<!-- outside the truncated name, so a narrow row still says Disabled -->
+										<!-- outside the truncated name, so a narrow row still shows the badge -->
 										<Badge
-											v-if="isOff(account)"
+											v-if="account.status === 'needs-reconnect'"
+											class="shrink-0"
+											size="sm"
+											theme="amber"
+											:label="__('Mail stopped')"
+										/>
+										<Badge
+											v-else-if="isOff(account)"
 											class="shrink-0"
 											size="sm"
 											:label="__('Disabled')"
@@ -174,21 +181,12 @@
 								v-if="account.status === 'needs-reconnect'"
 								role="group"
 								:aria-labelledby="`${ids.heading}-${i}`"
-								class="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 ps-2"
+								class="flex min-w-32 shrink-0 justify-center"
 							>
-								<span
-									class="flex min-w-0 items-center gap-1.5 text-sm text-ink-amber-8"
-								>
-									<span
-										class="lucide-triangle-alert size-4 shrink-0"
-										aria-hidden="true"
-									/>
-									<span class="truncate">{{ __("Mail has stopped") }}</span>
-								</span>
 								<Button
 									v-if="reconnectable(account, oneClick.data)"
-									class="shrink-0"
-									variant="outline"
+									variant="ghost"
+									icon-left="lucide-refresh-cw"
 									:label="__('Reconnect')"
 									:loading="reconnecting === account.name"
 									:disabled="Boolean(reconnecting)"
@@ -196,8 +194,7 @@
 								/>
 								<Button
 									v-else
-									class="shrink-0"
-									variant="outline"
+									variant="ghost"
 									icon-right="lucide-arrow-up-right"
 									:href="deskUrl(account.name)"
 								>

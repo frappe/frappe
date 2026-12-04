@@ -250,13 +250,14 @@ it("lists each mailbox as a row: name and email, then Receive and Send switches 
   expect(root.textContent).not.toContain("Mailboxes");
 });
 
-it("merges Receive and Send into Mail has stopped for a mailbox that needs reconnect", () => {
+it("shows Mail stopped after the name and Reconnect in place of the toggles for a mailbox that needs reconnect", () => {
   remount({ accounts: [{ ...account("Support", 0), auth_method: "OAuth", authKind: "oauth-custom", status: "needs-reconnect" }] });
   const group = root.querySelector('li [role="group"]')!;
   expect(group.querySelectorAll('[role="switch"]').length).toBe(0);
-  expect(group.textContent).toContain("Mail has stopped");
-  expect(group.textContent).toContain("Reconnect");
-  expect(root.querySelector("[data-open]")!.textContent).toContain("Support");
+  expect(group.textContent!.trim()).toBe("Reconnect");
+  expect(group.querySelector(".lucide-refresh-cw")).not.toBeNull();
+  const nameLine = root.querySelector("[data-open] > span:last-child > span")!;
+  expect([...nameLine.children].map((c) => c.textContent!.trim())).toEqual(["Support", "Mail stopped"]);
 });
 
 it("locks Receive on an outgoing-only mailbox, and shows the mail icon for one with no logo", () => {
