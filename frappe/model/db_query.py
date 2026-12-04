@@ -587,9 +587,9 @@ from {tables}
 				fields.append(field)
 			elif "as" in stripped_field.split(" "):
 				col, _, new = field.split()
-				fields.append(f"`{col}` as {new}")
+				fields.append(f"{quote_field(col)} as {new}")
 			else:
-				fields.append(f"`{field}`")
+				fields.append(quote_field(field))
 
 		args.fields = ", ".join(fields)
 
@@ -1860,6 +1860,12 @@ def requires_owner_constraint(role_permissions):
 	# not checking if either select or read if present in if_owner_perms
 	# because either of those is required to perform a query
 	return True
+
+
+def quote_field(field: str) -> str:
+	if "`" in field:
+		frappe.throw(_("Use of sub-query or function is restricted"), frappe.DataError)
+	return f"`{field}`"
 
 
 def wrap_grave_quotes(table: str) -> str:

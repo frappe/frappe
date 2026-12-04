@@ -1107,6 +1107,9 @@ class TestDBQuery(FrappeTestCase):
 				"name` , published",
 				" `name`,`published`",
 				" name,published",
+				"name`#\n,`published",
+				"name` #\n , `published",
+				"name`#,`published as alias",
 			):
 				with self.subTest(field=field):
 					self.assertRaises(frappe.DataError, frappe.get_list, "Blog Post", fields=[field], limit=1)
