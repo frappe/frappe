@@ -12,7 +12,7 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 			value_input: true,
 			open_on_focus: true,
 			arrow_keys_open: !this.grid_row,
-			clear_button: () => frappe.ui.form.ControlLink.prototype.is_clear_button_enabled(),
+			clear_button: () => frappe.defaults.is_enabled("allow_clearing_link_fields"),
 			// filter in the browser, unless get_query searches on the server
 			filterable: true,
 			tab_selects: false,

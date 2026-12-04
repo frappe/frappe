@@ -485,6 +485,12 @@ frappe.ui.Combobox = class Combobox {
 		return !!this.input_el && !this.opts.hide_search;
 	}
 
+	// the field shows its value until the user types
+	get caret_keys() {
+		if (!this.input || !this.input.value) return false;
+		return this.input !== this.input_el || !!this.typed;
+	}
+
 	set_hide_search(hide) {
 		this.opts.hide_search = !!hide;
 		if (!this.input_el) return;
@@ -1818,14 +1824,14 @@ frappe.ui.Combobox = class Combobox {
 				if (e.altKey) this.close("owner");
 				else this.step(-1);
 				break;
-			// first and last row; in the field, macOS would scroll the page, not move the caret
+			// typed text keeps Home and End for the caret; otherwise first and last row
 			case "Home":
-				if (this.input && this.input !== this.input_el && this.input.value) break;
+				if (this.caret_keys) break;
 				handled();
 				this.step(1, true);
 				break;
 			case "End":
-				if (this.input && this.input !== this.input_el && this.input.value) break;
+				if (this.caret_keys) break;
 				handled();
 				this.step(-1, true);
 				break;
