@@ -231,7 +231,7 @@ def _rollback_test(queued_callbacks):
 		_rollback_db()
 	else:
 		frappe.db.value_cache.clear()
-		_run_callbacks(added["after_rollback"])
+	_run_callbacks(added["after_rollback"])
 	# defaults are cached outside the database, so a rolled back change would stay cached; read them
 	# again, as code that runs before connecting, like a job's init, expects them cached
 	clear_defaults_cache()
