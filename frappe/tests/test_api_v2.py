@@ -1564,7 +1564,7 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 	@classmethod
 	def tearDownClass(cls):
 		users = [get_user_by_email(email) for email in (cls.DESK_USER, cls.WEBSITE_USER)]
-		delete_committed_docs("User", *filter(None, users))
+		delete_committed_docs("User", *[user for user in users if user])
 		super().tearDownClass()
 
 	def setUp(self) -> None:

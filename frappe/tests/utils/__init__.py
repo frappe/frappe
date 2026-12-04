@@ -78,7 +78,7 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 	if frappe.db.db_type == "sqlite":
 		# take the writer slot before delete reads, or a request that committed meanwhile
 		# invalidates this connection's snapshot
-		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")
+		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")  # doctype comes from the test; nosemgrep
 	since = frappe.utils.now_datetime()
 	# deleting a user unlinks its contact but keeps it
 	contacts = (
@@ -102,7 +102,7 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 		frappe.db.delete("Version", {"ref_doctype": "Comment", "docname": ("in", comments)})
 	if doctype == "User" and names:
 		_delete_sessions(names)
-	frappe.db.commit()
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
 	if contacts:
 		delete_committed_docs("Contact", *contacts)
 
@@ -153,7 +153,7 @@ def drop_test_doctypes(*doctypes: str) -> None:
 		if frappe.db.db_type != "sqlite":
 			frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{frappe.scrub(doctype)}_id_seq`")
 	_delete_deletion_records("DocType", doctypes, since)
-	frappe.db.commit()
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
 
 
 def drop_new_doctypes_on_cleanup(test_case) -> None:
@@ -191,11 +191,11 @@ def drop_columns(doctype: str, *fieldnames: str) -> None:
 def _as_administrator():
 	# some on_trash hooks check the session user even when permissions are ignored
 	user = frappe.session.user
-	frappe.set_user("Administrator")
+	frappe.set_user("Administrator")  # nosemgrep
 	try:
 		yield
 	finally:
-		frappe.set_user(user)
+		frappe.set_user(user)  # nosemgrep
 
 
 def delete_audit_records_since(since) -> None:

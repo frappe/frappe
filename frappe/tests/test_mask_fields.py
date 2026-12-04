@@ -757,9 +757,8 @@ class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 			"User Permission", *frappe.get_all("User Permission", {"user": cls.user}, pluck="name")
 		)
 		frappe.db.set_value("User", cls.user, "enabled", 0)
-		frappe.db.commit()
+		frappe.db.commit()  # drop_test_doctypes rolls back first; nosemgrep
 		drop_test_doctypes(cls.dt)
-		frappe.db.commit()
 		super().tearDownClass()
 
 	def setUp(self):
