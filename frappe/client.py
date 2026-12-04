@@ -488,7 +488,9 @@ def attach_file(
 	:param is_private: Attach file as private file (1 or 0), default is 1
 	:param docfield: file to attach to (optional)"""
 	deprecation_warning(
-		"2026-12-04", "v18", "frappe.client.attach_file is deprecated, use POST /api/v2/method/upload_file."
+		"2026-12-04",
+		"v18",
+		"frappe.client.attach_file is deprecated, use POST /api/v2/document/File (base64 content with decode) or POST /api/v2/method/upload_file.",
 	)
 
 	doc = frappe.get_lazy_doc(doctype, docname, check_permission="write")
