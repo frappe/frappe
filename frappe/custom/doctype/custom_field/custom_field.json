@@ -27,6 +27,8 @@
   "hide_days",
   "options",
   "sort_options",
+  "icon",
+  "filter_group",
   "fetch_from",
   "fetch_if_empty",
   "options_help",
@@ -567,6 +569,20 @@
    "fieldname": "in_import_template",
    "fieldtype": "Check",
    "label": "Include in Import Template"
+  },
+  {
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\"].includes(doc.fieldtype)",
+   "description": "Icon associated with the field",
+   "fieldname": "icon",
+   "fieldtype": "Icon",
+   "label": "Icon"
+  },
+  {
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Button\", \"Image\", \"Password\", \"Attachment Gallery\"].includes(doc.fieldtype)",
+   "description": "Group that shows this field in the Filter panel. Leave empty to use its form section.",
+   "fieldname": "filter_group",
+   "fieldtype": "Data",
+   "label": "Filter Group"
   }
  ],
  "grid_page_length": 50,
@@ -574,7 +590,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-24 12:54:37.864038",
+ "modified": "2026-12-04 11:46:45.724999",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",

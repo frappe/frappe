@@ -36,6 +36,8 @@
   "length",
   "options",
   "sort_options",
+  "icon",
+  "filter_group",
   "fetch_from",
   "fetch_if_empty",
   "show_dashboard",
@@ -573,13 +575,27 @@
    "fieldname": "set_only_once",
    "fieldtype": "Check",
    "label": "Set only once"
+  },
+  {
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\"].includes(doc.fieldtype)",
+   "description": "Icon associated with the field",
+   "fieldname": "icon",
+   "fieldtype": "Icon",
+   "label": "Icon"
+  },
+  {
+   "depends_on": "eval:!parent.istable && ![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Button\", \"Image\", \"Password\", \"Attachment Gallery\"].includes(doc.fieldtype)",
+   "description": "Group that shows this field in the Filter panel. Leave empty to use its form section.",
+   "fieldname": "filter_group",
+   "fieldtype": "Data",
+   "label": "Filter Group"
   }
  ],
  "grid_page_length": 50,
  "idx": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-24 12:54:38.076937",
+ "modified": "2026-12-04 11:46:45.452559",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form Field",

@@ -15,6 +15,22 @@
 	}
 }
 
+// with the Filter Panel's chips
+.kanban-v2-quick-filters:has(.es-filter-chips) ~ .kanban-v2-filter-section {
+	// spaced from the Filter button as the list's Sort button is: 8px apart, 4px on a phone
+	.group-selector .es-button,
+	.settings-button {
+		// the button's own height, as the Filter button beside it
+		height: var(--es-bt-h);
+		min-height: var(--es-bt-h);
+		margin-inline-start: calc(var(--spacing) * 2 - var(--margin-xs));
+
+		@include media-breakpoint-between(xs, sm) {
+			margin-inline: var(--spacing) 0;
+		}
+	}
+}
+
 .kanban-v2-container {
 	flex: 1 1 auto;
 	min-height: 0;
