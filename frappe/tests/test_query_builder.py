@@ -1,6 +1,7 @@
 import unittest
 from collections.abc import Callable
 from datetime import datetime, time
+from enum import Enum
 from zoneinfo import ZoneInfo
 
 from pypika.functions import Cast
@@ -9,7 +10,7 @@ from pypika.terms import ValueWrapper
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.database.operator_map import func_in
-from frappe.query_builder import Case, Interval, get_query_builder
+from frappe.query_builder import Case, Interval, Order, get_query_builder
 from frappe.query_builder.builder import Function
 from frappe.query_builder.custom import ConstantColumn
 from frappe.query_builder.functions import (
@@ -345,6 +346,27 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertIn('"name" LIKE', sql)
 		self.assertIn('"name" NOT LIKE', sql)
 		self.assertIn('"name" REGEXP', sql)
+
+	def test_orderby_places_nulls_like_mariadb(self):
+		frappe.get_meta("User")
+		user, language = frappe.qb.DocType("User"), frappe.qb.DocType("Language")
+		query = frappe.qb.from_(user).left_join(language).on(language.name == user.language).select(user.name)
+
+		def order_by(term, order=None):
+			return query.orderby(term, order=order).get_sql().split("ORDER BY ")[1]
+
+		self.assertEqual(order_by(user.birth_date, Order.desc), '"tabUser"."birth_date" DESC NULLS LAST')
+		self.assertEqual(order_by(user.birth_date), '"tabUser"."birth_date" ASC NULLS FIRST')
+		self.assertEqual(order_by(user.creation, Order.desc), '"tabUser"."creation" DESC')
+		self.assertEqual(order_by(user.enabled, Order.desc), '"tabUser"."enabled" DESC')
+		self.assertEqual(order_by(language.name), '"tabLanguage"."name" ASC NULLS FIRST')
+
+		class PostgresNullOrder(Enum):
+			desc = "DESC NULLS FIRST"
+
+		self.assertEqual(
+			order_by(user.birth_date, PostgresNullOrder.desc), '"tabUser"."birth_date" DESC NULLS FIRST'
+		)
 
 	def test_match(self):
 		# 'english' regconfig is pinned so a GIN index over to_tsvector('english', col) can back it

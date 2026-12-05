@@ -2370,6 +2370,30 @@ class TestDDLCommandsPost(IntegrationTestCase):
 		)
 		self.assertEqual(len(indexs_in_table), 1)
 
+	def test_add_index_sorts_nulls_first(self) -> None:
+		frappe.db.add_index(self.test_table_name, ["content(50)"], "test_nulls_index")
+		indexdef = frappe.db.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'test_nulls_index'")
+		self.assertIn("NULLS FIRST", indexdef[0][0])
+
+	def test_search_index_sorts_nulls_first(self) -> None:
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.database.postgres.schema import get_single_column_index_name
+
+		doctype = new_doctype(
+			fields=[
+				{"fieldname": "due", "fieldtype": "Date", "search_index": 1},
+				{"fieldname": "qty", "fieldtype": "Int", "search_index": 1},
+			]
+		).insert()
+		indexdefs = dict(
+			frappe.db.sql(
+				"SELECT indexname, indexdef FROM pg_indexes WHERE tablename = %s", f"tab{doctype.name}"
+			)
+		)
+
+		self.assertIn("NULLS FIRST", indexdefs[get_single_column_index_name(f"tab{doctype.name}", "due")])
+		self.assertNotIn("NULLS FIRST", indexdefs[get_single_column_index_name(f"tab{doctype.name}", "qty")])
+
 	def test_advisory_lock(self) -> None:
 		def advisory_count():
 			return frappe.db.sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'")[0][0]
