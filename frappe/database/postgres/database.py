@@ -607,11 +607,13 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		# postgres allows ddl in transactions but since we've currently made
 		# things same as mariadb (raising exception on ddl commands if the transaction has any writes),
 		# hence using sql_ddl here for committing and then moving forward.
-		return self.sql_ddl(
+		result = self.sql_ddl(
 			f"""ALTER TABLE "{table_name}"
 				ALTER COLUMN "{column}" TYPE {type} {using_cast},
 				ALTER COLUMN "{column}" {null_constraint}"""
 		)
+		frappe.client_cache.delete_value(f"table_columns::{table_name}::integer")
+		return result
 
 	def rename_column(self, doctype: str, old_column_name: str, new_column_name: str):
 		table_name = get_table_name(doctype)
