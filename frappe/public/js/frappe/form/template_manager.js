@@ -352,14 +352,17 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 			const current_page = Math.floor(this._manage_start / TemplateManager.PAGE_LENGTH) + 1;
 			const prevDisabled = this._manage_start <= 0 ? "disabled" : "";
 			const nextDisabled = !has_next_page ? "disabled" : "";
+			const [prev_icon, next_icon] = frappe.utils.is_rtl()
+				? ["chevron-right", "chevron-left"]
+				: ["chevron-left", "chevron-right"];
 			html += `<div class="dt-pagination">
 				<button class="btn btn-secondary btn-xs dt-page-prev" title="${__(
 					"Previous"
-				)}" ${prevDisabled}>${frappe.utils.icon("chevron-left", "xs")}</button>
+				)}" ${prevDisabled}>${frappe.utils.icon(prev_icon, "xs")}</button>
 				<span class="text-muted text-small dt-page-info">${__("Page {0}", [current_page])}</span>
 				<button class="btn btn-secondary btn-xs dt-page-next" title="${__(
 					"Next"
-				)}" ${nextDisabled}>${frappe.utils.icon("chevron-right", "xs")}</button>
+				)}" ${nextDisabled}>${frappe.utils.icon(next_icon, "xs")}</button>
 			</div>`;
 		}
 
