@@ -17,7 +17,7 @@ from frappe.integrations.doctype.connected_app.connected_app import (
 from frappe.integrations.frappe_providers import email_oauth
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import wait_for_job
+from frappe.tests.utils import delete_audit_records_since, delete_committed_docs, wait_for_job
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email, set_request
 
@@ -27,6 +27,37 @@ SCOPES = ["offline_access", "https://outlook.office.com/IMAP.AccessAsUser.All", 
 LINK = {"authorize_url": f"{AUTHORIZE}?x=1", "client_id": "cid", "scopes": SCOPES}
 PERSONAL = email_oauth.ONE_CLICK_PROVIDERS["microsoft"]["personal_tenant"]
 USER_EMAIL = "email-oauth-manager@example.com"
+
+
+# The callback and Token Cache.update_data commit, so the rollback after a test does not undo them.
+
+
+def _delete_committed(doctype: str, *names: str) -> None:
+	"""Delete the documents among `names` that are still there after a rollback.
+
+	Leaves the deletion records to the `_delete_audit_records` cleanup of the test.
+	"""
+	frappe.db.rollback()
+	for name in names:
+		if name and frappe.db.exists(doctype, name):
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	frappe.db.commit()  # nosemgrep
+
+
+def _delete_user(user: str) -> None:
+	frappe.db.rollback()
+	if frappe.db.exists("User", user):
+		welcome_emails = frappe.get_all(
+			"Email Queue Recipient", {"recipient": user, "parenttype": "Email Queue"}, pluck="parent"
+		)
+		delete_committed_docs("User", user)
+		delete_committed_docs("Email Queue", *welcome_emails)
+
+
+def _delete_audit_records(since) -> None:
+	frappe.db.rollback()
+	delete_audit_records_since(since)
+	frappe.db.commit()  # nosemgrep
 
 
 def pilot_path(method: str) -> str:
@@ -294,7 +325,13 @@ def token(email: str, **claims) -> dict:
 
 
 class TestCallback(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls) -> None:
+		super().setUpClass()
+		cls.addClassCleanup(_delete_user, USER_EMAIL)
+
 	def setUp(self) -> None:
+		self.addCleanup(_delete_audit_records, frappe.utils.now_datetime())
 		self.user = create_user(USER_EMAIL).name
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
@@ -305,12 +342,14 @@ class TestCallback(IntegrationTestCase):
 		self.addCleanup(self.delete_mailboxes)
 
 	def delete_mailboxes(self) -> None:
+		frappe.db.rollback()
 		frappe.set_user("Administrator")
-		for name in frappe.get_all(
-			"Email Account", {"email_id": ("like", "%@email-oauth.example.com")}, pluck="name"
-		):
-			frappe.delete_doc("Email Account", name, force=True)
-		frappe.db.commit()  # the callback commits the mailboxes it makes; # nosemgrep
+		_delete_committed(
+			"Email Account",
+			*frappe.get_all(
+				"Email Account", {"email_id": ("like", "%@email-oauth.example.com")}, pluck="name"
+			),
+		)
 
 	def note(self, **values) -> str:
 		state = frappe.generate_hash()
@@ -751,7 +790,6 @@ class TestCallback(IntegrationTestCase):
 				"default_outgoing": 1,
 			}
 		).db_insert()
-		frappe.db.commit()  # nosemgrep
 
 		def refuse_smtp(account: EmailAccount) -> None:
 			if account.enable_outgoing:
@@ -844,8 +882,8 @@ class TestCallback(IntegrationTestCase):
 		frappe.db.set_value(
 			"Connected App", account.connected_app, "token_uri", "https://login.example.com/token"
 		)
-		self.addCleanup(frappe.delete_doc, "Connected App", account.connected_app, force=True)
-		self.addCleanup(frappe.db.delete, "Token Cache", {"connected_app": account.connected_app})
+		self.addCleanup(_delete_committed, "Connected App", account.connected_app)
+		self.addCleanup(_delete_committed, "Token Cache", f"{account.connected_app}-{self.user}")
 
 		account.delete()
 
@@ -858,9 +896,13 @@ class TestCallback(IntegrationTestCase):
 
 
 class TestRefresh(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls) -> None:
+		super().setUpClass()
+		cls.addClassCleanup(_delete_user, USER_EMAIL)
+
 	def setUp(self) -> None:
-		# update_data commits the app, so its cleanup must commit too (cleanups run last-in, first-out)
-		self.addCleanup(frappe.db.commit)
+		self.addCleanup(_delete_audit_records, frappe.utils.now_datetime())
 		self.user = create_user(USER_EMAIL).name
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
@@ -879,11 +921,11 @@ class TestRefresh(IntegrationTestCase):
 				"scopes": [{"scope": "offline_access"}, {"scope": "email"}],
 			}
 		).insert()
+		self.addCleanup(_delete_committed, "Connected App", app.name)
+		self.addCleanup(_delete_committed, "Token Cache", f"{app.name}-{self.user}")
 		frappe.get_doc({"doctype": "Token Cache", "connected_app": app.name, "user": self.user}).update_data(
 			{"access_token": "old", "refresh_token": "rt-old", "expires_in": -60}
 		)
-		self.addCleanup(frappe.delete_doc, "Connected App", app.name, force=True)
-		self.addCleanup(frappe.db.delete, "Token Cache", {"connected_app": app.name})
 		return app
 
 	def test_relay_app_refreshes_through_pilot(self) -> None:

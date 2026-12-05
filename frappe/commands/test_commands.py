@@ -38,6 +38,7 @@ from frappe.modules.import_file import import_doc
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase, timeout
 from frappe.tests.test_query_builder import run_only_if
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
 	add_to_date,
@@ -49,7 +50,6 @@ from frappe.utils import (
 )
 from frappe.utils.backups import BackupGenerator, fetch_latest_backups
 from frappe.utils.logging import get_log_db
-from frappe.utils.scheduler import enable_scheduler, is_scheduler_inactive
 
 _result: Result | None = None
 TEST_SITE = "commands-site-O4PN2QK.test"  # added random string tag to avoid collisions
@@ -147,6 +147,12 @@ def cli(cmd: Command, args: list | None = None):
 			__module = importlib.import_module(_module)
 			importlib.reload(__module)
 			importlib.invalidate_caches()
+
+
+def restore_single_value(doctype, fieldname, value):
+	# looked up at cleanup time: running a command in process leaves frappe.db on a new connection
+	frappe.db.set_single_value(doctype, fieldname, value)
+	frappe.db.commit()
 
 
 class BaseTestCommands(IntegrationTestCase):
@@ -277,8 +283,7 @@ class TestCommands(BaseTestCommands):
 		original = frappe.db.get_single_value("Portal Settings", "default_portal_home")
 		frappe.db.set_single_value("Portal Settings", "default_portal_home", "me?view=list#tab")
 		frappe.db.commit()
-		self.addCleanup(frappe.db.set_single_value, "Portal Settings", "default_portal_home", original)
-		self.addCleanup(frappe.db.commit)
+		self.addCleanup(restore_single_value, "Portal Settings", "default_portal_home", original)
 		frappe.cache.hdel("home_page", user)
 		with patch.dict(frappe.conf, {"developer_mode": 1}), patch("webbrowser.open"):
 			with cli(frappe.commands.site.browse, [frappe.local.site, "--user", user]) as result:
@@ -360,9 +365,9 @@ class TestCommands(BaseTestCommands):
 		return user
 
 	def delete_browse_user(self, user):
+		delete_committed_docs("User", user)
 		frappe.cache.hdel("home_page", user)
 		frappe.sessions.clear_sessions(user, force=True)
-		frappe.delete_doc("User", user, ignore_permissions=True, force=True)
 		frappe.db.commit()
 
 	def test_execute(self):
@@ -487,6 +492,8 @@ class TestCommands(BaseTestCommands):
 				}
 			).insert()
 		frappe.db.commit()
+		todos = frappe.get_all("ToDo", {"creation": (">=", _now)}, pluck="name")
+		self.addCleanup(delete_committed_docs, "ToDo", *todos)
 		todo_count = frappe.db.count("ToDo")
 
 		# check if todos exist, create a partial backup and see if the state is the same after restore
@@ -1150,7 +1157,7 @@ class TestRemoveApp(IntegrationTestCase):
 		module = "Abc Test Uninstall Module"
 		self.addCleanup(self.delete_uninstall_leftovers, module, [])
 		self.addCleanup(self.delete_sidebars, [APP_SIDEBAR, SITE_SIDEBAR, FRAPPE_SIDEBAR])
-		self.addCleanup(frappe.delete_doc, "Sidebar Item Type", APP_TYPE, force=True, ignore_missing=True)
+		self.addCleanup(delete_committed_docs, "Sidebar Item Type", APP_TYPE)
 		self.addCleanup(remove_from_installed_apps, app)
 		self.make_app_module(app, module, [])
 		add_to_installed_apps(app)
@@ -1166,6 +1173,7 @@ class TestRemoveApp(IntegrationTestCase):
 			}
 		)
 		app_layers = self.make_sidebar(APP_SIDEBAR, app, APP_TYPE)
+		self.addCleanup(delete_committed_docs, "Custom Sidebar", *app_layers)
 		site_layers = self.make_sidebar(SITE_SIDEBAR, app, "DocType", standard=0)
 		frappe_layers = self.make_sidebar(FRAPPE_SIDEBAR, "frappe", "DocType")
 
@@ -1203,11 +1211,9 @@ class TestRemoveApp(IntegrationTestCase):
 		]
 
 	def delete_sidebars(self, titles):
-		for title in titles:
-			for layer in frappe.get_all("Custom Sidebar", filters={"sidebar": title}, pluck="name"):
-				frappe.delete_doc("Custom Sidebar", layer, force=True)
-			frappe.delete_doc("Sidebar", title, force=True, ignore_missing=True)
-		frappe.db.commit()  # nosemgrep
+		layers = frappe.get_all("Custom Sidebar", filters={"sidebar": ("in", titles)}, pluck="name")
+		delete_committed_docs("Custom Sidebar", *layers)
+		delete_committed_docs("Sidebar", *titles)
 
 	def make_app_module(self, app, module, doctypes):
 		# In developer mode a new Module Def gets a folder inside its app, and this app doesn't exist
@@ -1235,11 +1241,8 @@ class TestRemoveApp(IntegrationTestCase):
 
 	def delete_uninstall_leftovers(self, module, doctypes):
 		frappe.flags.in_uninstall = False
-		for doctype in doctypes:
-			frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
-			frappe.delete_doc("DocType", doctype, force=True, ignore_missing=True)
-		frappe.delete_doc("Module Def", module, force=True, ignore_missing=True)
-		frappe.db.commit()  # nosemgrep
+		drop_test_doctypes(*doctypes)
+		delete_committed_docs("Module Def", module)
 
 	def test_delete_modules(self):
 		from frappe.installer import (
@@ -1249,10 +1252,14 @@ class TestRemoveApp(IntegrationTestCase):
 			_get_module_linked_doctype_field_map,
 		)
 
+		self.addCleanup(delete_committed_docs, "Module Def", "RemoveThis")
+		self.addCleanup(drop_test_doctypes, "Doctype linked with module def")
 		test_module = frappe.new_doc("Module Def")
 
 		test_module.update({"module_name": "RemoveThis", "app_name": "frappe"})
-		test_module.save()
+		# in developer mode a Module Def of an app is also written into that app's files
+		with patch.dict(frappe.conf, {"developer_mode": 0}):
+			test_module.save()
 
 		module_def_linked_doctype = frappe.get_doc(
 			{
@@ -1346,10 +1353,17 @@ class TestSiteMigration(BaseTestCommands):
 
 class TestAddNewUser(BaseTestCommands):
 	def test_create_user(self):
-		self.execute(
-			"bench --site {site} add-user test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
-		)
-		self.assertEqual(self.returncode, 0)
+		self.addCleanup(delete_committed_docs, "User", "test@gmail.com")
+		# in process, so the user's contact is created here and not by a worker racing the cleanup
+		with patch("frappe.init"), patch("frappe.connect"), patch("frappe.destroy"):
+			result = CliRunner().invoke(
+				frappe.commands.site.add_user_for_sites,
+				shlex.split(
+					"test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
+				),
+				obj=frappe._dict(sites=[frappe.local.site]),
+			)
+		self.assertEqual(result.exit_code, 0, result.output)
 		user = frappe.get_doc("User", "test@gmail.com")
 		roles = {r.role for r in user.roles}
 		self.assertEqual({"Accounts User", "Sales User"}, roles)
@@ -1474,6 +1488,7 @@ class TestCommandUtils(IntegrationTestCase):
 class TestTrimDatabase(IntegrationTestCase):
 	def test_ghost_tables_include_deleted_doctype_tables(self):
 		doctype = new_doctype().insert().name
+		self.addCleanup(drop_test_doctypes, doctype)
 		frappe.db.delete("DocType", {"name": doctype})
 
 		ghost_tables = frappe.commands.site.get_ghost_tables()
@@ -1515,13 +1530,13 @@ class TestSchedulerCLI(BaseTestCommands):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.is_scheduler_active = not is_scheduler_inactive()
+		cls.enable_scheduler = frappe.db.get_single_value("System Settings", "enable_scheduler")
 
 	@classmethod
 	def tearDownClass(cls):
 		super().tearDownClass()
-		if cls.is_scheduler_active:
-			enable_scheduler()
+		frappe.db.set_single_value("System Settings", "enable_scheduler", cls.enable_scheduler)
+		frappe.db.commit()
 
 	def test_scheduler_status(self):
 		self.execute("bench --site {site} scheduler status")

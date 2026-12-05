@@ -22,50 +22,46 @@ from frappe.core.doctype.data_import.importer import (
 )
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, unimplemented_for
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import cint, flt, format_duration, get_user_by_email, getdate
 from frappe.utils.number_format import NumberFormat
 
 doctype_name = "DocType for Import"
+child_doctype_names = ("Child 1 of " + doctype_name, "Child 2 of " + doctype_name)
 SAMPLE_IMPORT_DOC_NAMES = ("Test", "Test 2", "Test 3")
+SAMPLE_IMPORT_FILES = (
+	"sample_import_file.csv",
+	"sample_import_file_for_update.csv",
+	"sample_import_file_semicolon.csv",
+	"sample_import_file_without_mandatory.csv",
+)
+
+# Importer commits after every row, so the rollback after a test does not remove what an import touched.
 
 
-def _delete_data_import(data_import_name):
-	"""Remove a persisted Data Import and its logs after integration tests."""
-	if not data_import_name or not frappe.db.exists("Data Import", data_import_name):
-		return
-	frappe.db.delete("Data Import Log", {"data_import": data_import_name})
-	frappe.delete_doc("Data Import", data_import_name, force=1, ignore_permissions=True)
+def _delete_rows(doctype, filters=None):
+	frappe.db.rollback()
+	frappe.db.delete(doctype, filters)
 	frappe.db.commit()  # nosemgrep
 
 
-def _delete_file(file_name):
-	if not file_name or not frappe.db.exists("File", file_name):
-		return
-	frappe.delete_doc("File", file_name, force=1, ignore_permissions=True)
-	frappe.db.commit()  # nosemgrep
+def _delete_sample_import_files():
+	delete_docs_if_committed(
+		"File", *frappe.get_all("File", {"file_name": ("in", SAMPLE_IMPORT_FILES)}, pluck="name")
+	)
 
 
-def _delete_doctype_records(doctype, names):
-	for name in names:
-		if name:
-			frappe.delete_doc_if_exists(doctype, name, force=1)
-	frappe.db.commit()  # nosemgrep
-
-
-def _delete_import_doc(doctype, name):
-	"""Remove an import document and its logs; Importer commits them row by row."""
-	for log in frappe.get_all("Data Import Log", filters={"data_import": name}, pluck="name"):
-		frappe.delete_doc("Data Import Log", log, force=1, ignore_permissions=True)
-	frappe.delete_doc(doctype, name, force=1, ignore_permissions=True)
+def _set_default(key, value):
+	frappe.db.set_default(key, value)
 	frappe.db.commit()  # nosemgrep
 
 
 def _register_data_import_cleanup(test_case, data_import):
-	test_case.addCleanup(_delete_data_import, data_import.name)
+	test_case.addCleanup(delete_docs_if_committed, "Data Import", data_import.name)
 
 
 def _register_file_cleanup(test_case, file_doc):
-	test_case.addCleanup(_delete_file, file_doc.name)
+	test_case.addCleanup(delete_docs_if_committed, "File", file_doc.name)
 
 
 class RecordingImportProvider(ImportProvider):
@@ -116,12 +112,18 @@ class TestImporter(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		cls.addClassCleanup(drop_test_doctypes, doctype_name, *child_doctype_names)
+		cls.addClassCleanup(_delete_sample_import_files)
 		create_doctype_if_not_exists(
 			doctype_name,
 		)
 
+	def setUp(self):
+		super().setUp()
+		for doctype in (doctype_name, *child_doctype_names):
+			self.addCleanup(_delete_rows, doctype)
+
 	def test_import_uses_the_document_importer(self):
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
 		import_file = get_import_file("sample_import_file")
 		data_import = self.get_importer(doctype_name, import_file)
 
@@ -135,7 +137,6 @@ class TestImporter(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists(doctype_name, "Test"))
 
 	def test_data_import_from_file(self):
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
 		import_file = get_import_file("sample_import_file")
 		data_import = self.get_importer(doctype_name, import_file)
 		data_import.start_import()
@@ -169,11 +170,6 @@ class TestImporter(IntegrationTestCase):
 		self.assertEqual(format_duration(doc3.duration), "5d 5h 45m")
 
 	def test_skip_rows_during_import(self):
-		self.addCleanup(_delete_doctype_records, doctype_name, ("Test 2", "Test 3"))
-		for name in ("Test", "Test 2", "Test 3"):
-			frappe.delete_doc_if_exists(doctype_name, name)
-		frappe.db.commit()  # ensure deletions are flushed to DB before import; # nosemgrep
-
 		import_file = get_import_file("sample_import_file")
 		data_import = self.get_importer(doctype_name, import_file)
 		data_import.append("skipped_rows", {"row_number": 2, "row_data": "[]"})
@@ -251,6 +247,8 @@ class TestImporter(IntegrationTestCase):
 	def test_data_import_without_mandatory_values(self):
 		import_file = get_import_file("sample_import_file_without_mandatory")
 		data_import = self.get_importer(doctype_name, import_file)
+		# the first row fails, and the rollback after it would also remove the uncommitted import
+		frappe.db.commit()  # nosemgrep
 		frappe.clear_messages()
 		data_import.start_import()
 		data_import.reload()
@@ -285,6 +283,8 @@ class TestImporter(IntegrationTestCase):
 	def test_row_failure_is_logged_to_logger(self):
 		import_file = get_import_file("sample_import_file_without_mandatory")
 		data_import = self.get_importer(doctype_name, import_file)
+		# the first row fails, and the rollback after it would also remove the uncommitted import
+		frappe.db.commit()  # nosemgrep
 		frappe.clear_messages()
 		with self.assertLogs(frappe.logger("data_import"), level="ERROR") as captured:
 			data_import.start_import()
@@ -297,8 +297,6 @@ class TestImporter(IntegrationTestCase):
 			table_field_1=[{"child_title": "child title to update"}],
 		)
 		existing_doc.save()
-		frappe.db.commit()  # ensure saved document is visible to other DB connections; # nosemgrep
-		self.addCleanup(_delete_doctype_records, doctype_name, [existing_doc.name])
 
 		import_file = get_import_file("sample_import_file_for_update")
 		data_import = self.get_importer(doctype_name, import_file, update=True)
@@ -331,10 +329,8 @@ class TestImporter(IntegrationTestCase):
 			description="old description",
 		)
 		existing_doc.insert()
-		frappe.db.commit()  # nosemgrep
 
 		new_title = frappe.generate_hash(length=8)
-		self.addCleanup(_delete_doctype_records, doctype_name, [existing_doc.name, new_title])
 
 		import_file = get_import_file("sample_import_file_for_update")
 		data_import = self.get_importer(doctype_name, import_file, import_type=UPSERT)
@@ -393,8 +389,6 @@ class TestImporter(IntegrationTestCase):
 			another_number=2,
 		)
 		existing_doc.insert()
-		frappe.db.commit()  # nosemgrep
-		self.addCleanup(_delete_doctype_records, doctype_name, [existing_doc.name])
 
 		import_file = get_import_file("sample_import_file_for_update")
 		data_import = self.get_importer(doctype_name, import_file, import_type=UPSERT)
@@ -428,7 +422,8 @@ class TestImporter(IntegrationTestCase):
 			.insert()
 			.name
 		)
-		self.addCleanup(_delete_doctype_records, "DocType", [doctype])
+		self.addCleanup(drop_test_doctypes, doctype)
+		self.addCleanup(_delete_rows, "Series", {"name": f"{doctype} Import-"})
 
 		with self.set_user("test@example.com"):
 			changed_doc = frappe.new_doc(doctype, some_fieldname="draft rate").insert()
@@ -452,11 +447,6 @@ class TestImporter(IntegrationTestCase):
 		self.assertCountEqual(submitted, [changed_doc.name, unchanged_doc.name])
 
 	def test_retry_after_timed_out_clears_failed_logs(self):
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
-		for name in SAMPLE_IMPORT_DOC_NAMES:
-			frappe.delete_doc_if_exists(doctype_name, name)
-		frappe.db.commit()  # nosemgrep
-
 		import_file = get_import_file("sample_import_file")
 		data_import = self.get_importer(doctype_name, import_file)
 
@@ -465,7 +455,6 @@ class TestImporter(IntegrationTestCase):
 		# "Test" and "Test 3" but failed on "Test 2" before timing out.
 		for name in ("Test", "Test 3"):
 			frappe.get_doc({"doctype": doctype_name, "title": name}).insert()
-		frappe.db.commit()  # nosemgrep
 
 		create_import_log(
 			data_import.name,
@@ -486,7 +475,6 @@ class TestImporter(IntegrationTestCase):
 			2,
 			{"success": True, "docname": "Test 3", "row_indexes": [5]},
 		)
-		frappe.db.commit()  # nosemgrep
 		data_import.db_set("status", "Timed Out")
 
 		i = Importer(data_import.reference_doctype, data_import=data_import)
@@ -512,10 +500,8 @@ class TestImporter(IntegrationTestCase):
 			description="old description",
 		)
 		existing_doc.insert()
-		frappe.db.commit()  # nosemgrep
 
 		new_title = frappe.generate_hash(length=8)
-		self.addCleanup(_delete_doctype_records, doctype_name, [existing_doc.name, new_title])
 
 		import_file = get_import_file("sample_import_file_for_update")
 		data_import = self.get_importer(doctype_name, import_file, import_type=UPSERT)
@@ -697,7 +683,7 @@ class TestImporter(IntegrationTestCase):
 		data_import.start_import()
 		contact = frappe.db.get_value("Contact", {"first_name": "Zed Create Test"}, ["name", "gender"])
 		if contact:
-			self.addCleanup(_delete_doctype_records, "Contact", [contact[0]])
+			self.addCleanup(delete_docs_if_committed, "Contact", contact[0])
 		self.assertEqual(data_import.reload().status, "Success")
 		self.assertTrue(frappe.db.exists("Gender", gender))
 		self.assertEqual(contact[1], gender)
@@ -707,7 +693,6 @@ class TestImporter(IntegrationTestCase):
 		data_import = self._contact_import_creating_gender(gender, "Zed Skipped Test")
 		data_import.append("skipped_rows", {"row_number": 2, "row_data": "[]"})
 		data_import.save()
-		frappe.db.commit()  # nosemgrep
 
 		data_import.start_import()
 		self.assertFalse(frappe.db.exists("Gender", gender))
@@ -721,7 +706,7 @@ class TestImporter(IntegrationTestCase):
 			data_import.start_import()
 		contact = frappe.db.get_value("Contact", {"first_name": "Zed Allowed Test"}, ["name", "gender"])
 		if contact:
-			self.addCleanup(_delete_doctype_records, "Contact", [contact[0]])
+			self.addCleanup(delete_docs_if_committed, "Contact", contact[0])
 		self.assertEqual(data_import.reload().status, "Success")
 		self.assertEqual(
 			frappe.db.get_value("Gender", gender, "owner"), get_user_by_email("test@example.com")
@@ -731,8 +716,11 @@ class TestImporter(IntegrationTestCase):
 	def test_user_without_create_permission_gets_the_link_error(self):
 		gender = "Data Import Test Gender Denied"
 		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test")
+		user = self._user_without_gender_create()
+		# the only row fails, and the rollback after it would also remove the uncommitted import and user
+		frappe.db.commit()  # nosemgrep
 
-		with self.set_user(self._user_without_gender_create()):
+		with self.set_user(user):
 			data_import.start_import()
 		self.assertEqual(data_import.reload().status, "Error")
 		self.assertFalse(frappe.db.exists("Gender", gender))
@@ -749,7 +737,7 @@ class TestImporter(IntegrationTestCase):
 
 	def _contact_import_creating_gender(self, gender, first_name):
 		"""A saved Contact import whose missing Gender is marked to be created when the import runs."""
-		self.addCleanup(_delete_doctype_records, "Gender", [gender])
+		self.addCleanup(delete_docs_if_committed, "Gender", gender)
 		import_file = frappe.get_doc(
 			doctype="File",
 			content=f"First Name,Gender\n{first_name},{gender}\n",
@@ -766,7 +754,6 @@ class TestImporter(IntegrationTestCase):
 		mapping.create_new = 1
 		data_import.save()
 		self.assertEqual(data_import.value_mappings[0].create_new, 1)
-		frappe.db.commit()  # nosemgrep
 		return data_import
 
 	def _user_without_gender_create(self):
@@ -784,8 +771,7 @@ class TestImporter(IntegrationTestCase):
 				"roles": [{"role": "Sales User"}],
 			}
 		).insert(ignore_permissions=True)
-		frappe.db.commit()  # nosemgrep
-		self.addCleanup(_delete_doctype_records, "User", [user.name])
+		self.addCleanup(delete_docs_if_committed, "User", user.name)
 		return user.name
 
 	def _contact_import_with_late_bad_row(self):
@@ -958,7 +944,7 @@ class TestImporter(IntegrationTestCase):
 		)
 		import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
-		self.addCleanup(_delete_doctype_records, "Currency", ["_Test User Language"])
+		self.addCleanup(delete_docs_if_committed, "Currency", "_Test User Language")
 
 		with (
 			self.set_user("test@example.com"),
@@ -969,6 +955,7 @@ class TestImporter(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Currency", "_Test User Language"))
 
 	def test_invalid_link_and_select_values_warn_once_per_column(self):
+		import os
 		import tempfile
 
 		from frappe.core.doctype.data_import.importer import ImportFile
@@ -978,6 +965,7 @@ class TestImporter(IntegrationTestCase):
 			f.write("Description,Status,Allocated To\n")
 			for i in range(3):
 				f.write(f"Task {i},Bogus,nobody@example.com\n")
+		self.addCleanup(os.remove, f.name)
 		import_file = ImportFile("ToDo", f.name, import_type="Insert New Records", console=True)
 		# Row warnings are only raised while rows are parsed into documents.
 		import_file.get_payloads_for_import()
@@ -1007,7 +995,7 @@ class TestImporter(IntegrationTestCase):
 	def test_import_through_doctype_without_payload_count(self):
 		"""Apps pass their own import doctype (e.g. Bank Statement Import) that has no payload_count column."""
 		import_doctype = create_import_doctype_without_payload_count()
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
+		self.addCleanup(drop_test_doctypes, import_doctype)
 
 		with self.set_user("test@example.com"):
 			import_doc = frappe.get_doc(
@@ -1018,7 +1006,8 @@ class TestImporter(IntegrationTestCase):
 					"import_file": get_import_file("sample_import_file").file_url,
 				}
 			).insert()
-			self.addCleanup(_delete_import_doc, import_doctype, import_doc.name)
+			self.addCleanup(_delete_rows, "Data Import Log", {"data_import": import_doc.name})
+			self.addCleanup(delete_docs_if_committed, import_doctype, import_doc.name)
 
 			Importer(doctype_name, data_import=import_doc).import_data()
 
@@ -1027,8 +1016,6 @@ class TestImporter(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists(doctype_name, "Test"))
 
 	def test_import_provider_creates_the_records(self):
-		_delete_doctype_records(doctype_name, SAMPLE_IMPORT_DOC_NAMES)
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
 		data_import = self.get_importer(doctype_name, get_import_file("sample_import_file"))
 
 		with self.patch_hooks(_provider_hooks(MetaFieldsImportProvider)):
@@ -1049,8 +1036,6 @@ class TestImporter(IntegrationTestCase):
 		self.assertIn("<b>Bad</b>", message)
 
 	def test_import_provider_warnings_block_the_import(self):
-		_delete_doctype_records(doctype_name, SAMPLE_IMPORT_DOC_NAMES)
-		self.addCleanup(_delete_doctype_records, doctype_name, SAMPLE_IMPORT_DOC_NAMES)
 		data_import = self.get_importer(doctype_name, get_import_file("sample_import_file"))
 
 		with self.patch_hooks(_provider_hooks(RejectingImportProvider)):
@@ -1094,7 +1079,6 @@ class TestImporter(IntegrationTestCase):
 		data_import.import_file = import_file.file_url
 		data_import.use_csv_sniffer = use_sniffer
 		data_import.insert()
-		frappe.db.commit()  # Commit so that the first import failure does not rollback the Data Import insert.  # nosemgrep
 		_register_data_import_cleanup(self, data_import)
 
 		return data_import
@@ -1108,7 +1092,6 @@ class TestImporter(IntegrationTestCase):
 		# deliberately overwrite default delimiter options here, causing to fail when parsing `;`
 		data_import.delimiter_options = ","
 		data_import.insert()
-		frappe.db.commit()  # nosemgrep
 		_register_data_import_cleanup(self, data_import)
 
 		return data_import
@@ -1139,7 +1122,7 @@ class TestImporter(IntegrationTestCase):
 					self.assertEqual(_parse_number(value, NumberFormat.from_string(number_format)), expected)
 
 	def start_currency_import(self, number_format, value):
-		self.addCleanup(frappe.db.set_default, "number_format", frappe.db.get_default("number_format"))
+		self.addCleanup(_set_default, "number_format", frappe.db.get_default("number_format"))
 		frappe.db.set_default("number_format", number_format)
 
 		import_file = frappe.get_doc(
@@ -1150,7 +1133,7 @@ class TestImporter(IntegrationTestCase):
 		)
 		import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
-		self.addCleanup(_delete_doctype_records, "Currency", ["_Test Number Format"])
+		self.addCleanup(delete_docs_if_committed, "Currency", "_Test Number Format")
 
 		data_import = self.get_importer("Currency", import_file)
 		data_import.start_import()
@@ -1328,7 +1311,12 @@ class TestTreeDataImport(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
 		cls._ensure_tree_doctype()
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(_delete_rows, self.doctype_name)
 
 	@classmethod
 	def _ensure_tree_doctype(cls):
@@ -1371,7 +1359,6 @@ class TestTreeDataImport(IntegrationTestCase):
 		data_import.reference_doctype = self.doctype_name
 		data_import.import_file = file_doc.file_url
 		data_import.insert()
-		frappe.db.commit()  # Ensure Data Import insert is persisted before subsequent operations; # nosemgrep
 		_register_data_import_cleanup(self, data_import)
 		_register_file_cleanup(self, file_doc)
 		return data_import
@@ -1427,11 +1414,6 @@ class TestTreeDataImport(IntegrationTestCase):
 		meta = frappe.get_meta(self.doctype_name)
 		parent_field = meta.nsm_parent_field
 
-		# Delete leaves before parents — NestedSet blocks deleting a node with children.
-		for name in ("Leaf", "Division", "Root"):
-			frappe.delete_doc_if_exists(self.doctype_name, name)
-		frappe.db.commit()  # ensure deletions are flushed to DB before import; # nosemgrep
-
 		rows = [
 			("Root", "1", ""),
 			("Division", "1", "Root"),
@@ -1441,11 +1423,6 @@ class TestTreeDataImport(IntegrationTestCase):
 		Importer(self.doctype_name, data_import=data_import).import_data()
 
 		self.assertEqual(frappe.db.get_value(self.doctype_name, "Leaf", parent_field), "Division")
-
-		# Same child-first order for teardown after the import.
-		for name in ("Leaf", "Division", "Root"):
-			frappe.delete_doc_if_exists(self.doctype_name, name)
-		frappe.db.commit()  # nosemgrep
 
 	def test_field_autoname_tree_skips_alias_mode(self):
 		self.assertFalse(uses_tree_alias_references(self.doctype_name))
@@ -1471,7 +1448,12 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
 		cls._ensure_tree_doctype()
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(_delete_rows, self.doctype_name)
 
 	@classmethod
 	def _ensure_tree_doctype(cls):
@@ -1522,26 +1504,15 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		data_import.reference_doctype = self.doctype_name
 		data_import.import_file = file_doc.file_url
 		data_import.insert()
-		frappe.db.commit()  # Ensure Data Import insert is persisted before subsequent operations; # nosemgrep
 		_register_data_import_cleanup(self, data_import)
 		_register_file_cleanup(self, file_doc)
 		return data_import
 
-	def _cleanup_docs(self, labels):
-		for label in reversed(labels):
-			for name in frappe.get_all(self.doctype_name, filters={"node_label": label}, pluck="name"):
-				frappe.delete_doc(self.doctype_name, name, force=1)
-		frappe.db.commit()  # Ensure deletions are flushed to DB before continuing; # nosemgrep
-
 	def test_upsert_update_does_not_reset_omitted_defaults(self):
 		"""UPSERT update must not overwrite fields omitted from the template with DocType defaults."""
-		labels = ("Root Node",)
-		self._cleanup_docs(labels)
-
 		root = frappe.get_doc(
 			{"doctype": self.doctype_name, "node_label": "Root Node", "is_group": 1}
 		).insert()
-		frappe.db.commit()  # nosemgrep
 
 		rows = [(root.name, "Root Node Updated", "", "")]
 		data_import = self._get_importer(self._make_csv_file(rows, include_id=True), import_type=UPSERT)
@@ -1550,19 +1521,14 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(self.doctype_name, root.name, "node_label"), "Root Node Updated")
 		self.assertEqual(cint(frappe.db.get_value(self.doctype_name, root.name, "is_group")), 1)
 
-		self._cleanup_docs(labels)
-
 	def test_tree_alias_upsert_registers_updated_parent_for_children(self):
 		"""UPSERT update path must register aliases so later rows resolve parent links."""
 		meta = frappe.get_meta(self.doctype_name)
 		parent_field = meta.nsm_parent_field
-		labels = ("Root Node", "Child Node")
-		self._cleanup_docs(labels)
 
 		root = frappe.get_doc(
 			{"doctype": self.doctype_name, "node_label": "Root Node", "is_group": 1}
 		).insert()
-		frappe.db.commit()  # nosemgrep
 
 		rows = [
 			(root.name, "Root Node", "1", ""),
@@ -1574,8 +1540,6 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		child_name = frappe.db.get_value(self.doctype_name, {"node_label": "Child Node"})
 		self.assertTrue(child_name)
 		self.assertEqual(frappe.db.get_value(self.doctype_name, child_name, parent_field), root.name)
-
-		self._cleanup_docs(labels)
 
 	def test_series_autoname_tree_uses_alias_mode(self):
 		self.assertTrue(uses_tree_alias_references(self.doctype_name))
@@ -1618,9 +1582,7 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		from frappe.core.doctype.data_import.value_mapping import get_blocking_warnings
 
 		existing_label = "Existing Root"
-		self._cleanup_docs((existing_label, "New Child"))
 		frappe.get_doc({"doctype": self.doctype_name, "node_label": existing_label, "is_group": 1}).insert()
-		frappe.db.commit()  # nosemgrep
 
 		rows = [("New Child", "0", existing_label)]
 		data_import = self._get_importer(self._make_csv_file(rows))
@@ -1636,12 +1598,8 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		imp.import_data()
 		self.assertTrue(frappe.db.get_value(self.doctype_name, {"node_label": "New Child"}))
 
-		self._cleanup_docs((existing_label, "New Child"))
-
 	def test_blocked_import_resets_status_to_pending(self):
 		"""A run stopped by prechecks must stay actionable instead of sticking on In Progress."""
-		self._cleanup_docs(("Orphan Child",))
-
 		# "Ghost Parent" exists neither in the file nor in the DB, so the parent warning blocks.
 		rows = [("Orphan Child", "0", "Ghost Parent")]
 		data_import = self._get_importer(self._make_csv_file(rows))
@@ -1656,15 +1614,10 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		self.assertTrue(frappe.parse_json(data_import.template_warnings or "[]"))
 		self.assertFalse(frappe.db.exists(self.doctype_name, {"node_label": "Orphan Child"}))
 
-		self._cleanup_docs(("Orphan Child",))
-
 	def test_tree_preview_nests_subtree_with_external_db_parent(self):
 		"""In-file subtree under a DB-only parent is nested in preview, not shown as orphans."""
 		existing_label = "Existing Root"
-		labels = (existing_label, "Branch A", "Branch B", "Branch C")
-		self._cleanup_docs(labels)
 		frappe.get_doc({"doctype": self.doctype_name, "node_label": existing_label, "is_group": 1}).insert()
-		frappe.db.commit()  # nosemgrep
 
 		rows = [
 			("Branch C", "0", "Branch B"),
@@ -1681,18 +1634,13 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		self.assertEqual(nodes_by_id["Branch B"].depth, 1)
 		self.assertEqual(nodes_by_id["Branch C"].depth, 2)
 
-		self._cleanup_docs(labels)
-
 	def test_tree_alias_shared_by_existing_records_is_not_resolved(self):
 		from frappe.core.doctype.data_import.value_mapping import get_blocking_warnings
 
-		labels = ("Shared Root", "New Child")
-		self._cleanup_docs(labels)
 		for _ in range(2):
 			frappe.get_doc(
 				{"doctype": self.doctype_name, "node_label": "Shared Root", "is_group": 1}
 			).insert()
-		frappe.db.commit()  # nosemgrep
 
 		data_import = self._get_importer(self._make_csv_file([("New Child", "0", "Shared Root")]))
 		preview = data_import.get_preview_from_template()
@@ -1705,13 +1653,9 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 			get_blocking_warnings(imp.import_file.get_all_warnings(), imp.import_file, data_import)
 		)
 
-		self._cleanup_docs(labels)
-
 	def test_tree_alias_import(self):
 		meta = frappe.get_meta(self.doctype_name)
 		parent_field = meta.nsm_parent_field
-		labels = ("Root Node", "Child Node")
-		self._cleanup_docs(labels)
 
 		rows = [
 			("Child Node", "0", "Root Node"),
@@ -1727,8 +1671,6 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(self.doctype_name, child_name, parent_field), root_name)
 
 	def test_tree_alias_import_keeps_rows_with_same_label(self):
-		self._cleanup_docs(("Leaf Node",))
-
 		rows = [("Leaf Node", "0", ""), ("Leaf Node", "0", "")]
 		data_import = self._get_importer(self._make_csv_file(rows))
 		with self.set_user("test@example.com"):
@@ -1748,8 +1690,6 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		"""UPDATE imports must resolve parent aliases to document names, like INSERT."""
 		meta = frappe.get_meta(self.doctype_name)
 		parent_field = meta.nsm_parent_field
-		labels = ("Root Node", "Child Node")
-		self._cleanup_docs(labels)
 
 		root = frappe.get_doc(
 			{"doctype": self.doctype_name, "node_label": "Root Node", "is_group": 1}
@@ -1762,7 +1702,6 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 				parent_field: root.name,
 			}
 		).insert()
-		frappe.db.commit()  # nosemgrep
 
 		rows = [(child.name, "Child Node", "1", "Root Node")]
 		data_import = self._get_importer(self._make_csv_file(rows, include_id=True), update=True)
@@ -1770,5 +1709,3 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value(self.doctype_name, child.name, parent_field), root.name)
 		self.assertEqual(cint(frappe.db.get_value(self.doctype_name, child.name, "is_group")), 1)
-
-		self._cleanup_docs(labels)

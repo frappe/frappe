@@ -7,6 +7,7 @@ import frappe
 from frappe.core.doctype.user.user import generate_keys
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
+from frappe.tests.utils import delete_committed_docs
 from frappe.utils import get_test_client
 
 
@@ -34,8 +35,7 @@ class McpTestCase(IntegrationTestCase):
 
 	def delete_user(self, user):
 		frappe.set_user("Administrator")
-		frappe.delete_doc_if_exists("User", user)
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs("User", user)
 
 	def request(self, payload=None, *, method="POST", headers=None, body=None, path="/api/v2/mcp", auth=True):
 		request_headers = {"Content-Type": "application/json", "Accept": "application/json"}

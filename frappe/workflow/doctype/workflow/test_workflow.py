@@ -17,7 +17,7 @@ from frappe.model.workflow import (
 	get_workflow_names,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import make_test_records
+from frappe.tests.utils import delete_committed_docs, drop_columns, drop_test_doctypes, make_test_records
 from frappe.utils import get_user_by_email, random_string
 
 
@@ -27,8 +27,12 @@ class TestWorkflow(IntegrationTestCase):
 		super().setUpClass()
 		make_test_records("User")
 		cls.enterClassContext(cls.enable_safe_exec())
-		create_workflow_state_field("ToDo")
-		create_workflow_state_field("Domain")
+		started = frappe.utils.now_datetime()
+		for doctype in ("ToDo", "Domain"):
+			if create_workflow_state_field(doctype):
+				cls.addClassCleanup(drop_workflow_state_field, doctype, started)
+		if not frappe.db.exists("DocType", "Test Submittable Doc"):
+			cls.addClassCleanup(drop_test_doctypes, "Test Submittable Doc")
 		create_new_submittable_doctype()
 
 	def setUp(self):
@@ -677,7 +681,9 @@ class TestConditionalWorkflow(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		create_workflow_state_field("ToDo")
+		started = frappe.utils.now_datetime()
+		if create_workflow_state_field("ToDo"):
+			cls.addClassCleanup(drop_workflow_state_field, "ToDo", started)
 
 	def setUp(self):
 		"""Start from a doctype no workflow governs.
@@ -930,7 +936,7 @@ def create_workflow_state_field(doctype):
 	for every test that follows.
 	"""
 	if frappe.get_meta(doctype).get_field("workflow_state"):
-		return
+		return False
 
 	frappe.get_doc(
 		{
@@ -945,6 +951,17 @@ def create_workflow_state_field(doctype):
 			"allow_on_submit": 1,
 		}
 	).insert(ignore_if_duplicate=True)
+	return True
+
+
+def drop_workflow_state_field(doctype, since):
+	delete_committed_docs("Custom Field", f"{doctype}-workflow_state")
+	drop_columns(doctype, "workflow_state")
+	frappe.db.delete(
+		"Permission Log", {"for_doctype": "DocType", "for_document": doctype, "creation": (">=", since)}
+	)
+	frappe.db.commit()  # nosemgrep
+	frappe.clear_cache(doctype=doctype)
 
 
 def create_user_without_roles() -> str:
@@ -1098,14 +1115,12 @@ class TestWorkflowFieldLevelRead(IntegrationTestCase):
 		try:
 			frappe.db.rollback()
 			frappe.set_user("Administrator")
-			for action in frappe.get_all(
-				"Workflow Action", {"reference_doctype": self.doctype}, pluck="name"
-			):
-				frappe.delete_doc("Workflow Action", action, force=True)
-			frappe.delete_doc("Workflow", self.workflow.name, force=True)
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			actions = frappe.get_all("Workflow Action", {"reference_doctype": self.doctype}, pluck="name")
+			delete_committed_docs("Workflow Action", *actions)
+			delete_committed_docs("Workflow", self.workflow.name)
+			delete_committed_docs(self.doctype, *frappe.get_all(self.doctype, pluck="name"))
+			drop_test_doctypes(self.doctype)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 

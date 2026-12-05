@@ -5,6 +5,7 @@ import frappe
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import (
 	SAFE_EXEC_CONFIG_KEY,
@@ -409,9 +410,7 @@ class TestSafeDoc(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.delete_doc("DocType", "Test SafeDoc Parent", ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", "Test SafeDoc Row", ignore_missing=True, force=True)
-		frappe.db.commit()
+		drop_test_doctypes("Test SafeDoc Parent", "Test SafeDoc Row")
 		super().tearDownClass()
 
 	def _make_parent(self, absolute_value=0):

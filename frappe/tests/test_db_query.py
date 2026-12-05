@@ -30,11 +30,13 @@ def setup_test_user(set_user=False):
 	test_user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 	original_user = frappe.session.user
 	original_roles = [role.role for role in test_user.roles]
+	committed = []
 
 	try:
 		test_user.set("roles", [])
 		test_user.append_roles("Blogger")
 		test_user.save(ignore_permissions=True)
+		frappe.db.after_commit.add(lambda: committed.append(True))
 
 		if set_user:
 			frappe.set_user(test_user.name)
@@ -46,6 +48,9 @@ def setup_test_user(set_user=False):
 		test_user.set("roles", [])
 		test_user.append_roles(*original_roles)
 		test_user.save(ignore_permissions=True)
+		if committed:
+			# the block committed the removed roles, so the rollback after the test would keep them
+			frappe.db.commit()  # nosemgrep
 
 
 @contextmanager
@@ -953,6 +958,8 @@ class TestDBQuery(IntegrationTestCase):
 
 	def test_of_not_of_descendant_ancestors(self):
 		frappe.set_user("Administrator")
+		create_nested_doctype()
+		create_nested_doctype_records()
 		clear_user_permissions_for_doctype("Nested DocType")
 
 		# in descendants filter

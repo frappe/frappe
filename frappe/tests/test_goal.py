@@ -14,10 +14,7 @@ EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
 class TestGoal(IntegrationTestCase):
 	def setUp(self):
-		make_test_objects("Event", reset=True)
-
-	def tearDown(self):
-		frappe.db.delete("Event")
+		self.events = make_test_objects("Event", reset=True)
 
 	def test_get_monthly_results(self):
 		"""Test monthly aggregation values of a field"""
@@ -25,7 +22,7 @@ class TestGoal(IntegrationTestCase):
 			"Event",
 			"subject",
 			"creation",
-			filters={"event_type": "Private"},
+			filters={"event_type": "Private", "name": ("in", self.events)},
 			aggregation="count",
 		)
 
@@ -34,14 +31,16 @@ class TestGoal(IntegrationTestCase):
 	def test_get_monthly_results_sum(self):
 		"""sum/avg must aggregate the column, not a string literal -- the literal form
 		(`sum('send_reminder')`) sums to 0 on MariaDB and errors on Postgres."""
-		for name in frappe.get_all("Event", filters={"event_type": "Private"}, pluck="name"):
+		for name in frappe.get_all(
+			"Event", filters={"event_type": "Private", "name": ("in", self.events)}, pluck="name"
+		):
 			frappe.db.set_value("Event", name, "send_reminder", 1)
 
 		result_dict = get_monthly_results(
 			"Event",
 			"send_reminder",
 			"creation",
-			filters={"event_type": "Private"},
+			filters={"event_type": "Private", "name": ("in", self.events)},
 			aggregation="sum",
 		)
 

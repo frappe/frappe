@@ -11,6 +11,7 @@ from frappe.database import savepoint
 from frappe.desk.form import linked_with
 from frappe.model.delete_doc import LinkedDocumentsOverflow, get_linked_docs
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 
 
 def hard_delete_referencing_child2_records(doc, method=None):
@@ -66,6 +67,7 @@ def make_linked_entry(target, name=None):
 
 class TestLinkedWith(IntegrationTestCase):
 	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
 		parent_doctype = new_doctype("Parent DocType")
 		parent_doctype.is_submittable = 1
 		parent_doctype.insert()
@@ -117,11 +119,6 @@ class TestLinkedWith(IntegrationTestCase):
 		)
 		child_doctype2.is_submittable = 1
 		child_doctype2.insert()
-
-	def tearDown(self):
-		for doctype in ["Parent DocType", "Child DocType1", "Child DocType2"]:
-			frappe.delete_doc("DocType", doctype)
-			frappe.db.commit()
 
 	def test_get_doctype_references_by_link_field(self):
 		references = linked_with.get_references_across_doctypes_by_link_field(to_doctypes=["Parent DocType"])

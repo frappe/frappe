@@ -9,17 +9,29 @@ import frappe
 from frappe.core.doctype.prepared_report.prepared_report import delete_prepared_reports
 from frappe.desk.query_report import generate_report_result, get_prepared_report_result, get_report_doc
 from frappe.tests import IntegrationTestCase, timeout
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
 @requires_test_service(TestService.BACKGROUND_WORKER)
 class TestPreparedReport(IntegrationTestCase):
 	@classmethod
-	def tearDownClass(cls):
-		for r in frappe.get_all("Prepared Report", pluck="name"):
-			frappe.delete_doc("Prepared Report", r, force=True, delete_permanently=True)
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.started = frappe.utils.now_datetime()
 
-		frappe.db.commit()
+	@classmethod
+	def tearDownClass(cls):
+		try:
+			since = {"creation": (">=", cls.started)}
+			for doctype, filters in (
+				("Prepared Report", {}),
+				("Background Task", {"ref_doctype": "Prepared Report"}),
+				("Notification Log", {"document_type": "Report"}),
+			):
+				delete_committed_docs(doctype, *frappe.get_all(doctype, {**filters, **since}, pluck="name"))
+		finally:
+			super().tearDownClass()
 
 	@timeout(seconds=20)
 	def wait_for_status(self, report, status):
@@ -143,4 +155,4 @@ def test_report(**args):
 		frappe.db.commit()
 		yield report
 	finally:
-		report.delete()
+		delete_committed_docs("Report", report.name)

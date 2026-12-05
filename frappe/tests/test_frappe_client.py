@@ -11,6 +11,7 @@ import frappe
 from frappe.frappeclient import FrappeClient, FrappeException
 from frappe.model import default_fields
 from frappe.tests import IntegrationTestCase, UnitTestCase
+from frappe.tests.utils import delete_audit_records_since, delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils.data import get_url
 
@@ -19,8 +20,26 @@ from frappe.utils.data import get_url
 class TestFrappeClient(IntegrationTestCase):
 	PASSWORD = frappe.conf.admin_password or "admin"
 
+	def setUp(self):
+		super().setUp()
+		self.started = frappe.utils.now_datetime()
+
+	def tearDown(self):
+		frappe.db.rollback()
+		for doctype in ("Note", "Contact", "Event", "Communication"):
+			names = frappe.get_all(doctype, {"creation": (">=", self.started)}, pluck="name")
+			delete_committed_docs(doctype, *names)
+		frappe.db.delete("Version", {"creation": (">=", self.started)})
+		delete_audit_records_since(self.started)
+		frappe.db.commit()  # nosemgrep
+
+	def client(self):
+		client = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		self.addCleanup(client.logout)
+		return client
+
 	def test_insert_many(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		server.insert_many(
 			[
 				{"doctype": "Note", "title": "Sing"},
@@ -40,7 +59,7 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertIn("sixpence", records)
 
 	def test_create_doc(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		response = server.insert({"doctype": "Note", "title": "test_create"})
 
 		for field in default_fields:
@@ -50,13 +69,14 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertEqual(response.get("title"), "test_create")
 
 	def test_list_docs(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
+		server.insert({"doctype": "Note", "title": "test_list_docs"})
 		doc_list = server.get_list("Note")
 
 		self.assertTrue(len(doc_list))
 
 	def test_list_summary(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		server.insert_many(
 			[
 				{"doctype": "Note", "title": "Sing"},
@@ -89,7 +109,7 @@ class TestFrappeClient(IntegrationTestCase):
 		USER = "Administrator"
 		TITLE = "get_this"
 		DOCTYPE = "Note"
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 
 		NAME = server.insert({"doctype": DOCTYPE, "title": TITLE}).get("name")
 		doc = server.get_doc(DOCTYPE, NAME)
@@ -104,20 +124,20 @@ class TestFrappeClient(IntegrationTestCase):
 
 	def test_get_value_by_filters(self):
 		CONTENT = "test get value"
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		server.insert({"doctype": "Note", "title": "get_value", "content": CONTENT}).get("name")
 
 		self.assertEqual(server.get_value("Note", "content", {"title": "get_value"}).get("content"), CONTENT)
 
 	def test_get_value_by_name(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		CONTENT = "test get value"
 		NAME = server.insert({"doctype": "Note", "title": "get_value", "content": CONTENT}).get("name")
 
 		self.assertEqual(server.get_value("Note", "content", NAME).get("content"), CONTENT)
 
 	def test_get_value_with_malicious_query(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		server.insert({"doctype": "Note", "title": "get_value"})
 
 		self.assertRaises(
@@ -129,7 +149,7 @@ class TestFrappeClient(IntegrationTestCase):
 		)
 
 	def test_get_single(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		server.set_value("Website Settings", "Website Settings", "title_prefix", "test-prefix")
 		self.assertEqual(
 			server.get_value("Website Settings", "title_prefix", "Website Settings").get("title_prefix"),
@@ -143,7 +163,7 @@ class TestFrappeClient(IntegrationTestCase):
 		frappe.db.commit()
 
 	def test_update_doc(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		resp = server.insert({"doctype": "Note", "title": "Sing"})
 		doc = server.get_doc("Note", resp.get("name"))
 
@@ -153,17 +173,7 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertTrue(doc["content"] == CONTENT)
 
 	def test_update_child_doc(self):
-		# Earlier HTTP calls can advance the SQLite WAL while this process still
-		# holds an older read snapshot. Start cleanup from the latest snapshot.
-		frappe.db.rollback()
-		frappe.db.delete("Contact", {"first_name": "George", "last_name": "Steevens"})
-		frappe.db.delete("Contact", {"first_name": "William", "last_name": "Shakespeare"})
-		frappe.db.delete("Communication", {"reference_doctype": "Event"})
-		frappe.db.delete("Communication Link", {"link_doctype": "Contact"})
-		frappe.db.delete("Event", {"subject": "Sing a song of sixpence"})
-		frappe.db.delete("Event Participants", {"reference_doctype": "Contact"})
-		frappe.db.commit()
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 
 		# create multiple contacts
 		server.insert_many(
@@ -198,7 +208,7 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Communication Link", {"link_name": "William Shakespeare"}))
 
 	def test_delete_doc(self):
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		NAME_TO_DELETE = server.insert({"doctype": "Note", "title": "Sing"}).get("name")
 		server.delete("Note", NAME_TO_DELETE)
 		self.assertFalse(frappe.db.get_value("Note", NAME_TO_DELETE))
@@ -206,7 +216,7 @@ class TestFrappeClient(IntegrationTestCase):
 	def test_auth_via_api_key_secret(self):
 		# Generate and read the credentials through the web process that will
 		# authenticate them. This avoids cross-process SQLite snapshot races.
-		server = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		server = self.client()
 		keys = server.post_api("frappe.core.doctype.user.user.generate_keys", {"user": "Administrator"})
 		api_key = keys["api_key"]
 		generated_secret = keys["api_secret"]
