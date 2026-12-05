@@ -1519,8 +1519,9 @@ class Engine:
 		if not isinstance(field, Field):
 			return True
 		table_name = self.table.get_table_name()
-		# a left join yields NULL for missing rows, even in NOT NULL columns
-		if field.table and field.table.get_table_name() != table_name:
+		# a select alias has no table and can stand for any column; a left join
+		# yields NULL for missing rows, even in NOT NULL columns
+		if not field.table or field.table.get_table_name() != table_name:
 			return True
 		return self._is_field_nullable(table_name.removeprefix("tab"), field.name)
 
@@ -2202,7 +2203,7 @@ class Engine:
 	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
 		"""Check if a field can contain NULL values."""
 		# primary key is never nullable, modified is usually indexed by default and always present
-		if fieldname in ("name", "modified", "creation"):
+		if fieldname in ("name", "modified", "creation", "idx", "docstatus"):
 			return False
 
 		try:
