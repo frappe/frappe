@@ -1009,6 +1009,18 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(frappe.db.sql("select 'abc' NOT REGEXP 'z'")[0][0], True)
 		self.assertEqual(frappe.db.sql("select 'A REGEXP B'")[0][0], "A REGEXP B")
 
+	@run_only_if(db_type_is.POSTGRES)
+	def test_text_columns_compare_case_insensitively(self):
+		self.assertEqual(frappe.db.get_value("User", "ADMINISTRATOR"), "Administrator")
+		self.assertEqual(
+			frappe.get_all("User", {"name": ["in", ["administrator"]]}, pluck="name"), ["Administrator"]
+		)
+		self.assertIn("Administrator", frappe.get_all("User", {"name": ["like", "admin%"]}, pluck="name"))
+		self.assertIn("Administrator", frappe.get_all("User", {"name": ["regex", "^ADMIN"]}, pluck="name"))
+		self.assertIn(
+			"Administrator", frappe.db.sql_list("select name from `tabUser` where name REGEXP %s", "^admin")
+		)
+
 	@run_only_if(db_type_is.SQLITE)
 	def test_modify_query_transpiles_mariadb_sql_to_sqlite(self):
 		from frappe.database.sqlite.database import modify_query
