@@ -141,7 +141,7 @@ class TO_TSVECTOR(DistinctOptionFunction):
 	def get_function_sql(self, **kwargs):
 		s = super(DistinctOptionFunction, self).get_function_sql(**kwargs)
 		if self._against:
-			return f"{s} @@ TO_TSQUERY('english', {frappe.db.escape(prefix_tsquery(self._against))})"
+			return f"{s} @@ {prefix_tsquery_sql(self._against)}"
 		return s
 
 	@builder
@@ -152,6 +152,13 @@ class TO_TSVECTOR(DistinctOptionFunction):
 		        text (str): [ the text string that we match it against ]
 		"""
 		self._against = text
+
+
+def prefix_tsquery_sql(search_text: str) -> str:
+	"""The `english` prefix tsquery, or the `simple` one when every word is a stop word, like `over`."""
+	query = frappe.db.escape(prefix_tsquery(search_text))
+	english = f"TO_TSQUERY('english', {query})"
+	return f"CASE WHEN NUMNODE({english}) > 0 THEN {english} ELSE TO_TSQUERY('simple', {query}) END"
 
 
 def prefix_tsquery(search_text: str) -> str:
