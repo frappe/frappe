@@ -79,6 +79,14 @@ class TestGlobalSearch(IntegrationTestCase):
 			in results[0].content
 		)
 
+	def test_search_matches_word_prefixes(self):
+		self.insert_test_events()
+		results = global_search.search("extraterres")
+		self.assertIn("extraterrestrial", results[0].content)
+
+		results = global_search.search("Mulder awak")
+		self.assertIn("Mulder awakens", results[0].content)
+
 	def test_search_drops_unreadable_hit_without_message(self):
 		frappe.get_doc(
 			doctype="Event", subject="Board meeting agenda", event_type="Private", starts_on=now_datetime()
