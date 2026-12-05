@@ -112,6 +112,7 @@ import {
 	computed,
 	ref,
 	watch,
+	watchEffect,
 	useAttrs,
 	inject,
 	ComputedRef,
@@ -168,20 +169,6 @@ const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HT
 const isEmptyContainer = computed(
 	() => props.block.isContainer() && !props.block.isRoot() && !props.block.hasChildren(),
 )
-const boxStyles = ["background", "backgroundColor", "backgroundImage", "border", "borderWidth", "boxShadow"]
-const noBoxValues = ["", "0", "0px", "none", "transparent", "unset"]
-const boxClass = /^(bg|border|shadow|ring)(-|$)/
-const noBoxClasses = ["bg-transparent", "border-0", "border-none", "shadow-none", "ring-0"]
-const hasVisibleBox = computed(() => {
-	const hasBoxStyle = boxStyles.some(
-		(style) => !noBoxValues.includes(String(styles.value[style] ?? "").trim()),
-	)
-	const hasBoxClass = props.block
-		.getClasses()
-		.some((name) => boxClass.test(name) && !noBoxClasses.includes(name))
-	return hasBoxStyle || hasBoxClass
-})
-const needsEmptyOutline = computed(() => isEmptyContainer.value && !hasVisibleBox.value)
 const classes = computed(() => {
 	const outline = needsEmptyOutline.value
 		? "outline-dashed outline-1 -outline-offset-1 outline-[var(--outline-gray-4)]"
@@ -361,6 +348,31 @@ const target = computed<HTMLElement | null>(() => {
 	) as HTMLElement | null
 })
 
+const hasVisibleBox = ref(false)
+watchEffect(
+	() => {
+		if (!isEmptyContainer.value || !target.value) {
+			hasVisibleBox.value = false
+			return
+		}
+		// getComputedStyle is not reactive, so track what can restyle the element
+		void [styles.value, props.block.getClasses().join(" "), componentProps.value, store.isDark]
+		const style = getComputedStyle(target.value)
+		const shadowColors = style.boxShadow.match(/[a-z-]+\([^)]*\)/g) ?? []
+		hasVisibleBox.value =
+			!isTransparent(style.backgroundColor) ||
+			style.backgroundImage !== "none" ||
+			shadowColors.some((color) => !isTransparent(color)) ||
+			["top", "right", "bottom", "left"].some(
+				(side) =>
+					style.getPropertyValue(`border-${side}-width`) !== "0px" &&
+					!isTransparent(style.getPropertyValue(`border-${side}-color`)),
+			)
+	},
+	{ flush: "post" },
+)
+const needsEmptyOutline = computed(() => isEmptyContainer.value && !hasVisibleBox.value)
+
 // clamped like the runtime does, so a stale choice still points at a rendered option
 function targetBlockId() {
 	if (!isVariantsBlock || !props.block.children.length) return props.block.componentId
@@ -505,4 +517,8 @@ watch(componentProps, () => {
 		error.value = null
 	}
 })
+
+function isTransparent(color: string) {
+	return /(rgba\(.*,|\/)\s*0\)$/.test(color)
+}
 </script>
