@@ -169,7 +169,7 @@ const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HT
 const classes = computed(() => [
 	attrs.class,
 	"__studio_component__",
-	outlineClass.value,
+	outlineClass(),
 	"select-none",
 	...props.block.getClasses(),
 ])
