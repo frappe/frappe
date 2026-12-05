@@ -3,7 +3,7 @@ const fs = require("fs");
 const os = require("os");
 const { spawn } = require("child_process");
 const glob = require("fast-glob");
-const { update_assets_json } = require("./assets_json");
+const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
 const esbuild = require("esbuild");
 const vue = require("esbuild-plugin-vue3");
@@ -174,7 +174,7 @@ async function update_assets_json_from_built_assets(apps) {
 	const assets_rtl = await get_assets_json_path_and_obj(true);
 
 	for (const app of apps) {
-		await update_assets_obj(app, assets.obj, assets_rtl.obj);
+		assets.obj = await update_assets_obj(app, assets.obj, assets_rtl.obj);
 	}
 
 	for (const { obj, path } of [assets, assets_rtl]) {
@@ -217,7 +217,8 @@ async function update_assets_obj(app, assets, assets_rtl) {
 		}
 	}
 
-	Object.assign(assets, await get_cached_island_assets(dist_path, prefix));
+	const islands = await get_cached_island_assets(dist_path, prefix);
+	return merge_island_assets(assets, path.posix.join(prefix, "island/"), islands);
 }
 
 function build_assets_for_apps(apps, files) {
