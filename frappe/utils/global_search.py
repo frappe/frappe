@@ -603,7 +603,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 	:return: Array of result objects
 	"""
 
-	from frappe.query_builder.custom import build_fts5_prefix_query
+	from frappe.query_builder.custom import build_fts5_prefix_query, prefix_tsquery
 
 	limit = max(0, min(cint(limit), WEB_SEARCH_MAX_LIMIT))
 	start = max(0, cint(start))
@@ -626,7 +626,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 		mariadb_conditions += "MATCH(`content`) AGAINST ({} IN BOOLEAN MODE)".format(
 			frappe.db.escape("+" + search_text + "*")
 		)
-		postgres_conditions += f"to_tsvector('english', \"content\") @@ plainto_tsquery('english', {frappe.db.escape(search_text)})"
+		postgres_conditions += f"to_tsvector('english', \"content\") @@ to_tsquery('english', {frappe.db.escape(prefix_tsquery(search_text))})"
 		sqlite_conditions += "`content` MATCH %(sqlite_search_query)s"
 
 		values = {

@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from pypika.functions import DistinctOptionFunction
@@ -141,7 +142,7 @@ class TO_TSVECTOR(DistinctOptionFunction):
 	def get_function_sql(self, **kwargs):
 		s = super(DistinctOptionFunction, self).get_function_sql(**kwargs)
 		if self._PLAINTO_TSQUERY:
-			return f"{s} @@ PLAINTO_TSQUERY('english', {frappe.db.escape(self._PLAINTO_TSQUERY)})"
+			return f"{s} @@ TO_TSQUERY('english', {frappe.db.escape(prefix_tsquery(self._PLAINTO_TSQUERY))})"
 		return s
 
 	@builder
@@ -152,6 +153,11 @@ class TO_TSVECTOR(DistinctOptionFunction):
 		        text (str): [ the text string that we match it against ]
 		"""
 		self._PLAINTO_TSQUERY = text
+
+
+def prefix_tsquery(search_text: str) -> str:
+	"""Match every word as a prefix, like the `word*` MariaDB boolean search."""
+	return " & ".join(f"{word}:*" for word in re.findall(r"\w+", search_text)) or "''"
 
 
 def build_fts5_prefix_query(search_text: str) -> str:
