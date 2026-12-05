@@ -4,22 +4,37 @@ const path = require("path");
 const ISLAND_FILE = /\.island\..+\.(js|css)$/;
 
 /**
- * assets.json keys of the islands an app's island build left in its dist.
+ * assets.json keys of the islands an app's island builds left in its dist.
  *
- * A cached build skips the island build, so nothing else registers them. The
- * names follow `ui/vite/island`: `<name>.island.<hash>.js` per island, and one
- * `<app>.island.<hash>.css` that every island of the app adopts.
+ * A cached build skips the island builds, so nothing else registers them. Each
+ * build writes to its own directory, such as `island` or `flow`. The names
+ * follow `ui/vite/island`: `<name>.island.<hash>.js` per island, and one
+ * `<app>.island.<hash>.css` that every island of the build adopts.
  *
  * @param {string} dist_path  the app's `public/dist`
  * @param {string} prefix     its public URL, eg: "/assets/erpnext/dist"
- * @returns {Promise<Object<string,string>>}  asset key → public URL
+ * @returns {Promise<Object<string,Object<string,string>>>}
+ *          directory → (asset key → public URL), for directories with islands
  */
 async function get_cached_island_assets(dist_path, prefix) {
-	const island_path = path.join(dist_path, "island");
-	const files = fs.existsSync(island_path)
-		? (await fs.promises.readdir(island_path)).filter((file) => ISLAND_FILE.test(file))
+	const entries = fs.existsSync(dist_path)
+		? await fs.promises.readdir(dist_path, { withFileTypes: true })
 		: [];
-	const url = (file) => path.posix.join(prefix, "island", file);
+
+	const islands = {};
+	for (const entry of entries.filter((entry) => entry.isDirectory())) {
+		const assets = await get_island_assets(
+			path.join(dist_path, entry.name),
+			path.posix.join(prefix, entry.name)
+		);
+		if (Object.keys(assets).length) islands[entry.name] = assets;
+	}
+	return islands;
+}
+
+async function get_island_assets(dir_path, url_prefix) {
+	const files = (await fs.promises.readdir(dir_path)).filter((file) => ISLAND_FILE.test(file));
+	const url = (file) => path.posix.join(url_prefix, file);
 	const css = files.find((file) => file.endsWith(".css"));
 
 	const assets = {};
