@@ -348,7 +348,6 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertIn('"name" REGEXP', sql)
 
 	def test_orderby_places_nulls_like_mariadb(self):
-		frappe.get_meta("User")
 		user, language = frappe.qb.DocType("User"), frappe.qb.DocType("Language")
 		query = frappe.qb.from_(user).left_join(language).on(language.name == user.language).select(user.name)
 
@@ -358,7 +357,8 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertEqual(order_by(user.birth_date, Order.desc), '"tabUser"."birth_date" DESC NULLS LAST')
 		self.assertEqual(order_by(user.birth_date), '"tabUser"."birth_date" ASC NULLS FIRST')
 		self.assertEqual(order_by(user.creation, Order.desc), '"tabUser"."creation" DESC')
-		self.assertEqual(order_by(user.enabled, Order.desc), '"tabUser"."enabled" DESC')
+		self.assertEqual(order_by(user.idx, Order.desc), '"tabUser"."idx" DESC')
+		self.assertEqual(order_by(user.enabled, Order.desc), '"tabUser"."enabled" DESC NULLS LAST')
 		self.assertEqual(order_by(language.name), '"tabLanguage"."name" ASC NULLS FIRST')
 
 		right_joined = frappe.qb.from_(user).right_join(language).on(language.name == user.language)

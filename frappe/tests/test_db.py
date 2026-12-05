@@ -2379,20 +2379,14 @@ class TestDDLCommandsPost(IntegrationTestCase):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
 		from frappe.database.postgres.schema import get_single_column_index_name
 
-		doctype = new_doctype(
-			fields=[
-				{"fieldname": "due", "fieldtype": "Date", "search_index": 1},
-				{"fieldname": "qty", "fieldtype": "Int", "search_index": 1},
-			]
-		).insert()
+		doctype = new_doctype(fields=[{"fieldname": "qty", "fieldtype": "Int", "search_index": 1}]).insert()
+		table = f"tab{doctype.name}"
 		indexdefs = dict(
-			frappe.db.sql(
-				"SELECT indexname, indexdef FROM pg_indexes WHERE tablename = %s", f"tab{doctype.name}"
-			)
+			frappe.db.sql("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = %s", table)
 		)
 
-		self.assertIn("NULLS FIRST", indexdefs[get_single_column_index_name(f"tab{doctype.name}", "due")])
-		self.assertNotIn("NULLS FIRST", indexdefs[get_single_column_index_name(f"tab{doctype.name}", "qty")])
+		self.assertIn("NULLS FIRST", indexdefs[get_single_column_index_name(table, "qty")])
+		self.assertNotIn("NULLS FIRST", indexdefs[get_single_column_index_name(table, "creation")])
 
 	def test_advisory_lock(self) -> None:
 		def advisory_count():
