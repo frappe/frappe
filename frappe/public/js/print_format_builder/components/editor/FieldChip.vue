@@ -178,7 +178,10 @@ function edit_typst() {
 		key: "typst",
 		field: {
 			label: __("Typst Markup"),
-			description: __("Use {0} for values from the document.", ["{{ doc.field_name }}"]),
+			description: __("Use {0} in text, {1} for a quoted string.", [
+				"{{ doc.field_name }}",
+				"{{ doc.field_name | typst_str }}",
+			]),
 		},
 		clean: (typst) => typst || "",
 	});
