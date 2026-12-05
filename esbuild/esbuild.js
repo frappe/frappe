@@ -218,7 +218,10 @@ async function update_assets_obj(app, assets, assets_rtl) {
 	}
 
 	const islands = await get_cached_island_assets(dist_path, prefix);
-	return merge_island_assets(assets, path.posix.join(prefix, "island/"), islands);
+	for (const [dir, written] of Object.entries(islands)) {
+		assets = merge_island_assets(assets, path.posix.join(prefix, dir, "/"), written);
+	}
+	return assets;
 }
 
 function build_assets_for_apps(apps, files) {
