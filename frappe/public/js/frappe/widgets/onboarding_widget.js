@@ -205,7 +205,7 @@ export default class OnboardingWidget extends Widget {
 			frappe.ui.button({
 				label: step.action_label || step.title,
 				variant: "solid",
-				icon_right: "arrow-right",
+				icon_right: frappe.utils.is_rtl() ? "arrow-left" : "arrow-right",
 				onclick: () => this.run_action(step),
 			})
 		);
