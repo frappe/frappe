@@ -635,7 +635,6 @@ class TestDocument(IntegrationTestCase):
 			try:
 				yield custom_field.insert(ignore_if_duplicate=True)
 			finally:
-				# creation is committed due to DDL
 				delete_committed_docs("Custom Field", custom_field.name)
 
 		with patch_note():

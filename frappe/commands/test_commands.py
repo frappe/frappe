@@ -1354,9 +1354,7 @@ class TestSiteMigration(BaseTestCommands):
 class TestAddNewUser(BaseTestCommands):
 	def test_create_user(self):
 		self.addCleanup(delete_committed_docs, "User", "test@gmail.com")
-		# A separate bench process is not in test mode, so saving the user hands the contact to the
-		# background worker, which could still be writing it while the cleanup deletes the user.
-		# Run the command here, on this connection, where it creates the contact right away.
+		# in process, so the user's contact is created here and not by a worker racing the cleanup
 		with patch("frappe.init"), patch("frappe.connect"), patch("frappe.destroy"):
 			result = CliRunner().invoke(
 				frappe.commands.site.add_user_for_sites,

@@ -132,7 +132,7 @@ class TestPermissions(IntegrationTestCase):
 			return perms
 
 		frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
-		# inserting the DocTypes commits the role and them
+		# creating the DocTypes runs DDL, which also commits the role
 		self.addCleanup(delete_committed_docs, "Role", role_name)
 		self.addCleanup(drop_test_doctypes, owner_only_dt, shared_dt)
 		for name, if_owner in ((owner_only_dt, 1), (shared_dt, 0)):
