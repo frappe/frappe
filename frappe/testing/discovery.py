@@ -38,6 +38,31 @@ if TYPE_CHECKING:
 logger = logging.getLogger("frappe.testing.discovery")
 
 
+def discover_app_test_modules(apps: list[str]) -> list[tuple[str, str, Path]]:
+	"""Return `(app, module_name, file_path)` tuples for every test module in `apps`."""
+	if isinstance(apps, str):
+		apps = [apps]
+	discovered: list[tuple[str, str, Path]] = []
+	for app in apps:
+		app_path = Path(frappe.get_app_path(app))
+		for path, folders, files in os.walk(app_path):
+			folders[:] = [f for f in folders if not f.startswith(".")]
+			for dontwalk in ("node_modules", "locals", "public", "__pycache__"):
+				if dontwalk in folders:
+					folders.remove(dontwalk)
+			if os.path.sep.join(["doctype", "doctype", "boilerplate"]) in path:
+				continue
+			dir_path = Path(path)
+			for filename in files:
+				if filename.startswith("test_") and filename.endswith(".py") and filename != "test_runner.py":
+					file_path = dir_path.joinpath(filename)
+					module_name = (
+						f"{'.'.join(file_path.relative_to(app_path.parent).parent.parts)}.{file_path.stem}"
+					)
+					discovered.append((app, module_name, file_path))
+	return discovered
+
+
 @debug_timer
 def discover_all_tests(apps: list[str], runner) -> "TestRunner":
 	"""Discover all tests for the specified app(s)"""
@@ -45,25 +70,8 @@ def discover_all_tests(apps: list[str], runner) -> "TestRunner":
 	if isinstance(apps, str):
 		apps = [apps]
 	try:
-		for app in apps:
-			app_path = Path(frappe.get_app_path(app))
-			for path, folders, files in os.walk(app_path):
-				folders[:] = [f for f in folders if not f.startswith(".")]
-				for dontwalk in ("node_modules", "locals", "public", "__pycache__"):
-					if dontwalk in folders:
-						folders.remove(dontwalk)
-				if os.path.sep.join(["doctype", "doctype", "boilerplate"]) in path:
-					continue
-				path = Path(path)
-				for file in [
-					path.joinpath(filename)
-					for filename in files
-					if filename.startswith("test_")
-					and filename.endswith(".py")
-					and filename != "test_runner.py"
-				]:
-					module_name = f"{'.'.join(file.relative_to(app_path.parent).parent.parts)}.{file.stem}"
-					_add_module_tests(runner, app, module_name)
+		for app, module_name, _file_path in discover_app_test_modules(apps):
+			_add_module_tests(runner, app, module_name)
 	except Exception as e:
 		logger.error(f"Error discovering all tests for {apps}: {e!s}")
 		raise TestRunnerError(f"Failed to discover tests for {apps}: {e!s}") from e

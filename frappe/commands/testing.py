@@ -342,6 +342,15 @@ def _get_doctypes_for_module_def(app, module_def):
 	help="Run only tests that declare a required service (for example, web-server).",
 )
 @click.option("--lightmode", is_flag=True, default=False)
+@click.option(
+	"--sites",
+	help="Comma-separated list of pre-created sites to run tests across in parallel workers.",
+)
+@click.option(
+	"--timings-file",
+	type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+	help="JSON mapping of module names to durations in seconds for LPT scheduling with --sites.",
+)
 @pass_context
 def run_tests(
 	context: CliCtxObj,
@@ -362,8 +371,33 @@ def run_tests(
 	lightmode=False,
 	test_service=None,
 	debug=False,
+	sites=None,
+	timings_file=None,
 ):
 	"""Run python unit-tests"""
+
+	if sites:
+		site_list = [s.strip() for s in sites.split(",") if s.strip()]
+		if len(site_list) > 1:
+			if any((module, doctype, module_def, doctype_list_path, test, case, lightmode, debug)):
+				raise click.UsageError(
+					"--sites parallel mode runs full app discovery and cannot be combined with targeted filters."
+				)
+			from frappe.testing.parallel import run_parallel_workers
+
+			exit_code = run_parallel_workers(
+				site_list,
+				app=app,
+				skip_before_tests=skip_before_tests,
+				failfast=failfast,
+				selected_categories=[] if test_category == "all" else [test_category],
+				coverage=coverage,
+				junit_xml_output=junit_xml_output or None,
+				timings_file=timings_file,
+			)
+			if exit_code:
+				sys.exit(exit_code)
+			return
 
 	from frappe.coverage import CodeCoverage
 
