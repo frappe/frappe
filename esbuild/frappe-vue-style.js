@@ -7,7 +7,14 @@ module.exports = {
 	name: "frappe-vue-style",
 	setup(build) {
 		build.initialOptions.write = false;
-		build.onEnd(async (result) => {
+		// kept synchronous: esbuild 0.14 releases a build's plugin callbacks
+		// when the build's response arrives and, in watch mode, re-takes them
+		// only after every onEnd has resolved. A rebuild that the watcher starts
+		// while an onEnd awaits I/O then reaches no plugin, and every .vue
+		// import fails with `No loader is configured for ".vue" files`.
+		build.onEnd((result) => {
+			// a failed build has neither metafile nor outputFiles
+			if (result.errors.length) return;
 			let files = get_files(result.metafile.outputs);
 			let keys = Object.keys(files);
 			// process everything before writing anything: the rename below also
@@ -63,14 +70,12 @@ module.exports = {
 					}
 				}
 			}
-			// awaited: onEnd resolves before the next plugin (cleanup) globs the
-			// dir, and before the build's process.exit can drop pending writes
-			await Promise.all(
-				result.outputFiles.map((out) => {
-					fs.mkdirSync(path.dirname(out.path), { recursive: true });
-					return fs.promises.writeFile(out.path, out.contents);
-				})
-			);
+			// written synchronously, so they land before the next plugin
+			// (cleanup) globs the dir and before the build's process.exit
+			for (let out of result.outputFiles) {
+				fs.mkdirSync(path.dirname(out.path), { recursive: true });
+				fs.writeFileSync(out.path, out.contents);
+			}
 		});
 	},
 };
