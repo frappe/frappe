@@ -1077,6 +1077,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 			this.setup_overlay_sidebar(sidebar_wrapper);
 		} else {
 			sidebar_wrapper.toggle();
+			this.frm.dashboard?.refresh_connections();
 		}
 		$(document.body).trigger("toggleSidebar");
 	}
