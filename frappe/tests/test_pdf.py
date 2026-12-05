@@ -952,3 +952,88 @@ class TestChromeCdpReliability(IntegrationTestCase):
 
 		with patch.object(client, "wait_for_event", partial(client.wait_for_event, timeout=0.05)):
 			self.assertRaisesRegex(RuntimeError, "Timed out", page.set_tab_url, "http://example.com")
+
+
+class TestLabelSheet(IntegrationTestCase):
+	def make_label_format(self):
+		return frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": f"_Test Label {frappe.generate_hash(length=6)}",
+				"doc_type": "ToDo",
+				"print_format_builder_beta": 1,
+				"pdf_generator": "Typst",
+				"margin_top": 0,
+				"margin_bottom": 0,
+				"format_data": frappe.as_json(
+					{
+						"page": {"size": "Custom", "width": 70, "height": 37},
+						"sections": [
+							{"columns": [{"fields": [{"fieldtype": "Data", "fieldname": "description"}]}]}
+						],
+					}
+				),
+			}
+		).insert(ignore_permissions=True)
+
+	def print_labels(self, descriptions, **kwargs):
+		from frappe.utils.print_format import _download_multi_pdf
+
+		label_format = self.make_label_format()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		names = [
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+			for description in descriptions
+		]
+		_download_multi_pdf(
+			"ToDo",
+			frappe.as_json(names),
+			format=label_format.name,
+			no_letterhead=True,
+			options=frappe.as_json({"page-size": "Letter"}),
+			**kwargs,
+		)
+		return PdfReader(io.BytesIO(frappe.local.response.filecontent))
+
+	def test_labels_fill_sheets_in_order(self):
+		reader = self.print_labels(["Oak", "Linen"], label_columns=3, label_rows=1, label_copies=2)
+
+		self.assertEqual(
+			[[page.extract_text().count(text) for text in ("Oak", "Linen")] for page in reader.pages],
+			[[2, 1], [0, 1]],
+		)
+
+	def test_identical_sheets_are_kept(self):
+		reader = self.print_labels(["Oak"], label_columns=1, label_rows=1, label_copies=3)
+
+		self.assertEqual(len({page.indirect_reference.idnum for page in reader.pages}), 3)
+
+	def test_sheet_takes_the_page_size_choice(self):
+		reader = self.print_labels(["Oak"], label_columns=3, label_rows=1)
+
+		self.assertAlmostEqual(float(reader.pages[0].mediabox.width), 216 * 72 / 25.4, places=1)
+
+	def test_labels_beyond_the_limit_are_refused(self):
+		from frappe.utils.print_format import LabelSheetError
+
+		self.addCleanup(
+			frappe.db.set_single_value,
+			"Print Settings",
+			"max_bulk_print_docs",
+			frappe.db.get_single_value("Print Settings", "max_bulk_print_docs"),
+		)
+		frappe.db.set_single_value("Print Settings", "max_bulk_print_docs", 2)
+
+		with self.assertRaises(LabelSheetError):
+			self.print_labels(["Oak"], label_columns=3, label_rows=1, label_copies=3)
+
+	def test_label_larger_than_its_cell_is_reported(self):
+		from unittest.mock import patch
+
+		from frappe.utils.print_format import LabelSheetError
+
+		with patch("frappe.utils.print_format.publish_failure") as publish_failure:
+			with self.assertRaises(LabelSheetError):
+				self.print_labels(["Oak"], label_columns=4, label_rows=1, task_id=frappe.generate_hash())
+		publish_failure.assert_called_once()

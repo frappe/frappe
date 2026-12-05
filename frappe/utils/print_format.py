@@ -3,6 +3,7 @@ import os
 import tempfile
 import uuid
 from io import BytesIO
+from typing import TYPE_CHECKING, NamedTuple
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -22,10 +23,14 @@ from frappe.desk.utils import send_report_email
 from frappe.model.document import Document
 from frappe.rate_limiter import rate_limit
 from frappe.translate import print_language
-from frappe.utils import cint, get_datetime, get_link_to_form, get_system_timezone
+from frappe.utils import cint, flt, get_datetime, get_link_to_form, get_system_timezone
 from frappe.utils.jinja import render_template
 from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM, get_pdf
 from frappe.utils.print_utils import resolve_pdf_generator
+
+if TYPE_CHECKING:
+	from pypdf import PageObject, PdfWriter
+	from pypdf.generic import IndirectObject
 
 no_cache = 1
 
@@ -36,6 +41,7 @@ from frappe.www.printview import validate_print_permission
 MULTI_PDF_ASYNC_RATE_LIMIT = 10
 MULTI_PDF_ASYNC_RATE_WINDOW = 60
 PRINTED_PDF_FOLDER = "Home/Attachments/Printed PDFs"
+POINTS_PER_MM = 72 / 25.4
 
 
 def get_max_bulk_print_docs() -> int:
@@ -98,7 +104,7 @@ def download_multi_pdf(
 	return _download_multi_pdf(doctype, name, format, no_letterhead, letterhead, options)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def download_multi_pdf_async(
 	doctype: str | dict[str, list[str]],
 	name: str | list[str],
@@ -106,6 +112,13 @@ def download_multi_pdf_async(
 	no_letterhead: bool = False,
 	letterhead: str | None = None,
 	options: str | None = None,
+	label_columns: int = 0,
+	label_rows: int = 0,
+	label_copies: int = 1,
+	label_margin_x: float = 0,
+	label_margin_y: float = 0,
+	label_gap_x: float = 0,
+	label_gap_y: float = 0,
 ):
 	"""
 	Calls _download_multi_pdf with the given parameters in a background job, returns task ID
@@ -119,6 +132,14 @@ def download_multi_pdf_async(
 	max_docs = get_max_bulk_print_docs()
 	if doc_count > max_docs:
 		frappe.throw(_("Cannot generate PDF for more than {0} documents at a time").format(max_docs))
+
+	if label_columns or label_rows:
+		get_label_sheet(
+			options, label_columns, label_rows, label_margin_x, label_margin_y, label_gap_x, label_gap_y
+		)
+		if label_copies < 1:
+			frappe.throw(_("Copies must be at least 1"), title=_("Labels per Sheet"))
+		validate_label_count(doc_count * label_copies)
 
 	task_id = str(uuid.uuid4())
 
@@ -134,6 +155,13 @@ def download_multi_pdf_async(
 			no_letterhead=no_letterhead,
 			letterhead=letterhead,
 			options=options,
+			label_columns=label_columns,
+			label_rows=label_rows,
+			label_copies=label_copies,
+			label_margin_x=label_margin_x,
+			label_margin_y=label_margin_y,
+			label_gap_x=label_gap_x,
+			label_gap_y=label_gap_y,
 			queue="long" if doc_count > 20 else "short",
 			at_front_when_starved=True,
 			job_id=f"multi_pdf_async:{frappe.session.user}:{slot}",
@@ -180,6 +208,157 @@ def classic_page_options(pdf_options) -> dict:
 	return pdf_options
 
 
+class LabelSheetError(frappe.ValidationError):
+	pass
+
+
+class LabelSheet(NamedTuple):
+	"""Label positions on a sheet, in mm."""
+
+	width: float
+	height: float
+	columns: int
+	rows: int
+	margin_x: float
+	margin_y: float
+	gap_x: float
+	gap_y: float
+	label_width: float
+	label_height: float
+
+
+def get_label_sheet(
+	options: str | dict | None,
+	columns: int,
+	rows: int,
+	margin_x: float = 0,
+	margin_y: float = 0,
+	gap_x: float = 0,
+	gap_y: float = 0,
+) -> LabelSheet:
+	from frappe.utils.print_format_generator import MAX_PAGE_MM, MIN_PAGE_MM, page_size_mm
+
+	max_count = MAX_PAGE_MM // MIN_PAGE_MM
+	if not (1 <= columns <= max_count and 1 <= rows <= max_count):
+		frappe.throw(
+			_("Columns and rows must be between 1 and {0}").format(max_count), title=_("Labels per Sheet")
+		)
+	if not all(0 <= value <= MAX_PAGE_MM for value in (margin_x, margin_y, gap_x, gap_y)):
+		frappe.throw(
+			_("Margins and gaps must be between 0 and {0} mm").format(MAX_PAGE_MM),
+			title=_("Labels per Sheet"),
+		)
+
+	options = frappe.parse_json(options) or {}
+	sides = [options.get(side) for side in ("page-height", "page-width")]
+	if any(sides) and not all(flt(side) for side in sides):
+		frappe.throw(_("Page height and width must be numbers in mm"), title=_("Labels per Sheet"))
+
+	print_settings = frappe.get_cached_doc("Print Settings").as_dict()
+	print_settings.update(page_settings(options))
+	width, height = page_size_mm(print_settings)
+	label_width = (width - 2 * margin_x - (columns - 1) * gap_x) / columns
+	label_height = (height - 2 * margin_y - (rows - 1) * gap_y) / rows
+	if not all(MIN_PAGE_MM <= value <= MAX_PAGE_MM for value in (width, height, label_width, label_height)):
+		frappe.throw(
+			_("{0} x {1} labels do not fit on a {2} x {3} mm page").format(
+				columns, rows, flt(width, 1), flt(height, 1)
+			),
+			title=_("Labels per Sheet"),
+		)
+	return LabelSheet(
+		width, height, columns, rows, margin_x, margin_y, gap_x, gap_y, label_width, label_height
+	)
+
+
+def validate_label_count(count: int) -> None:
+	max_docs = get_max_bulk_print_docs()
+	if count > max_docs:
+		frappe.throw(
+			_("Cannot print more than {0} labels at a time").format(max_docs),
+			LabelSheetError,
+			title=_("Labels per Sheet"),
+		)
+
+
+def validate_label_size(pages: "list[PageObject]", sheet: LabelSheet) -> None:
+	# Chromium rounds a page up to whole pixels
+	tolerance = 0.5
+	for page in pages:
+		width, height = page.cropbox.width / POINTS_PER_MM, page.cropbox.height / POINTS_PER_MM
+		if width > sheet.label_width + tolerance or height > sheet.label_height + tolerance:
+			frappe.throw(
+				_(
+					"The print format's page is {0} x {1} mm, but a label on this sheet is {2} x {3} mm. Change the page size of the print format, or the rows and columns."
+				).format(
+					flt(width, 1), flt(height, 1), flt(sheet.label_width, 1), flt(sheet.label_height, 1)
+				),
+				LabelSheetError,
+				title=_("Labels per Sheet"),
+			)
+
+
+def add_label_form(writer: "PdfWriter", label: "PageObject") -> "IndirectObject":
+	"""Move a label page's content into a Form XObject, so its copies share one stream."""
+	from pypdf.generic import DecodedStreamObject, NameObject
+
+	form = DecodedStreamObject()
+	content = label.get_contents()
+	form.set_data(b"" if content is None else content.get_data())
+	form[NameObject("/Type")] = NameObject("/XObject")
+	form[NameObject("/Subtype")] = NameObject("/Form")
+	form[NameObject("/BBox")] = label.cropbox
+	for key in ("/Resources", "/Group"):
+		if key in label:
+			form[NameObject(key)] = label[key].clone(writer)
+	return writer._add_object(form.flate_encode())
+
+
+def tile_labels(labels: "list[PageObject]", sheet: LabelSheet) -> "PdfWriter":
+	from pypdf import PageObject, PdfWriter, Transformation
+	from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NullObject
+
+	writer = PdfWriter()
+	forms = {}
+	per_sheet = sheet.columns * sheet.rows
+	for first in range(0, len(labels), per_sheet):
+		page = writer.add_blank_page(sheet.width * POINTS_PER_MM, sheet.height * POINTS_PER_MM)
+		xobjects = DictionaryObject()
+		content = []
+		for index, label in enumerate(labels[first : first + per_sheet]):
+			row, column = divmod(index, sheet.columns)
+			center_x = sheet.margin_x + column * (sheet.label_width + sheet.gap_x) + sheet.label_width / 2
+			center_y = sheet.margin_y + row * (sheet.label_height + sheet.gap_y) + sheet.label_height / 2
+			box = label.cropbox
+			x = center_x * POINTS_PER_MM - float(box.left + box.right) / 2
+			y = (sheet.height - center_y) * POINTS_PER_MM - float(box.bottom + box.top) / 2
+
+			if id(label) not in forms:
+				forms[id(label)] = add_label_form(writer, label)
+			form_name = f"/Label{index}"
+			xobjects[NameObject(form_name)] = forms[id(label)]
+			content.append(f"q 1 0 0 1 {x:.4f} {y:.4f} cm {form_name} Do Q")
+
+			if annotations := label.annotations:
+				# an internal link would bring along the label page it points to
+				links = PageObject.create_blank_page(width=box.width, height=box.height)
+				links[NameObject("/Annots")] = ArrayObject(
+					annotation
+					for annotation in annotations
+					if isinstance(
+						action := annotation.get_object().get("/A", NullObject()).get_object(), dict
+					)
+					and "/URI" in action
+				)
+				page.merge_transformed_page(links, Transformation().translate(x, y))
+
+		page[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): xobjects})
+		stream = DecodedStreamObject()
+		stream.set_data("\n".join(content).encode())
+		page[NameObject("/Contents")] = writer._add_object(stream.flate_encode())
+	return writer
+
+
 def publish_failure(task_id: str, error: Exception):
 	"""The list view waits on task_complete alone, so a failure has to arrive there."""
 	frappe.publish_realtime(
@@ -208,6 +387,13 @@ def _download_multi_pdf(
 	options: str | None = None,
 	task_id: str | None = None,
 	language: str | None = None,
+	label_columns: int = 0,
+	label_rows: int = 0,
+	label_copies: int = 1,
+	label_margin_x: float = 0,
+	label_margin_y: float = 0,
+	label_gap_x: float = 0,
+	label_gap_y: float = 0,
 ):
 	"""Return a PDF compiled by concatenating multiple documents.
 
@@ -249,6 +435,30 @@ def _download_multi_pdf(
 	failed = []
 
 	options = frappe.parse_json(options)
+	page_options = options
+
+	label_sheet = None
+	labels = []
+	if label_columns or label_rows:
+		try:
+			label_sheet = get_label_sheet(
+				options, label_columns, label_rows, label_margin_x, label_margin_y, label_gap_x, label_gap_y
+			)
+		except frappe.ValidationError as e:
+			if task_id:
+				publish_failure(task_id, e)
+			raise
+		page_options = {
+			key: value
+			for key, value in (options or {}).items()
+			if key not in ("page-size", "page-height", "page-width")
+		}
+
+	def add_labels(first_page):
+		pages = pdf_writer.pages[first_page:]
+		validate_label_size(pages, label_sheet)
+		validate_label_count(len(labels) + len(pages) * label_copies)
+		labels.extend(list(pages) * label_copies)
 
 	def print_into_writer(print_doctype, print_name):
 		"""Route one document into the shared writer — builder formats through the
@@ -278,7 +488,7 @@ def _download_multi_pdf(
 					output=pdf_writer,
 					no_letterhead=no_letterhead,
 					letterhead=letterhead,
-					pdf_options=classic_page_options(options),
+					pdf_options=classic_page_options(page_options),
 				)
 
 			from pypdf import PdfReader
@@ -296,7 +506,7 @@ def _download_multi_pdf(
 				doc,
 				letterhead,
 				no_letterhead=no_letterhead,
-				settings=page_settings(options),
+				settings=page_settings(page_options),
 				ignore_pdf_standard=True,
 			)
 			pdf = generator.render_pdf()
@@ -325,7 +535,9 @@ def _download_multi_pdf(
 				first_page = len(pdf_writer.pages)
 				pdf_writer = print_into_writer(doctype, ss)
 				pdf_writer.add_outline_item(str(ss), first_page)
-			except frappe.PermissionError as e:
+				if label_sheet:
+					add_labels(first_page)
+			except (frappe.PermissionError, LabelSheetError) as e:
 				if task_id:
 					publish_failure(task_id, e)
 				raise
@@ -364,7 +576,9 @@ def _download_multi_pdf(
 					first_page = len(pdf_writer.pages)
 					pdf_writer = print_into_writer(doctype_name, doc_name)
 					pdf_writer.add_outline_item(str(doc_name), first_page)
-				except frappe.PermissionError as e:
+					if label_sheet:
+						add_labels(first_page)
+				except (frappe.PermissionError, LabelSheetError) as e:
 					if task_id:
 						publish_failure(task_id, e)
 					raise
@@ -389,6 +603,16 @@ def _download_multi_pdf(
 					)
 		if task_id is None:
 			frappe.local.response.filename = f"{name}.pdf"
+
+	if label_sheet:
+		title = pdf_writer.metadata.title
+		try:
+			pdf_writer = tile_labels(labels, label_sheet)
+		except Exception as e:
+			if task_id:
+				publish_failure(task_id, e)
+			raise
+		pdf_writer.add_metadata({"/Title": title or ""})
 
 	with BytesIO() as merged_pdf:
 		if password := (options or {}).get("password"):
