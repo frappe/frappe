@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.boot import get_additional_filters_from_hooks
 from frappe.database.operator_map import NESTED_SET_OPERATORS, OPERATOR_MAP, func_is
-from frappe.database.schema import is_field_nullable
+from frappe.database.schema import NON_NULL_STANDARD_FIELDS
 from frappe.database.utils import (
 	DefaultOrderBy,
 	FilterValue,
@@ -2177,6 +2177,30 @@ class Engine:
 			return meta.get_field(fieldname)
 		return next((df for df in meta.fields if df.fieldname == fieldname), None)
 
+	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
+		"""Check if a field can contain NULL values."""
+		if fieldname in NON_NULL_STANDARD_FIELDS:
+			return False
+
+		try:
+			# Use cached meta to avoid recursion when loading meta
+			if (meta := frappe.client_cache.get_value(f"doctype_meta::{doctype}")) is None:
+				return True
+
+			if (df := meta.get_field(fieldname)) is None:
+				return True
+
+		except Exception:
+			return True
+
+		if df.fieldtype in ("Check", "Float", "Int", "Currency", "Percent"):
+			return False
+
+		if getattr(df, "not_nullable", False):
+			return False
+
+		return True
+
 	def _get_ifnull_fallback(self, doctype: str, fieldname: str) -> int | str:
 		"""Get type-appropriate fallback value for NULL comparisons."""
 		try:
@@ -2217,7 +2241,7 @@ class Engine:
 		if not self.db_query_compat:
 			return False
 
-		if not is_field_nullable(doctype, fieldname):
+		if not self._is_field_nullable(doctype, fieldname):
 			return False
 
 		if value is None:

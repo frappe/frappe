@@ -195,25 +195,8 @@ assert set(CONFIGURABLE_DECIMAL_TYPES) <= set(NOT_NULL_TYPES), (
 	"configurable decimal types must be a subset of not-null types"
 )
 
-# standard columns that are always set
+# standard columns that are always set; Postgres sorts and indexes only these without a NULL order
 NON_NULL_STANDARD_FIELDS = ("name", "creation", "modified", "idx", "docstatus")
-
-
-def is_nullable(fieldname: str, fieldtype: str | None, not_nullable: bool = False) -> bool:
-	"""Whether a column can hold NULL, which decides where Postgres sorts and indexes its NULLs."""
-	return not (fieldname in NON_NULL_STANDARD_FIELDS or fieldtype in NOT_NULL_TYPES or not_nullable)
-
-
-def is_field_nullable(doctype: str, fieldname: str) -> bool:
-	"""`is_nullable` from cached meta only: loading meta runs queries that call this."""
-	if fieldname in NON_NULL_STANDARD_FIELDS:
-		return False
-	try:
-		meta = frappe.client_cache.get_value(f"doctype_meta::{doctype}")
-		df = meta.get_field(fieldname) if meta else None
-	except Exception:
-		return True
-	return not df or is_nullable(fieldname, df.fieldtype, getattr(df, "not_nullable", False))
 
 
 class DbColumn:

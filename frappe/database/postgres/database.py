@@ -786,7 +786,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		condition = f" WHERE {where}" if where else ""
 		self.sql_ddl(
 			f'CREATE INDEX IF NOT EXISTS "{index_name}" ON "{self.db_schema}"."{table_name}"'
-			f"{method} ({self._index_target(clean_fields, using, doctype)}){include_clause}{condition}"
+			f"{method} ({self._index_target(clean_fields, using)}){include_clause}{condition}"
 		)
 		# `search_index` stands for a plain index, so a partial, covering or `using` one must not set it
 		if not (using or where or include):
@@ -810,7 +810,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			for_doctype=False,  # Applied on docfield
 		)
 
-	def _index_target(self, fields: list[str], using: str | None, doctype: str) -> str:
+	def _index_target(self, fields: list[str], using: str | None) -> str:
 		"""The column list (or functional expression) an index is built over, per `using` mode."""
 		if using == "gin_trgm":
 			opclass = self.get_trigram_opclass()
@@ -827,16 +827,9 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			return f"to_tsvector('english', {document})"
 		if using not in (None, "btree"):
 			return '"' + '", "'.join(fields) + '"'
-		return ", ".join(self._index_column(doctype, field) for field in fields)
-
-	def _index_column(self, doctype: str, fieldname: str) -> str:
 		from frappe.database.postgres.schema import get_index_column
 
-		try:
-			df = frappe.get_meta(doctype).get_field(fieldname)
-		except frappe.DoesNotExistError:
-			df = None
-		return get_index_column(fieldname, df and df.fieldtype, df and df.not_nullable)
+		return ", ".join(get_index_column(field) for field in fields)
 
 	def get_trigram_opclass(self) -> str:
 		"""`gin_trgm_ops` qualified with pg_trgm's schema, which may be off the site's search_path."""

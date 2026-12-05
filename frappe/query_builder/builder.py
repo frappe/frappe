@@ -124,19 +124,18 @@ class RecursivePostgreSQLQueryBuilder(RecursiveCTEMixin, PostgreSQLQueryBuilder)
 		return MariaDBNullOrder[(order or Order.asc).name]
 
 	def _is_nullable(self, term: Term) -> bool:
-		from frappe.database.schema import is_field_nullable
+		from frappe.database.schema import NON_NULL_STANDARD_FIELDS
 
-		# expressions and select aliases can hold NULL, and so can any column an outer join can leave empty
+		# expressions and select aliases can hold NULL, and so can any column an outer join can leave empty.
+		# Only always-set standard columns count as never NULL: the rest would need meta, and rendering
+		# SQL can't load it.
 		if not isinstance(term, Field) or not isinstance(term.table, Table):
 			return True
 		if any(join.how in RIGHT_OR_FULL_JOINS for join in self._joins):
 			return True
 		if any(join.item == term.table and join.how in OUTER_JOINS for join in self._joins):
 			return True
-		table_name = term.table._table_name
-		return not table_name.startswith("tab") or is_field_nullable(
-			table_name.removeprefix("tab"), term.name
-		)
+		return not term.table._table_name.startswith("tab") or term.name not in NON_NULL_STANDARD_FIELDS
 
 
 class RecursiveSQLLiteQueryBuilder(RecursiveCTEMixin, SQLLiteQueryBuilder):
