@@ -2791,6 +2791,21 @@ class TestQuery(IntegrationTestCase):
 				self.assertIsNone(dates[0])
 				self.assertIsNotNone(dates[-1])
 
+	def test_order_by_joined_field_places_nulls_like_mariadb(self):
+		frappe.db.set_value("User", "Administrator", "language", "en", update_modified=False)
+		frappe.db.set_value("User", "Guest", "language", None, update_modified=False)
+
+		for direction in ("asc", "desc"):
+			with self.subTest(direction=direction):
+				languages = frappe.get_all(
+					"User", fields=["language.name as lang"], order_by=f"language.name {direction}"
+				)
+				languages = [row.lang for row in languages]
+				if direction == "desc":
+					languages.reverse()
+				self.assertIsNone(languages[0])
+				self.assertIsNotNone(languages[-1])
+
 	def test_distinct_order_by_star_result_position(self):
 		query = frappe.qb.get_query("User", fields=["*"], distinct=True, order_by="2 asc")
 		self.assertIn("ORDER BY 2 ASC", query.get_sql())
