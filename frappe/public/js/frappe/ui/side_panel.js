@@ -462,7 +462,7 @@ frappe.ui.SidePanel = class SidePanel {
 		const ghost = (opts) => frappe.ui.button({ variant: "ghost", ...opts });
 
 		ghost({
-			icon: "arrow-left",
+			icon: frappe.utils.is_rtl() ? "arrow-right" : "arrow-left",
 			tooltip: __("Back"),
 			css_class: "side-panel-back hidden",
 			onclick: () => this.back(),

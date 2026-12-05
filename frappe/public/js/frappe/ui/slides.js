@@ -370,7 +370,7 @@ frappe.ui.Slides = class Slides {
 		$(`<div class="flex gap-2 mt-4">
 			${frappe.ui.button.html({
 				label: __("Back", null, "Go to previous slide"),
-				icon_left: "arrow-left",
+				icon_left: frappe.utils.is_rtl() ? "arrow-right" : "arrow-left",
 				size: "md",
 				css_class: "prev-btn",
 			})}
@@ -383,7 +383,7 @@ frappe.ui.Slides = class Slides {
 			})}
 			${frappe.ui.button.html({
 				label: __("Continue", null, "Go to next slide"),
-				icon_right: "arrow-right",
+				icon_right: frappe.utils.is_rtl() ? "arrow-left" : "arrow-right",
 				variant: "solid",
 				size: "md",
 				css_class: "next-btn ms-auto",

@@ -831,7 +831,11 @@ export default class GridImport {
 		}
 
 		if (active === TAB_FIX) {
-			this.set_action(__("Next"), () => this.set_step(TAB_PREVIEW), "arrow-right");
+			this.set_action(
+				__("Next"),
+				() => this.set_step(TAB_PREVIEW),
+				frappe.utils.is_rtl() ? "arrow-left" : "arrow-right"
+			);
 			this.dialog.get_primary_btn().prop("disabled", this.has_issues());
 			return;
 		}
@@ -861,7 +865,7 @@ export default class GridImport {
 				}
 				this.open_checked_step();
 			},
-			"arrow-right"
+			frappe.utils.is_rtl() ? "arrow-left" : "arrow-right"
 		);
 		this.dialog.get_primary_btn().prop("disabled", !has_source && !this.state.rows.length);
 	}

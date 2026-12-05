@@ -98,7 +98,7 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 			filters: () => this.get_filter_chips(),
 			actions: [
 				{
-					icon: "arrow-right",
+					icon: frappe.utils.is_rtl() ? "arrow-left" : "arrow-right",
 					title: __("Open Link ({0})", [
 						frappe.ui.keys.get_shortcut_label("ctrl+enter"),
 					]),
