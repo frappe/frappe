@@ -2,6 +2,7 @@ import datetime
 import json
 import re
 import warnings
+from enum import Enum
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -63,6 +64,13 @@ IS_SET_EMPTY_VALUES: dict[str, int | str | None] = {
 }
 # A NULL column's stand-in in db_query-style IFNULL filters; no real date is 0001-01-01.
 IFNULL_FALLBACK_VALUES = {**IS_SET_EMPTY_VALUES, "Date": "0001-01-01", "Datetime": "0001-01-01"}
+
+
+class MariaDBNullOrder(Enum):
+	"""Postgres sort directions that place NULLs where MariaDB does."""
+
+	asc = "ASC NULLS FIRST"
+	desc = "DESC NULLS LAST"
 
 
 class EscapedLikeCriterion(Criterion):
@@ -1493,14 +1501,25 @@ class Engine:
 			self._apply_default_order_by()
 			return
 
-		parsed_order_fields = self._validate_order_by(order_by)
-		for order_field, order_direction in parsed_order_fields:
-			if self.is_postgres and self.is_aggregate_query:
-				self.query = self.query.orderby(
-					self._normalize_postgres_order_field(order_field), order=order_direction
-				)
-			else:
-				self.query = self.query.orderby(order_field, order=order_direction)
+		for order_field, order_direction in self._validate_order_by(order_by):
+			self._add_order_by(order_field, order_direction)
+
+	def _add_order_by(self, field, direction: Order):
+		if not self.is_postgres:
+			self.query = self.query.orderby(field, order=direction)
+			return
+
+		if self._is_order_field_nullable(field):
+			direction = MariaDBNullOrder[direction.name]
+		if self.is_aggregate_query:
+			field = self._normalize_postgres_order_field(field)
+		self.query = self.query.orderby(field, order=direction)
+
+	def _is_order_field_nullable(self, field) -> bool:
+		if not isinstance(field, Field):
+			return True
+		table_name = field.table.get_table_name() if field.table else self.table.get_table_name()
+		return self._is_field_nullable(table_name.removeprefix("tab"), field.name)
 
 	def _can_apply_distinct_order_by(self, order_by: str) -> bool:
 		if not isinstance(order_by, str):
@@ -1560,24 +1579,14 @@ class Engine:
 						order_direction = Order.desc if spec_order == "desc" else Order.asc
 					else:
 						order_direction = Order.asc if spec_order == "asc" else Order.desc
-					if self.is_postgres and self.is_aggregate_query:
-						self.query = self.query.orderby(
-							self._normalize_postgres_order_field(field), order=order_direction
-						)
-					else:
-						self.query = self.query.orderby(field, order=order_direction)
+					self._add_order_by(field, order_direction)
 		else:
 			field = self.table[sort_field]
 			if self.db_query_compat:
 				order_direction = Order.desc if sort_order.lower() == "desc" else Order.asc
 			else:
 				order_direction = Order.asc if sort_order.lower() == "asc" else Order.desc
-			if self.is_postgres and self.is_aggregate_query:
-				self.query = self.query.orderby(
-					self._normalize_postgres_order_field(field), order=order_direction
-				)
-			else:
-				self.query = self.query.orderby(field, order=order_direction)
+			self._add_order_by(field, order_direction)
 
 	def _parse_backtick_field_notation(self, field_name: str) -> tuple[str, str] | None:
 		"""

@@ -3254,7 +3254,7 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertQueryEqual(
 			query,
-			'SELECT "creation" "created_date",COUNT(*) FROM "tabUser" GROUP BY "created_date" ORDER BY "created_date" DESC',
+			'SELECT "creation" "created_date",COUNT(*) FROM "tabUser" GROUP BY "created_date" ORDER BY "created_date" DESC NULLS LAST',
 		)
 
 		# test order by fields not in group by (aggregate needed)
@@ -3279,7 +3279,7 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertQueryEqual(
 			query,
-			'SELECT "user_type" "type","enabled" "status",COUNT(*) FROM "tabUser" GROUP BY "type","status" ORDER BY "status" ASC',
+			'SELECT "user_type" "type","enabled" "status",COUNT(*) FROM "tabUser" GROUP BY "type","status" ORDER BY "status" ASC NULLS FIRST',
 		)
 
 		# test no double aggregation rule
@@ -3292,7 +3292,7 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertQueryEqual(
 			query,
-			'SELECT "creation",COUNT(*) "total" FROM "tabUser" GROUP BY "creation" ORDER BY "total" DESC',
+			'SELECT "creation",COUNT(*) "total" FROM "tabUser" GROUP BY "creation" ORDER BY "total" DESC NULLS LAST',
 		)
 
 		# test multiple order_by fields not in group_by
