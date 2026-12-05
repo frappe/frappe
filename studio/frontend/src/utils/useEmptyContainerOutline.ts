@@ -1,4 +1,4 @@
-import { computed, ref, watchEffect, type Ref } from "vue"
+import { ref, watchEffect, type Ref } from "vue"
 import type Block from "@/runtime/utils/block"
 import useStudioStore from "@/stores/studioStore"
 
@@ -6,16 +6,15 @@ export function useEmptyContainerOutline(
 	getBlock: () => Block,
 	target: Readonly<Ref<HTMLElement | null>>,
 	getStyleSources: () => unknown,
-) {
+): () => string {
+	const block = getBlock()
+	if (!block.isContainer() || block.isRoot()) return () => "outline-none"
+
 	const store = useStudioStore()
-	const isEmptyContainer = computed(() => {
-		const block = getBlock()
-		return block.isContainer() && !block.isRoot() && !block.hasChildren()
-	})
 	const hasVisibleBox = ref(false)
 	watchEffect(
 		() => {
-			if (!isEmptyContainer.value || !target.value) {
+			if (getBlock().hasChildren() || !target.value) {
 				hasVisibleBox.value = false
 				return
 			}
@@ -25,11 +24,10 @@ export function useEmptyContainerOutline(
 		},
 		{ flush: "post" },
 	)
-	return computed(() =>
-		isEmptyContainer.value && !hasVisibleBox.value
-			? "outline-dashed outline-1 -outline-offset-1 outline-[var(--outline-gray-4)]"
-			: "outline-none",
-	)
+	return () =>
+		getBlock().hasChildren() || hasVisibleBox.value
+			? "outline-none"
+			: "outline-dashed outline-1 -outline-offset-1 outline-[var(--outline-gray-4)]"
 }
 
 function isVisibleBox(style: CSSStyleDeclaration) {
