@@ -872,6 +872,61 @@ class TestChromePdfGeometry(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "no room for content", browser.prepare_options_for_pdf)
 
 
+class TestTaggedPdf(IntegrationTestCase):
+	def setUp(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+	def get_tagged_pdf(self, header="", footer=""):
+		return pdfgen.get_pdf(f"{header}<p>body</p>{footer}", {"generate-tagged-pdf": True})
+
+	def get_marked_content(self, pdf):
+		from pypdf.generic import ContentStream
+
+		reader = PdfReader(io.BytesIO(pdf))
+		operations = ContentStream(reader.pages[0].get_contents(), reader).operations
+		return [operands for operands, operator in operations if operator == b"BDC"]
+
+	def get_artifacts(self, pdf):
+		return [properties for tag, properties in self.get_marked_content(pdf) if tag == "/Artifact"]
+
+	def test_setting_tags_the_pdf(self):
+		with self.change_settings("Print Settings", tagged_pdf=1):
+			pdf = pdfgen.get_pdf("<p>body</p>")
+		self.assertIn("/MarkInfo", PdfReader(io.BytesIO(pdf)).root_object)
+
+	def test_pdf_is_not_tagged_by_default(self):
+		pdf = pdfgen.get_pdf("<p>body</p>")
+		self.assertNotIn("/MarkInfo", PdfReader(io.BytesIO(pdf)).root_object)
+
+	def test_option_overrides_the_setting(self):
+		with self.change_settings("Print Settings", tagged_pdf=1):
+			pdf = pdfgen.get_pdf("<p>body</p>", {"generate-tagged-pdf": False})
+		self.assertNotIn("/MarkInfo", PdfReader(io.BytesIO(pdf)).root_object)
+
+	def test_header_is_an_artifact(self):
+		pdf = self.get_tagged_pdf(header='<div id="header-html">TOP</div>')
+		self.assertEqual([artifact["/Subtype"] for artifact in self.get_artifacts(pdf)], ["/Header"])
+
+	def test_footer_is_an_artifact(self):
+		pdf = self.get_tagged_pdf(footer='<div id="footer-html">BOTTOM</div>')
+		self.assertEqual([artifact["/Subtype"] for artifact in self.get_artifacts(pdf)], ["/Footer"])
+
+	def test_header_and_footer_do_not_reuse_the_body_tags(self):
+		pdf = self.get_tagged_pdf('<div id="header-html">TOP</div>', '<div id="footer-html">BOTTOM</div>')
+		tags = [properties for _, properties in self.get_marked_content(pdf) if "/MCID" in properties]
+		self.assertEqual([properties["/MCID"] for properties in tags], [0])
+
+	def test_page_background_is_an_artifact(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		print_format = frappe.new_doc("Print Format", doc_type="ToDo", format_data="{}")
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "Oak"}).insert()
+		generator = PrintFormatGenerator(print_format, todo)
+		pdf = generator.underlay_background(self.get_tagged_pdf(), {"url": "", "opacity": 100})
+		self.assertIn("/Background", [artifact["/Type"] for artifact in self.get_artifacts(pdf)])
+
+
 class TestChromeCdpReliability(IntegrationTestCase):
 	"""Unit tests for CDP failure handling — no chromium process involved."""
 
