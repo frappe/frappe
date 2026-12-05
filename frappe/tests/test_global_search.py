@@ -91,11 +91,13 @@ class TestGlobalSearch(IntegrationTestCase):
 	def test_search_handles_tsquery_syntax(self):
 		frappe.db.delete("Event")
 		frappe.get_doc(
-			doctype="Event", subject="Mail mulder@fbi.gov the report.csv", starts_on=now_datetime()
+			doctype="Event",
+			subject="Mail mulder@example.com the overdue report.csv",
+			starts_on=now_datetime(),
 		).insert()
 		global_search.sync_global_search()
 
-		for text in ("mulder@fbi.gov", "report.csv"):
+		for text in ("mulder@example.com", "report.csv", "over"):
 			self.assertIn(text, global_search.search(text)[0].content)
 
 		for text in ("!!!", "it's", "back\\slash", "(x:*"):
