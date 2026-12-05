@@ -19,7 +19,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					${frappe.utils.icon("x", "xs")}
 				</a>
 				<a class="btn-open" style="display: inline-flex;" title="${__("Open Link")}">
-					${frappe.utils.icon("arrow-right", "xs")}
+					${frappe.utils.icon(frappe.utils.is_rtl() ? "arrow-left" : "arrow-right", "xs")}
 				</a>
 			</span>
 		</div>`).prependTo(this.input_area);
