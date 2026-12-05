@@ -2806,6 +2806,13 @@ class TestQuery(IntegrationTestCase):
 				self.assertIsNone(languages[0])
 				self.assertIsNotNone(languages[-1])
 
+	def test_order_by_alias_places_nulls_like_mariadb(self):
+		frappe.db.set_value("User", "Administrator", "birth_date", "2000-01-01", update_modified=False)
+		frappe.db.set_value("User", "Guest", "birth_date", None, update_modified=False)
+
+		dates = frappe.get_all("User", fields=["birth_date as creation"], order_by="creation asc")
+		self.assertIsNone(dates[0].creation)
+
 	def test_distinct_order_by_star_result_position(self):
 		query = frappe.qb.get_query("User", fields=["*"], distinct=True, order_by="2 asc")
 		self.assertIn("ORDER BY 2 ASC", query.get_sql())
