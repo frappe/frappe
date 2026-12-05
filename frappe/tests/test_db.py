@@ -3451,6 +3451,25 @@ class TestBulkInsertCopy(IntegrationTestCase):
 		self.assertEqual(got["b"], 0)
 
 	@run_only_if(db_type_is.POSTGRES)
+	def test_bulk_insert_copy_sees_column_type_change(self):
+		frappe.db.sql_ddl("DROP TABLE IF EXISTS `tabBulkTypeTest`")
+		frappe.db.sql('CREATE TABLE "tabBulkTypeTest" ("name" varchar(140), "id" int, "qty" text)')
+		self.addCleanup(frappe.db.sql_ddl, "DROP TABLE IF EXISTS `tabBulkTypeTest`")
+		frappe.db.commit()  # nosemgrep
+
+		key = f"table_columns::{frappe.db.db_schema}::tabBulkTypeTest::integer"
+		frappe.db.bulk_insert("BulkTypeTest", ["name", "id", "qty"], [("a", 1, "5")])
+		frappe.db.commit()  # nosemgrep
+		self.assertEqual(frappe.client_cache.get_value(key), ["id"])
+
+		frappe.db.sql('ALTER TABLE "tabBulkTypeTest" ALTER COLUMN "qty" TYPE int USING "qty"::int')
+		frappe.db.bulk_insert("BulkTypeTest", ["name", "id", "qty"], [("b", 2, 1.0)])
+		frappe.db.commit()  # nosemgrep
+
+		self.assertIsNone(frappe.client_cache.get_value(key))
+		self.assertEqual(frappe.db.sql('SELECT "qty" FROM "tabBulkTypeTest" WHERE "name" = %s', "b"), ((1,),))
+
+	@run_only_if(db_type_is.POSTGRES)
 	def test_bulk_insert_copy_matches_insert(self):
 		# COPY parses text strictly: floats in Check and text columns and bytes must store what INSERT does
 		title = f"test_bulk_insert_copy - {random_string(10)}"
