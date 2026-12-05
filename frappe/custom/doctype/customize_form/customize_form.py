@@ -27,7 +27,7 @@ from frappe.custom.doctype.property_setter.property_setter import delete_propert
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
-from frappe.model.meta import trim_table
+from frappe.model.meta import clear_meta_cache, trim_table
 from frappe.utils import cint
 
 
@@ -249,7 +249,13 @@ class CustomizeForm(Document):
 		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
-		self.update_custom_fields()
+		# custom field checks cache the meta with the new fields
+		frappe.db.after_rollback.add(lambda: clear_meta_cache(self.doc_type))
+		frappe.flags.in_create_custom_fields = True
+		try:
+			self.update_custom_fields()
+		finally:
+			frappe.flags.in_create_custom_fields = False
 		self.set_property_setters()
 		self.set_name_translation()
 		validate_fields_for_doctype(self.doc_type)
