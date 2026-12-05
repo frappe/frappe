@@ -74,6 +74,7 @@ def get_roles_and_doctypes():
 		"doctypes": sorted(doctypes_list, key=lambda d: d["label"].casefold()),
 		"roles": sorted(roles_list, key=lambda d: d["label"].casefold()),
 		"doctype_ptype_map": get_doctype_ptype_map(),
+		"not_allowed_doctypes": not_allowed_in_permission_manager,
 	}
 
 
