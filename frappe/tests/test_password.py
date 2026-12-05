@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import toggle_test_mode
 from frappe.utils.password import (
 <<<<<<< HEAD
 =======
@@ -19,7 +20,6 @@ from frappe.utils.password import (
 	encrypt,
 	get_encryption_key,
 	passlibctx,
-	password_rounds,
 	update_password,
 )
 
@@ -97,20 +97,26 @@ class TestPassword(IntegrationTestCase):
 		from passlib.hash import pbkdf2_sha256
 
 		password = "Eastern_43A1W"
-		with password_rounds(PBKDF2_ROUNDS):
-			set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
+		toggle_test_mode(False)
+		self.addCleanup(toggle_test_mode, True)
+		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
 
-			self.assertTrue(check_password(user, password))
+		self.assertTrue(check_password(user, password))
 
-			new_hash = get_password_list(dict(doctype="User", name=user))[0].password
-			self.assertEqual(int(new_hash.split("$")[2]), PBKDF2_ROUNDS)
-			self.assertTrue(passlibctx.verify(password, new_hash))
+		new_hash = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertEqual(int(new_hash.split("$")[2]), PBKDF2_ROUNDS)
+		self.assertTrue(passlibctx.verify(password, new_hash))
 
 	def test_test_mode_uses_fast_pbkdf2_rounds(self, user="test@example.com"):
 		password = "Eastern_43A1W"
 		update_password(user, password)
 		stored = get_password_list(dict(doctype="User", name=user))[0].password
 		self.assertEqual(int(stored.split("$")[2]), TEST_PBKDF2_ROUNDS)
+
+		self.assertRaises(frappe.AuthenticationError, check_password, "missing-user@example.com", "wrong")
+		toggle_test_mode(False)
+		self.addCleanup(toggle_test_mode, True)
+		self.assertRaises(frappe.AuthenticationError, check_password, "missing-user@example.com", "wrong")
 
 	def test_unicode_password_normalized(self, user="test@example.com"):
 		nfc = "Caf\u00e9_43A1W"
