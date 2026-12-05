@@ -63,13 +63,15 @@ class ParallelTestRunner:
 
 	def setup_test_site(self):
 		frappe.init(self.site)
-		if not frappe.db:
-			frappe.connect()
-
 		if self.dry_run:
+			if not frappe.db:
+				frappe.connect()
 			return
 
 		toggle_test_mode(True)
+		if not frappe.db:
+			frappe.connect()
+
 		frappe.clear_cache()
 		frappe.utils.scheduler.disable_scheduler()
 		if not self.lightmode:
@@ -156,9 +158,15 @@ class ParallelTestRunner:
 		test_suite = unittest.TestSuite()
 		module_test_cases = unittest.TestLoader().loadTestsFromModule(module)
 		test_suite.addTest(module_test_cases)
-		self.test_result.startTestRun()
-		test_suite(self.test_result)
-		self.test_result.stopTestRun()
+		try:
+			self.test_result.startTestRun()
+			test_suite(self.test_result)
+			self.test_result.stopTestRun()
+		finally:
+			if getattr(frappe.local, "request", None) is not None:
+				frappe.local.request = None
+			if getattr(frappe.local, "db", None) is not None:
+				frappe.db.rollback()
 
 	def get_module(self, path, filename):
 		app_path = frappe.get_app_path(self.app)

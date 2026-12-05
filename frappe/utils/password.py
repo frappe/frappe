@@ -17,6 +17,7 @@ Auth = Table("__Auth")
 MAX_PASSWORD_SIZE = 512
 
 PBKDF2_ROUNDS = 600_000
+TEST_PBKDF2_ROUNDS = 1_000
 
 passlibctx = CryptContext(
 	schemes=[
@@ -26,6 +27,11 @@ passlibctx = CryptContext(
 	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
 	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
 )
+
+
+def set_password_rounds(rounds: int) -> None:
+	passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
+	_placeholder_hash.cache_clear()
 
 
 def normalize_password(pwd):
