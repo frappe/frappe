@@ -94,6 +94,8 @@ export const compactToolbar: MenuItem[] = [
   Italic,
   InsertLink,
   ListGroup,
+  Blockquote,
+  InlineCode,
   InsertImage,
   menuButton("More formatting", LucideEllipsis, [
     {
@@ -109,8 +111,6 @@ export const compactToolbar: MenuItem[] = [
       items: [AlignLeft, AlignCenter, AlignRight],
     },
     Strike,
-    Blockquote,
-    InlineCode,
     HorizontalRule,
     InsertVideo,
     InsertTable,
