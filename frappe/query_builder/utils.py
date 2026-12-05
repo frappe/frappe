@@ -328,13 +328,11 @@ def patch_get_query():
 
 
 def patch_like_operators():
-	"""Render the query-builder LIKE / NOT LIKE operators as ILIKE / NOT ILIKE on postgres.
+	"""Make query-builder LIKE / NOT LIKE case-insensitive on postgres, as on MariaDB.
 
-	MariaDB's default collation makes LIKE case-insensitive; postgres compares text
-	case-sensitively, so a `.like()` search (link-field autocomplete, etc.) would only match
-	exact case on postgres. Mapping to ILIKE keeps pattern matching case-insensitive on both
-	backends -- matching MariaDB and the like->ilike translation `frappe.db.get_list` already
-	applies for its filter path. MariaDB keeps native LIKE.
+	Text columns use a case-insensitive collation on postgres, which rejects ILIKE, so the
+	pattern takes that collation. Expressions that are not such a column (a cast, a concat)
+	then match case-insensitively too.
 	"""
 	# pypika has no hook for dialect-specific operator rendering, so patch Term.like/not_like the same
 	# way the query-builder patches above (QueryBuilder.run, Base.max, ...) and app.py's
@@ -343,10 +341,10 @@ def patch_like_operators():
 	from pypika.terms import Term  # nosemgrep: frappe-monkey-patching-not-allowed
 
 	def like(self, expr: str):
-		return LikeCriterion(Matching.like, Matching.ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.like, self, self.wrap_constant(expr))
 
 	def not_like(self, expr: str):
-		return LikeCriterion(Matching.not_like, Matching.not_ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.not_like, self, self.wrap_constant(expr))
 
 	Term.like = like  # nosemgrep: frappe-monkey-patching-not-allowed
 	Term.not_like = not_like  # nosemgrep: frappe-monkey-patching-not-allowed
@@ -369,8 +367,9 @@ def patch_regex_operator():
 		regex = " ~* "
 
 	def regex(self, pattern: str):
+		# postgres has no regular expressions on a case-insensitive collation
 		return PostgresAwareCriterion(
-			Matching.regexp, PostgresMatching.regex, self, self.wrap_constant(pattern)
+			Matching.regexp, PostgresMatching.regex, self, self.wrap_constant(pattern), "default"
 		)
 
 	Term.regex = regex  # nosemgrep: frappe-monkey-patching-not-allowed

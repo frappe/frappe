@@ -166,25 +166,44 @@ class SubQuery(Criterion):
 subqry = SubQuery
 
 
+# Postgres text columns compare like MariaDB's utf8mb4_unicode_ci, ignoring case. Accents still count:
+# pg_trgm indexes keep accents, so ignoring them would make LIKE results depend on the query plan.
+CASE_INSENSITIVE_COLLATION = "case_insensitive"
+
+
 class PostgresAwareCriterion(BasicCriterion):
-	def __init__(self, comparator: Comparator, postgres_comparator: Comparator, left: Term, right: Term):
+	"""A comparison with its own operator, and optionally a collation for the right side, on postgres."""
+
+	def __init__(
+		self,
+		comparator: Comparator,
+		postgres_comparator: Comparator,
+		left: Term,
+		right: Term,
+		postgres_collation: str | None = None,
+	):
 		super().__init__(comparator, left, right)
 		self.default_comparator = comparator
 		self.postgres_comparator = postgres_comparator
+		self.postgres_collation = postgres_collation
 
-	def get_sql(self, **kwargs: Any) -> str:
-		self.comparator = (
-			self.postgres_comparator
-			if renders_for_postgres(kwargs.get("dialect"))
-			else self.default_comparator
-		)
-		return super().get_sql(**kwargs)
+	def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
+		is_postgres = renders_for_postgres(kwargs.get("dialect"))
+		self.comparator = self.postgres_comparator if is_postgres else self.default_comparator
+		sql = super().get_sql(**kwargs)
+		# an explicit collation on the pattern decides the collation of the whole comparison
+		if is_postgres and self.postgres_collation:
+			sql += f' COLLATE "{self.postgres_collation}"'
+		return format_alias_sql(sql, self.alias, **kwargs) if with_alias else sql
 
 
 class LikeCriterion(PostgresAwareCriterion):
-	"""LIKE / NOT LIKE with a backslash escaping `%` and `_` on every database."""
+	"""Case-insensitive LIKE / NOT LIKE with a backslash escaping `%` and `_` on every database."""
 
 	has_escape_clause = False
+
+	def __init__(self, comparator: Comparator, left: Term, right: Term):
+		super().__init__(comparator, comparator, left, right, CASE_INSENSITIVE_COLLATION)
 
 	def get_sql(self, **kwargs: Any) -> str:
 		sql = super().get_sql(**kwargs)

@@ -16,6 +16,7 @@ import frappe
 from frappe.database.database import CREATE_OR_DROP, DDL_QUERY_TYPES, Database
 from frappe.database.postgres.schema import PostgresTable
 from frappe.database.utils import EmptyQueryValues, convert_backtick_identifiers, get_query_type
+from frappe.query_builder.terms import CASE_INSENSITIVE_COLLATION
 from frappe.utils import cstr, get_table_name
 
 
@@ -124,7 +125,8 @@ LOCATE_SUB_PATTERN = re.compile(r"locate\(([^,]+),([^)]+)(\)?)\)", flags=re.IGNO
 LOCATE_QUERY_PATTERN = re.compile(r"locate\(", flags=re.IGNORECASE)
 FROM_TAB_PATTERN = re.compile(r"from tab([\w-]*)", flags=re.IGNORECASE)
 # MySQL's REGEXP / NOT REGEXP -> postgres `~*` / `!~*` (case-insensitive, matching MySQL's default
-# collation), and integers compared against are quoted. The `skip` branch swallows every token whose
+# collation, with a deterministic collation on a placeholder or literal pattern), and integers
+# compared against are quoted. The `skip` branch swallows every token whose
 # contents are data rather than code, so only code is rewritten: `SELECT 'a REGEXP b'` keeps its
 # text, and a doctype named "My Regexp Rules" keeps its table name (backticks are rewritten to
 # double quotes before this runs, so every frappe identifier arrives quoted).
@@ -138,7 +140,7 @@ MYSQL_SYNTAX_PATTERN = re.compile(
 	    | --[^\n]*                           # line comment
 	    | /\*.*?\*/                          # block comment
 	  )
-	| \s(?P<negated>NOT\s+)?REGEXP\s
+	| \s(?P<negated>NOT\s+)?REGEXP\s+(?P<pattern>%(?:\([^)]+\))?s|'(?:[^']|'')*')?
 	| (?P<operator>[=><]+)\s*(?P<integer>[+-]?\d+)(?:\.0)?(?![a-zA-Z.\d])
 	""",
 	flags=re.IGNORECASE | re.DOTALL | re.VERBOSE,
@@ -177,7 +179,11 @@ def _rewrite_mysql_syntax(match: re.Match) -> str:
 		return skipped
 	if (operator := match.group("operator")) is not None:
 		return f"{operator} '{match.group('integer')}'"
-	return " !~* " if match.group("negated") else " ~* "
+	operator = " !~* " if match.group("negated") else " ~* "
+	# postgres has no regular expressions on a case-insensitive collation
+	if pattern := match.group("pattern"):
+		return f'{operator}{pattern} COLLATE "default"'
+	return operator
 
 
 # Index methods accepted by add_index(using=...): the two custom GIN modes plus postgres'
@@ -619,12 +625,18 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			f"ALTER TABLE `{table_name}` RENAME COLUMN `{old_column_name}` TO `{new_column_name}`"
 		)
 
+	def create_case_insensitive_collation(self):
+		self.sql(
+			f"CREATE COLLATION IF NOT EXISTS {CASE_INSENSITIVE_COLLATION} "
+			"(provider = icu, locale = 'und-u-ks-level2', deterministic = false)"
+		)
+
 	def create_auth_table(self):
 		self.sql_ddl(
-			"""create table if not exists "__Auth" (
-				"doctype" VARCHAR(140) NOT NULL,
-				"name" VARCHAR(255) NOT NULL,
-				"fieldname" VARCHAR(140) NOT NULL,
+			f"""create table if not exists "__Auth" (
+				"doctype" VARCHAR(140) COLLATE {CASE_INSENSITIVE_COLLATION} NOT NULL,
+				"name" VARCHAR(255) COLLATE {CASE_INSENSITIVE_COLLATION} NOT NULL,
+				"fieldname" VARCHAR(140) COLLATE {CASE_INSENSITIVE_COLLATION} NOT NULL,
 				"password" TEXT NOT NULL,
 				"encrypted" INT NOT NULL DEFAULT 0,
 				PRIMARY KEY ("doctype", "name", "fieldname")
@@ -635,11 +647,11 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if "__global_search" not in self.get_tables():
 			self.sql(
 				f"""create table "__global_search"(
-				doctype varchar(100),
-				name varchar({self.VARCHAR_LEN}),
-				title varchar({self.VARCHAR_LEN}),
-				content text,
-				route varchar({self.VARCHAR_LEN}),
+				doctype varchar(100) COLLATE {CASE_INSENSITIVE_COLLATION},
+				name varchar({self.VARCHAR_LEN}) COLLATE {CASE_INSENSITIVE_COLLATION},
+				title varchar({self.VARCHAR_LEN}) COLLATE {CASE_INSENSITIVE_COLLATION},
+				content text COLLATE {CASE_INSENSITIVE_COLLATION},
+				route varchar({self.VARCHAR_LEN}) COLLATE {CASE_INSENSITIVE_COLLATION},
 				published int not null default 0,
 				unique (doctype, name))"""
 			)
@@ -654,9 +666,9 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 
 	def create_user_settings_table(self):
 		self.sql_ddl(
-			"""create table if not exists "__UserSettings" (
-			"user" VARCHAR(180) NOT NULL,
-			"doctype" VARCHAR(180) NOT NULL,
+			f"""create table if not exists "__UserSettings" (
+			"user" VARCHAR(180) COLLATE {CASE_INSENSITIVE_COLLATION} NOT NULL,
+			"doctype" VARCHAR(180) COLLATE {CASE_INSENSITIVE_COLLATION} NOT NULL,
 			"data" TEXT,
 			UNIQUE ("user", "doctype")
 			)"""

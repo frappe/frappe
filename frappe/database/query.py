@@ -871,12 +871,7 @@ class Engine:
 				comparison_field, _value, self._get_is_set_empty_value(filter_doctype, filter_field_name)
 			)
 
-		if (
-			self.is_postgres and _operator.casefold() == "like"
-		):  # use `ILIKE` to support case insensitive search in postgres
-			operator_fn = OPERATOR_MAP["ilike"]
-		else:
-			operator_fn = OPERATOR_MAP[_operator.casefold()]
+		operator_fn = OPERATOR_MAP[_operator.casefold()]
 		if _value is None and isinstance(_field, Field):
 			if operator_fn == builtin_operator.ne:
 				fallback_value = self._get_ifnull_fallback(filter_doctype, filter_field_name)

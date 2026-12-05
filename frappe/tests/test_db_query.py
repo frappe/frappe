@@ -440,7 +440,7 @@ class TestDBQuery(IntegrationTestCase):
 
 		self.assertIn("DocType", names)
 		if frappe.db.db_type == "postgres":
-			self.assertIn('CAST("TABDOCTYPE"."DOCSTATUS" AS VARCHAR) ILIKE', str(query).upper())
+			self.assertIn('CAST("TABDOCTYPE"."DOCSTATUS" AS VARCHAR) LIKE', str(query).upper())
 		else:
 			self.assertNotIn("CAST(", str(query).upper())
 

@@ -1,4 +1,5 @@
 import itertools
+import re
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
@@ -66,6 +67,13 @@ def create_tree_docs():
 		d.insert()
 
 
+def with_postgres_like_collation(query: str) -> str:
+	"""The query with its LIKE patterns as frappe renders them on postgres."""
+	if frappe.db.db_type != "postgres":
+		return query
+	return re.sub(r"(LIKE '[^']*')", r'\1 COLLATE "case_insensitive"', query)
+
+
 class TestQuery(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -90,7 +98,7 @@ class TestQuery(IntegrationTestCase):
 
 	def test_multiple_tables_in_filters(self):
 		query = "SELECT `tabDocType`.* FROM `tabDocType` LEFT JOIN `tabDocField` ON `tabDocField`.`parent`=`tabDocType`.`name` AND `tabDocField`.`parenttype`='DocType' AND `tabDocField`.`parentfield`='fields' WHERE `tabDocField`.`name` LIKE 'f%' AND `tabDocType`.`parent`='something'"
-		query = query.replace("LIKE", "ILIKE" if frappe.db.db_type == "postgres" else "LIKE")
+		query = with_postgres_like_collation(query)
 		self.assertQueryEqual(
 			frappe.qb.get_query(
 				"DocType",
@@ -109,7 +117,7 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertIn("DocType", names)
 		if frappe.db.db_type == "postgres":
-			self.assertIn('CAST("DOCSTATUS" AS VARCHAR) ILIKE', query.get_sql().upper())
+			self.assertIn('CAST("DOCSTATUS" AS VARCHAR) LIKE', query.get_sql().upper())
 		else:
 			self.assertNotIn("CAST(", query.get_sql().upper())
 
@@ -413,7 +421,7 @@ class TestQuery(IntegrationTestCase):
 		)
 
 		query = "SELECT `tabDocType`.`name` FROM `tabDocType` LEFT JOIN `tabModule Def` `tab_Module Def_1` ON `tab_Module Def_1`.`name`=`tabDocType`.`module` WHERE `tab_Module Def_1`.`app_name` LIKE 'frap%'"
-		query = query.replace("LIKE", "ILIKE" if frappe.db.db_type == "postgres" else "LIKE")
+		query = with_postgres_like_collation(query)
 		self.assertQueryEqual(
 			frappe.qb.get_query(
 				"DocType",
@@ -507,7 +515,7 @@ class TestQuery(IntegrationTestCase):
 
 		# Test 3: OR filters with operators
 		query = "SELECT `name` FROM `tabDocType` WHERE `name` LIKE 'User%' OR `module` IN ('Core','Custom')"
-		query = query = query.replace("LIKE", "ILIKE" if frappe.db.db_type == "postgres" else "LIKE")
+		query = with_postgres_like_collation(query)
 		self.assertQueryEqual(
 			frappe.qb.get_query(
 				"DocType",
@@ -603,7 +611,7 @@ class TestQuery(IntegrationTestCase):
 		query = (
 			"SELECT `name`,`module` FROM `tabDocType` WHERE `name` LIKE 'User%' OR `issingle`=1 OR `custom`=0"
 		)
-		query = query = query.replace("LIKE", "ILIKE" if frappe.db.db_type == "postgres" else "LIKE")
+		query = with_postgres_like_collation(query)
 		self.assertQueryEqual(
 			frappe.qb.get_query(
 				"DocType",

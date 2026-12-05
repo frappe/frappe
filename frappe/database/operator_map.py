@@ -24,14 +24,14 @@ def like(key: Field, value: str):
 
 
 def ilike(key: Field, value: str):
-	"""Wrapper method for `ILIKE`
+	"""Wrapper method for `ILIKE`: a LIKE, which is case-insensitive on every database.
 	Args:
 	        key (str): field
 	        value (str): criterion
 	Return:
-	        frappe.qb: `frappe.qb` object with `ILIKE`
+	        frappe.qb: `frappe.qb` object with `LIKE`
 	"""
-	return key.ilike(value)
+	return key.like(value)
 
 
 def func_in(key: Field, value: list | tuple):

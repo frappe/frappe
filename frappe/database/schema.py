@@ -78,6 +78,10 @@ class DBTable:
 			)
 		]
 
+	@property
+	def column_class(self):
+		return DbColumn
+
 	def get_columns_from_docfields(self):
 		"""
 		get columns from docfields and custom fields
@@ -97,7 +101,7 @@ class DBTable:
 			if field.get("is_virtual"):
 				continue
 
-			self.columns[field.get("fieldname")] = DbColumn(
+			self.columns[field.get("fieldname")] = self.column_class(
 				table=self,
 				fieldname=field.get("fieldname"),
 				fieldtype=field.get("fieldtype"),

@@ -974,8 +974,11 @@ class TestDB(IntegrationTestCase):
 	def test_modify_query_rewrites_regexp_operator_only(self):
 		from frappe.database.postgres.database import modify_query
 
-		self.assertEqual("select 'a' ~* 'b'", modify_query("select 'a' REGEXP 'b'"))
-		self.assertEqual("select 'a' !~* 'b'", modify_query("select 'a' NOT REGEXP 'b'"))
+		self.assertEqual("select 'a' ~* 'b' COLLATE \"default\"", modify_query("select 'a' REGEXP 'b'"))
+		self.assertEqual("select 'a' !~* 'b' COLLATE \"default\"", modify_query("select 'a' NOT REGEXP 'b'"))
+		# a placeholder pattern takes the collation too; postgres has no regex on a case-insensitive one
+		self.assertEqual('x ~* %(p)s COLLATE "default"', modify_query("x REGEXP %(p)s"))
+		self.assertEqual("x ~* lower(y)", modify_query("x REGEXP lower(y)"))
 
 		# the operator only exists outside quoted tokens and comments
 		self.assertEqual("select 'A REGEXP B'", modify_query("select 'A REGEXP B'"))
@@ -992,11 +995,14 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(r"select E'a\' REGEXP b'", modify_query(r"select E'a\' REGEXP b'"))
 		# an escape string must not desynchronise the scan: a real operator after one still converts
 		self.assertEqual(
-			r"select E'x\' REGEXP y' , 'z' ~* 'w'",
+			r"select E'x\' REGEXP y' , 'z' ~* 'w' COLLATE \"default\"",
 			modify_query(r"select E'x\' REGEXP y' , 'z' REGEXP 'w'"),
 		)
 		# ... while a standard literal ends at its closing quote even with a trailing backslash
-		self.assertEqual(r"select 'a\' as c, 'b' ~* 'c'", modify_query(r"select 'a\' as c, 'b' REGEXP 'c'"))
+		self.assertEqual(
+			r"select 'a\' as c, 'b' ~* 'c' COLLATE \"default\"",
+			modify_query(r"select 'a\' as c, 'b' REGEXP 'c'"),
+		)
 
 		# and the rewritten operators are valid SQL
 		self.assertEqual(frappe.db.sql("select 'abc' REGEXP 'B'")[0][0], True)

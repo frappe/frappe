@@ -4,6 +4,7 @@ import re
 import frappe
 from frappe import _
 from frappe.database.schema import NOT_NULL_TYPES, DbColumn, DBTable, get_definition
+from frappe.query_builder.terms import CASE_INSENSITIVE_COLLATION
 from frappe.utils import cint, cstr, flt
 from frappe.utils.defaults import get_not_null_defaults
 
@@ -98,12 +99,27 @@ def get_using_clause(column: DbColumn, column_type: str) -> str:
 
 # the column in a unique violation's DETAIL, e.g. `Key (bill_no)=(INV-1) is duplicated.`
 DUPLICATE_KEY_PATTERN = re.compile(r"Key \((.+?)\)=")
+TEXT_TYPE_PATTERN = re.compile(r"^(varchar\(\d+\)|text)(?=\s|$)")
+
+
+def collate(definition: str) -> str:
+	"""Give a text column definition the case-insensitive collation."""
+	return TEXT_TYPE_PATTERN.sub(rf"\1 COLLATE {CASE_INSENSITIVE_COLLATION}", definition, count=1)
+
+
+class PostgresColumn(DbColumn):
+	def get_definition(self, for_modification=False):
+		definition = super().get_definition(for_modification)
+		return collate(definition) if definition else definition
 
 
 class PostgresTable(DBTable):
+	column_class = PostgresColumn
+
 	def create(self):
-		varchar_len = frappe.db.VARCHAR_LEN
-		name_column = f"name varchar({varchar_len}) primary key"
+		frappe.db.create_case_insensitive_collation()
+		varchar = collate(f"varchar({frappe.db.VARCHAR_LEN})")
+		name_column = f"name {varchar} primary key"
 
 		additional_definitions = ""
 		# columns
@@ -118,9 +134,9 @@ class PostgresTable(DBTable):
 
 			additional_definitions += ",\n".join(
 				(
-					f"parent varchar({varchar_len})",
-					f"parentfield varchar({varchar_len})",
-					f"parenttype varchar({varchar_len})",
+					f"parent {varchar}",
+					f"parentfield {varchar}",
+					f"parenttype {varchar}",
 				)
 			)
 
@@ -139,8 +155,8 @@ class PostgresTable(DBTable):
 			{name_column},
 			creation timestamp(6),
 			modified timestamp(6),
-			modified_by varchar({varchar_len}),
-			owner varchar({varchar_len}),
+			modified_by {varchar},
+			owner {varchar},
 			docstatus smallint not null default '0',
 			idx bigint not null default '0',
 			{additional_definitions}
@@ -181,9 +197,12 @@ class PostgresTable(DBTable):
 
 		new_column_names = {col.fieldname for col in self.add_column}
 
+		if self.add_column or self.change_type:
+			frappe.db.create_case_insensitive_collation()
+
 		for col in self.change_type:
-			column_type = get_definition(
-				col.fieldtype, precision=col.precision, length=col.length, options=col.options
+			column_type = collate(
+				get_definition(col.fieldtype, precision=col.precision, length=col.length, options=col.options)
 			)
 			if using_clause := get_using_clause(col, column_type):
 				# the column's existing (string) DEFAULT can't be cast to the new type, so

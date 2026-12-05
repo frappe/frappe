@@ -323,15 +323,13 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertEqual("STRING_AGG('Notes','')", GroupConcat("Notes").separator("").get_sql())
 
 	def test_like_is_case_insensitive(self):
-		# postgres LIKE is case-sensitive; render ILIKE so search matches MariaDB's case-insensitivity
+		# text columns take a case-insensitive collation, which rejects ILIKE; the pattern takes it too
 		user = frappe.qb.DocType("User")
-		self.assertIn(
-			"ILIKE", frappe.qb.from_(user).select(user.name).where(user.name.like("%admin%")).get_sql()
-		)
-		self.assertIn(
-			"NOT ILIKE",
-			frappe.qb.from_(user).select(user.name).where(user.name.not_like("%admin%")).get_sql(),
-		)
+		like = frappe.qb.from_(user).select(user.name).where(user.name.like("%ADMIN%"))
+		not_like = frappe.qb.from_(user).select(user.name).where(user.name.not_like("%ADMIN%"))
+		self.assertIn("LIKE '%ADMIN%' COLLATE \"case_insensitive\"", like.get_sql())
+		self.assertIn("Administrator", like.run(pluck=True))
+		self.assertNotIn("Administrator", not_like.run(pluck=True))
 
 	def test_sqlite_query_keeps_sqlite_operators(self):
 		qb = get_query_builder("sqlite")
