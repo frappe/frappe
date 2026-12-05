@@ -456,7 +456,7 @@ frappe.ui.form.ControlTextEditor = class ControlTextEditor extends frappe.ui.for
 		let me = this;
 
 		return {
-			allowedChars: /^[\p{L}0-9_]*$/u,
+			allowedChars: /^[\p{L}\p{M}\p{N}_\u200C\u200D]*$/u,
 			mentionDenotationChars: ["@"],
 			isolateCharacter: true,
 
