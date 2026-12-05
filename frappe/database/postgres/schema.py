@@ -3,7 +3,7 @@ import re
 
 import frappe
 from frappe import _
-from frappe.database.schema import NOT_NULL_TYPES, DbColumn, DBTable, get_definition
+from frappe.database.schema import NOT_NULL_TYPES, DbColumn, DBTable, get_definition, is_nullable
 from frappe.utils import cint, cstr, flt
 from frappe.utils.defaults import get_not_null_defaults
 
@@ -64,6 +64,13 @@ def get_single_column_index_name(table_name: str, fieldname: str) -> str:
 
 def get_unique_index_name(table_name: str, fieldname: str) -> str:
 	return get_qualified_index_name(table_name, [fieldname], "unique")
+
+
+def get_index_column(fieldname: str, fieldtype: str | None, not_nullable: bool = False) -> str:
+	"""A nullable column is indexed NULLS FIRST, the order Postgres queries sort it in."""
+	if is_nullable(fieldname, fieldtype, not_nullable):
+		return f'"{fieldname}" NULLS FIRST'
+	return f'"{fieldname}"'
 
 
 # Postgres won't implicitly cast text to these column types, so a type change casts through text.
@@ -171,7 +178,13 @@ class PostgresTable(DBTable):
 		for fieldname in index_fields:
 			index_name = get_single_column_index_name(self.table_name, fieldname)
 			# nosemgrep
-			frappe.db.sql(f'CREATE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`(`{fieldname}`)')
+			frappe.db.sql(
+				f'CREATE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`({self.get_index_column(fieldname)})'
+			)
+
+	def get_index_column(self, fieldname: str) -> str:
+		col = self.columns.get(fieldname)
+		return get_index_column(fieldname, col and col.fieldtype, col and col.not_nullable)
 
 	def alter(self):
 		for col in self.columns.values():
@@ -227,7 +240,7 @@ class PostgresTable(DBTable):
 			# if index key not exists
 			index_name = get_single_column_index_name(self.table_name, col.fieldname)
 			create_constraint_queries.append(
-				f'CREATE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`(`{col.fieldname}`)'
+				f'CREATE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`({self.get_index_column(col.fieldname)})'
 			)
 
 		if self.meta.sort_field == "modified" and not frappe.db.get_column_index(
@@ -243,7 +256,7 @@ class PostgresTable(DBTable):
 			if col.fieldname not in new_column_names:
 				index_name = get_unique_index_name(self.table_name, col.fieldname)
 				create_constraint_queries.append(
-					f'CREATE UNIQUE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`(`{col.fieldname}`)'
+					f'CREATE UNIQUE INDEX IF NOT EXISTS "{index_name}" ON `{self.table_name}`({self.get_index_column(col.fieldname)})'
 				)
 
 		# logic to drop unique constraint for fields deleted from a doctype
