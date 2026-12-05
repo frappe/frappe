@@ -439,7 +439,7 @@ def get_half_year_start(as_str=False):
 
 	half_year = 1 if today_date.month <= 6 else 2
 
-	year = today_date.year if half_year == 1 else today_date.year + 1
+	year = today_date.year
 	month = 1 if half_year == 1 else 7
 	day = 1
 
