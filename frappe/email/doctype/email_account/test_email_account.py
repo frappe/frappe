@@ -1134,7 +1134,6 @@ def cleanup(sender=None):
 	names = frappe.get_all("Communication", filters=filters, pluck="name")
 	if not names:
 		return
-	# the rollback after each test restores these rows, so deleting them one by one costs every test
 	frappe.db.delete("Communication Link", {"parent": ("in", names)})
 	frappe.db.delete("Communication", {"name": ("in", names)})
 
