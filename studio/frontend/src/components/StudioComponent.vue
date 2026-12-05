@@ -112,7 +112,6 @@ import {
 	computed,
 	ref,
 	watch,
-	watchEffect,
 	useAttrs,
 	inject,
 	ComputedRef,
@@ -133,6 +132,7 @@ import useCanvasStore from "@/stores/canvasStore"
 import useStudioStore from "@/stores/studioStore"
 import { getBlockInfo, getComponentRoot, isObjectEmpty } from "@/utils/helpers"
 import { isReorderable, startBlockReorder } from "@/utils/useBlockReorder"
+import { useEmptyContainerOutline } from "@/utils/useEmptyContainerOutline"
 import { getEditorVariantChoice } from "@/runtime/utils/variants"
 import { isDynamicValue } from "@/runtime/utils/code"
 
@@ -166,15 +166,13 @@ const pageScope = usePageScope()
 const isComponentReady = ref(false)
 const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HTML> | null>(null)
 
-const isEmptyContainer = computed(
-	() => props.block.isContainer() && !props.block.isRoot() && !props.block.hasChildren(),
-)
-const classes = computed(() => {
-	const outline = needsEmptyOutline.value
-		? "outline-dashed outline-1 -outline-offset-1 outline-[var(--outline-gray-4)]"
-		: "outline-none"
-	return [attrs.class, "__studio_component__", outline, "select-none", ...props.block.getClasses()]
-})
+const classes = computed(() => [
+	attrs.class,
+	"__studio_component__",
+	outlineClass.value,
+	"select-none",
+	...props.block.getClasses(),
+])
 const slotClasses = ["__studio_component_slot__", "outline-none", "select-none"]
 
 const canvasProps = inject("canvasProps") as CanvasProps
@@ -348,30 +346,11 @@ const target = computed<HTMLElement | null>(() => {
 	) as HTMLElement | null
 })
 
-const hasVisibleBox = ref(false)
-watchEffect(
-	() => {
-		if (!isEmptyContainer.value || !target.value) {
-			hasVisibleBox.value = false
-			return
-		}
-		// getComputedStyle is not reactive, so track what can restyle the element
-		void [styles.value, props.block.getClasses().join(" "), componentProps.value, store.isDark]
-		const style = getComputedStyle(target.value)
-		const shadowColors = style.boxShadow.match(/[a-z-]+\([^)]*\)/g) ?? []
-		hasVisibleBox.value =
-			!isTransparent(style.backgroundColor) ||
-			style.backgroundImage !== "none" ||
-			shadowColors.some((color) => !isTransparent(color)) ||
-			["top", "right", "bottom", "left"].some(
-				(side) =>
-					style.getPropertyValue(`border-${side}-width`) !== "0px" &&
-					!isTransparent(style.getPropertyValue(`border-${side}-color`)),
-			)
-	},
-	{ flush: "post" },
+const outlineClass = useEmptyContainerOutline(
+	() => props.block,
+	target,
+	() => [styles.value, componentProps.value],
 )
-const needsEmptyOutline = computed(() => isEmptyContainer.value && !hasVisibleBox.value)
 
 // clamped like the runtime does, so a stale choice still points at a rendered option
 function targetBlockId() {
@@ -517,8 +496,4 @@ watch(componentProps, () => {
 		error.value = null
 	}
 })
-
-function isTransparent(color: string) {
-	return /(rgba\(.*,|\/)\s*0\)$/.test(color)
-}
 </script>
