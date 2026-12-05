@@ -23,7 +23,7 @@ class FlowLauncher {
 		this.make();
 		this.bind();
 		this.place();
-		if (this.state.open) this.open({ focus: false, slide: false });
+		if (this.state.open && !embedded_chat()) this.open({ focus: false, slide: false });
 		else prefetch_island();
 	}
 
@@ -74,11 +74,15 @@ class FlowLauncher {
 				event.preventDefault();
 				event.dataTransfer.dropEffect = "none";
 			});
+		window.addEventListener("flow-embedded", () => this.give_way());
 		window.addEventListener("resize", () => this.place());
 		window.addEventListener("pagehide", () => this.save());
 	}
 
 	open({ focus = true, slide = true } = {}) {
+		// the chat on an app's page is the one to use while it is there
+		const embedded = embedded_chat();
+		if (embedded) return composer_in(embedded.shadowRoot)?.focus({ preventScroll: true });
 		if (slide) this.slide();
 		this.state.open = true;
 		if (!this.island) this.make_island();
@@ -97,10 +101,13 @@ class FlowLauncher {
 	focus_chat() {
 		if (!this.state.open) return;
 		const chat = this.chat.querySelector(".frappe-island")?.shadowRoot;
-		const target = this.chat_focus?.isConnected
-			? this.chat_focus
-			: chat?.querySelector("[contenteditable=true], textarea");
+		const target = this.chat_focus?.isConnected ? this.chat_focus : composer_in(chat);
 		target?.focus({ preventScroll: true });
+	}
+
+	// a chat on an app's page takes the panel's place
+	give_way() {
+		if (this.state.open) this.minimize();
 	}
 
 	// hidden, not removed, so the chat doesn't lay itself out and animate in again
@@ -123,7 +130,7 @@ class FlowLauncher {
 	}
 
 	toggle() {
-		if (this.state.open) this.minimize();
+		if (this.state.open && !embedded_chat()) this.minimize();
 		else this.open();
 	}
 
@@ -134,7 +141,7 @@ class FlowLauncher {
 			this.state.path = `/s/${session}`;
 			this.island?.update({ path: this.state.path, asked: session });
 		}
-		if (!this.state.open) return this.open();
+		if (!this.state.open || embedded_chat()) return this.open();
 		this.save();
 		this.focus_chat();
 	}
@@ -300,6 +307,15 @@ function prefetch_island() {
 function is_toggle_key(event) {
 	if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return false;
 	return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === "i" : event.code === "KeyI";
+}
+
+// the chat an app shows on its page, marked by the island; gone once the app leaves that page
+function embedded_chat() {
+	return document.querySelector("[data-flow-embedded]");
+}
+
+function composer_in(root) {
+	return root?.querySelector("[contenteditable=true], textarea");
 }
 
 // the element that has the keyboard, inside shadow roots too
