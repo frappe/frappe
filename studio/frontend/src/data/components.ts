@@ -132,16 +132,18 @@ export const COMPONENTS: FrappeUIComponents = {
 		title: "Breadcrumbs",
 		icon: LucideChevronsRight,
 		initialState: {
-			items: [
-				{
-					label: "Home",
-					route: { name: "Home" },
+			items: [{ label: "Home", route: "/" }],
+		},
+		overrideProps: {
+			items: {
+				type: "array",
+				inputType: "array",
+				required: true,
+				itemTypes: {
+					label: { type: "string", inputType: "text" },
+					route: { type: "string", inputType: "text" },
 				},
-				{
-					label: "List",
-					route: "/components/breadcrumbs",
-				},
-			],
+			},
 		},
 	},
 	Button: {
