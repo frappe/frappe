@@ -165,8 +165,15 @@ const pageScope = usePageScope()
 const isComponentReady = ref(false)
 const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HTML> | null>(null)
 
+// The outline is a class on the canvas, not a block style, so the saved page does not get it
+const isEmptyContainer = computed(
+	() => props.block.isContainer() && !props.block.isRoot() && !props.block.hasChildren(),
+)
 const classes = computed(() => {
-	return [attrs.class, "__studio_component__", "outline-none", "select-none", ...props.block.getClasses()]
+	const outline = isEmptyContainer.value
+		? "outline-dashed outline-1 -outline-offset-1 outline-[color:var(--outline-gray-4)]"
+		: "outline-none"
+	return [attrs.class, "__studio_component__", outline, "select-none", ...props.block.getClasses()]
 })
 const slotClasses = ["__studio_component_slot__", "outline-none", "select-none"]
 
