@@ -88,6 +88,9 @@
                                     "component": {
                                       "type": "string"
                                     },
+                                    "ownBox": {
+                                      "type": "boolean"
+                                    },
                                     "props": {
                                       "type": "object",
                                       "additionalProperties": {}
@@ -338,6 +341,9 @@
             "component": {
               "type": "string"
             },
+            "ownBox": {
+              "type": "boolean"
+            },
             "props": {
               "type": "object",
               "additionalProperties": {}
@@ -580,6 +586,9 @@
                               "properties": {
                                 "component": {
                                   "type": "string"
+                                },
+                                "ownBox": {
+                                  "type": "boolean"
                                 },
                                 "props": {
                                   "type": "object",
