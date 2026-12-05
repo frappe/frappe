@@ -142,3 +142,13 @@ def test_deleting_a_session_releases_its_bytes(tmp_path):
 
 	assert cache.used_bytes == 0
 	assert "doomed" not in store._cache
+
+
+def test_the_store_knows_when_any_session_runs(tmp_path, monkeypatch):
+	store = _store(tmp_path)
+	session = store.create(SessionConfig(model="mock", session_id="first"))
+	assert not store.has_running()
+
+	monkeypatch.setattr(type(session), "is_running", property(lambda self: True))
+
+	assert store.has_running()

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -218,24 +220,25 @@ def _render_page_png(page) -> bytes:
 	return buffer.getvalue()
 
 
-_ocr_engine_instance = None
-
-
-def _ocr_engine():
-	"""Lazily initialised singleton — RapidOCR model load is expensive."""
-	global _ocr_engine_instance
-	if _ocr_engine_instance is None:
-		from rapidocr import RapidOCR
-
-		_ocr_engine_instance = RapidOCR()
-	return _ocr_engine_instance
+# RapidOCR's default scales an image up until its short side is 736 px, which peaks near 500 MB.
+OCR_SCRIPT = """
+import sys
+from rapidocr import RapidOCR
+engine = RapidOCR(params={"Det.limit_type": "max", "Det.limit_side_len": 960})
+result = engine(sys.stdin.buffer.read())
+sys.stdout.write("\\n".join(result.txts or ()))
+"""
 
 
 def _ocr_image(data: bytes) -> str:
-	result = _ocr_engine()(data)
-	if not result.txts:
-		return ""
-	return "\n".join(result.txts)
+	"""Read an image in a child process: RapidOCR keeps ~150 MB and peaks near 500 MB, which
+	would otherwise stay in this worker until it restarts."""
+	completed = subprocess.run(
+		[sys.executable, "-I", "-c", OCR_SCRIPT], input=data, capture_output=True, check=False
+	)
+	if completed.returncode:
+		raise RuntimeError(f"OCR failed: {completed.stderr.decode(errors='replace')[-1000:]}")
+	return completed.stdout.decode()
 
 
 def _extract_xlsx(data: bytes) -> str:

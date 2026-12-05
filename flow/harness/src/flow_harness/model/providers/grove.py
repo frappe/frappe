@@ -1,6 +1,6 @@
 """Grove, Frappe's AI gateway: one key, the OpenAI API under `/openai/v1` and Anthropic's
 under `/anthropic`. Grove serves Claude on Anthropic's alone, so `grove_route` sends `claude-*`
-there and every other model to OpenAI's; both run through `LiteLLMModel`, errors named Grove's."""
+there and every other model to OpenAI's; the OpenAI route runs over plain HTTP and the Anthropic one through `LiteLLMModel`, errors named Grove's."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_supports_images
 from flow_harness.model.litellm import LiteLLMModel
+from flow_harness.model.providers.openai_compatible import OpenAICompatibleModel, is_openai_compatible
 
 PREFIX = "grove"
 
@@ -33,7 +34,8 @@ def grove_model(
 	params: dict[str, Any] | None = None,
 ) -> Model:
 	route, base = grove_route(name, api_base)
-	return LiteLLMModel(
+	model_class = OpenAICompatibleModel if is_openai_compatible(route, base) else LiteLLMModel
+	return model_class(
 		route,
 		api_key=api_key,
 		api_base=base,

@@ -3,10 +3,17 @@ runtime model catalog derived from litellm's cost table."""
 
 from __future__ import annotations
 
+import functools
+import importlib.util
+import json
 import os
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+import httpx
 
 if TYPE_CHECKING:
 	from flow_harness.model.credentials import CredentialStore
@@ -123,13 +130,11 @@ def model_supports_images(name: str) -> bool | None:
 		# capabilities; provider metadata cannot safely be borrowed across surfaces.
 		return None
 	try:
-		litellm = load_litellm()
-
 		# LiteLLM returns False for unknown names as well as known text-only models.
 		# Read explicit catalog metadata first; unlike ``get_model_info``, this is not
 		# affected by LiteLLM's alias/cache resolution.
 		for candidate in (name, remote):
-			spec = litellm.model_cost.get(candidate)
+			spec = model_cost().get(candidate)
 			# a gateway's remote id may be another provider's key, as deepseek/x in openrouter/deepseek/x
 			if not isinstance(spec, dict) or spec.get("litellm_provider") != provider.id:
 				continue
@@ -143,9 +148,7 @@ def _litellm_chat_models() -> Iterator[tuple[str, str]]:
 	"""(flow model name, provider id) pairs from `litellm.model_cost`. Chat models with
 	function calling only — the agent loop needs tools. `ft:` fine-tune templates are
 	placeholders, not callable ids."""
-	litellm = load_litellm()
-
-	for key, spec in litellm.model_cost.items():
+	for key, spec in model_cost().items():
 		if not isinstance(spec, dict):
 			continue
 		if spec.get("mode") != "chat" or not spec.get("supports_function_calling"):
@@ -157,6 +160,53 @@ def _litellm_chat_models() -> Iterator[tuple[str, str]]:
 			continue
 		name = key if key.split("/", 1)[0] == provider_id else f"{provider_id}/{key}"
 		yield name, provider_id
+
+
+# Model name prefixes whose limits and capabilities litellm reads from its table alone, so the
+# table answers for them without importing litellm.
+TABLE_PROVIDERS = frozenset({"openai", "grove"})
+
+
+def model_cost() -> dict[str, Any]:
+	"""litellm's model table, without importing litellm when it is not loaded yet: the same
+	URL and fallback litellm uses, read once. The import alone costs ~170 MB."""
+	litellm = sys.modules.get("litellm")
+	if litellm is not None and isinstance(getattr(litellm, "model_cost", None), dict):
+		return litellm.model_cost
+	return _model_cost_table()
+
+
+def model_info(name: str) -> dict[str, Any] | None:
+	"""A model's entry by its key, or by the id behind a prefix that names its provider."""
+	table = model_cost()
+	spec = table.get(name)
+	if spec is None and "/" in name:
+		prefix, _, rest = name.partition("/")
+		spec = table.get(rest)
+		# Grove passes the vendor's id through; any other prefix must name the entry's provider
+		if isinstance(spec, dict) and prefix != "grove" and spec.get("litellm_provider") != prefix:
+			spec = None
+	return spec if isinstance(spec, dict) else None
+
+
+@functools.cache
+def _model_cost_table() -> dict[str, Any]:
+	if os.getenv("LITELLM_LOCAL_MODEL_COST_MAP", "").lower() != "true":
+		url = os.getenv(
+			"LITELLM_MODEL_COST_MAP_URL",
+			"https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+		)
+		try:
+			table = httpx.get(url, timeout=5).raise_for_status().json()
+			if isinstance(table, dict) and table:
+				return table
+		except (httpx.HTTPError, ValueError):
+			pass
+	spec = importlib.util.find_spec("litellm")
+	if spec is None or not spec.submodule_search_locations:
+		return {}
+	path = Path(spec.submodule_search_locations[0], "model_prices_and_context_window_backup.json")
+	return json.loads(path.read_text())
 
 
 def load_litellm():
