@@ -50,7 +50,6 @@ class DBTable:
 			self.create()
 		else:
 			frappe.client_cache.delete_value(f"table_columns::{self.table_name}")
-			frappe.client_cache.delete_value(f"table_columns::{self.table_name}::integer")
 			self.alter()
 
 	def create(self):

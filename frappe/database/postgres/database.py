@@ -504,6 +504,9 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if query_type in CREATE_OR_DROP:
 			frappe.client_cache.delete_keys("db_tables::*")
 		if query_type in DDL_QUERY_TYPES:
+			if not self._transaction_has_schema_changes:
+				# other connections see the new schema only after the commit
+				self.after_commit.add(lambda: frappe.client_cache.delete_keys("table_columns::*"))
 			self._transaction_has_schema_changes = True
 		elif query_type == "commit":
 			self._transaction_has_schema_changes = False
@@ -607,13 +610,11 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		# postgres allows ddl in transactions but since we've currently made
 		# things same as mariadb (raising exception on ddl commands if the transaction has any writes),
 		# hence using sql_ddl here for committing and then moving forward.
-		result = self.sql_ddl(
+		return self.sql_ddl(
 			f"""ALTER TABLE "{table_name}"
 				ALTER COLUMN "{column}" TYPE {type} {using_cast},
 				ALTER COLUMN "{column}" {null_constraint}"""
 		)
-		frappe.client_cache.delete_value(f"table_columns::{table_name}::integer")
-		return result
 
 	def rename_column(self, doctype: str, old_column_name: str, new_column_name: str):
 		table_name = get_table_name(doctype)
@@ -1062,17 +1063,26 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 
 	def _get_integer_positions(self, table_name: str, fields: list[str]) -> set[int]:
 		"""Positions of `fields` that are integer columns, where COPY needs 1.0 sent as 1."""
-		key = f"table_columns::{table_name}::integer"
-		integer_columns = frappe.client_cache.get_value(key)
-		if integer_columns is None:
-			integer_columns = self.sql(
-				"""SELECT column_name FROM information_schema.columns
-				WHERE table_schema = %s AND table_name = %s AND data_type IN ('smallint', 'integer', 'bigint')""",
-				(self.db_schema, table_name),
-				pluck=True,
-			)
-			frappe.client_cache.set_value(key, integer_columns)
+		integer_columns = self._get_integer_columns(table_name)
 		return {position for position, field in enumerate(fields) if field in integer_columns}
+
+	def _get_integer_columns(self, table_name: str) -> list[str]:
+		"""Cached until a schema change commits. Not cached while this transaction changes the schema."""
+		key = f"table_columns::{self.db_schema}::{table_name}::integer"
+		use_cache = not self._transaction_has_schema_changes
+		if use_cache and (integer_columns := frappe.client_cache.get_value(key)) is not None:
+			return integer_columns
+
+		integer_columns = self.sql(
+			"""SELECT column_name FROM information_schema.columns
+			WHERE table_schema = %s AND table_name = %s AND data_type IN ('smallint', 'integer', 'bigint')""",
+			(self.db_schema, table_name),
+			pluck=True,
+		)
+		# a missing table has none, and every doctype table has integer columns
+		if use_cache and integer_columns:
+			frappe.client_cache.set_value(key, integer_columns)
+		return integer_columns
 
 
 def _integral_floats_as_ints(row, integer_positions):
