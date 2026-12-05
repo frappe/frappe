@@ -168,8 +168,22 @@ const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HT
 const isEmptyContainer = computed(
 	() => props.block.isContainer() && !props.block.isRoot() && !props.block.hasChildren(),
 )
+const boxStyles = ["background", "backgroundColor", "backgroundImage", "border", "borderWidth", "boxShadow"]
+const noBoxValues = ["", "0", "0px", "none", "transparent", "unset"]
+const boxClass = /^(bg|border|shadow|ring)(-|$)/
+const noBoxClasses = ["bg-transparent", "border-0", "border-none", "shadow-none", "ring-0"]
+const hasVisibleBox = computed(() => {
+	const hasBoxStyle = boxStyles.some(
+		(style) => !noBoxValues.includes(String(styles.value[style] ?? "").trim()),
+	)
+	const hasBoxClass = props.block
+		.getClasses()
+		.some((name) => boxClass.test(name) && !noBoxClasses.includes(name))
+	return hasBoxStyle || hasBoxClass
+})
+const needsEmptyOutline = computed(() => isEmptyContainer.value && !hasVisibleBox.value)
 const classes = computed(() => {
-	const outline = isEmptyContainer.value
+	const outline = needsEmptyOutline.value
 		? "outline-dashed outline-1 -outline-offset-1 outline-[var(--outline-gray-4)]"
 		: "outline-none"
 	return [attrs.class, "__studio_component__", outline, "select-none", ...props.block.getClasses()]
