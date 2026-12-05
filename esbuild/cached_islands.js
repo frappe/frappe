@@ -1,5 +1,7 @@
+const fs = require("fs");
 const path = require("path");
-const glob = require("fast-glob");
+
+const ISLAND_FILE = /\.island\..+\.(js|css)$/;
 
 /**
  * assets.json keys of the islands an app's island build left in its dist.
@@ -14,7 +16,9 @@ const glob = require("fast-glob");
  */
 async function get_cached_island_assets(dist_path, prefix) {
 	const island_path = path.join(dist_path, "island");
-	const files = await glob("*.island.*.{js,css}", { cwd: island_path });
+	const files = fs.existsSync(island_path)
+		? (await fs.promises.readdir(island_path)).filter((file) => ISLAND_FILE.test(file))
+		: [];
 	const url = (file) => path.posix.join(prefix, "island", file);
 	const css = files.find((file) => file.endsWith(".css"));
 
