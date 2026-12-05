@@ -51,8 +51,19 @@ Object.assign(frappe.tags, {
 });
 
 frappe.ui.Tags = class {
-	constructor({ parent, placeholder, tagsList, onTagAdd, onTagRemove, onTagClick, onChange }) {
+	constructor({
+		parent,
+		placeholder,
+		tagsList,
+		onTagAdd,
+		onTagRemove,
+		onTagClick,
+		onChange,
+		get_options,
+	}) {
 		this.tagsList = tagsList || [];
+		// (txt) => tags to pick from, in a frappe.ui.Combobox instead of the inline input
+		this.get_options = get_options;
 		this.onTagAdd = onTagAdd;
 		this.onTagRemove = onTagRemove;
 		this.onTagClick = onTagClick;
@@ -81,10 +92,14 @@ frappe.ui.Tags = class {
 	}
 
 	bind() {
+		if (this.get_options) {
+			this.make_picker(this.$placeholder);
+			return;
+		}
+
 		const me = this;
 		const select_tag = function () {
-			const tagValue = frappe.utils.xss_sanitise(me.$input.val());
-			me.addTag(tagValue);
+			me.select(me.$input.val());
 			me.$input.val("");
 		};
 
@@ -117,6 +132,46 @@ frappe.ui.Tags = class {
 
 	boot() {
 		this.addTags(this.tagsList);
+	}
+
+	select(label) {
+		if (!this.has_tag(label)) this.addTag(frappe.utils.xss_sanitise(label));
+	}
+
+	has_tag(label) {
+		const key = frappe.utils.xss_sanitise(label).toLowerCase();
+		return this.tagsList.some((tag) => tag.toLowerCase() === key);
+	}
+
+	make_picker($trigger) {
+		const combobox = new frappe.ui.Combobox({
+			trigger: $trigger,
+			search_placeholder: __("Add a tag"),
+			// the server searches the tags
+			filterable: false,
+			options: async (txt) =>
+				(await this.get_options(txt)).filter((tag) => !this.has_tag(tag)),
+			footer: [
+				{
+					type: "custom",
+					icon: "plus",
+					label: ({ query }) => __('Create tag "{0}"', [query.trim()]),
+					// not for a tag already on the document, or one in the rows
+					condition: ({ query }) => {
+						const text = query.trim().toLowerCase();
+						return (
+							Boolean(text) &&
+							!this.has_tag(text) &&
+							!combobox.rows.some((row) => row.option.label.toLowerCase() === text)
+						);
+					},
+					highlight: true,
+					onclick: ({ query }) => this.select(query.trim()),
+				},
+			],
+			on_change: (tag) => tag != null && this.select(tag),
+		});
+		return combobox;
 	}
 
 	activate() {
