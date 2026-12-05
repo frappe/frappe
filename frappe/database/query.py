@@ -2,7 +2,6 @@ import datetime
 import json
 import re
 import warnings
-from enum import Enum
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -14,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.boot import get_additional_filters_from_hooks
 from frappe.database.operator_map import NESTED_SET_OPERATORS, OPERATOR_MAP, func_is
+from frappe.database.schema import is_field_nullable
 from frappe.database.utils import (
 	DefaultOrderBy,
 	FilterValue,
@@ -64,13 +64,6 @@ IS_SET_EMPTY_VALUES: dict[str, int | str | None] = {
 }
 # A NULL column's stand-in in db_query-style IFNULL filters; no real date is 0001-01-01.
 IFNULL_FALLBACK_VALUES = {**IS_SET_EMPTY_VALUES, "Date": "0001-01-01", "Datetime": "0001-01-01"}
-
-
-class MariaDBNullOrder(Enum):
-	"""Postgres sort directions that place NULLs where MariaDB does."""
-
-	asc = "ASC NULLS FIRST"
-	desc = "DESC NULLS LAST"
 
 
 class EscapedLikeCriterion(Criterion):
@@ -1505,25 +1498,9 @@ class Engine:
 			self._add_order_by(order_field, order_direction)
 
 	def _add_order_by(self, field, direction: Order):
-		if not self.is_postgres:
-			self.query = self.query.orderby(field, order=direction)
-			return
-
-		if self._is_order_field_nullable(field):
-			direction = MariaDBNullOrder[direction.name]
-		if self.is_aggregate_query:
+		if self.is_postgres and self.is_aggregate_query:
 			field = self._normalize_postgres_order_field(field)
 		self.query = self.query.orderby(field, order=direction)
-
-	def _is_order_field_nullable(self, field) -> bool:
-		if not isinstance(field, Field):
-			return True
-		table_name = self.table.get_table_name()
-		# a select alias has no table and can stand for any column; a left join
-		# yields NULL for missing rows, even in NOT NULL columns
-		if not field.table or field.table.get_table_name() != table_name:
-			return True
-		return self._is_field_nullable(table_name.removeprefix("tab"), field.name)
 
 	def _can_apply_distinct_order_by(self, order_by: str) -> bool:
 		if not isinstance(order_by, str):
@@ -2200,31 +2177,6 @@ class Engine:
 			return meta.get_field(fieldname)
 		return next((df for df in meta.fields if df.fieldname == fieldname), None)
 
-	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
-		"""Check if a field can contain NULL values."""
-		# primary key is never nullable, modified is usually indexed by default and always present
-		if fieldname in ("name", "modified", "creation", "idx", "docstatus"):
-			return False
-
-		try:
-			# Use cached meta to avoid recursion when loading meta
-			if (meta := frappe.client_cache.get_value(f"doctype_meta::{doctype}")) is None:
-				return True
-
-			if (df := meta.get_field(fieldname)) is None:
-				return True
-
-		except Exception:
-			return True
-
-		if df.fieldtype in ("Check", "Float", "Int", "Currency", "Percent"):
-			return False
-
-		if getattr(df, "not_nullable", False):
-			return False
-
-		return True
-
 	def _get_ifnull_fallback(self, doctype: str, fieldname: str) -> int | str:
 		"""Get type-appropriate fallback value for NULL comparisons."""
 		try:
@@ -2265,7 +2217,7 @@ class Engine:
 		if not self.db_query_compat:
 			return False
 
-		if not self._is_field_nullable(doctype, fieldname):
+		if not is_field_nullable(doctype, fieldname):
 			return False
 
 		if value is None:

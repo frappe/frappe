@@ -3301,7 +3301,7 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertQueryEqual(
 			query,
-			'SELECT "creation" "created_date",COUNT(*) FROM "tabUser" GROUP BY "created_date" ORDER BY MAX("name") DESC',
+			'SELECT "creation" "created_date",COUNT(*) FROM "tabUser" GROUP BY "created_date" ORDER BY MAX("name") DESC NULLS LAST',
 		)
 
 		query = frappe.qb.get_query(
@@ -3345,7 +3345,9 @@ class TestQuery(IntegrationTestCase):
 			"User", fields=[{"COUNT": "*", "as": "result"}], order_by="creation desc"
 		).get_sql()
 
-		self.assertQueryEqual(query, 'SELECT COUNT(*) "result" FROM "tabUser" ORDER BY MAX("creation") DESC')
+		self.assertQueryEqual(
+			query, 'SELECT COUNT(*) "result" FROM "tabUser" ORDER BY MAX("creation") DESC NULLS LAST'
+		)
 
 		# test in case user uses `original_col` name instead of alias
 		query = frappe.qb.get_query(

@@ -2,9 +2,11 @@ import re
 import types
 import typing
 from copy import copy
+from enum import Enum
 
 from pypika import MySQLQuery, Order, PostgreSQLQuery, SQLLiteQuery, terms
 from pypika.dialects import MySQLQueryBuilder, PostgreSQLQueryBuilder, SQLLiteQueryBuilder
+from pypika.enums import JoinType
 from pypika.queries import QueryBuilder, Schema, Table
 from pypika.terms import Criterion, EmptyCriterion, Field, Function, Term
 from pypika.utils import QueryException, builder
@@ -95,8 +97,43 @@ class RecursiveMySQLQueryBuilder(RecursiveCTEMixin, MySQLQueryBuilder):
 	pass
 
 
+class MariaDBNullOrder(Enum):
+	"""Postgres sort directions that place NULLs where MariaDB does."""
+
+	asc = "ASC NULLS FIRST"
+	desc = "DESC NULLS LAST"
+
+
+OUTER_JOINS = (JoinType.left, JoinType.left_outer, JoinType.outer)
+
+
 class RecursivePostgreSQLQueryBuilder(RecursiveCTEMixin, PostgreSQLQueryBuilder):
-	pass
+	def _orderby_sql(self, **kwargs) -> str:
+		orderbys = self._orderbys
+		self._orderbys = [(term, self._mariadb_null_order(term, order)) for term, order in orderbys]
+		try:
+			return super()._orderby_sql(**kwargs)
+		finally:
+			self._orderbys = orderbys
+
+	def _mariadb_null_order(self, term: Term, order: Order | None):
+		"""Sort NULLs where MariaDB does, unless the query sets their order itself."""
+		if (order and "NULLS" in order.value) or not self._is_nullable(term):
+			return order
+		return MariaDBNullOrder[(order or Order.asc).name]
+
+	def _is_nullable(self, term: Term) -> bool:
+		from frappe.database.schema import is_field_nullable
+
+		# expressions and select aliases can hold NULL, and so can any column of an outer-joined table
+		if not isinstance(term, Field) or not isinstance(term.table, Table):
+			return True
+		if any(join.item == term.table and join.how in OUTER_JOINS for join in self._joins):
+			return True
+		table_name = term.table._table_name
+		return not table_name.startswith("tab") or is_field_nullable(
+			table_name.removeprefix("tab"), term.name
+		)
 
 
 class RecursiveSQLLiteQueryBuilder(RecursiveCTEMixin, SQLLiteQueryBuilder):
