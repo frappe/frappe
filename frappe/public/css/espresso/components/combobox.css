@@ -32,8 +32,6 @@
 
 /* the trigger owns the look */
 input.es-combobox__value {
-    /* never editable, so never a caret */
-    caret-color: transparent;
     height: 100%;
     padding: 0;
     margin: 0;
@@ -52,9 +50,38 @@ input.es-combobox__value::placeholder {
     color: var(--ink-gray-4);
 }
 
+/* the field is the search box; Safari can't type in an input that inherits user-select: none */
+.es-combobox:not([data-select]):not([data-disabled]) input.es-combobox__value:not(:disabled) {
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    /* not the placeholder's gray an empty field has */
+    caret-color: var(--ink-gray-8);
+}
+
+.es-combobox:not([data-select]):not([data-disabled]):has(input.es-combobox__value:not(:disabled)) {
+    cursor: text;
+}
+
+/* Select mode has no text to edit, so no caret */
+.es-combobox[data-select] input.es-combobox__value {
+    caret-color: transparent;
+}
+
 input.es-combobox__value:disabled {
     color: var(--ink-gray-5);
     cursor: not-allowed;
+}
+
+.es-combobox > .es-spinner,
+.es-combobox > .es-combobox__hint {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+}
+
+/* while typing, the buttons act on a value the field no longer shows */
+.es-combobox[data-typed] .es-combobox__actions {
+    display: none;
 }
 
 .es-combobox__actions .es-button {
@@ -65,6 +92,42 @@ input.es-combobox__value:disabled {
 
 .es-combobox:not(:hover):not(:focus-within):not([data-state="open"]) .es-combobox__actions .es-button {
     display: none;
+}
+
+/* a finger needs a bigger target than the 20px buttons; the look stays */
+@media (pointer: coarse) {
+    .es-combobox__actions .es-button,
+    .es-combobox__pill-remove {
+        position: relative;
+    }
+
+    /* the pill would clip its × tap area; its label still cuts off with "…" */
+    .es-badge.es-combobox__pill {
+        overflow: visible;
+    }
+
+    .es-combobox__actions .es-button::after,
+    .es-combobox__pill-remove::after {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing) * -1.5) calc(var(--spacing) * -0.5);
+    }
+
+    /* pill rows are 4px apart: the tap areas of two rows meet in the gap */
+    .es-combobox__pill-remove::after {
+        inset: calc(var(--spacing) * -1) calc(var(--spacing) * -0.5);
+    }
+
+    /* one-line pills cut off sideways (the rest show as +N), not the tap area;
+       one class more than the one-line rule below */
+    .es-combobox.es-combobox--multi[data-one-line] .es-combobox__pills {
+        overflow-x: clip;
+        overflow-y: visible;
+    }
+
+    .es-combobox__panel .es-menu__item {
+        padding-block: calc(var(--spacing) * 2.5);
+    }
 }
 
 .es-combobox__chevron {
@@ -89,6 +152,8 @@ input.es-combobox__value:disabled {
     scrollbar-color: auto;
     /* keep space for the scrollbar so rows line up */
     scrollbar-gutter: stable;
+    /* a highlighted row stays clear of the fade at the bottom */
+    scroll-padding-block-end: calc(var(--spacing) * 9);
 }
 
 .es-combobox__list::-webkit-scrollbar {
@@ -142,7 +207,8 @@ input.es-combobox__value:disabled {
     font-size: var(--text-sm);
 }
 
-.es-combobox__filters:hover {
+.es-combobox__filters:hover,
+.es-combobox__filters[data-highlighted] {
     background: var(--surface-gray-2);
 }
 
@@ -213,6 +279,10 @@ input.es-combobox__value:disabled {
     padding-block: calc(var(--spacing) * 1);
 }
 
+.es-combobox--multi:not([data-one-line]) {
+    padding-block: calc(var(--spacing) * 1.5);
+}
+
 .es-combobox--multi[data-has-values] {
     padding-inline-start: calc(var(--spacing) * 1);
 }
@@ -250,6 +320,11 @@ input.es-combobox__value:disabled {
     cursor: default;
 }
 
+/* the badge's line is as tall as its text, so a cut-off label would also cut the tails of g, y and p */
+.es-combobox__pill > .truncate {
+    line-height: calc(var(--spacing) * 4);
+}
+
 .es-combobox__pill a {
     color: inherit;
 }
@@ -285,6 +360,12 @@ input.es-combobox__value:disabled {
     border-radius: var(--radius-sm);
     background: var(--surface-base);
     color: transparent;
+}
+
+.es-menu__item:has(.es-menu__description) > .es-combobox__check {
+    align-self: flex-start;
+    /* centred on the 16px title line */
+    margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
 }
 
 .es-combobox__check svg {
