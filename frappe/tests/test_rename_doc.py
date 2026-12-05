@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.exceptions import DoesNotExistError
 from frappe.model.document import get_controller
 from frappe.model.rename_doc import bulk_rename, update_document_title
@@ -327,6 +329,38 @@ class TestRenameDoc(IntegrationTestCase):
 
 		self.assertEqual(len(parent_a_instance.test_table), 1)
 		self.assertEqual(len(parent_b_instance.test_table), 1)
+
+	def test_customizations_of_deleted_doctype_are_skipped(self):
+		link = {"label": "Note", "fieldname": "note", "fieldtype": "Link", "options": "Note"}
+		deleted = new_doctype(fields=[link]).insert()
+		create_custom_field(
+			deleted.name, {"fieldname": "todo", "fieldtype": "Link", "options": self.test_doctype}
+		)
+		make_property_setter(deleted.name, "note", "options", self.test_doctype, "Text")
+		# what an app uninstall leaves behind: the table is dropped, its customizations stay
+		frappe.delete_doc("DocType", deleted.name)
+		frappe.db.sql_ddl(f"DROP TABLE `tab{deleted.name}`")
+
+		try:
+			old_name = self.available_documents.pop()
+			new_name = old_name + ".new"
+			frappe.rename_doc(self.test_doctype, old_name, new_name, force=True)
+			self.assertFalse(frappe.db.exists(self.test_doctype, old_name))
+			self.assertTrue(frappe.db.exists(self.test_doctype, new_name))
+			frappe.delete_doc(self.test_doctype, new_name)
+		finally:
+			frappe.db.delete("Custom Field", {"dt": deleted.name})
+			frappe.db.delete("Property Setter", {"doc_type": deleted.name})
+
+	def test_rename_doctype_updates_its_own_custom_link(self):
+		old_name = new_doctype().insert().name
+		new_name = old_name + " Renamed"
+		create_custom_field(old_name, {"fieldname": "ref_doctype", "fieldtype": "Link", "options": "DocType"})
+		record = frappe.get_doc({"doctype": old_name, "ref_doctype": old_name}).insert()
+
+		frappe.rename_doc("DocType", old_name, new_name, force=True)
+
+		self.assertEqual(frappe.db.get_value(new_name, record.name, "ref_doctype"), new_name)
 
 	def test_rename_autoincrement_doc(self):
 		if not frappe.db.exists("DocType", "Autoincrement DocType"):
