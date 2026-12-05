@@ -1,4 +1,3 @@
-import re
 from typing import Any
 
 from pypika.functions import DistinctOptionFunction
@@ -134,15 +133,15 @@ class TO_TSVECTOR(DistinctOptionFunction):
 		"""
 		alias = kwargs.get("alias")
 		# Pin the 'english' regconfig: it makes to_tsvector immutable so a GIN index can back it
-		# (the 1-arg form depends on a session GUC and can't be indexed); plainto_tsquery uses the
+		# (the 1-arg form depends on a session GUC and can't be indexed); to_tsquery uses the
 		# same config so the index over to_tsvector('english', content) is actually used.
 		super().__init__("TO_TSVECTOR", "english", column, *args, alias=alias)
-		self._PLAINTO_TSQUERY = False
+		self._against = False
 
 	def get_function_sql(self, **kwargs):
 		s = super(DistinctOptionFunction, self).get_function_sql(**kwargs)
-		if self._PLAINTO_TSQUERY:
-			return f"{s} @@ TO_TSQUERY('english', {frappe.db.escape(prefix_tsquery(self._PLAINTO_TSQUERY))})"
+		if self._against:
+			return f"{s} @@ TO_TSQUERY('english', {frappe.db.escape(prefix_tsquery(self._against))})"
 		return s
 
 	@builder
@@ -152,12 +151,16 @@ class TO_TSVECTOR(DistinctOptionFunction):
 		Args:
 		        text (str): [ the text string that we match it against ]
 		"""
-		self._PLAINTO_TSQUERY = text
+		self._against = text
 
 
 def prefix_tsquery(search_text: str) -> str:
 	"""Match every word as a prefix, like the `word*` MariaDB boolean search."""
-	return " & ".join(f"{word}:*" for word in re.findall(r"\w+", search_text)) or "''"
+	return " & ".join(f"'{escape_tsquery_word(word)}':*" for word in search_text.split())
+
+
+def escape_tsquery_word(word: str) -> str:
+	return word.replace("\\", "\\\\").replace("'", "''")
 
 
 def build_fts5_prefix_query(search_text: str) -> str:

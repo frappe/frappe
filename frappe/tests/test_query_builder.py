@@ -352,7 +352,7 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertEqual("TO_TSVECTOR('english','Notes')", query.get_sql())
 		query = Match("Notes").Against("text")
 		self.assertEqual(
-			"TO_TSVECTOR('english','Notes') @@ PLAINTO_TSQUERY('english', 'text')", query.get_sql()
+			"TO_TSVECTOR('english','Notes') @@ TO_TSQUERY('english', '''text'':*')", query.get_sql()
 		)
 
 	def test_constant_column(self):
