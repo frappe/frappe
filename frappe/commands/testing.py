@@ -212,6 +212,7 @@ def run_tests_in_light_mode(test_params):
 
 	# init environment
 	frappe.init(test_params.site)
+	toggle_test_mode(True)
 	if not frappe.db:
 		frappe.connect()
 
@@ -222,7 +223,6 @@ def run_tests_in_light_mode(test_params):
 		frappe.utils.scheduler.disable_scheduler()
 	frappe.clear_cache()
 
-	toggle_test_mode(True)
 	suite = FrappeTestLoader().discover_tests(test_params)
 
 	if test_params.profile:

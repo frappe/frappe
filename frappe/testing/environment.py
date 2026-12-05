@@ -41,6 +41,7 @@ def _initialize_test_environment(site, config):
 	"""Initialize the test environment"""
 	logger.debug(f"Initializing test environment for site: {site}")
 	frappe.init(site)
+	toggle_test_mode(True)
 	if not frappe.db:
 		frappe.connect()
 	try:
@@ -52,7 +53,6 @@ def _initialize_test_environment(site, config):
 		raise TestRunnerError(f"Failed to connect to the database: {e}") from e
 
 	# Set various test-related flags
-	toggle_test_mode(True)
 	frappe.flags.print_messages = logger.getEffectiveLevel() < logging.INFO
 	frappe.flags.tests_verbose = logger.getEffectiveLevel() < logging.INFO
 

@@ -72,6 +72,7 @@ class TestRunner(unittest.TextTestRunner):
 		self.cfg = cfg
 		self.per_app_categories = defaultdict(lambda: defaultdict(unittest.TestSuite))
 		self.integration_preparation = IntegrationTestPreparation(cfg)
+		self._prepared_categories: set[tuple[str, str]] = set()
 		logger.debug("TestRunner initialized")
 
 	def iterRun(self) -> Iterator[tuple[str, str, unittest.TestSuite]]:
@@ -95,6 +96,11 @@ class TestRunner(unittest.TextTestRunner):
 		return next(self._iterate_suite(suite), None) is not None
 
 	def _prepare_category(self, category, suite, app):
+		key = (app, category.lower())
+		if key in self._prepared_categories:
+			return
+		self._prepared_categories.add(key)
+
 		from frappe.deprecation_dumpster import get_compat_frappe_test_case_preparation
 
 		dispatcher = {
