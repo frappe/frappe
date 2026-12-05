@@ -82,16 +82,7 @@ function getBlockTemplate(type: CoreTemplate | FamilyTemplate): BlockOptions {
 					{
 						componentName: "Breadcrumbs",
 						componentProps: {
-							items: [
-								{
-									label: "Home",
-									route: { name: "Home" },
-								},
-								{
-									label: "List",
-									route: "/components/breadcrumbs",
-								},
-							],
+							items: [{ label: "Home", route: "/" }],
 						}
 					},
 					{
