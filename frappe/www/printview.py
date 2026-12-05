@@ -15,7 +15,11 @@ from frappe.deprecation_dumpster import (
 	set_title_values_for_table_and_multiselect_fields,
 )
 from frappe.desk.link_title import get_doc_link_titles
-from frappe.printing.doctype.print_format.print_format import can_print_with, check_print_format_roles
+from frappe.printing.doctype.print_format.print_format import (
+	can_print_with,
+	check_print_format_roles,
+	get_copy_labels,
+)
 from frappe.utils import cint, escape_html, flt, strip_html
 from frappe.utils.jinja_globals import is_rtl
 from frappe.utils.print_utils import (
@@ -69,10 +73,9 @@ def get_context(context) -> PrintContext:
 	if frappe.form_dict.doc:
 		doc = frappe.form_dict.doc
 	else:
-		doctype = frappe.form_dict.doctype
-		if frappe.db.exists("DocType", doctype, True) != doctype:
-			raise frappe.DoesNotExistError(doctype="DocType")
-		doc = frappe.get_lazy_doc(doctype, frappe.form_dict.name)
+		doc = get_print_doc(frappe.form_dict.doctype, frappe.form_dict.name)
+
+	copy_index = doc.flags.pop("copy_index", 0)
 
 	settings = frappe.parse_json(frappe.form_dict.settings)
 
@@ -105,14 +108,18 @@ def get_context(context) -> PrintContext:
 		"settings": frappe.as_json(settings, indent=None) if settings else None,
 	}
 
+	from frappe.printing.layout import has_page_specific_zone
+
+	context["print_from_pdf"] = len(get_copy_labels(print_format)) > 1 or (
+		standalone and has_page_specific_zone(getattr(print_format, "format_data", None))
+	)
+	context["open_pdf"] = context["print_from_pdf"] and cint(frappe.form_dict.trigger_print)
+
 	if standalone:
 		validate_print_permission(doc)
 
-		from frappe.printing.layout import has_page_specific_zone
 		from frappe.utils.print_format_generator import get_html
 
-		context["print_from_pdf"] = has_page_specific_zone(getattr(print_format, "format_data", None))
-		context["open_pdf"] = context["print_from_pdf"] and cint(frappe.form_dict.trigger_print)
 		body = get_html(
 			doctype=frappe.form_dict.doctype,
 			name=frappe.form_dict.name,
@@ -125,25 +132,28 @@ def get_context(context) -> PrintContext:
 			action_banner=frappe.render_template("templates/print_formats/print_action_banner.html", context),
 			settings=settings,
 			print_filename=context["print_filename"],
+			copy_index=copy_index,
 		)
 	else:
 		body = get_rendered_template(
 			doc,
 			print_format=print_format,
 			meta=meta,
-			trigger_print=frappe.form_dict.trigger_print,
+			trigger_print=cint(frappe.form_dict.trigger_print) and not context["print_from_pdf"],
 			no_letterhead=frappe.form_dict.no_letterhead,
 			letterhead=letterhead,
 			settings=settings,
+			copy_index=copy_index,
 		)
 
-	make_access_log(
-		doctype=frappe.form_dict.doctype,
-		document=frappe.form_dict.name,
-		file_type="PDF",
-		method="Print",
-		page=f"Print Format: {print_format_name}",
-	)
+	if copy_index == 0:
+		make_access_log(
+			doctype=frappe.form_dict.doctype,
+			document=frappe.form_dict.name,
+			file_type="PDF",
+			method="Print",
+			page=f"Print Format: {print_format_name}",
+		)
 
 	context.update(
 		{
@@ -152,6 +162,12 @@ def get_context(context) -> PrintContext:
 		}
 	)
 	return context
+
+
+def get_print_doc(doctype: str, name: str | int) -> "Document":
+	if frappe.db.exists("DocType", doctype, True) != doctype:
+		raise frappe.DoesNotExistError(doctype="DocType")
+	return frappe.get_lazy_doc(doctype, name)
 
 
 def cast_client_values(document: "Document"):
@@ -237,6 +253,7 @@ def get_rendered_template(
 	letterhead: str | None = None,
 	trigger_print: bool = False,
 	settings: dict | None = None,
+	copy_index: int = 0,
 ) -> str:
 	validate_print_permission(doc)
 
@@ -271,6 +288,10 @@ def get_rendered_template(
 
 	doc.flags.absolute_value = print_format.absolute_value
 
+	copy_labels = get_copy_labels(print_format)
+	doc.flags.copy_label = copy_labels[copy_index] if copy_labels else None
+	copy_label = cstr(doc.flags.copy_label)
+
 	template = None
 	if hook_func := frappe.get_hooks("get_print_format_template"):
 		template = frappe.call(hook_func[-1], jenv=jenv, print_format=print_format)
@@ -280,7 +301,9 @@ def get_rendered_template(
 	letter_head = frappe._dict(get_letter_head(doc, no_letterhead, letterhead) or {})
 
 	if letter_head.content:
-		letter_head.content = frappe.utils.jinja.render_template(letter_head.content, {"doc": doc.as_dict()})
+		letter_head.content = frappe.utils.jinja.render_template(
+			letter_head.content, {"doc": doc.as_dict(), "copy_label": copy_label}
+		)
 		if letter_head.custom_css:
 			letter_head.content += f"""
 			<style>
@@ -295,7 +318,9 @@ def get_rendered_template(
 			"""
 
 	if letter_head.footer:
-		letter_head.footer = frappe.utils.jinja.render_template(letter_head.footer, {"doc": doc.as_dict()})
+		letter_head.footer = frappe.utils.jinja.render_template(
+			letter_head.footer, {"doc": doc.as_dict(), "copy_label": copy_label}
+		)
 		if letter_head.footer_script:
 			letter_head.footer += f"""
 				<script>
@@ -305,6 +330,7 @@ def get_rendered_template(
 
 	args = {
 		"doc": doc,
+		"copy_label": copy_label,
 		"meta": frappe.get_meta(doc.doctype),
 		"layout": make_layout(doc, meta),
 		"no_letterhead": no_letterhead,

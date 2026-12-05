@@ -26,6 +26,14 @@
 | `global_variables` | Jinja with top level `{% set name = ... %}` statements. Rendered once per print with `doc` and the usual print Jinja globals such as `frappe`, and every name it sets is available in every HTML block. Guard against empty values: `{% set greeting = 'Dear ' ~ (doc.customer_name or '') %}`. Do slow lookups here, not in each block. |
 | `background` | `{"image": "/files/example.png", "opacity": 30}`. A page background image. |
 
+## Copies
+
+The Print Format's `copies` table, outside `format_data`, prints one copy per row in one PDF: `[{"label": "Original"}, {"label": "Duplicate"}]`.
+
+- `copy_label` is the label of the copy being printed: in HTML blocks, Jinja formats, letter heads, `visible_if` and Typst blocks. A Static Text block takes `{copy_label}`.
+- It is the label as saved, and empty when the format has no rows or where no copy is printed, as in report letter heads.
+- `global_variables` run once per copy.
+
 ## Sections
 
 | Key | Value |

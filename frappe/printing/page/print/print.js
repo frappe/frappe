@@ -381,7 +381,9 @@ frappe.ui.form.PrintView = class {
 	setup_menu() {
 		this.page.clear_menu();
 
-		this.page.add_menu_item(__("Full Page"), () => this.render_page("/printview?"));
+		this.page.add_menu_item(__("Full Page"), () =>
+			this.render_page("/printview?", false, this.get_print_format()?.pdf_generator)
+		);
 		this.page.add_menu_item(
 			__("Refresh"),
 			() => this.refresh_print_format(),
@@ -988,10 +990,14 @@ frappe.ui.form.PrintView = class {
 				14
 			);
 			me.printer_setting_dialog();
-		} else if (cint(me.print_settings.print_generated_pdf) || me.has_page_specific_zone()) {
+		} else if (
+			cint(me.print_settings.print_generated_pdf) ||
+			me.has_page_specific_zone() ||
+			me.has_copies()
+		) {
 			me.print_pdf();
 		} else {
-			me.render_page("/printview?", true);
+			me.render_page("/printview?", true, me.get_print_format()?.pdf_generator);
 		}
 	}
 
@@ -1006,6 +1012,11 @@ frappe.ui.form.PrintView = class {
 		} catch (_) {
 			return false;
 		}
+	}
+
+	has_copies() {
+		const { __copies, copies } = this.get_print_format();
+		return (__copies ?? copies?.length) > 1;
 	}
 
 	print_by_server() {
