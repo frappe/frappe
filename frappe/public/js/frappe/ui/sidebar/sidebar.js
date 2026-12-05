@@ -1186,9 +1186,23 @@ frappe.ui.Sidebar = class Sidebar {
 
 	module_for_workspace(name) {
 		if (!name) return null;
-		const entry = Object.values(frappe.boot.module_sidebars || {}).find((sidebar) =>
-			(sidebar.workspaces || []).includes(name)
+		const sidebars = Object.values(frappe.boot.module_sidebars || {});
+		// Sibling sidebars inherit the same module-wide workspace list. Their
+		// explicit links distinguish which shell actually presents each home page.
+		const linked = sidebars.filter((sidebar) =>
+			(sidebar.items || []).some(
+				(item) => item.link_type === "Workspace" && item.link_to === name
+			)
 		);
+		if (linked.length) {
+			// A shared workspace may legitimately be linked from several shells.
+			// Keep the URL's or the user's selected shell when it explicitly links it.
+			for (const shell of [frappe.router.current_shell, this.current_module]) {
+				if (linked.some((sidebar) => sidebar.name === shell)) return shell;
+			}
+			return linked[0].name;
+		}
+		const entry = sidebars.find((sidebar) => (sidebar.workspaces || []).includes(name));
 		return entry ? entry.name : null;
 	}
 

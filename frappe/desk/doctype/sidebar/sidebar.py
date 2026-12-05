@@ -2613,6 +2613,13 @@ class ShellIndex:
 			for workspace in sidebar.get("workspaces") or []:
 				self.of_workspace.setdefault(workspace, shell)
 
+		# The module-wide workspace list is shared by sibling shells. A permitted
+		# explicit link is a more precise owner; keep the module fallback for pages
+		# without such a link. This matches the browser's module_for_workspace.
+		for (kind, entity), shells in self.listing.items():
+			if kind == "Workspace":
+				self.of_workspace[entity] = shells[0]
+
 		# Where a code-only module's navigation went, resolved to shells once. `resolve` runs for
 		# every entity the user can see, `get_code_only_module_heirs` rebuilds its dict on every
 		# call, and `shell_of` is a lookup per heir -- so asking per entity was the same answer
