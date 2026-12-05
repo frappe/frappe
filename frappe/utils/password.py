@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 
 import unicodedata
-from contextlib import contextmanager
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -32,20 +31,7 @@ passlibctx = CryptContext(
 
 def set_password_rounds(rounds: int) -> None:
 	passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
-
-
-@contextmanager
-def password_rounds(rounds: int):
-	previous_default = passlibctx.handler("pbkdf2_sha256").default_rounds
-	previous_min = passlibctx.handler("pbkdf2_sha256").min_rounds
-	set_password_rounds(rounds)
-	try:
-		yield
-	finally:
-		passlibctx.update(
-			pbkdf2_sha256__default_rounds=previous_default,
-			pbkdf2_sha256__min_rounds=previous_min,
-		)
+	_placeholder_hash.cache_clear()
 
 
 def normalize_password(pwd):
