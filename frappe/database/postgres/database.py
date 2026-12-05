@@ -1060,12 +1060,16 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 
 	def _get_integer_positions(self, table_name: str, fields: list[str]) -> set[int]:
 		"""Positions of `fields` that are integer columns, where COPY needs 1.0 sent as 1."""
-		integer_columns = self.sql(
-			"""SELECT column_name FROM information_schema.columns
-			WHERE table_schema = %s AND table_name = %s AND data_type IN ('smallint', 'integer', 'bigint')""",
-			(self.db_schema, table_name),
-			pluck=True,
-		)
+		key = f"table_columns::{table_name}::integer"
+		integer_columns = frappe.client_cache.get_value(key)
+		if integer_columns is None:
+			integer_columns = self.sql(
+				"""SELECT column_name FROM information_schema.columns
+				WHERE table_schema = %s AND table_name = %s AND data_type IN ('smallint', 'integer', 'bigint')""",
+				(self.db_schema, table_name),
+				pluck=True,
+			)
+			frappe.client_cache.set_value(key, integer_columns)
 		return {position for position, field in enumerate(fields) if field in integer_columns}
 
 
