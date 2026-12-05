@@ -37,11 +37,20 @@
 			</div>
 			<!-- The feed scrolls above the dock; a tall writer scrolls inside it. -->
 			<div class="flex max-h-[75%] min-h-0 shrink-0 flex-col px-5 pb-3">
-				<RecordEmailDock
-					class="mx-auto w-full max-w-3xl"
-					doctype="Lead"
-					:name="lead.name"
-				/>
+				<RecordEmailDock class="mx-auto w-full max-w-3xl" doctype="Lead" :name="lead.name">
+					<template #pill-actions>
+						<Button
+							icon="lucide-message-square"
+							variant="ghost"
+							size="sm"
+							class="shrink-0"
+							label="Add a comment"
+							tooltip="Add a comment"
+							data-story-add-comment
+							@click="toast.info('The page opens its own comment writer here.')"
+						/>
+					</template>
+				</RecordEmailDock>
 			</div>
 		</div>
 		<aside class="w-80 shrink-0 border-l border-outline-gray-2 max-sm:hidden">
@@ -72,7 +81,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { Avatar, Button } from "frappe-ui";
+import { Avatar, Button, toast } from "frappe-ui";
 import { hasEmailDraft, openEmail, RecordEmailDock } from "../index";
 
 const props = defineProps<{

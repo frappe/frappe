@@ -27,6 +27,7 @@
 			:tooltip="__('Open email draft')"
 			@click="emit('open')"
 		/>
+		<slot name="actions" />
 		<Button
 			icon="lucide-x"
 			variant="ghost"
@@ -45,18 +46,18 @@ import { computed, inject } from "vue";
 import { Avatar, Button } from "frappe-ui";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
-import { draftPreview, hasOwnBody } from "./emailDraft";
-import { closeEmail, readEmailDraft } from "./emailStore";
+import { closeEmail, emailDraftPreview } from "./emailStore";
 import { EmailComposerHostKey } from "./hostOptions";
 
-const props = defineProps<{ doctype: string; name: string; title: string; signature: string }>();
+const props = defineProps<{ doctype: string; name: string; title: string }>();
 const emit = defineEmits<{ open: [] }>();
+
+defineSlots<{
+	/** More buttons before Close, as a page's own docked pill has. */
+	actions?: () => any;
+}>();
 
 const hooks = inject(EmailComposerHostKey, {});
 const user = computed(() => hooks.user?.() ?? { name: sessionUser() ?? "" });
-// A body that is only the signature is no draft yet.
-const preview = computed(() => {
-	const draft = readEmailDraft(props.doctype, props.name);
-	return hasOwnBody(draft, props.signature) ? draftPreview(draft.content) : "";
-});
+const preview = computed(() => emailDraftPreview(props.doctype, props.name));
 </script>
