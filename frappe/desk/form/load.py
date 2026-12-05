@@ -469,6 +469,9 @@ def get_communication_data(
 			AND NOT (C.reference_doctype='User' AND C.communication_type='Communication')
 		"""
 
+	# sort NULLs last like MariaDB, which the Postgres NULLS FIRST index on communication_date serves
+	newest_first = "DESC NULLS LAST" if frappe.db.db_type == "postgres" else "DESC"
+
 	# communications linked to reference_doctype
 	part1 = f"""
 		SELECT {fields}
@@ -476,7 +479,7 @@ def get_communication_data(
 		WHERE C.communication_type IN ('Communication', 'Automated Message')
 		AND (C.reference_doctype = %(doctype)s AND C.reference_name = %(name)s)
 		{conditions}
-		ORDER BY C.communication_date DESC
+		ORDER BY C.communication_date {newest_first}
 		LIMIT %(cte_limit)s
 	"""
 
@@ -488,7 +491,7 @@ def get_communication_data(
 		WHERE C.communication_type IN ('Communication', 'Automated Message')
 		AND `tabCommunication Link`.link_doctype = %(doctype)s AND `tabCommunication Link`.link_name = %(name)s
 		{conditions}
-		ORDER BY `tabCommunication Link`.communication_date DESC
+		ORDER BY `tabCommunication Link`.communication_date {newest_first}
 		LIMIT %(cte_limit)s
 	"""
 
@@ -499,7 +502,7 @@ def get_communication_data(
 			SELECT * FROM ({part2})
 		) AS combined
 		{group_by or ""}
-		ORDER BY communication_date DESC
+		ORDER BY communication_date {newest_first}
 		LIMIT %(limit)s
 		OFFSET %(start)s"""
 
@@ -512,7 +515,7 @@ def get_communication_data(
 			SELECT * FROM part2
 		) AS combined
 		{group_by or ""}
-		ORDER BY communication_date DESC
+		ORDER BY communication_date {newest_first}
 		LIMIT %(limit)s
 		OFFSET %(start)s
 		"""
