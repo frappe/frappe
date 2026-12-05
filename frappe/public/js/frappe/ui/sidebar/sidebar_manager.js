@@ -565,9 +565,115 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 		return this.is_section(key) ? `<span class="ws-item-chip">${__("Section")}</span>` : "";
 	}
 
+<<<<<<< HEAD
 	// Members of a section sit under it on the sidebar, so they sit under it here.
 	item_classes(key) {
 		return this.entries.get(key).child ? "ws-item-child" : "";
+=======
+	// Whether a section can be folded, which is whether the sidebar draws it a chevron. Links carry
+	// `collapsible` too, and the sidebar ignores it on them, so this does as well.
+	foldable(entry) {
+		if (entry.type !== "Section Break") return false;
+		return !!(entry.collapsible || (entry.indent && entry.show_arrow));
+	}
+
+	// Folding is for getting around a long list while editing, and is not saved. Each section
+	// starts the way the sidebar on screen shows it, or, when it shows no such section, the way
+	// the sidebar starts it. `read` clears it, so a layer starts its own way.
+	folded_sections() {
+		this.folded ??= new Set(
+			this.order.filter((k) => this.is_section(k) && this.starts_folded(this.entries.get(k)))
+		);
+		return this.folded;
+	}
+
+	starts_folded(entry) {
+		const shown = frappe.app.sidebar.items.find(
+			(item) => item.item.type === "Section Break" && item.item.label === entry.label
+		);
+		return shown ? !!shown.collapsed : !!entry.keep_closed;
+	}
+
+	is_folded(key) {
+		return this.folded_sections().has(key) && this.foldable(this.entries.get(key));
+	}
+
+	toggle_fold(key) {
+		const folded = this.folded_sections();
+		if (folded.has(key)) folded.delete(key);
+		else folded.add(key);
+		this.render_list();
+	}
+
+	// An entry that lands in a folded section would vanish as it landed, so the section opens.
+	unfold_around(key) {
+		const section = this.section_of(key);
+		if (section) this.folded_sections().delete(section);
+	}
+
+	// A section carries the entries under it, so it moves as the group the sidebar draws.
+	carried(key) {
+		if (!this.is_section(key)) return [];
+		const carried = [];
+		for (const following of this.order.slice(this.order.indexOf(key) + 1)) {
+			if (!this.entries.get(following).child) break;
+			carried.push(following);
+		}
+		return carried;
+	}
+
+	// A section's chevron sits just before the row's controls, so the cross is at the end of every
+	// row.
+	list_row(key) {
+		const $row = super.list_row(key);
+		$row.find(".sidebar-item-control .ws-fold").insertBefore(
+			$row.children(".ws-row-controls")
+		);
+		return $row;
+	}
+
+	row_classes(key) {
+		const entry = this.entries.get(key);
+		const section = this.section_of(key);
+		return [
+			this.is_section(key) && !entry.indent ? "ws-row-heading" : "",
+			section && this.entries.get(section).indent ? "ws-row-nested" : "",
+			section && this.is_folded(section) ? "ws-row-folded" : "",
+		].join(" ");
+	}
+
+	// An entry draws the way the sidebar draws it, from the sidebar's own template, so the list is
+	// what the sidebar will look like. It is given no route, so nothing in it navigates.
+	//
+	// The chevrons are the exception. The sidebar adds those in `enable_collapsible` rather than in
+	// the template, so the same two shapes are added here, and here they fold the list.
+	row_content(key) {
+		const entry = this.entries.get(key);
+		const section = this.section_of(key);
+		// Mirrors `TypeLink.make`: an entry nested under an indented section draws no icon, and an
+		// entry without one of its own draws the default.
+		const hide_icon = !!(section && this.entries.get(section).indent);
+		const item = { ...entry, icon: entry.icon || (hide_icon ? null : "list") };
+
+		const $content = $(
+			frappe.render_template("sidebar_item", { item, path: null, hide_icon })
+		);
+		$content.find(".nested-container").remove();
+
+		if (this.foldable(entry)) {
+			const folded = this.is_folded(key);
+			const closed_icon = frappe.utils.is_rtl() ? "chevron-left" : "chevron-right";
+			const $fold = $(`<button type="button" class="btn-reset drop-icon ws-fold"></button>`)
+				.attr("aria-label", folded ? __("Expand") : __("Collapse"))
+				.html(frappe.utils.icon(folded ? closed_icon : "chevron-down", "sm"))
+				.on("click", () => this.toggle_fold(key));
+
+			if (entry.collapsible) $content.find(".sidebar-item-control").first().append($fold);
+			else $content.find(".item-anchor").first().prepend($fold);
+		}
+
+		return $content;
+>>>>>>> 74444ab (fix: mirror chevrons in RTL in grid pagination, sections and sidebar)
 	}
 
 	// Where an entry lands decides which section it is in: the row above it is either the section

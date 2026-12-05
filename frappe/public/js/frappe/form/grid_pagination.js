@@ -125,14 +125,14 @@ export default class GridPagination {
 			css_class: "first-page",
 		})}
 			${frappe.ui.button.html({
-				icon: "chevron-left",
+				icon: frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
 				title: __("Previous page"),
 				size: "sm",
 				css_class: "prev-page",
 			})}
 			${page_text_html}
 			${frappe.ui.button.html({
-				icon: "chevron-right",
+				icon: frappe.utils.is_rtl() ? "chevron-left" : "chevron-right",
 				title: __("Next page"),
 				size: "sm",
 				css_class: "next-page",
