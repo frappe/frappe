@@ -1518,7 +1518,10 @@ class Engine:
 	def _is_order_field_nullable(self, field) -> bool:
 		if not isinstance(field, Field):
 			return True
-		table_name = field.table.get_table_name() if field.table else self.table.get_table_name()
+		table_name = self.table.get_table_name()
+		# a left join yields NULL for missing rows, even in NOT NULL columns
+		if field.table and field.table.get_table_name() != table_name:
+			return True
 		return self._is_field_nullable(table_name.removeprefix("tab"), field.name)
 
 	def _can_apply_distinct_order_by(self, order_by: str) -> bool:
