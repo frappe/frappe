@@ -76,8 +76,11 @@ def check_orpahned_doctypes():
 
 def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
+	from frappe.utils.password import PBKDF2_ROUNDS, TEST_PBKDF2_ROUNDS, set_password_rounds
+
 	frappe.in_test = enable
 	frappe.local.flags.in_test = enable
+	set_password_rounds(TEST_PBKDF2_ROUNDS if enable else PBKDF2_ROUNDS)
 
 
 from frappe.deprecation_dumpster import (
