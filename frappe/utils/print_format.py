@@ -24,7 +24,12 @@ from frappe.model.document import Document
 from frappe.translate import print_language
 from frappe.utils import cint, get_datetime, get_link_to_form, get_system_timezone
 from frappe.utils.jinja import render_template
+<<<<<<< HEAD
 from frappe.utils.pdf import get_pdf
+=======
+from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM, get_pdf
+from frappe.utils.print_utils import resolve_pdf_generator
+>>>>>>> 1b4d168 (fix(security): encrypt PDFs with AES-256 and raise PBKDF2 rounds to 600k)
 
 no_cache = 1
 
@@ -365,6 +370,11 @@ def _download_multi_pdf(
 		pdf_writer.encrypt(password)
 
 	with BytesIO() as merged_pdf:
+<<<<<<< HEAD
+=======
+		if password := (options or {}).get("password"):
+			pdf_writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
+>>>>>>> 1b4d168 (fix(security): encrypt PDFs with AES-256 and raise PBKDF2 rounds to 600k)
 		pdf_writer.write(merged_pdf)
 		if task_id:
 			_file = frappe.get_doc(

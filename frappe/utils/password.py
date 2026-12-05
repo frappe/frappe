@@ -12,14 +12,46 @@ from frappe.utils import cstr, encode
 
 Auth = Table("__Auth")
 
+PBKDF2_ROUNDS = 600_000
+
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
+	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
+	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
 )
 
 
+<<<<<<< HEAD
+=======
+def normalize_password(pwd):
+	"""Same text typed as NFC or NFD must hash the same (RFC 8265)."""
+	return unicodedata.normalize("NFC", pwd)
+
+
+def validate_password_size(pwd, label=None):
+	if len(pwd) > MAX_PASSWORD_SIZE:
+		frappe.throw(_("{0} size exceeded the maximum allowed size.").format(label or _("Password")))
+
+
+def verify_password(pwd, hashed):
+	normalized = normalize_password(pwd)
+	if passlibctx.verify(normalized, hashed):
+		return True, passlibctx.needs_update(hashed)
+
+	# hash saved before normalization, check raw input as before, rehash on match
+	if normalized != pwd and passlibctx.verify(pwd, hashed):
+		return True, True
+
+	if passlibctx.needs_update(hashed):
+		verify_against_placeholder(pwd)
+
+	return False, False
+
+
+>>>>>>> 8249142 (fix(security): keep login timing equal while old hashes remain)
 def get_decrypted_password(doctype, name, fieldname="password", raise_exception=True):
 	result = (
 		frappe.qb.from_(Auth)
