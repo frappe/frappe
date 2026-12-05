@@ -643,21 +643,23 @@ class FormTimeline extends BaseTimeline {
 			.map((e) => e.email_id);
 
 		if (communication_doc && args.is_a_reply) {
-			args.cc = "";
+			const cc = [];
 			if (
 				email_accounts.includes(frappe.session.user_email) &&
 				communication_doc.sender != frappe.session.user_email
 			) {
 				// add recipients to cc if replying sender is different from last email
-				const recipients = communication_doc.recipients.split(",").map((r) => r.trim());
-				args.cc =
-					recipients.filter((r) => r != frappe.session.user_email).join(", ") + ", ";
+				cc.push(communication_doc.recipients);
 			}
 			if (reply_all) {
 				// if reply_all then add cc and bcc as well.
-				args.cc += cstr(communication_doc.cc);
+				cc.push(communication_doc.cc);
 				args.bcc = cstr(communication_doc.bcc);
 			}
+			args.cc = frappe.utils
+				.split_emails(cc.filter(Boolean).join(","))
+				.filter((email) => frappe.utils.extract_email(email) != frappe.session.user_email)
+				.join(", ");
 		}
 
 		if (this.frm.doctype === "Communication") {
