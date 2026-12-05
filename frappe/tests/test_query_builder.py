@@ -361,6 +361,15 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		self.assertEqual(order_by(user.enabled, Order.desc), '"tabUser"."enabled" DESC')
 		self.assertEqual(order_by(language.name), '"tabLanguage"."name" ASC NULLS FIRST')
 
+		right_joined = frappe.qb.from_(user).right_join(language).on(language.name == user.language)
+		self.assertEqual(
+			right_joined.select(user.name)
+			.orderby(user.creation, order=Order.desc)
+			.get_sql()
+			.split("ORDER BY ")[1],
+			'"tabUser"."creation" DESC NULLS LAST',
+		)
+
 		class PostgresNullOrder(Enum):
 			desc = "DESC NULLS FIRST"
 
