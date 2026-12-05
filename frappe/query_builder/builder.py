@@ -105,6 +105,7 @@ class MariaDBNullOrder(Enum):
 
 
 OUTER_JOINS = (JoinType.left, JoinType.left_outer, JoinType.outer)
+RIGHT_OR_FULL_JOINS = (JoinType.right, JoinType.right_outer, JoinType.outer)
 
 
 class RecursivePostgreSQLQueryBuilder(RecursiveCTEMixin, PostgreSQLQueryBuilder):
@@ -125,8 +126,10 @@ class RecursivePostgreSQLQueryBuilder(RecursiveCTEMixin, PostgreSQLQueryBuilder)
 	def _is_nullable(self, term: Term) -> bool:
 		from frappe.database.schema import is_field_nullable
 
-		# expressions and select aliases can hold NULL, and so can any column of an outer-joined table
+		# expressions and select aliases can hold NULL, and so can any column an outer join can leave empty
 		if not isinstance(term, Field) or not isinstance(term.table, Table):
+			return True
+		if any(join.how in RIGHT_OR_FULL_JOINS for join in self._joins):
 			return True
 		if any(join.item == term.table and join.how in OUTER_JOINS for join in self._joins):
 			return True
