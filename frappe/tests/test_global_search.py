@@ -87,6 +87,21 @@ class TestGlobalSearch(IntegrationTestCase):
 		results = global_search.search("Mulder awak")
 		self.assertIn("Mulder awakens", results[0].content)
 
+	@unittest.skipIf(frappe.conf.db_type != "postgres", "tsquery syntax is Postgres only")
+	def test_search_handles_tsquery_syntax(self):
+		frappe.db.delete("Event")
+		frappe.get_doc(
+			doctype="Event", subject="Mail mulder@fbi.gov the report.csv", starts_on=now_datetime()
+		).insert()
+		global_search.sync_global_search()
+
+		for text in ("mulder@fbi.gov", "report.csv"):
+			self.assertIn(text, global_search.search(text)[0].content)
+
+		for text in ("!!!", "it's", "back\\slash", "(x:*"):
+			self.assertEqual(global_search.search(text), [])
+			self.assertEqual(global_search.web_search(text), [])
+
 	def test_search_drops_unreadable_hit_without_message(self):
 		frappe.get_doc(
 			doctype="Event", subject="Board meeting agenda", event_type="Private", starts_on=now_datetime()
