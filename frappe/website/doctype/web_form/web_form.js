@@ -1016,7 +1016,7 @@ function has_value_fields(frm) {
 
 function creates_fields(frm) {
 	if (frm.doc.created_new_doctype) return true;
-	return !frm.doc.doc_type && frappe.model.can_create("DocType");
+	return !frm.doc.doc_type && !frm.__saved_doc_type && frappe.model.can_create("DocType");
 }
 
 function render_form_builder(frm) {
