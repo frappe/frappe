@@ -171,14 +171,14 @@ class TestDBUpdate(IntegrationTestCase):
 	@run_only_if(db_type_is.POSTGRES)
 	def test_nullability_change_keeps_dynamic_defaults_dynamic(self):
 		doctype = new_doctype(
-			fields=[{"fieldname": "starts_day", "fieldtype": "Date", "default": "Today"}]
+			fields=[{"fieldname": "assigned_to", "fieldtype": "Data", "default": "__user"}]
 		).insert()
 
 		doctype.fields[0].not_nullable = 1
 		doctype.save()
 
-		expression = get_column_default_expression(f"tab{doctype.name}", "starts_day")
-		self.assertFalse(expression, msg=f"starts_day kept a frozen literal default: {expression}")
+		expression = get_column_default_expression(f"tab{doctype.name}", "assigned_to")
+		self.assertFalse(expression, msg=f"assigned_to kept a frozen literal default: {expression}")
 
 	def test_bigint_conversion(self):
 		doctype = new_doctype(fields=[{"fieldname": "int_field", "fieldtype": "Int"}]).insert()
@@ -277,9 +277,29 @@ class TestDBUpdate(IntegrationTestCase):
 
 		# '' is not a date, so there is no valid not-null default for the blank
 		doctype.fields[1].fieldtype = "Date"
-		with self.assertRaisesRegex(frappe.ValidationError, "cannot be converted"):
+		with self.assertRaisesRegex(frappe.ValidationError, "must have a fixed default value"):
 			doctype.save()
 		frappe.db.rollback()
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_type_change_that_would_lose_values_is_refused(self):
+		for old_type, value, new_type in (
+			("Text", "x" * 200, "Data"),
+			("Data", "not json", "JSON"),
+			("Int", 1000, "Check"),
+			("Data", "2026-02-30", "Date"),
+			("Int", 5, "Date"),
+		):
+			with self.subTest(old_type=old_type, new_type=new_type):
+				dt = new_doctype(
+					fields=[{"fieldname": "value", "label": "Value", "fieldtype": old_type}]
+				).insert()
+				frappe.get_doc(doctype=dt.name, value=value).insert()
+
+				dt.fields[0].fieldtype = new_type
+				self.assertRaises(frappe.ValidationError, dt.save)
+				frappe.db.rollback()
+				self.assertEqual(frappe.get_meta(dt.name).get_field("value").fieldtype, old_type)
 
 	@run_only_if(db_type_is.MARIADB)
 	def test_blank_values_are_coerced_so_the_conversion_can_proceed(self):

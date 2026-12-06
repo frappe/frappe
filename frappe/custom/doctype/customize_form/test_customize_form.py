@@ -167,6 +167,37 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.delete_doc("Custom Field", custom_field_name)
 		self.assertEqual(frappe.db.get_value("Custom Field", custom_field_name), None)
 
+	def test_failed_update_does_not_add_the_new_field(self):
+		custom_field_name = "Event-custom_test_failed_update_field"
+		self.addCleanup(frappe.delete_doc_if_exists, "Custom Field", custom_field_name)
+		d = self.get_customize_form("Event")
+		d.append("fields", {"label": "Test Failed Update Field", "fieldtype": "Data", "is_custom_field": 1})
+		d.title_field = "no_such_field"
+
+		self.assertRaises(InvalidFieldNameError, d.run_method, "save_customization")
+		frappe.db.rollback()
+		self.assertIsNone(frappe.db.exists("Custom Field", custom_field_name))
+		self.assertFalse(frappe.get_meta("Event").has_field("custom_test_failed_update_field"))
+
+	def test_refused_update_does_not_cache_the_new_field(self):
+		self.addCleanup(frappe.delete_doc_if_exists, "Custom Field", "Event-custom_test_cached_field")
+		d = self.get_customize_form("Event")
+		frappe.db.commit()  # nosemgrep: drops the rollback callback setUp queued, as in a fresh request
+		d.append("fields", {"label": "Test Cached Field", "fieldtype": "Data", "is_custom_field": 1})
+		d.append(
+			"fields",
+			{
+				"label": "Test Bad Link",
+				"fieldtype": "Link",
+				"options": "No Such DocType",
+				"is_custom_field": 1,
+			},
+		)
+
+		self.assertRaises(frappe.ValidationError, d.run_method, "save_customization")
+		frappe.db.rollback()
+		self.assertFalse(frappe.get_meta("Event").has_field("custom_test_cached_field"))
+
 	def test_save_customization_remove_field(self):
 		d = self.get_customize_form("Event")
 		custom_field = d.get("fields", {"fieldname": self.field.fieldname})[0]

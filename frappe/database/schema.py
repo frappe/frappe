@@ -196,6 +196,11 @@ assert set(CONFIGURABLE_DECIMAL_TYPES) <= set(NOT_NULL_TYPES), (
 )
 
 
+def is_dynamic_default(default) -> bool:
+	"""Whether frappe resolves the default per document (Today, Now, __user, :fieldname, ...)."""
+	return default in frappe.db.DEFAULT_SHORTCUTS or cstr(default).startswith(":")
+
+
 class DbColumn:
 	def __init__(
 		self,
@@ -224,8 +229,7 @@ class DbColumn:
 
 	@property
 	def has_dynamic_default(self) -> bool:
-		"""Whether frappe resolves the default per document (Today, Now, __user, :fieldname, ...)."""
-		return self.default in frappe.db.DEFAULT_SHORTCUTS or cstr(self.default).startswith(":")
+		return is_dynamic_default(self.default)
 
 	def get_definition(self, for_modification=False):
 		column_def = get_definition(
