@@ -15,7 +15,7 @@
 		:filterable="!idLabels"
 		:disabled="disabled"
 		:placeholder="shownPlaceholder"
-		:loading="searches.loading.value && !searches.data.value"
+		:loading="options.loading.value && !options.data.value"
 		@input="onInput(($event.target as HTMLInputElement).value)"
 		@focus="onFocus"
 	>
@@ -94,14 +94,17 @@
 </template>
 
 <script setup lang="ts">
+import { toIdOption } from "./linkOption";
 import { computed, onBeforeUnmount, ref, useSlots, watch } from "vue";
 import { Combobox, debounce } from "frappe-ui";
 import type { ComboboxOption, ComboboxCustomOption } from "frappe-ui";
+import { useLinkSearches } from "../../composables/useLinkSearch";
 import { translate as __ } from "../../utils/translate";
 import RecordAnchor from "./RecordAnchor.vue";
 import PickerListFit from "../Fields/PickerListFit.vue";
 import { useFittedPlaceholder } from "./fittedPlaceholder";
-import { useLinkOptions } from "./useLinkOptions";
+import { useLinkTitle } from "./useLinkTitle";
+import { linkSections, sectionOptions } from "./linkSections";
 import type { LinkExposed, LinkOption, LinkProps, LinkEmits } from "./types";
 
 const props = withDefaults(defineProps<LinkProps>(), {
@@ -143,7 +146,31 @@ const forwardedSlots = computed(() =>
 	)
 );
 
-const { searches, grouped, flat, titleOption, load, refresh } = useLinkOptions(props, model, open);
+// With `groups`, one search per section; else one search with the field's filters.
+const sections = computed(() => linkSections(props.filters, props.groups));
+const options = useLinkSearches(
+	() => props.doctype,
+	() => sections.value ?? [{ filters: props.filters }]
+);
+
+// The search labels by title; relabelling its options by ID matches `toIdOption` on the raw rows.
+const answers = computed(() =>
+	props.idLabels ? options.data.value?.map((rows) => rows.map(toIdOption)) : options.data.value
+);
+const grouped = computed(() =>
+	sections.value && answers.value ? sectionOptions(sections.value, answers.value) : null
+);
+const searchOptions = computed<LinkOption[]>(
+	() => grouped.value?.flatMap((section) => section.options) ?? answers.value?.[0] ?? []
+);
+
+// With no `title` from the caller, the value's own title is read, so it shows before the search runs.
+const readTitle = useLinkTitle(
+	() => props.doctype,
+	model,
+	() => !props.title && !props.idLabels
+);
+const title = computed(() => props.title || readTitle.value);
 
 const createNewOption: ComboboxCustomOption = {
 	type: "custom",
@@ -156,30 +183,53 @@ const createNewOption: ComboboxCustomOption = {
 };
 
 // Until the search finds the value, its title leads the list, above any section.
+const titleOption = computed<LinkOption | null>(() => {
+	const known = searchOptions.value.some((option) => option.value === model.value);
+	return title.value && model.value && !known
+		? { label: title.value, value: model.value }
+		: null;
+});
+
 const linkOptions = computed<ComboboxOption[]>(() => [
 	...(titleOption.value ? [titleOption.value] : []),
-	...(grouped.value ?? flat.value),
+	...(grouped.value ?? searchOptions.value),
 	...(props.creatable ? [createNewOption] : []),
 ]);
 
 const showClear = computed(() => !props.disabled && !!model.value);
 const showRedirect = computed(() => (!!props.href || props.redirectable) && !!model.value);
 const openLabel = computed(() => {
-	const option = [titleOption.value, ...flat.value].find(
+	const option = [titleOption.value, ...searchOptions.value].find(
 		(option) => option?.value === model.value
 	);
 	return __("Open {0}", [option?.label ?? model.value]);
 });
 const showEdit = computed(() => props.editable && !!model.value);
 
+// An empty search's answer is reused this long; an open after it asks again.
+const OPTIONS_MAX_AGE_MS = 60_000;
+let searched: string | null = null;
+let searchedAt = 0;
+
+const loadOptions = (txt: string = "", fresh = false) => {
+	searched = txt;
+	searchedAt = Date.now();
+	void options.search(txt, { fresh });
+};
+
 function onFocus(event: FocusEvent) {
 	if (props.panel) fitted.fit(event.target as HTMLInputElement);
-	refresh();
+	showAllOptions();
 }
+
+const showAllOptions = () => {
+	const expired = Date.now() - searchedAt > OPTIONS_MAX_AGE_MS;
+	if (searched !== "" || expired || options.error.value) loadOptions("");
+};
 
 // The input's native event, not `update:query`: the Combobox also sets the query to the shown value.
 const handleInputChange = debounce((value: string) => {
-	load(value || "");
+	loadOptions(value || "");
 }, 300);
 
 function onInput(value: string) {
@@ -196,18 +246,24 @@ const clearValue = () => {
 watch(
 	open,
 	(isOpen) => {
-		if (isOpen) refresh();
+		if (isOpen) showAllOptions();
 		else typing.value = false;
 	},
 	{ immediate: true }
 );
 watch(model, () => (typing.value = false));
 
+// By value: a form resolves a field's filters afresh on each render.
+watch([() => props.doctype, () => JSON.stringify([props.filters ?? {}, props.groups])], () => {
+	searched = null;
+	if (open.value) loadOptions("");
+});
+
 onBeforeUnmount(() => handleInputChange.cancel());
 
 defineExpose<LinkExposed>({
-	reload: () => load(""),
-	search: (text, { fresh = false } = {}) => load(text, fresh),
+	reload: () => loadOptions(""),
+	search: (text, { fresh = false } = {}) => loadOptions(text, fresh),
 	focus: () => comboboxRef.value?.focus(),
 });
 </script>

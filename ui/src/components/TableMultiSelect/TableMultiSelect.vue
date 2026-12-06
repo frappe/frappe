@@ -94,7 +94,6 @@
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { MultiSelect, Button, debounce } from "frappe-ui";
 import SelectedChip from "./SelectedChip.vue";
-import { pickedOptions } from "./pickedOptions";
 import { useLinkSearch } from "../../composables/useLinkSearch";
 import { translate as __ } from "../../utils/translate";
 import type {
@@ -152,15 +151,19 @@ function removeTag(v: string) {
 	model.value = model.value.filter((selected) => selected !== v);
 }
 
-// Selected values stay in the options even when absent from search results, so MultiSelect can
-// still resolve their chip labels.
-const options = computed<TableMultiSelectOption[]>(() =>
-	pickedOptions(
-		(search.data.value ?? []).map(({ label, value }) => ({ label, value })),
-		model.value,
-		props.titles
-	)
-);
+// Keep selected values in the options even when absent from search results, so
+// MultiSelect can still resolve their chip labels.
+const options = computed<TableMultiSelectOption[]>(() => {
+	const found: TableMultiSelectOption[] = (search.data.value ?? []).map(({ label, value }) => ({
+		label,
+		value,
+	}));
+	const present = new Set(found.map((o) => o.value));
+	const selectedOnly = model.value
+		.filter((v) => !present.has(v))
+		.map((v) => ({ label: props.titles?.[v] ?? v, value: v }));
+	return [...selectedOnly, ...found];
+});
 
 watch([() => props.doctype, () => props.filters], () => loadOptions(""), {
 	immediate: true,
