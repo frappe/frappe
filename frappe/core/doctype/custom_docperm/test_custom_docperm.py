@@ -26,8 +26,8 @@ class TestCustomDocPerm(IntegrationTestCase):
 		sync_custom_perms_with_standard(
 			"Help Article",
 			[
-				_standard_rule("Knowledge Base Editor", read=1, write=1, delete=1),
-				_standard_rule("Knowledge Base Contributor", read=1, write=1),
+				_standard_rule("Knowledge Base Editor", sync=0, read=1, write=1, delete=1),
+				_standard_rule("Knowledge Base Contributor", sync=0, read=1, write=1),
 			],
 			[
 				_standard_rule("Knowledge Base Editor", read=1, write=1, delete=1, share=1),

@@ -43,6 +43,7 @@ from frappe.permissions import (
 	AUTOMATIC_ROLES,
 	SYSTEM_USER_ROLE,
 	get_rule_key,
+	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
@@ -940,7 +941,7 @@ class DocType(Document):
 
 		removed_permissions = {}
 		for permission in permissions_in_file:
-			if permission.get("deleted"):
+			if is_sync_tombstone(permission):
 				removed_permissions[get_rule_key(permission)] = permission
 
 		for permission in self.flags.removed_permissions or []:
@@ -953,17 +954,18 @@ class DocType(Document):
 			removed_permissions[get_rule_key(permission)] = exported_permission
 
 		for rule_key, permission in removed_permissions.items():
-			if rule_key not in standard_rule_keys and permission.get("sync_to_custom_permissions"):
+			if rule_key not in standard_rule_keys:
 				docdict["permissions"].append(permission)
 
 	def set_aside_removed_permissions(self):
-		self.flags.removed_permissions = []
+		removed_permissions = self.flags.setdefault("removed_permissions", [])
 		kept_permissions = []
 		for permission in self.permissions:
-			if permission.get("deleted"):
-				self.flags.removed_permissions.append(permission)
-			else:
-				kept_permissions.append(permission)
+			if is_sync_tombstone(permission):
+				removed_permissions.append(permission)
+				continue
+			permission.deleted = 0
+			kept_permissions.append(permission)
 		self.set("permissions", kept_permissions)
 
 	def before_import(self):

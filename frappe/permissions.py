@@ -30,7 +30,6 @@ std_rights = (
 )
 
 rights = std_rights
-_SYNCED_PERMISSION_TYPES = (*rights, "mask")
 
 
 GUEST_ROLE = "Guest"
@@ -788,15 +787,24 @@ def get_rule_key(rule):
 	return (rule.get("role"), cint(rule.get("permlevel")), cint(rule.get("if_owner")))
 
 
+def is_sync_tombstone(rule):
+	return bool(cint(rule.get("deleted")) and cint(rule.get("sync_to_custom_permissions")))
+
+
 def sync_custom_perms_with_standard(doctype, standard_perms_before, standard_perms_after, removed_perms):
 	"""Apply the app's changes to rules ticked "Sync to Custom Permissions" to the DocType's Custom DocPerm rows.
 
 	Each rule is compared with `standard_perms_before`, the standard rules the site had before this
-	migrate, so a change is applied only once.
+	migrate, so a change is applied only once. `removed_perms` are the synced deletes.
 	"""
-	if not any(
-		cint(perm.get("sync_to_custom_permissions")) for perm in (*standard_perms_after, *removed_perms)
-	):
+	standard_rule_keys = set()
+	synced_perms = []
+	for standard_perm in standard_perms_after:
+		standard_rule_keys.add(get_rule_key(standard_perm))
+		if cint(standard_perm.get("sync_to_custom_permissions")):
+			synced_perms.append(standard_perm)
+
+	if not synced_perms and not removed_perms:
 		return
 
 	custom_perms_by_key = {}
@@ -810,40 +818,30 @@ def sync_custom_perms_with_standard(doctype, standard_perms_before, standard_per
 	for standard_perm in standard_perms_before:
 		standard_perms_before_by_key[get_rule_key(standard_perm)] = standard_perm
 
-	standard_rule_keys = set()
-	for standard_perm in standard_perms_after:
+	permission_types = (*get_rights(doctype), "mask")
+
+	for standard_perm in synced_perms:
 		rule_key = get_rule_key(standard_perm)
-		standard_rule_keys.add(rule_key)
-		if cint(standard_perm.get("sync_to_custom_permissions")):
-			_apply_standard_perm_change(
-				doctype,
-				standard_perm,
-				standard_perms_before_by_key.get(rule_key),
-				custom_perms_by_key.get(rule_key),
-			)
+		standard_perm_before = standard_perms_before_by_key.get(rule_key)
+		custom_perm = custom_perms_by_key.get(rule_key)
+		if not standard_perm_before:
+			_copy_standard_perm_to_custom(doctype, standard_perm, custom_perm, permission_types)
+		elif custom_perm:
+			_apply_changed_permissions(custom_perm, standard_perm_before, standard_perm, permission_types)
 
 	for removed_perm in removed_perms:
 		rule_key = get_rule_key(removed_perm)
+		if rule_key in standard_rule_keys or rule_key not in standard_perms_before_by_key:
+			continue
+
 		custom_perm = custom_perms_by_key.get(rule_key)
-		if (
-			cint(removed_perm.get("sync_to_custom_permissions"))
-			and rule_key not in standard_rule_keys
-			and rule_key in standard_perms_before_by_key
-			and custom_perm
-		):
-			_remove_custom_perm(custom_perm)
+		if custom_perm:
+			_remove_custom_perm(custom_perm, permission_types)
 
 
-def _apply_standard_perm_change(doctype, standard_perm, standard_perm_before, custom_perm):
-	if not standard_perm_before or not cint(standard_perm_before.get("sync_to_custom_permissions")):
-		_copy_standard_perm_to_custom(doctype, standard_perm, custom_perm)
-		return
-
-	if not custom_perm:
-		return
-
+def _apply_changed_permissions(custom_perm, standard_perm_before, standard_perm, permission_types):
 	changed_permissions = {}
-	for permission_type in _SYNCED_PERMISSION_TYPES:
+	for permission_type in permission_types:
 		new_value = cint(standard_perm.get(permission_type))
 		if new_value != cint(standard_perm_before.get(permission_type)):
 			changed_permissions[permission_type] = new_value
@@ -852,9 +850,9 @@ def _apply_standard_perm_change(doctype, standard_perm, standard_perm_before, cu
 		update_custom_docperm(custom_perm.name, changed_permissions)
 
 
-def _copy_standard_perm_to_custom(doctype, standard_perm, custom_perm):
+def _copy_standard_perm_to_custom(doctype, standard_perm, custom_perm, permission_types):
 	permission_values = {}
-	for permission_type in _SYNCED_PERMISSION_TYPES:
+	for permission_type in permission_types:
 		permission_values[permission_type] = cint(standard_perm.get(permission_type))
 
 	if custom_perm:
@@ -876,10 +874,10 @@ def _copy_standard_perm_to_custom(doctype, standard_perm, custom_perm):
 	new_custom_perm.insert(ignore_permissions=True)
 
 
-def _remove_custom_perm(custom_perm):
+def _remove_custom_perm(custom_perm, permission_types):
 	# Deleting the last row would switch the DocType back to its standard rules.
 	if frappe.db.count("Custom DocPerm", {"parent": custom_perm.parent}) == 1:
-		update_custom_docperm(custom_perm.name, dict.fromkeys(_SYNCED_PERMISSION_TYPES, 0))
+		update_custom_docperm(custom_perm.name, dict.fromkeys(permission_types, 0))
 		return
 
 	frappe.delete_doc("Custom DocPerm", custom_perm.name, ignore_permissions=True, force=True)
