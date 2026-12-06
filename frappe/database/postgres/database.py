@@ -380,6 +380,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			cursor_factory=PostgresCursor,
 			prepare_threshold=2,
 		)
+		conn.prepared_max = 500
 		# set after connecting, not as startup options, which PgBouncer rejects or drops
 		conn.execute(
 			sql.SQL(
