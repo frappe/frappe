@@ -92,6 +92,11 @@ export interface FieldMeta {
   /** A `Table` field whose grid offers no way to delete a row. */
   cannotDeleteRows?: boolean;
   /**
+   * `false` for a `Table` whose child DocType has Editable Grid off: cells read,
+   * and a row click opens the row dialog. Absent means editable.
+   */
+  editableGrid?: boolean;
+  /**
    * Raw Frappe conditional expressions, carried verbatim. Not evaluated here —
    * `resolveLayout` bakes them into `hidden` / `reqd` / `readOnly` (Phase 4).
    */

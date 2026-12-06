@@ -286,6 +286,9 @@
                                 "cannotDeleteRows": {
                                   "type": "boolean"
                                 },
+                                "editableGrid": {
+                                  "type": "boolean"
+                                },
                                 "dependsOn": {
                                   "type": "string"
                                 },
@@ -584,6 +587,9 @@
         "cannotDeleteRows": {
           "type": "boolean"
         },
+        "editableGrid": {
+          "type": "boolean"
+        },
         "dependsOn": {
           "type": "string"
         },
@@ -879,6 +885,9 @@
                               "type": "boolean"
                             },
                             "cannotDeleteRows": {
+                              "type": "boolean"
+                            },
+                            "editableGrid": {
                               "type": "boolean"
                             },
                             "dependsOn": {

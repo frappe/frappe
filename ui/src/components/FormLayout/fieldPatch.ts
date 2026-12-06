@@ -16,6 +16,7 @@ export type FieldMetaPatch = Pick<
   | "filters"
   | "cannotAddRows"
   | "cannotDeleteRows"
+  | "editableGrid"
 >;
 
 /** Everything an app may override on one field, split by when it applies. Plain data throughout. */

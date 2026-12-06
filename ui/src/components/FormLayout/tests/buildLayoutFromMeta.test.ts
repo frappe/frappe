@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLayoutFromMeta, compose } from "../buildLayoutFromMeta";
+import { buildLayoutFromMeta, compose, mapField } from "../buildLayoutFromMeta";
 import type { RawMetaField } from "../types";
 
 const field = (over: Partial<RawMetaField>): RawMetaField => ({
@@ -374,6 +374,41 @@ describe("buildLayoutFromMeta", () => {
       expect(tableFieldOf(layout)).toMatchObject({
         cannotAddRows: true,
         cannotDeleteRows: true,
+      });
+    });
+
+    describe("Editable Grid", () => {
+      const childFields = [field({ fieldname: "qty", fieldtype: "Int", in_list_view: 1 })];
+
+      it("sets editableGrid false when the child meta has Editable Grid off", () => {
+        const node = mapField(tableField(), {
+          "Order Item": { fields: childFields, editable_grid: 0 },
+        });
+        expect(node.editableGrid).toBe(false);
+        // the meta's fields still give the columns and the row dialog
+        expect(node.childFields?.map((c) => c.fieldname)).toEqual(["qty"]);
+        expect(node.childLayout?.[0].sections[0].columns[0].fields[0].fieldname).toBe("qty");
+      });
+
+      it("keeps editableGrid true when the child meta has Editable Grid on", () => {
+        const node = mapField(tableField(), {
+          "Order Item": { fields: childFields, editable_grid: 1 },
+        });
+        expect(node.editableGrid).toBe(true);
+      });
+
+      it("keeps editableGrid true for a bare field list, which cannot say", () => {
+        expect(mapField(tableField(), { "Order Item": childFields }).editableGrid).toBe(true);
+        expect(mapField(tableField(), {}).editableGrid).toBe(true);
+      });
+
+      it("resolves a Table MultiSelect's fields from a child meta too", () => {
+        const node = mapField(
+          field({ fieldname: "roles", fieldtype: "Table MultiSelect", options: "Has Role" }),
+          { "Has Role": { fields: [field({ fieldname: "role", fieldtype: "Link" })] } }
+        );
+        expect(node.childFields?.map((c) => c.fieldname)).toEqual(["role"]);
+        expect(node.editableGrid).toBeUndefined();
       });
     });
 

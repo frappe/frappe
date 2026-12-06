@@ -24,6 +24,8 @@ export interface DoctypeMeta {
   is_submittable?: 0 | 1;
   is_virtual?: 0 | 1;
   in_create?: 0 | 1;
+  /** A child doctype whose rows are edited in the grid, not a dialog. */
+  editable_grid?: 0 | 1;
   fields?: RawMetaField[];
   permissions?: DocPermRow[];
 }

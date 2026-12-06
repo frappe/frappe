@@ -28,7 +28,7 @@
 		<div
 			v-if="columns.length"
 			class="relative isolate overflow-hidden rounded-4 border border-outline-gray-2"
-			:class="{ 'grid-disabled': disabled }"
+			:class="{ 'grid-read-cells': cellsReadOnly }"
 		>
 			<!-- Scroller + shadows share a `relative` box so the shadows clamp to the
 			     header/rows and don't bleed over the empty state below. -->
@@ -107,7 +107,7 @@
 								<template #item="{ element: row, index: rowIndex }">
 									<div
 										class="grid-row grid items-stretch border-t border-outline-gray-2 bg-surface-base"
-										:class="{ 'cursor-pointer': disabled }"
+										:class="{ 'cursor-pointer': cellsReadOnly }"
 										:data-name="row.name || row[ROW_ID]"
 										:data-idx="rowIndex + 1"
 										:style="{
@@ -121,6 +121,7 @@
 											v-if="!disabled"
 											class="sticky left-0 z-10 flex items-center justify-center border-r border-outline-gray-2 bg-surface-base"
 											:style="{ left: '0' }"
+											@click.stop
 										>
 											<Checkbox
 												:modelValue="isSelected(row)"
@@ -136,6 +137,7 @@
 											:class="{ 'grid-drag-handle cursor-grab': !disabled }"
 											:style="{ left: numberColLeft }"
 											:title="disabled ? undefined : 'Drag to reorder'"
+											@click="rowClickEdits && $event.stopPropagation()"
 										>
 											{{ rowIndex + 1 }}
 										</div>
@@ -334,6 +336,7 @@ watch(
 // A flexible track is `minmax(min, min fr)`: it never drops below its `minWidth` and takes
 // leftover space in proportion to it. A resized one is a fixed `${w}px`, so it stays put and can shrink.
 const FIXED_COL = "2.5rem"; // checkbox / `#` / row menu — matches `w-10`
+const cellsReadOnly = computed(() => props.disabled || props.rowClickEdits);
 const canAddRows = computed(
 	() => !props.disabled && !props.cannotAddRows && props.columns.length > 0
 );
@@ -556,7 +559,7 @@ const contextMenu = computed(() => {
 
 // Capture phase: an arrow must move cells before a closed picker opens on it.
 function onCellKeydown(e: KeyboardEvent) {
-	const at = props.disabled ? null : cellAt(e.target);
+	const at = cellsReadOnly.value ? null : cellAt(e.target);
 	if (!at) return;
 	const shortcut = rowShortcut(e);
 	const step = shortcut ? null : arrowStep(e);
@@ -583,7 +586,7 @@ function runRowAction(action: RowAction, rowIndex: number): number | null {
 }
 
 function onCellPaste(e: ClipboardEvent) {
-	const at = props.disabled ? null : cellAt(e.target);
+	const at = cellsReadOnly.value ? null : cellAt(e.target);
 	if (!at || !acceptsPaste(e.target)) return;
 	const block = parseBlock(e.clipboardData?.getData("text/plain") ?? "");
 	if (!isBlock(block)) return;
@@ -638,11 +641,11 @@ function cellErrorLines(row: Record<string, any>, column: T): string[] {
 	return [props.cellError?.(row, column) ?? []].flat().filter(Boolean);
 }
 
-// In a read-only grid a row click opens the dialog (a cell's content is inert,
+// Where cells only read, a row click opens the dialog (a cell's content is inert,
 // so the click reaches the row). Editable grids keep inline editing — only the row
 // menu's Edit opens the dialog there.
 function onRowClick(row: Record<string, any>, index: number) {
-	if (props.disabled) emit("edit", { row, index });
+	if (cellsReadOnly.value) emit("edit", { row, index });
 }
 </script>
 
@@ -817,18 +820,18 @@ function onRowClick(row: Record<string, any>, index: number) {
 	outline: none !important;
 }
 
-/* Read-only grid: a cell's content is inert, so a click reaches the row and the cell keeps
+/* Read-only cells: a cell's content is inert, so a click reaches the row and the cell keeps
  * its hover. A read-only Link's record link and edit button come back. */
-.grid-disabled :deep(.grid-cell > *) {
+.grid-read-cells :deep(.grid-cell > *) {
 	pointer-events: none;
 }
 
-.grid-disabled .grid-cell :deep([data-slot="link-value"] a),
-.grid-disabled .grid-cell :deep([data-slot="edit"]) {
+.grid-read-cells .grid-cell :deep([data-slot="link-value"] a),
+.grid-read-cells .grid-cell :deep([data-slot="edit"]) {
 	pointer-events: auto;
 }
 
-.grid-disabled .grid-row:hover :deep([data-slot="edit"]) {
+.grid-read-cells .grid-row:hover :deep([data-slot="edit"]) {
 	display: grid;
 }
 </style>
