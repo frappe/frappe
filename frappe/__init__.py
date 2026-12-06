@@ -446,6 +446,8 @@ def connect_replica() -> bool:
 		cur_db_name=local.conf.db_name,
 	)
 
+	local.replica_db.set_isolation_level(local.db.isolation_level)
+
 	# swap db connections
 	local.primary_db = local.db
 	local.db = local.replica_db
@@ -601,7 +603,9 @@ def _in_request_or_test():
 	return getattr(local, "request", None) or in_test
 
 
-def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None, rate_limit=None):
+def whitelist(
+	allow_guest=False, xss_safe=False, methods=None, force_types=None, rate_limit=None, isolation_level=None
+):
 	"""
 	Decorator for whitelisting a function and making it accessible via HTTP.
 	Standard request will be `/api/method/[path.to.method]`
@@ -612,6 +616,10 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None,
 						specification.
 	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
 						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
+	:param isolation_level: Transaction isolation level for a whole request to this method's
+						`/api/method` URL, e.g. "repeatable read" so every query reads one snapshot.
+						Postgres only. Calls from other code, and overrides of the method, keep
+						their own transaction.
 
 	Use as:
 
@@ -636,6 +644,12 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None,
 	if "GET" in methods and "QUERY" not in methods:
 		methods = (*methods, "QUERY")
 
+	if isolation_level is not None:
+		from frappe.database.utils import TRANSACTION_ISOLATION_LEVELS
+
+		if isolation_level not in TRANSACTION_ISOLATION_LEVELS:
+			raise ValueError(f"Unknown transaction isolation level: {isolation_level}")
+
 	def innerfn(fn):
 		from frappe.utils.typing_validations import validate_argument_types
 
@@ -646,6 +660,8 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None,
 
 		whitelisted.add(fn)
 		allowed_http_methods_for_whitelisted_func[fn] = methods
+		if isolation_level is not None:
+			fn.isolation_level = isolation_level
 
 		if allow_guest:
 			guest_methods.add(fn)

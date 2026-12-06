@@ -1,5 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import importlib
 from contextlib import suppress
 from enum import Enum, StrEnum
 
@@ -9,6 +10,7 @@ from werkzeug.wrappers import Request, Response
 
 import frappe
 from frappe import _
+from frappe.database.utils import TRANSACTION_ISOLATION_LEVELS
 from frappe.modules.utils import get_doctype_app_map
 from frappe.monitor import add_data_to_monitor
 from frappe.utils.response import build_response
@@ -99,6 +101,47 @@ API_URL_MAP = Map(
 	strict_slashes=False,  # Allows skipping trailing slashes
 	merge_slashes=False,
 )
+
+
+def get_isolation_level(request: Request) -> str | None:
+	"""Return the isolation level a Postgres request's method asks for with `@frappe.whitelist`,
+	resolving the method the way the handler does. It runs before the request's first transaction,
+	so any failure closes the connection it may have opened and means the session's level."""
+	if (
+		frappe.conf.db_type != "postgres"
+		or request.method == "OPTIONS"
+		or not request.path.startswith("/api/")
+	):
+		return None
+
+	try:
+		return _get_isolation_level(request)
+	except Exception:
+		frappe.db.close()
+		return None
+
+
+def _get_isolation_level(request: Request) -> str | None:
+	from frappe.api import v1, v2
+	from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
+
+	endpoint, arguments = API_URL_MAP.bind_to_environ(request.environ).match()
+	if endpoint not in (v1.handle_rpc_call, v2.handle_rpc_call) or arguments.get("doctype"):
+		return None
+
+	method = frappe.override_whitelisted_method(arguments["method"].split("/")[0])
+	if method.split(".", 1)[0] not in frappe.get_installed_apps():
+		return None
+
+	module_name, _dot, method_name = method.rpartition(".")
+	fn = getattr(importlib.import_module(module_name), method_name)
+	isolation_level = getattr(fn, "isolation_level", None)
+	if fn not in frappe.whitelisted or isolation_level not in TRANSACTION_ISOLATION_LEVELS:
+		return None
+
+	if get_server_script_map().get("_api", {}).get(method):
+		return None
+	return isolation_level
 
 
 def get_api_version() -> ApiVersion | None:

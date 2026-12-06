@@ -28,6 +28,7 @@ NestedSetHierarchy = (
 )
 TEXT_SQL_TYPES = frozenset(("varchar", "text", "longtext", "smalltext"))
 # split when non-alphabetical character is found
+TRANSACTION_ISOLATION_LEVELS = frozenset(("read committed", "repeatable read", "serializable"))
 QUERY_TYPE_PATTERN = re.compile(r"\s*([A-Za-z]*)")
 ORDER_BY_PREFIX_PATTERN = re.compile(r"^\s*order\s+by\s+", flags=re.IGNORECASE)
 ORDER_DIRECTION_PATTERN = re.compile(r"\s+(asc|desc)\s*$", flags=re.IGNORECASE)
