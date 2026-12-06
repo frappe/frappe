@@ -922,6 +922,28 @@ class TestSessionExpiry(FrappeAPITestCase):
 			self.assertIn(hash_sid(sid), get_expired_sessions())
 			self.assertFalse(s.get_session_data_from_db())
 
+	def test_session_end_applies_with_and_without_the_cache(self):
+		from frappe.utils import set_request
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		session_end = (datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(minutes=1)).isoformat()
+
+		for cached in (True, False):
+			with self.subTest(cached=cached):
+				with patch.object(frappe.local, "request", None, create=True):
+					set_request(path="/")
+					frappe.local.cookie_manager = CookieManager()
+					frappe.local.login_manager = LoginManager()
+					frappe.local.login_manager.login_as("test@example.com", session_end)
+					sid = frappe.session.sid
+
+				if not cached:
+					frappe.cache.hdel("session", hash_sid(sid))
+
+				response = self.get(self.method("frappe.auth.get_logged_user"), {"sid": sid})
+				self.assertEqual(response.status_code, 401)
+				self.assertEqual(response.json.get("session_expired"), 1)
+
 	def test_expired_session_answers_401_without_leaking_method(self):
 		from frappe.auth import get_logged_user
 
