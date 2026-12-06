@@ -329,6 +329,8 @@ const handlePropUpdate = (propName: string, newValue: any) => {
 	const isEmpty = newValue === "" || newValue === null || newValue === undefined
 	if (isEmpty && !propConfigs.value[propName]?.required) {
 		removeProp(propName)
+	} else if (!isEmpty && componentProps.value[propName]?.inputType === "number") {
+		setProp(propName, Number(newValue))
 	} else {
 		setProp(propName, newValue)
 	}
