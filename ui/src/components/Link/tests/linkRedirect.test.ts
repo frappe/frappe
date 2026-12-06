@@ -5,8 +5,8 @@ import type { App } from "vue";
 vi.mock("../../../composables/useLinkSearch", async () => {
   const { ref } = await import("vue");
   return {
-    useLinkSearch: () => ({
-      data: ref([{ label: "Administrator", value: "Administrator" }]),
+    useLinkSearches: () => ({
+      data: ref([[{ label: "Administrator", value: "Administrator" }]]),
       loading: ref(false),
       error: ref(null),
       search: () => {},

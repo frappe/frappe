@@ -19,14 +19,41 @@ export interface UseLinkSearch {
   search: (txt?: string, options?: { fresh?: boolean }) => Promise<void>;
 }
 
+/** One search of a set: its filters and, when set, how many rows it asks for. */
+export interface LinkSearchSet {
+  filters?: unknown;
+  limit?: number;
+}
+
+/** Several searches of one doctype, asked and answered together. */
+export interface UseLinkSearches extends Omit<UseLinkSearch, "data"> {
+  /** One list of rows per search, in order; `null` until the first answer. */
+  data: ComputedRef<LinkSearchOption[][] | null>;
+}
+
 export function useLinkSearch(
   doctype: MaybeRefOrGetter<string | undefined>,
   filters: MaybeRefOrGetter<unknown> = {},
   limit?: number
 ): UseLinkSearch {
+  const searches = useLinkSearches(doctype, () => [{ filters: toValue(filters), limit }]);
+  return {
+    ...searches,
+    data: computed(() => searches.data.value?.[0] ?? null),
+  };
+}
+
+export function useLinkSearches(
+  doctype: MaybeRefOrGetter<string | undefined>,
+  sets: MaybeRefOrGetter<LinkSearchSet[]>
+): UseLinkSearches {
   // Rows with the doctype and filters they answer, so a changed target never shows stale rows.
-  const answer = shallowRef<{ key: string; rows: LinkSearchOption[] } | null>(null);
-  const currentKey = () => JSON.stringify([toValue(doctype) ?? "", toValue(filters) ?? null]);
+  const answer = shallowRef<{ key: string; rows: LinkSearchOption[][] } | null>(null);
+  const currentKey = () =>
+    JSON.stringify([
+      toValue(doctype) ?? "",
+      toValue(sets).map((set) => [set.filters ?? null, set.limit ?? null]),
+    ]);
   const loading = ref(false);
   const error = ref<unknown>(null);
   let generation = 0;
@@ -38,10 +65,22 @@ export function useLinkSearch(
     const key = currentKey();
     loading.value = true;
     try {
-      const found = await searchLinks(target, { txt, filters: toValue(filters), limit });
+      // One failed search leaves the others shown; only when all fail is nothing answered.
+      const settled = await Promise.allSettled(
+        toValue(sets).map(({ filters, limit }) => searchLinks(target, { txt, filters, limit }))
+      );
       if (mine !== generation) return;
-      answer.value = { key, rows: (found ?? []).map(toLinkOption) };
-      error.value = null;
+      const failed = settled.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected"
+      );
+      if (failed && settled.every((result) => result.status === "rejected")) throw failed.reason;
+      answer.value = {
+        key,
+        rows: settled.map((result) =>
+          result.status === "fulfilled" ? (result.value ?? []).map(toLinkOption) : []
+        ),
+      };
+      error.value = failed?.reason ?? null;
     } catch (failure) {
       if (mine === generation) error.value = failure;
     } finally {
