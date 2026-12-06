@@ -306,9 +306,19 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.add_late_results(
 			frappe
 				.xcall("frappe.desk.search.search_link", { doctype, txt, page_length: 5 })
-				.then((rows) =>
-					(rows || []).map((row, i) => this.make_record_option(doctype, row, i))
-				),
+				.then((rows) => {
+					if (seq !== this._hook_search_seq) return [];
+					const query = txt.toLowerCase();
+					this.options.forEach((option) => {
+						if (
+							option.match?.toLowerCase() === query &&
+							frappe.boot.user.can_read.includes(option.match)
+						) {
+							option.index += 20000;
+						}
+					});
+					return (rows || []).map((row, i) => this.make_record_option(doctype, row, i));
+				}),
 			seq,
 			true
 		);
