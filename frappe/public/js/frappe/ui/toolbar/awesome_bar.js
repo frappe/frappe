@@ -118,16 +118,18 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		);
 		if (!this.scope) return;
 
-		const $scope = frappe.ui
-			.badge({ label: __(this.scope), icon_right: "x", css_class: "awesomebar-scope" })
-			.insertBefore($input);
-		$scope
-			.find(".es-badge__affix")
+		frappe.ui
+			.badge({
+				label: __(this.scope),
+				css_class: "awesomebar-scope",
+				title: __("Search everywhere"),
+			})
 			.attr({ role: "button", "aria-label": __("Search everywhere") })
 			.on("click", () => {
 				this.set_scope(null);
 				$input.trigger("focus").trigger("input");
-			});
+			})
+			.insertBefore($input);
 	}
 
 	close() {
