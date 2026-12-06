@@ -360,6 +360,40 @@ describe("a Text Editor's image upload", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it("refuses an image past the field's inline total before the first save", async () => {
+    const doc = { doctype: "Note", __islocal: 1 };
+    const { root, value } = mount("", { doc });
+    const editor = await editorIn(root);
+    editor.commands.focus();
+    editor.commands.uploadImage(file);
+    await vi.waitFor(() => expect(value.value).toContain("data:"));
+    // The first data URL is 41 characters; the second image's base64 is 4 more.
+    setConfig("maxFileSize", 44);
+    try {
+      const upload = (editor.storage as any).upload.uploadFunction;
+      await expect(upload(file)).rejects.toThrow("Images added before the first save can take");
+    } finally {
+      setConfig("maxFileSize", undefined);
+    }
+  });
+
+  it("refuses an empty image before the first save", async () => {
+    const empty = new File([], "a.png", { type: "image/png" });
+    const { root } = mount("", { doc: { doctype: "Note", __islocal: 1 } });
+    const editor = await editorIn(root);
+    const upload = (editor.storage as any).upload.uploadFunction;
+    await expect(upload(empty)).rejects.toThrow("This image is empty.");
+  });
+
+  it("uploads an image picked as an attachment before the first save", async () => {
+    const { root } = mount("", { doc: { doctype: "Note", __islocal: 1 } });
+    const editor = await editorIn(root);
+    const attachment = editor.extensionManager.extensions.find((e) => e.name === "attachment");
+    const media = await attachment!.options.uploadFunction(file);
+    expect(media.file_url).toBe("/private/files/a.png");
+    expect(transport.mock.calls[0][1]).toEqual({ isPrivate: true, attachTo: undefined });
+  });
+
   it("uploads a detached file that is not an image before the first save", async () => {
     const { root } = mount("", { doc: { doctype: "Note", __islocal: 1 } });
     const editor = await editorIn(root);

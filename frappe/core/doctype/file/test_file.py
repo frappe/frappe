@@ -1711,6 +1711,45 @@ class TestAttachment(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("File", file.name))
 
 
+class TestTextEditorRowImages(IntegrationTestCase):
+	"""A new record's row image, as the kit's Text Editor sends it before the first save."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		cls.child = new_doctype(
+			istable=1, fields=[{"fieldname": "notes", "fieldtype": "Text Editor", "label": "Notes"}]
+		).insert()
+		cls.parent = new_doctype(
+			fields=[{"fieldname": "rows", "fieldtype": "Table", "options": cls.child.name, "label": "Rows"}]
+		).insert()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.delete_doc_if_exists("DocType", cls.parent.name)
+		frappe.delete_doc_if_exists("DocType", cls.child.name)
+		frappe.db.commit()
+
+	def test_row_image_becomes_a_file_on_the_parent(self):
+		doc = frappe.get_doc(
+			doctype=self.parent.name,
+			rows=[
+				{
+					"notes": '<p><img src="data:image/png;filename=my-shot-1.png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="></p>'
+				}
+			],
+		).insert()
+
+		file = frappe.get_doc("File", {"attached_to_doctype": self.parent.name, "attached_to_name": doc.name})
+		self.assertEqual(file.file_name, "my-shot-1.png")
+		self.assertTrue(file.file_url.startswith("/private/files/"))
+		self.assertIn(f'<img src="{file.unique_url}"', doc.rows[0].notes)
+		self.assertNotIn("data:", doc.rows[0].notes)
+
+
 class TestCopyAttachmentsFromAmendedFrom(IntegrationTestCase):
 	"""Test that attached_to_field and folder are copied when amending a document."""
 
@@ -2317,33 +2356,6 @@ class TestFileUtils(IntegrationTestCase):
 		).insert()
 		filename = frappe.db.exists("File", {"attached_to_name": todo.name})
 		self.assertIn(f'<img src="{frappe.get_doc("File", filename).file_url}', todo.description)
-
-	def test_extract_images_from_child_table_text_editor(self):
-		"""A new record's row image, as the kit's Text Editor sends it before the first save."""
-		from frappe.core.doctype.doctype.test_doctype import new_doctype
-
-		child = new_doctype(
-			istable=1, fields=[{"fieldname": "notes", "fieldtype": "Text Editor", "label": "Notes"}]
-		).insert()
-		parent = new_doctype(
-			fields=[{"fieldname": "rows", "fieldtype": "Table", "options": child.name, "label": "Rows"}]
-		).insert()
-		for doctype in (parent.name, child.name):
-			self.addCleanup(frappe.delete_doc, "DocType", doctype, force=True)
-
-		doc = frappe.get_doc(
-			doctype=parent.name,
-			rows=[
-				{
-					"notes": '<p><img src="data:image/png;filename=my-shot-1.png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="></p>'
-				}
-			],
-		).insert()
-
-		file = frappe.get_doc("File", {"attached_to_doctype": parent.name, "attached_to_name": doc.name})
-		self.assertRegex(file.file_url, r"^/private/files/my-shot-1.*\.png$")
-		self.assertIn(f'<img src="{file.unique_url}"', doc.rows[0].notes)
-		self.assertNotIn("data:", doc.rows[0].notes)
 
 	def test_extract_images_from_comment(self):
 		"""
