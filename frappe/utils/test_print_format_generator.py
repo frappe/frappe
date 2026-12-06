@@ -274,6 +274,78 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 			chrome_options(page_number="Top Left", margin_top=0)["options"],
 		)
 
+	def test_render_pdf_prints_one_copy_per_label(self):
+		import io
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		print_format = self._make_print_format(
+			pdf_generator="PlutoPrint",
+			format_data=frappe.as_json(
+				{
+					"sections": [
+						{"columns": [{"fields": [{"fieldtype": "HTML", "html": "Copy: {{ copy_label }}"}]}]}
+					]
+				}
+			),
+			copies=[{"label": "Original"}, {"label": "Duplicate"}],
+		)
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		pdf = PrintFormatGenerator(print_format, todo).render_pdf()
+
+		original, duplicate = (page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
+		self.assertIn("Copy: Original", original)
+		self.assertIn("Copy: Duplicate", duplicate)
+
+	def test_html_block_matches_a_copy_label_with_an_apostrophe(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		html = """{% if copy_label == "Customer's Copy" %}Pay within 30 days{% endif %}"""
+		print_format = self._make_print_format(
+			format_data=frappe.as_json(
+				{"sections": [{"columns": [{"fields": [{"fieldtype": "HTML", "html": html}]}]}]}
+			),
+			copies=[{"label": "Customer's Copy"}],
+		)
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		self.assertIn("Pay within 30 days", PrintFormatGenerator(print_format, todo).get_html_preview())
+
+	def test_copies_are_encrypted_together(self):
+		import io
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		print_format = self._make_print_format(
+			pdf_generator="PlutoPrint", copies=[{"label": "Original"}, {"label": "Duplicate"}]
+		)
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		pdf = PrintFormatGenerator(print_format, todo).render_pdf(password="s3cret")
+
+		self.assertTrue(PdfReader(io.BytesIO(pdf)).is_encrypted)
+
+	def test_pdf_standard_refuses_several_copies(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		with self.assertRaisesRegex(frappe.ValidationError, "several copies"):
+			self._make_print_format(
+				pdf_generator="Typst",
+				pdf_standard="PDF/A-2b",
+				copies=[{"label": "Original"}, {"label": "Duplicate"}],
+			)
+
 	def test_render_pdf_passes_password_to_chrome(self):
 		"""Encrypted PDFs (attach_print(password=...)) must stay encrypted on the
 		generator path — the chrome pipeline encrypts from options['password']."""

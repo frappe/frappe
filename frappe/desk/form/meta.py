@@ -223,8 +223,17 @@ class FormMeta(Meta):
 			filters={"parenttype": "Print Format", "parent": ("in", [pf.name for pf in print_formats])},
 			fields=["parent", "role"],
 		)
+		copies = []
+		# a site that is not migrated yet has no Print Format Copy table
+		if frappe.db.table_exists("Print Format Copy"):
+			copies = frappe.get_all(
+				"Print Format Copy",
+				filters={"parenttype": "Print Format", "parent": ("in", [pf.name for pf in print_formats])},
+				pluck="parent",
+			)
 		for pf in print_formats:
 			pf["__roles"] = [row.role for row in roles if row.parent == pf.name]
+			pf["__copies"] = copies.count(pf.name)
 
 		self.set("__print_formats", print_formats)
 

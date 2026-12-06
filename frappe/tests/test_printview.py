@@ -321,6 +321,55 @@ class PrintViewTest(IntegrationTestCase):
 		self.assertEqual(note.print_heading, note.title)
 		self.assertTrue(note.flags.in_print)
 
+	def test_jinja_copies_do_not_share_before_print_changes(self):
+		import io
+
+		from pypdf import PdfReader
+
+		from frappe.desk.doctype.note.note import Note
+
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1, content="x").insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="{{ doc.content }}",
+			copies=[{"label": "Original"}, {"label": "Duplicate"}],
+		).insert()
+
+		def before_print(doc, print_settings=None):
+			doc.content += "x"
+
+		with (
+			self.set_user("test@example.com"),
+			patch.object(Note, "before_print", before_print, create=True),
+		):
+			pdf = frappe.get_print("Note", note.name, print_format.name, doc=note, as_pdf=True)
+
+		contents = [page.extract_text().strip() for page in PdfReader(io.BytesIO(pdf)).pages]
+		self.assertEqual(contents, ["xx", "xx"])
+
+	def test_copy_label_matches_a_label_with_an_apostrophe(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="""{% if copy_label == "Customer's Copy" %}Pay within 30 days{% endif %}""",
+			copies=[{"label": "Customer's Copy"}],
+		).insert()
+
+		with self.set_user("test@example.com"):
+			html = frappe.get_print("Note", note.name, print_format.name)
+
+		self.assertIn("Pay within 30 days", html)
+
+	def test_copy_label_is_empty_where_no_copy_is_printed(self):
+		with self.set_user("test@example.com"):
+			self.assertEqual(frappe.render_template("{{ copy_label }}", {}), "")
+
 	def test_unresolvable_format_falls_back_to_the_doctype_default(self):
 		"""Callers interpolate a missing name into the url ("format=None"), and formats
 		get renamed — either way the doctype's default wins over the built-in one."""
