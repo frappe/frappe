@@ -317,8 +317,13 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	make_record_option(doctype, row, i) {
 		const name = String(row.value);
 		const has_title = row.label != null && String(row.label) !== name;
-		const title = has_title ? row.label : row.description;
-		const details = [__(doctype), title ? name : null, has_title ? row.description : null];
+		const text = (value) => (value == null ? "" : frappe.utils.html2text(String(value)));
+		const title = text(has_title ? row.label : row.description);
+		const details = [
+			__(doctype),
+			title ? name : null,
+			has_title ? text(row.description) : null,
+		];
 		return {
 			label: frappe.utils.escape_html(title || name),
 			description: frappe.utils.escape_html(details.filter(Boolean).join(" · ")),
