@@ -54,6 +54,8 @@ export interface BaseActivity<TType extends string, TData> {
   icon?: string | Component;
   /** set by addPendingActivity: not confirmed by the server yet, rendered muted */
   pending?: boolean;
+  /** the record this row comes from when another record's feed lends it, e.g. a converted lead's row on its deal; paging skips it */
+  from_record?: { doctype: string; name: string };
   data: TData;
 }
 
