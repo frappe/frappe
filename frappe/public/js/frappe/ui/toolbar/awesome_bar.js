@@ -32,6 +32,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			},
 			on_hide: () => {
 				this._hook_search_seq = (this._hook_search_seq || 0) + 1;
+				this.scope = null;
 			},
 		});
 
@@ -80,15 +81,53 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.close();
 				return;
 			}
-			this.modal.show();
-			this.setup_event_listeners(search_modal);
+			this.open();
 		});
 	}
 
-	open() {
+	open(txt) {
 		if (!this.modal) return;
 		this.modal.show();
 		this.setup_event_listeners(this.search_modal);
+		this.set_scope(this.get_page_scope());
+		if (txt) {
+			this.search_modal.find("#navbar-search").val(txt).trigger("input");
+		}
+	}
+
+	get_page_scope() {
+		const route = frappe.get_route();
+		if (!["List", "Form", "Tree"].includes(route[0])) return null;
+		return this.get_searchable_doctype(route[1]);
+	}
+
+	get_searchable_doctype(doctype) {
+		if (!doctype || frappe.boot.single_types.includes(doctype)) return null;
+		return frappe.boot.user.can_search.includes(doctype) ? doctype : null;
+	}
+
+	set_scope(doctype) {
+		this.scope = doctype || null;
+		const $input = this.search_modal.find("#navbar-search");
+		$input.siblings(".awesomebar-scope").remove();
+		$input.attr(
+			"placeholder",
+			this.scope
+				? __("Search {0} or type > for actions", [__(this.scope)])
+				: __("Search or type a command")
+		);
+		if (!this.scope) return;
+
+		const $scope = frappe.ui
+			.badge({ label: __(this.scope), icon_right: "x", css_class: "awesomebar-scope" })
+			.insertBefore($input);
+		$scope
+			.find(".es-badge__affix")
+			.attr({ role: "button", "aria-label": __("Search everywhere") })
+			.on("click", () => {
+				this.set_scope(null);
+				$input.trigger("focus").trigger("input");
+			});
 	}
 
 	close() {
@@ -181,10 +220,19 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			frappe.utils.debounce(function (e) {
 				var txt = e.target.value.trim().replace(/\s\s+/g, " ");
 				me._hook_search_seq = (me._hook_search_seq || 0) + 1;
+				me.txt = txt;
 
-				let options = me.get_options(txt);
-				if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
-					me.fetch_hook_results(txt, me._hook_search_seq);
+				let options;
+				if (txt.startsWith(">")) {
+					options = me.options = me.get_page_actions(txt.slice(1).trim());
+				} else {
+					options = me.apply_picks(me.get_options(txt), txt);
+					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
+						me.fetch_hook_results(txt, me._hook_search_seq);
+					}
+					if (txt && me.scope) {
+						me.fetch_records(txt, me._hook_search_seq);
+					}
 				}
 
 				// hide footer and remove spacing when there are no results
@@ -217,7 +265,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 		$input.on("awesomplete-select", function (e) {
 			var o = e.originalEvent;
-			me.open_option(awesomplete.get_item(o.text.value), o.originalEvent);
+			const item = awesomplete.get_item(o.text.value);
+			me.remember_pick(me.txt, item);
+			me.open_option(item, o.originalEvent);
 			$input.val("");
 			$input.trigger("blur");
 			me.modal.hide();
@@ -230,8 +280,169 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		$input.on("keydown", (e) => {
 			if (e.key == "Escape") {
 				$input.trigger("blur");
+			} else if (e.key === "Backspace" && !$input.val() && this.scope) {
+				e.preventDefault();
+				this.set_scope(null);
+				$input.trigger("input");
+			} else if (e.key === "Tab" && !e.shiftKey && awesomplete.selected) {
+				const item = $(awesomplete.ul.children[awesomplete.index]).data(
+					"item.autocomplete"
+				);
+				const doctype =
+					item?.route &&
+					["List", "Tree"].includes(item.route[0]) &&
+					this.get_searchable_doctype(item.route[1]);
+				if (doctype) {
+					e.preventDefault();
+					this.set_scope(doctype);
+					$input.val("").trigger("input");
+				}
 			}
 		});
+	}
+
+	fetch_records(txt, seq) {
+		const doctype = this.scope;
+		this.add_late_results(
+			frappe
+				.xcall("frappe.desk.search.search_link", { doctype, txt, page_length: 5 })
+				.then((rows) =>
+					(rows || []).map((row, i) => this.make_record_option(doctype, row, i))
+				),
+			seq,
+			true
+		);
+	}
+
+	make_record_option(doctype, row, i) {
+		const name = String(row.value);
+		const has_title = row.label != null && String(row.label) !== name;
+		const title = has_title ? row.label : row.description;
+		const details = [__(doctype), title ? name : null, has_title ? row.description : null];
+		return {
+			label: frappe.utils.escape_html(title || name),
+			description: frappe.utils.escape_html(details.filter(Boolean).join(" · ")),
+			value: __("{0} {1}", [__(doctype), name]),
+			route: ["Form", doctype, name],
+			index: 10000 - i,
+		};
+	}
+
+	get_page_actions(txt) {
+		const page = frappe.get_current_page();
+		if (!page?.page_actions?.is(":visible")) return [];
+
+		const actions = [];
+		const add = (label, onclick, shortcut) => {
+			if (label) actions.push({ label, onclick, shortcut });
+		};
+		const add_options = (options, prefix) => {
+			for (const option of options) {
+				if (option.options) {
+					add_options(option.options, prefix);
+				} else if (option.submenu) {
+					add_options(option.submenu, option.label);
+				} else if (!option.disabled) {
+					const label = prefix ? `${prefix} > ${option.label}` : option.label;
+					add(label, option.onclick, option.shortcut);
+				}
+			}
+		};
+		const button_label = ($btn) => $btn.get(0).innerText.trim();
+
+		if (page.btn_primary.is(":visible")) {
+			add(
+				button_label(page.btn_primary),
+				() => page.btn_primary.trigger("click"),
+				window.cur_frm?.page === page ? "ctrl+s" : null
+			);
+		}
+		if (page.btn_secondary.is(":visible")) {
+			add(button_label(page.btn_secondary), () => page.btn_secondary.trigger("click"));
+		}
+		page.inner_toolbar.children("button:visible").each((_, btn) => {
+			add(button_label($(btn)), () => $(btn).trigger("click"));
+		});
+		page.inner_toolbar.children(".inner-group-button:visible").each((_, group) => {
+			add_options(
+				page.build_inner_group_options($(group).children(".dropdown-menu")),
+				decodeURIComponent($(group).attr("data-label"))
+			);
+		});
+		for (const [$group, $store] of [
+			[page.actions_btn_group, page.actions],
+			[page.menu_btn_group, page.menu],
+		]) {
+			if (!$group.hasClass("hide")) add_options(page.build_dropdown_options($store));
+		}
+
+		const seen = new Set();
+		const options = [];
+		actions.forEach((action, i) => {
+			const label = frappe.utils.escape_html(action.label);
+			const match = txt ? frappe.search.utils.fuzzy_search(txt, action.label, true) : null;
+			if ((match && !match.score) || seen.has(action.label)) return;
+			seen.add(action.label);
+			const shortcut = action.shortcut
+				? `<kbd class="awesomebar-shortcut">${frappe.ui.keys.get_shortcut_label(
+						action.shortcut
+				  )}</kbd>`
+				: "";
+			options.push({
+				label: shortcut + (match && label === action.label ? match.marked_string : label),
+				value: `> ${action.label}`,
+				index: match ? match.score : actions.length - i,
+				onclick: () => setTimeout(() => action.onclick()),
+			});
+		});
+		return options;
+	}
+
+	get_picks_key() {
+		return `awesomebar_picks:${frappe.session.user}`;
+	}
+
+	get_picks() {
+		try {
+			return JSON.parse(localStorage.getItem(this.get_picks_key())) || {};
+		} catch (e) {
+			return {};
+		}
+	}
+
+	remember_pick(txt, item) {
+		const key = get_pick_key(item);
+		if (!txt || txt.startsWith(">") || !key) return;
+		let picks = this.get_picks();
+		picks[txt.toLowerCase()] = { key, at: Date.now() };
+		picks = Object.fromEntries(
+			Object.entries(picks)
+				.sort((a, b) => b[1].at - a[1].at)
+				.slice(0, 200)
+		);
+		try {
+			localStorage.setItem(this.get_picks_key(), JSON.stringify(picks));
+		} catch (e) {
+			return;
+		}
+	}
+
+	apply_picks(options, txt) {
+		if (!txt) return options;
+		const query = txt.toLowerCase();
+		const picks = this.get_picks();
+		const exact = picks[query]?.key;
+		const related =
+			query.length > 1 &&
+			Object.entries(picks)
+				.filter(([q]) => q !== query && q.startsWith(query))
+				.sort((a, b) => b[1].at - a[1].at)[0]?.[1].key;
+		options.forEach((option) => {
+			const key = get_pick_key(option);
+			if (key && key === exact) option.index = (option.index || 0) + 100000;
+			else if (key && key === related) option.index = (option.index || 0) + 50000;
+		});
+		return options;
 	}
 
 	// What the modal lists for `txt`, which has its spaces already squeezed, before any
@@ -380,8 +591,17 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	fetch_hook_results(txt, seq) {
-		this.get_hook_results(txt).then((results) => {
+		this.add_late_results(this.get_hook_results(txt), seq);
+	}
+
+	add_late_results(promise, seq, replace_same_route = false) {
+		promise.then((results) => {
 			if (seq !== this._hook_search_seq || !results.length) return;
+			this.apply_picks(results, this.txt);
+			if (replace_same_route) {
+				const keys = new Set(results.map(get_pick_key));
+				this.options = this.options.filter((option) => !keys.has(get_pick_key(option)));
+			}
 			this.options = this.merge_hook_results(this.options, results);
 			$(this.awesomplete.ul).toggleClass("p-0 m-0", cint(this.options?.length) == 0);
 			this.search_modal
@@ -447,7 +667,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (route[0] === "List" && txt.indexOf(" in") === -1) {
 			// search in title field
 			const doctype = frappe.container.page?.list_view?.doctype;
-			if (!doctype) return;
+			if (!doctype || (this.scope && this.scope !== doctype)) return;
 			var meta = frappe.get_meta(doctype);
 			var search_field = meta.title_field || "name";
 			var options = {};
@@ -537,6 +757,12 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 	}
 };
+
+function get_pick_key(option) {
+	if (!option) return null;
+	if (option.route) return Array.isArray(option.route) ? option.route.join("/") : option.route;
+	return option.value || null;
+}
 
 function first_route(route) {
 	return Array.isArray(route) ? route[0] : route;

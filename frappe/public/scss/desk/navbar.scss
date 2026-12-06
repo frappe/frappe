@@ -117,6 +117,20 @@
 			flex: 1;
 			min-width: 0;
 		}
+
+		.awesomebar-scope {
+			flex-shrink: 0;
+			max-width: 40%;
+			margin-left: var(--margin-xs);
+		}
+	}
+
+	.awesomebar-shortcut {
+		float: right;
+		margin-left: var(--margin-sm);
+		color: var(--ink-gray-6);
+		background: var(--surface-gray-2);
+		font-size: var(--text-xs);
 	}
 
 	.awesomebar-search-icon {
