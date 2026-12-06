@@ -133,6 +133,7 @@
 
 	.awesomebar-group-heading {
 		position: absolute;
+		pointer-events: none;
 		top: -22px;
 		left: 0;
 		padding-left: inherit;
