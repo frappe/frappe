@@ -8,7 +8,7 @@ import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
 import { compilePageScript } from "@/runtime/browserRuntime/appRuntime"
 import * as globalUtils from "@/runtime/utils/globalUtils"
-import { useSocket } from "@/runtime/socket"
+import type { Socket } from "socket.io-client"
 import { getInitialVariableValue, setValueInObject } from "@/runtime/utils/helpers"
 import { isDynamicValue, normalizeDynamicValue } from "@/runtime/utils/code"
 import { DYNAMIC_EXPRESSION_CONTENT_REGEX } from "@/runtime/utils/constants"
@@ -31,6 +31,10 @@ import type { Router, RouteLocationNormalized } from "vue-router"
 export function createPageScope(
 	routeObject: Ref<ComputedRef | RouteLocationNormalized | undefined>,
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
+	registeredComponents: Record<string, any> = {},
+	socket: Socket | null = null,
+	// an island's boot data; a full page and the editor fall back to the global `boot`
+	boot?: Record<string, unknown>,
 ) {
 	const resources = ref<Record<string, Resource>>({})
 	const variables = ref<Record<string, any>>({})
@@ -463,8 +467,9 @@ export function createPageScope(
 
 	// SCRIPT CONTEXTS
 	const contextValues = {
-		get socket() {
-			return useSocket()
+		socket,
+		get boot() {
+			return boot ?? window.boot
 		},
 		get route() {
 			return unref(routeObject.value)
@@ -496,7 +501,8 @@ export function createPageScope(
 			...currentResourceProxies(),
 			...pageScriptBindings.value,
 			...globalUtils,
-			socket: useSocket(),
+			socket,
+			boot: boot ?? window.boot,
 			route: currentRoute,
 			router: routerObject.value,
 		}
@@ -640,7 +646,6 @@ export function createPageScope(
 		 * Convert a function string to an actual function
 		 * Used for component props that have function values
 		 */
-		const registeredComponents = window.__APP_COMPONENTS__ || {}
 
 		try {
 			const fn = new Function(
