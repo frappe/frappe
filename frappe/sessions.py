@@ -88,11 +88,9 @@ def get_sessions_to_clear(user=None, keep_current=False, force=False):
 		# sessions are stored under the hash of the sid
 		session_id = session_id.where(session.sid != hash_sid(frappe.session.sid))
 
-	query = (
-		session_id.select(session.sid).offset(offset).limit(100).orderby(session.lastupdate, order=Order.desc)
-	)
+	query = session_id.select(session.sid).orderby(session.lastupdate, order=Order.desc)
 
-	return query.run(pluck=True)
+	return query.run(pluck=True)[offset:]
 
 
 def delete_session(sid=None, user=None, reason="Session Expired", *, sid_hash=None):
@@ -275,6 +273,8 @@ class Session:
 
 		if resume:
 			self.resume()
+			if self.user != "Guest":
+				self.validate_user()
 
 		else:
 			if self.user:
