@@ -11,13 +11,8 @@ dynamic = ["version"]
 dependencies = [
     # core dependencies
     "Babel~=2.18.0",
-<<<<<<< HEAD
     "Click~=8.4.1",
-    "filelock~=4.2.4",
-=======
-    "Click~=8.5.0",
     "filelock~=4.3.3",
->>>>>>> 75c6bf1 (fix(deps): bump filelock to 4.3.3)
     "filetype~=1.2.0",
     "GitPython~=3.2.1",
     "Jinja2~=3.1.6",
