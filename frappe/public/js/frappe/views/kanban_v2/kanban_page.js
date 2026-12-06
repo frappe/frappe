@@ -736,6 +736,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				'<div class="standard-filter-section kanban-v2-quick-filters flex"></div>'
 			).insertBefore(this.$filter_section);
 		}
+		if (frappe.defaults.use_filter_panel()) {
+			await this.setup_filter_chips();
+			return;
+		}
 		// the boxes' filters outlive them (board or swimlane change), each replacing the filter its
 		// box would hold: the new boxes take back the ones they can hold, the rest stay in the panel
 		const quick = this.get_quick_filters();
@@ -778,6 +782,45 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		});
 
 		await this.seed_quick_filters();
+	}
+
+	async setup_filter_chips() {
+		// a new filter group, or a board split by another field, needs its own chips
+		const same_board = this.chips?.area.list_view.hidden_chip_fields[0] === this.field_name;
+		if (this.chips?.area.filter_list === this.filter_group && same_board) return;
+		this.chips?.destroy();
+		this.chips = null;
+		this.$quick_filters.empty();
+		// two quick board switches: only the later one's chips stay
+		const turn = (this._chips_turn = {});
+		await frappe.views.load_filter_chips();
+		if (this._chips_turn !== turn) return;
+		const doctype = this.doctype;
+		const area = (this.chips_area = {
+			list_view: {
+				doctype,
+				meta: frappe.get_meta(doctype),
+				settings: frappe.listview_settings[doctype] || {},
+				view_name: "Kanban",
+				is_board: true,
+				// the board's columns already split the cards by this field
+				hidden_chip_fields: [this.field_name],
+				filters: this.filters,
+				page: this.page,
+				// the board fills the room the toolbar leaves, as chips wrap to more rows or fewer
+				$result: this.$container,
+				set_result_height: () => this.sync_board_height(),
+				save_view_user_settings: (values) =>
+					frappe.model.user_settings.save(doctype, "Kanban", values),
+			},
+			filter_list: this.filter_group,
+			filter_button: this.filter_group.filter_button,
+			filter_x_button: this.filter_group.filter_x_button,
+			debounced_refresh_list_view: () => this.on_filter_change(),
+		});
+		const chips = (this.chips = new frappe.views.ListFilterChips(area));
+		await chips.make();
+		if (this._chips_turn !== turn) chips.destroy();
 	}
 
 	/** Mirrors the list view's standard filters. */
@@ -885,7 +928,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		this._seeding_quick = true;
 		try {
 			await Promise.all(
-				this._quick_filter_fields.map((fn) => this.page.fields_dict[fn].set_value(""))
+				(this._quick_filter_fields || []).map((fn) =>
+					this.page.fields_dict[fn].set_value("")
+				)
 			);
 		} finally {
 			this._seeding_quick = false;
@@ -994,6 +1039,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	}
 
 	setup_filter_button($parent) {
+		const page = this;
 		// the list view's own filter button
 		const { $selector, filter_button, filter_x_button } = frappe.ui.FilterGroup.make_buttons();
 
@@ -1011,9 +1057,20 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			default_filters: [],
 			// the quick filter boxes show as rows in the panel, as on the list view
 			toolbar: {
-				get_standard_field: (fieldname) => this.page.fields_dict[fieldname],
+				get_standard_field: (fieldname) => {
+					const field = this.page.fields_dict[fieldname];
+					return field?.is_filter_chip ? undefined : field;
+				},
 				get_standard_filters: () => this.get_quick_filters(),
 				clear: () => this.clear_filters(),
+				get filter_chips() {
+					return page.chips_area?.filter_chips;
+				},
+				toggle_filter_panel: () => this.chips?.toggle_panel(),
+				// with chips, a range counts as one filter on the Filter button
+				filter_count: () =>
+					this.chips &&
+					new Set(this.filter_group.get_filters().map((f) => `${f[0]}.${f[1]}`)).size,
 			},
 			on_change: () => this.on_filter_change(),
 		});
@@ -1041,6 +1098,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 
 	sync_filter_ui() {
 		this.filter_group.update_filter_button();
+		this.chips?.sync();
 	}
 
 	apply_filters() {

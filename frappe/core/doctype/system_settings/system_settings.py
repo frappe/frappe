@@ -79,6 +79,7 @@ class SystemSettings(Document):
 		hide_footer_in_auto_email_reports: DF.Check
 		language: DF.Link
 		link_field_results_limit: DF.Int
+		list_filters: DF.Literal["Advanced Filters", "Filter Panel"]
 		log_api_requests: DF.Check
 		login_with_email_link: DF.Check
 		login_with_email_link_expiry: DF.Int

@@ -101,6 +101,7 @@
   "hide_empty_read_only_fields",
   "disable_product_suggestion",
   "use_classic_charts",
+  "list_filters",
   "backups_tab",
   "sec_backup_limit",
   "backup_limit",
@@ -921,12 +922,20 @@
   {
    "fieldname": "frappectl_help",
    "fieldtype": "HTML"
+  },
+  {
+   "default": "Advanced Filters",
+   "description": "Advanced Filters keeps the filter boxes above the list and the filter rows. Filter Panel shows common filters as chips above the list, and the Filter button opens a panel of every field. Each user can change this in My Settings.",
+   "fieldname": "list_filters",
+   "fieldtype": "Select",
+   "label": "List Filters",
+   "options": "Advanced Filters\nFilter Panel"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-11-13 13:00:00.000000",
+ "modified": "2026-12-04 15:19:30.353900",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
