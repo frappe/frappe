@@ -389,7 +389,8 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		)
 		# on its own: sent together, the settings would join the transaction and its rollback
 		if not self.autocommit:
-			conn.execute("START TRANSACTION")
+			level = f" ISOLATION LEVEL {self.isolation_level}" if self.isolation_level else ""
+			conn.execute(f"START TRANSACTION{level}")
 
 		return conn
 
@@ -419,6 +420,13 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		finally:
 			if self._conn.info.transaction_status != TransactionStatus.INERROR:
 				self.set_execution_timeout(previous_timeout)
+
+	def begin(self, *, read_only=False):
+		if not self.isolation_level:
+			return super().begin(read_only=read_only)
+		read_only = read_only or frappe.flags.read_only or self.in_read_only_transaction
+		mode = ", READ ONLY" if read_only else ""
+		self.sql(f"START TRANSACTION ISOLATION LEVEL {self.isolation_level}{mode}")
 
 	def set_session_time_zone(self, timezone: str):
 		self.sql("set time zone %s", timezone)

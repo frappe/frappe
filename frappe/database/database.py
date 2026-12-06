@@ -21,6 +21,7 @@ import frappe
 import frappe.defaults
 from frappe import _, _dict
 from frappe.database.utils import (
+	TRANSACTION_ISOLATION_LEVELS,
 	DefaultOrderBy,
 	EmptyQueryValues,
 	FallBackDateTimeStr,
@@ -145,6 +146,7 @@ class Database:
 
 		# inside `read_only()`: every transaction begins read-only
 		self.in_read_only_transaction = False
+		self.isolation_level = None
 
 		# self.db_type: str
 		# self.last_query (lazy) attribute of last sql query executed
@@ -1280,6 +1282,14 @@ class Database:
 		# on MariaDB, DDL or a raw COMMIT ends a read-only transaction; a read-only session refuses it
 		if self.db_type == "mariadb":
 			self.sql(f"SET SESSION TRANSACTION {'READ ONLY' if read_only else 'READ WRITE'}")
+
+	def set_isolation_level(self, isolation_level: str | None) -> None:
+		"""Start every transaction after the open one at `isolation_level`, or at the session's level
+		when None. Only Postgres applies it: MariaDB and SQLite transactions already read one
+		snapshot."""
+		if isolation_level and isolation_level not in TRANSACTION_ISOLATION_LEVELS:
+			raise ValueError(f"Unknown transaction isolation level: {isolation_level}")
+		self.isolation_level = isolation_level
 
 	def commit(self, *, chain=False):
 		"""Commit current transaction. Calls SQL `COMMIT`."""
