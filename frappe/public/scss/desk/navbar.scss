@@ -119,6 +119,44 @@
 		}
 	}
 
+	.awesomplete li.awesomebar-group-start {
+		position: relative;
+		margin-top: 28px;
+		overflow: visible;
+
+		> a {
+			display: block;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+
+	.awesomebar-group-heading {
+		position: absolute;
+		pointer-events: none;
+		top: -22px;
+		left: 0;
+		padding-left: inherit;
+		font-size: var(--text-xs);
+		font-weight: var(--font-weight-medium);
+		color: var(--ink-gray-5);
+	}
+
+	.awesomebar-record-meta {
+		float: right;
+		margin: 0 var(--margin-sm) 0 var(--margin-md);
+		color: var(--ink-gray-5);
+		font-size: var(--text-xs);
+	}
+
+	.awesomebar-shortcut {
+		float: right;
+		margin-left: var(--margin-sm);
+		color: var(--ink-gray-6);
+		background: var(--surface-gray-2);
+		font-size: var(--text-xs);
+	}
+
 	.awesomebar-search-icon {
 		display: flex;
 		align-items: center;
