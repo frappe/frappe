@@ -44,6 +44,7 @@
   "recipients",
   "message_sb",
   "email_template",
+  "use_styled_template",
   "subject",
   "message_type",
   "message",
@@ -378,13 +379,21 @@
    "fieldtype": "Select",
    "label": "From Attach Field",
    "mandatory_depends_on": "eval:doc.attach_files === \"From Field\""
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: doc.channel == 'Email'",
+   "description": "Send this email inside the styled wrapper used for auth emails like password reset and login.",
+   "fieldname": "use_styled_template",
+   "fieldtype": "Check",
+   "label": "Use Styled Template"
   }
  ],
  "grid_page_length": 50,
  "icon": "bell-dot",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-07 00:00:00.000000",
+ "modified": "2026-12-04 18:00:55.407595",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Notification",
