@@ -14,7 +14,13 @@ from frappe.desk.doctype.todo.todo import ToDo
 from frappe.installer import update_site_config
 from frappe.permissions import add_permission, update_permission_property
 from frappe.tests.test_api import FrappeAPITestCase, make_request, suppress_stdout
-from frappe.tests.utils import toggle_test_mode, wait_for_job, whitelist_for_tests
+from frappe.tests.utils import (
+	delete_committed_docs,
+	drop_test_doctypes,
+	toggle_test_mode,
+	wait_for_job,
+	whitelist_for_tests,
+)
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_test_client, get_user_by_email, set_request
 
@@ -36,18 +42,15 @@ class TestResourceAPIV2(FrappeAPITestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		cls.GENERATED_DOCUMENTS = []
 		for _ in range(20):
 			doc = frappe.get_doc({"doctype": "ToDo", "description": frappe.mock("paragraph")}).insert()
-			cls.GENERATED_DOCUMENTS = []
 			cls.GENERATED_DOCUMENTS.append(doc.name)
 		frappe.db.commit()
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.commit()
-		for name in cls.GENERATED_DOCUMENTS:
-			frappe.delete_doc_if_exists(cls.DOCTYPE, name)
-		frappe.db.commit()
+		delete_committed_docs(cls.DOCTYPE, *cls.GENERATED_DOCUMENTS)
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_unauthorized_call_v2(self):
@@ -96,8 +99,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 	def test_get_list_filters_match_empty_values_v2(self):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "no reference"}).insert()
 		frappe.db.commit()
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "ToDo", todo.name)
+		self.addCleanup(delete_committed_docs, "ToDo", todo.name)
 		self.assertIsNone(frappe.db.get_value("ToDo", todo.name, "reference_type"))
 
 		for value in ("", ["!=", "User"], ["not in", ["User"]]):
@@ -129,8 +131,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 			frappe.log_error(title=method, message="test")
 		frappe.db.commit()
 		names = frappe.get_all("Error Log", filters={"method": method}, pluck="name")
-		for name in names:
-			self.addCleanup(frappe.delete_doc, "Error Log", name)
+		self.addCleanup(delete_committed_docs, "Error Log", *names)
 
 		response = self.get(
 			self.resource("Error Log"),
@@ -210,7 +211,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 200)
 		docname = response.json["data"]["name"]
 		self.assertIsInstance(docname, str)
-		self.GENERATED_DOCUMENTS.append(docname)
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, docname)
 
 	def test_copy_document_v2(self):
 		doc = frappe.get_doc(self.DOCTYPE, self.GENERATED_DOCUMENTS[0])
@@ -239,6 +240,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_delete_document_v2(self):
 		doc_to_delete = choice(self.GENERATED_DOCUMENTS)
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, doc_to_delete)
 		response = self.delete(self.resource(self.DOCTYPE, doc_to_delete), data={"sid": self.sid})
 		self.assertEqual(response.status_code, 202)
 		self.assertDictEqual(response.json, {"data": "ok"})
@@ -318,11 +320,9 @@ class TestApiV2UpdatePermissions(FrappeAPITestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			for name in self.names:
-				frappe.delete_doc_if_exists("ToDo", name)
+			delete_committed_docs("ToDo", *self.names)
 			if self.created_user:
-				frappe.delete_doc("User", self.user)
-			frappe.db.commit()  # nosemgrep
+				delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 
@@ -850,14 +850,13 @@ class TestApiV2CreateFieldLevelRead(FrappeAPITestCase):
 		try:
 			frappe.set_user("Administrator")
 			frappe.db.rollback()
-			for webhook in self.webhooks:
-				for log in frappe.get_all("Webhook Request Log", {"webhook": webhook.name}, pluck="name"):
-					frappe.delete_doc("Webhook Request Log", log, force=True)
-				frappe.delete_doc("Webhook", webhook.name, force=True)
+			webhooks = [webhook.name for webhook in self.webhooks]
+			logs = frappe.get_all("Webhook Request Log", {"webhook": ("in", webhooks)}, pluck="name")
+			delete_committed_docs("Webhook Request Log", *logs)
+			delete_committed_docs("Webhook", *webhooks)
 			frappe.client_cache.delete_value("webhooks")
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			drop_test_doctypes(self.doctype)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 
@@ -958,10 +957,8 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			for name in self.todos:
-				frappe.delete_doc_if_exists("ToDo", name)
-			frappe.delete_doc_if_exists("Note", self.note)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *self.todos)
+			delete_committed_docs("Note", self.note)
 		finally:
 			super().tearDown()
 
@@ -1254,6 +1251,7 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		response = self.post(
 			self.resource("User", "Administrator", "method", "add_comment"), {"text": comment_txt}
 		).json
+		self.addCleanup(delete_committed_docs, "Comment", response["data"]["name"])
 		self.assertEqual(response["data"]["content"], comment_txt)
 
 
@@ -1271,15 +1269,14 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 		"""Delete `docs`, waiting for `job_id` first: the job touches these same rows."""
 		if job_id:
 			wait_for_job(job_id)
-		for doc in docs:
-			frappe.delete_doc_if_exists(self.DOCTYPE, doc.name)
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs(self.DOCTYPE, *(doc.name for doc in docs))
 
 	def test_bulk_delete_docs_single_doctype_v2(self):
 		# Create docs to delete
 		doc1 = frappe.get_doc({"doctype": self.DOCTYPE, "description": "To delete 1"}).insert()
 		doc2 = frappe.get_doc({"doctype": self.DOCTYPE, "description": "To delete 2"}).insert()
 		frappe.db.commit()  # nosemgrep
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, doc1.name, doc2.name)
 
 		# Bulk delete
 		response = self.post(
@@ -1303,6 +1300,7 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 		# Create one valid doc
 		doc = frappe.get_doc({"doctype": self.DOCTYPE, "description": "To delete"}).insert()
 		frappe.db.commit()  # nosemgrep
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, doc.name)
 
 		# Try to delete valid and non-existent doc
 		non_existent = "non-existent-todo"
@@ -1325,6 +1323,8 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Test"}).insert()
 		note = frappe.get_doc({"doctype": "Note", "title": "Test Note", "content": "Test"}).insert()
 		frappe.db.commit()  # nosemgrep
+		self.addCleanup(delete_committed_docs, "ToDo", todo.name)
+		self.addCleanup(delete_committed_docs, "Note", note.name)
 
 		# Bulk delete across doctypes
 		response = self.post(
@@ -1402,9 +1402,7 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 			self.assertEqual(updated_doc2.description, "Updated description 2")
 			self.assertEqual(updated_doc2.priority, "Low")
 		finally:
-			frappe.delete_doc_if_exists(self.DOCTYPE, doc1.name)
-			frappe.delete_doc_if_exists(self.DOCTYPE, doc2.name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs(self.DOCTYPE, doc1.name, doc2.name)
 
 	def test_bulk_update_cross_doctype_v2(self):
 		# Create test documents
@@ -1437,9 +1435,8 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 			self.assertEqual(updated_todo.description, "Updated ToDo")
 			self.assertEqual(updated_note.title, "Updated Note")
 		finally:
-			frappe.delete_doc_if_exists("ToDo", todo.name)
-			frappe.delete_doc_if_exists("Note", note.name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", todo.name)
+			delete_committed_docs("Note", note.name)
 
 	def test_bulk_update_partial_failure_v2(self):
 		# Create a fresh doc for this test
@@ -1474,8 +1471,7 @@ class TestBulkOperationsV2(FrappeAPITestCase):
 			updated_doc = frappe.get_doc(self.DOCTYPE, valid_doc)
 			self.assertEqual(updated_doc.description, "Updated")
 		finally:
-			frappe.delete_doc_if_exists(self.DOCTYPE, valid_doc)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs(self.DOCTYPE, valid_doc)
 
 	def test_bulk_update_invalid_format_v2(self):
 		# Test with invalid format (not a list)
@@ -1567,10 +1563,8 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		for email in (cls.DESK_USER, cls.WEBSITE_USER):
-			if user := get_user_by_email(email):
-				frappe.delete_doc("User", user, force=True)
-		frappe.db.commit()  # nosemgrep
+		users = [get_user_by_email(email) for email in (cls.DESK_USER, cls.WEBSITE_USER)]
+		delete_committed_docs("User", *[user for user in users if user])
 		super().tearDownClass()
 
 	def setUp(self) -> None:

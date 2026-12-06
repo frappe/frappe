@@ -12,23 +12,33 @@ from frappe.core.doctype.user_permission.user_permission import (
 from frappe.permissions import add_permission, has_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
 class TestUserPermission(IntegrationTestCase):
-	def setUp(self):
-		test_emails = (
-			"test_bulk_creation_update@example.com",
-			"test_user_perm1@example.com",
-			"nested_doc_user@example.com",
-		)
-		test_users = frappe.get_all("User", {"email": ("in", test_emails)}, pluck="name")
-		frappe.db.delete("User Permission", {"user": ("in", test_users)})
-		frappe.delete_doc_if_exists("DocType", "Person")
-		frappe.db.sql_ddl("DROP TABLE IF EXISTS `tabPerson`")
-		frappe.delete_doc_if_exists("DocType", "Doc A")
-		frappe.db.sql_ddl("DROP TABLE IF EXISTS `tabDoc A`")
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		setup_for_tests()
+		drop_test_doctypes("Person")
+		create_person_tree_doctype()
+		doc_field = {"label": "DocType", "fieldname": "doc", "fieldtype": "Link", "options": "DocType"}
+		cls.doctype_with_field_default = new_doctype(fields=[{**doc_field, "default": "ToDo"}]).insert().name
+		cls.doctype_without_default = new_doctype(fields=[doc_field]).insert().name
+		cls.doctype_to_delete = new_doctype().insert().name
+		frappe.db.commit()
+		cls.addClassCleanup(
+			drop_test_doctypes,
+			"Person",
+			cls.doctype_with_field_default,
+			cls.doctype_without_default,
+			cls.doctype_to_delete,
+		)
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
 
 	def test_default_user_permission_validation(self):
 		user = create_user("test_default_permission@example.com")
@@ -131,7 +141,6 @@ class TestUserPermission(IntegrationTestCase):
 		self.assertEqual(is_created, 1)
 
 		is_created = add_user_permissions(param)
-		frappe.db.commit()
 
 		removed_apply_to_all = frappe.db.exists("User Permission", get_exists_param(user))
 		is_created_applicable_first = frappe.db.exists(
@@ -181,8 +190,6 @@ class TestUserPermission(IntegrationTestCase):
 	def test_user_perm_for_nested_doctype(self):
 		"""Test if descendants' visibility is controlled for a nested DocType."""
 		user = create_user("nested_doc_user@example.com", "Blogger")
-		create_person_tree_doctype()
-
 		parent_record = frappe.get_doc({"doctype": "Person", "person_name": "Parent", "is_group": 1}).insert()
 
 		child_record = frappe.get_doc(
@@ -229,7 +236,6 @@ class TestUserPermission(IntegrationTestCase):
 
 	def test_tree_change_refreshes_descendant_permissions(self):
 		user = create_user("nested_doc_user@example.com", "Blogger")
-		create_person_tree_doctype()
 		parent = frappe.get_doc({"doctype": "Person", "person_name": "Parent", "is_group": 1}).insert()
 		other = frappe.get_doc({"doctype": "Person", "person_name": "Other"}).insert()
 		add_user_permissions(get_params(user, "Person", parent.name))
@@ -258,31 +264,14 @@ class TestUserPermission(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		user = create_user("new_doc_test@example.com", "Blogger")
 
-		# make a doctype "Doc A" with 'doctype' link field and default value ToDo
-		if not frappe.db.exists("DocType", "Doc A"):
-			doc = new_doctype(
-				"Doc A",
-				fields=[
-					{
-						"label": "DocType",
-						"fieldname": "doc",
-						"fieldtype": "Link",
-						"options": "DocType",
-						"default": "ToDo",
-					}
-				],
-				unique=0,
-			)
-			doc.insert()
-
 		# make User Perm on DocType 'ToDo' in Assignment Rule (unrelated doctype)
 		add_user_permissions(get_params(user, "DocType", "ToDo", applicable=["Assignment Rule"]))
 		frappe.set_user("new_doc_test@example.com")
 
-		new_doc = frappe.new_doc("Doc A")
+		new_doc = frappe.new_doc(self.doctype_with_field_default)
 
 		# User perm is created on ToDo but for doctype Assignment Rule only
-		# it should not have impact on Doc A
+		# it should not have impact on the new document
 		self.assertEqual(new_doc.doc, "ToDo")
 
 		frappe.set_user("Administrator")
@@ -298,22 +287,6 @@ class TestUserPermission(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		user = create_user("user_default_test@example.com", "Blogger")
 
-		# make a doctype "Doc A" with 'doctype' link field
-		if not frappe.db.exists("DocType", "Doc A"):
-			doc = new_doctype(
-				"Doc A",
-				fields=[
-					{
-						"label": "DocType",
-						"fieldname": "doc",
-						"fieldtype": "Link",
-						"options": "DocType",
-					}
-				],
-				unique=0,
-			)
-			doc.insert()
-
 		# create a 'DocType' session default field
 		if not frappe.db.exists("Session Default", {"ref_doctype": "DocType"}):
 			settings = frappe.get_single("Session Default Settings")
@@ -327,10 +300,10 @@ class TestUserPermission(IntegrationTestCase):
 		frappe.set_user("user_default_test@example.com")
 		set_session_default_values({"doc": "ToDo"})
 
-		new_doc = frappe.new_doc("Doc A")
+		new_doc = frappe.new_doc(self.doctype_without_default)
 
 		# User perm is created on ToDo but for doctype Assignment Rule only
-		# it should not have impact on Doc A
+		# it should not have impact on the new document
 		self.assertEqual(new_doc.doc, "ToDo")
 
 		frappe.set_user("Administrator")
@@ -339,7 +312,7 @@ class TestUserPermission(IntegrationTestCase):
 
 	def test_user_permission_for_deleted_doctype(self):
 		user = create_user("test_user_perm1@example.com")
-		doctype = new_doctype().insert().name
+		doctype = self.doctype_to_delete
 		record = frappe.get_doc(doctype=doctype).insert()
 		add_user_permissions(get_params(user, doctype, record.name))
 		frappe.delete_doc("DocType", doctype)
@@ -349,14 +322,13 @@ class TestUserPermission(IntegrationTestCase):
 
 
 def create_person_tree_doctype():
-	if not frappe.db.exists("DocType", "Person"):
-		doc = new_doctype(
-			"Person",
-			fields=[{"label": "Person Name", "fieldname": "person_name", "fieldtype": "Data"}],
-			unique=0,
-		)
-		doc.is_tree = 1
-		doc.insert()
+	doc = new_doctype(
+		"Person",
+		fields=[{"label": "Person Name", "fieldname": "person_name", "fieldtype": "Data"}],
+		unique=0,
+	)
+	doc.is_tree = 1
+	doc.insert()
 
 
 def create_user(email, *roles):

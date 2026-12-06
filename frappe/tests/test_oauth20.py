@@ -17,7 +17,7 @@ from frappe.integrations.oauth2 import encode_params, get_openid_configuration, 
 from frappe.oauth import AUTHORIZATION_CODE_EXPIRY_SECONDS, OAuthWebRequestValidator, get_url_delimiter
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import get_test_client, make_request, suppress_stdout
-from frappe.tests.utils import make_test_records
+from frappe.tests.utils import delete_committed_docs, make_test_records
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email
 from frappe.utils.data import add_to_date, get_datetime
@@ -176,9 +176,12 @@ class TestOAuth20(FrappeRequestTestCase):
 		return OAuthWebRequestValidator().authenticate_client(request)
 
 	def tearDown(self):
-		self._start_fresh_database_write()
-		self.oauth_client.delete(force=True)
 		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		client = self.oauth_client.name
+		for doctype in ("OAuth Bearer Token", "OAuth Authorization Code"):
+			delete_committed_docs(doctype, *frappe.get_all(doctype, {"client": client}, pluck="name"))
+		delete_committed_docs("OAuth Client", client)
 
 	def test_invalid_login(self):
 		with suppress_stdout():
@@ -348,9 +351,7 @@ class TestOAuth20(FrappeRequestTestCase):
 			self.assertEqual(response.status_code, 200)
 			self.assertEqual(response.json, {"active": False})
 		finally:
-			self._start_fresh_database_write()
-			other_client.delete(force=True)
-			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			delete_committed_docs("OAuth Client", other_client.name)
 
 	def test_introspect_token_reports_revoked_status_to_owner(self):
 		access_token, token = self._make_bearer_token()
@@ -657,8 +658,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				},
 			)
 		finally:
-			other_client.delete(force=True)
-			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			delete_committed_docs("OAuth Client", other_client.name)
 
 		self.assertEqual(response.status_code, 400)
 		self.assertEqual(response.json.get("error"), "invalid_grant")
@@ -913,9 +913,8 @@ class TestOAuth20(FrappeRequestTestCase):
 			self.assertEqual(revoke_token_response.status_code, 200)
 			self.assertEqual(frappe.db.get_value("OAuth Bearer Token", other_token.name, "status"), "Active")
 		finally:
-			other_token.delete(force=True)
-			other_client.delete(force=True)
-			frappe.db.commit()
+			delete_committed_docs("OAuth Bearer Token", other_token.name)
+			delete_committed_docs("OAuth Client", other_client.name)
 
 	def test_resource_owner_password_credentials_grant_is_rejected(self):
 		client = frappe.get_doc("OAuth Client", self.client_id)

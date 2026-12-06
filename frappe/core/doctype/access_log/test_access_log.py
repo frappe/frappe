@@ -18,6 +18,7 @@ from frappe.deferred_insert import save_to_db as flush_deferred_inserts
 
 # imports - standard imports
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cstr, get_site_url
 from frappe.utils.logging import ensure_log_table, get_log_db, is_log_doctype
@@ -56,16 +57,6 @@ class TestAccessLog(IntegrationTestCase):
 			time.sleep(0.1)
 
 	def setUp(self):
-		# generate keys for current user to send requests for the following tests
-		generate_keys(frappe.session.user)
-		# The external web process must be able to read these API credentials.
-		frappe.db.commit()  # nosemgrep
-		generated_secret = frappe.utils.password.get_decrypted_password(
-			"User", frappe.session.user, fieldname="api_secret"
-		)
-		api_key = frappe.db.get_value("User", "Administrator", "api_key")
-		self.header = {"Authorization": f"token {api_key}:{generated_secret}"}
-
 		self.test_html_template = """
 			<!DOCTYPE html>
 			<html>
@@ -177,7 +168,7 @@ class TestAccessLog(IntegrationTestCase):
 		make_access_log(doctype=self.test_doctype, document=self.test_document)
 		self._flush_deferred_access_logs()
 
-		name = frappe.get_last_doc("Access Log").name
+		name = frappe.get_last_doc("Access Log", filters={"reference_document": self.test_document}).name
 		self.addCleanup(self._delete_log, name)
 
 		listed = frappe.get_all("Access Log", filters={"name": name}, fields=["name", "export_from"])
@@ -223,11 +214,10 @@ class TestAccessLog(IntegrationTestCase):
 
 	def test_linked_fields_need_permission_on_the_linked_doctype(self):
 		ensure_log_table("Access Log")
-		existing_perms = frappe.get_all("Custom DocPerm", {"parent": "Access Log"}, pluck="name")
 		role = frappe.get_doc(
 			{"doctype": "Role", "role_name": "_Test Access Log Reader", "desk_access": 0}
 		).insert()
-		self.addCleanup(self._remove_role, role.name, existing_perms)
+		self.addCleanup(frappe.clear_cache, doctype="Access Log")
 		frappe.permissions.add_permission("Access Log", role.name)
 		reader = self._make_user("access-log-website-user@example.com", role.name, "Website User")
 		log = frappe.get_doc({"doctype": "Access Log", "user": "Administrator"})
@@ -250,25 +240,8 @@ class TestAccessLog(IntegrationTestCase):
 				"user_type": user_type,
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(self._remove_user, user.name)
 		user.add_roles(role)
 		return user
-
-	@staticmethod
-	def _remove_user(user):
-		frappe.set_user("Administrator")
-		frappe.delete_doc("User", user, force=True, ignore_permissions=True)
-		frappe.db.commit()  # nosemgrep
-
-	@staticmethod
-	def _remove_role(role, existing_perms):
-		frappe.set_user("Administrator")
-		frappe.db.delete(
-			"Custom DocPerm", {"parent": "Access Log", "name": ("not in", existing_perms or [""])}
-		)
-		frappe.delete_doc("Role", role, force=True, ignore_permissions=True)
-		frappe.clear_cache(doctype="Access Log")
-		frappe.db.commit()  # nosemgrep
 
 	def test_track_seen_is_recorded_in_the_log_database(self):
 		"""`track_seen` is declared on this DocType, so opening the form must record the reader.
@@ -380,6 +353,15 @@ class TestAccessLog(IntegrationTestCase):
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_private_file_download(self):
+		generate_keys(frappe.session.user)
+		# The external web process must be able to read these API credentials.
+		frappe.db.commit()  # nosemgrep
+		generated_secret = frappe.utils.password.get_decrypted_password(
+			"User", frappe.session.user, fieldname="api_secret"
+		)
+		api_key = frappe.db.get_value("User", "Administrator", "api_key")
+		header = {"Authorization": f"token {api_key}:{generated_secret}"}
+
 		# create new private file
 		new_private_file = frappe.get_doc(
 			{
@@ -401,7 +383,7 @@ class TestAccessLog(IntegrationTestCase):
 		try:
 			with requests.post(
 				get_site_url(frappe.local.site) + new_private_file.file_url,
-				headers=self.header,
+				headers=header,
 				timeout=30,
 			) as response:
 				self.assertTrue(response.ok)
@@ -420,9 +402,7 @@ class TestAccessLog(IntegrationTestCase):
 				log_db = get_log_db()
 				log_db.delete("Access Log", access_log_filters)
 				log_db.commit()
-				new_private_file.delete()
-				# This fixture was published for the web process, so persist its cleanup too.
-				frappe.db.commit()  # nosemgrep
+				delete_committed_docs(new_private_file.doctype, new_private_file.name)
 
 	def tearDown(self):
 		pass

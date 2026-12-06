@@ -8,6 +8,7 @@ from frappe.auth import get_login_attempt_tracker
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
+from frappe.tests.utils import delete_committed_docs
 from frappe.twofactor import clear_default, get_otpsecret_for_, set_default
 from frappe.utils import get_test_client, get_user_by_email
 from frappe.utils.password import update_password
@@ -196,11 +197,10 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			for suffix in ("_otpsecret", "_otplogin"):
 				clear_default(user + suffix)
 			get_login_attempt_tracker(user, raise_locked_exception=False).add_success_attempt()
-			frappe.delete_doc("User", user, force=True)
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			delete_committed_docs("User", user)
 		for tmp_id in self.tmp_ids:
 			frappe.cache.delete_value(
 				[tmp_id + suffix for suffix in ("_usr", "_pwd", "_otp_secret", "_token", "_email_verified")]
 			)
-		if frappe.db.exists("Role", self.role):
-			frappe.delete_doc("Role", self.role, force=True)
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		delete_committed_docs("Role", self.role)

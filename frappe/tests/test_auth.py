@@ -28,6 +28,7 @@ from frappe.frappeclient import AuthError, FrappeClient
 from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_datetime, get_site_url, get_url, get_user_by_email, now
 from frappe.utils.data import add_to_date, sha256_hash
@@ -76,13 +77,15 @@ class TestAuth(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
 		if user := get_user_by_email(cls.test_user_email):
-			frappe.delete_doc("User", user, force=True)
+			emails = frappe.get_all(
+				"Email Queue Recipient", {"recipient": cls.test_user_email}, pluck="parent"
+			)
+			delete_committed_docs("Email Queue", *emails)
+			delete_committed_docs("User", user)
 		frappe.local.request_ip = None
 		frappe.form_dict.email = None
 		frappe.local.response["http_status_code"] = None
-		frappe.db.commit()
 
 	def set_system_settings(self, k, v):
 		frappe.db.set_single_value("System Settings", k, v)
@@ -574,23 +577,17 @@ class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 	`Authorization` header takes neither path, so `validate_auth` has to enforce it.
 	"""
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_ip_restriction@test.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_ip_restriction@test.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API IP Restricted")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API IP Restricted")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-		frappe.db.commit()
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)
@@ -656,21 +653,17 @@ class TestAPIKeyAuthFailureLog(IntegrationTestCase):
 
 	SUBJECT = "API key authentication failed%"
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_auth_failure@example.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_auth_failure@example.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API Auth Failure")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API Auth Failure")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)

@@ -7,12 +7,25 @@ import frappe
 from frappe.core.doctype.doctype.doctype import InvalidFieldNameError
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import make_test_records_for_doctype
+from frappe.tests.utils import (
+	delete_audit_records_since,
+	delete_committed_docs,
+	drop_columns,
+	make_test_records_for_doctype,
+)
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["Custom Field", "Property Setter"]
 
 
 class TestCustomizeForm(IntegrationTestCase):
+	@classmethod
+	def tearDownClass(cls):
+		try:
+			# deleting a custom field keeps its column
+			drop_columns("Event", "custom_test_field", "custom_test_add_custom_field_via_customize_form")
+		finally:
+			super().tearDownClass()
+
 	def insert_custom_field(self):
 		frappe.delete_doc_if_exists("Custom Field", "Event-custom_test_field")
 		self.field = frappe.get_doc(
@@ -31,6 +44,7 @@ class TestCustomizeForm(IntegrationTestCase):
 		).insert()
 
 	def setUp(self):
+		self.started = frappe.utils.now_datetime()
 		self.insert_custom_field()
 		frappe.db.delete("Property Setter", dict(doc_type="Event"))
 		frappe.db.commit()
@@ -38,6 +52,8 @@ class TestCustomizeForm(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.delete_doc("Custom Field", self.field.name)
+		# customizing runs DDL, which commits, so remove the audit rows the test wrote
+		delete_audit_records_since(self.started)
 		frappe.db.commit()
 		frappe.clear_cache(doctype="Event")
 
@@ -302,7 +318,7 @@ class TestCustomizeForm(IntegrationTestCase):
 			}
 		).insert()
 		self.addCleanup(self.reset_event_columns)
-		self.addCleanup(event.delete)
+		self.addCleanup(delete_committed_docs, "Event", event.name)
 
 	def reset_event_columns(self):
 		frappe.db.delete("Property Setter", dict(doc_type="Event"))

@@ -4,23 +4,24 @@ import frappe
 from frappe.core.doctype.domain_settings.domain_settings import get_active_modules
 from frappe.core.page.permission_manager.permission_manager import get_roles_and_doctypes
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
+
+TEST_ROLE = "_Test Domainification Role"
 
 
 class TestDomainification(IntegrationTestCase):
 	def setUp(self):
+		# creating the test doctype commits these changes, so undo them in cleanups
+		active_domains = [row.domain for row in frappe.get_doc("Domain Settings").active_domains]
+		self.addCleanup(restore_active_domains, active_domains)
+		self.addCleanup(delete_docs_if_committed, "Domain", "_Test Domain 1", "_Test Domain 2")
+
 		# create test domain
 		self.new_domain("_Test Domain 1")
 		self.new_domain("_Test Domain 2")
 
 		self.remove_from_active_domains(remove_all=True)
 		self.add_active_domain("_Test Domain 1")
-
-	def tearDown(self):
-		frappe.db.delete("Role", {"name": "_Test Role"})
-		frappe.db.delete("Has Role", {"role": "_Test Role"})
-		frappe.db.delete("Domain", {"name": ("in", ("_Test Domain 1", "_Test Domain 2"))})
-		frappe.delete_doc("DocType", "Test Domainification")
-		self.remove_from_active_domains(remove_all=True)
 
 	def add_active_domain(self, domain):
 		"""add domain in active domain"""
@@ -80,15 +81,17 @@ class TestDomainification(IntegrationTestCase):
 		in active domains
 		"""
 
+		self.addCleanup(drop_test_doctypes, "Test Domainification")
+		self.addCleanup(delete_docs_if_committed, "Role", TEST_ROLE)
 		test_doctype = self.new_doctype("Test Domainification")
 		test_doctype.insert()
 
-		test_role = frappe.get_doc({"doctype": "Role", "role_name": "_Test Role"}).insert()
+		test_role = frappe.get_doc({"doctype": "Role", "role_name": TEST_ROLE}).insert()
 
 		# doctype should be hidden in desktop icon, role permissions
 		results = get_roles_and_doctypes()
 		self.assertTrue("Test Domainification" in [d.get("value") for d in results.get("doctypes")])
-		self.assertTrue("_Test Role" in [d.get("value") for d in results.get("roles")])
+		self.assertTrue(TEST_ROLE in [d.get("value") for d in results.get("roles")])
 
 		self.add_active_domain("_Test Domain 2")
 		test_doctype.restrict_to_domain = "_Test Domain 2"
@@ -99,13 +102,13 @@ class TestDomainification(IntegrationTestCase):
 
 		results = get_roles_and_doctypes()
 		self.assertTrue("Test Domainification" in [d.get("value") for d in results.get("doctypes")])
-		self.assertTrue("_Test Role" in [d.get("value") for d in results.get("roles")])
+		self.assertTrue(TEST_ROLE in [d.get("value") for d in results.get("roles")])
 
 		self.remove_from_active_domains("_Test Domain 2")
 		results = get_roles_and_doctypes()
 
 		self.assertTrue("Test Domainification" not in [d.get("value") for d in results.get("doctypes")])
-		self.assertTrue("_Test Role" not in [d.get("value") for d in results.get("roles")])
+		self.assertTrue(TEST_ROLE not in [d.get("value") for d in results.get("roles")])
 
 	# def test_desktop_icon_for_domainification(self):
 	# 	"""desktop icon should be hidden if doctype's restrict to domain is not in active domains"""
@@ -158,3 +161,12 @@ class TestDomainification(IntegrationTestCase):
 	# 	test_module_def = frappe.get_doc("Module Def", "Contacts")
 	# 	test_module_def.restrict_to_domain = ""
 	# 	test_module_def.save()
+
+
+def restore_active_domains(domains):
+	frappe.db.rollback()
+	settings = frappe.get_doc("Domain Settings")
+	if [row.domain for row in settings.active_domains] != domains:
+		settings.set("active_domains", [{"domain": domain} for domain in domains])
+		settings.save()
+		frappe.db.commit()  # the test committed its domain changes; nosemgrep

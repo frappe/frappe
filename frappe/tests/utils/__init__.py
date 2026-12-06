@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from contextlib import contextmanager
 from functools import wraps
 
 import frappe
@@ -61,6 +62,166 @@ def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
 	frappe.in_test = enable
 	frappe.local.flags.in_test = enable
+
+
+def delete_committed_docs(doctype: str, *names: str) -> None:
+	"""Delete documents a test committed, with the records their deletion writes.
+
+	Deletes as Administrator. Deleting writes a "Deleted" comment and a Deleted Document row, also
+	for documents deleted with it, such as a user's Notification Settings. Those rows are removed,
+	as are the documents' permission logs, also for documents that are already gone, such as ones a
+	request deleted. So are the versions of their comments, and a deleted user's sessions and
+	contacts. Rolls back the open transaction first and commits at the end, so register it as a
+	cleanup.
+	"""
+	frappe.db.rollback()
+	if frappe.db.db_type == "sqlite":
+		# take the writer slot before delete reads, or a request that committed meanwhile
+		# invalidates this connection's snapshot
+		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")  # doctype comes from the test; nosemgrep
+	since = frappe.utils.now_datetime()
+	# deleting a user unlinks its contact but keeps it
+	contacts = (
+		frappe.get_all("Contact", {"user": ("in", names)}, pluck="name")
+		if doctype == "User" and names
+		else []
+	)
+	comments = (
+		frappe.get_all(
+			"Comment", {"reference_doctype": doctype, "reference_name": ("in", names)}, pluck="name"
+		)
+		if names
+		else []
+	)
+	with _as_administrator():
+		for name in names:
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True, delete_permanently=True)
+	_delete_deletion_records(doctype, names, since)
+	if comments:
+		# deleting a document deletes its comments directly, which keeps their versions
+		frappe.db.delete("Version", {"ref_doctype": "Comment", "docname": ("in", comments)})
+	if doctype == "User" and names:
+		_delete_sessions(names)
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
+	if contacts:
+		delete_committed_docs("Contact", *contacts)
+
+
+def delete_docs_if_committed(doctype: str, *names: str) -> None:
+	"""Delete the documents among `names` that are still there after a rollback.
+
+	For cleanups of documents that only some runs commit, such as those code under test saves before
+	it commits. Skips the work of `delete_committed_docs` when nothing was committed.
+	"""
+	frappe.db.rollback()
+	if names := [name for name in names if name and frappe.db.exists(doctype, name)]:
+		delete_committed_docs(doctype, *names)
+
+
+def _delete_sessions(users):
+	# deleting a user logs it out only when a login manager is set, which a test cleanup lacks
+	sessions = frappe.qb.DocType("Sessions")
+	sids = frappe.qb.from_(sessions).select(sessions.sid).where(sessions.user.isin(users)).run(pluck=True)
+	if sids:
+		frappe.db.delete("Sessions", {"sid": ("in", sids)})
+		frappe.cache.hdel("session", sids)
+
+
+def drop_test_doctypes(*doctypes: str) -> None:
+	"""Drop DocTypes a test created, with their tables, customizations and permission logs.
+
+	Also removes the field and permission rows left when a test deleted only the DocType record,
+	and the deletion records of documents of these DocTypes. Rolls back the open transaction first
+	and commits at the end, so register it as a cleanup.
+	"""
+	frappe.db.rollback()
+	since = frappe.utils.now_datetime()
+	for doctype in doctypes:
+		frappe.db.delete("Custom Field", {"dt": doctype})
+		frappe.db.delete("Property Setter", {"doc_type": doctype})
+		frappe.db.delete("Custom DocPerm", {"parent": doctype})
+		with _as_administrator():
+			frappe.delete_doc(
+				"DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True
+			)
+		for child in ("DocField", "DocPerm", "DocType Action", "DocType Link", "DocType State"):
+			frappe.db.delete(child, {"parent": doctype, "parenttype": "DocType"})
+		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype})
+		frappe.db.delete("Comment", {"comment_type": "Deleted", "reference_doctype": doctype})
+		frappe.db.delete("Singles", {"doctype": doctype})
+		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
+		if frappe.db.db_type != "sqlite":
+			frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{frappe.scrub(doctype)}_id_seq`")
+	_delete_deletion_records("DocType", doctypes, since)
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
+
+
+def drop_new_doctypes_on_cleanup(test_case) -> None:
+	"""Drop the DocTypes, tables and sequences created from now on when `test_case` ends.
+
+	Creating a DocType runs DDL, which commits on MariaDB, so the rollback after a test does not
+	remove it.
+	"""
+	doctypes = set(frappe.get_all("DocType", pluck="name"))
+	tables = set(frappe.db.get_tables(cached=False))
+	test_case.addCleanup(_drop_new_doctypes, doctypes, tables)
+
+
+def _drop_new_doctypes(doctypes_before, tables_before):
+	frappe.db.rollback()
+	new_doctypes = set(frappe.get_all("DocType", pluck="name")) - doctypes_before
+	new_tables = set(frappe.db.get_tables(cached=False)) - tables_before
+	drop_test_doctypes(*new_doctypes, *(table[3:] for table in new_tables if table.startswith("tab")))
+	if frappe.db.db_type == "sqlite":
+		return
+	for sequence in (table for table in new_tables if table.endswith("_id_seq")):
+		frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{sequence}`")
+
+
+def drop_columns(doctype: str, *fieldnames: str) -> None:
+	"""Drop columns a test added, such as the ones a deleted custom field keeps. Commits."""
+	frappe.client_cache.delete_value(f"table_columns::tab{doctype}")
+	for fieldname in fieldnames:
+		if frappe.db.has_column(doctype, fieldname):
+			frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN `{fieldname}`")
+	frappe.clear_cache(doctype=doctype)
+
+
+@contextmanager
+def _as_administrator():
+	# some on_trash hooks check the session user even when permissions are ignored
+	user = frappe.session.user
+	frappe.set_user("Administrator")  # nosemgrep
+	try:
+		yield
+	finally:
+		frappe.set_user(user)  # nosemgrep
+
+
+def delete_audit_records_since(since) -> None:
+	"""Delete the deletion records and permission logs written since `since`.
+
+	For tests that cannot roll back because the code they call commits: their own deletions and
+	role changes are then committed with the audit records they write.
+	"""
+	frappe.db.delete("Comment", {"comment_type": "Deleted", "creation": (">=", since)})
+	frappe.db.delete("Deleted Document", {"creation": (">=", since)})
+	frappe.db.delete("Permission Log", {"creation": (">=", since)})
+
+
+def _delete_deletion_records(doctype: str, names, since) -> None:
+	names = list(names)
+	if not names:
+		return
+	subjects = [f"{frappe._(doctype)} {name}" for name in names]
+	for filters in (
+		{"reference_doctype": doctype, "subject": ("in", subjects)},
+		{"creation": (">=", since)},
+	):
+		frappe.db.delete("Comment", {"comment_type": "Deleted", **filters})
+	frappe.db.delete("Deleted Document", {"deleted_doctype": doctype, "deleted_name": ("in", names)})
+	frappe.db.delete("Deleted Document", {"creation": (">=", since)})
+	frappe.db.delete("Permission Log", {"for_doctype": doctype, "for_document": ("in", names)})
 
 
 def wait_for_job(job_id: str, wait_timeout: float = 10):
