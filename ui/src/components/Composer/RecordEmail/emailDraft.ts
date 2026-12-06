@@ -1,5 +1,7 @@
 import type { UploadedFile } from "../types";
 
+const MEDIA = "img, video, iframe, embed, object";
+
 /** A record's unsent email, as the writer keeps it between opens. */
 export interface EmailDraft {
   /** `""` lets the server pick the sender. */
@@ -56,9 +58,8 @@ export function emailFields(raw: Record<string, unknown>): Partial<EmailDraft> {
 /** No text or media in the HTML. */
 export function isBlankHtml(html: string) {
   if (!html) return true;
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  if (doc.querySelector("img, video, iframe, embed, object")) return false;
-  return (doc.body.textContent ?? "").trim() === "";
+  const body = parseBody(html);
+  return !body.querySelector(MEDIA) && (body.textContent ?? "").trim() === "";
 }
 
 /** Only the body counts: a draft seeded with To and a subject is still blank. */
@@ -66,16 +67,10 @@ export function isBlankEmailDraft({ content, attachments }: EmailDraft) {
   return isBlankHtml(content) && !attachments.length;
 }
 
-/**
- * An attachment, or text or media in the body other than the signature; headers do not count. A
- * `.signature` element never counts, so a caller that does not know the signature leaves it out.
- */
+/** An attachment, or text or media in the body other than the signature; headers do not count. */
 export function hasOwnBody(draft: EmailDraft, signature = "") {
   if (draft.attachments.length) return true;
-  const body = withoutSignature(draft.content).innerHTML;
-  if (isBlankHtml(body)) return false;
-  const own = withoutSignature(signature).innerHTML;
-  return isBlankHtml(own) || textOf(body) !== textOf(own);
+  return !isBlankHtml(withoutSignature(draft.content, signature).innerHTML);
 }
 
 /** No body of its own under the headers a fresh open gives; the sender does not count. */
@@ -94,23 +89,57 @@ export function isFreshEmailDraft(draft: EmailDraft, fresh: EmailDraft) {
 }
 
 /** The body's first line of text, the signature left out, as the minimized writer shows it. */
-export function draftPreview(html: string): string {
-  const body = withoutSignature(html);
+export function draftPreview(html: string, signature = ""): string {
+  const body = withoutSignature(html, signature);
   const blocks = body.children.length ? Array.from(body.children) : [body];
   const line = blocks.map((block) => block.textContent?.trim()).find(Boolean);
   return line ? `${line.replace(/[.\s]+$/, "")}...` : "";
 }
 
-function withoutSignature(html: string) {
-  const body = new DOMParser().parseFromString(html || "", "text/html").body;
-  for (const signature of Array.from(body.querySelectorAll(".signature")))
-    signature.remove();
+/**
+ * The body without the signature: all of it, else the last or the first run of blocks whose text
+ * and media match the signature's. The editor drops a signature's classes, so its text finds it.
+ */
+function withoutSignature(html: string, signature: string) {
+  const body = parseBody(html);
+  const key = contentKey([parseBody(signature)]);
+  if (!key) return body;
+  if (contentKey([body]) === key) {
+    body.replaceChildren();
+    return body;
+  }
+  const blocks = Array.from(body.children);
+  const run =
+    signatureRun(blocks, key, true) ?? signatureRun(blocks, key, false);
+  run?.forEach((block) => block.remove());
   return body;
 }
 
-function textOf(html: string) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  return (doc.body.textContent ?? "").replace(/\s+/g, "");
+// The shortest run at the end (or the start) of `blocks` that matches `key`.
+function signatureRun(blocks: Element[], key: string, atEnd: boolean) {
+  for (let count = 1; count <= blocks.length; count++) {
+    const run = atEnd ? blocks.slice(-count) : blocks.slice(0, count);
+    const runKey = contentKey(run);
+    if (runKey.length >= key.length) return runKey === key ? run : undefined;
+  }
+}
+
+// Text without spaces, then a mark per image or other media, so an image-only signature matches.
+function contentKey(elements: Element[]) {
+  const text = elements.map((element) => textOf(element)).join("");
+  const media = elements.reduce(
+    (count, element) => count + element.querySelectorAll(MEDIA).length,
+    0
+  );
+  return text + "\ufffc".repeat(media);
+}
+
+function parseBody(html: string) {
+  return new DOMParser().parseFromString(html || "", "text/html").body;
+}
+
+function textOf(element: Element) {
+  return (element.textContent ?? "").replace(/\s+/g, "");
 }
 
 /** The failed post's body first, then the newer draft's; the newer draft keeps its own headers. */
