@@ -116,9 +116,25 @@ describe("the label tip", () => {
 
     root.querySelector("input")!.blur();
     await settle(50);
-    expect(
-      document.querySelector('[data-slot="content"][data-state*="open"]'),
-    ).toBeNull();
+    expect(tip()).toBeNull();
+  });
+
+  it("shows no tip on a key's focus without a description", async () => {
+    const root = mount({});
+    root.querySelector("input")!.focus();
+    await settle();
+    expect(document.querySelector('[data-slot="content"]')).toBeNull();
+  });
+
+  it("shows on a key's focus after a cancelled press, such as a scroll", async () => {
+    const root = mount({ description: "How many units" });
+    const input = root.querySelector("input")!;
+    input.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new PointerEvent("pointercancel"));
+    await settle();
+    input.focus();
+    await settle();
+    expect(tip()!.textContent).toContain("How many units");
   });
 
   it("does not show when a press moves the focus into the row", async () => {
@@ -138,11 +154,20 @@ describe("the label tip", () => {
     label(root).click();
     await settle();
     expect(document.body.textContent).toContain("How many units");
+    expect(label(root).hasAttribute("aria-expanded")).toBe(false);
+
+    label(root).click();
+    await settle(50);
+    expect(document.querySelector('[data-slot="content"]')).toBeNull();
   });
 
-  it("draws no popover on a touch screen without a description", async () => {
+  it("draws no popover on a touch screen without a description, even for a cut-off label", async () => {
     touchScreen();
-    const root = mount({});
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get: () => 500,
+    });
+    const root = mount({ label: "A label far too long for its column" });
     await nextTick();
     label(root).click();
     await settle();

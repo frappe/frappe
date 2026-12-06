@@ -1,15 +1,17 @@
 <!-- A side panel row's label: one line, a `*` on a required field, and a tip with the full label and the
-     field's description. The tip shows on hover, on a tap on a touch screen, and while `tip` is on. -->
+     field's description. The tip shows on hover and while `tip` is on; with a description, also on a
+     tap on a touch screen. -->
 <template>
 	<Popover
-		v-if="tipped && coarse"
+		v-if="description && coarse"
 		v-model:open="tapped"
+		trigger="manual"
 		side="bottom"
 		align="start"
 		:auto-focus="false"
 	>
 		<template #trigger>
-			<div ref="row" :class="ROW">
+			<div ref="row" :class="ROW" @click="tapped = !tapped">
 				<span ref="text" class="truncate">{{ label }}</span>
 				<span v-if="required" :class="STAR" role="img" :aria-label="__('Required')"
 					>*</span
@@ -85,7 +87,7 @@ let trigger: HTMLElement | null = null;
 watch(
 	() => props.tip,
 	(on) => {
-		if (coarse.value) return void (tapped.value = !!on && tipped.value);
+		if (coarse.value) return void (tapped.value = !!on && !!props.description);
 		trigger = row.value ?? trigger;
 		trigger?.dispatchEvent(new FocusEvent(on ? "focus" : "blur"));
 	}

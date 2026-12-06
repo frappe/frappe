@@ -86,10 +86,9 @@ let pressed = false;
 function press() {
 	if (!props.description) return;
 	pressed = true;
-	document.addEventListener("pointerup", () => setTimeout(() => (pressed = false)), {
-		capture: true,
-		once: true,
-	});
+	const release = () => setTimeout(() => (pressed = false));
+	for (const type of ["pointerup", "pointercancel"])
+		document.addEventListener(type, release, { capture: true, once: true });
 }
 
 function onFocusin() {
@@ -98,6 +97,7 @@ function onFocusin() {
 
 // A row swaps its value for its editor while focus moves, so wait for the focus to land.
 function onFocusout() {
+	if (!keyboardFocus.value) return;
 	setTimeout(() => {
 		if (!root.value?.contains(document.activeElement)) keyboardFocus.value = false;
 	});
