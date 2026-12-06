@@ -86,9 +86,14 @@ let pressed = false;
 function press() {
 	if (!props.description) return;
 	pressed = true;
-	const release = () => setTimeout(() => (pressed = false));
+	// Whichever of up or cancel comes first ends the press and removes both listeners.
+	const listening = new AbortController();
+	const release = () => {
+		listening.abort();
+		setTimeout(() => (pressed = false));
+	};
 	for (const type of ["pointerup", "pointercancel"])
-		document.addEventListener(type, release, { capture: true, once: true });
+		document.addEventListener(type, release, { capture: true, signal: listening.signal });
 }
 
 function onFocusin() {
