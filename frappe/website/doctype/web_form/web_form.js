@@ -45,6 +45,8 @@ frappe.ui.form.on("Web Form", {
 		if (frm.doc.__onload?.created_doctype_deleted) {
 			frm.set_intro(created_doctype_deleted_message(frm), "yellow");
 			frm.set_df_property("doc_type", "read_only", 1);
+			// unpublish only: publishing would put a form with no DocType live
+			if (frm.doc.published) frm.trigger("add_publish_button");
 			if (frappe.model.can_create("DocType")) {
 				frm.add_custom_button(__("Recreate DocType"), () =>
 					show_created_doctype_deleted(frm)
