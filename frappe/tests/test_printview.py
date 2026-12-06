@@ -50,6 +50,39 @@ class PrintViewTest(IntegrationTestCase):
 		self.assertTrue(context["standalone"])
 		self.assertIn(f'document.title = "{note.name}"', context["body"])
 
+	def test_qr_code_in_jinja_print_format(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="<img src='{{ get_qr_code(doc.name) }}'>",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			html = frappe.get_print("Note", note.name, print_format.name)
+
+		self.assertIn("<img src='data:image/svg+xml;base64,", html)
+
+	def test_qr_code_of_non_latin_text(self):
+		from frappe.utils.jinja_globals import get_qr_code
+
+		with self.set_user("test@example.com"):
+			self.assertTrue(get_qr_code("राम ट्रेडर्स").startswith("data:image/svg+xml;base64,"))
+
+	def test_jinja_barcode_accepts_a_number(self):
+		from frappe.utils.jinja_globals import get_barcode
+
+		with self.set_user("test@example.com"):
+			self.assertTrue(get_barcode(1042))
+
+	def test_jinja_barcode_is_empty_when_the_value_is_too_long(self):
+		from frappe.utils.jinja_globals import get_barcode
+
+		with self.set_user("test@example.com"):
+			self.assertEqual(get_barcode("1" * 2001), "")
+
 	def test_print_preview_displays_link_titles(self):
 		from frappe.www.printpreview import get_context
 

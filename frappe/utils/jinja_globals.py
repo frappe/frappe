@@ -172,3 +172,29 @@ def is_rtl(rtl=None):
 	lang = local.lang or ""
 	parent_lang = get_parent_language(lang) or ""
 	return lang in rtl_languages or parent_lang in rtl_languages
+
+
+def get_qr_code(value: str | int | float | None) -> str:
+	"""Return `value` as a QR code SVG data URI, or "" when it cannot be encoded.
+
+	The SVG has no size of its own, so set a width on the image. A Barcode field's SVG is returned as it is."""
+	return get_barcode(value, "QR")
+
+
+def get_barcode(
+	value: str | int | float | None, barcode_format: str = "CODE128", show_text: bool = True
+) -> str:
+	"""Return `value` as a barcode SVG data URI, or "" when the format cannot encode it.
+
+	A Barcode field's SVG is returned as it is, whatever the format."""
+	from jinja2 import Undefined
+
+	from frappe.utils import cstr, print_format_generator
+
+	if isinstance(value, bool | Undefined):
+		return ""
+	value = cstr(value)
+	if not value or (len(value) > 2000 and not value.startswith("<svg")):
+		return ""
+	barcode_format = cstr(barcode_format or "CODE128")
+	return print_format_generator.get_barcode(value, barcode_format, show_text or False) or ""
