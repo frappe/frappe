@@ -2538,6 +2538,15 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.save()
 		self.assertTrue(self.get_docfield(web_form, "given_name"))
 
+	def test_selected_doctype_cannot_be_cleared(self):
+		web_form = self.new_web_form(
+			"Test Web Form Clear DocType", fields=[named_field("Title")], doc_type="Note"
+		)
+		web_form.doc_type = ""
+
+		with self.assertRaisesRegex(frappe.MandatoryError, "Select a DocType"):
+			web_form.save()
+
 	@run_only_if(db_type_is.MARIADB)
 	def test_failed_doctype_creation_leaves_nothing_behind(self):
 		too_many = [{"label": f"Field {i}", "fieldtype": "Data"} for i in range(200)]

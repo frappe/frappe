@@ -169,12 +169,12 @@ class WebForm(WebsiteGenerator):
 			)
 		self.validate_fields_unchanged_while_doctype_deleted()
 
+		if not self.doc_type and before and before.doc_type:
+			frappe.throw(_("Select a DocType"), frappe.MandatoryError)
+
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
 			self.validate_defaults()
-
-		if not self.doc_type and (before := self.get_doc_before_save()) and before.doc_type:
-			frappe.throw(_("Select a DocType"), frappe.MandatoryError)
 
 		if self.published and not self.doc_type and not self.needs_new_doctype():
 			frappe.throw(_("Add a field before you publish this Web Form."), title=_("No Fields"))
