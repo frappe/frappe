@@ -1,5 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import importlib
 from contextlib import suppress
 from enum import Enum, StrEnum
 
@@ -9,6 +10,7 @@ from werkzeug.wrappers import Request, Response
 
 import frappe
 from frappe import _
+from frappe.database.utils import TRANSACTION_ISOLATION_LEVELS
 from frappe.modules.utils import get_doctype_app_map
 from frappe.monitor import add_data_to_monitor
 from frappe.utils.response import build_response
@@ -99,6 +101,40 @@ API_URL_MAP = Map(
 	strict_slashes=False,  # Allows skipping trailing slashes
 	merge_slashes=False,
 )
+
+
+def get_isolation_level(request: Request) -> str | None:
+	"""Return the isolation level a Postgres request's method asks for with `@frappe.whitelist`.
+	This runs before the database connects, so it reads the site's installed apps from its config,
+	and any failure only means the request runs at the session's level."""
+	if frappe.conf.db_type != "postgres" or request.method == "OPTIONS":
+		return None
+
+	try:
+		return _get_isolation_level(request)
+	except Exception:
+		return None
+
+
+def _get_isolation_level(request: Request) -> str | None:
+	from frappe.api import v1, v2
+
+	endpoint, arguments = API_URL_MAP.bind_to_environ(request.environ).match()
+	if endpoint not in (v1.handle_rpc_call, v2.handle_rpc_call) or arguments.get("doctype"):
+		return None
+
+	method = frappe.override_whitelisted_method(arguments["method"].split("/")[0])
+	installed_apps = frappe.conf.installed_apps or frappe.get_installed_apps()
+	if method.split(".", 1)[0] not in installed_apps:
+		return None
+
+	module_name, _dot, method_name = method.rpartition(".")
+	fn = getattr(importlib.import_module(module_name), method_name)
+	if fn not in frappe.whitelisted:
+		return None
+
+	isolation_level = getattr(fn, "isolation_level", None)
+	return isolation_level if isolation_level in TRANSACTION_ISOLATION_LEVELS else None
 
 
 def get_api_version() -> ApiVersion | None:

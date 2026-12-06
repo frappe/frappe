@@ -214,11 +214,13 @@ def init_request(request):
 	frappe.local.is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
 	frappe.connect(set_admin_as_user=False)
-	if frappe.local.conf.maintenance_mode:
-		if frappe.local.conf.get("allow_reads_during_maintenance", True):
-			setup_read_only_mode()
-		else:
-			raise frappe.SessionStopped("Session Stopped")
+	conf = frappe.local.conf
+	if conf.maintenance_mode and not conf.get("allow_reads_during_maintenance", True):
+		raise frappe.SessionStopped("Session Stopped")
+
+	set_request_isolation_level(request)
+	if conf.maintenance_mode:
+		setup_read_only_mode()
 
 	streaming_request = is_streaming_request(request)
 	if streaming_request:
@@ -243,6 +245,14 @@ def init_request(request):
 
 	for before_request_task in frappe.get_hooks("before_request"):
 		frappe.call(before_request_task)
+
+
+def set_request_isolation_level(request):
+	"""Run the whole request at the isolation level its method asks for. The lookup may have opened
+	the connection, whose first transaction would then miss the level, so reconnect in that case."""
+	if isolation_level := frappe.api.get_isolation_level(request):
+		frappe.db.set_isolation_level(isolation_level)
+		frappe.db.close()
 
 
 def setup_read_only_mode():
