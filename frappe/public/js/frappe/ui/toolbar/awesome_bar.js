@@ -301,20 +301,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.add_late_results(
 			frappe
 				.xcall("frappe.desk.search.search_link", { doctype, txt, page_length: 5 })
-				.then((rows) => {
-					if (seq !== this._hook_search_seq) return [];
-					const query = txt.toLowerCase();
-					this.options.forEach((option) => {
-						if (
-							typeof option.match === "string" &&
-							option.match.toLowerCase() === query &&
-							frappe.boot.user.can_read.includes(option.match)
-						) {
-							option.index += 70000;
-						}
-					});
-					return (rows || []).map((row, i) => this.make_record_option(doctype, row, i));
-				}),
+				.then((rows) =>
+					(rows || []).map((row, i) => this.make_record_option(doctype, row, i))
+				),
 			seq,
 			true
 		);
@@ -470,7 +459,13 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		options.forEach((option) => {
 			const key = get_pick_key(option);
 			if (key && key === exact) option.index = (option.index || 0) + 100000;
-			else if (key && key === related) option.index = (option.index || 0) + 50000;
+			else if (
+				typeof option.match === "string" &&
+				option.match.toLowerCase() === query &&
+				frappe.boot.user.can_read.includes(option.match)
+			) {
+				option.index = (option.index || 0) + 70000;
+			} else if (key && key === related) option.index = (option.index || 0) + 50000;
 		});
 		return options;
 	}
