@@ -689,7 +689,9 @@ class PrintFormatGenerator:
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
 		if password:
-			writer.encrypt(password)
+			from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
+
+			writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		out = BytesIO()
 		writer.write(out)
 		return out.getvalue()
