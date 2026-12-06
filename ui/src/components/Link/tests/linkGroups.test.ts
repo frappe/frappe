@@ -18,12 +18,19 @@ const CONTACTS: Array<Row & { company: string }> = [
   { value: "C-3", label: "Cid", company: "Globex" },
 ];
 
-function answer(_doctype: string, query: { txt: string; filters?: Record<string, unknown> }) {
+// As the server does: the matches in order, at most `limit` of them (10 without one).
+function answer(
+  _doctype: string,
+  query: { txt: string; filters?: Record<string, unknown>; limit?: number },
+  contacts = CONTACTS
+) {
   const company = query.filters?.company_name;
-  const rows = CONTACTS.filter(
+  const rows = contacts.filter(
     (row) => (!company || row.company === company) && row.label!.toLowerCase().includes(query.txt)
   );
-  return Promise.resolve(rows.map(({ value, label }) => ({ value, label })));
+  return Promise.resolve(
+    rows.slice(0, query.limit ?? 10).map(({ value, label }) => ({ value, label }))
+  );
 }
 
 const ACME = { label: "Contacts at Acme", filters: { company_name: "Acme" } };
@@ -105,6 +112,21 @@ describe("Link groups", () => {
       { status: "Open", company_name: "Globex" },
       { status: "Open" },
     ]);
+    expect(api.searchLinks.mock.calls.map(([, query]) => query.limit)).toEqual([10, 20, 30]);
+  });
+
+  it("still fills the everything-else section when the first section has 10 or more rows", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      value: `A-${index + 1}`,
+      label: `Acme ${index + 1}`,
+      company: index < 11 ? "Acme" : "Globex",
+    }));
+    api.searchLinks.mockImplementation((doctype, query) => answer(doctype, query, many));
+    const { state } = await mountLink({ groups: [ACME, OTHERS] });
+    await openList(state);
+    const [first, rest] = shownList();
+    expect(first[1]).toHaveLength(10);
+    expect(rest).toEqual(["Other contacts", ["Acme 11", "Acme 12"]]);
   });
 
   it("shows no record outside the sections without an everything-else section", async () => {
@@ -135,6 +157,7 @@ describe("Link groups", () => {
     const { state } = await mountLink();
     await openList(state);
     expect(api.searchLinks).toHaveBeenCalledTimes(1);
+    expect(api.searchLinks.mock.calls[0][1].limit).toBeUndefined();
     expect(document.querySelector("[data-slot=group-label]")).toBeNull();
     expect(shownList()).toEqual([["", ["Ann", "Bob", "Cid"]]]);
   });

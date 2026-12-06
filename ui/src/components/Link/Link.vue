@@ -150,7 +150,7 @@ const forwardedSlots = computed(() =>
 const sections = computed(() => linkSections(props.filters, props.groups));
 const options = useLinkSearches(
 	() => props.doctype,
-	() => sections.value?.map((section) => section.filters) ?? [props.filters]
+	() => sections.value ?? [{ filters: props.filters }]
 );
 
 // The search labels by title; relabelling its options by ID matches `toIdOption` on the raw rows.
