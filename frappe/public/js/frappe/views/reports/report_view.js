@@ -1683,7 +1683,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 								can_use_smaller_font: 1,
 							});
 						},
-						null,
+						this.report_doc?.default_letter_head || null,
 						null,
 						false,
 						null,
