@@ -1,0 +1,52 @@
+import { pinia } from "../support/component"
+
+import { setActivePinia } from "pinia"
+// @ts-ignore
+import { resourcesPlugin } from "frappe-ui"
+import { NumberCard } from "frappe-ui/charts"
+
+import PropsEditor from "@/components/PropsEditor.vue"
+import Block from "@/runtime/utils/block"
+import { COMPONENTS } from "@/data/components"
+import { getBlockInstance } from "@/runtime/utils/serializer"
+import { registerGlobalComponents } from "@/runtime/globals"
+
+const propRow = (propName: string) => cy.contains(".group", new RegExp(`^\\s*${propName}\\s*$`))
+
+describe("props editor", () => {
+	let block: Block
+
+	beforeEach(() => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
+		block = getBlockInstance({
+			componentName: "NumberCard",
+			componentProps: { title: "Total Sales", value: 123456, delta: 10, deltaCaption: "vs last month" },
+		})
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+		propRow("delta").find("input").should("have.value", "10")
+	})
+
+	it("removes a prop when its value is cleared, so the component default applies", () => {
+		propRow("delta").find("button").last().click()
+		cy.wrap(block).its("componentProps").should("not.have.property", "delta")
+		propRow("delta").find("input").should("have.value", "")
+
+		propRow("title").find("input").clear().blur()
+		cy.wrap(block).its("componentProps").should("not.have.property", "title")
+	})
+
+	it("keeps an empty value on a required prop", () => {
+		propRow("value").find("button").last().click()
+		cy.wrap(block).its("componentProps.value").should("equal", "")
+	})
+
+	it("saves a number prop as a number, also when it accepts null", () => {
+		propRow("delta").find("input").should("have.attr", "type", "number").clear().type("0").blur()
+		cy.wrap(block).its("componentProps.delta").should("equal", 0)
+	})
+})
