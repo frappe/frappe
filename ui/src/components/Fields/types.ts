@@ -1,4 +1,4 @@
-import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
+import type { Component, ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
 // Type-only (erased at build) — `FieldMeta`'s Table fields carry FormLayout's
 // richer node/schema, while `FieldNode extends FieldMeta`. The cycle is purely
 // at the type level, so it disappears in the compiled output.
@@ -32,6 +32,8 @@ export interface FieldMeta {
   choices?: OptionChoice[];
   /** Link search filters. */
   filters?: Record<string, unknown>;
+  /** The DocField's own `link_filters`, resolved against the record into `filters` on each render. */
+  linkFilters?: string | unknown[];
   /**
    * Child-table columns from the child's `in_list_view` fields. Used by `Table`
    * (grid columns) and `Table MultiSelect` (its single `Link` field gives the
@@ -39,12 +41,10 @@ export interface FieldMeta {
    * carry a `ui` overlay too — back-compatible since `FieldNode extends FieldMeta`.
    */
   childFields?: FieldNode[];
-  /**
-   * Full render-ready layout of the child doctype, for the `Table` row-edit
-   * dialog which shows every field (desk grid-row form), not just the
-   * `in_list_view` columns in `childFields`.
-   */
+  /** Every child field from the meta; the row dialog draws it without a `rowLayout`, and a new row takes its defaults. */
   childLayout?: FormLayoutSchema;
+  /** The row dialog's layout for one row, from the child doctype's Details layouts; absent when it has none. */
+  rowLayout?: (row: Record<string, any>) => FormLayoutSchema;
   /** Whether the field is mandatory. */
   reqd?: boolean;
   /** Raw DocField default, carried verbatim; `newRowValues` resolves it. */
@@ -249,6 +249,22 @@ export function fieldErrorKey(address: FieldAddress): string {
   return JSON.stringify([address.parentfield, address.key, address.fieldname]);
 }
 
+/** The top-level field a `fieldErrorKey` belongs to: a row cell's is its table. */
+export function fieldnameOfErrorKey(key: string): string {
+  return key.startsWith("[") ? JSON.parse(key)[0] : key;
+}
+
+/** The top-level fields that hold an error; a row cell's error counts for its table. */
+export function markedFieldnames(errors: Readonly<Record<string, unknown>>): Set<string> {
+  return new Set(Object.keys(errors).map(fieldnameOfErrorKey));
+}
+
+/**
+ * What a host draws in a Table field's header corner, above the row menus, such as a
+ * column settings button. It gets the table's `field`; absent or null, the corner stays empty.
+ */
+export const TableSettingsKey: InjectionKey<Component | null> = Symbol("TableSettings");
+
 /** The host's field errors by `fieldErrorKey`; display-only, and null where there is no form. */
 export const FieldErrorsKey: InjectionKey<Ref<Readonly<Record<string, FieldError>>> | null> =
   Symbol("FieldErrors");
@@ -267,6 +283,8 @@ export interface CommitChannel {
   /** A live edit whose commit has not arrived yet; `flush` fires it on save. */
   pending(fieldname: string, value: any, row?: RowAddress): void;
   commit(fieldname: string, value: any, row?: RowAddress): void;
+  /** Drops a field's live edit that was cancelled. Optional: callers use `discard?.()`. */
+  discard?(fieldname: string, row?: RowAddress): void;
   rowChanged(row: RowAddress, change: RowChange): void;
 }
 
@@ -274,6 +292,7 @@ export interface CommitChannel {
 export const NO_COMMIT: CommitChannel = {
   pending: () => {},
   commit: () => {},
+  discard: () => {},
   rowChanged: () => {},
 };
 

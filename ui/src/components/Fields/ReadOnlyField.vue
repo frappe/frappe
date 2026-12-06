@@ -39,7 +39,8 @@ import { NUMBER_FIELDTYPES } from "../FormLayout/formatNumber";
 import { useFieldDisplay } from "../FormLayout/useFieldDisplay";
 import type { FieldComponentProps } from "./types";
 
-const props = defineProps<FieldComponentProps>();
+// `format`: a date or time field's own format, which a host hands the picker this replaces.
+const props = defineProps<FieldComponentProps & { format?: string }>();
 
 const doc = inject(DocKey, null);
 const parentDoc = inject(ParentDocKey, null);
@@ -49,11 +50,16 @@ const text = computed(() => {
 	const { field, modelValue } = props;
 	const unset = modelValue == null || modelValue === "";
 	const value = unset && NUMBER_FIELDTYPES.includes(field.fieldtype) ? 0 : modelValue;
-	return display(field, value, {
-		doc: doc?.value,
-		row: props.row,
-		parentDoc: parentDoc?.value,
-	});
+	return display(
+		field,
+		value,
+		{
+			doc: doc?.value,
+			row: props.row,
+			parentDoc: parentDoc?.value,
+		},
+		props.format
+	);
 });
 
 const address = computed(() => dataHref(props.field, props.modelValue));
