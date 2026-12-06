@@ -14,9 +14,11 @@ from urllib.parse import quote, unquote, urlsplit
 import frappe
 from frappe.mcp.protocol import INTERNAL_ERROR, INVALID_PARAMS, McpError
 from frappe.mcp.skill_files import MAX_SKILL_BYTES, MAX_SKILL_FILES, SkillFiles, is_hidden, path_mode
+from frappe.utils.caching import site_cache
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 PAGE_SIZE = 50
+CACHE_TTL = 300
 
 
 class SkillCatalog:
@@ -135,8 +137,7 @@ class _SkillManifest:
 
 	def entry(self, app: str, path: Path) -> dict:
 		files = self.apps[app]
-		skill_content = files.read(path)
-		frontmatter = files.frontmatter(path, skill_content)
+		frontmatter = files.frontmatter(path)
 		paths = sorted(set(files.paths(path.parent)) | {path})
 		if len(paths) > MAX_SKILL_FILES:
 			raise McpError(INTERNAL_ERROR, "Skill exceeds the 512 file limit", status=500)
@@ -145,18 +146,27 @@ class _SkillManifest:
 		for resource in paths:
 			key = (app, resource)
 			if key not in self.file_records:
-				content = skill_content if resource == path else files.read(resource, MAX_SKILL_BYTES - total)
-				self.file_records[key] = {
-					"uri": resource_uri(app, resource),
-					"digest": "sha256:" + hashlib.sha256(content).hexdigest(),
-					"size": len(content),
-				}
+				info = (files.root / resource).lstat()
+				self.file_records[key] = file_record(
+					app, files.root, resource, info.st_mtime_ns, info.st_size
+				)
 			record = self.file_records[key]
 			total += record["size"]
 			if total > MAX_SKILL_BYTES:
 				raise McpError(INTERNAL_ERROR, "Skill exceeds the 16 MiB size limit", status=500)
 			resources.append(record)
 		return {"uri": resource_uri(app, path), "frontmatter": frontmatter, "resources": resources}
+
+
+@site_cache(ttl=CACHE_TTL)
+def file_record(app: str, root: Path, path: Path, mtime_ns: int, size: int) -> dict:
+	"""Hash a file once per version; `mtime_ns` and `size` key the cache, so edits are re-hashed."""
+	content = SkillFiles(root).read(path)
+	return {
+		"uri": resource_uri(app, path),
+		"digest": "sha256:" + hashlib.sha256(content).hexdigest(),
+		"size": len(content),
+	}
 
 
 def resource_uri(app: str, path: Path) -> str:
@@ -170,7 +180,7 @@ def mime_type(path: Path) -> str:
 
 
 def cache_policy() -> dict:
-	return {"ttlMs": 0, "cacheScope": "private"}
+	return {"ttlMs": CACHE_TTL * 1000, "cacheScope": "private"}
 
 
 def page(items: list[dict], field: str, cursor: str | None, scope: str) -> dict:
