@@ -92,6 +92,10 @@ class SessionCache:
 		found.update({key: entry.session for key, entry in self._entries.items() if key[0] == partition})
 		return list(found.values())
 
+	def has_running(self) -> bool:
+		"""Whether a session runs, counting one evicted while its holder still uses it."""
+		return any(session.is_running for session in list(self._live.values()))
+
 	def __contains__(self, key: _Key) -> bool:
 		"""Cached, meaning it is holding budget — not merely still referenced."""
 		return key in self._entries
