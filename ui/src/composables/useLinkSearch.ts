@@ -57,15 +57,22 @@ export function useLinkSearches(
     const key = currentKey();
     loading.value = true;
     try {
-      const found = await Promise.all(
+      // One failed search leaves the others shown; only when all fail is nothing answered.
+      const settled = await Promise.allSettled(
         toValue(filterSets).map((filters) => searchLinks(target, { txt, filters, limit }))
       );
       if (mine !== generation) return;
+      const failed = settled.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected"
+      );
+      if (failed && settled.every((result) => result.status === "rejected")) throw failed.reason;
       answer.value = {
         key,
-        rows: found.map((rows) => (rows ?? []).map(toLinkOption)),
+        rows: settled.map((result) =>
+          result.status === "fulfilled" ? (result.value ?? []).map(toLinkOption) : []
+        ),
       };
-      error.value = null;
+      error.value = failed?.reason ?? null;
     } catch (failure) {
       if (mine === generation) error.value = failure;
     } finally {

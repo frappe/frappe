@@ -1,6 +1,6 @@
 import type { LinkGroup, LinkOption } from "./types";
 
-/** One section's search: its label and the field's filters merged with its own. */
+/** One section's search: its label and its own filters within the field's; the field's win on a clash. */
 export interface LinkSection {
   label: string;
   filters: Record<string, unknown>;
@@ -23,7 +23,7 @@ export function linkSections(filters: unknown, groups?: LinkGroup[]): LinkSectio
   if (!base) return null;
   return groups.map((group) => ({
     label: group.label,
-    filters: { ...base, ...group.filters },
+    filters: { ...group.filters, ...base },
   }));
 }
 

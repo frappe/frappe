@@ -149,7 +149,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ expand: [field: FieldNode] }>();
 const slots = defineSlots<{
-	/** The value while the field is not being edited; without it the row draws the kit's read view. */
+	/** The value while the field is not being edited; without it the row draws the kit's read view.
+	 *  An in-place row (Check, Rating…) always draws its control, so it never shows this. */
 	rest?: (props: {
 		field: FieldNode;
 		value: unknown;

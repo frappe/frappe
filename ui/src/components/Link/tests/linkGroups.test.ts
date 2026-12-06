@@ -153,6 +153,17 @@ describe("Link groups", () => {
     expect(list.at(-1)?.[1].at(-1)).toMatch(/^Create/);
   });
 
+  it("keeps the other sections when one section's search fails", async () => {
+    api.searchLinks.mockImplementation((doctype, query) =>
+      query.filters?.company_name === "Acme"
+        ? Promise.reject(new Error("bad filter"))
+        : answer(doctype, query)
+    );
+    const { state } = await mountLink({ groups: [ACME, OTHERS] });
+    await openList(state);
+    expect(shownList()).toEqual([["Other contacts", ["Ann", "Bob", "Cid"]]]);
+  });
+
   it("ignores a slower earlier search once a later one has answered", async () => {
     const held: Array<() => void> = [];
     api.searchLinks.mockImplementation((doctype, query) =>

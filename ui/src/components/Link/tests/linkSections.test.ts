@@ -16,6 +16,13 @@ describe("linkSections", () => {
     ]);
   });
 
+  it("keeps the field's own filter when a group filters the same field", () => {
+    const sections = linkSections({ company_name: "Acme" }, [
+      { label: "Globex", filters: { company_name: "Globex", status: "Open" } },
+    ]);
+    expect(sections?.[0].filters).toEqual({ company_name: "Acme", status: "Open" });
+  });
+
   it("is null without groups, so the list is flat", () => {
     expect(linkSections({ status: "Open" })).toBeNull();
     expect(linkSections({ status: "Open" }, [])).toBeNull();
