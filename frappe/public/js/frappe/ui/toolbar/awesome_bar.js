@@ -322,7 +322,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		return {
 			label: frappe.utils.escape_html(title || name),
 			description: frappe.utils.escape_html(details.filter(Boolean).join(" · ")),
-			value: __("{0} {1}", [__(doctype), name]),
+			value: `${__(doctype)} ${name}`,
 			route: ["Form", doctype, name],
 			index: 10000 - i,
 		};
