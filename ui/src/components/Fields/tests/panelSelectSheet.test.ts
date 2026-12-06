@@ -9,14 +9,25 @@ import SidePanelFieldRow from "../../SidePanel/SidePanelFieldRow.vue";
 import { CommitKey, DocKey, UpdateKey } from "../types";
 import type { FieldMeta } from "../types";
 
-const media = { phone: true, asked: 0, listening: 0 };
+const media = {
+  phone: true,
+  asked: 0,
+  listening: 0,
+  change: (_event: { matches: boolean }) => {},
+};
 
 function matchMedia(query: string) {
   media.asked++;
   return {
     matches: media.phone,
     media: query,
-    addEventListener: () => media.listening++,
+    addEventListener: (
+      _type: string,
+      listener: (event: { matches: boolean }) => void
+    ) => {
+      media.listening++;
+      media.change = listener;
+    },
     removeEventListener: () => media.listening--,
   };
 }
@@ -129,6 +140,52 @@ describe("a side panel Select on a phone", () => {
     expect(editing(host)).toBe(false);
   });
 
+  it("sends the row its Esc on a dismiss, cancelled and not bubbling past the row", async () => {
+    const { host } = await mountRow();
+    const cell = host
+      .querySelector<HTMLElement>("[data-slot=trigger]")!
+      .closest("[data-fieldname]")!;
+    const seen: boolean[] = [];
+    cell.addEventListener("keydown", (event) =>
+      seen.push(event.defaultPrevented)
+    );
+    const outside = vi.fn();
+    document.addEventListener("keydown", outside);
+    rowNamed("Open").click();
+    await settle();
+    document.removeEventListener("keydown", outside);
+    expect(seen).toEqual([true]);
+    expect(outside).not.toHaveBeenCalled();
+    expect(editing(host)).toBe(false);
+  });
+
+  it("closes the row when Esc closes the sheet", async () => {
+    const { host, commit } = await mountRow();
+    sheet()!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    );
+    await settle();
+    expect(sheet()).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    expect(editing(host)).toBe(false);
+  });
+
+  it("closes the sheet, and opens no list, when the window grows past 640px", async () => {
+    const { host } = await mount(() =>
+      h(SelectField, {
+        field: status,
+        modelValue: "Open",
+        panel: true,
+        openPicker: true,
+      })
+    );
+    expect(sheet()).not.toBeNull();
+    media.change({ matches: false });
+    await settle();
+    expect(sheet()).toBeNull();
+    expect(host.querySelector('[aria-expanded="true"]')).toBeNull();
+  });
+
   it("clears to the empty choice, unless the field is required", async () => {
     const { commit } = await mountRow();
     sheet()!.querySelector<HTMLElement>("[data-slot=clear]")!.click();
@@ -146,15 +203,13 @@ describe("a side panel Select on a phone", () => {
       h(SelectField, { field: status, modelValue: "Open", panel: true })
     );
     expect(sheet()).toBeNull();
-    host
-      .querySelector<HTMLElement>("[data-slot=trigger]")!
-      .dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          pointerType: "mouse",
-        })
-      );
+    host.querySelector<HTMLElement>("[data-slot=trigger]")!.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        pointerType: "mouse",
+      })
+    );
     await settle();
     expect(sheet()).not.toBeNull();
   });
@@ -174,6 +229,23 @@ describe("a Select that keeps its list", () => {
     await mountRow();
     expect(document.body.querySelector("[role=listbox]")).not.toBeNull();
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("a Select's attributes", () => {
+  it("reach its box, merged with the panel frame's classes", async () => {
+    media.phone = false;
+    const { host } = await mount(() =>
+      h(SelectField, {
+        field: status,
+        modelValue: "Open",
+        panel: true,
+        class: "x-host",
+      })
+    );
+    const trigger = host.querySelector("[data-slot=trigger]")!;
+    expect(trigger.classList.contains("x-host")).toBe(true);
+    expect(trigger.classList.contains("w-full")).toBe(true);
   });
 });
 

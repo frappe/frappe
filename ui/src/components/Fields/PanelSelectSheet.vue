@@ -84,12 +84,17 @@ function pick(choice: string) {
 }
 
 // Esc, a swipe or an outside tap close the sheet away from the row, so the row's own Esc never
-// runs; the trigger sends it.
+// runs: the sheet sends it to the row's cell. It does not bubble and is already cancelled, so a
+// dialog around the panel, which reka closes on an Esc nothing cancelled, stays open.
 watch(open, (isOpen) => {
 	if (isOpen) picked = false;
-	else if (!picked) {
-		const trigger = box?.value?.querySelector("[data-slot=trigger]");
-		trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-	}
+	else if (!picked) cancelRow();
 });
+
+function cancelRow() {
+	const cell = box?.value?.querySelector("[data-slot=trigger]")?.closest("[data-fieldname]");
+	const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+	escape.preventDefault();
+	cell?.dispatchEvent(escape);
+}
 </script>
