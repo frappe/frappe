@@ -19,14 +19,33 @@ export interface UseLinkSearch {
   search: (txt?: string, options?: { fresh?: boolean }) => Promise<void>;
 }
 
+/** Several searches of one doctype, one per filter set, asked and answered together. */
+export interface UseLinkSearches extends Omit<UseLinkSearch, "data"> {
+  /** One list of rows per filter set, in order; `null` until the first answer. */
+  data: ComputedRef<LinkSearchOption[][] | null>;
+}
+
 export function useLinkSearch(
   doctype: MaybeRefOrGetter<string | undefined>,
   filters: MaybeRefOrGetter<unknown> = {},
   limit?: number
 ): UseLinkSearch {
+  const searches = useLinkSearches(doctype, () => [toValue(filters)], limit);
+  return {
+    ...searches,
+    data: computed(() => searches.data.value?.[0] ?? null),
+  };
+}
+
+export function useLinkSearches(
+  doctype: MaybeRefOrGetter<string | undefined>,
+  filterSets: MaybeRefOrGetter<unknown[]>,
+  limit?: number
+): UseLinkSearches {
   // Rows with the doctype and filters they answer, so a changed target never shows stale rows.
-  const answer = shallowRef<{ key: string; rows: LinkSearchOption[] } | null>(null);
-  const currentKey = () => JSON.stringify([toValue(doctype) ?? "", toValue(filters) ?? null]);
+  const answer = shallowRef<{ key: string; rows: LinkSearchOption[][] } | null>(null);
+  const currentKey = () =>
+    JSON.stringify([toValue(doctype) ?? "", toValue(filterSets).map((f) => f ?? null)]);
   const loading = ref(false);
   const error = ref<unknown>(null);
   let generation = 0;
@@ -38,9 +57,14 @@ export function useLinkSearch(
     const key = currentKey();
     loading.value = true;
     try {
-      const found = await searchLinks(target, { txt, filters: toValue(filters), limit });
+      const found = await Promise.all(
+        toValue(filterSets).map((filters) => searchLinks(target, { txt, filters, limit }))
+      );
       if (mine !== generation) return;
-      answer.value = { key, rows: (found ?? []).map(toLinkOption) };
+      answer.value = {
+        key,
+        rows: found.map((rows) => (rows ?? []).map(toLinkOption)),
+      };
       error.value = null;
     } catch (failure) {
       if (mine === generation) error.value = failure;

@@ -25,6 +25,7 @@
 		v-model:open="open"
 		:doctype="field.options ?? ''"
 		:filters="field.filters"
+		:groups="field.groups"
 		:title="isName ? value ?? undefined : title"
 		:idLabels="isName"
 		:label="field.label"

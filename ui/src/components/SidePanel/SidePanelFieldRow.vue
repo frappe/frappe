@@ -65,7 +65,11 @@
 				@click="open"
 				@focus="onRestFocus"
 				@keydown.self="onRestKey"
-			/>
+			>
+				<template v-if="slots.rest" #default="restProps">
+					<slot name="rest" v-bind="restProps" />
+				</template>
+			</SidePanelRowRest>
 			<template v-if="showsRest && hasActions" #actions>
 				<span
 					v-if="summary"
@@ -144,6 +148,15 @@ const props = defineProps<{
 	suppressMailto?: boolean;
 }>();
 const emit = defineEmits<{ expand: [field: FieldNode] }>();
+const slots = defineSlots<{
+	/** The value while the field is not being edited; without it the row draws the kit's read view. */
+	rest?: (props: {
+		field: FieldNode;
+		value: unknown;
+		display: string;
+		placeholder: string;
+	}) => any;
+}>();
 
 const doc = inject(DocKey) ?? missing("DocKey");
 const update = inject(UpdateKey) ?? missing("UpdateKey");
