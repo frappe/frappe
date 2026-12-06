@@ -43,6 +43,11 @@ export interface GridProps {
   cannotAddRows?: boolean;
   /** Hide every way to delete a row. Rows can still be added and edited. */
   cannotDeleteRows?: boolean;
+  /**
+   * Cells draw read-only and a row click emits `edit`, so rows are edited in the
+   * consumer's dialog (Frappe's Editable Grid off). Add, delete, select and reorder stay.
+   */
+  rowClickEdits?: boolean;
   /** Optional heading shown above the grid. */
   label?: string;
   /** Helper text rendered below the grid. Hidden while an error is shown. */
@@ -83,7 +88,8 @@ export type GridEmits = {
   /** Rows were deleted, carrying them as they last were. */
   remove: [payload: { rows: Record<string, any>[] }];
   /**
-   * The user picked Edit in a row's menu (the ⋯ button or a right-click). Carries
+   * The user picked Edit in a row's menu (the ⋯ button or a right-click), or clicked
+   * a row of a `disabled` or `rowClickEdits` grid. Carries
    * the row and its index. `Grid` stays oblivious to *how* a row is edited — the
    * consumer (e.g. `TableField`) opens a dialog and renders the row however it likes.
    */

@@ -80,7 +80,8 @@ const childFields = [
 function render(
   initial: Record<string, any>[],
   onCommit?: (fieldname: string, value: any) => void,
-  errors?: Record<string, FieldError>
+  errors?: Record<string, FieldError>,
+  table: Record<string, unknown> = {}
 ) {
   const rows = ref(initial);
   const emitted: { name: string; value: any }[] = [];
@@ -99,7 +100,13 @@ function render(
   app = createApp({
     render: () =>
       h(TableField, {
-        field: { fieldname: "products", fieldtype: "Table", label: "Products", childFields },
+        field: {
+          fieldname: "products",
+          fieldtype: "Table",
+          label: "Products",
+          childFields,
+          ...table,
+        },
         modelValue: rows.value,
         "onUpdate:modelValue": (v: any) => emitted.push({ name: "update:modelValue", value: v }),
         onChange: (v: any) => emitted.push({ name: "change", value: v }),
@@ -318,3 +325,31 @@ describe("row-edit dialog", () => {
 function errorIn(fieldname: string): string | null {
   return dialog()!.querySelector(`input[data-fieldname="${fieldname}"]`)!.getAttribute("data-error");
 }
+
+describe("Editable Grid off", () => {
+  const renderDialogGrid = (rows: Record<string, any>[]) =>
+    render(rows, undefined, undefined, { editableGrid: false });
+
+  it("draws the cells read-only", () => {
+    renderDialogGrid([{ name: "r1", qty: "1", notes: "x" }]);
+    expect(host!.querySelectorAll(".grid-cell").length).toBe(2);
+    expect(host!.querySelectorAll(".grid-cell input").length).toBe(0);
+    expect(host!.querySelectorAll('.grid-cell [data-slot="read-value"]').length).toBe(2);
+  });
+
+  it("opens an editable row dialog on a row click", async () => {
+    const row = { name: "r1", qty: "1", notes: "" };
+    renderDialogGrid([row]);
+    host!.querySelector(".grid-cell")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(dialog()).not.toBeNull();
+    typeInDialog("qty", "4");
+    expect(row.qty).toBe("4");
+  });
+
+  it("keeps Add Row", () => {
+    renderDialogGrid([{ name: "r1", qty: "1" }]);
+    const labels = [...host!.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(labels).toContain("Add Row");
+  });
+});

@@ -5,6 +5,7 @@
 		:disabled="field.readOnly"
 		:cannotAddRows="field.cannotAddRows"
 		:cannotDeleteRows="field.cannotDeleteRows"
+		:rowClickEdits="rowClickEdits"
 		:label="field.label"
 		:description="field.description"
 		:required="field.reqd"
@@ -318,12 +319,16 @@ const cellFields = computed<Record<string, FieldNode>>(() =>
 	)
 );
 
+// Editable Grid off: cells only read, and a row click opens the (editable) row dialog.
+const rowClickEdits = computed(() => props.field.editableGrid === false);
+
 // Resolve the cell's conditionals against `row` (doc) and the table's doc (parent, so
 // `eval:parent.x` reaches it). Reactive, so the cell re-resolves on in-place edits.
-// A read-only table forces every cell read-only (only ever adds, never lifts it).
+// A read-only table, or one edited in the dialog, forces every cell read-only (only ever
+// adds, never lifts it).
 function cellField(fieldname: string, row: Record<string, any>): FieldNode {
 	const f = resolveFieldConditionals(cellFields.value[fieldname], row, parentDoc?.value ?? row);
-	return props.field.readOnly ? { ...f, readOnly: true } : f;
+	return props.field.readOnly || rowClickEdits.value ? { ...f, readOnly: true } : f;
 }
 
 // Bind the node's `ui.on` handlers onto the cell, injecting the row as a trailing
