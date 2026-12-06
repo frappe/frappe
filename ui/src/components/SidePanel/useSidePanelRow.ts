@@ -1,15 +1,15 @@
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, ref, toRaw, watch } from "vue";
 import { focusField } from "../Fields/focusField";
 import { placeCaret, placeCaretAtPoint, textOffsetAt } from "./openAtClick";
 
 export interface SidePanelRowOptions {
-  /** The value the editor opens on; a cancel puts it back. */
+  /** The value the editor opens on; a cancel puts it back unless the record changed it meanwhile. */
   value: () => unknown;
-  /** A live edit of the open editor. */
+  /** A live edit of the open editor; it writes the value as given, at once. */
   update: (value: unknown) => void;
   /** The control's change: the editor closes and the host saves. */
   commit: (value: unknown) => void;
-  /** Puts the opening value back after a cancel, and drops any pending edit. */
+  /** Puts the opening value back after a cancel, or the record's newer value, and drops any pending edit. */
   restore: (value: unknown) => void;
   /** Whether the row opens an editor: not read-only, and has something to pick from. */
   canEdit: () => boolean;
@@ -35,7 +35,8 @@ const POPOVER =
 /**
  * The open, commit and cancel of a side panel row. Each editable row is one tab stop: a focus that is
  * not a press opens its editor with no popover; Enter and Alt+↓ open it, and so does typing, which
- * keeps the key that opened it. Esc puts the opening value back; Enter or Esc leave focus on the row.
+ * keeps the key that opened it. Esc puts the opening value back, unless the record changed the value
+ * meanwhile; Enter or Esc leave focus on the row.
  */
 export function useSidePanelRow(options: SidePanelRowOptions) {
   const editing = ref(false);
@@ -47,6 +48,8 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
   const cell = ref<HTMLElement | null>(null);
 
   let opening: unknown;
+  // The last value this row wrote: a record value that differs from it was changed outside the row.
+  let draft: unknown;
   // Removing the focused input fires `change`, which would write the cancelled draft back.
   let cancelled = false;
   let clicked: number | null = null;
@@ -62,7 +65,7 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
   function open(event?: Event, picker = event instanceof MouseEvent) {
     if (options.opensElsewhere?.()) return options.openElsewhere?.();
     if (!options.canEdit()) return;
-    opening = options.value();
+    opening = draft = options.value();
     cancelled = false;
     restHeight.value =
       options.restText?.()?.closest<HTMLElement>("[data-fieldname]")
@@ -88,7 +91,10 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
   }
 
   function edit(value: unknown) {
-    if (!cancelled) options.update(value);
+    if (cancelled) return;
+    keepOutsideChange();
+    draft = value;
+    options.update(value);
   }
 
   function commit(value: unknown) {
@@ -97,11 +103,19 @@ export function useSidePanelRow(options: SidePanelRowOptions) {
     options.commit(value);
   }
 
+  // A value the record changed while the row was open (a reload, a pick that saved) is newer than
+  // the opening one, so a cancel puts that value back instead.
+  function keepOutsideChange() {
+    const current = options.value();
+    if (!Object.is(toRaw(current), toRaw(draft))) opening = current;
+  }
+
   // Every keystroke already wrote the draft, so a cancel has to put the opening value back.
   function cancel() {
     if (!editing.value) return;
     keepFocus = true;
     cancelled = true;
+    keepOutsideChange();
     options.restore(opening);
     editing.value = false;
   }
