@@ -108,28 +108,14 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 	set_scope(doctype) {
 		this.scope = doctype || null;
-		const $input = this.search_modal.find("#navbar-search");
-		$input.siblings(".awesomebar-scope").remove();
-		$input.attr(
-			"placeholder",
-			this.scope
-				? __("Search {0} or type > for actions", [__(this.scope)])
-				: __("Search or type a command")
-		);
-		if (!this.scope) return;
-
-		frappe.ui
-			.badge({
-				label: __(this.scope),
-				css_class: "awesomebar-scope",
-				title: __("Search everywhere"),
-			})
-			.attr({ role: "button", "aria-label": __("Search everywhere") })
-			.on("click", () => {
-				this.set_scope(null);
-				$input.trigger("focus").trigger("input");
-			})
-			.insertBefore($input);
+		this.search_modal
+			.find("#navbar-search")
+			.attr(
+				"placeholder",
+				this.scope
+					? __("Search {0} or type a command", [__(this.scope)])
+					: __("Search or type a command")
+			);
 	}
 
 	close() {
@@ -202,9 +188,15 @@ frappe.search.AwesomeBar = class AwesomeBar {
 						'<br><span class="text-muted ellipsis">' + __(d.description) + "</span>";
 				}
 
-				return $("<li></li>")
+				const $li = $("<li></li>");
+				if (d.group_heading) {
+					$li.addClass("awesomebar-group-start").append(
+						$('<div class="awesomebar-group-heading"></div>').text(d.group_heading)
+					);
+				}
+				return $li
 					.data("item.autocomplete", d)
-					.html(`<a style="font-weight:normal" href="${target}">${html}</a>`)
+					.append(`<a style="font-weight:normal" href="${target}">${html}</a>`)
 					.get(0);
 			},
 			sort: function (a, b) {
@@ -243,6 +235,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					.find(".cool-awesomebar-modal-footer")
 					.toggleClass("hide", cint(me.options?.length) == 0);
 
+				me.mark_groups(options);
 				awesomplete.options_with_desc = me.create_options_with_descriptions(options);
 				Awesomplete.prototype._itemCursor = 0;
 				awesomplete.list = options;
@@ -331,18 +324,37 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		const has_title = row.label != null && String(row.label) !== name;
 		const text = (value) => (value == null ? "" : frappe.utils.html2text(String(value)));
 		const title = text(has_title ? row.label : row.description);
-		const details = [
-			__(doctype),
-			title ? name : null,
-			has_title ? text(row.description) : null,
-		];
+		const details = [has_title ? text(row.description) : null, title ? name : null];
+		const meta = details.filter(Boolean).join(" · ");
 		return {
-			label: frappe.utils.escape_html(title || name),
-			description: frappe.utils.escape_html(details.filter(Boolean).join(" · ")),
+			label:
+				(meta
+					? `<span class="awesomebar-record-meta">${frappe.utils.escape_html(
+							meta
+					  )}</span>`
+					: "") + frappe.utils.escape_html(title || name),
 			value: `${__(doctype)} ${name}`,
 			route: ["Form", doctype, name],
+			record_of: doctype,
 			index: 10000 - i,
 		};
+	}
+
+	mark_groups(options) {
+		options.forEach((option) => delete option.group_heading);
+		if (!options.some((option) => option.record_of)) return;
+		let previous = null;
+		let other_groups = 0;
+		[...options]
+			.sort((a, b) => b.index - a.index)
+			.forEach((option) => {
+				if (option.record_of && !previous?.record_of) {
+					option.group_heading = __(option.record_of);
+				} else if (!option.record_of && (!previous || previous.record_of)) {
+					option.group_heading = other_groups++ ? __("More") : __("Go to");
+				}
+				previous = option;
+			});
 	}
 
 	get_page_actions(txt) {
@@ -620,6 +632,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.options = this.options.filter((option) => !keys.has(get_pick_key(option)));
 			}
 			this.options = this.merge_hook_results(this.options, results);
+			this.mark_groups(this.options);
 			$(this.awesomplete.ul).toggleClass("p-0 m-0", cint(this.options?.length) == 0);
 			this.search_modal
 				.find(".cool-awesomebar-modal-footer")
