@@ -1,0 +1,65 @@
+name: Squash on label
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: squash-${{ github.event.pull_request.number }}
+
+jobs:
+  squash:
+    if: github.event.label.name == 'squash' && github.event.pull_request.commits > 1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/helper/squash-pr.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Get Frappe Release Bot token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.FRAPPE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.FRAPPE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Squash
+        id: squash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BOT_NAME: "frappe-release-bot[bot]"
+          BOT_EMAIL: "346168705+frappe-release-bot[bot]@users.noreply.github.com"
+        run: .github/helper/squash-pr.sh
+
+      - name: Comment
+        if: always() && steps.squash.conclusion != 'skipped'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          OLD: ${{ github.event.pull_request.head.sha }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+          OUTCOME: ${{ steps.squash.outcome }}
+          CAN_MODIFY: ${{ github.event.pull_request.maintainer_can_modify }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          if [ "$OUTCOME" = success ]; then
+            body="Squashed $COMMITS commits into one because of the \`squash\` label. The previous head was $OLD."
+          elif [ "$FORK" = true ] && [ "$CAN_MODIFY" != true ]; then
+            body="The $COMMITS commits could not be squashed because \"Allow edits by maintainers\" is off. Could you please turn it on and add the \`squash\` label again, or squash the branch yourself?"
+          else
+            body="The $COMMITS commits could not be squashed. Could you please squash the branch yourself?"
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
