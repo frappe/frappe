@@ -2694,7 +2694,7 @@ class TestTransactionManagement(IntegrationTestCase):
 		self.assertEqual(isolation(), "serializable")
 
 		frappe.db.set_isolation_level(None)
-		frappe.db.rollback()
+		frappe.db.rollback(chain=True)
 		self.assertEqual(isolation(), session_isolation)
 		self.assertRaises(ValueError, frappe.db.set_isolation_level, "read uncommitted; drop table x")
 
