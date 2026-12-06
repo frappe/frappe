@@ -248,11 +248,11 @@ def init_request(request):
 
 
 def set_request_isolation_level(request):
-	"""Run the whole request at the isolation level its method asks for. The lookup may have opened
-	the connection, whose first transaction would then miss the level, so reconnect in that case."""
-	if isolation_level := frappe.api.get_isolation_level(request):
-		frappe.db.set_isolation_level(isolation_level)
-		frappe.db.close()
+	"""Run the whole request at the isolation level its method asks for. The lookup can open the
+	connection, so close it: the request then reconnects at that level, a failed lookup query
+	leaves no aborted transaction, and maintenance mode's replica leaves no primary one open."""
+	frappe.db.set_isolation_level(frappe.api.get_isolation_level(request))
+	frappe.db.close()
 
 
 def setup_read_only_mode():

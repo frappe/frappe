@@ -644,6 +644,12 @@ def whitelist(
 	if "GET" in methods and "QUERY" not in methods:
 		methods = (*methods, "QUERY")
 
+	if isolation_level is not None:
+		from frappe.database.utils import TRANSACTION_ISOLATION_LEVELS
+
+		if isolation_level not in TRANSACTION_ISOLATION_LEVELS:
+			raise ValueError(f"Unknown transaction isolation level: {isolation_level}")
+
 	def innerfn(fn):
 		from frappe.utils.typing_validations import validate_argument_types
 
@@ -654,11 +660,7 @@ def whitelist(
 
 		whitelisted.add(fn)
 		allowed_http_methods_for_whitelisted_func[fn] = methods
-		if isolation_level:
-			from frappe.database.utils import TRANSACTION_ISOLATION_LEVELS
-
-			if isolation_level not in TRANSACTION_ISOLATION_LEVELS:
-				raise ValueError(f"Unknown transaction isolation level: {isolation_level}")
+		if isolation_level is not None:
 			fn.isolation_level = isolation_level
 
 		if allow_guest:

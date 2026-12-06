@@ -104,10 +104,14 @@ API_URL_MAP = Map(
 
 
 def get_isolation_level(request: Request) -> str | None:
-	"""Return the isolation level a Postgres request's method asks for with `@frappe.whitelist`.
-	This runs before the database connects, so it reads the site's installed apps from its config,
-	and any failure only means the request runs at the session's level."""
-	if frappe.conf.db_type != "postgres" or request.method == "OPTIONS":
+	"""Return the isolation level a Postgres request's method asks for with `@frappe.whitelist`,
+	resolving the method the way the handler does. It runs before the request's first transaction,
+	so any failure only means the session's level."""
+	if (
+		frappe.conf.db_type != "postgres"
+		or request.method == "OPTIONS"
+		or not request.path.startswith("/api/")
+	):
 		return None
 
 	try:
@@ -118,14 +122,16 @@ def get_isolation_level(request: Request) -> str | None:
 
 def _get_isolation_level(request: Request) -> str | None:
 	from frappe.api import v1, v2
+	from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
 
 	endpoint, arguments = API_URL_MAP.bind_to_environ(request.environ).match()
 	if endpoint not in (v1.handle_rpc_call, v2.handle_rpc_call) or arguments.get("doctype"):
 		return None
 
 	method = frappe.override_whitelisted_method(arguments["method"].split("/")[0])
-	installed_apps = frappe.conf.installed_apps or frappe.get_installed_apps()
-	if method.split(".", 1)[0] not in installed_apps:
+	if get_server_script_map().get("_api", {}).get(method):
+		return None
+	if method.split(".", 1)[0] not in frappe.get_installed_apps():
 		return None
 
 	module_name, _dot, method_name = method.rpartition(".")
