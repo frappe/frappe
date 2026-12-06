@@ -196,6 +196,25 @@
                                   "type": "object",
                                   "additionalProperties": {}
                                 },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "filters": {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "linkFilters": {
                                   "anyOf": [
                                     {
@@ -475,6 +494,25 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "filters": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
         "linkFilters": {
           "anyOf": [
             {
@@ -752,6 +790,25 @@
                             "filters": {
                               "type": "object",
                               "additionalProperties": {}
+                            },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "filters": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                },
+                                "required": [
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "linkFilters": {
                               "anyOf": [
