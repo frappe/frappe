@@ -1,13 +1,7 @@
 <!-- One side panel row that draws the registry's control for its field: the value at rest, the
      control while open. It reads and writes the record through `DocKey`, `UpdateKey` and `CommitKey`. -->
 <template>
-	<div
-		v-if="!hidden"
-		ref="wrapper"
-		class="side-panel-row"
-		:data-error="message ? '' : undefined"
-		@pointerdown.capture="press"
-	>
+	<div v-if="!hidden" ref="wrapper" @pointerdown.capture="press">
 		<FieldDescription
 			v-if="field.description"
 			:id="descriptionId"
@@ -18,6 +12,8 @@
 			:is="kind.bare ? SidePanelBareRow : SidePanelField"
 			:label="field.label ?? field.fieldname"
 			:required="field.reqd"
+			:description="field.description"
+			:error="!!message"
 			:read-only="!interactive"
 			:href="showsRest && !summary ? recordLink.href.value : null"
 			:href-label="openLabel"
@@ -317,14 +313,3 @@ function describe(event: FocusEvent) {
 	target.setAttribute("aria-describedby", [...ids, descriptionId].join(" ").trim());
 }
 </script>
-
-<style scoped>
-/* The shell's box takes no error prop, so the row turns its focus ring and control red. */
-.side-panel-row[data-error] :deep(.field-box:focus-within),
-.side-panel-row[data-error] :deep(.field-box:has([data-state="open"])) {
-	--tw-ring-color: var(--outline-red-3);
-}
-.side-panel-row[data-error] :deep(.field-box [data-slot="control"]) {
-	color: var(--ink-red-6);
-}
-</style>

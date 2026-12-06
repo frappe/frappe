@@ -167,13 +167,13 @@ describe("a marked panel row", () => {
     );
   });
 
-  it("marks the row, which turns the box's ring red, while it holds the message", async () => {
+  it("turns the box's ring red while it holds the message", async () => {
     const root = await mount({ qty: "Quantity must be positive" });
+    const box = root.querySelector(".field-box")!;
 
-    expect(
-      root.querySelector(".side-panel-row")!.hasAttribute("data-error"),
-    ).toBe(true);
-    expect(root.querySelector(".field-box")).not.toBeNull();
+    expect(box.hasAttribute("data-error")).toBe(true);
+    expect(box.className).toContain("focus-within:ring-outline-red-3");
+    expect(box.className).not.toContain("focus-within:ring-outline-gray-3");
   });
 
   it("shows the message once and points the open control at it", async () => {
@@ -208,17 +208,20 @@ describe("a marked panel row", () => {
       qty: "Quantity must be positive",
     });
     const root = await mount(errors);
-    expect(
-      root.querySelector(".side-panel-row")!.hasAttribute("data-error"),
-    ).toBe(true);
+    expect(root.querySelector(".field-box")!.hasAttribute("data-error")).toBe(
+      true,
+    );
 
     delete errors.value.qty;
     await nextTick();
 
     expect(root.querySelector("span.text-sm[title]")).toBeNull();
-    expect(
-      root.querySelector(".side-panel-row")!.hasAttribute("data-error"),
-    ).toBe(false);
+    expect(root.querySelector(".field-box")!.hasAttribute("data-error")).toBe(
+      false,
+    );
+    expect(root.querySelector(".field-box")!.className).toContain(
+      "focus-within:ring-outline-gray-3",
+    );
     expect(
       root.querySelector<HTMLElement>('[data-fieldname="qty"] span')!.className,
     ).not.toContain("text-ink-red-6");
