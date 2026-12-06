@@ -569,7 +569,10 @@ def get_emails(email_strings: list[str]) -> list[str]:
 	for email_string in email_strings:
 		if email_string:
 			result = getaddresses([email_string])
-			email_addrs.extend(email[1] for email in result)
+			# `getaddresses` returns bare words untouched (`From: administrateur`
+			# or `From: Jon Dark` when the sender omits the domain). Those are not
+			# email addresses and must not reach contact creation.
+			email_addrs.extend(email[1] for email in result if "@" in email[1])
 	return email_addrs
 
 
