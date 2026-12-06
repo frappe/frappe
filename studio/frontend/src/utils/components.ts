@@ -164,7 +164,9 @@ function getComponentDefinitions(componentName: string) {
 
 function getSinglePropType(propTypes: string | string[]) {
 	if (typeof propTypes === "string") return propTypes
-	const hasNonPrimitiveType = propTypes.find((type: string) =>
+	const types = propTypes.filter((type) => type && type.toLowerCase() !== "null")
+	if (types.length === 1) return types[0]
+	const hasNonPrimitiveType = types.find((type: string) =>
 		["array", "object", "function"].includes(type?.toLowerCase()),
 	)
 	if (hasNonPrimitiveType) {
