@@ -306,7 +306,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					const query = txt.toLowerCase();
 					this.options.forEach((option) => {
 						if (
-							option.match?.toLowerCase() === query &&
+							typeof option.match === "string" &&
+							option.match.toLowerCase() === query &&
 							frappe.boot.user.can_read.includes(option.match)
 						) {
 							option.index += 20000;
