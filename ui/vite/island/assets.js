@@ -6,7 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-const { update_assets_json } = createRequire(import.meta.url)("../../../esbuild/assets_json.js");
+const { update_assets_json, merge_island_assets } = createRequire(import.meta.url)(
+	"../../../esbuild/assets_json.js"
+);
 
 /** Suffixes that make an island key unmistakable to the module loader. */
 export const ISLAND_JS_SUFFIX = ".island.js";
@@ -94,19 +96,9 @@ export async function writeIslandAssets(paths, relMap) {
 		])
 	);
 
-	await update_assets_json(paths.assetsJsonPath, (existing) => {
-		const kept = Object.fromEntries(
-			Object.entries(existing).filter(([, url]) => !url.startsWith(ownPrefix))
-		);
-		const taken = Object.keys(written).filter((key) => key in kept);
-		if (taken.length)
-			throw new Error(
-				"island: a build elsewhere on this bench already registers " +
-					taken.map((key) => `"${key}" (${kept[key]})`).join(", ") +
-					".\nAn island name is one bench-wide namespace. Rename the entry."
-			);
-		return { ...kept, ...written };
-	});
+	await update_assets_json(paths.assetsJsonPath, (existing) =>
+		merge_island_assets(existing, ownPrefix, written)
+	);
 	await invalidateAssetsCache(paths);
 	return written;
 }
