@@ -67,6 +67,11 @@ INDEX_PATTERN = re.compile(r"\s*\([^)]+\)\s*")
 DROP_INDEX_PATTERN = re.compile(r"\s*DROP\s+INDEX\s", flags=re.IGNORECASE)
 SINGLE_WORD_PATTERN = re.compile(r'([`"]?)(tab([A-Z]\w+))\1')
 MULTI_WORD_PATTERN = re.compile(r'([`"])(tab([A-Z]\w+)( [A-Z]\w+)+)\1')
+BULK_INSERT_IGNORE_DUPLICATES = {
+	"mariadb": ("INSERT IGNORE", ""),
+	"sqlite": ("INSERT OR IGNORE", ""),
+	"postgres": ("INSERT", " ON CONFLICT DO NOTHING"),
+}
 
 # Query Types
 DDL_QUERY_TYPES = frozenset(("alter", "drop", "create", "truncate", "rename"))
@@ -1641,22 +1646,21 @@ class Database:
 		:param fields: list of fields
 		:params values: iterable of values
 		"""
-		table = self.qb.DocType(doctype)
-
-		query = self.qb.into(table).columns(fields)
-
-		if ignore_duplicates:
-			# Pypika does not have same api for ignoring duplicates. The dialect is read off
-			# this connection rather than `frappe.conf`, which only describes the site's
-			# primary database.
-			if self.db_type in ("mariadb", "sqlite"):
-				query = query.ignore()
-			elif self.db_type == "postgres":
-				query = query.on_conflict().do_nothing()
-
+		options = {"_skip_sqlite_transpilation": True} if self.db_type == "sqlite" else {}
 		value_iterator = iter(values)
 		while value_chunk := tuple(itertools.islice(value_iterator, chunk_size)):
-			self._run_query(query.insert(*value_chunk))
+			query = self._get_bulk_insert_query(doctype, fields, len(value_chunk), ignore_duplicates)
+			self.sql(query, [value for row in value_chunk for value in row], **options)
+
+	def _get_bulk_insert_query(self, doctype, fields, row_count, ignore_duplicates):
+		insert, conflict_handler = "INSERT", ""
+		if ignore_duplicates:
+			insert, conflict_handler = BULK_INSERT_IGNORE_DUPLICATES[self.db_type]
+
+		table = get_table_name(doctype, wrap_in_backticks=True)
+		columns = ", ".join(f"`{field}`" for field in fields)
+		row = "(" + ", ".join(["%s"] * len(fields)) + ")"
+		return f"{insert} INTO {table} ({columns}) VALUES {', '.join([row] * row_count)}{conflict_handler}"
 
 	def advisory_lock(self, key, *, timeout=10):
 		"""Hold a session-level advisory lock for the duration of the `with` block. Postgres uses
