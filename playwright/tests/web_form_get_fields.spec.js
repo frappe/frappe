@@ -9,6 +9,7 @@ import {
 	SINGLE_PAGE_FIELDS,
 	expect_web_form_fields,
 	fill_new_web_form,
+	open_details,
 	open_get_fields,
 	replace_web_form,
 	seed_web_form,
@@ -107,6 +108,7 @@ async function open_picker_on_leftover_rows(desk, seed) {
 	// Get Fields flushes the builder first, so let it mount before the switch
 	await expect(desk.page.locator(CANVAS)).toBeAttached();
 
+	await open_details(desk.page);
 	await desk.fill_field("doc_type", "ToDo", "Link");
 	await expect.poll(() => desk.page.evaluate(() => cur_frm.doc.doc_type)).toBe("ToDo");
 	await desk.click_custom_action_button("Get Fields");
