@@ -726,6 +726,41 @@ class TestDB(IntegrationTestCase):
 
 		frappe.db.delete("ToDo", {"description": test_body})
 
+	def test_bulk_insert_keeps_quotes_percent_signs_and_nulls(self):
+		prefix = f"test_bulk_insert_values {random_string(10)}"
+		descriptions = ["it's", "back\\slash", "100% done %s %(name)s", None]
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{prefix}%")})
+
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description", "date"],
+			[[f"{prefix} {i}", description, "2026-12-07"] for i, description in enumerate(descriptions)],
+		)
+
+		rows = frappe.get_all(
+			"ToDo",
+			filters={"name": ("like", f"{prefix}%")},
+			fields=["description", "date"],
+			order_by="name asc",
+		)
+		self.assertEqual([row.description for row in rows], descriptions)
+		self.assertEqual({str(row.date) for row in rows}, {"2026-12-07"})
+
+	def test_bulk_insert_skips_duplicates_when_asked(self):
+		name = f"test_bulk_insert_duplicate {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], [[name, "first"]])
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description"],
+			[[name, "second"], [f"{name} new", "third"]],
+			ignore_duplicates=True,
+		)
+
+		self.assertEqual(frappe.db.get_value("ToDo", name, "description"), "first")
+		self.assertEqual(frappe.db.get_value("ToDo", f"{name} new", "description"), "third")
+
 	def test_bulk_update(self):
 		test_body = f"test_bulk_update - {random_string(10)}"
 
