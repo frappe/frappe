@@ -1,5 +1,10 @@
 <template>
-	<div class="column flex flex-col gap-4 min-w-0 flex-1">
+	<!-- Stacked below `sm`, a column with nothing to show draws nothing, so it leaves no gap;
+	     side by side it keeps its place. -->
+	<div
+		class="column flex-col gap-4 min-w-0 flex-1"
+		:class="entries.length ? 'flex' : 'hidden sm:flex'"
+	>
 		<div v-if="column.label && !column.hideLabel" class="text-ink-gray-9 max-w-fit text-base">
 			{{ __(column.label, [], labelContext) }}
 		</div>
