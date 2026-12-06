@@ -65,7 +65,12 @@ const pickers: { component: Component; field: FieldMeta }[] = [
 	},
 	{
 		component: SelectField,
-		field: { fieldname: "status", fieldtype: "Select", label: "Status", options: "\nOpen\nClosed" },
+		field: {
+			fieldname: "status",
+			fieldtype: "Select",
+			label: "Status",
+			options: "\nOpen\nClosed",
+		},
 	},
 	{
 		component: AutocompleteField,
