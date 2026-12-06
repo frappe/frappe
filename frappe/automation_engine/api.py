@@ -6,7 +6,12 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.automation_engine.actions.base import AutomationParamError, get_action, get_action_registry
+from frappe.automation_engine.actions.base import (
+	AutomationParamError,
+	get_action,
+	get_action_registry,
+	is_trusted_author,
+)
 from frappe.automation_engine.dispatch import kick_drainer, queue_trigger
 from frappe.automation_engine.events import registered_events
 from frappe.automation_engine.queue import QUEUE
@@ -38,6 +43,7 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 	_check_config_permission()
 	if doctype:
 		frappe.has_permission(doctype, throw=True)
+	trusted = is_trusted_author()
 	return {
 		"triggers": TRIGGER_TYPES,
 		# Every event, for a Wait step; only those about this DocType, for a trigger.
@@ -46,7 +52,9 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 		"fields": _doc_fields(doctype) if doctype else [],
 		"relationships": get_relationship_definitions(doctype),
 		"actions": [
-			a.as_dict() for a in get_action_registry().values() if _applies(a, doctype, trigger_type)
+			a.as_dict()
+			for a in get_action_registry().values()
+			if _applies(a, doctype, trigger_type) and (trusted or a.permitted(doctype))
 		],
 	}
 
@@ -59,8 +67,11 @@ def validate_action_params(
 	_check_config_permission()
 	action = get_action(action_type)
 	try:
+		parsed = frappe.parse_json(params) or {}
 		_validate_action_context(action, doctype, trigger_type)
-		action.validate(frappe.parse_json(params) or {}, doctype)
+		action.validate(parsed, doctype)
+		if not is_trusted_author():
+			action.check_permission(parsed, doctype)
 		return {"valid": True, "errors": []}
 	except AutomationParamError as e:
 		return {"valid": False, "errors": [{"fieldname": e.fieldname, "message": str(e)}]}

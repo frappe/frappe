@@ -26,6 +26,10 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import enable_safe_exec
 from frappe.utils.logging import get_log_db
 
+ADMIN_FLOW_CONTEXT = {
+	"rule": frappe._dict(name="AUTO-TEST", owner="Administrator", modified_by="Administrator")
+}
+
 
 def make_todo(**kwargs):
 	return frappe.get_doc({"doctype": "ToDo", "description": "x", **kwargs}).insert()
@@ -541,15 +545,19 @@ class TestRunScript(IntegrationTestCase):
 
 	def test_script_sees_the_document_and_returns_its_result(self):
 		todo = make_todo(description="scripted")
-		result = RunScript().execute(todo, {"script": "result['detail'] = 'saw ' + doc.description"}, {})
+		result = RunScript().execute(
+			todo, {"script": "result['detail'] = 'saw ' + doc.description"}, ADMIN_FLOW_CONTEXT
+		)
 		self.assertEqual(result["detail"], "saw scripted")
 
 	def test_script_without_a_result_still_reports_a_detail(self):
-		self.assertEqual(RunScript().execute(None, {"script": "x = 1"}, {})["detail"], "Ran script")
+		self.assertEqual(
+			RunScript().execute(None, {"script": "x = 1"}, ADMIN_FLOW_CONTEXT)["detail"], "Ran script"
+		)
 
 	def test_script_cannot_commit(self):
 		with self.assertRaises(Exception):
-			RunScript().execute(None, {"script": "frappe.db.commit()"}, {})
+			RunScript().execute(None, {"script": "frappe.db.commit()"}, ADMIN_FLOW_CONTEXT)
 
 
 class TestParamControls(IntegrationTestCase):

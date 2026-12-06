@@ -24,7 +24,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.translate import print_language
 from frappe.utils import cint, get_datetime, get_link_to_form, get_system_timezone
 from frappe.utils.jinja import render_template
-from frappe.utils.pdf import get_pdf
+from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM, get_pdf
 from frappe.utils.print_utils import resolve_pdf_generator
 
 no_cache = 1
@@ -62,6 +62,7 @@ def _enforce_multi_pdf_async_rate_limit():
 	frappe.cache.set(cache_key, 0, nx=True, ex=MULTI_PDF_ASYNC_RATE_WINDOW)
 
 	if frappe.cache.incrby(cache_key, 1) > MULTI_PDF_ASYNC_RATE_LIMIT:
+		frappe.local.response_headers["Retry-After"] = str(max(frappe.cache.ttl(cache_key), 1))
 		frappe.throw(
 			_("You hit the rate limit because of too many requests. Please try after sometime."),
 			frappe.RateLimitExceededError,
@@ -391,7 +392,7 @@ def _download_multi_pdf(
 
 	with BytesIO() as merged_pdf:
 		if password := (options or {}).get("password"):
-			pdf_writer.encrypt(password)
+			pdf_writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		pdf_writer.write(merged_pdf)
 		if task_id:
 			_file = frappe.get_doc(
@@ -402,6 +403,7 @@ def _download_multi_pdf(
 					"is_private": 1,
 				}
 			)
+			_file.flags.skip_file_size_check = True
 			_file.save()
 			frappe.publish_realtime(
 				f"task_complete:{task_id}",

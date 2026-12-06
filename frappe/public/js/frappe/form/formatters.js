@@ -63,7 +63,7 @@ frappe.form.formatters = {
 			const option = df.options.find((o) => o?.label && cstr(o.value) === cstr(value));
 			if (option) value = option.label;
 		}
-		return __(frappe.form.formatters["Data"](value, df));
+		return __(frappe.form.formatters["Data"](value, df), null, df?.parent);
 	},
 	Float: function (value, docfield, options, doc) {
 		if (value === null) {
@@ -400,7 +400,7 @@ frappe.form.formatters = {
 		if (!link_field) return "";
 		const formatted_values = rows.map((row) => {
 			const value = row[link_field.fieldname];
-			return `<span class="text-nowrap">
+			return `<span class="whitespace-nowrap">
 				${frappe.format(value, link_field, options, row)}
 			</span>`;
 		});

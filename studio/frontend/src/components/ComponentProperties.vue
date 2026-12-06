@@ -150,8 +150,7 @@ watchEffect(async () => {
 		declaredSlots.value = []
 		return
 	}
-	const slots = await getComponentSlots(props.block.componentName, props.block.isCustomVueComponent)
-	declaredSlots.value = slots.map((slot) => slot.name)
+	declaredSlots.value = await getComponentSlots(props.block.componentName, props.block.isCustomVueComponent)
 })
 
 const availableSlotOptions = computed(() => [

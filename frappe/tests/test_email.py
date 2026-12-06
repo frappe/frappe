@@ -415,6 +415,16 @@ class TestEmail(IntegrationTestCase):
 
 		self.assertEqual(email_queue.sender, user.email)
 
+	def test_sendmail_as_a_standard_user_sends_from_the_outgoing_account(self):
+		from frappe.email.doctype.email_account.email_account import EmailAccount
+
+		for sender in frappe.STANDARD_USERS:
+			with self.subTest(sender=sender):
+				email_queue = frappe.sendmail(
+					recipients=["test@example.com"], sender=sender, subject="Testing", message="Hello"
+				)
+				self.assertEqual(email_queue.sender, EmailAccount.find_outgoing().default_sender)
+
 	def test_unsubscribe(self):
 		from frappe.email.queue import unsubscribe
 

@@ -200,7 +200,6 @@ frappe.Application = class Application {
 			frappe.router.route();
 		}
 		frappe.router.on("change", () => {
-			$(".tooltip").hide();
 			if (frappe.frappe_toolbar && frappe.is_mobile()) frappe.frappe_toolbar.show_app_logo();
 		});
 	}
@@ -450,7 +449,7 @@ frappe.Application = class Application {
 					}
 
 					me.logged_out = true;
-					me.redirect_to_login();
+					window.location.href = "/login";
 				},
 			});
 		});

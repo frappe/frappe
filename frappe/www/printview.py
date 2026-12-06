@@ -410,6 +410,7 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, html: str = 
 		for style in get_print_format_styles(soup)
 		if style.name in ("page-size", "orientation")
 		or (style.name in ("page-width", "page-height") and re.fullmatch(PAGE_LENGTH, style.value.strip()))
+		or (style.name in PAGE_MARGIN_SIDES and re.fullmatch(f"0|{PAGE_LENGTH}", style.value.strip()))
 	}
 	paper_size = print_format and print_format.paper_size
 	if any(page_options.get(key) for key in ("page-size", "page-width", "page-height")):
@@ -441,7 +442,11 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, html: str = 
 	if cstr(page_options.get("orientation")).lower() == "landscape" and page_width < page_height:
 		page_width, page_height = page_height, page_width
 	return frappe.get_template("templates/print_formats/preview_page.css").render(
-		{"page_width": page_width, "page_height": page_height, "page_margin": get_page_margin(print_format)}
+		{
+			"page_width": page_width,
+			"page_height": page_height,
+			"page_margin": get_page_margin(print_format, page_options),
+		}
 	)
 
 
@@ -770,15 +775,15 @@ def get_print_style(
 	return css
 
 
-def get_page_margin(print_format: "PrintFormat" | None = None) -> str:
-	if (
-		not print_format
-		or not print_format.css
-		or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS
-	):
+def get_page_margin(print_format: "PrintFormat" | None = None, page_options: dict | None = None) -> str:
+	if not print_format or resolve_pdf_generator(print_format) not in HTML_PDF_GENERATORS:
 		return " ".join(["15mm"] * 4)
 
-	margins = get_page_rule_margins(print_format.css)
+	page_rule_margins = get_page_rule_margins(print_format.css) if print_format.css else {}
+	print_format_margins = {
+		side: value for side, value in (page_options or {}).items() if side in PAGE_MARGIN_SIDES
+	}
+	margins = page_rule_margins | print_format_margins
 	return " ".join(margins.get(side, "15mm") for side in PAGE_MARGIN_SIDES)
 
 

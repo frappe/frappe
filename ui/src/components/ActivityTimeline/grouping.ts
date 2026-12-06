@@ -2,9 +2,11 @@
 // folding (version summaries + assignment netting) the `activities` computed runs
 // over the fetched feed. No resource/socket imports so the logic stays unit-testable
 // in isolation.
+import { translate } from "../../utils/translate";
 import type {
   Activity,
   LogActivity,
+  TagLogActivity,
   VersionActivity,
   VersionChange,
 } from "./types";
@@ -33,10 +35,10 @@ export function timeValue(ts?: string): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-// Split a run when consecutive rows are >15m apart, so unrelated edit sessions
+// Split a run when consecutive rows are >10m apart, so unrelated edit sessions
 // don't fold together. (A single save writes all its fields at one timestamp, so
 // this only ever splits between distinct saves — never within one.)
-const VERSION_FOLD_MAX_GAP_MS = 15 * 60 * 1000;
+const VERSION_FOLD_MAX_GAP_MS = 10 * 60 * 1000;
 
 // True when `next` is close enough to `prev` (within the version-fold gap) to stay
 // in the same run; a missing timestamp never splits.
@@ -48,14 +50,91 @@ function withinGap(prev: Activity, next: Activity): boolean {
   );
 }
 
-// All consecutive-run grouping passes, in order: version folding, then assignment folding.
+// All consecutive-run grouping passes, in order: version, assignment, then tag folding.
 export function groupActivities(activities: Activity[]): Activity[] {
   let _activities = groupVersionActivities(activities);
   _activities = groupAssignmentActivities(_activities);
+  _activities = groupTagActivities(_activities);
   return _activities;
 }
 
-// Fold consecutive same-author version rows ≤15m apart; any other row splits the run.
+// Fold consecutive same-author tag rows ≤10m apart into one row with the net `added` /
+// `removed` name lists (a tag removed then added back is in neither); a run that nets to
+// nothing shows no row. The key stays the first row's so Vue reuses the item.
+export function groupTagActivities(activities: Activity[]): Activity[] {
+  const out: Activity[] = [];
+  let run: TagLogActivity[] = [];
+  const flush = () => {
+    const first = run[0];
+    const last = run[run.length - 1];
+    if (first && last && run.length === 1) out.push(first);
+    else if (first && last) {
+      const { added, removed } = netTags(run);
+      if (added.length || removed.length)
+        out.push({
+          ...last,
+          key: first.key,
+          data: { ...first.data, added, removed },
+        });
+    }
+    run = [];
+  };
+  for (const a of activities) {
+    const last = run[run.length - 1];
+    if (a.type !== "tag_log") {
+      flush();
+      out.push(a);
+      continue;
+    }
+    if (last && !(last.author?.email === a.author?.email && withinGap(last, a)))
+      flush();
+    run.push(a);
+  }
+  flush();
+  return out;
+}
+
+// +1 per add, −1 per remove, in first-seen order; a tag that nets to 0 changed nothing.
+function netTags(run: TagLogActivity[]) {
+  const net = new Map<string, number>();
+  for (const a of run)
+    net.set(a.data.tag, (net.get(a.data.tag) ?? 0) + (a.data.action === "added" ? 1 : -1));
+  const names = (sign: number) =>
+    [...net].filter(([, n]) => Math.sign(n) === sign).map(([tag]) => tag);
+  return { added: names(1), removed: names(-1) };
+}
+
+// Whole strings so translators see each one; looked up per call, after translations load.
+const VERBS = {
+  added: ["added tag", "added tags"],
+  removed: ["removed tag", "removed tags"],
+};
+
+// "added tags A, B & removed tag C" as phrases; the first row's action leads
+export function tagPhrases({
+  action,
+  tag,
+  added,
+  removed,
+}: TagLogActivity["data"]) {
+  const names = {
+    added: added ?? (action === "added" ? [tag] : []),
+    removed: removed ?? (action === "removed" ? [tag] : []),
+  };
+  const order =
+    action === "removed"
+      ? (["removed", "added"] as const)
+      : (["added", "removed"] as const);
+  return order
+    .filter((a) => names[a].length)
+    .map((a) => ({
+      action: a,
+      names: names[a],
+      verb: translate(VERBS[a][names[a].length > 1 ? 1 : 0]),
+    }));
+}
+
+// Fold consecutive same-author version rows ≤10m apart; any other row splits the run.
 export function groupVersionActivities(activities: Activity[]): Activity[] {
   const out: Activity[] = [];
   let run: VersionActivity[] = [];

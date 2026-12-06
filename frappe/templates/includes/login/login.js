@@ -40,7 +40,6 @@ login.bind_events = function () {
 	$(".form-signup").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.core.doctype.user.user.sign_up";
 		args.email = ($("#signup_email").val() || "").trim();
 		args.redirect_to = frappe.utils.sanitise_redirect(frappe.utils.get_url_arg("redirect-to"));
 		args.full_name = frappe.utils.xss_sanitise(($("#signup_fullname").val() || "").trim());
@@ -52,20 +51,19 @@ login.bind_events = function () {
 			login.show_field_error("signup_fullname", {{ _("Full name is required.") | tojson }});
 			return false;
 		}
-		login.call(args);
+		login.call(args, null, "/api/method/frappe.core.doctype.user.user.sign_up");
 		return false;
 	});
 
 	$(".form-forgot").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.core.doctype.user.user.reset_password";
 		args.user = ($("#forgot_email").val() || "").trim();
 		if (!args.user || !validate_email(args.user)) {
 			login.show_field_error("forgot_email", {{ _("Invalid Email.") | tojson }});
 			return false;
 		}
-		login.call(args);
+		login.call(args, null, "/api/method/frappe.core.doctype.user.user.reset_password");
 		return false;
 	});
 
@@ -82,13 +80,13 @@ login.bind_events = function () {
 	$(".form-login-with-email-link").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.www.login.send_login_link";
 		args.email = ($("#login_with_email_link_email").val() || "").trim();
+		args.redirect_to = frappe.utils.sanitise_redirect(frappe.utils.get_url_arg("redirect-to"));
 		if (!args.email || !validate_email(args.email)) {
 			login.show_field_error("login_with_email_link_email", {{ _("Invalid Email.") | tojson }});
 			return false;
 		}
-		login.call(args).then(() => {
+		login.call(args, null, "/api/method/frappe.www.login.send_login_link").then(() => {
 			login.show_success_banner({{ _("Please check your email.") | tojson }});
 			$("section:visible .resend-link").removeClass("hidden");
 			login.set_status({{ _("Sent") | tojson }});
@@ -210,7 +208,7 @@ login.signup = function () {
 
 
 // Login
-login.call = function (args, callback, url="/") {
+login.call = function (args, callback, url) {
 	login.show_loading();
 
 	return frappe.call({

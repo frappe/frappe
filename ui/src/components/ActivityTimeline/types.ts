@@ -92,6 +92,19 @@ export type AttachmentLogActivity = BaseActivity<
   }
 >;
 
+export type TagLogActivity = BaseActivity<
+  "tag_log",
+  {
+    name: string;
+    /** of the first row when folded; that phrase comes first */
+    action: "added" | "removed";
+    tag: string;
+    /** set when consecutive same-author rows fold: the tag names per action */
+    added?: string[];
+    removed?: string[];
+  }
+>;
+
 export type LogActivity = BaseActivity<
   "log",
   {
@@ -164,6 +177,7 @@ export type Activity =
   | EmailActivity
   | CommentActivity
   | AttachmentLogActivity
+  | TagLogActivity
   | LogActivity
   | VersionActivity;
 
@@ -218,6 +232,10 @@ export interface CommentItemSlots {
 
 export interface LogItemProps {
   activity: LogActivity | AttachmentLogActivity;
+}
+
+export interface TagLogItemProps {
+  activity: TagLogActivity;
 }
 
 export interface VersionItemProps {

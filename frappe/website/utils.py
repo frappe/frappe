@@ -249,6 +249,20 @@ def cleanup_page_name(title: str) -> str:
 	return name[:140]
 
 
+def validate_breadcrumbs(breadcrumbs):
+	if not breadcrumbs:
+		return
+	try:
+		parents = frappe.safe_eval(breadcrumbs, {"_": frappe._})
+	except Exception:
+		parents = None
+	if not isinstance(parents, list) or not all(isinstance(parent, dict) for parent in parents):
+		frappe.throw(
+			frappe._('Breadcrumbs must be a list like [{"label": "Jobs", "route": "jobs"}]'),
+			title=frappe._("Invalid Breadcrumbs"),
+		)
+
+
 def abs_url(path):
 	"""Deconstructs and Reconstructs a URL into an absolute URL or a URL relative from root '/'"""
 	if not path:

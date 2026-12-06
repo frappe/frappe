@@ -29,7 +29,8 @@ export default class GridRow {
 				if (
 					$(e.target).hasClass("grid-row-check") ||
 					$(e.target).hasClass("row-index") ||
-					$(e.target).parent().hasClass("row-index")
+					$(e.target).parent().hasClass("row-index") ||
+					$(e.target).closest("a[href]").length
 				) {
 					return;
 				}
@@ -270,7 +271,7 @@ export default class GridRow {
 			this.row_index = $(
 				`<div class="row-index col search">
 					<input type="text" class="form-control input-xs text-center" >
-					<span style="width: 33px;" class="d-block"></span>
+					<span style="width: 33px;" class="block"></span>
 				</div>`
 			).appendTo(this.row);
 
@@ -337,7 +338,7 @@ export default class GridRow {
 				if (!this.configure_columns) {
 					const edit_msg = __("Edit", "", "Edit grid row");
 					this.open_form_button = $(`
-						<div class="btn-open-row" data-toggle="tooltip" data-placement="right" title="${edit_msg}">
+						<div class="btn-open-row">
 							<a>${frappe.utils.icon("pencil", "xs")}</a>
 						</div>
 					`).appendTo(this.open_form_button);
@@ -351,7 +352,11 @@ export default class GridRow {
 							}
 						});
 
-					this.open_form_button.tooltip({ delay: { show: 600, hide: 100 } });
+					frappe.ui.tooltip(this.open_form_button, {
+						text: edit_msg,
+						side: "right",
+						delay: 600,
+					});
 				}
 
 				if (this.is_too_small()) {
@@ -725,9 +730,6 @@ export default class GridRow {
 				? this._format_static_value(this.doc[df.fieldname], df, this.doc)
 				: __(df.label, null, df.parent);
 
-			if (this.doc && df.fieldtype === "Select") {
-				txt = __(txt);
-			}
 			let column;
 			if (!this.columns[df.fieldname] && !this.show_search) {
 				column = this.make_column(df, width, txt, ci);
@@ -1532,7 +1534,26 @@ export default class GridRow {
 		if (df && RICH_TEXT_FIELDTYPES.includes(df.fieldtype)) {
 			return strip_html(cstr(value));
 		}
+		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
+			this.fetch_missing_link_title(df, value);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
+	}
+
+	fetch_missing_link_title(df, value) {
+		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
+		if (
+			!value ||
+			!(frappe.boot?.link_title_doctypes || []).includes(doctype) ||
+			frappe.utils.get_link_title(doctype, value) !== undefined
+		) {
+			return;
+		}
+		frappe.utils.fetch_link_title(doctype, value).then(() => {
+			if (frappe.utils.get_link_title(doctype, value) !== undefined) {
+				this.refresh_field(df.fieldname);
+			}
+		});
 	}
 
 	refresh_field(fieldname, txt) {

@@ -809,7 +809,7 @@ class QueueBuilder:
 
 	@property
 	def sender(self):
-		if not self._sender or self._sender == "Administrator":
+		if not self._sender or self._sender in frappe.STANDARD_USERS:
 			email_account = self.get_outgoing_email_account()
 			return email_account.default_sender
 		return self._sender
@@ -1018,6 +1018,7 @@ class QueueBuilder:
 					),
 					now=frappe.in_test or send_now,
 					queue="long",
+					enqueue_after_commit=not (frappe.in_test or send_now),
 				)
 
 	def send_emails(self, queue_data, final_recipients):

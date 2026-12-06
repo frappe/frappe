@@ -137,7 +137,6 @@ export default class GridImport {
 		this.dialog = new frappe.ui.Dialog({
 			title: this.step_title(TAB_UPLOAD),
 			size: "large",
-			centered: true,
 		});
 		$(this.dialog.wrapper).addClass("grid-import-dialog");
 		this.dialog.$body.addClass("grid-import-body");

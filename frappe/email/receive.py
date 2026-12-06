@@ -38,6 +38,7 @@ from frappe.utils import (
 	parse_addr,
 	sanitize_html,
 	strip,
+	validate_email_address,
 )
 from frappe.utils.html_utils import clean_email_html
 from frappe.utils.user import is_system_user
@@ -505,14 +506,19 @@ class Email:
 			self.from_email = None
 			return
 
-		if _reply_to and not frappe.db.get_value(
-			"Email Account", {"email_id": extract_email_id(_reply_to), "enable_incoming": 1}, "email_id"
+		reply_to_email = extract_email_id(_reply_to) if _reply_to else None
+		if (
+			reply_to_email
+			and validate_email_address(reply_to_email)
+			and not frappe.db.get_value(
+				"Email Account", {"email_id": reply_to_email, "enable_incoming": 1}, "email_id"
+			)
 		):
-			self.from_email = extract_email_id(_reply_to)
+			self.from_email = reply_to_email
 		else:
 			self.from_email = extract_email_id(_from_email)
 
-		self.from_email = self.from_email.lower()
+		self.from_email = validate_email_address(self.from_email.lower()) or None
 		self.from_real_name = parse_addr(_from_email)[0] if "@" in _from_email else _from_email
 
 	@staticmethod

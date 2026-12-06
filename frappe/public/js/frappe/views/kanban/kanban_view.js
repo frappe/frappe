@@ -210,8 +210,9 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 	refresh() {
 		this.freeze(true);
 
+		// cards draw their tag pills once, so fetch the colours alongside the cards
 		return Promise.resolve(this.load_lib)
-			.then(() => this.refresh_kanban_pages())
+			.then(() => Promise.all([this.refresh_kanban_pages(), frappe.tags.load_colors()]))
 			.then(() => {
 				this.toggle_result_area();
 				this.before_render();
@@ -331,11 +332,10 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 		call_args.args.filters.push([this.doctype, "name", "in", names]);
 		call_args.args.start = 0;
 
-		frappe.call(call_args).then(({ message }) => {
-			if (!message) return;
-			const data = frappe.utils.dict(message.keys, message.values);
+		frappe.call(call_args).then((r) => {
+			const data = this.get_rows(r);
 
-			if (!(data && data.length)) {
+			if (!data.length) {
 				this.data = this.data.filter((d) => !names.includes(d.name));
 			} else {
 				const index_by_name = new Map(this.data.map((doc, i) => [doc.name, i]));

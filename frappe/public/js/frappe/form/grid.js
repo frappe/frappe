@@ -854,8 +854,8 @@ export default class Grid {
 		// it is used in other logic for the same buttons and will cause conflicts
 		this.wrapper
 			.find(".grid-add-row, .grid-add-multiple-rows, .grid-upload")
-			.toggleClass("d-none", !is_editable);
-		this.wrapper.find(".grid-download").toggleClass("d-none", is_editable);
+			.toggleClass("hidden", !is_editable);
+		this.wrapper.find(".grid-download").toggleClass("hidden", is_editable);
 	}
 
 	setup_fields() {

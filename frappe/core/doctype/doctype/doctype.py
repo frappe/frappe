@@ -696,6 +696,8 @@ class DocType(Document):
 		if not self.has_value_changed("has_web_view"):
 			return
 
+		check_doctype_files_writable()
+		self.validate_name()
 		despaced_name = self.name.replace(" ", "")
 		scrubbed_name = frappe.scrub(self.name)
 		scrubbed_module = frappe.scrub(self.module)
@@ -781,6 +783,7 @@ class DocType(Document):
 			clear_controller_cache(self.name)
 
 	def rename_files_and_folders(self, old, new):
+		check_doctype_files_writable()
 		# move files
 		new_path = get_doc_path(self.module, "doctype", new)
 		old_path = get_doc_path(self.module, "doctype", old)
@@ -797,6 +800,8 @@ class DocType(Document):
 		frappe.msgprint(_("Renamed files and replaced code in controllers, please check!"))
 
 	def rename_inside_controller(self, new, old, new_path):
+		check_doctype_files_writable()
+		self.validate_name(new)
 		for fname in ("{}.js", "{}.py", "{}_list.js", "{}_calendar.js", "test_{}.py", "test_{}.js"):
 			fname = os.path.join(new_path, fname.format(frappe.scrub(new)))
 			if os.path.exists(fname):
@@ -1019,12 +1024,17 @@ class DocType(Document):
 		"""Export to standard folder `[module]/doctype/[name]/[name].json`."""
 		from frappe.modules.export_file import write_document_file
 
+		check_doctype_files_writable()
+		self.validate_name()
+
 		doctype = frappe.get_doc("DocType", self.name)
 		doctype.flags.removed_permissions = self.flags.removed_permissions
 		write_document_file(doctype, create_init=True)
 
 	def make_controller_template(self):
 		"""Make boilerplate controller template."""
+		check_doctype_files_writable()
+		self.validate_name()
 		make_boilerplate("controller._py", self)
 
 		if not self.istable:
@@ -1258,6 +1268,16 @@ class DocType(Document):
 
 		if len(unique_links) < len(self.links or []):
 			self.links = unique_links
+
+
+def check_doctype_files_writable() -> None:
+	"""DocType files are written into apps, which only a developer's site or an install does."""
+	if not (frappe.conf.developer_mode or frappe.flags.allow_doctype_export):
+		frappe.throw(
+			_("DocType files can only be written in developer mode."),
+			frappe.PermissionError,
+			title=_("Not Allowed"),
+		)
 
 
 def validate_series(dt, autoname=None, name=None):

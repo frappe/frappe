@@ -118,22 +118,20 @@ export function useDraftSave({
 			const snapshot = () =>
 				Object.fromEntries(LETTERHEAD_EDITED_FIELDS.map((key) => [key, doc[key]]));
 			let sent = snapshot();
-			return frappe
-				.call({ method: "frappe.client.save", args: { doc }, silent: true })
+			return letterhead_request(doc, "PATCH", { args: doc, json: true, silent: true })
 				.catch((xhr) => {
-					if (xhr?.responseJSON?.exc_type !== "TimestampMismatchError") throw xhr;
+					if (xhr?.responseJSON?.errors?.[0]?.type !== "TimestampMismatchError")
+						throw xhr;
 					// not frappe.db.get_doc: that syncs the reply into locals, and the
 					// letter head the inspector is bound to is that very object
 					sent = snapshot();
-					return frappe
-						.xcall("frappe.client.get", { doctype: "Letter Head", name: doc.name })
-						.then((fresh) => {
-							Object.assign(doc, fresh, sent);
-							return frappe.call("frappe.client.save", { doc });
-						});
+					return letterhead_request(doc, "GET").then((r) => {
+						Object.assign(doc, r.data, sent);
+						return letterhead_request(doc, "PATCH", { args: doc, json: true });
+					});
 				})
 				.then((r) => {
-					doc.modified = r.message.modified;
+					doc.modified = r.data.modified;
 					// an edit made while the request was in flight is still unsaved
 					doc._dirty = LETTERHEAD_EDITED_FIELDS.some((key) => doc[key] !== sent[key]);
 					if (letterhead_failed.value === doc) letterhead_failed.value = null;
@@ -142,6 +140,14 @@ export function useDraftSave({
 		};
 		letterhead_push = letterhead_push.then(run, run);
 		return letterhead_push;
+	}
+	function letterhead_request(doc, type, opts = {}) {
+		return frappe.call({
+			url: `/api/v2/document/Letter%20Head/${encodeURIComponent(doc.name)}/`,
+			type,
+			api_version: "v2",
+			...opts,
+		});
 	}
 	function save_letterhead() {
 		if (!letterhead.value?._dirty) return Promise.resolve();
@@ -185,7 +191,9 @@ export function useDraftSave({
 		} catch {
 			// not a frappe error payload
 		}
-		return r?.exc_type || xhr?.statusText || "";
+		const errors = (r?.errors || []).map((e) => e.message).filter(Boolean);
+		if (errors.length) return errors.join("<br>");
+		return r?.exc_type || r?.errors?.[0]?.type || xhr?.statusText || "";
 	}
 	function report_failure(
 		xhr,
