@@ -3,6 +3,7 @@
 import datetime
 import json
 import threading
+from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _, scrub
@@ -14,8 +15,9 @@ from frappe.model.document import Document
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cint, cstr
-from frappe.utils.safe_exec import check_safe_sql_query, safe_exec
-from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder
+
+if TYPE_CHECKING:
+	from frappe.utils.xlsxutils import XLSXMetadata
 
 
 class Report(Document):
@@ -184,6 +186,8 @@ class Report(Document):
 		if not self.query:
 			frappe.throw(_("Must specify a Query to run"), title=_("Report Document Error"))
 
+		from frappe.utils.safe_exec import check_safe_sql_query
+
 		check_safe_sql_query(self.query)
 
 		result = [list(t) for t in frappe.db.sql(self.query, filters)]
@@ -236,6 +240,8 @@ class Report(Document):
 		return self.get_module_method("execute")(frappe._dict(filters))
 
 	def execute_script(self, filters):
+		from frappe.utils.safe_exec import safe_exec
+
 		# server script
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
 		safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
