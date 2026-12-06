@@ -310,7 +310,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 							option.match.toLowerCase() === query &&
 							frappe.boot.user.can_read.includes(option.match)
 						) {
-							option.index += 20000;
+							option.index += 70000;
 						}
 					});
 					return (rows || []).map((row, i) => this.make_record_option(doctype, row, i));
