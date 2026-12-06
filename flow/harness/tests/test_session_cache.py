@@ -20,6 +20,17 @@ def _fill(session, kilobytes):
 	session.log.append(ToolResult(tool_call_id="c1", name="grep", content="x" * (kilobytes * 1024)))
 
 
+class GatedModel(MockModel):
+	def __init__(self):
+		super().__init__(replies=[AssistantMessage(content="ok")])
+		self.release = asyncio.Event()
+
+	async def run(self, request):
+		await self.release.wait()
+		async for event in super().run(request):
+			yield event
+
+
 def test_cache_drops_the_least_recently_used_session(tmp_path):
 	store = _store(tmp_path)
 	first = store.create(SessionConfig(model="mock", session_id="first"))
@@ -57,16 +68,6 @@ def test_a_dropped_session_comes_back_from_its_log(tmp_path):
 async def test_only_a_session_in_use_outlives_the_budget(tmp_path):
 	"""A live stream or a run holds a session past the budget; once it ends the session
 	is let go. Nothing idle stays cached, and every call still answers off the log."""
-
-	class GatedModel(MockModel):
-		def __init__(self):
-			super().__init__(replies=[AssistantMessage(content="ok")])
-			self.release = asyncio.Event()
-
-		async def run(self, request):
-			await self.release.wait()
-			async for event in super().run(request):
-				yield event
 
 	for budget in (0, SESSION_OVERHEAD // 2):  # no room for even one idle session
 		store = _store(tmp_path / str(budget), max_bytes=budget)
@@ -142,3 +143,18 @@ def test_deleting_a_session_releases_its_bytes(tmp_path):
 
 	assert cache.used_bytes == 0
 	assert "doomed" not in store._cache
+
+
+async def test_the_store_knows_when_any_session_runs(tmp_path):
+	store = _store(tmp_path, max_bytes=0)
+	session = store.create(SessionConfig(model="mock", session_id="busy"))
+	assert not store.has_running()
+
+	model = GatedModel()
+	handle = await session.run("go", model=model)
+	assert "busy" not in store._cache  # evicted, yet still running
+	assert store.has_running()
+
+	model.release.set()
+	await handle.task
+	assert not store.has_running()
