@@ -21,14 +21,27 @@ function ask(page, world, question) {
 
 			frappe.boot.module_sidebars = Object.fromEntries(
 				Object.entries(sidebars).map(([shell, value]) => {
-					const { links = [], app } = Array.isArray(value) ? { links: value } : value;
+					const {
+						links = [],
+						workspace_links = [],
+						workspaces = [],
+						module = shell,
+						app,
+					} = Array.isArray(value) ? { links: value } : value;
 					return [
 						shell,
 						{
 							name: shell,
-							module: shell,
+							module,
 							app,
-							items: links.map((link_to) => ({ link_type: "DocType", link_to })),
+							workspaces,
+							items: [
+								...links.map((link_to) => ({ link_type: "DocType", link_to })),
+								...workspace_links.map((link_to) => ({
+									link_type: "Workspace",
+									link_to,
+								})),
+							],
 						},
 					];
 				})
@@ -196,6 +209,34 @@ test.describe("Sidebar resolution", () => {
 					.toBe(expected);
 			});
 		}
+	});
+
+	test("sibling sidebars keep the dock highlight on the explicitly linked workspace", async ({
+		page,
+	}) => {
+		const workspaces = ["Dispatch Home", "Fleet Home", "Transport Overview"];
+		const world = {
+			sidebars: {
+				Dispatch: { module: "Transport", workspaces, workspace_links: ["Dispatch Home"] },
+				Fleet: { module: "Transport", workspaces, workspace_links: ["Fleet Home"] },
+			},
+			on_screen: "Dispatch",
+			url_shell: "Dispatch",
+		};
+		const resolved = await ask(page, world, ["shell_for_route", ["Workspaces", "Fleet Home"]]);
+		expect(resolved).toBe("Fleet");
+		for (const shell of ["Fleet", "Dispatch"]) {
+			expect(
+				await ask(page, { ...world, on_screen: resolved }, [
+					"is_active_entry",
+					{ link_type: "Sidebar", module: shell },
+				])
+			).toBe(shell === "Fleet");
+		}
+		// A workspace without an explicit link retains the module's fallback.
+		expect(await ask(page, world, ["module_for_workspace", "Transport Overview"])).toBe(
+			"Dispatch"
+		);
 	});
 
 	test("picks the shell a URL should name", async ({ page }) => {
