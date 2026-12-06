@@ -61,6 +61,10 @@ class TestSkills(McpTestCase):
 			)
 		directory = self.rpc("resources/directory/read", {"uri": self.uri}).json["result"]["resources"]
 		self.assertEqual({item["uri"] for item in directory}, {item["uri"] for item in entry["resources"]})
+		skills = self.root.rename(self.enterContext(TemporaryDirectory()))
+		self.assertEqual(self.rpc("skills/list").json["result"]["skills"], [])
+		self.root.symlink_to(skills, target_is_directory=True)
+		self.assertEqual(self.rpc("skills/list").json["result"]["skills"], [])
 
 	def test_hidden_files_and_unsafe_paths_are_rejected(self):
 		(self.skill / ".env").write_text("private")
