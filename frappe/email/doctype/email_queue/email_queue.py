@@ -10,6 +10,7 @@ import traceback
 from contextlib import suppress
 from email.parser import Parser
 from email.policy import SMTP
+from email.utils import formatdate
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -516,6 +517,9 @@ class SendMailContext:
 
 		if self.is_only_reply_to_address(message_obj, recipient_email):
 			del message_obj["Reply-To"]
+
+		if message_obj["Date"]:
+			message_obj.replace_header("Date", formatdate())
 
 		for attachment in self.attachments:
 			add_attachment(**attachment, parent=message_obj)
