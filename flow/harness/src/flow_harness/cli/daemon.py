@@ -173,6 +173,15 @@ def watch_parent_stdin() -> None:
 	threading.Thread(target=_watch, name="parent-watch", daemon=True).start()
 
 
+def inherited_socket() -> socket.socket | None:
+	"""The listening socket systemd passed to this process (socket activation), if any."""
+	if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+		return None
+	sock = socket.socket(fileno=3)
+	sock.set_inheritable(False)
+	return sock
+
+
 def bind_unix(socket_path: str) -> socket.socket:
 	"""Bind and listen on a unix socket, replacing any stale file at the path.
 
