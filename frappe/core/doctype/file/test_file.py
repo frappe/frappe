@@ -1731,7 +1731,8 @@ class TestTextEditorRowImages(IntegrationTestCase):
 		frappe.db.rollback()
 		frappe.delete_doc_if_exists("DocType", cls.parent.name)
 		frappe.delete_doc_if_exists("DocType", cls.child.name)
-		frappe.db.commit()
+		# The tables drop with DDL, but the DocType rows stay uncommitted and would come back.
+		frappe.db.commit()  # nosemgrep
 
 	def test_row_image_becomes_a_file_on_the_parent(self):
 		doc = frappe.get_doc(
