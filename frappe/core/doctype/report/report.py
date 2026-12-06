@@ -14,18 +14,10 @@ from frappe.desk.reportview import append_totals_row
 from frappe.model.document import Document
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
-<<<<<<< HEAD
 from frappe.utils import cint, cstr
-from frappe.utils.safe_exec import check_safe_sql_query, safe_exec
-from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder
-=======
-from frappe.utils import cast, cint, cstr, get_datetime, get_timedelta, now, nowtime, sbool
 
 if TYPE_CHECKING:
 	from frappe.utils.xlsxutils import XLSXMetadata
-
-FRAMEWORK_FILTER_KEYS = ("translate_data", "prepared_report_name")
->>>>>>> df9d96f (perf: import safe_exec, print and CLI code only where it is used)
 
 
 class Report(Document):
