@@ -10,6 +10,7 @@ import Block from "@/runtime/utils/block"
 import { COMPONENTS } from "@/data/components"
 import { getBlockInstance } from "@/runtime/utils/serializer"
 import { registerGlobalComponents } from "@/runtime/globals"
+import { getComponentProps } from "@/utils/components"
 
 const propRow = (propName: string) => cy.contains(".group", new RegExp(`^\\s*${propName}\\s*$`))
 
@@ -48,5 +49,14 @@ describe("props editor", () => {
 	it("saves a number prop as a number, also when it accepts null", () => {
 		propRow("delta").find("input").should("have.attr", "type", "number").clear().type("0").blur()
 		cy.wrap(block).its("componentProps.delta").should("equal", 0)
+	})
+})
+
+describe("prop input types", () => {
+	it("reads a nullable number type from the JSON types when the build keeps no runtime type", () => {
+		// a production build compiles `delta?: number | null` to `delta: {}`
+		const props = getComponentProps("NumberCard", { props: { delta: {}, title: {} } } as any)
+		expect(props.delta.inputType).to.equal("number")
+		expect(props.title.inputType).to.equal("text")
 	})
 })
