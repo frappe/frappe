@@ -25,65 +25,78 @@
 				<h3 v-if="section.label" class="px-3 pb-1 pt-3 text-sm text-ink-gray-5">
 					{{ section.label }}
 				</h3>
-				<ItemListRow
+				<!-- A native button around the row: an app that registers frappe-ui's Button globally
+				     would turn ItemListRow's `as="button"` into that component. -->
+				<button
 					v-for="item in section.options"
 					:key="item.value"
-					as="button"
 					type="button"
-					size="lg"
-					:selected="isPicked(item.value)"
+					:class="ROW_BUTTON"
 					:aria-pressed="isPicked(item.value)"
-					class="gap-3 text-start"
 					@click="pick(item.value)"
 				>
-					<template v-if="$slots['item-prefix']" #prefix>
-						<slot
-							name="item-prefix"
-							:item="item"
-							:query="query"
-							:selected="isPicked(item.value)"
-						/>
-					</template>
-					<span class="flex min-w-0 flex-col gap-0.5">
-						<span class="truncate text-ink-gray-8">{{ item.label }}</span>
-						<span v-if="item.description" class="truncate text-base text-ink-gray-5">
-							{{ item.description }}
+					<ItemListRow
+						size="lg"
+						:selected="isPicked(item.value)"
+						class="gap-3"
+						:class="{ 'hover:bg-surface-gray-2': !isPicked(item.value) }"
+					>
+						<template v-if="$slots['item-prefix']" #prefix>
+							<slot
+								name="item-prefix"
+								:item="item"
+								:query="query"
+								:selected="isPicked(item.value)"
+							/>
+						</template>
+						<span class="flex min-w-0 flex-col gap-0.5">
+							<span class="truncate text-ink-gray-8">{{ item.label }}</span>
+							<span
+								v-if="item.description"
+								class="truncate text-base text-ink-gray-5"
+							>
+								{{ item.description }}
+							</span>
 						</span>
-					</span>
-					<template v-if="isPicked(item.value)" #suffix>
-						<span class="lucide-check size-4 text-ink-gray-7" aria-hidden="true" />
-					</template>
-				</ItemListRow>
+						<template v-if="isPicked(item.value)" #suffix>
+							<span class="lucide-check size-4 text-ink-gray-7" aria-hidden="true" />
+						</template>
+					</ItemListRow>
+				</button>
 			</section>
 			<p v-if="!hasOptions" class="px-3 py-6 text-center text-base text-ink-gray-5">
 				{{ emptyText }}
 			</p>
-			<ItemListRow
+			<button
 				v-if="creatable"
-				as="button"
 				type="button"
-				size="lg"
-				class="mt-1 gap-3 border-t border-outline-gray-1 text-start"
+				:class="[ROW_BUTTON, 'mt-1 border-t border-outline-gray-1 pt-1']"
 				data-slot="create"
 				@click="create"
 			>
-				<template #prefix><span class="lucide-plus size-4" aria-hidden="true" /></template>
-				<span class="block truncate text-ink-gray-8">
-					<slot name="create" :query="query.trim()">{{ __("Create new") }}</slot>
-				</span>
-			</ItemListRow>
-			<ItemListRow
+				<ItemListRow size="lg" class="gap-3 hover:bg-surface-gray-2">
+					<template #prefix
+						><span class="lucide-plus size-4" aria-hidden="true"
+					/></template>
+					<span class="block truncate text-ink-gray-8">
+						<slot name="create" :query="query.trim()">{{ __("Create new") }}</slot>
+					</span>
+				</ItemListRow>
+			</button>
+			<button
 				v-if="clearable && !multiple"
-				as="button"
 				type="button"
-				size="lg"
-				class="mt-1 gap-3 border-t border-outline-gray-1 text-start"
+				:class="[ROW_BUTTON, 'mt-1 border-t border-outline-gray-1 pt-1']"
 				data-slot="clear"
 				@click="clear"
 			>
-				<template #prefix><span class="lucide-x size-4" aria-hidden="true" /></template>
-				{{ __("Clear") }}
-			</ItemListRow>
+				<ItemListRow size="lg" class="gap-3 hover:bg-surface-gray-2">
+					<template #prefix
+						><span class="lucide-x size-4" aria-hidden="true"
+					/></template>
+					{{ __("Clear") }}
+				</ItemListRow>
+			</button>
 			<div v-if="multiple" class="flex gap-2 px-2 pt-3">
 				<Button
 					v-if="clearable"
@@ -128,12 +141,26 @@ const props = defineProps<{
 	multiple?: boolean;
 }>();
 
-const emit = defineEmits<{ pick: [value: string]; create: [query: string]; clear: [] }>();
+const emit = defineEmits<{
+	pick: [value: string];
+	create: [query: string];
+	clear: [];
+	/** Closed with no pick, Create or Clear: by swipe, outside tap, Esc, Done or the picked row. */
+	dismiss: [];
+}>();
 
 const open = defineModel<boolean>("open", { default: false });
 const query = defineModel<string>("query", { default: "" });
 
-watch(open, (isOpen) => isOpen && (query.value = ""));
+// Set when a row ends the sheet, so its close is not a dismiss.
+let settled = false;
+
+watch(open, (isOpen) => {
+	if (isOpen) {
+		query.value = "";
+		settled = false;
+	} else if (!settled) emit("dismiss");
+});
 
 const shownSections = computed(() => {
 	const text = query.value.trim().toLowerCase();
@@ -158,20 +185,28 @@ const emptyText = computed(() => {
 		: __("No options");
 });
 
+const ROW_BUTTON =
+	"block w-full rounded-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3";
+
 const isPicked = (value: string) => props.picked.includes(value);
 
+// A single pick of the value already picked changes nothing: the sheet just closes.
 function pick(value: string) {
-	if (!props.multiple) open.value = false;
-	emit("pick", value);
+	if (props.multiple) return emit("pick", value);
+	settled = !isPicked(value);
+	open.value = false;
+	if (settled) emit("pick", value);
 }
 
 // The host reads what it needs to create before the sheet closes.
 function create() {
+	settled = true;
 	emit("create", query.value.trim());
 	open.value = false;
 }
 
 function clear() {
+	settled = true;
 	open.value = false;
 	emit("clear");
 }

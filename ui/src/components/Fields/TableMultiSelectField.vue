@@ -74,9 +74,10 @@ const value = useChildRowModel(
 );
 
 const control = ref<TableMultiSelectExposed | null>(null);
-// Below 640px the picker opens in a sheet, with the same props and slots.
+// Below 640px the picker opens in a sheet, with the same props and slots; a panel row a pointer
+// opened opens it at once.
 const isPhone = usePhone();
-const open = ref(false);
+const open = ref(isPhone.value && !!props.openPicker);
 // `useLinkCreate` keeps only the last saved title; each created chip needs its own.
 const created = shallowRef<Record<string, string>>({});
 const recordTitles = inject(LinkTitlesKey, null);

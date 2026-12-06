@@ -4,6 +4,7 @@
 	<div
 		ref="root"
 		class="grid grid-cols-[130px_minmax(0,1fr)] items-start gap-2"
+		:data-label="label"
 		@pointerdown.capture="press"
 		@focusin="onFocusin"
 		@focusout="onFocusout"

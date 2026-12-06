@@ -17,10 +17,10 @@
 		<template v-if="field.description && !error?.length" #description>
 			<FieldDescription :html="field.description" />
 		</template>
-		<template #sheet>
+		<template #sheet="{ rowLabel, dismiss }">
 			<PickerSheet
 				v-model:open="open"
-				:title="field.label || field.placeholder"
+				:title="field.label || rowLabel || field.placeholder"
 				:sections="[{ options: rows }]"
 				:picked="value == null ? [] : [String(value)]"
 				:searchable="rows.length > SEARCH_FROM"
@@ -28,6 +28,7 @@
 				:clearable="clearable"
 				@pick="value = $event"
 				@clear="value = freeClear ? null : ''"
+				@dismiss="dismiss"
 			/>
 		</template>
 	</PickerTrigger>

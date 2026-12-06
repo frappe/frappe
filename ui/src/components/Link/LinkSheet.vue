@@ -1,6 +1,8 @@
-<!-- `Link` on a phone: the same props, slots and exposed methods, drawn as a box that opens a
-     BottomSheet. The sheet searches as `Link` does (`search_link`, `groups` as sections, record
-     titles) and ends in Create and Clear. A field picks this or `Link` by width. -->
+<!-- `Link` on a phone, for the kit's Link and Dynamic Link fields: the props, slots and exposed
+     methods they use, drawn as a box that opens a BottomSheet. The sheet searches as `Link` does
+     (`search_link`, `groups` as sections, record titles) and ends in Create and Clear. Not
+     supported: `editable`, `redirectable` without `href`, and Combobox slots other than `prefix`,
+     `item-prefix` and `item-create`. -->
 <template>
 	<PickerTrigger
 		ref="trigger"
@@ -29,11 +31,11 @@
 				<span class="lucide-arrow-up-right size-4" />
 			</RecordAnchor>
 		</template>
-		<template #sheet>
+		<template #sheet="{ rowLabel, dismiss }">
 			<PickerSheet
 				v-model:open="open"
 				v-model:query="query"
-				:title="label || placeholder || __(doctype)"
+				:title="label || rowLabel || placeholder || __(doctype)"
 				:sections="sheetSections"
 				:picked="model ? [model] : []"
 				searchable
@@ -43,6 +45,7 @@
 				@pick="model = $event"
 				@create="emit('create', $event)"
 				@clear="model = null"
+				@dismiss="dismiss"
 			>
 				<template v-if="$slots['item-prefix']" #item-prefix="slotProps">
 					<slot name="item-prefix" v-bind="slotProps" />
@@ -87,9 +90,10 @@ const title = computed(
 		flat.value.find((option) => option.value === model.value)?.label
 );
 
-// Until the search finds the value, its title leads the list, above any section.
+// Until the search finds the value, its title leads the list, above any section; not under a
+// typed search, which it may not match.
 const sheetSections = computed<PickerSheetSection[]>(() => [
-	...(titleOption.value ? [{ options: [titleOption.value] }] : []),
+	...(titleOption.value && !query.value.trim() ? [{ options: [titleOption.value] }] : []),
 	...(grouped.value?.map(({ group, options }) => ({ label: group, options })) ?? [
 		{ options: flat.value },
 	]),
@@ -99,7 +103,7 @@ const openLabel = computed(() => __("Open {0}", [title.value ?? model.value]));
 
 const searchFor = debounce((text: string) => refresh(text), 300);
 
-watch(open, (isOpen) => isOpen && refresh(), { immediate: true });
+watch(open, (isOpen) => (isOpen ? refresh() : searchFor.cancel()), { immediate: true });
 watch(query, (text) => open.value && searchFor(text.trim()));
 
 onBeforeUnmount(() => searchFor.cancel());

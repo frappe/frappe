@@ -1,6 +1,7 @@
 <!-- `TableMultiSelect` on a phone: the same props, slots and exposed methods, drawn as chips in a
-     box that opens a BottomSheet. Each tap in the sheet adds or removes a value; Clear and Done end
-     it. A field picks this or `TableMultiSelect` by width. -->
+     box that opens a BottomSheet. Each tap in the sheet adds or removes a value; the field takes
+     them all when the sheet closes, so a panel row stays open while they are picked. A field picks
+     this or `TableMultiSelect` by width. -->
 <template>
 	<PickerTrigger
 		ref="trigger"
@@ -21,26 +22,27 @@
 			:label="labelOf(value)"
 			:panel="panel"
 			:removable="disabled ? undefined : true"
-			@remove="model = model.filter((picked) => picked !== value)"
+			@remove="model = model.filter((one) => one !== value)"
 		/>
 		<span v-if="!model.length" class="truncate text-ink-gray-4">
 			{{ placeholder ?? __("Select") }}
 		</span>
-		<template #sheet>
+		<template #sheet="{ rowLabel, dismiss }">
 			<PickerSheet
 				v-model:open="open"
 				v-model:query="query"
-				:title="label || placeholder || __(doctype)"
+				:title="label || rowLabel || placeholder || __(doctype)"
 				:sections="[{ options }]"
-				:picked="model"
+				:picked="picked"
 				searchable
 				multiple
 				:loading="search.loading.value"
 				:creatable="creatable"
-				:clearable="!!model.length"
+				:clearable="!!picked.length"
 				@pick="toggle"
-				@create="emit('create', $event)"
-				@clear="model = []"
+				@create="create"
+				@clear="picked = []"
+				@dismiss="finish(dismiss)"
 			>
 				<template #create="{ query: typed }">
 					<slot name="create" :query="typed">
@@ -87,7 +89,10 @@ const search = useLinkSearch(
 	() => props.filters
 );
 
-const options = computed(() => pickedOptions(search.data.value ?? [], model.value, props.titles));
+// The values picked in the open sheet; the field takes them when it closes.
+const picked = ref<string[]>([]);
+
+const options = computed(() => pickedOptions(search.data.value ?? [], picked.value, props.titles));
 
 function labelOf(value: string) {
 	const found = search.data.value?.find((option) => option.value === value);
@@ -95,9 +100,23 @@ function labelOf(value: string) {
 }
 
 function toggle(value: string) {
-	model.value = model.value.includes(value)
-		? model.value.filter((picked) => picked !== value)
-		: [...model.value, value];
+	picked.value = picked.value.includes(value)
+		? picked.value.filter((one) => one !== value)
+		: [...picked.value, value];
+}
+
+const changed = () => picked.value.join("\n") !== model.value.join("\n");
+
+/** Hands the picks to the field, or, with none changed, lets the box close a panel row. */
+function finish(dismiss: () => void) {
+	if (changed()) model.value = picked.value;
+	else dismiss();
+}
+
+// The picks so far go to the field first; the host's Create then adds the new record.
+function create(typed: string) {
+	if (changed()) model.value = picked.value;
+	emit("create", typed);
 }
 
 // The text last asked for: an open resets the typed text, which must not ask for "" twice.
@@ -110,7 +129,13 @@ function load(text = "", fresh = false) {
 
 const searchFor = debounce((text: string) => text !== asked && load(text), 300);
 
-watch(open, (isOpen) => isOpen && load(""));
+watch(open, (isOpen) => {
+	if (!isOpen) return searchFor.cancel();
+	picked.value = [...model.value];
+	load("");
+});
+// As `TableMultiSelect` does: the chips' labels come from the first answer.
+watch([() => props.doctype, () => props.filters], () => load(""), { immediate: true, deep: true });
 watch(query, (text) => open.value && searchFor(text.trim()));
 
 onBeforeUnmount(() => searchFor.cancel());

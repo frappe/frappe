@@ -2,7 +2,7 @@
      the field's label, description and error around it. A tap opens the picker's sheet. In a panel
      row it is a ghost box with no label; `FieldBox` draws its hover and focus. -->
 <template>
-	<div :class="panel ? 'w-full min-w-0' : 'space-y-1.5'">
+	<div ref="root" :class="panel ? 'w-full min-w-0' : 'space-y-1.5'">
 		<FormLabel v-if="label && !panel" :id="triggerId" :label="label" :required="required" />
 		<!-- The box opens the sheet; its button takes focus and keys, a suffix link sits beside it. -->
 		<div
@@ -25,6 +25,7 @@
 				type="button"
 				:disabled="disabled"
 				aria-haspopup="dialog"
+				:aria-label="panel ? rowLabel : undefined"
 				:aria-expanded="open"
 				:aria-invalid="error?.length ? true : undefined"
 				:aria-describedby="describedBy"
@@ -57,12 +58,12 @@
 			<ErrorMessage :id="errorId" :message="error" />
 		</template>
 		<!-- The picker's sheet, inside this root so the picker stays one element for its attributes. -->
-		<slot name="sheet" />
+		<slot name="sheet" :row-label="rowLabel" :dismiss="dismiss" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, onMounted, ref, useId } from "vue";
 import { ErrorMessage, FormLabel } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import type { FieldError } from "../Fields/types";
@@ -83,22 +84,39 @@ const props = defineProps<{
 }>();
 
 const open = defineModel<boolean>("open", { default: false });
+const root = ref<HTMLElement | null>(null);
 const button = ref<HTMLButtonElement | null>(null);
+// A panel row draws the field's label beside the box, not in it: it names the box and the sheet.
+const rowLabel = ref<string>();
+onMounted(() => {
+	if (props.panel)
+		rowLabel.value = root.value?.closest<HTMLElement>("[data-label]")?.dataset.label;
+});
 
 const triggerId = useId();
 const valueId = useId();
 const descriptionId = useId();
 const errorId = useId();
 
-// The label names the button, so the value is read as its description, then any message.
+// A label names the button, so the value is read as its description, then any message.
 const describedBy = computed(() => {
+	const named = props.panel ? !!rowLabel.value : !!props.label;
 	const message = props.panel
 		? props.error?.length && props.panelErrorId
 		: props.error?.length
 		? errorId
 		: props.description && descriptionId;
-	return [valueId, message].filter(Boolean).join(" ");
+	return [named && valueId, message].filter(Boolean).join(" ") || undefined;
 });
+
+/**
+ * The sheet closed with nothing picked. A panel row leaves its editor on Esc, which the sheet's
+ * own Esc, swipe or outside tap never bring to the row, so the box sends it.
+ */
+function dismiss() {
+	if (!props.panel) return;
+	button.value?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+}
 
 defineExpose({ focus: () => button.value?.focus() });
 </script>
