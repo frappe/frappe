@@ -261,7 +261,7 @@ class WebForm(WebsiteGenerator):
 		self.check_permission("write")
 		frappe.has_permission("DocType", "create", throw=True)
 		if self.created_doctype_deleted(refresh=True):
-			self.create_new_doctype(keep_web_form=True)
+			self.create_new_doctype(keep_web_form=True, doctype_name=self.doc_type)
 
 	def validate_standard_module(self):
 		"""A standard form exports into its module's app. "Custom" is only a default here, and
@@ -291,12 +291,13 @@ class WebForm(WebsiteGenerator):
 		else:
 			self.allow_delete = 0
 
-	def create_new_doctype(self, keep_web_form=False):
-		# leave room for the "-N" suffix
-		slug = re.sub(r"[^\w -]+", "", to_ascii(self.name), flags=re.ASCII).strip(" -_")
-		slug = slug or frappe.generate_hash(length=10)
-		base = f"webform-{slug}"[: frappe.db.MAX_COLUMN_LENGTH - len("tab") - 4]
-		doctype_name = append_number_if_name_exists("DocType", base)
+	def create_new_doctype(self, keep_web_form=False, doctype_name=None):
+		if not doctype_name:
+			# leave room for the "-N" suffix
+			slug = re.sub(r"[^\w -]+", "", to_ascii(self.name), flags=re.ASCII).strip(" -_")
+			slug = slug or frappe.generate_hash(length=10)
+			base = f"webform-{slug}"[: frappe.db.MAX_COLUMN_LENGTH - len("tab") - 4]
+			doctype_name = append_number_if_name_exists("DocType", base)
 
 		new_doctype = frappe.get_doc(
 			{
