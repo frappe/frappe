@@ -654,9 +654,10 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 
 		if (this.foldable(entry)) {
 			const folded = this.is_folded(key);
+			const closed_icon = frappe.utils.is_rtl() ? "chevron-left" : "chevron-right";
 			const $fold = $(`<button type="button" class="btn-reset drop-icon ws-fold"></button>`)
 				.attr("aria-label", folded ? __("Expand") : __("Collapse"))
-				.html(frappe.utils.icon(folded ? "chevron-right" : "chevron-down", "sm"))
+				.html(frappe.utils.icon(folded ? closed_icon : "chevron-down", "sm"))
 				.on("click", () => this.toggle_fold(key));
 
 			if (entry.collapsible) $content.find(".sidebar-item-control").first().append($fold);

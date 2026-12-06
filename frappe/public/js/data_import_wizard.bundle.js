@@ -591,7 +591,7 @@ frappe.ui.DataImportWizard = class DataImportWizard {
 						  ]);
 				const review = {
 					label: __("Review pending imports"),
-					icon_right: "arrow-right",
+					icon_right: frappe.utils.is_rtl() ? "arrow-left" : "arrow-right",
 					onclick: () => {
 						frm._data_import_dialog?.hide?.();
 						// Same filters as the count above.
@@ -1105,7 +1105,7 @@ frappe.ui.DataImportWizard = class DataImportWizard {
 			this.$footer_left.append(
 				frappe.ui.button({
 					label: __("Back"),
-					icon_left: "arrow-left",
+					icon_left: frappe.utils.is_rtl() ? "arrow-right" : "arrow-left",
 					onclick: () => this.on_back(),
 				})
 			);
@@ -1115,7 +1115,7 @@ frappe.ui.DataImportWizard = class DataImportWizard {
 			this.$footer_right.append(
 				frappe.ui.button({
 					label: __("Next"),
-					icon_right: "arrow-right",
+					icon_right: frappe.utils.is_rtl() ? "arrow-left" : "arrow-right",
 					loading,
 					loading_label,
 					onclick: () => this.on_next(),
