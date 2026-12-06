@@ -2698,6 +2698,16 @@ class TestTransactionManagement(IntegrationTestCase):
 		self.assertEqual(isolation(), session_isolation)
 		self.assertRaises(ValueError, frappe.db.set_isolation_level, "read uncommitted; drop table x")
 
+	def test_isolation_level_survives_rolling_back_an_aborted_transaction(self):
+		frappe.db.set_isolation_level("serializable")
+		frappe.db.rollback()
+		self.assertRaises(frappe.db.ProgrammingError, frappe.db.sql, "select * from no_such_table")
+
+		frappe.db.rollback(chain=True)
+		self.assertEqual(frappe.db.sql("show transaction_isolation")[0][0], "serializable")
+		frappe.db.set_isolation_level(None)
+		frappe.db.rollback()
+
 
 class TestReadOnlyTransaction(IntegrationTestCase):
 	def setUp(self):
