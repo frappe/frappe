@@ -1287,7 +1287,7 @@ class Database:
 		"""Start every transaction after the open one at `isolation_level`, or at the session's level
 		when None. Only Postgres applies it: MariaDB and SQLite transactions already read one
 		snapshot."""
-		if isolation_level and isolation_level not in TRANSACTION_ISOLATION_LEVELS:
+		if isolation_level is not None and isolation_level not in TRANSACTION_ISOLATION_LEVELS:
 			raise ValueError(f"Unknown transaction isolation level: {isolation_level}")
 		self.isolation_level = isolation_level
 

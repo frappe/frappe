@@ -300,6 +300,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 	_transaction_has_schema_changes = False
 	# admin connections set this: CREATE and DROP DATABASE can't run inside a transaction block
 	autocommit = False
+	transaction_isolation_level = None
 
 	def setup_type_map(self):
 		self.db_type = "postgres"
@@ -391,6 +392,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if not self.autocommit:
 			level = f" ISOLATION LEVEL {self.isolation_level}" if self.isolation_level else ""
 			conn.execute(f"START TRANSACTION{level}")
+			self.transaction_isolation_level = self.isolation_level
 
 		return conn
 
@@ -422,11 +424,25 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 				self.set_execution_timeout(previous_timeout)
 
 	def begin(self, *, read_only=False):
+		if self._conn and self._conn.info.transaction_status == TransactionStatus.INTRANS:
+			return super().begin(read_only=read_only)
+		self.transaction_isolation_level = self.isolation_level
 		if not self.isolation_level:
 			return super().begin(read_only=read_only)
 		read_only = read_only or frappe.flags.read_only or self.in_read_only_transaction
 		mode = ", READ ONLY" if read_only else ""
 		self.sql(f"START TRANSACTION ISOLATION LEVEL {self.isolation_level}{mode}")
+
+	def commit(self, *, chain=False):
+		super().commit(chain=chain and self._keeps_isolation_level())
+
+	def rollback(self, *, save_point=None, chain=False):
+		super().rollback(save_point=save_point, chain=chain and self._keeps_isolation_level())
+
+	def _keeps_isolation_level(self) -> bool:
+		"""A chained transaction keeps the open one's level, so chain only when that is still the level
+		asked for."""
+		return self.transaction_isolation_level == self.isolation_level
 
 	def set_session_time_zone(self, timezone: str):
 		self.sql("set time zone %s", timezone)
