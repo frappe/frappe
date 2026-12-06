@@ -2318,6 +2318,33 @@ class TestFileUtils(IntegrationTestCase):
 		filename = frappe.db.exists("File", {"attached_to_name": todo.name})
 		self.assertIn(f'<img src="{frappe.get_doc("File", filename).file_url}', todo.description)
 
+	def test_extract_images_from_child_table_text_editor(self):
+		"""A new record's row image, as the kit's Text Editor sends it before the first save."""
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		child = new_doctype(
+			istable=1, fields=[{"fieldname": "notes", "fieldtype": "Text Editor", "label": "Notes"}]
+		).insert()
+		parent = new_doctype(
+			fields=[{"fieldname": "rows", "fieldtype": "Table", "options": child.name, "label": "Rows"}]
+		).insert()
+		for doctype in (parent.name, child.name):
+			self.addCleanup(frappe.delete_doc, "DocType", doctype, force=True)
+
+		doc = frappe.get_doc(
+			doctype=parent.name,
+			rows=[
+				{
+					"notes": '<p><img src="data:image/png;filename=my-shot-1.png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="></p>'
+				}
+			],
+		).insert()
+
+		file = frappe.get_doc("File", {"attached_to_doctype": parent.name, "attached_to_name": doc.name})
+		self.assertRegex(file.file_url, r"^/private/files/my-shot-1.*\.png$")
+		self.assertIn(f'<img src="{file.unique_url}"', doc.rows[0].notes)
+		self.assertNotIn("data:", doc.rows[0].notes)
+
 	def test_extract_images_from_comment(self):
 		"""
 		Ensure that images are extracted from comments and become private attachments.

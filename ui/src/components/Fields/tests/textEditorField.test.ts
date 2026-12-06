@@ -9,6 +9,7 @@ import { getFieldComponent } from "../fieldTypes";
 import { DocKey, ParentDocKey } from "../types";
 import { ResolveFieldKey } from "../../FormLayout/types";
 import type { TiptapEditor } from "frappe-ui/editor";
+import { setConfig } from "frappe-ui";
 
 const { transport } = vi.hoisted(() => ({
   transport: vi.fn(async () => ({ file_url: "/private/files/a.png", name: "F-1" })),
@@ -326,8 +327,49 @@ describe("a Text Editor's image upload", () => {
     expect(transport.mock.calls[0][1].attachTo).toEqual({ doctype: "Note", docname: "N-1" });
   });
 
-  it("uploads a detached private file for a record not saved yet", async () => {
-    await uploadIn({ doc: { doctype: "Note", name: "new-note-1", __islocal: 1 } });
+  it("keeps an image in the HTML as a data URL before the record's first save", async () => {
+    const doc = { doctype: "Note", name: "new-note-1", __islocal: 1 };
+    const { root, value } = mount("", { doc });
+    const editor = await editorIn(root);
+    editor.commands.focus();
+    editor.commands.uploadImage(new File(["png"], "my shot, 1.png", { type: "image/png" }));
+    await vi.waitFor(() => expect(value.value).toContain("data:"));
+    expect(value.value).toContain('src="data:image/png;filename=my-shot-1.png;base64,cG5n"');
+    expect(value.value).not.toContain("#inline-image");
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("keeps a new row's image inline while its parent is not saved", async () => {
+    const media = await uploadIn({
+      doc: { doctype: "Note Item", name: "row-1" },
+      parentDoc: { doctype: "Note", name: "new-note-1", __islocal: 1 },
+    });
+    expect(media.file_url).toMatch(/^#/);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("refuses an image over the upload limit before the first save", async () => {
+    setConfig("maxFileSize", 2);
+    try {
+      await expect(uploadIn({ doc: { doctype: "Note", __islocal: 1 } })).rejects.toThrow(
+        "This image is 3 B; the limit is 2 B."
+      );
+    } finally {
+      setConfig("maxFileSize", undefined);
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("uploads a detached file that is not an image before the first save", async () => {
+    const { root } = mount("", { doc: { doctype: "Note", __islocal: 1 } });
+    const editor = await editorIn(root);
+    const upload = (editor.storage as any).upload.uploadFunction;
+    await upload(new File(["mp4"], "a.mp4", { type: "video/mp4" }));
+    expect(transport.mock.calls[0][1]).toEqual({ isPrivate: true, attachTo: undefined });
+  });
+
+  it("uploads a detached file with no record", async () => {
+    await uploadIn({});
     expect(transport.mock.calls[0][1]).toEqual({ isPrivate: true, attachTo: undefined });
   });
 });

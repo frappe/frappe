@@ -72,6 +72,7 @@ import { keepBarInBox } from "./bubbleLimiter";
 import { fieldBoxKey } from "./fieldBox";
 import { isEmptyHtml } from "../RichText/html";
 import { richTextBubble, richTextKit, richTextToolbar, useToolbarKey } from "../RichText/kit";
+import { useInlineImages } from "../RichText/inlineImages";
 import { uploadMedia } from "../RichText/upload";
 import { UploadTransportKey } from "../FileUpload/types";
 import { DocKey, ParentDocKey, type FieldMeta } from "./types";
@@ -91,6 +92,7 @@ const emit = defineEmits<{
 }>();
 
 const { key: toolbarKey, extension: toolbarKeyExtension } = useToolbarKey();
+const inlineImages = useInlineImages();
 
 const fieldBox = inject(fieldBoxKey, null);
 const bubbleOptions: EditorMenuOptions = {
@@ -110,6 +112,7 @@ let pluginsOnly = false;
 const extensions = [
 	richTextKit(),
 	toolbarKeyExtension,
+	inlineImages.extension,
 	Extension.create({
 		name: "textEditorPluginsOnly",
 		onTransaction({ transaction }) {
@@ -173,12 +176,15 @@ function onFocusOut(event: FocusEvent) {
 
 // A private File on a saved record hangs on it, so whoever reads the record sees the image; a row's
 // image hangs on its parent. Never `attached_to_field`: the File would overwrite this HTML with its URL.
+// Before the first save an image stays in the HTML, and the save attaches it; other files upload detached.
 const transport = inject(UploadTransportKey, undefined);
 const doc = inject(DocKey, null);
 const parentDoc = inject(ParentDocKey, null);
 function upload(file: File, options?: MediaUploadRequestOptions) {
 	const record = parentDoc?.value ?? doc?.value;
 	const saved = record?.doctype && record.name && !record.__islocal;
+	if (record?.doctype && !saved && file.type.startsWith("image/"))
+		return inlineImages.stage(file);
 	const attachTo = saved ? { doctype: record.doctype, docname: record.name } : undefined;
 	return uploadMedia(file, options, { isPrivate: true, attachTo }, transport);
 }
