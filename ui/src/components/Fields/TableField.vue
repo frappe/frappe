@@ -620,16 +620,14 @@ function hasRowError(row: Record<string, any>): boolean {
 	);
 }
 
-function setRows(next: Record<string, any>[]) {
-	rows.value = next;
-	emit("change", next);
-}
-
+// As the grid does: the rows move, then the commit channel hears of the row
+// change, so its handler finds an added row in the rows; `change` comes last.
 function insertRow(index: number, row: Record<string, any>) {
 	const next = [...rows.value];
 	next.splice(index, 0, row);
+	rows.value = next;
 	commit.rowChanged(addressOf(row), "add");
-	setRows(next);
+	emit("change", next);
 	// The sheet moves to the new row once the parent hands the rows back.
 	nextTick(() => openEdit({ row }));
 }
@@ -637,15 +635,17 @@ function insertRow(index: number, row: Record<string, any>) {
 function moveRow(from: number, to: number) {
 	const next = [...rows.value];
 	next.splice(to, 0, ...next.splice(from, 1));
-	setRows(next);
+	rows.value = next;
+	emit("change", next);
 }
 
-// As the grid does, the row's change goes to the commit channel before the rows move.
 // The sheet closes by itself: its row no longer answers.
 function removeRow(index: number) {
 	const removed = rows.value[index];
+	const next = rows.value.filter((_, i) => i !== index);
+	rows.value = next;
 	onRowRemove({ rows: [removed] });
-	setRows(rows.value.filter((_, i) => i !== index));
+	emit("change", next);
 }
 
 // There is no write-back: `FormLayout` mutates `doc.value[fieldname]` and never
