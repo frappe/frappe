@@ -824,19 +824,19 @@ def sync_custom_perms_with_standard(doctype, standard_perms_before, standard_per
 		rule_key = get_rule_key(standard_perm)
 		standard_perm_before = standard_perms_before_by_key.get(rule_key)
 		custom_perm = custom_perms_by_key.get(rule_key)
-		if not standard_perm_before:
-			_copy_standard_perm_to_custom(doctype, standard_perm, custom_perm, permission_types)
-		elif custom_perm:
+		if standard_perm_before and custom_perm:
 			_apply_changed_permissions(custom_perm, standard_perm_before, standard_perm, permission_types)
+		elif not standard_perm_before and not custom_perm:
+			_copy_standard_perm_to_custom(doctype, standard_perm, permission_types)
 
 	for removed_perm in removed_perms:
 		rule_key = get_rule_key(removed_perm)
 		if rule_key in standard_rule_keys or rule_key not in standard_perms_before_by_key:
 			continue
 
-		custom_perm = custom_perms_by_key.get(rule_key)
+		custom_perm = custom_perms_by_key.pop(rule_key, None)
 		if custom_perm:
-			_remove_custom_perm(custom_perm, permission_types)
+			_remove_custom_perm(custom_perm, custom_perms_by_key.values(), permission_types)
 
 
 def _apply_changed_permissions(custom_perm, standard_perm_before, standard_perm, permission_types):
@@ -850,14 +850,10 @@ def _apply_changed_permissions(custom_perm, standard_perm_before, standard_perm,
 		update_custom_docperm(custom_perm.name, changed_permissions)
 
 
-def _copy_standard_perm_to_custom(doctype, standard_perm, custom_perm, permission_types):
+def _copy_standard_perm_to_custom(doctype, standard_perm, permission_types):
 	permission_values = {}
 	for permission_type in permission_types:
 		permission_values[permission_type] = cint(standard_perm.get(permission_type))
-
-	if custom_perm:
-		update_custom_docperm(custom_perm.name, permission_values)
-		return
 
 	new_custom_perm = frappe.new_doc("Custom DocPerm")
 	new_custom_perm.update(
@@ -874,9 +870,11 @@ def _copy_standard_perm_to_custom(doctype, standard_perm, custom_perm, permissio
 	new_custom_perm.insert(ignore_permissions=True)
 
 
-def _remove_custom_perm(custom_perm, permission_types):
-	# Deleting the last row would switch the DocType back to its standard rules.
-	if frappe.db.count("Custom DocPerm", {"parent": custom_perm.parent}) == 1:
+def _remove_custom_perm(custom_perm, other_custom_perms, permission_types):
+	# Deleting the last row the site reads would switch the DocType back to its standard rules.
+	# Rows of a disabled app are not read.
+	other_visible_perms = [perm for perm in other_custom_perms if not cint(perm.get("is_app_disabled"))]
+	if not other_visible_perms:
 		update_custom_docperm(custom_perm.name, dict.fromkeys(permission_types, 0))
 		return
 
