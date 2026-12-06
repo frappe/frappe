@@ -1,5 +1,6 @@
 <template>
-	<TableMultiSelect
+	<component
+		:is="isPhone ? TableMultiSelectSheet : TableMultiSelect"
 		ref="control"
 		v-model="value"
 		v-model:open="open"
@@ -30,7 +31,7 @@
 			<FieldDescription :html="field.description" />
 		</template>
 		<template #create="{ query }">{{ linkCreate.label(query) }}</template>
-	</TableMultiSelect>
+	</component>
 </template>
 
 <script setup lang="ts">
@@ -39,6 +40,8 @@
 import { computed, inject, ref, shallowRef } from "vue";
 import { TableMultiSelect } from "../TableMultiSelect";
 import type { TableMultiSelectExposed } from "../TableMultiSelect";
+import TableMultiSelectSheet from "../TableMultiSelect/TableMultiSelectSheet.vue";
+import { usePhone } from "../../composables/usePhone";
 import { useChildRowModel } from "../FormLayout/useChildRowModel";
 import { newRowValues } from "../FormLayout/newRowValues";
 import { LinkTitlesKey } from "./types";
@@ -71,6 +74,8 @@ const value = useChildRowModel(
 );
 
 const control = ref<TableMultiSelectExposed | null>(null);
+// Below 640px the picker opens in a sheet, with the same props and slots.
+const isPhone = usePhone();
 const open = ref(false);
 // `useLinkCreate` keeps only the last saved title; each created chip needs its own.
 const created = shallowRef<Record<string, string>>({});

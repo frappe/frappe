@@ -1,5 +1,17 @@
 <template>
+	<ChoiceSheet
+		v-if="isPhone"
+		v-model="value"
+		v-model:open="open"
+		:choices="options"
+		:field="field"
+		:error="error"
+		:panel="panel"
+		:error-id="errorId"
+		free-clear
+	/>
 	<Combobox
+		v-else
 		v-model="value"
 		v-model:open="open"
 		:options="options"
@@ -25,12 +37,15 @@ import { fieldChoices } from "./choices";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import FieldDescription from "./FieldDescription.vue";
 import PickerListFit from "./PickerListFit.vue";
+import ChoiceSheet from "./ChoiceSheet.vue";
 import { usePickerFrame } from "./inputFrame";
+import { usePhone } from "../../composables/usePhone";
 
 const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
 const frame = usePickerFrame(props);
 const open = ref(!!props.openPicker);
+const isPhone = usePhone();
 
 const value = computed<string | null>({
 	get: () => props.modelValue ?? null,

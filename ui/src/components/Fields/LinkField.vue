@@ -18,7 +18,8 @@
 			/>
 		</template>
 	</LinkValue>
-	<Link
+	<component
+		:is="isPhone ? LinkSheet : Link"
 		v-else
 		ref="link"
 		v-model="value"
@@ -57,12 +58,14 @@
 		<template #item-create="{ query }">
 			<span class="truncate">{{ linkCreate.label(query) }}</span>
 		</template>
-	</Link>
+	</component>
 </template>
 
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import { Link } from "../Link";
+import LinkSheet from "../Link/LinkSheet.vue";
+import { usePhone } from "../../composables/usePhone";
 import type { LinkExposed } from "../Link";
 import { LinkTitlesKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
@@ -79,6 +82,8 @@ const emit = defineEmits<FieldComponentEmits>();
 
 const titles = inject(LinkTitlesKey, null);
 const link = ref<LinkExposed | null>(null);
+// Below 640px the picker opens in a sheet, with the same props and slots.
+const isPhone = usePhone();
 const open = ref(!!props.openPicker);
 
 // `name` stores the ID, so show the ID, not the title.

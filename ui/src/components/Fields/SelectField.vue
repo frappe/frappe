@@ -1,5 +1,16 @@
 <template>
+	<ChoiceSheet
+		v-if="isPhone"
+		v-model="value"
+		v-model:open="open"
+		:choices="options"
+		:field="field"
+		:error="error"
+		:panel="panel"
+		:error-id="errorId"
+	/>
 	<Select
+		v-else
 		v-model="value"
 		v-model:open="open"
 		:options="options"
@@ -20,13 +31,17 @@ import { Select } from "frappe-ui";
 import { fieldChoices } from "./choices";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import FieldDescription from "./FieldDescription.vue";
+import ChoiceSheet from "./ChoiceSheet.vue";
 import { usePickerFrame } from "./inputFrame";
+import { usePhone } from "../../composables/usePhone";
 
 const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
 // On a side panel row the list opens over the row, as CRM draws it.
 const frame = usePickerFrame(props, { overRow: true });
 const open = ref(!!props.openPicker);
+// Below 640px the choices open in a sheet, also in a panel row.
+const isPhone = usePhone();
 
 const value = computed<string | null>({
 	get: () => props.modelValue ?? null,
