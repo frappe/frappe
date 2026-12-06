@@ -621,6 +621,49 @@ class TestExtract(IntegrationTestCase):
 			self.assertEqual(_extract_pdf(buffer.getvalue(), max_ocr_pages=3), "text\n\ntext\n\ntext")
 			self.assertEqual(ocr.call_count, 5)
 
+	def test_pdf_tables_outside_the_page_do_not_break_extraction(self):
+		import io
+
+		import pdfplumber
+
+		def one_page_pdf(content: str) -> bytes:
+			stream = content.encode()
+			objects = [
+				b"<< /Type /Catalog /Pages 2 0 R >>",
+				b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R"
+				b" /Resources << /Font << /F1 5 0 R >> >> >>",
+				b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+				b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+			]
+			out = io.BytesIO()
+			out.write(b"%PDF-1.4\n")
+			offsets = []
+			for number, body in enumerate(objects, 1):
+				offsets.append(out.tell())
+				out.write(b"%d 0 obj\n%s\nendobj\n" % (number, body))
+			xref = out.tell()
+			out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
+			out.write(b"".join(b"%010d 00000 n \n" % offset for offset in offsets))
+			out.write(b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1))
+			out.write(b"startxref\n%d\n%%%%EOF" % xref)
+			return out.getvalue()
+
+		def grid(x0, y0, x1, y1):
+			"""A 2x2 ruled table, in PDF coordinates (origin bottom left)."""
+			xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+			return f"{x0} {y0} {x1 - x0} {y1 - y0} re S {xm} {y0} m {xm} {y1} l S {x0} {ym} m {x1} {ym} l S "
+
+		text = "BT /F1 10 Tf 20 100 Td (Invoice total 42) Tj ET "
+		for case, drawing in (
+			("table entirely below the page", grid(20, -40, 80, -10)),
+			("table wider than the page", grid(10, 120, 260, 180)),
+		):
+			with self.subTest(case), pdfplumber.open(io.BytesIO(one_page_pdf(text + drawing))) as pdf:
+				page = pdf.pages[0]
+				self.assertTrue(page.find_tables())
+				self.assertIn("Invoice total 42", _extract_pdf_page(page, ocr=False))
+
 	def test_only_public_http_urls_are_fetched(self):
 		for url, error in (
 			("ftp://example.com/x", "http"),
