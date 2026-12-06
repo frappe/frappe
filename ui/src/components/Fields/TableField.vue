@@ -260,6 +260,8 @@ function onCellCommit({
 
 function onRowAdd({ row }: { row: Record<string, any> }) {
 	commit.rowChanged(addressOf(row), "add");
+	// A new row's cells only read here, so its dialog opens to fill it (as desk v1 does).
+	if (rowClickEdits.value) openEdit({ row });
 }
 
 function onRowRemove({ rows: removed }: { rows: Record<string, any>[] }) {
@@ -523,7 +525,7 @@ function readOnlyLayout(schema: FormLayoutSchema): FormLayoutSchema {
 	}));
 }
 
-function openEdit({ row, index }: { row: Record<string, any>; index: number }) {
+function openEdit({ row }: { row: Record<string, any> }) {
 	// `identify` covers a row that reached the table with neither a name nor an id
 	// (a script's own `push({})`), which would otherwise have no address at all.
 	// The stamp is safe to write: such a row can only have been pushed this

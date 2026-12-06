@@ -60,6 +60,12 @@ describe("Grid rowClickEdits", () => {
     expect(grid.querySelector(".grid-read-cells")).toBeNull();
   });
 
+  it("keeps a click on the drag handle from opening the row", async () => {
+    const { grid, onEdit } = render({ rowClickEdits: true });
+    await click(grid.querySelector(".grid-drag-handle")!);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
   it("makes the cells inert, as in a disabled grid", () => {
     const { grid } = render({ rowClickEdits: true });
     expect(grid.querySelector(".grid-read-cells")).not.toBeNull();

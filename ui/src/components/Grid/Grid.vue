@@ -137,6 +137,7 @@
 											:class="{ 'grid-drag-handle cursor-grab': !disabled }"
 											:style="{ left: numberColLeft }"
 											:title="disabled ? undefined : 'Drag to reorder'"
+											@click="rowClickEdits && $event.stopPropagation()"
 										>
 											{{ rowIndex + 1 }}
 										</div>

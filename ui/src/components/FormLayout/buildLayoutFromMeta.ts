@@ -164,17 +164,21 @@ function resolveChildLayout(
   return buildLayoutFromMeta(childFields, { childMetas, decorate });
 }
 
+function childMetaOf(field: RawMetaField, childMetas: ChildMetas): ChildMeta | undefined {
+  return field.options ? childMetas[field.options] : undefined;
+}
+
 function childFieldsOf(
   field: RawMetaField,
   childMetas: ChildMetas
 ): RawMetaField[] | undefined {
-  const meta = field.options ? childMetas[field.options] : undefined;
+  const meta = childMetaOf(field, childMetas);
   return Array.isArray(meta) ? meta : meta?.fields;
 }
 
 /** `false` only when the child meta says Editable Grid is off; a bare field list cannot say. */
 function isEditableGrid(field: RawMetaField, childMetas: ChildMetas): boolean {
-  const meta = field.options ? childMetas[field.options] : undefined;
+  const meta = childMetaOf(field, childMetas);
   if (!meta || Array.isArray(meta) || meta.editable_grid == null) return true;
   return !!meta.editable_grid;
 }

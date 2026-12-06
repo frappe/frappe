@@ -347,9 +347,28 @@ describe("Editable Grid off", () => {
     expect(row.qty).toBe("4");
   });
 
-  it("keeps Add Row", () => {
-    renderDialogGrid([{ name: "r1", qty: "1" }]);
-    const labels = [...host!.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(labels).toContain("Add Row");
+  it("opens the dialog of a row Add Row adds", async () => {
+    const rows = ref<Record<string, any>[]>([{ name: "r1", qty: "1" }]);
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () =>
+        h(TableField, {
+          field: { fieldname: "products", fieldtype: "Table", childFields, editableGrid: false },
+          modelValue: rows.value,
+          "onUpdate:modelValue": (value: Record<string, any>[]) => (rows.value = value),
+        }),
+    });
+    app.provide(ResolveFieldKey, () => StubField);
+    app.mount(host);
+
+    const add = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Add Row"
+    )!;
+    add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(rows.value).toHaveLength(2);
+    typeInDialog("qty", "5");
+    expect(rows.value[1].qty).toBe("5");
   });
 });
