@@ -39,7 +39,9 @@ export function applyFirstPage(
 }
 
 // The two paged sources; a reload re-appends the older pages of these already loaded.
+// A row lent by another record pages with that record, never with this feed.
 export function isPagedRow(activity: Activity | CustomActivity): boolean {
+  if (activity.from_record) return false;
   if (activity.type === "email") return true;
   if (activity.type !== "log") return false;
   return (
@@ -100,7 +102,7 @@ export function createHistoryPagination(
       const loadedRows = (resource.data as Activity[] | undefined) ?? [];
       // count-based offset: emails are only appended, so the loaded count is the next start
       const loadedEmailCount = loadedRows.filter(
-        (row) => row.type === "email"
+        (row) => row.type === "email" && !row.from_record
       ).length;
       olderEmails.submit({ doctype, name: docname, start: loadedEmailCount });
     }
