@@ -160,9 +160,10 @@ def get_role_home_page():
 def get_home_page_via_hooks():
 	home_page = None
 
-	home_page_method = frappe.get_hooks("get_website_user_home_page")
-	if home_page_method:
-		home_page = frappe.get_attr(home_page_method[-1])(frappe.session.user)
+	if home_page_methods := frappe.get_hooks("get_website_user_home_page"):
+		for method in reversed(home_page_methods):
+			if home_page := frappe.get_attr(method)(frappe.session.user):
+				break
 	elif frappe.get_hooks("website_user_home_page"):
 		home_page = frappe.get_hooks("website_user_home_page")[-1]
 

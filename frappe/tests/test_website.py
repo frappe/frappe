@@ -113,6 +113,21 @@ class TestWebsite(IntegrationTestCase):
 		):
 			self.assertEqual(get_home_page(), "_test/_test_folder")
 
+		# a later app with no page for this user leaves it to the earlier one
+		clear_website_cache()
+		with patch.object(
+			frappe,
+			"get_hooks",
+			patched_get_hooks(
+				"get_website_user_home_page",
+				[
+					"frappe.www._test._test_home_page.get_website_user_home_page",
+					"frappe.www._test._test_home_page.get_no_home_page",
+				],
+			),
+		):
+			self.assertEqual(get_home_page(), "_test/_test_folder")
+
 		clear_website_cache()
 		with patch.object(frappe, "get_hooks", patched_get_hooks("website_user_home_page", ["login"])):
 			self.assertEqual(get_home_page(), "login")
