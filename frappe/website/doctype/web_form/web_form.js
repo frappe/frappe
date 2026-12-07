@@ -1021,7 +1021,8 @@ function creates_fields(frm) {
 
 function render_form_builder(frm) {
 	const builder = frappe.web_form_builder;
-	const mounted_here = !!get_form_builder(frm);
+	// not get_form_builder: on another Web Form, init(true) would mark a saved form dirty
+	const mounted_here = !!get_builder_on_frm(frm);
 
 	if (mounted_here) {
 		builder.docname = frm.doc.name;
@@ -1094,8 +1095,14 @@ function sync_form_sidebar(frm) {
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
 }
 
-// the builder is a singleton, so it can still point at the Web Form the user just left
+// the builder is a singleton, and Web Forms share one frm, so check the document too
 function get_form_builder(frm) {
+	const builder = get_builder_on_frm(frm);
+	return builder?.docname === frm.doc.name ? builder : null;
+}
+
+// a DocType Layout gives Web Form a second frm, so the builder can be on another one
+function get_builder_on_frm(frm) {
 	const builder = frappe.web_form_builder;
 	return builder?.store && builder.frm === frm ? builder : null;
 }
