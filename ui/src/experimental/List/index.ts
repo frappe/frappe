@@ -7,8 +7,11 @@ export { columnTracks } from "./columnTracks";
 export { directionFor, nextSort } from "./headerSort";
 export type {
   BulkAction,
+  CellChange,
+  CellMenu,
   ColumnResize,
   ListColumn,
   ListProps,
   ListRowData,
+  RowOpen,
 } from "./types";

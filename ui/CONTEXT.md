@@ -95,6 +95,19 @@ no deprecation window until the desk list page has settled it. The
 host lays them out, fetches the rows, and binds the same **Column**s and **Sort**s the
 controls edit; the table itself fetches and stores nothing.
 
+**Cell editing**:
+The **List module**'s opt-in inline editing. A host turns it on by passing `saveCell`, and per
+**Column** by marking it `editable` with the `field` whose control from the field kit
+(`fieldTypes.ts`) edits it. The table still stores nothing: a cell shows its new value while
+`saveCell` runs, and a rejected save shows its message on the cell while the old value comes back.
+_Avoid_: inline edit mode, sheet mode.
+
+**Cell cursor**:
+The one selected cell of an editable list, drawn as a ring. Arrow keys and Tab move it; Enter,
+a double click, a second click or typing opens its editor. A column marked `opensRow` (the
+title) opens the row on a click instead of taking the cursor.
+_Avoid_: focus cell, active cell (the molecule's `active` is a row).
+
 ## Example dialogue
 
 — "When I change the SortBy chip, does it write `order_by` back to the resource?"

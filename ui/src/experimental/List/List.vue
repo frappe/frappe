@@ -58,9 +58,14 @@
 				</div>
 			</ListHeader>
 
-			<div v-if="rows.length" v-bind="wrapperProps" role="presentation">
+			<div
+				v-if="rows.length"
+				v-bind="wrapperProps"
+				role="presentation"
+				v-on="editable ? editingListeners : {}"
+			>
 				<ListRow
-					v-for="{ data: row } in virtualRows"
+					v-for="{ row, shown } in renderedRows"
 					:key="rowValue(row)"
 					:value="rowValue(row)"
 					:route="rowLink?.(row)"
@@ -89,17 +94,62 @@
 						v-for="column in columns"
 						:key="column.fieldname"
 						:class="alignClass(column)"
+						v-bind="cellAttrs(row, column)"
+						v-on="cellListeners(row, column)"
 					>
+						<div
+							v-if="editing.isEditing(row, column)"
+							class="list-cell-editor min-w-0 flex-1"
+						>
+							<component
+								:is="fieldControl(column.field!.fieldtype)"
+								v-if="fieldControl"
+								:field="column.field"
+								:modelValue="editing.draft.value"
+								:row="row"
+								panel
+								openPicker
+								@update:modelValue="(value: unknown) => (editing.draft.value = value)"
+								@change="(value: unknown) => editing.commit(value)"
+							/>
+						</div>
+						<Checkbox
+							v-else-if="inlineFieldtype(column) === 'Check'"
+							:modelValue="Boolean(shown[column.fieldname])"
+							:disabled="!editing.isEditable(row, column)"
+							class="pointer-events-none"
+							tabindex="-1"
+							:aria-label="column.label"
+						/>
+						<component
+							:is="fieldControl('Rating')"
+							v-else-if="fieldControl && inlineFieldtype(column) === 'Rating'"
+							:field="ratingField(row, column)"
+							:modelValue="shown[column.fieldname]"
+							@change="(value: number) => cells.save(row, column, value)"
+						/>
 						<slot
+							v-else
 							name="cell"
-							:row="row"
+							:row="shown"
 							:column="column"
-							:value="cellText(row, column)"
+							:value="valueText(shown[column.fieldname])"
 						>
 							<div class="truncate text-base text-ink-gray-8">
-								{{ cellText(row, column) }}
+								{{ valueText(shown[column.fieldname]) }}
 							</div>
 						</slot>
+						<Tooltip v-if="editable && cells.errorOf(row, column).length">
+							<span class="absolute inset-0" />
+							<template #content>
+								<div
+									v-for="(line, index) in cells.errorOf(row, column)"
+									:key="index"
+								>
+									{{ line }}
+								</div>
+							</template>
+						</Tooltip>
 					</ListCell>
 				</ListRow>
 			</div>
@@ -121,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { Checkbox, ScrollArea, Skeleton } from "frappe-ui";
+import { Checkbox, ScrollArea, Skeleton, Tooltip } from "frappe-ui";
 import {
 	List as FrappeList,
 	ListCell,
@@ -130,14 +180,29 @@ import {
 	ListHeaderCellSort,
 	ListRow,
 } from "frappe-ui/list";
-import { computed, getCurrentInstance, ref, toRef } from "vue";
+import {
+	computed,
+	getCurrentInstance,
+	inject,
+	nextTick,
+	ref,
+	shallowRef,
+	toRef,
+	watch,
+} from "vue";
+import type { Component } from "vue";
+import { routerKey } from "vue-router";
+import type { FieldMeta } from "../../components/Fields/types";
 import type { Sort } from "../../components/SortBy/types";
+import { keepsBrowserMenu } from "./cellKeys";
 import { columnTracks } from "./columnTracks";
 import { directionFor, nextSort } from "./headerSort";
+import { INLINE_FIELDTYPES, useCellEditing, valueText } from "./useCellEditing";
+import { useCellSave } from "./useCellSave";
 import { useColumnResize } from "./useColumnResize";
 import { useRowSelection } from "./useRowSelection";
 import { useVirtualRows } from "./useVirtualRows";
-import type { ColumnResize, ListColumn, ListProps, ListRowData } from "./types";
+import type { CellMenu, ColumnResize, ListColumn, ListProps, ListRowData, RowOpen } from "./types";
 
 const props = withDefaults(defineProps<ListProps>(), {
 	columns: () => [],
@@ -153,6 +218,10 @@ const sort = defineModel<Sort[]>("sort", { default: () => [] });
 const emit = defineEmits<{
 	"column-resize": [payload: ColumnResize];
 	"column-reset": [payload: { fieldname: string }];
+	/** A click on, or Enter in, an `opensRow` cell; fires before the row's link navigates. */
+	open: [payload: RowOpen];
+	/** A right-click on a cell that does not keep the browser's menu. */
+	"cell-menu": [payload: CellMenu];
 }>();
 
 defineSlots<{
@@ -184,6 +253,8 @@ const paddingInline = computed(() =>
 // Binding the sort model at mount is what makes the headers sortable, as the molecule's `active`.
 const instance = getCurrentInstance();
 const sortable = computed(() => "onUpdate:sort" in (instance?.vnode.props ?? {}));
+// A right-click keeps the browser's menu unless the host draws its own.
+const hasCellMenu = computed(() => "onCellMenu" in (instance?.vnode.props ?? {}));
 
 const rows = toRef(props, "rows");
 const columns = toRef(props, "columns");
@@ -221,12 +292,142 @@ const tracks = computed(() =>
 	columnTracks(props.loading ? skeletonColumns.value : columns.value, drafts)
 );
 
-function cellText(row: ListRowData, column: ListColumn): string {
-	const value = row[column.fieldname];
-	if (value && typeof value === "object") {
-		return String((value as { label?: unknown }).label ?? "");
+const editable = computed(() => Boolean(props.saveCell));
+// The field kit loads once a list edits, so a list that does not keeps it out of its bundle.
+const fieldControl = shallowRef<(fieldtype: string) => Component>();
+watch(
+	editable,
+	async (on) => {
+		if (!on || fieldControl.value) return;
+		const { getFieldComponent } = await import("../../components/Fields/fieldTypes");
+		fieldControl.value = getFieldComponent;
+	},
+	{ immediate: true }
+);
+const router = inject(routerKey, null);
+
+const cells = useCellSave({
+	rowKey: () => props.rowKey,
+	saveCell: () => props.saveCell,
+});
+
+const editing = useCellEditing({
+	rows,
+	columns,
+	rowKey: () => props.rowKey,
+	enabled: () => editable.value,
+	canEditCell: () => props.canEditCell,
+	parsePaste: () => props.parsePaste,
+	cells,
+	reveal: revealCell,
+	open: openRow,
+});
+
+const editingListeners = {
+	keydown: editing.onKeydown,
+	copy: editing.onCopy,
+	paste: editing.onPaste,
+};
+
+// A saving cell shows its new value; the row object stays the same when none is.
+const renderedRows = computed(() =>
+	virtualRows.value.map(({ data }) => ({
+		row: data,
+		shown: editable.value ? cells.shownRow(data, columns.value) : data,
+	}))
+);
+
+function openRow(row: ListRowData, event: MouseEvent | KeyboardEvent) {
+	emit("open", { row, event });
+	// A click opens through the row's link; Enter has no link to follow.
+	if (event instanceof KeyboardEvent && !event.defaultPrevented && props.rowLink) {
+		router?.push(props.rowLink(row));
 	}
-	return value == null ? "" : String(value);
+}
+
+/** Scrolls a cell into the window, rows first since only the window's rows are drawn. */
+async function revealCell(rowIndex: number, id: string): Promise<HTMLElement | null> {
+	const viewport = scroller.value?.viewportElement;
+	if (!viewport) return null;
+	const header = viewport.querySelector<HTMLElement>('[data-slot="list-header"]');
+	const top = rowIndex * props.rowHeight;
+	const room = viewport.clientHeight - (header?.offsetHeight ?? 0);
+	if (top < viewport.scrollTop) viewport.scrollTop = top;
+	else if (top + props.rowHeight > viewport.scrollTop + room) {
+		viewport.scrollTop = top + props.rowHeight - room;
+	}
+	const selector = `[data-list-cell="${CSS.escape(id)}"]`;
+	let cell = viewport.querySelector<HTMLElement>(selector);
+	if (!cell) {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		await nextTick();
+		cell = viewport.querySelector<HTMLElement>(selector);
+	}
+	if (cell) revealSideways(viewport, cell);
+	return cell;
+}
+
+function revealSideways(viewport: HTMLElement, cell: HTMLElement) {
+	const box = cell.getBoundingClientRect();
+	const view = viewport.getBoundingClientRect();
+	if (box.left < view.left) viewport.scrollLeft -= view.left - box.left;
+	else if (box.right > view.right) viewport.scrollLeft += box.right - view.right;
+}
+
+/** Editing marks on a cell; a list without `saveCell` gets none. */
+function cellAttrs(row: ListRowData, column: ListColumn) {
+	if (!editable.value) return {};
+	return {
+		class: "list-edit-cell",
+		tabindex: -1,
+		"data-list-cell": cells.cellId(row, column),
+		"data-editable": editing.isEditable(row, column) || undefined,
+		"data-opens-row": column.opensRow || undefined,
+		"data-cursor": editing.isCursor(row, column) || undefined,
+		"data-editing": editing.isEditing(row, column) || undefined,
+		"data-invalid": cells.errorOf(row, column).length ? "" : undefined,
+	};
+}
+
+function cellListeners(row: ListRowData, column: ListColumn) {
+	const listeners: Record<string, (event: MouseEvent) => void> = {};
+	if (editable.value || column.opensRow) {
+		listeners.click = (event) => editing.onCellClick(row, column, event);
+	}
+	if (editable.value) {
+		listeners.dblclick = () => editing.onCellDoubleClick(row, column);
+		// A double click edits; it must not also select the words around it.
+		listeners.mousedown = (event) => {
+			if (event.detail > 1 && !editing.isEditing(row, column)) event.preventDefault();
+		};
+	}
+	if (hasCellMenu.value) listeners.contextmenu = (event) => onCellMenu(row, column, event);
+	return listeners;
+}
+
+function onCellMenu(row: ListRowData, column: ListColumn, event: MouseEvent) {
+	if (keepsBrowserMenu(event)) return;
+	event.preventDefault();
+	if (editable.value && !editing.isEditing(row, column)) editing.select(row, column);
+	emit("cell-menu", { row, column, event });
+}
+
+/** A Check or Rating column in an editable list changes on one click, with no editor. */
+function inlineFieldtype(column: ListColumn): string | null {
+	const fieldtype = column.field?.fieldtype ?? "";
+	return editable.value && column.editable && INLINE_FIELDTYPES.includes(fieldtype)
+		? fieldtype
+		: null;
+}
+
+function ratingField(row: ListRowData, column: ListColumn): FieldMeta {
+	const field = column.field!;
+	return {
+		...field,
+		label: undefined,
+		description: undefined,
+		readOnly: !editing.isEditable(row, column),
+	};
 }
 
 function alignClass(column: ListColumn) {
@@ -242,6 +443,73 @@ function alignClass(column: ListColumn) {
 :deep([data-slot="list-row"]),
 :deep([data-slot="list-header"]) {
 	padding-inline-start: 0;
+}
+
+/* Cell states, drawn on a surface inset 3px from the row's edges whose sides meet the next cell's in the
+   middle of the column gap, so text stays on its lane. */
+.list-edit-cell {
+	position: relative;
+	isolation: isolate;
+	align-self: stretch;
+	outline: none;
+}
+
+.list-edit-cell::before {
+	content: "";
+	position: absolute;
+	inset: 3px calc(var(--list-gap, 0.5rem) / -2);
+	z-index: -1;
+	border-radius: 6px;
+	pointer-events: none;
+}
+
+.list-edit-cell[data-opens-row] {
+	cursor: pointer;
+}
+
+.list-edit-cell:not([data-opens-row]) {
+	cursor: default;
+}
+
+.list-edit-cell[data-editable]:not([data-editing], [data-invalid]):hover::before {
+	background: var(--surface-gray-3);
+}
+
+.list-edit-cell[data-cursor]::before {
+	box-shadow: inset 0 0 0 1.5px var(--outline-gray-4);
+}
+
+.list-edit-cell[data-invalid]::before {
+	background: var(--surface-red-1);
+	box-shadow: inset 0 0 0 1.5px var(--outline-red-5);
+}
+
+.list-edit-cell[data-editing] {
+	z-index: 1;
+	user-select: text;
+}
+
+.list-edit-cell[data-editing]::before {
+	background: var(--surface-base);
+	box-shadow: inset 0 0 0 1.5px var(--outline-gray-4), 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+/* The editor is the field kit's control with its own box stripped, so the value keeps its lane. */
+.list-cell-editor :deep(input),
+.list-cell-editor :deep(textarea),
+.list-cell-editor :deep([data-slot="trigger"]:not(img)) {
+	height: auto;
+	min-height: 0;
+	padding-inline: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	outline: none;
+}
+
+.justify-end > .list-cell-editor :deep(input),
+.justify-end > .list-cell-editor :deep(textarea) {
+	text-align: right;
 }
 
 /* Without size containment the `fr` tracks resize whenever virtual scrolling swaps the
