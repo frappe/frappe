@@ -480,13 +480,13 @@ frappe.ui.form.PrintView = class {
 			print_format.print_format_type === "Jinja";
 
 		if (is_standard_jinja_custom) {
-			let doc = {
-				...frappe.get_doc(":Print Format", print_format.name),
-				doctype: "Print Format",
-			};
 			frappe.model.with_doctype("Print Format", () => {
-				let newdoc = frappe.model.copy_doc(doc);
-				frappe.set_route("Form", "Print Format", newdoc.name);
+				frappe.model.with_doc("Print Format", print_format.name, () => {
+					let newdoc = frappe.model.copy_doc(
+						frappe.get_doc("Print Format", print_format.name)
+					);
+					frappe.set_route("Form", "Print Format", newdoc.name);
+				});
 			});
 			return;
 		}
