@@ -13,13 +13,14 @@
  * The transport is injected (defaults to the Frappe one), so the engine carries
  * no backend knowledge and is unit-testable with a fake transport.
  */
-import { computed, reactive, ref, type ComputedRef, type Ref } from "vue";
-import type {
-  Restrictions,
-  UploadArgs,
-  UploadItem,
-  UploadResult,
-  UploadTransport,
+import { computed, hasInjectionContext, inject, reactive, ref, type ComputedRef, type Ref } from "vue";
+import {
+  UploadTransportKey,
+  type Restrictions,
+  type UploadArgs,
+  type UploadItem,
+  type UploadResult,
+  type UploadTransport,
 } from "./types";
 
 // The Frappe default transport pulls in `frappe-ui`; import it lazily on first
@@ -82,7 +83,10 @@ export interface Uploader {
 }
 
 export function useUploader(options: UseUploaderOptions = {}): Uploader {
-  const transport = options.transport ?? lazyDefaultTransport;
+  const transport =
+    options.transport ??
+    (hasInjectionContext() ? inject(UploadTransportKey, null) : null) ??
+    lazyDefaultTransport;
   const restrictions = options.restrictions ?? {};
   const multiple = options.multiple ?? false;
 
