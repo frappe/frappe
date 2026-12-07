@@ -53,6 +53,7 @@ class FlowAgent(Document):
 		from frappe.flow.doctype.flow_agent_tool.flow_agent_tool import FlowAgentTool
 		from frappe.types import DF
 
+		allow_sharing: DF.Check
 		app: DF.Data | None
 		description: DF.SmallText | None
 		enabled: DF.Check
@@ -119,6 +120,7 @@ class FlowAgent(Document):
 				"instructions",
 				"max_iterations",
 				"public",
+				"allow_sharing",
 				"tools",
 				# the site may add skills and knowledge to the assistant
 				*(() if self.name == ASSISTANT_AGENT_NAME else ("knowledge_bases", "skills")),

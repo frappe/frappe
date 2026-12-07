@@ -311,10 +311,11 @@ const { current: agent, title: agentTitle } = useAgent(store, page);
 const agentCrumb = computed(() => (agent.value ? { label: agentTitle.value } : null));
 // someone else's chat is view-only: its tools would run as its owner
 const readOnly = computed(() => Boolean(page.state.readOnly[store.state.sessionId]));
-// only its owner shares a chat, once it has loaded and said who that is
+// only its owner shares a chat, once it has loaded and said who that is, if its agent allows it
 const canShare = computed(() => {
-	const owner = page.state.owner[store.state.sessionId]?.name;
-	return Boolean(owner) && owner === page.state.boot.user?.name;
+	const sid = store.state.sessionId;
+	const owner = page.state.owner[sid]?.name;
+	return Boolean(owner) && owner === page.state.boot.user?.name && page.state.canShare[sid];
 });
 // the owner's chat menu leads with Share
 const share = ref(null);

@@ -31,6 +31,7 @@ export function createPage(
 		readOnly: {}, // session → true when the user may view it but not write to it
 		owner: {}, // session → the user who owns it, the only one who shares it
 		generalAccess: {}, // session → "Restricted", or "Everyone" when any Flow user may view
+		canShare: {}, // session → whether its agent lets it be shared
 		log: {}, // session → durable log rows, slimmed to what run mapping needs
 		settingsTab: null, // the tab settings open on: null for the first, or a narrow page's list
 	});
@@ -55,6 +56,7 @@ export function createPage(
 		state.readOnly[payload.name] = Boolean(payload.read_only);
 		state.owner[payload.name] = { name: payload.owner, full_name: payload.owner_name };
 		state.generalAccess[payload.name] = payload.general_access;
+		state.canShare[payload.name] = Boolean(payload.can_share);
 	}
 
 	function onRows(sid, rows, { replace }) {

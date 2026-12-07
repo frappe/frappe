@@ -529,6 +529,7 @@ def _session_payload(doc: FlowSession) -> dict[str, Any]:
 		"general_access": doc.general_access,
 		"approval_mode": doc.approval_mode,
 		"read_only": not can_write,
+		"can_share": frappe.has_permission("Flow Session", "share", doc),
 		"runs": frappe.get_all(
 			"Flow Run",
 			filters={"session": doc.name},

@@ -4,7 +4,7 @@
 """Who may use Flow. Three checks, each answering one question:
 
 - Base access: Flow Users use Flow within their own records; System Managers administer its
-  setup. An owner may share a session, to view only.
+  setup. An owner may share a session, to view only, unless its agent does not allow sharing.
 - Doctype permissions: which agents and models. An agent or model with roles is only for users
   holding one, and User Permissions narrow both per user; checked when a session starts and on
   every turn. A user who may not use an agent's model picks another. A sub-agent comes with the
@@ -40,10 +40,13 @@ def ensure_flow_role() -> None:
 
 def has_session_permission(doc, ptype: str, user: str) -> bool:
 	"""Allows the owner, anyone reading a chat open to everyone, and System Managers on guest
-	chats and Trigger chats that are not a Flow User's own."""
+	chats and Trigger chats that are not a Flow User's own. No one shares a chat whose agent
+	does not allow it."""
+	if ptype == "share" and not _sharing_allowed(doc):
+		return False
 	if user in (doc.owner, "Administrator"):
 		return True
-	if ptype == "read" and doc.get("general_access") == "Everyone":
+	if ptype == "read" and doc.get("general_access") == "Everyone" and _sharing_allowed(doc):
 		return True
 	if "System Manager" not in frappe.get_roles(user):
 		return False
@@ -73,6 +76,16 @@ def _is_personal(doc) -> bool:
 	if doc.doctype == "Flow Session":
 		return bool(doc.personal_trigger)
 	return bool(frappe.db.get_value("Flow Session", doc.session, "personal_trigger"))
+
+
+def _sharing_allowed(doc) -> bool:
+	"""The chat's agent allows sharing. A run goes by its session."""
+	agent = (
+		doc.agent
+		if doc.doctype == "Flow Session"
+		else frappe.db.get_value("Flow Session", doc.session, "agent")
+	)
+	return bool(frappe.get_cached_value("Flow Agent", agent, "allow_sharing"))
 
 
 def has_memory_permission(doc, user: str) -> bool:

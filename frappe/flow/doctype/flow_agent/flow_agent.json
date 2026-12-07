@@ -27,7 +27,8 @@
   "knowledge_bases",
   "section_break_access",
   "roles",
-  "public"
+  "public",
+  "allow_sharing"
  ],
  "fields": [
   {
@@ -184,11 +185,18 @@
    "fieldname": "public",
    "fieldtype": "Check",
    "label": "Public"
+  },
+  {
+   "default": "1",
+   "description": "Let the owner of a chat with this agent share it with other people or open it to every Flow user. Turning this off stops new shares. People it was already shared with keep their view until the owner removes them.",
+   "fieldname": "allow_sharing",
+   "fieldtype": "Check",
+   "label": "Allow Sharing"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-07 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",
