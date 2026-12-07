@@ -22,16 +22,20 @@ Auth = Table("__Auth")
 MAX_PASSWORD_SIZE = 512
 
 PBKDF2_ROUNDS = 600_000
+<<<<<<< HEAD
 TEST_PBKDF2_ROUNDS = 1_000
 >>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
 
 _initial_pbkdf2_rounds = TEST_PBKDF2_ROUNDS if getattr(frappe, "in_test", False) else PBKDF2_ROUNDS
+=======
+>>>>>>> 50d4ba4 (refactor(testing): move test PBKDF2 rounds to frappe.tests.utils)
 
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
+<<<<<<< HEAD
 <<<<<<< HEAD
 =======
 	pbkdf2_sha256__default_rounds=_initial_pbkdf2_rounds,
@@ -47,6 +51,13 @@ def set_password_rounds(rounds: int) -> None:
 	_placeholder_hash.cache_clear()
 
 
+=======
+	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
+	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
+)
+
+
+>>>>>>> 50d4ba4 (refactor(testing): move test PBKDF2 rounds to frappe.tests.utils)
 def normalize_password(pwd):
 	"""Same text typed as NFC or NFD must hash the same (RFC 8265)."""
 	return unicodedata.normalize("NFC", pwd)

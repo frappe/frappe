@@ -28,7 +28,7 @@ import unittest
 
 import frappe
 import frappe.utils.scheduler
-from frappe.tests.utils import make_test_records, toggle_test_mode
+from frappe.tests.utils import make_test_records, set_test_password_rounds, toggle_test_mode
 
 from .runner import TestRunnerError
 from .utils import debug_timer
@@ -42,6 +42,7 @@ def _initialize_test_environment(site, config):
 	logger.debug(f"Initializing test environment for site: {site}")
 	frappe.init(site)
 	toggle_test_mode(True)
+	set_test_password_rounds(True)
 	if not frappe.db:
 		frappe.connect()
 	try:

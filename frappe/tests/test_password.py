@@ -6,13 +6,12 @@ from cryptography.fernet import Fernet
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.utils import TEST_PBKDF2_ROUNDS, toggle_test_mode
 from frappe.utils.password import (
 <<<<<<< HEAD
 =======
 	MAX_PASSWORD_SIZE,
 	PBKDF2_ROUNDS,
-	TEST_PBKDF2_ROUNDS,
 	Auth,
 >>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
 	check_password,
