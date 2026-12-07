@@ -88,18 +88,21 @@ def record_sql(*args, **kwargs):
 def get_current_stack_frames():
 	from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX
 
-	try:
-		current = inspect.currentframe()
-		frames = inspect.getouterframes(current, context=10)
-		for frame, filename, lineno, function, context, index in list(reversed(frames))[:-2]:  # noqa: B007
-			if "/apps/" in filename or SERVER_SCRIPT_FILE_PREFIX in filename:
-				yield {
+	frames = []
+	frame = inspect.currentframe().f_back.f_back
+	while frame:
+		filename = frame.f_code.co_filename
+		if "/apps/" in filename or SERVER_SCRIPT_FILE_PREFIX in filename:
+			frames.append(
+				{
 					"filename": TRACEBACK_PATH_PATTERN.sub("", filename),
-					"lineno": lineno,
-					"function": function,
+					"lineno": frame.f_lineno,
+					"function": frame.f_code.co_name,
 				}
-	except Exception:
-		pass
+			)
+		frame = frame.f_back
+
+	return frames[::-1]
 
 
 def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[str], list[str]]:
