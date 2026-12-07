@@ -231,21 +231,7 @@ def _get_website_route_map(serialized_rules: bytes) -> Map:
 
 
 def get_website_rules():
-	"""Get website route rules from hooks and DocType route"""
-
-	def _get():
-		rules = list(frappe.get_hooks("website_route_rules"))
-		for d in frappe.get_all("DocType", "name, route", dict(has_web_view=1)):
-			if d.route:
-				rules.append(dict(from_route="/" + d.route.strip("/"), to_route=d.name))
-
-		return rules
-
-	if frappe._dev_server:
-		# dont cache in development
-		return _get()
-
-	return frappe.cache.get_value("website_route_rules", _get)
+	return frappe.get_hooks("website_route_rules")
 
 
 def validate_path(path: str):

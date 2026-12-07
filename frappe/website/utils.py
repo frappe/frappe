@@ -435,7 +435,6 @@ def clear_cache(path=None):
 		delete_page_cache()
 		keys += [
 			"home_page",
-			"website_route_rules",
 			"doctypes_with_web_view",
 			"website_redirects",
 		]
