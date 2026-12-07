@@ -1534,7 +1534,7 @@ def get_dynamic_filters(web_form_name):
 			evaluated[f[1]] = [f[2], value]
 		except Exception as e:
 			frappe.throw(
-				_("Invalid expression in Web Form Dynamic Filter for {0}: {1}").format(f[1], e),
+				_("Invalid expression in Web Form Dynamic Filter for {0}: {1}").format(f[1], str(e)),
 				title=_("Dynamic Filter Error"),
 			)
 
