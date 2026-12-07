@@ -25,9 +25,26 @@ const CONFIG_DIR = "node_modules/.island";
  * @returns {string} the config's path
  */
 export function writeIslandTailwindConfig(context, sources) {
+	return writeTailwindConfig(context, "config", sources);
+}
+
+/**
+ * Write the config the bundle's own CSS compiles against, and return its path.
+ * It resolves `@apply` and `theme()` and scans nothing, because the Tailwind
+ * sheet holds the utilities. The one raw entry keeps Tailwind from warning that
+ * `content` is empty.
+ *
+ * @param {Object} context  from `islandContext`
+ * @returns {string} the config's path
+ */
+export function writeIslandApplyConfig(context) {
+	return writeTailwindConfig(context, "apply.config", [{ raw: "" }]);
+}
+
+function writeTailwindConfig(context, kind, content) {
 	const { app, tailwindPlugins = [] } = context;
 	const dir = generatedDir(context);
-	const configPath = path.join(dir, `${generatedName(context)}.config.mjs`);
+	const configPath = path.join(dir, `${generatedName(context)}.${kind}.mjs`);
 	const pluginNames = tailwindPlugins.map((_, index) => `plugin${index}`);
 
 	// the one config per app that builds wrote before
@@ -47,7 +64,7 @@ export function writeIslandTailwindConfig(context, sources) {
 			// The shadow root holds one theme container, and the island's own
 			// `dark:` utilities flip on the attribute the mount contract sets.
 			'	darkMode: ["selector", \'[data-theme="dark"]\'],',
-			`	content: ${JSON.stringify(sources, null, 1).replace(/\n/g, "\n\t")},`,
+			`	content: ${JSON.stringify(content, null, 1).replace(/\n/g, "\n\t")},`,
 			// The app's own plugins. Without them its `@container` and the like
 			// compile to nothing here, while they work in its SPA build.
 			`	plugins: [${pluginNames.join(", ")}],`,

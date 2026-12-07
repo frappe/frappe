@@ -44,6 +44,29 @@ const ENTRIES = {
   island_fixture_blank: "src/islands/blank.js",
 };
 
+// An app's own PostCSS plugin, passed the way an app passes one: through a Vite
+// plugin's `css.postcss`. It turns width queries into container queries.
+const widthQueriesToContainer = {
+  name: "fixture-container-queries",
+  config: () => ({
+    css: {
+      postcss: {
+        plugins: [
+          {
+            postcssPlugin: "fixture-container-queries",
+            AtRule: {
+              media(rule) {
+                if (!/^\(min-width:/.test(rule.params)) return;
+                rule.name = "container";
+              },
+            },
+          },
+        ],
+      },
+    },
+  }),
+};
+
 const failures = [];
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
@@ -75,6 +98,7 @@ async function run() {
     entries: ENTRIES,
     production: true,
     tailwindPlugins: ["@tailwindcss/container-queries"],
+    plugins: [widthQueriesToContainer],
   };
 
   await buildIslands(island);
@@ -179,6 +203,17 @@ async function run() {
     "the sheet asks for the font the host registers"
   );
   check(css.text.includes(".panel-accent"), "app CSS is kept");
+  check(
+    /\.panel-title\{[^}]*font-weight:\s*600/.test(css.text) &&
+      !css.text.includes("@apply"),
+    "@apply in app CSS compiles"
+  );
+  check(
+    // The minifier writes `min-width: 768px` as `width>=768px`.
+    /@container\s*\((min-width:\s*|width\s*>=\s*)768px\)/.test(css.text) &&
+      !/@media[^{]*768px/.test(css.text),
+    "the app's PostCSS plugins reach the utilities"
+  );
   check(
     css.text.includes(".bg-surface-gray-2"),
     "the app's utilities are there"

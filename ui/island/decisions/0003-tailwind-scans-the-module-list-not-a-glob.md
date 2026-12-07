@@ -8,6 +8,8 @@ The mistake has one shape. Something describes what the bundle holds, and Tailwi
 
 The preset scans the modules the bundle is built from. It builds the bundle once, with a placeholder rule where the Tailwind sheet goes. At the end of that build the module list is known. The preset then compiles the Tailwind sheet from that list, in a small build of the directives alone, and puts the sheet where the placeholder was, ahead of the components' own styles. There is no `content` option for an app to keep.
 
+The bundle's own CSS still goes through Tailwind, with a config that scans nothing, so `@apply` and `theme()` in a component's style resolve as before. The sheet goes through the same PostCSS plugins as the bundle's CSS, the app's own included, so a plugin such as one that turns width queries into container queries applies to the utilities too.
+
 The list is the bundle, so it cannot drift from the bundle. It covers the app's source and every dependency compiled into it. The island's stylesheet is the only one inside its shadow root, so it has to carry a rule for every class the bundle applies.
 
 The list leaves out an installed package that brings no `.vue` file into the bundle, such as Vue itself, reka-ui, `@vueuse/core` or dayjs. Such a package is compiled JS that applies no class of its own. On the page-island build these packages were three quarters of the 2.7 MB that Tailwind read, and the only rules they added were for words such as `sticky` and `capitalize` in their code. frappe-ui ships its components as `.vue`, so every frappe-ui module stays in the list, its `.ts` helpers included.

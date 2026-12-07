@@ -28,7 +28,11 @@ import deskFonts from "./desk-fonts.js";
 import { writeInputsStamp } from "./inputs.js";
 import rootToHost from "./root-to-host.js";
 import { bundleSources } from "./tailwind-scan.js";
-import { writeIslandTailwindConfig, writeIslandTailwindEntry } from "./tailwind.js";
+import {
+	writeIslandApplyConfig,
+	writeIslandTailwindConfig,
+	writeIslandTailwindEntry,
+} from "./tailwind.js";
 import { interop, loadTools } from "./tools.js";
 import { islandVue } from "./vue.js";
 
@@ -144,7 +148,7 @@ export function islandConfig(context) {
 			__VUE_PROD_DEVTOOLS__: "false",
 			__VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
 		},
-		css: { postcss: { plugins: sheetPlugins(context) } },
+		css: { postcss: { plugins: stylePlugins(context, writeIslandApplyConfig(context)) } },
 		plugins: [
 			// The mount contract is `@framework/ui` source the app compiles in
 			// place, so its own bare imports resolve against the app.
@@ -199,11 +203,11 @@ export function islandConfig(context) {
 }
 
 /**
- * Give every entry the app's stylesheet. The preset owns what an island sheet
- * holds, so it injects the directives instead of the app writing them.
+ * Give every entry the place of the app's Tailwind sheet. The preset owns what
+ * the sheet holds, so the app writes no directives.
  *
  * All entries import the same virtual module, and `cssCodeSplit: false` collects
- * the build's CSS into one file, so the directives are compiled once.
+ * the build's CSS into one file, so the stylesheet holds the place once.
  */
 function tailwindEntry(entryPaths) {
 	return {
@@ -222,11 +226,11 @@ function tailwindEntry(entryPaths) {
 	};
 }
 
-/** The PostCSS plugins of an island stylesheet, with Tailwind when it compiles the sheet. */
-function sheetPlugins(context, tailwindConfig = null) {
+/** The preset's PostCSS plugins of an island stylesheet, Tailwind first. */
+function stylePlugins(context, tailwindConfig) {
 	const { tools } = context;
 	return [
-		...(tailwindConfig ? [interop(tools.tailwindcss)(tailwindConfig)] : []),
+		interop(tools.tailwindcss)(tailwindConfig),
 		interop(tools.autoprefixer),
 		rootToHost,
 		deskFonts,
@@ -244,15 +248,22 @@ function sheetPlugins(context, tailwindConfig = null) {
  * ../../island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md
  */
 function islandStylesheet(context) {
+	let bundlePlugins = [];
+
 	return {
 		name: "island-stylesheet",
+		// The app's own PostCSS plugins arrive through its Vite plugins, after
+		// the preset's. The sheet goes through them as the bundle's CSS does.
+		configResolved(config) {
+			bundlePlugins = config.css.postcss?.plugins ?? [];
+		},
 		generateBundle: {
 			order: "post",
 			async handler(_options, bundle) {
 				const css = Object.values(bundle).find(
 					(node) => node.type === "asset" && node.fileName.endsWith(".css")
 				);
-				if (!css) return;
+				if (!css) this.error("island: the build emitted no stylesheet");
 
 				const modules = new Set();
 				for (const node of Object.values(bundle))
@@ -264,7 +275,7 @@ function islandStylesheet(context) {
 					this.error("island: the stylesheet lost the place of its Tailwind sheet");
 
 				const tailwind = writeIslandTailwindConfig(context, bundleSources(modules));
-				const sheet = await buildTailwindSheet(context, tailwind);
+				const sheet = await buildTailwindSheet(context, tailwind, bundlePlugins);
 				const stylesheet = source.replace(SHEET_PLACEHOLDER_RULE, () => sheet);
 
 				// The name's hash covers the sheet, or a class added to a template
@@ -284,9 +295,16 @@ function islandStylesheet(context) {
  * Compile the Tailwind sheet on its own, through Vite's CSS pipeline, so it is
  * minified the same way as the rest of the stylesheet. It compiles only the
  * directives, so it costs the Tailwind pass and nothing else.
+ *
+ * The bundle's PostCSS plugins follow, in their order, with the scanning
+ * Tailwind in place of the one that only resolves `@apply`.
  */
-async function buildTailwindSheet(context, tailwindConfig) {
+async function buildTailwindSheet(context, tailwindConfig, bundlePlugins) {
 	const entry = writeIslandTailwindEntry(context);
+	const plugins = [
+		interop(context.tools.tailwindcss)(tailwindConfig),
+		...bundlePlugins.filter((plugin) => plugin.postcssPlugin !== "tailwindcss"),
+	];
 	const result = await context.tools.vite.build({
 		root: context.root,
 		base: `${context.paths.urlPrefix}/`,
@@ -295,7 +313,7 @@ async function buildTailwindSheet(context, tailwindConfig) {
 		publicDir: false,
 		mode: context.mode,
 		logLevel: "warn",
-		css: { postcss: { plugins: sheetPlugins(context, tailwindConfig) } },
+		css: { postcss: { plugins } },
 		build: {
 			write: false,
 			watch: null,
@@ -379,12 +397,12 @@ function forbiddenImports(patterns) {
 }
 
 /**
- * Weigh each island, check it against the budget and the stylesheet, then
- * register the whole app's islands in assets.json.
+ * Weigh each island, check it against the budget, then register the whole
+ * app's islands in assets.json.
  *
  * All of it sits in one `writeBundle` hook. It is the only hook a watcher
- * replays, and the first one that sees the stylesheet, because Vite's css-post
- * plugin emits it after every user `generateBundle`. Rollup runs `writeBundle`
+ * replays, and it sees the stylesheet under its final name, after
+ * `islandStylesheet` puts the Tailwind sheet in. Rollup runs `writeBundle`
  * hooks in parallel, so a separate gate plugin could not run before this one.
  */
 function emitIslands(context) {
