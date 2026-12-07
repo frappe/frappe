@@ -29,7 +29,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 import { buildIslands } from "../index.js";
-import { unscannedSources } from "../tailwind-scan.js";
+import { bundleSources } from "../tailwind-scan.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixture");
@@ -212,19 +212,36 @@ async function run() {
     "a class from an unimported module is not"
   );
 
-  // The backstop for `watch`, where the scan list is fixed at start-up.
-  console.log("\nunscanned source");
+  // The scan list keeps the app's own source and every module of a package
+  // that ships `.vue` files, frappe-ui's `.ts` helpers included, and leaves out
+  // compiled packages such as Vue itself.
+  console.log("\nscan list");
   const frontend = fs.realpathSync(bench.frontend);
-  const scanned = path.join(frontend, "src/islands/tone.js");
-  const added = path.join(frontend, "src/islands/unused.js");
-  const style = path.join(frontend, "src/islands/panel.css");
-  const reported = unscannedSources({
-    modules: [scanned, added, style],
-    scanned: new Set([scanned]),
-  });
-  check(!reported.includes(scanned), "a scanned module is not reported");
-  check(reported.includes(added), "a module added since the scan is");
-  check(!reported.includes(style), "a stylesheet is not reported as unscanned");
+  const modules = path.join(frontend, "node_modules");
+  const resolveIn = (pkg, pattern) => {
+    const dir = fs.realpathSync(path.join(modules, pkg));
+    const found = fs
+      .readdirSync(dir, { recursive: true })
+      .find((file) => pattern.test(file) && !file.includes("node_modules"));
+    return found && path.join(dir, found);
+  };
+  const tone = path.join(frontend, "src/islands/tone.js");
+  const uiComponent = resolveIn(
+    "frappe-ui",
+    /src\/components\/Button\/Button\.vue$/
+  );
+  const uiHelper = resolveIn("frappe-ui", /src\/.*\.ts$/);
+  const vueRuntime = resolveIn(
+    "@vue/runtime-core",
+    /dist\/runtime-core\.esm-bundler\.js$/
+  );
+  const listed = bundleSources([tone, uiComponent, uiHelper, vueRuntime]);
+  check(listed.includes(tone), "the app's own module is scanned");
+  check(
+    listed.includes(uiComponent) && listed.includes(uiHelper),
+    "every frappe-ui module is scanned"
+  );
+  check(!listed.includes(vueRuntime), "a package with no .vue file is not");
 
   console.log("\nmeasured");
   console.log(`  panel  ${kb(panel.raw)} raw / ${kb(panel.gzip)} gzip`);

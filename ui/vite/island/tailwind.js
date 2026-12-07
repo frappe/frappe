@@ -18,24 +18,18 @@ const CONFIG_DIR = "node_modules/.island";
  * the app's own dependencies.
  *
  * `content` is the bundle's module list, not a glob the app keeps. See
- * `discoverSources` in ./index.js.
+ * `islandStylesheet` in ./index.js.
  *
  * @param {Object} context  from `islandContext`
  * @param {string[]} sources  absolute paths of the files to scan
  * @returns {string} the config's path
  */
 export function writeIslandTailwindConfig(context, sources) {
-	const { root, app, paths, tailwindPlugins = [] } = context;
-	const dir = path.join(root, CONFIG_DIR);
-	// One per build, not per app: two builds of one app on one root, such as
-	// framework's page islands and its own, would scan each other's sources.
-	const configPath = path.join(
-		dir,
-		`tailwind.${app}.${path.basename(paths.distDir)}.config.mjs`
-	);
+	const { app, tailwindPlugins = [] } = context;
+	const dir = generatedDir(context);
+	const configPath = path.join(dir, `${generatedName(context)}.config.mjs`);
 	const pluginNames = tailwindPlugins.map((_, index) => `plugin${index}`);
 
-	fs.mkdirSync(dir, { recursive: true });
 	// the one config per app that builds wrote before
 	fs.rmSync(path.join(dir, `tailwind.${app}.config.mjs`), { force: true });
 	fs.writeFileSync(
@@ -64,4 +58,31 @@ export function writeIslandTailwindConfig(context, sources) {
 	);
 
 	return configPath;
+}
+
+/**
+ * Write the stylesheet the Tailwind sheet is compiled from, the directives
+ * alone, and return its path.
+ *
+ * @param {Object} context  from `islandContext`
+ * @returns {string} the stylesheet's path
+ */
+export function writeIslandTailwindEntry(context) {
+	const entryPath = path.join(generatedDir(context), `${generatedName(context)}.css`);
+	fs.writeFileSync(entryPath, "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n");
+	return entryPath;
+}
+
+function generatedDir({ root }) {
+	const dir = path.join(root, CONFIG_DIR);
+	fs.mkdirSync(dir, { recursive: true });
+	return dir;
+}
+
+/**
+ * One name per build, not per app: two builds of one app on one root, such as
+ * framework's page islands and its own, would scan each other's sources.
+ */
+function generatedName({ app, paths }) {
+	return `tailwind.${app}.${path.basename(paths.distDir)}`;
 }
