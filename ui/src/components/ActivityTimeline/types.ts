@@ -1,5 +1,6 @@
 import type { Component } from "vue";
 import type { UploadedMedia } from "frappe-ui/editor";
+import type { ActionMenuGroup } from "../ActionMenu/types";
 
 export interface ActivityTimelineProps {
   /** Rows in display order. Custom types render via the `#item-{type}` slot. */
@@ -206,6 +207,28 @@ export interface CommentItemProps {
   editorClass?: string;
   /** image upload handler passed through to the editor while editing */
   uploadFunction?: (file: File) => Promise<UploadedMedia>;
+}
+/** A record's email row with Reply and Reply all. */
+export interface RecordEmailItemProps extends EmailItemProps {
+  /** The record the email belongs to: a reply opens its email writer. */
+  doctype: string;
+  name: string;
+  /** The session user's email address, so a reply to their own email goes to its recipients. */
+  user: string;
+  /** The app's own actions: a ⋯ after Reply and Reply all, and in the right-click menu. */
+  menu?: ActionMenuGroup[];
+  /** The ⋯ spins while the app's action runs. */
+  busy?: boolean;
+}
+export interface RecordEmailItemSlots {
+  /** The app's own buttons, after Reply and Reply all. */
+  actions?: (props: { email: EmailActivity }) => any;
+}
+/** A record's comment row: its author edits or deletes it from a ⋯ menu. */
+export interface RecordCommentItemProps
+  extends Omit<CommentItemProps, "editable"> {
+  /** The session user's id or email address, matched against the comment's author. */
+  user: string;
 }
 export interface CommentItemSlots {
   /** Replaces the row header (author, timestamp). */
