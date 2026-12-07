@@ -70,6 +70,19 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 		);
 	}
 
+	read_only_because_of_set_only_once() {
+		if (!this.df.set_only_once) return false;
+		const doc = frappe.model.get_doc(this.doctype, this.docname);
+		if (!doc || doc.__islocal) return false;
+		return (
+			frappe.perm.get_field_display_status(
+				{ ...this.df, set_only_once: 0 },
+				doc,
+				this.perm || this.frm?.perm
+			) === "Write"
+		);
+	}
+
 	// update input value, label, description
 	// display (show/hide/read-only),
 	// mandatory style on refresh
@@ -129,6 +142,14 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 							me.df.fetch_from.split(".").map((value) => __(frappe.unscrub(value)))
 						)
 					);
+				} else if (
+					me.read_only_because_of_set_only_once() &&
+					!$(me.disp_area).data("es-tooltip")
+				) {
+					frappe.ui.tooltip(me.disp_area, {
+						text: __("This field cannot be edited because it can only be set once."),
+						side: "bottom",
+					});
 				}
 			}
 
