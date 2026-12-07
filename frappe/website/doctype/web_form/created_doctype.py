@@ -12,7 +12,6 @@ from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 from frappe.database.schema import column_type_changed, get_definition
 from frappe.model import child_table_fields, default_fields
 from frappe.model.document import RESERVED_KEYWORDS, Document
-from frappe.model.naming import append_number_if_name_exists
 from frappe.utils import cint, cstr, get_table_name
 from frappe.utils.data import escape_html
 from frappe.utils.html_utils import is_json
@@ -119,22 +118,6 @@ class CreatedDocTypeMixin:
 	def has_live_created_doctype(self):
 		return bool(self.created_new_doctype) and not self.is_created_doctype_deleted()
 
-	def validate_fields_unchanged_while_doctype_deleted(self):
-		before = self.get_doc_before_save()
-		if not (before and self.is_created_doctype_deleted()):
-			return
-
-		def signatures(rows):
-			return [field_signature(self.as_docfield(d)) for d in rows]
-
-		if signatures(before.web_form_fields) != signatures(self.web_form_fields):
-			frappe.throw(
-				_(
-					"DocType {0} was deleted. Recreate it before you change the fields of this Web Form."
-				).format(frappe.bold(self.doc_type)),
-				title=_("Recreate DocType First"),
-			)
-
 	def validate_standard_module(self):
 		"""A standard form exports into its module's app. "Custom" is only a default here, and
 		would put the form and the DocType it creates into the frappe app."""
@@ -161,7 +144,13 @@ class CreatedDocTypeMixin:
 			slug = re.sub(r"[^\w -]+", "", to_ascii(self.name), flags=re.ASCII).strip(" -_")
 			slug = slug or frappe.generate_hash(length=10)
 			base = f"webform-{slug}"[: frappe.db.MAX_COLUMN_LENGTH - len("tab") - 4]
-			doctype_name = append_number_if_name_exists("DocType", base)
+			doctype_name, count = base, 0
+			# a form whose DocType was deleted still owns the name
+			while frappe.db.exists("DocType", doctype_name) or frappe.db.exists(
+				"Web Form", {"doc_type": doctype_name}
+			):
+				count += 1
+				doctype_name = f"{base}-{count}"
 
 		new_doctype = frappe.get_doc(
 			{
@@ -243,8 +232,8 @@ class CreatedDocTypeMixin:
 
 		# a new field must not take over a field added from Desk
 		used.update(existing)
-		if existing and needs_name:
-			# a field deleted in Desk keeps its column and data
+		if needs_name and self.doc_type and frappe.db.table_exists(self.doc_type, cached=False):
+			# a deleted field or DocType keeps its column and data
 			used.update(frappe.db.get_table_columns(self.doc_type))
 		max_length = frappe.db.MAX_COLUMN_LENGTH - 1
 		already_on_doctype = []

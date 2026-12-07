@@ -983,10 +983,7 @@ function created_doctype_deleted_message(frm) {
 				"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Recreating brings back its old records.",
 				[doctype]
 		  )
-		: __(
-				"DocType {0} was deleted. Ask a System Manager to recreate it. Until then you can change this form's settings, but not its fields.",
-				[doctype]
-		  );
+		: __("DocType {0} was deleted. Ask a System Manager to recreate it.", [doctype]);
 }
 
 function set_doctype_intro(frm) {

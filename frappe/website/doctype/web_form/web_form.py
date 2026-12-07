@@ -120,7 +120,6 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
 			self.validate_defaults()
-		self.validate_fields_unchanged_while_doctype_deleted()
 
 		if self.published and not self.doc_type and not self.needs_new_doctype():
 			frappe.throw(_("Add a field before you publish this Web Form."), title=_("No Fields"))
@@ -822,13 +821,13 @@ def get_context(context):
 	def validate_fields_on_doctype(self, meta):
 		"""Runs on save and on submission: a field deleted from Desk comes back on the next save
 		of a form that created its DocType, and until then its answers would be dropped."""
-		from frappe.model import no_value_fields
+		from frappe.model import display_fieldtypes
 
 		missing = [
 			escape_html(d.fieldname)
 			for d in self.web_form_fields
 			if d.fieldname
-			and d.fieldtype not in (*no_value_fields, *LAYOUT_FIELDTYPES)
+			and d.fieldtype not in (*display_fieldtypes, *LAYOUT_FIELDTYPES)
 			and not meta.has_field(d.fieldname)
 		]
 		if missing:

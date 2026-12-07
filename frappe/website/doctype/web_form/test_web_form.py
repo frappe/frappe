@@ -1743,7 +1743,8 @@ def named_field(label, fieldtype="Data", **kwargs):
 
 class TestWebFormNewDocType(IntegrationTestCase):
 	def setUp(self):
-		user = self.enterContext(test_user(roles=["System Manager", "Website Manager"]))
+		# the cleanups commit, so the user delete must commit too
+		user = self.enterContext(test_user(roles=["System Manager", "Website Manager"], commit=True))
 		self.enterContext(self.set_user(user.name))
 
 	def new_web_form(self, title, fields=None, **kwargs):
@@ -2060,6 +2061,19 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		self.assertTrue(self.get_docfield(web_form, "phone"))
 		web_form.validate_submission(frappe.new_doc(web_form.doc_type))
 
+	def test_table_field_deleted_from_desk_blocks_submission(self):
+		web_form = self.new_web_form(
+			"Test Web Form Desk Deleted Table",
+			fields=[named_field("First Name"), named_field("Roles", "Table", options="Has Role")],
+		)
+		doctype = frappe.get_doc("DocType", web_form.doc_type)
+		doctype.fields = [df for df in doctype.fields if df.fieldname != "roles"]
+		doctype.save()
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "Following fields are missing"):
+			web_form.validate_submission(frappe.new_doc(web_form.doc_type))
+
 	def test_field_deleted_from_desk_is_not_restored_over_a_column_of_another_type(self):
 		web_form = self.new_web_form(
 			"Test Web Form Desk Retyped Field", fields=[named_field("First Name"), named_field("Notes")]
@@ -2228,8 +2242,18 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			self.assertEqual(saved, (0, doctype))
 
 			web_form.web_form_fields[0].label = "Given Name"
-			with self.assertRaisesRegex(frappe.ValidationError, "Recreate it before you change the fields"):
-				web_form.save()
+			web_form.save()
+
+		web_form.recreate_doctype()
+		self.assertEqual(self.get_docfield(web_form, "first_name").label, "Given Name")
+
+	def test_new_doctype_skips_the_name_of_a_deleted_one_still_used_by_a_form(self):
+		prefix = "Test Web Form Name Clash ".ljust(52, "x")
+		first = self.new_web_form(f"{prefix} One")
+		frappe.delete_doc("DocType", first.doc_type, force=True)
+
+		second = self.new_web_form(f"{prefix} Two")
+		self.assertNotEqual(second.doc_type, first.doc_type)
 
 	def test_deleted_doctype_still_blocks_a_web_form_that_did_not_create_it(self):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
