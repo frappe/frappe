@@ -65,10 +65,6 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span class="help-item help-item-escape">Tab</span>
 					<span>${__("to search inside")}</span>
 				</span>
-				<span class="help-item-navigate awesomebar-hint-back hide">
-					<span class="help-item help-item-escape">⌫</span>
-					<span>${__("to search everywhere")}</span>
-				</span>
 			</div>
 		</div>`;
 
@@ -125,10 +121,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	update_hints() {
-		const $input = this.search_modal.find("#navbar-search");
-		const back = Boolean(this.scope && !$input.val());
-		const tab = !back && Boolean(this.awesomplete && this.get_tab_scope(this.awesomplete));
-		this.search_modal.find(".awesomebar-hint-back").toggleClass("hide", !back);
+		const tab = Boolean(this.awesomplete && this.get_tab_scope(this.awesomplete));
 		this.search_modal.find(".awesomebar-hint-tab").toggleClass("hide", !tab);
 	}
 
