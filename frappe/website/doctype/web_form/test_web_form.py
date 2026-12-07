@@ -13,6 +13,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.desk.form.linked_with import delete_all_linked_docs, get_linked_docs_to_delete
 from frappe.desk.form.load import run_onload
 from frappe.modules import get_doc_path, get_module_path
+from frappe.modules.export_file import strip_default_fields
 from frappe.modules.import_file import import_doc
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
@@ -2365,11 +2366,13 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			],
 		)
 
-		fieldnames = [d.fieldname for d in web_form.web_form_fields]
-		self.assertEqual(fieldnames, ["full_name", "full_name_2", "owner_2", None, "int", None, "notes"])
+		rows = web_form.web_form_fields
+		fieldnames = [d.fieldname for d in rows]
+		section, page = (f"web_form_break_{rows[i].name}".lower() for i in (3, 5))
+		self.assertEqual(fieldnames, ["full_name", "full_name_2", "owner_2", section, "int", page, "notes"])
 
 		meta = frappe.get_meta(web_form.doc_type)
-		for fieldname in [f for f in fieldnames if f]:
+		for fieldname in fieldnames:
 			self.assertTrue(meta.has_field(fieldname), fieldname)
 		self.assertEqual([df.label for df in meta.get("fields", {"fieldtype": "Tab Break"})], ["More"])
 		self.assertEqual((web_form.web_form_fields[4].label, meta.get_field("int").label), ("Int", "Int"))
@@ -2647,6 +2650,25 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		import_doc(web_form.as_dict(convert_dates_to_str=True))
 
 		self.assertTrue(frappe.db.exists("DocType", web_form.doc_type))
+
+	def test_reimported_form_keeps_its_breaks_on_the_doctype(self):
+		web_form = self.new_web_form(
+			"Test Web Form Reimport Breaks",
+			fields=[named_field("First Name"), make_field("More", "Section Break"), named_field("Last Name")],
+		)
+		old_names = {row.name for row in web_form.web_form_fields}
+		exported = web_form.as_dict(convert_dates_to_str=True)
+		import_doc(strip_default_fields(web_form, exported))
+
+		web_form = frappe.get_doc("Web Form", web_form.name)
+		self.assertFalse(old_names & {row.name for row in web_form.web_form_fields})
+		first_name, more, last_name = web_form.web_form_fields
+		web_form.web_form_fields = [first_name, last_name, more]
+		for idx, row in enumerate(web_form.web_form_fields, 1):
+			row.idx = idx
+		web_form.save()
+
+		self.assertEqual(self.get_labels(web_form.doc_type), ["First Name", "Last Name", "More"])
 
 	def test_non_ascii_title_creates_doctype(self):
 		web_form = self.new_web_form("Test WF Issue 13 Café Signup")

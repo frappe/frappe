@@ -24,6 +24,19 @@ BREAK_FIELDNAME_PREFIX = "web_form_break_"
 SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description", "precision")
 
 
+def default_break_fieldname(row):
+	# rows saved before break fieldnames were stored still match their DocField by row name
+	return f"{BREAK_FIELDNAME_PREFIX}{row.name}".lower()
+
+
+def get_break_fieldname(row, saved_fieldname, used):
+	"""Stored on the row, so it is exported: an import gives the rows new names."""
+	for fieldname in (saved_fieldname, row.fieldname):
+		if fieldname and fieldname.startswith(BREAK_FIELDNAME_PREFIX) and fieldname not in used:
+			return fieldname
+	return default_break_fieldname(row)
+
+
 def is_decimal(value):
 	# decimal(21,9) holds 12 integer digits
 	return bool(re.fullmatch(r"-?\d{1,12}(\.\d+)?", value))
@@ -190,6 +203,8 @@ class CreatedDocTypeMixin:
 		# saved rows keep their fieldnames, so a new row cannot take one first
 		for d in sorted(self.web_form_fields, key=lambda d: d.name not in saved):
 			if d.fieldtype in LAYOUT_FIELDTYPES:
+				d.fieldname = get_break_fieldname(d, saved.get(d.name), used)
+				used.add(d.fieldname)
 				continue
 			d.label = d.label or d.fieldtype
 			if d.name in saved and d.fieldname != saved[d.name]:
@@ -266,9 +281,8 @@ class CreatedDocTypeMixin:
 	def as_docfield(self, web_form_field):
 		fieldtype = web_form_field.fieldtype.replace("Page Break", "Tab Break")
 		fieldname = web_form_field.fieldname
-		if fieldtype in DOCTYPE_BREAK_FIELDTYPES:
-			# the row name is stable, the builder clears a break's fieldname
-			fieldname = f"{BREAK_FIELDNAME_PREFIX}{web_form_field.name}".lower()
+		if fieldtype in DOCTYPE_BREAK_FIELDTYPES and not fieldname:
+			fieldname = default_break_fieldname(web_form_field)
 		values = {key: web_form_field.get(key) for key in SYNCED_PROPERTIES}
 		return {**values, "fieldname": fieldname, "fieldtype": fieldtype, "length": web_form_field.max_length}
 
