@@ -11,9 +11,10 @@ vi.mock("../../../socket", () => ({
   }),
   subscribeToDoc: () => () => {},
 }));
+// no DOM here; stripHtml's real entity decoding is covered in stripHtml.test.ts
 vi.mock("../utils", () => ({
   getAssignee: () => undefined,
-  stripHtml: (html: string) => html,
+  stripHtml: (html: string) => html.replaceAll("&amp;", "&"),
 }));
 
 const { createLiveUpdates } = await import("../liveUpdates");
@@ -77,5 +78,46 @@ describe("live rows held back while your comment saves", () => {
     t.send("delete", "theirs");
     await t.refetch();
     expect(t.keys()).toEqual([]);
+  });
+});
+
+describe("live tag rows", () => {
+  function tagTicket(feed: Activity[]) {
+    const docname = String(++ticket);
+    const resource = { data: feed, fetched: true };
+    const refresh = vi.fn(() => Promise.resolve());
+    createLiveUpdates("HD Ticket", docname, resource as never, undefined, refresh)();
+    refresh.mockClear(); // subscribe's own catch-up refetch
+    const send = (name: string, content: string, comment_type = "Tag") =>
+      handlers.docinfo_update({
+        action: "add",
+        key: "tag_logs",
+        doc: {
+          name,
+          content,
+          comment_type,
+          reference_doctype: "HD Ticket",
+          reference_name: docname,
+          creation: "",
+        },
+      });
+    return { resource, refresh, send };
+  }
+
+  it("add a removed tag row without a refetch", () => {
+    const t = tagTicket([]);
+    t.send("2", "VIP", "Tag Removed");
+    expect(t.resource.data[0]).toMatchObject({
+      type: "tag_log",
+      key: "tag_log:2",
+      data: { action: "removed", tag: "VIP" },
+    });
+    expect(t.refresh).not.toHaveBeenCalled();
+  });
+
+  it("decode a sanitized tag name", () => {
+    const t = tagTicket([]);
+    t.send("2", "R&amp;D");
+    expect(t.resource.data[0]).toMatchObject({ data: { action: "added", tag: "R&D" } });
   });
 });

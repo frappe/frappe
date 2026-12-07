@@ -1645,7 +1645,7 @@ frappe.ui.form.Form = class FrappeForm {
 				this.dashboard.clear_headline();
 				this.dashboard.set_headline_alert(
 					__("This form has been modified after you have loaded it") +
-						'<button class="btn btn-xs btn-primary pull-right" onclick="cur_frm.reload_doc()">' +
+						'<button class="btn btn-xs btn-primary float-right" onclick="cur_frm.reload_doc()">' +
 						__("Refresh") +
 						"</button>",
 					"alert-warning"
@@ -2619,7 +2619,7 @@ frappe.ui.form.Form = class FrappeForm {
 				return old_doc.name === doc.name;
 			});
 
-			if (action === "add") {
+			if (action === "add" && docindex === -1) {
 				frappe.model.docinfo[doctype][docname][key].push(doc);
 			}
 			if (docindex > -1) {

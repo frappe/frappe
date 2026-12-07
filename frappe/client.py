@@ -49,7 +49,37 @@ def get_list(
 	deprecation_warning(
 		"2026-12-03", "v18", "frappe.client.get_list is deprecated, use GET /api/v2/document/<doctype>."
 	)
+	return list_documents(
+		doctype,
+		fields=fields,
+		filters=filters,
+		group_by=group_by,
+		order_by=order_by,
+		limit_start=limit_start,
+		limit_page_length=limit_page_length,
+		parent=parent,
+		debug=debug,
+		as_dict=as_dict,
+		or_filters=or_filters,
+		expand=expand,
+	)
 
+
+def list_documents(
+	doctype: str,
+	fields: str | list[str | dict[str, Any]] | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	group_by: str | list[str] | None = None,
+	order_by: str | list[str] | None = None,
+	limit_start: int | str | None = None,
+	limit_page_length: int | str = 20,
+	parent: str | None = None,
+	debug: bool | int = False,
+	as_dict: bool | int = True,
+	or_filters: str | list[list] | dict[str, Any] | None = None,
+	expand: str | list[str] | None = None,
+):
+	"""Return the documents of `doctype` the user can read, as `get_list` does."""
 	args = frappe._dict(
 		doctype=doctype,
 		parent_doctype=parent,
@@ -171,7 +201,7 @@ def get_value(
 		filters = None
 
 	if frappe.get_meta(doctype).issingle:
-		value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+		value = get_single_values(doctype, fields, filters, as_dict=as_dict, debug=debug)
 	else:
 		value = get_list(
 			doctype,
@@ -190,6 +220,39 @@ def get_value(
 		return
 
 	return value[0] if len(fields) > 1 else value[0][0]
+
+
+def get_single_values(
+	doctype: str, fields: list, filters, as_dict: int | bool = True, debug: int | bool = False
+):
+	"""Read `fields` of a single doctype, limited to the fields the user may read, as `get_list` does."""
+	permitted = set(frappe.model.get_permitted_fields(doctype))
+	for fieldname in _filter_fieldnames(filters):
+		if fieldname not in permitted:
+			frappe.throw(
+				_("You do not have permission to access field: {0}").format(
+					frappe.bold(f"{doctype}.{fieldname}")
+				),
+				frappe.PermissionError,
+			)
+
+	fields = [field for field in fields if field in permitted]
+	if not fields:
+		return []
+
+	value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+	# a dict filter returns the whole document
+	if as_dict and value:
+		value = [frappe._dict({field: value[0].get(field) for field in fields})]
+	return value
+
+
+def _filter_fieldnames(filters) -> list[str]:
+	if isinstance(filters, dict):
+		return list(filters)
+	if isinstance(filters, list | tuple):
+		return [f[1] if len(f) == 4 else f[0] for f in filters if isinstance(f, list | tuple) and f]
+	return []
 
 
 @frappe.whitelist()

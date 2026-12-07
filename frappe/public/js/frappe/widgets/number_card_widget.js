@@ -512,7 +512,7 @@ export default class NumberCardWidget extends Widget {
 	}
 
 	set_card_actions(actions) {
-		this.card_actions = $(`<div class="card-actions pull-right">
+		this.card_actions = $(`<div class="card-actions float-right">
 				<a>...</a>
 			</div>`);
 

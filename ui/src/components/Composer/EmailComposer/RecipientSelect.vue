@@ -25,7 +25,9 @@
 					@dragstart="onDragStart($event, value, option)"
 				>
 					<Avatar size="xs" :image="option?.image" :label="option?.label || value" />
-					<span class="mb-0.5 leading-4 truncate">{{ option?.label || value }}</span>
+					<span class="mb-0.5 truncate text-xs leading-4">{{
+						option?.label || value
+					}}</span>
 				</span>
 				<button
 					class="grid size-4 place-items-center rounded-1 text-ink-gray-5 hover:bg-surface-gray-4"

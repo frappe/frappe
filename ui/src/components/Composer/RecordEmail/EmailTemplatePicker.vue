@@ -1,12 +1,26 @@
-<!-- Picks an Email Template for the record's doctype: a search over cards showing each one's subject and body. -->
+<!-- Picks an Email Template for the record's doctype: a search over cards showing each one's subject and body, and Create when the app can make one. -->
 <template>
 	<Dialog v-model:open="open" :title="__('Email Templates')" size="4xl">
 		<template #default>
-			<TextInput v-model="search" type="text" :placeholder="__('Payment Reminder')">
-				<template #prefix>
-					<span class="lucide-search size-4 text-ink-gray-4" aria-hidden="true" />
-				</template>
-			</TextInput>
+			<div class="flex items-center gap-2">
+				<TextInput
+					v-model="search"
+					class="w-full"
+					type="text"
+					:placeholder="__('Payment Reminder')"
+				>
+					<template #prefix>
+						<span class="lucide-search size-4 text-ink-gray-4" aria-hidden="true" />
+					</template>
+				</TextInput>
+				<Button
+					v-if="creatable"
+					:label="__('Create')"
+					iconLeft="lucide-plus"
+					data-email-template-create
+					@click="emit('create')"
+				/>
+			</div>
 			<div
 				v-if="shown.length"
 				class="mt-4 grid max-h-[560px] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-3"
@@ -43,13 +57,17 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Dialog, TextInput } from "frappe-ui";
+import { Button, Dialog, TextInput } from "frappe-ui";
 import { sanitizeHtml } from "../../../utils/sanitize";
 import { translate as __ } from "../../../utils/translate";
 import type { EmailTemplateOption } from "./emailTemplates";
 
-const props = defineProps<{ templates: EmailTemplateOption[] }>();
-const emit = defineEmits<{ apply: [template: string] }>();
+const props = defineProps<{
+	templates: EmailTemplateOption[];
+	/** Shows Create, which emits `create`. */
+	creatable?: boolean;
+}>();
+const emit = defineEmits<{ apply: [template: string]; create: [] }>();
 const open = defineModel<boolean>("open", { default: false });
 
 const search = ref("");

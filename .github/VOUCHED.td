@@ -33,6 +33,7 @@ harshtandiya
 HenningWendtland
 humedi
 HusnaMa
+icrc-fdeniger
 itsdaveit
 jacob-salvi
 karm1000
@@ -43,6 +44,7 @@ mainshivam
 MarcCon
 marination
 mergify[bot]
+Mutantpenguin
 niraj2477
 Pandiyan5273
 PatrickDEissler

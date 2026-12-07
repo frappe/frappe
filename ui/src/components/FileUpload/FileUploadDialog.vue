@@ -1,11 +1,13 @@
 <template>
-	<Dialog v-model:open="isOpen" bare size="md" position="top">
+	<!-- A phone gets the same body in a BottomSheet, as every phone dialog in the kit. -->
+	<component :is="isPhone ? BottomSheet : Dialog" v-model:open="isOpen" v-bind="shellProps">
 		<!-- The whole popover is the drop target — scoped to THIS dialog, since
 		     upload is a field-level action (a page-wide drop zone would misroute
 		     drops and fight other upload fields). Click-to-pick and drop are two
 		     parallel paths into the same queue. -->
 		<div
-			class="relative p-1.5"
+			class="relative"
+			:class="isPhone ? 'px-3 pb-[max(1rem,env(safe-area-inset-bottom))]' : 'p-1.5'"
 			@dragover.prevent="dragging = true"
 			@dragleave="onDragLeave"
 			@drop.prevent="onDrop"
@@ -20,7 +22,7 @@
 				     so it lives on each image row (below), not here. -->
 				<div class="flex items-center justify-between px-2 pb-1 pt-0.5">
 					<span class="text-xs font-medium text-ink-gray-5">{{ countLabel }}</span>
-					<Dropdown :options="bulkPrivacyOptions">
+					<ActionMenu :groups="bulkPrivacyGroups" title="Privacy">
 						<button
 							type="button"
 							class="flex items-center gap-1 rounded-4 px-1.5 py-0.5 text-xs text-ink-gray-6 hover:bg-surface-gray-3"
@@ -29,13 +31,14 @@
 							{{ bulkPrivacyLabel }}
 							<span class="lucide-chevron-down size-3" />
 						</button>
-					</Dropdown>
+					</ActionMenu>
 				</div>
 
 				<div
 					v-for="item in uploader.items"
 					:key="item.id"
-					class="group flex items-center gap-2.5 rounded-5 px-2 py-1.5 hover:bg-surface-gray-3"
+					class="group flex items-center gap-2.5 rounded-5 px-2 hover:bg-surface-gray-3"
+					:class="isPhone ? 'py-2.5' : 'py-1.5'"
 				>
 					<!-- thumbnail / kind icon -->
 					<div
@@ -87,7 +90,7 @@
 					<div v-else class="flex items-center gap-0.5">
 						<Button
 							v-if="item.status === 'error'"
-							size="xs"
+							:size="isPhone ? 'md' : 'xs'"
 							variant="ghost"
 							icon="lucide-rotate-cw"
 							tooltip="Retry"
@@ -96,7 +99,7 @@
 						/>
 						<Button
 							v-if="canCrop(item)"
-							size="xs"
+							:size="isPhone ? 'md' : 'xs'"
 							variant="ghost"
 							icon="lucide-crop"
 							tooltip="Crop"
@@ -110,7 +113,7 @@
 						     downscaled" — when on, so the action stays a ghost button. -->
 						<Button
 							v-if="canOptimize(item)"
-							size="xs"
+							:size="isPhone ? 'md' : 'xs'"
 							variant="ghost"
 							:icon="item.optimize ? 'lucide-sparkles' : 'lucide-image-down'"
 							:tooltip="item.optimize ? 'Optimization on' : 'Optimize image'"
@@ -123,7 +126,7 @@
 						     (which, since files default to private, made every lock look
 						     boxed next to the other actions). -->
 						<Button
-							size="xs"
+							:size="isPhone ? 'md' : 'xs'"
 							variant="ghost"
 							:icon="item.isPrivate ? 'lucide-lock' : 'lucide-globe'"
 							:tooltip="item.isPrivate ? 'Private' : 'Public'"
@@ -132,7 +135,7 @@
 							@click="uploader.setPrivate(item.id, !item.isPrivate)"
 						/>
 						<Button
-							size="xs"
+							:size="isPhone ? 'md' : 'xs'"
 							variant="ghost"
 							icon="lucide-x"
 							tooltip="Remove"
@@ -211,7 +214,8 @@
 						v-for="option in menu"
 						:key="option.key"
 						type="button"
-						class="flex w-full items-center gap-2.5 rounded-5 px-2 py-1.5 text-left hover:bg-surface-gray-2"
+						class="flex w-full items-center gap-2.5 rounded-5 px-2 text-left hover:bg-surface-gray-2"
+						:class="isPhone ? 'py-3' : 'py-1.5'"
 						@click="onMenu(option.key)"
 					>
 						<span :class="[option.icon, 'size-4 text-ink-gray-6']" />
@@ -235,15 +239,21 @@
 					<span class="lucide-cloud-upload size-3.5" aria-hidden="true" />
 					or drop files to upload
 				</p>
-				<div v-if="uploader.items.length" class="ml-auto flex items-center gap-2">
+				<div
+					v-if="uploader.items.length"
+					class="ml-auto flex items-center gap-2"
+					:class="{ 'w-full [&>*]:flex-1': isPhone }"
+				>
 					<Button
-						variant="ghost"
+						:variant="isPhone ? 'subtle' : 'ghost'"
+						:size="isPhone ? 'md' : 'sm'"
 						label="Cancel"
 						:disabled="uploader.isUploading.value"
 						@click="onCancel"
 					/>
 					<Button
 						variant="solid"
+						:size="isPhone ? 'md' : 'sm'"
 						:label="uploadLabel"
 						:loading="uploader.isUploading.value"
 						:disabled="uploader.isUploading.value"
@@ -261,7 +271,7 @@
 				<p class="text-p-sm font-medium">Drop files here</p>
 			</div>
 		</div>
-	</Dialog>
+	</component>
 
 	<!-- Hidden native picker driven by the "Upload from device" menu row. -->
 	<input
@@ -301,7 +311,9 @@
 // Public contract is unchanged from the tabbed version (props/emits/doCommit
 // semantics) — AttachField, AttachmentsList, and the story consume it as before.
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
-import { Button, Dialog, Dropdown, ErrorMessage, TextInput } from "frappe-ui";
+import { BottomSheet, Button, Dialog, ErrorMessage, TextInput } from "frappe-ui";
+import ActionMenu from "../ActionMenu/ActionMenu.vue";
+import { usePhone } from "../../composables/usePhone";
 import CameraSource from "./sources/CameraSource.vue";
 import { getUploadSources } from "./sources";
 import { useUploader, formatBytes } from "./useUploader";
@@ -318,6 +330,7 @@ const props = withDefaults(defineProps<FileUploadDialogProps>(), {
 	multiple: false,
 	imageOnly: false,
 	crop: false,
+	isPrivate: true,
 	title: "Upload",
 	trayLabel: "Uploading files",
 });
@@ -344,12 +357,19 @@ const isOpen = computed({
 	set: (value: boolean) => emit("update:open", value),
 });
 
+const isPhone = usePhone();
+const shellProps = computed(() =>
+	isPhone.value ? { title: props.title } : { bare: true, size: "md", position: "top" }
+);
+
 const uploader = useUploader({
 	transport: props.transport,
 	restrictions: props.restrictions,
 	multiple: props.multiple,
 	imageOnly: props.imageOnly,
 	folder: props.folder,
+	attachTo: props.attachTo,
+	isPrivate: props.isPrivate,
 });
 
 // ── the add-menu ───────────────────────────────────────────────────────────
@@ -382,7 +402,10 @@ const composing = computed(() => linkMode.value || cameraMode.value);
 
 // The "or drop files" hint belongs to the add-menu state: shown only when the
 // queue can still take files and neither composer is open.
-const showDropHint = computed(() => uploader.canAddMore.value && !composing.value);
+// A phone has no files to drag in.
+const showDropHint = computed(
+	() => uploader.canAddMore.value && !composing.value && !isPhone.value
+);
 
 function onMenu(key: string) {
 	if (key === "device") fileInput.value?.click();
@@ -440,9 +463,21 @@ const bulkPrivacyLabel = computed(() =>
 	allPrivate.value ? "All private" : allPublic.value ? "All public" : "Mixed"
 );
 const bulkPrivacyIcon = computed(() => (allPublic.value ? "lucide-globe" : "lucide-lock"));
-const bulkPrivacyOptions = [
-	{ label: "Make all private", onClick: () => uploader.setAllPrivate(true) },
-	{ label: "Make all public", onClick: () => uploader.setAllPrivate(false) },
+const bulkPrivacyGroups = [
+	{
+		items: [
+			{
+				label: "Make all private",
+				icon: "lucide-lock",
+				onClick: () => uploader.setAllPrivate(true),
+			},
+			{
+				label: "Make all public",
+				icon: "lucide-globe",
+				onClick: () => uploader.setAllPrivate(false),
+			},
+		],
+	},
 ];
 
 function isImage(item: UploadItem): boolean {

@@ -2779,6 +2779,28 @@ class TestQuery(IntegrationTestCase):
 					values = [row[position - 1] for row in query.run()]
 					self.assertEqual(values, sorted(values, reverse=direction == "desc"))
 
+	def test_order_by_nulls_first_and_last(self):
+		frappe.db.set_value("User", "Administrator", "birth_date", "2000-01-01", update_modified=False)
+		frappe.db.set_value("User", "Guest", "birth_date", None, update_modified=False)
+
+		for direction in ("asc", "desc"):
+			with self.subTest(direction=direction):
+				dates = frappe.get_all(
+					"User", pluck="birth_date", order_by=f"birth_date {direction} nulls first"
+				)
+				self.assertIsNone(dates[0])
+				self.assertIsNotNone(dates[-1])
+
+				dates = frappe.get_all(
+					"User", pluck="birth_date", order_by=f"birth_date {direction} nulls last"
+				)
+				self.assertIsNotNone(dates[0])
+				self.assertIsNone(dates[-1])
+
+	def test_order_by_nulls_needs_a_field(self):
+		with self.assertRaises(ValueError):
+			frappe.qb.get_query("User", fields=["name"], order_by="1 asc nulls first")
+
 	def test_distinct_order_by_star_result_position(self):
 		query = frappe.qb.get_query("User", fields=["*"], distinct=True, order_by="2 asc")
 		self.assertIn("ORDER BY 2 ASC", query.get_sql())

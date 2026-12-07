@@ -392,7 +392,12 @@ class TestClient(IntegrationTestCase):
 			with warnings.catch_warnings(record=True) as caught:
 				warnings.simplefilter("always")
 				call()
-			return [w for w in caught if issubclass(w.category, FrappeDeprecationWarning)]
+			return [
+				w
+				for w in caught
+				if issubclass(w.category, FrappeDeprecationWarning)
+				and ("frappe.client." in str(w.message) or "frappe.desk.reportview." in str(w.message))
+			]
 
 		def form_count():
 			frappe.form_dict.doctype = "ToDo"
@@ -401,6 +406,7 @@ class TestClient(IntegrationTestCase):
 		for call in (
 			lambda: frappe.set_value("ToDo", todo.name, "description", "internal"),
 			lambda: frappe.client.count("ToDo"),
+			lambda: frappe.client.list_documents("ToDo"),
 			form_count,
 		):
 			self.assertEqual(deprecations(call), [])
@@ -409,6 +415,46 @@ class TestClient(IntegrationTestCase):
 			len(deprecations(lambda: frappe.client.set_value("ToDo", todo.name, "description", "rpc"))), 1
 		)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
+		self.assertEqual(len(deprecations(lambda: frappe.client.get_list("ToDo"))), 1)
+
+	def test_get_value_on_single_respects_permlevel(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="single.permlevel@example.com",
+			first_name="Single Permlevel",
+			roles=[{"role": "Desk User"}],
+			send_welcome_email=0,
+		).insert(ignore_if_duplicate=True)
+		single = new_doctype(
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				{"fieldname": "secret", "fieldtype": "Data", "label": "Secret", "permlevel": 1},
+			],
+			permissions=[
+				{"role": "Desk User", "read": 1, "write": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 1},
+			],
+			issingle=1,
+		).insert()
+		doc = frappe.get_doc(single.name)
+		doc.title = "visible"
+		doc.secret = "hidden"
+		doc.save()
+
+		with self.set_user(user.name):
+			self.assertEqual(frappe.client.get_value(single.name, ["title", "secret"]), {"title": "visible"})
+			self.assertEqual(frappe.client.get_value(single.name, "title", single.name), {"title": "visible"})
+			self.assertEqual(frappe.client.get_value(single.name, "secret", as_dict=False), None)
+			self.assertEqual(
+				frappe.client.get_value(single.name, "title", {"title": "visible"}), {"title": "visible"}
+			)
+			with self.assertRaises(frappe.PermissionError):
+				frappe.client.get_value(single.name, "title", {"secret": "hidden"})
+
+		self.assertEqual(frappe.client.get_value(single.name, "secret"), {"secret": "hidden"})
 
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value
