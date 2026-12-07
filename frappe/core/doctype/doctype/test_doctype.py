@@ -1124,6 +1124,21 @@ class TestDocType(IntegrationTestCase):
 		doc.submit()
 		frappe.get_meta(doctype.name).as_dict()
 
+	def test_filtered_fields_follow_meta_and_return_new_lists(self):
+		meta = frappe.get_meta("User")
+		table_filter = {"fieldtype": ["in", ["Table", "Table MultiSelect"]]}
+
+		meta.get("fields", {"fieldtype": "Data"}).clear()
+
+		self.assertEqual(
+			meta.get("fields", {"fieldtype": "Data"}), [df for df in meta.fields if df.fieldtype == "Data"]
+		)
+		self.assertEqual(
+			meta.get("fields", table_filter),
+			[df for df in meta.fields if df.fieldtype in ("Table", "Table MultiSelect")],
+		)
+		self.assertNotIn("_filtered_fields", meta.as_dict())
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return
