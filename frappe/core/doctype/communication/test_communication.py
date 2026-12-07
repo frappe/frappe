@@ -308,6 +308,22 @@ class TestCommunication(IntegrationTestCase):
 		self.assertEqual(get_emails(["administrateur"]), [])
 		self.assertEqual(get_emails(["Administrateur <administrateur>"]), [])
 
+	def test_get_emails_skips_invalid_address_containing_at(self):
+		"""An invalid address is not rescued by containing `@`.
+
+		`getaddresses` turns the malformed `To: <maroc transmission@maroc
+		transmission.com>` header into `maroc transmission@maroctransmission.com`,
+		which contains `@` but is not a valid address. Such a value used to reach
+		contact creation and fail there with `InvalidEmailAddressError`
+		(Error Log `Unable to add contact`).
+		"""
+		self.assertEqual(get_emails(["maroc transmission@maroctransmission.com"]), [])
+		self.assertEqual(get_emails(["<maroc transmission@maroc transmission.com>"]), [])
+		self.assertEqual(
+			get_emails(["maroc transmission@maroctransmission.com", "valid-sender@example.com"]),
+			["valid-sender@example.com"],
+		)
+
 	def test_get_contacts_skips_non_email_sender(self):
 		"""A sender that is not an email must be skipped without an Error Log."""
 		frappe.delete_doc_if_exists("Contact", "Administrateur", force=True)
