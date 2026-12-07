@@ -106,7 +106,8 @@
    "fieldname": "session_retention_days",
    "fieldtype": "Int",
    "label": "Session Retention Days",
-   "non_negative": 1
+   "non_negative": 1,
+   "read_only_depends_on": "eval:doc.is_system_generated"
   },
   {
    "fieldname": "section_break_instructions",
@@ -196,7 +197,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 18:30:00.000000",
+ "modified": "2026-12-07 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",
