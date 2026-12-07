@@ -15,6 +15,7 @@
   "model",
   "max_iterations",
   "token_budget",
+  "session_retention_days",
   "section_break_instructions",
   "instructions",
   "section_break_tools",
@@ -98,6 +99,13 @@
    "fieldname": "token_budget",
    "fieldtype": "Int",
    "label": "Token Budget",
+   "non_negative": 1
+  },
+  {
+   "description": "Delete each chat with this agent once it has been idle this many days, a person's own chats included. 0 keeps them as Log Settings does.",
+   "fieldname": "session_retention_days",
+   "fieldtype": "Int",
+   "label": "Session Retention Days",
    "non_negative": 1
   },
   {
@@ -188,7 +196,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-07 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",

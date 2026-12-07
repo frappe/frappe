@@ -122,8 +122,9 @@ class FlowSession(Document):
 
 	@staticmethod
 	def clear_old_logs(days=30):
-		"""Delete trigger sessions and guest chats idle for `days` with their runs, transcript
-		and server copies. A person's chats are kept."""
+		"""Delete trigger sessions and guest chats idle for `days`, and any chat idle past its
+		agent's Session Retention Days, with their runs, transcript and server copies. A person's
+		other chats are kept."""
 		cutoff = frappe.utils.add_days(frappe.utils.now(), -days)
 		sessions = frappe.get_all(
 			"Flow Session",
@@ -131,6 +132,7 @@ class FlowSession(Document):
 			or_filters={"source": "Trigger", "owner": "Guest"},
 			pluck="name",
 		)
+		sessions = list(set(sessions) | set(_past_agent_retention()))
 		for batch in frappe.utils.create_batch(sessions, 100):
 			# lock the chats before their rows, the order a sync takes
 			frappe.db.get_values("Flow Session", {"name": ["in", batch]}, "name", for_update=True)
@@ -507,6 +509,22 @@ def _delete_server_session(name: str) -> None:
 		except DaemonError as exc:
 			if exc.status != 404:
 				raise
+
+
+def _past_agent_retention() -> list[str]:
+	"""Chats idle longer than their agent's Session Retention Days."""
+	agents = frappe.get_all(
+		"Flow Agent",
+		filters={"session_retention_days": [">", 0]},
+		fields=["name", "session_retention_days"],
+	)
+	sessions = []
+	for agent in agents:
+		cutoff = frappe.utils.add_days(frappe.utils.now(), -agent.session_retention_days)
+		sessions += frappe.get_all(
+			"Flow Session", filters={"agent": agent.name, "modified": ["<", cutoff]}, pluck="name"
+		)
+	return sessions
 
 
 def _delete_runs(sessions: list[str]) -> None:
