@@ -804,6 +804,10 @@ class TestSessionEndpoints(ApiCase):
 		api.set_general_access(name, "Everyone")
 		self.assertTrue(api.session(name)["can_share"])
 		frappe.set_user("Administrator")
+		run = frappe.get_doc(
+			{"doctype": "Flow Run", "session": name, "source": "Manual", "status": "Completed"}
+		).insert(ignore_permissions=True)
+		frappe.share.add("Flow Run", run.name, viewer)
 		frappe.db.after_commit.reset()
 		self.agent.allow_sharing = 0
 		self.agent.save()
@@ -811,6 +815,7 @@ class TestSessionEndpoints(ApiCase):
 		# every view it had is taken back, and the live relay rechecks who follows it
 		self.assertEqual(frappe.db.get_value("Flow Session", name, "general_access"), "Restricted")
 		self.assertFalse(frappe.share.get_share_name("Flow Session", name, viewer, everyone=0))
+		self.assertFalse(frappe.share.get_share_name("Flow Run", run.name, viewer, everyone=0))
 		with (
 			patch("frappe.flow.doctype.flow_session.flow_session._redis_url", return_value="redis://relay"),
 			patch("redis.Redis.from_url") as connect,
@@ -834,8 +839,17 @@ class TestSessionEndpoints(ApiCase):
 				call()
 		# not even Administrator, whom Frappe lets share anything
 		frappe.set_user("Administrator")
-		with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
-			frappe.share.add("Flow Session", name, viewer)
+		run = frappe.get_doc(
+			{"doctype": "Flow Run", "session": name, "source": "Manual", "status": "Completed"}
+		).insert(ignore_permissions=True)
+		for call in (
+			lambda: frappe.share.add("Flow Session", name, viewer),
+			lambda: frappe.share.add("Flow Run", run.name, viewer),
+			lambda: api.set_general_access(name, "Everyone"),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
+				call()
+		self.assertFalse(api.session(name)["can_share"])
 
 	def test_a_shared_chat_notifies_each_viewer_once_with_a_link_to_it(self):
 		viewer = _ensure_user(OTHER)
