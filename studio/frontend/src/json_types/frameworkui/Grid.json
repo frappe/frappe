@@ -51,6 +51,9 @@
         "cannotDeleteRows": {
           "type": "boolean"
         },
+        "rowClickEdits": {
+          "type": "boolean"
+        },
         "label": {
           "type": "string"
         },

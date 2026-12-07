@@ -40,9 +40,16 @@ export const DROPPED_FIELDTYPES = new Set([
  */
 export type Decorator = (field: FieldMeta) => FieldUI | void;
 
+/** A child doctype's meta, or only its fields. Only the meta carries `editable_grid`. */
+type ChildMeta =
+  | RawMetaField[]
+  | { fields?: RawMetaField[]; editable_grid?: boolean | 0 | 1 };
+
+type ChildMetas = Record<string, ChildMeta>;
+
 export interface BuildLayoutOptions {
-  /** Child doctype name → its flat meta `fields`, for resolving `Table` columns. */
-  childMetas?: Record<string, RawMetaField[]>;
+  /** Child doctype name → its meta (or its flat `fields`), for resolving `Table` grids. */
+  childMetas?: ChildMetas;
   /** Per-field UI overlay hook (see `Decorator`); inherited by nested grids. */
   decorate?: Decorator;
 }
@@ -128,10 +135,10 @@ function coercePrecision(
  */
 function resolveChildFields(
   field: RawMetaField,
-  childMetas: Record<string, RawMetaField[]>,
+  childMetas: ChildMetas,
   decorate?: Decorator
 ): FieldNode[] | undefined {
-  const childFields = field.options ? childMetas[field.options] : undefined;
+  const childFields = childFieldsOf(field, childMetas);
   if (!childFields) return undefined;
 
   const dataFields = childFields.filter(
@@ -149,17 +156,36 @@ function resolveChildFields(
  */
 function resolveChildLayout(
   field: RawMetaField,
-  childMetas: Record<string, RawMetaField[]>,
+  childMetas: ChildMetas,
   decorate?: Decorator
 ): FormLayoutSchema | undefined {
-  const childMeta = field.options ? childMetas[field.options] : undefined;
-  if (!childMeta) return undefined;
-  return buildLayoutFromMeta(childMeta, { childMetas, decorate });
+  const childFields = childFieldsOf(field, childMetas);
+  if (!childFields) return undefined;
+  return buildLayoutFromMeta(childFields, { childMetas, decorate });
+}
+
+function childMetaOf(field: RawMetaField, childMetas: ChildMetas): ChildMeta | undefined {
+  return field.options ? childMetas[field.options] : undefined;
+}
+
+function childFieldsOf(
+  field: RawMetaField,
+  childMetas: ChildMetas
+): RawMetaField[] | undefined {
+  const meta = childMetaOf(field, childMetas);
+  return Array.isArray(meta) ? meta : meta?.fields;
+}
+
+/** `false` only when the child meta says Editable Grid is off; a bare field list cannot say. */
+function isEditableGrid(field: RawMetaField, childMetas: ChildMetas): boolean {
+  const meta = childMetaOf(field, childMetas);
+  if (!meta || Array.isArray(meta) || meta.editable_grid == null) return true;
+  return !!meta.editable_grid;
 }
 
 export function mapField(
   field: RawMetaField,
-  childMetas: Record<string, RawMetaField[]>,
+  childMetas: ChildMetas,
   decorate?: Decorator
 ): FieldNode {
   const meta: FieldMeta = {
@@ -205,6 +231,7 @@ export function mapField(
           childLayout: resolveChildLayout(field, childMetas, decorate),
           cannotAddRows: !!field.cannot_add_rows,
           cannotDeleteRows: !!field.cannot_delete_rows,
+          editableGrid: isEditableGrid(field, childMetas),
         }
       : {}),
   };

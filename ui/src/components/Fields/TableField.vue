@@ -5,6 +5,7 @@
 		:disabled="field.readOnly"
 		:cannotAddRows="field.cannotAddRows"
 		:cannotDeleteRows="field.cannotDeleteRows"
+		:rowClickEdits="rowClickEdits"
 		:label="field.label"
 		:description="field.description"
 		:required="field.reqd"
@@ -259,6 +260,8 @@ function onCellCommit({
 
 function onRowAdd({ row }: { row: Record<string, any> }) {
 	commit.rowChanged(addressOf(row), "add");
+	// A new row's cells only read here, so its dialog opens to fill it (as desk v1 does).
+	if (rowClickEdits.value) openEdit({ row });
 }
 
 function onRowRemove({ rows: removed }: { rows: Record<string, any>[] }) {
@@ -318,12 +321,16 @@ const cellFields = computed<Record<string, FieldNode>>(() =>
 	)
 );
 
+// Editable Grid off: cells only read, and a row click opens the (editable) row dialog.
+const rowClickEdits = computed(() => props.field.editableGrid === false);
+
 // Resolve the cell's conditionals against `row` (doc) and the table's doc (parent, so
 // `eval:parent.x` reaches it). Reactive, so the cell re-resolves on in-place edits.
-// A read-only table forces every cell read-only (only ever adds, never lifts it).
+// A read-only table, or one edited in the dialog, forces every cell read-only (only ever
+// adds, never lifts it).
 function cellField(fieldname: string, row: Record<string, any>): FieldNode {
 	const f = resolveFieldConditionals(cellFields.value[fieldname], row, parentDoc?.value ?? row);
-	return props.field.readOnly ? { ...f, readOnly: true } : f;
+	return props.field.readOnly || rowClickEdits.value ? { ...f, readOnly: true } : f;
 }
 
 // Bind the node's `ui.on` handlers onto the cell, injecting the row as a trailing
@@ -518,7 +525,7 @@ function readOnlyLayout(schema: FormLayoutSchema): FormLayoutSchema {
 	}));
 }
 
-function openEdit({ row, index }: { row: Record<string, any>; index: number }) {
+function openEdit({ row }: { row: Record<string, any> }) {
 	// `identify` covers a row that reached the table with neither a name nor an id
 	// (a script's own `push({})`), which would otherwise have no address at all.
 	// The stamp is safe to write: such a row can only have been pushed this
