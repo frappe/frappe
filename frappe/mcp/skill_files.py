@@ -11,13 +11,20 @@ from pathlib import Path
 
 import yaml
 
-from frappe.mcp.protocol import INTERNAL_ERROR, INVALID_PARAMS, McpError
+from frappe.mcp.protocol import INVALID_PARAMS, McpError
 
 MAX_SKILL_FILES = 512
 MAX_SKILL_BYTES = 16 * 1024 * 1024
 FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _UNKNOWN_PATH_ERRORS = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+
+
+class InvalidSkill(McpError):
+	"""A skill that breaks the format or the limits; catalogs skip it instead of failing."""
+
+	def __init__(self, reason: str) -> None:
+		super().__init__(INVALID_PARAMS, "Invalid app skill: {0}".format(reason))
 
 
 class SkillFiles:
@@ -41,7 +48,7 @@ class SkillFiles:
 				raise
 			raise McpError(INVALID_PARAMS, "Unknown skill resource") from None
 		if len(content) > limit:
-			raise McpError(INTERNAL_ERROR, "Skill exceeds the 16 MiB size limit", status=500)
+			raise InvalidSkill("skill exceeds the 16 MiB size limit")
 		return content
 
 	def children(self, relative: Path) -> list[tuple[Path, bool]]:
@@ -95,7 +102,7 @@ class SkillFiles:
 			if json.loads(json.dumps(metadata, allow_nan=False)) != metadata:
 				raise ValueError("frontmatter must contain JSON-compatible values")
 		except (ValueError, TypeError, yaml.YAMLError) as error:
-			raise McpError(INTERNAL_ERROR, "Invalid app skill: {0}".format(error), status=500) from None
+			raise InvalidSkill(str(error)) from None
 		return metadata
 
 	def _directory(self, stack: ExitStack, relative: Path) -> int:
