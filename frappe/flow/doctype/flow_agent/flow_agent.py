@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 	from frappe.flow.lib.tool import Tool
 
 DEFAULT_MAX_ITERATIONS = 100
+# a hundred years: past it the purge's cutoff date would leave Python's date range
+MAX_RETENTION_DAYS = 36500
 
 # Skills bound to this agent; global ones add MAX_GLOBAL_SKILLS more. The index rides in
 # every session's prompt, so both caps together bound it however the skills are written.
@@ -109,6 +111,7 @@ class FlowAgent(Document):
 		block_slash_in_name(self)
 		self._validate_max_iterations()
 		self._validate_token_budget()
+		self._validate_session_retention_days()
 		self._validate_skills()
 		self._validate_sub_agents()
 		self.render_instructions()
@@ -139,6 +142,13 @@ class FlowAgent(Document):
 	def _validate_token_budget(self):
 		if (self.token_budget or 0) < 0:
 			frappe.throw(_("Token Budget cannot be negative."), title=_("Invalid Token Budget"))
+
+	def _validate_session_retention_days(self):
+		if (self.session_retention_days or 0) > MAX_RETENTION_DAYS:
+			frappe.throw(
+				_("Session Retention Days can be at most {0}.").format(MAX_RETENTION_DAYS),
+				title=_("Invalid Session Retention Days"),
+			)
 
 	def _validate_skills(self):
 		if len(self.skills) > MAX_SKILLS and not self.is_system_generated:
