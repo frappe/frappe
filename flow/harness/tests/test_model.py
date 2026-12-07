@@ -326,17 +326,8 @@ def test_get_model_dispatches_on_the_name_prefix():
 
 
 def test_gateway_model_takes_limits_from_the_id_behind_its_prefix(monkeypatch):
-	catalog = {
-		"custom_openai/openai/gpt-x": {"max_input_tokens": None},  # LiteLLM's stub for a gateway id
-		"openai/gpt-x": {"max_input_tokens": 400_000, "max_output_tokens": 64_000},
-	}
-
-	def get_model_info(name):
-		if name not in catalog:
-			raise Exception("This model isn't mapped yet.")
-		return catalog[name]
-
-	monkeypatch.setattr("litellm.get_model_info", get_model_info)
+	bundled = {"openai": {"gpt-x": {"context": 400_000, "output": 64_000, "images": True, "tools": True}}}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
 
 	gateway = LiteLLMModel("custom_openai/openai/gpt-x")
 	assert (gateway.context_window, gateway.max_output_tokens) == (400_000, 64_000)
