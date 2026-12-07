@@ -436,6 +436,9 @@ def start_worker(
 	if quiet:
 		logging_level = "WARNING"
 
+	if frappe.utils.logger.json_logging:
+		log_rq_as_json()
+
 	worker = Worker(queues, connection=redis_connection)
 	worker.work(
 		logging_level=logging_level,
@@ -447,9 +450,6 @@ def start_worker(
 	)
 
 
-<<<<<<< HEAD
-class FrappeWorker(Worker):
-=======
 def log_rq_as_json():
 	"""Make RQ write its own log as JSON Lines, without the arguments of the job."""
 	rq_logger = logging.getLogger("rq")
@@ -469,24 +469,10 @@ def remove_job_arguments(record: logging.LogRecord) -> bool:
 	return True
 
 
-class FrappeBaseWorker(Worker):
+class FrappeWorker(Worker):
 	def work(self, *args, **kwargs):
 		if frappe.utils.logger.json_logging:
 			log_rq_as_json()
-		return super().work(*args, **kwargs)
-
-	def heartbeat(self, *args, **kwargs):
-		"""Re-register if the worker key expired, e.g. after host sleep or a Redis restart."""
-		# RQ keeps writing to an expired key, leaving a hash without pid or queues.
-		if not self.connection.hexists(self.key, "birth"):
-			self.connection.delete(self.key)
-			self.register_birth()
-		return super().heartbeat(*args, **kwargs)
-
-
-class FrappeWorker(FrappeBaseWorker):
->>>>>>> 26a40a8 (fix: write RQ worker log as JSON Lines when FRAPPE_LOG_FORMAT=json)
-	def work(self, *args, **kwargs):
 		self.start_frappe_scheduler()
 		kwargs["with_scheduler"] = False  # Always disable RQ scheduler
 		return super().work(*args, **kwargs)

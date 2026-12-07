@@ -1,10 +1,6 @@
-<<<<<<< HEAD
-=======
 import io
 import json
 import logging
-import os
->>>>>>> 26a40a8 (fix: write RQ worker log as JSON Lines when FRAPPE_LOG_FORMAT=json)
 import time
 from contextlib import contextmanager
 from contextvars import copy_context
@@ -51,24 +47,6 @@ class TestBackgroundJobs(IntegrationTestCase):
 				fail_registry = queue.failed_job_registry
 				self.assertEqual(fail_registry.count, 0)
 
-<<<<<<< HEAD
-=======
-	def test_get_queues_timeout_tolerates_invalid_workers_config(self):
-		builtin = {"short", "default", "long"}
-		self.addCleanup(get_queues_timeout.cache_clear)
-
-		with patch("frappe.get_conf", return_value={"workers": 8}):
-			get_queues_timeout.cache_clear()
-			timeouts = get_queues_timeout()
-		self.assertEqual(set(timeouts), builtin)
-
-		with patch("frappe.get_conf", return_value={"workers": {"long": 999, "custom": {"timeout": 5000}}}):
-			get_queues_timeout.cache_clear()
-			timeouts = get_queues_timeout()
-		self.assertEqual(timeouts["custom"], 5000)
-		self.assertEqual(timeouts["long"], 1500)
-		self.assertLessEqual(builtin, set(timeouts))
-
 	def test_rq_job_failure_is_one_json_line_without_arguments(self):
 		rq_logger = logging.getLogger("rq")
 		handlers = rq_logger.handlers[:]
@@ -101,20 +79,6 @@ class TestBackgroundJobs(IntegrationTestCase):
 		self.assertNotIn("secret", line)
 		self.assertFalse(rq_logger.propagate)
 
-	def test_worker_reregisters_after_its_key_expires(self):
-		conn = get_redis_conn()
-		worker = FrappeBaseWorker([get_queue("short")], connection=conn)
-		worker.register_birth()
-		# What RQ leaves once the worker key has expired.
-		conn.delete(worker.key)
-		conn.hset(worker.key, "state", "idle")
-
-		# Short TTL so this worker does not show up in later worker checks.
-		worker.heartbeat(timeout=5)
-
-		self.assertIn(worker.name, [w.name for w in RQWorker.get_list()])
-
->>>>>>> 26a40a8 (fix: write RQ worker log as JSON Lines when FRAPPE_LOG_FORMAT=json)
 	def test_enqueue_at_front(self):
 		kwargs = {
 			"method": "frappe.handler.ping",
