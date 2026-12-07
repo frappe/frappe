@@ -102,7 +102,7 @@
    "non_negative": 1
   },
   {
-   "description": "Delete each chat with this agent once it has been idle this many days, a person's own chats included. 0 keeps them as Log Settings does.",
+   "description": "Delete each chat with this agent once it has been idle this many days, a person's own chats included. 0 keeps them as Log Settings does. Disable the agent rather than delete it, or its chats are kept.",
    "fieldname": "session_retention_days",
    "fieldtype": "Int",
    "label": "Session Retention Days",
@@ -197,7 +197,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 19:00:00.000000",
+ "modified": "2026-12-07 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",
