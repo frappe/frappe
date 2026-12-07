@@ -191,12 +191,13 @@
    "description": "Let the owner of a chat with this agent share it with other people or open it to every Flow user. Turning this off takes back every view of its chats.",
    "fieldname": "allow_sharing",
    "fieldtype": "Check",
-   "label": "Allow Sharing"
+   "label": "Allow Sharing",
+   "read_only_depends_on": "eval:doc.is_system_generated"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 18:00:00.000000",
+ "modified": "2026-12-07 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",
