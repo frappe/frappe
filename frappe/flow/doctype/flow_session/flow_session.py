@@ -127,29 +127,11 @@ class FlowSession(Document):
 		other chats are kept."""
 		for batch in frappe.utils.create_batch(_idle_sessions(days), 100):
 			# lock the chats before their rows, the order a sync takes; one used since is kept
-			batch = _idle_sessions(days, batch)
-			if not batch:
-				continue
-			try:
-				for name in batch:
-					_delete_server_session(name)
-			except DaemonError:
-				frappe.log_error(title="Flow Session purge stopped: the flow server refused")
+			deleted, stopped = _delete_server_sessions(_idle_sessions(days, batch))
+			if deleted:
+				_delete_session_rows(deleted)
+			if stopped:
 				return
-			_delete_runs(batch)
-			frappe.db.delete("Flow Session Message", {"parent": ["in", batch]})
-			_delete_attachment_files(batch)
-			frappe.db.delete("Flow Session Attachment", {"parent": ["in", batch]})
-			frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", batch]})
-			# what sharing leaves on a session: its Shared / Unshared comments and notifications
-			frappe.db.delete(
-				"Comment", {"reference_doctype": "Flow Session", "reference_name": ["in", batch]}
-			)
-			frappe.db.delete(
-				"Notification Log", {"document_type": "Flow Session", "document_name": ["in", batch]}
-			)
-			frappe.db.delete("Flow Session", {"name": ["in", batch]})
-			_purge_attachment_chunks(batch)
 
 	def transcript(self) -> list[dict[str, Any]]:
 		"""Return the conversation history in OpenAI message format."""
@@ -503,6 +485,35 @@ def _delete_server_session(name: str) -> None:
 		except DaemonError as exc:
 			if exc.status != 404:
 				raise
+
+
+def _delete_server_sessions(names: list[str]) -> tuple[list[str], bool]:
+	"""Drop the flow server's copies of these chats. Return the ones it let go, and whether it
+	stopped answering. A chat with a run still going is kept for a later purge."""
+	deleted = []
+	for name in names:
+		try:
+			_delete_server_session(name)
+		except DaemonError as exc:
+			if exc.status == 409:
+				continue
+			frappe.log_error(title="Flow Session purge stopped: the flow server refused")
+			return deleted, True
+		deleted.append(name)
+	return deleted, False
+
+
+def _delete_session_rows(batch: list[str]) -> None:
+	"""Delete these chats with their runs, transcript, files and what sharing left on them."""
+	_delete_runs(batch)
+	frappe.db.delete("Flow Session Message", {"parent": ["in", batch]})
+	_delete_attachment_files(batch)
+	frappe.db.delete("Flow Session Attachment", {"parent": ["in", batch]})
+	frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", batch]})
+	frappe.db.delete("Comment", {"reference_doctype": "Flow Session", "reference_name": ["in", batch]})
+	frappe.db.delete("Notification Log", {"document_type": "Flow Session", "document_name": ["in", batch]})
+	frappe.db.delete("Flow Session", {"name": ["in", batch]})
+	_purge_attachment_chunks(batch)
 
 
 def _idle_sessions(days: int, lock: list[str] | None = None) -> list[str]:
