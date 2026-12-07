@@ -27,7 +27,7 @@ export interface EmailWriterUser {
  * Send only.
  */
 export interface EmailComposerHostOptions {
-  /** The subject a new email starts with; without it, the record's subject or title field, else its name. */
+  /** The subject a new email starts with; an empty string or no hook falls back to the record's subject or title field, else its name. */
   subject?: (doctype: string, doc: Record<string, any>) => string;
   /** After the server took the email. */
   onSent?: (sent: EmailSent) => void;

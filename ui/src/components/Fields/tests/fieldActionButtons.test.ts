@@ -9,6 +9,7 @@ import FieldActionButtons from "../FieldActionButtons.vue";
 import {
   FieldActionsKey,
   isEmailField,
+  isPhoneField,
   type FieldAction,
   type FieldActions,
 } from "../types";
@@ -226,5 +227,13 @@ describe("isEmailField", () => {
         options: "Email",
       })
     ).toBe(false);
+  });
+});
+
+describe("isPhoneField", () => {
+  it("is a Phone field, or a Data field with options Phone", () => {
+    expect(isPhoneField({ fieldname: "x", fieldtype: "Phone" })).toBe(true);
+    expect(isPhoneField({ ...FIELD, options: "Phone" })).toBe(true);
+    expect(isPhoneField(FIELD)).toBe(false);
   });
 });
