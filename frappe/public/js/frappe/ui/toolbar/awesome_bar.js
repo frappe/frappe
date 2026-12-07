@@ -220,7 +220,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				if (txt.startsWith(">")) {
 					options = me.options = me.get_page_actions(txt.slice(1).trim());
 				} else {
-					options = me.apply_picks(me.get_options(txt), txt);
+					options = me.apply_picks(
+						me.get_options(txt).concat(me.get_form_fields(txt)),
+						txt
+					);
 					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
 						me.fetch_hook_results(txt, me._hook_search_seq);
 					}
@@ -296,6 +299,36 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 	}
 
+	get_form_fields(txt) {
+		const frm = window.cur_frm;
+		if (!txt || frappe.get_route()[0] !== "Form" || frm?.page !== frappe.get_current_page()) {
+			return [];
+		}
+		const options = [];
+		for (const field of frm.fields) {
+			const df = field.df;
+			if (
+				!df?.label ||
+				frappe.model.layout_fields.includes(df.fieldtype) ||
+				field.disp_status === "None"
+			) {
+				continue;
+			}
+			const label = __(df.label, null, df.parent);
+			const match = frappe.search.utils.fuzzy_search(txt, label, true);
+			if (!match?.score) continue;
+			const escaped = frappe.utils.escape_html(label);
+			options.push({
+				label: escaped === label ? match.marked_string : escaped,
+				value: `${__(frm.doctype)} ${__("Field")} ${df.fieldname}`,
+				group: __("Fields"),
+				index: 20000 + match.score,
+				onclick: () => setTimeout(() => frm.scroll_to_field(df.fieldname)),
+			});
+		}
+		return options;
+	}
+
 	fetch_records(txt, seq) {
 		const doctype = this.scope;
 		this.add_late_results(
@@ -325,22 +358,22 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					: "") + frappe.utils.escape_html(title || name),
 			value: `${__(doctype)} ${name}`,
 			route: ["Form", doctype, name],
-			record_of: doctype,
+			group: __(doctype),
 			index: 10000 - i,
 		};
 	}
 
 	mark_groups(options) {
 		options.forEach((option) => delete option.group_heading);
-		if (!options.some((option) => option.record_of)) return;
+		if (!options.some((option) => option.group)) return;
 		let previous = null;
 		let other_groups = 0;
 		[...options]
 			.sort((a, b) => b.index - a.index)
 			.forEach((option) => {
-				if (option.record_of && !previous?.record_of) {
-					option.group_heading = __(option.record_of);
-				} else if (!option.record_of && (!previous || previous.record_of)) {
+				if (option.group && option.group !== previous?.group) {
+					option.group_heading = option.group;
+				} else if (!option.group && (!previous || previous.group)) {
 					option.group_heading = other_groups++ ? __("More") : __("Go to");
 				}
 				previous = option;
