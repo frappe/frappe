@@ -1,7 +1,7 @@
 frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.ControlData {
 	make_input() {
 		let me = this;
-		this.$input = $('<button class="btn btn-default btn-sm btn-attach">')
+		this.$input = $('<button type="button" class="btn btn-default btn-sm btn-attach">')
 			.html(__("Attach"))
 			.prependTo(me.input_area)
 			.on({

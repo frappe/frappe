@@ -142,7 +142,7 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 			this.$wrapper
 				.find(".control-input")
 				.append(
-					`<button class="btn action-btn">
+					`<button type="button" class="btn action-btn">
 					${frappe.utils.icon("clipboard", "sm")}
 				</button>`
 				)

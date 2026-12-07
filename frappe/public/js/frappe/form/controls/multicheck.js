@@ -191,10 +191,10 @@ frappe.ui.form.ControlMultiCheck = class ControlMultiCheck extends frappe.ui.for
 	get_select_buttons() {
 		return $(`
 		<div class="bulk-select-options">
-			<button class="btn btn-xs btn-default select-all">
+			<button type="button" class="btn btn-xs btn-default select-all">
 				${__("Select All")}
 			</button>
-			<button class="btn btn-xs btn-default deselect-all">
+			<button type="button" class="btn btn-xs btn-default deselect-all">
 				${__("Unselect All")}
 			</button>
 		</div>

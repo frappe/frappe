@@ -14,7 +14,7 @@ frappe.ui.form.ControlMarkdownEditor = class ControlMarkdownEditor extends (
 
 		this.showing_preview = false;
 		this.preview_toggle_btn = $(
-			`<button class="btn btn-default btn-xs ${editor_class}-toggle">${__(
+			`<button type="button" class="btn btn-default btn-xs ${editor_class}-toggle">${__(
 				"Preview"
 			)}</button>`
 		).click((e) => {
