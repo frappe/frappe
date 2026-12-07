@@ -784,6 +784,10 @@ class PrintFormatGenerator:
 		background_pdf = render_html_pdf(self.print_format.name, html, options, pdf_generator)
 		background_page = PdfReader(BytesIO(background_pdf)).pages[0]
 		writer = PdfWriter(clone_from=BytesIO(pdf))
+
+		from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
+
+		PDFTransformer.mark_as_artifacts([background_page], "/Type /Background", writer)
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
 		if password:

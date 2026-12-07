@@ -386,7 +386,9 @@ class Browser:
 			"preferCSSPageSize": False,
 			"pageRanges": options.get("page-ranges", ""),
 			# Experimental
-			"generateTaggedPDF": options.get("generate-tagged-pdf", False),
+			"generateTaggedPDF": options.get(
+				"generate-tagged-pdf", bool(frappe.get_cached_doc("Print Settings").get("tagged_pdf"))
+			),
 			"generateOutline": options.get("generate-outline", False),
 		}
 
@@ -461,9 +463,9 @@ class Browser:
 		# make copy of options to update them in header, body, footer.
 		self.body_page.options = updated_options.copy()
 		if self.header_page:
-			self.header_page.options = updated_options.copy()
+			self.header_page.options = updated_options | {"generateTaggedPDF": False}
 		if self.footer_page:
-			self.footer_page.options = updated_options.copy()
+			self.footer_page.options = updated_options | {"generateTaggedPDF": False}
 
 		margin_top = self._get_converted_num(options.get("margin-top", 0))
 		margin_bottom = self._get_converted_num(options.get("margin-bottom", 0))
