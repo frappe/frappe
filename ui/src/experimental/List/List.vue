@@ -15,6 +15,7 @@
 			:rowHeight="rowHeight"
 			:style="{ '--list-row-padding-x': ROW_PADDING_X, paddingInline }"
 			class="flex w-max min-w-full flex-col"
+			v-bind="editable ? { role: 'grid' } : {}"
 		>
 			<ListHeader class="group sticky top-0 z-10 bg-surface-base">
 				<div class="flex items-center ps-[calc(0.5rem+1px)]" role="columnheader">
@@ -60,7 +61,8 @@
 
 			<div
 				v-if="rows.length"
-				v-bind="wrapperProps"
+				ref="body"
+				v-bind="{ ...wrapperProps, ...bodyAttrs }"
 				role="presentation"
 				v-on="editable ? editingListeners : {}"
 			>
@@ -139,17 +141,18 @@
 								{{ valueText(shown[column.fieldname]) }}
 							</div>
 						</slot>
-						<Tooltip v-if="editable && cells.errorOf(row, column).length">
-							<span class="absolute inset-0" />
-							<template #content>
-								<div
-									v-for="(line, index) in cells.errorOf(row, column)"
-									:key="index"
-								>
-									{{ line }}
-								</div>
-							</template>
-						</Tooltip>
+						<!-- Shown under the cell while it is selected or hovered, in the tooltip's own surface;
+							frappe-ui's Tooltip cannot stay open for a selected cell. -->
+						<div
+							v-if="editable && cells.errorOf(row, column).length"
+							:id="errorId(row, column)"
+							class="list-cell-error rounded-4 bg-surface-gray-10 px-2 py-1 text-xs text-ink-base shadow-xl"
+							role="tooltip"
+						>
+							<div v-for="(line, index) in cells.errorOf(row, column)" :key="index">
+								{{ line }}
+							</div>
+						</div>
 					</ListCell>
 				</ListRow>
 			</div>
@@ -171,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { Checkbox, ScrollArea, Skeleton, Tooltip } from "frappe-ui";
+import { Checkbox, ScrollArea, Skeleton } from "frappe-ui";
 import {
 	List as FrappeList,
 	ListCell,
@@ -188,6 +191,7 @@ import {
 	ref,
 	shallowRef,
 	toRef,
+	useId,
 	watch,
 } from "vue";
 import type { Component } from "vue";
@@ -198,6 +202,8 @@ import { keepsBrowserMenu } from "./cellKeys";
 import { columnTracks } from "./columnTracks";
 import { directionFor, nextSort } from "./headerSort";
 import { INLINE_FIELDTYPES, useCellEditing, valueText } from "./useCellEditing";
+import { useCellClipboard } from "./useCellClipboard";
+import { useCellFocus } from "./useCellFocus";
 import { useCellSave } from "./useCellSave";
 import { useColumnResize } from "./useColumnResize";
 import { useRowSelection } from "./useRowSelection";
@@ -293,6 +299,7 @@ const tracks = computed(() =>
 );
 
 const editable = computed(() => Boolean(props.saveCell));
+const listId = useId();
 // The field kit loads once a list edits, so a list that does not keeps it out of its bundle.
 const fieldControl = shallowRef<(fieldtype: string) => Component>();
 watch(
@@ -317,17 +324,18 @@ const editing = useCellEditing({
 	rowKey: () => props.rowKey,
 	enabled: () => editable.value,
 	canEditCell: () => props.canEditCell,
-	parsePaste: () => props.parsePaste,
 	cells,
 	reveal: revealCell,
 	open: openRow,
 });
 
-const editingListeners = {
-	keydown: editing.onKeydown,
-	copy: editing.onCopy,
-	paste: editing.onPaste,
-};
+const clipboard = useCellClipboard({
+	rows,
+	columns,
+	parsePaste: () => props.parsePaste,
+	cells,
+	editing,
+});
 
 // A saving cell shows its new value; the row object stays the same when none is.
 const renderedRows = computed(() =>
@@ -336,6 +344,24 @@ const renderedRows = computed(() =>
 		shown: editable.value ? cells.shownRow(data, columns.value) : data,
 	}))
 );
+
+const body = ref<HTMLElement>();
+const cellFocus = useCellFocus({
+	body,
+	cursorId: editing.cursorId,
+	editing: editing.isOpen,
+	rendered: () => renderedRows.value,
+});
+
+const editingListeners = {
+	keydown: editing.onKeydown,
+	copy: clipboard.onCopy,
+	paste: clipboard.onPaste,
+	...cellFocus.listeners,
+};
+
+// The body takes focus while the selected cell is out of the window, so the keys still work.
+const bodyAttrs = computed(() => (editable.value ? { tabindex: -1, "data-list-body": "" } : {}));
 
 function openRow(row: ListRowData, event: MouseEvent | KeyboardEvent) {
 	emit("open", { row, event });
@@ -375,12 +401,29 @@ function revealSideways(viewport: HTMLElement, cell: HTMLElement) {
 }
 
 /** Editing marks on a cell; a list without `saveCell` gets none. */
+// The list's one Tab stop: the selected cell, or the first cell while none is.
+const tabStopId = computed(() => {
+	if (editing.cursorId.value) return editing.cursorId.value;
+	const [row, column] = [rows.value[0], columns.value[0]];
+	return row && column ? cells.cellId(row, column) : null;
+});
+
+function errorId(row: ListRowData, column: ListColumn) {
+	return `${listId}-error-${encodeURIComponent(cells.cellId(row, column))}`;
+}
+
 function cellAttrs(row: ListRowData, column: ListColumn) {
 	if (!editable.value) return {};
+	const id = cells.cellId(row, column);
+	const invalid = cells.errorOf(row, column).length > 0;
 	return {
 		class: "list-edit-cell",
-		tabindex: -1,
-		"data-list-cell": cells.cellId(row, column),
+		role: "gridcell",
+		tabindex: id === tabStopId.value ? 0 : -1,
+		"aria-selected": editing.isCursor(row, column) ? "true" : "false",
+		"aria-invalid": invalid ? "true" : undefined,
+		"aria-describedby": invalid ? errorId(row, column) : undefined,
+		"data-list-cell": id,
 		"data-editable": editing.isEditable(row, column) || undefined,
 		"data-opens-row": column.opensRow || undefined,
 		"data-cursor": editing.isCursor(row, column) || undefined,
@@ -395,6 +438,7 @@ function cellListeners(row: ListRowData, column: ListColumn) {
 		listeners.click = (event) => editing.onCellClick(row, column, event);
 	}
 	if (editable.value) {
+		listeners.focus = () => editing.onCellFocus(row, column);
 		listeners.dblclick = () => editing.onCellDoubleClick(row, column);
 		// A double click edits; it must not also select the words around it.
 		listeners.mousedown = (event) => {
@@ -482,6 +526,24 @@ function alignClass(column: ListColumn) {
 .list-edit-cell[data-invalid]::before {
 	background: var(--surface-red-1);
 	box-shadow: inset 0 0 0 1.5px var(--outline-red-5);
+}
+
+.list-cell-error {
+	position: absolute;
+	top: calc(100% - 1px);
+	left: calc(var(--list-gap, 0.5rem) / -2);
+	z-index: 1;
+	display: none;
+	max-width: 20rem;
+	pointer-events: none;
+}
+
+.list-edit-cell[data-invalid]:is([data-cursor], :hover) {
+	z-index: 4;
+}
+
+.list-edit-cell[data-invalid]:is([data-cursor], :hover) > .list-cell-error {
+	display: block;
 }
 
 .list-edit-cell[data-editing] {

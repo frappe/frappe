@@ -6,7 +6,6 @@ export type CellKeyAction =
   | { type: "activate" }
   | { type: "type"; text: string }
   | { type: "clear" }
-  | { type: "toggle" }
   | { type: "leave" }
   | { type: "cancel" }
   | { type: "commit"; step: Step };
@@ -18,12 +17,13 @@ const ARROWS: Record<string, Step> = {
   ArrowRight: [0, 1],
 };
 
+/** Where a right-click keeps the browser's menu: a field, or a picker's trigger. */
 const FIELD_SELECTOR =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-slot="trigger"]';
 
 /** A key on the selected cell, while no editor is open. */
 export function cursorKeyAction(event: KeyboardEvent): CellKeyAction | null {
-  if (event.isComposing || event.altKey) return null;
+  if (isComposing(event) || event.altKey) return null;
   const modified = event.ctrlKey || event.metaKey;
   if (modified) return null;
   if (ARROWS[event.key] && !event.shiftKey)
@@ -31,17 +31,16 @@ export function cursorKeyAction(event: KeyboardEvent): CellKeyAction | null {
   if (event.key === "Tab")
     return { type: "move", step: [0, event.shiftKey ? -1 : 1] };
   if (event.key === "Enter" || event.key === "F2") return { type: "activate" };
-  if (event.key === " ") return { type: "toggle" };
   if (event.key === "Escape") return { type: "leave" };
   if (event.key === "Delete" || event.key === "Backspace")
     return { type: "clear" };
-  if (event.key.length === 1) return { type: "type", text: event.key };
+  if (isPrintable(event.key)) return { type: "type", text: event.key };
   return null;
 }
 
 /** A key inside the open editor: Esc cancels, Enter commits down, Tab commits sideways. */
 export function editorKeyAction(event: KeyboardEvent): CellKeyAction | null {
-  if (event.isComposing || event.defaultPrevented || hasOpenPicker(event))
+  if (isComposing(event) || event.defaultPrevented || hasOpenPicker(event))
     return null;
   if (event.key === "Escape") return { type: "cancel" };
   if (event.key === "Tab")
@@ -65,6 +64,16 @@ export function keepsBrowserMenu(
     Boolean(textSelection?.toString()) &&
     Boolean(target && textSelection?.containsNode(target, true))
   );
+}
+
+// Safari reports keys that an input method takes with keyCode 229 and isComposing unset.
+function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** One character the key types, emoji included; named keys such as "Enter" are words. */
+function isPrintable(key: string): boolean {
+  return [...key].length === 1 || /\p{Extended_Pictographic}/u.test(key);
 }
 
 // A picker's own keys (Enter picks, Esc closes) belong to it while its list is open.

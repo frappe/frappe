@@ -28,6 +28,7 @@ describe("useCellSave", () => {
     expect(cells.valueOf(row, column)).toBe("Won");
     expect(cells.shownRow(row, [column])).toEqual({ name: "A", status: "Won" });
     expect(row.status).toBe("Open");
+    await Promise.resolve();
     row.status = "Won (saved)";
     finish();
     await saving;
@@ -77,5 +78,69 @@ describe("useCellSave", () => {
   it("keeps the row object when no cell of it is saving", () => {
     const { row, cells } = setup(vi.fn());
     expect(cells.shownRow(row, [column])).toBe(row);
+  });
+
+  it("runs one cell's saves in order and shows the newest value throughout", async () => {
+    const calls: string[] = [];
+    const finishers: Array<() => void> = [];
+    const { row, cells } = setup(({ value }) => {
+      calls.push(String(value));
+      return new Promise<void>((resolve) => finishers.push(resolve));
+    });
+    const first = cells.save(row, column, "Won");
+    const second = cells.save(row, column, "Lost");
+    await Promise.resolve();
+    expect(calls).toEqual(["Won"]);
+    row.status = "Won";
+    finishers[0]();
+    await first;
+    expect(cells.valueOf(row, column)).toBe("Lost");
+    await Promise.resolve();
+    expect(calls).toEqual(["Won", "Lost"]);
+    row.status = "Lost";
+    finishers[1]();
+    await second;
+    expect(cells.valueOf(row, column)).toBe("Lost");
+  });
+
+  it("drops an older save's error once the newer save succeeds", async () => {
+    let call = 0;
+    const { row, cells } = setup(() => {
+      call += 1;
+      if (call === 1) return Promise.reject(new Error("Locked"));
+      row.status = "Lost";
+    });
+    const first = cells.save(row, column, "Won");
+    const second = cells.save(row, column, "Lost");
+    await Promise.all([first, second]);
+    expect(cells.errorOf(row, column)).toEqual([]);
+    expect(cells.valueOf(row, column)).toBe("Lost");
+  });
+
+  it("lets the newest save's failure bring back the saved value", async () => {
+    let call = 0;
+    const { row, cells } = setup(({ value }) => {
+      call += 1;
+      if (call === 2) return Promise.reject(new Error("Locked"));
+      row.status = value;
+    });
+    await Promise.all([
+      cells.save(row, column, "Won"),
+      cells.save(row, column, "Lost"),
+    ]);
+    expect(cells.errorOf(row, column)).toEqual(["Locked"]);
+    expect(cells.valueOf(row, column)).toBe("Won");
+  });
+
+  it("clears the cell's error when a later save succeeds", async () => {
+    let fail = true;
+    const { row, cells } = setup(() => {
+      if (fail) throw new Error("Locked");
+    });
+    await cells.save(row, column, "Won");
+    expect(cells.errorOf(row, column)).toEqual(["Locked"]);
+    fail = false;
+    await cells.save(row, column, "Won");
+    expect(cells.errorOf(row, column)).toEqual([]);
   });
 });

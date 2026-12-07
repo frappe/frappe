@@ -1,90 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reactive } from "vue";
 import { List } from "../index";
-import type { CellChange, ListColumn, ListRowData } from "../types";
-import { flush, mount, unmountAll } from "./mount";
-
-const columns: ListColumn[] = [
-  { fieldname: "title", label: "Title", opensRow: true },
-  {
-    fieldname: "status",
-    label: "Status",
-    editable: true,
-    field: { fieldname: "status", fieldtype: "Data" },
-  },
-  {
-    fieldname: "hot",
-    label: "Hot",
-    editable: true,
-    field: { fieldname: "hot", fieldtype: "Check" },
-  },
-  {
-    fieldname: "owner",
-    label: "Owner",
-    field: { fieldname: "owner", fieldtype: "Data" },
-  },
-];
-const rowLink = (row: ListRowData) => `/deal/${row.name}`;
-
-function freshRows() {
-  return reactive([
-    { name: "A", title: "Acme", status: "Open", hot: 0, owner: "x" },
-    { name: "B", title: "Globex", status: "Won", hot: 1, owner: "y" },
-  ]);
-}
+import {
+  cell,
+  columns,
+  freshRows,
+  mountEditable,
+  press,
+  rowLink,
+  settle,
+  typeInto,
+} from "./editing";
+import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
-
-async function settle() {
-  await new Promise((resolve) => setTimeout(resolve));
-  await flush();
-}
-
-async function mountEditable(props: Record<string, unknown> = {}) {
-  const saveCell = vi.fn(({ row, column, value }: CellChange) => {
-    row[column.fieldname] = value;
-  });
-  // The list loads the field kit once it edits.
-  await import("../../../components/Fields/fieldTypes");
-  const mounted = await mount(List, {
-    columns,
-    rows: freshRows(),
-    rowLink,
-    saveCell,
-    ...props,
-  });
-  await settle();
-  return { ...mounted, saveCell };
-}
-
-function cell(root: HTMLElement, id: string) {
-  return root.querySelector<HTMLElement>(`[data-list-cell="${id}"]`)!;
-}
-
-function press(target: Element, key: string, init: KeyboardEventInit = {}) {
-  target.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-      ...init,
-    })
-  );
-}
 
 function clipboard(type: "copy" | "paste", text = "") {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const data = { setData: vi.fn(), getData: () => text };
   Object.defineProperty(event, "clipboardData", { value: data });
   return { event, data };
-}
-
-async function typeInto(root: HTMLElement, id: string, text: string) {
-  const input = cell(root, id).querySelector("input")!;
-  input.value = text;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  await flush();
-  return input;
 }
 
 describe("List cell editing is opt-in", () => {

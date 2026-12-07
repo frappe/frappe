@@ -1,16 +1,17 @@
 import { useEventListener } from "@vueuse/core";
-import { nextTick, ref, shallowRef } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import type { Ref } from "vue";
-import { planPaste, parseBlock } from "../../components/Grid/pasteBlock";
+import { parseNumberText } from "../../components/Fields/parseText";
 import { cursorKeyAction, editorKeyAction } from "./cellKeys";
 import type { CellKeyAction, Step } from "./cellKeys";
-import type { ListColumn, ListProps, ListRowData } from "./types";
+import type { ListColumn, ListRowData } from "./types";
 import type { useCellSave } from "./useCellSave";
 
 /** Fieldtypes that change on one click, with no editor: a checkbox and the stars. */
 export const INLINE_FIELDTYPES = ["Check", "Rating"];
 
-/** Fieldtypes whose editor is a text box, so typing on the selected cell replaces its value. */
+/** Fieldtypes whose editor is a text box, so a key typed on the selected cell becomes its value.
+ *  Any other editor gets the key replayed into its control: a picker's search or a date's text. */
 const TYPED_FIELDTYPES = [
   "Data",
   "Int",
@@ -22,6 +23,9 @@ const TYPED_FIELDTYPES = [
   "Long Text",
   "Phone",
 ];
+
+/** Typed text in these is saved as a number, as NumberField saves it; empty stays empty. */
+const NUMBER_FIELDTYPES = ["Int", "Long Int", "Float", "Currency", "Percent"];
 
 const EDITOR_FOCUS =
   'input:not([type="hidden"]), textarea, [contenteditable="true"], [data-slot="trigger"], button';
@@ -50,7 +54,6 @@ export function useCellEditing(options: {
   canEditCell: () =>
     | ((row: ListRowData, column: ListColumn) => boolean)
     | undefined;
-  parsePaste: () => ListProps["parsePaste"];
   cells: ReturnType<typeof useCellSave>;
   /** Brings a cell into the window and returns its element. */
   reveal: (rowIndex: number, id: string) => Promise<HTMLElement | null>;
@@ -90,6 +93,19 @@ export function useCellEditing(options: {
   function isEditing(row: ListRowData, column: ListColumn) {
     return editing.value && isCursor(row, column);
   }
+
+  /** The selected cell's id, the one cell the list's Tab stop lands on. */
+  const cursorId = computed(() => {
+    const at = locate();
+    return at ? cells.cellId(at.row, at.column) : null;
+  });
+
+  // A refresh that drops the selected row or hides its column ends the selection and its editor.
+  watch(cursorId, (id) => {
+    if (id || !cursor.value) return;
+    editing.value = false;
+    cursor.value = null;
+  });
 
   function locate(at: CellAt | null = cursor.value): Located | null {
     if (!at) return null;
@@ -152,23 +168,45 @@ export function useCellEditing(options: {
       return;
     cursor.value = { key: keyOf(row), fieldname: column.fieldname };
     cells.clearError(row, column);
-    draft.value = typed ?? cells.valueOf(row, column);
+    const seeds =
+      typed !== undefined && TYPED_FIELDTYPES.includes(fieldtypeOf(column));
+    draft.value = seeds ? typed : cells.valueOf(row, column);
     editing.value = true;
     await nextTick();
     const element = await options.reveal(
       locate()?.rowIndex ?? 0,
       cells.cellId(row, column)
     );
-    focusEditor(element, typed !== undefined);
+    focusEditor(element, seeds);
+    if (typed !== undefined && !seeds) await replayTyped(typed);
   }
 
   /** Saves the open editor's value and closes it; with a step, the cursor moves on. */
-  function commit(value: unknown = draft.value, step?: Step) {
+  function commit(value: unknown = editorValue(), step?: Step) {
     const at = editing.value ? locate() : null;
     editing.value = false;
     if (!at) return;
-    cells.save(at.row, at.column, value);
+    cells.save(at.row, at.column, typedValue(at.column, value));
     if (!step || !move(step)) focusCursor();
+  }
+
+  /** The open editor's value; a number's text is read as typed, as its control saves empty as 0. */
+  function editorValue(): unknown {
+    const at = locate();
+    if (!at || !NUMBER_FIELDTYPES.includes(fieldtypeOf(at.column)))
+      return draft.value;
+    const selector = `[data-list-cell="${CSS.escape(
+      cells.cellId(at.row, at.column)
+    )}"] input`;
+    const input = document.querySelector<HTMLInputElement>(selector);
+    return input ? input.value : draft.value;
+  }
+
+  function typedValue(column: ListColumn, value: unknown): unknown {
+    const fieldtype = fieldtypeOf(column);
+    if (!NUMBER_FIELDTYPES.includes(fieldtype) || typeof value !== "string")
+      return value;
+    return value.trim() === "" ? "" : parseNumberText(fieldtype, value);
   }
 
   function cancel() {
@@ -222,12 +260,19 @@ export function useCellEditing(options: {
     if (!isEditing(row, column)) startEdit(row, column);
   }
 
+  /** Tab into the list lands on a cell; with nothing selected, that cell takes the cursor. */
+  function onCellFocus(row: ListRowData, column: ListColumn) {
+    if (!cursor.value)
+      cursor.value = { key: keyOf(row), fieldname: column.fieldname };
+  }
+
   /** The cursor, when the event comes from its cell: keys elsewhere in the list are not its own. */
   function cursorFor(event: Event): Located | null {
     const at = locate();
-    const cell = (event.target as Element | null)?.closest?.<HTMLElement>(
-      "[data-list-cell]"
-    );
+    const target = event.target as HTMLElement | null;
+    // The list body holds focus while the selected cell is scrolled out of the window.
+    if (at && target?.hasAttribute?.("data-list-body")) return at;
+    const cell = target?.closest?.<HTMLElement>("[data-list-cell]");
     if (!at || cell?.dataset.listCell !== cells.cellId(at.row, at.column))
       return null;
     return at;
@@ -254,9 +299,6 @@ export function useCellEditing(options: {
       case "activate":
         activate(at, event);
         return true;
-      case "toggle":
-        toggle(at.row, at.column);
-        return fieldtypeOf(at.column) === "Check";
       case "clear":
         clear(at.row, at.column);
         return true;
@@ -264,59 +306,23 @@ export function useCellEditing(options: {
         cursor.value = null;
         return true;
       case "type":
-        if (!TYPED_FIELDTYPES.includes(fieldtypeOf(at.column))) return false;
-        startEdit(at.row, at.column, action.text);
-        return isEditable(at.row, at.column);
+        return typeInto(at, action.text);
       case "cancel":
         cancel();
         return true;
       case "commit":
-        commit(draft.value, action.step);
+        commit(editorValue(), action.step);
         return true;
     }
   }
 
-  function onCopy(event: ClipboardEvent) {
-    const at = editing.value ? null : cursorFor(event);
-    if (!at || !event.clipboardData) return;
-    event.clipboardData.setData(
-      "text/plain",
-      valueText(cells.valueOf(at.row, at.column))
-    );
-    event.preventDefault();
-  }
-
-  /** A pasted block fills cells right and down from the cursor, as in the grid; read-only ones keep theirs. */
-  function onPaste(event: ClipboardEvent) {
-    const at = editing.value ? null : cursorFor(event);
-    const text = event.clipboardData?.getData("text/plain");
-    if (!at || !text) return;
-    event.preventDefault();
-    const { writes } = planPaste(parseBlock(text), {
-      rowIndex: at.rowIndex,
-      columnIndex: at.columnIndex,
-      rowCount: options.rows.value.length,
-      columns: options.columns.value,
-      canAddRows: false,
-    });
-    for (const write of writes) {
-      pasteCell(
-        options.rows.value[write.rowIndex],
-        options.columns.value[write.columnIndex],
-        write.text
-      );
-    }
-  }
-
-  function pasteCell(row: ListRowData, column: ListColumn, text: string) {
-    if (
-      !isEditable(row, column) ||
-      INLINE_FIELDTYPES.includes(fieldtypeOf(column))
-    )
-      return;
-    const parse = options.parsePaste();
-    const parsed = parse ? parse(row, column, text) : { value: text };
-    if (parsed) cells.save(row, column, parsed.value);
+  /** A key typed on the selected cell: Space toggles a Check, any other cell starts an edit. */
+  function typeInto(at: Located, text: string): boolean {
+    if (!isEditable(at.row, at.column)) return false;
+    if (fieldtypeOf(at.column) === "Check") {
+      if (text === " ") toggle(at.row, at.column);
+    } else startEdit(at.row, at.column, text);
+    return true;
   }
 
   // A press outside the open editor and its picker saves the editor.
@@ -336,6 +342,9 @@ export function useCellEditing(options: {
 
   return {
     cursor,
+    cursorId,
+    isOpen: editing,
+    cursorFor,
     draft,
     isEditable,
     isCursor,
@@ -346,9 +355,8 @@ export function useCellEditing(options: {
     cancel,
     onCellClick,
     onCellDoubleClick,
+    onCellFocus,
     onKeydown,
-    onCopy,
-    onPaste,
   };
 }
 
@@ -362,6 +370,26 @@ export function valueText(value: unknown): string {
 
 function clamp(index: number, length: number) {
   return Math.max(0, Math.min(length - 1, index));
+}
+
+/** The key that opened a picker lands in whatever its control focused: a search box, a date's
+ *  text, or a list that finds an option by its first letter. */
+async function replayTyped(text: string) {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const target = document.activeElement;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement
+  ) {
+    target.value = text;
+    target.dispatchEvent(
+      new InputEvent("input", { bubbles: true, data: text })
+    );
+  } else {
+    target?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: text, bubbles: true })
+    );
+  }
 }
 
 function focusEditor(cell: HTMLElement | null, caretAtEnd: boolean) {

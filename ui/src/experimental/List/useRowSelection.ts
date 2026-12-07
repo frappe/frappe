@@ -17,9 +17,7 @@ export function useRowSelection(
   const selected = computed(() => new Set(selection.value));
 
   const selectAllState = computed<SelectAllState>(() => {
-    const selected = allKeys.value.filter((key) =>
-      isSelected(key)
-    ).length;
+    const selected = allKeys.value.filter((key) => isSelected(key)).length;
     if (!selected) return "none";
     return selected === allKeys.value.length ? "all" : "some";
   });

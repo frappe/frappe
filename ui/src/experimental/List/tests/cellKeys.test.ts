@@ -93,3 +93,36 @@ describe("keepsBrowserMenu", () => {
     cell.remove();
   });
 });
+
+describe("keys during composition and printable keys", () => {
+  it("leaves keys an input method takes to it, Safari's keyCode 229 included", () => {
+    const safari = new KeyboardEvent("keydown", {
+      key: "a",
+      keyCode: 229,
+    } as KeyboardEventInit);
+    expect(cursorKeyAction(safari)).toBeNull();
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+    } as KeyboardEventInit);
+    expect(editorKeyAction(enter)).toBeNull();
+  });
+
+  it("types Space and emoji, and keeps named keys out", () => {
+    expect(cursorKeyAction(key(" "))).toEqual({ type: "type", text: " " });
+    expect(cursorKeyAction(key("😀"))).toEqual({ type: "type", text: "😀" });
+    expect(cursorKeyAction(key("PageDown"))).toBeNull();
+  });
+
+  it("keeps the browser menu on a picker's trigger", () => {
+    const trigger = document.createElement("button");
+    trigger.dataset.slot = "trigger";
+    document.body.appendChild(trigger);
+    const event = new MouseEvent("contextmenu", { bubbles: true });
+    trigger.addEventListener("contextmenu", (e) =>
+      expect(keepsBrowserMenu(e as MouseEvent, null)).toBe(true)
+    );
+    trigger.dispatchEvent(event);
+    trigger.remove();
+  });
+});
