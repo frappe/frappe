@@ -2,12 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, type App } from "vue";
 
-const { openEmail, call, danger } = vi.hoisted(() => ({
+const { openEmail, hasEmailDraft, call, danger, confirm } = vi.hoisted(() => ({
   openEmail: vi.fn(),
+  hasEmailDraft: vi.fn(() => false),
   call: vi.fn(),
   danger: vi.fn(),
+  confirm: vi.fn(),
 }));
-vi.mock("../../Composer/RecordEmail/emailStore", () => ({ openEmail }));
+vi.mock("../../Composer/RecordEmail/emailStore", () => ({ openEmail, hasEmailDraft }));
 // the ⋯ menu as a phone's BottomSheet, whose rows are plain buttons
 vi.mock("../../../composables/usePhone", () => ({
   usePhone: () => ({ value: true }),
@@ -15,7 +17,8 @@ vi.mock("../../../composables/usePhone", () => ({
 vi.mock("frappe-ui", async (original) => ({
   ...(await original<typeof import("frappe-ui")>()),
   call,
-  dialog: { danger },
+  dialog: { danger, confirm },
+  toast: { success: vi.fn(), error: vi.fn() },
 }));
 
 import RecordCommentItem from "../RecordCommentItem.vue";
@@ -102,6 +105,75 @@ describe("RecordEmailItem", () => {
     await settle();
     button("Tomorrow")!.click();
     expect(followUp).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RecordEmailItem on a scheduled email", () => {
+  const API = "frappe.core.doctype.communication.scheduled_email";
+  const scheduled = { ...lena, data: { ...lena.data, deliveryStatus: "Scheduled" } };
+
+  async function openMenu() {
+    const changed = vi.fn();
+    const host = await render(RecordEmailItem, {
+      email: scheduled,
+      ...record,
+      onChanged: changed,
+    });
+    host.querySelector<HTMLElement>("[data-email-actions]")!.click();
+    await settle();
+    return changed;
+  }
+
+  it("Delete asks first, then deletes it", async () => {
+    call.mockResolvedValue({});
+    const changed = await openMenu();
+    button("Delete")!.click();
+    expect(call).not.toHaveBeenCalled();
+    await danger.mock.calls[0][0].onConfirm({ close: vi.fn() });
+    expect(call).toHaveBeenCalledWith(`${API}.cancel_scheduled_email`, { name: "e1" });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it("Send now names the time it was due, then sends it", async () => {
+    call.mockResolvedValue({ send_after: "2026-12-20 10:00:00" });
+    const changed = await openMenu();
+    button("Send now")!.click();
+    await settle();
+    expect(confirm.mock.calls[0][0].message).toContain("20 Dec");
+    await confirm.mock.calls[0][0].onConfirm({ close: vi.fn() });
+    expect(call).toHaveBeenLastCalledWith(`${API}.send_scheduled_email_now`, { name: "e1" });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it("Edit moves it into the writer as the draft", async () => {
+    call.mockResolvedValue({
+      subject: "Pricing",
+      content: "<p>Hi</p>",
+      recipients: "lena@example.com, sam@example.com",
+      in_reply_to: "e0",
+    });
+    await openMenu();
+    button("Edit")!.click();
+    await settle();
+    expect(call).toHaveBeenCalledWith(`${API}.cancel_scheduled_email`, { name: "e1" });
+    expect(openEmail).toHaveBeenCalledWith(
+      "CRM Lead",
+      "CRM-LEAD-1",
+      expect.objectContaining({
+        to: "lena@example.com, sam@example.com",
+        subject: "Pricing",
+        inReplyTo: "e0",
+      })
+    );
+  });
+
+  it("Edit leaves a draft the record already has alone", async () => {
+    hasEmailDraft.mockReturnValueOnce(true);
+    await openMenu();
+    button("Edit")!.click();
+    await settle();
+    expect(call).not.toHaveBeenCalled();
+    expect(openEmail).not.toHaveBeenCalled();
   });
 });
 
