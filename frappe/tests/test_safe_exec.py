@@ -87,6 +87,16 @@ class TestSafeExec(IntegrationTestCase):
 			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
 		)
 
+	def test_safe_eval_reads_optional_fields(self):
+		note = frappe.new_doc("Note", title="Title")
+		note._assign = '["Administrator"]'
+		context = {"doc": note}
+
+		self.assertTrue(frappe.safe_eval("'Administrator' in doc.get('_assign')", eval_locals=context))
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "doc.get('_table_fieldnames')", eval_locals=context
+		)
+
 	def test_safe_eval_expression_globals(self):
 		from frappe.utils.safe_exec import expression_safe_globals
 
