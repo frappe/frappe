@@ -51,24 +51,6 @@ body {
 			.btn-salesforce i {
 				color: var(--blue-400);
 			}
-
-			.social-login-buttons {
-				margin-top: var(--margin-md);
-
-				.login-button-wrapper {
-					@include media-breakpoint-up(md) {
-						min-width: 33.33%;
-					}
-
-					min-width: 50%;
-					padding: 0 4px;
-					margin-bottom: var(--margin-md);
-
-					&:last-child {
-						margin-bottom: 0;
-					}
-				}
-			}
 		}
 
 		.page-card-body {
@@ -105,6 +87,23 @@ body {
 				display: none;
 			}
 
+			.es-alert {
+				align-items: flex-start;
+				padding-block: calc(var(--spacing) * 2.5);
+
+				> svg {
+					margin-top: calc(var(--spacing) * 0.5);
+				}
+
+				ul {
+					margin: 0;
+					padding-left: 0;
+					list-style: none;
+					color: var(--ink-gray-6);
+					font-weight: var(--font-weight-regular);
+				}
+			}
+
 			.form-group.invalid {
 				input[type="text"],
 				input[type="email"],
@@ -117,10 +116,168 @@ body {
 				}
 			}
 
+			#otp_div:empty {
+				display: none;
+			}
+
+			.otp-steps {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+				display: flex;
+				flex-direction: column;
+				gap: calc(var(--spacing) * 6);
+				counter-reset: otp-step;
+				position: relative;
+
+				> li {
+					counter-increment: otp-step;
+
+					> * + * {
+						margin-top: calc(var(--spacing) * 3);
+					}
+
+					@include media-breakpoint-up(lg) {
+						> .otp-setup-side {
+							margin-top: 0;
+						}
+					}
+
+					&::before {
+						content: counter(otp-step);
+						float: inline-start;
+						margin-inline-start: calc(var(--spacing) * -8);
+						width: calc(var(--spacing) * 5);
+						height: calc(var(--spacing) * 5);
+						border-radius: 50%;
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						background-color: var(--surface-gray-2);
+						color: var(--ink-gray-6);
+						@include get_textstyle("sm", "regular");
+						line-height: 1;
+					}
+				}
+
+				.otp-step-title {
+					display: block;
+					margin: 0;
+					color: var(--ink-gray-9);
+					@include get_textstyle("base", "medium");
+					line-height: calc(var(--spacing) * 5);
+				}
+
+				.otp-step-note {
+					margin: var(--spacing) 0 0;
+				}
+			}
+
+			.otp-on-phone {
+				display: none;
+			}
+
+			@include media-breakpoint-down(xs) {
+				.otp-on-desktop {
+					display: none;
+				}
+
+				.otp-on-phone {
+					display: block;
+				}
+
+				a.otp-on-phone {
+					display: flex;
+				}
+			}
+
+			.otp-setup-side {
+				width: calc(var(--spacing) * 48);
+				display: flex;
+				flex-direction: column;
+				align-items: flex-start;
+				gap: calc(var(--spacing) * 0.5);
+
+				.otp-manual-key {
+					flex-direction: column;
+					margin-top: calc(var(--spacing) * 1.5);
+
+					.otp-setup-key {
+						width: 100%;
+						text-align: center;
+					}
+				}
+
+				@include media-breakpoint-up(lg) {
+					position: absolute;
+					top: 0;
+					align-items: center;
+					inset-inline-start: calc(100% + var(--spacing) * 16);
+				}
+			}
+
 			.otp-qr-code {
-				width: 200px;
-				height: 200px;
+				width: calc(var(--spacing) * 40);
+				height: calc(var(--spacing) * 40);
+				padding: calc(var(--spacing) * 2.5);
+				border: 1px solid var(--outline-gray-2);
+				border-radius: var(--radius-7);
+				margin-bottom: calc(var(--spacing) * 1.5);
+				background-color: var(--white);
+			}
+
+			.otp-side-link,
+			.otp-manual summary {
+				width: fit-content;
+				padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 1.5);
 				border-radius: var(--radius);
+				white-space: nowrap;
+				cursor: pointer;
+				color: var(--ink-gray-8);
+				text-decoration: none;
+
+				&:hover {
+					background-color: var(--surface-gray-2);
+				}
+			}
+
+			.otp-manual {
+				width: 100%;
+
+				summary {
+					margin: 0 auto;
+					list-style: none;
+
+					&::-webkit-details-marker {
+						display: none;
+					}
+				}
+
+				&[open] summary {
+					display: none;
+				}
+
+				.otp-manual-key {
+					display: flex;
+					flex-wrap: wrap;
+					align-items: center;
+					gap: var(--spacing) calc(var(--spacing) * 2);
+
+					.otp-setup-key {
+						flex: 1 1 auto;
+						white-space: nowrap;
+
+						span:last-child {
+							margin-inline-end: 0;
+						}
+					}
+				}
+			}
+
+			@include media-breakpoint-down(xs) {
+				.otp-setup-side {
+					display: none;
+				}
 			}
 
 			.otp-setup-key {
@@ -199,4 +356,12 @@ body {
 		max-height: 32px;
 		width: auto;
 	}
+}
+
+.page-card-head-text .otp-title {
+	text-wrap: balance;
+}
+
+.page-card-head-text .otp-subtitle {
+	text-wrap: pretty;
 }

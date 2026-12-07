@@ -1,5 +1,9 @@
 frappe.ui.form.on("Web Form", {
-	setup: function () {
+	setup: function (frm) {
+		frm.set_query("print_format", () => ({
+			filters: { doc_type: frm.doc.doc_type, disabled: 0 },
+		}));
+
 		frappe.meta.docfield_map["Web Form Field"].fieldtype.formatter = (value) => {
 			const prefix = {
 				"Page Break": "--red-600",
@@ -7,7 +11,9 @@ frappe.ui.form.on("Web Form", {
 				"Column Break": "--yellow-600",
 			};
 			if (prefix[value]) {
-				value = `<span class="bold" style="color: var(${prefix[value]})">${value}</span>`;
+				value = `<span class="bold" style="color: var(${prefix[value]})">${__(
+					value
+				)}</span>`;
 			}
 			return value;
 		};
@@ -497,11 +503,11 @@ class GetFieldsDialog {
 				>
 			</div>
 			<div class="flex flex-wrap gap-2 mt-3 mb-3">
-				<button class="btn btn-default btn-xs" data-action="select_all">${__("Select All")}</button>
-				<button class="btn btn-default btn-xs" data-action="select_mandatory">
+				<button class="es-button" data-size="xs" data-action="select_all">${__("Select All")}</button>
+				<button class="es-button" data-size="xs" data-action="select_mandatory">
 					${__("Select Mandatory")}
 				</button>
-				<button class="btn btn-default btn-xs" data-action="unselect_all">${__("Unselect All")}</button>
+				<button class="es-button" data-size="xs" data-action="unselect_all">${__("Unselect All")}</button>
 			</div>
 		`);
 		frappe.utils.bind_actions_with_object($header, this);
@@ -589,23 +595,36 @@ class GetFieldsDialog {
 	}
 
 	// a new field sits where the DocType would put it, relative to the fields the form
-	// already has; breaks are never consulted, so the form's own layout is left alone
+	// already has; the form's own breaks are never consulted, so its layout is left alone
 	get_insert_index(df) {
 		const rows = this.frm.doc.web_form_fields;
-		const position = this.fields.indexOf(df);
-		const row_index = (fieldname) => rows.findIndex((d) => d.fieldname === fieldname);
+		const position = this.doctype_fields.indexOf(df);
+		const nearest = (step) => {
+			let pages_away = 0;
+			let sections_away = 0;
+			for (let i = position + step; i >= 0 && i < this.doctype_fields.length; i += step) {
+				const neighbour = this.doctype_fields[i];
+				if (is_layout_field(neighbour)) {
+					if (get_web_form_fieldtype(neighbour) === "Page Break") pages_away++;
+					else if (neighbour.fieldtype !== "Column Break") sections_away++;
+					continue;
+				}
+				const at = rows.findIndex((d) => d.fieldname === neighbour.fieldname);
+				if (at !== -1) return { at, pages_away, sections_away };
+			}
+		};
+		const before = nearest(-1);
+		const after = nearest(1);
+		const after_is_nearer =
+			before &&
+			after &&
+			(after.pages_away - before.pages_away || after.sections_away - before.sections_away) <
+				0;
 
-		for (let i = position - 1; i >= 0; i--) {
-			const at = row_index(this.fields[i].fieldname);
-			if (at !== -1) return at + 1;
-		}
-		// nothing before it: sit before the nearest one after, so a new opening field stays
-		// inside the form's first section
-		for (let i = position + 1; i < this.fields.length; i++) {
-			const at = row_index(this.fields[i].fieldname);
-			if (at !== -1) return at;
-		}
-		return rows.length;
+		// follow the neighbour on the nearer page, then in the nearer section
+		if (after_is_nearer) return after.at;
+		if (before) return before.at + 1;
+		return after ? after.at : rows.length;
 	}
 
 	rebuild_layout(selected) {
@@ -620,7 +639,7 @@ class GetFieldsDialog {
 		this.frm.dirty();
 	}
 
-	// existing rows are reused, so their edits survive. An empty break is kept anyway:
+	// only field rows are reused: existing_rows has no breaks. An empty break is kept anyway:
 	// the portal skips the empty page and the save says so
 	get_ordered_rows(selected) {
 		const rows = this.doctype_fields
@@ -887,6 +906,7 @@ function render_form_builder(frm) {
 	frappe
 		.require("form_builder.bundle.js")
 		.then(() => {
+			if (frappe.get_current_page() !== frm.page) return;
 			frappe.web_form_builder = new frappe.ui.FormBuilder({
 				wrapper: wrapper,
 				frm: frm,

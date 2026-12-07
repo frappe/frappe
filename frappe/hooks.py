@@ -26,11 +26,13 @@ after_app_install = [
 	"frappe.flow.assistant.sync_assistant_skills",
 	"frappe.flow.lib.agent.sync_agents",
 	"frappe.flow.lib.agent.sync_tools",
+	"frappe.flow.lib.trigger.sync_triggers",
 ]
 before_app_uninstall = "frappe.studio.sync.before_app_uninstall"
 after_app_uninstall = [
 	"frappe.utils.install.delete_desktop_icons_for_app",
 	"frappe.flow.assistant.sync_assistant_skills",
+	"frappe.flow.lib.trigger.sync_triggers",
 ]
 
 page_js = {"setup-wizard": "public/js/frappe/setup_wizard.js"}
@@ -113,6 +115,7 @@ calendars = ["Event"]
 on_session_creation = [
 	"frappe.core.doctype.activity_log.feed.login_feed",
 	"frappe.core.doctype.user.user.notify_admin_access_to_system_manager",
+	"frappe.desk.page.setup_wizard.setup_wizard.complete_prefilled_setup",
 ]
 
 on_login = "frappe.desk.doctype.note.note._get_unseen_notes"
@@ -164,13 +167,17 @@ permission_query_conditions = {
 	"User Invitation": "frappe.core.doctype.user_invitation.user_invitation.get_permission_query_conditions",
 	"Document Template": "frappe.desk.doctype.document_template.document_template.get_permission_query_conditions",
 	"Tag Link": "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions",
+	"Attachment Queue": "frappe.core.doctype.attachment_queue.attachment_queue.get_permission_query_conditions",
 	"Document Follow": "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions",
 	"Scheduled Job Type": "frappe.core.doctype.scheduled_job_type.scheduled_job_type.get_permission_query_conditions",
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_permission_query_conditions",
 	"Dock": "frappe.desk.doctype.dock.dock.get_permission_query_conditions",
 	"DocType": "frappe.app_state.get_module_permission_query_conditions",
 	"Page": "frappe.app_state.get_module_permission_query_conditions",
-	"Workspace": "frappe.app_state.get_module_permission_query_conditions",
+	"Workspace": [
+		"frappe.app_state.get_module_permission_query_conditions",
+		"frappe.desk.doctype.workspace.workspace.get_permission_query_conditions",
+	],
 	"Workspace Sidebar": "frappe.app_state.get_module_permission_query_conditions",
 	"Print Format": "frappe.app_state.get_module_permission_query_conditions",
 	"Notification": "frappe.app_state.get_module_permission_query_conditions",
@@ -178,8 +185,6 @@ permission_query_conditions = {
 	"Client Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Server Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Desktop Icon": "frappe.app_state.get_app_permission_query_conditions",
-	"Studio AI Session": "frappe.studio.permissions.session_query_conditions",
-	"Studio AI Message": "frappe.studio.permissions.message_query_conditions",
 	"Flow Session": "frappe.flow.permissions.session_query_conditions",
 	"Flow Run": "frappe.flow.permissions.session_query_conditions",
 	"Flow Agent Memory": "frappe.flow.permissions.memory_query_conditions",
@@ -209,11 +214,11 @@ has_permission = {
 	"Notification Log": "frappe.desk.doctype.notification_log.notification_log.has_permission",
 	"User Invitation": "frappe.core.doctype.user_invitation.user_invitation.has_permission",
 	"Document Template": "frappe.desk.doctype.document_template.document_template.has_permission",
+	"Attachment Queue": "frappe.core.doctype.attachment_queue.attachment_queue.has_permission",
 	"Document Follow": "frappe.email.doctype.document_follow.document_follow.has_permission",
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.has_permission",
 	"Dock": "frappe.desk.doctype.dock.dock.has_permission",
-	"Studio AI Session": "frappe.studio.permissions.has_session_permission",
-	"Studio AI Message": "frappe.studio.permissions.has_message_permission",
+	"Workspace": "frappe.desk.doctype.workspace.workspace.has_permission",
 	"Flow Session": "frappe.flow.permissions.has_session_permission",
 	"Flow Run": "frappe.flow.permissions.has_session_permission",
 	"Flow Agent Memory": "frappe.flow.permissions.has_memory_permission",
@@ -236,6 +241,10 @@ jinja = {
 require_type_annotated_api_methods = True
 
 standard_queries = {"User": "frappe.core.doctype.user.user.user_query"}
+
+additional_timeline_content = {
+	"User": ["frappe.core.doctype.permission_log.permission_log.get_timeline_content"],
+}
 
 doc_events = {
 	"*": {
@@ -263,6 +272,7 @@ doc_events = {
 			"frappe.desk.notifications.clear_doctype_notifications",
 			"frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
 			"frappe.search.sqlite_search.delete_doc_index",
+			"frappe.core.doctype.attachment_queue.attachment_queue.unlink_deleted_document",
 			"frappe.flow.triggers.dispatch",
 		],
 		"on_update_after_submit": [
@@ -304,7 +314,6 @@ scheduler_events = {
 			"frappe.automation_engine.scheduler.process_cron",
 			"frappe.automation_engine.drainer.drain_due",
 			"frappe.flow.triggers.dispatch_scheduled",
-			"frappe.flow.daemon.lifecycle.keep_alive",
 		],
 		# 15 minutes
 		"0/15 * * * *": [
@@ -318,6 +327,7 @@ scheduler_events = {
 		# 10 minutes
 		"0/10 * * * *": [
 			"frappe.email.doctype.email_account.email_account.pull",
+			"frappe.storage.cache.sweep_cache",
 		],
 		# Hourly but offset by 30 minutes
 		"30 * * * *": [],
@@ -398,6 +408,7 @@ before_migrate = ["frappe.core.doctype.patch_log.patch_log.before_migrate"]
 after_migrate = [
 	"frappe.website.doctype.website_theme.website_theme.after_migrate",
 	"frappe.search.sqlite_search.build_index_in_background",
+	"frappe.api.discovery.build_cache_in_background",
 	"frappe.desk.doctype.notification_type.notification_type.install_notification_types",
 	"frappe.automation.doctype.automation_trigger_queue.automation_trigger_queue.ensure_dedup_indexes",
 	"frappe.studio.sync.after_migrate",
@@ -405,10 +416,9 @@ after_migrate = [
 	"frappe.flow.assistant.sync_builtin_assistant",
 	"frappe.flow.lib.agent.sync_agents",
 	"frappe.flow.lib.agent.sync_tools",
+	"frappe.flow.lib.trigger.sync_triggers",
 	"frappe.flow.daemon.lifecycle.after_migrate",
 ]
-
-otp_methods = ["OTP App", "Email", "SMS"]
 
 user_data_fields = [
 	{"doctype": "Access Log", "strict": True},
@@ -514,6 +524,7 @@ override_whitelisted_methods = {
 }
 
 ignore_links_on_delete = [
+	"Attachment Queue",
 	"Communication",
 	"ToDo",
 	"DocShare",
@@ -643,6 +654,7 @@ default_log_clearing_doctypes = {
 	"Email Queue Recipient": 30,  # this is added as a dummy placeholder and clearing is handled by Email Queue itself
 	"DuckDB Sync": 45,
 	"Flow Session": 90,
+	"Attachment Queue": 30,
 }
 
 # These keys will not be erased when doing frappe.clear_cache()
@@ -698,6 +710,11 @@ add_to_apps_screen = [
 		"has_permission": "frappe.permissions.check_app_permission",
 		# Sort order on the apps (desktop) screen; lower shows first. Framework is pinned last.
 		"sequence_id": 1000,
+		# Fanned out behind Framework's icon on the apps screen; each opens its own route.
+		"module_icons": [
+			{"title": "Studio", "logo": "/assets/frappe/studio/studio-logo.svg", "route": "/studio"},
+			{"title": "Flow", "logo": "/assets/frappe/images/flow.png", "route": "/flow"},
+		],
 	}
 ]
 

@@ -13,6 +13,7 @@ VARCHAR_CAST_PATTERN = re.compile(r"varchar\(([\d]+)\)")
 CONFIGURABLE_DECIMAL_TYPES = ("Currency", "Float", "Percent")
 DEFAULT_DECIMAL_LENGTH = 21
 DEFAULT_DECIMAL_PRECISION = 9
+MAX_DECIMAL_LENGTH = 65
 
 
 class InvalidColumnName(frappe.ValidationError):
@@ -175,6 +176,14 @@ class DBTable:
 		# TODO: figure out a way to get key data
 		for c in frappe.db.get_table_columns_description(self.table_name):
 			self.current_columns[c.name.lower()] = c
+
+	def columns_to_fill_nulls(self):
+		return [
+			col
+			for col in {*self.change_nullability, *self.change_type}
+			if (col.not_nullable or col.fieldtype in NOT_NULL_TYPES)
+			and not self.current_columns.get(col.fieldname.lower(), {}).get("not_nullable")
+		]
 
 	def alter(self):
 		pass
@@ -461,6 +470,9 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 			width = length if length else DEFAULT_DECIMAL_LENGTH
 			precision_is_set = precision not in (None, "")
 			precision = precision if precision_is_set else DEFAULT_DECIMAL_PRECISION
+			if not length:
+				# precision alone is a display setting, so it must not drop stored decimals
+				precision = max(cint(precision), DEFAULT_DECIMAL_PRECISION)
 			if cint(precision) > cint(width):
 				precision = width
 			assert cint(precision) <= cint(width), "decimal precision must not exceed width"

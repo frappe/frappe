@@ -1,0 +1,200 @@
+@function color-yiq($color, $dark: $yiq-text-dark, $light: $yiq-text-light) {
+	$r: red($color);
+	$g: green($color);
+	$b: blue($color);
+
+	$yiq: (($r * 299) + ($g * 587) + ($b * 114)) * 0.001;
+
+	@if ($yiq >= $yiq-contrasted-threshold) {
+		@return $dark;
+	} @else {
+		@return $light;
+	}
+}
+
+$font-family-sans-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+	Arial, "Noto Sans", "Liberation Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+	"Segoe UI Symbol", "Noto Color Emoji" !default;
+$white: #fff !default;
+$gray-100: #f3f3f3 !default;
+$gray-200: #ededed !default;
+$gray-300: #e2e2e2 !default;
+$gray-400: #c7c7c7 !default;
+$gray-500: #999999 !default;
+$gray-600: #7c7c7c !default;
+$gray-700: #525252 !default;
+$gray-800: #383838 !default;
+$gray-900: #171717 !default;
+$black: #000 !default;
+
+$blue: #007bff !default;
+$purple: #6f42c1 !default;
+$pink: #e83e8c !default;
+$yellow: #ffc107 !default;
+
+$primary: $blue !default;
+$danger: #e03636 !default;
+$light: $gray-100 !default;
+$dark: $gray-800 !default;
+
+$yiq-contrasted-threshold: 150 !default;
+
+$yiq-text-dark: #171717 !default;
+$yiq-text-light: #fff !default;
+
+$enable-rounded: true !default;
+$enable-shadows: false !default;
+
+$spacer: 1rem !default;
+$spacers: () !default;
+$spacers: map-merge(
+	(
+		0: 0,
+		1: (
+			$spacer * 0.25,
+		),
+		2: (
+			$spacer * 0.5,
+		),
+		3: $spacer,
+		4: (
+			$spacer * 1.5,
+		),
+		5: (
+			$spacer * 3,
+		),
+	),
+	$spacers
+);
+
+$body-bg: $white !default;
+$body-color: $gray-900 !default;
+
+$link-color: $primary !default;
+$link-hover-color: darken($link-color, 15%) !default;
+
+$grid-breakpoints: (
+	xs: 0,
+	sm: 576px,
+	md: 768px,
+	lg: 992px,
+	xl: 1200px,
+) !default;
+
+$border-width: 1px !default;
+$border-color: $gray-300 !default;
+
+$border-radius: var(--radius) !default;
+$border-radius-lg: var(--radius-lg) !default;
+
+$component-active-color: $white !default;
+$component-active-bg: $primary !default;
+
+$font-size-base: 1rem !default;
+$font-size-lg: $font-size-base * 1.25 !default;
+$font-size-sm: $font-size-base * 0.875 !default;
+
+$font-weight-base: 400 !default;
+
+$h1-font-size: $font-size-base * 2.5 !default;
+$h2-font-size: $font-size-base * 2 !default;
+$h3-font-size: $font-size-base * 1.75 !default;
+$h4-font-size: $font-size-base * 1.5 !default;
+$h5-font-size: $font-size-base * 1.25 !default;
+$h6-font-size: $font-size-base !default;
+
+$desk-element-styles: false !default;
+$website-element-styles: false !default;
+
+$headings-margin-bottom: $spacer * 0.5 !default;
+$headings-font-weight: 500 !default;
+$headings-line-height: 1.2 !default;
+$headings-color: null !default;
+
+$lead-font-size: $font-size-base * 1.25 !default;
+
+$text-muted: $gray-600 !default;
+
+$blockquote-font-size: $font-size-base * 1.25 !default;
+
+$mark-padding: 0.2em !default;
+
+$mark-bg: #fcf8e3 !default;
+
+$hr-margin-y: $spacer !default;
+
+$table-color: $body-color !default;
+$table-hover-color: $table-color !default;
+
+$table-border-color: $border-color !default;
+
+$table-caption-color: $text-muted !default;
+
+$input-btn-focus-width: 0.2rem !default;
+$input-btn-focus-color: rgba($component-active-bg, 0.25) !default;
+$input-btn-focus-box-shadow: 0 0 0 $input-btn-focus-width $input-btn-focus-color !default;
+
+$input-btn-font-size-sm: $font-size-sm !default;
+
+$input-font-size-sm: $input-btn-font-size-sm !default;
+
+$input-bg: $white !default;
+$input-disabled-bg: $gray-200 !default;
+
+$input-color: $gray-700 !default;
+$input-box-shadow: inset 0 1px 1px rgba($black, 0.075) !default;
+
+$input-focus-bg: $input-bg !default;
+$input-focus-border-color: lighten($component-active-bg, 25%) !default;
+$input-focus-color: $input-color !default;
+$input-focus-width: $input-btn-focus-width !default;
+$input-focus-box-shadow: $input-btn-focus-box-shadow !default;
+
+$input-placeholder-color: $gray-600 !default;
+
+$input-height: 28px !default;
+
+$input-transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !default;
+
+$zindex-fixed: 1030 !default;
+
+$navbar-padding-x: $spacer !default;
+
+$navbar-brand-font-size: $font-size-lg !default;
+
+$navbar-toggler-font-size: $font-size-lg !default;
+
+$dropdown-border-radius: $border-radius !default;
+
+$popover-box-shadow: 0 0.25rem 0.5rem rgba($black, 0.2) !default;
+
+$popover-header-padding-y: 0.5rem !default;
+$popover-header-padding-x: 0.75rem !default;
+
+$popover-body-padding-y: $popover-header-padding-y !default;
+$popover-body-padding-x: $popover-header-padding-x !default;
+
+$modal-dialog-margin-y-sm-up: 1.75rem !default;
+
+$modal-content-bg: $white !default;
+$modal-content-border-width: $border-width !default;
+$modal-content-border-radius: $border-radius-lg !default;
+$modal-content-inner-border-radius: calc(
+	#{$modal-content-border-radius} - #{$modal-content-border-width}
+) !default;
+$modal-content-box-shadow-xs: 0 0.25rem 0.5rem rgba($black, 0.5) !default;
+$modal-content-box-shadow-sm-up: 0 0.5rem 1rem rgba($black, 0.5) !default;
+
+$modal-header-border-color: $border-color !default;
+$modal-footer-border-color: $modal-header-border-color !default;
+$modal-header-border-width: $modal-content-border-width !default;
+$modal-footer-border-width: $modal-header-border-width !default;
+
+$modal-xl: 1140px !default;
+$modal-lg: 800px !default;
+$modal-md: 500px !default;
+$modal-sm: 300px !default;
+
+$thumbnail-bg: $body-bg !default;
+
+$code-color: $pink !default;

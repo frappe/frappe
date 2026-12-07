@@ -40,7 +40,6 @@ login.bind_events = function () {
 	$(".form-signup").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.core.doctype.user.user.sign_up";
 		args.email = ($("#signup_email").val() || "").trim();
 		args.redirect_to = frappe.utils.sanitise_redirect(frappe.utils.get_url_arg("redirect-to"));
 		args.full_name = frappe.utils.xss_sanitise(($("#signup_fullname").val() || "").trim());
@@ -52,20 +51,19 @@ login.bind_events = function () {
 			login.show_field_error("signup_fullname", {{ _("Full name is required.") | tojson }});
 			return false;
 		}
-		login.call(args);
+		login.call(args, null, "/api/method/frappe.core.doctype.user.user.sign_up");
 		return false;
 	});
 
 	$(".form-forgot").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.core.doctype.user.user.reset_password";
 		args.user = ($("#forgot_email").val() || "").trim();
 		if (!args.user || !validate_email(args.user)) {
 			login.show_field_error("forgot_email", {{ _("Invalid Email.") | tojson }});
 			return false;
 		}
-		login.call(args);
+		login.call(args, null, "/api/method/frappe.core.doctype.user.user.reset_password");
 		return false;
 	});
 
@@ -82,13 +80,13 @@ login.bind_events = function () {
 	$(".form-login-with-email-link").on("submit", function (event) {
 		event.preventDefault();
 		var args = {};
-		args.cmd = "frappe.www.login.send_login_link";
 		args.email = ($("#login_with_email_link_email").val() || "").trim();
+		args.redirect_to = frappe.utils.sanitise_redirect(frappe.utils.get_url_arg("redirect-to"));
 		if (!args.email || !validate_email(args.email)) {
 			login.show_field_error("login_with_email_link_email", {{ _("Invalid Email.") | tojson }});
 			return false;
 		}
-		login.call(args).then(() => {
+		login.call(args, null, "/api/method/frappe.www.login.send_login_link").then(() => {
 			login.show_success_banner({{ _("Please check your email.") | tojson }});
 			$("section:visible .resend-link").removeClass("hidden");
 			login.set_status({{ _("Sent") | tojson }});
@@ -210,7 +208,7 @@ login.signup = function () {
 
 
 // Login
-login.call = function (args, callback, url="/") {
+login.call = function (args, callback, url) {
 	login.show_loading();
 
 	return frappe.call({
@@ -288,6 +286,11 @@ login.set_invalid = function (message) {
 		return;
 	}
 	login.hide_loading();
+	if ($("#twofactor_div").is(":visible")) {
+		login.show_field_error("login_token", message);
+		$("#login_token").focus().select();
+		return;
+	}
 	$("section:visible .page-card-body").addClass("invalid");
 	if ($("section:visible .login-error-banner").length) {
 		login.show_error_banner(message);
@@ -305,6 +308,9 @@ login.login_handlers = (function () {
 			}
 
 			var message = get_server_message(data, true) || default_message;
+			if ($("#twofactor_div").is(":visible") && typeof data?.message === "string" && data.message) {
+				message = get_server_message(data, true) || data.message;
+			}
 			login.set_invalid(message);
 			if (message !== default_message) {
 				login.reset_sections(false);
@@ -360,7 +366,7 @@ login.login_handlers = (function () {
 				document.cookie = "tmp_id=" + data.tmp_id;
 
 				if (data.verification.method == 'OTP App') {
-					continue_otp_app(data.verification.setup, data.verification.qrcode, data.verification.otp_secret);
+					continue_otp_app(data.verification.setup, data.verification.qrcode, data.verification.otp_secret, data.verification.totp_uri);
 				} else if (data.verification.method == 'SMS') {
 					continue_sms(data.verification.setup, data.verification.prompt);
 				} else if (data.verification.method == 'Email') {
@@ -392,7 +398,7 @@ var verify_token = function (event) {
 	$(".form-verify").on("submit", function (eventx) {
 		eventx.preventDefault();
 		var args = {};
-		args.otp = $("#login_token").val();
+		args.otp = $("#login_token").val().replace(/\s/g, "");
 		args.tmp_id = frappe.get_cookie('tmp_id');
 		if (!args.otp) {
 			{# striptags is used to remove newlines, e is used for escaping #}
@@ -404,55 +410,140 @@ var verify_token = function (event) {
 	});
 }
 
-var request_otp = function (r) {
+let otp_logo;
+
+const request_otp = function (opts) {
+	otp_logo = otp_logo || $('.login-content:visible .app-logo').attr('src');
+	opts = Object.assign({
+		title: {{ _("Verification") | tojson }},
+		label: {{ _("Verification Code") | tojson }},
+		button: {{ _("Verify") | tojson }},
+	}, opts);
 	$('.login-content').empty();
 	$('.login-content:visible').append(
-		`<div id="twofactor_div">
+		`<div class="page-card-head flex flex-col items-start gap-4 text-left">
+			<img class="app-logo" alt="">
+			<div class="page-card-head-text flex flex-col gap-1.5 w-full">
+				<h4 class="otp-title text-3xl-bold text-ink-gray-9 w-full mt-0 mb-0"></h4>
+				<p class="otp-subtitle page-card-subtitle text-p-base text-ink-gray-6 mb-0"></p>
+			</div>
+		</div>
+		<div id="twofactor_div">
 			<form class="form-verify flex flex-col gap-8">
-				<div class="page-card-body flex flex-col gap-4">
-					<div class="page-card-head p-0">
-						<span class="indicator blue" data-text="Verification">{{ _("Verification") | e }}</span>
-					</div>
+				<div class="page-card-body flex flex-col gap-5">
 					<div id="otp_div" class="flex flex-col gap-4 text-p-base text-ink-gray-6"></div>
 					<div class="form-group flex flex-col items-start gap-1.5 mb-0">
-						<label class="text-base text-ink-gray-5 w-full mb-0" for="login_token">{{ _("Verification Code") | e }}</label>
+						<label class="text-base text-ink-gray-5 w-full mb-0" for="login_token"></label>
 						<input type="text" id="login_token" autocomplete="one-time-code" inputmode="numeric" class="form-control" placeholder="123456" required="">
+						<p class="field-error text-base text-ink-red-8 mb-0" role="alert"></p>
 					</div>
 				</div>
-				<button class="es-button w-full" data-variant="solid" id="verify_token">{{ _("Verify") | e }}</button>
+				<button class="es-button w-full" data-variant="solid" id="verify_token"></button>
 			</form>
 		</div>`
 	);
+	$('.login-content:visible .app-logo').attr('src', otp_logo).toggle(!!otp_logo);
+	$('.login-content:visible .otp-title').text(opts.title);
+	$('.login-content:visible .otp-subtitle').text(opts.subtitle || '').toggle(!!opts.subtitle);
+	$('#twofactor_div label[for="login_token"]').text(opts.label);
+	$('#verify_token').text(opts.button);
+	$('#login_token').on('input', function () {
+		$(this).closest('.form-group').removeClass('invalid').find('.field-error').text('');
+	});
 	// add event handler for submit button
 	verify_token();
 	$("#login_token").get(0)?.focus();
 }
 
-var continue_otp_app = function (setup, qrcode, otp_secret) {
-	request_otp();
-	var qrcode_div = $('<div></div>');
+const otp_step = function (title, ...notes) {
+	const $head = $('<div>').append($('<p class="otp-step-title">').text(title), notes);
+	return $('<li>').append($head);
+}
 
+const otp_note = function (text, extra_class) {
+	return $('<p class="otp-step-note">').addClass(extra_class || '').text(text);
+}
+
+const continue_otp_app = function (setup, qrcode, otp_secret, totp_uri) {
 	if (qrcode) {
-		qrcode_div.addClass('flex flex-col gap-4').append(
-			$('<div>').attr('id', 'qr_info').text({{ _("Scan the QR Code and enter the resulting code displayed.") | tojson }}),
-			$('<img class="otp-qr-code">').attr({
-				src: "data:image/svg+xml;base64," + qrcode,
-				alt: {{ _("QR code to scan with your authenticator app") | tojson }},
-			}),
-			$('<div class="flex flex-col gap-1.5">').append(
-				$('<div>').text({{ _("Can't scan the code?") | tojson }} + " " + {{ _("Enter this setup key manually:") | tojson }}),
-				$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk)))
-			)
+		const on_phone = window.matchMedia('(max-width: 575.98px)').matches;
+		request_otp({
+			title: on_phone ? {{ _("Two-factor setup") | tojson }} : {{ _("Set up two-factor authentication") | tojson }},
+			subtitle: {{ _("Link an authenticator app to finish signing in.") | tojson }},
+			label: {{ _("Enter the 6-digit code the app shows") | tojson }},
+			button: {{ _("Finish and sign in") | tojson }},
+		});
+
+		const $open_app = otp_step(
+			{{ _("Open an authenticator app") | tojson }},
+			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords. Install one if you don't have it.") | tojson }}, 'otp-on-desktop'),
+			otp_note({{ _("Google Authenticator, 1Password, or Apple Passwords.") | tojson }}, 'otp-on-phone')
 		);
-		$('#otp_div').prepend(qrcode_div);
+
+		const $add_account = otp_step(
+			{{ _("Add this account to the app") | tojson }},
+			otp_note({{ _("In the app, tap + and scan the code. A camera app can't read it.") | tojson }}, 'otp-on-desktop')
+		);
+		if (totp_uri) {
+			$add_account.append(
+				$('<a class="es-button w-full otp-on-phone" data-variant="outline" data-size="md">')
+					.attr('href', totp_uri)
+					.text({{ _("Open authenticator app") | tojson }})
+			);
+		}
+		const $qrcode = $('<img class="otp-qr-code otp-on-desktop">').attr({
+			src: "data:image/svg+xml;base64," + qrcode,
+			alt: {{ _("QR code to scan with your authenticator app") | tojson }},
+		});
+		const $side = $('<div class="otp-setup-side otp-on-desktop">').append($qrcode);
+		// iPadOS also reports "Mac"
+		const on_mac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
+		if (totp_uri && on_mac) {
+			$side.append(
+				$('<a class="otp-side-link">').attr('href', totp_uri).text({{ _("Use an app on this Mac") | tojson }})
+			);
+		}
+		if (otp_secret) {
+			const copy_label = {{ _("Copy") | tojson }};
+			const $manual = $('<details class="otp-manual">').append(
+				$('<summary>').text(on_phone ? {{ _("Or use a setup key") | tojson }} : {{ _("Can't scan? Use a setup key") | tojson }}),
+				$('<div class="otp-manual-key">').append(
+					$('<code class="otp-setup-key" dir="ltr">').append(otp_secret.match(/.{1,4}/g).map((chunk) => $('<span>').text(chunk))),
+					$('<button type="button" class="es-button" data-variant="ghost">').text(copy_label).on('click', function () {
+						const $btn = $(this);
+						frappe.utils.copy_to_clipboard(otp_secret);
+						$btn.text({{ _("Copied") | tojson }});
+						setTimeout(() => $btn.text(copy_label), 2000);
+					})
+				)
+			);
+			$manual.prop('open', on_phone && !totp_uri);
+			(on_phone ? $add_account : $side).append($manual);
+		}
+		$add_account.append($side);
+
+		const $enter_code = $('<li>').append(
+			$('<div>').append(
+				$('#twofactor_div label[for="login_token"]').attr('class', 'otp-step-title'),
+				otp_note({{ _("This is a new code, not the one sent to your email.") | tojson }})
+			),
+			$('#twofactor_div .form-group')
+		);
+
+		$('#otp_div').append($('<ol class="otp-steps">').append($open_app, $add_account, $enter_code));
+
+		const $submit = $('#verify_token').prop('disabled', true);
+		$('#login_token').attr('placeholder', '000 000').removeAttr('required').on('input', function () {
+			$submit.prop('disabled', this.value.replace(/\D/g, '').length < 6);
+		});
+		$("#login_token").get(0)?.focus();
 	} else if (setup) {
-		direction = $('<div>').attr('id', 'qr_info').text({{ _("Enter Code displayed in OTP App.") | tojson }});
-		qrcode_div.append(direction);
-		$('#otp_div').prepend(qrcode_div);
+		request_otp({ label: {{ _("6-digit code from your authenticator app") | tojson }} });
 	} else {
-		direction = $('<div>').attr('id', 'qr_info').text({{ _("OTP setup using OTP App was not completed. Please contact Administrator.") | tojson }});
-		qrcode_div.append(direction);
-		$('#otp_div').prepend(qrcode_div);
+		request_otp();
+		$('#otp_div').append(
+			$('<div>').attr('id', 'qr_info').text({{ _("OTP setup using OTP App was not completed. Please contact Administrator.") | tojson }})
+		);
 	}
 }
 

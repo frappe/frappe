@@ -29,7 +29,8 @@ export default class GridRow {
 				if (
 					$(e.target).hasClass("grid-row-check") ||
 					$(e.target).hasClass("row-index") ||
-					$(e.target).parent().hasClass("row-index")
+					$(e.target).parent().hasClass("row-index") ||
+					$(e.target).closest("a[href]").length
 				) {
 					return;
 				}
@@ -61,6 +62,8 @@ export default class GridRow {
 				null,
 				this.grid.docfields
 			);
+		} else if (this.doc) {
+			this.docfields = this.grid.docfields.map((df) => ({ ...df }));
 		}
 	}
 
@@ -268,7 +271,7 @@ export default class GridRow {
 			this.row_index = $(
 				`<div class="row-index col search">
 					<input type="text" class="form-control input-xs text-center" >
-					<span style="width: 33px;" class="d-block"></span>
+					<span style="width: 33px;" class="block"></span>
 				</div>`
 			).appendTo(this.row);
 
@@ -335,7 +338,7 @@ export default class GridRow {
 				if (!this.configure_columns) {
 					const edit_msg = __("Edit", "", "Edit grid row");
 					this.open_form_button = $(`
-						<div class="btn-open-row" data-toggle="tooltip" data-placement="right" title="${edit_msg}">
+						<div class="btn-open-row">
 							<a>${frappe.utils.icon("pencil", "xs")}</a>
 						</div>
 					`).appendTo(this.open_form_button);
@@ -349,7 +352,11 @@ export default class GridRow {
 							}
 						});
 
-					this.open_form_button.tooltip({ delay: { show: 600, hide: 100 } });
+					frappe.ui.tooltip(this.open_form_button, {
+						text: edit_msg,
+						side: "right",
+						delay: 600,
+					});
 				}
 
 				if (this.is_too_small()) {
@@ -723,9 +730,6 @@ export default class GridRow {
 				? this._format_static_value(this.doc[df.fieldname], df, this.doc)
 				: __(df.label, null, df.parent);
 
-			if (this.doc && df.fieldtype === "Select") {
-				txt = __(txt);
-			}
 			let column;
 			if (!this.columns[df.fieldname] && !this.show_search) {
 				column = this.make_column(df, width, txt, ci);
@@ -738,7 +742,7 @@ export default class GridRow {
 
 			// background color for cell
 			if (this.doc) {
-				if (df.reqd && !txt) {
+				if (df.reqd && !txt && !df.hidden_due_to_dependency) {
 					column.addClass("error");
 				}
 				if (column.is_invalid) {
@@ -968,13 +972,13 @@ export default class GridRow {
 
 		// Delay date_picker widget to prevent temporary layout shift (UX).
 		function handle_date_picker() {
-			let date_time_picker = document.querySelectorAll(".datepicker.active")[0];
+			let date_time_picker = document.querySelectorAll(".air-datepicker.-active-")[0];
 
-			date_time_picker.classList.remove("active");
+			date_time_picker.classList.remove("-active-");
 			date_time_picker.style.width = "220px";
 
 			setTimeout(() => {
-				date_time_picker.classList.add("active");
+				date_time_picker.classList.add("-active-");
 			}, 600);
 		}
 
@@ -1178,16 +1182,17 @@ export default class GridRow {
 		let field_change_function = df.change;
 
 		if (!field.df.change) {
-			field.df.change = (e) => {
-				this.refresh_dependency();
+			field.df.change = function (e) {
+				const grid_row = this.grid_row || this.layout?.grid_row || me;
+				grid_row.refresh_dependency();
 				// trigger onchange with current grid row field as "this"
 				if (field_onchange_function) {
-					field_onchange_function.apply(field, [e]);
+					field_onchange_function.apply(this, [e]);
 				} else if (field_change_function) {
-					field_change_function.apply(field, [e]);
+					field_change_function.apply(this, [e]);
 				}
 
-				me.refresh_field(field.df.fieldname);
+				grid_row.refresh_field(this.df.fieldname);
 			};
 		}
 
@@ -1386,7 +1391,7 @@ export default class GridRow {
 		// hide other
 		var open_row = this.get_open_form();
 
-		if (show === undefined) show = !open_row;
+		if (show === undefined) show = open_row !== this;
 
 		// call blur
 		document.activeElement && document.activeElement.blur();
@@ -1513,15 +1518,7 @@ export default class GridRow {
 	// Escape plain-text field values before passing to frappe.format(), so the formatted
 	// output is safe to inject via .html(). Mirrors the same pre-escaping in base_input.js.
 	_escape_for_format(value, df) {
-		const PLAIN_TEXT_FIELDTYPES = [
-			"Data",
-			"Long Text",
-			"Small Text",
-			"Text",
-			"Password",
-			"MultiSelect",
-		];
-		if (df && PLAIN_TEXT_FIELDTYPES.includes(df.fieldtype)) {
+		if (df && frappe.model.plain_text_fieldtypes.includes(df.fieldtype)) {
 			return frappe.utils.escape_html(cstr(value));
 		}
 		return value;
@@ -1530,11 +1527,33 @@ export default class GridRow {
 	// Static cells clip to a single line, so building the full rich-text HTML per cell
 	// is wasted work — show stripped text instead, like the list view does.
 	_format_static_value(value, df, doc) {
+		if (df?.hidden_due_to_dependency) {
+			return "";
+		}
 		const RICH_TEXT_FIELDTYPES = ["Text Editor", "HTML Editor", "Markdown Editor"];
 		if (df && RICH_TEXT_FIELDTYPES.includes(df.fieldtype)) {
 			return strip_html(cstr(value));
 		}
+		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
+			this.fetch_missing_link_title(df, value);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
+	}
+
+	fetch_missing_link_title(df, value) {
+		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
+		if (
+			!value ||
+			!(frappe.boot?.link_title_doctypes || []).includes(doctype) ||
+			frappe.utils.get_link_title(doctype, value) !== undefined
+		) {
+			return;
+		}
+		frappe.utils.fetch_link_title(doctype, value).then(() => {
+			if (frappe.utils.get_link_title(doctype, value) !== undefined) {
+				this.refresh_field(df.fieldname);
+			}
+		});
 	}
 
 	refresh_field(fieldname, txt) {
@@ -1547,6 +1566,7 @@ export default class GridRow {
 
 		// format values if no frm
 		if (df && this.doc) {
+			this.set_dependant_property(df);
 			txt = this._format_static_value(this.doc[fieldname], df, this.doc);
 		}
 
@@ -1559,7 +1579,10 @@ export default class GridRow {
 		if (column) {
 			column.static_area.html(txt || "");
 			if (df && df.reqd) {
-				column.toggleClass("error", !!(txt === null || txt === ""));
+				column.toggleClass(
+					"error",
+					!df.hidden_due_to_dependency && (txt === null || txt === "")
+				);
 			}
 		}
 
@@ -1662,6 +1685,9 @@ export default class GridRow {
 			field.df[property] = value;
 			field.refresh();
 		};
+
+		const df = this.docfields?.find((d) => d.fieldname === fieldname);
+		if (df) df[property] = value;
 
 		if (this.grid_form) {
 			set_property(this.grid_form.fields_dict[fieldname]);

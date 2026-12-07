@@ -119,6 +119,8 @@ def install_basic_docs():
 		{"doctype": "Workflow Action Master", "workflow_action_name": "Approve"},
 		{"doctype": "Workflow Action Master", "workflow_action_name": "Reject"},
 		{"doctype": "Workflow Action Master", "workflow_action_name": "Review"},
+		{"doctype": "Email Unsubscribe", "email": "admin@example.com", "global_unsubscribe": 1},
+		{"doctype": "Email Unsubscribe", "email": "guest@example.com", "global_unsubscribe": 1},
 	]
 
 	for d in install_docs:
@@ -216,7 +218,10 @@ def delete_desktop_icons_for_app(app_name):
 	# so match on the `app_title` hook, else the filters never hit and rows are orphaned.
 	# No hook means the seeding never created an icon for this app either, so there's
 	# nothing to clean up; indexing an empty list here would raise on uninstall instead.
-	app_title = (frappe.get_hooks("app_title", app_name=app_name) or [None])[0]
+	if app_name in frappe.get_all_apps():
+		app_title = (frappe.get_hooks("app_title", app_name=app_name) or [None])[0]
+	else:
+		app_title = frappe.db.get_value("Desktop Icon", {"icon_type": "App", "app": app_name}, "label")
 	if not app_title:
 		return
 

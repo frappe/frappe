@@ -168,9 +168,13 @@ frappe.search.utils = {
 		var me = this;
 		var out = [];
 		var firstKeyword = keywords.split(" ")[0];
-		if (firstKeyword.toLowerCase() === __("new")) {
+		if (firstKeyword.toLowerCase() === __("new").toLowerCase()) {
 			frappe.boot.user.can_create.forEach(function (item) {
-				const search_result = me.fuzzy_search(keywords.substr(4), item, true);
+				const search_result = me.fuzzy_search(
+					keywords.substr(firstKeyword.length + 1),
+					item,
+					true
+				);
 				var level = search_result.score;
 				if (level) {
 					out.push({
@@ -320,7 +324,6 @@ frappe.search.utils = {
 			p.name = name;
 		});
 		Object.keys(this.pages).forEach(function (item) {
-			if (item == "Hub" || item == "hub") return;
 			const search_result = me.fuzzy_search(keywords, item, true);
 			var level = search_result.score;
 			if (level) {
@@ -336,7 +339,7 @@ frappe.search.utils = {
 			}
 		});
 		var target = "Calendar";
-		if (__("calendar").indexOf(keywords.toLowerCase()) === 0) {
+		if (__("calendar").toLowerCase().indexOf(keywords.toLowerCase()) === 0) {
 			out.push({
 				type: "Calendar",
 				label: __("Open {0}", [__(target)]),
@@ -346,18 +349,7 @@ frappe.search.utils = {
 				route: ["List", "Event", target],
 			});
 		}
-		target = "Hub";
-		if (__("hub").indexOf(keywords.toLowerCase()) === 0) {
-			out.push({
-				type: "Hub",
-				label: __("Open {0}", [__(target)]),
-				value: __("Open {0}", [__(target)]),
-				index: me.fuzzy_search(keywords, "Hub"),
-				match: target,
-				route: [target, "Item"],
-			});
-		}
-		if (__("email inbox").indexOf(keywords.toLowerCase()) === 0) {
+		if (__("email inbox").toLowerCase().indexOf(keywords.toLowerCase()) === 0) {
 			out.push({
 				type: "Inbox",
 				label: __("Open {0}", [__("Email Inbox")]),
@@ -552,6 +544,7 @@ frappe.search.utils = {
 			frappe.call({
 				method: "frappe.utils.global_search.search",
 				args: args,
+				type: "QUERY",
 				callback: function (r) {
 					if (r.message) {
 						resolve(get_results_sets(r.message));
@@ -722,12 +715,6 @@ frappe.search.utils = {
 	searchable_functions: [],
 };
 
-/** Closes the navbar Awesome Bar modal. */
-function hide_navbar_search_modal() {
-	const $modal = $("#navbar-search").closest(".modal");
-	if ($modal.length) $modal.modal("hide");
-}
-
 /**
  * Open the global search dialog from the navbar Awesome Bar (Ctrl/Cmd+G).
  */
@@ -735,7 +722,7 @@ frappe.search.open_global_search_from_navbar_shortcut = function (e) {
 	const from_bar = ($("#navbar-search").val() || "").trim();
 	const dlg = frappe.searchdialog?.search;
 	if (dlg?.toggle_global_search_dialog) {
-		hide_navbar_search_modal();
+		frappe.app.awesome_bar?.close();
 		dlg.toggle_global_search_dialog(from_bar);
 	}
 	if (e) {

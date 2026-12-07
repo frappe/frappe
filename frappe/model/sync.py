@@ -33,6 +33,9 @@ IMPORTABLE_DOCTYPES = [
 	("printing", "print_style"),
 	("desk", "workspace"),
 	("desk", "workspace_sidebar"),
+	# A module's types import before its sidebars. Another module's sidebars may come first, which
+	# is fine: an import skips link checks, and a row's type is only read once the site is up.
+	("desk", "sidebar_item_type"),
 	("desk", "sidebar"),
 	("desk", "onboarding_step"),
 	("desk", "module_onboarding"),
@@ -87,6 +90,9 @@ def sync_for(app_name, force=0, reset_permissions=False):
 			"role",
 			"has_role",
 			"doctype",
+			# System Settings' child table: every insert's `now()` loads System Settings with its
+			# child tables, and the module walk may reach System Settings first.
+			"mcp_access_role",
 		]:
 			files.append(os.path.join(FRAPPE_PATH, "core", "doctype", core_module, f"{core_module}.json"))
 
@@ -121,6 +127,8 @@ def sync_for(app_name, force=0, reset_permissions=False):
 			"workspace",
 			"workspace_sidebar",
 			"workspace_sidebar_item",
+			"sidebar_item_type",
+			"sidebar_allowed_item_type",
 			"sidebar_item",
 			"sidebar",
 		]:

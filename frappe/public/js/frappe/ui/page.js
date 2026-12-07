@@ -167,6 +167,7 @@ frappe.ui.Page = class Page {
 		this.filters = this.wrapper.find(".filters");
 		this.page_head = this.wrapper.find(".page-head");
 		this.btn_primary = this.page_actions.find(".primary-action");
+		this.btn_primary_menu = this.page_actions.find(".primary-action-menu");
 		this.btn_secondary = this.page_actions.find(".secondary-action");
 
 		this.menu = this.page_actions.find(".menu-btn-group .dropdown-menu");
@@ -189,12 +190,7 @@ frappe.ui.Page = class Page {
 
 		// keyboard shortcuts
 		let menu_btn = this.menu_btn_group.find("button");
-		menu_btn
-			.attr("title", __("Menu"))
-			.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" })
-			.on("click mousedown", function () {
-				$(this).tooltip("hide");
-			});
+		frappe.ui.tooltip(menu_btn, { text: __("Menu"), delay: 600 });
 		frappe.ui.keys.get_shortcut_group(this.page_actions[0]).add(menu_btn);
 
 		// The Menu / Actions dropdowns are espresso menus. The old bootstrap
@@ -211,6 +207,8 @@ frappe.ui.Page = class Page {
 			trigger: this.actions_btn_group.find("button"),
 			align: "end",
 			options: () => this.build_dropdown_options(this.actions),
+			sheet_on_mobile: true,
+			sheet_title: () => this.actions_sheet_title?.() || __("Actions"),
 		});
 		// the menus body-portal, so one left open would float over the next
 		// page — the container fires "hide" on the page element on switch
@@ -260,8 +258,17 @@ frappe.ui.Page = class Page {
 		this.clear_indicator().removeClass("hide").html(indicator_html).attr("data-theme", color);
 
 		if (is_mobile) {
-			this.indicator.attr("title", label);
-			this.indicator.tooltip();
+			const tooltip = this.indicator.data("es-tooltip");
+			if (tooltip) tooltip.set_text(label);
+			else {
+				frappe.ui.tooltip(this.indicator, { text: label, delay: 0 });
+				this.indicator.on("click", () => {
+					const tooltip = this.indicator.data("es-tooltip");
+					tooltip.show();
+					$(document).one("pointerdown", () => tooltip.hide());
+					frappe.router.once("change", () => tooltip.hide());
+				});
+			}
 		}
 	}
 
@@ -276,11 +283,10 @@ frappe.ui.Page = class Page {
 			tooltip_label = frappe.unscrub(icon);
 		}
 
+		button.attr("aria-label", __(tooltip_label));
 		button.appendTo(this.icon_group.removeClass("hide"));
 		button.click(click);
-		button
-			.attr("title", __(tooltip_label))
-			.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" });
+		frappe.ui.tooltip(button, { text: __(tooltip_label), delay: 600 });
 
 		return button;
 	}
@@ -371,7 +377,25 @@ frappe.ui.Page = class Page {
 			working_label: working_label,
 			variant: "solid",
 		});
+		this.set_primary_action_options(label?.options);
 		return this.btn_primary;
+	}
+
+	// Other ways to do what the primary action does, in a menu on the chevron beside it.
+	// The header keeps its own buttons (callers hold btn_primary), dressed as an
+	// es-segmented-button, so only the menu is wired here.
+	set_primary_action_options(options) {
+		this.primary_action_dropdown?.destroy();
+		this.primary_action_dropdown = null;
+		this.btn_primary_menu.prop("hidden", !options?.length);
+		if (!options?.length) return;
+
+		this.primary_action_dropdown = new frappe.ui.Dropdown({
+			trigger: this.btn_primary_menu,
+			options,
+			align: "end",
+			sheet_on_mobile: true,
+		});
 	}
 
 	set_secondary_action(label, click, icon, working_label) {
@@ -392,6 +416,7 @@ frappe.ui.Page = class Page {
 
 	clear_primary_action() {
 		this.clear_action_of(this.btn_primary);
+		this.set_primary_action_options(null);
 	}
 
 	clear_secondary_action() {
@@ -435,7 +460,7 @@ frappe.ui.Page = class Page {
 
 	//--- Menu --//
 
-	add_menu_item(label, click, standard, shortcut, show_parent) {
+	add_menu_item(label, click, standard, shortcut, show_parent, group) {
 		return this.add_dropdown_item({
 			label,
 			click,
@@ -443,6 +468,7 @@ frappe.ui.Page = class Page {
 			parent: this.menu,
 			shortcut,
 			show_parent,
+			group,
 		});
 	}
 
@@ -487,21 +513,24 @@ frappe.ui.Page = class Page {
 		this.actions_btn_group.addClass("hide");
 	}
 
-	add_action_item(label, click, standard) {
+	add_action_item(label, click, standard, icon = null) {
 		return this.add_dropdown_item({
 			label,
 			click,
 			standard,
+			icon,
 			parent: this.actions,
 		});
 	}
 
-	add_actions_menu_item(label, click, standard, shortcut) {
+	add_actions_menu_item(label, click, standard, shortcut, icon = null, theme = null) {
 		return this.add_dropdown_item({
 			label,
 			click,
 			standard,
 			shortcut,
+			icon,
+			theme,
 			parent: this.actions,
 			show_parent: false,
 		});
@@ -522,6 +551,7 @@ frappe.ui.Page = class Page {
 	 * @param {object} parent - DOM object representing the parent of the drop down item lists
 	 * @param {string} shortcut - Keyboard shortcut associated with the element
 	 * @param {Boolean} show_parent - Whether to show the dropdown button if dropdown item is added
+	 * @param {string} group - Heading the item is listed under; items sharing one sit together
 	 */
 	add_dropdown_item({
 		label,
@@ -532,6 +562,8 @@ frappe.ui.Page = class Page {
 		show_parent = true,
 		icon = null,
 		icon_right = null,
+		theme = null,
+		group = null,
 	}) {
 		if (show_parent) {
 			parent.parent().removeClass("hide hidden-xl");
@@ -544,7 +576,7 @@ frappe.ui.Page = class Page {
 		let $icon = ``;
 
 		if (icon) {
-			$icon = `<span class="menu-item-icon flex align-items-center justify-items-center">${frappe.utils.icon(
+			$icon = `<span class="menu-item-icon flex items-center justify-items-center">${frappe.utils.icon(
 				icon
 			)}</span>`;
 		}
@@ -579,6 +611,8 @@ frappe.ui.Page = class Page {
 		$li.data("menu_click", click);
 		if (icon) $li.data("menu_icon", icon);
 		if (icon_right) $li.data("menu_icon_right", icon_right);
+		if (theme) $li.data("menu_theme", theme);
+		if (group) $li.data("menu_group", group);
 
 		$link = $li.find("a").on("click", (e) => {
 			if (e.ctrlKey || e.metaKey) {
@@ -605,7 +639,8 @@ frappe.ui.Page = class Page {
 	// Snapshot a hidden item store (this.menu / this.actions) into menu rows.
 	// Reading the live elements on every open is what keeps the legacy jQuery
 	// contract alive: .text(), .toggle(), .addClass("disabled") on a held item
-	// all show up the next time the menu opens. Divider <li>s split groups.
+	// all show up the next time the menu opens. Divider <li>s split groups, and
+	// an item added with a `group` joins the group of that heading.
 	build_dropdown_options($parent) {
 		// classes internal to the legacy markup; everything else (visible-xs,
 		// hidden-xl, caller classes) is carried onto the rendered row
@@ -616,15 +651,31 @@ frappe.ui.Page = class Page {
 		const responsive_hidden = (el) =>
 			(el.classList.contains("visible-xs") &&
 				window.matchMedia("(min-width: 576px)").matches) ||
+			(el.classList.contains("hidden-xs") &&
+				window.matchMedia("(max-width: 767.98px)").matches) ||
 			(el.classList.contains("hidden-xl") &&
 				window.matchMedia("(min-width: 992px)").matches);
 		const segments = [[]];
+		const headed = new Map();
+		const segment_for = (heading) => {
+			if (heading) {
+				if (!headed.has(heading)) {
+					const segment = Object.assign([], { heading });
+					headed.set(heading, segment);
+					segments.push(segment);
+				}
+				return headed.get(heading);
+			}
+			if (segments[segments.length - 1].heading) segments.push([]);
+			return segments[segments.length - 1];
+		};
 		// one submenu row per inner-button group, keyed by group label
 		const nested_groups = new Map();
 
 		$parent.children("li").each((_, li) => {
 			if (li.classList.contains("dropdown-divider")) {
-				if (!responsive_hidden(li) && segments[segments.length - 1].length) {
+				const last = segments[segments.length - 1];
+				if (!responsive_hidden(li) && (last.length || last.heading)) {
 					segments.push([]);
 				}
 				return;
@@ -662,7 +713,7 @@ frappe.ui.Page = class Page {
 				if (!submenu) {
 					submenu = [];
 					nested_groups.set(nested.group, submenu);
-					segments[segments.length - 1].push({
+					segment_for($li.data("menu_group")).push({
 						label: nested.group,
 						css_class: css_class || undefined,
 						submenu,
@@ -676,10 +727,11 @@ frappe.ui.Page = class Page {
 				return;
 			}
 
-			segments[segments.length - 1].push({
+			segment_for($li.data("menu_group")).push({
 				label,
 				icon: $li.data("menu_icon") || undefined,
 				icon_right: $li.data("menu_icon_right") || undefined,
+				theme: $li.data("menu_theme") || undefined,
 				shortcut: $li.data("menu_shortcut") || undefined,
 				disabled: a.classList.contains("disabled"),
 				css_class: css_class || undefined,
@@ -688,8 +740,12 @@ frappe.ui.Page = class Page {
 		});
 
 		const groups = segments.filter((segment) => segment.length);
-		if (groups.length <= 1) return groups[0] || [];
-		return groups.map((options) => ({ group: "", hide_label: true, options }));
+		if (groups.length <= 1 && !groups[0]?.heading) return groups[0] || [];
+		return groups.map((options) => ({
+			group: options.heading || "",
+			hide_label: !options.heading,
+			options: [...options],
+		}));
 	}
 
 	prepare_shortcut_obj(shortcut, click, label) {
@@ -870,7 +926,7 @@ frappe.ui.Page = class Page {
 		};
 
 		// Add actions as menu item in Mobile View. The store keeps the flat
-		// "Group > Label" item (dedupe and remove_custom_button look it up by
+		// "Group > Label" item (dedupe and remove_inner_button look it up by
 		// that label) — the snapshot renders stamped items as a nested
 		// "Group" row with a submenu instead.
 		let menu_item_label = group ? `${group} > ${label}` : label;
@@ -915,6 +971,7 @@ frappe.ui.Page = class Page {
 	}
 
 	remove_inner_button(label, group) {
+		let menu_item_label = group ? `${group} > ${label}` : label;
 		if (typeof label === "string") {
 			label = [label];
 		}
@@ -932,6 +989,15 @@ frappe.ui.Page = class Page {
 			}
 		} else {
 			this.inner_toolbar.find(`button[data-label="${encodeURIComponent(label)}"]`).remove();
+		}
+
+		let $menu_item = this.is_in_group_button_dropdown(
+			this.menu,
+			"li > a.grey-link > span",
+			menu_item_label
+		);
+		if ($menu_item) {
+			$menu_item.closest("li").remove();
 		}
 	}
 
@@ -1182,13 +1248,8 @@ frappe.ui.Page = class Page {
 			only_input: df.fieldtype == "Check" ? false : true,
 		});
 		f.refresh();
-		$(f.wrapper)
-			.addClass("col-md-2")
-			.attr("title", __(df.label, null, df.parent))
-			.tooltip({
-				delay: { show: 600, hide: 100 },
-				trigger: "hover",
-			});
+		$(f.wrapper).addClass("col-md-2");
+		frappe.ui.tooltip(f.wrapper, { text: __(df.label, null, df.parent), delay: 600 });
 		if (parent == this.filters) {
 			this.restyle_field(f);
 		}

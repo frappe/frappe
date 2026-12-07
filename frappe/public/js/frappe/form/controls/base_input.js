@@ -97,7 +97,7 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			if (me.frm) {
 				me.value = frappe.model.get_value(me.doctype, me.docname, me.df.fieldname);
 			} else if (me.doc) {
-				me.value = me.doc[me.df.fieldname] || "";
+				me.value = me.doc[me.df.fieldname] ?? "";
 			}
 
 			let is_fetch_from_read_only = me.read_only_because_of_fetch_from();
@@ -155,11 +155,7 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 		} else {
 			value = this.value || value;
 		}
-		if (
-			["Data", "Long Text", "Small Text", "Text", "Password", "MultiSelect"].includes(
-				this.df.fieldtype
-			)
-		) {
+		if (frappe.model.plain_text_fieldtypes.includes(this.df.fieldtype)) {
 			value = frappe.utils.escape_html(value);
 		}
 		let doc = this.doc || (this.frm && this.frm.doc);

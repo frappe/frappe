@@ -14,14 +14,17 @@ from frappe.desk.query_report import (
 	format_filter_value,
 	get_column_as_dict,
 	get_permitted_report_print_format,
+	get_report_doc,
 	normalize_result,
 	run,
 )
+from frappe.desk.utils import send_report_email
 from frappe.model.document import Document
+from frappe.rate_limiter import rate_limit
 from frappe.translate import print_language
 from frappe.utils import cint, get_datetime, get_link_to_form, get_system_timezone
 from frappe.utils.jinja import render_template
-from frappe.utils.pdf import get_pdf
+from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM, get_pdf
 from frappe.utils.print_utils import resolve_pdf_generator
 
 no_cache = 1
@@ -32,6 +35,7 @@ from frappe.www.printview import validate_print_permission
 
 MULTI_PDF_ASYNC_RATE_LIMIT = 10
 MULTI_PDF_ASYNC_RATE_WINDOW = 60
+PRINTED_PDF_FOLDER = "Home/Attachments/Printed PDFs"
 
 
 def get_max_bulk_print_docs() -> int:
@@ -58,6 +62,7 @@ def _enforce_multi_pdf_async_rate_limit():
 	frappe.cache.set(cache_key, 0, nx=True, ex=MULTI_PDF_ASYNC_RATE_WINDOW)
 
 	if frappe.cache.incrby(cache_key, 1) > MULTI_PDF_ASYNC_RATE_LIMIT:
+		frappe.local.response_headers["Retry-After"] = str(max(frappe.cache.ttl(cache_key), 1))
 		frappe.throw(
 			_("You hit the rate limit because of too many requests. Please try after sometime."),
 			frappe.RateLimitExceededError,
@@ -184,6 +189,16 @@ def publish_failure(task_id: str, error: Exception):
 	)
 
 
+def get_document_print_language(doctype: str, name: str, print_format: str | None = None) -> str | None:
+	"""The print page's precedence: the document's own language, then the format's default."""
+	doc_language = None
+	if frappe.get_meta(doctype).has_field("language"):
+		doc_language = frappe.db.get_value(doctype, name, "language")
+	return doc_language or (
+		print_format and frappe.db.get_value("Print Format", print_format, "default_print_language")
+	)
+
+
 def _download_multi_pdf(
 	doctype: str | dict[str, list[str]],
 	name: str | list[str],
@@ -230,25 +245,15 @@ def _download_multi_pdf(
 
 	from pypdf import PdfWriter
 
-	format_language = format and frappe.db.get_value("Print Format", format, "default_print_language")
-
 	pdf_writer = PdfWriter()
 	failed = []
 
 	options = frappe.parse_json(options)
 
-	def document_language(print_doctype, print_name):
-		"""The print page's precedence: the document's own language, then the
-		format's default, then the language the print was requested in."""
-		doc_language = None
-		if frappe.get_meta(print_doctype).has_field("language"):
-			doc_language = frappe.db.get_value(print_doctype, print_name, "language")
-		return doc_language or format_language or language
-
 	def print_into_writer(print_doctype, print_name):
 		"""Route one document into the shared writer — builder formats through the
 		generator (which dispatches Typst), everything else through get_print."""
-		with print_language(document_language(print_doctype, print_name)):
+		with print_language(get_document_print_language(print_doctype, print_name, format) or language):
 			from frappe.printing.doctype.print_format.classic_converter import (
 				get_default_print_format,
 				uses_beta_renderer,
@@ -287,7 +292,12 @@ def _download_multi_pdf(
 			_run_print_pdf_hooks(print_doctype, print_name, format)
 			pf = pf_doc or get_default_print_format(print_doctype)
 			generator = PrintFormatGenerator(
-				pf, doc, letterhead, no_letterhead=no_letterhead, settings=page_settings(options)
+				pf,
+				doc,
+				letterhead,
+				no_letterhead=no_letterhead,
+				settings=page_settings(options),
+				ignore_pdf_standard=True,
 			)
 			pdf = generator.render_pdf()
 			make_access_log(
@@ -307,11 +317,14 @@ def _download_multi_pdf(
 		result = frappe.parse_json(name)
 		total_docs = len(result)
 		filename = f"{doctype}_"
+		pdf_writer.add_metadata({"/Title": doctype})
 
 		# Concatenating pdf files
 		for idx, ss in enumerate(result):
 			try:
+				first_page = len(pdf_writer.pages)
 				pdf_writer = print_into_writer(doctype, ss)
+				pdf_writer.add_outline_item(str(ss), first_page)
 			except frappe.PermissionError as e:
 				if task_id:
 					publish_failure(task_id, e)
@@ -343,11 +356,14 @@ def _download_multi_pdf(
 	else:
 		total_docs = sum([len(doctype[dt]) for dt in doctype])
 		count = 0
+		pdf_writer.add_metadata({"/Title": name})
 		for doctype_name in doctype:
 			filename += f"{doctype_name}_"
 			for doc_name in doctype[doctype_name]:
 				try:
+					first_page = len(pdf_writer.pages)
 					pdf_writer = print_into_writer(doctype_name, doc_name)
+					pdf_writer.add_outline_item(str(doc_name), first_page)
 				except frappe.PermissionError as e:
 					if task_id:
 						publish_failure(task_id, e)
@@ -376,7 +392,7 @@ def _download_multi_pdf(
 
 	with BytesIO() as merged_pdf:
 		if password := (options or {}).get("password"):
-			pdf_writer.encrypt(password)
+			pdf_writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		pdf_writer.write(merged_pdf)
 		if task_id:
 			_file = frappe.get_doc(
@@ -387,6 +403,7 @@ def _download_multi_pdf(
 					"is_private": 1,
 				}
 			)
+			_file.flags.skip_file_size_check = True
 			_file.save()
 			frappe.publish_realtime(
 				f"task_complete:{task_id}",
@@ -411,7 +428,8 @@ def _download_multi_pdf(
 from frappe.deprecation_dumpster import read_multi_pdf
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=30, seconds=60, user_based=True)
 @frappe.concurrent_limit()
 def download_pdf(
 	doctype: str,
@@ -445,6 +463,102 @@ def download_pdf(
 	frappe.local.response.filename = "{name}.pdf".format(name=name.replace(" ", "-").replace("/", "-"))
 	frappe.local.response.filecontent = pdf_file
 	frappe.local.response.type = "pdf"
+
+
+@frappe.whitelist(methods=["POST"])
+@frappe.concurrent_limit()
+def attach_pdf(
+	doctype: str,
+	name: str,
+	format: str | None = None,
+	no_letterhead: bool | int = 0,
+	language: str | None = None,
+	letterhead: str | None = None,
+	pdf_generator: str | None = None,
+	style: str | None = None,
+	settings: str | None = None,
+) -> dict:
+	"""Attach the printed PDF to the document as a private file, rewriting the one this method attached earlier for the same format."""
+	from frappe.core.doctype.file.utils import get_safe_file_name
+
+	doc = frappe.get_doc(doctype, name)
+	validate_print_permission(doc)
+	doc.check_permission("write")
+	format_name = format or doc.meta.default_print_format or "Standard"
+
+	with print_language(language or get_document_print_language(doctype, name, format_name)):
+		pdf_file = frappe.get_print(
+			doctype,
+			name,
+			format,
+			doc=doc,
+			as_pdf=True,
+			letterhead=letterhead,
+			no_letterhead=no_letterhead,
+			pdf_generator=pdf_generator,
+			style=style,
+			settings=settings,
+		)
+
+	file_name = get_safe_file_name(f"{doc.name} - {format_name}.pdf")
+	previous = frappe.get_all(
+		"File",
+		filters={
+			"attached_to_doctype": doc.doctype,
+			"attached_to_name": doc.name,
+			"folder": PRINTED_PDF_FOLDER,
+			"file_name": file_name,
+			"is_private": 1,
+		},
+		order_by="creation desc",
+		limit=1,
+		pluck="name",
+	)
+	kept_previous = bool(previous) and _attachments_are_protected(doc)
+
+	if previous and not kept_previous:
+		file = frappe.get_doc("File", previous[0])
+		file.save_file(content=pdf_file, overwrite=True)
+		file.file_name = file_name
+		file.save()
+	else:
+		_create_printed_pdf_folder()
+		file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": file_name,
+				"content": pdf_file,
+				"attached_to_doctype": doc.doctype,
+				"attached_to_name": doc.name,
+				"folder": PRINTED_PDF_FOLDER,
+				"is_private": 1,
+			}
+		).insert()
+		if file.file_name != file_name:
+			file.db_set("file_name", file_name)
+
+	return {"file_name": file.file_name, "file_url": file.file_url, "kept_previous": kept_previous}
+
+
+def _attachments_are_protected(doc: Document) -> bool:
+	return bool(doc.meta.protect_attached_files) and (
+		doc.docstatus == 1
+		or (doc.docstatus == 2 and not frappe.has_permission(doc.doctype, "delete", doc=doc))
+	)
+
+
+def _create_printed_pdf_folder():
+	if frappe.db.exists("File", PRINTED_PDF_FOLDER):
+		return
+	parent_folder, folder_name = PRINTED_PDF_FOLDER.rsplit("/", 1)
+	frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": folder_name,
+			"is_folder": 1,
+			"folder": parent_folder,
+		}
+	).insert(ignore_permissions=True, ignore_if_duplicate=True)
 
 
 @frappe.whitelist()
@@ -495,7 +609,7 @@ def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str |
 		header = render_template(letter_head.content, {"doc": context_doc})
 		header = str(BeautifulSoup(header, "html.parser"))
 		if letter_head.custom_css:
-			header += f"\n<style data-letter-head>\n{letter_head.custom_css}\n</style>\n"
+			header += f"\n<style>\n{letter_head.custom_css}\n</style>\n"
 		if letter_head.header_script:
 			header += f"\n<script>\n{letter_head.header_script}\n</script>\n"
 		rendered["header"] = header
@@ -575,16 +689,12 @@ def download_report_pdf(
 	custom_columns: str | list[dict] | None = None,
 	applied_filters: str | dict | None = None,
 	ignore_prepared_report: bool | int = False,
+	in_background: bool | int = False,
 ) -> None:
-	"""Run the report on the server and return it as a PDF.
+	"""Run the report on the server and return it as a PDF, or email a link to it when built in the background.
 
 	`columns` are the fieldnames to print in order, `visible_idx` the row indices to print in order.
 	"""
-	from frappe.model import numeric_fieldtypes
-	from frappe.www.printview import get_print_style
-
-	filters = frappe.parse_json(filters) or {}
-	visible_idx = frappe.parse_json(visible_idx) or []
 	if print_format and frappe.db.get_value("Print Format", print_format, "report") != report_name:
 		frappe.throw(
 			_("Print Format {0} does not belong to report {1}").format(
@@ -598,6 +708,67 @@ def download_report_pdf(
 			_("You don't have permission to print: {0}").format(_(ref_doctype)),
 			frappe.PermissionError,
 		)
+
+	if cint(in_background):
+		user_email = frappe.get_cached_value("User", frappe.session.user, "email")
+		frappe.enqueue(
+			_download_report_pdf,
+			report_name=report_name,
+			filters=filters,
+			orientation=orientation,
+			print_format=print_format,
+			letterhead=letterhead,
+			no_letterhead=no_letterhead,
+			columns=columns,
+			visible_idx=visible_idx,
+			custom_columns=custom_columns,
+			applied_filters=applied_filters,
+			ignore_prepared_report=ignore_prepared_report,
+			user_email=user_email,
+			queue="long",
+		)
+		frappe.msgprint(
+			_(
+				"Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
+			).format(user_email)
+		)
+		return
+
+	return _download_report_pdf(
+		report_name,
+		filters,
+		orientation,
+		print_format,
+		letterhead,
+		no_letterhead,
+		columns,
+		visible_idx,
+		custom_columns,
+		applied_filters,
+		ignore_prepared_report,
+	)
+
+
+def _download_report_pdf(
+	report_name: str,
+	filters: str | dict | None = None,
+	orientation: str = "Landscape",
+	print_format: str | None = None,
+	letterhead: str | None = None,
+	no_letterhead: bool | int = 0,
+	columns: str | list[str] | None = None,
+	visible_idx: str | list[int] | None = None,
+	custom_columns: str | list[dict] | None = None,
+	applied_filters: str | dict | None = None,
+	ignore_prepared_report: bool | int = False,
+	user_email: str | None = None,
+) -> None:
+	from frappe.model import numeric_fieldtypes
+	from frappe.www.printview import get_print_style
+
+	filters = frappe.parse_json(filters) or {}
+	visible_idx = frappe.parse_json(visible_idx) or []
+	ref_doctype = frappe.get_cached_value("Report", report_name, "ref_doctype")
 
 	data = frappe._dict(
 		run(
@@ -618,7 +789,7 @@ def download_report_pdf(
 		if column.fieldname in masked_fields:
 			column.update(fieldtype="Data", options=None)
 	total_row = data.result.pop() if cint(data.add_total_row) and data.result else None
-	rows = normalize_result(data.result or [], report_columns)
+	rows = [frappe._dict(row) for row in normalize_result(data.result or [], report_columns)]
 
 	if visible_idx:
 		numbered_rows = [(index + 1, rows[index]) for index in visible_idx if 0 <= index < len(rows)]
@@ -627,11 +798,11 @@ def download_report_pdf(
 	else:
 		numbered_rows = list(enumerate(rows, start=1))
 
+	total_row_doc = None
 	if total_row:
 		fieldnames = [column.fieldname for column in report_columns]
-		numbered_rows.append(
-			(None, frappe._dict(zip(fieldnames, total_row, strict=False), is_total_row=True))
-		)
+		total_row_doc = frappe._dict(zip(fieldnames, total_row, strict=False), is_total_row=True)
+		numbered_rows.append((None, total_row_doc))
 
 	if print_format:
 		rendered = render_report_jinja(
@@ -649,8 +820,12 @@ def download_report_pdf(
 		user_time_zone = ZoneInfo(
 			frappe.get_cached_value("User", frappe.session.user, "time_zone") or get_system_timezone()
 		)
+		first_row = numbered_rows[0][1] if numbered_rows else None
+		report_formatter = get_report_doc(report_name).get_formatter_from_module()
 
 		def format_value(value, column, row):
+			# frappe.format caches a field's currency per (doctype, name); totals use the first row's
+			doc = frappe._dict(first_row if row is total_row_doc else row, doctype=report_name, name=id(row))
 			# reports put labels and placeholders in typed columns, e.g. "Opening" in a date column
 			try:
 				if column.fieldtype == "Datetime":
@@ -661,7 +836,7 @@ def download_report_pdf(
 						.astimezone(user_time_zone)
 						.replace(tzinfo=None)
 					)
-				return frappe.format(value, column, row)
+				return frappe.format(value, column, doc)
 			except (frappe.ValidationError, ValueError, TypeError):
 				return value
 
@@ -688,9 +863,11 @@ def download_report_pdf(
 				},
 				"columns": printed_columns,
 				"rows": numbered_rows,
-				"first_row": numbered_rows[0][1] if numbered_rows else None,
-				"row_doc": frappe._dict,
-				"format_value": format_value,
+				"format_value": (
+					lambda value, column, row: report_formatter(value, column, row, format_value)
+				)
+				if report_formatter
+				else format_value,
 				"link_titles": get_report_link_titles(printed_columns, [row for _, row in numbered_rows]),
 				"rows_per_table": REPORT_PDF_ROWS_PER_TABLE,
 				"numeric_fieldtypes": numeric_fieldtypes,
@@ -712,15 +889,19 @@ def download_report_pdf(
 		},
 	)
 
-	frappe.local.response.filename = f"{report_name}.pdf"
-	frappe.local.response.filecontent = get_pdf(
+	pdf = get_pdf(
 		html,
 		{"orientation": orientation, "block-external-requests": True, "shrink-to-fit": True},
 		pdf_generator=resolve_pdf_generator(
 			print_format and frappe.get_cached_doc("Print Format", print_format)
 		),
 	)
-	frappe.local.response.type = "pdf"
+	if user_email:
+		send_report_email(user_email, report_name, "pdf", pdf, attached_to_name=report_name)
+	else:
+		frappe.local.response.filename = f"{report_name}.pdf"
+		frappe.local.response.filecontent = pdf
+		frappe.local.response.type = "pdf"
 
 
 @frappe.whitelist()

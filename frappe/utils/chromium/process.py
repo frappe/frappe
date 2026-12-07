@@ -149,6 +149,7 @@ class ChromiumManager:
 					"--enable-features=NetworkServiceInProcess2",
 					"--disable-field-trial-config",
 					"--disable-background-networking",
+					"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 					"--disable-background-timer-throttling",
 					"--disable-backgrounding-occluded-windows",
 					"--disable-back-forward-cache",
@@ -274,6 +275,11 @@ class ChromiumManager:
 				continue
 
 	def _set_devtools_url(self, retry=True):
+		with ChromiumManager._lock:
+			if not self._devtools_url:
+				self._set_devtools_url_locked(retry)
+
+	def _set_devtools_url_locked(self, retry):
 		"""
 		Monitor Chromium's stderr for the DevTools WebSocket URL
 		----------------

@@ -163,9 +163,9 @@ class WebsiteTheme(Document):
 
 	@frappe.whitelist()
 	def get_apps(self):
-		from frappe.utils.change_log import get_versions
+		from frappe.utils.change_log import get_app_versions
 
-		apps = get_versions()
+		apps = get_app_versions()
 		return [{"name": app, "title": values["title"]} for app, values in apps.items()]
 
 
@@ -225,4 +225,7 @@ def after_migrate():
 		return
 
 	doc = frappe.get_doc("Website Theme", website_theme)
-	doc.save()  # Just re-saving re-generates the theme.
+	try:
+		doc.save()  # Just re-saving re-generates the theme.
+	except frappe.ValidationError:
+		frappe.log_error(f"Website Theme {website_theme} could not be compiled")

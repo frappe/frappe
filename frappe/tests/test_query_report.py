@@ -42,7 +42,7 @@ class TestQueryReport(IntegrationTestCase):
 				)
 			),
 		)
-		# the same message once frappe has stripped its markup (worker stdin is a tty)
+		# a message with no markup is kept as it is
 		self.assertEqual(
 			"Please select a Company.",
 			get_user_facing_error(
@@ -323,17 +323,30 @@ class TestQueryReport(IntegrationTestCase):
 
 		self.assertEqual(script, f'frappe.query_reports["{report.name}"]={{}}')
 
+	def test_get_script_reports_a_python_formatter(self):
+		from unittest.mock import patch
+
+		from frappe.core.doctype.user_permission.test_user_permission import create_user
+
+		frappe.set_user("Administrator")
+		user = create_user("test_report_formatter_reader@example.com")
+
+		with (
+			patch("frappe.desk.report.todo.todo.formatter", lambda *args: None, create=True),
+			self.set_user(user.name),
+		):
+			self.assertTrue(get_script("ToDo")["has_python_formatter"])
+
 	def test_xlsx_data_with_multiple_datatypes(self):
 		"""Test exporting report using rows with multiple datatypes (list, dict)"""
 
 		# Create mock data
 		data = create_mock_data()
 
-		# Define the visible rows
-		visible_idx = [0, 2, 3]
+		data.result = [data.result[idx] for idx in [0, 2, 3]]
 
 		# Build the result
-		xlsx_data, column_widths, _ = build_xlsx_data(data, visible_idx, include_indentation=0)
+		xlsx_data, column_widths, _ = build_xlsx_data(data, include_indentation=0)
 
 		self.assertEqual(type(xlsx_data), list)
 		self.assertEqual(len(xlsx_data), 4)  # columns + data
@@ -354,13 +367,11 @@ class TestQueryReport(IntegrationTestCase):
 		# Create mock data
 		data = create_mock_data()
 
-		# Define the visible rows
-		visible_idx = [0, 2, 3]
+		data.result = [data.result[idx] for idx in [0, 2, 3]]
 
 		# Build the result
 		xlsx_data, _column_widths, _ = build_xlsx_data(
 			data,
-			visible_idx,
 			include_indentation=False,
 			include_filters=True,
 		)
@@ -385,11 +396,8 @@ class TestQueryReport(IntegrationTestCase):
 			{"column_a": 22.1, "column_b": ["Dummy 1", "Dummy 2"]},  # composite value in column_b
 		]
 
-		# Define the visible rows
-		visible_idx = [0, 1]
-
 		# Build the result
-		xlsx_data, column_widths, _ = build_xlsx_data(data, visible_idx, include_indentation=0)
+		xlsx_data, column_widths, _ = build_xlsx_data(data, include_indentation=0)
 		# Export to excel
 		make_xlsx(xlsx_data, "Query Report", column_widths=column_widths)
 
@@ -695,6 +703,27 @@ data = columns, result
 			header_merged.update(registry[sid])
 		self.assertTrue(header_merged.get("bold"))
 
+	def test_xlsx_styles_for_standard_query_report_without_module(self):
+		"""a standard Query Report with no python module exports with the default styles"""
+		frappe.get_doc(
+			{
+				"doctype": "Report",
+				"name": "Pending ToDos",
+				"report_name": "Pending ToDos",
+				"report_type": "Query Report",
+				"is_standard": "Yes",
+				"ref_doctype": "ToDo",
+				"module": "Desk",
+			}
+		).db_insert()
+		data = create_mock_data()
+		data.report_name = "Pending ToDos"
+
+		with self.set_user("test@example.com"):
+			_, _, styles = build_xlsx_data(data, build_styles=True)
+
+		self.assertIsNotNone(styles)
+
 	def test_xlsx_style_builder_fieldtype_column_styles(self):
 		"""XLSXStyleBuilder applies column styles for Float/Percent/Date but not Data"""
 		column_map = {
@@ -795,6 +824,354 @@ data = columns, result
 		frappe.delete_doc("Report", REPORT_NAME, delete_permanently=True)
 		frappe.db.commit()
 
+	def test_validated_filters_are_defaulted_and_cast(self):
+		report, user = self.make_filtered_report()
+
+		with self.set_user(user):
+			result = run(report.name, {"allocated_to": user, "count": "5", "show_all": "1"})["result"]
+
+		self.assertEqual(
+			result, [{"status": "Open", "count": 5, "show_all": 1, "from_date": frappe.utils.getdate()}]
+		)
+		self.assertEqual(report.get_validated_filters({}, user).allocated_to, user)
+
+	def test_validated_filters_keep_cleared_values(self):
+		report, user = self.make_filtered_report()
+
+		with self.set_user(user):
+			result = run(report.name, {"allocated_to": user, "status": "", "from_date": ""})["result"]
+
+		self.assertEqual(result, [{"status": None, "count": None, "show_all": None, "from_date": None}])
+
+	def test_validated_filters_reject_invalid_values(self):
+		report, user = self.make_filtered_report()
+		job_type = frappe.db.get_value("Scheduled Job Type", {})
+
+		with self.set_user(user):
+			with self.assertRaisesRegex(frappe.ValidationError, "Allocated To"):
+				run(report.name, {"allocated_to": "", "count": 1})
+			with self.assertRaisesRegex(frappe.ValidationError, "single value"):
+				run(report.name, {"allocated_to": {}})
+			with self.assertRaisesRegex(frappe.ValidationError, "Pending"):
+				run(report.name, {"allocated_to": user, "status": "Pending"})
+			with self.assertRaises(frappe.PermissionError):
+				run(report.name, {"allocated_to": user, "job_type": job_type})
+			with self.assertRaises(frappe.LinkValidationError):
+				run(report.name, {"allocated_to": user, "job_type": "missing"})
+			with self.assertRaises(frappe.LinkValidationError):
+				run(report.name, {"allocated_to": 0})
+			with self.assertRaisesRegex(frappe.ValidationError, "priority"):
+				run(report.name, {"allocated_to": user, "priority": "High"})
+			for filters in ('[["allocated_to", "=", "x"]]', "5", '"abc"'):
+				with self.assertRaisesRegex(frappe.ValidationError, "Filters must be"):
+					run(report.name, filters)
+
+	def test_validated_filters_reject_invalid_dates(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="since", label="Since", fieldtype="Datetime"))
+		report.append("filters", dict(fieldname="at", label="At", fieldtype="Time"))
+
+		filters = report.get_validated_filters(
+			{"allocated_to": user, "since": "2026-01-01 10:30:00", "at": "10:30:00"}, user
+		)
+		self.assertEqual(filters.since, datetime.datetime(2026, 1, 1, 10, 30))
+		self.assertEqual(filters.at, datetime.timedelta(hours=10, minutes=30))
+
+		for fieldname, label, value in (
+			("from_date", "From Date", 5),
+			("from_date", "From Date", 0),
+			("from_date", "From Date", "garbage"),
+			("from_date", "From Date", "0001-01-01"),
+			("since", "Since", "garbage"),
+			("at", "At", "garbage"),
+			("period", "Period", ["0001-01-01", "2026-01-31"]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, label):
+				report.get_validated_filters({"allocated_to": user, fieldname: value}, user)
+
+	def test_validated_filters_accept_native_values(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="since", label="Since", fieldtype="Datetime"))
+		report.append("filters", dict(fieldname="at", label="At", fieldtype="Time"))
+		report.append("filters", dict(fieldname="level", label="Level", fieldtype="Select", options="1\n2"))
+
+		filters = report.get_validated_filters(
+			{
+				"allocated_to": user,
+				"level": 1,
+				"count": "5",
+				"show_all": "1",
+				"from_date": datetime.datetime(2026, 1, 1, 10, 30),
+				"since": datetime.date(2026, 1, 1),
+				"at": datetime.timedelta(hours=10),
+				"users": (user,),
+				"period": (datetime.date(2026, 1, 1), "2026-01-31"),
+			},
+			user,
+		)
+		self.assertEqual(filters.from_date, datetime.date(2026, 1, 1))
+		self.assertEqual(filters.since, datetime.datetime(2026, 1, 1))
+		self.assertEqual(filters.at, datetime.timedelta(hours=10))
+		self.assertEqual(filters.level, "1")
+		self.assertEqual(filters.users, [user])
+		self.assertEqual(filters.period, [datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)])
+		self.assertEqual(report.get_validated_filters(filters, user), filters)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "At"):
+			report.get_validated_filters({"allocated_to": user, "at": datetime.date(2026, 1, 1)}, user)
+
+	def test_validated_filters_check_numbers(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="amount", label="Amount", fieldtype="Float"))
+
+		filters = report.get_validated_filters(
+			{"allocated_to": user, "count": 5, "amount": "1.5", "show_all": "true"}, user
+		)
+		self.assertEqual((filters.count, filters.amount, filters.show_all), (5, 1.5, 1))
+		self.assertEqual(
+			report.get_validated_filters({"allocated_to": user, "show_all": 0}, user).show_all, 0
+		)
+
+		for fieldname, label, value in (
+			("count", "Count", "abc"),
+			("count", "Count", "5.7"),
+			("amount", "Amount", "abc"),
+			("amount", "Amount", "1,5"),
+			("show_all", "Show All", 2),
+			("show_all", "Show All", "yes"),
+			("period", "Period", ["2026-02-01", "2026-01-01"]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, label):
+				report.get_validated_filters({"allocated_to": user, fieldname: value}, user)
+
+	def test_validated_filters_resolve_now_defaults(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="since", label="Since", fieldtype="Datetime", default="Now"))
+		report.append("filters", dict(fieldname="at", label="At", fieldtype="Time", default="Now"))
+
+		filters = report.get_validated_filters({"allocated_to": user}, user)
+		one_minute = datetime.timedelta(minutes=1)
+		self.assertAlmostEqual(filters.since, frappe.utils.now_datetime(), delta=one_minute)
+		self.assertAlmostEqual(
+			filters.at, frappe.utils.get_timedelta(frappe.utils.nowtime()), delta=one_minute
+		)
+
+	def test_validated_list_filters(self):
+		report, user = self.make_filtered_report()
+
+		filters = report.get_validated_filters(
+			{"allocated_to": user, "users": [user], "period": ["2026-01-01", "2026-01-31"]}, user
+		)
+		self.assertEqual(filters.users, [user])
+		self.assertEqual(filters.period, [datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)])
+		self.assertNotIn("users", report.get_validated_filters({"allocated_to": user, "users": []}, user))
+
+		report.filters[-2].default = user
+		report.filters[-1].default = "2026-01-01,2026-01-31"
+		filters = report.get_validated_filters({"allocated_to": user}, user)
+		self.assertEqual(filters.users, [user])
+		self.assertEqual(filters.period, [datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)])
+
+		report.filters[-1].default = "Today"
+		today = frappe.utils.getdate()
+		self.assertEqual(report.get_validated_filters({"allocated_to": user}, user).period, [today, today])
+
+		report.filters[-2].default = "__user"
+		self.assertEqual(report.get_validated_filters({"allocated_to": user}, user).users, [user])
+
+		with self.assertRaisesRegex(frappe.ValidationError, "list of values"):
+			report.get_validated_filters({"allocated_to": user, "users": user}, user)
+		with self.assertRaisesRegex(frappe.ValidationError, "start and an end date"):
+			report.get_validated_filters({"allocated_to": user, "period": ["2026-01-01"]}, user)
+		with self.assertRaisesRegex(frappe.ValidationError, "start and an end date"):
+			report.get_validated_filters({"allocated_to": user, "period": ["", ""]}, user)
+		with self.assertRaises(frappe.PermissionError):
+			report.get_validated_filters({"allocated_to": user, "users": [user, "Administrator"]}, user)
+		with self.assertRaises(frappe.LinkValidationError):
+			report.get_validated_filters({"allocated_to": user, "users": [user, "missing"]}, user)
+
+	def test_validated_list_filter_with_doctype_from_another_filter(self):
+		report, user = self.make_filtered_report()
+		report.append(
+			"filters",
+			dict(fieldname="documents", label="Documents", fieldtype="MultiSelectList", options="doc_type"),
+		)
+		report.append(
+			"filters", dict(fieldname="doc_type", label="Document Type", fieldtype="Select", options="User")
+		)
+		report.append(
+			"filters",
+			dict(fieldname="document", label="Document", fieldtype="Dynamic Link", options="doc_type"),
+		)
+		report.append("filters", dict(fieldname="tag", label="Tag", fieldtype="Autocomplete"))
+
+		filters = report.get_validated_filters(
+			{
+				"allocated_to": user,
+				"doc_type": "User",
+				"documents": [user],
+				"document": "missing",
+				"tag": "a",
+			},
+			user,
+		)
+		self.assertEqual(filters.documents, [user])
+		self.assertEqual((filters.document, filters.tag), ("missing", "a"))
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Tag"):
+			report.get_validated_filters({"allocated_to": user, "tag": ["a"]}, user)
+
+		with self.assertRaises(frappe.PermissionError):
+			report.get_validated_filters(
+				{"allocated_to": user, "doc_type": "User", "documents": [user, "Administrator"]}, user
+			)
+		with self.assertRaisesRegex(frappe.ValidationError, "Document Type"):
+			report.get_validated_filters({"allocated_to": user, "doc_type": "", "documents": [user]}, user)
+
+	def test_validated_link_filter_user_defaults(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="user", label="User", fieldtype="Link", options="User"))
+		report.append(
+			"filters", dict(fieldname="language", label="Language", fieldtype="Link", options="Language")
+		)
+		job_type = frappe.db.get_value("Scheduled Job Type", {})
+		frappe.defaults.set_user_default("job_type", job_type, user)
+		frappe.defaults.set_user_default("language", "de", user)
+		self.addCleanup(frappe.defaults.clear_user_default, "job_type", user)
+		self.addCleanup(frappe.defaults.clear_user_default, "language", user)
+
+		filters = report.get_validated_filters({"allocated_to": user}, user)
+		self.assertNotIn("user", filters)
+		self.assertNotIn("job_type", filters)
+		self.assertEqual(filters.language, "de")
+
+		report.filters[-1].default = "en"
+		self.assertEqual(report.get_validated_filters({"allocated_to": user}, user).language, "en")
+
+		report.filters[-1].default = None
+		frappe.defaults.set_user_default("language", "missing-language", user)
+		self.assertNotIn("language", report.get_validated_filters({"allocated_to": user}, user))
+
+	def test_get_script_resolves_validated_filter_defaults(self):
+		report, user = self.make_filtered_report()
+		report.filters[-2].default = "__user"
+		report.filters[-1].default = "2026-01-01,2026-01-31"
+		report.save()
+
+		with self.set_user(user):
+			filters = get_script(report.name)["filters"]
+
+		defaults = {row["fieldname"]: row["default"] for row in filters}
+		self.assertEqual(defaults["allocated_to"], user)
+		self.assertEqual(defaults["from_date"], frappe.utils.nowdate())
+		self.assertEqual(defaults["users"], [user])
+		self.assertEqual(defaults["period"], ["2026-01-01", "2026-01-31"])
+
+	def test_prepared_report_by_name_validates_its_saved_filters(self):
+		from frappe.core.doctype.prepared_report.prepared_report import create_json_gz_file
+
+		report, user = self.make_filtered_report()
+		report.prepared_report = 1
+		report.filters[0].default = None
+		report.save()
+
+		with self.set_user(user):
+			prepared_report = frappe.get_doc(
+				{
+					"doctype": "Prepared Report",
+					"report_name": report.name,
+					"filters": json.dumps({"allocated_to": user}),
+				}
+			).insert(ignore_permissions=True)
+			create_json_gz_file(
+				{"columns": [], "result": []}, prepared_report.doctype, prepared_report.name, report.name
+			)
+			result = run(report.name, {"prepared_report_name": prepared_report.name})
+
+			prepared_report.db_set("filters", "null")
+			with self.assertRaisesRegex(frappe.ValidationError, "Allocated To"):
+				run(report.name, {"prepared_report_name": prepared_report.name})
+
+		self.assertEqual(result["doc"].name, prepared_report.name)
+
+	def test_filters_without_validation_reach_the_report_unchanged(self):
+		report, user = self.make_filtered_report()
+		report.validate_filters = 0
+		report.filters = [
+			row for row in report.filters if row.fieldtype not in ("MultiSelectList", "DateRange")
+		]
+		report.save()
+
+		with self.set_user(user):
+			result = run(report.name, {"count": "5", "priority": "High"})["result"]
+
+		self.assertEqual(result, [{"status": None, "count": "5", "show_all": None, "from_date": None}])
+
+		report.append("filters", dict(fieldname="users", label="Users", fieldtype="MultiSelectList"))
+		with self.assertRaisesRegex(frappe.ValidationError, "Validate Filters"):
+			report.save()
+
+	def test_validated_filter_rows_are_checked_on_save(self):
+		report, _user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="owner", label="Owner", fieldtype="Link"))
+		with self.assertRaisesRegex(frappe.ValidationError, "Options"):
+			report.save()
+
+		report.reload()
+		report.filters[-1].wildcard_filter = 1
+		with self.assertRaisesRegex(frappe.ValidationError, "Wildcard Filter"):
+			report.save()
+
+	def make_filtered_report(self):
+		from frappe.core.doctype.user_permission.test_user_permission import create_user
+
+		frappe.set_user("Administrator")
+		user = create_user("test_report_filters@example.com", "Website Manager").name
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Filtered ToDos " + frappe.generate_hash(length=6),
+				"report_type": "Script Report",
+				"is_standard": "No",
+				"validate_filters": 1,
+				"roles": [{"role": "Website Manager"}],
+				"filters": [
+					dict(
+						fieldname="allocated_to",
+						label="Allocated To",
+						fieldtype="Link",
+						options="User",
+						mandatory=1,
+						default="__user",
+					),
+					dict(
+						fieldname="status",
+						label="Status",
+						fieldtype="Select",
+						options="Open\nClosed",
+						default="Open",
+					),
+					dict(fieldname="count", label="Count", fieldtype="Int"),
+					dict(fieldname="show_all", label="Show All", fieldtype="Check"),
+					dict(fieldname="from_date", label="From Date", fieldtype="Date", default="Today"),
+					dict(
+						fieldname="job_type", label="Job Type", fieldtype="Link", options="Scheduled Job Type"
+					),
+					dict(fieldname="users", label="Users", fieldtype="MultiSelectList", options="User"),
+					dict(fieldname="period", label="Period", fieldtype="DateRange"),
+				],
+				"columns": [
+					dict(fieldname="status", label="Status", fieldtype="Data"),
+					dict(fieldname="count", label="Count", fieldtype="Data"),
+					dict(fieldname="show_all", label="Show All", fieldtype="Data"),
+					dict(fieldname="from_date", label="From Date", fieldtype="Data"),
+				],
+				"report_script": "result = [{key: filters.get(key) for key in ('status', 'count', 'show_all', 'from_date')}]",
+			}
+		).insert(ignore_permissions=True)
+		return report, user
+
 	def test_run_sends_link_titles(self):
 		report = self.make_link_column_report()
 		self.enable_link_titles("User")
@@ -805,11 +1182,12 @@ data = columns, result
 		self.assertEqual(frappe.local.response["_link_titles"]["User::Administrator"], full_name)
 
 	def test_run_skips_link_titles_when_doctype_does_not_show_them(self):
+		frappe.get_doc(doctype="ToDo", description="Link title check").insert(set_name="todo-1")
 		report = self.make_link_column_report()
 
 		self.run_report(report)
 
-		self.assertNotIn("User::Administrator", frappe.local.response.get("_link_titles", {}))
+		self.assertNotIn("ToDo::todo-1", frappe.local.response.get("_link_titles", {}))
 
 	def test_legacy_string_columns_resolve_link_titles(self):
 		"""Prepared reports can still carry `Label:Link/DocType:width` column strings."""
@@ -822,6 +1200,121 @@ data = columns, result
 
 		full_name = frappe.db.get_value("User", "Administrator", "full_name")
 		self.assertEqual(titles["User::Administrator"], full_name)
+
+	def test_user_permissions_skip_link_columns_that_ignore_them(self):
+		from frappe.desk.query_report import get_filtered_data
+
+		viewer, assigner = self.restrict_to_own_user()
+		column = {"fieldname": "assigned_by", "fieldtype": "Link", "options": "User"}
+		data = [{"assigned_by": assigner}]
+
+		self.assertEqual(get_filtered_data("ToDo", [column], data, viewer), [])
+		self.assertEqual(
+			get_filtered_data("ToDo", [{**column, "ignore_user_permissions": 1}], data, viewer), data
+		)
+
+	def test_saved_columns_cannot_skip_user_permissions(self):
+		from frappe.desk.query_report import generate_report_result, get_report_doc
+
+		viewer, assigner = self.restrict_to_own_user()
+		column = dict(fieldname="assigned_by", label="Assigned By", fieldtype="Link", options="User")
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Report " + frappe.generate_hash(length=6),
+				"report_type": "Script Report",
+				"is_standard": "No",
+				"roles": [{"role": "System Manager"}],
+				"columns": [column],
+			}
+		).insert(ignore_permissions=True)
+		report.report_script = f'result = [{{"assigned_by": "{assigner}"}}]'
+		report.save()
+		custom_report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Custom Report " + frappe.generate_hash(length=6),
+				"report_type": "Custom Report",
+				"reference_report": report.name,
+				"is_standard": "No",
+				"json": json.dumps({"columns": [{**column, "ignore_user_permissions": 1}]}),
+			}
+		).insert(ignore_permissions=True)
+
+		result = generate_report_result(get_report_doc(custom_report.name), user=viewer)
+
+		self.assertEqual(result["result"], [])
+
+	def test_saved_columns_cannot_retarget_columns_that_skip_user_permissions(self):
+		from frappe.desk.query_report import generate_report_result, get_report_doc
+
+		viewer, assigner = self.restrict_to_own_user()
+		report = self.make_assigned_by_report({"assigned_by": assigner})
+		custom_report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Custom Report " + frappe.generate_hash(length=6),
+				"report_type": "Custom Report",
+				"reference_report": report.name,
+				"is_standard": "No",
+				"json": json.dumps(
+					{"columns": [{"fieldname": "assigned_by", "fieldtype": "Link", "options": "Role"}]}
+				),
+			}
+		).insert(ignore_permissions=True)
+
+		result = generate_report_result(get_report_doc(custom_report.name), user=viewer)
+
+		self.assertNotIn("ignore_user_permissions", result["columns"][0])
+
+	def test_link_titles_skip_user_permissions_for_columns_that_ignore_them(self):
+		viewer, assigner = self.restrict_to_own_user()
+		column = {"fieldname": "assigned_by", "fieldtype": "Link", "options": "User"}
+		rows = [{"assigned_by": assigner}]
+
+		with self.set_user(viewer):
+			restricted = get_report_link_titles([column], rows)
+			ignored = get_report_link_titles([{**column, "ignore_user_permissions": 1}], rows)
+
+		self.assertNotIn(f"User::{assigner}", restricted)
+		self.assertEqual(ignored[f"User::{assigner}"], frappe.db.get_value("User", assigner, "full_name"))
+
+	def restrict_to_own_user(self):
+		"""User permission restricting test@example.com to their own User; returns them and another user."""
+		from frappe.permissions import add_user_permission
+
+		viewer, other = "test@example.com", "test1@example.com"
+		add_user_permission("User", viewer, viewer, ignore_permissions=True)
+		self.addCleanup(frappe.cache.hdel, "user_permissions", viewer)
+		return viewer, other
+
+	def make_assigned_by_report(self, row):
+		"""Script report returning `row` under an `assigned_by` column that ignores user permissions."""
+		columns = [
+			dict(
+				fieldname="assigned_by",
+				label="Assigned By",
+				fieldtype="Link",
+				options="User",
+				ignore_user_permissions=1,
+			)
+		]
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Report " + frappe.generate_hash(length=6),
+				"report_type": "Script Report",
+				"is_standard": "No",
+				"roles": [{"role": "System Manager"}],
+			}
+		).insert(ignore_permissions=True)
+		report.report_script = f"data = {columns!r}, [{row!r}]"
+		report.save()
+		return report
 
 	def make_link_column_report(self):
 		"""Script report with an ID column and a User link column, returning one row."""
@@ -854,6 +1347,26 @@ data = columns, result
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 		make_property_setter(doctype, None, "show_title_field_in_link", "1", "Check", for_doctype=True)
+
+	def test_user_facing_error_keeps_line_breaks(self):
+		from frappe.desk.query_report import get_user_facing_error
+
+		traceback = (
+			"Traceback (most recent call last):\n  File 'x.py', line 1\n"
+			"frappe.exceptions.ValidationError: "
+			"Row 4: first.<br>Row 4: <b>second</b> one.<BR><br />Row 5: third."
+		)
+
+		# the report view shows each message on its own line
+		self.assertEqual(
+			"Row 4: first.\nRow 4: second one.\n\nRow 5: third.",
+			get_user_facing_error(traceback, keep_line_breaks=True),
+		)
+		# the notification stays on one line, since an email subject drops newlines
+		self.assertEqual(
+			"Row 4: first. Row 4: second one. Row 5: third.",
+			get_user_facing_error(traceback),
+		)
 
 
 def create_mock_data():

@@ -600,8 +600,9 @@ body {
 
 	&.shortcut-widget-box {
 		cursor: pointer;
-		padding: 10px 12px;
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
 		border: 1px solid var(--border-color);
+		border-radius: var(--radius);
 
 		&:hover {
 			--icon-stroke: var(--invert-neutral);
@@ -615,7 +616,8 @@ body {
 
 		.widget-label .widget-title {
 			cursor: pointer;
-			font-size: var(--text-lg);
+			@include get_textstyle("base", "regular");
+			color: var(--ink-gray-8);
 		}
 
 		&:focus-visible {
@@ -659,16 +661,6 @@ body {
 
 			.disabled-link {
 				color: var(--ink-gray-4);
-			}
-
-			.popover {
-				display: block;
-				top: -60px;
-				max-width: 220px;
-
-				&.top > .arrow {
-					left: 20%;
-				}
 			}
 		}
 	}
@@ -924,6 +916,7 @@ body {
 	.skeleton-card {
 		background-color: var(--skeleton-bg);
 		box-shadow: none;
+		pointer-events: none;
 		border-radius: var(--radius-lg);
 	}
 
@@ -1298,7 +1291,7 @@ body {
 					position: absolute;
 					right: 100%;
 					top: 0;
-					background: #fff;
+					background: var(--white);
 					width: 108px;
 					height: 145px;
 					box-shadow: 0 3px 15px -3px rgba(13, 20, 33, 0.13);

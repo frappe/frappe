@@ -386,6 +386,11 @@ frappe.ui.form.on("Dashboard Chart", {
 						let filters = frm.filter_group.get_filters();
 						frm.set_value("filters_json", JSON.stringify(filters));
 					} else {
+						frappe.report_utils.add_cleared_filter_values(
+							frappe.query_reports[frm.doc.report_name],
+							this,
+							values
+						);
 						frm.set_value("filters_json", JSON.stringify(values));
 					}
 
@@ -542,7 +547,8 @@ frappe.ui.form.on("Dashboard Chart", {
 			if (doc_is_table) {
 				let parents = await frappe.xcall(
 					"frappe.desk.doctype.dashboard_chart.dashboard_chart.get_parent_doctypes",
-					{ child_type: document_type }
+					{ child_type: document_type },
+					"GET"
 				);
 
 				frm.set_query("parent_document_type", function () {

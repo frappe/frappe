@@ -13,21 +13,25 @@ from frappe.flow.tests.test_fake_daemon import FakeDaemon
 from frappe.flow.tests.test_live_server import LiveServerCase
 from frappe.flow.tools.builtins import sync_builtin_tools
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 OTHER = "session-other@example.com"
 
 
-def _ensure_other() -> None:
-	if not frappe.db.exists("User", OTHER):
-		frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": OTHER,
-				"first_name": "Other",
-				"send_welcome_email": 0,
-				"roles": [{"role": FLOW_USER_ROLE}],
-			}
-		).insert(ignore_permissions=True)
+def _ensure_other() -> str:
+	if user := get_user_by_email(OTHER):
+		return user
+
+	user = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": OTHER,
+			"first_name": "Other",
+			"send_welcome_email": 0,
+			"roles": [{"role": FLOW_USER_ROLE}],
+		}
+	).insert(ignore_permissions=True)
+	return user.name
 
 
 class ServerCase(IntegrationTestCase):
@@ -53,7 +57,11 @@ class ServerCase(IntegrationTestCase):
 				"title": "Session Lib Agent",
 				"model": self.model.name,
 				"instructions": "Be terse.",
-				"tools": [{"tool": "read_records"}, {"tool": "execute"}],
+				"tools": [
+					{"tool": "frappe/read_records"},
+					{"tool": "frappe/execute"},
+					{"tool": "frappe/read_screen"},
+				],
 				"enabled": 1,
 			}
 		).insert()
@@ -64,12 +72,25 @@ class ServerCase(IntegrationTestCase):
 
 
 class TestNewSession(ServerCase):
+	def test_a_trigger_session_has_no_page_to_read_and_nobody_to_tap_a_reply(self):
+		def tools(session):
+			return [t["function"]["name"] for t in self.daemon.configs[session.name]["client_tools"]]
+
+		trigger = new_session(self.agent, source="Trigger")
+		manual = new_session(self.agent)
+		self.assertNotIn("read_screen", tools(trigger))
+		self.assertFalse(self.daemon.configs[trigger.name]["suggest_replies"])
+		self.assertIn("read_screen", tools(manual))
+		self.assertTrue(self.daemon.configs[manual.name]["suggest_replies"])
+
 	def test_new_session_starts_its_server_twin(self):
 		session = new_session(self.agent, source="Trigger")
-		self.assertEqual((session.title, session.source, session.auto_approve), (None, "Trigger", 1))
+		self.assertEqual(
+			(session.title, session.source, session.approval_mode), (None, "Trigger", "Auto-approve")
+		)
 		# an untitled session is left for the server to title
 		self.assertIsNone(self.daemon.configs[session.name]["title"])
-		self.assertTrue(self.daemon.configs[session.name]["auto_approve"])
+		self.assertEqual(self.daemon.configs[session.name]["approval_mode"], "auto_approve")
 		# outside tests the twin's row is committed before returning, for the server's callbacks
 		with (
 			patch.dict(frappe.flags, {"in_test": False}),
@@ -86,15 +107,15 @@ class TestNewSession(ServerCase):
 			new_session(self.agent.name)
 
 	def test_new_session_defaults_to_the_assistant_under_the_same_read_checks(self):
-		from frappe.flow.assistant import ASSISTANT_AGENT_TITLE, sync_builtin_assistant
+		from frappe.flow.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
 
 		sync_builtin_assistant(self.model.name)
 		session = new_session()
-		self.assertEqual(session.agent, ASSISTANT_AGENT_TITLE)
+		self.assertEqual(session.agent, ASSISTANT_AGENT_NAME)
 		self.assertIn(session.name, self.daemon.configs)
-		_ensure_other()
+		other = _ensure_other()
 		frappe.get_doc(
-			{"doctype": "User Permission", "user": OTHER, "allow": "Flow Agent", "for_value": self.agent.name}
+			{"doctype": "User Permission", "user": other, "allow": "Flow Agent", "for_value": self.agent.name}
 		).insert()
 		# the agent's model is for System Managers only: others are refused, by name, until they pick another
 		self.model.append("roles", {"role": "System Manager"})
@@ -144,7 +165,7 @@ class TestLoadSession(ServerCase):
 					"set_model",
 					session.name,
 					"openai/gpt-4o",
-					{"api_key": None, "api_base": None, "model_params": None, "reasoning_effort": None},
+					{"api_key": None, "api_base": None, "model_params": None},
 				)
 			],
 		)
@@ -249,7 +270,7 @@ class TestLiveSession(LiveServerCase):
 		session.sync()
 		self.assertEqual(len(session.messages), 2)
 
-		session.set_auto_approve(True)
+		session.set_approval_mode("Auto-approve")
 		second = self.agent.run("and again", session=session.name)
 		self.assertEqual((second.status, second.input), ("Running", "and again"))
 		self.settle(session, second)
@@ -257,7 +278,7 @@ class TestLiveSession(LiveServerCase):
 			(second.session, second.status, second.input), (session.name, "Completed", "and again")
 		)
 		self.assertEqual(frappe.db.count("Flow Run", {"session": session.name}), 2)
-		self.assertTrue(self.client.get_session(session.name)["config"]["auto_approve"])
+		self.assertEqual(self.client.get_session(session.name)["config"]["approval_mode"], "auto_approve")
 		session.set_title("Renamed")
 		self.assertEqual(self.client.get_session(session.name)["title"], "Renamed")
 		self.assertEqual((session.abort(), session.cancel_pending()), ("idle", "idle"))

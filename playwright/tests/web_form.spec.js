@@ -32,7 +32,7 @@ async function open_settings(page, tab = "Settings") {
 
 async function submit_web_form(page) {
 	const accepted = page.waitForResponse((res) =>
-		res.request().postData()?.includes("web_form.accept")
+		res.url().includes("/api/method/frappe.website.doctype.web_form.web_form.accept")
 	);
 	await page.locator(".web-form-actions button", { hasText: "Save" }).first().click();
 	await accepted;
@@ -45,7 +45,7 @@ async function open_last_list_row(page) {
 }
 
 const first_breadcrumb = (page) =>
-	page.locator(".breadcrumb-container .breadcrumb .breadcrumb-item").first().locator("a");
+	page.locator(".breadcrumb-container a.es-breadcrumbs__item").first();
 
 const list_header = (page, text) =>
 	page.locator(".web-list-table thead th", { hasText: text }).first();
@@ -341,7 +341,7 @@ test.describe("Web Form", () => {
 
 		await desk.fill_field("middle_name", "_Test User");
 
-		await page.locator(".web-form-actions .btn-primary").click();
+		await page.locator(".web-form-actions .submit-btn").click();
 		await expect(page).toHaveURL(/\/me/);
 	});
 
@@ -359,7 +359,7 @@ test.describe("Web Form", () => {
 		await expect(page.locator(".btn-previous")).toBeVisible();
 		await expect(page.locator(".btn-next")).toBeHidden();
 
-		await page.locator(".web-form-actions .btn-primary").click();
+		await page.locator(".web-form-actions .submit-btn").click();
 		await expect(page).toHaveURL(/\/me/);
 	});
 });

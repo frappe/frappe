@@ -18,7 +18,7 @@ from frappe.query_builder import Field
 from frappe.query_builder.functions import Concat_ws
 from frappe.tests import IntegrationTestCase, UnitTestCase, timeout
 from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
-from frappe.utils import add_days, now, random_string, set_request
+from frappe.utils import add_days, get_user_by_email, now, random_string, set_request
 from frappe.utils.data import now_datetime
 from frappe.utils.testutils import clear_custom_fields
 
@@ -32,6 +32,124 @@ class TestDB(IntegrationTestCase):
 	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_busy_timeout_allows_short_writer_contention(self):
 		self.assertEqual(frappe.db.sql("PRAGMA busy_timeout")[0][0], 15_000)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_restore_discards_wal_of_replaced_database(self):
+		import tempfile
+		from pathlib import Path
+
+		from frappe.database.sqlite.setup_db import copy_db
+
+		with tempfile.TemporaryDirectory() as directory:
+			site = Path(directory)
+			(site / "db").mkdir()
+			source = site / "backup.db"
+			with sqlite3.connect(source) as connection:
+				connection.execute("create table restored (value text)")
+				connection.execute("insert into restored values ('from backup')")
+			destination = site / "db" / "restore_test.db"
+			destination.write_bytes(b"old database")
+			for suffix in ("-wal", "-shm"):
+				Path(f"{destination}{suffix}").write_bytes(b"stale")
+
+			with (
+				patch.object(frappe, "get_site_path", return_value=directory),
+				patch.dict(frappe.local.conf, {"db_name": "restore_test"}),
+			):
+				copy_db(source)
+
+			self.assertFalse(Path(f"{destination}-wal").exists())
+			self.assertFalse(Path(f"{destination}-shm").exists())
+			with sqlite3.connect(destination) as connection:
+				self.assertEqual(
+					connection.execute("select value from restored").fetchall(), [("from backup",)]
+				)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_write_request_takes_writer_lock_at_begin(self):
+		previous_request = getattr(frappe.local, "request", None)
+		self.addCleanup(setattr, frappe.local, "request", previous_request)
+		set_request(method="POST", path="/api/method/ping")
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+
+		with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+			other.execute("BEGIN IMMEDIATE")
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_read_request_does_not_take_writer_lock(self):
+		previous_request = getattr(frappe.local, "request", None)
+		self.addCleanup(setattr, frappe.local, "request", previous_request)
+		set_request(method="GET", path="/api/method/ping")
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+
+		other.execute("BEGIN IMMEDIATE")
+		other.rollback()
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_write_request_callbacks_run_before_writer_lock_is_retaken(self):
+		previous_request = getattr(frappe.local, "request", None)
+		self.addCleanup(setattr, frappe.local, "request", previous_request)
+		set_request(method="POST", path="/api/method/ping")
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+
+		def take_and_release_writer_lock():
+			other.execute("BEGIN IMMEDIATE")
+			other.rollback()
+
+		for end_transaction, callbacks in ((db.commit, db.after_commit), (db.rollback, db.after_rollback)):
+			ran = []
+			callbacks.add(take_and_release_writer_lock)
+			callbacks.add(lambda: ran.append(1))
+			end_transaction()
+			self.assertEqual(ran, [1])
+			with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+				other.execute("BEGIN IMMEDIATE")
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_add_index_keeps_single_quoted_column_index(self):
+		self.addCleanup(frappe.db.sql_ddl, "DROP INDEX IF EXISTS `todo_quoted_reference_name_index`")
+		self.addCleanup(
+			frappe.db.delete,
+			"Property Setter",
+			{"doc_type": "ToDo", "field_name": "reference_name", "property": "search_index"},
+		)
+		frappe.db.add_index("ToDo", ["`reference_name`"], "todo_quoted_reference_name_index")
+		self.assertEqual(
+			frappe.db.get_value(
+				"Property Setter",
+				{"doc_type": "ToDo", "field_name": "reference_name", "property": "search_index"},
+				"value",
+			),
+			"1",
+		)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_add_index_accepts_quoted_columns(self):
+		frappe.db.add_index("ToDo", ["`status`", "allocated_to"], "todo_quoted_status_index")
+		self.assertTrue(frappe.db.has_index("tabToDo", "todo_quoted_status_index"))
+		frappe.db.sql_ddl("DROP INDEX IF EXISTS `todo_quoted_status_index`")
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_binds_uuid_values(self):
+		from uuid import uuid4
+
+		value = uuid4()
+		self.assertEqual(frappe.db.sql("select %s", (value,))[0][0], str(value))
 
 	@run_only_if(db_type_is.MARIADB)
 	def test_get_column_type(self):
@@ -97,8 +215,16 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("User", {"name": ["=", "Administrator"]}), "Administrator")
 		self.assertEqual(frappe.db.get_value("User", {"name": ["like", "Admin%"]}), "Administrator")
 		self.assertNotEqual(frappe.db.get_value("User", {"name": ["!=", "Guest"]}), "Guest")
-		self.assertEqual(frappe.db.get_value("User", {"name": ["<", "Adn"]}), "Administrator")
-		self.assertEqual(frappe.db.get_value("User", {"name": ["<=", "Administrator"]}), "Administrator")
+		self.assertEqual(
+			frappe.db.get_value("User", {"name": ["<", "Adn"]}),
+			frappe.db.sql("""SELECT name FROM `tabUser` WHERE name < 'Adn' ORDER BY creation DESC""")[0][0],
+		)
+		self.assertEqual(
+			frappe.db.get_value("User", {"name": ["<=", "Administrator"]}),
+			frappe.db.sql(
+				"""SELECT name FROM `tabUser` WHERE name <= 'Administrator' ORDER BY creation DESC"""
+			)[0][0],
+		)
 		self.assertEqual(
 			frappe.db.get_value("User", {}, [{"MAX": "name"}], order_by=None),
 			frappe.db.sql("SELECT Max(name) FROM tabUser")[0][0],
@@ -125,13 +251,13 @@ class TestDB(IntegrationTestCase):
 			),
 		)
 		self.assertEqual(
-			frappe.db.sql("""SELECT name FROM `tabUser` WHERE name > 's' ORDER BY creation DESC""")[0][0],
-			frappe.db.get_value("User", {"name": [">", "s"]}),
+			frappe.db.sql("""SELECT name FROM `tabUser` WHERE name > 'A' ORDER BY creation DESC""")[0][0],
+			frappe.db.get_value("User", {"name": [">", "A"]}),
 		)
 
 		self.assertEqual(
-			frappe.db.sql("""SELECT name FROM `tabUser` WHERE name >= 't' ORDER BY creation DESC""")[0][0],
-			frappe.db.get_value("User", {"name": [">=", "t"]}),
+			frappe.db.sql("""SELECT name FROM `tabUser` WHERE name >= 'G' ORDER BY creation DESC""")[0][0],
+			frappe.db.get_value("User", {"name": [">=", "G"]}),
 		)
 		self.assertEqual(
 			frappe.db.get_values(
@@ -509,8 +635,10 @@ class TestDB(IntegrationTestCase):
 			with self.subTest(query=query):
 				frappe.db.sql(query)
 
+		frappe.db.savepoint("bound_comment")
 		with self.assertRaises(frappe.db.ProgrammingError):
 			frappe.db.sql("select 1 -- %s", ("\n; select 2 --",))
+		frappe.db.rollback(save_point="bound_comment")
 
 		self.assertEqual(frappe.db.sql("select %s", ("a; b",)), (("a; b",),))
 
@@ -633,8 +761,8 @@ class TestDB(IntegrationTestCase):
 		# the error message quotes the duplicate value, which must not decide the violated key
 		frappe.db.savepoint("unique_pkey_value")
 		self.addCleanup(frappe.db.rollback, save_point="unique_pkey_value")
-		frappe.db.set_value("User", "test1@example.com", "username", "ops_pkey")
-		user = frappe.get_doc("User", "test@example.com")
+		frappe.db.set_value("User", get_user_by_email("test1@example.com"), "username", "ops_pkey")
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 		user.username = "ops_pkey"
 
 		with self.set_user("test@example.com"):
@@ -831,6 +959,10 @@ class TestDB(IntegrationTestCase):
 			"select * from \"tabtree b\" where lft > '13' and rgt <= '16' and name = '1' and parent = 4134qrsdc and isgroup = 1.00045",
 			modify_query(query),
 		)
+		self.assertEqual(
+			"""select 'a=1', E'b\\' =1', "c=1", $$d=1$$ where e= '1'""",
+			modify_query("""select 'a=1', E'b\\' =1', "c=1", $$d=1$$ where e=1"""),
+		)
 
 		query = 'select locate(".io", "frappe.io"), locate("3", cast(3 as varchar)), locate("3", 3::varchar)'
 		self.assertEqual(
@@ -951,6 +1083,17 @@ class TestDB(IntegrationTestCase):
 			modify_query("select 'please for update your records' from `tabItem`"),
 		)
 
+		# a query that already quotes identifiers the SQLite way is not transpiled,
+		# and must still lose its locking clause
+		self.assertEqual(
+			'select name as "timestamp" from "tabItem" limit 1',
+			modify_query('select name as "timestamp" from `tabItem` limit 1\n\t\tfor update'),
+		)
+		self.assertEqual(
+			frappe.db.sql('select name as "timestamp" from `tabUser` where name = %s for update', "Guest"),
+			(("Guest",),),
+		)
+
 		# Placeholder-looking text in literals and comments is data, not a
 		# parameter. Only the final %s should be masked and restored.
 		translated = modify_query(
@@ -993,11 +1136,11 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(values, original, "binding must not mutate the caller's dictionary")
 		self.assertEqual(
 			frappe.db.sql("select name from `tabUser` where name in (%(names)s)", {"names": ["Guest"]}),
-			[("Guest",)],
+			(("Guest",),),
 		)
 		self.assertEqual(
 			frappe.db.sql("select name from `tabUser` where name in %(names)s", {"names": []}),
-			[],
+			(),
 		)
 
 		frappe.db.sql("select '100%', name from `tabUser` where name in %(names)s", {"names": ["Guest"]})
@@ -1101,8 +1244,8 @@ class TestDB(IntegrationTestCase):
 			"frappe.database.sqlite.database._modify_query",
 			side_effect=AssertionError("query-builder SQL was transpiled again"),
 		):
-			self.assertEqual(query.run(), [("Administrator",)])
-			self.assertEqual(frappe.db.sql(query), [("Administrator",)])
+			self.assertEqual(query.run(), (("Administrator",),))
+			self.assertEqual(frappe.db.sql(query), (("Administrator",),))
 
 	@run_only_if(db_type_is.SQLITE)
 	def test_raw_sql_preserves_sqlite_quoted_identifiers(self):
@@ -1111,7 +1254,7 @@ class TestDB(IntegrationTestCase):
 				'SELECT "name" FROM "tabUser" WHERE "name" = %s',
 				("Administrator",),
 			),
-			[("Administrator",)],
+			(("Administrator",),),
 		)
 		self.assertEqual(
 			frappe.db.sql("SELECT IF(1, '{\"key\": \"value\"}', 'no')")[0][0],
@@ -1132,10 +1275,10 @@ class TestDB(IntegrationTestCase):
 		self.assertRaises(SqlglotError, sqlglot.parse_one, garbage, read="mysql")
 
 		# modify_query() must not raise - it should degrade to the legacy
-		# text-rewrite fallback (backtick -> double-quote, in this case)
-		# rather than propagate the parse error
+		# text-rewrite fallback (backtick -> double-quote and no locking
+		# clause, in this case) rather than propagate the parse error
 		self.assertEqual(
-			'select * from "tabItem" where ((( not valid for update',
+			'select * from "tabItem" where ((( not valid',
 			modify_query(garbage),
 		)
 
@@ -1201,19 +1344,120 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(matched, ["Administrator"])
 
 	@run_only_if(db_type_is.POSTGRES)
-	def test_modify_values(self):
-		from frappe.database.postgres.database import modify_values
+	def test_bind_values(self):
+		from frappe.database.postgres.database import bind_values
 
 		self.assertEqual(
-			{"a": "23", "b": 23.0, "c": 23.0345, "d": "wow", "e": ("1", "2", "3", "abc")},
-			modify_values({"a": 23, "b": 23.0, "c": 23.0345, "d": "wow", "e": [1, 2, 3, "abc"]}),
+			("a = %(a)s and b = %(b)s", {"a": "23", "b": 23.5, "c": "wow"}),
+			bind_values("a = %(a)s and b = %(b)s", {"a": 23, "b": 23.5, "c": "wow"}),
 		)
 		# bool is a subclass of int, it must not end up as "True"
-		self.assertEqual({"a": "1", "b": "0"}, modify_values({"a": True, "b": False}))
+		self.assertEqual(("%s %s", ["1", "0"]), bind_values("%s %s", (True, False)))
 		self.assertEqual(
-			["23", 23.0, 23.00004345, "wow", ("1", "2", "3", "abc")],
-			modify_values((23, 23.0, 23.00004345, "wow", [1, 2, 3, "abc"])),
+			("a = ANY(%s) and b like '1%%' and c <> ALL(%s) and d = %s", [["1", "abc"], ["x"], None]),
+			bind_values("a in %s and b like '1%%' and c NOT IN %s and d = %s", ([1, "abc"], ("x",), None)),
 		)
+		self.assertEqual(
+			("a = ANY(%(a)s) or %(b)s", {"a": ["1", "abc"], "b": "x"}),
+			bind_values("a in %(a)s or %(b)s", {"a": (1, "abc"), "b": "x", "unused": 1}),
+		)
+		self.assertEqual(
+			("(a, b) in ((%s, %s), (%s, %s)) and c = (%s, %s)", ["1", "2", "3", "4", "x", "y"]),
+			bind_values("(a, b) in %s and c = %s", (((1, 2), (3, 4)), ("x", "y"))),
+		)
+		self.assertEqual(
+			(
+				"(a, b) = (%(pair__0_)s, %(pair__1)s) and c = %(pair__0)s",
+				{"pair__0_": "x", "pair__1": "y", "pair__0": "z"},
+			),
+			bind_values("(a, b) = %(pair)s and c = %(pair__0)s", {"pair": ("x", "y"), "pair__0": "z"}),
+		)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_session_settings_are_set_after_connecting(self):
+		from frappe.automation_engine.tests.test_drainer import connect_again
+
+		other = connect_again()
+		self.addCleanup(other.close)
+		# PgBouncer rejects or drops startup options
+		self.assertNotIn("options", other._conn.info.get_parameters())
+		self.assertEqual(other.sql("show transaction_isolation")[0][0], "repeatable read")
+		other.rollback()
+		self.assertEqual(other.sql("show transaction_isolation")[0][0], "repeatable read")
+		self.assertEqual(other.sql("show search_path"), frappe.db.sql("show search_path"))
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_close_leaves_no_transaction_open(self):
+		from psycopg.pq import TransactionStatus
+
+		from frappe.automation_engine.tests.test_drainer import connect_again
+
+		other = connect_again()
+		other.sql("select 1")
+		conn = other._conn
+		statuses = []
+		close = conn.close
+		with patch.object(conn, "close", lambda: statuses.append(conn.info.transaction_status) or close()):
+			other.close()
+		self.assertEqual(statuses, [TransactionStatus.IDLE])
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_transactions_after_commit_use_the_session_isolation(self):
+		from frappe.automation_engine.tests.test_drainer import connect_again
+
+		other = connect_again()
+		self.addCleanup(other.close)
+		other.commit()
+		self.assertEqual(other.sql("show transaction_isolation")[0][0], "repeatable read")
+		other.sql("SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED")
+		other.commit()
+		self.assertEqual(other.sql("show transaction_isolation")[0][0], "read committed")
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_server_bound_parameters_postgres_cannot_type(self):
+		from frappe.query_builder.functions import Concat
+
+		doctype = frappe.qb.DocType("DocType")
+		query = frappe.qb.from_(doctype).select(Concat("DT-", doctype.name)).where(doctype.name == "User")
+		self.assertEqual(query.run(), (("DT-User",),))
+		self.assertEqual(frappe.db.sql("select 1 where 1.5 in %s", ([1, 1.5],)), ((1,),))
+		names = [f"name-{i}" for i in range(70_000)]
+		in_list = ", ".join(["%s"] * len(names))
+		self.assertEqual(
+			frappe.db.sql(f"select count(*) from tabDocType where name in ({in_list})", names), ((0,),)
+		)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_reconnect_closes_the_replaced_connection(self):
+		frappe.db.sql("select 1 where 1 in %s", ([1],))
+		replaced = frappe.db._conn
+		frappe.db.connect()
+		self.assertTrue(replaced.closed)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_search_path_keeps_the_schema_case(self):
+		from frappe.automation_engine.tests.test_drainer import connect_again
+
+		with patch.dict(frappe.conf, {"db_schema": "Tenant A"}):
+			other = connect_again()
+		self.addCleanup(other.close)
+		self.assertEqual(other.sql("show search_path")[0][0], '"Tenant A"')
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_escape_round_trips_backslashes(self):
+		value = "C:\\temp\\it's"
+		self.assertEqual(frappe.db.sql(f"select {frappe.db.escape(value, percent=False)}")[0][0], value)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_sql_binds_sequences_and_utility_statements(self):
+		names = frappe.db.sql(
+			"select name from tabDocType where name in %s order by name", (["Role", "User"],)
+		)
+		self.assertEqual(names, (("Role",), ("User",)))
+		self.assertFalse(frappe.db.sql("select name from tabDocType where issingle in %s", ((5, 6),)))
+		self.assertFalse(frappe.db.sql("select name from tabDocType where name in %s", ((),)))
+		frappe.db.sql("set local statement_timeout = %s", 1234)
+		self.assertEqual(frappe.db.sql("show statement_timeout")[0][0], "1234ms")
 
 	def test_callbacks(self):
 		order_of_execution = []
@@ -1303,13 +1547,13 @@ class TestDB(IntegrationTestCase):
 	@run_only_if(db_type_is.MARIADB)
 	def test_session_time_zone_falls_back_to_utc_offset(self):
 		from frappe.database.mariadb.database import MariaDBDatabase
-		from frappe.database.mariadb.mysqlclient import MariaDBDatabase as MySQLClientDatabase
 
-		for db_class in (MariaDBDatabase, MySQLClientDatabase):
-			with patch.object(db_class, "sql", side_effect=[db_class.OperationalError, None]) as mocked_sql:
-				db_class(cur_db_name=frappe.db.cur_db_name).set_session_time_zone("Asia/Kolkata")
+		with patch.object(
+			MariaDBDatabase, "sql", side_effect=[MariaDBDatabase.OperationalError, None]
+		) as mocked_sql:
+			MariaDBDatabase(cur_db_name=frappe.db.cur_db_name).set_session_time_zone("Asia/Kolkata")
 
-			mocked_sql.assert_called_with("set session time_zone = %s", "+05:30")
+		mocked_sql.assert_called_with("set session time_zone = %s", "+05:30")
 
 	@unimplemented_for(db_type_is.SQLITE)
 	def test_connect_survives_session_time_zone_failure(self):
@@ -1579,7 +1823,7 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_column_type(self.doctype, "amount"), "real")
 		self.assertEqual(
 			frappe.db.sql(f"SELECT `name`, `amount` FROM `{self.table_name}` ORDER BY `name`"),
-			[("blank", 7.5), ("number", 12.5)],
+			(("blank", 7.5), ("number", 12.5)),
 		)
 
 	def test_rename_column_uses_the_column_name_from_pragma(self) -> None:
@@ -1647,12 +1891,12 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 			f"INSERT INTO `{self.table_name}` (`code`, `payload`) VALUES (%s, %s)",
 			("second", "two"),
 		)
-		self.assertEqual(frappe.db.sql(f"SELECT `id` FROM `{self.table_name}` ORDER BY `id`"), [(1,), (2,)])
+		self.assertEqual(frappe.db.sql(f"SELECT `id` FROM `{self.table_name}` ORDER BY `id`"), ((1,), (2,)))
 		self.assertEqual(
 			frappe.db.sql(f"SELECT `row_id` FROM `{self.audit_table}` ORDER BY `row_id`"),
-			[(1,), (2,)],
+			((1,), (2,)),
 		)
-		self.assertEqual(frappe.db.sql(f"SELECT `value` FROM `{legacy_temp_table}`"), [("keep me",)])
+		self.assertEqual(frappe.db.sql(f"SELECT `value` FROM `{legacy_temp_table}`"), (("keep me",),))
 
 	def test_schema_sync_preserves_unique_expression_indexes(self) -> None:
 		from frappe.database.sqlite.database import get_table_indexes
@@ -1705,7 +1949,7 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 			for column in frappe.db.sql(f"PRAGMA table_info(`{self.table_name}`)", as_dict=True)
 		}
 		self.assertEqual(columns["value"].type.lower(), "text")
-		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.table_name}`"), [("row-1", "value")])
+		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.table_name}`"), (("row-1", "value"),))
 		self.assertTrue(frappe.db.has_index(self.table_name, f"{self.table_name}_value_idx"))
 
 	def test_schema_changes_remain_in_the_caller_transaction(self) -> None:
@@ -1717,7 +1961,7 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 
 		frappe.db.rollback()
 		self.assertFalse(frappe.db.table_exists(self.doctype, cached=False))
-		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.audit_table}`"), [])
+		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.audit_table}`"), ())
 
 	def test_schema_batch_failure_does_not_commit_pending_writes(self) -> None:
 		import sqlite3
@@ -1749,7 +1993,7 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 
 		frappe.db.rollback()
 		self.assertEqual(frappe.db.get_column_type(self.doctype, "value"), "text")
-		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.audit_table}`"), [])
+		self.assertEqual(frappe.db.sql(f"SELECT * FROM `{self.audit_table}`"), ())
 
 	def test_rebuild_rejects_schema_features_it_cannot_preserve(self) -> None:
 		definitions: dict[str, str | None] = {
@@ -1845,7 +2089,7 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 		frappe.db.sql(f"INSERT INTO `{self.table_name}` (`name`) VALUES ('second')")
 		self.assertEqual(
 			frappe.db.sql(f"SELECT `name` FROM `{self.audit_table}` ORDER BY `name`"),
-			[("first",), ("second",)],
+			(("first",), ("second",)),
 		)
 
 	def test_table_creation_uses_framework_declared_types_and_indexes(self) -> None:
@@ -2084,7 +2328,7 @@ class TestDDLCommandsPost(IntegrationTestCase):
 		self.assertSequenceEqual([("id",), ("content",)], frappe.db.describe(self.test_table_name))
 
 	def test_change_type(self) -> None:
-		from psycopg2.errors import DatatypeMismatch
+		from psycopg.errors import DatatypeMismatch
 
 		def get_table_description():
 			return frappe.db.sql(
@@ -2149,7 +2393,7 @@ class TestDDLCommandsPost(IntegrationTestCase):
 		self.assertEqual(advisory_count(), before)
 
 	def test_advisory_lock_query_error_keeps_the_callers_savepoint(self) -> None:
-		from psycopg2.errors import UndefinedTable
+		from psycopg.errors import UndefinedTable
 
 		frappe.db.sql(f'INSERT INTO "tab{self.test_table_name}" VALUES (1, %s)', ("before the lock",))
 		with savepoint(catch=UndefinedTable):
@@ -2293,7 +2537,7 @@ class TestDDLCommandsPost(IntegrationTestCase):
 			frappe.db.add_index(self.test_table_name, ["id"], include=['content") ; DROP TABLE x --'])
 
 	def test_json_columns_return_strings(self) -> None:
-		# Regression: psycopg2 auto-parses json/jsonb into python objects, but frappe models JSON
+		# Regression: psycopg auto-parses json/jsonb into python objects, but frappe models JSON
 		# fields as strings (like MariaDB's longtext) and json.loads them on demand. A parsed value
 		# diverges from MariaDB and breaks re-saving a doc whose JSON field came back as a list.
 		row = frappe.db.sql("""SELECT '[1, 2]'::jsonb AS a, '{"k": 1}'::json AS b""", as_dict=True)[0]
@@ -2437,6 +2681,54 @@ class TestTransactionManagement(IntegrationTestCase):
 		frappe.db.transaction_advisory_lock("frappe-test-xact-lock")  # re-entrant
 		frappe.db.rollback()
 		self.assertEqual(advisory_count(), before)
+
+
+class TestReadOnlyTransaction(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.rollback()
+
+	def test_reads_work_and_every_write_is_refused(self):
+		with frappe.db.read_only():
+			self.assertTrue(frappe.db.exists("User", "Administrator"))
+			self.assertRaises(frappe.InReadOnlyMode, frappe.get_doc(doctype="ToDo", description="x").insert)
+			# a commit inside begins another read-only transaction, and runs no after-commit callback
+			ran = []
+			frappe.db.after_commit.add(lambda: ran.append(1))
+			frappe.db.commit()
+			self.assertRaises(frappe.InReadOnlyMode, frappe.db.set_value, "User", "Guest", "bio", "x")
+			frappe.db.rollback()
+			self.assertRaises(frappe.InReadOnlyMode, frappe.db.set_value, "User", "Guest", "bio", "x")
+			self.assertEqual(ran, [])
+		self.assertFalse(frappe.db.in_read_only_transaction)
+		todo = frappe.get_doc(doctype="ToDo", description="after").insert()
+		self.assertTrue(frappe.db.exists("ToDo", todo.name))
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_ddl_cannot_leave_it(self):
+		with frappe.db.read_only():
+			self.assertRaises(frappe.InReadOnlyMode, frappe.db.sql, "create table `_read_only_t` (a int)")
+			frappe.db.sql("commit")
+			self.assertRaises(frappe.InReadOnlyMode, frappe.db.set_value, "User", "Guest", "bio", "x")
+
+	def test_nested_use_keeps_the_outer_one(self):
+		with frappe.db.read_only():
+			with frappe.db.read_only():
+				pass
+			self.assertTrue(frappe.db.in_read_only_transaction)
+			self.assertRaises(frappe.InReadOnlyMode, frappe.db.set_value, "User", "Guest", "bio", "x")
+
+	def test_an_open_transaction_with_writes_must_end_first(self):
+		frappe.db.set_value("User", "Guest", "bio", "before")
+		with self.assertRaises(frappe.ValidationError):
+			with frappe.db.read_only():
+				pass
+		self.assertFalse(frappe.db.in_read_only_transaction)
+		self.assertEqual(frappe.db.get_value("User", "Guest", "bio"), "before")
+
+	def test_an_error_log_inside_is_deferred(self):
+		with frappe.db.read_only():
+			frappe.log_error("read-only scope")
+			self.assertEqual(frappe.db.transaction_writes, 0)
 
 
 # Treat same DB as replica for tests, a separate connection will be opened
@@ -2815,6 +3107,7 @@ class TestPostgresSchemaQueryIndependence(ExtIntegrationTestCase):
 		)  # there should be a single row in the public table
 
 		# when schema is changed to alt_schema, the alt_schema tables should be addressed by search path
+		self.addCleanup(frappe.db.connect)
 		frappe.conf["db_schema"] = "alt_schema"
 		frappe.db.connect()
 		rows = frappe.db.sql(f'select * from "tab{self.test_table_name}"')
@@ -2913,11 +3206,11 @@ class TestMariaDBExceptionUtil(IntegrationTestCase):
 	@run_only_if(db_type_is.MARIADB)
 	def test_exception_utils_handle_empty_args(self):
 		"""Exception utility methods should not raise IndexError when e.args is empty."""
-		import pymysql
+		import MySQLdb
 
 		from frappe.database.mariadb.database import MariaDBExceptionUtil
 
-		e = pymysql.Error()  # no args
+		e = MySQLdb.Error()  # no args
 
 		# None of these should raise; all should return False
 		self.assertFalse(MariaDBExceptionUtil.is_deadlocked(e))
@@ -2934,26 +3227,67 @@ class TestMariaDBExceptionUtil(IntegrationTestCase):
 		self.assertFalse(MariaDBExceptionUtil.is_data_too_long(e))
 		self.assertFalse(MariaDBExceptionUtil.is_db_table_size_limit(e))
 
+	@run_only_if(db_type_is.MARIADB)
+	def test_exception_utils_recognize_frappe_wrappers(self):
+		"""The wrappers Database.sql() raises must satisfy the driver error predicates too."""
+		import MySQLdb
+
+		from frappe.database.mariadb.database import MariaDBExceptionUtil
+
+		self.assertTrue(
+			MariaDBExceptionUtil.is_deadlocked(
+				frappe.QueryDeadlockError(MySQLdb.OperationalError(1213, "Deadlock or lock wait timeout"))
+			)
+		)
+		self.assertTrue(
+			MariaDBExceptionUtil.is_timedout(
+				frappe.QueryTimeoutError(MySQLdb.OperationalError(1205, "Lock wait timeout exceeded"))
+			)
+		)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_lock_wait_timeout_raised_by_sql_is_timedout(self):
+		conf = frappe.conf
+		other = get_db(
+			socket=conf.db_socket,
+			host=conf.db_host,
+			port=conf.db_port,
+			user=conf.db_user,
+			password=conf.db_password,
+			cur_db_name=conf.db_name,
+		)
+		other.connect()
+		self.addCleanup(other.close)
+		self.addCleanup(other.rollback)
+		other.sql("select name from `tabDocType` where name = 'ToDo' for update")
+
+		previous_timeout = frappe.db.sql("select @@session.innodb_lock_wait_timeout")[0][0]
+		self.addCleanup(frappe.db.sql, f"set session innodb_lock_wait_timeout = {int(previous_timeout)}")
+		frappe.db.sql("set session innodb_lock_wait_timeout = 1")
+
+		with self.assertRaises(frappe.QueryTimeoutError) as raised:
+			frappe.db.sql("update `tabDocType` set modified = modified where name = 'ToDo'")
+		frappe.db.rollback()
+
+		self.assertTrue(frappe.db.is_timedout(raised.exception))
+		self.assertFalse(frappe.db.is_deadlocked(raised.exception))
+
 	@run_only_if(db_type_is.POSTGRES)
 	def test_serialization_failure_is_treated_as_deadlock(self):
 		"""Postgres serialization failures (REPEATABLE READ write conflicts) must be retriable like
 		deadlocks; otherwise they surface as unhandled query errors (e.g. on the per-request session
 		update under concurrency)."""
-		from psycopg2.errorcodes import DEADLOCK_DETECTED, SERIALIZATION_FAILURE
+		from psycopg.errors import DeadlockDetected, SerializationFailure, UniqueViolation
 
 		from frappe.database.postgres.database import PostgresExceptionUtil
 
-		class _E(Exception):
-			pass
+		for error in (SerializationFailure, DeadlockDetected):
+			self.assertTrue(PostgresExceptionUtil.is_deadlocked(error()))
 
-		for code in (SERIALIZATION_FAILURE, DEADLOCK_DETECTED):
-			e = _E()
-			e.pgcode = code
-			self.assertTrue(PostgresExceptionUtil.is_deadlocked(e))
+		self.assertFalse(PostgresExceptionUtil.is_deadlocked(UniqueViolation()))
 
-		unrelated = _E()
-		unrelated.pgcode = "12345"
-		self.assertFalse(PostgresExceptionUtil.is_deadlocked(unrelated))
+		self.assertTrue(PostgresExceptionUtil.is_deadlocked(frappe.QueryDeadlockError(UniqueViolation())))
+		self.assertTrue(PostgresExceptionUtil.is_timedout(frappe.QueryTimeoutError(UniqueViolation())))
 
 
 class TestSQLiteExceptionUtil(UnitTestCase):
@@ -2997,6 +3331,16 @@ class TestSQLiteExceptionUtil(UnitTestCase):
 
 		self.assertTrue(SQLiteExceptionUtil.is_deadlocked(error))
 		self.assertFalse(SQLiteExceptionUtil.is_timedout(error))
+
+	def test_frappe_wrappers_are_recognized_as_deadlock_and_timeout(self):
+		from frappe.database.sqlite.database import SQLiteExceptionUtil
+
+		error = sqlite3.OperationalError("database is locked")
+
+		self.assertTrue(SQLiteExceptionUtil.is_deadlocked(frappe.QueryDeadlockError(error)))
+		self.assertTrue(SQLiteExceptionUtil.is_timedout(frappe.QueryTimeoutError(error)))
+		self.assertFalse(SQLiteExceptionUtil.is_deadlocked(error))
+		self.assertTrue(SQLiteExceptionUtil.is_timedout(error))
 
 	def test_plain_busy_is_a_timeout(self):
 		from frappe.database.sqlite.database import SQLiteExceptionUtil
@@ -3105,6 +3449,25 @@ class TestBulkInsertCopy(IntegrationTestCase):
 		got = dict(frappe.db.sql('SELECT "name", "flag" FROM "tabBulkFlagTest"'))
 		self.assertEqual(got["a"], 1)
 		self.assertEqual(got["b"], 0)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_bulk_insert_copy_sees_column_type_change(self):
+		frappe.db.sql_ddl("DROP TABLE IF EXISTS `tabBulkTypeTest`")
+		frappe.db.sql('CREATE TABLE "tabBulkTypeTest" ("name" varchar(140), "id" int, "qty" text)')
+		self.addCleanup(frappe.db.sql_ddl, "DROP TABLE IF EXISTS `tabBulkTypeTest`")
+		frappe.db.commit()  # nosemgrep
+
+		key = f"table_columns::{frappe.db.db_schema}::tabBulkTypeTest::integer"
+		frappe.db.bulk_insert("BulkTypeTest", ["name", "id", "qty"], [("a", 1, "5")])
+		frappe.db.commit()  # nosemgrep
+		self.assertEqual(frappe.client_cache.get_value(key), ["id"])
+
+		frappe.db.sql('ALTER TABLE "tabBulkTypeTest" ALTER COLUMN "qty" TYPE int USING "qty"::int')
+		frappe.db.bulk_insert("BulkTypeTest", ["name", "id", "qty"], [("b", 2, 1.0)])
+		frappe.db.commit()  # nosemgrep
+
+		self.assertIsNone(frappe.client_cache.get_value(key))
+		self.assertEqual(frappe.db.sql('SELECT "qty" FROM "tabBulkTypeTest" WHERE "name" = %s', "b"), ((1,),))
 
 	@run_only_if(db_type_is.POSTGRES)
 	def test_bulk_insert_copy_matches_insert(self):

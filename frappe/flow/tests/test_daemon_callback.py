@@ -15,12 +15,12 @@ from frappe.flow.daemon.callback import (
 	run_background_tool,
 )
 from frappe.flow.daemon.client import DaemonClient, DaemonError
-from frappe.flow.lib.tool import ToolContext, tool
+from frappe.flow.lib.tool import Pending, ToolContext, tool
 from frappe.flow.memory import store as memory_store
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, turn
-from frappe.flow.tools.builtins import sync_builtin_tools
+from frappe.flow.tools.builtins import SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import get_user_by_email, set_request
 
 SECRET = "callback-secret"
 OWNER = "callback-owner@example.com"
@@ -54,6 +54,13 @@ def maybe_later(slow: bool = False, *, ctx: ToolContext) -> str:
 
 
 @tool
+def later(*, ctx: ToolContext) -> Pending:
+	"""Answers under the call's token later."""
+	frappe.flags.later_token = ctx.result_token
+	return Pending(timeout=7)
+
+
+@tool
 def callback_context(*, ctx: ToolContext) -> dict:
 	"""Return the trusted identity Flow supplied for this callback."""
 	return {"session": ctx.session_id, "agent": ctx.agent, "user": ctx.user}
@@ -68,11 +75,16 @@ class TestToolCallback(IntegrationTestCase):
 	def setUp(self):
 		sync_builtin_tools()
 		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": SECRET}))
-		if not frappe.db.exists("User", OWNER):
-			frappe.get_doc(
-				{"doctype": "User", "email": OWNER, "first_name": "Callback", "send_welcome_email": 0}
-			).insert(ignore_permissions=True)
-		for slug in ("whoami", "maybe_later", "write_then_fail", "callback_context"):
+		if not (owner := get_user_by_email(OWNER)):
+			owner = (
+				frappe.get_doc(
+					{"doctype": "User", "email": OWNER, "first_name": "Callback", "send_welcome_email": 0}
+				)
+				.insert(ignore_permissions=True)
+				.name
+			)
+		self.owner = owner
+		for slug in ("whoami", "maybe_later", "write_then_fail", "callback_context", "later"):
 			self.flow_tool(slug, type="Imported", import_path=f"{MODULE}.{slug}")
 		self.flow_tool("boom", type="Script", code=BOOM)
 		self.flow_tool("whoami_later", type="Script", code=WHOAMI, background=1)
@@ -85,16 +97,21 @@ class TestToolCallback(IntegrationTestCase):
 			}
 		).insert()
 		attached = (
-			"read_records",
-			"delete",
-			"execute",
-			"update_memory",
-			"search_attachments",
+			"frappe/read_records",
+			"frappe/delete",
+			"frappe/run_action",
+			"frappe/call_api",
+			"frappe/execute",
+			"frappe/update_memory",
+			"frappe/search_attachments",
+			"frappe/read_attachment",
+			"frappe/read_screen",
 			"whoami",
 			"whoami_later",
 			"maybe_later",
 			"write_then_fail",
 			"callback_context",
+			"later",
 			"boom",
 		)
 		self.agent = frappe.get_doc(
@@ -108,7 +125,7 @@ class TestToolCallback(IntegrationTestCase):
 			}
 		).insert()
 		self.session = frappe.get_doc({"doctype": "Flow Session", "agent": self.agent.name}).insert()
-		self.session.db_set("owner", OWNER)
+		self.session.db_set("owner", self.owner)
 
 	def tearDown(self):
 		frappe.db.rollback()
@@ -180,13 +197,13 @@ class TestToolCallback(IntegrationTestCase):
 				self.call("whoami")
 
 	def test_tools_run_as_the_sessions_owner_with_their_permissions(self):
-		self.assertEqual(self.call("whoami"), {"content": OWNER, "is_error": False})
+		self.assertEqual(self.call("whoami"), {"content": self.owner, "is_error": False})
 		self.assertEqual(frappe.session.user, "Administrator")
 		result = self.call("callback_context")
 		self.assertFalse(result["is_error"])
 		self.assertEqual(
 			json.loads(result["content"]),
-			{"session": self.session.name, "agent": self.agent.name, "user": OWNER},
+			{"session": self.session.name, "agent": self.agent.name, "user": self.owner},
 		)
 		# last: a failing tool rolls the whole transaction back
 		result = self.call("read_records", {"doctype": "Error Log"})
@@ -206,7 +223,8 @@ class TestToolCallback(IntegrationTestCase):
 			frappe.set_user("Administrator")
 		run = frappe.get_doc("Flow Run", {"session": self.session.name})
 		self.assertEqual(
-			(run.owner, run.status, run.daemon_run_id, run.output), (OWNER, "Completed", "daemon-run", "done")
+			(run.owner, run.status, run.daemon_run_id, run.output),
+			(self.owner, "Completed", "daemon-run", "done"),
 		)
 		self.session.reload()
 		self.assertEqual(self.session.last_synced_seq, 8)
@@ -232,7 +250,7 @@ class TestToolCallback(IntegrationTestCase):
 			self.assertEqual(calls, [])
 			self.call_terminal(8)
 			self.call_terminal(8)
-		self.assertEqual(calls, [(run.name, OWNER)])
+		self.assertEqual(calls, [(run.name, self.owner)])
 
 	def test_builtin_tools_are_bound_to_the_calling_session_and_its_owner(self):
 		self.addCleanup(memory_store.drop_table)
@@ -244,9 +262,12 @@ class TestToolCallback(IntegrationTestCase):
 		memory = frappe.get_doc("Flow Agent Memory", json.loads(result["content"])["memory_id"])
 		self.assertEqual(
 			(memory.agent, memory.scope, memory.user, memory.source_run),
-			(self.agent.name, "User", OWNER, run.name),
+			(self.agent.name, "User", self.owner, run.name),
 		)
 
+		frappe.db.set_single_value("Flow Knowledge Settings", "embedding_model", self.agent.model)
+		frappe.clear_document_cache("Flow Knowledge Settings", "Flow Knowledge Settings")
+		self.addCleanup(frappe.clear_document_cache, "Flow Knowledge Settings", "Flow Knowledge Settings")
 		hit = {"attachment": "F1", "content": "refunds within thirty days", "score": 0.9}
 		with patch("frappe.flow.knowledge.retriever.retrieve_attachments", return_value=[hit]) as retrieve:
 			result = self.call("search_attachments", {"query": "refund"})
@@ -256,13 +277,26 @@ class TestToolCallback(IntegrationTestCase):
 			[{"file": None, "content": "refunds within thirty days", "score": 0.9}],
 		)
 
+		frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": "policy.txt",
+				"content": "refunds within thirty days",
+				"is_private": 1,
+				"attached_to_doctype": "Flow Session",
+				"attached_to_name": self.session.name,
+			}
+		).insert(ignore_permissions=True).db_set("owner", self.owner)
+		result = self.call("read_attachment", {})
+		self.assertEqual([row["file_name"] for row in json.loads(result["content"])], ["policy.txt"])
+
 	def test_calls_are_refused_outside_the_sessions_enabled_owner_agents_and_tools(self):
 		child = self.flow_agent("Callback Child", tools=[{"tool": "whoami"}])
 		stranger = self.flow_agent("Callback Stranger", tools=[{"tool": "whoami"}])
 		self.agent.append("sub_agents", {"agent": child})
 		self.agent.save()
 		# a sub-agent calls back with its own tools
-		self.assertEqual(self.call("whoami", agent=child), {"content": OWNER, "is_error": False})
+		self.assertEqual(self.call("whoami", agent=child), {"content": self.owner, "is_error": False})
 
 		# each disabled record stays disabled for the rows after it
 		for disable, name, target, error in (
@@ -272,7 +306,7 @@ class TestToolCallback(IntegrationTestCase):
 			(None, "whoami", {"agent": stranger}, f"{stranger} is not a sub-agent of {self.agent.name}."),
 			(("Flow Tool", "boom"), "boom", {}, "Unknown tool boom."),
 			(("Flow Agent", self.agent.name), "whoami", {}, "The session's agent is disabled."),
-			(("User", OWNER), "whoami", {}, "The session's owner is disabled."),
+			(("User", self.owner), "whoami", {}, "The session's owner is disabled."),
 		):
 			with self.subTest(error):
 				if disable:
@@ -323,12 +357,12 @@ class TestToolCallback(IntegrationTestCase):
 			daemon.calls,
 			[
 				("tool_waiting", self.session.name, "t1"),
-				("tool_result", self.session.name, "t1", {"content": OWNER, "is_error": False}),
+				("tool_result", self.session.name, "t1", {"content": self.owner, "is_error": False}),
 			],
 		)
 
 	def test_a_tool_can_choose_the_background_per_call(self):
-		inline = {"content": OWNER, "is_error": False}
+		inline = {"content": self.owner, "is_error": False}
 		with patch("frappe.enqueue") as enqueue:
 			self.assertEqual(self.call("maybe_later", {"slow": False}, result_token="t1"), inline)
 			enqueue.assert_not_called()
@@ -336,6 +370,23 @@ class TestToolCallback(IntegrationTestCase):
 			enqueue.assert_called_once()
 			# the job itself passes no token, so it runs the tool
 			self.assertEqual(self.call("maybe_later", {"slow": True}), inline)
+
+	def test_a_tool_may_answer_later_under_the_calls_token(self):
+		with patch("frappe.enqueue") as enqueue:
+			self.assertEqual(self.call("later", result_token="t1"), {"pending": True, "timeout": 7})
+		enqueue.assert_not_called()
+		self.assertEqual(frappe.flags.later_token, "t1")
+
+	def test_read_screen_asks_the_owners_panel_and_waits_for_its_answer(self):
+		with patch("frappe.publish_realtime") as publish:
+			reply = self.call("read_screen", result_token="t2")
+		self.assertEqual(reply, {"pending": True, "timeout": SCREEN_TIMEOUT})
+		publish.assert_called_once_with(
+			SCREEN_EVENT, {"session": self.session.name, "token": "t2"}, user=self.owner
+		)
+		with patch("frappe.publish_realtime") as publish:
+			self.assertTrue(self.call("read_screen")["is_error"])
+		publish.assert_not_called()
 
 	def test_a_job_skips_the_tool_once_its_run_stopped_waiting_or_it_waited_too_long(self):
 		stopped, late = FakeDaemon(), FakeDaemon()
@@ -369,11 +420,92 @@ class TestToolCallback(IntegrationTestCase):
 				run_background_tool(*args, start_by=time.time() + 60)
 		self.assertEqual([call.args[0] for call in sleep.call_args_list], [0, 1, 0, 1, 5])
 
+	def test_confirm_mode_answers_that_a_read_needs_no_card_and_runs_nothing(self):
+		creates = 'create("ToDo", [{"description": "ran at confirm"}])'
+		reads = {
+			"run_action": {
+				"doctype": "",
+				"names": [],
+				"action": "frappe.flow.tests.test_ai_builtins.read_only_whoami",
+			},
+			"execute": {"code": creates, "description": "Look", "read_only": True},
+		}
+		for name, args in reads.items():
+			with self.subTest(name):
+				self.assertEqual(self.call(name, args, mode="confirm"), {"requires_confirmation": False})
+		asks = {
+			"run_action": {"doctype": "", "names": [], "action": "frappe.client.set_value"},
+			"execute": {"code": creates, "description": "Look"},
+		}
+		for name, args in asks.items():
+			with self.subTest(name):
+				self.assertIn("prompt", self.call(name, args, mode="confirm"))
+		self.assertFalse(frappe.db.exists("ToDo", {"description": "ran at confirm"}))
+
+	def test_a_function_card_names_its_record_by_title_the_user_may_read(self):
+		def todo(description, assigned_by):
+			return frappe.get_doc(
+				{"doctype": "ToDo", "description": description, "assigned_by": assigned_by}
+			).insert(ignore_permissions=True)
+
+		mine = todo("<p>Call the courier about the delayed Pune shipment</p>", self.owner)
+		hidden = todo("Someone else's task", "Administrator")
+		for record, shown in (
+			(mine, "Call the courier about the delayed Pune shipment"),
+			(hidden, hidden.name),
+		):
+			with self.subTest(shown):
+				args = {"doctype": "ToDo", "name": record.name, "assign_to": ["Administrator"]}
+				prompt = self.call(
+					"run_action",
+					{"doctype": "", "names": [], "action": "frappe.desk.form.assign_to.add", "args": args},
+					mode="confirm",
+				)["prompt"]
+				self.assertEqual(prompt, f"Assign To: Add\nToDo: {shown}\nAssign To: Administrator")
+
+	def test_a_set_value_card_names_the_field_by_label_with_its_formatted_value(self):
+		todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "Renew the Delhivery contract", "assigned_by": self.owner}
+		).insert(ignore_permissions=True)
+		cases = (
+			({"fieldname": "priority", "value": "High"}, "Priority: High"),
+			(
+				{"fieldname": {"date": "2026-11-05", "priority": "Low"}},
+				f"Due Date: {frappe.utils.formatdate('2026-11-05')}\nPriority: Low",
+			),
+		)
+		for values, shown in cases:
+			with self.subTest(shown):
+				args = {"doctype": "ToDo", "name": todo.name, **values}
+				prompt = self.call(
+					"run_action",
+					{"doctype": "", "names": [], "action": "frappe.client.set_value", "args": args},
+					mode="confirm",
+				)["prompt"]
+				self.assertEqual(prompt, f"Client: Set Value\nToDo: Renew the Delhivery contract\n{shown}")
+
 	def test_confirm_mode_prompts_a_title_line_then_the_tools_own_summary(self):
 		prompt = self.call("delete", {"doctype": "ToDo", "names": ["a", "b"]}, mode="confirm")["prompt"]
 		self.assertEqual(prompt, "Delete 2 ToDo records\nDelete 2 ToDo: a, b")
 		prompt = self.call("execute", {"code": "result = 1", "description": "Count things"}, mode="confirm")
-		self.assertEqual(prompt["prompt"], "Count things\nCount things:\n\nresult = 1")
+		self.assertEqual(prompt["prompt"], "Count things\nCount things")
+		prompt = self.call(
+			"run_action",
+			{
+				"doctype": "",
+				"names": [],
+				"action": "frappe.desk.form.assign_to.add",
+				"args": {"assign_to": ["a"]},
+			},
+			mode="confirm",
+		)["prompt"]
+		self.assertEqual(prompt, "Assign To: Add\nAssign To: a")
+		prompt = self.call(
+			"call_api",
+			{"method": "frappe.desk.form.assign_to.add", "args": {"assign_to": ["a"]}},
+			mode="confirm",
+		)["prompt"]
+		self.assertEqual(prompt, "Assign To: Add\nAssign To: a")
 		prompt = self.call("boom", {"reason": "x"}, mode="confirm")["prompt"]
 		self.assertEqual(prompt, 'Boom\n{\n  "reason": "x"\n}')
 
@@ -389,6 +521,7 @@ class TestToolCallback(IntegrationTestCase):
 				'Run "Submit" on 2 Sales Order',
 			),
 			("run_action", {"action": "send_sms"}, 'Run "Send sms" on records'),
+			("run_action", {"action": "erpnext.selling.get_sales"}, "Selling: Get Sales"),
 			("execute", {"description": "  Count things ", "code": ""}, "Count things"),
 			("execute", {"code": "x"}, "Run Python code"),
 			("create", {"records": []}, "Create"),

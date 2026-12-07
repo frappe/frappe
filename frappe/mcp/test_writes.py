@@ -7,6 +7,7 @@ import frappe
 from frappe.api import v2
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.mcp.test_utils import McpTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestWriteDocument(McpTestCase):
@@ -62,6 +63,23 @@ class TestWriteDocument(McpTestCase):
 		self.assertEqual(result["name"], self.own)
 		self.assertEqual(frappe.db.get_value("ToDo", self.own, "description"), "Updated through MCP")
 
+	def test_create_and_update_fields(self):
+		result = self.result(
+			tool="create_document",
+			doctype="ToDo",
+			data={"description": "Picked fields"},
+			fields=["name", "owner"],
+		)
+		self.assertEqual(result, {"name": result["name"], "owner": self.user})
+		result = self.result(
+			tool="update_document",
+			doctype="ToDo",
+			name=self.own,
+			data={"status": "Closed"},
+			fields=["status"],
+		)
+		self.assertEqual(result, {"status": "Closed"})
+
 	def test_delete(self):
 		result = self.result(tool="delete_document", doctype="ToDo", name=self.own)
 		self.assertEqual(result, {"result": None})
@@ -90,7 +108,7 @@ class TestWriteDocument(McpTestCase):
 			data={"email": "mcp.forbidden@example.com", "first_name": "Forbidden"},
 		)
 		self.assertTrue(response.json["result"]["isError"])
-		self.assertFalse(frappe.db.exists("User", "mcp.forbidden@example.com"))
+		self.assertIsNone(get_user_by_email("mcp.forbidden@example.com"))
 
 	def test_client_flags_cannot_bypass_permissions(self):
 		response = self.write(
@@ -110,7 +128,7 @@ class TestWriteDocument(McpTestCase):
 			},
 		)
 		self.assertTrue(response.json["result"]["isError"])
-		self.assertFalse(frappe.db.exists("User", "mcp.forbidden@example.com"))
+		self.assertIsNone(get_user_by_email("mcp.forbidden@example.com"))
 
 	def test_required_document_fields(self):
 		response = self.write(tool="create_document", doctype="ToDo", data={})
@@ -135,6 +153,14 @@ class TestWriteDocument(McpTestCase):
 			{"tool": "create_document", "doctype": "ToDo", "name": self.own, "data": {}},
 			{"tool": "delete_document", "doctype": "ToDo", "name": self.own, "data": {}},
 			{"tool": "delete_document", "doctype": "ToDo", "name": self.own, "ignore_permissions": True},
+			{"tool": "create_document", "doctype": "ToDo", "data": {}, "fields": "name"},
+			{
+				"tool": "update_document",
+				"doctype": "ToDo",
+				"name": self.own,
+				"data": {},
+				"fields": [{"x": "y"}],
+			},
 		)
 		with (
 			patch("frappe.api.v2.create_doc") as create,

@@ -3,6 +3,7 @@
 
 import time
 import uuid
+from unittest.mock import patch
 from uuid import UUID
 
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_full_jitter
@@ -20,9 +21,7 @@ from frappe.model.naming import (
 	parse_naming_series,
 	revert_series_if_last,
 )
-from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
-from frappe.tests.test_query_builder import run_only_if
 from frappe.utils import now_datetime, nowdate, nowtime
 
 
@@ -49,14 +48,12 @@ class TestNaming(IntegrationTestCase):
 		self.assertEqual(append_number_if_name_exists(DOCTYPE, note.name), f"{note.name}-1")
 		self.assertEqual(append_number_if_name_exists(DOCTYPE, TITLE, "title", "_"), f"{TITLE}_1")
 
-	@run_only_if(db_type_is.SQLITE)
-	def test_getseries_uses_an_atomic_sqlite_increment(self):
+	def test_getseries_creates_then_increments_a_series(self):
 		key = f"atomic-series-{frappe.generate_hash()}"
-		self.addCleanup(frappe.db.delete, "Series", {"name": key})
 
 		self.assertEqual(getseries(key, 5), "00001")
 		self.assertEqual(getseries(key, 5), "00002")
-		self.assertEqual(frappe.db.get_value("Series", key, "current"), 2)
+		self.assertEqual(frappe.db.get_value("Series", key, "current", order_by="name"), 2)
 
 	def test_field_autoname_name_sync(self):
 		country = frappe.get_last_doc("Country")
@@ -439,6 +436,15 @@ class TestNaming(IntegrationTestCase):
 			name.startswith("KOOH-on_update"), f"incorrect name generated {name}, missing field value"
 		)
 
+	def test_naming_series_counter_using_fields(self):
+		webhook = frappe.new_doc("Webhook")
+		webhook.webhook_docevent = "on_update"
+		series = NamingSeries("KOOH-.{webhook_docevent}.-.####")
+
+		self.assertEqual(series.get_prefix(webhook), "KOOH-on_update-")
+		series.update_counter(7, webhook)
+		self.assertEqual(series.get_current_value(webhook), 7)
+
 	def test_naming_with_empty_part(self):
 		# check naming with empty part (duplicate dots)
 
@@ -474,11 +480,24 @@ class TestNaming(IntegrationTestCase):
 
 	def test_hash_collision(self):
 		doctype = new_doctype(autoname="hash").insert().name
-		name = frappe.generate_hash()
-		for _ in range(10):
-			frappe.flags.in_import = True
-			frappe.new_doc(doctype).update({"name": name}).insert()
-		frappe.flags.pop("in_import", None)
+		taken = frappe.new_doc(doctype).insert().name
+
+		for _ in range(2):
+			with patch("frappe.model.naming.make_autoname", side_effect=[taken] * 3 + ["_test_free"]):
+				doc = frappe.new_doc(doctype).insert()
+			self.assertEqual(doc.name, "_test_free")
+			doc.delete()
+
+	def test_explicit_name_on_hash_doctype_is_not_renamed(self):
+		doctype = new_doctype(autoname="hash").insert().name
+		taken = frappe.new_doc(doctype).insert().name
+
+		frappe.new_doc(doctype).insert(set_name=taken, ignore_if_duplicate=True)
+		self.assertEqual(frappe.db.count(doctype), 1)
+
+		frappe.db.savepoint("explicit_hash_name")
+		self.assertRaises(frappe.DuplicateEntryError, frappe.new_doc(doctype).insert, set_name=taken)
+		frappe.db.rollback(save_point="explicit_hash_name")
 
 	def test_custom_parser(self):
 		# check naming with custom parser

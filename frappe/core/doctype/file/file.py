@@ -9,8 +9,10 @@ import copyreg
 import io
 import mimetypes
 import os
+import posixpath
 import re
 import zipfile
+from collections.abc import Iterator
 from typing import TYPE_CHECKING
 from urllib.parse import quote, unquote
 
@@ -20,11 +22,16 @@ import frappe
 from frappe import _
 from frappe.database.schema import SPECIAL_CHAR_PATTERN
 from frappe.exceptions import DoesNotExistError
-from frappe.model.db_query import requires_owner_constraint
 from frappe.model.document import Document
-from frappe.permissions import SYSTEM_USER_ROLE, get_doctypes_with_read, get_role_permissions
+from frappe.permissions import (
+	SYSTEM_USER_ROLE,
+	get_doctypes_with_read,
+	get_role_permissions,
+	requires_owner_constraint,
+)
 from frappe.utils import (
 	cint,
+	cstr,
 	get_link_to_form,
 	get_table_name,
 	get_url,
@@ -148,6 +155,7 @@ class File(Document):
 			self.attached_to_field = None
 		# Ensure correct formatting and type
 		self.file_url = unquote(self.file_url) if self.file_url else ""
+		self.normalize_file_url()
 
 		self.set_folder_name()
 		self.set_is_private()
@@ -203,6 +211,10 @@ class File(Document):
 		attachment.flags.copy_from_existing_file = True
 		return attachment.insert(ignore_permissions=ignore_permissions)
 
+	def before_validate(self):
+		# here, not in validate(): a File subclass may skip super().validate()
+		self.validate_attachment_change()
+
 	def validate(self):
 		if self.is_folder:
 			if self.file_url:
@@ -217,6 +229,8 @@ class File(Document):
 
 		# must run before handle_is_private_changed, which legitimately rewrites file_url
 		if not self.is_new() and self.has_value_changed("file_url"):
+			self.file_url = unquote(self.file_url) if self.file_url else ""
+			self.normalize_file_url()
 			self.validate_private_file_access()
 
 		# when dict is passed to get_doc for creation of new_doc, is_new returns None
@@ -228,6 +242,27 @@ class File(Document):
 		self.validate_file_url()
 		self.validate_file_on_disk()
 		self.file_size = frappe.form_dict.file_size or self.file_size
+
+	def validate_attachment_change(self):
+		"""Apply the stored row's permission and protection before its document or content changes."""
+		doc_before_save = self.get_doc_before_save()
+		if not doc_before_save or self.flags.ignore_permissions or frappe.flags.in_install:
+			return
+
+		is_moved = any(
+			cstr(self.get(fieldname)) != cstr(doc_before_save.get(fieldname))
+			for fieldname in ("attached_to_doctype", "attached_to_name")
+		)
+		if is_moved:
+			doc_before_save.check_permission("write")
+
+		is_stored_blob = (
+			self.get("blob") and self.has_value_changed("blob") and self.blob == self.flags.stored_blob
+		)
+		if is_moved or (
+			not is_stored_blob and (self.has_value_changed("file_url") or self.has_value_changed("blob"))
+		):
+			doc_before_save.validate_protected_file()
 
 	def validate_attachment_references(self):
 		if not self.attached_to_doctype:
@@ -258,16 +293,68 @@ class File(Document):
 			except PermissionError:
 				frappe.throw(_("Only System Managers can make this file public."))
 
+		if (
+			not self.is_private
+			and not self.is_remote_file
+			and self.attached_to_doctype
+			and (self.has_value_changed("is_private") or self.has_value_changed("attached_to_doctype"))
+			and frappe.get_meta(self.attached_to_doctype).force_private_attachments
+		):
+			frappe.throw(
+				_("Files attached to {0} must be private.").format(_(self.attached_to_doctype)),
+				title=_("Public File Not Allowed"),
+			)
+
+	def normalize_file_url(self):
+		"""Collapse `.` and `//` segments in a local file URL; reject `..`.
+
+		The private-file access check matches `file_url` literally, but the path is
+		resolved on disk after normalization. Without this, `/private/files/./secret.pdf`
+		slips past the check as a new URL while still reading `secret.pdf` from disk.
+		Pinning every row to the canonical URL keeps the two views in step.
+		"""
+		if not self.file_url:
+			return
+
+		site_url = self.get_site_url_prefix()
+		url = self.file_url[len(site_url) :]
+		if not site_url and self.is_remote_file:
+			return
+
+		if ".." in url.split("/"):
+			frappe.throw(_("The File URL you've entered is incorrect"), title=_("Invalid File URL"))
+
+		for prefix in ("/private/files/", "/files/"):
+			if not url.startswith(prefix):
+				continue
+			name = posixpath.normpath("/" + url[len(prefix) :].lstrip("/")).lstrip("/")
+			if not name or name == ".":
+				frappe.throw(_("The File URL you've entered is incorrect"), title=_("Invalid File URL"))
+			self.file_url = site_url + prefix + name
+			return
+
+	def get_site_url_prefix(self) -> str:
+		"""This site's URL if file_url starts with it (it is stripped later), else an empty string."""
+		site_url = get_url()
+		return site_url if self.file_url.startswith(site_url + "/") else ""
+
 	def validate_private_file_access(self):
 		"""Validate that the user has permission to access an existing private file."""
 		if not self.file_url:
 			return
 
-		filters = {"file_url": self.file_url, "is_private": 1}
+		filters = {"file_url": self.file_url[len(self.get_site_url_prefix()) :], "is_private": 1}
 		if not self.is_new():
 			filters["name"] = ["!=", self.name]
 
-		private_files = frappe.get_all("File", filters=filters, fields=["name", "owner"])
+		private_files = frappe.get_all(
+			"File", filters=filters, fields=["name", "owner", "file_url", "is_private", "attached_to_doctype"]
+		)
+		# the database collation ignores case and the filesystem may not;
+		# when some rows match exactly, only those point at this file
+		private_files = [
+			file for file in private_files if file.file_url == filters["file_url"]
+		] or private_files
 		if not private_files:
 			return
 
@@ -276,7 +363,7 @@ class File(Document):
 			return
 
 		# a file can be attached to multiple documents; access to any one of them is enough
-		for private_file in private_files:
+		for private_file in _without_unreadable_attachments(private_files):
 			if user == private_file.owner:
 				return
 
@@ -347,7 +434,7 @@ class File(Document):
 		self.validate_empty_folder()
 		self.validate_protected_file()
 		self.validate_not_referenced_in_attach_field()
-		self._delete_file_on_disk()
+		frappe.db.after_commit.add(self._delete_file_on_disk)
 		if not self.is_folder:
 			fieldname = escape_html(self.attached_to_field or "")
 			file_name = escape_html(self.file_name)
@@ -374,13 +461,17 @@ class File(Document):
 		parent_meta = frappe.get_meta(self.attached_to_doctype)
 
 		if parent_meta.issingle:
-			frappe.db.set_single_value(
-				self.attached_to_doctype,
-				self.attached_to_field,
-				self.file_url,
-			)
-			return
-		if parent_meta.has_field(self.attached_to_field) and frappe.db.exists(
+			if (
+				parent_meta.has_field(self.attached_to_field)
+				and frappe.db.get_single_value(self.attached_to_doctype, self.attached_to_field)
+				== old_file_url
+			):
+				frappe.db.set_single_value(
+					self.attached_to_doctype,
+					self.attached_to_field,
+					self.file_url,
+				)
+		elif parent_meta.has_field(self.attached_to_field) and frappe.db.exists(
 			self.attached_to_doctype,
 			{"name": self.attached_to_name, self.attached_to_field: old_file_url},
 		):
@@ -505,7 +596,8 @@ class File(Document):
 				exc=frappe.MandatoryError,
 			)
 		elif not self.file_name and self.file_url:
-			self.file_name = self.file_url.split("/")[-1].split("?")[0]
+			stem, ext = os.path.splitext(self.file_url.split("/")[-1].split("?")[0])
+			self.file_name = stem[: max(0, frappe.db.VARCHAR_LEN - len(ext))] + ext[: frappe.db.VARCHAR_LEN]
 		else:
 			self.file_name = re.sub(r"/", "", self.file_name)
 
@@ -586,6 +678,13 @@ class File(Document):
 			ref_doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 		except DoesNotExistError:
 			return
+		except ImportError:
+			if (
+				frappe.db.exists("DocType", self.attached_to_doctype)
+				and frappe.get_meta(self.attached_to_doctype).protect_attached_files
+			):
+				raise
+			return
 
 		if ref_doc.docstatus == 0:
 			# If the document is not submitted yet, users can correct wrong attachments
@@ -594,12 +693,12 @@ class File(Document):
 		if not ref_doc.meta.protect_attached_files:
 			return
 
-		if ref_doc.docstatus == 2 and ref_doc.has_permission("delete"):
+		if ref_doc.docstatus == 2 and frappe.has_permission(self.attached_to_doctype, "delete", doc=ref_doc):
 			# Deletion must still be possible if users have the permission to delete the linked document
 			return
 
 		frappe.throw(
-			msg=_("This file is attached to a protected document and cannot be deleted."),
+			msg=_("This file is attached to a protected document and cannot be changed or deleted."),
 			title=_("Protected File"),
 		)
 
@@ -666,7 +765,7 @@ class File(Document):
 
 	def unzip(self) -> list["File"]:
 		"""Unzip current file and replace it by its children"""
-		from frappe.core.api.file import get_max_extract_size
+		from frappe.core.api.file import get_max_extract_members, get_max_extract_size
 
 		if not self.file_url.endswith(".zip"):
 			frappe.throw(_("{0} is not a zip file").format(self.file_name))
@@ -690,6 +789,13 @@ class File(Document):
 				if not (file.is_dir() or file.filename.startswith("__MACOSX/"))
 				and not os.path.basename(file.filename).startswith(".")
 			]
+
+			if len(members) > get_max_extract_members():
+				frappe.throw(
+					_("Zip file contains more than the maximum allowed {0} files").format(
+						get_max_extract_members()
+					)
+				)
 
 			# Reject on declared (central directory) sizes before reading any member,
 			# so a small, highly compressible archive can't force large reads/writes.
@@ -868,13 +974,14 @@ class File(Document):
 
 	@frappe.whitelist()
 	def optimize_file(self):
+		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		if self.is_folder:
 			raise TypeError("Folders cannot be optimized")
 
 		self.validate_file_url_matches_record()
 		self.validate_blob_access()
 
-		content_type = mimetypes.guess_type(self.file_name)[0]
+		content_type = mimetypes.guess_type(self.file_name)[0] or ""
 		is_local_image = content_type.startswith("image/") and self.file_size > 0
 		is_svg = content_type == "image/svg+xml"
 		is_local_pdf = content_type == "application/pdf" and self.file_size > 0
@@ -915,8 +1022,8 @@ class File(Document):
 		"""Unique URL contains file ID in URL to speed up permisison checks."""
 		from urllib.parse import urlencode
 
-		if self.is_private:
-			return self.file_url + "?" + urlencode({"fid": self.name})
+		if self.is_private and self.file_url.startswith("/private/files/"):
+			return quote(self.file_url) + "?" + urlencode({"fid": self.name})
 		else:
 			return self.file_url
 
@@ -1036,11 +1143,47 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 			return False
 
 		if ptype in ["write", "create", "delete"]:
-			return ref_doc.has_permission("write", debug=debug, user=user)
+			return frappe.has_permission(attached_to_doctype, "write", doc=ref_doc, user=user, debug=debug)
 		else:
-			return ref_doc.has_permission("read", debug=debug, user=user)
+			return frappe.has_permission(attached_to_doctype, "read", doc=ref_doc, user=user, debug=debug)
 
 	return False
+
+
+def _without_unreadable_attachments(files: list[frappe._dict]) -> Iterator[frappe._dict]:
+	"""Rows need `name`, `owner`, `is_private` and `attached_to_doctype`; owned and shared rows always pass."""
+	if any(frappe.get_hooks("ignore_file_permissions")):
+		yield from files
+		return
+
+	user = frappe.session.user
+	readable_doctypes = {}
+	shared_files = None
+	for file in files:
+		doctype = file.attached_to_doctype
+		# a child table cannot be checked without its parent document
+		if not file.is_private or file.owner == user or not doctype or frappe.is_table(doctype):
+			yield file
+			continue
+
+		if doctype not in readable_doctypes:
+			try:
+				readable_doctypes[doctype] = frappe.has_permission(doctype, "read", user=user)
+			except frappe.DoesNotExistError:
+				frappe.clear_last_message()
+				readable_doctypes[doctype] = False
+		if readable_doctypes[doctype]:
+			yield file
+			continue
+
+		if shared_files is None:
+			shared_files = set(
+				frappe.share.get_shared(
+					"File", user, filters=[["share_name", "in", [candidate.name for candidate in files]]]
+				)
+			)
+		if file.name in shared_files:
+			yield file
 
 
 def get_permission_query_conditions(user: str | None = None) -> str:

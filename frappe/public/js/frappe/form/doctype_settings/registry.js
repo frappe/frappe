@@ -22,13 +22,6 @@ frappe.doctype_settings.register = function (tab_id, builder) {
 	frappe.doctype_settings.builders[tab_id] = builder;
 };
 
-frappe.doctype_settings.get_list = function (doctype, args) {
-	args = Object.assign({ fields: ["name"], limit: 20 }, args, { doctype });
-	return frappe
-		.call({ method: "frappe.desk.reportview.get_list", args, type: "GET" })
-		.then((r) => r.message);
-};
-
 /**
  * Shared overflow "…" menu used by list rows and custom tabs, built on the
  * espresso Dropdown component (open/close, positioning, keyboard handling all

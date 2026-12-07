@@ -5,7 +5,7 @@
 
 Bench-wide state: <bench>/sites/flow-server/. Each site's secret: <site>/site_config.json.
 Each site's sessions: <site>/private/flow/.
-Extensions an admin adds by hand: <site>/private/flow/extensions/, loaded for that site at start.
+Extensions an admin adds by hand: <site>/private/flow/extensions/, loaded by the daemon for that site.
 Runtime files: <bench>/flow-server/. Logs: the bench's logs directory.
 """
 
@@ -28,6 +28,7 @@ from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.doctype.flow_tool.flow_tool import sync_server_tools
 from frappe.installer import update_site_config
 from frappe.utils import get_bench_path
+from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 
 START_TIMEOUT = 30
@@ -51,6 +52,10 @@ INHERITED_ENV = (
 	"http_proxy",
 	"https_proxy",
 	"no_proxy",
+	# socket activation: the listening socket systemd passes, and when to give it back
+	"LISTEN_FDS",
+	"LISTEN_PID",
+	"FLOW_IDLE_EXIT_SECONDS",
 )
 
 
@@ -71,23 +76,16 @@ def after_migrate() -> None:
 
 
 def _restart_if_needed() -> None:
-	"""Supervised benches restart the program after updates."""
-	if not supervised() or site_extensions_dir().is_dir():  # extension tools are allowed only at start
+	"""A process manager restarts its own daemon after updates."""
+	if not supervised():
 		restart()
-
-
-def keep_alive() -> None:
-	"""Scheduler: restart a daemon that died, unless supervisor runs it."""
-	if not _flow_bin().exists() or supervised():
-		return
-	ensure_running()
 
 
 def _run_or_warn(step: Callable[[], object]) -> None:
 	"""A daemon that cannot come up must not fail the install or migrate."""
 	try:
 		step()
-	except (OSError, RuntimeError) as exc:
+	except (OSError, RuntimeError, LockTimeoutError) as exc:
 		click.secho(f"flow server not running: {exc}", fg="yellow")
 		click.secho("Run `bench flow-server setup` to finish setting it up.", fg="yellow")
 
@@ -162,10 +160,8 @@ def ensure_running() -> bool:
 
 
 def restart() -> None:
-	if supervised():  # stop it; supervisor starts it, we wait
-		stop()
-		_wait_for_supervisor()
-		return
+	if supervised():
+		raise RuntimeError("the process manager restarts a supervised flow server")
 	with filelock(LOCK, is_global=True):
 		_restart()
 
@@ -246,17 +242,16 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	"""The daemon's command line and scrubbed environment, once no other daemon answers."""
 	if not _flow_bin().exists():
 		raise RuntimeError("flow server is missing from the bench environment; reinstall the Flow app")
-	if healthy():
+	# systemd holds the socket of a daemon it starts on demand, so the check would wait on itself
+	if "LISTEN_FDS" not in os.environ and healthy():
 		raise RuntimeError(f"a flow server already answers on {socket_path()}; stop it by hand")
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}
 	env["FLOW_TENANTS"] = json.dumps(tenant_template())
-	allowed = ["read", "grep", "subagent", "suggest_replies"]
-	for folder in _extension_folders():
-		for row in extension_tools([folder]):
-			if row["name"] not in allowed:
-				allowed.append(row["name"])
-	env["FLOW_POLICY"] = json.dumps({"tool_allowlist": allowed})
+	# extension tools pass the daemon's cap on their own
+	env["FLOW_POLICY"] = json.dumps(
+		{"tool_allowlist": ["read", "grep", "subagent", "web_fetch", "web_search"]}
+	)
 	if redis_url := _redis_url():
 		env["FLOW_REDIS_URL"] = redis_url
 	command = [
@@ -387,11 +382,6 @@ def extension_tools(folders: list[Path]) -> list[dict]:
 	if proc.returncode != 0:
 		raise RuntimeError("flow extension-tools failed; see the messages above")
 	return json.loads(proc.stdout)["tools"]
-
-
-def _extension_folders() -> list[Path]:
-	"""Every site's extensions folder that exists."""
-	return sorted(path for path in _sites_dir().glob(f"*/private/flow/{EXTENSIONS_DIR}") if path.is_dir())
 
 
 def _is_daemon(pid: int) -> bool:

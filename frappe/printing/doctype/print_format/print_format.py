@@ -11,7 +11,6 @@ from frappe.custom.doctype.property_setter.property_setter import delete_propert
 from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
 from frappe.utils.jinja import validate_template
-from frappe.utils.print_format_generator import download_pdf, get_html
 
 #: The fields the builder may hold in `draft_data`. Everything the builder can edit
 #: belongs here — a field left out stays live, so a margin would apply instantly
@@ -34,6 +33,8 @@ BUILDER_DRAFT_FIELDS = (
 	"print_format_builder",
 	"print_format_builder_beta",
 	"pdf_generator",
+	"pdf_standard",
+	"roles",
 )
 
 
@@ -46,11 +47,13 @@ class PrintFormat(Document):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.core.doctype.has_role.has_role import HasRole
 		from frappe.types import DF
 
 		absolute_value: DF.Check
 		align_labels_right: DF.Check
 		classic_format_data: DF.Code | None
+		converted_from: DF.Data | None
 		css: DF.Code | None
 		custom_format: DF.Check
 		default_print_language: DF.Link | None
@@ -77,6 +80,7 @@ class PrintFormat(Document):
 		]
 		paper_width: DF.Float
 		pdf_generator: DF.Literal["chrome", "PlutoPrint", "Typst"]
+		pdf_standard: DF.Literal["", "PDF/A-2b", "PDF/A-3b"]
 		print_format_builder: DF.Check
 		print_format_builder_beta: DF.Check
 		print_format_for: DF.Literal["DocType", "Report"]
@@ -86,6 +90,7 @@ class PrintFormat(Document):
 		raw_commands: DF.Code | None
 		raw_printing: DF.Check
 		report: DF.Link | None
+		roles: DF.TableMultiSelect[HasRole]
 		show_label_colon: DF.Check
 		show_section_headings: DF.Check
 		standard: DF.Literal["No", "Yes"]
@@ -126,9 +131,13 @@ class PrintFormat(Document):
 		self.published_by = self.modified_by
 
 	def get_html(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import get_html
+
 		return get_html(self.doc_type, docname, self.name, letterhead)
 
 	def download_pdf(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import download_pdf
+
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
@@ -169,6 +178,9 @@ class PrintFormat(Document):
 
 		if self.custom_format and not self.html and not self.raw_printing:
 			frappe.throw(_("{0} is required").format(frappe.bold(_("HTML"))), frappe.MandatoryError)
+
+		if self.print_format_for == "DocType" and not self.doc_type:
+			frappe.throw(_("{0} is required").format(frappe.bold(_("DocType"))), frappe.MandatoryError)
 
 		if self.print_format_for == "Report" and not self.report:
 			frappe.throw(_("{0} is required").format(frappe.bold(_("Report"))), frappe.MandatoryError)
@@ -327,19 +339,9 @@ class PrintFormat(Document):
 
 	def clear_default_print_format_if_disabled(self):
 		"""If this format is disabled while set as its DocType's default, unset it as default."""
-		if not (self.disabled and self.doc_type):
+		if not (self.disabled and self.doc_type and self.clear_default_print_format()):
 			return
 
-		meta = frappe.get_meta(self.doc_type)
-		if meta.default_print_format != self.name:
-			return
-
-		if meta.custom:
-			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
-		else:
-			delete_property_setter(self.doc_type, "default_print_format")
-
-		frappe.clear_cache(doctype=self.doc_type)
 		frappe.msgprint(
 			_(
 				"{0} was the default print format for {1}. Since it is now disabled, it has been removed as the default."
@@ -347,6 +349,19 @@ class PrintFormat(Document):
 			indicator="orange",
 			alert=True,
 		)
+
+	def clear_default_print_format(self) -> bool:
+		meta = frappe.get_meta(self.doc_type)
+		if meta.default_print_format != self.name:
+			return False
+
+		if meta.custom:
+			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
+		else:
+			delete_property_setter(self.doc_type, "default_print_format")
+
+		frappe.clear_cache(doctype=self.doc_type)
+		return True
 
 	def after_rename(self, old: str, new: str, *args, **kwargs):
 		if self.doc_type:
@@ -363,6 +378,9 @@ class PrintFormat(Document):
 			"value",
 			new,
 		)
+		frappe.db.set_value(
+			"Print Format", {"converted_from": old}, "converted_from", new, update_modified=False
+		)
 
 	def export_doc(self):
 		from frappe.modules.utils import export_module_json
@@ -372,6 +390,8 @@ class PrintFormat(Document):
 	def on_trash(self):
 		if self.doc_type:
 			frappe.clear_cache(doctype=self.doc_type)
+			if frappe.db.exists("DocType", self.doc_type):
+				self.clear_default_print_format()
 
 
 def _iter_conditions(layout):
@@ -428,8 +448,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 
 	source = None
 	if based_on and based_on != "Standard":
-		source = frappe.get_doc("Print Format", based_on)
-		source.check_permission("read")
+		source = frappe.read_doc("Print Format", based_on)
 		if renders_from_file(source):
 			# "Based On" is fixed to the selected format in the print view, so a
 			# refusal here would be a dead end
@@ -504,7 +523,10 @@ def _check_draft(doc, payload):
 def apply_draft(name: str, modified: str | datetime, data: str | dict | None = None):
 	"""Copy the draft onto the fields that print, then clear it."""
 	doc = _writable_format(name, modified)
-	for field, value in _draft_payload(data if data is not None else doc.draft_data).items():
+	payload = _draft_payload(data if data is not None else doc.draft_data)
+	for row in payload.get("roles") or []:
+		row.pop("name", None)
+	for field, value in payload.items():
 		doc.set(field, value)
 	doc.draft_data = None
 	doc.save()
@@ -659,3 +681,17 @@ def printable_sample(doctype: str) -> str | None:
 	filters = {"docstatus": 1} if frappe.get_meta(doctype).is_submittable else {}
 	sample = frappe.get_list(doctype, filters=filters, limit=1, order_by="modified desc", pluck="name")
 	return sample[0] if sample else None
+
+
+def can_print_with(print_format: "PrintFormat") -> bool:
+	roles = {row.role for row in print_format.get("roles") or []}
+	return not roles or bool(roles.intersection(frappe.get_roles()))
+
+
+def check_print_format_roles(print_format: "PrintFormat") -> None:
+	if not can_print_with(print_format):
+		frappe.throw(
+			_("You are not allowed to print with {0}").format(frappe.bold(print_format.name)),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)

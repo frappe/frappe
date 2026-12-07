@@ -153,6 +153,11 @@ export default class Grid {
 						</div>
 						<div class="grid-bulk-actions text-right">
 							${frappe.ui.button.html({
+								label: __("Download"),
+								size: "sm",
+								css_class: "grid-download hidden",
+							})}
+							${frappe.ui.button.html({
 								label: __("Upload"),
 								size: "sm",
 								css_class: "grid-upload hidden",
@@ -849,7 +854,8 @@ export default class Grid {
 		// it is used in other logic for the same buttons and will cause conflicts
 		this.wrapper
 			.find(".grid-add-row, .grid-add-multiple-rows, .grid-upload")
-			.toggleClass("d-none", !is_editable);
+			.toggleClass("hidden", !is_editable);
+		this.wrapper.find(".grid-download").toggleClass("hidden", is_editable);
 	}
 
 	setup_fields() {
@@ -1261,7 +1267,10 @@ export default class Grid {
 					this.df.data = this.get_data() || [];
 				}
 				const defaults = this.docfields.reduce((acc, d) => {
-					acc[d.fieldname] = d.default;
+					acc[d.fieldname] =
+						d.default && frappe.model.is_numeric_field(d.fieldtype)
+							? flt(d.default, null, "#,###.##")
+							: d.default;
 					return acc;
 				}, {});
 
@@ -1666,15 +1675,24 @@ export default class Grid {
 	setup_allow_bulk_edit() {
 		if (!this.frm || !this.frm.get_docfield(this.df.fieldname)?.allow_bulk_edit) return;
 
+		this.setup_bulk_edit_button(".grid-upload", () =>
+			new frappe.ui.form.GridImport(this).show()
+		);
+		this.setup_bulk_edit_button(".grid-download", () =>
+			new frappe.ui.form.GridImport(this, "read").open_row_exporter()
+		);
+	}
+
+	setup_bulk_edit_button(selector, open) {
 		$(this.wrapper)
-			.find(".grid-upload")
+			.find(selector)
 			.removeClass("hidden")
 			.on("click", () => {
 				if (this.opening_import) return false;
 				this.opening_import = true;
 				frappe.require("grid_import.bundle.js", () => {
 					this.opening_import = false;
-					new frappe.ui.form.GridImport(this).show();
+					open();
 				});
 				return false;
 			});

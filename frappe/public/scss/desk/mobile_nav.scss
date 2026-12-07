@@ -1,5 +1,5 @@
 // Placement of the phone tab bar (frappe.ui.MobileNav). The bar's own look ships with
-// the <frappe-mobile-nav> element; this file only pins it to the bottom of the screen.
+// the <es-bottom-bar> element; this file only pins it to the bottom of the screen.
 
 :root {
 	// 56px row + 1px top border, plus the home-indicator inset on notched phones
@@ -8,13 +8,13 @@
 
 // Tag-qualified: the element copies its class onto the <nav> it renders, and these
 // rules are for the host only.
-frappe-mobile-nav.desk-mobile-nav {
+es-bottom-bar.desk-mobile-nav {
 	display: none;
 }
 
 @include media-breakpoint-down(sm) {
 	// see MobileNav.apply_page_visibility for when <body> has the class
-	body.has-mobile-nav frappe-mobile-nav.desk-mobile-nav {
+	body.has-mobile-nav es-bottom-bar.desk-mobile-nav {
 		display: block;
 		position: fixed;
 		left: 0;
@@ -100,6 +100,7 @@ frappe-mobile-nav.desk-mobile-nav {
 
 .desk-mobile-sheet-dock-item {
 	flex: 0 0 64px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -171,5 +172,39 @@ frappe-mobile-nav.desk-mobile-nav {
 
 	.standard-sidebar-item.active-sidebar .item-anchor {
 		color: var(--ink-gray-9);
+	}
+}
+
+.desk-back-to-top {
+	display: none;
+}
+
+@include media-breakpoint-down(sm) {
+	// the pill sits over the tab bar, or over the screen edge on a form
+	body.has-back-to-top {
+		--desk-back-to-top-floor: env(safe-area-inset-bottom);
+	}
+
+	body.has-mobile-nav.has-back-to-top {
+		--desk-back-to-top-floor: var(--desk-mobile-nav-height);
+	}
+
+	body.has-back-to-top .desk-back-to-top {
+		display: inline-flex;
+		position: fixed;
+		left: 50%;
+		bottom: calc(var(--desk-back-to-top-floor) + var(--spacing) * 3);
+		transform: translateX(-50%);
+		z-index: 1010;
+	}
+
+	html.es-bottom-sheet-open .desk-back-to-top,
+	body.modal-open .desk-back-to-top {
+		display: none;
+	}
+
+	// room for the last row to scroll clear of the pill: 32px tall, 12px off the edge, 12px gap
+	body.has-back-to-top .main-section {
+		padding-bottom: calc(var(--desk-back-to-top-floor) + var(--spacing) * 14);
 	}
 }

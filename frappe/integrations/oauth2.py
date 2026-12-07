@@ -1,10 +1,12 @@
 import datetime
 import json
+import mimetypes
+from pathlib import Path
 from typing import Literal, cast
 from urllib.parse import quote, urlencode
 
-from oauthlib.common import Request
-from oauthlib.oauth2 import FatalClientError, OAuth2Error
+from oauthlib.common import Request, add_params_to_uri
+from oauthlib.oauth2 import AccessDeniedError, FatalClientError, OAuth2Error
 from oauthlib.openid.connect.core.endpoints.pre_configured import Server as WebApplicationServer
 from pydantic import ValidationError
 from werkzeug import Response
@@ -21,6 +23,7 @@ from frappe.integrations.utils import (
 	get_oauth_settings,
 	validate_dynamic_client_metadata,
 )
+from frappe.mcp import access as mcp_access
 from frappe.oauth import (
 	OAuthWebRequestValidator,
 	generate_json_error_response,
@@ -94,7 +97,7 @@ def approve(*args, **kwargs):
 		return generate_json_error_response(e)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def authorize(**kwargs):
 	request_data = frappe.request.get_data(as_text=True) if frappe.request.method == "POST" else ""
 	if request_data and frappe.request.mimetype != "application/x-www-form-urlencoded":
@@ -104,7 +107,6 @@ def authorize(**kwargs):
 		)
 
 	success_url = "/api/method/frappe.integrations.oauth2.approve?" + encode_params(sanitize_kwargs(kwargs))
-	failure_url = frappe.form_dict.get("redirect_uri", "") + "?error=access_denied"
 
 	if frappe.session.user == "Guest":
 		# Force login, redirect to preauth again.
@@ -153,6 +155,13 @@ def authorize(**kwargs):
 					scopes.remove("openid")
 					scopes.extend(["Full Name", "Email", "User Image", "Roles"])
 
+				credentials = frappe.flags.oauth_credentials
+				failure_url = add_params_to_uri(
+					credentials["redirect_uri"],
+					AccessDeniedError(state=credentials["state"]).twotuples,
+					fragment=credentials["response_type"] != "code",
+				)
+
 				# Show Allow/Deny screen.
 				response_html_params = frappe._dict(
 					{
@@ -172,7 +181,8 @@ def authorize(**kwargs):
 			return generate_json_error_response(e)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60)
 def get_token(*args, **kwargs):
 	try:
 		r = frappe.request
@@ -193,7 +203,8 @@ def get_token(*args, **kwargs):
 		return generate_json_error_response(e)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60)
 def revoke_token(*args, **kwargs):
 	try:
 		r = frappe.request
@@ -212,7 +223,7 @@ def revoke_token(*args, **kwargs):
 	return
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def openid_profile(*args, **kwargs):
 	try:
 		r = frappe.request
@@ -285,7 +296,7 @@ def authenticate_introspection_caller() -> str | None:
 	return request.client_id
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def introspect_token(token: str, token_type_hint: str | None = None):
 	authenticated_client_id = authenticate_introspection_caller()
 	if not authenticated_client_id:
@@ -296,13 +307,15 @@ def introspect_token(token: str, token_type_hint: str | None = None):
 	if token_type_hint not in ["access_token", "refresh_token"]:
 		token_type_hint = "access_token"
 	try:
-		bearer_token = None
-		if token_type_hint == "access_token":
-			bearer_token = frappe.get_doc("OAuth Bearer Token", {"access_token": get_oauth_token_hash(token)})
-		elif token_type_hint == "refresh_token":
-			bearer_token = frappe.get_doc(
-				"OAuth Bearer Token", {"refresh_token": get_oauth_token_hash(token)}
-			)
+		bearer_token = token and frappe.db.get_value(
+			"OAuth Bearer Token",
+			{token_type_hint: get_oauth_token_hash(token)},
+			("client", "status", "expiration_time", "scopes", "user"),
+			as_dict=True,
+		)
+		if not bearer_token:
+			frappe.local.response = frappe._dict({"active": False})
+			return
 
 		client = frappe.get_cached_doc("OAuth Client", bearer_token.client)
 
@@ -346,6 +359,17 @@ def handle_wellknown(path: str):
 	if path.startswith("/.well-known/oauth-protected-resource") and is_oauth_metadata_enabled("resource"):
 		return get_protected_resource_metadata()
 
+	return get_app_wellknown_file(path)
+
+
+def get_app_wellknown_file(path: str):
+	"""Serve a file an app ships in `www/.well-known/`, e.g. a domain verification token."""
+	name = path.removeprefix("/.well-known/")
+	for app in frappe.get_installed_apps():
+		folder = Path(frappe.get_app_path(app, "www", ".well-known")).resolve()
+		file = (folder / name).resolve()
+		if file.is_relative_to(folder) and file.is_file():
+			return Response(file.read_bytes(), content_type=mimetypes.guess_type(file)[0] or "text/plain")
 	raise NotFound
 
 
@@ -443,6 +467,17 @@ def register_client():
 	issue a new client.
 	"""
 
+	requested_scopes = (client.scope or "").split()
+	if mcp_access.MCP_SCOPE in requested_scopes and requested_scopes != [mcp_access.MCP_SCOPE]:
+		response.status_code = 400
+		response.data = frappe.as_json(
+			{
+				"error": "invalid_client_metadata",
+				"error_description": "The MCP scope must be used by itself.",
+			}
+		)
+		return response
+
 	if error := validate_dynamic_client_metadata(client):
 		response.status_code = 400
 		response.data = frappe.as_json({"error": "invalid_client_metadata", "error_description": error})
@@ -487,7 +522,11 @@ def get_protected_resource_metadata():
 
 	response = Response()
 	response.mimetype = "application/json"
-	response.data = frappe.as_json(_get_protected_resource_metadata())
+	metadata = _get_protected_resource_metadata()
+	if frappe.request.path == "/.well-known/oauth-protected-resource" + mcp_access.MCP_ENDPOINT:
+		metadata["resource"] += mcp_access.MCP_ENDPOINT
+		metadata["scopes_supported"] = [mcp_access.MCP_SCOPE]
+	response.data = frappe.as_json(metadata)
 	return response
 
 

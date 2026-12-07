@@ -14,6 +14,7 @@ import frappe
 import frappe.permissions
 from frappe import _
 from frappe.core.doctype.access_log.access_log import make_access_log
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.link_title import get_report_link_titles, send_link_titles
 from frappe.model import child_table_fields, default_fields, get_permitted_fields, optional_fields
 from frappe.model.document import get_controller
@@ -23,7 +24,16 @@ from frappe.utils import add_user_info, cint, cstr, format_duration, get_link_to
 from frappe.utils.data import sbool
 from frappe.utils.html_utils import clean_html
 
-DISALLOWED_PARAMS = ("cmd", "data", "ignore_permissions", "view", "user", "csrf_token", "join")
+DISALLOWED_PARAMS = (
+	"cmd",
+	"data",
+	"ignore_permissions",
+	"ignore_user_permissions",
+	"view",
+	"user",
+	"csrf_token",
+	"join",
+)
 SUPPORTED_AGGREGATE_FUNCTIONS = ("count", "sum", "avg", "min", "max")
 DEFAULT_AGGREGATE_FIELDNAME = "_aggregate_column"
 _FIELDNAME_RE = re.compile(r"^[a-zA-Z0-9_]+$")
@@ -32,6 +42,9 @@ _FIELDNAME_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 @frappe.whitelist()
 @frappe.read_only()
 def get():
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.desk.reportview.get is deprecated, use GET /api/v2/document/<doctype>."
+	)
 	args = get_form_params()
 	with_link_titles = sbool(args.pop("with_link_titles", False))
 
@@ -70,6 +83,11 @@ def send_compressed_link_titles(args, data):
 @frappe.whitelist()
 @frappe.read_only()
 def get_list():
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_list is deprecated, use GET /api/v2/document/<doctype>.",
+	)
 	args = get_form_params()
 
 	if is_virtual_doctype(args.doctype):
@@ -86,6 +104,17 @@ def get_list():
 @frappe.whitelist()
 @frappe.read_only()
 def get_count() -> int | None:
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count.",
+	)
+	return count_from_form_dict()
+
+
+@frappe.read_only()
+def count_from_form_dict() -> int | None:
+	"""Count the documents described by the request's form dict, as `get_count` does."""
 	from frappe.query_builder.functions import Count
 
 	args = get_form_params()
@@ -168,6 +197,10 @@ def validate_fields(data):
 		fieldname = extract_fieldnames(field)[0]
 		if not fieldname:
 			raise_invalid_field(fieldname)
+
+		if fieldname.rsplit(".", 1)[-1].strip("`") == "_comments":
+			data.fields.remove(field)
+			continue
 
 		if is_standard(fieldname):
 			continue
@@ -457,7 +490,7 @@ def save_report(name: str | int, doctype: str, report_settings: str):
 		if report.report_type != "Report Builder":
 			frappe.throw(_("Only reports of type Report Builder can be edited"))
 
-		if report.owner != frappe.session.user and not report.has_permission("write"):
+		if report.owner != frappe.session.user and not frappe.has_permission("Report", "write", doc=report):
 			frappe.throw(_("Insufficient Permissions for editing Report"), frappe.PermissionError)
 	else:
 		if not frappe.has_permission("Report", "create"):
@@ -497,7 +530,7 @@ def delete_report(name: str | int):
 	if report.report_type != "Report Builder":
 		frappe.throw(_("Only reports of type Report Builder can be deleted"))
 
-	if report.owner != frappe.session.user and not report.has_permission("delete"):
+	if report.owner != frappe.session.user and not frappe.has_permission("Report", "delete", doc=report):
 		frappe.throw(_("Insufficient Permissions for deleting Report"), frappe.PermissionError)
 
 	report.delete(ignore_permissions=True)
@@ -524,6 +557,9 @@ def export_query():
 	export_in_background = int(form_params.pop("export_in_background", 0))
 
 	if export_in_background:
+		if frappe.request and frappe.request.method != "POST":
+			frappe.throw_permission_error()
+
 		user = frappe.session.user
 		user_email = frappe.get_cached_value("User", user, "email")
 		frappe.enqueue(
@@ -550,6 +586,14 @@ def run_report_view_export_job(user_email, form_params, csv_params):
 
 	report_name, file_extension, content = _export_query(form_params, csv_params, populate_response=False)
 	send_report_email(user_email, report_name, file_extension, content, attached_to_name=report_name)
+
+
+def _restrict_to_names(form_params, doctype, names):
+	from frappe.types.filter import Filters
+
+	filters = Filters(form_params.get("filters") or [], doctype=doctype)
+	filters.append(("name", "in", names), doctype)
+	form_params["filters"] = filters
 
 
 def _export_query(form_params, csv_params, populate_response=True):
@@ -581,14 +625,14 @@ def _export_query(form_params, csv_params, populate_response=True):
 		visible_names = None
 
 	if selection := form_params.pop("selected_items", None):
-		form_params["filters"] = {"name": ("in", frappe.parse_json(selection))}
+		_restrict_to_names(form_params, doctype, frappe.parse_json(selection))
 
 	# visible_names is the client's ordered display sequence
 	# When present, take precedence over generic filters/order/pagination: fetch
 	# exactly those rows, then reorder in Python below.
 	# Mirrors the visible_idx pattern in Query Report.
 	if visible_names:
-		form_params["filters"] = {"name": ("in", visible_names)}
+		_restrict_to_names(form_params, doctype, visible_names)
 		form_params["order_by"] = None
 		form_params.pop("page_length", None)
 		form_params.pop("limit_page_length", None)
@@ -768,6 +812,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 
 		doctype = doctype or parent_doctype
 		options = None
+		ignore_user_permissions = 0
 
 		# Special-case the primary `name` column on the parent doctype
 		if doctype == parent_doctype and fieldname == "name":
@@ -787,6 +832,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				fieldtype = df.fieldtype
 				translatable = df.translatable or False
 				options = df.options
+				ignore_user_permissions = df.ignore_user_permissions or 0
 
 				if df.fieldtype == "Link" and options and frappe.get_meta(options).translated_doctype:
 					translatable = True
@@ -807,6 +853,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				"fieldtype": fieldtype,
 				"translatable": translatable,
 				"options": options,
+				"ignore_user_permissions": ignore_user_permissions,
 			}
 		)
 
@@ -1024,24 +1071,39 @@ def delete_items():
 	doctype = frappe.form_dict.get("doctype")
 
 	if len(items) > 10:
-		frappe.enqueue("frappe.desk.reportview.delete_bulk", doctype=doctype, items=items, queue="long")
+		frappe.enqueue_task(
+			method="frappe.desk.reportview.delete_bulk",
+			doctype=doctype,
+			items=items,
+			task_name=_("Bulk Deletion"),
+			queue="long",
+			enqueue_after_commit=True,
+		)
 		return None
 
 	return delete_bulk(doctype, items)
 
 
-def delete_bulk(doctype, items, error_logs=None):
+def delete_bulk(doctype, items):
 	"""Delete documents one by one. Returns names that could not be deleted."""
-	if error_logs is None:
-		error_logs = {}
+	error_logs = {}
+	task = frappe.get_current_task()
 	undeleted_items = {}
 	linked_with = {}
+
 	for i, d in enumerate(items):
 		message_count = len(frappe.message_log)
 		try:
 			frappe.flags.in_bulk_delete = True
 			frappe.delete_doc(doctype, d)
-			if len(items) >= 5:
+			if task:
+				task.publish_progress(
+					percent=(i + 1) / len(items) * 100,
+					stage=_("Deleting {0} of {1} ({2} failed)").format(
+						i + 1, len(items), len(undeleted_items)
+					),
+				)
+			elif len(items) >= 5:
 				frappe.publish_realtime(
 					"progress",
 					dict(
@@ -1090,14 +1152,21 @@ def delete_bulk(doctype, items, error_logs=None):
 					else _("An unexpected error occurred. Please contact your System Manager.")
 				]
 			undeleted_items[d] = reasons
-	if undeleted_items and len(items) != len(undeleted_items):
-		frappe.clear_messages()
-		return delete_bulk(doctype, list(undeleted_items), error_logs)
-	elif undeleted_items:
+
+	if undeleted_items:
 		documents_by_reason = {}
 		for name, reasons in undeleted_items.items():
 			for reason in reasons:
 				documents_by_reason.setdefault(reason, []).append(name)
+
+		if task:
+			task.store_result(documents_by_reason)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit
+			if len(undeleted_items) == len(items):
+				raise frappe.ValidationError(_("Failed to delete {0} documents").format(len(undeleted_items)))
+			raise frappe.PartiallyCompleteError(
+				_("{0} of {1} documents could not be deleted").format(len(undeleted_items), len(items))
+			)
 
 		links = {name: clean_html(get_link_to_form(doctype, name)) for name in undeleted_items}
 		already_shown = set(linked_with)
@@ -1126,11 +1195,12 @@ def delete_bulk(doctype, items, error_logs=None):
 		)
 		return list(undeleted_items)
 
-	frappe.msgprint(
-		_("Deleted {0} records from {1} doctype").format(len(items), doctype),
-		realtime=True,
-		title=_("Bulk Operation Successful"),
-	)
+	if not task:
+		frappe.msgprint(
+			_("Deleted {0} records from {1} doctype").format(len(items), doctype),
+			realtime=True,
+			title=_("Bulk Operation Successful"),
+		)
 	return []
 
 
@@ -1209,6 +1279,7 @@ def get_stats(stats: str | list, doctype: str, filters: str | list | dict | None
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_filter_dashboard_data(stats: str | list, doctype: str, filters: str | list | dict | None = None):
 	"""get tags info"""
 	tags = frappe.parse_json(stats)

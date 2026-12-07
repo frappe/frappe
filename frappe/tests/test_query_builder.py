@@ -351,8 +351,11 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		query = Match("Notes")
 		self.assertEqual("TO_TSVECTOR('english','Notes')", query.get_sql())
 		query = Match("Notes").Against("text")
+		tsquery = "'''text'':*'"
 		self.assertEqual(
-			"TO_TSVECTOR('english','Notes') @@ PLAINTO_TSQUERY('english', 'text')", query.get_sql()
+			f"TO_TSVECTOR('english','Notes') @@ CASE WHEN NUMNODE(TO_TSQUERY('english', {tsquery})) > 0 "
+			f"THEN TO_TSQUERY('english', {tsquery}) ELSE TO_TSQUERY('simple', {tsquery}) END",
+			query.get_sql(),
 		)
 
 	def test_constant_column(self):
@@ -927,6 +930,18 @@ class TestParameterization(IntegrationTestCase):
 		self.assertEqual(params["param3"], "subject_in_function")
 		self.assertEqual(params["param4"], "true_value")
 		self.assertEqual(params["param5"], "Overdue")
+
+	def test_a_term_in_select_and_group_by_keeps_one_parameter(self):
+		ToDo = frappe.qb.DocType("ToDo")
+		status = Coalesce(ToDo.status, "")
+		query = frappe.qb.from_(ToDo).select(status).groupby(status)
+
+		sql, params = query.walk()
+
+		self.assertEqual(params, {"param1": ""})
+		self.assertEqual(sql.count("%(param1)s"), 2)
+		# Postgres matches the GROUP BY expression only when both share the parameter.
+		query.run()
 
 	def test_named_parameter_wrapper(self):
 		from frappe.query_builder.terms import NamedParameterWrapper

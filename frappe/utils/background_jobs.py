@@ -26,6 +26,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -174,7 +175,12 @@ def enqueue(
 	if deduplicate:
 		if not job_id:
 			frappe.throw(_("`job_id` paramater is required for deduplication."))
-		job = get_job(job_id)
+		try:
+			job = get_job(job_id)
+		except ConnectionError:
+			if not frappe.local.flags.in_migrate:
+				raise
+			job = None
 		if job and job.get_status(refresh=False) in (JobStatus.QUEUED, JobStatus.STARTED):
 			frappe.logger().error(f"Not queueing job {job.id} because it is in queue already")
 			return
@@ -354,11 +360,9 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 		frappe.db.rollback(chain=True)
 
 		if retry < 5 and (
-			isinstance(
-				e,
-				(frappe.QueryDeadlockError, frappe.QueryTimeoutError, frappe.RetryBackgroundJobError),
-			)
-			or (frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e))
+			isinstance(e, frappe.RetryBackgroundJobError)
+			or frappe.db.is_deadlocked(e)
+			or frappe.db.is_timedout(e)
 		):
 			# retry the job if
 			# 1213 = deadlock
@@ -383,6 +387,8 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -390,7 +396,10 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:

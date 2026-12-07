@@ -25,7 +25,7 @@ def get_change_log(user=None):
 	last_known_versions = frappe._dict(
 		json.loads(frappe.db.get_value("User", user, "last_known_versions") or "{}")
 	)
-	current_versions = get_versions()
+	current_versions = get_app_versions()
 
 	if not last_known_versions:
 		update_last_known_versions()
@@ -96,13 +96,18 @@ def update_last_known_versions():
 			"User",
 			frappe.session.user,
 			"last_known_versions",
-			json.dumps(get_versions()),
+			json.dumps(get_app_versions()),
 			update_modified=False,
 		)
 
 
 @frappe.whitelist()
 def get_versions(include_disabled: bool = False):
+	frappe.permissions.validate_desk_user()
+	return get_app_versions(include_disabled)
+
+
+def get_app_versions(include_disabled: bool = False):
 	"""Get versions of apps active on this site.
 
 	:param include_disabled: Also return apps that are installed but disabled.
@@ -192,7 +197,7 @@ def check_for_update():
 		return
 
 	updates = frappe._dict(major=[], minor=[], patch=[])
-	apps = get_versions()
+	apps = get_app_versions()
 
 	for app in apps:
 		remote_url = get_source_url(app)
@@ -225,6 +230,7 @@ def check_for_update():
 						available_version=str(github_version),
 						org_name=org_name,
 						app_name=app,
+						repo_name=repo,
 						title=apps[app]["title"],
 						security_issues=security_issues_count(owner, repo, instance_version, github_version),
 					)
@@ -386,6 +392,7 @@ def show_update_popup():
 			release_links = ""
 			for app in updates[update_type]:
 				app = frappe._dict(app)
+				repo_name = app.repo_name or app.app_name
 				security_msg = ""
 				if app.security_issues:
 					security_msg = (
@@ -394,11 +401,11 @@ def show_update_popup():
 						else _("Contains {0} security fix")
 					)
 					security_msg = security_msg.format(frappe.bold(app.security_issues))
-					security_msg = f"""( <a href='https://github.com/{app.org_name}/{app.app_name}/security/advisories'
+					security_msg = f"""( <a href='https://github.com/{app.org_name}/{repo_name}/security/advisories'
 						 target='_blank'>{security_msg}</a> )"""
 				release_links += f"""
 					<b>{app.title}</b>:
-						<a href='https://github.com/{app.org_name}/{app.app_name}/releases/tag/v{app.available_version}'
+						<a href='https://github.com/{app.org_name}/{repo_name}/releases/tag/v{app.available_version}'
 							target="_blank">
 							v{app.available_version}
 						</a> {security_msg}<br>

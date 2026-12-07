@@ -8,7 +8,7 @@
 {%- block navbar -%}
 <nav class="navbar navbar-light navbar-expand-lg doc-navbar fixed-top">
 	<div class="container-fluid doc-container">
-		<div class="row no-gutters w-100">
+		<div class="row no-gutters w-full">
 			<div class="col-12 col-lg-2">
 				<a class="navbar-brand" href="{{ url_prefix }}{{ home_page or "/" }}">
 					{%- if brand_html -%}
@@ -23,8 +23,6 @@
 			<div class="col-12 col-lg-8">
 				<div class="doc-search-container">
 					<button class="navbar-toggler" type="button"
-						data-toggle="collapse"
-						data-target="#navbarSupportedContent"
 						aria-controls="navbarSupportedContent"
 						aria-expanded="false"
 						aria-label="Toggle navigation">
@@ -85,7 +83,7 @@ id="page-{{ name or route | e }}" data-path="{{ pathname | e }}"
 			</div>
 		</div>
 		{%- if page_toc_html -%}
-		<div class="page-toc col-sm-2 d-none d-xl-block">
+		<div class="page-toc col-sm-2 hidden d-xl-block">
 			{% block page_toc %}
 			{% if page_toc_html %}
 			<div>

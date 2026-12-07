@@ -506,26 +506,43 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	}
 
 	get_report_settings() {
+		const report_name = this.report_name;
 		return new Promise((resolve, reject) => {
-			if (frappe.query_reports[this.report_name]) {
+			// other screens load only the report script, without the rest of get_script's settings
+			if (frappe.query_reports[this.report_name]?.has_python_formatter !== undefined) {
 				this.report_settings = frappe.query_reports[this.report_name];
 				resolve();
 			} else {
 				frappe
-					.xcall("frappe.desk.query_report.get_script", {
-						report_name: this.report_name,
-					})
+					.xcall(
+						"frappe.desk.query_report.get_script",
+						{
+							report_name: this.report_name,
+						},
+						"GET"
+					)
 					.then((settings) => {
-						frappe.dom.eval(settings.script);
+						if (!frappe.query_reports[settings.custom_report_name || report_name]) {
+							frappe.dom.eval(settings.script);
+						}
 						frappe.after_ajax(() => {
+							if (this.report_name !== report_name) return;
+
 							this.report_settings = this.get_local_report_settings(
 								settings.custom_report_name
 							);
 							this.report_settings.html_format = settings.html_format;
+							this.report_settings.has_python_formatter =
+								settings.has_python_formatter;
 							this.report_settings.execution_time = settings.execution_time || 0;
 							frappe.query_reports[this.report_name] = this.report_settings;
 
-							if (this.report_doc.filters && !this.report_settings.filters) {
+							if (settings.validate_filters) {
+								frappe.report_utils.merge_server_filters(
+									this.report_settings,
+									settings.filters
+								);
+							} else if (this.report_doc.filters && !this.report_settings.filters) {
 								// add configured filters
 								this.report_settings.filters = this.report_doc.filters;
 							}
@@ -628,7 +645,13 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				} else {
 					f = this.page.add_field(df, filter_area);
 				}
-				if (df.default) {
+				if (
+					df.default &&
+					df.fieldtype === "MultiSelectList" &&
+					this.report_settings.validate_filters
+				) {
+					f.set_value(df.default);
+				} else if (df.default) {
 					f.set_input(df.default);
 				}
 
@@ -826,7 +849,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 
 			this.last_ajax = frappe.call({
 				method: "frappe.desk.query_report.run",
-				type: "GET",
+				type: "QUERY",
 				args: {
 					report_name: this.report_name,
 					filters: filters,
@@ -915,11 +938,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 					// If query_string contains prepared_report_name then set filters
 					// to match the mentioned prepared report doc and disable editing
 					if (this.prepared_report_name) {
-						const filters_from_report = JSON.parse(data.doc.filters);
+						this.set_filters(JSON.parse(data.doc.filters));
+						this.previous_filters = this.get_filter_values();
 						Object.values(this.filters).forEach(function (field) {
-							if (filters_from_report[field.fieldname]) {
-								field.set_input(filters_from_report[field.fieldname]);
-							}
 							if (field.input) {
 								field.input.disabled = true;
 							}
@@ -1075,7 +1096,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				{
 					filters: this.get_filter_values(),
 					report_name: this.report_name,
-				}
+				},
+				"QUERY"
 			)
 			.then((reports) => {
 				this.queued_prepared_reports = reports;
@@ -1090,15 +1112,17 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 						true
 					);
 
-					this.prepared_report_dialog.footer.prepend(`
-					<button type="button" class="btn btn-sm btn-default pull-left" data-action="delete_old_queued_reports">
-						${__("Delete and Generate New")}
-					</button>`);
+					if (frappe.model.can_read("Prepared Report")) {
+						this.prepared_report_dialog.footer.prepend(`
+						<button type="button" class="btn btn-sm btn-default pull-left" data-action="delete_old_queued_reports">
+							${__("Delete and Generate New")}
+						</button>`);
 
-					frappe.utils.bind_actions_with_object(
-						this.prepared_report_dialog.wrapper,
-						this
-					);
+						frappe.utils.bind_actions_with_object(
+							this.prepared_report_dialog.wrapper,
+							this
+						);
+					}
 				} else {
 					this.generate_background_report();
 				}
@@ -1106,13 +1130,13 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	}
 
 	get_queued_prepared_reports_warning_message(reports) {
+		const can_read = frappe.model.can_read("Prepared Report");
 		const route = `/desk/List/Prepared Report/List?status=Queued&report_name=${this.report_name}`;
-		const report_link_html =
-			reports.length == 1
-				? `<a class="underline" href="${route}">${__("1 Report")}</a>`
-				: `<a class="underline" href="${route}">${__("{0} Reports", [
-						reports.length,
-				  ])}</a>`;
+		const report_count =
+			reports.length == 1 ? __("1 Report") : __("{0} Reports", [reports.length]);
+		const report_link_html = can_read
+			? `<a class="underline" href="${route}">${report_count}</a>`
+			: report_count;
 
 		const no_of_reports_html =
 			reports.length == 1
@@ -1130,7 +1154,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			</p>`;
 
 		let get_item_html = (item) =>
-			`<a class="underline" href="/desk/prepared-report/${item.name}">${item.name}</a>`;
+			can_read
+				? `<a class="underline" href="/desk/prepared-report/${item.name}">${item.name}</a>`
+				: item.name;
 
 		warning_message += reports.map(get_item_html).join(", ");
 
@@ -1149,7 +1175,10 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	generate_background_report() {
 		this.toggle_primary_button_disabled(true);
 		let mandatory = this.filters.filter((f) => f.df.reqd);
-		let missing_mandatory = mandatory.filter((f) => !f.get_value());
+		let missing_mandatory = mandatory.filter((f) => {
+			const value = f.get_value();
+			return !value || value.length === 0;
+		});
 		if (!missing_mandatory.length) {
 			let filters = this.get_filter_values(true);
 			return new Promise((resolve) =>
@@ -1220,6 +1249,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				columns: columns,
 				data: data,
 				inlineFilters: true,
+				filterMode: "fuzzy",
 				language: frappe.boot.lang,
 				translations: frappe.utils.datatable.get_translations(),
 				treeView: this.tree_report,
@@ -1308,7 +1338,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 							fieldtype: options.fieldtype,
 							options: options.options,
 						},
-						options.options,
+						{ inline: true },
 						options
 					),
 			};
@@ -1593,7 +1623,10 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		// check for mandatory property for filters added via UI
 		if (raise) {
 			const mandatory = this.filters.filter((f) => f.df.reqd || f.df.mandatory);
-			const missing_mandatory = mandatory.filter((f) => !f.get_value());
+			const missing_mandatory = mandatory.filter((f) => {
+				const value = f.get_value();
+				return !value || value.length === 0;
+			});
 			if (missing_mandatory.length > 0) {
 				let message = __("Please set filters");
 				this.hide_loading_screen();
@@ -1604,14 +1637,16 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 
 		raise && this.toggle_message(false);
 
+		const send_empty_values = this.report_settings?.validate_filters;
 		return this.filters
-			.filter((f) => f.get_value?.())
+			.filter((f) => f.get_value && (send_empty_values || f.get_value()))
 			.map((f) => {
 				var v = f.get_value();
 				// hidden fields dont have $input
 				if (f.df.hidden) v = f.value;
 				if (v === "%") v = null;
-				if (f.df.wildcard_filter) {
+				if (send_empty_values) v ??= "";
+				if (f.df.wildcard_filter && v !== "") {
 					v = `%${v}%`;
 				}
 				return {
@@ -1729,13 +1764,13 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		return { html, format };
 	}
 
-	download_pdf_from_server(print_settings, format) {
+	download_pdf_from_server(print_settings, format, in_background = false) {
 		const filters = this.get_filter_values(true);
 		let applied_filters = null;
 		if (print_settings.include_filters) {
 			applied_filters = {};
 			for (const [fieldname, value] of Object.entries(filters)) {
-				const docfield = frappe.query_report.get_filter(fieldname).df;
+				const docfield = this.get_filter(fieldname).df;
 				if (frappe.utils.is_empty(value) || docfield.hidden_due_to_dependency) continue;
 
 				applied_filters[__(docfield.label, null, docfield.parent)] =
@@ -1755,29 +1790,32 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			visible_idx = [];
 		}
 
-		frappe.download_report_pdf(
-			{
-				report_name: this.report_name,
-				filters,
-				orientation: print_settings.orientation,
-				print_format: format.print_format,
-				letterhead: print_settings.with_letter_head
-					? print_settings.letter_head_name
+		const args = {
+			report_name: this.report_name,
+			filters,
+			orientation: print_settings.orientation,
+			print_format: format.print_format,
+			letterhead: print_settings.with_letter_head ? print_settings.letter_head_name : null,
+			no_letterhead: print_settings.with_letter_head ? 0 : 1,
+			columns:
+				format.type === "grid"
+					? this.get_columns_for_print(print_settings, format).map(
+							(column) => column.fieldname
+					  )
 					: null,
-				no_letterhead: print_settings.with_letter_head ? 0 : 1,
-				columns:
-					format.type === "grid"
-						? this.get_columns_for_print(print_settings, format).map(
-								(column) => column.fieldname
-						  )
-						: null,
-				visible_idx,
-				custom_columns: this.custom_columns,
-				applied_filters,
-				ignore_prepared_report: this.ignore_prepared_report ? 1 : 0,
-			},
-			this.get_pdf_filename()
-		);
+			visible_idx,
+			custom_columns: this.custom_columns,
+			applied_filters,
+			ignore_prepared_report: this.ignore_prepared_report ? 1 : 0,
+		};
+		if (in_background) {
+			frappe.call({
+				method: "frappe.utils.print_format.download_report_pdf",
+				args: { ...args, in_background: 1 },
+			});
+		} else {
+			frappe.download_report_pdf(args, this.get_pdf_filename());
+		}
 	}
 
 	async build_print_opts(print_settings, format) {
@@ -1866,6 +1904,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const r = await frappe.call({
 			method: "frappe.desk.query_report.get_print_format_data",
 			args: { print_format },
+			type: "GET",
 		});
 		if (!r?.message) return null;
 		const { html, css, print_format_type } = r.message;
@@ -1906,9 +1945,12 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		}
 
 		try {
-			const r = await frappe.call("frappe.utils.print_format.render_letterhead_for_print", {
-				letterhead: print_settings.letter_head_name,
-				doc: doc_context,
+			const r = await frappe.call({
+				method: "frappe.utils.print_format.render_letterhead_for_print",
+				args: {
+					letterhead: print_settings.letter_head_name,
+					doc: doc_context,
+				},
 			});
 			if (r.message) {
 				print_settings.letter_head = r.message;
@@ -1924,7 +1966,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 
 		return Object.keys(applied_filters)
 			.map((fieldname) => {
-				const docfield = frappe.query_report.get_filter(fieldname).df;
+				const docfield = this.get_filter(fieldname).df;
 				const value = applied_filters[fieldname];
 
 				if (frappe.utils.is_empty(value) || docfield.hidden_due_to_dependency) {
@@ -2051,7 +2093,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 						args,
 					});
 				} else {
-					open_url_post(frappe.request.url, args);
+					const { cmd, ...params } = args;
+					open_url_post(`/api/method/${cmd}`, params);
 				}
 				this.export_dialog.hide();
 			}
@@ -2066,7 +2109,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const applied_filters = {};
 
 		for (const [key, value] of Object.entries(filters)) {
-			const df = frappe.query_report.get_filter(key).df;
+			const df = this.get_filter(key).df;
 			if (!df.hidden_due_to_dependency) {
 				applied_filters[df.label] =
 					df.fieldtype === "Check" ? this.boolean_labels[cint(value)] : value;
@@ -2112,6 +2155,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			let totalRow = this.datatable.bodyRenderer.getTotalRow().reduce((row, cell) => {
 				row[cell.column.id] = cell.content;
 				row.is_total_row = true;
+				row._is_report_total = true;
 				return row;
 			}, {});
 			if (!totalRow?.currency && rows[0]?.currency) {
@@ -2180,7 +2224,12 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 								label: __("From Document Type"),
 								reqd: 1,
 								options: this.linked_doctypes?.map((df) => ({
-									label: df.doctype + " (" + frappe.unscrub(df.fieldname) + ")",
+									label:
+										__(df.doctype) +
+										" (" +
+										(this.columns.find((col) => col.fieldname === df.fieldname)
+											?.name || __(frappe.unscrub(df.fieldname))) +
+										")",
 									value: JSON.stringify({
 										doctype: df.doctype,
 										fieldname: df.fieldname,
@@ -2248,7 +2297,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 									? df.fieldname + "-" + frappe.scrub(values.doctype)
 									: df.fieldname,
 								fieldtype: df.fieldtype,
-								label: df.label,
+								label: __(df.label, null, df.parent),
 								insert_after_index: insert_after_index,
 								link_field: {
 									fieldname: values.fieldname,
@@ -2293,8 +2342,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				label: __("User Permissions"),
 				action: () =>
 					frappe.set_route("List", "User Permission", {
-						doctype: "Report",
-						name: this.report_name,
+						allow: "Report",
+						for_value: this.report_name,
 					}),
 				condition: () => frappe.user.has_role("System Manager"),
 				standard: true,
@@ -2318,12 +2367,18 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 							},
 						],
 						primary_action: (values) => {
+							const resized_widths = this.datatable.getResizedColumnWidths();
 							return frappe.call({
 								method: "frappe.desk.query_report.save_report",
 								args: {
 									reference_report: this.report_name,
 									report_name: values.report_name,
-									columns: this.get_visible_columns(),
+									columns: this.get_visible_columns().map((column) => ({
+										...column,
+										width: resized_widths.has(column.id)
+											? parseInt(resized_widths.get(column.id))
+											: column.width,
+									})),
 									filters: this.get_filter_values(),
 								},
 								callback: function (r) {
@@ -2479,7 +2534,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const execution_time_msg = __("Execution Time: {0} sec", [this.execution_time || 0.1]);
 
 		this.$report_footer.append(`<div class="col-md-12">
-			<span">${message}</span><span class="pull-right">${execution_time_msg}</span>
+			<span">${message}</span><span class="float-right">${execution_time_msg}</span>
 		</div>`);
 	}
 
@@ -2553,6 +2608,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			title,
 			description,
 			actions,
+			css_class: "whitespace-pre-wrap",
 		})[0].outerHTML;
 	}
 

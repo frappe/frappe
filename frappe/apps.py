@@ -185,12 +185,12 @@ def get_installed_apps(*, _ensure_on_bench: bool = False) -> list[str]:
 		return []
 
 	if not frappe.db:
-		frappe.connect()
+		frappe.connect(set_admin_as_user=False)
 
 	installed = orjson.loads(frappe.db.get_global("installed_apps") or "[]")
 
 	if _ensure_on_bench:
-		all_apps = frappe.cache.get_value("all_apps", get_all_apps)
+		all_apps = get_all_apps()
 		installed = [app for app in installed if app in all_apps]
 
 	return installed
@@ -203,7 +203,7 @@ def get_disabled_apps() -> list[str]:
 		return []
 
 	if not frappe.db:
-		frappe.connect()
+		frappe.connect(set_admin_as_user=False)
 
 	return orjson.loads(frappe.db.get_global("disabled_apps") or "[]")
 

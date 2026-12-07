@@ -28,7 +28,6 @@ Frappe Studio aims to improve how developers build applications with the Frappe 
 - Edit props and slots for any component with the powerful editor
 - Faster layout creation with form and CRUD utilities
 - Write page scripts (mirroring vue <script setup>) to add reactive state, computed values, watchers & handlers, usable across props, styles and events
-- Generate and modify pages with the built-in AI assistant
 - Use custom Vue components from the studio folder of your app in your bench
 - Export apps to your app's source and build them for production, served by Studio at their own route
 
@@ -53,8 +52,6 @@ Studio ships with the Frappe Framework (`develop`, v17). There is nothing to ins
 	bench browse studio.localhost --user Administrator
 	```
 4. Access the studio page at `studio.localhost:8000/studio` in your web browser, or through *Studio* in the desk's Build sidebar.
-
-To use the AI assistant, set your OpenRouter API key in Studio Settings.
 
 **For Frontend Development & Exported Apps**
 
@@ -92,6 +89,14 @@ It watches the `studio` folder of every installed app and imports changed app/pa
 bench build-studio-app <app-name>   # build an app for production
 bench --site <site-name> watch-studio # long running watcher to sync app/page/component JSON edited in files to DB
 ```
+
+### Migration Guides
+
+Upgrading a site that already has Studio apps:
+
+- [A database app's page scripts become modules](docs/migrate-custom-db-apps-to-modules.md)
+- [An exported app's pages and components move to frappe-ui v1](docs/migrate-exported-studio-apps-to-frappe-ui-v1.md)
+- [An exported app's global components become app components](docs/migrate-global-components-to-app-components.md)
 
 ### Using with AI Agents
 

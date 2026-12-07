@@ -9,6 +9,10 @@
       "import": "./src/index.ts",
       "types": "./src/index.ts"
     },
+    "./socket": {
+      "import": "./src/socket.ts",
+      "types": "./src/socket.ts"
+    },
     "./FormLayout": {
       "import": "./src/components/FormLayout/index.ts",
       "types": "./src/components/FormLayout/index.ts"
@@ -21,6 +25,14 @@
       "import": "./src/components/FileUpload/index.ts",
       "types": "./src/components/FileUpload/index.ts"
     },
+    "./EmailAccounts": {
+      "import": "./src/components/EmailAccounts/index.ts",
+      "types": "./src/components/EmailAccounts/index.ts"
+    },
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
+    },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"
@@ -32,6 +44,10 @@
     "./AutomationCanvas": {
       "import": "./src/components/AutomationCanvas/index.ts",
       "types": "./src/components/AutomationCanvas/index.ts"
+    },
+    "./AutomationBuilder": {
+      "import": "./src/components/AutomationBuilder/index.ts",
+      "types": "./src/components/AutomationBuilder/index.ts"
     },
     "./ListView": {
       "import": "./src/components/ListView/index.ts",
@@ -64,6 +80,10 @@
     "./fields": {
       "import": "./src/components/Fields/index.ts",
       "types": "./src/components/Fields/index.ts"
+    },
+    "./mobile": {
+      "import": "./src/mobile/index.ts",
+      "types": "./src/mobile/index.ts"
     },
     "./utils": {
       "import": "./src/utils/index.ts",
@@ -126,7 +146,8 @@
     "@vitejs/plugin-vue": ">=4",
     "@vueuse/core": ">=10.4.1",
     "autoprefixer": "^10.4.0",
-    "frappe-ui": ">=1.0.2",
+    "frappe-ui": ">=1.1.0",
+    "lowlight": "^3.3.0",
     "tailwindcss": "^3.4.0",
     "typescript": ">=5",
     "vite": ">=4",

@@ -25,6 +25,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		</div>`).prependTo(this.input_area);
 		this.$input_area = $(this.input_area);
 		this.$input = this.$input_area.find("input");
+		this.$input.data("control", this);
 		this.$link = this.$input_area.find(".link-btn");
 		this.$link_clear = this.$input_area.find(".btn-clear");
 		this.$link_open = this.$link.find(".btn-open");
@@ -159,6 +160,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		if (label) {
 			this.label = this.get_translated(label);
 			frappe.utils.add_link_title(this.get_options(), value, label);
+			this.title_value_map = { ...this.title_value_map, [this.label]: value };
 		}
 
 		return this.validate_and_set_in_model(value, e);
@@ -350,7 +352,10 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			const event = o.originalEvent;
 			if (event && [TABKEY, ENTERKEY].includes(event.keyCode)) {
 				const input = me.get_label_value().toLowerCase();
-				if (!input && event.keyCode === TABKEY) {
+				if (
+					event.keyCode === TABKEY &&
+					(!input || me.awesomplete_term !== me.get_label_value())
+				) {
 					e.preventDefault();
 					me.awesomplete.close();
 					return false;
@@ -404,10 +409,18 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 	 * @returns {boolean} - True if input matches the label, value, or description.
 	 */
 	input_matches_item(input, item) {
+		const parts = input.split("%");
 		return (
 			input &&
 			[this.get_translated(item.label ?? item.value), item.value, item.description].some(
-				(value) => cstr(value).toLowerCase().includes(input)
+				(value) => {
+					let text = cstr(value).toLowerCase();
+					return parts.every((part) => {
+						const index = text.indexOf(part);
+						text = text.slice(index + part.length);
+						return index !== -1;
+					});
+				}
 			)
 		);
 	}
@@ -475,6 +488,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		if (cache[doctype][term] != null) {
 			// immediately show from cache
 			this.awesomplete.list = cache[doctype][term];
+			this.awesomplete_term = term;
 		}
 
 		const filters = args.filters;
@@ -487,7 +501,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			args.filters = filters_str;
 		}
 		frappe.call({
-			type: use_get ? "GET" : "POST",
+			type: use_get ? "GET" : "QUERY",
 			method: "frappe.desk.search.search_link",
 			no_spinner: true,
 			cache: use_get,
@@ -555,6 +569,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				}
 				cache[doctype][term] = r.message;
 				this.awesomplete.list = cache[doctype][term];
+				this.awesomplete_term = term;
 				this.toggle_href(doctype);
 				r.message.forEach((item) => {
 					frappe.utils.add_link_title(doctype, item.value, item.label);
@@ -990,7 +1005,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					docname: value,
 					fields_to_fetch: columns_to_fetch,
 				},
-				can_cache ? "GET" : "POST",
+				can_cache ? "GET" : "QUERY",
 				{ cache: can_cache }
 			)
 			.then((response) => {

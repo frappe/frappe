@@ -25,6 +25,24 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 		)
 			.prependTo(me.input_area)
 			.toggle(false);
+		this.$value.find(".attached-file-link").on("click", (event) => {
+			const file_url = event.currentTarget.getAttribute("href");
+			if (
+				!this.frm?.attachments ||
+				!file_url ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.button !== 0
+			) {
+				return;
+			}
+			event.preventDefault();
+			this.frm.attachments.show_attachment_preview(
+				{ file_name: event.currentTarget.textContent },
+				file_url
+			);
+		});
 		this.input = this.$input.get(0);
 		this.set_input_attributes();
 		this.has_input = true;
@@ -88,6 +106,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			options.doctype = this.frm.doctype;
 			options.docname = this.frm.docname;
 			options.fieldname = this.df.fieldname;
+			options.field_doctype = this.doctype;
 			options.keep_grid_form_open = true;
 			options.make_attachments_public = this.df.make_attachment_public
 				? 1
@@ -112,25 +131,17 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 				filename = file_url_parts[1];
 				dataurl = file_url_parts[2] + ":" + file_url_parts[3];
 			}
+			let href = dataurl || this.value;
+			if (frappe.utils.has_unsafe_url_scheme(href)) href = null;
 			if (this.$input && this.$value) {
 				this.$input.toggle(false);
 				this.$value
 					.toggle(true)
 					.find(".attached-file-link")
 					.text(filename || this.value)
-					.attr("href", dataurl || this.value);
+					.attr("href", href);
 			} else {
-				this.$wrapper.html(`
-					<div class="attached-file flex justify-between align-center">
-						<div class="ellipsis">
-							<a target="_blank"></a>
-						</div>
-					</div>
-				`);
-				this.$wrapper
-					.find("a")
-					.text(filename || this.value)
-					.attr("href", dataurl || this.value);
+				this.set_disp_area(value);
 			}
 		} else {
 			this.$input?.toggle(true);

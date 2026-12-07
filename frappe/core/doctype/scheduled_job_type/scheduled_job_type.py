@@ -11,6 +11,7 @@ from croniter import CroniterBadCronError, croniter
 
 import frappe
 from frappe import _
+from frappe.app_state import get_disabled_modules
 from frappe.model.document import Document
 from frappe.utils import get_datetime, now_datetime
 from frappe.utils.background_jobs import enqueue, is_job_enqueued
@@ -76,6 +77,12 @@ class ScheduledJobType(Document):
 	@property
 	def is_app_disabled(self) -> bool:
 		"""True when this job belongs to an app that is disabled on this site."""
+		if self.server_script:
+			disabled_modules = get_disabled_modules()
+			return (
+				bool(disabled_modules)
+				and frappe.db.get_value("Server Script", self.server_script, "module") in disabled_modules
+			)
 		return bool(self.method) and self.method.split(".", 1)[0] in frappe.get_disabled_apps()
 
 	def enqueue(self, force=False) -> bool:
@@ -148,10 +155,13 @@ class ScheduledJobType(Document):
 		# A dynamic fallback like current time might miss the scheduler interval and job will never start.
 		last_execution = get_datetime(self.last_execution or self.creation)
 
+		# an hourly run that starts after the hour would otherwise skip the next slot
+		if self.frequency == "Hourly Maintenance":
+			last_execution -= timedelta(minutes=maintenance_offset)
 		next_execution = parse_cron(self.cron_format).get_next(datetime, start_time=last_execution)
 		if self.frequency in ("Hourly Maintenance", "Daily Maintenance"):
 			next_execution += timedelta(minutes=maintenance_offset)
-		return parse_cron(self.cron_format).get_next(datetime, start_time=last_execution)
+		return next_execution
 
 	def execute(self):
 		if self.is_app_disabled:
@@ -209,7 +219,7 @@ class ScheduledJobType(Document):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": self.name})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def execute_event(doc: str | dict):
 	frappe.only_for("System Manager")
 	doc = frappe.parse_json(doc)

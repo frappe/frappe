@@ -11,11 +11,16 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 			title: __("Background Tasks"),
 			trigger_selector: ".sidebar-background-tasks",
 			on_open: () => this.on_open(),
+			on_close: () => this.toggle_button_visibility(),
 		});
 		this.body = this.panel.$body;
 
 		this.setup_events();
 		this.update_tasks();
+	}
+
+	get has_active_tasks() {
+		return this.db_tasks.some((t) => t.status === "Queued" || t.status === "Running");
 	}
 
 	/** Whether the panel is on screen. Realtime updates only touch the DOM when it is. */
@@ -35,9 +40,13 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 
 	// A trigger lives in the sidebar and another in the dock's rail, and the rail is built
 	// after this view on some navigations. Re-queried each call so both are covered, the same
-	// way the unread count reaches every bell.
+	// way the unread count reaches every bell. Stays shown while the panel is open, so the
+	// trigger does not vanish when the last task finishes.
 	toggle_button_visibility() {
-		$(".sidebar-background-tasks").toggleClass("hidden", !this.db_tasks?.length);
+		$(".sidebar-background-tasks").toggleClass(
+			"hidden",
+			!this.has_active_tasks && !this.is_open
+		);
 	}
 
 	setup_events() {
@@ -89,6 +98,7 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 				if (data.status && data.status !== task.status) {
 					task.status = data.status;
 					status_changed = true;
+					this.toggle_button_visibility();
 				}
 
 				if (this.is_open) {
@@ -98,9 +108,8 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 						let $task = this.body.find(`[data-task-id="${data.task_id}"]`);
 						if (data.progress !== undefined) {
 							$task
-								.find(".progress-bar")
-								.css("width", `${data.progress}%`)
-								.attr("aria-valuenow", data.progress);
+								.find(".es-progress")
+								.replaceWith(this.get_progress_html(data.progress));
 						}
 						if (data.stage !== undefined) {
 							$task.find(".bg-task-stage").text(data.stage);
@@ -160,6 +169,7 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 			.call({
 				method: "frappe.core.doctype.background_task.background_task.get_recent_tasks",
 				args: { limit: 15 },
+				type: "GET",
 			})
 			.then((r) => {
 				this.db_tasks = r.message || [];
@@ -195,16 +205,20 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 		`);
 	}
 
+	get_progress_html(value) {
+		return frappe.ui.progress.html({ value: flt(value), size: "md", css_class: "mt-2" });
+	}
+
 	get_task_html(task) {
 		const status_colors = {
-			Running: { bg: "bg-primary", color: "blue" },
-			Completed: { bg: "bg-success", color: "green" },
-			Failed: { bg: "bg-danger", color: "red" },
-			Queued: { bg: "bg-warning", color: "amber" },
-			Cancelled: { bg: "bg-secondary", color: "gray" },
+			Running: "blue",
+			Completed: "green",
+			Failed: "red",
+			Queued: "amber",
+			Cancelled: "gray",
 		};
 
-		const { bg: bg_class, color } = status_colors[task.status] || status_colors["Running"];
+		const color = status_colors[task.status] || status_colors["Running"];
 		let progress = task.progress || 0;
 
 		let progress_bar = "";
@@ -215,9 +229,7 @@ frappe.ui.BackgroundTasks = class BackgroundTasks {
 
 			let bar_html = "";
 			if (task.show_progress_bar !== 0) {
-				bar_html = `<div class="progress">
-					<div class="progress-bar ${bg_class}" role="progressbar" style="width: ${progress}%;" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"></div>
-				</div>`;
+				bar_html = this.get_progress_html(progress);
 			}
 
 			progress_bar = `

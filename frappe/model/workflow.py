@@ -152,6 +152,11 @@ def evaluate_workflow_value(value, evaluate_as_expression, doc):
 @frappe.whitelist()
 def apply_workflow(doc: Document | str | dict, action: str):
 	"""Allow workflow action on the current doc"""
+	return run_workflow_transition(doc, action).copy_with_fieldlevel_read_permissions()
+
+
+def run_workflow_transition(doc: Document | str | dict, action: str) -> Document:
+	"""Apply `action` to `doc` and return the document, without masking fields the user cannot read."""
 	doc = frappe.get_doc(frappe.parse_json(doc))
 	doc.load_from_db()
 	workflow = get_workflow(doc.doctype, doc)
@@ -311,7 +316,8 @@ def validate_workflow(doc):
 	if getattr(doc, "_doc_before_save", None):
 		current_state = doc._doc_before_save.get(workflow.workflow_state_field)
 
-	if current_state in workflow.get_peer_states():
+	entered_from_peer = current_state in workflow.get_peer_states()
+	if entered_from_peer:
 		current_state = get_state_for_docstatus(workflow, doc.docstatus)
 		doc.set(workflow.workflow_state_field, current_state)
 
@@ -353,6 +359,45 @@ def validate_workflow(doc):
 				_("Workflow State transition not allowed from {0} to {1}").format(bold_current, bold_next),
 				WorkflowPermissionError,
 			)
+
+		if not any(has_approval_access(frappe.session.user, doc._doc_before_save, d) for d in transition):
+			frappe.throw(_("Self approval is not allowed"), WorkflowPermissionError)
+
+	elif not entered_from_peer and doc.docstatus != (
+		doc._doc_before_save.docstatus if doc._doc_before_save else DocStatus.DRAFT
+	):
+		validate_docstatus_change(doc, workflow)
+
+
+def validate_docstatus_change(doc, workflow):
+	"""Move `doc` along a transition the user may take into its new docstatus.
+
+	Raises WorkflowPermissionError when the workflow has transitions into that docstatus
+	but none the user may take from the current state.
+	"""
+	target_states = {d.state for d in workflow.states if cint(d.doc_status) == doc.docstatus}
+	transitions = [d for d in workflow.transitions if d.next_state in target_states]
+	if not transitions:
+		return
+
+	current_state = doc.get(workflow.workflow_state_field)
+	roles = frappe.get_roles()
+	for transition in transitions:
+		if (
+			transition.state == current_state
+			and transition.allowed in roles
+			and is_transition_condition_satisfied(transition, doc)
+			and has_approval_access(frappe.session.user, doc, transition)
+		):
+			doc.set(workflow.workflow_state_field, transition.next_state)
+			return
+
+	message = (
+		_("You cannot submit this document from workflow state {0}")
+		if doc.docstatus.is_submitted()
+		else _("You cannot cancel this document from workflow state {0}")
+	)
+	frappe.throw(message.format(frappe.bold(current_state)), WorkflowPermissionError)
 
 
 def get_workflow(doctype, doc: "Document | dict | None" = None) -> "Workflow | None":
@@ -406,7 +451,7 @@ def _bulk_workflow_action(docnames, doctype, action):
 		message_dict = {}
 		try:
 			show_progress(docnames, _("Applying: {0}").format(action), idx, docname)
-			apply_workflow(frappe.get_doc(doctype, docname), action)
+			run_workflow_transition(frappe.get_doc(doctype, docname), action)
 			frappe.db.commit()
 		except Exception as e:
 			if not frappe.message_log:
@@ -455,20 +500,17 @@ def _bulk_workflow_action(docnames, doctype, action):
 
 def print_workflow_log(messages, title, doctype, indicator):
 	if messages.keys():
-		msg = f"<h4>{title}</h4>"
+		msg = f"<p>{frappe.bold(title)}</p><ul>"
 
 		for doc in messages.keys():
-			if len(messages[doc]):
-				html = f"<details><summary>{frappe.utils.get_link_to_form(doctype, doc)}</summary>"
-				for log in messages[doc]:
-					if log.get("message"):
-						html += "<div class='small text-muted' style='padding:2.5px'>{}</div>".format(
-							log.get("message")
-						)
-				html += "</details>"
-			else:
-				html = f"<div>{doc}</div>"
+			html = f"<li>{frappe.utils.get_link_to_form(doctype, doc)}"
+			for log in messages[doc]:
+				if log.get("message"):
+					html += "<div>{}</div>".format(log.get("message"))
+			html += "</li>"
 			msg += html
+
+		msg += "</ul>"
 
 		frappe.msgprint(
 			msg, title=_("Workflow Status"), indicator=indicator, is_minimizable=True, realtime=True

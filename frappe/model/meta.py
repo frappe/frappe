@@ -182,7 +182,8 @@ class Meta(Document):
 		return _serialize(self, no_nulls=no_nulls)
 
 	def get_link_fields(self):
-		return self.get("fields", {"fieldtype": "Link", "options": ["!=", "[Select]"]})
+		# Callers can change the returned list
+		return self._link_fields.copy()
 
 	def get_data_fields(self):
 		return self.get("fields", {"fieldtype": "Data"})
@@ -196,7 +197,7 @@ class Meta(Document):
 	def get_masked_fields(self, parenttype=None):
 		import copy
 
-		if frappe.session.user == "Administrator":
+		if frappe.session.user == "Administrator" or not self._has_mask_fields:
 			return []
 		cache_key = f"masked_fields::{self.name}::{parenttype or ''}::{frappe.session.user}"
 		masked_fields = frappe.cache.get_value(cache_key)
@@ -213,6 +214,14 @@ class Meta(Document):
 			frappe.cache.set_value(cache_key, masked_fields)
 
 		return masked_fields
+
+	@cached_property
+	def _has_mask_fields(self) -> bool:
+		return any(df.get("mask") for df in self.fields)
+
+	@cached_property
+	def _link_fields(self):
+		return self.get("fields", {"fieldtype": "Link", "options": ["!=", "[Select]"]})
 
 	@cached_property
 	def _dynamic_link_fields(self):
@@ -341,21 +350,18 @@ class Meta(Document):
 		These fields are of type Data, Link, Text, Readonly and their
 		fetch_from property is set as `link_fieldname`.`source_fieldname`"""
 
-		out = []
+		if link_fieldname:
+			return list(self._fields_to_fetch_by_link.get(link_fieldname, ()))
 
-		if not link_fieldname:
-			link_fields = [df.fieldname for df in self.get_link_fields()]
+		link_fields = {df.fieldname for df in self.get_link_fields()}
+		return [df for df in self.fields if _get_fetch_from_link_fieldname(df) in link_fields]
 
+	@cached_property
+	def _fields_to_fetch_by_link(self):
+		out = {}
 		for df in self.fields:
-			if df.fieldtype not in NO_VALUE_FIELDS and getattr(df, "fetch_from", None):
-				if link_fieldname:
-					if df.fetch_from.startswith(link_fieldname + "."):
-						out.append(df)
-				else:
-					if "." in df.fetch_from:
-						fieldname = df.fetch_from.split(".", 1)[0]
-						if fieldname in link_fields:
-							out.append(df)
+			if link_fieldname := _get_fetch_from_link_fieldname(df):
+				out.setdefault(link_fieldname, []).append(df)
 
 		return out
 
@@ -953,16 +959,13 @@ def get_field_currency(df, doc=None):
 			if doc.get("parenttype"):
 				if currency:
 					ref_docname = doc.name
-				else:
-					if frappe.get_meta(doc.parenttype).has_field(df.get("options")):
-						# only get_value if parent has currency field
+				elif frappe.get_meta(doc.parenttype).has_field(df.get("options")):
+					# The in-memory parent is current and may not be in the database yet
+					parent = getattr(doc, "parent_doc", None)
+					if parent:
+						currency = parent.get(df.get("options"))
+					if not currency:
 						currency = frappe.db.get_value(doc.parenttype, doc.parent, df.get("options"))
-						if not currency:
-							# Parent may not be in DB yet (new document being saved).
-							# Use the in-memory parent document reference if available.
-							parent = getattr(doc, "parent_doc", None)
-							if parent:
-								currency = parent.get(df.get("options"))
 
 		if currency:
 			frappe.local.field_currency.setdefault((doc.doctype, ref_docname), frappe._dict()).setdefault(
@@ -1101,6 +1104,14 @@ def _update_field_order_based_on_insert_after(field_order, insert_after_map):
 
 
 CACHE_PROPERTIES = frozenset(prop for prop, value in vars(Meta).items() if isinstance(value, cached_property))
+
+
+def _get_fetch_from_link_fieldname(df):
+	fetch_from = getattr(df, "fetch_from", None)
+	if df.fieldtype in NO_VALUE_FIELDS or not fetch_from or "." not in fetch_from:
+		return None
+
+	return fetch_from.split(".", 1)[0]
 
 
 def _serialize(doc, no_nulls=False, *, is_child=False):

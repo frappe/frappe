@@ -12,9 +12,9 @@ import orjson
 from werkzeug.wrappers import Request, Response
 
 import frappe
-from frappe.mcp import protocol, server
+from frappe.auth import get_oauth_client_name, set_agent
+from frappe.mcp import access, protocol, server
 from frappe.mcp.protocol import McpError
-from frappe.permissions import SYSTEM_USER_ROLE
 
 
 @dataclass
@@ -34,8 +34,8 @@ def handle_request(request: Request) -> Response:
 	check_origin(request)
 	if frappe.session.user == "Guest":
 		raise McpError(protocol.INVALID_REQUEST, "Authentication required", status=401)
-	if SYSTEM_USER_ROLE not in frappe.get_roles():
-		raise McpError(protocol.INVALID_REQUEST, "MCP is only available to desk users", status=403)
+	if not access.allows(set(frappe.get_roles())):
+		raise McpError(protocol.INVALID_REQUEST, "Your roles do not allow MCP access", status=403)
 	if not request.is_json:
 		raise McpError(protocol.INVALID_REQUEST, "Content-Type must be application/json", status=415)
 	if not request.accept_mimetypes["application/json"]:
@@ -48,6 +48,7 @@ def handle_request(request: Request) -> Response:
 	if context.version == protocol.LATEST_VERSION:
 		check_headers(request, payload, params)
 		check_metadata(params)
+	set_agent(agent_name(params), "MCP")
 
 	if "id" not in payload:
 		# Notifications never execute a tool and never receive a JSON-RPC response.
@@ -124,9 +125,10 @@ def check_headers(request: Request, payload: dict, params: dict) -> None:
 		raise McpError(protocol.HEADER_MISMATCH, "Protocol version header must match request metadata")
 	if request.headers.get("Mcp-Method") != payload["method"]:
 		raise McpError(protocol.HEADER_MISMATCH, "Mcp-Method header must match method")
-	if payload["method"] == "tools/call":
-		if decode_name(request.headers.get("Mcp-Name")) != params.get("name") or "name" not in params:
-			raise McpError(protocol.HEADER_MISMATCH, "Mcp-Name header must match the tool name")
+	name_field = {"tools/call": "name", "resources/read": "uri"}.get(payload["method"])
+	if name_field:
+		if name_field not in params or decode_name(request.headers.get("Mcp-Name")) != params[name_field]:
+			raise McpError(protocol.HEADER_MISMATCH, "Mcp-Name header must match {0}".format(name_field))
 
 
 def check_metadata(params: dict) -> None:
@@ -135,6 +137,16 @@ def check_metadata(params: dict) -> None:
 		raise McpError(protocol.INVALID_PARAMS, "Client capabilities must be provided as an object")
 	if protocol.META_CLIENT in meta and not server.valid_identity(meta[protocol.META_CLIENT]):
 		raise McpError(protocol.INVALID_PARAMS, "Client identity requires a name and version")
+
+
+def agent_name(params: dict) -> str:
+	if name := get_oauth_client_name():
+		return name
+	meta = params.get("_meta")
+	client = meta.get(protocol.META_CLIENT) if isinstance(meta, dict) else None
+	if isinstance(client, dict) and isinstance(client.get("name"), str) and client["name"].strip():
+		return client["name"].strip()
+	return "MCP"
 
 
 def check_origin(request: Request) -> None:

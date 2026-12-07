@@ -112,12 +112,10 @@
 		overflow-y: auto;
 		position: static;
 		font-size: var(--text-base);
-		@include transition(all, 0.3s, cubic-bezier(0.4, 0, 0.2, 1));
 
 		// transition: width 200ms;
 		.sidebar-items {
 			width: 100%;
-			@include transition(all, 0.3s, cubic-bezier(0.4, 0, 0.2, 1));
 		}
 	}
 
@@ -144,7 +142,6 @@
 	.standard-sidebar-item {
 		display: flex;
 		position: relative;
-		@include transition(all, 0.3s, cubic-bezier(0.4, 0, 0.2, 1));
 
 		margin-bottom: 2px;
 		-webkit-user-select: none;
@@ -175,13 +172,12 @@
 			// `text-sm` in full, not just its size: the tracking and the weight used to come from
 			// whatever the page was set in, which is 14px's tracking worn by 13px text.
 			font-size: var(--text-sm);
-			line-height: 1.15;
+			line-height: normal;
 			font-weight: var(--font-weight-regular);
 			letter-spacing: 0.02em;
 			display: block;
 			flex: 1 1 auto;
 			align-items: center;
-			@include transition(all, 0.3s, cubic-bezier(0.4, 0, 0.2, 1));
 			cursor: pointer;
 			// `ml-2` from the glyph; `flex: 1` above is what pushes a suffix to the row's far end
 			margin-left: 8px;
@@ -194,7 +190,7 @@
 		// rows' own 13px.
 		.section-break .sidebar-item-label {
 			font-size: var(--text-base);
-			line-height: 1.15;
+			line-height: normal;
 			letter-spacing: 0.02em;
 		}
 
@@ -208,7 +204,6 @@
 			border-radius: var(--radius);
 			color: var(--ink-gray-6);
 			text-decoration: none;
-			@include transition(all, 0.3s, cubic-bezier(0.4, 0, 0.2, 1));
 
 			// no colour of its own: the glyph is the row's ink through currentColor, so it darkens
 			// with the label when the row goes active
@@ -263,7 +258,7 @@
 
 		span {
 			font-size: var(--text-md);
-			line-height: 1.15;
+			line-height: normal;
 			font-weight: var(--font-weight-medium);
 			letter-spacing: 0.015em;
 			color: var(--ink-gray-8);

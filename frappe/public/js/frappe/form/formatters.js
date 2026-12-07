@@ -36,21 +36,34 @@ frappe.form.formatters = {
 	Data: function (value, df) {
 		if (df && df.options == "URL") {
 			if (!value) return "";
-			return `<a href="${value}" title="Open Link" target="_blank">${value}</a>`;
+			const plain = frappe.utils.unescape_html(value);
+			const safe = frappe.utils.escape_html(plain);
+			if (frappe.utils.has_unsafe_url_scheme(plain)) return safe;
+			return `<a href="${safe}" title="Open Link" target="_blank">${safe}</a>`;
 		}
 		if (df && df.options == "IBAN") {
 			if (!value) return "";
 			return frappe.utils.get_formatted_iban(value);
 		}
 		value = value == null ? "" : value;
-
-		return frappe.form.formatters._apply_custom_formatter(value, df);
+		value = frappe.form.formatters._apply_custom_formatter(value, df);
+		if (df?.options == "Email" && value) {
+			return `<span dir="ltr">${value}</span>`;
+		}
+		return value;
 	},
 	Autocomplete: function (value, df) {
-		return __(frappe.form.formatters["Data"](value, df));
+		if (typeof df?.options === "string" && df.options[0] === "[") {
+			df = { ...df, options: frappe.utils.parse_json(df.options) };
+		}
+		return frappe.form.formatters.Select(value, df);
 	},
 	Select: function (value, df) {
-		return __(frappe.form.formatters["Data"](value, df));
+		if (Array.isArray(df?.options) && !is_null(value)) {
+			const option = df.options.find((o) => o?.label && cstr(o.value) === cstr(value));
+			if (option) value = option.label;
+		}
+		return __(frappe.form.formatters["Data"](value, df), null, df?.parent);
 	},
 	Float: function (value, docfield, options, doc) {
 		if (value === null) {
@@ -62,7 +75,7 @@ frappe.form.formatters = {
 			docfield.precision ||
 			cint(frappe.boot.sysdefaults && frappe.boot.sysdefaults.float_precision) ||
 			null;
-		if (docfield.options && docfield.options.trim()) {
+		if (docfield.options && docfield.options.trim() && !docfield.is_virtual) {
 			// options points to a currency field, but expects precision of float!
 			docfield.precision = precision;
 			return frappe.form.formatters.Currency(value, docfield, options, doc);
@@ -324,8 +337,8 @@ frappe.form.formatters = {
 		});
 		return html;
 	},
-	SmallText: function (value) {
-		return frappe.form.formatters.Text(value);
+	SmallText: function (value, df) {
+		return frappe.form.formatters.Text(value, df);
 	},
 	TextEditor: function (value) {
 		let formatted_value = frappe.form.formatters.Text(value);
@@ -387,7 +400,7 @@ frappe.form.formatters = {
 		if (!link_field) return "";
 		const formatted_values = rows.map((row) => {
 			const value = row[link_field.fieldname];
-			return `<span class="text-nowrap">
+			return `<span class="whitespace-nowrap">
 				${frappe.format(value, link_field, options, row)}
 			</span>`;
 		});
@@ -427,6 +440,7 @@ function get_link_display_value(doctype, link_title, value) {
 }
 function format_attachment_url(url) {
 	let escaped = frappe.utils.escape_html(url);
+	if (frappe.utils.has_unsafe_url_scheme(url)) return escaped;
 	return url ? `<a href="${escaped}" target="_blank">${escaped}</a>` : "";
 }
 

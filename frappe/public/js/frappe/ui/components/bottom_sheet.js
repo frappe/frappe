@@ -1,5 +1,7 @@
-import { validated, is_thenable, icon_html, TABBABLE, resolve_content } from "./utils.js";
+import { validated, is_thenable, icon_html, resolve_content, field_popup_open } from "./utils.js";
 import { normalize_options, build_item } from "./menu.js";
+import { place, VIEWPORT_PAD } from "./position.js";
+import { scrollbar_width, page_behind, guard_focus, trap_tab, return_focus } from "./overlay.js";
 
 frappe.provide("frappe.ui");
 
@@ -16,6 +18,8 @@ frappe.provide("frappe.ui");
 
 /**
  * @typedef {BottomSheetStep & Object} BottomSheetOpts
+ * @property {Element|JQuery} [anchor] What the sheet is about, such as a tapped card. Wider than a
+ *   phone, the sheet opens as a popover beside it; height, snap_points and swipes don't apply.
  * @property {Element|JQuery} [trigger] An existing element that opens the sheet.
  * @property {Object} [button] Options for a generated frappe.ui.button trigger (ignored when `trigger` is passed).
  * @property {"auto"|"half"|"full"} [height="auto"] auto fits the content up to 90% of the screen.
@@ -35,11 +39,11 @@ const FLICK = 0.5; // px per ms
 const EXPAND_DRAG = 40;
 const SETTLE_MS = 250; // keep in sync with the height transition in bottom_sheet.css
 
-// page-level layers that can be in <body> before a sheet opens and still take
-// focus from it; anything else added to <body> after it opened is allowed too
-const LAYERS = ".es-bottom-sheet-root, .modal, .datepickers-container, .es-toast-container";
 // the menu layer; a sheet lifted to or past it has to lift what it opens as well
 const MENU_LAYER = 1060;
+// a popover's gap from its anchor, and the least height worth showing when no side fits it
+const POPOVER_GAP = 8;
+const POPOVER_MIN_HEIGHT = 240;
 
 let id_counter = 0;
 const open_sheets = new Set();
@@ -63,15 +67,6 @@ function layer_above_open_dialogs(root) {
 }
 
 const z_of = (el) => parseInt(getComputedStyle(el).zIndex) || 0;
-
-// a classic Link / Autocomplete suggestion list or the date picker, open on the field
-function field_popup_open(target) {
-	const list = target
-		.closest?.(".awesomplete")
-		?.querySelector(":scope > ul, :scope > [role='listbox']");
-	if (list && !list.hidden && list.children.length) return true;
-	return !!document.querySelector(".datepicker.active");
-}
 
 // a header or footer: one piece of the caller's content, or several side by side
 function slot_parts(content, sheet) {
@@ -134,7 +129,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		if (this.root) return;
 		this.return_focus = document.activeElement;
 		// the page behind; taken before rendering, so pickers the content makes aren't in it
-		this.background = new Set(document.body.children);
+		this.background = page_behind();
 		this.title_id = `es-bottom-sheet-${++id_counter}-title`;
 
 		const root = document.createElement("div");
@@ -149,6 +144,9 @@ frappe.ui.BottomSheet = class BottomSheet {
 				<div class="es-bottom-sheet__footer flex gap-2"></div>
 			</div>`;
 		this.root = root;
+		const anchor = $(this.opts.anchor)[0];
+		this.popover = !!anchor && anchor.isConnected && !frappe.is_mobile();
+		if (this.popover) root.setAttribute("data-presentation", "popover");
 		this.scrim = root.querySelector(".es-bottom-sheet__scrim");
 		this.panel = root.querySelector(".es-bottom-sheet");
 		this.header = root.querySelector(".es-bottom-sheet__header");
@@ -159,15 +157,16 @@ frappe.ui.BottomSheet = class BottomSheet {
 		// fresh copies per open: content() runs again and nothing built last time is reused
 		this.steps = [{ ...this.opts }];
 		this.render();
-		this.set_height(this.snap_points[0] || this.height);
+		this.set_height(this.popover ? "auto" : this.snap_points[0] || this.height);
 
 		this.lift_layers(layer_above_open_dialogs(root));
 		document.body.appendChild(root);
+		if (this.popover) this.place_popover();
 		root.setAttribute("data-state", "open");
 		if (!open_sheets.size) {
 			const html = document.documentElement;
 			// keep the scrollbar's space only if there was a scrollbar to hide
-			html.classList.toggle("es-bottom-sheet-gutter", window.innerWidth > html.clientWidth);
+			html.classList.toggle("es-bottom-sheet-gutter", scrollbar_width() > 0);
 			html.classList.add("es-bottom-sheet-open");
 		}
 		open_sheets.add(this);
@@ -200,10 +199,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 		// back to where it came from, unless the tap that closed it moved focus on
 		// (an option that opened another sheet or a dialog)
-		const active = document.activeElement;
-		if (!active || active === document.body || root.contains(active)) {
-			(this.trigger_el || this.return_focus)?.focus?.({ preventScroll: true });
-		}
+		return_focus(this.trigger_el || this.return_focus, root);
 		this.opts.on_close && this.opts.on_close(reason);
 	}
 
@@ -278,6 +274,8 @@ frappe.ui.BottomSheet = class BottomSheet {
 			this.render_footer(step);
 		});
 		step.on_show && step.on_show(this);
+		// a step of another height moves the popover to fit
+		if (this.popover && this.root?.isConnected) this.place_popover();
 		if (motion) {
 			// cleared and reflowed first, so a second push or pop replays the slide
 			this.body.removeAttribute("data-motion");
@@ -289,6 +287,33 @@ frappe.ui.BottomSheet = class BottomSheet {
 				{ once: true }
 			);
 		}
+	}
+
+	/** Beside the anchor where the whole panel fits, else above or below it, scrolling. */
+	place_popover() {
+		const anchor = $(this.opts.anchor)[0];
+		if (!anchor || !anchor.isConnected) return;
+		this.panel.style.maxHeight = "";
+		const rect = anchor.getBoundingClientRect();
+		const room = {
+			right: window.innerWidth - rect.right,
+			left: rect.left,
+			bottom: window.innerHeight - rect.bottom,
+			top: rect.top,
+		};
+		const size = (side) =>
+			side === "left" || side === "right" ? this.panel.offsetWidth : this.panel.offsetHeight;
+		// after the card in reading order first
+		const sides = frappe.utils.is_rtl()
+			? ["left", "right", "bottom", "top"]
+			: ["right", "left", "bottom", "top"];
+		let side = sides.find((s) => room[s] >= size(s) + POPOVER_GAP + VIEWPORT_PAD);
+		if (!side) {
+			side = room.bottom >= room.top ? "bottom" : "top";
+			const fits = room[side] - POPOVER_GAP - VIEWPORT_PAD;
+			this.panel.style.maxHeight = `${Math.max(fits, POPOVER_MIN_HEIGHT)}px`;
+		}
+		place(this.panel, rect, side, "start", POPOVER_GAP);
 	}
 
 	render_header(step) {
@@ -388,7 +413,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		const groups = normalize_options(options);
 		// one label column: rows without an icon keep its space when any row has one
 		const reserve_icon_space = groups.some((group) =>
-			group.options.some((item) => item.icon || item.image)
+			group.options.some((item) => item.icon || item.image || item.letter)
 		);
 		for (const group of groups) {
 			const section = document.createElement("div");
@@ -511,18 +536,11 @@ frappe.ui.BottomSheet = class BottomSheet {
 			if (this.steps.length > 1) this.pop();
 			else if (this.dismissible) this.close("escape");
 		};
-		this.onkeydown = (e) => e.key === "Tab" && this.trap_tab(e);
+		this.onkeydown = (e) => e.key === "Tab" && trap_tab(this.panel, e);
 		// the scrim can't take focus, so a press on it would drop focus on <body>
 		this.onscrimpress = (e) => e.preventDefault();
 		this.onscrimclick = () =>
 			this.dismissible ? this.close("scrim") : this.panel.focus({ preventScroll: true });
-		// modal: focus that reaches the page behind comes back
-		this.onfocusin = (e) => {
-			let top = e.target;
-			while (top && top.parentElement !== document.body) top = top.parentElement;
-			if (!top || !this.background.has(top) || top.matches(LAYERS)) return;
-			this.panel.focus({ preventScroll: true });
-		};
 		this.ondragstart = (e) => this.drag_start(e);
 		// an on-screen keyboard shrinks the visual viewport; the sheet sits above it
 		this.onviewport = () => {
@@ -539,11 +557,16 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.panel.addEventListener("keydown", this.onkeydown);
 		this.scrim.addEventListener("mousedown", this.onscrimpress);
 		this.scrim.addEventListener("click", this.onscrimclick);
-		document.addEventListener("focusin", this.onfocusin);
-		this.root
-			.querySelector(".es-bottom-sheet__grip")
-			.addEventListener("pointerdown", this.ondragstart);
-		this.header.addEventListener("pointerdown", this.ondragstart);
+		this.release_focus = guard_focus(this.panel, this.background);
+		if (this.popover) {
+			this.onreposition = () => this.place_popover();
+			window.addEventListener("resize", this.onreposition);
+		} else {
+			this.root
+				.querySelector(".es-bottom-sheet__grip")
+				.addEventListener("pointerdown", this.ondragstart);
+			this.header.addEventListener("pointerdown", this.ondragstart);
+		}
 		window.visualViewport?.addEventListener("resize", this.onviewport);
 		window.visualViewport?.addEventListener("scroll", this.onviewport);
 		// a keyboard already up when the sheet opens
@@ -552,30 +575,10 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 	unbind() {
 		this.drag_end();
-		document.removeEventListener("focusin", this.onfocusin);
+		this.release_focus();
+		window.removeEventListener("resize", this.onreposition);
 		window.visualViewport?.removeEventListener("resize", this.onviewport);
 		window.visualViewport?.removeEventListener("scroll", this.onviewport);
-	}
-
-	// modal, so Tab cycles inside the sheet
-	trap_tab(e) {
-		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter(
-			(el) => el.offsetParent !== null
-		);
-		if (!tabbables.length) {
-			e.preventDefault();
-			return;
-		}
-		const first = tabbables[0];
-		const last = tabbables[tabbables.length - 1];
-		const active = document.activeElement;
-		if (e.shiftKey && (active === first || active === this.panel)) {
-			e.preventDefault();
-			last.focus();
-		} else if (!e.shiftKey && active === last) {
-			e.preventDefault();
-			first.focus();
-		}
 	}
 
 	drag_start(e) {

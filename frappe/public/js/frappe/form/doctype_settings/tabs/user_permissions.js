@@ -2,7 +2,7 @@ frappe.doctype_settings.register("user-permissions", function (panel, doctype) {
 	let list;
 	panel.set_view({
 		title: __("User Permissions"),
-		description: __("Restrict specific users to specific {0} records.", [doctype]),
+		description: __("Restrict specific users to specific {0} records.", [__(doctype)]),
 		// Add sits top-right by the title (like the Roles tab); the list keeps its search box.
 		actions: [
 			{
@@ -74,7 +74,7 @@ function user_cell(row) {
 	const name = row.full_name || row.user;
 	const avatar = frappe.ui.avatar.html({ label: name, image: row.user_image, size: "lg" });
 	const email = row.full_name
-		? `<div class="text-ink-gray-5 text-xs truncate">${esc(row.user)}</div>`
+		? `<div class="text-ink-gray-5 text-xs truncate">${esc(row.email || row.user)}</div>`
 		: "";
 	return `<div class="flex items-center gap-2">
 		${avatar}
@@ -90,7 +90,7 @@ function applicable_badge(row) {
 		return frappe.ui.badge.html({ label: __("All DocTypes"), theme: "blue" });
 	}
 	if (row.applicable_for) {
-		return frappe.ui.badge.html({ label: frappe.utils.escape_html(row.applicable_for) });
+		return frappe.ui.badge.html({ label: __(row.applicable_for) });
 	}
 	return "";
 }

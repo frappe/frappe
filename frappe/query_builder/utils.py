@@ -11,10 +11,15 @@ from pypika.queries import (  # nosemgrep: frappe-monkey-patching-not-allowed
 	QueryBuilder,
 	_SetOperation,
 )
-from pypika.terms import PseudoColumn
+from pypika.terms import PseudoColumn, Term  # nosemgrep: frappe-monkey-patching-not-allowed
 
 import frappe
-from frappe.query_builder.terms import NamedParameterWrapper, PostgresAwareCriterion
+from frappe.query_builder.terms import (
+	EscapedValueWrapper,
+	LikeCriterion,
+	NamedParameterWrapper,
+	PostgresAwareCriterion,
+)
 
 # Frappe's public query-builder helpers are installed on Base below. This is the
 # existing framework extension mechanism rather than an app overriding Frappe.
@@ -182,7 +187,7 @@ def execute_query(query, *args, _db=None, **kwargs):
 	dt = query.__dict__.get("_doctype")
 	parent_dt = query.__dict__.get("_parent_doctype")
 	fields = query.__dict__.get("_fields_list", [])
-	child_queries = query._child_queries
+	child_queries = query.__dict__.get("_child_queries")
 	name_field_injected = query.__dict__.get("_name_field_injected", False)
 	query, params = prepare_query(query)
 	if db.db_type == "sqlite":
@@ -190,7 +195,7 @@ def execute_query(query, *args, _db=None, **kwargs):
 		kwargs["_skip_sqlite_transpilation"] = True
 	result = db.sql(query, params, *args, **kwargs)  # nosemgrep
 
-	if child_queries and isinstance(child_queries, list) and result:
+	if child_queries and result:
 		execute_child_queries(child_queries, result)
 		if dt:
 			mask_child_query_fields(child_queries, result)
@@ -251,12 +256,24 @@ def execute_child_queries(queries, result):
 					row[child_query.fieldname].append(d)
 
 
-def prepare_query(query):
-	from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX, check_safe_sql_query
+def render_criterion(criterion: Term) -> str:
+	"""Render a criterion to namespaced SQL with its values escaped and inlined.
 
+	Uses `frappe.db.escape` instead of pypika's quote-doubling, which a backslash
+	breaks out of on MariaDB.
+	"""
+	quote_char = "`" if frappe.db.db_type == "mariadb" else '"'
+	return criterion.get_sql(
+		with_namespace=True, quote_char=quote_char, param_wrapper=EscapedValueWrapper(), subquery=True
+	)
+
+
+def prepare_query(query):
 	param_collector = NamedParameterWrapper()
 	query = query.get_sql(param_wrapper=param_collector)
 	if frappe.local.flags.get("in_safe_exec", False):
+		from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX, check_safe_sql_query
+
 		if not check_safe_sql_query(query, throw=False):
 			callstack = inspect.stack()
 
@@ -274,6 +291,8 @@ def prepare_query(query):
 				raise frappe.PermissionError("Only SELECT SQL allowed in scripting")
 
 	if frappe.local.flags.get("in_render_safe_exec", False):
+		from frappe.utils.safe_exec import check_safe_sql_query
+
 		check_safe_sql_query(query, throw=True)
 
 	assert isinstance(query, str), "prepared query must be a SQL string"
@@ -324,10 +343,10 @@ def patch_like_operators():
 	from pypika.terms import Term  # nosemgrep: frappe-monkey-patching-not-allowed
 
 	def like(self, expr: str):
-		return PostgresAwareCriterion(Matching.like, Matching.ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.like, Matching.ilike, self, self.wrap_constant(expr))
 
 	def not_like(self, expr: str):
-		return PostgresAwareCriterion(Matching.not_like, Matching.not_ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.not_like, Matching.not_ilike, self, self.wrap_constant(expr))
 
 	Term.like = like  # nosemgrep: frappe-monkey-patching-not-allowed
 	Term.not_like = not_like  # nosemgrep: frappe-monkey-patching-not-allowed

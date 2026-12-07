@@ -1,11 +1,11 @@
 frappe.provide("frappe.ui");
 
 /**
- * The bottom tab bar on phones. The bar itself is frappe-ui's <frappe-mobile-nav>
- * custom element (prebuilt into lib/frappe-mobile-nav.js and loaded with Vue from
- * mobile_nav.bundle.js once the screen is phone-sized). This class only picks
+ * The bottom tab bar on phones. The bar itself is frappe-ui's <es-bottom-bar>
+ * custom element (prebuilt into lib/es-bottom-bar.js and loaded with Vue from
+ * bottom_bar.bundle.js once the screen is phone-sized). This class only picks
  * the tabs and wires each one to something Desk already has. It ships in
- * mobile_nav.bundle.js, so a desktop downloads none of it. Search, Notifications and
+ * bottom_bar.bundle.js, so a desktop downloads none of it. Search, Notifications and
  * Profile are pages of their own (desk/page/search, notifications, profile), for phones only.
  *
  * The tabs are the same everywhere. Where you are lives in the page header instead: tapping
@@ -14,18 +14,18 @@ frappe.provide("frappe.ui");
  *
  * It is always in the DOM once built; mobile_nav.scss shows it below the md breakpoint
  * only, so rotating or resizing past 768px needs no JS. It is built when
- * mobile_nav.bundle.js loads, which mobile_nav_loader.js does on a phone-sized screen.
+ * bottom_bar.bundle.js loads, which mobile_nav_loader.js does on a phone-sized screen.
  */
 frappe.ui.MobileNav = class MobileNav {
 	constructor() {
-		this.nav = document.createElement("frappe-mobile-nav");
+		this.nav = document.createElement("es-bottom-bar");
 		this.nav.className = "desk-mobile-nav";
 		this.tabs = this.get_tabs().map((tab) => this.make_tab(tab));
 		document.body.appendChild(this.nav);
 
 		// .main-section makes room for the bar only once the element can draw it, so a
-		// missing frappe-mobile-nav.js costs no blank strip at the bottom of the page.
-		customElements.whenDefined("frappe-mobile-nav").then(() => {
+		// missing es-bottom-bar.js costs no blank strip at the bottom of the page.
+		customElements.whenDefined("es-bottom-bar").then(() => {
 			this.defined = true;
 			this.apply_page_visibility();
 		});
@@ -35,6 +35,7 @@ frappe.ui.MobileNav = class MobileNav {
 			this.set_active();
 			this.route_changed = true;
 			this.close_sheet();
+			this.update_back_to_top?.();
 		});
 		this.set_active();
 
@@ -53,6 +54,36 @@ frappe.ui.MobileNav = class MobileNav {
 
 		// A form on a phone has a back button in place of the tab bar (see apply_page_visibility).
 		$(document).on("click", ".page-head .page-back-button", () => this.go_back());
+
+		this.make_back_to_top();
+	}
+
+	// Desk scrolls every page inside .main-section, which the phone's tap-the-clock gesture
+	// does not reach.
+	make_back_to_top() {
+		const main_section = document.querySelector(".main-section");
+		if (!main_section) return;
+		const button = frappe.ui.button({
+			label: __("Back to top"),
+			icon: "arrow-up",
+			variant: "outline",
+			size: "md",
+			css_class: "desk-back-to-top rounded-full shadow-md",
+			onclick: () => {
+				const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+				main_section.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+			},
+		});
+		document.body.appendChild(button[0]);
+
+		let frame = null;
+		const update = () => {
+			frame = null;
+			const shown = main_section.scrollTop > main_section.clientHeight * 2;
+			document.body.classList.toggle("has-back-to-top", shown);
+		};
+		this.update_back_to_top = () => (frame ??= requestAnimationFrame(update));
+		main_section.addEventListener("scroll", this.update_back_to_top, { passive: true });
 	}
 
 	get_tabs() {
@@ -81,7 +112,7 @@ frappe.ui.MobileNav = class MobileNav {
 	}
 
 	make_tab(tab) {
-		const item = document.createElement("frappe-mobile-nav-item");
+		const item = document.createElement("es-bottom-bar-item");
 		item.setAttribute("label", tab.label);
 		item.setAttribute("to", tab.to);
 		item.innerHTML = frappe.utils.icon(tab.icon, "md");

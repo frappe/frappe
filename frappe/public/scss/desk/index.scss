@@ -1,10 +1,12 @@
 @import "variables";
+
+$desk-element-styles: true;
 @import "../common/mixins.scss";
 @import "../common/global.scss";
 @import "../common/icons.scss";
 @import "../common/alert.scss";
 
-@import "~bootstrap/scss/bootstrap";
+@import "../common/base/index";
 @import "global";
 @import "../common/buttons";
 @import "../common/flex";
@@ -70,3 +72,4 @@
 @import "arrangement_editor";
 @import "document_template";
 @import "email_account";
+@import "attachment_queue";

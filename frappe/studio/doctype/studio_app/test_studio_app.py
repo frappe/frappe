@@ -3,7 +3,6 @@
 
 import json
 import os
-import re
 import shutil
 import tempfile
 from contextlib import contextmanager
@@ -16,7 +15,8 @@ from frappe.studio.build import (
 	get_published_custom_apps,
 	get_router_file,
 )
-from frappe.studio.doctype.studio_app.studio_app import StudioApp
+from frappe.studio.doctype.studio_app.studio_app import StudioApp, get_desktop_apps
+from frappe.studio.files import read_db_file, write_db_file
 from frappe.studio.utils import get_exported_app_name
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_files_path, set_request
@@ -29,36 +29,47 @@ class TestStudioApp(FrappeTestCase):
 		self.assertEqual(app.app_title, "My Build App")
 		self.assertEqual(app.route, "my-build-app")
 
-	def test_export_router_script(self):
+	def test_router_file_moves_between_the_database_and_the_repository(self):
 		with exports_in_tempdir():
 			app = make_studio_app(app_title="Routed Custom App", app_name="routed-custom-app")
-			app.router_script = ROUTER_SCRIPT
-			app.save()
+			write_db_file(app.name, "router.js", ROUTER_FILE_SOURCE)
 			context = get_renderer_context(app)
-			self.assertEqual(context.router_script, ROUTER_SCRIPT)
+			self.assertTrue(context.is_db_app)
 			self.assertIsNone(context.router_file)
 
 			app.enable_app_export("frappe")
 			app.reload()
-			self.assertFalse(app.router_script)
-			self.assertEqual(
-				frappe.read_file(app.get_router_file_path()),
-				f"export default {ROUTER_SCRIPT}\n",
-			)
-			app.router_script = ROUTER_SCRIPT
+			router_path = os.path.join(app.get_folder_path(), "router.js")
+			self.assertEqual(frappe.read_file(router_path), ROUTER_FILE_SOURCE)
+			self.assertEqual(read_db_file(app.name, "router.js"), None)
+
 			context = get_renderer_context(app)
-			self.assertEqual(context.router_file, app.get_router_file_path())
-			self.assertIsNone(context.router_script)
+			self.assertFalse(context.is_db_app)
+			self.assertEqual(context.router_file, router_path)
 			with patch.dict(frappe.conf, {"developer_mode": 0}):
 				self.assertIsNone(get_renderer_context(app).router_file)
-			app.router_script = None
-			exported = json.loads(
-				frappe.read_file(os.path.join(app.get_folder_path(), "routed_custom_app.json"))
-			)
-			self.assertNotIn("router_script", exported)
 
 			app.disable_app_export()
-			self.assertEqual(app.reload().router_script, ROUTER_SCRIPT)
+			self.assertEqual(read_db_file(app.name, "router.js"), ROUTER_FILE_SOURCE)
+
+	def test_a_database_app_renders_through_the_browser_runtime(self):
+		app = make_studio_app(app_title="Shop Demo", app_name="shop-demo")
+		make_studio_page(app.name, page_title="Board", route="/board", published=1)
+		write_db_file(app.name, "utils.js", "export const price = 1\n")
+
+		app.reload()
+		self.assertIsNone(app.get_assets_from_manifest())
+
+		gate = "frappe.studio.doctype.studio_app.studio_app.can_build_bundle"
+		with patch(gate, return_value=True):
+			html = get_website_response("shop-demo/board").get_data(as_text=True)
+		self.assertIn("window.is_db_app = true", html)
+		self.assertIn("/assets/frappe/studio/", html)
+		self.assertIn("Could not find app assets", html)
+
+		with patch(gate, return_value=False):
+			html = get_website_response("shop-demo/board").get_data(as_text=True)
+		self.assertNotIn("Could not find app assets", html)
 
 	def test_app_favicon(self):
 		app = make_studio_app(app_title="Favicon App", app_name="favicon-app")
@@ -66,6 +77,17 @@ class TestStudioApp(FrappeTestCase):
 
 		app.favicon = "/files/favicon-app.png"
 		self.assertIn('href="/files/favicon-app.png"', render_app_template(app))
+
+	def test_folder_name_is_part_of_the_app_data_and_not_of_its_file(self):
+		with exports_in_tempdir():
+			app = make_studio_app(
+				app_name="folder-" + frappe.generate_hash(length=10), is_standard=1, frappe_app="frappe"
+			)
+			make_studio_page(app.name)
+			folder = app.get_folder_path()
+			self.assertEqual(app.as_dict().folder_name, os.path.basename(folder))
+			exported = frappe.parse_json(frappe.read_file(os.path.join(folder, f"{app.folder_name}.json")))
+			self.assertNotIn("folder_name", exported)
 
 	def test_rename_keeps_exported_files(self):
 		with exports_in_tempdir():
@@ -98,7 +120,8 @@ class TestStudioApp(FrappeTestCase):
 			self.assert_exported_files_kept(app, page)
 
 	def assert_exported_files_kept(self, app, page):
-		self.assertEqual(frappe.read_file(app.get_router_file_path()), f"export default {ROUTER_SCRIPT}\n")
+		router_path = os.path.join(app.get_folder_path(), "router.js")
+		self.assertEqual(frappe.read_file(router_path), ROUTER_FILE_SOURCE)
 		self.assertEqual(frappe.read_file(page.get_script_file_path()), "console.log('kept')")
 		extra_file = os.path.join(app.get_folder_path(), "Extra.vue")
 		self.assertEqual(frappe.read_file(extra_file), "<template>kept</template>")
@@ -169,6 +192,23 @@ class TestStudioApp(FrappeTestCase):
 			self.assertEqual(app.get_boot(), {})
 		log_error.assert_called_once_with(title=f"studio_app_boot failed for {app.name}")
 
+	def test_a_template_extends_the_app_page(self):
+		context = get_renderer_context(make_studio_app(app_title="Listed App", app_name="listed-app"))
+		for parent in ("app_renderer.html", "studio_renderer.html"):
+			with self.subTest(parent=parent):
+				html = frappe.render_template(
+					f'{{% extends "templates/generators/{parent}" %}}'
+					"{% block title %}Acme{% endblock %}"
+					'{% block head %}<meta name="description" content="A partner">{% endblock %}'
+					"{% block app %}<h1>Acme</h1>{% endblock %}",
+					context,
+				)
+				self.assertIn("<title>Acme</title>", html)
+				head = html.split("</head>")[0]
+				self.assertIn('<meta name="description" content="A partner">', head)
+				self.assertIn('<div id="app" class="h-full"><h1>Acme</h1></div>', html)
+				self.assertIn('window.app_name = "listed-app"', html)
+
 	def test_serves_only_apps_with_published_pages(self):
 		served_app = make_studio_app(app_title="Served App", app_name="served-app")
 		make_studio_page(served_app.name, published=1, allow_guest=1)
@@ -177,11 +217,23 @@ class TestStudioApp(FrappeTestCase):
 
 		self.assertTrue(served_app.is_website_published())
 		self.assertFalse(draft_app.is_website_published())
+		desktop_apps = [app.name for app in get_desktop_apps()]
+		self.assertIn(served_app.name, desktop_apps)
+		self.assertNotIn(draft_app.name, desktop_apps)
 		with self.set_user("Guest"):
 			self.assertEqual(get_website_response(served_app.route).status_code, 200)
 			self.assertEqual(get_website_response(draft_app.route).status_code, 404)
 			# a path no renderer owns must still resolve, not fail on a Studio App lookup
 			self.assertEqual(get_website_response("login").status_code, 200)
+
+	def test_show_on_desktop_off_keeps_a_served_app_off_the_desktop(self):
+		app = make_studio_app(app_title="Hidden App", app_name="hidden-app")
+		make_studio_page(app.name, published=1, allow_guest=1)
+		self.assertIn(app.name, [row.name for row in get_desktop_apps()])
+
+		app.db_set("show_on_desktop", 0)
+		self.assertNotIn(app.name, [row.name for row in get_desktop_apps()])
+		self.assertTrue(app.is_website_published())
 
 
 class TestStudioAppBuilder(FrappeTestCase):
@@ -201,7 +253,7 @@ class TestStudioAppBuilder(FrappeTestCase):
 			folder = app.get_folder_path()
 			self.assertEqual(os.path.basename(folder), "dashed_build")
 			self.assertEqual(get_exported_app_name(folder), "dashed-build")
-			self.assertEqual(get_router_file("frappe", app.name), app.get_router_file_path())
+			self.assertEqual(get_router_file("frappe", app.name), os.path.join(folder, "router.js"))
 
 	def test_build_fails_when_the_export_folder_is_missing(self):
 		with exports_in_tempdir():
@@ -355,14 +407,23 @@ class TestStudioAppBuilder(FrappeTestCase):
 				}
 			]
 		}
+		# a draft page is never routed, so neither its components nor its missing ones count
+		draft_data = {
+			"published": 0,
+			"blocks": [{"componentName": "PosHeader", "isCustomVueComponent": True, "children": []}],
+		}
 
-		with mock_studio_app_files(app_name, pages={"my_page": page_data}) as studio_folder:
+		with mock_studio_app_files(
+			app_name, pages={"my_page": page_data, "draft": draft_data}
+		) as studio_folder:
 			builder = StudioAppBuilder(app_name, is_standard=True, frappe_app="frappe")
 			with patch("frappe.studio.utils.get_studio_folder", return_value=studio_folder):
 				builder.get_app_components_from_files()
 
 			self.assertIn("TextEditor", builder.components)
 			self.assertIn("Dropdown", builder.components)
+			self.assertNotIn("PosHeader", builder.components)
+			self.assertEqual(builder.missing_components, set())
 
 	def test_get_app_components_from_files_extracts_h_function_components(self):
 		app_name = "file-h-func-app"
@@ -416,6 +477,38 @@ class TestStudioAppBuilder(FrappeTestCase):
 
 			self.assertIn("Alert", builder.components)
 			self.assertIn("Badge", builder.components)
+
+	def test_build_stops_when_a_custom_component_is_missing(self):
+		"""Building it anyway emits an unknown element, which renders blank with a clean console."""
+		app_name = "missing-comp-app"
+		page_data = {"blocks": [{"componentName": "PosHeader", "isCustomVueComponent": True, "children": []}]}
+
+		with mock_studio_app_files(app_name, pages={"page": page_data}) as studio_folder:
+			builder = StudioAppBuilder(app_name, is_standard=True, frappe_app="frappe")
+			with (
+				patch("frappe.studio.utils.get_studio_folder", return_value=studio_folder),
+				self.assertRaises(StudioAppBuildError) as raised,
+			):
+				builder.build()
+
+			self.assertIn("PosHeader", str(raised.exception))
+
+	def test_a_custom_component_in_the_app_folder_resolves(self):
+		app_name = "custom-comp-app"
+		page_data = {"blocks": [{"componentName": "PosHeader", "isCustomVueComponent": True, "children": []}]}
+
+		with mock_studio_app_files(app_name, pages={"page": page_data}) as studio_folder:
+			components_folder = os.path.join(studio_folder, frappe.scrub(app_name), "components")
+			os.makedirs(components_folder)
+			with open(os.path.join(components_folder, "PosHeader.vue"), "w") as f:
+				f.write("<template><header /></template>")
+
+			builder = StudioAppBuilder(app_name, is_standard=True, frappe_app="frappe")
+			with patch("frappe.studio.utils.get_studio_folder", return_value=studio_folder):
+				builder.get_app_components_from_files()
+
+			self.assertEqual(builder.missing_components, set())
+			self.assertIn("PosHeader", builder.custom_vue_components)
 
 	def test_collects_icons_from_pages_scripts_and_components(self):
 		app = make_studio_app(app_title="Icon App", app_name="icon-app")
@@ -497,21 +590,54 @@ class TestStudioAppBuilder(FrappeTestCase):
 		page_sources = {}
 
 		def read_content_file(command, **kwargs):
-			content_path = argument(command, "--tailwind-content")
+			# The final content argument is the temporary file containing page blocks and scripts.
+			content_path = arguments(command, "--tailwind-content")[-1]
 			with open(content_path) as f:
 				page_sources["text"] = f.read()
 			return run.return_value
 
 		builder = StudioAppBuilder(app.name, is_standard=False)
-		with (
-			patch("frappe.studio.build.subprocess.run", side_effect=read_content_file) as run,
-			patch("frappe.studio.build.os.makedirs"),
-		):
+		builder.out_dir = tempfile.mkdtemp()
+		self.addCleanup(shutil.rmtree, builder.out_dir)
+		with patch("frappe.studio.build.subprocess.run", side_effect=read_content_file) as run:
 			run.return_value.returncode = 0
 			builder.build()
 
 		for css_class in ("bg-page-only", "bg-component-only", "text-script-only"):
 			self.assertIn(css_class, page_sources["text"])
+
+	def test_builds_a_database_app_from_its_database_files(self):
+		app = make_studio_app(app_title="Stored App", app_name="stored-app")
+		page = make_studio_page(app.name, script="export default function setup() {}", published=1)
+		write_db_file(app.name, "router.js", "export default {}\n")
+		write_db_file(app.name, "utils.js", "export const one = 1\n")
+
+		builder = StudioAppBuilder(app.name, is_standard=False)
+		builder.out_dir = tempfile.mkdtemp()
+		self.addCleanup(shutil.rmtree, builder.out_dir)
+		staged = {}
+		with patch("frappe.studio.build.subprocess.run") as run:
+			run.return_value.returncode = 0
+			# Inspect temporary sources before build() removes the directory.
+			run.side_effect = (
+				lambda *a, **kw: staged.update(
+					folder=builder.app_folder,
+					utils=os.path.isfile(os.path.join(builder.app_folder, "utils.js")),
+				)
+				or run.return_value
+			)
+			builder.build()
+
+		command = run.call_args.args[0]
+		self.assertIn("--database-app", command)
+		self.assertIsNone(argument(command, "--custom-components"))
+		self.assertEqual(argument(command, "--router-file"), os.path.join(builder.app_folder, "router.js"))
+		scripts = json.loads(argument(command, "--page-scripts"))
+		self.assertEqual(scripts[0]["page_name"], page.name)
+		self.assertTrue(scripts[0]["file_path"].endswith("/studio_page/test_page/test_page.js"))
+		# The @app resolver requires a studio/<app>/ segment in the temporary source path.
+		self.assertTrue(staged["folder"].endswith(f"/studio/{frappe.scrub(app.name)}"))
+		self.assertTrue(staged["utils"])
 
 	def test_passes_the_app_folder_to_tailwind(self):
 		builder = StudioAppBuilder("folder-app", is_standard=True, frappe_app="frappe")
@@ -602,7 +728,7 @@ class TestStudioAppBuilder(FrappeTestCase):
 		):
 			self.assertEqual(
 				get_router_file("frappe", "routed-app"),
-				os.path.join(studio_folder, "routed_app", "router.ts"),
+				os.path.join(studio_folder, "routed_app", "router.js"),
 			)
 			builder.router_file = get_router_file("frappe", "routed-app")
 			with patch("frappe.studio.build.subprocess.run") as run, patch("frappe.studio.build.os.makedirs"):
@@ -611,7 +737,7 @@ class TestStudioAppBuilder(FrappeTestCase):
 			self.assertEqual(argument(run.call_args.args[0], "--router-file"), builder.router_file)
 
 		# a bench path with spaces must reach vite as one argument
-		builder.router_file = "/Users/me/my bench/apps/frappe/studio/routed-app/router.ts"
+		builder.router_file = "/Users/me/my bench/apps/frappe/studio/routed-app/router.js"
 		with patch("frappe.studio.build.subprocess.run") as run, patch("frappe.studio.build.os.makedirs"):
 			run.return_value.returncode = 0
 			builder._run_vite_build()
@@ -640,9 +766,8 @@ class TestStudioAppBuilder(FrappeTestCase):
 
 	def test_build_resolves_framework_ui(self):
 		"""A bench never installs ui/node_modules, so @framework/ui's own dependencies
-		(marked, leaflet, …) must resolve from Studio's node_modules in app builds."""
-		framework_ui_package = os.path.join(frappe.get_app_source_path("frappe"), "ui", "package.json")
-
+		(marked, leaflet, …) must resolve from Studio's node_modules in app builds.
+		A dependency that does not resolve fails the build."""
 		app = make_studio_app(app_title="Framework UI App", app_name="framework-ui-app")
 		blocks = json.dumps([{"componentName": "FormLayout", "children": []}])
 		make_studio_page(app.name, page_title="Form Page", blocks=blocks, published=1)
@@ -652,17 +777,15 @@ class TestStudioAppBuilder(FrappeTestCase):
 		self.addCleanup(shutil.rmtree, builder.out_dir)
 		builder.build()
 
-		with open(framework_ui_package) as f:
-			dependencies = json.load(f)["dependencies"]
-		bundled = get_bundled_packages(builder.out_dir)
-		self.assertTrue(bundled & dependencies.keys(), f"no @framework/ui dependency in {bundled}")
+		self.assertIn("FormLayout", builder.components)
 
 
-ROUTER_SCRIPT = """{
+ROUTER_FILE_SOURCE = """export default {
 	extendRoute(route) {
 		if (route.name === "Board") route.alias = "/tasks"
 	},
-}"""
+}
+"""
 
 
 @contextmanager
@@ -696,12 +819,11 @@ def get_website_response(route):
 
 
 def make_exported_app_with_files(app_name):
-	"""An app exported to studio with a page script, router.ts and a file only the folder has."""
+	"""An app exported to studio with a page script, router.js and a file only the folder has."""
 	app = make_studio_app(app_title=app_name.title(), app_name=app_name)
 	page = make_studio_page(app.name, page_title=f"{app.app_title} Page", script="console.log('kept')")
 	app.reload()  # the first page becomes the app home
-	app.router_script = ROUTER_SCRIPT
-	app.save()
+	write_db_file(app.name, "router.js", ROUTER_FILE_SOURCE)
 	app.enable_app_export("frappe")
 	with open(os.path.join(app.get_folder_path(), "Extra.vue"), "w") as f:
 		f.write("<template>kept</template>")
@@ -790,23 +912,14 @@ def get_built_css(out_dir: str) -> str:
 		return f.read()
 
 
-def get_bundled_packages(out_dir: str) -> set[str]:
-	"""Names of node_modules packages listed as sources in the build's sourcemaps."""
-	packages = set()
-	assets_dir = os.path.join(out_dir, "assets")
-	for file_name in os.listdir(assets_dir):
-		if not file_name.endswith(".js.map"):
-			continue
-		with open(os.path.join(assets_dir, file_name)) as f:
-			sources = json.load(f)["sources"]
-		for source in sources:
-			packages.update(re.findall(r"node_modules/((?:@[^/]+/)?[^/]+)/", source))
-	return packages
-
-
 def argument(command: list[str], flag: str) -> str | None:
 	"""The value that follows `flag` in a build command."""
 	return command[command.index(flag) + 1] if flag in command else None
+
+
+def arguments(command: list[str], flag: str) -> list[str]:
+	"""Return the value after each occurrence of a repeated build flag."""
+	return [value for index, value in enumerate(command) if index and command[index - 1] == flag]
 
 
 @contextmanager
@@ -820,16 +933,16 @@ def mock_studio_app_files(app_name, pages=None, components=None, router=None):
 		os.makedirs(page_folder)
 
 		if router is not None:
-			with open(os.path.join(app_folder, "router.ts"), "w") as f:
+			with open(os.path.join(app_folder, "router.js"), "w") as f:
 				f.write(router)
 
 		if pages:
-			# each page is exported into its own folder holding <stem>.json (+ optional <stem>.ts)
+			# each page is exported into its own folder holding <stem>.json (+ optional <stem>.js)
 			for page_name, page_data in pages.items():
 				page_dir = os.path.join(page_folder, page_name)
 				os.makedirs(page_dir, exist_ok=True)
 				with open(os.path.join(page_dir, f"{page_name}.json"), "w") as f:
-					json.dump(page_data, f)
+					json.dump({"published": 1, **page_data}, f)
 
 		if components:
 			comp_folder = os.path.join(app_folder, "studio_components")

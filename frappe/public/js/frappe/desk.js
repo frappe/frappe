@@ -200,7 +200,6 @@ frappe.Application = class Application {
 			frappe.router.route();
 		}
 		frappe.router.on("change", () => {
-			$(".tooltip").hide();
 			if (frappe.frappe_toolbar && frappe.is_mobile()) frappe.frappe_toolbar.show_app_logo();
 		});
 	}
@@ -212,6 +211,7 @@ frappe.Application = class Application {
 			args: {
 				user: user,
 			},
+			type: "GET",
 			callback: function (email_account) {
 				email_account = email_account["message"];
 				if (email_account) {
@@ -449,7 +449,7 @@ frappe.Application = class Application {
 					}
 
 					me.logged_out = true;
-					me.redirect_to_login();
+					window.location.href = "/login";
 				},
 			});
 		});
@@ -534,7 +534,7 @@ frappe.Application = class Application {
 
 	show_update_available() {
 		if (!frappe.boot.has_app_updates || !frappe.boot.setup_complete) return;
-		frappe.xcall("frappe.utils.change_log.show_update_popup");
+		frappe.xcall("frappe.utils.change_log.show_update_popup", undefined, "GET");
 	}
 
 	add_browser_class() {

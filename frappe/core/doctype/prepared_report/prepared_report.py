@@ -258,7 +258,7 @@ def stop_prepared_report(report_name: str):
 
 	job_id = prepared_report.job_id
 	if job_id:
-		if not job_id.startswith(frappe.local.site):
+		if not job_id.startswith(f"{frappe.local.site}||"):
 			frappe.throw(f"Invalid job_id: must start with {frappe.local.site}")
 
 		conn = get_redis_conn()
@@ -362,8 +362,8 @@ def delete_prepared_reports(reports: str | list[dict[str, Any]]):
 	reports = frappe.parse_json(reports)
 	for report in reports:
 		prepared_report = frappe.get_doc("Prepared Report", report["name"])
-		if prepared_report.has_permission():
-			prepared_report.delete(ignore_permissions=True, delete_permanently=True)
+		prepared_report.check_permission("read")
+		prepared_report.delete(ignore_permissions=True, delete_permanently=True)
 
 
 def create_json_gz_file(data, dt, dn, report_name):
@@ -386,14 +386,14 @@ def create_json_gz_file(data, dt, dn, report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def download_attachment(dn: str, format: str):
-	pr = frappe.get_doc("Prepared Report", dn)
-	if not pr.has_permission("read"):
-		frappe.throw(frappe._("Cannot Download Report due to insufficient permissions"))
+	pr = frappe.read_doc("Prepared Report", dn)
 
 	data, file_name = pr.get_prepared_data(with_file_name=True, format=format)
 	frappe.local.response.filename = file_name[:-3]
@@ -435,13 +435,13 @@ def has_permission(doc, user):
 	if "System Manager" in user.roles:
 		return True
 
-	return doc.report_name in user.get_all_reports().keys()
+	return doc.report_name in user.get_all_reports().keys() and doc.owner == user.name
 
 
 @frappe.whitelist()
 def enqueue_json_to_csv_conversion(prepared_report_name: str):
 	"""Call this to enqueue the conversion in background."""
-	frappe.get_doc("Prepared Report", prepared_report_name).check_permission("read")
+	frappe.read_doc("Prepared Report", prepared_report_name)
 	_enqueue_json_to_csv_conversion(prepared_report_name)
 
 
@@ -454,6 +454,8 @@ def convert_json_to_csv(prepared_report_name):
 
 	import csv
 	from io import StringIO
+
+	from frappe.utils.csvutils import escape_formula_injection
 
 	doc = frappe.get_doc("Prepared Report", prepared_report_name)
 	json_content, file_name = doc.get_prepared_data(with_file_name=True)
@@ -475,12 +477,14 @@ def convert_json_to_csv(prepared_report_name):
 
 	output = StringIO()
 	writer = csv.DictWriter(output, fieldnames=fieldnames)
-	writer.writeheader()
+	writer.writerow({field: escape_formula_injection(field) for field in fieldnames})
 	for row in result:
 		if isinstance(row, dict):
-			writer.writerow({key: row.get(key, "") for key in fieldnames})
+			writer.writerow({key: escape_formula_injection(row.get(key, "")) for key in fieldnames})
 		else:
-			writer.writerow({field: row[idx] for idx, field in enumerate(fieldnames)})
+			writer.writerow(
+				{field: escape_formula_injection(row[idx]) for idx, field in enumerate(fieldnames)}
+			)
 
 	csv_content = output.getvalue().encode("utf-8")
 
@@ -494,6 +498,7 @@ def convert_json_to_csv(prepared_report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	frappe.get_doc(

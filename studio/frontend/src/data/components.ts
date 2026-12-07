@@ -5,7 +5,7 @@ import {
 	FRAPPE_UI_EXPERIMENTAL_COMPONENTS,
 	FRAPPE_UI_CHARTS,
 	FRAMEWORK_UI_COMPONENTS,
-} from "@/utils/constants"
+} from "@/runtime/utils/constants"
 import { COMPONENT_FAMILIES } from "@/data/componentFamilies"
 
 import type { FrappeUIComponents, FrappeUIComponent } from "@/types"
@@ -44,6 +44,7 @@ import LucideMessageSquareMore from "~icons/lucide/message-square-more"
 import LucideListTree from "~icons/lucide/list-tree"
 import LucideCode from "~icons/lucide/code"
 import LucideRepeat from "~icons/lucide/repeat"
+import LucideSplit from "~icons/lucide/split"
 import LucideFrame from "~icons/lucide/frame"
 import LucideImage from "~icons/lucide/image"
 import LucideList from "~icons/lucide/list"
@@ -134,13 +135,24 @@ export const COMPONENTS: FrappeUIComponents = {
 			items: [
 				{
 					label: "Home",
-					route: { name: "Home" },
+					route: "/",
 				},
 				{
 					label: "List",
-					route: "/components/breadcrumbs",
+					route: "/list",
 				},
 			],
+		},
+		overrideProps: {
+			items: {
+				type: "array",
+				inputType: "array",
+				required: true,
+				itemTypes: {
+					label: { type: "string", inputType: "text" },
+					route: { type: "string", inputType: "text" },
+				},
+			},
 		},
 	},
 	Button: {
@@ -765,6 +777,22 @@ export const COMPONENTS: FrappeUIComponents = {
 		name: "Repeater",
 		title: "Repeater",
 		icon: LucideRepeat,
+	},
+	Variants: {
+		name: "Variants",
+		title: "Variants",
+		icon: LucideSplit,
+		blockTemplate: "variants",
+		additionalProps: {
+			options: { type: Array },
+		},
+		overrideProps: {
+			options: {
+				type: "array",
+				inputType: "text",
+				editor: defineAsyncComponent(() => import("@/components/VariantOptionsEditor.vue")),
+			},
+		},
 	},
 	HTML: {
 		name: "HTML",

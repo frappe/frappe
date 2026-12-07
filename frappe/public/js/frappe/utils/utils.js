@@ -3,11 +3,13 @@
 
 import deep_equal from "fast-deep-equal";
 import number_systems from "./number_systems";
-import { CHART_PALETTE } from "../ui/components/utils.js";
+import { get_country_flag_url } from "./country_flag_url.js";
+import { CHART_PALETTE, has_unsafe_scheme } from "../ui/components/utils.js";
 
 frappe.provide("frappe.utils");
 
 const eval_function_cache = new Map();
+let haptic_switch = null;
 
 // Array de duplicate
 if (!Array.prototype.uniqBy) {
@@ -276,6 +278,8 @@ Object.assign(frappe.utils, {
 
 		return String(txt).replace(/[&<>"'`=]/g, (char) => escape_html_mapping[char] || char);
 	},
+
+	has_unsafe_url_scheme: has_unsafe_scheme,
 
 	// Escape text and wrap in <strong> — use this instead of String.prototype.bold()
 	// so user-supplied values are safely escaped before being injected into HTML.
@@ -917,6 +921,9 @@ Object.assign(frappe.utils, {
 
 		return email_list;
 	},
+	extract_email: function (address) {
+		return address.match(/<([^>]+)>\s*$/)?.[1].trim() || address.trim();
+	},
 	supportsES6: (function () {
 		try {
 			new Function("(a = 0) => a");
@@ -1124,6 +1131,14 @@ Object.assign(frappe.utils, {
 		return deep_equal(a, b);
 	},
 
+	sort_by_order(values, order) {
+		const position = (value) => {
+			const index = order.indexOf(value);
+			return index === -1 ? order.length : index;
+		};
+		return [...values].sort((a, b) => position(a) - position(b));
+	},
+
 	file_name_ellipsis(filename, length) {
 		let first_part_length = (length * 2) / 3;
 		let last_part_length = length - first_part_length;
@@ -1170,6 +1185,32 @@ Object.assign(frappe.utils, {
 			show_success_alert();
 			input.remove();
 		}
+	},
+	/**
+	 * A light tick on a touch screen. iOS has no vibration, so a hidden switch is flipped; iOS 26.5+
+	 * ignores that from a script, and capture-phase click listeners still see the flip.
+	 */
+	haptic() {
+		if (!window.matchMedia("(hover: none)").matches) return;
+		if (navigator.vibrate) {
+			navigator.vibrate(10);
+			return;
+		}
+		if (!haptic_switch) {
+			haptic_switch = document.createElement("label");
+			haptic_switch.hidden = true;
+			haptic_switch.setAttribute("aria-hidden", "true");
+			const input = document.createElement("input");
+			input.type = "checkbox";
+			input.setAttribute("switch", "");
+			haptic_switch.append(input);
+			// keeps the flip from bubbling to the page's handlers
+			for (const type of ["click", "change"]) {
+				haptic_switch.addEventListener(type, (e) => e.stopPropagation());
+			}
+			document.body.append(haptic_switch);
+		}
+		haptic_switch.click();
 	},
 	is_rtl(lang = null) {
 		// Keep this list in sync with rtl_languages in the Python twin at
@@ -1429,6 +1470,23 @@ Object.assign(frappe.utils, {
 		return { icon, title };
 	},
 
+	// The apps the desktop screen and the app switcher list: installed apps by `sequence_id`,
+	// then Studio Apps by title, then Framework.
+	get_apps_screen_apps() {
+		const apps = (frappe.boot.app_data || [])
+			.filter((app) => app.on_apps_screen)
+			.sort((a, b) => (a.sequence_id ?? 100) - (b.sequence_id ?? 100));
+		const studio_apps = (frappe.boot.studio_apps || []).map((app) => ({
+			app_name: app.name,
+			app_title: app.app_title,
+			app_route: `/${app.route}`,
+			app_logo_url: app.favicon,
+		}));
+		const framework = apps.findIndex((app) => app.app_name === "frappe");
+		apps.splice(framework === -1 ? apps.length : framework, 0, ...studio_apps);
+		return apps;
+	},
+
 	// The boot entry for a module's own shell, or undefined.
 	//
 	// `frappe.boot.module_sidebars` is keyed by shell: a `Sidebar` document's name, or the module's
@@ -1445,70 +1503,6 @@ Object.assign(frappe.utils, {
 	// --- Desktop Icon grid -----------------------------------------------------------
 	// Used by the Desktop Icon grid (Desktop Settings -> Desktop Page = Desktop Icons).
 	// They read `frappe.boot.desktop_icons`, which only that mode puts in the boot payload.
-	get_route_for_icon(desktop_icon) {
-		let route;
-		if (!desktop_icon) return;
-		let item = {};
-		if (desktop_icon.link_type == "External" && desktop_icon.link) {
-			route = desktop_icon.link;
-		} else {
-			let sidebar = frappe.utils.sidebar_for_module(
-				desktop_icon.module || desktop_icon.label
-			);
-			if (desktop_icon.link_type == "Workspace Sidebar" && sidebar) {
-				let first_link = sidebar.items.find((i) => i.type == "Link");
-				if (first_link) {
-					if (first_link.link_type === "Report") {
-						let args = {
-							type: first_link.link_type,
-							name: first_link.link_to,
-						};
-
-						// the body reads `first_link.report.*`, so a link whose report has been
-						// deleted (no `report` payload) has to skip it, not fall through to it
-						if (first_link.report) {
-							args.is_query_report =
-								first_link.report.report_type === "Query Report" ||
-								first_link.report.report_type == "Script Report";
-							args.report_ref_doctype = first_link.report.ref_doctype;
-						}
-
-						route = frappe.utils.generate_route(args);
-					} else if (first_link.link_type == "Workspace") {
-						let workspaces = frappe.workspaces[frappe.router.slug(first_link.link_to)];
-						if (workspaces) {
-							if (workspaces.public) {
-								route = "/desk/" + frappe.router.slug(first_link.link_to);
-							} else {
-								route = "/desk/private/" + frappe.router.slug(workspaces.title);
-							}
-						}
-					} else if (first_link.link_type === "URL") {
-						route = first_link.url;
-					} else if (first_link.link_type == "Page") {
-						route = frappe.utils.generate_route({
-							type: first_link.link_type,
-							name: first_link.link_to,
-							route: first_link.route
-								? `${first_link.link_to}/${first_link.route}`
-								: undefined,
-							route_options: first_link.route_options
-								? JSON.parse(first_link.route_options)
-								: undefined,
-						});
-					} else {
-						route = frappe.utils.generate_route({
-							type: first_link.link_type,
-							name: first_link.link_to,
-							tab: first_link.tab,
-						});
-					}
-				}
-			}
-		}
-		return route;
-	},
-
 	get_desktop_icon(icon_name, variant) {
 		let exists = false;
 		let icon_data = this.get_desktop_icon_by_label(icon_name);
@@ -1576,7 +1570,9 @@ Object.assign(frappe.utils, {
 	},
 
 	flag(country_code) {
-		return `<img loading="lazy" src="https://flagcdn.com/${country_code}.svg" width="20" height="15">`;
+		return `<img loading="lazy" src="${get_country_flag_url(
+			country_code
+		)}" width="20" height="15" alt="">`;
 	},
 
 	is_emoji(str) {
@@ -1617,6 +1613,7 @@ Object.assign(frappe.utils, {
 		};
 
 		for (let key in custom_options) {
+			if (key === "__proto__") continue;
 			if (typeof chart_args[key] === "object" && typeof custom_options[key] === "object") {
 				chart_args[key] = Object.assign(chart_args[key], custom_options[key]);
 			} else {
@@ -1658,7 +1655,7 @@ Object.assign(frappe.utils, {
 				let doctype_slug = frappe.router.slug(item.doctype);
 
 				if (frappe.model.is_single(item.doctype)) {
-					route = `${doctype_slug}/${item.doctype}`;
+					route = doctype_slug;
 				} else {
 					switch (item.doc_view) {
 						case "List":
@@ -1885,35 +1882,26 @@ Object.assign(frappe.utils, {
 					<span class="label">${selected_action.label}</span>
 				</button>
 
-				<button type="button" class="btn ${btn_type} btn-sm dropdown-toggle dropdown-toggle-split" data-toggle="dropdown">
+				<button type="button" class="btn ${btn_type} btn-sm dropdown-toggle-split">
 					${frappe.utils.icon("chevron-down", "xs")}
 				</button>
-
-				<ul class="dropdown-menu dropdown-menu-right" role="menu"></ul>
 			</div>
 		`);
 
-		actions.forEach((action) => {
-			$(`<li>
-				<a class="dropdown-item flex">
-					<div class="tick-icon mr-2">${frappe.utils.icon("check", "xs")}</div>
-					<div>
-						<div class="item-label">${action.label}</div>
-						<div class="item-description text-muted small">${action.description || ""}</div>
-					</div>
-				</a>
-			</li>`)
-				.appendTo($select_group_button.find(".dropdown-menu"))
-				.click((e) => {
-					selected_action = action;
-					$select_group_button.find(".selected-button .label").text(action.label);
-
-					$(e.currentTarget).find(".tick-icon").addClass("selected");
-					$(e.currentTarget).siblings().find(".tick-icon").removeClass("selected");
-				});
+		new frappe.ui.Dropdown({
+			trigger: $select_group_button.find(".dropdown-toggle-split"),
+			align: "end",
+			options: () =>
+				actions.map((action) => ({
+					label: action.label,
+					description: action.description,
+					selected: action === selected_action,
+					onclick: () => {
+						selected_action = action;
+						$select_group_button.find(".selected-button .label").text(action.label);
+					},
+				})),
 		});
-
-		$select_group_button.find(".dropdown-menu li:first-child .tick-icon").addClass("selected");
 
 		$select_group_button.find(".selected-button").click((event) => {
 			event.stopPropagation();
@@ -1975,7 +1963,9 @@ Object.assign(frappe.utils, {
 		if (!doctype || !name) {
 			return;
 		}
-		return frappe
+		const key = doctype + "::" + name;
+		frappe._link_title_requests ??= {};
+		frappe._link_title_requests[key] ??= frappe
 			.xcall("frappe.desk.search.get_link_title", {
 				doctype: doctype,
 				docname: name,
@@ -1984,7 +1974,9 @@ Object.assign(frappe.utils, {
 				frappe.utils.add_link_title(doctype, name, title);
 				return title;
 			})
-			.catch(() => name);
+			.catch(() => name)
+			.finally(() => delete frappe._link_title_requests[key]);
+		return frappe._link_title_requests[key];
 	},
 
 	only_allow_num_decimal(input) {
@@ -2039,11 +2031,8 @@ Object.assign(frappe.utils, {
 		return this.cleanup_filters(filters);
 	},
 	cleanup_filters(filters) {
-		if (filters.length && filters[0].length == 5) {
-			filters.pop();
-			return filters;
-		}
-		return filters;
+		if (!Array.isArray(filters)) return filters;
+		return filters.map((filter) => (filter.length == 5 ? filter.slice(0, 4) : filter));
 	},
 	get_filter_from_json(filter_json, doctype) {
 		// convert json to filter array

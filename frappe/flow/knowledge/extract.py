@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -18,6 +20,10 @@ IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "gif"}
 FILE_EXTENSIONS = {"pdf", "xlsx", "docx", "html", "htm"} | TEXT_EXTENSIONS | IMAGE_EXTENSIONS
 
 OCR_DPI = 200
+# a PDF sets its own page size, so cap the render
+MAX_OCR_SIDE = 4000
+OCR_TIMEOUT = 60
+OCR_SKIPPED = "[Images after page {0} were not read: their text is missing.]"
 
 CHILD_FIELDTYPES = {"Table", "Table MultiSelect"}
 HTML_FIELDTYPES = {"Text Editor"}
@@ -56,19 +62,25 @@ def _extract_file_source(source) -> list[ExtractedDoc]:
 	return _single(extract_file(file_doc))
 
 
-def extract_file(file_doc) -> str:
-	"""Extract plain text from a File doc by extension. Usable by any caller that holds a File doc."""
+def extract_file(file_doc, max_ocr_pages: int | None = None) -> str:
+	"""Extract plain text from a File doc by extension. Usable by any caller that holds a File doc.
+	Only the first `max_ocr_pages` PDF pages are OCRed."""
 	extension = os.path.splitext(file_doc.file_name or file_doc.file_url or "")[1].lower().lstrip(".")
-	return _extract_by_extension(file_doc.get_content(), extension).strip()
+	return _extract_by_extension(file_doc.get_content(), extension, max_ocr_pages).strip()
 
 
 def _extract_url_source(source) -> list[ExtractedDoc]:
-	import requests
+	from requests.adapters import Retry
+
+	from frappe.utils.safe_exec import get_safe_request_session
 
 	url = (source.url or "").strip()
 	_validate_public_url(url)
+	session = get_safe_request_session()
+	for adapter in session.adapters.values():
+		adapter.max_retries = Retry(total=0, read=False)
 	# a redirect could point a validated public URL at an internal service
-	response = requests.get(
+	response = session.get(
 		url,
 		timeout=URL_TIMEOUT,
 		stream=True,
@@ -131,9 +143,9 @@ def _extract_doctype_source(source) -> list[ExtractedDoc]:
 # --- format extractors -------------------------------------------------------
 
 
-def _extract_by_extension(content, extension: str) -> str:
+def _extract_by_extension(content, extension: str, max_ocr_pages: int | None = None) -> str:
 	if extension == "pdf":
-		return _extract_pdf(_as_bytes(content))
+		return _extract_pdf(_as_bytes(content), max_ocr_pages)
 	if extension == "xlsx":
 		return _extract_xlsx(_as_bytes(content))
 	if extension == "docx":
@@ -147,19 +159,24 @@ def _extract_by_extension(content, extension: str) -> str:
 	frappe.throw(_("Unsupported file format: .{0}").format(extension or "?"), title=_("Unsupported Format"))
 
 
-def _extract_pdf(data: bytes) -> str:
+def _extract_pdf(data: bytes, max_ocr_pages: int | None = None) -> str:
 	import pdfplumber
 	from pdfminer.pdfdocument import PDFPasswordIncorrect
 
 	try:
 		with pdfplumber.open(BytesIO(data)) as pdf:
-			pages = [_extract_pdf_page(page) for page in pdf.pages]
+			pages = [
+				_extract_pdf_page(page, ocr=max_ocr_pages is None or i < max_ocr_pages)
+				for i, page in enumerate(pdf.pages)
+			]
+			if max_ocr_pages is not None and any(page.images for page in pdf.pages[max_ocr_pages:]):
+				pages.append(OCR_SKIPPED.format(max_ocr_pages))
 	except PDFPasswordIncorrect:
 		frappe.throw(_("PDF is password protected and cannot be read."), title=_("Cannot Read PDF"))
 	return "\n\n".join(page for page in pages if page)
 
 
-def _extract_pdf_page(page) -> str:
+def _extract_pdf_page(page, ocr: bool = True) -> str:
 	parts = []
 
 	tables = page.find_tables()
@@ -178,7 +195,7 @@ def _extract_pdf_page(page) -> str:
 	# OCR once per page, including embedded scans in otherwise searchable PDFs.
 	# A page can contain many small image objects; OCRing each separately repeats
 	# expensive inference and can turn a one-page attachment into a minute-long wait.
-	if page.images:
+	if ocr and page.images:
 		parts.append(_ocr_image(_render_page_png(page)))
 
 	return "\n\n".join(part for part in parts if part)
@@ -199,28 +216,38 @@ def _table_to_markdown(table) -> str:
 
 def _render_page_png(page) -> bytes:
 	buffer = BytesIO()
-	page.to_image(resolution=OCR_DPI).original.save(buffer, format="PNG")
+	resolution = min(OCR_DPI, MAX_OCR_SIDE * 72 / max(page.width, page.height, 1))
+	page.to_image(resolution=resolution).original.save(buffer, format="PNG")
 	return buffer.getvalue()
 
 
-_ocr_engine_instance = None
-
-
-def _ocr_engine():
-	"""Lazily initialised singleton — RapidOCR model load is expensive."""
-	global _ocr_engine_instance
-	if _ocr_engine_instance is None:
-		from rapidocr import RapidOCR
-
-		_ocr_engine_instance = RapidOCR()
-	return _ocr_engine_instance
+# RapidOCR's default scales an image up until its short side is 736 px, which peaks near 500 MB.
+# Reading one line at a time, not six, lowers the peak further.
+OCR_SCRIPT = """
+import sys
+from rapidocr import RapidOCR
+engine = RapidOCR(params={"Det.limit_type": "max", "Det.limit_side_len": 960, "Rec.rec_batch_num": 1})
+result = engine(sys.stdin.buffer.read())
+sys.stdout.buffer.write("\\n".join(result.txts or ()).encode())
+"""
 
 
 def _ocr_image(data: bytes) -> str:
-	result = _ocr_engine()(data)
-	if not result.txts:
-		return ""
-	return "\n".join(result.txts)
+	"""Read an image in a child process: RapidOCR keeps ~150 MB and peaks near 500 MB, which
+	would otherwise stay in this worker until it restarts."""
+	try:
+		completed = subprocess.run(
+			[sys.executable, "-I", "-c", OCR_SCRIPT],
+			input=data,
+			capture_output=True,
+			check=False,
+			timeout=OCR_TIMEOUT,
+		)
+	except subprocess.TimeoutExpired:
+		raise RuntimeError(f"OCR timed out after {OCR_TIMEOUT} seconds") from None
+	if completed.returncode:
+		raise RuntimeError(f"OCR failed: {completed.stderr.decode(errors='replace')[-1000:]}")
+	return completed.stdout.decode()
 
 
 def _extract_xlsx(data: bytes) -> str:

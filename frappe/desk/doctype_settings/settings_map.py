@@ -37,7 +37,7 @@ def get_settings_map(doctype: str) -> list[dict]:
 
 	Only Single source doctypes the user can read are returned; each group carries a
 	`can_write` flag so the tab can render read-only when the user lacks write access.
-	Saving is done client-side via `frappe.client.set_value` (which re-checks permission)."""
+	Saving is done client-side via `frappe.db.set_value`, a REST v2 PATCH that re-checks permission."""
 	if not frappe.db.exists("DocType", doctype):
 		frappe.throw(_("DocType {0} not found").format(doctype), frappe.DoesNotExistError)
 
@@ -45,7 +45,7 @@ def get_settings_map(doctype: str) -> list[dict]:
 	# `doctype` could still learn it has a settings map and read every mapped Single field
 	# they happen to have access to (matches the guard `has_settings_map` applies).
 	if not frappe.has_permission(doctype, "read"):
-		frappe.throw(_("You are not permitted to access {0}.".format(doctype)), frappe.PermissionError)
+		frappe.throw(_("You are not permitted to access {0}.").format(_(doctype)), frappe.PermissionError)
 
 	# Exactly one map per doctype is active (enforced by the controller). `is_standard asc`
 	# is a defensive tie-break (custom before standard) in case of inconsistent data.
@@ -76,7 +76,7 @@ def get_settings_map(doctype: str) -> list[dict]:
 		# Field-level (permlevel) access: a field is shown only if the user has read at its
 		# permlevel, and is editable only with both doc-level write and write at its permlevel.
 		# `can_write` is a UI hint only — the real write check happens server-side on save via
-		# `frappe.client.set_value`, so this boolean isn't the enforcement boundary.
+		# the REST v2 PATCH from `frappe.db.set_value`, so this boolean isn't the enforcement boundary.
 		doc_write = bool(frappe.has_permission(single, "write"))
 		read_levels = single_meta.get_permlevel_access("read")
 		write_levels = single_meta.get_permlevel_access("write")
@@ -85,7 +85,7 @@ def get_settings_map(doctype: str) -> list[dict]:
 		fields = []
 		for fieldname in fieldnames:
 			df = single_meta.get_field(fieldname)
-			if not df:
+			if not df or df.fieldtype in no_value_fields:
 				continue
 			permlevel = df.permlevel or 0
 			# Skip fields the user can't read at their permlevel.

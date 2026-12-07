@@ -8,6 +8,7 @@
 		:max-attachments="maxAttachments"
 		:allowed-file-types="allowedFileTypes"
 		:submitting="submitting"
+		:toolbar="toolbar"
 		v-model:body="body"
 		v-model:quoted="quoted"
 		@submit="handleSubmit"

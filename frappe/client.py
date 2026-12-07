@@ -7,6 +7,7 @@ import frappe
 import frappe.model
 import frappe.utils
 from frappe import _
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.reportview import validate_args
 from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION, search_widget
 from frappe.utils import attach_expanded_links, get_safe_filters
@@ -45,7 +46,40 @@ def get_list(
 	:param order_by: Order by this fieldname
 	:param limit_start: Start at this index
 	:param limit_page_length: Number of records to be returned (default 20)"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_list is deprecated, use GET /api/v2/document/<doctype>."
+	)
+	return list_documents(
+		doctype,
+		fields=fields,
+		filters=filters,
+		group_by=group_by,
+		order_by=order_by,
+		limit_start=limit_start,
+		limit_page_length=limit_page_length,
+		parent=parent,
+		debug=debug,
+		as_dict=as_dict,
+		or_filters=or_filters,
+		expand=expand,
+	)
 
+
+def list_documents(
+	doctype: str,
+	fields: str | list[str | dict[str, Any]] | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	group_by: str | list[str] | None = None,
+	order_by: str | list[str] | None = None,
+	limit_start: int | str | None = None,
+	limit_page_length: int | str = 20,
+	parent: str | None = None,
+	debug: bool | int = False,
+	as_dict: bool | int = True,
+	or_filters: str | list[list] | dict[str, Any] | None = None,
+	expand: str | list[str] | None = None,
+):
+	"""Return the documents of `doctype` the user can read, as `get_list` does."""
 	args = frappe._dict(
 		doctype=doctype,
 		parent_doctype=parent,
@@ -81,13 +115,25 @@ def get_count(
 	debug: int | bool = False,
 	cache: int | bool = False,
 ):
-	from frappe.desk.reportview import get_count
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count."
+	)
+	return count(doctype, filters, debug)
+
+
+def count(
+	doctype: str,
+	filters: str | list | dict[str, Any] | None = None,
+	debug: int | bool = False,
+) -> int | None:
+	"""Count the documents of `doctype` the user can read that match `filters`."""
+	from frappe.desk.reportview import count_from_form_dict
 
 	frappe.form_dict.doctype = doctype
 	frappe.form_dict.filters = get_safe_filters(filters)
 	frappe.form_dict.debug = debug
 
-	return get_count()
+	return count_from_form_dict()
 
 
 @frappe.whitelist()
@@ -102,16 +148,16 @@ def get(
 	:param doctype: DocType of the document to be returned
 	:param name: return document of this `name`
 	:param filters: If name is not set, filter by these values and return the first match"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.get is deprecated, use GET /api/v2/document/<doctype>/<name>."
+	)
 
 	if name:
-		doc = frappe.get_doc(doctype, name)
+		doc = frappe.read_doc(doctype, name)
 	elif filters or filters == {}:
-		doc = frappe.get_doc(doctype, frappe.parse_json(filters))
+		doc = frappe.read_doc(doctype, frappe.parse_json(filters))
 	else:
-		doc = frappe.get_doc(doctype)  # single
-
-	doc.check_permission()
-	doc.apply_fieldlevel_read_permissions()
+		doc = frappe.read_doc(doctype)  # single
 
 	return doc.as_dict(no_nulls=True)
 
@@ -130,6 +176,11 @@ def get_value(
 	:param doctype: DocType to be queried
 	:param fieldname: Field to be returned (default `name`)
 	:param filters: dict or string for identifying the record"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_value is deprecated, use GET /api/v2/document/<doctype> with fields and filters.",
+	)
 
 	if not frappe.has_permission(doctype, parent_doctype=parent):
 		frappe.throw(_("No permission for {0}").format(_(doctype)), frappe.PermissionError)
@@ -150,7 +201,7 @@ def get_value(
 		filters = None
 
 	if frappe.get_meta(doctype).issingle:
-		value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+		value = get_single_values(doctype, fields, filters, as_dict=as_dict, debug=debug)
 	else:
 		value = get_list(
 			doctype,
@@ -171,12 +222,47 @@ def get_value(
 	return value[0] if len(fields) > 1 else value[0][0]
 
 
+def get_single_values(
+	doctype: str, fields: list, filters, as_dict: int | bool = True, debug: int | bool = False
+):
+	"""Read `fields` of a single doctype, limited to the fields the user may read, as `get_list` does."""
+	permitted = set(frappe.model.get_permitted_fields(doctype))
+	for fieldname in _filter_fieldnames(filters):
+		if fieldname not in permitted:
+			frappe.throw(
+				_("You do not have permission to access field: {0}").format(
+					frappe.bold(f"{doctype}.{fieldname}")
+				),
+				frappe.PermissionError,
+			)
+
+	fields = [field for field in fields if field in permitted]
+	if not fields:
+		return []
+
+	value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+	# a dict filter returns the whole document
+	if as_dict and value:
+		value = [frappe._dict({field: value[0].get(field) for field in fields})]
+	return value
+
+
+def _filter_fieldnames(filters) -> list[str]:
+	if isinstance(filters, dict):
+		return list(filters)
+	if isinstance(filters, list | tuple):
+		return [f[1] if len(f) == 4 else f[0] for f in filters if isinstance(f, list | tuple) and f]
+	return []
+
+
 @frappe.whitelist()
 def get_single_value(doctype: str, field: str):
-	if not frappe.has_permission(doctype):
-		frappe.throw(_("No permission for {0}").format(_(doctype)), frappe.PermissionError)
-
-	return frappe.db.get_single_value(doctype, field)
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.get_single_value is deprecated, use GET /api/v2/document/<doctype>/<doctype>.",
+	)
+	return frappe.read_doc(doctype).get(field)
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -187,6 +273,18 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 	:param name: name of the document
 	:param fieldname: fieldname string or JSON / dict with key value pair
 	:param value: value if fieldname is JSON / dict"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.set_value is deprecated, use PATCH /api/v2/document/<doctype>/<name>.",
+	)
+	return set_document_value(doctype, name, fieldname, value)
+
+
+def set_document_value(
+	doctype: str, name: str | int, fieldname: str | dict[str, Any], value: Any | None = None
+):
+	"""Set one field, or a dict of fields, on a document through its save and return it."""
 
 	values = {}
 	if value is None:
@@ -210,19 +308,14 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 
 	values = editable
 
-	# check for child table doctype
-	if not frappe.get_meta(doctype).istable:
+	if frappe.is_table(doctype):
+		doc, _row = update_child_doc(doctype, name, values)
+	else:
 		doc = frappe.get_doc(doctype, name)
 		doc.update(values)
-	else:
-		doc = frappe.db.get_value(doctype, name, ["parenttype", "parent"], as_dict=True)
-		doc = frappe.get_doc(doc.parenttype, doc.parent)
-		child = doc.getone({"doctype": doctype, "name": name})
-		child.update(values)
+		doc.save()
 
-	doc.save()
-
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -230,9 +323,12 @@ def insert(doc: str | dict[str, Any] | None = None):
 	"""Insert a document
 
 	:param doc: JSON or dict object to be inserted"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.insert is deprecated, use POST /api/v2/document/<doctype>."
+	)
 	doc = frappe.parse_json(doc)
 
-	return insert_doc(doc).as_dict()
+	return insert_doc(doc).copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -240,6 +336,11 @@ def insert_many(docs: str | list[dict[str, Any]] | None = None):
 	"""Insert multiple documents
 
 	:param docs: JSON or list of dict objects to be inserted in one request"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.insert_many is deprecated, use POST /api/v2/document/<doctype> for each document.",
+	)
 	docs = frappe.parse_json(docs)
 
 	if len(docs) > 200:
@@ -253,12 +354,22 @@ def save(doc: str | dict[str, Any]):
 	"""Update (save) an existing document
 
 	:param doc: JSON or dict object with the properties of the document to be updated"""
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.client.save is deprecated, use PUT /api/v2/document/<doctype>/<name>."
+	)
 	doc = frappe.parse_json(doc)
+
+	if frappe.is_table(doc.get("doctype")):
+		if doc.get("__islocal") or not doc.get("name"):
+			_parent, row = insert_child_doc(doc)
+		else:
+			_parent, row = update_child_doc(doc["doctype"], doc["name"], doc)
+		return row.copy_with_fieldlevel_read_permissions().as_dict()
 
 	doc = frappe.get_doc(doc)
 	doc.save()
 
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -268,6 +379,11 @@ def rename_doc(doctype: str, old_name: str | int, new_name: str | int, merge: bo
 	:param doctype: DocType of the document to be renamed
 	:param old_name: Current `name` of the document to be renamed
 	:param new_name: New `name` to be set"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.rename_doc is deprecated, use POST /api/v2/document/<doctype>/<name>/method/rename with name and merge.",
+	)
 	new_name = frappe.rename_doc(doctype, old_name, new_name, merge=merge)
 	return new_name
 
@@ -277,12 +393,17 @@ def submit(doc: str | dict[str, Any]):
 	"""Submit a document
 
 	:param doc: JSON or dict object to be submitted remotely"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.submit is deprecated, use POST /api/v2/document/<doctype>/<name>/method/submit.",
+	)
 	doc = frappe.parse_json(doc)
 
 	doc = frappe.get_doc(doc)
 	doc.submit()
 
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -291,10 +412,15 @@ def cancel(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be cancelled
 	:param name: name of the document to be cancelled"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.cancel is deprecated, use POST /api/v2/document/<doctype>/<name>/method/cancel.",
+	)
 	wrapper = frappe.get_doc(doctype, name)
 	wrapper.cancel()
 
-	return wrapper.as_dict()
+	return wrapper.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["DELETE", "POST"])
@@ -303,6 +429,11 @@ def delete(doctype: str, name: str | int):
 
 	:param doctype: DocType of the document to be deleted
 	:param name: name of the document to be deleted"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.delete is deprecated, use DELETE /api/v2/document/<doctype>/<name>.",
+	)
 	delete_doc(doctype, name)
 
 
@@ -311,11 +442,20 @@ def bulk_update(docs: str | list):
 	"""Bulk update documents
 
 	:param docs: JSON list of documents to be updated remotely. Each document must have `docname` property"""
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.client.bulk_update is deprecated, use POST /api/v2/document/<doctype>/bulk_update.",
+	)
 	docs = frappe.parse_json(docs)
 	failed_docs = []
 	for doc in docs:
 		doc.pop("flags", None)
 		try:
+			if frappe.is_table(doc["doctype"]):
+				update_child_doc(doc["doctype"], doc["docname"], doc)
+				continue
+
 			existing_doc = frappe.get_doc(doc["doctype"], doc["docname"])
 			existing_doc.update(doc)
 			existing_doc.save()
@@ -343,8 +483,17 @@ def get_doc_permissions(doctype: str, docname: str | int):
 	:param doctype: DocType of the document to be evaluated
 	:param docname: `name` of the document to be evaluated
 	"""
-	doc = frappe.get_lazy_doc(doctype, docname)
-	return {"permissions": frappe.permissions.get_doc_permissions(doc)}
+	try:
+		doc = frappe.get_lazy_doc(doctype, docname)
+	except frappe.DoesNotExistError:
+		return {"permissions": {}}
+
+	permissions = frappe.permissions.get_doc_permissions(doc)
+	if not permissions.get("read"):
+		# same answer for missing and unreadable documents
+		return {"permissions": {}}
+
+	return {"permissions": permissions}
 
 
 @frappe.whitelist()
@@ -355,8 +504,13 @@ def get_password(doctype: str, name: str | int, fieldname: str):
 	:param name: `name` of the document that holds the password
 	:param fieldname: `fieldname` of the password property
 	"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_password is deprecated, read the password in server code with doc.get_password(fieldname).",
+	)
 	frappe.only_for("System Manager")
-	return frappe.get_lazy_doc(doctype, name, check_permission="read").get_password(fieldname)
+	return frappe.read_doc(doctype, name).get_password(fieldname)
 
 
 from frappe.deprecation_dumpster import get_js as _get_js
@@ -364,9 +518,14 @@ from frappe.deprecation_dumpster import get_js as _get_js
 get_js = frappe.whitelist()(_get_js)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_time_zone():
 	"""Return the default time zone."""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.get_time_zone is deprecated with no replacement; desk code can read frappe.boot.time_zone.",
+	)
 	return {"time_zone": frappe.defaults.get_defaults().get("time_zone")}
 
 
@@ -391,6 +550,11 @@ def attach_file(
 	:param decode_base64: decode filedata from base64 encode, default is False
 	:param is_private: Attach file as private file (1 or 0), default is 1
 	:param docfield: file to attach to (optional)"""
+	deprecation_warning(
+		"2026-12-04",
+		"v18",
+		"frappe.client.attach_file is deprecated, use POST /api/v2/document/File (base64 content with decode) or POST /api/v2/method/upload_file.",
+	)
 
 	doc = frappe.get_lazy_doc(doctype, docname, check_permission="write")
 
@@ -427,7 +591,7 @@ def is_document_amended(doctype: str, docname: str | int):
 	return False
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "QUERY"])
 def validate_link_and_fetch(
 	doctype: str,
 	docname: str | int,
@@ -537,16 +701,74 @@ def insert_doc(doc) -> "Document":
 
 	doc = frappe._dict(doc)
 	if frappe.is_table(doc.doctype):
-		if not (doc.parenttype and doc.parent and doc.parentfield):
-			frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
-
-		# inserting a child record
-		parent = frappe.get_doc(doc.parenttype, doc.parent)
-		parent.append(doc.parentfield, doc)
-		parent.save()
+		parent, _row = insert_child_doc(doc)
 		return parent
 
 	return frappe.get_doc(doc).insert()
+
+
+def insert_child_doc(doc: dict) -> tuple["Document", "Document"]:
+	"""Insert a child row through its parent and return the parent and the row.
+
+	The parent is saved, so its write permission, docstatus and validation apply."""
+	doc = frappe._dict(doc)
+	if not (doc.parenttype and doc.parent and doc.parentfield):
+		frappe.throw(_("Parenttype, Parent and Parentfield are required to insert a child record"))
+
+	# lock the parent so concurrent inserts into it wait instead of failing the timestamp check
+	parent = frappe.get_doc(doc.parenttype, doc.parent, for_update=True)
+	table_field = parent.meta.get_field(doc.parentfield)
+	if (
+		not table_field
+		or table_field.fieldtype not in frappe.model.table_fields
+		or table_field.options != doc.doctype
+	):
+		frappe.throw(
+			_("{0} is not a valid parentfield for {1}").format(
+				frappe.bold(doc.parentfield), frappe.bold(doc.doctype)
+			),
+			title=_("Invalid Parent Field"),
+		)
+
+	check_table_write_access(parent, table_field)
+
+	# always a new row: a sent name would update an existing row in place
+	doc.pop("name", None)
+	row = parent.append(doc.parentfield, doc)
+	parent.save()
+	return parent, row
+
+
+def update_child_doc(doctype: str, name: str, values: dict) -> tuple["Document", "Document"]:
+	"""Update a child row through its parent and return the parent and the row.
+
+	The parent is saved, so its write permission, docstatus and validation apply.
+	The row stays where it is: fields that place it in a parent are ignored."""
+	placement = frappe.db.get_value(doctype, name, ["parenttype", "parent", "parentfield"], as_dict=True)
+	if not placement:
+		raise frappe.DoesNotExistError(doctype=doctype)
+
+	# lock the parent so concurrent updates to it wait instead of failing the timestamp check
+	parent = frappe.get_doc(placement.parenttype, placement.parent, for_update=True)
+	row = next((row for row in parent.get(placement.parentfield) or [] if str(row.name) == str(name)), None)
+	if not row:
+		raise frappe.DoesNotExistError(doctype=doctype)
+
+	row.check_permission("write")
+	ignored = {"name", "docname", "doctype", "flags", "__islocal", *frappe.model.child_table_fields}
+	row.update({field: value for field, value in values.items() if field not in ignored})
+	parent.save()
+	return parent, row
+
+
+def check_table_write_access(parent: "Document", table_field) -> None:
+	"""Raise if the user cannot write the table at its permlevel: the parent save would undo the change."""
+	if (
+		table_field.permlevel
+		and frappe.session.user != "Administrator"
+		and not parent.has_permlevel_access_to(table_field.fieldname, table_field, permission_type="write")
+	):
+		parent.raise_no_permission_to("write")
 
 
 def delete_doc(doctype, name):
@@ -562,12 +784,22 @@ def delete_doc(doctype, name):
 
 		assert len(values) == 3, "expected parenttype, parent and parentfield for child table row"
 		parenttype, parent, parentfield = values
-		parent = frappe.get_doc(parenttype, parent)
+		meta = frappe.db.exists("DocType", parenttype) and frappe.get_meta(parenttype)
+		table_field = meta and meta.get_field(parentfield)
+		if not (table_field and table_field.options == doctype and frappe.db.exists(parenttype, parent)):
+			# an orphaned row (its parent doctype, table field or parent is gone) is not part of a document
+			frappe.delete_doc(doctype, name, ignore_missing=False)
+			return
+
+		# lock the parent so concurrent deletes from it wait instead of failing the timestamp check
+		parent = frappe.get_doc(parenttype, parent, for_update=True)
 		if not parent.has_permission("write"):
 			raise frappe.DoesNotExistError(doctype=doctype)
 
+		check_table_write_access(parent, table_field)
+
 		for row in parent.get(parentfield):
-			if row.name == name:
+			if str(row.name) == str(name):
 				parent.remove(row)
 				parent.save()
 				break

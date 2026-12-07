@@ -147,6 +147,8 @@ class TestPdf(IntegrationTestCase):
 		reader = PdfReader(io.BytesIO(pdf))
 		self.assertTrue(reader.is_encrypted)
 		self.assertTrue(reader.decrypt(password))
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
+		self.assertEqual(reader.trailer["/Encrypt"]["/R"], 6)
 
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter
@@ -233,6 +235,15 @@ class TestPdf(IntegrationTestCase):
 		self.assertGreater(top, baselines[0])
 		self.assertLess(top, baselines[0] + 72)
 
+	def test_header_and_footer_keep_the_document_title(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pdf = pdfgen.get_pdf(
+			"<title>Sales Invoice: SINV-0001</title>"
+			'<div id="header-html"><b>TOP</b></div><p>body text</p><div id="footer-html"><b>BOTTOM</b></div>'
+		)
+		self.assertEqual(PdfReader(io.BytesIO(pdf)).metadata.title, "Sales Invoice: SINV-0001")
+
 	def test_footer_is_measured_at_the_width_it_prints(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
@@ -245,6 +256,50 @@ class TestPdf(IntegrationTestCase):
 		self.assertGreater(len(pages), 1)
 		for number, page in enumerate(pages, start=1):
 			self.assertIn(f"Page {number} of {len(pages)}", page.extract_text())
+
+	def test_footer_visible_last_page_prints_on_last_page_only(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<p>row</p>" * 120 + '<div id="footer-html"><p class="visible-last-page">Grand Total</p>'
+			'<p>Page <span class="page"></span> of <span class="topage"></span></p></div>'
+		)
+		for pdf_generator in ("chrome", "PlutoPrint"):
+			with self.subTest(pdf_generator=pdf_generator):
+				pdf = pdfgen.get_pdf(html, pdf_generator=pdf_generator)
+				texts = [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+				self.assertGreater(len(texts), 1)
+				self.assertNotIn("Grand Total", "".join(texts[:-1]))
+				self.assertIn("Grand Total", texts[-1])
+
+	def test_footer_first_page_classes_pick_their_pages(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<p>row</p>" * 120 + '<div id="footer-html"><p class="visible-first-page">Cover Note</p>'
+			'<p class="hidden-first-page">Continued</p>'
+			'<p>Page <span class="page"></span> of <span class="topage"></span></p></div>'
+		)
+		for pdf_generator in ("chrome", "PlutoPrint"):
+			with self.subTest(pdf_generator=pdf_generator):
+				pdf = pdfgen.get_pdf(html, pdf_generator=pdf_generator)
+				first, *later = [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+				self.assertTrue(later)
+				self.assertIn("Cover Note", first)
+				self.assertNotIn("Continued", first)
+				self.assertNotIn("Cover Note", "".join(later))
+				self.assertIn("Continued", later[0])
+
+	def test_container_query_matches_content_wider_than_the_page(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<style>.wide { display: none } @container (min-width: 250mm) { .wide { display: block } }</style>"
+			'<div style="container-type: inline-size"><p class="wide">Wide layout</p>'
+			'<div style="width: 300mm">row</div></div>'
+		)
+		pdf = pdfgen.get_pdf(html, pdf_generator="PlutoPrint")
+		self.assertIn("Wide layout", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
 
 	def test_pdf_renders_while_another_render_has_a_tab_open(self):
 		from frappe.utils.chromium import CDPSocketClient, ChromiumManager, Page
@@ -267,6 +322,32 @@ class TestPdf(IntegrationTestCase):
 		pdf = pdfgen.get_pdf("<p>body text</p>")
 		self.assertIn("body text", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
 
+	def test_two_pdfs_started_together_both_render(self):
+		import threading
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		site, sites_path = frappe.local.site, frappe.local.sites_path
+		pdfs = []
+		both_ready = threading.Barrier(2)
+
+		def render():
+			try:
+				frappe.init(site, sites_path=sites_path)
+				frappe.connect()
+				frappe.set_user("test@example.com")
+				both_ready.wait()
+				pdfs.append(pdfgen.get_pdf("<p>body text</p>"))
+			finally:
+				frappe.destroy()
+
+		renders = [threading.Thread(target=render, daemon=True) for _ in range(2)]
+		for thread in renders:
+			thread.start()
+		for thread in renders:
+			thread.join(timeout=60)
+		self.assertEqual(len(pdfs), 2)
+
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
@@ -280,6 +361,7 @@ class TestPdf(IntegrationTestCase):
 		import threading
 		import time
 		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+		from unittest.mock import patch
 
 		class SlowImageHandler(BaseHTTPRequestHandler):
 			def do_GET(self):
@@ -296,11 +378,29 @@ class TestPdf(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 
-		pdf = pdfgen.get_pdf(
-			f'<div id="header-html"><img src="http://127.0.0.1:{server.server_port}"></div>'
-			+ "<p>row</p>" * 10
-		)
+		with patch("frappe.utils.chromium.page.allows_internal_print_urls", return_value=True):
+			pdf = pdfgen.get_pdf(
+				f'<div id="header-html"><img src="http://127.0.0.1:{server.server_port}"></div>'
+				+ "<p>row</p>" * 10
+			)
 		self.assertGreater(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
+	def test_pdf_browser_has_no_network_of_its_own(self):
+		import socket
+		from unittest.mock import patch
+
+		server = socket.create_server(("127.0.0.1", 0))
+		server.settimeout(1)
+		self.addCleanup(server.close)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with patch("frappe.utils.chromium.page.allows_internal_print_urls", return_value=False):
+			pdfgen.get_pdf(
+				f'<script>new WebSocket("ws://127.0.0.1:{server.getsockname()[1]}")</script><p>row</p>'
+			)
+		with self.assertRaises(TimeoutError):
+			server.accept()
 
 	def test_bulk_pdf_with_password_keeps_every_document(self):
 		import json
@@ -319,8 +419,27 @@ class TestPdf(IntegrationTestCase):
 
 		reader = PdfReader(io.BytesIO(frappe.local.response.filecontent))
 		self.assertTrue(reader.is_encrypted)
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
 		self.assertTrue(reader.decrypt("qwe"))
 		self.assertGreaterEqual(len(reader.pages), 2)
+
+	def test_bulk_pdf_bookmarks_each_document(self):
+		from frappe.utils.print_format import _download_multi_pdf
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		names = [
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+			for description in ("Call Northwind Traders", "Follow up with Litware")
+		]
+
+		_download_multi_pdf("ToDo", frappe.as_json(names))
+
+		reader = PdfReader(io.BytesIO(frappe.local.response.filecontent))
+		self.assertEqual(
+			[(item.title, reader.get_destination_page_number(item)) for item in reader.outline],
+			[(names[0], 0), (names[1], 1)],
+		)
 
 	def test_bulk_pdf_by_doctype_skips_a_deleted_document(self):
 		from frappe.utils.print_format import _download_multi_pdf
@@ -456,6 +575,18 @@ class TestPdf(IntegrationTestCase):
 
 		self.assertEqual(calls, [{"doctype": "ToDo", "name": todo.name, "print_format": None}])
 
+	def test_emailed_print_leaves_cached_doc_unchanged(self):
+		from unittest.mock import patch
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "emailed print"}).insert()
+
+		with patch("frappe.utils.pdf.get_chrome_pdf", return_value=b"%PDF-"):
+			frappe.attach_print("ToDo", todo.name)
+
+		self.assertFalse(frappe.get_cached_doc("ToDo", todo.name).flags.in_print)
+
 	def test_on_print_pdf_hook_runs_for_bulk_prints(self):
 		from unittest.mock import patch
 
@@ -480,6 +611,31 @@ class TestPdf(IntegrationTestCase):
 			_download_multi_pdf("ToDo", frappe.as_json([todo.name]))
 
 		self.assertEqual(calls, [{"doctype": "ToDo", "name": todo.name, "print_format": None}])
+
+	def test_on_print_pdf_hook_runs_for_builder_downloads(self):
+		from unittest.mock import patch
+
+		from frappe.utils.print_format_generator import download_pdf
+
+		get_hooks = frappe.get_hooks
+		calls = []
+
+		def hooks(hook=None, *args, **kwargs):
+			if hook == "on_print_pdf":
+				return ["frappe.tests.test_pdf.record_print"]
+			return get_hooks(hook, *args, **kwargs)
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "print hook"}).insert()
+
+		with (
+			patch.object(frappe, "get_hooks", side_effect=hooks),
+			patch("frappe.tests.test_pdf.record_print", side_effect=lambda **kw: calls.append(kw)),
+		):
+			download_pdf("ToDo", todo.name, print_format="Standard")
+
+		self.assertEqual(calls, [{"doctype": "ToDo", "name": todo.name, "print_format": "Standard"}])
 
 	def test_report_pdf_fits_wide_tables_and_runs_no_scripts(self):
 		from frappe.utils import print_format

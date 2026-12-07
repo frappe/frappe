@@ -1,4 +1,5 @@
 import "./libs.bundle.js";
+import "./frappe/ui/jquery_plugins/carousel.js";
 import "./frappe/class.js";
 import "./frappe/polyfill.js";
 import "./frappe/provide.js";
@@ -21,6 +22,7 @@ import "./frappe/ui/components/alert.js";
 import "./frappe/ui/components/breadcrumbs.js";
 import "./frappe/ui/components/toast.js";
 import "./frappe/ui/components/dropdown.js";
+import "./frappe/ui/components/segmented_button.js";
 import "./frappe/ui/components/context_menu.js";
 import "./frappe/ui/components/tooltip.js";
 import "./frappe/ui/components/popover.js";
@@ -43,8 +45,6 @@ import "./frappe/upload.js";
 import "./frappe/model/meta.js";
 import "./frappe/model/model.js";
 import "./frappe/model/perm.js";
-
-import "./bootstrap-4-web.bundle";
 
 import "../../website/js/website.js";
 import "./frappe/socketio_client.js";

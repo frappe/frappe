@@ -12,13 +12,11 @@ async function open_on_phone(page, desk, path) {
 	await page.waitForFunction(() => document.body.classList.contains("has-mobile-nav"));
 }
 
-// replaces whatever filters the list saved last time, so each test starts from the seed
-async function show_seeded_todos(page) {
-	await page.evaluate(async (tag) => {
-		await cur_list.filter_area.clear(false);
-		await cur_list.filter_area.add([["ToDo", "description", "like", `${tag}%`]]);
-	}, TODO_TAG);
-}
+// filters in the URL replace the ones the list saved last time before its first load, so no
+// filter change is still on its way when a test scrolls
+const SEEDED_TODOS = `/desk/todo?description=${encodeURIComponent(
+	JSON.stringify(["like", `${TODO_TAG}%`])
+)}`;
 
 test.describe("Phone tab bar", () => {
 	// one seeded list for every test, rather than reseeding after each failure
@@ -33,12 +31,12 @@ test.describe("Phone tab bar", () => {
 		for (const todo of todos) await admin.remove_doc("ToDo", todo.name);
 	};
 
-	test.beforeAll(async ({ admin }) => {
+	test.beforeAll(async ({ admin, test_user_id: user }) => {
 		await remove_todos(admin);
 		for (let i = 0; i < TODO_COUNT; i++) {
 			await admin.insert_doc("ToDo", {
 				description: `${TODO_TAG} ${i}`,
-				allocated_to: TEST_USER,
+				allocated_to: user,
 			});
 		}
 	});
@@ -50,19 +48,18 @@ test.describe("Phone tab bar", () => {
 	test("a single doctype has the tab bar, not a back button", async ({ page, desk }) => {
 		await open_on_phone(page, desk, "/desk/system-settings");
 		await expect(page.locator(".page-head .page-back-button")).toBeHidden();
-		await expect(page.locator("frappe-mobile-nav")).toBeVisible();
+		await expect(page.locator("es-bottom-bar")).toBeVisible();
 	});
 
 	test("a document form has a back button instead of the tab bar", async ({ page, desk }) => {
 		await open_on_phone(page, desk, "/desk/todo");
 		await page.evaluate(() => frappe.set_route("Form", "ToDo", "new-todo-1"));
 		await expect(page.locator(".page-head .page-back-button:visible")).toHaveCount(1);
-		await expect(page.locator("frappe-mobile-nav")).toBeHidden();
+		await expect(page.locator("es-bottom-bar")).toBeHidden();
 	});
 
 	test("a list loads the next page as it scrolls", async ({ page, desk }) => {
-		await open_on_phone(page, desk, "/desk/todo");
-		await show_seeded_todos(page);
+		await open_on_phone(page, desk, SEEDED_TODOS);
 		await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(20);
 		await expect(page.locator(".frappe-list .list-paging-area")).toBeHidden();
 
@@ -79,7 +76,7 @@ test.describe("Phone tab bar", () => {
 		desk,
 	}) => {
 		// hold every scroll load's response until the filter change has gone out and come back
-		await page.route("**/api/method/frappe.desk.reportview.get", async (route) => {
+		await page.route("**/api/v2/document/ToDo", async (route) => {
 			if (route.request().postDataJSON()?.start > 0) {
 				await new Promise((resolve) => setTimeout(resolve, 2000));
 			}
@@ -88,11 +85,10 @@ test.describe("Phone tab bar", () => {
 		// the list end may be on screen as soon as the rows render, starting a load by itself
 		const scroll_load = page.waitForRequest(
 			(request) =>
-				request.url().endsWith("/frappe.desk.reportview.get") &&
+				request.url().endsWith("/api/v2/document/ToDo") &&
 				request.postDataJSON()?.start > 0
 		);
-		await open_on_phone(page, desk, "/desk/todo");
-		await show_seeded_todos(page);
+		await open_on_phone(page, desk, SEEDED_TODOS);
 		await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(20);
 
 		await page.evaluate(() => cur_list.loading_more || cur_list.load_more_on_scroll());
@@ -142,11 +138,15 @@ test.describe("Phone tab bar", () => {
 		await expect(header.locator(".desktop-avatar")).toBeHidden();
 	});
 
-	test("profile settings show when the language name lookup fails", async ({ page, admin }) => {
+	test("profile settings show when the language name lookup fails", async ({
+		page,
+		admin,
+		test_user_id,
+	}) => {
 		// with no language set there is no lookup to fail
-		await admin.set_value("User", TEST_USER, { language: "en" });
-		const failed_lookup = page.waitForRequest(/frappe\.client\.get_value\?.*doctype=Language/);
-		await page.route(/frappe\.client\.get_value\?.*doctype=Language/, (route) =>
+		await admin.set_value("User", test_user_id, { language: "en" });
+		const failed_lookup = page.waitForRequest(/\/api\/v2\/document\/Language\?/);
+		await page.route(/\/api\/v2\/document\/Language\?/, (route) =>
 			route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
 		);
 
@@ -161,11 +161,12 @@ test.describe("Phone tab bar", () => {
 	test("profile loads the name again on return, so a save keeps a change made elsewhere", async ({
 		page,
 		admin,
+		test_user_id,
 	}) => {
 		const name_fields = ["middle_name", "last_name"];
 		const { message: before } = await admin.call("frappe.client.get_value", {
 			doctype: "User",
-			filters: TEST_USER,
+			filters: { email: TEST_USER },
 			fieldname: name_fields,
 		});
 		const field = (label) => page.getByLabel(label);
@@ -192,18 +193,21 @@ test.describe("Phone tab bar", () => {
 			await page.evaluate(() => frappe.set_route("profile", "personal"));
 			await expect(field("Last Name")).toHaveValue("Changed Elsewhere");
 			await field("Middle Name").fill("Middle");
-			const saved = page.waitForResponse((r) => r.url().includes("frappe.client.set_value"));
+			const saved = page.waitForResponse(
+				(r) =>
+					r.request().method() === "PATCH" && r.url().includes("/api/v2/document/User/")
+			);
 			await page.getByRole("button", { name: "Save", exact: true }).click();
 			await saved;
 
 			const { message: after } = await admin.call("frappe.client.get_value", {
 				doctype: "User",
-				filters: TEST_USER,
+				filters: { email: TEST_USER },
 				fieldname: name_fields,
 			});
 			expect(after).toEqual({ middle_name: "Middle", last_name: "Changed Elsewhere" });
 		} finally {
-			await admin.set_value("User", TEST_USER, {
+			await admin.set_value("User", test_user_id, {
 				middle_name: before.middle_name || "",
 				last_name: before.last_name || "",
 			});
