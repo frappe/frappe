@@ -264,20 +264,19 @@ class TestClearOldLogs(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("File", theirs))
 
 	def test_purge_skips_a_chat_still_running_and_deletes_the_rest(self):
-		busy, busy_run, _ = self._session_with_run(age_days=100)
-		idle, idle_run, _ = self._session_with_run(age_days=100)
-
-		def delete(name):
-			if name == busy:
-				raise DaemonError(409, "cannot delete a session with an active run")
-
-		self.server_delete.side_effect = delete
+		chats = dict(self._session_with_run(age_days=100)[:2] for _ in range(2))
+		# the first one the purge reaches is still running, so it must go on past it
+		self.server_delete.side_effect = [
+			DaemonError(409, "cannot delete a session with an active run"),
+			None,
+		]
 		FlowSession.clear_old_logs(days=30)
 
+		busy, idle = (call.args[0] for call in self.server_delete.call_args_list)
 		self.assertTrue(frappe.db.exists("Flow Session", busy))
-		self.assertTrue(frappe.db.exists("Flow Run", busy_run))
+		self.assertTrue(frappe.db.exists("Flow Run", chats[busy]))
 		self.assertFalse(frappe.db.exists("Flow Session", idle))
-		self.assertFalse(frappe.db.exists("Flow Run", idle_run))
+		self.assertFalse(frappe.db.exists("Flow Run", chats[idle]))
 
 	def test_purge_waits_for_the_flow_server_and_keeps_what_is_still_in_use(self):
 		old_session, old_run, _ = self._session_with_run(age_days=100)
