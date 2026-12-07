@@ -223,6 +223,24 @@ export interface CommentItemProps {
   /** image upload handler passed through to the editor while editing */
   uploadFunction?: (file: File) => Promise<UploadedMedia>;
 }
+/** A record's email row with Reply and Reply all. */
+export interface RecordEmailItemProps extends EmailItemProps {
+  /** The record the email belongs to: a reply opens its email writer. */
+  doctype: string;
+  name: string;
+  /** The session user's email address, so a reply to their own email goes to its recipients. */
+  user: string;
+}
+export interface RecordEmailItemSlots {
+  /** The app's own actions, after Reply and Reply all. */
+  actions?: (props: { email: EmailActivity }) => any;
+}
+/** A record's comment row: its author edits or deletes it from a ⋯ menu. */
+export interface RecordCommentItemProps
+  extends Omit<CommentItemProps, "editable"> {
+  /** The session user's id or email address, matched against the comment's author. */
+  user: string;
+}
 export interface CommentItemSlots {
   /** Replaces the row header (author, timestamp). */
   header?: (props: { comment: CommentActivity }) => any;
