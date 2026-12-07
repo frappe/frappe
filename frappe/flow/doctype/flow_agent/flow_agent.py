@@ -63,6 +63,7 @@ class FlowAgent(Document):
 		model: DF.Link
 		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
+		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]
 		sub_agents: DF.TableMultiSelect[FlowAgentSubAgent]
 		title: DF.Data
@@ -119,6 +120,7 @@ class FlowAgent(Document):
 				"instructions",
 				"max_iterations",
 				"public",
+				"session_retention_days",
 				"tools",
 				# the site may add skills and knowledge to the assistant
 				*(() if self.name == ASSISTANT_AGENT_NAME else ("knowledge_bases", "skills")),
