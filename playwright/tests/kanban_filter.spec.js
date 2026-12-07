@@ -59,21 +59,22 @@ test.describe("Kanban filter", () => {
 		expect(await board_filters(page)).toEqual([["priority", "=", "Medium"]]);
 	});
 
-	test.describe("with the Filter Panel", () => {
+	test.describe("with the List View Revamp", () => {
 		let original;
-		const set_list_filters = (admin, value) =>
-			admin.set_value("System Settings", "System Settings", { list_filters: value });
+		const set_list_view_style = (admin, value) =>
+			admin.set_value("System Settings", "System Settings", { list_view_style: value });
 		const chip = (page, label) => page.locator(`.es-filter-chip[aria-label="${label}"]`);
 
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
-				.list_filters;
-			if (original !== "Filter Panel") await set_list_filters(admin, "Filter Panel");
+				.list_view_style;
+			if (original !== "List View Revamp")
+				await set_list_view_style(admin, "List View Revamp");
 		});
 
 		test.afterAll(async ({ admin }) => {
-			if (original !== "Filter Panel")
-				await set_list_filters(admin, original || "Advanced Filters");
+			if (original !== "List View Revamp")
+				await set_list_view_style(admin, original || "Classic List View");
 		});
 
 		test("keeps a chip's filter as a panel row, also while its field is the swimlane", async ({

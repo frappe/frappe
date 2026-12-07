@@ -736,7 +736,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				'<div class="standard-filter-section kanban-v2-quick-filters flex"></div>'
 			).insertBefore(this.$filter_section);
 		}
-		if (frappe.defaults.use_filter_panel()) {
+		if (frappe.defaults.use_list_view_revamp()) {
 			await this.setup_filter_chips();
 			return;
 		}

@@ -10,17 +10,18 @@ const group_rows = (page) => page.locator('.list-group-section[data-depth="0"] >
 test.describe("List View — Grouping", () => {
 	let todos = [];
 	let original;
-	const set_list_filters = (admin, value) =>
-		admin.set_value("System Settings", "System Settings", { list_filters: value });
+	const set_list_view_style = (admin, value) =>
+		admin.set_value("System Settings", "System Settings", { list_view_style: value });
 
 	test.beforeAll(async ({ admin }) => {
-		original = (await admin.get_doc("System Settings", "System Settings")).data.list_filters;
-		if (original !== "Filter Panel") await set_list_filters(admin, "Filter Panel");
+		original = (await admin.get_doc("System Settings", "System Settings")).data
+			.list_view_style;
+		if (original !== "List View Revamp") await set_list_view_style(admin, "List View Revamp");
 	});
 
 	test.afterAll(async ({ admin }) => {
-		if (original !== "Filter Panel")
-			await set_list_filters(admin, original || "Advanced Filters");
+		if (original !== "List View Revamp")
+			await set_list_view_style(admin, original || "Classic List View");
 	});
 
 	test.beforeEach(async ({ api }) => {

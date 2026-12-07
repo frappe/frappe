@@ -91,7 +91,7 @@ export default class LayoutDialog {
 				default: sorting.sort_order,
 				reqd: 1,
 			},
-			...(frappe.defaults.use_filter_panel()
+			...(frappe.defaults.use_list_view_revamp()
 				? [
 						{ fieldtype: "Section Break", label: __("Grouping") },
 						{ fieldtype: "HTML", fieldname: "grouping_area" },
@@ -133,7 +133,7 @@ export default class LayoutDialog {
 			preserved_widths: this.preserved_layout_columns,
 		});
 		this.grouping = this.get_initial_grouping();
-		// without the Filter Panel a layout's grouping isn't shown, and saving keeps it as it is
+		// in the Classic List View a layout's grouping isn't shown, and saving keeps it as it is
 		const grouping_area = this.dialog.get_field("grouping_area");
 		if (grouping_area) this.make_grouping_area(grouping_area.$wrapper);
 		this.dialog.show();

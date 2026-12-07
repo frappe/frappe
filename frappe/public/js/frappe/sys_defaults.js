@@ -24,8 +24,9 @@ Object.assign(frappe.defaults, {
 		return this.get_global_default(key);
 	},
 	// the user's own choice, else System Settings'
-	use_filter_panel: function () {
-		const choice = frappe.boot.user?.list_filters || this.get_global_default("list_filters");
-		return choice === "Filter Panel";
+	use_list_view_revamp: function () {
+		const choice =
+			frappe.boot.user?.list_view_style || this.get_global_default("list_view_style");
+		return choice === "List View Revamp";
 	},
 });

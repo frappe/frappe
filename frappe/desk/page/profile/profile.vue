@@ -312,18 +312,18 @@ watch(screen, (name) => emit("title", SCREENS[name] || __("Profile")), { immedia
 			<Group v-if="screen === 'lists'" :label="__('Filters')">
 				<Row
 					icon="lucide-list-filter"
-					:label="__('List Filters')"
+					:label="__('List View')"
 					:value="
-						user_data.list_filters
-							? __(user_data.list_filters)
+						user_data.list_view_style
+							? __(user_data.list_view_style)
 							: __('System default ({0})', [
 									__(
-										frappe.defaults.get_global_default('list_filters') ||
-											'Advanced Filters'
+										frappe.defaults.get_global_default('list_view_style') ||
+											'Classic List View'
 									),
 							  ])
 					"
-					@click="change('list_filters')"
+					@click="change('list_view_style')"
 				/>
 			</Group>
 

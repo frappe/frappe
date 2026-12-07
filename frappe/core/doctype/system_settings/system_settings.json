@@ -101,7 +101,7 @@
   "hide_empty_read_only_fields",
   "disable_product_suggestion",
   "use_classic_charts",
-  "list_filters",
+  "list_view_style",
   "backups_tab",
   "sec_backup_limit",
   "backup_limit",
@@ -924,18 +924,18 @@
    "fieldtype": "HTML"
   },
   {
-   "default": "Advanced Filters",
-   "description": "Advanced Filters keeps the filter boxes above the list and the filter rows. Filter Panel shows common filters as chips above the list, and the Filter button opens a panel of every field. Each user can change this in My Settings.",
-   "fieldname": "list_filters",
+   "default": "Classic List View",
+   "description": "Classic List View keeps the filter boxes above the list and the filter rows. List View Revamp shows common filters as chips above the list, a Filter panel of every field, and grouping. Each user can change this in My Settings.",
+   "fieldname": "list_view_style",
    "fieldtype": "Select",
-   "label": "List Filters",
-   "options": "Advanced Filters\nFilter Panel"
+   "label": "List View",
+   "options": "Classic List View\nList View Revamp"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 15:19:30.353900",
+ "modified": "2026-12-07 12:38:31.228241",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

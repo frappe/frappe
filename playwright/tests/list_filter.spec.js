@@ -336,8 +336,8 @@ test.describe("List filter", () => {
 
 	test.describe("quick filter chips", () => {
 		let original;
-		const set_list_filters = (admin, value) =>
-			admin.set_value("System Settings", "System Settings", { list_filters: value });
+		const set_list_view_style = (admin, value) =>
+			admin.set_value("System Settings", "System Settings", { list_view_style: value });
 		const chip = (page, label) => page.locator(`.es-filter-chip[aria-label="${label}"]`);
 		const panel = (page) => page.locator(".es-filter-panel");
 		const row = (list, label) =>
@@ -351,13 +351,14 @@ test.describe("List filter", () => {
 
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
-				.list_filters;
-			if (original !== "Filter Panel") await set_list_filters(admin, "Filter Panel");
+				.list_view_style;
+			if (original !== "List View Revamp")
+				await set_list_view_style(admin, "List View Revamp");
 		});
 
 		test.afterAll(async ({ admin }) => {
-			if (original !== "Filter Panel")
-				await set_list_filters(admin, original || "Advanced Filters");
+			if (original !== "List View Revamp")
+				await set_list_view_style(admin, original || "Classic List View");
 		});
 
 		test("a typed chip's row holds its pattern, and × clears a date chip", async ({
