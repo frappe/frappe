@@ -5,6 +5,8 @@ export interface ActionMenuItem {
   /** Muted text at the end of the row, such as a time. */
   suffix?: string;
   disabled?: boolean;
+  /** `red` for a destructive item, such as Delete. */
+  theme?: "red";
   onClick: () => void;
 }
 
