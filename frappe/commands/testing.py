@@ -208,11 +208,12 @@ def run_tests_in_light_mode(test_params):
 
 	from frappe.testing.loader import FrappeTestLoader
 	from frappe.testing.result import FrappeTestResult
-	from frappe.tests.utils import toggle_test_mode
+	from frappe.tests.utils import set_test_password_rounds, toggle_test_mode
 
 	# init environment
 	frappe.init(test_params.site)
 	toggle_test_mode(True)
+	set_test_password_rounds(True)
 	if not frappe.db:
 		frappe.connect()
 

@@ -17,23 +17,15 @@ Auth = Table("__Auth")
 MAX_PASSWORD_SIZE = 512
 
 PBKDF2_ROUNDS = 600_000
-TEST_PBKDF2_ROUNDS = 1_000
-
-_initial_pbkdf2_rounds = TEST_PBKDF2_ROUNDS if getattr(frappe, "in_test", False) else PBKDF2_ROUNDS
 
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
-	pbkdf2_sha256__default_rounds=_initial_pbkdf2_rounds,
-	pbkdf2_sha256__min_rounds=_initial_pbkdf2_rounds,
+	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
+	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
 )
-
-
-def set_password_rounds(rounds: int) -> None:
-	passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
-	_placeholder_hash.cache_clear()
 
 
 def normalize_password(pwd):

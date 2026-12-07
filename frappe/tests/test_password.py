@@ -8,11 +8,10 @@ from cryptography.fernet import Fernet
 import frappe
 from frappe.auth import LoginManager
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.utils import TEST_PBKDF2_ROUNDS, toggle_test_mode
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
 	PBKDF2_ROUNDS,
-	TEST_PBKDF2_ROUNDS,
 	Auth,
 	check_password,
 	decrypt,

@@ -12,7 +12,7 @@ import click
 import requests
 
 import frappe
-from frappe.tests.utils import make_test_records, toggle_test_mode
+from frappe.tests.utils import make_test_records, set_test_password_rounds, toggle_test_mode
 
 from .testing.result import TestResult
 
@@ -69,6 +69,7 @@ class ParallelTestRunner:
 			return
 
 		toggle_test_mode(True)
+		set_test_password_rounds(True)
 		if not frappe.db:
 			frappe.connect()
 
