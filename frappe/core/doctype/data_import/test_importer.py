@@ -117,6 +117,7 @@ class TestImporter(IntegrationTestCase):
 		create_doctype_if_not_exists(
 			doctype_name,
 		)
+		frappe.db.commit()  # creating a DocType commits on MariaDB and Postgres, not on SQLite; nosemgrep
 
 	def setUp(self):
 		super().setUp()
@@ -1313,6 +1314,7 @@ class TestTreeDataImport(IntegrationTestCase):
 		super().setUpClass()
 		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
 		cls._ensure_tree_doctype()
+		frappe.db.commit()  # creating a DocType commits on MariaDB and Postgres, not on SQLite; nosemgrep
 
 	def setUp(self):
 		super().setUp()
@@ -1450,6 +1452,7 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		super().setUpClass()
 		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
 		cls._ensure_tree_doctype()
+		frappe.db.commit()  # creating a DocType commits on MariaDB and Postgres, not on SQLite; nosemgrep
 
 	def setUp(self):
 		super().setUp()
