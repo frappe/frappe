@@ -37,12 +37,28 @@ export interface EmailComposerHostOptions {
   viewSent?: (doctype: string, name: string) => void;
   /** The accounts the user may send as, `label` being the account's name; two or more show a From row. Without it, the server picks. */
   senders?: () => Promise<Recipient[]> | Recipient[];
-  /** HTML a new email's body starts with. */
+  /**
+   * HTML a new email's body starts with. Wrap it in an element with the `signature` class: a body
+   * that holds only the signature then counts as no draft in `hasEmailDraft` too, which does not
+   * know the signature.
+   */
   signature?: () => Promise<string> | string;
   /** The person writing; without it, the session user by id. */
   user?: () => EmailWriterUser;
   /** The To, Cc and Bcc lookup; without it, Frappe's contact list. */
   searchRecipients?: RecipientSearch;
+  /** With it, the template picker has Create, which closes the picker and calls it with the doctype. */
+  createTemplate?: (doctype: string) => void;
+  /**
+   * The given addresses that opted out of the record's emails. The writer names them under the
+   * body and holds Send until they are removed. A failed read, an answer that is not a list, or
+   * no answer in 10 seconds lets the email go.
+   */
+  unsubscribed?: (
+    doctype: string,
+    name: string,
+    emails: string[]
+  ) => Promise<string[]> | string[];
 }
 
 export const EmailComposerHostKey: InjectionKey<EmailComposerHostOptions> =

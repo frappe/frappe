@@ -66,12 +66,16 @@ export function isBlankEmailDraft({ content, attachments }: EmailDraft) {
   return isBlankHtml(content) && !attachments.length;
 }
 
-/** The body holds more than a fresh open's (a signature, say), or the draft has attachments. */
-export function hasOwnBody(draft: EmailDraft, fresh: EmailDraft) {
+/**
+ * An attachment, or text or media in the body other than the signature; headers do not count. A
+ * `.signature` element never counts, so a caller that does not know the signature leaves it out.
+ */
+export function hasOwnBody(draft: EmailDraft, signature = "") {
   if (draft.attachments.length) return true;
-  if (isBlankHtml(draft.content)) return false;
-  if (isBlankHtml(fresh.content)) return true;
-  return textOf(draft.content) !== textOf(fresh.content);
+  const body = withoutSignature(draft.content).innerHTML;
+  if (isBlankHtml(body)) return false;
+  const own = withoutSignature(signature).innerHTML;
+  return isBlankHtml(own) || textOf(body) !== textOf(own);
 }
 
 /** No body of its own under the headers a fresh open gives; the sender does not count. */
@@ -79,7 +83,7 @@ export function isFreshEmailDraft(draft: EmailDraft, fresh: EmailDraft) {
   const same = (key: "to" | "cc" | "bcc") =>
     draft[key].join() === fresh[key].join();
   return (
-    !hasOwnBody(draft, fresh) &&
+    !hasOwnBody(draft, fresh.content) &&
     draft.subject === fresh.subject &&
     draft.inReplyTo === fresh.inReplyTo &&
     draft.quoted === fresh.quoted &&
@@ -91,12 +95,17 @@ export function isFreshEmailDraft(draft: EmailDraft, fresh: EmailDraft) {
 
 /** The body's first line of text, the signature left out, as the minimized writer shows it. */
 export function draftPreview(html: string): string {
-  const body = new DOMParser().parseFromString(html || "", "text/html").body;
-  for (const signature of Array.from(body.querySelectorAll(".signature")))
-    signature.remove();
+  const body = withoutSignature(html);
   const blocks = body.children.length ? Array.from(body.children) : [body];
   const line = blocks.map((block) => block.textContent?.trim()).find(Boolean);
   return line ? `${line.replace(/[.\s]+$/, "")}...` : "";
+}
+
+function withoutSignature(html: string) {
+  const body = new DOMParser().parseFromString(html || "", "text/html").body;
+  for (const signature of Array.from(body.querySelectorAll(".signature")))
+    signature.remove();
+  return body;
 }
 
 function textOf(html: string) {
