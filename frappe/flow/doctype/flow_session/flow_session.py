@@ -125,17 +125,11 @@ class FlowSession(Document):
 		"""Delete trigger sessions and guest chats idle for `days`, and any chat idle past its
 		agent's Session Retention Days, with their runs, transcript and server copies. A person's
 		other chats are kept."""
-		cutoff = frappe.utils.add_days(frappe.utils.now(), -days)
-		sessions = frappe.get_all(
-			"Flow Session",
-			filters={"modified": ["<", cutoff]},
-			or_filters={"source": "Trigger", "owner": "Guest"},
-			pluck="name",
-		)
-		sessions = list(set(sessions) | set(_past_agent_retention()))
-		for batch in frappe.utils.create_batch(sessions, 100):
-			# lock the chats before their rows, the order a sync takes
-			frappe.db.get_values("Flow Session", {"name": ["in", batch]}, "name", for_update=True)
+		for batch in frappe.utils.create_batch(_idle_sessions(days), 100):
+			# lock the chats before their rows, the order a sync takes; one used since is kept
+			batch = _idle_sessions(days, batch)
+			if not batch:
+				continue
 			try:
 				for name in batch:
 					_delete_server_session(name)
@@ -511,20 +505,23 @@ def _delete_server_session(name: str) -> None:
 				raise
 
 
-def _past_agent_retention() -> list[str]:
-	"""Chats idle longer than their agent's Session Retention Days."""
-	agents = frappe.get_all(
-		"Flow Agent",
-		filters={"session_retention_days": [">", 0]},
-		fields=["name", "session_retention_days"],
-	)
-	sessions = []
-	for agent in agents:
-		cutoff = frappe.utils.add_days(frappe.utils.now(), -agent.session_retention_days)
-		sessions += frappe.get_all(
-			"Flow Session", filters={"agent": agent.name, "modified": ["<", cutoff]}, pluck="name"
-		)
-	return sessions
+def _idle_sessions(days: int, lock: list[str] | None = None) -> list[str]:
+	"""Trigger and guest chats idle for `days`, and chats idle past their agent's Session
+	Retention Days. With `lock`, only those of these chats, locked."""
+	table, now = frappe.qb.DocType("Flow Session"), frappe.utils.now()
+
+	def idle_for(days):
+		return table.modified < frappe.utils.add_days(now, -days)
+
+	idle = idle_for(days) & ((table.source == "Trigger") | (table.owner == "Guest"))
+	for agent in frappe.get_all(
+		"Flow Agent", filters={"session_retention_days": [">", 0]}, fields=["name", "session_retention_days"]
+	):
+		idle |= (table.agent == agent.name) & idle_for(agent.session_retention_days)
+	query = frappe.qb.from_(table).select(table.name).where(idle)
+	if lock is not None:
+		query = query.where(table.name.isin(lock)).for_update()
+	return query.run(pluck=True)
 
 
 def _delete_runs(sessions: list[str]) -> None:
