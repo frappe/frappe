@@ -689,7 +689,7 @@ if (frappe.views.KanbanView) {
 
 			if (!archived_columns.length) return;
 
-			var $trigger = $(`<a class="text-muted pull-right"></a>`)
+			var $trigger = $(`<a class="text-muted float-right"></a>`)
 				.text(__("Archived Columns"))
 				.append(`<i class="caret"></i>`);
 			list_row_right.html($trigger);

@@ -76,7 +76,14 @@ frappe.db = {
 			.then((docname) => call_v2_api("GET", document_path(doctype, docname)))
 			.then((doc) => {
 				doc = drop_nulls(doc);
-				frappe.model.sync(doc);
+				// don't overwrite unsaved edits of a doc open in a form; a row's edits mark its parent
+				const local_doc = locals[doc.doctype]?.[doc.name];
+				const form_doc = local_doc?.parenttype
+					? locals[local_doc.parenttype]?.[local_doc.parent]
+					: local_doc;
+				if (!form_doc?.__unsaved) {
+					frappe.model.sync(doc);
+				}
 				return doc;
 			});
 	},

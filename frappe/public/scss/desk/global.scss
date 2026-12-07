@@ -136,17 +136,12 @@
 	color: var(--text-muted);
 }
 
-html {
-	background-color: var(--bg-color);
-}
-
 body {
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 	color: var(--text-muted);
 	font-weight: var(--weight-regular);
 	letter-spacing: 0.02em;
-	background-color: var(--bg-color);
 }
 
 a {
@@ -488,7 +483,6 @@ select.input-xs {
 
 .head-title {
 	@include get_textstyle("lg", "bold");
-	color: var(--heading-color);
 }
 
 kbd {
@@ -614,12 +608,6 @@ img.no-image {
 	height: 100%;
 	width: 100%;
 	background-color: var(--bg-light-gray);
-}
-
-@media (min-width: 768px) {
-	.video-modal .modal-dialog {
-		width: 700px;
-	}
 }
 
 body.no-sidebar {

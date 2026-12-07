@@ -581,7 +581,7 @@
    "label": "Telemetry"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "enable_telemetry",
    "fieldtype": "Check",
    "label": "Allow Sending Usage Data for Improving Applications"

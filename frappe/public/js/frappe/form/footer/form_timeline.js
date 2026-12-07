@@ -174,6 +174,7 @@ class FormTimeline extends BaseTimeline {
 			this.timeline_items.push(...this.get_attachment_timeline_contents());
 			this.timeline_items.push(...this.get_info_timeline_contents());
 			this.timeline_items.push(...this.get_milestone_timeline_contents());
+			this.timeline_items.push(...this.get_tag_timeline_contents());
 		}
 	}
 
@@ -458,6 +459,32 @@ class FormTimeline extends BaseTimeline {
 		return attachment_timeline_contents;
 	}
 
+	get_tag_timeline_contents() {
+		return (this.doc_info.tag_logs || []).map((log) => {
+			// content is stored sanitized ("R&amp;D"), not fully escaped
+			const tag = frappe.utils.escape_html(frappe.utils.unescape_html(log.content));
+			const name = `<span class="text-color">${tag}</span>`;
+			const user_link = get_user_link(log.owner);
+			return {
+				icon: "tag",
+				icon_size: "sm",
+				creation: log.creation,
+				content:
+					log.comment_type === "Tag Removed"
+						? get_user_message(
+								log.owner,
+								__("You removed tag {0}", [name], "Form timeline"),
+								__("{0} removed tag {1}", [user_link, name], "Form timeline")
+						  )
+						: get_user_message(
+								log.owner,
+								__("You added tag {0}", [name], "Form timeline"),
+								__("{0} added tag {1}", [user_link, name], "Form timeline")
+						  ),
+			};
+		});
+	}
+
 	get_milestone_timeline_contents() {
 		let milestone_timeline_contents = [];
 
@@ -616,21 +643,23 @@ class FormTimeline extends BaseTimeline {
 			.map((e) => e.email_id);
 
 		if (communication_doc && args.is_a_reply) {
-			args.cc = "";
+			const cc = [];
 			if (
 				email_accounts.includes(frappe.session.user_email) &&
 				communication_doc.sender != frappe.session.user_email
 			) {
 				// add recipients to cc if replying sender is different from last email
-				const recipients = communication_doc.recipients.split(",").map((r) => r.trim());
-				args.cc =
-					recipients.filter((r) => r != frappe.session.user_email).join(", ") + ", ";
+				cc.push(communication_doc.recipients);
 			}
 			if (reply_all) {
 				// if reply_all then add cc and bcc as well.
-				args.cc += cstr(communication_doc.cc);
+				cc.push(communication_doc.cc);
 				args.bcc = cstr(communication_doc.bcc);
 			}
+			args.cc = frappe.utils
+				.split_emails(cc.filter(Boolean).join(","))
+				.filter((email) => frappe.utils.extract_email(email) != frappe.session.user_email)
+				.join(", ");
 		}
 
 		if (this.frm.doctype === "Communication") {

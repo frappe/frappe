@@ -14,7 +14,7 @@
 
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { emailWriterState } from "./emailStore";
+import { emailWriterState, loadEmailSignature } from "./emailStore";
 import { EmailComposerHostKey, type EmailComposerHostOptions } from "./hostOptions";
 import RecordEmailWindow from "./RecordEmailWindow.vue";
 
@@ -26,6 +26,8 @@ defineSlots<{
 }>();
 
 provide(EmailComposerHostKey, props);
+// Read now, so a page's draft check leaves the signature out before the writer first opens.
+void loadEmailSignature(props.signature);
 
 const recordKey = computed(() =>
 	JSON.stringify([emailWriterState.doctype, emailWriterState.name])

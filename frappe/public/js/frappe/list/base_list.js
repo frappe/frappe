@@ -1354,6 +1354,19 @@ class FilterArea {
 				})
 		);
 
+		const fieldnames = fields.map((df) => df.fieldname);
+		fields.forEach((df) => {
+			// without its DocType filter a Dynamic Link has nothing to search in
+			if (
+				df.fieldtype === "Dynamic Link" &&
+				!df.get_options &&
+				!fieldnames.includes(df.options)
+			) {
+				df.fieldtype = "Data";
+				df.condition = "like";
+			}
+		});
+
 		// sort fields to move checkboxes at the end
 		fields.sort((a, b) => {
 			if (a.fieldtype === "Check" && b.fieldtype !== "Check") {

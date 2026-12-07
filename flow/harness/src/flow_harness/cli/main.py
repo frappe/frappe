@@ -6,6 +6,7 @@ import argparse
 import ipaddress
 import os
 import sys
+import time
 from typing import TypedDict
 
 from flow_harness import __version__, config, settings
@@ -314,11 +315,12 @@ def _serve(args) -> None:
 		)
 
 	if args.uds:
-		from flow_harness.cli.daemon import bind_unix
+		from flow_harness.cli.daemon import bind_unix, inherited_socket
 
-		sock = bind_unix(args.uds)
+		sock = inherited_socket()
 		banner(args.uds)
-		_run_server(app, store, sockets=[sock])
+		idle_exit = config.IDLE_EXIT_SECONDS if sock else 0
+		_run_server(app, store, sockets=[sock or bind_unix(args.uds)], idle_exit=idle_exit)
 	else:
 		banner(f"http://{args.host}:{args.port}")
 		_run_server(app, store, host=args.host, port=args.port)
@@ -371,12 +373,25 @@ def _web(args) -> None:
 	_run_server(app, store, host=args.host, port=args.port, timeout_graceful_shutdown=1)
 
 
-def _run_server(app, store, *, sockets=None, **options) -> None:
+def _run_server(app, store, *, sockets=None, idle_exit: int = 0, **options) -> None:
 	"""uvicorn, with the event streams ended first on shutdown: they would otherwise
-	hold the graceful wait open (forever without a timeout), so one Ctrl-C is enough."""
+	hold the graceful wait open (forever without a timeout), so one Ctrl-C is enough.
+	With `idle_exit`, it stops after that many seconds without a request or a running session."""
 	import uvicorn
 
 	class Server(uvicorn.Server):
+		seen_requests = 0
+		active_at = time.monotonic()
+
+		async def on_tick(self, counter: int) -> bool:
+			if idle_exit and counter % 10 == 0:
+				state = self.server_state
+				if state.total_requests != self.seen_requests or state.connections or store.has_running():
+					self.seen_requests, self.active_at = state.total_requests, time.monotonic()
+				elif time.monotonic() - self.active_at > idle_exit:
+					return True
+			return await super().on_tick(counter)
+
 		async def shutdown(self, sockets=None) -> None:
 			store.closing.set()
 			await super().shutdown(sockets)
