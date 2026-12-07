@@ -1,5 +1,6 @@
 import faulthandler
 import json
+import logging
 import os
 import re
 import signal
@@ -15,6 +16,8 @@ import frappe
 from frappe.tests.utils import make_test_records, toggle_test_mode
 
 from .testing.result import TestResult
+
+logger = logging.getLogger(__name__)
 
 click_ctx = click.get_current_context(True)
 if click_ctx:
@@ -163,10 +166,13 @@ class ParallelTestRunner:
 			test_suite(self.test_result)
 			self.test_result.stopTestRun()
 		finally:
-			if getattr(frappe.local, "request", None) is not None:
-				frappe.local.request = None
+			if hasattr(frappe.local, "request"):
+				del frappe.local.request
 			if getattr(frappe.local, "db", None) is not None:
-				frappe.db.rollback()
+				try:
+					frappe.db.rollback()
+				except Exception:
+					logger.debug("Failed to roll back database after test file %s", filename, exc_info=True)
 
 	def get_module(self, path, filename):
 		app_path = frappe.get_app_path(self.app)

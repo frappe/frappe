@@ -166,6 +166,7 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		conn.create_function("now", 0, now)
 		pragmas = {
 			"journal_mode": "WAL",
+			# Non-durable synchronous=OFF relies on frappe.in_test never being true on a real site.
 			"synchronous": "OFF" if frappe.in_test else "NORMAL",
 			"busy_timeout": DEFAULT_BUSY_TIMEOUT_SECONDS * 1000,
 		}
