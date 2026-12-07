@@ -1462,7 +1462,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				filters: this.filter_area && this.filter_area.get(),
 				sort_by: this.sort_selector && this.sort_selector.sort_by,
 				sort_order: this.sort_selector && this.sort_selector.sort_order,
-				...(this.grouping || saved.grouping ? { grouping: this.grouping } : {}),
+				// without the Filter Panel the list isn't grouped: a saved grouping stays for later
+				...(frappe.defaults.use_filter_panel() && (this.grouping || saved.grouping)
+					? { grouping: this.grouping }
+					: {}),
 			});
 		}
 	}
@@ -3265,7 +3268,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	/** A saved grouping, less the fields the list can't be grouped by any more; null if none is left. */
 	valid_grouping(grouping) {
-		if (!grouping?.levels?.length) return null;
+		if (!grouping?.levels?.length || !frappe.defaults.use_filter_panel()) return null;
 		const fields = frappe.views.ListView.get_groupable_fields(this.doctype);
 		const allowed = new Set(fields.map((field) => field.fieldname));
 		const levels = Array.isArray(grouping.levels)
@@ -3344,6 +3347,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	setup_group_button() {
 		if (this.view_name !== "List" || !this.sort_selector || this.meta.is_virtual) return;
+		// grouping comes with the Filter Panel's list
+		if (!frappe.defaults.use_filter_panel()) return;
 
 		this.$group_button = frappe.ui.button({ icon: "list-tree", label: __("Group") });
 		this.$group_button.find(".es-button__label").addClass("truncate max-sm:hidden");
