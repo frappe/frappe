@@ -2807,11 +2807,13 @@ class Document(_DocumentBase):
 
 		return set(assigned_users)
 
-	def add_tag(self, tag):
-		"""Add a Tag to this document"""
+	def add_tag(self, tag, color: str | None = None, app: str | None = None):
+		"""Add a Tag to this document, for `app`, else the app this DocType belongs to"""
 		from frappe.desk.doctype.tag.tag import DocTags
 
-		DocTags(self.doctype).add(self.name, tag)
+		if not app:
+			app = frappe.get_cached_value("Module Def", frappe.get_meta(self.doctype).module, "app_name")
+		DocTags(self.doctype).add(self.name, tag, app=app, color=color)
 
 	def remove_tag(self, tag):
 		"""Remove a Tag to this document"""
