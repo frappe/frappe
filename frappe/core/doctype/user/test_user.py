@@ -1276,6 +1276,15 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			admin.email = old.name
 			self.assertRaises(frappe.ValidationError, admin.run_method, "validate")
 
+	def test_id_cant_be_another_users_email(self):
+		with test_user(roles=[], generated_id=True, email="_test_taken_address@example.com"):
+			user = frappe.new_doc("User", email="_test_other_address@example.com", first_name="Taken")
+			self.assertRaises(frappe.ValidationError, user.insert, set_name="_Test_Taken_Address@example.com")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		user = frappe.new_doc("User", email="_test_other_address@example.com", first_name="Taken")
+		self.assertRaises(frappe.ValidationError, user.insert, set_name=admin_email)
+
 	def test_email_can_be_the_users_own_id_in_another_case(self):
 		user = frappe.new_doc("User", email="_test_mixed_case_other@example.com", first_name="Mixed")
 		user.insert(set_name="_Test_Mixed_Case@Example.com")

@@ -258,6 +258,8 @@ class User(Document):
 			self.password_strength_test()
 
 		self.validate_email()
+		if self.is_new():
+			self.validate_id_is_not_another_users_email()
 
 		self.move_role_profile_name_to_role_profiles()
 		self.populate_role_profile_roles()
@@ -822,6 +824,11 @@ class User(Document):
 		# emails are kept lowercase; an ID from before v17 may not be
 		if self.email != self.name.lower() and frappe.db.exists("User", self.email):
 			throw(_("{0} is already used by another user.").format(frappe.bold(self.email)))
+
+	def validate_id_is_not_another_users_email(self):
+		"""An ID given on import or in fixtures can't be another user's email: both would mean one user."""
+		if self.name.lower() != self.email and get_user_by_email(self.name, include_standard_users=True):
+			throw(_("{0} is already another user's email.").format(frappe.bold(self.name)))
 
 	def validate_email_domain(self, email):
 		"""Users other than Administrator and Guest can't get an email on the reserved `.invalid` domain."""
