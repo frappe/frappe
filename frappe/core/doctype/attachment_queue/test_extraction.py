@@ -122,8 +122,16 @@ class TestCoerceValues(IntegrationTestCase):
 	def test_leaves_out_a_date_the_field_cannot_read(self):
 		self.assertEqual(self.coerce({"date": "sometime next spring"}), {})
 
-	def test_reads_a_date_the_model_wrote_in_another_format(self):
-		self.assertEqual(self.coerce({"date": "04-03-2026"})["date"], "2026-03-04")
+	def test_reads_a_date_the_model_wrote_in_the_users_format(self):
+		for date_format, expected in (("dd-mm-yyyy", "2026-03-04"), ("mm-dd-yyyy", "2026-04-03")):
+			with (
+				self.subTest(date_format=date_format),
+				patch(
+					"frappe.core.doctype.attachment_queue.extraction.get_user_date_format",
+					return_value=date_format,
+				),
+			):
+				self.assertEqual(self.coerce({"date": "04-03-2026"})["date"], expected)
 
 	def test_leaves_out_a_field_the_file_left_blank(self):
 		self.assertEqual(self.coerce({"description": "   ", "priority": None}), {})

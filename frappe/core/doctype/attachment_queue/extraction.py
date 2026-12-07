@@ -296,7 +296,9 @@ def link_name(doctype: str, value: str) -> str | None:
 	title_field = frappe.get_meta(doctype).title_field
 	if not title_field or title_field == "name":
 		return None
-	names = frappe.get_all(doctype, filters={title_field: value}, pluck="name", limit=2)
+
+	# get_list instaed of get_all because get_list performs permission check whereas get_all does not
+	names = frappe.get_list(doctype, filters={title_field: value}, pluck="name", limit=2)
 	return names[0] if len(names) == 1 else None
 
 
