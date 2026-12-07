@@ -7,6 +7,11 @@ export type { RegisterFieldTypeOptions } from "./fieldTypes";
 
 export { fieldtypeToLanguage } from "./fieldtypeToLanguage";
 
+// Buttons a host places on a field's value (Email, Call), drawn by `FieldActionButtons`.
+export type { FieldAction, FieldActions, FieldRecord } from "./types";
+export { FieldActionsKey, isEmailField } from "./types";
+export { default as FieldActionButtons } from "./FieldActionButtons.vue";
+
 // The field contract every value-input satisfies, plus the form-context
 // injection keys the deep-injection inputs (Table/Number/Image/DynamicLink) read.
 export type {
