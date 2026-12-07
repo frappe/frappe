@@ -57,10 +57,6 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span class="help-item">${frappe.utils.icon("corner-down-left", "xs")}</span>
 					<span>${__("to select")}</span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item help-item-escape">&gt;</span>
-					<span>${__("for page actions")}</span>
-				</span>
 				<span class="help-item-navigate awesomebar-hint-tab hide">
 					<span class="help-item help-item-escape">Tab</span>
 					<span class="awesomebar-hint-text"></span>
@@ -248,7 +244,11 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					options = me.apply_picks(
 						me
 							.get_options(txt)
-							.concat(me.get_form_fields(txt), me.get_form_connections(txt)),
+							.concat(
+								me.get_matching_page_actions(txt),
+								me.get_form_fields(txt),
+								me.get_form_connections(txt)
+							),
 						txt
 					);
 					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
@@ -460,6 +460,14 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			});
 	}
 
+	get_matching_page_actions(txt) {
+		if (!txt) return [];
+		return this.get_page_actions(txt).map((option) => ({
+			...option,
+			index: 25000 + option.index,
+		}));
+	}
+
 	get_page_actions(txt) {
 		const page = frappe.get_current_page();
 		if (!page?.page_actions?.is(":visible")) return [];
@@ -492,6 +500,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (page.btn_secondary.is(":visible")) {
 			add(button_label(page.btn_secondary), () => page.btn_secondary.trigger("click"));
 		}
+		page.icon_group.children("button:visible").each((_, btn) => {
+			add($(btn).attr("aria-label"), () => $(btn).trigger("click"));
+		});
 		page.inner_toolbar.children("button:visible").each((_, btn) => {
 			add(button_label($(btn)), () => $(btn).trigger("click"));
 		});
@@ -523,6 +534,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			options.push({
 				label: shortcut + (match && label === action.label ? match.marked_string : label),
 				value: `> ${action.label}`,
+				group: __("Actions"),
 				index: match ? match.score : actions.length - i,
 				onclick: () => setTimeout(() => action.onclick()),
 			});
