@@ -192,7 +192,37 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
+<<<<<<< HEAD
 `LogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
+=======
+### Record rows with actions
+
+`RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
+
+| Component           | Props                                              | Emits       | Slots                                           |
+| ------------------- | -------------------------------------------------- | ----------- | ----------------------------------------------- |
+| `RecordEmailItem`   | `{ email, doctype, name, user, hideSubject? }`     | —           | `#actions` (`{ email }`), after Reply/Reply all |
+| `RecordCommentItem` | `{ comment, user, editorClass?, uploadFunction? }` | `changed()` | —                                               |
+
+- `RecordEmailItem` adds Reply and Reply all. They open the record's email writer (`openEmail`) with `replyDraft(email, user, all)`. They are hidden on a pending email and on a `Scheduled` one. `user` is the session user's email address.
+- `RecordCommentItem` gives the comment's author (`user` matches `author.email` or `author.name`) a ⋯ menu (`ActionMenu`, a BottomSheet on a phone) with Edit and Delete. Edit saves with `frappe.desk.form.utils.update_comment`. Delete asks first, then deletes the Comment. Both emit `changed`: reload the feed then.
+
+```vue
+<ActivityTimeline :activities="activities">
+  <template #item-email="{ activity }">
+    <RecordEmailItem :email="activity" doctype="CRM Lead" :name="lead" :user="session.email" />
+  </template>
+  <template #item-comment="{ activity }">
+    <RecordCommentItem :comment="activity" :user="session.email" @changed="reload" />
+  </template>
+</ActivityTimeline>
+```
+
+`TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
+(the `Tag` component shows colours).
+
+`LogItem` / `TagLogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
+>>>>>>> 29b700d (feat(ui): record timeline rows with Reply / Reply all and the author's comment Edit / Delete)
 `#item-{type}` if you need to change them.
 
 ## Custom activities
