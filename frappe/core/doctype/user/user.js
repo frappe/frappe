@@ -317,7 +317,10 @@ frappe.ui.form.on("User", {
 			frm.set_df_property("enabled", "read_only", 0);
 		}
 
-		frm.toggle_enable("email", frm.is_new() || frappe.user.has_role("System Manager"));
+		frm.toggle_enable(
+			"email",
+			frm.is_new() || (frm.doc.name !== "Guest" && frappe.user.has_role("System Manager"))
+		);
 	},
 	create_user_email: function (frm) {
 		frappe.call({
