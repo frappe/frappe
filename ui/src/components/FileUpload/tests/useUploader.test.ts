@@ -367,4 +367,37 @@ describe("useUploader", () => {
       expect(uploader.items[0]).toMatchObject({ status: "error", error: "Not permitted" });
     });
   });
+
+  describe("optimize", () => {
+    const optimized = (file: File, options = {}) => {
+      const uploader = useUploader({ transport: fakeTransport(), ...options });
+      uploader.add([file]);
+      return uploader.items[0].optimize;
+    };
+    const kb = 1024;
+
+    it("starts a raster image over 200 KB optimized, as desk does", () => {
+      expect(optimized(makeFile("big.png", 300 * kb, "image/png"))).toBe(true);
+      expect(optimized(makeFile("small.png", 100 * kb, "image/png"))).toBe(false);
+    });
+
+    it("never starts an SVG or a non-image optimized", () => {
+      expect(optimized(makeFile("big.svg", 300 * kb, "image/svg+xml"))).toBe(false);
+      expect(optimized(makeFile("big.pdf", 300 * kb, "application/pdf"))).toBe(false);
+    });
+
+    it("lets the consumer's optimize option replace the size rule", () => {
+      const big = makeFile("big.png", 300 * kb, "image/png");
+      expect(optimized(big, { optimize: false })).toBe(false);
+      expect(optimized(makeFile("small.png", 10 * kb, "image/png"), { optimize: true })).toBe(true);
+    });
+
+    it("sends the image's flag with the upload", async () => {
+      const transport = vi.fn(fakeTransport());
+      const uploader = useUploader({ transport });
+      uploader.add([makeFile("big.png", 300 * kb, "image/png")]);
+      await uploader.commit();
+      expect(transport.mock.calls[0][1].optimize).toBe(true);
+    });
+  });
 });
