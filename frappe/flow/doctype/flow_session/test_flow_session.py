@@ -9,7 +9,7 @@ from flow_harness.session.config import SessionConfig
 import frappe
 from frappe.flow.daemon import lifecycle
 from frappe.flow.daemon.client import DaemonClient, DaemonDown, DaemonError
-from frappe.flow.doctype.flow_session.flow_session import FlowSession
+from frappe.flow.doctype.flow_session.flow_session import FlowSession, _idle_sessions
 from frappe.flow.doctype.flow_session_attachment.test_flow_session_attachment import png_bytes
 from frappe.flow.lib.session import FlowServerDown
 from frappe.flow.memory import store as memory_store
@@ -129,12 +129,29 @@ class TestClearOldLogs(IntegrationTestCase):
 		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
 		old, old_run, _ = self._session_with_run(age_days=10, source="Manual")
 		recent, _, _ = self._session_with_run(age_days=3, source="Manual")
+		# another agent's chat keeps to Log Settings
+		self.agent = (
+			frappe.copy_doc(frappe.get_doc("Flow Agent", self.agent))
+			.update({"title": "No Retention Agent", "session_retention_days": 0})
+			.insert()
+			.name
+		)
+		other, _, _ = self._session_with_run(age_days=10, source="Manual")
 
 		FlowSession.clear_old_logs(days=30)
 
 		self.assertFalse(frappe.db.exists("Flow Session", old))
 		self.assertFalse(frappe.db.exists("Flow Run", old_run))
 		self.assertTrue(frappe.db.exists("Flow Session", recent))
+		self.assertTrue(frappe.db.exists("Flow Session", other))
+
+	def test_a_chat_used_since_the_purge_picked_it_is_kept(self):
+		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
+		chat, _, _ = self._session_with_run(age_days=10, source="Manual")
+		self.assertIn(chat, _idle_sessions(30))
+		frappe.db.set_value("Flow Session", chat, "modified", frappe.utils.now(), update_modified=False)
+		# the batch locks only the chats still idle
+		self.assertEqual(_idle_sessions(30, [chat]), [])
 
 	def test_a_guests_old_chat_is_purged(self):
 		chat, run, _ = self._session_with_run(age_days=100, source="Manual")
