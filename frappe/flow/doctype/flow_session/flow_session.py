@@ -492,10 +492,10 @@ def unshare_sessions(agent: str) -> None:
 		frappe.qb.from_(share)
 		.join(session)
 		.on(share.share_name == session.name)
-		.select(share.share_name)
+		.select(share.share_name, session.owner)
 		.distinct()
 		.where((share.share_doctype == "Flow Session") & (session.agent == agent))
-		.run(pluck=True)
+		.run()
 	)
 	run_shares = (
 		frappe.qb.from_(share)
@@ -510,16 +510,25 @@ def unshare_sessions(agent: str) -> None:
 	if run_shares:
 		frappe.db.delete("DocShare", {"name": ["in", run_shares]})
 	opened = frappe.get_all(
-		"Flow Session", filters={"agent": agent, "general_access": "Everyone"}, pluck="name"
+		"Flow Session",
+		filters={"agent": agent, "general_access": "Everyone"},
+		fields=["name", "owner"],
+		as_list=True,
 	)
 	if shared:
-		frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", shared]})
+		names = [name for name, _owner in shared]
+		frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", names]})
 	if opened:
+		names = [name for name, _owner in opened]
 		frappe.db.set_value(
-			"Flow Session", {"name": ["in", opened]}, "general_access", "Restricted", update_modified=False
+			"Flow Session", {"name": ["in", names]}, "general_access", "Restricted", update_modified=False
 		)
-	for name in set(shared) | set(opened):
-		recheck_live_access(name)
+	# the relay asks everyone but the owner again
+	notices = [
+		{"session": name, "user": None, "owner": owner} for name, owner in dict([*shared, *opened]).items()
+	]
+	if notices:
+		frappe.db.after_commit.add(lambda: _publish_access_notices(notices))
 
 
 def recheck_live_access(session: str, user: str | None = None) -> None:
@@ -529,15 +538,18 @@ def recheck_live_access(session: str, user: str | None = None) -> None:
 		"user": user,
 		"owner": frappe.db.get_value("Flow Session", session, "owner"),
 	}
-	frappe.db.after_commit.add(lambda: _publish_access_notice(notice))
+	frappe.db.after_commit.add(lambda: _publish_access_notices([notice]))
 
 
-def _publish_access_notice(notice: dict[str, Any]) -> None:
+def _publish_access_notices(notices: list[dict[str, Any]]) -> None:
 	if not (url := _redis_url()):
 		return
+	client = redis.Redis.from_url(url)
 	# with Redis down the relay isn't relaying either
 	with suppress(redis.RedisError):
-		redis.Redis.from_url(url).publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
+		for notice in notices:
+			client.publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
+	client.close()
 
 
 def _delete_server_session(name: str) -> None:
