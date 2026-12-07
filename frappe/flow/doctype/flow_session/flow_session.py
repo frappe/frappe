@@ -28,6 +28,7 @@ from frappe.flow.lib.session import (
 	throw_server_error,
 )
 from frappe.model.document import Document
+from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
 from frappe.utils.password import get_decrypted_password
 
 # the session's Approval Mode, as the flow server names it
@@ -242,7 +243,7 @@ class FlowSession(Document):
 		self._assert_can_run()
 		self.sync()
 		turn = build_turn(self, expand_skill_command(self.agent, input), attachments or [])
-		turn.message += memory_block(self.agent, self.owner, input)
+		turn.message += memory_block(self.agent, self.owner, input) + today_block(self)
 		hold_sent_files(self.name, [row["file"] for row in turn.attachment_rows])
 		uploaded = []
 		try:
@@ -461,6 +462,17 @@ class FlowSession(Document):
 		if not name:
 			frappe.throw(_("This session has no paused run."), title=_("Nothing to Resume"))
 		return frappe.get_doc("Flow Run", name)
+
+
+def today_block(session: FlowSession) -> str:
+	"""The <today> block for a turn: the owner's date, when the prompt's "Session started on"
+	date may no longer be it, else ""."""
+	system_zone = get_system_timezone()
+	zone = frappe.get_cached_value("User", session.owner, "time_zone") or system_zone
+	now = get_datetime_in_timezone(zone)
+	if zone == system_zone and now.date() == getdate(session.creation):
+		return ""
+	return f"\n<today>Today is {get_weekday(now)}, {now.date()}.</today>"
 
 
 def on_share_removed(share, method=None):
