@@ -207,6 +207,7 @@ import {
 	getCurrentInstance,
 	inject,
 	nextTick,
+	onBeforeUpdate,
 	ref,
 	shallowRef,
 	toRef,
@@ -283,7 +284,13 @@ const paddingInline = computed(() =>
 const instance = getCurrentInstance();
 const sortable = computed(() => "onUpdate:sort" in (instance?.vnode.props ?? {}));
 // A right-click keeps the browser's menu unless the host draws its own.
-const hasCellMenu = computed(() => "onCellMenu" in (instance?.vnode.props ?? {}));
+const hasCellMenu = ref(isListening("onCellMenu"));
+// A parent render is when a listener can come or go; the vnode's props are not reactive.
+onBeforeUpdate(() => (hasCellMenu.value = isListening("onCellMenu")));
+
+function isListening(name: string) {
+	return name in (instance?.vnode.props ?? {});
+}
 
 const rows = toRef(props, "rows");
 const columns = toRef(props, "columns");
@@ -475,6 +482,7 @@ function cellListeners(row: ListRowData, column: ListColumn) {
 		listeners.dblclick = () => editing.onCellDoubleClick(row, column);
 		// A double click edits; it must not also select the words around it.
 		listeners.mousedown = (event) => {
+			editing.onCellPress(row, column);
 			if (event.detail > 1 && !editing.isEditing(row, column)) event.preventDefault();
 		};
 	}

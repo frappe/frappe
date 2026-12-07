@@ -31,7 +31,8 @@ const EDITOR_FOCUS =
   'input:not([type="hidden"]), textarea, [contenteditable="true"], [data-slot="trigger"], button';
 
 /** Content teleported out of the cell, such as a picker's list, still counts as inside the editor. */
-const PORTAL_SELECTOR = "[data-reka-popper-content-wrapper], [role='dialog']";
+const PORTAL_SELECTOR =
+  "[data-reka-popper-content-wrapper], [role='dialog'], [role='listbox']";
 
 interface CellAt {
   key: string;
@@ -63,6 +64,7 @@ export function useCellEditing(options: {
   const cursor = ref<CellAt | null>(null);
   const editing = ref(false);
   const draft = shallowRef<unknown>();
+  let pressed: { id: string; wasCursor: boolean } | null = null;
 
   function keyOf(row: ListRowData) {
     return String(row[options.rowKey()]);
@@ -239,7 +241,12 @@ export function useCellEditing(options: {
     }
     event.preventDefault();
     if (isEditing(row, column)) return;
-    const wasCursor = isCursor(row, column);
+    // A press focuses the cell, and focus selects it, so read the selection the press found.
+    const wasCursor =
+      pressed?.id === cells.cellId(row, column)
+        ? pressed.wasCursor
+        : isCursor(row, column);
+    pressed = null;
     select(row, column);
     if (fieldtypeOf(column) === "Check") toggle(row, column);
     else if (wasCursor) startEdit(row, column);
@@ -250,6 +257,14 @@ export function useCellEditing(options: {
   }
 
   /** Tab into the list lands on a cell; with nothing selected, that cell takes the cursor. */
+  /** Notes whether a pressed cell was already selected, before its focus can select it. */
+  function onCellPress(row: ListRowData, column: ListColumn) {
+    pressed = {
+      id: cells.cellId(row, column),
+      wasCursor: isCursor(row, column),
+    };
+  }
+
   function onCellFocus(row: ListRowData, column: ListColumn) {
     if (!cursor.value)
       cursor.value = { key: keyOf(row), fieldname: column.fieldname };
@@ -348,6 +363,7 @@ export function useCellEditing(options: {
     onCellClick,
     onCellDoubleClick,
     onCellFocus,
+    onCellPress,
     onKeydown,
   };
 }
