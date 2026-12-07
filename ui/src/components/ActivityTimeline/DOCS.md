@@ -192,9 +192,6 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
-<<<<<<< HEAD
-`LogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
-=======
 ### Record rows with actions
 
 `RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
@@ -220,11 +217,7 @@ every email in the thread has the same subject.
 </ActivityTimeline>
 ```
 
-`TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
-(the `Tag` component shows colours).
-
-`LogItem` / `TagLogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
->>>>>>> 29b700d (feat(ui): record timeline rows with Reply / Reply all and the author's comment Edit / Delete)
+`LogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
 `#item-{type}` if you need to change them.
 
 ## Custom activities

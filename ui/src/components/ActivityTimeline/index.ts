@@ -26,14 +26,9 @@ export type {
   EmailItemSlots,
   Pagination,
   PendingActivity,
-<<<<<<< HEAD
-=======
   RecordCommentItemProps,
   RecordEmailItemProps,
   RecordEmailItemSlots,
-  TagLogActivity,
-  TagLogItemProps,
->>>>>>> 29b700d (feat(ui): record timeline rows with Reply / Reply all and the author's comment Edit / Delete)
   UserInfo,
   VersionActivity,
   VersionChange,
