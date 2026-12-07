@@ -89,7 +89,7 @@ def delete_committed_docs(doctype: str, *names: str) -> None:
 	if frappe.db.db_type == "sqlite":
 		# take the writer slot before delete reads, or a request that committed meanwhile
 		# invalidates this connection's snapshot
-		frappe.db.sql(f"DELETE FROM `tab{doctype}` WHERE 1 = 0")  # doctype comes from the test; nosemgrep
+		frappe.db.sql("DELETE FROM `tabDeleted Document` WHERE 1 = 0")
 	since = frappe.utils.now_datetime()
 	# deleting a user unlinks its contact but keeps it
 	contacts = (
