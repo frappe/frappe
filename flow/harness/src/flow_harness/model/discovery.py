@@ -10,7 +10,6 @@ entries; on failure they contribute only the error.
 from __future__ import annotations
 
 import asyncio
-import functools
 from dataclasses import dataclass
 
 import httpx
@@ -21,6 +20,7 @@ from flow_harness.model.catalog import (
 	configured_providers,
 	get_provider,
 	list_models,
+	model_limits,
 	model_supports_images,
 )
 from flow_harness.model.credentials import CredentialStore
@@ -44,20 +44,17 @@ class ModelCatalog:
 	errors: list[str]
 
 
-@functools.lru_cache(maxsize=256)
 def context_window_for(model: str) -> int | None:
 	"""Best-effort static context window for a model name — no network, no auth.
 	Serves the UI's context meter; the loop's compaction math still uses the
-	authenticated model's own limits. Cached: static per name, slow on first call."""
+	authenticated model's own limits."""
 	try:
 		prefix, _, rest = model.partition("/")
 		if prefix == "codex":
 			from flow_harness.model.providers.codex import static_context_window
 
 			return static_context_window(rest)
-		from flow_harness.model.litellm import litellm_limits
-
-		return litellm_limits(model)[0]
+		return model_limits(model)[0]
 	except Exception:
 		return None
 

@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from flow_harness.events import ReasoningEffort
-from flow_harness.model.catalog import load_litellm
+from flow_harness.model.litellm import load_litellm
 
 # pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
 # pi clamps both down to high on this path, and so does flow.
