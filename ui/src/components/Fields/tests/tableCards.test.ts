@@ -38,6 +38,7 @@ import TableField from "../TableField.vue";
 import FormLayoutColumn from "../../FormLayout/FormLayoutColumn.vue";
 import { ResolveFieldKey } from "../../FormLayout/types";
 import { CommitKey, DocKey, FieldErrorsKey, fieldErrorKey } from "../types";
+import { rowKey } from "../rowIdentity";
 import type { CommitChannel, FieldError } from "../types";
 import type { FormLayoutSchema } from "../../FormLayout/types";
 
@@ -87,11 +88,17 @@ function render(
   const rows = ref(initial);
   const changed: { row: any; change: string }[] = [];
   const changes: Record<string, any>[][] = [];
+  // The order a consumer hears things in, and whether a changed row is in the rows it holds.
+  const events: string[] = [];
+  const holds = (key: string) => rows.value.some((row) => rowKey(row) === key);
   const channel: CommitChannel = {
     pending: () => {},
     commit: () => {},
     discard: () => {},
-    rowChanged: (row, change) => changed.push({ row, change }),
+    rowChanged: (row, change) => {
+      changed.push({ row, change });
+      events.push(`${change} ${holds(row.key) ? "in" : "out"}`);
+    },
   };
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -106,15 +113,21 @@ function render(
           ...table,
         },
         modelValue: rows.value,
-        "onUpdate:modelValue": (next: any) => (rows.value = next),
-        onChange: (next: any) => changes.push(next),
+        "onUpdate:modelValue": (next: any) => {
+          events.push("rows");
+          rows.value = next;
+        },
+        onChange: (next: any) => {
+          events.push("change");
+          changes.push(next);
+        },
       }),
   });
   app.provide(ResolveFieldKey, () => StubField);
   app.provide(CommitKey, channel);
   if (errors) app.provide(FieldErrorsKey, ref(errors));
   app.mount(host);
-  return { rows, changed, changes };
+  return { rows, changed, changes, events };
 }
 
 async function flush() {
@@ -260,6 +273,49 @@ describe("Table field on a phone", () => {
     expect(changes).toEqual([rows.value]);
     expect(changed).toEqual([{ row: { parentfield: "items", key: "name:r1" }, change: "remove" }]);
     expect(rowSheet()).toBeNull();
+  });
+
+  // As the grid does: the rows move first, so a `rowChanged` handler finds an added row in them
+  // and no longer finds a removed one; `change` comes last.
+  describe("reports a row change in the grid's order", () => {
+    it("on Add Row", async () => {
+      const { events } = render(ROWS());
+      await flush();
+      button("Add Row", host!)!.click();
+      await flush();
+      expect(events).toEqual(["rows", "add in", "change"]);
+    });
+
+    it.each(["Insert Below", "Duplicate"])("on %s", async (label) => {
+      const { events } = render(ROWS());
+      await openCard(0);
+      await rowAction(label);
+      expect(events).toEqual(["rows", "add in", "change"]);
+    });
+
+    it("on Delete", async () => {
+      const { events } = render(ROWS());
+      await openCard(0);
+      rowSheet()!.querySelector<HTMLElement>("[data-row-delete]")!.click();
+      await flush();
+      expect(events).toEqual(["rows", "remove out", "change"]);
+    });
+
+    it("which is the order the grid reports in on a computer", async () => {
+      phone.value = false;
+      const { events } = render(ROWS());
+      await flush();
+      button("Add Row", host!)!.click();
+      await flush();
+      host!.querySelector<HTMLElement>('[aria-label="Select all"]')!.click();
+      await flush();
+      button("Delete (3)", host!)!.click();
+      await flush();
+      expect(events).toEqual([
+        ...["rows", "add in", "change"],
+        ...["rows", "remove out", "remove out", "remove out", "change"],
+      ]);
+    });
   });
 
   it("closes on Done", async () => {
