@@ -584,8 +584,7 @@ export const useStore = defineStore("form-builder-store", () => {
 			}
 
 			if (WEB_FORM_STRUCTURAL_FIELDTYPES.includes(row.fieldtype)) {
-				// the created DocType matches its breaks by this fieldname
-				if (!creates_fields.value) row.fieldname = "";
+				row.fieldname = "";
 				row.options = "";
 			}
 

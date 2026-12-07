@@ -103,10 +103,8 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 				title=_("Not Permitted to Create DocType"),
 			)
 
-		if before := self.get_doc_before_save():
-			self.created_new_doctype = before.created_new_doctype
-		elif not frappe.flags.in_import:
-			self.created_new_doctype = 0
+		before = self.get_doc_before_save()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
 		self.is_created_doctype_deleted(refresh=True)
 		if self.created_new_doctype and before and self.has_value_changed("doc_type"):
 			frappe.throw(
@@ -115,7 +113,6 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 				),
 				title=_("DocType Cannot Be Changed"),
 			)
-		self.validate_fields_unchanged_while_doctype_deleted()
 
 		if not self.doc_type and before and before.doc_type:
 			frappe.throw(_("Select a DocType"), frappe.MandatoryError, title=_("DocType Required"))
@@ -123,6 +120,7 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		if not self.doc_type or self.created_new_doctype:
 			self.set_fieldnames()
 			self.validate_defaults()
+		self.validate_fields_unchanged_while_doctype_deleted()
 
 		if self.published and not self.doc_type and not self.needs_new_doctype():
 			frappe.throw(_("Add a field before you publish this Web Form."), title=_("No Fields"))
@@ -172,6 +170,8 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		self.set_onload("created_doctype_deleted", self.is_created_doctype_deleted(refresh=True))
 
 	def get_invalid_links(self, is_submittable=False, link_value_cache=None):
+		# links are checked before validate()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
 		deleted_doctype = self.is_created_doctype_deleted(refresh=True) and self.doc_type
 		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, link_value_cache)
 		if deleted_doctype:
@@ -183,9 +183,12 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 	@frappe.whitelist()
 	def recreate_doctype(self):
 		"""Deleting a DocType keeps its table, so the old records come back."""
+		# the client sends its unsaved copy, and the DocType is built from the saved form
+		self.reload()
 		self.check_permission("write")
 		frappe.has_permission("DocType", "create", throw=True)
 		if self.is_created_doctype_deleted(refresh=True):
+			self.validate_recreated_columns()
 			self.create_new_doctype(keep_web_form=True, doctype_name=self.doc_type)
 
 	def set_access_flags(self):
@@ -212,9 +215,9 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 				)
 
 	def validate_fields(self):
-		"""Validate all fields are present"""
 		if self.created_new_doctype:
-			if not self.is_created_doctype_deleted():
+			# a restored form has no saved fields to compare
+			if self.get_doc_before_save() and not self.is_created_doctype_deleted():
 				self.validate_fieldtype_changes()
 			return
 

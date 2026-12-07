@@ -24,17 +24,17 @@ BREAK_FIELDNAME_PREFIX = "web_form_break_"
 SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description", "precision")
 
 
-def default_break_fieldname(row):
-	# rows saved before break fieldnames were stored still match their DocField by row name
-	return f"{BREAK_FIELDNAME_PREFIX}{row.name}".lower()
-
-
-def get_break_fieldname(row, saved_fieldname, used):
+def get_break_fieldname(row, saved_fieldname, used, existing):
 	"""Stored on the row, so it is exported: an import gives the rows new names."""
-	for fieldname in (saved_fieldname, row.fieldname):
-		if fieldname and fieldname.startswith(BREAK_FIELDNAME_PREFIX) and fieldname not in used:
+	for fieldname in (saved_fieldname, row.fieldname, f"{BREAK_FIELDNAME_PREFIX}{row.name}".lower()):
+		if (
+			fieldname
+			and fieldname.startswith(BREAK_FIELDNAME_PREFIX)
+			and fieldname not in used
+			and existing.get(fieldname, "Section Break") in DOCTYPE_BREAK_FIELDTYPES
+		):
 			return fieldname
-	return default_break_fieldname(row)
+	return f"{BREAK_FIELDNAME_PREFIX}{frappe.generate_hash(length=10)}"
 
 
 def is_decimal(value):
@@ -103,6 +103,12 @@ def get_break_positions(fields, form_rows):
 class CreatedDocTypeMixin:
 	"""WebForm methods for the DocType a Web Form creates from its own fields."""
 
+	def get_saved_created_new_doctype(self):
+		"""Server-owned: from the saved form, or from a file or a restored deleted copy."""
+		if before := self.get_doc_before_save():
+			return before.created_new_doctype
+		return self.created_new_doctype if frappe.flags.in_import or self.flags.from_restore else 0
+
 	def is_created_doctype_deleted(self, refresh=False):
 		if not (self.created_new_doctype and self.doc_type):
 			return False
@@ -140,7 +146,7 @@ class CreatedDocTypeMixin:
 				title=_("Module Required"),
 			)
 
-		if self.module and frappe.db.get_value("Module Def", self.module, "custom"):
+		if owns_doctype and self.module and frappe.db.get_value("Module Def", self.module, "custom"):
 			frappe.throw(
 				_("A standard Web Form needs a module that belongs to an app."),
 				title=_("Invalid Module"),
@@ -197,15 +203,21 @@ class CreatedDocTypeMixin:
 		existing = {}
 		if self.has_live_created_doctype():
 			existing = {df.fieldname: df.fieldtype for df in frappe.get_meta(self.doc_type).fields}
-		before = self.get_doc_before_save()
-		saved = {d.name: d.fieldname for d in before.web_form_fields if d.fieldname} if before else {}
+		saved_rows = self.get_doc_before_save().web_form_fields if self.get_doc_before_save() else []
+		# a row changed between break and field gets a new fieldname, so it is named as new
+		saved_breaks = {d.name: d.fieldname for d in saved_rows if d.fieldtype in LAYOUT_FIELDTYPES}
+		saved = {d.name: d.fieldname for d in saved_rows if d.fieldname and d.name not in saved_breaks}
 		needs_name, kept = [], set()
 		# saved rows keep their fieldnames, so a new row cannot take one first
-		for d in sorted(self.web_form_fields, key=lambda d: d.name not in saved):
+		for d in sorted(
+			self.web_form_fields, key=lambda d: d.name not in saved and d.name not in saved_breaks
+		):
 			if d.fieldtype in LAYOUT_FIELDTYPES:
-				d.fieldname = get_break_fieldname(d, saved.get(d.name), used)
+				d.fieldname = get_break_fieldname(d, saved_breaks.get(d.name), used, existing)
 				used.add(d.fieldname)
 				continue
+			if d.name not in saved and (d.fieldname or "").startswith(BREAK_FIELDNAME_PREFIX):
+				d.fieldname = ""
 			d.label = d.label or d.fieldtype
 			if d.name in saved and d.fieldname != saved[d.name]:
 				frappe.throw(
@@ -215,9 +227,13 @@ class CreatedDocTypeMixin:
 					title=_("Fieldname Cannot Be Changed"),
 				)
 			valid = d.fieldname and (d.fieldname in existing or d.fieldname == scrub_fieldname(d.fieldname))
-			# like Get Fields, a new row may reuse a DocType field only with its type
+			# like Get Fields, a new row may reuse a DocType field only with its type. A file's rows
+			# are not new: Desk may have changed a type since the export
 			takes_over = (
-				d.fieldname in existing and existing[d.fieldname] != d.fieldtype and d.name not in saved
+				d.fieldname in existing
+				and existing[d.fieldname] != d.fieldtype
+				and d.name not in saved
+				and not frappe.flags.in_import
 			)
 			if valid and not takes_over and d.fieldname not in used:
 				used.add(d.fieldname)
@@ -281,8 +297,6 @@ class CreatedDocTypeMixin:
 	def as_docfield(self, web_form_field):
 		fieldtype = web_form_field.fieldtype.replace("Page Break", "Tab Break")
 		fieldname = web_form_field.fieldname
-		if fieldtype in DOCTYPE_BREAK_FIELDTYPES and not fieldname:
-			fieldname = default_break_fieldname(web_form_field)
 		values = {key: web_form_field.get(key) for key in SYNCED_PROPERTIES}
 		return {**values, "fieldname": fieldname, "fieldtype": fieldtype, "length": web_form_field.max_length}
 
@@ -379,7 +393,6 @@ class CreatedDocTypeMixin:
 		own, desk, pending = {}, {}, []
 		for df, position in zip(docfields, positions, strict=True):
 			is_break = df.fieldtype in DOCTYPE_BREAK_FIELDTYPES
-			# a Desk break that Get Fields brought into the form
 			claimed = is_break and df.fieldname not in form_rows and claimable.pop(position, None)
 			key = claimed["fieldname"] if claimed else df.fieldname
 
@@ -424,7 +437,7 @@ class CreatedDocTypeMixin:
 			frappe.throw(
 				_(
 					"Field {0} cannot be changed from {1} to {2}, because the form already has records."
-				).format(frappe.bold(escape_html(label)), df.fieldtype, new_type),
+				).format(frappe.bold(escape_html(label)), _(df.fieldtype), _(new_type)),
 				title=_("Field Type Change Not Allowed"),
 			)
 
@@ -433,12 +446,43 @@ class CreatedDocTypeMixin:
 	def validate_restored_columns(self, meta, rows):
 		"""Desk keeps the column of a deleted field. Records exist here, so altering it can fail."""
 		restored = {fieldname: row for fieldname, row in rows.items() if not meta.get_field(fieldname)}
-		if not restored:
+		for row in self.get_retyped_columns(restored):
+			frappe.throw(
+				_(
+					"Field {0} was deleted from DocType {1}, and its column still has another type. Add the field back from the DocType, or remove it from this form."
+				).format(
+					frappe.bold(escape_html(row["label"] or row["fieldname"])), frappe.bold(self.doc_type)
+				),
+				title=_("Field Cannot Be Restored"),
+			)
+
+	def validate_recreated_columns(self):
+		"""The kept table can hold columns that Desk changed before the DocType was deleted."""
+		if not frappe.db.table_exists(self.doc_type, cached=False):
 			return
+		table = get_table_name(self.doc_type)
+		if not frappe.db.sql(f"select 1 from `{table}` limit 1"):  # nosemgrep
+			return
+
+		rows = {row["fieldname"]: row for row in map(self.as_docfield, self.web_form_fields)}
+		for row in self.get_retyped_columns(rows):
+			frappe.throw(
+				_(
+					"The column of field {0} in DocType {1} has another type, and it holds records. Change the field to match the column, or remove it from this form."
+				).format(
+					frappe.bold(escape_html(row["label"] or row["fieldname"])), frappe.bold(self.doc_type)
+				),
+				title=_("DocType Cannot Be Recreated"),
+			)
+
+	def get_retyped_columns(self, rows):
+		if not rows:
+			return []
 
 		columns = frappe.db.get_table_columns_description(get_table_name(self.doc_type))
 		column_types = {column.name.lower(): column.type for column in columns}
-		for fieldname, row in restored.items():
+		retyped = []
+		for fieldname, row in rows.items():
 			if fieldname not in column_types:
 				continue
 			definition = get_definition(
@@ -447,14 +491,9 @@ class CreatedDocTypeMixin:
 				length=row.get("length"),
 				options=row.get("options"),
 			)
-			if not definition or not column_type_changed(column_types[fieldname], definition):
-				continue
-			frappe.throw(
-				_(
-					"Field {0} was deleted from DocType {1}, and its column still has another type. Add the field back from the DocType, or remove it from this form."
-				).format(frappe.bold(escape_html(row["label"] or fieldname)), frappe.bold(self.doc_type)),
-				title=_("Field Cannot Be Restored"),
-			)
+			if definition and column_type_changed(column_types[fieldname], definition):
+				retyped.append(row)
+		return retyped
 
 	def exports_created_doctype(self):
 		return self.is_standard and frappe.conf.developer_mode

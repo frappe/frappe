@@ -41,10 +41,14 @@ frappe.ui.form.on("Web Form", {
 			);
 		}
 		on_controlled_access_change(frm);
+		// the tables share one wrapper across Web Forms, so each form renders its own
+		frm.trigger("render_condition_table");
+		frm.trigger("render_dynamic_filters_table");
 
 		if (frm.doc.__onload?.created_doctype_deleted) {
 			frm.set_intro(created_doctype_deleted_message(frm), "yellow");
 			frm.set_df_property("doc_type", "read_only", 1);
+			frm.set_df_property("web_form_fields", "read_only", 1);
 			// unpublish only: publishing would put a form with no DocType live
 			if (frm.doc.published) frm.trigger("add_publish_button");
 			if (frappe.model.can_create("DocType")) {
@@ -60,8 +64,6 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
 		frm.trigger("add_publish_button");
-		frm.trigger("render_condition_table");
-		frm.trigger("render_dynamic_filters_table");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
 	},
@@ -1009,9 +1011,7 @@ function apply_doc_type(frm) {
 }
 
 function has_value_fields(frm) {
-	return (frm.doc.web_form_fields || []).some(
-		(d) => !["Section Break", "Column Break", "Page Break"].includes(d.fieldtype)
-	);
+	return (frm.doc.web_form_fields || []).some((d) => !is_layout_field(d));
 }
 
 function creates_fields(frm) {
