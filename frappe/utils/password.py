@@ -25,11 +25,18 @@ PBKDF2_ROUNDS = 600_000
 TEST_PBKDF2_ROUNDS = 1_000
 >>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
 
+_initial_pbkdf2_rounds = TEST_PBKDF2_ROUNDS if getattr(frappe, "in_test", False) else PBKDF2_ROUNDS
+
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
+<<<<<<< HEAD
+=======
+	pbkdf2_sha256__default_rounds=_initial_pbkdf2_rounds,
+	pbkdf2_sha256__min_rounds=_initial_pbkdf2_rounds,
+>>>>>>> 16975ee (fix(testing): avoid importing password module in toggle_test_mode)
 )
 
 
