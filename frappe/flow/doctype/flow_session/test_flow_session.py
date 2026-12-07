@@ -9,7 +9,7 @@ from flow_harness.session.config import SessionConfig
 import frappe
 from frappe.flow.daemon import lifecycle
 from frappe.flow.daemon.client import DaemonClient, DaemonDown, DaemonError
-from frappe.flow.doctype.flow_session.flow_session import FlowSession, _idle_sessions
+from frappe.flow.doctype.flow_session.flow_session import FlowSession
 from frappe.flow.doctype.flow_session_attachment.test_flow_session_attachment import png_bytes
 from frappe.flow.lib.session import FlowServerDown
 from frappe.flow.memory import store as memory_store
@@ -147,11 +147,20 @@ class TestClearOldLogs(IntegrationTestCase):
 
 	def test_a_chat_used_since_the_purge_picked_it_is_kept(self):
 		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
-		chat, _, _ = self._session_with_run(age_days=10, source="Manual")
-		self.assertIn(chat, _idle_sessions(30))
-		frappe.db.set_value("Flow Session", chat, "modified", frappe.utils.now(), update_modified=False)
-		# the batch locks only the chats still idle
-		self.assertEqual(_idle_sessions(30, [chat]), [])
+		chat, run, _ = self._session_with_run(age_days=10, source="Manual")
+		create_batch = frappe.utils.create_batch
+
+		def used_once_picked(names, size):
+			self.assertIn(chat, names)
+			frappe.db.set_value("Flow Session", chat, "modified", frappe.utils.now(), update_modified=False)
+			return create_batch(names, size)
+
+		with patch("frappe.utils.create_batch", side_effect=used_once_picked):
+			FlowSession.clear_old_logs(days=30)
+
+		self.assertTrue(frappe.db.exists("Flow Session", chat))
+		self.assertTrue(frappe.db.exists("Flow Run", run))
+		self.server_delete.assert_not_called()
 
 	def test_a_guests_old_chat_is_purged(self):
 		chat, run, _ = self._session_with_run(age_days=100, source="Manual")
