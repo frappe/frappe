@@ -457,7 +457,7 @@ class CreatedDocTypeMixin:
 		for row in self.get_retyped_columns(rows):
 			frappe.throw(
 				_(
-					"The column of field {0} in DocType {1} has another type, and it holds records. Change the field to match the column, or remove it from this form."
+					"The column of field {0} in DocType {1} has another type, and it holds records, so this form cannot recreate it. Delete this Web Form, or ask a developer to fix the column."
 				).format(
 					frappe.bold(escape_html(row["label"] or row["fieldname"])), frappe.bold(self.doc_type)
 				),
