@@ -25,6 +25,7 @@ its start returns opens it. System Managers see these chats too."""
 from __future__ import annotations
 
 import frappe
+from frappe import _
 
 FLOW_USER_ROLE = "Flow User"
 
@@ -42,11 +43,11 @@ def has_session_permission(doc, ptype: str, user: str) -> bool:
 	"""Allows the owner, anyone reading a chat open to everyone, and System Managers on guest
 	chats and Trigger chats that are not a Flow User's own. No one shares a chat whose agent
 	does not allow it."""
-	if ptype == "share" and not _sharing_allowed(doc):
+	if ptype == "share" and not sharing_allowed(doc):
 		return False
 	if user in (doc.owner, "Administrator"):
 		return True
-	if ptype == "read" and doc.get("general_access") == "Everyone" and _sharing_allowed(doc):
+	if ptype == "read" and doc.get("general_access") == "Everyone" and sharing_allowed(doc):
 		return True
 	if "System Manager" not in frappe.get_roles(user):
 		return False
@@ -78,7 +79,7 @@ def _is_personal(doc) -> bool:
 	return bool(frappe.db.get_value("Flow Session", doc.session, "personal_trigger"))
 
 
-def _sharing_allowed(doc) -> bool:
+def sharing_allowed(doc) -> bool:
 	"""The chat's agent allows sharing. A run goes by its session."""
 	agent = (
 		doc.agent
@@ -86,6 +87,12 @@ def _sharing_allowed(doc) -> bool:
 		else frappe.db.get_value("Flow Session", doc.session, "agent")
 	)
 	return bool(frappe.get_cached_value("Flow Agent", agent, "allow_sharing"))
+
+
+def ensure_sharing_allowed(doc) -> None:
+	"""Refuse a share even Frappe would allow, as it allows Administrator everything."""
+	if not sharing_allowed(doc):
+		frappe.throw(_("This agent's chats cannot be shared."), title=_("Not Allowed"))
 
 
 def has_memory_permission(doc, user: str) -> bool:

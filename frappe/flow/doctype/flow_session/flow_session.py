@@ -91,8 +91,10 @@ class FlowSession(Document):
 
 	def validate_share(self, docshare):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
-		if docshare.read and not frappe.get_cached_value("Flow Agent", self.agent, "allow_sharing"):
-			frappe.throw(_("This agent's chats cannot be shared."), title=_("Not Allowed"))
+		from frappe.flow.permissions import ensure_sharing_allowed
+
+		if docshare.read:
+			ensure_sharing_allowed(self)
 		if docshare.write or docshare.share:
 			frappe.throw(_("A chat can only be shared to view."), title=_("View Only"))
 		# Frappe's everyone reaches portal users too; General access keeps it to Flow users
@@ -484,8 +486,8 @@ def on_share_removed(share, method=None):
 
 
 def unshare_sessions(agent: str) -> None:
-	"""Take back every view of an agent's chats: the people added and general access."""
-	session, share = frappe.qb.DocType("Flow Session"), frappe.qb.DocType("DocShare")
+	"""Take back every view of an agent's chats and their runs: the people added and general access."""
+	session, run, share = (frappe.qb.DocType(dt) for dt in ("Flow Session", "Flow Run", "DocShare"))
 	shared = (
 		frappe.qb.from_(share)
 		.join(session)
@@ -495,6 +497,18 @@ def unshare_sessions(agent: str) -> None:
 		.where((share.share_doctype == "Flow Session") & (session.agent == agent))
 		.run(pluck=True)
 	)
+	run_shares = (
+		frappe.qb.from_(share)
+		.join(run)
+		.on(share.share_name == run.name)
+		.join(session)
+		.on(run.session == session.name)
+		.select(share.name)
+		.where((share.share_doctype == "Flow Run") & (session.agent == agent))
+		.run(pluck=True)
+	)
+	if run_shares:
+		frappe.db.delete("DocShare", {"name": ["in", run_shares]})
 	opened = frappe.get_all(
 		"Flow Session", filters={"agent": agent, "general_access": "Everyone"}, pluck="name"
 	)

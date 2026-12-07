@@ -15,6 +15,7 @@ from frappe import _
 from frappe.flow.daemon.client import DaemonClient
 from frappe.flow.lib.model import is_enabled as flow_is_enabled
 from frappe.flow.lib.session import new_session, sync_with_retry
+from frappe.flow.permissions import ensure_sharing_allowed, sharing_allowed
 from frappe.query_builder.functions import Locate, Lower
 from frappe.utils import cint, escape_html, get_fullname, get_url
 
@@ -390,6 +391,8 @@ def set_general_access(session: str, access: str) -> str:
 	from frappe.flow.doctype.flow_session.flow_session import recheck_live_access
 
 	doc = _load_session(session, "share")
+	if access == "Everyone":
+		ensure_sharing_allowed(doc)
 	if access not in frappe.get_meta("Flow Session").get_options("general_access").split("\n"):
 		frappe.throw(
 			_('General access must be "Restricted" (only the people added) or "Everyone" (every Flow user).'),
@@ -529,7 +532,7 @@ def _session_payload(doc: FlowSession) -> dict[str, Any]:
 		"general_access": doc.general_access,
 		"approval_mode": doc.approval_mode,
 		"read_only": not can_write,
-		"can_share": frappe.has_permission("Flow Session", "share", doc),
+		"can_share": frappe.has_permission("Flow Session", "share", doc) and sharing_allowed(doc),
 		"runs": frappe.get_all(
 			"Flow Run",
 			filters={"session": doc.name},
