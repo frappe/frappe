@@ -1,8 +1,8 @@
-<!-- EmailItem with Reply and Reply all, which open the record's email writer, then the app's `menu` in a ⋯. Right-click opens all of them. -->
+<!-- EmailItem with Reply and Reply all, which open the record's email writer, then the app's `menu` in a ⋯; a scheduled email has Send now, Edit and Delete there instead of the replies. Right-click opens all of them. Emits `changed` after a scheduled-email action. -->
 <template>
 	<ActionContextMenu :groups="contextGroups">
 		<EmailItem :email="email" :hide-subject="hideSubject">
-			<template v-if="replyable || menu?.length || $slots.actions" #actions>
+			<template v-if="replyable || menuGroups.length || $slots.actions" #actions>
 				<template v-if="replyable">
 					<Button
 						variant="ghost"
@@ -22,12 +22,17 @@
 					/>
 				</template>
 				<slot name="actions" :email="email" />
-				<ActionMenu v-if="menu?.length" :groups="menu" :title="__('Email')" align="end">
+				<ActionMenu
+					v-if="menuGroups.length"
+					:groups="menuGroups"
+					:title="__('Email')"
+					align="end"
+				>
 					<Button
 						variant="ghost"
 						icon="lucide-ellipsis"
 						:label="__('Email actions')"
-						:loading="busy"
+						:loading="busy || scheduled.busy.value"
 						data-email-actions
 					/>
 				</ActionMenu>
@@ -47,11 +52,18 @@ import { replyDraft } from "../Composer/RecordEmail/emailReply";
 import { openEmail } from "../Composer/RecordEmail/emailStore";
 import EmailItem from "./EmailItem.vue";
 import { canReply } from "./rowActions";
+import { useScheduledEmailActions } from "./scheduledEmail";
 import type { RecordEmailItemProps } from "./types";
 
 const props = defineProps<RecordEmailItemProps>();
+const emit = defineEmits<{ changed: [] }>();
 
 const replyable = computed(() => canReply(props.email));
+const scheduled = useScheduledEmailActions(
+	computed(() => ({ email: props.email, doctype: props.doctype, name: props.name })),
+	() => emit("changed")
+);
+const menuGroups = computed(() => [...scheduled.groups.value, ...(props.menu ?? [])]);
 
 const contextGroups = computed<ActionMenuGroup[]>(() => [
 	...(replyable.value
@@ -68,7 +80,7 @@ const contextGroups = computed<ActionMenuGroup[]>(() => [
 				},
 		  ]
 		: []),
-	...(props.menu ?? []),
+	...menuGroups.value,
 ]);
 
 function reply(all = false) {
