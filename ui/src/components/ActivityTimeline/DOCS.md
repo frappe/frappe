@@ -198,13 +198,14 @@ every email in the thread has the same subject.
 
 `RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
 
-| Component           | Props                                              | Emits       | Slots                                           |
-| ------------------- | -------------------------------------------------- | ----------- | ----------------------------------------------- |
-| `RecordEmailItem`   | `{ email, doctype, name, user, hideSubject? }`     | —           | `#actions` (`{ email }`), after Reply/Reply all |
-| `RecordCommentItem` | `{ comment, user, editorClass?, uploadFunction? }` | `changed()` | —                                               |
+| Component           | Props                                                        | Emits       | Slots                                           |
+| ------------------- | ------------------------------------------------------------ | ----------- | ----------------------------------------------- |
+| `RecordEmailItem`   | `{ email, doctype, name, user, hideSubject?, menu?, busy? }` | —           | `#actions` (`{ email }`), after Reply/Reply all |
+| `RecordCommentItem` | `{ comment, user, editorClass?, uploadFunction? }`           | `changed()` | —                                               |
 
-- `RecordEmailItem` adds Reply and Reply all. They open the record's email writer (`openEmail`) with `replyDraft(email, user, all)`. They are hidden on a pending email and on a `Scheduled` one. `user` is the session user's email address.
+- `RecordEmailItem` adds Reply and Reply all. They open the record's email writer (`openEmail`) with `replyDraft(email, user, all)`. They are hidden on a pending email and on a `Scheduled` one. `user` is the session user's email address. `menu` (`ActionMenuGroup[]`) is the app's own actions, such as follow-ups: a ⋯ after the replies; `busy` spins it.
 - `RecordCommentItem` gives the comment's author (`user` matches `author.email` or `author.name`) a ⋯ menu (`ActionMenu`, a BottomSheet on a phone) with Edit and Delete. Edit saves with `frappe.desk.form.utils.update_comment`. Delete asks first, then deletes the Comment. Both emit `changed`: reload the feed then.
+- A right-click on either row opens the same actions at the cursor (`ActionContextMenu`, frappe-ui's `ContextMenu`), Reply and Reply all included. A phone has no right-click menu. A link, an editable field, selected text, or a row with no actions keeps the browser's menu.
 
 ```vue
 <ActivityTimeline :activities="activities">
