@@ -45,7 +45,9 @@ frappe.search.utils = {
 
 		frappe.route_history.forEach(function (route, i) {
 			if (route[0] === "Form") {
-				values.push([route[2], route]);
+				if (!String(route[2]).startsWith(frappe.router.slug(`new-${route[1]}-`))) {
+					values.push([route[2], route]);
+				}
 			} else if (
 				["List", "Tree", "Workspaces", "query-report"].includes(route[0]) ||
 				route[2] === "Report"
