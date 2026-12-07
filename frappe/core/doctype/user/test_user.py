@@ -752,6 +752,13 @@ class TestUser(IntegrationTestCase):
 			finally:
 				frappe.local.response = response
 
+	@IntegrationTestCase.change_settings("Website Settings", disable_signup=0, default_signup_role="Blogger")
+	def test_signup_default_role(self):
+		email = frappe.mock("email")
+		status, _ = sign_up(email, frappe.mock("name"), "")
+		self.assertEqual(status, 1)
+		self.assertIn("Blogger", frappe.get_roles(get_user_by_email(email)))
+
 	@IntegrationTestCase.change_settings("System Settings", password_reset_limit=6)
 	def test_reset_password(self):
 		from frappe.auth import CookieManager, LoginManager

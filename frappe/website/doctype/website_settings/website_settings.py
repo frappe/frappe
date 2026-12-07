@@ -33,6 +33,7 @@ class WebsiteSettings(Document):
 		call_to_action: DF.Data | None
 		call_to_action_url: DF.Data | None
 		copyright: DF.Data | None
+		default_signup_role: DF.Link | None
 		disable_signup: DF.Check
 		enable_google_indexing: DF.Check
 		enable_view_tracking: DF.Check
