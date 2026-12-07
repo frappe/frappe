@@ -197,6 +197,18 @@ export class Desk {
 		await expect(this.page.locator(".filter-popover")).toBeAttached();
 	}
 
+	// a saved layout is a row in the view switcher's List View submenu; picking it is remembered
+	async select_list_layout(label) {
+		const menu_item = (text) => this.page.locator(".es-menu__item", { hasText: text }).first();
+		await this.page.locator(".custom-btn-group.view-switcher button:visible").click();
+		await menu_item("List View").hover();
+		const preference_saved = this.page.waitForResponse((res) =>
+			res.url().includes("/api/method/frappe.model.utils.user_settings.save")
+		);
+		await menu_item(label).click();
+		await preference_saved;
+	}
+
 	// a second click on the Filter button closes the panel
 	async close_list_filter() {
 		await this.page.locator(".filter-section .filter-button").click();
@@ -218,7 +230,7 @@ export class Desk {
 		await expect(
 			this.page
 				.locator(
-					".list-paging-area:visible, .result .list-row-container:not(:has(.render-list-checkbox)) .list-row:visible, .no-result:visible"
+					".list-paging-area:visible, .result .list-row-container:not(:has(.render-list-checkbox), .list-loading-row) .list-row:visible, .no-result:visible"
 				)
 				.first()
 		).toBeVisible();

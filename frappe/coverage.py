@@ -84,10 +84,11 @@ class CodeCoverage:
 
 			self.coverage = Coverage(
 				source=[source_path],
-				omit=omit,
 				include=STANDARD_INCLUSIONS,
 				data_suffix=True,
 			)
+			self.coverage.set_option("run:omit", omit + (self.coverage.get_option("run:omit") or []))
+			self.coverage.set_option("report:omit", omit + (self.coverage.get_option("report:omit") or []))
 			self.coverage.start()
 		return self
 
