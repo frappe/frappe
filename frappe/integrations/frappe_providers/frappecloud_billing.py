@@ -5,10 +5,7 @@ from frappe import _
 
 
 def get_base_url():
-	url = "https://frappecloud.com"
-	if frappe.conf.developer_mode and frappe.conf.get("fc_base_url"):
-		url = frappe.conf.get("fc_base_url")
-	return url
+	return frappe.conf.get("fc_base_url") or "https://frappecloud.com"
 
 
 def get_site_login_url():
