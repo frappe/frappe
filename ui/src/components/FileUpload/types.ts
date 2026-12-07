@@ -120,7 +120,7 @@ export interface FileUploadDialogProps {
   transport?: UploadTransport;
   progressMode?: ProgressMode;
   folder?: string;
-  /** Accepted for API compatibility with the tabbed dialog; not rendered here. */
+  /** The sheet's title on a phone; a computer shows none. */
   title?: string;
   trayLabel?: string;
 }
