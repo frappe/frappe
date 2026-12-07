@@ -31,6 +31,9 @@ const lazyDefaultTransport: UploadTransport = async (file, args, ctx) => {
   return defaultTransport(file, args, ctx);
 };
 
+/** Desk's uploader starts an image this large optimized; the user can still turn it off. */
+const OPTIMIZE_ABOVE_BYTES = 200 * 1024;
+
 export interface UseUploaderOptions {
   /** Backend seam; defaults to Frappe's `/api/method/upload_file`. */
   transport?: UploadTransport;
@@ -43,7 +46,7 @@ export interface UseUploaderOptions {
   imageOnly?: boolean;
   /** Initial global private default for newly added items. */
   isPrivate?: boolean;
-  /** Initial global optimize default. */
+  /** Whether images start optimized. Unset, a raster image over 200 KB does, as in desk. */
   optimize?: boolean;
   folder?: string;
   maxWidth?: number;
@@ -150,9 +153,7 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
         name: file.name,
         size: file.size,
         isPrivate: isPrivateAll.value,
-        // Only images can be optimized; seed non-images off so the flag never
-        // rides along on, say, a PDF upload.
-        optimize: file.type.startsWith("image/") ? optimizeAll.value : false,
+        optimize: startsOptimized(file),
         status: "idle",
         progress: 0,
       });
@@ -335,6 +336,13 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
   }
 
   // ── internals ────────────────────────────────────────────────────────────
+
+  // Only raster images can be optimized, so the flag never rides along on, say, a PDF.
+  function startsOptimized(file: File): boolean {
+    if (!file.type.startsWith("image/") || file.type.includes("svg")) return false;
+    if (options.optimize !== undefined) return optimizeAll.value;
+    return file.size > OPTIMIZE_ABOVE_BYTES;
+  }
 
   // A web link is stored as it is; a record to attach to gets a File for it.
   async function commitLink(item: UploadItem, link: string): Promise<UploadResult | null> {
