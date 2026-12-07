@@ -119,6 +119,13 @@
 	}
 }
 
+/* a phone on its side keeps the desktop toolbar, so the chip row takes a line of its own */
+@media (max-height: 500px) and (min-width: 768px) {
+	.page-form > .standard-filter-section:has(> .es-filter-chips) {
+		flex: 1 1 100%;
+	}
+}
+
 [dir="rtl"] .es-filter-chips {
 	--fade-to: to left;
 }
@@ -192,11 +199,8 @@
 	align-items: center;
 	gap: calc(var(--spacing) * 1.5);
 	min-width: 0;
-	height: calc(var(--spacing) * 7);
 	margin: 0;
 	padding-inline: calc(var(--spacing) * 2) calc(var(--spacing) * 0.5);
-	border-radius: var(--radius);
-	background: var(--control-bg);
 	color: var(--ink-gray-5);
 	cursor: text;
 }
@@ -1518,8 +1522,6 @@
 	height: calc(var(--spacing) * 8);
 	padding-inline: calc(var(--spacing) * 3);
 	margin: calc(var(--spacing) * 2);
-	border-radius: var(--radius);
-	background: var(--control-bg);
 }
 
 .es-bottom-sheet .es-filter-panel__picker .es-filter-picker--date .es-filter-picker__body {

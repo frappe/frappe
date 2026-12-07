@@ -80,7 +80,8 @@ frappe.ui.FilterGroup = class {
 		this.popover.trigger_el.removeEventListener("click", this.popover.ontriggerclick);
 		this.filter_button[0].addEventListener("click", (e) => {
 			e.preventDefault();
-			if (this.toolbar?.filter_chips) this.toolbar.toggle_filter_panel();
+			if (this.toolbar?.filter_chips && frappe.defaults.use_filter_panel())
+				this.toolbar.toggle_filter_panel();
 			else if (frappe.is_mobile()) this.open_sheet();
 			else this.popover.toggle();
 		});

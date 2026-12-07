@@ -736,10 +736,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				'<div class="standard-filter-section kanban-v2-quick-filters flex"></div>'
 			).insertBefore(this.$filter_section);
 		}
-		if (frappe.defaults.use_list_view_revamp()) {
-			await this.setup_filter_chips();
+		// chips whose bundle didn't load (an old tab after a rebuild) leave the boxes
+		if (frappe.defaults.use_modern_list_view() && (await this.setup_filter_chips()) !== false)
 			return;
-		}
 		// the boxes' filters outlive them (board or swimlane change), each replacing the filter its
 		// box would hold: the new boxes take back the ones they can hold, the rest stay in the panel
 		const quick = this.get_quick_filters();
@@ -795,6 +794,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const turn = (this._chips_turn = {});
 		await frappe.views.load_filter_chips();
 		if (this._chips_turn !== turn) return;
+		if (!frappe.views.ListFilterChips) return false;
 		const doctype = this.doctype;
 		const area = (this.chips_area = {
 			list_view: {
@@ -1067,10 +1067,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 					return page.chips_area?.filter_chips;
 				},
 				toggle_filter_panel: () => this.chips?.toggle_panel(),
-				// with chips, a range counts as one filter on the Filter button
 				filter_count: () =>
 					this.chips &&
-					new Set(this.filter_group.get_filters().map((f) => `${f[0]}.${f[1]}`)).size,
+					frappe.views.ListFilterChips.count_filters(this.filter_group.get_filters()),
 			},
 			on_change: () => this.on_filter_change(),
 		});

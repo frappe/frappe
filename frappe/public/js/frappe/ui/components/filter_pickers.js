@@ -595,6 +595,8 @@ export function values(ctx) {
 			if (tree && value !== NOT_SET) positive = true;
 			// "Not set" is a filter of its own: it can't join values
 			picked = [value];
+			// the new pick replaces the old ones, so Selected shows it
+			pinned = picked.slice();
 		} else {
 			picked = [...picked, value];
 		}

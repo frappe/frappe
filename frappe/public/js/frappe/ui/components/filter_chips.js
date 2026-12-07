@@ -514,6 +514,8 @@ class ChipBox {
 		if (df.typed) condition = this.chips.text_match(df);
 		else if (df.condition) condition = df.condition;
 		else if (is_tree(df)) condition = "descendants of (inclusive)";
+		// a Dynamic Link names one record, also while its type is open (it reads as text then)
+		else if (this.df.fieldtype === "Dynamic Link") condition = "=";
 		else if (df.match === "like" || kind_of(df) === "text") condition = "like";
 		const filter_value = condition === "like" ? like_value(value) : value;
 		const empty = is_blank(value) || (df.fieldtype === "Check" && !cint(value));
@@ -711,7 +713,12 @@ frappe.ui.FilterChips = class FilterChips {
 			...filtered.filter((k) => !quick.includes(k)),
 		].filter((k, i, all) => !quick.includes(k) && all.indexOf(k) === i);
 
-		const wanted = [...quick, ...this.extra_keys];
+		let wanted = [...quick, ...this.extra_keys];
+		// packed rows keep their order; a chip new since then goes at the end
+		if (this.packed_order) {
+			const packed = this.packed_order.filter((k) => wanted.includes(k));
+			wanted = [...packed, ...wanted.filter((k) => !packed.includes(k))];
+		}
 		let refocus = null;
 		for (const [key, chip] of this.chips) {
 			if (!wanted.includes(key)) {
@@ -770,6 +777,38 @@ frappe.ui.FilterChips = class FilterChips {
 		}
 		this.cue();
 		this.listeners.forEach((fn) => fn());
+	}
+
+	/**
+	 * Fills each row: a chip that doesn't fit the room left waits, and the first later one that does
+	 * takes it. `room(line)` is a row's width. Moves chips only here, not as values change.
+	 */
+	pack(room) {
+		const bar = this.$wrapper[0];
+		// moving a chip being used drops its focus
+		if (this.open_key || bar.contains(document.activeElement)) return;
+		const keys = [...this.chips.keys()];
+		const first = this.chips.values().next().value?.$wrapper[0];
+		if (!first) return;
+		const gap = parseFloat(getComputedStyle(first).marginInlineEnd) || 0;
+		const width = (k) => this.chips.get(k).$wrapper[0].offsetWidth + gap;
+		if (!keys.every((k) => width(k) > gap)) return;
+		const left = keys.slice();
+		const order = [];
+		for (let line = 0; left.length; line++) {
+			let free = room(line);
+			let i = left.findIndex((k) => width(k) <= free);
+			// a chip wider than a whole row still starts one
+			if (i < 0) i = 0;
+			do {
+				free -= width(left[i]);
+				order.push(left.splice(i, 1)[0]);
+				i = left.findIndex((k) => width(k) <= free);
+			} while (i >= 0);
+		}
+		if (order.join() === keys.join() && !this.packed_order) return;
+		this.packed_order = order;
+		this.render();
 	}
 
 	on_render(fn) {

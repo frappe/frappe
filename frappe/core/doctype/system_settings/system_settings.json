@@ -925,17 +925,17 @@
   },
   {
    "default": "Classic List View",
-   "description": "Classic List View keeps the filter boxes above the list and the filter rows. List View Revamp shows common filters as chips above the list, a Filter panel of every field, and grouping. Each user can change this in My Settings.",
+   "description": "Classic List View keeps the filter boxes above the list and the filter rows. Modern List View shows common filters as chips above the list, a Filter panel of every field, and grouping. Each user can pick in My Settings whether the Filter button opens the Filter panel or the filter rows.",
    "fieldname": "list_view_style",
    "fieldtype": "Select",
    "label": "List View",
-   "options": "Classic List View\nList View Revamp"
+   "options": "Classic List View\nModern List View"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:38:31.228241",
+ "modified": "2026-12-07 15:01:46.300572",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

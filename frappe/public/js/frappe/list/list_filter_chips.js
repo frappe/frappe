@@ -23,6 +23,12 @@ function changed_fields(next, applied) {
 let chip_bars = 0;
 
 frappe.views.ListFilterChips = class ListFilterChips {
+	/** The Filter button's count: a range is two rows on one field, and counts as one. */
+	static count_filters(filters) {
+		const range = [">", ">=", "<", "<="];
+		return new Set(filters.map((f, i) => (range.includes(f[2]) ? `${f[0]}.${f[1]}` : i))).size;
+	}
+
 	constructor(area) {
 		this.area = area;
 		this.list_view = area.list_view;
@@ -64,7 +70,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			.map((df) => ({ ...df, doctype }));
 		fields.unshift(...custom.map((df) => ({ ...df, doctype: df.doctype || doctype })));
 		fields.sort((a, b) => (a.fieldtype === "Check") - (b.fieldtype === "Check"));
-		if (!is_board && !settings.hide_name_filter) {
+		if (!is_board && !list_view.panel_without_chips && !settings.hide_name_filter) {
 			fields.unshift({
 				fieldname: "name",
 				label: "ID",
@@ -107,11 +113,15 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			...this.chip_opts,
 			filters: from_link?.length ? from_link : start.filter((f) => f.length >= 4),
 			onchange: (filters) => this.set_rows(filters),
-			on_advanced: (doctype, fieldname) =>
-				this.open_panel({ view: "advanced", focus: { doctype, fieldname } }),
+			on_advanced: (doctype, fieldname) => {
+				if (frappe.defaults.use_filter_panel())
+					this.open_panel({ view: "advanced", focus: { doctype, fieldname } });
+				else if (frappe.is_mobile()) area.filter_list.open_sheet();
+				else area.filter_list.popover.open();
+			},
 			onopen: () => this.close_on_route_change(),
 			open_picker: (df) => {
-				if (!frappe.is_mobile()) return false;
+				if (!frappe.is_mobile() || !frappe.defaults.use_filter_panel()) return false;
 				this.open_panel({ focus: { doctype: df.doctype, fieldname: df.fieldname } });
 				return true;
 			},
@@ -122,6 +132,11 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		if (list_view.panel_without_chips) return;
 		area.standard_filters_wrapper = list_view.page.page_form.find(".standard-filter-section");
 		area.standard_filters_wrapper.append(chips.$wrapper);
+		// a list's toolbar buttons come a step later: the chips show once they have their room
+		if (!list_view.is_board) {
+			chips.$wrapper.css("visibility", "hidden");
+			setTimeout(() => this.show_chips(), 1000);
+		}
 		// the page shows its form row once a field is added; the chips add none
 		list_view.page.show_form();
 		this.hold_toolbar();
@@ -152,6 +167,10 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	}
 
 	// no chip under the pointer moves; held widths settle once it leaves the toolbar
+	show_chips() {
+		this.area.filter_chips?.$wrapper.css("visibility", "");
+	}
+
 	hold_toolbar() {
 		const $form = this.list_view.page.page_form;
 		$form.on(`pointerenter${this.ns}`, (e) => {
@@ -175,13 +194,50 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		};
 		// before the first paint too, so the chips don't wrap again once it is measured
 		keep_room();
-		const observer = new ResizeObserver(keep_room);
+		const pack = this.pack_rows(chips);
+		// the toolbar's buttons come in after the chips; once the user acts, a count on Filter moves nothing
+		const observer = new ResizeObserver(() => {
+			keep_room();
+			if (!this.touched) pack?.();
+		});
 		observer.observe(buttons);
 		this.observers.push(observer);
+		const touch = () => (this.touched = true);
+		document.addEventListener("pointerdown", touch, { once: true, capture: true });
+		document.addEventListener("keydown", touch, { once: true, capture: true });
+	}
+
+	/** Chips fill each row's room on a list's first frame and when it is resized, not as filters change. */
+	pack_rows(bar) {
+		if (this.list_view.is_board) return;
+		const desktop = window.matchMedia("(min-width: 768px) and (min-height: 500.02px)");
+		const room_of = () => {
+			const buttons = parseFloat(bar.style.getPropertyValue("--filter-section-width")) || 0;
+			return (line) => bar.clientWidth - (line ? 0 : buttons);
+		};
+		const pack = () => desktop.matches && this.area.filter_chips?.pack(room_of());
+		let width = bar.clientWidth;
+		const observer = new ResizeObserver(() => {
+			if (bar.clientWidth === width) return;
+			width = bar.clientWidth;
+			pack();
+		});
+		observer.observe(bar);
+		this.observers.push(observer);
+		return pack;
 	}
 
 	set_rows(filters) {
 		this.pending++;
+		// beside the classic boxes, the area puts each filter in its box or a row, as it always has
+		if (this.area.panel_only) {
+			const replace = () => this.area.replace_filters(filters);
+			this.queue = this.queue.then(replace, replace).finally(() => {
+				this.pending--;
+				this.area.debounced_refresh_list_view();
+			});
+			return this.queue;
+		}
 		const rebuild = () => {
 			const group = this.area.filter_list;
 			group.filters.forEach((f) => f.remove());
@@ -200,7 +256,10 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	/** Rows being rebuilt from the chips keep the chips' own filters. */
 	sync_now({ draw_later = false } = {}) {
 		if (this.pending) return;
-		this.area.filter_chips?.set_filters(this.area.filter_list.get_filters(), { draw_later });
+		const filters = this.area.panel_only
+			? this.area.get()
+			: this.area.filter_list.get_filters();
+		this.area.filter_chips?.set_filters(filters, { draw_later });
 	}
 
 	open_panel({ view, focus } = {}) {

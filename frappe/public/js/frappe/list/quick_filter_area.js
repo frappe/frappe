@@ -1,4 +1,4 @@
-/** List View Revamp: chips above the list, and the Filter button opens the panel. */
+/** Modern List View: chips above the list, and the Filter button opens the panel. */
 frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.FilterArea {
 	place_id_filter() {
 		const id_filter = this.filter_chips?.chip_of(this.list_view.doctype, "name")?.$wrapper[0];
@@ -17,7 +17,7 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.Filter
 	}
 
 	setup() {
-		// a chips bundle that fails to load leaves the list, and its Filter button's rows, working
+		// chips that fail to set up leave the list, and its Filter button's rows, working
 		const { hide_page_form, panel_without_chips } = this.list_view;
 		this.ready =
 			hide_page_form && !panel_without_chips
@@ -42,10 +42,9 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.Filter
 		);
 	}
 
-	// with chips, a range counts as one filter on the Filter button
 	filter_count() {
 		if (!this.filter_chips) return null;
-		return new Set(this.get().map((f) => `${f[0]}.${f[1]}`)).size;
+		return frappe.views.ListFilterChips.count_filters(this.get());
 	}
 
 	remove(fieldname) {
@@ -110,6 +109,11 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.Filter
 		this.chips?.sync_now({ draw_later: true });
 	}
 
+	/** The toolbar is complete: the chips' rows are final. */
+	show_chips() {
+		this.chips?.show_chips();
+	}
+
 	toggle_filter_panel() {
 		this.chips?.toggle_panel();
 	}
@@ -122,6 +126,53 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.Filter
 					this.chips?.popover?.is_open ||
 					this.chips?.sheet?.is_open
 			)
+		);
+	}
+};
+
+/** The Classic List View with the Filter Panel: the boxes stay, the panel opens from Filter, both in step. */
+frappe.views.PanelFilterArea = class PanelFilterArea extends frappe.views.FilterArea {
+	setup() {
+		super.setup();
+		this.panel_only = true;
+		// the panel's chips have no row of their own
+		this.list_view.panel_without_chips = true;
+		this.ready = this.make_panel().catch((e) => console.error(e));
+	}
+
+	async make_panel() {
+		await frappe.views.load_filter_chips();
+		this.chips = new frappe.views.ListFilterChips(this);
+		await this.chips.make();
+	}
+
+	/** A panel change: every filter again, each to its box or a row. */
+	replace_filters(filters) {
+		return this.clear(false).then(() => this.set(filters));
+	}
+
+	add(...args) {
+		return super.add(...args).then(() => this.chips?.sync());
+	}
+
+	refresh_list_view() {
+		this.chips?.sync();
+		super.refresh_list_view();
+	}
+
+	toggle_filter_panel() {
+		this.chips?.toggle_panel();
+	}
+
+	filter_count() {
+		if (!this.chips) return null;
+		return frappe.views.ListFilterChips.count_filters(this.get());
+	}
+
+	is_being_edited() {
+		return (
+			super.is_being_edited() ||
+			Boolean(this.chips?.popover?.is_open || this.chips?.sheet?.is_open)
 		);
 	}
 };

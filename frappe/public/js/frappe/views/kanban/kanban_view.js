@@ -190,7 +190,7 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 
 	setup_page() {
 		this.hide_page_form = true;
-		if (frappe.defaults.use_list_view_revamp()) {
+		if (frappe.defaults.use_filter_panel()) {
 			// no quick filters here, as before; the Filter button still opens the panel
 			this.panel_without_chips = true;
 			this.is_board = true;

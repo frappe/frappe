@@ -112,6 +112,7 @@ class User(Document):
 		email: DF.Data
 		email_signature: DF.TextEditor | None
 		enabled: DF.Check
+		filter_button_opens: DF.Literal["", "Filter Panel", "Advanced Filters"]
 		first_name: DF.Data
 		follow_assigned_documents: DF.Check
 		follow_commented_documents: DF.Check
@@ -132,7 +133,6 @@ class User(Document):
 		last_name: DF.Data | None
 		last_password_reset_date: DF.Date | None
 		last_reset_password_key_generated_on: DF.Datetime | None
-		list_view_style: DF.Literal["", "Classic List View", "List View Revamp"]
 		location: DF.Data | None
 		login_after: DF.Int
 		login_before: DF.Int

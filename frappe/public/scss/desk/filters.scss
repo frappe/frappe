@@ -520,7 +520,6 @@
 	.es-filter-panel__picker
 		.es-filter-picker__input:not(.es-filter-picker__search *, .es-filter-picker__value
 			*):focus {
-		outline: none;
 		box-shadow: var(--focus-default);
 	}
 

@@ -23,10 +23,14 @@ Object.assign(frappe.defaults, {
 	get_user_default: function (key) {
 		return this.get_global_default(key);
 	},
-	// the user's own choice, else System Settings'
-	use_list_view_revamp: function () {
-		const choice =
-			frappe.boot.user?.list_view_style || this.get_global_default("list_view_style");
-		return choice === "List View Revamp";
+	// System Settings picks the list for everyone
+	use_modern_list_view: function () {
+		return this.get_global_default("list_view_style") === "Modern List View";
+	},
+	// each user picks what the Filter button opens; empty follows the list: the panel with the modern one
+	use_filter_panel: function () {
+		const choice = frappe.boot.user?.filter_button_opens;
+		if (choice) return choice === "Filter Panel";
+		return this.use_modern_list_view();
 	},
 });

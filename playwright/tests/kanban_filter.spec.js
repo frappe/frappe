@@ -59,7 +59,7 @@ test.describe("Kanban filter", () => {
 		expect(await board_filters(page)).toEqual([["priority", "=", "Medium"]]);
 	});
 
-	test.describe("with the List View Revamp", () => {
+	test.describe("with the Modern List View", () => {
 		let original;
 		const set_list_view_style = (admin, value) =>
 			admin.set_value("System Settings", "System Settings", { list_view_style: value });
@@ -68,12 +68,12 @@ test.describe("Kanban filter", () => {
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
 				.list_view_style;
-			if (original !== "List View Revamp")
-				await set_list_view_style(admin, "List View Revamp");
+			if (original !== "Modern List View")
+				await set_list_view_style(admin, "Modern List View");
 		});
 
 		test.afterAll(async ({ admin }) => {
-			if (original !== "List View Revamp")
+			if (original !== "Modern List View")
 				await set_list_view_style(admin, original || "Classic List View");
 		});
 

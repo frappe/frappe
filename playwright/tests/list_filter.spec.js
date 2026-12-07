@@ -352,12 +352,12 @@ test.describe("List filter", () => {
 		test.beforeAll(async ({ admin }) => {
 			original = (await admin.get_doc("System Settings", "System Settings")).data
 				.list_view_style;
-			if (original !== "List View Revamp")
-				await set_list_view_style(admin, "List View Revamp");
+			if (original !== "Modern List View")
+				await set_list_view_style(admin, "Modern List View");
 		});
 
 		test.afterAll(async ({ admin }) => {
-			if (original !== "List View Revamp")
+			if (original !== "Modern List View")
 				await set_list_view_style(admin, original || "Classic List View");
 		});
 

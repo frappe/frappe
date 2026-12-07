@@ -50,7 +50,7 @@
   "mute_sounds",
   "desk_theme",
   "code_editor_type",
-  "list_view_style",
+  "filter_button_opens",
   "navigation_settings_section",
   "search_bar",
   "notifications",
@@ -771,11 +771,11 @@
    "options": "vscode\nvim\nemacs"
   },
   {
-   "description": "Leave empty to use the choice in System Settings.",
-   "fieldname": "list_view_style",
+   "description": "What the Filter button opens. Leave empty to follow System Settings: the Filter Panel with Modern List View, the filter rows with Classic List View.",
+   "fieldname": "filter_button_opens",
    "fieldtype": "Select",
-   "label": "List View",
-   "options": "\nClassic List View\nList View Revamp"
+   "label": "Filter Button Opens",
+   "options": "\nFilter Panel\nAdvanced Filters"
   },
   {
    "collapsible": 1,
@@ -956,7 +956,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-07 12:38:31.577218",
+ "modified": "2026-12-07 15:08:59.668816",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

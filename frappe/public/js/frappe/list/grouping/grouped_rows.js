@@ -1086,7 +1086,11 @@ export default class GroupedRows {
 	fit_added($rows) {
 		const list = this.list;
 		this.hide_grouped_columns($rows);
-		if (!frappe.is_mobile()) list.apply_column_widths($rows);
+		if (!frappe.is_mobile()) {
+			// columns keep the width opened rows gave them, so closing a group moves nothing
+			if ($rows.not(".list-loading-row").length) list.capture_column_widths_from_dom();
+			list.apply_column_widths($rows);
+		}
 		// loading rows have no right side to measure
 		list.sync_right_width($rows.not(".list-loading-row"));
 		// the list drops that border when it does not scroll sideways (update_listview_classes)
@@ -1132,11 +1136,20 @@ export default class GroupedRows {
 					`<div class="${classes}" data-fieldname="${fieldname}"></div>`
 			)
 		);
-		return $(rows.join(""))
+		const $rows = $(rows.join(""))
 			.removeAttr("tabindex")
 			.attr("aria-hidden", "true")
 			.addClass("list-loading-row list-group-loading-groups")
 			.css("--list-group-depth", String(depth));
+		// the checkbox and the arrow show as placeholders too, so a row reads as the group row it becomes
+		$rows.find(".list-checkbox-room").removeClass("invisible").addClass("rounded-sm");
+		$rows
+			.find(".list-group-toggle")
+			.removeClass("invisible")
+			.html(
+				frappe.ui.skeleton.html({ width: "8px", height: "10px", css_class: "rounded-sm" })
+			);
+		return $rows;
 	}
 
 	subject_cell(node, fieldname) {

@@ -1253,7 +1253,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	show_loading_rows() {
 		this.$result.children(".list-loading-row").remove();
 		this.parent.page.main.parent().addClass("list-view");
-		if (!this.$result.find(".list-row-head").length) this.render_header();
+		// a grouping just set or removed: the header takes its shape now, as the rows will
+		if (this._refresh_header_on_render) {
+			this.render_header(true);
+			this._refresh_header_on_render = false;
+			if (this.grouped) this.grouped_rows.hide_grouped_columns(this.$result);
+		} else if (!this.$result.find(".list-row-head").length) {
+			this.render_header();
+		}
 		// the right side's width rule needs one of the classes the first render sets
 		if (!this.$result.is(".has-assign-to, .no-assign-to"))
 			this.$result.addClass("no-assign-to");
@@ -1463,7 +1470,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				sort_by: this.sort_selector && this.sort_selector.sort_by,
 				sort_order: this.sort_selector && this.sort_selector.sort_order,
 				// the Classic List View isn't grouped: a saved grouping stays for later
-				...(frappe.defaults.use_list_view_revamp() && (this.grouping || saved.grouping)
+				...(frappe.views.modern_list_view_loaded() && (this.grouping || saved.grouping)
 					? { grouping: this.grouping }
 					: {}),
 			});
@@ -1771,7 +1778,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		const subject_field = this.columns[0].df;
 		const toggle_all = this.grouped
-			? `<button type="button" class="level-item list-group-toggle-all btn-reset me-1 text-ink-gray-5"></button>`
+			? `<button type="button" class="level-item list-group-toggle-all btn-reset me-1 text-ink-gray-5" aria-label="${__(
+					"Expand all groups"
+			  )}">${frappe.utils.icon("chevrons-right", "sm")}</button>`
 			: "";
 		let subject_html = `
 			<span class="level-item select-like">
@@ -3266,7 +3275,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return this.grouped_rows.groups.length || Number(this.grouped_rows.empty_pending);
 	}
 
-	/** A saved grouping the list can use; the List View Revamp's code checks it. */
+	/** A saved grouping the list can use; the Modern List View's code checks it. */
 	valid_grouping() {
 		return null;
 	}
@@ -3276,7 +3285,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_group_button();
 	}
 
-	// the List View Revamp's code adds the Group button
+	// the Modern List View's code adds the Group button
 	setup_group_button() {}
 
 	update_group_button() {}

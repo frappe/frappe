@@ -5,7 +5,7 @@ const BOOT_USER_FIELDS = [
 	"last_name",
 	"email_signature",
 	"language",
-	"list_view_style",
+	"filter_button_opens",
 	"mute_sounds",
 	"send_me_a_copy",
 	"send_read_receipt",
@@ -105,7 +105,7 @@ async function _load_user_data() {
 		"send_me_a_copy",
 		"send_read_receipt",
 		"show_absolute_datetime_in_timeline",
-		"list_view_style",
+		"filter_button_opens",
 	]);
 	return response.message;
 }
@@ -751,9 +751,9 @@ const _CHANGEABLE = {
 			reqd: 1,
 		},
 	}),
-	list_view_style: (user_data) => ({
-		title: __("List View"),
-		field: _list_view_style_field(user_data),
+	filter_button_opens: (user_data) => ({
+		title: __("Filter Button Opens"),
+		field: _filter_button_field(user_data),
 	}),
 	email_signature: (user_data) => ({
 		title: __("Email Signature"),
@@ -784,22 +784,22 @@ function _change_user_field({ field, title, on_save }) {
 
 // ─── Lists ────────────────────────────────────────────────────────────────────
 
-// empty follows System Settings, so the empty choice names what that is
-function _list_view_style_field(user_data) {
-	const system = frappe.defaults.get_global_default("list_view_style") || "Classic List View";
+// empty follows the list System Settings picks: the panel with the modern list, the rows with the classic one
+function _filter_button_field(user_data) {
+	const system = frappe.defaults.use_modern_list_view() ? "Filter Panel" : "Advanced Filters";
 	return {
 		fieldtype: "Select",
-		fieldname: "list_view_style",
-		label: __("List View"),
+		fieldname: "filter_button_opens",
+		label: __("Filter Button Opens"),
 		description: __(
-			"Classic List View keeps the filter boxes above the list and the filter rows. List View Revamp shows common filters as chips above the list, a Filter panel of every field, and grouping."
+			"The Filter Panel lists every field with a picker for it. Advanced Filters shows the filter rows."
 		),
 		options: [
 			{ label: __("System default ({0})", [__(system)]), value: "" },
-			{ label: __("Classic List View"), value: "Classic List View" },
-			{ label: __("List View Revamp"), value: "List View Revamp" },
+			{ label: __("Filter Panel"), value: "Filter Panel" },
+			{ label: __("Advanced Filters"), value: "Advanced Filters" },
 		],
-		default: user_data.list_view_style || "",
+		default: user_data.filter_button_opens || "",
 	};
 }
 
@@ -810,10 +810,10 @@ function _lists_tab(user_data) {
 		icon: "list",
 		title: __("Lists"),
 		description: __("Configure list view behaviour."),
-		fields: [_list_view_style_field(user_data), ..._switch_fields("lists", user_data)],
+		fields: [_filter_button_field(user_data), ..._switch_fields("lists", user_data)],
 		render(panel) {
 			_bind_section_autosave(panel, "lists");
-			_bind_switch_autosave(panel, ["list_view_style"]);
+			_bind_switch_autosave(panel, ["filter_button_opens"]);
 		},
 	};
 }

@@ -419,6 +419,11 @@ body.list-col-resizing {
 	}
 }
 
+// a number column's values, group figures and totals end where its label does
+.list-row:not(.list-row-head) .list-row-col.text-right {
+	padding-right: 14px;
+}
+
 .list-row-head {
 	@extend .list-row;
 	cursor: default;
@@ -470,12 +475,6 @@ body.list-col-resizing {
 	.list-subject > .level-item:has(> .list-sort-label) {
 		flex-shrink: 1;
 		min-width: 0;
-
-		.list-sort-label {
-			display: inline-flex;
-			align-items: center;
-			max-width: 100%;
-		}
 	}
 
 	&:hover .level-right,
@@ -616,7 +615,11 @@ input.list-group-checkbox {
 	}
 }
 
+// a long label ends in "…" and keeps its arrow
 .list-sort-label {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
 	cursor: pointer;
 
 	&.is-sorted {
@@ -624,6 +627,7 @@ input.list-group-checkbox {
 	}
 
 	.list-sort-icon {
+		flex-shrink: 0;
 		margin-inline-start: var(--spacing);
 		opacity: 0;
 	}
@@ -643,10 +647,7 @@ input.list-group-checkbox {
 
 // a number column's label ends where its values do, so its arrow goes before the text
 .text-right > .list-sort-label {
-	display: inline-flex;
 	flex-direction: row-reverse;
-	align-items: center;
-	max-width: 100%;
 
 	.list-sort-icon {
 		display: inline-flex;
@@ -1357,6 +1358,12 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 }
 
 // sub-groups on their way are as tall as the group rows that replace them
+// the arrow's placeholder sits where the arrow is drawn, in the middle of its icon's box
+.list-group-loading-groups .list-group-toggle {
+	justify-content: center;
+	width: 16px;
+}
+
 .list-loading-row.list-group-loading-groups > .list-row {
 	height: var(--list-group-row-height, auto);
 	overflow: hidden;

@@ -25,7 +25,7 @@ frappe.views.BaseList = class BaseList {
 		if (this.init_promise) return this.init_promise;
 
 		let tasks = [
-			this.load_revamp_code,
+			this.load_modern_list_code,
 			this.setup_defaults,
 			this.set_stats,
 			this.setup_fields,
@@ -41,11 +41,11 @@ frappe.views.BaseList = class BaseList {
 		return this.init_promise;
 	}
 
-	/** The List View Revamp's code, in before the view is set up; nothing to load otherwise. */
-	load_revamp_code() {
-		if (!frappe.defaults.use_list_view_revamp()) return;
+	/** The Modern List View's code, in before the view is set up; nothing to load otherwise. */
+	load_modern_list_code() {
+		if (!frappe.defaults.use_modern_list_view() && !frappe.defaults.use_filter_panel()) return;
 		return frappe.views.load_quietly([
-			"list_view_revamp.bundle.js",
+			"modern_list_view.bundle.js",
 			"filter_chips.bundle.js",
 			"filter_chips.bundle.css",
 		]);
@@ -324,6 +324,7 @@ frappe.views.BaseList = class BaseList {
 				this.setup_no_result_area,
 				this.setup_freeze_area,
 				this.setup_paging_area,
+				() => this.filter_area?.show_chips?.(),
 			].map((fn) => fn.bind(this))
 		);
 	}
@@ -334,8 +335,10 @@ frappe.views.BaseList = class BaseList {
 
 	setup_filter_area() {
 		if (this.hide_filters) return;
-		this.filter_area = frappe.defaults.use_list_view_revamp()
+		this.filter_area = frappe.views.modern_list_view_loaded()
 			? new frappe.views.QuickFilterArea(this)
+			: frappe.defaults.use_filter_panel() && frappe.views.PanelFilterArea
+			? new frappe.views.PanelFilterArea(this)
 			: new FilterArea(this);
 
 		// filter chips load their code first; list scripts reach them in onload, after this
@@ -706,6 +709,12 @@ frappe.views.BaseList = class BaseList {
 };
 
 /** Loads the filter chips' code, for a list or a board. */
+/** The Modern List View is on and its code is in; a bundle that didn't load (an old tab after a
+rebuild) leaves the classic list. */
+frappe.views.modern_list_view_loaded = function () {
+	return frappe.defaults.use_modern_list_view() && Boolean(frappe.views.QuickFilterArea);
+};
+
 frappe.views.load_filter_chips = function () {
 	return frappe.views.load_quietly(["filter_chips.bundle.js", "filter_chips.bundle.css"]);
 };

@@ -91,7 +91,7 @@ export default class LayoutDialog {
 				default: sorting.sort_order,
 				reqd: 1,
 			},
-			...(frappe.defaults.use_list_view_revamp()
+			...(frappe.views.modern_list_view_loaded()
 				? [
 						{ fieldtype: "Section Break", label: __("Grouping") },
 						{ fieldtype: "HTML", fieldname: "grouping_area" },

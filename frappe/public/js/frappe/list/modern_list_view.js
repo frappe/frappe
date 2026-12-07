@@ -1,4 +1,4 @@
-// The List View Revamp's grouping controls, loaded with its list (load_revamp_code).
+// The Modern List View's grouping controls, loaded with its list (load_modern_list_code).
 
 Object.assign(frappe.views.ListView, {
 	/** Select and Link fields (less hidden, masked and virtual ones), Assigned To and Created By. */
@@ -60,7 +60,7 @@ Object.assign(frappe.views.ListView, {
 Object.assign(frappe.views.ListView.prototype, {
 	/** A saved grouping, less the fields the list can't be grouped by any more; null if none is left. */
 	valid_grouping(grouping) {
-		if (!grouping?.levels?.length || !frappe.defaults.use_list_view_revamp()) return null;
+		if (!grouping?.levels?.length || !frappe.defaults.use_modern_list_view()) return null;
 		const fields = frappe.views.ListView.get_groupable_fields(this.doctype);
 		const allowed = new Set(fields.map((field) => field.fieldname));
 		const levels = Array.isArray(grouping.levels)
@@ -79,8 +79,8 @@ Object.assign(frappe.views.ListView.prototype, {
 
 	setup_group_button() {
 		if (this.view_name !== "List" || !this.sort_selector || this.meta.is_virtual) return;
-		// grouping comes with the List View Revamp
-		if (!frappe.defaults.use_list_view_revamp()) return;
+		// grouping comes with the Modern List View
+		if (!frappe.defaults.use_modern_list_view()) return;
 
 		this.$group_button = frappe.ui.button({ icon: "list-tree", label: __("Group") });
 		this.$group_button.find(".es-button__label").addClass("truncate max-sm:hidden");

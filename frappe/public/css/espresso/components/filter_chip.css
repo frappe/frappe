@@ -117,7 +117,7 @@
 
 .mobile-id-filter .es-filter-chip__input {
 	flex: 1 1 auto;
-	min-inline-size: calc(var(--spacing) * 16);
+	min-inline-size: calc(var(--spacing) * 10);
 }
 
 .es-filter-chip__value {
