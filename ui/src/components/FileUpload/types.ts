@@ -92,6 +92,8 @@ export interface UploadResult {
   file_url: string;
   file_name: string;
   is_private: boolean;
+  /** The File the server made; a link with no record to attach to has none. */
+  name?: string;
 }
 
 /**
@@ -107,6 +109,10 @@ export type ProgressMode = "inline" | "tray" | "field" | "toast";
 
 export interface FileUploadDialogProps {
   open: boolean;
+  /** The record every file in this dialog attaches to. */
+  attachTo?: UploadArgs["attachTo"];
+  /** Whether a file starts private; the user can still change it. Default `true`. */
+  isPrivate?: boolean;
   multiple?: boolean;
   imageOnly?: boolean;
   crop?: boolean;

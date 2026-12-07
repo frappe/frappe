@@ -7,7 +7,7 @@
  *    name+size duplicate detection, with friendly messages in `errors`,
  *  - the commit pipeline: per item, server `optimize` args (crop is applied
  *    upstream by replacing the item's `File`); link items commit directly with
- *    no POST,
+ *    no POST, unless `attachTo` names a record, which then gets a File for the link,
  *  - per-item + aggregate progress, and cancel / retry via `AbortController`.
  *
  * The transport is injected (defaults to the Frappe one), so the engine carries
@@ -36,6 +36,8 @@ export interface UseUploaderOptions {
   /** Backend seam; defaults to Frappe's `/api/method/upload_file`. */
   transport?: UploadTransport;
   restrictions?: Restrictions;
+  /** The record every file in this queue attaches to; without it a file hangs on nothing. */
+  attachTo?: UploadArgs["attachTo"];
   /** Allow more than one queued file. Single-file fields pass `false`. */
   multiple?: boolean;
   /** Restrict to images (Attach Image); also enables crop upstream. */
@@ -291,12 +293,9 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
       // succeeded, or consumers like AttachmentsList would append them twice.
       if (item.status === "done") continue;
 
-      // A web link is stored directly — no upload.
       if (item.source === "link" && item.link) {
-        item.status = "done";
-        item.progress = 1;
-        item.fileUrl = item.link;
-        results.push(toResult(item, item.link));
+        const result = await commitLink(item, item.link);
+        if (result) results.push(result);
         continue;
       }
 
@@ -316,10 +315,11 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
         optimize: item.optimize ?? optimizeAll.value,
         maxWidth: options.maxWidth,
         maxHeight: options.maxHeight,
+        attachTo: options.attachTo,
       };
 
       try {
-        const { file_url } = await transport(item.file, args, {
+        const { file_url, name } = await transport(item.file, args, {
           signal: controller.signal,
           onProgress: (loaded, total) => {
             item.progress = total > 0 ? loaded / total : 0;
@@ -328,13 +328,9 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
         item.status = "done";
         item.progress = 1;
         item.fileUrl = file_url;
-        results.push(toResult(item, file_url));
+        results.push(toResult(item, file_url, name));
       } catch (error: any) {
-        item.status = "error";
-        item.error =
-          error?.name === "AbortError"
-            ? "Cancelled"
-            : error?.message || "Upload failed";
+        failed(item, error);
       } finally {
         controllers.delete(item.id);
       }
@@ -344,11 +340,45 @@ export function useUploader(options: UseUploaderOptions = {}): Uploader {
 
   // ── internals ────────────────────────────────────────────────────────────
 
-  function toResult(item: UploadItem, fileUrl: string): UploadResult {
+  // A web link is stored as it is; a record to attach to gets a File for it.
+  async function commitLink(item: UploadItem, link: string): Promise<UploadResult | null> {
+    const attachTo = options.attachTo;
+    let name: string | undefined;
+    if (attachTo) {
+      item.status = "uploading";
+      item.error = undefined;
+      try {
+        const { attachLink } = await import("./useFileUpload");
+        ({ name } = await attachLink(link, {
+          isPrivate: item.isPrivate,
+          folder: options.folder,
+          attachTo,
+        }));
+      } catch (error: any) {
+        failed(item, error);
+        return null;
+      }
+    }
+    item.status = "done";
+    item.progress = 1;
+    item.fileUrl = link;
+    return toResult(item, link, name);
+  }
+
+  function failed(item: UploadItem, error: any) {
+    item.status = "error";
+    item.error =
+      error?.name === "AbortError"
+        ? "Cancelled"
+        : error?.message || "Upload failed";
+  }
+
+  function toResult(item: UploadItem, fileUrl: string, name?: string): UploadResult {
     return {
       file_url: fileUrl,
       file_name: item.name,
       is_private: item.isPrivate,
+      name,
     };
   }
 
