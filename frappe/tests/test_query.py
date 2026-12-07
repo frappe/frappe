@@ -950,6 +950,65 @@ class TestQuery(IntegrationTestCase):
 				frappe.db.sql("delete from `tabDocType` where `name` = %s", dt.name)
 				frappe.db.sql_ddl(f"drop table if exists `tab{dt.name}`")
 
+	def test_aggregate_with_child_table_filter_counts_each_document_once(self):
+		child_dt = new_doctype(
+			istable=1, fields=[{"fieldname": "item", "fieldtype": "Data", "label": "Item"}]
+		).insert()
+		parent_dt = new_doctype(
+			fields=[
+				{"fieldname": "grp", "fieldtype": "Data", "label": "Group"},
+				{"fieldname": "amount", "fieldtype": "Int", "label": "Amount"},
+				{"fieldname": "rows", "fieldtype": "Table", "options": child_dt.name, "label": "Rows"},
+			]
+		).insert()
+		for dt in (parent_dt, child_dt):
+			self.addCleanup(frappe.db.sql_ddl, f"drop table if exists `tab{dt.name}`")
+			self.addCleanup(frappe.db.delete, "DocType", dt.name)
+
+		for grp, amount, items in (
+			("A", 10, ["x", "x"]),
+			("A", 5, ["x", "y"]),
+			("B", 7, ["y", "y"]),
+			("B", 3, []),
+		):
+			frappe.get_doc(
+				doctype=parent_dt.name, grp=grp, amount=amount, rows=[{"item": i} for i in items]
+			).insert()
+
+		self.ensure_system_manager(frappe.get_doc("User", "test2@example.com"), should_have=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test2@example.com")
+
+		def totals(filters=None, or_filters=None):
+			rows = frappe.get_list(
+				parent_dt.name,
+				fields=["grp", {"COUNT": "*", "as": "count"}, {"SUM": "amount", "as": "total"}],
+				filters=filters,
+				or_filters=or_filters,
+				group_by="grp",
+			)
+			return {row.grp: (row.count, row.total) for row in rows}
+
+		for filters in ([[child_dt.name, "item", "=", "x"]], {"rows.item": "x"}, {"item": "x"}):
+			self.assertEqual(totals(filters), {"A": (2, 15)})
+
+		# a document without child rows matches a negative filter, as it does in the list
+		self.assertEqual(totals([[child_dt.name, "item", "!=", "x"]]), {"A": (1, 5), "B": (2, 10)})
+
+		has_x, above_6 = [child_dt.name, "item", "=", "x"], ["amount", ">", 6]
+		self.assertEqual(totals(or_filters=[has_x, above_6]), {"A": (2, 15), "B": (1, 7)})
+		self.assertEqual(totals([[has_x, "or", above_6]]), {"A": (2, 15), "B": (1, 7)})
+
+		# grouping by a child column counts child rows
+		child_item = f"`tab{child_dt.name}`.`item`"
+		rows = frappe.get_list(
+			parent_dt.name,
+			fields=[child_item, {"COUNT": "*", "as": "count"}],
+			filters=[has_x],
+			group_by=child_item,
+		)
+		self.assertEqual([(row.item, row.count) for row in rows], [("x", 3)])
+
 	def test_child_field_syntax(self):
 		note1 = frappe.get_doc(doctype="Note", title="Note 1", seen_by=[{"user": "Administrator"}]).insert()
 		note2 = frappe.get_doc(
