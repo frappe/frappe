@@ -17,7 +17,7 @@ from frappe.modules.import_file import import_doc
 from frappe.permissions import add_permission, add_user_permission, reset_perms
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
-from frappe.utils import add_to_date, cint, get_user_by_email, set_request
+from frappe.utils import add_to_date, cint, get_table_name, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	WebForm,
 	accept,
@@ -2614,6 +2614,33 @@ class TestWebFormNewDocType(IntegrationTestCase):
 			web_form.save()
 
 		self.assertEqual(self.get_docfield(web_form, "notes").fieldtype, "Small Text")
+
+	def test_fieldtype_change_checks_the_new_max_length(self):
+		web_form = self.new_web_form(
+			"Test Web Form Grow Fieldtype",
+			fields=[named_field("Notes", "Small Text")],
+		)
+		frappe.get_doc({"doctype": web_form.doc_type, "notes": "x" * 500}).insert()
+		web_form.web_form_fields[0].fieldtype = "Data"
+		web_form.web_form_fields[0].max_length = 600
+		web_form.save()
+
+		self.assertEqual(self.get_docfield(web_form, "notes").length, 600)
+
+	def test_max_length_and_precision_reach_the_doctype(self):
+		web_form = self.new_web_form(
+			"Test Web Form Length Precision",
+			fields=[named_field("Code", max_length=200), named_field("Rate", "Float", precision="2")],
+		)
+		self.assertEqual(self.get_docfield(web_form, "code").length, 200)
+		self.assertEqual(self.get_docfield(web_form, "rate").precision, "2")
+
+		web_form.web_form_fields[0].max_length = 300
+		web_form.save()
+
+		self.assertEqual(self.get_docfield(web_form, "code").length, 300)
+		columns = frappe.db.get_table_columns_description(get_table_name(web_form.doc_type))
+		self.assertEqual(next(c.type for c in columns if c.name == "code"), "varchar(300)")
 
 	def test_reimport_keeps_created_doctype(self):
 		web_form = self.new_web_form("Test Web Form Reimport")

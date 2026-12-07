@@ -21,7 +21,7 @@ LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Page Break")
 DOCTYPE_BREAK_FIELDTYPES = ("Section Break", "Column Break", "Tab Break")
 BREAK_FIELDNAME_PREFIX = "web_form_break_"
 # reqd is not synced: each Web Form enforces its own mandatory rows on submission
-SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description")
+SYNCED_PROPERTIES = ("label", "fieldtype", "options", "default", "description", "precision")
 
 
 def is_decimal(value):
@@ -67,7 +67,7 @@ def scrub_fieldname(text):
 
 
 def field_signature(df):
-	return tuple(df.get(key) or None for key in ("fieldname", "reqd", *SYNCED_PROPERTIES))
+	return tuple(df.get(key) or None for key in ("fieldname", "reqd", "length", *SYNCED_PROPERTIES))
 
 
 class BreakPosition(NamedTuple):
@@ -270,7 +270,7 @@ class CreatedDocTypeMixin:
 			# the row name is stable, the builder clears a break's fieldname
 			fieldname = f"{BREAK_FIELDNAME_PREFIX}{web_form_field.name}".lower()
 		values = {key: web_form_field.get(key) for key in SYNCED_PROPERTIES}
-		return {**values, "fieldname": fieldname, "fieldtype": fieldtype}
+		return {**values, "fieldname": fieldname, "fieldtype": fieldtype, "length": web_form_field.max_length}
 
 	def get_docfields(self, web_form_fields):
 		"""Form rows as DocField values by fieldname. Custom Fields are not the form's to sync."""
@@ -402,7 +402,8 @@ class CreatedDocTypeMixin:
 				new_length = cint((frappe.db.type_map.get(new_type) or ("", ""))[1])
 				if new_length and (not old_length or old_length > new_length):
 					customize_form = frappe.get_doc({"doctype": "Customize Form", "doc_type": self.doc_type})
-					new_df = frappe._dict(df.as_dict(), fieldtype=new_type, label=label)
+					length = changes[fieldname].get("length", df.length)
+					new_df = frappe._dict(df.as_dict(), fieldtype=new_type, label=label, length=length)
 					customize_form.validate_fieldtype_length(new_df)
 				continue
 
