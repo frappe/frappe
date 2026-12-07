@@ -1,4 +1,4 @@
-import type { InjectionKey, Ref } from "vue";
+import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
 // Type-only (erased at build) — `FieldMeta`'s Table fields carry FormLayout's
 // richer node/schema, while `FieldNode extends FieldMeta`. The cycle is purely
 // at the type level, so it disappears in the compiled output.
@@ -15,12 +15,19 @@ export interface OptionChoice {
   label: string;
 }
 
+export interface LinkMarkSource {
+  kind: "color" | "image";
+  field: string;
+}
+
 export interface FieldMeta {
   fieldname: string;
   fieldtype: string;
   label?: string;
   /** Target doctype for `Link` fields, or child doctype for `Table` (Frappe `options`). */
   options?: string;
+  /** What a `Link` value's mark is read from on its target: a `color` field or an `image_field`. */
+  linkMark?: LinkMarkSource;
   /** A `Select` or `Autocomplete`'s choices with labels, when a script set them; `options` then holds their values. */
   choices?: OptionChoice[];
   /** Link search filters. */
@@ -133,6 +140,31 @@ export const ParentDocKey: InjectionKey<Ref<Record<string, any>> | null> =
 /** Titles a `Link` value shows before its options load, keyed `Doctype::name`. */
 export const LinkTitlesKey: InjectionKey<Ref<Record<string, string>>> =
   Symbol("FormLayoutLinkTitles");
+
+/** The mark values a `Link` value shows before it, keyed `Doctype::name`: a colour or an image address. */
+export const LinkMarksKey: InjectionKey<Ref<Record<string, string>>> = Symbol("FormLayoutLinkMarks");
+
+/** The host's Create, which a Link, Dynamic Link or Table MultiSelect field offers; absent or null, it offers none. */
+export interface CreateRecord {
+  /** Resolves with the saved record, or `null` when nothing was saved here. */
+  open: (
+    doctype: string,
+    options: { values: Record<string, unknown> }
+  ) => Promise<Record<string, any> | null>;
+  /** Whether the person may create the doctype's records; false while its meta loads. */
+  useRight: (doctype: MaybeRefOrGetter<string>) => ComputedRef<boolean>;
+}
+
+export const CreateRecordKey: InjectionKey<CreateRecord | null> = Symbol("CreateRecord");
+
+/** The host's record pages, which a Link or Dynamic Link field opens; absent or null, it opens none. */
+export interface RecordLink {
+  /** The record's address, or `null` when its doctype has none. */
+  href: (doctype: string, name: string) => string | null;
+  open: (doctype: string, name: string) => void;
+}
+
+export const RecordLinkKey: InjectionKey<RecordLink | null> = Symbol("RecordLink");
 
 /** A button a host places on a field's value, such as Email on an address or Call on a number. */
 export interface FieldAction {

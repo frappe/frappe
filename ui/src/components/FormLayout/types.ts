@@ -89,6 +89,8 @@ export interface RawMetaField {
   reqd?: boolean | 0 | 1;
   /** Decimal places; arrives as a number or numeric string from the backend. */
   precision?: number | string;
+  /** The server's pick of what a Link value's mark is read from on the target; absent on develop's meta. */
+  link_mark?: { kind: "color" | "image"; field: string };
   /** A Duration that folds days into hours. */
   hide_days?: boolean | 0 | 1;
   /** A Duration that rounds to the minute. */
