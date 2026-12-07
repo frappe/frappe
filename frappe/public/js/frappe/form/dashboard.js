@@ -454,7 +454,7 @@ frappe.ui.form.Dashboard = class FormDashboard {
 		});
 
 		let method = this.data.method || "frappe.desk.notifications.get_open_count";
-		frappe.call({
+		return frappe.call({
 			type: "GET",
 			method: method,
 			args: {

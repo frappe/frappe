@@ -94,6 +94,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.modal.show();
 		this.setup_event_listeners(this.search_modal);
 		this.set_scope(this.get_page_scope());
+		this.load_form_connection_counts();
 		if (txt) {
 			this.search_modal.find("#navbar-search").val(txt).trigger("input");
 		}
@@ -234,7 +235,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					options = me.options = me.get_page_actions(txt.slice(1).trim());
 				} else {
 					options = me.apply_picks(
-						me.get_options(txt).concat(me.get_form_fields(txt)),
+						me
+							.get_options(txt)
+							.concat(me.get_form_fields(txt), me.get_form_connections(txt)),
 						txt
 					);
 					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
@@ -320,11 +323,16 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		);
 	}
 
-	get_form_fields(txt) {
+	get_current_form() {
 		const frm = window.cur_frm;
-		if (!txt || frappe.get_route()[0] !== "Form" || frm?.page !== frappe.get_current_page()) {
-			return [];
-		}
+		return frappe.get_route()[0] === "Form" && frm?.page === frappe.get_current_page()
+			? frm
+			: null;
+	}
+
+	get_form_fields(txt) {
+		const frm = this.get_current_form();
+		if (!txt || !frm) return [];
 		const options = [];
 		for (const field of frm.fields) {
 			const df = field.df;
@@ -348,6 +356,46 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			});
 		}
 		return options;
+	}
+
+	get_form_connections(txt) {
+		const frm = this.get_current_form();
+		const dashboard = frm?.dashboard;
+		if (!dashboard?.data_rendered || frm.is_new()) return [];
+		const options = [];
+		dashboard.transactions_area.find(".document-link").each((i, link) => {
+			const $link = $(link);
+			if ($link.find(".badge-link").attr("disabled")) return;
+			const doctype = $link.attr("data-doctype");
+			const label = __(doctype);
+			const count = $link.find(".count:not(.hidden)").text();
+			const match = txt ? frappe.search.utils.fuzzy_search(txt, label, true) : null;
+			if (txt ? !match?.score : !cint(count)) return;
+			const group = $link.closest(".col-md-4").find(".form-link-title").text().trim();
+			const meta = [group, count].filter(Boolean).join(" · ");
+			options.push({
+				label:
+					(meta
+						? `<span class="awesomebar-record-meta">${frappe.utils.escape_html(
+								meta
+						  )}</span>`
+						: "") + (match ? match.marked_string : frappe.utils.escape_html(label)),
+				value: `${__(frm.doctype)} ${__("Connection")} ${doctype} ${i}`,
+				group: __("Connections"),
+				index: 15000 + (match ? match.score : 0) - i / 1000,
+				onclick: () => dashboard.open_document_list($link),
+			});
+		});
+		return options;
+	}
+
+	load_form_connection_counts() {
+		const dashboard = this.get_current_form()?.dashboard;
+		if (!dashboard?.data_rendered || dashboard._fetched_counts) return;
+		const $input = this.search_modal.find("#navbar-search");
+		dashboard.set_open_count()?.then(() => {
+			if (this.is_open() && !$input.val().startsWith(">")) $input.trigger("input");
+		});
 	}
 
 	fetch_records(txt, seq) {
