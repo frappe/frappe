@@ -204,6 +204,82 @@ describe("a Text Editor row", () => {
   });
 });
 
+describe("Esc on a row the record changed while it was open", () => {
+  const title: FieldNode = {
+    fieldname: "title",
+    fieldtype: "Data",
+    label: "Title",
+  };
+  const escape = (root: HTMLElement) =>
+    root
+      .querySelector("[data-control]")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+
+  async function openRow() {
+    const opened = mount(title, { title: "old" });
+    row(opened.root, "title").click();
+    await nextTick();
+    return opened;
+  }
+
+  function type(root: HTMLElement, text: string) {
+    const control = root.querySelector<HTMLTextAreaElement>("[data-control]")!;
+    control.value = text;
+    control.dispatchEvent(new Event("input"));
+  }
+
+  it("puts the opening value back after typing", async () => {
+    const { root, doc, commit } = await openRow();
+    type(root, "draft");
+
+    escape(root);
+    await nextTick();
+
+    expect(doc.value.title).toBe("old");
+    expect(commit.discard).toHaveBeenCalledWith("title");
+  });
+
+  it("keeps a value the record changed with no typing, such as a reload", async () => {
+    const { root, doc, commit } = await openRow();
+    doc.value = { title: "reloaded" };
+    await nextTick();
+
+    escape(root);
+    await nextTick();
+
+    expect(doc.value.title).toBe("reloaded");
+    expect(commit.discard).toHaveBeenCalledWith("title");
+  });
+
+  it("puts the record's newer value back when the record changed before typing", async () => {
+    const { root, doc } = await openRow();
+    doc.value = { title: "reloaded" };
+    await nextTick();
+    type(root, "reloaded and typed");
+
+    escape(root);
+    await nextTick();
+
+    expect(doc.value.title).toBe("reloaded");
+  });
+
+  it("keeps the record's value over the typed draft when the record changes after typing", async () => {
+    const { root, doc, commit } = await openRow();
+    type(root, "draft");
+    doc.value = { title: "reloaded" };
+    await nextTick();
+
+    escape(root);
+    await nextTick();
+
+    expect(doc.value.title).toBe("reloaded");
+    expect(commit.discard).toHaveBeenCalledWith("title");
+    expect(commit.commit).not.toHaveBeenCalled();
+  });
+});
+
 describe.each(["Text Editor", "Markdown Editor"])(
   "a %s row with an error",
   (fieldtype) => {
