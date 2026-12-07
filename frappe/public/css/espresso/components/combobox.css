@@ -287,6 +287,11 @@ input.es-combobox__value:disabled {
     padding-inline-start: calc(var(--spacing) * 1);
 }
 
+/* the first pill sits as far from the left as from the top and bottom */
+.es-combobox--multi[data-has-values]:not([data-one-line]) {
+    padding-inline-start: calc(var(--spacing) * 1.5);
+}
+
 .es-combobox__pills {
     flex-wrap: wrap;
     row-gap: calc(var(--spacing) * 1);
@@ -315,7 +320,10 @@ input.es-combobox__value:disabled {
     min-width: 0;
     max-width: 100%;
     gap: calc(var(--spacing) * 0.5);
-    padding-inline-end: calc(var(--spacing) * 0.5);
+    padding-inline-end: calc(var(--spacing) * 0.25);
+    /* dark text and a light border keep the white pill crisp on the gray field */
+    --c-fg: var(--ink-gray-8);
+    --c-line: var(--outline-gray-1);
     background: var(--surface-base);
     cursor: default;
 }
@@ -336,7 +344,7 @@ input.es-combobox__value:disabled {
 .es-combobox__pill-remove {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
-    padding: calc(var(--spacing) * 0.75);
+    padding: calc(var(--spacing) * 0.5);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
