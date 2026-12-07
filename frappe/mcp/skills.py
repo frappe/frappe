@@ -21,7 +21,6 @@ from frappe.mcp.skill_files import (
 	is_hidden,
 	path_mode,
 )
-from frappe.utils.caching import site_cache
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 PAGE_SIZE = 50
@@ -162,10 +161,7 @@ class _SkillManifest:
 		for resource in paths:
 			key = (app, resource)
 			if key not in self.file_records:
-				info = (files.root / resource).lstat()
-				self.file_records[key] = file_record(
-					app, files.root, resource, info.st_mtime_ns, info.st_size
-				)
+				self.file_records[key] = file_record(app, files, resource)
 			record = self.file_records[key]
 			total += record["size"]
 			if total > MAX_SKILL_BYTES:
@@ -174,10 +170,8 @@ class _SkillManifest:
 		return {"uri": resource_uri(app, path), "frontmatter": frontmatter, "resources": resources}
 
 
-@site_cache(ttl=CACHE_TTL)
-def file_record(app: str, root: Path, path: Path, mtime_ns: int, size: int) -> dict:
-	"""Hash a file once per version; `mtime_ns` and `size` key the cache, so edits are re-hashed."""
-	content = SkillFiles(root).read(path)
+def file_record(app: str, files: SkillFiles, path: Path) -> dict:
+	content = files.read(path)
 	return {
 		"uri": resource_uri(app, path),
 		"digest": "sha256:" + hashlib.sha256(content).hexdigest(),
