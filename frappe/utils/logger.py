@@ -41,6 +41,9 @@ class JSONFormatter(logging.Formatter):
 		if record.exc_info:
 			entry["exception"] = self.formatException(record.exc_info)
 
+		if record.stack_info:
+			entry["stack"] = self.formatStack(record.stack_info)
+
 		for key, value in record.__dict__.items():
 			if key not in STANDARD_RECORD_KEYS:
 				entry.setdefault(key, value)
