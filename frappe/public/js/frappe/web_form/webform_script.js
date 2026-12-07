@@ -13,6 +13,7 @@ frappe.ready(function () {
 		if (frappe.session.user != "Guest" || !web_form_doc.login_required) return;
 		const login_required = new frappe.ui.Dialog({
 			title: __("Not Permitted"),
+			static: true,
 			primary_action_label: __("Login"),
 			primary_action: () => {
 				window.location.replace(
