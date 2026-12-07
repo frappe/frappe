@@ -356,7 +356,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			}
 			const label = __(df.label, null, df.parent);
 			const match = frappe.search.utils.fuzzy_search(txt, label, true);
-			if (!match?.score) continue;
+			if (!match?.score || !matches_word_starts(txt, label)) continue;
 			const escaped = frappe.utils.escape_html(label);
 			options.push({
 				label: escaped === label ? match.marked_string : escaped,
@@ -381,7 +381,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			const label = __(doctype);
 			const count = $link.find(".count:not(.hidden)").text();
 			const match = txt ? frappe.search.utils.fuzzy_search(txt, label, true) : null;
-			if (txt ? !match?.score : !cint(count)) return;
+			if (txt ? !match?.score || !matches_word_starts(txt, label) : !cint(count)) return;
 			const group = $link.closest(".col-md-4").find(".form-link-title").text().trim();
 			const meta = [group, count].filter(Boolean).join(" · ");
 			options.push({
@@ -462,10 +462,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 	get_matching_page_actions(txt) {
 		if (!txt) return [];
-		return this.get_page_actions(txt).map((option) => ({
-			...option,
-			index: 25000 + option.index,
-		}));
+		return this.get_page_actions(txt)
+			.filter((option) => matches_word_starts(txt, option.value.slice(2)))
+			.map((option) => ({ ...option, index: 25000 + option.index }));
 	}
 
 	get_page_actions(txt) {
@@ -909,6 +908,18 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 	}
 };
+
+function matches_word_starts(txt, label) {
+	const words = String(label)
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+	return txt
+		.toLowerCase()
+		.split(" ")
+		.filter(Boolean)
+		.every((part) => words.some((word) => word.startsWith(part)));
+}
 
 function get_pick_key(option) {
 	if (!option) return null;
