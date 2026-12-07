@@ -464,7 +464,7 @@ class CreatedDocTypeMixin:
 		if not frappe.db.sql(f"select 1 from `{table}` limit 1"):  # nosemgrep
 			return
 
-		rows = {row["fieldname"]: row for row in map(self.as_docfield, self.web_form_fields)}
+		rows = {d.fieldname: self.as_docfield(d) for d in self.web_form_fields}
 		for row in self.get_retyped_columns(rows):
 			frappe.throw(
 				_(
