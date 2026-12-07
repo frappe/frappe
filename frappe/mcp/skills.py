@@ -12,8 +12,15 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 import frappe
-from frappe.mcp.protocol import INTERNAL_ERROR, INVALID_PARAMS, McpError
-from frappe.mcp.skill_files import MAX_SKILL_BYTES, MAX_SKILL_FILES, SkillFiles, is_hidden, path_mode
+from frappe.mcp.protocol import INVALID_PARAMS, McpError
+from frappe.mcp.skill_files import (
+	MAX_SKILL_BYTES,
+	MAX_SKILL_FILES,
+	InvalidSkill,
+	SkillFiles,
+	is_hidden,
+	path_mode,
+)
 from frappe.utils.caching import site_cache
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
@@ -32,7 +39,13 @@ class SkillCatalog:
 		paths = {resource_uri(app, path): (app, path) for app, path in self.skill_paths()}
 		result = page([{"uri": uri} for uri in paths], "skills", cursor, "skills/list")
 		manifest = _SkillManifest(self.apps)
-		result["skills"] = [manifest.entry(*paths[item["uri"]]) for item in result["skills"]]
+		skills = []
+		for item in result["skills"]:
+			try:
+				skills.append(manifest.entry(*paths[item["uri"]]))
+			except InvalidSkill:
+				continue
+		result["skills"] = skills
 		return result
 
 	def get_skill(self, uri: str) -> dict:
@@ -87,7 +100,10 @@ class SkillCatalog:
 		else:
 			resource["mimeType"] = mime_type(path)
 			if path.name == "SKILL.md":
-				metadata = self.apps[app].frontmatter(path)
+				try:
+					metadata = self.apps[app].frontmatter(path)
+				except InvalidSkill:
+					return resource
 				resource.update(name=metadata["name"], description=metadata["description"])
 		return resource
 
@@ -140,7 +156,7 @@ class _SkillManifest:
 		frontmatter = files.frontmatter(path)
 		paths = sorted(set(files.paths(path.parent)) | {path})
 		if len(paths) > MAX_SKILL_FILES:
-			raise McpError(INTERNAL_ERROR, "Skill exceeds the 512 file limit", status=500)
+			raise InvalidSkill("skill exceeds the 512 file limit")
 		resources = []
 		total = 0
 		for resource in paths:
@@ -153,7 +169,7 @@ class _SkillManifest:
 			record = self.file_records[key]
 			total += record["size"]
 			if total > MAX_SKILL_BYTES:
-				raise McpError(INTERNAL_ERROR, "Skill exceeds the 16 MiB size limit", status=500)
+				raise InvalidSkill("skill exceeds the 16 MiB size limit")
 			resources.append(record)
 		return {"uri": resource_uri(app, path), "frontmatter": frontmatter, "resources": resources}
 

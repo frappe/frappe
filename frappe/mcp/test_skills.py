@@ -91,7 +91,8 @@ class TestSkills(McpTestCase):
 		self.assertTrue(all(record in entries[0]["resources"] for record in entries[1]["resources"]))
 		(self.skill / "SKILL.md").write_text("invalid frontmatter")
 		uri = self.uri + "/review/SKILL.md"
-		self.assertEqual(self.rpc("skills/get", {"uri": self.uri + "/SKILL.md"}).status_code, 500)
+		self.assertEqual(self.rpc("skills/get", {"uri": self.uri + "/SKILL.md"}).status_code, 400)
+		self.assertEqual(self.rpc("skills/list").json["result"]["skills"], [entries[1]])
 		self.assertEqual(self.rpc("skills/get", {"uri": uri}).json["result"]["skill"], entries[1])
 		self.assertIn(
 			"name: review", self.rpc("resources/read", {"uri": uri}).json["result"]["contents"][0]["text"]
