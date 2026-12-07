@@ -9,6 +9,13 @@ const field = (over: Partial<RawMetaField>): RawMetaField => ({
 });
 
 describe("buildLayoutFromMeta", () => {
+  it("carries a Duration's hide_days and hide_seconds, and a column's width", () => {
+    const [f] = buildLayoutFromMeta([
+      field({ fieldtype: "Duration", hide_days: 1, columns: 3 }),
+    ])[0].sections[0].columns[0].fields;
+    expect(f).toMatchObject({ hideDays: true, hideSeconds: false, gridColumns: 3 });
+  });
+
   it("returns an empty schema for no fields", () => {
     expect(buildLayoutFromMeta([])).toEqual([]);
   });
