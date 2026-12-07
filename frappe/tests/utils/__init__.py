@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 import time
 from functools import wraps
 
@@ -59,11 +60,13 @@ def check_orpahned_doctypes():
 
 def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
-	from frappe.utils.password import PBKDF2_ROUNDS, TEST_PBKDF2_ROUNDS, set_password_rounds
-
 	frappe.in_test = enable
 	frappe.local.flags.in_test = enable
-	set_password_rounds(TEST_PBKDF2_ROUNDS if enable else PBKDF2_ROUNDS)
+	password_module = sys.modules.get("frappe.utils.password")
+	if password_module is not None and hasattr(password_module, "set_password_rounds"):
+		password_module.set_password_rounds(
+			password_module.TEST_PBKDF2_ROUNDS if enable else password_module.PBKDF2_ROUNDS
+		)
 
 
 def wait_for_job(job_id: str, wait_timeout: float = 10):
