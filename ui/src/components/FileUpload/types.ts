@@ -20,6 +20,8 @@ export interface UploadArgs {
   optimize?: boolean;
   maxWidth?: number;
   maxHeight?: number;
+  /** The record the File hangs on; a private file is then readable by whoever can read the record. */
+  attachTo?: { doctype: string; docname: string; fieldname?: string };
 }
 
 /**
@@ -36,7 +38,7 @@ export type UploadTransport = (
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
   }
-) => Promise<{ file_url: string }>;
+) => Promise<{ file_url: string; name?: string }>;
 
 /**
  * Upload restrictions, in desk's shape (`max_file_size` in bytes,
