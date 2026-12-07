@@ -20,6 +20,8 @@ from frappe.core.utils import get_parent_doc
 from frappe.model.document import Document
 from frappe.utils import (
 	cstr,
+	get_datetime,
+	now_datetime,
 	parse_addr,
 	split_emails,
 	strip_html,
@@ -392,6 +394,8 @@ class Communication(Document, CommunicationEmailMixin):
 
 		if delivery_status:
 			self.db_set("delivery_status", delivery_status)
+			if delivery_status == "Sent":
+				self.date_by_send_time()
 			self.notify_change("update")
 
 			# for list views and forms
@@ -399,6 +403,12 @@ class Communication(Document, CommunicationEmailMixin):
 
 			if commit:
 				frappe.db.commit()
+
+	def date_by_send_time(self):
+		"""Date a scheduled email by when it went out, not when it was written."""
+		if not self.send_after or get_datetime(self.communication_date) >= get_datetime(self.send_after):
+			return
+		self.db_set("communication_date", now_datetime(), update_modified=False)
 
 	def parse_email_for_timeline_links(self):
 		if not frappe.db.get_value("Email Account", filters={"enable_automatic_linking": 1}):
