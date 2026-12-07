@@ -23,7 +23,6 @@ bench_cache_keys = ("assets_json",)
 global_cache_keys = (
 	"app_hooks",
 	"installed_apps",
-	"all_apps",
 	"app_modules",
 	"installed_app_modules",
 	"module_app",
