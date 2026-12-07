@@ -32,6 +32,12 @@ export interface FieldMeta {
   choices?: OptionChoice[];
   /** Link search filters. */
   filters?: Record<string, unknown>;
+  /** Splits the Link's list into labelled sections, in this order. */
+  groups?: Array<{
+    label: string;
+    /** Records matching these, on top of the field's own filters. Leave out for "everything else". */
+    filters?: Record<string, unknown>;
+  }>;
   /** The DocField's own `link_filters`, resolved against the record into `filters` on each render. */
   linkFilters?: string | unknown[];
   /**

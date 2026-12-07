@@ -98,13 +98,14 @@ import { toIdOption } from "./linkOption";
 import { computed, onBeforeUnmount, ref, useSlots, watch } from "vue";
 import { Combobox, debounce } from "frappe-ui";
 import type { ComboboxOption, ComboboxCustomOption } from "frappe-ui";
-import { useLinkSearch } from "../../composables/useLinkSearch";
+import { useLinkSearches } from "../../composables/useLinkSearch";
 import { translate as __ } from "../../utils/translate";
 import RecordAnchor from "./RecordAnchor.vue";
 import PickerListFit from "../Fields/PickerListFit.vue";
 import { useFittedPlaceholder } from "./fittedPlaceholder";
 import { useLinkTitle } from "./useLinkTitle";
-import type { LinkExposed, LinkProps, LinkEmits } from "./types";
+import { linkSections, sectionOptions } from "./linkSections";
+import type { LinkExposed, LinkOption, LinkProps, LinkEmits } from "./types";
 
 const props = withDefaults(defineProps<LinkProps>(), {
 	filters: () => ({}),
@@ -145,14 +146,22 @@ const forwardedSlots = computed(() =>
 	)
 );
 
-const options = useLinkSearch(
+// With `groups`, one search per section; else one search with the field's filters.
+const sections = computed(() => linkSections(props.filters, props.groups));
+const options = useLinkSearches(
 	() => props.doctype,
-	() => props.filters
+	() => sections.value ?? [{ filters: props.filters }]
 );
 
 // The search labels by title; relabelling its options by ID matches `toIdOption` on the raw rows.
-const searchOptions = computed(() =>
-	props.idLabels ? options.data.value?.map(toIdOption) ?? null : options.data.value
+const answers = computed(() =>
+	props.idLabels ? options.data.value?.map((rows) => rows.map(toIdOption)) : options.data.value
+);
+const grouped = computed(() =>
+	sections.value && answers.value ? sectionOptions(sections.value, answers.value) : null
+);
+const searchOptions = computed<LinkOption[]>(
+	() => grouped.value?.flatMap((section) => section.options) ?? answers.value?.[0] ?? []
 );
 
 // With no `title` from the caller, the value's own title is read, so it shows before the search runs.
@@ -173,22 +182,26 @@ const createNewOption: ComboboxCustomOption = {
 	onClick: ({ query }: { query: string }) => emit("create", query),
 };
 
-const linkOptions = computed<ComboboxOption[]>(() => {
-	let _options: ComboboxOption[] = searchOptions.value || [];
-	const known = model.value && _options.some((option: any) => option.value === model.value);
-	if (title.value && model.value && !known) {
-		_options = [{ label: title.value, value: model.value }, ..._options];
-	}
-	if (props.creatable) {
-		return [..._options, createNewOption];
-	}
-	return _options;
+// Until the search finds the value, its title leads the list, above any section.
+const titleOption = computed<LinkOption | null>(() => {
+	const known = searchOptions.value.some((option) => option.value === model.value);
+	return title.value && model.value && !known
+		? { label: title.value, value: model.value }
+		: null;
 });
+
+const linkOptions = computed<ComboboxOption[]>(() => [
+	...(titleOption.value ? [titleOption.value] : []),
+	...(grouped.value ?? searchOptions.value),
+	...(props.creatable ? [createNewOption] : []),
+]);
 
 const showClear = computed(() => !props.disabled && !!model.value);
 const showRedirect = computed(() => (!!props.href || props.redirectable) && !!model.value);
 const openLabel = computed(() => {
-	const option: any = linkOptions.value.find((option: any) => option.value === model.value);
+	const option = [titleOption.value, ...searchOptions.value].find(
+		(option) => option?.value === model.value
+	);
 	return __("Open {0}", [option?.label ?? model.value]);
 });
 const showEdit = computed(() => props.editable && !!model.value);
@@ -241,7 +254,7 @@ watch(
 watch(model, () => (typing.value = false));
 
 // By value: a form resolves a field's filters afresh on each render.
-watch([() => props.doctype, () => JSON.stringify(props.filters ?? {})], () => {
+watch([() => props.doctype, () => JSON.stringify([props.filters ?? {}, props.groups])], () => {
 	searched = null;
 	if (open.value) loadOptions("");
 });

@@ -12,61 +12,72 @@
 		:tabindex="focusable ? 0 : undefined"
 		:aria-describedby="describedBy"
 	>
-		<span v-if="chips" class="flex min-w-0 flex-1 flex-wrap gap-1 py-1">
-			<SelectedChip
-				v-for="(chip, index) in chipList"
-				:key="index"
-				:label="chip"
-				:removable="interactive ? false : undefined"
-				panel
-			/>
-			<span
-				v-if="!chipList.length && pickable"
-				class="text-base leading-5 text-ink-gray-4"
-				>{{ placeholder }}</span
-			>
-			<span
-				v-if="!pickable"
-				class="leading-5 text-ink-gray-5"
-				:class="chipList.length ? 'basis-full text-sm' : 'text-base'"
-				>{{ __("Child table metadata unavailable") }}</span
-			>
-		</span>
-		<span v-else-if="multiline" class="min-w-0 flex-1 py-1">
-			<span
-				ref="clamped"
-				class="line-clamp-6 text-base leading-5 break-words whitespace-pre-wrap"
-				:class="valueColor"
-				>{{ display || placeholder }}</span
-			>
-		</span>
-		<span
-			v-else
-			class="flex min-w-0 flex-1 items-center text-base leading-7"
-			:class="valueColor"
-		>
-			<a
-				v-if="address?.kind === 'mail' && !interactive"
-				:href="address.href"
-				data-slot="mail-link"
-				class="truncate underline-offset-2 hover:underline"
-				@click.stop
-				>{{ display }}</a
-			>
-			<template v-else-if="imageUrl">
-				<img :src="imageUrl" alt="" class="me-2 size-5 shrink-0 rounded-2 object-cover" />
-				<span class="truncate text-ink-gray-8">{{ fileName(imageUrl) }}</span>
-			</template>
-			<template v-else>
-				<LinkMark class="me-1.5" :source="field.linkMark" :value="mark" :text="display" />
+		<slot :field="field" :value="value" :display="display" :placeholder="placeholder">
+			<span v-if="chips" class="flex min-w-0 flex-1 flex-wrap gap-1 py-1">
+				<SelectedChip
+					v-for="(chip, index) in chipList"
+					:key="index"
+					:label="chip"
+					:removable="interactive ? false : undefined"
+					panel
+				/>
 				<span
-					v-if="secret > 0"
-					class="truncate select-none [-webkit-text-security:disc]"
-					>{{ "•".repeat(secret) }}</span
+					v-if="!chipList.length && pickable"
+					class="text-base leading-5 text-ink-gray-4"
+					>{{ placeholder }}</span
 				>
-				<span v-else class="truncate">{{ display || placeholder }}</span>
-			</template>
-		</span>
+				<span
+					v-if="!pickable"
+					class="leading-5 text-ink-gray-5"
+					:class="chipList.length ? 'basis-full text-sm' : 'text-base'"
+					>{{ __("Child table metadata unavailable") }}</span
+				>
+			</span>
+			<span v-else-if="multiline" class="min-w-0 flex-1 py-1">
+				<span
+					ref="clamped"
+					class="line-clamp-6 text-base leading-5 break-words whitespace-pre-wrap"
+					:class="valueColor"
+					>{{ display || placeholder }}</span
+				>
+			</span>
+			<span
+				v-else
+				class="flex min-w-0 flex-1 items-center text-base leading-7"
+				:class="valueColor"
+			>
+				<a
+					v-if="address?.kind === 'mail' && !interactive"
+					:href="address.href"
+					data-slot="mail-link"
+					class="truncate underline-offset-2 hover:underline"
+					@click.stop
+					>{{ display }}</a
+				>
+				<template v-else-if="imageUrl">
+					<img
+						:src="imageUrl"
+						alt=""
+						class="me-2 size-5 shrink-0 rounded-2 object-cover"
+					/>
+					<span class="truncate text-ink-gray-8">{{ fileName(imageUrl) }}</span>
+				</template>
+				<template v-else>
+					<LinkMark
+						class="me-1.5"
+						:source="field.linkMark"
+						:value="mark"
+						:text="display"
+					/>
+					<span
+						v-if="secret > 0"
+						class="truncate select-none [-webkit-text-security:disc]"
+						>{{ "•".repeat(secret) }}</span
+					>
+					<span v-else class="truncate">{{ display || placeholder }}</span>
+				</template>
+			</span>
+		</slot>
 	</div>
 </template>
 
