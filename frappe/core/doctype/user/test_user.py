@@ -1160,6 +1160,8 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		def add_user_named(name):
 			user = frappe.new_doc("User", email=f"_test_{frappe.generate_hash(length=6)}@example.com")
 			user.first_name = "Clash"
+			# a clash from before v17, which validation refuses now
+			user.flags.ignore_validate = True
 			user.insert(set_name=name)
 
 		def alerts_to(user):
@@ -1202,6 +1204,7 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		for name in ("_test_owner@example.com", "admin@example.com", "admin@frappe.invalid"):
 			user = frappe.new_doc("User", email=f"_test_{frappe.generate_hash(length=6)}@example.com")
 			user.first_name = "Clash"
+			user.flags.ignore_validate = True
 			user.insert(set_name=name)
 
 		with self.assertRaisesRegex(frappe.ValidationError, r"_test_owner@example\.com \([^)]*Administrator"):
