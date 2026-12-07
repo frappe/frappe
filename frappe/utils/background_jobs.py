@@ -26,6 +26,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -371,6 +372,8 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -378,7 +381,10 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:

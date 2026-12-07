@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 LDAP_BASE_EXCEPTION = "LDAPException"
 
+log_failure_records = os.environ.get("FRAPPE_LOG_FAILURE_RECORDS")
+
 
 def _is_ldap_exception(e):
 	"""Check if exception is from LDAP library.
@@ -160,6 +162,46 @@ def get_error_metadata() -> str:
 	return frappe.as_json(metadata)
 
 
+def log_failure_record(exception: BaseException):
+	"""Emit one structured ERROR record for a failed request or job.
+
+	The context only holds the request method and path or the job method, never user input.
+	"""
+	from frappe.monitor import get_trace_id
+
+	if job := getattr(frappe.local, "job", None):
+		context = {"type": "job", "job_method": job.method}
+		where = f"job {job.method}"
+	else:
+		context = {"type": "request", "http_method": frappe.request.method, "path": frappe.request.path}
+		where = f"request {context['http_method']} {context['path']}"
+
+	exception_type = type(exception).__name__
+	trace_id = get_trace_id()
+	fingerprint = get_error_fingerprint(exception)
+
+	message = f"{exception_type} in {where}"
+	if trace_id:
+		message += f" trace_id={trace_id}"
+	if fingerprint:
+		message += f" fingerprint={fingerprint}"
+	extra = {
+		"exception_type": exception_type,
+		"context": context,
+		"trace_id": trace_id,
+		"fingerprint": fingerprint,
+	}
+	frappe.logger("frappe.error").error(message, exc_info=exception, extra=extra)
+
+
+def log_failure_record_safely(exception: BaseException):
+	"""Emit the failure record without letting a logging failure replace the original exception."""
+	try:
+		log_failure_record(exception)
+	except Exception:
+		pass
+
+
 def log_error_snapshot(exception: Exception):
 	if getattr(exception, "skip_error_log", False) or _is_ldap_exception(exception):
 		return
@@ -168,7 +210,10 @@ def log_error_snapshot(exception: Exception):
 
 	try:
 		log_error(title=str(exception), defer_insert=True)
-		logger.error("New Exception collected in error log")
+		if log_failure_records:
+			log_failure_record(exception)
+		else:
+			logger.error("New Exception collected in error log")
 		add_data_to_monitor(exception=exception.__class__.__name__)
 	except Exception as e:
 		logger.error(f"Could not take error snapshot: {e}", exc_info=True)
