@@ -126,9 +126,8 @@ class ListFilter(Document):
 			self.sort_field, self.sort_order = _sanitize_sorting(
 				self.sort_field, self.sort_order, valid_fields
 			)
-			if self.grouping:
-				grouping = _sanitize_grouping(frappe.parse_json(self.grouping), self.reference_doctype)
-				self.grouping = json.dumps(grouping) if grouping else None
+			grouping = self.grouping and _sanitize_grouping(self.grouping, self.reference_doctype)
+			self.grouping = json.dumps(grouping) if grouping else None
 
 		self.route_signature = compute_route_signature(self.reference_doctype, self.filters)
 
@@ -259,12 +258,27 @@ GROUPING_TOTAL_FIELDTYPES = ("Currency", "Duration", "Float", "Int", "Percent")
 GROUPING_ORDERS = ("value-asc", "value-desc", "count-desc", "sum-desc")
 
 
-def _sanitize_grouping(grouping, reference_doctype: str) -> dict | None:
-	"""The grouping's known keys only, with levels on Select and Link fields and totals on number fields."""
+def _sanitize_grouping(grouping: str | dict, reference_doctype: str) -> dict | None:
+	"""The grouping's known keys only, with levels on the fields the group editor offers and totals on number fields."""
+	try:
+		grouping = frappe.parse_json(grouping)
+	except ValueError:
+		frappe.throw(_("Grouping is not valid JSON"), title=_("Invalid Grouping"))
 	if not isinstance(grouping, dict) or not isinstance(grouping.get("levels"), list):
 		return None
 	meta = frappe.get_meta(reference_doctype)
-	groupable = {df.fieldname for df in meta.fields if df.fieldtype in ("Select", "Link")}
+	# a virtual DocType's list ignores GROUP BY
+	if meta.is_virtual:
+		return None
+	# the fields ListView.get_groupable_fields offers
+	groupable = {
+		df.fieldname
+		for df in meta.fields
+		if df.fieldtype in ("Select", "Link")
+		and not df.hidden
+		and not df.is_virtual
+		and df.fieldname not in ("naming_series", "amended_from")
+	}
 	groupable.update(("owner", "_assign"))
 	levels = []
 	for level in grouping["levels"]:
@@ -282,7 +296,6 @@ def _sanitize_grouping(grouping, reference_doctype: str) -> dict | None:
 	totals = grouping.get("totals")
 	return {
 		"levels": levels,
-		"open": grouping.get("open") if grouping.get("open") in ("all", "first", "none") else "none",
 		"totals": {
 			field: fn
 			for field, fn in (totals.items() if isinstance(totals, dict) else [])

@@ -281,8 +281,7 @@
 		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
 		transition: background-color 150ms;
 
-		// rows that fit the screen (no sideways scroll, see .result above) need no sticky
-		// part, which Safari paints as a layer of its own on every row
+		// rows fit the screen here; a sticky part makes Safari paint a layer on every row
 		@media (max-width: map-get($grid-breakpoints, "sm")) {
 			position: static;
 		}
@@ -463,7 +462,6 @@ body.list-col-resizing {
 	}
 
 	.level-right {
-		background-color: var(--bg-color);
 		height: 100%;
 		border-left: none;
 	}
@@ -663,6 +661,11 @@ input.list-group-checkbox {
 	// its rows' lines run edge to edge, so the header's does too
 	> .list-row-head::after {
 		inset-inline: 0;
+	}
+
+	// it sits in a dialog: the labels take the dialog's background
+	> .list-row-head {
+		background-color: var(--modal-bg);
 	}
 
 	.list-row-container {
@@ -1102,6 +1105,11 @@ input.list-group-checkbox {
 	width: calc(var(--spacing) * 32);
 }
 
+// the editor spaces its rows: a Check field's help text keeps no margin of its own here
+.group-editor .checkbox .help-box {
+	margin-bottom: 0;
+}
+
 // the add row's picker ends where the level rows' pickers do, before their two buttons
 .group-editor-add {
 	padding-inline-end: calc(var(--spacing) * 18);
@@ -1117,6 +1125,11 @@ input.list-group-checkbox {
 	.group-editor-order {
 		padding-inline-end: calc(var(--spacing) * 12);
 	}
+}
+
+// the step each group level moves its arrow, label and rows in by
+.frappe-list {
+	--list-group-indent: calc(var(--spacing) * 5);
 }
 
 .list-group-toggle-all {
@@ -1135,7 +1148,10 @@ input.list-group-checkbox {
 			inset-inline-end: calc(var(--spacing) * -3);
 		}
 	}
+}
 
+// the header's rule that keeps its items' colour would win over a lone class
+.list-row-head .list-group-toggle-all {
 	@include hover-only-with-pointer {
 		color: var(--ink-gray-7);
 	}
@@ -1179,7 +1195,6 @@ input.list-group-checkbox {
 
 .list-group-label {
 	max-width: var(--list-group-label-width, none);
-	font-weight: var(--font-weight-medium);
 }
 
 // a long grouping shortens its label instead of pushing the filters onto a second line
@@ -1187,15 +1202,21 @@ input.list-group-checkbox {
 	max-width: calc(var(--spacing) * 36);
 }
 
+// the label says how it is grouped where it shows; only a phone, which hides it, shows the count
+@include media-breakpoint-up(sm) {
+	.list-group-selector .list-group-count {
+		display: none;
+	}
+}
+
 // the list's header stays above the group headers that scroll under it
-.result:has(> .list-group-section) > .list-row-container:first-child {
+.result.is-grouped > .list-row-container:first-child {
 	z-index: 6;
 }
 
-// a phone scrolls the page: the list's boxes clip, since a box that scrolls (hidden,
-// auto) would hold the group headers instead of letting them stick under the page's head
-@media (max-width: 767.98px) {
-	.frappe-list .result-container:has(> .result > .list-group-section) {
+// clip, not hidden or auto: a box that scrolls would stop group headers sticking under the page's head
+@include media-breakpoint-down(sm) {
+	.frappe-list .result-container.is-grouped {
 		overflow-x: clip;
 
 		// a block as wide as the screen: as a table, an open group's columns widen it past the clip
@@ -1220,8 +1241,6 @@ input.list-group-checkbox {
 
 			.list-row .level-right {
 				position: static;
-				flex: 0 0 auto;
-				width: auto;
 			}
 		}
 	}
@@ -1231,23 +1250,11 @@ input.list-group-checkbox {
 		display: none;
 	}
 
-	// a finger-sized target to open or close a group
-	.list-group-section > .list-group-row > .list-row {
+	// a finger-sized target to open or close a group; its loading rows are as tall
+	.list-group-section > .list-group-row > .list-row,
+	.list-loading-row.list-group-loading-groups > .list-row {
 		min-height: calc(var(--spacing) * 11);
 	}
-}
-
-// with its label hidden, a square like Filter and Sort beside it
-@include media-breakpoint-down(xs) {
-	.list-group-selector > .es-button:first-child {
-		padding-inline: 0;
-		width: var(--es-bt-h);
-	}
-}
-
-// a tap on a grey box reaches its cell, which says why it is grey (every browser alike)
-input.list-group-checkbox:disabled {
-	pointer-events: none;
 }
 
 // a tap leaves the box focused: only the keyboard's focus shows a ring
@@ -1268,23 +1275,26 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 
 // a row's title lines up with its group's label, one step in from the group
 @include media-breakpoint-up(md) {
-	.list-group-body > .list-row-container .list-subject > span:not(.select-like) {
-		margin-inline-start: calc((var(--list-group-depth) + 1) * var(--spacing) * 5);
+	.list-group-body
+		> .list-row-container:not(.list-group-loading-groups)
+		.list-subject
+		> span:not(.select-like) {
+		margin-inline-start: calc((var(--list-group-depth) + 1) * var(--list-group-indent));
 	}
 }
 
 // a phone has less room: a row starts under its group's arrow, so one level of groups moves nothing
-@media (max-width: 767.98px) {
-	.list-group-body > .list-row-container {
+@include media-breakpoint-down(sm) {
+	.list-group-body > .list-row-container:not(.list-group-loading-groups) {
 		.list-subject > span:not(.select-like),
 		.mobile-layout-line {
-			margin-inline-start: calc(var(--list-group-depth) * var(--spacing) * 5);
+			margin-inline-start: calc(var(--list-group-depth) * var(--list-group-indent));
 		}
 	}
 }
 
 .list-group-toggle {
-	margin-inline-start: calc(var(--list-group-depth, 0) * var(--spacing) * 5);
+	margin-inline-start: calc(var(--list-group-depth, 0) * var(--list-group-indent));
 
 	.icon {
 		transition: transform 200ms;
@@ -1308,7 +1318,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	transform: scaleX(-1);
 }
 
-// a group's body slides open and shut by its height (GroupedRows.slide);
 // clip, not hidden: hidden would stop the sub-groups' headers from sticking
 .list-group-collapse.is-animating > .list-group-body {
 	overflow: clip;
@@ -1320,7 +1329,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 }
 
 // a row focused from the keyboard scrolls into view below the group headers stuck above it
-.result-container:has(> .result > .list-group-section) {
+.result-container.is-grouped {
 	scroll-padding-top: calc(
 		var(--list-group-top, 0px) + var(--list-group-levels, 0) *
 			var(--list-group-row-height, 0px)
@@ -1338,7 +1347,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	padding-block: calc(var(--spacing) * 3);
 	border-bottom: 1px solid var(--border-color);
 	padding-inline-start: calc(
-		var(--spacing) * 6.75 + var(--list-group-depth) * var(--spacing) * 5
+		var(--spacing) * 6.75 + var(--list-group-depth) * var(--list-group-indent)
 	);
 }
 
@@ -1375,11 +1384,13 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 			display: block;
 			height: calc(var(--spacing) * 2);
 		}
-
-		&::after {
-			height: calc(var(--spacing) * 5);
-		}
 	}
+}
+
+// a group or Total row's right side is empty: as tall as the row, so no stub shows and figures scroll under it
+.list-group-section > .list-row-container.list-group-row .level-right,
+.list-row-container.list-group-total .list-row .level-right {
+	align-self: stretch;
 }
 
 .result .list-row-col.list-group-hidden-col,
@@ -1401,7 +1412,12 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 		cursor: default;
 	}
 
-	// a sum, not a record: it doesn't light up
+	// a sum, not a record: it doesn't light up, on a hover or a tap
+	&:active,
+	&:active .list-row .level-right {
+		background-color: var(--bg-color);
+	}
+
 	@include hover-only-with-pointer {
 		background-color: var(--bg-color);
 
@@ -1414,11 +1430,11 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 
 // under a grouped list's header, loading rows' titles start where the header's title does
 @include media-breakpoint-up(md) {
-	.result:has(> .list-row-container .list-group-toggle-all)
-		> .list-loading-row
+	.result.is-grouped
+		> .list-loading-row:not(.list-group-loading-groups)
 		.list-subject
 		> span:not(.select-like) {
-		margin-inline-start: calc(var(--spacing) * 5);
+		margin-inline-start: var(--list-group-indent);
 	}
 }
 
@@ -1438,7 +1454,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	.list-group-body > .list-group-message {
 		margin-inline: calc(var(--spacing) * 2);
 		padding-inline-start: calc(
-			var(--spacing) * 7.5 + (var(--list-group-depth) + 1) * var(--spacing) * 5
+			var(--spacing) * 7.5 + (var(--list-group-depth) + 1) * var(--list-group-indent)
 		);
 	}
 }

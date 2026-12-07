@@ -4,14 +4,17 @@ import { get_currency_doc, get_currency_field, get_ranked_field, get_total_field
 const MAX_PAGE_LENGTH = 500;
 // on a phone a big group stops loading on scroll after this many, so the next group stays in reach
 const AUTO_LOAD_LIMIT = 100;
-// the list's checkboxes hold names as text; a DocType with number names sends numbers
-const name_of = (doc) => String(doc.name);
+// frappe.xcall never settles when a handler takes the error (a query timeout, Not permitted),
+// so a group would wait for good; frappe.call's own promise fails on every failed request
+const call = (method, args, type) =>
+	Promise.resolve(frappe.call({ method, args, type })).then((r) => r.message);
 
 /** A grouped list: a row per group with its count and totals; groups and rows load a page at a time. */
 export default class GroupedRows {
 	constructor(list) {
 		this.list = list;
 		this.uid = 0;
+		this.asked_users = new Set();
 		this.reset();
 		this.setup_events();
 	}
@@ -34,6 +37,7 @@ export default class GroupedRows {
 		this.figures_token = (this.figures_token || 0) + 1;
 		this.totals = null;
 		this.figures_key = null;
+		this.drop_currency_tooltips(this.list.$result);
 		this.list.$result.find(".list-group-section, .list-group-total").remove();
 		this.list.$result.parent()[0]?.style.removeProperty("--list-group-levels");
 		this.groups = [];
@@ -47,6 +51,7 @@ export default class GroupedRows {
 
 	/** Totals asked for another way leave the screen until the new ones come. */
 	drop_figures() {
+		this.drop_currency_tooltips(this.list.$result);
 		this.figures_token++;
 		this.totals = null;
 		this.figures_key = null;
@@ -77,12 +82,13 @@ export default class GroupedRows {
 		});
 		$result.on("keydown.list-grouping", ".list-group-row", (e) => {
 			const node = this.node_of(e.currentTarget);
-			const open = { Enter: !node?.open, ArrowRight: true, ArrowLeft: false }[e.key];
+			const key = this.tree_key(e.key);
+			const open = { Enter: !node?.open, ArrowRight: true, ArrowLeft: false }[key];
 			if (!node || open === undefined || e.target !== e.currentTarget) return;
 			e.preventDefault();
 			e.stopPropagation();
 			// Left on a closed sub-group goes up to its parent, as in a tree
-			if (e.key === "ArrowLeft" && !node.open && !e.altKey && node.depth) {
+			if (key === "ArrowLeft" && !node.open && !e.altKey && node.depth) {
 				this.focus_group_of(node.$group.parent()[0]);
 			} else if (e.altKey) {
 				this.set_level_open(node.depth, open);
@@ -112,13 +118,19 @@ export default class GroupedRows {
 			"keydown.list-grouping",
 			".list-group-body .list-row-container:not(.list-group-row)",
 			(e) => {
-				if (e.key !== "ArrowLeft" || e.altKey || e.target !== e.currentTarget) return;
+				if (
+					this.tree_key(e.key) !== "ArrowLeft" ||
+					e.altKey ||
+					e.target !== e.currentTarget
+				)
+					return;
 				e.preventDefault();
 				this.focus_group_of(e.currentTarget);
 			}
 		);
 		// a record assigned to two users shows in both their groups: its copies tick together
 		$result.on("change.list-grouping", ".list-row-checkbox", (e) => {
+			if (!this.list.grouped || !this.levels.some((l) => l.fieldname === "_assign")) return;
 			const name = this.list.get_checkbox_docname($(e.target));
 			const checked = this.list.checked_docnames.has(name);
 			this.list.find_checkbox_by_docname(name).each((_, checkbox) => {
@@ -135,7 +147,7 @@ export default class GroupedRows {
 				for (const node of this.nodes.values()) {
 					if (node.selected)
 						this.rows_under(node).forEach((doc) =>
-							list.checked_docnames.add(name_of(doc))
+							list.checked_docnames.add(cstr(doc.name))
 						);
 				}
 			}
@@ -150,6 +162,12 @@ export default class GroupedRows {
 			e.stopPropagation();
 			this.set_all_open(!this.all_open());
 		});
+	}
+
+	/** Right opens and Left closes; in a right-to-left language they swap, as the tree is mirrored. */
+	tree_key(key) {
+		if (!frappe.utils.is_rtl()) return key;
+		return { ArrowRight: "ArrowLeft", ArrowLeft: "ArrowRight" }[key] || key;
 	}
 
 	node_of(el) {
@@ -194,9 +212,7 @@ export default class GroupedRows {
 			args: {
 				doctype: list.doctype,
 				fields: [
-					...group_by,
-					{ COUNT: "*", as: "count" },
-					...this.total_fields(),
+					...this.figure_fields(group_by),
 					...(at_once ? [] : this.currency_range_fields()),
 				],
 				filters,
@@ -218,7 +234,7 @@ export default class GroupedRows {
 	/** The rows of a reportview.get response; the users they mention go to the boot's user info. */
 	rows_of(message) {
 		const data = message || {};
-		Object.assign(frappe.boot.user_info, data.user_info);
+		frappe.update_user_info(data.user_info);
 		delete data.user_info;
 		return Array.isArray(data) ? data : frappe.utils.dict(data.keys, data.values);
 	}
@@ -234,9 +250,8 @@ export default class GroupedRows {
 		const link_doctype = df?.fieldtype === "Link" && df.options;
 		let items = this.merge_by_value(
 			rows.map((row) => ({
+				...this.figure_of(row),
 				value: row[fieldname] ?? "",
-				count: row.count,
-				totals: this.totals_of(row),
 				title: link_doctype && frappe.utils.get_link_title(link_doctype, row[fieldname]),
 			}))
 		);
@@ -251,7 +266,7 @@ export default class GroupedRows {
 		if (this.list.grouping.show_empty) {
 			const seen = new Set(items.map((group) => group.value));
 			for (const value of this.allowed_options(fieldname, options)) {
-				if (!seen.has(value)) items.push({ value, count: 0, totals: {} });
+				if (!seen.has(value)) items.push({ ...this.merge_groups([]), value });
 			}
 		}
 		// NULL and "" are both no value
@@ -267,7 +282,7 @@ export default class GroupedRows {
 		const by_user = new Map();
 		const empty = [];
 		for (const row of rows) {
-			const group = { value: "", count: row.count, totals: this.totals_of(row) };
+			const group = { ...this.figure_of(row), value: "" };
 			const users = JSON.parse(row._assign || "[]");
 			if (!users.length) empty.push(group);
 			for (const user of users) by_user.set(user, [...(by_user.get(user) || []), group]);
@@ -293,9 +308,12 @@ export default class GroupedRows {
 					frappe
 						.user_info(a.value)
 						.fullname.localeCompare(frappe.user_info(b.value).fullname);
+		// a value the field no longer lists comes last, either way
+		const listed = (group) => !options || options.includes(group.value);
 		const rank = this.rank_of(depth);
 		if (rank) return groups.sort((a, b) => rank(b) - rank(a) || by_value(a, b));
-		return groups.sort(order === "value-desc" ? (a, b) => by_value(b, a) : by_value);
+		const direction = order === "value-desc" ? -1 : 1;
+		return groups.sort((a, b) => listed(b) - listed(a) || direction * by_value(a, b));
 	}
 
 	/** How "Most rows first" and "Highest total first" rank a group; null for the value orders. */
@@ -390,17 +408,15 @@ export default class GroupedRows {
 			}, options);
 	}
 
-	/** The options of a Select field; null for a field with many values. */
 	option_values(fieldname) {
 		const df = frappe.meta.get_docfield(this.list.doctype, fieldname);
-		if (df?.fieldtype === "Select") return (df.options || "").split("\n").filter(Boolean);
-		return null;
+		return frappe.views.ListView.get_option_values(df);
 	}
 
 	/** The grouping's totals for the list's columns: `[fieldname, "sum" | "avg"]`. */
 	shown_totals() {
 		const { doctype } = this.list;
-		const columns = new Set(this.field_columns().map((df) => df.fieldname));
+		const columns = new Set(this.list.get_field_columns().map((df) => df.fieldname));
 		const readable = (field) => {
 			const df = frappe.meta.get_docfield(doctype, field);
 			return df && frappe.views.ListView.can_read_field(doctype, df);
@@ -412,11 +428,6 @@ export default class GroupedRows {
 			const currency = this.currency_field(field);
 			return !currency || readable(currency);
 		});
-	}
-
-	/** The DocFields of the list's field columns, the ones that show totals. */
-	field_columns() {
-		return this.list.columns.filter((col) => col.type === "Field").map((col) => col.df);
 	}
 
 	total_fields() {
@@ -455,7 +466,7 @@ export default class GroupedRows {
 	ranked_total() {
 		return get_ranked_field(
 			this.list.doctype,
-			this.field_columns(),
+			this.list.get_field_columns(),
 			Object.fromEntries(this.shown_totals()),
 			this.list.get_filters_for_args()
 		)?.fieldname;
@@ -496,24 +507,12 @@ export default class GroupedRows {
 			...this.filters_for(parent),
 			[doctype, fieldname, "in", groups.map((group) => group.value)],
 		];
-		const args = {
-			doctype,
-			fields: [...group_by, { COUNT: "*", as: "count" }, ...this.total_fields()],
-			filters,
-			group_by: group_by.join(", "),
-			page_length: 0,
-		};
-		return Promise.resolve(frappe.call({ method: "frappe.desk.reportview.get", args })).then(
-			(r) => {
-				const rows = this.rows_of(r.message);
-				for (const group of groups) {
-					const own = rows.filter((row) => row[fieldname] === group.value);
-					group.totals = this.merge_groups(
-						own.map((row) => ({ count: row.count, totals: this.totals_of(row) }))
-					).totals;
-				}
+		return this.fetch_totals_rows(group_by, filters).then((rows) => {
+			for (const group of groups) {
+				const own = rows.filter((row) => row[fieldname] === group.value);
+				group.totals = this.merge_groups(this.figures_of(own)).totals;
 			}
-		);
+		});
 	}
 
 	load_currencies(nodes) {
@@ -540,6 +539,7 @@ export default class GroupedRows {
 	redraw_totals(node) {
 		const $row = node.$group?.children(".list-group-row");
 		if (!$row?.[0]?.isConnected) return;
+		this.drop_currency_tooltips($row);
 		for (const [field] of this.shown_totals()) {
 			if (!this.currency_field(field)) continue;
 			$row.find(`.list-row-col[data-fieldname="${field}"]`).html(
@@ -576,10 +576,10 @@ export default class GroupedRows {
 		this.empty_pending = first_page && !items.length && !at_once;
 		this.has_more = has_more;
 		this.next_start = this.list.start + page_length;
-		const offset = this.groups.length;
-		const added = items.map((group, i) =>
-			this.make_node(group, null, offset + i, first_page ? items : null)
-		);
+		// a group that moved onto this page since the last one came shows once
+		const added = items
+			.filter((group) => first_page || !this.nodes.has(this.child_id(null, group.value)))
+			.map((group) => this.make_node(group, null));
 		const lacking = added.filter((node) => this.lacks_currencies(node));
 		added.forEach((node) => {
 			this.keep_loaded(node, old_nodes.get(node.id));
@@ -599,7 +599,7 @@ export default class GroupedRows {
 			this.insert_empty(this.empty_group);
 		} else if (!at_once && (ranked || !has_more)) {
 			// the empty group stays where it was until its new count comes
-			const old_empty = old_nodes.get(this.id_of([{ fieldname, value: "" }]));
+			const old_empty = old_nodes.get(this.child_id(null, ""));
 			this.insert_empty(old_empty, old_empty);
 			this.add_empty_group(old_nodes);
 		}
@@ -632,10 +632,9 @@ export default class GroupedRows {
 		return true;
 	}
 
-	/** The list's row query: rows loaded for another one no longer belong in the groups. */
+	/** The rows' own query, whatever groups it is split into. */
 	get_rows_key() {
-		const { start, page_length, ...args } = this.list.get_args();
-		return JSON.stringify(args);
+		return this.list.get_query_key(this.list.get_args());
 	}
 
 	/** At most `MAX_PAGE_LENGTH` groups a page; a refresh gets back every group drawn. */
@@ -656,28 +655,18 @@ export default class GroupedRows {
 				this.totals = totals;
 				this.render_total_row();
 			})
+			// frappe.call has shown the error: the Total row stays as it was
 			.catch(() => {});
 	}
 
 	/** The count and totals over `filters` as one group. */
 	fetch_figures(filters) {
 		const split = this.split_fields();
-		const args = {
-			doctype: this.list.doctype,
-			fields: [...split, { COUNT: "*", as: "count" }, ...this.total_fields()],
-			filters,
-			...(split.length && { group_by: split.join(", "), page_length: 0 }),
-		};
-		return Promise.resolve(frappe.call({ method: "frappe.desk.reportview.get", args })).then(
-			(r) => {
-				const groups = this.rows_of(r.message).map((row) => ({
-					count: row.count,
-					totals: this.totals_of(row),
-				}));
-				if (split.length) return this.merge_groups(groups);
-				return groups[0] || { count: 0, totals: {} };
-			}
-		);
+		return this.fetch_totals_rows(split, filters).then((rows) => {
+			const groups = this.figures_of(rows);
+			if (split.length) return this.merge_groups(groups);
+			return groups[0] || this.merge_groups([]);
+		});
 	}
 
 	/** The rows with no value at the level under `parent`: a group of its own, or null. */
@@ -691,7 +680,7 @@ export default class GroupedRows {
 
 	add_empty_group(old_nodes) {
 		const { groups, figures_token } = this;
-		const empty_id = this.id_of([{ fieldname: this.levels[0].fieldname, value: "" }]);
+		const empty_id = this.child_id(null, "");
 		this.fetch_empty_group(null)
 			.catch(() => null)
 			.then((group) => {
@@ -707,6 +696,7 @@ export default class GroupedRows {
 				if (kept && groups.includes(kept)) {
 					groups.splice(groups.indexOf(kept), 1);
 					this.nodes.delete(kept.id);
+					if (kept.$group) this.drop_currency_tooltips(kept.$group);
 					kept.$group?.remove();
 				}
 				const node = this.insert_empty(group, kept || old_nodes.get(empty_id));
@@ -725,7 +715,8 @@ export default class GroupedRows {
 				this.list.toggle_result_area();
 				this.fit_labels();
 				this.after_groups_change();
-				this.list.render_count();
+				// the record count is the same: only the number of groups changed
+				this.list.render_count(this.list.total_count);
 			});
 	}
 
@@ -735,14 +726,7 @@ export default class GroupedRows {
 		const index = this.empty_index(this.groups, group, 0, this.has_more);
 		if (index === -1) return null;
 		const { value, count, totals } = group;
-		const node = this.make_node({ value, count, totals }, null, index);
-		// "First" has opened a group already: one that comes later opens only if none has
-		const decided =
-			this.level_open.has(0) ||
-			this.groups.concat(node).some((g) => this.open_state.has(g.id));
-		if (!decided && this.list.grouping.open === "first") {
-			node.open = Boolean(count) && !this.groups.some((other) => other.open);
-		}
+		const node = this.make_node({ value, count, totals }, null);
 		this.keep_loaded(node, old);
 		this.groups.splice(index, 0, node);
 		return node;
@@ -770,10 +754,10 @@ export default class GroupedRows {
 		adopt(node.children);
 	}
 
-	make_node(group, parent, index, siblings = null) {
+	make_node(group, parent) {
 		const depth = parent ? parent.depth + 1 : 0;
 		const fieldname = this.levels[depth].fieldname;
-		const path = [...(parent?.path || []), { fieldname, value: group.value }];
+		const path = this.child_path(parent, group.value);
 		const id = this.id_of(path);
 		const node = {
 			...group,
@@ -782,24 +766,21 @@ export default class GroupedRows {
 			fieldname,
 			depth,
 			path,
-			index,
 			rows: null,
 			children: null,
 			has_more: false,
 			loading: false,
 			selected: Boolean(parent?.selected),
 		};
-		node.open = this.open_state.get(id) ?? this.default_open(node, siblings);
+		node.open = this.open_state.get(id) ?? this.level_open.get(depth) ?? false;
 		this.nodes.set(id, node);
 		return node;
 	}
 
-	default_open(node, siblings) {
-		if (this.level_open.has(node.depth)) return this.level_open.get(node.depth);
-		const open = this.list.grouping.open;
-		// "First" opens the first group with rows: an empty one kept by Show empty groups has none
-		const first = siblings?.findIndex((group) => group.count > 0) ?? 0;
-		return open === "all" || (open === "first" && node.index === first);
+	/** A sub-group gone from its parent, and the groups under it. */
+	forget_node(node) {
+		this.nodes.delete(node.id);
+		node.children?.forEach((child) => this.forget_node(child));
 	}
 
 	/** The list's rows are every row loaded so far, closed groups too, so a selection survives. */
@@ -830,10 +811,11 @@ export default class GroupedRows {
 		this.stop_observing();
 		this.note_column_widths();
 		const $result = this.list.$result;
+		this.drop_currency_tooltips($result);
 		$result.find(".list-group-section, .list-group-total, .list-group-pending").remove();
 		$result.append(this.groups.map((node) => this.make_group(node)));
 		if (!this.groups.length && this.empty_pending) {
-			$result.append(this.list.get_loading_rows(3).addClass("list-group-pending"));
+			$result.append(this.loading_rows(3).addClass("list-group-pending"));
 		}
 		this.render_total_row();
 		this.hide_grouped_columns($result);
@@ -872,6 +854,41 @@ export default class GroupedRows {
 		this.set_sticky_tops();
 		this.sync_toggle_all();
 		this.sync_group_checks();
+		this.load_user_info();
+	}
+
+	/** Names and pictures of the people the groups show that the page doesn't know yet. */
+	load_user_info() {
+		const users = [...this.nodes.values()]
+			.filter((node) => node.value && this.is_user_field(node.fieldname))
+			.map((node) => node.value)
+			.filter((user) => !frappe.boot.user_info[user] && !this.asked_users.has(user));
+		if (!users.length) return;
+		users.forEach((user) => this.asked_users.add(user));
+		call(
+			"frappe.desk.form.load.get_user_info_for_viewers",
+			{ users: [...new Set(users)] },
+			"QUERY"
+		)
+			.then((info) => {
+				frappe.update_user_info(info);
+				for (const node of this.nodes.values()) {
+					if (info[node.value] && this.is_user_field(node.fieldname))
+						this.redraw_label(node);
+				}
+				this.fit_labels();
+			})
+			// frappe.call has shown the error: the labels keep what they show
+			.catch(() => {});
+	}
+
+	redraw_label(node) {
+		node.$group
+			?.children(".list-group-row")
+			.find(".list-group-label")
+			.first()
+			.attr("title", this.label_title(node))
+			.html(this.label_html(node));
 	}
 
 	/** Group rows come before any row: they take the widths rows give their columns. */
@@ -971,7 +988,7 @@ export default class GroupedRows {
 
 	add_currency_tooltips($row) {
 		$row.find(".list-group-currencies").each((_, el) => {
-			new frappe.ui.Tooltip(el, {
+			frappe.ui.tooltip(el, {
 				text: el.dataset.figures,
 				text_align: "start",
 				class: "list-group-figures-tip",
@@ -979,34 +996,68 @@ export default class GroupedRows {
 		});
 	}
 
-	/** A layout without the title column puts the subject cell in the first column. */
+	/** The count and totals over `filters`: a row for each set of `group_by` values, one row with none. */
+	fetch_totals_rows(group_by, filters) {
+		return call("frappe.desk.reportview.get", {
+			doctype: this.list.doctype,
+			fields: this.figure_fields(group_by),
+			filters,
+			...(group_by.length && { group_by: group_by.join(", "), page_length: 0 }),
+		}).then((message) => this.rows_of(message));
+	}
+
+	/** A row's count and figures, as merge_groups takes them. */
+	figure_of(row) {
+		return { count: row.count, totals: this.totals_of(row) };
+	}
+
+	figures_of(rows) {
+		return rows.map((row) => this.figure_of(row));
+	}
+
+	/** A figures query's fields: the group-by fields, the count, the totals. */
+	figure_fields(group_by) {
+		return [...group_by, { COUNT: "*", as: "count" }, ...this.total_fields()];
+	}
+
+	/** A redrawn cell takes its tooltip with it, shown or not. */
+	drop_currency_tooltips($scope) {
+		$scope.find(".list-group-currencies").each((_, el) => $(el).data("es-tooltip")?.destroy());
+	}
+
 	row_html(subject_cell, totals) {
-		const list = this.list;
-		const subject_index = Math.max(
-			list.columns.findIndex((col) => col.type === "Subject"),
-			0
-		);
 		const fns = Object.fromEntries(this.shown_totals());
-		const cells = list.columns.map((col, i) => {
-			const { classes, fieldname } = list.get_header_cell(col);
-			if (i === subject_index) return subject_cell(fieldname);
+		return this.list.get_cells_row_html(subject_cell, (col, classes, fieldname) => {
 			const total = col.type === "Field" ? this.total_html(col.df, totals, fns) : "";
 			return `<div class="${classes}" data-fieldname="${fieldname}">${total}</div>`;
 		});
-		return list.get_list_row_html_skeleton(cells.join("") + list.get_spacer_cells(), "");
 	}
 
 	id_of(path) {
 		return JSON.stringify(path.map((step) => [step.fieldname, step.value]));
 	}
 
-	hide_grouped_columns($scope) {
-		const grouping = this.list.grouping;
+	/** The path of the group with `value` at the level under `parent`. */
+	child_path(parent, value) {
+		return [...(parent?.path || []), { fieldname: this.level_under(parent).fieldname, value }];
+	}
+
+	child_id(parent, value) {
+		return this.id_of(this.child_path(parent, value));
+	}
+
+	/** The columns the group rows already show, when the grouping hides them. */
+	hidden_fields() {
 		const hidden = new Set(
-			grouping.hide_grouped_columns ? this.levels.map((l) => l.fieldname) : []
+			this.list.grouping.hide_grouped_columns ? this.levels.map((l) => l.fieldname) : []
 		);
 		// the list's status column shows the status field
 		if (hidden.has("status")) hidden.add("status_field");
+		return hidden;
+	}
+
+	hide_grouped_columns($scope) {
+		const hidden = this.hidden_fields();
 		$scope.find(".list-row-col[data-fieldname]:not(.list-subject)").each((_, cell) => {
 			cell.classList.toggle("list-group-hidden-col", hidden.has(cell.dataset.fieldname));
 		});
@@ -1022,6 +1073,7 @@ export default class GroupedRows {
 
 	render_total_row() {
 		const $result = this.list.$result;
+		this.drop_currency_tooltips($result.find(".list-group-total"));
 		$result.find(".list-group-total").remove();
 		if (!this.groups.length || !Object.values(this.totals || {}).some((v) => v != null))
 			return;
@@ -1043,18 +1095,21 @@ export default class GroupedRows {
 		}
 	}
 
+	/** Starts where group labels do: room for the checkbox and chevron, then `inner`. */
+	group_subject_html(fieldname, inner) {
+		return `<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
+			<span class="level-item select-like">${this.list.get_checkbox_room_html()}</span>
+			<span class="level-item list-group-toggle me-1 invisible">${frappe.utils.icon(
+				"chevron-right",
+				"sm"
+			)}</span>
+			${inner}
+		</div>`;
+	}
+
 	make_total_row() {
-		// the room of a group row's checkbox and chevron, so "Total" starts where the labels do
-		const room = frappe.ui.skeleton.html({ css_class: "invisible list-checkbox-room" });
 		const subject = (fieldname) =>
-			`<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
-				<span class="level-item select-like">${room}</span>
-				<span class="level-item list-group-toggle me-1 invisible">${frappe.utils.icon(
-					"chevron-right",
-					"sm"
-				)}</span>
-				<span class="level-item">${__("Total")}</span>
-			</div>`;
+			this.group_subject_html(fieldname, `<span class="level-item">${__("Total")}</span>`);
 		const $row = $(this.row_html(subject, this.totals))
 			.removeAttr("tabindex")
 			.addClass("list-group-total");
@@ -1062,15 +1117,31 @@ export default class GroupedRows {
 		return $row;
 	}
 
+	/** Loading rows shaped like group rows at `depth`: a label and its count, as tall as a group row. */
+	loading_rows(count, depth = 0) {
+		const bar = (width) => frappe.ui.skeleton.html({ width, height: "14px" });
+		const rows = Array.from({ length: Math.min(count, 20) }, (_, n) =>
+			this.list.get_cells_row_html(
+				(fieldname) =>
+					this.group_subject_html(
+						fieldname,
+						`<span class="level-item">${bar(["120px", "88px", "104px"][n % 3])}</span>
+						<span class="level-item ms-2">${bar("24px")}</span>`
+					),
+				(col, classes, fieldname) =>
+					`<div class="${classes}" data-fieldname="${fieldname}"></div>`
+			)
+		);
+		return $(rows.join(""))
+			.removeAttr("tabindex")
+			.attr("aria-hidden", "true")
+			.addClass("list-loading-row list-group-loading-groups")
+			.css("--list-group-depth", String(depth));
+	}
+
 	subject_cell(node, fieldname) {
 		const label = this.label_html(node);
-		// a deep grouping has many labels: the tooltip says which field each one is
-		const title = frappe.utils.escape_html(
-			__("{0}: {1}", [
-				frappe.meta.get_translated_label(this.list.doctype, node.fieldname),
-				this.label_text(node),
-			])
-		);
+		const title = frappe.utils.escape_html(this.label_title(node));
 		const select = frappe.utils.escape_html(__("Select the loaded rows of this group"));
 		// justify-start: a long label is cut at its end, not centred and cut at both
 		return `<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
@@ -1088,6 +1159,14 @@ export default class GroupedRows {
 		</div>`;
 	}
 
+	/** A deep grouping has many labels: the tooltip says which field each one is. */
+	label_title(node) {
+		return __("{0}: {1}", [
+			frappe.meta.get_translated_label(this.list.doctype, node.fieldname),
+			this.label_text(node),
+		]);
+	}
+
 	label_html(node) {
 		const { fieldname, value } = node;
 		const escape = frappe.utils.escape_html;
@@ -1100,10 +1179,9 @@ export default class GroupedRows {
 			return `${room}<span class="ellipsis text-ink-gray-6">${escape(text)}</span>`;
 		}
 		if (this.is_user_field(fieldname)) {
-			const user = frappe.user_info(value);
 			return `${frappe.ui.avatar.html({
-				label: user.fullname,
-				image: user.image,
+				label: text,
+				image: frappe.user_info(value).image,
 				size: "xs",
 			})}<span class="ellipsis">${escape(text)}</span>`;
 		}
@@ -1120,8 +1198,15 @@ export default class GroupedRows {
 	label_text(node) {
 		const { doctype } = this.list;
 		const { fieldname, value } = node;
-		if (value === "") return fieldname === "_assign" ? __("Not assigned") : __("Not Set");
-		if (this.is_user_field(fieldname)) return frappe.user_info(value).fullname;
+		if (value === "") {
+			return this.is_user_field(fieldname) && fieldname !== "owner"
+				? __("Not assigned")
+				: __("Not Set");
+		}
+		// a user the page doesn't know yet shows the name the response sent, else the id
+		if (this.is_user_field(fieldname)) {
+			return frappe.boot.user_info[value]?.fullname || node.title || value;
+		}
 		const df = frappe.meta.get_docfield(doctype, fieldname);
 		// as the list's rows show a Select value, and a Link to a translated DocType
 		const translated =
@@ -1199,7 +1284,9 @@ export default class GroupedRows {
 			__("{0} by currency", [
 				frappe.meta.get_translated_label(this.list.doctype, df.fieldname),
 			]),
-			...parts.map((part) => `${strip_html(exact(part))} · ${rows(part[1].count)}`),
+			...parts.map((part) =>
+				__("{0} · {1}", [strip_html(exact(part)), rows(part[1].count)])
+			),
 		].join("\n");
 		const escape = frappe.utils.escape_html;
 		const spans = parts.map(
@@ -1233,12 +1320,13 @@ export default class GroupedRows {
 		const step = this.row_step();
 		if (node.loading || !(node.rows?.length > step)) return;
 		const checked = this.list.checked_docnames;
-		if (node.rows.slice(step).some((doc) => checked.has(name_of(doc)))) return;
+		if (node.rows.slice(step).some((doc) => checked.has(cstr(doc.name)))) return;
 		node.rows = node.rows.slice(0, step);
 		node.has_more = true;
 		node.next_start = step;
 		node.auto_load_limit = null;
 		this.loaded_counts.set(node.id, step);
+		this.sync_data();
 	}
 
 	/** Expand all on a big grouping loads the groups on screen, and the others as they scroll in. */
@@ -1283,7 +1371,7 @@ export default class GroupedRows {
 	/** What scrolls the list: its own box, or on a phone the page. */
 	scroll_root() {
 		return frappe.is_mobile()
-			? this.list.$result.closest(".main-section")[0]
+			? this.list.get_mobile_scroll_root()
 			: this.list.$result.parent(".result-container")[0];
 	}
 
@@ -1297,6 +1385,7 @@ export default class GroupedRows {
 
 	render_body(node) {
 		const place = node.$body[0].contains(document.activeElement) && this.remember_place();
+		this.drop_currency_tooltips(node.$body);
 		node.$body.empty();
 		this.add_to_body(node, node.children || node.rows || []);
 		if (place) this.restore_place({ ...place, top: null });
@@ -1315,16 +1404,15 @@ export default class GroupedRows {
 		const pending = !node.failed && (empty || node.loading_more);
 		$body.attr("aria-busy", pending ? "true" : null);
 		if (pending) {
-			// as many as the rows or sub-groups on their way, so nothing moves when they come;
-			// groups opened together show a few each until they load
+			// as many as are coming, so nothing moves when they come; a few each when groups open together
 			const nested = this.is_nested(node);
 			const options = nested && this.option_values(this.levels[node.depth + 1].fieldname);
 			const coming = nested ? options?.length || 2 : Math.min(node.count, this.row_step());
 			const count = empty && !this.batching ? coming : 2;
-			const $loading = list.get_loading_rows(count).addClass("list-group-tail");
-			// sub-groups on their way are as tall as group rows, not as a phone's two-line rows
-			if (nested && empty) $loading.addClass("list-group-loading-groups");
-			$body.append($loading);
+			const $loading = nested
+				? this.loading_rows(count, node.depth + 1)
+				: list.get_loading_rows(count);
+			$body.append($loading.addClass("list-group-tail"));
 		}
 		const loaded = (node.rows || node.children || []).length;
 		if (!pending && (!loaded || node.failed)) {
@@ -1338,7 +1426,7 @@ export default class GroupedRows {
 
 		this.fit_added($items.add($body.children(".list-group-tail")));
 		if (node.selected && !node.children) {
-			items.forEach((doc) => list.checked_docnames.add(name_of(doc)));
+			items.forEach((doc) => list.checked_docnames.add(cstr(doc.name)));
 		}
 		// groups opened together are fitted and synced once, after the last
 		if (this.batching) return;
@@ -1450,13 +1538,17 @@ export default class GroupedRows {
 					// figures asked for another way since: they come again with the next refresh
 					if (this.figures_token !== figures_token)
 						items.forEach((group) => (group.totals = {}));
-					const offset = more ? node.children.length : 0;
 					const old = new Map((node.children || []).map((child) => [child.id, child]));
-					items = items.map((group, i, all) =>
-						this.make_node(group, node, offset + i, more ? null : all)
-					);
-					if (!more)
+					items = items
+						.filter(
+							(group) => !more || !this.nodes.has(this.child_id(node, group.value))
+						)
+						.map((group) => this.make_node(group, node));
+					if (!more) {
 						items.forEach((child) => this.keep_loaded(child, old.get(child.id)));
+						const kept = new Set(items.map((child) => child.id));
+						old.forEach((child, id) => kept.has(id) || this.forget_node(child));
+					}
 					node.children = more ? node.children.concat(items) : items;
 				} else {
 					node.rows = more ? node.rows.concat(items) : items;
@@ -1476,12 +1568,13 @@ export default class GroupedRows {
 				Object.assign(node, { loading: false, loading_more: false });
 				if (!current()) return;
 				this.sync_data();
+				if (nested) this.sync_toggle_all();
 				// a record that left the group leaves the selection too
 				if (!more) this.list.prune_checked_docnames();
 				// closed while it loaded: its rows show the next time it opens, ticked if the group is
 				if (!node.open) {
 					if (node.selected && node.rows) {
-						node.rows.forEach((doc) => this.list.checked_docnames.add(name_of(doc)));
+						node.rows.forEach((doc) => this.list.checked_docnames.add(cstr(doc.name)));
 						this.sync_checks();
 					}
 					return;
@@ -1498,42 +1591,39 @@ export default class GroupedRows {
 		Object.assign(args, {
 			filters: [...args.filters, ...this.filters_of(node)],
 			start,
-			page_length,
+			// one more than a page: a full page alone doesn't say whether more are left
+			page_length: page_length + 1,
 		});
-		const method = list.method || "frappe.desk.reportview.get";
-		return Promise.resolve(frappe.call({ method, args })).then((r) => {
-			const rows = this.rows_of(r.message);
-			return { items: rows, has_more: rows.length === page_length };
+		return call(list.method || "frappe.desk.reportview.get", args).then((message) => {
+			const rows = this.rows_of(message);
+			return { items: rows.slice(0, page_length), has_more: rows.length > page_length };
 		});
 	}
 
 	fetch_groups(node, start, page_length) {
 		const depth = node.depth + 1;
-		return Promise.resolve(frappe.call(this.group_request(node, start, page_length))).then(
-			async (r) => {
-				const page = this.groups_of(r.message, depth, page_length);
-				await this.fetch_currencies(
-					page.items.filter((group) => this.lacks_currencies(group)),
-					node
-				);
-				const ranked = Boolean(this.rank_of(depth));
-				if (this.loads_at_once(this.levels[depth].fieldname)) return page;
-				if (page.has_more && !ranked) return page;
-				// a ranked empty group comes with the first page and waits for its own page
-				const empty =
-					ranked && start
-						? Promise.resolve(node.empty_group)
-						: this.fetch_empty_group(node);
-				return empty.then((group) => {
-					const index = group
-						? this.empty_index(page.items, group, depth, page.has_more)
-						: -1;
-					node.empty_group = index === -1 ? group : null;
-					if (index !== -1) page.items.splice(index, 0, group);
-					return page;
-				});
-			}
-		);
+		const { method, args } = this.group_request(node, start, page_length);
+		return call(method, args).then(async (message) => {
+			const page = this.groups_of(message, depth, page_length);
+			await this.fetch_currencies(
+				page.items.filter((group) => this.lacks_currencies(group)),
+				node
+			);
+			const ranked = Boolean(this.rank_of(depth));
+			if (this.loads_at_once(this.levels[depth].fieldname)) return page;
+			if (page.has_more && !ranked) return page;
+			// a ranked empty group comes with the first page and waits for its own page
+			const empty =
+				ranked && start ? Promise.resolve(node.empty_group) : this.fetch_empty_group(node);
+			return empty.then((group) => {
+				const index = group
+					? this.empty_index(page.items, group, depth, page.has_more)
+					: -1;
+				node.empty_group = index === -1 ? group : null;
+				if (index !== -1) page.items.splice(index, 0, group);
+				return page;
+			});
+		});
 	}
 
 	toggle(node, { whole_level = false } = {}) {
@@ -1569,7 +1659,10 @@ export default class GroupedRows {
 			$collapse.removeClass("is-animating");
 			if (node.open) return;
 			this.stop_end_observer(node);
+			this.drop_currency_tooltips(node.$body);
 			node.$body.empty();
+			// the list's height was set to fit the rows it had open
+			if (!this.batching) this.list.set_result_height();
 		};
 		if (!node.open && !this.batching) this.unstick(node);
 		node.$group.toggleClass("is-open", node.open);
@@ -1608,6 +1701,10 @@ export default class GroupedRows {
 	/** Opens or closes every group at this depth, also those loaded later. */
 	set_level_open(depth, open) {
 		this.level_open.set(depth, open);
+		// groups not loaded now follow it too when they come
+		for (const id of this.open_state.keys()) {
+			if (JSON.parse(id).length === depth + 1) this.open_state.delete(id);
+		}
 		const nodes = [...this.nodes.values()].filter((node) => node.depth === depth);
 		const shown = (node) => node.open && node.$group?.[0].isConnected;
 		const stuck = !open && nodes.find((node) => shown(node) && this.stuck_by(node) > 1);
@@ -1617,12 +1714,12 @@ export default class GroupedRows {
 		this.batching = true;
 		try {
 			for (const node of nodes) {
-				this.open_state.delete(node.id);
 				this.set_open(node, open, { remember: false, animate: false });
 			}
 		} finally {
 			this.batching = false;
 		}
+		if (!open) this.list.set_result_height();
 		// the stuck group's header sits where it was, now in its place
 		if (stuck) {
 			this.scroll_box().scrollTop += stuck.$group[0].getBoundingClientRect().top - stuck_top;
@@ -1681,8 +1778,8 @@ export default class GroupedRows {
 			);
 		}
 		for (const doc of this.rows_under(node)) {
-			if (checked) checked_names.add(name_of(doc));
-			else checked_names.delete(name_of(doc));
+			if (checked) checked_names.add(cstr(doc.name));
+			else checked_names.delete(cstr(doc.name));
 		}
 		if (checked && !node.open) this.toggle(node);
 	}
@@ -1698,14 +1795,17 @@ export default class GroupedRows {
 			: node.rows || [];
 	}
 
-	/** Ticked when the group, all its loaded rows or all its sub-groups with rows are; half when some rows are. */
+	/**
+	 * Ticked when the group, all its loaded rows or all its sub-groups with rows are;
+	 * half when some rows are, or more are to load.
+	 */
 	sync_group_checks() {
 		const checked_names = this.list.checked_docnames;
 		const states = new Map();
 		const state_of = (node) => {
 			if (states.has(node)) return states.get(node);
 			const rows = this.rows_under(node);
-			const ticked = rows.filter((doc) => checked_names.has(name_of(doc))).length;
+			const ticked = rows.filter((doc) => checked_names.has(cstr(doc.name))).length;
 			const some = ticked > 0;
 			// a row unticked from elsewhere (Ctrl-click, a drag, the header) takes the group out
 			if (node.selected && ticked < rows.length) node.selected = false;
@@ -1715,12 +1815,15 @@ export default class GroupedRows {
 				(node.children
 					? with_rows.length > 0 && with_rows.every((child) => state_of(child).all)
 					: rows.length > 0 && ticked === rows.length);
-			const state = { all, some, rows };
+			const complete = node.children
+				? !node.has_more && with_rows.every((child) => state_of(child).complete)
+				: Boolean(node.rows) && !node.has_more;
+			const state = { all, some, rows, complete };
 			states.set(node, state);
 			return state;
 		};
 		for (const node of this.nodes.values()) {
-			const { all, some, rows } = state_of(node);
+			const { all, some, rows, complete } = state_of(node);
 			if (!node.$group?.[0].isConnected) continue;
 			// a closed group's checkbox opens it and selects its rows; a group of groups needs some loaded
 			const nested = this.is_nested(node);
@@ -1729,10 +1832,11 @@ export default class GroupedRows {
 				disabled && node.count
 					? __("Open a sub-group to select its rows")
 					: __("Select the loaded rows of this group");
-			// the tip sits on the box's cell: a grey box takes no pointer, its cell does
+			// the tip sits on the box's cell: a grey box takes no pointer, its cell does;
+			// rows still to load: half-ticked, so a click unticks
 			node.$group
 				.find("> .list-group-row .list-group-checkbox")
-				.prop({ checked: all, indeterminate: !all && some, disabled })
+				.prop({ checked: all, indeterminate: all ? !complete : some, disabled })
 				.attr("aria-label", label)
 				.parent()
 				.attr("title", label);
@@ -1749,15 +1853,23 @@ export default class GroupedRows {
 			: result.querySelector(":scope > .list-row-container");
 		const row = result.querySelector(".list-group-row");
 		box.style.setProperty("--list-group-top", `${head?.offsetHeight || 0}px`);
-		box.style.setProperty("--list-group-row-height", `${row?.offsetHeight || 0}px`);
+		// with no group row yet, the loading rows shaped like one keep their own height
+		if (row) box.style.setProperty("--list-group-row-height", `${row.offsetHeight}px`);
 		// headers below the third level scroll away (list.scss)
 		box.style.setProperty("--list-group-levels", Math.min(this.levels.length, 3));
 	}
 
-	count_text() {
+	/** "3 groups · 80 records"; `total` is the list's record count, null when it isn't known. */
+	count_text(total) {
 		if (!this.groups.length && this.empty_pending) return "";
 		const count = format_number(this.groups.length, null, 0);
-		if (this.has_more) return __("{0}+ groups", [count]);
-		return this.groups.length === 1 ? __("1 group") : __("{0} groups", [count]);
+		let groups = this.groups.length === 1 ? __("1 group") : __("{0} groups", [count]);
+		if (this.has_more) groups = __("{0}+ groups", [count]);
+		if (total == null) return groups;
+		const records =
+			total === 1
+				? __("1 record")
+				: __("{0} records", [this.list.format_total_count(total)]);
+		return __("{0} · {1}", [groups, records], "Group count");
 	}
 }

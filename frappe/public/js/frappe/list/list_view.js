@@ -301,12 +301,17 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		);
 	}
 
+	/** The box a phone's list scrolls in: the page's main section. */
+	get_mobile_scroll_root() {
+		return this.$result.closest(".main-section")[0];
+	}
+
 	// measured against the box the rows scroll in: a margin on the screen stops at its edge
 	observe_list_end() {
 		const root = this.virtualization_state?.enabled
 			? this.virtualization_state.container
 			: frappe.is_mobile()
-			? this.$result.closest(".main-section")[0]
+			? this.get_mobile_scroll_root()
 			: null;
 		// a new observer also reports a list end that is already in view; an existing one
 		// only reports changes
@@ -326,14 +331,17 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const more = this.grouped
 			? this.grouped_rows.has_more
 			: this.data.length >= this.page_length;
-		if (!frappe.is_mobile() || this.loading_more || !more) return;
+		// a scroll page started while a refresh is on its way (a realtime update) would drop its response
+		if (!frappe.is_mobile() || this.loading_more || this.refreshes_pending || !more) return;
 		if (this.get_query_key() !== this.shown_query) return;
 		this.loading_more = true;
-		this.start = this.grouped ? this.grouped_rows.next_start : this.data.length;
+		this.start = this.get_next_start();
 		// a flick covers a 20-row page in a moment: scrolling loads more at a time
 		this.page_length = Math.max(this.selected_page_count, 50);
 		this.append_from = this.data.length;
-		const $loading = this.get_loading_rows(2).appendTo(this.$result);
+		const $loading = (
+			this.grouped ? this.grouped_rows.loading_rows(2) : this.get_loading_rows(2)
+		).appendTo(this.$result);
 		// a newer refresh can render while this one is pending, and then drop its response;
 		// its own check of the list end came while this load still held loading_more
 		this.refresh_now().finally(() => {
@@ -671,6 +679,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				? ensure_list_virtualization_loaded()
 				: Promise.resolve();
 		let refresh_id;
+		this.refreshes_pending = (this.refreshes_pending || 0) + 1;
 		return load_virtualization
 			.catch(() => {
 				this._virtualization_bundle_failed = true;
@@ -699,6 +708,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					if (!this.get_result_count()) this.show_load_failed();
 				}
 				throw error;
+			})
+			.finally(() => {
+				// a list end seen while a refresh was on its way was skipped: look again
+				if (!--this.refreshes_pending && this.load_on_scroll) this.observe_list_end();
 			});
 	}
 
@@ -1134,11 +1147,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		});
 	}
 
-	load_more() {
-		if (!this.grouped) return super.load_more();
-		this.start = this.grouped_rows.next_start;
-		this.page_length = this.selected_page_count;
-		this.refresh();
+	get_next_start() {
+		return this.grouped ? this.grouped_rows.next_start : super.get_next_start();
 	}
 
 	toggle_result_area() {
@@ -1166,6 +1176,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (this.$result.find(".list-row-head").length === 0) {
 			// append header once
 			this.$result.prepend(this.get_header_html());
+			// list.scss styles a grouped result by this class
+			this.$result
+				.toggleClass("is-grouped", this.grouped)
+				.parent(".result-container")
+				.toggleClass("is-grouped", this.grouped);
 
 			if (this.filter_area.filter_list.get_filter_value("_liked_by")) {
 				// if there is a liked fitler, then add liked
@@ -1199,8 +1214,39 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	get_query_key() {
-		const { start, page_length, limit, ...query } = this.get_call_args().args;
+	/**
+	 * A row of the list's columns: `subject_cell(fieldname)` in the title's, `other_cell(col, classes, fieldname)`
+	 * in the rest; a layout without the title column has the subject cell first.
+	 */
+	get_cells_row_html(subject_cell, other_cell, extra = "") {
+		const subject_index = Math.max(
+			this.columns.findIndex((col) => col.type === "Subject"),
+			0
+		);
+		const cells = this.columns.map((col, i) => {
+			const { classes, fieldname } = this.get_header_cell(col);
+			return i === subject_index
+				? subject_cell(fieldname)
+				: other_cell(col, classes, fieldname);
+		});
+		return this.get_list_row_html_skeleton(
+			cells.join("") + extra + this.get_spacer_cells(),
+			""
+		);
+	}
+
+	/** An invisible box where a row's checkbox sits, so a row without one lines up. */
+	get_checkbox_room_html() {
+		return frappe.ui.skeleton.html({ css_class: "invisible list-checkbox-room" });
+	}
+
+	get_field_columns() {
+		return this.columns.filter((col) => col.type === "Field").map((col) => col.df);
+	}
+
+	/** The query without its paging: one key for every page of it. */
+	get_query_key(args = this.get_call_args().args) {
+		const { start, page_length, limit, ...query } = args;
 		return JSON.stringify(query);
 	}
 
@@ -1211,8 +1257,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// the right side's width rule needs one of the classes the first render sets
 		if (!this.$result.is(".has-assign-to, .no-assign-to"))
 			this.$result.addClass("no-assign-to");
-		const $rows = this.get_loading_rows(Math.max(this.data.length || this.page_length, 3));
-		// the columns a grouped header hides stay hidden under it
+		const $rows = this.grouped
+			? this.grouped_rows.loading_rows(3)
+			: this.get_loading_rows(Math.max(this.data.length || this.page_length, 3));
 		this.$result.find(".list-row-head .list-group-hidden-col").each((_, cell) => {
 			$rows
 				.find(`[data-fieldname="${cell.dataset.fieldname}"]`)
@@ -1241,10 +1288,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		count = Math.min(count, 20);
 		const bar = (width, css_class) =>
 			frappe.ui.skeleton.html({ width, height: "14px", css_class });
-		const subject_index = Math.max(
-			this.columns.findIndex((col) => col.type === "Subject"),
-			0
-		);
 		const second_line =
 			frappe.is_mobile() && this.get_mobile_columns().length
 				? `<div class="mobile-layout-line flex min-w-0">
@@ -1256,28 +1299,23 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					</div>
 				</div>`
 				: "";
-		const rows = Array.from({ length: count }, (_, n) => {
-			const cells = this.columns.map((col, i) => {
-				const { classes, fieldname } = this.get_header_cell(col);
-				if (i === subject_index) {
-					return `<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
-						<span class="level-item select-like">${frappe.ui.skeleton.html({
-							css_class: "invisible list-checkbox-room",
-						})}</span>
+		const rows = Array.from({ length: count }, (_, n) =>
+			this.get_cells_row_html(
+				(fieldname) =>
+					`<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
+						<span class="level-item select-like">${this.get_checkbox_room_html()}</span>
 						<span class="level-item">${bar(["160px", "112px", "136px"][n % 3])}</span>
-					</div>`;
-				}
-				const align = classes.includes("text-right") ? "ms-auto" : "";
-				return `<div class="${classes}" data-fieldname="${fieldname}">${bar(
-					"50%",
-					align
-				)}</div>`;
-			});
-			return this.get_list_row_html_skeleton(
-				cells.join("") + second_line + this.get_spacer_cells(),
-				""
-			);
-		});
+					</div>`,
+				(col, classes, fieldname) => {
+					const align = classes.includes("text-right") ? "ms-auto" : "";
+					return `<div class="${classes}" data-fieldname="${fieldname}">${bar(
+						"50%",
+						align
+					)}</div>`;
+				},
+				second_line
+			)
+		);
 		return $(rows.join(""))
 			.removeAttr("tabindex")
 			.attr("aria-hidden", "true")
@@ -1346,6 +1384,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				this.column_max_widths[fieldname] = newWidth;
 				this.save_column_width(fieldname, newWidth);
 				this.toggle_right_border();
+				// a group label runs up to the first total: the column it measured moved
+				if (this.grouped) this.grouped_rows.fit_labels();
 			}
 			fieldname = null;
 		});
@@ -1681,7 +1721,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.grouped_rows?.unselect_all();
 	}
 
-	render_count() {
+	render_count(total) {
 		if (this.list_view_settings?.disable_count) {
 			return;
 		}
@@ -1690,11 +1730,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		let $count = this.get_count_element();
 		$count.css("white-space", "nowrap");
 
-		this.get_count_str().then((count) => {
+		this.get_count_str(total).then((count) => {
 			$count.html(`<span>${count}</span>`);
 			this.sync_right_width();
 			if (
-				!this.grouped &&
 				this.count_upper_bound &&
 				(this.total_count == this.count_upper_bound || this.total_count == null)
 			) {
@@ -1788,7 +1827,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	sort_label_html(fieldname, label) {
 		const escape = frappe.utils.escape_html;
 		const title = escape(__("Click to sort by {0}", [label]));
-		return `<span class="list-sort-label" data-sort-by="${fieldname}" title="${title}"><span class="list-sort-text truncate min-w-0">${escape(
+		return `<span class="list-sort-label" data-sort-by="${fieldname}" title="${title}"><span class="truncate min-w-0">${escape(
 			label
 		)}</span><span class="list-sort-icon"></span></span>`;
 	}
@@ -1899,11 +1938,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	get_mobile_columns() {
+		// a column the group rows already show isn't repeated on each row
+		const hidden = this.grouped ? this.grouped_rows.hidden_fields() : new Set();
+		const shown = (col) => col?.type === "Field" && !hidden.has(col.df?.fieldname);
 		const amount = this.get_mobile_amount_column();
-		if (!amount) {
-			return [this.columns[3], this.columns[4]].filter((col) => col?.type === "Field");
-		}
-		const fields = this.columns.filter((col) => col.type === "Field" && col.df?.fieldname);
+		if (!amount) return [this.columns[3], this.columns[4]].filter(shown);
+		const fields = this.columns.filter((col) => shown(col) && col.df?.fieldname);
 		const id = fields.find((col) => col.df.fieldname === "name");
 		const date = fields.find((col) => ["Date", "Datetime"].includes(col.df.fieldtype));
 		const rest = fields.filter((col) => ![amount, id, date].includes(col));
@@ -2282,8 +2322,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (this.settings.button) {
 			const button_html = `
 				<button class="btn btn-action btn-default btn-xs ellipsis"
-					data-name="${doc.name}"
-					title="${this.settings.button.get_description(doc)}">
+					data-name="${frappe.utils.escape_html(doc.name)}"
+					title="${frappe.utils.escape_html(this.settings.button.get_description(doc))}">
 						${this.settings.button.get_label(doc)}
 				</button>
 			`;
@@ -2312,7 +2352,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 
 			dropdown_container = `
-				<div class="list-row-col hidden-xs inner-group-button" data-name="${doc.name}" data-label="${this.settings.dropdown_button.get_label}">
+				<div class="list-row-col hidden-xs inner-group-button" data-name="${frappe.utils.escape_html(
+					doc.name
+				)}" data-label="${this.settings.dropdown_button.get_label}">
 					${dropdown_buttons}
 				</div>
 			`;
@@ -2335,8 +2377,19 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	get_count_str() {
-		if (this.grouped) return Promise.resolve(this.grouped_rows.count_text());
+	/** `total`: a record count already fetched; a grouped list then only redraws its text. */
+	get_count_str(total) {
+		if (this.grouped) {
+			if (total !== undefined) return Promise.resolve(this.grouped_rows.count_text(total));
+			const filters = this.get_filters_for_args();
+			const limit = this.count_upper_bound;
+			return frappe.db
+				.count(this.doctype, { filters, limit }, Boolean(limit))
+				.then((total) => {
+					this.total_count = total;
+					return this.grouped_rows.count_text(total);
+				});
+		}
 		let current_count = this.data.length;
 		let count_without_children = this.data.uniqBy((d) => d.name).length;
 
@@ -2357,12 +2410,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				let count_str;
 				if (current_count > this.total_count) {
 					count_str = `${format_number(current_count, null, 0)}+`;
-				} else if (this.total_count === this.count_upper_bound) {
-					count_str = `${format_number(this.total_count - 1, null, 0)}+`;
-				} else if (this.total_count == null) {
-					count_str = "??";
 				} else {
-					count_str = format_number(this.total_count, null, 0);
+					count_str = this.format_total_count(this.total_count);
 				}
 
 				let str = __("{0} of {1}", [format_number(current_count, null, 0), count_str]);
@@ -2375,6 +2424,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				}
 				return str;
 			});
+	}
+
+	/** "1,000+" at the count's upper bound, "??" when the count isn't known. */
+	format_total_count(total) {
+		if (total == null) return "??";
+		if (this.count_upper_bound && total === this.count_upper_bound) {
+			return `${format_number(total - 1, null, 0)}+`;
+		}
+		return format_number(total, null, 0);
 	}
 
 	get_form_link(doc) {
@@ -2516,7 +2574,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			return $(document.activeElement).is(".list-row-container");
 		};
 		let check_row = ($row) => {
-			let $input = $row.find("input[type=checkbox]");
+			// a Check column's box is a filter link, not the row's selection
+			let $input = $row.find(".list-row-checkbox, .list-group-checkbox");
 			$input.click();
 		};
 		// a group's checkbox ticks its whole group: range selection steps over it
@@ -2649,7 +2708,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.$result.on("click", "[data-sort-by]", (e) => {
 			let sort_by = e.currentTarget.getAttribute("data-sort-by");
 			if (!sort_by) return;
-			// ascending, descending, then back to the DocType's default order
 			let sort_order = "asc";
 			if (this.sort_by === sort_by && this.sort_order === "asc") {
 				sort_order = "desc";
@@ -3010,12 +3068,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// a changed row can move to another group: draw the groups again, keeping open ones open
 		if (this.grouped) {
 			// with every group loaded so far, or on its way (Load More), in one page
-			this.page_length = this.start + this.page_length;
-			this.start = 0;
+			this.reset_defaults();
 			this.last_args = null;
 			// a page still on its way was asked for before the change
 			this.refresh_id = (this.refresh_id || 0) + 1;
-			return this.refresh();
+			// not throttled: a scroll page started in the wait would take its place
+			return this.refresh_now();
 		}
 
 		// filters to get only the doc with this name
@@ -3169,22 +3227,20 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	/** Group the list, or ungroup it with null. The Default layout keeps it with its filters and sort. */
 	set_grouping(grouping) {
-		this.use_grouping(grouping);
+		if (!this.use_grouping(grouping)) return Promise.resolve();
 		this.last_args = null;
 		// the throttled refresh can start up to a second later: show it is loading now
 		this.freeze(true);
 		return this.refresh();
 	}
 
-	/** Takes a grouping without refreshing. */
+	/** Takes a grouping without refreshing; false when it is the one the list has. */
 	use_grouping(grouping) {
 		grouping = this.valid_grouping(grouping);
-		if (frappe.utils.deep_equal(grouping, this.grouping)) return;
+		if (frappe.utils.deep_equal(grouping, this.grouping)) return false;
 		const fields = (g) => JSON.stringify(g?.levels.map((level) => level.fieldname));
 		const keep_open =
-			Boolean(grouping && this.grouping) &&
-			fields(grouping) === fields(this.grouping) &&
-			grouping.open === this.grouping.open;
+			Boolean(grouping && this.grouping) && fields(grouping) === fields(this.grouping);
 		const keep_figures = frappe.utils.deep_equal(grouping?.totals, this.grouping?.totals);
 		// reset takes the open groups' rows off the screen
 		if (this.grouped && !grouping) this.data = [];
@@ -3193,11 +3249,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.refresh_id = (this.refresh_id || 0) + 1;
 		this.grouped_rows?.reset({ keep_open, keep_figures });
 		// the groups on screen stay, past the first page too, with no loading rows over them
-		this.page_length = keep_open ? this.start + this.page_length : this.selected_page_count;
-		this.start = 0;
+		this.reset_defaults();
+		if (!keep_open) this.page_length = this.selected_page_count;
 		if (keep_open && this.grouped) this.shown_query = this.get_query_key();
 		this._refresh_header_on_render = true;
 		this.update_group_button();
+		return true;
 	}
 
 	get_result_count() {
@@ -3211,7 +3268,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (!grouping?.levels?.length) return null;
 		const fields = frappe.views.ListView.get_groupable_fields(this.doctype);
 		const allowed = new Set(fields.map((field) => field.fieldname));
-		const levels = Array.isArray(grouping?.levels)
+		const levels = Array.isArray(grouping.levels)
 			? grouping.levels.filter((level) => allowed.has(level?.fieldname))
 			: [];
 		// only the totals the editor offers: Sum or Average of a number field
@@ -3250,7 +3307,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					df.fieldtype === "Link" && df.options === "User"
 						? "user-round"
 						: icons[df.fieldtype],
-				has_options: df.fieldtype !== "Link",
+				has_options: Boolean(ListView.get_option_values(df)),
 				suggested: Boolean(
 					df.in_standard_filter || (df.fieldtype === "Select" && df.in_list_view)
 				),
@@ -3265,6 +3322,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			{ fieldname: "owner", label: label("owner"), icon: "user-round", suggested: true }
 		);
 		return fields;
+	}
+
+	/** The options of a Select field; null for a field with many values or none listed. */
+	static get_option_values(df) {
+		const options =
+			df?.fieldtype === "Select" && (df.options || "").split("\n").filter(Boolean);
+		return options?.length ? options : null;
 	}
 
 	/** Whether the user may see the field's values: its permission level, and not masked. */
@@ -3283,6 +3347,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		this.$group_button = frappe.ui.button({ icon: "list-tree", label: __("Group") });
 		this.$group_button.find(".es-button__label").addClass("truncate max-sm:hidden");
+		this.$group_button.append('<span class="list-group-count hidden"></span>');
 		this.$group_x_button = frappe.ui.button({
 			icon: "x",
 			tooltip: __("Remove grouping"),
@@ -3299,7 +3364,21 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		const popover = new frappe.ui.Popover({
 			trigger: this.$group_button,
-			content: () => this.make_group_editor(),
+			content: () =>
+				this.make_group_editor({
+					// as Filter's: opened mid enter-animation, the list lines up with a panel still scaling in
+					on_ready: (editor) => {
+						if (!popover.is_open) return;
+						let done = false;
+						const open = () => {
+							if (done || !popover.is_open) return;
+							done = true;
+							editor.open_start();
+						};
+						popover.panel.addEventListener("animationend", open, { once: true });
+						setTimeout(open, 200);
+					},
+				}),
 			align: "end",
 			css_class: "group-editor-popover",
 		});
@@ -3316,6 +3395,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (!this.$group_button) return;
 		const label = this.get_grouping_label();
 		this.$group_button.find(".es-button__label").text(label || __("Group"));
+		// a phone hides the label: the level count shows it is grouped
+		const levels = this.grouping?.levels.length || 0;
+		this.$group_button.find(".list-group-count").text(levels).toggleClass("hidden", !levels);
 		this.$group_button.attr("aria-label", label ? __("Grouped by {0}", [label]) : __("Group"));
 		this.$group_button.attr("title", label ? __("Grouped by {0}", [label]) : null);
 		// a phone removes the grouping from the Group sheet: the toolbar has no room for the ×
@@ -3330,7 +3412,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			frappe.meta.get_translated_label(this.doctype, fieldname)
 		);
 		if (labels.length > 2) return __("{0} + {1} more", [labels[0], labels.length - 1]);
-		return labels.join(" › ");
+		if (labels.length === 2) return __("{0} › {1}", labels);
+		return labels[0] || "";
 	}
 
 	async open_group_sheet() {
@@ -3374,11 +3457,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		sheet.open();
 	}
 
-	/**
-	 * A group editor for this list, once its bundle is in. `opts` go to `ListGroupEditor`; by
-	 * default it edits the list's own grouping and applies each change to the list.
-	 */
-	make_group_editor(opts = {}) {
+	/** A panel the group editor fills once its bundle is in; by default each change applies to the list. */
+	make_group_editor({ on_ready, ...opts } = {}) {
 		const $panel = $("<div></div>");
 		frappe.views.ListView.load_grouping().then(() => {
 			// frappe.require resolves on a failed script too
@@ -3386,12 +3466,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			const editor = new frappe.views.ListGroupEditor({
 				doctype: this.doctype,
 				grouping: this.grouping,
-				columns: this.columns.filter((col) => col.type === "Field").map((col) => col.df),
+				columns: this.get_field_columns(),
 				filters: this.get_filters_for_args(),
 				on_change: (grouping) => this.set_grouping(grouping),
 				...opts,
 			});
 			$panel.append(editor.$el);
+			on_ready?.(editor);
 		});
 		return $panel;
 	}

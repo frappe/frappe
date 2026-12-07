@@ -431,9 +431,14 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	load_more() {
-		this.start = this.data.length;
+		this.start = this.get_next_start();
 		this.page_length = this.selected_page_count;
 		this.refresh();
+	}
+
+	/** Where the next page starts; ListView starts after its groups. */
+	get_next_start() {
+		return this.data.length;
 	}
 
 	setup_resize_handler() {

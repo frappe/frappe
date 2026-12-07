@@ -454,9 +454,9 @@ export const ListFilterMenu = {
 			duplicate_from,
 			on_save: () =>
 				this.setup_layout_menu({ refetch: true }).then(() => {
-					// an edit to the layout on screen shows right away
+					// a layout restored on load was applied again by setup_layout_menu
 					const active = this.get_active_layout();
-					if (layout && active?.name === layout.name)
+					if (layout && this._user_selected_layout && active?.name === layout.name)
 						return this.apply_saved_layout(active);
 				}),
 		});

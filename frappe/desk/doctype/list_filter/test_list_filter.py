@@ -213,6 +213,7 @@ class TestListFilter(UnitTestCase):
 		self.assertIsNone(updated["sort_order"])
 
 	def test_sanitize_grouping_drops_invalid_levels_and_totals(self):
+		frappe.set_user(self._ensure_desk_user(LIST_FILTER_OWNER))
 		doc = self._create_filter()
 		grouping = {
 			"levels": [
@@ -230,7 +231,6 @@ class TestListFilter(UnitTestCase):
 			json.loads(updated["grouping"]),
 			{
 				"levels": [{"fieldname": "status", "order": "count-desc"}],
-				"open": "first",
 				"totals": {},
 				"show_empty": 0,
 				"hide_grouped_columns": 0,
@@ -240,6 +240,16 @@ class TestListFilter(UnitTestCase):
 		grouping["levels"] = 5
 		updated = update_list_filter(doc.name, grouping=json.dumps(grouping))
 		self.assertIsNone(updated["grouping"])
+
+		grouping["levels"] = [{"fieldname": "_assign", "order": "unknown"}, {"fieldname": "owner"}]
+		updated = update_list_filter(doc.name, grouping=json.dumps(grouping))
+		self.assertEqual(
+			json.loads(updated["grouping"])["levels"],
+			[{"fieldname": "_assign", "order": "value-asc"}, {"fieldname": "owner", "order": "value-asc"}],
+		)
+
+		with self.assertRaises(frappe.ValidationError):
+			update_list_filter(doc.name, grouping="{not json")
 
 	def test_ui_test_filter_helpers(self):
 		from frappe.tests.ui_test_helpers import (

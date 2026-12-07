@@ -4,13 +4,15 @@ export function get_currency_field(doctype, df) {
 	return own ? df.options : null;
 }
 
-/**
- * An amount in each document's own currency adds up its company-currency field of the same label,
- * when that field is in one currency for every row: the list shows one company, or all companies share one.
- */
+/** A label without a currency note at its end: "Net Total (Company Currency)" gives "Net Total". */
+export function strip_currency(label) {
+	return (label || "").replace(/\s*\([^)]*currency[^)]*\)\s*$/i, "");
+}
+
+/** The company-currency field with `df`'s label, when it is in one currency for every row; else `df`. */
 export function get_total_field(doctype, df, filters = []) {
 	if (!get_currency_field(doctype, df)) return df;
-	const label = (f) => (f.label || "").replace(/\s*\([^)]*currency[^)]*\)\s*$/i, "");
+	const label = (f) => strip_currency(f.label);
 	const twin = frappe
 		.get_meta(doctype)
 		.fields.find(
@@ -25,13 +27,10 @@ export function get_total_field(doctype, df, filters = []) {
 	return one_currency ? twin : df;
 }
 
-/** The column whose total groups rank by: the first one in one currency, since rupees and dollars don't compare. */
+/** The column groups rank by: the first with a total, or none when it is in many currencies (rupees and dollars don't compare). */
 export function get_ranked_field(doctype, dfs, totals, filters = []) {
-	return dfs.find(
-		(df) =>
-			totals[df.fieldname] &&
-			!get_currency_field(doctype, get_total_field(doctype, df, filters))
-	);
+	const df = dfs.find((df) => totals[df.fieldname]);
+	if (df && !get_currency_field(doctype, get_total_field(doctype, df, filters))) return df;
 }
 
 /** For options like "Company:company:default_currency": the list's one company, else the user's default. */

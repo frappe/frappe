@@ -82,6 +82,11 @@ export const ListFilterAPI = {
 		}
 	},
 
+	/** A layout's grouping as saved: "" when it doesn't group, which also clears it on an update. */
+	grouping_json(grouping) {
+		return grouping ? JSON.stringify(grouping) : "";
+	},
+
 	/** Standard layouts ship with an app, so their names are translated; users' own are shown as written. */
 	get_layout_label(layout) {
 		return layout.is_standard ? __(layout.filter_name) : layout.filter_name;
@@ -124,7 +129,7 @@ export const ListFilterAPI = {
 				sort_field,
 				sort_order,
 				route_signature: route_signature || "",
-				grouping: grouping ? JSON.stringify(grouping) : "",
+				grouping: this.grouping_json(grouping),
 			})
 			.then((doc) => {
 				this.filters = [...(this.filters || []), this.normalize_layout(doc)];
@@ -157,7 +162,7 @@ export const ListFilterAPI = {
 			sort_field,
 			sort_order,
 			route_signature: route_signature || "",
-			grouping: grouping ? JSON.stringify(grouping) : "",
+			grouping: this.grouping_json(grouping),
 		};
 		if (this.can_add_global && is_global !== undefined) {
 			args.for_user = is_global ? "" : frappe.session.user;
