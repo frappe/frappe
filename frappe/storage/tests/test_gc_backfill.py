@@ -5,7 +5,9 @@ import io
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -13,14 +15,16 @@ from pypika.queries import Table
 
 import frappe
 import frappe.storage
+from frappe.database import get_db
 from frappe.database.sqlite.query_parameters import convert_frappe_query_parameters
-from frappe.query_builder.utils import get_query_builder, prepare_query
+from frappe.query_builder.utils import db_type_is, get_query_builder, prepare_query
 from frappe.storage import backfill, gc
 from frappe.storage.blob import other_site_key_criterion, put_blob
 from frappe.storage.gc import collect_garbage
 from frappe.storage.memory_driver import fake
 from frappe.storage.tests import storage_v2, unique_bytes
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import run_only_if
 from frappe.utils import add_to_date, cint, get_files_path, now_datetime
 
 
@@ -385,6 +389,29 @@ class TestCollectGarbage(IntegrationTestCase):
 	def test_failing_upload_sweep_is_logged_and_counts_zero(self):
 		with patch.object(gc, "expire_stale_upload_sessions", side_effect=Exception("disk gone")):
 			self.assertEqual(gc.expire_upload_sessions(frappe.logger("storage")), 0)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_orphan_recheck_takes_the_sqlite_writer_lock(self):
+		directory = self.enterContext(TemporaryDirectory())
+		path = Path(directory) / "blobs.db"
+		with (
+			closing(sqlite3.connect(frappe.db.get_db_path())) as source,
+			closing(sqlite3.connect(path)) as copy,
+		):
+			source.backup(copy)
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		with patch.object(db, "get_db_path", return_value=path):
+			db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(path, timeout=0)
+		self.addCleanup(other.close)
+
+		with patch.object(frappe.local, "db", db):
+			self.assertIsNone(gc.is_still_orphan(frappe.generate_hash(length=20), gc_cutoff()))
+
+		with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+			other.execute("BEGIN IMMEDIATE")
 
 	def test_delete_blob_rechecks_and_reads_the_row_under_its_lock(self):
 		logger = frappe.logger("storage")

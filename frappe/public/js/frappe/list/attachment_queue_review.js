@@ -114,10 +114,7 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 				danger: true,
 				confirm: __("Remove this file from review?"),
 				action: async (row, refresh) => {
-					await frappe.xcall("frappe.client.delete", {
-						doctype: QUEUE_DOCTYPE,
-						name: row.name,
-					});
+					await frappe.db.delete_doc(QUEUE_DOCTYPE, row.name);
 					if (selected?.name === row.name) {
 						selected = null;
 						dialog.disable_primary_action();

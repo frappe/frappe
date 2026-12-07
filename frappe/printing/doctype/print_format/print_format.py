@@ -11,7 +11,6 @@ from frappe.custom.doctype.property_setter.property_setter import delete_propert
 from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
 from frappe.utils.jinja import validate_template
-from frappe.utils.print_format_generator import download_pdf, get_html
 
 #: The fields the builder may hold in `draft_data`. Everything the builder can edit
 #: belongs here — a field left out stays live, so a margin would apply instantly
@@ -132,9 +131,13 @@ class PrintFormat(Document):
 		self.published_by = self.modified_by
 
 	def get_html(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import get_html
+
 		return get_html(self.doc_type, docname, self.name, letterhead)
 
 	def download_pdf(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import download_pdf
+
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
@@ -336,19 +339,9 @@ class PrintFormat(Document):
 
 	def clear_default_print_format_if_disabled(self):
 		"""If this format is disabled while set as its DocType's default, unset it as default."""
-		if not (self.disabled and self.doc_type):
+		if not (self.disabled and self.doc_type and self.clear_default_print_format()):
 			return
 
-		meta = frappe.get_meta(self.doc_type)
-		if meta.default_print_format != self.name:
-			return
-
-		if meta.custom:
-			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
-		else:
-			delete_property_setter(self.doc_type, "default_print_format")
-
-		frappe.clear_cache(doctype=self.doc_type)
 		frappe.msgprint(
 			_(
 				"{0} was the default print format for {1}. Since it is now disabled, it has been removed as the default."
@@ -356,6 +349,19 @@ class PrintFormat(Document):
 			indicator="orange",
 			alert=True,
 		)
+
+	def clear_default_print_format(self) -> bool:
+		meta = frappe.get_meta(self.doc_type)
+		if meta.default_print_format != self.name:
+			return False
+
+		if meta.custom:
+			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
+		else:
+			delete_property_setter(self.doc_type, "default_print_format")
+
+		frappe.clear_cache(doctype=self.doc_type)
+		return True
 
 	def after_rename(self, old: str, new: str, *args, **kwargs):
 		if self.doc_type:
@@ -384,6 +390,8 @@ class PrintFormat(Document):
 	def on_trash(self):
 		if self.doc_type:
 			frappe.clear_cache(doctype=self.doc_type)
+			if frappe.db.exists("DocType", self.doc_type):
+				self.clear_default_print_format()
 
 
 def _iter_conditions(layout):

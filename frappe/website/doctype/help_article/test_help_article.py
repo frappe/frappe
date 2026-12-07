@@ -37,6 +37,15 @@ class TestHelpArticle(IntegrationTestCase):
 		self.assertEqual(self.help_article.helpful, 1)
 		self.assertEqual(self.help_article.not_helpful, 1)
 
+	def test_author_defaults_to_full_name(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		self.assertEqual(
+			frappe.new_doc("Help Article").author,
+			frappe.db.get_value("User", "test@example.com", "full_name"),
+		)
+
 	def test_category_disable(self):
 		self.help_article.load_from_db()
 		self.help_article.published = 1

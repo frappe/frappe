@@ -25,24 +25,8 @@
  * same thing. */
 
 /* ---- display ---- */
-.flex {
-	display: flex;
-}
-
-.inline-flex {
-	display: inline-flex;
-}
-
 .grid {
 	display: grid;
-}
-
-.block {
-	display: block;
-}
-
-.hidden {
-	display: none;
 }
 
 /* ---- grid ---- */
@@ -72,34 +56,15 @@
 	flex-direction: column;
 }
 
-/* Note: old CSS (Bootstrap and common/flex.scss) also defines these two
-   names, with the same effect — so nothing changes visually today. These
-   are here so markup keeps working after the old files are deleted. */
 .flex-wrap {
-	flex-wrap: wrap;
+	flex-wrap: wrap !important;
 }
 
 .flex-nowrap {
-	flex-wrap: nowrap;
+	flex-wrap: nowrap !important;
 }
 
 /* ---- alignment ---- */
-.items-start {
-	align-items: flex-start;
-}
-
-.items-center {
-	align-items: center;
-}
-
-.items-end {
-	align-items: flex-end;
-}
-
-.items-baseline {
-	align-items: baseline;
-}
-
 .items-stretch {
 	align-items: stretch;
 }
@@ -112,29 +77,9 @@
 	align-self: flex-end;
 }
 
-.justify-start {
-	justify-content: flex-start;
-}
-
-.justify-center {
-	justify-content: center;
-}
-
-.justify-between {
-	justify-content: space-between;
-}
-
-.justify-end {
-	justify-content: flex-end;
-}
-
 /* ---- flex sizing ---- */
 .flex-1 {
 	flex: 1 1 0%;
-}
-
-.grow {
-	flex-grow: 1;
 }
 
 .shrink-0 {
@@ -174,16 +119,14 @@ $spacing-steps: (
 	}
 }
 
-/* p/m utilities coexist with Bootstrap's identically-named ones. For steps
-   Bootstrap defines (whole numbers), its !important physical declarations
-   still win in devtools — harmless, because the $spacers remap in
-   desk/variables.scss made the values identical. The fractional steps (0.5,
-   1.5, 2.5) exist only here. When Bootstrap's utilities are dropped, these
-   take over with no markup change. Logical properties (padding-inline/-block)
-   on purpose: same result today, RTL-safe forever. */
+/* The whole steps of p, px, py, pt, pb, m, mx, my, mt and mb are !important:
+   desk and website markup was written for Bootstrap's !important classes of
+   the same names and relies on them winning over component rules. */
+$important-steps: ("0", "1", "2", "3", "4", "5", "6", "8");
+
 @each $name, $n in $spacing-steps {
 	.p-#{$name} {
-		padding: spacing-step($n);
+		padding: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.ps-#{$name} {
@@ -195,25 +138,25 @@ $spacing-steps: (
 	}
 
 	.py-#{$name} {
-		padding-block: spacing-step($n);
+		padding-block: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.px-#{$name} {
-		padding-inline: spacing-step($n);
+		padding-inline: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.pt-#{$name} {
-		padding-top: spacing-step($n);
+		padding-top: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.pb-#{$name} {
-		padding-bottom: spacing-step($n);
+		padding-bottom: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 }
 
 @each $name, $n in $spacing-steps {
 	.m-#{$name} {
-		margin: spacing-step($n);
+		margin: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.ms-#{$name} {
@@ -225,19 +168,19 @@ $spacing-steps: (
 	}
 
 	.my-#{$name} {
-		margin-block: spacing-step($n);
+		margin-block: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mx-#{$name} {
-		margin-inline: spacing-step($n);
+		margin-inline: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mt-#{$name} {
-		margin-top: spacing-step($n);
+		margin-top: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mb-#{$name} {
-		margin-bottom: spacing-step($n);
+		margin-bottom: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 }
 
@@ -251,14 +194,10 @@ $spacing-steps: (
 }
 
 .mt-auto {
-	margin-top: auto;
+	margin-top: auto !important;
 }
 
 /* ---- sizing / overflow ---- */
-.w-full {
-	width: 100%;
-}
-
 .w-0 {
 	width: 0;
 }
@@ -327,18 +266,12 @@ $min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 	max-height: spacing-step(80);
 }
 
-.truncate {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .overflow-hidden {
-	overflow: hidden;
+	overflow: hidden !important;
 }
 
 .overflow-auto {
-	overflow: auto;
+	overflow: auto !important;
 }
 
 .overflow-x-auto {
@@ -347,10 +280,6 @@ $min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 
 .overflow-y-auto {
 	overflow-y: auto;
-}
-
-.whitespace-nowrap {
-	white-space: nowrap;
 }
 
 .whitespace-pre-wrap {
@@ -380,16 +309,16 @@ $min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 }
 
 .invisible {
-	visibility: hidden;
+	visibility: hidden !important;
 }
 
 /* ---- text ---- */
 .text-center {
-	text-align: center;
+	text-align: center !important;
 }
 
 .align-top {
-	vertical-align: top;
+	vertical-align: top !important;
 }
 
 /* ---- borders (1px, outline-gray-2 by default; add a border-outline-*
@@ -475,7 +404,7 @@ $color-families: (
 }
 
 .bg-transparent {
-	background-color: transparent;
+	background-color: transparent !important;
 }
 
 @for $i from 1 through 3 {
@@ -496,11 +425,11 @@ $color-families: (
 
 /* ---- shadows (from the espresso elevation tokens) ---- */
 .shadow-sm {
-	box-shadow: var(--elevation-sm);
+	box-shadow: var(--elevation-sm) !important;
 }
 
 .shadow {
-	box-shadow: var(--elevation-base);
+	box-shadow: var(--elevation-base) !important;
 }
 
 .shadow-md {
@@ -508,7 +437,7 @@ $color-families: (
 }
 
 .shadow-lg {
-	box-shadow: var(--elevation-lg);
+	box-shadow: var(--elevation-lg) !important;
 }
 
 .shadow-xl {
@@ -516,7 +445,7 @@ $color-families: (
 }
 
 .shadow-none {
-	box-shadow: none;
+	box-shadow: none !important;
 }
 
 /* ---- focus rings ----
@@ -538,16 +467,12 @@ $focus-colors: "default", "red", "green", "amber", "blue", "violet";
 }
 
 /* ---- rounded corners (from the espresso radius tokens) ---- */
-.rounded-none {
-	border-radius: var(--radius-none);
-}
-
 .rounded-sm {
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-sm) !important;
 }
 
 .rounded {
-	border-radius: var(--radius);
+	border-radius: var(--radius) !important;
 }
 
 .rounded-md {
@@ -555,7 +480,7 @@ $focus-colors: "default", "red", "green", "amber", "blue", "violet";
 }
 
 .rounded-lg {
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-lg) !important;
 }
 
 .rounded-xl {
@@ -636,3 +561,5 @@ $radius-sizes: (
 		display: none;
 	}
 }
+
+@import "shared_utilities";

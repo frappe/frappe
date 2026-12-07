@@ -17,6 +17,7 @@ from frappe.permissions import (
 	add_permission,
 	get_all_perms,
 	get_linked_doctypes,
+	is_sync_tombstone,
 	reset_perms,
 	setup_custom_perms,
 	update_permission_property,
@@ -226,7 +227,8 @@ def get_standard_permissions(doctype: str):
 	else:
 		# also used to setup permissions via patch
 		path = get_file_path(meta.module, "DocType", doctype)
-		return read_doc_from_file(path).get("permissions")
+		permissions = read_doc_from_file(path).get("permissions", [])
+		return [permission for permission in permissions if not is_sync_tombstone(permission)]
 
 
 @frappe.whitelist()

@@ -192,6 +192,23 @@ class TestStudioApp(FrappeTestCase):
 			self.assertEqual(app.get_boot(), {})
 		log_error.assert_called_once_with(title=f"studio_app_boot failed for {app.name}")
 
+	def test_a_template_extends_the_app_page(self):
+		context = get_renderer_context(make_studio_app(app_title="Listed App", app_name="listed-app"))
+		for parent in ("app_renderer.html", "studio_renderer.html"):
+			with self.subTest(parent=parent):
+				html = frappe.render_template(
+					f'{{% extends "templates/generators/{parent}" %}}'
+					"{% block title %}Acme{% endblock %}"
+					'{% block head %}<meta name="description" content="A partner">{% endblock %}'
+					"{% block app %}<h1>Acme</h1>{% endblock %}",
+					context,
+				)
+				self.assertIn("<title>Acme</title>", html)
+				head = html.split("</head>")[0]
+				self.assertIn('<meta name="description" content="A partner">', head)
+				self.assertIn('<div id="app" class="h-full"><h1>Acme</h1></div>', html)
+				self.assertIn('window.app_name = "listed-app"', html)
+
 	def test_serves_only_apps_with_published_pages(self):
 		served_app = make_studio_app(app_title="Served App", app_name="served-app")
 		make_studio_page(served_app.name, published=1, allow_guest=1)

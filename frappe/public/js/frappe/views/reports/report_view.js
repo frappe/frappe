@@ -204,8 +204,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
 		const row_key = this.get_row_key();
 		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 
@@ -1400,9 +1399,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						content: status[0],
 						editable: false,
 					};
-				} else {
-					// no status values found
-					this.remove_column_from_datatable(col);
 				}
 			} else if (col.field in d) {
 				let rendered_value = d[col.field];

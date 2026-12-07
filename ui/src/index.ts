@@ -9,14 +9,23 @@ export type {
   FieldComponentEmits,
 } from "./components/FormLayout";
 export * from "./components/Composer";
+export type { FieldAction, FieldActions, FieldRecord } from "./components/Fields";
+export {
+	FieldActionButtons,
+	FieldActionsKey,
+	isEmailField,
+	isPhoneField,
+} from "./components/Fields";
 export { useDoctypeMeta } from "./composables/useDoctypeMeta";
 export type { UseDoctypeMeta, DoctypeMeta } from "./composables/useDoctypeMeta";
 export * from "./utils";
 export * from "./components/Grid";
 export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
+export * from "./components/Tag";
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
+export * from "./components/SidePanel";
 export * from "./components/InviteUser";
 export * from "./components/EmailAccounts";
 // Moved out of `frappe-ui/frappe` (frappe/frappe-ui#923). They all know about

@@ -141,7 +141,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 	# on_change doesn't fire on insert; and each webhook's condition is evaluated per-document.
 	try:
 		from frappe.integrations.doctype.webhook import get_all_webhooks, supported_events
-		from frappe.integrations.doctype.webhook.webhook import get_context
+		from frappe.integrations.doctype.webhook.webhook import get_condition_context
 
 		if method in supported_events and not (
 			flags.in_import or flags.in_patch or flags.in_install or flags.in_migrate
@@ -155,7 +155,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 					continue
 				condition = webhook.get("condition")
 				if condition and doc is not None:
-					if not frappe.safe_eval(condition, eval_locals=get_context(doc)):
+					if not frappe.safe_eval(condition, eval_locals=get_condition_context(doc)):
 						continue
 				handlers.append(f"Webhook: {webhook.get('name')}")
 				apps.add("webhook")
@@ -343,16 +343,17 @@ def post_process():
 
 	for request in result:
 		for call in request["calls"]:
-			formatted_query = sqlparse.format(
-				call["query"].strip(), keyword_case="upper", reindent=True, strip_comments=True
+			executed_query = call["query"].strip()
+			call["query"] = sqlparse.format(
+				executed_query, keyword_case="upper", reindent=True, strip_comments=True
 			)
-			call["query"] = formatted_query
 
 			# Collect EXPLAIN for executed query
-			if config.explain and is_query_type(formatted_query, ("select", "update", "delete")):
+			if config.explain and is_query_type(executed_query, ("select", "update", "delete")):
 				# Only SELECT/UPDATE/DELETE queries can be "EXPLAIN"ed
 				try:
-					call["explain_result"] = frappe.db.sql(f"EXPLAIN {formatted_query}", as_dict=True)
+					# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
+					call["explain_result"] = frappe.db.sql(f"EXPLAIN {executed_query}", as_dict=True)
 				except Exception:
 					pass
 		mark_duplicates(request)

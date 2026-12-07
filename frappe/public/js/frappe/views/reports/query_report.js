@@ -1096,7 +1096,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				{
 					filters: this.get_filter_values(),
 					report_name: this.report_name,
-				}
+				},
+				"QUERY"
 			)
 			.then((reports) => {
 				this.queued_prepared_reports = reports;
@@ -2533,7 +2534,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const execution_time_msg = __("Execution Time: {0} sec", [this.execution_time || 0.1]);
 
 		this.$report_footer.append(`<div class="col-md-12">
-			<span">${message}</span><span class="pull-right">${execution_time_msg}</span>
+			<span">${message}</span><span class="float-right">${execution_time_msg}</span>
 		</div>`);
 	}
 

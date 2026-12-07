@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-const { update_assets_json } = createRequire(import.meta.url)(
-  "./assets_json.js"
-);
+const { update_assets_json, merge_island_assets } = createRequire(
+  import.meta.url
+)("./assets_json.js");
 
 function assets_json(contents) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "assets-json-"));
@@ -70,4 +70,37 @@ test("a missing file starts empty, and an unreadable one is left as it is", asyn
   );
   assert.equal(fs.readFileSync(file, "utf-8"), "{");
   assert.equal(fs.existsSync(file + ".lock"), false);
+});
+
+test("an island build replaces its own keys and keeps the rest", () => {
+  const existing = {
+    "desk.bundle.js": "/assets/frappe/dist/js/desk.bundle.A.js",
+    "beta.chart.island.js": "/assets/beta/dist/island/beta.chart.island.B.js",
+    "alpha.old.island.js": "/assets/alpha/dist/island/alpha.old.island.C.js",
+  };
+
+  assert.deepEqual(
+    merge_island_assets(existing, "/assets/alpha/dist/island/", {
+      "alpha.new.island.js": "/assets/alpha/dist/island/alpha.new.island.D.js",
+    }),
+    {
+      "desk.bundle.js": "/assets/frappe/dist/js/desk.bundle.A.js",
+      "beta.chart.island.js": "/assets/beta/dist/island/beta.chart.island.B.js",
+      "alpha.new.island.js": "/assets/alpha/dist/island/alpha.new.island.D.js",
+    }
+  );
+});
+
+test("an island key another build registers is an error", () => {
+  const existing = {
+    "shared.island.js": "/assets/beta/dist/island/shared.island.B.js",
+  };
+
+  assert.throws(
+    () =>
+      merge_island_assets(existing, "/assets/alpha/dist/island/", {
+        "shared.island.js": "/assets/alpha/dist/island/shared.island.A.js",
+      }),
+    /already registers "shared.island.js"/
+  );
 });

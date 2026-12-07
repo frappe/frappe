@@ -16,7 +16,7 @@ from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, now_datetime
 from frappe.utils.background_jobs import get_queues_timeout, is_job_enqueued
 from frappe.utils.jinja import validate_template
-from frappe.utils.safe_exec import get_safe_globals
+from frappe.utils.safe_exec import expression_safe_globals, get_safe_globals
 
 WEBHOOK_SECRET_HEADER = "X-Frappe-Webhook-Signature"
 
@@ -57,6 +57,7 @@ class Webhook(Document):
 			"on_trash",
 			"on_update_after_submit",
 			"on_change",
+			"after_rename",
 			"workflow_transition",
 		]
 		webhook_doctype: DF.Link
@@ -98,7 +99,7 @@ class Webhook(Document):
 		temp_doc = frappe.new_doc(self.webhook_doctype)
 		if self.condition:
 			try:
-				frappe.safe_eval(self.condition, eval_locals=get_context(temp_doc))
+				frappe.safe_eval(self.condition, eval_locals=get_condition_context(temp_doc))
 			except Exception as e:
 				frappe.throw(_("Invalid Condition: {}").format(str(e)))
 
@@ -148,7 +149,7 @@ class Webhook(Document):
 			return _("Yes")
 		try:
 			doc = frappe.get_cached_doc(self.webhook_doctype, preview_document)
-			met_condition = frappe.safe_eval(self.condition, eval_locals=get_context(doc))
+			met_condition = frappe.safe_eval(self.condition, eval_locals=get_condition_context(doc))
 		except Exception as e:
 			frappe.local.message_log = []
 			return _("Failed to evaluate conditions: {}").format(str(e))
@@ -162,6 +163,10 @@ class Webhook(Document):
 		except Exception as e:
 			frappe.local.message_log = []
 			return _("Failed to compute request body: {}").format(str(e))
+
+
+def get_condition_context(doc):
+	return {"doc": doc, "utils": expression_safe_globals().frappe.utils}
 
 
 def get_context(doc):

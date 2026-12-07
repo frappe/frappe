@@ -328,6 +328,7 @@ def get_routes_to_index():
 def add_route_to_global_search(route):
 	from bs4 import BeautifulSoup
 
+	from frappe.auth import CookieManager
 	from frappe.utils import set_request
 	from frappe.website.serve import get_response_content
 
@@ -336,6 +337,8 @@ def add_route_to_global_search(route):
 
 	try:
 		set_request(method="GET", path=route)
+		# a page may set a cookie, as the login page does when a social login is enabled
+		frappe.local.cookie_manager = CookieManager()
 		content = get_response_content(route)
 		soup = BeautifulSoup(content, "html.parser")
 		page_content = soup.find(class_="page_content")
@@ -600,7 +603,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 	:return: Array of result objects
 	"""
 
-	from frappe.query_builder.custom import build_fts5_prefix_query
+	from frappe.query_builder.custom import build_fts5_prefix_query, prefix_tsquery_sql
 
 	limit = max(0, min(cint(limit), WEB_SEARCH_MAX_LIMIT))
 	start = max(0, cint(start))
@@ -623,7 +626,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 		mariadb_conditions += "MATCH(`content`) AGAINST ({} IN BOOLEAN MODE)".format(
 			frappe.db.escape("+" + search_text + "*")
 		)
-		postgres_conditions += f"to_tsvector('english', \"content\") @@ plainto_tsquery('english', {frappe.db.escape(search_text)})"
+		postgres_conditions += f"to_tsvector('english', \"content\") @@ {prefix_tsquery_sql(search_text)}"
 		sqlite_conditions += "`content` MATCH %(sqlite_search_query)s"
 
 		values = {

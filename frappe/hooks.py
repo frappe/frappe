@@ -185,8 +185,6 @@ permission_query_conditions = {
 	"Client Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Server Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Desktop Icon": "frappe.app_state.get_app_permission_query_conditions",
-	"Studio AI Session": "frappe.studio.permissions.session_query_conditions",
-	"Studio AI Message": "frappe.studio.permissions.message_query_conditions",
 	"Flow Session": "frappe.flow.permissions.session_query_conditions",
 	"Flow Run": "frappe.flow.permissions.session_query_conditions",
 	"Flow Agent Memory": "frappe.flow.permissions.memory_query_conditions",
@@ -221,8 +219,6 @@ has_permission = {
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.has_permission",
 	"Dock": "frappe.desk.doctype.dock.dock.has_permission",
 	"Workspace": "frappe.desk.doctype.workspace.workspace.has_permission",
-	"Studio AI Session": "frappe.studio.permissions.has_session_permission",
-	"Studio AI Message": "frappe.studio.permissions.has_message_permission",
 	"Flow Session": "frappe.flow.permissions.has_session_permission",
 	"Flow Run": "frappe.flow.permissions.has_session_permission",
 	"Flow Agent Memory": "frappe.flow.permissions.has_memory_permission",
@@ -423,8 +419,6 @@ after_migrate = [
 	"frappe.flow.lib.trigger.sync_triggers",
 	"frappe.flow.daemon.lifecycle.after_migrate",
 ]
-
-otp_methods = ["OTP App", "Email", "SMS"]
 
 user_data_fields = [
 	{"doctype": "Access Log", "strict": True},

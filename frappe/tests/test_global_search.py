@@ -79,6 +79,31 @@ class TestGlobalSearch(IntegrationTestCase):
 			in results[0].content
 		)
 
+	def test_search_matches_word_prefixes(self):
+		self.insert_test_events()
+		results = global_search.search("extraterres")
+		self.assertIn("extraterrestrial", results[0].content)
+
+		results = global_search.search("Mulder awak")
+		self.assertIn("Mulder awakens", results[0].content)
+
+	@unittest.skipIf(frappe.conf.db_type != "postgres", "tsquery syntax is Postgres only")
+	def test_search_handles_tsquery_syntax(self):
+		frappe.db.delete("Event")
+		frappe.get_doc(
+			doctype="Event",
+			subject="Mail mulder@example.com the overdue report.csv",
+			starts_on=now_datetime(),
+		).insert()
+		global_search.sync_global_search()
+
+		for text in ("mulder@example.com", "report.csv", "over"):
+			self.assertIn(text, global_search.search(text)[0].content)
+
+		for text in ("!!!", "it's", "back\\slash", "(x:*"):
+			self.assertEqual(global_search.search(text), [])
+			self.assertEqual(global_search.web_search(text), [])
+
 	def test_search_drops_unreadable_hit_without_message(self):
 		frappe.get_doc(
 			doctype="Event", subject="Board meeting agenda", event_type="Private", starts_on=now_datetime()
@@ -301,6 +326,19 @@ class TestGlobalSearch(IntegrationTestCase):
 					field_as_text = global_search.get_formatted_value(doc.description, field)
 
 			self.assertEqual(case["result"], field_as_text)
+
+	def test_login_page_is_indexed_when_a_social_login_is_enabled(self):
+		from frappe.integrations.doctype.social_login_key.test_social_login_key import (
+			create_github_social_login_key,
+		)
+
+		create_github_social_login_key().db_set("enable_social_login", 1)
+		global_search.add_route_to_global_search("login")
+		global_search.sync_global_search()
+		indexed = frappe.db.sql(
+			"select title from __global_search where doctype = 'Static Web Page' and name = 'login'"
+		)
+		self.assertEqual(indexed[0][0], "Login")
 
 	def test_web_page_index(self):
 		global_search.update_global_search_for_all_web_pages()

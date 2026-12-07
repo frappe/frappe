@@ -386,6 +386,7 @@ def create_json_gz_file(data, dt, dn, report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 
@@ -476,7 +477,7 @@ def convert_json_to_csv(prepared_report_name):
 
 	output = StringIO()
 	writer = csv.DictWriter(output, fieldnames=fieldnames)
-	writer.writeheader()
+	writer.writerow({field: escape_formula_injection(field) for field in fieldnames})
 	for row in result:
 		if isinstance(row, dict):
 			writer.writerow({key: escape_formula_injection(row.get(key, "")) for key in fieldnames})
@@ -497,6 +498,7 @@ def convert_json_to_csv(prepared_report_name):
 			"is_private": 1,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	frappe.get_doc(

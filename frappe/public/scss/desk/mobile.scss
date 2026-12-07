@@ -219,7 +219,7 @@ body {
 				.indicator::after {
 					height: 12px;
 					width: 12px;
-					border-radius: 12px;
+					border-radius: var(--radius-full);
 				}
 			}
 		}
@@ -279,9 +279,6 @@ body {
 				}
 				.reply {
 					padding: 10px;
-				}
-				.commented-on-small {
-					display: inline-block;
 				}
 				.commented-on-small {
 					display: inline-block;

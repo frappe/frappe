@@ -34,6 +34,7 @@ import frappe.commands.utils
 import frappe.recorder
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.installer import add_to_installed_apps, remove_app
+from frappe.modules.import_file import import_doc
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase, timeout
 from frappe.tests.test_query_builder import run_only_if
@@ -1057,13 +1058,17 @@ class TestBackups(BaseTestCommands):
 @contextmanager
 def fake_app_without_hooks(app):
 	real_get_hooks = frappe.get_hooks
+	real_get_all_apps = frappe.get_all_apps
 
 	def get_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
 		if app_name == app:
 			return [] if hook else frappe._dict()
 		return real_get_hooks(hook, default, app_name)
 
-	with patch.object(frappe, "get_hooks", get_hooks):
+	def get_all_apps(*args, **kwargs):
+		return [*real_get_all_apps(*args, **kwargs), app]
+
+	with patch.object(frappe, "get_hooks", get_hooks), patch.object(frappe, "get_all_apps", get_all_apps):
 		yield
 
 
@@ -1095,6 +1100,12 @@ def deleting_doctype_times_out(doctype):
 
 	with patch.object(frappe, "delete_doc", delete_doc):
 		yield
+
+
+APP_SIDEBAR = "Abc Test Uninstall Sidebar"
+SITE_SIDEBAR = "Abc Test Uninstall Site Sidebar"
+FRAPPE_SIDEBAR = "Abc Test Frappe Sidebar"
+APP_TYPE = "Abc Test Uninstall Type"
 
 
 class TestRemoveApp(IntegrationTestCase):
@@ -1131,6 +1142,76 @@ class TestRemoveApp(IntegrationTestCase):
 			self.assertFalse(frappe.db.exists("DocType", doctype))
 			self.assertFalse(frappe.db.table_exists(doctype, cached=False))
 		self.assertFalse(frappe.db.exists("Module Def", module))
+
+	def test_uninstall_removes_the_apps_sidebars_types_and_layers(self):
+		"""A sidebar the app ships with no module names the app only in `app`, so the module sweep
+		alone left it and its layers behind. A site's own sidebar naming the app stays, released, and
+		another app's sidebar stays as it was."""
+		from frappe.desk.doctype.sidebar_item_type.sidebar_item_type import get_item_types
+		from frappe.installer import remove_from_installed_apps
+
+		app = "abc_test_uninstall_app"
+		module = "Abc Test Uninstall Module"
+		self.addCleanup(self.delete_uninstall_leftovers, module, [])
+		self.addCleanup(self.delete_sidebars, [APP_SIDEBAR, SITE_SIDEBAR, FRAPPE_SIDEBAR])
+		self.addCleanup(frappe.delete_doc, "Sidebar Item Type", APP_TYPE, force=True, ignore_missing=True)
+		self.addCleanup(remove_from_installed_apps, app)
+		self.make_app_module(app, module, [])
+		add_to_installed_apps(app)
+
+		import_doc(
+			{
+				"doctype": "Sidebar Item Type",
+				"name": APP_TYPE,
+				"type_name": APP_TYPE,
+				"module": module,
+				"permission_rule": "Always Visible",
+				"addable": 1,
+			}
+		)
+		app_layers = self.make_sidebar(APP_SIDEBAR, app, APP_TYPE)
+		site_layers = self.make_sidebar(SITE_SIDEBAR, app, "DocType", standard=0)
+		frappe_layers = self.make_sidebar(FRAPPE_SIDEBAR, "frappe", "DocType")
+
+		with fake_app_without_hooks(app):
+			remove_app(app, yes=True, no_backup=True)
+
+		self.assertFalse(frappe.db.exists("Sidebar", APP_SIDEBAR))
+		self.assertFalse(frappe.db.exists("Sidebar Item Type", APP_TYPE))
+		self.assertNotIn(APP_TYPE, get_item_types())
+		for layer in app_layers:
+			self.assertFalse(frappe.db.exists("Custom Sidebar", layer))
+
+		self.assertEqual(frappe.db.get_value("Sidebar", SITE_SIDEBAR, "app"), None)
+		self.assertEqual(frappe.db.get_value("Sidebar", FRAPPE_SIDEBAR, "app"), "frappe")
+		for layer in site_layers + frappe_layers:
+			self.assertTrue(frappe.db.exists("Custom Sidebar", layer))
+
+	def make_sidebar(self, title, app, item_type, standard=1):
+		"""Import a module-less sidebar naming `app`, with a site layer and a user layer on it."""
+		import_doc(
+			{
+				"doctype": "Sidebar",
+				"name": title,
+				"title": title,
+				"app": app,
+				"standard": standard,
+				"items": [{"item_type": item_type, "link_doctype": "DocType", "link_to": "ToDo"}],
+			}
+		)
+		return [
+			frappe.get_doc({"doctype": "Custom Sidebar", "sidebar": title, "user": user})
+			.insert(ignore_permissions=True)
+			.name
+			for user in ("", "test@example.com")
+		]
+
+	def delete_sidebars(self, titles):
+		for title in titles:
+			for layer in frappe.get_all("Custom Sidebar", filters={"sidebar": title}, pluck="name"):
+				frappe.delete_doc("Custom Sidebar", layer, force=True)
+			frappe.delete_doc("Sidebar", title, force=True, ignore_missing=True)
+		frappe.db.commit()  # nosemgrep
 
 	def make_app_module(self, app, module, doctypes):
 		# In developer mode a new Module Def gets a folder inside its app, and this app doesn't exist
@@ -1244,6 +1325,58 @@ class TestRemoveApp(IntegrationTestCase):
 			remove_app(app, yes=True, no_backup=True, force=True)
 
 		self.assertFalse(frappe.db.exists("Module Def", module))
+
+	def test_app_missing_from_bench_is_uninstalled_only_with_force(self):
+		from frappe.installer import remove_from_installed_apps
+		from frappe.utils.password import set_encrypted_password
+
+		app = "abc_test_missing_app"
+		module = "Abc Test Uninstall Module"
+		settings = "Abc Test Uninstall Settings"
+		icon = "Abc Test Missing App"
+		self.addCleanup(frappe.delete_doc, "Desktop Icon", icon, force=True, ignore_missing=True)
+		self.addCleanup(self.delete_uninstall_leftovers, module, [settings])
+		self.addCleanup(frappe.db.delete, "Singles", {"doctype": settings})
+		self.addCleanup(remove_from_installed_apps, app)
+		self.make_app_module(app, module, [])
+		frappe.get_doc(
+			{
+				"doctype": "DocType",
+				"name": settings,
+				"module": module,
+				"custom": 1,
+				"issingle": 1,
+				"fields": [{"fieldname": "api_secret", "fieldtype": "Password", "label": "API Secret"}],
+				"permissions": [{"role": "System Manager", "read": 1, "write": 1}],
+			}
+		).insert()
+		# a standard doctype, so deleting its single has to import the missing app's controller
+		frappe.db.set_value("DocType", settings, "custom", 0)
+		frappe.db.set_single_value(settings, "api_secret", "*" * 6)
+		set_encrypted_password(settings, settings, "secret", "api_secret")
+		frappe.get_doc(
+			{
+				"doctype": "Desktop Icon",
+				"label": icon,
+				"icon_type": "App",
+				"app": app,
+				"link_type": "External",
+			}
+		).insert()
+		add_to_installed_apps(app)
+
+		remove_app(app, yes=True, no_backup=True)
+		self.assertIn(app, frappe.get_installed_apps())
+
+		remove_app(app, yes=True, no_backup=True, force=True)
+
+		self.assertNotIn(app, frappe.get_installed_apps())
+		self.assertFalse(frappe.db.exists("DocType", settings))
+		self.assertEqual(frappe.db.count("Singles", {"doctype": settings}), 0)
+		auth = frappe.qb.Table("__Auth")
+		self.assertFalse(frappe.qb.from_(auth).select(auth.name).where(auth.doctype == settings).run())
+		self.assertFalse(frappe.db.exists("Module Def", module))
+		self.assertFalse(frappe.db.exists("Desktop Icon", icon))
 
 
 class TestSiteMigration(BaseTestCommands):

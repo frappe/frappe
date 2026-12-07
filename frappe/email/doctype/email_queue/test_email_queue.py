@@ -4,16 +4,17 @@ import re
 import smtplib
 import textwrap
 from email import message_from_bytes, message_from_string
+from email.utils import parsedate_to_datetime
 from unittest.mock import MagicMock, patch
 
 from bs4 import BeautifulSoup
 
 import frappe
 from frappe.database import get_db
-from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit
+from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
-from frappe.utils import get_user_by_email
+from frappe.utils import add_to_date, get_user_by_email, now_datetime
 
 
 class TestEmailQueue(IntegrationTestCase):
@@ -131,6 +132,28 @@ class TestEmailQueue(IntegrationTestCase):
 			frappe.flags.testing_email = False
 
 		mock_smtp_server.discard_session.assert_called_once()
+
+	def test_send_and_send_now_skip_email_claimed_by_another_worker(self):
+		email_record = frappe.new_doc(
+			"Email Queue",
+			sender="Test <test@example.com>",
+			show_as_cc="",
+			message="Test message",
+			status="Not Sent",
+			priority=1,
+			recipients=[{"recipient": "test_claimed@example.com"}],
+		).insert()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
+		frappe.db.set_value("Email Queue", email_record.name, "status", "Sending")
+
+		with self.set_user(get_user_by_email("test@example.com")), patch.dict(frappe.flags, sent_mail=None):
+			email_record.send()
+			self.assertIsNone(frappe.flags.sent_mail)
+
+			send_now(email_record.name, force_send=True)
+			self.assertIsNone(frappe.flags.sent_mail)
+		self.assertEqual(frappe.db.get_value("Email Queue", email_record.name, "status"), "Sending")
 
 	@run_only_if(db_type_is.SQLITE)
 	def test_send_records_result_when_another_connection_commits_during_send(self):
@@ -270,10 +293,26 @@ class TestEmailQueue(IntegrationTestCase):
 		)
 		self.assertEqual(len(message.get_all("Content-Type")), 1)
 		self.assertEqual(len(message.get_all("MIME-Version")), 1)
-		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "Date", "X-Frappe-Site"):
+		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "X-Frappe-Site"):
 			self.assertEqual(
 				message[header], queued[header].replace("<!--recipient-->", "customer@example.com")
 			)
+
+	def test_scheduled_message_is_dated_when_sent(self):
+		queue = frappe.sendmail(
+			recipients=["customer@example.com"],
+			sender="test@example.com",
+			subject="Scheduled",
+			message="Test message",
+			send_after=add_to_date(now_datetime(), hours=8),
+		)
+		send_time = add_to_date(now_datetime(), hours=8, minutes=1)
+		with self.freeze_time(send_time, is_utc=True):
+			message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
+
+		self.assertEqual(
+			parsedate_to_datetime(message["Date"]).replace(tzinfo=None), send_time.replace(microsecond=0)
+		)
 
 	def test_message_with_inline_image_has_alternative_root(self):
 		self.addCleanup(frappe.set_user, "Administrator")

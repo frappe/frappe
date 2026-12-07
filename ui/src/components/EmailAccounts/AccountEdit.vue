@@ -124,6 +124,7 @@ const dirty = computed(() => renamed.value || Object.keys(changes.value).length 
 watch(dirty, (value) => emit("dirty", value));
 
 const invalid = ref<FieldError>();
+watch(form, () => (invalid.value = undefined), { deep: true });
 const saving = ref(false);
 async function save() {
 	invalid.value = validate(
