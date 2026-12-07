@@ -93,6 +93,16 @@ describe("RecordEmailItem", () => {
     const host = await render(RecordEmailItem, { email: scheduled, ...record });
     expect(host.querySelector("[data-email-reply]")).toBeNull();
   });
+
+  it("puts the app's menu in a ⋯ after the replies", async () => {
+    const followUp = vi.fn();
+    const menu = [{ label: "Follow up in", items: [{ label: "Tomorrow", onClick: followUp }] }];
+    const host = await render(RecordEmailItem, { email: lena, ...record, menu });
+    host.querySelector<HTMLElement>("[data-email-actions]")!.click();
+    await settle();
+    button("Tomorrow")!.click();
+    expect(followUp).toHaveBeenCalledOnce();
+  });
 });
 
 const note = {
