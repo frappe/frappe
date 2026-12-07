@@ -795,6 +795,30 @@ class TestSessionEndpoints(ApiCase):
 			with self.subTest(user), self.assertRaises(frappe.PermissionError):
 				api.session(name)
 
+	def test_a_chat_is_kept_to_its_owner_when_its_agent_does_not_allow_sharing(self):
+		owner, viewer = _ensure_user(SHARER), _ensure_user(OTHER)
+		frappe.set_user(owner)
+		name = self.create()
+		api.set_general_access(name, "Everyone")
+		self.assertTrue(api.session(name)["can_share"])
+		frappe.set_user("Administrator")
+		self.agent.allow_sharing = 0
+		self.agent.save()
+
+		frappe.set_user(owner)
+		self.assertFalse(api.session(name)["can_share"])
+		for call in (
+			lambda: api.share_session(name, viewer),
+			lambda: api.set_general_access(name, "Everyone"),
+			lambda: frappe.share.add("Flow Session", name, viewer),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				call()
+		# opened to everyone before, it is now kept to its owner too
+		frappe.set_user(viewer)
+		with self.assertRaises(frappe.PermissionError):
+			api.session(name)
+
 	def test_a_shared_chat_notifies_each_viewer_once_with_a_link_to_it(self):
 		viewer = _ensure_user(OTHER)
 		# Administrator's name is not its email, which is how Frappe finds a recipient

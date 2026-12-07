@@ -69,6 +69,7 @@ const session = {
 	agent: "reviewer",
 	model: "Sonnet",
 	approval_mode: "Ask",
+	can_share: true,
 	runs: [],
 };
 Object.assign(transport.answers, {
@@ -691,12 +692,13 @@ test("the chat list offers the next page on demand and asks for it past the last
 	assert.equal(loadMore(), undefined, "a short page is the last");
 });
 
-test("a chat the user may only view shows no composer or menu, and only the owner's menu offers Share", async (t) => {
+test("a chat the user may only view shows no composer or menu, and only the owner's menu offers Share, if its agent allows it", async (t) => {
 	transport.calls.length = 0;
 	const chats = {
 		theirs: { owner: "owner@example.com", owner_name: "Olive Owner", read_only: true },
 		admins: { title: "Ann's chat", owner: "owner@example.com" },
 		S1: { title: "Q3 plan" },
+		closed: { title: "Kept to its owner", can_share: false },
 	};
 	Object.assign(transport.answers, {
 		"frappe.flow.api.session": ({ session: name }) => ({ ...session, name, ...chats[name] }),
@@ -720,6 +722,14 @@ test("a chat the user may only view shows no composer or menu, and only the owne
 	await router.replace("/s/admins");
 	await until(() => header(el).includes("Ann's chat"));
 	assert.ok(el.querySelector("textarea"));
+	chatMenu(el).click();
+	await nextTick();
+	assert.deepEqual(menuItems(el), ["Rename", "Delete"]);
+	chatMenu(el).click();
+
+	// nor does the owner's, when its agent does not allow sharing
+	await router.replace("/s/closed");
+	await until(() => header(el).includes("Kept to its owner"));
 	chatMenu(el).click();
 	await nextTick();
 	assert.deepEqual(menuItems(el), ["Rename", "Delete"]);
