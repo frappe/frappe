@@ -128,8 +128,14 @@ class TestAppTags(IntegrationTestCase):
 		add_tag("Desk Only", "ToDo", self.todo.name)
 		# Desk stores the colour it already drew the tag in
 		self.assertEqual(self.tag("Desk Only"), ("Green", []))
-		self.todo.add_tag("Desk Only Code")
-		self.assertEqual(self.tag("Desk Only Code")[0], desk_tag_color("Desk Only Code"))
+
+	def test_document_add_tag_uses_its_doctype_app(self, _):
+		self.todo.add_tag("Code Tag")
+		self.assertEqual(self.tag("Code Tag"), (desk_tag_color("Code Tag"), ["frappe"]))
+		self.todo.add_tag("Red Code Tag", color="Red")
+		self.assertEqual(self.tag("Red Code Tag"), ("Red", ["frappe"]))
+		self.todo.add_tag("Other App Tag", app="app_b")
+		self.assertEqual(self.tag("Other App Tag")[1], ["app_b"])
 
 	def test_desk_add_tag_returns_stored_spelling(self, _):
 		frappe.get_doc({"doctype": "Tag", "name": "Case Red", "color": "Red"}).insert()
