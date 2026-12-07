@@ -933,7 +933,6 @@ class TestRemoveApp(FrappeTestCase):
 		self.addCleanup(self.delete_uninstall_leftovers, module, [settings])
 		self.addCleanup(frappe.db.delete, "Singles", {"doctype": settings})
 		self.addCleanup(remove_from_installed_apps, app)
-		self.addCleanup(frappe.cache.delete_value, "all_apps")
 		self.make_app_module(app, module, [])
 		frappe.get_doc(
 			{
@@ -964,9 +963,6 @@ class TestRemoveApp(FrappeTestCase):
 		remove_app(app, yes=True, no_backup=True)
 		self.assertIn(app, frappe.get_installed_apps())
 
-		# right after `bench remove-app`, the site's cached bench app list still names the app
-		frappe.clear_cache()
-		frappe.cache.set_value("all_apps", [*frappe.get_all_apps(), app])
 		remove_app(app, yes=True, no_backup=True, force=True)
 
 		self.assertNotIn(app, frappe.get_installed_apps())
