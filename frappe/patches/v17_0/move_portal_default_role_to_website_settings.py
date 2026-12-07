@@ -1,4 +1,5 @@
 import frappe
+from frappe.website.doctype.website_settings.website_settings import add_signup_role
 
 
 def execute():
@@ -10,4 +11,4 @@ def execute():
 		.run(pluck=True)
 	)
 	if role and role[0] and frappe.db.exists("Role", role[0]):
-		frappe.db.set_single_value("Website Settings", "default_signup_role", role[0])
+		add_signup_role(role[0])

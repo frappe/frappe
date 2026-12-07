@@ -527,8 +527,10 @@ def update_oauth_user(user: str, data: dict, provider: str):
 		user.flags.ignore_permissions = True
 		user.flags.no_welcome_mail = True
 
-		if default_role := frappe.get_website_settings("default_signup_role"):
-			user.add_roles(default_role)
+		from frappe.website.doctype.website_settings.website_settings import get_signup_roles
+
+		if signup_roles := get_signup_roles():
+			user.append_roles(*signup_roles)
 
 		user.save()
 

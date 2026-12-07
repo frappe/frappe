@@ -21,7 +21,7 @@
   "misc_section",
   "app_name",
   "disable_signup",
-  "default_signup_role",
+  "signup_roles",
   "max_signups_per_minute",
   "show_footer_on_login",
   "column_break_9",
@@ -253,11 +253,11 @@
    "label": "Disable signups"
   },
   {
-   "description": "Given to every user who signs up from the website or with a social login.",
-   "fieldname": "default_signup_role",
-   "fieldtype": "Link",
-   "label": "Default Signup Role",
-   "options": "Role"
+   "description": "Every user who signs up from the website or with a social login gets these roles. Apps add their own when they are installed.",
+   "fieldname": "signup_roles",
+   "fieldtype": "Table",
+   "label": "Signup Roles",
+   "options": "Has Role"
   },
   {
    "collapsible": 1,
@@ -504,7 +504,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 11:29:43.130959",
+ "modified": "2026-12-07 12:46:32.058712",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Website Settings",
