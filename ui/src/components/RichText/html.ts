@@ -55,3 +55,21 @@ export function isEmptyHtml(html: string | null | undefined): boolean {
   if (doc.querySelector("img, video, iframe, embed, object")) return false;
   return (doc.body.textContent ?? "").trim().length === 0;
 }
+
+/** `html` with each image caption written out under its image, for readers that ignore the
+ * editor's `data-caption`, such as mail clients. Safe to run twice: a written caption drops it. */
+export function withVisibleCaptions(html: string): string {
+  if (!html.includes("data-caption")) return html;
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  for (const image of body.querySelectorAll("img[data-caption]")) {
+    const caption = body.ownerDocument.createElement("span");
+    caption.setAttribute(
+      "style",
+      "display: block; margin-top: 4px; color: #7c7c7c; font-size: 13px;",
+    );
+    caption.textContent = image.getAttribute("data-caption");
+    image.removeAttribute("data-caption");
+    image.after(caption);
+  }
+  return body.innerHTML;
+}

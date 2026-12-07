@@ -48,6 +48,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { withVisibleCaptions } from "../../RichText/html";
 import ComposerEditor from "../ComposerEditor.vue";
 import HeaderFields from "./HeaderFields.vue";
 import type {
@@ -88,7 +89,7 @@ function handleSubmit({ body: message, attachments }: CoreSubmitPayload) {
 	emit("submit", {
 		from: from.value,
 		subject: subject.value,
-		body: message,
+		body: withVisibleCaptions(message),
 		to: to.value,
 		cc: cc.value,
 		bcc: bcc.value,
