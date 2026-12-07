@@ -545,10 +545,13 @@ def _publish_access_notices(notices: list[dict[str, Any]]) -> None:
 	if not (url := _redis_url()):
 		return
 	client = redis.Redis.from_url(url)
-	# with Redis down the relay isn't relaying either
-	with suppress(redis.RedisError):
-		for notice in notices:
+	for notice in notices:
+		try:
 			client.publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
+		except redis.ResponseError:
+			continue  # refused, as while busy with a script: the next may go through
+		except redis.RedisError:
+			break  # with Redis down the relay isn't relaying either
 	client.close()
 
 
