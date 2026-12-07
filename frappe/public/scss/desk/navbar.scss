@@ -213,6 +213,7 @@
 
 		.help-item-navigate {
 			display: flex;
+			white-space: nowrap;
 			gap: var(--margin-xs);
 			align-items: center;
 		}

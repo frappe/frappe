@@ -58,12 +58,16 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span>${__("to select")}</span>
 				</span>
 				<span class="help-item-navigate">
-					<span class="help-item help-item-escape">${frappe.utils.is_mac() ? "⌘K" : "Ctrl+K"}</span>
-					<span>${__("to close")}</span>
+					<span class="help-item help-item-escape">&gt;</span>
+					<span>${__("for page actions")}</span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item help-item-escape">${frappe.utils.is_mac() ? "⌘G" : "Ctrl+G"}</span>
-					<span>${__("to open Global Search")}</span>
+				<span class="help-item-navigate awesomebar-hint-tab hide">
+					<span class="help-item help-item-escape">Tab</span>
+					<span>${__("to search inside")}</span>
+				</span>
+				<span class="help-item-navigate awesomebar-hint-back hide">
+					<span class="help-item help-item-escape">⌫</span>
+					<span>${__("to search everywhere")}</span>
 				</span>
 			</div>
 		</div>`;
@@ -116,6 +120,15 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					? __("Search {0} or type a command", [__(this.scope)])
 					: __("Search or type a command")
 			);
+		this.update_hints();
+	}
+
+	update_hints() {
+		const $input = this.search_modal.find("#navbar-search");
+		const back = Boolean(this.scope && !$input.val());
+		const tab = !back && Boolean(this.awesomplete && this.get_tab_scope(this.awesomplete));
+		this.search_modal.find(".awesomebar-hint-back").toggleClass("hide", !back);
+		this.search_modal.find(".awesomebar-hint-tab").toggleClass("hide", !tab);
 	}
 
 	close() {
@@ -242,6 +255,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				awesomplete.options_with_desc = me.create_options_with_descriptions(options);
 				Awesomplete.prototype._itemCursor = 0;
 				awesomplete.list = options;
+				me.update_hints();
 			}, 50)
 		);
 
@@ -256,6 +270,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		$input.on("awesomplete-open", function (e) {
 			me.autocomplete_open = e.target;
 		});
+
+		$input.on("awesomplete-highlight", () => this.update_hints());
 
 		$input.on("awesomplete-close", function (e) {
 			me.autocomplete_open = false;
@@ -282,14 +298,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				e.preventDefault();
 				this.set_scope(null);
 				$input.trigger("input");
-			} else if (e.key === "Tab" && !e.shiftKey && awesomplete.selected) {
-				const item = $(awesomplete.ul.children[awesomplete.index]).data(
-					"item.autocomplete"
-				);
-				const doctype =
-					item?.route &&
-					["List", "Tree"].includes(item.route[0]) &&
-					this.get_searchable_doctype(item.route[1]);
+			} else if (e.key === "Tab" && !e.shiftKey) {
+				const doctype = this.get_tab_scope(awesomplete);
 				if (doctype) {
 					e.preventDefault();
 					this.set_scope(doctype);
@@ -297,6 +307,17 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				}
 			}
 		});
+	}
+
+	get_tab_scope(awesomplete) {
+		if (!awesomplete.selected) return null;
+		const item = $(awesomplete.ul.children[awesomplete.index]).data("item.autocomplete");
+		return (
+			(item?.route &&
+				["List", "Tree"].includes(item.route[0]) &&
+				this.get_searchable_doctype(item.route[1])) ||
+			null
+		);
 	}
 
 	get_form_fields(txt) {
@@ -670,6 +691,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.options
 			);
 			this.awesomplete.list = this.options;
+			this.update_hints();
 		});
 	}
 
