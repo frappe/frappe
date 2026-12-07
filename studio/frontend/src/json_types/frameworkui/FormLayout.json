@@ -47,6 +47,9 @@
                     "hideLabel": {
                       "type": "boolean"
                     },
+                    "description": {
+                      "type": "string"
+                    },
                     "hideBorder": {
                       "type": "boolean"
                     },
@@ -55,6 +58,9 @@
                     },
                     "collapsible": {
                       "type": "boolean"
+                    },
+                    "collapsibleDependsOn": {
+                      "type": "string"
                     },
                     "hidden": {
                       "type": "boolean"
@@ -76,6 +82,12 @@
                           "hideLabel": {
                             "type": "boolean"
                           },
+                          "hidden": {
+                            "type": "boolean"
+                          },
+                          "dependsOn": {
+                            "type": "string"
+                          },
                           "fields": {
                             "type": "array",
                             "items": {
@@ -87,6 +99,9 @@
                                   "properties": {
                                     "component": {
                                       "type": "string"
+                                    },
+                                    "ownBox": {
+                                      "type": "boolean"
                                     },
                                     "props": {
                                       "type": "object",
@@ -181,14 +196,28 @@
                                   "type": "object",
                                   "additionalProperties": {}
                                 },
+                                "linkFilters": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "items": {}
+                                    }
+                                  ]
+                                },
                                 "childFields": {
                                   "type": "array",
                                   "items": {
-                                    "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+                                    "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
                                   }
                                 },
                                 "childLayout": {
-                                  "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+                                  "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                                },
+                                "rowLayout": {
+                                  "type": "object"
                                 },
                                 "reqd": {
                                   "type": "boolean"
@@ -230,6 +259,12 @@
                                   "type": "boolean"
                                 },
                                 "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "cannotAddRows": {
+                                  "type": "boolean"
+                                },
+                                "cannotDeleteRows": {
                                   "type": "boolean"
                                 },
                                 "dependsOn": {
@@ -321,6 +356,12 @@
             ],
             "additionalProperties": false
           }
+        },
+        "autofocus": {
+          "type": "boolean"
+        },
+        "doctype": {
+          "type": "string"
         }
       },
       "required": [
@@ -328,7 +369,7 @@
       ],
       "additionalProperties": false
     },
-    "alias-1952944880-2597-3003-1952944880-0-7083": {
+    "alias-76664263-2788-3194-76664263-0-9504": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -337,6 +378,9 @@
           "properties": {
             "component": {
               "type": "string"
+            },
+            "ownBox": {
+              "type": "boolean"
             },
             "props": {
               "type": "object",
@@ -431,14 +475,28 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "linkFilters": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {}
+            }
+          ]
+        },
         "childFields": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+            "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
           }
         },
         "childLayout": {
-          "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+          "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+        },
+        "rowLayout": {
+          "type": "object"
         },
         "reqd": {
           "type": "boolean"
@@ -482,6 +540,12 @@
         "readOnly": {
           "type": "boolean"
         },
+        "cannotAddRows": {
+          "type": "boolean"
+        },
+        "cannotDeleteRows": {
+          "type": "boolean"
+        },
         "dependsOn": {
           "type": "string"
         },
@@ -497,7 +561,7 @@
         "fieldtype"
       ]
     },
-    "alias-1952944880-6455-6494-1952944880-0-7083": {
+    "alias-76664263-8291-8330-76664263-0-9504": {
       "type": "array",
       "items": {
         "type": "object",
@@ -540,6 +604,9 @@
                 "hideLabel": {
                   "type": "boolean"
                 },
+                "description": {
+                  "type": "string"
+                },
                 "hideBorder": {
                   "type": "boolean"
                 },
@@ -548,6 +615,9 @@
                 },
                 "collapsible": {
                   "type": "boolean"
+                },
+                "collapsibleDependsOn": {
+                  "type": "string"
                 },
                 "hidden": {
                   "type": "boolean"
@@ -569,6 +639,12 @@
                       "hideLabel": {
                         "type": "boolean"
                       },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "dependsOn": {
+                        "type": "string"
+                      },
                       "fields": {
                         "type": "array",
                         "items": {
@@ -580,6 +656,9 @@
                               "properties": {
                                 "component": {
                                   "type": "string"
+                                },
+                                "ownBox": {
+                                  "type": "boolean"
                                 },
                                 "props": {
                                   "type": "object",
@@ -674,14 +753,28 @@
                               "type": "object",
                               "additionalProperties": {}
                             },
+                            "linkFilters": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "array",
+                                  "items": {}
+                                }
+                              ]
+                            },
                             "childFields": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+                                "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
                               }
                             },
                             "childLayout": {
-                              "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+                              "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                            },
+                            "rowLayout": {
+                              "type": "object"
                             },
                             "reqd": {
                               "type": "boolean"
@@ -723,6 +816,12 @@
                               "type": "boolean"
                             },
                             "readOnly": {
+                              "type": "boolean"
+                            },
+                            "cannotAddRows": {
+                              "type": "boolean"
+                            },
+                            "cannotDeleteRows": {
                               "type": "boolean"
                             },
                             "dependsOn": {
