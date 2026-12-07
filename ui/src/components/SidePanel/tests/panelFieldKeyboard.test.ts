@@ -141,6 +141,17 @@ describe("a panel row on the keyboard", () => {
     expect(root.querySelector("[data-control]")).not.toBeNull();
   });
 
+  it("shows the label's description tip while a key holds focus, through the editor opening", async () => {
+    const root = await mountRow();
+    rest(root).focus();
+    await settle();
+
+    expect(root.querySelector("[data-control]")).not.toBeNull();
+    expect(
+      document.querySelector('[data-slot="bubble"]')!.textContent,
+    ).toContain("How many");
+  });
+
   it("points the focused editor at the label's description", async () => {
     const root = await mountRow();
     const id = root.querySelector(".sr-only")!.id;
