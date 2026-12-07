@@ -622,6 +622,8 @@ class TestDocument(IntegrationTestCase):
 		note.title = frappe.generate_hash(length=20)
 		note.insert()
 		self.addCleanup(delete_committed_docs, "Note", note.name)
+		# creating the custom field below commits the note on MariaDB and Postgres, not on SQLite
+		frappe.db.commit()  # nosemgrep
 
 		def patch_note(class_=None):
 			return patch("frappe.controllers", new={frappe.local.site: {"Note": class_ or CustomTestNote}})
