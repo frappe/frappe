@@ -1,5 +1,24 @@
 <template>
+	<TableCards
+		v-if="isPhone"
+		:rows="rows"
+		:columns="columns"
+		:cellField="cellField"
+		:cellText="cardText"
+		:rowInvalid="hasRowError"
+		:label="field.label"
+		:required="field.reqd"
+		:error="error"
+		:canAdd="canAddRows"
+		@open="(row: Record<string, any>) => openEdit({ row })"
+		@add="insertRow(rows.length, identify(newRow()))"
+	>
+		<template v-if="field.description && !error?.length" #description>
+			<p class="text-p-sm text-ink-gray-6"><FieldDescription :html="field.description" /></p>
+		</template>
+	</TableCards>
 	<Grid
+		v-else
 		v-model="rows"
 		:columns="columns"
 		:disabled="field.readOnly"
@@ -102,8 +121,29 @@
 
 	<!-- Row-edit: render the full row as a FormLayout form (Grid only emits `edit`).
 	     The row object itself is the model — the dialog writes through, the way a
-	     grid cell already does. -->
-	<Dialog v-model:open="showEdit" :title="dialogTitle" size="3xl">
+	     grid cell already does. On a phone the same form sits in a sheet. -->
+	<TableRowSheet
+		v-if="isPhone"
+		v-model:open="showEdit"
+		:title="dialogTitle"
+		:index="editIndex"
+		:count="rows.length"
+		:canAdd="canAddRows"
+		:movable="!field.readOnly"
+		:deletable="canDeleteRows"
+		@insertBelow="insertRow(editIndex + 1, identify(newRow()))"
+		@duplicate="insertRow(editIndex + 1, copyRow(rows[editIndex]))"
+		@move="(to: number) => moveRow(editIndex, to)"
+		@delete="removeRow(editIndex)"
+	>
+		<FormLayout
+			v-if="editRow"
+			v-model:doc="editRow"
+			:layout="editLayout"
+			:doctype="field.options"
+		/>
+	</TableRowSheet>
+	<Dialog v-else v-model:open="showEdit" :title="dialogTitle" size="3xl">
 		<FormLayout
 			v-if="editRow"
 			v-model:doc="editRow"
@@ -114,10 +154,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, provide, ref, shallowRef, watch } from "vue";
+import {
+	computed,
+	defineAsyncComponent,
+	inject,
+	nextTick,
+	provide,
+	ref,
+	shallowRef,
+	watch,
+} from "vue";
 import type { Component } from "vue";
 import { Dialog } from "frappe-ui";
 import { Grid } from "../Grid";
+import TableCards from "./TableCards.vue";
+import TableRowSheet from "./TableRowSheet.vue";
 import TextareaField from "./TextareaField.vue";
 import ReadOnlyField from "./ReadOnlyField.vue";
 import { drawsReadValue } from "./readView";
@@ -137,13 +188,15 @@ import {
 	TableSettingsKey,
 	fieldErrorKey,
 } from "./types";
-import { identify, rowKey } from "./rowIdentity";
+import { copyRow, identify, rowKey } from "./rowIdentity";
 import { parsePastedText } from "./parseText";
 import { ResolveFieldKey } from "../FormLayout/types";
 import type { CommitChannel, FieldError, RowAddress } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import type { FieldNode, FormLayoutSchema } from "../FormLayout/types";
 import FieldDescription from "./FieldDescription.vue";
+import { useFieldDisplay } from "../FormLayout/useFieldDisplay";
+import { usePhone } from "../../composables/usePhone";
 
 // Async to break the module cycle (fieldTypes → TableField → FormLayout → fieldTypes).
 const FormLayout = defineAsyncComponent(() => import("../FormLayout/FormLayout.vue"));
@@ -534,6 +587,65 @@ function openEdit({ row }: { row: Record<string, any> }) {
 	editKey.value = addressOf(row).key;
 	openedRow = row;
 	openedValues.value = { ...row };
+}
+
+// --- Phone: cards and the row sheet --------------------------------------------
+
+const isPhone = usePhone();
+const display = useFieldDisplay();
+
+const canAddRows = computed(
+	() => !props.field.readOnly && !props.field.cannotAddRows && columns.value.length > 0
+);
+const canDeleteRows = computed(() => !props.field.readOnly && !props.field.cannotDeleteRows);
+
+// A card's text for a cell, as a read-only grid cell would show it.
+function cardText(field: FieldNode, row: Record<string, any>): string {
+	const value = row[field.fieldname];
+	if (isSummaryField(field)) return cellSummary(field, value, row);
+	const unset = value == null || value === "";
+	const shown = unset && NUMBER_FIELDTYPES.includes(field.fieldtype) ? 0 : value;
+	return display(field, shown, { doc: parentDoc?.value, row, parentDoc: parentDoc?.value });
+}
+
+function hasRowError(row: Record<string, any>): boolean {
+	const key = rowKey(row);
+	if (!errors || !key) return false;
+	const parentfield = props.field.fieldname;
+	// A field hidden for this row has nothing to fix in its sheet, as `cellError` says.
+	return (props.field.childFields ?? []).some(
+		(f) =>
+			!!errors.value[fieldErrorKey({ parentfield, key, fieldname: f.fieldname })] &&
+			!resolveFieldConditionals(f, row, parentDoc?.value ?? row).hidden
+	);
+}
+
+function setRows(next: Record<string, any>[]) {
+	rows.value = next;
+	emit("change", next);
+}
+
+function insertRow(index: number, row: Record<string, any>) {
+	const next = [...rows.value];
+	next.splice(index, 0, row);
+	commit.rowChanged(addressOf(row), "add");
+	setRows(next);
+	// The sheet moves to the new row once the parent hands the rows back.
+	nextTick(() => openEdit({ row }));
+}
+
+function moveRow(from: number, to: number) {
+	const next = [...rows.value];
+	next.splice(to, 0, ...next.splice(from, 1));
+	setRows(next);
+}
+
+// As the grid does, the row's change goes to the commit channel before the rows move.
+// The sheet closes by itself: its row no longer answers.
+function removeRow(index: number) {
+	const removed = rows.value[index];
+	onRowRemove({ rows: [removed] });
+	setRows(rows.value.filter((_, i) => i !== index));
 }
 
 // There is no write-back: `FormLayout` mutates `doc.value[fieldname]` and never
