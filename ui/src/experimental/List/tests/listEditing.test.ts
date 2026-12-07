@@ -315,3 +315,31 @@ describe("List open and cell menu", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 });
+
+describe("List column resize with editing on", () => {
+  it("drags and resets a column without selecting or editing a cell", async () => {
+    const onColumnResize = vi.fn();
+    const onColumnReset = vi.fn();
+    const { root } = await mountEditable({ onColumnResize, onColumnReset });
+    const handle = root.querySelectorAll<HTMLElement>(".cursor-col-resize")[1];
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 100,
+      })
+    );
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 180 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 180 }));
+    handle.dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true, cancelable: true })
+    );
+    await settle();
+    expect(onColumnResize).toHaveBeenCalledWith({
+      fieldname: "status",
+      width: "80px",
+    });
+    expect(onColumnReset).toHaveBeenCalledWith({ fieldname: "status" });
+    expect(root.querySelector("[data-cursor], [data-editing]")).toBeNull();
+  });
+});
