@@ -7,6 +7,9 @@ import { flush, mount } from "./mount";
 
 export { flush };
 
+// The list loads the field kit once it edits; loading it here keeps that out of each test's time.
+await import("../../../components/Fields/fieldTypes");
+
 export const columns: ListColumn[] = [
   { fieldname: "title", label: "Title", opensRow: true },
   {
@@ -85,8 +88,6 @@ export async function mountEditable(props: Record<string, unknown> = {}) {
   const saveCell = vi.fn(({ row, column, value }: CellChange) => {
     row[column.fieldname] = value;
   });
-  // The list loads the field kit once it edits.
-  await import("../../../components/Fields/fieldTypes");
   const mounted = await mount(List, {
     columns,
     rows: freshRows(),

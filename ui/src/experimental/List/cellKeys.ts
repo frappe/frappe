@@ -4,6 +4,7 @@ export type Step = [rows: number, columns: number];
 export type CellKeyAction =
   | { type: "move"; step: Step }
   | { type: "activate" }
+  | { type: "open" }
   | { type: "type"; text: string }
   | { type: "clear" }
   | { type: "leave" }
@@ -25,7 +26,7 @@ const FIELD_SELECTOR =
 export function cursorKeyAction(event: KeyboardEvent): CellKeyAction | null {
   if (isComposing(event) || event.altKey) return null;
   const modified = event.ctrlKey || event.metaKey;
-  if (modified) return null;
+  if (modified) return event.key === "Enter" ? { type: "open" } : null;
   if (ARROWS[event.key] && !event.shiftKey)
     return { type: "move", step: ARROWS[event.key] };
   if (event.key === "Tab")

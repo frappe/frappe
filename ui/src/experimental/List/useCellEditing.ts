@@ -73,13 +73,7 @@ export function useCellEditing(options: {
   }
 
   function isEditable(row: ListRowData, column: ListColumn): boolean {
-    if (
-      !options.enabled() ||
-      !column.editable ||
-      !column.field ||
-      column.opensRow
-    )
-      return false;
+    if (!options.enabled() || !column.editable || !column.field) return false;
     return options.canEditCell()?.(row, column) ?? true;
   }
 
@@ -224,8 +218,7 @@ export function useCellEditing(options: {
     cells.save(row, column, fieldtypeOf(column) === "Check" ? 0 : null);
   }
 
-  function activate(at: Located, event: KeyboardEvent) {
-    if (at.column.opensRow) return options.open(at.row, event);
+  function activate(at: Located) {
     if (fieldtypeOf(at.column) === "Check") return toggle(at.row, at.column);
     startEdit(at.row, at.column);
   }
@@ -243,10 +236,6 @@ export function useCellEditing(options: {
       event.altKey
     ) {
       return;
-    }
-    if (column.opensRow) {
-      if (editing.value) commit();
-      return options.open(row, event);
     }
     event.preventDefault();
     if (isEditing(row, column)) return;
@@ -297,7 +286,10 @@ export function useCellEditing(options: {
       case "move":
         return move(action.step);
       case "activate":
-        activate(at, event);
+        activate(at);
+        return true;
+      case "open":
+        options.open(at.row, event);
         return true;
       case "clear":
         clear(at.row, at.column);

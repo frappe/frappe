@@ -13,7 +13,11 @@
 			divider="inset"
 			:columns="tracks"
 			:rowHeight="rowHeight"
-			:style="{ '--list-row-padding-x': ROW_PADDING_X, paddingInline }"
+			:style="{
+				'--list-row-padding-x': ROW_PADDING_X,
+				'--list-gap': editable ? SHEET_GAP : undefined,
+				paddingInline,
+			}"
 			class="flex w-max min-w-full flex-col"
 			v-bind="editable ? { role: 'grid' } : {}"
 		>
@@ -30,7 +34,7 @@
 					v-for="column in columns"
 					:key="column.fieldname"
 					class="relative flex min-w-0"
-					:class="alignClass(column)"
+					:class="[alignClass(column), { 'list-column-line items-center': editable }]"
 				>
 					<ListHeaderCellSort
 						v-if="sortable && column.sortable !== false"
@@ -141,6 +145,21 @@
 								{{ valueText(shown[column.fieldname]) }}
 							</div>
 						</slot>
+						<Button
+							v-if="editable && column.opensRow && !editing.isEditing(row, column)"
+							variant="ghost"
+							size="sm"
+							class="list-open-row ms-auto shrink-0"
+							:data-row-selected="
+								editing.cursor.value?.key === rowValue(row) || undefined
+							"
+							:aria-label="__('Open')"
+							@click="onOpenClick(row, $event)"
+						>
+							<template #icon>
+								<span class="lucide-arrow-up-right size-3.5" aria-hidden="true" />
+							</template>
+						</Button>
 						<!-- Shown under the cell while it is selected or hovered, in the tooltip's own surface;
 							frappe-ui's Tooltip cannot stay open for a selected cell. -->
 						<div
@@ -174,7 +193,7 @@
 </template>
 
 <script setup lang="ts">
-import { Checkbox, ScrollArea, Skeleton } from "frappe-ui";
+import { Button, Checkbox, ScrollArea, Skeleton } from "frappe-ui";
 import {
 	List as FrappeList,
 	ListCell,
@@ -196,7 +215,9 @@ import {
 } from "vue";
 import type { Component } from "vue";
 import { routerKey } from "vue-router";
+import { fieldTypeIcon } from "../../components/Fields/fieldTypeIcons";
 import type { FieldMeta } from "../../components/Fields/types";
+import { translate as __ } from "../../utils/translate";
 import type { Sort } from "../../components/SortBy/types";
 import { keepsBrowserMenu } from "./cellKeys";
 import { columnTracks } from "./columnTracks";
@@ -224,7 +245,7 @@ const sort = defineModel<Sort[]>("sort", { default: () => [] });
 const emit = defineEmits<{
 	"column-resize": [payload: ColumnResize];
 	"column-reset": [payload: { fieldname: string }];
-	/** A click on, or Enter in, an `opensRow` cell; fires before the row's link navigates. */
+	/** The open button of an `opensRow` cell, or Ctrl/⌘+Enter on a selected cell; fires before `rowLink` is followed. */
 	open: [payload: RowOpen];
 	/** A right-click on a cell that does not keep the browser's menu. */
 	"cell-menu": [payload: CellMenu];
@@ -240,6 +261,8 @@ defineSlots<{
 /** The row's own inset; the checkbox column and the last cell sit this far inside it. The checkbox
  *  takes one pixel more, so its box reads level with text, whose ink starts inside its box. */
 const ROW_PADDING_X = "0.5rem";
+/** An editable list's column gap: its column lines sit in the middle, 8px from the text either side. */
+const SHEET_GAP = "1rem";
 const SKELETON_ROW_COUNT = 10;
 const SKELETON_COLUMN_COUNT = 4;
 
@@ -365,10 +388,23 @@ const bodyAttrs = computed(() => (editable.value ? { tabindex: -1, "data-list-bo
 
 function openRow(row: ListRowData, event: MouseEvent | KeyboardEvent) {
 	emit("open", { row, event });
-	// A click opens through the row's link; Enter has no link to follow.
-	if (event instanceof KeyboardEvent && !event.defaultPrevented && props.rowLink) {
-		router?.push(props.rowLink(row));
-	}
+	const follow = !event.defaultPrevented && props.rowLink;
+	event.preventDefault();
+	if (follow) router?.push(props.rowLink!(row));
+}
+
+// A modified click falls through to the row's link, so it opens in a new tab as today.
+function onOpenClick(row: ListRowData, event: MouseEvent) {
+	if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+	event.stopPropagation();
+	openRow(row, event);
+}
+
+/** A header's icon in an editable list: the column's own, else its field type's. */
+function headerIcon(column: ListColumn): string | undefined {
+	if (!editable.value) return undefined;
+	if (column.icon !== undefined) return column.icon || undefined;
+	return column.field ? fieldTypeIcon(column.field) : undefined;
 }
 
 /** Scrolls a cell into the window, rows first since only the window's rows are drawn. */
@@ -417,7 +453,7 @@ function cellAttrs(row: ListRowData, column: ListColumn) {
 	const id = cells.cellId(row, column);
 	const invalid = cells.errorOf(row, column).length > 0;
 	return {
-		class: "list-edit-cell",
+		class: "list-edit-cell list-column-line",
 		role: "gridcell",
 		tabindex: id === tabStopId.value ? 0 : -1,
 		"aria-selected": editing.isCursor(row, column) ? "true" : "false",
@@ -425,7 +461,6 @@ function cellAttrs(row: ListRowData, column: ListColumn) {
 		"aria-describedby": invalid ? errorId(row, column) : undefined,
 		"data-list-cell": id,
 		"data-editable": editing.isEditable(row, column) || undefined,
-		"data-opens-row": column.opensRow || undefined,
 		"data-cursor": editing.isCursor(row, column) || undefined,
 		"data-editing": editing.isEditing(row, column) || undefined,
 		"data-invalid": cells.errorOf(row, column).length ? "" : undefined,
@@ -434,10 +469,8 @@ function cellAttrs(row: ListRowData, column: ListColumn) {
 
 function cellListeners(row: ListRowData, column: ListColumn) {
 	const listeners: Record<string, (event: MouseEvent) => void> = {};
-	if (editable.value || column.opensRow) {
-		listeners.click = (event) => editing.onCellClick(row, column, event);
-	}
 	if (editable.value) {
+		listeners.click = (event) => editing.onCellClick(row, column, event);
 		listeners.focus = () => editing.onCellFocus(row, column);
 		listeners.dblclick = () => editing.onCellDoubleClick(row, column);
 		// A double click edits; it must not also select the words around it.
@@ -489,52 +522,75 @@ function alignClass(column: ListColumn) {
 	padding-inline-start: 0;
 }
 
-/* Cell states, drawn on a surface inset 3px from the row's edges whose sides meet the next cell's in the
-   middle of the column gap, so text stays on its lane. */
-.list-edit-cell {
-	position: relative;
-	isolation: isolate;
-	align-self: stretch;
-	outline: none;
+/* The handle's line sits on the middle of the column gap, where an editable list draws its line. */
+.list-resize-handle {
+	right: calc(var(--list-gap, 0.5rem) / -2 - 0.25rem);
 }
 
-.list-edit-cell::before {
+/* An editable list reads as a sheet: a 1px line in the middle of each column gap, after every data
+   column, in the header, the rows and the footer alike. */
+.list-column-line {
+	position: relative;
+	align-self: stretch;
+}
+
+.list-column-line::after {
 	content: "";
 	position: absolute;
-	inset: 3px calc(var(--list-gap, 0.5rem) / -2);
-	z-index: -1;
-	border-radius: 6px;
+	inset-block: 0;
+	right: calc(var(--list-gap, 0.5rem) / -2);
+	width: 1px;
+	background: var(--outline-gray-1);
 	pointer-events: none;
 }
 
-.list-edit-cell[data-opens-row] {
-	cursor: pointer;
-}
-
-.list-edit-cell:not([data-opens-row]) {
+.list-edit-cell {
+	isolation: isolate;
+	outline: none;
 	cursor: default;
 }
 
-.list-edit-cell[data-editable]:not([data-editing], [data-invalid]):hover::before {
-	background: var(--surface-gray-3);
+/* The selected cell's square ring covers the lines around it: both column lines and both row lines. */
+.list-edit-cell::before {
+	content: "";
+	position: absolute;
+	inset: 0 calc(var(--list-gap, 0.5rem) / -2) -1px calc(var(--list-gap, 0.5rem) / -2 - 1px);
+	z-index: -1;
+	pointer-events: none;
+}
+
+.list-edit-cell:is([data-cursor], [data-invalid]) {
+	z-index: 1;
+}
+
+.list-edit-cell:is([data-cursor], [data-invalid])::after {
+	display: none;
 }
 
 .list-edit-cell[data-cursor]::before {
-	box-shadow: inset 0 0 0 1.5px var(--outline-gray-4);
+	box-shadow: inset 0 0 0 2px var(--outline-blue-6);
+}
+
+.list-edit-cell[data-editing] {
+	user-select: text;
+}
+
+.list-edit-cell[data-editing]::before {
+	background: var(--surface-base);
 }
 
 .list-edit-cell[data-invalid]::before {
 	background: var(--surface-red-1);
-	box-shadow: inset 0 0 0 1.5px var(--outline-red-5);
+	box-shadow: inset 0 0 0 2px var(--outline-red-5);
 }
 
 .list-cell-error {
 	position: absolute;
-	top: calc(100% - 1px);
-	left: calc(var(--list-gap, 0.5rem) / -2);
-	z-index: 1;
+	top: 100%;
+	left: calc(var(--list-gap, 0.5rem) / -2 - 1px);
 	display: none;
 	max-width: 20rem;
+	margin-top: 2px;
 	pointer-events: none;
 }
 
@@ -546,14 +602,13 @@ function alignClass(column: ListColumn) {
 	display: block;
 }
 
-.list-edit-cell[data-editing] {
-	z-index: 1;
-	user-select: text;
+/* The open button shows on the hovered row and on the selected row. */
+.list-open-row:not([data-row-selected], :focus-visible) {
+	opacity: 0;
 }
 
-.list-edit-cell[data-editing]::before {
-	background: var(--surface-base);
-	box-shadow: inset 0 0 0 1.5px var(--outline-gray-4), 0 1px 3px rgb(0 0 0 / 0.1);
+:deep([data-slot="list-row"]:hover) .list-open-row {
+	opacity: 1;
 }
 
 /* The editor is the field kit's control with its own box stripped, so the value keeps its lane. */

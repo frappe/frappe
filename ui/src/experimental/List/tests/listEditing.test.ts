@@ -184,10 +184,15 @@ describe("List cell clipboard", () => {
 });
 
 describe("List open and cell menu", () => {
-  it("a click on the opening column emits open and follows the row's link", async () => {
+  it("a click on the title selects it; its open button emits open and follows rowLink", async () => {
     const onOpen = vi.fn();
     const { root, router } = await mountEditable({ onOpen });
     cell(root, "title:A").click();
+    await settle();
+    expect(cell(root, "title:A").hasAttribute("data-cursor")).toBe(true);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe("/");
+    cell(root, "title:A").querySelector<HTMLElement>(".list-open-row")!.click();
     await settle();
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ row: expect.objectContaining({ name: "A" }) })
@@ -195,24 +200,30 @@ describe("List open and cell menu", () => {
     expect(router.currentRoute.value.path).toBe("/deal/A");
   });
 
-  it("open's preventDefault keeps the row's link from navigating", async () => {
+  it("open's preventDefault keeps rowLink from being followed", async () => {
     const { root, router } = await mountEditable({
       onOpen: ({ event }: { event: Event }) => event.preventDefault(),
     });
-    cell(root, "title:A").click();
+    cell(root, "title:A").querySelector<HTMLElement>(".list-open-row")!.click();
     await settle();
     expect(router.currentRoute.value.path).toBe("/");
   });
 
-  it("Enter on the opening column follows the row's link", async () => {
+  it("Ctrl/⌘+Enter on any selected cell opens its row", async () => {
     const { root, router } = await mountEditable();
-    cell(root, "status:A").click();
+    cell(root, "status:B").click();
     await settle();
-    press(cell(root, "status:A"), "ArrowLeft");
+    press(cell(root, "status:B"), "Enter", { metaKey: true });
     await settle();
-    press(cell(root, "title:A"), "Enter");
-    await settle();
-    expect(router.currentRoute.value.path).toBe("/deal/A");
+    expect(router.currentRoute.value.path).toBe("/deal/B");
+  });
+
+  it("only an opensRow column carries the open button", async () => {
+    const { root } = await mountEditable();
+    expect(
+      cell(root, "title:B").querySelector(".list-open-row")
+    ).not.toBeNull();
+    expect(cell(root, "status:B").querySelector(".list-open-row")).toBeNull();
   });
 
   it("a right-click emits cell-menu and takes the browser's menu; Shift keeps it", async () => {

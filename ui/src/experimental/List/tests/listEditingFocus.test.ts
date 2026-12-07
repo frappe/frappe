@@ -109,3 +109,40 @@ describe("List focus while rows change", () => {
     window.getSelection()!.removeAllRanges();
   });
 });
+
+describe("List sheet look", () => {
+  it("draws column lines and header icons only on an editable list", async () => {
+    const { root } = await mountEditable({
+      columns: [
+        {
+          fieldname: "status",
+          label: "Status",
+          editable: true,
+          field: { fieldname: "status", fieldtype: "Data" },
+        },
+        {
+          fieldname: "amount",
+          label: "Amount",
+          icon: "lucide-coins",
+          field: { fieldname: "amount", fieldtype: "Int" },
+        },
+        { fieldname: "note", label: "Note", icon: "" },
+      ],
+    });
+    const header = root.querySelector("[data-slot='list-header']")!;
+    expect(header.querySelectorAll(".list-column-line")).toHaveLength(3);
+    expect(header.querySelector(".lucide-type")).not.toBeNull();
+    expect(header.querySelector(".lucide-coins")).not.toBeNull();
+    expect(header.querySelectorAll("[class*='lucide-']")).toHaveLength(2);
+    expect(cell(root, "status:A").classList.contains("list-column-line")).toBe(
+      true
+    );
+  });
+
+  it("a list without editing has no lines and no icons", async () => {
+    const { root } = await mountEditable({ saveCell: undefined });
+    expect(
+      root.querySelector(".list-column-line, [class*='lucide-']")
+    ).toBeNull();
+  });
+});
