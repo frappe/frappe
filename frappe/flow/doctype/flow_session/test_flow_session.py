@@ -125,6 +125,17 @@ class TestClearOldLogs(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("File", file))
 		self.server_delete.assert_not_called()
 
+	def test_a_persons_chat_idle_past_its_agents_retention_is_purged(self):
+		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
+		old, old_run, _ = self._session_with_run(age_days=10, source="Manual")
+		recent, _, _ = self._session_with_run(age_days=3, source="Manual")
+
+		FlowSession.clear_old_logs(days=30)
+
+		self.assertFalse(frappe.db.exists("Flow Session", old))
+		self.assertFalse(frappe.db.exists("Flow Run", old_run))
+		self.assertTrue(frappe.db.exists("Flow Session", recent))
+
 	def test_a_guests_old_chat_is_purged(self):
 		chat, run, _ = self._session_with_run(age_days=100, source="Manual")
 		frappe.db.set_value("Flow Session", chat, "owner", "Guest", update_modified=False)
