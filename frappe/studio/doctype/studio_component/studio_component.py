@@ -411,9 +411,10 @@ def fetch_component_batch(component_ids: set[str], studio_app: str | None = None
 		"Studio Component",
 		filters={"name": ["in", [*names, *component_ids]]},
 		fields=["name", "component_name", "component_id", "studio_app", "block", "script", "is_disabled"],
-		order_by="studio_app desc",
+		order_by=None,
 	)
-	components = list({component.component_id: component for component in reversed(found)}.values())
+	found.sort(key=lambda component: bool(component.studio_app))
+	components = list({component.component_id: component for component in found}.values())
 	if not components:
 		return []
 
