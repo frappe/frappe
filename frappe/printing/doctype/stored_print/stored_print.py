@@ -84,13 +84,7 @@ def end_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = 
 
 def delete_on_trash(doc: Document, method: str | None = None):
 	for stored_print in get_stored_prints(doc.doctype, doc.name):
-		frappe.delete_doc(
-			"Stored Print",
-			stored_print.name,
-			ignore_permissions=True,
-			ignore_on_trash=True,
-			delete_permanently=True,
-		)
+		frappe.db.delete("Stored Print", {"name": stored_print.name})
 
 
 @contextmanager
