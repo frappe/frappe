@@ -58,7 +58,7 @@ async function uploadWhole(
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
   }
-): Promise<{ file_url: string }> {
+): Promise<{ file_url: string; name?: string }> {
   const { upload } = useFrappeFileUpload();
   const result = await upload(file, {
     private: args.isPrivate,
@@ -66,10 +66,40 @@ async function uploadWhole(
     optimize: args.optimize,
     max_width: args.maxWidth,
     max_height: args.maxHeight,
+    doctype: args.attachTo?.doctype,
+    docname: args.attachTo?.docname,
+    fieldname: args.attachTo?.fieldname,
     signal: ctx.signal,
     onProgress: ({ loaded, total }) => ctx.onProgress(loaded, total),
   });
-  return { file_url: result.file_url };
+  return { file_url: result.file_url, name: result.name };
+}
+
+/** Makes a File for a web link on the record in `args.attachTo`, as desk's Link tab does. */
+export async function attachLink(
+  fileUrl: string,
+  args: UploadArgs
+): Promise<{ file_url: string; name?: string }> {
+  const form = new FormData();
+  form.append("file_url", fileUrl);
+  form.append("is_private", args.isPrivate ? "1" : "0");
+  form.append("folder", args.folder || DEFAULT_FOLDER);
+  if (args.attachTo) {
+    form.append("doctype", args.attachTo.doctype);
+    form.append("docname", args.attachTo.docname);
+    if (args.attachTo.fieldname) form.append("fieldname", args.attachTo.fieldname);
+  }
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = csrfToken();
+  if (token) headers["X-Frappe-CSRF-Token"] = token;
+  const response = await fetch("/api/method/upload_file", {
+    method: "POST",
+    body: form,
+    headers,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(serverErrorMessage(body, response.status));
+  return { file_url: body.message.file_url, name: body.message.name };
 }
 
 /**
@@ -87,14 +117,14 @@ async function uploadChunked(
     onProgress: (loaded: number, total: number) => void;
   },
   chunkSize: number
-): Promise<{ file_url: string }> {
+): Promise<{ file_url: string; name?: string }> {
   const totalChunks = Math.ceil(file.size / chunkSize);
 
   const sendChunk = (
     blob: Blob,
     chunkIndex: number,
     offset: number
-  ): Promise<{ file_url: string } | null> =>
+  ): Promise<{ file_url: string; name?: string } | null> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
 
@@ -131,7 +161,11 @@ async function uploadChunked(
             } catch {
               /* non-JSON 200 — treated as a missing url below */
             }
-            resolve(message?.file_url ? { file_url: message.file_url } : null);
+            resolve(
+              message?.file_url
+                ? { file_url: message.file_url, name: message.name }
+                : null
+            );
           } else {
             resolve(null);
           }
@@ -153,6 +187,11 @@ async function uploadChunked(
       form.append("chunk_index", String(chunkIndex));
       form.append("total_chunk_count", String(totalChunks));
       form.append("chunk_byte_offset", String(offset));
+      if (args.attachTo) {
+        form.append("doctype", args.attachTo.doctype);
+        form.append("docname", args.attachTo.docname);
+        if (args.attachTo.fieldname) form.append("fieldname", args.attachTo.fieldname);
+      }
       if (args.optimize) {
         form.append("optimize", "1");
         if (args.maxWidth) form.append("max_width", String(args.maxWidth));
@@ -161,7 +200,7 @@ async function uploadChunked(
       xhr.send(form);
     });
 
-  let result: { file_url: string } | null = null;
+  let result: { file_url: string; name?: string } | null = null;
   let offset = 0;
   for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
     const blob = file.slice(offset, offset + chunkSize);
@@ -177,8 +216,18 @@ async function uploadChunked(
 /** Best-effort error text from a failed chunk response. */
 function uploadErrorMessage(xhr: XMLHttpRequest): string {
   if (xhr.status === 413) return "File size exceeds the maximum allowed limit.";
+  let error: any = null;
   try {
-    const error = JSON.parse(xhr.responseText);
+    error = JSON.parse(xhr.responseText);
+  } catch {
+    /* non-JSON error body */
+  }
+  return serverErrorMessage(error, xhr.status);
+}
+
+/** The server's messages from a failed upload_file response body. */
+function serverErrorMessage(error: any, status: number): string {
+  try {
     if (error?._server_messages) {
       const messages = JSON.parse(error._server_messages)
         .map((m: string) => {
@@ -193,7 +242,7 @@ function uploadErrorMessage(xhr: XMLHttpRequest): string {
     }
     if (error?._error_message) return error._error_message;
   } catch {
-    /* non-JSON error body */
+    /* _server_messages that is not JSON */
   }
-  return `Upload failed (${xhr.status || "network error"})`;
+  return `Upload failed (${status || "network error"})`;
 }

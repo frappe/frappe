@@ -3,13 +3,13 @@ import { setScoped } from "../../utils/scopedRegistry";
 import AutocompleteField from "./AutocompleteField.vue";
 import ButtonField from "./ButtonField.vue";
 import CheckField from "./CheckField.vue";
+import ColorField from "./ColorField.vue";
 import DateField from "./DateField.vue";
 import DatetimeField from "./DatetimeField.vue";
 import DurationField from "./DurationField.vue";
 import DynamicLinkField from "./DynamicLinkField.vue";
 import AttachField from "./AttachField.vue";
 import ImageField from "./ImageField.vue";
-import GeolocationField from "./GeolocationField.vue";
 import HeadingField from "./HeadingField.vue";
 import HtmlField from "./HtmlField.vue";
 import LinkField from "./LinkField.vue";
@@ -22,7 +22,10 @@ import TableField from "./TableField.vue";
 import TableMultiSelectField from "./TableMultiSelectField.vue";
 import TextField from "./TextField.vue";
 import TextareaField from "./TextareaField.vue";
+import TextEditorField from "./TextEditorField.vue";
+import MarkdownEditorField from "./MarkdownEditorField.vue";
 import TimeField from "./TimeField.vue";
+import { NUMBER_FIELDTYPES } from "../FormLayout/formatNumber";
 
 /** Process-global fieldtype → component registry. */
 const registry = new Map<string, Component>();
@@ -62,6 +65,11 @@ export function getFieldComponent(fieldtype: string): Component {
   return registry.get(fieldtype) ?? registry.get(FALLBACK)!;
 }
 
+/** The fieldtypes with a control of their own: built-in ones plus app and active scoped registrations. */
+export function getFieldTypes(): string[] {
+  return [...registry.keys()].filter((fieldtype) => fieldtype !== FALLBACK);
+}
+
 registerFieldType("Link", LinkField);
 registerFieldType("Select", SelectField);
 registerFieldType("Check", CheckField);
@@ -71,7 +79,7 @@ registerFieldType("Time", TimeField);
 
 // One numeric control formats per fieldtype with lib defaults; apps register
 // their own for site-accurate settings (see formatNumber.ts).
-for (const t of ["Int", "Float", "Currency", "Percent"]) {
+for (const t of NUMBER_FIELDTYPES) {
   registerFieldType(t, NumberField);
 }
 
@@ -85,9 +93,14 @@ for (const t of ["Small Text", "Text", "Long Text"]) {
 // CodeMirror is heavy, and it's the only field pulling `frappe-ui/code-editor`.
 const CodeEditorField = defineAsyncComponent(() => import("./CodeEditorField.vue"));
 
-for (const t of ["Code", "JSON", "Markdown Editor", "HTML Editor"]) {
+for (const t of ["Code", "JSON", "HTML Editor"]) {
   registerFieldType(t, CodeEditorField);
 }
+
+// Markdown Editor is the same editor in a form and a plain textarea in a panel row.
+registerFieldType("Markdown Editor", MarkdownEditorField);
+
+registerFieldType("Text Editor", TextEditorField);
 
 // `Heading`/`HTML` are display-only (no value, no emit).
 registerFieldType("Phone", PhoneField);
@@ -96,8 +109,7 @@ registerFieldType("HTML", HtmlField);
 
 registerFieldType("Password", PasswordField);
 
-// `Color` is intentionally absent — falls back to a text box until frappe-ui
-// ships a color primitive (see plans/fieldtypes-remaining.md).
+registerFieldType("Color", ColorField);
 registerFieldType("Autocomplete", AutocompleteField);
 registerFieldType("Rating", RatingField);
 registerFieldType("Duration", DurationField);
@@ -110,6 +122,9 @@ registerFieldType("Dynamic Link", DynamicLinkField);
 registerFieldType("Attach", AttachField);
 registerFieldType("Attach Image", AttachField);
 registerFieldType("Image", ImageField);
+
+// Lazy: its inlined map images would bloat every record page.
+const GeolocationField = defineAsyncComponent(() => import("./GeolocationField.vue"));
 
 registerFieldType("Geolocation", GeolocationField);
 
@@ -125,5 +140,7 @@ registerFieldType("Table MultiSelect", TableMultiSelectField);
 
 // buildLayoutFromMeta marks `Read Only` as `readOnly`, which TextField disables.
 registerFieldType("Read Only", TextField);
+
+registerFieldType("Data", TextField);
 
 registerFieldType(FALLBACK, TextField);
