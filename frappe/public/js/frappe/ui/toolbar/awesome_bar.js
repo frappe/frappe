@@ -63,7 +63,11 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				</span>
 				<span class="help-item-navigate awesomebar-hint-tab hide">
 					<span class="help-item help-item-escape">Tab</span>
-					<span>${__("to search inside")}</span>
+					<span class="awesomebar-hint-text"></span>
+				</span>
+				<span class="help-item-navigate awesomebar-hint-back hide">
+					<span class="help-item help-item-escape">⌫</span>
+					<span>${__("to go back")}</span>
 				</span>
 			</div>
 		</div>`;
@@ -107,13 +111,18 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		return frappe.boot.user.can_search.includes(doctype) ? doctype : null;
 	}
 
-	set_scope(doctype) {
+	set_scope(doctype, from_tab = false) {
 		this.scope = doctype || null;
+		this.scope_from_tab = Boolean(this.scope && from_tab);
+		this.search_modal
+			.find(".awesomebar-scope-crumb")
+			.text(this.scope_from_tab ? `${__(this.scope)} ›` : "")
+			.toggleClass("hide", !this.scope_from_tab);
 		this.search_modal
 			.find("#navbar-search")
 			.attr(
 				"placeholder",
-				this.scope
+				this.scope && !this.scope_from_tab
 					? __("Search {0} or type a command", [__(this.scope)])
 					: __("Search or type a command")
 			);
@@ -121,8 +130,14 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	update_hints() {
-		const tab = Boolean(this.awesomplete && this.get_tab_scope(this.awesomplete));
-		this.search_modal.find(".awesomebar-hint-tab").toggleClass("hide", !tab);
+		const back = this.scope_from_tab && !this.search_modal.find("#navbar-search").val();
+		const tab = !back && this.awesomplete && this.get_tab_scope(this.awesomplete);
+		this.search_modal
+			.find(".awesomebar-hint-tab")
+			.toggleClass("hide", !tab)
+			.find(".awesomebar-hint-text")
+			.text(tab ? __("to search {0}", [__(tab)]) : "");
+		this.search_modal.find(".awesomebar-hint-back").toggleClass("hide", !back);
 	}
 
 	close() {
@@ -158,7 +173,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				icon.setAttribute("aria-hidden", "true");
 				icon.innerHTML = frappe.utils.icon("search", "sm");
 				input.parentNode.insertBefore(container, input);
+				let crumb = document.createElement("span");
+				crumb.className = "awesomebar-scope-crumb hide";
 				input_row.appendChild(icon);
+				input_row.appendChild(crumb);
 				input_row.appendChild(input);
 				container.appendChild(input_row);
 				return container;
@@ -236,7 +254,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
 						me.fetch_hook_results(txt, me._hook_search_seq);
 					}
-					if (txt && me.scope) {
+					if (me.scope && (txt || me.scope_from_tab)) {
 						me.fetch_records(txt, me._hook_search_seq);
 					}
 				}
@@ -292,13 +310,13 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				$input.trigger("blur");
 			} else if (e.key === "Backspace" && !$input.val() && this.scope) {
 				e.preventDefault();
-				this.set_scope(null);
+				this.set_scope(this.scope_from_tab ? this.get_page_scope() : null);
 				$input.trigger("input");
 			} else if (e.key === "Tab" && !e.shiftKey) {
 				const doctype = this.get_tab_scope(awesomplete);
 				if (doctype) {
 					e.preventDefault();
-					this.set_scope(doctype);
+					this.set_scope(doctype, true);
 					$input.val("").trigger("input");
 				}
 			}

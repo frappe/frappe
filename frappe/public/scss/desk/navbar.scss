@@ -157,6 +157,14 @@
 		font-size: var(--text-xs);
 	}
 
+	.awesomebar-scope-crumb {
+		flex-shrink: 0;
+		padding-left: var(--padding-sm);
+		color: var(--ink-gray-5);
+		font-size: var(--text-base);
+		white-space: nowrap;
+	}
+
 	.awesomebar-search-icon {
 		display: flex;
 		align-items: center;
