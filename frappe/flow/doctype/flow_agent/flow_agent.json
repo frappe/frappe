@@ -188,7 +188,7 @@
   },
   {
    "default": "1",
-   "description": "Let the owner of a chat with this agent share it with other people or open it to every Flow user. Turning this off stops new shares. People it was already shared with keep their view until the owner removes them.",
+   "description": "Let the owner of a chat with this agent share it with other people or open it to every Flow user. Turning this off takes back every view of its chats.",
    "fieldname": "allow_sharing",
    "fieldtype": "Check",
    "label": "Allow Sharing"

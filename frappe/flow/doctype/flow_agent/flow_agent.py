@@ -72,6 +72,7 @@ class FlowAgent(Document):
 	# end: auto-generated types
 
 	def on_update(self):
+		from frappe.flow.doctype.flow_session.flow_session import unshare_sessions
 		from frappe.flow.lib.session import warn_existing_sessions
 
 		before = self.get_doc_before_save()
@@ -80,6 +81,8 @@ class FlowAgent(Document):
 			or [row.agent for row in before.sub_agents] != [row.agent for row in self.sub_agents]
 		):
 			warn_existing_sessions([self.name])
+		if before and before.allow_sharing and not self.allow_sharing:
+			unshare_sessions(self.name)
 
 	def on_trash(self):
 		from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME

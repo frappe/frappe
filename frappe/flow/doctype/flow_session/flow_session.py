@@ -91,6 +91,8 @@ class FlowSession(Document):
 
 	def validate_share(self, docshare):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
+		if docshare.read and not frappe.get_cached_value("Flow Agent", self.agent, "allow_sharing"):
+			frappe.throw(_("This agent's chats cannot be shared."), title=_("Not Allowed"))
 		if docshare.write or docshare.share:
 			frappe.throw(_("A chat can only be shared to view."), title=_("View Only"))
 		# Frappe's everyone reaches portal users too; General access keeps it to Flow users
@@ -479,6 +481,31 @@ def on_share_removed(share, method=None):
 	"""A view of a chat taken back: the realtime relay re-checks who follows it live."""
 	if share.share_doctype == "Flow Session":
 		recheck_live_access(share.share_name, share.user)  # no user for an everyone share
+
+
+def unshare_sessions(agent: str) -> None:
+	"""Take back every view of an agent's chats: the people added and general access."""
+	session, share = frappe.qb.DocType("Flow Session"), frappe.qb.DocType("DocShare")
+	shared = (
+		frappe.qb.from_(share)
+		.join(session)
+		.on(share.share_name == session.name)
+		.select(share.share_name)
+		.distinct()
+		.where((share.share_doctype == "Flow Session") & (session.agent == agent))
+		.run(pluck=True)
+	)
+	opened = frappe.get_all(
+		"Flow Session", filters={"agent": agent, "general_access": "Everyone"}, pluck="name"
+	)
+	if shared:
+		frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", shared]})
+	if opened:
+		frappe.db.set_value(
+			"Flow Session", {"name": ["in", opened]}, "general_access", "Restricted", update_modified=False
+		)
+	for name in set(shared) | set(opened):
+		recheck_live_access(name)
 
 
 def recheck_live_access(session: str, user: str | None = None) -> None:
