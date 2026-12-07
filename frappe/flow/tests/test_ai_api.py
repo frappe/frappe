@@ -797,13 +797,31 @@ class TestSessionEndpoints(ApiCase):
 
 	def test_a_chat_is_kept_to_its_owner_when_its_agent_does_not_allow_sharing(self):
 		owner, viewer = _ensure_user(SHARER), _ensure_user(OTHER)
+		member = _ensure_user("api-share-member@example.com")
 		frappe.set_user(owner)
 		name = self.create()
+		api.share_session(name, viewer)
 		api.set_general_access(name, "Everyone")
 		self.assertTrue(api.session(name)["can_share"])
 		frappe.set_user("Administrator")
+		frappe.db.after_commit.reset()
 		self.agent.allow_sharing = 0
 		self.agent.save()
+
+		# every view it had is taken back, and the live relay rechecks who follows it
+		self.assertEqual(frappe.db.get_value("Flow Session", name, "general_access"), "Restricted")
+		self.assertFalse(frappe.share.get_share_name("Flow Session", name, viewer, everyone=0))
+		with (
+			patch("frappe.flow.doctype.flow_session.flow_session._redis_url", return_value="redis://relay"),
+			patch("redis.Redis.from_url") as connect,
+		):
+			frappe.db.after_commit.run()
+		notices = [json.loads(call.args[1]) for call in connect.return_value.publish.call_args_list]
+		self.assertIn({"session": name, "user": None, "owner": owner}, notices)
+		for user in (viewer, member):
+			frappe.set_user(user)
+			with self.subTest(user), self.assertRaises(frappe.PermissionError):
+				api.session(name)
 
 		frappe.set_user(owner)
 		self.assertFalse(api.session(name)["can_share"])
@@ -814,10 +832,10 @@ class TestSessionEndpoints(ApiCase):
 		):
 			with self.assertRaises(frappe.PermissionError):
 				call()
-		# opened to everyone before, it is now kept to its owner too
-		frappe.set_user(viewer)
-		with self.assertRaises(frappe.PermissionError):
-			api.session(name)
+		# not even Administrator, whom Frappe lets share anything
+		frappe.set_user("Administrator")
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
+			frappe.share.add("Flow Session", name, viewer)
 
 	def test_a_shared_chat_notifies_each_viewer_once_with_a_link_to_it(self):
 		viewer = _ensure_user(OTHER)
