@@ -21,6 +21,7 @@ from frappe.twofactor import (
 	LOGIN_LINK_2FA_COOKIE,
 	ExpiredLoginException,
 	authenticate_for_2factor,
+	claim_totp_code,
 	clear_2fa_data,
 	clear_default,
 	confirm_otp_token,
@@ -37,6 +38,7 @@ from frappe.twofactor import (
 	reset_otp_secret,
 	set_default,
 	should_run_2fa,
+	start_2fa,
 	two_factor_is_enabled_for_,
 )
 from frappe.utils import cint, get_email_address, set_request
@@ -54,6 +56,7 @@ class TestTwoFactor(IntegrationTestCase):
 		frappe.local.response["tmp_id"] = None
 		disable_2fa()
 		frappe.clear_cache(user=self.user)
+		frappe.cache.delete_keys(f"2fa_used_totp:{self.user}:")
 
 	def test_should_run_2fa(self):
 		"""Should return true if enabled."""
@@ -187,6 +190,26 @@ class TestTwoFactor(IntegrationTestCase):
 		time.sleep(2)
 		with self.assertRaises(ExpiredLoginException):
 			confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id)
+
+	def test_otp_app_code_logs_in_once(self):
+		set_default(self.user + "_otplogin", 1)
+		first_tmp_id, second_tmp_id = start_2fa(self.user)[0], start_2fa(self.user)[0]
+		now = datetime.datetime.now()
+		with self.freeze_time(now):
+			otp = get_otp(self.user)
+			self.assertTrue(confirm_otp_token(self.login_manager, otp=otp, tmp_id=first_tmp_id))
+			with self.assertRaises(frappe.AuthenticationError):
+				confirm_otp_token(self.login_manager, otp=otp, tmp_id=second_tmp_id)
+			self.assertIn("This code was used already", frappe.local.response["message"])
+		with self.freeze_time(now + datetime.timedelta(seconds=30)):
+			self.assertTrue(
+				confirm_otp_token(self.login_manager, otp=get_otp(self.user), tmp_id=second_tmp_id)
+			)
+
+	def test_used_code_stays_used_after_cache_clear(self):
+		self.assertTrue(claim_totp_code(self.user, "123456"))
+		frappe.clear_cache()
+		self.assertFalse(claim_totp_code(self.user, "123456"))
 
 	def enable_2fa(self, otp_app_ready=True):
 		toggle_2fa_all_role(state=True)
