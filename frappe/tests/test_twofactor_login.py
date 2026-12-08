@@ -196,6 +196,7 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			for suffix in ("_otpsecret", "_otplogin"):
 				clear_default(user + suffix)
 			get_login_attempt_tracker(user, raise_locked_exception=False).add_success_attempt()
+			frappe.cache.delete_keys(f"2fa_used_totp:{user}:")
 			frappe.delete_doc("User", user, force=True)
 		for tmp_id in self.tmp_ids:
 			frappe.cache.delete_value(
