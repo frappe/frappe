@@ -607,7 +607,7 @@ class Sidebar(Document, DeskViews):
 # ---------------------------------------------------------------------------------------
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def mark_as_standard(module: str) -> str:
 	"""Make `module`'s sidebar part of its app and return the document name.
 
@@ -664,7 +664,7 @@ def mark_as_standard(module: str) -> str:
 	return doc.name
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unmark_as_standard(sidebar: str) -> None:
 	"""Give `sidebar` back to the site by deleting its exported file and its document.
 
@@ -897,7 +897,7 @@ ARRANGED_ITEM_FIELDS = (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_app_sidebar_layer(module: str, shell: str | None = None) -> list[dict]:
 	"""Return the sidebar `module`'s app ships, as the editor arranges it.
 
@@ -936,7 +936,7 @@ def get_app_sidebar_layer(module: str, shell: str | None = None) -> list[dict]:
 	return [{**item, "hidden": int(item.get("hidden") or 0), "added": 0} for item in items]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_app_sidebar(module: str, items: list | str, shell: str | None = None) -> dict:
 	"""Store the arrangement on screen as the sidebar `module`'s app ships, and export it.
 
@@ -972,7 +972,7 @@ def save_app_sidebar(module: str, items: list | str, shell: str | None = None) -
 	return module_payload()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_app_sidebar(module: str, shell: str | None = None) -> dict:
 	"""Drop the sidebar `module`'s app ships, so the module goes back to its computed one.
 

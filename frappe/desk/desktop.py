@@ -360,7 +360,7 @@ class Workspace(DeskViews):
 		return all_custom_blocks
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_desktop_page(page: str | dict):
 	"""Apply permissions, customizations and return the configuration for a page on desk.
@@ -719,7 +719,7 @@ def prepare_widget(config, doctype, parentfield):
 	return prepare_widget_list
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_onboarding_step(name: str | int, field: str, value: int | str):
 	"""Update status of onboaridng step
 
@@ -750,7 +750,7 @@ def update_onboarding_step(name: str | int, field: str, value: int | str):
 	update_completion(name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_apps():
 	frappe.permissions.validate_desk_user()
 	return frappe.get_active_apps()

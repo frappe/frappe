@@ -580,7 +580,7 @@
    "label": "Telemetry"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "enable_telemetry",
    "fieldtype": "Check",
    "label": "Allow Sending Usage Data for Improving Applications"
@@ -926,7 +926,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 13:23:42.844453",
+ "modified": "2026-12-08 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

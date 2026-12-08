@@ -174,7 +174,7 @@ class OnboardingStep(Document):
 			frappe.throw(_("Create a {0} to finish this step.").format(doctype))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_onboarding_steps(ob_steps: str | list):
 	"""Steps as the widget renders them, for someone an onboarding using each of them is for.
 

@@ -34,7 +34,7 @@ class CustomHTMLBlock(Document):
 			self.private = 1
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_custom_blocks_for_user(
 	doctype: str,
 	txt: str,

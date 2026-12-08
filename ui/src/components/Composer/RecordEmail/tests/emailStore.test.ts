@@ -4,19 +4,24 @@ import {
   addRecipients,
   clearEmailDraft,
   closeEmail,
+  emailDraftPreview,
   emailDraftRevision,
   emailWriterState,
+  getEmailDraft,
+  hasEmailDraft,
+  loadEmailSignature,
   openEmail,
   openEmailAway,
   readEmailDraft,
-  replaceEmailDraft,
+  setEmailDraft,
   saveEmailDraft,
   storedEmailDraft,
 } from "../emailStore";
 
-afterEach(() => {
+afterEach(async () => {
   closeEmail();
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
+  await loadEmailSignature();
 });
 
 describe("openEmailAway", () => {
@@ -31,7 +36,7 @@ describe("openEmailAway", () => {
   });
 
   it("adds the address to the To of an unsent draft and keeps the rest of it", () => {
-    replaceEmailDraft("Lead", "L-1", {
+    setEmailDraft("Lead", "L-1", {
       to: ["b@x.com"],
       subject: "Hi",
       content: "Body",
@@ -45,7 +50,7 @@ describe("openEmailAway", () => {
   });
 
   it("adds an address once, whatever its case, and redraws the writer only for a change", () => {
-    replaceEmailDraft("Lead", "L-1", { to: ["b@x.com"] });
+    setEmailDraft("Lead", "L-1", { to: ["b@x.com"] });
     const before = emailDraftRevision("Lead", "L-1");
     addRecipients("Lead", "L-1", ["a@x.com", "A@x.com"]);
     expect(readEmailDraft("Lead", "L-1").to).toEqual(["b@x.com", "a@x.com"]);
@@ -95,5 +100,48 @@ describe("openEmail", () => {
     closeEmail();
     expect(emailWriterState.open).toBe(false);
     expect(readEmailDraft("Lead", "L-1").content).toBe("<p>Kept</p>");
+  });
+});
+
+describe("a page's own draft calls", () => {
+  it("seeds a draft without opening the writer, its addresses read as the writer keeps them", () => {
+    const before = emailDraftRevision("Lead", "L-1");
+    setEmailDraft("Lead", "L-1", {
+      content: "<p>Old note</p>",
+      to: "Ada <a@x.com>, b@x.com" as unknown as string[],
+    });
+    expect(emailWriterState.open).toBe(false);
+    expect(emailDraftRevision("Lead", "L-1")).toBe(before + 1);
+    expect(getEmailDraft("Lead", "L-1")).toMatchObject({
+      content: "<p>Old note</p>",
+      to: ["a@x.com", "b@x.com"],
+      subject: "",
+      attachments: [],
+    });
+  });
+
+  it("reads no draft as undefined and no preview", () => {
+    expect(getEmailDraft("Lead", "L-1")).toBeUndefined();
+    expect(emailDraftPreview("Lead", "L-1")).toBe("");
+  });
+
+  it("previews the draft's first line without the host's signature", async () => {
+    await loadEmailSignature(() => '<div class="signature">-- Ann</div>');
+    setEmailDraft("Lead", "L-1", { content: "<p>Hi Ada.</p><p>-- Ann</p>" });
+    expect(emailDraftPreview("Lead", "L-1")).toBe("Hi Ada...");
+  });
+
+  it("counts a draft of only the host's signature as no draft, with no preview", async () => {
+    await loadEmailSignature(async () => "<p>-- Ann</p>");
+    setEmailDraft("Lead", "L-1", { content: "<p></p><p>-- Ann</p>" });
+    expect(hasEmailDraft("Lead", "L-1")).toBe(false);
+    expect(emailDraftPreview("Lead", "L-1")).toBe("");
+  });
+
+  it("keeps the last signature when a read fails", async () => {
+    await loadEmailSignature(() => "<p>-- Ann</p>");
+    await loadEmailSignature(() => Promise.reject(new Error("offline")));
+    setEmailDraft("Lead", "L-1", { content: "<p>-- Ann</p>" });
+    expect(hasEmailDraft("Lead", "L-1")).toBe(false);
   });
 });

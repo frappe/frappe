@@ -12,6 +12,8 @@ export interface LinkSearchQuery {
   filters?: unknown;
   /** Rows per answer; the server's default (10) when absent. */
   limit?: number;
+  /** A whitelisted link query to search with instead of the doctype's own search. */
+  query?: string;
 }
 
 /**
@@ -21,5 +23,6 @@ export interface LinkSearchQuery {
 export function searchLinks(doctype: string, query: LinkSearchQuery): Promise<LinkSearchRow[]> {
   const params: Record<string, unknown> = { doctype, txt: query.txt, filters: query.filters };
   if (query.limit) params.page_length = query.limit;
+  if (query.query) params.query = query.query;
   return call<LinkSearchRow[]>("frappe.desk.search.search_link", params);
 }

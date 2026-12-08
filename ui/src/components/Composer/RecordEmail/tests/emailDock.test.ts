@@ -49,11 +49,13 @@ import {
   closeEmail,
   emailWriterState,
   hasEmailDraft,
+  loadEmailSignature,
   openEmail,
   openEmailAway,
   readEmailDraft,
   saveEmailDraft,
 } from "../emailStore";
+import { flushEmailDrafts } from "../emailDraftMemory";
 
 const DOCS: Record<string, Record<string, any>> = {
   "L-1": { doctype: "Lead", name: "L-1", lead_name: "Ada Lovelace" },
@@ -67,6 +69,8 @@ const page = ref("L-1");
 const pageKey = ref(0);
 /** How many docks the page has. */
 const dockCount = ref(1);
+/** Called by the page's own button in the docked pill. */
+const addComment = vi.fn();
 
 /** A record page with its docks, which may open the writer as it mounts. */
 const RecordPage = defineComponent({
@@ -78,7 +82,18 @@ const RecordPage = defineComponent({
         "main",
         { "data-page": props.name },
         Array.from({ length: dockCount.value }, () =>
-          h(RecordEmailDock, { doctype: "Lead", name: props.name })
+          h(
+            RecordEmailDock,
+            { doctype: "Lead", name: props.name },
+            {
+              "pill-actions": () =>
+                h(
+                  "button",
+                  { "data-page-action": "", onClick: addComment },
+                  "Add a comment"
+                ),
+            }
+          )
         )
       );
   },
@@ -97,7 +112,13 @@ afterEach(() => {
   page.value = "L-1";
   pageKey.value = 0;
   dockCount.value = 1;
+  addComment.mockReset();
   for (const name of ["L-1", "L-2"]) clearEmailDraft("Lead", name);
+  // A save waits 500ms to write; write it now, so it cannot land in a later test's storage.
+  flushEmailDrafts();
+  localStorage.clear();
+  document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+  void loadEmailSignature();
   document.body.innerHTML = "";
 });
 
@@ -355,11 +376,7 @@ describe("another FloatingWindow", () => {
     await settle();
   }
 
-  afterEach(() => {
-    otherMode.value = "docked";
-    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    localStorage.clear();
-  });
+  afterEach(() => (otherMode.value = "docked"));
 
   it("pops out over the floating writer, which minimizes to its pill", async () => {
     await mountWithOther();
@@ -412,10 +429,6 @@ describe("the docked writer's grip", () => {
     grip().dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
 
   beforeEach(() => (document.cookie = "user_id=ada@example.com"));
-  afterEach(() => {
-    document.cookie = "user_id=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    localStorage.clear();
-  });
 
   it("shows only while docked, with a label for assistive tech", async () => {
     await mount();
@@ -501,6 +514,45 @@ describe("the docked writer's grip", () => {
   });
 });
 
+describe("the dock's pill-actions slot", () => {
+  async function minimize() {
+    await settle();
+    find("[data-email-minimize]")!.click();
+    await settle();
+  }
+
+  it("puts the page's own buttons in the docked pill, before Close", async () => {
+    await mount();
+    openEmail("Lead", "L-1");
+    await minimize();
+    const action = inDock("[data-email-pill] [data-page-action]");
+    expect(action?.nextElementSibling?.matches("[data-email-pill-close]")).toBe(
+      true
+    );
+    action!.click();
+    expect(addComment).toHaveBeenCalledOnce();
+  });
+
+  it("leaves them out of a floating writer's pill and off the open writer", async () => {
+    await mount();
+    openEmailAway("Lead", "L-1", "ada@example.com");
+    await settle();
+    expect(find("[data-page-action]")).toBeNull();
+    await minimize();
+    expect(find("[data-email-pill]")).not.toBeNull();
+    expect(find("[data-page-action]")).toBeNull();
+  });
+
+  it("leaves them out on a phone", async () => {
+    phone.value = true;
+    await mount();
+    openEmail("Lead", "L-1");
+    await minimize();
+    expect(find("[data-email-pill]")).not.toBeNull();
+    expect(find("[data-page-action]")).toBeNull();
+  });
+});
+
 describe("hasEmailDraft", () => {
   it("is true only while the record holds an unsent email with a body of its own", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
@@ -510,11 +562,12 @@ describe("hasEmailDraft", () => {
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
   });
 
-  it("leaves out To, the subject and a .signature, and counts an attachment", () => {
+  it("leaves out To, the subject and the host's signature, and counts an attachment", async () => {
+    await mount({ signature: () => '<div class="signature">-- Ann</div>' });
     saveEmailDraft("Lead", "L-1", {
       to: ["ada@example.com"],
       subject: "Hi",
-      content: '<p></p><p class="signature">-- Ann</p>',
+      content: "<p></p><p>-- Ann</p>",
     });
     expect(hasEmailDraft("Lead", "L-1")).toBe(false);
     saveEmailDraft("Lead", "L-1", {

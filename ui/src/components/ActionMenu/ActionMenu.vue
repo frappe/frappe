@@ -15,25 +15,42 @@
 					<h3 v-if="group.label" class="px-3 pb-1 pt-2 text-sm text-ink-gray-5">
 						{{ group.label }}
 					</h3>
-					<ItemListRow
+					<!-- A native button around the row: an app that registers frappe-ui's Button
+					     globally would turn ItemListRow's `as="button"` into that component. -->
+					<button
 						v-for="item in group.items"
 						:key="item.label"
-						as="button"
 						type="button"
-						size="lg"
-						:disabled="item.disabled"
+						class="block w-full rounded-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 						:aria-disabled="item.disabled || undefined"
-						class="gap-3 text-start hover:bg-surface-gray-2"
 						@click="pick(item)"
 					>
-						<template v-if="item.icon" #prefix>
-							<span :class="[item.icon, 'size-4']" aria-hidden="true" />
-						</template>
-						<span class="block truncate">{{ item.label }}</span>
-						<template v-if="item.suffix" #suffix>
-							<span class="text-ink-gray-5">{{ item.suffix }}</span>
-						</template>
-					</ItemListRow>
+						<ItemListRow
+							size="lg"
+							:disabled="item.disabled"
+							class="gap-3"
+							:class="{ 'hover:bg-surface-gray-2': !item.disabled }"
+						>
+							<template v-if="item.icon" #prefix>
+								<span
+									:class="[
+										item.icon,
+										'size-4',
+										{ 'text-ink-red-7': item.theme === 'red' },
+									]"
+									aria-hidden="true"
+								/>
+							</template>
+							<span
+								class="block truncate"
+								:class="{ 'text-ink-red-7': item.theme === 'red' }"
+								>{{ item.label }}</span
+							>
+							<template v-if="item.suffix" #suffix>
+								<span class="text-ink-gray-5">{{ item.suffix }}</span>
+							</template>
+						</ItemListRow>
+					</button>
 				</section>
 			</div>
 		</BottomSheet>
@@ -44,9 +61,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h } from "vue";
+import { computed } from "vue";
 import { BottomSheet, Dropdown, ItemListRow } from "frappe-ui";
 import { usePhone } from "../../composables/usePhone";
+import { menuOptions } from "./menuOptions";
 import type { ActionMenuGroup, ActionMenuItem } from "./types";
 
 const props = defineProps<{
@@ -61,21 +79,7 @@ const props = defineProps<{
 const isPhone = usePhone();
 const open = defineModel<boolean>("open", { default: false });
 
-const options = computed(() =>
-	props.groups.map((group) => ({
-		group: group.label ?? "",
-		hideLabel: !group.label,
-		options: group.items.map((item) => ({
-			label: item.label,
-			icon: item.icon,
-			disabled: item.disabled,
-			onClick: item.onClick,
-			slots: item.suffix
-				? { suffix: () => h("span", { class: "text-ink-gray-5" }, item.suffix) }
-				: undefined,
-		})),
-	}))
-);
+const options = computed(() => menuOptions(props.groups));
 
 // ItemListRow only looks disabled; the click still arrives.
 function pick(item: ActionMenuItem) {

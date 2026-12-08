@@ -28,7 +28,7 @@
 		<div
 			v-if="columns.length"
 			class="relative isolate overflow-hidden rounded-4 border border-outline-gray-2"
-			:class="{ 'grid-disabled': disabled }"
+			:class="{ 'grid-read-cells': cellsReadOnly }"
 		>
 			<!-- Scroller + shadows share a `relative` box so the shadows clamp to the
 			     header/rows and don't bleed over the empty state below. -->
@@ -84,10 +84,13 @@
 								@mousedown="startResize(i, $event)"
 							/>
 						</div>
+						<!-- Above the row menus: the host's column settings, such as a gear. -->
 						<div
-							class="sticky right-0 z-10 border-l border-outline-gray-2 bg-surface-gray-2"
+							class="sticky right-0 z-10 flex items-center justify-center border-l border-outline-gray-2 bg-surface-gray-2"
 							:style="{ right: '0' }"
-						/>
+						>
+							<slot name="settings" />
+						</div>
 					</div>
 
 					<!-- Rows -->
@@ -104,7 +107,7 @@
 								<template #item="{ element: row, index: rowIndex }">
 									<div
 										class="grid-row grid items-stretch border-t border-outline-gray-2 bg-surface-base"
-										:class="{ 'cursor-pointer': disabled }"
+										:class="{ 'cursor-pointer': cellsReadOnly }"
 										:data-name="row.name || row[ROW_ID]"
 										:data-idx="rowIndex + 1"
 										:style="{
@@ -118,6 +121,7 @@
 											v-if="!disabled"
 											class="sticky left-0 z-10 flex items-center justify-center border-r border-outline-gray-2 bg-surface-base"
 											:style="{ left: '0' }"
+											@click.stop
 										>
 											<Checkbox
 												:modelValue="isSelected(row)"
@@ -133,6 +137,7 @@
 											:class="{ 'grid-drag-handle cursor-grab': !disabled }"
 											:style="{ left: numberColLeft }"
 											:title="disabled ? undefined : 'Drag to reorder'"
+											@click="rowClickEdits && $event.stopPropagation()"
 										>
 											{{ rowIndex + 1 }}
 										</div>
@@ -226,8 +231,11 @@
 			</div>
 		</div>
 
-		<!-- No columns (e.g. child meta absent). -->
-		<div v-else class="text-sm text-ink-gray-4">No columns to display</div>
+		<!-- No columns (e.g. child meta absent, or the host hid them all): settings stay reachable. -->
+		<div v-else class="flex items-center justify-between gap-2 text-sm text-ink-gray-4">
+			No columns to display
+			<slot name="settings" />
+		</div>
 
 		<div v-if="showActions" class="flex gap-2">
 			<Button
@@ -248,7 +256,9 @@
 
 		<!-- Help text and validation error sit below the control. `showDescription`
 		     hides the description while an error is shown (frappe-ui convention). -->
-		<InputDescription v-if="showDescription" :id="descriptionId" :description="description" />
+		<InputDescription v-if="showDescription" :id="descriptionId" :description="description">
+			<slot name="description">{{ description }}</slot>
+		</InputDescription>
 		<InputError v-if="hasError" :id="errorMessageId" :lines="errorLines" />
 	</div>
 </template>
@@ -303,13 +313,14 @@ const rows = defineModel<Record<string, any>[]>({ default: () => [] });
 
 defineSlots<GridSlots<T>>();
 
-// Per-column track widths: `null` = flexible (`1fr`), a number = fixed px. Seeded
+// Per-column track widths: `null` = flexible (`minmax`), a number = fixed px. Seeded
 // from the column's `width`, overridden by a drag. Re-seeding on a columns change
 // keeps existing drags (the drag wins over `width`) and adds/drops by index.
 const MIN_COL_WIDTH = 48;
 // Below this a flexible column stops shrinking and the grid scrolls sideways.
 const FLEX_COL_MIN = 128;
 const colWidths = ref<(number | null)[]>([]);
+const flexMin = (i: number) => props.columns[i]?.minWidth ?? FLEX_COL_MIN;
 watch(
 	() => props.columns,
 	(cols) => {
@@ -322,16 +333,19 @@ watch(
 );
 
 // Header and rows are one css grid spanning every column, so there's no flex seam.
-// A field track is `minmax(FLEX_COL_MIN, 1fr)` while flexible and a fixed `${w}px`
-// once resized — fixed (not `minmax(w, 1fr)`) so a resized column stays put and can shrink.
+// A flexible track is `minmax(min, min fr)`: it never drops below its `minWidth` and takes
+// leftover space in proportion to it. A resized one is a fixed `${w}px`, so it stays put and can shrink.
 const FIXED_COL = "2.5rem"; // checkbox / `#` / row menu — matches `w-10`
+const cellsReadOnly = computed(() => props.disabled || props.rowClickEdits);
 const canAddRows = computed(
 	() => !props.disabled && !props.cannotAddRows && props.columns.length > 0
 );
 const templateColumns = computed(() => {
-	const fields = colWidths.value.map((w) =>
-		w == null ? `minmax(${FLEX_COL_MIN}px, 1fr)` : `${w}px`
-	);
+	const fields = colWidths.value.map((w, i) => {
+		if (w != null) return `${w}px`;
+		const min = flexMin(i);
+		return `minmax(${min}px, ${min}fr)`;
+	});
 	const lead = props.disabled ? [FIXED_COL] : [FIXED_COL, FIXED_COL]; // (checkbox) + `#`
 	return [...lead, ...fields, FIXED_COL].join(" "); // + row menu
 });
@@ -340,7 +354,7 @@ const templateColumns = computed(() => {
 // backgrounds span the full content when the columns overflow.
 const gridMinWidth = computed(() => {
 	const fixedCount = (props.disabled ? 1 : 2) + 1; // lead tracks + row menu
-	const fieldPx = colWidths.value.reduce<number>((sum, w) => sum + (w ?? FLEX_COL_MIN), 0);
+	const fieldPx = colWidths.value.reduce<number>((sum, w, i) => sum + (w ?? flexMin(i)), 0);
 	return `calc(${fixedCount * 2.5}rem + ${fieldPx}px)`;
 });
 
@@ -545,7 +559,7 @@ const contextMenu = computed(() => {
 
 // Capture phase: an arrow must move cells before a closed picker opens on it.
 function onCellKeydown(e: KeyboardEvent) {
-	const at = props.disabled ? null : cellAt(e.target);
+	const at = cellsReadOnly.value ? null : cellAt(e.target);
 	if (!at) return;
 	const shortcut = rowShortcut(e);
 	const step = shortcut ? null : arrowStep(e);
@@ -572,7 +586,7 @@ function runRowAction(action: RowAction, rowIndex: number): number | null {
 }
 
 function onCellPaste(e: ClipboardEvent) {
-	const at = props.disabled ? null : cellAt(e.target);
+	const at = cellsReadOnly.value ? null : cellAt(e.target);
 	if (!at || !acceptsPaste(e.target)) return;
 	const block = parseBlock(e.clipboardData?.getData("text/plain") ?? "");
 	if (!isBlock(block)) return;
@@ -627,11 +641,11 @@ function cellErrorLines(row: Record<string, any>, column: T): string[] {
 	return [props.cellError?.(row, column) ?? []].flat().filter(Boolean);
 }
 
-// In a read-only grid a row click opens the dialog (a cell's content is inert,
+// Where cells only read, a row click opens the dialog (a cell's content is inert,
 // so the click reaches the row). Editable grids keep inline editing — only the row
 // menu's Edit opens the dialog there.
 function onRowClick(row: Record<string, any>, index: number) {
-	if (props.disabled) emit("edit", { row, index });
+	if (cellsReadOnly.value) emit("edit", { row, index });
 }
 </script>
 
@@ -646,9 +660,11 @@ function onRowClick(row: Record<string, any>, index: number) {
 .grid-cell :deep(textarea),
 .grid-cell :deep(select),
 .grid-cell
-	:deep(button:not([data-slot="clear"]):not([data-slot="redirect"]):not([data-slot="edit"]):not([data-slot="swatch"])),
+	:deep(button:not([data-slot="clear"]):not([data-slot="edit"]):not([data-slot="swatch"])),
 .grid-cell :deep(.combobox),
-.grid-cell :deep([data-slot="trigger"]:not(img)) {
+.grid-cell :deep([data-slot="trigger"]:not(img)),
+.grid-cell :deep([data-slot="link-value"]),
+.grid-cell :deep([data-slot="read-value"]) {
 	border: none;
 	border-radius: 0;
 	background-color: var(--surface-base);
@@ -675,6 +691,20 @@ function onRowClick(row: Record<string, any>, index: number) {
 .grid-cell.text-right :deep(input:not([type="checkbox"])),
 .grid-cell.text-right :deep(textarea) {
 	text-align: right;
+}
+
+.grid-cell :deep([data-slot="read-value"]) {
+	width: 100%;
+}
+
+.grid-cell :deep([data-slot="read-value"] > span) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.grid-cell.text-right :deep([data-slot="read-value"]) {
+	justify-content: flex-end;
 }
 
 .grid-cell.text-center :deep(input:not([type="checkbox"])),
@@ -790,19 +820,18 @@ function onRowClick(row: Record<string, any>, index: number) {
 	outline: none !important;
 }
 
-/* Read-only grid: a cell's content is inert, so a click reaches the row and the cell keeps
- * its hover. A readonly Link's redirect/edit buttons come back, shown on row hover. */
-.grid-disabled :deep(.grid-cell > *) {
+/* Read-only cells: a cell's content is inert, so a click reaches the row and the cell keeps
+ * its hover. A read-only Link's record link and edit button come back. */
+.grid-read-cells :deep(.grid-cell > *) {
 	pointer-events: none;
 }
 
-.grid-disabled .grid-cell :deep([data-slot="redirect"]),
-.grid-disabled .grid-cell :deep([data-slot="edit"]) {
+.grid-read-cells .grid-cell :deep([data-slot="link-value"] a),
+.grid-read-cells .grid-cell :deep([data-slot="edit"]) {
 	pointer-events: auto;
 }
 
-.grid-disabled .grid-row:hover :deep([data-slot="redirect"]),
-.grid-disabled .grid-row:hover :deep([data-slot="edit"]) {
+.grid-read-cells .grid-row:hover :deep([data-slot="edit"]) {
 	display: grid;
 }
 </style>

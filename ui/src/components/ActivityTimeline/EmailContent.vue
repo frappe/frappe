@@ -6,7 +6,7 @@
 		sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 		referrerpolicy="no-referrer"
 		class="prose-f email-fade block h-10 w-full"
-		:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px` }"
+		:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px`, colorScheme }"
 	/>
 </template>
 <!-- sandboxed + CSP: scripts and external resources can't load -->
@@ -25,6 +25,10 @@ const dataTheme = useDataTheme(); // needed for the iframe to inherit the host's
 // Read once: a reactive theme in the srcdoc below would reload the iframe on every toggle.
 // Later changes go through the watch at the bottom, which sets the attribute in place.
 const initialTheme = dataTheme.value;
+// The iframe's document is color-scheme: dark in dark mode. A browser paints an iframe
+// opaque, with its own canvas colour, when that scheme differs from the iframe element's,
+// so the element carries the same scheme and the card shows through.
+const colorScheme = computed(() => (dataTheme.value === "dark" ? "dark" : "light"));
 
 // reactive to content: strip inline colors + fold reply quotes into a CSS-only collapse
 const processedContent = computed(() => collapseReplyQuotes(stripEmailColors(props.content)));

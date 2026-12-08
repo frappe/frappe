@@ -138,7 +138,7 @@ def has_permission(doc, ptype, user):
 	return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_result(
 	doc: str | dict[str, Any] | Document,
 	filters: str | list | dict[str, Any],
@@ -183,7 +183,7 @@ def get_result(
 	return flt(number)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_percentage_difference(
 	doc: str | dict[str, Any], filters: str | list | dict[str, Any], result: float | int | str
 ):
@@ -221,7 +221,7 @@ def calculate_previous_result(doc, filters):
 	return get_result(doc, filters, previous_date)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_number_card(args: str | dict[str, Any]):
 	frappe.has_permission("Number Card", "read", throw=True)
 	args = frappe.parse_json(args)
@@ -234,7 +234,7 @@ def create_number_card(args: str | dict[str, Any]):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_cards_for_user(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | list | dict[str, Any]
@@ -266,7 +266,7 @@ def get_cards_for_user(
 	).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_report_number_card(args: str | dict[str, Any]):
 	card = create_number_card(args)
 	args = frappe.parse_json(args)
@@ -275,7 +275,7 @@ def create_report_number_card(args: str | dict[str, Any]):
 		add_card_to_dashboard(frappe.as_json(args))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_card_to_dashboard(args: str | dict[str, Any]):
 	args = frappe.parse_json(args)
 

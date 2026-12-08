@@ -58,4 +58,25 @@ function read(assets_json_path) {
 	return JSON.parse(contents);
 }
 
-module.exports = { update_assets_json };
+/**
+ * `existing` with an island build's keys replaced by `written`.
+ *
+ * The build owns every key whose URL starts with `own_prefix`, so an island it
+ * dropped loses its key. A key another build registers is an error: an island
+ * name is one bench-wide namespace.
+ */
+function merge_island_assets(existing, own_prefix, written) {
+	const kept = Object.fromEntries(
+		Object.entries(existing).filter(([, url]) => !url.startsWith(own_prefix))
+	);
+	const taken = Object.keys(written).filter((key) => key in kept);
+	if (taken.length)
+		throw new Error(
+			"island: a build elsewhere on this bench already registers " +
+				taken.map((key) => `"${key}" (${kept[key]})`).join(", ") +
+				".\nAn island name is one bench-wide namespace. Rename the entry."
+		);
+	return { ...kept, ...written };
+}
+
+module.exports = { update_assets_json, merge_island_assets };
