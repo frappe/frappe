@@ -238,6 +238,9 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 
 	totp = pyotp.TOTP(otp_secret)
 	if totp.verify(otp):
+		if not claim_totp_code(login_manager.user, otp):
+			tracker.add_failure_attempt()
+			login_manager.fail(_("This code was used already. Wait for the next code."), login_manager.user)
 		# show qr code only once
 		if not get_default(login_manager.user + "_otplogin"):
 			set_default(login_manager.user + "_otplogin", 1)
@@ -248,6 +251,14 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 	else:
 		tracker.add_failure_attempt()
 		login_manager.fail(_("Incorrect Verification code"), login_manager.user)
+
+
+def claim_totp_code(user: str, otp: str) -> bool:
+	"""Mark the code as used, so that it logs in only once. Return False if it was used already.
+
+	A code is valid for one 30 second step; the mark stays for two."""
+	key = frappe.cache.make_key(f"2fa_used_totp:{user}:{otp}")
+	return bool(frappe.cache.set(key, 1, ex=60, nx=True))  # nosemgrep: frappe-cache-breaks-multitenancy
 
 
 def get_verification_obj(user, token, otp_secret):
