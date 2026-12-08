@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
-    name: Integration
+    name: Integration (SQLite, ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
