@@ -285,7 +285,7 @@ frappe.ui.form.Sidebar = class {
 			absolute ? frappe.datetime.str_to_user(datetime) : comment_when(datetime);
 		const row = (user, message) =>
 			$(`<div class="form-sidebar-activity-user">
-				<a class="form-sidebar-activity-name ellipsis text-ink-gray-8"></a>
+				<a class="form-sidebar-activity-name ellipsis inline-block text-ink-gray-8"></a>
 				<div class="text-ink-gray-5">${message}</div>
 			</div>`)
 				.find(".form-sidebar-activity-name")
