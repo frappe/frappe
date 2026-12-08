@@ -894,7 +894,10 @@ class TestDB(IntegrationTestCase):
 		frappe.db.bulk_insert(
 			"ToDo",
 			fields,
-			[[f"{test_body} {i}", test_body, "Open", "Medium", "2026-12-08", None, None] for i in range(9400)],
+			[
+				[f"{test_body} {i}", test_body, "Open", "Medium", "2026-12-08", None, None]
+				for i in range(9400)
+			],
 			ignore_duplicates=True,
 		)
 
