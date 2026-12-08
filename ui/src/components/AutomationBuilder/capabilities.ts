@@ -17,6 +17,16 @@ const pending = new Set();
  */
 const OFFERED_PARAMS = { RunScript: ["server_script"] };
 
+/** A DocType picker searches with the host's link query when given one, adding the `ptype` it needs. */
+export function doctypeSearch(
+  query: string,
+  ptype: "read" | "create",
+  filters: Record<string, unknown> = {}
+) {
+  if (!query) return { query: "", filters };
+  return { query, filters: { ...filters, ptype } };
+}
+
 export function capabilitiesFor(doctype) {
   return doctype ? cache[doctype] || null : null;
 }
