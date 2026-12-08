@@ -425,9 +425,9 @@ class Browser:
 		# make copy of options to update them in header, body, footer.
 		self.body_page.options = updated_options.copy()
 		if self.header_page:
-			self.header_page.options = updated_options.copy()
+			self.header_page.options = {**updated_options, "pageRanges": ""}
 		if self.footer_page:
-			self.footer_page.options = updated_options.copy()
+			self.footer_page.options = {**updated_options, "pageRanges": ""}
 
 		margin_top = self._get_converted_num(options.get("margin-top", 0))
 		margin_bottom = self._get_converted_num(options.get("margin-bottom", 0))
