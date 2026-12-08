@@ -184,27 +184,28 @@ describe("List cell clipboard", () => {
 });
 
 describe("List open and cell menu", () => {
-  it("a click on the title selects it; its open button emits open and follows rowLink", async () => {
+  it("a click on the title emits open and follows rowLink, without selecting", async () => {
     const onOpen = vi.fn();
     const { root, router } = await mountEditable({ onOpen });
-    cell(root, "title:A").click();
-    await settle();
-    expect(cell(root, "title:A").hasAttribute("data-cursor")).toBe(true);
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(router.currentRoute.value.path).toBe("/");
-    cell(root, "title:A").querySelector<HTMLElement>(".list-open-row")!.click();
+    const title = cell(root, "title:A");
+    title.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    );
+    title.focus();
+    title.click();
     await settle();
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ row: expect.objectContaining({ name: "A" }) })
     );
     expect(router.currentRoute.value.path).toBe("/deal/A");
+    expect(title.hasAttribute("data-cursor")).toBe(false);
   });
 
   it("open's preventDefault keeps rowLink from being followed", async () => {
     const { root, router } = await mountEditable({
       onOpen: ({ event }: { event: Event }) => event.preventDefault(),
     });
-    cell(root, "title:A").querySelector<HTMLElement>(".list-open-row")!.click();
+    cell(root, "title:A").click();
     await settle();
     expect(router.currentRoute.value.path).toBe("/");
   });
@@ -218,12 +219,26 @@ describe("List open and cell menu", () => {
     expect(router.currentRoute.value.path).toBe("/deal/B");
   });
 
-  it("only an opensRow column carries the open button", async () => {
-    const { root } = await mountEditable();
-    expect(
-      cell(root, "title:B").querySelector(".list-open-row")
-    ).not.toBeNull();
-    expect(cell(root, "status:B").querySelector(".list-open-row")).toBeNull();
+  it("Enter on a selected title edits it, and draws no open button", async () => {
+    const titled = columns.map((column) =>
+      column.fieldname === "title"
+        ? {
+            ...column,
+            editable: true,
+            field: { fieldname: "title", fieldtype: "Data" },
+          }
+        : column
+    );
+    const { root, router } = await mountEditable({ columns: titled });
+    expect(root.querySelector(".list-open-row")).toBeNull();
+    cell(root, "status:A").click();
+    await settle();
+    press(cell(root, "status:A"), "ArrowLeft");
+    await settle();
+    press(cell(root, "title:A"), "Enter");
+    await settle();
+    expect(cell(root, "title:A").hasAttribute("data-editing")).toBe(true);
+    expect(router.currentRoute.value.path).toBe("/");
   });
 
   it("a right-click emits cell-menu and takes the browser's menu; Shift keeps it", async () => {

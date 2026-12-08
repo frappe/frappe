@@ -103,10 +103,10 @@ The **List module**'s opt-in inline editing. A host turns it on by passing `save
 _Avoid_: inline edit mode, sheet mode.
 
 **Cell cursor**:
-The one selected cell of an editable list, drawn as a square ring over the sheet's lines. Arrow
-keys and Tab move it; Enter, a double click, a second click or typing opens its editor. A
-column marked `opensRow` (the title) takes the cursor like any other; its open button, or
-Ctrl/⌘+Enter, opens the row.
+The one selected cell of an editable list, drawn as a ring on the cell's surface. Arrow keys and
+Tab move it; Enter, a double click, a second click or typing opens its editor. A click on a
+column marked `opensRow` (the title) opens the row instead; the keys still reach it, and Enter
+there edits it. Ctrl/⌘+Enter on any selected cell opens its row.
 _Avoid_: focus cell, active cell (the molecule's `active` is a row).
 
 ## Example dialogue

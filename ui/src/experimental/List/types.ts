@@ -13,10 +13,8 @@ export interface ListColumn extends Column {
   field?: FieldMeta;
   /** Its cells can be edited, in a list with `saveCell`; `field` names the control. */
   editable?: boolean;
-  /** In an editable list, its cells carry an open button that emits `open`, as a title column does. */
+  /** In an editable list, a click on its cell opens the row (emits `open`) instead of selecting it, as a title does. */
   opensRow?: boolean;
-  /** The header's `lucide-*` icon in an editable list; by default the field type's, and "" for none. */
-  icon?: string;
 }
 
 export type ListRowData = Record<string, unknown>;
@@ -29,7 +27,7 @@ export interface CellChange {
   previous: unknown;
 }
 
-/** The row the open button or Ctrl/⌘+Enter opened; `preventDefault()` on `event` stops `rowLink`. */
+/** The row a click on an `opensRow` cell or Ctrl/⌘+Enter opened; `preventDefault()` on `event` stops `rowLink`. */
 export interface RowOpen {
   row: ListRowData;
   event: MouseEvent | KeyboardEvent;

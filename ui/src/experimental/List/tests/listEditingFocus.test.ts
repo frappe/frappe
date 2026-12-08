@@ -110,60 +110,17 @@ describe("List focus while rows change", () => {
   });
 });
 
-describe("List sheet look", () => {
-  it("draws column lines and header icons only on an editable list", async () => {
-    const { root } = await mountEditable({
-      columns: [
-        {
-          fieldname: "status",
-          label: "Status",
-          editable: true,
-          field: { fieldname: "status", fieldtype: "Data" },
-        },
-        {
-          fieldname: "amount",
-          label: "Amount",
-          icon: "lucide-coins",
-          field: { fieldname: "amount", fieldtype: "Int" },
-        },
-        { fieldname: "note", label: "Note", icon: "" },
-      ],
-    });
-    const header = root.querySelector("[data-slot='list-header']")!;
-    expect(header.querySelectorAll(".list-column-line")).toHaveLength(3);
-    expect(header.querySelector(".lucide-type")).not.toBeNull();
-    expect(header.querySelector(".lucide-coins")).not.toBeNull();
-    expect(header.querySelectorAll("[class*='lucide-']")).toHaveLength(2);
-    expect(cell(root, "status:A").classList.contains("list-column-line")).toBe(
-      true
-    );
-  });
-
-  it("a list without editing has no lines and no icons", async () => {
-    const { root } = await mountEditable({ saveCell: undefined });
-    expect(
-      root.querySelector(".list-column-line, [class*='lucide-']")
-    ).toBeNull();
-  });
-});
-
-describe("List sheet frame", () => {
-  it("an editable list is a closed sheet: full-width row lines", async () => {
+describe("List editable look", () => {
+  it("keeps a plain list's inset row lines, gap and header", async () => {
     const { root } = await mountEditable();
     const list = root.querySelector<HTMLElement>("[data-slot='list']")!;
-    expect(list.classList.contains("list-sheet")).toBe(true);
-    const divider = root.querySelector<HTMLElement>(
-      "[data-slot='list-divider']"
-    )!;
-    expect(divider.style.gridColumn).toBe("1 / -1");
-  });
-
-  it("a list without editing keeps inset row lines and no sheet frame", async () => {
-    const { root } = await mountEditable({ saveCell: undefined });
-    expect(root.querySelector(".list-sheet")).toBeNull();
+    expect(list.style.getPropertyValue("--list-gap")).toBe("");
     const divider = root.querySelector<HTMLElement>(
       "[data-slot='list-divider']"
     )!;
     expect(divider.style.gridColumn).toBe("2 / -1");
+    expect(
+      root.querySelector("[data-slot='list-header'] [class*='lucide-']")
+    ).toBeNull();
   });
 });

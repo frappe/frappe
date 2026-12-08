@@ -239,6 +239,10 @@ export function useCellEditing(options: {
     ) {
       return;
     }
+    if (column.opensRow) {
+      if (editing.value) commit();
+      return options.open(row, event);
+    }
     event.preventDefault();
     if (isEditing(row, column)) return;
     // A press focuses the cell, and focus selects it, so read the selection the press found.
@@ -266,6 +270,8 @@ export function useCellEditing(options: {
   }
 
   function onCellFocus(row: ListRowData, column: ListColumn) {
+    // A press decides for itself: a title press opens the row, any other selects on click.
+    if (pressed?.id === cells.cellId(row, column)) return;
     if (!cursor.value)
       cursor.value = { key: keyOf(row), fieldname: column.fieldname };
   }
