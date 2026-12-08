@@ -177,6 +177,17 @@ describe("List sort", () => {
         ?.getAttribute("aria-sort")
     ).toBe("descending");
   });
+
+  it("draws a plain header for a column with sortable false", async () => {
+    const { root } = await mount(List, {
+      columns: [columns[0], { ...columns[1], sortable: false }, columns[2]],
+      rows,
+      sort: [],
+      "onUpdate:sort": () => {},
+    });
+    const labels = [...headerButtons(root)].map((button) => button.textContent?.trim());
+    expect(labels).toEqual(["Name", "Amount"]);
+  });
 });
 
 describe("List header-cell slot", () => {
