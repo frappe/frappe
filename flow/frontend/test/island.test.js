@@ -8,7 +8,9 @@ for (const name of ["window", "document", "location", "history"]) globalThis[nam
 
 const { island, loadModule, transport } = await import("./helpers/components.js");
 const { mount } = await loadModule("island.js");
-const panel = await loadModule("panel.js");
+const { hostMode } = await loadModule("panel.js");
+// how the chat the island mounted last is hosted, as App reads it from the island's props
+const mode = () => hostMode(last().options.props);
 
 // an element the island mounts into; it records the marks put on it
 const target = () => {
@@ -26,8 +28,8 @@ test("in a page's panel the island loads boot before it mounts, opens the saved 
 		props: { panel: "desk", path: "/s/S2", onNavigate: (path) => routes.push(path) },
 	});
 	const { options, router } = last();
-	assert.equal(panel.inPanel, true);
-	assert.equal(panel.panelHost, "desk");
+	assert.equal(mode().inPanel, true);
+	assert.equal(mode().panelHost, "desk");
 	assert.deepEqual(transport.calls.map(([method]) => method), ["frappe.flow.api.boot"]);
 	assert.equal(options.props.boot.user, "riya@example.com");
 	assert.equal(options.history, null);
@@ -51,8 +53,6 @@ test("a new path moves an open panel to that route, and the same path leaves it 
 	panelIsland.update({ path: "/s/S4", asked: "S4" });
 	await new Promise((resolve) => setTimeout(resolve));
 	assert.equal(router.currentRoute.value.fullPath, "/s/S4");
-	// the chat an app asked for, which the page may say it could not open
-	assert.equal(panel.askedSession, "S4");
 	assert.deepEqual(routes.slice(-1), ["/s/S4"]);
 	const count = routes.length;
 	panelIsland.update({ path: "/s/S4" });
@@ -67,7 +67,7 @@ test("a panel whose boot fails mounts without it, leaving App to try again and s
 	};
 	await mount(target(), { props: { panel: "app" } });
 	assert.equal(last().options.props.boot, null);
-	assert.equal(panel.panelHost, "app");
+	assert.equal(mode().panelHost, "app");
 });
 
 test("/flow mounts the island on the address, with the boot it rendered", async () => {
@@ -75,7 +75,8 @@ test("/flow mounts the island on the address, with the boot it rendered", async 
 	const el = target();
 	await mount(el, { props: { boot: { user: "sam@example.com" } } });
 	const { options, router } = last();
-	assert.equal(panel.inPanel, false);
+	assert.equal(mode().inPanel, false);
+	assert.equal(mode().ownsWindow, true);
 	assert.deepEqual(transport.calls, []);
 	assert.equal(options.props.boot.user, "sam@example.com");
 	assert.equal(el.marks["data-panel"], false);
