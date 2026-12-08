@@ -232,6 +232,7 @@ class TestTwoFactor(IntegrationTestCase):
 		key = parse_qs(urlparse(link).query)["key"][0]
 		set_request(method="GET", path="/api/method/frappe.www.login.login_via_key")
 		frappe.local.cookie_manager = CookieManager()
+		frappe.local.flags.commit = False
 		with (
 			patch.object(LoginManager, "login_as") as self.login_as,
 			patch("frappe.www.login.redirect_post_login"),
@@ -282,6 +283,7 @@ class TestTwoFactor(IntegrationTestCase):
 	def test_login_link_sets_up_otp_app(self):
 		self.enable_2fa(otp_app_ready=False)
 		tmp_id = self.open_login_link()
+		self.assertTrue(frappe.local.flags.commit, "GET request must keep the OTP secret and the setup email")
 		verification = get_login_link_verification(tmp_id)
 		self.assertEqual(verification["method"], "Email")
 		self.assertTrue(verification["setup"])
