@@ -70,13 +70,13 @@ def check_user_tags(dt):
 			DocTags(dt).setup()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_tag(tag: str, dt: str, dn: str, color: str | None = None):
 	"""Add a tag to a record and create the Tag master; return the stored tag name."""
 	return DocTags(dt).add(dn, tag, color=color)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str | None = None):
 	"adds a new tag to a record, and creates the Tag master"
 
@@ -99,20 +99,20 @@ def desk_tag_color(tag: str) -> str:
 	return ("Blue", "Green", "Amber", "Red", "Violet")[tag_hash % 5]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_tag(tag: str, dt: str, dn: str):
 	"removes tag from the record"
 	DocTags(dt).remove(dn, tag)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tagged_docs(doctype: str, tag: str):
 	frappe.has_permission(doctype, throw=True)
 	doctype = DocType(doctype)
 	return (frappe.qb.from_(doctype).where(doctype._user_tags.like(tag)).select(doctype.name)).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tags(doctype: str, txt: str):
 	tag = frappe.get_list("Tag", filters=[["name", "like", f"%{txt}%"]])
 	tags = [t.name for t in tag]
@@ -322,7 +322,7 @@ def update_tags(doc, tags):
 		frappe.db.delete("Tag Link", {"document_type": doc.doctype, "document_name": doc.name, "tag": tag})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_documents_for_tag(tag: str):
 	"""Search for given text in Tag Link.
 
@@ -345,6 +345,6 @@ def get_documents_for_tag(tag: str):
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tags_list_for_awesomebar():
 	return frappe.get_list("Tag", pluck="name", order_by=None)

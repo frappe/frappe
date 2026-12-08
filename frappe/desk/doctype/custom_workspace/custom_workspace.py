@@ -276,7 +276,7 @@ def _get_or_new(workspace: str) -> "CustomWorkspace":
 	return frappe.get_doc({"doctype": "Custom Workspace", "workspace": workspace})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_workspace_customization(workspace: str) -> None:
 	"""Delete the customization, restoring the pristine app-owned workspace."""
 	from frappe.desk.doctype.workspace.workspace import is_workspace_manager
