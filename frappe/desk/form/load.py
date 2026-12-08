@@ -133,7 +133,7 @@ def get_docinfo(
 		{
 			"doctype": doc.doctype,
 			"name": doc.name,
-			"attachments": get_attachments(doc.doctype, doc.name),
+			"attachments": get_attachments(doc.doctype, doc.name, include_stored_prints=True),
 			"communications": communications_except_auto_messages,
 			"automated_messages": automated_messages,
 			"versions": get_versions(doc),
@@ -219,7 +219,7 @@ def get_milestones(doctype, name, start=0, limit=20):
 	)
 
 
-def get_attachments(dt, dn):
+def get_attachments(dt, dn, include_stored_prints=False):
 	from frappe.printing.doctype.stored_print.stored_print import get_stored_files
 
 	files = frappe.get_all(
@@ -236,7 +236,10 @@ def get_attachments(dt, dn):
 		],
 		filters={"attached_to_name": str(dn), "attached_to_doctype": dt},
 	)
-	if frappe.get_meta(dt).max_attachments:
+	if not include_stored_prints:
+		stored_files = get_stored_files(dt, dn)
+		files = [file for file in files if file.name not in stored_files]
+	elif frappe.get_meta(dt).max_attachments:
 		stored_files = get_stored_files(dt, dn)
 		for file in files:
 			file.is_stored_print = file.name in stored_files

@@ -1218,14 +1218,9 @@ class Document(_DocumentBase):
 	def copy_attachments_from_amended_from(self):
 		"""Copy attachments from `amended_from`"""
 		from frappe.desk.form.load import get_attachments
-		from frappe.printing.doctype.stored_print.stored_print import get_stored_files
-
-		stored_files = get_stored_files(self.doctype, self.amended_from)
 
 		# loop through attachments
 		for attach_item in get_attachments(self.doctype, self.amended_from):
-			if attach_item.name in stored_files:
-				continue
 			# save attachments to new doc
 			_file = frappe.get_doc(
 				{
