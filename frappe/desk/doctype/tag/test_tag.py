@@ -165,6 +165,7 @@ class TestAppTags(IntegrationTestCase):
 			[{"name": "Billing", "color": "Teal"}, {"name": "VIP", "color": "Amber"}],
 		)
 		self.assertEqual(get_tags_for_app("app_b", "vi"), [{"name": "VIP", "color": "Amber"}])
+		self.assertEqual(get_tags_for_app("app_b", limit=1), [{"name": "Billing", "color": "Teal"}])
 		self.assertRaises(frappe.ValidationError, get_tags_for_app, "not_installed")
 
 	def test_get_tag_colors(self, _):

@@ -121,13 +121,15 @@ def get_tags(doctype: str, txt: str):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_tags_for_app(app: str, txt: str = "") -> list[dict]:
+def get_tags_for_app(app: str, txt: str = "", limit: int = 0) -> list[dict]:
+	"""Tags of `app` whose name contains `txt`, at most `limit` of them (all when 0)."""
 	validate_app(app)
 	return frappe.get_list(
 		"Tag",
 		filters=[["Tag App", "app_name", "=", app], ["name", "like", f"%{txt}%"]],
 		fields=["name", "color"],
 		order_by="name asc",
+		limit=limit,
 	)
 
 

@@ -13,7 +13,7 @@
 				v-model:open="tagPickerOpen"
 				v-model:query="queryText"
 				:options="tagOptions"
-				:loading="tagList.loading"
+				:loading="loadingTags"
 				:disabled="disabled"
 				:placeholder="__('Search or create tags')"
 				:side="side"
@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { useEventListener, useMediaQuery } from "@vueuse/core";
+import { useEventListener, useMediaQuery, watchDebounced } from "@vueuse/core";
 import { Badge, call, createResource, MultiSelect, Tooltip } from "frappe-ui";
 import { computed, h, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
@@ -116,17 +116,17 @@ const API = "frappe.desk.doctype.tag.tag";
 const CREATE_VALUE = "__create__";
 // collapse only past VISIBLE_TAGS + 1 so "+1 more" never replaces the one chip it hides
 const VISIBLE_TAGS = 3;
+const SEARCH_LIMIT = 30;
 
 const props = defineProps<TagPickerProps>();
 const emit = defineEmits<TagPickerEmits>();
 const tagPickerOpen = defineModel<boolean>("open", { default: false });
 
-const tagList = createResource({
-	url: `${API}.get_tags_for_app`,
-	method: "GET",
-	params: { app: props.app },
-	auto: true,
-});
+const tagList = createResource({ url: `${API}.get_tags_for_app`, method: "GET" });
+const appTags = ref<TagRecord[]>([]);
+const loadingTags = ref(false);
+let searchedText: string | undefined;
+let searchSeq = 0;
 
 // a phone has no room beside the chips, so the popovers open below them
 const wide = useMediaQuery("(min-width: 640px)");
@@ -141,8 +141,6 @@ const { localTags, appliedAtOpen, pendingColors, appliedColors, acceptsTagName }
 	colorPickerOpen,
 	(tags) => emit("change", tags)
 );
-
-const appTags = computed<TagRecord[]>(() => tagList.data || []);
 
 const visibleTags = computed(() =>
 	localTags.value.length > VISIBLE_TAGS + 1
@@ -280,10 +278,29 @@ watch(localTags, (next) => {
 	}
 });
 
+// searches can answer out of order; only the newest lands
+async function loadTags(txt: string) {
+	const seq = ++searchSeq;
+	searchedText = txt;
+	loadingTags.value = true;
+	const rows = await tagList.submit({ app: props.app, txt, limit: SEARCH_LIMIT });
+	if (seq !== searchSeq) return;
+	appTags.value = rows || [];
+	loadingTags.value = false;
+}
+
 watch(tagPickerOpen, (open) => {
 	queryText.value = "";
-	if (open) tagList.submit({ app: props.app });
+	if (open) loadTags("");
 });
+
+watchDebounced(
+	queryText,
+	(text) => {
+		if (tagPickerOpen.value && text.trim() !== searchedText) loadTags(text.trim());
+	},
+	{ debounce: 200 }
+);
 
 watch(colorPickerOpen, (open) => {
 	if (!open) pendingTag.value = "";
