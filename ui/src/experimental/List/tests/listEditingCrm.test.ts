@@ -79,3 +79,41 @@ describe("List fixes found by the CRM build", () => {
     expect(onCellMenu).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("List header in an editable list", () => {
+  it("draws the header-cell slot in place of the label", async () => {
+    const rows = freshRows();
+    const { root } = await mount(
+      List,
+      { columns, rows, saveCell: () => {} },
+      {
+        "header-cell": ({ column }: { column: { label: string } }) =>
+          `[${column.label}]`,
+      }
+    );
+    const header = root.querySelector("[data-slot='list-header']")!;
+    expect(header.textContent).toContain("[Status]");
+    expect(header.textContent).not.toMatch(/(^|[^[])Status(?!\])/);
+  });
+
+  it("drops the resize handle of a column with resizable false", async () => {
+    const rows = freshRows();
+    const fixed = columns.map((column) =>
+      column.fieldname === "status" ? { ...column, resizable: false } : column
+    );
+    const { root } = await mount(List, {
+      columns: fixed,
+      rows,
+      saveCell: () => {},
+    });
+    const headerCells = root.querySelectorAll(
+      "[data-slot='list-header'] > div"
+    );
+    const handles = (index: number) =>
+      headerCells[index].querySelectorAll(".cursor-col-resize").length;
+    const statusIndex =
+      fixed.findIndex((column) => column.fieldname === "status") + 1;
+    expect(handles(statusIndex)).toBe(0);
+    expect(handles(statusIndex + 1)).toBe(1);
+  });
+});
