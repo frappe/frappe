@@ -425,13 +425,20 @@ frappe.views.BaseList = class BaseList {
 			frappe.ui.button({
 				label: __("Load More"),
 				css_class: "btn-more",
-				onclick: () => {
-					this.start = this.data.length;
-					this.page_length = this.selected_page_count;
-					this.refresh();
-				},
+				onclick: () => this.load_more(),
 			})
 		);
+	}
+
+	load_more() {
+		this.start = this.get_next_start();
+		this.page_length = this.selected_page_count;
+		this.refresh();
+	}
+
+	/** Where the next page starts; ListView starts after its groups. */
+	get_next_start() {
+		return this.data.length;
 	}
 
 	setup_resize_handler() {
@@ -636,14 +643,20 @@ frappe.views.BaseList = class BaseList {
 		// fired when filters are added or removed
 	}
 
-	toggle_result_area() {
-		this.$result.parent(".result-container").toggle(this.data.length > 0);
-		this.$result.toggle(this.data.length > 0);
-		this.$paging_area.toggle(this.data.length > 0);
-		this.$no_result.toggle(this.data.length == 0);
+	/** What the result area shows and pages through: rows here, groups in a grouped list. */
+	get_result_count() {
+		return this.data.length;
+	}
 
-		if (this.data.length) {
-			const show_more = this.start + this.page_length <= this.data.length;
+	toggle_result_area() {
+		const count = this.get_result_count();
+		this.$result.parent(".result-container").toggle(count > 0);
+		this.$result.toggle(count > 0);
+		this.$paging_area.toggle(count > 0);
+		this.$no_result.toggle(count == 0);
+
+		if (count) {
+			const show_more = this.start + this.page_length <= count;
 			this.$paging_area.find(".btn-more").toggle(show_more);
 		}
 	}
