@@ -34,6 +34,22 @@ def test_http_error_classification():
 	error = provider_error_from_http(status_code=400, provider="openai", body=overflow)
 	assert "context_length_exceeded" in error.detail
 
+	# a full context is worded many ways, and each must lead to a compaction
+	for message in (
+		"This model's maximum context length is 8192 tokens.",
+		"prompt is too long: 250000 tokens > 200000 maximum",
+		"Input tokens exceed the configured limit of 272000 tokens.",
+		"The input (9000 tokens) is longer than the model's context length (8192 tokens).",
+		"Requested tokens exceed context limit",
+		"Input is over the model's maximum context limit",
+		"the request exceeds the available context size",
+		"The input token count exceeds the maximum number of tokens allowed",
+	):
+		error = provider_error_from_http(
+			status_code=400, provider="test", body={"error": {"message": message}}
+		)
+		assert error.kind == "context_overflow", message
+
 	# quota and subscription usage limits are not transient rate limits
 	for body in (
 		{"error": {"code": "insufficient_quota", "message": "billing quota exceeded"}},
