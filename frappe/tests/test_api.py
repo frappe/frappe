@@ -17,6 +17,7 @@ import frappe
 from frappe.installer import update_site_config
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.tests.utils import whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cint, get_test_client, get_url, get_user_by_email
@@ -659,6 +660,16 @@ class TestMethodAPI(FrappeAPITestCase):
 
 		self.assertEqual(response.json["message"], test_data)
 
+	@run_only_if(db_type_is.POSTGRES)
+	def test_request_runs_at_its_method_isolation_level(self):
+		method = "frappe.tests.test_api.transaction_isolation"
+
+		response = self.get(self.method(method), {"sid": self.sid})
+		self.assertEqual(response.json["message"], "serializable")
+
+		response = self.get(urljoin(self.site_url, f"api/v2/method/{method}"), {"sid": self.sid})
+		self.assertEqual(response.json["data"], "serializable")
+
 
 class TestQueryMethod(FrappeAPITestCase):
 	"""QUERY (RFC 10008) is a safe method with a request body: parsed like POST,
@@ -960,6 +971,11 @@ def test(
 @whitelist_for_tests(allow_guest=True, methods=["POST"], rate_limit=None)
 def test_array(data: typing.Any):
 	return data
+
+
+@whitelist_for_tests(isolation_level="serializable")
+def transaction_isolation():
+	return frappe.db.sql("show transaction_isolation")[0][0]
 
 
 @whitelist_for_tests()

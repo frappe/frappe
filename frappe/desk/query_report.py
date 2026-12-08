@@ -289,7 +289,7 @@ def get_reference_report(report):
 	return get_reference_report(reference_report)
 
 
-@frappe.whitelist()
+@frappe.whitelist(isolation_level="repeatable read")
 @frappe.read_only()
 def run(
 	report_name: str,
@@ -509,7 +509,7 @@ def get_prepared_report_result(report, filters, dn="", user=None):
 	return report_data | {"prepared_report": True, "doc": doc}
 
 
-@frappe.whitelist()
+@frappe.whitelist(isolation_level="repeatable read")
 def export_query():
 	"""export from query reports"""
 	from frappe.desk.utils import pop_csv_params

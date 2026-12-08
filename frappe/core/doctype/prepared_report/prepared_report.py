@@ -121,6 +121,15 @@ class PreparedReport(Document):
 
 
 def generate_report(prepared_report):
+	previous_isolation_level = frappe.db.isolation_level
+	frappe.db.set_isolation_level("repeatable read")
+	try:
+		_generate_report(prepared_report)
+	finally:
+		frappe.db.set_isolation_level(previous_isolation_level)
+
+
+def _generate_report(prepared_report):
 	update_job_id(prepared_report)
 
 	instance: PreparedReport = frappe.get_doc("Prepared Report", prepared_report)
