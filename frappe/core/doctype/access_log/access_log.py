@@ -42,7 +42,7 @@ class AccessLog(SQLiteLogDocument):
 		db.commit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @frappe.write_only()
 @retry(
 	stop=stop_after_attempt(3),
