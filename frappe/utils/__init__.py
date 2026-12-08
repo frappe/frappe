@@ -454,13 +454,19 @@ def _get_traceback_sanitizer():
 	def is_sensitive_name(name) -> bool:
 		return isinstance(name, str) and bool(name_pattern.search(name) or exact_pattern.search(name))
 
-	def dict_printer(v: dict) -> str:
+	def redact_keys(v: dict, parents: frozenset = frozenset()) -> dict:
+		parents = parents | {id(v)}
 		v = v.copy()
 		for k in list(v):
-			if is_sensitive_name(k):
+			if is_sensitive_name(k) or id(v[k]) in parents:
 				v[k] = placeholder
+			elif isinstance(v[k], dict):
+				v[k] = redact_keys(v[k], parents)
 
-		return str(v)
+		return v
+
+	def dict_printer(v: dict) -> str:
+		return str(redact_keys(v))
 
 	# Adapted from https://github.com/andy-landy/traceback_with_variables/blob/master/examples/format_customized.py
 	# Reused under MIT license: https://github.com/andy-landy/traceback_with_variables/blob/master/LICENSE
