@@ -9,7 +9,7 @@ from pypdf import PdfReader, PdfWriter
 import frappe
 from frappe import _
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-from frappe.desk.form.load import get_attachments
+from frappe.desk.form.load import get_attachments, get_docinfo
 from frappe.model.document import Document
 from frappe.printing.doctype.stored_print.stored_print import (
 	get_stored_files,
@@ -483,7 +483,16 @@ class TestStoredPrint(IntegrationTestCase):
 	def test_form_knows_the_stored_pdf(self):
 		doc = self.submit_and_store()
 		with patch.object(frappe.get_meta(DOCTYPE), "max_attachments", 1):
-			self.assertTrue(get_attachments(doc.doctype, doc.name)[0].is_stored_print)
+			get_docinfo(doc)
+		self.assertTrue(frappe.response["docinfo"].attachments[0].is_stored_print)
+
+	def test_attachments_leave_out_the_stored_pdf(self):
+		doc = self.submit_and_store()
+		attach_pdf(doc.doctype, doc.name, self.print_format.name)
+		self.assertEqual(
+			{file.name for file in get_attachments(doc.doctype, doc.name)},
+			{file.name for file in self.get_files(doc)} - {self.get_stored_print(doc).file},
+		)
 
 	def test_amendment_gets_no_stored_pdf(self):
 		doc = self.submit_and_store()
