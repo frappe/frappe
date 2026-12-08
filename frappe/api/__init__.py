@@ -92,6 +92,13 @@ class DocNameConverter(PathConverter):
 	part_isolating = False
 
 
+class FinalDocNameConverter(DocNameConverter):
+	"""`docname` that ends the route and takes the optional trailing slash, so ".../abc//" gives "abc/"."""
+
+	def to_python(self, value: str) -> str:
+		return value.removesuffix("/")
+
+
 # Merge all API version routing rules
 from frappe.api.v1 import url_rules as v1_rules
 from frappe.api.v2 import url_rules as v2_rules
@@ -105,7 +112,7 @@ API_URL_MAP = Map(
 	],
 	strict_slashes=False,  # Allows skipping trailing slashes
 	merge_slashes=False,
-	converters={"docname": DocNameConverter},
+	converters={"docname": DocNameConverter, "final_docname": FinalDocNameConverter},
 )
 
 
