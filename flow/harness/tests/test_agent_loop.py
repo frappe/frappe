@@ -1053,6 +1053,30 @@ async def test_threshold_compaction_folds_before_the_next_model_call(tmp_path):
 	assert _of(events, "run_ended")[-1]["reason"] == "budget"
 
 
+async def test_the_summary_is_written_without_thinking_whatever_the_sessions_level(tmp_path):
+	settings = {"model": "grove/anthropic/claude-opus-5", "reasoning_effort": "max"}
+	session, _ = _session(tmp_path, compact_threshold_tokens=100, **settings)
+	await _run(session, BIG, model=MockModel(replies=[AssistantMessage(content="first answer")]))
+
+	model = _RecordingModel(
+		replies=[
+			AssistantMessage(content="## Goal\ncompacted summary"),
+			AssistantMessage(content="final answer"),
+		]
+	)
+	await _run(session, "continue", model=model)
+
+	# thinking would spend from the summary's own output cap
+	summary, turn = model.requests
+	assert (summary.max_output_tokens is not None, summary.params) == (True, {"reasoning_effort": "off"})
+	assert (turn.max_output_tokens, turn.params) == (None, {"reasoning_effort": "max"})
+	# a compaction the user asks for is the same
+	model = _RecordingModel(replies=[AssistantMessage(content="## Goal\nall of it")])
+	handle = await session.compact(model=model)
+	await handle.task
+	assert model.requests[0].params == {"reasoning_effort": "off"}
+
+
 async def test_a_threshold_compaction_that_fails_or_is_aborted_folds_nothing(tmp_path):
 	session, events = _session(tmp_path, compact_threshold_tokens=100)
 	await _run(session, BIG, model=MockModel(replies=[AssistantMessage(content="first answer")]))
