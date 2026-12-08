@@ -15,9 +15,11 @@ permissions:
   contents: read
 
 env:
-  SHARD_COUNT: 4
+  # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
+  # workers finish close to 4 shards of 2 on fewer runner-minutes.
+  SHARD_COUNT: 2
   # Test processes that run side by side in one shard, each on its own copy of the site.
-  WORKERS: 2
+  WORKERS: 4
 
 jobs:
   checkrun:
