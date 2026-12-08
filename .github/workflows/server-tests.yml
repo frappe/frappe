@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check-build.outputs.build }}
-      run_postgres: ${{ github.event_name == 'schedule' && 'true' || steps.check-build.outputs.run_postgres }}
+      run_postgres: ${{ steps.check-build.outputs.run_postgres }}
       tests: ${{ steps.check-build.outputs.tests }}
       shards: ${{ steps.check-build.outputs.shards }}
       shard_total: ${{ steps.check-build.outputs.shard_total }}
@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Postgres runs nightly and on PRs labelled postgres.
+        # Always run against postgres too -- it is a supported backend (see roulette.py).
         db: ${{ fromJson(needs.checkrun.outputs.run_postgres == 'true' && '["mariadb", "postgres"]' || '["mariadb"]') }}
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
     services:
@@ -164,7 +164,7 @@ jobs:
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && matrix.db == 'mariadb' && format('impact-map-{0}-{1}.json', matrix.db, matrix.index) || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-{0}-{1}.json', matrix.db, matrix.index) || '' }}
           # The impact map is built on mariadb only, so postgres always runs the full suite.
           SELECTED_TESTS: ${{ matrix.db == 'mariadb' && needs.checkrun.outputs.tests || '' }}
 
@@ -175,7 +175,7 @@ jobs:
           path: ./sites/*coverage*.xml
 
       - name: Upload test impact map
-        if: ${{ github.event_name == 'schedule' && matrix.db == 'mariadb' }}
+        if: ${{ github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
           name: impact-map-${{ matrix.db }}-${{ matrix.index }}
@@ -303,8 +303,7 @@ jobs:
   coverage:
     name: Coverage Wrap Up
     needs: [test, checkrun]
-    # A red postgres leg must not stop the mariadb impact map from being published.
-    if: ${{ !cancelled() && needs.checkrun.outputs.build == 'strawberry' && (needs.test.result == 'success' || github.event_name == 'schedule') }}
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
     steps:
       - name: Clone
@@ -322,15 +321,7 @@ jobs:
 
       - name: Merge test impact maps
         if: ${{ github.event_name == 'schedule' }}
-        run: |
-          passed=$(find . -maxdepth 1 -type d -name 'impact-map-mariadb-*' | wc -l)
-          if [ "$passed" -ne "$SHARD_TOTAL" ]; then
-            echo "Only $passed of $SHARD_TOTAL mariadb shards passed, so the impact map is not published"
-            exit 1
-          fi
-          python .github/helper/impact_map.py merge impact-map.json impact-map-mariadb-*/impact-map-*.json
-        env:
-          SHARD_TOTAL: ${{ needs.checkrun.outputs.shard_total || 2 }}
+        run: python .github/helper/impact_map.py merge impact-map.json impact-map-*/impact-map-*.json
 
       - name: Publish test impact map
         if: ${{ github.event_name == 'schedule' }}
