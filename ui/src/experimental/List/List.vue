@@ -45,6 +45,7 @@
 					</ListHeaderCell>
 					<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
 					<span
+						v-if="column.resizable !== false"
 						class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
 						@pointerdown.stop.prevent="startResize(column, $event)"
 						@dblclick.stop.prevent="resetColumn(column)"

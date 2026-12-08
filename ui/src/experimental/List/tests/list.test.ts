@@ -190,6 +190,16 @@ describe("List sort", () => {
   });
 });
 
+describe("List resize", () => {
+  it("draws no resize handle for a column with resizable false", async () => {
+    const { root } = await mount(List, {
+      columns: [columns[0], { ...columns[1], resizable: false }, columns[2]],
+      rows,
+    });
+    expect(root.querySelectorAll(".cursor-col-resize")).toHaveLength(2);
+  });
+});
+
 describe("List header-cell slot", () => {
   // the slot draws the Status header; the others keep their label
   const headerCell = (({ column }: { column: { fieldname: string; label: string } }) =>
