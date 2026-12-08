@@ -109,8 +109,16 @@ def is_login_link_2fa(tmp_id):
 
 
 def get_login_link_verification(tmp_id):
-	if is_login_link_2fa(tmp_id):
-		return frappe.cache.get_value(f"{tmp_id}_verification", use_local_cache=False)
+	"""Return the step the login page shows for a login link.
+
+	Once the emailed code is in, that is the OTP App setup, so a reload keeps the QR code."""
+	if not is_login_link_2fa(tmp_id):
+		return None
+	if frappe.cache.get_value(f"{tmp_id}_email_verified", use_local_cache=False):
+		user = frappe.cache.get_value(f"{tmp_id}_usr", use_local_cache=False)
+		otp_secret = frappe.cache.get_value(f"{tmp_id}_otp_secret", use_local_cache=False)
+		return get_otp_app_setup_obj(user, otp_secret)
+	return frappe.cache.get_value(f"{tmp_id}_verification", use_local_cache=False)
 
 
 def get_login_link_tmp_id():

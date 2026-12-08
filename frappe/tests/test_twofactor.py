@@ -282,6 +282,7 @@ class TestTwoFactor(IntegrationTestCase):
 		self.assertEqual(frappe.local.response["verification"]["method"], "OTP App")
 		self.assertTrue(frappe.local.response["verification"]["qrcode"])
 		self.assertNotIn("tmp_id", frappe.local.response)
+		self.assertEqual(get_login_link_verification(tmp_id), frappe.local.response["verification"])
 		with self.freeze_time(datetime.datetime.now()):
 			self.assertEqual(self.submit_code(tmp_id, otp=get_otp(self.user)), self.user)
 		self.assertTrue(get_default(self.user + "_otplogin"))
