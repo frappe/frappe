@@ -205,9 +205,15 @@ frappe.ui.form.Dashboard = class FormDashboard {
 			if (!this.show_connections_in_sidebar()) {
 				this.render_links();
 				show = true;
-			} else if ((this.data.reports || []).length) {
-				this.render_reports_only();
-				show = true;
+			} else {
+				if (this.data_rendered) {
+					this.clear_links();
+					this.reports_rendered = true;
+				}
+				if ((this.data.reports || []).length) {
+					this.render_reports_only();
+					show = true;
+				}
 			}
 		}
 
@@ -269,9 +275,7 @@ frappe.ui.form.Dashboard = class FormDashboard {
 	refresh_connections() {
 		if (!this.has_connections()) return;
 		if (this.show_connections_in_sidebar()) {
-			this.$links?.remove();
-			this.$links = null;
-			this.data_rendered = false;
+			this.clear_links();
 			if (this.data.reports?.length) {
 				this.reports_rendered = true;
 			} else {
@@ -285,6 +289,12 @@ frappe.ui.form.Dashboard = class FormDashboard {
 			if (this._fetched_counts) this.update_badges(this.frm.dashboard_data?.count);
 		}
 		this.frm.layout.refresh_tabs();
+	}
+
+	clear_links() {
+		this.$links?.remove();
+		this.$links = null;
+		this.data_rendered = false;
 	}
 
 	has_connections() {
