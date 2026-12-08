@@ -35,18 +35,30 @@ export function useTagSession(
   // only the newest reload may land; reloads can answer out of order
   let fetchSeq = 0;
 
+  // a save and the parent's echo of it both reset savedTags in one tick; ask once per colour
+  const colorsAsked = new Set<string>();
+
   async function loadAppliedColors(names: string[]) {
-    if (!names.length) return;
-    const rows = await call<TagRecord[]>("frappe.client.get_list", {
-      doctype: "Tag",
-      filters: { name: ["in", names] },
-      fields: ["name", "color"],
-      limit_page_length: 0,
-    });
-    if (savedTags.value !== names) return;
-    appliedColors.value = Object.fromEntries(
-      rows.map((t) => [t.name, t.color]),
+    const missing = names.filter(
+      (name) => !(name in appliedColors.value) && !colorsAsked.has(name),
     );
+    if (!missing.length) return;
+    missing.forEach((name) => colorsAsked.add(name));
+    try {
+      const rows = await call<TagRecord[]>("frappe.client.get_list", {
+        doctype: "Tag",
+        filters: { name: ["in", missing] },
+        fields: ["name", "color"],
+        limit_page_length: 0,
+      });
+      const colors = Object.fromEntries(rows.map((t) => [t.name, t.color]));
+      appliedColors.value = {
+        ...appliedColors.value,
+        ...Object.fromEntries(missing.map((name) => [name, colors[name] ?? ""])),
+      };
+    } finally {
+      missing.forEach((name) => colorsAsked.delete(name));
+    }
   }
 
   function loadDocumentTags() {
