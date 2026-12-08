@@ -16,6 +16,7 @@ from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
 
 PARENT_FOR_DEFAULTS = "__2fa"
+LOGIN_LINK_2FA_COOKIE = "login_link_2fa"
 
 
 def get_default(key):
@@ -82,20 +83,78 @@ def authenticate_for_2factor(user):
 	"""Authenticate two factor for enabled user before login."""
 	if frappe.form_dict.get("otp"):
 		return
-	otp_secret = get_otpsecret_for_(user)
-	token = int(pyotp.TOTP(otp_secret).now())
-	tmp_id = frappe.generate_hash(length=8)
-	cache_2fa_data(user, token, otp_secret, tmp_id)
-	verification_obj = get_verification_obj(user, token, otp_secret)
+	tmp_id, verification_obj, _expiry = start_2fa(user)
 	# Save data in local
 	frappe.local.response["verification"] = verification_obj
 	frappe.local.response["tmp_id"] = tmp_id
 
 
-def cache_2fa_data(user, token, otp_secret, tmp_id):
+def start_2fa(user, from_login_link=False):
+	"""Send the verification code and cache what the next login request checks it against.
+
+	Return the `tmp_id`, the verification details for the login page and the seconds until both expire.
+	With `from_login_link`, the user proved who they are with a login link instead of a password."""
+	otp_secret = get_otpsecret_for_(user)
+	token = int(pyotp.TOTP(otp_secret).now())
+	tmp_id = frappe.generate_hash(length=8)
+	expiry = cache_2fa_data(user, token, otp_secret, tmp_id, from_login_link)
+	verification_obj = get_verification_obj(user, token, otp_secret)
+	if from_login_link:
+		frappe.cache.set_value(f"{tmp_id}_verification", verification_obj, expires_in_sec=expiry)
+	return tmp_id, verification_obj, expiry
+
+
+def is_login_link_2fa(tmp_id):
+	return bool(tmp_id and frappe.cache.get_value(f"{tmp_id}_login_link", use_local_cache=False))
+
+
+def get_login_link_verification(tmp_id):
+	if is_login_link_2fa(tmp_id):
+		return frappe.cache.get_value(f"{tmp_id}_verification", use_local_cache=False)
+
+
+def get_login_link_tmp_id():
+	"""The `tmp_id` of a login link waiting for its code, kept in an HttpOnly cookie.
+
+	A request that sends its own `usr` or `tmp_id` is a password login and never takes this path."""
+	if frappe.form_dict.get("usr") or frappe.form_dict.get("tmp_id"):
+		return None
+	tmp_id = frappe.request.cookies.get(LOGIN_LINK_2FA_COOKIE)
+	if tmp_id and not is_login_link_2fa(tmp_id):
+		frappe.throw(
+			_("This login link has expired. Ask for a new one."),
+			frappe.AuthenticationError,
+			title=_("Login Link Expired"),
+		)
+	return tmp_id
+
+
+def end_login_link_2fa(tmp_id):
+	clear_2fa_data(tmp_id)
+	frappe.local.cookie_manager.delete_cookie(LOGIN_LINK_2FA_COOKIE)
+
+
+def clear_2fa_data(tmp_id):
+	frappe.cache.delete_value(
+		[
+			f"{tmp_id}{key}"
+			for key in (
+				"_token",
+				"_usr",
+				"_pwd",
+				"_otp_secret",
+				"_email_verified",
+				"_login_link",
+				"_verification",
+			)
+		]
+	)
+
+
+def cache_2fa_data(user, token, otp_secret, tmp_id, from_login_link=False):
 	"""Cache and set expiry for data."""
-	usr = frappe.form_dict.get("usr")
-	pwd = frappe.form_dict.get("pwd")
+	usr = user if from_login_link else frappe.form_dict.get("usr")
+	pwd = None if from_login_link else frappe.form_dict.get("pwd")
 	verification_method = get_verification_method()
 
 	# set increased expiry time for SMS, Email and the email step of OTP App setup
@@ -104,8 +163,12 @@ def cache_2fa_data(user, token, otp_secret, tmp_id):
 		frappe.cache.set_value(tmp_id + "_token", token, expires_in_sec=expiry_time)
 	else:
 		expiry_time = frappe.flags.otp_expiry or 180
-	for k, v in {"_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}.items():
+	cached = {"_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}
+	if from_login_link:
+		cached["_login_link"] = 1
+	for k, v in cached.items():
 		frappe.cache.set_value(f"{tmp_id}{k}", v, expires_in_sec=expiry_time)
+	return expiry_time
 
 
 def two_factor_is_enabled_for_(user):
@@ -176,6 +239,7 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 				frappe.local.response["tmp_id"] = tmp_id
 				return False
 			tracker.add_success_attempt()
+			clear_2fa_data(tmp_id)
 			return True
 		else:
 			tracker.add_failure_attempt()
@@ -191,6 +255,7 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 		if not get_default(login_manager.user + "_otplogin"):
 			set_default(login_manager.user + "_otplogin", 1)
 		tracker.add_success_attempt()
+		clear_2fa_data(tmp_id)
 		return True
 	else:
 		tracker.add_failure_attempt()
