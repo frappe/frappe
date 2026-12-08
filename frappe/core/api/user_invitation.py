@@ -3,6 +3,7 @@ import frappe.utils
 from frappe import _
 from frappe.core.doctype.user_invitation.user_invitation import UserInvitation
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import ask_for_2fa_after_email_login
 
 
 @frappe.whitelist(methods=["POST"])
@@ -178,6 +179,8 @@ def _accept_invitation(key: str, in_test: bool) -> None:
 	frappe.db.commit()  # nosemgrep
 
 	if not in_test and not should_update_password:
+		if ask_for_2fa_after_email_login(invitation.user, redirect_to):
+			return
 		frappe.local.login_manager.login_as(invitation.user)
 
 	# set response

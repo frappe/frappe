@@ -2,9 +2,11 @@
 # See license.txt
 
 import re
+from unittest.mock import patch
 
 import frappe
 import frappe.utils
+from frappe.auth import CookieManager, LoginManager
 from frappe.core.api.user_invitation import (
 	_accept_invitation,
 	cancel_invitation,
@@ -13,7 +15,9 @@ from frappe.core.api.user_invitation import (
 )
 from frappe.core.doctype.user_invitation.user_invitation import mark_expired_invitations
 from frappe.tests import IntegrationTestCase
-from frappe.utils import get_user_by_email
+from frappe.twofactor import LOGIN_LINK_2FA_COOKIE
+from frappe.utils import get_user_by_email, set_request
+from frappe.utils.password import update_password
 
 emails = [
 	"test_user_invite1@example.com",
@@ -288,6 +292,39 @@ class IntegrationTestUserInvitation(IntegrationTestCase):
 			redirect_to_path="/abc",
 			app_name="frappe",
 		)
+
+	def test_accept_invitation_asks_existing_user_for_2fa(self):
+		email = "test_user_invite_2fa@example.com"
+		user = frappe.get_doc(doctype="User", email=email, first_name="Invited", send_welcome_email=0)
+		user.insert(ignore_permissions=True)
+		update_password(user.name, "Invited@Pass-12345")
+		frappe.db.set_value("User", user.name, "last_password_reset_date", frappe.utils.today())
+		self.enterContext(
+			self.change_settings(
+				"System Settings", {"enable_two_factor_auth": 1, "two_factor_method": "OTP App"}, commit=True
+			)
+		)
+		self.addCleanup(frappe.db.commit)  # nosemgrep
+		self.addCleanup(frappe.db.set_value, "Role", "All", "two_factor_auth", 0)
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+		invitation = frappe.get_doc(
+			doctype="User Invitation",
+			email=email,
+			roles=[dict(role="System Manager")],
+			redirect_to_path="/abc",
+			app_name="frappe",
+		).insert()
+		key = invitation.send_invitation_mail()
+
+		self.addCleanup(frappe.set_user, frappe.session.user)
+		set_request(method="GET", path="/api/method/frappe.core.api.user_invitation.accept_invitation")
+		frappe.local.cookie_manager = CookieManager()
+		frappe.local.login_manager = LoginManager()
+		with patch.object(LoginManager, "login_as") as login_as:
+			_accept_invitation(key, False)
+		login_as.assert_not_called()
+		self.assertTrue(frappe.local.response.location.startswith("/login"))
+		self.assertIn(LOGIN_LINK_2FA_COOKIE, frappe.local.cookie_manager.cookies)
 
 	def get_email_names(self, sent_only=True):
 		filters = {"status": "Sent"} if sent_only else None
