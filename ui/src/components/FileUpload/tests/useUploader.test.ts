@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUploader } from "../useUploader";
 import type { UploadTransport } from "../types";
+
+// the request that makes a File for a link; the engine imports it on demand
+const attachLink = vi.hoisted(() => vi.fn());
+vi.mock("../useFileUpload", () => ({ attachLink }));
 
 /** A fake transport that resolves with a deterministic url and reports progress. */
 function fakeTransport(): UploadTransport {
@@ -307,5 +311,93 @@ describe("useUploader", () => {
     expect(uploader.items[0].name).toBe("a-cropped.png");
     expect(uploader.items[0].size).toBe(60);
     expect(uploader.items[0].status).toBe("idle");
+  });
+
+  describe("attachTo", () => {
+    const attachTo = { doctype: "ToDo", docname: "TODO-0001" };
+
+    beforeEach(() => {
+      attachLink.mockReset();
+    });
+
+    it("sends the record to the transport and returns the File's name", async () => {
+      const transport = vi.fn<UploadTransport>(async (file) => ({
+        file_url: `/files/${file.name}`,
+        name: "file-1",
+      }));
+      const uploader = useUploader({ transport, attachTo });
+      uploader.add([makeFile("a.txt")]);
+
+      expect(await uploader.commit()).toEqual([
+        { file_url: "/files/a.txt", file_name: "a.txt", is_private: true, name: "file-1" },
+      ]);
+      expect(transport.mock.calls[0][1].attachTo).toEqual(attachTo);
+    });
+
+    it("makes a File for a link on the record", async () => {
+      attachLink.mockResolvedValue({ file_url: "https://example.com/a.pdf", name: "file-2" });
+      const uploader = useUploader({ transport: fakeTransport(), attachTo, isPrivate: false });
+      uploader.addLink("https://example.com/a.pdf");
+
+      const [result] = await uploader.commit();
+      expect(attachLink).toHaveBeenCalledWith("https://example.com/a.pdf", {
+        isPrivate: false,
+        folder: undefined,
+        attachTo,
+      });
+      expect(result).toMatchObject({ file_url: "https://example.com/a.pdf", name: "file-2" });
+      expect(uploader.items[0].status).toBe("done");
+    });
+
+    it("keeps a link as it is without a record", async () => {
+      const uploader = useUploader({ transport: fakeTransport() });
+      uploader.addLink("https://example.com/a.pdf");
+
+      const [result] = await uploader.commit();
+      expect(attachLink).not.toHaveBeenCalled();
+      expect(result.name).toBeUndefined();
+    });
+
+    it("marks a link the server refused as failed, so it can be retried", async () => {
+      attachLink.mockRejectedValue(new Error("Not permitted"));
+      const uploader = useUploader({ transport: fakeTransport(), attachTo });
+      uploader.addLink("https://example.com/a.pdf");
+
+      expect(await uploader.commit()).toEqual([]);
+      expect(uploader.items[0]).toMatchObject({ status: "error", error: "Not permitted" });
+    });
+  });
+
+  describe("optimize", () => {
+    const optimized = (file: File, options = {}) => {
+      const uploader = useUploader({ transport: fakeTransport(), ...options });
+      uploader.add([file]);
+      return uploader.items[0].optimize;
+    };
+    const kb = 1024;
+
+    it("starts a raster image over 200 KB optimized, as desk does", () => {
+      expect(optimized(makeFile("big.png", 300 * kb, "image/png"))).toBe(true);
+      expect(optimized(makeFile("small.png", 100 * kb, "image/png"))).toBe(false);
+    });
+
+    it("never starts an SVG or a non-image optimized", () => {
+      expect(optimized(makeFile("big.svg", 300 * kb, "image/svg+xml"))).toBe(false);
+      expect(optimized(makeFile("big.pdf", 300 * kb, "application/pdf"))).toBe(false);
+    });
+
+    it("lets the consumer's optimize option replace the size rule", () => {
+      const big = makeFile("big.png", 300 * kb, "image/png");
+      expect(optimized(big, { optimize: false })).toBe(false);
+      expect(optimized(makeFile("small.png", 10 * kb, "image/png"), { optimize: true })).toBe(true);
+    });
+
+    it("sends the image's flag with the upload", async () => {
+      const transport = vi.fn(fakeTransport());
+      const uploader = useUploader({ transport });
+      uploader.add([makeFile("big.png", 300 * kb, "image/png")]);
+      await uploader.commit();
+      expect(transport.mock.calls[0][1].optimize).toBe(true);
+    });
   });
 });

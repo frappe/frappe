@@ -27,6 +27,7 @@ from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
 from frappe.locale import get_date_format, get_number_format, get_time_format
+from frappe.model import OPTIONAL_FIELDS
 from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
@@ -977,7 +978,7 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 def _get_document_field(doc, fieldname, *args, **kwargs):
 	value = doc.get(fieldname, *args, **kwargs)
-	if isinstance(fieldname, str):
+	if isinstance(fieldname, str) and fieldname not in OPTIONAL_FIELDS:
 		_validate_attribute_read(doc, fieldname)
 		_validate_document_attribute(fieldname, value)
 	return _copy_if_container(value)

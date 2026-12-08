@@ -1,9 +1,10 @@
 import { __ } from "@flow/ui-core/translate.js";
 
 // The daemon's user_message keeps the whole text a turn sent it: the typed message plus
-// the attachment, excerpt and memory blocks Flow appended. The bubble shows the message,
-// with the files as chips.
+// the attachment, excerpt, memory and today blocks Flow appended. The bubble shows the
+// message, with the files as chips.
 const MEMORY = /\n<memory>\n[\s\S]*?\n<\/memory>$/;
+const TODAY = /\n<today>[^\n]*<\/today>$/;
 const EXCERPTS = /\n[^\n]*\n<excerpts>\n[\s\S]*?\n<\/excerpts>/;
 const FILE_BLOCK = /\n<file name="([^"]*)"[^>]*>\n[\s\S]*?\n<\/file>/g;
 const FILE_NOTE = /\n\[Attached file: ([^\n]+?) \(large; relevant excerpts follow\)\]/g;
@@ -12,6 +13,7 @@ const XML_ENTITIES = { "&quot;": '"', "&lt;": "<", "&gt;": ">", "&amp;": "&" };
 export function cleanUserText(text) {
 	const files = [];
 	const value = String(text ?? "")
+		.replace(TODAY, "")
 		.replace(MEMORY, "")
 		.replace(EXCERPTS, "")
 		.replace(FILE_BLOCK, (_, name) => {

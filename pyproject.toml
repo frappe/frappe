@@ -12,7 +12,7 @@ dependencies = [
     # core dependencies
     "Babel~=2.18.0",
     "Click~=8.4.1",
-    "filelock~=4.2.4",
+    "filelock~=4.3.3",
     "filetype~=1.2.0",
     "GitPython~=3.2.1",
     "Jinja2~=3.1.6",
@@ -190,7 +190,8 @@ apt-dependencies = ["libgl1", "libglib2.0-0"]
 
 [tool.pilot.processes.flow_server]
 frappe_command = ["flow-server", "serve"]
-env = { FLOW_SERVER_MANAGER = "supervisor" }
+socket = "flow-server/flow.sock"
+env = { FLOW_SERVER_MANAGER = "supervisor", FLOW_IDLE_EXIT_SECONDS = "600" }
 
 [tool.ruff]
 line-length = 110
@@ -252,7 +253,7 @@ nixpkgs-deps = [
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = { pypdf = false, filelock = false } # drop pypdf after 2026-11-04, filelock after 2026-11-10
+exclude-newer-package = { pypdf = false, filelock = false } # drop pypdf after 2026-11-04, filelock after 2026-12-11
 
 [tool.uv.sources]
 # Installs through uv (bench, Pilot) take the harness from this checkout, so it ships with frappe. pip installs and frappe's wheel still take the PyPI pin above.

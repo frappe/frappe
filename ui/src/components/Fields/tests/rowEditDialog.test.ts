@@ -12,6 +12,7 @@ vi.mock("frappe-ui", async (importOriginal) => {
   const real = (await importOriginal()) as Record<string, unknown>;
   return {
     ...real,
+    ...(await import("../../Grid/tests/menuStubs")),
     Dialog: defineComponent({
       props: { open: { type: Boolean, default: false } },
       emits: ["update:open"],
@@ -41,18 +42,19 @@ vi.mock("../../FormLayout/useFieldTypes", () => ({
 
 import TableField from "../TableField.vue";
 import { ResolveFieldKey } from "../../FormLayout/types";
-import { CommitKey } from "../types";
+import { CommitKey, FieldErrorsKey, fieldErrorKey } from "../types";
 import { ROW_ID } from "../rowIdentity";
-import type { CommitChannel, RowAddress } from "../types";
+import type { CommitChannel, FieldError, RowAddress } from "../types";
 
 // Stands in for every fieldtype, in the cell and in the dialog alike.
 const StubField = defineComponent({
-  props: { field: { type: Object, required: true }, modelValue: null },
+  props: { field: { type: Object, required: true }, modelValue: null, error: null },
   emits: ["update:modelValue", "change"],
   setup(props, { emit }) {
     return () =>
       h("input", {
         "data-fieldname": props.field.fieldname,
+        "data-error": props.error,
         value: props.modelValue ?? "",
         onInput: (event: any) => emit("update:modelValue", event.target.value),
         onChange: (event: any) => emit("change", event.target.value),
@@ -77,7 +79,9 @@ const childFields = [
 
 function render(
   initial: Record<string, any>[],
-  onCommit?: (fieldname: string, value: any) => void
+  onCommit?: (fieldname: string, value: any) => void,
+  errors?: Record<string, FieldError>,
+  table: Record<string, unknown> = {}
 ) {
   const rows = ref(initial);
   const emitted: { name: string; value: any }[] = [];
@@ -88,6 +92,7 @@ function render(
       committed.push({ fieldname, value, row });
       onCommit?.(fieldname, value);
     },
+    discard: () => {},
     rowChanged: () => {},
   };
   host = document.createElement("div");
@@ -95,7 +100,13 @@ function render(
   app = createApp({
     render: () =>
       h(TableField, {
-        field: { fieldname: "products", fieldtype: "Table", label: "Products", childFields },
+        field: {
+          fieldname: "products",
+          fieldtype: "Table",
+          label: "Products",
+          childFields,
+          ...table,
+        },
         modelValue: rows.value,
         "onUpdate:modelValue": (v: any) => emitted.push({ name: "update:modelValue", value: v }),
         onChange: (v: any) => emitted.push({ name: "change", value: v }),
@@ -103,14 +114,15 @@ function render(
   });
   app.provide(ResolveFieldKey, () => StubField);
   app.provide(CommitKey, channel);
+  if (errors) app.provide(FieldErrorsKey, ref(errors));
   app.mount(host);
   return { rows, emitted, committed };
 }
 
-/** The per-row edit button lives in the frozen right-hand column. */
+/** Edit sits in each row's menu, in the frozen right-hand column. */
 function openRow(index: number) {
-  const buttons = host!.querySelectorAll<HTMLElement>(".sticky.right-0 button");
-  buttons[index].dispatchEvent(new Event("click"));
+  const items = host!.querySelectorAll<HTMLElement>('.sticky.right-0 [data-menu-item="Edit"]');
+  items[index].dispatchEvent(new Event("click"));
   // The dialog's FormLayout is an async component (module-cycle break), so the
   // dynamic import has to settle before its fields are in the DOM.
   return flush();
@@ -292,5 +304,71 @@ describe("row-edit dialog", () => {
     rows.value = [{ name: "r1", qty: "1" }];
     await nextTick();
     expect(dialog()).toBeNull();
+  });
+
+  it("passes each of its row's errors to its control, and no other's", async () => {
+    const errors = {
+      qty: "The parent's own qty",
+      [fieldErrorKey({ parentfield: "products", key: "name:r2", fieldname: "qty" })]: "Too many",
+    };
+    render([{ name: "r1", qty: "1" }, { name: "r2", qty: "2" }], undefined, errors);
+
+    await openRow(1);
+    expect(errorIn("qty")).toBe("Too many");
+    expect(errorIn("notes")).toBeNull();
+
+    await openRow(0);
+    expect(errorIn("qty")).toBeNull();
+  });
+});
+
+function errorIn(fieldname: string): string | null {
+  return dialog()!.querySelector(`input[data-fieldname="${fieldname}"]`)!.getAttribute("data-error");
+}
+
+describe("Editable Grid off", () => {
+  const renderDialogGrid = (rows: Record<string, any>[]) =>
+    render(rows, undefined, undefined, { editableGrid: false });
+
+  it("draws the cells read-only", () => {
+    renderDialogGrid([{ name: "r1", qty: "1", notes: "x" }]);
+    expect(host!.querySelectorAll(".grid-cell").length).toBe(2);
+    expect(host!.querySelectorAll(".grid-cell input").length).toBe(0);
+    expect(host!.querySelectorAll('.grid-cell [data-slot="read-value"]').length).toBe(2);
+  });
+
+  it("opens an editable row dialog on a row click", async () => {
+    const row = { name: "r1", qty: "1", notes: "" };
+    renderDialogGrid([row]);
+    host!.querySelector(".grid-cell")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(dialog()).not.toBeNull();
+    typeInDialog("qty", "4");
+    expect(row.qty).toBe("4");
+  });
+
+  it("opens the dialog of a row Add Row adds", async () => {
+    const rows = ref<Record<string, any>[]>([{ name: "r1", qty: "1" }]);
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    app = createApp({
+      render: () =>
+        h(TableField, {
+          field: { fieldname: "products", fieldtype: "Table", childFields, editableGrid: false },
+          modelValue: rows.value,
+          "onUpdate:modelValue": (value: Record<string, any>[]) => (rows.value = value),
+        }),
+    });
+    app.provide(ResolveFieldKey, () => StubField);
+    app.mount(host);
+
+    const add = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Add Row"
+    )!;
+    add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(rows.value).toHaveLength(2);
+    typeInDialog("qty", "5");
+    expect(rows.value[1].qty).toBe("5");
   });
 });

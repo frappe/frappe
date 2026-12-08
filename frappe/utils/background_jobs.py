@@ -26,6 +26,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -284,6 +285,20 @@ def run_doc_method(doctype, name, doc_method, **kwargs):
 
 def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True, retry=0):
 	"""Executes job in a worker, performs commit/rollback and logs if there is any error"""
+	previous_job = getattr(frappe.local, "job", None)
+	try:
+		return _execute_job(site, method, event, job_name, kwargs, user=user, is_async=is_async, retry=retry)
+	finally:
+		# sync jobs skip frappe.destroy(), so put back the caller's frappe.local.job;
+		# a retry calls execute_job again, so every call undoes its own change
+		if not is_async:
+			if previous_job is not None:
+				frappe.local.job = previous_job
+			elif hasattr(frappe.local, "job"):
+				del frappe.local.job
+
+
+def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True, retry=0):
 	retval = None
 	retrying = False
 
@@ -357,6 +372,8 @@ def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True,
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -364,7 +381,10 @@ def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True,
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:
