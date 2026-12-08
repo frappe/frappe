@@ -2173,6 +2173,19 @@ class TestTBSanitization(IntegrationTestCase):
 		self.assertNotIn("sk_live_should_not_leak", traceback)
 		self.assertIn("val", traceback)  # the unrelated "other" key must survive
 
+	def test_sanitization_masks_keys_of_nested_dicts(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		try:
+			kwargs = {"headers": {"Authorization": "Token super-secret-value"}}  # noqa: F841
+			raise Exception
+		except Exception:
+			with patch.dict(frappe.conf, {"developer_mode": 1}):
+				traceback = frappe.get_traceback(with_context=True)
+
+		self.assertIn("kwargs =", traceback)
+		self.assertNotIn("super-secret-value", traceback)
+
 	def test_sanitization_is_case_insensitive(self):
 		try:
 			PASSWORD = "should_be_masked_now"  # noqa: F841
