@@ -520,6 +520,24 @@ class TestUser(IntegrationTestCase):
 
 		frappe.delete_doc("User", new_name)
 
+	def test_user_rename_refuses_another_users_email(self):
+		frappe.db.savepoint("rename_email_clash")
+		self.addCleanup(frappe.db.rollback, save_point="rename_email_clash")
+		with test_user(roles=[], generated_id=True) as other:
+			user = frappe.new_doc(
+				"User", email="rename-clash@example.com", first_name="Clash", send_welcome_email=0
+			)
+			user.flags.random_id = True
+			user.insert()
+
+			with self.assertRaisesRegex(frappe.ValidationError, "already another user's email"):
+				frappe.rename_doc("User", user.name, other.email, force=True)
+
+			frappe.rename_doc("User", user.name, "rename-clash-renamed", force=True)
+			self.assertEqual(
+				frappe.db.get_value("User", "rename-clash-renamed", "email"), "rename-clash@example.com"
+			)
+
 	def test_user_rename_defers_the_owner_sweep(self):
 		new_name = "test_user_rename_owner_new@example.com"
 		old_name = get_or_create_user("test_user_rename_owner@example.com")
@@ -1147,9 +1165,6 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			user.email = f"{user.name}-new@frappe.invalid"
 			with self.assertRaises(frappe.ValidationError):
 				user.save()
-
-		with test_user(roles=[]) as user, self.assertRaises(frappe.ValidationError):
-			frappe.rename_doc("User", user.name, f"{user.name}.invalid", force=True)
 
 	def test_email_patch_resets_a_standard_users_email_that_a_users_id_has(self):
 		from frappe.patches.v16_0.set_user_email_from_name import execute

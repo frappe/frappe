@@ -760,6 +760,8 @@ class User(Document):
 		frappe.clear_cache(user=old_name)
 		new_name = new_name.strip().lower()
 		self.validate_rename(old_name, new_name)
+		if not merge and get_user_by_email(new_name, include_standard_users=True) not in (None, old_name):
+			throw(_("{0} is already another user's email.").format(frappe.bold(new_name)))
 		return new_name
 
 	def validate_rename(self, old_name, new_name):
@@ -768,8 +770,6 @@ class User(Document):
 			throw(_("User {0} cannot be renamed").format(self.name))
 
 		self.validate_no_pending_owner_sweep(old_name, new_name)
-		self.validate_email_type(new_name)
-		self.validate_email_domain(new_name)
 
 	def validate_no_pending_owner_sweep(self, *names):
 		queue = get_queue("long")
