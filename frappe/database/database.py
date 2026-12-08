@@ -1647,10 +1647,20 @@ class Database:
 		:params values: iterable of values
 		"""
 		options = {"_skip_sqlite_transpilation": True} if self.db_type == "sqlite" else {}
+		rows_per_query = self._get_bulk_insert_rows_per_query(len(fields), chunk_size)
 		value_iterator = iter(values)
-		while value_chunk := tuple(itertools.islice(value_iterator, chunk_size)):
+		while value_chunk := tuple(itertools.islice(value_iterator, rows_per_query)):
 			query = self._get_bulk_insert_query(doctype, fields, len(value_chunk), ignore_duplicates)
 			self.sql(query, [value for row in value_chunk for value in row], **options)
+
+	def _get_bulk_insert_rows_per_query(self, field_count, chunk_size):
+		max_parameters = self._get_max_query_parameters()
+		if not max_parameters:
+			return chunk_size
+		return max(1, min(chunk_size, max_parameters // field_count))
+
+	def _get_max_query_parameters(self) -> int | None:
+		return None
 
 	def _get_bulk_insert_query(self, doctype, fields, row_count, ignore_duplicates):
 		insert, conflict_handler = "INSERT", ""

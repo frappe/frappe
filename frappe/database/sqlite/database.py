@@ -149,6 +149,11 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		super().connect()
 		self.begin()
 
+	def _get_max_query_parameters(self) -> int:
+		if not self._conn:
+			self.connect()
+		return self._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+
 	def get_connection(self, read_only: bool = False):
 		if not hasattr(self, "_session_time_zone"):
 			self._session_time_zone = ZoneInfo("UTC")
