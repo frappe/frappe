@@ -52,6 +52,8 @@ export interface ListProps {
   rowLink?: (row: ListRowData) => RouteLocationRaw;
   /** Where the checkbox and the last cell's text land, as a CSS length; the row bleeds past it. */
   gutter?: string;
+  /** The checkbox lane and the first column stay put when the list scrolls sideways. */
+  stickyFirstColumn?: boolean;
   /**
    * Saves one edited cell; setting it makes the list's `editable` columns editable. The
    * cell shows the new value until it settles. A rejection's `message` (or `messages`)

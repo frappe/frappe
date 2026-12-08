@@ -15,13 +15,21 @@
 			:rowHeight="rowHeight"
 			:style="{
 				'--list-row-padding-x': ROW_PADDING_X,
+				'--list-sticky-start': paddingInline ?? '0px',
+				'--list-scroll-x': stickyFirstColumn ? `${scrollLeft}px` : undefined,
 				paddingInline,
 			}"
+			:data-sticky-first="stickyFirstColumn || undefined"
+			:data-scrolled-x="scrollLeft > 0 || undefined"
 			class="flex w-max min-w-full flex-col"
 			v-bind="editable ? { role: 'grid' } : {}"
 		>
 			<ListHeader class="group sticky top-0 z-10 bg-surface-base">
-				<div class="flex items-center ps-[calc(0.5rem+1px)]" role="columnheader">
+				<div
+					class="flex items-center ps-[calc(0.5rem+1px)]"
+					:class="stickyClass(-1)"
+					role="columnheader"
+				>
 					<Checkbox
 						:modelValue="selectAllState === 'all'"
 						:indeterminate="selectAllState === 'some'"
@@ -30,10 +38,10 @@
 					/>
 				</div>
 				<div
-					v-for="column in columns"
+					v-for="(column, index) in columns"
 					:key="column.fieldname"
 					class="relative flex min-w-0"
-					:class="alignClass(column)"
+					:class="[alignClass(column), stickyClass(index)]"
 				>
 					<ListHeaderCellSort
 						v-if="sortable && column.sortable !== false"
@@ -60,109 +68,140 @@
 						/>
 					</span>
 				</div>
+				<div v-if="$slots['header-suffix']" class="flex items-center justify-center">
+					<slot name="header-suffix" />
+				</div>
 			</ListHeader>
 
-			<div
-				v-if="rows.length"
-				ref="body"
-				v-bind="{ ...wrapperProps, ...bodyAttrs }"
-				role="presentation"
-				v-on="editable ? editingListeners : {}"
-			>
-				<ListRow
-					v-for="{ row, shown } in renderedRows"
-					:key="rowValue(row)"
-					:value="rowValue(row)"
-					:route="rowLink?.(row)"
+			<!-- Rows, then the footer, are one branch: the loading rows and the empty state are the others. -->
+			<template v-if="rows.length">
+				<div
+					ref="body"
+					v-bind="{ ...wrapperProps, ...bodyAttrs }"
+					role="presentation"
+					v-on="editable ? editingListeners : {}"
 				>
-					<!-- The molecule's own `selectable` turns a row click into a toggle; the row must stay
+					<ListRow
+						v-for="{ row, shown } in renderedRows"
+						:key="rowValue(row)"
+						:value="rowValue(row)"
+						:route="rowLink?.(row)"
+					>
+						<!-- The molecule's own `selectable` turns a row click into a toggle; the row must stay
 						a link, so the checkbox is drawn here (frappe/frappe-ui#1131). -->
-					<ListCell class="ps-[calc(0.5rem+1px)]">
-						<div
-							role="checkbox"
-							:aria-checked="isSelected(rowValue(row))"
-							:aria-label="`Select ${rowValue(row)}`"
-							tabindex="0"
-							@click.stop.prevent="toggle(rowValue(row))"
-							@keydown.enter.stop.prevent="toggle(rowValue(row))"
-							@keydown.space.stop.prevent="toggle(rowValue(row))"
+						<ListCell class="ps-[calc(0.5rem+1px)]" :class="stickyClass(-1)">
+							<div
+								role="checkbox"
+								:aria-checked="isSelected(rowValue(row))"
+								:aria-label="`Select ${rowValue(row)}`"
+								tabindex="0"
+								@click.stop.prevent="toggle(rowValue(row))"
+								@keydown.enter.stop.prevent="toggle(rowValue(row))"
+								@keydown.space.stop.prevent="toggle(rowValue(row))"
+							>
+								<Checkbox
+									:modelValue="isSelected(rowValue(row))"
+									class="pointer-events-none"
+									tabindex="-1"
+									aria-hidden="true"
+								/>
+							</div>
+						</ListCell>
+						<ListCell
+							v-for="(column, index) in columns"
+							:key="column.fieldname"
+							:class="[alignClass(column), stickyClass(index)]"
+							v-bind="cellAttrs(row, column)"
+							v-on="cellListeners(row, column)"
 						>
+							<div
+								v-if="editing.isEditing(row, column)"
+								class="list-cell-editor min-w-0 flex-1"
+							>
+								<component
+									:is="fieldControl(column.field!.fieldtype)"
+									v-if="fieldControl"
+									:field="column.field"
+									:modelValue="editing.draft.value"
+									:row="row"
+									panel
+									openPicker
+									@update:modelValue="(value: unknown) => (editing.draft.value = value)"
+									@change="(value: unknown) => editing.commit(value)"
+								/>
+							</div>
 							<Checkbox
-								:modelValue="isSelected(rowValue(row))"
+								v-else-if="inlineFieldtype(column) === 'Check'"
+								:modelValue="Boolean(shown[column.fieldname])"
+								:disabled="!editing.isEditable(row, column)"
 								class="pointer-events-none"
 								tabindex="-1"
-								aria-hidden="true"
+								:aria-label="column.label"
 							/>
-						</div>
-					</ListCell>
-					<ListCell
-						v-for="column in columns"
-						:key="column.fieldname"
-						:class="alignClass(column)"
-						v-bind="cellAttrs(row, column)"
-						v-on="cellListeners(row, column)"
-					>
-						<div
-							v-if="editing.isEditing(row, column)"
-							class="list-cell-editor min-w-0 flex-1"
-						>
 							<component
-								:is="fieldControl(column.field!.fieldtype)"
-								v-if="fieldControl"
-								:field="column.field"
-								:modelValue="editing.draft.value"
-								:row="row"
-								panel
-								openPicker
-								@update:modelValue="(value: unknown) => (editing.draft.value = value)"
-								@change="(value: unknown) => editing.commit(value)"
+								:is="fieldControl('Rating')"
+								v-else-if="fieldControl && inlineFieldtype(column) === 'Rating'"
+								:field="ratingField(row, column)"
+								:modelValue="shown[column.fieldname]"
+								@change="(value: number) => cells.save(row, column, value)"
 							/>
-						</div>
-						<Checkbox
-							v-else-if="inlineFieldtype(column) === 'Check'"
-							:modelValue="Boolean(shown[column.fieldname])"
-							:disabled="!editing.isEditable(row, column)"
-							class="pointer-events-none"
-							tabindex="-1"
-							:aria-label="column.label"
-						/>
-						<component
-							:is="fieldControl('Rating')"
-							v-else-if="fieldControl && inlineFieldtype(column) === 'Rating'"
-							:field="ratingField(row, column)"
-							:modelValue="shown[column.fieldname]"
-							@change="(value: number) => cells.save(row, column, value)"
-						/>
-						<slot
-							v-else
-							name="cell"
-							:row="shown"
-							:column="column"
-							:value="valueText(shown[column.fieldname])"
-						>
-							<div class="truncate text-base text-ink-gray-8">
-								{{ valueText(shown[column.fieldname]) }}
-							</div>
-						</slot>
-						<!-- Shown under the cell while it is selected or hovered, in the tooltip's own surface;
+							<slot
+								v-else
+								name="cell"
+								:row="shown"
+								:column="column"
+								:value="valueText(shown[column.fieldname])"
+							>
+								<div class="truncate text-base text-ink-gray-8">
+									{{ valueText(shown[column.fieldname]) }}
+								</div>
+							</slot>
+							<!-- Shown under the cell while it is selected or hovered, in the tooltip's own surface;
 							frappe-ui's Tooltip cannot stay open for a selected cell. -->
-						<div
-							v-if="editable && cells.errorOf(row, column).length"
-							:id="errorId(row, column)"
-							class="list-cell-error rounded-4 bg-surface-gray-10 px-2 py-1 text-xs text-ink-base shadow-xl"
-							role="tooltip"
-						>
-							<div v-for="(line, index) in cells.errorOf(row, column)" :key="index">
-								{{ line }}
+							<div
+								v-if="editable && cells.errorOf(row, column).length"
+								:id="errorId(row, column)"
+								class="list-cell-error rounded-4 bg-surface-gray-10 px-2 py-1 text-xs text-ink-base shadow-xl"
+								role="tooltip"
+							>
+								<div
+									v-for="(line, index) in cells.errorOf(row, column)"
+									:key="index"
+								>
+									{{ line }}
+								</div>
 							</div>
-						</div>
-					</ListCell>
-				</ListRow>
-			</div>
+						</ListCell>
+					</ListRow>
+				</div>
+				<div
+					v-if="$slots['column-footer']"
+					ref="footer"
+					class="list-footer sticky bottom-0 z-10 bg-surface-base text-sm text-ink-gray-5"
+					:style="{ gridTemplateColumns: tracks.join(' '), height: `${rowHeight}px` }"
+					role="row"
+				>
+					<div :class="stickyClass(-1)" />
+					<div
+						v-for="(column, index) in columns"
+						:key="column.fieldname"
+						class="flex min-w-0 items-center"
+						:class="[alignClass(column), stickyClass(index)]"
+						role="cell"
+					>
+						<slot name="column-footer" :column="column" />
+					</div>
+					<div class="list-footer-border" aria-hidden="true" />
+				</div>
+			</template>
 			<template v-else-if="loading">
 				<ListRow v-for="index in SKELETON_ROW_COUNT" :key="index">
-					<ListCell />
-					<ListCell v-for="column in skeletonColumns" :key="column.fieldname">
+					<ListCell :class="stickyClass(-1)" />
+					<ListCell
+						v-for="(column, columnIndex) in skeletonColumns"
+						:key="column.fieldname"
+						:class="stickyClass(columnIndex)"
+					>
 						<Skeleton class="h-3 w-full rounded-1" />
 					</ListCell>
 				</ListRow>
@@ -186,6 +225,7 @@ import {
 	ListHeaderCellSort,
 	ListRow,
 } from "frappe-ui/list";
+import { useEventListener } from "@vueuse/core";
 import {
 	computed,
 	getCurrentInstance,
@@ -196,6 +236,7 @@ import {
 	shallowRef,
 	toRef,
 	useId,
+	useSlots,
 	watch,
 } from "vue";
 import type { Component } from "vue";
@@ -239,6 +280,10 @@ defineSlots<{
 	"header-cell"?: (props: { column: ListColumn }) => unknown;
 	cell?: (props: { row: ListRowData; column: ListColumn; value: string }) => unknown;
 	empty?: () => unknown;
+	/** One cell of a row kept at the bottom, on the column's track, such as a calculation. */
+	"column-footer"?: (props: { column: ListColumn }) => unknown;
+	/** A lane after the last column in the header, such as an add-column button. */
+	"header-suffix"?: () => unknown;
 }>();
 
 /** The row's own inset; the checkbox column and the last cell sit this far inside it. The checkbox
@@ -248,6 +293,11 @@ const SKELETON_ROW_COUNT = 10;
 const SKELETON_COLUMN_COUNT = 4;
 
 const scroller = ref<{ viewportElement: HTMLElement | null }>();
+const footer = ref<HTMLElement>();
+const slots = useSlots();
+// Slots are not reactive; a parent render is when a slot can come or go.
+const hasHeaderSuffix = ref(Boolean(slots["header-suffix"]));
+onBeforeUpdate(() => (hasHeaderSuffix.value = Boolean(slots["header-suffix"])));
 
 defineExpose({
 	get viewportElement() {
@@ -305,7 +355,22 @@ const skeletonColumns = computed<ListColumn[]>(() => {
 });
 
 const tracks = computed(() =>
-	columnTracks(props.loading ? skeletonColumns.value : columns.value, drafts)
+	columnTracks(props.loading ? skeletonColumns.value : columns.value, drafts, {
+		suffix: hasHeaderSuffix.value,
+	})
+);
+
+// The checkbox lane is -1; the first column is 0.
+function stickyClass(index: number) {
+	if (!props.stickyFirstColumn || index > 0) return undefined;
+	return index < 0 ? "list-sticky list-sticky-check" : "list-sticky list-sticky-first";
+}
+
+const scrollLeft = ref(0);
+useEventListener(
+	() => (props.stickyFirstColumn ? scroller.value?.viewportElement : null),
+	"scroll",
+	(event: Event) => (scrollLeft.value = (event.target as HTMLElement).scrollLeft)
 );
 
 const editable = computed(() => Boolean(props.saveCell));
@@ -386,7 +451,8 @@ async function revealCell(rowIndex: number, id: string): Promise<HTMLElement | n
 	if (!viewport) return null;
 	const header = viewport.querySelector<HTMLElement>('[data-slot="list-header"]');
 	const top = rowIndex * props.rowHeight;
-	const room = viewport.clientHeight - (header?.offsetHeight ?? 0);
+	const room =
+		viewport.clientHeight - (header?.offsetHeight ?? 0) - (footer.value?.offsetHeight ?? 0);
 	if (top < viewport.scrollTop) viewport.scrollTop = top;
 	else if (top + props.rowHeight > viewport.scrollTop + room) {
 		viewport.scrollTop = top + props.rowHeight - room;
@@ -402,10 +468,15 @@ async function revealCell(rowIndex: number, id: string): Promise<HTMLElement | n
 	return cell;
 }
 
+/** Scrolls a cell clear of the viewport's edges, and of the sticky first column. */
 function revealSideways(viewport: HTMLElement, cell: HTMLElement) {
 	const box = cell.getBoundingClientRect();
 	const view = viewport.getBoundingClientRect();
-	if (box.left < view.left) viewport.scrollLeft -= view.left - box.left;
+	const sticky = cell.classList.contains("list-sticky")
+		? null
+		: cell.parentElement?.querySelector(".list-sticky-first");
+	const left = sticky ? sticky.getBoundingClientRect().right : view.left;
+	if (box.left < left) viewport.scrollLeft -= left - box.left;
 	else if (box.right > view.right) viewport.scrollLeft += box.right - view.right;
 }
 
@@ -573,6 +644,95 @@ function alignClass(column: ListColumn) {
 .justify-end > .list-cell-editor :deep(input),
 .justify-end > .list-cell-editor :deep(textarea) {
 	text-align: right;
+}
+
+/* The footer row takes the header's geometry: the same tracks, gap and inset, and a line on the
+   lanes the header's own line uses. */
+.list-footer {
+	position: sticky;
+	display: grid;
+	align-items: stretch;
+	column-gap: var(--list-gap, 0.5rem);
+	padding-inline-end: var(--list-row-padding-x, 0px);
+}
+
+.list-footer-border {
+	position: absolute;
+	top: 0;
+	inset-inline: 0;
+	grid-column: 2 / -1;
+	border-top: 1px solid var(--outline-gray-1);
+	pointer-events: none;
+}
+
+/* A sticky cell is opaque. The checkbox lane fills the gap after it, and the first column fills
+   its gap up to the middle, where its line is: the pinned area ends there. A hovered link row lends
+   its surface. */
+.list-sticky {
+	position: sticky;
+	z-index: 2;
+	align-self: stretch;
+	background-color: var(--list-sticky-surface, var(--surface-base));
+}
+
+.list-sticky-check {
+	left: var(--list-sticky-start);
+	box-shadow: var(--list-gap, 0.5rem) 0 0 0 var(--list-sticky-surface, var(--surface-base));
+}
+
+/* A square mask over the gutter, so a scrolled row's surface never shows left of the lanes. */
+.list-sticky-check::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	right: 100%;
+	width: var(--list-sticky-start);
+	background: var(--surface-base);
+	pointer-events: none;
+}
+
+.list-sticky-first {
+	left: calc(var(--list-sticky-start) + 2rem + var(--list-gap, 0.5rem));
+	box-shadow: calc(var(--list-gap, 0.5rem) / 2) 0 0 0
+		var(--list-sticky-surface, var(--surface-base));
+}
+
+/* Scrolled sideways, a soft shadow falls past the pinned area's line. */
+[data-scrolled-x] .list-sticky-first {
+	box-shadow: calc(var(--list-gap, 0.5rem) / 2) 0 0 0
+			var(--list-sticky-surface, var(--surface-base)),
+		calc(var(--list-gap, 0.5rem) / 2 + 6px) 0 12px -6px rgb(0 0 0 / 0.12);
+}
+
+/* Scrolled sideways, a 1px line ends the pinned area, in the middle of the first column's gap. */
+[data-scrolled-x] .list-sticky-first::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	right: calc(var(--list-gap, 0.5rem) / -2);
+	width: 1px;
+	background: var(--outline-gray-2);
+	pointer-events: none;
+}
+
+:deep([data-slot="list-row"][data-interactive]:hover) {
+	--list-sticky-surface: var(--surface-gray-1);
+}
+
+@media (min-width: 640px) {
+	:deep([data-slot="list-row"]) > .list-sticky-check {
+		border-start-start-radius: 10px;
+		border-end-start-radius: 10px;
+	}
+}
+
+/* The lines draw over the sticky first column, and are cut where the row has scrolled past its
+   start, so they always begin on the first column's lane. */
+[data-sticky-first] :deep([data-slot="list-divider"]),
+[data-sticky-first] :deep([data-slot="list-header-border"]),
+[data-sticky-first] .list-footer-border {
+	z-index: 3;
+	clip-path: inset(-1px 0 -1px var(--list-scroll-x, 0px));
 }
 
 /* Without size containment the `fr` tracks resize whenever virtual scrolling swaps the
