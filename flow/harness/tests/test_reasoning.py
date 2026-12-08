@@ -43,18 +43,19 @@ def test_codex_effort_goes_into_the_responses_reasoning_object():
 	assert reasoning_params("codex/gpt-5", "off") is None
 
 
-def test_grove_effort_goes_out_in_the_words_of_the_api_that_serves_the_model(monkeypatch):
+def test_grove_gets_the_level_itself_for_flows_own_client_to_word(monkeypatch):
 	asked = []
 	monkeypatch.setattr(reasoning, "_model_info", lambda model: asked.append(model))
 	monkeypatch.setattr(reasoning, "_max_output_tokens", lambda model: asked.append(model))
 
-	assert reasoning_params("grove/openai/gpt-6-luna", "max") == {"reasoning_effort": "max"}
-	assert reasoning_params("grove/openai/gpt-6-luna", "off") is None
-
-	# Anthropic's API has no `reasoning_effort`: a Claude runs at the provider's default
-	for effort in ("minimal", "high", "max", "off"):
-		assert reasoning_params("grove/anthropic/claude-opus-5", effort) is None
-	assert reasoning_params("grove/anthropic/claude-opus-5", None) is None
+	for model in (
+		"grove/anthropic/claude-opus-5",
+		"grove/openai/gpt-6-luna",
+		"grove/baseten/unlisted",
+	):
+		for effort in ("off", "minimal", "high", "max"):
+			assert reasoning_params(model, effort) == {"reasoning_effort": effort}, model
+		assert reasoning_params(model, None) is None
 	assert asked == []  # LiteLLM is not asked about a model Flow calls itself
 
 

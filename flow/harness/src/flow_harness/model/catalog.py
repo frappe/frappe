@@ -6,9 +6,9 @@ from __future__ import annotations
 import functools
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
 	from flow_harness.events import Usage
@@ -98,6 +98,20 @@ class ModelFacts:
 	supports_images: bool
 	# dollars per million tokens: input, output, cache_read, cache_write
 	prices: Mapping[str, float]
+	# how the model's thinking can be set, as models.dev lists it; empty when it does not think
+	thinking: Sequence[Mapping[str, Any]] = ()
+
+	@property
+	def efforts(self) -> list[str]:
+		"""The thinking levels the model takes."""
+		for option in self.thinking:
+			if option.get("type") == "effort":
+				return list(option["values"])
+		return []
+
+	@property
+	def can_stop_thinking(self) -> bool:
+		return any(option.get("type") == "toggle" for option in self.thinking)
 
 	def cost(self, usage: Usage) -> float:
 		"""Dollars for one call. `usage.input_tokens` counts the cached tokens too."""
@@ -140,6 +154,7 @@ def model_facts(name: str) -> ModelFacts | None:
 		max_output_tokens=row["output"],
 		supports_images=row["images"],
 		prices=row.get("cost", {}),
+		thinking=row.get("reasoning", ()),
 	)
 
 

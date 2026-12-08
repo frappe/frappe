@@ -11,13 +11,14 @@ import base64
 import re
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 
 from flow_harness.events import (
 	AnyEvent,
 	AssistantMessage,
+	ReasoningEffort,
 	StopReason,
 	TextContent,
 	TextDelta,
@@ -46,6 +47,11 @@ from flow_harness.model.tool_display import tool_call_display_ready_event, with_
 ANTHROPIC_VERSION = "2023-06-01"
 # the output cap is required: this one is for a model the bundled list does not know
 DEFAULT_MAX_TOKENS = 32_000
+# pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
+# pi clamps both down to high on this path, and so does flow.
+_ANTHROPIC_BUDGETS: dict[str, int] = {"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384}
+# the smallest thinking budget
+_MIN_THINKING_BUDGET = 1024
 _CACHE_CONTROL = {"type": "ephemeral"}
 # how Anthropic refuses a thinking block whose signature no longer fits the request
 _REFUSED_THINKING = "Invalid `signature` in `thinking` block"
@@ -59,6 +65,11 @@ class AnthropicMessagesModel(ProviderApiModel):
 	_thinking_refused = False
 
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
+		# Anthropic's API has no `reasoning_effort`
+		effort = params.pop("reasoning_effort", None)
+		# thinking fields set in the params stand as they are
+		if "thinking" not in params and "output_config" not in params:
+			params = {**params, **_thinking_params(effort, self)}
 		payload: dict[str, Any] = {
 			"model": self._model_id,
 			"max_tokens": self.max_output_tokens or DEFAULT_MAX_TOKENS,
@@ -73,6 +84,7 @@ class AnthropicMessagesModel(ProviderApiModel):
 			payload["tools"] = _anthropic_tools(request.tools)
 		if request.max_output_tokens is not None:
 			payload["max_tokens"] = request.max_output_tokens
+		_fit_thinking_budget(payload)
 		return payload
 
 	def _request_headers(self) -> dict[str, str]:
@@ -104,6 +116,42 @@ class AnthropicMessagesModel(ProviderApiModel):
 			raise
 		finally:
 			await aclose(attempt)
+
+
+def _thinking_params(effort: Any, model: AnthropicMessagesModel) -> dict[str, Any]:
+	"""A thinking level in Anthropic's fields. A Claude that takes "max", or is not in the
+	bundled list, gets an effort; an older one gets a token budget."""
+	if effort not in get_args(ReasoningEffort):
+		return {}
+	facts = model._facts
+	efforts = facts.efforts if facts else []
+	if effort == "off":
+		if facts is not None and facts.can_stop_thinking:
+			return {"thinking": {"type": "disabled"}}
+		# the newest models cannot stop thinking: they get the lowest level
+		return {"output_config": {"effort": "low"}} if "low" in efforts else {}
+	if facts is not None and "max" not in efforts:
+		# every newer Claude takes "max": one without it is older, and takes a token budget
+		budget = _ANTHROPIC_BUDGETS.get(effort, _ANTHROPIC_BUDGETS["high"])
+		return {"thinking": {"type": "enabled", "budget_tokens": budget}}
+	level = "low" if effort == "minimal" else effort
+	if efforts and level not in efforts:
+		level = "high"  # only xhigh can be missing
+	# without `display` the newest models hide their thinking
+	return {"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": level}}
+
+
+def _fit_thinking_budget(payload: dict[str, Any]) -> None:
+	"""A thinking budget takes at most half of the output cap; below the smallest budget,
+	no thinking."""
+	thinking = payload.get("thinking")
+	if not isinstance(thinking, dict) or "budget_tokens" not in thinking:
+		return
+	budget = min(thinking["budget_tokens"], payload["max_tokens"] // 2)
+	if budget < _MIN_THINKING_BUDGET:
+		del payload["thinking"]
+	else:
+		payload["thinking"] = {**thinking, "budget_tokens": budget}
 
 
 def _without_thinking(payload: dict[str, Any]) -> dict[str, Any]:
