@@ -200,12 +200,13 @@ class TestDocument(IntegrationTestCase):
 		doc = new_doc_with_child_rows(["first", "second", "third"])
 		with (
 			patch.object(Document, "insert_in_bulk", True),
-			patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries,
+			patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert,
 		):
 			doc.insert()
 
 		child_doctype = doc.child_table[0].doctype
-		self.assertEqual(count_inserts(queries, child_doctype), 1)
+		child_inserts = [call for call in bulk_insert.call_args_list if call.args[0] == child_doctype]
+		self.assertEqual([len(call.args[2]) for call in child_inserts], [3])
 		self.assertFalse([row for row in doc.child_table if row.is_new()])
 
 		saved_rows = frappe.get_all(
