@@ -170,7 +170,7 @@ class LoginManager:
 
 		return self.finish_login()
 
-	def login_with_link(self, tmp_id: str):
+	def login_with_link(self, tmp_id: str) -> bool | None:
 		"""Finish a login that a login link started: the link stands in for the password."""
 		user = frappe.cache.get_value(f"{tmp_id}_usr", use_local_cache=False)
 		if not frappe.db.get_value("User", user, "enabled"):
