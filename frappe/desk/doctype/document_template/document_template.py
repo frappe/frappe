@@ -102,7 +102,7 @@ class DocumentTemplate(Document):
 			frappe.throw(_("Only the owner can convert a private template to public"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_templates(
 	reference_doctype: str,
 	limit_start: int = 0,

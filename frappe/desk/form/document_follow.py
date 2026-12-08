@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 	from frappe.model.document import Document
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_follow(doctype: str, doc_name: str | int, following: bool | str):
 	following = frappe.utils.sbool(following)
 	if following:
@@ -26,7 +26,7 @@ def update_follow(doctype: str, doc_name: str | int, following: bool | str):
 		return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def follow_document(doctype: str, doc_name: str | int) -> Document | bool:
 	return _follow_document(doctype, doc_name, frappe.session.user)
 
@@ -85,7 +85,7 @@ def _follow_document(doctype: str, doc_name: str, user: str) -> Document | bool:
 	return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unfollow_document(doctype: str, doc_name: str | int) -> bool:
 	return _unfollow_document(doctype, doc_name, frappe.session.user)
 

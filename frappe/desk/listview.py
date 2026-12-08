@@ -16,7 +16,7 @@ from frappe.query_builder.utils import DocType
 from frappe.utils import cint
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_list_settings(doctype: str):
 	try:
 		return frappe.get_cached_doc("List View Settings", doctype)
@@ -24,7 +24,7 @@ def get_list_settings(doctype: str):
 		frappe.clear_messages()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_list_settings(doctype: str, values: str | dict[str, Any]):
 	try:
 		doc = frappe.get_doc("List View Settings", doctype)
@@ -41,7 +41,7 @@ AGGREGATES = {"COUNT": Count, "SUM": Sum, "AVG": Avg, "MIN": Min, "MAX": Max}
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_assignee_groups(
 	doctype: str,
 	fields: str | list,
@@ -136,7 +136,7 @@ def _parse_aggregate(field: dict) -> tuple[str, str, str]:
 	return fn.upper(), fieldname, alias
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_group_by_count(doctype: str, current_filters: str | list, field: str) -> list[dict]:
 	current_filters = frappe.parse_json(current_filters)
 

@@ -20,7 +20,7 @@ from frappe.utils.data import get_filter
 from frappe.utils.scheduler import is_scheduler_inactive
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_submitted_linked_docs(
 	doctype: str, name: str, ignore_doctypes_on_cancel_all: str | list[str] | None = None
 ) -> list[tuple]:
@@ -427,7 +427,7 @@ def get_referencing_documents(
 MAX_SYNCHRONOUS_LINKED_DOCS = 50
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_all_linked_docs(
 	docs: str | list | None = None,
 	ignore_doctypes_on_cancel_all: str | list[str] | None = None,
@@ -480,7 +480,7 @@ def is_cancelled_in_background(doctype):
 MAX_LINKED_DOCUMENTS_LISTED = 500
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_docs_to_delete(doctype: str, name: str) -> dict:
 	"""Get the documents blocking deletion of the given document, recursively,
 	deepest first; unreadable ones are neither returned nor traversed. Past
@@ -524,7 +524,7 @@ def collect_deletion_blockers(doctype: str, name: str, limit: int | None = None)
 	return docs, False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_all_linked_docs(
 	docs: str | list | None = None, root_doctype: str | None = None, root_name: str | None = None
 ) -> dict | None:
@@ -980,7 +980,7 @@ def count_linked_docs(doctype: str, filters: list, or_filters: list, ignore_perm
 	return frappe.qb.from_(query).select(Count("*")).run()[0][0]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get(
 	doctype: str,
 	docname: str,
@@ -1005,7 +1005,7 @@ def get(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_doctypes(doctype: str, without_ignore_user_permissions_enabled: int | bool = False):
 	"""add list of doctypes this doctype is 'linked' with.
 

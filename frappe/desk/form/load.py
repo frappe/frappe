@@ -31,7 +31,7 @@ from frappe.permissions import (
 from frappe.utils.data import cstr
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def getdoc(doctype: str, name: str | int):
 	"""
 	Loads a doclist for a given document. This method is called directly from the client.
@@ -70,7 +70,7 @@ def getdoc(doctype: str, name: str | int):
 	frappe.response.docs.append(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def getdoctype(doctype: str, with_parent: int | bool = False):
 	"""load doctype"""
 	validate_desk_user()
@@ -102,7 +102,7 @@ def get_meta_bundle(doctype):
 	return bundle
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_docinfo(
 	doc: Document | dict | str | None = None,
 	doctype: str | None = None,
@@ -270,7 +270,7 @@ def get_permlevel_restricted_fieldnames(dt) -> set:
 	return restricted
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_filtered_attachments(dt: str, dn: str | int, filters: str):
 	frappe.read_doc(dt, dn)
 	filters = frappe.parse_json(filters)
@@ -388,7 +388,7 @@ def get_versions(doc: "Document") -> list[dict]:
 	return mask_version_data(readable_versions, doc.doctype)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_communications(doctype: str, name: str | int, start: str | int = 0, limit: str | int = 20):
 	from frappe.utils import cint
 
@@ -634,7 +634,7 @@ def update_user_info(docinfo, doc=None):
 	frappe.utils.add_user_info(users, docinfo.user_info)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_user_info_for_viewers(users: str | list):
 	validate_desk_user()
 

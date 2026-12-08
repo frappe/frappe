@@ -32,7 +32,7 @@ class ListViewSettings(Document):
 	pass
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_listview_settings(
 	doctype: str, listview_settings: str | dict[str, Any], removed_listview_fields: str | list[str]
 ):
@@ -92,7 +92,7 @@ def set_in_list_view_property(doctype, field, value):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_default_listview_fields(doctype: str):
 	meta = frappe.get_meta(doctype)
 	path = frappe.get_module_path(

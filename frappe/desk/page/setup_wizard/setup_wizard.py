@@ -80,7 +80,7 @@ def get_setup_stages(args, include_app_input_stages=True):  # nosemgrep
 	return stages
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def setup_complete(args: str | dict[str, Any]):
 	"""Calls hooks for `setup_wizard_complete`, sets home page as `desktop`
 	and clears cache. If wizard breaks, calls `setup_wizard_exception` hook"""
@@ -196,7 +196,7 @@ def complete_app_setup(
 		frappe.throw(_("Setup is already in progress. Please try again in a moment."))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def initialize_system_settings_and_user(
 	system_settings_data: str | dict[str, Any], user_data: str | dict[str, Any]
 ):
@@ -574,7 +574,7 @@ def disable_future_access():
 	frappe.db.set_single_value("System Settings", "setup_complete", frappe.is_setup_complete())
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def load_messages(language: str):
 	"""Load translation messages for given language from all `setup_wizard_requires`
 	javascript files"""
@@ -587,7 +587,7 @@ def load_messages(language: str):
 	return frappe.local.lang
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load_languages():
 	Language = frappe.qb.DocType("Language")
 	language_code_name = (
@@ -612,7 +612,7 @@ def load_languages():
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load_user_details():
 	return {
 		"full_name": frappe.cache.hget("full_name", "signup"),
