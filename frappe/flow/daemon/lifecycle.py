@@ -52,6 +52,10 @@ INHERITED_ENV = (
 	"http_proxy",
 	"https_proxy",
 	"no_proxy",
+	# socket activation: the listening socket systemd passes, and when to give it back
+	"LISTEN_FDS",
+	"LISTEN_PID",
+	"FLOW_IDLE_EXIT_SECONDS",
 )
 
 
@@ -238,7 +242,8 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	"""The daemon's command line and scrubbed environment, once no other daemon answers."""
 	if not _flow_bin().exists():
 		raise RuntimeError("flow server is missing from the bench environment; reinstall the Flow app")
-	if healthy():
+	# systemd holds the socket of a daemon it starts on demand, so the check would wait on itself
+	if "LISTEN_FDS" not in os.environ and healthy():
 		raise RuntimeError(f"a flow server already answers on {socket_path()}; stop it by hand")
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}

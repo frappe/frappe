@@ -1,5 +1,5 @@
 <template>
-	<div class="pl-2.5 pr-1">
+	<div class="px-3">
 		<Row v-if="showFrom" label="From" :items-center="true">
 			<Select
 				v-model="from"
@@ -87,7 +87,7 @@
 				</div>
 			</div>
 		</Transition>
-		<div class="-ml-2.5 -mr-1 mt-2 border-b border-outline-gray-1"></div>
+		<div class="-mx-3 mt-2 border-b border-outline-gray-1"></div>
 	</div>
 </template>
 

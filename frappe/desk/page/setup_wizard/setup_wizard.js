@@ -678,17 +678,18 @@ frappe.setup.utils = {
 		frappe.db
 			.get_value("System Settings", "System Settings", [
 				"country",
-				"timezone",
+				"time_zone",
 				"currency",
 				"language",
 			])
 			.then((r) => {
 				if (r.message) {
-					frappe.wizard.values.currency = r.message.currency;
-					frappe.wizard.values.country = r.message.country;
-					frappe.wizard.values.timezone = r.message.time_zone;
-					frappe.wizard.values.language =
-						frappe.wizard.values.language || r.message.language;
+					// keep what the user picked; slides reload on a language change
+					const values = frappe.wizard.values;
+					values.currency ||= r.message.currency;
+					values.country ||= r.message.country;
+					values.timezone ||= r.message.time_zone;
+					values.language ||= r.message.language;
 
 					if (frappe.session.user === "Administrator") {
 						frappe.db.get_value(

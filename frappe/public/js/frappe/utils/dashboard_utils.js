@@ -13,7 +13,7 @@ frappe.dashboard_utils = {
 			}
 
 			let $chart_filter =
-				$(`<div class="${button_class} ${filter_class} btn-group pull-right">
+				$(`<div class="${button_class} ${filter_class} btn-group float-right">
 					<button class="btn btn-secondary btn-xs">
 						${icon_html}
 						<span class="filter-label">${__(filter.label)}</span>

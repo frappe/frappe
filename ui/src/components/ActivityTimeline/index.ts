@@ -4,6 +4,7 @@ export { default as AttachmentChip } from "./AttachmentChip.vue";
 export { default as EmailItem } from "./EmailItem.vue";
 export { default as CommentItem } from "./CommentItem.vue";
 export { default as LogItem } from "./LogItem.vue";
+export { default as TagLogItem } from "./TagLogItem.vue";
 export { default as VersionItem } from "./VersionItem.vue";
 export { addPendingActivity } from "./pendingRows";
 export { useActivityTimeline } from "./useActivityTimeline";
@@ -24,6 +25,8 @@ export type {
   EmailItemSlots,
   Pagination,
   PendingActivity,
+  TagLogActivity,
+  TagLogItemProps,
   UserInfo,
   VersionActivity,
   VersionChange,

@@ -93,7 +93,9 @@
 				</div>
 			</div>
 			<EditorContent
-				class="prose-sm mx-4 min-h-28 max-w-none flex-1 overflow-y-auto border-t border-outline-gray-2 py-3"
+				class="prose-sm mx-4 min-h-28 max-w-none overflow-y-auto border-t border-outline-gray-2 py-3"
+				:class="bodyHeight ? 'flex-none' : 'flex-1'"
+				:style="bodyHeight ? { height: `${bodyHeight}px` } : undefined"
 				data-email-body
 			/>
 			<details v-if="quoted" class="mx-4 mb-2">
@@ -110,6 +112,18 @@
 			</details>
 			<EditorTableMenu />
 			<div class="flex flex-col gap-2">
+				<div
+					v-if="unsubscribed.length"
+					role="status"
+					class="mx-4 flex items-center gap-2 rounded-6 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-7"
+					data-email-unsubscribed
+				>
+					<span
+						class="lucide-info size-4 shrink-0 text-ink-amber-5"
+						aria-hidden="true"
+					/>
+					{{ unsubscribedNote }}
+				</div>
 				<div v-if="attachments.length" class="flex flex-wrap gap-2 px-4">
 					<Button
 						v-for="file in attachments"
@@ -168,7 +182,7 @@
 								:tooltip="showTextTools ? __('Hide text tools') : __('Text tools')"
 								@click="showTextTools = !showTextTools"
 							/>
-							<slot name="emoji" :insert="insert">
+							<slot name="emoji" :insert="insertEmoji">
 								<Button
 									variant="ghost"
 									icon="lucide-smile"
@@ -218,12 +232,14 @@
 	<EmailTemplatePicker
 		v-model:open="pickingTemplate"
 		:templates="templates"
+		:creatable="Boolean(hooks.createTemplate)"
 		@apply="applyTemplate"
+		@create="createTemplate"
 	/>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, useTemplateRef } from "vue";
+import { computed, inject, onMounted, ref, useTemplateRef, watch } from "vue";
 import { Button, toast } from "frappe-ui";
 import {
 	Editor,
@@ -234,6 +250,7 @@ import {
 } from "frappe-ui/editor";
 import ActionMenu from "../../ActionMenu/ActionMenu.vue";
 import { usePhone } from "../../../composables/usePhone";
+import { useTelemetry } from "../../../telemetry";
 import { sanitizeHtml } from "../../../utils/sanitize";
 import { sessionUser } from "../../../utils/session";
 import { translate as __ } from "../../../utils/translate";
@@ -254,6 +271,7 @@ import { EmailComposerHostKey } from "./hostOptions";
 import ScheduleSendMenu from "./ScheduleSendMenu.vue";
 import { systemZone } from "./scheduleSlots";
 import { useEmailDraft } from "./useEmailDraft";
+import { useUnsubscribed } from "./useUnsubscribed";
 
 const props = defineProps<{
 	doctype: string;
@@ -264,6 +282,8 @@ const props = defineProps<{
 	subject: string;
 	/** What a new email's body starts as. */
 	signature?: string;
+	/** The body's height in pixels, as the docked writer's grip sets it; without it, the body fills the writer. */
+	bodyHeight?: number;
 }>();
 
 defineSlots<{
@@ -273,6 +293,7 @@ defineSlots<{
 
 const hooks = inject(EmailComposerHostKey, {});
 const isPhone = usePhone();
+const { capture } = useTelemetry();
 const labelClass = "shrink-0 text-base leading-8 text-ink-gray-5";
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘⏎" : "Ctrl+⏎";
 const extensions = [
@@ -325,10 +346,44 @@ const senderGroups = computed(() => [
 		})),
 	},
 ]);
+const { unsubscribed, checking } = useUnsubscribed(
+	props.doctype,
+	props.name,
+	() => [...new Set([...to.value, ...cc.value, ...bcc.value].map((one) => one.email))],
+	hooks.unsubscribed
+);
 // Never mid-upload: the file would go missing from the email.
 const canSend = computed(
-	() => !uploading.value && to.value.length > 0 && hasOwnBody(draft(), fresh())
+	() =>
+		!uploading.value &&
+		!checking.value &&
+		!unsubscribed.value.length &&
+		to.value.length > 0 &&
+		hasOwnBody(draft(), fresh().content)
 );
+
+defineExpose({ uploading });
+
+const unsubscribedNote = computed(() => {
+	const emails = new Intl.ListFormat(undefined).format(unsubscribed.value);
+	return unsubscribed.value.length === 1
+		? __(
+				"{0} unsubscribed from emails for this record, so this address won't receive this email.",
+				[emails]
+		  )
+		: __(
+				"{0} unsubscribed from emails for this record, so these addresses won't receive this email.",
+				[emails]
+		  );
+});
+
+// An opted-out address in a hidden Cc or Bcc row shows, so it can be removed.
+watch(unsubscribed, (emails) => {
+	const gone = new Set(emails.map((email) => email.toLowerCase()));
+	const has = (list: typeof cc.value) => list.some((one) => gone.has(one.email.toLowerCase()));
+	if (has(cc.value)) showCc.value = true;
+	if (has(bcc.value)) showBcc.value = true;
+});
 
 onMounted(() => {
 	editor.value?.editor?.commands.focus("start");
@@ -349,6 +404,11 @@ function insert(text: string) {
 	editor.value?.editor?.chain().focus().insertContent(text).run();
 }
 
+function insertEmoji(emoji: string) {
+	insert(emoji);
+	capture("emoji_inserted_in_email", { emoji });
+}
+
 // The last list shows at once; each open reads it again, so a new template shows up.
 async function openTemplates() {
 	templates.value = cachedEmailTemplates(props.doctype) ?? [];
@@ -366,9 +426,15 @@ async function applyTemplate(template: string) {
 		const rendered = await renderEmailTemplate(template, props.doc, from.value);
 		if (rendered.subject) subject.value = rendered.subject;
 		if (rendered.message) content.value = rendered.message;
+		capture("email_template_applied", { doctype: props.doctype });
 	} catch {
 		toast.error(__("Could not apply the template {0}", [template]));
 	}
+}
+
+function createTemplate() {
+	pickingTemplate.value = false;
+	hooks.createTemplate?.(props.doctype);
 }
 
 async function onFilePicked(event: Event) {

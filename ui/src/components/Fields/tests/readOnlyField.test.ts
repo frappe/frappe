@@ -26,7 +26,9 @@ function mount(field: Partial<FieldNode>, doc: Record<string, any>): HTMLElement
   // The pick a form makes for a node: a script's control, the read look, else the registry's.
   const control =
     node.ui?.component ?? (drawsReadValue(node) ? ReadOnlyField : getFieldComponent(node.fieldtype));
-  app = createApp({ render: () => h(control, { field: node, modelValue: doc[node.fieldname] }) });
+  app = createApp({
+    render: () => h(control, { ...node.ui?.props, field: node, modelValue: doc[node.fieldname] }),
+  });
   app.provide(DocKey, ref(doc));
   app.mount(host);
   return host;
@@ -140,6 +142,20 @@ describe("a date or time field", () => {
       await nextTick();
       expect(shown).toBe(expected);
       expect(input?.value).toBe(shown);
+    });
+  }
+});
+
+describe("a read-only date with the host's own format", () => {
+  const cases: [string, string, string, string][] = [
+    ["Date", "2026-11-03", "DD-MM-YYYY", "03-11-2026"],
+    ["Datetime", "2026-11-03 09:15:30", "DD-MM-YYYY HH:mm", "03-11-2026 09:15"],
+    ["Time", "09:15:30", "HH:mm", "09:15"],
+  ];
+  for (const [fieldtype, value, format, expected] of cases) {
+    it(`shows a ${fieldtype} in the format the host hands its picker`, () => {
+      const el = mount({ fieldtype, readOnly: true, ui: { props: { format } } }, { f: value });
+      expect(readValue(el)?.textContent?.trim()).toBe(expected);
     });
   }
 });

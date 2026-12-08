@@ -85,11 +85,11 @@ function getBlockTemplate(type: CoreTemplate | FamilyTemplate): BlockOptions {
 							items: [
 								{
 									label: "Home",
-									route: { name: "Home" },
+									route: "/",
 								},
 								{
 									label: "List",
-									route: "/components/breadcrumbs",
+									route: "/list",
 								},
 							],
 						}

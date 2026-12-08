@@ -6,8 +6,8 @@ from unittest.mock import patch
 import requests
 
 import frappe
-from frappe.api import discovery
-from frappe.api.v2 import run_doc_method
+from frappe.api import API_URL_MAP, discovery
+from frappe.api.v2 import read_doc, run_doc_method
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.user import generate_keys
 from frappe.desk.doctype.todo.todo import ToDo
@@ -276,6 +276,14 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 		response = self.get(self.resource(self.DOCTYPE, random_doc))
 		self.assertEqual(response.json["data"]["description"], generated_desc)
+
+	def test_document_route_matches_name_with_slashes_v2(self):
+		urls = API_URL_MAP.bind("localhost")
+		for name in ("/abc", "a/b", "a%b#c? d"):
+			self.assertEqual(
+				urls.match(f"/api/v2/document/ToDo/{name}/", method="GET"),
+				(read_doc, {"doctype": "ToDo", "name": name}),
+			)
 
 	def test_delete_document_non_existing_v2(self):
 		non_existent_doc = frappe.generate_hash(length=12)
