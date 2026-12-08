@@ -327,7 +327,8 @@ function valueControl(field: FilterField): ValueControl {
 		return { is: SelectField, props: { field: bareField(field, { options }) } };
 	}
 	if (NUMBER_TYPES.includes(fieldtype)) {
-		return { is: NumberField, props: { field: bareField(field) } };
+		// no value means no filter, so an empty input shows its label, not 0
+		return { is: NumberField, props: { field: bareField(field), allowEmpty: true } };
 	}
 	if (fieldtype === "Date") return { is: DateField, props: { field: bareField(field) } };
 	if (fieldtype === "Datetime") return { is: DatetimeField, props: { field: bareField(field) } };
