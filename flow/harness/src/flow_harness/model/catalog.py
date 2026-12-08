@@ -6,10 +6,12 @@ from __future__ import annotations
 import functools
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+	from flow_harness.events import Usage
 	from flow_harness.model.credentials import CredentialStore
 
 AuthMethod = Literal["api_key", "oauth"]
@@ -94,6 +96,21 @@ class ModelFacts:
 	context_window: int | None  # tokens of input the model accepts
 	max_output_tokens: int | None
 	supports_images: bool
+	# dollars per million tokens: input, output, cache_read, cache_write
+	prices: Mapping[str, float]
+
+	def cost(self, usage: Usage) -> float:
+		"""Dollars for one call. `usage.input_tokens` counts the cached tokens too."""
+		prices = self.prices
+		input_price = prices.get("input", 0)
+		fresh = max(0, usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens)
+		total = (
+			fresh * input_price
+			+ usage.cache_read_tokens * prices.get("cache_read", input_price)
+			+ usage.cache_write_tokens * prices.get("cache_write", input_price)
+			+ usage.output_tokens * prices.get("output", 0)
+		)
+		return total / 1_000_000
 
 
 def list_models(store: CredentialStore) -> list[ModelInfo]:
@@ -122,6 +139,7 @@ def model_facts(name: str) -> ModelFacts | None:
 		context_window=row["context"],
 		max_output_tokens=row["output"],
 		supports_images=row["images"],
+		prices=row.get("cost", {}),
 	)
 
 
@@ -148,8 +166,9 @@ def model_supports_images(name: str) -> bool | None:
 
 		return opencode_go_supports_images(remote)
 	# Only the name's own provider answers: a gateway may serve a familiar model id with
-	# other capabilities, so its facts are not borrowed from the vendor's entry.
-	facts = model_facts(name)
+	# other capabilities, so its facts are not borrowed from the vendor's entry. Grove is
+	# the exception: it lists a model as <vendor>/<model> and passes the vendor's through.
+	facts = model_facts(remote if prefix == "grove" else name)
 	return facts.supports_images if facts else None
 
 
