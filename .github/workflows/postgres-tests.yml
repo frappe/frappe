@@ -1,23 +1,28 @@
-name: Postgres Nightly
-
-# Report only: nothing else reads this workflow's result.
+name: Postgres
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
   schedule:
     # Run every day at midnight UTC / 5:30 IST
     - cron: "0 0 * * *"
-  workflow_dispatch:
 
 concurrency:
-  group: postgres-nightly-${{ github.ref_name }}
-  cancel-in-progress: true
+  # Another label's event gets its own group, so it cannot cancel a run in progress.
+  group: postgres-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'labeled' && github.event.label.name != 'postgres' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: Postgres Integration
+    name: Integration
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'postgres')
+      && (github.event.action != 'labeled' || github.event.label.name == 'postgres')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
