@@ -2,15 +2,22 @@
 # License: MIT. See LICENSE
 
 
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 
 import frappe
 import frappe.utils
 from frappe import _
 from frappe.apps import get_default_path
-from frappe.auth import LoginManager
+from frappe.auth import LoginManager, get_login_attempt_tracker
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import (
+	LOGIN_LINK_2FA_COOKIE,
+	get_login_link_verification,
+	get_verification_method,
+	should_run_2fa,
+	start_2fa,
+)
 from frappe.utils import cint, get_request_host, get_url
 from frappe.utils.data import escape_html
 from frappe.utils.html_utils import get_icon_html
@@ -117,6 +124,9 @@ def get_context(context):
 		if on_frappecloud() and frappe.conf.get("fc_communication_secret")
 		else None
 	)
+	context["login_link_verification"] = get_login_link_verification(
+		frappe.request.cookies.get(LOGIN_LINK_2FA_COOKIE)
+	)
 
 	return context
 
@@ -198,6 +208,10 @@ def login_via_key(key: str):
 
 	if email:
 		frappe.cache.delete_value(cache_key)
+		if should_run_2fa(email) and get_verification_method() != "Email":
+			redirect_to_2fa(email)
+			return
+
 		frappe.local.login_manager.login_as(email)
 
 		redirect_post_login(
@@ -210,6 +224,28 @@ def login_via_key(key: str):
 			http_status_code=403,
 			indicator_color="red",
 		)
+
+
+def redirect_to_2fa(user: str, redirect_to: str | None = None):
+	try:
+		get_login_attempt_tracker(user)
+	except frappe.SecurityException as e:
+		frappe.clear_messages()
+		frappe.respond_as_web_page(_("Account Locked"), str(e), http_status_code=403, indicator_color="red")
+		return
+
+	tmp_id, _verification, expiry = start_2fa(user, from_login_link=True)
+	frappe.local.cookie_manager.set_cookie(
+		LOGIN_LINK_2FA_COOKIE,
+		tmp_id,
+		max_age=expiry,
+		httponly=True,
+		samesite="Lax",
+	)
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = "/login" + (
+		f"?{urlencode({'redirect-to': redirect_to})}" if redirect_to else ""
+	)
 
 
 def sanitize_redirect(redirect: str | None) -> str | None:
