@@ -561,6 +561,7 @@ def render_safe_globals():
 		number_format = NumberFormat.from_string("#,###.##")
 
 	datautils.update(SAFE_DATA_UTILS)
+	datautils.update(SAFE_USER_UTILS)
 
 	form_dict = getattr(frappe.local, "form_dict", frappe._dict())
 
@@ -1193,6 +1194,19 @@ SAFE_DATA_UTILS = {key: frappe.utils.data.__dict__[key] for key in VALID_UTILS}
 assert SAFE_DATA_UTILS.keys() == set(VALID_UTILS), (
 	"every whitelisted util name must resolve to a frappe.utils.data attribute"
 )
+
+SAFE_USER_UTILS = {
+	key: getattr(frappe.utils, key)
+	for key in (
+		"get_fullname",
+		"get_email_address",
+		"get_email_addresses",
+		"get_formatted_email",
+		"get_user_display_id",
+		"get_user_by_email",
+		"get_mail_sender",
+	)
+}
 
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {
