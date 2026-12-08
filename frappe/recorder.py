@@ -71,7 +71,7 @@ def record_sql(*args, **kwargs):
 
 	stack = []
 	if frappe.local._recorder.config.capture_stack:
-		stack = list(get_current_stack_frames())
+		stack = get_current_stack_frames()
 
 	data = {
 		"query": str(query),
