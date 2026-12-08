@@ -211,6 +211,11 @@ export default class ListSettings {
 				</div>`;
 		}
 
+		let locked_note = __("{0} is always the first column.", [me.fields[0].label]);
+		if (me.fields.some(is_status_field)) {
+			locked_note += " " + __("{0} is always shown.", [__("Status")]);
+		}
+
 		fields_html.html(`
 			<div class="form-group">
 				<div class="text-right mb-1">
@@ -238,6 +243,7 @@ export default class ListSettings {
 				<div class="control-input-wrapper">
 				${fields}
 				</div>
+				<p class="help-box small text-extra-muted">${locked_note}</p>
 			</div>
 		`);
 
