@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-08 09:32+0000\n"
-"PO-Revision-Date: 2026-11-16 04:13\n"
+"POT-Creation-Date: 2026-11-22 09:32+0000\n"
+"PO-Revision-Date: 2026-12-07 04:13\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Russian\n"
 "MIME-Version: 1.0\n"
@@ -69,7 +69,7 @@ msgid "&copy; Frappe Technologies Pvt. Ltd. and contributors"
 msgstr "&copy; Frappe Technologies Pvt. Ltd. и соавторы"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:267
+#: frappe/website/doctype/website_settings/website_settings.json:268
 msgid "&lt;head&gt; HTML"
 msgstr "&lt;head&gt; HTML"
 
@@ -97,12 +97,12 @@ msgstr "'В Представлении Списка' не доступно дл�
 msgid "'Recipients' not specified"
 msgstr "'Получатели' не указаны"
 
-#: frappe/utils/__init__.py:257
+#: frappe/utils/__init__.py:267
 #, python-brace-format
 msgid "'{0}' is not a valid IBAN"
 msgstr "«{0}» не является допустимым IBAN"
 
-#: frappe/utils/__init__.py:247
+#: frappe/model/document.py:2710 frappe/utils/__init__.py:252
 #, python-brace-format
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' не является действительным URL"
@@ -680,7 +680,7 @@ msgstr "<p>Для взаимодействия с HTML выше вам прид�
 "some_class_element.textContent = \"Новый контент\";\n"
 "</code></pre>"
 
-#: frappe/twofactor.py:452
+#: frappe/twofactor.py:456
 #, python-brace-format
 msgid "<p>Your OTP secret on {0} has been reset. If you did not perform this reset and did not request it, please contact your System Administrator immediately.</p>"
 msgstr "<p>Ваш секрет OTP на сайте {0} был сброшен. Если вы не выполняли этот сброс и не запрашивали его, немедленно свяжитесь с вашим системным администратором.</p>"
@@ -1091,7 +1091,7 @@ msgid "Account"
 msgstr "Счет"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:406
+#: frappe/website/doctype/website_settings/website_settings.json:415
 msgid "Account Deletion Settings"
 msgstr "Настройки удаления учетной записи"
 
@@ -1148,7 +1148,7 @@ msgstr "Действие / маршрут"
 msgid "Action Complete"
 msgstr "Действие завершено"
 
-#: frappe/model/document.py:3114
+#: frappe/model/document.py:3127
 msgid "Action Failed"
 msgstr "Действие не удалось"
 
@@ -1265,7 +1265,7 @@ msgstr "Журнал активности"
 #: frappe/public/js/frappe/form/grid_row.js:483
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:100
 #: frappe/public/js/frappe/form/templates/set_sharing.html:68
-#: frappe/public/js/frappe/list/bulk_operations.js:451
+#: frappe/public/js/frappe/list/bulk_operations.js:456
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:441
 #: frappe/public/js/frappe/views/reports/query_report.js:267
 #: frappe/public/js/frappe/views/reports/query_report.js:295
@@ -1335,8 +1335,8 @@ msgstr "Добавить ребенка"
 #: frappe/public/js/frappe/views/kanban/kanban_board.html:4
 #: frappe/public/js/frappe/views/reports/query_report.js:1858
 #: frappe/public/js/frappe/views/reports/query_report.js:1861
-#: frappe/public/js/frappe/views/reports/report_view.js:381
-#: frappe/public/js/frappe/views/reports/report_view.js:406
+#: frappe/public/js/frappe/views/reports/report_view.js:396
+#: frappe/public/js/frappe/views/reports/report_view.js:421
 #: frappe/public/js/print_format_builder/Field.vue:112
 msgid "Add Column"
 msgstr "Добавить колонку"
@@ -1436,11 +1436,11 @@ msgstr "Добавьте место в верхней части"
 msgid "Add Subscribers"
 msgstr "Добавить подписчиков"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:439
+#: frappe/public/js/frappe/list/bulk_operations.js:444
 msgid "Add Tags"
 msgstr "Добавить теги"
 
-#: frappe/public/js/frappe/list/list_view.js:1946
+#: frappe/public/js/frappe/list/list_view.js:1944
 msgctxt "Button in list view actions menu"
 msgid "Add Tags"
 msgstr "Добавить теги"
@@ -1589,7 +1589,7 @@ msgstr "Добавить/обновить фильтр"
 
 #. Description of the '&lt;head&gt; HTML' (Code) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:264
+#: frappe/website/doctype/website_settings/website_settings.json:265
 msgid "Added HTML in the &lt;head&gt; section of the web page, primarily used for website verification and SEO"
 msgstr "Добавление HTML в раздел &lt;head&gt; веб-страницы, используемый в основном для проверки сайта и SEO."
 
@@ -1621,7 +1621,7 @@ msgstr "Дополнительные разрешения"
 #: frappe/contacts/doctype/contact/contact.json:192
 #: frappe/contacts/report/addresses_and_contacts/addresses_and_contacts.py:46
 #: frappe/website/doctype/contact_us_settings/contact_us_settings.json:62
-#: frappe/website/doctype/website_settings/website_settings.json:202
+#: frappe/website/doctype/website_settings/website_settings.json:203
 msgid "Address"
 msgstr "Адрес"
 
@@ -1664,7 +1664,7 @@ msgstr "Тип адреса"
 
 #. Description of the 'Address' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:199
+#: frappe/website/doctype/website_settings/website_settings.json:200
 msgid "Address and other legal information you may want to put in the footer."
 msgstr "Адрес и другая юридическая информация, которую вы, возможно, захотите разместить в нижнем колонтитуле."
 
@@ -1858,7 +1858,7 @@ msgstr "Выравнивание ценностей"
 #: frappe/integrations/doctype/token_cache/token_cache.json:104
 #: frappe/printing/doctype/print_heading/print_heading.json:129
 #: frappe/website/doctype/personal_data_download_request/personal_data_download_request.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:504
+#: frappe/website/doctype/website_settings/website_settings.json:513
 msgid "All"
 msgstr "Все"
 
@@ -1921,7 +1921,7 @@ msgstr "Распределение очков между назначенным�
 msgid "Allow"
 msgstr "Разрешить"
 
-#: frappe/website/doctype/website_settings/website_settings.py:160
+#: frappe/website/doctype/website_settings/website_settings.py:161
 msgid "Allow API Indexing Access"
 msgstr "Разрешить доступ к индексированию API"
 
@@ -2269,12 +2269,12 @@ msgstr "Уже исправлено как {0}"
 msgid "Already in the following Users ToDo list:{0}"
 msgstr "Уже находится в списке дел следующих пользователей:{0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:931
+#: frappe/public/js/frappe/views/reports/report_view.js:946
 #, python-brace-format
 msgid "Also adding the dependent currency field {0}"
 msgstr "Также добавляется поле зависимой валюты {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:944
+#: frappe/public/js/frappe/views/reports/report_view.js:959
 #, python-brace-format
 msgid "Also adding the status dependency field {0}"
 msgstr "Также добавляется поле зависимости от статуса {0}"
@@ -2370,7 +2370,7 @@ msgid "An error occurred while setting Session Defaults"
 msgstr "Произошла ошибка при установке параметров сеанса по умолчанию"
 
 #. Description of the 'FavIcon' (Attach) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:238
+#: frappe/website/doctype/website_settings/website_settings.json:239
 msgid "An icon file with .ico extension. Should be 16 x 16 px. Generated using a favicon generator. [favicon-generator.org]"
 msgstr "Файл иконки с расширением .ico. Размер должен быть 16 x 16 px. Создается с помощью генератора фавиконов. [favicon-generator.org]"
 
@@ -2380,7 +2380,7 @@ msgid "An unexpected error occurred while authorizing {}."
 msgstr "При авторизации {} произошла непредвиденная ошибка."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:472
+#: frappe/website/doctype/website_settings/website_settings.json:481
 msgid "Analytics"
 msgstr "Аналитика"
 
@@ -2470,7 +2470,7 @@ msgstr "Идентификатор приложения"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:8
-#: frappe/website/doctype/website_settings/website_settings.json:401
+#: frappe/website/doctype/website_settings/website_settings.json:410
 msgid "App Logo"
 msgstr "Логотип приложения"
 
@@ -2484,7 +2484,7 @@ msgstr "Логотип приложения"
 #: frappe/core/doctype/user_invitation/user_invitation.json:73
 #: frappe/desk/doctype/changelog_feed/changelog_feed.json:27
 #: frappe/integrations/doctype/oauth_client/oauth_client.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:396
+#: frappe/website/doctype/website_settings/website_settings.json:405
 msgid "App Name"
 msgstr "Название приложения"
 
@@ -2578,7 +2578,7 @@ msgstr "Применяется на"
 msgid "Apply"
 msgstr "Применить"
 
-#: frappe/public/js/frappe/list/list_view.js:1931
+#: frappe/public/js/frappe/list/list_view.js:1926
 msgctxt "Button in list view actions menu"
 msgid "Apply Assignment Rule"
 msgstr "Применить правило назначения"
@@ -2812,7 +2812,7 @@ msgstr "Назначить условие"
 msgid "Assign To"
 msgstr "Назначить"
 
-#: frappe/public/js/frappe/list/list_view.js:1892
+#: frappe/public/js/frappe/list/list_view.js:1896
 msgctxt "Button in list view actions menu"
 msgid "Assign To"
 msgstr "Назначить"
@@ -2950,7 +2950,7 @@ msgstr "Задания"
 msgid "At least one column is required to show in the grid."
 msgstr "Для отображения в сетке требуется хотя бы один столбец."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:175
+#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
 #: frappe/email/__init__.py:189
 msgid "At least one recipient is required"
 msgstr ""
@@ -3168,7 +3168,7 @@ msgstr "Аутентификация"
 msgid "Authentication Apps you can use are: "
 msgstr "Вы можете использовать следующие приложения для аутентификации: "
 
-#: frappe/email/doctype/email_account/email_account.py:318
+#: frappe/email/doctype/email_account/email_account.py:319
 #, python-brace-format
 msgid "Authentication failed while receiving emails from Email Account: {0}."
 msgstr "Не удалось пройти аутентификацию при получении писем из учетной записи электронной почты: {0}."
@@ -3211,7 +3211,7 @@ msgid "Authorize API Access"
 msgstr "Авторизация доступа к API"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:306
+#: frappe/website/doctype/website_settings/website_settings.json:315
 msgid "Authorize API Indexing  Access"
 msgstr "Авторизация доступа к индексированию API"
 
@@ -3268,7 +3268,7 @@ msgstr "Имя авто"
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:207
 #: frappe/automation/workspace/tools/tools.json:49
 #: frappe/core/doctype/doctype/doctype.json:782
-#: frappe/public/js/frappe/utils/common.js:388
+#: frappe/public/js/frappe/utils/common.js:390
 msgid "Auto Repeat"
 msgstr "Автоповтор"
 
@@ -3290,7 +3290,7 @@ msgstr "Автоматическое повторное создание док�
 msgid "Auto Repeat Schedule"
 msgstr "Расписание автоповторов"
 
-#: frappe/public/js/frappe/utils/common.js:380
+#: frappe/public/js/frappe/utils/common.js:382
 msgid "Auto Repeat created for this document"
 msgstr "Автоповтор, созданный для этого документа"
 
@@ -3378,11 +3378,11 @@ msgstr "Автоматическое сообщение"
 msgid "Automatic"
 msgstr "Автоматический"
 
-#: frappe/email/doctype/email_account/email_account.py:732
+#: frappe/email/doctype/email_account/email_account.py:733
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Автоматическая привязка может быть активирована только для одной учетной записи электронной почты."
 
-#: frappe/email/doctype/email_account/email_account.py:726
+#: frappe/email/doctype/email_account/email_account.py:727
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Автоматическое связывание может быть активировано, только если включена функция Входящие."
 
@@ -3400,7 +3400,7 @@ msgid "Automatically applied a filter for recent data. You can disable this beha
 msgstr "Автоматическое применение фильтра для последних данных. Это поведение можно отключить в настройках представления списка."
 
 #. Label of a Int field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:418
+#: frappe/website/doctype/website_settings/website_settings.json:427
 msgid "Automatically delete account within (hours)"
 msgstr "Автоматическое удаление аккаунта в течение (часов)"
 
@@ -3683,12 +3683,12 @@ msgid "Banker's Rounding (legacy)"
 msgstr "Округление банкира (наследство)"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:178
+#: frappe/website/doctype/website_settings/website_settings.json:179
 msgid "Banner"
 msgstr "Баннер"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:184
+#: frappe/website/doctype/website_settings/website_settings.json:185
 msgid "Banner HTML"
 msgstr "Баннер HTML"
 
@@ -3700,7 +3700,7 @@ msgid "Banner Image"
 msgstr "Баннерное изображение"
 
 #. Description of the 'Banner HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:181
+#: frappe/website/doctype/website_settings/website_settings.json:182
 msgid "Banner is above the Top Menu Bar."
 msgstr "Баннер находится над верхней панелью меню."
 
@@ -4014,17 +4014,17 @@ msgid "Bounced"
 msgstr "Отскок"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:136
+#: frappe/website/doctype/website_settings/website_settings.json:137
 msgid "Brand"
 msgstr "Бренд"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:148
+#: frappe/website/doctype/website_settings/website_settings.json:149
 msgid "Brand HTML"
 msgstr "Бренд HTML"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:142
+#: frappe/website/doctype/website_settings/website_settings.json:143
 msgid "Brand Image"
 msgstr "Изображение бренда"
 
@@ -4034,7 +4034,7 @@ msgid "Brand Logo"
 msgstr "Фирменный логотип"
 
 #. Description of the 'Brand HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:145
+#: frappe/website/doctype/website_settings/website_settings.json:146
 msgid "Brand is what appears on the top-left of the toolbar. If it is an image, make sure it\n"
 "has a transparent background and use the &lt;img /&gt; tag. Keep size as 200px x 30px"
 msgstr "Бренд - это то, что отображается в левом верхнем углу панели инструментов. Если это изображение, убедитесь, что оно\n"
@@ -4118,7 +4118,7 @@ msgstr "Массовые действия"
 msgid "Bulk Delete"
 msgstr "Массовое удаление"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:333
+#: frappe/public/js/frappe/list/bulk_operations.js:338
 msgid "Bulk Edit"
 msgstr "Массовое редактирование"
 
@@ -4343,12 +4343,12 @@ msgid "Call"
 msgstr "Звоните на"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:322
+#: frappe/website/doctype/website_settings/website_settings.json:331
 msgid "Call To Action"
 msgstr "Призыв к действию"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:327
+#: frappe/website/doctype/website_settings/website_settings.json:336
 msgid "Call To Action URL"
 msgstr "URL-адрес призыва к действию"
 
@@ -4375,7 +4375,7 @@ msgstr "Камера"
 #. Label of a Link field in DocType 'Newsletter'
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/email/doctype/newsletter/newsletter.json:245
-#: frappe/public/js/frappe/utils/utils.js:1742
+#: frappe/public/js/frappe/utils/utils.js:1751
 #: frappe/website/doctype/web_page_view/web_page_view.json:78
 #: frappe/website/report/website_analytics/website_analytics.js:39
 msgid "Campaign"
@@ -4444,7 +4444,7 @@ msgstr "Невозможно переименовать {0} в {1} , потом�
 msgid "Cancel"
 msgstr "Отмена"
 
-#: frappe/public/js/frappe/list/list_view.js:2001
+#: frappe/public/js/frappe/list/list_view.js:1998
 msgctxt "Button in list view actions menu"
 msgid "Cancel"
 msgstr "Отмена"
@@ -4466,7 +4466,7 @@ msgstr "Отменить все документы"
 msgid "Cancel Scheduling"
 msgstr "Отмена планирования"
 
-#: frappe/public/js/frappe/list/list_view.js:2006
+#: frappe/public/js/frappe/list/list_view.js:2003
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Cancel {0} documents?"
@@ -4482,7 +4482,7 @@ msgstr "Отменить {0} документы?"
 #: frappe/core/doctype/communication/communication.json:169
 #: frappe/core/doctype/user_invitation/user_invitation.json:44
 #: frappe/desk/doctype/event/event.json:231
-#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:70
+#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:76
 #: frappe/integrations/doctype/integration_request/integration_request.json:40
 #: frappe/public/js/frappe/model/indicator.js:78
 #: frappe/public/js/frappe/ui/filters/filter.js:546
@@ -4511,7 +4511,7 @@ msgstr "Отмена {0}"
 msgid "Cannot Download Report due to insufficient permissions"
 msgstr "Невозможно загрузить отчет из-за недостаточных прав доступа"
 
-#: frappe/client.py:501
+#: frappe/client.py:510
 msgid "Cannot Fetch Values"
 msgstr "Невозможно получить значения"
 
@@ -4519,7 +4519,7 @@ msgstr "Невозможно получить значения"
 msgid "Cannot Remove"
 msgstr "Невозможно удалить"
 
-#: frappe/model/document.py:2833
+#: frappe/model/document.py:2846
 msgid "Cannot Update After Submit"
 msgstr "Невозможность обновления после отправки"
 
@@ -4542,7 +4542,7 @@ msgstr "Невозможно отменить до подачи заявки п�
 msgid "Cannot cancel before submitting. See Transition {0}"
 msgstr "Отмена до отправки невозможна. См. раздел \"Переход\" {0}."
 
-#: frappe/public/js/frappe/list/bulk_operations.js:306
+#: frappe/public/js/frappe/list/bulk_operations.js:315
 #, python-brace-format
 msgid "Cannot cancel {0}."
 msgstr "Невозможно отменить {0}."
@@ -4582,7 +4582,7 @@ msgstr "Невозможно изменить на/от автоинкремен
 msgid "Cannot create a {0} against a child document: {1}"
 msgstr "Невозможно создать {0} для дочернего документа: {1}."
 
-#: frappe/desk/doctype/workspace/workspace.py:270
+#: frappe/desk/doctype/workspace/workspace.py:298
 msgid "Cannot create private workspace of other users"
 msgstr "Невозможно создать личное рабочее пространство других пользователей"
 
@@ -4595,11 +4595,11 @@ msgstr "Невозможно удалить папки \"Главная\" и \"�
 msgid "Cannot delete or cancel because {0} {1} is linked with {2} {3} {4}"
 msgstr "Невозможно удалить или отменить, поскольку {0} {1} связан с {2} {3} {4}"
 
-#: frappe/desk/doctype/workspace/workspace.py:438
+#: frappe/desk/doctype/workspace/workspace.py:466
 msgid "Cannot delete private workspace of other users"
 msgstr "Невозможно удалить личное рабочее пространство других пользователей"
 
-#: frappe/desk/doctype/workspace/workspace.py:431
+#: frappe/desk/doctype/workspace/workspace.py:459
 msgid "Cannot delete public workspace without Workspace Manager role"
 msgstr "Невозможно удалить публичное рабочее пространство без роли диспетчера рабочих пространств"
 
@@ -4697,7 +4697,7 @@ msgstr "Невозможно подключить несколько принт�
 msgid "Cannot import table with more than 5000 rows."
 msgstr "Невозможно импортировать таблицу, содержащую более 5000 строк."
 
-#: frappe/model/document.py:1133
+#: frappe/model/document.py:1138
 #, python-brace-format
 msgid "Cannot link cancelled document: {0}"
 msgstr "Невозможно связать отмененный документ: {0}"
@@ -4715,7 +4715,7 @@ msgstr "Невозможно сопоставить столбец {0} с как
 msgid "Cannot move row"
 msgstr "Невозможно переместить ряд"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:956
+#: frappe/public/js/frappe/views/reports/report_view.js:971
 msgid "Cannot remove ID field"
 msgstr "Невозможно удалить поле идентификатора"
 
@@ -4733,17 +4733,17 @@ msgstr "Невозможно установить уведомление с со
 msgid "Cannot share {0} with submit permission as the doctype {1} is not submittable"
 msgstr "Невозможно поделиться {0} с правом отправки, так как тип {1} не является отправляемым"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:303
+#: frappe/public/js/frappe/list/bulk_operations.js:312
 #, python-brace-format
 msgid "Cannot submit {0}."
 msgstr "Невозможно отправить {0}."
 
-#: frappe/desk/doctype/workspace/workspace.py:372
+#: frappe/desk/doctype/workspace/workspace.py:400
 msgid "Cannot update private workspace of other users"
 msgstr "Невозможно обновить личное рабочее пространство других пользователей"
 
 #: frappe/desk/doctype/bulk_update/bulk_update.js:26
-#: frappe/public/js/frappe/list/bulk_operations.js:378
+#: frappe/public/js/frappe/list/bulk_operations.js:383
 #, python-brace-format
 msgid "Cannot update {0}"
 msgstr "Невозможно обновить {0}"
@@ -4757,7 +4757,7 @@ msgstr "Здесь нельзя использовать подзапрос."
 msgid "Cannot use {0} in order/group by"
 msgstr "Невозможно использовать {0} в упорядочивании/группировке по"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:309
+#: frappe/public/js/frappe/list/bulk_operations.js:318
 #, python-brace-format
 msgid "Cannot {0} {1}."
 msgstr "Невозможно {0} {1}."
@@ -4934,7 +4934,7 @@ msgstr "Источник диаграммы"
 
 #. Label of a Select field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:62
-#: frappe/public/js/frappe/views/reports/report_view.js:531
+#: frappe/public/js/frappe/views/reports/report_view.js:546
 msgid "Chart Type"
 msgstr "Тип диаграммы"
 
@@ -5109,7 +5109,7 @@ msgstr "Очистить и добавить шаблон"
 msgid "Clear All"
 msgstr "Очистить всё"
 
-#: frappe/public/js/frappe/list/list_view.js:1907
+#: frappe/public/js/frappe/list/list_view.js:1910
 msgctxt "Button in list view actions menu"
 msgid "Clear Assignment"
 msgstr "Четкое назначение"
@@ -5183,7 +5183,7 @@ msgstr "Нажмите здесь, чтобы проверить"
 msgid "Click on <b>Authorize Google Drive Access</b> to authorize Google Drive Access."
 msgstr "Нажмите на кнопку <b>Авторизовать доступ к Google Drive</b>, чтобы разрешить доступ к Google Drive."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:538
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:536
 msgid "Click on a file to select it."
 msgstr "Щелкните по файлу, чтобы выбрать его."
 
@@ -5211,7 +5211,7 @@ msgstr "Нажмите на ссылку ниже, чтобы проверить
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:118
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:41
 #: frappe/integrations/doctype/google_drive/google_drive.py:54
-#: frappe/website/doctype/website_settings/website_settings.py:161
+#: frappe/website/doctype/website_settings/website_settings.py:162
 #, python-brace-format
 msgid "Click on {0} to generate Refresh Token."
 msgstr "Нажмите на {0} чтобы сгенерировать токен обновления."
@@ -5234,8 +5234,8 @@ msgstr "Нажмите, чтобы установить динамические
 msgid "Click to Set Filters"
 msgstr "Нажмите, чтобы установить фильтры"
 
-#: frappe/public/js/frappe/list/list_view.js:700
-#: frappe/public/js/frappe/list/list_view.js:719
+#: frappe/public/js/frappe/list/list_view.js:703
+#: frappe/public/js/frappe/list/list_view.js:722
 #, python-brace-format
 msgid "Click to sort by {0}"
 msgstr "Нажмите, чтобы отсортировать по {0}"
@@ -5382,7 +5382,7 @@ msgctxt "Shrink code field."
 msgid "Collapse"
 msgstr "Свернуть"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2150
+#: frappe/public/js/frappe/views/reports/query_report.js:2156
 #: frappe/public/js/frappe/views/treeview.js:110
 msgid "Collapse All"
 msgstr "Свернуть все"
@@ -5798,7 +5798,7 @@ msgstr "Условия"
 msgid "Configuration"
 msgstr "Конфигурация"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:513
+#: frappe/public/js/frappe/views/reports/report_view.js:528
 msgid "Configure Chart"
 msgstr "Настроить диаграмму"
 
@@ -5877,7 +5877,7 @@ msgid "Confirmation Email Template"
 msgstr "Шаблон письма с подтверждением"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:394
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
 msgid "Confirmed"
 msgstr "Подтверждено"
 
@@ -6056,7 +6056,7 @@ msgstr "Контент хэш"
 msgid "Content Type"
 msgstr "Тип содержимого"
 
-#: frappe/desk/doctype/workspace/workspace.py:81
+#: frappe/desk/doctype/workspace/workspace.py:87
 msgid "Content data shoud be a list"
 msgstr "Данные о содержимом должны быть списком"
 
@@ -6107,7 +6107,7 @@ msgstr "Статус взноса"
 msgid "Controls whether new users can sign up using this Social Login Key. If unset, Website Settings is respected."
 msgstr "Указывает, могут ли новые пользователи регистрироваться с помощью этого ключа социального входа. Если этот параметр не установлен, соблюдаются настройки веб-сайта."
 
-#: frappe/public/js/frappe/utils/utils.js:1044
+#: frappe/public/js/frappe/utils/utils.js:1053
 msgid "Copied to clipboard."
 msgstr "Скопировано в буфер обмена."
 
@@ -6137,7 +6137,7 @@ msgid "Copy token to clipboard"
 msgstr "Копировать токен в буфер обмена"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:196
+#: frappe/website/doctype/website_settings/website_settings.json:197
 msgid "Copyright"
 msgstr "Авторское право"
 
@@ -6158,7 +6158,7 @@ msgstr "Правильная версия :"
 msgid "Could not connect to outgoing email server"
 msgstr "Не удалось подключиться к серверу исходящей электронной почты"
 
-#: frappe/model/document.py:1129 frappe/share.py:55
+#: frappe/model/document.py:1134 frappe/share.py:55
 #, python-brace-format
 msgid "Could not find {0}"
 msgstr "Не удалось найти {0}"
@@ -6225,7 +6225,7 @@ msgstr "Счетчик"
 msgid "Country"
 msgstr "Страна"
 
-#: frappe/utils/__init__.py:118
+#: frappe/utils/__init__.py:123
 msgid "Country Code Required"
 msgstr "Требуется код страны"
 
@@ -6317,7 +6317,7 @@ msgstr "Создать журнал"
 msgid "Create New"
 msgstr "Создать новый"
 
-#: frappe/public/js/frappe/list/list_view.js:525
+#: frappe/public/js/frappe/list/list_view.js:528
 msgctxt "Create a new document from list view"
 msgid "Create New"
 msgstr "Создать новый"
@@ -6358,7 +6358,7 @@ msgstr "Создайте новую запись"
 msgid "Create a new {0}"
 msgstr "Создайте новый {0}"
 
-#: frappe/public/js/frappe/list/list_view.js:511
+#: frappe/public/js/frappe/list/list_view.js:514
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create a new {0}"
@@ -6387,7 +6387,7 @@ msgstr "Создание или редактирование формата пе
 msgid "Create or Edit Workflow"
 msgstr "Создание или редактирование рабочего процесса"
 
-#: frappe/public/js/frappe/list/list_view.js:512
+#: frappe/public/js/frappe/list/list_view.js:515
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create your first {0}"
@@ -6401,7 +6401,7 @@ msgstr "Создайте рабочий процесс визуально с п�
 #. Option for the 'Comment Type' (Select) field in DocType 'Communication'
 #: frappe/core/doctype/comment/comment.json:28
 #: frappe/core/doctype/communication/communication.json:169
-#: frappe/public/js/frappe/views/file/file_view.js:335
+#: frappe/public/js/frappe/views/file/file_view.js:336
 msgid "Created"
 msgstr "Создано"
 
@@ -6625,7 +6625,7 @@ msgstr "Пользовательские типы документов"
 msgid "Custom Document Types (Select Permission)"
 msgstr "Пользовательские типы документов (выберите разрешение)"
 
-#: frappe/desk/desktop.py:501
+#: frappe/desk/desktop.py:506
 msgid "Custom Documents"
 msgstr "Пользовательские документы"
 
@@ -6659,7 +6659,7 @@ msgid "Custom Fields cannot be added to core DocTypes."
 msgstr "Пользовательские поля не могут быть добавлены к основным типам документов."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:458
+#: frappe/website/doctype/website_settings/website_settings.json:467
 msgid "Custom Footer"
 msgstr "Пользовательский нижний колонтитул"
 
@@ -6725,7 +6725,7 @@ msgstr "Пользовательские переопределения"
 msgid "Custom Report"
 msgstr "Пользовательский отчет"
 
-#: frappe/desk/desktop.py:502
+#: frappe/desk/desktop.py:507
 msgid "Custom Reports"
 msgstr "Пользовательские отчеты"
 
@@ -6800,7 +6800,7 @@ msgstr "Настройки для <b>{0}</b> экспортируется в:<br
 msgid "Customize"
 msgstr "Настроить"
 
-#: frappe/public/js/frappe/list/list_view.js:1741
+#: frappe/public/js/frappe/list/list_view.js:1745
 msgctxt "Button in list view menu"
 msgid "Customize"
 msgstr "Настроить"
@@ -6914,7 +6914,7 @@ msgstr "ПРОЕКТ"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:344
+#: frappe/public/js/frappe/utils/common.js:346
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:23
 msgid "Daily"
@@ -7087,7 +7087,7 @@ msgstr "Импорт данных для {0} не разрешён. Включи
 msgid "Data Too Long"
 msgstr "Слишком длинные данные"
 
-#: frappe/model/document.py:2490
+#: frappe/model/document.py:2497
 msgid "Data missing in table"
 msgstr "Отсутствие данных в таблице"
 
@@ -7174,7 +7174,7 @@ msgstr "Дата, после которой этот файл security.txt сл�
 msgid "Date and Number Format"
 msgstr "Формат даты и числа"
 
-#: frappe/public/js/frappe/form/controls/date.js:175
+#: frappe/public/js/frappe/form/controls/date.js:181
 #, python-brace-format
 msgid "Date {0} must be in format: {1}"
 msgstr "Дата {0} должна быть в формате: {1}"
@@ -7493,7 +7493,7 @@ msgstr "Задержка"
 #: frappe/public/js/frappe/form/footer/form_timeline.js:617
 #: frappe/public/js/frappe/form/grid.js:90
 #: frappe/public/js/frappe/form/toolbar.js:466
-#: frappe/public/js/frappe/views/reports/report_view.js:1768
+#: frappe/public/js/frappe/views/reports/report_view.js:1783
 #: frappe/public/js/frappe/views/treeview.js:295
 #: frappe/public/js/frappe/views/workspace/workspace.js:868
 #: frappe/public/js/frappe/web_form/web_form_list.js:314
@@ -7502,7 +7502,7 @@ msgstr "Задержка"
 msgid "Delete"
 msgstr "Удалить"
 
-#: frappe/public/js/frappe/list/list_view.js:1969
+#: frappe/public/js/frappe/list/list_view.js:1966
 msgctxt "Button in list view actions menu"
 msgid "Delete"
 msgstr "Удалить"
@@ -7603,13 +7603,13 @@ msgstr "Удалить вкладку"
 msgid "Delete this record to allow sending to this email address"
 msgstr "Удалите эту запись, чтобы разрешить отправку на этот адрес электронной почты"
 
-#: frappe/public/js/frappe/list/list_view.js:1974
+#: frappe/public/js/frappe/list/list_view.js:1971
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} item permanently?"
 msgstr "Удалить элемент {0} навсегда?"
 
-#: frappe/public/js/frappe/list/list_view.js:1980
+#: frappe/public/js/frappe/list/list_view.js:1977
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} items permanently?"
@@ -7961,7 +7961,7 @@ msgid "Disable Username/Password Login"
 msgstr "Отключить вход по имени пользователя/паролю"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:255
+#: frappe/website/doctype/website_settings/website_settings.json:256
 msgid "Disable signups"
 msgstr "Отключить регистрацию"
 
@@ -8266,7 +8266,7 @@ msgstr "DocType - это таблица/форма в приложении."
 msgid "DocType must be Submittable for the selected Doc Event"
 msgstr "DocType должен быть Submittable для выбранного события Doc Event"
 
-#: frappe/client.py:455
+#: frappe/client.py:464
 msgid "DocType must be a string"
 msgstr "DocType должен быть строкой"
 
@@ -8414,7 +8414,7 @@ msgstr "Строка ссылок документа #{0}: Имя поля та�
 msgid "Document Name"
 msgstr "Название документа"
 
-#: frappe/client.py:458
+#: frappe/client.py:467
 msgid "Document Name must be a string"
 msgstr "Имя документа должно быть строкой"
 
@@ -8586,19 +8586,19 @@ msgid "Document Types and Permissions"
 msgstr "Типы документов и разрешения"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3185
+#: frappe/model/document.py:3198
 msgid "Document Unlocked"
 msgstr "Документ разблокирован"
 
-#: frappe/public/js/frappe/list/list_view.js:1111
+#: frappe/public/js/frappe/list/list_view.js:1114
 msgid "Document has been cancelled"
 msgstr "Документ был отменен"
 
-#: frappe/public/js/frappe/list/list_view.js:1110
+#: frappe/public/js/frappe/list/list_view.js:1113
 msgid "Document has been submitted"
 msgstr "Документ представлен"
 
-#: frappe/public/js/frappe/list/list_view.js:1109
+#: frappe/public/js/frappe/list/list_view.js:1112
 msgid "Document is in draft state"
 msgstr "Документ находится в состоянии черновика"
 
@@ -8634,7 +8634,7 @@ msgstr "Документ {0} уже восстановлен"
 msgid "Document {0} has been set to state {1} by {2}"
 msgstr "Документ {0} был установлен в состояние {1} с помощью {2}"
 
-#: frappe/client.py:483
+#: frappe/client.py:492
 #, python-brace-format
 msgid "Document {0} {1} does not exist"
 msgstr "Документ {0} {1} не существует"
@@ -8912,7 +8912,7 @@ msgstr "Дублирование записей"
 msgid "Duplicate Filter Name"
 msgstr "Дублирование имени фильтра"
 
-#: frappe/model/document.py:2349 frappe/model/rename_doc.py:100
+#: frappe/model/document.py:2356 frappe/model/rename_doc.py:100
 msgid "Duplicate Name"
 msgstr "Дублирующее имя"
 
@@ -9038,7 +9038,7 @@ msgstr "Каждый документ, созданный в ERPNext, может
 msgid "Edit"
 msgstr "Редактировать"
 
-#: frappe/public/js/frappe/list/list_view.js:2055
+#: frappe/public/js/frappe/list/list_view.js:2052
 msgctxt "Button in list view actions menu"
 msgid "Edit"
 msgstr "Редактировать"
@@ -9065,7 +9065,7 @@ msgstr "Редактирование пользовательского HTML"
 msgid "Edit DocType"
 msgstr "Редактирование DocType"
 
-#: frappe/public/js/frappe/list/list_view.js:1768
+#: frappe/public/js/frappe/list/list_view.js:1772
 msgctxt "Button in list view menu"
 msgid "Edit DocType"
 msgstr "Редактирование DocType"
@@ -9139,7 +9139,7 @@ msgstr "Редактировать раздел"
 #. Label of a Button field in DocType 'Website Settings'
 #: frappe/public/js/frappe/utils/web_template.js:5
 #: frappe/website/doctype/web_page_block/web_page_block.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:352
+#: frappe/website/doctype/website_settings/website_settings.json:361
 msgid "Edit Values"
 msgstr "Редактировать значения"
 
@@ -9164,7 +9164,7 @@ msgstr "Отредактируйте свой ответ"
 msgid "Edit your workflow visually using the Workflow Builder."
 msgstr "Редактируйте рабочий процесс визуально с помощью Конструктора рабочих процессов."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:710
+#: frappe/public/js/frappe/views/reports/report_view.js:725
 #, python-brace-format
 msgid "Edit {0}"
 msgstr "Редактировать {0}"
@@ -9273,7 +9273,7 @@ msgstr "Электронная почта"
 msgid "Email Account"
 msgstr "Учетная запись электронной почты"
 
-#: frappe/email/doctype/email_account/email_account.py:321
+#: frappe/email/doctype/email_account/email_account.py:322
 msgid "Email Account Disabled."
 msgstr "Учетная запись электронной почты отключена."
 
@@ -9506,7 +9506,7 @@ msgstr "Электронное письмо было перемещено в к�
 msgid "Email me for these notification types"
 msgstr ""
 
-#: frappe/public/js/frappe/views/communication.js:833
+#: frappe/public/js/frappe/views/communication.js:835
 #, python-brace-format
 msgid "Email not sent to {0} (unsubscribed / disabled)"
 msgstr "Email не отправлен на {0} (не подписан / отключен)"
@@ -9529,7 +9529,7 @@ msgstr "Электронные письма"
 msgid "Emails Pulled"
 msgstr "Выбранные письма"
 
-#: frappe/email/doctype/email_account/email_account.py:901
+#: frappe/email/doctype/email_account/email_account.py:902
 msgid "Emails are already being pulled from this account."
 msgstr "Письма с этой учетной записи уже доставлены."
 
@@ -9602,12 +9602,12 @@ msgstr ""
 
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:106
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:36
-#: frappe/website/doctype/website_settings/website_settings.py:129
+#: frappe/website/doctype/website_settings/website_settings.py:130
 msgid "Enable Google API in Google Settings."
 msgstr "Включите Google API в настройках Google."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:286
+#: frappe/website/doctype/website_settings/website_settings.json:287
 msgid "Enable Google indexing"
 msgstr "Включите индексацию Google"
 
@@ -9704,7 +9704,7 @@ msgstr "Включите отслеживание просмотров стра�
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:337
-#: frappe/twofactor.py:438
+#: frappe/twofactor.py:439
 msgid "Enable Two Factor Auth"
 msgstr "Включить двухфакторную авторизацию"
 
@@ -9735,11 +9735,11 @@ msgstr "Включите, если при нажатии на\n"
 "открывается модальное окно."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:312
+#: frappe/website/doctype/website_settings/website_settings.json:321
 msgid "Enable in-app website tracking"
 msgstr "Включите отслеживание веб-сайтов в приложении"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:93
+#: frappe/desk/doctype/notification_type/notification_type.py:94
 msgid "Enable the notification type before emailing it to users."
 msgstr ""
 
@@ -9778,7 +9778,7 @@ msgstr "Включено"
 msgid "Enabled Scheduler"
 msgstr "Включен планировщик"
 
-#: frappe/email/doctype/email_account/email_account.py:978
+#: frappe/email/doctype/email_account/email_account.py:979
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "Включение почтового ящика для пользователя {0}."
@@ -9801,7 +9801,7 @@ msgstr "Включает представления календаря и Ган
 msgid "Enabling auto reply on an incoming email account will send automated replies to all the synchronized emails. Do you wish to continue?"
 msgstr "Включение автоответа на входящей электронной почте приведет к отправке автоматических ответов на все синхронизированные письма. Вы хотите продолжить?"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:104
+#: frappe/desk/doctype/notification_type/notification_type.py:105
 #, python-brace-format
 msgid "Enabling email for {0} across all users in the background."
 msgstr ""
@@ -9847,7 +9847,7 @@ msgstr "Конец"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:70
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:362
+#: frappe/public/js/frappe/utils/common.js:364
 #: frappe/website/doctype/web_page/web_page.json:114
 msgid "End Date"
 msgstr "Дата окончания"
@@ -9942,7 +9942,7 @@ msgstr "Введите Client Id и Client Secret в Настройках Google
 msgid "Enter Code displayed in OTP App."
 msgstr "Введите код, отображаемый в приложении OTP."
 
-#: frappe/public/js/frappe/views/communication.js:787
+#: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
 msgstr "Введите получателей электронной почты в поля «Кому», «Копия» или «Скрытая копия»"
 
@@ -10036,7 +10036,7 @@ msgstr "Равняется"
 #: frappe/email/doctype/email_queue_recipient/email_queue_recipient.json:31
 #: frappe/integrations/doctype/integration_request/integration_request.json:58
 #: frappe/integrations/doctype/webhook_request_log/webhook_request_log.json:69
-#: frappe/model/document.py:2490 frappe/model/document.py:2496
+#: frappe/model/document.py:2497 frappe/model/document.py:2503
 #: frappe/public/js/frappe/ui/messages.js:22
 msgid "Error"
 msgstr "Ошибка"
@@ -10112,7 +10112,7 @@ msgstr "Ошибка в формате печати в строке {0}: {1}"
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "Ошибка проверки «Игнорировать разрешения пользователя»"
 
-#: frappe/email/doctype/email_account/email_account.py:629
+#: frappe/email/doctype/email_account/email_account.py:630
 #, python-brace-format
 msgid "Error while connecting to email account {0}"
 msgstr "Ошибка при подключении к учетной записи электронной почты {0}"
@@ -10122,14 +10122,15 @@ msgstr "Ошибка при подключении к учетной запис�
 msgid "Error while evaluating Notification {0}. Please fix your template."
 msgstr "Ошибка при оценке уведомления {0}. Пожалуйста, исправьте ваш шаблон."
 
-#: frappe/model/document.py:1018
-msgid "Error: Document has been modified after you have opened it"
-msgstr "Ошибка: Документ был изменен после того, как вы его открыли"
-
-#: frappe/model/document.py:2504
+#: frappe/model/document.py:2511
 #, python-brace-format
 msgid "Error: Value missing for {0}: {1}"
 msgstr "Ошибка: Значение отсутствует для {0}: {1}"
+
+#: frappe/model/document.py:1019
+#, python-brace-format
+msgid "Error: {0} ({1}) has been modified after you have opened it. Please refresh to get the latest document."
+msgstr ""
 
 #. Label of a Section Break field in DocType 'System Health Report'
 #: frappe/desk/doctype/system_health_report/system_health_report.json:179
@@ -10283,7 +10284,7 @@ msgstr "Выполнение сценария консоли"
 msgid "Executing..."
 msgstr "Выполнение..."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2165
+#: frappe/public/js/frappe/views/reports/query_report.js:2171
 #, python-brace-format
 msgid "Execution Time: {0} sec"
 msgstr "Время выполнения: {0} сек."
@@ -10310,7 +10311,7 @@ msgctxt "Enlarge code field."
 msgid "Expand"
 msgstr "Развернуть"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2148
+#: frappe/public/js/frappe/views/reports/query_report.js:2154
 #: frappe/public/js/frappe/views/treeview.js:114
 msgid "Expand All"
 msgstr "Развернуть все"
@@ -10382,11 +10383,11 @@ msgstr "Срок действия страницы с изображением Q
 #: frappe/public/js/frappe/data_import/data_exporter.js:92
 #: frappe/public/js/frappe/data_import/data_exporter.js:246
 #: frappe/public/js/frappe/views/reports/query_report.js:1846
-#: frappe/public/js/frappe/views/reports/report_view.js:1649
+#: frappe/public/js/frappe/views/reports/report_view.js:1664
 msgid "Export"
 msgstr "Экспорт"
 
-#: frappe/public/js/frappe/list/list_view.js:2078
+#: frappe/public/js/frappe/list/list_view.js:2079
 msgctxt "Button in list view actions menu"
 msgid "Export"
 msgstr "Экспорт"
@@ -10433,11 +10434,11 @@ msgstr "Экспортный отчет: {0}"
 msgid "Export Type"
 msgstr "Тип экспорта"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1660
+#: frappe/public/js/frappe/views/reports/report_view.js:1675
 msgid "Export all matching rows?"
 msgstr "Экспортировать все совпадающие строки?"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1670
+#: frappe/public/js/frappe/views/reports/report_view.js:1685
 #, python-brace-format
 msgid "Export all {0} rows?"
 msgstr "Экспортировать все строки {0} ?"
@@ -10612,7 +10613,7 @@ msgstr "Не удалось сгенерировать имена из сери�
 msgid "Failed to generate preview of series"
 msgstr "Не удалось создать предварительный просмотр серии"
 
-#: frappe/desk/treeview.py:19 frappe/handler.py:77
+#: frappe/desk/treeview.py:19 frappe/handler.py:80
 #, python-brace-format
 msgid "Failed to get method for command {0} with {1}"
 msgstr "Не удалось получить метод для команды {0} с {1}."
@@ -10668,7 +10669,7 @@ msgid "Failure Rate"
 msgstr "Уровень отказов"
 
 #. Label of a Attach field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:241
+#: frappe/website/doctype/website_settings/website_settings.json:242
 msgid "FavIcon"
 msgstr "FavIcon"
 
@@ -10751,7 +10752,7 @@ msgstr "Извлечение полей из {0}..."
 #: frappe/desk/doctype/number_card/number_card.json:168
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:113
 #: frappe/desk/page/leaderboard/leaderboard.js:131
-#: frappe/public/js/frappe/list/bulk_operations.js:339
+#: frappe/public/js/frappe/list/bulk_operations.js:344
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:3
 #: frappe/public/js/frappe/views/reports/query_report.js:237
 #: frappe/public/js/frappe/views/reports/query_report.js:1905
@@ -10985,7 +10986,7 @@ msgstr "Тип поля {0} в {1} нельзя изменить с {2} на {3}
 msgid "File"
 msgstr "Файл"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:498
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:496
 #, python-brace-format
 msgid "File \"{0}\" was skipped because of invalid file type"
 msgstr "Файл \"{0}\" был пропущен из-за недопустимого типа файла"
@@ -11073,7 +11074,7 @@ msgstr "Слишком большой файл"
 msgid "File type of {0} is not allowed"
 msgstr "Тип файла {0} недопустим"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:637
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:635
 msgid "File upload failed."
 msgstr "Загрузка файла не удалась."
 
@@ -11245,7 +11246,7 @@ msgstr "Фильтры будут доступны через <code>filters</cod
 msgid "Filters {0}"
 msgstr "Фильтры {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1448
+#: frappe/public/js/frappe/views/reports/report_view.js:1463
 msgid "Filters:"
 msgstr "Фильтры:"
 
@@ -11254,8 +11255,8 @@ msgstr "Фильтры:"
 msgid "Find '{0}' in ..."
 msgstr "Найти '{0}' в ..."
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:348
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:350
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:347
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:349
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:140
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:144
 #, python-brace-format
@@ -11451,12 +11452,12 @@ msgstr "Шрифты"
 #: frappe/printing/doctype/letter_head/letter_head.json:109
 #: frappe/website/doctype/about_us_settings/about_us_settings.json:68
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:444
+#: frappe/website/doctype/website_settings/website_settings.json:453
 msgid "Footer"
 msgstr "Нижний колонтитул"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:423
+#: frappe/website/doctype/website_settings/website_settings.json:432
 msgid "Footer \"Powered By\""
 msgstr "Нижний колонтитул \"Powered By\""
 
@@ -11471,7 +11472,7 @@ msgid "Footer Content"
 msgstr "Содержание нижнего колонтитула"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:449
+#: frappe/website/doctype/website_settings/website_settings.json:458
 msgid "Footer Details"
 msgstr "Детали нижнего колонтитула"
 
@@ -11492,12 +11493,12 @@ msgstr "Изображение нижнего колонтитула"
 
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:191
+#: frappe/website/doctype/website_settings/website_settings.json:192
 msgid "Footer Items"
 msgstr "Элементы нижнего колонтитула"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:317
+#: frappe/website/doctype/website_settings/website_settings.json:326
 msgid "Footer Logo"
 msgstr "Логотип нижнего колонтитула"
 
@@ -11507,12 +11508,12 @@ msgid "Footer Script"
 msgstr "Скрипт футера"
 
 #. Label of a Link field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:357
+#: frappe/website/doctype/website_settings/website_settings.json:366
 msgid "Footer Template"
 msgstr "Шаблон нижнего колонтитула"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:364
+#: frappe/website/doctype/website_settings/website_settings.json:373
 msgid "Footer Template Values"
 msgstr "Значения шаблона нижнего колонтитула"
 
@@ -11577,7 +11578,7 @@ msgstr "За ценность"
 msgid "For a dynamic subject, use Jinja tags like this: <code>{{ doc.name }} Delivered</code>"
 msgstr "Для динамической темы используйте теги Jinja, например: <code>{{ doc.name }} Доставлено</code>"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2162
+#: frappe/public/js/frappe/views/reports/query_report.js:2168
 #: frappe/public/js/frappe/views/reports/report_view.js:108
 msgid "For comparison, use >5, <10 or =324. For ranges, use 5:10 (for values between 5 & 10)."
 msgstr "Для сравнения используйте >5, <10 или =324. Для диапазонов используйте 5:10 (для значений между 5 и 10)."
@@ -11757,7 +11758,7 @@ msgstr "Дробные единицы"
 #. Login Key'
 #: frappe/integrations/doctype/social_login_key/social_login_key.json:55
 #: frappe/www/login.html:63 frappe/www/login.html:161 frappe/www/login.py:53
-#: frappe/www/login.py:154
+#: frappe/www/login.py:160
 msgid "Frappe"
 msgstr "Frappe"
 
@@ -11809,7 +11810,7 @@ msgstr "Бесплатно"
 #: frappe/core/doctype/user/user.json:383
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:177
 #: frappe/integrations/doctype/google_drive/google_drive.json:54
-#: frappe/public/js/frappe/utils/common.js:341
+#: frappe/public/js/frappe/utils/common.js:343
 msgid "Frequency"
 msgstr "Частота"
 
@@ -12002,12 +12003,12 @@ msgstr "Генерировать ключи"
 msgid "Generate New Report"
 msgstr "Создать новый отчет"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:393
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:392
 msgid "Generate Random Password"
 msgstr "Сгенерировать случайный пароль"
 
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:162
-#: frappe/public/js/frappe/utils/utils.js:1781
+#: frappe/public/js/frappe/utils/utils.js:1790
 msgid "Generate Tracking URL"
 msgstr "Создание URL-адреса отслеживания"
 
@@ -12197,12 +12198,12 @@ msgid "Google"
 msgstr "Google"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:226
+#: frappe/website/doctype/website_settings/website_settings.json:227
 msgid "Google Analytics ID"
 msgstr "Идентификатор Google Analytics"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:377
+#: frappe/website/doctype/website_settings/website_settings.json:386
 msgid "Google Analytics anonymise IP"
 msgstr "Google Analytics анонимизирует IP-адрес"
 
@@ -12487,7 +12488,7 @@ msgstr "Сгруппированы по <span style='font-weight:600;'>{0}</b>"
 msgid "Grouped by {0}"
 msgstr ""
 
-#: frappe/handler.py:187
+#: frappe/handler.py:191
 #, python-brace-format
 msgid "Guests are not allowed to upload files for {0} Doctype"
 msgstr ""
@@ -12579,7 +12580,7 @@ msgstr "Полугодовой"
 
 #. Option for the 'Frequency' (Select) field in DocType 'Auto Repeat'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
-#: frappe/public/js/frappe/utils/common.js:348
+#: frappe/public/js/frappe/utils/common.js:350
 msgid "Half-yearly"
 msgstr "Полугодие"
 
@@ -12658,7 +12659,7 @@ msgid "Header and Breadcrumbs"
 msgstr "Заголовок и хлебные крошки"
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:261
+#: frappe/website/doctype/website_settings/website_settings.json:262
 msgid "Header, Robots"
 msgstr "Заголовок, Роботы"
 
@@ -12777,7 +12778,7 @@ msgstr "Helvetica"
 msgid "Helvetica Neue"
 msgstr "Helvetica Neue"
 
-#: frappe/public/js/frappe/utils/utils.js:1778
+#: frappe/public/js/frappe/utils/utils.js:1787
 msgid "Here's your tracking URL"
 msgstr "Вот ваш URL-адрес для отслеживания"
 
@@ -12884,7 +12885,7 @@ msgid "Hide Error"
 msgstr "Скрыть ошибку"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:333
+#: frappe/website/doctype/website_settings/website_settings.json:342
 msgid "Hide Login"
 msgstr "Скрыть вход"
 
@@ -12921,7 +12922,7 @@ msgstr "Скрыть боковую панель, меню и комментар
 msgid "Hide Standard Menu"
 msgstr "Скрыть стандартное меню"
 
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
 msgstr "Скрыть теги"
 
@@ -12949,7 +12950,7 @@ msgid "Hide footer in auto email reports"
 msgstr "Скрытие нижнего колонтитула в автоматических отчетах по электронной почте"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:215
+#: frappe/website/doctype/website_settings/website_settings.json:216
 msgid "Hide footer signup"
 msgstr "Скрыть нижний колонтитул регистрации"
 
@@ -12982,7 +12983,7 @@ msgstr "Подсказка: включайте в пароль символы, �
 #: frappe/website/doctype/blog_post/blog_post.py:155
 #: frappe/website/doctype/blog_post/blog_post.py:267
 #: frappe/website/doctype/blog_post/blog_post.py:269
-#: frappe/website/doctype/website_settings/website_settings.json:434
+#: frappe/website/doctype/website_settings/website_settings.json:443
 #: frappe/website/web_template/primary_navbar/primary_navbar.html:9
 #: frappe/www/contact.py:27 frappe/www/error.html:30 frappe/www/login.html:169
 #: frappe/www/message.html:34
@@ -12992,7 +12993,7 @@ msgstr "Главная"
 #. Label of a Data field in DocType 'Role'
 #. Label of a Data field in DocType 'Website Settings'
 #: frappe/core/doctype/role/role.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:94
+#: frappe/website/doctype/website_settings/website_settings.json:95
 msgid "Home Page"
 msgstr "Главная страница"
 
@@ -13065,15 +13066,15 @@ msgstr "Полагаю, у вас пока нет доступа к рабоче
 #: frappe/public/js/frappe/data_import/data_exporter.js:333
 #: frappe/public/js/frappe/data_import/data_exporter.js:348
 #: frappe/public/js/frappe/list/list_settings.js:335
-#: frappe/public/js/frappe/list/list_view.js:391
-#: frappe/public/js/frappe/list/list_view.js:454
+#: frappe/public/js/frappe/list/list_view.js:394
+#: frappe/public/js/frappe/list/list_view.js:457
 #: frappe/public/js/frappe/model/meta.js:197
 #: frappe/public/js/frappe/model/model.js:123
 msgid "ID"
 msgstr "ID"
 
 #: frappe/desk/reportview.py:549
-#: frappe/public/js/frappe/views/reports/report_view.js:1007
+#: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
 msgstr "ID"
@@ -13568,7 +13569,7 @@ msgstr "Имплицитный"
 msgid "Import"
 msgstr "Импорт"
 
-#: frappe/public/js/frappe/list/list_view.js:1705
+#: frappe/public/js/frappe/list/list_view.js:1709
 msgctxt "Button in list view menu"
 msgid "Import"
 msgstr "Импорт"
@@ -13805,7 +13806,7 @@ msgid "Include Name Field"
 msgstr "Включить поле имени"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:165
+#: frappe/website/doctype/website_settings/website_settings.json:166
 msgid "Include Search in Top Bar"
 msgstr "Включите поиск в верхнюю панель"
 
@@ -13881,16 +13882,16 @@ msgstr "Неверный URL-адрес"
 msgid "Incorrect User or Password"
 msgstr "Неверный пользователь или пароль"
 
-#: frappe/twofactor.py:172 frappe/twofactor.py:184
+#: frappe/twofactor.py:173 frappe/twofactor.py:185
 msgid "Incorrect Verification code"
 msgstr "Неверный код верификации"
 
-#: frappe/model/document.py:1551
+#: frappe/model/document.py:1558
 #, python-brace-format
 msgid "Incorrect value in row {0}:"
 msgstr "Неверное значение в строке {0}:"
 
-#: frappe/model/document.py:1553
+#: frappe/model/document.py:1560
 msgid "Incorrect value:"
 msgstr "Неверное значение:"
 
@@ -13902,7 +13903,7 @@ msgstr "Неверное значение:"
 #: frappe/custom/doctype/custom_field/custom_field.json:355
 #: frappe/model/meta.py:48 frappe/public/js/frappe/model/meta.js:200
 #: frappe/public/js/frappe/model/model.js:125
-#: frappe/public/js/frappe/views/reports/report_view.js:1028
+#: frappe/public/js/frappe/views/reports/report_view.js:1043
 msgid "Index"
 msgstr "Индекс"
 
@@ -13917,12 +13918,13 @@ msgid "Index created successfully on column {0} of doctype {1}"
 msgstr "Индекс успешно создан для столбца {0} типа {1}"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:299
+#: frappe/website/doctype/website_settings/website_settings.json:308
 msgid "Indexing authorization code"
 msgstr "Код авторизации индексирования"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:292
+#. Label of a Password field in DocType 'Website Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:294
 msgid "Indexing refresh token"
 msgstr "Маркер обновления индексации"
 
@@ -13994,7 +13996,7 @@ msgstr "Вставка после поля '{0}', упомянутого в по
 msgid "Insert Below"
 msgstr "Вставьте ниже"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:416
+#: frappe/public/js/frappe/views/reports/report_view.js:431
 #, python-brace-format
 msgid "Insert Column Before {0}"
 msgstr "Вставка столбца перед {0}"
@@ -14016,12 +14018,6 @@ msgstr "Стиль вставки"
 #: frappe/public/js/frappe/ui/toolbar/about.js:60
 msgid "Instagram"
 msgstr "Инстаграм"
-
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:694
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:695
-#, python-brace-format
-msgid "Install {0} from Marketplace"
-msgstr "Установите {0} из Marketplace"
 
 #. Name of a DocType
 #: frappe/core/doctype/installed_application/installed_application.json:62
@@ -14098,7 +14094,7 @@ msgstr "Запрос на интеграцию"
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/core/doctype/user/user.json:879
 #: frappe/integrations/workspace/integrations/integrations.json:13
-#: frappe/website/doctype/website_settings/website_settings.json:221
+#: frappe/website/doctype/website_settings/website_settings.json:222
 msgid "Integrations"
 msgstr "Интеграции"
 
@@ -14186,7 +14182,7 @@ msgstr "Неверный"
 #: frappe/public/js/form_builder/utils.js:218
 #: frappe/public/js/frappe/form/grid_row.js:823
 #: frappe/public/js/frappe/form/layout.js:773
-#: frappe/public/js/frappe/views/reports/report_view.js:745
+#: frappe/public/js/frappe/views/reports/report_view.js:760
 msgid "Invalid \"depends_on\" expression"
 msgstr "Недопустимое выражение \"зависит_от\""
 
@@ -14270,7 +14266,7 @@ msgstr ""
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:83
+#: frappe/website/doctype/website_settings/website_settings.py:84
 msgid "Invalid Home Page"
 msgstr "Неверная главная страница"
 
@@ -14331,7 +14327,7 @@ msgstr "Недопустимые параметры."
 msgid "Invalid Password"
 msgstr "Неверный пароль"
 
-#: frappe/utils/__init__.py:111
+#: frappe/utils/__init__.py:116
 msgid "Invalid Phone Number"
 msgstr "Неверный номер телефона"
 
@@ -14353,8 +14349,8 @@ msgstr "Недопустимое имя поля таблицы"
 msgid "Invalid Transition"
 msgstr "Неверный переход"
 
-#: frappe/core/doctype/file/file.py:351
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:550
+#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
 msgid "Invalid URL"
@@ -14409,7 +14405,7 @@ msgstr "Недопустимое приложение"
 msgid "Invalid backup path"
 msgstr ""
 
-#: frappe/public/js/frappe/views/reports/report_view.js:425
+#: frappe/public/js/frappe/views/reports/report_view.js:440
 msgid "Invalid column"
 msgstr "Недопустимый столбец"
 
@@ -14445,7 +14441,7 @@ msgstr "Недопустимое имя поля '{0}' в autoname"
 msgid "Invalid file name"
 msgstr "Недопустимое имя файла"
 
-#: frappe/client.py:378
+#: frappe/client.py:387
 #, python-brace-format
 msgid "Invalid file path: {0}"
 msgstr "Недопустимый путь к файлу: {0}"
@@ -14492,7 +14488,7 @@ msgstr "Недопустимое или поврежденное содержи�
 msgid "Invalid or expired key"
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:139
+#: frappe/website/doctype/website_settings/website_settings.py:140
 #, python-brace-format
 msgid "Invalid redirect regex in row #{}: {}"
 msgstr "Неверный regex перенаправления в строке #{}: {}"
@@ -14917,6 +14913,10 @@ msgstr "В вашем браузере отключен Javascript"
 msgid "Jinja"
 msgstr "Jinja"
 
+#: frappe/utils/jinja.py:117
+msgid "Jinja Template Error"
+msgstr ""
+
 #. Label of a Data field in DocType 'Prepared Report'
 #. Label of a Data field in DocType 'RQ Job'
 #: frappe/core/doctype/prepared_report/prepared_report.json:88
@@ -15297,7 +15297,7 @@ msgid "Label is mandatory"
 msgstr "Этикетка обязательна"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:87
+#: frappe/website/doctype/website_settings/website_settings.json:88
 msgid "Landing Page"
 msgstr "Посадочная страница"
 
@@ -15535,7 +15535,7 @@ msgid "Leave blank to repeat always"
 msgstr "Оставьте пустым, чтобы повторять всегда"
 
 #: frappe/core/doctype/communication/mixins.py:223
-#: frappe/email/doctype/email_account/email_account.py:678
+#: frappe/email/doctype/email_account/email_account.py:679
 msgid "Leave this conversation"
 msgstr "Оставьте этот разговор"
 
@@ -15772,7 +15772,7 @@ msgstr "Понравилось"
 msgid "Liked By"
 msgstr "Понравилось"
 
-#: frappe/public/js/frappe/list/list_view.js:732
+#: frappe/public/js/frappe/list/list_view.js:735
 msgid "Liked by me"
 msgstr "Мне понравилось"
 
@@ -15851,7 +15851,7 @@ msgstr "Ссылка DocType"
 msgid "Link Document Type"
 msgstr "Ссылка Тип документа"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:403
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Ссылка истекла"
@@ -15915,7 +15915,7 @@ msgid "Link for About Us Page is \"/about\"."
 msgstr "Ссылка для страницы \"О нас\" - \"/about\"."
 
 #. Description of the 'Home Page' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:90
+#: frappe/website/doctype/website_settings/website_settings.json:91
 msgid "Link that is the website home page. Standard Links (home, login, products, blog, about, contact)"
 msgstr "Ссылка, которая является главной страницей сайта. Стандартные ссылки (главная, вход, товары, блог, о, контакты)"
 
@@ -16003,7 +16003,7 @@ msgstr "Фильтр списка"
 msgid "List Settings"
 msgstr "Настройки списка"
 
-#: frappe/public/js/frappe/list/list_view.js:1785
+#: frappe/public/js/frappe/list/list_view.js:1789
 msgctxt "Button in list view menu"
 msgid "List Settings"
 msgstr "Настройки списка"
@@ -16067,7 +16067,7 @@ msgstr "Загрузить больше"
 #: frappe/public/js/frappe/form/controls/multicheck.js:13
 #: frappe/public/js/frappe/form/linked_with.js:14
 #: frappe/public/js/frappe/list/base_list.js:486
-#: frappe/public/js/frappe/list/list_view.js:369
+#: frappe/public/js/frappe/list/list_view.js:372
 #: frappe/public/js/frappe/ui/listing.html:16
 #: frappe/public/js/frappe/views/reports/query_report.js:1063
 msgid "Loading"
@@ -16155,11 +16155,11 @@ msgstr "Войдите, чтобы открыть эту страницу."
 #. Label of a standard navbar item
 #. Type: Action
 #: frappe/hooks.py
-#: frappe/website/doctype/website_settings/website_settings.py:182
+#: frappe/website/doctype/website_settings/website_settings.py:183
 msgid "Log out"
 msgstr "Выйти из системы"
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "Logged Out"
 msgstr "Вышел из системы"
 
@@ -16201,7 +16201,7 @@ msgid "Login Methods"
 msgstr "Методы входа в систему"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:235
+#: frappe/website/doctype/website_settings/website_settings.json:236
 msgid "Login Page"
 msgstr "Страница входа в систему"
 
@@ -16209,12 +16209,12 @@ msgstr "Страница входа в систему"
 msgid "Login Required"
 msgstr "Требуется вход"
 
-#: frappe/www/login.py:157
+#: frappe/www/login.py:163
 #, python-brace-format
 msgid "Login To {0}"
 msgstr "Войдите на сайт {0}"
 
-#: frappe/twofactor.py:256
+#: frappe/twofactor.py:257
 #, python-brace-format
 msgid "Login Verification Code from {}"
 msgstr "Код проверки логина от {}"
@@ -16241,7 +16241,7 @@ msgstr "Для просмотра списка веб-формы требует�
 msgid "Login required"
 msgstr "Требуется вход"
 
-#: frappe/twofactor.py:160
+#: frappe/twofactor.py:161
 msgid "Login session expired, refresh page to retry"
 msgstr "Сессия входа истекла, обновите страницу для повторной попытки"
 
@@ -16754,7 +16754,7 @@ msgstr "Значение различных типов разрешений"
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/desk/doctype/todo/todo.json:53
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:218
-#: frappe/public/js/frappe/utils/utils.js:1750
+#: frappe/public/js/frappe/utils/utils.js:1759
 #: frappe/website/doctype/web_page_view/web_page_view.json:84
 #: frappe/website/report/website_analytics/website_analytics.js:40
 msgid "Medium"
@@ -16876,11 +16876,11 @@ msgstr "Сообщение отправлено"
 msgid "Message Type"
 msgstr "Тип сообщения"
 
-#: frappe/public/js/frappe/views/communication.js:969
+#: frappe/public/js/frappe/views/communication.js:971
 msgid "Message clipped"
 msgstr "Сообщение вырезано"
 
-#: frappe/email/doctype/email_account/email_account.py:322
+#: frappe/email/doctype/email_account/email_account.py:323
 #, python-brace-format
 msgid "Message from server: {0}"
 msgstr "Сообщение с сервера: {0}"
@@ -17201,7 +17201,7 @@ msgstr "Профиль модуля"
 msgid "Module Profile Name"
 msgstr "Имя профиля модуля"
 
-#: frappe/desk/doctype/module_onboarding/module_onboarding.py:73
+#: frappe/desk/doctype/module_onboarding/module_onboarding.py:74
 msgid "Module onboarding progress reset"
 msgstr "Сброс результатов прохождения модуля onboarding"
 
@@ -17275,7 +17275,7 @@ msgstr "Месяц"
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:178
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:346
+#: frappe/public/js/frappe/utils/common.js:348
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:25
 msgid "Monthly"
@@ -17453,7 +17453,7 @@ msgstr "Mx"
 
 #: frappe/templates/includes/web_sidebar.html:41
 #: frappe/website/doctype/web_form/web_form.py:597
-#: frappe/website/doctype/website_settings/website_settings.py:181
+#: frappe/website/doctype/website_settings/website_settings.py:182
 #: frappe/www/list.py:20 frappe/www/me.html:4 frappe/www/me.html:8
 #: frappe/www/update_password.py:10
 msgid "My Account"
@@ -17591,7 +17591,7 @@ msgstr "Обязательная серия именования"
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:159
+#: frappe/website/doctype/website_settings/website_settings.json:160
 msgid "Navbar"
 msgstr "Навбар"
 
@@ -17609,12 +17609,12 @@ msgstr "Настройки панели навигации"
 
 #. Label of a Link field in DocType 'Website Settings'
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:338
+#: frappe/website/doctype/website_settings/website_settings.json:347
 msgid "Navbar Template"
 msgstr "Шаблон панели навигации"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:345
+#: frappe/website/doctype/website_settings/website_settings.json:354
 msgid "Navbar Template Values"
 msgstr "Значения шаблона панели навигации"
 
@@ -17622,12 +17622,12 @@ msgstr "Значения шаблона панели навигации"
 msgid "Navigate Home"
 msgstr "Навигация Главная"
 
-#: frappe/public/js/frappe/list/list_view.js:1189
+#: frappe/public/js/frappe/list/list_view.js:1192
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list down"
 msgstr "Перемещение по списку вниз"
 
-#: frappe/public/js/frappe/list/list_view.js:1196
+#: frappe/public/js/frappe/list/list_view.js:1199
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list up"
 msgstr "Перемещение по списку вверх"
@@ -17646,19 +17646,19 @@ msgstr "Кнопки навигации"
 msgid "Navigation Settings"
 msgstr "Настройки навигации"
 
-#: frappe/public/js/frappe/list/list_view.js:492
+#: frappe/public/js/frappe/list/list_view.js:495
 msgid "Need Help?"
 msgstr "Нужна помощь?"
 
-#: frappe/desk/doctype/workspace/workspace.py:324
+#: frappe/desk/doctype/workspace/workspace.py:352
 msgid "Need Workspace Manager role to edit private workspace of other users"
 msgstr "Нужна роль менеджера рабочего пространства для редактирования личных рабочих пространств других пользователей"
 
-#: frappe/desk/doctype/workspace/workspace.py:321
+#: frappe/desk/doctype/workspace/workspace.py:349
 msgid "Need Workspace Manager role to edit public workspaces."
 msgstr ""
 
-#: frappe/desk/doctype/workspace/workspace.py:368
+#: frappe/desk/doctype/workspace/workspace.py:396
 msgid "Need Workspace Manager role to hide/unhide public workspaces"
 msgstr "Нужна роль менеджера рабочих пространств для скрытия/открытия публичных рабочих пространств"
 
@@ -17782,7 +17782,7 @@ msgstr "Новый пароль"
 msgid "New Print Format Name"
 msgstr "Имя нового формата печати"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1405
+#: frappe/public/js/frappe/views/reports/report_view.js:1420
 msgid "New Report name"
 msgstr "Новое название отчета"
 
@@ -17822,7 +17822,7 @@ msgstr "Новые обновления доступны"
 
 #. Description of the 'Disable signups' (Check) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:252
+#: frappe/website/doctype/website_settings/website_settings.json:253
 msgid "New users will have to be manually registered by system managers."
 msgstr "Новые пользователи должны будут регистрироваться вручную менеджерами системы."
 
@@ -18364,8 +18364,8 @@ msgstr "Количество столбцов"
 
 #. Label of a Int field in DocType 'Auto Email Report'
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:94
-msgid "No of Rows (Max 500)"
-msgstr "Количество строк (максимум 500)"
+msgid "No of Rows"
+msgstr ""
 
 #: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
@@ -18438,7 +18438,7 @@ msgstr "Не найдено {0}"
 msgid "No {0} found"
 msgstr "Не найдено {0}"
 
-#: frappe/public/js/frappe/list/list_view.js:503
+#: frappe/public/js/frappe/list/list_view.js:506
 #, python-brace-format
 msgid "No {0} found with matching filters. Clear filters to see all {0}."
 msgstr "Не найдено ни одного {0} с подходящими фильтрами. Очистить фильтры, чтобы увидеть все {0}."
@@ -18535,7 +18535,7 @@ msgstr "Не связано ни с одной записью"
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
 #: frappe/website/page_renderers/not_permitted_page.py:22
-#: frappe/www/login.py:202 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
+#: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
 msgid "Not Permitted"
 msgstr "Не разрешено"
@@ -18642,16 +18642,17 @@ msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Не в режиме разработчика! Установите в site_config.json или сделайте 'Custom' DocType."
 
 #: frappe/api/v1.py:122 frappe/api/v1.py:127
+#: frappe/core/doctype/communication/email.py:85
 #: frappe/core/doctype/system_settings/system_settings.py:248
-#: frappe/handler.py:114
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:624
+#: frappe/desk/form/load.py:561 frappe/handler.py:117
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:622
 #: frappe/public/js/frappe/request.js:155
 #: frappe/public/js/frappe/request.js:165
 #: frappe/public/js/frappe/request.js:170
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1010
+#: frappe/website/doctype/web_form/web_form.py:1009
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Не разрешается"
@@ -18666,10 +18667,14 @@ msgstr "Не разрешено сортировать или группиров
 msgid "Not permitted to view {0}"
 msgstr "Не разрешено просматривать {0}"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:623
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:621
 #, python-brace-format
 msgid "Not permitted. {0}."
 msgstr "Не разрешено. {0}."
+
+#: frappe/desk/doctype/workspace/workspace.py:116
+msgid "Not your workspace"
+msgstr ""
 
 #. Label of a Link in the Tools Workspace
 #. Name of a DocType
@@ -18699,7 +18704,7 @@ msgstr "Примечание:"
 msgid "Note: By default emails for failed backups are sent."
 msgstr "Примечание: По умолчанию при неудачном резервном копировании отправляются электронные письма."
 
-#: frappe/public/js/frappe/utils/utils.js:786
+#: frappe/public/js/frappe/utils/utils.js:795
 msgid "Note: Changing the Page Name will break previous URL to this page."
 msgstr "Примечание: Изменение названия страницы приведет к поломке предыдущего URL-адреса этой страницы."
 
@@ -19067,12 +19072,12 @@ msgstr "Шаблон OTP SMS"
 msgid "OTP SMS Template must contain <code>{0}</code> placeholder to insert the OTP."
 msgstr "Шаблон SMS-сообщения OTP должен содержать заполнитель <code>{0}</code> для вставки одноразового пароля."
 
-#: frappe/twofactor.py:450
+#: frappe/twofactor.py:454
 #, python-brace-format
 msgid "OTP Secret Reset - {0}"
 msgstr "Сброс секретов OTP - {0}"
 
-#: frappe/twofactor.py:469
+#: frappe/twofactor.py:473
 msgid "OTP Secret has been reset. Re-registration will be required on next login."
 msgstr "Секрет OTP был сброшен. При следующем входе в систему потребуется повторная регистрация."
 
@@ -19166,7 +19171,7 @@ msgstr "На или после"
 msgid "On or Before"
 msgstr "В день или до"
 
-#: frappe/public/js/frappe/views/communication.js:983
+#: frappe/public/js/frappe/views/communication.js:985
 #, python-brace-format
 msgid "On {0}, {1} wrote:"
 msgstr "На {0}, {1} написал:"
@@ -19221,7 +19226,7 @@ msgstr "После установки этого параметра пользо
 msgid "One Last Step"
 msgstr "Последний шаг"
 
-#: frappe/twofactor.py:274
+#: frappe/twofactor.py:275
 #, python-brace-format
 msgid "One Time Password (OTP) Registration Code from {}"
 msgstr "Регистрационный код одноразового пароля (OTP) от {}"
@@ -19427,7 +19432,7 @@ msgstr "Откройте модуль или инструмент"
 msgid "Open in a new tab"
 msgstr "Открыть в новой вкладке"
 
-#: frappe/public/js/frappe/list/list_view.js:1242
+#: frappe/public/js/frappe/list/list_view.js:1245
 msgctxt "Description of a list view shortcut"
 msgid "Open list item"
 msgstr "Открыть элемент списка"
@@ -19569,7 +19574,7 @@ msgstr "Параметры для {0} должны быть установлен
 msgid "Options is required for field {0} of type {1}"
 msgstr "Опции необходимы для поля {0} типа {1}"
 
-#: frappe/model/document.py:2553
+#: frappe/model/document.py:2560
 #, python-brace-format
 msgid "Options not set for link field {0}"
 msgstr "Опции не установлены для поля ссылки {0}"
@@ -20000,7 +20005,7 @@ msgstr "Группировка по принципу «родитель-ребе
 msgid "Parentfield not specified in {0}: {1}"
 msgstr "Родительское поле не указано на сайте {0}: {1}"
 
-#: frappe/client.py:517
+#: frappe/client.py:526
 msgid "Parenttype, Parent and Parentfield are required to insert a child record"
 msgstr "Чтобы вставить запись о ребенке, необходимы Parenttype, Parent и Parentfield"
 
@@ -20135,7 +20140,7 @@ msgstr "Патч"
 msgid "Patch Log"
 msgstr "Журнал исправлений"
 
-#: frappe/modules/patch_handler.py:136
+#: frappe/modules/patch_handler.py:153
 #, python-brace-format
 msgid "Patch type {} not found in patches.txt"
 msgstr "Патч типа {} не найден в файле patches.txt"
@@ -20271,7 +20276,7 @@ msgstr "Полностью удалить {0}?"
 msgid "Permission"
 msgstr "Разрешение"
 
-#: frappe/desk/doctype/workspace/workspace.py:96
+#: frappe/desk/doctype/workspace/workspace.py:124
 msgid "Permission Error"
 msgstr "Ошибка разрешения"
 
@@ -20424,14 +20429,14 @@ msgstr "Телефон"
 msgid "Phone No."
 msgstr "Телефон №."
 
-#: frappe/utils/__init__.py:110
+#: frappe/utils/__init__.py:115
 #, python-brace-format
 msgid "Phone Number {0} set in field {1} is not valid."
 msgstr "Номер телефона {0}, заданный в поле {1}, недействителен."
 
 #: frappe/public/js/frappe/form/print_utils.js:84
-#: frappe/public/js/frappe/views/reports/report_view.js:1601
-#: frappe/public/js/frappe/views/reports/report_view.js:1604
+#: frappe/public/js/frappe/views/reports/report_view.js:1616
+#: frappe/public/js/frappe/views/reports/report_view.js:1619
 msgid "Pick Columns"
 msgstr "Выберите столбцы"
 
@@ -20525,7 +20530,7 @@ msgstr "Пожалуйста, приложите пакет"
 msgid "Please check the filter values set for Dashboard Chart: {}"
 msgstr "Проверьте значения фильтров, установленные для диаграммы Dashboard Chart: {}"
 
-#: frappe/model/document.py:2627
+#: frappe/model/document.py:2634
 #, python-brace-format
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Пожалуйста, проверьте значение параметра \"Fetch From\", установленное для поля {0}"
@@ -20538,11 +20543,11 @@ msgstr "Пожалуйста, проверьте свою электронную
 msgid "Please check your email login credentials."
 msgstr "Пожалуйста, проверьте свои учетные данные для входа в систему по электронной почте."
 
-#: frappe/twofactor.py:240
+#: frappe/twofactor.py:241
 msgid "Please check your registered email address for instructions on how to proceed. Do not close this window as you will have to return to it."
 msgstr "Пожалуйста, проверьте зарегистрированный адрес электронной почты, чтобы получить инструкции по дальнейшим действиям. Не закрывайте это окно, так как вам придется вернуться к нему."
 
-#: frappe/twofactor.py:283
+#: frappe/twofactor.py:284
 #, python-brace-format
 msgid "Please click on the following link and follow the instructions on the page. {0}"
 msgstr "Пожалуйста, перейдите по следующей ссылке и следуйте инструкциям на странице. {0}"
@@ -20594,7 +20599,7 @@ msgstr "Перед отключением входа по имени польз�
 #: frappe/printing/page/print/print.js:643
 #: frappe/printing/page/print/print.js:673
 #: frappe/public/js/frappe/list/bulk_operations.js:161
-#: frappe/public/js/frappe/utils/utils.js:1455
+#: frappe/public/js/frappe/utils/utils.js:1464
 msgid "Please enable pop-ups"
 msgstr "Пожалуйста, включите всплывающие окна"
 
@@ -20691,10 +20696,6 @@ msgstr "Пожалуйста, войдите в систему, чтобы ос�
 msgid "Please make sure the Reference Communication Docs are not circularly linked."
 msgstr "Убедитесь в том, что документы справочной связи не имеют круговых ссылок."
 
-#: frappe/model/document.py:1020
-msgid "Please refresh to get the latest document."
-msgstr "Пожалуйста, обновите документ, чтобы получить последнюю версию."
-
 #: frappe/printing/page/print/print.js:540
 msgid "Please remove the printer mapping in Printer Settings and try again."
 msgstr "Удалите отображение принтера в \"Настройках принтера\" и повторите попытку."
@@ -20719,7 +20720,7 @@ msgstr "Пожалуйста, сохраните документ перед у�
 msgid "Please save the form before previewing the message"
 msgstr "Пожалуйста, сохраните форму перед предварительным просмотром сообщения"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1737
+#: frappe/public/js/frappe/views/reports/report_view.js:1752
 msgid "Please save the report first"
 msgstr "Пожалуйста, сначала сохраните отчет"
 
@@ -20751,12 +20752,12 @@ msgstr "Пожалуйста, выберите поля X и Y"
 msgid "Please select a DocType in options before setting filters"
 msgstr "Перед настройкой фильтров выберите DocType в параметрах"
 
-#: frappe/utils/__init__.py:117
+#: frappe/utils/__init__.py:122
 #, python-brace-format
 msgid "Please select a country code for field {1}."
 msgstr "Пожалуйста, выберите код страны для поля {1}."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:526
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:524
 msgid "Please select a file first."
 msgstr "Пожалуйста, сначала выберите файл."
 
@@ -20844,7 +20845,7 @@ msgstr "Пожалуйста, сначала настройте сообщени
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Настройте учетную запись исходящей электронной почты по умолчанию в разделе Настройки > Учетная запись электронной почты"
 
-#: frappe/email/doctype/email_account/email_account.py:412
+#: frappe/email/doctype/email_account/email_account.py:413
 msgid "Please setup default outgoing Email Account from Tools > Email Account"
 msgstr "Настройте учетную запись исходящей электронной почты по умолчанию в меню Инструменты > Учетная запись электронной почты"
 
@@ -21233,12 +21234,12 @@ msgstr "Основной телефон"
 #: frappe/public/js/frappe/form/toolbar.js:376
 #: frappe/public/js/frappe/list/bulk_operations.js:95
 #: frappe/public/js/frappe/views/reports/query_report.js:1813
-#: frappe/public/js/frappe/views/reports/report_view.js:1558
+#: frappe/public/js/frappe/views/reports/report_view.js:1573
 #: frappe/public/js/frappe/views/treeview.js:456 frappe/www/printview.html:18
 msgid "Print"
 msgstr "Печать"
 
-#: frappe/public/js/frappe/list/list_view.js:1961
+#: frappe/public/js/frappe/list/list_view.js:1958
 msgctxt "Button in list view actions menu"
 msgid "Print"
 msgstr "Печать"
@@ -21786,7 +21787,7 @@ msgstr "QZ Лоток не работает: "
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:109
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:347
+#: frappe/public/js/frappe/utils/common.js:349
 msgid "Quarterly"
 msgstr "Ежеквартально"
 
@@ -22030,7 +22031,7 @@ msgstr "Настройки печати в сыром виде"
 msgid "Re-Run in Console"
 msgstr "Повторный запуск в консоли"
 
-#: frappe/email/doctype/email_account/email_account.py:684
+#: frappe/email/doctype/email_account/email_account.py:685
 msgid "Re:"
 msgstr "Ответ:"
 
@@ -22048,7 +22049,7 @@ msgstr "Ответ: {0}"
 #. Label of a Check field in DocType 'User Document Type'
 #. Label of a Check field in DocType 'Notification Log'
 #. Option for the 'Action' (Select) field in DocType 'Email Flag Queue'
-#: frappe/client.py:499
+#: frappe/client.py:508
 #: frappe/core/doctype/communication/communication.json:129
 #: frappe/core/doctype/custom_docperm/custom_docperm.json:85
 #: frappe/core/doctype/docperm/docperm.json:84
@@ -22120,9 +22121,13 @@ msgstr "Режим чтения"
 msgid "Read the documentation to know more"
 msgstr "Прочитайте документацию, чтобы узнать больше"
 
-#: frappe/utils/safe_exec.py:746 frappe/utils/safe_exec.py:759
+#: frappe/utils/safe_exec.py:748
 msgid "Read-Only queries are allowed"
 msgstr "Разрешены запросы только для чтения"
+
+#: frappe/utils/safe_exec.py:751
+msgid "Reading passwords is not allowed"
+msgstr ""
 
 #. Label of a Markdown Editor field in DocType 'Package'
 #: frappe/core/doctype/package/package.json:19
@@ -22311,7 +22316,7 @@ msgid "Redirect to this URL after successful confirmation."
 msgstr "Перенаправление на этот URL после успешного подтверждения."
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:463
+#: frappe/website/doctype/website_settings/website_settings.json:472
 msgid "Redirects"
 msgstr "Перенаправления"
 
@@ -22578,7 +22583,7 @@ msgstr "Обновить список"
 msgid "Refresh Token"
 msgstr "Обновить токен"
 
-#: frappe/public/js/frappe/list/list_view.js:542
+#: frappe/public/js/frappe/list/list_view.js:545
 msgctxt "Document count in list view"
 msgid "Refreshing"
 msgstr "Освежающий"
@@ -23046,11 +23051,11 @@ msgstr "Отчет завершен по времени."
 msgid "Report updated successfully"
 msgstr "Отчет успешно обновлен"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1378
+#: frappe/public/js/frappe/views/reports/report_view.js:1393
 msgid "Report was not saved (there were errors)"
 msgstr "Отчет не был сохранен (были ошибки)"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2033
+#: frappe/public/js/frappe/views/reports/query_report.js:2039
 msgid "Report with more than 10 columns looks better in Landscape mode."
 msgstr "Отчет с более чем 10 колонками лучше выглядит в ландшафтном режиме."
 
@@ -23366,8 +23371,8 @@ msgctxt "Title of message showing restrictions in list view"
 msgid "Restrictions"
 msgstr "Ограничения"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:381
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:396
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:380
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:395
 msgid "Result"
 msgstr "Результат"
 
@@ -23493,7 +23498,7 @@ msgid "Right Center"
 msgstr "Правый центр"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:273
+#: frappe/website/doctype/website_settings/website_settings.json:274
 msgid "Robots.txt"
 msgstr "Robots.txt"
 
@@ -23566,7 +23571,7 @@ msgstr "Ролевые разрешения"
 msgid "Role Permissions Manager"
 msgstr "Менеджер разрешений ролей"
 
-#: frappe/public/js/frappe/list/list_view.js:1727
+#: frappe/public/js/frappe/list/list_view.js:1731
 msgctxt "Button in list view menu"
 msgid "Role Permissions Manager"
 msgstr "Менеджер разрешений ролей"
@@ -23698,7 +23703,7 @@ msgid "Route History"
 msgstr "История маршрута"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:278
+#: frappe/website/doctype/website_settings/website_settings.json:279
 msgid "Route Redirects"
 msgstr "Перенаправления маршрутов"
 
@@ -23707,8 +23712,8 @@ msgstr "Перенаправления маршрутов"
 msgid "Route: Example \"/app\""
 msgstr "Маршрут: Пример \"/app\""
 
-#: frappe/model/document.py:783 frappe/model/document.py:2498
-#: frappe/model/document.py:2539
+#: frappe/model/document.py:783 frappe/model/document.py:2505
+#: frappe/model/document.py:2546
 msgid "Row"
 msgstr "Ряд"
 
@@ -23722,7 +23727,7 @@ msgstr "Ряд #"
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Строка # {0}: Пользователь, не являющийся администратором, не может установить роль {1} на пользовательский doctype"
 
-#: frappe/model/document.py:2658
+#: frappe/model/document.py:2665
 #, python-brace-format
 msgid "Row #{0}:"
 msgstr "Ряд #{0}:"
@@ -23899,6 +23904,10 @@ msgstr "Параметр SMS"
 msgid "SMS Settings"
 msgstr "Настройки SMS"
 
+#: frappe/core/doctype/sms_settings/sms_settings.py:165
+msgid "SMS gateway request failed"
+msgstr ""
+
 #: frappe/core/doctype/sms_settings/sms_settings.py:126
 msgid "SMS sent successfully"
 msgstr "SMS успешно отправлено"
@@ -24021,12 +24030,12 @@ msgstr "Суббота"
 #: frappe/public/js/frappe/list/list_settings.js:245
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:25
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:322
-#: frappe/public/js/frappe/utils/common.js:389
+#: frappe/public/js/frappe/utils/common.js:391
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:45
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:189
 #: frappe/public/js/frappe/views/kanban/kanban_view.js:357
 #: frappe/public/js/frappe/views/reports/query_report.js:1987
-#: frappe/public/js/frappe/views/reports/report_view.js:1754
+#: frappe/public/js/frappe/views/reports/report_view.js:1769
 #: frappe/public/js/frappe/views/workspace/workspace.js:532
 #: frappe/public/js/frappe/widgets/base_widget.js:143
 #: frappe/public/js/frappe/widgets/quick_list_widget.js:119
@@ -24039,8 +24048,8 @@ msgstr "Сохранить"
 msgid "Save Anyway"
 msgstr "Сохранить в любом случае"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1409
-#: frappe/public/js/frappe/views/reports/report_view.js:1761
+#: frappe/public/js/frappe/views/reports/report_view.js:1424
+#: frappe/public/js/frappe/views/reports/report_view.js:1776
 msgid "Save As"
 msgstr "Сохранить как"
 
@@ -24106,7 +24115,7 @@ msgstr "Сохранив это, вы экспортируете данный д
 msgid "Saving..."
 msgstr "Экономия..."
 
-#: frappe/public/js/frappe/form/controls/data.js:149
+#: frappe/public/js/frappe/form/controls/data.js:159
 msgid "Scan"
 msgstr "Сканировать"
 
@@ -24320,7 +24329,7 @@ msgstr "Скрипты"
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:194
 #: frappe/public/js/frappe/ui/toolbar/search.js:49
 #: frappe/public/js/frappe/ui/toolbar/search.js:68
-#: frappe/public/js/frappe/views/reports/report_view.js:1635
+#: frappe/public/js/frappe/views/reports/report_view.js:1650
 #: frappe/templates/includes/search_template.html:26 frappe/www/search.py:19
 msgid "Search"
 msgstr "Поиск"
@@ -24384,8 +24393,8 @@ msgstr "Поиск стран..."
 msgid "Search for icons..."
 msgstr "Поиск значков..."
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:321
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:325
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:320
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:324
 #, python-brace-format
 msgid "Search for {0}"
 msgstr "Поиск по адресу {0}"
@@ -24576,9 +24585,8 @@ msgstr "Выберите"
 #: frappe/public/js/frappe/form/controls/multicheck.js:170
 #: frappe/public/js/frappe/form/controls/multiselect_list.js:19
 #: frappe/public/js/frappe/form/grid_row.js:479
-#: frappe/public/js/frappe/list/list_view.js:698
-#: frappe/public/js/frappe/list/list_view.js:750
-#: frappe/public/js/frappe/views/file/file_view.js:322
+#: frappe/public/js/frappe/list/list_view.js:701
+#: frappe/public/js/frappe/views/file/file_view.js:323
 msgid "Select All"
 msgstr "Выбрать все"
 
@@ -24594,7 +24602,7 @@ msgstr "Выберите вложения"
 msgid "Select Child Table"
 msgstr "Выберите таблицу детей"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:409
+#: frappe/public/js/frappe/views/reports/report_view.js:424
 msgid "Select Column"
 msgstr "Выберите колонку"
 
@@ -24808,7 +24816,7 @@ msgstr "Выберите существующий формат для редак
 
 #. Description of the 'Brand Image' (Attach Image) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:139
+#: frappe/website/doctype/website_settings/website_settings.json:140
 msgid "Select an image of approx width 150px with a transparent background for best results."
 msgstr "Выберите изображение шириной примерно 150px с прозрачным фоном для достижения наилучшего результата."
 
@@ -24825,13 +24833,13 @@ msgstr "Выберите не менее 2 действий"
 msgid "Select field"
 msgstr ""
 
-#: frappe/public/js/frappe/list/list_view.js:1256
+#: frappe/public/js/frappe/list/list_view.js:1259
 msgctxt "Description of a list view shortcut"
 msgid "Select list item"
 msgstr "Выберите элемент списка"
 
-#: frappe/public/js/frappe/list/list_view.js:1208
-#: frappe/public/js/frappe/list/list_view.js:1224
+#: frappe/public/js/frappe/list/list_view.js:1211
+#: frappe/public/js/frappe/list/list_view.js:1227
 msgctxt "Description of a list view shortcut"
 msgid "Select multiple list items"
 msgstr "Выбор нескольких элементов списка"
@@ -25252,7 +25260,7 @@ msgstr "Серверные скрипты отключены. Пожалуйст
 msgid "Server Scripts feature is not available on this site."
 msgstr "Функция Server Scripts недоступна на этом сайте."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:642
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:640
 msgid "Server error during upload. The file might be corrupted."
 msgstr "Ошибка сервера при загрузке. Возможно, файл поврежден."
 
@@ -25321,7 +25329,7 @@ msgid "Set"
 msgstr "Установите"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:154
+#: frappe/website/doctype/website_settings/website_settings.json:155
 msgid "Set Banner from Image"
 msgstr "Установите баннер из изображения"
 
@@ -25406,7 +25414,7 @@ msgid "Set Value"
 msgstr "Установленное значение"
 
 #: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:94
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:146
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:135
 msgid "Set all private"
 msgstr "Установите все частные"
 
@@ -25600,7 +25608,7 @@ msgid "Setup Approval Workflows"
 msgstr "Настройка рабочих процессов утверждения"
 
 #: frappe/public/js/frappe/views/reports/query_report.js:1852
-#: frappe/public/js/frappe/views/reports/report_view.js:1732
+#: frappe/public/js/frappe/views/reports/report_view.js:1747
 msgid "Setup Auto Email"
 msgstr "Настройка автоматической электронной почты"
 
@@ -25801,7 +25809,7 @@ msgid "Show Labels"
 msgstr "Показать этикетки"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:383
+#: frappe/website/doctype/website_settings/website_settings.json:392
 msgid "Show Language Picker"
 msgstr "Показать переключатель языков"
 
@@ -25881,7 +25889,7 @@ msgid "Show Sidebar"
 msgstr "Показать боковую панель"
 
 #: frappe/public/js/frappe/list/list_sidebar.html:66
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Show Tags"
 msgstr "Показать теги"
 
@@ -25897,7 +25905,7 @@ msgstr "Показать название"
 msgid "Show Title in Link Fields"
 msgstr "Показывать название в полях ссылок"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1548
+#: frappe/public/js/frappe/views/reports/report_view.js:1563
 msgid "Show Totals"
 msgstr "Показать итоговые показатели"
 
@@ -25927,7 +25935,7 @@ msgid "Show Weekends"
 msgstr "Выходные дни"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:412
+#: frappe/website/doctype/website_settings/website_settings.json:421
 msgid "Show account deletion link in My Account page"
 msgstr "Показать ссылку на удаление аккаунта на странице \"Мой аккаунт"
 
@@ -25949,7 +25957,7 @@ msgid "Show as cc"
 msgstr "Показать как cc"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:478
+#: frappe/website/doctype/website_settings/website_settings.json:487
 msgid "Show footer on login"
 msgstr "Показывать нижний колонтитул при входе в систему"
 
@@ -25991,7 +25999,7 @@ msgid "Show percentage difference according to this time interval"
 msgstr "Показать разницу в процентах в соответствии с данным временным интервалом"
 
 #. Description of the 'Title Prefix' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:101
+#: frappe/website/doctype/website_settings/website_settings.json:102
 msgid "Show title in browser window as \"Prefix - title\""
 msgstr "Отображение заголовка в окне браузера в виде \"Префикс - заголовок\""
 
@@ -26004,7 +26012,7 @@ msgstr ""
 msgid "Show {0} List"
 msgstr "Показать список {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:527
+#: frappe/public/js/frappe/views/reports/report_view.js:542
 msgid "Showing only Numeric fields from Report"
 msgstr "Отображение в отчете только числовых полей"
 
@@ -26074,6 +26082,10 @@ msgstr "Регистрация отключена"
 msgid "Signups have been disabled for this website."
 msgstr "Регистрация на этом сайте была отключена."
 
+#: frappe/patches/v15_0/disable_default_website_signups.py:41
+msgid "Signups were enabled by an old default setting, so anyone could create an account on this site. To allow signups again, clear Disable signups in Website Settings."
+msgstr ""
+
 #. Description of the 'Unassign Condition' (Code) field in DocType 'Assignment
 #. Rule'
 #: frappe/automation/doctype/assignment_rule/assignment_rule.json:86
@@ -26119,7 +26131,7 @@ msgstr "Сайт"
 msgid "Site is running in read only mode for maintenance or site update, this action can not be performed right now. Please try again later."
 msgstr "Сайт работает в режиме \"только чтение\" для обслуживания или обновления сайта, это действие не может быть выполнено прямо сейчас. Пожалуйста, повторите попытку позже."
 
-#: frappe/public/js/frappe/views/file/file_view.js:329
+#: frappe/public/js/frappe/views/file/file_view.js:330
 msgid "Size"
 msgstr "Размер"
 
@@ -26128,7 +26140,7 @@ msgstr "Размер"
 msgid "Size (MB)"
 msgstr "Размер (МБ)"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:630
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:628
 msgid "Size exceeds the maximum allowed file size."
 msgstr "Размер превышает максимально допустимый размер файла."
 
@@ -26374,7 +26386,7 @@ msgstr "Поле сортировки {0} должно быть действит
 
 #. Label of a Data field in DocType 'Web Page View'
 #. Label of a Small Text field in DocType 'Website Route Redirect'
-#: frappe/public/js/frappe/utils/utils.js:1736
+#: frappe/public/js/frappe/utils/utils.js:1745
 #: frappe/website/doctype/web_page_view/web_page_view.json:72
 #: frappe/website/doctype/website_route_redirect/website_route_redirect.json:16
 #: frappe/website/report/website_analytics/website_analytics.js:38
@@ -26442,7 +26454,7 @@ msgid "Specify the domains or origins that are permitted to embed this form. Ent
 msgstr "Укажите домены или источники, которым разрешено встраивать эту форму. Указывайте по одному домену в каждой строке (например, https://example.com). Если домены не указаны, форма может быть встроена только в тот же источник."
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:429
+#: frappe/website/doctype/website_settings/website_settings.json:438
 msgid "Splash Image"
 msgstr "Всплеск изображения"
 
@@ -26528,11 +26540,11 @@ msgstr ""
 msgid "Standard rich text editor with controls"
 msgstr "Стандартный текстовый редактор с элементами управления"
 
-#: frappe/core/doctype/role/role.py:47
+#: frappe/core/doctype/role/role.py:48
 msgid "Standard roles cannot be disabled"
 msgstr "Стандартные роли не могут быть отключены"
 
-#: frappe/core/doctype/role/role.py:33
+#: frappe/core/doctype/role/role.py:34
 msgid "Standard roles cannot be renamed"
 msgstr "Стандартные роли не могут быть переименованы"
 
@@ -26560,7 +26572,7 @@ msgstr "Начало"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:63
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:355
+#: frappe/public/js/frappe/utils/common.js:357
 #: frappe/website/doctype/web_page/web_page.json:109
 msgid "Start Date"
 msgstr "Дата начала"
@@ -26730,7 +26742,7 @@ msgstr "Статистика, основанная на результатах �
 #: frappe/integrations/doctype/integration_request/integration_request.json:39
 #: frappe/integrations/doctype/oauth_bearer_token/oauth_bearer_token.json:72
 #: frappe/public/js/frappe/list/list_settings.js:357
-#: frappe/public/js/frappe/views/reports/report_view.js:998
+#: frappe/public/js/frappe/views/reports/report_view.js:1013
 #: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.json:29
 #: frappe/website/doctype/personal_data_deletion_step/personal_data_deletion_step.json:29
 #: frappe/workflow/doctype/workflow_action/workflow_action.json:23
@@ -26843,12 +26855,12 @@ msgstr "Субвалюта. Например, \"Cent\""
 
 #. Description of the 'Subdomain' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:244
+#: frappe/website/doctype/website_settings/website_settings.json:245
 msgid "Sub-domain provided by erpnext.com"
 msgstr "Субдомен предоставлен erpnext.com"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:247
+#: frappe/website/doctype/website_settings/website_settings.json:248
 msgid "Subdomain"
 msgstr "Поддомен"
 
@@ -26918,7 +26930,7 @@ msgstr "Очередь отправки"
 msgid "Submit"
 msgstr "Отправить"
 
-#: frappe/public/js/frappe/list/list_view.js:2028
+#: frappe/public/js/frappe/list/list_view.js:2025
 msgctxt "Button in list view actions menu"
 msgid "Submit"
 msgstr "Отправить"
@@ -26976,7 +26988,7 @@ msgstr "Отправьте этот документ, чтобы заверши�
 msgid "Submit this document to confirm"
 msgstr "Отправьте этот документ, чтобы подтвердить"
 
-#: frappe/public/js/frappe/list/list_view.js:2033
+#: frappe/public/js/frappe/list/list_view.js:2030
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Submit {0} documents?"
@@ -27618,7 +27630,7 @@ msgstr "Стол с отделкой"
 msgid "Table updated"
 msgstr "Таблица обновлена"
 
-#: frappe/model/document.py:1574
+#: frappe/model/document.py:1581
 #, python-brace-format
 msgid "Table {0} cannot be empty"
 msgstr "Таблица {0} не может быть пустой"
@@ -27640,7 +27652,7 @@ msgstr "Ссылка на тег"
 
 #: frappe/model/meta.py:52
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:100
-#: frappe/public/js/frappe/list/bulk_operations.js:444
+#: frappe/public/js/frappe/list/bulk_operations.js:449
 #: frappe/public/js/frappe/list/list_sidebar.html:50
 #: frappe/public/js/frappe/list/list_sidebar.js:230
 #: frappe/public/js/frappe/model/meta.js:204
@@ -27874,7 +27886,7 @@ msgstr "Следующая запланированная дата не може
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "Ключ URL-адреса сервера Push Relay Server (`push_relay_server_url`) отсутствует в конфигурации вашего сайта"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:365
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "Запись пользователя по этому запросу была автоматически удалена из-за бездействия системных администраторов."
 
@@ -27888,7 +27900,7 @@ msgstr "Приложение было обновлено до новой вер�
 msgid "The application name will be used in the Login page."
 msgstr "Имя приложения будет использоваться на странице входа в систему."
 
-#: frappe/public/js/frappe/views/interaction.js:323
+#: frappe/public/js/frappe/views/interaction.js:327
 msgid "The attachments could not be correctly linked to the new document"
 msgstr "Не удалось правильно связать вложения с новым документом"
 
@@ -27918,15 +27930,15 @@ msgstr "Комментарий не может быть пустым"
 msgid "The contents of this email are strictly confidential. Please do not forward this email to anyone."
 msgstr "Содержание этого письма строго конфиденциально. Пожалуйста, не пересылайте это письмо никому."
 
-#: frappe/public/js/frappe/list/list_view.js:670
+#: frappe/public/js/frappe/list/list_view.js:673
 msgid "The count shown is an estimated count. Click here to see the accurate count."
 msgstr "Показанное количество является приблизительным. Нажмите здесь, чтобы увидеть точное количество."
 
-#: frappe/public/js/frappe/views/interaction.js:301
+#: frappe/public/js/frappe/views/interaction.js:305
 msgid "The document could not be correctly assigned"
 msgstr "Документ не может быть правильно назначен"
 
-#: frappe/public/js/frappe/views/interaction.js:295
+#: frappe/public/js/frappe/views/interaction.js:299
 #, python-brace-format
 msgid "The document has been assigned to {0}"
 msgstr "Документ был назначен на {0}"
@@ -27982,7 +27994,7 @@ msgstr "Следующие значения не существуют для {0}
 msgid "The link will expire in {0} minutes"
 msgstr "Срок действия ссылки истекает через {0} минут"
 
-#: frappe/www/login.py:203
+#: frappe/www/login.py:209
 msgid "The link you trying to login is invalid or expired."
 msgstr "Ссылка, по которой вы пытаетесь войти в систему, недействительна или истекла."
 
@@ -28021,7 +28033,7 @@ msgstr "Срок действия пароля вашей учетной зап�
 msgid "The print button is enabled for the user in the document."
 msgstr "Кнопка печати доступна пользователю в документе."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "Начался процесс удаления данных {0}, связанных с {1}."
@@ -28120,7 +28132,7 @@ msgstr "Сайт {0} уже находится в режиме автомати�
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Data field in DocType 'Website Theme'
 #. Label of a Code field in DocType 'Website Theme'
-#: frappe/website/doctype/website_settings/website_settings.json:110
+#: frappe/website/doctype/website_settings/website_settings.json:111
 #: frappe/website/doctype/website_theme/website_theme.json:40
 msgid "Theme"
 msgstr "Тема"
@@ -28206,15 +28218,19 @@ msgstr "При создании этой страницы произошла о�
 msgid "There was an error saving filters"
 msgstr "Произошла ошибка при сохранении фильтров"
 
+#: frappe/utils/jinja.py:133
+msgid "There was an error while rendering this template."
+msgstr ""
+
 #: frappe/public/js/frappe/form/sidebar/attachments.js:236
 msgid "There were errors"
 msgstr "Были допущены ошибки"
 
-#: frappe/public/js/frappe/views/interaction.js:277
+#: frappe/public/js/frappe/views/interaction.js:281
 msgid "There were errors while creating the document. Please try again."
 msgstr "При создании документа возникли ошибки. Пожалуйста, попробуйте еще раз."
 
-#: frappe/public/js/frappe/views/communication.js:854
+#: frappe/public/js/frappe/views/communication.js:856
 msgid "There were errors while sending email. Please try again."
 msgstr "При отправке электронной почты возникли ошибки. Пожалуйста, попробуйте еще раз."
 
@@ -28427,7 +28443,7 @@ msgstr "Этот формат используется, если не найде
 msgid "This goes above the slideshow."
 msgstr "Он располагается над слайд-шоу."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2193
+#: frappe/public/js/frappe/views/reports/query_report.js:2199
 msgid "This is a background report. Please set the appropriate filters and then generate a new one."
 msgstr "Это фоновый отчет. Пожалуйста, установите соответствующие фильтры, а затем сгенерируйте новый."
 
@@ -28462,6 +28478,12 @@ msgstr "Это автоматически сгенерированный отв�
 msgid "This is an example Google SERP Preview."
 msgstr "Это пример предварительного просмотра Google SERP."
 
+#. Description of the 'Indexing refresh token' (Data) field in DocType 'Website
+#. Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:290
+msgid "This is now deprecated, please use the `indexing_refresh_token_secret` field instead."
+msgstr ""
+
 #: frappe/utils/password_strength.py:160
 msgid "This is similar to a commonly used password."
 msgstr "Это похоже на часто используемый пароль."
@@ -28472,7 +28494,7 @@ msgstr "Это похоже на часто используемый парол�
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Это номер последней созданной транзакции с этим префиксом"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
 msgid "This link has already been activated for verification."
 msgstr "Эта ссылка уже активирована для проверки."
 
@@ -28823,7 +28845,7 @@ msgid "Title Field"
 msgstr "Поле заголовка"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:105
+#: frappe/website/doctype/website_settings/website_settings.json:106
 msgid "Title Prefix"
 msgstr "Префикс названия"
 
@@ -28960,7 +28982,7 @@ msgstr "Чтобы использовать Google Диск, включите {0
 
 #. Description of the 'Enable Google indexing' (Check) field in DocType
 #. 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:283
+#: frappe/website/doctype/website_settings/website_settings.json:284
 msgid "To use Google Indexing, enable <a href=\"/app/google-settings\">Google Settings</a>."
 msgstr "Чтобы использовать индексирование Google, включите <a href=\"/app/google-settings\">Google Settings</a>."
 
@@ -28990,7 +29012,7 @@ msgstr "Задачи"
 msgid "Today"
 msgstr "Сегодня"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1592
+#: frappe/public/js/frappe/views/reports/report_view.js:1607
 msgid "Toggle Chart"
 msgstr "Переключатель диаграмм"
 
@@ -29011,11 +29033,11 @@ msgstr "Переключить раздел: {0}"
 
 #: frappe/public/js/frappe/ui/page.js:194
 #: frappe/public/js/frappe/ui/page.js:196
-#: frappe/public/js/frappe/views/reports/report_view.js:1596
+#: frappe/public/js/frappe/views/reports/report_view.js:1611
 msgid "Toggle Sidebar"
 msgstr "Переключить боковую панель"
 
-#: frappe/public/js/frappe/list/list_view.js:1758
+#: frappe/public/js/frappe/list/list_view.js:1762
 msgctxt "Button in list view menu"
 msgid "Toggle Sidebar"
 msgstr "Переключить боковую панель"
@@ -29102,7 +29124,7 @@ msgid "Top Bar Item"
 msgstr "Элемент верхней панели"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:170
+#: frappe/website/doctype/website_settings/website_settings.json:171
 msgid "Top Bar Items"
 msgstr "Лучшие предметы для бара"
 
@@ -29154,7 +29176,7 @@ msgstr "Тема"
 #: frappe/desk/query_report.py:706
 #: frappe/public/js/frappe/views/reports/print_grid.html:50
 #: frappe/public/js/frappe/views/reports/query_report.js:1294
-#: frappe/public/js/frappe/views/reports/report_view.js:1573
+#: frappe/public/js/frappe/views/reports/report_view.js:1588
 #: ui/src/components/GroupBy/GroupByTable.vue:242
 msgid "Total"
 msgstr "Всего"
@@ -29215,11 +29237,11 @@ msgstr "Общее количество электронных писем, си�
 msgid "Total:"
 msgstr "Всего:"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1277
+#: frappe/public/js/frappe/views/reports/report_view.js:1292
 msgid "Totals"
 msgstr "Итого"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1252
+#: frappe/public/js/frappe/views/reports/report_view.js:1267
 msgid "Totals Row"
 msgstr "Итоговая строка"
 
@@ -29282,7 +29304,7 @@ msgstr "Отслеживайте, было ли ваше письмо откры
 msgid "Track milestones for any document"
 msgstr "Отслеживайте основные этапы для любого документа"
 
-#: frappe/public/js/frappe/utils/utils.js:1775
+#: frappe/public/js/frappe/utils/utils.js:1784
 msgid "Tracking URL generated and copied to clipboard"
 msgstr "Создается URL-адрес отслеживания и копируется в буфер обмена"
 
@@ -29328,7 +29350,7 @@ msgstr "Переходы"
 msgid "Translatable"
 msgstr "Переводимый"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2248
+#: frappe/public/js/frappe/views/reports/query_report.js:2254
 msgid "Translate Data"
 msgstr "Перевести данные"
 
@@ -29339,7 +29361,7 @@ msgstr "Перевести данные"
 msgid "Translate Link Fields"
 msgstr "Перевод полей ссылок"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1678
+#: frappe/public/js/frappe/views/reports/report_view.js:1693
 msgid "Translate values"
 msgstr "Перевести значения"
 
@@ -29491,7 +29513,7 @@ msgstr "Метод двухфакторной аутентификации"
 #: frappe/desk/doctype/system_console/system_console.json:75
 #: frappe/desk/doctype/workspace_link/workspace_link.json:30
 #: frappe/desk/doctype/workspace_shortcut/workspace_shortcut.json:29
-#: frappe/public/js/frappe/views/file/file_view.js:332
+#: frappe/public/js/frappe/views/file/file_view.js:333
 #: frappe/public/js/frappe/widgets/widget_dialog.js:379
 #: frappe/social/doctype/energy_point_log/energy_point_log.json:37
 #: frappe/website/doctype/web_template/web_template.json:44
@@ -29636,7 +29658,12 @@ msgstr "Невозможно открыть прикрепленный файл.
 msgid "Unable to read file format for {0}"
 msgstr "Невозможно прочитать формат файла для {0}."
 
-#: frappe/core/doctype/communication/email.py:188
+#: frappe/email/receive.py:653
+#, python-brace-format
+msgid "Unable to save email attachment {0}"
+msgstr ""
+
+#: frappe/core/doctype/communication/email.py:193
 msgid "Unable to send mail because of a missing email account. Please setup default Email Account from Settings > Email Account"
 msgstr "Невозможно отправить почту из-за отсутствия учетной записи электронной почты. Пожалуйста, настройте учетную запись электронной почты по умолчанию в разделе Настройки > Учетная запись электронной почты"
 
@@ -29739,12 +29766,13 @@ msgstr "Непрочитанное"
 msgid "Unread Notification Sent"
 msgstr "Непрочитанное уведомление Отправленное"
 
-#: frappe/utils/safe_exec.py:747 frappe/utils/safe_exec.py:760
+#: frappe/utils/safe_exec.py:758
 msgid "Unsafe SQL query"
 msgstr "Небезопасный SQL-запрос"
 
 #: frappe/public/js/frappe/data_import/data_exporter.js:163
 #: frappe/public/js/frappe/form/controls/multicheck.js:173
+#: frappe/public/js/frappe/list/list_view.js:753
 msgid "Unselect All"
 msgstr "Отменить выбор"
 
@@ -29882,7 +29910,7 @@ msgstr "Обновить значение"
 msgid "Update from Frappe Cloud"
 msgstr "Обновление от Frappe Cloud"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:387
+#: frappe/public/js/frappe/list/bulk_operations.js:392
 #, python-brace-format
 msgid "Update {0} records"
 msgstr "Обновление записей {0}"
@@ -29904,7 +29932,7 @@ msgstr "Обновлено успешно"
 msgid "Updated To A New Version 🎉"
 msgstr "Обновлено до новой версии 🎉"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:384
+#: frappe/public/js/frappe/list/bulk_operations.js:389
 msgid "Updated successfully"
 msgstr "Успешно обновляется"
 
@@ -29960,8 +29988,8 @@ msgstr "План модернизации"
 msgid "Upgrade your support experience with Frappe Helpdesk"
 msgstr "Повысьте качество поддержки с помощью Frappe Helpdesk"
 
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:143
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:144
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:132
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:133
 #: frappe/public/js/frappe/form/grid.js:111
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:13
 msgid "Upload"
@@ -30319,11 +30347,11 @@ msgstr "Разрешение пользователя"
 #: frappe/core/page/permission_manager/permission_manager_help.html:97
 #: frappe/core/workspace/users/users.json:68
 #: frappe/public/js/frappe/views/reports/query_report.js:1974
-#: frappe/public/js/frappe/views/reports/report_view.js:1780
+#: frappe/public/js/frappe/views/reports/report_view.js:1795
 msgid "User Permissions"
 msgstr "Разрешения пользователей"
 
-#: frappe/public/js/frappe/list/list_view.js:1716
+#: frappe/public/js/frappe/list/list_view.js:1720
 msgctxt "Button in list view menu"
 msgid "User Permissions"
 msgstr "Разрешения пользователей"
@@ -30421,7 +30449,7 @@ msgstr "Пользователь не имеет права удалять {0}: 
 msgid "User permission already exists"
 msgstr "Разрешение пользователя уже существует"
 
-#: frappe/www/login.py:180
+#: frappe/www/login.py:186
 #, python-brace-format
 msgid "User with email address {0} does not exist"
 msgstr "Пользователь с адресом электронной почты {0} не существует"
@@ -30456,7 +30484,7 @@ msgstr "Пользователь {0} не имеет доступа к этом�
 msgid "User {0} does not have doctype access via role permission for document {1}"
 msgstr "Пользователь {0} не имеет доступа к doctype через ролевое разрешение для документа {1}."
 
-#: frappe/desk/doctype/workspace/workspace.py:273
+#: frappe/desk/doctype/workspace/workspace.py:301
 #, python-brace-format
 msgid "User {0} does not have the permission to create a Workspace."
 msgstr "Пользователь {0} не имеет прав на создание рабочего пространства."
@@ -30604,8 +30632,8 @@ msgstr "Валидность"
 #: frappe/email/doctype/auto_email_report/auto_email_report.js:95
 #: frappe/integrations/doctype/query_parameters/query_parameters.json:23
 #: frappe/integrations/doctype/webhook_header/webhook_header.json:22
-#: frappe/public/js/frappe/list/bulk_operations.js:348
-#: frappe/public/js/frappe/list/bulk_operations.js:412
+#: frappe/public/js/frappe/list/bulk_operations.js:353
+#: frappe/public/js/frappe/list/bulk_operations.js:417
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:4
 #: frappe/website/doctype/web_form/web_form.js:240
 #: frappe/website/doctype/website_meta_tag/website_meta_tag.json:23
@@ -30635,7 +30663,7 @@ msgstr "Значение изменено"
 msgid "Value To Be Set"
 msgstr "Устанавливаемое значение"
 
-#: frappe/model/document.py:843 frappe/model/document.py:2723
+#: frappe/model/document.py:843 frappe/model/document.py:2736
 #, python-brace-format
 msgid "Value cannot be changed for {0}"
 msgstr "Значение не может быть изменено для {0}"
@@ -30658,7 +30686,7 @@ msgstr "Значение контрольного поля может быть �
 msgid "Value for field {0} is too long in {1}. Length should be lesser than {2} characters"
 msgstr "Значение для поля {0} слишком длинное в {1}. Длина должна быть меньше, чем {2} символов."
 
-#: frappe/model/document.py:2138
+#: frappe/model/document.py:2145
 #, python-brace-format
 msgid "Value for {0} cannot be a list"
 msgstr "Значение для {0} не может быть списком"
@@ -30669,7 +30697,7 @@ msgstr "Значение для {0} не может быть списком"
 msgid "Value from this field will be set as the due date in the ToDo"
 msgstr "Значение из этого поля будет установлено в качестве даты выполнения в ToDo"
 
-#: frappe/model/document.py:2500
+#: frappe/model/document.py:2507
 msgid "Value missing for"
 msgstr "Значение отсутствует для"
 
@@ -30683,7 +30711,7 @@ msgstr "Значение должно быть одним из {0}"
 msgid "Value to Validate"
 msgstr "Значение для проверки"
 
-#: frappe/model/document.py:2796
+#: frappe/model/document.py:2809
 msgid "Value too big"
 msgstr "Слишком большое значение"
 
@@ -30715,7 +30743,7 @@ msgstr "Verdana"
 msgid "Verification"
 msgstr "Верификация"
 
-#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:357
+#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:358
 msgid "Verification Code"
 msgstr "Код проверки"
 
@@ -30727,7 +30755,7 @@ msgstr "Ссылка для проверки"
 msgid "Verification code email not sent. Please contact Administrator."
 msgstr "Не отправлено письмо с кодом проверки. Пожалуйста, свяжитесь с администратором."
 
-#: frappe/twofactor.py:244
+#: frappe/twofactor.py:245
 msgid "Verification code has been sent to your registered email address."
 msgstr "Код проверки был отправлен на ваш зарегистрированный адрес электронной почты."
 
@@ -31055,7 +31083,7 @@ msgstr "Веб-страница"
 msgid "Web Page Block"
 msgstr "Блок веб-страницы"
 
-#: frappe/public/js/frappe/utils/utils.js:1728
+#: frappe/public/js/frappe/utils/utils.js:1737
 msgid "Web Page URL"
 msgstr "URL-адрес веб-страницы"
 
@@ -31188,7 +31216,7 @@ msgstr "Аналитика сайта"
 #: frappe/website/doctype/web_form_request/web_form_request.json:105
 #: frappe/website/doctype/web_page/web_page.json:353
 #: frappe/website/doctype/website_script/website_script.json:34
-#: frappe/website/doctype/website_settings/website_settings.json:497
+#: frappe/website/doctype/website_settings/website_settings.json:506
 #: frappe/website/doctype/website_sidebar/website_sidebar.json:46
 #: frappe/website/doctype/website_slideshow/website_slideshow.json:62
 #: frappe/website/doctype/website_theme/website_theme.json:195
@@ -31231,7 +31259,7 @@ msgstr "Поле поиска веб-сайта должно быть прави
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #. Label of a shortcut in the Website Workspace
-#: frappe/website/doctype/website_settings/website_settings.json:489
+#: frappe/website/doctype/website_settings/website_settings.json:498
 #: frappe/website/workspace/website/website.json:28
 msgid "Website Settings"
 msgstr "Настройки сайта"
@@ -31269,7 +31297,7 @@ msgstr "Элемент слайд-шоу на сайте"
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #: frappe/core/doctype/module_def/module_def.json:92
-#: frappe/website/doctype/website_settings/website_settings.json:116
+#: frappe/website/doctype/website_settings/website_settings.json:117
 #: frappe/website/doctype/website_theme/website_theme.json:187
 #: frappe/website/workspace/website/website.json:39
 msgid "Website Theme"
@@ -31281,14 +31309,18 @@ msgid "Website Theme Ignore App"
 msgstr "Тема сайта Игнорировать приложение"
 
 #. Label of a Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:123
+#: frappe/website/doctype/website_settings/website_settings.json:124
 msgid "Website Theme Image"
 msgstr "Изображение темы сайта"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:130
+#: frappe/website/doctype/website_settings/website_settings.json:131
 msgid "Website Theme image link"
 msgstr "Ссылка на изображение темы сайта"
+
+#: frappe/patches/v15_0/disable_default_website_signups.py:39
+msgid "Website signups are now disabled"
+msgstr ""
 
 #. Description of the 'Contact' (Table) field in DocType 'Security Settings'
 #: frappe/core/doctype/security_settings/security_settings.json:27
@@ -31354,7 +31386,7 @@ msgstr "Будни"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:345
+#: frappe/public/js/frappe/utils/common.js:347
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:24
 msgid "Weekly"
@@ -31395,7 +31427,7 @@ msgstr "Приветственный URL"
 
 #. Name of a Workspace
 #: frappe/core/workspace/welcome_workspace/welcome_workspace.json:13
-#: frappe/desk/desktop.py:482
+#: frappe/desk/desktop.py:487
 msgid "Welcome Workspace"
 msgstr "Добро пожаловать в рабочую зону"
 
@@ -31689,7 +31721,7 @@ msgstr "Быстрый список рабочих областей"
 msgid "Workspace Shortcut"
 msgstr "Ярлык рабочей области"
 
-#: frappe/desk/doctype/workspace/workspace.py:305
+#: frappe/desk/doctype/workspace/workspace.py:333
 msgid "Workspace not found"
 msgstr "Рабочее пространство не найдено"
 
@@ -31737,11 +31769,11 @@ msgstr "Подведение итогов"
 msgid "Write"
 msgstr "Пишите"
 
-#: frappe/model/document.py:2630
+#: frappe/model/document.py:2637
 msgid "Wrong Fetch From value"
 msgstr "Неправильное значение Fetch From"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:516
+#: frappe/public/js/frappe/views/reports/report_view.js:531
 msgid "X Axis Field"
 msgstr "Поле оси X"
 
@@ -31755,7 +31787,7 @@ msgstr "X-поле"
 msgid "XLSX"
 msgstr "XLSX"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:645
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:643
 msgid "XMLHttpRequest Error"
 msgstr "Ошибка XMLHttpRequest"
 
@@ -31764,7 +31796,7 @@ msgstr "Ошибка XMLHttpRequest"
 msgid "Y Axis"
 msgstr "Ось Y"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:523
+#: frappe/public/js/frappe/views/reports/report_view.js:538
 msgid "Y Axis Fields"
 msgstr "Поля оси Y"
 
@@ -31805,7 +31837,7 @@ msgstr "Год"
 #: frappe/desk/doctype/event/event.json:137
 #: frappe/desk/doctype/number_card/number_card.json:111
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:349
+#: frappe/public/js/frappe/utils/common.js:351
 msgid "Yearly"
 msgstr "Ежегодно"
 
@@ -31923,7 +31955,7 @@ msgstr "Вам не разрешено экспортировать {} doctype"
 msgid "You are not allowed to print this report"
 msgstr "Вам не разрешено печатать этот отчет"
 
-#: frappe/public/js/frappe/views/communication.js:797
+#: frappe/public/js/frappe/views/communication.js:799
 msgid "You are not allowed to send emails related to this document"
 msgstr "Вам запрещено отправлять электронные письма, связанные с этим документом"
 
@@ -32012,6 +32044,10 @@ msgstr "Вы можете отключить этот {0} , а не удалят
 msgid "You can increase the limit from System Settings."
 msgstr "Вы можете увеличить лимит в разделе \"Системные настройки\"."
 
+#: frappe/desk/doctype/workspace/workspace.py:114
+msgid "You can only edit your own private workspace."
+msgstr ""
+
 #: frappe/website/doctype/discussion_topic/discussion_topic.py:36
 msgid "You can only edit your own replies."
 msgstr ""
@@ -32033,7 +32069,7 @@ msgstr "Одновременно можно распечатать только 
 msgid "You can only unfollow documents for yourself."
 msgstr "Вы можете отписываться от документов только для себя."
 
-#: frappe/handler.py:244
+#: frappe/handler.py:248
 msgid "You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."
 msgstr "Вы можете загружать только документы в форматах JPG, PNG, GIF, PDF, TXT, CSV или Microsoft."
 
@@ -32139,10 +32175,14 @@ msgctxt "Form timeline"
 msgid "You created this document {0}"
 msgstr "Вы отменили этот документ {0}"
 
-#: frappe/client.py:470
+#: frappe/client.py:479
 #, python-brace-format
 msgid "You do not have Read or Select Permissions for {}"
 msgstr "У вас нет прав на чтение или выбор для {}"
+
+#: frappe/desk/desktop.py:413
+msgid "You do not have access to this workspace."
+msgstr ""
 
 #: frappe/public/js/frappe/request.js:172
 msgid "You do not have enough permissions to access this resource. Please contact your manager to get access."
@@ -32193,8 +32233,8 @@ msgstr "У вас нет прав на отмену всех связанных 
 msgid "You don't have access to Report: {0}"
 msgstr "У вас нет доступа к Отчету: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1077
-#: frappe/website/doctype/web_form/web_form.py:1123
+#: frappe/website/doctype/web_form/web_form.py:1078
+#: frappe/website/doctype/web_form/web_form.py:1124
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "У вас нет разрешения на доступ к {0} DocType."
@@ -32245,7 +32285,7 @@ msgstr "Вы набрали {0} очков"
 msgid "You have a new message from: "
 msgstr "У вас новое сообщение от: "
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "You have been successfully logged out"
 msgstr "Вы успешно вышли из системы"
 
@@ -32254,7 +32294,7 @@ msgstr "Вы успешно вышли из системы"
 msgid "You have hit the row size limit on database table: {0}"
 msgstr "Вы превысили предельный размер строки в таблице базы данных: {0}"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:426
+#: frappe/public/js/frappe/list/bulk_operations.js:431
 msgid "You have not entered a value. The field will be set to empty."
 msgstr "Вы не ввели значение. Поле будет установлено пустым."
 
@@ -32262,7 +32302,7 @@ msgstr "Вы не ввели значение. Поле будет устано�
 msgid "You have received a ❤️ like on your blog post"
 msgstr "Вы получили ❤️ лайк на свою запись в блоге"
 
-#: frappe/twofactor.py:437
+#: frappe/twofactor.py:438
 msgid "You have to enable Two Factor Auth from System Settings."
 msgstr "Вы должны включить двухфакторную авторизацию в Системных настройках."
 
@@ -32283,12 +32323,12 @@ msgstr "У вас есть невидимые {0}"
 msgid "You haven't added any Dashboard Charts or Number Cards yet."
 msgstr "Вы еще не добавили ни одной диаграммы приборной панели или карточки с цифрами."
 
-#: frappe/public/js/frappe/list/list_view.js:508
+#: frappe/public/js/frappe/list/list_view.js:511
 #, python-brace-format
 msgid "You haven't created a {0} yet"
 msgstr "Вы еще не создали сайт {0}"
 
-#: frappe/rate_limiter.py:164
+#: frappe/rate_limiter.py:161
 msgid "You hit the rate limit because of too many requests. Please try after sometime."
 msgstr "Вы превысили лимит скорости из-за слишком большого количества запросов. Пожалуйста, попробуйте через некоторое время."
 
@@ -32305,7 +32345,7 @@ msgstr "Вы последним редактировали этот докуме
 msgid "You must add atleast one link."
 msgstr "Вы должны добавить хотя бы одну ссылку."
 
-#: frappe/website/doctype/web_form/web_form.py:1110
+#: frappe/website/doctype/web_form/web_form.py:1111
 msgid "You must be logged in to use this form."
 msgstr "Вы должны войти в систему, чтобы использовать эту форму."
 
@@ -32319,11 +32359,11 @@ msgstr ""
 msgid "You need the '{0}' permission on {1} {2} to perform this action."
 msgstr "Для выполнения этого действия вам необходимо разрешение '{0}' на {1} {2}."
 
-#: frappe/desk/doctype/workspace/workspace.py:125
+#: frappe/desk/doctype/workspace/workspace.py:153
 msgid "You need to be Workspace Manager to delete a public workspace."
 msgstr "Чтобы удалить публичную рабочую область, необходимо быть менеджером рабочей области."
 
-#: frappe/desk/doctype/workspace/workspace.py:71
+#: frappe/desk/doctype/workspace/workspace.py:76
 msgid "You need to be Workspace Manager to edit this document"
 msgstr "Для редактирования этого документа вам необходимо быть менеджером рабочей области"
 
@@ -32344,7 +32384,7 @@ msgstr "Вы должны войти в систему, чтобы получи�
 msgid "You need to be logged in to access this {0}."
 msgstr "Вы должны войти в систему, чтобы получить доступ к этому {0}."
 
-#: frappe/desk/doctype/workspace/workspace.py:94
+#: frappe/desk/doctype/workspace/workspace.py:122
 #, python-brace-format
 msgid "You need to be {0} to rename this document"
 msgstr "Для переименования этого документа вам необходимо иметь значение {0}"
@@ -32388,7 +32428,7 @@ msgstr "Чтобы переименовать {0} {1} вам нужно разр
 msgid "You need write permissions to add attachments to this record."
 msgstr ""
 
-#: frappe/client.py:498
+#: frappe/client.py:507
 #, python-brace-format
 msgid "You need {0} permission to fetch values from {1} {2}"
 msgstr "Вам необходимо разрешение {0} для получения значений с {1} {2}"
@@ -32673,7 +32713,7 @@ msgstr "выравнивание по правому краю"
 msgid "amend"
 msgstr "внести изменения"
 
-#: frappe/public/js/frappe/utils/utils.js:406 frappe/utils/data.py:1415
+#: frappe/public/js/frappe/utils/utils.js:415 frappe/utils/data.py:1415
 msgid "and"
 msgstr "и"
 
@@ -32881,7 +32921,7 @@ msgstr "создать"
 msgid "cyan"
 msgstr "голубой"
 
-#: frappe/public/js/frappe/utils/utils.js:1127
+#: frappe/public/js/frappe/utils/utils.js:1136
 msgctxt "Days (Field: Duration)"
 msgid "d"
 msgstr "d"
@@ -33162,7 +33202,7 @@ msgstr "серый"
 msgid "gzip not found in PATH! This is required to take a backup."
 msgstr "gzip не найден в PATH! Это необходимо для создания резервной копии."
 
-#: frappe/public/js/frappe/utils/utils.js:1131
+#: frappe/public/js/frappe/utils/utils.js:1140
 msgctxt "Hours (Field: Duration)"
 msgid "h"
 msgstr "ч"
@@ -33313,7 +33353,7 @@ msgstr "вошедший в систему"
 msgid "long"
 msgstr "длинный"
 
-#: frappe/public/js/frappe/utils/utils.js:1135
+#: frappe/public/js/frappe/utils/utils.js:1144
 msgctxt "Minutes (Field: Duration)"
 msgid "m"
 msgstr "м"
@@ -33467,7 +33507,7 @@ msgstr "on_update_after_submit"
 msgid "only."
 msgstr "только."
 
-#: frappe/public/js/frappe/utils/utils.js:403
+#: frappe/public/js/frappe/utils/utils.js:412
 #: frappe/website/doctype/web_form/web_form.js:388 frappe/www/login.html:89
 #: frappe/www/login.py:112
 msgid "or"
@@ -33669,7 +33709,7 @@ msgstr "ретвитнуть"
 msgid "road"
 msgstr "дорога"
 
-#: frappe/public/js/frappe/utils/utils.js:1139
+#: frappe/public/js/frappe/utils/utils.js:1148
 msgctxt "Seconds (Field: Duration)"
 msgid "s"
 msgstr "сек"
@@ -33945,7 +33985,7 @@ msgstr "значения, разделенные запятыми"
 msgid "version_table"
 msgstr "таблица_версий"
 
-#: frappe/automation/doctype/assignment_rule/assignment_rule.py:418
+#: frappe/automation/doctype/assignment_rule/assignment_rule.py:420
 msgid "via Assignment Rule"
 msgstr "через правило присвоения"
 
@@ -34101,8 +34141,8 @@ msgstr "{0} ({1}) (1 ряд обязателен)"
 msgid "{0} ({1}) - {2}%"
 msgstr "{0} ({1}) - {2}%"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:372
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:376
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:371
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:375
 #, python-brace-format
 msgid "{0} = {1}"
 msgstr "{0} = {1}"
@@ -34112,7 +34152,7 @@ msgstr "{0} = {1}"
 msgid "{0} Calendar"
 msgstr "{0} Календарь"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:596
+#: frappe/public/js/frappe/views/reports/report_view.js:611
 #, python-brace-format
 msgid "{0} Chart"
 msgstr "{0} График"
@@ -34120,7 +34160,7 @@ msgstr "{0} График"
 #: frappe/core/page/dashboard_view/dashboard_view.js:67
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:347
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:348
-#: frappe/public/js/frappe/utils/utils.js:943
+#: frappe/public/js/frappe/utils/utils.js:952
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:12
 #, python-brace-format
 msgid "{0} Dashboard"
@@ -34150,7 +34190,7 @@ msgstr "{0} Понравилось"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:83
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:84
-#: frappe/public/js/frappe/utils/utils.js:937
+#: frappe/public/js/frappe/utils/utils.js:946
 #: frappe/public/js/frappe/widgets/chart_widget.js:318 frappe/www/list.html:4
 #: frappe/www/list.html:8
 #, python-brace-format
@@ -34167,7 +34207,7 @@ msgstr "{0} М"
 msgid "{0} Map"
 msgstr "{0} Карта"
 
-#: frappe/public/js/frappe/utils/utils.js:940
+#: frappe/public/js/frappe/utils/utils.js:949
 #, python-brace-format
 msgid "{0} Modules"
 msgstr "{0} Модули"
@@ -34177,14 +34217,14 @@ msgstr "{0} Модули"
 msgid "{0} Name"
 msgstr "{0} Имя"
 
-#: frappe/model/document.py:2826
+#: frappe/model/document.py:2839
 #, python-brace-format
 msgid "{0} Not allowed to change {1} after submission from {2} to {3}"
 msgstr "{0} Не разрешается изменять {1} после подачи с {2} на {3}"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:95
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:96
-#: frappe/public/js/frappe/utils/utils.js:934
+#: frappe/public/js/frappe/utils/utils.js:943
 #: frappe/public/js/frappe/widgets/chart_widget.js:326
 #, python-brace-format
 msgid "{0} Report"
@@ -34235,7 +34275,7 @@ msgstr "{0} добавил 1 строку в {1}"
 msgid "{0} added {1} rows to {2}"
 msgstr "{0} добавил {1} строк в {2}"
 
-#: frappe/public/js/frappe/form/controls/data.js:215
+#: frappe/public/js/frappe/form/controls/data.js:225
 #, python-brace-format
 msgid "{0} already exists. Select another name"
 msgstr "{0} уже существует. Выберите другое имя"
@@ -34385,7 +34425,7 @@ msgstr "{0} содержит недопустимое выражение Fetch F
 msgid "{0} contains invalid field(s): {1}"
 msgstr ""
 
-#: frappe/public/js/frappe/views/interaction.js:261
+#: frappe/public/js/frappe/views/interaction.js:265
 #, python-brace-format
 msgid "{0} created successfully"
 msgstr "{0} успешно создан"
@@ -34449,13 +34489,13 @@ msgstr "{0} д"
 msgid "{0} days ago"
 msgstr "{0} дней назад"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:90
+#: frappe/desk/doctype/notification_type/notification_type.py:91
 #, python-brace-format
 msgid "{0} does not exist"
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:96
-#: frappe/website/doctype/website_settings/website_settings.py:116
+#: frappe/website/doctype/website_settings/website_settings.py:97
+#: frappe/website/doctype/website_settings/website_settings.py:117
 #, python-brace-format
 msgid "{0} does not exist in row {1}"
 msgstr "{0} не существует в строке {1}"
@@ -34535,8 +34575,8 @@ msgstr "{0} несколько часов назад"
 msgid "{0} if you are not redirected within {1} seconds"
 msgstr "{0} если вы не будете перенаправлены в течение {1} секунд"
 
-#: frappe/website/doctype/website_settings/website_settings.py:102
-#: frappe/website/doctype/website_settings/website_settings.py:122
+#: frappe/website/doctype/website_settings/website_settings.py:103
+#: frappe/website/doctype/website_settings/website_settings.py:123
 #, python-brace-format
 msgid "{0} in row {1} cannot have both URL and child items"
 msgstr "{0} в строке {1} не может быть как URL, так и дочерних элементов"
@@ -34571,7 +34611,7 @@ msgstr "{0} является недопустимым полем \"Данные\
 msgid "{0} is an invalid email address in 'Recipients'"
 msgstr "{0} неверный адрес электронной почты в 'Получателях'"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1489
+#: frappe/public/js/frappe/views/reports/report_view.js:1504
 #, python-brace-format
 msgid "{0} is between {1} and {2}"
 msgstr "{0} находится между {1} и {2}"
@@ -34582,32 +34622,32 @@ msgstr "{0} находится между {1} и {2}"
 msgid "{0} is currently {1}"
 msgstr "{0} в настоящее время {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1458
+#: frappe/public/js/frappe/views/reports/report_view.js:1473
 #, python-brace-format
 msgid "{0} is equal to {1}"
 msgstr "{0} равен {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1478
+#: frappe/public/js/frappe/views/reports/report_view.js:1493
 #, python-brace-format
 msgid "{0} is greater than or equal to {1}"
 msgstr "{0} больше или равно {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1468
+#: frappe/public/js/frappe/views/reports/report_view.js:1483
 #, python-brace-format
 msgid "{0} is greater than {1}"
 msgstr "{0} больше, чем {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1483
+#: frappe/public/js/frappe/views/reports/report_view.js:1498
 #, python-brace-format
 msgid "{0} is less than or equal to {1}"
 msgstr "{0} меньше или равно {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1473
+#: frappe/public/js/frappe/views/reports/report_view.js:1488
 #, python-brace-format
 msgid "{0} is less than {1}"
 msgstr "{0} меньше, чем {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1508
+#: frappe/public/js/frappe/views/reports/report_view.js:1523
 #, python-brace-format
 msgid "{0} is like {1}"
 msgstr "{0} это как {1}"
@@ -34643,17 +34683,17 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} не является допустимым DocType для динамической ссылки"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:193
+#: frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} не является действительным адресом электронной почты"
 
-#: frappe/utils/__init__.py:161
+#: frappe/utils/__init__.py:166
 #, python-brace-format
 msgid "{0} is not a valid Name"
 msgstr "{0} не является действительным именем"
 
-#: frappe/utils/__init__.py:141
+#: frappe/utils/__init__.py:146
 #, python-brace-format
 msgid "{0} is not a valid Phone Number"
 msgstr "{0} не является действительным номером телефона"
@@ -34693,22 +34733,22 @@ msgstr "{0} не является допустимым родительским 
 msgid "{0} is not an enabled Print Format for a Report"
 msgstr "{0} не является включённым форматом печати для отчета."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1463
+#: frappe/public/js/frappe/views/reports/report_view.js:1478
 #, python-brace-format
 msgid "{0} is not equal to {1}"
 msgstr "{0} не равна {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1510
+#: frappe/public/js/frappe/views/reports/report_view.js:1525
 #, python-brace-format
 msgid "{0} is not like {1}"
 msgstr "{0} не похож на {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1504
+#: frappe/public/js/frappe/views/reports/report_view.js:1519
 #, python-brace-format
 msgid "{0} is not one of {1}"
 msgstr "{0} не является одним из {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1514
+#: frappe/public/js/frappe/views/reports/report_view.js:1529
 #, python-brace-format
 msgid "{0} is not set"
 msgstr "{0} не установлен"
@@ -34718,12 +34758,12 @@ msgstr "{0} не установлен"
 msgid "{0} is now default print format for {1} doctype"
 msgstr "{0} теперь формат печати по умолчанию для {1} doctype."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1497
+#: frappe/public/js/frappe/views/reports/report_view.js:1512
 #, python-brace-format
 msgid "{0} is one of {1}"
 msgstr "{0} это один из {1}"
 
-#: frappe/email/doctype/email_account/email_account.py:279
+#: frappe/email/doctype/email_account/email_account.py:280
 #: frappe/model/naming.py:210
 #: frappe/printing/doctype/print_format/print_format.py:102
 #: frappe/printing/doctype/print_format/print_format.py:105
@@ -34737,17 +34777,17 @@ msgstr "{0} необходимо"
 msgid "{0} is required."
 msgstr "{0} С‚СЂРµР±СѓРµС‚СЃСЏ."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1513
+#: frappe/public/js/frappe/views/reports/report_view.js:1528
 #, python-brace-format
 msgid "{0} is set"
 msgstr "{0} установлен"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1492
+#: frappe/public/js/frappe/views/reports/report_view.js:1507
 #, python-brace-format
 msgid "{0} is within {1}"
 msgstr "{0} находится в пределах {1}"
 
-#: frappe/public/js/frappe/list/list_view.js:1629
+#: frappe/public/js/frappe/list/list_view.js:1633
 #, python-brace-format
 msgid "{0} items selected"
 msgstr "{0} выбранные элементы"
@@ -34803,42 +34843,42 @@ msgstr "{0} минут назад"
 msgid "{0} months ago"
 msgstr "{0} месяцев назад"
 
-#: frappe/model/document.py:1802
+#: frappe/model/document.py:1809
 #, python-brace-format
 msgid "{0} must be after {1}"
 msgstr "{0} должно быть после {1}"
 
-#: frappe/model/document.py:1560
+#: frappe/model/document.py:1567
 #, python-brace-format
 msgid "{0} must be beginning with '{1}'"
 msgstr "{0} должен начинаться с '{1}'"
 
-#: frappe/model/document.py:1562
+#: frappe/model/document.py:1569
 #, python-brace-format
 msgid "{0} must be equal to '{1}'"
 msgstr "{0} должно быть равно '{1}'"
 
-#: frappe/model/document.py:1558
+#: frappe/model/document.py:1565
 #, python-brace-format
 msgid "{0} must be none of {1}"
 msgstr "{0} не должно быть ни одного из {1}"
 
-#: frappe/model/document.py:1556 frappe/utils/csvutils.py:168
+#: frappe/model/document.py:1563 frappe/utils/csvutils.py:168
 #, python-brace-format
 msgid "{0} must be one of {1}"
 msgstr "{0} должно быть одним из {1}"
 
-#: frappe/model/document.py:2557
+#: frappe/model/document.py:2564
 #, python-brace-format
 msgid "{0} must be set first"
 msgstr "{0} должен быть установлен первым"
 
-#: frappe/model/document.py:2415
+#: frappe/model/document.py:2422
 #, python-brace-format
 msgid "{0} must be unique"
 msgstr "{0} должны быть уникальными"
 
-#: frappe/model/document.py:1564
+#: frappe/model/document.py:1571
 #, python-brace-format
 msgid "{0} must be {1} {2}"
 msgstr "{0} должно быть {1} {2}"
@@ -34850,7 +34890,7 @@ msgid "{0} must begin and end with a letter and can only contain letters,\n"
 msgstr "{0} должен начинаться и заканчиваться буквой и может содержать только буквы,\n"
 "\t\t\t\tдефис или символ подчеркивания."
 
-#: frappe/desk/doctype/notification_type/notification_type.py:96
+#: frappe/desk/doctype/notification_type/notification_type.py:97
 #, python-brace-format
 msgid "{0} never sends email, so it cannot be enabled for users."
 msgstr ""
@@ -34871,13 +34911,13 @@ msgid "{0} not found"
 msgstr "{0} не найден"
 
 #: frappe/core/doctype/report/report.py:458
-#: frappe/public/js/frappe/list/list_view.js:1022
+#: frappe/public/js/frappe/list/list_view.js:1025
 #: ui/src/components/GroupBy/GroupByTable.vue:186
 #, python-brace-format
 msgid "{0} of {1}"
 msgstr "{0} из {1}"
 
-#: frappe/public/js/frappe/list/list_view.js:1024
+#: frappe/public/js/frappe/list/list_view.js:1027
 #, python-brace-format
 msgid "{0} of {1} ({2} rows with children)"
 msgstr "{0} из {1} ({2} ряды с детьми)"
@@ -34961,7 +35001,7 @@ msgstr "{0} вернуться {1}"
 msgid "{0} role does not have permission on any doctype"
 msgstr "{0} роль не имеет прав ни на один доктайп"
 
-#: frappe/model/document.py:1795
+#: frappe/model/document.py:1802
 #, python-brace-format
 msgid "{0} row #{1}: "
 msgstr "{0} ряд #{1}: "
@@ -35037,7 +35077,7 @@ msgstr "{0} чтобы прекратить получать электронн�
 
 #: frappe/public/js/frappe/form/controls/date_range.js:48
 #: frappe/public/js/frappe/form/controls/date_range.js:64
-#: frappe/public/js/frappe/form/formatters.js:236
+#: frappe/public/js/frappe/form/formatters.js:239
 #, python-brace-format
 msgid "{0} to {1}"
 msgstr "{0} на {1}"
@@ -35098,12 +35138,12 @@ msgstr "{0} {1} добавлено"
 msgid "{0} {1} added to Dashboard {2}"
 msgstr "{0} {1} добавлено в раздел \"Приборная панель\" {2}"
 
-#: frappe/model/document.py:2348 frappe/model/rename_doc.py:99
+#: frappe/model/document.py:2355 frappe/model/rename_doc.py:99
 #, python-brace-format
 msgid "{0} {1} already exists"
 msgstr "{0} {1} уже существует"
 
-#: frappe/model/document.py:2663
+#: frappe/model/document.py:2670
 #, python-brace-format
 msgid "{0} {1} cannot be \"{2}\". It should be one of \"{3}\""
 msgstr "{0} {1} не может быть \"{2}\". Это должно быть одно из \"{3}\""
@@ -35133,7 +35173,7 @@ msgstr "{0} {1} не найден"
 msgid "{0} {1}: Submitted Record cannot be deleted. You must {2} Cancel {3} it first."
 msgstr "{0} {1}: Отправленная запись не может быть удалена. Сначала необходимо {2} Отменить {3}."
 
-#: frappe/model/document.py:2787
+#: frappe/model/document.py:2800
 #, python-brace-format
 msgid "{0}, Row {1}"
 msgstr "{0}, Ряд {1}"
@@ -35143,7 +35183,7 @@ msgstr "{0}, Ряд {1}"
 msgid "{0}/{1} complete | Please leave this tab open until completion."
 msgstr "{0}/{1} complete | Пожалуйста, оставьте эту вкладку открытой до завершения."
 
-#: frappe/model/document.py:2792
+#: frappe/model/document.py:2805
 #, python-brace-format
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) будет усечен, так как максимальное количество символов {2}"

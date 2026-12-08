@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-08 09:32+0000\n"
-"PO-Revision-Date: 2026-11-16 04:13\n"
+"POT-Creation-Date: 2026-11-22 09:32+0000\n"
+"PO-Revision-Date: 2026-12-07 04:14\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Uzbek\n"
 "MIME-Version: 1.0\n"
@@ -69,7 +69,7 @@ msgid "&copy; Frappe Technologies Pvt. Ltd. and contributors"
 msgstr "&copy; Frappe Technologies Pvt. Ltd. va hissa qo'shuvchilar"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:267
+#: frappe/website/doctype/website_settings/website_settings.json:268
 msgid "&lt;head&gt; HTML"
 msgstr "&lt;head&gt; HTML"
 
@@ -97,12 +97,12 @@ msgstr "{1} qatoridagi {0} turi uchun \"Ro'yxat ko'rinishida\" funksiyasiga ruxs
 msgid "'Recipients' not specified"
 msgstr "\"Qabul qiluvchilar\" ko'rsatilmagan"
 
-#: frappe/utils/__init__.py:257
+#: frappe/utils/__init__.py:267
 #, python-brace-format
 msgid "'{0}' is not a valid IBAN"
 msgstr "'{0}' haqiqiy IBAN emas"
 
-#: frappe/utils/__init__.py:247
+#: frappe/model/document.py:2710 frappe/utils/__init__.py:252
 #, python-brace-format
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' yaroqli URL emas"
@@ -619,7 +619,7 @@ msgstr "<p>Yuqoridagi HTML bilan ishlash uchun siz ota-ona selektori sifatida `r
 "some_class_element.textContent = \"Yangi kontent\";\n"
 "</code></pre>"
 
-#: frappe/twofactor.py:452
+#: frappe/twofactor.py:456
 #, python-brace-format
 msgid "<p>Your OTP secret on {0} has been reset. If you did not perform this reset and did not request it, please contact your System Administrator immediately.</p>"
 msgstr "<p> {0} manzilidagi OTP maxfiy kodingiz qayta o'rnatildi. Agar siz ushbu qayta o'rnatishni amalga oshirmagan bo'lsangiz va uni so'ramagan bo'lsangiz, darhol tizim administratoringizga murojaat qiling.</p>"
@@ -1018,7 +1018,7 @@ msgid "Account"
 msgstr "Hisob"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:406
+#: frappe/website/doctype/website_settings/website_settings.json:415
 msgid "Account Deletion Settings"
 msgstr "Hisobni o'chirish sozlamalari"
 
@@ -1075,7 +1075,7 @@ msgstr "Harakat / Marshrut"
 msgid "Action Complete"
 msgstr "Harakat tugallandi"
 
-#: frappe/model/document.py:3114
+#: frappe/model/document.py:3127
 msgid "Action Failed"
 msgstr "Harakat bajarilmadi"
 
@@ -1192,7 +1192,7 @@ msgstr "Faoliyat jurnali"
 #: frappe/public/js/frappe/form/grid_row.js:483
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:100
 #: frappe/public/js/frappe/form/templates/set_sharing.html:68
-#: frappe/public/js/frappe/list/bulk_operations.js:451
+#: frappe/public/js/frappe/list/bulk_operations.js:456
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:441
 #: frappe/public/js/frappe/views/reports/query_report.js:267
 #: frappe/public/js/frappe/views/reports/query_report.js:295
@@ -1262,8 +1262,8 @@ msgstr "Bola qo'shish"
 #: frappe/public/js/frappe/views/kanban/kanban_board.html:4
 #: frappe/public/js/frappe/views/reports/query_report.js:1858
 #: frappe/public/js/frappe/views/reports/query_report.js:1861
-#: frappe/public/js/frappe/views/reports/report_view.js:381
-#: frappe/public/js/frappe/views/reports/report_view.js:406
+#: frappe/public/js/frappe/views/reports/report_view.js:396
+#: frappe/public/js/frappe/views/reports/report_view.js:421
 #: frappe/public/js/print_format_builder/Field.vue:112
 msgid "Add Column"
 msgstr "Ustun qo'shish"
@@ -1363,11 +1363,11 @@ msgstr "Yuqoriga joy qo'shing"
 msgid "Add Subscribers"
 msgstr "Obunachilarni qo'shish"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:439
+#: frappe/public/js/frappe/list/bulk_operations.js:444
 msgid "Add Tags"
 msgstr "Teglar qo'shish"
 
-#: frappe/public/js/frappe/list/list_view.js:1946
+#: frappe/public/js/frappe/list/list_view.js:1944
 msgctxt "Button in list view actions menu"
 msgid "Add Tags"
 msgstr "Teglar qo'shish"
@@ -1516,7 +1516,7 @@ msgstr "Filtrni qo'shish/yangilash"
 
 #. Description of the '&lt;head&gt; HTML' (Code) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:264
+#: frappe/website/doctype/website_settings/website_settings.json:265
 msgid "Added HTML in the &lt;head&gt; section of the web page, primarily used for website verification and SEO"
 msgstr "Veb-sahifaning &lt;head&gt; bo'limiga HTML qo'shildi, asosan veb-saytni tekshirish va SEO uchun ishlatiladi"
 
@@ -1548,7 +1548,7 @@ msgstr "Qo'shimcha ruxsatnomalar"
 #: frappe/contacts/doctype/contact/contact.json:192
 #: frappe/contacts/report/addresses_and_contacts/addresses_and_contacts.py:46
 #: frappe/website/doctype/contact_us_settings/contact_us_settings.json:62
-#: frappe/website/doctype/website_settings/website_settings.json:202
+#: frappe/website/doctype/website_settings/website_settings.json:203
 msgid "Address"
 msgstr "Manzil"
 
@@ -1591,7 +1591,7 @@ msgstr "Manzil turi"
 
 #. Description of the 'Address' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:199
+#: frappe/website/doctype/website_settings/website_settings.json:200
 msgid "Address and other legal information you may want to put in the footer."
 msgstr "Pastki qismga qo'yishingiz mumkin bo'lgan manzil va boshqa huquqiy ma'lumotlar."
 
@@ -1785,7 +1785,7 @@ msgstr "Qiymatni tekislang"
 #: frappe/integrations/doctype/token_cache/token_cache.json:104
 #: frappe/printing/doctype/print_heading/print_heading.json:129
 #: frappe/website/doctype/personal_data_download_request/personal_data_download_request.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:504
+#: frappe/website/doctype/website_settings/website_settings.json:513
 msgid "All"
 msgstr "Hammasi"
 
@@ -1848,7 +1848,7 @@ msgstr "Belgilangan foydalanuvchilarga ballarni ajratish"
 msgid "Allow"
 msgstr "Ruxsat berish"
 
-#: frappe/website/doctype/website_settings/website_settings.py:160
+#: frappe/website/doctype/website_settings/website_settings.py:161
 msgid "Allow API Indexing Access"
 msgstr "API indekslash ruxsati"
 
@@ -2196,12 +2196,12 @@ msgstr "{0} sifatida allaqachon o'zgartirilgan"
 msgid "Already in the following Users ToDo list:{0}"
 msgstr "Quyidagi Foydalanuvchilar Bajaradigan Ishlar ro'yxatida allaqachon mavjud:{0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:931
+#: frappe/public/js/frappe/views/reports/report_view.js:946
 #, python-brace-format
 msgid "Also adding the dependent currency field {0}"
 msgstr "Shuningdek, {0} bog'liq valyuta maydoni qo'shilmoqda"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:944
+#: frappe/public/js/frappe/views/reports/report_view.js:959
 #, python-brace-format
 msgid "Also adding the status dependency field {0}"
 msgstr "Shuningdek, holatga bog'liqlik maydoni {0} qo'shilmoqda"
@@ -2297,7 +2297,7 @@ msgid "An error occurred while setting Session Defaults"
 msgstr "Sessiya standart sozlamalarini o'rnatishda xatolik yuz berdi"
 
 #. Description of the 'FavIcon' (Attach) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:238
+#: frappe/website/doctype/website_settings/website_settings.json:239
 msgid "An icon file with .ico extension. Should be 16 x 16 px. Generated using a favicon generator. [favicon-generator.org]"
 msgstr ".ico kengaytmali ikonka fayli. 16 x 16 piksel o'lchamda bo'lishi kerak. Favicon generatori yordamida yaratilgan. [favicon-generator.org]"
 
@@ -2307,7 +2307,7 @@ msgid "An unexpected error occurred while authorizing {}."
 msgstr "{} ni avtorizatsiya qilishda kutilmagan xatolik yuz berdi."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:472
+#: frappe/website/doctype/website_settings/website_settings.json:481
 msgid "Analytics"
 msgstr "Tahlil"
 
@@ -2397,7 +2397,7 @@ msgstr "Ilova identifikatori"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:8
-#: frappe/website/doctype/website_settings/website_settings.json:401
+#: frappe/website/doctype/website_settings/website_settings.json:410
 msgid "App Logo"
 msgstr "Ilova logotipi"
 
@@ -2411,7 +2411,7 @@ msgstr "Ilova logotipi"
 #: frappe/core/doctype/user_invitation/user_invitation.json:73
 #: frappe/desk/doctype/changelog_feed/changelog_feed.json:27
 #: frappe/integrations/doctype/oauth_client/oauth_client.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:396
+#: frappe/website/doctype/website_settings/website_settings.json:405
 msgid "App Name"
 msgstr "Ilova nomi"
 
@@ -2505,7 +2505,7 @@ msgstr "Qo'llanilgan sana"
 msgid "Apply"
 msgstr "Qo'llash"
 
-#: frappe/public/js/frappe/list/list_view.js:1931
+#: frappe/public/js/frappe/list/list_view.js:1926
 msgctxt "Button in list view actions menu"
 msgid "Apply Assignment Rule"
 msgstr "Topshiriq qoidasini qo'llang"
@@ -2739,7 +2739,7 @@ msgstr "Shartni tayinlash"
 msgid "Assign To"
 msgstr "Kimga tayinlash"
 
-#: frappe/public/js/frappe/list/list_view.js:1892
+#: frappe/public/js/frappe/list/list_view.js:1896
 msgctxt "Button in list view actions menu"
 msgid "Assign To"
 msgstr "Kimga tayinlash"
@@ -2877,7 +2877,7 @@ msgstr "Topshiriqlar"
 msgid "At least one column is required to show in the grid."
 msgstr "Jadvalda ko'rsatish uchun kamida bitta ustun kerak."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:175
+#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
 #: frappe/email/__init__.py:189
 msgid "At least one recipient is required"
 msgstr ""
@@ -3095,7 +3095,7 @@ msgstr "Autentifikatsiya"
 msgid "Authentication Apps you can use are: "
 msgstr "Siz foydalanishingiz mumkin bo'lgan autentifikatsiya ilovalari: "
 
-#: frappe/email/doctype/email_account/email_account.py:318
+#: frappe/email/doctype/email_account/email_account.py:319
 #, python-brace-format
 msgid "Authentication failed while receiving emails from Email Account: {0}."
 msgstr "Elektron pochta hisobidan elektron pochta xabarlarini olishda autentifikatsiya amalga oshmadi: {0}."
@@ -3138,7 +3138,7 @@ msgid "Authorize API Access"
 msgstr "APIga kirishni avtorizatsiya qilish"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:306
+#: frappe/website/doctype/website_settings/website_settings.json:315
 msgid "Authorize API Indexing  Access"
 msgstr "API indekslash kirishiga ruxsat berish"
 
@@ -3195,7 +3195,7 @@ msgstr "Avtomatik nom"
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:207
 #: frappe/automation/workspace/tools/tools.json:49
 #: frappe/core/doctype/doctype/doctype.json:782
-#: frappe/public/js/frappe/utils/common.js:388
+#: frappe/public/js/frappe/utils/common.js:390
 msgid "Auto Repeat"
 msgstr "Avtomatik takrorlash"
 
@@ -3217,7 +3217,7 @@ msgstr "Avtomatik takrorlash hujjatini yaratish muvaffaqiyatsiz tugadi"
 msgid "Auto Repeat Schedule"
 msgstr "Avtomatik takrorlash jadvali"
 
-#: frappe/public/js/frappe/utils/common.js:380
+#: frappe/public/js/frappe/utils/common.js:382
 msgid "Auto Repeat created for this document"
 msgstr "Ushbu hujjat uchun avtomatik takrorlash yaratildi"
 
@@ -3305,11 +3305,11 @@ msgstr "Avtomatlashtirilgan xabar"
 msgid "Automatic"
 msgstr "Avtomatik"
 
-#: frappe/email/doctype/email_account/email_account.py:732
+#: frappe/email/doctype/email_account/email_account.py:733
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Avtomatik bog'lanish faqat bitta elektron pochta hisobi uchun faollashtirilishi mumkin."
 
-#: frappe/email/doctype/email_account/email_account.py:726
+#: frappe/email/doctype/email_account/email_account.py:727
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Avtomatik bog'lanishni faqat Kiruvchi funksiyasi yoqilgan bo'lsa faollashtirish mumkin."
 
@@ -3327,7 +3327,7 @@ msgid "Automatically applied a filter for recent data. You can disable this beha
 msgstr "So'nggi ma'lumotlar uchun avtomatik ravishda filtr qo'llanildi. Siz bu xatti-harakatni ro'yxat ko'rinishi sozlamalaridan o'chirib qo'yishingiz mumkin."
 
 #. Label of a Int field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:418
+#: frappe/website/doctype/website_settings/website_settings.json:427
 msgid "Automatically delete account within (hours)"
 msgstr "Hisobni (soat) ichida avtomatik ravishda o'chirish"
 
@@ -3610,12 +3610,12 @@ msgid "Banker's Rounding (legacy)"
 msgstr "Bankerning yaxlitlashi (eskirgan)"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:178
+#: frappe/website/doctype/website_settings/website_settings.json:179
 msgid "Banner"
 msgstr "Banner"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:184
+#: frappe/website/doctype/website_settings/website_settings.json:185
 msgid "Banner HTML"
 msgstr "Banner HTML"
 
@@ -3627,7 +3627,7 @@ msgid "Banner Image"
 msgstr "Banner tasviri"
 
 #. Description of the 'Banner HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:181
+#: frappe/website/doctype/website_settings/website_settings.json:182
 msgid "Banner is above the Top Menu Bar."
 msgstr "Banner yuqori menyu satrining ustida joylashgan."
 
@@ -3941,17 +3941,17 @@ msgid "Bounced"
 msgstr "Sakrab tushdi"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:136
+#: frappe/website/doctype/website_settings/website_settings.json:137
 msgid "Brand"
 msgstr "Brend"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:148
+#: frappe/website/doctype/website_settings/website_settings.json:149
 msgid "Brand HTML"
 msgstr "Brend HTML"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:142
+#: frappe/website/doctype/website_settings/website_settings.json:143
 msgid "Brand Image"
 msgstr "Brend imidji"
 
@@ -3961,7 +3961,7 @@ msgid "Brand Logo"
 msgstr "Brend logotipi"
 
 #. Description of the 'Brand HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:145
+#: frappe/website/doctype/website_settings/website_settings.json:146
 msgid "Brand is what appears on the top-left of the toolbar. If it is an image, make sure it\n"
 "has a transparent background and use the &lt;img /&gt; tag. Keep size as 200px x 30px"
 msgstr "Brend - bu asboblar panelining yuqori chap qismida ko'rinadigan narsa. Agar bu rasm bo'lsa, uning\n"
@@ -4045,7 +4045,7 @@ msgstr "Ommaviy harakatlar"
 msgid "Bulk Delete"
 msgstr "Ommaviy o'chirish"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:333
+#: frappe/public/js/frappe/list/bulk_operations.js:338
 msgid "Bulk Edit"
 msgstr "Ommaviy tahrirlash"
 
@@ -4270,12 +4270,12 @@ msgid "Call"
 msgstr "Qo'ng'iroq"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:322
+#: frappe/website/doctype/website_settings/website_settings.json:331
 msgid "Call To Action"
 msgstr "Harakatga chaqiruv"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:327
+#: frappe/website/doctype/website_settings/website_settings.json:336
 msgid "Call To Action URL"
 msgstr "Harakatga chaqiruv URL manzili"
 
@@ -4302,7 +4302,7 @@ msgstr "Kamera"
 #. Label of a Link field in DocType 'Newsletter'
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/email/doctype/newsletter/newsletter.json:245
-#: frappe/public/js/frappe/utils/utils.js:1742
+#: frappe/public/js/frappe/utils/utils.js:1751
 #: frappe/website/doctype/web_page_view/web_page_view.json:78
 #: frappe/website/report/website_analytics/website_analytics.js:39
 msgid "Campaign"
@@ -4371,7 +4371,7 @@ msgstr "{0} ni {1} ga o'zgartirib bo'lmadi, chunki {0} mavjud emas."
 msgid "Cancel"
 msgstr "Bekor qilish"
 
-#: frappe/public/js/frappe/list/list_view.js:2001
+#: frappe/public/js/frappe/list/list_view.js:1998
 msgctxt "Button in list view actions menu"
 msgid "Cancel"
 msgstr "Bekor qilish"
@@ -4393,7 +4393,7 @@ msgstr "Barcha hujjatlarni bekor qilish"
 msgid "Cancel Scheduling"
 msgstr "Rejalashtirishni bekor qilish"
 
-#: frappe/public/js/frappe/list/list_view.js:2006
+#: frappe/public/js/frappe/list/list_view.js:2003
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Cancel {0} documents?"
@@ -4409,7 +4409,7 @@ msgstr "{0} hujjatlar bekor qilinsinmi?"
 #: frappe/core/doctype/communication/communication.json:169
 #: frappe/core/doctype/user_invitation/user_invitation.json:44
 #: frappe/desk/doctype/event/event.json:231
-#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:70
+#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:76
 #: frappe/integrations/doctype/integration_request/integration_request.json:40
 #: frappe/public/js/frappe/model/indicator.js:78
 #: frappe/public/js/frappe/ui/filters/filter.js:546
@@ -4438,7 +4438,7 @@ msgstr "{0} bekor qilinmoqda"
 msgid "Cannot Download Report due to insufficient permissions"
 msgstr "Ruxsatlar yetarli emasligi sababli hisobotni yuklab olib bo'lmadi"
 
-#: frappe/client.py:501
+#: frappe/client.py:510
 msgid "Cannot Fetch Values"
 msgstr "Qiymatlarni olib bo'lmayapti"
 
@@ -4446,7 +4446,7 @@ msgstr "Qiymatlarni olib bo'lmayapti"
 msgid "Cannot Remove"
 msgstr "Olib bo'lmaydi"
 
-#: frappe/model/document.py:2833
+#: frappe/model/document.py:2846
 msgid "Cannot Update After Submit"
 msgstr "Yuborgandan keyin yangilab bo'lmaydi"
 
@@ -4469,7 +4469,7 @@ msgstr "<b>{0} holatidan</b> holatiga <b>{1} holatiga o'tish paytida yuborishdan
 msgid "Cannot cancel before submitting. See Transition {0}"
 msgstr "Yuborishdan oldin bekor qilib bo'lmaydi. O'tish davriga qarang {0}"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:306
+#: frappe/public/js/frappe/list/bulk_operations.js:315
 #, python-brace-format
 msgid "Cannot cancel {0}."
 msgstr "{0} ni bekor qilib bo'lmaydi."
@@ -4509,7 +4509,7 @@ msgstr "Moslashtirish formasida avtomatik oshirish avtomatik nomini o'zgartirib 
 msgid "Cannot create a {0} against a child document: {1}"
 msgstr "Quyidagi kichik hujjatga qarshi {0} yaratib bo'lmadi: {1}"
 
-#: frappe/desk/doctype/workspace/workspace.py:270
+#: frappe/desk/doctype/workspace/workspace.py:298
 msgid "Cannot create private workspace of other users"
 msgstr "Boshqa foydalanuvchilarning shaxsiy ish maydonini yaratib bo'lmaydi"
 
@@ -4522,11 +4522,11 @@ msgstr "\"Uy\" va \"Qo'shimchalar\" papkalarini o'chirib bo'lmaydi"
 msgid "Cannot delete or cancel because {0} {1} is linked with {2} {3} {4}"
 msgstr "O'chirish yoki bekor qilish mumkin emas, chunki {0} {1} {2} {3} {4} bilan bog'langan"
 
-#: frappe/desk/doctype/workspace/workspace.py:438
+#: frappe/desk/doctype/workspace/workspace.py:466
 msgid "Cannot delete private workspace of other users"
 msgstr "Boshqa foydalanuvchilarning shaxsiy ish maydonini o'chirib bo'lmaydi"
 
-#: frappe/desk/doctype/workspace/workspace.py:431
+#: frappe/desk/doctype/workspace/workspace.py:459
 msgid "Cannot delete public workspace without Workspace Manager role"
 msgstr "Workspace Manager rolisiz umumiy ish maydonini o'chirib bo'lmaydi"
 
@@ -4624,7 +4624,7 @@ msgstr "Bir nechta printerlarni bitta chop etish formatiga bog'lab bo'lmaydi."
 msgid "Cannot import table with more than 5000 rows."
 msgstr "5000 dan ortiq qatorli jadvalni import qilib bo'lmaydi."
 
-#: frappe/model/document.py:1133
+#: frappe/model/document.py:1138
 #, python-brace-format
 msgid "Cannot link cancelled document: {0}"
 msgstr "Bekor qilingan hujjatni bog'lab bo'lmadi: {0}"
@@ -4642,7 +4642,7 @@ msgstr "{0} ustunini biron bir maydon bilan moslashtirib bo'lmadi"
 msgid "Cannot move row"
 msgstr "Qatorni siljitib bo'lmadi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:956
+#: frappe/public/js/frappe/views/reports/report_view.js:971
 msgid "Cannot remove ID field"
 msgstr "ID maydonini olib tashlab bo'lmadi"
 
@@ -4660,17 +4660,17 @@ msgstr "Hujjat turi {1} da {0} hodisasi bilan bildirishnoma o'rnatib bo'lmadi"
 msgid "Cannot share {0} with submit permission as the doctype {1} is not submittable"
 msgstr "{0} hujjat turini yuborish ruxsati bilan ulashib bo'lmaydi, chunki {1} hujjat turini yuborish mumkin emas"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:303
+#: frappe/public/js/frappe/list/bulk_operations.js:312
 #, python-brace-format
 msgid "Cannot submit {0}."
 msgstr "{0} ni yuborib bo'lmadi."
 
-#: frappe/desk/doctype/workspace/workspace.py:372
+#: frappe/desk/doctype/workspace/workspace.py:400
 msgid "Cannot update private workspace of other users"
 msgstr "Boshqa foydalanuvchilarning shaxsiy ish maydonini yangilab bo'lmadi"
 
 #: frappe/desk/doctype/bulk_update/bulk_update.js:26
-#: frappe/public/js/frappe/list/bulk_operations.js:378
+#: frappe/public/js/frappe/list/bulk_operations.js:383
 #, python-brace-format
 msgid "Cannot update {0}"
 msgstr "{0} ni yangilab bo'lmadi"
@@ -4684,7 +4684,7 @@ msgstr "Bu yerda pastki so'rovdan foydalanib bo'lmaydi."
 msgid "Cannot use {0} in order/group by"
 msgstr "{0} ni tartibda/guruhda ishlatib bo'lmaydi"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:309
+#: frappe/public/js/frappe/list/bulk_operations.js:318
 #, python-brace-format
 msgid "Cannot {0} {1}."
 msgstr "{0} {1} ni bajarib bo'lmaydi."
@@ -4861,7 +4861,7 @@ msgstr "Grafik manbasi"
 
 #. Label of a Select field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:62
-#: frappe/public/js/frappe/views/reports/report_view.js:531
+#: frappe/public/js/frappe/views/reports/report_view.js:546
 msgid "Chart Type"
 msgstr "Grafik turi"
 
@@ -5036,7 +5036,7 @@ msgstr "Shablonni tozalash va qo'shish"
 msgid "Clear All"
 msgstr "Hammasini tozalash"
 
-#: frappe/public/js/frappe/list/list_view.js:1907
+#: frappe/public/js/frappe/list/list_view.js:1910
 msgctxt "Button in list view actions menu"
 msgid "Clear Assignment"
 msgstr "Topshiriqni tozalash"
@@ -5110,7 +5110,7 @@ msgstr "Tasdiqlash uchun bu yerni bosing"
 msgid "Click on <b>Authorize Google Drive Access</b> to authorize Google Drive Access."
 msgstr "Google Drive Access’ga ruxsat berish uchun <b>Google Drive Access’ga ruxsat berish</b> tugmasini bosing."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:538
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:536
 msgid "Click on a file to select it."
 msgstr "Faylni tanlash uchun ustiga bosing."
 
@@ -5138,7 +5138,7 @@ msgstr "So'rovingizni tasdiqlash uchun quyidagi havolani bosing"
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:118
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:41
 #: frappe/integrations/doctype/google_drive/google_drive.py:54
-#: frappe/website/doctype/website_settings/website_settings.py:161
+#: frappe/website/doctype/website_settings/website_settings.py:162
 #, python-brace-format
 msgid "Click on {0} to generate Refresh Token."
 msgstr "Yangilash tokenini yaratish uchun {0} tugmasini bosing."
@@ -5161,8 +5161,8 @@ msgstr "Dinamik filtrlarni o'rnatish uchun bosing"
 msgid "Click to Set Filters"
 msgstr "Filtrlarni o'rnatish uchun bosing"
 
-#: frappe/public/js/frappe/list/list_view.js:700
-#: frappe/public/js/frappe/list/list_view.js:719
+#: frappe/public/js/frappe/list/list_view.js:703
+#: frappe/public/js/frappe/list/list_view.js:722
 #, python-brace-format
 msgid "Click to sort by {0}"
 msgstr "{0} bo'yicha saralash uchun bosing"
@@ -5309,7 +5309,7 @@ msgctxt "Shrink code field."
 msgid "Collapse"
 msgstr "Yig'ish"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2150
+#: frappe/public/js/frappe/views/reports/query_report.js:2156
 #: frappe/public/js/frappe/views/treeview.js:110
 msgid "Collapse All"
 msgstr "Hammasini yig'ish"
@@ -5725,7 +5725,7 @@ msgstr "Shartlar"
 msgid "Configuration"
 msgstr "Konfiguratsiya"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:513
+#: frappe/public/js/frappe/views/reports/report_view.js:528
 msgid "Configure Chart"
 msgstr "Grafikni sozlash"
 
@@ -5804,7 +5804,7 @@ msgid "Confirmation Email Template"
 msgstr "Tasdiqlash elektron pochta shabloni"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:394
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
 msgid "Confirmed"
 msgstr "Tasdiqlangan"
 
@@ -5983,7 +5983,7 @@ msgstr "Kontent xeshi"
 msgid "Content Type"
 msgstr "Kontent turi"
 
-#: frappe/desk/doctype/workspace/workspace.py:81
+#: frappe/desk/doctype/workspace/workspace.py:87
 msgid "Content data shoud be a list"
 msgstr "Kontent ma'lumotlari ro'yxat bo'lishi kerak"
 
@@ -6034,7 +6034,7 @@ msgstr "Hissa holati"
 msgid "Controls whether new users can sign up using this Social Login Key. If unset, Website Settings is respected."
 msgstr "Yangi foydalanuvchilar ushbu ijtimoiy tarmoqqa kirish kaliti yordamida ro'yxatdan o'tishlari mumkinligini boshqaradi. Agar sozlanmagan bo'lsa, veb-sayt sozlamalari hurmat qilinadi."
 
-#: frappe/public/js/frappe/utils/utils.js:1044
+#: frappe/public/js/frappe/utils/utils.js:1053
 msgid "Copied to clipboard."
 msgstr "Buferga nusxalandi."
 
@@ -6064,7 +6064,7 @@ msgid "Copy token to clipboard"
 msgstr "Tokenni buferga nusxalash"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:196
+#: frappe/website/doctype/website_settings/website_settings.json:197
 msgid "Copyright"
 msgstr "Mualliflik huquqi"
 
@@ -6085,7 +6085,7 @@ msgstr "To'g'ri versiya:"
 msgid "Could not connect to outgoing email server"
 msgstr "Chiquvchi elektron pochta serveriga ulanib bo'lmadi"
 
-#: frappe/model/document.py:1129 frappe/share.py:55
+#: frappe/model/document.py:1134 frappe/share.py:55
 #, python-brace-format
 msgid "Could not find {0}"
 msgstr "{0} topilmadi"
@@ -6152,7 +6152,7 @@ msgstr "Hisoblagich"
 msgid "Country"
 msgstr "Mamlakat"
 
-#: frappe/utils/__init__.py:118
+#: frappe/utils/__init__.py:123
 msgid "Country Code Required"
 msgstr "Mamlakat kodi talab qilinadi"
 
@@ -6244,7 +6244,7 @@ msgstr "Jurnal yaratish"
 msgid "Create New"
 msgstr "Yangisini yarating"
 
-#: frappe/public/js/frappe/list/list_view.js:525
+#: frappe/public/js/frappe/list/list_view.js:528
 msgctxt "Create a new document from list view"
 msgid "Create New"
 msgstr "Yangisini yarating"
@@ -6285,7 +6285,7 @@ msgstr "Yangi yozuv yarating"
 msgid "Create a new {0}"
 msgstr "Yangi {0} yarating"
 
-#: frappe/public/js/frappe/list/list_view.js:511
+#: frappe/public/js/frappe/list/list_view.js:514
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create a new {0}"
@@ -6314,7 +6314,7 @@ msgstr "Chop etish formatini yaratish yoki tahrirlash"
 msgid "Create or Edit Workflow"
 msgstr "Ish jarayonini yaratish yoki tahrirlash"
 
-#: frappe/public/js/frappe/list/list_view.js:512
+#: frappe/public/js/frappe/list/list_view.js:515
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create your first {0}"
@@ -6328,7 +6328,7 @@ msgstr "Workflow Builder yordamida ish oqimingizni vizual ravishda yarating."
 #. Option for the 'Comment Type' (Select) field in DocType 'Communication'
 #: frappe/core/doctype/comment/comment.json:28
 #: frappe/core/doctype/communication/communication.json:169
-#: frappe/public/js/frappe/views/file/file_view.js:335
+#: frappe/public/js/frappe/views/file/file_view.js:336
 msgid "Created"
 msgstr "Yaratilgan"
 
@@ -6552,7 +6552,7 @@ msgstr "Maxsus hujjat turlari"
 msgid "Custom Document Types (Select Permission)"
 msgstr "Maxsus hujjat turlari (Ruxsatni tanlang)"
 
-#: frappe/desk/desktop.py:501
+#: frappe/desk/desktop.py:506
 msgid "Custom Documents"
 msgstr "Maxsus hujjatlar"
 
@@ -6586,7 +6586,7 @@ msgid "Custom Fields cannot be added to core DocTypes."
 msgstr "Maxsus maydonlarni asosiy DocTypes fayllariga qo'shib bo'lmaydi."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:458
+#: frappe/website/doctype/website_settings/website_settings.json:467
 msgid "Custom Footer"
 msgstr "Maxsus altbilgi"
 
@@ -6652,7 +6652,7 @@ msgstr "Maxsus bekor qilishlar"
 msgid "Custom Report"
 msgstr "Maxsus hisobot"
 
-#: frappe/desk/desktop.py:502
+#: frappe/desk/desktop.py:507
 msgid "Custom Reports"
 msgstr "Maxsus hisobotlar"
 
@@ -6727,7 +6727,7 @@ msgstr "<b>{0}</b> uchun moslashtirishlar eksport qilindi:<br>{1}"
 msgid "Customize"
 msgstr "Moslashtiring"
 
-#: frappe/public/js/frappe/list/list_view.js:1741
+#: frappe/public/js/frappe/list/list_view.js:1745
 msgctxt "Button in list view menu"
 msgid "Customize"
 msgstr "Moslashtiring"
@@ -6841,7 +6841,7 @@ msgstr "QORALAMA"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:344
+#: frappe/public/js/frappe/utils/common.js:346
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:23
 msgid "Daily"
@@ -7014,7 +7014,7 @@ msgstr "{0}uchun ma'lumotlarni import qilishga ruxsat berilmagan. DocType sozlam
 msgid "Data Too Long"
 msgstr "Ma'lumotlar juda uzun"
 
-#: frappe/model/document.py:2490
+#: frappe/model/document.py:2497
 msgid "Data missing in table"
 msgstr "Jadvalda ma'lumotlar yo'q"
 
@@ -7101,7 +7101,7 @@ msgstr "Ushbu security.txt fayli eskirgan deb hisoblanishi kerak bo'lgan sana. M
 msgid "Date and Number Format"
 msgstr "Sana va raqam formati"
 
-#: frappe/public/js/frappe/form/controls/date.js:175
+#: frappe/public/js/frappe/form/controls/date.js:181
 #, python-brace-format
 msgid "Date {0} must be in format: {1}"
 msgstr "Sana {0} quyidagi formatda bo'lishi kerak: {1}"
@@ -7420,7 +7420,7 @@ msgstr "Kechiktirilgan"
 #: frappe/public/js/frappe/form/footer/form_timeline.js:617
 #: frappe/public/js/frappe/form/grid.js:90
 #: frappe/public/js/frappe/form/toolbar.js:466
-#: frappe/public/js/frappe/views/reports/report_view.js:1768
+#: frappe/public/js/frappe/views/reports/report_view.js:1783
 #: frappe/public/js/frappe/views/treeview.js:295
 #: frappe/public/js/frappe/views/workspace/workspace.js:868
 #: frappe/public/js/frappe/web_form/web_form_list.js:314
@@ -7429,7 +7429,7 @@ msgstr "Kechiktirilgan"
 msgid "Delete"
 msgstr "O'chirish"
 
-#: frappe/public/js/frappe/list/list_view.js:1969
+#: frappe/public/js/frappe/list/list_view.js:1966
 msgctxt "Button in list view actions menu"
 msgid "Delete"
 msgstr "O'chirish"
@@ -7530,13 +7530,13 @@ msgstr "Yorliqni o'chirish"
 msgid "Delete this record to allow sending to this email address"
 msgstr "Ushbu elektron pochta manziliga yuborishga ruxsat berish uchun ushbu yozuvni o'chirib tashlang"
 
-#: frappe/public/js/frappe/list/list_view.js:1974
+#: frappe/public/js/frappe/list/list_view.js:1971
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} item permanently?"
 msgstr "{0} element butunlay oʻchirib tashlansinmi?"
 
-#: frappe/public/js/frappe/list/list_view.js:1980
+#: frappe/public/js/frappe/list/list_view.js:1977
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} items permanently?"
@@ -7888,7 +7888,7 @@ msgid "Disable Username/Password Login"
 msgstr "Foydalanuvchi nomi/parolga kirishni o'chirib qo'yish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:255
+#: frappe/website/doctype/website_settings/website_settings.json:256
 msgid "Disable signups"
 msgstr "Ro'yxatdan o'tishni o'chirib qo'yish"
 
@@ -8193,7 +8193,7 @@ msgstr "DocType - bu dasturdagi jadval/shakl."
 msgid "DocType must be Submittable for the selected Doc Event"
 msgstr "Tanlangan Doc hodisasi uchun DocType Submittable bo'lishi kerak"
 
-#: frappe/client.py:455
+#: frappe/client.py:464
 msgid "DocType must be a string"
 msgstr "DocType satr bo'lishi kerak"
 
@@ -8341,7 +8341,7 @@ msgstr "Hujjat havolalari qatori #{0}: Jadval maydoni nomi ichki havolalar uchun
 msgid "Document Name"
 msgstr "Hujjat nomi"
 
-#: frappe/client.py:458
+#: frappe/client.py:467
 msgid "Document Name must be a string"
 msgstr "Hujjat nomi satr bo'lishi kerak"
 
@@ -8513,19 +8513,19 @@ msgid "Document Types and Permissions"
 msgstr "Hujjat turlari va ruxsatnomalar"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3185
+#: frappe/model/document.py:3198
 msgid "Document Unlocked"
 msgstr "Hujjat qulfdan chiqarildi"
 
-#: frappe/public/js/frappe/list/list_view.js:1111
+#: frappe/public/js/frappe/list/list_view.js:1114
 msgid "Document has been cancelled"
 msgstr "Hujjat bekor qilindi"
 
-#: frappe/public/js/frappe/list/list_view.js:1110
+#: frappe/public/js/frappe/list/list_view.js:1113
 msgid "Document has been submitted"
 msgstr "Hujjat topshirildi"
 
-#: frappe/public/js/frappe/list/list_view.js:1109
+#: frappe/public/js/frappe/list/list_view.js:1112
 msgid "Document is in draft state"
 msgstr "Hujjat qoralama holatida"
 
@@ -8561,7 +8561,7 @@ msgstr "{0} hujjati allaqachon tiklangan"
 msgid "Document {0} has been set to state {1} by {2}"
 msgstr "{0} hujjati {2} tomonidan {1} holatiga o'rnatildi"
 
-#: frappe/client.py:483
+#: frappe/client.py:492
 #, python-brace-format
 msgid "Document {0} {1} does not exist"
 msgstr "{0} {1} hujjati mavjud emas"
@@ -8839,7 +8839,7 @@ msgstr "Takroriy yozuv"
 msgid "Duplicate Filter Name"
 msgstr "Filtr nomining takrorlanishi"
 
-#: frappe/model/document.py:2349 frappe/model/rename_doc.py:100
+#: frappe/model/document.py:2356 frappe/model/rename_doc.py:100
 msgid "Duplicate Name"
 msgstr "Takroriy ism"
 
@@ -8965,7 +8965,7 @@ msgstr "ERPNext da yaratilgan har bir hujjat uchun belgilangan prefiks yordamida
 msgid "Edit"
 msgstr "Tahrirlash"
 
-#: frappe/public/js/frappe/list/list_view.js:2055
+#: frappe/public/js/frappe/list/list_view.js:2052
 msgctxt "Button in list view actions menu"
 msgid "Edit"
 msgstr "Tahrirlash"
@@ -8992,7 +8992,7 @@ msgstr "Maxsus HTMLni tahrirlash"
 msgid "Edit DocType"
 msgstr "DocType-ni tahrirlash"
 
-#: frappe/public/js/frappe/list/list_view.js:1768
+#: frappe/public/js/frappe/list/list_view.js:1772
 msgctxt "Button in list view menu"
 msgid "Edit DocType"
 msgstr "DocType-ni tahrirlash"
@@ -9066,7 +9066,7 @@ msgstr "Bo'limni tahrirlash"
 #. Label of a Button field in DocType 'Website Settings'
 #: frappe/public/js/frappe/utils/web_template.js:5
 #: frappe/website/doctype/web_page_block/web_page_block.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:352
+#: frappe/website/doctype/website_settings/website_settings.json:361
 msgid "Edit Values"
 msgstr "Qiymatlarni tahrirlash"
 
@@ -9091,7 +9091,7 @@ msgstr "Javobingizni tahrirlang"
 msgid "Edit your workflow visually using the Workflow Builder."
 msgstr "Workflow Builder yordamida ish oqimingizni vizual ravishda tahrirlang."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:710
+#: frappe/public/js/frappe/views/reports/report_view.js:725
 #, python-brace-format
 msgid "Edit {0}"
 msgstr "{0} ni tahrirlash"
@@ -9200,7 +9200,7 @@ msgstr "Elektron pochta"
 msgid "Email Account"
 msgstr "Elektron pochta hisobi"
 
-#: frappe/email/doctype/email_account/email_account.py:321
+#: frappe/email/doctype/email_account/email_account.py:322
 msgid "Email Account Disabled."
 msgstr "Elektron pochta hisobi o'chirilgan."
 
@@ -9433,7 +9433,7 @@ msgstr "Elektron pochta axlat qutisiga tashlandi"
 msgid "Email me for these notification types"
 msgstr ""
 
-#: frappe/public/js/frappe/views/communication.js:833
+#: frappe/public/js/frappe/views/communication.js:835
 #, python-brace-format
 msgid "Email not sent to {0} (unsubscribed / disabled)"
 msgstr "{0} manziliga elektron pochta xabari yuborilmadi (obuna bekor qilingan / o'chirilgan)"
@@ -9456,7 +9456,7 @@ msgstr "Elektron pochta xabarlari"
 msgid "Emails Pulled"
 msgstr "Elektron pochta xabarlari olindi"
 
-#: frappe/email/doctype/email_account/email_account.py:901
+#: frappe/email/doctype/email_account/email_account.py:902
 msgid "Emails are already being pulled from this account."
 msgstr "Ushbu hisobdan elektron pochta xabarlari allaqachon olinmoqda."
 
@@ -9529,12 +9529,12 @@ msgstr ""
 
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:106
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:36
-#: frappe/website/doctype/website_settings/website_settings.py:129
+#: frappe/website/doctype/website_settings/website_settings.py:130
 msgid "Enable Google API in Google Settings."
 msgstr "Google sozlamalarida Google API-ni yoqing."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:286
+#: frappe/website/doctype/website_settings/website_settings.json:287
 msgid "Enable Google indexing"
 msgstr "Google indekslashni yoqish"
 
@@ -9631,7 +9631,7 @@ msgstr "Kuzatuv sahifa ko'rinishlarini yoqish"
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:337
-#: frappe/twofactor.py:438
+#: frappe/twofactor.py:439
 msgid "Enable Two Factor Auth"
 msgstr "Ikki faktorli avtorizatsiyani yoqish"
 
@@ -9662,11 +9662,11 @@ msgstr "Agar\n"
 "tugmasini bosganingizda modal oyna ochiladi, uni yoqing."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:312
+#: frappe/website/doctype/website_settings/website_settings.json:321
 msgid "Enable in-app website tracking"
 msgstr "Ilova ichidagi veb-saytlarni kuzatishni yoqish"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:93
+#: frappe/desk/doctype/notification_type/notification_type.py:94
 msgid "Enable the notification type before emailing it to users."
 msgstr ""
 
@@ -9705,7 +9705,7 @@ msgstr "Yoqilgan"
 msgid "Enabled Scheduler"
 msgstr "Yoqilgan rejalashtiruvchi"
 
-#: frappe/email/doctype/email_account/email_account.py:978
+#: frappe/email/doctype/email_account/email_account.py:979
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "{0} foydalanuvchisi uchun elektron pochta qutisi yoqilgan"
@@ -9728,7 +9728,7 @@ msgstr "Taqvim va Gantt ko'rinishlarini yoqadi."
 msgid "Enabling auto reply on an incoming email account will send automated replies to all the synchronized emails. Do you wish to continue?"
 msgstr "Kiruvchi elektron pochta hisobida avtomatik javobni yoqish barcha sinxronlangan elektron pochta xabarlariga avtomatik javoblar yuboradi. Davom etmoqchimisiz?"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:104
+#: frappe/desk/doctype/notification_type/notification_type.py:105
 #, python-brace-format
 msgid "Enabling email for {0} across all users in the background."
 msgstr ""
@@ -9774,7 +9774,7 @@ msgstr "Oxiri"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:70
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:362
+#: frappe/public/js/frappe/utils/common.js:364
 #: frappe/website/doctype/web_page/web_page.json:114
 msgid "End Date"
 msgstr "Tugash sanasi"
@@ -9869,7 +9869,7 @@ msgstr "Google sozlamalarida mijoz identifikatori va mijoz siri ma'lumotlarini k
 msgid "Enter Code displayed in OTP App."
 msgstr "OTP ilovasida ko'rsatilgan kodni kiriting."
 
-#: frappe/public/js/frappe/views/communication.js:787
+#: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
 msgstr "Kimga, Ko'chirilgan nusxa yoki Yashirin nusxa maydonlariga elektron pochta qabul qiluvchi(lar)ini kiriting"
 
@@ -9963,7 +9963,7 @@ msgstr "Teng"
 #: frappe/email/doctype/email_queue_recipient/email_queue_recipient.json:31
 #: frappe/integrations/doctype/integration_request/integration_request.json:58
 #: frappe/integrations/doctype/webhook_request_log/webhook_request_log.json:69
-#: frappe/model/document.py:2490 frappe/model/document.py:2496
+#: frappe/model/document.py:2497 frappe/model/document.py:2503
 #: frappe/public/js/frappe/ui/messages.js:22
 msgid "Error"
 msgstr "Xato"
@@ -10039,7 +10039,7 @@ msgstr "{0}qatoridagi chop etish formatida xatolik: {1}"
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "\"Foydalanuvchi ruxsatlarini e'tiborsiz qoldirish\" xatosini tasdiqlashda xatolik yuz berdi"
 
-#: frappe/email/doctype/email_account/email_account.py:629
+#: frappe/email/doctype/email_account/email_account.py:630
 #, python-brace-format
 msgid "Error while connecting to email account {0}"
 msgstr "Elektron pochta hisobiga ulanishda xatolik {0}"
@@ -10049,14 +10049,15 @@ msgstr "Elektron pochta hisobiga ulanishda xatolik {0}"
 msgid "Error while evaluating Notification {0}. Please fix your template."
 msgstr "Bildirishnomani baholashda xatolik yuz berdi {0}. Iltimos, shabloningizni tuzating."
 
-#: frappe/model/document.py:1018
-msgid "Error: Document has been modified after you have opened it"
-msgstr "Xato: Hujjat ochilgandan keyin o'zgartirildi"
-
-#: frappe/model/document.py:2504
+#: frappe/model/document.py:2511
 #, python-brace-format
 msgid "Error: Value missing for {0}: {1}"
 msgstr "Xato: {0}uchun qiymat yetishmayapti: {1}"
+
+#: frappe/model/document.py:1019
+#, python-brace-format
+msgid "Error: {0} ({1}) has been modified after you have opened it. Please refresh to get the latest document."
+msgstr ""
 
 #. Label of a Section Break field in DocType 'System Health Report'
 #: frappe/desk/doctype/system_health_report/system_health_report.json:179
@@ -10210,7 +10211,7 @@ msgstr "Konsol skriptini bajarish"
 msgid "Executing..."
 msgstr "Bajarilmoqda..."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2165
+#: frappe/public/js/frappe/views/reports/query_report.js:2171
 #, python-brace-format
 msgid "Execution Time: {0} sec"
 msgstr "Bajarilish vaqti: {0} soniya"
@@ -10237,7 +10238,7 @@ msgctxt "Enlarge code field."
 msgid "Expand"
 msgstr "Kengaytirish"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2148
+#: frappe/public/js/frappe/views/reports/query_report.js:2154
 #: frappe/public/js/frappe/views/treeview.js:114
 msgid "Expand All"
 msgstr "Barchasini kengaytirish"
@@ -10309,11 +10310,11 @@ msgstr "QR kod tasviri sahifasining amal qilish muddati"
 #: frappe/public/js/frappe/data_import/data_exporter.js:92
 #: frappe/public/js/frappe/data_import/data_exporter.js:246
 #: frappe/public/js/frappe/views/reports/query_report.js:1846
-#: frappe/public/js/frappe/views/reports/report_view.js:1649
+#: frappe/public/js/frappe/views/reports/report_view.js:1664
 msgid "Export"
 msgstr "Eksport qilish"
 
-#: frappe/public/js/frappe/list/list_view.js:2078
+#: frappe/public/js/frappe/list/list_view.js:2079
 msgctxt "Button in list view actions menu"
 msgid "Export"
 msgstr "Eksport qilish"
@@ -10360,11 +10361,11 @@ msgstr "Eksport hisoboti: {0}"
 msgid "Export Type"
 msgstr "Eksport turi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1660
+#: frappe/public/js/frappe/views/reports/report_view.js:1675
 msgid "Export all matching rows?"
 msgstr "Barcha mos keladigan qatorlar eksport qilinsinmi?"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1670
+#: frappe/public/js/frappe/views/reports/report_view.js:1685
 #, python-brace-format
 msgid "Export all {0} rows?"
 msgstr "Barcha {0} qatorlar eksport qilinsinmi?"
@@ -10539,7 +10540,7 @@ msgstr "Seriyadan nomlar yaratib bo'lmadi"
 msgid "Failed to generate preview of series"
 msgstr "Serialning oldindan ko'rish versiyasi yaratilmadi"
 
-#: frappe/desk/treeview.py:19 frappe/handler.py:77
+#: frappe/desk/treeview.py:19 frappe/handler.py:80
 #, python-brace-format
 msgid "Failed to get method for command {0} with {1}"
 msgstr "{0} buyrug'i uchun {1} bilan metodni olishda xatolik yuz berdi"
@@ -10595,7 +10596,7 @@ msgid "Failure Rate"
 msgstr "Muvaffaqiyatsizlik darajasi"
 
 #. Label of a Attach field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:241
+#: frappe/website/doctype/website_settings/website_settings.json:242
 msgid "FavIcon"
 msgstr "Sevimli belgi"
 
@@ -10678,7 +10679,7 @@ msgstr "{0} dan maydonlar olinmoqda ..."
 #: frappe/desk/doctype/number_card/number_card.json:168
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:113
 #: frappe/desk/page/leaderboard/leaderboard.js:131
-#: frappe/public/js/frappe/list/bulk_operations.js:339
+#: frappe/public/js/frappe/list/bulk_operations.js:344
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:3
 #: frappe/public/js/frappe/views/reports/query_report.js:237
 #: frappe/public/js/frappe/views/reports/query_report.js:1905
@@ -10912,7 +10913,7 @@ msgstr "{1} dagi {0} maydonining turini {2} dan {3} ga o'zgartirib bo'lmaydi"
 msgid "File"
 msgstr "Fayl"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:498
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:496
 #, python-brace-format
 msgid "File \"{0}\" was skipped because of invalid file type"
 msgstr "\"{0}\" fayli noto'g'ri fayl turi tufayli o'tkazib yuborildi"
@@ -11000,7 +11001,7 @@ msgstr "Fayl juda katta"
 msgid "File type of {0} is not allowed"
 msgstr "{0} fayl turiga ruxsat berilmaydi"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:637
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:635
 msgid "File upload failed."
 msgstr "Fayl yuklash amalga oshmadi."
 
@@ -11172,7 +11173,7 @@ msgstr "Filtrlarga <code>filtrlari</code>orqali kirish mumkin. <br><br>Chiqishni
 msgid "Filters {0}"
 msgstr "Filtrlar {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1448
+#: frappe/public/js/frappe/views/reports/report_view.js:1463
 msgid "Filters:"
 msgstr "Filtrlar:"
 
@@ -11181,8 +11182,8 @@ msgstr "Filtrlar:"
 msgid "Find '{0}' in ..."
 msgstr "... ichidan '{0}' ni toping"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:348
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:350
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:347
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:349
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:140
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:144
 #, python-brace-format
@@ -11378,12 +11379,12 @@ msgstr "Shriftlar"
 #: frappe/printing/doctype/letter_head/letter_head.json:109
 #: frappe/website/doctype/about_us_settings/about_us_settings.json:68
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:444
+#: frappe/website/doctype/website_settings/website_settings.json:453
 msgid "Footer"
 msgstr "Pastki qism"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:423
+#: frappe/website/doctype/website_settings/website_settings.json:432
 msgid "Footer \"Powered By\""
 msgstr "\"Quvvatlangan\" pastki qismi"
 
@@ -11398,7 +11399,7 @@ msgid "Footer Content"
 msgstr "Pastki qism tarkibi"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:449
+#: frappe/website/doctype/website_settings/website_settings.json:458
 msgid "Footer Details"
 msgstr "Pastki qism tafsilotlari"
 
@@ -11419,12 +11420,12 @@ msgstr "Pastki qismdagi rasm"
 
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:191
+#: frappe/website/doctype/website_settings/website_settings.json:192
 msgid "Footer Items"
 msgstr "Pastki qism elementlari"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:317
+#: frappe/website/doctype/website_settings/website_settings.json:326
 msgid "Footer Logo"
 msgstr "Pastki qism logotipi"
 
@@ -11434,12 +11435,12 @@ msgid "Footer Script"
 msgstr "Pastki qism skripti"
 
 #. Label of a Link field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:357
+#: frappe/website/doctype/website_settings/website_settings.json:366
 msgid "Footer Template"
 msgstr "Pastki qism shabloni"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:364
+#: frappe/website/doctype/website_settings/website_settings.json:373
 msgid "Footer Template Values"
 msgstr "Pastki qism shablon qiymatlari"
 
@@ -11504,7 +11505,7 @@ msgstr "Qiymat uchun"
 msgid "For a dynamic subject, use Jinja tags like this: <code>{{ doc.name }} Delivered</code>"
 msgstr "Dinamik mavzu uchun Jinja teglaridan quyidagi kabi foydalaning: <code>{{ doc.name }} Yetkazib berildi</code>"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2162
+#: frappe/public/js/frappe/views/reports/query_report.js:2168
 #: frappe/public/js/frappe/views/reports/report_view.js:108
 msgid "For comparison, use >5, <10 or =324. For ranges, use 5:10 (for values between 5 & 10)."
 msgstr "Taqqoslash uchun >5, <10 yoki =324 dan foydalaning. Diapazonlar uchun 5:10 dan foydalaning (5 va 10 orasidagi qiymatlar uchun)."
@@ -11684,7 +11685,7 @@ msgstr "Kasr birliklari"
 #. Login Key'
 #: frappe/integrations/doctype/social_login_key/social_login_key.json:55
 #: frappe/www/login.html:63 frappe/www/login.html:161 frappe/www/login.py:53
-#: frappe/www/login.py:154
+#: frappe/www/login.py:160
 msgid "Frappe"
 msgstr "Frappe"
 
@@ -11736,7 +11737,7 @@ msgstr "Bepul"
 #: frappe/core/doctype/user/user.json:383
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:177
 #: frappe/integrations/doctype/google_drive/google_drive.json:54
-#: frappe/public/js/frappe/utils/common.js:341
+#: frappe/public/js/frappe/utils/common.js:343
 msgid "Frequency"
 msgstr "Chastota"
 
@@ -11929,12 +11930,12 @@ msgstr "Kalitlarni yaratish"
 msgid "Generate New Report"
 msgstr "Yangi hisobot yaratish"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:393
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:392
 msgid "Generate Random Password"
 msgstr "Tasodifiy parol yaratish"
 
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:162
-#: frappe/public/js/frappe/utils/utils.js:1781
+#: frappe/public/js/frappe/utils/utils.js:1790
 msgid "Generate Tracking URL"
 msgstr "Kuzatuv URL manzilini yaratish"
 
@@ -12124,12 +12125,12 @@ msgid "Google"
 msgstr "Google"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:226
+#: frappe/website/doctype/website_settings/website_settings.json:227
 msgid "Google Analytics ID"
 msgstr "Google Analytics identifikatori"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:377
+#: frappe/website/doctype/website_settings/website_settings.json:386
 msgid "Google Analytics anonymise IP"
 msgstr "Google Analytics anonim IP manzili"
 
@@ -12414,7 +12415,7 @@ msgstr "<span style='font-weight:600;'>{0}</b> bo'yicha guruhlangan"
 msgid "Grouped by {0}"
 msgstr ""
 
-#: frappe/handler.py:187
+#: frappe/handler.py:191
 #, python-brace-format
 msgid "Guests are not allowed to upload files for {0} Doctype"
 msgstr "Mehmonlarga {0} Doctype uchun fayllarni yuklash ruxsat berilmagan"
@@ -12506,7 +12507,7 @@ msgstr "Yarim yillik"
 
 #. Option for the 'Frequency' (Select) field in DocType 'Auto Repeat'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
-#: frappe/public/js/frappe/utils/common.js:348
+#: frappe/public/js/frappe/utils/common.js:350
 msgid "Half-yearly"
 msgstr "Yarim yillik"
 
@@ -12585,7 +12586,7 @@ msgid "Header and Breadcrumbs"
 msgstr "Sarlavha va non ushoqlari"
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:261
+#: frappe/website/doctype/website_settings/website_settings.json:262
 msgid "Header, Robots"
 msgstr "Sarlavha, Robotlar"
 
@@ -12704,7 +12705,7 @@ msgstr "Helvetica"
 msgid "Helvetica Neue"
 msgstr "Helvetica Neue"
 
-#: frappe/public/js/frappe/utils/utils.js:1778
+#: frappe/public/js/frappe/utils/utils.js:1787
 msgid "Here's your tracking URL"
 msgstr "Mana sizning kuzatuv URL manzilingiz"
 
@@ -12811,7 +12812,7 @@ msgid "Hide Error"
 msgstr "Xatoni yashirish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:333
+#: frappe/website/doctype/website_settings/website_settings.json:342
 msgid "Hide Login"
 msgstr "Kirishni yashirish"
 
@@ -12848,7 +12849,7 @@ msgstr "Yon panel, menyu va izohlarni yashirish"
 msgid "Hide Standard Menu"
 msgstr "Standart menyuni yashirish"
 
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
 msgstr "Teglarni yashirish"
 
@@ -12876,7 +12877,7 @@ msgid "Hide footer in auto email reports"
 msgstr "Avtomatik elektron pochta hisobotlarida altbilgini yashirish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:215
+#: frappe/website/doctype/website_settings/website_settings.json:216
 msgid "Hide footer signup"
 msgstr "Pastki qismga yozilishni yashirish"
 
@@ -12909,7 +12910,7 @@ msgstr "Maslahat: Parolga belgilar, raqamlar va bosh harflarni kiriting"
 #: frappe/website/doctype/blog_post/blog_post.py:155
 #: frappe/website/doctype/blog_post/blog_post.py:267
 #: frappe/website/doctype/blog_post/blog_post.py:269
-#: frappe/website/doctype/website_settings/website_settings.json:434
+#: frappe/website/doctype/website_settings/website_settings.json:443
 #: frappe/website/web_template/primary_navbar/primary_navbar.html:9
 #: frappe/www/contact.py:27 frappe/www/error.html:30 frappe/www/login.html:169
 #: frappe/www/message.html:34
@@ -12919,7 +12920,7 @@ msgstr "Uy"
 #. Label of a Data field in DocType 'Role'
 #. Label of a Data field in DocType 'Website Settings'
 #: frappe/core/doctype/role/role.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:94
+#: frappe/website/doctype/website_settings/website_settings.json:95
 msgid "Home Page"
 msgstr "Bosh sahifa"
 
@@ -12992,15 +12993,15 @@ msgstr "Sizda hali hech qanday ish maydoniga kirish imkoni yo'q deb o'ylayman, l
 #: frappe/public/js/frappe/data_import/data_exporter.js:333
 #: frappe/public/js/frappe/data_import/data_exporter.js:348
 #: frappe/public/js/frappe/list/list_settings.js:335
-#: frappe/public/js/frappe/list/list_view.js:391
-#: frappe/public/js/frappe/list/list_view.js:454
+#: frappe/public/js/frappe/list/list_view.js:394
+#: frappe/public/js/frappe/list/list_view.js:457
 #: frappe/public/js/frappe/model/meta.js:197
 #: frappe/public/js/frappe/model/model.js:123
 msgid "ID"
 msgstr "ID"
 
 #: frappe/desk/reportview.py:549
-#: frappe/public/js/frappe/views/reports/report_view.js:1007
+#: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
 msgstr "ID"
@@ -13495,7 +13496,7 @@ msgstr "Yashirin"
 msgid "Import"
 msgstr "Import"
 
-#: frappe/public/js/frappe/list/list_view.js:1705
+#: frappe/public/js/frappe/list/list_view.js:1709
 msgctxt "Button in list view menu"
 msgid "Import"
 msgstr "Import"
@@ -13732,7 +13733,7 @@ msgid "Include Name Field"
 msgstr "Ism maydonini qo'shish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:165
+#: frappe/website/doctype/website_settings/website_settings.json:166
 msgid "Include Search in Top Bar"
 msgstr "Qidiruvni yuqori panelga qo'shish"
 
@@ -13808,16 +13809,16 @@ msgstr "Noto'g'ri URL"
 msgid "Incorrect User or Password"
 msgstr "Noto'g'ri foydalanuvchi yoki parol"
 
-#: frappe/twofactor.py:172 frappe/twofactor.py:184
+#: frappe/twofactor.py:173 frappe/twofactor.py:185
 msgid "Incorrect Verification code"
 msgstr "Noto'g'ri tasdiqlash kodi"
 
-#: frappe/model/document.py:1551
+#: frappe/model/document.py:1558
 #, python-brace-format
 msgid "Incorrect value in row {0}:"
 msgstr "{0} qatoridagi qiymat noto'g'ri:"
 
-#: frappe/model/document.py:1553
+#: frappe/model/document.py:1560
 msgid "Incorrect value:"
 msgstr "Noto'g'ri qiymat:"
 
@@ -13829,7 +13830,7 @@ msgstr "Noto'g'ri qiymat:"
 #: frappe/custom/doctype/custom_field/custom_field.json:355
 #: frappe/model/meta.py:48 frappe/public/js/frappe/model/meta.js:200
 #: frappe/public/js/frappe/model/model.js:125
-#: frappe/public/js/frappe/views/reports/report_view.js:1028
+#: frappe/public/js/frappe/views/reports/report_view.js:1043
 msgid "Index"
 msgstr "Indeks"
 
@@ -13844,12 +13845,13 @@ msgid "Index created successfully on column {0} of doctype {1}"
 msgstr "Indeks {1} doctype ning {0} ustunida muvaffaqiyatli yaratildi"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:299
+#: frappe/website/doctype/website_settings/website_settings.json:308
 msgid "Indexing authorization code"
 msgstr "Indekslash avtorizatsiya kodi"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:292
+#. Label of a Password field in DocType 'Website Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:294
 msgid "Indexing refresh token"
 msgstr "Indekslash yangilash tokeni"
 
@@ -13921,7 +13923,7 @@ msgstr "\"{1}\" maxsus maydonida ko'rsatilgan, \"{2}\" yorlig'i bilan mavjud bo'
 msgid "Insert Below"
 msgstr "Pastga joylashtiring"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:416
+#: frappe/public/js/frappe/views/reports/report_view.js:431
 #, python-brace-format
 msgid "Insert Column Before {0}"
 msgstr "{0} dan oldin ustun qo'ying"
@@ -13943,12 +13945,6 @@ msgstr "Uslubni kiritish"
 #: frappe/public/js/frappe/ui/toolbar/about.js:60
 msgid "Instagram"
 msgstr "Instagram"
-
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:694
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:695
-#, python-brace-format
-msgid "Install {0} from Marketplace"
-msgstr "Marketplace’dan {0} ’ni o‘rnating"
 
 #. Name of a DocType
 #: frappe/core/doctype/installed_application/installed_application.json:62
@@ -14025,7 +14021,7 @@ msgstr "Integratsiya so'rovi"
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/core/doctype/user/user.json:879
 #: frappe/integrations/workspace/integrations/integrations.json:13
-#: frappe/website/doctype/website_settings/website_settings.json:221
+#: frappe/website/doctype/website_settings/website_settings.json:222
 msgid "Integrations"
 msgstr "Integratsiyalar"
 
@@ -14113,7 +14109,7 @@ msgstr "Noto'g'ri"
 #: frappe/public/js/form_builder/utils.js:218
 #: frappe/public/js/frappe/form/grid_row.js:823
 #: frappe/public/js/frappe/form/layout.js:773
-#: frappe/public/js/frappe/views/reports/report_view.js:745
+#: frappe/public/js/frappe/views/reports/report_view.js:760
 msgid "Invalid \"depends_on\" expression"
 msgstr "Noto'g'ri \"dependens_on\" ifodasi"
 
@@ -14197,7 +14193,7 @@ msgstr ""
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:83
+#: frappe/website/doctype/website_settings/website_settings.py:84
 msgid "Invalid Home Page"
 msgstr "Noto'g'ri bosh sahifa"
 
@@ -14258,7 +14254,7 @@ msgstr "Noto'g'ri parametrlar."
 msgid "Invalid Password"
 msgstr "Parol noto'g'ri"
 
-#: frappe/utils/__init__.py:111
+#: frappe/utils/__init__.py:116
 msgid "Invalid Phone Number"
 msgstr "Noto'g'ri telefon raqami"
 
@@ -14280,8 +14276,8 @@ msgstr "Jadval maydoni nomi noto'g'ri"
 msgid "Invalid Transition"
 msgstr "Noto'g'ri o'tish"
 
-#: frappe/core/doctype/file/file.py:351
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:550
+#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
 msgid "Invalid URL"
@@ -14336,7 +14332,7 @@ msgstr "Noto'g'ri ilova"
 msgid "Invalid backup path"
 msgstr "Zaxira yo'li noto'g'ri"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:425
+#: frappe/public/js/frappe/views/reports/report_view.js:440
 msgid "Invalid column"
 msgstr "Noto'g'ri ustun"
 
@@ -14372,7 +14368,7 @@ msgstr "Avtomatik nomdagi '{0}' maydon nomi noto'g'ri"
 msgid "Invalid file name"
 msgstr "Noto'g'ri fayl nomi"
 
-#: frappe/client.py:378
+#: frappe/client.py:387
 #, python-brace-format
 msgid "Invalid file path: {0}"
 msgstr "Fayl yo'li noto'g'ri: {0}"
@@ -14419,7 +14415,7 @@ msgstr "Import qilish uchun yaroqsiz yoki buzilgan kontent"
 msgid "Invalid or expired key"
 msgstr "Noto'g'ri yoki muddati o'tgan kalit"
 
-#: frappe/website/doctype/website_settings/website_settings.py:139
+#: frappe/website/doctype/website_settings/website_settings.py:140
 #, python-brace-format
 msgid "Invalid redirect regex in row #{}: {}"
 msgstr "#{} qatoridagi noto'g'ri yo'naltirish regexi: {}"
@@ -14844,6 +14840,10 @@ msgstr "Brauzeringizda Javascript o'chirilgan"
 msgid "Jinja"
 msgstr "Jinja"
 
+#: frappe/utils/jinja.py:117
+msgid "Jinja Template Error"
+msgstr ""
+
 #. Label of a Data field in DocType 'Prepared Report'
 #. Label of a Data field in DocType 'RQ Job'
 #: frappe/core/doctype/prepared_report/prepared_report.json:88
@@ -15224,7 +15224,7 @@ msgid "Label is mandatory"
 msgstr "Yorliq majburiy"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:87
+#: frappe/website/doctype/website_settings/website_settings.json:88
 msgid "Landing Page"
 msgstr "Qo'nish sahifasi"
 
@@ -15462,7 +15462,7 @@ msgid "Leave blank to repeat always"
 msgstr "Doim takrorlash uchun bo'sh qoldiring"
 
 #: frappe/core/doctype/communication/mixins.py:223
-#: frappe/email/doctype/email_account/email_account.py:678
+#: frappe/email/doctype/email_account/email_account.py:679
 msgid "Leave this conversation"
 msgstr "Bu suhbatni tark eting"
 
@@ -15699,7 +15699,7 @@ msgstr "Yoqdi"
 msgid "Liked By"
 msgstr "Yoqtirgan"
 
-#: frappe/public/js/frappe/list/list_view.js:732
+#: frappe/public/js/frappe/list/list_view.js:735
 msgid "Liked by me"
 msgstr "Menga yoqdi"
 
@@ -15778,7 +15778,7 @@ msgstr "Havola DocType"
 msgid "Link Document Type"
 msgstr "Havola hujjati turi"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:403
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Havola muddati tugagan"
@@ -15842,7 +15842,7 @@ msgid "Link for About Us Page is \"/about\"."
 msgstr "Biz haqimizda sahifasiga havola \"/about\"."
 
 #. Description of the 'Home Page' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:90
+#: frappe/website/doctype/website_settings/website_settings.json:91
 msgid "Link that is the website home page. Standard Links (home, login, products, blog, about, contact)"
 msgstr "Veb-saytning bosh sahifasi bo'lgan havola. Standart havolalar (bosh sahifa, login, mahsulotlar, blog, haqida, aloqa)"
 
@@ -15930,7 +15930,7 @@ msgstr "Ro'yxat filtri"
 msgid "List Settings"
 msgstr "Ro'yxat sozlamalari"
 
-#: frappe/public/js/frappe/list/list_view.js:1785
+#: frappe/public/js/frappe/list/list_view.js:1789
 msgctxt "Button in list view menu"
 msgid "List Settings"
 msgstr "Ro'yxat sozlamalari"
@@ -15994,7 +15994,7 @@ msgstr "Ko'proq yuklang"
 #: frappe/public/js/frappe/form/controls/multicheck.js:13
 #: frappe/public/js/frappe/form/linked_with.js:14
 #: frappe/public/js/frappe/list/base_list.js:486
-#: frappe/public/js/frappe/list/list_view.js:369
+#: frappe/public/js/frappe/list/list_view.js:372
 #: frappe/public/js/frappe/ui/listing.html:16
 #: frappe/public/js/frappe/views/reports/query_report.js:1063
 msgid "Loading"
@@ -16082,11 +16082,11 @@ msgstr "Ushbu sahifaga kirish uchun tizimga kiring."
 #. Label of a standard navbar item
 #. Type: Action
 #: frappe/hooks.py
-#: frappe/website/doctype/website_settings/website_settings.py:182
+#: frappe/website/doctype/website_settings/website_settings.py:183
 msgid "Log out"
 msgstr "Chiqish"
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "Logged Out"
 msgstr "Tizimdan chiqdi"
 
@@ -16128,7 +16128,7 @@ msgid "Login Methods"
 msgstr "Kirish usullari"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:235
+#: frappe/website/doctype/website_settings/website_settings.json:236
 msgid "Login Page"
 msgstr "Kirish sahifasi"
 
@@ -16136,12 +16136,12 @@ msgstr "Kirish sahifasi"
 msgid "Login Required"
 msgstr "Tizimga kirish majburiy"
 
-#: frappe/www/login.py:157
+#: frappe/www/login.py:163
 #, python-brace-format
 msgid "Login To {0}"
 msgstr "{0} ga kirish"
 
-#: frappe/twofactor.py:256
+#: frappe/twofactor.py:257
 #, python-brace-format
 msgid "Login Verification Code from {}"
 msgstr "{} dan kirishni tasdiqlash kodi"
@@ -16168,7 +16168,7 @@ msgstr "Veb-shakl ro'yxat ko'rinishini ko'rish uchun tizimga kirish yoki so'rov 
 msgid "Login required"
 msgstr "Kirish talab qilinadi"
 
-#: frappe/twofactor.py:160
+#: frappe/twofactor.py:161
 msgid "Login session expired, refresh page to retry"
 msgstr "Kirish sessiyasi tugadi, qayta urinish uchun sahifani yangilang"
 
@@ -16681,7 +16681,7 @@ msgstr "Turli xil ruxsatnoma turlarining ma'nosi"
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/desk/doctype/todo/todo.json:53
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:218
-#: frappe/public/js/frappe/utils/utils.js:1750
+#: frappe/public/js/frappe/utils/utils.js:1759
 #: frappe/website/doctype/web_page_view/web_page_view.json:84
 #: frappe/website/report/website_analytics/website_analytics.js:40
 msgid "Medium"
@@ -16803,11 +16803,11 @@ msgstr "Xabar yuborildi"
 msgid "Message Type"
 msgstr "Xabar turi"
 
-#: frappe/public/js/frappe/views/communication.js:969
+#: frappe/public/js/frappe/views/communication.js:971
 msgid "Message clipped"
 msgstr "Xabar qirqildi"
 
-#: frappe/email/doctype/email_account/email_account.py:322
+#: frappe/email/doctype/email_account/email_account.py:323
 #, python-brace-format
 msgid "Message from server: {0}"
 msgstr "Serverdan xabar: {0}"
@@ -17128,7 +17128,7 @@ msgstr "Modul profili"
 msgid "Module Profile Name"
 msgstr "Modul profili nomi"
 
-#: frappe/desk/doctype/module_onboarding/module_onboarding.py:73
+#: frappe/desk/doctype/module_onboarding/module_onboarding.py:74
 msgid "Module onboarding progress reset"
 msgstr "Modulni ishga tushirish jarayoni qayta tiklandi"
 
@@ -17202,7 +17202,7 @@ msgstr "Oy"
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:178
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:346
+#: frappe/public/js/frappe/utils/common.js:348
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:25
 msgid "Monthly"
@@ -17380,7 +17380,7 @@ msgstr "Mx"
 
 #: frappe/templates/includes/web_sidebar.html:41
 #: frappe/website/doctype/web_form/web_form.py:597
-#: frappe/website/doctype/website_settings/website_settings.py:181
+#: frappe/website/doctype/website_settings/website_settings.py:182
 #: frappe/www/list.py:20 frappe/www/me.html:4 frappe/www/me.html:8
 #: frappe/www/update_password.py:10
 msgid "My Account"
@@ -17518,7 +17518,7 @@ msgstr "Seriyalarni nomlash majburiy"
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:159
+#: frappe/website/doctype/website_settings/website_settings.json:160
 msgid "Navbar"
 msgstr "Navigatsiya paneli"
 
@@ -17536,12 +17536,12 @@ msgstr "Navigatsiya paneli sozlamalari"
 
 #. Label of a Link field in DocType 'Website Settings'
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:338
+#: frappe/website/doctype/website_settings/website_settings.json:347
 msgid "Navbar Template"
 msgstr "Navigatsiya paneli shabloni"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:345
+#: frappe/website/doctype/website_settings/website_settings.json:354
 msgid "Navbar Template Values"
 msgstr "Navigatsiya paneli shablon qiymatlari"
 
@@ -17549,12 +17549,12 @@ msgstr "Navigatsiya paneli shablon qiymatlari"
 msgid "Navigate Home"
 msgstr "Bosh sahifaga o'tish"
 
-#: frappe/public/js/frappe/list/list_view.js:1189
+#: frappe/public/js/frappe/list/list_view.js:1192
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list down"
 msgstr "Ro'yxatni pastga yo'naltirish"
 
-#: frappe/public/js/frappe/list/list_view.js:1196
+#: frappe/public/js/frappe/list/list_view.js:1199
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list up"
 msgstr "Roʻyxatni yuqoriga koʻchirish"
@@ -17573,19 +17573,19 @@ msgstr "Navigatsiya tugmalari"
 msgid "Navigation Settings"
 msgstr "Navigatsiya sozlamalari"
 
-#: frappe/public/js/frappe/list/list_view.js:492
+#: frappe/public/js/frappe/list/list_view.js:495
 msgid "Need Help?"
 msgstr "Yordam kerakmi?"
 
-#: frappe/desk/doctype/workspace/workspace.py:324
+#: frappe/desk/doctype/workspace/workspace.py:352
 msgid "Need Workspace Manager role to edit private workspace of other users"
 msgstr "Boshqa foydalanuvchilarning shaxsiy ish maydonini tahrirlash uchun Workspace Manager roli kerak"
 
-#: frappe/desk/doctype/workspace/workspace.py:321
+#: frappe/desk/doctype/workspace/workspace.py:349
 msgid "Need Workspace Manager role to edit public workspaces."
 msgstr "Umumiy ish joylarini tahrirlash uchun ish maydoni menejeri lavozimi kerak."
 
-#: frappe/desk/doctype/workspace/workspace.py:368
+#: frappe/desk/doctype/workspace/workspace.py:396
 msgid "Need Workspace Manager role to hide/unhide public workspaces"
 msgstr "Umumiy ish joylarini yashirish/ko'rsatish uchun ish maydoni menejeri roli kerak"
 
@@ -17709,7 +17709,7 @@ msgstr "Yangi parol"
 msgid "New Print Format Name"
 msgstr "Yangi chop etish formati nomi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1405
+#: frappe/public/js/frappe/views/reports/report_view.js:1420
 msgid "New Report name"
 msgstr "Yangi hisobot nomi"
 
@@ -17749,7 +17749,7 @@ msgstr "Yangi yangilanishlar mavjud"
 
 #. Description of the 'Disable signups' (Check) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:252
+#: frappe/website/doctype/website_settings/website_settings.json:253
 msgid "New users will have to be manually registered by system managers."
 msgstr "Yangi foydalanuvchilar tizim menejerlari tomonidan qo'lda ro'yxatdan o'tkazilishi kerak bo'ladi."
 
@@ -18291,8 +18291,8 @@ msgstr "Ustunlar soni"
 
 #. Label of a Int field in DocType 'Auto Email Report'
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:94
-msgid "No of Rows (Max 500)"
-msgstr "Qatorlar soni (maksimal 500)"
+msgid "No of Rows"
+msgstr ""
 
 #: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
@@ -18365,7 +18365,7 @@ msgstr "{0} topilmadi"
 msgid "No {0} found"
 msgstr "{0} topilmadi"
 
-#: frappe/public/js/frappe/list/list_view.js:503
+#: frappe/public/js/frappe/list/list_view.js:506
 #, python-brace-format
 msgid "No {0} found with matching filters. Clear filters to see all {0}."
 msgstr "Mos keladigan filtrlar bilan {0} topilmadi. Barcha {0} ni ko'rish uchun filtrlarni tozalang."
@@ -18462,7 +18462,7 @@ msgstr "Hech qanday yozuvga bog'lanmagan"
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
 #: frappe/website/page_renderers/not_permitted_page.py:22
-#: frappe/www/login.py:202 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
+#: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
 msgid "Not Permitted"
 msgstr "Ruxsat berilmagan"
@@ -18569,16 +18569,17 @@ msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Dasturchi rejimida emas! site_config.json fayliga o'rnating yoki \"Maxsus\" DocType faylini yarating."
 
 #: frappe/api/v1.py:122 frappe/api/v1.py:127
+#: frappe/core/doctype/communication/email.py:85
 #: frappe/core/doctype/system_settings/system_settings.py:248
-#: frappe/handler.py:114
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:624
+#: frappe/desk/form/load.py:561 frappe/handler.py:117
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:622
 #: frappe/public/js/frappe/request.js:155
 #: frappe/public/js/frappe/request.js:165
 #: frappe/public/js/frappe/request.js:170
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1010
+#: frappe/website/doctype/web_form/web_form.py:1009
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Ruxsat berilmagan"
@@ -18593,10 +18594,14 @@ msgstr "{0} bo'yicha saralash yoki guruhlashga ruxsat berilmagan"
 msgid "Not permitted to view {0}"
 msgstr "{0} ni ko'rishga ruxsat berilmagan"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:623
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:621
 #, python-brace-format
 msgid "Not permitted. {0}."
 msgstr "Ruxsat berilmagan. {0}."
+
+#: frappe/desk/doctype/workspace/workspace.py:116
+msgid "Not your workspace"
+msgstr ""
 
 #. Label of a Link in the Tools Workspace
 #. Name of a DocType
@@ -18626,7 +18631,7 @@ msgstr "Eslatma:"
 msgid "Note: By default emails for failed backups are sent."
 msgstr "Eslatma: Odatiy bo'lib, muvaffaqiyatsiz zaxira nusxalari uchun elektron pochta xabarlari yuboriladi."
 
-#: frappe/public/js/frappe/utils/utils.js:786
+#: frappe/public/js/frappe/utils/utils.js:795
 msgid "Note: Changing the Page Name will break previous URL to this page."
 msgstr "Eslatma: Sahifa nomini o'zgartirish ushbu sahifaning oldingi URL manzilini buzadi."
 
@@ -18994,12 +18999,12 @@ msgstr "OTP SMS shabloni"
 msgid "OTP SMS Template must contain <code>{0}</code> placeholder to insert the OTP."
 msgstr "Bir martalik parolni kiritish uchun SMS shablonida <code>{0}</code> joy egallovchisi bo'lishi kerak."
 
-#: frappe/twofactor.py:450
+#: frappe/twofactor.py:454
 #, python-brace-format
 msgid "OTP Secret Reset - {0}"
 msgstr "OTP maxfiy sozlamalarini tiklash - {0}"
 
-#: frappe/twofactor.py:469
+#: frappe/twofactor.py:473
 msgid "OTP Secret has been reset. Re-registration will be required on next login."
 msgstr "OTP siri qayta o'rnatildi. Keyingi kirishda qayta ro'yxatdan o'tish talab qilinadi."
 
@@ -19093,7 +19098,7 @@ msgstr "Yoqilgan yoki keyin"
 msgid "On or Before"
 msgstr "Yoqilgan yoki undan oldin"
 
-#: frappe/public/js/frappe/views/communication.js:983
+#: frappe/public/js/frappe/views/communication.js:985
 #, python-brace-format
 msgid "On {0}, {1} wrote:"
 msgstr "{0}da, {1} shunday deb yozgan:"
@@ -19148,7 +19153,7 @@ msgstr "Buni o'rnatganingizdan so'ng, foydalanuvchilar faqat havola mavjud bo'lg
 msgid "One Last Step"
 msgstr "Oxirgi qadam"
 
-#: frappe/twofactor.py:274
+#: frappe/twofactor.py:275
 #, python-brace-format
 msgid "One Time Password (OTP) Registration Code from {}"
 msgstr "Bir martalik parol (OTP) ro'yxatdan o'tish kodi {} dan"
@@ -19354,7 +19359,7 @@ msgstr "Modul yoki vositani oching"
 msgid "Open in a new tab"
 msgstr "Yangi yorliqda ochish"
 
-#: frappe/public/js/frappe/list/list_view.js:1242
+#: frappe/public/js/frappe/list/list_view.js:1245
 msgctxt "Description of a list view shortcut"
 msgid "Open list item"
 msgstr "Ro'yxat elementini ochish"
@@ -19496,7 +19501,7 @@ msgstr "Standart qiymatni o'rnatishdan oldin {0} parametrlari o'rnatilishi kerak
 msgid "Options is required for field {0} of type {1}"
 msgstr "{1} turidagi {0} maydoni uchun parametrlar talab qilinadi"
 
-#: frappe/model/document.py:2553
+#: frappe/model/document.py:2560
 #, python-brace-format
 msgid "Options not set for link field {0}"
 msgstr "Havola maydoni uchun parametrlar o'rnatilmagan {0}"
@@ -19927,7 +19932,7 @@ msgstr "Ota-onadan bolaga yoki boladan boshqa bolaga guruhlashga ruxsat berilmay
 msgid "Parentfield not specified in {0}: {1}"
 msgstr "Ota-maydon {0}da ko'rsatilmagan: {1}"
 
-#: frappe/client.py:517
+#: frappe/client.py:526
 msgid "Parenttype, Parent and Parentfield are required to insert a child record"
 msgstr "Bola yozuvini kiritish uchun Parenttype, Parent va Parentfield kodlari talab qilinadi"
 
@@ -20062,7 +20067,7 @@ msgstr "Yamoq"
 msgid "Patch Log"
 msgstr "Yamalar jurnali"
 
-#: frappe/modules/patch_handler.py:136
+#: frappe/modules/patch_handler.py:153
 #, python-brace-format
 msgid "Patch type {} not found in patches.txt"
 msgstr "patchs.txt faylida {} turdagi patch topilmadi"
@@ -20198,7 +20203,7 @@ msgstr "{0} butunlay o'chirib tashlansinmi?"
 msgid "Permission"
 msgstr "Ruxsat"
 
-#: frappe/desk/doctype/workspace/workspace.py:96
+#: frappe/desk/doctype/workspace/workspace.py:124
 msgid "Permission Error"
 msgstr "Ruxsat xatosi"
 
@@ -20351,14 +20356,14 @@ msgstr "Telefon"
 msgid "Phone No."
 msgstr "Telefon raqami"
 
-#: frappe/utils/__init__.py:110
+#: frappe/utils/__init__.py:115
 #, python-brace-format
 msgid "Phone Number {0} set in field {1} is not valid."
 msgstr "{1} maydoniga o'rnatilgan {0} telefon raqami yaroqsiz."
 
 #: frappe/public/js/frappe/form/print_utils.js:84
-#: frappe/public/js/frappe/views/reports/report_view.js:1601
-#: frappe/public/js/frappe/views/reports/report_view.js:1604
+#: frappe/public/js/frappe/views/reports/report_view.js:1616
+#: frappe/public/js/frappe/views/reports/report_view.js:1619
 msgid "Pick Columns"
 msgstr "Ustunlarni tanlang"
 
@@ -20452,7 +20457,7 @@ msgstr "Iltimos, paketni ilova qiling"
 msgid "Please check the filter values set for Dashboard Chart: {}"
 msgstr "Iltimos, boshqaruv paneli diagrammasi uchun o'rnatilgan filtr qiymatlarini tekshiring: {}"
 
-#: frappe/model/document.py:2627
+#: frappe/model/document.py:2634
 #, python-brace-format
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Iltimos, {0} maydoni uchun \"Fetch From\" qiymatini tekshiring"
@@ -20465,11 +20470,11 @@ msgstr "Tasdiqlash uchun elektron pochtangizni tekshiring"
 msgid "Please check your email login credentials."
 msgstr "Iltimos, elektron pochtangizga kirish ma'lumotlaringizni tekshiring."
 
-#: frappe/twofactor.py:240
+#: frappe/twofactor.py:241
 msgid "Please check your registered email address for instructions on how to proceed. Do not close this window as you will have to return to it."
 msgstr "Davom etish bo'yicha ko'rsatmalar uchun ro'yxatdan o'tgan elektron pochta manzilingizni tekshiring. Ushbu oynani yopmang, chunki unga qaytishingiz kerak bo'ladi."
 
-#: frappe/twofactor.py:283
+#: frappe/twofactor.py:284
 #, python-brace-format
 msgid "Please click on the following link and follow the instructions on the page. {0}"
 msgstr "Iltimos, quyidagi havolani bosing va sahifadagi ko'rsatmalarga amal qiling. {0}"
@@ -20521,7 +20526,7 @@ msgstr "Foydalanuvchi nomi/parol asosida kirishni o'chirishdan oldin kamida bitt
 #: frappe/printing/page/print/print.js:643
 #: frappe/printing/page/print/print.js:673
 #: frappe/public/js/frappe/list/bulk_operations.js:161
-#: frappe/public/js/frappe/utils/utils.js:1455
+#: frappe/public/js/frappe/utils/utils.js:1464
 msgid "Please enable pop-ups"
 msgstr "Iltimos, qalqib chiquvchi oynalarni yoqing"
 
@@ -20618,10 +20623,6 @@ msgstr "Fikr qoldirish uchun tizimga kiring."
 msgid "Please make sure the Reference Communication Docs are not circularly linked."
 msgstr "Iltimos, ma'lumotnoma aloqa hujjatlari aylana shaklida bog'lanmaganligiga ishonch hosil qiling."
 
-#: frappe/model/document.py:1020
-msgid "Please refresh to get the latest document."
-msgstr "Eng so'nggi hujjatni olish uchun yangilang."
-
 #: frappe/printing/page/print/print.js:540
 msgid "Please remove the printer mapping in Printer Settings and try again."
 msgstr "Iltimos, printer sozlamalarida printer xaritasini olib tashlang va qaytadan urinib ko'ring."
@@ -20646,7 +20647,7 @@ msgstr "Topshiriqni olib tashlashdan oldin hujjatni saqlang"
 msgid "Please save the form before previewing the message"
 msgstr "Xabarni oldindan ko'rishdan oldin shaklni saqlang"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1737
+#: frappe/public/js/frappe/views/reports/report_view.js:1752
 msgid "Please save the report first"
 msgstr "Avval hisobotni saqlang"
 
@@ -20678,12 +20679,12 @@ msgstr "Iltimos, X va Y maydonlarini tanlang"
 msgid "Please select a DocType in options before setting filters"
 msgstr "Filtrlarni o'rnatishdan oldin sozlamalarda DocType ni tanlang"
 
-#: frappe/utils/__init__.py:117
+#: frappe/utils/__init__.py:122
 #, python-brace-format
 msgid "Please select a country code for field {1}."
 msgstr "Iltimos, {1} maydoni uchun mamlakat kodini tanlang."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:526
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:524
 msgid "Please select a file first."
 msgstr "Avval faylni tanlang."
 
@@ -20771,7 +20772,7 @@ msgstr "Avval xabarni sozlang"
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Iltimos, Sozlamalar > Elektron pochta hisobi bo'limidan standart chiquvchi elektron pochta hisobini o'rnating"
 
-#: frappe/email/doctype/email_account/email_account.py:412
+#: frappe/email/doctype/email_account/email_account.py:413
 msgid "Please setup default outgoing Email Account from Tools > Email Account"
 msgstr "Asboblar > Elektron pochta hisobi bo'limidan standart chiquvchi elektron pochta hisobini o'rnating"
 
@@ -21160,12 +21161,12 @@ msgstr "Asosiy telefon"
 #: frappe/public/js/frappe/form/toolbar.js:376
 #: frappe/public/js/frappe/list/bulk_operations.js:95
 #: frappe/public/js/frappe/views/reports/query_report.js:1813
-#: frappe/public/js/frappe/views/reports/report_view.js:1558
+#: frappe/public/js/frappe/views/reports/report_view.js:1573
 #: frappe/public/js/frappe/views/treeview.js:456 frappe/www/printview.html:18
 msgid "Print"
 msgstr "Chop etish"
 
-#: frappe/public/js/frappe/list/list_view.js:1961
+#: frappe/public/js/frappe/list/list_view.js:1958
 msgctxt "Button in list view actions menu"
 msgid "Print"
 msgstr "Chop etish"
@@ -21713,7 +21714,7 @@ msgstr "QZ laganda xatosi: "
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:109
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:347
+#: frappe/public/js/frappe/utils/common.js:349
 msgid "Quarterly"
 msgstr "Har chorakda"
 
@@ -21957,7 +21958,7 @@ msgstr "Xom bosib chiqarish sozlamalari"
 msgid "Re-Run in Console"
 msgstr "Konsolda qayta ishga tushirish"
 
-#: frappe/email/doctype/email_account/email_account.py:684
+#: frappe/email/doctype/email_account/email_account.py:685
 msgid "Re:"
 msgstr "Javob:"
 
@@ -21975,7 +21976,7 @@ msgstr "Re: {0}"
 #. Label of a Check field in DocType 'User Document Type'
 #. Label of a Check field in DocType 'Notification Log'
 #. Option for the 'Action' (Select) field in DocType 'Email Flag Queue'
-#: frappe/client.py:499
+#: frappe/client.py:508
 #: frappe/core/doctype/communication/communication.json:129
 #: frappe/core/doctype/custom_docperm/custom_docperm.json:85
 #: frappe/core/doctype/docperm/docperm.json:84
@@ -22047,9 +22048,13 @@ msgstr "O'qish rejimi"
 msgid "Read the documentation to know more"
 msgstr "Ko'proq bilish uchun hujjatlarni o'qing"
 
-#: frappe/utils/safe_exec.py:746 frappe/utils/safe_exec.py:759
+#: frappe/utils/safe_exec.py:748
 msgid "Read-Only queries are allowed"
 msgstr "Faqat o'qish uchun so'rovlarga ruxsat beriladi"
+
+#: frappe/utils/safe_exec.py:751
+msgid "Reading passwords is not allowed"
+msgstr ""
 
 #. Label of a Markdown Editor field in DocType 'Package'
 #: frappe/core/doctype/package/package.json:19
@@ -22238,7 +22243,7 @@ msgid "Redirect to this URL after successful confirmation."
 msgstr "Muvaffaqiyatli tasdiqdan so'ng ushbu URL manziliga yo'naltiring."
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:463
+#: frappe/website/doctype/website_settings/website_settings.json:472
 msgid "Redirects"
 msgstr "Yo'naltirishlar"
 
@@ -22505,7 +22510,7 @@ msgstr "Ro'yxatni yangilash"
 msgid "Refresh Token"
 msgstr "Tokenni yangilash"
 
-#: frappe/public/js/frappe/list/list_view.js:542
+#: frappe/public/js/frappe/list/list_view.js:545
 msgctxt "Document count in list view"
 msgid "Refreshing"
 msgstr "Tetiklashtiruvchi"
@@ -22973,11 +22978,11 @@ msgstr "Hisobot vaqti tugadi."
 msgid "Report updated successfully"
 msgstr "Hisobot muvaffaqiyatli yangilandi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1378
+#: frappe/public/js/frappe/views/reports/report_view.js:1393
 msgid "Report was not saved (there were errors)"
 msgstr "Hisobot saqlanmadi (xatoliklar mavjud edi)"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2033
+#: frappe/public/js/frappe/views/reports/query_report.js:2039
 msgid "Report with more than 10 columns looks better in Landscape mode."
 msgstr "10 dan ortiq ustunli hisobot Landshaft rejimida yaxshiroq ko'rinadi."
 
@@ -23293,8 +23298,8 @@ msgctxt "Title of message showing restrictions in list view"
 msgid "Restrictions"
 msgstr "Cheklovlar"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:381
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:396
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:380
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:395
 msgid "Result"
 msgstr "Natija"
 
@@ -23420,7 +23425,7 @@ msgid "Right Center"
 msgstr "O'ng markaz"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:273
+#: frappe/website/doctype/website_settings/website_settings.json:274
 msgid "Robots.txt"
 msgstr "Robots.txt"
 
@@ -23493,7 +23498,7 @@ msgstr "Rol ruxsatnomalari"
 msgid "Role Permissions Manager"
 msgstr "Rol ruxsatnomalari menejeri"
 
-#: frappe/public/js/frappe/list/list_view.js:1727
+#: frappe/public/js/frappe/list/list_view.js:1731
 msgctxt "Button in list view menu"
 msgid "Role Permissions Manager"
 msgstr "Rol ruxsatnomalari menejeri"
@@ -23625,7 +23630,7 @@ msgid "Route History"
 msgstr "Marshrut tarixi"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:278
+#: frappe/website/doctype/website_settings/website_settings.json:279
 msgid "Route Redirects"
 msgstr "Yo'nalish yo'naltirishlari"
 
@@ -23634,8 +23639,8 @@ msgstr "Yo'nalish yo'naltirishlari"
 msgid "Route: Example \"/app\""
 msgstr "Yo'nalish: Misol \"/app\""
 
-#: frappe/model/document.py:783 frappe/model/document.py:2498
-#: frappe/model/document.py:2539
+#: frappe/model/document.py:783 frappe/model/document.py:2505
+#: frappe/model/document.py:2546
 msgid "Row"
 msgstr "Qator"
 
@@ -23649,7 +23654,7 @@ msgstr "Qator raqami"
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Qator raqami {0}: Administrator bo'lmagan foydalanuvchi {1} rolini maxsus hujjat turiga o'rnata olmaydi"
 
-#: frappe/model/document.py:2658
+#: frappe/model/document.py:2665
 #, python-brace-format
 msgid "Row #{0}:"
 msgstr "#{0} qatori:"
@@ -23826,6 +23831,10 @@ msgstr "SMS parametri"
 msgid "SMS Settings"
 msgstr "SMS sozlamalari"
 
+#: frappe/core/doctype/sms_settings/sms_settings.py:165
+msgid "SMS gateway request failed"
+msgstr ""
+
 #: frappe/core/doctype/sms_settings/sms_settings.py:126
 msgid "SMS sent successfully"
 msgstr "SMS muvaffaqiyatli yuborildi"
@@ -23948,12 +23957,12 @@ msgstr "Shanba"
 #: frappe/public/js/frappe/list/list_settings.js:245
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:25
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:322
-#: frappe/public/js/frappe/utils/common.js:389
+#: frappe/public/js/frappe/utils/common.js:391
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:45
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:189
 #: frappe/public/js/frappe/views/kanban/kanban_view.js:357
 #: frappe/public/js/frappe/views/reports/query_report.js:1987
-#: frappe/public/js/frappe/views/reports/report_view.js:1754
+#: frappe/public/js/frappe/views/reports/report_view.js:1769
 #: frappe/public/js/frappe/views/workspace/workspace.js:532
 #: frappe/public/js/frappe/widgets/base_widget.js:143
 #: frappe/public/js/frappe/widgets/quick_list_widget.js:119
@@ -23966,8 +23975,8 @@ msgstr "Saqlash"
 msgid "Save Anyway"
 msgstr "Baribir saqlash"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1409
-#: frappe/public/js/frappe/views/reports/report_view.js:1761
+#: frappe/public/js/frappe/views/reports/report_view.js:1424
+#: frappe/public/js/frappe/views/reports/report_view.js:1776
 msgid "Save As"
 msgstr "Saqlash"
 
@@ -24033,7 +24042,7 @@ msgstr "Buni saqlash ushbu hujjatni, shuningdek, bu yerga bog'langan bosqichlarn
 msgid "Saving..."
 msgstr "Saqlanmoqda..."
 
-#: frappe/public/js/frappe/form/controls/data.js:149
+#: frappe/public/js/frappe/form/controls/data.js:159
 msgid "Scan"
 msgstr "Skanerlash"
 
@@ -24247,7 +24256,7 @@ msgstr "Skriptlar"
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:194
 #: frappe/public/js/frappe/ui/toolbar/search.js:49
 #: frappe/public/js/frappe/ui/toolbar/search.js:68
-#: frappe/public/js/frappe/views/reports/report_view.js:1635
+#: frappe/public/js/frappe/views/reports/report_view.js:1650
 #: frappe/templates/includes/search_template.html:26 frappe/www/search.py:19
 msgid "Search"
 msgstr "Qidiruv"
@@ -24311,8 +24320,8 @@ msgstr "Mamlakatlar bo'yicha qidiruv..."
 msgid "Search for icons..."
 msgstr "Belgilarni qidirish..."
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:321
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:325
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:320
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:324
 #, python-brace-format
 msgid "Search for {0}"
 msgstr "{0} ni qidiring"
@@ -24503,9 +24512,8 @@ msgstr "Tanlang"
 #: frappe/public/js/frappe/form/controls/multicheck.js:170
 #: frappe/public/js/frappe/form/controls/multiselect_list.js:19
 #: frappe/public/js/frappe/form/grid_row.js:479
-#: frappe/public/js/frappe/list/list_view.js:698
-#: frappe/public/js/frappe/list/list_view.js:750
-#: frappe/public/js/frappe/views/file/file_view.js:322
+#: frappe/public/js/frappe/list/list_view.js:701
+#: frappe/public/js/frappe/views/file/file_view.js:323
 msgid "Select All"
 msgstr "Hammasini tanlang"
 
@@ -24521,7 +24529,7 @@ msgstr "Qo'shimchalarni tanlang"
 msgid "Select Child Table"
 msgstr "Bolalar jadvalini tanlang"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:409
+#: frappe/public/js/frappe/views/reports/report_view.js:424
 msgid "Select Column"
 msgstr "Ustunni tanlang"
 
@@ -24735,7 +24743,7 @@ msgstr "Tahrirlash yoki yangi formatni boshlash uchun mavjud formatni tanlang."
 
 #. Description of the 'Brand Image' (Attach Image) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:139
+#: frappe/website/doctype/website_settings/website_settings.json:140
 msgid "Select an image of approx width 150px with a transparent background for best results."
 msgstr "Eng yaxshi natijalarga erishish uchun taxminan 150 piksel kenglikdagi va shaffof fonli rasmni tanlang."
 
@@ -24752,13 +24760,13 @@ msgstr "Kamida 2 ta amalni tanlang"
 msgid "Select field"
 msgstr ""
 
-#: frappe/public/js/frappe/list/list_view.js:1256
+#: frappe/public/js/frappe/list/list_view.js:1259
 msgctxt "Description of a list view shortcut"
 msgid "Select list item"
 msgstr "Ro'yxat elementini tanlang"
 
-#: frappe/public/js/frappe/list/list_view.js:1208
-#: frappe/public/js/frappe/list/list_view.js:1224
+#: frappe/public/js/frappe/list/list_view.js:1211
+#: frappe/public/js/frappe/list/list_view.js:1227
 msgctxt "Description of a list view shortcut"
 msgid "Select multiple list items"
 msgstr "Bir nechta ro'yxat elementlarini tanlang"
@@ -25179,7 +25187,7 @@ msgstr "Server skriptlari o'chirilgan. Iltimos, bench konfiguratsiyasidan server
 msgid "Server Scripts feature is not available on this site."
 msgstr "Server skriptlari funksiyasi ushbu saytda mavjud emas."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:642
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:640
 msgid "Server error during upload. The file might be corrupted."
 msgstr "Yuklash paytida serverda xatolik yuz berdi. Fayl buzilgan bo'lishi mumkin."
 
@@ -25248,7 +25256,7 @@ msgid "Set"
 msgstr "O'rnatish"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:154
+#: frappe/website/doctype/website_settings/website_settings.json:155
 msgid "Set Banner from Image"
 msgstr "Rasmdan banner o'rnatish"
 
@@ -25333,7 +25341,7 @@ msgid "Set Value"
 msgstr "Qiymatni o'rnatish"
 
 #: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:94
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:146
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:135
 msgid "Set all private"
 msgstr "Barchasini shaxsiy qilib belgilash"
 
@@ -25527,7 +25535,7 @@ msgid "Setup Approval Workflows"
 msgstr "Tasdiqlash ish jarayonlarini sozlash"
 
 #: frappe/public/js/frappe/views/reports/query_report.js:1852
-#: frappe/public/js/frappe/views/reports/report_view.js:1732
+#: frappe/public/js/frappe/views/reports/report_view.js:1747
 msgid "Setup Auto Email"
 msgstr "Avtomatik elektron pochtani sozlash"
 
@@ -25728,7 +25736,7 @@ msgid "Show Labels"
 msgstr "Yorliqlarni ko'rsatish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:383
+#: frappe/website/doctype/website_settings/website_settings.json:392
 msgid "Show Language Picker"
 msgstr "Til tanlagichni ko'rsatish"
 
@@ -25808,7 +25816,7 @@ msgid "Show Sidebar"
 msgstr "Yon panelni ko'rsatish"
 
 #: frappe/public/js/frappe/list/list_sidebar.html:66
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Show Tags"
 msgstr "Teglarni ko'rsatish"
 
@@ -25824,7 +25832,7 @@ msgstr "Sarlavhani ko'rsatish"
 msgid "Show Title in Link Fields"
 msgstr "Sarlavhani havola maydonlarida ko'rsatish"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1548
+#: frappe/public/js/frappe/views/reports/report_view.js:1563
 msgid "Show Totals"
 msgstr "Jami ko'rsatkichlarni ko'rsatish"
 
@@ -25854,7 +25862,7 @@ msgid "Show Weekends"
 msgstr "Shou dam olish kunlari"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:412
+#: frappe/website/doctype/website_settings/website_settings.json:421
 msgid "Show account deletion link in My Account page"
 msgstr "Hisobni o'chirish havolasini \"Mening hisobim\" sahifasida ko'rsatish"
 
@@ -25876,7 +25884,7 @@ msgid "Show as cc"
 msgstr "cc sifatida ko'rsatish"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:478
+#: frappe/website/doctype/website_settings/website_settings.json:487
 msgid "Show footer on login"
 msgstr "Kirishda pastki qismni ko'rsatish"
 
@@ -25918,7 +25926,7 @@ msgid "Show percentage difference according to this time interval"
 msgstr "Ushbu vaqt oralig'iga ko'ra foiz farqini ko'rsating"
 
 #. Description of the 'Title Prefix' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:101
+#: frappe/website/doctype/website_settings/website_settings.json:102
 msgid "Show title in browser window as \"Prefix - title\""
 msgstr "Brauzer oynasida sarlavhani \"Prefiks - sarlavha\" sifatida ko'rsatish"
 
@@ -25931,7 +25939,7 @@ msgstr ""
 msgid "Show {0} List"
 msgstr "{0} ro'yxatini ko'rsatish"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:527
+#: frappe/public/js/frappe/views/reports/report_view.js:542
 msgid "Showing only Numeric fields from Report"
 msgstr "Hisobotdan faqat raqamli maydonlar ko'rsatilmoqda"
 
@@ -26001,6 +26009,10 @@ msgstr "Ro'yxatdan o'tish o'chirilgan"
 msgid "Signups have been disabled for this website."
 msgstr "Ushbu veb-sayt uchun ro'yxatdan o'tish o'chirib qo'yilgan."
 
+#: frappe/patches/v15_0/disable_default_website_signups.py:41
+msgid "Signups were enabled by an old default setting, so anyone could create an account on this site. To allow signups again, clear Disable signups in Website Settings."
+msgstr ""
+
 #. Description of the 'Unassign Condition' (Code) field in DocType 'Assignment
 #. Rule'
 #: frappe/automation/doctype/assignment_rule/assignment_rule.json:86
@@ -26046,7 +26058,7 @@ msgstr "Sayt"
 msgid "Site is running in read only mode for maintenance or site update, this action can not be performed right now. Please try again later."
 msgstr "Sayt texnik xizmat ko'rsatish yoki saytni yangilash uchun faqat o'qish rejimida ishlamoqda, bu amalni hozirda bajarib bo'lmaydi. Iltimos, keyinroq qayta urinib ko'ring."
 
-#: frappe/public/js/frappe/views/file/file_view.js:329
+#: frappe/public/js/frappe/views/file/file_view.js:330
 msgid "Size"
 msgstr "Hajmi"
 
@@ -26055,7 +26067,7 @@ msgstr "Hajmi"
 msgid "Size (MB)"
 msgstr "Hajmi (MB)"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:630
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:628
 msgid "Size exceeds the maximum allowed file size."
 msgstr "Hajmi ruxsat etilgan maksimal fayl hajmidan oshib ketdi."
 
@@ -26301,7 +26313,7 @@ msgstr "{0} saralash maydoni to'g'ri maydon nomi bo'lishi kerak"
 
 #. Label of a Data field in DocType 'Web Page View'
 #. Label of a Small Text field in DocType 'Website Route Redirect'
-#: frappe/public/js/frappe/utils/utils.js:1736
+#: frappe/public/js/frappe/utils/utils.js:1745
 #: frappe/website/doctype/web_page_view/web_page_view.json:72
 #: frappe/website/doctype/website_route_redirect/website_route_redirect.json:16
 #: frappe/website/report/website_analytics/website_analytics.js:38
@@ -26369,7 +26381,7 @@ msgid "Specify the domains or origins that are permitted to embed this form. Ent
 msgstr "Ushbu shaklni joylashtirishga ruxsat berilgan domenlar yoki manbalarni ko'rsating. Har bir qatorga bitta domen kiriting (masalan, https://example.com). Agar domenlar ko'rsatilmagan bo'lsa, shakl faqat bir xil manbaga joylashtirilishi mumkin."
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:429
+#: frappe/website/doctype/website_settings/website_settings.json:438
 msgid "Splash Image"
 msgstr "Splash tasviri"
 
@@ -26455,11 +26467,11 @@ msgstr "Standart hisobotlarni faqat ishlab chiquvchi rejimida yaratish mumkin."
 msgid "Standard rich text editor with controls"
 msgstr "Boshqaruv elementlari bilan standart boy matn muharriri"
 
-#: frappe/core/doctype/role/role.py:47
+#: frappe/core/doctype/role/role.py:48
 msgid "Standard roles cannot be disabled"
 msgstr "Standart rollarni o'chirib bo'lmaydi"
 
-#: frappe/core/doctype/role/role.py:33
+#: frappe/core/doctype/role/role.py:34
 msgid "Standard roles cannot be renamed"
 msgstr "Standart rollarni qayta nomlab bo'lmaydi"
 
@@ -26487,7 +26499,7 @@ msgstr "Boshlash"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:63
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:355
+#: frappe/public/js/frappe/utils/common.js:357
 #: frappe/website/doctype/web_page/web_page.json:109
 msgid "Start Date"
 msgstr "Boshlanish sanasi"
@@ -26657,7 +26669,7 @@ msgstr "O'tgan haftadagi natijalarga asoslangan statistika ( {0} dan {1} gacha)"
 #: frappe/integrations/doctype/integration_request/integration_request.json:39
 #: frappe/integrations/doctype/oauth_bearer_token/oauth_bearer_token.json:72
 #: frappe/public/js/frappe/list/list_settings.js:357
-#: frappe/public/js/frappe/views/reports/report_view.js:998
+#: frappe/public/js/frappe/views/reports/report_view.js:1013
 #: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.json:29
 #: frappe/website/doctype/personal_data_deletion_step/personal_data_deletion_step.json:29
 #: frappe/workflow/doctype/workflow_action/workflow_action.json:23
@@ -26770,12 +26782,12 @@ msgstr "Sub-valyuta. Masalan, \"Cent\""
 
 #. Description of the 'Subdomain' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:244
+#: frappe/website/doctype/website_settings/website_settings.json:245
 msgid "Sub-domain provided by erpnext.com"
 msgstr "erpnext.com tomonidan taqdim etilgan kichik domen"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:247
+#: frappe/website/doctype/website_settings/website_settings.json:248
 msgid "Subdomain"
 msgstr "Subdomen"
 
@@ -26845,7 +26857,7 @@ msgstr "Yuborish navbati"
 msgid "Submit"
 msgstr "Yuborish"
 
-#: frappe/public/js/frappe/list/list_view.js:2028
+#: frappe/public/js/frappe/list/list_view.js:2025
 msgctxt "Button in list view actions menu"
 msgid "Submit"
 msgstr "Yuborish"
@@ -26903,7 +26915,7 @@ msgstr "Ushbu bosqichni yakunlash uchun ushbu hujjatni taqdim eting."
 msgid "Submit this document to confirm"
 msgstr "Tasdiqlash uchun ushbu hujjatni taqdim eting"
 
-#: frappe/public/js/frappe/list/list_view.js:2033
+#: frappe/public/js/frappe/list/list_view.js:2030
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Submit {0} documents?"
@@ -27545,7 +27557,7 @@ msgstr "Stol qirqilgan"
 msgid "Table updated"
 msgstr "Jadval yangilandi"
 
-#: frappe/model/document.py:1574
+#: frappe/model/document.py:1581
 #, python-brace-format
 msgid "Table {0} cannot be empty"
 msgstr "{0} jadvali bo'sh bo'lmasligi kerak"
@@ -27567,7 +27579,7 @@ msgstr "Teg havolasi"
 
 #: frappe/model/meta.py:52
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:100
-#: frappe/public/js/frappe/list/bulk_operations.js:444
+#: frappe/public/js/frappe/list/bulk_operations.js:449
 #: frappe/public/js/frappe/list/list_sidebar.html:50
 #: frappe/public/js/frappe/list/list_sidebar.js:230
 #: frappe/public/js/frappe/model/meta.js:204
@@ -27801,7 +27813,7 @@ msgstr "Keyingi rejalashtirilgan sana tugash sanasidan kechiktirilmasligi kerak.
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "Sayt konfiguratsiyasida Push Relay Server URL kaliti (`push_relay_server_url`) yo'q"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:365
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "Tizim administratorlari tomonidan harakatsizlik tufayli ushbu so'rov uchun foydalanuvchi yozuvi avtomatik ravishda o'chirildi."
 
@@ -27815,7 +27827,7 @@ msgstr "Ilova yangi versiyaga yangilandi, iltimos, ushbu sahifani yangilang"
 msgid "The application name will be used in the Login page."
 msgstr "Ilova nomi Kirish sahifasida ishlatiladi."
 
-#: frappe/public/js/frappe/views/interaction.js:323
+#: frappe/public/js/frappe/views/interaction.js:327
 msgid "The attachments could not be correctly linked to the new document"
 msgstr "Ilovalarni yangi hujjatga to'g'ri bog'lab bo'lmadi"
 
@@ -27845,15 +27857,15 @@ msgstr "Izoh bo'sh bo'lishi mumkin emas"
 msgid "The contents of this email are strictly confidential. Please do not forward this email to anyone."
 msgstr "Ushbu elektron pochta xabarining mazmuni qat'iy maxfiy saqlanadi. Iltimos, ushbu elektron pochta xabarini hech kimga yubormang."
 
-#: frappe/public/js/frappe/list/list_view.js:670
+#: frappe/public/js/frappe/list/list_view.js:673
 msgid "The count shown is an estimated count. Click here to see the accurate count."
 msgstr "Ko'rsatilgan son taxminiy son. Aniq sonni ko'rish uchun bu yerga bosing."
 
-#: frappe/public/js/frappe/views/interaction.js:301
+#: frappe/public/js/frappe/views/interaction.js:305
 msgid "The document could not be correctly assigned"
 msgstr "Hujjatni to'g'ri tayinlab bo'lmadi"
 
-#: frappe/public/js/frappe/views/interaction.js:295
+#: frappe/public/js/frappe/views/interaction.js:299
 #, python-brace-format
 msgid "The document has been assigned to {0}"
 msgstr "Hujjat {0} ga biriktirilgan"
@@ -27909,7 +27921,7 @@ msgstr "Quyidagi qiymatlar {0}uchun mavjud emas: {1}"
 msgid "The link will expire in {0} minutes"
 msgstr "Havola {0} daqiqadan so'ng amal qilish muddati tugaydi"
 
-#: frappe/www/login.py:203
+#: frappe/www/login.py:209
 msgid "The link you trying to login is invalid or expired."
 msgstr "Siz kirishga urinayotgan havola yaroqsiz yoki muddati tugagan."
 
@@ -27948,7 +27960,7 @@ msgstr "Hisobingiz paroli muddati tugagan."
 msgid "The print button is enabled for the user in the document."
 msgstr "Hujjatdagi foydalanuvchi uchun chop etish tugmasi yoqilgan."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "{1} bilan bog'liq {0} ma'lumotlarini o'chirish jarayoni boshlandi."
@@ -28047,7 +28059,7 @@ msgstr "{0} allaqachon avtomatik takrorlash rejimida {1}"
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Data field in DocType 'Website Theme'
 #. Label of a Code field in DocType 'Website Theme'
-#: frappe/website/doctype/website_settings/website_settings.json:110
+#: frappe/website/doctype/website_settings/website_settings.json:111
 #: frappe/website/doctype/website_theme/website_theme.json:40
 msgid "Theme"
 msgstr "Mavzu"
@@ -28133,15 +28145,19 @@ msgstr "Bu sahifani yaratishda xatolik yuz berdi"
 msgid "There was an error saving filters"
 msgstr "Filtrlarni saqlashda xatolik yuz berdi"
 
+#: frappe/utils/jinja.py:133
+msgid "There was an error while rendering this template."
+msgstr ""
+
 #: frappe/public/js/frappe/form/sidebar/attachments.js:236
 msgid "There were errors"
 msgstr "Xatolar bor edi"
 
-#: frappe/public/js/frappe/views/interaction.js:277
+#: frappe/public/js/frappe/views/interaction.js:281
 msgid "There were errors while creating the document. Please try again."
 msgstr "Hujjatni yaratishda xatoliklar yuz berdi. Qaytadan urinib ko'ring."
 
-#: frappe/public/js/frappe/views/communication.js:854
+#: frappe/public/js/frappe/views/communication.js:856
 msgid "There were errors while sending email. Please try again."
 msgstr "Elektron pochta xabarini yuborishda xatoliklar yuz berdi. Qaytadan urinib ko'ring."
 
@@ -28354,7 +28370,7 @@ msgstr "Ushbu format, agar mamlakatga xos format topilmasa, ishlatiladi"
 msgid "This goes above the slideshow."
 msgstr "Bu slaydshoudan yuqoriroq."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2193
+#: frappe/public/js/frappe/views/reports/query_report.js:2199
 msgid "This is a background report. Please set the appropriate filters and then generate a new one."
 msgstr "Bu fon hisoboti. Iltimos, tegishli filtrlarni o'rnating va keyin yangisini yarating."
 
@@ -28389,6 +28405,12 @@ msgstr "Bu avtomatik ravishda yaratilgan javob"
 msgid "This is an example Google SERP Preview."
 msgstr "Bu Google SERP oldindan ko'rishining namunasi."
 
+#. Description of the 'Indexing refresh token' (Data) field in DocType 'Website
+#. Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:290
+msgid "This is now deprecated, please use the `indexing_refresh_token_secret` field instead."
+msgstr ""
+
 #: frappe/utils/password_strength.py:160
 msgid "This is similar to a commonly used password."
 msgstr "Bu keng tarqalgan parolga o'xshaydi."
@@ -28399,7 +28421,7 @@ msgstr "Bu keng tarqalgan parolga o'xshaydi."
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Bu ushbu prefiks bilan yaratilgan oxirgi tranzaksiya raqami"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
 msgid "This link has already been activated for verification."
 msgstr "Ushbu havola allaqachon tasdiqlash uchun faollashtirilgan."
 
@@ -28750,7 +28772,7 @@ msgid "Title Field"
 msgstr "Sarlavha maydoni"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:105
+#: frappe/website/doctype/website_settings/website_settings.json:106
 msgid "Title Prefix"
 msgstr "Sarlavha prefiksi"
 
@@ -28887,7 +28909,7 @@ msgstr "Google Drive’dan foydalanish uchun {0} funksiyasini yoqing."
 
 #. Description of the 'Enable Google indexing' (Check) field in DocType
 #. 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:283
+#: frappe/website/doctype/website_settings/website_settings.json:284
 msgid "To use Google Indexing, enable <a href=\"/app/google-settings\">Google Settings</a>."
 msgstr "Google Indexing’dan foydalanish uchun <a href=\"/app/google-settings\">Google Sozlamalari</a> ni yoqing."
 
@@ -28917,7 +28939,7 @@ msgstr "Bajarish"
 msgid "Today"
 msgstr "Bugun"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1592
+#: frappe/public/js/frappe/views/reports/report_view.js:1607
 msgid "Toggle Chart"
 msgstr "Grafikni yoqish/o'chirish"
 
@@ -28938,11 +28960,11 @@ msgstr "Bo'limni almashtirish/yopish: {0}"
 
 #: frappe/public/js/frappe/ui/page.js:194
 #: frappe/public/js/frappe/ui/page.js:196
-#: frappe/public/js/frappe/views/reports/report_view.js:1596
+#: frappe/public/js/frappe/views/reports/report_view.js:1611
 msgid "Toggle Sidebar"
 msgstr "Yon panelni yoqish/o'chirish"
 
-#: frappe/public/js/frappe/list/list_view.js:1758
+#: frappe/public/js/frappe/list/list_view.js:1762
 msgctxt "Button in list view menu"
 msgid "Toggle Sidebar"
 msgstr "Yon panelni yoqish/o'chirish"
@@ -29029,7 +29051,7 @@ msgid "Top Bar Item"
 msgstr "Yuqori panel elementi"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:170
+#: frappe/website/doctype/website_settings/website_settings.json:171
 msgid "Top Bar Items"
 msgstr "Eng yaxshi bar buyumlari"
 
@@ -29081,7 +29103,7 @@ msgstr "Mavzu"
 #: frappe/desk/query_report.py:706
 #: frappe/public/js/frappe/views/reports/print_grid.html:50
 #: frappe/public/js/frappe/views/reports/query_report.js:1294
-#: frappe/public/js/frappe/views/reports/report_view.js:1573
+#: frappe/public/js/frappe/views/reports/report_view.js:1588
 #: ui/src/components/GroupBy/GroupByTable.vue:242
 msgid "Total"
 msgstr "Jami"
@@ -29142,11 +29164,11 @@ msgstr "Dastlabki sinxronlashtirish jarayonida sinxronlashtiriladigan elektron p
 msgid "Total:"
 msgstr "Jami:"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1277
+#: frappe/public/js/frappe/views/reports/report_view.js:1292
 msgid "Totals"
 msgstr "Jami"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1252
+#: frappe/public/js/frappe/views/reports/report_view.js:1267
 msgid "Totals Row"
 msgstr "Jami qatorlar"
 
@@ -29209,7 +29231,7 @@ msgstr "Elektron pochtangiz qabul qiluvchi tomonidan ochilganligini kuzatib bori
 msgid "Track milestones for any document"
 msgstr "Har qanday hujjat uchun bosqichlarni kuzatib boring"
 
-#: frappe/public/js/frappe/utils/utils.js:1775
+#: frappe/public/js/frappe/utils/utils.js:1784
 msgid "Tracking URL generated and copied to clipboard"
 msgstr "Kuzatuv URL manzili yaratildi va buferga nusxalandi"
 
@@ -29255,7 +29277,7 @@ msgstr "O'tishlar"
 msgid "Translatable"
 msgstr "Tarjima qilinadigan"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2248
+#: frappe/public/js/frappe/views/reports/query_report.js:2254
 msgid "Translate Data"
 msgstr "Ma'lumotlarni tarjima qilish"
 
@@ -29266,7 +29288,7 @@ msgstr "Ma'lumotlarni tarjima qilish"
 msgid "Translate Link Fields"
 msgstr "Havola maydonlarini tarjima qilish"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1678
+#: frappe/public/js/frappe/views/reports/report_view.js:1693
 msgid "Translate values"
 msgstr "Qiymatlarni tarjima qiling"
 
@@ -29418,7 +29440,7 @@ msgstr "Ikki faktorli autentifikatsiya usuli"
 #: frappe/desk/doctype/system_console/system_console.json:75
 #: frappe/desk/doctype/workspace_link/workspace_link.json:30
 #: frappe/desk/doctype/workspace_shortcut/workspace_shortcut.json:29
-#: frappe/public/js/frappe/views/file/file_view.js:332
+#: frappe/public/js/frappe/views/file/file_view.js:333
 #: frappe/public/js/frappe/widgets/widget_dialog.js:379
 #: frappe/social/doctype/energy_point_log/energy_point_log.json:37
 #: frappe/website/doctype/web_template/web_template.json:44
@@ -29563,7 +29585,12 @@ msgstr "Ilova qilingan faylni ochib bo'lmadi. Uni CSV formatida eksport qildingi
 msgid "Unable to read file format for {0}"
 msgstr "{0} fayl formatini o'qib bo'lmadi"
 
-#: frappe/core/doctype/communication/email.py:188
+#: frappe/email/receive.py:653
+#, python-brace-format
+msgid "Unable to save email attachment {0}"
+msgstr ""
+
+#: frappe/core/doctype/communication/email.py:193
 msgid "Unable to send mail because of a missing email account. Please setup default Email Account from Settings > Email Account"
 msgstr "Elektron pochta hisobi yo'qligi sababli pochta xabarlarini yuborib bo'lmadi. Iltimos, Sozlamalar > Elektron pochta hisobi bo'limidan standart elektron pochta hisobini o'rnating."
 
@@ -29666,12 +29693,13 @@ msgstr "O'qilmagan"
 msgid "Unread Notification Sent"
 msgstr "O'qilmagan bildirishnoma yuborildi"
 
-#: frappe/utils/safe_exec.py:747 frappe/utils/safe_exec.py:760
+#: frappe/utils/safe_exec.py:758
 msgid "Unsafe SQL query"
 msgstr "Xavfsiz SQL so'rovi"
 
 #: frappe/public/js/frappe/data_import/data_exporter.js:163
 #: frappe/public/js/frappe/form/controls/multicheck.js:173
+#: frappe/public/js/frappe/list/list_view.js:753
 msgid "Unselect All"
 msgstr "Barchasini bekor qilish"
 
@@ -29809,7 +29837,7 @@ msgstr "Qiymatni yangilash"
 msgid "Update from Frappe Cloud"
 msgstr "Frappe Cloud’dan yangilanish"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:387
+#: frappe/public/js/frappe/list/bulk_operations.js:392
 #, python-brace-format
 msgid "Update {0} records"
 msgstr "{0} yozuvlarini yangilang"
@@ -29831,7 +29859,7 @@ msgstr "Muvaffaqiyatli yangilandi"
 msgid "Updated To A New Version 🎉"
 msgstr "Yangi versiyaga yangilandi 🎉"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:384
+#: frappe/public/js/frappe/list/bulk_operations.js:389
 msgid "Updated successfully"
 msgstr "Muvaffaqiyatli yangilandi"
 
@@ -29887,8 +29915,8 @@ msgstr "Rejani yangilash"
 msgid "Upgrade your support experience with Frappe Helpdesk"
 msgstr "Frappe Helpdesk yordamida qo'llab-quvvatlash tajribangizni yangilang"
 
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:143
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:144
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:132
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:133
 #: frappe/public/js/frappe/form/grid.js:111
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:13
 msgid "Upload"
@@ -30246,11 +30274,11 @@ msgstr "Foydalanuvchi ruxsati"
 #: frappe/core/page/permission_manager/permission_manager_help.html:97
 #: frappe/core/workspace/users/users.json:68
 #: frappe/public/js/frappe/views/reports/query_report.js:1974
-#: frappe/public/js/frappe/views/reports/report_view.js:1780
+#: frappe/public/js/frappe/views/reports/report_view.js:1795
 msgid "User Permissions"
 msgstr "Foydalanuvchi ruxsatnomalari"
 
-#: frappe/public/js/frappe/list/list_view.js:1716
+#: frappe/public/js/frappe/list/list_view.js:1720
 msgctxt "Button in list view menu"
 msgid "User Permissions"
 msgstr "Foydalanuvchi ruxsatnomalari"
@@ -30348,7 +30376,7 @@ msgstr "Foydalanuvchi {0}ni o'chirishga ruxsat berilmagan: {1}"
 msgid "User permission already exists"
 msgstr "Foydalanuvchi ruxsati allaqachon mavjud"
 
-#: frappe/www/login.py:180
+#: frappe/www/login.py:186
 #, python-brace-format
 msgid "User with email address {0} does not exist"
 msgstr "{0} elektron pochta manziliga ega foydalanuvchi mavjud emas"
@@ -30383,7 +30411,7 @@ msgstr "{0} foydalanuvchisi ushbu hujjatga kirish huquqiga ega emas"
 msgid "User {0} does not have doctype access via role permission for document {1}"
 msgstr "{0} foydalanuvchisi {1} hujjati uchun rol ruxsatnomasi orqali doctype ga kirish huquqiga ega emas"
 
-#: frappe/desk/doctype/workspace/workspace.py:273
+#: frappe/desk/doctype/workspace/workspace.py:301
 #, python-brace-format
 msgid "User {0} does not have the permission to create a Workspace."
 msgstr "{0} foydalanuvchisi ish maydoni yaratishga ruxsatga ega emas."
@@ -30531,8 +30559,8 @@ msgstr "Amal qilish muddati"
 #: frappe/email/doctype/auto_email_report/auto_email_report.js:95
 #: frappe/integrations/doctype/query_parameters/query_parameters.json:23
 #: frappe/integrations/doctype/webhook_header/webhook_header.json:22
-#: frappe/public/js/frappe/list/bulk_operations.js:348
-#: frappe/public/js/frappe/list/bulk_operations.js:412
+#: frappe/public/js/frappe/list/bulk_operations.js:353
+#: frappe/public/js/frappe/list/bulk_operations.js:417
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:4
 #: frappe/website/doctype/web_form/web_form.js:240
 #: frappe/website/doctype/website_meta_tag/website_meta_tag.json:23
@@ -30562,7 +30590,7 @@ msgstr "Qiymat o'zgartirildi"
 msgid "Value To Be Set"
 msgstr "O'rnatiladigan qiymat"
 
-#: frappe/model/document.py:843 frappe/model/document.py:2723
+#: frappe/model/document.py:843 frappe/model/document.py:2736
 #, python-brace-format
 msgid "Value cannot be changed for {0}"
 msgstr "{0} uchun qiymatni o'zgartirib bo'lmaydi"
@@ -30585,7 +30613,7 @@ msgstr "Tekshirish maydonining qiymati 0 yoki 1 bo'lishi mumkin"
 msgid "Value for field {0} is too long in {1}. Length should be lesser than {2} characters"
 msgstr "{0} maydoni uchun qiymat {1}da juda uzun. Uzunlik {2} belgidan kam bo'lishi kerak"
 
-#: frappe/model/document.py:2138
+#: frappe/model/document.py:2145
 #, python-brace-format
 msgid "Value for {0} cannot be a list"
 msgstr "{0} qiymati ro'yxat bo'la olmaydi"
@@ -30596,7 +30624,7 @@ msgstr "{0} qiymati ro'yxat bo'la olmaydi"
 msgid "Value from this field will be set as the due date in the ToDo"
 msgstr "Ushbu maydondagi qiymat ToDo’da bajarilish muddati sifatida o‘rnatiladi"
 
-#: frappe/model/document.py:2500
+#: frappe/model/document.py:2507
 msgid "Value missing for"
 msgstr "Qiymat yetishmayapti"
 
@@ -30610,7 +30638,7 @@ msgstr "Qiymat {0} qiymatlaridan biri bo'lishi kerak"
 msgid "Value to Validate"
 msgstr "Tekshirish uchun qiymat"
 
-#: frappe/model/document.py:2796
+#: frappe/model/document.py:2809
 msgid "Value too big"
 msgstr "Qiymat juda katta"
 
@@ -30642,7 +30670,7 @@ msgstr "Verdana"
 msgid "Verification"
 msgstr "Tasdiqlash"
 
-#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:357
+#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:358
 msgid "Verification Code"
 msgstr "Tasdiq kodi"
 
@@ -30654,7 +30682,7 @@ msgstr "Tasdiqlash havolasi"
 msgid "Verification code email not sent. Please contact Administrator."
 msgstr "Tasdiqlash kodi yuborilgan elektron pochta xabari yuborilmadi. Iltimos, administrator bilan bog'laning."
 
-#: frappe/twofactor.py:244
+#: frappe/twofactor.py:245
 msgid "Verification code has been sent to your registered email address."
 msgstr "Tasdiqlash kodi ro'yxatdan o'tgan elektron pochta manzilingizga yuborildi."
 
@@ -30982,7 +31010,7 @@ msgstr "Veb sahifa"
 msgid "Web Page Block"
 msgstr "Veb-sahifa bloki"
 
-#: frappe/public/js/frappe/utils/utils.js:1728
+#: frappe/public/js/frappe/utils/utils.js:1737
 msgid "Web Page URL"
 msgstr "Veb-sahifa URL manzili"
 
@@ -31115,7 +31143,7 @@ msgstr "Veb-sayt tahlili"
 #: frappe/website/doctype/web_form_request/web_form_request.json:105
 #: frappe/website/doctype/web_page/web_page.json:353
 #: frappe/website/doctype/website_script/website_script.json:34
-#: frappe/website/doctype/website_settings/website_settings.json:497
+#: frappe/website/doctype/website_settings/website_settings.json:506
 #: frappe/website/doctype/website_sidebar/website_sidebar.json:46
 #: frappe/website/doctype/website_slideshow/website_slideshow.json:62
 #: frappe/website/doctype/website_theme/website_theme.json:195
@@ -31158,7 +31186,7 @@ msgstr "Veb-sayt qidiruv maydoni to'g'ri maydon nomi bo'lishi kerak"
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #. Label of a shortcut in the Website Workspace
-#: frappe/website/doctype/website_settings/website_settings.json:489
+#: frappe/website/doctype/website_settings/website_settings.json:498
 #: frappe/website/workspace/website/website.json:28
 msgid "Website Settings"
 msgstr "Veb-sayt sozlamalari"
@@ -31196,7 +31224,7 @@ msgstr "Veb-sayt slayd-shousi elementi"
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #: frappe/core/doctype/module_def/module_def.json:92
-#: frappe/website/doctype/website_settings/website_settings.json:116
+#: frappe/website/doctype/website_settings/website_settings.json:117
 #: frappe/website/doctype/website_theme/website_theme.json:187
 #: frappe/website/workspace/website/website.json:39
 msgid "Website Theme"
@@ -31208,14 +31236,18 @@ msgid "Website Theme Ignore App"
 msgstr "Veb-sayt mavzusini e'tiborsiz qoldirish ilovasi"
 
 #. Label of a Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:123
+#: frappe/website/doctype/website_settings/website_settings.json:124
 msgid "Website Theme Image"
 msgstr "Veb-sayt mavzusidagi rasm"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:130
+#: frappe/website/doctype/website_settings/website_settings.json:131
 msgid "Website Theme image link"
 msgstr "Veb-sayt mavzusi rasm havolasi"
+
+#: frappe/patches/v15_0/disable_default_website_signups.py:39
+msgid "Website signups are now disabled"
+msgstr ""
 
 #. Description of the 'Contact' (Table) field in DocType 'Security Settings'
 #: frappe/core/doctype/security_settings/security_settings.json:27
@@ -31281,7 +31313,7 @@ msgstr "Hafta kunlari"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:345
+#: frappe/public/js/frappe/utils/common.js:347
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:24
 msgid "Weekly"
@@ -31322,7 +31354,7 @@ msgstr "Xush kelibsiz URL manzili"
 
 #. Name of a Workspace
 #: frappe/core/workspace/welcome_workspace/welcome_workspace.json:13
-#: frappe/desk/desktop.py:482
+#: frappe/desk/desktop.py:487
 msgid "Welcome Workspace"
 msgstr "Xush kelibsiz ish maydoni"
 
@@ -31616,7 +31648,7 @@ msgstr "Ish maydoni tezkor ro'yxati"
 msgid "Workspace Shortcut"
 msgstr "Ish maydoni yorlig'i"
 
-#: frappe/desk/doctype/workspace/workspace.py:305
+#: frappe/desk/doctype/workspace/workspace.py:333
 msgid "Workspace not found"
 msgstr "Ish maydoni topilmadi"
 
@@ -31664,11 +31696,11 @@ msgstr "Yakunlash"
 msgid "Write"
 msgstr "Yozing"
 
-#: frappe/model/document.py:2630
+#: frappe/model/document.py:2637
 msgid "Wrong Fetch From value"
 msgstr "Noto'g'ri From qiymatini olish"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:516
+#: frappe/public/js/frappe/views/reports/report_view.js:531
 msgid "X Axis Field"
 msgstr "X o'qi maydoni"
 
@@ -31682,7 +31714,7 @@ msgstr "X maydon"
 msgid "XLSX"
 msgstr "XLSX"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:645
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:643
 msgid "XMLHttpRequest Error"
 msgstr "XMLHttpRequest xatosi"
 
@@ -31691,7 +31723,7 @@ msgstr "XMLHttpRequest xatosi"
 msgid "Y Axis"
 msgstr "Y o'qi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:523
+#: frappe/public/js/frappe/views/reports/report_view.js:538
 msgid "Y Axis Fields"
 msgstr "Y o'qi maydonlari"
 
@@ -31732,7 +31764,7 @@ msgstr "Yil"
 #: frappe/desk/doctype/event/event.json:137
 #: frappe/desk/doctype/number_card/number_card.json:111
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:349
+#: frappe/public/js/frappe/utils/common.js:351
 msgid "Yearly"
 msgstr "Yillik"
 
@@ -31850,7 +31882,7 @@ msgstr "Sizga {} doctype faylini eksport qilishga ruxsat berilmagan"
 msgid "You are not allowed to print this report"
 msgstr "Siz ushbu hisobotni chop etishga ruxsatsizsiz"
 
-#: frappe/public/js/frappe/views/communication.js:797
+#: frappe/public/js/frappe/views/communication.js:799
 msgid "You are not allowed to send emails related to this document"
 msgstr "Siz ushbu hujjatga tegishli elektron pochta xabarlarini yuborishga ruxsatsizsiz"
 
@@ -31939,6 +31971,10 @@ msgstr "Siz buni o'chirish o'rniga {0} ni o'chirib qo'yishingiz mumkin."
 msgid "You can increase the limit from System Settings."
 msgstr "Siz limitni Tizim sozlamalaridan oshirishingiz mumkin."
 
+#: frappe/desk/doctype/workspace/workspace.py:114
+msgid "You can only edit your own private workspace."
+msgstr ""
+
 #: frappe/website/doctype/discussion_topic/discussion_topic.py:36
 msgid "You can only edit your own replies."
 msgstr "Siz faqat o'z javoblaringizni tahrirlashingiz mumkin."
@@ -31960,7 +31996,7 @@ msgstr "Bir vaqtning o'zida faqat {0} gacha hujjatlarni chop etishingiz mumkin"
 msgid "You can only unfollow documents for yourself."
 msgstr "Siz faqat o'zingiz uchun hujjatlarni kuzatishni bekor qilishingiz mumkin."
 
-#: frappe/handler.py:244
+#: frappe/handler.py:248
 msgid "You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."
 msgstr "Siz faqat JPG, PNG, GIF, PDF, TXT, CSV yoki Microsoft hujjatlarini yuklashingiz mumkin."
 
@@ -32066,10 +32102,14 @@ msgctxt "Form timeline"
 msgid "You created this document {0}"
 msgstr "Siz ushbu hujjatni yaratdingiz {0}"
 
-#: frappe/client.py:470
+#: frappe/client.py:479
 #, python-brace-format
 msgid "You do not have Read or Select Permissions for {}"
 msgstr "Sizda {} uchun o'qish yoki tanlash ruxsatnomalari yo'q"
+
+#: frappe/desk/desktop.py:413
+msgid "You do not have access to this workspace."
+msgstr ""
 
 #: frappe/public/js/frappe/request.js:172
 msgid "You do not have enough permissions to access this resource. Please contact your manager to get access."
@@ -32120,8 +32160,8 @@ msgstr "Sizda barcha bog'langan hujjatlarni bekor qilish huquqi yo'q."
 msgid "You don't have access to Report: {0}"
 msgstr "Sizda \"Hisobot\"ga kirish huquqi yo'q: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1077
-#: frappe/website/doctype/web_form/web_form.py:1123
+#: frappe/website/doctype/web_form/web_form.py:1078
+#: frappe/website/doctype/web_form/web_form.py:1124
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "Sizda {0} DocType fayliga kirish uchun ruxsat yo'q."
@@ -32172,7 +32212,7 @@ msgstr "Siz {0} ball to'pladingiz"
 msgid "You have a new message from: "
 msgstr "Sizga quyidagidan yangi xabar keldi: "
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "You have been successfully logged out"
 msgstr "Siz tizimdan muvaffaqiyatli chiqdingiz"
 
@@ -32181,7 +32221,7 @@ msgstr "Siz tizimdan muvaffaqiyatli chiqdingiz"
 msgid "You have hit the row size limit on database table: {0}"
 msgstr "Siz ma'lumotlar bazasi jadvalidagi qator hajmi chegarasiga yetdingiz: {0}"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:426
+#: frappe/public/js/frappe/list/bulk_operations.js:431
 msgid "You have not entered a value. The field will be set to empty."
 msgstr "Siz qiymat kiritmadingiz. Maydon bo'sh qilib o'rnatiladi."
 
@@ -32189,7 +32229,7 @@ msgstr "Siz qiymat kiritmadingiz. Maydon bo'sh qilib o'rnatiladi."
 msgid "You have received a ❤️ like on your blog post"
 msgstr "Siz blogingizdagi postga ❤️ layk bosdingiz"
 
-#: frappe/twofactor.py:437
+#: frappe/twofactor.py:438
 msgid "You have to enable Two Factor Auth from System Settings."
 msgstr "Tizim sozlamalarida ikki faktorli avtorizatsiyani yoqishingiz kerak."
 
@@ -32210,12 +32250,12 @@ msgstr "Sizda {0} ko'rilmagan"
 msgid "You haven't added any Dashboard Charts or Number Cards yet."
 msgstr "Siz hali hech qanday boshqaruv paneli jadvallari yoki raqamli kartalarni qo'shmagansiz."
 
-#: frappe/public/js/frappe/list/list_view.js:508
+#: frappe/public/js/frappe/list/list_view.js:511
 #, python-brace-format
 msgid "You haven't created a {0} yet"
 msgstr "Siz hali {0} yaratmadingiz"
 
-#: frappe/rate_limiter.py:164
+#: frappe/rate_limiter.py:161
 msgid "You hit the rate limit because of too many requests. Please try after sometime."
 msgstr "Juda ko'p so'rovlar tufayli tezlik chegarasiga yetdingiz. Iltimos, birozdan keyin urinib ko'ring."
 
@@ -32232,7 +32272,7 @@ msgstr "Ushbu hujjatni oxirgi marta siz tahrirlagansiz"
 msgid "You must add atleast one link."
 msgstr "Siz kamida bitta havola qo'shishingiz kerak."
 
-#: frappe/website/doctype/web_form/web_form.py:1110
+#: frappe/website/doctype/web_form/web_form.py:1111
 msgid "You must be logged in to use this form."
 msgstr "Ushbu shakldan foydalanish uchun tizimga kirishingiz kerak."
 
@@ -32246,11 +32286,11 @@ msgstr ""
 msgid "You need the '{0}' permission on {1} {2} to perform this action."
 msgstr "Ushbu amalni bajarish uchun sizga {1} {2} faylida '{0}' ruxsatnomasi kerak."
 
-#: frappe/desk/doctype/workspace/workspace.py:125
+#: frappe/desk/doctype/workspace/workspace.py:153
 msgid "You need to be Workspace Manager to delete a public workspace."
 msgstr "Umumiy ish maydonini o'chirish uchun siz Ish maydoni menejeri bo'lishingiz kerak."
 
-#: frappe/desk/doctype/workspace/workspace.py:71
+#: frappe/desk/doctype/workspace/workspace.py:76
 msgid "You need to be Workspace Manager to edit this document"
 msgstr "Ushbu hujjatni tahrirlash uchun siz Workspace Manager bo'lishingiz kerak"
 
@@ -32271,7 +32311,7 @@ msgstr "Ushbu sahifaga kirish uchun tizimga kirishingiz kerak"
 msgid "You need to be logged in to access this {0}."
 msgstr "Bunga kirish uchun tizimga kirishingiz kerak {0}."
 
-#: frappe/desk/doctype/workspace/workspace.py:94
+#: frappe/desk/doctype/workspace/workspace.py:122
 #, python-brace-format
 msgid "You need to be {0} to rename this document"
 msgstr "Ushbu hujjatni qayta nomlash uchun siz {0} bo'lishingiz kerak"
@@ -32315,7 +32355,7 @@ msgstr "Qayta nomlash uchun {0} {1} ga yozish ruxsatingiz kerak"
 msgid "You need write permissions to add attachments to this record."
 msgstr "Ushbu yozuvga qo'shimchalar qo'shish uchun sizga yozish ruxsatnomalari kerak."
 
-#: frappe/client.py:498
+#: frappe/client.py:507
 #, python-brace-format
 msgid "You need {0} permission to fetch values from {1} {2}"
 msgstr "{1} {2} dan qiymatlarni olish uchun sizga {0} ruxsat kerak"
@@ -32600,7 +32640,7 @@ msgstr "o'ngga tekislash"
 msgid "amend"
 msgstr "tuzatish"
 
-#: frappe/public/js/frappe/utils/utils.js:406 frappe/utils/data.py:1415
+#: frappe/public/js/frappe/utils/utils.js:415 frappe/utils/data.py:1415
 msgid "and"
 msgstr "va"
 
@@ -32808,7 +32848,7 @@ msgstr "yaratish"
 msgid "cyan"
 msgstr "ko'k"
 
-#: frappe/public/js/frappe/utils/utils.js:1127
+#: frappe/public/js/frappe/utils/utils.js:1136
 msgctxt "Days (Field: Duration)"
 msgid "d"
 msgstr "d"
@@ -33089,7 +33129,7 @@ msgstr "kulrang"
 msgid "gzip not found in PATH! This is required to take a backup."
 msgstr "gzip PATH faylida topilmadi! Bu zaxira nusxasini olish uchun talab qilinadi."
 
-#: frappe/public/js/frappe/utils/utils.js:1131
+#: frappe/public/js/frappe/utils/utils.js:1140
 msgctxt "Hours (Field: Duration)"
 msgid "h"
 msgstr "h"
@@ -33240,7 +33280,7 @@ msgstr "tizimga kirgan"
 msgid "long"
 msgstr "uzoq"
 
-#: frappe/public/js/frappe/utils/utils.js:1135
+#: frappe/public/js/frappe/utils/utils.js:1144
 msgctxt "Minutes (Field: Duration)"
 msgid "m"
 msgstr "m"
@@ -33394,7 +33434,7 @@ msgstr "on_update_after_submit"
 msgid "only."
 msgstr "faqat."
 
-#: frappe/public/js/frappe/utils/utils.js:403
+#: frappe/public/js/frappe/utils/utils.js:412
 #: frappe/website/doctype/web_form/web_form.js:388 frappe/www/login.html:89
 #: frappe/www/login.py:112
 msgid "or"
@@ -33596,7 +33636,7 @@ msgstr "retvit qilish"
 msgid "road"
 msgstr "yo'l"
 
-#: frappe/public/js/frappe/utils/utils.js:1139
+#: frappe/public/js/frappe/utils/utils.js:1148
 msgctxt "Seconds (Field: Duration)"
 msgid "s"
 msgstr "s"
@@ -33872,7 +33912,7 @@ msgstr "vergul bilan ajratilgan qiymatlar"
 msgid "version_table"
 msgstr "versiya_jadvali"
 
-#: frappe/automation/doctype/assignment_rule/assignment_rule.py:418
+#: frappe/automation/doctype/assignment_rule/assignment_rule.py:420
 msgid "via Assignment Rule"
 msgstr "Topshiriq qoidasi orqali"
 
@@ -34028,8 +34068,8 @@ msgstr "{0} ({1}) (1 qator majburiy)"
 msgid "{0} ({1}) - {2}%"
 msgstr "{0} ({1}) - {2}%"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:372
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:376
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:371
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:375
 #, python-brace-format
 msgid "{0} = {1}"
 msgstr "{0} = {1}"
@@ -34039,7 +34079,7 @@ msgstr "{0} = {1}"
 msgid "{0} Calendar"
 msgstr "{0} Taqvim"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:596
+#: frappe/public/js/frappe/views/reports/report_view.js:611
 #, python-brace-format
 msgid "{0} Chart"
 msgstr "{0} Jadval"
@@ -34047,7 +34087,7 @@ msgstr "{0} Jadval"
 #: frappe/core/page/dashboard_view/dashboard_view.js:67
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:347
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:348
-#: frappe/public/js/frappe/utils/utils.js:943
+#: frappe/public/js/frappe/utils/utils.js:952
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:12
 #, python-brace-format
 msgid "{0} Dashboard"
@@ -34077,7 +34117,7 @@ msgstr "{0} Yoqdi"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:83
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:84
-#: frappe/public/js/frappe/utils/utils.js:937
+#: frappe/public/js/frappe/utils/utils.js:946
 #: frappe/public/js/frappe/widgets/chart_widget.js:318 frappe/www/list.html:4
 #: frappe/www/list.html:8
 #, python-brace-format
@@ -34094,7 +34134,7 @@ msgstr "{0} M"
 msgid "{0} Map"
 msgstr "{0} Xarita"
 
-#: frappe/public/js/frappe/utils/utils.js:940
+#: frappe/public/js/frappe/utils/utils.js:949
 #, python-brace-format
 msgid "{0} Modules"
 msgstr "{0} Modullar"
@@ -34104,14 +34144,14 @@ msgstr "{0} Modullar"
 msgid "{0} Name"
 msgstr "{0} Ism"
 
-#: frappe/model/document.py:2826
+#: frappe/model/document.py:2839
 #, python-brace-format
 msgid "{0} Not allowed to change {1} after submission from {2} to {3}"
 msgstr "{0} Yuborilgandan so'ng {1} ni {2} dan {3} ga o'zgartirishga ruxsat berilmaydi"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:95
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:96
-#: frappe/public/js/frappe/utils/utils.js:934
+#: frappe/public/js/frappe/utils/utils.js:943
 #: frappe/public/js/frappe/widgets/chart_widget.js:326
 #, python-brace-format
 msgid "{0} Report"
@@ -34162,7 +34202,7 @@ msgstr "{0} {1} ga 1 ta qator qo'shdi"
 msgid "{0} added {1} rows to {2}"
 msgstr "{0} {2} ga {1} qator qo'shdi"
 
-#: frappe/public/js/frappe/form/controls/data.js:215
+#: frappe/public/js/frappe/form/controls/data.js:225
 #, python-brace-format
 msgid "{0} already exists. Select another name"
 msgstr "{0} allaqachon mavjud. Boshqa nom tanlang"
@@ -34312,7 +34352,7 @@ msgstr "{0} tarkibida yaroqsiz Fetch From ifodasi mavjud, Fetch From o'z-o'ziga 
 msgid "{0} contains invalid field(s): {1}"
 msgstr ""
 
-#: frappe/public/js/frappe/views/interaction.js:261
+#: frappe/public/js/frappe/views/interaction.js:265
 #, python-brace-format
 msgid "{0} created successfully"
 msgstr "{0} muvaffaqiyatli yaratildi"
@@ -34376,13 +34416,13 @@ msgstr "{0} d"
 msgid "{0} days ago"
 msgstr "{0} kun oldin"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:90
+#: frappe/desk/doctype/notification_type/notification_type.py:91
 #, python-brace-format
 msgid "{0} does not exist"
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:96
-#: frappe/website/doctype/website_settings/website_settings.py:116
+#: frappe/website/doctype/website_settings/website_settings.py:97
+#: frappe/website/doctype/website_settings/website_settings.py:117
 #, python-brace-format
 msgid "{0} does not exist in row {1}"
 msgstr "{0} {1} qatorida mavjud emas"
@@ -34462,8 +34502,8 @@ msgstr "{0} soat oldin"
 msgid "{0} if you are not redirected within {1} seconds"
 msgstr "Agar {1} soniya ichida yo'naltirilmasangiz, {0}"
 
-#: frappe/website/doctype/website_settings/website_settings.py:102
-#: frappe/website/doctype/website_settings/website_settings.py:122
+#: frappe/website/doctype/website_settings/website_settings.py:103
+#: frappe/website/doctype/website_settings/website_settings.py:123
 #, python-brace-format
 msgid "{0} in row {1} cannot have both URL and child items"
 msgstr "{0} qatorida {1} URL va pastki elementlar bo'lishi mumkin emas"
@@ -34498,7 +34538,7 @@ msgstr "{0} yaroqsiz ma'lumotlar maydoni."
 msgid "{0} is an invalid email address in 'Recipients'"
 msgstr "{0} \"Qabul qiluvchilar\" bo'limida yaroqsiz elektron pochta manzili"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1489
+#: frappe/public/js/frappe/views/reports/report_view.js:1504
 #, python-brace-format
 msgid "{0} is between {1} and {2}"
 msgstr "{0} {1} va {2} orasida joylashgan"
@@ -34509,32 +34549,32 @@ msgstr "{0} {1} va {2} orasida joylashgan"
 msgid "{0} is currently {1}"
 msgstr "{0} hozirda {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1458
+#: frappe/public/js/frappe/views/reports/report_view.js:1473
 #, python-brace-format
 msgid "{0} is equal to {1}"
 msgstr "{0} {1} ga teng"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1478
+#: frappe/public/js/frappe/views/reports/report_view.js:1493
 #, python-brace-format
 msgid "{0} is greater than or equal to {1}"
 msgstr "{0} {1} dan katta yoki teng"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1468
+#: frappe/public/js/frappe/views/reports/report_view.js:1483
 #, python-brace-format
 msgid "{0} is greater than {1}"
 msgstr "{0} {1} dan katta"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1483
+#: frappe/public/js/frappe/views/reports/report_view.js:1498
 #, python-brace-format
 msgid "{0} is less than or equal to {1}"
 msgstr "{0} {1} dan kichik yoki teng"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1473
+#: frappe/public/js/frappe/views/reports/report_view.js:1488
 #, python-brace-format
 msgid "{0} is less than {1}"
 msgstr "{0} {1} dan kichik"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1508
+#: frappe/public/js/frappe/views/reports/report_view.js:1523
 #, python-brace-format
 msgid "{0} is like {1}"
 msgstr "{0} {1} ga o'xshaydi"
@@ -34570,17 +34610,17 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} dinamik havola uchun yaroqli DocType emas"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:193
+#: frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} elektron pochta manzili yaroqsiz"
 
-#: frappe/utils/__init__.py:161
+#: frappe/utils/__init__.py:166
 #, python-brace-format
 msgid "{0} is not a valid Name"
 msgstr "{0} yaroqli ism emas"
 
-#: frappe/utils/__init__.py:141
+#: frappe/utils/__init__.py:146
 #, python-brace-format
 msgid "{0} is not a valid Phone Number"
 msgstr "{0} yaroqli telefon raqami emas"
@@ -34620,22 +34660,22 @@ msgstr "{0} {1} uchun ruxsat berilgan rol emas"
 msgid "{0} is not an enabled Print Format for a Report"
 msgstr "{0} hisobot uchun yoqilgan Chop etish formati emas."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1463
+#: frappe/public/js/frappe/views/reports/report_view.js:1478
 #, python-brace-format
 msgid "{0} is not equal to {1}"
 msgstr "{0} {1} ga teng emas"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1510
+#: frappe/public/js/frappe/views/reports/report_view.js:1525
 #, python-brace-format
 msgid "{0} is not like {1}"
 msgstr "{0} {1} ga o'xshamaydi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1504
+#: frappe/public/js/frappe/views/reports/report_view.js:1519
 #, python-brace-format
 msgid "{0} is not one of {1}"
 msgstr "{0} {1} dan biri emas"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1514
+#: frappe/public/js/frappe/views/reports/report_view.js:1529
 #, python-brace-format
 msgid "{0} is not set"
 msgstr "{0} sozlanmagan"
@@ -34645,12 +34685,12 @@ msgstr "{0} sozlanmagan"
 msgid "{0} is now default print format for {1} doctype"
 msgstr "{0} endi {1} doctype uchun standart chop etish formati"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1497
+#: frappe/public/js/frappe/views/reports/report_view.js:1512
 #, python-brace-format
 msgid "{0} is one of {1}"
 msgstr "{0} {1} dan biridir"
 
-#: frappe/email/doctype/email_account/email_account.py:279
+#: frappe/email/doctype/email_account/email_account.py:280
 #: frappe/model/naming.py:210
 #: frappe/printing/doctype/print_format/print_format.py:102
 #: frappe/printing/doctype/print_format/print_format.py:105
@@ -34664,17 +34704,17 @@ msgstr "{0} shart"
 msgid "{0} is required."
 msgstr "{0} talab qilinadi."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1513
+#: frappe/public/js/frappe/views/reports/report_view.js:1528
 #, python-brace-format
 msgid "{0} is set"
 msgstr "{0} o'rnatildi"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1492
+#: frappe/public/js/frappe/views/reports/report_view.js:1507
 #, python-brace-format
 msgid "{0} is within {1}"
 msgstr "{0} {1} ichida"
 
-#: frappe/public/js/frappe/list/list_view.js:1629
+#: frappe/public/js/frappe/list/list_view.js:1633
 #, python-brace-format
 msgid "{0} items selected"
 msgstr "{0} element tanlandi"
@@ -34730,42 +34770,42 @@ msgstr "{0} daqiqa oldin"
 msgid "{0} months ago"
 msgstr "{0} oy oldin"
 
-#: frappe/model/document.py:1802
+#: frappe/model/document.py:1809
 #, python-brace-format
 msgid "{0} must be after {1}"
 msgstr "{0} {1} dan keyin kelishi kerak"
 
-#: frappe/model/document.py:1560
+#: frappe/model/document.py:1567
 #, python-brace-format
 msgid "{0} must be beginning with '{1}'"
 msgstr "{0} '{1} ' bilan boshlanishi kerak"
 
-#: frappe/model/document.py:1562
+#: frappe/model/document.py:1569
 #, python-brace-format
 msgid "{0} must be equal to '{1}'"
 msgstr "{0} qiymati '{1} ' ga teng bo'lishi kerak"
 
-#: frappe/model/document.py:1558
+#: frappe/model/document.py:1565
 #, python-brace-format
 msgid "{0} must be none of {1}"
 msgstr "{0} {1} ning hech biri bo'lmasligi kerak"
 
-#: frappe/model/document.py:1556 frappe/utils/csvutils.py:168
+#: frappe/model/document.py:1563 frappe/utils/csvutils.py:168
 #, python-brace-format
 msgid "{0} must be one of {1}"
 msgstr "{0} {1} dan biri bo'lishi kerak"
 
-#: frappe/model/document.py:2557
+#: frappe/model/document.py:2564
 #, python-brace-format
 msgid "{0} must be set first"
 msgstr "Avval {0} sozlanishi kerak"
 
-#: frappe/model/document.py:2415
+#: frappe/model/document.py:2422
 #, python-brace-format
 msgid "{0} must be unique"
 msgstr "{0} noyob bo'lishi kerak"
 
-#: frappe/model/document.py:1564
+#: frappe/model/document.py:1571
 #, python-brace-format
 msgid "{0} must be {1} {2}"
 msgstr "{0} {1} {2} bo'lishi kerak"
@@ -34777,7 +34817,7 @@ msgid "{0} must begin and end with a letter and can only contain letters,\n"
 msgstr "{0} harfi harf bilan boshlanishi va tugashi kerak va faqat harflardan,\n"
 "\t\t\t\tchiziqcha yoki pastki chiziqdan iborat bo'lishi mumkin."
 
-#: frappe/desk/doctype/notification_type/notification_type.py:96
+#: frappe/desk/doctype/notification_type/notification_type.py:97
 #, python-brace-format
 msgid "{0} never sends email, so it cannot be enabled for users."
 msgstr ""
@@ -34798,13 +34838,13 @@ msgid "{0} not found"
 msgstr "{0} topilmadi"
 
 #: frappe/core/doctype/report/report.py:458
-#: frappe/public/js/frappe/list/list_view.js:1022
+#: frappe/public/js/frappe/list/list_view.js:1025
 #: ui/src/components/GroupBy/GroupByTable.vue:186
 #, python-brace-format
 msgid "{0} of {1}"
 msgstr "{0} / {1}"
 
-#: frappe/public/js/frappe/list/list_view.js:1024
+#: frappe/public/js/frappe/list/list_view.js:1027
 #, python-brace-format
 msgid "{0} of {1} ({2} rows with children)"
 msgstr "{0} / {1} ({2} bolalari bo'lgan qatorlar)"
@@ -34888,7 +34928,7 @@ msgstr "{0} qaytarildi {1}"
 msgid "{0} role does not have permission on any doctype"
 msgstr "{0} roli hech qanday hujjat turida ruxsatga ega emas"
 
-#: frappe/model/document.py:1795
+#: frappe/model/document.py:1802
 #, python-brace-format
 msgid "{0} row #{1}: "
 msgstr "{0} qator #{1}: "
@@ -34964,7 +35004,7 @@ msgstr "Ushbu turdagi elektron pochta xabarlarini olishni to'xtatish uchun {0}"
 
 #: frappe/public/js/frappe/form/controls/date_range.js:48
 #: frappe/public/js/frappe/form/controls/date_range.js:64
-#: frappe/public/js/frappe/form/formatters.js:236
+#: frappe/public/js/frappe/form/formatters.js:239
 #, python-brace-format
 msgid "{0} to {1}"
 msgstr "{0} dan {1} gacha"
@@ -35025,12 +35065,12 @@ msgstr "{0} {1} qo'shildi"
 msgid "{0} {1} added to Dashboard {2}"
 msgstr "{0} {1} Boshqaruv paneliga qo'shildi {2}"
 
-#: frappe/model/document.py:2348 frappe/model/rename_doc.py:99
+#: frappe/model/document.py:2355 frappe/model/rename_doc.py:99
 #, python-brace-format
 msgid "{0} {1} already exists"
 msgstr "{0} {1} allaqachon mavjud"
 
-#: frappe/model/document.py:2663
+#: frappe/model/document.py:2670
 #, python-brace-format
 msgid "{0} {1} cannot be \"{2}\". It should be one of \"{3}\""
 msgstr "{0} {1} \"{2}\" bo'lishi mumkin emas. Bu \"{3} \" dan biri bo'lishi kerak."
@@ -35060,7 +35100,7 @@ msgstr "{0} {1} topilmadi"
 msgid "{0} {1}: Submitted Record cannot be deleted. You must {2} Cancel {3} it first."
 msgstr "{0} {1}: Yuborilgan yozuvni o'chirib bo'lmaydi. Avval uni {2} bekor qilishingiz kerak {3}."
 
-#: frappe/model/document.py:2787
+#: frappe/model/document.py:2800
 #, python-brace-format
 msgid "{0}, Row {1}"
 msgstr "{0}, Qator {1}"
@@ -35070,7 +35110,7 @@ msgstr "{0}, Qator {1}"
 msgid "{0}/{1} complete | Please leave this tab open until completion."
 msgstr "{0}/{1} tugallandi | Iltimos, tugallanguncha ushbu yorliqni ochiq qoldiring."
 
-#: frappe/model/document.py:2792
+#: frappe/model/document.py:2805
 #, python-brace-format
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) qisqartiriladi, chunki ruxsat etilgan maksimal belgilar {2} dir."

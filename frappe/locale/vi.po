@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-08 09:32+0000\n"
-"PO-Revision-Date: 2026-11-16 04:13\n"
+"POT-Creation-Date: 2026-11-22 09:32+0000\n"
+"PO-Revision-Date: 2026-12-07 04:14\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Vietnamese\n"
 "MIME-Version: 1.0\n"
@@ -69,7 +69,7 @@ msgid "&copy; Frappe Technologies Pvt. Ltd. and contributors"
 msgstr "&copy; Frappe Technologies Pvt. Ltd. và những người đóng góp"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:267
+#: frappe/website/doctype/website_settings/website_settings.json:268
 msgid "&lt;head&gt; HTML"
 msgstr "&lt;head&gt; HTML"
 
@@ -97,12 +97,12 @@ msgstr "'Trong chế độ xem danh sách' không được phép cho loại {0} 
 msgid "'Recipients' not specified"
 msgstr "Không xác định 'Người nhận'"
 
-#: frappe/utils/__init__.py:257
+#: frappe/utils/__init__.py:267
 #, python-brace-format
 msgid "'{0}' is not a valid IBAN"
 msgstr "'{0}' không phải là IBAN hợp lệ"
 
-#: frappe/utils/__init__.py:247
+#: frappe/model/document.py:2710 frappe/utils/__init__.py:252
 #, python-brace-format
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' không phải là URL hợp lệ"
@@ -680,7 +680,7 @@ msgstr "<p>Để tương tác với HTML ở trên, bạn cần sử dụng `roo
 "some_class_element.textContent = \"New content\";\n"
 "</code></pre>"
 
-#: frappe/twofactor.py:452
+#: frappe/twofactor.py:456
 #, python-brace-format
 msgid "<p>Your OTP secret on {0} has been reset. If you did not perform this reset and did not request it, please contact your System Administrator immediately.</p>"
 msgstr "<p>OTP secret của bạn trên {0} đã được đặt lại. Nếu bạn không thực hiện việc đặt lại này và không yêu cầu điều đó, vui lòng liên hệ với Quản trị viên Hệ thống của bạn ngay lập tức.</p>"
@@ -1091,7 +1091,7 @@ msgid "Account"
 msgstr "Tài Khoản"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:406
+#: frappe/website/doctype/website_settings/website_settings.json:415
 msgid "Account Deletion Settings"
 msgstr "Cài đặt xóa tài khoản"
 
@@ -1148,7 +1148,7 @@ msgstr "Hành động / Lộ trình"
 msgid "Action Complete"
 msgstr "Đã hoàn thành Hành động"
 
-#: frappe/model/document.py:3114
+#: frappe/model/document.py:3127
 msgid "Action Failed"
 msgstr "Hành động Không thành công"
 
@@ -1265,7 +1265,7 @@ msgstr "Nhật Ký Hoạt Động"
 #: frappe/public/js/frappe/form/grid_row.js:483
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:100
 #: frappe/public/js/frappe/form/templates/set_sharing.html:68
-#: frappe/public/js/frappe/list/bulk_operations.js:451
+#: frappe/public/js/frappe/list/bulk_operations.js:456
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:441
 #: frappe/public/js/frappe/views/reports/query_report.js:267
 #: frappe/public/js/frappe/views/reports/query_report.js:295
@@ -1335,8 +1335,8 @@ msgstr "Thêm Trẻ"
 #: frappe/public/js/frappe/views/kanban/kanban_board.html:4
 #: frappe/public/js/frappe/views/reports/query_report.js:1858
 #: frappe/public/js/frappe/views/reports/query_report.js:1861
-#: frappe/public/js/frappe/views/reports/report_view.js:381
-#: frappe/public/js/frappe/views/reports/report_view.js:406
+#: frappe/public/js/frappe/views/reports/report_view.js:396
+#: frappe/public/js/frappe/views/reports/report_view.js:421
 #: frappe/public/js/print_format_builder/Field.vue:112
 msgid "Add Column"
 msgstr "Thêm Cột"
@@ -1436,11 +1436,11 @@ msgstr "Thêm khoảng trống ở trên cùng"
 msgid "Add Subscribers"
 msgstr "Thêm Người Đăng Ký"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:439
+#: frappe/public/js/frappe/list/bulk_operations.js:444
 msgid "Add Tags"
 msgstr "Thêm Thẻ"
 
-#: frappe/public/js/frappe/list/list_view.js:1946
+#: frappe/public/js/frappe/list/list_view.js:1944
 msgctxt "Button in list view actions menu"
 msgid "Add Tags"
 msgstr "Thêm Thẻ"
@@ -1589,7 +1589,7 @@ msgstr "Thêm/Cập nhật bộ lọc"
 
 #. Description of the '&lt;head&gt; HTML' (Code) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:264
+#: frappe/website/doctype/website_settings/website_settings.json:265
 msgid "Added HTML in the &lt;head&gt; section of the web page, primarily used for website verification and SEO"
 msgstr "HTML được thêm vào phần &lt;head&gt; của trang web, chủ yếu được sử dụng để xác minh trang web và SEO"
 
@@ -1621,7 +1621,7 @@ msgstr "Quyền bổ sung"
 #: frappe/contacts/doctype/contact/contact.json:192
 #: frappe/contacts/report/addresses_and_contacts/addresses_and_contacts.py:46
 #: frappe/website/doctype/contact_us_settings/contact_us_settings.json:62
-#: frappe/website/doctype/website_settings/website_settings.json:202
+#: frappe/website/doctype/website_settings/website_settings.json:203
 msgid "Address"
 msgstr "Địa Chỉ"
 
@@ -1664,7 +1664,7 @@ msgstr "Loại địa chỉ"
 
 #. Description of the 'Address' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:199
+#: frappe/website/doctype/website_settings/website_settings.json:200
 msgid "Address and other legal information you may want to put in the footer."
 msgstr "Địa chỉ và các thông tin pháp lý khác mà bạn có thể muốn đặt ở chân trang."
 
@@ -1858,7 +1858,7 @@ msgstr "Căn chỉnh giá trị"
 #: frappe/integrations/doctype/token_cache/token_cache.json:104
 #: frappe/printing/doctype/print_heading/print_heading.json:129
 #: frappe/website/doctype/personal_data_download_request/personal_data_download_request.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:504
+#: frappe/website/doctype/website_settings/website_settings.json:513
 msgid "All"
 msgstr "Tất Cả"
 
@@ -1921,7 +1921,7 @@ msgstr "Phân bổ điểm cho người dùng được chỉ định"
 msgid "Allow"
 msgstr "Cho Phép"
 
-#: frappe/website/doctype/website_settings/website_settings.py:160
+#: frappe/website/doctype/website_settings/website_settings.py:161
 msgid "Allow API Indexing Access"
 msgstr "Cho phép Truy cập Chỉ mục API"
 
@@ -2269,12 +2269,12 @@ msgstr "Đã được sửa đổi thành {0}"
 msgid "Already in the following Users ToDo list:{0}"
 msgstr "Đã có trong danh sách việc cần làm của Người dùng sau: {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:931
+#: frappe/public/js/frappe/views/reports/report_view.js:946
 #, python-brace-format
 msgid "Also adding the dependent currency field {0}"
 msgstr "Đồng thời thêm trường tiền tệ phụ thuộc {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:944
+#: frappe/public/js/frappe/views/reports/report_view.js:959
 #, python-brace-format
 msgid "Also adding the status dependency field {0}"
 msgstr "Cũng thêm trường phụ thuộc trạng thái {0}"
@@ -2370,7 +2370,7 @@ msgid "An error occurred while setting Session Defaults"
 msgstr "Đã xảy ra lỗi khi đặt Mặc định phiên"
 
 #. Description of the 'FavIcon' (Attach) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:238
+#: frappe/website/doctype/website_settings/website_settings.json:239
 msgid "An icon file with .ico extension. Should be 16 x 16 px. Generated using a favicon generator. [favicon-generator.org]"
 msgstr "Một tệp biểu tượng có phần mở rộng .ico. Kích thước nên là 16 x 16 px. Được tạo bằng trình tạo favicon. [favicon-generator.org]"
 
@@ -2380,7 +2380,7 @@ msgid "An unexpected error occurred while authorizing {}."
 msgstr "Đã xảy ra lỗi không mong muốn khi ủy quyền cho {}."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:472
+#: frappe/website/doctype/website_settings/website_settings.json:481
 msgid "Analytics"
 msgstr "Phân tích"
 
@@ -2470,7 +2470,7 @@ msgstr "ID ứng dụng"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:8
-#: frappe/website/doctype/website_settings/website_settings.json:401
+#: frappe/website/doctype/website_settings/website_settings.json:410
 msgid "App Logo"
 msgstr "Logo ứng dụng"
 
@@ -2484,7 +2484,7 @@ msgstr "Logo ứng dụng"
 #: frappe/core/doctype/user_invitation/user_invitation.json:73
 #: frappe/desk/doctype/changelog_feed/changelog_feed.json:27
 #: frappe/integrations/doctype/oauth_client/oauth_client.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:396
+#: frappe/website/doctype/website_settings/website_settings.json:405
 msgid "App Name"
 msgstr "Tên Ứng Dụng"
 
@@ -2578,7 +2578,7 @@ msgstr "Áp dụng vào"
 msgid "Apply"
 msgstr "Áp dụng"
 
-#: frappe/public/js/frappe/list/list_view.js:1931
+#: frappe/public/js/frappe/list/list_view.js:1926
 msgctxt "Button in list view actions menu"
 msgid "Apply Assignment Rule"
 msgstr "Áp dụng Quy tắc Chỉ định"
@@ -2812,7 +2812,7 @@ msgstr "Gán điều kiện"
 msgid "Assign To"
 msgstr "Giao cho"
 
-#: frappe/public/js/frappe/list/list_view.js:1892
+#: frappe/public/js/frappe/list/list_view.js:1896
 msgctxt "Button in list view actions menu"
 msgid "Assign To"
 msgstr "Giao cho"
@@ -2950,7 +2950,7 @@ msgstr "Nhiệm vụ được giao"
 msgid "At least one column is required to show in the grid."
 msgstr "Cần phải có ít nhất một cột để hiển thị trong lưới."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:175
+#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
 #: frappe/email/__init__.py:189
 msgid "At least one recipient is required"
 msgstr ""
@@ -3168,7 +3168,7 @@ msgstr "Xác thực"
 msgid "Authentication Apps you can use are: "
 msgstr "Các ứng dụng xác thực mà bạn có thể sử dụng là: "
 
-#: frappe/email/doctype/email_account/email_account.py:318
+#: frappe/email/doctype/email_account/email_account.py:319
 #, python-brace-format
 msgid "Authentication failed while receiving emails from Email Account: {0}."
 msgstr "Xác thực thất bại khi nhận email từ Tài khoản Email: {0}."
@@ -3211,7 +3211,7 @@ msgid "Authorize API Access"
 msgstr "Ủy quyền truy cập API"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:306
+#: frappe/website/doctype/website_settings/website_settings.json:315
 msgid "Authorize API Indexing  Access"
 msgstr "Cho phép truy cập lập chỉ mục API"
 
@@ -3268,7 +3268,7 @@ msgstr "Tên tự động"
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:207
 #: frappe/automation/workspace/tools/tools.json:49
 #: frappe/core/doctype/doctype/doctype.json:782
-#: frappe/public/js/frappe/utils/common.js:388
+#: frappe/public/js/frappe/utils/common.js:390
 msgid "Auto Repeat"
 msgstr "Tự động Lặp lại"
 
@@ -3290,7 +3290,7 @@ msgstr "Tự động lặp lại việc tạo tài liệu không thành công"
 msgid "Auto Repeat Schedule"
 msgstr "Lịch trình tự động lặp lại"
 
-#: frappe/public/js/frappe/utils/common.js:380
+#: frappe/public/js/frappe/utils/common.js:382
 msgid "Auto Repeat created for this document"
 msgstr "Đã tạo Tự động lặp lại cho tài liệu này"
 
@@ -3378,11 +3378,11 @@ msgstr "Tin nhắn tự động"
 msgid "Automatic"
 msgstr "Tự động"
 
-#: frappe/email/doctype/email_account/email_account.py:732
+#: frappe/email/doctype/email_account/email_account.py:733
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Liên kết tự động chỉ có thể được kích hoạt cho một Tài khoản Email."
 
-#: frappe/email/doctype/email_account/email_account.py:726
+#: frappe/email/doctype/email_account/email_account.py:727
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Liên kết tự động chỉ có thể được kích hoạt nếu Thư đến được bật."
 
@@ -3400,7 +3400,7 @@ msgid "Automatically applied a filter for recent data. You can disable this beha
 msgstr "Tự động áp dụng bộ lọc cho dữ liệu gần đây. Bạn có thể tắt hành vi này từ cài đặt chế độ xem danh sách."
 
 #. Label of a Int field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:418
+#: frappe/website/doctype/website_settings/website_settings.json:427
 msgid "Automatically delete account within (hours)"
 msgstr "Tự động xóa tài khoản trong vòng (giờ)"
 
@@ -3683,12 +3683,12 @@ msgid "Banker's Rounding (legacy)"
 msgstr "Làm tròn số ngân hàng (cũ)"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:178
+#: frappe/website/doctype/website_settings/website_settings.json:179
 msgid "Banner"
 msgstr "Biểu ngữ"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:184
+#: frappe/website/doctype/website_settings/website_settings.json:185
 msgid "Banner HTML"
 msgstr "Biểu ngữ HTML"
 
@@ -3700,7 +3700,7 @@ msgid "Banner Image"
 msgstr "Hình ảnh biểu ngữ"
 
 #. Description of the 'Banner HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:181
+#: frappe/website/doctype/website_settings/website_settings.json:182
 msgid "Banner is above the Top Menu Bar."
 msgstr "Biểu ngữ nằm phía trên Thanh trình đơn trên cùng."
 
@@ -4014,17 +4014,17 @@ msgid "Bounced"
 msgstr "Bị trả lại"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:136
+#: frappe/website/doctype/website_settings/website_settings.json:137
 msgid "Brand"
 msgstr "Thương hiệu"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:148
+#: frappe/website/doctype/website_settings/website_settings.json:149
 msgid "Brand HTML"
 msgstr "HTML thương hiệu"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:142
+#: frappe/website/doctype/website_settings/website_settings.json:143
 msgid "Brand Image"
 msgstr "Hình ảnh thương hiệu"
 
@@ -4034,7 +4034,7 @@ msgid "Brand Logo"
 msgstr "Logo thương hiệu"
 
 #. Description of the 'Brand HTML' (Code) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:145
+#: frappe/website/doctype/website_settings/website_settings.json:146
 msgid "Brand is what appears on the top-left of the toolbar. If it is an image, make sure it\n"
 "has a transparent background and use the &lt;img /&gt; tag. Keep size as 200px x 30px"
 msgstr "Thương hiệu là nội dung hiển thị ở góc trên bên trái của thanh công cụ. Nếu là hình ảnh, hãy đảm bảo\n"
@@ -4118,7 +4118,7 @@ msgstr "Hành động hàng loạt"
 msgid "Bulk Delete"
 msgstr "Xóa hàng loạt"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:333
+#: frappe/public/js/frappe/list/bulk_operations.js:338
 msgid "Bulk Edit"
 msgstr "Chỉnh sửa hàng loạt"
 
@@ -4343,12 +4343,12 @@ msgid "Call"
 msgstr "Gọi"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:322
+#: frappe/website/doctype/website_settings/website_settings.json:331
 msgid "Call To Action"
 msgstr "Kêu gọi hành động"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:327
+#: frappe/website/doctype/website_settings/website_settings.json:336
 msgid "Call To Action URL"
 msgstr "URL Kêu gọi Hành động"
 
@@ -4375,7 +4375,7 @@ msgstr "Máy ảnh"
 #. Label of a Link field in DocType 'Newsletter'
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/email/doctype/newsletter/newsletter.json:245
-#: frappe/public/js/frappe/utils/utils.js:1742
+#: frappe/public/js/frappe/utils/utils.js:1751
 #: frappe/website/doctype/web_page_view/web_page_view.json:78
 #: frappe/website/report/website_analytics/website_analytics.js:39
 msgid "Campaign"
@@ -4444,7 +4444,7 @@ msgstr "Không thể đổi tên {0} thành {1} vì {0} không tồn tại."
 msgid "Cancel"
 msgstr "Hủy"
 
-#: frappe/public/js/frappe/list/list_view.js:2001
+#: frappe/public/js/frappe/list/list_view.js:1998
 msgctxt "Button in list view actions menu"
 msgid "Cancel"
 msgstr "Hủy"
@@ -4466,7 +4466,7 @@ msgstr "Hủy bỏ tất cả tài liệu"
 msgid "Cancel Scheduling"
 msgstr "Hủy lên lịch"
 
-#: frappe/public/js/frappe/list/list_view.js:2006
+#: frappe/public/js/frappe/list/list_view.js:2003
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Cancel {0} documents?"
@@ -4482,7 +4482,7 @@ msgstr "Hủy {0} tài liệu?"
 #: frappe/core/doctype/communication/communication.json:169
 #: frappe/core/doctype/user_invitation/user_invitation.json:44
 #: frappe/desk/doctype/event/event.json:231
-#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:70
+#: frappe/desk/doctype/todo/todo.json:42 frappe/desk/form/save.py:76
 #: frappe/integrations/doctype/integration_request/integration_request.json:40
 #: frappe/public/js/frappe/model/indicator.js:78
 #: frappe/public/js/frappe/ui/filters/filter.js:546
@@ -4511,7 +4511,7 @@ msgstr "Đang hủy {0}"
 msgid "Cannot Download Report due to insufficient permissions"
 msgstr "Không thể tải xuống báo cáo do không đủ quyền"
 
-#: frappe/client.py:501
+#: frappe/client.py:510
 msgid "Cannot Fetch Values"
 msgstr "Không thể tìm nạp giá trị"
 
@@ -4519,7 +4519,7 @@ msgstr "Không thể tìm nạp giá trị"
 msgid "Cannot Remove"
 msgstr "Không thể xóa"
 
-#: frappe/model/document.py:2833
+#: frappe/model/document.py:2846
 msgid "Cannot Update After Submit"
 msgstr "Không thể cập nhật sau khi gửi"
 
@@ -4542,7 +4542,7 @@ msgstr "Không thể hủy trước khi gửi trong khi chuyển từ <b>{0} Ban
 msgid "Cannot cancel before submitting. See Transition {0}"
 msgstr "Không thể hủy trước khi gửi. Xem phần Chuyển đổi {0}"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:306
+#: frappe/public/js/frappe/list/bulk_operations.js:315
 #, python-brace-format
 msgid "Cannot cancel {0}."
 msgstr "Không thể hủy {0}."
@@ -4582,7 +4582,7 @@ msgstr "Không thể thay đổi thành/từ tên tự động tăng tự độn
 msgid "Cannot create a {0} against a child document: {1}"
 msgstr "Không thể tạo {0} đối với tài liệu con: {1}"
 
-#: frappe/desk/doctype/workspace/workspace.py:270
+#: frappe/desk/doctype/workspace/workspace.py:298
 msgid "Cannot create private workspace of other users"
 msgstr "Không thể tạo không gian làm việc riêng tư của người dùng khác"
 
@@ -4595,11 +4595,11 @@ msgstr "Không thể xóa thư mục Trang chủ và Tập tin đính kèm"
 msgid "Cannot delete or cancel because {0} {1} is linked with {2} {3} {4}"
 msgstr "Không thể xóa hoặc hủy vì {0} {1} được liên kết với {2} {3} {4}"
 
-#: frappe/desk/doctype/workspace/workspace.py:438
+#: frappe/desk/doctype/workspace/workspace.py:466
 msgid "Cannot delete private workspace of other users"
 msgstr "Không thể xóa không gian làm việc riêng tư của người dùng khác"
 
-#: frappe/desk/doctype/workspace/workspace.py:431
+#: frappe/desk/doctype/workspace/workspace.py:459
 msgid "Cannot delete public workspace without Workspace Manager role"
 msgstr "Không thể xóa không gian làm việc công khai nếu không có vai trò Quản lý không gian làm việc"
 
@@ -4697,7 +4697,7 @@ msgstr "Không thể ánh xạ nhiều máy in sang một định dạng in."
 msgid "Cannot import table with more than 5000 rows."
 msgstr "Không thể nhập bảng có hơn 5000 hàng."
 
-#: frappe/model/document.py:1133
+#: frappe/model/document.py:1138
 #, python-brace-format
 msgid "Cannot link cancelled document: {0}"
 msgstr "Không thể liên kết tài liệu bị hủy: {0}"
@@ -4715,7 +4715,7 @@ msgstr "Không thể khớp cột {0} với bất kỳ trường nào"
 msgid "Cannot move row"
 msgstr "Không thể di chuyển hàng"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:956
+#: frappe/public/js/frappe/views/reports/report_view.js:971
 msgid "Cannot remove ID field"
 msgstr "Không thể xóa trường ID"
 
@@ -4733,17 +4733,17 @@ msgstr "Không thể đặt Thông báo với sự kiện {0} trên Loại tài 
 msgid "Cannot share {0} with submit permission as the doctype {1} is not submittable"
 msgstr "Không thể chia sẻ {0} với quyền gửi vì loại tài liệu {1} không thể gửi được"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:303
+#: frappe/public/js/frappe/list/bulk_operations.js:312
 #, python-brace-format
 msgid "Cannot submit {0}."
 msgstr "Không thể gửi {0}."
 
-#: frappe/desk/doctype/workspace/workspace.py:372
+#: frappe/desk/doctype/workspace/workspace.py:400
 msgid "Cannot update private workspace of other users"
 msgstr "Không thể cập nhật không gian làm việc riêng tư của người dùng khác"
 
 #: frappe/desk/doctype/bulk_update/bulk_update.js:26
-#: frappe/public/js/frappe/list/bulk_operations.js:378
+#: frappe/public/js/frappe/list/bulk_operations.js:383
 #, python-brace-format
 msgid "Cannot update {0}"
 msgstr "Không thể cập nhật {0}"
@@ -4757,7 +4757,7 @@ msgstr "Không thể sử dụng truy vấn phụ ở đây."
 msgid "Cannot use {0} in order/group by"
 msgstr "Không thể sử dụng {0} theo thứ tự/nhóm theo"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:309
+#: frappe/public/js/frappe/list/bulk_operations.js:318
 #, python-brace-format
 msgid "Cannot {0} {1}."
 msgstr "Không thể {0} {1}."
@@ -4934,7 +4934,7 @@ msgstr "Nguồn biểu đồ"
 
 #. Label of a Select field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:62
-#: frappe/public/js/frappe/views/reports/report_view.js:531
+#: frappe/public/js/frappe/views/reports/report_view.js:546
 msgid "Chart Type"
 msgstr "Loại biểu đồ"
 
@@ -5109,7 +5109,7 @@ msgstr "Xóa & Thêm mẫu"
 msgid "Clear All"
 msgstr "Xóa hết"
 
-#: frappe/public/js/frappe/list/list_view.js:1907
+#: frappe/public/js/frappe/list/list_view.js:1910
 msgctxt "Button in list view actions menu"
 msgid "Clear Assignment"
 msgstr "Xóa nhiệm vụ"
@@ -5183,7 +5183,7 @@ msgstr "Nhấp vào đây để xác minh"
 msgid "Click on <b>Authorize Google Drive Access</b> to authorize Google Drive Access."
 msgstr "Nhấp vào <b>Ủy quyền truy cập Google Drive</b> để ủy quyền truy cập Google Drive."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:538
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:536
 msgid "Click on a file to select it."
 msgstr "Bấm vào một tập tin để chọn nó."
 
@@ -5211,7 +5211,7 @@ msgstr "Nhấp vào liên kết bên dưới để xác minh yêu cầu của b�
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:118
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:41
 #: frappe/integrations/doctype/google_drive/google_drive.py:54
-#: frappe/website/doctype/website_settings/website_settings.py:161
+#: frappe/website/doctype/website_settings/website_settings.py:162
 #, python-brace-format
 msgid "Click on {0} to generate Refresh Token."
 msgstr "Nhấp vào {0} để tạo Mã thông báo làm mới."
@@ -5234,8 +5234,8 @@ msgstr "Nhấp để Đặt Bộ lọc Động"
 msgid "Click to Set Filters"
 msgstr "Bấm để Đặt Bộ Lọc"
 
-#: frappe/public/js/frappe/list/list_view.js:700
-#: frappe/public/js/frappe/list/list_view.js:719
+#: frappe/public/js/frappe/list/list_view.js:703
+#: frappe/public/js/frappe/list/list_view.js:722
 #, python-brace-format
 msgid "Click to sort by {0}"
 msgstr "Bấm để sắp xếp theo {0}"
@@ -5382,7 +5382,7 @@ msgctxt "Shrink code field."
 msgid "Collapse"
 msgstr "Thu gọn"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2150
+#: frappe/public/js/frappe/views/reports/query_report.js:2156
 #: frappe/public/js/frappe/views/treeview.js:110
 msgid "Collapse All"
 msgstr "Thu gọn tất cả"
@@ -5798,7 +5798,7 @@ msgstr "Điều kiện"
 msgid "Configuration"
 msgstr "Cấu hình"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:513
+#: frappe/public/js/frappe/views/reports/report_view.js:528
 msgid "Configure Chart"
 msgstr "Cấu hình biểu đồ"
 
@@ -5877,7 +5877,7 @@ msgid "Confirmation Email Template"
 msgstr "Mẫu email xác nhận"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:394
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
 msgid "Confirmed"
 msgstr "Đã xác nhận"
 
@@ -6056,7 +6056,7 @@ msgstr "Nội dung băm"
 msgid "Content Type"
 msgstr "Loại nội dung"
 
-#: frappe/desk/doctype/workspace/workspace.py:81
+#: frappe/desk/doctype/workspace/workspace.py:87
 msgid "Content data shoud be a list"
 msgstr "Dữ liệu nội dung phải là một danh sách"
 
@@ -6107,7 +6107,7 @@ msgstr "Trạng thái đóng góp"
 msgid "Controls whether new users can sign up using this Social Login Key. If unset, Website Settings is respected."
 msgstr "Kiểm soát việc người dùng mới có thể đăng ký sử dụng Social Login Key này hay không. Nếu không đặt, Cài đặt Website sẽ được áp dụng."
 
-#: frappe/public/js/frappe/utils/utils.js:1044
+#: frappe/public/js/frappe/utils/utils.js:1053
 msgid "Copied to clipboard."
 msgstr "Đã sao chép vào bảng nhớ tạm."
 
@@ -6137,7 +6137,7 @@ msgid "Copy token to clipboard"
 msgstr "Sao chép mã thông báo vào bảng nhớ tạm"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:196
+#: frappe/website/doctype/website_settings/website_settings.json:197
 msgid "Copyright"
 msgstr "Bản quyền"
 
@@ -6158,7 +6158,7 @@ msgstr "Phiên bản đúng:"
 msgid "Could not connect to outgoing email server"
 msgstr "Không thể kết nối đến máy chủ email đi"
 
-#: frappe/model/document.py:1129 frappe/share.py:55
+#: frappe/model/document.py:1134 frappe/share.py:55
 #, python-brace-format
 msgid "Could not find {0}"
 msgstr "Không thể tìm thấy {0}"
@@ -6225,7 +6225,7 @@ msgstr "Bộ đếm"
 msgid "Country"
 msgstr "Quốc gia"
 
-#: frappe/utils/__init__.py:118
+#: frappe/utils/__init__.py:123
 msgid "Country Code Required"
 msgstr "Mã quốc gia bắt buộc"
 
@@ -6317,7 +6317,7 @@ msgstr "Tạo nhật ký"
 msgid "Create New"
 msgstr "Tạo mới"
 
-#: frappe/public/js/frappe/list/list_view.js:525
+#: frappe/public/js/frappe/list/list_view.js:528
 msgctxt "Create a new document from list view"
 msgid "Create New"
 msgstr "Tạo mới"
@@ -6358,7 +6358,7 @@ msgstr "Tạo bản ghi mới"
 msgid "Create a new {0}"
 msgstr "Tạo {0}"
 
-#: frappe/public/js/frappe/list/list_view.js:511
+#: frappe/public/js/frappe/list/list_view.js:514
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create a new {0}"
@@ -6387,7 +6387,7 @@ msgstr "Tạo hoặc Chỉnh sửa Định dạng In"
 msgid "Create or Edit Workflow"
 msgstr "Tạo hoặc chỉnh sửa quy trình làm việc"
 
-#: frappe/public/js/frappe/list/list_view.js:512
+#: frappe/public/js/frappe/list/list_view.js:515
 #, python-brace-format
 msgctxt "Create a new document from list view"
 msgid "Create your first {0}"
@@ -6401,7 +6401,7 @@ msgstr "Tạo quy trình làm việc của bạn một cách trực quan bằng 
 #. Option for the 'Comment Type' (Select) field in DocType 'Communication'
 #: frappe/core/doctype/comment/comment.json:28
 #: frappe/core/doctype/communication/communication.json:169
-#: frappe/public/js/frappe/views/file/file_view.js:335
+#: frappe/public/js/frappe/views/file/file_view.js:336
 msgid "Created"
 msgstr "Đã tạo"
 
@@ -6625,7 +6625,7 @@ msgstr "Loại tài liệu tùy chỉnh"
 msgid "Custom Document Types (Select Permission)"
 msgstr "Loại tài liệu tùy chỉnh (Chọn quyền)"
 
-#: frappe/desk/desktop.py:501
+#: frappe/desk/desktop.py:506
 msgid "Custom Documents"
 msgstr "Tài liệu tùy chỉnh"
 
@@ -6659,7 +6659,7 @@ msgid "Custom Fields cannot be added to core DocTypes."
 msgstr "Trường tùy chỉnh không thể được thêm vào các DocType lõi."
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:458
+#: frappe/website/doctype/website_settings/website_settings.json:467
 msgid "Custom Footer"
 msgstr "Chân trang tùy chỉnh"
 
@@ -6725,7 +6725,7 @@ msgstr "Ghi đè tùy chỉnh"
 msgid "Custom Report"
 msgstr "Báo cáo tùy chỉnh"
 
-#: frappe/desk/desktop.py:502
+#: frappe/desk/desktop.py:507
 msgid "Custom Reports"
 msgstr "Báo cáo tùy chỉnh"
 
@@ -6800,7 +6800,7 @@ msgstr "Các tùy chỉnh cho <b>{0}</b> được xuất sang:<br>{1}"
 msgid "Customize"
 msgstr "Tùy chỉnh"
 
-#: frappe/public/js/frappe/list/list_view.js:1741
+#: frappe/public/js/frappe/list/list_view.js:1745
 msgctxt "Button in list view menu"
 msgid "Customize"
 msgstr "Tùy chỉnh"
@@ -6914,7 +6914,7 @@ msgstr "Bản nháp"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:344
+#: frappe/public/js/frappe/utils/common.js:346
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:23
 msgid "Daily"
@@ -7087,7 +7087,7 @@ msgstr "Nhập Dữ Liệu không được phép cho {0}. Bật 'Cho Phép Nhậ
 msgid "Data Too Long"
 msgstr "Dữ liệu quá dài"
 
-#: frappe/model/document.py:2490
+#: frappe/model/document.py:2497
 msgid "Data missing in table"
 msgstr "Thiếu dữ liệu trong bảng"
 
@@ -7174,7 +7174,7 @@ msgstr "Ngày mà sau đó tệp security.txt này nên được coi là đã c�
 msgid "Date and Number Format"
 msgstr "Định Dạng Ngày và Số"
 
-#: frappe/public/js/frappe/form/controls/date.js:175
+#: frappe/public/js/frappe/form/controls/date.js:181
 #, python-brace-format
 msgid "Date {0} must be in format: {1}"
 msgstr "Ngày {0} phải có định dạng: {1}"
@@ -7493,7 +7493,7 @@ msgstr "Bị trì hoãn"
 #: frappe/public/js/frappe/form/footer/form_timeline.js:617
 #: frappe/public/js/frappe/form/grid.js:90
 #: frappe/public/js/frappe/form/toolbar.js:466
-#: frappe/public/js/frappe/views/reports/report_view.js:1768
+#: frappe/public/js/frappe/views/reports/report_view.js:1783
 #: frappe/public/js/frappe/views/treeview.js:295
 #: frappe/public/js/frappe/views/workspace/workspace.js:868
 #: frappe/public/js/frappe/web_form/web_form_list.js:314
@@ -7502,7 +7502,7 @@ msgstr "Bị trì hoãn"
 msgid "Delete"
 msgstr "Đã cập nhật giá trị mặc định"
 
-#: frappe/public/js/frappe/list/list_view.js:1969
+#: frappe/public/js/frappe/list/list_view.js:1966
 msgctxt "Button in list view actions menu"
 msgid "Delete"
 msgstr "Đã cập nhật giá trị mặc định"
@@ -7603,13 +7603,13 @@ msgstr "Xóa tab"
 msgid "Delete this record to allow sending to this email address"
 msgstr "Xóa bản ghi này để cho phép gửi đến địa chỉ email này"
 
-#: frappe/public/js/frappe/list/list_view.js:1974
+#: frappe/public/js/frappe/list/list_view.js:1971
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} item permanently?"
 msgstr "Xóa mục {0} vĩnh viễn?"
 
-#: frappe/public/js/frappe/list/list_view.js:1980
+#: frappe/public/js/frappe/list/list_view.js:1977
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Delete {0} items permanently?"
@@ -7961,7 +7961,7 @@ msgid "Disable Username/Password Login"
 msgstr "Vô hiệu hóa Tên người dùng/Mật khẩu Đăng nhập"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:255
+#: frappe/website/doctype/website_settings/website_settings.json:256
 msgid "Disable signups"
 msgstr "Tắt đăng ký"
 
@@ -8266,7 +8266,7 @@ msgstr "DocType là một Bảng / Biểu mẫu trong ứng dụng."
 msgid "DocType must be Submittable for the selected Doc Event"
 msgstr "Loại tài liệu phải có thể gửi được cho Sự kiện tài liệu đã chọn"
 
-#: frappe/client.py:455
+#: frappe/client.py:464
 msgid "DocType must be a string"
 msgstr "Loại tài liệu phải là một chuỗi ký tự"
 
@@ -8414,7 +8414,7 @@ msgstr "Liên kết tài liệu Hàng #{0}: Tên trường bảng là bắt bu�
 msgid "Document Name"
 msgstr "Tên tài liệu"
 
-#: frappe/client.py:458
+#: frappe/client.py:467
 msgid "Document Name must be a string"
 msgstr "Tên tài liệu phải là một chuỗi"
 
@@ -8586,19 +8586,19 @@ msgid "Document Types and Permissions"
 msgstr "Các loại tài liệu và Quyền"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3185
+#: frappe/model/document.py:3198
 msgid "Document Unlocked"
 msgstr "Đã mở khóa tài liệu"
 
-#: frappe/public/js/frappe/list/list_view.js:1111
+#: frappe/public/js/frappe/list/list_view.js:1114
 msgid "Document has been cancelled"
 msgstr "Tài liệu đã bị hủy"
 
-#: frappe/public/js/frappe/list/list_view.js:1110
+#: frappe/public/js/frappe/list/list_view.js:1113
 msgid "Document has been submitted"
 msgstr "Tài liệu đã được gửi"
 
-#: frappe/public/js/frappe/list/list_view.js:1109
+#: frappe/public/js/frappe/list/list_view.js:1112
 msgid "Document is in draft state"
 msgstr "Tài liệu đang ở trạng thái dự thảo"
 
@@ -8634,7 +8634,7 @@ msgstr "Tài liệu {0} Đã được khôi phục"
 msgid "Document {0} has been set to state {1} by {2}"
 msgstr "Tài liệu {0} đã được đặt thành trạng thái {1} bởi {2}"
 
-#: frappe/client.py:483
+#: frappe/client.py:492
 #, python-brace-format
 msgid "Document {0} {1} does not exist"
 msgstr "Tài liệu {0} {1} không tồn tại"
@@ -8912,7 +8912,7 @@ msgstr "Mục nhập trùng lặp"
 msgid "Duplicate Filter Name"
 msgstr "Tên bộ lọc trùng lặp"
 
-#: frappe/model/document.py:2349 frappe/model/rename_doc.py:100
+#: frappe/model/document.py:2356 frappe/model/rename_doc.py:100
 msgid "Duplicate Name"
 msgstr "Tên trùng lặp"
 
@@ -9038,7 +9038,7 @@ msgstr "Mỗi tài liệu được tạo trong ERPNext có thể có một ID du
 msgid "Edit"
 msgstr "Chỉnh sửa"
 
-#: frappe/public/js/frappe/list/list_view.js:2055
+#: frappe/public/js/frappe/list/list_view.js:2052
 msgctxt "Button in list view actions menu"
 msgid "Edit"
 msgstr "Chỉnh sửa"
@@ -9065,7 +9065,7 @@ msgstr "Chỉnh sửa HTML tùy chỉnh"
 msgid "Edit DocType"
 msgstr "Chỉnh sửa DocType"
 
-#: frappe/public/js/frappe/list/list_view.js:1768
+#: frappe/public/js/frappe/list/list_view.js:1772
 msgctxt "Button in list view menu"
 msgid "Edit DocType"
 msgstr "Chỉnh sửa DocType"
@@ -9139,7 +9139,7 @@ msgstr "Chỉnh sửa phần"
 #. Label of a Button field in DocType 'Website Settings'
 #: frappe/public/js/frappe/utils/web_template.js:5
 #: frappe/website/doctype/web_page_block/web_page_block.json:36
-#: frappe/website/doctype/website_settings/website_settings.json:352
+#: frappe/website/doctype/website_settings/website_settings.json:361
 msgid "Edit Values"
 msgstr "Chỉnh sửa giá trị"
 
@@ -9164,7 +9164,7 @@ msgstr "Chỉnh sửa câu trả lời của bạn"
 msgid "Edit your workflow visually using the Workflow Builder."
 msgstr "Chỉnh sửa quy trình làm việc của bạn một cách trực quan bằng cách sử dụng Trình tạo quy trình làm việc."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:710
+#: frappe/public/js/frappe/views/reports/report_view.js:725
 #, python-brace-format
 msgid "Edit {0}"
 msgstr "Chỉnh sửa {0}"
@@ -9273,7 +9273,7 @@ msgstr "Email"
 msgid "Email Account"
 msgstr "Tài khoản email"
 
-#: frappe/email/doctype/email_account/email_account.py:321
+#: frappe/email/doctype/email_account/email_account.py:322
 msgid "Email Account Disabled."
 msgstr "Tài khoản email đã bị vô hiệu hóa."
 
@@ -9506,7 +9506,7 @@ msgstr "Email đã được chuyển vào thùng rác"
 msgid "Email me for these notification types"
 msgstr ""
 
-#: frappe/public/js/frappe/views/communication.js:833
+#: frappe/public/js/frappe/views/communication.js:835
 #, python-brace-format
 msgid "Email not sent to {0} (unsubscribed / disabled)"
 msgstr "Email không được gửi đến {0} (đã hủy đăng ký / bị vô hiệu hóa)"
@@ -9529,7 +9529,7 @@ msgstr "Email"
 msgid "Emails Pulled"
 msgstr "Email đã được tải về"
 
-#: frappe/email/doctype/email_account/email_account.py:901
+#: frappe/email/doctype/email_account/email_account.py:902
 msgid "Emails are already being pulled from this account."
 msgstr "Email đang được tải về từ tài khoản này."
 
@@ -9602,12 +9602,12 @@ msgstr ""
 
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:106
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:36
-#: frappe/website/doctype/website_settings/website_settings.py:129
+#: frappe/website/doctype/website_settings/website_settings.py:130
 msgid "Enable Google API in Google Settings."
 msgstr "Kích hoạt Google API trong Cài đặt Google."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:286
+#: frappe/website/doctype/website_settings/website_settings.json:287
 msgid "Enable Google indexing"
 msgstr "Bật lập chỉ mục Google"
 
@@ -9704,7 +9704,7 @@ msgstr "Bật theo dõi lượt xem trang"
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:337
-#: frappe/twofactor.py:438
+#: frappe/twofactor.py:439
 msgid "Enable Two Factor Auth"
 msgstr "Kích hoạt xác thực hai yếu tố"
 
@@ -9735,11 +9735,11 @@ msgstr "Bật nếu nhấp chuột\n"
 "mở phương thức."
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:312
+#: frappe/website/doctype/website_settings/website_settings.json:321
 msgid "Enable in-app website tracking"
 msgstr "Bật theo dõi website trong ứng dụng"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:93
+#: frappe/desk/doctype/notification_type/notification_type.py:94
 msgid "Enable the notification type before emailing it to users."
 msgstr ""
 
@@ -9778,7 +9778,7 @@ msgstr "Đã bật"
 msgid "Enabled Scheduler"
 msgstr "Bộ lập lịch đã bật"
 
-#: frappe/email/doctype/email_account/email_account.py:978
+#: frappe/email/doctype/email_account/email_account.py:979
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "Đã bật hộp thư cho người dùng {0}"
@@ -9801,7 +9801,7 @@ msgstr "Bật chế độ xem Lịch và Gantt."
 msgid "Enabling auto reply on an incoming email account will send automated replies to all the synchronized emails. Do you wish to continue?"
 msgstr "Bật trả lời tự động trên tài khoản email đang đến sẽ gửi các phản hồi tự động tới tất cả các email đã đồng bộ hóa. Bạn có muốn tiếp tục không?"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:104
+#: frappe/desk/doctype/notification_type/notification_type.py:105
 #, python-brace-format
 msgid "Enabling email for {0} across all users in the background."
 msgstr ""
@@ -9847,7 +9847,7 @@ msgstr "Kết thúc"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:70
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:362
+#: frappe/public/js/frappe/utils/common.js:364
 #: frappe/website/doctype/web_page/web_page.json:114
 msgid "End Date"
 msgstr "Ngày kết thúc"
@@ -9942,7 +9942,7 @@ msgstr "Nhập Id khách hàng và Bí mật khách hàng trong Cài đặt Goog
 msgid "Enter Code displayed in OTP App."
 msgstr "Nhập Mã hiển thị trong Ứng dụng OTP."
 
-#: frappe/public/js/frappe/views/communication.js:787
+#: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
 msgstr "Nhập Người nhận Email trong các trường Tới, CC, hoặc BCC"
 
@@ -10036,7 +10036,7 @@ msgstr "Bằng"
 #: frappe/email/doctype/email_queue_recipient/email_queue_recipient.json:31
 #: frappe/integrations/doctype/integration_request/integration_request.json:58
 #: frappe/integrations/doctype/webhook_request_log/webhook_request_log.json:69
-#: frappe/model/document.py:2490 frappe/model/document.py:2496
+#: frappe/model/document.py:2497 frappe/model/document.py:2503
 #: frappe/public/js/frappe/ui/messages.js:22
 msgid "Error"
 msgstr "Lỗi"
@@ -10112,7 +10112,7 @@ msgstr "Lỗi định dạng in trên dòng {0}: {1}"
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "Lỗi xác thực \"Bỏ qua quyền của người dùng\""
 
-#: frappe/email/doctype/email_account/email_account.py:629
+#: frappe/email/doctype/email_account/email_account.py:630
 #, python-brace-format
 msgid "Error while connecting to email account {0}"
 msgstr "Lỗi khi kết nối với tài khoản email {0}"
@@ -10122,14 +10122,15 @@ msgstr "Lỗi khi kết nối với tài khoản email {0}"
 msgid "Error while evaluating Notification {0}. Please fix your template."
 msgstr "Lỗi khi đánh giá Thông báo {0}. Vui lòng sửa mẫu của bạn."
 
-#: frappe/model/document.py:1018
-msgid "Error: Document has been modified after you have opened it"
-msgstr "Lỗi: Tài liệu đã được sửa đổi sau khi quý vị mở nó"
-
-#: frappe/model/document.py:2504
+#: frappe/model/document.py:2511
 #, python-brace-format
 msgid "Error: Value missing for {0}: {1}"
 msgstr "Lỗi: Thiếu giá trị cho {0}: {1}"
+
+#: frappe/model/document.py:1019
+#, python-brace-format
+msgid "Error: {0} ({1}) has been modified after you have opened it. Please refresh to get the latest document."
+msgstr ""
 
 #. Label of a Section Break field in DocType 'System Health Report'
 #: frappe/desk/doctype/system_health_report/system_health_report.json:179
@@ -10283,7 +10284,7 @@ msgstr "Thực thi tập lệnh Console"
 msgid "Executing..."
 msgstr "Đang thực hiện..."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2165
+#: frappe/public/js/frappe/views/reports/query_report.js:2171
 #, python-brace-format
 msgid "Execution Time: {0} sec"
 msgstr "Thời gian thực hiện: {0} giây"
@@ -10310,7 +10311,7 @@ msgctxt "Enlarge code field."
 msgid "Expand"
 msgstr "Mở rộng"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2148
+#: frappe/public/js/frappe/views/reports/query_report.js:2154
 #: frappe/public/js/frappe/views/treeview.js:114
 msgid "Expand All"
 msgstr "Mở rộng tất cả"
@@ -10382,11 +10383,11 @@ msgstr ""
 #: frappe/public/js/frappe/data_import/data_exporter.js:92
 #: frappe/public/js/frappe/data_import/data_exporter.js:246
 #: frappe/public/js/frappe/views/reports/query_report.js:1846
-#: frappe/public/js/frappe/views/reports/report_view.js:1649
+#: frappe/public/js/frappe/views/reports/report_view.js:1664
 msgid "Export"
 msgstr "Xuất"
 
-#: frappe/public/js/frappe/list/list_view.js:2078
+#: frappe/public/js/frappe/list/list_view.js:2079
 msgctxt "Button in list view actions menu"
 msgid "Export"
 msgstr "Xuất"
@@ -10433,11 +10434,11 @@ msgstr "Báo cáo xuất: {0}"
 msgid "Export Type"
 msgstr "Loại Xuất"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1660
+#: frappe/public/js/frappe/views/reports/report_view.js:1675
 msgid "Export all matching rows?"
 msgstr "Xuất tất cả các hàng phù hợp?"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1670
+#: frappe/public/js/frappe/views/reports/report_view.js:1685
 #, python-brace-format
 msgid "Export all {0} rows?"
 msgstr "Xuất tất cả {0} hàng?"
@@ -10612,7 +10613,7 @@ msgstr "Không tạo được tên từ bộ truyện"
 msgid "Failed to generate preview of series"
 msgstr "Không tạo được bản xem trước của bộ truyện"
 
-#: frappe/desk/treeview.py:19 frappe/handler.py:77
+#: frappe/desk/treeview.py:19 frappe/handler.py:80
 #, python-brace-format
 msgid "Failed to get method for command {0} with {1}"
 msgstr "Không lấy được phương thức cho lệnh {0} với {1}"
@@ -10668,7 +10669,7 @@ msgid "Failure Rate"
 msgstr "Tỷ lệ thất bại"
 
 #. Label of a Attach field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:241
+#: frappe/website/doctype/website_settings/website_settings.json:242
 msgid "FavIcon"
 msgstr "Biểu tượng yêu thích"
 
@@ -10751,7 +10752,7 @@ msgstr "Đang tìm nạp các trường từ {0}..."
 #: frappe/desk/doctype/number_card/number_card.json:168
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:113
 #: frappe/desk/page/leaderboard/leaderboard.js:131
-#: frappe/public/js/frappe/list/bulk_operations.js:339
+#: frappe/public/js/frappe/list/bulk_operations.js:344
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:3
 #: frappe/public/js/frappe/views/reports/query_report.js:237
 #: frappe/public/js/frappe/views/reports/query_report.js:1905
@@ -10985,7 +10986,7 @@ msgstr "Loại trường {0} trong {1} không thể thay đổi từ {2} sang {3
 msgid "File"
 msgstr "Tập tin"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:498
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:496
 #, python-brace-format
 msgid "File \"{0}\" was skipped because of invalid file type"
 msgstr "Tệp \"{0}\" bị bỏ qua do loại tệp không hợp lệ"
@@ -11073,7 +11074,7 @@ msgstr "Tệp quá lớn"
 msgid "File type of {0} is not allowed"
 msgstr "Loại tệp {0} không được phép"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:637
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:635
 msgid "File upload failed."
 msgstr "Tải tệp lên không thành công."
 
@@ -11245,7 +11246,7 @@ msgstr "Bộ lọc sẽ có thể truy cập qua <code>filters</code>. <br><br>G
 msgid "Filters {0}"
 msgstr "Bộ lọc {0}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1448
+#: frappe/public/js/frappe/views/reports/report_view.js:1463
 msgid "Filters:"
 msgstr "Bộ lọc:"
 
@@ -11254,8 +11255,8 @@ msgstr "Bộ lọc:"
 msgid "Find '{0}' in ..."
 msgstr "Tìm '{0}' trong ..."
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:348
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:350
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:347
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:349
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:140
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:144
 #, python-brace-format
@@ -11451,12 +11452,12 @@ msgstr "Phông chữ"
 #: frappe/printing/doctype/letter_head/letter_head.json:109
 #: frappe/website/doctype/about_us_settings/about_us_settings.json:68
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:444
+#: frappe/website/doctype/website_settings/website_settings.json:453
 msgid "Footer"
 msgstr "Chân trang"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:423
+#: frappe/website/doctype/website_settings/website_settings.json:432
 msgid "Footer \"Powered By\""
 msgstr "Chân trang \"Được hỗ trợ bởi\""
 
@@ -11471,7 +11472,7 @@ msgid "Footer Content"
 msgstr "Nội dung chân trang"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:449
+#: frappe/website/doctype/website_settings/website_settings.json:458
 msgid "Footer Details"
 msgstr "Chi tiết chân trang"
 
@@ -11492,12 +11493,12 @@ msgstr "Hình ảnh chân trang"
 
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:191
+#: frappe/website/doctype/website_settings/website_settings.json:192
 msgid "Footer Items"
 msgstr "Mục chân trang"
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:317
+#: frappe/website/doctype/website_settings/website_settings.json:326
 msgid "Footer Logo"
 msgstr "Logo chân trang"
 
@@ -11507,12 +11508,12 @@ msgid "Footer Script"
 msgstr "Tập lệnh chân trang"
 
 #. Label of a Link field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:357
+#: frappe/website/doctype/website_settings/website_settings.json:366
 msgid "Footer Template"
 msgstr "Mẫu chân trang"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:364
+#: frappe/website/doctype/website_settings/website_settings.json:373
 msgid "Footer Template Values"
 msgstr "Giá trị mẫu chân trang"
 
@@ -11530,7 +11531,7 @@ msgstr "Chân trang sẽ chỉ hiển thị chính xác trong PDF"
 #. Description of the 'Row Name' (Data) field in DocType 'Property Setter'
 #: frappe/custom/doctype/property_setter/property_setter.json:93
 msgid "For DocType Link / DocType Action"
-msgstr "Cho DocType Link / Hành động DocType"
+msgstr ""
 
 #. Label of a Select field in DocType 'Energy Point Rule'
 #: frappe/social/doctype/energy_point_rule/energy_point_rule.json:89
@@ -11576,7 +11577,7 @@ msgstr "Đối với giá trị"
 msgid "For a dynamic subject, use Jinja tags like this: <code>{{ doc.name }} Delivered</code>"
 msgstr "Để có chủ đề động, sử dụng thẻ Jinja như sau: <code>{{ doc.name }} Delivered</code>"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2162
+#: frappe/public/js/frappe/views/reports/query_report.js:2168
 #: frappe/public/js/frappe/views/reports/report_view.js:108
 msgid "For comparison, use >5, <10 or =324. For ranges, use 5:10 (for values between 5 & 10)."
 msgstr "Để so sánh, hãy sử dụng >5, <10 hoặc =324. Đối với phạm vi, hãy sử dụng 5:10 (đối với các giá trị từ 5 đến 10)."
@@ -11756,7 +11757,7 @@ msgstr "Đơn vị phân số"
 #. Login Key'
 #: frappe/integrations/doctype/social_login_key/social_login_key.json:55
 #: frappe/www/login.html:63 frappe/www/login.html:161 frappe/www/login.py:53
-#: frappe/www/login.py:154
+#: frappe/www/login.py:160
 msgid "Frappe"
 msgstr "sinh tố"
 
@@ -11808,7 +11809,7 @@ msgstr "Miễn phí"
 #: frappe/core/doctype/user/user.json:383
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:177
 #: frappe/integrations/doctype/google_drive/google_drive.json:54
-#: frappe/public/js/frappe/utils/common.js:341
+#: frappe/public/js/frappe/utils/common.js:343
 msgid "Frequency"
 msgstr "Tần số"
 
@@ -12001,12 +12002,12 @@ msgstr "Tạo khóa"
 msgid "Generate New Report"
 msgstr "Tạo Báo cáo Mới"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:393
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:392
 msgid "Generate Random Password"
 msgstr "Tạo mật khẩu ngẫu nhiên"
 
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:162
-#: frappe/public/js/frappe/utils/utils.js:1781
+#: frappe/public/js/frappe/utils/utils.js:1790
 msgid "Generate Tracking URL"
 msgstr "Tạo URL theo dõi"
 
@@ -12196,12 +12197,12 @@ msgid "Google"
 msgstr "Google"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:226
+#: frappe/website/doctype/website_settings/website_settings.json:227
 msgid "Google Analytics ID"
 msgstr "ID Google Analytics"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:377
+#: frappe/website/doctype/website_settings/website_settings.json:386
 msgid "Google Analytics anonymise IP"
 msgstr "Google Analytics ẩn danh IP"
 
@@ -12486,7 +12487,7 @@ msgstr "Được nhóm theo <span style='font-weight:600;'>{0}</b>"
 msgid "Grouped by {0}"
 msgstr ""
 
-#: frappe/handler.py:187
+#: frappe/handler.py:191
 #, python-brace-format
 msgid "Guests are not allowed to upload files for {0} Doctype"
 msgstr ""
@@ -12578,7 +12579,7 @@ msgstr "Nửa năm"
 
 #. Option for the 'Frequency' (Select) field in DocType 'Auto Repeat'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
-#: frappe/public/js/frappe/utils/common.js:348
+#: frappe/public/js/frappe/utils/common.js:350
 msgid "Half-yearly"
 msgstr "Nửa năm một lần"
 
@@ -12657,7 +12658,7 @@ msgid "Header and Breadcrumbs"
 msgstr "Tiêu đề và Vụn bánh mì"
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:261
+#: frappe/website/doctype/website_settings/website_settings.json:262
 msgid "Header, Robots"
 msgstr "Tiêu đề, Robots"
 
@@ -12776,7 +12777,7 @@ msgstr "Helvetica"
 msgid "Helvetica Neue"
 msgstr "Helvetica Neue"
 
-#: frappe/public/js/frappe/utils/utils.js:1778
+#: frappe/public/js/frappe/utils/utils.js:1787
 msgid "Here's your tracking URL"
 msgstr "Đây là URL theo dõi của bạn"
 
@@ -12883,7 +12884,7 @@ msgid "Hide Error"
 msgstr "Ẩn lỗi"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:333
+#: frappe/website/doctype/website_settings/website_settings.json:342
 msgid "Hide Login"
 msgstr "Ẩn Đăng nhập"
 
@@ -12920,7 +12921,7 @@ msgstr "Ẩn thanh bên, trình đơn và bình luận"
 msgid "Hide Standard Menu"
 msgstr "Ẩn trình đơn tiêu chuẩn"
 
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
 msgstr "Ẩn thẻ"
 
@@ -12948,7 +12949,7 @@ msgid "Hide footer in auto email reports"
 msgstr "Ẩn chân trang trong báo cáo email tự động"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:215
+#: frappe/website/doctype/website_settings/website_settings.json:216
 msgid "Hide footer signup"
 msgstr "Ẩn đăng ký chân trang"
 
@@ -12981,7 +12982,7 @@ msgstr "Gợi ý: Bao gồm ký hiệu, số và chữ in hoa trong mật khẩu
 #: frappe/website/doctype/blog_post/blog_post.py:155
 #: frappe/website/doctype/blog_post/blog_post.py:267
 #: frappe/website/doctype/blog_post/blog_post.py:269
-#: frappe/website/doctype/website_settings/website_settings.json:434
+#: frappe/website/doctype/website_settings/website_settings.json:443
 #: frappe/website/web_template/primary_navbar/primary_navbar.html:9
 #: frappe/www/contact.py:27 frappe/www/error.html:30 frappe/www/login.html:169
 #: frappe/www/message.html:34
@@ -12991,7 +12992,7 @@ msgstr "Trang chủ"
 #. Label of a Data field in DocType 'Role'
 #. Label of a Data field in DocType 'Website Settings'
 #: frappe/core/doctype/role/role.json:59
-#: frappe/website/doctype/website_settings/website_settings.json:94
+#: frappe/website/doctype/website_settings/website_settings.json:95
 msgid "Home Page"
 msgstr "Trang chủ"
 
@@ -13064,15 +13065,15 @@ msgstr "Tôi đoán bạn chưa có quyền truy cập vào bất kỳ không gi
 #: frappe/public/js/frappe/data_import/data_exporter.js:333
 #: frappe/public/js/frappe/data_import/data_exporter.js:348
 #: frappe/public/js/frappe/list/list_settings.js:335
-#: frappe/public/js/frappe/list/list_view.js:391
-#: frappe/public/js/frappe/list/list_view.js:454
+#: frappe/public/js/frappe/list/list_view.js:394
+#: frappe/public/js/frappe/list/list_view.js:457
 #: frappe/public/js/frappe/model/meta.js:197
 #: frappe/public/js/frappe/model/model.js:123
 msgid "ID"
 msgstr "Mã số"
 
 #: frappe/desk/reportview.py:549
-#: frappe/public/js/frappe/views/reports/report_view.js:1007
+#: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
 msgstr "Mã số"
@@ -13567,7 +13568,7 @@ msgstr "Tiềm ẩn"
 msgid "Import"
 msgstr "Nhập dữ liệu"
 
-#: frappe/public/js/frappe/list/list_view.js:1705
+#: frappe/public/js/frappe/list/list_view.js:1709
 msgctxt "Button in list view menu"
 msgid "Import"
 msgstr "Nhập dữ liệu"
@@ -13804,7 +13805,7 @@ msgid "Include Name Field"
 msgstr "Thêm trường tên"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:165
+#: frappe/website/doctype/website_settings/website_settings.json:166
 msgid "Include Search in Top Bar"
 msgstr "Bao gồm tìm kiếm trong thanh trên cùng"
 
@@ -13880,16 +13881,16 @@ msgstr "URL không chính xác"
 msgid "Incorrect User or Password"
 msgstr "Người dùng hoặc mật khẩu không chính xác"
 
-#: frappe/twofactor.py:172 frappe/twofactor.py:184
+#: frappe/twofactor.py:173 frappe/twofactor.py:185
 msgid "Incorrect Verification code"
 msgstr "Mã xác minh không chính xác"
 
-#: frappe/model/document.py:1551
+#: frappe/model/document.py:1558
 #, python-brace-format
 msgid "Incorrect value in row {0}:"
 msgstr "Giá trị không chính xác trong hàng {0}:"
 
-#: frappe/model/document.py:1553
+#: frappe/model/document.py:1560
 msgid "Incorrect value:"
 msgstr "Giá trị không chính xác:"
 
@@ -13901,7 +13902,7 @@ msgstr "Giá trị không chính xác:"
 #: frappe/custom/doctype/custom_field/custom_field.json:355
 #: frappe/model/meta.py:48 frappe/public/js/frappe/model/meta.js:200
 #: frappe/public/js/frappe/model/model.js:125
-#: frappe/public/js/frappe/views/reports/report_view.js:1028
+#: frappe/public/js/frappe/views/reports/report_view.js:1043
 msgid "Index"
 msgstr "Chỉ mục"
 
@@ -13916,12 +13917,13 @@ msgid "Index created successfully on column {0} of doctype {1}"
 msgstr "Đã tạo chỉ mục thành công trên cột {0} của loại tài liệu {1}"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:299
+#: frappe/website/doctype/website_settings/website_settings.json:308
 msgid "Indexing authorization code"
 msgstr "Mã ủy quyền lập chỉ mục"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:292
+#. Label of a Password field in DocType 'Website Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:294
 msgid "Indexing refresh token"
 msgstr "Mã thông báo làm mới lập chỉ mục"
 
@@ -13993,7 +13995,7 @@ msgstr "Chèn sau trường '{0}' được đề cập trong Trường tùy ch�
 msgid "Insert Below"
 msgstr "Chèn bên dưới"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:416
+#: frappe/public/js/frappe/views/reports/report_view.js:431
 #, python-brace-format
 msgid "Insert Column Before {0}"
 msgstr "Chèn Cột Trước {0}"
@@ -14015,12 +14017,6 @@ msgstr "Chèn kiểu"
 #: frappe/public/js/frappe/ui/toolbar/about.js:60
 msgid "Instagram"
 msgstr "Instagram"
-
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:694
-#: frappe/public/js/frappe/ui/toolbar/search_utils.js:695
-#, python-brace-format
-msgid "Install {0} from Marketplace"
-msgstr "Cài đặt {0} từ Marketplace"
 
 #. Name of a DocType
 #: frappe/core/doctype/installed_application/installed_application.json:62
@@ -14097,7 +14093,7 @@ msgstr "Yêu cầu tích hợp"
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/core/doctype/user/user.json:879
 #: frappe/integrations/workspace/integrations/integrations.json:13
-#: frappe/website/doctype/website_settings/website_settings.json:221
+#: frappe/website/doctype/website_settings/website_settings.json:222
 msgid "Integrations"
 msgstr "Tích hợp"
 
@@ -14185,7 +14181,7 @@ msgstr "Không hợp lệ"
 #: frappe/public/js/form_builder/utils.js:218
 #: frappe/public/js/frappe/form/grid_row.js:823
 #: frappe/public/js/frappe/form/layout.js:773
-#: frappe/public/js/frappe/views/reports/report_view.js:745
+#: frappe/public/js/frappe/views/reports/report_view.js:760
 msgid "Invalid \"depends_on\" expression"
 msgstr "Biểu thức \"phụ thuộc\" không hợp lệ"
 
@@ -14269,7 +14265,7 @@ msgstr ""
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:83
+#: frappe/website/doctype/website_settings/website_settings.py:84
 msgid "Invalid Home Page"
 msgstr "Trang chủ không hợp lệ"
 
@@ -14330,7 +14326,7 @@ msgstr "Tham số không hợp lệ."
 msgid "Invalid Password"
 msgstr "Mật khẩu không hợp lệ"
 
-#: frappe/utils/__init__.py:111
+#: frappe/utils/__init__.py:116
 msgid "Invalid Phone Number"
 msgstr "Số điện thoại không hợp lệ"
 
@@ -14352,8 +14348,8 @@ msgstr "Tên trường bảng không hợp lệ"
 msgid "Invalid Transition"
 msgstr "Chuyển đổi không hợp lệ"
 
-#: frappe/core/doctype/file/file.py:351
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:550
+#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
 msgid "Invalid URL"
@@ -14408,7 +14404,7 @@ msgstr "Ứng dụng không hợp lệ"
 msgid "Invalid backup path"
 msgstr ""
 
-#: frappe/public/js/frappe/views/reports/report_view.js:425
+#: frappe/public/js/frappe/views/reports/report_view.js:440
 msgid "Invalid column"
 msgstr "Cột không hợp lệ"
 
@@ -14444,7 +14440,7 @@ msgstr "Tên trường không hợp lệ '{0}' trong tên tự động"
 msgid "Invalid file name"
 msgstr "Tên tệp không hợp lệ"
 
-#: frappe/client.py:378
+#: frappe/client.py:387
 #, python-brace-format
 msgid "Invalid file path: {0}"
 msgstr "Đường dẫn tệp không hợp lệ: {0}"
@@ -14491,7 +14487,7 @@ msgstr "Nội dung nhập không hợp lệ hoặc bị hỏng"
 msgid "Invalid or expired key"
 msgstr "Khóa không hợp lệ hoặc đã hết hạn"
 
-#: frappe/website/doctype/website_settings/website_settings.py:139
+#: frappe/website/doctype/website_settings/website_settings.py:140
 #, python-brace-format
 msgid "Invalid redirect regex in row #{}: {}"
 msgstr "Regex chuyển hướng không hợp lệ ở hàng #{}: {}"
@@ -14916,6 +14912,10 @@ msgstr "Javascript bị vô hiệu hóa trên trình duyệt của bạn"
 msgid "Jinja"
 msgstr "Jinja"
 
+#: frappe/utils/jinja.py:117
+msgid "Jinja Template Error"
+msgstr ""
+
 #. Label of a Data field in DocType 'Prepared Report'
 #. Label of a Data field in DocType 'RQ Job'
 #: frappe/core/doctype/prepared_report/prepared_report.json:88
@@ -15296,7 +15296,7 @@ msgid "Label is mandatory"
 msgstr "Nhãn là bắt buộc"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:87
+#: frappe/website/doctype/website_settings/website_settings.json:88
 msgid "Landing Page"
 msgstr "Trang đích"
 
@@ -15534,7 +15534,7 @@ msgid "Leave blank to repeat always"
 msgstr "Để trống để lặp lại luôn"
 
 #: frappe/core/doctype/communication/mixins.py:223
-#: frappe/email/doctype/email_account/email_account.py:678
+#: frappe/email/doctype/email_account/email_account.py:679
 msgid "Leave this conversation"
 msgstr "Rời khỏi cuộc trò chuyện này"
 
@@ -15771,7 +15771,7 @@ msgstr "Đã thích"
 msgid "Liked By"
 msgstr "Được thích bởi"
 
-#: frappe/public/js/frappe/list/list_view.js:732
+#: frappe/public/js/frappe/list/list_view.js:735
 msgid "Liked by me"
 msgstr "Tôi đã thích"
 
@@ -15850,7 +15850,7 @@ msgstr "Liên kết Loại tài liệu"
 msgid "Link Document Type"
 msgstr "Loại tài liệu liên kết"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:403
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Liên kết đã hết hạn"
@@ -15914,7 +15914,7 @@ msgid "Link for About Us Page is \"/about\"."
 msgstr "Liên kết cho trang Về chúng tôi là \"/about\"."
 
 #. Description of the 'Home Page' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:90
+#: frappe/website/doctype/website_settings/website_settings.json:91
 msgid "Link that is the website home page. Standard Links (home, login, products, blog, about, contact)"
 msgstr "Liên kết là trang chủ của website. Liên kết chuẩn (home, login, products, blog, about, contact)"
 
@@ -16002,7 +16002,7 @@ msgstr "Bộ lọc danh sách"
 msgid "List Settings"
 msgstr "Cài đặt danh sách"
 
-#: frappe/public/js/frappe/list/list_view.js:1785
+#: frappe/public/js/frappe/list/list_view.js:1789
 msgctxt "Button in list view menu"
 msgid "List Settings"
 msgstr "Cài đặt danh sách"
@@ -16066,7 +16066,7 @@ msgstr "Tải thêm"
 #: frappe/public/js/frappe/form/controls/multicheck.js:13
 #: frappe/public/js/frappe/form/linked_with.js:14
 #: frappe/public/js/frappe/list/base_list.js:486
-#: frappe/public/js/frappe/list/list_view.js:369
+#: frappe/public/js/frappe/list/list_view.js:372
 #: frappe/public/js/frappe/ui/listing.html:16
 #: frappe/public/js/frappe/views/reports/query_report.js:1063
 msgid "Loading"
@@ -16154,11 +16154,11 @@ msgstr "Đăng nhập để truy cập trang này."
 #. Label of a standard navbar item
 #. Type: Action
 #: frappe/hooks.py
-#: frappe/website/doctype/website_settings/website_settings.py:182
+#: frappe/website/doctype/website_settings/website_settings.py:183
 msgid "Log out"
 msgstr "Đăng xuất"
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "Logged Out"
 msgstr "Đã đăng xuất"
 
@@ -16200,7 +16200,7 @@ msgid "Login Methods"
 msgstr "Phương thức đăng nhập"
 
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:235
+#: frappe/website/doctype/website_settings/website_settings.json:236
 msgid "Login Page"
 msgstr "Trang đăng nhập"
 
@@ -16208,12 +16208,12 @@ msgstr "Trang đăng nhập"
 msgid "Login Required"
 msgstr "Bắt buộc đăng nhập"
 
-#: frappe/www/login.py:157
+#: frappe/www/login.py:163
 #, python-brace-format
 msgid "Login To {0}"
 msgstr "Đăng nhập vào {0}"
 
-#: frappe/twofactor.py:256
+#: frappe/twofactor.py:257
 #, python-brace-format
 msgid "Login Verification Code from {}"
 msgstr "Mã xác minh đăng nhập từ {}"
@@ -16240,7 +16240,7 @@ msgstr "Cần đăng nhập hoặc khóa yêu cầu để xem dạng danh sách 
 msgid "Login required"
 msgstr "Yêu cầu đăng nhập"
 
-#: frappe/twofactor.py:160
+#: frappe/twofactor.py:161
 msgid "Login session expired, refresh page to retry"
 msgstr "Phiên đăng nhập đã hết hạn, hãy làm mới trang để thử lại"
 
@@ -16753,7 +16753,7 @@ msgstr "Ý nghĩa của các loại quyền khác nhau"
 #. Label of a Data field in DocType 'Web Page View'
 #: frappe/desk/doctype/todo/todo.json:53
 #: frappe/public/js/frappe/form/sidebar/assign_to.js:218
-#: frappe/public/js/frappe/utils/utils.js:1750
+#: frappe/public/js/frappe/utils/utils.js:1759
 #: frappe/website/doctype/web_page_view/web_page_view.json:84
 #: frappe/website/report/website_analytics/website_analytics.js:40
 msgid "Medium"
@@ -16875,11 +16875,11 @@ msgstr "Tin nhắn đã gửi"
 msgid "Message Type"
 msgstr "Loại tin nhắn"
 
-#: frappe/public/js/frappe/views/communication.js:969
+#: frappe/public/js/frappe/views/communication.js:971
 msgid "Message clipped"
 msgstr "Tin nhắn đã bị cắt bớt"
 
-#: frappe/email/doctype/email_account/email_account.py:322
+#: frappe/email/doctype/email_account/email_account.py:323
 #, python-brace-format
 msgid "Message from server: {0}"
 msgstr "Tin nhắn từ máy chủ: {0}"
@@ -17200,7 +17200,7 @@ msgstr "Hồ sơ mô-đun"
 msgid "Module Profile Name"
 msgstr "Tên hồ sơ mô-đun"
 
-#: frappe/desk/doctype/module_onboarding/module_onboarding.py:73
+#: frappe/desk/doctype/module_onboarding/module_onboarding.py:74
 msgid "Module onboarding progress reset"
 msgstr "Thiết lập lại tiến trình tích hợp mô-đun"
 
@@ -17274,7 +17274,7 @@ msgstr "Tháng"
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:178
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:346
+#: frappe/public/js/frappe/utils/common.js:348
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:25
 msgid "Monthly"
@@ -17452,7 +17452,7 @@ msgstr "Mx"
 
 #: frappe/templates/includes/web_sidebar.html:41
 #: frappe/website/doctype/web_form/web_form.py:597
-#: frappe/website/doctype/website_settings/website_settings.py:181
+#: frappe/website/doctype/website_settings/website_settings.py:182
 #: frappe/www/list.py:20 frappe/www/me.html:4 frappe/www/me.html:8
 #: frappe/www/update_password.py:10
 msgid "My Account"
@@ -17590,7 +17590,7 @@ msgstr "Chuỗi đặt tên bắt buộc"
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Tab Break field in DocType 'Website Settings'
 #: frappe/website/doctype/web_template/web_template.json:45
-#: frappe/website/doctype/website_settings/website_settings.json:159
+#: frappe/website/doctype/website_settings/website_settings.json:160
 msgid "Navbar"
 msgstr "Thanh điều hướng"
 
@@ -17608,12 +17608,12 @@ msgstr "Cài đặt thanh điều hướng"
 
 #. Label of a Link field in DocType 'Website Settings'
 #. Label of a Section Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:338
+#: frappe/website/doctype/website_settings/website_settings.json:347
 msgid "Navbar Template"
 msgstr "Mẫu thanh điều hướng"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:345
+#: frappe/website/doctype/website_settings/website_settings.json:354
 msgid "Navbar Template Values"
 msgstr "Giá trị mẫu thanh điều hướng"
 
@@ -17621,12 +17621,12 @@ msgstr "Giá trị mẫu thanh điều hướng"
 msgid "Navigate Home"
 msgstr "Chuyển đến Trang chủ"
 
-#: frappe/public/js/frappe/list/list_view.js:1189
+#: frappe/public/js/frappe/list/list_view.js:1192
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list down"
 msgstr "Điều hướng danh sách xuống"
 
-#: frappe/public/js/frappe/list/list_view.js:1196
+#: frappe/public/js/frappe/list/list_view.js:1199
 msgctxt "Description of a list view shortcut"
 msgid "Navigate list up"
 msgstr "Điều hướng danh sách lên"
@@ -17645,19 +17645,19 @@ msgstr "Các nút điều hướng"
 msgid "Navigation Settings"
 msgstr "Cài đặt điều hướng"
 
-#: frappe/public/js/frappe/list/list_view.js:492
+#: frappe/public/js/frappe/list/list_view.js:495
 msgid "Need Help?"
 msgstr "Cần trợ giúp?"
 
-#: frappe/desk/doctype/workspace/workspace.py:324
+#: frappe/desk/doctype/workspace/workspace.py:352
 msgid "Need Workspace Manager role to edit private workspace of other users"
 msgstr "Cần vai trò Trình quản lý không gian làm việc để chỉnh sửa không gian làm việc riêng tư của người dùng khác"
 
-#: frappe/desk/doctype/workspace/workspace.py:321
+#: frappe/desk/doctype/workspace/workspace.py:349
 msgid "Need Workspace Manager role to edit public workspaces."
 msgstr ""
 
-#: frappe/desk/doctype/workspace/workspace.py:368
+#: frappe/desk/doctype/workspace/workspace.py:396
 msgid "Need Workspace Manager role to hide/unhide public workspaces"
 msgstr "Cần vai trò Quản lý không gian làm việc để ẩn hoặc hiện các không gian làm việc công khai"
 
@@ -17781,7 +17781,7 @@ msgstr "Mật khẩu mới"
 msgid "New Print Format Name"
 msgstr "Tên định dạng in mới"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1405
+#: frappe/public/js/frappe/views/reports/report_view.js:1420
 msgid "New Report name"
 msgstr "Tên báo cáo mới"
 
@@ -17821,7 +17821,7 @@ msgstr "Có bản cập nhật mới"
 
 #. Description of the 'Disable signups' (Check) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:252
+#: frappe/website/doctype/website_settings/website_settings.json:253
 msgid "New users will have to be manually registered by system managers."
 msgstr "Người dùng mới sẽ phải được người quản lý hệ thống đăng ký thủ công."
 
@@ -18363,8 +18363,8 @@ msgstr "Số cột"
 
 #. Label of a Int field in DocType 'Auto Email Report'
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:94
-msgid "No of Rows (Max 500)"
-msgstr "Số hàng (tối đa 500)"
+msgid "No of Rows"
+msgstr ""
 
 #: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
@@ -18437,7 +18437,7 @@ msgstr "Không tìm thấy {0}"
 msgid "No {0} found"
 msgstr "Không tìm thấy {0}"
 
-#: frappe/public/js/frappe/list/list_view.js:503
+#: frappe/public/js/frappe/list/list_view.js:506
 #, python-brace-format
 msgid "No {0} found with matching filters. Clear filters to see all {0}."
 msgstr "Không tìm thấy {0} nào có bộ lọc phù hợp. Xóa bộ lọc để xem tất cả {0}."
@@ -18534,7 +18534,7 @@ msgstr "Không liên kết với bất kỳ bản ghi nào"
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
 #: frappe/website/page_renderers/not_permitted_page.py:22
-#: frappe/www/login.py:202 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
+#: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
 msgid "Not Permitted"
 msgstr "Không được phép"
@@ -18641,16 +18641,17 @@ msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Không ở Chế độ Nhà phát triển! Đặt trong site_config.json hoặc tạo DocType 'Tùy chỉnh'."
 
 #: frappe/api/v1.py:122 frappe/api/v1.py:127
+#: frappe/core/doctype/communication/email.py:85
 #: frappe/core/doctype/system_settings/system_settings.py:248
-#: frappe/handler.py:114
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:624
+#: frappe/desk/form/load.py:561 frappe/handler.py:117
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:622
 #: frappe/public/js/frappe/request.js:155
 #: frappe/public/js/frappe/request.js:165
 #: frappe/public/js/frappe/request.js:170
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1010
+#: frappe/website/doctype/web_form/web_form.py:1009
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Không được phép"
@@ -18665,10 +18666,14 @@ msgstr "Không được phép sắp xếp hoặc nhóm theo {0}"
 msgid "Not permitted to view {0}"
 msgstr "Không được phép xem {0}"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:623
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:621
 #, python-brace-format
 msgid "Not permitted. {0}."
 msgstr "Không được phép. {0}."
+
+#: frappe/desk/doctype/workspace/workspace.py:116
+msgid "Not your workspace"
+msgstr ""
 
 #. Label of a Link in the Tools Workspace
 #. Name of a DocType
@@ -18698,7 +18703,7 @@ msgstr "Lưu ý:"
 msgid "Note: By default emails for failed backups are sent."
 msgstr "Ghi chú: Theo mặc định, email sẽ được gửi khi sao lưu thất bại."
 
-#: frappe/public/js/frappe/utils/utils.js:786
+#: frappe/public/js/frappe/utils/utils.js:795
 msgid "Note: Changing the Page Name will break previous URL to this page."
 msgstr "Lưu ý: Việc thay đổi Tên Trang sẽ phá vỡ URL trước đó của trang này."
 
@@ -19066,12 +19071,12 @@ msgstr "Mẫu SMS OTP"
 msgid "OTP SMS Template must contain <code>{0}</code> placeholder to insert the OTP."
 msgstr "Mẫu SMS OTP phải chứa phần giữ chỗ <code>{0}</code> để chèn OTP."
 
-#: frappe/twofactor.py:450
+#: frappe/twofactor.py:454
 #, python-brace-format
 msgid "OTP Secret Reset - {0}"
 msgstr "Đặt lại bí mật OTP - {0}"
 
-#: frappe/twofactor.py:469
+#: frappe/twofactor.py:473
 msgid "OTP Secret has been reset. Re-registration will be required on next login."
 msgstr "Bí mật OTP đã được đặt lại. Đăng ký lại sẽ được yêu cầu vào lần đăng nhập tiếp theo."
 
@@ -19165,7 +19170,7 @@ msgstr "Vào hoặc Sau"
 msgid "On or Before"
 msgstr "Vào hoặc Trước"
 
-#: frappe/public/js/frappe/views/communication.js:983
+#: frappe/public/js/frappe/views/communication.js:985
 #, python-brace-format
 msgid "On {0}, {1} wrote:"
 msgstr "Trên {0}, {1} đã viết:"
@@ -19220,7 +19225,7 @@ msgstr "Sau khi thiết lập này, người dùng chỉ có thể truy cập t�
 msgid "One Last Step"
 msgstr "Bước Cuối Cùng"
 
-#: frappe/twofactor.py:274
+#: frappe/twofactor.py:275
 #, python-brace-format
 msgid "One Time Password (OTP) Registration Code from {}"
 msgstr "Mã đăng ký mật khẩu một lần (OTP) từ {}"
@@ -19426,7 +19431,7 @@ msgstr "Mở một mô-đun hoặc công cụ"
 msgid "Open in a new tab"
 msgstr "Mở trong tab mới"
 
-#: frappe/public/js/frappe/list/list_view.js:1242
+#: frappe/public/js/frappe/list/list_view.js:1245
 msgctxt "Description of a list view shortcut"
 msgid "Open list item"
 msgstr "Mở mục danh sách"
@@ -19568,7 +19573,7 @@ msgstr "Các tùy chọn cho {0} phải được đặt trước khi đặt giá
 msgid "Options is required for field {0} of type {1}"
 msgstr "Cần có các tùy chọn cho trường {0} thuộc loại {1}"
 
-#: frappe/model/document.py:2553
+#: frappe/model/document.py:2560
 #, python-brace-format
 msgid "Options not set for link field {0}"
 msgstr "Tùy chọn chưa được đặt cho trường liên kết {0}"
@@ -19999,7 +20004,7 @@ msgstr "Không được phép nhóm từ phần tử cha sang phần tử con ho
 msgid "Parentfield not specified in {0}: {1}"
 msgstr "Trường cha không được chỉ định trong {0}: {1}"
 
-#: frappe/client.py:517
+#: frappe/client.py:526
 msgid "Parenttype, Parent and Parentfield are required to insert a child record"
 msgstr "Parenttype, Parent và Parentfield là bắt buộc để chèn bản ghi con"
 
@@ -20134,7 +20139,7 @@ msgstr "Bản vá"
 msgid "Patch Log"
 msgstr "Nhật ký bản vá"
 
-#: frappe/modules/patch_handler.py:136
+#: frappe/modules/patch_handler.py:153
 #, python-brace-format
 msgid "Patch type {} not found in patches.txt"
 msgstr "Không tìm thấy loại bản vá {} trong Patch.txt"
@@ -20270,7 +20275,7 @@ msgstr "Xóa vĩnh viễn {0}?"
 msgid "Permission"
 msgstr "Quyền"
 
-#: frappe/desk/doctype/workspace/workspace.py:96
+#: frappe/desk/doctype/workspace/workspace.py:124
 msgid "Permission Error"
 msgstr "Lỗi cấp phép"
 
@@ -20423,14 +20428,14 @@ msgstr "Điện thoại"
 msgid "Phone No."
 msgstr "Số điện thoại"
 
-#: frappe/utils/__init__.py:110
+#: frappe/utils/__init__.py:115
 #, python-brace-format
 msgid "Phone Number {0} set in field {1} is not valid."
 msgstr "Số điện thoại {0} được đặt trong trường {1} không hợp lệ."
 
 #: frappe/public/js/frappe/form/print_utils.js:84
-#: frappe/public/js/frappe/views/reports/report_view.js:1601
-#: frappe/public/js/frappe/views/reports/report_view.js:1604
+#: frappe/public/js/frappe/views/reports/report_view.js:1616
+#: frappe/public/js/frappe/views/reports/report_view.js:1619
 msgid "Pick Columns"
 msgstr "Chọn cột"
 
@@ -20524,7 +20529,7 @@ msgstr "Vui lòng đính kèm gói"
 msgid "Please check the filter values set for Dashboard Chart: {}"
 msgstr "Vui lòng kiểm tra các giá trị bộ lọc được đặt cho Biểu đồ trang tổng quan: {}"
 
-#: frappe/model/document.py:2627
+#: frappe/model/document.py:2634
 #, python-brace-format
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Vui lòng kiểm tra giá trị của \"Tìm nạp từ\" được đặt cho trường {0}"
@@ -20537,11 +20542,11 @@ msgstr "Vui lòng kiểm tra email của bạn để xác minh"
 msgid "Please check your email login credentials."
 msgstr "Vui lòng kiểm tra thông tin đăng nhập email của bạn."
 
-#: frappe/twofactor.py:240
+#: frappe/twofactor.py:241
 msgid "Please check your registered email address for instructions on how to proceed. Do not close this window as you will have to return to it."
 msgstr "Vui lòng kiểm tra địa chỉ email đã đăng ký của bạn để biết hướng dẫn cách tiến hành. Không đóng cửa sổ này vì bạn sẽ phải quay lại."
 
-#: frappe/twofactor.py:283
+#: frappe/twofactor.py:284
 #, python-brace-format
 msgid "Please click on the following link and follow the instructions on the page. {0}"
 msgstr ""
@@ -20593,7 +20598,7 @@ msgstr "Vui lòng bật ít nhất một Khóa đăng nhập xã hội hoặc LD
 #: frappe/printing/page/print/print.js:643
 #: frappe/printing/page/print/print.js:673
 #: frappe/public/js/frappe/list/bulk_operations.js:161
-#: frappe/public/js/frappe/utils/utils.js:1455
+#: frappe/public/js/frappe/utils/utils.js:1464
 msgid "Please enable pop-ups"
 msgstr "Vui lòng bật cửa sổ bật lên"
 
@@ -20690,10 +20695,6 @@ msgstr "Vui lòng đăng nhập để gửi bình luận."
 msgid "Please make sure the Reference Communication Docs are not circularly linked."
 msgstr "Vui lòng đảm bảo rằng Tài liệu liên lạc tham khảo không được liên kết vòng tròn."
 
-#: frappe/model/document.py:1020
-msgid "Please refresh to get the latest document."
-msgstr "Hãy làm mới để có được tài liệu mới nhất."
-
 #: frappe/printing/page/print/print.js:540
 msgid "Please remove the printer mapping in Printer Settings and try again."
 msgstr "Vui lòng xóa ánh xạ máy in trong Cài đặt Máy in và thử lại."
@@ -20718,7 +20719,7 @@ msgstr "Vui lòng lưu tài liệu trước khi xóa bài tập"
 msgid "Please save the form before previewing the message"
 msgstr "Vui lòng lưu lại biểu mẫu trước khi xem trước tin nhắn"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1737
+#: frappe/public/js/frappe/views/reports/report_view.js:1752
 msgid "Please save the report first"
 msgstr "Hãy lưu báo cáo trước"
 
@@ -20750,12 +20751,12 @@ msgstr "Vui lòng chọn các trường X và Y"
 msgid "Please select a DocType in options before setting filters"
 msgstr "Vui lòng chọn Loại tài liệu trong tùy chọn trước khi cài đặt bộ lọc"
 
-#: frappe/utils/__init__.py:117
+#: frappe/utils/__init__.py:122
 #, python-brace-format
 msgid "Please select a country code for field {1}."
 msgstr "Vui lòng chọn mã quốc gia cho trường {1}."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:526
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:524
 msgid "Please select a file first."
 msgstr "Vui lòng chọn một tập tin đầu tiên."
 
@@ -20843,7 +20844,7 @@ msgstr "Vui lòng thiết lập tin nhắn trước"
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Vui lòng cấu hình Tài khoản Email đi mặc định từ Cài đặt > Tài khoản Email"
 
-#: frappe/email/doctype/email_account/email_account.py:412
+#: frappe/email/doctype/email_account/email_account.py:413
 msgid "Please setup default outgoing Email Account from Tools > Email Account"
 msgstr "Vui lòng cấu hình Tài khoản Email đi mặc định từ Công cụ > Tài khoản Email"
 
@@ -21232,12 +21233,12 @@ msgstr "Số điện thoại chính"
 #: frappe/public/js/frappe/form/toolbar.js:376
 #: frappe/public/js/frappe/list/bulk_operations.js:95
 #: frappe/public/js/frappe/views/reports/query_report.js:1813
-#: frappe/public/js/frappe/views/reports/report_view.js:1558
+#: frappe/public/js/frappe/views/reports/report_view.js:1573
 #: frappe/public/js/frappe/views/treeview.js:456 frappe/www/printview.html:18
 msgid "Print"
 msgstr "In"
 
-#: frappe/public/js/frappe/list/list_view.js:1961
+#: frappe/public/js/frappe/list/list_view.js:1958
 msgctxt "Button in list view actions menu"
 msgid "Print"
 msgstr "In"
@@ -21785,7 +21786,7 @@ msgstr "Khay QZ không thành công:"
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:89
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:109
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:347
+#: frappe/public/js/frappe/utils/common.js:349
 msgid "Quarterly"
 msgstr "Hàng quý"
 
@@ -22029,7 +22030,7 @@ msgstr "Cài đặt in thô"
 msgid "Re-Run in Console"
 msgstr "Chạy lại trong Console"
 
-#: frappe/email/doctype/email_account/email_account.py:684
+#: frappe/email/doctype/email_account/email_account.py:685
 msgid "Re:"
 msgstr "Re:"
 
@@ -22047,7 +22048,7 @@ msgstr "Re: {0}"
 #. Label of a Check field in DocType 'User Document Type'
 #. Label of a Check field in DocType 'Notification Log'
 #. Option for the 'Action' (Select) field in DocType 'Email Flag Queue'
-#: frappe/client.py:499
+#: frappe/client.py:508
 #: frappe/core/doctype/communication/communication.json:129
 #: frappe/core/doctype/custom_docperm/custom_docperm.json:85
 #: frappe/core/doctype/docperm/docperm.json:84
@@ -22119,9 +22120,13 @@ msgstr "Chế độ đọc"
 msgid "Read the documentation to know more"
 msgstr "Đọc tài liệu để biết thêm chi tiết"
 
-#: frappe/utils/safe_exec.py:746 frappe/utils/safe_exec.py:759
+#: frappe/utils/safe_exec.py:748
 msgid "Read-Only queries are allowed"
 msgstr "Chỉ cho phép các truy vấn chỉ đọc"
+
+#: frappe/utils/safe_exec.py:751
+msgid "Reading passwords is not allowed"
+msgstr ""
 
 #. Label of a Markdown Editor field in DocType 'Package'
 #: frappe/core/doctype/package/package.json:19
@@ -22310,7 +22315,7 @@ msgid "Redirect to this URL after successful confirmation."
 msgstr "Chuyển hướng đến URL này sau khi xác nhận thành công."
 
 #. Label of a Tab Break field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:463
+#: frappe/website/doctype/website_settings/website_settings.json:472
 msgid "Redirects"
 msgstr "Chuyển hướng"
 
@@ -22577,7 +22582,7 @@ msgstr "Làm mới danh sách"
 msgid "Refresh Token"
 msgstr "Làm mới mã thông báo"
 
-#: frappe/public/js/frappe/list/list_view.js:542
+#: frappe/public/js/frappe/list/list_view.js:545
 msgctxt "Document count in list view"
 msgid "Refreshing"
 msgstr "Làm mới"
@@ -23045,11 +23050,11 @@ msgstr "Báo cáo đã hết thời gian chờ."
 msgid "Report updated successfully"
 msgstr "Báo cáo được cập nhật thành công"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1378
+#: frappe/public/js/frappe/views/reports/report_view.js:1393
 msgid "Report was not saved (there were errors)"
 msgstr "Báo cáo chưa được lưu (có lỗi)"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2033
+#: frappe/public/js/frappe/views/reports/query_report.js:2039
 msgid "Report with more than 10 columns looks better in Landscape mode."
 msgstr "Báo cáo có hơn 10 cột trông đẹp hơn ở chế độ Ngang."
 
@@ -23365,8 +23370,8 @@ msgctxt "Title of message showing restrictions in list view"
 msgid "Restrictions"
 msgstr "Hạn chế"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:381
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:396
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:380
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:395
 msgid "Result"
 msgstr "Kết quả"
 
@@ -23492,7 +23497,7 @@ msgid "Right Center"
 msgstr "Chính giữa bên phải"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:273
+#: frappe/website/doctype/website_settings/website_settings.json:274
 msgid "Robots.txt"
 msgstr "Robots.txt"
 
@@ -23565,7 +23570,7 @@ msgstr "Quyền của vai trò"
 msgid "Role Permissions Manager"
 msgstr "Trình quản lý quyền của vai trò"
 
-#: frappe/public/js/frappe/list/list_view.js:1727
+#: frappe/public/js/frappe/list/list_view.js:1731
 msgctxt "Button in list view menu"
 msgid "Role Permissions Manager"
 msgstr "Trình quản lý quyền của vai trò"
@@ -23697,7 +23702,7 @@ msgid "Route History"
 msgstr "Lịch sử lộ trình"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:278
+#: frappe/website/doctype/website_settings/website_settings.json:279
 msgid "Route Redirects"
 msgstr "Chuyển hướng tuyến đường"
 
@@ -23706,8 +23711,8 @@ msgstr "Chuyển hướng tuyến đường"
 msgid "Route: Example \"/app\""
 msgstr "Đường dẫn: Ví dụ \"/app\""
 
-#: frappe/model/document.py:783 frappe/model/document.py:2498
-#: frappe/model/document.py:2539
+#: frappe/model/document.py:783 frappe/model/document.py:2505
+#: frappe/model/document.py:2546
 msgid "Row"
 msgstr "Hàng"
 
@@ -23721,7 +23726,7 @@ msgstr "Hàng #"
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Hàng # {0}: Người dùng không phải quản trị viên không thể đặt vai trò {1} cho DocType tùy chỉnh"
 
-#: frappe/model/document.py:2658
+#: frappe/model/document.py:2665
 #, python-brace-format
 msgid "Row #{0}:"
 msgstr "Hàng #{0}:"
@@ -23898,6 +23903,10 @@ msgstr "Thông số SMS"
 msgid "SMS Settings"
 msgstr "Cài đặt SMS"
 
+#: frappe/core/doctype/sms_settings/sms_settings.py:165
+msgid "SMS gateway request failed"
+msgstr ""
+
 #: frappe/core/doctype/sms_settings/sms_settings.py:126
 msgid "SMS sent successfully"
 msgstr "Đã gửi SMS thành công"
@@ -24020,12 +24029,12 @@ msgstr "Thứ Bảy"
 #: frappe/public/js/frappe/list/list_settings.js:245
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:25
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:322
-#: frappe/public/js/frappe/utils/common.js:389
+#: frappe/public/js/frappe/utils/common.js:391
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:45
 #: frappe/public/js/frappe/views/kanban/kanban_settings.js:189
 #: frappe/public/js/frappe/views/kanban/kanban_view.js:357
 #: frappe/public/js/frappe/views/reports/query_report.js:1987
-#: frappe/public/js/frappe/views/reports/report_view.js:1754
+#: frappe/public/js/frappe/views/reports/report_view.js:1769
 #: frappe/public/js/frappe/views/workspace/workspace.js:532
 #: frappe/public/js/frappe/widgets/base_widget.js:143
 #: frappe/public/js/frappe/widgets/quick_list_widget.js:119
@@ -24038,8 +24047,8 @@ msgstr "Lưu"
 msgid "Save Anyway"
 msgstr "Dù sao vẫn lưu"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1409
-#: frappe/public/js/frappe/views/reports/report_view.js:1761
+#: frappe/public/js/frappe/views/reports/report_view.js:1424
+#: frappe/public/js/frappe/views/reports/report_view.js:1776
 msgid "Save As"
 msgstr "Lưu dưới dạng"
 
@@ -24105,7 +24114,7 @@ msgstr "Lưu điều này sẽ xuất tài liệu này cũng như các bước �
 msgid "Saving..."
 msgstr "Đang lưu..."
 
-#: frappe/public/js/frappe/form/controls/data.js:149
+#: frappe/public/js/frappe/form/controls/data.js:159
 msgid "Scan"
 msgstr "Quét"
 
@@ -24319,7 +24328,7 @@ msgstr "Kịch bản"
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:194
 #: frappe/public/js/frappe/ui/toolbar/search.js:49
 #: frappe/public/js/frappe/ui/toolbar/search.js:68
-#: frappe/public/js/frappe/views/reports/report_view.js:1635
+#: frappe/public/js/frappe/views/reports/report_view.js:1650
 #: frappe/templates/includes/search_template.html:26 frappe/www/search.py:19
 msgid "Search"
 msgstr "Tìm kiếm"
@@ -24383,8 +24392,8 @@ msgstr "Tìm kiếm quốc gia..."
 msgid "Search for icons..."
 msgstr "Tìm kiếm biểu tượng..."
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:321
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:325
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:320
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:324
 #, python-brace-format
 msgid "Search for {0}"
 msgstr "Tìm kiếm {0}"
@@ -24575,9 +24584,8 @@ msgstr "Chọn"
 #: frappe/public/js/frappe/form/controls/multicheck.js:170
 #: frappe/public/js/frappe/form/controls/multiselect_list.js:19
 #: frappe/public/js/frappe/form/grid_row.js:479
-#: frappe/public/js/frappe/list/list_view.js:698
-#: frappe/public/js/frappe/list/list_view.js:750
-#: frappe/public/js/frappe/views/file/file_view.js:322
+#: frappe/public/js/frappe/list/list_view.js:701
+#: frappe/public/js/frappe/views/file/file_view.js:323
 msgid "Select All"
 msgstr "Chọn tất cả"
 
@@ -24593,7 +24601,7 @@ msgstr "Chọn Tệp đính kèm"
 msgid "Select Child Table"
 msgstr "Chọn bảng con"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:409
+#: frappe/public/js/frappe/views/reports/report_view.js:424
 msgid "Select Column"
 msgstr "Chọn Cột"
 
@@ -24807,7 +24815,7 @@ msgstr "Chọn một định dạng hiện có để chỉnh sửa hoặc bắt 
 
 #. Description of the 'Brand Image' (Attach Image) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:139
+#: frappe/website/doctype/website_settings/website_settings.json:140
 msgid "Select an image of approx width 150px with a transparent background for best results."
 msgstr "Chọn hình ảnh có chiều rộng khoảng 150px với nền trong suốt để có kết quả tốt nhất."
 
@@ -24824,13 +24832,13 @@ msgstr "Chọn ít nhất 2 hành động"
 msgid "Select field"
 msgstr ""
 
-#: frappe/public/js/frappe/list/list_view.js:1256
+#: frappe/public/js/frappe/list/list_view.js:1259
 msgctxt "Description of a list view shortcut"
 msgid "Select list item"
 msgstr "Chọn mục danh sách"
 
-#: frappe/public/js/frappe/list/list_view.js:1208
-#: frappe/public/js/frappe/list/list_view.js:1224
+#: frappe/public/js/frappe/list/list_view.js:1211
+#: frappe/public/js/frappe/list/list_view.js:1227
 msgctxt "Description of a list view shortcut"
 msgid "Select multiple list items"
 msgstr "Chọn nhiều mục danh sách"
@@ -25251,7 +25259,7 @@ msgstr "Các Script máy chủ đã bị vô hiệu hóa. Vui lòng kích hoạt
 msgid "Server Scripts feature is not available on this site."
 msgstr "Tính năng Server Scripts không khả dụng trên site này."
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:642
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:640
 msgid "Server error during upload. The file might be corrupted."
 msgstr "Lỗi máy chủ trong quá trình tải lên. Tập tin có thể bị hỏng."
 
@@ -25320,7 +25328,7 @@ msgid "Set"
 msgstr "Đặt"
 
 #. Label of a Button field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:154
+#: frappe/website/doctype/website_settings/website_settings.json:155
 msgid "Set Banner from Image"
 msgstr "Thiết lập banner từ hình ảnh"
 
@@ -25405,7 +25413,7 @@ msgid "Set Value"
 msgstr "Đặt giá trị"
 
 #: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:94
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:146
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:135
 msgid "Set all private"
 msgstr "Đặt tất cả ở chế độ riêng tư"
 
@@ -25599,7 +25607,7 @@ msgid "Setup Approval Workflows"
 msgstr "Thiết lập quy trình phê duyệt"
 
 #: frappe/public/js/frappe/views/reports/query_report.js:1852
-#: frappe/public/js/frappe/views/reports/report_view.js:1732
+#: frappe/public/js/frappe/views/reports/report_view.js:1747
 msgid "Setup Auto Email"
 msgstr "Thiết lập Email Tự động"
 
@@ -25800,7 +25808,7 @@ msgid "Show Labels"
 msgstr "Hiển thị nhãn"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:383
+#: frappe/website/doctype/website_settings/website_settings.json:392
 msgid "Show Language Picker"
 msgstr "Hiển thị bộ chọn ngôn ngữ"
 
@@ -25880,7 +25888,7 @@ msgid "Show Sidebar"
 msgstr "Hiển thị thanh bên"
 
 #: frappe/public/js/frappe/list/list_sidebar.html:66
-#: frappe/public/js/frappe/list/list_view.js:1639
+#: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Show Tags"
 msgstr "Hiển thị thẻ"
 
@@ -25896,7 +25904,7 @@ msgstr "Hiển thị tiêu đề"
 msgid "Show Title in Link Fields"
 msgstr "Hiển thị tiêu đề trong các trường liên kết"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1548
+#: frappe/public/js/frappe/views/reports/report_view.js:1563
 msgid "Show Totals"
 msgstr "Hiển thị tổng số"
 
@@ -25926,7 +25934,7 @@ msgid "Show Weekends"
 msgstr "Hiển thị Cuối tuần"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:412
+#: frappe/website/doctype/website_settings/website_settings.json:421
 msgid "Show account deletion link in My Account page"
 msgstr "Hiển thị liên kết xóa tài khoản trong trang Tài khoản của tôi"
 
@@ -25948,7 +25956,7 @@ msgid "Show as cc"
 msgstr "Hiển thị dưới dạng cc"
 
 #. Label of a Check field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:478
+#: frappe/website/doctype/website_settings/website_settings.json:487
 msgid "Show footer on login"
 msgstr "Hiển thị chân trang khi đăng nhập"
 
@@ -25990,7 +25998,7 @@ msgid "Show percentage difference according to this time interval"
 msgstr "Hiển thị phần trăm chênh lệch theo khoảng thời gian này"
 
 #. Description of the 'Title Prefix' (Data) field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:101
+#: frappe/website/doctype/website_settings/website_settings.json:102
 msgid "Show title in browser window as \"Prefix - title\""
 msgstr "Hiển thị tiêu đề trong cửa sổ trình duyệt dưới dạng \"Tiền tố - tiêu đề\""
 
@@ -26003,7 +26011,7 @@ msgstr ""
 msgid "Show {0} List"
 msgstr "Hiển thị {0} Danh sách"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:527
+#: frappe/public/js/frappe/views/reports/report_view.js:542
 msgid "Showing only Numeric fields from Report"
 msgstr "Chỉ hiển thị các trường số từ Báo cáo"
 
@@ -26073,6 +26081,10 @@ msgstr "Đăng ký bị vô hiệu hóa"
 msgid "Signups have been disabled for this website."
 msgstr "Đăng ký đã bị vô hiệu hóa cho trang web này."
 
+#: frappe/patches/v15_0/disable_default_website_signups.py:41
+msgid "Signups were enabled by an old default setting, so anyone could create an account on this site. To allow signups again, clear Disable signups in Website Settings."
+msgstr ""
+
 #. Description of the 'Unassign Condition' (Code) field in DocType 'Assignment
 #. Rule'
 #: frappe/automation/doctype/assignment_rule/assignment_rule.json:86
@@ -26118,7 +26130,7 @@ msgstr "Trang web"
 msgid "Site is running in read only mode for maintenance or site update, this action can not be performed right now. Please try again later."
 msgstr "Site đang chạy ở chế độ chỉ đọc để bảo trì hoặc cập nhật, hành động này không thể thực hiện ngay bây giờ. Vui lòng thử lại sau."
 
-#: frappe/public/js/frappe/views/file/file_view.js:329
+#: frappe/public/js/frappe/views/file/file_view.js:330
 msgid "Size"
 msgstr "Kích thước"
 
@@ -26127,7 +26139,7 @@ msgstr "Kích thước"
 msgid "Size (MB)"
 msgstr "Kích thước (MB)"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:630
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:628
 msgid "Size exceeds the maximum allowed file size."
 msgstr "Kích thước vượt quá kích thước tệp tối đa cho phép."
 
@@ -26373,7 +26385,7 @@ msgstr "Trường sắp xếp {0} phải là tên trường hợp lệ"
 
 #. Label of a Data field in DocType 'Web Page View'
 #. Label of a Small Text field in DocType 'Website Route Redirect'
-#: frappe/public/js/frappe/utils/utils.js:1736
+#: frappe/public/js/frappe/utils/utils.js:1745
 #: frappe/website/doctype/web_page_view/web_page_view.json:72
 #: frappe/website/doctype/website_route_redirect/website_route_redirect.json:16
 #: frappe/website/report/website_analytics/website_analytics.js:38
@@ -26441,7 +26453,7 @@ msgid "Specify the domains or origins that are permitted to embed this form. Ent
 msgstr "Xác định các tên miền hoặc nguồn gốc được phép nhúng biểu mẫu này. Nhập mỗi tên miền vào một dòng (ví dụ: https://example.com). Nếu không có tên miền nào được chỉ định, biểu mẫu chỉ có thể được nhúng trên cùng một nguồn gốc."
 
 #. Label of a Attach Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:429
+#: frappe/website/doctype/website_settings/website_settings.json:438
 msgid "Splash Image"
 msgstr "Hình ảnh giật gân"
 
@@ -26527,11 +26539,11 @@ msgstr ""
 msgid "Standard rich text editor with controls"
 msgstr "Trình soạn thảo văn bản phong phú tiêu chuẩn với các điều khiển"
 
-#: frappe/core/doctype/role/role.py:47
+#: frappe/core/doctype/role/role.py:48
 msgid "Standard roles cannot be disabled"
 msgstr "Không thể tắt vai trò tiêu chuẩn"
 
-#: frappe/core/doctype/role/role.py:33
+#: frappe/core/doctype/role/role.py:34
 msgid "Standard roles cannot be renamed"
 msgstr "Không thể đổi tên các vai trò tiêu chuẩn"
 
@@ -26559,7 +26571,7 @@ msgstr "Bắt đầu"
 #. Label of a Datetime field in DocType 'Web Page'
 #: frappe/automation/doctype/auto_repeat/auto_repeat.json:63
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:155
-#: frappe/public/js/frappe/utils/common.js:355
+#: frappe/public/js/frappe/utils/common.js:357
 #: frappe/website/doctype/web_page/web_page.json:109
 msgid "Start Date"
 msgstr "Ngày bắt đầu"
@@ -26729,7 +26741,7 @@ msgstr "Số liệu thống kê dựa trên hiệu suất của tuần trước 
 #: frappe/integrations/doctype/integration_request/integration_request.json:39
 #: frappe/integrations/doctype/oauth_bearer_token/oauth_bearer_token.json:72
 #: frappe/public/js/frappe/list/list_settings.js:357
-#: frappe/public/js/frappe/views/reports/report_view.js:998
+#: frappe/public/js/frappe/views/reports/report_view.js:1013
 #: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.json:29
 #: frappe/website/doctype/personal_data_deletion_step/personal_data_deletion_step.json:29
 #: frappe/workflow/doctype/workflow_action/workflow_action.json:23
@@ -26842,12 +26854,12 @@ msgstr "Tiền tệ phụ. Ví dụ: \"Đồng xu\""
 
 #. Description of the 'Subdomain' (Small Text) field in DocType 'Website
 #. Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:244
+#: frappe/website/doctype/website_settings/website_settings.json:245
 msgid "Sub-domain provided by erpnext.com"
 msgstr "Tên miền phụ được cung cấp bởi erpnext.com"
 
 #. Label of a Small Text field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:247
+#: frappe/website/doctype/website_settings/website_settings.json:248
 msgid "Subdomain"
 msgstr "Tên miền phụ"
 
@@ -26917,7 +26929,7 @@ msgstr "Hàng đợi gửi"
 msgid "Submit"
 msgstr "Gửi"
 
-#: frappe/public/js/frappe/list/list_view.js:2028
+#: frappe/public/js/frappe/list/list_view.js:2025
 msgctxt "Button in list view actions menu"
 msgid "Submit"
 msgstr "Gửi"
@@ -26975,7 +26987,7 @@ msgstr "Gửi tài liệu này để hoàn thành bước này."
 msgid "Submit this document to confirm"
 msgstr "Gửi tài liệu này để xác nhận"
 
-#: frappe/public/js/frappe/list/list_view.js:2033
+#: frappe/public/js/frappe/list/list_view.js:2030
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Submit {0} documents?"
@@ -27617,7 +27629,7 @@ msgstr "Bàn được cắt tỉa"
 msgid "Table updated"
 msgstr "Bảng được cập nhật"
 
-#: frappe/model/document.py:1574
+#: frappe/model/document.py:1581
 #, python-brace-format
 msgid "Table {0} cannot be empty"
 msgstr "Bảng {0} không được để trống"
@@ -27639,7 +27651,7 @@ msgstr "Gắn thẻ liên kết"
 
 #: frappe/model/meta.py:52
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:100
-#: frappe/public/js/frappe/list/bulk_operations.js:444
+#: frappe/public/js/frappe/list/bulk_operations.js:449
 #: frappe/public/js/frappe/list/list_sidebar.html:50
 #: frappe/public/js/frappe/list/list_sidebar.js:230
 #: frappe/public/js/frappe/model/meta.js:204
@@ -27873,7 +27885,7 @@ msgstr "Ngày lên lịch tiếp theo không thể muộn hơn Ngày kết thúc
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "Khóa URL máy chủ chuyển tiếp (`push_relay_server_url`) đang thiếu trong cấu hình trang web của bạn"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:365
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "Ghi chú người dùng cho yêu cầu này đã bị xóa tự động do không hoạt động bởi quản trị viên hệ thống."
 
@@ -27887,7 +27899,7 @@ msgstr "Ứng dụng đã được cập nhật lên phiên bản mới, vui lò
 msgid "The application name will be used in the Login page."
 msgstr "Tên ứng dụng sẽ được sử dụng trên trang Đăng nhập."
 
-#: frappe/public/js/frappe/views/interaction.js:323
+#: frappe/public/js/frappe/views/interaction.js:327
 msgid "The attachments could not be correctly linked to the new document"
 msgstr "Không thể liên kết chính xác các tệp đính kèm với tài liệu mới"
 
@@ -27917,15 +27929,15 @@ msgstr "Bình luận không được để trống"
 msgid "The contents of this email are strictly confidential. Please do not forward this email to anyone."
 msgstr "Nội dung của email này là bí mật tuyệt đối. Vui lòng không chuyển tiếp email này cho bất kỳ ai."
 
-#: frappe/public/js/frappe/list/list_view.js:670
+#: frappe/public/js/frappe/list/list_view.js:673
 msgid "The count shown is an estimated count. Click here to see the accurate count."
 msgstr "Số lượng hiển thị là ước tính. Nhấp vào đây để xem số lượng chính xác."
 
-#: frappe/public/js/frappe/views/interaction.js:301
+#: frappe/public/js/frappe/views/interaction.js:305
 msgid "The document could not be correctly assigned"
 msgstr "Tài liệu không thể được chỉ định chính xác"
 
-#: frappe/public/js/frappe/views/interaction.js:295
+#: frappe/public/js/frappe/views/interaction.js:299
 #, python-brace-format
 msgid "The document has been assigned to {0}"
 msgstr "Tài liệu đã được gán cho {0}"
@@ -27981,7 +27993,7 @@ msgstr "Các giá trị sau đây không tồn tại cho ` {0}`: ` {1}`"
 msgid "The link will expire in {0} minutes"
 msgstr "Liên kết sẽ hết hạn trong {0} phút"
 
-#: frappe/www/login.py:203
+#: frappe/www/login.py:209
 msgid "The link you trying to login is invalid or expired."
 msgstr "Liên kết bạn đang cố gắng đăng nhập là không hợp lệ hoặc đã hết hạn."
 
@@ -28020,7 +28032,7 @@ msgstr "Mật khẩu tài khoản của bạn đã hết hạn."
 msgid "The print button is enabled for the user in the document."
 msgstr "Nút in được kích hoạt cho người dùng trong tài liệu."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "Quá trình xóa dữ liệu {0} liên kết với {1} đã được bắt đầu."
@@ -28119,7 +28131,7 @@ msgstr "{0} đã được tự động lặp lại {1}"
 #. Label of a Section Break field in DocType 'Website Settings'
 #. Label of a Data field in DocType 'Website Theme'
 #. Label of a Code field in DocType 'Website Theme'
-#: frappe/website/doctype/website_settings/website_settings.json:110
+#: frappe/website/doctype/website_settings/website_settings.json:111
 #: frappe/website/doctype/website_theme/website_theme.json:40
 msgid "Theme"
 msgstr "Chủ đề"
@@ -28205,15 +28217,19 @@ msgstr "Đã xảy ra lỗi khi xây dựng trang này"
 msgid "There was an error saving filters"
 msgstr "Đã xảy ra lỗi khi lưu bộ lọc"
 
+#: frappe/utils/jinja.py:133
+msgid "There was an error while rendering this template."
+msgstr ""
+
 #: frappe/public/js/frappe/form/sidebar/attachments.js:236
 msgid "There were errors"
 msgstr "Đã xảy ra lỗi"
 
-#: frappe/public/js/frappe/views/interaction.js:277
+#: frappe/public/js/frappe/views/interaction.js:281
 msgid "There were errors while creating the document. Please try again."
 msgstr "Đã xảy ra lỗi khi tạo tài liệu. Vui lòng thử lại."
 
-#: frappe/public/js/frappe/views/communication.js:854
+#: frappe/public/js/frappe/views/communication.js:856
 msgid "There were errors while sending email. Please try again."
 msgstr "Đã xảy ra lỗi khi gửi email. Vui lòng thử lại."
 
@@ -28426,7 +28442,7 @@ msgstr "Định dạng này được sử dụng nếu không tìm thấy địn
 msgid "This goes above the slideshow."
 msgstr "Điều này vượt lên trên trình chiếu."
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2193
+#: frappe/public/js/frappe/views/reports/query_report.js:2199
 msgid "This is a background report. Please set the appropriate filters and then generate a new one."
 msgstr "Đây là báo cáo nền. Vui lòng đặt các bộ lọc phù hợp và sau đó tạo một báo cáo mới."
 
@@ -28461,6 +28477,12 @@ msgstr "Đây là một phản hồi được tạo tự động"
 msgid "This is an example Google SERP Preview."
 msgstr "Đây là ví dụ về bản xem trước Google SERP."
 
+#. Description of the 'Indexing refresh token' (Data) field in DocType 'Website
+#. Settings'
+#: frappe/website/doctype/website_settings/website_settings.json:290
+msgid "This is now deprecated, please use the `indexing_refresh_token_secret` field instead."
+msgstr ""
+
 #: frappe/utils/password_strength.py:160
 msgid "This is similar to a commonly used password."
 msgstr "Điều này tương tự như một mật khẩu thường được sử dụng."
@@ -28471,7 +28493,7 @@ msgstr "Điều này tương tự như một mật khẩu thường được s�
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Đây là số của giao dịch được tạo cuối cùng với tiền tố này"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
 msgid "This link has already been activated for verification."
 msgstr "Liên kết này đã được kích hoạt để xác minh."
 
@@ -28822,7 +28844,7 @@ msgid "Title Field"
 msgstr "Trường tiêu đề"
 
 #. Label of a Data field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:105
+#: frappe/website/doctype/website_settings/website_settings.json:106
 msgid "Title Prefix"
 msgstr "Tiền tố tiêu đề"
 
@@ -28959,7 +28981,7 @@ msgstr "Để sử dụng Google Drive, hãy bật {0}."
 
 #. Description of the 'Enable Google indexing' (Check) field in DocType
 #. 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:283
+#: frappe/website/doctype/website_settings/website_settings.json:284
 msgid "To use Google Indexing, enable <a href=\"/app/google-settings\">Google Settings</a>."
 msgstr ""
 
@@ -28989,7 +29011,7 @@ msgstr "Việc cần làm"
 msgid "Today"
 msgstr "Hôm nay"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1592
+#: frappe/public/js/frappe/views/reports/report_view.js:1607
 msgid "Toggle Chart"
 msgstr "Chuyển đổi biểu đồ"
 
@@ -29010,11 +29032,11 @@ msgstr "Bật/tắt phần: {0}"
 
 #: frappe/public/js/frappe/ui/page.js:194
 #: frappe/public/js/frappe/ui/page.js:196
-#: frappe/public/js/frappe/views/reports/report_view.js:1596
+#: frappe/public/js/frappe/views/reports/report_view.js:1611
 msgid "Toggle Sidebar"
 msgstr "Chuyển đổi Thanh bên"
 
-#: frappe/public/js/frappe/list/list_view.js:1758
+#: frappe/public/js/frappe/list/list_view.js:1762
 msgctxt "Button in list view menu"
 msgid "Toggle Sidebar"
 msgstr "Chuyển đổi Thanh bên"
@@ -29101,7 +29123,7 @@ msgid "Top Bar Item"
 msgstr "Mục thanh trên cùng"
 
 #. Label of a Table field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:170
+#: frappe/website/doctype/website_settings/website_settings.json:171
 msgid "Top Bar Items"
 msgstr "Các mục thanh hàng đầu"
 
@@ -29153,7 +29175,7 @@ msgstr "Chủ đề"
 #: frappe/desk/query_report.py:706
 #: frappe/public/js/frappe/views/reports/print_grid.html:50
 #: frappe/public/js/frappe/views/reports/query_report.js:1294
-#: frappe/public/js/frappe/views/reports/report_view.js:1573
+#: frappe/public/js/frappe/views/reports/report_view.js:1588
 #: ui/src/components/GroupBy/GroupByTable.vue:242
 msgid "Total"
 msgstr "Tổng cộng"
@@ -29214,11 +29236,11 @@ msgstr "Tổng số email cần đồng bộ hóa trong quá trình đồng bộ
 msgid "Total:"
 msgstr "Tổng cộng:"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1277
+#: frappe/public/js/frappe/views/reports/report_view.js:1292
 msgid "Totals"
 msgstr "Tổng số"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1252
+#: frappe/public/js/frappe/views/reports/report_view.js:1267
 msgid "Totals Row"
 msgstr "Hàng tổng"
 
@@ -29281,7 +29303,7 @@ msgstr "Theo dõi nếu email của bạn đã được người nhận mở.\n"
 msgid "Track milestones for any document"
 msgstr "Theo dõi các mốc quan trọng của bất kỳ tài liệu nào"
 
-#: frappe/public/js/frappe/utils/utils.js:1775
+#: frappe/public/js/frappe/utils/utils.js:1784
 msgid "Tracking URL generated and copied to clipboard"
 msgstr "URL theo dõi đã được tạo và sao chép vào clipboard"
 
@@ -29327,7 +29349,7 @@ msgstr "Sự chuyển tiếp"
 msgid "Translatable"
 msgstr "Có thể dịch"
 
-#: frappe/public/js/frappe/views/reports/query_report.js:2248
+#: frappe/public/js/frappe/views/reports/query_report.js:2254
 msgid "Translate Data"
 msgstr "Dịch dữ liệu"
 
@@ -29338,7 +29360,7 @@ msgstr "Dịch dữ liệu"
 msgid "Translate Link Fields"
 msgstr "Dịch các trường liên kết"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1678
+#: frappe/public/js/frappe/views/reports/report_view.js:1693
 msgid "Translate values"
 msgstr "Dịch các giá trị"
 
@@ -29490,7 +29512,7 @@ msgstr "Phương pháp xác thực hai yếu tố"
 #: frappe/desk/doctype/system_console/system_console.json:75
 #: frappe/desk/doctype/workspace_link/workspace_link.json:30
 #: frappe/desk/doctype/workspace_shortcut/workspace_shortcut.json:29
-#: frappe/public/js/frappe/views/file/file_view.js:332
+#: frappe/public/js/frappe/views/file/file_view.js:333
 #: frappe/public/js/frappe/widgets/widget_dialog.js:379
 #: frappe/social/doctype/energy_point_log/energy_point_log.json:37
 #: frappe/website/doctype/web_template/web_template.json:44
@@ -29635,7 +29657,12 @@ msgstr "Không thể mở tập tin đính kèm. Bạn đã xuất nó dưới d
 msgid "Unable to read file format for {0}"
 msgstr "Không thể đọc định dạng tệp cho {0}"
 
-#: frappe/core/doctype/communication/email.py:188
+#: frappe/email/receive.py:653
+#, python-brace-format
+msgid "Unable to save email attachment {0}"
+msgstr ""
+
+#: frappe/core/doctype/communication/email.py:193
 msgid "Unable to send mail because of a missing email account. Please setup default Email Account from Settings > Email Account"
 msgstr "Không thể gửi mail do thiếu tài khoản email. Vui lòng thiết lập Tài khoản Email mặc định từ Cài đặt > Tài khoản Email"
 
@@ -29738,12 +29765,13 @@ msgstr "Chưa đọc"
 msgid "Unread Notification Sent"
 msgstr "Đã gửi thông báo chưa đọc"
 
-#: frappe/utils/safe_exec.py:747 frappe/utils/safe_exec.py:760
+#: frappe/utils/safe_exec.py:758
 msgid "Unsafe SQL query"
 msgstr "Truy vấn SQL không an toàn"
 
 #: frappe/public/js/frappe/data_import/data_exporter.js:163
 #: frappe/public/js/frappe/form/controls/multicheck.js:173
+#: frappe/public/js/frappe/list/list_view.js:753
 msgid "Unselect All"
 msgstr "Bỏ chọn tất cả"
 
@@ -29881,7 +29909,7 @@ msgstr "Cập nhật giá trị"
 msgid "Update from Frappe Cloud"
 msgstr "Cập nhật từ Frappe Cloud"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:387
+#: frappe/public/js/frappe/list/bulk_operations.js:392
 #, python-brace-format
 msgid "Update {0} records"
 msgstr "Cập nhật {0} bản ghi"
@@ -29903,7 +29931,7 @@ msgstr "Cập nhật thành công"
 msgid "Updated To A New Version 🎉"
 msgstr "Đã cập nhật lên phiên bản mới 🎉"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:384
+#: frappe/public/js/frappe/list/bulk_operations.js:389
 msgid "Updated successfully"
 msgstr "Đã cập nhật thành công"
 
@@ -29959,8 +29987,8 @@ msgstr "Nâng cấp gói"
 msgid "Upgrade your support experience with Frappe Helpdesk"
 msgstr "Nâng cao trải nghiệm hỗ trợ của bạn với Frappe Helpdesk"
 
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:143
-#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:144
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:132
+#: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:133
 #: frappe/public/js/frappe/form/grid.js:111
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:13
 msgid "Upload"
@@ -30318,11 +30346,11 @@ msgstr "Quyền của người dùng"
 #: frappe/core/page/permission_manager/permission_manager_help.html:97
 #: frappe/core/workspace/users/users.json:68
 #: frappe/public/js/frappe/views/reports/query_report.js:1974
-#: frappe/public/js/frappe/views/reports/report_view.js:1780
+#: frappe/public/js/frappe/views/reports/report_view.js:1795
 msgid "User Permissions"
 msgstr "Quyền của người dùng"
 
-#: frappe/public/js/frappe/list/list_view.js:1716
+#: frappe/public/js/frappe/list/list_view.js:1720
 msgctxt "Button in list view menu"
 msgid "User Permissions"
 msgstr "Quyền của người dùng"
@@ -30420,7 +30448,7 @@ msgstr "Người dùng không được phép xóa {0}: {1}"
 msgid "User permission already exists"
 msgstr "Quyền của người dùng đã tồn tại"
 
-#: frappe/www/login.py:180
+#: frappe/www/login.py:186
 #, python-brace-format
 msgid "User with email address {0} does not exist"
 msgstr "Không tồn tại người dùng với địa chỉ email {0}"
@@ -30455,7 +30483,7 @@ msgstr "Người dùng {0} không có quyền truy cập vào tài liệu này"
 msgid "User {0} does not have doctype access via role permission for document {1}"
 msgstr "Người dùng {0} không có quyền truy cập loại tài liệu thông qua quyền vai trò đối với tài liệu {1}"
 
-#: frappe/desk/doctype/workspace/workspace.py:273
+#: frappe/desk/doctype/workspace/workspace.py:301
 #, python-brace-format
 msgid "User {0} does not have the permission to create a Workspace."
 msgstr "Người dùng {0} không có quyền tạo Không gian làm việc."
@@ -30603,8 +30631,8 @@ msgstr "Hiệu lực"
 #: frappe/email/doctype/auto_email_report/auto_email_report.js:95
 #: frappe/integrations/doctype/query_parameters/query_parameters.json:23
 #: frappe/integrations/doctype/webhook_header/webhook_header.json:22
-#: frappe/public/js/frappe/list/bulk_operations.js:348
-#: frappe/public/js/frappe/list/bulk_operations.js:412
+#: frappe/public/js/frappe/list/bulk_operations.js:353
+#: frappe/public/js/frappe/list/bulk_operations.js:417
 #: frappe/public/js/frappe/list/list_view_permission_restrictions.html:4
 #: frappe/website/doctype/web_form/web_form.js:240
 #: frappe/website/doctype/website_meta_tag/website_meta_tag.json:23
@@ -30634,7 +30662,7 @@ msgstr "Giá trị đã thay đổi"
 msgid "Value To Be Set"
 msgstr "Giá trị được đặt"
 
-#: frappe/model/document.py:843 frappe/model/document.py:2723
+#: frappe/model/document.py:843 frappe/model/document.py:2736
 #, python-brace-format
 msgid "Value cannot be changed for {0}"
 msgstr "Giá trị không thể thay đổi cho {0}"
@@ -30657,7 +30685,7 @@ msgstr "Giá trị cho trường check chỉ có thể là 0 hoặc 1"
 msgid "Value for field {0} is too long in {1}. Length should be lesser than {2} characters"
 msgstr "Giá trị của trường {0} quá dài trong {1}. Độ dài phải nhỏ hơn {2} ký tự"
 
-#: frappe/model/document.py:2138
+#: frappe/model/document.py:2145
 #, python-brace-format
 msgid "Value for {0} cannot be a list"
 msgstr "Giá trị cho {0} không thể là danh sách"
@@ -30668,7 +30696,7 @@ msgstr "Giá trị cho {0} không thể là danh sách"
 msgid "Value from this field will be set as the due date in the ToDo"
 msgstr "Giá trị từ trường này sẽ được đặt làm ngày đến hạn trong ToDo"
 
-#: frappe/model/document.py:2500
+#: frappe/model/document.py:2507
 msgid "Value missing for"
 msgstr "Thiếu giá trị cho"
 
@@ -30682,7 +30710,7 @@ msgstr "Giá trị phải là một trong {0}"
 msgid "Value to Validate"
 msgstr "Giá trị cần xác thực"
 
-#: frappe/model/document.py:2796
+#: frappe/model/document.py:2809
 msgid "Value too big"
 msgstr "Giá trị quá lớn"
 
@@ -30714,7 +30742,7 @@ msgstr "Verdana"
 msgid "Verification"
 msgstr "Xác minh"
 
-#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:357
+#: frappe/templates/includes/login/login.js:334 frappe/twofactor.py:358
 msgid "Verification Code"
 msgstr "Mã xác minh"
 
@@ -30726,7 +30754,7 @@ msgstr "Liên kết xác minh"
 msgid "Verification code email not sent. Please contact Administrator."
 msgstr "Email mã xác minh không được gửi. Vui lòng liên hệ Quản trị viên."
 
-#: frappe/twofactor.py:244
+#: frappe/twofactor.py:245
 msgid "Verification code has been sent to your registered email address."
 msgstr "Mã xác minh đã được gửi đến địa chỉ email đã đăng ký của bạn."
 
@@ -31054,7 +31082,7 @@ msgstr "Trang web"
 msgid "Web Page Block"
 msgstr "Khối trang web"
 
-#: frappe/public/js/frappe/utils/utils.js:1728
+#: frappe/public/js/frappe/utils/utils.js:1737
 msgid "Web Page URL"
 msgstr "URL Trang Web"
 
@@ -31187,7 +31215,7 @@ msgstr "Phân tích trang web"
 #: frappe/website/doctype/web_form_request/web_form_request.json:105
 #: frappe/website/doctype/web_page/web_page.json:353
 #: frappe/website/doctype/website_script/website_script.json:34
-#: frappe/website/doctype/website_settings/website_settings.json:497
+#: frappe/website/doctype/website_settings/website_settings.json:506
 #: frappe/website/doctype/website_sidebar/website_sidebar.json:46
 #: frappe/website/doctype/website_slideshow/website_slideshow.json:62
 #: frappe/website/doctype/website_theme/website_theme.json:195
@@ -31230,7 +31258,7 @@ msgstr "Trường Tìm kiếm Website phải là tên trường hợp lệ"
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #. Label of a shortcut in the Website Workspace
-#: frappe/website/doctype/website_settings/website_settings.json:489
+#: frappe/website/doctype/website_settings/website_settings.json:498
 #: frappe/website/workspace/website/website.json:28
 msgid "Website Settings"
 msgstr "Cài đặt Website"
@@ -31268,7 +31296,7 @@ msgstr "Mục Slideshow Website"
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #: frappe/core/doctype/module_def/module_def.json:92
-#: frappe/website/doctype/website_settings/website_settings.json:116
+#: frappe/website/doctype/website_settings/website_settings.json:117
 #: frappe/website/doctype/website_theme/website_theme.json:187
 #: frappe/website/workspace/website/website.json:39
 msgid "Website Theme"
@@ -31280,14 +31308,18 @@ msgid "Website Theme Ignore App"
 msgstr "Website Theme Ignore App"
 
 #. Label of a Image field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:123
+#: frappe/website/doctype/website_settings/website_settings.json:124
 msgid "Website Theme Image"
 msgstr "Hình ảnh Giao diện Website"
 
 #. Label of a Code field in DocType 'Website Settings'
-#: frappe/website/doctype/website_settings/website_settings.json:130
+#: frappe/website/doctype/website_settings/website_settings.json:131
 msgid "Website Theme image link"
 msgstr "Liên kết hình ảnh giao diện Website"
+
+#: frappe/patches/v15_0/disable_default_website_signups.py:39
+msgid "Website signups are now disabled"
+msgstr ""
 
 #. Description of the 'Contact' (Table) field in DocType 'Security Settings'
 #: frappe/core/doctype/security_settings/security_settings.json:27
@@ -31353,7 +31385,7 @@ msgstr "Các ngày trong tuần"
 #: frappe/integrations/doctype/dropbox_settings/dropbox_settings.json:48
 #: frappe/integrations/doctype/google_drive/google_drive.json:55
 #: frappe/integrations/doctype/s3_backup_settings/s3_backup_settings.json:54
-#: frappe/public/js/frappe/utils/common.js:345
+#: frappe/public/js/frappe/utils/common.js:347
 #: frappe/social/doctype/energy_point_settings/energy_point_settings.json:37
 #: frappe/website/report/website_analytics/website_analytics.js:24
 msgid "Weekly"
@@ -31394,7 +31426,7 @@ msgstr "URL chào mừng"
 
 #. Name of a Workspace
 #: frappe/core/workspace/welcome_workspace/welcome_workspace.json:13
-#: frappe/desk/desktop.py:482
+#: frappe/desk/desktop.py:487
 msgid "Welcome Workspace"
 msgstr "Chào mừng không gian làm việc"
 
@@ -31688,7 +31720,7 @@ msgstr "Danh sách nhanh không gian làm việc"
 msgid "Workspace Shortcut"
 msgstr "Phím tắt không gian làm việc"
 
-#: frappe/desk/doctype/workspace/workspace.py:305
+#: frappe/desk/doctype/workspace/workspace.py:333
 msgid "Workspace not found"
 msgstr "Không tìm thấy không gian làm việc"
 
@@ -31736,11 +31768,11 @@ msgstr "Kết thúc"
 msgid "Write"
 msgstr "Viết"
 
-#: frappe/model/document.py:2630
+#: frappe/model/document.py:2637
 msgid "Wrong Fetch From value"
 msgstr "Tìm nạp sai giá trị từ"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:516
+#: frappe/public/js/frappe/views/reports/report_view.js:531
 msgid "X Axis Field"
 msgstr "Trường trục X"
 
@@ -31754,7 +31786,7 @@ msgstr "Trường X"
 msgid "XLSX"
 msgstr "XLSX"
 
-#: frappe/public/js/frappe/file_uploader/FileUploader.vue:645
+#: frappe/public/js/frappe/file_uploader/FileUploader.vue:643
 msgid "XMLHttpRequest Error"
 msgstr "Lỗi XMLHttpRequest"
 
@@ -31763,7 +31795,7 @@ msgstr "Lỗi XMLHttpRequest"
 msgid "Y Axis"
 msgstr "Trục Y"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:523
+#: frappe/public/js/frappe/views/reports/report_view.js:538
 msgid "Y Axis Fields"
 msgstr "Trường trục Y"
 
@@ -31804,7 +31836,7 @@ msgstr "Năm"
 #: frappe/desk/doctype/event/event.json:137
 #: frappe/desk/doctype/number_card/number_card.json:111
 #: frappe/email/doctype/auto_email_report/auto_email_report.json:146
-#: frappe/public/js/frappe/utils/common.js:349
+#: frappe/public/js/frappe/utils/common.js:351
 msgid "Yearly"
 msgstr "Hàng năm"
 
@@ -31922,7 +31954,7 @@ msgstr "Bạn không được phép xuất {} doctype"
 msgid "You are not allowed to print this report"
 msgstr "Bạn không được phép in báo cáo này"
 
-#: frappe/public/js/frappe/views/communication.js:797
+#: frappe/public/js/frappe/views/communication.js:799
 msgid "You are not allowed to send emails related to this document"
 msgstr "Bạn không được phép gửi email liên quan đến tài liệu này"
 
@@ -32011,6 +32043,10 @@ msgstr "Bạn có thể tắt {0} này thay vì xóa nó."
 msgid "You can increase the limit from System Settings."
 msgstr "Bạn có thể tăng giới hạn từ Cài đặt Hệ thống."
 
+#: frappe/desk/doctype/workspace/workspace.py:114
+msgid "You can only edit your own private workspace."
+msgstr ""
+
 #: frappe/website/doctype/discussion_topic/discussion_topic.py:36
 msgid "You can only edit your own replies."
 msgstr ""
@@ -32032,7 +32068,7 @@ msgstr "Bạn chỉ có thể in tối đa {0} tài liệu mỗi lần"
 msgid "You can only unfollow documents for yourself."
 msgstr "Quý vị chỉ có thể hủy theo dõi tài liệu cho chính mình."
 
-#: frappe/handler.py:244
+#: frappe/handler.py:248
 msgid "You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."
 msgstr "Bạn chỉ có thể tải lên tài liệu JPG, PNG, GIF, PDF, TXT, CSV hoặc Microsoft."
 
@@ -32138,10 +32174,14 @@ msgctxt "Form timeline"
 msgid "You created this document {0}"
 msgstr "Bạn đã tạo tài liệu này {0}"
 
-#: frappe/client.py:470
+#: frappe/client.py:479
 #, python-brace-format
 msgid "You do not have Read or Select Permissions for {}"
 msgstr "Bạn không có quyền Đọc hoặc Chọn đối với {}"
+
+#: frappe/desk/desktop.py:413
+msgid "You do not have access to this workspace."
+msgstr ""
 
 #: frappe/public/js/frappe/request.js:172
 msgid "You do not have enough permissions to access this resource. Please contact your manager to get access."
@@ -32192,8 +32232,8 @@ msgstr "Bạn không có quyền hủy tất cả tài liệu được liên k�
 msgid "You don't have access to Report: {0}"
 msgstr "Bạn không có quyền truy cập vào Báo cáo: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1077
-#: frappe/website/doctype/web_form/web_form.py:1123
+#: frappe/website/doctype/web_form/web_form.py:1078
+#: frappe/website/doctype/web_form/web_form.py:1124
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "Bạn không có quyền truy cập DocType {0}."
@@ -32244,7 +32284,7 @@ msgstr "Bạn đã đạt được {0} điểm"
 msgid "You have a new message from: "
 msgstr "Quý vị có một tin nhắn mới từ: "
 
-#: frappe/handler.py:128
+#: frappe/handler.py:131
 msgid "You have been successfully logged out"
 msgstr "Bạn đã đăng xuất thành công"
 
@@ -32253,7 +32293,7 @@ msgstr "Bạn đã đăng xuất thành công"
 msgid "You have hit the row size limit on database table: {0}"
 msgstr "Bạn đã đạt đến giới hạn kích thước hàng trên bảng cơ sở dữ liệu: {0}"
 
-#: frappe/public/js/frappe/list/bulk_operations.js:426
+#: frappe/public/js/frappe/list/bulk_operations.js:431
 msgid "You have not entered a value. The field will be set to empty."
 msgstr "Bạn chưa nhập giá trị. Trường này sẽ được đặt thành trống."
 
@@ -32261,7 +32301,7 @@ msgstr "Bạn chưa nhập giá trị. Trường này sẽ được đặt thàn
 msgid "You have received a ❤️ like on your blog post"
 msgstr "Bài viết blog của bạn đã nhận được một lượt thích ❤️"
 
-#: frappe/twofactor.py:437
+#: frappe/twofactor.py:438
 msgid "You have to enable Two Factor Auth from System Settings."
 msgstr "Bạn phải bật Xác thực hai yếu tố từ Cài đặt hệ thống."
 
@@ -32282,12 +32322,12 @@ msgstr "Bạn chưa thấy {0}"
 msgid "You haven't added any Dashboard Charts or Number Cards yet."
 msgstr "Bạn chưa thêm biểu đồ trang tổng quan hoặc thẻ số nào."
 
-#: frappe/public/js/frappe/list/list_view.js:508
+#: frappe/public/js/frappe/list/list_view.js:511
 #, python-brace-format
 msgid "You haven't created a {0} yet"
 msgstr "Bạn chưa tạo {0}"
 
-#: frappe/rate_limiter.py:164
+#: frappe/rate_limiter.py:161
 msgid "You hit the rate limit because of too many requests. Please try after sometime."
 msgstr "Bạn đã đạt đến giới hạn tốc độ vì có quá nhiều yêu cầu. Vui lòng thử lại sau."
 
@@ -32304,7 +32344,7 @@ msgstr "Bạn là người chỉnh sửa tài liệu này lần cuối"
 msgid "You must add atleast one link."
 msgstr "Bạn phải thêm ít nhất một liên kết."
 
-#: frappe/website/doctype/web_form/web_form.py:1110
+#: frappe/website/doctype/web_form/web_form.py:1111
 msgid "You must be logged in to use this form."
 msgstr "Bạn phải đăng nhập để sử dụng biểu mẫu này."
 
@@ -32318,11 +32358,11 @@ msgstr ""
 msgid "You need the '{0}' permission on {1} {2} to perform this action."
 msgstr "Bạn cần có quyền '{0}' trên {1} {2} để thực hiện hành động này."
 
-#: frappe/desk/doctype/workspace/workspace.py:125
+#: frappe/desk/doctype/workspace/workspace.py:153
 msgid "You need to be Workspace Manager to delete a public workspace."
 msgstr "Bạn cần là Quản lý Không gian làm việc để xóa không gian làm việc công khai."
 
-#: frappe/desk/doctype/workspace/workspace.py:71
+#: frappe/desk/doctype/workspace/workspace.py:76
 msgid "You need to be Workspace Manager to edit this document"
 msgstr "Bạn cần là Quản lý Không gian làm việc để chỉnh sửa tài liệu này"
 
@@ -32343,7 +32383,7 @@ msgstr "Bạn cần phải đăng nhập để truy cập trang này"
 msgid "You need to be logged in to access this {0}."
 msgstr "Bạn cần phải đăng nhập để truy cập {0} này."
 
-#: frappe/desk/doctype/workspace/workspace.py:94
+#: frappe/desk/doctype/workspace/workspace.py:122
 #, python-brace-format
 msgid "You need to be {0} to rename this document"
 msgstr "Bạn cần là {0} để đổi tên tài liệu này"
@@ -32387,7 +32427,7 @@ msgstr "Bạn cần có quyền ghi trên {0} {1} để đổi tên"
 msgid "You need write permissions to add attachments to this record."
 msgstr ""
 
-#: frappe/client.py:498
+#: frappe/client.py:507
 #, python-brace-format
 msgid "You need {0} permission to fetch values from {1} {2}"
 msgstr "Bạn cần có quyền {0} để tìm nạp các giá trị từ {1} {2}"
@@ -32672,7 +32712,7 @@ msgstr "align-right"
 msgid "amend"
 msgstr "sửa đổi"
 
-#: frappe/public/js/frappe/utils/utils.js:406 frappe/utils/data.py:1415
+#: frappe/public/js/frappe/utils/utils.js:415 frappe/utils/data.py:1415
 msgid "and"
 msgstr "và"
 
@@ -32880,7 +32920,7 @@ msgstr "tạo"
 msgid "cyan"
 msgstr "lục lam"
 
-#: frappe/public/js/frappe/utils/utils.js:1127
+#: frappe/public/js/frappe/utils/utils.js:1136
 msgctxt "Days (Field: Duration)"
 msgid "d"
 msgstr "d"
@@ -33161,7 +33201,7 @@ msgstr "màu xám"
 msgid "gzip not found in PATH! This is required to take a backup."
 msgstr "gzip không tìm thấy trong PATH! Điều này cần thiết để tạo bản sao lưu."
 
-#: frappe/public/js/frappe/utils/utils.js:1131
+#: frappe/public/js/frappe/utils/utils.js:1140
 msgctxt "Hours (Field: Duration)"
 msgid "h"
 msgstr "h"
@@ -33312,7 +33352,7 @@ msgstr "đã đăng nhập"
 msgid "long"
 msgstr "dài"
 
-#: frappe/public/js/frappe/utils/utils.js:1135
+#: frappe/public/js/frappe/utils/utils.js:1144
 msgctxt "Minutes (Field: Duration)"
 msgid "m"
 msgstr "m"
@@ -33466,7 +33506,7 @@ msgstr "on_update_after_submit"
 msgid "only."
 msgstr "chỉ."
 
-#: frappe/public/js/frappe/utils/utils.js:403
+#: frappe/public/js/frappe/utils/utils.js:412
 #: frappe/website/doctype/web_form/web_form.js:388 frappe/www/login.html:89
 #: frappe/www/login.py:112
 msgid "or"
@@ -33668,7 +33708,7 @@ msgstr "retweet"
 msgid "road"
 msgstr "đường"
 
-#: frappe/public/js/frappe/utils/utils.js:1139
+#: frappe/public/js/frappe/utils/utils.js:1148
 msgctxt "Seconds (Field: Duration)"
 msgid "s"
 msgstr "s"
@@ -33944,7 +33984,7 @@ msgstr "các giá trị được phân tách bằng dấu phẩy"
 msgid "version_table"
 msgstr "phiên bản_bảng"
 
-#: frappe/automation/doctype/assignment_rule/assignment_rule.py:418
+#: frappe/automation/doctype/assignment_rule/assignment_rule.py:420
 msgid "via Assignment Rule"
 msgstr "thông qua Quy tắc phân công"
 
@@ -34100,8 +34140,8 @@ msgstr "{0} ({1}) (bắt buộc 1 hàng)"
 msgid "{0} ({1}) - {2}%"
 msgstr "{0} ({1}) - {2}%"
 
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:372
-#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:376
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:371
+#: frappe/public/js/frappe/ui/toolbar/awesome_bar.js:375
 #, python-brace-format
 msgid "{0} = {1}"
 msgstr "{0} = {1}"
@@ -34111,7 +34151,7 @@ msgstr "{0} = {1}"
 msgid "{0} Calendar"
 msgstr "{0} Lịch"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:596
+#: frappe/public/js/frappe/views/reports/report_view.js:611
 #, python-brace-format
 msgid "{0} Chart"
 msgstr "{0} Biểu đồ"
@@ -34119,7 +34159,7 @@ msgstr "{0} Biểu đồ"
 #: frappe/core/page/dashboard_view/dashboard_view.js:67
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:347
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:348
-#: frappe/public/js/frappe/utils/utils.js:943
+#: frappe/public/js/frappe/utils/utils.js:952
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:12
 #, python-brace-format
 msgid "{0} Dashboard"
@@ -34149,7 +34189,7 @@ msgstr "{0} Thích"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:83
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:84
-#: frappe/public/js/frappe/utils/utils.js:937
+#: frappe/public/js/frappe/utils/utils.js:946
 #: frappe/public/js/frappe/widgets/chart_widget.js:318 frappe/www/list.html:4
 #: frappe/www/list.html:8
 #, python-brace-format
@@ -34166,7 +34206,7 @@ msgstr "{0} tháng"
 msgid "{0} Map"
 msgstr "{0} Bản đồ"
 
-#: frappe/public/js/frappe/utils/utils.js:940
+#: frappe/public/js/frappe/utils/utils.js:949
 #, python-brace-format
 msgid "{0} Modules"
 msgstr "{0} Mô-đun"
@@ -34176,14 +34216,14 @@ msgstr "{0} Mô-đun"
 msgid "{0} Name"
 msgstr "{0} Tên"
 
-#: frappe/model/document.py:2826
+#: frappe/model/document.py:2839
 #, python-brace-format
 msgid "{0} Not allowed to change {1} after submission from {2} to {3}"
 msgstr "{0} Không được phép thay đổi {1} sau khi gửi từ {2} thành {3}"
 
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:95
 #: frappe/public/js/frappe/ui/toolbar/search_utils.js:96
-#: frappe/public/js/frappe/utils/utils.js:934
+#: frappe/public/js/frappe/utils/utils.js:943
 #: frappe/public/js/frappe/widgets/chart_widget.js:326
 #, python-brace-format
 msgid "{0} Report"
@@ -34234,7 +34274,7 @@ msgstr "{0} đã thêm 1 hàng vào {1}"
 msgid "{0} added {1} rows to {2}"
 msgstr "{0} đã thêm {1} hàng vào {2}"
 
-#: frappe/public/js/frappe/form/controls/data.js:215
+#: frappe/public/js/frappe/form/controls/data.js:225
 #, python-brace-format
 msgid "{0} already exists. Select another name"
 msgstr "{0} đã tồn tại. Chọn tên khác"
@@ -34384,7 +34424,7 @@ msgstr "{0} chứa một biểu thức Fetch From không hợp lệ, Fetch From 
 msgid "{0} contains invalid field(s): {1}"
 msgstr ""
 
-#: frappe/public/js/frappe/views/interaction.js:261
+#: frappe/public/js/frappe/views/interaction.js:265
 #, python-brace-format
 msgid "{0} created successfully"
 msgstr "{0} được tạo thành công"
@@ -34448,13 +34488,13 @@ msgstr "{0} ngày"
 msgid "{0} days ago"
 msgstr "{0} ngày trước"
 
-#: frappe/desk/doctype/notification_type/notification_type.py:90
+#: frappe/desk/doctype/notification_type/notification_type.py:91
 #, python-brace-format
 msgid "{0} does not exist"
 msgstr ""
 
-#: frappe/website/doctype/website_settings/website_settings.py:96
-#: frappe/website/doctype/website_settings/website_settings.py:116
+#: frappe/website/doctype/website_settings/website_settings.py:97
+#: frappe/website/doctype/website_settings/website_settings.py:117
 #, python-brace-format
 msgid "{0} does not exist in row {1}"
 msgstr "{0} không tồn tại trong hàng {1}"
@@ -34534,8 +34574,8 @@ msgstr "{0} giờ trước"
 msgid "{0} if you are not redirected within {1} seconds"
 msgstr "{0} nếu bạn không được chuyển hướng trong vòng {1} giây"
 
-#: frappe/website/doctype/website_settings/website_settings.py:102
-#: frappe/website/doctype/website_settings/website_settings.py:122
+#: frappe/website/doctype/website_settings/website_settings.py:103
+#: frappe/website/doctype/website_settings/website_settings.py:123
 #, python-brace-format
 msgid "{0} in row {1} cannot have both URL and child items"
 msgstr "{0} ở hàng {1} không thể có cả URL và các mục con"
@@ -34570,7 +34610,7 @@ msgstr "{0} là trường Dữ liệu không hợp lệ."
 msgid "{0} is an invalid email address in 'Recipients'"
 msgstr "{0} là địa chỉ email không hợp lệ trong 'Người nhận'"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1489
+#: frappe/public/js/frappe/views/reports/report_view.js:1504
 #, python-brace-format
 msgid "{0} is between {1} and {2}"
 msgstr "{0} nằm giữa {1} và {2}"
@@ -34581,32 +34621,32 @@ msgstr "{0} nằm giữa {1} và {2}"
 msgid "{0} is currently {1}"
 msgstr "{0} hiện đang {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1458
+#: frappe/public/js/frappe/views/reports/report_view.js:1473
 #, python-brace-format
 msgid "{0} is equal to {1}"
 msgstr "{0} bằng {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1478
+#: frappe/public/js/frappe/views/reports/report_view.js:1493
 #, python-brace-format
 msgid "{0} is greater than or equal to {1}"
 msgstr "{0} lớn hơn hoặc bằng {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1468
+#: frappe/public/js/frappe/views/reports/report_view.js:1483
 #, python-brace-format
 msgid "{0} is greater than {1}"
 msgstr "{0} lớn hơn {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1483
+#: frappe/public/js/frappe/views/reports/report_view.js:1498
 #, python-brace-format
 msgid "{0} is less than or equal to {1}"
 msgstr "{0} nhỏ hơn hoặc bằng {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1473
+#: frappe/public/js/frappe/views/reports/report_view.js:1488
 #, python-brace-format
 msgid "{0} is less than {1}"
 msgstr "{0} nhỏ hơn {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1508
+#: frappe/public/js/frappe/views/reports/report_view.js:1523
 #, python-brace-format
 msgid "{0} is like {1}"
 msgstr "{0} giống như {1}"
@@ -34642,17 +34682,17 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} không phải là DocType hợp lệ cho Liên kết Động"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:193
+#: frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} không phải là Địa chỉ Email hợp lệ"
 
-#: frappe/utils/__init__.py:161
+#: frappe/utils/__init__.py:166
 #, python-brace-format
 msgid "{0} is not a valid Name"
 msgstr "{0} không phải là Tên hợp lệ"
 
-#: frappe/utils/__init__.py:141
+#: frappe/utils/__init__.py:146
 #, python-brace-format
 msgid "{0} is not a valid Phone Number"
 msgstr "{0} không phải là số điện thoại hợp lệ"
@@ -34692,22 +34732,22 @@ msgstr "{0} không phải là vai trò được phép cho {1}"
 msgid "{0} is not an enabled Print Format for a Report"
 msgstr "{0} không phải là Định dạng in đã bật cho Báo cáo."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1463
+#: frappe/public/js/frappe/views/reports/report_view.js:1478
 #, python-brace-format
 msgid "{0} is not equal to {1}"
 msgstr "{0} không bằng {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1510
+#: frappe/public/js/frappe/views/reports/report_view.js:1525
 #, python-brace-format
 msgid "{0} is not like {1}"
 msgstr "{0} không giống {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1504
+#: frappe/public/js/frappe/views/reports/report_view.js:1519
 #, python-brace-format
 msgid "{0} is not one of {1}"
 msgstr "{0} không nằm trong {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1514
+#: frappe/public/js/frappe/views/reports/report_view.js:1529
 #, python-brace-format
 msgid "{0} is not set"
 msgstr "{0} chưa được đặt"
@@ -34717,12 +34757,12 @@ msgstr "{0} chưa được đặt"
 msgid "{0} is now default print format for {1} doctype"
 msgstr "{0} hiện là định dạng in mặc định cho doctype {1}"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1497
+#: frappe/public/js/frappe/views/reports/report_view.js:1512
 #, python-brace-format
 msgid "{0} is one of {1}"
 msgstr "{0} nằm trong {1}"
 
-#: frappe/email/doctype/email_account/email_account.py:279
+#: frappe/email/doctype/email_account/email_account.py:280
 #: frappe/model/naming.py:210
 #: frappe/printing/doctype/print_format/print_format.py:102
 #: frappe/printing/doctype/print_format/print_format.py:105
@@ -34736,17 +34776,17 @@ msgstr "{0} là bắt buộc"
 msgid "{0} is required."
 msgstr "{0} là bắt buộc."
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1513
+#: frappe/public/js/frappe/views/reports/report_view.js:1528
 #, python-brace-format
 msgid "{0} is set"
 msgstr "{0} được đặt"
 
-#: frappe/public/js/frappe/views/reports/report_view.js:1492
+#: frappe/public/js/frappe/views/reports/report_view.js:1507
 #, python-brace-format
 msgid "{0} is within {1}"
 msgstr "{0} nằm trong {1}"
 
-#: frappe/public/js/frappe/list/list_view.js:1629
+#: frappe/public/js/frappe/list/list_view.js:1633
 #, python-brace-format
 msgid "{0} items selected"
 msgstr "{0} mục đã chọn"
@@ -34802,42 +34842,42 @@ msgstr "{0} phút trước"
 msgid "{0} months ago"
 msgstr "{0} tháng trước"
 
-#: frappe/model/document.py:1802
+#: frappe/model/document.py:1809
 #, python-brace-format
 msgid "{0} must be after {1}"
 msgstr "{0} phải sau {1}"
 
-#: frappe/model/document.py:1560
+#: frappe/model/document.py:1567
 #, python-brace-format
 msgid "{0} must be beginning with '{1}'"
 msgstr "{0} phải bắt đầu bằng '{1}'"
 
-#: frappe/model/document.py:1562
+#: frappe/model/document.py:1569
 #, python-brace-format
 msgid "{0} must be equal to '{1}'"
 msgstr "{0} phải bằng '{1}'"
 
-#: frappe/model/document.py:1558
+#: frappe/model/document.py:1565
 #, python-brace-format
 msgid "{0} must be none of {1}"
 msgstr "{0} không được phép nào trong số {1}"
 
-#: frappe/model/document.py:1556 frappe/utils/csvutils.py:168
+#: frappe/model/document.py:1563 frappe/utils/csvutils.py:168
 #, python-brace-format
 msgid "{0} must be one of {1}"
 msgstr "{0} phải là một trong {1}"
 
-#: frappe/model/document.py:2557
+#: frappe/model/document.py:2564
 #, python-brace-format
 msgid "{0} must be set first"
 msgstr "{0} phải được đặt trước"
 
-#: frappe/model/document.py:2415
+#: frappe/model/document.py:2422
 #, python-brace-format
 msgid "{0} must be unique"
 msgstr "{0} phải là duy nhất"
 
-#: frappe/model/document.py:1564
+#: frappe/model/document.py:1571
 #, python-brace-format
 msgid "{0} must be {1} {2}"
 msgstr "{0} phải {1} {2}"
@@ -34849,7 +34889,7 @@ msgid "{0} must begin and end with a letter and can only contain letters,\n"
 msgstr "{0} phải bắt đầu và kết thúc bằng chữ cái, và chỉ có thể chứa chữ cái,\n"
 "\t\t\t\tdấu gạch ngang hoặc dấu gạch dưới."
 
-#: frappe/desk/doctype/notification_type/notification_type.py:96
+#: frappe/desk/doctype/notification_type/notification_type.py:97
 #, python-brace-format
 msgid "{0} never sends email, so it cannot be enabled for users."
 msgstr ""
@@ -34870,13 +34910,13 @@ msgid "{0} not found"
 msgstr "{0} không tìm thấy"
 
 #: frappe/core/doctype/report/report.py:458
-#: frappe/public/js/frappe/list/list_view.js:1022
+#: frappe/public/js/frappe/list/list_view.js:1025
 #: ui/src/components/GroupBy/GroupByTable.vue:186
 #, python-brace-format
 msgid "{0} of {1}"
 msgstr "{0} trong số {1}"
 
-#: frappe/public/js/frappe/list/list_view.js:1024
+#: frappe/public/js/frappe/list/list_view.js:1027
 #, python-brace-format
 msgid "{0} of {1} ({2} rows with children)"
 msgstr "{0} trong số {1} ({2} hàng có con)"
@@ -34960,7 +35000,7 @@ msgstr "{0} đã hoàn tác {1}"
 msgid "{0} role does not have permission on any doctype"
 msgstr "Vai trò {0} không có quyền đối với bất kỳ loại tài liệu nào"
 
-#: frappe/model/document.py:1795
+#: frappe/model/document.py:1802
 #, python-brace-format
 msgid "{0} row #{1}: "
 msgstr "{0} hàng #{1}: "
@@ -35036,7 +35076,7 @@ msgstr "{0} để ngừng nhận email loại này"
 
 #: frappe/public/js/frappe/form/controls/date_range.js:48
 #: frappe/public/js/frappe/form/controls/date_range.js:64
-#: frappe/public/js/frappe/form/formatters.js:236
+#: frappe/public/js/frappe/form/formatters.js:239
 #, python-brace-format
 msgid "{0} to {1}"
 msgstr "{0} đến {1}"
@@ -35097,12 +35137,12 @@ msgstr "{0} {1} đã thêm"
 msgid "{0} {1} added to Dashboard {2}"
 msgstr "{0} {1} đã thêm vào Trang tổng quan {2}"
 
-#: frappe/model/document.py:2348 frappe/model/rename_doc.py:99
+#: frappe/model/document.py:2355 frappe/model/rename_doc.py:99
 #, python-brace-format
 msgid "{0} {1} already exists"
 msgstr "{0} {1} đã tồn tại"
 
-#: frappe/model/document.py:2663
+#: frappe/model/document.py:2670
 #, python-brace-format
 msgid "{0} {1} cannot be \"{2}\". It should be one of \"{3}\""
 msgstr "{0} {1} không thể là \"{2}\". Nó nên là một trong \"{3}\""
@@ -35132,7 +35172,7 @@ msgstr "{0} {1} không tìm thấy"
 msgid "{0} {1}: Submitted Record cannot be deleted. You must {2} Cancel {3} it first."
 msgstr "{0} {1}: Không thể xóa Bản ghi đã gửi. Trước tiên, bạn phải {2} Hủy {3} nó."
 
-#: frappe/model/document.py:2787
+#: frappe/model/document.py:2800
 #, python-brace-format
 msgid "{0}, Row {1}"
 msgstr "{0}, Hàng {1}"
@@ -35142,7 +35182,7 @@ msgstr "{0}, Hàng {1}"
 msgid "{0}/{1} complete | Please leave this tab open until completion."
 msgstr "{0}/{1} hoàn thành | Vui lòng để tab này mở cho đến khi hoàn tất."
 
-#: frappe/model/document.py:2792
+#: frappe/model/document.py:2805
 #, python-brace-format
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) sẽ bị cắt ngắn, vì số ký tự tối đa cho phép là {2}"

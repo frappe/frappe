@@ -1099,6 +1099,30 @@ class TestDBQuery(FrappeTestCase):
 			self.assertTrue("name" in data[0])
 			self.assertEqual(len(data[0]), 1)
 
+	def test_permlevel_fields_cannot_be_added_to_a_single_field(self):
+		with setup_patched_blog_post(), setup_test_user(set_user=True):
+			for field in (
+				"name`,`published",
+				"`name`,`published`",
+				"name` , published",
+				" `name`,`published`",
+				" name,published",
+				"name`#\n,`published",
+				"name` #\n , `published",
+				"name`#,`published as alias",
+			):
+				with self.subTest(field=field):
+					self.assertRaises(frappe.DataError, frappe.get_list, "Blog Post", fields=[field], limit=1)
+
+			for field in (
+				"`tabBlog Post`.name,`tabBlog Post`.published",
+				"name as title_alias,published",
+				"ifnull(name, published) as joined",
+			):
+				with self.subTest(field=field):
+					data = frappe.get_list("Blog Post", fields=["name", field], limit=1)
+					self.assertEqual(list(data[0]), ["name"])
+
 	def test_permlevel_fields_in_filters(self):
 		# A permlevel-protected field must not be usable in filters,
 		# else get_count / get_list tell its value one guess at a time.
