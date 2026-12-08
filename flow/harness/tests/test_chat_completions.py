@@ -20,7 +20,7 @@ from flow_harness.events import (
 	UserMessage,
 )
 from flow_harness.model import ModelRequest, ProviderError
-from flow_harness.model.catalog import ModelFacts
+from flow_harness.model.catalog import ModelFacts, model_facts
 from flow_harness.model.chat_completions import ChatCompletionsModel, _openai_messages
 
 FACTS = ModelFacts(
@@ -112,19 +112,26 @@ class _Body(httpx.AsyncByteStream):
 
 def test_a_grove_chat_never_loads_litellm():
 	script = """
-import asyncio, sys, httpx
+import asyncio, json, sys, httpx
 from flow_harness.events import UserMessage
 from flow_harness.model import ModelRequest, get_model
 from flow_harness.model.reasoning import reasoning_params
 
-name = "grove/openai/gpt-6-luna"
-model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "high"))
-model._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, text=sys.argv[1])))
+name = "grove/deepseek/deepseek-v4-pro"
+sent = []
+
+def handler(request):
+	sent.append(json.loads(request.content))
+	return httpx.Response(200, text=sys.argv[1])
+
+model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "medium"))
+model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 async def run():
 	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
 
 assert asyncio.run(run())[-2].text == "ok"
+assert sent[0]["reasoning_effort"] == "high"  # the nearest level the model has
 assert "litellm" not in sys.modules
 """
 	subprocess.run([sys.executable, "-c", script, _answer()], check=True)
@@ -180,6 +187,68 @@ async def test_sends_one_streamed_request_in_the_providers_words():
 	assert set(json.loads(sent[2].content)) == {"model", "messages", "stream", "stream_options"}
 	assert "authorization" not in sent[2].headers
 	assert sent[2].extensions["timeout"]["read"] == 120
+
+
+async def test_a_thinking_level_goes_out_at_one_the_model_has():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	def facts(*options):
+		return ModelFacts(
+			context_window=1, max_output_tokens=None, supports_images=False, prices={}, thinking=options
+		)
+
+	async def thinking(effort, facts, model_id="acme/gpt", **kwargs):
+		"""The thinking fields sent for a session at `effort`."""
+		model = _model(handler, facts=facts, **kwargs)
+		model._model_id = model_id
+		await _collect(model, params={"reasoning_effort": effort})
+		return {key: sent[-1][key] for key in ("reasoning_effort", "thinking") if key in sent[-1]}
+
+	# a level the model lacks becomes the next one up, else the next one down
+	deepseek = model_facts("deepseek/deepseek-v4-pro")
+	for effort, level in (
+		("minimal", "low"),
+		("low", "low"),
+		("medium", "high"),
+		("high", "high"),
+		("xhigh", "max"),
+		("max", "max"),
+	):
+		assert await thinking(effort, deepseek) == {"reasoning_effort": level}, effort
+	low_only = facts({"type": "effort", "values": ["low"]})
+	assert await thinking("max", low_only) == {"reasoning_effort": "low"}
+	# a model that does not think, or that has no levels, is sent none
+	for known in (facts(), facts({"type": "toggle"})):
+		assert await thinking("high", known) == {}
+	# one the list does not know is sent the level as asked
+	assert await thinking("minimal", None) == {"reasoning_effort": "minimal"}
+
+	# "off" in the provider's own words, and only for a model the list says can stop thinking
+	assert await thinking("off", model_facts("openai/gpt-6-luna")) == {"reasoning_effort": "none"}
+	assert await thinking("off", deepseek, "deepseek/deepseek-v4-pro") == {"thinking": {"type": "disabled"}}
+	for known, model_id in (
+		(model_facts("openai/gpt-6.2-sol"), "openai/gpt-6.2-sol"),
+		(low_only, "acme/gpt"),
+		(facts({"type": "toggle"}), "acme/gpt"),  # the switch is DeepSeek's: no other model is sent it
+		(facts(), "deepseek/plain"),
+		(None, "deepseek/unlisted"),
+	):
+		assert await thinking("off", known, model_id) == {}, model_id
+
+	# a value that is no level of Flow's goes as written
+	assert await thinking("none", low_only) == {"reasoning_effort": "none"}
+	# the session's level stands over the one in the model's params, the params' own fields over both
+	assert await thinking("off", deepseek, "deepseek/x", params={"reasoning_effort": "max"}) == {
+		"thinking": {"type": "disabled"}
+	}
+	own = {"thinking": {"type": "enabled"}}
+	assert await thinking("off", deepseek, "deepseek/x", params=own) == own
+	await _collect(_model(handler, facts=deepseek, params={"reasoning_effort": "medium"}))
+	assert sent[-1]["reasoning_effort"] == "high"
 
 
 async def test_follows_a_redirect_with_the_same_request():
