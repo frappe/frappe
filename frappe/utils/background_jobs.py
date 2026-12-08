@@ -323,11 +323,11 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 	if is_async:
 		frappe.init(site, force=True, is_job=True)
-		frappe.connect()
 		if os.environ.get("CI"):
 			from frappe.tests.utils import toggle_test_mode
 
 			toggle_test_mode(True)
+		frappe.connect()
 
 		if user:
 			frappe.set_user(user)
