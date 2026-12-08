@@ -1,10 +1,6 @@
 [project]
 name = "frappe-flow"
-<<<<<<< HEAD
-version = "0.1.28"
-=======
 version = "0.1.30"
->>>>>>> 6e1f844 (chore(flow): bump frappe-flow to 0.1.30)
 description = "An open-source agent harness."
 readme = "README.md"
 license = "MIT"
