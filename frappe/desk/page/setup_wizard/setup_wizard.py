@@ -325,8 +325,8 @@ def update_global_settings(args):  # nosemgrep
 
 
 def apply_telemetry_preference(telemetry_enabled):
-	# Applied only after the wizard's own completion event: setup events (funnel,
-	# persona) are always captured — this checkbox governs tracking after setup.
+	# Applied only after the wizard's own completion event: on a site that already
+	# has telemetry on, setup events (funnel, persona) are captured whatever the choice.
 	frappe.db.set_single_value("System Settings", "enable_telemetry", cint(telemetry_enabled))
 
 

@@ -48,7 +48,7 @@ class TestChromiumDownload(UnitTestCase):
 		return os.path.join(bench_path, "chromium", "chrome-linux", "headless_shell")
 
 	def test_linux_arm64_archive_leaves_headless_shell_executable(self):
-		"""The arm64 build already unpacks to chrome-linux/headless_shell and skips the rename branch."""
+		"""Playwright's arm64 build already unpacks to chrome-linux/headless_shell and skips the rename branch."""
 		executable = self.download(_archive_containing("chrome-linux/headless_shell"))
 
 		self.assertTrue(os.path.exists(executable), f"{executable} was not extracted")
@@ -72,4 +72,4 @@ class TestChromiumDownload(UnitTestCase):
 		):
 			url = get_chromium_download_url()
 
-		self.assertTrue(url.endswith("/chromium-headless-shell-linux-arm64.zip"), url)
+		self.assertTrue(url.endswith("/linux-arm64/chrome-headless-shell-linux-arm64.zip"), url)

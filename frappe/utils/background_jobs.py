@@ -1,3 +1,4 @@
+import logging
 import os
 import random
 import signal
@@ -26,6 +27,8 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
+import frappe.utils.logger
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -320,11 +323,11 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 	if is_async:
 		frappe.init(site, force=True, is_job=True)
-		frappe.connect()
 		if os.environ.get("CI"):
 			from frappe.tests.utils import toggle_test_mode
 
 			toggle_test_mode(True)
+		frappe.connect()
 
 		if user:
 			frappe.set_user(user)
@@ -386,6 +389,8 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -393,7 +398,10 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:
@@ -458,7 +466,31 @@ def start_worker(
 	)
 
 
+def log_rq_as_json():
+	"""Make RQ write its own log as JSON Lines, without the arguments of the job."""
+	rq_logger = logging.getLogger("rq")
+	if rq_logger.handlers:
+		return
+
+	handler = logging.StreamHandler()
+	handler.setFormatter(frappe.utils.logger.JSONFormatter("rq"))
+	handler.addFilter(remove_job_arguments)
+	rq_logger.addHandler(handler)
+	rq_logger.propagate = False
+
+
+def remove_job_arguments(record: logging.LogRecord) -> bool:
+	record.__dict__.pop("arguments", None)
+	record.__dict__.pop("kwargs", None)
+	return True
+
+
 class FrappeBaseWorker(Worker):
+	def work(self, *args, **kwargs):
+		if frappe.utils.logger.json_logging:
+			log_rq_as_json()
+		return super().work(*args, **kwargs)
+
 	def heartbeat(self, *args, **kwargs):
 		"""Re-register if the worker key expired, e.g. after host sleep or a Redis restart."""
 		# RQ keeps writing to an expired key, leaving a hash without pid or queues.
@@ -564,6 +596,9 @@ def start_worker_pool(
 
 		multiprocessing.set_start_method("fork", force=True)
 		worker_klass = FrappeWorker
+
+	if frappe.utils.logger.json_logging:
+		log_rq_as_json()
 
 	pool = WorkerPool(
 		queues=queues,

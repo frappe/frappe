@@ -283,8 +283,8 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 	sync_telemetry_preference() {
 		// Apply the opt-out from the final committed values, not on each checkbox
 		// change, so toggling within a slide stays reversible — disable() is one-way.
-		// Server-side the preference lands only at wizard completion, so setup
-		// events (funnel, persona) are captured regardless of the choice.
+		// Server-side the preference lands only at wizard completion, so on a site
+		// that already has telemetry on, setup events are captured whatever the choice.
 		if (frappe.telemetry.enabled && !this.values.enable_telemetry) {
 			frappe.telemetry.disable();
 		}
@@ -567,7 +567,7 @@ frappe.setup.slides_settings = [
 				fieldname: "enable_telemetry",
 				label: __("Share usage data to help us improve"),
 				fieldtype: "Check",
-				default: cint(frappe.telemetry.can_enable()),
+				default: 0,
 				depends_on: "eval:frappe.telemetry.can_enable()",
 			},
 		],
@@ -678,17 +678,18 @@ frappe.setup.utils = {
 		frappe.db
 			.get_value("System Settings", "System Settings", [
 				"country",
-				"timezone",
+				"time_zone",
 				"currency",
 				"language",
 			])
 			.then((r) => {
 				if (r.message) {
-					frappe.wizard.values.currency = r.message.currency;
-					frappe.wizard.values.country = r.message.country;
-					frappe.wizard.values.timezone = r.message.time_zone;
-					frappe.wizard.values.language =
-						frappe.wizard.values.language || r.message.language;
+					// keep what the user picked; slides reload on a language change
+					const values = frappe.wizard.values;
+					values.currency ||= r.message.currency;
+					values.country ||= r.message.country;
+					values.timezone ||= r.message.time_zone;
+					values.language ||= r.message.language;
 
 					if (frappe.session.user === "Administrator") {
 						frappe.db.get_value(

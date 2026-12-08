@@ -64,6 +64,7 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
+      WORKERS: 2
 
     strategy:
       fail-fast: false
@@ -128,8 +129,6 @@ jobs:
               "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
             mv site_config.json "sites/$site/site_config.json"
           done
-        env:
-          WORKERS: ${{ matrix.db == 'mariadb' && 2 || 1 }}
 
       - name: Run Tests
         run: |
@@ -162,7 +161,6 @@ jobs:
           DB: ${{ matrix.db }}
           # consumed by bench run-parallel-tests
           CAPTURE_COVERAGE: true
-          WORKERS: ${{ matrix.db == 'mariadb' && 2 || 1 }}
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}

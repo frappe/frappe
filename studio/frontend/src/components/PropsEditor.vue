@@ -274,10 +274,16 @@ function setProp(propName: string, value: any) {
 	syncConditionalProps()
 }
 
+function removeProp(propName: string) {
+	getEditedBlocks().forEach((block) => block?.removeProp(propName))
+	syncConditionalProps()
+}
+
+const getEditedBlocks = () => (props.multiEdit ? blockController.getSelectedBlocks() : [props.block])
+
 // sync conditional non-registered props like select -> options on FormControl
 function syncConditionalProps() {
-	const blocks = props.multiEdit ? blockController.getSelectedBlocks() : [props.block]
-	blocks.forEach((block) => {
+	getEditedBlocks().forEach((block) => {
 		if (!block) return
 		Object.entries(propConfigs.value).forEach(([propName, config]) => {
 			if (!config.condition) return
@@ -319,7 +325,15 @@ const getFormattedValue = (propName: string) => {
 }
 
 const handlePropUpdate = (propName: string, newValue: any) => {
-	setProp(propName, newValue)
+	// a required prop keeps the empty value, so the component still receives it
+	const isEmpty = newValue === "" || newValue === null || newValue === undefined
+	if (isEmpty && !propConfigs.value[propName]?.required) {
+		removeProp(propName)
+	} else if (!isEmpty && componentProps.value[propName]?.inputType === "number") {
+		setProp(propName, Number(newValue))
+	} else {
+		setProp(propName, newValue)
+	}
 }
 
 const isVariableBound = (value: any) => {
