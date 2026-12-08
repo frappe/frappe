@@ -47,25 +47,47 @@
 			</div>
 		</Row>
 
-		<Row v-if="showCc && openCc" label="CC">
-			<RecipientSelect
-				v-model="cc"
-				class="flex-1"
-				:search="search"
-				@show-cc-bcc="revealCcBcc"
-				@move="(recipient) => moveRecipient('cc', recipient)"
-			/>
-		</Row>
-		<Row v-if="showBcc && openBcc" label="BCC">
-			<RecipientSelect
-				v-model="bcc"
-				class="flex-1"
-				:search="search"
-				@show-cc-bcc="revealCcBcc"
-				@move="(recipient) => moveRecipient('bcc', recipient)"
-			/>
-		</Row>
-		<div class="mr-1.5 mt-2 border-b bg-surface-gray-1"></div>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showCc && openCc" class="grid grid-rows-[1fr]">
+				<div class="min-h-0">
+					<Row label="CC">
+						<RecipientSelect
+							v-model="cc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('cc', recipient)"
+						/>
+					</Row>
+				</div>
+			</div>
+		</Transition>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showBcc && openBcc" class="grid grid-rows-[1fr]">
+				<div class="min-h-0">
+					<Row label="BCC">
+						<RecipientSelect
+							v-model="bcc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('bcc', recipient)"
+						/>
+					</Row>
+				</div>
+			</div>
+		</Transition>
+		<div class="-ml-2.5 -mr-1 mt-2 border-b border-outline-gray-1"></div>
 	</div>
 </template>
 
@@ -112,6 +134,13 @@ watch(
 	},
 	{ immediate: true }
 );
+
+// Same transition as the attachments row in ComposerEditor; height animates through grid rows (0fr ↔ 1fr), which needs no measured height.
+const ROW_ENTER =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_LEAVE =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_HIDDEN = "!grid-rows-[0fr] opacity-0";
 
 const openCc = ref(false);
 const openBcc = ref(false);

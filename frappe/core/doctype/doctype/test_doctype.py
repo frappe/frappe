@@ -22,6 +22,7 @@ from frappe.core.doctype.doctype.doctype import (
 )
 from frappe.core.doctype.rq_job.test_rq_job import wait_for_completion
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.database.schema import get_definition
 from frappe.desk.form.load import getdoc
 from frappe.model.delete_doc import delete_controllers
 from frappe.model.sync import remove_orphan_doctypes
@@ -47,6 +48,18 @@ class TestDocType(FrappeTestCase):
 
 			doc = new_doctype(name).insert()
 			doc.delete()
+
+	def test_controller_files_need_developer_mode(self):
+		with patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError, frappe.get_doc("DocType", "ToDo").make_controller_template
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
 	def test_making_sequence_on_change(self):
 		frappe.delete_doc_if_exists("DocType", self._testMethodName)
@@ -722,6 +735,7 @@ class TestDocType(FrappeTestCase):
 		frappe.db.rollback()
 		frappe.clear_cache(doctype="ToDo")
 
+	@patch.dict(frappe.conf, {"developer_mode": 0})
 	def test_no_delete_doc(self):
 		self.assertRaises(frappe.ValidationError, frappe.delete_doc, "DocType", "Address")
 
@@ -909,6 +923,10 @@ class TestDocType(FrappeTestCase):
 		).insert(ignore_if_duplicate=True)
 		decimal_field_type = frappe.db.get_column_type(doctype.name, "decimal_field")
 		self.assertIn("(30,3)", decimal_field_type.lower())
+
+	def test_decimal_precision_without_length_keeps_default_scale(self):
+		for precision in (0, "0", 2):
+			self.assertEqual(get_definition("Currency", precision=precision), get_definition("Currency"))
 
 	def test_decimal_field_precision_exceeds_length(self):
 		doctype = new_doctype(

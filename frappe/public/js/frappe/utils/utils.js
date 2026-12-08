@@ -273,6 +273,15 @@ Object.assign(frappe.utils, {
 		);
 	},
 
+	has_unsafe_url_scheme: function (value) {
+		const bare = String(value)
+			// removed anywhere in the URL by the browser
+			.replace(/[\t\n\r]/g, "")
+			// any leading C0 control (U+0000-U+0020) or space, before the scheme
+			.replace(/^[\u0000-\u0020]+/, "");
+		return /^(javascript|vbscript|data):/i.test(bare);
+	},
+
 	html2text: function (html) {
 		const parser = new DOMParser();
 		const dom = parser.parseFromString(html, "text/html");
@@ -1257,6 +1266,7 @@ Object.assign(frappe.utils, {
 		};
 
 		for (let key in custom_options) {
+			if (key === "__proto__") continue;
 			if (typeof chart_args[key] === "object" && typeof custom_options[key] === "object") {
 				chart_args[key] = Object.assign(chart_args[key], custom_options[key]);
 			} else {
@@ -1586,7 +1596,9 @@ Object.assign(frappe.utils, {
 		if (!doctype || !name) {
 			return;
 		}
-		return frappe
+		const key = doctype + "::" + name;
+		frappe._link_title_requests ??= {};
+		frappe._link_title_requests[key] ??= frappe
 			.xcall("frappe.desk.search.get_link_title", {
 				doctype: doctype,
 				docname: name,
@@ -1595,7 +1607,9 @@ Object.assign(frappe.utils, {
 				frappe.utils.add_link_title(doctype, name, title);
 				return title;
 			})
-			.catch(() => name);
+			.catch(() => name)
+			.finally(() => delete frappe._link_title_requests[key]);
+		return frappe._link_title_requests[key];
 	},
 
 	only_allow_num_decimal(input) {

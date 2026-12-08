@@ -25,6 +25,32 @@ class TestSafeExec(FrappeTestCase):
 		safe_exec("""out = frappe.utils.cint("1")""", None, _locals)
 		self.assertEqual(_locals["out"], 1)
 
+	def test_safe_eval_reads_documents(self):
+		note = frappe.new_doc("Note", title="Title")
+		note.append("seen_by", {"user": "Administrator"})
+		context = {"doc": note}
+
+		for expression, expected in {
+			"doc.title": "Title",
+			"doc.get('title')": "Title",
+			"doc.seen_by[0].user": "Administrator",
+			"doc.is_new()": True,
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, eval_locals=context), expected)
+
+		self.assertRaises(
+			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
+		)
+
+	def test_safe_eval_expression_globals(self):
+		from frappe.utils.safe_exec import expression_safe_globals
+
+		self.assertEqual(frappe.safe_eval("frappe.utils.flt('1.5')", expression_safe_globals()), 1.5)
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "frappe.get_doc('User', 'Guest')", expression_safe_globals()
+		)
+
 	def test_safe_eval(self):
 		TEST_CASES = {
 			"1+1": 2,
@@ -86,6 +112,21 @@ class TestSafeExec(FrappeTestCase):
 
 		# Allowed read query
 		frappe.render_template(""" {{ frappe.qb.from_("User").select("*").run() }} """)
+
+	def test_auth_table_not_readable(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("Guest")
+		for template in (
+			"""{{ frappe.db.sql("select password from __Auth") }}""",
+			"""{{ frappe.qb.from_("__Auth").select("password").run() }}""",
+			"""{{ frappe.db.exists("__Auth", {"name": "Administrator"}) }}""",
+		):
+			self.assertRaises(frappe.PermissionError, render_template, template)
+
+		self.assertEqual(render_template("""{{ frappe.db.exists("User", "Guest") }}"""), "Guest")
+
+		frappe.set_user("Administrator")
+		self.assertRaises(frappe.PermissionError, safe_exec, """frappe.db.sql("select * from `__Auth`")""")
 
 	def test_call(self):
 		# call non whitelisted method

@@ -648,8 +648,10 @@ frappe.views.CommunicationComposer = class {
 	}
 
 	get_attachment_row(attachment, checked) {
+		const file_name = frappe.utils.escape_html(attachment.file_name);
+		const file_url = frappe.utils.escape_html(attachment.file_url);
 		return $(`<p class="checkbox flex">
-			<label title="${attachment.file_name}" style="max-width: 100%">
+			<label title="${file_name}" style="max-width: 100%">
 				<input
 					type="checkbox"
 					data-file-name="${attachment.name}"
@@ -659,10 +661,10 @@ frappe.views.CommunicationComposer = class {
 					class="ellipsis"
 					style="max-width: calc(100% - var(--checkbox-size) - var(--checkbox-right-margin) - var(--padding-xs) - 16px)"
 				>
-					${attachment.file_name}
+					${file_name}
 				</span>
 				<a
-					href="${attachment.file_url}"
+					href="${file_url}"
 					target="_blank"
 					class="btn-link"
 					style="padding-left: var(--padding-xs)"
@@ -909,7 +911,7 @@ frappe.views.CommunicationComposer = class {
 	async get_signature(sender_email) {
 		let signature = frappe.boot.user.email_signature;
 
-		if (!signature) {
+		if (!signature && frappe.model.can_read("Email Account")) {
 			let filters = {
 				add_signature: 1,
 			};
