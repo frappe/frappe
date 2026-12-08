@@ -150,7 +150,8 @@ const forwardedSlots = computed(() =>
 const sections = computed(() => linkSections(props.filters, props.groups));
 const options = useLinkSearches(
 	() => props.doctype,
-	() => sections.value ?? [{ filters: props.filters }]
+	() => sections.value ?? [{ filters: props.filters }],
+	() => props.query
 );
 
 // The search labels by title; relabelling its options by ID matches `toIdOption` on the raw rows.
@@ -254,10 +255,17 @@ watch(
 watch(model, () => (typing.value = false));
 
 // By value: a form resolves a field's filters afresh on each render.
-watch([() => props.doctype, () => JSON.stringify([props.filters ?? {}, props.groups])], () => {
-	searched = null;
-	if (open.value) loadOptions("");
-});
+watch(
+	[
+		() => props.doctype,
+		() => props.query,
+		() => JSON.stringify([props.filters ?? {}, props.groups]),
+	],
+	() => {
+		searched = null;
+		if (open.value) loadOptions("");
+	}
+);
 
 onBeforeUnmount(() => handleInputChange.cancel());
 

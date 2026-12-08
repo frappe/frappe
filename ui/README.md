@@ -235,7 +235,7 @@ Framework then builds nothing for the page and scaffolds nothing beside its json
 
 ### CSS
 
-The app ships one stylesheet for all its islands. Tailwind scans the modules the bundle is built from, so there is no `content` option. Under `watch` the scan list is fixed at start-up. A file imported after start-up **fails the build**. Restart the watch to scan it. See [decision 0003](island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md) and [decision 0004](island/decisions/0004-an-app-ships-one-island-stylesheet.md).
+The app ships one stylesheet for all its islands. Tailwind scans the modules the bundle is built from, so there is no `content` option. Under `watch` every rebuild scans again, so a newly imported file is in the next stylesheet. See [decision 0003](island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md) and [decision 0004](island/decisions/0004-an-app-ships-one-island-stylesheet.md).
 
 Pass `tailwindPlugins` for the app's own Tailwind plugins, by module specifier. Without them, the app's `@container` variants compile to nothing.
 

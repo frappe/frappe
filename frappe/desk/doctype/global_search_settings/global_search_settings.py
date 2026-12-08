@@ -119,7 +119,7 @@ def _eligible_global_search_docfields(meta):
 		yield df
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_global_search_field_options(doctype: str | None = None):
 	"""
 	Get the global search field options which is list of fields with checked status if that field is in global search
@@ -168,7 +168,7 @@ def _set_global_search_property_setter(cf: CustomizeForm, fieldname: str, enable
 		cf.make_property_setter("in_global_search", val, "Check", fieldname=fieldname)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_global_search_fields(doctype: str, fields: str | list):
 	"""Apply global-search field selection via the same Property Setter path as Customize Form."""
 

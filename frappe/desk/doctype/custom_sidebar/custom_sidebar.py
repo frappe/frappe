@@ -551,13 +551,13 @@ def without_hidden_sections(resolved: list[dict], hidden: dict[str, bool]) -> li
 	return without_hidden(shown, hidden)[0]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_user_sidebar_layer(module: str | None = None, sidebar: str | None = None) -> list[dict]:
 	"""Return how this user has a sidebar arranged. No gate, because it is theirs."""
 	return arrangement_of(SidebarAddress.of(sidebar, module), frappe.session.user)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_site_sidebar_layer(module: str | None = None, sidebar: str | None = None) -> list[dict]:
 	address = SidebarAddress.of(sidebar, module)
 	return arrangement_of(address, layer_user(address, "site"))
@@ -596,7 +596,7 @@ def module_payload(**extra) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_sidebar_customization(
 	module: str | None = None,
 	items: list | str | None = None,
@@ -628,7 +628,7 @@ def save_sidebar_customization(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_site_sidebar(
 	module: str | None = None,
 	items: list | str | None = None,
@@ -645,19 +645,19 @@ def save_site_sidebar(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_user_sidebar(module: str | None = None, sidebar: str | None = None):
 	"""Drop the user's own layer, falling back to the site layer and then the base."""
 	return reset_layer(SidebarAddress.of(sidebar, module), frappe.session.user)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_site_sidebar(module: str | None = None, sidebar: str | None = None):
 	address = SidebarAddress.of(sidebar, module)
 	return reset_layer(address, layer_user(address, "site"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_to_standard(module: str | None = None, sidebar: str | None = None):
 	"""Remove every layer from a sidebar, so it goes back to the one its app ships.
 

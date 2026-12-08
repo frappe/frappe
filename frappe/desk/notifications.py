@@ -19,7 +19,7 @@ COUNT_SAVEPOINT = "linked_document_count"
 LINK_COUNT_LIMIT = 100
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_notifications():
 	out = {
@@ -178,7 +178,7 @@ def clear_doctype_notifications(doc, method=None, *args, **kwargs):
 		return
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_notification_info():
 	config = get_notification_config()
 	out = get_notifications()
@@ -240,7 +240,7 @@ def get_filters_for(doctype):
 	return None if isinstance(doctype_config, str) else doctype_config
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_open_count(doctype: str, name: str | int, items: str | list[str] | None = None):
 	"""Get count for internal and external links for given transactions
