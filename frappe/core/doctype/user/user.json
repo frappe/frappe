@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_import": 1,
- "allow_rename": 1,
+ "autoname": "hash",
  "creation": "2022-01-10 17:29:51.672911",
  "description": "Someone who can log in to your site.",
  "doctype": "DocType",
@@ -139,6 +139,8 @@
   {
    "fieldname": "email",
    "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Email",
    "no_copy": 1,
    "oldfieldname": "email",
@@ -948,10 +950,11 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-11-25 21:30:00.000000",
+ "modified": "2026-12-07 01:08:25.881749",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",
+ "naming_rule": "Random",
  "owner": "Administrator",
  "permissions": [
   {

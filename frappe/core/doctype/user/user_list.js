@@ -4,6 +4,7 @@
 frappe.listview_settings["User"] = {
 	add_fields: ["enabled", "user_type", "user_image"],
 	filters: [["enabled", "=", 1]],
+	hide_name_column: true,
 	onload(listview) {
 		this.set_default_app_options(listview);
 		this.add_bulk_role_actions(listview);

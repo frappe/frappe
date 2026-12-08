@@ -14,7 +14,7 @@ from frappe.email import relink
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, get_mail_sender, get_url_to_form, now_datetime
+from frappe.utils import add_to_date, get_mail_sender, get_url_to_form, get_user_by_email, now_datetime
 
 if TYPE_CHECKING:
 	from frappe.contacts.doctype.contact.contact import Contact
@@ -708,11 +708,14 @@ class TestCommunicationEmailMixin(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 	def new_user(self, email, **user_data):
+		if user := get_user_by_email(email):
+			return frappe.get_doc("User", user)
+
 		user_data.setdefault("first_name", "first_name")
 		user = frappe.new_doc("User")
 		user.email = email
 		user.update(user_data)
-		user.insert(ignore_permissions=True, ignore_if_duplicate=True)
+		user.insert(ignore_permissions=True)
 		return user
 
 	def test_recipients(self):
