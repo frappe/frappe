@@ -219,6 +219,9 @@ def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = T
 	# brackets around GS1 application identifiers are label text; python-barcode would encode them
 	elif barcode_format == "GS1_128" and "(" in value:
 		return None
+	# python-barcode encodes \xf1-\xf4 as FNC codes and accepts any Unicode digit; GS1-128 separates fields with \xf1
+	if not (value.replace("\xf1", "") if barcode_format == "GS1_128" else value).isascii():
+		return None
 	try:
 		code = barcode.get(name, value, options=options)
 		modules = "".join(code.build())
