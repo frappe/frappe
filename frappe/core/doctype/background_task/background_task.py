@@ -287,7 +287,10 @@ def retry_task(task_id: str):
 
 
 def handle_internal_doctypes(task):
-	if task.ref_doctype == "Prepared Report" and frappe.db.exists("Prepared Report", task.ref_docname):
-		from frappe.core.doctype.prepared_report.prepared_report import stop_prepared_report
-
-		stop_prepared_report(task.ref_docname)
+	if task.ref_doctype == "Prepared Report":
+		frappe.db.set_value(
+			"Prepared Report",
+			{"name": task.ref_docname, "status": ("!=", "Completed")},
+			"status",
+			"Cancelled",
+		)

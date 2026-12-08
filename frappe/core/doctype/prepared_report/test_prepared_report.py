@@ -4,6 +4,9 @@ import json
 import time
 import unittest
 from contextlib import contextmanager
+from unittest.mock import MagicMock, patch
+
+from rq.command import send_stop_job_command
 
 import frappe
 from frappe.core.doctype.prepared_report.prepared_report import delete_prepared_reports
@@ -122,7 +125,13 @@ class TestPreparedReport(IntegrationTestCase):
 			)
 			self.assertEqual(len(bg_task), 1)
 
-			stop_task(bg_task[0])
+			stop = MagicMock(wraps=send_stop_job_command)
+			with (
+				patch("rq.command.send_stop_job_command", stop),
+				patch("frappe.core.doctype.prepared_report.prepared_report.send_stop_job_command", stop),
+			):
+				stop_task(bg_task[0])
+			stop.assert_called_once()
 
 			self.wait_for_status(doc, "Cancelled")
 			time.sleep(1)
