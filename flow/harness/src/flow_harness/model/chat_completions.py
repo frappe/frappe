@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, get_args
 
 from flow_harness.events import (
 	AnyEvent,
 	AssistantMessage,
+	ReasoningEffort,
 	StopReason,
 	TextContent,
 	TextDelta,
@@ -37,12 +38,17 @@ from flow_harness.model.content import (
 from flow_harness.model.provider_api import ProviderApiModel, _build_tool_call, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
+_EFFORT_LADDER: tuple[ReasoningEffort, ...] = ("minimal", "low", "medium", "high", "xhigh", "max")
+
 
 class ChatCompletionsModel(ProviderApiModel):
 	api = "chat_completions"
 	path = "/chat/completions"
 
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
+		if params.get("reasoning_effort") in get_args(ReasoningEffort):
+			# any other value goes as written
+			params = {**_thinking_params(params.pop("reasoning_effort"), self), **params}
 		payload: dict[str, Any] = {
 			"model": self._model_id,
 			"messages": _openai_messages(request, self),
@@ -66,6 +72,32 @@ class ChatCompletionsModel(ProviderApiModel):
 		return _ResponseAssembler(
 			emit_deltas=request.stream, tool_display_templates=request.tool_display_templates
 		)
+
+
+def _thinking_params(effort: ReasoningEffort, model: ChatCompletionsModel) -> dict[str, Any]:
+	"""A thinking level as `reasoning_effort`, at a level the model has. A model that is not in
+	the bundled list gets the level as asked."""
+	facts = model._facts
+	efforts = facts.efforts if facts else []
+	if effort == "off":
+		if "none" in efforts:
+			return {"reasoning_effort": "none"}
+		if "deepseek" in model._model_id and facts is not None and facts.can_stop_thinking:
+			return {"thinking": {"type": "disabled"}}  # DeepSeek's switch
+		return {}
+	if facts is None:
+		return {"reasoning_effort": effort}
+	level = _nearest_effort(effort, efforts)
+	return {"reasoning_effort": level} if level else {}
+
+
+def _nearest_effort(effort: ReasoningEffort, efforts: list[str]) -> str | None:
+	"""The level, else the next one up, else the next one down (pi's rule)."""
+	position = _EFFORT_LADDER.index(effort)
+	for level in (*_EFFORT_LADDER[position:], *reversed(_EFFORT_LADDER[:position])):
+		if level in efforts:
+			return level
+	return None
 
 
 @dataclass(slots=True)

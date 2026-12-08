@@ -401,11 +401,6 @@ def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api(
 		assert (model.provider, model.model, model.name) == ("grove", name, name)
 		assert (model.context_window, model.max_output_tokens, model.supports_images) == facts, name
 
-	# `reasoning_effort` in a model's params is OpenAI's word: Anthropic's API has no such field
-	access["params"] = {"reasoning_effort": "low", "seed": 1}
-	assert get_model("grove/openai/gpt-x", **access)._params == access["params"]
-	assert get_model("grove/anthropic/claude-x", **access)._params == {"seed": 1}
-
 	for name, api_base in (("grove", gateway), ("grove/openai/gpt-6-luna", None)):
 		with pytest.raises(ValueError, match="grove/<model-id>"):
 			get_model(name, api_base=api_base)

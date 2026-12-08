@@ -21,7 +21,7 @@ from flow_harness.events import (
 )
 from flow_harness.model import ModelRequest, ProviderError
 from flow_harness.model.anthropic_messages import AnthropicMessagesModel, _anthropic_messages
-from flow_harness.model.catalog import ModelFacts
+from flow_harness.model.catalog import ModelFacts, model_facts
 
 FACTS = ModelFacts(
 	context_window=1_000_000,
@@ -116,20 +116,20 @@ from flow_harness.model import ModelRequest, get_model
 from flow_harness.model.reasoning import reasoning_params
 
 name = "grove/anthropic/claude-opus-5"
-assert reasoning_params(name, "high") is None
 sent = []
 
 def handler(request):
 	sent.append(json.loads(request.content))
 	return httpx.Response(200, text=sys.argv[1])
 
-model = get_model(name, api_key="k", api_base="https://ai.example.com", params={"reasoning_effort": "high"})
+model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "high"))
 model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 async def run():
 	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
 
 assert asyncio.run(run())[-2].text == "ok"
+assert sent[0]["output_config"] == {"effort": "high"}
 assert "reasoning_effort" not in sent[0]
 assert "litellm" not in sys.modules
 """
@@ -214,6 +214,88 @@ async def test_sends_one_streamed_request_in_anthropics_words():
 	assert "x-api-key" not in sent[2].headers
 	await _collect(model, params={"max_tokens": 500})
 	assert json.loads(sent[3].content)["max_tokens"] == 500
+
+
+async def test_a_thinking_level_goes_out_in_anthropics_fields_as_the_model_takes_them():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	async def thinking(model, effort, **kwargs):
+		"""The thinking fields sent for a session at `effort`."""
+		facts = model_facts(f"anthropic/{model}")
+		await _collect(_model(handler, facts=facts, **kwargs), params={"reasoning_effort": effort})
+		assert "reasoning_effort" not in sent[-1]
+		return {key: sent[-1][key] for key in ("thinking", "output_config") if key in sent[-1]}
+
+	# a Claude that thinks adaptively takes an effort, clamped to the ones it has
+	summarized = {"type": "adaptive", "display": "summarized"}
+	for model, effort, level in (
+		("claude-opus-5", "minimal", "low"),
+		("claude-opus-5", "medium", "medium"),
+		("claude-opus-5", "xhigh", "xhigh"),
+		("claude-opus-5", "max", "max"),
+		("claude-sonnet-4-6", "xhigh", "high"),
+		("claude-sonnet-4-6", "max", "max"),
+		# one too new for the bundled list is asked as given
+		("claude-opus-9", "minimal", "low"),
+		("claude-opus-9", "xhigh", "xhigh"),
+	):
+		assert await thinking(model, effort) == {"thinking": summarized, "output_config": {"effort": level}}
+	# an older one takes a token budget, whether or not it also takes an effort
+	for model in ("claude-haiku-4-5", "claude-opus-4-5"):
+		for effort, budget in (("minimal", 1024), ("medium", 8192), ("high", 16384), ("max", 16384)):
+			assert await thinking(model, effort) == {"thinking": {"type": "enabled", "budget_tokens": budget}}
+	# "off" is sent to a Claude that can stop thinking; one that cannot would refuse the request,
+	# so it is asked to think the least it can
+	for model in ("claude-opus-5", "claude-sonnet-4-6", "claude-haiku-4-5"):
+		assert await thinking(model, "off") == {"thinking": {"type": "disabled"}}, model
+	for model in ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"):
+		assert await thinking(model, "off") == {"output_config": {"effort": "low"}}, model
+	assert await thinking("claude-opus-9", "off") == {}  # not in the list: nothing is known to be safe
+	# a value that is no level of Flow's sets nothing
+	for effort in ("none", "HIGH", 3, {"effort": "high"}, None):
+		assert await thinking("claude-opus-5", effort) == {}, effort
+
+	# the session's level stands over the one in the model's params
+	assert await thinking("claude-opus-5", "off", params={"reasoning_effort": "max"}) == {
+		"thinking": {"type": "disabled"}
+	}
+	model = _model(handler, facts=model_facts("anthropic/claude-opus-5"), params={"reasoning_effort": "max"})
+	await _collect(model)
+	assert (sent[-1]["thinking"], sent[-1]["output_config"]) == (summarized, {"effort": "max"})
+	# and the params' own fields over both
+	own = {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
+	assert await thinking("claude-opus-5", "max", params=own) == own
+	# also when they set one field alone: "off" beside an effort of xhigh would be refused
+	for own in ({"output_config": {"effort": "xhigh"}}, {"thinking": {"type": "disabled"}}):
+		for effort in ("off", "max"):
+			assert await thinking("claude-opus-5", effort, params=own) == own, effort
+
+
+async def test_a_thinking_budget_takes_at_most_half_of_the_output_cap():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	model = _model(handler, facts=FACTS, params={"thinking": {"type": "enabled", "budget_tokens": 16_384}})
+	for cap in (None, 13_000, 2_048, 2_047):
+		await _collect(model, max_output_tokens=cap)
+
+	assert sent[0]["thinking"] == {"type": "enabled", "budget_tokens": 16_384}
+	# room is left for the answer
+	assert sent[1]["thinking"] == {"type": "enabled", "budget_tokens": 6_500}
+	assert sent[2]["thinking"] == {"type": "enabled", "budget_tokens": 1024}
+	# and a cap with no room for the smallest budget sends no thinking at all
+	assert "thinking" not in sent[3]
+	# thinking set another way is sent as it is
+	adaptive = {"type": "adaptive", "display": "summarized"}
+	await _collect(_model(handler, params={"thinking": adaptive}), max_output_tokens=64)
+	assert sent[4]["thinking"] == adaptive
 
 
 def test_writes_the_transcript_as_messages():

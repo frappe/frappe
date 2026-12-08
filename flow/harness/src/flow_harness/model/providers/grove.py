@@ -35,11 +35,7 @@ def grove_model(
 ) -> Model:
 	_, base = grove_route(name, api_base)
 	model_id = name.partition("/")[2]
-	build = ChatCompletionsModel
-	if is_claude(name):
-		build = AnthropicMessagesModel
-		# Anthropic's API has no `reasoning_effort`, which a model's params may hold
-		params = {key: value for key, value in (params or {}).items() if key != "reasoning_effort"}
+	build = AnthropicMessagesModel if is_claude(name) else ChatCompletionsModel
 	return build(
 		name,
 		provider=PREFIX,
