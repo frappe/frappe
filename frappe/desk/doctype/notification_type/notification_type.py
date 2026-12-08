@@ -60,7 +60,7 @@ def install_notification_types():
 		doc.insert(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=300, stale_while_revalidate=60 * 60)
 def get_notification_types():
 	"""Return the enabled notification types (categorical only — no presentation).
@@ -75,7 +75,7 @@ def get_notification_types():
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def enable_email_for_all_users(notification_type: str):
 	"""Opt-in mass action: seed this type into every user's email preferences.
 

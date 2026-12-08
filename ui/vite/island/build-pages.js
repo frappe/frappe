@@ -8,8 +8,8 @@
 // anyway, and `--watch` always builds. See ./inputs.js.
 //
 // It is one build and not one per app, so every page island on the bench shares
-// a chunk for vue and a chunk for frappe-ui, and the Tailwind discovery pass
-// runs once instead of once per app. See
+// a chunk for vue and a chunk for frappe-ui, and the Tailwind sheet is compiled
+// once instead of once per app. See
 // ../../island/decisions/0013-framework-builds-page-islands.md.
 //
 // The vite root is `island-toolchain/` beside `ui/`, which exists only to hold

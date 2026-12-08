@@ -6,10 +6,11 @@
 // frappe-ui once, whatever the island count.
 // ../../island/decisions/0002-an-app-builds-its-islands-together.md
 //
-// Three jobs remain. The preset scans the app's stylesheet from what the bundle
+// Three jobs remain. The preset compiles the app's stylesheet from what the bundle
 // is made of. It weighs each island against a budget. It registers the built
 // files under the asset keys the desk loader resolves.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -26,8 +27,12 @@ import {
 import deskFonts from "./desk-fonts.js";
 import { writeInputsStamp } from "./inputs.js";
 import rootToHost from "./root-to-host.js";
-import { bundleSources, unscannedSources } from "./tailwind-scan.js";
-import { writeIslandTailwindConfig } from "./tailwind.js";
+import { bundleSources } from "./tailwind-scan.js";
+import {
+	writeIslandApplyConfig,
+	writeIslandTailwindConfig,
+	writeIslandTailwindEntry,
+} from "./tailwind.js";
 import { interop, loadTools } from "./tools.js";
 import { islandVue } from "./vue.js";
 
@@ -46,8 +51,16 @@ import { islandVue } from "./vue.js";
  */
 export const DEFAULT_BUDGET = 2 * 1024 * 1024;
 
-/** The CSS module every entry gets, holding the Tailwind directives. */
+/** The CSS module every entry gets. It holds the place of the Tailwind sheet. */
 const TAILWIND_ENTRY = "virtual:island.css";
+
+/**
+ * A rule that stands in for the Tailwind sheet in the bundle's stylesheet, and
+ * survives minification unchanged, so the sheet can take its place.
+ */
+const SHEET_PLACEHOLDER = ".island-tailwind-sheet{--island-tailwind-sheet:1}";
+const SHEET_PLACEHOLDER_RULE =
+	/\.island-tailwind-sheet\s*\{\s*--island-tailwind-sheet:\s*1;?\s*\}/;
 
 /**
  * Build every island of an app.
@@ -61,8 +74,6 @@ const TAILWIND_ENTRY = "virtual:island.css";
  *        app passes its own. Defaults to `island`
  * @param {number} [options.budget]  bytes of JS + CSS one island may load. Over it, the build warns
  * @param {string[]} [options.tailwindPlugins]  the app's Tailwind plugins, by module specifier
- * @param {(string|RegExp)[]} [options.allowUnscanned]  bundled files that hold no
- *        classes, so the scan check passes over them
  * @param {(string|RegExp)[]} [options.forbiddenImports]  fail the build on a matching import
  * @param {import('vite').PluginOption[]} [options.plugins]  extra plugins
  * @param {boolean} [options.production]
@@ -79,46 +90,12 @@ export async function buildIslands(options) {
 			`[mode=${context.mode}${context.watch ? ", watch" : ""}]`
 	);
 
-	const scanned = await discoverSources(context);
-	const tailwind = writeIslandTailwindConfig(context, scanned);
-
-	const result = await context.tools.vite.build(
-		islandConfig({ ...context, tailwind, scanned: new Set(scanned) })
-	);
+	const result = await context.tools.vite.build(islandConfig(context));
 
 	if (context.watch && typeof result?.on === "function")
 		result.on("event", (event) => {
 			if (event.code === "ERROR") console.error("[island]", event.error?.message);
 		});
-}
-
-/**
- * The source the app's islands are built from, for Tailwind to scan.
- *
- * The preset runs a first build with no stylesheet, keeps its module list, and
- * discards the output. That pass costs about the time of the real build.
- * ../../island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md
- */
-async function discoverSources(context) {
-	const modules = new Set();
-
-	const config = islandConfig({ ...context, tailwind: null });
-	config.logLevel = "silent";
-	config.build.write = false;
-	config.build.watch = null;
-	config.plugins = config.plugins
-		.filter((plugin) => plugin?.name !== "island-emit")
-		.concat({
-			name: "island-discover",
-			generateBundle(_options, bundle) {
-				for (const node of Object.values(bundle))
-					if (node.type === "chunk")
-						for (const id of Object.keys(node.modules)) modules.add(id);
-			},
-		});
-
-	await context.tools.vite.build(config);
-	return bundleSources(modules);
 }
 
 /** Everything the config is derived from, resolved once. */
@@ -171,18 +148,7 @@ export function islandConfig(context) {
 			__VUE_PROD_DEVTOOLS__: "false",
 			__VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
 		},
-		css: {
-			postcss: {
-				// The discovery pass gets no Tailwind config. It runs to
-				// produce the module list the config needs.
-				plugins: [
-					...(context.tailwind ? [interop(tools.tailwindcss)(context.tailwind)] : []),
-					interop(tools.autoprefixer),
-					rootToHost,
-					deskFonts,
-				],
-			},
-		},
+		css: { postcss: { plugins: stylePlugins(context, writeIslandApplyConfig(context)) } },
 		plugins: [
 			// The mount contract is `@framework/ui` source the app compiles in
 			// place, so its own bare imports resolve against the app.
@@ -195,6 +161,7 @@ export function islandConfig(context) {
 				: []),
 			islandVue(interop(tools.vue)),
 			hoistTransitiveImports(),
+			islandStylesheet(context),
 			emitIslands(context),
 			...(context.plugins ?? []),
 		],
@@ -236,11 +203,11 @@ export function islandConfig(context) {
 }
 
 /**
- * Give every entry the app's stylesheet. The preset owns what an island sheet
- * holds, so it injects the directives instead of the app writing them.
+ * Give every entry the place of the app's Tailwind sheet. The preset owns what
+ * the sheet holds, so the app writes no directives.
  *
  * All entries import the same virtual module, and `cssCodeSplit: false` collects
- * the build's CSS into one file, so the directives are compiled once.
+ * the build's CSS into one file, so the stylesheet holds the place once.
  */
 function tailwindEntry(entryPaths) {
 	return {
@@ -250,15 +217,121 @@ function tailwindEntry(entryPaths) {
 			return source === TAILWIND_ENTRY ? TAILWIND_ENTRY : null;
 		},
 		load(id) {
-			return id === TAILWIND_ENTRY
-				? "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
-				: null;
+			return id === TAILWIND_ENTRY ? `${SHEET_PLACEHOLDER}\n` : null;
 		},
 		transform(code, id) {
 			if (!entryPaths.has(id.split("?")[0])) return null;
 			return { code: `import "${TAILWIND_ENTRY}";\n${code}`, map: null };
 		},
 	};
+}
+
+/** The preset's PostCSS plugins of an island stylesheet, Tailwind first. */
+function stylePlugins(context, tailwindConfig) {
+	const { tools } = context;
+	return [
+		interop(tools.tailwindcss)(tailwindConfig),
+		interop(tools.autoprefixer),
+		rootToHost,
+		deskFonts,
+	];
+}
+
+/**
+ * Put the Tailwind sheet into the bundle's stylesheet, scanned from the modules
+ * of this same build.
+ *
+ * The bundle is built once. Its module list is only known at the end of it, so
+ * the sheet is compiled then, and takes the place the entries' placeholder kept,
+ * ahead of the components' own styles. Under `watch` every rebuild scans again,
+ * so a newly imported file is always in the scan.
+ * ../../island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md
+ */
+function islandStylesheet(context) {
+	let bundlePlugins = [];
+
+	return {
+		name: "island-stylesheet",
+		// The app's own PostCSS plugins arrive through its Vite plugins, after
+		// the preset's. The sheet goes through them as the bundle's CSS does.
+		configResolved(config) {
+			bundlePlugins = config.css.postcss?.plugins ?? [];
+		},
+		generateBundle: {
+			order: "post",
+			async handler(_options, bundle) {
+				const css = Object.values(bundle).find(
+					(node) => node.type === "asset" && node.fileName.endsWith(".css")
+				);
+				if (!css) this.error("island: the build emitted no stylesheet");
+
+				const modules = new Set();
+				for (const node of Object.values(bundle))
+					if (node.type === "chunk")
+						for (const id of Object.keys(node.modules)) modules.add(id);
+
+				const source = String(css.source);
+				if (!SHEET_PLACEHOLDER_RULE.test(source))
+					this.error("island: the stylesheet lost the place of its Tailwind sheet");
+
+				const tailwind = writeIslandTailwindConfig(context, bundleSources(modules));
+				const sheet = await buildTailwindSheet(context, tailwind, bundlePlugins);
+				const stylesheet = source.replace(SHEET_PLACEHOLDER_RULE, () => sheet);
+
+				// The name's hash covers the sheet, or a class added to a template
+				// would ship under the name of the stylesheet before it.
+				delete bundle[css.fileName];
+				this.emitFile({
+					type: "asset",
+					fileName: `${context.app}.island.${contentHash(stylesheet)}.css`,
+					source: stylesheet,
+				});
+			},
+		},
+	};
+}
+
+/**
+ * Compile the Tailwind sheet on its own, through Vite's CSS pipeline, so it is
+ * minified the same way as the rest of the stylesheet. It compiles only the
+ * directives, so it costs the Tailwind pass and nothing else.
+ *
+ * The bundle's PostCSS plugins follow, in their order, with the scanning
+ * Tailwind in place of the one that only resolves `@apply`.
+ */
+async function buildTailwindSheet(context, tailwindConfig, bundlePlugins) {
+	const entry = writeIslandTailwindEntry(context);
+	const plugins = [
+		interop(context.tools.tailwindcss)(tailwindConfig),
+		...bundlePlugins.filter((plugin) => plugin.postcssPlugin !== "tailwindcss"),
+	];
+	const result = await context.tools.vite.build({
+		root: context.root,
+		base: `${context.paths.urlPrefix}/`,
+		configFile: false,
+		envDir: false,
+		publicDir: false,
+		mode: context.mode,
+		logLevel: "warn",
+		css: { postcss: { plugins } },
+		build: {
+			write: false,
+			watch: null,
+			minify: context.mode === "production",
+			reportCompressedSize: false,
+			target: "esnext",
+			rollupOptions: { input: entry },
+		},
+	});
+
+	const outputs = (Array.isArray(result) ? result : [result]).flatMap((build) => build.output);
+	const sheet = outputs.find((node) => node.type === "asset" && node.fileName.endsWith(".css"));
+	return sheet ? String(sheet.source).trim() : "";
+}
+
+/** A short hash of a file's content, for its name. */
+function contentHash(source) {
+	return crypto.createHash("sha256").update(source).digest("base64url").slice(0, 8);
 }
 
 /**
@@ -324,12 +397,12 @@ function forbiddenImports(patterns) {
 }
 
 /**
- * Weigh each island, check it against the budget and the stylesheet, then
- * register the whole app's islands in assets.json.
+ * Weigh each island, check it against the budget, then register the whole
+ * app's islands in assets.json.
  *
  * All of it sits in one `writeBundle` hook. It is the only hook a watcher
- * replays, and the first one that sees the stylesheet, because Vite's css-post
- * plugin emits it after every user `generateBundle`. Rollup runs `writeBundle`
+ * replays, and it sees the stylesheet under its final name, after
+ * `islandStylesheet` puts the Tailwind sheet in. Rollup runs `writeBundle`
  * hooks in parallel, so a separate gate plugin could not run before this one.
  */
 function emitIslands(context) {
@@ -363,7 +436,6 @@ function emitIslands(context) {
 				if (css) relMap[islandCssKey(name)] = css.fileName;
 			}
 
-			assertSheetScannedTheBundle(context, bundle, this);
 			const urls = await writeIslandAssets(paths, relMap);
 			if (context.stampInputs) writeInputsStamp(context, this.getModuleIds(), urls);
 			await notifyRebuild(paths, urls, context.watch);
@@ -398,34 +470,6 @@ function reachable(bundle, entryFileName) {
 	}
 
 	return [...seen].map((fileName) => bundle[fileName]);
-}
-
-/**
- * Refuse a bundle built from source the stylesheet never read.
- *
- * A full build derives the scan list from the module list, so this check fires
- * only under `watch`. There the scan list is fixed at start-up.
- * ../../island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md
- */
-function assertSheetScannedTheBundle(context, bundle, plugin) {
-	const modules = new Set();
-	for (const node of Object.values(bundle))
-		if (node.type === "chunk") for (const id of Object.keys(node.modules)) modules.add(id);
-
-	const unscanned = unscannedSources({
-		modules,
-		scanned: context.scanned,
-		allowUnscanned: context.allowUnscanned ?? [],
-	});
-	if (!unscanned.length) return;
-
-	const relative = unscanned.map((file) => path.relative(context.root, file));
-	plugin.error(
-		`the island stylesheet was not scanned from ${relative.length} file(s) ` +
-			`the bundle is built from:\n  ${relative.join("\n  ")}\n` +
-			"A Tailwind class written in one of these gets no rule, and no " +
-			"other check reports it. Restart the build to scan them."
-	);
 }
 
 /* --------------------------------------------------------------- measuring */
