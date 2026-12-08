@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from flow_harness.model.anthropic_messages import AnthropicMessagesModel
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_facts
 from flow_harness.model.chat_completions import ChatCompletionsModel
-from flow_harness.model.litellm import LiteLLMModel
 
 PREFIX = "grove"
 
@@ -33,20 +33,14 @@ def grove_model(
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
 ) -> Model:
-	route, base = grove_route(name, api_base)
-	if is_claude(name):
-		# LiteLLM's, until Flow has its own class for Anthropic's API
-		return LiteLLMModel(
-			route,
-			api_key=api_key,
-			api_base=base,
-			headers=headers,
-			params=params,
-			provider=PREFIX,
-			model=name,
-		)
+	_, base = grove_route(name, api_base)
 	model_id = name.partition("/")[2]
-	return ChatCompletionsModel(
+	build = ChatCompletionsModel
+	if is_claude(name):
+		build = AnthropicMessagesModel
+		# Anthropic's API has no `reasoning_effort`, which a model's params may hold
+		params = {key: value for key, value in (params or {}).items() if key != "reasoning_effort"}
+	return build(
 		name,
 		provider=PREFIX,
 		model_id=model_id,

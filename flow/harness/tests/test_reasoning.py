@@ -43,18 +43,19 @@ def test_codex_effort_goes_into_the_responses_reasoning_object():
 	assert reasoning_params("codex/gpt-5", "off") is None
 
 
-def test_grove_effort_goes_out_as_asked_except_for_claude(monkeypatch):
+def test_grove_effort_goes_out_in_the_words_of_the_api_that_serves_the_model(monkeypatch):
 	asked = []
 	monkeypatch.setattr(reasoning, "_model_info", lambda model: asked.append(model))
+	monkeypatch.setattr(reasoning, "_max_output_tokens", lambda model: asked.append(model))
 
 	assert reasoning_params("grove/openai/gpt-6-luna", "max") == {"reasoning_effort": "max"}
 	assert reasoning_params("grove/openai/gpt-6-luna", "off") is None
+
+	# Anthropic's API has no `reasoning_effort`: a Claude runs at the provider's default
+	for effort in ("minimal", "high", "max", "off"):
+		assert reasoning_params("grove/anthropic/claude-opus-5", effort) is None
+	assert reasoning_params("grove/anthropic/claude-opus-5", None) is None
 	assert asked == []  # LiteLLM is not asked about a model Flow calls itself
-	# Claude still runs on LiteLLM
-	assert reasoning_params("grove/anthropic/claude-opus-5", "high") == {
-		"reasoning_effort": "high",
-		"allowed_openai_params": ["reasoning_effort"],
-	}
 
 
 def test_litellm_effort_is_clamped_to_what_the_model_supports(monkeypatch):
