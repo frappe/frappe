@@ -523,8 +523,6 @@ class TestUser(IntegrationTestCase):
 		frappe.delete_doc("User", new_name)
 
 	def test_user_rename_refuses_another_users_email(self):
-		frappe.db.savepoint("rename_email_clash")
-		self.addCleanup(frappe.db.rollback, save_point="rename_email_clash")
 		with test_user(roles=[], generated_id=True) as other:
 			user = frappe.new_doc(
 				"User", email="rename-clash@example.com", first_name="Clash", send_welcome_email=0
