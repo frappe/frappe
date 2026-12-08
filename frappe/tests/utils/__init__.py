@@ -57,6 +57,17 @@ def check_orpahned_doctypes():
 		)
 
 
+TEST_PBKDF2_ROUNDS = 1_000
+
+
+def set_test_password_rounds(enable: bool) -> None:
+	from frappe.utils import password
+
+	rounds = TEST_PBKDF2_ROUNDS if enable else password.PBKDF2_ROUNDS
+	password.passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
+	password._placeholder_hash.cache_clear()
+
+
 def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
 	frappe.in_test = enable

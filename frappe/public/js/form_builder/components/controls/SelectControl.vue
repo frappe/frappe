@@ -14,13 +14,13 @@ function get_options() {
 	if (typeof options == "string") {
 		options = options.split("\n") || "";
 		options = options.map((opt) => {
-			return { label: __(opt), value: opt };
+			return { label: opt, value: opt };
 		});
 	}
 
 	if (options?.length && typeof options[0] == "string") {
 		options = options.map((opt) => {
-			return { label: __(opt), value: opt };
+			return { label: opt, value: opt };
 		});
 	}
 
@@ -30,12 +30,8 @@ function get_options() {
 				options &&
 				options.filter((opt) => !in_list(frappe.model.layout_fields, opt.value));
 		} else {
-			options = [{ label: __(props.modelValue), value: props.modelValue }];
+			options = [{ label: props.modelValue, value: props.modelValue }];
 		}
-	}
-
-	if (props.df.sort_options) {
-		options.sort((a, b) => a.label.localeCompare(b.label));
 	}
 
 	return options;
@@ -78,7 +74,7 @@ let display_value = computed(() => {
 
 	const options = get_options();
 	const selected_option = options?.find((opt) => opt.value === current_value);
-	return selected_option ? selected_option.label : current_value;
+	return __(selected_option?.label ?? current_value);
 });
 
 onMounted(() => {

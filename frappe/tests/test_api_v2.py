@@ -279,7 +279,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_document_route_matches_name_with_slashes_v2(self):
 		urls = API_URL_MAP.bind("localhost")
-		for name in ("/abc", "a/b", "a%b#c? d"):
+		for name in ("/abc", "abc/", "a/b", "a%b#c? d"):
 			self.assertEqual(
 				urls.match(f"/api/v2/document/ToDo/{name}/", method="GET"),
 				(read_doc, {"doctype": "ToDo", "name": name}),

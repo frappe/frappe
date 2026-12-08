@@ -166,9 +166,17 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		conn.create_function("now", 0, now)
 		pragmas = {
 			"journal_mode": "WAL",
-			"synchronous": "NORMAL",
+			"synchronous": "OFF" if frappe.in_test else "NORMAL",
 			"busy_timeout": DEFAULT_BUSY_TIMEOUT_SECONDS * 1000,
 		}
+		if frappe.in_test:
+			pragmas.update(
+				{
+					"temp_store": "MEMORY",
+					"cache_size": -65536,
+					"mmap_size": 268435456,
+				}
+			)
 		cursor = conn.cursor()
 		for pragma, value in pragmas.items():
 			cursor.execute(f"PRAGMA {pragma}={value}")

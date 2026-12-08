@@ -837,10 +837,10 @@ url_rules = [
 	Rule("/document/<doctype>", methods=["POST"], endpoint=create_doc),
 	Rule("/document/<doctype>/bulk_delete", methods=["POST"], endpoint=bulk_delete_docs),
 	Rule("/document/<doctype>/bulk_update", methods=["POST"], endpoint=bulk_update_docs),
-	Rule("/document/<doctype>/<docname:name>/", methods=["GET"], endpoint=read_doc),
+	Rule("/document/<doctype>/<final_docname:name>", methods=["GET"], endpoint=read_doc),
 	Rule("/document/<doctype>/<docname:name>/copy", methods=["GET"], endpoint=copy_doc),
-	Rule("/document/<doctype>/<docname:name>/", methods=["PATCH", "PUT"], endpoint=update_doc),
-	Rule("/document/<doctype>/<docname:name>/", methods=["DELETE"], endpoint=delete_doc),
+	Rule("/document/<doctype>/<final_docname:name>", methods=["PATCH", "PUT"], endpoint=update_doc),
+	Rule("/document/<doctype>/<final_docname:name>", methods=["DELETE"], endpoint=delete_doc),
 	Rule(
 		"/document/<doctype>/<docname:name>/method/<method>/",
 		methods=["GET", "POST", "QUERY"],

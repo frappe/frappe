@@ -9,7 +9,7 @@ from frappe.query_builder import functions
 from frappe.utils import get_datetime, getdate
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_event(args: str | dict, field_map: str | dict):
 	"""Updates Event (called via calendar) based on passed `field_map`"""
 	args = frappe._dict(frappe.parse_json(args))
@@ -30,7 +30,7 @@ def get_event_conditions(doctype, filters=None):
 	return get_filters_cond(doctype, filters, [], with_match_conditions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_events(
 	doctype: str,
 	start: str | date,

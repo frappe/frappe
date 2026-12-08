@@ -40,7 +40,7 @@ def get(args=None):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add(args: dict[str, Any] | None = None):
 	"""add in someone's to do list
 	args = {
@@ -171,7 +171,7 @@ def _add(
 	return get(args)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_multiple() -> None:
 	if not frappe.get_cached_value("User", frappe.session.user, "bulk_actions"):
 		frappe.throw(_("You are not allowed to perform bulk actions"), frappe.PermissionError)
@@ -207,7 +207,7 @@ def close_all_assignments(doctype, name, ignore_permissions=False):
 	return True
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove(doctype: str, name: str | int, assign_to: str):
 	return _remove(doctype, name, assign_to, ignore_permissions=False)
 
@@ -216,7 +216,7 @@ def _remove(doctype: str, name: str | int, assign_to: str, ignore_permissions: b
 	return set_status(doctype, name, "", assign_to, status="Cancelled", ignore_permissions=ignore_permissions)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_multiple(doctype: str, names: str | list):
 	if not frappe.get_cached_value("User", frappe.session.user, "bulk_actions"):
 		frappe.throw(_("You are not allowed to perform bulk actions"), frappe.PermissionError)
@@ -233,7 +233,7 @@ def remove_multiple(doctype: str, names: str | list):
 			remove(doctype, name, assignment.get("owner"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def close(doctype: str, name: str, assign_to: str):
 	if assign_to != frappe.session.user:
 		frappe.throw(_("Only the assignee can complete this to-do."))
