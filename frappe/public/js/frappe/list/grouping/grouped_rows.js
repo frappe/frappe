@@ -6,8 +6,7 @@ const MAX_PAGE_LENGTH = 500;
 const AUTO_LOAD_LIMIT = 100;
 // frappe.xcall never settles when a handler takes the error (a query timeout, Not permitted),
 // so a group would wait for good; frappe.call's own promise fails on every failed request
-const call = (method, args, type) =>
-	Promise.resolve(frappe.call({ method, args, type })).then((r) => r.message);
+const call = (request) => Promise.resolve(frappe.call(request));
 
 /** A grouped list: a row per group with its count and totals; groups and rows load a page at a time. */
 export default class GroupedRows {
@@ -190,7 +189,18 @@ export default class GroupedRows {
 		return this.group_request(null, this.list.start, this.group_page_length());
 	}
 
-	/** The list's own reportview.get with a GROUP BY, so a group counts the rows the list shows. */
+	/** A read of the list's rows: the list's own method, or the v2 list API. */
+	list_request(args, method = null) {
+		if (method) return { method, args };
+		return {
+			url: `/api/v2/document/${encodeURIComponent(this.list.doctype)}`,
+			api_version: "v2",
+			type: "QUERY",
+			args: this.list.get_v2_args(args),
+		};
+	}
+
+	/** The list's own query with a GROUP BY, so a group counts the rows the list shows. */
 	group_request(parent, start, page_length) {
 		const list = this.list;
 		const { fieldname, order } = this.level_under(parent);
@@ -207,42 +217,43 @@ export default class GroupedRows {
 		// groups that come at once come a row per currency; a page of groups tells one currency from many
 		const split = at_once ? this.split_fields() : [];
 		const group_by = [...new Set([fieldname, ...split])];
-		return {
-			method: "frappe.desk.reportview.get",
-			args: {
-				doctype: list.doctype,
-				fields: [
-					...this.figure_fields(group_by),
-					...(at_once ? [] : this.currency_range_fields()),
-				],
-				filters,
-				group_by: group_by.join(", "),
-				order_by: (!at_once && order_by) || `${fieldname} asc`,
-				start: at_once ? 0 : start,
-				// Assigned To needs every set of users; one more than a page tells whether there is a next one
-				page_length:
-					fieldname === "_assign" || split.length
-						? 0
-						: at_once
-						? MAX_PAGE_LENGTH
-						: page_length + 1,
-				with_link_titles: 1,
-			},
-		};
+		return this.list_request({
+			doctype: list.doctype,
+			fields: [
+				...this.figure_fields(group_by),
+				...(at_once ? [] : this.currency_range_fields()),
+			],
+			filters,
+			group_by: group_by.join(", "),
+			order_by: (!at_once && order_by) || `${fieldname} asc`,
+			start: at_once ? 0 : start,
+			// Assigned To needs every set of users; one more than a page tells whether there is a next one
+			page_length:
+				fieldname === "_assign" || split.length
+					? 0
+					: at_once
+					? MAX_PAGE_LENGTH
+					: page_length + 1,
+			with_link_titles: 1,
+		});
 	}
 
-	/** The rows of a reportview.get response; the users they mention go to the boot's user info. */
-	rows_of(message) {
-		const data = message || {};
+	/** The rows of a `list_request` response; the users they mention go to the boot's user info. */
+	rows_of(r) {
+		if (Array.isArray(r.data)) {
+			frappe.update_user_info(r.user_info);
+			return r.data;
+		}
+		const data = r.message || {};
 		frappe.update_user_info(data.user_info);
 		delete data.user_info;
 		return Array.isArray(data) ? data : frappe.utils.dict(data.keys, data.values);
 	}
 
 	/** A page of groups from a `group_request` response: `{ items, has_more }`. */
-	groups_of(message, depth, page_length) {
+	groups_of(r, depth, page_length) {
 		const { fieldname } = this.levels[depth];
-		const rows = this.rows_of(message);
+		const rows = this.rows_of(r);
 		if (fieldname === "_assign")
 			return { items: this.assignee_groups(rows, depth), has_more: false };
 
@@ -554,7 +565,7 @@ export default class GroupedRows {
 		const at_once = this.loads_at_once(fieldname);
 		const first_page = this.list.start === 0 || at_once;
 		const page_length = this.group_page_length();
-		const { items, has_more } = this.groups_of(r.message, 0, page_length);
+		const { items, has_more } = this.groups_of(r, 0, page_length);
 		// loaded rows stay only while they still answer the list's filters and sort
 		const rows_key = this.get_rows_key();
 		const same_rows = rows_key === this.rows_key;
@@ -865,12 +876,12 @@ export default class GroupedRows {
 			.filter((user) => !frappe.boot.user_info[user] && !this.asked_users.has(user));
 		if (!users.length) return;
 		users.forEach((user) => this.asked_users.add(user));
-		call(
-			"frappe.desk.form.load.get_user_info_for_viewers",
-			{ users: [...new Set(users)] },
-			"QUERY"
-		)
-			.then((info) => {
+		call({
+			method: "frappe.desk.form.load.get_user_info_for_viewers",
+			args: { users: [...new Set(users)] },
+			type: "QUERY",
+		})
+			.then(({ message: info }) => {
 				frappe.update_user_info(info);
 				for (const node of this.nodes.values()) {
 					if (info[node.value] && this.is_user_field(node.fieldname))
@@ -998,12 +1009,14 @@ export default class GroupedRows {
 
 	/** The count and totals over `filters`: a row for each set of `group_by` values, one row with none. */
 	fetch_totals_rows(group_by, filters) {
-		return call("frappe.desk.reportview.get", {
-			doctype: this.list.doctype,
-			fields: this.figure_fields(group_by),
-			filters,
-			...(group_by.length && { group_by: group_by.join(", "), page_length: 0 }),
-		}).then((message) => this.rows_of(message));
+		return call(
+			this.list_request({
+				doctype: this.list.doctype,
+				fields: this.figure_fields(group_by),
+				filters,
+				...(group_by.length && { group_by: group_by.join(", "), page_length: 0 }),
+			})
+		).then((r) => this.rows_of(r));
 	}
 
 	/** A row's count and figures, as merge_groups takes them. */
@@ -1609,17 +1622,16 @@ export default class GroupedRows {
 			// one more than a page: a full page alone doesn't say whether more are left
 			page_length: page_length + 1,
 		});
-		return call(list.method || "frappe.desk.reportview.get", args).then((message) => {
-			const rows = this.rows_of(message);
+		return call(this.list_request(args, list.method)).then((r) => {
+			const rows = this.rows_of(r);
 			return { items: rows.slice(0, page_length), has_more: rows.length > page_length };
 		});
 	}
 
 	fetch_groups(node, start, page_length) {
 		const depth = node.depth + 1;
-		const { method, args } = this.group_request(node, start, page_length);
-		return call(method, args).then(async (message) => {
-			const page = this.groups_of(message, depth, page_length);
+		return call(this.group_request(node, start, page_length)).then(async (r) => {
+			const page = this.groups_of(r, depth, page_length);
 			await this.fetch_currencies(
 				page.items.filter((group) => this.lacks_currencies(group)),
 				node

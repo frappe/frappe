@@ -1744,7 +1744,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	 */
 	set_select_all_checked(checked) {
 		if (checked) {
-			this.data.forEach((doc) => this.checked_docnames.add(cstr(doc.name)));
+			// a grouped list's rows of closed groups are loaded but not on screen
+			const names = this.grouped
+				? this.$result
+						.find(".list-row-checkbox:visible")
+						.toArray()
+						.map((el) => this.get_checkbox_docname($(el)))
+				: this.data.map((doc) => cstr(doc.name));
+			names.forEach((name) => this.checked_docnames.add(name));
 			return;
 		}
 
@@ -2942,7 +2949,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				$check.prop("checked", checked);
 
 				this.set_select_all_checked(checked);
-				this.$result.find(".list-row-checkbox").prop("checked", checked);
+				this.$result
+					.find(".list-row-checkbox")
+					.each((_, el) =>
+						$(el).prop(
+							"checked",
+							this.checked_docnames.has(this.get_checkbox_docname($(el)))
+						)
+					);
 			} else if ($target.is(".list-row-checkbox")) {
 				this.sync_checked_docname($target);
 			} else if ($target.attr("data-parent")) {
@@ -3321,7 +3335,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	update_group_button() {}
 
 	static load_grouping() {
-		return frappe.require("list_grouping.bundle.js");
+		return frappe.views.load_quietly(["list_grouping.bundle.js"]);
 	}
 
 	on_update() {}
