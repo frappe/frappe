@@ -242,7 +242,6 @@ class TestTwoFactor(FrappeTestCase):
 		self.assertEqual(frappe.local.response["location"], "/login")
 		cookie = frappe.local.cookie_manager.cookies[LOGIN_LINK_2FA_COOKIE]
 		self.assertTrue(cookie["httponly"])
-		self.assertEqual(cookie["max_age"], 180)
 		self.assertEqual(get_login_link_verification(tmp_id)["method"], "OTP App")
 
 		self.assertEqual(self.submit_code(tmp_id), "Guest")
@@ -259,7 +258,6 @@ class TestTwoFactor(FrappeTestCase):
 	def test_login_link_sets_up_otp_app(self):
 		self.enable_2fa(otp_app_ready=False)
 		tmp_id = self.open_login_link()
-		self.assertEqual(frappe.local.cookie_manager.cookies[LOGIN_LINK_2FA_COOKIE]["max_age"], 180)
 		self.assertTrue(
 			frappe.local.flags.commit, "GET request must keep the OTP secret and the QR code email"
 		)
@@ -272,6 +270,8 @@ class TestTwoFactor(FrappeTestCase):
 	def test_expired_login_link_says_so(self):
 		self.enable_2fa()
 		tmp_id = self.open_login_link()
+		# The cookie must outlive the cached step, or a late code takes the password path.
+		self.assertIsNone(frappe.local.cookie_manager.cookies[LOGIN_LINK_2FA_COOKIE]["max_age"])
 		clear_2fa_data(tmp_id)
 		with self.freeze_time(datetime.datetime.now()), self.assertRaises(frappe.AuthenticationError):
 			self.submit_code(tmp_id, otp=get_otp(self.user))
@@ -310,7 +310,7 @@ class TestTwoFactor(FrappeTestCase):
 		self.addCleanup(tracker.add_success_attempt)
 		for _ in range(3):
 			tracker.add_failure_attempt()
-		with patch("frappe.www.login.start_2fa") as start_2fa:
+		with patch("frappe.twofactor.start_2fa") as start_2fa:
 			self.assertIsNone(self.open_login_link())
 		self.login_as.assert_not_called()
 		start_2fa.assert_not_called()
