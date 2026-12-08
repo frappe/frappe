@@ -746,6 +746,20 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual([row.description for row in rows], descriptions)
 		self.assertEqual({str(row.date) for row in rows}, {"2026-12-07"})
 
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_stays_under_the_sqlite_parameter_limit(self):
+		test_body = f"test_bulk_insert_sqlite_limit {random_string(10)}"
+		limit = frappe.db._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+		self.addCleanup(frappe.db._conn.setlimit, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, limit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		frappe.db._conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 50)
+
+		frappe.db.bulk_insert(
+			"ToDo", ["name", "description"], [[f"{test_body} {i}", test_body] for i in range(40)]
+		)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
+
 	def test_bulk_insert_skips_duplicates_when_asked(self):
 		name = f"test_bulk_insert_duplicate {random_string(10)}"
 		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
