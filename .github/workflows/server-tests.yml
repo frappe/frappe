@@ -64,7 +64,9 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
-      WORKERS: 2
+      # A 3rd MariaDB worker still leaves the 4-vCPU runner about a quarter idle.
+      # Postgres stays at 2 until it is measured.
+      WORKERS: ${{ matrix.db == 'postgres' && 2 || 3 }}
 
     strategy:
       fail-fast: false
