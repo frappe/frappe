@@ -3,8 +3,6 @@ name: Postgres
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # Postgres Success must report in the merge queue too, or a required check would wait forever.
-  merge_group:
   workflow_dispatch:
   schedule:
     # Run every day at midnight UTC / 5:30 IST
@@ -127,17 +125,3 @@ jobs:
             echo "Printing log: $f";
             cat $f
           done
-
-  # TIP: Require this single check in branch protection, e.g. Postgres / Postgres Success
-  success:
-    name: Postgres Success
-    needs: test
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Tests '${{ needs.test.result }}'
-        run: |
-          case "${{ needs.test.result }}" in
-            success|skipped) exit 0 ;;
-            *) exit 1 ;;
-          esac
