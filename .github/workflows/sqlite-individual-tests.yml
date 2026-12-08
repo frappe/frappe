@@ -3,6 +3,8 @@ name: SQLite Individual
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  # SQLite Success must report in the merge queue too, or a required check would wait forever.
+  merge_group:
   workflow_dispatch:
   schedule:
     # Run every day at midnight UTC / 5:30 IST
@@ -223,3 +225,20 @@ jobs:
         shell: bash
         run: |
           bench --site test_site run-tests --app frappe --test-service web-server
+
+  # TIP: Require this single check in branch protection, e.g. SQLite Individual / SQLite Success
+  success:
+    name: SQLite Success
+    needs: [checkrun, discover, test, http-integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tests '${{ needs.test.result }}' / HTTP '${{ needs.http-integration.result }}'
+        run: |
+          for result in "${{ needs.checkrun.result }}" "${{ needs.discover.result }}" \
+            "${{ needs.test.result }}" "${{ needs.http-integration.result }}"; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
