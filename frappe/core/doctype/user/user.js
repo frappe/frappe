@@ -315,6 +315,12 @@ frappe.ui.form.on("User", {
 		if (!frm.is_new() && has_access_to_edit_user()) {
 			frm.toggle_display(["sb1", "sb3", "modules_access"], doc.enabled);
 			frm.set_df_property("enabled", "read_only", 0);
+		} else if (!frm.is_new() && !["Administrator", "Guest"].includes(doc.name)) {
+			frm.set_df_property(
+				"enabled",
+				"description",
+				__("Only System Managers can enable or disable this user.")
+			);
 		}
 
 		frm.toggle_enable(
