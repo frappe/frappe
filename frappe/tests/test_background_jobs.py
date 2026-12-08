@@ -1,3 +1,6 @@
+import io
+import json
+import logging
 import time
 from contextlib import contextmanager
 from contextvars import copy_context
@@ -19,6 +22,7 @@ from frappe.utils.background_jobs import (
 	generate_qname,
 	get_jobs,
 	get_redis_conn,
+	log_rq_as_json,
 )
 
 
@@ -42,6 +46,38 @@ class TestBackgroundJobs(IntegrationTestCase):
 			if queue.name == generate_qname("short"):
 				fail_registry = queue.failed_job_registry
 				self.assertEqual(fail_registry.count, 0)
+
+	def test_rq_job_failure_is_one_json_line_without_arguments(self):
+		rq_logger = logging.getLogger("rq")
+		handlers = rq_logger.handlers[:]
+		rq_logger.handlers.clear()
+		self.addCleanup(setattr, rq_logger, "handlers", handlers)
+		self.addCleanup(setattr, rq_logger, "propagate", rq_logger.propagate)
+
+		log_rq_as_json()
+		log_rq_as_json()
+		(handler,) = rq_logger.handlers
+		stream = io.StringIO()
+		handler.setStream(stream)
+
+		logging.getLogger("rq.worker").error(
+			"job %s: exception raised while executing\n%s",
+			"job-id",
+			"Traceback (most recent call last):\nValueError: boom",
+			extra={
+				"func": "frappe.ping",
+				"arguments": ("arg-secret",),
+				"kwargs": {"password": "kwarg-secret"},
+			},
+		)
+
+		(line,) = stream.getvalue().splitlines()
+		record = json.loads(line)
+		self.assertEqual(record["logger"], "rq")
+		self.assertEqual(record["func"], "frappe.ping")
+		self.assertIn("ValueError: boom", record["message"])
+		self.assertNotIn("secret", line)
+		self.assertFalse(rq_logger.propagate)
 
 	def test_enqueue_at_front(self):
 		kwargs = {
