@@ -248,7 +248,7 @@ def redirect_to_2fa(user: str, redirect_to: str | None):
 		get_login_attempt_tracker(user)
 	except frappe.SecurityException as e:
 		frappe.clear_messages()
-		frappe.respond_as_web_page(_("Account Locked"), str(e), http_status_code=403, indicator_color="red")
+		frappe.respond_as_web_page(_("Account Locked"), str(e), http_status_code=429, indicator_color="red")
 		return
 
 	tmp_id, _verification, expiry = start_2fa(user, from_login_link=True)
