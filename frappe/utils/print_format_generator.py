@@ -947,15 +947,15 @@ class PrintFormatGenerator:
 
 		for kind in ("header", "footer"):
 			repeats = self._zone_repeats(kind)
+			show_on = zone_show_on(self.layout or {}, kind)
 			# Letterhead + layout content → inline (once only, no repeat).
 			once = "" if repeats else self._render_overlay(kind, with_page_no=False) or ""
 			# only the overlay gets its page number and date filled in
-			if zone_show_on(self.layout or {}, kind) and BeautifulSoup(once, "html.parser").select_one(
-				OVERLAY_VALUE_SELECTOR
-			):
+			if BeautifulSoup(once, "html.parser").select_one(OVERLAY_VALUE_SELECTOR):
 				repeats, once = True, ""
+				show_on = show_on or ("first_page" if kind == "header" else "last_page")
 			if repeats:
-				overlay = self._render_overlay(kind)
+				overlay = self._render_overlay(kind, show_on=show_on)
 			else:
 				if once and kind == "footer":
 					once = f'<div class="print-footer-once">{once}</div>'
@@ -996,7 +996,7 @@ class PrintFormatGenerator:
 			return page_no_html
 		return page_no_html + self._reserve_top_margin("")
 
-	def _render_overlay(self, kind: str, with_page_no: bool = True) -> str | None:
+	def _render_overlay(self, kind: str, with_page_no: bool = True, show_on: str | None = None) -> str | None:
 		"""Render letterhead, layout.header/footer, and page number for the Chrome overlay.
 
 		All three are included so they repeat on every PDF page.  Height measurement
@@ -1043,7 +1043,7 @@ class PrintFormatGenerator:
 				zone_html = self._render_zone_section(layout_template, ctx["doc"], zone_class)
 			if zone_html:
 				body_parts.append(zone_html)
-		page_class = ZONE_PAGE_CLASSES.get(zone_show_on(self.layout or {}, kind))
+		page_class = ZONE_PAGE_CLASSES.get(show_on or zone_show_on(self.layout or {}, kind))
 		if page_class and body_parts:
 			balanced = BeautifulSoup("\n".join(body_parts), "html.parser")
 			body_parts = [f'<div class="{page_class}">{balanced}</div>']
