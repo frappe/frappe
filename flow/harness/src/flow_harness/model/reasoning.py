@@ -20,6 +20,7 @@ from typing import Any
 
 from flow_harness.events import ReasoningEffort
 from flow_harness.model.litellm import load_litellm
+from flow_harness.model.providers.grove import is_claude
 
 # pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
 # pi clamps both down to high on this path, and so does flow.
@@ -44,6 +45,8 @@ def reasoning_params(model: str, effort: ReasoningEffort | None) -> dict[str, An
 	if provider == "codex":
 		effort = "xhigh" if effort == "max" else effort
 		return {"reasoning": {"effort": effort, "summary": "auto"}}
+	if provider == "grove" and not is_claude(model):
+		return {"reasoning_effort": effort}  # sent as asked: the vendor behind Grove decides
 	return _litellm_params(model, effort)
 
 
