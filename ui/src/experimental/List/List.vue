@@ -575,7 +575,9 @@ function alignClass(column: ListColumn) {
 	display: none;
 }
 
+/* The selected cell keeps the base surface, so it stands out on a hovered or checked row. */
 .list-edit-cell[data-cursor]::before {
+	background: var(--surface-base);
 	box-shadow: inset 0 0 0 2px var(--outline-blue-6);
 }
 
