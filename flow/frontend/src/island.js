@@ -4,7 +4,6 @@ import { frappeRequest, setConfig } from "frappe-ui";
 
 import App from "./App.vue";
 import { loadBoot } from "./boot.js";
-import { setAskedSession, setPanel } from "./panel.js";
 import { routes } from "./router.js";
 import "./index.css";
 
@@ -25,8 +24,6 @@ try {
 // last one for the next page. A new `path` moves an open panel to that route.
 export async function mount(el, context) {
 	const panel = context.props?.panel;
-	setPanel(panel);
-	setAskedSession(context.props?.asked);
 	// the launcher's skeleton shows until the mount resolves, so the panel loads boot first and
 	// the chat draws at once; a failed load leaves App to try again and say why
 	const boot = panel ? await loadBoot().catch(() => null) : context.props?.boot;
@@ -53,7 +50,6 @@ export async function mount(el, context) {
 		...island,
 		update(next) {
 			update(next);
-			if (next.asked) setAskedSession(next.asked);
 			if (next.path && next.path !== router.currentRoute.value.fullPath) router.replace(next.path);
 		},
 	};
