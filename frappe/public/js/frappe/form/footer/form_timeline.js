@@ -834,6 +834,8 @@ class FormTimeline extends BaseTimeline {
 			return {
 				icon: "tag",
 				icon_size: "sm",
+				user: log.owner,
+				category: "changes",
 				creation: log.creation,
 				content:
 					log.comment_type === "Tag Removed"
