@@ -134,10 +134,10 @@ class TestNaming(IntegrationTestCase):
 			fields=[{"label": "Value", "fieldname": "value", "fieldtype": "Float"}],
 		).insert()
 
-		for value in (0.0, 0.5, 2.5, 2.75, 5.0, -2.5):
+		for value, suffix in {0.0: "0", 0.5: "0.5", 2.5: "2.5", 2.75: "2.75", 5.0: "5", -2.5: "-2.5"}.items():
 			with self.subTest(value=value):
 				doc = frappe.get_doc(doctype=doctype.name, value=value).insert()
-				self.assertEqual(doc.name, f"VALUE-{value}")
+				self.assertEqual(doc.name, f"VALUE-{suffix}")
 
 	def test_format_autoname_for_datetime_field(self):
 		"""Test if datetime, date and time objects get converted to strings for naming."""
