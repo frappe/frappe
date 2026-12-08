@@ -156,7 +156,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-	/** A column header's content, in place of its label; the sort and the resize handle stay. */
+	/** A column header's content, in place of its label; the sort and the resize handle stay unless the column opts out. */
 	"header-cell"?: (props: { column: ListColumn }) => unknown;
 	cell?: (props: { row: ListRowData; column: ListColumn; value: string }) => unknown;
 	empty?: () => unknown;
