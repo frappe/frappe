@@ -146,3 +146,24 @@ describe("List sheet look", () => {
     ).toBeNull();
   });
 });
+
+describe("List sheet frame", () => {
+  it("an editable list is a closed sheet: full-width row lines", async () => {
+    const { root } = await mountEditable();
+    const list = root.querySelector<HTMLElement>("[data-slot='list']")!;
+    expect(list.classList.contains("list-sheet")).toBe(true);
+    const divider = root.querySelector<HTMLElement>(
+      "[data-slot='list-divider']"
+    )!;
+    expect(divider.style.gridColumn).toBe("1 / -1");
+  });
+
+  it("a list without editing keeps inset row lines and no sheet frame", async () => {
+    const { root } = await mountEditable({ saveCell: undefined });
+    expect(root.querySelector(".list-sheet")).toBeNull();
+    const divider = root.querySelector<HTMLElement>(
+      "[data-slot='list-divider']"
+    )!;
+    expect(divider.style.gridColumn).toBe("2 / -1");
+  });
+});

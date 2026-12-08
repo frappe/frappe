@@ -10,7 +10,7 @@
 		class="min-h-0 flex-1"
 	>
 		<FrappeList
-			divider="inset"
+			:divider="editable ? 'full' : 'inset'"
 			:columns="tracks"
 			:rowHeight="rowHeight"
 			:style="{
@@ -19,6 +19,7 @@
 				paddingInline,
 			}"
 			class="flex w-max min-w-full flex-col"
+			:class="{ 'list-sheet': editable }"
 			v-bind="editable ? { role: 'grid' } : {}"
 		>
 			<ListHeader class="group sticky top-0 z-10 bg-surface-base">
@@ -533,6 +534,38 @@ function alignClass(column: ListColumn) {
 /* The handle's line sits on the middle of the column gap, where an editable list draws its line. */
 .list-resize-handle {
 	right: calc(var(--list-gap, 0.5rem) / -2 - 0.25rem);
+}
+
+/* A sheet is a closed table: its row lines and the header's lines run the full width, the
+   checkbox lane included, and a line closes it at the top. */
+.list-sheet :deep([data-slot="list-header-border"]) {
+	grid-column: 1 / -1;
+}
+
+.list-sheet > [data-slot="list-header"]::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: var(--list-row-padding-x, 0px);
+	border-top: 1px solid var(--outline-gray-2);
+	pointer-events: none;
+}
+
+/* A hovered row keeps the sheet's lines around it, and its surface is square to meet them. */
+.list-sheet :deep([data-slot="list-row"]) {
+	border-radius: 0;
+}
+
+.list-sheet
+	:deep([data-slot="list-row"]
+		+ [data-slot="list-row"][data-interactive]:hover
+		[data-slot="list-divider"]),
+.list-sheet
+	:deep([data-slot="list-row"][data-interactive]:hover
+		+ [data-slot="list-row"]
+		[data-slot="list-divider"]) {
+	opacity: 1;
 }
 
 /* An editable list reads as a sheet: a 1px line in the middle of each column gap, after every data
