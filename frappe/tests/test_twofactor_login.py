@@ -97,10 +97,10 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			response = self.post_login({"tmp_id": tmp_id, "otp": "wrong-code"})
 			self.assertEqual(response.status_code, 401)
 
-		response = self.post_login({"tmp_id": tmp_id, "otp": code})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
-		response = self.post_login({"usr": self.user, "pwd": self.password})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
+		for credentials in ({"tmp_id": tmp_id, "otp": code}, {"usr": self.user, "pwd": self.password}):
+			response = self.post_login(credentials)
+			self.assertEqual(response.status_code, 429)
+			self.assertEqual(response.json.get("exc_type"), "SecurityException")
 
 	def test_otp_success_resets_attempt_limit(self):
 		tmp_id = self.start_login()

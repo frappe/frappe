@@ -222,6 +222,7 @@ class CircularLinkingError(ValidationError):
 
 
 class SecurityException(Exception):
+	http_status_code = 429
 	skip_error_log = True
 
 

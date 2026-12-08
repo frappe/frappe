@@ -331,7 +331,7 @@ class TestTwoFactor(IntegrationTestCase):
 			self.assertIsNone(self.open_login_link())
 		self.login_as.assert_not_called()
 		start_2fa.assert_not_called()
-		self.assertEqual(frappe.local.response["http_status_code"], 403)
+		self.assertEqual(frappe.local.response["http_status_code"], 429)
 
 	def test_get_verification_obj(self):
 		"""Confirm verification object is returned."""
