@@ -262,6 +262,13 @@ useEventListener(
 	"keydown",
 	(event: KeyboardEvent) => {
 		if (!tagPickerOpen.value || event.key !== "Enter") return;
+		// the list still shows the previous search, so Enter could create a tag that exists
+		if (loadingTags.value || queryText.value.trim() !== searchedText) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (!loadingTags.value) loadTags(queryText.value.trim());
+			return;
+		}
 		if (queryMatchesExistingTag.value || !showCreateOption.value) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
@@ -271,6 +278,11 @@ useEventListener(
 );
 
 watch(localTags, (next) => {
+	// a ticked tag keeps its colour once a new search drops it from appTags
+	for (const name of next) {
+		const color = appTags.value.find((tag) => tag.name === name)?.color;
+		if (color && !appliedColors.value[name]) appliedColors.value[name] = color;
+	}
 	// selecting the create row is a model change; divert it to the colour step
 	if (next.includes(CREATE_VALUE)) {
 		localTags.value = next.filter((tag) => tag !== CREATE_VALUE);
@@ -283,10 +295,14 @@ async function loadTags(txt: string) {
 	const seq = ++searchSeq;
 	searchedText = txt;
 	loadingTags.value = true;
-	const rows = await tagList.submit({ app: props.app, txt, limit: SEARCH_LIMIT });
-	if (seq !== searchSeq) return;
-	appTags.value = rows || [];
-	loadingTags.value = false;
+	try {
+		const rows = await tagList.submit({ app: props.app, txt, limit: SEARCH_LIMIT });
+		if (seq === searchSeq) appTags.value = rows || [];
+	} catch {
+		if (seq === searchSeq) searchedText = undefined;
+	} finally {
+		if (seq === searchSeq) loadingTags.value = false;
+	}
 }
 
 watch(tagPickerOpen, (open) => {
