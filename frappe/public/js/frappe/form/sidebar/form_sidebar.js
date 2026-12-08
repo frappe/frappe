@@ -180,8 +180,6 @@ frappe.ui.form.Sidebar = class {
 			any ||= has_items;
 		}
 		this.sidebar.find(".form-tags").toggleClass("read-only", !this.frm.has_perm("write"));
-		const can_act = this.actions.some((action) => action.allowed());
-		this.$actions.toggleClass("hidden", !can_act);
 		this.$sections.toggleClass("hidden", !any);
 		this.sidebar
 			.find(".form-attachments .form-sidebar-section-count")
