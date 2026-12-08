@@ -6,7 +6,6 @@ import argparse
 import ipaddress
 import os
 import sys
-import time
 from typing import TypedDict
 
 from flow_harness import __version__, config, settings
@@ -277,29 +276,21 @@ def _serve(args) -> None:
 		print(f"{GREEN}flow daemon{RESET} on {base_url}  {DIM}(data: {args.data_dir}){RESET}")
 		return
 
-	from flow_harness.server import create_app
+	from flow_harness.server.host import build
 	from flow_harness.server.logs import setup_terminal_logging
-	from flow_harness.session.store import SessionStore
 
 	setup_terminal_logging()
 	sink = _redis_sink()
-	store = SessionStore(
+	app, store = build(
 		args.data_dir,
-		event_sink=sink,
+		policy,
+		tenants=tenants,
+		auth_token=auth_token,
+		sink=sink,
 		extension_paths=args.extension,
-		# deployed skips ~/.flow/extensions; explicit -e paths are an operator opt-in
-		extensions_enabled=policy.extensions and not args.no_extensions,
-		tool_allowlist=policy.tool_allowlist,
-		callback_hosts=policy.callback_hosts,
+		extensions_enabled=not args.no_extensions,
 	)
 	_report_extension_diagnostics(store.extension_runtime)
-	app = create_app(
-		store,
-		auth_token=auth_token,
-		tenants=tenants,
-		policy=policy,
-		lifespan=sink.lifespan if sink else None,
-	)
 	if args.parent_watch:
 		from flow_harness.cli.daemon import watch_parent_stdin
 
@@ -374,29 +365,11 @@ def _web(args) -> None:
 
 
 def _run_server(app, store, *, sockets=None, idle_exit: int = 0, **options) -> None:
-	"""uvicorn, with the event streams ended first on shutdown: they would otherwise
-	hold the graceful wait open (forever without a timeout), so one Ctrl-C is enough.
-	With `idle_exit`, it stops after that many seconds without a request or a running session."""
 	import uvicorn
 
-	class Server(uvicorn.Server):
-		seen_requests = 0
-		active_at = time.monotonic()
+	from flow_harness.server.host import FlowServer
 
-		async def on_tick(self, counter: int) -> bool:
-			if idle_exit and counter % 10 == 0:
-				state = self.server_state
-				if state.total_requests != self.seen_requests or state.connections or store.has_running():
-					self.seen_requests, self.active_at = state.total_requests, time.monotonic()
-				elif time.monotonic() - self.active_at > idle_exit:
-					return True
-			return await super().on_tick(counter)
-
-		async def shutdown(self, sockets=None) -> None:
-			store.closing.set()
-			await super().shutdown(sockets)
-
-	server = Server(uvicorn.Config(app, log_config=None, **options))
+	server = FlowServer(uvicorn.Config(app, log_config=None, **options), store, idle_exit=idle_exit)
 	server.run(sockets=sockets)
 	if not server.started:
 		raise DaemonError("the daemon could not start (see the error above)")

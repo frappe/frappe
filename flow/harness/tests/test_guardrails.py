@@ -94,7 +94,7 @@ def test_serve_wires_policy_into_the_store(tmp_path, monkeypatch):
 			data_dir, credential_store=CredentialStore(str(tmp_path / "credentials.json")), **kwargs
 		)
 
-	monkeypatch.setattr("flow_harness.session.store.SessionStore", capturing_store)
+	monkeypatch.setattr("flow_harness.server.host.SessionStore", capturing_store)
 
 	def serve(profile: str) -> dict:
 		cli_main._serve(
