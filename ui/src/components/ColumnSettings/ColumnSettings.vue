@@ -21,6 +21,7 @@
 	     hacks — and ComboboxAnchor auto-wires the open click. -->
 	<Combobox
 		v-if="!model.length"
+		v-model:open="pickingFirst"
 		:options="addableOptions"
 		:modelValue="null"
 		@update:selectedOption="addColumn"
@@ -174,6 +175,17 @@ const model = defineModel<Column[]>({ default: () => [] });
 // right after the empty-state picker seeds the first one, so the user lands on the
 // row list instead of having to click "Columns" again.
 const popoverRef = ref<{ open: () => void } | null>(null);
+// The empty state's field picker, open from `open()` as from its button.
+const pickingFirst = ref(false);
+
+/** Opens the columns popover, or the field picker while no column is shown, as the button does. */
+function open() {
+	confirmingReset.value = false;
+	if (model.value.length) popoverRef.value?.open();
+	else pickingFirst.value = true;
+}
+
+defineExpose({ open });
 
 const { meta } = useDoctypeMeta(props.doctype);
 

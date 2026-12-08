@@ -12,10 +12,12 @@ import {
   loadEmailSignature,
   openEmail,
   openEmailAway,
+  openEmailTemplates,
   readEmailDraft,
   setEmailDraft,
   saveEmailDraft,
   storedEmailDraft,
+  takeTemplatesAsk,
 } from "../emailStore";
 
 afterEach(async () => {
@@ -100,6 +102,35 @@ describe("openEmail", () => {
     closeEmail();
     expect(emailWriterState.open).toBe(false);
     expect(readEmailDraft("Lead", "L-1").content).toBe("<p>Kept</p>");
+  });
+});
+
+describe("openEmailTemplates", () => {
+  it("opens the writer as openEmail does and asks its writer for the template picker", () => {
+    openEmailTemplates("Lead", "L-1", { subject: "Hi" });
+    expect(emailWriterState).toMatchObject({
+      doctype: "Lead",
+      name: "L-1",
+      open: true,
+      templatesAsked: true,
+    });
+    expect(readEmailDraft("Lead", "L-1").subject).toBe("Hi");
+  });
+
+  it("hands the ask once, and only to the open record's writer", () => {
+    openEmailTemplates("Lead", "L-1");
+    expect(takeTemplatesAsk("Lead", "L-2")).toBe(false);
+    expect(takeTemplatesAsk("Lead", "L-1")).toBe(true);
+    expect(takeTemplatesAsk("Lead", "L-1")).toBe(false);
+  });
+
+  it("drops an ask no writer took when the writer closes or opens again", () => {
+    openEmailTemplates("Lead", "L-1");
+    closeEmail();
+    expect(emailWriterState.templatesAsked).toBe(false);
+    openEmailTemplates("Lead", "L-1");
+    openEmail("Lead", "L-2");
+    expect(emailWriterState.templatesAsked).toBe(false);
   });
 });
 
