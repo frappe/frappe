@@ -2664,6 +2664,8 @@ class TestAddUserInfo(IntegrationTestCase):
 			legacy = frappe.new_doc(
 				"User", email=f"legacy_{other.email}", first_name="Legacy", send_welcome_email=0
 			)
+			# a clash from before v17, which validation refuses now
+			legacy.flags.ignore_validate = True
 			legacy.insert(set_name=other.email)
 			self.addCleanup(legacy.delete, force=True, ignore_permissions=True)
 
