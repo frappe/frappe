@@ -25,6 +25,7 @@ class EmailQueueRecipient(Document):
 	# end: auto-generated types
 
 	DOCTYPE = "Email Queue Recipient"
+	insert_in_bulk = True
 
 	def is_mail_to_be_sent(self):
 		return self.status == "Not Sent"
