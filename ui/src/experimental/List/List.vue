@@ -32,7 +32,7 @@
 					:class="alignClass(column)"
 				>
 					<ListHeaderCellSort
-						v-if="sortable"
+						v-if="sortable && column.sortable !== false"
 						class="min-w-0"
 						:direction="directionFor(sort, column.fieldname)"
 						:align="column.align === 'right' ? 'end' : 'start'"
