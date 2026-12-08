@@ -235,6 +235,8 @@ def redirect_to_2fa(user: str, redirect_to: str | None = None):
 		return
 
 	tmp_id, _verification, expiry = start_2fa(user, from_login_link=True)
+	# A GET request is rolled back; keep the new OTP secret and the queued code email.
+	frappe.local.flags.commit = True
 	frappe.local.cookie_manager.set_cookie(
 		LOGIN_LINK_2FA_COOKIE,
 		tmp_id,

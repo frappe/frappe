@@ -209,6 +209,7 @@ class TestTwoFactor(FrappeTestCase):
 		key = parse_qs(urlparse(link).query)["key"][0]
 		set_request(method="GET", path="/api/method/frappe.www.login.login_via_key")
 		frappe.local.cookie_manager = CookieManager()
+		frappe.local.flags.commit = False
 		with (
 			patch.object(LoginManager, "login_as") as self.login_as,
 			patch("frappe.www.login.redirect_post_login"),
@@ -259,6 +260,9 @@ class TestTwoFactor(FrappeTestCase):
 		self.enable_2fa(otp_app_ready=False)
 		tmp_id = self.open_login_link()
 		self.assertEqual(frappe.local.cookie_manager.cookies[LOGIN_LINK_2FA_COOKIE]["max_age"], 180)
+		self.assertTrue(
+			frappe.local.flags.commit, "GET request must keep the OTP secret and the QR code email"
+		)
 		# The QR code for the OTP App goes by email; the user then enters a code from the app.
 		self.assertEqual(get_login_link_verification(tmp_id)["method"], "Email")
 		with self.freeze_time(datetime.datetime.now()):
