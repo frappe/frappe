@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -137,6 +138,8 @@ class TestFlowSetup(IntegrationTestCase):
 SITE_KEY = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
 # what Grove lists for the key, each model under its vendor
 LISTED = ["morph/glm-5.3-flash", "openai/gpt-6-luna", "openai/text-embedding-3-small"]
+# makes `import litellm` fail: a Grove site must not load it
+NO_LITELLM = {"litellm": None}
 
 
 class TestSiteKeyProvider(IntegrationTestCase):
@@ -231,19 +234,79 @@ class TestSiteKeyProvider(IntegrationTestCase):
 		with (
 			self.set_user("test@example.com"),
 			patch.dict(frappe.conf, SITE_KEY),
-			patch("litellm.completion") as completion,
+			patch.object(setup.requests, "post", return_value=SimpleNamespace(ok=True)) as post,
+			patch.dict(sys.modules, NO_LITELLM),
 		):
 			added = setup.add_model("grove", "morph/glm-5.3-flash")
 
+		self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/chat/completions",))
+		self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer grove-key"})
 		self.assertEqual(
-			{key: completion.call_args.kwargs[key] for key in ("model", "api_key", "api_base")},
+			post.call_args.kwargs["json"],
 			{
-				"model": "openai/morph/glm-5.3-flash",
-				"api_key": SITE_KEY["ai_keys"][0]["api_key"],
-				"api_base": "https://ai.example.com/openai/v1",
+				"model": "morph/glm-5.3-flash",
+				"messages": [{"role": "user", "content": "ping"}],
+				"max_completion_tokens": 16,
 			},
 		)
 		self.assertEqual((added["model_id"], added["check"]), ("grove/morph/glm-5.3-flash", {"ok": True}))
+
+	def test_a_grove_check_asks_each_api_its_own_way_and_says_why_it_failed(self):
+		def answer(status, text=""):
+			return SimpleNamespace(ok=status < 400, status_code=status, text=text)
+
+		args = ("grove-key", "https://ai.example.com")
+		with patch.object(setup.requests, "post", return_value=answer(200)) as post:
+			self.assertIsNone(setup._check("grove/anthropic/claude-sonnet-5-5", *args))
+			self.assertEqual(post.call_args.args, ("https://ai.example.com/anthropic/v1/messages",))
+			self.assertEqual(
+				post.call_args.kwargs["headers"],
+				{"x-api-key": "grove-key", "anthropic-version": "2023-06-01"},
+			)
+			self.assertEqual(
+				post.call_args.kwargs["json"],
+				{
+					"model": "anthropic/claude-sonnet-5-5",
+					"messages": [{"role": "user", "content": "ping"}],
+					"max_tokens": 16,
+				},
+			)
+			self.assertIsNone(setup._check("grove/openai/text-embedding-3-small", *args, embedding=True))
+			self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/embeddings",))
+			self.assertEqual(
+				post.call_args.kwargs["json"], {"model": "openai/text-embedding-3-small", "input": ["ping"]}
+			)
+
+		credit = '{"error": {"message": "key credits exhausted", "type": "billing_error"}}'
+		for response, reason in (
+			(answer(401), "wrong_key"),
+			(answer(403), "not_offered"),
+			(answer(404), "not_offered"),
+			(answer(503), "unreachable"),
+			(answer(504), "unreachable"),
+			(answer(402, credit), "no_credit"),
+			(answer(400, '{"error": {"message": "bad thing"}}'), "failed"),
+		):
+			with self.subTest(reason=reason), patch.object(setup.requests, "post", return_value=response):
+				self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["reason"], reason)
+		with patch.object(setup.requests, "post", return_value=answer(500)):
+			self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["message"], "Error code: 500")
+		with patch.object(setup.requests, "post", side_effect=requests.ConnectionError):
+			self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["reason"], "unreachable")
+
+	def test_a_grove_models_connection_is_tested_at_the_gateway_without_litellm(self):
+		self._accept()
+		doc = frappe.get_doc("Flow Model", {"provider": "grove"})
+		with patch.dict(frappe.conf, SITE_KEY), patch.dict(sys.modules, NO_LITELLM):
+			with patch.object(setup.requests, "post", return_value=SimpleNamespace(ok=True)) as post:
+				self.assertTrue(doc.test_connection()["ok"])
+			self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/chat/completions",))
+			refused = SimpleNamespace(ok=False, status_code=401, text="")
+			with (
+				patch.object(setup.requests, "post", return_value=refused),
+				self.assertRaisesRegex(frappe.ValidationError, "didn't accept this key"),
+			):
+				doc.test_connection()
 
 	def test_two_accepts_at_once_add_grove_once(self):
 		self._accept()
