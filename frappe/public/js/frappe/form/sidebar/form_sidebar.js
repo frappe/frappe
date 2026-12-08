@@ -167,20 +167,24 @@ frappe.ui.form.Sidebar = class {
 		if (!this.actions) return;
 		const docinfo = this.frm.get_docinfo() || {};
 		let any = false;
+		let $focus_next = null;
 		for (const action of this.actions) {
 			const has_items = action.has_items(docinfo);
 			const allowed = action.allowed();
+			const had_focus = action.$button.is(":focus");
 			this.sidebar.find(action.section).toggleClass("hidden", !has_items);
 			action.$button.toggleClass("hidden", !allowed).prop("disabled", has_items);
 			if (action.add_button) {
-				this.sidebar
+				const $add = this.sidebar
 					.find(`${action.section} ${action.add_button}`)
 					.toggleClass("hidden", !allowed);
+				if (had_focus && has_items) $focus_next = $add;
 			}
 			any ||= has_items;
 		}
 		this.sidebar.find(".form-tags").toggleClass("read-only", !this.frm.has_perm("write"));
 		this.$sections.toggleClass("hidden", !any);
+		$focus_next?.trigger("focus");
 		this.sidebar
 			.find(".form-attachments .form-sidebar-section-count")
 			.text(this.frm.attachments.get_attachments().length || "");
@@ -197,6 +201,11 @@ frappe.ui.form.Sidebar = class {
 			setTimeout(() => {
 				this.tags_open = false;
 				this.refresh_actions();
+				if (document.activeElement === document.body) {
+					const $add = this.sidebar.find(".form-tags .add-tags-btn");
+					const $icon = this.actions.find((action) => action.key === "tags").$button;
+					($add.is(":visible") ? $add : $icon).trigger("focus");
+				}
 			});
 		});
 	}
