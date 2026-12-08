@@ -45,8 +45,11 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		const { area, list_view } = this;
 		const { doctype, meta, settings, view_name, is_board } = list_view;
 		// a board keeps its own few quick filters, as before: no list configs, ID or title field
+		// nor a view with no toolbar (Calendar): its configs' boxes and defaults never applied there
 		const configs =
-			!is_board && (list_view.custom_filter_configs || settings.custom_filter_configs);
+			!is_board &&
+			!list_view.hide_page_form &&
+			(list_view.custom_filter_configs || settings.custom_filter_configs);
 		const custom = configs ? await (typeof configs === "function" ? configs() : configs) : [];
 		// a board left while its configs loaded: these chips are no longer wanted
 		if (this.gone) return;
@@ -88,7 +91,8 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		}
 
 		const start = (list_view.filters = list_view.filters || []);
-		for (const df of custom) {
+		// the Classic boxes own these fields, and their defaults
+		for (const df of area.panel_only ? [] : custom) {
 			if (df.default == null || df.default === "") continue;
 			if (start.some((f) => f[1] === df.fieldname)) continue;
 			start.push([df.doctype || doctype, df.fieldname, df.condition || "=", df.default]);
@@ -126,7 +130,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 				return true;
 			},
 		}));
-		for (const df of fields.filter((df) => df.doctype === doctype)) {
+		for (const df of area.panel_only ? [] : fields.filter((df) => df.doctype === doctype)) {
 			list_view.page.fields_dict[df.fieldname] = chips.box_of(doctype, df.fieldname);
 		}
 		if (list_view.panel_without_chips) return;
@@ -166,11 +170,11 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		this.area.filter_chips = null;
 	}
 
-	// no chip under the pointer moves; held widths settle once it leaves the toolbar
 	show_chips() {
 		this.area.filter_chips?.$wrapper.css("visibility", "");
 	}
 
+	// no chip under the pointer moves; held widths settle once it leaves the toolbar
 	hold_toolbar() {
 		const $form = this.list_view.page.page_form;
 		$form.on(`pointerenter${this.ns}`, (e) => {
@@ -382,11 +386,16 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			const filters = this.draft.filters;
 			const group = this.area.filter_list;
 			this.sheet.close("owner");
-			await group.open_sheet({ on_back: () => this.back_from_rows() });
-			// rows of a list script's own toolbar boxes stay: the draft, made from the chips, lacks them
-			const own = group.filters.filter((f) => !f.standard_field);
-			own.forEach((f) => f.remove());
-			group.filters = group.filters.filter((f) => f.standard_field);
+			await group.open_sheet({
+				on_back: () => this.back_from_rows(),
+				// the Classic boxes' filters are rows here: each goes back to its box or a row
+				on_apply: this.area.panel_only ? (rows) => this.set_rows(rows) : null,
+			});
+			// rows of a list script's own toolbar boxes stay: the draft, made from the chips, lacks them;
+			// the Classic boxes' filters are in the draft
+			const kept = (f) => f.standard_field && !this.area.panel_only;
+			group.filters.filter((f) => !kept(f)).forEach((f) => f.remove());
+			group.filters = group.filters.filter(kept);
 			await group.add_filters(filters);
 			if (!group.sheet?.is_open) {
 				group.filters.forEach((f) => f.remove());
@@ -402,7 +411,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		const group = this.area.filter_list;
 		// the rows as they stand in the sheet, not what is applied (get_filters while staged)
 		this.next_draft = group.filters
-			.filter((f) => !f.standard_field && group.is_complete(f))
+			.filter((f) => (!f.standard_field || this.area.panel_only) && group.is_complete(f))
 			.map((f) => f.get_value());
 		group.sheet.close("owner");
 		this.open_sheet();
@@ -463,6 +472,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 
 	make_panel(opts = {}) {
 		const group = this.area.filter_list;
+		if (this.area.panel_only) this.copy_box_setup(opts.chips || this.area.filter_chips);
 		if (!this.sections)
 			this.sections = frappe.ui.FilterPanel.sections_for(this.list_view.doctype);
 		this.panel = new frappe.ui.FilterPanel({
@@ -485,5 +495,18 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			...opts,
 		});
 		return this.panel.$wrapper[0];
+	}
+
+	// list scripts set options and queries on the Classic boxes; the panel's pickers need them too
+	copy_box_setup(chips) {
+		const { doctype, page } = this.list_view;
+		for (const [fieldname, box] of Object.entries(page?.fields_dict || {})) {
+			if (!box?.df) continue;
+			const copy = chips.box_of(doctype, fieldname);
+			// the Classic ID box is typed, the panel's picks records
+			if (!copy || copy.df.fieldtype !== box.df.fieldtype) continue;
+			if (box.df.options) copy.df.options = box.df.options;
+			if (box.get_query) copy.get_query = box.get_query;
+		}
 	}
 };

@@ -753,7 +753,8 @@ frappe.ui.FilterChips = class FilterChips {
 			);
 			const from = clearing ? box.offsetWidth : 0;
 			if (clearing) box.style.minWidth = "";
-			else if (this.holding) chip.hold_width();
+			// the phone ID box sits outside the bar, in a row that can't grow
+			else if (this.holding && box.parentElement === bar) chip.hold_width();
 			chip.set({ more: "", full: "", ...words, locked });
 			if (clearing) ease_width(box, from);
 			if (df.fieldtype === "Link" && df.options === "User") {
@@ -791,13 +792,25 @@ frappe.ui.FilterChips = class FilterChips {
 		const first = this.chips.values().next().value?.$wrapper[0];
 		if (!first) return;
 		const gap = parseFloat(getComputedStyle(first).marginInlineEnd) || 0;
-		const width = (k) => this.chips.get(k).$wrapper[0].offsetWidth + gap;
-		if (!keys.every((k) => width(k) > gap)) return;
-		const left = keys.slice();
-		const order = [];
-		for (let line = 0; left.length; line++) {
-			let free = room(line);
+		// chips added from the panel, and hidden ones, stay at the end, where they appeared
+		const last = keys.filter(
+			(k) => this.extra_keys.includes(k) || this.chips.get(k).$wrapper[0].hidden
+		);
+		const packed = keys.filter((k) => !last.includes(k));
+		// without values, so the filters set before a reload don't change the order
+		const widths = new Map(packed.map((k) => [k, this.chips.get(k).empty_width() + gap]));
+		const width = (k) => widths.get(k);
+		if (!packed.every((k) => width(k) > gap)) return;
+		const id = packed.find((k) => k === key_of(this.doctype, "name"));
+		const left = packed.filter((k) => k !== id);
+		const order = id ? [id] : [];
+		// the ID box stays first, below the buttons when it doesn't fit beside them
+		const id_line = id && width(id) > room(0) ? 1 : 0;
+		for (let line = id_line; left.length; line++) {
+			let free = room(line) - (line === id_line && id ? width(id) : 0);
 			let i = left.findIndex((k) => width(k) <= free);
+			// the row beside the buttons can stay empty
+			if (i < 0 && line === 0) continue;
 			// a chip wider than a whole row still starts one
 			if (i < 0) i = 0;
 			do {
@@ -806,6 +819,7 @@ frappe.ui.FilterChips = class FilterChips {
 				i = left.findIndex((k) => width(k) <= free);
 			} while (i >= 0);
 		}
+		order.push(...last);
 		if (order.join() === keys.join() && !this.packed_order) return;
 		this.packed_order = order;
 		this.render();
@@ -920,8 +934,12 @@ frappe.ui.FilterChips = class FilterChips {
 	/** `hint` is a gray line under the box; `clear` false drops a value list's own Clear. */
 	picker_for(given, { on_advanced, hint = "", autofocus = true, clear = true } = {}) {
 		const { doctype, fieldname } = given;
-		// the bar's own field wins, so a panel picks as the chip does (the ID box is typed)
-		const field = this.field_of(doctype, fieldname) || given;
+		// the bar's own field wins, so a panel picks as the chip does (the ID box is typed);
+		// a box's field holds the options a list script set on it
+		const field =
+			this.boxes.get(key_of(doctype, fieldname))?.df ||
+			this.field_of(doctype, fieldname) ||
+			given;
 		const df = this.resolved(field);
 		const rules = this.rules_for(df);
 		const peer = field.fieldtype === "Dynamic Link" && df.fieldtype === "Data";

@@ -90,11 +90,15 @@ frappe.ui.FilterGroup = class {
 		frappe.router.on("change", () => this.hide_popover());
 	}
 
-	/** `on_back`: a Back button before the title, for a host that opened the sheet from its own. */
-	async open_sheet({ on_back = null } = {}) {
+	/**
+	 * `on_back`: a Back button before the title, for a host that opened the sheet from its own.
+	 * `on_apply(filters)`: Apply hands the host every complete row instead of applying them.
+	 */
+	async open_sheet({ on_back = null, on_apply = null } = {}) {
 		// the sheet isn't in the desk bundle
 		await frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]);
 		this.sheet_back = on_back;
+		this.sheet_apply = on_apply;
 		if (!this.sheet)
 			this.sheet = new frappe.ui.BottomSheet({
 				header: () => [
@@ -134,8 +138,13 @@ frappe.ui.FilterGroup = class {
 						variant: "solid",
 						size: "md",
 						onclick: () => {
-							this.apply_sheet();
+							const on_apply = this.sheet_apply;
+							const rows = this.filters
+								.filter((f) => this.is_complete(f))
+								.map((f) => f.get_value());
+							if (!on_apply) this.apply_sheet();
 							this.sheet.close("action");
+							on_apply?.(rows);
 						},
 					})),
 				],

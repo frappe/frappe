@@ -279,6 +279,21 @@ frappe.ui.FilterChip = class FilterChip {
 		this.$input.attr("size", Math.min(Math.max(Math.ceil(length * 1.2), 1), 30));
 	}
 
+	/** The chip's width with no value, measured and put back before the next paint. */
+	empty_width() {
+		const { value } = this;
+		const typed = this.$input?.val();
+		if (!value && !typed) return this.$wrapper[0].offsetWidth;
+		this.value = "";
+		this.$input?.val("");
+		this.render();
+		const width = this.$wrapper[0].offsetWidth;
+		this.value = value;
+		this.$input?.val(typed);
+		this.render();
+		return width;
+	}
+
 	remove() {
 		if (this.opts.input) {
 			this.changed.cancel();

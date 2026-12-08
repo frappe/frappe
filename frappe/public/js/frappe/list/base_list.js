@@ -708,13 +708,13 @@ frappe.views.BaseList = class BaseList {
 	}
 };
 
-/** Loads the filter chips' code, for a list or a board. */
 /** The Modern List View is on and its code is in; a bundle that didn't load (an old tab after a
 rebuild) leaves the classic list. */
 frappe.views.modern_list_view_loaded = function () {
 	return frappe.defaults.use_modern_list_view() && Boolean(frappe.views.QuickFilterArea);
 };
 
+/** Loads the filter chips' code, for a list or a board. */
 frappe.views.load_filter_chips = function () {
 	return frappe.views.load_quietly(["filter_chips.bundle.js", "filter_chips.bundle.css"]);
 };

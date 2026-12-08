@@ -782,15 +782,18 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		});
 
 		await this.seed_quick_filters();
+		// the boxes stay, and Filter opens the panel the user picked
+		if (frappe.defaults.use_filter_panel())
+			await this.setup_filter_chips({ panel_only: true });
 	}
 
-	async setup_filter_chips() {
+	async setup_filter_chips({ panel_only = false } = {}) {
 		// a new filter group, or a board split by another field, needs its own chips
 		const same_board = this.chips?.area.list_view.hidden_chip_fields[0] === this.field_name;
 		if (this.chips?.area.filter_list === this.filter_group && same_board) return;
 		this.chips?.destroy();
 		this.chips = null;
-		this.$quick_filters.empty();
+		if (!panel_only) this.$quick_filters.empty();
 		// two quick board switches: only the later one's chips stay
 		const turn = (this._chips_turn = {});
 		await frappe.views.load_filter_chips();
@@ -806,6 +809,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				is_board: true,
 				// the board's columns already split the cards by this field
 				hidden_chip_fields: [this.field_name],
+				panel_without_chips: panel_only,
 				filters: this.filters,
 				page: this.page,
 				// the board fills the room the toolbar leaves, as chips wrap to more rows or fewer
@@ -818,6 +822,11 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			filter_button: this.filter_group.filter_button,
 			filter_x_button: this.filter_group.filter_x_button,
 			debounced_refresh_list_view: () => this.on_filter_change(),
+			...(panel_only && {
+				panel_only,
+				get: () => this.get_effective_filters(),
+				replace_filters: (filters) => this.replace_filters(filters),
+			}),
 		});
 		const chips = (this.chips = new frappe.views.ListFilterChips(area));
 		await chips.make();
@@ -931,6 +940,12 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 
 	/** The quick filter boxes and the panel's rows, in one reload. */
 	async clear_filters() {
+		await this.clear_quick_boxes();
+		this.filter_group.clear_filters();
+		this.apply_filters();
+	}
+
+	async clear_quick_boxes() {
 		this._seeding_quick = true;
 		try {
 			await Promise.all(
@@ -941,8 +956,14 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		} finally {
 			this._seeding_quick = false;
 		}
-		this.filter_group.clear_filters();
-		this.apply_filters();
+	}
+
+	/** The panel's filters, each to its box or a row; the change reloads the board once. */
+	async replace_filters(filters) {
+		this.filters = filters.slice();
+		await this.clear_quick_boxes();
+		await this.seed_quick_filters();
+		await this.sync_filter_group_to_board();
 	}
 
 	setup_settings_button($parent) {
@@ -1075,7 +1096,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 				toggle_filter_panel: () => this.chips?.toggle_panel(),
 				filter_count: () =>
 					this.chips &&
-					frappe.views.ListFilterChips.count_filters(this.filter_group.get_filters()),
+					frappe.views.ListFilterChips.count_filters(this.get_effective_filters()),
 			},
 			on_change: () => this.on_filter_change(),
 		});

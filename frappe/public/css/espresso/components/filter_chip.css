@@ -105,6 +105,19 @@
 	margin-inline-end: var(--spacing);
 }
 
+/* the ID chip takes the room left; a Classic ID box keeps its own size */
+.mobile-id-filter:has(.es-filter-chip) {
+	flex: 1 1 0;
+}
+
+/* the toolbar holding it shrinks too, so typed text never pushes the buttons off a phone */
+@media (max-width: 767.98px) {
+	.page-form > .filter-section:has(> .mobile-id-filter .es-filter-chip) {
+		min-width: 0;
+		max-width: 100%;
+	}
+}
+
 .mobile-id-filter .es-filter-chip {
 	flex-shrink: 1;
 	min-width: 0;
@@ -115,7 +128,8 @@
 	flex: 1 1 auto;
 }
 
-.mobile-id-filter .es-filter-chip__input {
+.mobile-id-filter .es-filter-chip__input,
+.mobile-id-filter .es-filter-chip[data-state="applied"] .es-filter-chip__input {
 	flex: 1 1 auto;
 	min-inline-size: calc(var(--spacing) * 10);
 }

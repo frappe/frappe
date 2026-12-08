@@ -1088,7 +1088,8 @@ export default class GroupedRows {
 		this.hide_grouped_columns($rows);
 		if (!frappe.is_mobile()) {
 			// columns keep the width opened rows gave them, so closing a group moves nothing
-			if ($rows.not(".list-loading-row").length) list.capture_column_widths_from_dom();
+			const $loaded = $rows.not(".list-loading-row");
+			if ($loaded.length) list.capture_column_widths_from_dom($loaded);
 			list.apply_column_widths($rows);
 		}
 		// loading rows have no right side to measure
@@ -1413,6 +1414,7 @@ export default class GroupedRows {
 			? $(items.map((child) => this.make_group(child)[0]))
 			: $(items.map((doc) => list.get_list_row_html(doc)).join(""));
 		$body.append($items);
+		if (!node.children) list.paint_tag_colors();
 		const empty = !node.rows && !node.children;
 		const pending = !node.failed && (empty || node.loading_more);
 		$body.attr("aria-busy", pending ? "true" : null);

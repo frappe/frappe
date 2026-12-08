@@ -1253,10 +1253,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	show_loading_rows() {
 		this.$result.children(".list-loading-row").remove();
 		this.parent.page.main.parent().addClass("list-view");
-		// a grouping just set or removed: the header takes its shape now, as the rows will
+		// a grouping just set or removed: the header takes its shape now, as the rows will;
+		// the flag stays for render_list, which must not pin this header's widths
 		if (this._refresh_header_on_render) {
 			this.render_header(true);
-			this._refresh_header_on_render = false;
 			if (this.grouped) this.grouped_rows.hide_grouped_columns(this.$result);
 		} else if (!this.$result.find(".list-row-head").length) {
 			this.render_header();
@@ -1621,29 +1621,37 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return true;
 	}
 
-	/** Preserve rendered column widths before rows are torn down and re-rendered. */
-	capture_column_widths_from_dom() {
+	/**
+	 * Preserve rendered column widths before rows are torn down and re-rendered.
+	 * With `$rows` (added, not pinned yet), only columns that have no width yet are measured.
+	 */
+	capture_column_widths_from_dom($rows) {
 		if (frappe.is_mobile()) {
 			return;
 		}
-		this.$result
-			.find(".list-row-head .level-left .list-row-col[data-fieldname]")
-			.each((_, el) => {
-				const $el = $(el);
-				const fieldname = $el.attr("data-fieldname");
-				if (!fieldname || fieldname === "undefined") {
-					return;
-				}
+		const cells = ".level-left .list-row-col[data-fieldname]";
+		let $cells = this.$result.find(`.list-row-head ${cells}`);
+		if ($rows) {
+			$cells = $cells
+				.add($rows.find(cells))
+				.filter((_, el) => !this.column_max_widths[el.getAttribute("data-fieldname")]);
+		}
+		$cells.each((_, el) => {
+			const $el = $(el);
+			const fieldname = $el.attr("data-fieldname");
+			if (!fieldname || fieldname === "undefined") {
+				return;
+			}
 
-				// exact, not rounded: pinning 94.5px as 95px shifts every column after it
-				const width = $el[0].getBoundingClientRect().width;
-				if (!width) {
-					return;
-				}
+			// exact, not rounded: pinning 94.5px as 95px shifts every column after it
+			const width = $el[0].getBoundingClientRect().width;
+			if (!width) {
+				return;
+			}
 
-				const existing = flt(this.column_max_widths[fieldname]) || 0;
-				this.column_max_widths[fieldname] = Math.max(existing, width);
-			});
+			const existing = flt(this.column_max_widths[fieldname]) || 0;
+			this.column_max_widths[fieldname] = Math.max(existing, width);
+		});
 	}
 
 	get_assignment_stats() {
@@ -1930,8 +1938,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		let mobile_html = "";
 		mobile_columns.forEach((col, i) => {
 			const empty = !has_value(col);
-			const no_seperator =
-				empty || (i === 0 && mobile_columns[1] && !has_value(mobile_columns[1]));
+			const next = mobile_columns[i + 1];
+			const no_seperator = empty || !next || !has_value(next);
 			const classes = [
 				"mobile-layout",
 				no_seperator && "no-seperator",
@@ -1965,7 +1973,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	get_mobile_columns() {
 		// a column the group rows already show isn't repeated on each row
 		const hidden = this.grouped ? this.grouped_rows.hidden_fields() : new Set();
-		const shown = (col) => col?.type === "Field" && !hidden.has(col.df?.fieldname);
+		// a checkbox has no label on the phone line
+		const shown = (col) =>
+			col?.type === "Field" &&
+			col.df?.fieldtype !== "Check" &&
+			!hidden.has(col.df?.fieldname);
 		const amount = this.get_mobile_amount_column();
 		if (!amount) return [this.columns[3], this.columns[4]].filter(shown);
 		const fields = this.columns.filter((col) => shown(col) && col.df?.fieldname);
@@ -2844,7 +2856,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.phone_card = query.matches;
 		query.addEventListener("change", () => {
 			this.phone_card = query.matches;
-			if (frappe.get_route_str() === this.page_name) this.render_list();
+			if (frappe.get_route_str() !== this.page_name) return;
+			this.render_list();
+			// the redrawn header has an empty count
+			this.render_count(this.total_count);
 		});
 	}
 

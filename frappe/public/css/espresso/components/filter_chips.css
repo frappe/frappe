@@ -74,15 +74,15 @@
 	}
 }
 
+/* or the section grows past the page, and a scrolling chip row never scrolls */
+.page-form .standard-filter-section:has(> .es-filter-chips) {
+	min-width: 0;
+}
+
 @media (max-height: 500px), (max-width: 767.98px) {
 	.es-filter-chips {
 		flex-wrap: nowrap;
 		overflow-x: auto;
-	}
-
-	/* or the section grows as wide as the row, and the row never scrolls */
-	.page-form .standard-filter-section:has(> .es-filter-chips) {
-		min-width: 0;
 	}
 
 	.es-filter-chips[data-more-start],
@@ -120,9 +120,15 @@
 }
 
 /* a phone on its side keeps the desktop toolbar, so the chip row takes a line of its own */
-@media (max-height: 500px) and (min-width: 768px) {
+@media (max-height: 500px) and (min-width: 768px) and (pointer: coarse) {
 	.page-form > .standard-filter-section:has(> .es-filter-chips) {
 		flex: 1 1 100%;
+	}
+
+	/* the buttons below have nothing beside them to keep room for */
+	.page-form:has(> .standard-filter-section > .es-filter-chips)
+		.filter-selector:has(.filter-x-button.hidden) {
+		padding-inline-start: 0;
 	}
 }
 

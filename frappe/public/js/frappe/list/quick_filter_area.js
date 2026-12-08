@@ -17,6 +17,9 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends frappe.views.Filter
 	}
 
 	setup() {
+		// a view with no chips row (Calendar, Dashboard) still opens the panel the user picked
+		if (this.list_view.hide_page_form && frappe.defaults.use_filter_panel())
+			this.list_view.panel_without_chips = true;
 		// chips that fail to set up leave the list, and its Filter button's rows, working
 		const { hide_page_form, panel_without_chips } = this.list_view;
 		this.ready =

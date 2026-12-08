@@ -490,7 +490,7 @@ export function values(ctx) {
 	const known = new Map(); // value -> row, so a pick keeps its label and picture
 	let pictured = false;
 	let counting = null;
-	const not_set = { value: NOT_SET, label: __("Not set") };
+	const not_set = { value: NOT_SET, label: __("Not Set") };
 	// values come back from the filter rows as text ("0" for 0), so they compare as text
 	const is_picked = (value) => picked.some((p) => String(p) === String(value));
 

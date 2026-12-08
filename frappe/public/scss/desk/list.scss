@@ -420,8 +420,10 @@ body.list-col-resizing {
 }
 
 // a number column's values, group figures and totals end where its label does
-.list-row:not(.list-row-head) .list-row-col.text-right {
-	padding-right: 14px;
+@include media-breakpoint-up(md) {
+	.list-row:not(.list-row-head) .list-row-col.text-right {
+		padding-right: calc(var(--spacing) * 3.5);
+	}
 }
 
 .list-row-head {
@@ -1357,13 +1359,12 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	margin-inline-start: calc(var(--spacing) * -2 - 1px);
 }
 
-// sub-groups on their way are as tall as the group rows that replace them
 // the arrow's placeholder sits where the arrow is drawn, in the middle of its icon's box
 .list-group-loading-groups .list-group-toggle {
-	justify-content: center;
-	width: 16px;
+	width: calc(var(--spacing) * 4);
 }
 
+// sub-groups on their way are as tall as the group rows that replace them
 .list-loading-row.list-group-loading-groups > .list-row {
 	height: var(--list-group-row-height, auto);
 	overflow: hidden;
