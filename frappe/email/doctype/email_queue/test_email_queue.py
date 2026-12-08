@@ -256,6 +256,27 @@ class TestEmailQueue(IntegrationTestCase):
 
 		self.assertCountEqual([row.recipient for row in queue.recipients], recipients)
 
+	def test_recipients_of_a_queue_are_inserted_with_one_bulk_insert(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		recipients = [f"bulk{index}@example.com" for index in range(3)]
+
+		with patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert:
+			queue = frappe.sendmail(recipients=recipients, subject="Bulk recipients", message="Body")
+
+		recipient_inserts = [
+			call for call in bulk_insert.call_args_list if call.args[0] == "Email Queue Recipient"
+		]
+		self.assertEqual(len(recipient_inserts), 1)
+		self.assertCountEqual(
+			frappe.get_all(
+				"Email Queue Recipient",
+				filters={"parent": queue.name, "status": "Not Sent"},
+				pluck="recipient",
+			),
+			recipients,
+		)
+
 	def test_reply_to_removed_only_from_copy_sent_to_that_address(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
