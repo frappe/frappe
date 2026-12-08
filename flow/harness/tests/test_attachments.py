@@ -7,7 +7,6 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from threading import Event
 
-import litellm
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -182,9 +181,11 @@ def test_image_capability_comes_from_the_catalog(monkeypatch):
 	assert model_supports_images("codex/gpt-5.6-terra") is True
 	assert model_supports_images("custom/gpt-4o") is None
 	assert LiteLLMModel("custom/gpt-4o").supports_images is None  # a gateway model stays ungated
-	monkeypatch.setitem(litellm.model_cost, "acme/m", {"litellm_provider": "acme", "supports_vision": True})
+	row = {"context": 32_000, "output": None, "tools": True}
+	bundled = {"acme": {"m": {**row, "images": True}}}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
 	assert model_supports_images("openrouter/acme/m") is None  # another provider's entry
-	monkeypatch.setitem(litellm.model_cost, "openrouter/acme/m", {"litellm_provider": "openrouter"})
+	bundled["openrouter"] = {"acme/m": {**row, "images": False}}
 	assert model_supports_images("openrouter/acme/m") is False
 
 

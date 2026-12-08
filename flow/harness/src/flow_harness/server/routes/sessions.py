@@ -206,7 +206,7 @@ def create_sessions_router(
 			"credential_id": session.credential_id,
 			"reasoning_effort": session.reasoning_effort,
 			"config": session.config.redacted(),
-			# both block: a file read, and litellm's import on the first call
+			# these block on a file read
 			"title": await asyncio.to_thread(store.title, sid),
 			"context_tokens": session.transcript.context_tokens,
 			"context_window": await asyncio.to_thread(context_window_for, session.model),
