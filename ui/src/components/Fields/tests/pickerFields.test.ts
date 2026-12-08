@@ -144,13 +144,13 @@ describe("PickerListFit", () => {
   function mountList(
     bound: { left: number; width: number },
     overflowing: boolean,
-    row: { bottom: number; ownMaxHeight?: string } = { bottom: 0 }
+    row: { top?: number; bottom: number; ownMaxHeight?: string } = { bottom: 0 }
   ) {
     const panel = document.createElement("div");
     panel.setAttribute("data-picker-bound", "");
     panel.getBoundingClientRect = () => ({ left: bound.left, width: bound.width }) as DOMRect;
     const box = document.createElement("div");
-    box.getBoundingClientRect = () => ({ bottom: row.bottom }) as DOMRect;
+    box.getBoundingClientRect = () => ({ top: row.top ?? 0, bottom: row.bottom }) as DOMRect;
     panel.appendChild(box);
     const list = document.createElement("div");
     list.setAttribute("data-slot", "content");
@@ -196,27 +196,19 @@ describe("PickerListFit", () => {
     );
   });
 
-  it("scrolls a row near the window's bottom up, so the list has room", () => {
-    const scrolled = vi.fn();
-    const scroller = document.createElement("div");
-    scroller.style.overflowY = "auto";
-    Object.defineProperty(scroller, "scrollHeight", { value: 900 });
-    Object.defineProperty(scroller, "clientHeight", { value: 400 });
-    scroller.scrollBy = scrolled as never;
-    document.body.append(scroller);
-    const box = document.createElement("div");
-    box.getBoundingClientRect = () => ({ bottom: innerHeight - 14 }) as DOMRect;
-    scroller.append(box);
-    const list = document.createElement("div");
-    list.setAttribute("data-slot", "content");
-    list.innerHTML = '<div id="foot"></div>';
-    document.body.append(list);
-    const app = createApp(PickerListFit);
-    app.provide(fieldBoxKey, ref(box));
-    app.mount(list.querySelector("#foot")!);
-    apps.push(app);
-    // 120px of list and the 16px gap, less the 14px already free.
-    expect(scrolled).toHaveBeenCalledWith({ top: 122, behavior: "instant" });
+  it("caps the list's scroller at the room above a row near the window's bottom, so the list opens above it", () => {
+    const list = mountList({ left: 0, width: 380 }, false, {
+      top: innerHeight - 80,
+      bottom: innerHeight - 50,
+    });
+    expect(list.querySelector<HTMLElement>('[role="presentation"]')!.style.maxHeight).toBe(
+      `${innerHeight - 96}px`
+    );
+  });
+
+  it("keeps the list below a row with little room on both sides when below has more", () => {
+    const list = mountList({ left: 0, width: 380 }, false, { top: 50, bottom: innerHeight - 60 });
+    expect(list.querySelector<HTMLElement>('[role="presentation"]')!.style.maxHeight).toBe("44px");
   });
 
   it("titles an option the list truncates, and none it does not", () => {
