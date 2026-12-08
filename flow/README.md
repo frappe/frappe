@@ -131,6 +131,8 @@ Conversations run on the flow agent harness, a daemon from the [`frappe-flow`](h
 
 To run it under Supervisor, set `"flow_server_manager": "supervisor"` in `common_site_config.json` and add `bench flow-server serve` as a Supervisor program with `autorestart=true` that logs to `logs/flow-server.log`. Flow leaves starting and stopping to Supervisor: restart that program after updating Frappe or adding extensions.
 
+To keep a small bench in one process, start `frappe.runner` with `--flow-server`. The runner then serves the daemon on a thread, next to the web app and the jobs, and records `"flow_server_manager": "runner"` in `common_site_config.json`. Do not also run `bench flow-server serve`. Restart the runner after updating Frappe or adding extensions.
+
 ## Code layout
 
 Flow's server code is in [`frappe/flow`](../frappe/flow), and its realtime relay in [`realtime/flow_handlers.js`](../realtime/flow_handlers.js) and [`frappe/realtime/flow_handlers.py`](../frappe/realtime/flow_handlers.py). This folder holds the `/flow` page ([`frontend/`](frontend/)) and the flow agent harness ([`harness/`](harness/)), published on PyPI as [`frappe-flow`](https://pypi.org/project/frappe-flow/). For development, install the checkout into the bench:

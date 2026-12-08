@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
-"""Frappe runner: the web app, realtime, the jobs, and the scheduler in one process.
+"""Frappe runner: the web app, realtime, the jobs, the scheduler, and optionally the
+flow server in one process.
 SIGHUP restarts, SIGTERM and SIGINT stop. All the signals support a graceful shutdown of the web app and the jobs.
 """
 
@@ -54,6 +55,7 @@ class Config:
 	request_drain_seconds: float
 	job_drain_seconds: float
 	dev: bool
+	flow_server: bool
 
 	@property
 	def queue_names(self) -> list[str] | None:
@@ -299,6 +301,37 @@ class Scheduler:
 		self.thread.start()
 
 
+class FlowServer:
+	"""The flow server of the bench on a thread of its own, in place of its own process."""
+
+	def __init__(self, config: Config):
+		self.config = config
+		self.server = None
+
+	def start(self) -> None:
+		from frappe.flow.daemon import lifecycle
+
+		try:
+			self.server = lifecycle.serve_in_thread(shutdown_seconds=self.config.request_drain_seconds)
+		except Exception:
+			# Flow is one feature of the sites; the web app and the jobs continue without it.
+			logger.exception("the flow server did not start")
+			return
+		logger.info("flow server on %s", lifecycle.socket_path())
+
+	def stop(self) -> None:
+		if self.server:
+			self.server.stop()
+
+	def wait(self, timeout: float) -> None:
+		if self.server:
+			self.server.wait(timeout)
+
+	@property
+	def is_busy(self) -> bool:
+		return bool(self.server and self.server.is_busy)
+
+
 class ThreadedWorker(FrappeWorkerNoFork):
 	"""The no-fork worker of frappe, adjusted for a thread that is not the main thread."""
 
@@ -377,6 +410,7 @@ class Runner:
 		self.web = WebServer(config, self.traffic)
 		self.jobs = BackgroundJobs(config, self.traffic)
 		self.scheduler = Scheduler()
+		self.flow = FlowServer(config) if config.flow_server else None
 		self.draining = threading.Event()
 		self.restarting = threading.Event()
 		self.source = SourceWatch(self.draining) if config.dev else None
@@ -386,9 +420,11 @@ class Runner:
 			signal.signal(sig, self.drain)
 
 		if self.config.has_restart_limit:
-			RestartWatch(self.config, self.traffic, self.draining).start()
+			RestartWatch(self.config, self.traffic, self.draining, self.flow).start()
 		if self.source:
 			self.source.start()
+		if self.flow:
+			self.flow.start()
 		self.jobs.start()
 		self.scheduler.start()
 
@@ -399,6 +435,8 @@ class Runner:
 		self.web.serve(self.drain)
 
 		self.jobs.stop()
+		if self.flow:
+			self.flow.wait(self.config.request_drain_seconds)
 		self.jobs.wait(self.config.job_drain_seconds)
 		if self.restarting.is_set():
 			# execv keeps the PID. Thus a supervisor sees one good process at all times.
@@ -423,6 +461,8 @@ class Runner:
 			self.draining.set()
 			logger.info("%s: shutdown starts (%s)", signal.Signals(sig).name, self.traffic.summary)
 			self.jobs.stop()
+			if self.flow:
+				self.flow.stop()
 			self.web.close_realtime()
 		# Uvicorn stops to accept new requests, completes the open requests, and runs
 		# the ASGI lifespan shutdown. In that shutdown realtime releases its redis
@@ -433,10 +473,13 @@ class Runner:
 class RestartWatch:
 	"""Send SIGHUP when the process is at a limit, or idle, and nothing is in flight."""
 
-	def __init__(self, config: Config, traffic: Traffic, draining: threading.Event):
+	def __init__(
+		self, config: Config, traffic: Traffic, draining: threading.Event, flow: FlowServer | None = None
+	):
 		self.config = config
 		self.traffic = traffic
 		self.draining = draining
+		self.flow = flow
 		self.thread = threading.Thread(target=self._watch, name="restart-watch", daemon=True)
 
 	def start(self) -> None:
@@ -462,7 +505,8 @@ class RestartWatch:
 
 	def _watch(self) -> None:
 		while not self.draining.wait(RESTART_CHECK_SECONDS):
-			if self.traffic.in_flight:
+			# A turn of a flow session can run for minutes without a web request.
+			if self.traffic.in_flight or (self.flow and self.flow.is_busy):
 				continue
 			if self.is_limit_reached or self.is_idle:
 				logger.info(
@@ -549,6 +593,11 @@ def main() -> None:
 		"--web-threads", type=int, default=0, help="concurrent web requests (0 = the default of frappe.asgi)"
 	)
 	parser.add_argument("--job-threads", type=int, default=1, help="concurrent background jobs")
+	parser.add_argument(
+		"--flow-server",
+		action="store_true",
+		help="serve the flow server of the bench in this process, in place of `bench flow-server serve`",
+	)
 	parser.add_argument(
 		"--restart-after-requests", type=int, default=5000, help="web requests before a restart (0 = never)"
 	)
