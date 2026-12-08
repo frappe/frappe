@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # See license.txt
 
+import sys
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -117,6 +118,11 @@ class TestContextWindow(IntegrationTestCase):
 			):
 				self.assertEqual(_detect_context_window(model_id), window)
 
+	def test_a_grove_models_window_comes_from_the_bundled_list_without_litellm(self):
+		with patch.dict(sys.modules, {"litellm": None}):  # makes `import litellm` fail
+			self.assertEqual(_detect_context_window("grove/openai/gpt-6-luna"), 272000)
+			self.assertEqual(_detect_context_window("grove/vendor/unknown"), 0)
+
 	def test_the_window_follows_the_model_id_and_keeps_the_last_one_found(self):
 		with patch("litellm.get_model_info", return_value={"max_input_tokens": 128000}):
 			doc = frappe.get_doc(_model()).insert()
@@ -138,6 +144,10 @@ class TestProviderModels(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+
+	def test_grove_has_no_list_and_never_loads_litellm(self):
+		with patch.dict(sys.modules, {"litellm": None}):  # makes `import litellm` fail
+			self.assertEqual(get_provider_models("grove"), [])
 
 	def test_a_providers_models_are_asked_live_and_saved_with_its_prefix(self):
 		frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "api_key": "test-key"}).insert()
