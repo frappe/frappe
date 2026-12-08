@@ -60,17 +60,19 @@ const text = () => document.body.textContent ?? "";
 describe("ColumnSettings open()", () => {
   it("opens the popover with the shown columns", async () => {
     const settings = await mount([{ fieldname: "status", label: "Status" }]);
-    expect(text()).not.toContain("Add Column");
+    expect(text()).not.toContain("Shown");
     settings.open();
     await settle();
-    expect(text()).toContain("Add Column");
+    expect(text()).toContain("Shown");
+    expect(text()).toContain("Hidden");
   });
 
-  it("opens the field picker while no column is shown", async () => {
+  it("opens the same popover while no column is shown, every field under Hidden", async () => {
     const settings = await mount([]);
     expect(text()).not.toContain("Notes");
     settings.open();
     await settle();
+    expect(text()).toContain("No column shown");
     expect(text()).toContain("Notes");
   });
 });
