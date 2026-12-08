@@ -3,6 +3,7 @@
 import os
 from base64 import b32encode, b64encode
 from io import BytesIO
+from urllib.parse import urlencode
 
 import pyotp
 
@@ -83,7 +84,7 @@ def authenticate_for_2factor(user):
 	"""Authenticate two factor for enabled user before login."""
 	if frappe.form_dict.get("otp"):
 		return
-	tmp_id, verification_obj, _expiry = start_2fa(user)
+	tmp_id, verification_obj = start_2fa(user)
 	# Save data in local
 	frappe.local.response["verification"] = verification_obj
 	frappe.local.response["tmp_id"] = tmp_id
@@ -92,7 +93,7 @@ def authenticate_for_2factor(user):
 def start_2fa(user, from_login_link=False):
 	"""Send the verification code and cache what the next login request checks it against.
 
-	Return the `tmp_id`, the verification details for the login page and the seconds until both expire.
+	Return the `tmp_id` and the verification details for the login page.
 	With `from_login_link`, the user proved who they are with a login link instead of a password."""
 	otp_secret = get_otpsecret_for_(user)
 	token = int(pyotp.TOTP(otp_secret).now())
@@ -101,7 +102,35 @@ def start_2fa(user, from_login_link=False):
 	verification_obj = get_verification_obj(user, token, otp_secret)
 	if from_login_link:
 		frappe.cache.set_value(f"{tmp_id}_verification", verification_obj, expires_in_sec=expiry)
-	return tmp_id, verification_obj, expiry
+	return tmp_id, verification_obj
+
+
+def ask_for_2fa_after_email_login(user: str, redirect_to: str | None) -> bool:
+	"""Send a user who logs in from an emailed link or key to the 2FA step on `/login`.
+
+	Return False when no step is needed: 2FA is off for the user, or its code would go to the same inbox."""
+	from frappe.auth import get_login_attempt_tracker
+
+	if not should_run_2fa(user) or get_verification_method() == "Email":
+		return False
+
+	try:
+		get_login_attempt_tracker(user)
+	except frappe.SecurityException as e:
+		frappe.clear_messages()
+		frappe.respond_as_web_page(_("Account Locked"), str(e), http_status_code=429, indicator_color="red")
+		return True
+
+	tmp_id, _verification = start_2fa(user, from_login_link=True)
+	# A GET request is rolled back; keep the new OTP secret and the queued code email.
+	frappe.local.flags.commit = True
+	# No max_age: when the step expires, the cookie must still reach the server to say so.
+	frappe.local.cookie_manager.set_cookie(LOGIN_LINK_2FA_COOKIE, tmp_id, httponly=True, samesite="Lax")
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = "/login" + (
+		f"?{urlencode({'redirect-to': redirect_to})}" if redirect_to else ""
+	)
+	return True
 
 
 def is_login_link_2fa(tmp_id):
