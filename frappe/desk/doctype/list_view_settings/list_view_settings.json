@@ -28,6 +28,7 @@
   },
   {
    "default": "0",
+   "description": "Stop reloading the list when someone else changes a record.",
    "fieldname": "disable_auto_refresh",
    "fieldtype": "Check",
    "label": "Disable Auto Refresh"
@@ -52,19 +53,21 @@
   },
   {
    "default": "0",
-   "description": "Allow editing even if the doctype has a workflow set up.\n\nDoes nothing if a workflow isn't set up.",
+   "description": "Allow editing even if the doctype has a workflow set up (does nothing if a workflow isn't set up).",
    "fieldname": "allow_edit",
    "fieldtype": "Check",
    "label": "Allow Bulk Editing"
   },
   {
    "default": "0",
+   "description": "On very large lists, show only records created in the last 90 days until you add a filter.",
    "fieldname": "disable_automatic_recency_filters",
    "fieldtype": "Check",
    "label": "Disable Automatic Recency Filters"
   },
   {
    "default": "0",
+   "description": "Fit all columns on the screen instead of scrolling sideways.",
    "fieldname": "disable_scrolling",
    "fieldtype": "Check",
    "label": "Disable Scrolling"
@@ -87,7 +90,7 @@
  "grid_page_length": 50,
  "icon": "list",
  "links": [],
- "modified": "2026-12-08 22:24:16.285448",
+ "modified": "2026-12-10 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "List View Settings",

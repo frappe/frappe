@@ -24,6 +24,23 @@ export default class ListSettings {
 		});
 	}
 
+	show_descriptions_as_tooltips() {
+		this.dialog.fields_list
+			.filter((field) => field.df.fieldtype === "Check" && field.df.description)
+			.forEach((field) => {
+				field.$wrapper.find(".help-box").hide();
+				const $icon = $(frappe.utils.icon("info", "xs", "", "", "ml-1 text-muted"));
+				$icon.on("mousedown click", (e) => e.preventDefault());
+				$(field.label_area).append(
+					frappe.ui.tooltip($icon, {
+						text: __(field.df.description, null, field.df.parent),
+						delay: 0,
+						side: "bottom",
+					})
+				);
+			});
+	}
+
 	make() {
 		let me = this;
 
@@ -37,6 +54,7 @@ export default class ListSettings {
 			fields: list_view_settings.fields,
 		});
 		me.dialog.set_values(me.settings);
+		me.show_descriptions_as_tooltips();
 
 		// Collapse the unlabelled section that wraps fields_html — it adds
 		// an empty section-head + default section-body margins with no content.
