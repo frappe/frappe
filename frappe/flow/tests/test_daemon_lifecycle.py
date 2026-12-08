@@ -45,6 +45,8 @@ class TestDaemonLifecycle(UnitTestCase):
 		self.enterContext(patch.object(lifecycle, "healthy", return_value=False))
 		self.supervised = lifecycle.supervised
 		self.enterContext(patch.object(lifecycle, "supervised", return_value=False))
+		self.manager = lifecycle.manager
+		self.enterContext(patch.object(lifecycle, "manager", return_value="local"))
 		self.flow_bin = Path(tmp.name) / "env" / "bin" / "flow"
 		self.enterContext(patch.object(lifecycle, "_flow_bin", return_value=self.flow_bin))
 		self.site = frappe.local.site
@@ -183,6 +185,7 @@ class TestDaemonLifecycle(UnitTestCase):
 			with (
 				self.subTest(hook=hook.__name__),
 				patch.object(lifecycle, "supervised", self.supervised),
+				patch.object(lifecycle, "manager", self.manager),
 				patch.object(frappe, "get_common_site_config", return_value={"flow_server_manager": "typo"}),
 				patch.object(lifecycle, "sync_server_tools", side_effect=RuntimeError("no listing")) as sync,
 				patch.object(subprocess, "Popen") as popen,
@@ -190,7 +193,7 @@ class TestDaemonLifecycle(UnitTestCase):
 			):
 				hook()
 			warnings = [call.args[0] for call in secho.call_args_list]
-			self.assertIn("flow_server_manager must be local or supervisor", warnings[0])
+			self.assertIn("flow_server_manager must be one of local, supervisor, runner", warnings[0])
 			# the sync still runs, and warns too
 			self.assertTrue(any("no listing" in warning for warning in warnings[1:]))
 			popen.assert_not_called()
@@ -291,9 +294,11 @@ class TestDaemonLifecycle(UnitTestCase):
 			({}, False),
 			({"flow_server_manager": "local"}, False),
 			({"flow_server_manager": "supervisor"}, True),
+			({"flow_server_manager": "runner"}, True),
 		):
 			with (
 				self.subTest(config=config),
+				patch.object(lifecycle, "manager", self.manager),
 				patch.object(frappe, "get_common_site_config", return_value=frappe._dict(config)),
 				patch.dict(
 					frappe.local.conf, {"flow_server_manager": "supervisor" if not expected else "local"}
@@ -304,6 +309,7 @@ class TestDaemonLifecycle(UnitTestCase):
 	def test_a_supervised_daemon_is_waited_for_but_never_spawned_or_stopped(self):
 		with (
 			patch.object(lifecycle, "supervised", return_value=True),
+			patch.object(lifecycle, "manager", return_value="supervisor"),
 			patch.object(lifecycle.time, "sleep"),
 			patch.object(lifecycle, "filelock") as lock,
 			patch.object(lifecycle, "_stop") as stop,
@@ -351,7 +357,7 @@ class TestDaemonLifecycle(UnitTestCase):
 			patch.dict(os.environ, {"PATH": "/usr/bin", "OPENAI_API_KEY": "sk"}, clear=True),
 			patch.object(lifecycle, "_redis_url", return_value=None),
 			patch.object(lifecycle, "_stop") as stop,
-			patch.object(lifecycle, "supervised", return_value=True),
+			patch.object(lifecycle, "manager", return_value="supervisor"),
 			patch.object(os, "chdir") as chdir,
 			patch.object(os, "umask") as umask,
 			patch.object(os, "execve") as execve,
@@ -400,6 +406,36 @@ class TestDaemonLifecycle(UnitTestCase):
 			site_config_path=str(lifecycle._sites_dir() / "common_site_config.json"),
 		)
 		execve.assert_called_once()
+
+	def test_the_runner_serves_the_daemon_on_a_thread_and_owns_it(self):
+		import httpx
+
+		site = self.sites / "site1.localhost"
+		site.mkdir(parents=True)
+		(site / "site_config.json").write_text(json.dumps({"flow_server_secret": "token-one"}))
+		common_config = self.sites / "common_site_config.json"
+		common_config.write_text("{}")
+		with (
+			patch.object(frappe, "get_common_site_config", return_value=frappe._dict()),
+			patch.object(lifecycle, "_redis_url", return_value=None),
+		):
+			server = lifecycle.serve_in_thread(shutdown_seconds=5)
+		try:
+			transport = httpx.HTTPTransport(uds=str(lifecycle.socket_path()))
+			with httpx.Client(base_url="http://flow-daemon", transport=transport) as http:
+				self.assertEqual(http.get("/healthz").json(), {"ok": True})
+				sessions = http.get(
+					"/sessions",
+					headers={"Authorization": "Bearer token-one", "X-Flow-Site": "site1.localhost"},
+				)
+				self.assertEqual(sessions.status_code, 200)
+		finally:
+			server.stop()
+			server.wait(10)
+		self.assertFalse(server.thread.is_alive())
+		self.assertEqual(json.loads(common_config.read_text())["flow_server_manager"], "runner")
+		for folder in (self.runtime, self.state / "data", site / "private" / "flow"):
+			self.assertEqual(folder.stat().st_mode & 0o777, 0o700, folder)
 
 	def install_flow_bin(self) -> None:
 		self.flow_bin.parent.mkdir(parents=True)

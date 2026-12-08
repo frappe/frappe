@@ -19,6 +19,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import click
@@ -31,11 +32,18 @@ from frappe.utils import get_bench_path
 from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 
+if TYPE_CHECKING:
+	from flow_harness.server.host import ServerThread
+
 START_TIMEOUT = 30
 EXTENSIONS_DIR = "extensions"
 STOP_TIMEOUT = 5
 UMASK = 0o077  # session transcripts and the socket are the bench user's alone
 LOCK = "flow_server"
+# extension tools pass the daemon's cap on their own
+POLICY = {"tool_allowlist": ["read", "grep", "subagent", "web_fetch", "web_search"]}
+# Who starts and stops the daemon. "runner" is frappe.runner, which serves it on a thread.
+MANAGERS = ("local", "supervisor", "runner")
 # The daemon inherits only these names: no bench credentials or stray FLOW_* switches.
 INHERITED_ENV = (
 	"PATH",
@@ -180,16 +188,12 @@ def serve() -> None:
 
 	A process manager that sets FLOW_SERVER_MANAGER, as Pilot does from pyproject.toml,
 	records the ownership for the whole bench, so no other process starts a daemon."""
-	if not supervised():
+	if manager() != "supervisor":
 		if os.environ.get("FLOW_SERVER_MANAGER") != "supervisor":
 			raise RuntimeError(
 				"set flow_server_manager to supervisor in common_site_config.json before serving"
 			)
-		update_site_config(
-			"flow_server_manager",
-			"supervisor",
-			site_config_path=str(_sites_dir() / "common_site_config.json"),
-		)
+		_claim("supervisor")
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	with filelock(LOCK, is_global=True):
 		_stop()
@@ -198,6 +202,43 @@ def serve() -> None:
 	os.chdir(runtime_dir())
 	os.umask(UMASK)
 	os.execve(command[0], command, env)
+
+
+def serve_in_thread(shutdown_seconds: float) -> ServerThread:
+	"""Serve the daemon on a thread of this process, for frappe.runner. It replaces one Flow
+	started itself, and records the runner as the manager, so no other process starts one."""
+	from flow_harness.cli.daemon import bind_unix
+	from flow_harness.server.host import ServerThread, build_multi_tenant
+
+	if manager() != "runner":
+		_claim("runner")
+	# This process keeps its umask for the site files, so these folders keep the
+	# sessions private in place of the umask that a separate daemon sets.
+	for folder in (runtime_dir(), state_dir() / "data", *(_site_data_dir(site) for site in flow_sites())):
+		folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+		folder.chmod(0o700)
+	with filelock(LOCK, is_global=True):
+		_stop()
+		if healthy():
+			raise RuntimeError(f"a flow server already answers on {socket_path()}; stop it by hand")
+		app, store = build_multi_tenant(
+			str(state_dir() / "data"),
+			json.dumps(tenant_template()),
+			policy_overrides=json.dumps(POLICY),
+			redis_url=_redis_url(),
+		)
+		server = ServerThread(app, store, bind_unix(str(socket_path())), shutdown_seconds=shutdown_seconds)
+		server.start(timeout=START_TIMEOUT)
+	return server
+
+
+def _claim(name: str) -> None:
+	"""Record the manager for the whole bench."""
+	update_site_config(
+		"flow_server_manager",
+		name,
+		site_config_path=str(_sites_dir() / "common_site_config.json"),
+	)
 
 
 def stop() -> None:
@@ -248,10 +289,7 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}
 	env["FLOW_TENANTS"] = json.dumps(tenant_template())
-	# extension tools pass the daemon's cap on their own
-	env["FLOW_POLICY"] = json.dumps(
-		{"tool_allowlist": ["read", "grep", "subagent", "web_fetch", "web_search"]}
-	)
+	env["FLOW_POLICY"] = json.dumps(POLICY)
 	if redis_url := _redis_url():
 		env["FLOW_REDIS_URL"] = redis_url
 	command = [
@@ -275,14 +313,14 @@ def tenant_template() -> dict:
 		"callback_hosts": [urlsplit(_callback_base()).netloc],
 		# Frappe serves the site this header names
 		"callback_headers": {"X-Frappe-Site-Name": "{site}"},
-		"data_dir": str(site / "private" / "flow"),
+		"data_dir": str(_site_data_dir("{site}")),
 		"extensions": [str(site / "private" / "flow" / EXTENSIONS_DIR)],
 	}
 
 
 def _wait_for_supervisor() -> None:
 	if not _wait_until_healthy():
-		raise RuntimeError("flow server did not become ready under supervisor; check its status and log")
+		raise RuntimeError(f"flow server did not become ready under {manager()}; check its status and log")
 
 
 def _wait_until_healthy(process: subprocess.Popen | None = None) -> bool:
@@ -354,11 +392,18 @@ def healthy() -> bool:
 
 
 def supervised() -> bool:
+	"""Another process starts and stops the daemon: Flow only waits for it."""
+	return manager() != "local"
+
+
+def manager() -> str:
 	"""Deployment ownership is bench-wide, independent of whether the daemon is alive."""
-	manager = frappe.get_common_site_config().get("flow_server_manager", "local")
-	if manager not in ("local", "supervisor"):
-		raise RuntimeError("flow_server_manager must be local or supervisor in common_site_config.json")
-	return manager == "supervisor"
+	name = frappe.get_common_site_config().get("flow_server_manager", "local")
+	if name not in MANAGERS:
+		raise RuntimeError(
+			f"flow_server_manager must be one of {', '.join(MANAGERS)} in common_site_config.json"
+		)
+	return name
 
 
 def _redis_url() -> str | None:
@@ -419,6 +464,10 @@ def pid_file() -> Path:
 
 def log_path() -> Path:
 	return Path(get_bench_path()) / "logs" / "flow-server.log"
+
+
+def _site_data_dir(site: str) -> Path:
+	return _sites_dir() / site / "private" / "flow"
 
 
 def _sites_dir() -> Path:

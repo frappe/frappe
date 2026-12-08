@@ -53,7 +53,7 @@ def stop():
 	from frappe.flow.daemon import lifecycle
 
 	if lifecycle.supervised():
-		raise click.ClickException("supervisor runs the flow server; stop it with supervisorctl")
+		raise click.ClickException(_owner())
 	lifecycle.stop()
 	click.echo(lifecycle.status())
 
@@ -64,9 +64,7 @@ def restart():
 	from frappe.flow.daemon import lifecycle
 
 	if lifecycle.supervised():
-		raise click.ClickException(
-			"supervisor runs the flow server; restart it with supervisorctl or `pilot processes restart frappe`"
-		)
+		raise click.ClickException(_owner())
 	lifecycle.restart()
 	_run_on_every_flow_site(_sync_tools)
 	click.secho(lifecycle.status(), fg="green")
@@ -78,6 +76,14 @@ def status():
 	from frappe.flow.daemon import lifecycle
 
 	click.echo(lifecycle.status())
+
+
+def _owner() -> str:
+	from frappe.flow.daemon import lifecycle
+
+	if lifecycle.manager() == "runner":
+		return "frappe.runner serves the flow server; restart the runner, for example with `pilot restart`"
+	return "supervisor runs the flow server; use supervisorctl or `pilot processes restart frappe`"
 
 
 def _run_on_every_flow_site(step: Callable[[str], None]) -> None:
