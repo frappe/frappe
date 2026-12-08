@@ -7,6 +7,8 @@ export interface LinkProps extends Omit<InputLabelingProps, "error"> {
   filters?: Record<string, unknown>;
   /** Splits the list into labelled sections, in this order; without it the list is flat. */
   groups?: LinkGroup[];
+  /** A whitelisted link query to search with instead of the doctype's own search. */
+  query?: string;
   creatable?: boolean;
   /** The current record's address; with one, the field shows an arrow to it whose plain click emits `redirect`. */
   href?: string | null;
