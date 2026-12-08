@@ -6,14 +6,18 @@ from cryptography.fernet import Fernet
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import TEST_PBKDF2_ROUNDS, toggle_test_mode
+from frappe.tests.utils import TEST_PBKDF2_ROUNDS, set_test_password_rounds
 from frappe.utils.password import (
 <<<<<<< HEAD
 =======
 	MAX_PASSWORD_SIZE,
 	PBKDF2_ROUNDS,
 	Auth,
+<<<<<<< HEAD
 >>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
+=======
+	_placeholder_hash,
+>>>>>>> c3ce2af (refactor(testing): decouple password rounds from toggle_test_mode)
 	check_password,
 	decrypt,
 	encrypt,
@@ -96,8 +100,8 @@ class TestPassword(IntegrationTestCase):
 		from passlib.hash import pbkdf2_sha256
 
 		password = "Eastern_43A1W"
-		toggle_test_mode(False)
-		self.addCleanup(toggle_test_mode, True)
+		set_test_password_rounds(False)
+		self.addCleanup(set_test_password_rounds, True)
 		set_raw_hash(user, password, hasher=pbkdf2_sha256.using(rounds=29000))
 
 		self.assertTrue(check_password(user, password))
@@ -111,10 +115,11 @@ class TestPassword(IntegrationTestCase):
 		update_password(user, password)
 		stored = get_password_list(dict(doctype="User", name=user))[0].password
 		self.assertEqual(int(stored.split("$")[2]), TEST_PBKDF2_ROUNDS)
+		self.assertEqual(int(_placeholder_hash().split("$")[2]), TEST_PBKDF2_ROUNDS)
 
-		self.assertRaises(frappe.AuthenticationError, check_password, "missing-user@example.com", "wrong")
-		toggle_test_mode(False)
-		self.addCleanup(toggle_test_mode, True)
+		set_test_password_rounds(False)
+		self.addCleanup(set_test_password_rounds, True)
+		self.assertEqual(int(_placeholder_hash().split("$")[2]), PBKDF2_ROUNDS)
 		self.assertRaises(frappe.AuthenticationError, check_password, "missing-user@example.com", "wrong")
 
 	def test_unicode_password_normalized(self, user="test@example.com"):

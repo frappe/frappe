@@ -1,6 +1,5 @@
 import logging
 import os
-import sys
 import time
 from functools import wraps
 
@@ -90,8 +89,6 @@ def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
 	frappe.in_test = enable
 	frappe.local.flags.in_test = enable
-	if "frappe.utils.password" in sys.modules:
-		set_test_password_rounds(enable)
 
 
 from frappe.deprecation_dumpster import (
