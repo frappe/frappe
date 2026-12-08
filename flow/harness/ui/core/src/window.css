@@ -1,0 +1,53 @@
+/* The rules that take the whole window: its cursor, its menus and dialogs, its focus rings. For
+   an app that is Flow's alone. An app that shows the chat on one of its pages leaves them out. */
+
+/* the app's own text shows the arrow, as in a desktop app; what is read or typed (messages,
+   thoughts, code and tool output, fields) keeps the text cursor */
+body {
+	cursor: default;
+}
+:is(.flow-md, .flow-prose, pre, input, textarea, [contenteditable]) {
+	cursor: auto;
+}
+
+/* Long dropdown menus: the page itself never scrolls, so a menu taller than
+   the viewport would be unreachable. Cap it to the space reka reports for the
+   popper and scroll inside instead. */
+.dropdown-content {
+	max-height: min(60vh, var(--reka-popper-available-height, 60vh));
+	overflow-y: auto;
+}
+
+/* Dropdown hover: frappe-ui highlights menu items with --surface-gray-2, which
+   in dark mode is the same color as the menu surface itself — bump one step. */
+[data-theme="dark"] [role="menuitem"][data-highlighted] {
+	background-color: var(--surface-gray-3);
+}
+
+/* dialog.prompt renders the subtle input variant, whose border matches its own
+   background — invisible against the dark modal until focused. Give dialog
+   inputs the app's outline field look; their own focus styles still apply.
+   A combobox's inner input draws inside its own trigger and is left alone. */
+.dialog-content input[type="text"]:not(:focus):not([role="combobox"]),
+.dialog-content textarea:not(:focus) {
+	border-color: var(--outline-gray-2);
+	background: var(--surface-base);
+}
+
+/* settings opened in a wide frame keep frappe-ui's dialog when the phone turns upright. On a
+   phone it sizes its settings shell as a full-bleed sheet (w-screen, 100dvh) while its dialog
+   keeps a 1rem gutter and 2rem margins around it: fit the shell to the dialog instead. */
+@media (max-width: 639px) {
+	.dialog-content > [data-orientation="vertical"] {
+		width: 100%;
+		height: calc(100dvh - 6rem);
+	}
+}
+
+/* Focus rings need Tab (focusRings.js marks the root): focus a script moves after a key
+   press, like a dialog's first tab or a closed menu's trigger, matches :focus-visible too.
+   Text fields keep their own focus look. */
+:root:not([data-flow-tabbing]) :focus-visible:not(input, textarea, [contenteditable]),
+:host(:not([data-flow-tabbing])) :focus-visible:not(input, textarea, [contenteditable]) {
+	outline: none;
+}
