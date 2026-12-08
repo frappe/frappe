@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from flow_harness.events import Usage
 from flow_harness.model import catalog
 from flow_harness.model.catalog import (
 	PROVIDERS,
@@ -24,7 +25,15 @@ BUNDLED = {
 		"gpt-4o": {"context": 128_000, "output": 16_384, "images": True, "tools": True},
 		"text-embedding-3-small": {"context": 8191, "output": 1536, "images": False, "tools": False},
 	},
-	"anthropic": {"claude-sonnet-4": {"context": 200_000, "output": 64_000, "images": True, "tools": True}},
+	"anthropic": {
+		"claude-sonnet-4": {
+			"context": 200_000,
+			"output": 64_000,
+			"images": True,
+			"tools": True,
+			"cost": {"input": 3, "output": 15},
+		}
+	},
 	"gemini": {"gemini-2.0-flash": {"context": 1_048_576, "output": 8192, "images": True, "tools": True}},
 	"openrouter": {"acme/m": {"context": 32_000, "output": None, "images": False, "tools": True}},
 }
@@ -69,7 +78,8 @@ def test_only_configured_providers_contribute_models(tmp_path, bare_env, monkeyp
 
 
 def test_facts_come_from_the_bundled_list(bare_env):
-	assert model_facts("openai/gpt-4o") == ModelFacts(128_000, 16_384, supports_images=True)
+	assert model_facts("openai/gpt-4o") == ModelFacts(128_000, 16_384, supports_images=True, prices={})
+	assert model_facts("anthropic/claude-sonnet-4").prices == {"input": 3, "output": 15}
 	assert model_facts("openai/gpt-unlisted") is None
 	assert model_facts("acme/m") is None  # another provider's entry
 
@@ -86,6 +96,27 @@ def test_facts_come_from_the_bundled_list(bare_env):
 	assert model_supports_images("openai/gpt-unlisted") is None
 	# but a gateway may serve a familiar id with other capabilities
 	assert model_supports_images("custom_openai/openai/gpt-4o") is None
+	# except Grove, which passes the vendor's model through
+	assert model_supports_images("grove/openai/gpt-4o") is True
+	assert model_supports_images("grove/openai/gpt-unlisted") is None
+
+
+def test_a_call_costs_what_the_list_prices_say():
+	usage = Usage(
+		input_tokens=1_000_000, output_tokens=100_000, cache_read_tokens=400_000, cache_write_tokens=100_000
+	)
+
+	def cost(prices):
+		return ModelFacts(None, None, supports_images=False, prices=prices).cost(usage)
+
+	# 500k fresh input, 400k read from the cache, 100k written to it, 100k output
+	assert cost({"input": 2, "output": 10, "cache_read": 0.2, "cache_write": 2.5}) == pytest.approx(2.33)
+	# a cached token without its own price costs what any input token does
+	assert cost({"input": 2, "output": 10}) == pytest.approx(3)
+	assert cost({}) == 0
+	# counts that do not add up never make a call cost less than nothing
+	odd = Usage(input_tokens=10, cache_read_tokens=20)
+	assert ModelFacts(None, None, supports_images=False, prices={"input": 2, "cache_read": 0}).cost(odd) == 0
 
 
 @pytest.fixture
