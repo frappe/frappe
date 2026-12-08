@@ -466,6 +466,7 @@ body[data-route^="Form"] {
 		.attachment-file-label {
 			display: block;
 			text-align: left;
+			text-decoration: none;
 		}
 
 		.attachment-icon {
@@ -782,6 +783,36 @@ body:has(.overlay-sidebar.opened) .es-menu {
 	z-index: 1301;
 }
 
+@mixin attachment-row-hover {
+	.data-pill {
+		border-radius: var(--radius);
+
+		&:hover,
+		&:focus-within {
+			background-color: var(--surface-gray-2);
+		}
+
+		cursor: pointer;
+
+		.attachment-actions {
+			opacity: 0;
+			margin-inline-end: calc(var(--spacing) * -1);
+		}
+
+		&:hover .attachment-actions,
+		&:focus-within .attachment-actions,
+		.attachment-actions[aria-expanded="true"] {
+			opacity: 1;
+		}
+
+		@media (hover: none) {
+			.attachment-actions {
+				opacity: 1;
+			}
+		}
+	}
+}
+
 .form-sidebar {
 	--form-sidebar-bg: var(--bg-color);
 	display: flex;
@@ -861,29 +892,7 @@ body:has(.overlay-sidebar.opened) .es-menu {
 		}
 
 		.attachment-row {
-			.data-pill {
-				border-radius: var(--radius);
-
-				&:hover,
-				&:focus-within {
-					background-color: var(--surface-gray-2);
-				}
-
-				.remove-btn {
-					opacity: 0;
-				}
-
-				&:hover .remove-btn,
-				&:focus-within .remove-btn {
-					opacity: 1;
-				}
-
-				@media (hover: none) {
-					.remove-btn {
-						opacity: 1;
-					}
-				}
-			}
+			@include attachment-row-hover;
 		}
 	}
 
@@ -945,5 +954,70 @@ body:has(.overlay-sidebar.opened) .es-menu {
 
 	&[data-icon-button] {
 		margin-inline-end: calc(var(--spacing) * -1.5);
+	}
+}
+
+.attachments-dialog {
+	--checkbox-right-margin: 0;
+
+	.control-label:empty {
+		display: none;
+	}
+}
+
+.attachments-selection-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: calc(var(--spacing) * 7);
+	margin-bottom: var(--spacing);
+
+	.attachments-select-all {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		margin: 0;
+		@include get_textstyle("sm", "regular");
+		color: var(--ink-gray-6);
+		cursor: pointer;
+	}
+}
+
+.attachments-dialog-list {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--spacing) * 0.5);
+	margin: 0 calc(var(--spacing) * -1.5);
+	max-height: 60vh;
+	overflow-y: auto;
+
+	.attachment-row {
+		margin: 0;
+		@include attachment-row-hover;
+
+		a {
+			color: var(--ink-gray-6);
+		}
+
+		.data-pill {
+			gap: calc(var(--spacing) * 2);
+
+			> div {
+				flex: 1;
+				min-width: 0;
+			}
+		}
+
+		.attachment-select {
+			flex-shrink: 0;
+		}
+
+		.ellipsis-width {
+			max-width: none;
+		}
+	}
+
+	.attachments-dialog-empty {
+		padding: var(--padding-sm) calc(var(--spacing) * 1.5);
 	}
 }
