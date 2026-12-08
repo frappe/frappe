@@ -45,7 +45,9 @@ def reasoning_params(model: str, effort: ReasoningEffort | None) -> dict[str, An
 	if provider == "codex":
 		effort = "xhigh" if effort == "max" else effort
 		return {"reasoning": {"effort": effort, "summary": "auto"}}
-	if provider == "grove" and not is_claude(model):
+	if provider == "grove":
+		if is_claude(model):
+			return None  # Anthropic's API has no `reasoning_effort`
 		return {"reasoning_effort": effort}  # sent as asked: the vendor behind Grove decides
 	return _litellm_params(model, effort)
 
