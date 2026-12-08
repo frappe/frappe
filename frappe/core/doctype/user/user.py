@@ -760,8 +760,8 @@ class User(Document):
 		frappe.clear_cache(user=old_name)
 		new_name = new_name.strip().lower()
 		self.validate_rename(old_name, new_name)
-		if not merge and get_user_by_email(new_name, include_standard_users=True) not in (None, old_name):
-			throw(_("{0} is already another user's email.").format(frappe.bold(new_name)))
+		if not merge:
+			self.validate_id_is_not_another_users_email(new_name)
 		return new_name
 
 	def validate_rename(self, old_name, new_name):
@@ -825,10 +825,11 @@ class User(Document):
 		if self.email != self.name.lower() and frappe.db.exists("User", self.email):
 			throw(_("{0} is already used by another user.").format(frappe.bold(self.email)))
 
-	def validate_id_is_not_another_users_email(self):
-		"""An ID given on import or in fixtures can't be another user's email: both would mean one user."""
-		if self.name.lower() != self.email and get_user_by_email(self.name, include_standard_users=True):
-			throw(_("{0} is already another user's email.").format(frappe.bold(self.name)))
+	def validate_id_is_not_another_users_email(self, user_id: str | None = None):
+		"""A given ID (on import, in fixtures or on rename) can't be another user's email: both would mean one user."""
+		user_id = (user_id or self.name).lower()
+		if user_id != self.email and get_user_by_email(user_id, include_standard_users=True):
+			throw(_("{0} is already another user's email.").format(frappe.bold(user_id)))
 
 	def validate_email_domain(self, email):
 		"""Users other than Administrator and Guest can't get an email on the reserved `.invalid` domain."""
