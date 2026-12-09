@@ -31,7 +31,6 @@ frappe.views.GanttGroups = class GanttGroups {
 			"count-desc": `count desc, ${fieldname} asc`,
 		}[order];
 		return {
-			method: "frappe.desk.reportview.get",
 			args: {
 				doctype: this.doctype,
 				fields: [fieldname, { COUNT: "*", as: "count" }],
@@ -47,9 +46,8 @@ frappe.views.GanttGroups = class GanttGroups {
 		};
 	}
 
-	groups_of(message, page_length) {
+	groups_of(rows, page_length) {
 		const { fieldname } = this.level;
-		const rows = this.view.rows_of(message);
 		if (fieldname === "_assign") return { items: this.assignee_groups(rows), has_more: false };
 
 		const df = frappe.meta.get_docfield(this.doctype, fieldname);
@@ -60,7 +58,11 @@ frappe.views.GanttGroups = class GanttGroups {
 			title: link_doctype && frappe.utils.get_link_title(link_doctype, row[fieldname]),
 		}));
 		if (!this.option_values(fieldname)) {
-			return { items: items.slice(0, page_length), has_more: items.length > page_length };
+			const has_more = items.length > page_length;
+			items = items.slice(0, page_length);
+			// with every group on this page, sort by the names shown rather than the IDs
+			if (!has_more && !this.rank()) this.sort_by_label(items, fieldname);
+			return { items, has_more };
 		}
 
 		// NULL and "" are both no value
@@ -127,6 +129,12 @@ frappe.views.GanttGroups = class GanttGroups {
 		if (rank) return groups.sort((a, b) => rank(b) - rank(a) || by_value(a, b));
 		const direction = order === "value-desc" ? -1 : 1;
 		return groups.sort((a, b) => listed(b) - listed(a) || direction * by_value(a, b));
+	}
+
+	sort_by_label(groups, fieldname) {
+		const direction = this.level.order === "value-desc" ? -1 : 1;
+		const label = (group) => String(this.label_text({ fieldname, ...group }));
+		return groups.sort((a, b) => direction * label(a).localeCompare(label(b)));
 	}
 
 	option_values(fieldname) {

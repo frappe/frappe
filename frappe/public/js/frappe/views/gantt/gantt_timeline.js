@@ -120,7 +120,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.rows_hint = frappe.ui.button({
 			variant: "outline",
 			css_class: "gantt-rows-hint",
-			onclick: () => this.scroll_to_row(this.rows_hint_index),
+			onclick: () => this.scroll_to_row(this.rows_hint_index, 0, "smooth"),
 		})[0];
 		this.rows_hint.hidden = true;
 		this.opts.parent.replaceChildren(this.wrapper, this.loading_el, this.rows_hint);
@@ -239,6 +239,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 				.filter((task) => task.start && !task.hidden)
 				.map((task) => ({ type: "task", task }));
 		this.grouped = this.rows.some((row) => row.type === "group");
+		this.set_columns();
 		this.tasks = this.rows.filter((row) => row.type === "task").map((row) => row.task);
 		this.setup_rows();
 		this.setup_scale();
@@ -261,15 +262,20 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		if (!this.rows.length) {
 			this.wrapper.querySelector(".gantt-empty").append(this.opts.get_empty?.() || "");
 		}
+		// one button for every draw, so a panel it opened stays with it
+		if (this.opts.columns_button) {
+			this.wrapper.querySelector(".gantt-name-head").append(this.opts.columns_button);
+		}
 		this.drawn_days = null;
 		if (show) {
 			this.scroll_to(show.date, show.where);
 		} else if (keep_scroll && anchor) {
 			const index = kept ? this.index_by_key.get(kept.key) : undefined;
-			this.wrapper.scrollTo({
-				left: this.x_of(anchor),
-				top: index === undefined ? top : this.row_top(index) - kept.offset,
-			});
+			let to = index === undefined ? top : this.row_top(index) - kept.offset;
+			const end = this.wrapper.scrollHeight - this.wrapper.clientHeight;
+			// a short list can't keep the row in place: stop on a whole row, not part of one
+			if (to > end) to = Math.floor(end / this.row_height) * this.row_height;
+			this.wrapper.scrollTo({ left: this.x_of(anchor), top: to });
 		} else if (!this.first_scroll_done) {
 			this.first_scroll_done = true;
 			this.scroll_to_today("auto");
@@ -522,12 +528,42 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		return task.point ? bar.x + 10 : bar.x + bar.width + 8;
 	}
 
+	/** The columns beside the name: { key, label, width, align, html(task) }. */
+	set_columns() {
+		this.columns = this.is_phone() ? [] : this.opts.get_columns?.() || [];
+		const width = this.columns.reduce((sum, column) => sum + column.width, 0);
+		this.wrapper.classList.toggle("has-columns", this.columns.length > 0);
+		this.wrapper.style.setProperty("--gantt-columns-width", `${width}px`);
+	}
+
+	columns_head_html() {
+		return this.columns
+			.map(
+				(column) =>
+					`<span class="gantt-cell ellipsis ${column.align || ""}" style="width: ${
+						column.width
+					}px">${frappe.utils.escape_html(column.label)}</span>`
+			)
+			.join("");
+	}
+
+	cells_html(task) {
+		if (!this.columns.length) return "";
+		const cells = this.columns.map(
+			(column) =>
+				`<span class="gantt-cell ${column.align || ""}" style="width: ${column.width}px">${
+					column.html(task) || `<span class="gantt-cell-empty">–</span>`
+				}</span>`
+		);
+		return cells.join("") + `<span class="gantt-cell-end"></span>`;
+	}
+
 	header_html() {
 		return `
 			<div class="gantt-header">
-				<div class="gantt-name-head">${this.toggle_all_html()}${frappe.utils.escape_html(
+				<div class="gantt-name-head">${this.toggle_all_html()}<span class="gantt-name-label ellipsis">${frappe.utils.escape_html(
 			this.opts.column_label
-		)}</div>
+		)}</span>${this.columns_head_html()}</div>
 				<div class="gantt-scale" data-zoom="${this.zoom}" style="width: ${this.width}px"></div>
 			</div>`;
 	}
@@ -822,7 +858,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const muted = done || task.stopped ? "muted" : "";
 		const name = `
 			<button type="button" class="gantt-name ${muted}" data-id="${id}">
-				<span class="ellipsis">${title}</span>
+				<span class="ellipsis">${title}</span>${this.cells_html(task)}
 			</button>`;
 		const custom_class = frappe.utils.escape_html(
 			[task.custom_class, task.tone && `tone-${task.tone}`].filter(Boolean).join(" ")
@@ -1274,11 +1310,23 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			side === "earlier" ? __("Loading earlier dates…") : __("Loading later dates…");
 	}
 
-	scroll_to(date, where = "start", behavior = "auto") {
+	/** With `rows`, also scrolls down to the bars there: in one scroll, as a second stops the first. */
+	scroll_to(date, where = "start", behavior = "auto", { rows = false } = {}) {
 		const view = this.view_width();
 		const x = this.x_of(date);
-		const left = where === "center" ? x - view / 2 : x - view * 0.3;
-		this.wrapper.scrollTo({ left: Math.max(0, left), behavior });
+		const left = Math.max(0, where === "center" ? x - view / 2 : x - view * 0.3);
+		const index = rows ? this.bars_index(date) : undefined;
+		if (index === undefined) return this.wrapper.scrollTo({ left, behavior });
+		this.wrapper.scrollTo({ left, top: this.row_top(index), behavior });
+		this.draw_rows();
+	}
+
+	/** The dates on screen after `scroll_to(date)`. */
+	dates_at(date) {
+		const view = this.view_width();
+		const left = Math.max(0, this.x_of(date) - view * 0.3);
+		const at = (x) => this.time_at(x).format("YYYY-MM-DD");
+		return { from: at(left), to: at(left + view) };
 	}
 
 	/** Scrolls to a date; one further away than the canvas has its dates loaded first. */
@@ -1291,6 +1339,12 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		});
 		this.render({ keep_scroll: true });
 		this.scroll_to(date);
+	}
+
+	/** Scrolls to a date the way the view's Go to does, which also loads dates out of range. */
+	go_to(date, task = null) {
+		if (this.opts.go_to) this.opts.go_to(date, task);
+		else this.show_date(date);
 	}
 
 	scroll_to_today(behavior = "smooth") {
@@ -1313,7 +1367,10 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		if (e.target.closest(".gantt-toggle-all")) return this.opts.on_toggle_all?.();
 		if (e.target.closest(".gantt-more-row, .gantt-group-row")) return;
 		const edge = e.target.closest(".gantt-edge");
-		if (edge) return this.show_date(this.task_of(edge).start);
+		if (edge) {
+			const task = this.task_of(edge);
+			return this.go_to(task.start, task);
+		}
 		const marker = e.target.closest(".gantt-bar, .gantt-point, .gantt-label");
 		if (marker) return this.opts.on_select?.(this.task_of(marker));
 		const name = e.target.closest(".gantt-name");
@@ -1425,10 +1482,14 @@ frappe.views.GanttTimeline = class GanttTimeline {
 
 	/** After a jump to a date: scrolls to the first bar that starts there, or else one that is there. */
 	show_bars_at(date) {
-		const index = [this.bar_in_view(date, true), this.bar_in_view(date)]
+		const index = this.bars_index(date);
+		if (index !== undefined) this.scroll_to_row(index, 0, "smooth");
+	}
+
+	bars_index(date) {
+		return [this.bar_in_view(date, true), this.bar_in_view(date)]
 			.map((test) => this.rows.findIndex(test))
 			.find((index) => index !== -1);
-		if (index !== undefined) this.scroll_to_row(index);
 	}
 
 	/** A test for rows with a bar in the dates on screen, or in those `scroll_to(date)` shows. */
@@ -1450,8 +1511,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	}
 
 	/** Puts a row this far below the header. */
-	scroll_to_row(index, offset = 0) {
-		this.wrapper.scrollTop = this.row_top(index) - offset;
+	scroll_to_row(index, offset = 0, behavior = "auto") {
+		this.wrapper.scrollTo({ top: this.row_top(index) - offset, behavior });
 		this.draw_rows();
 	}
 
@@ -1460,7 +1521,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const bar = this.bar_of(task);
 		const left = this.wrapper.scrollLeft;
 		if (bar.x + bar.width < left || bar.x > left + this.view_width()) {
-			this.show_date(task.start);
+			this.go_to(task.start, task);
 		}
 	}
 

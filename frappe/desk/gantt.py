@@ -9,7 +9,7 @@ from dateutil import parser
 
 import frappe
 from frappe import _
-from frappe.client import set_value
+from frappe.client import set_document_value
 from frappe.core.doctype.version.version import get_diff
 from frappe.model import default_fields, table_fields
 from frappe.model.document import Document
@@ -49,7 +49,7 @@ def update_task(args: str | dict, field_map: str | dict):
 
 @frappe.whitelist(methods=["POST"])
 def save_dates(doctype: str, name: str | int, values: str | dict, date_fields: str | list) -> dict:
-	"""Saves `values` like `frappe.client.set_value`, and tells which documents this moved.
+	"""Saves `values` through the document's save, and tells which documents this moved.
 
 	Returns `{"doc": the saved document, "moves": [{name, title, old, new}], "hidden": how many moved
 	that the user can't read, "others": whether documents that can't be put back changed too, or a
@@ -59,7 +59,7 @@ def save_dates(doctype: str, name: str | int, values: str | dict, date_fields: s
 	"""
 	before = frappe.get_doc(doctype, name)
 	with record_saves() as saves:
-		doc = set_value(doctype, name, values)
+		doc = set_document_value(doctype, name, values)
 	fields = [f for f in frappe.parse_json(values) if is_value_field(doctype, f)]
 	fields += get_date_fields(doctype, date_fields)
 	# a virtual document is saved by its own code

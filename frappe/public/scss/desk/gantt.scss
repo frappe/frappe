@@ -60,6 +60,80 @@
 	@include get_textstyle("sm", "regular");
 }
 
+.gantt-name-label {
+	flex: 1;
+	min-width: 0;
+	padding-bottom: 2px;
+}
+
+.gantt-columns-button {
+	flex-shrink: 0;
+	margin: 0 calc(-1 * var(--padding-xs)) 0 var(--padding-xs);
+}
+
+@media (min-width: 768px) {
+	.gantt-timeline.has-columns {
+		--gantt-name-width: calc(240px + var(--gantt-columns-width));
+	}
+}
+
+.gantt-cell {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding-left: var(--padding-sm);
+	overflow: hidden;
+	white-space: nowrap;
+	color: var(--ink-gray-6);
+	font-variant-numeric: tabular-nums;
+	@include get_textstyle("sm", "regular");
+
+	&.end {
+		justify-content: flex-end;
+	}
+
+	.gantt-name-head & {
+		display: block;
+		padding-bottom: 2px;
+		color: inherit;
+		text-overflow: ellipsis;
+
+		&.end {
+			text-align: right;
+		}
+	}
+}
+
+.gantt-name > .ellipsis {
+	flex: 1;
+	min-width: 0;
+}
+
+// under the columns button
+.gantt-cell-end {
+	flex-shrink: 0;
+	width: 24px;
+}
+
+.gantt-cell-empty {
+	color: var(--ink-gray-4);
+}
+
+.gantt-cell-late {
+	color: var(--ink-red-7);
+}
+
+.gantt-columns-popover {
+	min-width: 200px;
+	padding: var(--padding-xs);
+}
+
+.gantt-columns-choice:hover {
+	background: var(--surface-gray-2);
+}
+
 .gantt-scale {
 	position: relative;
 	flex-shrink: 0;
@@ -415,8 +489,19 @@
 		pointer-events: none;
 	}
 
+	@media (max-width: 767.98px) {
+		position: fixed;
+		inset: 0;
+		z-index: 1030;
+		width: 100%;
+	}
+}
+
+// the timeline stays left to right, so the floating panel stays on its right
+/*!rtl:begin:ignore:gantt-panel*/
+@media (min-width: 768px) and (max-width: 1279.98px) {
 	// a laptop keeps its dates: the panel goes over them
-	@media (min-width: 768px) and (max-width: 1279.98px) {
+	.gantt-side-panel {
 		position: absolute;
 		top: 0;
 		right: 0;
@@ -426,16 +511,7 @@
 		box-shadow: var(--shadow-2xl);
 	}
 
-	@media (max-width: 767.98px) {
-		position: fixed;
-		inset: 0;
-		z-index: 1030;
-		width: 100%;
-	}
-}
-
-// what Tab and Loading show stays clear of the floating panel
-@media (min-width: 768px) and (max-width: 1279.98px) {
+	// what Tab and Loading show stays clear of the floating panel
 	.gantt-layout:has(> .gantt-side-panel:not([hidden])) {
 		.gantt-timeline {
 			scroll-padding-inline-end: 22rem;
@@ -446,6 +522,7 @@
 		}
 	}
 }
+/*!rtl:end:ignore:gantt-panel*/
 
 .gantt-panel-head {
 	display: flex;
@@ -974,4 +1051,104 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 	.group-editor-order {
 		padding-inline-end: calc(var(--spacing) * 12);
 	}
+}
+
+// Print or PDF: the dialog fits the window, and only the pages scroll
+.modal-dialog.gantt-print-dialog {
+	.modal-content {
+		height: calc(100vh - #{$modal-dialog-margin-y-sm-up * 2});
+		max-height: 960px;
+	}
+
+	.modal-body {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+}
+
+.gantt-print {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	gap: calc(var(--spacing) * 5);
+	overflow: hidden;
+
+	@media (max-width: 767.98px) {
+		flex-direction: column;
+		overflow: visible;
+	}
+}
+
+.gantt-print .gantt-print-options {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--spacing) * 3);
+	width: calc(var(--spacing) * 60);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	// room for the focus ring, which the scroll box would cut
+	padding: 3px var(--padding-xs) 3px 3px;
+	margin: -3px 0 -3px -3px;
+
+	// the controls are spaced by the gaps between them
+	.frappe-control.form-group,
+	.frappe-control .form-group,
+	.frappe-control .checkbox,
+	.frappe-control .help-box {
+		margin: 0;
+	}
+
+	@media (max-width: 767.98px) {
+		width: auto;
+		overflow: visible;
+	}
+}
+
+.gantt-print-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: calc(var(--spacing) * 2);
+}
+
+.gantt-print-checks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing);
+}
+
+.gantt-print-preview {
+	flex: 1;
+	min-width: 0;
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--surface-gray-2);
+
+	@media (max-width: 767.98px) {
+		flex: none;
+		height: 50vh;
+	}
+}
+
+.gantt-print-frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.gantt-print-measure {
+	position: fixed;
+	top: 0;
+	left: -10000px;
+	width: 1200px;
+	visibility: hidden;
+}
+
+.gantt-print-summary {
+	margin-inline-end: auto;
 }

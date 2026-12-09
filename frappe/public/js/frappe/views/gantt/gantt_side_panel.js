@@ -226,7 +226,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	}
 
 	confirm_discard(proceed) {
-		if (!this.is_dirty()) return proceed();
+		if (!this.is_dirty() || (this.is_saving() && !this.edited_since_save())) return proceed();
 		const dialog = frappe.confirm(
 			__("Your changes in the side panel are not saved yet. Discard them?"),
 			() => {
@@ -306,6 +306,16 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	is_dirty() {
 		return this.edited_fields().length > 0;
+	}
+
+	/** Whether a field was edited after Save was clicked. */
+	edited_since_save() {
+		const sent = this.sent || {};
+		return this.edited_fields().some(
+			(fieldname) =>
+				!(fieldname in sent) ||
+				this.differs(fieldname, this.draft[fieldname], sent[fieldname])
+		);
 	}
 
 	/** This draft is being saved: the rows show its values before the server has them. */
@@ -845,12 +855,17 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			values[fieldname] = draft[fieldname];
 			previous[fieldname] = this.loaded[fieldname];
 		}
+		const { task } = this;
 		this.saving = draft;
+		this.sent = values;
 		this.update_state();
-		this.view.save_dates(this.task, values, previous).then((saved) => {
+		this.view.save_dates(task, values, previous).then((saved) => {
 			if (this.saving === draft) this.saving = null;
 			// another document, or this one opened again
-			if (this.draft !== draft) return;
+			if (this.draft !== draft) {
+				if (!saved && !this.is_dirty()) this.show_failed(task, draft);
+				return;
+			}
 			if (saved) {
 				if (!this.view.get_item(id)) Object.assign(this.last_item, values);
 				const now = this.saved_values();
@@ -862,6 +877,20 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				}
 			}
 			this.refresh();
+		});
+	}
+
+	/** Opens a row again with the edits of a save that failed after the panel moved on. */
+	show_failed(task, draft) {
+		this.show(task, {
+			on_show: () => {
+				for (const fieldname of Object.keys(draft)) {
+					if (this.differs(fieldname, draft[fieldname], this.loaded[fieldname])) {
+						this.draft[fieldname] = draft[fieldname];
+					}
+				}
+				this.refresh();
+			},
 		});
 	}
 
