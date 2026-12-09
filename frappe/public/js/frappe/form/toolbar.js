@@ -285,6 +285,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 							fieldname: "merge",
 							fieldtype: "Check",
 							default: 0,
+							hidden: me.frm.doctype === "DocType",
 						},
 					]
 				);

@@ -796,7 +796,12 @@ $.extend(frappe.model, {
 					reqd: 1,
 					default: docname,
 				},
-				{ label: merge_label, fieldtype: "Check", fieldname: "merge" },
+				{
+					label: merge_label,
+					fieldtype: "Check",
+					fieldname: "merge",
+					hidden: doctype === "DocType",
+				},
 			],
 		});
 
