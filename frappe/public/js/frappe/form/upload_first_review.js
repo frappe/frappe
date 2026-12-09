@@ -83,48 +83,21 @@ function fill_from_file(frm) {
 	if (!review || review.filled) return;
 
 	frappe.db
-		.get_value(QUEUE_DOCTYPE, review.entry.name, [
-			"extraction_status",
-			"extracted_values",
-			"extraction_error",
-		])
+		.get_value(QUEUE_DOCTYPE, review.entry.name, ["extracted_values", "extraction_error"])
 		.then(({ message }) => {
 			if (!message || !is_current(frm, review)) return;
 
-			if (message.extraction_status === "Started") return wait_for_file(frm);
-			stop_waiting(review);
-			if (message.extraction_status === "Completed") {
-				return apply_values(frm, frappe.utils.parse_json(message.extracted_values) || {});
+			if (message.extracted_values) {
+				stop_waiting(review);
+				return apply_values(frm, frappe.utils.parse_json(message.extracted_values));
 			}
-
-			// never read, or read and failed: either way, read it now
-			read_file(frm, message.extraction_error);
-		});
-}
-
-/**
- * Have Flow read the file, or say why it could not. Opening the review is the moment to
- * read a file that was never offered to Flow, and to try again after a failed read, whose
- * cause usually lies outside the file. Read once per review, so a file Flow cannot read
- * reports that instead of being sent again on every render.
- */
-function read_file(frm, error) {
-	const review = frm.upload_first_review;
-	if (review.requested) return report_failure(frm, error);
-	review.requested = true;
-
-	frappe
-		.xcall("frappe.core.doctype.attachment_queue.extraction.read_now", {
-			entry: review.entry.name,
-		})
-		.then((status) => {
-			if (!is_current(frm, review)) return;
-			if (status === "Started") return wait_for_file(frm);
+			if (message.extraction_error) {
+				stop_waiting(review);
+				return report_failure(frm, message.extraction_error);
+			}
 			// the DocType does not ask for extraction, so the form is filled in by hand
-			if (!status) return;
-			fill_from_file(frm);
-		})
-		.catch(() => report_failure(frm, error));
+			if (frappe.get_meta(frm.doctype).enable_flow_extraction) wait_for_file(frm);
+		});
 }
 
 /**
@@ -140,7 +113,7 @@ function report_failure(frm, error) {
 	frappe.msgprint({
 		title: __("Could Not Read This File"),
 		message: [
-			frappe.utils.escape_html(error || __("Flow did not say why.")),
+			frappe.utils.escape_html(error),
 			__("Fill in {0} from the file yourself.", [__(frm.doctype)]),
 		].join("<br><br>"),
 		indicator: "orange",

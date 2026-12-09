@@ -28,7 +28,7 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 
 	const $panes = $(`
 		<div class="attachment-queue-review flex gap-4 min-h-80">
-			<div class="attachment-queue-review-list flex-1 min-w-0 overflow-y-auto"></div>
+			<div class="attachment-queue-review-list w-full max-w-xs shrink-0 overflow-y-auto"></div>
 			<div class="flex-1 min-w-0 flex flex-col overflow-hidden rounded-md border border-outline-gray-1 bg-surface-base">
 				<div class="attachment-queue-review-preview-header hidden shrink-0 flex items-center justify-between gap-2 border-b border-outline-gray-1 bg-surface-gray-2 ps-3 pe-1 py-1.5">
 					<div class="truncate attachment-queue-review-preview-title"></div>
@@ -46,12 +46,14 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 	const $preview_header = $panes.find(".attachment-queue-review-preview-header");
 	const $preview_body = $panes.find(".attachment-queue-review-preview-body");
 
-	$preview_body.append(
-		frappe.ui.empty_state({
-			icon: "file-text",
-			title: __("Select a file to preview it"),
-		})
-	);
+	const show_empty_preview = () =>
+		$preview_body.empty().append(
+			frappe.ui.empty_state({
+				icon: "file-text",
+				title: __("Select a file to preview it"),
+			})
+		);
+	show_empty_preview();
 
 	const show_preview = (entry) => {
 		const file_name = queued_file_name(entry.source_file);
@@ -101,6 +103,41 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 		show_preview(entry);
 	};
 
+	const clear_selection = () => {
+		selected = null;
+		dialog.disable_primary_action();
+		$preview_header.addClass("hidden");
+		show_empty_preview();
+	};
+
+	const columns = [
+		{
+			label: __("File"),
+			fieldname: "source_file",
+			render: file_cell,
+		},
+	];
+
+	if (frappe.model.can_delete(document_type)) {
+		columns.push({
+			type: "actions",
+			actions: [
+				{
+					icon: "trash",
+					label: __("Delete"),
+					danger: true,
+					confirm: __("Delete this file?"),
+					action: (row, refresh) =>
+						frappe.db.delete_doc(QUEUE_DOCTYPE, row.name).then(() => {
+							if (selected?.name === row.name) clear_selection();
+							frappe.ui.toast({ message: __("Deleted"), type: "success" });
+							refresh();
+						}),
+				},
+			],
+		});
+	}
+
 	frappe
 		.require("embedded_list.bundle.js")
 		.then(() => {
@@ -114,37 +151,13 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 					frappe.db.get_list(QUEUE_DOCTYPE, {
 						// document_type travels with the row: the review opens a new
 						// document of it
-						fields: [
-							"name",
-							"document_type",
-							"source_file",
-							"owner",
-							"creation",
-							"extraction_status",
-						],
+						fields: ["name", "document_type", "source_file", "owner", "creation"],
 						filters: { document_type, created_document: ["is", "not set"] },
 						order_by: "creation desc",
 						start,
 						limit: page_length,
 					}),
-				columns: [
-					{
-						label: __("File"),
-						fieldname: "source_file",
-						render: (row) =>
-							frappe.utils.escape_html(queued_file_name(row.source_file)),
-					},
-					{
-						label: __("Uploaded By"),
-						render: (row) =>
-							frappe.utils.escape_html(frappe.user.full_name(row.owner)),
-					},
-					{
-						label: __("Uploaded"),
-						render: (row) => comment_when(row.creation),
-					},
-					...extraction_column(document_type),
-				],
+				columns,
 				on_row_click: select,
 				after_render: () => mark_selected_row(),
 			});
@@ -161,28 +174,14 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 		});
 };
 
-const EXTRACTION_THEMES = { Started: "blue", Completed: "green", Failed: "red" };
-
-/**
- * How far Flow has got with each file, for a DocType that asks it to read them. A DocType
- * that does not shows no column, since every row would be blank.
- * @param {string} document_type the DocType the queue is being reviewed for
- */
-function extraction_column(document_type) {
-	if (!frappe.get_meta(document_type).enable_flow_extraction) return [];
-
-	return [
-		{
-			label: __("Read"),
-			render: (row) =>
-				row.extraction_status
-					? frappe.ui.badge.html({
-							label: __(row.extraction_status),
-							theme: EXTRACTION_THEMES[row.extraction_status],
-					  })
-					: "",
-		},
-	];
+/** The file's name, with who uploaded it and when beneath it. */
+function file_cell(row) {
+	const file_name = frappe.utils.escape_html(queued_file_name(row.source_file));
+	const uploader = frappe.utils.escape_html(frappe.user.full_name(row.owner));
+	return `<div class="min-w-0">
+		<div class="text-ink-gray-8 text-base-medium truncate" title="${file_name}">${file_name}</div>
+		<div class="text-ink-gray-5 text-xs truncate">${uploader} · ${comment_when(row.creation)}</div>
+	</div>`;
 }
 
 /**
