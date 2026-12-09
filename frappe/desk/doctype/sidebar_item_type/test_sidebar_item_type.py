@@ -145,7 +145,7 @@ class TestOldRowsReadTheSame(ItemTypeTestCase):
 			(stored.item_type, stored.link_doctype, stored.link_to), ("Report", "Report", REPORT)
 		)
 
-		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": USER})
+		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": self.user})
 		layer.append(
 			"sidebar_items", {"item_type": "DocType", "link_to": "ToDo", "label": "Mine", "added": 1}
 		)
@@ -238,7 +238,7 @@ class TestFixedKeys(ItemTypeTestCase):
 		frappe.set_user("Administrator")
 		self.ship_rows(MODULE, [{**section("Follow ups & Tasks"), "key": "follow_ups"}, row("ToDo", child=1)])
 		frappe.set_user(USER)
-		shown = resolve_sidebar(MODULE, USER).items[0]
+		shown = resolve_sidebar(MODULE, self.user).items[0]
 		self.assertEqual(
 			(shown["key"], shown["label"], shown["keep_closed"]), ("follow_ups", "Follow ups & Tasks", 1)
 		)
@@ -254,7 +254,7 @@ class TestFixedKeys(ItemTypeTestCase):
 		frappe.set_user("Administrator")
 		self.ship_rows(MODULE, [row("Event", key="tasks"), row("Note")])
 		frappe.set_user(USER)
-		shown = resolve_sidebar(MODULE, USER).items[0]
+		shown = resolve_sidebar(MODULE, self.user).items[0]
 		self.assertEqual((shown["link_to"], shown["label"]), ("Event", "My tasks"))
 
 	def test_an_app_keying_a_row_it_already_ships_keeps_what_was_changed(self):
@@ -270,7 +270,7 @@ class TestFixedKeys(ItemTypeTestCase):
 			MODULE, [row("ToDo"), {**section("Follow-ups"), "key": "follow_ups"}, row("Note", child=1)]
 		)
 		frappe.set_user(USER)
-		shown = resolve_sidebar(MODULE, USER).items
+		shown = resolve_sidebar(MODULE, self.user).items
 		self.assertEqual(
 			[i["key"] for i in shown], ["follow_ups", "Link|DocType|Note||", "Link|DocType|ToDo||"]
 		)
@@ -279,14 +279,14 @@ class TestFixedKeys(ItemTypeTestCase):
 	def test_a_layer_row_keeps_only_a_key_its_sidebar_ships(self):
 		"""Any other key on a linked reference would name nothing, and the row would stop applying."""
 		self.ship_rows(MODULE, [row("ToDo"), row("Note", key="notes")])
-		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": USER})
+		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": self.user})
 		layer.append("sidebar_items", {**row("ToDo"), "key": "abc-1", "hidden": 1})
 		layer.append("sidebar_items", {**row("Note"), "key": "notes", "label": "My notes"})
 		layer.insert(ignore_permissions=True)
 
 		self.assertEqual([r.key for r in layer.sidebar_items], [None, "notes"])
 		frappe.set_user(USER)
-		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, USER).items], ["My notes"])
+		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, self.user).items], ["My notes"])
 
 	def test_a_key_is_unique_and_holds_no_bar(self):
 		for keys in (["a", "a"], ["a|b", None]):
@@ -297,7 +297,7 @@ class TestFixedKeys(ItemTypeTestCase):
 		self.ship_rows(MODULE, [row("ToDo"), {**section("Follow-ups"), "key": "follow_ups"}])
 		frappe.set_user(USER)
 		added = {**section("Mine"), "added": 1, "key": "follow_ups"}
-		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": USER})
+		layer = frappe.new_doc("Custom Sidebar").update({"sidebar": MODULE, "user": self.user})
 		layer.append("sidebar_items", added)
 		layer.insert(ignore_permissions=True)
 		self.assertEqual([r.key for r in layer.sidebar_items], [None])
@@ -355,7 +355,7 @@ class TestWhichTypesASidebarOffers(ItemTypeTestCase):
 		items = self.read()["items"]
 		items[0]["label"] = "Tasks"
 		save_sidebar_customization(sidebar=MODULE, items=json.dumps(items))
-		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, USER).items], ["Tasks", "Mine"])
+		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, self.user).items], ["Tasks", "Mine"])
 
 	def test_a_new_page_skips_a_sidebar_that_takes_no_workspaces(self):
 		from frappe.desk.doctype.custom_sidebar.custom_sidebar import add_site_sidebar_item
@@ -410,7 +410,7 @@ class TestWhoSeesAnItem(ItemTypeTestCase):
 		self.make_type("Test Codeless", "Desk", rule="Custom")
 		self.ship_rows(MODULE, [row("ToDo"), {"item_type": "Test Codeless", "label": "X"}])
 		frappe.set_user(USER)
-		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, USER).items], ["ToDo"])
+		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, self.user).items], ["ToDo"])
 
 	def test_derived_from_children_drops_a_section_holding_nothing_it_may_see(self):
 		self.addCleanup(frappe.cache.delete_value, ITEM_TYPES_CACHE_KEY)
@@ -500,7 +500,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		items = self.read()["items"]
 		items[1]["label"] = "Everything"
 		save_sidebar_customization(sidebar=MODULE, items=json.dumps([items[1], items[2], items[0]]))
-		expected = [i["label"] for i in resolve_sidebar(MODULE, USER).items]
+		expected = [i["label"] for i in resolve_sidebar(MODULE, self.user).items]
 		self.assertEqual(expected, ["Everything", "Note", "ToDo"])
 
 		# The site as an older Frappe left it: rows spelled in lower case, and the layer naming them
@@ -521,7 +521,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		execute()
 		frappe.clear_cache(doctype="Sidebar")
 		frappe.set_user(USER)
-		after = resolve_sidebar(MODULE, USER).items
+		after = resolve_sidebar(MODULE, self.user).items
 		self.assertEqual([i["label"] for i in after], expected)
 		self.assertEqual([i["key"] for i in after][1:], ["Link|DocType|Note||", "Link|DocType|ToDo||"])
 
@@ -544,7 +544,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		save = save_site_sidebar if level == "site" else save_sidebar_customization
 		save(sidebar=MODULE, items=json.dumps([items[0], added, {**items[1], "child": 1}]))
 		frappe.set_user(USER)
-		expected = [(i["label"], i["child"]) for i in resolve_sidebar(MODULE, USER).items]
+		expected = [(i["label"], i["child"]) for i in resolve_sidebar(MODULE, self.user).items]
 		self.assertEqual(expected, [("ToDo", 0), ("Favourites", 0), ("Note", 1)])
 
 		# The layer as an older Frappe left it: the section spelled otherwise, its members anchored
@@ -571,7 +571,9 @@ class TestTheUpgrade(ItemTypeTestCase):
 		execute()
 		frappe.clear_cache(doctype="Sidebar")
 		frappe.set_user(USER)
-		self.assertEqual([(i["label"], i["child"]) for i in resolve_sidebar(MODULE, USER).items], expected)
+		self.assertEqual(
+			[(i["label"], i["child"]) for i in resolve_sidebar(MODULE, self.user).items], expected
+		)
 
 	def test_a_value_with_a_trailing_space_converts_on_its_own(self):
 		"""A collation may read `DocType ` as `DocType`; the patch groups on the exact value."""
@@ -645,7 +647,7 @@ class TestTheUpgrade(ItemTypeTestCase):
 		)
 
 		layer = get_customization(MODULE, self.user)
-		before = (resolve_sidebar(MODULE, USER).items, [item_key(r) for r in layer.sidebar_items])
+		before = (resolve_sidebar(MODULE, self.user).items, [item_key(r) for r in layer.sidebar_items])
 
 		frappe.set_user("Administrator")
 		self.store_as_before([MODULE, layer.name])
@@ -655,11 +657,11 @@ class TestTheUpgrade(ItemTypeTestCase):
 		frappe.set_user(USER)
 		layer = get_customization(MODULE, self.user)
 		self.assertEqual(
-			(resolve_sidebar(MODULE, USER).items, [item_key(r) for r in layer.sidebar_items]), before
+			(resolve_sidebar(MODULE, self.user).items, [item_key(r) for r in layer.sidebar_items]), before
 		)
 		self.assertFalse(frappe.get_all("Sidebar Item", filters={"parent": MODULE, "key": ["is", "set"]}))
 		# What the desk needs to route each kind, as the old rows gave it
-		shown = {item["label"]: item for item in resolve_sidebar(MODULE, USER).items}
+		shown = {item["label"]: item for item in resolve_sidebar(MODULE, self.user).items}
 		self.assertEqual(shown["Perms"]["report"]["report_type"], "Script Report")
 		self.assertEqual((shown["P"]["link_type"], shown["P"]["route"]), ("Page", "x"))
 		self.assertEqual((shown["Docs"]["type"], shown["Docs"]["link_type"]), ("Link", "URL"))

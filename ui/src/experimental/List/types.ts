@@ -4,6 +4,10 @@ import type { Column } from "../../components/ColumnSettings/types";
 /** A shown column: the Column Settings shape plus the alignment a host derives from Meta. */
 export interface ListColumn extends Column {
   align?: "left" | "right";
+  /** false draws a plain header with no sort, in a sortable List. */
+  sortable?: boolean;
+  /** false keeps its width: no drag-resize handle. */
+  resizable?: boolean;
 }
 
 export type ListRowData = Record<string, unknown>;

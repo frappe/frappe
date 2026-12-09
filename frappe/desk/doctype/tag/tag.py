@@ -5,6 +5,7 @@ import frappe
 from frappe import _, get_installed_apps
 from frappe.model.document import Document
 from frappe.query_builder import DocType
+from frappe.query_builder.functions import Lower
 from frappe.utils import unique
 
 
@@ -121,13 +122,15 @@ def get_tags(doctype: str, txt: str):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_tags_for_app(app: str, txt: str = "") -> list[dict]:
+def get_tags_for_app(app: str, txt: str = "", limit: int = 0) -> list[dict]:
+	"""Tags of `app` whose name contains `txt`, at most `limit` of them (all when 0)."""
 	validate_app(app)
 	return frappe.get_list(
 		"Tag",
 		filters=[["Tag App", "app_name", "=", app], ["name", "like", f"%{txt}%"]],
 		fields=["name", "color"],
 		order_by="name asc",
+		limit=limit,
 	)
 
 
@@ -207,7 +210,7 @@ class DocTags:
 		A new Tag gets `color` (default Gray); an existing Tag keeps its colour."""
 		if app:
 			validate_app(app)
-		if existing := frappe.db.exists("Tag", tag):
+		if existing := stored_tag_name(tag):
 			# Tag names match case-insensitively; reuse the stored spelling.
 			tag = existing
 		else:
@@ -348,3 +351,12 @@ def get_documents_for_tag(tag: str):
 @frappe.whitelist(methods=["GET", "POST"])
 def get_tags_list_for_awesomebar():
 	return frappe.get_list("Tag", pluck="name", order_by=None)
+
+
+def stored_tag_name(tag: str) -> str | None:
+	"""Name of the Tag that matches `tag` in any case. Postgres and SQLite compare names by case."""
+	if existing := frappe.db.exists("Tag", tag):
+		return existing
+	Tag = DocType("Tag")
+	query = frappe.qb.from_(Tag).select(Tag.name).where(Lower(Tag.name) == tag.lower()).limit(1)
+	return next(iter(query.run(pluck=True)), None)

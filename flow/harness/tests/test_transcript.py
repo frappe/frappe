@@ -326,6 +326,34 @@ def test_compaction_folds_the_prefix_by_seq_into_a_summary(tmp_path):
 	]
 
 
+def test_compaction_takes_claude_thinking_out_of_the_turns_it_keeps(tmp_path):
+	def answer(model: str) -> AssistantMessage:
+		thinking = ThinkingContent(thinking="hm", thinking_signature="sig")
+		hidden = ThinkingContent(thinking="", thinking_signature="opaque", redacted=True)
+		return AssistantMessage(content=[thinking, hidden, TextContent(text="A")], model=model)
+
+	claude = answer("grove/anthropic/claude-x")
+	log = make_log(tmp_path, UserMessage(content="old"))  # 1
+	live = Transcript.replay(log)
+
+	for event in (
+		claude,  # 2
+		answer("grove/openai/gpt-x"),  # 3
+		Compaction(reason="threshold", summary="S", compact_up_to_seq=1),  # 4
+		answer("anthropic/claude-x"),  # 5, written after the summary: tied to the new history
+	):
+		log.append(event)
+		live.record(event)
+
+	kinds = [[block.type for block in m.content] for m in live.messages if isinstance(m, AssistantMessage)]
+	assert kinds == [["text"], ["thinking", "thinking", "text"], ["thinking", "thinking", "text"]]
+	assert [m.seq for m in live.messages] == [1, 2, 3, 5]
+	assert len(claude.content) == 3  # the event that was recorded is not changed
+	assert [m.model_dump() for m in Transcript.replay(log).messages] == [
+		m.model_dump() for m in live.messages
+	]
+
+
 def test_a_subagents_rows_advance_the_leaf_but_stay_out_of_the_conversation(tmp_path):
 	child = dict(subagent_id="c1")
 	log = make_log(

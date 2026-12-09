@@ -63,6 +63,9 @@ export interface GroupByTableProps {
   loading?: boolean;
   /** Fixed row height in px. Defaults to 40, the List module's own. */
   rowHeight?: number;
+  /** `@rowClick`: a group row was clicked, or Enter or Space pressed on it. A prop, not
+   *  an emit, so rows stay plain when no host listens. Never fires for the totals row. */
+  onRowClick?: (row: Record<string, unknown>) => void;
 }
 
 /** One column of `<GroupByTable>`, as its `#cell` slot receives it. */

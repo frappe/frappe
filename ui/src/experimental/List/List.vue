@@ -32,17 +32,20 @@
 					:class="alignClass(column)"
 				>
 					<ListHeaderCellSort
-						v-if="sortable"
+						v-if="sortable && column.sortable !== false"
 						class="min-w-0"
 						:direction="directionFor(sort, column.fieldname)"
 						:align="column.align === 'right' ? 'end' : 'start'"
 						@click="sort = nextSort(sort, column.fieldname)"
 					>
-						{{ column.label }}
+						<slot name="header-cell" :column="column">{{ column.label }}</slot>
 					</ListHeaderCellSort>
-					<ListHeaderCell v-else class="min-w-0">{{ column.label }}</ListHeaderCell>
+					<ListHeaderCell v-else class="min-w-0">
+						<slot name="header-cell" :column="column">{{ column.label }}</slot>
+					</ListHeaderCell>
 					<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
 					<span
+						v-if="column.resizable !== false"
 						class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
 						@pointerdown.stop.prevent="startResize(column, $event)"
 						@dblclick.stop.prevent="resetColumn(column)"
@@ -153,6 +156,8 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
+	/** A column header's content, in place of its label; the sort and the resize handle stay unless the column opts out. */
+	"header-cell"?: (props: { column: ListColumn }) => unknown;
 	cell?: (props: { row: ListRowData; column: ListColumn; value: string }) => unknown;
 	empty?: () => unknown;
 }>();
