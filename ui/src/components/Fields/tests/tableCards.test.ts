@@ -21,14 +21,17 @@ vi.mock("frappe-ui", async (importOriginal) => {
     ...(await import("../../Grid/tests/menuStubs")),
     Dialog: sheet("data-dialog"),
     BottomSheet: sheet("data-sheet"),
-    // FormLayout's reka-ui Tabs paint nothing here; a passthrough renders every panel.
-    Tabs: defineComponent({
-      props: { tabs: { type: Array, default: () => [] } },
-      setup: (props, { slots }) => () =>
-        h("div", (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))),
-    }),
   };
 });
+
+// FormLayout's FormLayoutTabs paint nothing here; a passthrough renders every panel.
+vi.mock("../../FormLayout/FormLayoutTabs.vue", () => ({
+  default: defineComponent({
+    props: { tabs: { type: Array, default: () => [] } },
+    setup: (props, { slots }) => () =>
+      h("div", (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))),
+  }),
+}));
 
 vi.mock("../../FormLayout/useFieldTypes", () => ({
   useFieldTypes: () => ({ resolve: () => StubField }),

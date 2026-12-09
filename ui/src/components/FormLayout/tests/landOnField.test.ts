@@ -7,9 +7,8 @@ import { landOnField } from "../landOnField";
 import type { FormLayoutSchema } from "../types";
 
 // reka-ui's Tabs paints nothing under happy-dom; this one draws only the active panel.
-vi.mock("frappe-ui", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  Tabs: defineComponent({
+vi.mock("../FormLayoutTabs.vue", () => ({
+  default: defineComponent({
     props: { tabs: { type: Array, required: true }, modelValue: [String, Number] },
     setup(props, { slots }) {
       return () => {
