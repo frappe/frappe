@@ -868,3 +868,9 @@ defineExpose({
 	cursor: pointer;
 }
 </style>
+
+<style>
+.file-uploader-dialog .modal-dialog {
+	max-width: 575px;
+}
+</style>
