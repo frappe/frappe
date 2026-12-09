@@ -18,6 +18,7 @@ class TestSMTPOAuth(UnitTestCase):
 		replies = iter([(250, b"smtp.example.com\nAUTH XOAUTH2"), (334, b""), (235, b"Accepted")])
 
 		with patch.object(smtp, "putcmd") as putcmd, patch.object(smtp, "getreply") as getreply:
+
 			def reply():
 				if putcmd.call_args_list[0] != greeting:
 					return 503, b"5.5.1 EHLO/HELO first"
