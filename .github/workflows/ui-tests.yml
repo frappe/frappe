@@ -261,11 +261,11 @@ jobs:
           yarn install --frozen-lockfile
           yarn test
 
+      # the framework island build builds the chat with the chart
       - name: Build the Page
         run: |
           mkdir -p "${RUNNER_TEMP}/bench/sites" "${RUNNER_TEMP}/bench/apps"
-          cd flow
-          FRAPPE_BENCH_ROOT="${RUNNER_TEMP}/bench" yarn build
+          FRAPPE_BENCH_ROOT="${RUNNER_TEMP}/bench" node ui/vite/island/build-framework.js --production
 
   impact-map:
     name: UI Impact Map

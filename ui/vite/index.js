@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 const SINGLETONS = ["vue", "vue-router", "frappe-ui", "reka-ui", "dompurify"];
 
 const packageRoot = path.resolve(fileURLToPath(import.meta.url), "../..");
+const flowRoot = path.resolve(packageRoot, "../flow") + path.sep;
+const flowCore = path.join(flowRoot, "harness/ui/core/src");
 
 export default function frameworkUI(options = {}) {
 	const extra = options.dedupe ?? [];
@@ -25,11 +27,15 @@ export default function frameworkUI(options = {}) {
 			name: "framework-ui-dedupe",
 			config() {
 				return {
-					resolve: { dedupe },
+					resolve: {
+						dedupe,
+						alias: [{ find: /^@flow\/ui-core(?=\/|$)/, replacement: flowCore }],
+					},
 				};
 			},
 		},
 		resolveOwnDependencies(),
+		resolveFlowDependencies(),
 	];
 }
 
@@ -48,6 +54,38 @@ function resolveOwnDependencies() {
 			if (!importer?.startsWith(packageRoot)) return null;
 			if (/^[./]/.test(source)) return null;
 			return this.resolve(source, hostImporter);
+		},
+	};
+}
+
+// Flow's chat (`@framework/ui/flow`) resolves its packages in the host first. The walk up from
+// its source reaches frappe's own node_modules, whose highlight.js and @vueuse/core are Desk's
+// older majors. frappe-ui's dialog stack has no public export yet, so `frappe-ui/src/` maps to
+// the host's frappe-ui source, past its exports map.
+function resolveFlowDependencies() {
+	let hostImporter;
+	let frappeUISource;
+	return {
+		name: "framework-ui-flow-deps",
+		enforce: "pre",
+		configResolved(config) {
+			hostImporter = path.join(config.root, "index.html");
+		},
+		async resolveId(source, importer) {
+			if (!importer?.startsWith(flowRoot)) return null;
+			if (/^[./\0]/.test(source) || path.isAbsolute(source)) return null;
+			if (source.startsWith("frappe-ui/src/")) {
+				// the root export is src/index.ts
+				frappeUISource ??= path.dirname(
+					(await this.resolve("frappe-ui", hostImporter, { skipSelf: true })).id
+				);
+				return this.resolve(
+					path.join(frappeUISource, source.slice("frappe-ui/src/".length)),
+					importer,
+					{ skipSelf: true }
+				);
+			}
+			return (await this.resolve(source, hostImporter, { skipSelf: true })) ?? null;
 		},
 	};
 }

@@ -24,8 +24,8 @@
 	--outline-gray-3: #424242;
 }
 
-/* the island lays out by its own width (build-islands.mjs turns width media queries into
-   container queries), so a narrow panel beside a page gets the narrow layout */
+/* the island lays out by its own width (the framework island build turns width media queries
+   into container queries), so a narrow panel beside a page gets the narrow layout */
 :host {
 	container-type: inline-size;
 }

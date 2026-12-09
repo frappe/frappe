@@ -162,6 +162,7 @@ export function islandConfig(context) {
 			islandVue(interop(tools.vue)),
 			hoistTransitiveImports(),
 			islandStylesheet(context),
+			...(context.stampInputs ? [cssImports(context)] : []),
 			emitIslands(context),
 			...(context.plugins ?? []),
 		],
@@ -375,6 +376,36 @@ function hoistTransitiveImports() {
 	};
 }
 
+/**
+ * The files a stylesheet pulls in with `@import`, for the input stamp. PostCSS
+ * inlines them, so they never become modules, and rolldown has no
+ * `getWatchFiles` to list them after the build.
+ */
+function cssImports(context) {
+	const IMPORT = /@import\s+(?:url\()?["']([^"']+)["']/g;
+	return {
+		name: "island-css-imports",
+		enforce: "pre",
+		buildStart() {
+			context.cssImports = new Set();
+		},
+		async transform(code, id) {
+			if (!/\.css(\?|$)/.test(id)) return null;
+			const queue = [[code, id.split("?")[0]]];
+			while (queue.length) {
+				const [source, importer] = queue.pop();
+				for (const [, spec] of source.matchAll(IMPORT)) {
+					const file = (await this.resolve(spec, importer))?.id.split("?")[0];
+					if (!file || context.cssImports.has(file) || !fs.existsSync(file)) continue;
+					context.cssImports.add(file);
+					queue.push([fs.readFileSync(file, "utf-8"), file]);
+				}
+			}
+			return null;
+		},
+	};
+}
+
 /** Optional and app-local. Refuses an import the app decided not to allow. */
 function forbiddenImports(patterns) {
 	const matches = (source) =>
@@ -437,7 +468,8 @@ function emitIslands(context) {
 			}
 
 			const urls = await writeIslandAssets(paths, relMap);
-			if (context.stampInputs) writeInputsStamp(context, this.getModuleIds(), urls);
+			if (context.stampInputs)
+				writeInputsStamp(context, [...this.getModuleIds(), ...context.cssImports], urls);
 			await notifyRebuild(paths, urls, context.watch);
 		},
 	};

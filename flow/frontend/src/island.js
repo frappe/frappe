@@ -44,6 +44,8 @@ export async function mount(el, context) {
 			router.afterEach((to) => context.props.onNavigate?.(to.fullPath));
 		},
 	});
+	// Flow's rules in the stylesheet it shares with the framework's other islands apply under this
+	island.shadow_root.host.setAttribute("data-flow", "");
 	island.shadow_root.host.toggleAttribute("data-panel", Boolean(panel));
 	if (!panel) return island;
 	const update = island.update;

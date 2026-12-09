@@ -14,7 +14,9 @@
 
 import path from "node:path";
 
-import { ISLAND_DIST_SUBDIR } from "./assets.js";
+import containerQueries from "../../../flow/container-queries.mjs";
+import flowScopeToHost from "../../../flow/scope-to-host.mjs";
+import { ISLAND_DIST_SUBDIR, benchPaths, findBenchRoot, retireIslandBuild } from "./assets.js";
 import { frameworkIslands } from "./framework.js";
 import { buildIslands } from "./index.js";
 import { islandsUnchanged } from "./inputs.js";
@@ -44,4 +46,16 @@ if (!options.watch && !process.argv.includes("--force") && islandsUnchanged(opti
 
 installToolchain();
 
-await buildIslands({ ...options, plugins: [toolchainResolver(dirs)] });
+// Flow's chat had a build of its own until it joined this one; the keys it left would claim its name
+await retireIslandBuild(benchPaths(findBenchRoot(root), "frappe", "flow"));
+
+// the launcher prefetches the chat's entry, so its code stays in the entry, not behind a stub
+const wholeEntry = {
+	name: "island-whole-entry",
+	config: () => ({ build: { rollupOptions: { preserveEntrySignatures: "allow-extension" } } }),
+};
+
+await buildIslands({
+	...options,
+	plugins: [toolchainResolver(dirs), containerQueries, flowScopeToHost, wholeEntry],
+});

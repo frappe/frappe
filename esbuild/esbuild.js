@@ -161,7 +161,6 @@ async function execute() {
 				"studio",
 				path.resolve(__dirname, "..", "studio", "frontend")
 			);
-			await run_frontend_build("flow", path.resolve(__dirname, "..", "flow"));
 		}
 	}
 	if (!WATCH_MODE) {
@@ -702,9 +701,8 @@ async function run_build_command_for_apps(apps) {
 	log("Build commands finished.");
 }
 
-// The studio editor (studio/frontend/) and the flow page (flow/) are vite apps inside this
-// repo, built like app frontends; their output is part of frappe's assets, so a failure fails
-// the build.
+// The studio editor (studio/frontend/) is a vite app inside this repo, built like an app
+// frontend; its output is part of frappe's assets, so a failure fails the build.
 async function run_frontend_build(name, frontend_path) {
 	const unregister_signal_handlers = register_build_signal_handlers();
 	try {

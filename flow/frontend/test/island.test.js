@@ -13,7 +13,11 @@ const panel = await loadModule("panel.js");
 // an element the island mounts into; it records the marks put on it
 const target = () => {
 	const marks = {};
-	return { marks, toggleAttribute: (name, on) => (marks[name] = on) };
+	return {
+		marks,
+		setAttribute: (name) => (marks[name] = true),
+		toggleAttribute: (name, on) => (marks[name] = on),
+	};
 };
 const last = () => island.mounts.at(-1);
 
@@ -32,6 +36,8 @@ test("in a page's panel the island loads boot before it mounts, opens the saved 
 	assert.equal(options.props.boot.user, "riya@example.com");
 	assert.equal(options.history, null);
 	assert.equal(el.marks["data-panel"], true);
+	// the stylesheet's Flow rules apply under this mark
+	assert.equal(el.marks["data-flow"], true);
 	await router.isReady();
 	assert.equal(router.currentRoute.value.fullPath, "/s/S2");
 	await router.push("/s/S3");
@@ -79,6 +85,7 @@ test("/flow mounts the island on the address, with the boot it rendered", async 
 	assert.deepEqual(transport.calls, []);
 	assert.equal(options.props.boot.user, "sam@example.com");
 	assert.equal(el.marks["data-panel"], false);
+	assert.equal(el.marks["data-flow"], true);
 	await router.push("/s/S9");
 	assert.equal(location.pathname, "/flow/s/S9");
 });
