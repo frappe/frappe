@@ -18,12 +18,7 @@
 
 {% block breadcrumbs %}{% endblock %}
 
-{% block header %}
-	{% if webform_banner_image %}
-		<!-- banner image -->
-		<img class="web-form-banner-image" src="{{ webform_banner_image }}" alt="Banner Image">
-	{% endif %}
-{% endblock %}
+{% block header %}{% endblock %}
 
 {% macro header_buttons() %}
 	{% block header_buttons %}
@@ -70,7 +65,7 @@
 	<!-- web form container -->
 	<div class="web-form-container">
 		<!-- breadcrumb -->
-		{% if not webform_banner_image and has_header and show_list and not allows_public_access %}
+		{% if has_header and show_list and not allows_public_access %}
 			{% include "templates/includes/breadcrumbs.html" %}
 			{% else %}
 				<div style="height: 3rem"></div>
@@ -78,8 +73,8 @@
 
 		<!-- header -->
 		<div class="web-form-header">
-			{% if webform_banner_image and has_header and show_list and not allows_public_access %}
-				{% include "templates/includes/breadcrumbs.html" %}
+			{% if webform_banner_image %}
+				<img class="web-form-banner-image" src="{{ webform_banner_image }}" alt="{{ _('Banner Image') }}">
 			{% endif %}
 			<div class="web-form-head">
 				<div class="title">
