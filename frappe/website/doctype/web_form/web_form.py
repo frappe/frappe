@@ -280,9 +280,9 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 				)
 
 	def raise_if_unpublished(self):
-		"""Unpublishing is the only control that takes a web form offline, so it must
-		hold for direct API calls too, not just for the rendered page."""
-		if not self.published:
+		"""Unpublishing takes a web form offline for direct API calls too.
+		Its editors keep access, so they can test it from the preview."""
+		if not self.published and not self.has_permission("write"):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def reset_field_parent(self):
@@ -1572,7 +1572,8 @@ def get_link_options(
 
 	ensure_guest_key_link_doctype_allowed(web_form, doctype)
 
-	if not web_form.published or not has_link_option(web_form.web_form_fields, doctype):
+	web_form.raise_if_unpublished()
+	if not has_link_option(web_form.web_form_fields, doctype):
 		frappe.throw(
 			_("You don't have permission to access the {0} DocType.").format(doctype),
 			frappe.PermissionError,
@@ -1634,10 +1635,31 @@ def get_permitted_link_values(web_form, link_doctype):
 	)
 
 
+WEB_FORM_ROUTE_FIELDS = [
+	"name",
+	"title",
+	"route",
+	"modified",
+	"module",
+	"doc_type",
+	"key_required",
+	"allow_edit",
+]
+
+
 @redis_cache(ttl=60 * 60)
 def get_published_web_forms() -> list[dict]:
-	return frappe.get_all(
-		"Web Form",
-		["name", "title", "route", "modified", "module", "doc_type", "key_required", "allow_edit"],
-		{"published": 1},
-	)
+	return frappe.get_all("Web Form", WEB_FORM_ROUTE_FIELDS, {"published": 1})
+
+
+def get_previewable_web_forms() -> list[dict]:
+	"""Unpublished web forms the user can edit, served only to the desk preview.
+	Not cached, since the result depends on the user."""
+	if not frappe.form_dict.get("preview"):
+		return []
+
+	return [
+		d
+		for d in frappe.get_all("Web Form", WEB_FORM_ROUTE_FIELDS, {"published": 0})
+		if frappe.has_permission("Web Form", "write", d.name)
+	]
