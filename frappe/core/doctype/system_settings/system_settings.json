@@ -39,6 +39,7 @@
   "deny_multiple_sessions",
   "disable_user_pass_login",
   "max_signups_allowed_per_hour",
+  "disallow_email_change",
   "login_methods_section",
   "allow_login_using_mobile_number",
   "allow_login_using_user_name",
@@ -921,12 +922,19 @@
   {
    "fieldname": "frappectl_help",
    "fieldtype": "HTML"
+  },
+  {
+   "default": "0",
+   "description": "System Managers can still change any user's email.",
+   "fieldname": "disallow_email_change",
+   "fieldtype": "Check",
+   "label": "Disallow users from changing their email"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
