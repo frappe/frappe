@@ -57,4 +57,7 @@ export interface FilterProps {
   /** Which edge of the button the popover lines up with. Defaults to `end`,
    *  for a button in a right-hand toolbar. */
   align?: "start" | "end";
+  /** User links offer `@me`, the current user. Only for an app whose list query
+   *  resolves "@me" to the session user (CRM's does); Frappe's own does not. */
+  currentUserOption?: boolean;
 }
