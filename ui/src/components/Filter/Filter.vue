@@ -19,8 +19,7 @@
 	<!-- Empty: a plain "Filter" button that opens the field picker (the first
 	     picked field seeds a condition and flips to the popover view). A custom
 	     #trigger renders a real Button — full ink, no dropdown chevron, no
-	     placeholder-recolor hacks — and ComboboxAnchor auto-wires the open click.
-	     `--menu-max-width` caps the field list, so a long field label truncates. -->
+	     placeholder-recolor hacks — and ComboboxAnchor auto-wires the open click. -->
 	<Combobox
 		v-if="!model.length"
 		:options="allFields"

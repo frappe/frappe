@@ -1,9 +1,8 @@
-<!-- One side panel section: a sticky header (title, then its chevron) over rows 10px apart,
-     which slide open and shut. Without a label it draws only its rows. -->
+<!-- One side panel section: a sticky header (title, then its chevron) over rows 10px apart.
+     Without a label it draws only its rows. -->
 <template>
 	<section class="side-panel-section flex flex-col">
-		<!-- Pinned 1px above the scroll box, so its divider tucks under the box's edge instead of
-		     doubling the line above the box. -->
+		<!-- -1px: the divider tucks under the scroll box's edge instead of doubling the line above. -->
 		<div
 			v-if="label"
 			class="sticky -top-px z-[1] flex h-[42px] shrink-0 cursor-pointer select-none items-center gap-1.5 bg-surface-base px-4"

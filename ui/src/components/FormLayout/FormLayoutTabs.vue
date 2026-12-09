@@ -1,6 +1,3 @@
-<!-- frappe-ui's Tabs in its shorthand shape (`tabs` and the tab-label / tab-suffix / tab-panel
-     slots), with a strip that scrolls: a chevron pinned at its end moves to the tabs out of
-     view, and the open tab scrolls into view. -->
 <template>
 	<Tabs
 		:model-value="modelValue"
@@ -30,10 +27,8 @@
 					<slot name="tab-suffix" :tab="tab" v-bind="slotProps" />
 				</template>
 			</TabTrigger>
-			<!-- Arrow keys already move between tabs and bring them into view, so the
-			     chevron is for the pointer only. A sticky box stops at the strip's
-			     padding, so it is pulled out over the padding (pinned or at the end) to
-			     cover the tabs there, and padded back in so the chevron keeps the gutter. -->
+			<!-- Pointer only: arrow keys already bring tabs into view. A sticky box stops
+			     at the strip's padding, so this one is pulled out over it. -->
 			<span
 				v-if="hidden.start || hidden.end"
 				:style="{
