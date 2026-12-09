@@ -64,6 +64,7 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
 		frm.trigger("add_publish_button");
+		frm.trigger("add_preview_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
 
@@ -147,6 +148,10 @@ frappe.ui.form.on("Web Form", {
 		frm.add_custom_button(label, () => window.open(`/${frm.doc.route}`, "_blank", "noopener"))
 			.attr({ "data-icon-button": "true", "aria-label": label, title: label })
 			.html(frappe.utils.icon("external-link", "sm"));
+	},
+
+	add_preview_button(frm) {
+		frm.add_custom_button(__("Preview"), () => open_page_preview(frm));
 	},
 
 	add_publish_button(frm) {
@@ -1133,6 +1138,21 @@ function sync_form_sidebar(frm) {
 	const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
 	// is_new() is undefined on a saved doc, and toggleClass flips on an undefined state
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
+}
+
+// ?preview=1 serves an unpublished form to its editors; the tab shows the saved form
+function open_page_preview(frm) {
+	const url = () => `/${frm.doc.route}/new?preview=1`;
+	if (!frm.is_new() && !frm.is_dirty()) {
+		window.open(url(), "_blank");
+		return;
+	}
+	// opened before the save, since browsers block tabs opened after an await
+	const tab = window.open("", "_blank");
+	frm.save().then(
+		() => (tab.location = url()),
+		() => tab.close()
+	);
 }
 
 function sync_builder_page_header(frm) {
