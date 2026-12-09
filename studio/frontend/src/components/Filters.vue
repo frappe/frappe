@@ -48,6 +48,28 @@
 								placeholder="Comma-separated values"
 								autocomplete="off"
 							/>
+							<FormControl
+								v-else-if="filter.operator === 'is'"
+								type="select"
+								:options="isOptions"
+								v-model="filter.value"
+							/>
+							<div v-else-if="filter.operator === 'between'" class="flex flex-col gap-2">
+								<DateValueInput
+									v-for="(placeholder, index) in ['From', 'To']"
+									:key="placeholder"
+									:fieldtype="filter.field.fieldtype"
+									:modelValue="Array.isArray(filter.value) ? filter.value[index] : ''"
+									@update:modelValue="setRangeValue(filter, index, $event)"
+									:placeholder="placeholder"
+								/>
+							</div>
+							<DateValueInput
+								v-else-if="typeDate.includes(filter.field.fieldtype)"
+								:fieldtype="filter.field.fieldtype"
+								:modelValue="filter.value as string"
+								@update:modelValue="filter.value = $event"
+							/>
 							<Link
 								v-else-if="typeLink.includes(filter.field.fieldtype) && ['=', '!='].includes(filter.operator)"
 								:doctype="filter.field.options as string"
@@ -104,6 +126,7 @@ import { Combobox, FormControl, Button } from "frappe-ui"
 import { computed, h, ref, watch } from "vue"
 import Link from "@framework/ui/components/Link/Link.vue"
 
+import DateValueInput from "@/components/DateValueInput.vue"
 import FormInputLabel from "@/components/FormInputLabel.vue"
 import MultiLinkInput from "@/components/MultiLinkInput.vue"
 import MultiSelectInput from "@/components/MultiSelectInput.vue"
@@ -112,10 +135,16 @@ import { isObjectEmpty } from "@/utils/helpers"
 import type { Filters } from "@/runtime/types/Studio/StudioResource"
 
 const typeCheck = ["Check"]
+const typeDate = ["Date", "Datetime"]
 const typeLink = ["Link"]
 const typeNumber = ["Float", "Int"]
 const typeSelect = ["Select"]
 const typeString = ["Data", "Long Text", "Small Text", "Text Editor", "Text", "JSON", "Code"]
+
+const isOptions = [
+	{ label: "Set", value: "set" },
+	{ label: "Not Set", value: "not set" },
+]
 
 const emits = defineEmits(["update:modelValue"])
 
@@ -138,6 +167,7 @@ const fields = computed(() => {
 			return (
 				!field.is_virtual &&
 				(typeCheck.includes(field.fieldtype) ||
+					typeDate.includes(field.fieldtype) ||
 					typeLink.includes(field.fieldtype) ||
 					typeNumber.includes(field.fieldtype) ||
 					typeSelect.includes(field.fieldtype) ||
@@ -227,16 +257,29 @@ function splitCommaValues(text: string): string[] {
 }
 
 function setOperator(filter: Filter, operator: Operators) {
-	const wasMulti = isMultiValueOperator(filter.operator)
-	const isMulti = isMultiValueOperator(operator)
+	if (operator === filter.operator) return
+	filter.value = getValueForOperator(filter, operator)
 	filter.operator = operator
-	// Keep the value's shape in step with the operator so the inputs never see
-	// the wrong type: scalar → single-element list, list → its first value.
-	if (isMulti && !wasMulti) {
-		filter.value = filter.value ? [String(filter.value)] : []
-	} else if (!isMulti && wasMulti) {
-		filter.value = Array.isArray(filter.value) ? (filter.value[0] ?? "") : filter.value
+}
+
+// Keep the value's shape in step with the operator so the inputs never see the
+// wrong type: "is" takes set / not set, "between" a [from, to] pair, in / not in
+// a list, the rest a scalar.
+function getValueForOperator(filter: Filter, operator: Operators): Filter["value"] {
+	if (operator === "is") return "set"
+	const value = filter.operator === "is" ? "" : filter.value
+	const first = Array.isArray(value) ? (value[0] ?? "") : (value ?? "")
+	if (operator === "between") return [String(first), ""]
+	if (isMultiValueOperator(operator)) {
+		return Array.isArray(value) ? value : first ? [String(first)] : []
 	}
+	return first
+}
+
+function setRangeValue(filter: Filter, index: number, value: string) {
+	const range = Array.isArray(filter.value) ? [...filter.value] : ["", ""]
+	range[index] = value
+	filter.value = range
 }
 
 function getOperators(fieldtype: Fieldtype) {
@@ -280,6 +323,20 @@ function getOperators(fieldtype: Fieldtype) {
 	if (typeCheck.includes(fieldtype)) {
 		options.push(...[{ label: "Equals", value: "=" }])
 	}
+	if (typeDate.includes(fieldtype)) {
+		options.push(
+			...[
+				{ label: "Equals", value: "=" },
+				{ label: "Not Equals", value: "!=" },
+				{ label: "Before", value: "<" },
+				{ label: "On or Before", value: "<=" },
+				{ label: "After", value: ">" },
+				{ label: "On or After", value: ">=" },
+				{ label: "Between", value: "between" },
+				{ label: "Is", value: "is" },
+			],
+		)
+	}
 	return options
 }
 
@@ -288,7 +345,8 @@ function getDefaultOperator(fieldtype: Fieldtype): Operators {
 		typeSelect.includes(fieldtype) ||
 		typeLink.includes(fieldtype) ||
 		typeCheck.includes(fieldtype) ||
-		typeNumber.includes(fieldtype)
+		typeNumber.includes(fieldtype) ||
+		typeDate.includes(fieldtype)
 	) {
 		return "="
 	}
