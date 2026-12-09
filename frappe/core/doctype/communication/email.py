@@ -109,10 +109,8 @@ def make(
 		print_format_doc = _print_format_doc_or_none(print_format, doctype)
 		print_format = print_format_doc.name if print_format_doc else "Standard"
 
-	if (
-		raw_html
-		and email_template
-		and not frappe.get_cached_value("Email Template", email_template, "use_html")
+	if raw_html and not (
+		email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	):
 		warn(
 			_(
@@ -220,7 +218,7 @@ def _make(
 		}
 	)
 	comm.flags.skip_add_signature = not add_signature or (
-		raw_html and frappe.get_cached_value("Email Template", email_template, "use_html")
+		raw_html and email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	)
 	if cint(send_email) and not (recipients or cc or bcc):
 		frappe.throw(_("At least one recipient is required"))
