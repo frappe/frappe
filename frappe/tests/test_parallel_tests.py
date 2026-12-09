@@ -103,9 +103,13 @@ class TestParallelTests(UnitTestCase):
 	def test_discover_doctype_test_modules_rejects_app_mismatch(self):
 		fake_db = MagicMock()
 		fake_db.get_value.side_effect = ["Core", "frappe"]
-		with patch.object(frappe.local, "db", fake_db, create=True):
+		original_db = getattr(frappe.local, "db", None)
+		frappe.local.db = fake_db
+		try:
 			with self.assertRaises(TestRunnerError):
 				discover_doctype_test_modules(["User"], app="erpnext")
+		finally:
+			frappe.local.db = original_db
 
 	def test_clone_sqlite_worker_site_uses_temp_sites_path_and_skips_files(self):
 		with tempfile.TemporaryDirectory() as tmp:
@@ -391,6 +395,7 @@ class TestParallelTests(UnitTestCase):
 			try:
 				with (
 					patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
+					patch.object(frappe, "clear_cache"),
 					patch(
 						"frappe.tests.utils.generators._clear_test_log",
 						side_effect=lambda: call_order.append("clear_log"),
