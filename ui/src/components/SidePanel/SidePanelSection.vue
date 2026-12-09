@@ -1,10 +1,12 @@
 <!-- One side panel section: a sticky header (title, then its chevron) over rows 10px apart.
      Without a label it draws only its rows. -->
 <template>
-	<section class="side-panel-section flex flex-col">
+	<section ref="sectionElement" class="side-panel-section flex flex-col">
 		<!-- -1px: the divider tucks under the scroll box's edge instead of doubling the line above. -->
 		<div
 			v-if="label"
+			ref="headerElement"
+			:data-stuck="stuck || undefined"
 			class="sticky -top-px z-[1] flex h-[42px] shrink-0 cursor-pointer select-none items-center gap-1.5 bg-surface-base px-4"
 			data-slot="header"
 			@click="toggle"
@@ -52,6 +54,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useStuckHeader } from "./useStuckHeader";
 
 const props = defineProps<{
 	/** The header's title; without one the section draws no header and cannot close. */
@@ -67,6 +70,10 @@ const sliding = ref(false);
 // Reduced motion has no transition, so no transitionend would clear it.
 watch(shown, () => (sliding.value = !matchMedia("(prefers-reduced-motion: reduce)").matches));
 
+const sectionElement = ref<HTMLElement | null>(null);
+const headerElement = ref<HTMLElement | null>(null);
+const stuck = useStuckHeader(sectionElement, headerElement);
+
 function toggle() {
 	open.value = !open.value;
 }
@@ -79,6 +86,26 @@ function toggle() {
 	+ .side-panel-section
 	> [data-slot="content"]:first-child:not(:has([data-slot="body"]:empty)) {
 	border-top: 1px solid var(--outline-gray-1);
+}
+
+/* While rows pass under the pinned header, a soft shadow (the Grid's scroll shadow) shows it floats. */
+[data-slot="header"]::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	top: 100%;
+	height: 8px;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+	background: linear-gradient(to bottom, rgb(0 0 0 / 0.06), transparent);
+}
+[data-slot="header"][data-stuck]::after {
+	opacity: 1;
+}
+/* Black at 6% does not show on a dark surface. */
+[data-theme="dark"] [data-slot="header"]::after {
+	background: linear-gradient(to bottom, rgb(0 0 0 / 0.4), transparent);
 }
 
 /* Plain CSS, as FormLayoutSection's, so it ships whatever the host's Tailwind scans. */
