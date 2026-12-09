@@ -100,7 +100,6 @@ COPY_DUMPERS = {
 	tuple: UncopyableDumper,
 	dict: UncopyableDumper,
 }
-MAX_QUERY_PARAMETERS = 65_535
 
 ADAPTERS = AdaptersMap(psycopg.adapters)
 ADAPTERS.register_dumper(float, FloatNumericDumper)
@@ -1033,9 +1032,6 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		except Exception:
 			# the block committed or rolled back, so nothing before it is left to keep
 			self.rollback()
-
-	def _get_max_query_parameters(self) -> int:
-		return MAX_QUERY_PARAMETERS
 
 	def bulk_insert(self, doctype, fields, values, ignore_duplicates=False, *, chunk_size=10_000):
 		"""Stream rows into the table with COPY -- far faster than multi-row INSERT. Falls back to

@@ -886,7 +886,7 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
 
 	@run_only_if(db_type_is.POSTGRES)
-	def test_bulk_insert_skipping_duplicates_stays_under_the_postgres_parameter_limit(self):
+	def test_bulk_insert_skipping_duplicates_takes_more_values_than_postgres_binds(self):
 		test_body = f"test_bulk_insert_postgres_limit {random_string(10)}"
 		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
 		fields = ["name", "description", "status", "priority", "date", "role", "color"]
