@@ -42,7 +42,7 @@ frappe.flow.make_ask_about_error_button = function (error) {
 			window.flow.open({ session });
 		} catch {
 			frappe.show_alert({
-				message: __("Flow could not start a chat. Try again later."),
+				message: __("Flow could not start a chat."),
 				indicator: "red",
 			});
 		} finally {
@@ -73,8 +73,11 @@ function get_error_prompt(error) {
 		"",
 		...quote_error(error),
 		"",
-		__("Page: {0}", [frappe.get_route_str()]),
 	];
+	const route = frappe.get_route();
+	if (route) {
+		lines.push(__("Page: {0}", [route.join("/")]));
+	}
 	if (error.request_path) {
 		lines.push(__("Request: {0}", [error.request_path]));
 	}
@@ -96,5 +99,8 @@ function quote_error(error) {
 }
 
 function to_text(html) {
-	return frappe.utils.html2text(html.replace(/<br\s*\/?>|<\/(p|div|li|tr)>/gi, "\n")).trim();
+	const text = html
+		.replace(/<br[^>]*>|<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, "\n")
+		.replace(/<\/t[dh]>/gi, " ");
+	return frappe.utils.html2text(text).trim();
 }
