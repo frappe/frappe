@@ -130,7 +130,6 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	show_next_tip() {
 		const mod = frappe.utils.is_mac() ? "⌘" : "Ctrl+";
 		const tips = [
-			[`${mod}G`, __("for global search")],
 			[`${mod}↵`, __("to open in a new tab")],
 			[frappe.ui.keys.get_shortcut_label("shift+ctrl+k"), __("for page commands")],
 		];
