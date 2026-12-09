@@ -93,7 +93,10 @@ function missingMandatory(frm, frappe) {
 }
 
 function readPage(document, onDesk) {
-	const main = document.querySelector("main") ?? document.body;
+	// a chat on the page has a <main> of its own, which is not the page's
+	const main =
+		[...document.querySelectorAll("main")].find((m) => !m.closest("[data-flow-embedded]")) ??
+		document.body;
 	// an app's dialog opens on the body, outside <main>
 	const dialogs = [...document.querySelectorAll("[role=dialog]")].filter(
 		(d) => !main.contains(d)

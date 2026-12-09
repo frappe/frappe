@@ -434,7 +434,8 @@ test("a page's <main> is read in place of its body, with any dialog open beside 
 			{
 				title: "Courses",
 				querySelector: (selector) => (selector === "main" ? main : null),
-				querySelectorAll: (selector) => (selector === "[role=dialog]" ? [dialog] : []),
+				querySelectorAll: (selector) =>
+					({ main: [main], "[role=dialog]": [dialog] })[selector] ?? [],
 				body: el("Sidebar\nCourses\nERPNext Essentials"),
 			},
 			{ location: { pathname: "/lms/courses", search: "" } }
@@ -466,10 +467,18 @@ test("a selection in the chat, sharing the page's document, is not the page's; o
 
 test("a chat on an app's page reads as the page around it, without the chat", () => {
 	const asked = "Ask Flow… what is this lead's status?";
-	const chat = el(asked, [text(asked)], "div", { is: ["[data-flow-embedded]"] });
+	// the chat's own <main>, the only one when the app's layout has none
+	const chatMain = el(asked, [text(asked)], "main");
+	const chat = el(asked, [chatMain], "div", { is: ["[data-flow-embedded]"] });
 	const body = el("", [el("John Doe", [], "h1"), el("Status: Open"), chat]);
+	const document = {
+		title: "John Doe",
+		body,
+		querySelector: body.querySelector,
+		querySelectorAll: body.querySelectorAll,
+	};
 	const screen = readScreen(
-		page({ title: "John Doe", body }, { location: { pathname: "/crm/chat", search: "" } }),
+		page(document, { location: { pathname: "/crm/chat", search: "" } }),
 		chat
 	);
 	assert.equal(screen.text, "# John Doe\nStatus: Open");
