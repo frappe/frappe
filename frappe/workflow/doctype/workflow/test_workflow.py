@@ -31,6 +31,16 @@ class TestWorkflow(IntegrationTestCase):
 		create_workflow_state_field("Domain")
 		create_new_submittable_doctype()
 
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		frappe.set_user("Administrator")
+		frappe.delete_doc_if_exists("Workflow", "Test ToDo")
+		frappe.delete_doc_if_exists("Workflow", "Test Domain")
+		if user := get_user_by_email("test2@example.com"):
+			frappe.get_doc("User", user).remove_roles("Test Approver", "System Manager")
+		frappe.db.commit()  # nosemgrep
+
 	def setUp(self):
 		self.patcher = patch("frappe.attach_print", return_value={})
 		self.patcher.start()

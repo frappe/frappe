@@ -951,6 +951,11 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
 	frappe.clear_cache()
+	if getattr(frappe.local, "db", None) is not None:
+		try:
+			frappe.get_installed_apps(_ensure_on_bench=True)
+		except Exception:
+			pass
 
 
 def _load_lightmode_module_suite(module_name: str, params: TestParameters):

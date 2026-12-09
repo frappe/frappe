@@ -26,6 +26,19 @@ class TestHooks(IntegrationTestCase):
 	def test_override_doctype_class(self):
 		from frappe import hooks
 
+		had_attr = hasattr(hooks, "override_doctype_class")
+		original = getattr(hooks, "override_doctype_class", None)
+
+		def _restore():
+			if had_attr:
+				hooks.override_doctype_class = original
+			elif hasattr(hooks, "override_doctype_class"):
+				del hooks.override_doctype_class
+			frappe.client_cache.delete_value("app_hooks")
+			clear_controller_cache("ToDo")
+
+		self.addCleanup(_restore)
+
 		# Set hook
 		hooks.override_doctype_class = {"ToDo": ["frappe.tests.test_hooks.CustomToDo"]}
 
