@@ -1187,24 +1187,44 @@ frappe.ui.form.Form = class FrappeForm {
 			});
 	}
 
-	_linked_docs_list_html(links) {
-		// never render an absurdly long list; the count carries the scale
-		const max_names_per_doctype = 10;
-		let links_text = "";
-		const doctypes = Array.from(new Set(links.map((link) => link.doctype)));
-
-		for (let doctype of doctypes) {
-			const of_doctype = links.filter((link) => link.doctype == doctype);
-			let docnames = of_doctype
-				.slice(0, max_names_per_doctype)
-				.map((link) => frappe.utils.get_form_link(link.doctype, link.name, true))
-				.join(", ");
-			if (of_doctype.length > max_names_per_doctype) {
-				docnames += ", " + __("and {0} more", [of_doctype.length - max_names_per_doctype]);
-			}
-			links_text += `<li><strong>${__(doctype)}</strong>: ${docnames}</li>`;
+	_set_linked_docs_message(dialog, message, links) {
+		const max_icons = links.length > 5 ? 4 : links.length;
+		const more = links.length - max_icons;
+		let stack = `<span>${frappe.utils.icon("file-text", "xs")}</span>`.repeat(max_icons);
+		if (more) {
+			stack += `<span class="linked-docs-more">${more}</span>`;
 		}
-		return `<ul>${links_text}</ul>`;
+		const rows = links
+			.map(
+				(link) => `<a class="linked-docs-row" href="${frappe.utils.get_form_link(
+					link.doctype,
+					link.name
+				)}">
+					<span>${frappe.utils.escape_html(link.name)}</span>
+					<span class="linked-docs-type">${__(link.doctype)}</span>
+				</a>`
+			)
+			.join("");
+
+		const $wrapper = dialog.fields_dict.message.$wrapper;
+		$wrapper.html(`
+			<p class="frappe-confirm-message">${message}</p>
+			<button type="button" class="es-button linked-docs-toggle" data-variant="ghost" data-size="sm" aria-expanded="false">
+				<span class="linked-docs-stack" aria-hidden="true">${stack}</span>
+				<span>${__("{0} linked documents", [links.length])}</span>
+				${frappe.utils.icon("chevron-down", "sm")}
+			</button>
+			<div class="linked-docs-list" inert>
+				<div><div class="linked-docs-scroll">${rows}</div></div>
+			</div>
+		`);
+
+		const $list = $wrapper.find(".linked-docs-list");
+		$wrapper.find(".linked-docs-toggle").on("click", function () {
+			const open = $(this).attr("aria-expanded") !== "true";
+			$(this).attr("aria-expanded", open);
+			$list.toggleClass("is-open", open).prop("inert", !open);
+		});
 	}
 
 	_cancel_all_in_background(btn, on_error) {
@@ -1238,36 +1258,26 @@ frappe.ui.form.Form = class FrappeForm {
 		const links_to_cancel = links.filter(
 			(link) => !me.ignore_doctypes_on_cancel_all.includes(link.doctype)
 		);
-		let links_text = me._linked_docs_list_html(links_to_cancel);
-
-		let confirm_message = __("{0} {1} is linked with the following submitted documents: {2}", [
-			__(me.doc.doctype).bold(),
-			me.doc.name,
-			links_text,
-		]);
-
 		let can_cancel = links.every((link) => frappe.model.can_cancel(link.doctype));
+		let confirm_message = __("Cancelling this {0} also cancels the documents linked to it.", [
+			__(me.doc.doctype),
+		]);
 		if (can_cancel) {
-			confirm_message += __(
-				"They are cancelled with it and stay in the list marked Cancelled. You can't undo this."
-			);
+			confirm_message += ` <span class="linked-docs-warning">${__(
+				"You can't undo this."
+			)}</span>`;
 		} else {
-			confirm_message += __("You do not have permissions to cancel all linked documents.");
+			confirm_message += " " + __("You do not have permissions to cancel all linked documents.");
 		}
 
-		// generate dialog box to cancel all linked docs
 		let d = new frappe.ui.Dialog(
 			{
 				title: __("Cancel {0}?", [frappe.utils.escape_html(me.doc.name)]),
-				indicator: "red",
 				fields: [{ fieldtype: "HTML", fieldname: "message" }],
 			},
 			() => me.handle_save_fail(btn, on_error)
 		);
-		// set directly: HTML field options get template-rendered, and names are user input
-		d.fields_dict.message.$wrapper.html(
-			`<p class="frappe-confirm-message">${confirm_message}</p>`
-		);
+		me._set_linked_docs_message(d, confirm_message, links_to_cancel);
 
 		// if user can cancel all linked docs, add action to the dialog
 		if (can_cancel) {
@@ -1517,22 +1527,15 @@ frappe.ui.form.Form = class FrappeForm {
 		const me = this;
 		const links = r.message.docs;
 
-		let confirm_message = __("{0} {1} is linked with the following documents: {2}", [
-			__(me.doctype).bold(),
-			me.docname,
-			me._linked_docs_list_html(links),
-		]);
-		confirm_message += __("They are deleted with it. You can't undo this.");
+		const confirm_message =
+			__("Deleting this {0} also deletes the documents linked to it.", [__(me.doctype)]) +
+			` <span class="linked-docs-warning">${__("You can't undo this.")}</span>`;
 
 		const d = new frappe.ui.Dialog({
 			title: __("Delete {0}?", [frappe.utils.escape_html(me.docname)]),
-			indicator: "red",
 			fields: [{ fieldtype: "HTML", fieldname: "message" }],
 		});
-		// set directly: HTML field options get template-rendered, and names are user input
-		d.fields_dict.message.$wrapper.html(
-			`<p class="frappe-confirm-message">${confirm_message}</p>`
-		);
+		me._set_linked_docs_message(d, confirm_message, links);
 
 		d.set_primary_action(__("Delete {0} documents", [links.length + 1]), () => {
 			d.hide();
