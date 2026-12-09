@@ -13,7 +13,7 @@ export interface UseVirtualRowsOptions {
 /** Windowing over a scroll container the caller names; frappe-ui's `ListRows virtual` reads its container once at mount and finds none inside a ScrollArea. */
 export function useVirtualRows<T>(
   items: MaybeRefOrGetter<T[]>,
-  options: UseVirtualRowsOptions,
+  options: UseVirtualRowsOptions
 ) {
   const source = computed(() => toValue(items));
   const container = computed(() => toValue(options.scrollContainer) ?? null);
@@ -33,7 +33,7 @@ export function useVirtualRows<T>(
     const overscan = Math.max(0, Math.floor(toValue(options.overscan ?? 6)));
     const visibleStart = Math.floor(scrollTop.value / rowHeight);
     const visibleEnd = Math.ceil(
-      (scrollTop.value + viewportHeight.value) / rowHeight,
+      (scrollTop.value + viewportHeight.value) / rowHeight
     );
     const start = Math.max(0, visibleStart - overscan);
     const end = Math.min(source.value.length, visibleEnd + overscan);
@@ -43,7 +43,7 @@ export function useVirtualRows<T>(
   const rows = computed(() =>
     source.value
       .slice(range.value.start, range.value.end)
-      .map((data, index) => ({ data, index: index + range.value.start })),
+      .map((data, index) => ({ data, index: index + range.value.start }))
   );
 
   const wrapperProps = computed(() => {

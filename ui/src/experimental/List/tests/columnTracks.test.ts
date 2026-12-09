@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECKBOX_TRACK, columnTracks } from "../columnTracks";
+import { CHECKBOX_TRACK, SUFFIX_TRACK, columnTracks } from "../columnTracks";
 
 const name = { fieldname: "name", label: "Name" };
 const status = { fieldname: "status", label: "Status" };
@@ -39,5 +39,16 @@ describe("columnTracks", () => {
     expect(columnTracks([{ ...name, width: "150px" }, status], drafts)).toEqual(
       [CHECKBOX_TRACK, "210px", "minmax(0, 1fr)"]
     );
+  });
+
+  it("puts the suffix lane after the last column, before the filler", () => {
+    expect(
+      columnTracks([{ ...name, width: "150px" }], {}, { suffix: true })
+    ).toEqual([CHECKBOX_TRACK, "150px", SUFFIX_TRACK, "minmax(0, 1fr)"]);
+    expect(columnTracks([name], {}, { suffix: true })).toEqual([
+      CHECKBOX_TRACK,
+      "minmax(0, 2fr)",
+      SUFFIX_TRACK,
+    ]);
   });
 });
