@@ -37,7 +37,7 @@ from frappe.model.delete_doc import delete_doc
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
-from frappe.tests.test_query_builder import db_type_is, unimplemented_for
+from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
 from frappe.tests.utils import toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
@@ -592,6 +592,60 @@ class TestUser(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
 		)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_owner_sweep_does_not_block_writes_to_other_rows(self):
+		old_name, new_name = "test_owner_sweep_lock@example.com", "test_owner_sweep_lock_new@example.com"
+		swept, other_row = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("owned by the renamed user", "owned by someone else")
+		)
+		frappe.db.set_value("ToDo", swept.name, "owner", old_name, update_modified=False)
+		frappe.db.commit()  # nosemgrep: the second connection only sees committed rows
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (swept.name, other_row.name))})
+
+		conf = frappe.conf
+		other = get_db(
+			socket=conf.db_socket,
+			host=conf.db_host,
+			port=conf.db_port,
+			user=conf.db_user,
+			password=conf.db_password,
+			cur_db_name=conf.db_name,
+		)
+		other.connect()
+		self.addCleanup(other.close)
+		other.sql("set session innodb_lock_wait_timeout = 1")
+
+		blocked = []
+		commit = frappe.db.commit
+
+		def delete_other_row_before_the_sweep_commits():
+			# the sweep's UPDATE on tabToDo has run and still holds its locks
+			if frappe.db.last_query.startswith("UPDATE `tabToDo`") and not blocked:
+				try:
+					other.sql("delete from `tabToDo` where name = %s", other_row.name)
+					blocked.append(False)
+				except frappe.QueryTimeoutError:
+					blocked.append(True)
+				other.rollback()
+			commit()
+
+		with patch.object(frappe.db, "commit", delete_other_row_before_the_sweep_commits):
+			rewrite_owner_fields(old_name, new_name, commit=True)
+
+		self.assertEqual(blocked, [False])
+		self.assertEqual(frappe.db.get_value("ToDo", swept.name, "owner"), new_name)
+
+		# the caller's transaction is back at REPEATABLE READ: it doesn't see a commit made after it began
+		def read():
+			return frappe.db.sql("select description from `tabToDo` where name = %s", other_row.name)
+
+		before = read()
+		other.sql("update `tabToDo` set description = 'changed' where name = %s", other_row.name)
+		other.commit()
+		self.assertEqual(read(), before)
 
 	def test_user_rename_and_delete_blocked_while_owner_sweep_is_pending(self):
 		freed, renamed, other, unrelated = (

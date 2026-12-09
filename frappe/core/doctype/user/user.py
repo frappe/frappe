@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 from collections.abc import Iterable
+from contextlib import nullcontext
 from datetime import timedelta
 from functools import cached_property, lru_cache
 from typing import Any
@@ -1394,19 +1395,30 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
 	Neither column is indexed, so this runs for minutes on a large site; `commit` releases the
 	read view and its row locks one statement at a time. Running it again is safe. If a new user
 	has taken the old name since, rows written after that user was created are theirs and stay.
+
+	With `commit`, each UPDATE runs at READ COMMITTED: under REPEATABLE READ, InnoDB keeps a lock
+	on every row the scan reads until the statement ends, which blocks writes to the whole table.
+	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
+	from frappe.automation_engine.drainer import read_committed
+
 	tables = frappe.db.get_tables()
-	for tab in tables:
-		desc = frappe.db.get_table_columns_description(tab)
-		has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
-		table = Table(tab)
-		taken_at = frappe.db.get_value("User", old_name, "creation")
-		for field in has_fields:
-			query = frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
-			if taken_at:
-				written_at = table.creation if field == "owner" else table.modified
-				query = query.where(written_at < taken_at)
-			query.run(auto_commit=commit)
+	# `auto_commit` commits before each UPDATE too, so each one starts a transaction at this level
+	with read_committed() if commit else nullcontext():
+		for tab in tables:
+			desc = frappe.db.get_table_columns_description(tab)
+			has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
+			table = Table(tab)
+			taken_at = frappe.db.get_value("User", old_name, "creation")
+			for field in has_fields:
+				query = frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
+				if taken_at:
+					written_at = table.creation if field == "owner" else table.modified
+					query = query.where(written_at < taken_at)
+				query.run(auto_commit=commit)
+	if commit:
+		# the last commit began a transaction at READ COMMITTED; begin the caller's next one at its level
+		frappe.db.commit()
 
 
 def reset_user_data(user):
