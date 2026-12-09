@@ -38,9 +38,13 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	async open() {
-		const [names, plan] = await Promise.all([this.fetch_letter_heads(), this.fetch_plan()]);
+		// a failed request has shown its error
+		const asked = [this.fetch_letter_heads(), this.fetch_plan()].map((p) =>
+			Promise.resolve(p).catch(() => null)
+		);
+		const [names, plan] = await Promise.all(asked);
 		this.plan = plan;
-		this.make_dialog(names);
+		this.make_dialog(names || []);
 		this.dialog.show();
 		this.load();
 	}
@@ -67,6 +71,7 @@ frappe.views.GanttPrint = class GanttPrint {
 	async fetch_plan() {
 		const { view } = this;
 		const { start, end } = this.field_map;
+		if (view.is_masked(start) || view.meta.is_virtual) return null;
 		const fields = [
 			{ MIN: start, as: "first" },
 			{ MAX: start, as: "last_start" },
@@ -326,7 +331,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		try {
 			const [rows] = await Promise.all([
 				this.fetch_rows(span),
-				this.view.load_calendar(span.from, span.to),
+				this.view.load_calendar(span.from, span.to, span),
 			]);
 			if (asked !== this.asked) return;
 			this.rows = rows;
@@ -378,17 +383,30 @@ frappe.views.GanttPrint = class GanttPrint {
 			const label = frappe.meta.get_translated_label(doctype, fieldname);
 			const df = frappe.meta.get_docfield(doctype, fieldname);
 			const values = Array.isArray(value) ? value : [value];
+			const plain = (value) =>
+				condition.includes("like") ? String(value ?? "").replace(/^%|%$/g, "") : value;
 			const shown = values
-				.map((value) => frappe.utils.html2text(String(frappe.format(value, df) ?? "")))
+				.map((value) =>
+					frappe.utils.html2text(String(frappe.format(plain(value), df) ?? ""))
+				)
 				.join(", ");
 			return condition === "=" || condition === "in"
 				? __("{0}: {1}", [label, shown])
-				: `${label} ${condition} ${shown}`;
+				: __("{0} {1} {2}", [label, this.condition_label(fieldname, condition), shown]);
 		});
 		if (view.group_field) {
 			texts.push(__("Grouped by {0}", [this.label(view.group_field)]));
 		}
 		return texts.join(" · ");
+	}
+
+	/** A condition as its filter row names it, as "Before" for a date. */
+	condition_label(fieldname, condition) {
+		const filter = this.view.filter_area.filter_list?.filters?.find(
+			(filter) =>
+				filter.field?.df.fieldname === fieldname && filter.get_condition() === condition
+		);
+		return (filter ? filter.get_condition_label(condition) : __(condition)).toLowerCase();
 	}
 
 	/** The letter head picked, with how tall its header and footer are at this width. */

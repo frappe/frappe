@@ -46,7 +46,8 @@ frappe.views.GanttGroups = class GanttGroups {
 		};
 	}
 
-	groups_of(rows, page_length) {
+	/** Groups sort by label only when all of them fit in `first_page`, so pages keep one order. */
+	groups_of(rows, page_length, first_page = page_length) {
 		const { fieldname } = this.level;
 		if (fieldname === "_assign") return { items: this.assignee_groups(rows), has_more: false };
 
@@ -60,8 +61,10 @@ frappe.views.GanttGroups = class GanttGroups {
 		if (!this.option_values(fieldname)) {
 			const has_more = items.length > page_length;
 			items = items.slice(0, page_length);
-			// with every group on this page, sort by the names shown rather than the IDs
-			if (!has_more && !this.rank()) this.sort_by_label(items, fieldname);
+			// with every group on the first page, sort by the names shown rather than the IDs
+			if (!has_more && items.length <= first_page && !this.rank()) {
+				this.sort_by_label(items, fieldname);
+			}
 			return { items, has_more };
 		}
 

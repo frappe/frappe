@@ -1272,21 +1272,22 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		call.freeze = false;
 		return Promise.resolve(frappe.call(call)).then((r) => {
 			const rows = this.rows_of(r);
-			if (!start) return this.set_chunk_rows(chunk, rows, length, asked);
+			const more = r?.has_next_page ?? rows.length >= length;
+			if (!start) return this.set_chunk_rows(chunk, rows, length, asked, more);
 			const before = chunk.rows.length;
 			chunk.rows = chunk.rows.concat(rows).uniqBy((row) => row.name);
 			// a virtual DocType can send the same rows again
-			chunk.more = rows.length >= length && chunk.rows.length > before;
+			chunk.more = more && chunk.rows.length > before;
 			chunk.limit = start + length;
 		});
 	}
 
-	set_chunk_rows(chunk, rows, length, asked) {
+	set_chunk_rows(chunk, rows, length, asked, more = rows.length >= length) {
 		if (asked < chunk.asked) return;
 		chunk.asked = asked;
 		// rows that were added after this was asked for stay
 		const added = chunk.rows.slice(length);
-		if (!added.length) chunk.more = rows.length >= length;
+		if (!added.length) chunk.more = more;
 		chunk.rows = rows.concat(added).uniqBy((row) => row.name);
 	}
 
@@ -1925,7 +1926,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			this.fetch_rows(request.args),
 			empty_args ? this.fetch_rows(empty_args) : [],
 		]);
-		const { items, has_more } = helper.groups_of(rows, limit);
+		const { items, has_more } = helper.groups_of(rows, limit, GROUP_PAGE_LENGTH);
 		if (empty?.count) {
 			const group = { value: "", count: empty.count, totals: {} };
 			const index = helper.empty_index(items, group, has_more);
@@ -2361,7 +2362,9 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		super.prepare_data(data);
 		if (this.chunks) {
 			const [first, ...others] = this.chunks;
-			this.set_chunk_rows(first, this.data, this.refresh_length, this.refresh_asked);
+			const { refresh_length, refresh_asked } = this;
+			const more = data?.has_next_page;
+			this.set_chunk_rows(first, this.data, refresh_length, refresh_asked, more);
 			// a row can have moved to another chunk: all of them are drawn together
 			first.reload = others.length ? first.asked : null;
 			if (others.length) this.data = shown;
@@ -3298,14 +3301,13 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	}
 
 	/**
-	 * Loads the calendar for these dates, at most CALENDAR_DAYS away from the ones on screen.
-	 * Returns a promise while something is loading, else null.
+	 * Loads the calendar for these dates, at most CALENDAR_DAYS away from `around`, the dates on
+	 * screen by default. Returns a promise while something is loading, else null.
 	 */
-	load_calendar(from, to) {
+	load_calendar(from, to, around = this.screen || this.window) {
 		const { add_days } = frappe.datetime;
-		const screen = this.screen || this.window;
-		const nearest = add_days(screen.from, -CALENDAR_DAYS);
-		const furthest = add_days(screen.to, CALENDAR_DAYS);
+		const nearest = add_days(around.from, -CALENDAR_DAYS);
+		const furthest = add_days(around.to, CALENDAR_DAYS);
 		const first = from < nearest ? nearest : from;
 		const last = to > furthest ? furthest : to;
 		this.reset_calendar();
