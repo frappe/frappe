@@ -82,7 +82,7 @@ def post(method: str, json: dict | None = None):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def current_site_info():
 	import requests
 
@@ -121,7 +121,7 @@ def current_site_info():
 	return site_info
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def api(method: str, data: str | dict[str, Any] | None = None):
 	if data is None:
 		data = {}
@@ -178,7 +178,7 @@ def consulting_request(
 		frappe.throw(_("Frappe Cloud could not accept your request. Please try again later."))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def is_fc_site() -> bool:
 	is_system_manager = frappe.get_roles(frappe.session.user).count("System Manager")
 	if not is_system_manager:
@@ -188,7 +188,7 @@ def is_fc_site() -> bool:
 
 
 # login to frappe cloud dashboard
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_verification_code():
 	request = post(
 		"press.api.developer.saas.send_verification_code",
@@ -200,7 +200,7 @@ def send_verification_code():
 		frappe.throw(_("Failed to request login to Frappe Cloud"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def verify_verification_code(verification_code: str, route: str):
 	request = post(
 		"press.api.developer.saas.verify_verification_code",

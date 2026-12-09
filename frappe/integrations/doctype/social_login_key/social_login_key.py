@@ -121,7 +121,7 @@ class SocialLoginKey(Document):
 			icon_file = icon_map[self.provider_name]
 			self.icon = f"/assets/frappe/icons/social/{icon_file}"
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_social_login_provider(self, provider: str, initialize: int | bool = False):
 		providers = {}
 

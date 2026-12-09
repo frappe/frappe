@@ -50,7 +50,7 @@ USER_PREFS = {
 USER_PREFS_KEY = "flow_prefs"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def boot() -> dict[str, Any]:
 	"""What a client needs before its first call: agents (with their models) and models to pick
 	from, the default agent, whether a provider is set up, the file types it may attach, who is
@@ -125,7 +125,7 @@ def create_session(
 	return _session_payload(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def session(session: str) -> dict[str, Any]:
 	"""A session with its runs. One that still has an open run is synced first, which
 	repairs a terminal event the client missed; a settled one needs no server call.
@@ -136,7 +136,7 @@ def session(session: str) -> dict[str, Any]:
 	return _session_payload(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def list_sessions(
 	query: str | None = None, limit: int | str = 20, before: str | None = None
 ) -> list[dict[str, Any]]:
@@ -162,7 +162,7 @@ def list_sessions(
 	return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def skills(session: str | None = None, agent: str | None = None) -> dict[str, Any]:
 	"""The skills a user may start by typing /skill:<name>: those of `session`'s agent, or of
 	`agent` for a chat not started yet."""
@@ -289,14 +289,14 @@ def compact(session: str) -> dict[str, Any]:
 	return {"run": run.name, "status": "started"}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def entries(session: str, since: int | str = 0, path: str = "active") -> dict[str, Any]:
 	if path not in ("active", "all"):
 		frappe.throw(_("Path must be active or all."), title=_("Invalid Path"))
 	return _load_session(session, "read").entries(since=cint(since), path=path)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def system_prompt(session: str) -> str | None:
 	"""The session's system prompt for a System Manager; None for anyone else."""
 	doc = _load_session(session, "read")
@@ -356,7 +356,7 @@ def delete_session(session: str) -> dict[str, str]:
 	return {"status": "deleted"}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def list_shares(session: str) -> list[dict[str, Any]]:
 	"""The people this chat is shared with."""
 	return _shares(_load_session(session, "share"))
@@ -402,14 +402,14 @@ def set_general_access(session: str, access: str) -> str:
 	return access
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def find_users(query: str | None = None) -> list[dict[str, Any]]:
 	"""People a chat can be shared with: active Flow users, by name or email."""
 	frappe.has_permission("Flow Session", "create", throw=True)
 	return _flow_users(text=query.strip() if isinstance(query, str) else "")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def sync_session(session: str) -> dict[str, Any]:
 	"""Record the flow server's log into this session after a terminal event, or when a
 	client reconnects; never called on a schedule."""
