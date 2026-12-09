@@ -179,7 +179,7 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 			invalid_links = [link for link in invalid_links if link[0] != "doc_type"]
 		return invalid_links, cancelled_links
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def recreate_doctype(self):
 		"""Deleting a DocType keeps its table, so the old records come back."""
 		# the client sends its unsaved copy, and the DocType is built from the saved form

@@ -75,7 +75,7 @@ def _get_multi_pdf_doc_count(doctype: str | dict[str, list[str]], name: str | li
 	return len(frappe.parse_json(name))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def download_multi_pdf(
 	doctype: str | dict[str, list[str]],
@@ -98,7 +98,7 @@ def download_multi_pdf(
 	return _download_multi_pdf(doctype, name, format, no_letterhead, letterhead, options)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def download_multi_pdf_async(
 	doctype: str | dict[str, list[str]],
 	name: str | list[str],
@@ -561,7 +561,7 @@ def _create_printed_pdf_folder():
 	).insert(ignore_permissions=True, ignore_if_duplicate=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def report_to_pdf(html: str, orientation: str = "Landscape", print_format: str | None = None):
 	make_access_log(file_type="PDF", method="PDF", page=html)
@@ -576,7 +576,7 @@ def report_to_pdf(html: str, orientation: str = "Landscape", print_format: str |
 	frappe.local.response.type = "pdf"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str | None = None) -> dict:
 	"""Render letterhead HTML (header/footer) with Jinja for report printing."""
 
@@ -624,7 +624,7 @@ def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str |
 	return rendered
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def render_report_jinja(
 	print_format: str,
@@ -904,7 +904,7 @@ def _download_report_pdf(
 		frappe.local.response.type = "pdf"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def print_by_server(
 	doctype: str,
 	name: str | int,
