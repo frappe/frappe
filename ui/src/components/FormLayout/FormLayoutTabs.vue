@@ -31,10 +31,17 @@
 				</template>
 			</TabTrigger>
 			<!-- Arrow keys already move between tabs and bring them into view, so the
-			     chevron is for the pointer only. -->
+			     chevron is for the pointer only. A sticky box stops at the strip's
+			     padding, so it is pulled out over the padding (pinned or at the end) to
+			     cover the tabs there, and padded back in so the chevron keeps the gutter. -->
 			<span
 				v-if="hidden.start || hidden.end"
-				class="sticky right-0 z-[1] ms-auto flex shrink-0 items-center self-stretch bg-[linear-gradient(to_right,transparent,var(--surface-base)_1.5rem)] ps-8"
+				:style="{
+					right: `-${endPadding}px`,
+					marginInlineEnd: `-${endPadding}px`,
+					paddingInlineEnd: `${endPadding}px`,
+				}"
+				class="sticky z-[1] ms-auto flex shrink-0 items-center self-stretch bg-[linear-gradient(to_right,transparent,var(--surface-base)_1.5rem)] ps-8"
 				aria-hidden="true"
 			>
 				<Button
@@ -54,7 +61,7 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
 import { Button, TabList, TabPanel, Tabs, TabTrigger } from "frappe-ui";
-import { computed, nextTick, reactive, useTemplateRef, watch } from "vue";
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
 import { hiddenEnds, nextScrollLeft, scrollLeftToShow } from "./tabOverflow";
 
 const props = defineProps<{
@@ -67,9 +74,12 @@ const emit = defineEmits<{ "update:modelValue": [value: string | number] }>();
 const list = useTemplateRef<{ $el: HTMLElement }>("list");
 const strip = computed(() => list.value?.$el);
 const hidden = reactive({ start: false, end: false });
+const endPadding = ref(0);
 
 function measure() {
-	if (strip.value) Object.assign(hidden, hiddenEnds(strip.value));
+	if (!strip.value) return;
+	Object.assign(hidden, hiddenEnds(strip.value));
+	endPadding.value = parseFloat(getComputedStyle(strip.value).paddingInlineEnd) || 0;
 }
 
 function scrollTabs() {
