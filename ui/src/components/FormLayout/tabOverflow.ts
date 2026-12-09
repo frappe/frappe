@@ -1,4 +1,3 @@
-/** Which ends of a horizontal scroll box hold content out of view. */
 export function hiddenEnds({
 	scrollLeft,
 	clientWidth,
@@ -10,7 +9,6 @@ export function hiddenEnds({
 	};
 }
 
-/** Where the chevron scrolls to: most of a view further on, else back to the start. */
 export function nextScrollLeft(
 	box: Pick<HTMLElement, "scrollLeft" | "clientWidth" | "scrollWidth">
 ) {
@@ -20,7 +18,6 @@ export function nextScrollLeft(
 /** Room kept at the ends for the fade and the chevron pinned there. */
 const EDGE = 64;
 
-/** The strip's scroll that brings `tab` into view, moving it as little as it can. */
 export function scrollLeftToShow(
 	box: Pick<HTMLElement, "scrollLeft" | "clientWidth">,
 	tab: Pick<HTMLElement, "offsetLeft" | "offsetWidth">
