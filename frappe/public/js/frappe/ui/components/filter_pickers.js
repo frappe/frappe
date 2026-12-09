@@ -713,9 +713,11 @@ export function values(ctx) {
 		const unpicked =
 			shows_not_set() && !(show_pinned && is_pinned(NOT_SET)) ? [not_set, ...rest] : rest;
 		const own_clear = ctx.clear !== false && picked.length;
-		if (listed && ctx.clear !== false && pinned.length && !query) {
+		if (listed && ctx.clear !== false && !query) {
 			const title = !picked.length
-				? __("None selected")
+				? positive
+					? __("Select values to filter")
+					: __("Select values to exclude")
 				: positive
 				? __("{0} selected", [picked.length])
 				: __("{0} excluded", [picked.length]);
@@ -986,6 +988,35 @@ const PERIODS = [
 	["last 7 days", "last 30 days", "last 90 days"],
 	["next 7 days", "next 30 days", "next month"],
 ];
+
+const nearby_days = () => [
+	[__("Today"), () => period_range("today")[0]],
+	[__("Yesterday"), () => period_range("yesterday")[0]],
+];
+// "on or after" takes the first day of a period, "on or before" the last
+const start_days = () => [
+	nearby_days(),
+	[
+		[__("Start of this week"), () => period_range("this week")[0]],
+		[__("Start of this month"), () => period_range("this month")[0]],
+		[__("Start of this quarter"), () => period_range("this quarter")[0]],
+		[__("Start of this year"), () => period_range("this year")[0]],
+	],
+];
+const end_days = () => [
+	nearby_days(),
+	[
+		[__("End of last week"), () => period_range("last week")[1]],
+		[__("End of last month"), () => period_range("last month")[1]],
+		[__("End of last quarter"), () => period_range("last quarter")[1]],
+		[__("End of last year"), () => period_range("last year")[1]],
+	],
+];
+const days_for = (condition) => {
+	if (condition === "=")
+		return [[...nearby_days(), [__("Tomorrow"), () => period_range("tomorrow")[0]]]];
+	return [">=", "<"].includes(condition) ? start_days() : end_days();
+};
 
 let period_labels;
 export const period_label = (value) => {
@@ -1309,7 +1340,15 @@ export function date(ctx) {
 		const active = document.activeElement;
 		const focused = $periods[0].contains(active) ? active.dataset.key : null;
 		$periods.find(".es-filter-picker__period-menu").detach();
-		$periods.empty().prop("hidden", condition !== "Between");
+		const one_day = DAY_CONDITIONS.includes(condition);
+		$periods
+			.empty()
+			.prop("hidden", condition !== "Between" && !one_day)
+			.attr("data-days", one_day ? "" : null);
+		if (one_day) {
+			draw_days();
+			return focus_row(focused);
+		}
 		const timespan = !first_day && current?.condition === "Timespan" ? current.value : null;
 		const other = timespan && !PERIODS.flat().includes(timespan) ? [[timespan]] : [];
 		[...other, ...PERIODS].forEach((group) => {
@@ -1340,11 +1379,30 @@ export function date(ctx) {
 				$group.append(period_row(choice.label, active, [hook.key, choice.value]));
 			}
 		}
-		if (focused) {
-			$periods
-				.find("[data-key]")
-				.filter((i, el) => el.dataset.key === focused)
-				.trigger("focus");
+		focus_row(focused);
+	}
+
+	function focus_row(key) {
+		if (!key) return;
+		$periods
+			.find("[data-key]")
+			.filter((i, el) => el.dataset.key === key)
+			.trigger("focus");
+	}
+
+	function draw_days() {
+		for (const group of days_for(condition)) {
+			const $group = $(
+				'<div class="es-filter-picker__period-group flex flex-col gap-0.5"></div>'
+			)
+				.attr("data-count", group.length)
+				.appendTo($periods);
+			for (const [label, day_of] of group) {
+				const day = day_of().format("YYYY-MM-DD");
+				const active =
+					!first_day && current?.condition === condition && current.value === day;
+				$group.append(period_row(label, active, [condition, day]));
+			}
 		}
 	}
 
@@ -1501,10 +1559,8 @@ const number_options = (df) => [
 	{ label: __("Equals"), value: "=" },
 	{ label: __("Not equals"), value: "!=" },
 	{ label: __("Between"), value: "Between" },
-	{ label: __("More than"), value: ">" },
-	{ label: __("Less than"), value: "<" },
-	{ label: __("At least"), value: ">=" },
-	{ label: __("At most"), value: "<=" },
+	{ label: __("More than or equal"), value: ">=" },
+	{ label: __("Less than or equal"), value: "<=" },
 	...set_options(df),
 ];
 
@@ -1684,11 +1740,7 @@ export function number(ctx) {
 	const percent = df.fieldtype === "Percent";
 	const rating = df.fieldtype === "Rating";
 	const whole = df.fieldtype === "Int";
-	const start = options.some((o) => o.value === ctx.condition)
-		? ctx.condition
-		: percent || rating || df.fieldtype === "Currency"
-		? ">="
-		: "=";
+	const start = options.some((o) => o.value === ctx.condition) ? ctx.condition : "<=";
 	let condition = rule ? condition_of(rule) : start;
 	const scale = scale_of(df);
 	const shown = (v) => {

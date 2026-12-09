@@ -154,6 +154,31 @@ frappe.ui.FilterPanel = class FilterPanel {
 			.appendTo(this.$fields);
 		this.$empty = $('<div class="es-menu__empty" hidden></div>');
 
+		this.$applied = $(
+			'<div class="es-filter-panel__group es-filter-panel__applied flex flex-col gap-0.5" role="group" hidden></div>'
+		)
+			.attr("aria-label", __("Applied"))
+			.appendTo(this.$list);
+		$('<div class="es-menu__group-label es-filter-panel__group-label"></div>')
+			.text(__("Applied"))
+			.append(
+				frappe.ui
+					.button({
+						label: __("Clear all"),
+						variant: "ghost",
+						size: "xs",
+						onclick: () => {
+							// the open picker saves what it still holds first, so Clear all has the last word
+							this.picker?.destroy?.();
+							this.picker = null;
+							this.chips.set_filters([]);
+							this.select(this.current, { focus: false });
+						},
+					})
+					.addClass("es-filter-panel__clear-all")
+			)
+			.appendTo(this.$applied);
+
 		this.rows = [];
 		for (const section of this.opts.sections) {
 			const $group = $(
@@ -174,7 +199,13 @@ frappe.ui.FilterPanel = class FilterPanel {
 					.append(icon(icon_of(df)))
 					.append($('<span class="es-menu__label"></span>').text(df.label))
 					.append('<span class="es-filter-panel__count"></span>')
-					.on("click", () => {
+					.append(
+						$('<span class="es-filter-panel__unset"></span>')
+							.attr("title", __("Clear filter"))
+							.append(icon("x"))
+					)
+					.on("click", (e) => {
+						if (e.target.closest(".es-filter-panel__unset")) return this.unset(df);
 						// a phone's keyboard goes down, so the field's values can be tapped
 						if (frappe.is_mobile()) this.$search.trigger("blur");
 						this.select(df);
@@ -220,9 +251,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 			row.$row.prop("hidden", !!query && !text.includes(query));
 		}
 		this.rank(query);
-		this.$list.find(".es-filter-panel__group").each((i, group) => {
-			$(group).prop("hidden", !$(group).find(".es-menu__item:not([hidden])").length);
-		});
+		this.hide_empty_groups();
 		this.$list.scrollTop(0);
 		const none = this.rows.every((row) => row.$row.prop("hidden"));
 		const typed = this.$search.val().trim();
@@ -274,9 +303,8 @@ frappe.ui.FilterPanel = class FilterPanel {
 		if (!query) {
 			for (const row of this.rows) {
 				row.$row.children(".es-menu__label").removeAttr("data-where");
-				row.$group.append(row.$row);
 			}
-			return;
+			return this.place_rows();
 		}
 		for (const row of this.rows) {
 			// drawn by CSS, so the label's own text (its tooltip, its search) stays the field's name
@@ -311,13 +339,42 @@ frappe.ui.FilterPanel = class FilterPanel {
 					: ""
 			);
 		};
+		let moved = false;
 		for (const row of this.rows) {
 			const count = this.count_of(row.df);
 			if (row.count === count) continue;
+			moved ||= !row.count !== !count;
 			row.count = count;
 			row.$row.toggleClass("is-filtered", count > 0);
 			badge(row.$row.find(".es-filter-panel__count"), count);
 		}
+		// a search shows one ranked list; the rows go back in place when it ends
+		if (moved && !this.$search.val().trim()) {
+			this.place_rows();
+			this.hide_empty_groups();
+			this.cue?.();
+		}
+	}
+
+	// a filtered field shows only under Applied, the rest in their own sections
+	place_rows() {
+		for (const row of this.rows) (row.count ? this.$applied : row.$group).append(row.$row);
+	}
+
+	hide_empty_groups() {
+		this.$list.find(".es-filter-panel__group").each((i, group) => {
+			$(group).prop("hidden", !$(group).find(".es-menu__item:not([hidden])").length);
+		});
+	}
+
+	unset(df) {
+		const open = same_field(df, this.current);
+		if (open) {
+			this.picker?.destroy?.();
+			this.picker = null;
+		}
+		this.chips.set_rules(df.doctype, df.fieldname, []);
+		if (open) this.select(df, { focus: false });
 	}
 
 	refresh() {

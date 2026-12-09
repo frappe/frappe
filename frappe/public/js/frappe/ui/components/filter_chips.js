@@ -69,10 +69,8 @@ const WORDS = {
 		Between: "",
 		"=": "",
 		"!=": () => __("{0} not equals {1}"),
-		">": () => __("{0} more than {1}"),
-		"<": () => __("{0} less than {1}"),
-		">=": () => __("{0} at least {1}"),
-		"<=": () => __("{0} at most {1}"),
+		">=": () => __("{0} more than or equal {1}"),
+		"<=": () => __("{0} less than or equal {1}"),
 		is: "",
 	},
 	text: {
@@ -561,7 +559,6 @@ frappe.ui.FilterChips = class FilterChips {
 		}));
 		this.filters = (opts.filters || []).map((f) => f.slice(0, 4));
 		this.chips = new Map();
-		this.extra_keys = [];
 		this.open_key = null;
 		this.listeners = [];
 		this.boxes = new Map();
@@ -615,7 +612,12 @@ frappe.ui.FilterChips = class FilterChips {
 		const stored = this.rules_of(df.doctype, df.fieldname);
 		// keep the words the user picked ("after 5 Nov") while the filter is still theirs
 		const picked = this.last_picked.get(key_of(df.doctype, df.fieldname));
-		if (picked && same_rules(to_rules(df, picked), stored)) return picked;
+		// a range with one end empty opens as what it means: "on or after 10 Oct"
+		const open_range = picked?.some(
+			([condition, value]) =>
+				condition === "Between" && Array.isArray(value) && value.some(is_blank)
+		);
+		if (picked && !open_range && same_rules(to_rules(df, picked), stored)) return picked;
 		return from_rules(df, stored);
 	}
 
@@ -706,14 +708,7 @@ frappe.ui.FilterChips = class FilterChips {
 	render() {
 		// a late answer (a person's name) finds the bar gone
 		if (this.held || this.gone) return;
-		const quick = this.fields.map((df) => key_of(df.doctype, df.fieldname));
-		const filtered = this.filters.map((f) => key_of(f[0], f[1]));
-		this.extra_keys = [
-			...this.extra_keys.filter((k) => filtered.includes(k) || k === this.open_key),
-			...filtered.filter((k) => !quick.includes(k)),
-		].filter((k, i, all) => !quick.includes(k) && all.indexOf(k) === i);
-
-		let wanted = [...quick, ...this.extra_keys];
+		let wanted = this.fields.map((df) => key_of(df.doctype, df.fieldname));
 		// packed rows keep their order; a chip new since then goes at the end
 		if (this.packed_order) {
 			const packed = this.packed_order.filter((k) => wanted.includes(k));
@@ -792,10 +787,8 @@ frappe.ui.FilterChips = class FilterChips {
 		const first = this.chips.values().next().value?.$wrapper[0];
 		if (!first) return;
 		const gap = parseFloat(getComputedStyle(first).marginInlineEnd) || 0;
-		// chips added from the panel, and hidden ones, stay at the end, where they appeared
-		const last = keys.filter(
-			(k) => this.extra_keys.includes(k) || this.chips.get(k).$wrapper[0].hidden
-		);
+		// hidden ones stay at the end, where they appeared
+		const last = keys.filter((k) => this.chips.get(k).$wrapper[0].hidden);
 		const packed = keys.filter((k) => !last.includes(k));
 		// without values, so the filters set before a reload don't change the order
 		const widths = new Map(packed.map((k) => [k, this.chips.get(k).empty_width() + gap]));

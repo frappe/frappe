@@ -183,6 +183,17 @@
 		.level-right {
 			background-color: var(--highlight-color);
 		}
+
+		> .list-row:not(.list-row-head) {
+			border-bottom-color: transparent;
+		}
+	}
+
+	// the line above a lit row is the row before's; the header's line stays
+	@media (hover: hover) {
+		&:not(:has(.list-row-head)):has(+ .list-row-container:hover) > .list-row {
+			border-bottom-color: transparent;
+		}
 	}
 }
 

@@ -1043,6 +1043,43 @@
 	display: none;
 }
 
+.es-filter-panel__clear-all {
+	margin-inline-start: auto;
+}
+
+/* the sheet's header has its own Clear all */
+.es-bottom-sheet .es-filter-panel__clear-all {
+	display: none;
+}
+
+/* on hover, an applied row's count gives way to a clear button */
+.es-filter-panel__unset {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: calc(var(--spacing) * 4);
+	height: calc(var(--spacing) * 4);
+	margin-inline-start: auto;
+	border-radius: var(--radius-2);
+	color: var(--ink-gray-6);
+}
+
+@media (hover: hover) {
+	.es-filter-panel__applied .es-menu__item:hover .es-filter-panel__count {
+		display: none;
+	}
+
+	.es-filter-panel__applied .es-menu__item:hover .es-filter-panel__unset {
+		display: flex;
+	}
+
+	.es-filter-panel__unset:hover {
+		background: var(--surface-gray-4);
+		color: var(--ink-gray-8);
+	}
+}
+
 .es-filter-panel__footer {
 	flex-shrink: 0;
 	padding: calc(var(--spacing) * 2);
@@ -1550,6 +1587,11 @@
 
 .es-bottom-sheet .es-filter-panel__picker .es-filter-picker__period-group {
 	display: contents;
+}
+
+/* "Start of this quarter" needs the whole row */
+.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__periods[data-days] {
+	grid-template-columns: minmax(0, 1fr);
 }
 
 .es-bottom-sheet .es-filter-panel__picker .es-filter-picker__choices {
