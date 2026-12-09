@@ -134,14 +134,20 @@ class FlowLauncher {
 		else this.open();
 	}
 
-	// opens the panel on a chat, for an app that started it
+	// opens the panel on a chat, for an app that started it; a chat on the page opens it instead
 	open_at(session) {
+		const embedded = embedded_chat();
+		if (embedded) {
+			if (session)
+				embedded.dispatchEvent(new CustomEvent("flow-open", { detail: { session } }));
+			return this.open();
+		}
 		if (session) {
 			this.asked = session;
 			this.state.path = `/s/${session}`;
 			this.island?.update({ path: this.state.path, asked: session });
 		}
-		if (!this.state.open || embedded_chat()) return this.open();
+		if (!this.state.open) return this.open();
 		this.save();
 		this.focus_chat();
 	}
@@ -309,7 +315,7 @@ function is_toggle_key(event) {
 	return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === "i" : event.code === "KeyI";
 }
 
-// the chat an app shows on its page, marked by the island; gone once the app leaves that page
+// the chat an app shows on its page, which marks its own root; gone once the app leaves that page
 function embedded_chat() {
 	return document.querySelector("[data-flow-embedded]");
 }

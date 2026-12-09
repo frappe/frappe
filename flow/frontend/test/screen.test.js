@@ -463,3 +463,14 @@ test("a selection in the chat, sharing the page's document, is not the page's; o
 	// Ctrl+A on Desk anchors on the body, around the chat too
 	assert.equal(selected(body, "Sales Invoice"), "Sales Invoice");
 });
+
+test("a chat on an app's page reads as the page around it, without the chat", () => {
+	const asked = "Ask Flow… what is this lead's status?";
+	const chat = el(asked, [text(asked)], "div", { is: ["[data-flow-embedded]"] });
+	const body = el("", [el("John Doe", [], "h1"), el("Status: Open"), chat]);
+	const screen = readScreen(
+		page({ title: "John Doe", body }, { location: { pathname: "/crm/chat", search: "" } }),
+		chat
+	);
+	assert.equal(screen.text, "# John Doe\nStatus: Open");
+});

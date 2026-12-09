@@ -11,6 +11,7 @@ const moduleURL = (code) => `data:text/javascript;base64,${Buffer.from(code).toS
 
 const real = new Set([
 	"FlowPage.vue",
+	"App.vue",
 	"RecordPage.vue",
 	"RecordForm.vue",
 	"PageHeader.vue",
@@ -264,6 +265,8 @@ async function componentURL(url) {
 		const specifier = match[2];
 		let resolved;
 		if (specifier in fakes) resolved = fakes[specifier];
+		// a stylesheet has nothing to run
+		else if (specifier.endsWith(".css")) resolved = fakes["./index.css"];
 		else if (specifier.endsWith(".vue")) {
 			const name = specifier.split("/").pop();
 			resolved = real.has(name)

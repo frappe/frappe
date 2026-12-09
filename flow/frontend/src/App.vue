@@ -1,5 +1,11 @@
 <template>
-	<div class="h-full">
+	<!-- on an app's page the root is marked, so the launcher gives way and window.flow.open()
+	     reaches this chat (as flow-open) -->
+	<div
+		class="h-full"
+		:data-flow-embedded="embedded ? '' : null"
+		@flow-open="openAsked($event.detail.session)"
+	>
 		<FlowPage v-if="boot" :boot="boot" />
 		<div
 			v-else
@@ -26,7 +32,8 @@
 </template>
 
 <script setup>
-import { onMounted, provide, ref } from "vue";
+import { onMounted, provide, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { Button, LoadingIndicator } from "frappe-ui";
 import { __ } from "@flow/ui-core/translate.js";
 
@@ -43,7 +50,28 @@ const props = defineProps({
 	asked: { type: String, default: null },
 });
 const emit = defineEmits(["close", "navigate", "title", "actions"]);
-provide("flowMode", hostMode(props));
+// the chat asked for last: by the host's prop, or on an app's page by window.flow.open()
+const asked = ref(props.asked);
+watch(
+	() => props.asked,
+	(session) => (asked.value = session)
+);
+provide(
+	"flowMode",
+	hostMode({
+		panel: props.panel,
+		embedded: props.embedded,
+		get asked() {
+			return asked.value;
+		},
+	})
+);
+const router = useRouter();
+function openAsked(session) {
+	if (!session) return;
+	asked.value = session;
+	router.push(`/s/${session}`);
+}
 provide("flowHost", {
 	close: () => emit("close"),
 	title: (title) => emit("title", title),
@@ -55,6 +83,7 @@ const reload = () => window.location.reload();
 const error = ref("");
 
 onMounted(async () => {
+	if (props.embedded) window.dispatchEvent(new CustomEvent("flow-embedded"));
 	try {
 		boot.value = await loadBoot(props.boot);
 	} catch (err) {

@@ -40,9 +40,11 @@ const pressToggle = () =>
 		new dom.window.KeyboardEvent("keydown", { key: "i", metaKey: true, bubbles: true, composed: true })
 	);
 
-// an app's page with Flow's chat in it, as the app marks it
+// an app's page with Flow's chat in it, marked as the chat marks its root
 function embeddedChat() {
 	const el = document.createElement("div");
+	el.opened = [];
+	el.addEventListener("flow-open", (event) => el.opened.push(event.detail.session));
 	el.toggleAttribute("data-flow-embedded", true);
 	const box = document.createElement("textarea");
 	el.append(box);
@@ -69,10 +71,11 @@ test("a chat on an app's page puts the open panel away, and nothing opens it bes
 	toggle.remove();
 	assert.equal(document.activeElement, box);
 	assert.equal(panel().inert, true);
-	// so does an app that asks for a chat
+	// so does an app that asks for a chat, which the chat on the page opens
 	box.blur();
 	window.flow.open({ session: "S9" });
 	assert.equal(document.activeElement, box);
+	assert.deepEqual(el.opened, ["S9"]);
 	assert.equal(panel().inert, true);
 
 	// the app moves on to another page: the panel opens again, its island as it was

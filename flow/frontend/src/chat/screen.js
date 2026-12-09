@@ -16,16 +16,17 @@ const CONTROLS =
 	"[role=switch], .control-value";
 const HEADINGS = "h1, h2, h3, h4, h5, h6, .section-head";
 // the chrome around a page says the same on every page; Desk's sidebar is a plain div, and its
-// fieldname tooltips show on hover only
-const SKIP = "nav, aside, footer, [role=navigation], script, style, noscript, template";
+// fieldname tooltips show on hover only. A chat on an app's page is the chat, not the page
+const SKIP =
+	"nav, aside, footer, [role=navigation], script, style, noscript, template, [data-flow-embedded]";
 const DESK_SKIP = `${SKIP}, .body-sidebar-container, .tooltip-content`;
 // an app's list rows and cards: this many alike siblings, each a link or holding one. Desk's
 // own lists are read from its globals, and its link fields hold links too
 const RUN = 5;
 
-// `chat` is the chat's own element when it shares the page's document, as the launcher's island
-// does. Its text sits in a shadow root, out of the walk below, but a selection in it reads as the
-// page's, anchored on the element holding the chat
+// `chat` is the chat's own element when it shares the page's document: the launcher's island,
+// whose text sits in a shadow root, or a chat on an app's page, which the walk below skips. A
+// selection in it would read as the page's otherwise
 export function readScreen(page, chat = null) {
 	const screen = {
 		url: page.location.pathname + page.location.search,

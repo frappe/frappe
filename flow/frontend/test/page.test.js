@@ -14,7 +14,7 @@ const globals = [
 	"requestAnimationFrame",
 	"cancelAnimationFrame",
 ];
-const types = ["Document", "Element", "SVGElement", "HTMLElement", "Node", "Event"];
+const types = ["Document", "Element", "SVGElement", "HTMLElement", "Node", "Event", "CustomEvent"];
 for (const name of [...globals, ...types]) {
 	globalThis[name] = dom.window[name];
 }
@@ -29,7 +29,7 @@ dom.window.matchMedia = (query) => ({
 	matches: query === "(min-width: 768px)",
 	addEventListener() {},
 });
-const { createApp, nextTick, reactive } = await import("vue");
+const { createApp, h, nextTick, reactive, ref } = await import("vue");
 const { createRouter, createWebHistory } = await import("vue-router");
 const { routes } = await import("../src/router.js");
 // as the island on /flow runs them
@@ -1244,4 +1244,62 @@ test("a panel and an app's page in one window each stay as they were mounted, wh
 	await until(() => panel.querySelector("header"));
 	assert.equal(page.querySelector("header"), null);
 	assert.equal(later.querySelector("header"), null);
+});
+
+test("a chat on an app's page marks its root and says so, and opens the chat window.flow.open() asks for", async (t) => {
+	const App = await loadComponent("App.vue");
+	await router.replace("/");
+	let announced = 0;
+	const announce = () => announced++;
+	window.addEventListener("flow-embedded", announce);
+	const el = document.createElement("div");
+	document.body.append(el);
+	const app = createApp(App, { boot, embedded: true }).use(router);
+	app.mount(el);
+	t.after(() => {
+		window.removeEventListener("flow-embedded", announce);
+		app.unmount();
+		el.remove();
+	});
+	const root = el.querySelector("[data-flow-embedded]");
+	assert.ok(root, "the launcher finds the chat by this mark");
+	assert.equal(announced, 1);
+	root.dispatchEvent(new CustomEvent("flow-open", { detail: { session: "S7" } }));
+	await until(() => router.currentRoute.value.fullPath === "/s/S7");
+});
+
+test("a chat elsewhere is not marked as one on an app's page", async (t) => {
+	const App = await loadComponent("App.vue");
+	const el = document.createElement("div");
+	document.body.append(el);
+	const app = createApp(App, { boot, panel: "desk" }).use(router);
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	assert.equal(el.querySelector("[data-flow-embedded]"), null);
+});
+
+test("FlowChat runs the chat on a router of its own, which the app drives by `path` and hears by `navigate`", async (t) => {
+	const FlowChat = await loadComponent("FlowChat.vue");
+	await router.replace("/s/S1");
+	const routes = [];
+	const el = document.createElement("div");
+	document.body.append(el);
+	const path = ref("/s/S4");
+	const app = createApp({
+		render: () => h(FlowChat, { path: path.value, onNavigate: (to) => routes.push(to) }),
+	}).use(router);
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	assert.ok(el.querySelector("[data-flow-embedded]"));
+	await until(() => routes.at(-1) === "/s/S4");
+	path.value = "/s/S5";
+	await until(() => routes.at(-1) === "/s/S5");
+	// the app's own router stays where it was
+	assert.equal(router.currentRoute.value.fullPath, "/s/S1");
 });

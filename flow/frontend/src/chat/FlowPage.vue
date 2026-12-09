@@ -243,18 +243,21 @@ provide("flow", store);
 provide("flowPage", page);
 // in the launcher's panel and on an app's page the window's history is the app's
 provide("flowBesidePage", !ownsWindow);
-// the agent's read_screen: the panel reads the page beside it and answers for the chat it shows. A
-// tab of its own has no page; it answers late, so a panel on the same chat is heard first
+// the agent's read_screen: the panel, or the chat on an app's page, reads the page around it and
+// answers for the chat it shows. A tab of its own has no page; it answers late, so a panel on the
+// same chat is heard first
 const STANDALONE_DELAY = 1500;
 socket.on("flow:read_screen", async (message) => {
 	if (!message?.token || message.session !== store.state.sessionId) return;
 	const answer = { session: message.session, token: message.token };
-	if (!inPanel) {
+	if (ownsWindow) {
 		await new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
 		answer.error = "Flow is open in a tab of its own, with no page beside it.";
 	} else {
 		try {
-			answer.screen = readScreen(window, root.value?.getRootNode().host);
+			// the panel's chat is the island's host; on an app's page it is the root itself
+			const chat = inPanel ? root.value?.getRootNode().host : root.value;
+			answer.screen = readScreen(window, chat);
 		} catch (error) {
 			answer.error = `The page beside the chat could not be read: ${error?.message ?? error}`;
 		}
