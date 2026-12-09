@@ -889,6 +889,8 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
+	if getattr(frappe.local, "cache", None) is not None:
+		frappe.clear_cache()
 
 
 def _load_lightmode_module_suite(module_name: str, params: TestParameters):
@@ -1029,4 +1031,7 @@ def _main() -> int:
 
 
 if __name__ == "__main__":
-	sys.exit(_main())
+	exit_code = _main()
+	sys.stdout.flush()
+	sys.stderr.flush()
+	os._exit(exit_code)
