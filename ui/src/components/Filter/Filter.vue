@@ -24,10 +24,15 @@
 		v-if="!model.length"
 		:options="allFields"
 		:modelValue="null"
+		:align="align ?? 'end'"
 		@update:selectedOption="addFilter"
 	>
 		<template #trigger>
-			<Button label="Filter" iconLeft="lucide-list-filter" />
+			<Button
+				class="[--menu-max-width:20rem]"
+				label="Filter"
+				iconLeft="lucide-list-filter"
+			/>
 		</template>
 	</Combobox>
 
@@ -125,7 +130,7 @@
 					>
 						<template #trigger>
 							<Button
-								class="!text-ink-gray-5"
+								class="!text-ink-gray-5 [--menu-max-width:20rem]"
 								variant="ghost"
 								label="Add Filter"
 								iconLeft="lucide-plus"
