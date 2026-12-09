@@ -35,6 +35,11 @@ frappe.ui.form.on("File", {
 
 		if (!frappe.utils.can_upload_public_files() && frm.doc.is_private) {
 			frm.set_df_property("is_private", "read_only", 1);
+			frm.set_df_property(
+				"is_private",
+				"description",
+				__("Only System Managers can make this file public.")
+			);
 		}
 
 		if (frm.doc.attached_to_name) {

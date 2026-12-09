@@ -813,9 +813,12 @@ let upload_complete = computed(() => {
 	);
 });
 let private_hint = computed(() => {
-	return props.force_private
-		? __("Files attached to {0} must be private", [__(props.doctype)])
-		: null;
+	if (props.force_private) {
+		return __("Files attached to {0} must be private", [__(props.doctype)]);
+	}
+	return frappe.utils.can_upload_public_files()
+		? null
+		: __("Only System Managers can make this file public.");
 });
 
 // watcher
