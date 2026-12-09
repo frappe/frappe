@@ -17,6 +17,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, cstr, dict_with_keys, now_datetime, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.data import escape_html
+from frappe.website.doctype.web_form.created_doctype import LAYOUT_FIELDTYPES, CreatedDocTypeMixin
 from frappe.website.doctype.web_form_request.web_form_request import (
 	get_web_form_request,
 	get_web_form_request_query,
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 	from frappe.website.doctype.web_form_request.web_form_request import WebFormRequest
 
 
-class WebForm(WebsiteGenerator):
+class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 	_DOCTYPE_NAME = "Web Form"
 
 	# begin: auto-generated types
@@ -61,8 +62,9 @@ class WebForm(WebsiteGenerator):
 		button_label: DF.Data | None
 		client_script: DF.Code | None
 		condition_json: DF.JSON | None
+		created_new_doctype: DF.Check
 		custom_css: DF.Code | None
-		doc_type: DF.Link
+		doc_type: DF.Link | None
 		dynamic_filters_json: DF.JSON | None
 		hide_footer: DF.Check
 		hide_navbar: DF.Check
@@ -94,10 +96,43 @@ class WebForm(WebsiteGenerator):
 	website = frappe._dict(no_cache=1)
 
 	def validate(self):
+		if not self.doc_type and not frappe.has_permission("DocType", "create"):
+			frappe.throw(
+				_("Select an existing DocType, or ask a System Manager to create this Web Form."),
+				frappe.PermissionError,
+				title=_("Not Permitted to Create DocType"),
+			)
+
+		before = self.get_doc_before_save()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
+		self.is_created_doctype_deleted(refresh=True)
+		if self.created_new_doctype and before and self.has_value_changed("doc_type"):
+			frappe.throw(
+				_("This Web Form created DocType {0}, so its DocType cannot be changed.").format(
+					frappe.bold(before.doc_type)
+				),
+				title=_("DocType Cannot Be Changed"),
+			)
+
+		if not self.doc_type and before and before.doc_type:
+			frappe.throw(_("Select a DocType"), frappe.MandatoryError, title=_("DocType Required"))
+
+		if not self.doc_type or self.created_new_doctype:
+			self.set_fieldnames()
+			self.validate_defaults()
+
+		if self.published and not self.doc_type and not self.needs_new_doctype():
+			frappe.throw(_("Add a field before you publish this Web Form."), title=_("No Fields"))
+
 		super().validate()
 
+		if self.is_standard:
+			self.validate_standard_module()
+
 		if not self.module:
-			self.module = frappe.db.get_value("DocType", self.doc_type, "module")
+			self.module = (
+				frappe.db.get_value("DocType", self.doc_type, "module") if self.doc_type else "Custom"
+			)
 
 		in_user_env = not (
 			frappe.flags.in_install or frappe.flags.in_patch or frappe.in_test or frappe.flags.in_fixtures
@@ -124,6 +159,37 @@ class WebForm(WebsiteGenerator):
 		self.validate_hidden_and_mandatory()
 		self.validate_guest_key_link_fields()
 
+	def after_insert(self):
+		# DocType DDL commits, so it waits until the Web Form itself is valid
+		if self.needs_new_doctype():
+			self.create_new_doctype()
+
+	def onload(self):
+		super().onload()
+		self.set_onload("created_doctype_deleted", self.is_created_doctype_deleted(refresh=True))
+
+	def get_invalid_links(self, is_submittable=False, link_value_cache=None):
+		# links are checked before validate()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
+		deleted_doctype = self.is_created_doctype_deleted(refresh=True) and self.doc_type
+		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, link_value_cache)
+		if deleted_doctype:
+			# doc_type is locked and Recreate needs it, so it must not block the other settings
+			self.doc_type = deleted_doctype
+			invalid_links = [link for link in invalid_links if link[0] != "doc_type"]
+		return invalid_links, cancelled_links
+
+	@frappe.whitelist()
+	def recreate_doctype(self):
+		"""Deleting a DocType keeps its table, so the old records come back."""
+		# the client sends its unsaved copy, and the DocType is built from the saved form
+		self.reload()
+		self.check_permission("write")
+		frappe.has_permission("DocType", "create", throw=True)
+		if self.is_created_doctype_deleted(refresh=True):
+			self.validate_recreated_columns()
+			self.create_new_doctype(keep_web_form=True, doctype_name=self.doc_type)
+
 	def set_access_flags(self):
 		if not (self.login_required or self.key_required):
 			self.allow_multiple = self.allow_edit = self.allow_delete = self.show_list = 0
@@ -148,18 +214,17 @@ class WebForm(WebsiteGenerator):
 				)
 
 	def validate_fields(self):
-		"""Validate all fields are present"""
-		from frappe.model import no_value_fields
+		if self.created_new_doctype:
+			# a restored form has no saved fields to compare
+			if self.get_doc_before_save() and not self.is_created_doctype_deleted():
+				self.validate_fieldtype_changes()
+			return
 
-		meta = frappe.get_meta(self.doc_type)
-		missing = [
-			df.fieldname
-			for df in self.web_form_fields
-			if df.fieldname and (df.fieldtype not in no_value_fields and not meta.has_field(df.fieldname))
-		]
+		# a new DocType is made from these fields after save
+		if not self.doc_type:
+			return
 
-		if missing:
-			frappe.throw(_("Following fields are missing:") + "<br>" + "<br>".join(missing))
+		self.validate_fields_on_doctype(frappe.get_meta(self.doc_type))
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
@@ -218,6 +283,13 @@ class WebForm(WebsiteGenerator):
 	# export
 	def on_update(self):
 		"""In developer mode, export a standard Web Form's JSON and create its .js and .py stubs."""
+		if not (frappe.flags.in_import or self.flags.in_insert):
+			if self.needs_new_doctype():
+				self.create_new_doctype(keep_web_form=True)
+			else:
+				self.make_created_doctype_standard()
+				self.sync_fields_to_doctype()
+
 		path = export_module_json(self, self.is_standard, self.module)
 
 		if path:
@@ -737,11 +809,32 @@ def get_context(context):
 		browser is the only thing enforcing them, which anyone can walk past by posting
 		straight to `accept` -- guests included, since the endpoint allows them.
 		"""
+		if self.created_new_doctype:
+			self.validate_fields_on_doctype(doc.meta)
+
 		if not self.allow_incomplete:
 			self.validate_mandatory(doc, uploaded_fields)
 
 		self.validate_data_field_options(doc)
 		self.validate_user_permitted_links(doc)
+
+	def validate_fields_on_doctype(self, meta):
+		"""Runs on save and on submission: a field deleted from Desk comes back on the next save
+		of a form that created its DocType, and until then its answers would be dropped."""
+		from frappe.model import display_fieldtypes
+
+		missing = [
+			escape_html(d.fieldname)
+			for d in self.web_form_fields
+			if d.fieldname
+			and d.fieldtype not in (*display_fieldtypes, *LAYOUT_FIELDTYPES)
+			and not meta.has_field(d.fieldname)
+		]
+		if missing:
+			frappe.throw(
+				_("Following fields are missing: {0}").format("<br>" + "<br>".join(missing)),
+				title=_("Missing Fields"),
+			)
 
 	def validate_user_permitted_links(self, doc):
 		meta = frappe.get_meta(self.doc_type)

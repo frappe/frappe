@@ -10,11 +10,10 @@ from frappe.desk.form.activity import (
 	parse_visible_types,
 	readable_permlevels,
 )
-from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase, UnitTestCase
 
 
-class TestActivityText(FrappeTestCase):
+class TestActivityText(UnitTestCase):
 	def test_html_entities_are_decoded(self):
 		self.assertEqual(
 			activity_text("added tag Released &amp; removed tag Pending Release"),
@@ -22,7 +21,7 @@ class TestActivityText(FrappeTestCase):
 		)
 
 
-class TestParseVisibleTypes(FrappeTestCase):
+class TestParseVisibleTypes(UnitTestCase):
 	def test_empty_means_no_filter(self):
 		self.assertEqual(parse_visible_types(None), (None, None))
 		self.assertEqual(parse_visible_types([]), (None, None))
@@ -56,7 +55,7 @@ class TestParseVisibleTypes(FrappeTestCase):
 				parse_visible_types(bad)
 
 
-class TestReadablePermlevels(FrappeTestCase):
+class TestReadablePermlevels(UnitTestCase):
 	def test_permlevel_zero_readable_with_permission_rows(self):
 		levels = readable_permlevels(frappe.get_meta("User"))
 		self.assertIsNotNone(levels)

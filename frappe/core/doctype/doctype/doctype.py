@@ -1227,7 +1227,7 @@ class DocType(Document):
 
 		validate_route_conflict(self.doctype, name, self.name)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def check_pending_migration(self) -> bool:
 		"""Checks if all migrations are applied on doctype."""
 		if self.is_new() or self.custom:
@@ -2364,7 +2364,7 @@ def get_field(doc, fieldname):
 			return field
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_row_size_utilization(doctype: str) -> float:
 	"""Get row size utilization in percentage"""
 

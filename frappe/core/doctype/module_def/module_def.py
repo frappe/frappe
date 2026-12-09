@@ -197,7 +197,7 @@ def clear_module_cache():
 		frappe.local.request_cache.clear()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_apps():
 	frappe.permissions.validate_desk_user()
 	return json.dumps(frappe.get_installed_apps())

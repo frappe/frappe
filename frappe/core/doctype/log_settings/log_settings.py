@@ -119,7 +119,7 @@ def run_log_clean_up():
 	doc.clear_logs()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_unseen_error_log():
 	if frappe.get_all("Error Log", filters={"seen": 0}, limit=1):
 		return {
@@ -130,7 +130,7 @@ def has_unseen_error_log():
 		}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_log_doctypes(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: list):
 	filters = filters or []

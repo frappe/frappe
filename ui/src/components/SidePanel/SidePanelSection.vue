@@ -2,9 +2,10 @@
      Without a label it draws only its rows. -->
 <template>
 	<section class="side-panel-section flex flex-col">
+		<!-- -1px: the divider tucks under the scroll box's edge instead of doubling the line above. -->
 		<div
 			v-if="label"
-			class="sticky top-0 z-[1] flex h-[42px] shrink-0 cursor-pointer select-none items-center gap-1.5 bg-surface-base px-4"
+			class="sticky -top-px z-[1] flex h-[42px] shrink-0 cursor-pointer select-none items-center gap-1.5 bg-surface-base px-4"
 			data-slot="header"
 			@click="toggle"
 		>
@@ -29,24 +30,42 @@
 				<slot name="actions" />
 			</div>
 		</div>
+		<!-- Closed rows stay mounted, so a row's own state survives. -->
 		<div
-			v-show="!label || open"
-			class="flex flex-col gap-2.5 px-4 empty:hidden"
-			:class="label ? 'pb-3 pt-1' : 'py-3'"
-			data-slot="body"
+			class="section-content"
+			data-slot="content"
+			:data-state="shown ? 'open' : 'closed'"
+			@transitionend.self="sliding = false"
 		>
-			<slot />
+			<div :class="{ sliding }" :inert="!shown || undefined">
+				<div
+					class="flex flex-col gap-2.5 px-4 empty:hidden"
+					:class="label ? 'pb-3 pt-1' : 'py-3'"
+					data-slot="body"
+				>
+					<slot />
+				</div>
+			</div>
 		</div>
 	</section>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed, ref, watch } from "vue";
+
+const props = defineProps<{
 	/** The header's title; without one the section draws no header and cannot close. */
 	label?: string;
 }>();
 
 const open = defineModel<boolean>("open", { default: true });
+
+const shown = computed(() => !props.label || open.value);
+
+// Rows are clipped only while they slide, so a focused field's ring is not cut at rest.
+const sliding = ref(false);
+// Reduced motion has no transition, so no transitionend would clear it.
+watch(shown, () => (sliding.value = !matchMedia("(prefers-reduced-motion: reduce)").matches));
 
 function toggle() {
 	open.value = !open.value;
@@ -56,7 +75,31 @@ function toggle() {
 <style scoped>
 /* The divider sits on the header, so it stays in view while the header is pinned. */
 .side-panel-section + .side-panel-section > [data-slot="header"],
-.side-panel-section + .side-panel-section > [data-slot="body"]:first-child {
+.side-panel-section
+	+ .side-panel-section
+	> [data-slot="content"]:first-child:not(:has([data-slot="body"]:empty)) {
 	border-top: 1px solid var(--outline-gray-1);
+}
+
+/* Plain CSS, as FormLayoutSection's, so it ships whatever the host's Tailwind scans. */
+.section-content {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 300ms ease-out;
+}
+.section-content[data-state="closed"] {
+	grid-template-rows: 0fr;
+}
+.section-content > div {
+	min-height: 0;
+}
+.section-content[data-state="closed"] > div,
+.section-content > .sliding {
+	overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+	.section-content {
+		transition: none;
+	}
 }
 </style>

@@ -860,7 +860,6 @@ export default class Grid {
 		this.wrapper
 			.find(".grid-add-row, .grid-add-multiple-rows, .grid-upload")
 			.toggleClass("hidden", !is_editable);
-		this.wrapper.find(".grid-download").toggleClass("hidden", is_editable);
 	}
 
 	setup_fields() {

@@ -9,7 +9,6 @@
  "field_order": [
   "disable_count",
   "disable_auto_refresh",
-  "disable_sidebar_stats",
   "disable_automatic_recency_filters",
   "show_tags",
   "column_break_oany",
@@ -26,12 +25,6 @@
    "fieldname": "disable_count",
    "fieldtype": "Check",
    "label": "Disable Count"
-  },
-  {
-   "default": "0",
-   "fieldname": "disable_sidebar_stats",
-   "fieldtype": "Check",
-   "label": "Disable Sidebar Stats"
   },
   {
    "default": "0",
@@ -94,7 +87,7 @@
  "grid_page_length": 50,
  "icon": "list",
  "links": [],
- "modified": "2025-12-12 14:26:20.920434",
+ "modified": "2026-12-08 22:24:16.285448",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "List View Settings",

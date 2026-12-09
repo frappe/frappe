@@ -177,6 +177,67 @@ describe("List sort", () => {
         ?.getAttribute("aria-sort")
     ).toBe("descending");
   });
+
+  it("draws a plain header for a column with sortable false", async () => {
+    const { root } = await mount(List, {
+      columns: [columns[0], { ...columns[1], sortable: false }, columns[2]],
+      rows,
+      sort: [],
+      "onUpdate:sort": () => {},
+    });
+    const labels = [...headerButtons(root)].map((button) => button.textContent?.trim());
+    expect(labels).toEqual(["Name", "Amount"]);
+  });
+});
+
+describe("List resize", () => {
+  it("draws no resize handle for a column with resizable false", async () => {
+    const { root } = await mount(List, {
+      columns: [columns[0], { ...columns[1], resizable: false }, columns[2]],
+      rows,
+    });
+    expect(root.querySelectorAll(".cursor-col-resize")).toHaveLength(2);
+  });
+});
+
+describe("List header-cell slot", () => {
+  // the slot draws the Status header; the others keep their label
+  const headerCell = (({ column }: { column: { fieldname: string; label: string } }) =>
+    column.fieldname === "status" ? "★ status" : column.label) as () => unknown;
+
+  function headerCells(root: HTMLElement) {
+    return [...root.querySelectorAll("[data-slot='list-header-cell']")].map((cell) =>
+      cell.textContent?.trim()
+    );
+  }
+
+  it("draws a header's content in place of its label", async () => {
+    const { root } = await mount(List, { columns, rows }, { "header-cell": headerCell });
+    expect(headerCells(root)).toEqual(["Name", "★ status", "Amount"]);
+  });
+
+  it("keeps the header's sort around the slot", async () => {
+    const state = reactive({
+      sort: [] as { fieldname: string; direction: string }[],
+    });
+    const { root } = await mount(
+      List,
+      {
+        columns,
+        rows,
+        get sort() {
+          return state.sort;
+        },
+        "onUpdate:sort": (value: typeof state.sort) => (state.sort = value),
+      },
+      { "header-cell": headerCell }
+    );
+
+    expect(headerButtons(root)[1].textContent).toContain("★ status");
+    headerButtons(root)[1].click();
+    await flush();
+    expect(state.sort).toEqual([{ fieldname: "status", direction: "asc" }]);
+  });
 });
 
 describe("List states", () => {

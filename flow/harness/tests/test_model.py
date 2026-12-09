@@ -21,6 +21,8 @@ from flow_harness.model import (
 	get_model,
 	register_provider,
 )
+from flow_harness.model.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.chat_completions import ChatCompletionsModel
 from flow_harness.model.discovery import context_window_for
 from flow_harness.model.litellm import (
 	_build_tool_call,
@@ -326,17 +328,8 @@ def test_get_model_dispatches_on_the_name_prefix():
 
 
 def test_gateway_model_takes_limits_from_the_id_behind_its_prefix(monkeypatch):
-	catalog = {
-		"custom_openai/openai/gpt-x": {"max_input_tokens": None},  # LiteLLM's stub for a gateway id
-		"openai/gpt-x": {"max_input_tokens": 400_000, "max_output_tokens": 64_000},
-	}
-
-	def get_model_info(name):
-		if name not in catalog:
-			raise Exception("This model isn't mapped yet.")
-		return catalog[name]
-
-	monkeypatch.setattr("litellm.get_model_info", get_model_info)
+	bundled = {"openai": {"gpt-x": {"context": 400_000, "output": 64_000, "images": True, "tools": True}}}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
 
 	gateway = LiteLLMModel("custom_openai/openai/gpt-x")
 	assert (gateway.context_window, gateway.max_output_tokens) == (400_000, 64_000)
@@ -375,18 +368,40 @@ def test_opencode_go_routes_each_family_to_its_wire_protocol():
 		get_model("opencode-go")
 
 
-def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api():
+def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api(monkeypatch):
+	bundled = {
+		"anthropic": {"claude-x": {"context": 200_000, "output": 64_000, "images": True, "tools": True}},
+		"openai": {"gpt-x": {"context": 272_000, "output": 128_000, "images": False, "tools": True}},
+	}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
 	gateway = "https://ai.example.com/"
-	for name, route, base in (
-		("grove/claude-sonnet-5-5", "anthropic/claude-sonnet-5-5", "https://ai.example.com/anthropic"),
-		("grove/gpt-6-luna", "openai/gpt-6-luna", "https://ai.example.com/openai/v1"),
-		("grove/deepseek-v4.1-flash", "openai/deepseek-v4.1-flash", "https://ai.example.com/openai/v1"),
-	):
-		model = get_model(name, api_key="grove-key", api_base=gateway)
-		assert isinstance(model, LiteLLMModel), name
-		assert (model.name, model._api_base, model.provider, model.model) == (route, base, "grove", name)
+	access = {"api_key": "grove-key", "api_base": gateway, "headers": {"X-Team": "a"}, "params": {"seed": 1}}
 
-	for name, api_base in (("grove", gateway), ("grove/gpt-6-luna", None)):
+	# each model by the id Grove lists it under, with its vendor's facts
+	messages = (
+		AnthropicMessagesModel,
+		"https://ai.example.com/anthropic/v1/messages",
+		{"anthropic-version": "2023-06-01", "X-Team": "a", "x-api-key": "grove-key"},
+	)
+	chat = (
+		ChatCompletionsModel,
+		"https://ai.example.com/openai/v1/chat/completions",
+		{"X-Team": "a", "Authorization": "Bearer grove-key"},
+	)
+	for name, (kind, url, headers), facts in (
+		("grove/anthropic/claude-x", messages, (200_000, 64_000, True)),
+		("grove/openai/gpt-x", chat, (272_000, 128_000, False)),
+		("grove/baseten/unlisted", chat, (None, None, None)),
+	):
+		model = get_model(name, **access)
+		assert type(model) is kind, name
+		assert model._request_headers() == headers
+		assert model._params == {"seed": 1}
+		assert (model._url, model._model_id) == (url, name.removeprefix("grove/"))
+		assert (model.provider, model.model, model.name) == ("grove", name, name)
+		assert (model.context_window, model.max_output_tokens, model.supports_images) == facts, name
+
+	for name, api_base in (("grove", gateway), ("grove/openai/gpt-6-luna", None)):
 		with pytest.raises(ValueError, match="grove/<model-id>"):
 			get_model(name, api_base=api_base)
 

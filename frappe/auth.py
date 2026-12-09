@@ -23,7 +23,9 @@ from frappe.translate import get_language
 from frappe.twofactor import (
 	authenticate_for_2factor,
 	confirm_otp_token,
+	end_login_link_2fa,
 	get_cached_user_pass,
+	get_login_link_tmp_id,
 	should_run_2fa,
 )
 from frappe.utils import cint, date_diff, datetime, today
@@ -165,6 +167,9 @@ class LoginManager:
 	def login(self):
 		self.run_trigger("before_login")
 
+		if login_link_tmp_id := get_login_link_tmp_id():
+			return self.login_with_link(login_link_tmp_id)
+
 		if frappe.get_system_settings("disable_user_pass_login"):
 			frappe.throw(_("Login with username and password is not allowed."), frappe.AuthenticationError)
 
@@ -177,6 +182,24 @@ class LoginManager:
 			if not confirm_otp_token(self):
 				return False
 
+		return self.finish_login()
+
+	def login_with_link(self, tmp_id: str) -> bool | None:
+		"""Finish a login that a login link started: the link stands in for the password."""
+		user = frappe.cache.get_value(f"{tmp_id}_usr", use_local_cache=False)
+		if not frappe.db.get_value("User", user, "enabled"):
+			self.fail("User disabled or missing", user=user)
+		self.user = user
+		frappe.clear_cache(user=self.user)
+
+		if should_run_2fa(self.user) and not confirm_otp_token(self, tmp_id=tmp_id):
+			frappe.local.response.pop("tmp_id", None)
+			return False
+
+		end_login_link_2fa(tmp_id)
+		return self.finish_login()
+
+	def finish_login(self):
 		if self.force_user_to_reset_password():
 			doc = frappe.get_doc("User", self.user)
 			doc._reset_password(send_email=True, password_expired=True)

@@ -22,6 +22,12 @@ _CONTEXT_OVERFLOW_MARKERS = (
 	"exceeds the context window",
 	"maximum context length",
 	"prompt is too long",
+	"exceed context limit",
+	"maximum context limit",
+	"longer than the model's context length",
+	"input tokens exceed the configured limit",
+	"exceeds the available context size",
+	"exceeds the maximum number of tokens allowed",
 )
 _NON_TRANSIENT_RATE_LIMIT_MARKERS = (
 	"insufficient quota",
@@ -211,6 +217,8 @@ def provider_error_detail(value: Any) -> str:
 	sources: list[Mapping[str, Any]] = [value]
 	for key in ("error", "response"):
 		nested = value.get(key)
+		if key == "error" and isinstance(nested, str) and nested.strip():
+			parts.append(nested.strip())  # some providers send the message alone
 		if isinstance(nested, Mapping):
 			sources.append(nested)
 			nested_error = nested.get("error")
@@ -254,6 +262,8 @@ def _classify_untyped(
 		(status_code is not None and status_code >= 500)
 		or status_code in {409, 425}
 		or any(marker in normalized for marker in _OVERLOADED_MARKERS)
+		# Anthropic's and Grove's type for a fault of their own, which only a stream sends without a status
+		or (status_code is None and "api error" in normalized)
 	):
 		kind = "overloaded"
 		retryable = True
