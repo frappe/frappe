@@ -329,7 +329,9 @@ class TestPdf(IntegrationTestCase):
 		from frappe.utils.chromium import ChromiumManager
 		from frappe.utils.chromium.download import find_or_download_chromium_executable
 
-		chromium = find_or_download_chromium_executable()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		chromium = os.path.realpath(find_or_download_chromium_executable())
 		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
 		holder = subprocess.Popen(
 			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
@@ -337,16 +339,21 @@ class TestPdf(IntegrationTestCase):
 			stderr=subprocess.DEVNULL,
 			start_new_session=True,
 		)
+		self.addCleanup(holder.wait)
 		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
 		deadline = time.monotonic() + 10
-		while not (orphans := psutil.Process(holder.pid).children()) and time.monotonic() < deadline:
+		while (
+			not (orphans := [p for p in psutil.Process(holder.pid).children() if p.exe() == chromium])
+			and time.monotonic() < deadline
+		):
 			time.sleep(0.05)
 		self.assertTrue(orphans)
 
 		generator, token = ChromiumManager.acquire()
 		generator.release(token)
 
-		self.assertFalse(psutil.pid_exists(orphans[0].pid) and orphans[0].status() != psutil.STATUS_ZOMBIE)
+		_, alive = psutil.wait_procs(orphans, timeout=5)
+		self.assertFalse(alive)
 
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
