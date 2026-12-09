@@ -147,6 +147,8 @@ def discover_doctype_test_modules(doctypes: list[str], app: str | None = None) -
 
 
 def prepare_temp_sites_path(live_sites_path: Path, temp_sites_dir: Path) -> None:
+	if live_sites_path.resolve() == temp_sites_dir.resolve():
+		return
 	temp_sites_dir.mkdir(parents=True, exist_ok=True)
 	(temp_sites_dir.parent / "logs").mkdir(parents=True, exist_ok=True)
 	for name in ("common_site_config.json", "apps.txt", "assets"):
@@ -468,9 +470,13 @@ def cleanup_worker_sites(
 	primary_site: str,
 	root_creds: dict[str, str | None] | None = None,
 ) -> None:
-	ephemeral = [
-		ws for ws in worker_sites if ws.is_ephemeral and GENERATED_DB_NAME_RE.match(ws.db_name or "")
-	]
+	ephemeral_sites = [ws for ws in worker_sites if ws.is_ephemeral and ws.name != primary_site]
+	for ws in ephemeral_sites:
+		site_dir = ws.sites_path / ws.name
+		if site_dir.exists() and site_dir.resolve().parent == ws.sites_path.resolve():
+			shutil.rmtree(site_dir, ignore_errors=True)
+
+	ephemeral = [ws for ws in ephemeral_sites if GENERATED_DB_NAME_RE.match(ws.db_name or "")]
 	if not ephemeral:
 		return
 
@@ -667,7 +673,7 @@ def run_parallel(
 				site,
 				min(workers, len(targets)),
 				sites_path,
-				tmp_dir / "sites",
+				sites_path,
 				tmp_dir,
 				worker_sites,
 				root_creds,
@@ -781,11 +787,16 @@ def _print_summary(summary_parts: list[Path], wall_seconds: float, passed: bool)
 	)
 
 
-def _reset_module_state() -> None:
+def _reset_module_state(site: str, sites_path: str) -> None:
 	if hasattr(frappe.local, "request"):
 		del frappe.local.request
-	if getattr(frappe.local, "db", None) is not None:
+	if getattr(frappe.local, "site", None) != site or getattr(frappe.local, "db", None) is None:
+		frappe.init(site, sites_path=sites_path)
+		frappe.connect()
+	else:
 		frappe.db.rollback()
+	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
+		frappe.set_user("Administrator")
 
 
 def _load_lightmode_module_suite(module_name: str, params: TestParameters):
@@ -892,7 +903,7 @@ def run_worker(spec: WorkerSpec) -> int:
 					counts["errors"] += 1
 					module_ok = False
 				finally:
-					_reset_module_state()
+					_reset_module_state(spec.site, spec.sites_path)
 
 				if not module_ok:
 					passed = False
