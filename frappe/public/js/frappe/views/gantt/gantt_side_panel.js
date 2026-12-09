@@ -72,9 +72,18 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		(e.shiftKey ? parts.at(-1) : parts[0])?.focus();
 	}
 
+	/** How much of the timeline the panel floats over: a laptop's screen has no room beside it. */
+	covered_width() {
+		if (this.el.hidden || !matchMedia("(min-width: 768px) and (max-width: 1279.98px)").matches)
+			return 0;
+		return this.el.offsetWidth;
+	}
+
 	open_panel({ keyboard } = {}) {
 		if (!this.open) {
 			this.el.hidden = false;
+			// the edges at the right move clear of it
+			this.view.timeline?.on_scroll();
 			// a double click's second click goes through to the layout, which opens the form
 			this.just_opened = true;
 			this.el.classList.add("just-opened");
@@ -92,10 +101,12 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	/**
 	 * Shows a document; asks first when the open one has changes that are not saved.
-	 * `keyboard` moves the focus here; closing moves it back to the row.
+	 * `keyboard` moves the focus here; closing moves it back to the row. `on_show` runs once it shows.
 	 */
 	show(task, opts) {
-		if (this.task && task && String(this.task.id) === String(task.id) && this.open) return;
+		if (this.task && task && String(this.task.id) === String(task.id) && this.open) {
+			return opts?.on_show?.();
+		}
 		this.confirm_discard(() => {
 			this.task = task;
 			this.mode = "doc";
@@ -109,6 +120,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			this.render();
 			this.open_panel(opts);
 			this.view.timeline?.set_selected(task.id);
+			opts?.on_show?.();
 		});
 	}
 
@@ -131,11 +143,11 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (had_focus) this.el.focus({ preventScroll: true });
 	}
 
-	/** The rows outside the loaded dates on one side; `title` has how many there are. */
+	/** The late rows before the loaded dates; `title` has how many there are. */
 	show_outside(side, title) {
 		this.show_list(side, null, title, () => {
 			const { rows_id } = this;
-			this.view.fetch_outside(side).then(
+			this.view.fetch_outside().then(
 				(rows) => rows_id === this.rows_id && this.show_list(side, rows, title),
 				// the request has shown its error
 				() => rows_id === this.rows_id && this.close()
@@ -162,7 +174,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	/** For a list of other rows: these are from before. */
 	close_outside() {
-		if (this.open && ["earlier", "later"].includes(this.mode)) this.close();
+		if (this.open && this.mode === "earlier") this.close();
 	}
 
 	request_close() {
@@ -173,12 +185,14 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const { task, mode } = this;
 		const had_focus = this.el.contains(document.activeElement);
 		this.el.hidden = true;
+		this.view.timeline?.on_scroll();
 		this.remove_controls();
 		this.task = null;
 		this.mode = null;
 		this.rows_id = (this.rows_id || 0) + 1;
 		this.draft = null;
 		this.loaded = null;
+		this.warn_on_leave(false);
 		this.view.timeline?.set_selected(null);
 		// after the desk's own Escape, which takes the focus off everything
 		if (!had_focus) return;
@@ -186,6 +200,23 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			if (task) this.view.timeline.focus_task(task.id);
 			else if (mode) this.view.focus_row_button(mode);
 		});
+	}
+
+	/** As form.js does. */
+	warn_on_leave(on) {
+		on &&= !frappe.boot.developer_mode;
+		if (on === Boolean(this.on_leave)) return;
+		if (on) {
+			this.on_leave = (event) => {
+				if (frappe.urllib.is_downloading) return;
+				event.preventDefault();
+				event.returnValue = "";
+			};
+			addEventListener("beforeunload", this.on_leave, { capture: true });
+		} else {
+			removeEventListener("beforeunload", this.on_leave, { capture: true });
+			this.on_leave = null;
+		}
 	}
 
 	/** Each date picker listens on the window until it is destroyed. */
@@ -200,6 +231,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			__("Your changes in the side panel are not saved yet. Discard them?"),
 			() => {
 				this.draft = null;
+				this.warn_on_leave(false);
 				proceed();
 			},
 			null,
@@ -283,7 +315,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	refresh() {
 		// these rows stay as they were when the list opened; see refresh_moved
-		if (!this.open || ["earlier", "later", "moved"].includes(this.mode)) return;
+		if (!this.open || ["earlier", "moved"].includes(this.mode)) return;
 		if (this.mode === "doc") {
 			const task = this.view.tasks.find((t) => String(t.id) === String(this.task.id));
 			if (!task && !this.is_dirty()) return this.close();
@@ -405,9 +437,15 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			info.push(
 				this.warning_note(
 					task.bad_dates
-						? __(
-								"The end is before the start, so it shows as one day until you fix the dates."
-						  )
+						? this.view.datetime
+							? __(
+									"The end is before the start, so it shows at its start until you fix the dates."
+							  )
+							: __(
+									"The end is before the start, so it shows as one day until you fix the dates."
+							  )
+						: this.view.datetime
+						? __("There is no end date, so it shows at its start.")
 						: __("There is no end date, so it shows as one day.")
 				)
 			);
@@ -543,6 +581,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const dirty = this.is_dirty();
 		const can_save = dirty && !this.is_saving();
 		if (this.unsaved_el) this.unsaved_el.hidden = !dirty;
+		this.warn_on_leave(dirty);
 		if (this.save_button) this.save_button.disabled = !can_save;
 		if (this.cancel_button) this.cancel_button.disabled = !can_save;
 		if (this.duration_el) this.duration_el.textContent = this.duration_text();
@@ -627,9 +666,11 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	clash_note(blocker) {
 		const { timeline } = this.view;
-		const begin = this.view.datetime
+		const end = this.view.datetime
 			? wall_time(blocker.end)
 			: wall_time(blocker.end).add(1, "day").startOf("day");
+		// not on a day off
+		const begin = timeline.working_day(end);
 		return frappe.ui.alert({
 			title: __("Starts before one it waits for"),
 			description: __("{0} ends {1}.", [blocker.name, timeline.format(blocker.end)]),

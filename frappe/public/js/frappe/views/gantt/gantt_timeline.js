@@ -79,7 +79,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	 * @param {function} [opts.on_open] double-click on a bar
 	 * @param {function} [opts.on_add] adds a document, with the date (and the time, when the start
 	 *   field has one) as a string; a click on an empty part of a row offers it
-	 * @param {function} [opts.on_select] a click on a bar or a name, with its task and `{keyboard}`
+	 * @param {function} [opts.on_select] a click on a bar or a name, with its task and `{keyboard, on_show}`
 	 * @param {function} [opts.get_rows] the rows when they are not only tasks: `{type: "group", key, open, count,
 	 *   total, label_html}`, `{type: "task", task}` and `{type: "more", key, text}`; null for the tasks
 	 * @param {function} [opts.get_empty] the element that shows when there are no rows
@@ -90,6 +90,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	 *   timeline to show
 	 * @param {function} [opts.on_end] called when the last row is near the screen
 	 * @param {function} [opts.on_escape] Escape pressed inside the timeline
+	 * @param {function} [opts.get_covered_width] how much of the right side something floats over
 	 * @param {function} [opts.get_range] the loaded dates, as {from, to}: the timeline reaches a
 	 *   screen further on each side so scrolling there can load more
 	 * @param {function} [opts.on_visible] called with the dates on screen, as {from, to}, after a scroll
@@ -116,7 +117,13 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.loading_el = document.createElement("div");
 		this.loading_el.className = "gantt-loading";
 		this.loading_el.hidden = true;
-		this.opts.parent.replaceChildren(this.wrapper, this.loading_el);
+		this.rows_hint = frappe.ui.button({
+			variant: "outline",
+			css_class: "gantt-rows-hint",
+			onclick: () => this.scroll_to_row(this.rows_hint_index),
+		})[0];
+		this.rows_hint.hidden = true;
+		this.opts.parent.replaceChildren(this.wrapper, this.loading_el, this.rows_hint);
 		this.make_add_menu();
 		this.make_tooltip();
 		this.wrapper.addEventListener(
@@ -797,7 +804,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			</div>`;
 	}
 
-	row_html(task, group = "") {
+	/** `group` is the key of the group the row is in; "" for the group of no value. */
+	row_html(task, group = null) {
 		const bar = this.bar_of(task);
 		const shown = this.clip(bar);
 		const id = frappe.utils.escape_html(String(task.id));
@@ -851,9 +859,9 @@ frappe.views.GanttTimeline = class GanttTimeline {
 				</div>`;
 		const label_x = this.label_x(task, bar);
 		return `
-			<div class="gantt-row ${group ? "in-group" : ""} ${
+			<div class="gantt-row ${group === null ? "" : "in-group"} ${
 			String(task.id) === this.selected_id ? "selected" : ""
-		}" data-id="${id}" data-row-group="${frappe.utils.escape_html(group)}">
+		}" data-id="${id}" data-row-group="${frappe.utils.escape_html(group ?? "")}">
 				${name}
 				<div class="gantt-lane" style="width: ${this.width}px">
 					${this.ghost_html(task)}
@@ -935,9 +943,10 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			: __("{0}d earlier by {1}", [-shift, who]);
 	}
 
+	/** The dates that show: without the names, and without a side panel that floats over them. */
 	view_width() {
 		const name_width = this.wrapper.querySelector(".gantt-name-head")?.offsetWidth || 0;
-		return this.wrapper.clientWidth - name_width;
+		return this.wrapper.clientWidth - name_width - (this.opts.get_covered_width?.() || 0);
 	}
 
 	on_scroll() {
@@ -958,7 +967,35 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			if (last + ROW_BUFFER >= this.rows.length) this.opts.on_end?.();
 		});
 		clearTimeout(this.visible_timer);
-		this.visible_timer = setTimeout(() => this.report_visible(), 150);
+		this.visible_timer = setTimeout(() => {
+			this.report_visible();
+			this.update_rows_hint();
+		}, 150);
+	}
+
+	/** When no row on screen has a bar in the dates on screen: a button to the rows that do. */
+	update_rows_hint() {
+		const has_bar = this.bar_in_view();
+		const { first, last } = this.rows_on_screen(true);
+		const above = [];
+		const below = [];
+		if (this.origin && !this.rows.slice(first, last).some(has_bar)) {
+			this.rows.forEach((row, index) => {
+				if (has_bar(row)) (index < first ? above : below).push(index);
+			});
+		}
+		const indexes = below.length ? below : above;
+		this.rows_hint.hidden = !indexes.length;
+		if (!indexes.length) return;
+		this.rows_hint_index = indexes[0];
+		const label =
+			indexes.length === 1
+				? __("1 row in these dates")
+				: __("{0} rows in these dates", [indexes.length]);
+		frappe.ui.button.dress(this.rows_hint, {
+			label,
+			icon: below.length ? "arrow-down" : "arrow-up",
+		});
 	}
 
 	update_edges() {
@@ -1266,10 +1303,10 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	}
 
 	on_click(e) {
-		if (this.suppress_click) {
-			this.suppress_click = false;
-			return;
-		}
+		const suppress = this.suppress_click;
+		this.suppress_click = false;
+		// a key press after a drag that took the click's bar away is no click to drop
+		if (suppress && e.detail) return;
 		const group = e.target.closest(".gantt-group");
 		if (group) return this.opts.on_toggle_group?.(group.dataset.group);
 		if (e.target.closest(".gantt-filter")) return this.opts.on_filter?.();
@@ -1282,9 +1319,11 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const name = e.target.closest(".gantt-name");
 		if (name) {
 			const task = this.task_of(name);
-			// Enter and Space click a button with no click count
-			this.opts.on_select?.(task, { keyboard: !e.detail });
-			return requestAnimationFrame(() => this.reveal(task));
+			// Enter and Space click a button with no click count; not after Keep editing
+			return this.opts.on_select?.(task, {
+				keyboard: !e.detail,
+				on_show: () => requestAnimationFrame(() => this.reveal(task)),
+			});
 		}
 		const lane = e.target.closest(".gantt-lane");
 		if (lane && this.opts.on_add && !this.closed_add_menu && !this.was_dragged(e)) {
@@ -1377,17 +1416,31 @@ frappe.views.GanttTimeline = class GanttTimeline {
 
 	/** Scrolls down to the first bar in the dates on screen, when the rows on screen have none. */
 	show_first_bar() {
-		const left = this.wrapper.scrollLeft;
-		const right = left + this.view_width();
-		const has_bar = ({ type, task }) => {
-			if (type !== "task") return false;
-			const bar = this.bar_of(task);
-			return bar.x + bar.width > left && bar.x < right;
-		};
+		const has_bar = this.bar_in_view();
 		const { first, last } = this.rows_on_screen(true);
 		if (this.rows.slice(first, last).some(has_bar)) return;
 		const index = this.rows.findIndex(has_bar);
 		if (index !== -1) this.scroll_to_row(index);
+	}
+
+	/** After a jump to a date: scrolls to the first bar that starts there, or else one that is there. */
+	show_bars_at(date) {
+		const index = [this.bar_in_view(date, true), this.bar_in_view(date)]
+			.map((test) => this.rows.findIndex(test))
+			.find((index) => index !== -1);
+		if (index !== undefined) this.scroll_to_row(index);
+	}
+
+	/** A test for rows with a bar in the dates on screen, or in those `scroll_to(date)` shows. */
+	bar_in_view(date = null, starts = false) {
+		const view = this.view_width();
+		const left = date ? Math.max(0, this.x_of(date) - view * 0.3) : this.wrapper.scrollLeft;
+		const right = left + view;
+		return ({ type, task }) => {
+			if (type !== "task") return false;
+			const bar = this.bar_of(task);
+			return bar.x < right && (starts ? bar.x >= left : bar.x + bar.width > left);
+		};
 	}
 
 	show_row(id) {
@@ -1425,11 +1478,17 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const selected = this.tasks?.find((task) => String(task.id) === this.selected_id);
 		if (!selected) return;
 		const links = [];
-		for (const task of this.tasks) {
+		// a row in more than one group is in `tasks` more than once
+		for (const task of new Set(this.tasks)) {
+			if (task === selected) continue;
 			if (selected.depends_on?.includes(String(task.id))) links.push([task, selected]);
 			if (task.depends_on?.includes(String(selected.id))) links.push([selected, task]);
 		}
-		const paths = links.map(([from, to]) => this.arrow_path(from, to));
+		const copies = new Map();
+		this.rows.forEach(({ task }, index) => {
+			if (task) copies.set(task, [...(copies.get(task) || []), index]);
+		});
+		const paths = links.map(([from, to]) => this.arrow_path(from, to, copies));
 		if (!paths.length) return;
 		const body = this.wrapper.querySelector(".gantt-body");
 		body.insertAdjacentHTML(
@@ -1440,9 +1499,20 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		);
 	}
 
-	arrow_path(from, to) {
-		const top_of = (task) => this.row_top(this.index_by_id.get(String(task.id)));
-		const [from_top, to_top] = [top_of(from), top_of(to)];
+	/** A row can be in more than one group: the arrow joins the two copies that are closest. */
+	arrow_path(from, to, copies) {
+		let [from_index, to_index] = [];
+		for (const a of copies.get(from)) {
+			for (const b of copies.get(to)) {
+				if (
+					from_index === undefined ||
+					Math.abs(a - b) < Math.abs(from_index - to_index)
+				) {
+					[from_index, to_index] = [a, b];
+				}
+			}
+		}
+		const [from_top, to_top] = [this.row_top(from_index), this.row_top(to_index)];
 		const a = this.bar_of(from);
 		const b = this.bar_of(to);
 		const going_up = to_top < from_top;

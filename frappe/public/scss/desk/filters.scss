@@ -318,7 +318,8 @@
 }
 
 // the calendar step: full width with touch-size days; the sheet is its surface
-.es-bottom-sheet .filter-calendar .air-datepicker {
+.es-bottom-sheet .filter-calendar .air-datepicker,
+.es-bottom-sheet .gantt-go-to .air-datepicker {
 	width: 100%;
 	border: 0;
 	box-shadow: none;

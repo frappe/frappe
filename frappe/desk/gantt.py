@@ -350,21 +350,22 @@ def get_date_changes(doctype: str, names: str | list, fields: str | list, since:
 	the latest saves, so use it with one document. Changes the log has in a way that can't be read
 	are left out. Empty for a DocType that doesn't track changes.
 	"""
+	frappe.has_permission(doctype, "read", throw=True)
 	result = {"changes": {}, "added": [], "user_info": {}}
 	meta = frappe.get_meta(doctype)
 	if not meta.track_changes:
 		return result
 
-	since = frappe.utils.get_datetime(since)
+	since = get_valid_datetime(since)
 	readable_fields = get_readable_fields(meta)
 	fieldtypes = {
 		fieldname: df.fieldtype
-		for fieldname in frappe.parse_json(fields)
+		for fieldname in parse_list(fields, of=str)
 		if fieldname in readable_fields
 		and (df := meta.get_field(fieldname))
 		and df.fieldtype in ("Date", "Datetime")
 	}
-	names = frappe.parse_json(names)
+	names = parse_list(names, of=str | int)
 	if len(names) > MAX_NAMES:
 		frappe.throw(_("At most {0} documents at once").format(MAX_NAMES), title=_("Too many documents"))
 	if not fieldtypes or not names:
@@ -390,6 +391,28 @@ def get_date_changes(doctype: str, names: str | list, fields: str | list, since:
 	users = {change["by"] for changes in result["changes"].values() for change in changes}
 	add_user_info(users, result["user_info"])
 	return result
+
+
+def get_valid_datetime(value):
+	try:
+		value = frappe.utils.get_datetime(value)
+	except (ValueError, OverflowError):
+		value = None
+	if not value:
+		frappe.throw(_("This is not a valid date."), title=_("Not valid"))
+	return value
+
+
+def parse_list(value: str | list | dict | None, of: type | None = None, allow_dict: bool = False):
+	"""A list sent as JSON, of `of` when given; anything else is refused with a clear message."""
+	try:
+		value = frappe.parse_json(value) if value else []
+	except ValueError:
+		value = None
+	is_list = isinstance(value, list) and (not of or all(isinstance(item, of) for item in value))
+	if not is_list and not (allow_dict and isinstance(value, dict)):
+		frappe.throw(_("The request is not valid."), title=_("Not valid"))
+	return value
 
 
 def get_latest_saves(filters, fieldtypes, limit):
@@ -468,7 +491,8 @@ def get_calendar(
 	`{"holidays": {date: {"label", "weekly_off"}}, "covered": [{from, to}], "busy": {user: [{from, to, label}]}}`.
 	`covered` are the dates `holidays` is complete for; left out, all dates asked for if there are any.
 	On other dates the Gantt takes Saturday and Sunday as off. Dates are `YYYY-MM-DD`, and ranges
-	include both ends. Each method checks itself what the user may see.
+	include both ends. Each method checks itself what the user may see, and takes `**kwargs`: more
+	arguments can come later. `filters` can be in any format a list's filters take.
 	"""
 	frappe.has_permission(doctype, "read", throw=True)
 	methods = frappe.get_hooks("gantt_calendar")
@@ -478,8 +502,8 @@ def get_calendar(
 	from_date, to_date = getdate(from_date), getdate(to_date)
 	if date_diff(to_date, from_date) > MAX_CALENDAR_DAYS:
 		frappe.throw(_("At most {0} days at once").format(MAX_CALENDAR_DAYS), title=_("Too many days"))
-	users = frappe.parse_json(users) if users else []
-	filters = frappe.parse_json(filters) if filters else []
+	users = parse_list(users, of=str)
+	filters = parse_list(filters, allow_dict=True)
 	calendar = {"holidays": {}, "covered": [], "busy": {}, "user_info": {}}
 	for method in methods:
 		part = frappe.get_attr(method)(

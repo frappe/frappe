@@ -56,7 +56,7 @@
 	padding: 0 var(--padding-md) var(--padding-sm);
 	background: var(--bg-color);
 	border-right: 1px solid var(--border-color);
-	color: var(--ink-gray-5);
+	color: var(--ink-gray-6);
 	@include get_textstyle("sm", "regular");
 }
 
@@ -81,7 +81,7 @@
 	bottom: 6px;
 	display: flex;
 	justify-content: center;
-	color: var(--ink-gray-5);
+	color: var(--ink-gray-6);
 	font-variant-numeric: tabular-nums;
 	@include get_textstyle("xs", "regular");
 
@@ -91,7 +91,7 @@
 	}
 
 	&.muted {
-		color: var(--ink-gray-4);
+		color: var(--ink-gray-5);
 	}
 
 	&.today span {
@@ -145,6 +145,8 @@
 
 .gantt-today {
 	position: absolute;
+	// over the rows' lines and a selected row, under the bars
+	z-index: 1;
 	top: 0;
 	bottom: 0;
 	width: 1px;
@@ -152,6 +154,8 @@
 }
 
 .gantt-row {
+	// over the grid, so that its line shows on days off
+	position: relative;
 	display: flex;
 	flex-shrink: 0;
 	height: var(--gantt-row-height);
@@ -200,6 +204,7 @@
 
 .gantt-bar {
 	position: absolute;
+	z-index: 1;
 	top: 8px;
 	height: 24px;
 	overflow: hidden;
@@ -216,6 +221,7 @@
 
 .gantt-point {
 	position: absolute;
+	z-index: 1;
 	top: 50%;
 	width: 12px;
 	height: 12px;
@@ -226,6 +232,7 @@
 }
 
 .gantt-label {
+	z-index: 1;
 	position: absolute;
 	top: 50%;
 	transform: translateY(-50%);
@@ -291,7 +298,20 @@
 	}
 }
 
+// over the dates, at the bottom
+.gantt-rows-hint.es-button {
+	position: absolute;
+	bottom: var(--padding-md);
+	left: calc(var(--gantt-name-width) + (100% - var(--gantt-name-width)) / 2);
+	z-index: 4;
+	transform: translateX(-50%);
+	background: var(--bg-color);
+	box-shadow: var(--shadow-sm);
+}
+
 .gantt-empty {
+	// over today's line
+	z-index: 1;
 	position: sticky;
 	left: 0;
 	display: flex;
@@ -354,6 +374,7 @@
 /*!rtl:end:ignore:gantt-timeline*/
 
 .gantt-layout {
+	position: relative;
 	display: flex;
 	height: 100%;
 	min-height: 0;
@@ -394,11 +415,35 @@
 		pointer-events: none;
 	}
 
+	// a laptop keeps its dates: the panel goes over them
+	@media (min-width: 768px) and (max-width: 1279.98px) {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 5;
+		height: auto;
+		box-shadow: var(--shadow-2xl);
+	}
+
 	@media (max-width: 767.98px) {
 		position: fixed;
 		inset: 0;
 		z-index: 1030;
 		width: 100%;
+	}
+}
+
+// what Tab and Loading show stays clear of the floating panel
+@media (min-width: 768px) and (max-width: 1279.98px) {
+	.gantt-layout:has(> .gantt-side-panel:not([hidden])) {
+		.gantt-timeline {
+			scroll-padding-inline-end: 22rem;
+		}
+
+		.gantt-loading[data-side="later"] {
+			right: calc(22rem + 8px);
+		}
 	}
 }
 
@@ -559,11 +604,11 @@
 
 .gantt-note {
 	&.late {
-		color: var(--ink-red-6);
+		color: var(--ink-red-7);
 	}
 
 	&.warning {
-		color: var(--ink-amber-6);
+		color: var(--ink-amber-9);
 	}
 }
 
@@ -687,7 +732,7 @@
 	@include get_textstyle("xs", "regular");
 
 	.clash > & {
-		color: var(--ink-red-6);
+		color: var(--ink-red-7);
 	}
 }
 
@@ -787,6 +832,7 @@ $gantt-stripes: repeating-linear-gradient(
 }
 
 .gantt-busy-band {
+	z-index: 1;
 	position: absolute;
 	top: 6px;
 	bottom: 6px;
@@ -860,4 +906,72 @@ $gantt-stripes: repeating-linear-gradient(
 // above the panel's Save and Cancel
 body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-container {
 	bottom: 104px;
+}
+
+// the Gantt's Group button and its editor
+.page-form .list-group-selector {
+	margin: var(--margin-xs);
+}
+
+.page-form.list-page-form {
+	@include media-breakpoint-between(xs, sm) {
+		// the same gap as between Reload and Filter
+		.list-group-selector {
+			margin: var(--margin-xs) 0 var(--margin-xs) var(--spacing);
+		}
+	}
+}
+
+// a long field name shortens its label instead of pushing the filters onto a second line
+.list-group-selector .es-button__label {
+	max-width: calc(var(--spacing) * 36);
+}
+
+// looks like the Filter button's count; only a phone, which hides the label, shows it
+.list-group-selector .list-group-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: calc(var(--spacing) * 5);
+	height: calc(var(--spacing) * 5);
+	padding-inline: var(--spacing);
+	border-radius: var(--radius-2);
+	background-color: var(--surface-base);
+	box-shadow: var(--elevation-sm);
+	font-size: var(--text-xs);
+	font-weight: var(--font-weight-medium);
+	color: var(--ink-gray-8);
+}
+
+@include media-breakpoint-up(sm) {
+	.list-group-selector .list-group-count {
+		display: none;
+	}
+}
+
+// phones hide the label, so with no count either it is a square like its neighbours
+@include media-breakpoint-down(xs) {
+	.list-group-selector > .es-button:first-child:has(> .list-group-count.hidden) {
+		padding-inline: 0;
+		width: var(--es-bt-h);
+	}
+}
+
+.es-popover.group-editor-popover {
+	width: calc(var(--spacing) * 120);
+}
+
+.group-editor-row-label {
+	width: calc(var(--spacing) * 16);
+}
+
+// in a phone's sheet: finger-sized pickers, and only the remove button beside them
+.group-editor-sheet {
+	.es-combobox {
+		height: calc(var(--spacing) * 10);
+	}
+
+	.group-editor-order {
+		padding-inline-end: calc(var(--spacing) * 12);
+	}
 }
