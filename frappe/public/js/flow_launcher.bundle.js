@@ -414,7 +414,9 @@ const STYLE = `
 	box-sizing: border-box;
 	width: 100%;
 	height: 100%;
-	overflow: hidden;
+	/* clip, not hidden: the chat's fixed toasts and closed side panel overflow it, and focus
+	   moving into a menu would scroll a hidden box to show them */
+	overflow: clip;
 	border-width: 0 0 0 1px;
 	border-color: var(--outline-gray-1, rgba(128, 128, 128, 0.2));
 	border-radius: 0;
