@@ -342,7 +342,8 @@ def get_role_permissions(doctype_meta, user=None, is_owner=None, debug=False):
 				pvalue
 				and has_if_owner_enabled
 				and not has_permission_without_if_owner_enabled(ptype)
-				and ptype != "create"
+				# create and import make new records, which the user will own
+				and ptype not in ("create", "import")
 			):
 				perms["if_owner"][ptype] = cint(pvalue and is_owner)
 				# has no access if not owner
