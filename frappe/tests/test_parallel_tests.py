@@ -188,7 +188,18 @@ class TestParallelTests(UnitTestCase):
 				conn.execute("CREATE TABLE t (id INTEGER)")
 				conn.commit()
 
-			with patch.dict(os.environ, {}, clear=False):
+			redis_procs = []
+
+			def fake_start_redis():
+				proc = MagicMock()
+				proc.poll.side_effect = [None, None, 0]
+				redis_procs.append(proc)
+				return f"redis://127.0.0.1:{14000 + len(redis_procs)}", proc
+
+			with (
+				patch("frappe.testing.parallel._start_ephemeral_redis", side_effect=fake_start_redis),
+				patch.dict(os.environ, {}, clear=False),
+			):
 				os.environ.pop("CI", None)
 				with self.assertRaises(click.UsageError):
 					provision_worker_sites("missing.local", 2, sites_path, temp_sites, root, [], {})
@@ -199,9 +210,22 @@ class TestParallelTests(UnitTestCase):
 				provision_worker_sites("sqlite1.local", 3, sites_path, temp_sites, root, sqlite_workers, {})
 				self.assertEqual(len(sqlite_workers), 3)
 				self.assertFalse(sqlite_workers[0].is_ephemeral)
+				self.assertIsNone(sqlite_workers[0].redis_process)
 				self.assertTrue(
-					all(ws.is_ephemeral and ws.sites_path == temp_sites for ws in sqlite_workers[1:])
+					all(
+						ws.is_ephemeral and ws.sites_path == temp_sites and ws.redis_process is not None
+						for ws in sqlite_workers[1:]
+					)
 				)
+				worker_redis_urls = [
+					json.loads((temp_sites / ws.name / "site_config.json").read_text(encoding="utf-8"))[
+						"redis_cache"
+					]
+					for ws in sqlite_workers[1:]
+				]
+				self.assertEqual(len(set(worker_redis_urls)), 2)
+				cleanup_worker_sites(sqlite_workers, sites_path, "sqlite1.local")
+				self.assertTrue(all(p.terminate.called for p in redis_procs))
 
 			fake_dbman = MagicMock()
 			fake_dump_proc = MagicMock(
@@ -214,6 +238,7 @@ class TestParallelTests(UnitTestCase):
 			mariadb_workers: list[WorkerSite] = []
 			mariadb_creds: dict[str, str | None] = {}
 			with (
+				patch("frappe.testing.parallel._start_ephemeral_redis", side_effect=fake_start_redis),
 				patch(
 					"frappe.testing.parallel._find_binary",
 					side_effect=["/usr/bin/mariadb-dump", "/usr/bin/mariadb"],
@@ -253,6 +278,7 @@ class TestParallelTests(UnitTestCase):
 			pg_workers: list[WorkerSite] = []
 			pg_creds: dict[str, str | None] = {}
 			with (
+				patch("frappe.testing.parallel._start_ephemeral_redis", side_effect=fake_start_redis),
 				patch.dict(
 					sys.modules, {"psycopg": fake_psycopg, "frappe.database.postgres.setup_db": fake_pg_setup}
 				),
