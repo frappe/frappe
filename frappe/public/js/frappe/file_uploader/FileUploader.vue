@@ -127,11 +127,7 @@
 						</svg>
 						<div class="mt-1">{{ __("Link") }}</div>
 					</button>
-					<button
-						v-if="allow_take_photo"
-						class="btn-file-upload"
-						@click="capture_image"
-					>
+					<button v-if="allow_take_photo" class="btn-file-upload" @click="capture_image">
 						<svg
 							width="30"
 							height="30"
