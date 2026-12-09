@@ -26,6 +26,7 @@ frappe.flow.can_ask_about_error = function (error) {
 
 /** A button that asks Flow why the server threw `error`, a message from frappe.throw. */
 frappe.flow.make_ask_about_error_button = function (error) {
+	const prompt = get_error_prompt(error);
 	const $wrapper = $(`<div class="mt-3">
 		<button class="es-button" data-variant="subtle" data-size="sm">
 			${frappe.utils.icon("flow", "sm")}
@@ -35,7 +36,15 @@ frappe.flow.make_ask_about_error_button = function (error) {
 	$wrapper.find("button").on("click", async function () {
 		$(this).prop("disabled", true);
 		try {
-			await frappe.flow.ask_about_error(error);
+			const session = await start_chat(prompt);
+			// the dialog may show other messages by now
+			if ($.contains(document, $wrapper[0])) frappe.hide_msgprint();
+			window.flow.open({ session });
+		} catch {
+			frappe.show_alert({
+				message: __("Flow could not start a chat. Try again later."),
+				indicator: "red",
+			});
 		} finally {
 			$(this).prop("disabled", false);
 		}
@@ -43,24 +52,27 @@ frappe.flow.make_ask_about_error_button = function (error) {
 	return $wrapper;
 };
 
-/** Opens a chat in which Flow explains why the server threw `error` and how to fix it. */
-frappe.flow.ask_about_error = async function (error) {
-	const session = await frappe.xcall("frappe.flow.api.api.create_session");
-	await frappe.xcall("frappe.flow.api.api.run", {
-		session: session.name,
-		message: get_error_prompt(error),
-	});
-	frappe.hide_msgprint();
-	window.flow.open({ session: session.name });
-};
+// silent, so a failure leaves the error dialog as it is
+async function start_chat(message) {
+	const opts = { silent: true };
+	const session = await frappe.xcall("frappe.flow.api.api.create_session", {}, "POST", opts);
+	await frappe.xcall(
+		"frappe.flow.api.api.run",
+		{ session: session.name, message },
+		"POST",
+		opts
+	);
+	return session.name;
+}
 
 function get_error_prompt(error) {
 	const lines = [
 		__(
 			"I got this error. Explain why it happened and how I can fix it. Talk about my records, fields and settings, not source code."
 		),
-		__("Error: {0}", [frappe.utils.html2text(error.title || "")]),
-		__("Message: {0}", [frappe.utils.html2text(error.message)]),
+		"",
+		...quote_error(error),
+		"",
 		__("Page: {0}", [frappe.get_route_str()]),
 	];
 	if (error.request_path) {
@@ -70,4 +82,19 @@ function get_error_prompt(error) {
 		lines.push(__("Load the {0} skill first.", [error.flow_skill]));
 	}
 	return lines.join("\n");
+}
+
+function quote_error(error) {
+	const default_title = __("Message", null, "Default title of the message dialog");
+	const title = error.title === default_title ? "" : error.title;
+	return [title, error.message]
+		.filter(Boolean)
+		.map(to_text)
+		.join("\n")
+		.split("\n")
+		.map((line) => `> ${line}`);
+}
+
+function to_text(html) {
+	return frappe.utils.html2text(html.replace(/<br\s*\/?>|<\/(p|div|li|tr)>/gi, "\n")).trim();
 }
