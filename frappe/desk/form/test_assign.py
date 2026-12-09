@@ -2,8 +2,9 @@
 # License: MIT. See LICENSE
 
 import frappe
+from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.test_user import test_user
-from frappe.desk.form.assign_to import add, get, remove_multiple
+from frappe.desk.form.assign_to import add, clear, close, get, remove, remove_multiple
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 
@@ -62,3 +63,80 @@ class TestAssign(IntegrationTestCase):
 			messages = " ".join(m.get("message", "") for m in frappe.get_message_log())
 			self.assertIn(user.email, messages)
 			self.assertNotIn(user.name, messages)
+
+
+ASSIGNED_TO_DOCTYPE = "Test Assigned To Holder"
+
+
+class TestAssignedToField(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("DocType", ASSIGNED_TO_DOCTYPE):
+			assigned_to = {
+				"label": "Assigned To",
+				"fieldname": "assigned_to",
+				"fieldtype": "Link",
+				"options": "User",
+			}
+			new_doctype(ASSIGNED_TO_DOCTYPE, fields=[assigned_to]).insert()
+
+	def setUp(self):
+		self.users = [self.enterContext(test_user(roles=["System Manager"])).name for _ in range(3)]
+		doc = frappe.new_doc(ASSIGNED_TO_DOCTYPE).insert()
+		self.args = {"doctype": ASSIGNED_TO_DOCTYPE, "name": doc.name}
+
+	def assign(self, *users):
+		for user in users:
+			add({**self.args, "assign_to": [user]})
+
+	@property
+	def assigned_to(self):
+		return frappe.db.get_value(ASSIGNED_TO_DOCTYPE, self.args["name"], "assigned_to")
+
+	def test_removing_the_assigned_to_user_moves_it_to_the_oldest_open_assignee(self):
+		first, second, third = self.users
+		self.assign(first, second, third)
+		self.assertEqual(self.assigned_to, third)
+
+		remove(ASSIGNED_TO_DOCTYPE, self.args["name"], third)
+		self.assertEqual(self.assigned_to, first)
+
+	def test_removing_another_assignee_keeps_assigned_to(self):
+		first, second, never_assigned = self.users
+		self.assign(first, second)
+
+		remove(ASSIGNED_TO_DOCTYPE, self.args["name"], first)
+		self.assertEqual(self.assigned_to, second)
+
+		remove(ASSIGNED_TO_DOCTYPE, self.args["name"], never_assigned)
+		self.assertEqual(self.assigned_to, second)
+
+	def test_removing_the_last_assignee_clears_assigned_to(self):
+		self.assign(self.users[0])
+
+		remove(ASSIGNED_TO_DOCTYPE, self.args["name"], self.users[0])
+		self.assertIsNone(self.assigned_to)
+
+	def test_closing_assignments_moves_then_clears_assigned_to(self):
+		first, second, _ = self.users
+		self.assign(first, second)
+
+		with self.set_user(second):
+			close(ASSIGNED_TO_DOCTYPE, self.args["name"], second)
+		self.assertEqual(self.assigned_to, first)
+
+		with self.set_user(first):
+			close(ASSIGNED_TO_DOCTYPE, self.args["name"], first)
+		self.assertIsNone(self.assigned_to)
+
+	def test_clear_and_remove_multiple_clear_assigned_to(self):
+		self.assign(*self.users)
+		clear(ASSIGNED_TO_DOCTYPE, self.args["name"])
+		self.assertIsNone(self.assigned_to)
+
+		frappe.db.set_value("User", "Administrator", "bulk_actions", 1)
+		frappe.clear_cache(doctype="User")
+		self.assign(*self.users)
+		remove_multiple(ASSIGNED_TO_DOCTYPE, [self.args["name"]])
+		self.assertIsNone(self.assigned_to)
