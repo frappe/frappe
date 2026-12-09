@@ -6,7 +6,7 @@
 
 The page build runs once per app, still on framework's `island-toolchain/`, and writes to `sites/assets/<app>/dist/island/pages/`. An app's pages are now a function of that app alone. The app's CI builds them with the rest of its assets, its archive carries them, and a bench that installs the archive builds nothing.
 
-`bench build --app <app>` rebuilds only that app's pages, and each app keeps its own input stamp, so a change to one app's page leaves the others' builds alone.
+The app's asset build runs it: esbuild builds the pages of the apps it builds, after their own build commands, and warns when it fails. Every caller of that build, `bench build` and a CI job alike, gets the pages with no step of its own. It no longer runs from `after_app_build`. `bench build --app <app>` rebuilds only that app's pages, and each app keeps its own input stamp, so a change to one app's page leaves the others' builds alone.
 
 The folder sits inside the app's islands folder. A build owns the files directly in its directory, `chunks/` and `assets/`, and the assets.json keys that point at those files. A subdirectory is another build's, so the two builds cannot empty or unregister each other.
 

@@ -156,6 +156,7 @@ async function execute() {
 	}
 	if (RUN_BUILD_COMMAND) {
 		await run_build_command_for_apps(APPS);
+		await build_page_islands(APPS);
 		if (APPS.includes("frappe")) {
 			await run_frontend_build(
 				"studio",
@@ -699,6 +700,34 @@ async function run_build_command_for_apps(apps) {
 	}
 
 	log("Build commands finished.");
+}
+
+/**
+ * Build the Frappe UI pages of the apps, each app into its own `dist/island/pages/`.
+ * A page island is additive, and an unbuilt one says so on its own page, so a
+ * failure warns and the build goes on.
+ */
+async function build_page_islands(apps) {
+	const frappe_path = path.resolve(__dirname, "..");
+	const script = path.join(frappe_path, "ui", "vite", "island", "build-pages.js");
+	const command = `node "${script}" --apps ${apps.join(",")}${
+		PRODUCTION ? " --production" : ""
+	}`;
+	const started = Date.now();
+	const unregister_signal_handlers = register_build_signal_handlers();
+	try {
+		await run_command(command, { cwd: frappe_path, app: "page islands", step: "build" });
+		const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+		log(`${chalk.green("✔")} ${chalk.bold("page islands")} built in ${elapsed}s`);
+	} catch (error) {
+		log_warn(
+			`The page-island build failed (${command}). ` +
+				"Every Frappe UI page shows its unbuilt state until this passes."
+		);
+		if (error.output) log(error.output.trim());
+	} finally {
+		unregister_signal_handlers();
+	}
 }
 
 // The studio editor (studio/frontend/) is a vite app inside this repo, built like an app

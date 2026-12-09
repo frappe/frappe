@@ -156,9 +156,7 @@ def watch(apps=None):
 				process.terminate()
 
 
-def island_build_command(
-	script: str, production: bool = False, watch: bool = False, apps: list[str] | None = None
-) -> str:
+def island_build_command(script: str, production: bool = False, watch: bool = False) -> str:
 	"""A framework island build in `ui/vite/island/`, as a shell command.
 
 	It runs on framework's own toolchain, installed beside `ui/`, so it
@@ -170,8 +168,6 @@ def island_build_command(
 		command += " --production"
 	if watch:
 		command += " --watch"
-	if apps:
-		command += f" --apps {shlex.quote(','.join(apps))}"
 	return command
 
 
@@ -191,27 +187,6 @@ def build_framework_islands(production: bool = False):
 		raise click.ClickException(
 			f"The framework island build failed ({command}). Desk cannot draw its charts until this passes. "
 			f"If the island toolchain did not install, run: yarn install --production=false --cwd {toolchain}"
-		)
-
-
-def build_page_islands(built_apps: list[str] | None = None):
-	"""Build the Frappe UI pages of the apps just built. Runs from the `after_app_build` hook.
-
-	Each app's pages are a build of their own. A failure is reported and does not
-	stop `bench build`: a page island is additive, and an unbuilt one already says
-	so on its own page.
-	"""
-	import frappe.commands
-
-	# The same reading `bench build` uses to pick its own mode.
-	development = frappe.local.conf.developer_mode or frappe._dev_server
-	command = island_build_command("build-pages.js", production=not development, apps=built_apps)
-
-	if frappe.commands.popen(command, cwd=frappe.get_app_source_path("frappe"), env=get_node_env()):
-		click.secho(
-			f"The page-island build failed ({command}). "
-			"Every Frappe UI page shows its unbuilt state until this passes.",
-			fg="red",
 		)
 
 
