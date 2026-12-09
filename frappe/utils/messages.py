@@ -107,6 +107,8 @@ def msgprint(
 	if raise_exception:
 		out.raise_exception = 1
 		out.__frappe_exc_id = frappe.generate_hash()
+		if frappe.request:
+			out.request_path = frappe.request.path
 		if flow_skill:
 			out.flow_skill = flow_skill
 
