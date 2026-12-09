@@ -41,7 +41,7 @@ def hash_sid(sid: str) -> str:
 	return sha256_hash(sid)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clear():
 	# updating session causes a commit, explicit commit not needed
 	frappe.local.session_obj.update(force=True)
@@ -225,7 +225,7 @@ def get():
 	return bootinfo
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_boot_assets_json():
 	return get_assets_json()
 

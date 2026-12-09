@@ -481,7 +481,7 @@ def disable():
 	frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 0)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_otp_secret(user: str):
 	if frappe.session.user != user:
 		frappe.only_for("System Manager", message=True)
