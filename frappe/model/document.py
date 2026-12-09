@@ -4380,10 +4380,13 @@ def bulk_insert(
 
 
 BULK_INSERT_SAVEPOINT = "db_insert_in_bulk"
+BULK_INSERT_MIN_ROWS = 5
 
 
 def db_insert_in_bulk(rows: list[Document]) -> None:
-	if not rows:
+	if len(rows) < BULK_INSERT_MIN_ROWS:
+		for row in rows:
+			row.db_insert()
 		return
 
 	frappe.db.savepoint(BULK_INSERT_SAVEPOINT)

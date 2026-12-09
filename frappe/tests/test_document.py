@@ -196,8 +196,21 @@ class TestDocument(IntegrationTestCase):
 
 		self.assertEqual(count_inserts(queries, doc.child_table[0].doctype), 3)
 
+	def test_table_with_a_few_rows_is_inserted_one_row_at_a_time(self):
+		doc = new_doc_with_child_rows(["first", "second"])
+		with (
+			patch.object(Document, "insert_in_bulk", True),
+			patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert,
+			patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries,
+		):
+			doc.insert()
+
+		bulk_insert.assert_not_called()
+		self.assertEqual(count_inserts(queries, doc.child_table[0].doctype), 2)
+		self.assertFalse([query for query in queries.call_args_list if "savepoint" in str(query.args[0])])
+
 	def test_child_rows_of_a_table_set_to_insert_in_bulk_use_one_query(self):
-		doc = new_doc_with_child_rows(["first", "second", "third"])
+		doc = new_doc_with_child_rows(["first", "second", "third", "fourth", "fifth"])
 		with (
 			patch.object(Document, "insert_in_bulk", True),
 			patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert,
@@ -206,7 +219,7 @@ class TestDocument(IntegrationTestCase):
 
 		child_doctype = doc.child_table[0].doctype
 		child_inserts = [call for call in bulk_insert.call_args_list if call.args[0] == child_doctype]
-		self.assertEqual([len(call.args[2]) for call in child_inserts], [3])
+		self.assertEqual([len(call.args[2]) for call in child_inserts], [5])
 		self.assertFalse([row for row in doc.child_table if row.is_new()])
 
 		saved_rows = frappe.get_all(
@@ -237,11 +250,16 @@ class TestDocument(IntegrationTestCase):
 			doc = frappe.get_doc(
 				{
 					"doctype": parent,
-					"child_table": [{"some_fieldname": f"new {insert_in_bulk}"}, {"some_fieldname": "taken"}],
+					"child_table": [
+						*({"some_fieldname": f"new {index} {insert_in_bulk}"} for index in range(4)),
+						{"some_fieldname": "taken"},
+					],
 				}
 			)
+			frappe.db.savepoint("test_bulk_insert_unique_error")
 			with patch.object(Document, "insert_in_bulk", insert_in_bulk):
 				self.assertRaises(frappe.UniqueValidationError, doc.insert)
+			frappe.db.rollback(save_point="test_bulk_insert_unique_error")
 
 	def test_update(self):
 		d = self.test_insert()

@@ -259,7 +259,7 @@ class TestEmailQueue(IntegrationTestCase):
 	def test_recipients_of_a_queue_are_inserted_with_one_bulk_insert(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
-		recipients = [f"bulk{index}@example.com" for index in range(3)]
+		recipients = [f"bulk{index}@example.com" for index in range(5)]
 
 		with patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert:
 			queue = frappe.sendmail(recipients=recipients, subject="Bulk recipients", message="Body")
