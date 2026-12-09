@@ -4,13 +4,8 @@
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.test_user import test_user
-<<<<<<< HEAD
-from frappe.desk.form.assign_to import add, get
-from frappe.tests.utils import FrappeTestCase
-=======
 from frappe.desk.form.assign_to import add, clear, close, get, remove, remove_multiple
-from frappe.tests import IntegrationTestCase
->>>>>>> 0dc5ed3 (fix(assign_to): keep assigned_to when another assignee is removed)
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import set_request
 
 
@@ -33,30 +28,12 @@ class TestAssign(FrappeTestCase):
 				add({**args, "assign_to": [hidden.name]})
 				add({**args, "assign_to": [actor.name]})
 				self.assertEqual(len(get(args)), 2)
-<<<<<<< HEAD
-=======
-
-	def test_assign_messages_show_the_assignees_email(self):
-		with (
-			test_user(roles=["Desk User"]) as actor,
-			test_user(roles=["Desk User"], generated_id=True) as user,
-			self.set_user(actor.name),
-		):
-			todo = frappe.get_doc(doctype="ToDo", description="assign message").insert()
-			args = {"doctype": "ToDo", "name": todo.name, "assign_to": [user.name]}
-			add(args)
-			frappe.clear_messages()
-			add(args)
-
-			messages = " ".join(m.get("message", "") for m in frappe.get_message_log())
-			self.assertIn(user.email, messages)
-			self.assertNotIn(user.name, messages)
 
 
 ASSIGNED_TO_DOCTYPE = "Test Assigned To Holder"
 
 
-class TestAssignedToField(IntegrationTestCase):
+class TestAssignedToField(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -128,4 +105,3 @@ class TestAssignedToField(IntegrationTestCase):
 		self.assign(*self.users)
 		remove_multiple(ASSIGNED_TO_DOCTYPE, [self.args["name"]])
 		self.assertIsNone(self.assigned_to)
->>>>>>> 0dc5ed3 (fix(assign_to): keep assigned_to when another assignee is removed)
