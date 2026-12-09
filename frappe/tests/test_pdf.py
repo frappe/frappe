@@ -348,6 +348,36 @@ class TestPdf(IntegrationTestCase):
 			thread.join(timeout=60)
 		self.assertEqual(len(pdfs), 2)
 
+	def test_chromium_left_behind_by_a_dead_worker_is_reaped(self):
+		import os
+		import signal
+		import subprocess
+		import time
+
+		import psutil
+
+		from frappe.utils.chromium import ChromiumManager
+		from frappe.utils.chromium.download import find_or_download_chromium_executable
+
+		chromium = find_or_download_chromium_executable()
+		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
+		holder = subprocess.Popen(
+			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			start_new_session=True,
+		)
+		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
+		deadline = time.monotonic() + 10
+		while not (orphans := psutil.Process(holder.pid).children()) and time.monotonic() < deadline:
+			time.sleep(0.05)
+		self.assertTrue(orphans)
+
+		generator, token = ChromiumManager.acquire()
+		generator.release(token)
+
+		self.assertFalse(psutil.pid_exists(orphans[0].pid) and orphans[0].status() != psutil.STATUS_ZOMBIE)
+
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")

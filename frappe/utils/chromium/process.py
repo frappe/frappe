@@ -256,17 +256,19 @@ class ChromiumManager:
 
 		Cleanup normally happens in the caller's `finally`, but a worker killed
 		mid-render (dev auto-reload, SIGKILL, crash) never runs it and its
-		chromium survives forever. Such processes are reparented to init/launchd
-		(ppid 1), so kill anything running this bench's chromium binary whose
-		parent is gone before starting a new one.
+		chromium survives forever. Such processes are reparented to init, launchd
+		or a subreaper like `systemd --user`, so before starting a new one kill
+		every headless process of this bench's chromium binary whose parent is
+		neither a Python worker nor chromium itself.
 		"""
 		chromium_path = os.path.realpath(self._chromium_path)
-		for proc in psutil.process_iter(["exe", "ppid", "cmdline"]):
+		owners = {psutil.Process().exe(), chromium_path}
+		for proc in psutil.process_iter(["exe", "cmdline"]):
 			try:
 				if (
-					proc.info["ppid"] == 1
-					and proc.info["exe"] == chromium_path
+					proc.info["exe"] == chromium_path
 					and "--headless" in (proc.info["cmdline"] or [])
+					and _exe(proc.parent()) not in owners
 				):
 					for child in proc.children(recursive=True):
 						child.kill()
@@ -404,4 +406,11 @@ class ChromiumManager:
 			)
 		except requests.RequestException as e:
 			frappe.log_error(f"An error occurred: {e}")
+		return None
+
+
+def _exe(proc):
+	try:
+		return proc.exe() if proc else None
+	except psutil.Error:
 		return None
