@@ -97,7 +97,9 @@ class TestSendTrialFeedback(IntegrationTestCase):
 		self.client.post.return_value = {"token": "signed"}
 		self.client.site_path.side_effect = lambda path: f"sites/acme/{path}"
 		self.enterContext(patch.object(trial_feedback, "PilotClient", return_value=self.client))
-		self.enterContext(patch.dict(frappe.conf, {"trial_feedback_crm_url": "https://sales.example.test"}))
+		self.enterContext(
+			patch.dict(frappe.conf, {**PILOT_CONF, "trial_feedback_crm_url": "https://sales.example.test"})
+		)
 		self.post = self.enterContext(patch.object(trial_feedback.requests, "post"))
 		self.answer(200, {"message": {"request": "IR-0001"}})
 
@@ -156,6 +158,14 @@ class TestSendTrialFeedback(IntegrationTestCase):
 	def test_retry_leaves_feedback_whose_first_send_may_still_be_running(self):
 		name = queue_in_outbox(minutes_ago=2)
 		retry_pending_feedback()
+
+		self.post.assert_not_called()
+		self.assertEqual(status(name), "Queued")
+
+	def test_retry_does_nothing_off_frappe_cloud_v2(self):
+		name = queue_in_outbox(minutes_ago=15)
+		with patch.dict(frappe.conf, {"pilot_endpoint": None, "pilot_auth_token": None}):
+			retry_pending_feedback()
 
 		self.post.assert_not_called()
 		self.assertEqual(status(name), "Queued")
