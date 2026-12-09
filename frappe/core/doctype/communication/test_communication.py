@@ -981,9 +981,8 @@ class TestCommunicationEmailMixin(IntegrationTestCase):
 
 
 def create_email_account() -> "EmailAccount":
-	frappe.db.set_value(
-		"Email Account", {"enable_outgoing": 1}, {"default_outgoing": 0, "enable_outgoing": 0}
-	)
+	for name in frappe.get_all("Email Account", {"enable_outgoing": 1}, pluck="name"):
+		frappe.db.set_value("Email Account", name, {"default_outgoing": 0, "enable_outgoing": 0})
 	frappe.delete_doc_if_exists("Email Account", "_Test Comm Account 1")
 
 	frappe.flags.mute_emails = False
