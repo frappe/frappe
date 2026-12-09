@@ -52,7 +52,7 @@ class PortalSettings(Document):
 			self.append("menu", item)
 			return True
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset(self):
 		"""Restore defaults"""
 		self.menu = []
