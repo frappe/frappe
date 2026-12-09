@@ -14,12 +14,11 @@
 
 import path from "node:path";
 
-import containerQueries from "../../../flow/container-queries.mjs";
-import flowScopeToHost from "../../../flow/scope-to-host.mjs";
 import { ISLAND_DIST_SUBDIR, benchPaths, findBenchRoot, retireIslandBuild } from "./assets.js";
 import { frameworkIslands } from "./framework.js";
 import { buildIslands } from "./index.js";
 import { islandsUnchanged } from "./inputs.js";
+import scopeToHost from "./scope-to-host.js";
 import { TOOLCHAIN_ROOT as root, installToolchain, toolchainResolver } from "./toolchain.js";
 
 const { entries, dirs } = frameworkIslands(path.dirname(root));
@@ -37,6 +36,8 @@ const options = {
 	production: process.argv.includes("--production"),
 	watch: process.argv.includes("--watch"),
 	stampInputs: true,
+	// Flow's chat sits in a panel beside the page, so it lays out by its own width
+	containerQueries: true,
 };
 
 if (!options.watch && !process.argv.includes("--force") && islandsUnchanged(options)) {
@@ -46,7 +47,8 @@ if (!options.watch && !process.argv.includes("--force") && islandsUnchanged(opti
 
 installToolchain();
 
-// Flow's chat had a build of its own until it joined this one; the keys it left would claim its name
+// a bench built before Flow's chat joined this build still registers it under dist/flow, which would
+// claim its name. Remove after version 17
 await retireIslandBuild(benchPaths(findBenchRoot(root), "frappe", "flow"));
 
 // the launcher prefetches the chat's entry, so its code stays in the entry, not behind a stub
@@ -57,5 +59,9 @@ const wholeEntry = {
 
 await buildIslands({
 	...options,
-	plugins: [toolchainResolver(dirs), containerQueries, flowScopeToHost, wholeEntry],
+	plugins: [
+		toolchainResolver(dirs),
+		scopeToHost(path.join(path.dirname(root), "flow"), "data-flow"),
+		wholeEntry,
+	],
 });

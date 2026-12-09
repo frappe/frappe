@@ -252,7 +252,9 @@ jobs:
         with:
           node-version: 24
           cache: yarn
-          cache-dependency-path: flow/yarn.lock
+          cache-dependency-path: |
+            flow/yarn.lock
+            island-toolchain/yarn.lock
 
       # node --test alone: the page's tests need no site
       - name: Run Page Tests

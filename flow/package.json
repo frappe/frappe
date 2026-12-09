@@ -2,7 +2,7 @@
 	"name": "flow",
 	"private": true,
 	"type": "module",
-	"description": "Flow's chat: its tests. The framework island build builds it as the frappe.flow.chat island, and apps import it from @framework/ui/flow",
+	"description": "Flow's chat: its tests. The framework island build builds it as the frappe.flow.chat island, and apps import it from @framework/ui/FlowChat",
 	"scripts": {
 		"test": "node --preserve-symlinks --test frontend/test/*.test.js"
 	},
