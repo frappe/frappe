@@ -16,7 +16,7 @@ import click
 from click.testing import CliRunner
 
 import frappe
-from frappe.commands.testing import run_tests
+from frappe.commands.testing import _parse_shard, run_tests
 from frappe.testing.config import TestParameters
 from frappe.testing.discovery import TestRunnerError
 from frappe.testing.parallel import (
@@ -31,10 +31,13 @@ from frappe.testing.parallel import (
 	clone_sqlite_worker_site,
 	discover_app_test_modules,
 	discover_doctype_test_modules,
+	load_module_list,
 	merge_junit_xml,
 	provision_worker_sites,
+	retry_failed_tests,
 	run_parallel,
 	run_worker,
+	select_shard,
 )
 from frappe.tests import UnitTestCase
 from frappe.utils.bench_helper import CliCtxObj
@@ -417,3 +420,60 @@ class TestParallelTests(UnitTestCase):
 				(summary["modules_run"], summary["tests_run"], summary["failures"], summary["passed"]),
 				(2, 2, 1, False),
 			)
+
+	def test_parse_shard(self):
+		self.assertIsNone(_parse_shard(None, None, None))
+		self.assertEqual(_parse_shard(None, None, "1/2"), (1, 2))
+		self.assertEqual(_parse_shard(None, None, "3/3"), (3, 3))
+		for bad in ("0/2", "3/2", "1/0", "abc", "1"):
+			with self.assertRaises(click.BadParameter):
+				_parse_shard(None, None, bad)
+
+	def test_select_shard_partitions_all_targets_balanced(self):
+		targets = [
+			ModuleTarget(app="frappe", module="frappe.tests.test_a", size=100),
+			ModuleTarget(app="frappe", module="frappe.tests.test_b", size=80),
+			ModuleTarget(app="frappe", module="frappe.tests.test_c", size=60),
+			ModuleTarget(app="frappe", module="frappe.tests.test_d", size=40),
+		]
+		shard1 = select_shard(targets, 1, 2)
+		shard2 = select_shard(targets, 2, 2)
+		self.assertEqual([t.module for t in shard1], ["frappe.tests.test_a", "frappe.tests.test_d"])
+		self.assertEqual([t.module for t in shard2], ["frappe.tests.test_b", "frappe.tests.test_c"])
+		self.assertEqual(select_shard(targets[:1], 2, 2), [])
+
+	def test_load_module_list_normalizes_paths_and_deduplicates(self):
+		with tempfile.TemporaryDirectory() as tmp:
+			list_path = Path(tmp) / "modules.txt"
+			list_path.write_text(
+				"\n# comment\nfrappe/tests/test_api.py\n./frappe/tests/test_api.py\nfrappe.tests.test_seen\n",
+				encoding="utf-8",
+			)
+			targets = load_module_list(str(list_path), app="frappe")
+			self.assertEqual(
+				{t.module for t in targets},
+				{"frappe.tests.test_api", "frappe.tests.test_seen"},
+			)
+			self.assertTrue(all(t.app == "frappe" for t in targets))
+
+	def test_retry_failed_tests_recovers_flaky_test(self):
+		attempts = {"count": 0}
+
+		class FlakyCase(unittest.TestCase):
+			def test_flaky(self):
+				attempts["count"] += 1
+				if attempts["count"] == 1:
+					self.fail("transient failure")
+
+		initial = unittest.TestResult()
+		FlakyCase("test_flaky")(initial)
+		self.assertFalse(initial.wasSuccessful())
+
+		with (
+			patch("unittest.TestLoader.loadTestsFromNames", return_value=FlakyCase("test_flaky")),
+			patch("frappe.parallel_test_runner.report_flaky") as report_flaky,
+		):
+			final = retry_failed_tests(initial, retries=1)
+
+		self.assertTrue(final.wasSuccessful())
+		report_flaky.assert_called_once()

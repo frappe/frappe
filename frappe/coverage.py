@@ -80,6 +80,8 @@ def create_coverage(app: str | None, data_file: str | None = None, data_suffix: 
 	cov = Coverage(**kwargs)
 	cov.set_option("run:omit", omit + (cov.get_option("run:omit") or []))
 	cov.set_option("report:omit", omit + (cov.get_option("report:omit") or []))
+	if dynamic_context := os.environ.get("COVERAGE_DYNAMIC_CONTEXT"):
+		cov.set_option("run:dynamic_context", dynamic_context)
 	return cov
 
 
