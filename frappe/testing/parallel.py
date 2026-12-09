@@ -162,10 +162,13 @@ def _create_worker_site_skeleton(
 ) -> tuple[str, Path]:
 	prepare_temp_sites_path(live_sites_path, temp_sites_dir)
 	target_site = f"{source_site}-worker-{worker_index}-{secrets.token_hex(4)}"
+	target_config = dict(config)
+	if isinstance(host_name := target_config.get("host_name"), str) and source_site in host_name:
+		target_config["host_name"] = host_name.replace(source_site, target_site, 1)
 	target_dir = temp_sites_dir / target_site
 	for subdir in ("public/files", "private/files", "private/backups", "locks", "logs"):
 		(target_dir / subdir).mkdir(parents=True, exist_ok=True)
-	(target_dir / "site_config.json").write_text(json.dumps(config, indent=1), encoding="utf-8")
+	(target_dir / "site_config.json").write_text(json.dumps(target_config, indent=1), encoding="utf-8")
 	return target_site, target_dir
 
 
@@ -796,6 +799,7 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	else:
 		frappe.db.rollback()
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
 
 
