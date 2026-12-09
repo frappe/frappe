@@ -157,7 +157,7 @@ frappe.ui.form.on("Web Form", {
 	add_publish_button(frm) {
 		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
 			frm.set_value("published", !frm.doc.published);
-			frm.save();
+			frm.save().then(() => frm.doc.published && show_live_alert(frm));
 		});
 	},
 
@@ -1052,6 +1052,23 @@ function show_doc_type_dialog(frm) {
 		},
 		__("Use an existing DocType"),
 		__("Next")
+	);
+}
+
+function show_live_alert(frm) {
+	const url = `${window.location.host}/${frm.doc.route}`;
+	frappe.show_alert(
+		{
+			message: __("Live at {0}. {1}", [
+				`<a href="/${encodeURI(
+					frm.doc.route
+				)}" target="_blank" rel="noopener">${frappe.utils.escape_html(url)}</a>`,
+				`<a data-action="change_route">${__("Change")}</a>`,
+			]),
+			indicator: "green",
+		},
+		10,
+		{ change_route: () => frm.scroll_to_field("route") }
 	);
 }
 
