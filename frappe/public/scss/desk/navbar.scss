@@ -218,10 +218,16 @@
 	.help-navigation {
 		display: flex;
 		gap: var(--margin-md);
+		flex: 1;
 		min-width: 0;
 
 		.awesomebar-hint-tab {
 			min-width: 0;
+		}
+
+		.awesomebar-tip {
+			margin-left: auto;
+			color: var(--ink-gray-5);
 		}
 
 		.awesomebar-hint-text {

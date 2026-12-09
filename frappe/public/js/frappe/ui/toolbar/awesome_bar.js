@@ -65,6 +65,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span class="help-item help-item-escape">⌫</span>
 					<span>${__("to go back")}</span>
 				</span>
+				<span class="help-item-navigate awesomebar-tip"></span>
 			</div>
 		</div>`;
 
@@ -91,6 +92,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.setup_event_listeners(this.search_modal);
 		this.set_scope(this.get_page_scope());
 		this.load_form_connection_counts();
+		this.show_next_tip();
 		if (txt) {
 			this.search_modal.find("#navbar-search").val(txt).trigger("input");
 		}
@@ -125,6 +127,27 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.update_hints();
 	}
 
+	show_next_tip() {
+		const mod = frappe.utils.is_mac() ? "⌘" : "Ctrl+";
+		const tips = [
+			[`${mod}G`, __("for global search")],
+			[`${mod}↵`, __("to open in a new tab")],
+			[frappe.ui.keys.get_shortcut_label("shift+ctrl+k"), __("for page commands")],
+		];
+		if (this.get_current_form()) {
+			tips.push(["Aa", __("type a field name to jump to it")]);
+		}
+		this.tip_index = ((this.tip_index ?? -1) + 1) % tips.length;
+		const [key, text] = tips[this.tip_index];
+		this.search_modal
+			.find(".awesomebar-tip")
+			.empty()
+			.append(
+				$('<span class="help-item help-item-escape"></span>').text(key),
+				$("<span></span>").text(text)
+			);
+	}
+
 	update_hints() {
 		const back = this.scope_from_tab && !this.search_modal.find("#navbar-search").val();
 		const tab = !back && this.awesomplete && this.get_tab_scope(this.awesomplete);
@@ -134,6 +157,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			.find(".awesomebar-hint-text")
 			.text(tab ? __("to search {0}", [__(tab)]) : "");
 		this.search_modal.find(".awesomebar-hint-back").toggleClass("hide", !back);
+		this.search_modal.find(".awesomebar-tip").toggleClass("hide", Boolean(tab || back));
 	}
 
 	close() {
