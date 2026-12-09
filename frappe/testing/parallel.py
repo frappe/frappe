@@ -889,8 +889,17 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
-	if getattr(frappe.local, "cache", None) is not None:
-		frappe.clear_cache()
+	for attr in ("cache", "role_permissions", "valid_columns", "new_doc_templates"):
+		if mapping := getattr(frappe.local, attr, None):
+			mapping.clear()
+	if client_cache := getattr(frappe.local, "client_cache", None):
+		if hasattr(client_cache, "cache"):
+			client_cache.cache.clear()
+	if getattr(frappe.local, "cache", None) is not None and getattr(frappe.local, "db", None) is not None:
+		try:
+			frappe.cache.delete_key("doctype_meta")
+		except Exception:
+			pass
 
 
 def _load_lightmode_module_suite(module_name: str, params: TestParameters):
