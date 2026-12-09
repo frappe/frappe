@@ -66,6 +66,9 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("add_publish_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
+
+		// Desk reuses frm, so a route typed on the last form must not pin this one
+		if (frm._route_edited_for !== frm.docname) frm._route_edited = false;
 	},
 
 	onload_post_render(frm) {
@@ -73,6 +76,18 @@ frappe.ui.form.on("Web Form", {
 			show_created_doctype_deleted(frm);
 		}
 	},
+
+	banner_image: sync_builder_page_header,
+
+	route(frm) {
+		// a route typed by hand stops following the title
+		if (frm.doc.route !== route_from_title(frm)) {
+			frm._route_edited = true;
+			frm._route_edited_for = frm.docname;
+		}
+	},
+
+	introduction_text: sync_builder_page_header,
 
 	on_tab_change: function (frm) {
 		// the builder is a full-bleed canvas, so the desk chrome steps aside
@@ -150,14 +165,12 @@ frappe.ui.form.on("Web Form", {
 				});
 				return;
 			}
-
-			// flush first, or fields only on the canvas show unticked and get added twice
-			flush_form_builder(frm);
-
-			get_fields_for_doctype(frm.doc.doc_type).then(
-				(fields) => new GetFieldsDialog(frm, fields)
-			);
+			open_get_fields_dialog(frm);
 		});
+	},
+
+	use_existing_doc_type(frm) {
+		show_doc_type_dialog(frm);
 	},
 
 	set_fields(frm) {
@@ -216,10 +229,10 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	title: function (frm) {
-		if (frm.doc.__islocal) {
-			var page_name = frm.doc.title.toLowerCase().replace(/ /g, "-");
-			frm.set_value("route", page_name);
+		if (frm.doc.__islocal && !frm._route_edited) {
+			frm.set_value("route", route_from_title(frm));
 		}
+		sync_builder_page_header(frm);
 	},
 
 	doc_type: function (frm) {
@@ -1007,6 +1020,36 @@ function apply_doc_type(frm) {
 	render_form_builder(frm);
 }
 
+function route_from_title(frm) {
+	return (frm.doc.title || "").toLowerCase().replace(/ /g, "-");
+}
+
+function open_get_fields_dialog(frm) {
+	// flush first, or fields only on the canvas show unticked and get added twice
+	flush_form_builder(frm);
+
+	get_fields_for_doctype(frm.doc.doc_type).then((fields) => new GetFieldsDialog(frm, fields));
+}
+
+function show_doc_type_dialog(frm) {
+	frappe.prompt(
+		{
+			label: __("DocType"),
+			fieldname: "doc_type",
+			fieldtype: "Link",
+			options: "DocType",
+			only_select: 1,
+			reqd: 1,
+			description: __("Its fields are added to this form, and responses are stored in it."),
+		},
+		({ doc_type }) => {
+			frm.set_value("doc_type", doc_type).then(() => open_get_fields_dialog(frm));
+		},
+		__("Use an existing DocType"),
+		__("Next")
+	);
+}
+
 function has_value_fields(frm) {
 	return (frm.doc.web_form_fields || []).some((d) => !is_layout_field(d));
 }
@@ -1090,6 +1133,10 @@ function sync_form_sidebar(frm) {
 	const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
 	// is_new() is undefined on a saved doc, and toggleClass flips on an undefined state
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
+}
+
+function sync_builder_page_header(frm) {
+	get_form_builder(frm)?.store.sync_page_header();
 }
 
 // the builder is a singleton, and Web Forms share one frm, so check the document too

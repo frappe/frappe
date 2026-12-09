@@ -9,19 +9,16 @@
  "field_order": [
   "form_builder_tab",
   "form_builder",
-  "form_tab",
   "title",
-  "route",
   "banner_image",
   "published",
-  "column_break_vdhm",
-  "doc_type",
-  "module",
-  "is_standard",
   "created_new_doctype",
-  "section_break_1",
   "introduction_text",
   "settings_tab",
+  "general_section",
+  "doc_type",
+  "column_break_general",
+  "route",
   "access_control_section",
   "key_required",
   "login_required",
@@ -61,6 +58,9 @@
   "meta_description",
   "column_break_khxs",
   "meta_image",
+  "developer_section",
+  "is_standard",
+  "module",
   "web_form_fields_section",
   "web_form_fields",
   "customization_tab",
@@ -78,9 +78,9 @@
   {
    "fieldname": "title",
    "fieldtype": "Data",
+   "hidden": 1,
    "label": "Title",
-   "no_copy": 1,
-   "reqd": 1
+   "no_copy": 1
   },
   {
    "fieldname": "route",
@@ -105,6 +105,7 @@
    "label": "Published"
   },
   {
+   "description": "Leave empty to create a new DocType when you save.",
    "fieldname": "doc_type",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -196,6 +197,7 @@
   {
    "fieldname": "introduction_text",
    "fieldtype": "Text Editor",
+   "hidden": 1,
    "ignore_xss_filter": 1,
    "label": "Description",
    "placeholder": "Add a short description to tell users what this form is for..."
@@ -322,22 +324,14 @@
   {
    "fieldname": "banner_image",
    "fieldtype": "Attach Image",
+   "hidden": 1,
    "label": "Banner Image"
-  },
-  {
-   "fieldname": "form_tab",
-   "fieldtype": "Tab Break",
-   "label": "Details",
-   "show_dashboard": 1
-  },
-  {
-   "fieldname": "section_break_1",
-   "fieldtype": "Section Break"
   },
   {
    "fieldname": "settings_tab",
    "fieldtype": "Tab Break",
-   "label": "Settings"
+   "label": "Settings",
+   "show_dashboard": 1
   },
   {
    "fieldname": "column_break_2",
@@ -397,10 +391,6 @@
    "fieldname": "meta_image",
    "fieldtype": "Attach Image",
    "label": "Meta image"
-  },
-  {
-   "fieldname": "column_break_vdhm",
-   "fieldtype": "Column Break"
   },
   {
    "default": "0",
@@ -487,6 +477,22 @@
    "fieldname": "embedding_section",
    "fieldtype": "Section Break",
    "label": "Embedding"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:frappe.boot.developer_mode",
+   "fieldname": "developer_section",
+   "fieldtype": "Section Break",
+   "label": "Developer"
+  },
+  {
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "label": "General"
+  },
+  {
+   "fieldname": "column_break_general",
+   "fieldtype": "Column Break"
   }
  ],
  "icon": "pencil",
@@ -497,7 +503,7 @@
    "link_fieldname": "web_form"
   }
  ],
- "modified": "2026-12-01 23:30:00.000000",
+ "modified": "2026-12-09 17:17:47.007119",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Web Form",
