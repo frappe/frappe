@@ -15,7 +15,7 @@ from redis.commands.search import Search
 from redis.exceptions import ResponseError
 
 import frappe
-from frappe.utils import cint, cstr, safe_encode
+from frappe.utils import cint, cstr
 
 # 5 is faster than default which is 4.
 # Python uses old protocol for backward compatibility, we don't support anything <3.10.
@@ -570,7 +570,7 @@ class ClientCache:
 
 		key = self.redis.make_key(key, shared=shared)
 		# Redis names keys in bytes when it invalidates them
-		local_key = safe_encode(key)
+		local_key = key if isinstance(key, bytes) else key.encode()
 		try:
 			val = self.cache[local_key]
 			if time.monotonic() < val.expiry:
@@ -616,7 +616,9 @@ class ClientCache:
 			return
 		self.ensure_max_size()
 		with self.lock:
-			self._put(safe_encode(key), val, time.monotonic() + self.local_ttl, size)
+			self._put(
+				key if isinstance(key, bytes) else key.encode(), val, time.monotonic() + self.local_ttl, size
+			)
 		# XXX: We need to tell redis that we indeed read this key we just wrote
 		# This is an edge case:
 		# - Client A writes a key and reads it again from local cache
@@ -648,7 +650,7 @@ class ClientCache:
 		key = self.redis.make_key(key, shared=shared)
 		self.redis.delete_value(key, shared=True)
 		with self.lock:
-			self._pop(safe_encode(key))
+			self._pop(key if isinstance(key, bytes) else key.encode())
 
 	def delete_keys(self, pattern):
 		keys = self.redis.get_keys(pattern)
