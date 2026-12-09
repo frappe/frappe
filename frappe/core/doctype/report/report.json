@@ -13,6 +13,7 @@
   "is_standard",
   "module",
   "documentation_url",
+  "description",
   "column_break_4",
   "report_type",
   "letter_head",
@@ -83,6 +84,12 @@
    "fieldtype": "Data",
    "label": "Documentation URL",
    "options": "URL"
+  },
+  {
+   "description": "What the report shows and which questions it answers",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
   },
   {
    "default": "0",
@@ -252,7 +259,11 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
+<<<<<<< HEAD
  "modified": "2026-12-03 12:00:00.000000",
+=======
+ "modified": "2026-12-09 12:00:00.000000",
+>>>>>>> 89c7130 (feat(report): add description field)
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",
