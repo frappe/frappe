@@ -131,9 +131,9 @@
   "ai_agents_tab",
   "mcp_section",
   "enable_mcp",
-  "additional_mcp_roles",
   "server_name",
   "agent_instructions",
+  "additional_mcp_roles",
   "frappectl_section",
   "frappectl_help"
  ],
@@ -895,13 +895,6 @@
    "label": "Enable MCP"
   },
   {
-   "description": "These roles can connect to MCP in addition to Desk User.",
-   "fieldname": "additional_mcp_roles",
-   "fieldtype": "Table MultiSelect",
-   "label": "Additional Allowed MCP Roles",
-   "options": "MCP Access Role"
-  },
-  {
    "description": "Name shown to AI clients. Defaults to the site's host name.",
    "fieldname": "server_name",
    "fieldtype": "Data",
@@ -912,6 +905,13 @@
    "fieldname": "agent_instructions",
    "fieldtype": "Long Text",
    "label": "Agent Instructions"
+  },
+  {
+   "description": "These roles can connect to MCP in addition to Desk User.",
+   "fieldname": "additional_mcp_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Additional Allowed MCP Roles",
+   "options": "MCP Access Role"
   },
   {
    "fieldname": "frappectl_section",
@@ -926,7 +926,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
