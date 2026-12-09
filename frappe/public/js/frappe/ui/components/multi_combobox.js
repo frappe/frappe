@@ -21,6 +21,7 @@ function to_option(entry) {
  * Everything ComboboxOpts takes, with these changes:
  * @property {Array} [value] Initial values, as plain values or { value, label } options.
  * @property {boolean} [one_line=false] Keep the pills on one line; the rest show as +N.
+ * @property {boolean} [as_text=false] Show the values as comma-separated text on one line, the rest as +N, instead of pills.
  * @property {function} [pill_href] Called with a value; its pill links there.
  * @property {function} [on_change] Called with (values, option, { added }); may return a promise for the field's write, which Ctrl+S waits for.
  */
@@ -40,6 +41,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		// Tab only leaves; the pills and Clear all replace the × button
 		super({
 			...opts,
+			one_line: opts.one_line || opts.as_text,
 			value: null,
 			value_input: true,
 			tab_selects: false,
@@ -58,6 +60,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const t = this.trigger_el;
 		t.classList.add("es-combobox--multi");
 		t.toggleAttribute("data-one-line", !!this.opts.one_line);
+		t.toggleAttribute("data-as-text", !!this.opts.as_text);
 
 		this.pills_el = document.createElement("span");
 		this.pills_el.className = "es-combobox__pills flex flex-1 min-w-0 items-center gap-1";
@@ -65,10 +68,21 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.value_el.classList.remove("truncate");
 		this.more_el_pill = frappe.ui.badge({
 			variant: "outline",
+			size: "lg",
 			css_class: "es-combobox__more",
 		})[0];
 		this.more_el_pill.hidden = true;
 		this.pills_el.append(this.more_el_pill, this.value_el);
+		if (this.opts.as_text) {
+			// screen readers get the values from values_text_el
+			this.text_el = document.createElement("span");
+			this.text_el.className = "es-combobox__text truncate";
+			this.text_el.setAttribute("aria-hidden", "true");
+			this.count_el = document.createElement("span");
+			this.count_el.className = "es-combobox__count";
+			this.count_el.setAttribute("aria-hidden", "true");
+			this.pills_el.prepend(this.text_el, this.count_el);
+		}
 		// screen readers are on the input, so it describes the picked values
 		this.values_text_el = document.createElement("span");
 		this.values_text_el.className = "sr-only";
@@ -115,20 +129,10 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		);
 
 		if (this.opts.one_line) {
-			// a removed field stops being watched, so it can be freed
-			this.fit_observer = new ResizeObserver(() => {
-				if (t.isConnected) return this.fit_pills();
-				this.fit_observer.disconnect();
-				this.fit_watching = false;
-			});
-			this.watch_width();
+			// keeps watching while detached: filter rows and grid cells are moved, not only removed
+			this.fit_observer = new ResizeObserver(() => this.fit_pills());
+			this.fit_observer.observe(t);
 		}
-	}
-
-	watch_width() {
-		if (this.fit_watching) return;
-		this.fit_observer.observe(this.trigger_el);
-		this.fit_watching = true;
 	}
 
 	on_value_input(e) {
@@ -154,12 +158,12 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	set_display() {
 		if (!this.pills_el) return;
 		for (const el of this.pills_el.querySelectorAll(".es-combobox__pill")) el.remove();
-		this.more_el_pill.before(
-			...this.values.map((value, index) => this.make_pill(value, index))
-		);
-		this.values_text_el.textContent = this.values
-			.map((value) => (this.picked.get(value) || to_option(value)).label)
-			.join(", ");
+		if (!this.opts.as_text) {
+			this.more_el_pill.before(
+				...this.values.map((value, index) => this.make_pill(value, index))
+			);
+		}
+		this.values_text_el.textContent = this.labels().join(", ");
 		if (!this.typed) this.input_el.value = "";
 		if (this.opts.placeholder != null && !this.is_open) {
 			this.input_el.placeholder = this.opts.placeholder;
@@ -172,7 +176,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	make_pill(value, index) {
 		const option = this.picked.get(value) || to_option(value);
-		const pill = frappe.ui.badge({ variant: "outline", css_class: "es-combobox__pill" })[0];
+		const pill = frappe.ui.badge({
+			variant: "outline",
+			size: "lg",
+			css_class: "es-combobox__pill",
+		})[0];
 		pill.title = option.label;
 		const href = this.opts.pill_href && this.opts.pill_href(value);
 		const text = document.createElement(href ? "a" : "span");
@@ -196,21 +204,53 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return pill;
 	}
 
+	labels() {
+		return this.values.map((value) => (this.picked.get(value) || to_option(value)).label);
+	}
+
 	// one line: hide the pills that don't fit and count them on +N
 	fit_pills() {
 		if (!this.opts.one_line || !this.pills_el) return;
-		// drawn again after being removed: watch it again
-		if (this.trigger_el.isConnected) this.watch_width();
-		const pills = [...this.pills_el.querySelectorAll(".es-combobox__pill")];
+		if (this.opts.as_text) return this.fit_text();
+		MultiCombobox.fit_one_line(this.pills_el);
+	}
+
+	/** Hide the .es-combobox__pill children of box that don't fit on one line, counted on its .es-combobox__more. */
+	static fit_one_line(box) {
+		const pills = [...box.querySelectorAll(".es-combobox__pill")];
+		const more = box.querySelector(".es-combobox__more");
 		pills.forEach((pill) => (pill.hidden = false));
-		this.more_el_pill.hidden = true;
-		const overflows = () => this.pills_el.scrollWidth > this.pills_el.clientWidth + 1;
+		pills[0]?.removeAttribute("data-shrink");
+		more.hidden = true;
+		const overflows = () => box.scrollWidth > box.clientWidth + 1;
 		let hidden = 0;
 		for (let i = pills.length - 1; i > 0 && overflows(); i--) {
 			pills[i].hidden = true;
-			this.more_el_pill.hidden = false;
-			this.more_el_pill.textContent = `+${++hidden}`;
+			more.hidden = false;
+			more.textContent = `+${++hidden}`;
 		}
+		// only a pill left alone shrinks; sooner, it would shrink instead of hiding the others
+		pills[0]?.toggleAttribute("data-shrink", hidden === pills.length - 1);
+	}
+
+	// as many whole values as fit, the rest counted on +N
+	fit_text() {
+		const labels = this.labels();
+		const show = (count) => {
+			this.text_el.textContent = labels.slice(0, count).join(", ");
+			this.count_el.textContent = count < labels.length ? `+${labels.length - count}` : "";
+		};
+		const overflows = () => this.text_el.scrollWidth > this.text_el.clientWidth + 1;
+		this.text_el.title = labels.join(", ");
+		show(labels.length);
+		if (!overflows()) return;
+		let count = 1;
+		while (count < labels.length - 1) {
+			show(count + 1);
+			if (overflows()) break;
+			count++;
+		}
+		show(count);
 	}
 
 	// ---- value ----
