@@ -48,10 +48,10 @@ export function findBenchRoot(from) {
 /**
  * Every path the build writes to or reads from, derived from one bench root.
  *
- * `subdir` names the output directory under the app's dist. A build owns every
- * assets.json key pointing into its own directory, so two builds that write for
- * the same app need two directories or they drop each other's keys. The
- * framework page-island build passes its own.
+ * `subdir` names the output directory under the app's dist. A build owns the
+ * assets.json keys pointing at files directly in its directory, so two builds
+ * that write for the same app need two directories or they drop each other's
+ * keys. The page-island build passes its own, `island/pages`.
  */
 export function benchPaths(benchRoot, app, subdir = ISLAND_DIST_SUBDIR) {
 	const sitesPath = path.join(benchRoot, "sites");

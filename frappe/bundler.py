@@ -156,7 +156,9 @@ def watch(apps=None):
 				process.terminate()
 
 
-def island_build_command(script: str, production: bool = False, watch: bool = False) -> str:
+def island_build_command(
+	script: str, production: bool = False, watch: bool = False, apps: list[str] | None = None
+) -> str:
 	"""A framework island build in `ui/vite/island/`, as a shell command.
 
 	It runs on framework's own toolchain, installed beside `ui/`, so it
@@ -168,6 +170,8 @@ def island_build_command(script: str, production: bool = False, watch: bool = Fa
 		command += " --production"
 	if watch:
 		command += " --watch"
+	if apps:
+		command += f" --apps {shlex.quote(','.join(apps))}"
 	return command
 
 
@@ -191,17 +195,17 @@ def build_framework_islands(production: bool = False):
 
 
 def build_page_islands(built_apps: list[str] | None = None):
-	"""Build every Frappe UI page's island. Runs from the `after_app_build` hook.
+	"""Build the Frappe UI pages of the apps just built. Runs from the `after_app_build` hook.
 
-	One build takes the whole bench, so which app was just built does not change
-	what it compiles. A failure is reported and does not stop `bench build`: a
-	page island is additive, and an unbuilt one already says so on its own page.
+	Each app's pages are a build of their own. A failure is reported and does not
+	stop `bench build`: a page island is additive, and an unbuilt one already says
+	so on its own page.
 	"""
 	import frappe.commands
 
 	# The same reading `bench build` uses to pick its own mode.
 	development = frappe.local.conf.developer_mode or frappe._dev_server
-	command = island_build_command("build-pages.js", production=not development)
+	command = island_build_command("build-pages.js", production=not development, apps=built_apps)
 
 	if frappe.commands.popen(command, cwd=frappe.get_app_source_path("frappe"), env=get_node_env()):
 		click.secho(

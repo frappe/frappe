@@ -61,14 +61,15 @@ function read(assets_json_path) {
 /**
  * `existing` with an island build's keys replaced by `written`.
  *
- * The build owns every key whose URL starts with `own_prefix`, so an island it
- * dropped loses its key. A key another build registers is an error: an island
- * name is one bench-wide namespace.
+ * The build owns every key that points at a file directly in its directory, so
+ * an island it dropped loses its key. A subdirectory can hold another build's
+ * output, as `island/pages/` does, and that build's keys stay. A key another
+ * build registers is an error: an island name is one bench-wide namespace.
  */
 function merge_island_assets(existing, own_prefix, written) {
-	const kept = Object.fromEntries(
-		Object.entries(existing).filter(([, url]) => !url.startsWith(own_prefix))
-	);
+	const owned = (url) =>
+		url.startsWith(own_prefix) && !url.slice(own_prefix.length).includes("/");
+	const kept = Object.fromEntries(Object.entries(existing).filter(([, url]) => !owned(url)));
 	const taken = Object.keys(written).filter((key) => key in kept);
 	if (taken.length)
 		throw new Error(

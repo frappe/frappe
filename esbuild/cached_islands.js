@@ -3,13 +3,17 @@ const path = require("path");
 
 const ISLAND_FILE = /\.island\..+\.(js|css)$/;
 
+// Folders an island build writes beside its entries, and not another build's output.
+const BUILD_FOLDERS = new Set(["chunks", "assets"]);
+
 /**
  * assets.json keys of the islands an app's island builds left in its dist.
  *
  * A cached build skips the island builds, so nothing else registers them. Each
- * build writes to its own directory, such as `island` or `flow`. The names
- * follow `ui/vite/island`: `<name>.island.<hash>.js` per island, and one
- * `<app>.island.<hash>.css` that every island of the build adopts.
+ * build writes to its own directory, such as `island`, `island/pages` or
+ * `flow`. The names follow `ui/vite/island`: `<name>.island.<hash>.js` per
+ * island, and one `<app>.island.<hash>.css` that every island of the build
+ * adopts.
  *
  * @param {string} dist_path  the app's `public/dist`
  * @param {string} prefix     its public URL, eg: "/assets/erpnext/dist"
@@ -17,18 +21,24 @@ const ISLAND_FILE = /\.island\..+\.(js|css)$/;
  *          directory → (asset key → public URL), for directories with islands
  */
 async function get_cached_island_assets(dist_path, prefix) {
-	const entries = fs.existsSync(dist_path)
-		? await fs.promises.readdir(dist_path, { withFileTypes: true })
-		: [];
-
 	const islands = {};
-	for (const entry of entries.filter((entry) => entry.isDirectory())) {
-		const assets = await get_island_assets(
-			path.join(dist_path, entry.name),
-			path.posix.join(prefix, entry.name)
-		);
-		if (Object.keys(assets).length) islands[entry.name] = assets;
-	}
+	const walk = async (dir) => {
+		const dir_path = path.join(dist_path, dir);
+		const entries = fs.existsSync(dir_path)
+			? await fs.promises.readdir(dir_path, { withFileTypes: true })
+			: [];
+		for (const entry of entries) {
+			if (!entry.isDirectory() || (dir && BUILD_FOLDERS.has(entry.name))) continue;
+			const sub = path.posix.join(dir, entry.name);
+			const assets = await get_island_assets(
+				path.join(dist_path, sub),
+				path.posix.join(prefix, sub)
+			);
+			if (Object.keys(assets).length) islands[sub] = assets;
+			await walk(sub);
+		}
+	};
+	await walk("");
 	return islands;
 }
 
