@@ -10,7 +10,6 @@
   "column_break_document",
   "created_document",
   "section_break_extraction",
-  "extraction_status",
   "extraction_run",
   "column_break_extraction",
   "extraction_error",
@@ -48,19 +47,9 @@
    "read_only": 1
   },
   {
-   "depends_on": "extraction_status",
    "fieldname": "section_break_extraction",
    "fieldtype": "Section Break",
    "label": "Extraction"
-  },
-  {
-   "description": "Started as soon as the file is uploaded; Completed once Flow has read it.",
-   "fieldname": "extraction_status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Extraction Status",
-   "options": "\nStarted\nCompleted\nFailed",
-   "read_only": 1
   },
   {
    "fieldname": "extraction_run",
@@ -74,7 +63,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.extraction_status == \"Failed\"",
    "fieldname": "extraction_error",
    "fieldtype": "Small Text",
    "label": "Extraction Error",
@@ -90,7 +78,7 @@
  ],
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-04 14:39:20.946538",
+ "modified": "2026-12-07 15:18:04.524067",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Attachment Queue",

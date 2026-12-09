@@ -29,7 +29,6 @@ class AttachmentQueue(Document):
 		extracted_values: DF.JSON | None
 		extraction_error: DF.SmallText | None
 		extraction_run: DF.Link | None
-		extraction_status: DF.Literal["", "Started", "Completed", "Failed"]
 		source_file: DF.Attach
 	# end: auto-generated types
 
@@ -44,23 +43,20 @@ class AttachmentQueue(Document):
 		super().notify_update()
 		publish_queue_update(self.document_type)
 
-	def before_insert(self):
-		"""Mark the file as being read when the target DocType asks for it, so the queue shows
-		the work as started from the moment the file is uploaded."""
-		# Meta is cached, and a DocType that does not ask for this never loads the flow stack.
-		enabled = frappe.get_meta(self.document_type).get("enable_flow_extraction")
-		self.extraction_status = "Started" if enabled else None
-
 	def after_insert(self):
 		"""Read the file with Flow, when the target DocType asks for it."""
-		if self.extraction_status != "Started":
+		# Meta is cached, and a DocType that does not ask for this never loads the flow stack.
+		if not frappe.get_meta(self.document_type).get("enable_flow_extraction"):
 			return
-
-		from frappe.core.doctype.attachment_queue.extraction import enqueue_extraction
 
 		# After commit, so the worker reads a row whose File is already attached to it: the
 		# upload leaves the File an orphan, and attach_files_to_document claims it on insert.
-		enqueue_extraction(self.name)
+		frappe.enqueue(
+			"frappe.core.doctype.attachment_queue.extraction.start",
+			queue="long",
+			enqueue_after_commit=True,
+			entry=self.name,
+		)
 
 	def validate_document_type(self):
 		if not frappe.get_meta(self.document_type).get("enable_upload_first_workflow"):

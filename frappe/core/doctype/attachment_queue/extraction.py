@@ -76,8 +76,6 @@ CHECK_WORDS = {"1": 1, "true": 1, "yes": 1, "y": 1, "0": 0, "false": 0, "no": 0,
 def start(entry: str) -> None:
 	"""Start reading the entry's file with Flow, and record the run so the on_complete callback can find it."""
 	doc = frappe.get_doc(QUEUE_DOCTYPE, entry)
-	if doc.extraction_status != "Started":
-		return
 
 	# Flow only sends files the session owner uploaded, and a coworker may have queued this read.
 	frappe.set_user(doc.owner)  # nosemgrep: frappe-setuser
@@ -101,50 +99,6 @@ def start(entry: str) -> None:
 		return
 
 	doc.db_set("extraction_run", run.name, update_modified=False)
-
-
-def enqueue_extraction(entry: str) -> None:
-	"""Read the entry's file in the background, once the request that queued it has committed."""
-	frappe.enqueue(
-		"frappe.core.doctype.attachment_queue.extraction.start",
-		queue="long",
-		enqueue_after_commit=True,
-		entry=entry,
-	)
-
-
-@frappe.whitelist()
-def read_now(entry: str) -> str:
-	"""Read the entry's file now, and return the status to wait on.
-
-	Two entries arrive here. One was never offered to Flow, because it was uploaded before
-	its DocType asked for extraction. The other was read and failed, usually for a reason
-	outside the file — no credit on the provider, an unreachable flow server, a model that
-	has since been corrected. An entry already read, or being read, is left alone.
-
-	Returns an empty string when the DocType does not ask for extraction, so the review
-	knows there is nothing to wait for.
-	"""
-	doc = frappe.get_doc(QUEUE_DOCTYPE, entry)
-	frappe.has_permission(doc.document_type, "create", throw=True)
-
-	if doc.extraction_status in ("Started", "Completed"):
-		return doc.extraction_status
-	# after_insert checks this for a new entry; an older one is only checked here
-	if not frappe.get_meta(doc.document_type).get("enable_flow_extraction"):
-		return ""
-
-	# last read's outcome goes too, so the review never mixes it with this read's
-	doc.db_set(
-		{
-			"extraction_status": "Started",
-			"extraction_error": None,
-			"extracted_values": None,
-		},
-		update_modified=False,
-	)
-	enqueue_extraction(doc.name)
-	return "Started"
 
 
 def build_prompt(doc) -> str:
@@ -345,19 +299,13 @@ def extraction_complete(run) -> None:
 
 	doc = frappe.get_doc(QUEUE_DOCTYPE, run.reference_name)
 	if run.status == "Completed" and doc.extracted_values:
-		doc.db_set(
-			{"extraction_status": "Completed", "extraction_error": None}, update_modified=False, notify=True
-		)
+		doc.notify_update()
 	else:
 		fail(doc, run.error or _("Flow did not report any field values for this file."))
 
 
 def fail(doc, error: str) -> None:
-	doc.db_set(
-		{"extraction_status": "Failed", "extraction_error": readable_error(error)},
-		update_modified=False,
-		notify=True,
-	)
+	doc.db_set("extraction_error", readable_error(error), update_modified=False, notify=True)
 
 
 def readable_error(error: str | None) -> str:

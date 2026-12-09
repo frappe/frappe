@@ -13,7 +13,6 @@ from frappe.core.doctype.attachment_queue.extraction import (
 	coerce_values,
 	extraction_complete,
 	field_schema,
-	read_now,
 	readable_error,
 )
 from frappe.core.doctype.attachment_queue.test_attachment_queue import minimal_pdf
@@ -254,8 +253,8 @@ class TestReadableError(IntegrationTestCase):
 			self.assertEqual(readable_error(empty), "Flow did not say why.")
 
 
-class TestReadNow(IntegrationTestCase):
-	"""Reading a file the review opens, whatever happened to it before."""
+class TestQueueOnUpload(IntegrationTestCase):
+	"""An upload is read in the background when its DocType asks for it."""
 
 	def setUp(self):
 		set_target(self, enable_upload_first_workflow=1, enable_flow_extraction=1)
@@ -268,57 +267,19 @@ class TestReadNow(IntegrationTestCase):
 			file_doc = save_file(f"{unique}.pdf", minimal_pdf(unique), None, None, is_private=1)
 			entry = make_entry(source_file=file_doc.file_url)
 
-			self.assertEqual(entry.extraction_status, "Started")
 			self.assertEqual(queued_file(entry), file_doc.name)
 			self.enqueue.assert_called_once()
 
-	def test_reads_an_entry_that_was_never_offered_to_flow(self):
-		# an entry uploaded before its DocType asked for extraction
-		entry = make_entry()
-		entry.db_set({"extraction_status": None}, update_modified=False)
-		self.enqueue.reset_mock()
-
-		self.assertEqual(read_now(entry.name), "Started")
-		entry.reload()
-
-		self.assertEqual(entry.extraction_status, "Started")
-		self.enqueue.assert_called_once()
-
-	def test_reads_an_entry_whose_read_failed(self):
-		entry = make_entry()
-		entry.db_set({"extraction_status": "Failed", "extraction_error": "no credit"}, update_modified=False)
-		self.enqueue.reset_mock()
-
-		self.assertEqual(read_now(entry.name), "Started")
-		entry.reload()
-
-		self.assertEqual(entry.extraction_status, "Started")
-		self.assertIsNone(entry.extraction_error)
-		self.enqueue.assert_called_once()
-
-	def test_leaves_an_entry_that_is_already_read_or_being_read(self):
-		for status in ("Started", "Completed"):
-			with self.subTest(status=status):
-				entry = make_entry()
-				entry.db_set({"extraction_status": status}, update_modified=False)
-				self.enqueue.reset_mock()
-
-				self.assertEqual(read_now(entry.name), status)
-				self.enqueue.assert_not_called()
-
 	def test_reads_nothing_when_the_doctype_does_not_ask_for_it(self):
-		entry = make_entry()
-		entry.db_set({"extraction_status": None}, update_modified=False)
 		frappe.db.set_value("DocType", TARGET_DOCTYPE, "enable_flow_extraction", 0)
 		frappe.clear_cache(doctype=TARGET_DOCTYPE)
-		self.enqueue.reset_mock()
 
-		self.assertEqual(read_now(entry.name), "")
+		make_entry()
 		self.enqueue.assert_not_called()
 
 
 class TestExtractionComplete(IntegrationTestCase):
-	"""The three statuses an entry moves through."""
+	"""A finished run either leaves its values on the entry or says why it has none."""
 
 	def setUp(self):
 		set_target(self, enable_upload_first_workflow=1)
@@ -326,7 +287,6 @@ class TestExtractionComplete(IntegrationTestCase):
 		# Extraction stays off, so inserting the entry does not queue a worker: these tests
 		# are about what the run's outcome does to the entry, not about reading a file.
 		self.entry = make_entry()
-		self.entry.db_set("extraction_status", "Started", update_modified=False)
 
 	def run_for(self, status, error=None):
 		return frappe._dict(
@@ -336,31 +296,29 @@ class TestExtractionComplete(IntegrationTestCase):
 			error=error,
 		)
 
-	def test_a_run_that_reported_values_completes_the_entry(self):
+	def test_a_run_that_reported_values_leaves_no_error(self):
 		self.entry.db_set("extracted_values", json.dumps({"description": "Invoice 42"}))
 
 		extraction_complete(self.run_for("Completed"))
 		self.entry.reload()
 
-		self.assertEqual(self.entry.extraction_status, "Completed")
+		self.assertEqual(json.loads(self.entry.extracted_values), {"description": "Invoice 42"})
 		self.assertIsNone(self.entry.extraction_error)
 
 	def test_a_run_that_reported_nothing_fails_the_entry(self):
 		extraction_complete(self.run_for("Completed"))
 		self.entry.reload()
 
-		self.assertEqual(self.entry.extraction_status, "Failed")
 		self.assertIn("did not report", self.entry.extraction_error)
 
 	def test_a_failed_run_carries_its_error_to_the_entry(self):
 		extraction_complete(self.run_for("Failed", error="the model is unreachable"))
 		self.entry.reload()
 
-		self.assertEqual(self.entry.extraction_status, "Failed")
 		self.assertEqual(self.entry.extraction_error, "the model is unreachable")
 
 	def test_a_run_for_anything_else_is_not_an_extraction(self):
 		extraction_complete(frappe._dict(reference_doctype="ToDo", reference_name="x", status="Completed"))
 		self.entry.reload()
 
-		self.assertEqual(self.entry.extraction_status, "Started")
+		self.assertIsNone(self.entry.extraction_error)
