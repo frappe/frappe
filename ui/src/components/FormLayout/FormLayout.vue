@@ -3,14 +3,13 @@
 		class="flex flex-col"
 		:class="{ 'border border-outline-gray-1 border-outline-elevation-2 rounded-6': hasTabs }"
 	>
-		<Tabs
+		<FormLayoutTabs
 			:model-value="active?.identity"
 			@update:model-value="select"
-			as="div"
 			:tabs="visibleTabs"
 			:class="[
 				!hasTabs ? `[&_[role='tablist']]:hidden` : '',
-				`[&_[role='tablist']::-webkit-scrollbar]:h-0 [&_[role='tab']]:shrink-0 [&_[role='tabpanel']]:overflow-visible !overflow-visible`,
+				`[&_[role='tabpanel']]:overflow-visible !overflow-visible`,
 			]"
 		>
 			<template v-if="$slots['tab-label']" #tab-label="{ tab }">
@@ -37,15 +36,15 @@
 					</template>
 				</div>
 			</template>
-		</Tabs>
+		</FormLayoutTabs>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { Tabs } from "frappe-ui";
 import { computed, inject, provide, toRef, watch } from "vue";
 import type { ComponentPublicInstance } from "vue";
 import FormLayoutSection from "./FormLayoutSection.vue";
+import FormLayoutTabs from "./FormLayoutTabs.vue";
 import { useFieldTypes } from "./useFieldTypes";
 import { applyTabOverride, resolveLayout } from "./resolveLayout";
 import { identifyTabs, tabStripLabel } from "./tabIdentity";
@@ -159,7 +158,7 @@ watch(
 	{ immediate: true }
 );
 
-// frappe-ui's `Tabs` addresses a tab by its `value`, which here is the identity.
+// The strip addresses a tab by its `value`, which here is the identity.
 function select(value: string | number) {
 	// A value naming no tab leaves the intent alone: `desired` is the reader's, and
 	// blanking it would snap them to the first tab and forget a returning tab.
