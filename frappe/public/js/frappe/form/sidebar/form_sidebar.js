@@ -3,7 +3,6 @@ import "./attachments";
 import "./share";
 import "./user_image";
 import "./form_sidebar_users";
-import { get_user_link, get_user_message } from "../footer/version_timeline_content_builder";
 
 frappe.ui.form.Sidebar = class {
 	constructor(opts) {
@@ -33,6 +32,7 @@ frappe.ui.form.Sidebar = class {
 		this.make_shared();
 
 		this.make_tags();
+		this.make_actions();
 
 		this.setup_keyboard_shortcuts();
 		this.show_auto_repeat_status();
@@ -41,7 +41,32 @@ frappe.ui.form.Sidebar = class {
 		this.make_like();
 		this.setup_print();
 		this.setup_editable_title();
+		this.setup_activity_fade();
 		this.refresh();
+	}
+
+	setup_activity_fade() {
+		const $activity = this.sidebar.find(".form-sidebar-activity");
+		const scroll_containers = [this.page.sidebar[0], this.sidebar[0]].filter(Boolean);
+		const update = () => {
+			const behind = scroll_containers.some(
+				(el) => el.scrollHeight - el.scrollTop - el.clientHeight > 1
+			);
+			$activity.toggleClass("has-content-behind", behind);
+		};
+		const previous_sidebar_fade = this.page.sidebar_fade;
+		if (previous_sidebar_fade) {
+			previous_sidebar_fade.observer.disconnect();
+			previous_sidebar_fade.scroll_containers.forEach((el) =>
+				el.removeEventListener("scroll", previous_sidebar_fade.update)
+			);
+		}
+		scroll_containers.forEach((el) =>
+			el.addEventListener("scroll", update, { passive: true })
+		);
+		const observer = new ResizeObserver(update);
+		scroll_containers.forEach((el) => observer.observe(el));
+		this.page.sidebar_fade = { observer, scroll_containers, update };
 	}
 
 	setup_keyboard_shortcuts() {
@@ -66,9 +91,104 @@ frappe.ui.form.Sidebar = class {
 
 			this.refresh_web_view_count();
 			this.refresh_creation_modified();
+			this.refresh_actions();
 			frappe.ui.form.set_user_image(this.frm);
 		}
 		this.refresh_like();
+	}
+
+	make_actions() {
+		this.$actions = this.sidebar.find(".form-sidebar-actions");
+		this.$sections = this.sidebar.find(".form-sidebar-sections");
+		this.actions = [
+			{
+				key: "assign",
+				icon: "users",
+				label: __("Assign"),
+				section: ".form-assignments",
+				allowed: () => true,
+				has_items: (docinfo) => Boolean(docinfo.assignments?.length),
+				click: () => this.frm.assign_to.add(),
+			},
+			{
+				key: "attachments",
+				icon: "paperclip",
+				label: __("Add attachment"),
+				section: ".form-attachments",
+				add_button: ".add-attachment-btn",
+				allowed: () => this.frm.has_perm("write"),
+				has_items: () => Boolean(this.frm.attachments.get_attachments().length),
+				click: () => this.frm.attachments.new_attachment(),
+			},
+			this.frm.tags && {
+				key: "tags",
+				icon: "tag",
+				label: __("Add Tags"),
+				section: ".form-tags",
+				add_button: ".add-tags-btn",
+				allowed: () => this.frm.has_perm("write"),
+				has_items: () => Boolean(this.frm.tags.tags?.tagsList.length),
+				picker: true,
+			},
+			{
+				key: "share",
+				icon: "share-2",
+				label: __("Share"),
+				section: ".form-shared",
+				add_button: ".share-doc-btn",
+				allowed: () => frappe.model.can_share(this.frm.doctype, this.frm),
+				has_items: (docinfo) =>
+					(this.frm.shared.shared || docinfo.shared || []).some(
+						(s) => s && (s.user || s.everyone)
+					),
+				click: () => this.frm.share_doc(),
+			},
+		].filter(Boolean);
+
+		for (const action of this.actions) {
+			action.$button = frappe.ui
+				.button({
+					icon: action.icon,
+					variant: "ghost",
+					tooltip: action.label,
+					css_class: "form-sidebar-action",
+					attrs: { "data-action": action.key },
+					onclick: action.click,
+				})
+				.appendTo(this.$actions);
+			if (action.picker) this.frm.tags.tags?.make_picker(action.$button);
+		}
+
+		$(this.frm.wrapper)
+			.off("attachments_change.form_sidebar")
+			.on("attachments_change.form_sidebar", () => this.refresh_actions());
+	}
+
+	refresh_actions() {
+		if (!this.actions) return;
+		const docinfo = this.frm.get_docinfo() || {};
+		let any = false;
+		let $focus_next = null;
+		for (const action of this.actions) {
+			const has_items = action.has_items(docinfo);
+			const allowed = action.allowed();
+			const had_focus = action.$button.is(":focus");
+			this.sidebar.find(action.section).toggleClass("hidden", !has_items);
+			action.$button.toggleClass("hidden", !allowed).prop("disabled", has_items);
+			if (action.add_button) {
+				const $add = this.sidebar
+					.find(`${action.section} ${action.add_button}`)
+					.toggleClass("hidden", !allowed);
+				if (had_focus && has_items) $focus_next = $add;
+			}
+			any ||= has_items;
+		}
+		this.sidebar.find(".form-tags").toggleClass("read-only", !this.frm.has_perm("write"));
+		this.$sections.toggleClass("hidden", !any);
+		$focus_next?.trigger("focus");
+		this.sidebar
+			.find(".form-attachments .form-sidebar-section-count")
+			.text(this.frm.attachments.get_attachments().length || "");
 	}
 
 	setup_copy_event() {
@@ -102,11 +222,10 @@ frappe.ui.form.Sidebar = class {
 		}
 	}
 
-	add_print_icon(icon, action, label) {
-		let print_icon = this.page.add_action_icon(icon, action, "", label);
-		print_icon.css("background-color", "transparent");
-		print_icon.addClass("p-0");
-		this.sidebar.find(".form-print").append(print_icon);
+	add_print_icon(icon, onclick, tooltip) {
+		frappe.ui
+			.button({ icon, variant: "ghost", tooltip, onclick })
+			.appendTo(this.sidebar.find(".form-print"));
 	}
 
 	make_like() {
@@ -114,7 +233,7 @@ frappe.ui.form.Sidebar = class {
 		this.like_icon = this.sidebar.find(".liked-by .like-icon");
 		frappe.ui.setup_like_popover(this.sidebar.find(".form-stats-likes"), ".like-icon");
 
-		this.like_icon.on("click", () => {
+		this.like_wrapper.on("click", () => {
 			frappe.ui.toggle_like(this.like_wrapper, this.frm.doctype, this.frm.doc.name, () => {
 				this.refresh_like();
 			});
@@ -149,34 +268,67 @@ frappe.ui.form.Sidebar = class {
 	}
 
 	refresh_creation_modified() {
-		this.sidebar
-			.find(".modified-by")
-			.html(
-				get_user_message(
-					this.frm.doc.modified_by,
-					__("Last Edited By You", null),
-					__("Last Edited By {0}", [get_user_link(this.frm.doc.modified_by)])
-				) +
-					" <br> " +
-					(cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
-					frappe.defaults.is_enabled("show_absolute_datetime_in_timeline")
-						? frappe.datetime.str_to_user(this.frm.doc.modified)
-						: comment_when(this.frm.doc.modified))
+		const absolute =
+			cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
+			frappe.defaults.is_enabled("show_absolute_datetime_in_timeline");
+		const when = (datetime) =>
+			absolute ? frappe.datetime.str_to_user(datetime) : comment_when(datetime);
+		const row = (user, message) =>
+			$(`<div class="form-sidebar-activity-user">
+				<a class="form-sidebar-activity-name ellipsis inline-block text-ink-gray-8"></a>
+				<div class="text-ink-gray-5">${message}</div>
+			</div>`)
+				.find(".form-sidebar-activity-name")
+				.text(frappe.user.full_name(user))
+				.attr({ "data-user": user, href: frappe.utils.get_form_link("User", user) })
+				.end();
+
+		const $users = this.sidebar
+			.find(".form-sidebar-activity-users")
+			.empty()
+			.append(
+				row(this.frm.doc.modified_by, __("Edited {0}", [when(this.frm.doc.modified)])),
+				row(this.frm.doc.owner, __("Created {0}", [when(this.frm.doc.creation)]))
 			);
-		this.sidebar
-			.find(".created-by")
-			.html(
-				get_user_message(
-					this.frm.doc.owner,
-					__("Created By You", null),
-					__("Created By {0}", [get_user_link(this.frm.doc.owner)])
-				) +
-					" <br> " +
-					(cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
-					frappe.defaults.is_enabled("show_absolute_datetime_in_timeline")
-						? frappe.datetime.str_to_user(this.frm.doc.creation)
-						: comment_when(this.frm.doc.creation))
-			);
+		$users.find(".form-sidebar-activity-name").each((i, name) =>
+			frappe.ui.hover_card(name, {
+				side: "top",
+				align: "start",
+				css_class: "form-sidebar-user-card",
+				content: () => this.get_user_card(name.dataset.user),
+			})
+		);
+
+		if (this.frm.timeline) {
+			frappe.ui
+				.button({
+					label: __("View activity"),
+					variant: "outline",
+					css_class: "form-sidebar-view-activity",
+					onclick: () =>
+						this.frm.timeline.timeline_wrapper[0]?.scrollIntoView({
+							behavior: "smooth",
+						}),
+				})
+				.appendTo($users);
+		}
+	}
+
+	get_user_card(user) {
+		const info = frappe.user_info(user);
+		const $card = $(`<div class="flex items-center gap-2 min-w-0">
+			<div class="shrink-0">${frappe.avatar(user, "avatar-medium")}</div>
+			<div class="flex flex-col min-w-0">
+				<div class="text-base-medium text-ink-gray-8 ellipsis"></div>
+				<div class="text-sm text-ink-gray-5 ellipsis"></div>
+			</div>
+		</div>`);
+		$card.find(".text-base-medium").text(info.fullname || user);
+		$card
+			.find(".text-sm")
+			.text(info.email || "")
+			.attr("title", info.email || "");
+		return $card[0];
 	}
 
 	show_auto_repeat_status() {
@@ -208,8 +360,10 @@ frappe.ui.form.Sidebar = class {
 			parent: tags_parent,
 			add_button: tags_parent.find(".add-tags-btn"),
 			frm: this.frm,
-			on_change: function (user_tags) {
+			picker: true,
+			on_change: (user_tags) => {
 				this.frm.tags && this.frm.tags.refresh(user_tags);
+				this.refresh_actions();
 			},
 		});
 	}
