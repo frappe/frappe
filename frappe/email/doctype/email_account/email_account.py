@@ -247,7 +247,7 @@ class EmailAccount(Document):
 		if self.enable_outgoing:
 			self.validate_reply_to_addresses()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def validate_frappe_mail_settings(self):
 		if self.service == "Frappe Mail":
 			frappe_mail_client = self.get_frappe_mail_client()
@@ -386,7 +386,7 @@ class EmailAccount(Document):
 			if self.get(field):
 				frappe.db.set_value("Email Account", {field: 1, "name": ("!=", self.name)}, field, 0)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_domain_values(self, domain: str):
 		frappe.has_permission("Email Domain", "read", domain, throw=True)
 		return frappe.db.get_value("Email Domain", domain, EMAIL_DOMAIN_FIELDS, as_dict=True)
@@ -958,7 +958,7 @@ class EmailAccount(Document):
 			return token
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_append_to(
 	doctype: str | None = None,
 	txt: str | None = None,
@@ -1089,7 +1089,7 @@ def pull(now=False):
 				)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pull_emails(email_account: str) -> None:
 	"""Pull emails from given email account."""
 	frappe.has_permission("Email Account", "read", throw=True)
@@ -1200,7 +1200,7 @@ def remove_user_email_inbox(email_account):
 		doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_email_password(email_account: str, password: str):
 	frappe.has_permission("Email Account", "write", email_account, throw=True)
 	account = frappe.get_doc("Email Account", email_account)

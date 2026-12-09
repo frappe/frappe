@@ -27,7 +27,12 @@
 		@update:fields="onUpdateFields"
 		@done="onDone"
 	/>
-	<QuickFilterInputs v-else :fields="surfaced" v-model:filters="filters" />
+	<QuickFilterInputs
+		v-else
+		:fields="surfaced"
+		:currentUserOption="currentUserOption"
+		v-model:filters="filters"
+	/>
 </template>
 
 <script setup lang="ts">

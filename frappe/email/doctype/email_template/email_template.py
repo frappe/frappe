@@ -75,7 +75,7 @@ class EmailTemplate(Document):
 		return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_email_template(template_name: str, doc: str | dict[str, Any], sender: str | None = None):
 	"""Return the processed HTML of a email template with the given doc"""
 
@@ -83,7 +83,7 @@ def get_email_template(template_name: str, doc: str | dict[str, Any], sender: st
 	return {**email_template.get_formatted_email(doc, sender=sender), "use_html": email_template.use_html}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_email_templates(
 	doctype: str,

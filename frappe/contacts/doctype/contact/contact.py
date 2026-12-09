@@ -299,7 +299,7 @@ class Contact(Document):
 		return vcard
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_vcard(contact: str):
 	"""Download vCard for the contact"""
 	contact = frappe.read_doc("Contact", contact)
@@ -312,7 +312,7 @@ def download_vcard(contact: str):
 	frappe.response["type"] = "binary"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_vcards(contacts: str):
 	"""Download vCard for the contact"""
 	import json
@@ -375,7 +375,7 @@ def get_default_contact(doctype, name):
 		return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def invite_user(contact: str):
 	contact = frappe.get_doc("Contact", contact)
 	contact.check_permission()
@@ -397,7 +397,7 @@ def invite_user(contact: str):
 	return user.name
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_contact_details(contact: str):
 	contact = frappe.read_doc("Contact", contact)
 
@@ -424,7 +424,7 @@ def update_contact(doc, method):
 		contact.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def contact_query(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]
@@ -480,7 +480,7 @@ def get_linked_contacts_query(link_doctype: str, link_name: str):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def address_query(links: str | list):
 	links = [
 		{"link_doctype": d.get("link_doctype"), "link_name": d.get("link_name")}

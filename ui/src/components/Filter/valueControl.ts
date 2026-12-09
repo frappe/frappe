@@ -1,6 +1,7 @@
 import { isOptionField } from "./operators";
 import type { Filter, FilterField } from "./types";
 import type { FieldMeta } from "../Fields/types";
+import type { LinkOption } from "../Link/types";
 
 // Type groups are declared here rather than imported from `operators.ts` so that
 // module stays a pure operator helper.
@@ -33,6 +34,11 @@ export type ValueControlId =
   | "duration"
   | "rating";
 
+export interface ValueControlOptions {
+  /** User links offer `@me`; the app's list query must resolve it to the session user. */
+  currentUserOption?: boolean;
+}
+
 export interface ValueControlSpec {
   control: ValueControlId;
   props: Record<string, unknown>;
@@ -63,6 +69,11 @@ const TIMESPAN_OPTIONS = [
   "next year",
 ].map((v) => ({ label: titleCase(v), value: v }));
 
+/** A User link offers `@me`, which the list query reads as the session user. */
+export function currentUserOptions(field: FilterField): LinkOption[] {
+  return field.options === "User" ? [{ label: "@me", value: "@me" }] : [];
+}
+
 function titleCase(s: string): string {
   return s.replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -86,11 +97,16 @@ function bareField(
  * operator wins — `is` means Set/Not Set and the like/in family means free text
  * whatever the fieldtype is — so no control is handed an unrepresentable value.
  */
-export function valueControl(f: Filter): ValueControlSpec {
+export function valueControl(
+  f: Filter,
+  { currentUserOption = false }: ValueControlOptions = {},
+): ValueControlSpec {
   const operator = f.operator;
   const field = f.field;
   const fieldtype = field?.fieldtype ?? "Data";
   const ph = placeholder(f);
+  const extraOptions =
+    currentUserOption && field ? currentUserOptions(field) : [];
 
   if (operator === "is" || operator === "is not") {
     return { control: "set", props: { options: SET_OPTIONS, placeholder: ph } };
@@ -109,7 +125,10 @@ export function valueControl(f: Filter): ValueControlSpec {
     isOptionField(fieldtype)
   ) {
     if (LINK_TYPES.includes(fieldtype)) {
-      return { control: "multiLink", props: { field: field! } };
+      return {
+        control: "multiLink",
+        props: { field: field!, extraOptions },
+      };
     }
     return { control: "multiSelect", props: { field: field! } };
   }
@@ -132,7 +151,10 @@ export function valueControl(f: Filter): ValueControlSpec {
       return { control: "text", props: { type: "text", placeholder: ph } };
     return {
       control: "link",
-      props: { field: bareField(field!, { placeholder: ph }) },
+      props: {
+        field: bareField(field!, { placeholder: ph }),
+        extraOptions,
+      },
     };
   }
   if (NUMBER_TYPES.includes(fieldtype)) {

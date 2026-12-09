@@ -43,6 +43,7 @@ frappe.ui.show_user_settings = async function (default_tab) {
 					_forms_tab(user_data),
 					_reports_tab(user_data),
 					_session_defaults_tab(),
+					_connect_ai_tab(),
 					_keyboard_shortcuts_tab(),
 				],
 			},
@@ -921,6 +922,55 @@ function _session_defaults_tab() {
 					);
 			  },
 	};
+}
+
+// ─── Connect AI ───────────────────────────────────────────────────────────────
+
+function _connect_ai_tab() {
+	const help = frappe.ui.ai_agent_help;
+	return {
+		id: "connect-ai",
+		label: __("Connect AI"),
+		icon: "bot",
+		title: __("Connect AI"),
+		description: __("Let AI agents such as Claude or ChatGPT work on this site for you."),
+		render(panel) {
+			panel.body.append(
+				_section_heading(
+					__("MCP"),
+					__("Connect AI clients that support MCP. For more information, see the {0}.", [
+						help.docs_link_html(),
+					])
+				)
+			);
+			panel.body.append(_mcp_instructions());
+
+			panel.body.append(_section_heading(__("frappectl")));
+			panel.body.append(
+				`<div class="text-base text-ink-gray-8">${help.frappectl_html()}</div>`
+			);
+		},
+	};
+}
+
+function _mcp_instructions() {
+	const $section = $(`<div class="flex flex-col gap-2 text-base text-ink-gray-8"></div>`);
+	const endpoint = frappe.ui.ai_agent_help.mcp_endpoint();
+	$section.append(`<p>${__("Add this URL as a remote MCP server in your AI client:")}</p>`);
+	const $row = $(`
+		<div class="flex items-center gap-2">
+			<code class="flex-1 min-w-0 truncate">${frappe.utils.escape_html(endpoint)}</code>
+			${frappe.ui.button.html({ label: __("Copy"), icon: "copy" })}
+		</div>
+	`).appendTo($section);
+	$row.find("button").on("click", () => frappe.utils.copy_to_clipboard(endpoint));
+
+	$section.append(
+		`<p>${__(
+			"The client opens the login page of this site and asks you to allow access."
+		)}</p>`
+	);
+	return $section;
 }
 
 // ─── Keyboard Shortcuts ───────────────────────────────────────────────────────

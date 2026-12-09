@@ -147,7 +147,7 @@ class TestClient(IntegrationTestCase):
 		).insert()
 
 		frappe.local.request = frappe._dict()
-		frappe.local.request.method = "GET"
+		frappe.local.request.method = "POST"
 
 		# Whitelisted, works as expected
 		frappe.local.form_dict = frappe._dict(

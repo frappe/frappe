@@ -297,7 +297,7 @@ class CustomField(Document):
 		self._no_perm_log = True
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_fields_label(doctype: str | None = None):
 	meta = frappe.get_meta(doctype)
 

@@ -58,7 +58,7 @@ class Reminder(Document):
 			self.log_error("Failed to send reminder")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_new_reminder(
 	remind_at: str,
 	description: str,
