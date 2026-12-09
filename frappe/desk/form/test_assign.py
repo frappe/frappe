@@ -103,5 +103,5 @@ class TestAssignedToField(FrappeTestCase):
 		frappe.db.set_value("User", "Administrator", "bulk_actions", 1)
 		frappe.clear_cache(doctype="User")
 		self.assign(*self.users)
-		remove_multiple(ASSIGNED_TO_DOCTYPE, [self.args["name"]])
+		remove_multiple(ASSIGNED_TO_DOCTYPE, frappe.as_json([self.args["name"]]))
 		self.assertIsNone(self.assigned_to)
