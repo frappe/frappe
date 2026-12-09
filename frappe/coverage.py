@@ -19,6 +19,8 @@ STANDARD_EXCLUSIONS = [
 	"*.vue",
 	"*.html",
 	"*/test_*/*",
+	# DocTypes that Web Form tests create and delete
+	"*/doctype/webform_test_*/*",
 	"*/node_modules/*",
 	"*/doctype/*/*_dashboard.py",
 	"*/patches/*",
