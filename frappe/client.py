@@ -23,7 +23,7 @@ Requests via FrappeClient are also handled here.
 """
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_list(
 	doctype: str,
 	fields: str | list[str | dict[str, Any]] | None = None,
@@ -108,7 +108,7 @@ def list_documents(
 	return _list
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_count(
 	doctype: str,
 	filters: str | list | dict[str, Any] | None = None,
@@ -136,7 +136,7 @@ def count(
 	return count_from_form_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get(
 	doctype: str,
 	name: str | int | None = None,
@@ -162,7 +162,7 @@ def get(
 	return doc.as_dict(no_nulls=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_value(
 	doctype: str,
 	fieldname: str | list[str] | dict[str, Any],
@@ -255,7 +255,7 @@ def _filter_fieldnames(filters) -> list[str]:
 	return []
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_single_value(doctype: str, field: str):
 	deprecation_warning(
 		"2026-12-03",
@@ -465,7 +465,7 @@ def bulk_update(docs: str | list):
 	return {"failed_docs": failed_docs}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_permission(doctype: str, docname: str | int, perm_type: str = "read"):
 	"""Return a JSON with data whether the document has the requested permission.
 
@@ -476,7 +476,7 @@ def has_permission(doctype: str, docname: str | int, perm_type: str = "read"):
 	return {"has_permission": frappe.has_permission(doctype, perm_type.lower(), docname)}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_doc_permissions(doctype: str, docname: str | int):
 	"""Return an evaluated document permissions dict like `{"read":1, "write":1}`.
 
@@ -496,7 +496,7 @@ def get_doc_permissions(doctype: str, docname: str | int):
 	return {"permissions": permissions}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_password(doctype: str, name: str | int, fieldname: str):
 	"""Return a password type property. Only applicable for System Managers
 
@@ -579,7 +579,7 @@ def attach_file(
 	return file
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=10 * 60)
 def is_document_amended(doctype: str, docname: str | int):
 	if frappe.permissions.has_permission(doctype):
