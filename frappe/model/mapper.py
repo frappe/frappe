@@ -10,7 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cstr
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def make_mapped_doc(
 	method: str,
 	source_name: str,
@@ -37,7 +37,7 @@ def make_mapped_doc(
 	return method(source_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def map_docs(
 	method: str, source_names: str | list, target_doc: Document | dict | str, args: str | dict | None = None
 ):

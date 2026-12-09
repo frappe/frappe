@@ -506,7 +506,7 @@ class CookieManager:
 			response.set_cookie(key, "", expires=expires)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_logged_user():
 	return frappe.session.user
 
