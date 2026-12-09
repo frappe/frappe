@@ -76,10 +76,18 @@ function resolveFlowDependencies() {
 			if (!importer?.startsWith(flowRoot)) return null;
 			if (/^[./\0]/.test(source) || path.isAbsolute(source)) return null;
 			if (source.startsWith("frappe-ui/src/")) {
-				// the root export is src/index.ts
-				frappeUISource ??= path.dirname(
-					(await this.resolve("frappe-ui", hostImporter, { skipSelf: true })).id
-				);
+				// the root export is src/index.ts, unless the app pre-bundles frappe-ui
+				if (!frappeUISource) {
+					const entry = await this.resolve("frappe-ui", hostImporter, {
+						skipSelf: true,
+					});
+					if (!entry?.id.endsWith(path.join("src", "index.ts")))
+						this.error(
+							"Flow's chat needs frappe-ui installed in this app and compiled from source: " +
+								"leave it out of optimizeDeps."
+						);
+					frappeUISource = path.dirname(entry.id);
+				}
 				return this.resolve(
 					path.join(frappeUISource, source.slice("frappe-ui/src/".length)),
 					importer,
