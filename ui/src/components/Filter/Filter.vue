@@ -19,7 +19,8 @@
 	<!-- Empty: a plain "Filter" button that opens the field picker (the first
 	     picked field seeds a condition and flips to the popover view). A custom
 	     #trigger renders a real Button — full ink, no dropdown chevron, no
-	     placeholder-recolor hacks — and ComboboxAnchor auto-wires the open click. -->
+	     placeholder-recolor hacks — and ComboboxAnchor auto-wires the open click.
+	     `--menu-max-width` caps the field list, so a long field label truncates. -->
 	<Combobox
 		v-if="!model.length"
 		:options="allFields"
@@ -28,7 +29,11 @@
 		@update:selectedOption="addFilter"
 	>
 		<template #trigger>
-			<Button label="Filter" iconLeft="lucide-list-filter" />
+			<Button
+				class="[--menu-max-width:20rem]"
+				label="Filter"
+				iconLeft="lucide-list-filter"
+			/>
 		</template>
 	</Combobox>
 
@@ -126,7 +131,7 @@
 					>
 						<template #trigger>
 							<Button
-								class="!text-ink-gray-5"
+								class="!text-ink-gray-5 [--menu-max-width:20rem]"
 								variant="ghost"
 								label="Add Filter"
 								iconLeft="lucide-plus"
