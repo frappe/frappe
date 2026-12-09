@@ -373,7 +373,7 @@ def add_message_to_redis(update_json):
 	frappe.cache.sadd("changelog-update-user-set", *system_managers)
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["POST"])
 def show_update_popup():
 	if frappe.get_system_settings("disable_system_update_notification"):
 		return
