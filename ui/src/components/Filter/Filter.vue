@@ -94,8 +94,8 @@
 						</div>
 						<div class="w-[180px]">
 							<component
-								:is="VALUE_CONTROLS[valueControl(f).control]"
-								v-bind="valueControl(f).props"
+								:is="VALUE_CONTROLS[controlOf(f).control]"
+								v-bind="controlOf(f).props"
 								class="w-full"
 								:modelValue="f.value"
 								@update:modelValue="(v) => updateValue(v, i)"
@@ -160,6 +160,8 @@ import { valueControl } from "./valueControl";
 import { VALUE_CONTROLS } from "./valueControlComponents";
 
 const props = defineProps<FilterProps>();
+
+const controlOf = (f: Filter) => valueControl(f, { currentUserOption: props.currentUserOption });
 
 // `v-model` is the list of Filter conditions. The component is controlled: it only
 // reads and re-emits this array, never a data resource.

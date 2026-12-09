@@ -23,6 +23,8 @@ export interface LinkProps extends Omit<InputLabelingProps, "error"> {
   idLabels?: boolean;
   /** Drawn in a panel row: ghost, no label, description or error text, the full column wide. */
   panel?: boolean;
+  /** Listed above the search's options while their label holds the typed text; a value among them shows its label and reads no title. */
+  extraOptions?: LinkOption[];
 }
 
 export interface LinkSlots {
