@@ -385,6 +385,7 @@ class TestParallelTests(UnitTestCase):
 			fake_db = MagicMock()
 			with (
 				patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
+				patch.object(frappe.local, "site", "test.local", create=True),
 				patch.object(frappe.local, "db", fake_db, create=True),
 				patch(
 					"frappe.tests.utils.generators._clear_test_log",
