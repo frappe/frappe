@@ -54,7 +54,7 @@ export interface FilterProps {
    *  declaration adds a field the host resolves itself when it reads the wire
    *  filters. Omit it to offer every filterable Meta field. */
   fields?: (string | FilterFieldDeclaration)[];
-  /** Which edge of the button the popover lines up with. Defaults to `end`,
+  /** Which edge of the button the popover and the field picker line up with. Defaults to `end`,
    *  for a button in a right-hand toolbar. */
   align?: "start" | "end";
 }

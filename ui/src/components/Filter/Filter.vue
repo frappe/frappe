@@ -24,6 +24,7 @@
 		v-if="!model.length"
 		:options="allFields"
 		:modelValue="null"
+		:align="align ?? 'end'"
 		@update:selectedOption="addFilter"
 	>
 		<template #trigger>
