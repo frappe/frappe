@@ -88,14 +88,20 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		success_message: DF.Text | None
 		success_title: DF.Data | None
 		success_url: DF.Data | None
-		title: DF.Data
+		title: DF.Data | None
 		web_form_fields: DF.Table[WebFormField]
 		website_sidebar: DF.Link | None
 	# end: auto-generated types
 
 	website = frappe._dict(no_cache=1)
 
+	def before_insert(self):
+		# the name comes from the title, before validate runs
+		self.validate_title()
+
 	def validate(self):
+		self.validate_title()
+
 		if not self.doc_type and not frappe.has_permission("DocType", "create"):
 			frappe.throw(
 				_("Select an existing DocType, or ask a System Manager to create this Web Form."),
@@ -189,6 +195,10 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		if self.is_created_doctype_deleted(refresh=True):
 			self.validate_recreated_columns()
 			self.create_new_doctype(keep_web_form=True, doctype_name=self.doc_type)
+
+	def validate_title(self):
+		if not (self.title or "").strip():
+			frappe.throw(_("Give the web form a title"), title=_("Missing Title"))
 
 	def set_access_flags(self):
 		if not (self.login_required or self.key_required):
