@@ -58,10 +58,11 @@ function resolveOwnDependencies() {
 	};
 }
 
-// Flow's chat (`@framework/ui/flow`) resolves its packages in the host first. The walk up from
+// Flow's chat (`@framework/ui/FlowChat`) resolves its packages in the host only. The walk up from
 // its source reaches frappe's own node_modules, whose highlight.js and @vueuse/core are Desk's
-// older majors. frappe-ui's dialog stack has no public export yet, so `frappe-ui/src/` maps to
-// the host's frappe-ui source, past its exports map.
+// older majors, so a package the host lacks is an error, not a fallback. frappe-ui's dialog stack
+// has no public export yet, so `frappe-ui/src/` maps to the host's frappe-ui source, past its
+// exports map.
 function resolveFlowDependencies() {
 	let hostImporter;
 	let frappeUISource;
@@ -85,7 +86,12 @@ function resolveFlowDependencies() {
 					{ skipSelf: true }
 				);
 			}
-			return (await this.resolve(source, hostImporter, { skipSelf: true })) ?? null;
+			const resolved = await this.resolve(source, hostImporter, { skipSelf: true });
+			if (resolved) return resolved;
+			this.error(
+				`${source}, which Flow's chat imports, is not installed in this app. ` +
+					"Add it to the app's package.json (see @framework/ui's README, Flow's chat)."
+			);
 		},
 	};
 }
