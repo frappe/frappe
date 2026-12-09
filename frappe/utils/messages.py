@@ -22,6 +22,7 @@ def msgprint(
 	*,
 	realtime=False,
 	allow_dangerous_html=False,
+	flow_skill: str | None = None,
 ) -> None:
 	"""Print a message to the user (via HTTP response).
 	Messages are sent in the `__server_messages` property in the
@@ -37,6 +38,7 @@ def msgprint(
 	:param wide: [optional] Show wide modal
 	:param realtime: Publish message immediately using websocket.
 	:param allow_dangerous_html: Allow arbitrary HTML in message.
+	:param flow_skill: [optional] Flow Skill, such as `erpnext/negative-stock`, that Flow loads when the user asks it about this error.
 	"""
 	import inspect
 
@@ -105,6 +107,8 @@ def msgprint(
 	if raise_exception:
 		out.raise_exception = 1
 		out.__frappe_exc_id = frappe.generate_hash()
+		if flow_skill:
+			out.flow_skill = flow_skill
 
 	if primary_action:
 		out.primary_action = primary_action
@@ -146,6 +150,7 @@ def throw(
 	primary_action=None,
 	*,
 	allow_dangerous_html=False,
+	flow_skill: str | None = None,
 ) -> NoReturn:
 	"""Throw execption and show message (`msgprint`).
 
@@ -156,6 +161,7 @@ def throw(
 	:param wide: [optional] Show wide modal
 	:param as_list: [optional] If `msg` is a list, render as un-ordered list.
 	:param primary_action: [optional] Bind a primary server/client side action.
+	:param flow_skill: [optional] Flow Skill, such as `erpnext/negative-stock`, that Flow loads when the user asks it about this error.
 	"""
 	msgprint(
 		msg,
@@ -167,6 +173,7 @@ def throw(
 		as_list=as_list,
 		primary_action=primary_action,
 		allow_dangerous_html=allow_dangerous_html,
+		flow_skill=flow_skill,
 	)
 	raise AssertionError("unreachable")
 
