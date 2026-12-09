@@ -112,6 +112,14 @@ frappe.ui.form.on("DocType", {
 		}
 	},
 
+	is_submittable: (frm) => {
+		const row = frm.doc.permissions?.find(
+			(d) => d.role === "System Manager" && !d.permlevel && d.write && d.create
+		);
+		if (!frm.doc.is_submittable || !row || row.submit) return;
+		frappe.model.set_value(row, { submit: 1, cancel: 1, amend: 1 });
+	},
+
 	set_default_permission: (frm) => {
 		if (!(frm.doc.permissions && frm.doc.permissions.length)) {
 			frm.add_child("permissions", { role: "System Manager" });

@@ -217,6 +217,8 @@ class DocType(Document):
 					"print": 1,
 					"email": 1,
 					"submit": 1 if self.is_submittable else 0,
+					"cancel": 1 if self.is_submittable else 0,
+					"amend": 1 if self.is_submittable else 0,
 				},
 			)
 
