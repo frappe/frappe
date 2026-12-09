@@ -36,6 +36,8 @@ export const useStore = defineStore("form-builder-store", () => {
 	// set by the web form host, which owns the page limit and its message
 	let validate_page_limit = ref(null);
 	let creates_fields = ref(false);
+	// frm.doc is not reactive, so the web form page header reads this copy
+	let page_header = ref({});
 	let preview = ref(false);
 	let drag = ref(false);
 	let get_animation = "cubic-bezier(0.34, 1.56, 0.64, 1)";
@@ -87,7 +89,8 @@ export const useStore = defineStore("form-builder-store", () => {
 		() =>
 			active_element.value?.readOnly ||
 			active_element.value?.disabled ||
-			(active_element.value?.tagName !== "INPUT" &&
+			(!active_element.value?.isContentEditable &&
+				active_element.value?.tagName !== "INPUT" &&
 				active_element.value?.tagName !== "TEXTAREA")
 	);
 
@@ -209,7 +212,21 @@ export const useStore = defineStore("form-builder-store", () => {
 		setup_undo_redo();
 	}
 
+	const PAGE_HEADER_FIELDS = ["title", "route", "banner_image", "introduction_text", "doc_type"];
+
+	function sync_page_header() {
+		let doc = frm.value.doc;
+		page_header.value = Object.fromEntries(PAGE_HEADER_FIELDS.map((f) => [f, doc[f] || ""]));
+		page_header.value.is_new = Boolean(frm.value.is_new());
+	}
+
+	function set_page_header_value(fieldname, value) {
+		page_header.value[fieldname] = value;
+		return frm.value.set_value(fieldname, value);
+	}
+
 	async function fetch_for_web_form() {
+		sync_page_header();
 		await load_web_form_meta();
 
 		let merged_fields = web_form_rows_to_fields();
@@ -818,6 +835,9 @@ export const useStore = defineStore("form-builder-store", () => {
 		is_source_field,
 		validate_page_limit,
 		creates_fields,
+		page_header,
+		sync_page_header,
+		set_page_header_value,
 		preview,
 		drag,
 		get_animation,
