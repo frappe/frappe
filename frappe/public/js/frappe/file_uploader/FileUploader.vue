@@ -858,9 +858,18 @@ defineExpose({
 }
 
 .btn-file-upload {
+	display: inline-block;
+	height: auto;
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+	line-height: 1.5;
 	background-color: transparent;
 	border: none;
 	box-shadow: none;
 	font-size: var(--text-xs);
+}
+
+.btn-file-upload > svg {
+	width: 30px;
+	height: 30px;
 }
 </style>
