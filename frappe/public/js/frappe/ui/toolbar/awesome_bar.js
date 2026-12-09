@@ -41,7 +41,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				id="navbar-search"
 				type="text"
 				class="form-control bg-transparent shadow-none" aria-haspopup="true"
-				placeholder="${__("Search or type a command")}" autocomplete="off"
+				placeholder="${__("Search or type > for commands")}" autocomplete="off"
 			/>
 			<div class="modal-divider"></div>
 		</div>`;
@@ -119,8 +119,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			.attr(
 				"placeholder",
 				this.scope && !this.scope_from_tab
-					? __("Search {0} or type a command", [__(this.scope)])
-					: __("Search or type a command")
+					? __("Search {0} or type > for commands", [__(this.scope)])
+					: __("Search or type > for commands")
 			);
 		this.update_hints();
 	}
@@ -461,10 +461,14 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	get_matching_page_actions(txt) {
-		if (!txt) return [];
-		return this.get_page_actions(txt)
-			.filter((option) => matches_word_starts(txt, option.value.slice(2)))
-			.map((option) => ({ ...option, index: 25000 + option.index }));
+		const actions = txt
+			? this.get_page_actions(txt).filter((option) =>
+					matches_word_starts(txt, option.value.slice(2))
+			  )
+			: this.get_page_actions("")
+					.filter((option) => !option.from_menu)
+					.slice(0, 3);
+		return actions.map((option) => ({ ...option, index: 25000 + option.index }));
 	}
 
 	get_page_actions(txt) {
@@ -472,8 +476,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (!page?.page_actions?.is(":visible")) return [];
 
 		const actions = [];
+		let from_menu = false;
 		const add = (label, onclick, shortcut) => {
-			if (label) actions.push({ label, onclick, shortcut });
+			if (label) actions.push({ label, onclick, shortcut, from_menu });
 		};
 		const add_options = (options, prefix) => {
 			for (const option of options) {
@@ -499,9 +504,6 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (page.btn_secondary.is(":visible")) {
 			add(button_label(page.btn_secondary), () => page.btn_secondary.trigger("click"));
 		}
-		page.icon_group.children("button:visible").each((_, btn) => {
-			add($(btn).attr("aria-label"), () => $(btn).trigger("click"));
-		});
 		page.inner_toolbar.children("button:visible").each((_, btn) => {
 			add(button_label($(btn)), () => $(btn).trigger("click"));
 		});
@@ -511,12 +513,16 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				decodeURIComponent($(group).attr("data-label"))
 			);
 		});
+		from_menu = true;
 		for (const [$group, $store] of [
 			[page.actions_btn_group, page.actions],
 			[page.menu_btn_group, page.menu],
 		]) {
 			if (!$group.hasClass("hide")) add_options(page.build_dropdown_options($store));
 		}
+		page.icon_group.children("button:visible").each((_, btn) => {
+			add($(btn).attr("aria-label"), () => $(btn).trigger("click"));
+		});
 
 		const seen = new Set();
 		const options = [];
@@ -533,7 +539,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			options.push({
 				label: shortcut + (match && label === action.label ? match.marked_string : label),
 				value: `> ${action.label}`,
-				group: __("Actions"),
+				group: __("Commands"),
+				from_menu: action.from_menu,
 				index: match ? match.score : actions.length - i,
 				onclick: () => setTimeout(() => action.onclick()),
 			});
