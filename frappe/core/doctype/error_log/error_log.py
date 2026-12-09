@@ -67,7 +67,7 @@ def clear_error_logs():
 	db.commit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_queued_error_log_count() -> int:
 	"""Return the number of Error Logs waiting for deferred insertion."""
 	frappe.has_permission("Error Log", throw=True)
@@ -77,7 +77,7 @@ def get_queued_error_log_count() -> int:
 	return frappe.cache.llen(f"{queue_prefix}Error Log")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def flush_error_logs():
 	"""Insert all Error Logs currently waiting in the deferred insert queue."""
 	frappe.only_for("System Manager")
@@ -87,7 +87,7 @@ def flush_error_logs():
 	save_to_db(doctype="Error Log")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=5 * 60)
 def get_fingerprint_stats(fingerprint: str) -> dict:
 	"""Aggregate occurrences of a given error fingerprint for the Sentry-like widget.
