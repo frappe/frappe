@@ -53,10 +53,6 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span class="help-item">${frappe.utils.icon("arrow-down", "xs")}</span>
 					<span>${__("to navigate")}</span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item">${frappe.utils.icon("corner-down-left", "xs")}</span>
-					<span>${__("to select")}</span>
-				</span>
 				<span class="help-item-navigate awesomebar-hint-tab hide">
 					<span class="help-item help-item-escape">Tab</span>
 					<span class="awesomebar-hint-text"></span>
@@ -132,6 +128,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		const tips = [
 			[`${mod}↵`, __("to open in a new tab")],
 			[frappe.ui.keys.get_shortcut_label("shift+ctrl+k"), __("for page commands")],
+			["Tab", __("on a list result to search its records")],
 		];
 		if (this.get_current_form()) {
 			tips.push(["Aa", __("type a field name to jump to it")]);
