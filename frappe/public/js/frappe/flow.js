@@ -63,6 +63,9 @@ function get_error_prompt(error) {
 		__("Message: {0}", [frappe.utils.html2text(error.message)]),
 		__("Page: {0}", [frappe.get_route_str()]),
 	];
+	if (error.request_path) {
+		lines.push(__("Request: {0}", [error.request_path]));
+	}
 	if (error.flow_skill) {
 		lines.push(__("Load the {0} skill first.", [error.flow_skill]));
 	}
