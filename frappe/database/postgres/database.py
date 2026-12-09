@@ -1055,6 +1055,12 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 						copy.write_row(_integral_floats_as_ints(row, integer_positions))
 				# COPY bypasses `sql`, so count each chunk as one write, like an INSERT
 				self.transaction_writes += 1
+		except Exception as e:
+			if self.is_deadlocked(e):
+				raise frappe.QueryDeadlockError(e) from e
+			if self.is_timedout(e):
+				raise frappe.QueryTimeoutError(e) from e
+			raise
 		finally:
 			cursor.close()
 

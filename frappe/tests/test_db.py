@@ -851,6 +851,27 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(frappe.db.transaction_writes - writes, 3)
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 27)
 
+	@run_only_if(db_type_is.POSTGRES)
+	def test_bulk_insert_raises_query_timeout_error_for_a_locked_row(self):
+		name = f"test_bulk_insert_locked {random_string(10)}"
+		other = get_db(
+			socket=frappe.db.socket,
+			host=frappe.db.host,
+			port=frappe.db.port,
+			user=frappe.db.user,
+			password=frappe.db.password,
+			cur_db_name=frappe.db.cur_db_name,
+		)
+		self.addCleanup(other.close)
+		other.sql('INSERT INTO "tabToDo" ("name") VALUES (%s)', name)
+
+		frappe.db.savepoint("test_bulk_insert_locked")
+		self.addCleanup(frappe.db.rollback, save_point="test_bulk_insert_locked")
+		frappe.db.sql("SET LOCAL lock_timeout = '100ms'")
+
+		with self.assertRaises(frappe.QueryTimeoutError):
+			frappe.db.bulk_insert("ToDo", ["name"], [[name]])
+
 	def test_bulk_update(self):
 		test_body = f"test_bulk_update - {random_string(10)}"
 
