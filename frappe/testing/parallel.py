@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -19,7 +20,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import click
@@ -49,6 +50,7 @@ class WorkerSite:
 	db_name: str | None = None
 	db_user: str | None = None
 	is_ephemeral: bool = False
+	redis_process: subprocess.Popen | None = None
 
 
 @dataclass
@@ -323,7 +325,63 @@ def _find_binary(*names: str) -> str:
 	for name in names:
 		if path := shutil.which(name):
 			return path
-	raise click.UsageError(f"Required database client not found in PATH: {', '.join(names)}")
+	raise click.UsageError(f"Required executable not found in PATH: {', '.join(names)}")
+
+
+def _find_free_port() -> int:
+	with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+		sock.bind(("127.0.0.1", 0))
+		return sock.getsockname()[1]
+
+
+def _start_ephemeral_redis() -> tuple[str, subprocess.Popen]:
+	redis_bin = _find_binary("redis-server")
+	port = _find_free_port()
+	proc = subprocess.Popen(
+		[
+			redis_bin,
+			"--bind",
+			"127.0.0.1",
+			"--port",
+			str(port),
+			"--save",
+			"",
+			"--appendonly",
+			"no",
+			"--loglevel",
+			"warning",
+		],
+		stdout=subprocess.DEVNULL,
+		stderr=subprocess.PIPE,
+	)
+	deadline = time.monotonic() + 5.0
+	while time.monotonic() < deadline:
+		if proc.poll() is not None:
+			err = (proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else "").strip()
+			raise click.UsageError(f"Failed to start worker redis-server on port {port}: {err}")
+		try:
+			with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+				if proc.stderr:
+					proc.stderr.close()
+				return f"redis://127.0.0.1:{port}", proc
+		except OSError:
+			time.sleep(0.02)
+	_terminate_processes([proc])
+	if proc.stderr:
+		proc.stderr.close()
+	raise click.UsageError(f"Timed out waiting for worker redis-server on port {port}.")
+
+
+def _attach_ephemeral_redis(worker_sites: list[WorkerSite]) -> None:
+	for index, ws in enumerate(worker_sites):
+		if not ws.is_ephemeral:
+			continue
+		redis_url, proc = _start_ephemeral_redis()
+		worker_sites[index] = replace(ws, redis_process=proc)
+		config_path = ws.sites_path / ws.name / "site_config.json"
+		config = json.loads(config_path.read_text(encoding="utf-8"))
+		config["redis_cache"] = redis_url
+		config_path.write_text(json.dumps(config, indent=1), encoding="utf-8")
 
 
 def _mariadb_connection_args(conf: dict) -> list[str]:
@@ -533,6 +591,7 @@ def provision_worker_sites(
 	else:
 		raise click.UsageError(f"Unsupported db_type '{db_type}' for parallel test execution.")
 
+	_attach_ephemeral_redis(worker_sites)
 	return worker_sites
 
 
@@ -542,6 +601,8 @@ def cleanup_worker_sites(
 	primary_site: str,
 	root_creds: dict[str, str | None] | None = None,
 ) -> None:
+	_terminate_processes([ws.redis_process for ws in worker_sites if ws.redis_process is not None])
+
 	ephemeral_sites = [ws for ws in worker_sites if ws.is_ephemeral and ws.name != primary_site]
 	for ws in ephemeral_sites:
 		site_dir = ws.sites_path / ws.name
@@ -783,7 +844,7 @@ def run_parallel(
 				spec = WorkerSpec(
 					worker_id=wid,
 					site=ws.name,
-					sites_path=str(ws.sites_path),
+					sites_path=".",
 					queue_dir=str(tmp_dir),
 					app=app,
 					verbose=verbose,
@@ -889,17 +950,7 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
-	for attr in ("cache", "role_permissions", "valid_columns", "new_doc_templates"):
-		if mapping := getattr(frappe.local, attr, None):
-			mapping.clear()
-	if client_cache := getattr(frappe.local, "client_cache", None):
-		if hasattr(client_cache, "cache"):
-			client_cache.cache.clear()
-	if getattr(frappe.local, "cache", None) is not None and getattr(frappe.local, "db", None) is not None:
-		try:
-			frappe.cache.delete_key("doctype_meta")
-		except Exception:
-			pass
+	frappe.clear_cache()
 
 
 def _load_lightmode_module_suite(module_name: str, params: TestParameters):
