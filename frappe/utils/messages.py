@@ -38,7 +38,7 @@ def msgprint(
 	:param wide: [optional] Show wide modal
 	:param realtime: Publish message immediately using websocket.
 	:param allow_dangerous_html: Allow arbitrary HTML in message.
-	:param flow_skill: [optional] Flow Skill, such as `erpnext/negative-stock`, that Flow loads when the user asks it about this error.
+	:param flow_skill: [optional] With `raise_exception`: Flow Skill, such as `erpnext/negative-stock`, that Flow loads when the user asks it about this error.
 	"""
 	import inspect
 

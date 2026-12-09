@@ -12,6 +12,8 @@ from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
 from frappe.utils.jinja import validate_template
 
+FLOW_SKILL = "frappe/print-formats"
+
 #: The fields the builder may hold in `draft_data`. Everything the builder can edit
 #: belongs here — a field left out stays live, so a margin would apply instantly
 #: while the layout waited for Save & Apply.
@@ -211,6 +213,7 @@ class PrintFormat(Document):
 		frappe.throw(
 			_("This format cannot use the PlutoPrint renderer: {0}").format(", ".join(blockers)),
 			title=_("PlutoPrint renderer unavailable"),
+			flow_skill=FLOW_SKILL,
 		)
 
 	def validate_typst_renderer(self):
@@ -231,6 +234,7 @@ class PrintFormat(Document):
 				frappe.throw(
 					_("This format uses a Typst block, so its PDF Renderer must be Typst."),
 					title=_("Typst block requires the Typst renderer"),
+					flow_skill=FLOW_SKILL,
 				)
 			return
 		blockers = typst_blockers(self, layout)
@@ -238,6 +242,7 @@ class PrintFormat(Document):
 			frappe.throw(
 				_("This format cannot use the Typst renderer: {0}").format(", ".join(blockers)),
 				title=_("Typst renderer unavailable"),
+				flow_skill=FLOW_SKILL,
 			)
 		self._validate_typst_block_markup(layout)
 
