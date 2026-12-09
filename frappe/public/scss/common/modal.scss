@@ -42,6 +42,7 @@
 	}
 	box-shadow: $modal-content-box-shadow;
 	outline: 0;
+	font-size: var(--text-base);
 	--modal-bg: var(--surface-elevation-1);
 }
 
