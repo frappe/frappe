@@ -279,7 +279,7 @@ def fetch_job_ids(queue: Queue, status: str) -> list[str]:
 	return []
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_failed_jobs():
 	frappe.only_for("System Manager")
 	for queue in get_queues():
@@ -301,12 +301,12 @@ def get_all_queued_jobs():
 	return [job for job in jobs if for_current_site(job)]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_job(job_id: str):
 	frappe.get_doc("RQ Job", job_id).stop_job()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_custom_queues():
 	frappe.has_permission("RQ Job", throw=True)
 	return list((frappe.conf.workers or {}).keys())
