@@ -166,7 +166,7 @@ class TestPermissions(IntegrationTestCase):
 			frappe.delete_doc("Role", role_name, ignore_missing=True, force=True)
 			for name in (owner_only_dt, shared_dt):
 				frappe.delete_doc("DocType", name, ignore_missing=True, force=True)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep
 
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
