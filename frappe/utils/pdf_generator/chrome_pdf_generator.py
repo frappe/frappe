@@ -233,16 +233,25 @@ class ChromePDFGenerator:
 		chromium survives forever. Such processes are reparented to init, launchd
 		or a subreaper like `systemd --user`, so before starting a new one kill
 		every headless process of this bench's chromium binary whose parent is
-		neither a Python worker nor chromium itself.
+		pid 1. For the binary downloaded into the bench, which nothing else runs,
+		a parent that is neither a Python worker nor chromium itself counts too.
 		"""
 		chromium_path = os.path.realpath(self._chromium_path)
 		owners = {psutil.Process().exe(), chromium_path}
-		for proc in psutil.process_iter(["exe", "cmdline"]):
+		bench_chromium_dir = os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		is_bench_chromium = chromium_path.startswith(bench_chromium_dir)
+		for proc in psutil.process_iter(["exe", "ppid", "cmdline"]):
 			try:
 				if (
 					proc.info["exe"] == chromium_path
 					and "--headless" in (proc.info["cmdline"] or [])
-					and _exe(proc.parent()) not in owners
+					and (
+						proc.info["ppid"] == 1
+						or (
+							is_bench_chromium
+							and os.path.realpath(psutil.Process(proc.info["ppid"]).exe()) not in owners
+						)
+					)
 				):
 					for child in proc.children(recursive=True):
 						child.kill()
@@ -332,11 +341,4 @@ class ChromePDFGenerator:
 			)
 		except requests.RequestException as e:
 			frappe.log_error(f"An error occurred: {e}")
-		return None
-
-
-def _exe(proc):
-	try:
-		return proc.exe() if proc else None
-	except psutil.Error:
 		return None
