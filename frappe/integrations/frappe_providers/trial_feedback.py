@@ -11,6 +11,7 @@ import requests
 import frappe
 from frappe import _
 from frappe.integrations.frappe_providers.cloud_settings import PilotClient, is_v2_site
+from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, get_fullname, now_datetime
 
 SALES_CRM_URL = "https://crm.frappe.io"
@@ -27,6 +28,7 @@ def sales_crm_url() -> str:
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=5, seconds=60 * 60)
 def submit_trial_feedback(
 	app: str,
 	reasons: list[str] | None = None,
@@ -80,6 +82,8 @@ def send_feedback(request: str) -> None:
 
 def retry_pending_feedback() -> None:
 	"""Resend undelivered feedback, giving up on what is over a day old."""
+	if not is_v2_site():
+		return
 	now = now_datetime()
 	pending = frappe.get_all(
 		"Integration Request",
