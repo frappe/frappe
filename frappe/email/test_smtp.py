@@ -1,12 +1,32 @@
 # Copyright (c) 2020, Frappe Technologies Pvt. Ltd. and Contributors
 # License: The MIT License
 
-from unittest.mock import Mock
+from smtplib import SMTP_SSL
+from unittest.mock import ANY, Mock, call, patch
 
 import frappe
 from frappe.email.doctype.email_account.email_account import EmailAccount
+from frappe.email.oauth import Oauth
 from frappe.email.smtp import SMTPServer
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, UnitTestCase
+
+
+class TestSMTPOAuth(UnitTestCase):
+	def test_greets_before_authenticating_on_implicit_tls(self):
+		smtp = SMTP_SSL(local_hostname="client.example.com")
+		greeting = call("ehlo", "client.example.com")
+		replies = iter([(250, b"smtp.example.com\nAUTH XOAUTH2"), (334, b""), (235, b"Accepted")])
+
+		with patch.object(smtp, "putcmd") as putcmd, patch.object(smtp, "getreply") as getreply:
+			def reply():
+				if putcmd.call_args_list[0] != greeting:
+					return 503, b"5.5.1 EHLO/HELO first"
+				return next(replies)
+
+			getreply.side_effect = reply
+			Oauth(smtp, "Test OAuth Account", "user@example.com", "dummy-token").connect()
+
+		self.assertEqual(putcmd.call_args_list, [greeting, call("AUTH", "XOAUTH2"), call(ANY, "")])
 
 
 class TestSMTP(IntegrationTestCase):
