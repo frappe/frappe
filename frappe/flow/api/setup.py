@@ -275,12 +275,15 @@ def _check(
 ) -> dict[str, Any] | None:
 	"""A one-message call to the model, or one input to embed: None when it answers, else why it
 	didn't."""
-	import litellm
-
-	from frappe.flow.lib.model import litellm_route
+	from frappe.flow.lib.model import SITE_PROVIDER, litellm_route
 
 	provider, _sep, model = model_id.partition("/")
 	route, base_url = litellm_route(model_id, base_url)  # a Grove model is behind its gateway's API
+	if provider == SITE_PROVIDER:
+		return check_grove(route, api_key, base_url, embedding)  # a Grove site never loads LiteLLM
+
+	import litellm
+
 	kwargs: dict[str, Any] = {"model": route, "api_key": api_key, "timeout": 20}
 	if base_url:
 		kwargs["api_base"] = base_url
@@ -298,15 +301,51 @@ def _check(
 			"not_offered", _("{0} doesn't offer this model to your key.").format(_label(provider))
 		)
 	except Exception as e:
-		text = str(e).lower()
-		if any(sign in text for sign in NO_CREDIT):
-			return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
-		if "max_tokens" in text or "max tokens" in text:
-			return None  # it answered, only longer than the check allows
-		if any(sign in text for sign in NO_MODEL):
-			return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
-		return _refused("failed", _reason(e))
+		return _refusal_in(e, provider, model)
 	return None
+
+
+def check_grove(route: str, api_key: str | None, base_url: str, embedding: bool) -> dict[str, Any] | None:
+	"""The same check as a plain request to Grove's gateway."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
+	api, _sep, model = route.partition("/")
+	label = _label(SITE_PROVIDER)
+	headers = {"Authorization": f"Bearer {api_key}"}
+	body: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": "ping"}]}
+	if embedding:
+		url, body = f"{base_url}/embeddings", {"model": model, "input": ["ping"]}
+	elif api == "anthropic":
+		url, body["max_tokens"] = f"{base_url}/v1/messages", 16
+		headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
+	else:
+		url, body["max_completion_tokens"] = f"{base_url}/chat/completions", 16
+	try:
+		response = requests.post(url, headers=headers, json=body, timeout=20)
+	except requests.RequestException:
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.ok:
+		return None
+	if response.status_code == 401:
+		return _refused("wrong_key", _("{0} didn't accept this key.").format(label))
+	if response.status_code in (502, 503, 504):
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.status_code in (403, 404):
+		return _refused("not_offered", _("{0} doesn't offer this model to your key.").format(label))
+	error = Exception(response.text or f"Error code: {response.status_code}")
+	return _refusal_in(error, SITE_PROVIDER, model)
+
+
+def _refusal_in(e: Exception, provider: str, model: str) -> dict[str, Any] | None:
+	"""Why a call failed, read from the service's own words; None when it did answer."""
+	text = str(e).lower()
+	if any(sign in text for sign in NO_CREDIT):
+		return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
+	if "max_tokens" in text or "max tokens" in text:
+		return None  # it answered, only longer than the check allows
+	if any(sign in text for sign in NO_MODEL):
+		return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
+	return _refused("failed", _reason(e))
 
 
 def _reason(e: Exception) -> str:
