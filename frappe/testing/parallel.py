@@ -940,8 +940,9 @@ def _print_summary(summary_parts: list[Path], wall_seconds: float, passed: bool)
 
 
 def _reset_module_state(site: str, sites_path: str) -> None:
-	if hasattr(frappe.local, "request"):
-		del frappe.local.request
+	for attr in ("request", "monitor"):
+		if hasattr(frappe.local, attr):
+			delattr(frappe.local, attr)
 	if getattr(frappe.local, "site", None) != site or getattr(frappe.local, "db", None) is None:
 		frappe.init(site, sites_path=sites_path)
 		frappe.connect()
