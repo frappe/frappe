@@ -17,6 +17,7 @@ function authenticate_with_frappe(socket, next) {
 
 	if (namespace != get_site_name(socket)) {
 		next(new Error("Invalid namespace"));
+		return;
 	}
 
 	if (get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)) {
