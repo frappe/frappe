@@ -328,7 +328,7 @@ class StudioApp(WebsiteGenerator):
 			frappe.throw(_("Folder {0} already exists.").format(new_path))
 		move_folder(old_path, new_path)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def generate_app_build(self) -> dict:
 		"""Build the app bundle. Failures are logged to an Error Log and returned as
 		`build_error` instead of raised, so callers can surface them in the UI."""
@@ -354,7 +354,7 @@ class StudioApp(WebsiteGenerator):
 			studio_app=self.name, is_standard=self.is_standard, frappe_app=self.frappe_app
 		).build()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def publish_app(self):
 		pages = self.pages
 		unresolved_variants = []
@@ -368,7 +368,7 @@ class StudioApp(WebsiteGenerator):
 			**self.generate_app_build(),
 		}
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def unpublish_app(self):
 		for page in self.pages:
 			page_doc = frappe.get_doc("Studio Page", page)
@@ -417,7 +417,7 @@ class StudioApp(WebsiteGenerator):
 			frappe.log_error(f"Error reading manifest for app {self.name}: {e!s}")
 			return None
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def enable_app_export(self, target_app: str):
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		validate_installed_app(target_app)
@@ -440,13 +440,13 @@ class StudioApp(WebsiteGenerator):
 			frappe.get_doc("Studio Page", page_name).export_script_to_file()
 		export_db_files_to_disk(self)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_discarded_export_files(self) -> list[str]:
 		"""List export files that disabling export cannot preserve in the database."""
 		self.check_permission("write")
 		return discarded_export_files(self)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def disable_app_export(self, confirm_discarded: bool = False):
 		discarded = discarded_export_files(self)
 		if discarded and not sbool(confirm_discarded):
