@@ -332,6 +332,12 @@ class TestPdf(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 		chromium = os.path.realpath(find_or_download_chromium_executable())
+		if not chromium.startswith(
+			os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		):
+			self.skipTest(
+				"Only the Chromium downloaded into the bench is reaped when its parent is not pid 1"
+			)
 		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
 		holder = subprocess.Popen(
 			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
