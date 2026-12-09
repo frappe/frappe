@@ -1418,7 +1418,7 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
 				query.run(auto_commit=commit)
 	if commit:
 		# the last commit began a transaction at READ COMMITTED; begin the caller's next one at its level
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 
 
 def reset_user_data(user):
