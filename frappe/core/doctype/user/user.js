@@ -174,6 +174,10 @@ frappe.ui.form.on("User", {
 				);
 			}
 
+			if (frm.doc.__onload?.can_change_email) {
+				frm.add_custom_button(__("Change Email"), () => frm.events.change_email(frm));
+			}
+
 			frm.add_custom_button(
 				__("Reset Password"),
 				function () {
@@ -321,6 +325,67 @@ frappe.ui.form.on("User", {
 			"email",
 			frm.is_new() || (frm.doc.name !== "Guest" && frappe.user.has_role("System Manager"))
 		);
+	},
+	change_email(frm) {
+		const method = (name) => `frappe.core.doctype.user.user.${name}`;
+		const dialog = new frappe.ui.Dialog({
+			title: __("Change Email"),
+			fields: [
+				{
+					fieldname: "new_email",
+					fieldtype: "Data",
+					options: "Email",
+					label: __("New Email"),
+					reqd: 1,
+					description: __(
+						"Can't get emails at your current address? Ask a System Manager to change it."
+					),
+				},
+				{ fieldname: "code", fieldtype: "Data", hidden: 1 },
+			],
+		});
+
+		const ask_for_code = (email, verify_method, label, on_verified) => {
+			dialog.set_value("code", "");
+			dialog.set_df_property(
+				"code",
+				"label",
+				__("Code sent to {0}", [frappe.utils.escape_html(email)])
+			);
+			dialog.set_df_property("code", "hidden", 0);
+			dialog.set_df_property("code", "reqd", 1);
+			dialog.set_primary_action(label, ({ code }) =>
+				frappe
+					.call({ method: method(verify_method), args: { code }, freeze: true })
+					.then(on_verified)
+			);
+		};
+
+		dialog.set_primary_action(__("Continue"), ({ new_email }) =>
+			frappe
+				.call({
+					method: method("request_email_change"),
+					args: { new_email },
+					freeze: true,
+				})
+				.then(() => {
+					new_email = new_email.trim().toLowerCase();
+					dialog.set_df_property("new_email", "read_only", 1);
+					ask_for_code(frm.doc.email, "verify_current_email", __("Continue"), () =>
+						ask_for_code(new_email, "confirm_email_change", __("Change Email"), () => {
+							dialog.hide();
+							frm.reload_doc();
+							frappe.show_alert({
+								message: __("Your email is now {0}", [
+									frappe.utils.escape_html(new_email),
+								]),
+								indicator: "green",
+							});
+						})
+					);
+				})
+		);
+		dialog.show();
 	},
 	create_user_email: function (frm) {
 		frappe.call({

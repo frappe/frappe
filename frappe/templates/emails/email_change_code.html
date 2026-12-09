@@ -1,0 +1,15 @@
+{% if to_old_email %}
+<h1 class="email-title">{{ _("Your code to change your email") }}</h1>
+<div class="email-body">
+	<p>{{ _("Enter this code to change the email of your {0} account to {1}. It expires in {2} minutes.").format(app_name, new_email, minutes) }}</p>
+	<div class="email-code">{{ code }}</div>
+	<p class="email-ignore">{{ _("If you didn't ask for this, someone else may be using your account. Don't share this code with anyone, and tell your administrator.") }}</p>
+</div>
+{% else %}
+<h1 class="email-title">{{ _("Confirm your new email") }}</h1>
+<div class="email-body">
+	<p>{{ _("Enter this code to use this address for your {0} account. It expires in {1} minutes.").format(app_name, minutes) }}</p>
+	<div class="email-code">{{ code }}</div>
+	<p class="email-ignore">{{ _("If you didn't ask for this, you can safely ignore this email. Nothing will change.") }}</p>
+</div>
+{% endif %}
