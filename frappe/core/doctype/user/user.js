@@ -328,6 +328,7 @@ frappe.ui.form.on("User", {
 	},
 	change_email(frm) {
 		const method = (name) => `frappe.core.doctype.user.user.${name}`;
+
 		const dialog = new frappe.ui.Dialog({
 			title: __("Change Email"),
 			fields: [
@@ -341,12 +342,14 @@ frappe.ui.form.on("User", {
 						"Can't get emails at your current address? Ask a System Manager to change it."
 					),
 				},
-				{ fieldname: "code", fieldtype: "Data", hidden: 1 },
+				{ fieldname: "code", fieldtype: "Data", length: 6, hidden: 1 },
 			],
 		});
 
 		const ask_for_code = (email, verify_method, label, on_verified) => {
+			dialog.clear_alert();
 			dialog.set_value("code", "");
+
 			dialog.set_df_property(
 				"code",
 				"label",
@@ -354,37 +357,71 @@ frappe.ui.form.on("User", {
 			);
 			dialog.set_df_property("code", "hidden", 0);
 			dialog.set_df_property("code", "reqd", 1);
+
+			const code_field = dialog.get_field("code");
+			code_field.$input.attr({ inputmode: "numeric", autocomplete: "one-time-code" });
+			dialog.set_focus(code_field);
+
 			dialog.set_primary_action(label, ({ code }) =>
 				frappe
-					.call({ method: method(verify_method), args: { code }, freeze: true })
+					.call({
+						method: method(verify_method),
+						args: { code },
+						freeze: true,
+						error_handlers: {
+							LinkExpired: (r) => {
+								ask_for_new_email(__("Send New Code"));
+								dialog.set_alert(
+									JSON.parse(JSON.parse(r._server_messages)[0]).message,
+									"warning"
+								);
+							},
+						},
+					})
 					.then(on_verified)
 			);
 		};
 
-		dialog.set_primary_action(__("Continue"), ({ new_email }) =>
-			frappe
-				.call({
-					method: method("request_email_change"),
-					args: { new_email },
-					freeze: true,
-				})
-				.then(() => {
-					new_email = new_email.trim().toLowerCase();
-					dialog.set_df_property("new_email", "read_only", 1);
-					ask_for_code(frm.doc.email, "verify_current_email", __("Continue"), () =>
-						ask_for_code(new_email, "confirm_email_change", __("Change Email"), () => {
-							dialog.hide();
-							frm.reload_doc();
-							frappe.show_alert({
-								message: __("Your email is now {0}", [
-									frappe.utils.escape_html(new_email),
-								]),
-								indicator: "green",
-							});
-						})
-					);
-				})
-		);
+		const ask_for_new_email = (label) => {
+			dialog.set_df_property("new_email", "read_only", 0);
+			dialog.set_df_property("code", "hidden", 1);
+			dialog.set_df_property("code", "reqd", 0);
+
+			dialog.set_primary_action(label, ({ new_email }) =>
+				frappe
+					.call({
+						method: method("request_email_change"),
+						args: { new_email },
+						freeze: true,
+					})
+					.then(({ message: current_email }) => {
+						new_email = new_email.trim().toLowerCase();
+
+						dialog.set_df_property("new_email", "read_only", 1);
+
+						ask_for_code(current_email, "verify_current_email", __("Continue"), () =>
+							ask_for_code(
+								new_email,
+								"confirm_email_change",
+								__("Change Email"),
+								() => {
+									dialog.hide();
+									frm.reload_doc();
+									frappe.show_alert({
+										message: __("Your email is now {0}", [
+											frappe.utils.escape_html(new_email),
+										]),
+										indicator: "green",
+									});
+								}
+							)
+						);
+					})
+			);
+		};
+
+		ask_for_new_email(__("Continue"));
+
 		dialog.show();
 	},
 	create_user_email: function (frm) {

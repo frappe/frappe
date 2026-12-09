@@ -1575,17 +1575,23 @@ EMAIL_CHANGE_CODE_ATTEMPTS = 5
 
 
 @frappe.whitelist(methods=["POST"])
-@rate_limit(limit=5, seconds=60 * 60, user_based=True)
-def request_email_change(new_email: str) -> None:
+def request_email_change(new_email: str) -> str:
 	"""Start changing the current user's email to `new_email`: mail a code to their current email.
 
-	A new request replaces the previous one."""
+	A new request replaces the previous one. Returns the current email the code was sent to."""
 	user: User = frappe.get_doc("User", frappe.session.user)
 	new_email = new_email.strip().lower()
 	_validate_email_change(user, new_email)
 	if not _can_send_email():
 		throw(_("Email isn't set up on this site yet. Ask a System Manager to change your email."))
 
+	_start_email_change(user, new_email)
+	return user.email
+
+
+@rate_limit(limit=5, seconds=60 * 60, user_based=True)
+def _start_email_change(user: "User", new_email: str) -> None:
+	"""Mail the first code; only requests that send a code count towards the limit, so a typo doesn't."""
 	_send_email_change_code(user.name, {"old_email": user.email, "new_email": new_email}, step="old_email")
 
 
@@ -1604,7 +1610,10 @@ def confirm_email_change(code: str) -> None:
 
 	user: User = frappe.get_doc("User", frappe.session.user)
 	if user.email != request["old_email"]:
-		throw(_("Your email changed after you asked to change it. Please start again."))
+		throw(
+			_("Your email changed after you asked to change it. Please request a new code."),
+			frappe.LinkExpired,
+		)
 
 	_validate_email_change(user, request["new_email"])
 	user.email = request["new_email"]
@@ -1648,7 +1657,7 @@ def _can_send_email() -> bool:
 def _send_email_change_code(user: str, request: dict, step: str) -> None:
 	code = f"{secrets.randbelow(10**6):06}"
 	expiry = EMAIL_CHANGE_CODE_EXPIRY_MINUTES * 60
-	request |= {"step": step, "code": sha256_hash(code), "attempts": 0, "expires_at": time.time() + expiry}
+	request |= {"step": step, "code": sha256_hash(code), "expires_at": time.time() + expiry}
 	frappe.cache.set_value(_email_change_cache_key(user), request, expires_in_sec=expiry)
 
 	app_name = _get_app_name()
@@ -1676,20 +1685,21 @@ def _check_email_change_code(user: str, code: str, step: str) -> dict:
 	cache_key = _email_change_cache_key(user)
 	request = frappe.cache.get_value(cache_key)
 	if not request or request["step"] != step or request["expires_at"] < time.time():
-		throw(_("This code has expired. Please start again."))
+		throw(_("This code has expired. Please request a new one."), frappe.LinkExpired)
 
-	if not secrets.compare_digest(request["code"], sha256_hash(code.strip())):
-		request["attempts"] += 1
-		if request["attempts"] >= EMAIL_CHANGE_CODE_ATTEMPTS:
-			frappe.cache.delete_value(cache_key)
-			throw(_("Too many wrong codes. Please start again."))
+	if secrets.compare_digest(request["code"], sha256_hash(code.strip())):
+		return request
 
-		frappe.cache.set_value(
-			cache_key, request, expires_in_sec=max(1, int(request["expires_at"] - time.time()))
-		)
-		throw(_("This code is incorrect."))
+	# counted atomically, so wrong codes sent in parallel can't get past the limit
+	attempts_key = frappe.cache.make_key(f"{cache_key}:attempts:{request['code']}")
+	frappe.cache.set(  # nosemgrep: frappe-cache-breaks-multitenancy
+		attempts_key, 0, ex=max(1, int(request["expires_at"] - time.time())), nx=True
+	)
+	if frappe.cache.incrby(attempts_key, 1) >= EMAIL_CHANGE_CODE_ATTEMPTS:
+		frappe.cache.delete_value(cache_key)
+		throw(_("Too many wrong codes. Please request a new one."), frappe.LinkExpired)
 
-	return request
+	throw(_("This code is incorrect."))
 
 
 def _email_change_cache_key(user: str) -> str:
