@@ -18,6 +18,20 @@ if TYPE_CHECKING:
 	from frappe.tests.utils.test_capabilities import TestService
 
 
+def _parse_workers(_context, _parameter, value: str | None) -> int | None:
+	if value is None:
+		return None
+	if value.strip().lower() == "auto":
+		return os.cpu_count() or 1
+	try:
+		parsed = int(value)
+	except ValueError as error:
+		raise click.BadParameter("Expected a positive integer or 'auto'.") from error
+	if parsed < 1:
+		raise click.BadParameter("Expected a positive integer or 'auto'.")
+	return parsed
+
+
 def _parse_test_service(_context, _parameter, value: str | None) -> "TestService | None":
 	if value is None:
 		return None
@@ -343,6 +357,13 @@ def _get_doctypes_for_module_def(app, module_def):
 	help="Run only tests that declare a required service (for example, web-server).",
 )
 @click.option("--lightmode", is_flag=True, default=False)
+@click.option(
+	"--workers",
+	callback=_parse_workers,
+	metavar="N|auto",
+	default=None,
+	help="Number of local worker processes to run tests in parallel (positive integer or 'auto').",
+)
 @pass_context
 def run_tests(
 	context: CliCtxObj,
@@ -363,32 +384,60 @@ def run_tests(
 	lightmode=False,
 	test_service=None,
 	debug=False,
+	workers=None,
 ):
 	"""Run python unit-tests"""
+	import frappe
+
+	tests = test
+	site = get_site(context)
+
+	frappe.init(site)
+	allow_tests = frappe.conf.allow_tests
+
+	if not (allow_tests or os.environ.get("CI")):
+		click.secho("Testing is disabled for the site!", bold=True)
+		click.secho("You can enable tests by entering following command:")
+		click.secho(f"bench --site {site} set-config allow_tests true", fg="green")
+		return
+
+	if skip_test_records:
+		click.secho("--skip-test-records is deprecated and without effect!", bold=True)
+		click.secho("All records are loaded lazily on first use, so the flag is useless, now.")
+		click.secho("Simply remove the flag.", fg="green")
+		return
+
+	if workers is not None and workers > 1:
+		if debug or profile:
+			raise click.UsageError("--debug and --profile cannot be used with parallel test execution.")
+
+		from frappe.testing.parallel import run_parallel
+
+		if run_parallel(
+			site=site,
+			workers=workers,
+			app=app,
+			module=module,
+			doctype=doctype,
+			module_def=module_def,
+			verbose=context.verbose,
+			tests=tests,
+			force=context.force,
+			coverage=coverage,
+			junit_xml_output=junit_xml_output,
+			doctype_list_path=doctype_list_path,
+			failfast=failfast,
+			case=case,
+			skip_before_tests=skip_before_tests,
+			selected_categories=[] if test_category == "all" else [test_category],
+			lightmode=lightmode,
+			test_service=test_service,
+		):
+			return
 
 	from frappe.coverage import CodeCoverage
 
 	with CodeCoverage(coverage, app):
-		import frappe
-
-		tests = test
-		site = get_site(context)
-
-		frappe.init(site)
-		allow_tests = frappe.conf.allow_tests
-
-		if not (allow_tests or os.environ.get("CI")):
-			click.secho("Testing is disabled for the site!", bold=True)
-			click.secho("You can enable tests by entering following command:")
-			click.secho(f"bench --site {site} set-config allow_tests true", fg="green")
-			return
-
-		if skip_test_records:
-			click.secho("--skip-test-records is deprecated and without effect!", bold=True)
-			click.secho("All records are loaded lazily on first use, so the flag is useless, now.")
-			click.secho("Simply remove the flag.", fg="green")
-			return
-
 		main(
 			site,
 			app,
