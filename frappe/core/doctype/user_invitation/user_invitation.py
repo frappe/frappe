@@ -49,7 +49,7 @@ class UserInvitation(Document):
 		user.save(ignore_permissions)
 		self._run_after_accept_hooks(user, user_inserted)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def cancel_invite(self):
 		if self.status != "Pending":
 			return False
@@ -67,7 +67,7 @@ class UserInvitation(Document):
 		)
 		return True
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def expire(self):
 		if self.status != "Pending":
 			return

@@ -297,7 +297,7 @@ class User(Document):
 			self.send_me_a_copy = 0
 			self.allowed_in_mentions = 0
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def populate_role_profile_roles(self):
 		if not self.role_profiles:
 			return
@@ -1156,7 +1156,7 @@ def email_as_user_id_in_tests() -> bool:
 	return any(frappe.get_hooks("email_as_user_id_in_tests"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_timezones():
 	return {"timezones": _get_timezones()}
 
@@ -1168,7 +1168,7 @@ def _get_timezones():
 	return sorted(pytz.common_timezones)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_roles():
 	"""return all roles"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1193,7 +1193,7 @@ def get_all_roles():
 	return sorted([role.get("name") for role in roles])
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_current_user_roles() -> list[str]:
 	"""Return the logged-in user's roles.
 
@@ -1203,7 +1203,7 @@ def get_current_user_roles() -> list[str]:
 	return frappe.get_roles()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_perm_info(role: str):
 	"""get permission info"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1323,12 +1323,12 @@ def test_password_strength(
 		return {"score": result["score"], "feedback": result["feedback"]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_email_account(email: str):
 	return frappe.get_list("Email Account", filters={"email_id": email})
 
 
-@frappe.whitelist(allow_guest=False)
+@frappe.whitelist(allow_guest=False, methods=["GET", "POST"])
 def get_email_awaiting(user: str):
 	if user != frappe.session.user:
 		frappe.has_permission("User", "read", doc=user, throw=True)
@@ -1574,7 +1574,7 @@ def change_password(user: str, new_password: str, logout_all_sessions: int = 1) 
 	user_doc.save()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]):
 	doctype = "User"
@@ -1741,7 +1741,7 @@ def throttle_user_creation():
 		frappe.throw(_("Throttled"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_module_profile(module_profile: str):
 	frappe.has_permission("Module Profile", "read", throw=True)
 	module_profile = frappe.get_doc("Module Profile", {"module_profile_name": module_profile})
@@ -1889,7 +1889,7 @@ def generate_keys(user: str):
 	return {"api_key": user_details.api_key, "api_secret": api_secret}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def switch_theme(theme: str):
 	if theme in ["Dark", "Light", "Automatic"]:
 		frappe.db.set_value("User", frappe.session.user, "desk_theme", theme)
@@ -1944,7 +1944,7 @@ def impersonate(user: str, reason: str):
 	frappe.local.login_manager.impersonate(user)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @rate_limit(limit=10, seconds=60 * 60, methods="POST")
 def clear_session(sid_hash: str):
 	from frappe.sessions import delete_session
