@@ -43,6 +43,8 @@ export type Fieldtype =
 	| "Text"
 	| "JSON"
 	| "Code"
+	| "Date"
+	| "Datetime"
 export type DocTypeField = {
 	fieldname: string
 	fieldtype: Fieldtype
