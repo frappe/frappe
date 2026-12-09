@@ -6,7 +6,10 @@ import { ref } from "vue";
 const viewportHeight = ref(0);
 vi.mock("@vueuse/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@vueuse/core")>();
-  return { ...actual, useElementSize: () => ({ width: ref(0), height: viewportHeight }) };
+  return {
+    ...actual,
+    useElementSize: () => ({ width: ref(0), height: viewportHeight }),
+  };
 });
 
 const { useVirtualRows } = await import("../useVirtualRows");
