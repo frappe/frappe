@@ -69,6 +69,7 @@ class WorkerSpec:
 	coverage_file: str | None = None
 	junit_xml_output: str | None = None
 	summary_file: str | None = None
+	retries: int = 0
 
 
 class WorkQueue:
@@ -115,6 +116,74 @@ def discover_app_test_modules(apps: list[str]) -> list[ModuleTarget]:
 	]
 	targets.sort(key=lambda item: (-item.size, item.module))
 	return targets
+
+
+def select_shard(targets: list[ModuleTarget], shard_index: int, shard_total: int) -> list[ModuleTarget]:
+	if shard_total <= 1:
+		return list(targets)
+	buckets: list[list[ModuleTarget]] = [[] for _ in range(shard_total)]
+	weights = [0] * shard_total
+	for target in targets:
+		idx = min(range(shard_total), key=lambda i: (weights[i], i))
+		buckets[idx].append(target)
+		weights[idx] += max(target.size, 1)
+	return buckets[shard_index - 1]
+
+
+def load_module_list(path: str, app: str | None = None) -> list[ModuleTarget]:
+	targets: list[ModuleTarget] = []
+	seen: set[str] = set()
+	for raw_line in Path(path).read_text(encoding="utf-8").splitlines():
+		entry = raw_line.strip()
+		if not entry or entry.startswith("#"):
+			continue
+		if entry.endswith(".py") or "/" in entry:
+			normalized = entry.removeprefix("./").removesuffix(".py").replace("/", ".")
+		else:
+			normalized = entry
+		if normalized in seen:
+			continue
+		seen.add(normalized)
+		target_app = app or normalized.split(".")[0]
+		size = 0
+		try:
+			app_root = Path(frappe.get_app_path(target_app)).parent
+			file_path = app_root.joinpath(*normalized.split(".")).with_suffix(".py")
+			if file_path.is_file():
+				size = file_path.stat().st_size
+		except Exception:
+			pass
+		targets.append(ModuleTarget(app=target_app, module=normalized, size=size))
+	targets.sort(key=lambda item: (-item.size, item.module))
+	return targets
+
+
+def retry_failed_tests(result, retries: int, *, failfast: bool = False):
+	from frappe.parallel_test_runner import report_flaky
+	from frappe.testing.result import TestResult
+
+	for _ in range(retries):
+		failed = [test for test, _ in result.failures + result.errors]
+		if not failed or not all(hasattr(test, "_testMethodName") for test in failed):
+			return result
+		names = [test.id() for test in failed]
+		first_error = {
+			test.id(): (trace.strip().splitlines() or [""])[-1]
+			for test, trace in result.failures + result.errors
+		}
+		click.secho(f"\nRunning {len(names)} failed test(s) again", fg="yellow")
+		if getattr(frappe.local, "db", None) is not None:
+			frappe.db.rollback()
+		retry_result = TestResult(stream=sys.stderr, descriptions=True, verbosity=2, failfast=failfast)
+		retry_result.startTestRun()
+		unittest.TestLoader().loadTestsFromNames(names)(retry_result)
+		retry_result.stopTestRun()
+		still = {test.id() for test, _ in retry_result.failures + retry_result.errors}
+		if flaky := [name for name in names if name not in still]:
+			click.secho(f"Flaky, passed when run again: {', '.join(flaky)}", fg="yellow")
+			report_flaky({name: first_error[name] for name in flaky})
+		result = retry_result
+	return result
 
 
 def discover_doctype_test_modules(doctypes: list[str], app: str | None = None) -> list[ModuleTarget]:
@@ -592,9 +661,12 @@ def _discover_targets(
 	doctype: str | None,
 	doctype_list_path: str | None,
 	module_def: str | None,
+	module_list_path: str | None = None,
 ) -> list[ModuleTarget]:
 	if module:
 		return [ModuleTarget(app=app or module.split(".")[0], module=module)]
+	if module_list_path:
+		return load_module_list(module_list_path, app=app)
 	try:
 		frappe.init(site, sites_path=str(sites_path))
 		if doctype or doctype_list_path:
@@ -631,17 +703,20 @@ def run_parallel(
 	coverage: bool = False,
 	junit_xml_output: str | None = None,
 	doctype_list_path: str | None = None,
+	module_list_path: str | None = None,
 	failfast: bool = False,
 	case: str | None = None,
 	skip_before_tests: bool = False,
 	selected_categories: list[str] | None = None,
 	lightmode: bool = False,
 	test_service=None,
+	shard: tuple[int, int] | None = None,
+	retries: int = 0,
 ) -> bool:
-	if sum(arg is not None for arg in (doctype, doctype_list_path, module_def, module)) > 1:
+	if sum(arg is not None for arg in (doctype, doctype_list_path, module_def, module, module_list_path)) > 1:
 		raise click.UsageError(
 			"Error: The following arguments are mutually exclusive: "
-			"doctype, doctype_list_path, module_def, and module. Please specify only one of these."
+			"doctype, doctype_list_path, module_def, module, and module_list_path. Please specify only one of these."
 		)
 	if force:
 		raise click.UsageError("--force cannot be used with parallel test execution.")
@@ -650,7 +725,14 @@ def run_parallel(
 		return False
 
 	sites_path = Path(getattr(frappe.local, "sites_path", ".")).resolve()
-	targets = _discover_targets(site, sites_path, app, module, doctype, doctype_list_path, module_def)
+	targets = _discover_targets(
+		site, sites_path, app, module, doctype, doctype_list_path, module_def, module_list_path
+	)
+	if shard is not None:
+		targets = select_shard(targets, shard[0], shard[1])
+	if not targets:
+		click.secho("No test modules matched.", fg="yellow")
+		return True
 	if len(targets) <= 1:
 		click.secho("Only one test module matched; falling back to serial execution.", fg="yellow")
 		return False
@@ -715,6 +797,7 @@ def run_parallel(
 					coverage_file=str(files["cov"]) if files["cov"] else None,
 					junit_xml_output=str(files["junit"]) if files["junit"] else None,
 					summary_file=str(files["summary"]),
+					retries=retries,
 				)
 				spec_path = tmp_dir / f"worker-{wid}.spec.json"
 				spec_path.write_text(json.dumps(asdict(spec)), encoding="utf-8")
@@ -751,10 +834,15 @@ def run_parallel(
 			if junit_xml_output:
 				merge_junit_xml([f["junit"] for f in worker_files if f["junit"]], Path(junit_xml_output))
 			if coverage:
+				combined_cov = (
+					Path(os.environ["COVERAGE_FILE"])
+					if os.environ.get("COVERAGE_FILE")
+					else tmp_dir / ".coverage.combined"
+				)
 				combine_worker_coverage(
 					[f["cov"] for f in worker_files if f["cov"]],
 					app,
-					combined_data_file=tmp_dir / ".coverage.combined",
+					combined_data_file=combined_cov,
 				)
 			_print_summary(
 				[f["summary"] for f in worker_files], time.monotonic() - start_time, exit_code == 0
@@ -841,9 +929,11 @@ def run_worker(spec: WorkerSpec) -> int:
 
 	def _record(result) -> bool:
 		counts["tests_run"] += result.testsRun
+		counts["skipped"] += len(result.skipped)
+		if not result.wasSuccessful() and spec.retries > 0:
+			result = retry_failed_tests(result, spec.retries, failfast=spec.failfast)
 		counts["failures"] += len(result.failures)
 		counts["errors"] += len(result.errors)
-		counts["skipped"] += len(result.skipped)
 		return result.wasSuccessful()
 
 	with CodeCoverage(spec.coverage, spec.app, data_file=spec.coverage_file, generate_xml=False):
