@@ -375,7 +375,7 @@ class TestParallelTests(UnitTestCase):
 			summary_file = tmp_dir / "summary.json"
 			spec = WorkerSpec(
 				worker_id=0,
-				site="test.local",
+				site=frappe.local.site,
 				sites_path=tmp,
 				queue_dir=tmp,
 				app="sample",
@@ -383,25 +383,28 @@ class TestParallelTests(UnitTestCase):
 				summary_file=str(summary_file),
 			)
 			fake_db = MagicMock()
-			with (
-				patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
-				patch.object(frappe.local, "site", "test.local", create=True),
-				patch.object(frappe.local, "db", fake_db, create=True),
-				patch(
-					"frappe.tests.utils.generators._clear_test_log",
-					side_effect=lambda: call_order.append("clear_log"),
-				),
-				patch("frappe.testing.environment._initialize_test_environment"),
-				patch("frappe.testing.environment._cleanup_after_tests"),
-				patch(
-					"frappe.testing.discover_module_tests",
-					side_effect=lambda mods, r, a: [
-						r.per_app_categories[a]["integration"].addTest(suites[m]) for m in mods
-					],
-				),
-				patch("frappe.testing.runner.IntegrationTestPreparation.__call__") as prepare_call,
-			):
-				exit_code = run_worker(spec)
+			original_db = getattr(frappe.local, "db", None)
+			frappe.local.db = fake_db
+			try:
+				with (
+					patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
+					patch(
+						"frappe.tests.utils.generators._clear_test_log",
+						side_effect=lambda: call_order.append("clear_log"),
+					),
+					patch("frappe.testing.environment._initialize_test_environment"),
+					patch("frappe.testing.environment._cleanup_after_tests"),
+					patch(
+						"frappe.testing.discover_module_tests",
+						side_effect=lambda mods, r, a: [
+							r.per_app_categories[a]["integration"].addTest(suites[m]) for m in mods
+						],
+					),
+					patch("frappe.testing.runner.IntegrationTestPreparation.__call__") as prepare_call,
+				):
+					exit_code = run_worker(spec)
+			finally:
+				frappe.local.db = original_db
 
 			self.assertEqual(
 				(call_order, exit_code, prepare_call.call_count, fake_db.rollback.call_count),
