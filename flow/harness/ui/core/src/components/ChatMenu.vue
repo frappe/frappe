@@ -7,9 +7,8 @@
 
 <script setup>
 import { computed, inject } from "vue"
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue"
+import { dialog, Dropdown } from "frappe-ui"
 
-import { dialog } from "frappe-ui/src/utils/dialog"
 
 import { afterMenu } from "../menu.js"
 import { __ } from "../translate.js"

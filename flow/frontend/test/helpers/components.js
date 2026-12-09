@@ -61,7 +61,7 @@ function stubURL(name) {
 	return stubs.get(name);
 }
 
-// frappe-ui's Button: its icon or label, then its suffix, under either import path
+// frappe-ui's Button: its icon or label, then its suffix
 const button = moduleURL(`
 	import { h } from ${JSON.stringify(vue)}
 	export const Button = {
@@ -76,20 +76,6 @@ const button = moduleURL(`
 `);
 
 const fakes = {
-	"frappe-ui/src/components/Button": button,
-	"frappe-ui/src/components/Avatar": moduleURL(`
-		import { h } from ${JSON.stringify(vue)}
-		export const Avatar = { render() { return h("div", { "data-stub": "Avatar" }) } }
-	`),
-	"frappe-ui/src/components/TextInput": moduleURL(`
-		import { h } from ${JSON.stringify(vue)}
-		export const TextInput = {
-			props: ["modelValue"],
-			emits: ["update:modelValue"],
-			methods: { focus() { this.$el.focus() } },
-			render() { return h("input", { value: this.modelValue, onInput: (e) => this.$emit("update:modelValue", e.target.value) }) },
-		}
-	`),
 	"frappe-ui": moduleURL(`
 		import { h } from ${JSON.stringify(vue)}
 		const stub = (name) => ({ render() { return h("div", { "data-stub": name }) } })
@@ -101,6 +87,11 @@ const fakes = {
 		export const Switch = { props: ["modelValue"], emits: ["update:modelValue"], render() { return h("button", { "data-stub": "Switch", "aria-label": this.$attrs["aria-label"], onClick: () => this.$emit("update:modelValue", !this.modelValue) }) } }
 		export const ErrorMessage = { props: ["message"], render() { return h("p", this.message) } }
 		export const Avatar = stub("Avatar")
+		// what the core's .vue imports were stubbed as: a named box around its default slot
+		const box = (name) => ({ render() { return h("div", { "data-stub": name }, this.$slots.default?.({})) } })
+		export const KeyboardShortcut = box("KeyboardShortcut")
+		export const SidebarItem = box("SidebarItem")
+		export const Spinner = box("Spinner")
 		// a tooltip as its trigger alone
 		export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
 		// a picker and a menu: the trigger, and the choices once it is clicked (a picker's once loaded)
@@ -129,15 +120,36 @@ const fakes = {
 				])
 			}
 		}
+		// a menu: its trigger (either slot), and the options once it is clicked or held open
 		export const Dropdown = {
-			props: ["options"],
+			props: ["options", "open"],
 			data: () => ({ shown: false }),
 			render() {
+				const trigger = this.$slots.trigger ?? this.$slots.default
 				return h("div", { "data-stub": "Dropdown" }, [
-					h("div", { onClick: () => (this.shown = !this.shown) }, this.$slots.default?.()),
-					...(this.shown ? this.options || [] : []).map(o => h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
+					h("div", { onClick: () => (this.shown = !this.shown) }, trigger?.()),
+					...((this.open ?? this.shown) ? this.options || [] : []).map(o => h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
 				])
 			}
+		}
+		// a card over its trigger: the trigger, and the card once hovered or held open
+		export const HoverCard = {
+			props: ["open"],
+			emits: ["update:open"],
+			data: () => ({ shown: false }),
+			render() {
+				const hover = () => { this.shown = true; this.$emit("update:open", true) }
+				return h("div", { "data-stub": "HoverCard" }, [
+					h("div", { onMouseenter: hover }, this.$slots.trigger?.()),
+					...((this.open ?? this.shown) ? [this.$slots.default?.()] : []),
+				])
+			}
+		}
+		export const TextInput = {
+			props: ["modelValue"],
+			emits: ["update:modelValue"],
+			methods: { focus() { this.$el.focus() } },
+			render() { return h("input", { value: this.modelValue, onInput: (e) => this.$emit("update:modelValue", e.target.value) }) },
 		}
 		// the sidebar's shortcuts: nothing to press in a test
 		export function useKeyboardShortcut() {}
@@ -176,40 +188,6 @@ const fakes = {
 		}
 		export function useColorScheme() {}
 	`),
-	// the core's menus: the trigger, and the options once it is clicked or held open
-	"frappe-ui/src/components/Dropdown/Dropdown.vue": moduleURL(`
-		import { h, ref } from ${JSON.stringify(vue)}
-		export default {
-			props: ["options", "open"],
-			setup(props, { slots }) {
-				const shown = ref(false)
-				return () => h("div", { "data-stub": "Dropdown" }, [
-					h("div", { onClick: () => (shown.value = !shown.value) }, slots.trigger?.()),
-					...((props.open ?? shown.value) ? props.options ?? [] : []).map((o) =>
-						h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
-				])
-			},
-		}
-	`),
-	// a card over its trigger: the trigger, and the card once hovered or held open
-	"frappe-ui/src/components/HoverCard/HoverCard.vue": moduleURL(`
-		import { h, ref } from ${JSON.stringify(vue)}
-		export default {
-			props: ["open"],
-			emits: ["update:open"],
-			setup(props, { slots, emit }) {
-				const shown = ref(false)
-				const hover = () => {
-					shown.value = true
-					emit("update:open", true)
-				}
-				return () => h("div", { "data-stub": "HoverCard" }, [
-					h("div", { onMouseenter: hover }, slots.trigger?.()),
-					...((props.open ?? shown.value) ? [slots.default?.()] : []),
-				])
-			},
-		}
-	`),
 	"frappe-ui/code-editor": moduleURL(`
 		export const CodeEditor = { render() { return null } }
 		export const CodeEditorContent = { render() { return null } }
@@ -218,7 +196,6 @@ const fakes = {
 	"frappe-ui/src/utils/dialog": moduleURL(`
 		import { ref } from ${JSON.stringify(vue)}
 		export const dialogs = ref([])
-		export const dialog = {}
 	`),
 	"../api/frappe.js": moduleURL(`
 		export const calls = []

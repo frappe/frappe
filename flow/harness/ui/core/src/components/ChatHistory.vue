@@ -59,7 +59,7 @@
 
 <script setup>
 import { computed, inject, nextTick, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
+import { Button } from "frappe-ui"
 
 import { useDebouncedValue } from "../debounce.js"
 import { layout } from "../layout.js"

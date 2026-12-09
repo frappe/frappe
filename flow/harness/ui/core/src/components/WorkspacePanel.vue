@@ -175,8 +175,7 @@
 
 <script setup>
 import { computed, inject, ref } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { dialog } from "frappe-ui/src/utils/dialog"
+import { Button, dialog } from "frappe-ui"
 
 import SubagentView from "./SubagentView.vue"
 import { layout, useSlide } from "../layout.js"

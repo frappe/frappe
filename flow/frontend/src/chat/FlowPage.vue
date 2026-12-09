@@ -136,8 +136,7 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { isNavigationFailure, useRoute, useRouter } from "vue-router";
-import { Dialogs, ToastProvider, toast, useColorScheme } from "frappe-ui";
-import { Button } from "frappe-ui/src/components/Button";
+import { Button, Dialogs, toast, ToastProvider, useColorScheme } from "frappe-ui";
 import BrandMark from "@flow/ui-core/components/BrandMark.vue";
 import ChatHeader from "@flow/ui-core/components/ChatHeader.vue";
 import Composer from "@flow/ui-core/components/Composer.vue";

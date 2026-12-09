@@ -120,8 +120,7 @@
 
 <script setup>
 import { computed, inject, nextTick, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue"
+import { Button, Dropdown } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { conversationTitle, formatCost, formatTokens } from "../transcript.js"

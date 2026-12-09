@@ -213,14 +213,26 @@ const widgets = moduleURL(`
 `)
 // the frappe-ui root's pieces ui-core takes from it: a tooltip as its trigger alone, and shortcuts
 // that a test presses through the component's own handlers
-const frappeUI = moduleURL(`
-	export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
-	export function useKeyboardShortcut() {}
-`)
 // no host target in a test: a dialog renders where it is
 const portalTarget = moduleURL(`
 	import { computed } from ${JSON.stringify(vue)}
 	export const usePortalTarget = () => computed(() => undefined)
+`)
+const frappeUI = moduleURL(`
+	export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
+	export function useKeyboardShortcut() {}
+	export * from ${JSON.stringify(widgets)}
+	export * from ${JSON.stringify(settingsPieces)}
+	export { useColorScheme } from ${JSON.stringify(colorScheme)}
+	export { usePortalTarget } from ${JSON.stringify(portalTarget)}
+	export { dialog } from ${JSON.stringify(dialogs)}
+	export { default as Dropdown } from ${JSON.stringify(dropdown)}
+	export { default as HoverCard } from ${JSON.stringify(hoverCard)}
+	export { default as SidebarItem } from ${JSON.stringify(sidebarItem)}
+	export { default as Breadcrumbs } from ${JSON.stringify(stubURL("Breadcrumbs"))}
+	export { default as Dialogs } from ${JSON.stringify(stubURL("Dialogs"))}
+	export { default as KeyboardShortcut } from ${JSON.stringify(stubURL("KeyboardShortcut"))}
+	export { default as Spinner } from ${JSON.stringify(stubURL("Spinner"))}
 `)
 const components = new Set([
 	"Composer.vue", "ToolStep.vue", "ToolGroup.vue", "ApprovalCard.vue", "MessageList.vue", "ModelButton.vue",
@@ -242,27 +254,13 @@ async function componentURL(url) {
 	for (const match of imports.reverse()) {
 		const specifier = match[1]
 		let resolved
-		if (specifier === "frappe-ui/src/components/Dropdown/Dropdown.vue") {
-			resolved = dropdown
-		} else if (specifier === "frappe-ui/src/components/HoverCard/HoverCard.vue") {
-			resolved = hoverCard
-		} else if (specifier === "reka-ui") {
+		if (specifier === "reka-ui") {
 			resolved = reka
-		} else if (specifier === "frappe-ui/src/components/Sidebar/SidebarItem.vue") {
-			resolved = sidebarItem
 		} else if (specifier.endsWith(".vue")) {
 			const name = specifier.split("/").pop()
 			resolved = components.has(name) ? await componentURL(new URL(specifier, url)) : stubURL(name.slice(0, -4))
 		} else if (specifier === "frappe-ui/src/utils/dialog") {
 			resolved = dialogs
-		} else if (specifier === "frappe-ui/src/composables/useColorScheme") {
-			resolved = colorScheme
-		} else if (specifier === "frappe-ui/src/components/SettingsDialog") {
-			resolved = settingsPieces
-		} else if (specifier.startsWith("frappe-ui/src/components/")) {
-			resolved = widgets
-		} else if (specifier === "frappe-ui/src/composables/usePortalTarget") {
-			resolved = portalTarget
 		} else if (specifier === "frappe-ui/experimental") {
 			resolved = palette
 		} else if (specifier === "frappe-ui") {
