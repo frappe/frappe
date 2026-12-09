@@ -807,6 +807,8 @@ def run_parallel(
 		root_creds: dict[str, str | None] = {}
 		processes: list[subprocess.Popen] = []
 		log_files = []
+		worker_files = []
+		printed_workers: set[int] = set()
 		exit_code = 0
 
 		is_main_thread = threading.current_thread() is threading.main_thread()
@@ -831,7 +833,6 @@ def run_parallel(
 			)
 			WorkQueue(tmp_dir).initialize(targets)
 
-			worker_files = []
 			for wid, ws in enumerate(worker_sites):
 				files = {
 					"site": ws.name,
@@ -866,7 +867,7 @@ def run_parallel(
 				log_files.append(log_handle)
 				processes.append(
 					subprocess.Popen(
-						[sys.executable, "-m", "frappe.testing.parallel", "--spec", str(spec_path)],
+						[sys.executable, "-u", "-m", "frappe.testing.parallel", "--spec", str(spec_path)],
 						cwd=str(ws.sites_path),
 						stdout=log_handle,
 						stderr=subprocess.STDOUT,
@@ -882,12 +883,8 @@ def run_parallel(
 						continue
 					exit_code = 1 if rc != 0 else exit_code
 					log_files[wid].close()
-					click.secho(f"\n=== Worker {wid} ({worker_files[wid]['site']}) ===", fg="cyan", bold=True)
-					if worker_files[wid]["log"].is_file():
-						sys.stdout.write(
-							worker_files[wid]["log"].read_text(encoding="utf-8", errors="replace")
-						)
-						sys.stdout.flush()
+					_print_worker_log(wid, worker_files[wid])
+					printed_workers.add(wid)
 				if still_running:
 					time.sleep(0.1)
 				remaining = still_running
@@ -915,11 +912,21 @@ def run_parallel(
 			for handle in log_files:
 				if not handle.closed:
 					handle.close()
+			for wid, files in enumerate(worker_files):
+				if wid not in printed_workers:
+					_print_worker_log(wid, files)
 			cleanup_worker_sites(worker_sites, sites_path, site, root_creds=root_creds)
 
 	if exit_code:
 		sys.exit(exit_code)
 	return True
+
+
+def _print_worker_log(wid: int, files: dict) -> None:
+	click.secho(f"\n=== Worker {wid} ({files['site']}) ===", fg="cyan", bold=True)
+	if files["log"].is_file():
+		sys.stdout.write(files["log"].read_text(encoding="utf-8", errors="replace"))
+		sys.stdout.flush()
 
 
 def _print_summary(summary_parts: list[Path], wall_seconds: float, passed: bool) -> None:
@@ -940,7 +947,7 @@ def _print_summary(summary_parts: list[Path], wall_seconds: float, passed: bool)
 
 
 def _reset_module_state(site: str, sites_path: str) -> None:
-	for attr in ("request", "monitor"):
+	for attr in ("request", "monitor", "outgoing_email_account"):
 		if hasattr(frappe.local, attr):
 			delattr(frappe.local, attr)
 	if getattr(frappe.local, "site", None) != site or getattr(frappe.local, "db", None) is None:
