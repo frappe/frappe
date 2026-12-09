@@ -104,6 +104,29 @@ export async function writeIslandAssets(paths, relMap) {
 }
 
 /**
+ * Remove a build that no longer runs: its output directory and the assets.json
+ * keys that point into it.
+ *
+ * @param {Object} paths  from `benchPaths`, for the retired build's directory
+ */
+export async function retireIslandBuild(paths) {
+	fs.rmSync(paths.distDir, { recursive: true, force: true });
+	const ownPrefix = `${paths.urlPrefix}/`;
+	const owned = ([, url]) => url.startsWith(ownPrefix);
+	let assets;
+	try {
+		assets = JSON.parse(fs.readFileSync(paths.assetsJsonPath, "utf-8"));
+	} catch {
+		return;
+	}
+	if (!Object.entries(assets).some(owned)) return;
+	await update_assets_json(paths.assetsJsonPath, (existing) =>
+		Object.fromEntries(Object.entries(existing).filter((entry) => !owned(entry)))
+	);
+	await invalidateAssetsCache(paths);
+}
+
+/**
  * Drop the Redis copy of assets.json, so the next page render sees the new
  * hashes. The connection details live in the site config, so this calls frappe's
  * own helper instead of deriving them again. A tree without frappe, such as a

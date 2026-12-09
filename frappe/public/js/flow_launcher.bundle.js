@@ -23,7 +23,7 @@ class FlowLauncher {
 		this.make();
 		this.bind();
 		this.place();
-		if (this.state.open) this.open({ focus: false, slide: false });
+		if (this.state.open && !embedded_chat()) this.open({ focus: false, slide: false });
 		else prefetch_island();
 	}
 
@@ -74,11 +74,15 @@ class FlowLauncher {
 				event.preventDefault();
 				event.dataTransfer.dropEffect = "none";
 			});
+		window.addEventListener("flow-embedded", () => this.give_way());
 		window.addEventListener("resize", () => this.place());
 		window.addEventListener("pagehide", () => this.save());
 	}
 
 	open({ focus = true, slide = true } = {}) {
+		// the chat on an app's page is the one to use while it is there
+		const embedded = embedded_chat();
+		if (embedded) return composer_in(embedded)?.focus({ preventScroll: true });
 		if (slide) this.slide();
 		this.state.open = true;
 		if (!this.island) this.make_island();
@@ -97,10 +101,13 @@ class FlowLauncher {
 	focus_chat() {
 		if (!this.state.open) return;
 		const chat = this.chat.querySelector(".frappe-island")?.shadowRoot;
-		const target = this.chat_focus?.isConnected
-			? this.chat_focus
-			: chat?.querySelector("[contenteditable=true], textarea");
+		const target = this.chat_focus?.isConnected ? this.chat_focus : composer_in(chat);
 		target?.focus({ preventScroll: true });
+	}
+
+	// a chat on an app's page takes the panel's place
+	give_way() {
+		if (this.state.open) this.minimize();
 	}
 
 	// hidden, not removed, so the chat doesn't lay itself out and animate in again
@@ -123,12 +130,18 @@ class FlowLauncher {
 	}
 
 	toggle() {
-		if (this.state.open) this.minimize();
+		if (this.state.open && !embedded_chat()) this.minimize();
 		else this.open();
 	}
 
-	// opens the panel on a chat, for an app that started it
+	// opens the panel on a chat, for an app that started it; a chat on the page opens it instead
 	open_at(session) {
+		const embedded = embedded_chat();
+		if (embedded) {
+			if (session)
+				embedded.dispatchEvent(new CustomEvent("flow-open", { detail: { session } }));
+			return this.open();
+		}
 		if (session) {
 			this.asked = session;
 			this.state.path = `/s/${session}`;
@@ -302,6 +315,15 @@ function is_toggle_key(event) {
 	return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === "i" : event.code === "KeyI";
 }
 
+// the chat an app shows on its page, which marks its own root; gone once the app leaves that page
+function embedded_chat() {
+	return document.querySelector("[data-flow-embedded]");
+}
+
+function composer_in(root) {
+	return root?.querySelector("[contenteditable=true], textarea");
+}
+
 // the element that has the keyboard, inside shadow roots too
 function deep_active_element() {
 	let element = document.activeElement;
@@ -392,7 +414,9 @@ const STYLE = `
 	box-sizing: border-box;
 	width: 100%;
 	height: 100%;
-	overflow: hidden;
+	/* clip, not hidden: the chat's fixed toasts and closed side panel overflow it, and focus
+	   moving into a menu would scroll a hidden box to show them */
+	overflow: clip;
 	border-width: 0 0 0 1px;
 	border-color: var(--outline-gray-1, rgba(128, 128, 128, 0.2));
 	border-radius: 0;

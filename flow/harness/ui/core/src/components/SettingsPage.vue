@@ -20,7 +20,7 @@
 </template>
 
 <script setup>
-import { Button } from "frappe-ui/src/components/Button"
+import { Button } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { useSettingsBack } from "../settingsBack.js"
