@@ -279,17 +279,8 @@ input.es-combobox__value:disabled {
     padding-block: calc(var(--spacing) * 1);
 }
 
-.es-combobox--multi:not([data-one-line]) {
-    padding-block: calc(var(--spacing) * 1.5);
-}
-
 .es-combobox--multi[data-has-values] {
     padding-inline-start: calc(var(--spacing) * 1);
-}
-
-/* the first pill sits as far from the left as from the top and bottom */
-.es-combobox--multi[data-has-values]:not([data-one-line]) {
-    padding-inline-start: calc(var(--spacing) * 1.5);
 }
 
 .es-combobox__pills {
@@ -312,6 +303,11 @@ input.es-combobox__value:disabled {
     min-width: calc(var(--spacing) * 6);
 }
 
+/* as tall as a pill, so a row is as tall with or without pills */
+.es-combobox--multi:not([data-as-text]) input.es-combobox__value {
+    height: calc(var(--spacing) * 6);
+}
+
 .es-combobox--multi[data-has-values] input.es-combobox__value::placeholder {
     color: transparent;
 }
@@ -320,12 +316,46 @@ input.es-combobox__value:disabled {
     min-width: 0;
     max-width: 100%;
     gap: calc(var(--spacing) * 0.5);
-    padding-inline-end: calc(var(--spacing) * 0.25);
-    /* dark text and a light border keep the white pill crisp on the gray field */
+    padding-inline: calc(var(--spacing) * 1.5) calc(var(--spacing) * 0.5);
+    /* the corners of a 24px button */
+    border-radius: var(--radius-3);
     --c-fg: var(--ink-gray-8);
     --c-line: var(--outline-gray-1);
     background: var(--surface-base);
     cursor: default;
+}
+
+/* on the gray field the white pill needs no border; in a white grid cell it keeps it */
+.es-combobox--multi:not([data-one-line]) .es-combobox__pill {
+    --c-line: transparent;
+}
+
+/* no × (a disabled field, a grid row not being edited): as much room after the label as before it */
+.es-badge.es-combobox__pill:not(:has(> .es-combobox__pill-remove)) {
+    padding-inline-end: calc(var(--spacing) * 1.5);
+}
+
+.es-combobox__pill[data-shrink] {
+    flex-shrink: 1;
+}
+
+.es-badge.es-combobox__more {
+    border-radius: var(--radius-3);
+}
+
+.es-combobox__text {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--ink-gray-8);
+}
+
+.es-combobox__count {
+    flex: none;
+    color: var(--ink-gray-5);
+}
+
+.es-combobox__count:empty {
+    display: none;
 }
 
 /* the badge's line is as tall as its text, so a cut-off label would also cut the tails of g, y and p */
@@ -341,7 +371,8 @@ input.es-combobox__value:disabled {
     text-decoration: underline;
 }
 
-.es-combobox__pill-remove {
+/* as heavy as the large badge's 12px slot, which it must beat */
+.es-badge.es-combobox__pill .es-combobox__pill-remove {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     padding: calc(var(--spacing) * 0.5);
