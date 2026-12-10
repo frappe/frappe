@@ -102,6 +102,7 @@ import {
 	quickValue,
 } from "./quickFilters";
 import type { Filter, FilterField, FilterOperator, FilterValue } from "../Filter/types";
+import { currentUserOptions } from "../Filter/valueControl";
 // Shared, fieldtype-aware value inputs (ADR-0004), same subset the Filter control
 // mounts. No form-context injections are provided, so deep-injection inputs fall
 // back to site defaults — fine for a bare filter input.
@@ -116,6 +117,8 @@ import type { FieldMeta } from "../Fields/types";
 const props = defineProps<{
 	/** The fields surfaced as value inputs, in display order (decided by the parent). */
 	fields: FilterField[];
+	/** User links offer `@me`; see `QuickFilterProps`. */
+	currentUserOption?: boolean;
 }>();
 
 // The shared Filter[] — the SoT `useListView` hands both controls. This component
@@ -302,6 +305,10 @@ function bareField(field: FilterField, overrides: Partial<FieldMeta> = {}): Fiel
 	};
 }
 
+function extraOptions(field: FilterField) {
+	return props.currentUserOption ? currentUserOptions(field) : [];
+}
+
 /** The value control for a field's quick input, by fieldtype — and, for the
  *  toggle fields, the active operator. The `name` field is a text box in `like`
  *  mode and a Link picker (against its own doctype) in `equals` mode; a real Link
@@ -315,19 +322,27 @@ function valueControl(field: FilterField): ValueControl {
 		return activeOperator(field) === "equals"
 			? {
 					is: LinkField,
-					props: { field: bareField(field), class: "[&_input]:h-full" },
+					props: {
+						field: bareField(field),
+						extraOptions: extraOptions(field),
+						class: "[&_input]:h-full",
+					},
 			  }
 			: textControl(field);
 	}
 	if (fieldtype === "Link") {
-		return { is: LinkField, props: { field: bareField(field) } };
+		return {
+			is: LinkField,
+			props: { field: bareField(field), extraOptions: extraOptions(field) },
+		};
 	}
 	if (SELECT_TYPES.includes(fieldtype)) {
 		const options = "\n" + (field.options ?? "");
 		return { is: SelectField, props: { field: bareField(field, { options }) } };
 	}
 	if (NUMBER_TYPES.includes(fieldtype)) {
-		return { is: NumberField, props: { field: bareField(field) } };
+		// no value means no filter, so an empty input shows its label, not 0
+		return { is: NumberField, props: { field: bareField(field), allowEmpty: true } };
 	}
 	if (fieldtype === "Date") return { is: DateField, props: { field: bareField(field) } };
 	if (fieldtype === "Datetime") return { is: DatetimeField, props: { field: bareField(field) } };

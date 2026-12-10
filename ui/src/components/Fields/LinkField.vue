@@ -34,6 +34,7 @@
 		:required="field.reqd"
 		:error="error"
 		:panel="panel"
+		:extraOptions="extraOptions"
 		:href="record.href.value"
 		:creatable="linkCreate.creatable.value"
 		@create="linkCreate.create"
@@ -63,7 +64,7 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import { Link } from "../Link";
-import type { LinkExposed } from "../Link";
+import type { LinkExposed, LinkOption } from "../Link";
 import { LinkTitlesKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import { useLinkCreate } from "./useLinkCreate";
@@ -74,7 +75,12 @@ import LinkMark from "./LinkMark.vue";
 import LinkValue from "./LinkValue.vue";
 import FieldDescription from "./FieldDescription.vue";
 
-const props = defineProps<FieldComponentProps>();
+const props = defineProps<
+	FieldComponentProps & {
+		/** Passed on to the Link: listed first, and a value among them is no record. */
+		extraOptions?: LinkOption[];
+	}
+>();
 const emit = defineEmits<FieldComponentEmits>();
 
 const titles = inject(LinkTitlesKey, null);
@@ -102,22 +108,26 @@ const linkCreate = useLinkCreate({
 	select: (name) => (value.value = name),
 });
 
-const record = useRecordLink(
-	() => props.field.options ?? "",
-	() => value.value
+const extraValue = computed(() =>
+	props.extraOptions?.find((option) => option.value === props.modelValue)
 );
+const recordName = computed(() => (extraValue.value ? null : value.value));
+
+const record = useRecordLink(() => props.field.options ?? "", recordName);
 
 const mark = useLinkMark(
 	() => props.field,
-	() => props.modelValue
+	() => recordName.value
 );
 
 const knownTitle = computed(() =>
 	isName.value
 		? undefined
-		: (props.modelValue
+		: extraValue.value?.label ??
+		  (props.modelValue
 				? titles?.value[`${props.field.options}::${props.modelValue}`]
-				: undefined) ?? linkCreate.title(props.modelValue)
+				: undefined) ??
+		  linkCreate.title(props.modelValue)
 );
 
 // A value the host holds no title for reads its own; `name` shows the ID.

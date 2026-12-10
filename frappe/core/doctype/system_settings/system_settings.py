@@ -265,7 +265,7 @@ def update_last_reset_password_date():
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load():
 	from frappe.utils.momentjs import get_all_timezones
 

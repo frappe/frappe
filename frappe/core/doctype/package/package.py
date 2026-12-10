@@ -42,7 +42,7 @@ class Package(Document):
 			frappe.throw("Package name can only contain letters, digits and hyphens")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_license_text(license_type: str) -> str | None:
 	if license_type in LICENSES:
 		with open(os.path.join(os.path.dirname(__file__), "licenses", license_type + ".md")) as textfile:

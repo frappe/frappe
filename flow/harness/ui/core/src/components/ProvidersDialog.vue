@@ -250,7 +250,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, toRef } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
+import { Button } from "frappe-ui"
 
 import { useDebouncedValue } from "../debounce.js"
 import { __ } from "../translate.js"

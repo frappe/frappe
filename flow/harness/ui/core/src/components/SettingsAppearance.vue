@@ -58,10 +58,7 @@
 
 <script setup>
 import { computed, inject } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { Select } from "frappe-ui/src/components/Select"
-import { Switch } from "frappe-ui/src/components/Switch"
-import { useColorScheme } from "frappe-ui/src/composables/useColorScheme"
+import { Button, Select, Switch, useColorScheme } from "frappe-ui"
 
 import { CHAT_FONT_SIZE, CHAT_FONT_WEIGHT } from "../layout.js"
 import { __ } from "../translate.js"

@@ -27,7 +27,7 @@ class RolePermissionforPageandReport(Document):
 		set_role_for: DF.Literal["", "Page", "Report"]
 	# end: auto-generated types
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_report_page_data(self):
 		self.set_custom_roles()
 		self.check_prepared_report_disabled()
@@ -63,7 +63,7 @@ class RolePermissionforPageandReport(Document):
 		else:
 			self.page = None
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset_roles(self):
 		self.validate_target()
 		roles = self.get_standard_roles()
@@ -71,7 +71,7 @@ class RolePermissionforPageandReport(Document):
 		self.update_custom_roles()
 		self.update_disable_prepared_report()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def update_report_page_data(self):
 		self.validate_target()
 		self.update_custom_roles()

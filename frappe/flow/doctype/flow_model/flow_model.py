@@ -140,6 +140,18 @@ class FlowModel(Document):
 	def test_connection(self):
 		self.check_permission("write")
 
+		from frappe.flow.lib.model import SITE_PROVIDER, litellm_route, resolve_provider_credentials
+
+		provider_creds = resolve_provider_credentials(self.model_id, self.provider)
+		api_key = self.get_password("api_key", raise_exception=False) or provider_creds.get("api_key") or None
+		model, base_url = litellm_route(self.model_id, self.base_url or provider_creds.get("base_url"))
+		if self.provider == SITE_PROVIDER:  # a Grove site never loads LiteLLM
+			from frappe.flow.api.setup import check_grove
+
+			if refused := check_grove(model, api_key, base_url, embedding=False):
+				frappe.throw(refused["message"], title=_("Connection Failed"))
+			return {"ok": True, "message": _("Connection OK")}
+
 		try:
 			import litellm
 		except ImportError:
@@ -147,12 +159,6 @@ class FlowModel(Document):
 				_("LiteLLM is not installed. Run <code>bench setup requirements</code>."),
 				title=_("Missing Dependency"),
 			)
-
-		from frappe.flow.lib.model import litellm_route, resolve_provider_credentials
-
-		provider_creds = resolve_provider_credentials(self.model_id, self.provider)
-		api_key = self.get_password("api_key", raise_exception=False) or provider_creds.get("api_key") or None
-		model, base_url = litellm_route(self.model_id, self.base_url or provider_creds.get("base_url"))
 
 		kwargs = {
 			**self.model_params(),
@@ -176,6 +182,13 @@ class FlowModel(Document):
 def _detect_context_window(model_id: str) -> int:
 	"""Max input tokens for `model_id` per litellm, else for the id behind its prefix
 	(a gateway's custom_openai/openai/gpt-x), or 0 if neither is mapped."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
+	if model_id.startswith(f"{SITE_PROVIDER}/"):
+		from flow_harness.model.catalog import model_limits
+
+		return model_limits(model_id)[0] or 0  # a Grove site never loads LiteLLM
+
 	import litellm
 
 	for candidate in (model_id, model_id.partition("/")[2]):
@@ -191,9 +204,13 @@ def _detect_context_window(model_id: str) -> int:
 @frappe.whitelist()
 def get_provider_models(provider: str | None = None) -> list[str]:
 	"""A provider's model IDs as they are saved: asked live, else from LiteLLM's catalog."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
 	if not provider or not frappe.has_permission("Flow Model", "write"):
 		return []
 	provider = provider.strip().lower()
+	if provider == SITE_PROVIDER:
+		return _grove_models()  # a Grove site never loads LiteLLM
 	prefix = f"{provider}/"
 	try:
 		# litellm strips one prefix, so always add ours
@@ -204,6 +221,30 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		# the catalog's ids may carry the prefix already
 		catalog = litellm.models_by_provider.get(provider, set())
 		return sorted({model if model.startswith(prefix) else prefix + model for model in catalog})
+
+
+def _grove_models() -> list[str]:
+	"""The models the site key may use, from the gateway's OpenAI and Anthropic lists."""
+	from flow_harness.model.providers.grove import is_claude
+
+	from frappe.flow.lib.model import SITE_PROVIDER, site_key
+
+	key = site_key()
+	if not key:
+		return []
+	gateway = key["gateway_url"].rstrip("/")
+	headers = {"Authorization": f"Bearer {key['api_key']}"}
+	models = set()
+	for path, claude in (("openai/v1/models", False), ("anthropic/v1/models", True)):
+		try:
+			response = requests.get(f"{gateway}/{path}", headers=headers, timeout=10)
+			response.raise_for_status()
+			# Flow sends Claude to the Anthropic API and the rest to OpenAI's: each list gives those alone
+			rows = response.json()["data"]
+			models.update(f"{SITE_PROVIDER}/{row['id']}" for row in rows if is_claude(row["id"]) == claude)
+		except (requests.RequestException, ValueError, KeyError, TypeError):
+			frappe.logger("flow").warning(f"Grove did not list its models at /{path}", exc_info=True)
+	return sorted(models)
 
 
 def _live_models(provider: str) -> list[str]:

@@ -1065,6 +1065,7 @@ export default class GridRow {
 
 		$col.field_area = $('<div class="field-area"></div>').appendTo($col).toggle(false);
 		$col.static_area = $('<div class="static-area ellipsis"></div>').appendTo($col).html(txt);
+		this.fit_static_pills($col.static_area[0]);
 
 		// set title attribute to see full label for columns in the heading row
 		if (!this.doc) {
@@ -1537,7 +1538,55 @@ export default class GridRow {
 		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
 			this.fetch_missing_link_title(df, value);
 		}
+		// the combobox field shows pills while editing, so the other rows show them too
+		if (
+			["Table MultiSelect", "MultiSelectPills"].includes(df?.fieldtype) &&
+			frappe.ui.form.is_combobox_link_enabled()
+		) {
+			return this._static_pills(value, df);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
+	}
+
+	_static_pills(value, df) {
+		let labels = value || [];
+		if (df.fieldtype === "Table MultiSelect") {
+			const link_field = frappe.form.get_table_multiselect_link_field(df);
+			if (!link_field) return "";
+			labels = labels.map((row) =>
+				frappe.utils.unescape_html(
+					strip_html(frappe.format(row[link_field.fieldname], link_field, null, row))
+				)
+			);
+		}
+		if (!labels.length) return "";
+		const badge = (label, css_class) =>
+			frappe.ui.badge.html({
+				label,
+				title: label,
+				variant: "outline",
+				size: "lg",
+				css_class,
+			});
+		const pills = labels.map((label) => badge(cstr(label), "es-combobox__pill")).join("");
+		return `<span class="es-combobox__pills grid-static-pills flex min-w-0 items-center gap-1">${pills}${badge(
+			"",
+			"es-combobox__more"
+		)}</span>`;
+	}
+
+	// one line of pills, the rest on +N: fitted now, and again when the cell is resized or shown
+	fit_static_pills(static_area) {
+		const box = static_area.querySelector(":scope > .grid-static-pills");
+		if (!box) return;
+		frappe.ui.MultiCombobox.fit_one_line(box);
+		this.pills_observer ??= new ResizeObserver((entries) => {
+			for (const { target } of entries) {
+				const pills = target.querySelector(":scope > .grid-static-pills");
+				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills);
+			}
+		});
+		this.pills_observer.observe(static_area);
 	}
 
 	fetch_missing_link_title(df, value) {
@@ -1578,6 +1627,7 @@ export default class GridRow {
 		let column = this.columns[fieldname];
 		if (column) {
 			column.static_area.html(txt || "");
+			this.fit_static_pills(column.static_area[0]);
 			if (df && df.reqd) {
 				column.toggleClass(
 					"error",

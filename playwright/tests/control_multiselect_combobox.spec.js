@@ -38,7 +38,7 @@ test.describe("Control MultiSelect (combobox)", () => {
 	const field = (page, fieldname) =>
 		page.locator(`.frappe-control[data-fieldname=${fieldname}] .es-combobox`).first();
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-	const search = (page) => panel(page).locator(".es-combobox__input");
+	const search = (page) => page.locator("input.es-combobox__value:focus");
 	const option = (page, text) =>
 		panel(page).locator(".es-combobox__list [role='option']", { hasText: text }).first();
 	const pills = (page, fieldname) =>

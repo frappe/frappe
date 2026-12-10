@@ -98,12 +98,15 @@ class ParallelTestRunner:
 		self.total_test_weight = sum(self.get_test_weight(test) for test in self.test_file_list)
 
 	def run_tests(self):
-		self.test_result = TestResult(
-			stream=sys.stderr, descriptions=True, verbosity=2, failfast=self.failfast
-		)
+		self.test_result = self.new_test_result()
 
 		for test_file_info in self.test_file_list:
 			self.run_tests_for_file(test_file_info)
+
+	def new_test_result(self):
+		# TextTestRunner wraps the stream like this; subtest results call its writeln().
+		stream = unittest.runner._WritelnDecorator(sys.stderr)
+		return TestResult(stream=stream, descriptions=True, verbosity=2, failfast=self.failfast)
 
 	def retry_failed(self):
 		"""Run the failed tests again in this process, without a new setup, and keep the result of their last run."""
@@ -120,9 +123,7 @@ class ParallelTestRunner:
 			click.echo(self.test_result)
 			click.secho(f"\nRunning {len(names)} failed test(s) again", fg="yellow")
 			frappe.db.rollback()
-			self.test_result = TestResult(
-				stream=sys.stderr, descriptions=True, verbosity=2, failfast=self.failfast
-			)
+			self.test_result = self.new_test_result()
 			self.test_result.startTestRun()
 			unittest.TestLoader().loadTestsFromNames(names)(self.test_result)
 			self.test_result.stopTestRun()

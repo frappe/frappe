@@ -88,13 +88,13 @@ class DuckDBSync(Document):
 			frappe.delete_doc("DuckDB Sync", x)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def is_data_sync_pending(docname: str):
 	frappe.has_permission("DuckDB Sync", ptype="write", throw=True)
 	return frappe.db.exists("DuckDB Sync Item", {"parent": docname, "synced": False})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def start_data_sync(docname: str):
 	frappe.has_permission("DuckDB Sync", ptype="write", throw=True)
 	timeout = frappe.db.get_single_value("System Settings", "sync_timeout") or 25 * 60

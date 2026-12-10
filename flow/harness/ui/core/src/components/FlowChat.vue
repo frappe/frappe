@@ -76,10 +76,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import Dialogs from "frappe-ui/src/components/Dialogs.vue"
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue"
-import { useColorScheme } from "frappe-ui/src/composables/useColorScheme"
+import { Button, Dialogs, Dropdown, useColorScheme } from "frappe-ui"
 
 import { installShortcuts } from "../shortcuts.js"
 import { installFocusRings } from "../focusRings.js"

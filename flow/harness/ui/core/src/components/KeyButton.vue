@@ -30,9 +30,7 @@
 
 <script setup>
 import { onMounted, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { Dialog } from "frappe-ui/src/components/Dialog"
-import { TextInput } from "frappe-ui/src/components/TextInput"
+import { Button, Dialog, TextInput } from "frappe-ui"
 
 import { __ } from "../translate.js"
 

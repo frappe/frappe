@@ -317,8 +317,9 @@ def run_report(
 ) -> dict[str, Any]:
 	"""Run a Query or Script report, such as General Ledger, honouring the user's permissions.
 
-	Find names with read_records("Report", {"name": ["like", "%ledger%"]}, ["name", "ref_doctype"]),
-	or by the DocType a report covers, {"ref_doctype": "Sales Invoice"}.
+	Find names with read_records("Report", {"name": ["like", "%ledger%"]}, ["name", "ref_doctype", "description"]),
+	or by the DocType a report covers, {"ref_doctype": "Sales Invoice"}. A report's `description` says what it
+	shows; its `documentation_url` has more detail.
 	`filters` is a dict like {"company": "Acme", "from_date": "2026-01-01"}; a filter left out takes the
 	report's own default, as in Desk. A failed or empty run lists the filters it can find, with their
 	choices and defaults (may be incomplete). Returns the columns, the full row count, the report's total row if

@@ -13,7 +13,7 @@
 				v-model:open="tagPickerOpen"
 				v-model:query="queryText"
 				:options="tagOptions"
-				:loading="tagList.loading"
+				:loading="loadingTags"
 				:disabled="disabled"
 				:placeholder="__('Search or create tags')"
 				:side="side"
@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { useEventListener, useMediaQuery } from "@vueuse/core";
+import { useEventListener, useMediaQuery, watchDebounced } from "@vueuse/core";
 import { Badge, call, createResource, MultiSelect, Tooltip } from "frappe-ui";
 import { computed, h, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
@@ -116,17 +116,17 @@ const API = "frappe.desk.doctype.tag.tag";
 const CREATE_VALUE = "__create__";
 // collapse only past VISIBLE_TAGS + 1 so "+1 more" never replaces the one chip it hides
 const VISIBLE_TAGS = 3;
+const SEARCH_LIMIT = 30;
 
 const props = defineProps<TagPickerProps>();
 const emit = defineEmits<TagPickerEmits>();
 const tagPickerOpen = defineModel<boolean>("open", { default: false });
 
-const tagList = createResource({
-	url: `${API}.get_tags_for_app`,
-	method: "GET",
-	params: { app: props.app },
-	auto: true,
-});
+const tagList = createResource({ url: `${API}.get_tags_for_app`, method: "GET" });
+const appTags = ref<TagRecord[]>([]);
+const loadingTags = ref(false);
+let searchedText: string | undefined;
+let searchSeq = 0;
 
 // a phone has no room beside the chips, so the popovers open below them
 const wide = useMediaQuery("(min-width: 640px)");
@@ -141,8 +141,6 @@ const { localTags, appliedAtOpen, pendingColors, appliedColors, acceptsTagName }
 	colorPickerOpen,
 	(tags) => emit("change", tags)
 );
-
-const appTags = computed<TagRecord[]>(() => tagList.data || []);
 
 const visibleTags = computed(() =>
 	localTags.value.length > VISIBLE_TAGS + 1
@@ -264,6 +262,13 @@ useEventListener(
 	"keydown",
 	(event: KeyboardEvent) => {
 		if (!tagPickerOpen.value || event.key !== "Enter") return;
+		// the list still shows the previous search, so Enter could create a tag that exists
+		if (loadingTags.value || queryText.value.trim() !== searchedText) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (!loadingTags.value) loadTags(queryText.value.trim());
+			return;
+		}
 		if (queryMatchesExistingTag.value || !showCreateOption.value) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
@@ -273,6 +278,11 @@ useEventListener(
 );
 
 watch(localTags, (next) => {
+	// a ticked tag keeps its colour once a new search drops it from appTags
+	for (const name of next) {
+		const color = appTags.value.find((tag) => tag.name === name)?.color;
+		if (color && !appliedColors.value[name]) appliedColors.value[name] = color;
+	}
 	// selecting the create row is a model change; divert it to the colour step
 	if (next.includes(CREATE_VALUE)) {
 		localTags.value = next.filter((tag) => tag !== CREATE_VALUE);
@@ -280,10 +290,33 @@ watch(localTags, (next) => {
 	}
 });
 
+// searches can answer out of order; only the newest lands
+async function loadTags(txt: string) {
+	const seq = ++searchSeq;
+	searchedText = txt;
+	loadingTags.value = true;
+	try {
+		const rows = await tagList.submit({ app: props.app, txt, limit: SEARCH_LIMIT });
+		if (seq === searchSeq) appTags.value = rows || [];
+	} catch {
+		if (seq === searchSeq) searchedText = undefined;
+	} finally {
+		if (seq === searchSeq) loadingTags.value = false;
+	}
+}
+
 watch(tagPickerOpen, (open) => {
 	queryText.value = "";
-	if (open) tagList.submit({ app: props.app });
+	if (open) loadTags("");
 });
+
+watchDebounced(
+	queryText,
+	(text) => {
+		if (tagPickerOpen.value && text.trim() !== searchedText) loadTags(text.trim());
+	},
+	{ debounce: 200 }
+);
 
 watch(colorPickerOpen, (open) => {
 	if (!open) pendingTag.value = "";

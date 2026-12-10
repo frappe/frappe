@@ -302,7 +302,7 @@ class ServerScript(Document):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=10 * 60, stale_while_revalidate=6 * 60 * 60)
 def get_autocompletion_items():
 	"""Generate a list of autocompletion strings from the context dict
@@ -340,7 +340,7 @@ def execute_api_server_script(script: ServerScript, *args, **kwargs):
 	return _globals.frappe.flags
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def enabled() -> bool | None:
 	if frappe.has_permission("Server Script"):
 		return is_safe_exec_enabled()

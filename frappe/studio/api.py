@@ -72,23 +72,15 @@ def get_meta_fields(doctype: str) -> list[frappe._dict]:
 
 @frappe.whitelist()
 def get_whitelisted_methods(doctype: str) -> list[str]:
-	from frappe import is_whitelisted
 	from frappe.model.base_document import get_controller
 
 	frappe.has_permission(doctype, ptype="read", throw=True)
 	controller = get_controller(doctype)
-	whitelisted_methods = []
-
-	for method in controller.__dict__:
-		if callable(getattr(controller, method)):
-			try:
-				is_whitelisted(getattr(controller, method))
-				whitelisted_methods.append(method)
-			except Exception:
-				# not whitelisted
-				continue
-
-	return whitelisted_methods
+	return [
+		method
+		for method in controller.__dict__
+		if callable(attr := getattr(controller, method)) and attr in frappe.whitelisted
+	]
 
 
 @frappe.whitelist()

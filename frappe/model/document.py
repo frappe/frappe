@@ -2177,17 +2177,17 @@ class Document(_DocumentBase):
 		self.name = rename_doc(doc=self, new=name, merge=merge, force=force, validate=validate_rename)
 		self.reload()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def submit(self):
 		"""Submit the document. Sets `docstatus` = 1, then saves."""
 		return self._submit()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def cancel(self):
 		"""Cancel the document. Sets `docstatus` = 2, then saves."""
 		return self._cancel()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def discard(self):
 		"""Discard the draft document. Sets `docstatus` = 2 with db_set."""
 		self._action = "discard"
@@ -2207,7 +2207,7 @@ class Document(_DocumentBase):
 		delattr(self, "_action")
 		self.run_method("on_discard")
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def rename(self, name: str | int, merge: bool = False, force: bool = False, validate_rename: bool = True):
 		"""Rename the document to `name`. This transforms the current object."""
 		if not self.flags.ignore_permissions:
@@ -2580,7 +2580,7 @@ class Document(_DocumentBase):
 		"""Return Desk URL for this document."""
 		return get_absolute_url(self.doctype, self.name)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def add_comment(
 		self,
 		comment_type: str = "Comment",

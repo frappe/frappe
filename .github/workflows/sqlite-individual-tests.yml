@@ -93,7 +93,6 @@ jobs:
           disable-socketio: true
           # SQLite permits only one writer. Tests run serially in this job, hence disabling workers that can write queued setup jobs.
           disable-workers: true
-          enable-server-scripts: false
       - name: Prepare the site for tests
         shell: bash
         # One small module runs the setup wizard and creates the shared test records, so the

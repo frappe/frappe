@@ -71,7 +71,7 @@ def get_workflow_name(doctype: str, doc: "Document | dict | None" = None) -> str
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_transitions(
 	doc: Document | str | dict, workflow: Workflow | None = None, raise_exception: bool = False
 ) -> list[dict]:
@@ -149,7 +149,7 @@ def evaluate_workflow_value(value, evaluate_as_expression, doc):
 		return value
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def apply_workflow(doc: Document | str | dict, action: str):
 	"""Allow workflow action on the current doc"""
 	return run_workflow_transition(doc, action).copy_with_fieldlevel_read_permissions()
@@ -272,7 +272,7 @@ def run_workflow_transition(doc: Document | str | dict, action: str) -> Document
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def can_cancel_document(doctype: str, docname: str | int | None = None):
 	doc = None
 	if docname:
@@ -517,7 +517,7 @@ def print_workflow_log(messages, title, doctype, indicator):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_common_transition_actions(docs: str | list[dict[str, Any] | Document], doctype: str):
 	common_actions = []
 	docs = frappe.parse_json(docs)
