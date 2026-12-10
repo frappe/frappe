@@ -109,16 +109,15 @@ def has_permission(doc, ptype, user):
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return True
 
-	if doc.type == "Report" and doc.report_name in DeskViews.get_allowed_report_names(user=user):
-		return True
+	return can_read_card_data(doc, user)
 
-	if doc.type == "Custom" and doc.document_type in get_doctypes_with_read(user):
-		return True
 
-	if doc.type == "Document Type" and doc.document_type in get_doctypes_with_read(user):
-		return True
+def can_read_card_data(doc, user=None):
+	user = user or frappe.session.user
+	if doc.type == "Report":
+		return doc.report_name in DeskViews.get_allowed_report_names(user=user)
 
-	return False
+	return doc.document_type in get_doctypes_with_read(user)
 
 
 @frappe.whitelist()

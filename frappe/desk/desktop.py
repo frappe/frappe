@@ -14,6 +14,8 @@ from frappe.desk.doctype.custom_workspace.custom_workspace import (
 	apply_customization,
 	get_customization,
 )
+from frappe.desk.doctype.dashboard_chart.dashboard_chart import can_read_chart_data
+from frappe.desk.doctype.number_card.number_card import can_read_card_data
 from frappe.desk.utils import is_item_allowed
 from frappe.utils import cint
 from frappe.utils.caching import request_cache
@@ -276,7 +278,8 @@ class Workspace(DeskViews):
 			charts = self.doc.charts
 
 			for chart in charts:
-				if frappe.has_permission("Dashboard Chart", doc=chart.chart_name):
+				chart_doc = frappe.get_cached_doc("Dashboard Chart", chart.chart_name)
+				if frappe.has_permission("Dashboard Chart", doc=chart_doc) and can_read_chart_data(chart_doc):
 					# Translate label
 					chart.label = _(chart.label) if chart.label else _(chart.chart_name)
 					all_charts.append(chart)
@@ -333,7 +336,8 @@ class Workspace(DeskViews):
 		if frappe.has_permission("Number Card", throw=False):
 			number_cards = self.doc.number_cards
 			for number_card in number_cards:
-				if frappe.has_permission("Number Card", doc=number_card.number_card_name):
+				card_doc = frappe.get_cached_doc("Number Card", number_card.number_card_name)
+				if frappe.has_permission("Number Card", doc=card_doc) and can_read_card_data(card_doc):
 					# Translate label
 					number_card.label = (
 						_(number_card.label) if number_card.label else _(number_card.number_card_name)
