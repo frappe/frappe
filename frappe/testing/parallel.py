@@ -908,13 +908,16 @@ def run_parallel(
 		finally:
 			if is_main_thread and previous_sigterm is not None:
 				signal.signal(signal.SIGTERM, previous_sigterm)
+			for handle in log_files:
+				if not handle.closed:
+					handle.flush()
+			for wid, files in enumerate(worker_files):
+				if wid not in printed_workers:
+					_print_worker_log(wid, files)
 			_terminate_processes(processes)
 			for handle in log_files:
 				if not handle.closed:
 					handle.close()
-			for wid, files in enumerate(worker_files):
-				if wid not in printed_workers:
-					_print_worker_log(wid, files)
 			cleanup_worker_sites(worker_sites, sites_path, site, root_creds=root_creds)
 
 	if exit_code:
