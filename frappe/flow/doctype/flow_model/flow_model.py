@@ -210,7 +210,7 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		return []
 	provider = provider.strip().lower()
 	if provider == SITE_PROVIDER:
-		return []  # no list for Grove here, and a Grove site never loads LiteLLM
+		return _grove_models()  # a Grove site never loads LiteLLM
 	prefix = f"{provider}/"
 	try:
 		# litellm strips one prefix, so always add ours
@@ -221,6 +221,30 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		# the catalog's ids may carry the prefix already
 		catalog = litellm.models_by_provider.get(provider, set())
 		return sorted({model if model.startswith(prefix) else prefix + model for model in catalog})
+
+
+def _grove_models() -> list[str]:
+	"""The models the site key may use, from the gateway's OpenAI and Anthropic lists."""
+	from flow_harness.model.providers.grove import is_claude
+
+	from frappe.flow.lib.model import SITE_PROVIDER, site_key
+
+	key = site_key()
+	if not key:
+		return []
+	gateway = key["gateway_url"].rstrip("/")
+	headers = {"Authorization": f"Bearer {key['api_key']}"}
+	models = set()
+	for path, claude in (("openai/v1/models", False), ("anthropic/v1/models", True)):
+		try:
+			response = requests.get(f"{gateway}/{path}", headers=headers, timeout=10)
+			response.raise_for_status()
+			# Flow sends Claude to the Anthropic API and the rest to OpenAI's: each list gives those alone
+			rows = response.json()["data"]
+			models.update(f"{SITE_PROVIDER}/{row['id']}" for row in rows if is_claude(row["id"]) == claude)
+		except (requests.RequestException, ValueError, KeyError, TypeError):
+			frappe.logger("flow").warning(f"Grove did not list its models at /{path}", exc_info=True)
+	return sorted(models)
 
 
 def _live_models(provider: str) -> list[str]:
