@@ -163,6 +163,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Set during setup. Existing records use this time zone.",
    "fieldname": "time_zone",
    "fieldtype": "Select",
    "label": "Time Zone",
@@ -943,7 +944,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 10:00:00.000000",
+ "modified": "2026-12-15 10:00:01.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
