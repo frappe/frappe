@@ -8,6 +8,8 @@ export interface ListColumn extends Column {
   sortable?: boolean;
   /** false keeps its width: no drag-resize handle. */
   resizable?: boolean;
+  /** false: no header menu and no drag-to-reorder, as for a filler or row-actions column. */
+  menu?: boolean;
 }
 
 export type ListRowData = Record<string, unknown>;
@@ -28,6 +30,10 @@ export interface ListProps {
   insertableColumns?: Column[];
   /** The columns the header menu offers Group by on. */
   groupByFieldnames?: string[];
+  /** The columns the header menu offers Filter by on; unset offers it on every column. */
+  filterableFieldnames?: string[];
+  /** The column the list is grouped by: its Group by row has a check. */
+  groupedFieldname?: string;
 }
 
 export type ColumnSide = "left" | "right";
@@ -47,10 +53,12 @@ export interface ColumnInsert {
   field: Column;
 }
 
-/** Move a column one place. */
+/** Move a column, from the menu's Move left/right or a header drag: `fieldname` now sits
+ *  just before the column `before`, or last when `before` is null. Both name columns with a
+ *  menu; the host keeps its width. */
 export interface ColumnMove {
   fieldname: string;
-  direction: ColumnSide;
+  before: string | null;
 }
 
 /** A drag-resize result: the column and the fixed width it now has. */

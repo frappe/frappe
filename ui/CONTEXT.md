@@ -100,7 +100,14 @@ The right-click menu on a `List` header cell (none on a phone). The List runs So
 sort and Reset width itself; it emits `column-filter`, `column-group-by`, `column-insert`,
 `column-move` and `column-hide`, and shows a row only when the host listens to its event.
 Insert column opens a field picker from `insertableColumns`; Group by shows on the columns in
-`groupByFieldnames`.
+`groupByFieldnames` (checked on `groupedFieldname`); Filter by on `filterableFieldnames` when
+set. A column with `menu: false` has no menu and no drag.
+
+**Column drag**:
+Dragging a header cell (past 4px, so a click still sorts) reorders columns when the host listens
+to `column-move`; none on a phone. Only a 2px line in the column gap shows where it lands; the
+drop emits `column-move` `{ fieldname, before }`, the same shape as the menu's Move left/right:
+the column sits just before `before`, or last when it is null. Escape cancels.
 
 ## Example dialogue
 

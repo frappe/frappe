@@ -16,7 +16,7 @@
 			:style="{ '--list-row-padding-x': ROW_PADDING_X, paddingInline }"
 			class="flex w-max min-w-full flex-col"
 		>
-			<ListHeader class="group sticky top-0 z-10 bg-surface-base">
+			<ListHeader ref="header" class="group sticky top-0 z-10 bg-surface-base">
 				<div class="flex items-center ps-[calc(0.5rem+1px)]" role="columnheader">
 					<Checkbox
 						:modelValue="selectAllState === 'all'"
@@ -34,14 +34,19 @@
 					@update:open="(isOpen: boolean) => (menuFieldname = isOpen ? column.fieldname : null)"
 				>
 					<!-- A right-click leaves focus where it was: the menu gives focus back on close,
-					     and on the sort button that would open its tooltip. -->
+					     and on the sort button that would open its tooltip. A press that moves
+					     drags the column (no touch scroll on such a header). -->
 					<div
 						class="relative flex min-w-0 grow"
 						:class="[
 							alignClass(column),
 							menuFieldname === column.fieldname && OPEN_CELL,
+							isDraggable(column) && 'touch-none select-none',
+							drag?.fieldname === column.fieldname && 'opacity-40',
 						]"
+						:data-drag-column="isDraggable(column) ? column.fieldname : undefined"
 						@mousedown="(event: MouseEvent) => event.button === 2 && event.preventDefault()"
+						@pointerdown="isDraggable(column) && startDrag(column, $event)"
 						@contextmenu="closeMenu = close"
 					>
 						<ListHeaderCellSort
@@ -108,7 +113,10 @@
 					<ListCell
 						v-for="column in columns"
 						:key="column.fieldname"
-						:class="alignClass(column)"
+						:class="[
+							alignClass(column),
+							drag?.fieldname === column.fieldname && 'opacity-40',
+						]"
 					>
 						<slot
 							name="cell"
@@ -137,6 +145,7 @@
 				</div>
 			</slot>
 		</FrappeList>
+		<ListColumnDragLayer :drag="drag" />
 		<ListColumnPicker
 			v-if="listensTo('column-insert')"
 			ref="columnPicker"
@@ -158,12 +167,15 @@ import {
 } from "frappe-ui/list";
 import { camelize, computed, getCurrentInstance, ref, toHandlerKey, toRef } from "vue";
 import ActionContextMenu from "../../components/ActionMenu/ActionContextMenu.vue";
+import { usePhone } from "../../composables/usePhone";
 import type { Column } from "../../components/ColumnSettings/types";
 import type { Sort } from "../../components/SortBy/types";
+import ListColumnDragLayer from "./ListColumnDragLayer.vue";
 import ListColumnPicker from "./ListColumnPicker.vue";
 import { columnTracks } from "./columnTracks";
-import { headerMenuGroups } from "./headerMenu";
+import { headerMenuGroups, type HeaderMenuHost } from "./headerMenu";
 import { directionFor, nextSort } from "./headerSort";
+import { useColumnDrag } from "./useColumnDrag";
 import { useColumnResize } from "./useColumnResize";
 import { useRowSelection } from "./useRowSelection";
 import { useVirtualRows } from "./useVirtualRows";
@@ -234,7 +246,7 @@ const sortable = computed(() => "onUpdate:sort" in (instance?.vnode.props ?? {})
 /** The host listens to a header menu event, so the menu offers it. */
 function listensTo(event: HeaderMenuEvent) {
 	const listeners = instance?.vnode.props ?? {};
-	return toHandlerKey(camelize(event)) in listeners || toHandlerKey(event) in listeners;
+	return !!(listeners[toHandlerKey(camelize(event))] ?? listeners[toHandlerKey(event)]);
 }
 
 const rows = toRef(props, "rows");
@@ -265,19 +277,35 @@ const menuFieldname = ref<string | null>(null);
 let closeMenu: (() => void) | undefined;
 
 const headerMenus = computed(() => {
-	const host = {
+	const host: HeaderMenuHost = {
 		sort,
 		isSortable: sortable.value,
-		columnCount: columns.value.length,
-		canGroup: (fieldname: string) => !!props.groupByFieldnames?.includes(fieldname),
+		fieldnames: columns.value
+			.filter((column) => column.menu !== false)
+			.map((column) => column.fieldname),
+		canFilter: (fieldname) => props.filterableFieldnames?.includes(fieldname) ?? true,
+		canGroup: (fieldname) => !!props.groupByFieldnames?.includes(fieldname),
+		groupedFieldname: props.groupedFieldname,
 		hasInsertableColumns: !!props.insertableColumns?.length,
 		listensTo,
-		emit: emit as (event: HeaderMenuEvent, payload: unknown) => void,
+		emit: emit as HeaderMenuHost["emit"],
 		resetColumn,
 		openPicker,
 	};
-	return columns.value.map((column, index) => headerMenuGroups(column, index, host));
+	return columns.value.map((column) => headerMenuGroups(column, host));
 });
+
+const isPhone = usePhone();
+const header = ref<{ $el: HTMLElement }>();
+const { drag, startDrag } = useColumnDrag({
+	header: () => header.value?.$el ?? null,
+	viewport: () => scroller.value?.viewportElement ?? null,
+	onDrop: (fieldname, before) => emit("column-move", { fieldname, before }),
+});
+
+function isDraggable(column: ListColumn) {
+	return !isPhone.value && column.menu !== false && listensTo("column-move");
+}
 
 const columnPicker = ref<InstanceType<typeof ListColumnPicker>>();
 let insertAt: { fieldname: string; side: ColumnSide } | null = null;
