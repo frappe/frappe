@@ -991,6 +991,7 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
 		{"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"},
 		{"Host": "erp.example.com", "Origin": "https://evil.example"},
+		{"Host": "erp.example.com:8080", "Origin": "http://erp.example.com:9000"},
 	)
 
 	def login_as(self, user: str):
