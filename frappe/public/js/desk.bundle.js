@@ -144,7 +144,6 @@ import "./frappe/query_string.js";
 import "./frappe/utils/dashboard_utils.js";
 import "./frappe/ui/chart.js";
 import "./frappe/ui/datatable.js";
-import "./frappe/ui/driver.js";
 import "./frappe/ui/like.js";
 import "./frappe/scanner";
 
