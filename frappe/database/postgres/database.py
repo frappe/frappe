@@ -1048,13 +1048,13 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		for python_type, dumper in COPY_DUMPERS.items():
 			cursor.adapters.register_dumper(python_type, dumper)
 		integer_positions = self._get_integer_positions(table_name, fields)
+		query = copy_sql.as_string(self._conn)
 		try:
 			for chunk in batched(values, chunk_size, strict=False):
+				self.check_transaction_status(query, "insert")
 				with cursor.copy(copy_sql) as copy:
 					for row in chunk:
 						copy.write_row(_integral_floats_as_ints(row, integer_positions))
-				# COPY bypasses `sql`, so count each chunk as one write, like an INSERT
-				self.transaction_writes += 1
 		except Exception as e:
 			if self.is_deadlocked(e):
 				raise frappe.QueryDeadlockError(e) from e
