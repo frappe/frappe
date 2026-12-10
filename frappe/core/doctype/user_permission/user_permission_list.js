@@ -139,6 +139,8 @@ frappe.listview_settings["User Permission"] = {
 			});
 			dialog.show();
 		});
+		if (!frappe.model.can_delete("User Permission")) return;
+
 		list_view.page.add_inner_button(__("Bulk Delete"), function () {
 			const dialog = new frappe.ui.Dialog({
 				title: __("Clear User Permissions"),
