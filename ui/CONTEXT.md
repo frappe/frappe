@@ -105,9 +105,12 @@ set. A column with `menu: false` has no menu and no drag.
 
 **Column drag**:
 Dragging a header cell (past 4px, so a click still sorts) reorders columns when the host listens
-to `column-move`; none on a phone. Only a 2px line in the column gap shows where it lands; the
-drop emits `column-move` `{ fieldname, before }`, the same shape as the menu's Move left/right:
-the column sits just before `before`, or last when it is null. Escape cancels.
+to `column-move`; none on a phone. The other columns slide to make room and the dragged column,
+faded, sits where it would land (no drop line); a host that draws its own header and rows binds
+`useColumnDrag`'s `columnStyle(fieldname)` on each cell. The drop emits `column-move`
+`{ fieldname, before }`, the same shape as the menu's Move left/right: the column sits just
+before `before`, or last when it is null. The host reorders in the handler. Escape cancels and
+the columns slide back.
 
 ## Example dialogue
 

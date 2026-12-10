@@ -1,4 +1,5 @@
-// A header drag reorders columns: a press past 4px drags, the drop emits column-move, a click still sorts.
+// A header drag reorders columns: a press past 4px drags and slides the columns live, the drop emits
+// column-move, a click still sorts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive, ref } from "vue";
 
@@ -19,6 +20,7 @@ const rows = [{ name: "A", status: "Open", amount: 10 }];
 const CELL_LEFT: Record<string, number> = { name: 0, status: 108, amount: 216, _actions: 324 };
 
 beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement
   ) {
@@ -35,10 +37,15 @@ afterEach(() => {
 });
 
 async function mountList(props: Record<string, unknown> = {}) {
-  const state = reactive({ sort: [] as { fieldname: string; direction: string }[] });
+  const state = reactive({
+    sort: [] as { fieldname: string; direction: string }[],
+    columns: [...columns],
+  });
   const onColumnMove = vi.fn();
   const { root } = await mount(List, {
-    columns,
+    get columns() {
+      return state.columns;
+    },
     rows,
     get sort() {
       return state.sort;
@@ -60,6 +67,24 @@ function pointer(type: string, x: number, target: EventTarget = window) {
   target.dispatchEvent(
     new PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, clientX: x, clientY: 16 })
   );
+}
+
+/** The shift each column takes, from the CSS variables a drag sets on the list's viewport. */
+function shifts() {
+  const result: Record<string, string> = {};
+  for (const element of document.querySelectorAll<HTMLElement>("[style]")) {
+    for (const property of Array.from(element.style)) {
+      const fieldname = property.match(/^--list-column-shift-(.+)$/)?.[1];
+      if (fieldname) result[fieldname] = element.style.getPropertyValue(property);
+    }
+  }
+  return result;
+}
+
+function rowCell(root: HTMLElement, text: string) {
+  return [...root.querySelectorAll<HTMLElement>("[data-slot='list-cell']")].find(
+    (cell) => cell.textContent?.trim() === text
+  )!;
 }
 
 /** Press on a header, move through the points, release there, then the click the release makes. */
@@ -106,7 +131,7 @@ describe("List column drag", () => {
     expect(onColumnMove).not.toHaveBeenCalled();
   });
 
-  it("shows the label by the pointer, a drop line in the gap, and dims the source", async () => {
+  it("slides the columns apart: the dragged one sits where it lands, faded, beside its label", async () => {
     const { root } = await mountList();
     const button = sortButton(root, "Name");
     pointer("pointerdown", 50, button);
@@ -114,12 +139,95 @@ describe("List column drag", () => {
     pointer("pointermove", 230);
     await nextTick();
     expect(document.querySelector("[data-drag-label]")?.textContent?.trim()).toBe("Name");
-    const line = document.querySelector<HTMLElement>("[data-drop-line]")!;
-    expect(line.style.left).toBe("211px");
-    expect(button.closest("[data-drag-column]")!.className).toContain("opacity-40");
+    expect(document.querySelector("[data-drop-line]")).toBeNull();
+    expect(shifts()).toEqual({ name: "108px", status: "-108px", amount: "0px" });
+    const cell = button.closest<HTMLElement>("[data-drag-column]")!;
+    expect(cell.className).toContain("opacity-40");
+    expect(cell.style.translate).toBe("var(--list-column-shift-name, 0px)");
+    expect(rowCell(root, "Open").style.translate).toBe("var(--list-column-shift-status, 0px)");
+    expect(rowCell(root, "Open").style.transition).toBe("translate 150ms ease");
     pointer("pointerup", 230);
     await nextTick();
     expect(document.querySelector("[data-drag-label]")).toBeNull();
+  });
+
+  it("clears the shifts with the drop, so the host's new order renders unshifted", async () => {
+    const { root, state } = await mountList({
+      onColumnMove: ({ fieldname, before }: { fieldname: string; before: string | null }) => {
+        const moved = state.columns.find((column) => column.fieldname === fieldname)!;
+        const rest = state.columns.filter((column) => column !== moved);
+        const at = before ? rest.findIndex((column) => column.fieldname === before) : rest.length;
+        rest.splice(at, 0, moved);
+        state.columns = rest;
+      },
+    });
+    await dragHeader(root, "Name", 50, 60, 230);
+    expect(state.columns.map((column) => column.fieldname)).toEqual(["status", "name", "amount"]);
+    expect(shifts()).toEqual({});
+    expect(rowCell(root, "Open").style.translate).toBe("");
+  });
+
+  it("slides back when the host keeps its order", async () => {
+    const { root, onColumnMove } = await mountList();
+    await dragHeader(root, "Name", 50, 60, 230);
+    expect(onColumnMove).toHaveBeenCalledOnce();
+    expect(shifts()).toEqual({ name: "0px", status: "0px", amount: "0px" });
+  });
+
+  it("drops the drag when the host changes its columns mid-drag", async () => {
+    const { root, state, onColumnMove } = await mountList();
+    pointer("pointerdown", 50, sortButton(root, "Name"));
+    pointer("pointermove", 60);
+    state.columns = columns.slice(0, 2);
+    await nextTick();
+    pointer("pointermove", 180);
+    await nextTick();
+    expect(document.querySelector("[data-drag-label]")).toBeNull();
+    pointer("pointerup", 180);
+    await flush();
+    expect(onColumnMove).not.toHaveBeenCalled();
+  });
+
+  it("slides back on Escape, then drops the shifts", async () => {
+    const { root } = await mountList();
+    pointer("pointerdown", 50, sortButton(root, "Name"));
+    pointer("pointermove", 60);
+    pointer("pointermove", 300);
+    vi.useFakeTimers();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await nextTick();
+    expect(shifts()).toEqual({ name: "0px", status: "0px", amount: "0px" });
+    expect(rowCell(root, "Open").style.translate).not.toBe("");
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    expect(shifts()).toEqual({});
+    expect(rowCell(root, "Open").style.translate).toBe("");
+    pointer("pointerup", 300);
+    vi.runAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("a cancelled pointer slides back and emits nothing", async () => {
+    const { root, onColumnMove } = await mountList();
+    pointer("pointerdown", 50, sortButton(root, "Name"));
+    pointer("pointermove", 60);
+    pointer("pointermove", 300);
+    pointer("pointercancel", 300);
+    await nextTick();
+    expect(shifts()).toEqual({ name: "0px", status: "0px", amount: "0px" });
+    expect(document.querySelector("[data-drag-label]")).toBeNull();
+    expect(onColumnMove).not.toHaveBeenCalled();
+  });
+
+  it("skips the slide's transition when the user asks for reduced motion", async () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+    const { root } = await mountList();
+    pointer("pointerdown", 50, sortButton(root, "Name"));
+    pointer("pointermove", 60);
+    pointer("pointermove", 230);
+    await nextTick();
+    expect(rowCell(root, "Open").style.transition).toBe("");
+    pointer("pointerup", 230);
   });
 
   it("Escape cancels the drag: nothing moves and the release does not sort", async () => {

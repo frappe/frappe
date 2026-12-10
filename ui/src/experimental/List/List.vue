@@ -44,6 +44,7 @@
 							isDraggable(column) && 'touch-none select-none',
 							drag?.fieldname === column.fieldname && 'opacity-40',
 						]"
+						:style="columnStyle(column.fieldname)"
 						:data-drag-column="isDraggable(column) ? column.fieldname : undefined"
 						@mousedown="(event: MouseEvent) => event.button === 2 && event.preventDefault()"
 						@pointerdown="isDraggable(column) && startDrag(column, $event)"
@@ -67,7 +68,10 @@
 						<span
 							v-if="column.resizable !== false"
 							class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center"
-							:class="column.align === 'right' ? 'justify-center' : 'justify-start'"
+							:class="[
+								column.align === 'right' ? 'justify-center' : 'justify-start',
+								drag && 'invisible',
+							]"
 							@pointerdown.stop.prevent="startResize(column, $event)"
 							@dblclick.stop.prevent="resetColumn(column)"
 						>
@@ -117,6 +121,7 @@
 							alignClass(column),
 							drag?.fieldname === column.fieldname && 'opacity-40',
 						]"
+						:style="columnStyle(column.fieldname)"
 					>
 						<slot
 							name="cell"
@@ -297,7 +302,7 @@ const headerMenus = computed(() => {
 
 const isPhone = usePhone();
 const header = ref<{ $el: HTMLElement }>();
-const { drag, startDrag } = useColumnDrag({
+const { drag, startDrag, columnStyle } = useColumnDrag({
 	header: () => header.value?.$el ?? null,
 	viewport: () => scroller.value?.viewportElement ?? null,
 	onDrop: (fieldname, before) => emit("column-move", { fieldname, before }),
