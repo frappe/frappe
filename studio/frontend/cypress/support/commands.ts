@@ -1,6 +1,6 @@
 /// <reference types="cypress" />
 // Server commands ported from frappe/cypress/support/commands.js. They skip the CSRF header:
-// sessions created through /api/method/login have no CSRF token to check.
+// frappe checks it only on requests a browser marks as coming from another origin.
 
 declare global {
 	namespace Cypress {

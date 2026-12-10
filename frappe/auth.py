@@ -101,13 +101,7 @@ class HTTPRequest:
 		frappe.local.login_manager = LoginManager()
 
 	def validate_login_request(self):
-		fetch_site = frappe.get_request_header("Sec-Fetch-Site")
-		other_origin = (fetch_site and fetch_site not in ("same-origin", "none")) or (
-			not fetch_site
-			and (origin := frappe.get_request_header("Origin"))
-			and urlparse(origin).hostname != urlparse(f"//{frappe.request.host}").hostname
-		)
-		if frappe.request.method != "POST" or (other_origin and not self.is_allowed_referrer()):
+		if frappe.request.method != "POST" or (is_from_other_origin() and not self.is_allowed_referrer()):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def validate_csrf_token(self):
@@ -118,7 +112,7 @@ class HTTPRequest:
 			or not frappe.session
 			or frappe.session.user == "Guest"
 			or frappe.flags.new_csrf_token
-			or not is_browser_request()
+			or not is_from_other_origin()
 			or (
 				(saved_token := frappe.session.data.csrf_token)
 				and (
@@ -156,10 +150,14 @@ class HTTPRequest:
 		return origin in allowed_referrers if origin else False
 
 
-def is_browser_request() -> bool:
-	"""Browsers send `Sec-Fetch-Site` or `Origin` with every request a page can forge, and a page cannot
-	remove them. Scripts and API clients send neither, and cannot be used for CSRF."""
-	return bool(frappe.get_request_header("Sec-Fetch-Site") or frappe.get_request_header("Origin"))
+def is_from_other_origin() -> bool:
+	"""Whether the browser marks this request as sent by a page on another origin. Browsers set
+	`Sec-Fetch-Site` (secure origins) or `Origin`, and a page cannot change them; scripts send neither.
+	Only the hostname of `Origin` is compared, as a proxy may pass `Host` without the port."""
+	if fetch_site := frappe.get_request_header("Sec-Fetch-Site"):
+		return fetch_site not in ("same-origin", "none")
+	origin = frappe.get_request_header("Origin")
+	return bool(origin) and urlparse(origin).hostname != urlparse(f"//{frappe.request.host}").hostname
 
 
 class LoginManager:

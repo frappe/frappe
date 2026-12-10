@@ -987,6 +987,12 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 	def browser(self) -> dict:
 		return {"Sec-Fetch-Site": "same-origin", "Origin": self.site_url.rstrip("/")}
 
+	OTHER_ORIGINS = (
+		{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+		{"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"},
+		{"Host": "erp.example.com", "Origin": "https://evil.example"},
+	)
+
 	def login_as(self, user: str):
 		from frappe.auth import CookieManager, LoginManager
 		from frappe.utils import set_request
@@ -1002,15 +1008,21 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		session = self.login_as(self.portal_user)
 		self.assertTrue(session.data.data.csrf_token)
 
-	def test_browser_post_needs_the_session_token(self):
+	def test_post_from_another_origin_needs_the_session_token(self):
 		session = self.login_as(self.portal_user)
 		path = self.method("frappe.auth.get_logged_user")
 		data = {"sid": session.sid}
-
-		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 400)
 		token = {"X-Frappe-CSRF-Token": session.data.data.csrf_token}
-		response = self.post(path, data, headers=self.browser | token)
-		self.assertEqual(response.json["message"], self.portal_user)
+
+		for headers in self.OTHER_ORIGINS:
+			with self.subTest(headers=headers):
+				self.assertEqual(self.post(path, data, headers=headers).status_code, 400)
+				response = self.post(path, data, headers=headers | token)
+				self.assertEqual(response.json["message"], self.portal_user)
+
+		# a page on the site itself may hold a stale token, e.g. after logging in without a reload
+		stale = {"X-Frappe-CSRF-Token": "stale"}
+		self.assertEqual(self.post(path, data, headers=self.browser | stale).status_code, 200)
 		self.assertEqual(
 			self.post(path, data).status_code, 200, "requests without browser headers are scripts"
 		)
@@ -1022,8 +1034,9 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		path = self.method("frappe.auth.get_logged_user")
 		data = {"sid": session.sid}
 
+		other_origin = self.OTHER_ORIGINS[0]
 		# the token is new in this request, so the page could not have sent it yet
-		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 200)
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 200)
 		Sessions = frappe.qb.DocType("Sessions")
 		stored = (
 			frappe.qb.from_(Sessions)
@@ -1032,7 +1045,7 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 			.run()
 		)[0][0]
 		self.assertTrue(frappe.parse_json(stored).get("csrf_token"))
-		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 400)
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 400)
 
 	def test_login_needs_a_same_origin_post(self):
 		path = self.method("login")
