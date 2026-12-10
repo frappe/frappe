@@ -6,6 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
+from urllib.parse import urlparse
 
 import redis
 import requests
@@ -973,7 +974,15 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 				.insert(ignore_permissions=True)
 				.name
 			)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", cls.portal_user, force=True)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		super().tearDownClass()
 
 	@property
 	def browser(self) -> dict:
@@ -988,7 +997,6 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as(user)
-			frappe.db.commit()
 			return frappe.local.session_obj
 
 	def test_every_session_gets_a_token(self):
@@ -1012,7 +1020,6 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		session = self.login_as(self.portal_user)
 		session.data.data.pop("csrf_token")
 		session.update(force=True)
-		frappe.db.commit()
 		path = self.method("frappe.auth.get_logged_user")
 		data = {"sid": session.sid}
 
@@ -1041,6 +1048,9 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 			self.post(path, credentials, headers={"Origin": "https://evil.example"}).status_code, 403
 		)
 		self.assertEqual(self.post(path, credentials, headers=self.browser).status_code, 200)
+		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
+		other_port = {"Origin": f"http://{urlparse(self.site_url).hostname}:9999"}
+		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
 		self.assertEqual(
 			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
 		)

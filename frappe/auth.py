@@ -105,7 +105,7 @@ class HTTPRequest:
 		other_origin = (fetch_site and fetch_site not in ("same-origin", "none")) or (
 			not fetch_site
 			and (origin := frappe.get_request_header("Origin"))
-			and urlparse(origin).netloc != frappe.request.host
+			and urlparse(origin).hostname != urlparse(f"//{frappe.request.host}").hostname
 		)
 		if frappe.request.method != "POST" or (other_origin and not self.is_allowed_referrer()):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
