@@ -16,6 +16,7 @@ const style_plugin = require("./style-plugin");
 const { derive_rtl_styles } = require("./derive-rtl");
 const ignore_assets = require("./ignore-assets");
 const build_cleanup_plugin = require("./build-cleanup").plugin;
+const sortable_global = require("./sortable-global");
 
 const {
 	app_list,
@@ -324,7 +325,13 @@ function get_files_to_build(files) {
 function build_files({ files, outdir }) {
 	// vue_style before cleanup: it re-hashes bundle filenames after inlining
 	// css, and cleanup must judge staleness against the renamed metafile
-	let build_plugins = [vue(), html_plugin, vue_style_plugin, build_cleanup_plugin];
+	let build_plugins = [
+		vue(),
+		html_plugin,
+		vue_style_plugin,
+		sortable_global,
+		build_cleanup_plugin,
+	];
 	if (WATCH_MODE) build_plugins.push(watch_plugin);
 	return build_or_watch(get_build_options(files, outdir, build_plugins));
 }
