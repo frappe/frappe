@@ -212,12 +212,11 @@ export const useStore = defineStore("form-builder-store", () => {
 		setup_undo_redo();
 	}
 
-	const PAGE_HEADER_FIELDS = ["title", "route", "banner_image", "introduction_text", "doc_type"];
+	const PAGE_HEADER_FIELDS = ["title", "banner_image", "introduction_text", "doc_type"];
 
 	function sync_page_header() {
 		let doc = frm.value.doc;
 		page_header.value = Object.fromEntries(PAGE_HEADER_FIELDS.map((f) => [f, doc[f] || ""]));
-		page_header.value.is_new = Boolean(frm.value.is_new());
 	}
 
 	function set_page_header_value(fieldname, value) {

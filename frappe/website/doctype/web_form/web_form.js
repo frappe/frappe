@@ -67,9 +67,6 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("add_preview_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
-
-		// Desk reuses frm, so a route typed on the last form must not pin this one
-		if (frm._route_edited_for !== frm.docname) frm._route_edited = false;
 	},
 
 	onload_post_render(frm) {
@@ -80,15 +77,12 @@ frappe.ui.form.on("Web Form", {
 
 	banner_image: sync_builder_page_header,
 
-	route(frm) {
-		// a route typed by hand stops following the title
-		if (frm.doc.route !== route_from_title(frm)) {
-			frm._route_edited = true;
-			frm._route_edited_for = frm.docname;
-		}
-	},
-
 	introduction_text: sync_builder_page_header,
+
+	route(frm) {
+		// a route typed by hand stops following the title; keyed by docname, as Desk reuses frm
+		if (frm.doc.route !== route_from_title(frm)) frm._route_edited_for = frm.docname;
+	},
 
 	on_tab_change: function (frm) {
 		// the builder is a full-bleed canvas, so the desk chrome steps aside
@@ -175,7 +169,24 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	use_existing_doc_type(frm) {
-		show_doc_type_dialog(frm);
+		frappe.prompt(
+			{
+				label: __("DocType"),
+				fieldname: "doc_type",
+				fieldtype: "Link",
+				options: "DocType",
+				only_select: 1,
+				reqd: 1,
+				description: __(
+					"Its fields are added to this form, and responses are stored in it."
+				),
+			},
+			({ doc_type }) => {
+				frm.set_value("doc_type", doc_type).then(() => open_get_fields_dialog(frm));
+			},
+			__("Use an existing DocType"),
+			__("Next")
+		);
 	},
 
 	set_fields(frm) {
@@ -234,7 +245,7 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	title: function (frm) {
-		if (frm.doc.__islocal && !frm._route_edited) {
+		if (frm.doc.__islocal && frm._route_edited_for !== frm.docname) {
 			frm.set_value("route", route_from_title(frm));
 		}
 		sync_builder_page_header(frm);
@@ -1034,25 +1045,6 @@ function open_get_fields_dialog(frm) {
 	flush_form_builder(frm);
 
 	get_fields_for_doctype(frm.doc.doc_type).then((fields) => new GetFieldsDialog(frm, fields));
-}
-
-function show_doc_type_dialog(frm) {
-	frappe.prompt(
-		{
-			label: __("DocType"),
-			fieldname: "doc_type",
-			fieldtype: "Link",
-			options: "DocType",
-			only_select: 1,
-			reqd: 1,
-			description: __("Its fields are added to this form, and responses are stored in it."),
-		},
-		({ doc_type }) => {
-			frm.set_value("doc_type", doc_type).then(() => open_get_fields_dialog(frm));
-		},
-		__("Use an existing DocType"),
-		__("Next")
-	);
 }
 
 function show_live_alert(frm) {
