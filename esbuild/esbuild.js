@@ -741,6 +741,7 @@ async function run_app_build(app, root_app_path) {
 		return;
 	}
 	const commands = get_build_commands(root_app_path);
+	fs.rmSync(stamp_path, { force: true });
 	// every build, not only on a fresh checkout: an install made before an update lacks what the
 	// new lockfile adds. The install returns in under a second when it is current
 	await run_command(commands.install, { cwd: root_app_path, app, step: "install" });
