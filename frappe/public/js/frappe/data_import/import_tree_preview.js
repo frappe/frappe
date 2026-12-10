@@ -11,10 +11,9 @@ frappe.data_import.ImportTreePreview = class ImportTreePreview {
 		this.events = events || {};
 		// readonly hides the edit actions once the import is complete.
 		this.readonly = Boolean(readonly);
-		const closed_icon = frappe.utils.is_rtl() ? "chevron-left" : "chevron-right";
 		this.icon_set = {
 			chevron_open: frappe.utils.icon("chevron-down", "xs", "", "", "", true),
-			chevron_closed: frappe.utils.icon(closed_icon, "xs", "", "", "", true),
+			chevron_closed: frappe.utils.icon("chevron-right", "xs", "", "", "", true),
 			search: frappe.utils.icon("search", "sm", "", "", "", true),
 		};
 		this.refresh();

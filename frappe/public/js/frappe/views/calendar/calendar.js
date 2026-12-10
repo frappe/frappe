@@ -235,14 +235,14 @@ frappe.views.Calendar = class Calendar {
 
 		this.$toolbar = $('<div class="flex items-center gap-2 pt-4"></div>').append(
 			frappe.ui.button({
-				icon: frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
+				icon: "chevron-left",
 				variant: "ghost",
 				title: __("Previous"),
 				onclick: () => this.fullCalendar.prev(),
 			}),
 			this.$toolbar_title,
 			frappe.ui.button({
-				icon: frappe.utils.is_rtl() ? "chevron-left" : "chevron-right",
+				icon: "chevron-right",
 				variant: "ghost",
 				title: __("Next"),
 				onclick: () => this.fullCalendar.next(),
