@@ -81,6 +81,7 @@ def bundle(
 	save_metafiles=False,
 	using_cached=False,
 	esbuild_target=None,
+	force=False,
 ):
 	"""concat / minify js files"""
 	import frappe.commands
@@ -107,6 +108,9 @@ def bundle(
 
 	if save_metafiles:
 		command += " --save-metafiles"
+
+	if force:
+		command += " --force"
 
 	if verbose:
 		command += " --verbose"

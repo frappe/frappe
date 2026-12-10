@@ -1,7 +1,8 @@
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
+const crypto = require("crypto");
 const glob = require("fast-glob");
 const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
@@ -71,6 +72,10 @@ const argv = yargs
 		type: "string",
 		description: "Specifies the target of the build output.",
 	})
+	.option("force", {
+		type: "boolean",
+		description: "Run every app's build command, even when its sources did not change",
+	})
 	.option("verbose", {
 		type: "boolean",
 		description: "Print detailed build output",
@@ -101,6 +106,7 @@ const NODE_PATHS = [].concat(
 	app_list.map((app) => path.resolve(apps_path, app)).filter(fs.existsSync)
 );
 const USING_CACHED = Boolean(argv["using-cached"]);
+const FORCE = Boolean(argv.force);
 // In non-verbose mode we only keep the tail of child-process output so failed
 // builds still have actionable context without growing unbounded. Verbose mode
 // uses Infinity to preserve the full log for serialized flushing.
@@ -728,16 +734,69 @@ async function run_frontend_build(name, frontend_path) {
 
 async function run_app_build(app, root_app_path) {
 	const started = Date.now();
+	const stamp_path = path.join(root_app_path, "node_modules", ".frappe-build-inputs");
+	const inputs = get_build_inputs(root_app_path);
+	if (!FORCE && inputs && read_stamp(stamp_path) === inputs) {
+		log(`${chalk.green("✔")} ${chalk.bold(app)} unchanged, build skipped`);
+		return;
+	}
 	const commands = get_build_commands(root_app_path);
 	// every build, not only on a fresh checkout: an install made before an update lacks what the
 	// new lockfile adds. The install returns in under a second when it is current
 	await run_command(commands.install, { cwd: root_app_path, app, step: "install" });
 
 	await run_command(commands.build, { cwd: root_app_path, app, step: "build" });
+	if (inputs) fs.writeFileSync(stamp_path, inputs);
 
 	if (!VERBOSE) {
 		const elapsed = ((Date.now() - started) / 1000).toFixed(1);
 		log(`${chalk.green("✔")} ${chalk.bold(app)} built in ${elapsed}s`);
+	}
+}
+
+function get_build_inputs(root_app_path) {
+	const hash = crypto.createHash("sha256");
+	hash.update(`${process.version}\0${PRODUCTION}\0`);
+	try {
+		for (const dir of [root_app_path, FRAMEWORK_UI_PATH]) {
+			const git = (...args) =>
+				execFileSync("git", args, {
+					cwd: dir,
+					stdio: ["ignore", "pipe", "ignore"],
+					maxBuffer: 256 * 1024 * 1024,
+				}).toString();
+			const top = git("rev-parse", "--show-toplevel").trim();
+			hash.update(git("rev-parse", "HEAD:./"));
+
+			const changed = git("status", "--porcelain", "-z", "--untracked-files=all", "--", ".");
+			const entries = changed.split("\0");
+			for (let i = 0; i < entries.length; i++) {
+				const entry = entries[i];
+				if (!entry) continue;
+				hash.update(`${entry}\0`);
+				const file = path.join(top, entry.slice(3));
+				if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+					hash.update(fs.readFileSync(file));
+				}
+				if ("RC".includes(entry[0])) i++;
+			}
+
+			const ignored = git("-C", top, "status", "--porcelain", "-z", "--ignored")
+				.split("\0")
+				.filter((entry) => entry.startsWith("!! ") && !/__pycache__|\.pyc$/.test(entry));
+			hash.update(ignored.join("\0"));
+		}
+	} catch {
+		return null;
+	}
+	return hash.digest("hex");
+}
+
+function read_stamp(stamp_path) {
+	try {
+		return fs.readFileSync(stamp_path, "utf8");
+	} catch {
+		return null;
 	}
 }
 

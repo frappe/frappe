@@ -86,6 +86,7 @@ def build(
 			save_metafiles=save_metafiles,
 			using_cached=using_cached,
 			esbuild_target=esbuild_target,
+			force=force,
 		)
 		build_framework_islands(production=mode == "production")
 
