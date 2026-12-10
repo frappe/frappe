@@ -447,7 +447,68 @@ export const useStore = defineStore("form-builder-store", () => {
 			return [fieldname, fieldtype];
 		}
 
+		let depends_on_properties = [
+			"depends_on",
+			"collapsible_depends_on",
+			"mandatory_depends_on",
+			"read_only_depends_on",
+		];
+		let saved_fields = frm.value.doc.fields || [];
+		let fieldnames;
+
+		function run_condition(code, names) {
+			new Function("doc", "parent", ...names, `let out = ${code}; return out`)({}, {});
+		}
+
+		function is_parameter_name(name) {
+			try {
+				new Function(name, "");
+				return true;
+			} catch (e) {
+				return false;
+			}
+		}
+
+		// a ReferenceError counts only when the unknown name is a field: other names may be
+		// app globals that this page has not loaded
+		function is_valid_condition(condition) {
+			if (!condition.startsWith("eval:")) return true;
+			let code = condition.slice(5);
+			try {
+				run_condition(code, []);
+			} catch (e) {
+				if (e instanceof SyntaxError) return false;
+				if (!(e instanceof ReferenceError)) return true;
+				try {
+					fieldnames ??= fields
+						.map((df) => df.fieldname)
+						.filter((name) => !["doc", "parent", "out"].includes(name))
+						.filter(is_parameter_name);
+					run_condition(code, fieldnames);
+				} catch (e) {
+					return e instanceof ReferenceError || e instanceof SyntaxError;
+				}
+				return false;
+			}
+			return true;
+		}
+
 		fields.forEach((df) => {
+			let saved_df = saved_fields.find((f) => f.name === df.name);
+			depends_on_properties.forEach((property) => {
+				let condition = df[property];
+				if (
+					condition &&
+					condition !== saved_df?.[property] &&
+					!is_valid_condition(condition)
+				) {
+					error_message = __("Invalid {0} condition for field {1}", [
+						__(get_docfields.value.find((f) => f.fieldname === property).label),
+						get_field_data(df)[0],
+					]);
+				}
+			});
+
 			// check if fieldname already exist
 			let duplicate = fields.filter((f) => f.fieldname == df.fieldname);
 			if (duplicate.length > 1) {
