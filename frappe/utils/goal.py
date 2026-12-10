@@ -60,7 +60,7 @@ def get_monthly_results(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_monthly_goal_graph_data(
 	title: str,
 	doctype: str,

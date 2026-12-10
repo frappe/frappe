@@ -104,8 +104,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, ref, watch } from "vue"
-import Breadcrumbs from "frappe-ui/src/components/Breadcrumbs/Breadcrumbs.vue"
-import Button from "frappe-ui/src/components/Button/Button.vue"
+import { Breadcrumbs, Button } from "frappe-ui"
 
 import { compactDisplayText } from "../transcript.js"
 import { __ } from "../translate.js"

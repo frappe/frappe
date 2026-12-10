@@ -215,7 +215,11 @@ frappe.ui.Popover = class Popover {
 	handle_tab(e) {
 		// only what Tab can reach: no tabindex -1 rows (a Combobox's options), nothing hidden
 		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter(
-			(el) => el.tabIndex >= 0 && el.getClientRects().length
+			(el) =>
+				el.tabIndex >= 0 &&
+				(el.checkVisibility
+					? el.checkVisibility({ visibilityProperty: true })
+					: el.getClientRects().length > 0)
 		);
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];

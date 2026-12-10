@@ -7,7 +7,7 @@
 </template>
 
 <script setup>
-import Spinner from "frappe-ui/src/components/Spinner/Spinner.vue"
+import { Spinner } from "frappe-ui"
 
 import { __ } from "../translate.js"
 </script>

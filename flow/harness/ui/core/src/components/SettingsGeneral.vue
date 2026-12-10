@@ -51,10 +51,7 @@
 
 <script setup>
 import { computed, inject, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { Combobox } from "frappe-ui/src/components/Combobox"
-import { Select } from "frappe-ui/src/components/Select"
-import { Textarea } from "frappe-ui/src/components/Textarea"
+import { Button, Combobox, Select, Textarea } from "frappe-ui"
 
 import { APPROVAL_MODES, modelTitle } from "../transcript.js"
 import { __ } from "../translate.js"

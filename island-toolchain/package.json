@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Build tooling for the framework page-island build. See ../ui/README.md.",
+  "scripts": {
+    "postinstall": "patch-package --patch-dir node_modules/@framework/ui/patches"
+  },
   "devDependencies": {
     "@codemirror/lang-css": "^6.0.0",
     "@codemirror/lang-html": "^6.0.0",
@@ -16,10 +19,16 @@
     "@codemirror/lang-xml": "^6.0.0",
     "@codemirror/lang-yaml": "^6.0.0",
     "@codemirror/lint": "^6.0.0",
+    "@lobehub/icons-static-svg": "^1.94.0",
     "@vitejs/plugin-vue": "^6.0.8",
     "@vueuse/core": "^11.3.0",
     "autoprefixer": "^10.5.4",
+    "dompurify": "^3.2.3",
     "frappe-ui": "github:frappe/frappe-ui#85de151a6937f61fc4bf46ff71a3ae40eb0ac2f0",
+    "highlight.js": "^11.11.1",
+    "marked": "^15.0.4",
+    "patch-package": "^8.0.0",
+    "socket.io-client": "^4.8.1",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
     "vite": "^8.2.4",
@@ -28,5 +37,9 @@
   },
   "dependencies": {
     "@framework/ui": "link:../ui"
+  },
+  "resolutions": {
+    "reka-ui": "2.10.1",
+    "postcss-selector-parser": "6.1.6"
   }
 }
