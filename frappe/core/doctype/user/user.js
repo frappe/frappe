@@ -321,6 +321,9 @@ frappe.ui.form.on("User", {
 			"email",
 			frm.is_new() || (frm.doc.name !== "Guest" && frappe.user.has_role("System Manager"))
 		);
+		if (!frm.is_new() && frm.doc.name !== "Guest" && !frappe.user.has_role("System Manager")) {
+			frm.set_df_property("email", "description", __("Only System Managers can edit."));
+		}
 	},
 	create_user_email: function (frm) {
 		frappe.call({
