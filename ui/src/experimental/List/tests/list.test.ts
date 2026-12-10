@@ -191,6 +191,13 @@ describe("List sort", () => {
 });
 
 describe("List resize", () => {
+  it("draws the resize line at the column's edge, or mid-gap after a right-aligned column", async () => {
+    const { root } = await mount(List, { columns, rows });
+    const handles = [...root.querySelectorAll(".cursor-col-resize")];
+    expect(handles[0].classList).toContain("justify-start");
+    expect(handles[2].classList).toContain("justify-center");
+  });
+
   it("draws no resize handle for a column with resizable false", async () => {
     const { root } = await mount(List, {
       columns: [columns[0], { ...columns[1], resizable: false }, columns[2]],
