@@ -21,7 +21,7 @@ from flow_harness.events import (
 )
 from flow_harness.model import ModelRequest, ProviderError
 from flow_harness.model.catalog import ModelFacts, model_facts
-from flow_harness.model.chat_completions import ChatCompletionsModel, _openai_messages
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel, _openai_messages
 
 FACTS = ModelFacts(
 	context_window=272_000,

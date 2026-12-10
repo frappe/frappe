@@ -21,8 +21,6 @@ from flow_harness.model import (
 	get_model,
 	register_provider,
 )
-from flow_harness.model.anthropic_messages import AnthropicMessagesModel
-from flow_harness.model.chat_completions import ChatCompletionsModel
 from flow_harness.model.discovery import context_window_for
 from flow_harness.model.litellm import (
 	_build_tool_call,
@@ -30,6 +28,8 @@ from flow_harness.model.litellm import (
 	_stop_reason,
 	_usage_event,
 )
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
 from flow_harness.model.providers.codex import CodexModel
 from flow_harness.model.tool_display import (
 	extract_tool_call_display_metadata,

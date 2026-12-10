@@ -41,7 +41,7 @@ from flow_harness.model.content import (
 	tool_result_text,
 )
 from flow_harness.model.errors import ProviderError
-from flow_harness.model.provider_api import ProviderApiModel, _build_tool_call, _integer
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel, _build_tool_call, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
 ANTHROPIC_VERSION = "2023-06-01"
