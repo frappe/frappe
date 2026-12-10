@@ -1,5 +1,3 @@
-import JsBarcode from "jsbarcode";
-
 frappe.ui.form.ControlBarcode = class ControlBarcode extends frappe.ui.form.ControlData {
 	make_wrapper() {
 		// Create the elements for barcode area
@@ -9,12 +7,17 @@ frappe.ui.form.ControlBarcode = class ControlBarcode extends frappe.ui.form.Cont
 		let $input_wrapper = this.$wrapper.find(".control-input-wrapper");
 		this.barcode_area = $(`<div class="barcode-wrapper">${this.default_svg}</div>`);
 		this.barcode_area.appendTo($input_wrapper);
+		this.load_library();
+	}
+
+	load_library() {
+		return (frappe.ui.form.ControlBarcode.library ??= frappe.require("barcode.bundle.js"));
 	}
 
 	parse(value) {
 		// Parse raw value
 		if (value) {
-			if (value.startsWith("<svg")) {
+			if (value.startsWith("<svg") || !frappe.JsBarcode) {
 				return value;
 			}
 			return this.get_barcode_html(value);
@@ -33,8 +36,15 @@ frappe.ui.form.ControlBarcode = class ControlBarcode extends frappe.ui.form.Cont
 		}
 
 		if (!barcode_value && this.doc) {
-			svg = this.get_barcode_html(value);
-			this.doc[this.df.fieldname] = svg;
+			if (frappe.JsBarcode) {
+				svg = this.get_barcode_html(value);
+				this.doc[this.df.fieldname] = svg;
+			} else {
+				svg = "";
+				this.load_library().then(
+					() => frappe.JsBarcode && this.set_formatted_input(this.value)
+				);
+			}
 		}
 
 		this.$input.val(barcode_value || value);
@@ -46,7 +56,7 @@ frappe.ui.form.ControlBarcode = class ControlBarcode extends frappe.ui.form.Cont
 			// Get svg
 			const svg = this.barcode_area.find("svg")[0];
 			try {
-				JsBarcode(svg, value, this.get_options(value));
+				frappe.JsBarcode(svg, value, this.get_options(value));
 				$(svg).attr("data-barcode-value", value);
 				$(svg).attr("width", "100%");
 				return this.barcode_area.html();
