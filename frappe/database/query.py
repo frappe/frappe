@@ -2376,10 +2376,7 @@ class DynamicTableField:
 
 				# Basic validation for the parts to avoid unnecessary metadata lookups on invalid input
 				# We expect simple identifiers here. Quoted/complex names are handled elsewhere or by child_match.
-				if (
-					not potential_parent_fieldname.replace("_", "").isalnum()
-					or not target_fieldname.replace("_", "").isalnum()
-				):
+				if not all(SIMPLE_FIELD_PATTERN.fullmatch(part) for part in parts):
 					return None
 
 				try:
