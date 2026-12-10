@@ -323,11 +323,15 @@ def introspect_token(token: str, token_type_hint: str | None = None):
 			frappe.local.response = frappe._dict({"active": False})
 			return
 
+		active = bearer_token.status == "Active"
+		if token_type_hint == "access_token":
+			active = active and frappe.utils.now_datetime() < bearer_token.expiration_time
+
 		token_response = frappe._dict(
 			{
 				"client_id": client.client_id,
 				"trusted_client": client.skip_authorization,
-				"active": bearer_token.status == "Active",
+				"active": active,
 				"exp": round(bearer_token.expiration_time.timestamp()),
 				"scope": bearer_token.scopes,
 			}

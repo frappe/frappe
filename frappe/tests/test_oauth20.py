@@ -362,6 +362,29 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertFalse(response.json.get("active"))
 		self.assertEqual(response.json.get("client_id"), self.client_id)
 
+	def test_introspect_token_reports_expired_access_token_inactive(self):
+		access_token, token = self._make_bearer_token()
+		refresh_token = frappe.generate_hash()
+		token.db_set(
+			{
+				"refresh_token": get_oauth_token_hash(refresh_token),
+				"expiration_time": add_to_date(None, hours=-1),
+			}
+		)
+
+		response = self.introspect(access_token, headers=self.get_client_auth_headers())
+
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.json.get("active"))
+		self.assertEqual(response.json.get("client_id"), self.client_id)
+
+		response = self.introspect(
+			refresh_token, headers=self.get_client_auth_headers(), token_type_hint="refresh_token"
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("active"))
+
 	def test_introspect_token_unknown_token_is_inactive(self):
 		response = self.introspect("this-token-does-not-exist", headers=self.get_client_auth_headers())
 
