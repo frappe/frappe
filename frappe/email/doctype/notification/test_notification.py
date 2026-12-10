@@ -800,6 +800,8 @@ class TestNotification(IntegrationTestCase):
 	def tearDownClass(cls):
 		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
 		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
+		frappe.db.commit()  # nosemgrep
+		super().tearDownClass()
 
 	def test_notification_with_jinja_template(self):
 		"""Test Notification with Jinja Template"""
