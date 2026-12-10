@@ -4,6 +4,9 @@ const fs = require("fs");
 const STALE_LOCK_MS = 10000;
 const RETRY_MS = 20;
 
+// Folders an island build writes beside its entries. Any other folder in its directory is another build's.
+const ISLAND_BUILD_FOLDERS = new Set(["chunks", "assets"]);
+
 /**
  * Read, change and write an assets.json under a lock.
  *
@@ -80,4 +83,4 @@ function merge_island_assets(existing, own_prefix, written) {
 	return { ...kept, ...written };
 }
 
-module.exports = { update_assets_json, merge_island_assets };
+module.exports = { update_assets_json, merge_island_assets, ISLAND_BUILD_FOLDERS };

@@ -8,7 +8,7 @@
 // packages are not installed, such as one that downloaded prebuilt assets. Paths
 // are relative to the bench, for the same reason.
 //
-// The stamp sits inside the output directory, which vite empties on every build,
+// The stamp sits inside the output directory, which the build empties every time,
 // so output and stamp always go away together.
 
 import crypto from "node:crypto";

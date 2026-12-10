@@ -20,7 +20,7 @@
 
 import fs from "node:fs";
 
-import { benchPaths, findBenchRoot, loadFrappeBuildUtils, writeIslandAssets } from "./assets.js";
+import { benchPaths, findBenchRoot, loadFrappeBuildUtils, retireIslandBuild } from "./assets.js";
 import { buildIslands } from "./index.js";
 import { islandsUnchanged } from "./inputs.js";
 import { LEGACY_PAGE_ISLAND_SUBDIR, PAGE_ISLAND_SUBDIR, discoverPageIslands } from "./pages.js";
@@ -34,18 +34,16 @@ if (!utils) {
 	process.exit(1);
 }
 
-const appsArg = process.argv.indexOf("--apps");
-const apps =
-	appsArg === -1
-		? utils.app_list
-		: process.argv[appsArg + 1].split(",").filter((app) => utils.app_list.includes(app));
-
 const production = process.argv.includes("--production");
 const watch = process.argv.includes("--watch");
 const force = process.argv.includes("--force");
 
-const legacy = benchPaths(benchRoot, "frappe", LEGACY_PAGE_ISLAND_SUBDIR);
-if (fs.existsSync(legacy.distDir) || registers(legacy)) await clear(legacy);
+// The bench-wide build wrote every app's pages into framework's dist. Retiring it drops them all,
+// so this run builds every app's. Remove after version 17
+const retired = await retireIslandBuild(
+	benchPaths(benchRoot, "frappe", LEGACY_PAGE_ISLAND_SUBDIR)
+);
+const apps = retired ? utils.app_list : requestedApps();
 
 let installed = false;
 for (const app of apps) {
@@ -54,7 +52,7 @@ for (const app of apps) {
 
 	// The app's last page may have just been deleted.
 	if (!Object.keys(entries).length) {
-		if (fs.existsSync(paths.distDir)) await clear(paths);
+		if (fs.existsSync(paths.distDir)) await retireIslandBuild(paths);
 		continue;
 	}
 
@@ -71,19 +69,19 @@ for (const app of apps) {
 	await buildIslands({ ...options, stampInputs: true, plugins: [toolchainResolver(dirs)] });
 }
 
-/** Drop a page build's output and its assets.json keys. */
-async function clear(paths) {
-	await writeIslandAssets(paths, {});
-	fs.rmSync(paths.distDir, { recursive: true, force: true });
-}
+/** The apps `--apps` names, or every app on the bench without it. */
+function requestedApps() {
+	const index = process.argv.indexOf("--apps");
+	if (index === -1) return utils.app_list;
 
-/** Whether assets.json still has a key pointing into a build's directory. */
-function registers(paths) {
-	let assets;
-	try {
-		assets = JSON.parse(fs.readFileSync(paths.assetsJsonPath, "utf-8"));
-	} catch {
-		return false;
+	const names = process.argv[index + 1];
+	if (!names || names.startsWith("--")) {
+		console.error("[island] --apps takes a comma-separated list of apps");
+		process.exit(1);
 	}
-	return Object.values(assets).some((url) => url.startsWith(`${paths.urlPrefix}/`));
+	const apps = names.split(",");
+	const missing = apps.filter((app) => !utils.app_list.includes(app));
+	if (missing.length)
+		console.warn(`[island] not on this bench, so skipped: ${missing.join(", ")}`);
+	return apps.filter((app) => utils.app_list.includes(app));
 }

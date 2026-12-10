@@ -11,6 +11,7 @@ import click
 from semantic_version import Version
 
 import frappe
+from frappe.deprecation_dumpster import build_page_islands
 
 timestamps = {}
 app_paths = None

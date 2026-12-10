@@ -1,10 +1,8 @@
 const fs = require("fs");
 const path = require("path");
+const { ISLAND_BUILD_FOLDERS } = require("./assets_json");
 
 const ISLAND_FILE = /\.island\..+\.(js|css)$/;
-
-// Folders an island build writes beside its entries, and not another build's output.
-const BUILD_FOLDERS = new Set(["chunks", "assets"]);
 
 /**
  * assets.json keys of the islands an app's island builds left in its dist.
@@ -28,7 +26,7 @@ async function get_cached_island_assets(dist_path, prefix) {
 			? await fs.promises.readdir(dir_path, { withFileTypes: true })
 			: [];
 		for (const entry of entries) {
-			if (!entry.isDirectory() || (dir && BUILD_FOLDERS.has(entry.name))) continue;
+			if (!entry.isDirectory() || (dir && ISLAND_BUILD_FOLDERS.has(entry.name))) continue;
 			const sub = path.posix.join(dir, entry.name);
 			const assets = await get_island_assets(
 				path.join(dist_path, sub),

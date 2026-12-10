@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 
 import frameworkUI from "../index.js";
 import {
+	ISLAND_BUILD_FOLDERS,
 	benchPaths,
 	findBenchRoot,
 	islandCssKey,
@@ -205,9 +206,6 @@ export function islandConfig(context) {
 	};
 }
 
-/** The folders a build writes beside its entries. Any other folder is another build's. */
-const BUILD_FOLDERS = new Set(["chunks", "assets"]);
-
 /**
  * Empty the build's own output before it is written: the files in its
  * directory, `chunks/` and `assets/`. An entry the app dropped leaves in the
@@ -220,7 +218,7 @@ function emptyOwnOutput(distDir) {
 		renderStart() {
 			if (!fs.existsSync(distDir)) return;
 			for (const entry of fs.readdirSync(distDir, { withFileTypes: true }))
-				if (!entry.isDirectory() || BUILD_FOLDERS.has(entry.name))
+				if (!entry.isDirectory() || ISLAND_BUILD_FOLDERS.has(entry.name))
 					fs.rmSync(path.join(distDir, entry.name), { recursive: true, force: true });
 		},
 	};
