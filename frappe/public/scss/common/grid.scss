@@ -202,12 +202,15 @@
 	overflow: visible;
 }
 
+<<<<<<< HEAD
 .grid-static-col .grid-static-pills {
 	flex-wrap: nowrap;
 	overflow: hidden;
 }
 
 >>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
+=======
+>>>>>>> c9e4446 (fix(combobox): address review findings on phones, filters and edge cases)
 .grid-static-col:focus-visible {
 	@include grid-focus();
 }
@@ -423,7 +426,7 @@
 		.es-combobox--multi:not([data-as-text]) {
 			padding-block: calc(var(--spacing) * 2.75) calc(var(--spacing) * 3);
 
-			:is(.es-combobox__pill, .es-combobox__more) {
+			.es-combobox__pill {
 				--c-line: var(--outline-gray-1);
 			}
 		}

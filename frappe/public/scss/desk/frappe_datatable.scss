@@ -105,11 +105,21 @@
 
 		// flat like the text editor above, inside the cell's own border
 		.es-combobox,
-		.frappe-control .es-combobox:has(.es-combobox__value:focus) {
+		.frappe-control .es-combobox:has(.es-combobox__value:focus),
+		.frappe-control .es-combobox[data-state="open"] {
 			height: 27px;
 			background: transparent;
 			border-radius: 0;
 			box-shadow: none;
+		}
+
+		.es-combobox--multi {
+			min-height: 0;
+		}
+
+		// white pills on the white cell need their border back
+		.es-combobox__pill {
+			--c-line: var(--outline-gray-1);
 		}
 	}
 
