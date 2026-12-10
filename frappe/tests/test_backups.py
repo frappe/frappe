@@ -30,6 +30,7 @@ from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils.backups import (
 	BackupGenerator,
 	backup_sqlite_database,
+	delete_temp_backups,
 	fetch_latest_backups,
 	get_remote_blob_filters,
 	new_backup,
@@ -48,6 +49,20 @@ class TestLatestBackup(IntegrationTestCase):
 			# list the older file first so glob order alone would pick it
 			with patch("frappe.utils.backups.glob", return_value=[str(full), str(partial)]):
 				self.assertEqual(fetch_latest_backups(partial=True)["database"], str(partial))
+
+
+class TestDeleteTempBackups(IntegrationTestCase):
+	def test_old_sub_directory_is_kept(self):
+		with TemporaryDirectory() as directory, patch.dict(frappe.conf, {"backup_path": directory}):
+			sub_directory = Path(directory) / "old-archive"
+			sub_directory.mkdir()
+			old_backup = Path(directory) / "20000101_000000-site-database.sql.gz"
+			old_backup.touch()
+
+			delete_temp_backups(older_than=0)
+
+			self.assertTrue(sub_directory.is_dir())
+			self.assertFalse(old_backup.exists())
 
 
 class TestSQLiteBackup(unittest.TestCase):
