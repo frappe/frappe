@@ -29,23 +29,20 @@ import { toIdOption, toLinkOption } from "../Link/linkOption";
 import { computed, ref, watch } from "vue";
 import { MultiSelect, createResource, frappeRequest, debounce } from "frappe-ui";
 import type { FilterField } from "./types";
+import type { LinkOption } from "../Link/types";
 
 const props = defineProps<{
 	field: FilterField;
 	modelValue: string[];
 	placeholder?: string;
+	/** Listed first; they are values, not records. */
+	extraOptions?: LinkOption[];
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [value: string[]] }>();
 
 // `name` stores IDs; server search still matches titles, so client filter is off.
 const isName = computed(() => props.field.fieldname === "name");
-
-interface LinkOption {
-	label: string;
-	value: string;
-	description?: string;
-}
 
 const selected = computed<string[]>(() =>
 	Array.isArray(props.modelValue) ? props.modelValue : []
@@ -73,6 +70,7 @@ watch(
 
 const options = computed<LinkOption[]>(() => {
 	const byId = new Map<string, LinkOption>();
+	for (const o of props.extraOptions ?? []) byId.set(o.value, o);
 	for (const o of (resource.data as LinkOption[]) ?? []) byId.set(o.value, o);
 	// Merge selected-but-absent values so their chips stay resolvable.
 	for (const v of selected.value) {

@@ -161,16 +161,19 @@ describe("SidePanelSection", () => {
     await nextTick();
     expect(open.value).toBe(false);
     // closed rows stay mounted, so a row's own state survives
-    const body = root.querySelector<HTMLElement>("[data-slot=body]")!;
+    const content = root.querySelector<HTMLElement>("[data-slot=content]")!;
+    const rows = root.querySelector<HTMLElement>("[data-slot=body]")!.parentElement!;
     expect(root.querySelector(".row")).not.toBeNull();
-    expect(body.style.display).toBe("none");
+    expect(content.dataset.state).toBe("closed");
+    expect(rows.inert).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector(".lucide-chevron-down")).not.toBeNull();
 
     click(button);
     await nextTick();
     expect(open.value).toBe(true);
-    expect(body.style.display).toBe("");
+    expect(content.dataset.state).toBe("open");
+    expect(rows.inert).toBe(false);
   });
 
   it("leaves a click on an action to the action", async () => {
