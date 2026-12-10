@@ -1066,6 +1066,7 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		self.assertEqual(
 			self.post(path, credentials, headers={"Origin": "https://evil.example"}).status_code, 403
 		)
+		self.assertEqual(self.post(path, credentials, headers={"Origin": "http://["}).status_code, 403)
 		self.assertEqual(self.post(path, credentials, headers=self.browser).status_code, 200)
 		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
 		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}

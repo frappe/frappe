@@ -160,10 +160,13 @@ def is_from_other_origin(ignore_port: bool = False) -> bool:
 		return fetch_site not in ("same-origin", "none")
 	if not (origin := frappe.get_request_header("Origin")):
 		return False
-	origin, host = urlparse(origin), urlparse(f"//{frappe.request.host}")
-	if ignore_port or not host.port:
-		return origin.hostname != host.hostname
-	return origin.netloc != host.netloc
+	try:
+		origin, host = urlparse(origin), urlparse(f"//{frappe.request.host}")
+		if ignore_port or not host.port:
+			return origin.hostname != host.hostname
+		return origin.netloc != host.netloc
+	except ValueError:
+		return True
 
 
 class LoginManager:
