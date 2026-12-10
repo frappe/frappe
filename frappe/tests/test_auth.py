@@ -6,7 +6,6 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
-from urllib.parse import urlparse
 
 import redis
 import requests
@@ -1049,7 +1048,7 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		)
 		self.assertEqual(self.post(path, credentials, headers=self.browser).status_code, 200)
 		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
-		other_port = {"Origin": f"http://{urlparse(self.site_url).hostname}:9999"}
+		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
 		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
 		self.assertEqual(
 			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
