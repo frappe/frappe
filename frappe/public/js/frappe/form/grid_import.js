@@ -64,13 +64,18 @@ export default class GridImport {
 
 	get_docfields() {
 		const has_perm = (df) => this.grid.frm.get_perm(cint(df.permlevel), this.permission);
+		// read-only fields are downloaded, never imported
+		const is_importable = (df) => this.permission === "read" || !df.read_only;
 		return (this.docfields ??= [
 			{ fieldname: ID_FIELDNAME, label: __("ID"), fieldtype: "Data" },
 			...frappe
 				.get_meta(this.grid.df.options)
 				.fields.filter(
 					(df) =>
-						frappe.model.is_value_type(df.fieldtype) && !df.is_virtual && has_perm(df)
+						frappe.model.is_value_type(df.fieldtype) &&
+						!df.is_virtual &&
+						has_perm(df) &&
+						is_importable(df)
 				),
 		]);
 	}
