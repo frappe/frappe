@@ -761,6 +761,18 @@ class TestDB(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
 
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_keeps_the_chunk_size_checks_on_sqlite(self):
+		test_body = f"test_bulk_insert_chunk_size {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		rows = [[f"{test_body} {i}", test_body] for i in range(3)]
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=0)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=-1)
+
 	def test_bulk_insert_rejects_a_row_with_the_wrong_number_of_values(self):
 		test_body = f"test_bulk_insert_row_length {random_string(10)}"
 		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
