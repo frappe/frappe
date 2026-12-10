@@ -78,7 +78,7 @@ class PrintViewTest(IntegrationTestCase):
 		self.assertRaises(frappe.PermissionError, frappe.attach_print, doc.doctype, doc.name)
 
 	def test_report_pdf_allows_domains_added_with_ssl_certificate(self):
-		from frappe.utils.print_format import report_to_pdf
+		from frappe.utils.pdf import _pdf_bypass_proxy_hosts
 
 		domains = [
 			"plain.example.com",
@@ -88,14 +88,9 @@ class PrintViewTest(IntegrationTestCase):
 				"ssl_certificate_key": "/etc/ssl/secure.key",
 			},
 		]
-		with (
-			patch.dict(frappe.conf, {"domains": domains}),
-			patch("frappe.utils.print_format.get_pdf", return_value=b"pdf") as get_pdf,
-			patch.object(frappe.local, "response", frappe._dict()),
-		):
-			report_to_pdf("<p>Report</p>")
+		with patch.dict(frappe.conf, {"domains": domains}):
+			bypass_hosts = _pdf_bypass_proxy_hosts()
 
-		bypass_hosts = get_pdf.call_args.args[1]["bypass-proxy-for"]
 		self.assertIn("plain.example.com", bypass_hosts)
 		self.assertIn("secure.example.com", bypass_hosts)
 
