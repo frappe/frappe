@@ -1080,7 +1080,7 @@ class Document(_DocumentBase):
 
 		# children
 		if not getattr(self.meta, "is_virtual", False):
-			self.db_insert_children()
+			db_insert_children(self)
 
 		self.reset_computed_child_tables()
 		self.run_method("after_insert")
@@ -3359,17 +3359,6 @@ class Document(_DocumentBase):
 		self.name = None
 		return self.db_insert()
 
-	def db_insert_children(self):
-		rows_in_bulk = {}
-		for d in self.get_all_children():
-			if type(d).insert_in_bulk:
-				rows_in_bulk.setdefault(d.doctype, []).append(d)
-			else:
-				d.db_insert()
-
-		for rows in rows_in_bulk.values():
-			db_insert_in_bulk(rows)
-
 	def _set_name_and_owner_for_insert(self):
 		if not self.name:
 			# name will be set by document class in most cases
@@ -4381,6 +4370,18 @@ def bulk_insert(
 
 BULK_INSERT_SAVEPOINT = "db_insert_in_bulk"
 BULK_INSERT_MIN_ROWS = 5
+
+
+def db_insert_children(doc: Document) -> None:
+	rows_in_bulk = {}
+	for d in doc.get_all_children():
+		if type(d).insert_in_bulk:
+			rows_in_bulk.setdefault(d.doctype, []).append(d)
+		else:
+			d.db_insert()
+
+	for rows in rows_in_bulk.values():
+		db_insert_in_bulk(rows)
 
 
 def db_insert_in_bulk(rows: list[Document]) -> None:
