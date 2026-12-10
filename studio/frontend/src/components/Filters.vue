@@ -10,7 +10,7 @@
 					id="filter-list"
 					class="mb-3 flex items-center justify-between gap-2"
 				>
-					<div class="flex flex-1 items-center gap-2">
+					<div class="flex min-w-0 flex-1 items-center gap-2">
 						<div class="w-13 flex-shrink-0 pl-2 text-end text-base text-ink-gray-5">
 							{{ i == 0 ? "Where" : "And" }}
 						</div>
@@ -32,12 +32,16 @@
 							/>
 						</div>
 						<div id="value" class="min-w-0 flex-1">
-							<FormControl
+							<Code
 								v-if="filter.expression"
-								type="text"
-								v-model="filter.value"
+								language="javascript"
+								valueMode="text"
+								:modelValue="filter.value as string"
+								@update:modelValue="(value: string) => (filter.value = value)"
 								placeholder="{{ expression }}"
-								autocomplete="off"
+								:showLineNumbers="false"
+								:completions="getCompletions"
+								:emitOnChange="true"
 							/>
 							<component
 								v-else
@@ -112,7 +116,9 @@ import type {
 	FilterValue,
 } from "@framework/ui/components/Filter/types"
 
+import Code from "@/components/Code.vue"
 import FormInputLabel from "@/components/FormInputLabel.vue"
+import { useStudioCompletions } from "@/utils/completions/useStudioCompletions"
 import type { DocTypeField } from "@/types"
 import type { Operators } from "@/runtime/types"
 import type { Filters } from "@/runtime/types/Studio/StudioResource"
@@ -126,6 +132,7 @@ const SAVED_OPERATORS: Partial<Record<FilterOperator, Operators>> = { equals: "=
 const ROW_OPERATORS: Partial<Record<Operators, FilterOperator>> = { "=": "equals", "!=": "not equals" }
 
 const emits = defineEmits(["update:modelValue"])
+const getCompletions = useStudioCompletions()
 
 const props = withDefaults(
 	defineProps<{
@@ -275,3 +282,14 @@ function removeFilter(index: number) {
 	filters.value = filters.value.filter((_, i) => i !== index)
 }
 </script>
+
+<style scoped>
+/* Keep the expression editor one line high, the same 28px as the other value inputs. */
+#value :deep(.cm-content) {
+	padding-block: 1px;
+}
+/* A scrollbar in a one-line box covers the text. The caret still scrolls it, as in a text input. */
+#value :deep(.cm-scroller) {
+	scrollbar-width: none;
+}
+</style>
