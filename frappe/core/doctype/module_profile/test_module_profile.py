@@ -223,3 +223,80 @@ class TestModuleProfile(IntegrationTestCase):
 			getdoc("Module Profile", profile.name)
 			self.assertNotIn("all_modules", frappe.response.docs[0].get("__onload"))
 			self.assertFalse(frappe.message_log)
+
+	def test_multiple_module_profiles_block_only_common_modules(self):
+		"""A module stays blocked only when every selected profile blocks it"""
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile",
+			block_modules=[{"module": "Core"}, {"module": "Desk"}],
+		).insert()
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile 2",
+			block_modules=[{"module": "Desk"}, {"module": "Website"}],
+		).insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[
+				{"module_profile": "_Test Module Profile"},
+				{"module_profile": "_Test Module Profile 2"},
+			],
+		).insert()
+
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk"])
+		self.assertEqual(user.module_profile, "_Test Module Profile")
+
+		user.module_profiles = user.module_profiles[1:]
+		user.save()
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk", "Website"])
+		self.assertEqual(user.module_profile, "_Test Module Profile 2")
+
+	def test_update_reaches_users_of_profile_without_blocked_modules(self):
+		module_profile = frappe.get_doc(
+			doctype="Module Profile", module_profile_name="_Test Module Profile"
+		).insert()
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[{"module_profile": module_profile.name}],
+		).insert()
+		self.assertEqual(user.block_modules, [])
+
+		module_profile.append("block_modules", {"module": "Core"})
+		module_profile.save()
+
+		user.reload()
+		self.assertEqual([bm.module for bm in user.block_modules], ["Core"])
+
+	def test_deprecated_module_profile_field(self):
+		"""Setting the old field replaces the profiles, clearing it removes them and keeps manual modules"""
+		for name, module in (("_Test Module Profile", "Core"), ("_Test Module Profile 2", "Website")):
+			frappe.get_doc(
+				doctype="Module Profile", module_profile_name=name, block_modules=[{"module": module}]
+			).insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[
+				{"module_profile": "_Test Module Profile"},
+				{"module_profile": "_Test Module Profile 2"},
+			],
+		).insert()
+
+		user.module_profile = "_Test Module Profile 2"
+		user.save()
+		self.assertEqual([p.module_profile for p in user.module_profiles], ["_Test Module Profile 2"])
+		self.assertEqual([bm.module for bm in user.block_modules], ["Website"])
+
+		user.module_profile = None
+		user.set("block_modules", [{"module": "Desk"}])
+		user.save()
+		self.assertEqual(user.module_profiles, [])
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk"])

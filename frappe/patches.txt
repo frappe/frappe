@@ -344,6 +344,7 @@ frappe.patches.v16_0.delete_studio_settings_values
 frappe.patches.v17_0.move_portal_default_role_to_website_settings
 frappe.patches.v17_0.set_max_accounts_per_browser
 frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
+frappe.patches.v17_0.migrate_module_profile_to_table_multi_select
 
 frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
 

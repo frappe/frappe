@@ -37,10 +37,11 @@
  "links": [
   {
    "link_doctype": "User",
-   "link_fieldname": "module_profile"
+   "link_fieldname": "module_profile",
+   "table_fieldname": "module_profiles"
   }
  ],
- "modified": "2024-03-23 16:03:30.237678",
+ "modified": "2026-12-10 18:13:59.785183",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Module Profile",

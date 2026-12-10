@@ -32,6 +32,7 @@
   "roles",
   "sb_allow_modules",
   "module_profile",
+  "module_profiles",
   "modules_html",
   "block_modules",
   "home_settings",
@@ -658,6 +659,7 @@
   {
    "fieldname": "module_profile",
    "fieldtype": "Link",
+   "hidden": 1,
    "label": "Module Profile",
    "options": "Module Profile"
   },
@@ -896,6 +898,13 @@
    "fieldname": "form_navigation_buttons",
    "fieldtype": "Check",
    "label": "Show navigation buttons"
+  },
+  {
+   "fieldname": "module_profiles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Module Profiles",
+   "options": "User Module Profile",
+   "permlevel": 1
   }
  ],
  "icon": "user-round",

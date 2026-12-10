@@ -37,32 +37,6 @@ frappe.ui.form.on("User", {
 		}
 	},
 
-	module_profile: function (frm) {
-		if (frm.doc.module_profile) {
-			frappe.call({
-				method: "frappe.core.doctype.user.user.get_module_profile",
-				args: {
-					module_profile: frm.doc.module_profile,
-				},
-				type: "GET",
-				callback: function (data) {
-					frm.set_value("block_modules", []);
-					$.each(data.message || [], function (i, v) {
-						let d = frm.add_child("block_modules");
-						d.module = v.module;
-					});
-
-					// if I am able to edit module profile,
-					// module editor should always be available, but just in case
-					if (frm.module_editor) {
-						frm.module_editor.disable = 1;
-						frm.module_editor.show();
-					}
-				},
-			});
-		}
-	},
-
 	onload: function (frm) {
 		frm.can_edit_roles = has_access_to_edit_user();
 
@@ -93,7 +67,7 @@ frappe.ui.form.on("User", {
 					frm.module_editor = new frappe.ModuleEditor(
 						frm,
 						module_area,
-						frm.doc.module_profile ? 1 : 0
+						frm.doc.module_profiles && frm.doc.module_profiles.length ? 1 : 0
 					);
 				}
 			} else {
@@ -265,7 +239,8 @@ frappe.ui.form.on("User", {
 			}
 
 			if (frm.module_editor) {
-				frm.module_editor.disable = frm.doc.module_profile ? 1 : 0;
+				frm.module_editor.disable =
+					frm.doc.module_profiles && frm.doc.module_profiles.length ? 1 : 0;
 				frm.module_editor.show();
 			}
 
@@ -468,6 +443,29 @@ frappe.ui.form.on("User Role Profile", {
 		}
 	},
 });
+
+frappe.ui.form.on("User Module Profile", {
+	module_profiles_add: function (frm) {
+		populate_module_profile_modules(frm);
+	},
+	module_profiles_remove: function (frm) {
+		populate_module_profile_modules(frm);
+	},
+});
+
+function populate_module_profile_modules(frm) {
+	const has_profiles = frm.doc.module_profiles.length > 0;
+	if (frm.module_editor) {
+		frm.module_editor.disable = has_profiles ? 1 : 0;
+	}
+	if (!has_profiles) {
+		frm.module_editor?.show();
+		return;
+	}
+	frm.call("populate_module_profile_modules").then(() => {
+		frm.module_editor?.show();
+	});
+}
 
 function has_access_to_edit_user() {
 	return has_common(frappe.user_roles, get_roles_for_editing_user());

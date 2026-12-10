@@ -88,6 +88,7 @@ class User(Document):
 		from frappe.core.doctype.defaultvalue.defaultvalue import DefaultValue
 		from frappe.core.doctype.has_role.has_role import HasRole
 		from frappe.core.doctype.user_email.user_email import UserEmail
+		from frappe.core.doctype.user_module_profile.user_module_profile import UserModuleProfile
 		from frappe.core.doctype.user_role_profile.user_role_profile import UserRoleProfile
 		from frappe.core.doctype.user_session_display.user_session_display import UserSessionDisplay
 		from frappe.core.doctype.user_social_login.user_social_login import UserSocialLogin
@@ -141,6 +142,7 @@ class User(Document):
 		middle_name: DF.Data | None
 		mobile_no: DF.Data | None
 		module_profile: DF.Link | None
+		module_profiles: DF.TableMultiSelect[UserModuleProfile]
 		mute_sounds: DF.Check
 		new_password: DF.Password | None
 		notifications: DF.Check
@@ -278,7 +280,10 @@ class User(Document):
 		self.validate_user_email_inbox()
 		if self.user_emails:
 			ask_pass_update()
-		self.validate_allowed_modules()
+		self.move_module_profile_to_module_profiles()
+		self.ensure_unique_module_profiles()
+		self.sync_module_profile()
+		self.populate_module_profile_modules()
 		self.validate_user_image()
 		self.set_time_zone()
 		if self.restrict_ip and self.has_value_changed("restrict_ip"):
@@ -345,12 +350,50 @@ class User(Document):
 		"""Keep deprecated role_profile_name in sync for list view display."""
 		self.role_profile_name = self.role_profiles[0].role_profile if self.role_profiles else None
 
-	def validate_allowed_modules(self):
-		if self.module_profile:
-			module_profile = frappe.get_doc("Module Profile", self.module_profile)
-			self.set("block_modules", [])
-			for d in module_profile.get("block_modules"):
-				self.append("block_modules", {"module": d.module})
+	@frappe.whitelist(methods=["POST"])
+	def populate_module_profile_modules(self):
+		"""Block only the modules that every selected module profile blocks."""
+		if not self.module_profiles:
+			return
+
+		profiles = [frappe.get_cached_doc("Module Profile", p.module_profile) for p in self.module_profiles]
+		blocked_by_all = set.intersection(*({d.module for d in p.block_modules} for p in profiles))
+		self.set(
+			"block_modules",
+			[{"module": d.module} for d in profiles[0].block_modules if d.module in blocked_by_all],
+		)
+
+	def move_module_profile_to_module_profiles(self):
+		"""Handle the deprecated module_profile field when it is set programmatically.
+
+		Setting it replaces all module profiles with that one; clearing it removes them all."""
+		if not self.has_value_changed("module_profile"):
+			return
+
+		if self.is_new() and (
+			not self.module_profile or self.module_profile in {p.module_profile for p in self.module_profiles}
+		):
+			return
+
+		from frappe.deprecation_dumpster import deprecation_warning
+
+		deprecation_warning(
+			"2026-12-10",
+			"v19",
+			"The field `module_profile` is deprecated, use `module_profiles` child table instead.",
+		)
+		self.set("module_profiles", [{"module_profile": self.module_profile}] if self.module_profile else [])
+
+	def ensure_unique_module_profiles(self):
+		seen = set()
+		for row in list(self.module_profiles):
+			if row.module_profile in seen:
+				self.module_profiles.remove(row)
+			seen.add(row.module_profile)
+
+	def sync_module_profile(self):
+		"""Keep deprecated module_profile in sync for existing readers."""
+		self.module_profile = self.module_profiles[0].module_profile if self.module_profiles else None
 
 	def validate_user_image(self):
 		if self.user_image and len(self.user_image) > 2000:
@@ -1135,7 +1178,7 @@ class User(Document):
 			validate_time_zone(self.time_zone)
 
 	def get_permission_log_options(self, event=None):
-		return {"fields": ("role_profiles", "roles", "module_profile", "block_modules")}
+		return {"fields": ("role_profiles", "roles", "module_profiles", "block_modules")}
 
 	def check_roles_added(self):
 		if self.user_type != "System User" or self.roles or not self.is_new():
