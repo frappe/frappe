@@ -16,7 +16,7 @@
 
 <script setup>
 import { onMounted, ref } from "vue"
-import { TextInput } from "frappe-ui/src/components/TextInput"
+import { TextInput } from "frappe-ui"
 
 import { __ } from "../translate.js"
 

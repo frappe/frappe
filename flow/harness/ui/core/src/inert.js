@@ -7,10 +7,14 @@ export function isInert(el) {
 	return false
 }
 
-// Whether an event belongs to the page around the chat: an island in a page's panel (its host
-// marked data-panel) shares the page's window, where it hears keys and touches meant for the
-// page. Anything from outside the island's shadow root is the page's
+// Whether an event belongs to the page around the chat, which shares the page's window and hears
+// keys and touches meant for it. For an island in a page's panel (its host marked data-panel),
+// anything from outside the island's shadow root is the page's; for a chat on an app's page (its
+// root marked data-flow-embedded), anything from outside that root
 export function isPageEvent(event, el) {
+	const path = event.composedPath()
+	const embedded = el?.closest?.("[data-flow-embedded]")
+	if (embedded) return !path.includes(embedded)
 	const host = el?.getRootNode?.().host
-	return Boolean(host?.hasAttribute?.("data-panel")) && !event.composedPath().includes(host)
+	return Boolean(host?.hasAttribute?.("data-panel")) && !path.includes(host)
 }

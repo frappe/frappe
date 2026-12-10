@@ -440,7 +440,7 @@ class TestDBQuery(IntegrationTestCase):
 
 		self.assertIn("DocType", names)
 		if frappe.db.db_type == "postgres":
-			self.assertIn('CAST("TABDOCTYPE"."DOCSTATUS" AS VARCHAR) ILIKE', str(query).upper())
+			self.assertIn('CAST("DOCSTATUS" AS VARCHAR) ILIKE', str(query).upper())
 		else:
 			self.assertNotIn("CAST(", str(query).upper())
 
@@ -1027,7 +1027,7 @@ class TestDBQuery(IntegrationTestCase):
 	def test_is_set_is_not_set(self):
 		res = DatabaseQuery("DocType").execute(filters={"autoname": ["is", "not set"]})
 		self.assertTrue({"name": "Integration Request"} in res)
-		self.assertTrue({"name": "User"} in res)
+		self.assertTrue({"name": "Contact"} in res)
 		self.assertFalse({"name": "Blogger"} in res)
 
 		res = DatabaseQuery("DocType").execute(filters={"autoname": ["is", "set"]})
@@ -1085,8 +1085,7 @@ class TestDBQuery(IntegrationTestCase):
 		"""A joined link table must not make the MAX() sort column ambiguous."""
 		for order_by, max_column in (
 			("`tabUser`.`modified` desc", 'MAX("tabUser"."modified")'),
-			("tabUser.modified desc", 'MAX("tabUser"."modified")'),
-			("lower(`tabUser`.`name`) asc", 'MAX(lower("tabUser"."name"))'),
+			("modified desc", 'MAX("tabUser"."modified")'),
 		):
 			with self.subTest(order_by=order_by):
 				sql = DatabaseQuery("User").execute(

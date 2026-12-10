@@ -1761,7 +1761,7 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 		self.assertEqual(data["method"], "add_comment")
 		self.assertEqual(data["defined_in"], "frappe.model.document.Document")
 		self.assertEqual(data["endpoint"], "/api/v2/document/User/{name}/method/add_comment")
-		self.assertEqual(data["http_methods"], ["GET", "POST"])
+		self.assertEqual(data["http_methods"], ["POST"])
 		self.assertEqual(data["permission"], {"GET": "read", "POST": "write"})
 		self.assertTrue(any(param["name"] == "comment_type" for param in data["params"]))
 		self.assertIn("source", data)

@@ -72,7 +72,7 @@ def island_app(name: str, url: str) -> str | None:
 		return match.group(1)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_island_assets(name: str) -> dict:
 	"""Island name -> `{"js": url, "css": url or None}`.
 

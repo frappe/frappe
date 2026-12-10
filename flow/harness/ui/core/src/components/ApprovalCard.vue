@@ -72,8 +72,7 @@
 
 <script setup>
 import { computed, inject, nextTick, ref } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { Textarea } from "frappe-ui/src/components/Textarea"
+import { Button, Textarea } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { __ } from "../translate.js"

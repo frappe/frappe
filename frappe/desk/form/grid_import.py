@@ -269,7 +269,10 @@ def get_writable_fields(doctype: str, child_doctype: str) -> set[str]:
 	writable = {
 		df.fieldname
 		for df in frappe.get_meta(child_doctype).fields
-		if df.fieldtype not in no_value_fields and not df.is_virtual and df.fieldname in permitted
+		if df.fieldtype not in no_value_fields
+		and not df.is_virtual
+		and not df.read_only
+		and df.fieldname in permitted
 	}
 	writable.add("name")
 	return writable

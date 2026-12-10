@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 
 import warnings
+from contextlib import suppress
 from unittest.mock import patch
 
 import frappe
@@ -15,6 +16,12 @@ from frappe.utils import get_site_url
 @whitelist_for_tests(methods=["GET"])
 def _get_only_marker():
 	return "executed"
+
+
+@whitelist_for_tests(methods=["POST"])
+def _post_only_marker(*args, **kwargs):
+	frappe.flags.post_only_marker_ran = True
+	return []
 
 
 class TestClient(IntegrationTestCase):
@@ -132,6 +139,30 @@ class TestClient(IntegrationTestCase):
 
 		self.assertRaises(frappe.PermissionError, upload_file)
 
+	def test_dispatchers_respect_method_http_restriction(self):
+		"""A dispatcher runs the method it is given only for HTTP methods that method accepts."""
+		from frappe.desk.search import search_widget
+		from frappe.desk.treeview import get_all_nodes
+		from frappe.model.mapper import make_mapped_doc, map_docs
+
+		path = "frappe.tests.test_client._post_only_marker"
+		dispatchers = {
+			"search_widget": lambda: search_widget("ToDo", "", query=path),
+			"get_all_nodes": lambda: get_all_nodes("ToDo", "ToDo", "", path),
+			"make_mapped_doc": lambda: make_mapped_doc(path, "x"),
+			"map_docs": lambda: map_docs(path, '["x"]', "{}"),
+		}
+		self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+		with self.set_user("test@example.com"):
+			for name, dispatch in dispatchers.items():
+				for http_method, runs in (("GET", False), ("POST", True)):
+					with self.subTest(name, http_method=http_method):
+						frappe.local.request = frappe._dict(method=http_method)
+						frappe.flags.post_only_marker_ran = False
+						with suppress(frappe.PermissionError):
+							dispatch()
+						self.assertEqual(frappe.flags.post_only_marker_ran, runs)
+
 	def test_run_doc_method(self):
 		from frappe.handler import execute_cmd
 
@@ -147,7 +178,7 @@ class TestClient(IntegrationTestCase):
 		).insert()
 
 		frappe.local.request = frappe._dict()
-		frappe.local.request.method = "GET"
+		frappe.local.request.method = "POST"
 
 		# Whitelisted, works as expected
 		frappe.local.form_dict = frappe._dict(

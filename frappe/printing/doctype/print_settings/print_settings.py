@@ -79,6 +79,6 @@ class PrintSettings(Document):
 		frappe.clear_cache()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def is_print_server_enabled():
 	return frappe.get_single_value("Print Settings", "enable_print_server")

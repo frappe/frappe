@@ -22,7 +22,8 @@ import {
 
 /**
  * The record the writer is on, whether it shows, and how many opens it has had. `floating`
- * keeps it out of the record page's dock.
+ * keeps it out of the record page's dock. `templatesAsked` waits for the writer to show its
+ * template picker.
  */
 const state = reactive({
   doctype: "",
@@ -30,6 +31,7 @@ const state = reactive({
   open: false,
   opens: 0,
   floating: true,
+  templatesAsked: false,
 });
 /**
  * Each record's unsent email for the signed-in user, kept in the browser, so switching records or
@@ -82,6 +84,23 @@ export function openEmail(
     ? state.floating
     : !hasEmailDock(doctype, name);
   show(doctype, name, floating);
+}
+
+/** Opens the writer on a record, as `openEmail` does, with its template picker showing. */
+export function openEmailTemplates(
+  doctype: string,
+  name: string,
+  draft: Record<string, unknown> = {}
+) {
+  openEmail(doctype, name, draft);
+  state.templatesAsked = true;
+}
+
+/** The writer on the record takes the template picker `openEmailTemplates` asked for. */
+export function takeTemplatesAsk(doctype: string, name: string): boolean {
+  if (!state.templatesAsked || !isEmailOpenOn(doctype, name)) return false;
+  state.templatesAsked = false;
+  return true;
 }
 
 /** Opens the writer on a record whose page is not on screen, as a list row's email button does. */
@@ -137,6 +156,7 @@ export function addRecipients(doctype: string, name: string, to: string[]) {
 /** Hides the writer; the record's draft stays. */
 export function closeEmail() {
   state.open = false;
+  state.templatesAsked = false;
 }
 
 export function isEmailOpenOn(doctype: string, name: string) {
@@ -245,6 +265,7 @@ function show(doctype: string, name: string, floating: boolean) {
     open: true,
     opens: state.opens + 1,
     floating,
+    templatesAsked: false,
   });
 }
 

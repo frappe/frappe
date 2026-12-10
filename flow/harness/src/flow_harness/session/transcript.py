@@ -39,6 +39,7 @@ from flow_harness.events import (
 	Rewind,
 	RunEnded,
 	RunStarted,
+	ThinkingContent,
 	ToolCall,
 	ToolResult,
 	TranscriptMessage,
@@ -236,7 +237,11 @@ class Transcript:
 			_logger.warning("Compaction arrived with an open tool-call batch; dropping the open calls")
 		self._open_calls = None
 		self._open_approval = None
-		kept = [m for m in self.messages if m.seq is not None and m.seq > event.compact_up_to_seq]
+		kept = [
+			_without_thinking(m)
+			for m in self.messages
+			if m.seq is not None and m.seq > event.compact_up_to_seq
+		]
 		self.messages[:] = [
 			compaction_summary_message(event.summary, seq=event.compact_up_to_seq),
 			*kept,
@@ -304,6 +309,15 @@ class Transcript:
 			for call in self._open_calls.calls.values()
 			if call.id not in self._open_calls.answered and call.id not in undecided
 		)
+
+
+def _without_thinking(message: TranscriptMessage) -> TranscriptMessage:
+	"""Claude ties a thinking block to the history before it and refuses the block once a
+	summary has replaced that history, so a retained turn loses its thinking."""
+	if not isinstance(message, AssistantMessage) or "claude" not in message.model:
+		return message
+	content = [block for block in message.content if not isinstance(block, ThinkingContent)]
+	return message.model_copy(update={"content": content})
 
 
 def _last_run_open(rows: list[dict], subagent_id: str | None) -> bool:

@@ -1,7 +1,7 @@
 // Searchable field picker for filters: a combobox over the doctype's own and
 // standard fields, with each child table's fields in a group of their own.
 frappe.ui.FieldSelect = class FieldSelect {
-	// opts parent, doctype, parent_doctype, filter_fields, with_blank, select, placeholder
+	// opts parent, doctype, parent_doctype, filter_fields, with_blank, select, placeholder, label
 	constructor(opts) {
 		$.extend(this, opts);
 		this.fields_by_name = {};
@@ -14,18 +14,36 @@ frappe.ui.FieldSelect = class FieldSelect {
 		}
 
 		this.combobox = new frappe.ui.Combobox({
+			value_input: true,
+			label: this.label || __("Field"),
 			placeholder: this.placeholder || __("Select field"),
-			search_placeholder: __("Search fields..."),
+			search_placeholder: __("Search"),
 			clear_button: false,
+			tab_selects: () => this.combobox.opts.hide_search,
 			hide_search: this.options.length <= 8,
 			// narrowed here, by label and fieldname: every value starts with the
 			// doctype, so the doctype's own name would match all of them
 			options: (query) => this.get_combobox_options(query),
 			on_change: (value) => this.on_pick(value),
+			on_close: (reason) => this.on_close(reason),
 		});
-		// the trigger keeps the old `$input` name: callers focus it
+		// Shift+Tab goes back, so it keeps the field as it was (read before the combobox closes)
+		this.combobox.trigger_el.addEventListener(
+			"keydown",
+			(e) => (this.shift_tab = e.shiftKey),
+			true
+		);
+		// the trigger keeps the old `$input` name; focus() focuses the field's input
 		this.$input = this.combobox.$trigger.appendTo(this.parent);
 		this.input_class && this.$input.addClass(this.input_class);
+	}
+
+	// an exact field label typed in the field is kept on Tab; a click away never changes a filter
+	on_close(reason) {
+		const forward_tab = reason === "tab" && !this.shift_tab;
+		const match = forward_tab && this.combobox.match_option(this.combobox.query);
+		// after the Tab's own focus move, so the row's next field gets focus
+		if (match) setTimeout(() => this.combobox.select(match));
 	}
 
 	on_pick(value) {

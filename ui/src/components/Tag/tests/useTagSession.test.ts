@@ -105,6 +105,23 @@ describe("loading", () => {
   });
 });
 
+describe("colours", () => {
+  it("asks only for colours it does not know, once per tag", async () => {
+    const { props, open, session, onSaved } = await picker({ tags: "vip" });
+    // like helpdesk, the parent echoes the saved tags back through the prop at once
+    onSaved.mockImplementation((tags: string[]) => (props.tags = tags.join(",")));
+    open.value = true;
+    await settle();
+    session.localTags.value = ["vip", "urgent"];
+    open.value = false;
+    await settle();
+    const asked = call.mock.calls
+      .filter(([m]) => m === "frappe.client.get_list")
+      .map(([, args]) => args.filters.name[1]);
+    expect(asked).toEqual([["vip"], ["urgent"]]);
+  });
+});
+
 describe("saving", () => {
   it("sends one batch on close and reports it", async () => {
     const { open, session, onSaved } = await picker();

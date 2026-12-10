@@ -75,8 +75,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue"
-import { dialog } from "frappe-ui/src/utils/dialog"
-import { Button } from "frappe-ui/src/components/Button"
+import { Button, dialog } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import {

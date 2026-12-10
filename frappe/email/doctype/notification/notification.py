@@ -116,7 +116,7 @@ class Notification(Document):
 
 	# START: PreviewRenderer API
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_meets_condition(self, preview_document: str | int):
 		if not self.condition and not self.filters:
 			return _("Yes")
@@ -131,7 +131,7 @@ class Notification(Document):
 			frappe.local.message_log = []
 			return _("Failed to evaluate conditions: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_message(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
@@ -150,7 +150,7 @@ class Notification(Document):
 		except Exception as e:
 			return _("Failed to render message: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_subject(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
@@ -858,7 +858,7 @@ def clear_notification_cache():
 	frappe.client_cache.delete_keys("notifications::")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_documents_for_today(notification: str):
 	notification = frappe.read_doc("Notification", notification)
 	return [d.name for d in notification.get_documents_for_today()]

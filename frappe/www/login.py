@@ -11,6 +11,11 @@ from frappe.apps import get_default_path
 from frappe.auth import LoginManager
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import (
+	LOGIN_LINK_2FA_COOKIE,
+	ask_for_2fa_after_email_login,
+	get_login_link_verification,
+)
 from frappe.utils import cint, get_request_host, get_url, get_user_by_email
 from frappe.utils.data import escape_html
 from frappe.utils.html_utils import get_icon_html
@@ -109,6 +114,9 @@ def get_context(context):
 	context["login_label"] = " / ".join(login_label)
 
 	context["login_with_email_link"] = frappe.get_system_settings("login_with_email_link")
+	context["login_link_verification"] = get_login_link_verification(
+		frappe.request.cookies.get(LOGIN_LINK_2FA_COOKIE)
+	)
 
 	return context
 
@@ -214,6 +222,9 @@ def login_via_key(key: str):
 
 	if user:
 		frappe.cache.delete_value([cache_key, redirect_key])
+		if ask_for_2fa_after_email_login(user, redirect_to):
+			return
+
 		frappe.local.login_manager.login_as(user)
 
 		redirect_post_login(

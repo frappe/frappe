@@ -302,7 +302,6 @@ runs:
         # the build also installs these packages, and tests need them
         (
           yarn --cwd apps/frappe/studio/frontend install --frozen-lockfile
-          yarn --cwd apps/frappe/flow install --frozen-lockfile
           node apps/frappe/ui/vite/island/install-toolchain.js
         ) &> ${GITHUB_WORKSPACE}/build_assets.log &
         build_pid=$!

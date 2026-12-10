@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 	from frappe.core.doctype.communication.communication import Communication
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make(
 	doctype: str | None = None,
 	name: str | int | None = None,
@@ -361,7 +361,7 @@ def update_communication_as_read(name):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def undo_email_send(communication_name: str):
 	communication = frappe.get_doc("Communication", communication_name)
 

@@ -142,7 +142,7 @@ class BackgroundTask(Document):
 		frappe.cache.set_value(cache_key, cached, expires_in_sec=3600)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_recent_tasks(limit: int = 15) -> list[dict]:
 	fields = [
 		"name",
@@ -169,12 +169,12 @@ def get_recent_tasks(limit: int = 15) -> list[dict]:
 	return tasks
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_cached_task_status(task_id: str) -> dict | None:
 	return frappe.cache.get_value(f"background_task:{task_id}")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_task(task_id: str):
 	task_name = frappe.db.get_value("Background Task", {"task_id": task_id}, "name")
 	if not task_name:

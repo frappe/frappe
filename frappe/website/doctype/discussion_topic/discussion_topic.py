@@ -24,7 +24,7 @@ class DiscussionTopic(Document):
 	pass
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def submit_discussion(
 	doctype: str,
 	docname: str | int,

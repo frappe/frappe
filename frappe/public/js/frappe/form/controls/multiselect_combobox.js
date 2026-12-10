@@ -1,7 +1,7 @@
 // Table MultiSelect, MultiSelectPills and MultiSelect using frappe.ui.MultiCombobox,
 // used when the System Settings toggle is on.
 
-import { mount_combobox, title_text } from "./combobox_control.js";
+import { mount_combobox, title_text, fire_selectcomplete } from "./combobox_control.js";
 
 const classic_table = frappe.ui.form.ControlTableMultiSelect.prototype;
 
@@ -10,8 +10,6 @@ function add_typed_text(control, reason, free_text) {
 	const cb = control.combobox;
 	const query = cb.query;
 	if (!query || ["escape", "select", "disabled", "hidden"].includes(reason)) return;
-	// the text was already used to tick or untick a row
-	if (query === control.picked_query) return;
 	const match = cb.match_option(query);
 	if (match) cb.add_value(match);
 	else if (free_text) cb.add_value(query);
@@ -57,17 +55,16 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		const combobox = new frappe.ui.MultiCombobox({
 			open_on_focus: true,
 			arrow_keys_open: !this.grid_row,
-			// a grid cell or a filter box keeps its height: the pills that don't fit show as +N
-			one_line: !!this.grid_row || !!this.df.is_filter,
+			// a grid cell keeps its height: the pills that don't fit show as +N
+			one_line: !!this.grid_row,
+			// a filter shows the values as text, as the classic MultiSelect did
+			as_text: !!this.df.is_filter,
 			filterable: false, // search_link does the filtering
 			options: (query, { start }) => this.fetch_options(query, start),
 			filters: () => this.get_filter_chips(),
 			pill_href: (value) => this.pill_href(value),
 			before_open: () => this.before_open(),
-			on_open: () => {
-				this.autocomplete_open = true;
-				this.picked_query = null;
-			},
+			on_open: () => (this.autocomplete_open = true),
 			// Ctrl+S waits for the typed text lookup and the picks still being saved
 			on_close: (reason) => {
 				this.autocomplete_open = false;
@@ -77,8 +74,8 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 				return this.sync_pending ? this.sync_chain : undefined;
 			},
 			on_change: () => {
-				this.picked_query = combobox.query;
 				this.sync_model();
+				return this.sync_chain;
 			},
 		});
 		mount_combobox(this, combobox);
@@ -171,6 +168,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 	// an app's link option that is a value is added, not set
 	pick_link_option(value, label) {
 		this.combobox.add_value({ value, label });
+		this.combobox.set_query("");
 	}
 
 	// bring the rows in line with the pills, one pick at a time
@@ -183,7 +181,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 				if (--this.sync_pending) return;
 				// show what was saved: a value that failed validation drops out
 				this.set_formatted_input(this._get_rows());
-				this.$input.trigger("awesomplete-selectcomplete");
+				fire_selectcomplete(this);
 			});
 	}
 
@@ -235,23 +233,19 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		const combobox = new frappe.ui.MultiCombobox({
 			open_on_focus: true,
 			arrow_keys_open: !this.grid_row,
-			// a grid cell or a filter box keeps its height: the pills that don't fit show as +N
-			one_line: !!this.grid_row || !!this.df.is_filter,
+			// a grid cell keeps its height: the pills that don't fit show as +N
+			one_line: !!this.grid_row,
+			// a filter shows the values as text, as the classic MultiSelect did
+			as_text: !!this.df.is_filter,
 			filterable: true,
 			options: (query) => this.fetch_options(query),
 			before_open: () => this.before_open(),
-			on_open: () => {
-				this.autocomplete_open = true;
-				this.picked_query = null;
-			},
+			on_open: () => (this.autocomplete_open = true),
 			on_close: (reason) => {
 				this.autocomplete_open = false;
 				add_typed_text(this, reason, this.allows_free_text());
 			},
-			on_change: (values) => {
-				this.picked_query = combobox.query;
-				this.on_pick_values(values);
-			},
+			on_change: (values) => this.on_pick_values(values),
 		});
 		mount_combobox(this, combobox);
 		this.set_options();
@@ -309,6 +303,7 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 				icon: "corner-down-left",
 				label: ({ query }) => __('Use "{0}"', [query]),
 				keep_open: true,
+				value_row: true,
 				condition: ({ query }) =>
 					!!query &&
 					!this.rows.includes(query) &&
@@ -356,7 +351,7 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		this.rows = values;
 		// dialogs refresh depends_on on this event; "change" would set the value twice
 		this.validate_and_set_in_model(this.model_value(values)).then(() =>
-			this.$input.trigger("awesomplete-selectcomplete")
+			fire_selectcomplete(this)
 		);
 	}
 

@@ -191,7 +191,7 @@ def get_non_standard_user_types():
 	return {d.name: [d.apply_user_permission_on, d.user_id_field] for d in user_types}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_user_linked_doctypes(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | list | str
@@ -230,7 +230,7 @@ def get_user_linked_doctypes(
 	return doctypes + custom_doctypes
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_user_id(parent: str):
 	data = (
 		frappe.get_all(

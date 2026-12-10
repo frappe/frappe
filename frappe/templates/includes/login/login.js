@@ -363,15 +363,10 @@ login.login_handlers = (function () {
 			if (data.verification && data.message != 'Logged In') {
 				login.set_status({{ _("Success") | tojson }}, 'green');
 
-				document.cookie = "tmp_id=" + data.tmp_id;
-
-				if (data.verification.method == 'OTP App') {
-					continue_otp_app(data.verification.setup, data.verification.qrcode, data.verification.otp_secret, data.verification.totp_uri);
-				} else if (data.verification.method == 'SMS') {
-					continue_sms(data.verification.setup, data.verification.prompt);
-				} else if (data.verification.method == 'Email') {
-					continue_email(data.verification.setup, data.verification.prompt);
+				if (data.tmp_id) {
+					document.cookie = "tmp_id=" + data.tmp_id;
 				}
+				show_verification(data.verification);
 			}
 		},
 		401: get_error_handler({{ _("Invalid credentials, try again.") | tojson }}),
@@ -383,6 +378,16 @@ login.login_handlers = (function () {
 	return login_handlers;
 })();
 
+const show_verification = function (verification) {
+	if (verification.method == 'OTP App') {
+		continue_otp_app(verification.setup, verification.qrcode, verification.otp_secret, verification.totp_uri);
+	} else if (verification.method == 'SMS') {
+		continue_sms(verification.setup, verification.prompt);
+	} else if (verification.method == 'Email') {
+		continue_email(verification.setup, verification.prompt);
+	}
+}
+
 frappe.ready(function () {
 
 	login.bind_events();
@@ -391,6 +396,10 @@ frappe.ready(function () {
 	}
 
 	$(".form-signup, .form-forgot, .form-login-with-email-link").removeClass("hide");
+	{% if login_link_verification %}
+	login.from_login_link = true;
+	show_verification({{ login_link_verification | tojson }});
+	{% endif %}
 	$(document).trigger('login_rendered');
 });
 
@@ -399,7 +408,9 @@ var verify_token = function (event) {
 		eventx.preventDefault();
 		var args = {};
 		args.otp = $("#login_token").val().replace(/\s/g, "");
-		args.tmp_id = frappe.get_cookie('tmp_id');
+		if (!login.from_login_link) {
+			args.tmp_id = frappe.get_cookie('tmp_id');
+		}
 		if (!args.otp) {
 			{# striptags is used to remove newlines, e is used for escaping #}
 			frappe.msgprint("{{ _('Login token required') | striptags | e }}");

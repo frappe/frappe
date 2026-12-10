@@ -56,6 +56,14 @@ describe("serializeFilters", () => {
     ).toEqual([["title", "LIKE", "%acme%"]]);
   });
 
+  it("wraps a number like value in % as text", () => {
+    expect(
+      serializeFilters([
+        { fieldname: "probability", operator: "like", value: 50 },
+      ])
+    ).toEqual([["probability", "LIKE", "%50%"]]);
+  });
+
   it("splits a comma string into a trimmed array for an in condition", () => {
     expect(
       serializeFilters([

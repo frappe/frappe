@@ -11,6 +11,7 @@ const moduleURL = (code) => `data:text/javascript;base64,${Buffer.from(code).toS
 
 const real = new Set([
 	"FlowPage.vue",
+	"App.vue",
 	"RecordPage.vue",
 	"RecordForm.vue",
 	"PageHeader.vue",
@@ -21,6 +22,7 @@ const real = new Set([
 	"SessionSidebar.vue",
 	"SidebarPeek.vue",
 	"ChatHeader.vue",
+	"ChatHistory.vue",
 	"ChatMenu.vue",
 	"TitleField.vue",
 	"ShareChat.vue",
@@ -61,7 +63,7 @@ function stubURL(name) {
 	return stubs.get(name);
 }
 
-// frappe-ui's Button: its icon or label, then its suffix, under either import path
+// frappe-ui's Button: its icon or label, then its suffix
 const button = moduleURL(`
 	import { h } from ${JSON.stringify(vue)}
 	export const Button = {
@@ -76,20 +78,6 @@ const button = moduleURL(`
 `);
 
 const fakes = {
-	"frappe-ui/src/components/Button": button,
-	"frappe-ui/src/components/Avatar": moduleURL(`
-		import { h } from ${JSON.stringify(vue)}
-		export const Avatar = { render() { return h("div", { "data-stub": "Avatar" }) } }
-	`),
-	"frappe-ui/src/components/TextInput": moduleURL(`
-		import { h } from ${JSON.stringify(vue)}
-		export const TextInput = {
-			props: ["modelValue"],
-			emits: ["update:modelValue"],
-			methods: { focus() { this.$el.focus() } },
-			render() { return h("input", { value: this.modelValue, onInput: (e) => this.$emit("update:modelValue", e.target.value) }) },
-		}
-	`),
 	"frappe-ui": moduleURL(`
 		import { h } from ${JSON.stringify(vue)}
 		const stub = (name) => ({ render() { return h("div", { "data-stub": name }) } })
@@ -101,6 +89,11 @@ const fakes = {
 		export const Switch = { props: ["modelValue"], emits: ["update:modelValue"], render() { return h("button", { "data-stub": "Switch", "aria-label": this.$attrs["aria-label"], onClick: () => this.$emit("update:modelValue", !this.modelValue) }) } }
 		export const ErrorMessage = { props: ["message"], render() { return h("p", this.message) } }
 		export const Avatar = stub("Avatar")
+		// what the core's .vue imports were stubbed as: a named box around its default slot
+		const box = (name) => ({ render() { return h("div", { "data-stub": name }, this.$slots.default?.({})) } })
+		export const KeyboardShortcut = box("KeyboardShortcut")
+		export const SidebarItem = box("SidebarItem")
+		export const Spinner = box("Spinner")
 		// a tooltip as its trigger alone
 		export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
 		// a picker and a menu: the trigger, and the choices once it is clicked (a picker's once loaded)
@@ -129,18 +122,41 @@ const fakes = {
 				])
 			}
 		}
+		// a menu: its trigger (either slot), and the options once it is clicked or held open
 		export const Dropdown = {
-			props: ["options"],
+			props: ["options", "open"],
 			data: () => ({ shown: false }),
 			render() {
+				const trigger = this.$slots.trigger ?? this.$slots.default
 				return h("div", { "data-stub": "Dropdown" }, [
-					h("div", { onClick: () => (this.shown = !this.shown) }, this.$slots.default?.()),
-					...(this.shown ? this.options || [] : []).map(o => h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
+					h("div", { onClick: () => (this.shown = !this.shown) }, trigger?.()),
+					...((this.open ?? this.shown) ? this.options || [] : []).map(o => h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
 				])
 			}
 		}
-		// the sidebar's shortcuts: nothing to press in a test
-		export function useKeyboardShortcut() {}
+		// a card over its trigger: the trigger, and the card once hovered or held open
+		export const HoverCard = {
+			props: ["open"],
+			emits: ["update:open"],
+			data: () => ({ shown: false }),
+			render() {
+				const hover = () => { this.shown = true; this.$emit("update:open", true) }
+				return h("div", { "data-stub": "HoverCard" }, [
+					h("div", { onMouseenter: hover }, this.$slots.trigger?.()),
+					...((this.open ?? this.shown) ? [this.$slots.default?.()] : []),
+				])
+			}
+		}
+		export const TextInput = {
+			props: ["modelValue"],
+			emits: ["update:modelValue"],
+			methods: { focus() { this.$el.focus() } },
+			render() { return h("input", { value: this.modelValue, onInput: (e) => this.$emit("update:modelValue", e.target.value) }) },
+		}
+		// the sidebar's shortcuts: nothing to press in a test, each kept to say what it binds
+		export const keyboardShortcuts = []
+		export function useKeyboardShortcut(shortcut) { keyboardShortcuts.push(shortcut) }
+		export const LoadingIndicator = stub("LoadingIndicator")
 		export function frappeRequest() {}
 		export const config = {}
 		export function setConfig(key, value) { config[key] = value }
@@ -176,40 +192,6 @@ const fakes = {
 		}
 		export function useColorScheme() {}
 	`),
-	// the core's menus: the trigger, and the options once it is clicked or held open
-	"frappe-ui/src/components/Dropdown/Dropdown.vue": moduleURL(`
-		import { h, ref } from ${JSON.stringify(vue)}
-		export default {
-			props: ["options", "open"],
-			setup(props, { slots }) {
-				const shown = ref(false)
-				return () => h("div", { "data-stub": "Dropdown" }, [
-					h("div", { onClick: () => (shown.value = !shown.value) }, slots.trigger?.()),
-					...((props.open ?? shown.value) ? props.options ?? [] : []).map((o) =>
-						h("button", { role: "menuitem", onClick: o.onClick }, o.label)),
-				])
-			},
-		}
-	`),
-	// a card over its trigger: the trigger, and the card once hovered or held open
-	"frappe-ui/src/components/HoverCard/HoverCard.vue": moduleURL(`
-		import { h, ref } from ${JSON.stringify(vue)}
-		export default {
-			props: ["open"],
-			emits: ["update:open"],
-			setup(props, { slots, emit }) {
-				const shown = ref(false)
-				const hover = () => {
-					shown.value = true
-					emit("update:open", true)
-				}
-				return () => h("div", { "data-stub": "HoverCard" }, [
-					h("div", { onMouseenter: hover }, slots.trigger?.()),
-					...((props.open ?? shown.value) ? [slots.default?.()] : []),
-				])
-			},
-		}
-	`),
 	"frappe-ui/code-editor": moduleURL(`
 		export const CodeEditor = { render() { return null } }
 		export const CodeEditorContent = { render() { return null } }
@@ -218,7 +200,6 @@ const fakes = {
 	"frappe-ui/src/utils/dialog": moduleURL(`
 		import { ref } from ${JSON.stringify(vue)}
 		export const dialogs = ref([])
-		export const dialog = {}
 	`),
 	"../api/frappe.js": moduleURL(`
 		export const calls = []
@@ -242,13 +223,17 @@ const fakes = {
 		}
 		export function connectSocket() { return socket }
 	`),
-	// the island's entry: the mount records what it was given and runs its configure
+	// the island's entry: the mount records what it was given and, like the real one, installs
+	// the router (which starts its first navigation) before it runs configure
 	"@framework/ui/island": moduleURL(`
+		import { createApp } from ${JSON.stringify(vue)}
 		import { createMemoryHistory, createRouter } from ${JSON.stringify(import.meta.resolve("vue-router"))}
 		export const mounts = []
 		export async function mountVueIsland(el, options) {
 			const router = createRouter({ history: options.history ?? createMemoryHistory(), routes: options.routes })
-			options.configure?.({ config: { globalProperties: { $router: router } } })
+			const app = createApp({ render: () => null })
+			app.use(router)
+			options.configure?.(app)
 			mounts.push({ el, options, router })
 			return { shadow_root: { host: el }, update() {} }
 		}
@@ -260,9 +245,12 @@ fakes["./api/frappe.js"] = fakes["../api/frappe.js"];
 fakes["../../api/frappe.js"] = fakes["../api/frappe.js"];
 export const island = await import(fakes["@framework/ui/island"]);
 export const transport = await import(fakes["../api/frappe.js"]);
-export const { toast, dialog } = await import(fakes["frappe-ui"]);
+export const { toast, dialog, keyboardShortcuts } = await import(fakes["frappe-ui"]);
+// the core's dialogs (Rename, Delete), which a test fills in to see what they ask
+export const coreDialog = dialog;
 
 const compiled = new Map();
+const COMPILED_CORE = new Set(["@flow/ui-core/chatMenu.js"]);
 async function componentURL(url) {
 	if (compiled.has(url.href)) return compiled.get(url.href);
 	const source = await readFile(url, "utf8");
@@ -277,6 +265,8 @@ async function componentURL(url) {
 		const specifier = match[2];
 		let resolved;
 		if (specifier in fakes) resolved = fakes[specifier];
+		// a stylesheet has nothing to run
+		else if (specifier.endsWith(".css")) resolved = fakes["./index.css"];
 		else if (specifier.endsWith(".vue")) {
 			const name = specifier.split("/").pop();
 			resolved = real.has(name)
@@ -284,6 +274,9 @@ async function componentURL(url) {
 				: stubURL(name.slice(0, -4));
 		} else if (specifier.startsWith("."))
 			// a relative module of this app: compile it too, so its own .vue imports resolve
+			resolved = await componentURL(targetURL(specifier, url));
+		else if (COMPILED_CORE.has(specifier))
+			// a core module that opens frappe-ui's dialogs, compiled so it gets the fake
 			resolved = await componentURL(targetURL(specifier, url));
 		else resolved = targetURL(specifier, url).href;
 		content =

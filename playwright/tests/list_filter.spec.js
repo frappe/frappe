@@ -47,7 +47,9 @@ test.describe("List filter", () => {
 			await desk.open_list_filter();
 
 			const picker = page.locator(".es-combobox__panel[data-state='open']");
-			const search = picker.locator(".es-combobox__input");
+			const search = page.locator(
+				".filter-popover .fieldname-select-area input.es-combobox__value"
+			);
 			const field = page.locator(".filter-popover .fieldname-select-area .es-combobox");
 			const field_value = () =>
 				page.evaluate(() =>
@@ -63,7 +65,7 @@ test.describe("List filter", () => {
 			await search.pressSequentially("Status");
 			await search.press("Enter");
 			await expect(picker).toHaveCount(0);
-			await expect(field).toContainText("Status");
+			await expect(search).toHaveValue("Status");
 
 			// opened again, the picker marks the current field, and Tab keeps it
 			await field.click();
@@ -83,15 +85,18 @@ test.describe("List filter", () => {
 			await expect.poll(() => applied(page)).toEqual([["role", "=", "Guest"]]);
 			await desk.open_list_filter();
 
-			const field = page.locator(".filter-popover .fieldname-select-area .es-combobox");
+			const field = page.locator(
+				".filter-popover .fieldname-select-area input.es-combobox__value"
+			);
 			await field.focus();
-			// Backspace empties it and opens the list; closed without a pick, the field stays
+			// emptying it opens the list; closed without a pick, the field stays
+			await page.keyboard.press("ControlOrMeta+a");
 			await page.keyboard.press("Backspace");
 			const picker = page.locator(".es-combobox__panel[data-state='open']");
 			await expect(picker).toHaveCount(1);
 			await page.keyboard.press("Escape");
 			await expect(picker).toHaveCount(0);
-			await expect(field).toContainText("Role");
+			await expect(field).toHaveValue("Role");
 			expect(await applied(page)).toEqual([["role", "=", "Guest"]]);
 		});
 
@@ -101,7 +106,7 @@ test.describe("List filter", () => {
 			await desk.open_list_filter();
 
 			const picker = page.locator(".es-combobox__panel[data-state='open']");
-			await picker.locator(".es-combobox__input").fill("Roles Assigned");
+			await page.locator("input.es-combobox__value:focus").fill("Roles Assigned");
 			await expect(picker.getByRole("option", { name: "Role", exact: true })).toBeVisible();
 		});
 
@@ -117,9 +122,9 @@ test.describe("List filter", () => {
 			await desk.open_list_filter();
 
 			const panel = page.locator(".filter-popover");
-			const field = panel.locator(".fieldname-select-area .es-combobox").first();
+			const field = panel.locator(".fieldname-select-area input.es-combobox__value").first();
 			const button = page.locator(".filter-section .filter-button");
-			await expect(field).toContainText("Created By");
+			await expect(field).toHaveValue("Created By");
 			await expect(panel).toBeFocused();
 
 			// keyboard users reach the first field with Tab
@@ -246,7 +251,7 @@ test.describe("List filter", () => {
 
 	test.describe("Link in, with the combobox", () => {
 		const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-		const search = (page) => panel(page).locator(".es-combobox__input");
+		const search = (page) => page.locator("input.es-combobox__value:focus");
 
 		for (const condition of ["in", "not in"]) {
 			test(`${condition}: search text that is no record is not a value`, async ({

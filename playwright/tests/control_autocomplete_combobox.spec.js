@@ -26,7 +26,7 @@ test.describe("Control Autocomplete (combobox)", () => {
 	const field = (page, fieldname) =>
 		page.locator(`.modal.show .frappe-control[data-fieldname=${fieldname}] .es-combobox`);
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-	const search = (page) => panel(page).locator(".es-combobox__input");
+	const search = (page) => page.locator("input.es-combobox__value:focus");
 	const value_of = (dialog, fieldname) => dialog.evaluate((d, f) => d.get_value(f), fieldname);
 
 	test("keeps free text when it is allowed, and drops it when the list is the rule", async ({
