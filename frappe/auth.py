@@ -111,7 +111,6 @@ class HTTPRequest:
 			or frappe.conf.ignore_csrf
 			or not frappe.session
 			or frappe.session.user == "Guest"
-			or frappe.flags.new_csrf_token
 			or not is_from_other_origin()
 			or (
 				(saved_token := frappe.session.data.csrf_token)

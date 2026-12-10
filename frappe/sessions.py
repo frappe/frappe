@@ -328,7 +328,6 @@ class Session:
 					"csrf_token": frappe.generate_hash(),
 				}
 			)
-			frappe.flags.new_csrf_token = True
 
 		# insert session
 		if self.user != "Guest":
@@ -382,7 +381,6 @@ class Session:
 			if self.user != "Guest" and not data.get("csrf_token"):
 				data["csrf_token"] = frappe.generate_hash()
 				self._update_in_cache = True
-				frappe.flags.new_csrf_token = True
 		else:
 			self.start_as_guest()
 
