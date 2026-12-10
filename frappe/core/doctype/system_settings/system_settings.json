@@ -802,7 +802,7 @@
   },
   {
    "default": "0",
-   "description": "If enabled, only System Managers can upload public files. Other users see the checkbox <i>Private</i> in the upload dialog locked.",
+   "description": "If enabled, only System Managers can upload public files. For other users, the <i>Private</i> checkbox in the upload dialog is locked.",
    "fieldname": "only_allow_system_managers_to_upload_public_files",
    "fieldtype": "Check",
    "label": "Only allow System Managers to upload public files"
