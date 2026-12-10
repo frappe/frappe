@@ -25,37 +25,51 @@
 						@update:modelValue="toggleSelectAll"
 					/>
 				</div>
-				<div
-					v-for="column in columns"
+				<!-- A right-click opens the column's menu (none on a phone); a left-click still sorts. -->
+				<ActionContextMenu
+					v-for="(column, index) in columns"
 					:key="column.fieldname"
-					class="relative flex min-w-0"
-					:class="alignClass(column)"
+					v-slot="{ close }"
+					:groups="headerMenus[index]"
+					@update:open="(isOpen: boolean) => (menuFieldname = isOpen ? column.fieldname : null)"
 				>
-					<ListHeaderCellSort
-						v-if="sortable && column.sortable !== false"
-						class="min-w-0"
-						:direction="directionFor(sort, column.fieldname)"
-						:align="column.align === 'right' ? 'end' : 'start'"
-						@click="sort = nextSort(sort, column.fieldname)"
+					<!-- A right-click leaves focus where it was: the menu gives focus back on close,
+					     and on the sort button that would open its tooltip. -->
+					<div
+						class="relative flex min-w-0 grow"
+						:class="[
+							alignClass(column),
+							menuFieldname === column.fieldname && OPEN_CELL,
+						]"
+						@mousedown="(event: MouseEvent) => event.button === 2 && event.preventDefault()"
+						@contextmenu="closeMenu = close"
 					>
-						<slot name="header-cell" :column="column">{{ column.label }}</slot>
-					</ListHeaderCellSort>
-					<ListHeaderCell v-else class="min-w-0">
-						<slot name="header-cell" :column="column">{{ column.label }}</slot>
-					</ListHeaderCell>
-					<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
-					<span
-						v-if="column.resizable !== false"
-						class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
-						@pointerdown.stop.prevent="startResize(column, $event)"
-						@dblclick.stop.prevent="resetColumn(column)"
-					>
+						<ListHeaderCellSort
+							v-if="sortable && column.sortable !== false"
+							class="min-w-0"
+							:direction="directionFor(sort, column.fieldname)"
+							:align="column.align === 'right' ? 'end' : 'start'"
+							@click="sort = nextSort(sort, column.fieldname)"
+						>
+							<slot name="header-cell" :column="column">{{ column.label }}</slot>
+						</ListHeaderCellSort>
+						<ListHeaderCell v-else class="min-w-0">
+							<slot name="header-cell" :column="column">{{ column.label }}</slot>
+						</ListHeaderCell>
+						<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
 						<span
-							class="h-4 border-l border-outline-gray-2 opacity-0 transition-opacity group-hover:opacity-100"
-							:class="{ 'opacity-100': resizingFieldname === column.fieldname }"
-						/>
-					</span>
-				</div>
+							v-if="column.resizable !== false"
+							class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
+							@pointerdown.stop.prevent="startResize(column, $event)"
+							@dblclick.stop.prevent="resetColumn(column)"
+						>
+							<span
+								class="h-4 border-l border-outline-gray-2 opacity-0 transition-opacity group-hover:opacity-100"
+								:class="{ 'opacity-100': resizingFieldname === column.fieldname }"
+							/>
+						</span>
+					</div>
+				</ActionContextMenu>
 			</ListHeader>
 
 			<div v-if="rows.length" v-bind="wrapperProps" role="presentation">
@@ -117,6 +131,12 @@
 				</div>
 			</slot>
 		</FrappeList>
+		<ListColumnPicker
+			v-if="listensTo('column-insert')"
+			ref="columnPicker"
+			:columns="insertableColumns ?? []"
+			@pick="insertColumn"
+		/>
 	</ScrollArea>
 </template>
 
@@ -130,14 +150,27 @@ import {
 	ListHeaderCellSort,
 	ListRow,
 } from "frappe-ui/list";
-import { computed, getCurrentInstance, ref, toRef } from "vue";
+import { camelize, computed, getCurrentInstance, ref, toHandlerKey, toRef } from "vue";
+import ActionContextMenu from "../../components/ActionMenu/ActionContextMenu.vue";
+import type { Column } from "../../components/ColumnSettings/types";
 import type { Sort } from "../../components/SortBy/types";
+import ListColumnPicker from "./ListColumnPicker.vue";
 import { columnTracks } from "./columnTracks";
+import { headerMenuGroups } from "./headerMenu";
 import { directionFor, nextSort } from "./headerSort";
 import { useColumnResize } from "./useColumnResize";
 import { useRowSelection } from "./useRowSelection";
 import { useVirtualRows } from "./useVirtualRows";
-import type { ColumnResize, ListColumn, ListProps, ListRowData } from "./types";
+import type {
+	ColumnInsert,
+	ColumnMove,
+	ColumnResize,
+	ColumnSide,
+	HeaderMenuEvent,
+	ListColumn,
+	ListProps,
+	ListRowData,
+} from "./types";
 
 const props = withDefaults(defineProps<ListProps>(), {
 	columns: () => [],
@@ -153,6 +186,11 @@ const sort = defineModel<Sort[]>("sort", { default: () => [] });
 const emit = defineEmits<{
 	"column-resize": [payload: ColumnResize];
 	"column-reset": [payload: { fieldname: string }];
+	"column-filter": [payload: { fieldname: string }];
+	"column-group-by": [payload: { fieldname: string }];
+	"column-insert": [payload: ColumnInsert];
+	"column-move": [payload: ColumnMove];
+	"column-hide": [payload: { fieldname: string }];
 }>();
 
 defineSlots<{
@@ -167,6 +205,8 @@ defineSlots<{
 const ROW_PADDING_X = "0.5rem";
 const SKELETON_ROW_COUNT = 10;
 const SKELETON_COLUMN_COUNT = 4;
+/** An open menu's header cell keeps its hover look with no box: a darker label, its sort glyph shown. */
+const OPEN_CELL = "text-ink-gray-8 [&_button]:text-ink-gray-8 [&_button_span]:opacity-100";
 
 const scroller = ref<{ viewportElement: HTMLElement | null }>();
 
@@ -184,6 +224,12 @@ const paddingInline = computed(() =>
 // Binding the sort model at mount is what makes the headers sortable, as the molecule's `active`.
 const instance = getCurrentInstance();
 const sortable = computed(() => "onUpdate:sort" in (instance?.vnode.props ?? {}));
+
+/** The host listens to a header menu event, so the menu offers it. */
+function listensTo(event: HeaderMenuEvent) {
+	const listeners = instance?.vnode.props ?? {};
+	return toHandlerKey(camelize(event)) in listeners || toHandlerKey(event) in listeners;
+}
 
 const rows = toRef(props, "rows");
 const columns = toRef(props, "columns");
@@ -208,6 +254,38 @@ const { drafts, resizingFieldname, startResize, resetColumn } = useColumnResize(
 	onResize: (fieldname, width) => emit("column-resize", { fieldname, width }),
 	onReset: (fieldname) => emit("column-reset", { fieldname }),
 });
+
+const menuFieldname = ref<string | null>(null);
+let closeMenu: (() => void) | undefined;
+
+const headerMenus = computed(() => {
+	const host = {
+		sort,
+		isSortable: sortable.value,
+		columnCount: columns.value.length,
+		canGroup: (fieldname: string) => !!props.groupByFieldnames?.includes(fieldname),
+		hasInsertableColumns: !!props.insertableColumns?.length,
+		listensTo,
+		emit: emit as (event: HeaderMenuEvent, payload: unknown) => void,
+		resetColumn,
+		openPicker,
+	};
+	return columns.value.map((column, index) => headerMenuGroups(column, index, host));
+});
+
+const columnPicker = ref<InstanceType<typeof ListColumnPicker>>();
+let insertAt: { fieldname: string; side: ColumnSide } | null = null;
+
+function openPicker(column: ListColumn, side: ColumnSide) {
+	insertAt = { fieldname: column.fieldname, side };
+	columnPicker.value?.openBesideFocusedRow();
+}
+
+function insertColumn(field: Column) {
+	if (!insertAt) return;
+	emit("column-insert", { ...insertAt, field });
+	closeMenu?.();
+}
 
 const skeletonColumns = computed<ListColumn[]>(() => {
 	if (columns.value.length) return columns.value;
