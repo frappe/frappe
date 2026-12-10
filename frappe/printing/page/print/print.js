@@ -837,12 +837,15 @@ frappe.ui.form.PrintView = class {
 			</html>`;
 	}
 
-	render_barcodes(doc) {
-		doc.querySelectorAll("svg[data-barcode-value]").forEach((el) => {
+	async render_barcodes(doc) {
+		const barcodes = doc.querySelectorAll("svg[data-barcode-value]");
+		if (!barcodes.length) return;
+		await frappe.require("barcode.bundle.js");
+		barcodes.forEach((el) => {
 			const get_options = frappe.ui.form.ControlBarcode.prototype.get_options.bind({
 				df: { options: el.dataset.options },
 			});
-			JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
+			frappe.JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
 			el.setAttribute("width", "100%");
 		});
 	}
