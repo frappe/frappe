@@ -10,7 +10,13 @@ import frappe
 # Backward compatbility
 from frappe import _, bold, is_whitelisted, validate_and_sanitize_search_inputs
 from frappe.database.schema import SPECIAL_CHAR_PATTERN
+<<<<<<< HEAD
 from frappe.model.db_query import get_order_by
+=======
+from frappe.handler import is_valid_http_method
+from frappe.model import get_permitted_fields
+from frappe.model.qb_query import get_order_by
+>>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 from frappe.permissions import has_permission
 from frappe.utils import cint, cstr, escape_html, unique
 from frappe.utils.data import make_filter_tuple
@@ -121,7 +127,9 @@ def search_widget(
 			frappe.flags.ignore_user_permissions_for_doctype = doctype
 
 		try:
-			is_whitelisted(frappe.get_attr(query))
+			query_fn = frappe.get_attr(query)
+			is_whitelisted(query_fn)
+			is_valid_http_method(query_fn)
 			# guarded by is_whitelisted above
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 			values = frappe.call(

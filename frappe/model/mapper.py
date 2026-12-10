@@ -4,6 +4,10 @@ import json
 
 import frappe
 from frappe import _
+<<<<<<< HEAD
+=======
+from frappe.handler import is_valid_http_method, resolve_method
+>>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 from frappe.model import child_table_fields, default_fields, table_fields
 from frappe.model.document import Document
 from frappe.utils import cstr
@@ -20,8 +24,13 @@ def make_mapped_doc(
 	resolved_method_path = frappe.override_whitelisted_method(method)
 	method = frappe.get_attr(resolved_method_path)
 
+<<<<<<< HEAD
 	if method not in frappe.whitelisted:
 		raise frappe.PermissionError
+=======
+	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
+>>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 
 	if selected_children:
 		selected_children = json.loads(selected_children)
@@ -46,8 +55,16 @@ def map_docs(method: str, source_names: str, target_doc: Document | dict | str, 
 	if method not in frappe.whitelisted:
 		raise frappe.PermissionError
 
+<<<<<<< HEAD
 	for src in json.loads(source_names):
 		_args = (src, target_doc, json.loads(args)) if args else (src, target_doc)
+=======
+	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
+
+	for src in frappe.parse_json(source_names):
+		_args = (src, target_doc, frappe.parse_json(args)) if args else (src, target_doc)
+>>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 		target_doc = method(*_args)
 	return target_doc
 

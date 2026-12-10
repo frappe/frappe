@@ -2,7 +2,12 @@
 # License: MIT. See LICENSE
 
 import frappe
+<<<<<<< HEAD
 from frappe import _
+=======
+from frappe.handler import is_valid_http_method, resolve_method
+from frappe.query_builder import functions
+>>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 
 
 @frappe.whitelist()
@@ -19,6 +24,7 @@ def get_all_nodes(doctype: str, label: str, parent: str, tree_method: str | None
 		frappe.throw(_("Failed to get method for command {0} with {1}").format(tree_method, str(e)))
 
 	frappe.is_whitelisted(callable_tree_method)
+	is_valid_http_method(callable_tree_method)
 
 	data = callable_tree_method(doctype, parent, **filters)
 	out = [dict(parent=label, data=data)]
