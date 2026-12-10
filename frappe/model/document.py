@@ -4395,6 +4395,9 @@ def db_insert_in_bulk(rows: list[Document]) -> None:
 			row.db_insert()
 		return
 
+	for row in rows:
+		row._set_name_and_owner_for_insert()
+
 	frappe.db.savepoint(BULK_INSERT_SAVEPOINT)
 	try:
 		_insert_rows(rows)
@@ -4413,11 +4416,7 @@ def db_insert_in_bulk(rows: list[Document]) -> None:
 
 
 def _insert_rows(rows: list[Document]) -> None:
-	values = []
-	for row in rows:
-		row._set_name_and_owner_for_insert()
-		values.append(row.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True))
-
+	values = [row.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True) for row in rows]
 	columns = list(values[0])
 	frappe.db.bulk_insert(
 		rows[0].doctype, columns, [[row_values[column] for column in columns] for row_values in values]

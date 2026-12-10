@@ -1435,6 +1435,13 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 			{"doctype": self.parent_doctype, table: [{"some_fieldname": value} for value in values]}
 		)
 
+	def new_doc_with_a_hash_collision(self, values: list[str]) -> Document:
+		taken_name = self.new_doc(["taken"]).insert().child_table[0].name
+		doc = self.new_doc(values)
+		doc.child_table[0].name = taken_name
+		doc.child_table[0].flags.name_from_hash = True
+		return doc
+
 	def test_child_rows_are_inserted_one_at_a_time_by_default(self):
 		doc = self.new_doc(["first", "second", "third", "fourth", "fifth"])
 		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries:
@@ -1511,6 +1518,27 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 
 		bulk_insert.assert_not_called()
 		self.assertTrue(all(row.flags.inserted_by_controller for row in doc.child_table))
+
+	def test_rows_named_from_a_series_keep_it_after_a_hash_collision(self):
+		prefix = f"BULK-{frappe.generate_hash(length=6)}-"
+		rule = frappe.get_doc(
+			{
+				"doctype": "Document Naming Rule",
+				"document_type": self.child_doctype,
+				"prefix": prefix,
+				"prefix_digits": 5,
+				"conditions": [{"field": "some_fieldname", "condition": "=", "value": "ruled"}],
+			}
+		).insert()
+		self.addCleanup(rule.delete, delete_permanently=True)
+		self.addCleanup(frappe.db.delete, "Series", {"name": prefix})
+		doc = self.new_doc_with_a_hash_collision(["first", "ruled", "third", "fourth", "fifth"])
+
+		with patch.object(Document, "insert_in_bulk", True):
+			doc.insert(set_child_names=False)
+
+		self.assertEqual(doc.child_table[1].name, f"{prefix}00001")
+		self.assertEqual(cint(frappe.db.get_value("Series", prefix, "current", order_by="name")), 1)
 
 
 class TestGetDocs(IntegrationTestCase):
