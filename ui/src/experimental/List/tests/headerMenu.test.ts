@@ -212,11 +212,16 @@ describe("List header menu actions", () => {
     expect(menuItem("Move left")!.hasAttribute("data-disabled")).toBe(true);
     expect(menuItem("Move right")!.hasAttribute("data-disabled")).toBe(false);
     await pick("Move right");
-    expect(events.move).toHaveBeenCalledWith({ fieldname: "name", direction: "right" });
+    expect(events.move).toHaveBeenCalledWith({ fieldname: "name", before: "amount" });
+
+    await rightClick(headerCells(root)[1]);
+    await pick("Move right");
+    expect(events.move).toHaveBeenLastCalledWith({ fieldname: "status", before: null });
 
     await rightClick(headerCells(root)[2]);
     expect(menuItem("Move right")!.hasAttribute("data-disabled")).toBe(true);
-    expect(menuItem("Move left")!.hasAttribute("data-disabled")).toBe(false);
+    await pick("Move left");
+    expect(events.move).toHaveBeenLastCalledWith({ fieldname: "amount", before: "status" });
   });
 
   it("offers Reset width only on a column with a width, and emits column-reset", async () => {
@@ -279,5 +284,41 @@ describe("List header menu Insert column", () => {
     expect(document.querySelectorAll("[role='option']")).toHaveLength(0);
     expect(menuItems()).toHaveLength(9);
     expect(document.activeElement).toBe(menuItem("Insert column right"));
+  });
+});
+
+describe("List header menu host options", () => {
+  const actions = { fieldname: "_actions", label: "", sortable: false, menu: false };
+
+  it("has no menu on a column with menu false, and Move steps over menu columns only", async () => {
+    const { root } = await mountWithMenu({ columns: [...columns, actions] });
+    const event = await rightClick(headerCells(root)[3]);
+    expect(event.defaultPrevented).toBe(false);
+    expect(menuItems()).toHaveLength(0);
+
+    await rightClick(headerCells(root)[2]);
+    expect(menuItem("Move right")!.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("offers Filter by only on filterable columns when the host names them", async () => {
+    const { root } = await mountWithMenu({ filterableFieldnames: ["name"] });
+    await rightClick(headerCells(root)[1]);
+    expect(menuLabels()).not.toContain("Filter by Status");
+    await rightClick(headerCells(root)[0]);
+    expect(menuLabels()).toContain("Filter by Name");
+  });
+
+  it("checks Group by on the column the list is grouped by", async () => {
+    const { root } = await mountWithMenu({ groupedFieldname: "status" });
+    await rightClick(headerCells(root)[1]);
+    expect(menuItem("Group by Status")!.querySelector("[aria-label='Selected']")).not.toBeNull();
+  });
+
+  it("exports the pieces a host's own header reuses", async () => {
+    const list = await import("../index");
+    expect(list.headerMenuGroups).toBeTypeOf("function");
+    expect(list.useColumnDrag).toBeTypeOf("function");
+    expect(list.ListColumnPicker).toBeDefined();
+    expect(list.ListColumnDragLayer).toBeDefined();
   });
 });
