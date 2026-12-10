@@ -292,4 +292,14 @@ function removeFilter(index: number) {
 #value :deep(.cm-scroller) {
 	scrollbar-width: none;
 }
+/* Look like the other value inputs in the row (frappe-ui's subtle input), not like a code block. */
+#value :deep(.cm-editor) {
+	@apply !border-[--surface-gray-2] !bg-surface-gray-2 transition-colors;
+}
+#value :deep(.cm-editor:hover) {
+	@apply !border-outline-elevation-2 !bg-surface-gray-3;
+}
+#value :deep(.cm-editor.cm-focused) {
+	@apply !border-outline-gray-4 !bg-surface-base shadow-sm;
+}
 </style>
