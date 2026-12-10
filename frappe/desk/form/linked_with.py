@@ -601,8 +601,11 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		filters.append(["ignore_user_permissions", "!=", 1])
 
 	# find links of parents
-	links = frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1)
-	links += frappe.get_all("Custom Field", fields=["dt as parent", "fieldname"], filters=filters, as_list=1)
+	links = list(frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1))
+	links += [
+		(row.parent, row.fieldname)
+		for row in get_custom_fields_of_existing_doctypes(filters, fields=["dt as parent", "fieldname"])
+	]
 
 	ret = {}
 
@@ -644,6 +647,18 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		ret.pop(dt, None)
 
 	return ret
+
+
+def get_custom_fields_of_existing_doctypes(filters, fields) -> list[dict]:
+	# an uninstalled app's doctypes are dropped, but customizations on them are kept
+	rows = frappe.get_all("Custom Field", filters=filters, fields=fields)
+	if not rows:
+		return rows
+
+	existing = set(
+		frappe.get_all("DocType", filters={"name": ("in", {row.parent for row in rows})}, pluck="name")
+	)
+	return [row for row in rows if row.parent in existing]
 
 
 def get_dynamic_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
