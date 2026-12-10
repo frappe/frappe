@@ -7,7 +7,8 @@ frappe.ui.form.on("Report", {
 		if (frm.doc.is_standard === "Yes" && !frappe.boot.developer_mode) {
 			// make the document read-only
 			frm.disable_form();
-			frm.set_intro(
+			frappe.dashboard_utils.set_standard_doc_intro(
+				frm,
 				__("Standard reports can only be edited by Administrator in developer mode.")
 			);
 		} else {

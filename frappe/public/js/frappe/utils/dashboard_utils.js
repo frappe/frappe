@@ -1,4 +1,11 @@
 frappe.dashboard_utils = {
+	set_standard_doc_intro(frm, message) {
+		if (frappe.model.can_create(frm.doctype)) {
+			message += " " + __("To make changes, use {0} from the menu.", [__("Duplicate")]);
+		}
+		frm.set_intro(message);
+	},
+
 	render_chart_filters: function (filters, button_class, container, append) {
 		filters.forEach((filter) => {
 			let icon_html = "",

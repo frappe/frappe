@@ -2,6 +2,7 @@ from contextlib import contextmanager
 
 import frappe
 from frappe.model import core_doctypes_list, get_permitted_fields, is_default_field
+from frappe.model.create_new import make_new_doc
 from frappe.model.utils import get_fetch_values
 from frappe.tests import IntegrationTestCase
 
@@ -74,6 +75,10 @@ class TestModelUtils(IntegrationTestCase):
 		self.assertFalse(is_default_field("qwerty1234"))
 		self.assertFalse(is_default_field(True))
 		self.assertFalse(is_default_field(42))
+
+	def test_new_single_doc_is_not_marked_unsaved(self):
+		self.assertNotIn("__unsaved", make_new_doc("Customize Form"))
+		self.assertEqual(make_new_doc("ToDo").get("__unsaved"), 1)
 
 
 @contextmanager

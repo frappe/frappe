@@ -211,10 +211,16 @@ export default class ListSettings {
 				</div>`;
 		}
 
-		let locked_note = __("{0} is always the first column.", [me.fields[0].label]);
-		if (me.fields.some(is_status_field)) {
-			locked_note += " " + __("{0} is always shown.", [__("Status")]);
+		let locked_notes = [];
+		if (me.fields.length) {
+			locked_notes.push(
+				__("{0} is always the first column.", [__(me.fields[0].label, null, me.doctype)])
+			);
 		}
+		if (me.fields.some(is_status_field)) {
+			locked_notes.push(__("{0} is always shown.", [__("Status")]));
+		}
+		let locked_note = locked_notes.join(" ");
 
 		fields_html.html(`
 			<div class="form-group">

@@ -319,7 +319,7 @@ frappe.ui.form.on("User", {
 			frm.set_df_property(
 				"enabled",
 				"description",
-				__("Only System Managers can enable or disable this user.")
+				__("You don't have permission to enable or disable this user.")
 			);
 		}
 
@@ -328,7 +328,11 @@ frappe.ui.form.on("User", {
 			frm.is_new() || (frm.doc.name !== "Guest" && frappe.user.has_role("System Manager"))
 		);
 		if (!frm.is_new() && frm.doc.name !== "Guest" && !frappe.user.has_role("System Manager")) {
-			frm.set_df_property("email", "description", __("Only System Managers can edit."));
+			frm.set_df_property(
+				"email",
+				"description",
+				__("Only System Managers can change the email address.")
+			);
 		}
 	},
 	create_user_email: function (frm) {
