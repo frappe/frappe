@@ -110,7 +110,9 @@ function add_section_below() {
 
 function is_section_empty() {
 	return !props.section.columns.some(
-		(column) => (store.is_customize_form && !column.df.is_custom_field) || column.fields.length
+		(column) =>
+			(store.is_customize_form && !store.is_user_generated_field(column)) ||
+			column.fields.length
 	);
 }
 
