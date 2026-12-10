@@ -281,6 +281,39 @@ class TestEmbedder(IntegrationTestCase):
 		with patch("litellm.embedding", return_value=_embedding_response([[0.0] * 1536])):
 			self.assertEqual(probe_dimension(self.model.name), 1536)
 
+	def test_a_model_on_a_server_of_ones_own_embeds_with_the_servers_key_and_address(self):
+		frappe.db.delete("Flow Provider", {"name": ("in", ["custom_openai", "openai"])})
+		server = ("sk-server", "http://models.example.com/v1")
+		frappe.get_doc(
+			{
+				"doctype": "Flow Provider",
+				"provider": "custom_openai",
+				"enabled": 1,
+				"api_key": server[0],
+				"base_url": server[1],
+			}
+		).insert()
+		frappe.get_doc(
+			{"doctype": "Flow Provider", "provider": "openai", "enabled": 1, "api_key": "sk-openai"}
+		).insert()
+		model = frappe.get_doc(
+			{
+				"doctype": "Flow Model",
+				"title": "Server Embed",
+				"provider": "custom_openai",
+				"model_id": "emb-small",
+				"enabled": 1,
+				"embedding": 1,
+			}
+		).insert()
+
+		with patch("litellm.embedding", return_value=_embedding_response([[1.0, 2.0]])) as mocked:
+			self.assertEqual(probe_dimension(model.name), 2)
+		kwargs = mocked.call_args.kwargs
+		self.assertEqual(
+			(kwargs["model"], kwargs["api_key"], kwargs["api_base"]), ("openai/emb-small", *server)
+		)
+
 	def test_embedding_failures_surface_as_validation_errors(self):
 		with (
 			self.subTest("count mismatch"),

@@ -102,6 +102,16 @@ class TestFlowSetup(IntegrationTestCase):
 		)
 		self.assertEqual(setup._reason(wrapped), "sdfas is not a valid model ID")
 		self.assertEqual(setup._reason(Exception("litellm.APIError: APIError - Overloaded")), "Overloaded")
+		# the OpenAI client's words come as a Python dict
+		openai_style = Exception(
+			"litellm.BadRequestError: OpenAIException - Error code: 400 - {'error': {'message': \"Input"
+			" exceeds this deployment's token budget\", 'type': 'invalid_request_error'}}"
+		)
+		self.assertEqual(setup._reason(openai_style), "Input exceeds this deployment's token budget")
+		escaped = Exception("""Error code: 404 - {'error': {'message': 'Model \\'x\\' isn\\'t "here"'}}""")
+		self.assertEqual(setup._reason(escaped), "Model 'x' isn't \"here\"")
+		empty_first = Exception("{'message': '', 'error': {'message': 'Input too long'}}")
+		self.assertEqual(setup._reason(empty_first), "Input too long")
 
 	@patch.object(setup, "_ask_with_key")
 	def test_a_model_that_embeds_is_added_as_an_embedding_model_and_kept_out_of_the_chat(self, _ask):
@@ -124,10 +134,39 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Flow Model", added["name"], "embedding"), 1)
 		self.assertNotIn(added["name"], [model.name for model in boot()["models"]])
 
-		# one that does neither isn't added, and says why it didn't chat
-		with patch.object(setup, "_check", return_value=chat_refused):
-			self.assertEqual(setup.add_model("anthropic", "nothing-1")["check"], chat_refused)
+		# one that does neither isn't added, and says why it didn't embed
+		embedding_refused = setup._refused("failed", "Input is longer than this model takes.")
+		with patch.object(
+			setup,
+			"_check",
+			side_effect=lambda *a, embedding=False: embedding_refused if embedding else chat_refused,
+		):
+			self.assertEqual(setup.add_model("anthropic", "nothing-1")["check"], embedding_refused)
 		self.assertFalse(frappe.db.exists("Flow Model", {"model_id": "anthropic/nothing-1"}))
+
+		# or why it didn't chat, when the service doesn't embed with it or didn't answer
+		for embedding_refused in (
+			setup._refused("not_offered", "Anthropic doesn't offer this model to your key."),
+			setup._refused("unreachable", "Couldn't reach Anthropic from this server."),
+		):
+			with patch.object(
+				setup,
+				"_check",
+				side_effect=lambda *a, embedding=False: embedding_refused if embedding else chat_refused,
+			):
+				self.assertEqual(setup.add_model("anthropic", "nothing-1")["check"], chat_refused)
+
+	def test_an_embedding_check_takes_the_route_its_service_embeds_by(self):
+		server = ("sk-server", "http://models.example.com/v1")
+		with patch("litellm.embedding") as embed:
+			self.assertIsNone(setup._check("custom_openai/emb-small", *server, embedding=True))
+		self.assertEqual(
+			(embed.call_args.kwargs["model"], embed.call_args.kwargs["api_base"]),
+			("openai/emb-small", server[1]),
+		)
+		# a service LiteLLM can't embed with doesn't offer the model for it
+		refused = setup._check("anthropic/claude-haiku-5-5", "sk-ant", None, embedding=True)
+		self.assertEqual(refused["reason"], "not_offered")
 
 	def test_a_key_that_may_not_list_models_is_kept_for_the_first_model_to_check(self):
 		forbidden = requests.HTTPError(response=SimpleNamespace(status_code=403))
