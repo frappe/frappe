@@ -222,7 +222,9 @@ useResizeObserver(toolbarScroller, measureToolbar);
 // A mask fades the icons themselves, so it matches whatever surface the composer sits on.
 const toolbarFadeMask = computed(() => {
 	const left = toolbarArrived.left ? "black 0" : "transparent 0, black 2rem";
-	const right = toolbarArrived.right ? "black 100%" : "black calc(100% - 2rem), transparent 100%";
+	const right = toolbarArrived.right
+		? "black 100%"
+		: "black calc(100% - 2rem), transparent 100%";
 	const mask = `linear-gradient(to right, ${left}, ${right})`;
 	return { maskImage: mask, WebkitMaskImage: mask };
 });
