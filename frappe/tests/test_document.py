@@ -1540,6 +1540,19 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 		self.assertEqual(doc.child_table[1].name, f"{prefix}00001")
 		self.assertEqual(cint(frappe.db.get_value("Series", prefix, "current", order_by="name")), 1)
 
+	def test_hash_collision_in_a_bulk_insert_keeps_the_transaction_write_count(self):
+		doc = self.new_doc_with_a_hash_collision(["first", "second", "third", "fourth", "fifth"])
+
+		with (
+			patch.object(Document, "insert_in_bulk", True),
+			patch.object(frappe.db, "transaction_writes", 1000),
+		):
+			doc.insert(set_child_names=False)
+			transaction_writes = frappe.db.transaction_writes
+
+		self.assertGreaterEqual(transaction_writes, 1000 + len(doc.child_table) + 1)
+		self.assertEqual(frappe.db.count(self.child_doctype, {"parent": doc.name}), 5)
+
 
 class TestGetDocs(IntegrationTestCase):
 	@classmethod
