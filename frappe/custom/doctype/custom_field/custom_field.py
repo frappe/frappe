@@ -254,6 +254,12 @@ class CustomField(Document):
 				).format(frappe.bold(self.label))
 			)
 
+		from frappe.core.doctype.doctype.doctype import validate_fetch_sources_kept
+
+		if frappe.db.exists("DocType", self.dt):
+			standard_fields = [df for df in frappe.get_meta(self.dt).fields if not df.get("is_custom_field")]
+			validate_fetch_sources_kept(self.dt, {self.fieldname}, standard_fields)
+
 		# delete property setter entries
 		delete_property_setter(self.dt, field_name=self.fieldname)
 

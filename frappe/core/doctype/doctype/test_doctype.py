@@ -1163,6 +1163,22 @@ class TestDocType(IntegrationTestCase):
 		single.fields[0].options = "Open"
 		self.assertRaisesRegex(frappe.ValidationError, "is used in existing records", single.save)
 
+	def test_fetched_field_cannot_be_removed(self):
+		code = {"fieldname": "code", "label": "Code", "fieldtype": "Data"}
+		spare = {"fieldname": "spare", "label": "Spare", "fieldtype": "Data"}
+		source = new_doctype(fields=[code, spare]).insert()
+		new_doctype(
+			fields=[
+				{"fieldname": "source", "label": "Source", "fieldtype": "Link", "options": source.name},
+				{"fieldname": "code", "label": "Code", "fieldtype": "Data", "fetch_from": "source.code"},
+			]
+		).insert()
+		source.fields = [source.fields[0]]
+		source.save()
+		source.fields = []
+		source.append("fields", {"fieldname": "title", "label": "Title", "fieldtype": "Data"})
+		self.assertRaisesRegex(frappe.ValidationError, "is fetched by", source.save)
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return

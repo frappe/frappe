@@ -245,6 +245,47 @@ class TestCustomizeForm(IntegrationTestCase):
 			frappe.ValidationError, "is used in existing records", d.run_method, "save_customization"
 		)
 
+	def test_fetched_field_cannot_be_removed(self):
+		fetch = "test_in_use_parent.test_in_use_"
+		self.add_note_fields(
+			[
+				{"fieldname": "test_in_use_source", "label": "Source", "fieldtype": "Data"},
+				{
+					"fieldname": "test_in_use_parent",
+					"label": "Parent",
+					"fieldtype": "Link",
+					"options": "Note",
+				},
+				{
+					"fieldname": "test_in_use_fetched",
+					"label": "F1",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "source",
+				},
+				{
+					"fieldname": "test_in_use_fetched_2",
+					"label": "F2",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "fetched",
+				},
+				{
+					"fieldname": "test_in_use_fetched_3",
+					"label": "F3",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "fetched_2",
+				},
+			]
+		)
+
+		d = self.get_customize_form("Note")
+		d.set("fields", [df for df in d.fields if df.fieldname != "test_in_use_source"])
+		self.assertRaisesRegex(frappe.ValidationError, "is fetched by", d.run_method, "save_customization")
+
+		d = self.get_customize_form("Note")
+		removed = ("test_in_use_source", "test_in_use_fetched")
+		d.set("fields", [df for df in d.fields if not df.fieldname.startswith(removed)])
+		d.run_method("save_customization")
+
 	def test_title_field_pattern(self):
 		d = self.get_customize_form("Web Form")
 

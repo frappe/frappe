@@ -281,6 +281,31 @@ class TestCustomField(IntegrationTestCase):
 		field.options = "Low"
 		self.assertRaisesRegex(frappe.ValidationError, "is used in existing records", field.save)
 
+	def test_fetched_field_cannot_be_deleted(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		source = new_doctype().insert()
+		field = create_custom_field(source.name, {"fieldname": "code", "label": "Code", "fieldtype": "Data"})
+		new_doctype(
+			fields=[
+				{"fieldname": "source", "label": "Source", "fieldtype": "Link", "options": source.name},
+				{"fieldname": "code", "label": "Code", "fieldtype": "Data", "fetch_from": "source.code"},
+			]
+		).insert()
+		self.assertRaisesRegex(
+			frappe.ValidationError, "is fetched by", frappe.delete_doc, "Custom Field", field.name
+		)
+
+	def test_orphan_custom_field_can_be_deleted(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		doctype = new_doctype().insert()
+		field = create_custom_field(doctype.name, {"fieldname": "code", "label": "Code", "fieldtype": "Data"})
+		frappe.db.delete("DocType", doctype.name)
+		frappe.clear_cache(doctype=doctype.name)
+		frappe.delete_doc("Custom Field", field.name)
+		self.assertFalse(frappe.db.exists("Custom Field", field.name))
+
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_fieldname_fits_postgres_identifier(self):
 		field = frappe.get_doc(

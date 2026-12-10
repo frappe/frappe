@@ -19,6 +19,7 @@ from frappe.core.doctype.doctype.doctype import (
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
+	validate_fetch_sources_kept,
 	validate_fields_for_doctype,
 	validate_naming_expression,
 	validate_select_options_in_use,
@@ -247,6 +248,12 @@ class CustomizeForm(Document):
 		validate_autoincrement_autoname(self)
 		fieldnames = [df.fieldname for df in self.fields]
 		meta_fieldnames = [df.fieldname for df in frappe.get_meta(self.doc_type).fields]
+		removed = {
+			df.fieldname
+			for df in frappe.get_meta(self.doc_type).fields
+			if df.fieldname not in fieldnames and not is_standard_or_system_generated_field(df)
+		}
+		validate_fetch_sources_kept(self.doc_type, removed, self.fields)
 		self.flags.field_order_unchanged = [f for f in fieldnames if f in meta_fieldnames] == [
 			f for f in meta_fieldnames if f in fieldnames
 		]

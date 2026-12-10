@@ -1015,6 +1015,9 @@ class DocType(Document):
 		for df in self.fields:
 			validate_select_options_in_use(self.name, df, old_fields.get(df.fieldname))
 
+		if removed := old_fields.keys() - {df.fieldname for df in self.fields}:
+			validate_fetch_sources_kept(self.name, removed, Meta(self).fields)
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -1573,6 +1576,56 @@ def validate_select_options_in_use(doctype, df, old_df=None):
 			),
 			title=_("Not Allowed"),
 		)
+
+
+def validate_fetch_sources_kept(doctype, removed, own_fields=None):
+	"""Refuse removing fields of `doctype` that a Fetch From still reads.
+
+	`own_fields` are checked in place of the saved fields of `doctype` itself."""
+	if not removed or is_system_change():
+		return
+
+	patterns = [f"%.{fieldname}" for fieldname in removed]
+	parents = {
+		*frappe.get_all(
+			"DocField",
+			or_filters=[["fetch_from", "like", p] for p in patterns],
+			pluck="parent",
+			distinct=True,
+		),
+		*frappe.get_all(
+			"Custom Field",
+			or_filters=[["fetch_from", "like", p] for p in patterns],
+			pluck="dt",
+			distinct=True,
+		),
+		*frappe.get_all(
+			"Property Setter",
+			filters={"property": "fetch_from"},
+			or_filters=[["value", "like", p] for p in patterns],
+			pluck="doc_type",
+			distinct=True,
+		),
+	}
+
+	for parent in sorted(parents):
+		if parent == doctype and own_fields is not None:
+			parent_fields = own_fields
+		elif frappe.db.exists("DocType", parent):
+			parent_fields = frappe.get_meta(parent).fields
+		else:
+			continue
+
+		links = {df.fieldname for df in parent_fields if df.fieldtype == "Link" and df.options == doctype}
+		for df in parent_fields:
+			link_fieldname, _sep, source = (df.get("fetch_from") or "").partition(".")
+			if link_fieldname in links and source in removed:
+				frappe.throw(
+					_("{0} is fetched by {1} in {2}").format(
+						frappe.bold(source), frappe.bold(df.label or df.fieldname), frappe.bold(parent)
+					),
+					title=_("Not Allowed"),
+				)
 
 
 # this is separate because it is also called via custom field
