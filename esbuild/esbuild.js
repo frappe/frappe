@@ -155,6 +155,8 @@ async function execute() {
 		await write_assets_json(result.metafile);
 	}
 	if (RUN_BUILD_COMMAND) {
+		results = null;
+		await esbuild.stop();
 		await run_build_command_for_apps(APPS);
 		if (APPS.includes("frappe")) {
 			await run_frontend_build(
