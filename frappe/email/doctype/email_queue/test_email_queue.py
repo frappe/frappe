@@ -235,7 +235,7 @@ class TestEmailQueue(FrappeTestCase):
 			message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
 
 		self.assertEqual(
-			parsedate_to_datetime(message["Date"]),
+			parsedate_to_datetime(message["Date"]).replace(tzinfo=pytz.utc),
 			pytz.timezone(get_system_timezone()).localize(send_time.replace(microsecond=0)),
 		)
 
