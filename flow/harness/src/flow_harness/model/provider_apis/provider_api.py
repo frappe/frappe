@@ -11,7 +11,7 @@ import functools
 import json
 import ssl
 import sys
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from typing import Any, Protocol
 
 import httpx
@@ -98,7 +98,10 @@ class ProviderApiModel(Model):
 
 		try:
 			async for event in run_with_retries(
-				start_attempt, cancellation=request.cancellation, provider=self.provider
+				start_attempt,
+				cancellation=request.cancellation,
+				refresh_auth=self._credential_refresh(),
+				provider=self.provider,
 			):
 				yield event
 		except ModelCancelled:
@@ -117,6 +120,11 @@ class ProviderApiModel(Model):
 
 	@abc.abstractmethod
 	def _assembler(self, request: ModelRequest) -> ResponseAssembler: ...
+
+	def _credential_refresh(self) -> Callable[[], Awaitable[None]] | None:
+		"""What to await, once, when the provider rejects the key; only a provider that signs
+		in has one."""
+		return None
 
 	async def _response(
 		self, request: ModelRequest, payload: dict[str, Any], client: httpx.AsyncClient, timeout: float
@@ -147,7 +155,7 @@ class ProviderApiModel(Model):
 			assembler = self._assembler(request)
 			try:
 				# keep-alive lines reach the socket but are not chunks, so the silence is timed here too
-				chunks = iterate_with_cancellation(_iter_chunks(response), request.cancellation, timeout)
+				chunks = iterate_with_cancellation(self._chunks(response), request.cancellation, timeout)
 				async for chunk in chunks:
 					if chunk.get("error"):
 						detail = provider_error_detail(chunk) or "The provider ended the stream with an error"
@@ -175,6 +183,10 @@ class ProviderApiModel(Model):
 		finally:
 			if response is not None:
 				await stream_context.__aexit__(*sys.exc_info())
+
+	def _chunks(self, response: httpx.Response) -> AsyncIterator[dict]:
+		"""The chunks of the stream."""
+		return _iter_chunks(response)
 
 
 @functools.cache
