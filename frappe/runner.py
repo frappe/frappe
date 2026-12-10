@@ -309,6 +309,11 @@ class ThreadedWorker(FrappeWorkerNoFork):
 	def __init__(self, queues, traffic: Traffic, **kwargs):
 		super().__init__(queues, **kwargs)
 		self.traffic = traffic
+		# Captured here, on the thread that runs every job this worker ever executes
+		# (JobThread._work creates a new ThreadedWorker per RQ_MAX_JOBS batch, always
+		# on its own thread), so kill_horse can reach this thread's SQLite connection
+		# from the pubsub thread that RQ's stop-job command arrives on.
+		self.thread_id = threading.get_ident()
 
 	def stop(self):
 		"""Stop the worker in a smooth manner. A job in progress continues to its end."""
@@ -330,9 +335,25 @@ class ThreadedWorker(FrappeWorkerNoFork):
 		raise StopRequested
 
 	def kill_horse(self, sig=None):
-		# The worker does not fork. Thus the "horse" is this thread. The method of the
-		# parent class sends SIGKILL to the process, and this also stops the web app.
-		logger.warning("kill_horse ignored: the jobs run on a thread, the job continues")
+		# The worker does not fork. Thus the "horse" is this thread, and the parent
+		# class's SIGKILL would also stop the web app. RQ only reaches here right after
+		# setting _stopped_job_id to this same job, via handle_stop_job_command; recheck
+		# it, since a race could otherwise raise into a thread already on its next job.
+		from frappe.exceptions import BackgroundJobStopped
+		from frappe.utils.background_jobs import interrupt_sqlite_connection, raise_in_thread
+
+		if self.get_current_job_id() != self._stopped_job_id:
+			logger.warning("kill_horse ignored: the job it was requested for already finished")
+			return
+
+		# Frees SQLite's writer lock at once if the job is stuck inside one long
+		# statement; the exception below would otherwise wait for that call to return.
+		interrupt_sqlite_connection(self.thread_id)
+
+		if raise_in_thread(self.thread_id, BackgroundJobStopped):
+			logger.warning("kill_horse: raised a stop exception in the job's thread")
+		else:
+			logger.warning("kill_horse ignored: could not find the job's thread")
 
 	def start_frappe_scheduler(self):
 		# The Scheduler of the runner owns the scheduler. The method of the parent class
