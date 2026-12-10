@@ -2261,10 +2261,11 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 	for d in permissions:
 		if not d.permlevel:
 			d.permlevel = 0
+		if not for_remove:
+			remove_rights_for_non_submittable(d)
 		check_atleast_one_set(d)
 		if not for_remove:
 			check_double(d)
-			remove_rights_for_non_submittable(d)
 			check_permission_dependency(d)
 			check_if_importable(d)
 		check_level_zero_is_set(d)
