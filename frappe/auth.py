@@ -101,12 +101,13 @@ class HTTPRequest:
 		frappe.local.login_manager = LoginManager()
 
 	def validate_login_request(self):
-		cross_site = frappe.get_request_header("Sec-Fetch-Site") == "cross-site" or (
-			(origin := frappe.get_request_header("Origin"))
-			and not frappe.get_request_header("Sec-Fetch-Site")
+		fetch_site = frappe.get_request_header("Sec-Fetch-Site")
+		other_origin = (fetch_site and fetch_site not in ("same-origin", "none")) or (
+			not fetch_site
+			and (origin := frappe.get_request_header("Origin"))
 			and urlparse(origin).netloc != frappe.request.host
 		)
-		if frappe.request.method != "POST" or (cross_site and not self.is_allowed_referrer()):
+		if frappe.request.method != "POST" or (other_origin and not self.is_allowed_referrer()):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def validate_csrf_token(self):

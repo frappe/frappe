@@ -1028,13 +1028,15 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		self.assertTrue(frappe.parse_json(stored).get("csrf_token"))
 		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 400)
 
-	def test_login_needs_a_same_site_post(self):
+	def test_login_needs_a_same_origin_post(self):
 		path = self.method("login")
 		credentials = {"usr": self.PORTAL_EMAIL, "pwd": self.PASSWORD}
 
 		self.assertEqual(self.get(path, credentials).status_code, 403)
 		cross_site = {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
 		self.assertEqual(self.post(path, credentials, headers=cross_site).status_code, 403)
+		sibling = {"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=sibling).status_code, 403)
 		self.assertEqual(
 			self.post(path, credentials, headers={"Origin": "https://evil.example"}).status_code, 403
 		)
