@@ -71,6 +71,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Is Standard",
+   "no_copy": 1,
    "options": "No\nYes",
    "reqd": 1
   },
@@ -286,7 +287,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-10 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",
