@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
@@ -529,8 +530,12 @@ class DocType(Document):
 		for d in self.get("fields"):
 			if d.fieldtype:
 				if not getattr(d, "fieldname", None):
-					if d.label:
-						d.fieldname = d.label.strip().lower().replace(" ", "_").strip("?")
+					d.fieldname = "".join(
+						c
+						for c in (d.label or "").strip().lower().replace(" ", "_")
+						if c == "_" or unicodedata.category(c)[0] in "LMN"
+					).strip("_")
+					if d.fieldname:
 						if d.fieldname in restricted:
 							d.fieldname = d.fieldname + "1"
 						if d.fieldtype == "Section Break":
