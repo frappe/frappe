@@ -166,6 +166,7 @@ class FileUploader {
 		}
 
 		this.dialog = new frappe.ui.Dialog(dialog_opts);
+		this.dialog.$wrapper.addClass("file-uploader-dialog");
 
 		this.wrapper = this.dialog.body;
 		this.dialog.show();
