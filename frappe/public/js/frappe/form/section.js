@@ -137,8 +137,7 @@ export default class Section {
 	}
 
 	set_icon(hide) {
-		let closed_icon = frappe.utils.is_rtl() ? "chevron-left" : "chevron-right";
-		let indicator_icon = hide ? closed_icon : "chevron-down";
+		let indicator_icon = hide ? "chevron-right" : "chevron-down";
 		this.indicator && this.indicator.html(frappe.utils.icon(indicator_icon, "sm", "mb-1"));
 	}
 

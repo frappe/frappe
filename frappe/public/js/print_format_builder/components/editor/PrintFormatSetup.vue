@@ -22,12 +22,7 @@
 					</div>
 					<div
 						class="pfb-setup-option-arrow"
-						v-html="
-							frappe.utils.icon(
-								frappe.utils.is_rtl() ? 'chevron-left' : 'chevron-right',
-								'xs'
-							)
-						"
+						v-html="frappe.utils.icon('chevron-right', 'xs')"
 					></div>
 				</button>
 			</div>

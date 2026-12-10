@@ -865,8 +865,9 @@ class DesktopModal {
 	add_back_button() {
 		const me = this;
 		this.title_section = this.modal.find(".title-section").find(".modal-title");
-		const back_icon = frappe.utils.is_rtl() ? "chevron-right" : "chevron-left";
-		$(this.title_section).prepend(frappe.utils.icon(back_icon, "md", "", "", "", "", "white"));
+		$(this.title_section).prepend(
+			frappe.utils.icon("chevron-left", "md", "", "", "", "", "white")
+		);
 		$(this.title_section)
 			.find(".icon")
 			.on("click", function () {

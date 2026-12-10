@@ -756,11 +756,7 @@ frappe.views.Workspace = class Workspace {
 		// Back comes before anything destructive, and it returns to the list rather than closing,
 		// because sorting a module's workspaces means entering and leaving this view repeatedly.
 		const actions = [
-			{
-				label: __("Back"),
-				icon: frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
-				click: () => panel.refresh(),
-			},
+			{ label: __("Back"), icon: "chevron-left", click: () => panel.refresh() },
 		];
 		// Another user's private workspace is left out: the desk only routes to your own.
 		if (page.public || page.for_user === frappe.session.user) {

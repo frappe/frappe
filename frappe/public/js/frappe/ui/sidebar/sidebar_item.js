@@ -261,7 +261,7 @@ frappe.ui.sidebar_item.TypeSectionBreak = class SectionBreakSidebarItem extends 
 				.attr("data-state", "closed")
 				.attr("aria-expanded", "false")
 				.find("use")
-				.attr("href", `#icon-${frappe.utils.is_rtl() ? "chevron-left" : "chevron-right"}`);
+				.attr("href", `#icon-${frappe.utils.directional_icon("chevron-right")}`);
 			$(this.$nested_items).addClass("hidden");
 		} else {
 			this.$drop_icon
@@ -310,9 +310,8 @@ frappe.ui.sidebar_item.TypeSectionBreak = class SectionBreakSidebarItem extends 
 		} else if (item.show_arrow) {
 			// The leading chevron span was removed from sidebar_item.html, so build the
 			// toggle indicator here instead of selecting the now-absent [item-icon] span.
-			const closed_icon = frappe.utils.is_rtl() ? "chevron-left" : "chevron-right";
 			this.$drop_icon = $(`<button class="btn-reset drop-icon">`)
-				.html(frappe.utils.icon(closed_icon, "sm", "", "", "", "", stroke_color))
+				.html(frappe.utils.icon("chevron-right", "sm", "", "", "", "", stroke_color))
 				.attr("aria-label", __("Toggle {0}", [item.label]))
 				.prependTo(this.wrapper.find(".item-anchor").first());
 		}
