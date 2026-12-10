@@ -19,8 +19,8 @@ from __future__ import annotations
 from typing import Any
 
 from flow_harness.events import ReasoningEffort
-from flow_harness.model.anthropic_messages import _ANTHROPIC_BUDGETS
 from flow_harness.model.litellm import load_litellm
+from flow_harness.model.provider_apis.anthropic_messages import _ANTHROPIC_BUDGETS
 
 # Anthropic requires budget_tokens < max_tokens; keep at least this much for the answer.
 _MIN_ANSWER_TOKENS = 1024

@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from flow_harness.model.anthropic_messages import AnthropicMessagesModel
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_facts
-from flow_harness.model.chat_completions import ChatCompletionsModel
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
 
 PREFIX = "grove"
 

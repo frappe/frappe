@@ -20,8 +20,8 @@ from flow_harness.events import (
 	UserMessage,
 )
 from flow_harness.model import ModelRequest, ProviderError
-from flow_harness.model.anthropic_messages import AnthropicMessagesModel, _anthropic_messages
 from flow_harness.model.catalog import ModelFacts, model_facts
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel, _anthropic_messages
 
 FACTS = ModelFacts(
 	context_window=1_000_000,

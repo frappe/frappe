@@ -35,7 +35,7 @@ from flow_harness.model.content import (
 	resolve_user_content,
 	tool_result_text,
 )
-from flow_harness.model.provider_api import ProviderApiModel, _build_tool_call, _integer
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel, _build_tool_call, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
 _EFFORT_LADDER: tuple[ReasoningEffort, ...] = ("minimal", "low", "medium", "high", "xhigh", "max")
