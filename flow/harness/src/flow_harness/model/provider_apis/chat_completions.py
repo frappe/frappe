@@ -273,6 +273,8 @@ def _openai_messages(request: ModelRequest, model: ChatCompletionsModel) -> list
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			assistant = _assistant_wire(message, model)
 			if assistant["content"] or "tool_calls" in assistant:  # an empty turn is rejected
 				out.append(assistant)

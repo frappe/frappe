@@ -341,6 +341,8 @@ def _anthropic_messages(request: ModelRequest, model: AnthropicMessagesModel) ->
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			assistant = _assistant_wire(message, model)
 			if assistant:  # an empty turn is rejected
 				out.append({"role": "assistant", "content": assistant})

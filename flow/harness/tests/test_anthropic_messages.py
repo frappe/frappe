@@ -428,6 +428,27 @@ def test_drops_failed_turns_and_the_results_answering_them():
 	assert _wire([failed, aborted, repair]) == []
 
 
+def test_a_good_turn_keeps_its_result_when_a_failed_turn_used_its_call_id():
+	def turn(stop_reason):
+		return AssistantMessage(
+			content=[ToolCall(id="c0", name="read", arguments={})], stop_reason=stop_reason
+		)
+
+	messages = [
+		UserMessage(content="hi"),
+		turn("aborted"),
+		ToolResult(tool_call_id="c0", name="read", content="interrupted", is_error=True),
+		UserMessage(content="again"),
+		turn("tool_use"),
+		ToolResult(tool_call_id="c0", name="read", content="A"),
+	]
+
+	wire = _wire(messages)
+
+	assert [message["role"] for message in wire] == ["user", "assistant", "user"]
+	assert wire[-1]["content"][0]["content"] == "A"
+
+
 # --- the answer ------------------------------------------------------------
 
 

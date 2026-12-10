@@ -512,6 +512,8 @@ def _openai_messages(
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			out.append(_assistant_wire(message, model))
 		elif isinstance(message, ToolResult):
 			if message.tool_call_id in dropped_calls:
