@@ -56,16 +56,22 @@
 						<ListHeaderCell v-else class="min-w-0">
 							<slot name="header-cell" :column="column">{{ column.label }}</slot>
 						</ListHeaderCell>
-						<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
+						<!-- The handle sits in the column gap, so a right-aligned label stays clear of it.
+						     Its line keeps the whole gap from the next label, at the column's edge; after
+						     a right-aligned label, which ends at that edge, it sits mid-gap. -->
 						<span
 							v-if="column.resizable !== false"
-							class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
+							class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center"
+							:class="column.align === 'right' ? 'justify-center' : 'justify-start'"
 							@pointerdown.stop.prevent="startResize(column, $event)"
 							@dblclick.stop.prevent="resetColumn(column)"
 						>
 							<span
 								class="h-4 border-l border-outline-gray-2 opacity-0 transition-opacity group-hover:opacity-100"
-								:class="{ 'opacity-100': resizingFieldname === column.fieldname }"
+								:class="{
+									'-ms-px': column.align !== 'right',
+									'opacity-100': resizingFieldname === column.fieldname,
+								}"
 							/>
 						</span>
 					</div>
