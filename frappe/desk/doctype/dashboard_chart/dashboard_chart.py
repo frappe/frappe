@@ -71,22 +71,21 @@ def get_permission_query_conditions(user):
 
 
 def has_permission(doc, ptype, user):
-	roles = frappe.get_roles(user)
-	if "System Manager" in roles:
+	if "System Manager" in frappe.get_roles(user):
 		return True
 
-	if doc.roles:
-		allowed = [d.role for d in doc.roles]
-		if has_common(roles, allowed):
-			return True
-	elif doc.chart_type == "Report":
-		if doc.report_name in DeskViews.get_cached_allowed_report_names(user):
-			return True
-	else:
-		if doc.document_type in get_cached_doctypes_with_read(user):
-			return True
+	return can_read_chart_data(doc, user)
 
-	return False
+
+def can_read_chart_data(doc, user=None):
+	user = user or frappe.session.user
+	if doc.roles:
+		return has_common(frappe.get_roles(user), [d.role for d in doc.roles])
+
+	if doc.chart_type == "Report":
+		return doc.report_name in DeskViews.get_cached_allowed_report_names(user)
+
+	return doc.document_type in get_cached_doctypes_with_read(user)
 
 
 @frappe.whitelist(methods=["GET", "POST"])
