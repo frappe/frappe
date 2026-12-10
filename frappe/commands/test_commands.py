@@ -1684,7 +1684,27 @@ class TestRQWorker(IntegrationTestCase):
 			["bench", "worker-pool" if pool else "worker", *(args or ())],
 		)
 		self.addCleanup(self.kill_rq)
-		time.sleep(1)  # let worker startup finish
+		self.wait_for_worker()
+
+	def wait_for_worker(self):
+		from rq import Worker
+
+		from frappe.utils.background_jobs import get_redis_conn
+
+		process = psutil.Process(self.handle.pid)
+		for _ in range(300):
+			pids = {process.pid, *(child.pid for child in process.children(recursive=True))}
+			if any(worker.pid in pids for worker in Worker.all(connection=get_redis_conn())):
+				return
+			time.sleep(0.1)
+		self.fail("The RQ worker did not register within 30 seconds")
+
+	def wait_for_jobs(self, jobs):
+		for _ in range(300):
+			if all(job.get_status(refresh=True) in ("finished", "failed") for job in jobs):
+				return
+			time.sleep(0.1)
+		self.fail("The enqueued jobs did not finish within 30 seconds")
 
 	def kill_rq(self):
 		self.handle.send_signal(signal.SIGINT)
@@ -1701,16 +1721,12 @@ class TestRQWorker(IntegrationTestCase):
 		self.spawn_rq()
 		self.assertLessEqual(self.get_total_usage(), 2)
 
-		for _ in range(3):
-			frappe.enqueue("frappe.ping")
-		time.sleep(1)
+		self.wait_for_jobs([frappe.enqueue("frappe.ping") for _ in range(3)])
 		self.assertLessEqual(self.get_total_usage(), 2)
 
 	def test_rq_pool_idle_cpu_usage(self):
 		self.spawn_rq(pool=True)
 		self.assertLessEqual(self.get_total_usage(), 10)
 
-		for _ in range(3):
-			frappe.enqueue("frappe.ping")
-		time.sleep(1)
+		self.wait_for_jobs([frappe.enqueue("frappe.ping") for _ in range(3)])
 		self.assertLessEqual(self.get_total_usage(), 10)
