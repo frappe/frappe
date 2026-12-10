@@ -218,6 +218,32 @@ def test_a_failed_turn_and_the_results_answering_it_do_not_go_back():
 		assert _responses_input([failed, answer], model) == [], stop_reason
 
 
+def test_a_good_turn_keeps_its_result_when_a_failed_turn_used_its_call_id():
+	def turn(stop_reason):
+		return AssistantMessage(
+			content=[ToolCall(id="c0", name="read", arguments={})], stop_reason=stop_reason
+		)
+
+	messages = [
+		UserMessage(content="hi"),
+		turn("aborted"),
+		ToolResult(tool_call_id="c0", name="read", content="interrupted", is_error=True),
+		UserMessage(content="again"),
+		turn("tool_use"),
+		ToolResult(tool_call_id="c0", name="read", content="A"),
+	]
+
+	items = _responses_input(messages, _model(""))
+
+	assert [item.get("type") or item["role"] for item in items] == [
+		"user",
+		"user",
+		"function_call",
+		"function_call_output",
+	]
+	assert items[-1]["output"] == "A"
+
+
 async def test_the_response_says_how_the_turn_stopped():
 	def incomplete(reason: str | None) -> dict:
 		details = {"incomplete_details": {"reason": reason}} if reason else {}

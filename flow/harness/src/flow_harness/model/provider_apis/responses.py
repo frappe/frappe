@@ -425,6 +425,8 @@ def _responses_input(
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			same_model = (
 				message.api == model.api
 				and message.provider == model.provider
