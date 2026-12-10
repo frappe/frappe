@@ -612,6 +612,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			const key = get_pick_key(option);
 			if (key && key === exact) option.index = (option.index || 0) + 100000;
 			else if (
+				!this.scope &&
 				typeof option.match === "string" &&
 				option.match.toLowerCase() === query &&
 				frappe.boot.user.can_read.includes(option.match)
