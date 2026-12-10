@@ -42,7 +42,8 @@ def reasoning_params(model: str, effort: ReasoningEffort | None) -> dict[str, An
 	if effort == "off":
 		return None
 	if provider == "codex":
-		effort = "xhigh" if effort == "max" else effort
+		# Codex refuses "minimal" on every model
+		effort = {"minimal": "low", "max": "xhigh"}.get(effort, effort)
 		return {"reasoning": {"effort": effort, "summary": "auto"}}
 	return _litellm_params(model, effort)
 

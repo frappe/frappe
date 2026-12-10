@@ -36,8 +36,9 @@ def test_anthropic_effort_becomes_a_thinking_budget_with_max_tokens_headroom():
 
 
 def test_codex_effort_goes_into_the_responses_reasoning_object():
-	for effort in ("minimal", "high", "xhigh"):
+	for effort in ("low", "high", "xhigh"):
 		assert reasoning_params("codex/gpt-5", effort) == {"reasoning": {"effort": effort, "summary": "auto"}}
+	assert reasoning_params("codex/gpt-5", "minimal") == {"reasoning": {"effort": "low", "summary": "auto"}}
 	assert reasoning_params("codex/gpt-5", "max") == {"reasoning": {"effort": "xhigh", "summary": "auto"}}
 	# no off switch, so nothing is sent
 	assert reasoning_params("codex/gpt-5", "off") is None
