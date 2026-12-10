@@ -1267,7 +1267,8 @@ frappe.ui.form.Form = class FrappeForm {
 				"You can't undo this."
 			)}</span>`;
 		} else {
-			confirm_message += " " + __("You do not have permissions to cancel all linked documents.");
+			confirm_message +=
+				" " + __("You do not have permissions to cancel all linked documents.");
 		}
 
 		let d = new frappe.ui.Dialog(
@@ -1542,6 +1543,8 @@ frappe.ui.form.Form = class FrappeForm {
 			me._delete_with_linked_docs(links);
 		});
 		d.get_primary_btn().attr("data-theme", "red");
+		d.set_secondary_action_label(__("Don't delete"));
+		d.set_secondary_action(() => d.hide());
 
 		d.show();
 	}
