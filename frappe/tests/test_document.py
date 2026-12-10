@@ -57,6 +57,14 @@ class TestToDoExtension(Document):
 		return "extension_method_called"
 
 
+class ChildRowWithItsOwnInsert(Document):
+	insert_in_bulk = True
+
+	def db_insert(self, *args, **kwargs):
+		self.flags.inserted_by_controller = True
+		return super().db_insert(*args, **kwargs)
+
+
 def count_inserts(queries: Mock, doctype: str) -> int:
 	insert = re.compile(rf"\s*INSERT INTO [`\"]tab{re.escape(doctype)}[`\"]", re.IGNORECASE)
 	return len([call for call in queries.call_args_list if insert.match(str(call.args[0]))])
@@ -1491,6 +1499,18 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 			with patch.object(Document, "insert_in_bulk", insert_in_bulk):
 				self.assertRaises(frappe.UniqueValidationError, doc.insert)
 			frappe.db.rollback(save_point="test_bulk_insert_unique_error")
+
+	def test_controller_that_overrides_db_insert_inserts_one_row_at_a_time(self):
+		controllers = {frappe.local.site: {self.child_doctype: ChildRowWithItsOwnInsert}}
+		with (
+			patch("frappe.controllers", new=controllers),
+			patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert,
+		):
+			doc = self.new_doc(["first", "second", "third", "fourth", "fifth"])
+			doc.insert()
+
+		bulk_insert.assert_not_called()
+		self.assertTrue(all(row.flags.inserted_by_controller for row in doc.child_table))
 
 
 class TestGetDocs(IntegrationTestCase):

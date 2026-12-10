@@ -4375,13 +4375,18 @@ BULK_INSERT_MIN_ROWS = 5
 def db_insert_children(doc: Document) -> None:
 	rows_in_bulk = {}
 	for d in doc.get_all_children():
-		if type(d).insert_in_bulk:
+		if _can_insert_in_bulk(d):
 			rows_in_bulk.setdefault(d.doctype, []).append(d)
 		else:
 			d.db_insert()
 
 	for rows in rows_in_bulk.values():
 		db_insert_in_bulk(rows)
+
+
+def _can_insert_in_bulk(row: Document) -> bool:
+	controller = type(row)
+	return controller.insert_in_bulk and controller.db_insert is Document.db_insert
 
 
 def db_insert_in_bulk(rows: list[Document]) -> None:
