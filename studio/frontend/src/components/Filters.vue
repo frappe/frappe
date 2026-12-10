@@ -14,8 +14,9 @@
 						<div class="w-13 flex-shrink-0 pl-2 text-end text-base text-ink-gray-5">
 							{{ i == 0 ? "Where" : "And" }}
 						</div>
-						<div id="fieldname" class="!min-w-[120px]">
+						<div id="fieldname" class="w-36 flex-shrink-0">
 							<Combobox
+								class="w-full"
 								:options="fields"
 								:modelValue="filter.fieldname"
 								@update:modelValue="(fieldname: string) => setField(i, fieldname)"
