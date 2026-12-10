@@ -32,9 +32,7 @@ describe("filters", () => {
 		cy.get("@update").should("have.been.calledWith", { from_date: ["is", "set"], to_date: between })
 	})
 
-	// Fixes made earlier in this editor. Each test names the change it protects.
-
-	it("keeps saved filters while the doctype's fields are not loaded (96b56a6212)", () => {
+	it("keeps saved filters while the doctype's fields are not loaded", () => {
 		const update = cy.spy().as("update")
 		cy.mount(Filters as any, {
 			props: { docfields: [], modelValue: { status: ["=", "Open"] }, "onUpdate:modelValue": update },
@@ -51,13 +49,13 @@ describe("filters", () => {
 		cy.wrap(errors).should("be.empty")
 	})
 
-	it("loads a filter saved without an operator (2a16c60523)", () => {
+	it("loads a filter saved without an operator", () => {
 		cy.mount(Filters as any, { props: { docfields: otherDocfields, modelValue: { status: "Open" } } })
 		cy.get("#operator").should("contain.text", "Equals")
 		cy.get("#value").should("contain.text", "Open")
 	})
 
-	it("saves a Check filter as 1 or 0 (aef758ea0b)", () => {
+	it("saves a Check filter as 1 or 0", () => {
 		cy.mount(Filters as any, {
 			props: {
 				docfields: otherDocfields,
@@ -71,7 +69,7 @@ describe("filters", () => {
 		cy.get("@update").should("have.been.calledWith", { enabled: ["=", 0] })
 	})
 
-	it("loads in-lists saved as a comma string or a flat list (fb06bc4a7c)", () => {
+	it("loads in-lists saved as a comma string or a flat list", () => {
 		cy.mount(Filters as any, {
 			props: {
 				docfields: otherDocfields,
@@ -85,7 +83,7 @@ describe("filters", () => {
 		cy.get("@update").should("have.been.calledWithMatch", { status: ["in", ["Open", "Closed"]] })
 	})
 
-	it("offers Code and JSON fields, as before", () => {
+	it("offers Code and JSON fields", () => {
 		cy.mount(Filters as any, { props: { docfields: otherDocfields } })
 		cy.contains("button", "Add filter").click()
 		cy.get("[role='option']").should("contain.text", "Script").and("contain.text", "Payload")
