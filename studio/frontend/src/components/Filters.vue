@@ -27,7 +27,7 @@
 								type="select"
 								:modelValue="filter.operator"
 								@update:modelValue="setOperator(filter, $event)"
-								:options="getOperators(filter.field.fieldtype, filter.fieldname)"
+								:options="getFieldOperators(filter.field)"
 								placeholder="Operator"
 							/>
 						</div>
@@ -150,6 +150,8 @@ const props = withDefaults(
 
 // The Filter rules do not list Code and JSON fields. Filter them as text.
 const TEXT_FIELDTYPES = ["Code", "JSON"]
+// Studio saves a like value without % around it, so like on a number misses the stored decimals
+const NUMBER_FIELDTYPES = ["Float", "Int", "Currency", "Percent"]
 
 const fields = computed(() =>
 	props.docfields
@@ -265,6 +267,12 @@ function getValueControl(row: FilterRow) {
 	return control
 }
 
+function getFieldOperators(field: FilterField) {
+	const operators = getOperators(field.fieldtype, field.fieldname)
+	if (!NUMBER_FIELDTYPES.includes(field.fieldtype)) return operators
+	return operators.filter((operator) => operator.value !== "like" && operator.value !== "not like")
+}
+
 function addFilter(fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
@@ -274,7 +282,9 @@ function addFilter(fieldname: string) {
 function setField(index: number, fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
-	filters.value[index] = { ...carryOver(filters.value[index], field), field, expression: false }
+	const row = filters.value[index]
+	const next = carryOver(row, field, getFieldOperators(field))
+	filters.value[index] = { ...next, field, expression: row.expression && next.value === row.value }
 }
 
 function setOperator(row: FilterRow, operator: FilterOperator) {
