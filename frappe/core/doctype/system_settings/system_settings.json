@@ -812,7 +812,7 @@
   },
   {
    "default": "0",
-   "description": "Adds a clear (\u00d7) button to Link fields when Combobox fields are off. Combobox fields always show it.",
+   "description": "Adds a clear (\u00d7) button to Link fields, and to Autocomplete fields when Combobox fields are on. Link fields in Select mode always have it.",
    "fieldname": "allow_clearing_link_fields",
    "fieldtype": "Check",
    "label": "Allow Clearing Link Fields"
@@ -926,7 +926,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-09 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

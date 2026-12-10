@@ -209,7 +209,12 @@ frappe.ui.Popover = class Popover {
 	// instead of the body-level panel's neighbours. Shift+Tab from the
 	// first control mirrors that.
 	handle_tab(e) {
-		const tabbables = [...this.panel.querySelectorAll(TABBABLE)];
+		// Tab skips hidden controls, so the last one it can reach decides
+		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter((el) =>
+			el.checkVisibility
+				? el.checkVisibility({ visibilityProperty: true })
+				: el.getClientRects().length > 0
+		);
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];
 		const active = document.activeElement;
