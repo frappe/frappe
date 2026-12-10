@@ -203,6 +203,13 @@ body {
 	min-height: 100vh;
 {%- endif %}
 }
+{%- if not for_chrome %}
+@media print {
+	body {
+		min-height: 100vh;
+	}
+}
+{%- endif %}
 .print-footer-once {
 	margin-top: auto;
 }
@@ -226,6 +233,35 @@ body {
 	padding: 0;
 	border: none;
 }
+{%- if frame_footer %}
+.print-frame-footer {
+	display: none;
+}
+@media screen {
+	body {
+		display: flex;
+		flex-direction: column;
+	}
+	.print-repeating-frame {
+		flex: 1 0 auto;
+	}
+	.print-repeating-frame > tbody > tr > td {
+		vertical-align: top;
+	}
+}
+@media print {
+	.print-repeating-frame > tfoot > tr > td {
+		visibility: hidden;
+	}
+	.print-frame-footer {
+		display: block;
+		position: fixed;
+		right: 0;
+		bottom: 0;
+		left: 0;
+	}
+}
+{%- endif %}
 {%- endif %}
 
 {%- if action_banner %}

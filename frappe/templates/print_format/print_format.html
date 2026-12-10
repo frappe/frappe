@@ -189,6 +189,7 @@
 	{% endfor %}
 	{%- if repeat_frame -%}
 	</td></tr></tbody></table>
+	{%- if frame_footer -%}<div class="print-frame-footer">{{ frame_footer }}</div>{%- endif -%}
 	{%- else -%}
 	{#- Chrome PDF: layout.footer rendered once at the end of body -#}
 	{{ chrome_layout_footer or '' }}
