@@ -103,7 +103,7 @@ class ModuleDef(Document):
 	def on_update(self):
 		"""If in `developer_mode`, create folder for module and
 		add in `modules.txt` of app if missing."""
-		frappe.clear_cache()
+		clear_module_cache()
 		if not self.custom and frappe.conf.get("developer_mode"):
 			self.create_modules_folder()
 			self.add_to_modules_txt()
@@ -185,7 +185,19 @@ class ModuleDef(Document):
 			frappe.throw(_("Only Custom Modules can be renamed."))
 
 
-@frappe.whitelist()
+def clear_module_cache():
+	from frappe.cache_manager import global_cache_keys, user_cache_keys
+	from frappe.utils.modules import get_modules_from_app
+
+	frappe.cache.delete_value(global_cache_keys)
+	frappe.cache.delete_key(user_cache_keys)
+	get_modules_from_app.clear_cache()
+	frappe.setup_module_map()
+	if hasattr(frappe.local, "request_cache"):
+		frappe.local.request_cache.clear()
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_apps():
 	frappe.permissions.validate_desk_user()
 	return json.dumps(frappe.get_installed_apps())

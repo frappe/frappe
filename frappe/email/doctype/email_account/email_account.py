@@ -247,7 +247,7 @@ class EmailAccount(Document):
 		if self.enable_outgoing:
 			self.validate_reply_to_addresses()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def validate_frappe_mail_settings(self):
 		if self.service == "Frappe Mail":
 			frappe_mail_client = self.get_frappe_mail_client()
@@ -386,7 +386,7 @@ class EmailAccount(Document):
 			if self.get(field):
 				frappe.db.set_value("Email Account", {field: 1, "name": ("!=", self.name)}, field, 0)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_domain_values(self, domain: str):
 		frappe.has_permission("Email Domain", "read", domain, throw=True)
 		return frappe.db.get_value("Email Domain", domain, EMAIL_DOMAIN_FIELDS, as_dict=True)
@@ -529,7 +529,7 @@ class EmailAccount(Document):
 
 		:param match_by_email: Find account using emailID
 		:param match_by_doctype: Find account by matching `Append To` doctype
-		:param _raise_error: This is used by raise_error_on_no_output decorator to raise error.
+		:param _raise_error: Raise an error if no outgoing account is found.
 		"""
 		if match_by_email:
 			match_by_email = parse_addr(match_by_email)[1]
@@ -722,7 +722,7 @@ class EmailAccount(Document):
 				# then do not send notifications for the same email.
 				if communication and mail.flags.is_new_communication:
 					# notify all participants of this thread
-					if self.enable_auto_reply:
+					if self.enable_auto_reply and not mail.is_auto_submitted():
 						self.send_auto_reply(communication, mail)
 
 					communication.send_email(is_inbound_mail_communcation=True)
@@ -878,8 +878,9 @@ class EmailAccount(Document):
 				or frappe.get_template("templates/emails/auto_reply.html").render(communication.as_dict()),
 				reference_doctype=communication.reference_doctype,
 				reference_name=communication.reference_name,
-				in_reply_to=email.mail.get("Message-Id"),  # send back the Message-Id as In-Reply-To
+				in_reply_to=communication.name,
 				unsubscribe_message=unsubscribe_message,
+				auto_submitted="auto-replied",
 			)
 
 	def get_unreplied_notification_emails(self):
@@ -957,7 +958,7 @@ class EmailAccount(Document):
 			return token
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_append_to(
 	doctype: str | None = None,
 	txt: str | None = None,
@@ -966,6 +967,7 @@ def get_append_to(
 	page_len: int | None = None,
 	filters: list | dict | str | None = None,
 ):
+	frappe.has_permission("Email Account", "read", throw=True)
 	txt = txt if txt else ""
 
 	filters = {"istable": 0, "issingle": 0, "email_append_to": 1}
@@ -976,7 +978,7 @@ def get_append_to(
 	# Set Email Append To DocTypes set via Customize Form
 	email_append_to_list.extend(
 		dt.doc_type
-		for dt in frappe.get_list(
+		for dt in frappe.get_all(
 			"Property Setter",
 			filters={"property": "email_append_to", "value": 1},
 			fields=["doc_type"],
@@ -1087,7 +1089,7 @@ def pull(now=False):
 				)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pull_emails(email_account: str) -> None:
 	"""Pull emails from given email account."""
 	frappe.has_permission("Email Account", "read", throw=True)
@@ -1198,7 +1200,7 @@ def remove_user_email_inbox(email_account):
 		doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_email_password(email_account: str, password: str):
 	frappe.has_permission("Email Account", "write", email_account, throw=True)
 	account = frappe.get_doc("Email Account", email_account)

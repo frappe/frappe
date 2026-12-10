@@ -98,8 +98,9 @@ function inputsKey({ paths, root, entries, production, files, packages, ...optio
 	add("mode", production ? "production" : "development");
 	for (const name of Object.keys(entries).sort())
 		add("entry", `${name}=${path.relative(paths.benchRoot, entries[name])}`);
-	for (const option of ["tailwindPlugins", "forbiddenImports", "allowUnscanned"])
+	for (const option of ["tailwindPlugins", "forbiddenImports"])
 		add(option, (options[option] ?? []).map(String).join("\n"));
+	add("containerQueries", String(Boolean(options.containerQueries)));
 
 	const fixed = [
 		path.join(root, "yarn.lock"),

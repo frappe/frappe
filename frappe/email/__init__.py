@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 import frappe
+from frappe.utils.user import get_system_managers as _get_system_managers
 
 if TYPE_CHECKING:
 	from frappe.email.doctype.email_queue.email_queue import EmailQueue
@@ -15,7 +16,7 @@ def sendmail_to_system_managers(subject, content):
 	frappe.sendmail(recipients=get_system_managers(), subject=subject, content=content)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list | None = None) -> list[dict]:
 	"""Return email ids for a multiselect field."""
 	if extra_filters:
@@ -50,7 +51,7 @@ def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list 
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_recipient_avatars(emails: str | list) -> dict:
 	"""User info for recipients who are users (the same info the comment stream shows),
 	and contact images for the rest. Unknown addresses are absent."""
@@ -87,16 +88,12 @@ def get_recipient_avatars(emails: str | list) -> dict:
 	return {"user_info": user_info, "contact_images": contact_images}
 
 
-def get_system_managers():
-	return frappe.db.sql_list(
-		"""select parent FROM `tabHas Role`
-		WHERE role='System Manager'
-		AND parent!='Administrator'
-		AND parent IN (SELECT email FROM tabUser WHERE enabled=1)"""
-	)
+def get_system_managers() -> list[str]:
+	"""Return the email addresses of enabled System Managers, excluding Administrator."""
+	return _get_system_managers(only_email=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def relink(name: str, reference_doctype: str | None = None, reference_name: str | None = None):
 	from frappe.core.doctype.comment.comment import relink_comment_cache
 
@@ -123,10 +120,13 @@ def relink(name: str, reference_doctype: str | None = None, reference_name: str 
 
 	comm.reference_doctype = reference_doctype
 	comm.reference_name = reference_name
+	comm.status = "Linked"
 	relink_comment_cache(comm, old_reference_doctype, old_reference_name)
 
+	comm.run_method("on_communication_relinked")
 
-@frappe.whitelist()
+
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_communication_doctype(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | list | dict
@@ -186,6 +186,7 @@ def sendmail(
 	add_css=True,
 	redact_message_after_send=False,
 	wrapper=None,
+	auto_submitted=None,
 ) -> EmailQueue | None:
 	"""Send email using user's default **Email Account** or global default **Email Account**.
 
@@ -204,7 +205,7 @@ def sendmail(
 	    :param attachments: List of attachments.
 	    :param reply_to: Reply-To Email Address.
 	    :param message_id: Used for threading. If a reply is received to this email, Message-Id is sent back as In-Reply-To in received email.
-	    :param in_reply_to: Used to send the Message-Id of a received email back as In-Reply-To.
+	    :param in_reply_to: Name of the Communication this email replies to. Its Message-Id is sent as In-Reply-To.
 	    :param send_after: Send after the given datetime.
 	    :param expose_recipients: Controls recipient visibility. "header" shows all TO recipients in the To header.
 	"footer" adds "This email was sent to..." text in footer. None (default) hides TO recipients from each other.
@@ -220,6 +221,7 @@ def sendmail(
 	    :param raw_html: Whether to treat email template as a complete HTML file
 	    :param add_css: Whether to add CSS from hooks/email_css to the email template
 	    :param redact_message_after_send: Replace the message body with a placeholder once sent, for emails carrying sensitive content.
+	    :param auto_submitted: Value of the `Auto-Submitted` header (RFC 3834), e.g. "auto-replied".
 	"""
 
 	from frappe.utils.jinja import get_email_from_template
@@ -259,6 +261,7 @@ def sendmail(
 
 	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 
+	recipients, cc, bcc, (sender,) = _user_ids_to_emails(recipients, cc, bcc, [sender])
 	builder = QueueBuilder(
 		recipients=recipients,
 		sender=sender,
@@ -295,6 +298,7 @@ def sendmail(
 		add_css=add_css,
 		redact_message_after_send=redact_message_after_send,
 		wrapper=wrapper,
+		auto_submitted=auto_submitted,
 	)
 
 	# build email queue and send the email if send_now is True.
@@ -303,3 +307,30 @@ def sendmail(
 	if now and q:
 		frappe.db.after_commit.add(q.send)
 	return q
+
+
+def _user_ids_to_emails(*address_lists):
+	"""Replace user IDs with the user's email, for callers that still pass IDs (as recipients or sender).
+	Removed in v18."""
+	from frappe.deprecation_dumpster import deprecation_warning
+	from frappe.utils import split_emails
+
+	address_lists = [split_emails(r) if isinstance(r, str) else list(r) for r in address_lists]
+	# also look up values with an "@": a user whose ID is an old email may have a new one
+	values = {value for addresses in address_lists for value in addresses} - set(frappe.STANDARD_USERS)
+	if not values:
+		return address_lists
+
+	user_emails = {
+		name: email
+		for name, email in frappe.get_all(
+			"User", filters={"name": ("in", list(values))}, fields=["name", "email"], as_list=True
+		)
+		if name != email
+	}
+	if user_emails:
+		deprecation_warning(
+			"2026-11-18", "v18", f"Pass emails to `sendmail`, not user IDs: {', '.join(user_emails)}"
+		)
+
+	return [[user_emails.get(value, value) for value in addresses] for addresses in address_lists]

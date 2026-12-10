@@ -1,10 +1,30 @@
 <template>
+	<TableCards
+		v-if="isPhone"
+		:rows="rows"
+		:columns="columns"
+		:cellField="cellField"
+		:cellText="cardText"
+		:rowInvalid="hasRowError"
+		:label="field.label"
+		:required="field.reqd"
+		:error="error"
+		:canAdd="canAddRows"
+		@open="(row: Record<string, any>) => openEdit({ row })"
+		@add="insertRow(rows.length, identify(newRow()))"
+	>
+		<template v-if="field.description && !error?.length" #description>
+			<p class="text-p-sm text-ink-gray-6"><FieldDescription :html="field.description" /></p>
+		</template>
+	</TableCards>
 	<Grid
+		v-else
 		v-model="rows"
 		:columns="columns"
 		:disabled="field.readOnly"
 		:cannotAddRows="field.cannotAddRows"
 		:cannotDeleteRows="field.cannotDeleteRows"
+		:rowClickEdits="rowClickEdits"
 		:label="field.label"
 		:description="field.description"
 		:required="field.reqd"
@@ -18,6 +38,12 @@
 		@remove="onRowRemove"
 		@edit="openEdit"
 	>
+		<template v-if="settings" #settings>
+			<component :is="settings" :field="field" />
+		</template>
+		<template v-if="field.description && !error?.length" #description>
+			<FieldDescription :html="field.description" />
+		</template>
 		<template #cell="{ row, column, value, update, commit }">
 			<!-- Resolve conditionals against THIS row (so per-row conditions match the
 			     row-edit dialog, and `row` lets a cell resolve `options`-to-sibling-field
@@ -44,7 +70,7 @@
 						class="flex w-full items-center justify-center"
 					>
 						<component
-							:is="f.ui?.component ?? resolveField(f.fieldtype)"
+							:is="cellControl(f)"
 							:field="f"
 							:modelValue="value"
 							:row="row"
@@ -61,7 +87,7 @@
 						:data-preview="oneLine(value)"
 					>
 						<component
-							:is="f.ui?.component ?? resolveField(f.fieldtype)"
+							:is="cellControl(f)"
 							:field="f"
 							:modelValue="value"
 							:row="row"
@@ -72,7 +98,7 @@
 						/>
 					</div>
 					<component
-						:is="f.ui?.component ?? resolveField(f.fieldtype)"
+						:is="cellControl(f)"
 						v-else
 						class="w-full"
 						:field="f"
@@ -95,19 +121,62 @@
 
 	<!-- Row-edit: render the full row as a FormLayout form (Grid only emits `edit`).
 	     The row object itself is the model — the dialog writes through, the way a
-	     grid cell already does. -->
-	<Dialog v-model:open="showEdit" :title="dialogTitle" size="3xl">
-		<FormLayout v-if="editRow" v-model:doc="editRow" :layout="editLayout" />
+	     grid cell already does. On a phone the same form sits in a sheet. -->
+	<TableRowSheet
+		v-if="isPhone"
+		v-model:open="showEdit"
+		:title="dialogTitle"
+		:index="editIndex"
+		:count="rows.length"
+		:canAdd="canAddRows"
+		:movable="!field.readOnly"
+		:deletable="canDeleteRows"
+		@insertBelow="insertRow(editIndex + 1, identify(newRow()))"
+		@duplicate="insertRow(editIndex + 1, copyRow(rows[editIndex]))"
+		@move="(to: number) => moveRow(editIndex, to)"
+		@delete="removeRow(editIndex)"
+	>
+		<FormLayout
+			v-if="editRow"
+			v-model:doc="editRow"
+			:layout="editLayout"
+			:doctype="field.options"
+		/>
+	</TableRowSheet>
+	<Dialog v-else v-model:open="showEdit" :title="dialogTitle" size="3xl">
+		<FormLayout
+			v-if="editRow"
+			v-model:doc="editRow"
+			:layout="editLayout"
+			:doctype="field.options"
+		/>
 	</Dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, provide, ref, watch } from "vue";
+import {
+	computed,
+	defineAsyncComponent,
+	inject,
+	nextTick,
+	provide,
+	ref,
+	shallowRef,
+	watch,
+} from "vue";
+import type { Component } from "vue";
 import { Dialog } from "frappe-ui";
 import { Grid } from "../Grid";
+import TableCards from "./TableCards.vue";
+import TableRowSheet from "./TableRowSheet.vue";
 import TextareaField from "./TextareaField.vue";
+import ReadOnlyField from "./ReadOnlyField.vue";
+import { drawsReadValue } from "./readView";
+import { gridColumnWidth } from "./gridColumnWidth";
 import type { GridColumn } from "../Grid";
+import { htmlToText } from "../RichText/html";
 import { fieldsToLayout } from "../FormLayout/fieldsToLayout";
+import { NUMBER_FIELDTYPES } from "../FormLayout/formatNumber";
 import { resolveFieldConditionals } from "../FormLayout/resolveLayout";
 import { layoutFields, newRowValues } from "../FormLayout/newRowValues";
 import {
@@ -116,14 +185,18 @@ import {
 	FieldErrorsKey,
 	NO_COMMIT,
 	ParentDocKey,
+	TableSettingsKey,
 	fieldErrorKey,
 } from "./types";
-import { identify, rowKey } from "./rowIdentity";
+import { copyRow, identify, rowKey } from "./rowIdentity";
 import { parsePastedText } from "./parseText";
 import { ResolveFieldKey } from "../FormLayout/types";
 import type { CommitChannel, FieldError, RowAddress } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import type { FieldNode, FormLayoutSchema } from "../FormLayout/types";
+import FieldDescription from "./FieldDescription.vue";
+import { useFieldDisplay } from "../FormLayout/useFieldDisplay";
+import { usePhone } from "../../composables/usePhone";
 
 // Async to break the module cycle (fieldTypes → TableField → FormLayout → fieldTypes).
 const FormLayout = defineAsyncComponent(() => import("../FormLayout/FormLayout.vue"));
@@ -150,11 +223,14 @@ const commit = inject(CommitKey, NO_COMMIT);
 const rowChannel: CommitChannel = {
 	pending: (fieldname, value) => withAddress((row) => commit.pending(fieldname, value, row)),
 	commit: (fieldname, value) => withAddress((row) => commit.commit(fieldname, value, row)),
+	discard: (fieldname) => withAddress((row) => commit.discard?.(fieldname, row)),
 	rowChanged: (row, change) => commit.rowChanged(row, change),
 };
 provide(CommitKey, rowChannel);
 
 const errors = inject(FieldErrorsKey, null);
+
+const settings = inject(TableSettingsKey, null);
 
 function cellError(row: Record<string, any>, column: GridColumn): FieldError | undefined {
 	const key = rowKey(row);
@@ -237,6 +313,8 @@ function onCellCommit({
 
 function onRowAdd({ row }: { row: Record<string, any> }) {
 	commit.rowChanged(addressOf(row), "add");
+	// A new row's cells only read here, so its dialog opens to fill it (as desk v1 does).
+	if (rowClickEdits.value) openEdit({ row });
 }
 
 function onRowRemove({ rows: removed }: { rows: Record<string, any>[] }) {
@@ -245,18 +323,16 @@ function onRowRemove({ rows: removed }: { rows: Record<string, any>[] }) {
 
 // Per-fieldtype alignment, applied to header + cells so they agree. Numeric
 // right-aligns (desk); checkbox/rating center.
-const NUMBER_FIELDTYPES = new Set(["Int", "Long Int", "Float", "Currency", "Percent"]);
 const CENTERED_FIELDTYPES = new Set(["Check", "Rating"]);
 
-// Fieldtypes whose editor can't live in a 34px single-row cell — multi-line code
-// editors, nested grids, and display-only blocks. The cell renders a read-only
-// summary instead; the row-edit dialog renders the full control. Button is NOT
-// here: it carries no value and its label fits a cell.
+// Fieldtypes whose editor can't live in a 34px cell; the row-edit dialog draws the control.
+// Button is not here: it carries no value and its label fits a cell.
 const SUMMARY_FIELDTYPES = new Set([
 	"Code",
 	"JSON",
 	"Markdown Editor",
 	"HTML Editor",
+	"Text Editor",
 	"Table",
 	"Table MultiSelect",
 	"Image",
@@ -270,13 +346,15 @@ const SUMMARY_FIELDTYPES = new Set([
 const KEEP_CELL_LABEL = new Set(["Button", "Heading"]);
 
 function alignFor(fieldtype: string): GridColumn["align"] {
-	if (NUMBER_FIELDTYPES.has(fieldtype)) return "right";
+	if (NUMBER_FIELDTYPES.includes(fieldtype)) return "right";
 	if (CENTERED_FIELDTYPES.has(fieldtype)) return "center";
 	return undefined;
 }
 
-const columns = computed<(FieldNode & Pick<GridColumn, "align">)[]>(() =>
-	(props.field.childFields ?? []).map((c) => ({ ...c, align: alignFor(c.fieldtype) }))
+const columns = computed<(FieldNode & Pick<GridColumn, "align" | "minWidth">)[]>(() =>
+	(props.field.childFields ?? [])
+		.filter((c) => !c.override?.hidden)
+		.map((c) => ({ ...c, align: alignFor(c.fieldtype), minWidth: gridColumnWidth(c) }))
 );
 
 // Label-less copies keyed by fieldname: the header already shows the label, so cells
@@ -296,12 +374,16 @@ const cellFields = computed<Record<string, FieldNode>>(() =>
 	)
 );
 
+// Editable Grid off: cells only read, and a row click opens the (editable) row dialog.
+const rowClickEdits = computed(() => props.field.editableGrid === false);
+
 // Resolve the cell's conditionals against `row` (doc) and the table's doc (parent, so
 // `eval:parent.x` reaches it). Reactive, so the cell re-resolves on in-place edits.
-// A read-only table forces every cell read-only (only ever adds, never lifts it).
+// A read-only table, or one edited in the dialog, forces every cell read-only (only ever
+// adds, never lifts it).
 function cellField(fieldname: string, row: Record<string, any>): FieldNode {
 	const f = resolveFieldConditionals(cellFields.value[fieldname], row, parentDoc?.value ?? row);
-	return props.field.readOnly ? { ...f, readOnly: true } : f;
+	return props.field.readOnly || rowClickEdits.value ? { ...f, readOnly: true } : f;
 }
 
 // Bind the node's `ui.on` handlers onto the cell, injecting the row as a trailing
@@ -334,13 +416,15 @@ function isSummaryField(field: FieldNode): boolean {
 
 // A textarea cannot cut its text with an ellipsis, so an idle cell shows its value on one line.
 function isTextarea(field: FieldNode): boolean {
-	return !field.ui?.component && resolveField(field.fieldtype) === TextareaField;
+	return cellControl(field) === TextareaField;
 }
 
-// Compact read-only text for a summary cell: a count for collections, resolved
-// presence for an Image, the label for a Heading, stripped text for HTML, and a
-// one-line collapse of the raw string for the code editors. Editing happens in
-// the row-edit dialog, which renders the real control.
+function cellControl(field: FieldNode): Component {
+	if (drawsReadValue(field)) return ReadOnlyField;
+	return field.ui?.component ?? resolveField(field.fieldtype);
+}
+
+// One line of read-only text for a summary cell: a count, presence, a label, or the text.
 function cellSummary(field: FieldNode, value: any, row: Record<string, any>): string {
 	switch (field.fieldtype) {
 		case "Table": {
@@ -358,13 +442,10 @@ function cellSummary(field: FieldNode, value: any, row: Record<string, any>): st
 		}
 		case "Heading":
 			return field.label ?? "";
-		case "HTML": {
-			const text = (field.options ?? "")
-				.replace(/<[^>]*>/g, " ")
-				.replace(/\s+/g, " ")
-				.trim();
-			return text || "HTML";
-		}
+		case "Text Editor":
+			return oneLine(htmlToText(value)) || "—";
+		case "HTML":
+			return oneLine(htmlToText(field.options)) || "HTML";
 		default:
 			// Code / JSON / Markdown Editor / HTML Editor — collapse to a single line.
 			return oneLine(value) || "—";
@@ -395,6 +476,8 @@ const editKey = ref<string | null>(null);
 // arrived at more confidently. A save replaces every row object, so this goes
 // stale by design; the key is what survives it.
 let openedRow: Record<string, any> | null = null;
+// The row as it opened: a layout chosen against the live row would swap while a condition's field is typed.
+const openedValues = shallowRef<Record<string, any> | null>(null);
 
 const editIndex = computed(() => {
 	if (editKey.value === null) return -1;
@@ -463,16 +546,21 @@ watch(editRow, (row) => {
 function closeEdit() {
 	editKey.value = null;
 	openedRow = null;
+	openedValues.value = null;
 }
 
 const dialogTitle = computed(() =>
 	editIndex.value === -1 ? "" : `${props.field.label ?? "Row"} — Row ${editIndex.value + 1}`
 );
 
-// Dialog renders the child's full form via `childLayout`; fall back to a flat form of
-// the visible columns when absent. A read-only table forces every field read-only.
+// Dialog renders the row's layout, else the child's full form via `childLayout`; fall back
+// to a flat form of the visible columns when absent. A read-only table forces every field read-only.
 const editLayout = computed(() => {
-	const base = props.field.childLayout ?? fieldsToLayout(columns.value);
+	const opened = openedValues.value;
+	const base =
+		(opened && props.field.rowLayout?.(opened)) ??
+		props.field.childLayout ??
+		fieldsToLayout(columns.value);
 	return props.field.readOnly ? readOnlyLayout(base) : base;
 });
 
@@ -490,7 +578,7 @@ function readOnlyLayout(schema: FormLayoutSchema): FormLayoutSchema {
 	}));
 }
 
-function openEdit({ row, index }: { row: Record<string, any>; index: number }) {
+function openEdit({ row }: { row: Record<string, any> }) {
 	// `identify` covers a row that reached the table with neither a name nor an id
 	// (a script's own `push({})`), which would otherwise have no address at all.
 	// The stamp is safe to write: such a row can only have been pushed this
@@ -498,6 +586,66 @@ function openEdit({ row, index }: { row: Record<string, any>; index: number }) {
 	// server (`rowIdentity.ts`).
 	editKey.value = addressOf(row).key;
 	openedRow = row;
+	openedValues.value = { ...row };
+}
+
+// --- Phone: cards and the row sheet --------------------------------------------
+
+const isPhone = usePhone();
+const display = useFieldDisplay();
+
+const canAddRows = computed(
+	() => !props.field.readOnly && !props.field.cannotAddRows && columns.value.length > 0
+);
+const canDeleteRows = computed(() => !props.field.readOnly && !props.field.cannotDeleteRows);
+
+// A card's text for a cell, as a read-only grid cell would show it.
+function cardText(field: FieldNode, row: Record<string, any>): string {
+	const value = row[field.fieldname];
+	if (isSummaryField(field)) return cellSummary(field, value, row);
+	const unset = value == null || value === "";
+	const shown = unset && NUMBER_FIELDTYPES.includes(field.fieldtype) ? 0 : value;
+	return display(field, shown, { doc: parentDoc?.value, row, parentDoc: parentDoc?.value });
+}
+
+function hasRowError(row: Record<string, any>): boolean {
+	const key = rowKey(row);
+	if (!errors || !key) return false;
+	const parentfield = props.field.fieldname;
+	// A field hidden for this row has nothing to fix in its sheet, as `cellError` says.
+	return (props.field.childFields ?? []).some(
+		(f) =>
+			!!errors.value[fieldErrorKey({ parentfield, key, fieldname: f.fieldname })] &&
+			!resolveFieldConditionals(f, row, parentDoc?.value ?? row).hidden
+	);
+}
+
+// As the grid does: the rows move, then the commit channel hears of the row
+// change, so its handler finds an added row in the rows; `change` comes last.
+function insertRow(index: number, row: Record<string, any>) {
+	const next = [...rows.value];
+	next.splice(index, 0, row);
+	rows.value = next;
+	commit.rowChanged(addressOf(row), "add");
+	emit("change", next);
+	// The sheet moves to the new row once the parent hands the rows back.
+	nextTick(() => openEdit({ row }));
+}
+
+function moveRow(from: number, to: number) {
+	const next = [...rows.value];
+	next.splice(to, 0, ...next.splice(from, 1));
+	rows.value = next;
+	emit("change", next);
+}
+
+// The sheet closes by itself: its row no longer answers.
+function removeRow(index: number) {
+	const removed = rows.value[index];
+	const next = rows.value.filter((_, i) => i !== index);
+	rows.value = next;
+	onRowRemove({ rows: [removed] });
+	emit("change", next);
 }
 
 // There is no write-back: `FormLayout` mutates `doc.value[fieldname]` and never

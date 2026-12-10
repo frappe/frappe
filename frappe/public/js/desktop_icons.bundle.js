@@ -37,6 +37,7 @@ frappe.desktop_utils.icons_created = function (new_icons, new_desktop_icons, wor
 			label,
 			icon_type,
 			module: workspace_modules?.[label],
+			link_to: workspace_modules?.[label] ? label : undefined,
 		}));
 };
 
@@ -48,6 +49,7 @@ frappe.desktop_utils.arrange_layout = function (layout, boot_icons) {
 		return {
 			...icon,
 			module: match?.module,
+			link_to: match ? match.link_to : icon.link_to,
 			not_permitted: !match && icon.icon_type !== "Folder",
 		};
 	});
@@ -80,9 +82,19 @@ function get_route(desktop_icon) {
 			route = desktop_icon.link;
 		}
 	} else if (desktop_icon.link_type == "Workspace Sidebar") {
-		// The same landing the Apps screen and the dock open, in the `/desk/<shell>/...` grammar.
 		let sidebar = frappe.utils.sidebar_for_module(desktop_icon.module || desktop_icon.label);
-		if (sidebar) route = frappe.app.sidebar?.module_landing_route(sidebar.name);
+		if (!sidebar) return;
+		if (
+			desktop_icon.link_to &&
+			frappe.workspaces?.[frappe.router.slug(desktop_icon.link_to)]
+		) {
+			route = frappe.ui.sidebar_item.get_route(
+				{ type: "Link", link_type: "Workspace", link_to: desktop_icon.link_to },
+				false,
+				sidebar.name
+			);
+		}
+		route ||= frappe.app.sidebar?.module_landing_route(sidebar.name);
 	}
 	return route;
 }
@@ -738,11 +750,11 @@ class DesktopIcon {
 			if (this.icon_route) {
 				this.icon.attr("href", this.icon_route);
 			} else {
-				this.icon.on("click", function (event) {
+				this.icon.on("click", () => {
 					frappe.msgprint(
-						__(
-							"Icon is not correctly configured please check the workspace sidebar to it"
-						)
+						__("{0} has no page to open.", [
+							frappe.utils.escape_html(__(this.icon_title)),
+						])
 					);
 				});
 			}
@@ -793,7 +805,6 @@ class DesktopModal {
 		this.parent_icon_obj = icon;
 	}
 	setup(icon_title, child_icons_data, grid_row_size) {
-		const me = this;
 		this.make_modal(icon_title);
 
 		// Check if we're in edit mode
@@ -812,12 +823,6 @@ class DesktopModal {
 		if (is_edit_mode) {
 			this.child_icon_grid.setup_reordering(this.child_icon_grid.grid);
 		}
-
-		this.modal.on("hidden.bs.modal", function () {
-			me.modal.remove();
-			frappe.desktop_utils.modal = null;
-			frappe.desktop_utils.modal_stack = [];
-		});
 	}
 	make_modal(icon_title) {
 		if ($(".desktop-modal").length == 0) {
@@ -826,6 +831,15 @@ class DesktopModal {
 			this.modal.addClass("desktop-modal");
 			this.modal.find(".modal-dialog").attr("id", "desktop-modal");
 			this.modal.find(".modal-body").addClass("desktop-modal-body");
+			this.dialog_modal = new frappe.ui.Modal({
+				element: this.modal,
+				position: "top",
+				on_hidden: () => {
+					this.modal.remove();
+					frappe.desktop_utils.modal = null;
+					frappe.desktop_utils.modal_stack = [];
+				},
+			});
 			this.$child_icons_wrapper = this.modal.find(".desktop-modal-body");
 			// the modal sits outside the page body, so it needs the page's title tooltip of its own
 			frappe.ui.Tooltip.delegate(this.modal.get(0), ".icon-title", {
@@ -867,10 +881,10 @@ class DesktopModal {
 			});
 	}
 	show() {
-		this.modal.modal("show");
+		this.dialog_modal.show();
 	}
 	hide() {
-		this.modal.modal("hide");
+		this.dialog_modal.hide();
 	}
 }
 

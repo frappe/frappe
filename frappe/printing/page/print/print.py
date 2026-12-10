@@ -1,15 +1,14 @@
 import frappe
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_print_styles():
 	return frappe.get_all("Print Style", filters={"disabled": 0}, pluck="name", order_by="creation asc")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_print_settings_to_show(doctype: str, docname: str):
-	doc = frappe.get_doc(doctype, docname)
-	doc.check_permission("read")
+	doc = frappe.read_doc(doctype, docname)
 	print_settings = frappe.get_single("Print Settings")
 
 	if hasattr(doc, "get_print_settings"):

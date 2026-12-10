@@ -1,4 +1,5 @@
 import { test, expect } from "../support";
+import { open_details } from "../support/web_form";
 
 async function set_web_form_fields_without_fieldname(api, fields) {
 	const { data } = await api.get_doc("Web Form", "note");
@@ -45,7 +46,7 @@ async function open_last_list_row(page) {
 }
 
 const first_breadcrumb = (page) =>
-	page.locator(".breadcrumb-container .breadcrumb .breadcrumb-item").first().locator("a");
+	page.locator(".breadcrumb-container a.es-breadcrumbs__item").first();
 
 const list_header = (page, text) =>
 	page.locator(".web-list-table thead th", { hasText: text }).first();
@@ -68,6 +69,7 @@ test.describe("Web Form", () => {
 
 	test("Create Web Form", async ({ page, desk }) => {
 		await page.goto("/desk/web-form/new");
+		await open_details(page);
 
 		await desk.fill_field("title", "Note");
 		await desk.fill_field("doc_type", "Note", "Link");
@@ -80,7 +82,7 @@ test.describe("Web Form", () => {
 		);
 
 		// Update lands on the Form tab, and route lives on Details
-		await page.getByRole("tab", { name: "Details", exact: true }).click();
+		await open_details(page);
 		const saved = page.waitForResponse(
 			(res) =>
 				res.request().method() === "POST" &&
@@ -341,7 +343,7 @@ test.describe("Web Form", () => {
 
 		await desk.fill_field("middle_name", "_Test User");
 
-		await page.locator(".web-form-actions .btn-primary").click();
+		await page.locator(".web-form-actions .submit-btn").click();
 		await expect(page).toHaveURL(/\/me/);
 	});
 
@@ -359,7 +361,7 @@ test.describe("Web Form", () => {
 		await expect(page.locator(".btn-previous")).toBeVisible();
 		await expect(page.locator(".btn-next")).toBeHidden();
 
-		await page.locator(".web-form-actions .btn-primary").click();
+		await page.locator(".web-form-actions .submit-btn").click();
 		await expect(page).toHaveURL(/\/me/);
 	});
 });

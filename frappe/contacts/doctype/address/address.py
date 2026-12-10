@@ -11,7 +11,7 @@ from frappe.contacts.address_and_contact import set_link_title
 from frappe.core.doctype.dynamic_link.dynamic_link import deduplicate_dynamic_links
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
-from frappe.utils import cstr
+from frappe.utils import cstr, get_email_address
 
 
 class Address(Document):
@@ -83,9 +83,8 @@ class Address(Document):
 	def link_address(self):
 		"""Link address based on owner"""
 		if not self.links:
-			contact_name = frappe.db.get_value("Contact", {"email_id": self.owner})
-			if contact_name:
-				contact = frappe.get_cached_doc("Contact", contact_name)
+			if contacts := get_user_contacts(self.owner):
+				contact = frappe.get_cached_doc("Contact", contacts[0])
 				for link in contact.links:
 					self.append("links", dict(link_doctype=link.link_doctype, link_name=link.link_name))
 				return True
@@ -142,7 +141,7 @@ def get_preferred_address(doctype, name, preferred_key="is_primary_address"):
 	return
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_default_address(doctype: str, name: str | None, sort_key: str = "is_primary_address") -> str | None:
 	"""Return default Address name for the given doctype, name."""
 	if sort_key not in ["is_shipping_address", "is_primary_address"]:
@@ -163,7 +162,7 @@ def get_default_address(doctype: str, name: str | None, sort_key: str = "is_prim
 	return addresses[0] if addresses else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_address_display(address_dict: dict | str | None) -> str | None:
 	return render_address(address_dict)
 
@@ -240,15 +239,33 @@ def get_address_list(doctype, txt, filters, limit_start, limit_page_length=20, o
 	return addresses
 
 
+def get_user_contacts(user: str) -> list[str]:
+	"""Return the contacts that have the user's email as primary."""
+	if user in frappe.STANDARD_USERS:
+		return []
+
+	email = get_email_address(user)
+	if not email:
+		return []
+
+	return frappe.get_all("Contact", filters={"email_id": email}, pluck="name")
+
+
 def has_website_permission(doc, ptype, user, verbose=False):
-	"""Return True if there is a related lead or contact related to this document."""
-	contact_name = frappe.db.get_value("Contact", {"email_id": frappe.session.user})
+	"""Return True if any of the user's contacts shares a link with the address."""
+	contacts = get_user_contacts(user)
+	if not contacts:
+		return False
 
-	if contact_name:
-		contact = frappe.get_doc("Contact", contact_name)
-		return contact.has_common_link(doc)
+	contact_links = frappe.get_all(
+		"Dynamic Link",
+		filters={"parenttype": "Contact", "parent": ("in", contacts)},
+		fields=["link_doctype", "link_name"],
+		as_list=True,
+	)
+	address_links = {(link.link_doctype, link.link_name) for link in doc.links}
 
-	return False
+	return any(tuple(link) in address_links for link in contact_links)
 
 
 def get_address_templates(address):
@@ -309,7 +326,7 @@ def get_company_address(company):
 	return ret
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def address_query(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]

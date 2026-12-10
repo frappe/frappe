@@ -6,7 +6,12 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.automation_engine.actions.base import AutomationParamError, get_action, get_action_registry
+from frappe.automation_engine.actions.base import (
+	AutomationParamError,
+	get_action,
+	get_action_registry,
+	is_trusted_author,
+)
 from frappe.automation_engine.dispatch import kick_drainer, queue_trigger
 from frappe.automation_engine.events import registered_events
 from frappe.automation_engine.queue import QUEUE
@@ -32,12 +37,13 @@ def _check_config_permission():
 	frappe.has_permission("Automation Flow", "create", throw=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_automation_capabilities(doctype: str | None = None, trigger_type: str | None = None) -> dict:
 	"""Triggers, custom events, fields and serialized actions available for `doctype`."""
 	_check_config_permission()
 	if doctype:
 		frappe.has_permission(doctype, throw=True)
+	trusted = is_trusted_author()
 	return {
 		"triggers": TRIGGER_TYPES,
 		# Every event, for a Wait step; only those about this DocType, for a trigger.
@@ -46,12 +52,14 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 		"fields": _doc_fields(doctype) if doctype else [],
 		"relationships": get_relationship_definitions(doctype),
 		"actions": [
-			a.as_dict() for a in get_action_registry().values() if _applies(a, doctype, trigger_type)
+			a.as_dict()
+			for a in get_action_registry().values()
+			if _applies(a, doctype, trigger_type) and (trusted or a.permitted(doctype))
 		],
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def validate_action_params(
 	action_type: str, doctype: str | None, params: str, trigger_type: str | None = None
 ) -> dict:
@@ -59,8 +67,11 @@ def validate_action_params(
 	_check_config_permission()
 	action = get_action(action_type)
 	try:
+		parsed = frappe.parse_json(params) or {}
 		_validate_action_context(action, doctype, trigger_type)
-		action.validate(frappe.parse_json(params) or {}, doctype)
+		action.validate(parsed, doctype)
+		if not is_trusted_author():
+			action.check_permission(parsed, doctype)
 		return {"valid": True, "errors": []}
 	except AutomationParamError as e:
 		return {"valid": False, "errors": [{"fieldname": e.fieldname, "message": str(e)}]}
@@ -68,7 +79,7 @@ def validate_action_params(
 		return {"valid": False, "errors": [{"fieldname": None, "message": str(e)}]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_param_options(
 	action_type: str, fieldname: str, doctype: str, params: str | None = None, search_text: str | None = None
 ):
@@ -104,7 +115,7 @@ def run_manually(automation: str, docname: str | None = None) -> dict:
 	return {"queued": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_runs(reference_doctype: str, reference_name: str) -> list:
 	"""Return the run history for a document (timeline feed)."""
 	frappe.has_permission(reference_doctype, "read", doc=reference_name, throw=True)
@@ -177,10 +188,19 @@ def _walk_values(value):
 
 
 def _user_options(doctype, params, search_text):
-	filters = {"enabled": 1}
+	or_filters = None
 	if search_text:
-		filters["name"] = ("like", f"%{search_text}%")
-	return frappe.get_all("User", filters=filters, fields=["name", "full_name"], limit=20)
+		or_filters = [
+			[field, "like", f"%{search_text}%"]
+			for field in ("name", "first_name", "middle_name", "last_name", "email")
+		]
+	return frappe.get_all(
+		"User",
+		filters={"enabled": 1},
+		or_filters=or_filters,
+		fields=["name", "full_name", "email", "user_image"],
+		limit=20,
+	)
 
 
 def _notification_recipient_options(doctype, params, search_text):

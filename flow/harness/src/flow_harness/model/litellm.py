@@ -33,7 +33,7 @@ from flow_harness.events import (
 )
 from flow_harness.model.base import Model, ModelRequest
 from flow_harness.model.cancellation import ModelCancelled, await_with_cancellation, iterate_with_cancellation
-from flow_harness.model.catalog import model_supports_images
+from flow_harness.model.catalog import model_limits, model_supports_images
 from flow_harness.model.content import (
 	ResolvedImage,
 	resolve_tool_images,
@@ -88,7 +88,7 @@ class LiteLLMModel(Model):
 
 	def _model_limits(self) -> tuple[int | None, int | None]:
 		if self._limits is None:
-			self._limits = litellm_limits(self.name)
+			self._limits = model_limits(self.name)
 		return self._limits
 
 	async def run(self, request: ModelRequest) -> AsyncIterator[AnyEvent]:
@@ -149,7 +149,7 @@ class LiteLLMModel(Model):
 		cancellation: asyncio.Event | None,
 		tool_display_templates: Mapping[str, str],
 	) -> AsyncIterator[AnyEvent]:
-		import litellm
+		litellm = load_litellm()
 
 		try:
 			response = await await_with_cancellation(
@@ -183,7 +183,7 @@ class LiteLLMModel(Model):
 		cancellation: asyncio.Event | None,
 		tool_display_templates: Mapping[str, str],
 	) -> AsyncIterator[AnyEvent]:
-		import litellm
+		litellm = load_litellm()
 
 		kwargs["stream"] = True
 		kwargs["stream_options"] = {"include_usage": True}
@@ -241,21 +241,15 @@ def _completion_timeout(kwargs: Mapping[str, Any]) -> float | None:
 	return float(timeout)
 
 
-def litellm_limits(name: str) -> tuple[int | None, int | None]:
-	"""(context window, max output) from LiteLLM's catalog, else from the id behind the
-	prefix when the full name has no window (a gateway's custom_openai/openai/gpt-x)."""
+def load_litellm():
+	"""litellm, imported on first use: it is most of the server's memory, and a bench
+	that never runs a model never pays for it."""
+	# this can run in a worker thread: litellm 1.104+ breaks when another thread logs during its import
 	import litellm
 
-	for candidate in filter(None, (name, name.partition("/")[2])):
-		try:
-			info = litellm.get_model_info(candidate)
-		except Exception:
-			continue
-		context = info.get("max_input_tokens") or info.get("max_tokens")
-		if context:
-			output = info.get("max_output_tokens")
-			return int(context), int(output) if output else None
-	return None, None
+	# silence the "Provider List / Give Feedback" lines litellm prints on errors
+	litellm.suppress_debug_info = True
+	return litellm
 
 
 @dataclass(slots=True)
@@ -568,7 +562,7 @@ def _uses_explicit_prompt_caching(model: str) -> bool:
 	if prefix == "anthropic":
 		return True
 	try:
-		import litellm
+		litellm = load_litellm()
 
 		resolved_model, provider, _, _ = litellm.get_llm_provider(model=model)
 	except Exception:

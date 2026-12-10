@@ -364,7 +364,7 @@ export default class ChartWidget extends Widget {
 	render_date_range_field() {
 		if (!this.date_field_wrapper || !this.date_field_wrapper.is(":visible")) {
 			this.date_field_wrapper = $(
-				`<div class="dashboard-date-field pull-right"></div>`
+				`<div class="dashboard-date-field float-right"></div>`
 			).insertAfter(this.action_area.find(".timespan-filter"));
 
 			if (this.width !== "Full" && this.widget.width() < 700) {
@@ -521,7 +521,7 @@ export default class ChartWidget extends Widget {
 			this.chart_doc.chart_type !== "Report" && this.chart_doc.chart_type !== "Custom";
 
 		this.filter_button = $(
-			`<div class="filter-chart btn btn-xs pull-right">
+			`<div class="filter-chart btn btn-xs float-right">
 				${frappe.utils.icon("funnel", "sm")}
 			</div>`
 		);
@@ -638,35 +638,23 @@ export default class ChartWidget extends Widget {
 	}
 
 	set_chart_actions(actions) {
-		this.chart_actions = $(`<div class="chart-actions dropdown pull-right">
-			<button data-toggle="dropdown"
-				aria-haspopup="true"aria-expanded="false"
-				class="btn btn-xs btn-secondary chart-menu"
-			>
+		this.chart_actions = $(`<div class="chart-actions float-right">
+			<button class="btn btn-xs btn-secondary chart-menu">
 				<svg class="icon icon-sm">
 					<use href="#icon-ellipsis">
 					</use>
 				</svg>
 			</button>
-			<ul class="dropdown-menu dropdown-menu-right">
-				${actions
-					.map(
-						(action) =>
-							`<li><a class="dropdown-item" data-action="${
-								action.action
-							}">${frappe.utils.escape_html(__(action.label))}</a></li>`
-					)
-					.join("")}
-			</ul>
 		</div>
 		`);
-		/* eslint-enable indent */
 
-		this.chart_actions.find("a[data-action]").each((i, o) => {
-			const action = o.dataset.action;
-			// Bind the handler, not the action object. jQuery binds whatever it is
-			// given and throws on click when that is not a function.
-			$(o).click(actions.find((a) => a.action === action).handler);
+		new frappe.ui.Dropdown({
+			trigger: this.chart_actions.find(".chart-menu"),
+			align: "end",
+			options: actions.map((action) => ({
+				label: __(action.label),
+				onclick: action.handler,
+			})),
 		});
 		this.chart_actions.appendTo(this.action_area);
 	}
@@ -692,7 +680,7 @@ export default class ChartWidget extends Widget {
 				heatmap_year: args && args.heatmap_year ? args.heatmap_year : null,
 			};
 		}
-		return frappe.xcall(method, args, undefined, {
+		return frappe.xcall(method, args, "QUERY", {
 			silent: true,
 			error: (err) => this.show_error(err),
 		});
@@ -1074,7 +1062,7 @@ export default class ChartWidget extends Widget {
 						const method =
 							"frappe.desk.doctype.dashboard_chart_source.dashboard_chart_source.get_config";
 						return frappe
-							.xcall(method, { name: this.chart_doc.source })
+							.xcall(method, { name: this.chart_doc.source }, "GET")
 							.then((config) => {
 								frappe.dom.eval(config);
 								this.settings =

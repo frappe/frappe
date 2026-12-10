@@ -51,7 +51,6 @@ frappe.views.BaseList = class BaseList {
 		this.page_length = frappe.is_large_screen() ? 100 : 20;
 		this.selected_page_count = this.page_length;
 		this.data = [];
-		this.method = "frappe.desk.reportview.get";
 
 		this.can_create = frappe.model.can_create(this.doctype);
 		this.can_write = frappe.model.can_write(this.doctype);
@@ -78,8 +77,12 @@ frappe.views.BaseList = class BaseList {
 
 	get_list_view_settings() {
 		return frappe
-			.call("frappe.desk.listview.get_list_settings", {
-				doctype: this.doctype,
+			.call({
+				method: "frappe.desk.listview.get_list_settings",
+				type: "GET",
+				args: {
+					doctype: this.doctype,
+				},
 			})
 			.then((doc) => (this.list_view_settings = doc.message || {}));
 	}
@@ -530,12 +533,29 @@ frappe.views.BaseList = class BaseList {
 
 	get_call_args() {
 		const args = this.get_args();
+		const request = this.method
+			? { method: this.method, args }
+			: {
+					url: `/api/v2/document/${encodeURIComponent(this.doctype)}`,
+					api_version: "v2",
+					args: this.get_v2_args(args),
+			  };
 		return {
-			method: this.method,
-			args: args,
+			...request,
+			type: "QUERY",
 			freeze: this.freeze_on_refresh || false,
 			freeze_message: this.freeze_message || __("Loading") + "...",
 		};
+	}
+
+	get_v2_args({ doctype, page_length, view, ...args }) {
+		return { ...args, limit: page_length, with_user_info: 1 };
+	}
+
+	get_rows(r) {
+		if (!this.method) return r.data || [];
+		const data = r.message || [];
+		return Array.isArray(data) ? data : frappe.utils.dict(data.keys, data.values);
 	}
 
 	before_refresh() {
@@ -583,13 +603,8 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-
-		// extract user_info for assignments
-		Object.assign(frappe.boot.user_info, data.user_info);
-		delete data.user_info;
-
-		data = !Array.isArray(data) ? frappe.utils.dict(data.keys, data.values) : data;
+		Object.assign(frappe.boot.user_info, this.method ? r.message?.user_info : r.user_info);
+		const data = this.get_rows(r);
 
 		if (this.start === 0) {
 			this.data = data;
@@ -726,7 +741,10 @@ class FilterArea {
 		this.user_setting_fields =
 			frappe.get_user_settings(this.list_view.doctype)?.group_by_fields || [];
 
-		if (["assigned_to", "owner", "tags"].some((v) => this.user_setting_fields.includes(v))) {
+		if (
+			!this.list_view.meta.is_virtual &&
+			["assigned_to", "owner", "tags"].some((v) => this.user_setting_fields.includes(v))
+		) {
 			this.render_non_standard_fields_filter();
 		}
 	}
@@ -819,6 +837,7 @@ class FilterArea {
 		}
 
 		const fields_dict = this.list_view.page.fields_dict;
+		const boxed_fields = new Set();
 
 		return filters.reduce((out, filter) => {
 			const [dt, fieldname, condition, value] = filter;
@@ -826,14 +845,23 @@ class FilterArea {
 			out.non_standard_filters = out.non_standard_filters || [];
 
 			// set in list view area if filters are present
-			if (frappe.ui.FilterGroup.fits_box(fields_dict[fieldname], condition, value)) {
+			if (
+				!boxed_fields.has(fieldname) &&
+				frappe.ui.FilterGroup.fits_box(fields_dict[fieldname], condition, value)
+			) {
+				boxed_fields.add(fieldname);
 				// standard filter
 				out.promise = out.promise.then(() => {
 					// Set match type for fields that support it
 					if (fields_dict[fieldname].df) {
 						fields_dict[fieldname].df.match_type = condition;
 					}
-					return fields_dict[fieldname].set_value(value);
+					// the box adds the wildcards back (get_standard_filters)
+					const box_value =
+						condition === "like" && typeof value === "string"
+							? value.replace(/^%([^%]*)%$/, "$1")
+							: value;
+					return fields_dict[fieldname].set_value(box_value);
 				});
 			} else {
 				// filter out non standard filters
@@ -848,22 +876,21 @@ class FilterArea {
 			let label, fieldtype;
 			if (fieldname === "assigned_to") {
 				label = __("Assigned To");
+				fieldtype = "Link";
 			} else if (fieldname === "owner") {
 				label = __("Created By");
+				fieldtype = "Link";
 			} else if (fieldname === "tags") {
 				label = __("Tags");
 			}
 
 			return `<div class="group-by-field list-link form-group frappe-control input-max-width">
-						<a class="btn btn-default btn-sm flex justify-between list-sidebar-button w-100" data-toggle="dropdown"
-						aria-haspopup="true" aria-expanded="false"
+						<a class="btn btn-default btn-sm flex justify-between list-sidebar-button w-full"
 						data-label="${label}" data-fieldname="${fieldname}" data-fieldtype="${fieldtype}"
 						href="#" onclick="return false;">
 							<span class="ellipsis">${__(label)}</span>
 							<span>${frappe.utils.icon("chevrons-up-down", "xs")}</span>
 						</a>
-					<ul class="dropdown-menu group-by-dropdown" role="menu">
-					</ul>
 			</div>`;
 		};
 
@@ -884,73 +911,70 @@ class FilterArea {
 		let html = filtes_to_add.map(get_item_html).join("");
 		this.list_view.page.page_form.find(".standard-filter-section").append(html);
 		this.setup_non_standard_items_dropdown();
-		this.setup_filter_by();
 	}
 
 	setup_non_standard_items_dropdown() {
 		let standard_filter_container = this.list_view.page.page_form.find(
 			".standard-filter-section"
 		);
-		standard_filter_container.find(".group-by-field").on("show.bs.dropdown", (e) => {
-			let $dropdown = $(e.currentTarget).find(".group-by-dropdown");
-			this.set_dropdown_loading_state($dropdown);
-			let fieldname = $(e.currentTarget).find("a").attr("data-fieldname");
-			let fieldtype = $(e.currentTarget).find("a").attr("data-fieldtype");
-
-			if (fieldname == "tags") {
-				$dropdown.addClass("list-stats-dropdown");
-				this.get_stats($dropdown);
-				return;
-			}
-			this.get_group_by_count(fieldname).then((field_count_list) => {
-				if (field_count_list.length) {
-					if (fieldname == "assigned_to") {
-						fieldname = "_assign";
-					}
-					if (fieldname == "tags") {
-						fieldname = "_user_tags";
-					}
-					let applied_filter = this.list_view.get_filter_value(fieldname);
-					this.render_dropdown_items(
-						field_count_list,
-						fieldtype,
-						$dropdown,
-						applied_filter
-					);
-					this.setup_search($dropdown);
-				} else {
-					this.set_empty_state($dropdown);
-				}
+		standard_filter_container.find(".group-by-field > a").each((i, button) => {
+			let $dropdown = $(`<div class="group-by-dropdown"></div>`);
+			let popover = new frappe.ui.Popover({
+				trigger: button,
+				content: () => $dropdown[0],
+				on_open: () => this.load_group_by_dropdown($(button), $dropdown),
+			});
+			$dropdown.on("click", ".group-by-item", (e) => {
+				popover.close();
+				this.filter_by($(button).data("fieldname"), $(e.currentTarget));
 			});
 		});
 	}
 
-	setup_filter_by() {
-		let standard_filter_container = this.list_view.page.page_form.find(
-			".standard-filter-section"
-		);
-		standard_filter_container.on("click", ".group-by-item", (e) => {
-			let $target = $(e.currentTarget);
+	load_group_by_dropdown($button, $dropdown) {
+		this.set_dropdown_loading_state($dropdown);
+		let fieldname = $button.attr("data-fieldname");
+		let fieldtype = $button.attr("data-fieldtype");
 
-			let is_selected = $target.hasClass("selected");
-
-			let fieldname = $target.parents(".group-by-field").find("a").data("fieldname");
-			let value =
-				typeof $target.data("value") === "string"
-					? decodeURIComponent($target.data("value").trim())
-					: $target.data("value");
-
-			if (fieldname == "assigned_to") {
-				fieldname = "_assign";
+		if (fieldname == "tags") {
+			$dropdown.addClass("list-stats-dropdown");
+			this.get_stats($dropdown);
+			return;
+		}
+		this.get_group_by_count(fieldname).then((field_count_list) => {
+			if (field_count_list.length) {
+				if (fieldname == "assigned_to") {
+					fieldname = "_assign";
+				}
+				if (fieldname == "tags") {
+					fieldname = "_user_tags";
+				}
+				let applied_filter = this.list_view.get_filter_value(fieldname);
+				this.render_dropdown_items(field_count_list, fieldtype, $dropdown, applied_filter);
+				this.setup_search($dropdown);
+			} else {
+				this.set_empty_state($dropdown);
 			}
-			if (fieldname == "tags") {
-				fieldname = "_user_tags";
-			}
+		});
+	}
 
-			return this.list_view.filter_area.remove(fieldname).then(() => {
-				if (is_selected) return;
-				return this.apply_filter(fieldname, value);
-			});
+	filter_by(fieldname, $target) {
+		let is_selected = $target.hasClass("selected");
+		let value =
+			typeof $target.data("value") === "string"
+				? decodeURIComponent($target.data("value").trim())
+				: $target.data("value");
+
+		if (fieldname == "assigned_to") {
+			fieldname = "_assign";
+		}
+		if (fieldname == "tags") {
+			fieldname = "_user_tags";
+		}
+
+		return this.list_view.filter_area.remove(fieldname).then(() => {
+			if (is_selected) return;
+			return this.apply_filter(fieldname, value);
 		});
 	}
 
@@ -1002,6 +1026,13 @@ class FilterArea {
 				<span class="group-by-value ellipsis" data-name="${field.name}">
 					${applied_html}
 					${label}
+					${
+						field.description
+							? `<br><span class="small text-muted">${frappe.utils.escape_html(
+									field.description
+							  )}</span>`
+							: ""
+					}
 				</span>
 				<span class="group-by-count">${field.count}</span>
 			</a>
@@ -1073,17 +1104,23 @@ class FilterArea {
 			field: field,
 		};
 
-		return frappe.call("frappe.desk.listview.get_group_by_count", args).then((r) => {
-			let field_counts = r.message || [];
-			field_counts = field_counts.filter((f) => f.count !== 0);
-			let current_user = field_counts.find((f) => f.name === frappe.session.user);
-			field_counts = field_counts.filter(
-				(f) => !["Guest", "Administrator", frappe.session.user].includes(f.name)
-			);
-			// Set frappe.session.user on top of the list
-			if (current_user) field_counts.unshift(current_user);
-			return field_counts;
-		});
+		return frappe
+			.call({
+				method: "frappe.desk.listview.get_group_by_count",
+				args: args,
+				type: "QUERY",
+			})
+			.then((r) => {
+				let field_counts = r.message || [];
+				field_counts = field_counts.filter((f) => f.count !== 0);
+				let current_user = field_counts.find((f) => f.name === frappe.session.user);
+				field_counts = field_counts.filter(
+					(f) => !["Guest", "Administrator", frappe.session.user].includes(f.name)
+				);
+				// Set frappe.session.user on top of the list
+				if (current_user) field_counts.unshift(current_user);
+				return field_counts;
+			});
 	}
 
 	apply_filter(fieldname, value) {
@@ -1092,11 +1129,6 @@ class FilterArea {
 			operator = "is";
 			value = "not set";
 		}
-		if (fieldname === "_assign") {
-			operator = "like";
-			value = `%${value}%`;
-		}
-
 		return this.list_view.filter_area.add(this.list_view.doctype, fieldname, operator, value);
 	}
 
@@ -1265,6 +1297,19 @@ class FilterArea {
 				})
 		);
 
+		const fieldnames = fields.map((df) => df.fieldname);
+		fields.forEach((df) => {
+			// without its DocType filter a Dynamic Link has nothing to search in
+			if (
+				df.fieldtype === "Dynamic Link" &&
+				!df.get_options &&
+				!fieldnames.includes(df.options)
+			) {
+				df.fieldtype = "Data";
+				df.condition = "like";
+			}
+		});
+
 		// sort fields to move checkboxes at the end
 		fields.sort((a, b) => {
 			if (a.fieldtype === "Check" && b.fieldtype !== "Check") {
@@ -1323,29 +1368,16 @@ class FilterArea {
 
 			const $dropdown = $(`
 			<div class="input-group-btn mr-0">
-				<button type="button"
-					class="btn btn-default  match-type-dropdown-btn"
-					data-toggle="dropdown"
-					aria-haspopup="true"
-					aria-expanded="false">
+				<button type="button" class="btn btn-default  match-type-dropdown-btn">
 					${getIcon(df.match_type || "≈")}
 
 				</button>
-				<ul class="dropdown-menu match-type-dropdown-menu dropdown-menu-right">
-					<li class="dropdown-item" data-match-type="=">${__("Equals")}</li>
-					<li class="dropdown-item" data-match-type="like">${__("Like")}</li>
-				</ul>
 			</div>
 		`);
 
 			$inputGroup.append($dropdown);
 
-			$dropdown.find(".dropdown-item").on("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				$dropdown.find("button").dropdown("toggle");
-
-				const new_type = $(e.currentTarget).data("match-type");
+			const set_match_type = (new_type) => {
 				const current_type = field.df.match_type || "≈";
 
 				if (new_type === current_type) return;
@@ -1369,6 +1401,15 @@ class FilterArea {
 				if (value) {
 					this.debounced_refresh_list_view();
 				}
+			};
+
+			new frappe.ui.Dropdown({
+				trigger: $dropdown.find("button"),
+				align: "end",
+				options: [
+					{ label: __("Equals"), onclick: () => set_match_type("=") },
+					{ label: __("Like"), onclick: () => set_match_type("like") },
+				],
 			});
 		}, 100);
 	}

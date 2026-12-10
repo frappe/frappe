@@ -147,6 +147,8 @@ class TestPdf(IntegrationTestCase):
 		reader = PdfReader(io.BytesIO(pdf))
 		self.assertTrue(reader.is_encrypted)
 		self.assertTrue(reader.decrypt(password))
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
+		self.assertEqual(reader.trailer["/Encrypt"]["/R"], 6)
 
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter
@@ -270,6 +272,35 @@ class TestPdf(IntegrationTestCase):
 				self.assertNotIn("Grand Total", "".join(texts[:-1]))
 				self.assertIn("Grand Total", texts[-1])
 
+	def test_footer_first_page_classes_pick_their_pages(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<p>row</p>" * 120 + '<div id="footer-html"><p class="visible-first-page">Cover Note</p>'
+			'<p class="hidden-first-page">Continued</p>'
+			'<p>Page <span class="page"></span> of <span class="topage"></span></p></div>'
+		)
+		for pdf_generator in ("chrome", "PlutoPrint"):
+			with self.subTest(pdf_generator=pdf_generator):
+				pdf = pdfgen.get_pdf(html, pdf_generator=pdf_generator)
+				first, *later = [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+				self.assertTrue(later)
+				self.assertIn("Cover Note", first)
+				self.assertNotIn("Continued", first)
+				self.assertNotIn("Cover Note", "".join(later))
+				self.assertIn("Continued", later[0])
+
+	def test_container_query_matches_content_wider_than_the_page(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<style>.wide { display: none } @container (min-width: 250mm) { .wide { display: block } }</style>"
+			'<div style="container-type: inline-size"><p class="wide">Wide layout</p>'
+			'<div style="width: 300mm">row</div></div>'
+		)
+		pdf = pdfgen.get_pdf(html, pdf_generator="PlutoPrint")
+		self.assertIn("Wide layout", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
+
 	def test_pdf_renders_while_another_render_has_a_tab_open(self):
 		from frappe.utils.chromium import CDPSocketClient, ChromiumManager, Page
 		from frappe.utils.pdf import get_host_url
@@ -317,6 +348,49 @@ class TestPdf(IntegrationTestCase):
 			thread.join(timeout=60)
 		self.assertEqual(len(pdfs), 2)
 
+	def test_chromium_left_behind_by_a_dead_worker_is_reaped(self):
+		import os
+		import signal
+		import subprocess
+		import time
+
+		import psutil
+
+		from frappe.utils.chromium import ChromiumManager
+		from frappe.utils.chromium.download import find_or_download_chromium_executable
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		chromium = os.path.realpath(find_or_download_chromium_executable())
+		if not chromium.startswith(
+			os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		):
+			self.skipTest(
+				"Only the Chromium downloaded into the bench is reaped when its parent is not pid 1"
+			)
+		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
+		holder = subprocess.Popen(
+			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			start_new_session=True,
+		)
+		self.addCleanup(holder.wait)
+		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
+		deadline = time.monotonic() + 10
+		while (
+			not (orphans := [p for p in psutil.Process(holder.pid).children() if p.exe() == chromium])
+			and time.monotonic() < deadline
+		):
+			time.sleep(0.05)
+		self.assertTrue(orphans)
+
+		generator, token = ChromiumManager.acquire()
+		generator.release(token)
+
+		_, alive = psutil.wait_procs(orphans, timeout=5)
+		self.assertFalse(alive)
+
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
@@ -330,6 +404,7 @@ class TestPdf(IntegrationTestCase):
 		import threading
 		import time
 		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+		from unittest.mock import patch
 
 		class SlowImageHandler(BaseHTTPRequestHandler):
 			def do_GET(self):
@@ -346,11 +421,29 @@ class TestPdf(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 
-		pdf = pdfgen.get_pdf(
-			f'<div id="header-html"><img src="http://127.0.0.1:{server.server_port}"></div>'
-			+ "<p>row</p>" * 10
-		)
+		with patch("frappe.utils.chromium.page.allows_internal_print_urls", return_value=True):
+			pdf = pdfgen.get_pdf(
+				f'<div id="header-html"><img src="http://127.0.0.1:{server.server_port}"></div>'
+				+ "<p>row</p>" * 10
+			)
 		self.assertGreater(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
+	def test_pdf_browser_has_no_network_of_its_own(self):
+		import socket
+		from unittest.mock import patch
+
+		server = socket.create_server(("127.0.0.1", 0))
+		server.settimeout(1)
+		self.addCleanup(server.close)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with patch("frappe.utils.chromium.page.allows_internal_print_urls", return_value=False):
+			pdfgen.get_pdf(
+				f'<script>new WebSocket("ws://127.0.0.1:{server.getsockname()[1]}")</script><p>row</p>'
+			)
+		with self.assertRaises(TimeoutError):
+			server.accept()
 
 	def test_bulk_pdf_with_password_keeps_every_document(self):
 		import json
@@ -369,6 +462,7 @@ class TestPdf(IntegrationTestCase):
 
 		reader = PdfReader(io.BytesIO(frappe.local.response.filecontent))
 		self.assertTrue(reader.is_encrypted)
+		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
 		self.assertTrue(reader.decrypt("qwe"))
 		self.assertGreaterEqual(len(reader.pages), 2)
 

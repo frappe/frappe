@@ -21,7 +21,7 @@ from frappe.apps import get_apps, get_default_path, is_desk_apps
 from frappe.cache_manager import clear_user_cache, reset_metadata_version
 from frappe.database import savepoint
 from frappe.query_builder import Order
-from frappe.utils import cint, cstr, get_assets_json
+from frappe.utils import cint, cstr, get_assets_json, get_user_display_id
 from frappe.utils.change_log import has_app_update_notifications
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.island import get_ui_islands
@@ -41,7 +41,7 @@ def hash_sid(sid: str) -> str:
 	return sha256_hash(sid)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clear():
 	# updating session causes a commit, explicit commit not needed
 	frappe.local.session_obj.update(force=True)
@@ -88,11 +88,9 @@ def get_sessions_to_clear(user=None, keep_current=False, force=False):
 		# sessions are stored under the hash of the sid
 		session_id = session_id.where(session.sid != hash_sid(frappe.session.sid))
 
-	query = (
-		session_id.select(session.sid).offset(offset).limit(100).orderby(session.lastupdate, order=Order.desc)
-	)
+	query = session_id.select(session.sid).orderby(session.lastupdate, order=Order.desc)
 
-	return query.run(pluck=True)
+	return query.run(pluck=True)[offset:]
 
 
 def delete_session(sid=None, user=None, reason="Session Expired", *, sid_hash=None):
@@ -158,6 +156,7 @@ def get():
 	"""get session boot info"""
 	from frappe.boot import get_bootinfo
 	from frappe.desk.doctype.note.note import get_unseen_notes
+	from frappe.flow.lib.model import is_enabled as is_flow_enabled
 	from frappe.utils.change_log import get_change_log
 	from frappe.utils.legacy_gravatar_cleanup import (
 		should_show_gravatar_deletion_prompt,
@@ -194,6 +193,7 @@ def get():
 		bootinfo["metadata_version"] = reset_metadata_version()
 
 	bootinfo.notes = get_unseen_notes()
+	bootinfo.flow_enabled = is_flow_enabled()
 	bootinfo.notification_unread_count = frappe.db.count(
 		"Notification Log", {"read": 0, "for_user": frappe.session.user}
 	)
@@ -225,7 +225,7 @@ def get():
 	return bootinfo
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_boot_assets_json():
 	return get_assets_json()
 
@@ -273,6 +273,8 @@ class Session:
 
 		if resume:
 			self.resume()
+			if self.user != "Guest":
+				self.validate_user()
 
 		else:
 			if self.user:
@@ -287,7 +289,9 @@ class Session:
 	def validate_user(self):
 		if not frappe.get_cached_value("User", self.user, "enabled"):
 			frappe.throw(
-				_("User {0} is disabled. Please contact your System Manager.").format(self.user),
+				_("User {0} is disabled. Please contact your System Manager.").format(
+					get_user_display_id(self.user)
+				),
 				frappe.ValidationError,
 			)
 

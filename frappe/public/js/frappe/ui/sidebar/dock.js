@@ -198,7 +198,7 @@ frappe.ui.Dock = class Dock {
 		}
 
 		// the panel that frappe/flow/launcher.py adds to the page for those who may use Flow
-		if (frappe.model.can_read("Flow Session")) {
+		if (frappe.flow.can_offer()) {
 			const $flow = this.make_utility({ label: __("Flow"), icon: "flow", css_class: "" });
 			$flow.on("click", () => window.flow?.toggle());
 			$utilities.append($flow);
@@ -211,7 +211,7 @@ frappe.ui.Dock = class Dock {
 			icon: "server",
 			css_class: "sidebar-background-tasks",
 		});
-		$tasks.toggleClass("hidden", !this.sidebar.background_tasks?.db_tasks?.length);
+		$tasks.toggleClass("hidden", !this.sidebar.background_tasks?.has_active_tasks);
 		$tasks.on("click", () => frappe.ui.sidebar_panels.toggle("background-tasks"));
 		$utilities.append($tasks);
 	}

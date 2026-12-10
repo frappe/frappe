@@ -252,32 +252,28 @@ export function missingDefaults(
   );
 }
 
-/** The first problem with `form`, and the field it is on. A blank secret is fine when editing. */
-export function validate(
+/** Every problem with `form`, by field, in submit order. Blank secrets are fine when editing. */
+export function fieldErrors(
   service: EmailService,
   form: AccountForm,
   editing = false,
   oauth = false,
-): FieldError | undefined {
+): FieldError[] {
+  const errors: FieldError[] = [];
+  const add = (field: FieldError["field"], message: string) =>
+    errors.push({ field, message });
   if (!form.email_account_name.trim())
-    return {
-      field: "email_account_name",
-      message: __("Account name is required"),
-    };
+    add("email_account_name", __("Account name is required"));
   if (!EMAIL.test(form.email_id))
-    return { field: "email_id", message: __("Enter a valid email address") };
-  if (oauth) return;
+    add("email_id", __("Enter a valid email address"));
+  if (oauth) return errors;
   if (service.kind === "frappe-mail") {
     if (!form.frappe_mail_site)
-      return {
-        field: "frappe_mail_site",
-        message: __("Frappe Mail site is required"),
-      };
-    if (!form.api_key)
-      return { field: "api_key", message: __("API key is required") };
+      add("frappe_mail_site", __("Frappe Mail site is required"));
+    if (!form.api_key) add("api_key", __("API key is required"));
     if (!form.api_secret && !editing)
-      return { field: "api_secret", message: __("API secret is required") };
-    return;
+      add("api_secret", __("API secret is required"));
+    return errors;
   }
   if (service.kind === "custom" && !form.domain) {
     if (
@@ -285,29 +281,32 @@ export function validate(
       !form.smtp_server &&
       (form.enable_incoming || form.enable_outgoing)
     )
-      return {
-        field: "domain",
-        message: __("Pick an email domain or enter the server settings"),
-      };
-    if (form.enable_incoming && !form.email_server)
-      return {
-        field: "email_server",
-        message: __("Incoming server is required"),
-      };
-    if (form.enable_outgoing && !form.smtp_server)
-      return {
-        field: "smtp_server",
-        message: __("Outgoing server is required"),
-      };
+      add("domain", __("Pick an email domain or enter the server settings"));
+    else {
+      if (form.enable_incoming && !form.email_server)
+        add("email_server", __("Incoming server is required"));
+      if (form.enable_outgoing && !form.smtp_server)
+        add("smtp_server", __("Outgoing server is required"));
+    }
   }
   if (!form.password && !editing)
-    return {
-      field: "password",
-      message:
-        service.kind === "custom"
-          ? __("Password is required")
-          : __("App password is required"),
-    };
+    add(
+      "password",
+      service.kind === "custom"
+        ? __("Password is required")
+        : __("App password is required"),
+    );
+  return errors;
+}
+
+/** The first problem `fieldErrors` finds. */
+export function validate(
+  service: EmailService,
+  form: AccountForm,
+  editing = false,
+  oauth = false,
+): FieldError | undefined {
+  return fieldErrors(service, form, editing, oauth)[0];
 }
 
 export function authKind(account: EmailAccountDoc): AuthKind {
@@ -316,6 +315,16 @@ export function authKind(account: EmailAccountDoc): AuthKind {
   return account.token_uri?.startsWith(FRAPPE_CLOUD_RELAY)
     ? "oauth"
     : "oauth-custom";
+}
+
+/** Whether a sign-in result added a new mailbox. */
+export function isConnectedResult(result?: string | null): boolean {
+  return result === "connected" || isReceiveOnlyResult(result);
+}
+
+/** Whether a sign-in result added a new mailbox that only receives. */
+export function isReceiveOnlyResult(result?: string | null): boolean {
+  return result === "connected_receive_only";
 }
 
 /**
@@ -330,7 +339,7 @@ export function oauthMessage(result: string, provider?: string | null): string {
         "SMTP AUTH is turned off for this mailbox. Ask your Microsoft 365 admin to turn on Authenticated SMTP for it.",
       ),
       smtp_disabled_personal: __(
-        "Microsoft doesn't let this Outlook.com mailbox send email from other apps. Please use a Microsoft 365 work mailbox.",
+        "Microsoft doesn't let this mailbox send email from other apps. To send, connect a work Microsoft 365 account.",
       ),
       imap_disabled: __(
         "IMAP is turned off for this mailbox. Turn it on in Outlook settings or ask your admin.",
@@ -411,6 +420,21 @@ export function errorText(e: unknown): string {
   return message ?? "";
 }
 
+/** The mail server refused the address and password, as a field error to show on the password. */
+export function wrongPasswordError(
+  e: unknown,
+  service: EmailService,
+): FieldError | undefined {
+  if ((e as { exc_type?: string } | null)?.exc_type !== "InvalidEmailCredentials") return;
+  return {
+    field: "password",
+    message:
+      service.service === "GMail"
+        ? __("Use the app password you created, not your Gmail one.")
+        : __("{0} didn't accept this password.", [service.label]),
+  };
+}
+
 /** `oneClick`: the services the site signs in in one click now, from `get_one_click_services`. */
 export function reconnectable(
   account: Pick<EmailAccount, "authKind" | "service">,
@@ -419,6 +443,19 @@ export function reconnectable(
   return (
     account.authKind === "oauth-custom" ||
     (account.authKind === "oauth" && Boolean(oneClick[account.service]))
+  );
+}
+
+/** Text for an error saving `account`; when Microsoft refused its SMTP login, says why in plain words. */
+export function saveErrorText(
+  account: Pick<EmailAccount, "service" | "smtp_server">,
+  e: unknown,
+): string {
+  const text = errorText(e);
+  if (account.service !== "Outlook.com" || !text.includes("SmtpClientAuthentication")) return text;
+  return oauthMessage(
+    account.smtp_server === "smtp-mail.outlook.com" ? "smtp_disabled_personal" : "smtp_disabled",
+    "microsoft",
   );
 }
 

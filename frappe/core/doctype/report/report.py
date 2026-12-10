@@ -4,6 +4,7 @@ import datetime
 import json
 import math
 import threading
+from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _, scrub
@@ -22,8 +23,9 @@ from frappe.model.document import Document
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cast, cint, cstr, get_datetime, get_timedelta, now, nowtime, sbool
-from frappe.utils.safe_exec import check_safe_sql_query, safe_exec
-from frappe.utils.xlsxutils import XLSXMetadata
+
+if TYPE_CHECKING:
+	from frappe.utils.xlsxutils import XLSXMetadata
 
 FRAMEWORK_FILTER_KEYS = ("translate_data", "prepared_report_name")
 
@@ -48,6 +50,7 @@ class Report(Document):
 		columns: DF.Table[ReportColumn]
 		default_letter_head: DF.Link | None
 		default_print_format: DF.Link | None
+		description: DF.SmallText | None
 		disable_prepared_report_automation: DF.Check
 		disabled: DF.Check
 		doctype_to_sync: DF.Table[DoctypeToSync]
@@ -183,7 +186,7 @@ class Report(Document):
 	def get_columns(self):
 		return [d.as_dict(no_default_fields=True, no_child_table_fields=True) for d in self.columns]
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_doctype_roles(self):
 		if not self.get("roles") and self.is_standard == "No":
 			meta = frappe.get_meta(self.ref_doctype)
@@ -229,6 +232,8 @@ class Report(Document):
 	def execute_query_report(self, filters):
 		if not self.query:
 			frappe.throw(_("Must specify a Query to run"), title=_("Report Document Error"))
+
+		from frappe.utils.safe_exec import check_safe_sql_query
 
 		check_safe_sql_query(self.query)
 
@@ -289,6 +294,8 @@ class Report(Document):
 		return self.get_module_method("execute")(frappe._dict(filters))
 
 	def execute_script(self, filters):
+		from frappe.utils.safe_exec import safe_exec
+
 		# server script
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
 		safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
@@ -546,7 +553,7 @@ class Report(Document):
 				)
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_print_defaults(self, print_format: str | None = None, letter_head: str | None = None) -> None:
 		if not self.has_permission("write"):
 			frappe.throw(_("You are not allowed to edit the report."))
@@ -564,7 +571,7 @@ class Report(Document):
 			update_modified=False,
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def toggle_disable(self, disable: bool):
 		if not frappe.has_permission(self.doctype, "write", doc=self):
 			frappe.throw(_("You are not allowed to edit the report."))
@@ -634,6 +641,8 @@ class Report(Document):
 def get_filter_default(row, user):
 	if row.default == "__user":
 		default = user
+	elif row.default == "user_fullname":
+		default = frappe.get_cached_value("User", user, "full_name")
 	elif not row.default and row.fieldtype == "Link" and row.options != "User":
 		default = get_link_user_default(row, user)
 	elif row.fieldtype == "Datetime" and cstr(row.default).lower() == "now":

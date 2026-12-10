@@ -2,6 +2,7 @@ frappe.ui.form.on("System Settings", {
 	refresh: function (frm) {
 		frappe.call({
 			method: "frappe.core.doctype.system_settings.system_settings.load",
+			type: "GET",
 			callback: function (data) {
 				frappe.all_timezones = data.message.timezones;
 				frm.set_df_property("time_zone", "options", frappe.all_timezones);
@@ -17,7 +18,7 @@ frappe.ui.form.on("System Settings", {
 			},
 		});
 
-		frappe.xcall("frappe.apps.get_apps").then((r) => {
+		frappe.xcall("frappe.apps.get_apps", undefined, "GET").then((r) => {
 			let apps = r?.map((r) => r.name) || [];
 			frm.set_df_property("default_app", "options", ["", ...apps]);
 		});
@@ -94,13 +95,14 @@ frappe.ui.form.on("System Settings", {
 	},
 
 	set_ai_agent_help(frm) {
-		const base_url = frappe.utils.escape_html(frappe.urllib.get_base_url());
+		const help = frappe.ui.ai_agent_help;
+		const endpoint = frappe.utils.escape_html(help.mcp_endpoint());
 
 		frm.set_df_property(
 			"enable_mcp",
 			"description",
 			[
-				__("Connect MCP clients to {0}.", [`<code>${base_url}/api/v2/mcp</code>`]),
+				__("Connect MCP clients to {0}.", [`<code>${endpoint}</code>`]),
 				__(
 					"Clients sign in with OAuth: they open this site's login and ask you to allow access. Configure this in {0}.",
 					[
@@ -112,24 +114,10 @@ frappe.ui.form.on("System Settings", {
 						),
 					]
 				),
+				__("For more information, see the {0}.", [help.docs_link_html()]),
 			].join("<br>")
 		);
 
-		frm.get_field("frappectl_help").html(`
-			<p>${__(
-				"frappectl is a command-line client for Frappe sites, built for people and AI agents."
-			)}</p>
-			<p>${__("Install it:")}</p>
-			<pre><code>uv tool install frappectl</code></pre>
-			<p>${__("Sign in to this site:")}</p>
-			<pre><code>frappectl auth login ${base_url}</code></pre>
-			<p>${__("Then use it:")}</p>
-			<pre><code>frappectl doc list ToDo
-frappectl guide
-frappectl assistant claude</code></pre>
-			<p>${__("For more information, see {0}.", [
-				'<a href="https://github.com/frappe/frappectl" target="_blank" rel="noopener noreferrer">github.com/frappe/frappectl</a>',
-			])}</p>
-		`);
+		frm.get_field("frappectl_help").html(help.frappectl_html());
 	},
 });

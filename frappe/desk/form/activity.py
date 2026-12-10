@@ -23,7 +23,7 @@ EMAIL_PAGE_SIZE = 20
 MILESTONE_PAGE_SIZE = 20
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_activity_timeline(
 	doctype: str,
 	name: str | int,
@@ -46,13 +46,18 @@ def get_activity_timeline(
 		*(get_creation_activity(doc, user_info) if show("log") else []),
 		*(get_edit_activity(doc, user_info) if show("log") else []),
 		*emails,
-		*(get_comment_and_log_activities(doc, user_info) if show("comment", "log", "attachment_log") else []),
+		*(
+			get_comment_and_log_activities(doc, user_info)
+			if show("comment", "log", "attachment_log", "tag_log")
+			else []
+		),
 		*(get_view_activities(doc, user_info) if show("log") else []),
 		*milestones,
 		*(get_version_activities(doc, user_info, version_fields) if show("version") else []),
 	]
+	activities += get_controller_activities(doc, {a["key"] for a in activities})
 	if visible is not None:
-		# comment/log/attachment_log share one fetcher; drop the leftover types here
+		# comment/log/attachment_log/tag_log share one fetcher; drop the leftover types here
 		activities = [a for a in activities if a["type"] in visible]
 
 	activities.sort(key=lambda a: (a.get("timestamp") or "", a["key"]))
@@ -98,7 +103,7 @@ def parse_visible_types(visible_types) -> tuple[set[str] | None, list[str] | Non
 	return types, version_fields
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict:
 	doc = frappe.get_lazy_doc(doctype, name, check_permission=True)
 	user_info: dict = {}
@@ -108,7 +113,7 @@ def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict
 	return {"activities": emails, "has_more_emails": has_more_emails}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_more_milestone_activities(doctype: str, name: str | int, start: int) -> dict:
 	doc = frappe.get_lazy_doc(doctype, name, check_permission=True)
 	user_info: dict = {}
@@ -122,6 +127,17 @@ def get_more_milestone_activities(doctype: str, name: str | int, start: int) -> 
 		"has_more_milestones": has_more,
 		"next_milestone_start": next_start,
 	}
+
+
+def get_controller_activities(doc: "Document", known_keys: set[str]) -> list[dict]:
+	"""Rows the controller adds through an optional `get_additional_activities(self)`.
+
+	Each row has type, key, timestamp, author and data, like Frappe's rows, with `key`
+	and `timestamp` as strings. A row whose key Frappe already returned is dropped.
+	"""
+	if not hasattr(doc, "get_additional_activities"):
+		return []
+	return [row for row in doc.get_additional_activities() or [] if row["key"] not in known_keys]
 
 
 def get_creation_activity(doc: "Document", user_info: dict) -> list[dict]:
@@ -249,7 +265,8 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 		+ comment_log_data.info_logs
 		+ comment_log_data.like_logs
 		+ comment_log_data.workflow_logs
-		+ comment_log_data.shared
+		+ comment_log_data.share_logs
+		+ comment_log_data.tag_logs
 	)
 	frappe.utils.add_user_info({c.owner for c in all_rows if c.owner}, user_info)
 
@@ -274,6 +291,22 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 
 	for c in comment_log_data.attachment_logs:
 		out.append(attachment_log_activity(c, get_author_info(c.owner, user_info)))
+
+	for c in comment_log_data.tag_logs:
+		out.append(
+			{
+				"type": "tag_log",
+				"key": f"tag_log:{c.name}",
+				"timestamp": str(c.creation),
+				"author": get_author_info(c.owner, user_info),
+				"data": {
+					"name": c.name,
+					"action": "removed" if c.comment_type == "Tag Removed" else "added",
+					# Comment content is sanitized on insert, so "R&D" is stored as "R&amp;D"
+					"tag": unescape_html(c.content),
+				},
+			}
+		)
 
 	for c in comment_log_data.like_logs:
 		author = get_author_info(c.owner, user_info)
@@ -304,7 +337,7 @@ def get_comment_and_log_activities(doc: "Document", user_info: dict) -> list[dic
 		out.append(add_activity_record(c, author, "info", f"{author['fullname']} {activity_text(c.content)}"))
 
 	# docshare.py writes these already naming both the actor and who was shared with.
-	for c in comment_log_data.shared:
+	for c in comment_log_data.share_logs:
 		author = get_author_info(c.owner, user_info)
 		out.append(add_activity_record(c, author, "shared", activity_text(c.content)))
 

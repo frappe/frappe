@@ -46,14 +46,24 @@ frappe.form.formatters = {
 			return frappe.utils.get_formatted_iban(value);
 		}
 		value = value == null ? "" : value;
-
-		return frappe.form.formatters._apply_custom_formatter(value, df);
+		value = frappe.form.formatters._apply_custom_formatter(value, df);
+		if (df?.options == "Email" && value) {
+			return `<span dir="ltr">${value}</span>`;
+		}
+		return value;
 	},
 	Autocomplete: function (value, df) {
-		return __(frappe.form.formatters["Data"](value, df));
+		if (typeof df?.options === "string" && df.options[0] === "[") {
+			df = { ...df, options: frappe.utils.parse_json(df.options) };
+		}
+		return frappe.form.formatters.Select(value, df);
 	},
 	Select: function (value, df) {
-		return __(frappe.form.formatters["Data"](value, df));
+		if (Array.isArray(df?.options) && !is_null(value)) {
+			const option = df.options.find((o) => o?.label && cstr(o.value) === cstr(value));
+			if (option) value = option.label;
+		}
+		return __(frappe.form.formatters["Data"](value, df), null, df?.parent);
 	},
 	Float: function (value, docfield, options, doc) {
 		if (value === null) {
@@ -65,7 +75,7 @@ frappe.form.formatters = {
 			docfield.precision ||
 			cint(frappe.boot.sysdefaults && frappe.boot.sysdefaults.float_precision) ||
 			null;
-		if (docfield.options && docfield.options.trim()) {
+		if (docfield.options && docfield.options.trim() && !docfield.is_virtual) {
 			// options points to a currency field, but expects precision of float!
 			docfield.precision = precision;
 			return frappe.form.formatters.Currency(value, docfield, options, doc);
@@ -327,8 +337,8 @@ frappe.form.formatters = {
 		});
 		return html;
 	},
-	SmallText: function (value) {
-		return frappe.form.formatters.Text(value);
+	SmallText: function (value, df) {
+		return frappe.form.formatters.Text(value, df);
 	},
 	TextEditor: function (value) {
 		let formatted_value = frappe.form.formatters.Text(value);
@@ -383,18 +393,19 @@ frappe.form.formatters = {
 	},
 	TableMultiSelect: function (rows, df, options) {
 		rows = rows || [];
-		// web forms have no doctype meta, so fall back to the child fields sent by the server
-		const meta = frappe.get_meta(df.options);
-		const fields = meta?.fields?.length ? meta.fields : df.fields || [];
-		const link_field = fields.find((f) => f.fieldtype === "Link");
+		const link_field = frappe.form.get_table_multiselect_link_field(df);
 		if (!link_field) return "";
 		const formatted_values = rows.map((row) => {
 			const value = row[link_field.fieldname];
-			return `<span class="text-nowrap">
+			return `<span class="whitespace-nowrap">
 				${frappe.format(value, link_field, options, row)}
 			</span>`;
 		});
 		return formatted_values.join(", ");
+	},
+	MultiSelectPills: function (value, df) {
+		if (!Array.isArray(value)) return frappe.form.formatters.Data(value, df);
+		return value.map((v) => frappe.utils.escape_html(cstr(v))).join(", ");
 	},
 	Color: (value) => {
 		if (!value) return "";
@@ -433,6 +444,14 @@ function format_attachment_url(url) {
 	if (frappe.utils.has_unsafe_url_scheme(url)) return escaped;
 	return url ? `<a href="${escaped}" target="_blank">${escaped}</a>` : "";
 }
+
+/** The Link field of a Table MultiSelect's child table: the one that holds each value. */
+frappe.form.get_table_multiselect_link_field = function (df) {
+	// web forms have no doctype meta, so fall back to the child fields sent by the server
+	const meta = frappe.get_meta(df.options);
+	const fields = meta?.fields?.length ? meta.fields : df.fields || [];
+	return fields.find((f) => f.fieldtype === "Link");
+};
 
 frappe.form.get_formatter = function (fieldtype) {
 	if (!fieldtype) fieldtype = "Data";

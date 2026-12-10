@@ -2,11 +2,11 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.handler import resolve_method
+from frappe.handler import is_valid_http_method, resolve_method
 from frappe.query_builder import functions
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_nodes(doctype: str, label: str, parent: str, tree_method: str | None, **filters):
 	"""Recursively gets all data from tree nodes"""
 
@@ -17,6 +17,7 @@ def get_all_nodes(doctype: str, label: str, parent: str, tree_method: str | None
 	callable_tree_method = resolve_method(tree_method)
 
 	frappe.is_whitelisted(callable_tree_method)
+	is_valid_http_method(callable_tree_method)
 
 	data = callable_tree_method(doctype, parent, **filters)
 	out = [dict(parent=label, data=data)]
@@ -35,7 +36,7 @@ def get_all_nodes(doctype: str, label: str, parent: str, tree_method: str | None
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_children(doctype: str, parent: str = "", include_disabled: str | int | bool = False, **filters):
 	if isinstance(include_disabled, str):
 		include_disabled = frappe.sbool(include_disabled)
@@ -67,7 +68,7 @@ def _get_children(doctype, parent="", ignore_permissions=False, include_disabled
 	return qb.run(as_dict=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_node():
 	args = make_tree_args(**frappe.form_dict)
 	doc = frappe.get_doc(args)

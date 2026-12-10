@@ -43,6 +43,22 @@ def test_codex_effort_goes_into_the_responses_reasoning_object():
 	assert reasoning_params("codex/gpt-5", "off") is None
 
 
+def test_grove_gets_the_level_itself_for_flows_own_client_to_word(monkeypatch):
+	asked = []
+	monkeypatch.setattr(reasoning, "_model_info", lambda model: asked.append(model))
+	monkeypatch.setattr(reasoning, "_max_output_tokens", lambda model: asked.append(model))
+
+	for model in (
+		"grove/anthropic/claude-opus-5",
+		"grove/openai/gpt-6-luna",
+		"grove/baseten/unlisted",
+	):
+		for effort in ("off", "minimal", "high", "max"):
+			assert reasoning_params(model, effort) == {"reasoning_effort": effort}, model
+		assert reasoning_params(model, None) is None
+	assert asked == []  # LiteLLM is not asked about a model Flow calls itself
+
+
 def test_litellm_effort_is_clamped_to_what_the_model_supports(monkeypatch):
 	reasons = {"supports_reasoning": True}
 	no_minimal = {**reasons, "supports_minimal_reasoning_effort": False}

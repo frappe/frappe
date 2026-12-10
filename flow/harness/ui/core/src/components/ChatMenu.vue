@@ -7,14 +7,12 @@
 
 <script setup>
 import { computed, inject } from "vue"
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue"
+import { Dropdown } from "frappe-ui"
 
-import { dialog } from "frappe-ui/src/utils/dialog"
+import { chatMenuItems } from "../chatMenu.js"
 
-import { afterMenu } from "../menu.js"
-
-// A chat's menu, for its sidebar row and the header: the host's own items, then Rename and Delete
-// once there is a chat to rename. Rename edits the name in place where the row listens for it
+// A chat's menu, for its sidebar row and the header. Rename edits the name in place where the row
+// listens for it
 const props = defineProps({
 	sessionId: { type: String, default: null },
 	title: { type: String, required: true },
@@ -24,55 +22,5 @@ const props = defineProps({
 })
 const flow = inject("flow")
 
-const own = computed(() =>
-	props.sessionId
-		? [
-				{ label: "Rename", icon: "lucide-pen", onClick: props.onRename ?? promptRename },
-				{ label: "Delete", icon: "lucide-trash-2", theme: "red", onClick: confirmDelete },
-			]
-		: [],
-)
-
-// each item runs once the menu has handed the focus back, so a dialog or field it opens keeps it
-const options = computed(() =>
-	[...props.actions, ...own.value].map((item) => ({ ...item, onClick: afterMenu((...args) => item.onClick?.(...args)) })),
-)
-
-// each dialog keeps the chat it was opened for, even if another one opens meanwhile
-function promptRename() {
-	const sid = props.sessionId
-	dialog.prompt({
-		title: "Rename chat",
-		size: "lg",
-		fields: [{ name: "title", label: "Name", defaultValue: props.title, required: true }],
-		confirmLabel: "Rename",
-		// fire-and-forget (outcome lands as a toast): returning the promise would
-		// flash the button's loading state for ~20ms and jolt the action row
-		onConfirm: ({ values }) => {
-			void flow.renameSession(sid, values.title.trim())
-		},
-	})
-}
-
-// dialog.confirm, not dialog.danger: danger's red theme injects a header
-// icon; the destructive styling lives on the action button instead
-function confirmDelete() {
-	const sid = props.sessionId
-	dialog.confirm({
-		title: "Delete chat?",
-		size: "lg",
-		message: `“${props.title}” and its full history will be permanently removed.`,
-		actions: [
-			{ label: "Cancel", variant: "outline" },
-			{
-				label: "Delete",
-				variant: "solid",
-				theme: "red",
-				onClick: () => {
-					void flow.deleteSession(sid)
-				},
-			},
-		],
-	})
-}
+const options = computed(() => chatMenuItems(flow, props))
 </script>

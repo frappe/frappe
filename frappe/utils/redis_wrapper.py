@@ -48,6 +48,13 @@ class RedisWrapper(redis.Redis):
 
 	def __call__(self):
 		"""WARNING: Added for backward compatibility to support frappe.cache().method(...)"""
+		from frappe.deprecation_dumpster import deprecation_warning
+
+		deprecation_warning(
+			"2026-11-20",
+			"v17",
+			"`frappe.cache()` is deprecated, use `frappe.cache` instead.",
+		)
 		return self
 
 	def make_key(self, key, user=None, shared=False):
@@ -130,7 +137,7 @@ class RedisWrapper(redis.Redis):
 					val = generator()
 					size = self.set_value(original_key, val, user=user, shared=shared)
 
-				else:
+				elif use_local_cache:
 					local_cache[key] = val
 
 		return val, size
@@ -562,8 +569,10 @@ class ClientCache:
 			return self.redis.get_value(key, shared=shared, generator=generator)
 
 		key = self.redis.make_key(key, shared=shared)
+		# Redis names keys in bytes when it invalidates them
+		local_key = key if isinstance(key, bytes) else key.encode()
 		try:
-			val = self.cache[key]
+			val = self.cache[local_key]
 			if time.monotonic() < val.expiry:
 				self.hits += 1
 				return val.value
@@ -575,8 +584,8 @@ class ClientCache:
 		# Store a placeholder value to detect race between GET and parallel invalidation.
 		# Pop first: an expired entry still counts towards _total_size.
 		with self.lock:
-			self._pop(key)
-			self.cache[key] = _PLACEHOLDER_VALUE
+			self._pop(local_key)
+			self.cache[local_key] = _PLACEHOLDER_VALUE
 
 		val, size = self.redis._get_value_with_size(key, shared=True, use_local_cache=not self.healthy)
 
@@ -595,8 +604,8 @@ class ClientCache:
 		with self.lock:
 			# Note: If our placeholder value is not present then it's possible that value we just
 			# got is invalidated, so we should not store it in local cache.
-			if key in self.cache:
-				self._put(key, val, time.monotonic() + self.local_ttl, size)
+			if local_key in self.cache:
+				self._put(local_key, val, time.monotonic() + self.local_ttl, size)
 
 		return val
 
@@ -607,7 +616,9 @@ class ClientCache:
 			return
 		self.ensure_max_size()
 		with self.lock:
-			self._put(key, val, time.monotonic() + self.local_ttl, size)
+			self._put(
+				key if isinstance(key, bytes) else key.encode(), val, time.monotonic() + self.local_ttl, size
+			)
 		# XXX: We need to tell redis that we indeed read this key we just wrote
 		# This is an edge case:
 		# - Client A writes a key and reads it again from local cache
@@ -639,7 +650,7 @@ class ClientCache:
 		key = self.redis.make_key(key, shared=shared)
 		self.redis.delete_value(key, shared=True)
 		with self.lock:
-			self._pop(key)
+			self._pop(key if isinstance(key, bytes) else key.encode())
 
 	def delete_keys(self, pattern):
 		keys = self.redis.get_keys(pattern)

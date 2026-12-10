@@ -11,10 +11,15 @@ from pypika.queries import (  # nosemgrep: frappe-monkey-patching-not-allowed
 	QueryBuilder,
 	_SetOperation,
 )
-from pypika.terms import PseudoColumn, Term
+from pypika.terms import PseudoColumn, Term  # nosemgrep: frappe-monkey-patching-not-allowed
 
 import frappe
-from frappe.query_builder.terms import EscapedValueWrapper, NamedParameterWrapper, PostgresAwareCriterion
+from frappe.query_builder.terms import (
+	EscapedValueWrapper,
+	LikeCriterion,
+	NamedParameterWrapper,
+	PostgresAwareCriterion,
+)
 
 # Frappe's public query-builder helpers are installed on Base below. This is the
 # existing framework extension mechanism rather than an app overriding Frappe.
@@ -264,11 +269,11 @@ def render_criterion(criterion: Term) -> str:
 
 
 def prepare_query(query):
-	from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX, check_safe_sql_query
-
 	param_collector = NamedParameterWrapper()
 	query = query.get_sql(param_wrapper=param_collector)
 	if frappe.local.flags.get("in_safe_exec", False):
+		from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX, check_safe_sql_query
+
 		if not check_safe_sql_query(query, throw=False):
 			callstack = inspect.stack()
 
@@ -286,6 +291,8 @@ def prepare_query(query):
 				raise frappe.PermissionError("Only SELECT SQL allowed in scripting")
 
 	if frappe.local.flags.get("in_render_safe_exec", False):
+		from frappe.utils.safe_exec import check_safe_sql_query
+
 		check_safe_sql_query(query, throw=True)
 
 	assert isinstance(query, str), "prepared query must be a SQL string"
@@ -336,10 +343,10 @@ def patch_like_operators():
 	from pypika.terms import Term  # nosemgrep: frappe-monkey-patching-not-allowed
 
 	def like(self, expr: str):
-		return PostgresAwareCriterion(Matching.like, Matching.ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.like, Matching.ilike, self, self.wrap_constant(expr))
 
 	def not_like(self, expr: str):
-		return PostgresAwareCriterion(Matching.not_like, Matching.not_ilike, self, self.wrap_constant(expr))
+		return LikeCriterion(Matching.not_like, Matching.not_ilike, self, self.wrap_constant(expr))
 
 	Term.like = like  # nosemgrep: frappe-monkey-patching-not-allowed
 	Term.not_like = not_like  # nosemgrep: frappe-monkey-patching-not-allowed

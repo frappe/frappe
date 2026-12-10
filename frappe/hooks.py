@@ -174,7 +174,10 @@ permission_query_conditions = {
 	"Dock": "frappe.desk.doctype.dock.dock.get_permission_query_conditions",
 	"DocType": "frappe.app_state.get_module_permission_query_conditions",
 	"Page": "frappe.app_state.get_module_permission_query_conditions",
-	"Workspace": "frappe.app_state.get_module_permission_query_conditions",
+	"Workspace": [
+		"frappe.app_state.get_module_permission_query_conditions",
+		"frappe.desk.doctype.workspace.workspace.get_permission_query_conditions",
+	],
 	"Workspace Sidebar": "frappe.app_state.get_module_permission_query_conditions",
 	"Print Format": "frappe.app_state.get_module_permission_query_conditions",
 	"Notification": "frappe.app_state.get_module_permission_query_conditions",
@@ -182,8 +185,6 @@ permission_query_conditions = {
 	"Client Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Server Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Desktop Icon": "frappe.app_state.get_app_permission_query_conditions",
-	"Studio AI Session": "frappe.studio.permissions.session_query_conditions",
-	"Studio AI Message": "frappe.studio.permissions.message_query_conditions",
 	"Flow Session": "frappe.flow.permissions.session_query_conditions",
 	"Flow Run": "frappe.flow.permissions.session_query_conditions",
 	"Flow Agent Memory": "frappe.flow.permissions.memory_query_conditions",
@@ -217,8 +218,7 @@ has_permission = {
 	"Document Follow": "frappe.email.doctype.document_follow.document_follow.has_permission",
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.has_permission",
 	"Dock": "frappe.desk.doctype.dock.dock.has_permission",
-	"Studio AI Session": "frappe.studio.permissions.has_session_permission",
-	"Studio AI Message": "frappe.studio.permissions.has_message_permission",
+	"Workspace": "frappe.desk.doctype.workspace.workspace.has_permission",
 	"Flow Session": "frappe.flow.permissions.has_session_permission",
 	"Flow Run": "frappe.flow.permissions.has_session_permission",
 	"Flow Agent Memory": "frappe.flow.permissions.has_memory_permission",
@@ -345,6 +345,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"frappe.automation_engine.scheduler.process_date_based",
+		"frappe.integrations.frappe_providers.trial_feedback.retry_pending_feedback",
 	],
 	# Maintenance queue happen roughly once an hour but don't align with wall-clock time of *:00
 	# Use these for when you don't care about when the job runs but just need some guarantee for
@@ -419,8 +420,6 @@ after_migrate = [
 	"frappe.flow.lib.trigger.sync_triggers",
 	"frappe.flow.daemon.lifecycle.after_migrate",
 ]
-
-otp_methods = ["OTP App", "Email", "SMS"]
 
 user_data_fields = [
 	{"doctype": "Access Log", "strict": True},
@@ -669,6 +668,7 @@ persistent_cache_keys = [
 	"rate-limit-counter-*",
 	"rl:*",
 	"concurrency:*",
+	"2fa_used_totp:*",
 	"pulse-client:*",
 ]
 

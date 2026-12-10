@@ -190,12 +190,7 @@ frappe.ui.Page = class Page {
 
 		// keyboard shortcuts
 		let menu_btn = this.menu_btn_group.find("button");
-		menu_btn
-			.attr("title", __("Menu"))
-			.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" })
-			.on("click mousedown", function () {
-				$(this).tooltip("hide");
-			});
+		frappe.ui.tooltip(menu_btn, { text: __("Menu"), delay: 600 });
 		frappe.ui.keys.get_shortcut_group(this.page_actions[0]).add(menu_btn);
 
 		// The Menu / Actions dropdowns are espresso menus. The old bootstrap
@@ -263,8 +258,17 @@ frappe.ui.Page = class Page {
 		this.clear_indicator().removeClass("hide").html(indicator_html).attr("data-theme", color);
 
 		if (is_mobile) {
-			this.indicator.attr("title", label);
-			this.indicator.tooltip();
+			const tooltip = this.indicator.data("es-tooltip");
+			if (tooltip) tooltip.set_text(label);
+			else {
+				frappe.ui.tooltip(this.indicator, { text: label, delay: 0 });
+				this.indicator.on("click", () => {
+					const tooltip = this.indicator.data("es-tooltip");
+					tooltip.show();
+					$(document).one("pointerdown", () => tooltip.hide());
+					frappe.router.once("change", () => tooltip.hide());
+				});
+			}
 		}
 	}
 
@@ -279,11 +283,10 @@ frappe.ui.Page = class Page {
 			tooltip_label = frappe.unscrub(icon);
 		}
 
+		button.attr("aria-label", __(tooltip_label));
 		button.appendTo(this.icon_group.removeClass("hide"));
 		button.click(click);
-		button
-			.attr("title", __(tooltip_label))
-			.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" });
+		frappe.ui.tooltip(button, { text: __(tooltip_label), delay: 600 });
 
 		return button;
 	}
@@ -573,7 +576,7 @@ frappe.ui.Page = class Page {
 		let $icon = ``;
 
 		if (icon) {
-			$icon = `<span class="menu-item-icon flex align-items-center justify-items-center">${frappe.utils.icon(
+			$icon = `<span class="menu-item-icon flex items-center justify-items-center">${frappe.utils.icon(
 				icon
 			)}</span>`;
 		}
@@ -923,7 +926,7 @@ frappe.ui.Page = class Page {
 		};
 
 		// Add actions as menu item in Mobile View. The store keeps the flat
-		// "Group > Label" item (dedupe and remove_custom_button look it up by
+		// "Group > Label" item (dedupe and remove_inner_button look it up by
 		// that label) — the snapshot renders stamped items as a nested
 		// "Group" row with a submenu instead.
 		let menu_item_label = group ? `${group} > ${label}` : label;
@@ -968,6 +971,7 @@ frappe.ui.Page = class Page {
 	}
 
 	remove_inner_button(label, group) {
+		let menu_item_label = group ? `${group} > ${label}` : label;
 		if (typeof label === "string") {
 			label = [label];
 		}
@@ -985,6 +989,15 @@ frappe.ui.Page = class Page {
 			}
 		} else {
 			this.inner_toolbar.find(`button[data-label="${encodeURIComponent(label)}"]`).remove();
+		}
+
+		let $menu_item = this.is_in_group_button_dropdown(
+			this.menu,
+			"li > a.grey-link > span",
+			menu_item_label
+		);
+		if ($menu_item) {
+			$menu_item.closest("li").remove();
 		}
 	}
 
@@ -1235,13 +1248,8 @@ frappe.ui.Page = class Page {
 			only_input: df.fieldtype == "Check" ? false : true,
 		});
 		f.refresh();
-		$(f.wrapper)
-			.addClass("col-md-2")
-			.attr("title", __(df.label, null, df.parent))
-			.tooltip({
-				delay: { show: 600, hide: 100 },
-				trigger: "hover",
-			});
+		$(f.wrapper).addClass("col-md-2");
+		frappe.ui.tooltip(f.wrapper, { text: __(df.label, null, df.parent), delay: 600 });
 		if (parent == this.filters) {
 			this.restyle_field(f);
 		}

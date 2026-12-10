@@ -17,20 +17,20 @@ class McpTestCase(IntegrationTestCase):
 		self.user, self.authorization = self.create_user("MCP Transport")
 		self.site = frappe.local.site
 
-	def create_user(self, first_name):
-		if not frappe.db.exists("Role", "MCP Desk Tester"):
-			frappe.get_doc(doctype="Role", role_name="MCP Desk Tester", desk_access=1).insert()
-		user = f"mcp.{frappe.generate_hash(length=10)}@example.com"
-		frappe.get_doc(
+	def create_user(self, first_name, *, desk_access=True):
+		role = "MCP Desk Tester" if desk_access else "MCP Website Tester"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc(doctype="Role", role_name=role, desk_access=int(desk_access)).insert()
+		user = frappe.get_doc(
 			doctype="User",
-			email=user,
+			email=f"mcp.{frappe.generate_hash(length=10)}@example.com",
 			first_name=first_name,
 			send_welcome_email=0,
-			roles=[{"role": "MCP Desk Tester"}],
+			roles=[{"role": role}],
 		).insert()
-		self.addCleanup(self.delete_user, user)
-		keys = generate_keys(user)
-		return user, f"token {keys['api_key']}:{keys['api_secret']}"
+		self.addCleanup(self.delete_user, user.name)
+		keys = generate_keys(user.name)
+		return user.name, f"token {keys['api_key']}:{keys['api_secret']}"
 
 	def delete_user(self, user):
 		frappe.set_user("Administrator")

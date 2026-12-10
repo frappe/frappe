@@ -108,11 +108,11 @@ export default class WebForm extends frappe.ui.FieldGroup {
 			return;
 		}
 
-		this.$next_button = $(`<button class="btn btn-default btn-next btn-sm ml-2">
+		this.$next_button = $(`<button class="es-button btn-next ml-2">
 			${__("Next")}
 		</button>`);
 
-		this.$previous_button = $(`<button class="btn btn-default btn-previous btn-sm">
+		this.$previous_button = $(`<button class="es-button btn-previous">
 			${__("Previous")}
 		</button>`);
 
@@ -173,7 +173,9 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		let defaults = {};
 		for (let df of this.fields) {
 			if (df.default) {
-				defaults[df.fieldname] = df.default;
+				defaults[df.fieldname] = frappe.model.is_numeric_field(df.fieldtype)
+					? flt(df.default, null, "#,###.##")
+					: df.default;
 			}
 		}
 		let values = frappe.utils.get_query_params();
@@ -259,13 +261,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 					errors.push(__(field.df.label));
 					field.refresh_input();
 				}
-
-				if (
-					field.df.reqd &&
-					field.df.fieldtype === "Text Editor" &&
-					is_null(strip_html(cstr(value)))
-				)
-					errors.push(__(field.df.label));
 
 				if (field.df.invalid) invalid_values.push(__(field.df.label));
 			}
@@ -387,7 +382,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	save() {
-		let is_new = this.is_new;
 		// submit attempted: allow mandatory fields to show the error highlight
 		this.primary_action_fulfilled = true;
 		let valid = this.validate && this.validate();
@@ -434,18 +428,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 					this.handle_success(response.message);
 					frappe.web_form.events.trigger("after_save");
 					this.after_save && this.after_save();
-					// args doctype and docname added to link doctype in file manager
-					if (is_new && (response.message.attachment || response.message.file)) {
-						frappe.call({
-							type: "POST",
-							method: "frappe.handler.upload_file",
-							args: {
-								file_url: response.message.attachment || response.message.file,
-								doctype: response.message.doctype,
-								docname: response.message.name,
-							},
-						});
-					}
 				}
 			},
 			always: function () {
@@ -486,7 +468,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 			$(".success-footer").append(`
 				<a href="/${this.route}/${encodeURIComponent(
 				data.name
-			)}/edit${request_query}" class="edit-button btn btn-default btn-md">
+			)}/edit${request_query}" class="edit-button es-button" data-size="md">
 					${__("Edit your response", null, "Button in web form")}
 				</a>
 			`);
@@ -496,7 +478,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 			$(".success-footer").append(`
 				<a href="/${this.route}/${encodeURIComponent(
 				data.name
-			)}${request_query}" class="view-button btn btn-default btn-md">
+			)}${request_query}" class="view-button es-button" data-size="md">
 					${__("View your response", null, "Button in web form")}
 				</a>
 			`);

@@ -10,7 +10,7 @@ const doctype_name = custom_submittable_doctype.name;
 function track_failed_report_requests(page) {
 	const failed_requests = [];
 	page.on("response", (response) => {
-		if (response.url().includes("frappe.desk.reportview.get") && !response.ok()) {
+		if (response.url().includes("/api/v2/document/") && !response.ok()) {
 			failed_requests.push(response.url());
 		}
 	});
@@ -68,9 +68,7 @@ test.describe("Report View", () => {
 
 	test("Field with enabled allow_on_submit should be editable.", async ({ page, api }) => {
 		const value_update = page.waitForResponse(
-			(res) =>
-				res.request().method() === "POST" &&
-				res.url().includes("api/method/frappe.client.set_value")
+			(res) => res.request().method() === "PATCH" && res.url().includes("/api/v2/document/")
 		);
 		await page.goto(`/desk/List/${doctype_name}/Report`);
 
@@ -209,9 +207,7 @@ test.describe("Report View selection with child table column", () => {
 		await expect(page.locator(".dt-row-2")).toBeVisible();
 
 		await page.locator(".dt-row-1 .dt-cell--col-0 input[type='checkbox']").click();
-		const reloaded = page.waitForResponse((r) =>
-			r.url().includes("frappe.desk.reportview.get")
-		);
+		const reloaded = page.waitForResponse((r) => r.url().includes("/api/v2/document/"));
 		await page.evaluate(() => {
 			cur_list.last_args = null;
 			cur_list.refresh();
@@ -325,8 +321,11 @@ test.describe("Report View group by button", () => {
 		await page.evaluate(() => {
 			const control = window.cur_list.group_by_control;
 			control.remove_group_by();
-			// the popover fades out, so catch the hide itself
-			control.group_by_button.on("hide.bs.popover", () => (window.group_by_hidden = true));
+			const close = control.popover.close.bind(control.popover);
+			control.popover.close = (...args) => {
+				window.group_by_hidden = true;
+				return close(...args);
+			};
 		});
 
 		await page.locator(".group-by-button").click();
@@ -345,19 +344,15 @@ test.describe("Report View group by button", () => {
 	test("keeps keyboard focus in the group by popover", async ({ page }) => {
 		const button = page.locator(".group-by-button");
 		const popover = page.locator(".group-by-popover");
-		const field = popover.locator(".group-by-field-select .es-combobox").first();
+		const field = popover.locator(".group-by-field-select input.es-combobox__value").first();
 		// the field picker's list opens in <body>
 		const picker = page.locator(".es-combobox__panel[data-state='open']");
 		await page.evaluate(() => window.cur_list.group_by_control.remove_group_by());
 
-		// the picker opens on every field, with the keyboard in it
+		// the picker opens on every field, with the keyboard in its search field
 		await button.click();
 		await expect(picker.getByRole("option", { name: label })).toBeVisible();
-		await expect
-			.poll(() =>
-				page.evaluate(() => !!document.activeElement.closest(".es-combobox__panel"))
-			)
-			.toBe(true);
+		await expect(field).toBeFocused();
 
 		// picking the first group by re-renders the popover, focus moves on to the row
 		await page.keyboard.press("Enter");
@@ -371,7 +366,7 @@ test.describe("Report View group by button", () => {
 		await page.keyboard.press("Tab");
 		await expect(field).toBeFocused();
 		await page.keyboard.press("Tab");
-		await expect(field).toContainText(label);
+		await expect(field).toHaveValue(label);
 		expect(
 			await page.evaluate(() => window.cur_list.group_by_control.get_group_bys())
 		).toEqual([{ doctype, fieldname: "category" }]);

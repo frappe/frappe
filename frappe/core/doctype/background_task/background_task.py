@@ -142,7 +142,7 @@ class BackgroundTask(Document):
 		frappe.cache.set_value(cache_key, cached, expires_in_sec=3600)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_recent_tasks(limit: int = 15) -> list[dict]:
 	fields = [
 		"name",
@@ -169,12 +169,12 @@ def get_recent_tasks(limit: int = 15) -> list[dict]:
 	return tasks
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_cached_task_status(task_id: str) -> dict | None:
 	return frappe.cache.get_value(f"background_task:{task_id}")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_task(task_id: str):
 	task_name = frappe.db.get_value("Background Task", {"task_id": task_id}, "name")
 	if not task_name:
@@ -211,9 +211,10 @@ def stop_task(task_id: str):
 		rq_job_id = create_job_id(task.job_id or task.task_id)
 		job = Job.fetch(rq_job_id, connection=conn)
 
-		if job.get_status(refresh=True) == JobStatus.STARTED:
+		status = job.get_status(refresh=True)
+		if status == JobStatus.STARTED:
 			send_stop_job_command(connection=conn, job_id=rq_job_id)
-		else:
+		elif status != JobStatus.STOPPED:
 			job.cancel()
 
 	task.db_set("status", "Cancelled")

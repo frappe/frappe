@@ -87,7 +87,7 @@ class DocTypeLayout(Document):
 					)
 				)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def sync_fields(self):
 		doctype_fields = frappe.get_meta(self.document_type, cached=False).fields
 
@@ -150,7 +150,7 @@ class DocTypeLayout(Document):
 		return removed
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_layouts_for_doctype(doctype: str) -> list[dict]:
 	fields = [
 		"name",

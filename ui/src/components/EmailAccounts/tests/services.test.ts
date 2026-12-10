@@ -4,13 +4,17 @@ import {
   credentials,
   emptyForm,
   errorText,
+  isConnectedResult,
+  isReceiveOnlyResult,
   mailboxAddress,
   newAccount,
   oauthHelpLink,
   oauthMessage,
   reconnectable,
+  saveErrorText,
   serviceOf,
   services,
+  fieldErrors,
   validate,
 } from "../services";
 import type { AccountForm, EmailAccountDoc } from "../types";
@@ -151,6 +155,18 @@ describe("credentials", () => {
   });
 });
 
+describe("fieldErrors", () => {
+  it("names every missing field, in the order a submit reports them", () => {
+    expect(
+      fieldErrors(
+        service("GMail"),
+        form({ email_account_name: "", email_id: "nope", password: "" }),
+      ).map((e) => e.field),
+    ).toEqual(["email_account_name", "email_id", "password"]);
+    expect(fieldErrors(service("GMail"), form())).toEqual([]);
+  });
+});
+
 describe("validate", () => {
   it("names the first missing field", () => {
     expect(
@@ -276,6 +292,19 @@ describe("reconnectable", () => {
   });
 });
 
+describe("saveErrorText", () => {
+  it("explains Microsoft's SMTP refusal, and passes other errors through", () => {
+    const refused = { messages: ["Please check your email login credentials. 535 5.7.139 SmtpClientAuthentication is disabled for the Mailbox"] };
+    const personal = { service: "Outlook.com", smtp_server: "smtp-mail.outlook.com" };
+    expect(saveErrorText(personal, refused)).toBe(oauthMessage("smtp_disabled_personal", "microsoft"));
+    expect(saveErrorText({ ...personal, smtp_server: "smtp.office365.com" }, refused)).toBe(
+      oauthMessage("smtp_disabled", "microsoft"),
+    );
+    expect(saveErrorText({ service: "GMail", smtp_server: "smtp.gmail.com" }, refused)).toBe(refused.messages[0]);
+    expect(saveErrorText(personal, { messages: ["Not permitted"] })).toBe("Not permitted");
+  });
+});
+
 describe("errorText", () => {
   it("shows Frappe's server messages, else the error's own message", () => {
     expect(
@@ -337,5 +366,27 @@ describe("oauthMessage", () => {
     expect(oauthHelpLink("imap_disabled", "yandex")).toContain("mail.yandex.com");
     expect(oauthHelpLink("smtp_disabled")).toBeUndefined();
     expect(oauthHelpLink("cancelled", "microsoft")).toBeUndefined();
+  });
+});
+
+describe("sign-in results", () => {
+  it("counts only the results that added a mailbox as connected", () => {
+    for (const result of ["connected", "connected_receive_only"]) {
+      expect(isConnectedResult(result)).toBe(true);
+    }
+    for (const result of [
+      "reconnected",
+      "smtp_disabled",
+      "cancelled",
+      null,
+      undefined,
+    ]) {
+      expect(isConnectedResult(result)).toBe(false);
+    }
+  });
+
+  it("marks a mailbox added with sending off as receive-only", () => {
+    expect(isReceiveOnlyResult("connected_receive_only")).toBe(true);
+    expect(isReceiveOnlyResult("connected")).toBe(false);
   });
 });

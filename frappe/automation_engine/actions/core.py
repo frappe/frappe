@@ -11,10 +11,14 @@ from frappe.automation_engine.actions.base import (
 	USER_CONTROL,
 	AutomationAction,
 	AutomationParamError,
+	field_writable,
+	has_role_permission,
+	is_trusted_flow,
+	plain_values,
 	render_context,
 	render_value,
 )
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 
 NUMERIC_FIELDTYPES = ("Int", "Float", "Currency", "Percent")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
@@ -46,6 +50,13 @@ def _as_list(value) -> list:
 	return list(value)
 
 
+def _check_fields_writable(doctype, fields, user):
+	"""A save quietly restores a field above the user's permlevel, so the step would do nothing."""
+	for field in fields:
+		if doctype and field and not field_writable(doctype, field, user):
+			raise AutomationParamError(_("You cannot change the field {0}").format(field), fieldname="field")
+
+
 class SetFieldValue(AutomationAction):
 	action_type = "SetFieldValue"
 	label = "Set Field Value"
@@ -69,6 +80,10 @@ class SetFieldValue(AutomationAction):
 				raise AutomationParamError(
 					_("{0} has no field {1}").format(doctype, field), fieldname="field"
 				)
+
+	def check_permission(self, params, doctype, user=None):
+		super().check_permission(params, doctype, user)
+		_check_fields_writable(doctype, self._pairs(params), user)
 
 	def execute(self, doc, params, context):
 		_require_doc(doc, self.label)
@@ -95,6 +110,7 @@ class SetFieldValue(AutomationAction):
 
 class CreateDocument(AutomationAction):
 	action_type = "CreateDocument"
+	required_permission = None
 	label = "Create Document"
 	description = "Create a new document."
 	requires_document = False
@@ -116,21 +132,35 @@ class CreateDocument(AutomationAction):
 		if not frappe.db.exists("DocType", params.get("doctype")):
 			raise AutomationParamError(_("Unknown DocType"), fieldname="doctype")
 
+	def permitted(self, doctype, user=None):
+		return True
+
+	def check_permission(self, params, doctype, user=None):
+		target = params.get("doctype")
+		if target and not has_role_permission(target, "create", user):
+			raise AutomationParamError(
+				_("You do not have create permission on {0}").format(_(target)), fieldname="doctype"
+			)
+		_check_fields_writable(target, self._values(params), user)
+
 	def output_doctype(self, params):
 		return params.get("doctype")
 
 	def execute(self, doc, params, context):
 		target = frappe.new_doc(params["doctype"])
-		values = params.get("values")
-		if isinstance(values, str):
-			values = frappe.parse_json(values)
-		for field, value in (values or {}).items():
+		for field, value in self._values(params).items():
 			target.set(field, render_value(value, doc, context))
 		target.insert()
 		return {
 			"detail": _("Created {0} {1}").format(params["doctype"], target.name),
 			"destination_reference": {"doctype": target.doctype, "name": target.name},
 		}
+
+	def _values(self, params) -> dict:
+		values = params.get("values")
+		if isinstance(values, str):
+			values = frappe.parse_json(values)
+		return values or {}
 
 
 class IncrementFieldValue(AutomationAction):
@@ -157,6 +187,10 @@ class IncrementFieldValue(AutomationAction):
 		df = frappe.get_meta(doctype).get_field(field)
 		if not df or df.fieldtype not in NUMERIC_FIELDTYPES:
 			raise AutomationParamError(_("Choose a numeric field"), fieldname="field")
+
+	def check_permission(self, params, doctype, user=None):
+		super().check_permission(params, doctype, user)
+		_check_fields_writable(doctype, [params.get("field")], user)
 
 	def execute(self, doc, params, context):
 		_require_doc(doc, self.label)
@@ -198,7 +232,7 @@ def resolve_recipients(recipients: list, doc) -> list:
 	resolved = []
 	for recipient in recipients:
 		if recipient == OWNER_TOKEN:
-			resolved.append(doc.owner if doc else None)
+			resolved.append(doc.owner if doc and doc.owner != "Guest" else None)
 		elif recipient == ASSIGNEES_TOKEN:
 			resolved.extend(_assignees(doc))
 		else:
@@ -212,8 +246,43 @@ def _assignees(doc) -> list:
 	return frappe.parse_json(doc.get("_assign") or "[]") or []
 
 
+def _get_recipient_emails(
+	values: list[str], reference_doctype: str | None = None, reference_name: str | None = None
+) -> list[str]:
+	"""Return the email of each user ID and every other valid email, in order and deduplicated.
+
+	Anything else is dropped and logged.
+	"""
+	user_emails = dict(
+		frappe.get_all(
+			"User",
+			filters=[["name", "in", values], ["name", "!=", "Guest"]],
+			fields=["name", "email"],
+			as_list=True,
+		)
+	)
+	emails, invalid = [], []
+	for value in values:
+		email = user_emails[value] if value in user_emails else validate_email_address(value)
+		if email:
+			emails.append(email)
+		else:
+			invalid.append(value)
+
+	if invalid:
+		frappe.log_error(
+			title=_("Invalid email recipients"),
+			message=_("Not a user or an email address: {0}").format(", ".join(invalid)),
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+		)
+
+	return list(dict.fromkeys(emails))
+
+
 class SendNotification(AutomationAction):
 	action_type = "SendNotification"
+	required_permission = "read"
 	label = "Send Notification"
 	description = "Send an email or system notification."
 	params_schema: ClassVar[list] = [
@@ -255,23 +324,33 @@ class SendNotification(AutomationAction):
 			return _("No recipients to notify")
 		if params.get("channel") == "System":
 			return self._notify_system(doc, recipients, subject, message)
+		reference_doctype = doc.doctype if doc else None
+		reference_name = doc.name if doc else None
+		recipients = _get_recipient_emails(recipients, reference_doctype, reference_name)
+		if not recipients:
+			return _("No recipients to notify")
 		frappe.sendmail(
 			recipients=recipients,
 			subject=subject,
 			message=message,
-			reference_doctype=doc.doctype if doc else None,
-			reference_name=doc.name if doc else None,
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
 		)
 		return _("Emailed {0}").format(", ".join(recipients))
 
 	def _content(self, params, doc, context):
 		if params.get("email_template"):
 			template = frappe.get_doc("Email Template", params["email_template"])
+			values = render_context(doc, context)
+			rule = (context or {}).get("rule")
+			if not is_trusted_flow(rule):
+				# the template is trusted, but the flow's author picked what it is rendered with
+				values = plain_values(values, rule)
 			return (
 				# The template body is an Email Template, already an authored artefact.
-				frappe.render_template(template.subject, render_context(doc, context)),  # nosemgrep
+				frappe.render_template(template.subject, values),  # nosemgrep
 				frappe.render_template(  # nosemgrep
-					template.response or template.response_html or "", render_context(doc, context)
+					template.response or template.response_html or "", values
 				),
 			)
 		return render_value(params.get("subject") or "", doc, context), render_value(
@@ -297,6 +376,7 @@ class SendNotification(AutomationAction):
 
 class AssignToUser(AutomationAction):
 	action_type = "AssignToUser"
+	required_permission = "read"
 	label = "Assign to User"
 	description = "Assign the document to user(s)."
 	params_schema: ClassVar[list] = [
@@ -328,11 +408,12 @@ class AssignToUser(AutomationAction):
 				"description": render_value(params.get("description"), doc, context) or doc.doctype,
 			}
 		)
-		return _("Assigned to {0}").format(", ".join(users))
+		return _("Assigned to {0}").format(", ".join(get_user_display_id(user) for user in users))
 
 
 class CallWebhook(AutomationAction):
 	action_type = "CallWebhook"
+	required_permission = None
 	label = "Call Webhook"
 	description = "Send an HTTP request to an external URL."
 	requires_document = False
@@ -438,6 +519,23 @@ class RunScript(AutomationAction):
 		else:
 			self.validate_own_script(script)
 
+	def permitted(self, doctype, user=None):
+		# the script is handed the target, so its author needs what the run will ask for
+		return has_role_permission("Server Script", "read", user) and (
+			not doctype or has_role_permission(doctype, self.required_permission, user)
+		)
+
+	def check_permission(self, params, doctype, user=None):
+		if not params.get("server_script"):
+			# an untrusted flow refuses to run a written script, whoever saved it
+			raise AutomationParamError(_("Only a System Manager's flow can run a written script"))
+		if not has_role_permission("Server Script", "read", user):
+			raise AutomationParamError(_("You do not have read permission on Server Script"))
+		if not self.permitted(doctype, user):
+			raise AutomationParamError(
+				_("You do not have {0} permission on {1}").format(_(self.required_permission), _(doctype))
+			)
+
 	def validate_linked_script(self, name):
 		"""Wiring a script up is not authoring one: anyone who may read it may point a flow at it."""
 		script = frappe.db.get_value("Server Script", name, ["script_type", "disabled"], as_dict=True)
@@ -469,6 +567,11 @@ class RunScript(AutomationAction):
 	def execute(self, doc, params, context):
 		from frappe.utils.safe_exec import safe_exec
 
+		rule = (context or {}).get("rule")
+		if not is_trusted_flow(rule) and not (
+			params.get("server_script") and has_role_permission("Server Script", "read")
+		):
+			frappe.throw(_("Only a System Manager's flow can run this script step"), frappe.PermissionError)
 		scope = render_context(doc, context)
 		scope["result"] = frappe._dict()
 		# The drainer owns the transaction: a step that commits would strand the rows it
@@ -479,7 +582,6 @@ class RunScript(AutomationAction):
 				_locals=scope, restrict_commit_rollback=True
 			)
 		else:
-			rule = context.get("rule") if context else None
 			# Running the author's code is the action; validate() gates the step on
 			# server_script_enabled and a System Manager author, and safe_exec re-checks the flag.
 			# nosemgrep
@@ -528,13 +630,18 @@ def _guard_url(url: str):
 
 def _send_guarded_request(method, url, headers, payload, timeout):
 	"""Follow redirects by hand so every hop is guarded; requests would only check the first."""
-	import requests
+	from requests.adapters import Retry
+
+	from frappe.utils.safe_exec import get_safe_request_session
 
 	body = frappe.as_json(payload) if payload else None
 	headers = {"Content-Type": "application/json", **(headers or {})} if body else dict(headers or {})
+	session = get_safe_request_session()
+	for adapter in session.adapters.values():
+		adapter.max_retries = Retry(total=0, read=False)
 	for _hop in range(MAX_REDIRECTS + 1):
 		_guard_url(url)
-		response = requests.request(
+		response = session.request(
 			method=method, url=url, data=body, headers=headers, timeout=timeout, allow_redirects=False
 		)
 		location = response.headers.get("Location") if response.is_redirect else None

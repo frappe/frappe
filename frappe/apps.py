@@ -36,7 +36,7 @@ def get_docked_apps() -> set[str]:
 	return set(get_app_rail_host_map())
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @request_cache
 def get_apps():
 	apps = frappe.get_active_apps()
@@ -122,7 +122,7 @@ def get_default_app() -> str | None:
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_app_as_default(app_name: str):
 	if app_name in get_disabled_apps():
 		frappe.throw(_("App {} is disabled on this site").format(frappe.bold(app_name)))
@@ -136,7 +136,7 @@ def set_app_as_default(app_name: str):
 		frappe.db.set_value("User", frappe.session.user, "default_app", app_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_incomplete_setup_route(current_app: str, app_route: str):
 	pending_apps = get_apps_with_incomplete_dependencies(current_app)
 
@@ -190,7 +190,7 @@ def get_installed_apps(*, _ensure_on_bench: bool = False) -> list[str]:
 	installed = orjson.loads(frappe.db.get_global("installed_apps") or "[]")
 
 	if _ensure_on_bench:
-		all_apps = frappe.cache.get_value("all_apps", get_all_apps)
+		all_apps = get_all_apps()
 		installed = [app for app in installed if app in all_apps]
 
 	return installed

@@ -178,7 +178,7 @@ class CustomField(Document):
 
 	def validate(self):
 		# these imports have been added to avoid cyclical import, should fix in future
-		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts
+		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, validate_decimal_length
 		from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 
 		# don't always get meta to improve performance
@@ -195,7 +195,7 @@ class CustomField(Document):
 				)
 
 			if self.insert_after == "append":
-				self.insert_after = fieldnames[-1]
+				self.insert_after = fieldnames[-1] if fieldnames else None
 
 			if self.insert_after and self.insert_after in fieldnames:
 				self.idx = fieldnames.index(self.insert_after) + 1
@@ -218,7 +218,15 @@ class CustomField(Document):
 		if self.get("translatable", 0) and not supports_translation(self.fieldtype):
 			self.translatable = 0
 
+		if self.get("allow_in_quick_entry", 0) and self.fieldtype in (
+			"Tab Break",
+			"Table",
+			"Attachment Gallery",
+		):
+			self.allow_in_quick_entry = 0
+
 		check_fieldname_conflicts(self)
+		validate_decimal_length(self, self.get_doc_before_save())
 
 	def on_update(self):
 		# validate field
@@ -287,7 +295,7 @@ class CustomField(Document):
 		self._no_perm_log = True
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_fields_label(doctype: str | None = None):
 	meta = frappe.get_meta(doctype)
 

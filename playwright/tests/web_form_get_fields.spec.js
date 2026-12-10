@@ -9,6 +9,7 @@ import {
 	SINGLE_PAGE_FIELDS,
 	expect_web_form_fields,
 	fill_new_web_form,
+	open_details,
 	open_get_fields,
 	replace_web_form,
 	seed_web_form,
@@ -70,9 +71,8 @@ const label_area = (desk, fieldname) =>
 const warning_icon = (desk, fieldname) =>
 	label_area(desk, fieldname).locator(".multicheck-warning-icon");
 
-// bootstrap moves `title` aside once the tooltip is initialised
 const tooltip = (desk, fieldname) => () =>
-	warning_icon(desk, fieldname).getAttribute("data-original-title");
+	warning_icon(desk, fieldname).evaluate((icon) => $(icon).data("es-tooltip")?.text);
 
 async function open_picker_on(desk, fields = [], doc_type) {
 	await seed_source_web_form(desk.api, fields, doc_type);
@@ -108,6 +108,7 @@ async function open_picker_on_leftover_rows(desk, seed) {
 	// Get Fields flushes the builder first, so let it mount before the switch
 	await expect(desk.page.locator(CANVAS)).toBeAttached();
 
+	await open_details(desk.page);
 	await desk.fill_field("doc_type", "ToDo", "Link");
 	await expect.poll(() => desk.page.evaluate(() => cur_frm.doc.doc_type)).toBe("ToDo");
 	await desk.click_custom_action_button("Get Fields");
@@ -176,10 +177,7 @@ test.describe("Web Form Get Fields", () => {
 		}, SOURCE_DOCTYPE);
 		await desk.click_custom_action_button("Get Fields");
 
-		await expect(warning_icon(desk, "flagged")).toHaveAttribute(
-			"data-original-title",
-			"Depends on: eval:doc.kind == 'Beta'"
-		);
+		await expect.poll(tooltip(desk, "flagged")).toBe("Depends on: eval:doc.kind == 'Beta'");
 	});
 
 	test("Filters the list as you type", async ({ desk }) => {

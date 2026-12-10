@@ -102,6 +102,7 @@ class ServerScript(Document):
 	def validate(self):
 		frappe.only_for("Script Manager", True)
 		self.validate_variables()
+		self.validate_guest_rate_limit()
 		self.check_if_compilable_in_restricted_context()
 
 	def on_update(self):
@@ -148,6 +149,20 @@ class ServerScript(Document):
 					title=_("Duplicate Key"),
 				)
 			keys.add(variable.key)
+
+	def validate_guest_rate_limit(self):
+		if (
+			self.script_type == "API"
+			and self.allow_guest
+			and not self.enable_rate_limit
+			and not self.disabled
+		):
+			frappe.throw(
+				_("{0} is required for API scripts that allow guests").format(
+					frappe.bold(_("Enable Rate Limit"))
+				),
+				title=_("Rate Limit Required"),
+			)
 
 	@property
 	def scheduled_jobs(self) -> list[dict[str, str]]:
@@ -287,7 +302,7 @@ class ServerScript(Document):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=10 * 60, stale_while_revalidate=6 * 60 * 60)
 def get_autocompletion_items():
 	"""Generate a list of autocompletion strings from the context dict
@@ -325,7 +340,7 @@ def execute_api_server_script(script: ServerScript, *args, **kwargs):
 	return _globals.frappe.flags
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def enabled() -> bool | None:
 	if frappe.has_permission("Server Script"):
 		return is_safe_exec_enabled()

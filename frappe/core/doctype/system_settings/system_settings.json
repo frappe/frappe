@@ -116,6 +116,7 @@
   "sync_timeout",
   "background_workers",
   "enable_scheduler",
+  "submission_queue_timeout",
   "dormant_days",
   "telemetry_section",
   "allow_error_traceback",
@@ -132,6 +133,7 @@
   "enable_mcp",
   "server_name",
   "agent_instructions",
+  "additional_mcp_roles",
   "frappectl_section",
   "frappectl_help"
  ],
@@ -240,6 +242,15 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Enable Scheduled Jobs"
+  },
+  {
+   "default": "600",
+   "description": "Maximum time in seconds that a document queued for submission or cancellation can run in the background. Cannot be more than 3600 seconds (1 hour).",
+   "fieldname": "submission_queue_timeout",
+   "fieldtype": "Int",
+   "label": "Submission Queue Timeout",
+   "non_negative": 1,
+   "show_description_on_click": 1
   },
   {
    "fieldname": "permissions",
@@ -569,7 +580,7 @@
    "label": "Telemetry"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "enable_telemetry",
    "fieldtype": "Check",
    "label": "Allow Sending Usage Data for Improving Applications"
@@ -801,7 +812,7 @@
   },
   {
    "default": "0",
-   "description": "Adds a clear (\u00d7) button to Link fields when Combobox fields are off. Combobox fields always show it.",
+   "description": "Adds a clear (\u00d7) button to Link fields, and to Autocomplete fields when Combobox fields are on. Link fields in Select mode always have it.",
    "fieldname": "allow_clearing_link_fields",
    "fieldtype": "Check",
    "label": "Allow Clearing Link Fields"
@@ -896,6 +907,13 @@
    "label": "Agent Instructions"
   },
   {
+   "description": "These roles can connect to MCP in addition to Desk User.",
+   "fieldname": "additional_mcp_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Additional Allowed MCP Roles",
+   "options": "MCP Access Role"
+  },
+  {
    "fieldname": "frappectl_section",
    "fieldtype": "Section Break",
    "label": "frappectl"
@@ -908,7 +926,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-11-04 11:19:08.065028",
+ "modified": "2026-12-09 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

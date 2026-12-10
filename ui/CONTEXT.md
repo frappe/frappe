@@ -95,6 +95,23 @@ no deprecation window until the desk list page has settled it. The
 host lays them out, fetches the rows, and binds the same **Column**s and **Sort**s the
 controls edit; the table itself fetches and stores nothing.
 
+**Header menu**:
+The right-click menu on a `List` header cell (none on a phone). The List runs Sort, Remove
+sort and Reset width itself; it emits `column-filter`, `column-group-by`, `column-insert`,
+`column-move` and `column-hide`, and shows a row only when the host listens to its event.
+Insert column opens a field picker from `insertableColumns`; Group by shows on the columns in
+`groupByFieldnames` (checked on `groupedFieldname`); Filter by on `filterableFieldnames` when
+set. A column with `menu: false` has no menu and no drag.
+
+**Column drag**:
+Dragging a header cell (past 4px, so a click still sorts) reorders columns when the host listens
+to `column-move`; none on a phone. The other columns slide to make room and the dragged column,
+faded, sits where it would land (no drop line); a host that draws its own header and rows binds
+`useColumnDrag`'s `columnStyle(fieldname)` on each cell. The drop emits `column-move`
+`{ fieldname, before }`, the same shape as the menu's Move left/right: the column sits just
+before `before`, or last when it is null. The host reorders in the handler. Escape cancels and
+the columns slide back.
+
 ## Example dialogue
 
 — "When I change the SortBy chip, does it write `order_by` back to the resource?"
@@ -135,11 +152,11 @@ sign-in, whose Connected App's token URI starts with `frappe-cloud-relay:`), or
 **OAuth: custom app** (a Connected App the site set up itself).
 
 **Account status**:
-An account's state, shown on its card in the list. **Needs reconnect**: an OAuth account
-with no token left (Frappe drops the token when the provider rejects its refresh); its card
-has a badge and a Reconnect footer instead of the toggles. Anything else is **Active**, and
-its card's **Receive** and **Send** toggles say which way it works, with a **Disabled** badge
-when both are off.
+An account's state, shown on its row in the list. **Needs reconnect**: an OAuth account
+with no token left (Frappe drops the token when the provider rejects its refresh); its row
+shows a "Mail stopped" badge after the name, and Reconnect (or Open in Desk) in place of the
+toggles. Anything else is **Active**, and its row's **Receive** and **Send** toggles say which
+way it works. When both are off, its row is dimmed and shows a "Disabled" badge after the name.
 
 **Reconnect**:
 Signing an existing OAuth account in again, from its edit screen or its Desk form, which moves

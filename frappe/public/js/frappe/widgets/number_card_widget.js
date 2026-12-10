@@ -203,7 +203,7 @@ export default class NumberCardWidget extends Widget {
 	}
 
 	async get_data() {
-		this.data = await frappe.xcall(this.settings.method, this.settings.args);
+		this.data = await frappe.xcall(this.settings.method, this.settings.args, "QUERY");
 		return this.settings.get_number(this.data);
 	}
 
@@ -372,7 +372,7 @@ export default class NumberCardWidget extends Widget {
 
 		this.set_card_actions([
 			...(actions || []).map((action, i) => ({
-				label: frappe.utils.escape_html(action.label),
+				label: action.label,
 				action: `island-action-${i}`,
 				handler: action.href
 					? () => window.open(action.href, "_blank")
@@ -477,11 +477,15 @@ export default class NumberCardWidget extends Widget {
 
 	get_percentage_stats() {
 		return frappe
-			.xcall("frappe.desk.doctype.number_card.number_card.get_percentage_difference", {
-				doc: this.card_doc,
-				filters: this.filters,
-				result: this.number,
-			})
+			.xcall(
+				"frappe.desk.doctype.number_card.number_card.get_percentage_difference",
+				{
+					doc: this.card_doc,
+					filters: this.filters,
+					result: this.number,
+				},
+				"QUERY"
+			)
 			.then((res) => {
 				if (res !== undefined) {
 					this.percentage_stat = frappe.utils.shorten_number(res);
@@ -508,25 +512,13 @@ export default class NumberCardWidget extends Widget {
 	}
 
 	set_card_actions(actions) {
-		this.card_actions = $(`<div class="card-actions dropdown pull-right">
-				<a data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-				...
-				</a>
-				<ul class="dropdown-menu" style="max-height: 300px; overflow-y: auto;">
-					${actions
-						.map(
-							(action) =>
-								`<li class="dropdown-item">
-									<a data-action="${action.action}">${action.label}</a>
-								</li>`
-						)
-						.join("")}
-				</ul>
+		this.card_actions = $(`<div class="card-actions float-right">
+				<a>...</a>
 			</div>`);
 
-		this.card_actions.find("a[data-action]").each((i, o) => {
-			const action = o.dataset.action;
-			$(o).click(actions.find((a) => a.action === action));
+		new frappe.ui.Dropdown({
+			trigger: this.card_actions.find("a"),
+			options: actions.map((action) => ({ label: action.label, onclick: action.handler })),
 		});
 
 		this.action_area.html(this.card_actions);

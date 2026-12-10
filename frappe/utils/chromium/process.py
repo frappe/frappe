@@ -149,6 +149,7 @@ class ChromiumManager:
 					"--enable-features=NetworkServiceInProcess2",
 					"--disable-field-trial-config",
 					"--disable-background-networking",
+					"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 					"--disable-background-timer-throttling",
 					"--disable-backgrounding-occluded-windows",
 					"--disable-back-forward-cache",
@@ -160,7 +161,7 @@ class ChromiumManager:
 					"--disable-default-apps",
 					"--disable-dev-shm-usage",
 					"--disable-extensions",
-					"--disable-features=ImprovedCookieControls,LazyFrameLoading,GlobalMediaControls,DestroyProfileOnBrowserClose,MediaRouter,DialMediaRouteProvider,AcceptCHFrame,AutoExpandDetailsElement,CertificateTransparencyComponentUpdater,AvoidUnnecessaryBeforeUnloadCheckSync,Translate,HttpsUpgrades,PaintHolding,ThirdPartyStoragePartitioning,LensOverlay,PlzDedicatedWorker",
+					"--disable-features=ImprovedCookieControls,LazyFrameLoading,GlobalMediaControls,DestroyProfileOnBrowserClose,MediaRouter,DialMediaRouteProvider,AcceptCHFrame,AutoExpandDetailsElement,CertificateTransparencyComponentUpdater,AvoidUnnecessaryBeforeUnloadCheckSync,Translate,HttpsUpgrades,PaintHolding,ThirdPartyStoragePartitioning,LensOverlay,PlzDedicatedWorker,LocalNetworkAccessChecks",
 					"--allow-pre-commit-input",
 					"--disable-hang-monitor",
 					"--disable-ipc-flooding-protection",
@@ -255,17 +256,28 @@ class ChromiumManager:
 
 		Cleanup normally happens in the caller's `finally`, but a worker killed
 		mid-render (dev auto-reload, SIGKILL, crash) never runs it and its
-		chromium survives forever. Such processes are reparented to init/launchd
-		(ppid 1), so kill anything running this bench's chromium binary whose
-		parent is gone before starting a new one.
+		chromium survives forever. Such processes are reparented to init, launchd
+		or a subreaper like `systemd --user`, so before starting a new one kill
+		every headless process of this bench's chromium binary whose parent is
+		pid 1. For the binary downloaded into the bench, which nothing else runs,
+		a parent that is neither a Python worker nor chromium itself counts too.
 		"""
 		chromium_path = os.path.realpath(self._chromium_path)
+		owners = {psutil.Process().exe(), chromium_path}
+		bench_chromium_dir = os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		is_bench_chromium = chromium_path.startswith(bench_chromium_dir)
 		for proc in psutil.process_iter(["exe", "ppid", "cmdline"]):
 			try:
 				if (
-					proc.info["ppid"] == 1
-					and proc.info["exe"] == chromium_path
+					proc.info["exe"] == chromium_path
 					and "--headless" in (proc.info["cmdline"] or [])
+					and (
+						proc.info["ppid"] == 1
+						or (
+							is_bench_chromium
+							and os.path.realpath(psutil.Process(proc.info["ppid"]).exe()) not in owners
+						)
+					)
 				):
 					for child in proc.children(recursive=True):
 						child.kill()

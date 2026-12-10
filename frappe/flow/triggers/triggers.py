@@ -111,6 +111,7 @@ def fire(
 			prompt,
 			source="Trigger",
 			trigger=t.name,
+			personal_trigger=frappe.session.user == t.owner and "System Manager" not in frappe.get_roles(),
 			reference_doctype=target_doctype if doc else None,
 			reference_name=target_name if doc else None,
 		)
@@ -138,6 +139,8 @@ def _doctype_triggers(target_doctype: str, doc_event: str) -> list:
 
 
 def _enabled_doctype_triggers(target_doctype: str) -> list:
+	if not frappe.db.table_exists("Flow Trigger"):
+		return []
 	return frappe.get_all(
 		"Flow Trigger",
 		filters={"event": "DocType Event", "target_doctype": target_doctype, "enabled": 1},
@@ -156,9 +159,9 @@ class _Fields(dict):
 
 def _eval_condition(condition: str, doc: _Fields) -> bool:
 	from frappe.flow.utils.conditions import evaluate_condition
-	from frappe.utils.safe_exec import get_safe_globals
+	from frappe.utils.safe_exec import expression_safe_globals
 
-	context = {"doc": doc, "utils": get_safe_globals().get("frappe").get("utils")}
+	context = {"doc": doc, "utils": expression_safe_globals().frappe.utils}
 	try:
 		return evaluate_condition(condition, context)
 	except Exception:

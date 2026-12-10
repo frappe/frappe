@@ -5,6 +5,7 @@
 // (frappe.ui.PermissionDialog / frappe.perm_editor), so the Role form and the DocType
 // Settings permissions tab share one implementation.
 const { PERM_FLAGS, ALL_PERM_FLAGS, capitalize } = frappe.perm_editor;
+const NON_SCRIPT_REPORT_TYPES = ["Report Builder", "Custom Report"];
 
 frappe.ui.form.on("Role", {
 	refresh(frm) {
@@ -50,16 +51,16 @@ class RoleForm {
 			pages_tab: new PagesTab(this.frm),
 			workspace_tab: new WorkspacesTab(this.frm),
 		};
+		const profiles = new RoleProfilesTab(this.frm);
 		// EmbeddedList is lazy (not in the desk bundle); build the tabs' lists
 		// once it's loaded so build()/refresh() stay synchronous below.
 		frappe
 			.require("embedded_list.bundle.js")
+			.then(() =>
+				Promise.all([profiles, ...Object.values(this.tabs)].map((tab) => tab.setup()))
+			)
 			.then(() => {
-				Object.values(this.tabs).forEach((tab) => tab.build());
-
 				// Role Profiles live in the always-visible Details tab — load eagerly.
-				const profiles = new RoleProfilesTab(this.frm);
-				profiles.build();
 				profiles.refresh();
 
 				this.load_active_tab();
@@ -92,15 +93,15 @@ class RoleForm {
 	}
 
 	add_buttons() {
-		this.frm.add_custom_button(
-			__("Role Permissions Manager"),
-			() => {
-				frappe.route_options = { role: this.role };
-				frappe.set_route("permission-manager");
-			},
-			__("View")
-		);
 		if (frappe.user.has_role("System Manager")) {
+			this.frm.add_custom_button(
+				__("Role Permissions Manager"),
+				() => {
+					frappe.route_options = { role: this.role };
+					frappe.set_route("permission-manager");
+				},
+				__("View")
+			);
 			this.frm.add_custom_button(
 				__("Replicate Role"),
 				() => new ReplicateRoleDialog(this.frm).show(),
@@ -129,6 +130,29 @@ class RoleTab {
 		return field ? field.$wrapper : null;
 	}
 
+	setup() {
+		return Promise.resolve(this.can_view()).then((can_view) => {
+			this.frm.toggle_display(this.html_fieldname, can_view);
+			if (can_view) this.build();
+		});
+	}
+
+	can_view() {
+		const doctype = this.access_doctype;
+		if (!frappe.model.can_read(doctype)) return false;
+		return frappe.model.with_doctype(doctype).then(() => this.has_roles_perm("read"));
+	}
+
+	can_edit() {
+		return this.has_roles_perm("write");
+	}
+
+	has_roles_perm(ptype) {
+		const doctype = this.access_doctype;
+		const permlevel = frappe.meta.get_docfield(doctype, "roles").permlevel;
+		return frappe.perm.has_perm(doctype, permlevel, ptype);
+	}
+
 	// Builds the EmbeddedList, or a placeholder for an unsaved role.
 	build() {
 		const wrapper = this.wrapper && this.wrapper.empty();
@@ -151,10 +175,11 @@ class RoleTab {
 		return {};
 	}
 	save_roles_on_doc(doctype, name, transform) {
-		return frappe.db.get_doc(doctype, name).then((doc) => {
-			doc.roles = transform(doc.roles || []);
-			return client_save(doc);
-		});
+		return frappe.db
+			.get_doc(doctype, name)
+			.then((doc) =>
+				frappe.db.set_value(doctype, name, { roles: transform(doc.roles || []) })
+			);
 	}
 }
 
@@ -165,6 +190,7 @@ class RoleTab {
 class RoleProfilesTab extends RoleTab {
 	constructor(frm) {
 		super(frm, "role_profiles_html");
+		this.access_doctype = "Role Profile";
 	}
 
 	list_config() {
@@ -184,25 +210,29 @@ class RoleProfilesTab extends RoleTab {
 	}
 
 	get_data() {
-		return get_list("Has Role", {
-			filters: { role: this.role, parenttype: "Role Profile" },
-			fields: ["parent"],
-			limit: 0,
-			parent_doctype: "Role Profile",
-		}).then((rows) => unique_parents(rows).map((parent) => ({ name: parent })));
+		return frappe.db
+			.get_list("Has Role", {
+				filters: { role: this.role, parenttype: "Role Profile" },
+				fields: ["parent"],
+				limit: 0,
+				parent_doctype: "Role Profile",
+			})
+			.then((rows) => unique_parents(rows).map((parent) => ({ name: parent })));
 	}
 }
 
 class UsersTab extends RoleTab {
 	constructor(frm) {
 		super(frm, "users_html");
+		this.access_doctype = "User";
 	}
 
 	list_config() {
+		const can_edit = this.can_edit();
 		return {
 			description: __("Users who have this role."),
 			empty_message: __("No users have this role."),
-			add_button: { label: __("Add User"), action: () => this.add() },
+			add_button: can_edit ? { label: __("Add User"), action: () => this.add() } : null,
 			columns: [
 				{
 					label: __("Full Name"),
@@ -212,7 +242,7 @@ class UsersTab extends RoleTab {
 					route: (row) => ["Form", "User", row.name],
 				},
 				{ label: __("Email"), fieldname: "email" },
-				{
+				can_edit && {
 					type: "actions",
 					actions: [
 						{
@@ -223,23 +253,25 @@ class UsersTab extends RoleTab {
 						},
 					],
 				},
-			],
+			].filter(Boolean),
 			get_data: () => this.get_data(),
 		};
 	}
 
 	get_data() {
-		return get_list("Has Role", {
-			filters: { role: this.role, parenttype: "User" },
-			fields: ["parent"],
-			limit: 0,
-			parent_doctype: "User",
-		}).then((rows) => this.fetch_users(unique_parents(rows)));
+		return frappe.db
+			.get_list("Has Role", {
+				filters: { role: this.role, parenttype: "User" },
+				fields: ["parent"],
+				limit: 0,
+				parent_doctype: "User",
+			})
+			.then((rows) => this.fetch_users(unique_parents(rows)));
 	}
 
 	fetch_users(names) {
 		if (!names.length) return [];
-		return get_list("User", {
+		return frappe.db.get_list("User", {
 			filters: { name: ["in", names], enabled: 1 },
 			fields: ["name", "full_name", "email"],
 			order_by: "full_name asc",
@@ -421,6 +453,10 @@ class DocumentsTab extends RoleTab {
 		super(frm, "document_permissions_html");
 	}
 
+	can_view() {
+		return frappe.user.has_role("System Manager");
+	}
+
 	list_config() {
 		return {
 			page_size: 50,
@@ -582,7 +618,7 @@ class DocumentsTab extends RoleTab {
 
 class RoleAccessTab extends RoleTab {
 	get_data() {
-		return get_list(this.access_doctype, {
+		return frappe.db.get_list(this.access_doctype, {
 			filters: [["Has Role", "role", "=", this.role]],
 			fields: this.meta_fields,
 			order_by: "name asc",
@@ -600,7 +636,7 @@ class RoleAccessTab extends RoleTab {
 		};
 	}
 
-	remove_action_column() {
+	remove_action_column(condition) {
 		return {
 			type: "actions",
 			actions: [
@@ -608,6 +644,7 @@ class RoleAccessTab extends RoleTab {
 					label: __("Remove"),
 					icon: "x",
 					danger: true,
+					condition,
 					confirm: __("Remove this role's access to {0}?"),
 					confirm_field: "name",
 					action: (row, refresh) => this.remove(row.name).then(refresh),
@@ -627,7 +664,9 @@ class RoleAccessTab extends RoleTab {
 					fieldtype: "Link",
 					options: this.access_doctype,
 					reqd: 1,
-					get_query: () => ({ filters: { name: ["not in", not_in(existing)] } }),
+					get_query: () => ({
+						filters: { name: ["not in", not_in(existing)], ...this.add_filters() },
+					}),
 				},
 			],
 			primary_action_label: __("Add"),
@@ -649,6 +688,10 @@ class RoleAccessTab extends RoleTab {
 		dialog.show();
 	}
 
+	add_filters() {
+		return {};
+	}
+
 	add_role(record_name) {
 		return this.save_roles_on_doc(this.access_doctype, record_name, (roles) => {
 			if (!roles.find((r) => r.role === this.role)) roles.push({ role: this.role });
@@ -668,7 +711,7 @@ class ReportsTab extends RoleAccessTab {
 		super(frm, "report_roles_html");
 		this.access_doctype = "Report";
 		this.label = "Report";
-		this.meta_fields = ["name", "module", "report_type", "ref_doctype"];
+		this.meta_fields = ["name", "module", "report_type", "ref_doctype", "is_standard"];
 	}
 
 	report_route(row) {
@@ -678,13 +721,34 @@ class ReportsTab extends RoleAccessTab {
 		return ["query-report", row.name];
 	}
 
+	can_edit_standard() {
+		return frappe.session.user === "Administrator" && !!frappe.boot.developer_mode;
+	}
+
+	can_edit_scripts() {
+		return frappe.user.has_role("Script Manager");
+	}
+
+	can_edit_report(row) {
+		if (row.is_standard === "Yes") return this.can_edit_standard();
+		return this.can_edit_scripts() || NON_SCRIPT_REPORT_TYPES.includes(row.report_type);
+	}
+
+	add_filters() {
+		const filters = {};
+		if (!this.can_edit_standard()) filters.is_standard = "No";
+		if (!this.can_edit_scripts()) filters.report_type = ["in", NON_SCRIPT_REPORT_TYPES];
+		return filters;
+	}
+
 	list_config() {
+		const can_edit = this.can_edit();
 		return {
 			description: __("Reports this role can access."),
 			empty_message: __("This role does not have access to any reports."),
 			empty_icon: "sheet",
 			no_match_message: __("No reports found."),
-			add_button: { label: __("Add Report"), action: () => this.add() },
+			add_button: can_edit ? { label: __("Add Report"), action: () => this.add() } : null,
 			columns: [
 				{
 					label: __("Report"),
@@ -693,8 +757,8 @@ class ReportsTab extends RoleAccessTab {
 					route: (row) => this.report_route(row),
 				},
 				{ label: __("Module"), fieldname: "module" },
-				this.remove_action_column(),
-			],
+				can_edit && this.remove_action_column((row) => this.can_edit_report(row)),
+			].filter(Boolean),
 			get_data: () => this.get_data(),
 		};
 	}
@@ -708,13 +772,18 @@ class PagesTab extends RoleAccessTab {
 		this.meta_fields = ["name", "title", "module"];
 	}
 
+	can_edit() {
+		return frappe.session.user === "Administrator";
+	}
+
 	list_config() {
+		const can_edit = this.can_edit();
 		return {
 			description: __("Pages this role can access."),
 			empty_message: __("This role does not have access to any pages."),
 			empty_icon: "file",
 			no_match_message: __("No pages found."),
-			add_button: { label: __("Add Page"), action: () => this.add() },
+			add_button: can_edit ? { label: __("Add Page"), action: () => this.add() } : null,
 			columns: [
 				{
 					label: __("Title"),
@@ -724,8 +793,8 @@ class PagesTab extends RoleAccessTab {
 					route: (row) => ["Form", "Page", row.name],
 				},
 				{ label: __("Module"), fieldname: "module" },
-				this.remove_action_column(),
-			],
+				can_edit && this.remove_action_column(),
+			].filter(Boolean),
 			get_data: () => this.get_data(),
 		};
 	}
@@ -739,13 +808,18 @@ class WorkspacesTab extends RoleAccessTab {
 		this.meta_fields = ["name", "title", "module"];
 	}
 
+	can_edit() {
+		return super.can_edit() && frappe.user.has_role("Workspace Manager");
+	}
+
 	list_config() {
+		const can_edit = this.can_edit();
 		return {
 			description: __("Workspaces this role can access."),
 			empty_message: __("This role does not have access to any workspaces."),
 			empty_icon: "table-2",
 			no_match_message: __("No workspaces found."),
-			add_button: { label: __("Add Workspace"), action: () => this.add() },
+			add_button: can_edit ? { label: __("Add Workspace"), action: () => this.add() } : null,
 			columns: [
 				{
 					label: __("Workspace"),
@@ -755,8 +829,8 @@ class WorkspacesTab extends RoleAccessTab {
 					route: (row) => [frappe.router.slug(row.name)],
 				},
 				{ label: __("Module"), fieldname: "module" },
-				this.remove_action_column(),
-			],
+				can_edit && this.remove_action_column(),
+			].filter(Boolean),
 			get_data: () => this.get_data(),
 		};
 	}
@@ -819,16 +893,6 @@ class ReplicateRoleDialog {
 // ============================================================
 // Helpers
 // ============================================================
-
-function client_save(doc) {
-	return frappe.call({ method: "frappe.client.save", args: { doc } });
-}
-
-function get_list(doctype, args) {
-	return frappe
-		.call({ method: "frappe.desk.reportview.get_list", args: { doctype, ...args } })
-		.then((r) => r.message);
-}
 
 function unique_parents(rows) {
 	return [...new Set(rows.map((row) => row.parent))];

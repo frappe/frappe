@@ -95,6 +95,7 @@ import {
 	emptyForm,
 	errorText,
 	reconnectable as canReconnect,
+	saveErrorText,
 	serviceOf,
 	validate,
 } from "./services";
@@ -123,6 +124,7 @@ const dirty = computed(() => renamed.value || Object.keys(changes.value).length 
 watch(dirty, (value) => emit("dirty", value));
 
 const invalid = ref<FieldError>();
+watch(form, () => (invalid.value = undefined), { deep: true });
 const saving = ref(false);
 async function save() {
 	invalid.value = validate(
@@ -144,7 +146,7 @@ async function persist(focused: HTMLElement | null) {
 		toast.success(__("Email account saved"));
 		emit("back", newName ?? props.account.name);
 	} catch (e) {
-		toast.error(errorText(e) || __("Couldn't save the email account"));
+		toast.error(saveErrorText(props.account, e) || __("Couldn't save the email account"));
 		saving.value = false;
 		await nextTick();
 		if (document.activeElement === document.body) focused?.focus();

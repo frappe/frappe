@@ -1,6 +1,6 @@
 // Autocomplete field using frappe.ui.Combobox, used when the System Settings toggle is on.
 
-import { mount_combobox, awesomplete_shim } from "./combobox_control.js";
+import { mount_combobox, awesomplete_shim, fire_selectcomplete } from "./combobox_control.js";
 
 frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox extends (
 	frappe.ui.form.ControlAutocomplete
@@ -12,15 +12,16 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 			value_input: true,
 			open_on_focus: true,
 			arrow_keys_open: !this.grid_row,
+			clear_button: () => frappe.defaults.is_enabled("allow_clearing_link_fields"),
 			// filter in the browser, unless get_query searches on the server
 			filterable: true,
+			tab_selects: false,
 			options: (query) => this.fetch_options(query),
-			// with free text, Tab keeps the typed text unless a row was chosen with arrows
-			tab_selects: ({ navigated }) => navigated || !this.allows_free_text(),
 			before_open: () => this.before_open(),
 			on_open: () => (this.autocomplete_open = true),
 			on_close: (reason) => this.on_close(reason),
 			on_change: (value, option) => this.on_pick(value, option),
+			on_reselect: (option) => fire_selectcomplete(this, option),
 		});
 
 		mount_combobox(this, combobox);
@@ -78,6 +79,9 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 				: d.label || d.value,
 			value: d.value,
 			description: d.description ? __(d.description) : undefined,
+			image: d.image,
+			// a row with an image key shows an avatar, the initial when the image is empty
+			avatar: d.image !== undefined,
 		}));
 	}
 
@@ -138,6 +142,7 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 				type: "custom",
 				icon: "corner-down-left",
 				label: ({ query }) => __('Use "{0}"', [query]),
+				value_row: true,
 				// only when the text isn't already an option
 				condition: ({ query: q }) =>
 					!!q && !this.get_data().some((d) => d.label === q || d.value === q),
@@ -161,11 +166,11 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 	}
 
 	// trigger change so the value is set and .on("change") listeners run
-	on_pick(value) {
+	on_pick(value, option) {
 		// a pick cancels the typed text check
 		this.drop_lookup();
 		this.$input.trigger("change");
-		if (value != null) this.$input.trigger("awesomplete-selectcomplete");
+		if (value != null) fire_selectcomplete(this, option || { label: value, value });
 	}
 
 	// on click away or Tab: a matching label is picked, else free text is saved
@@ -179,15 +184,13 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 		// cancel the check started by an earlier close
 		this.drop_lookup();
 		if (this.combobox.rows_pending) return this.commit_pending(query);
-		const match = this.get_data().find(
-			(d) => d.label.toLowerCase() === query.toLowerCase() || d.value === query
-		);
+		const match = frappe.ui.Combobox.match_in(this.to_options(this.get_data()), query);
 		if (match) {
 			// any pick ends the clear
 			this.combobox.pending_clear = false;
 			if (match.value !== this.get_input_value()) {
 				this.combobox.set_value(match.value, { label: match.label });
-				this.on_pick(match.value);
+				this.on_pick(match.value, match);
 			}
 			return;
 		}
@@ -217,7 +220,7 @@ frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox e
 				cb.pending_clear = false;
 				if (match.value === value_at_close) return;
 				cb.set_value(match.value, { label: match.label });
-				this.on_pick(match.value);
+				this.on_pick(match.value, match);
 				return;
 			}
 			// reopened: the next close finishes the clear

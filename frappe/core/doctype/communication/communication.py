@@ -20,6 +20,8 @@ from frappe.core.utils import get_parent_doc
 from frappe.model.document import Document
 from frappe.utils import (
 	cstr,
+	get_datetime,
+	now_datetime,
 	parse_addr,
 	split_emails,
 	strip_html,
@@ -150,8 +152,10 @@ class Communication(Document, CommunicationEmailMixin):
 		if self.communication_medium == "Email":
 			self.parse_email_for_timeline_links()
 			self.set_timeline_links()
-			self.deduplicate_timeline_links()
 
+		self.deduplicate_timeline_links()
+
+		self.set_standard_user_sender()
 		self.set_sender_full_name()
 
 		if self.is_new():
@@ -212,7 +216,7 @@ class Communication(Document, CommunicationEmailMixin):
 		user_email_signature = (
 			frappe.db.get_value(
 				"User",
-				self.sender,
+				{"email": self.sender.lower()},
 				"email_signature",
 			)
 			if self.sender
@@ -344,34 +348,39 @@ class Communication(Document, CommunicationEmailMixin):
 	def update_db(self, **kwargs):
 		frappe.db.set_value(self.DOCTYPE, self.name, kwargs)
 
+	def set_standard_user_sender(self):
+		"""Administrator is its email and Guest no sender, so that Guest's mail goes from the outgoing email account."""
+		if self.sender == "Administrator":
+			email, full_name = frappe.db.get_value("User", "Administrator", ["email", "full_name"])
+			self.sender = email
+			self.sender_full_name = self.sender_full_name or full_name
+		elif self.sender == "Guest":
+			self.sender = None
+			self.sender_full_name = self.sender_full_name or "Guest"
+
 	def set_sender_full_name(self):
 		if not self.sender_full_name and self.sender:
-			if self.sender == "Administrator":
-				self.sender_full_name = frappe.db.get_value("User", "Administrator", "full_name")
-				self.sender = frappe.db.get_value("User", "Administrator", "email")
-			elif self.sender == "Guest":
-				self.sender_full_name = self.sender
-				self.sender = None
-			else:
-				if self.sent_or_received == "Sent":
-					validate_email_address(self.sender, throw=True)
-				sender_name, sender_email = parse_addr(self.sender)
-				if sender_name == sender_email:
-					sender_name = None
+			if self.sent_or_received == "Sent":
+				validate_email_address(self.sender, throw=True)
+			sender_name, sender_email = parse_addr(self.sender)
+			if sender_name == sender_email:
+				sender_name = None
 
-				self.sender = sender_email
-				self.sender_full_name = sender_name
+			self.sender = sender_email
+			self.sender_full_name = sender_name
 
-				if not self.sender_full_name:
-					self.sender_full_name = frappe.db.get_value("User", self.sender, "full_name")
+			if not self.sender_full_name:
+				self.sender_full_name = frappe.db.get_value(
+					"User", {"email": self.sender.lower()}, "full_name"
+				)
 
-				if not self.sender_full_name:
-					self.sender_full_name = frappe.db.get_value(
-						"Contact", {"email_id": sender_email}, "full_name"
-					)
+			if not self.sender_full_name:
+				self.sender_full_name = frappe.db.get_value(
+					"Contact", {"email_id": sender_email}, "full_name"
+				)
 
-				if not self.sender_full_name:
-					self.sender_full_name = sender_email
+			if not self.sender_full_name:
+				self.sender_full_name = sender_email
 
 	def set_delivery_status(self, commit=False):
 		"""Look into the status of Email Queue linked to this Communication and set the Delivery Status of this Communication"""
@@ -396,6 +405,8 @@ class Communication(Document, CommunicationEmailMixin):
 
 		if delivery_status:
 			self.db_set("delivery_status", delivery_status)
+			if delivery_status == "Sent":
+				self.date_by_send_time()
 			self.notify_change("update")
 
 			# for list views and forms
@@ -403,6 +414,12 @@ class Communication(Document, CommunicationEmailMixin):
 
 			if commit:
 				frappe.db.commit()
+
+	def date_by_send_time(self):
+		"""Date a scheduled email by when it went out, not when it was written."""
+		if not self.send_after or get_datetime(self.communication_date) >= get_datetime(self.send_after):
+			return
+		self.db_set("communication_date", now_datetime(), update_modified=False)
 
 	def parse_email_for_timeline_links(self):
 		if not frappe.db.get_value("Email Account", filters={"enable_automatic_linking": 1}):

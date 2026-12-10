@@ -46,7 +46,7 @@ class AddressTemplate(Document):
 		return frappe.db.get_value("Address Template", {"is_default": 1, "name": ("!=", self.name)})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_default_address_template() -> str:
 	"""Return the default address template."""
 	from pathlib import Path

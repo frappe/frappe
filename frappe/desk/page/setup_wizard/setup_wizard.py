@@ -11,7 +11,7 @@ from frappe.core.doctype.installed_applications.installed_applications import ge
 from frappe.geo.country_info import get_country_info
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.translate import send_translations, set_default_language
-from frappe.utils import cint, now, strip
+from frappe.utils import cint, get_system_timezone, get_user_by_email, now, strip
 from frappe.utils.background_jobs import defer_enqueue_after_commit
 from frappe.utils.password import update_password
 from frappe.utils.synchronization import LockTimeoutError, filelock
@@ -80,7 +80,7 @@ def get_setup_stages(args, include_app_input_stages=True):  # nosemgrep
 	return stages
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def setup_complete(args: str | dict[str, Any]):
 	"""Calls hooks for `setup_wizard_complete`, sets home page as `desktop`
 	and clears cache. If wizard breaks, calls `setup_wizard_exception` hook"""
@@ -105,7 +105,8 @@ PREFILLED_SETUP_FAILED = "prefilled_setup_failed"
 
 def complete_prefilled_setup(login_manager=None):
 	"""On login, finish setup with the region Frappe Cloud saved at sign-up, so the site owner
-	skips the desk wizard. A site set up any other way keeps the wizard."""
+	skips the desk wizard. Only when an installed app asks for it with `setup_wizard_auto_complete`;
+	a site set up any other way keeps the wizard."""
 	args = get_prefilled_setup_args()
 	if not args:
 		return
@@ -130,6 +131,8 @@ def get_prefilled_setup_args() -> dict | None:
 	from frappe.integrations.frappe_providers.cloud_settings import is_v2_site
 
 	if frappe.is_setup_complete() or frappe.conf.skip_setup_wizard:
+		return None
+	if not any(frappe.get_hooks("setup_wizard_auto_complete")):
 		return None
 	if frappe.db.get_default(PREFILLED_SETUP_FAILED):
 		return None
@@ -193,7 +196,7 @@ def complete_app_setup(
 		frappe.throw(_("Setup is already in progress. Please try again in a moment."))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def initialize_system_settings_and_user(
 	system_settings_data: str | dict[str, Any], user_data: str | dict[str, Any]
 ):
@@ -322,8 +325,8 @@ def update_global_settings(args):  # nosemgrep
 
 
 def apply_telemetry_preference(telemetry_enabled):
-	# Applied only after the wizard's own completion event: setup events (funnel,
-	# persona) are always captured — this checkbox governs tracking after setup.
+	# Applied only after the wizard's own completion event: on a site that already
+	# has telemetry on, setup events (funnel, persona) are captured whatever the choice.
 	frappe.db.set_single_value("System Settings", "enable_telemetry", cint(telemetry_enabled))
 
 
@@ -343,9 +346,13 @@ def run_setup_success(args):  # nosemgrep
 		login_as_first_user(args)
 
 
-def login_as_first_user(args):
-	if args.get("email") and hasattr(frappe.local, "login_manager"):
-		frappe.local.login_manager.login_as(args.get("email"))
+def login_as_first_user(args):  # nosemgrep
+	email = args.get("email")
+	if not email or not hasattr(frappe.local, "login_manager"):
+		return
+
+	if user_id := get_user_by_email(email):
+		frappe.local.login_manager.login_as(user_id)
 
 
 def get_stages_hooks(args):  # nosemgrep
@@ -414,6 +421,7 @@ def update_system_settings(args):  # nosemgrep
 		# A site set up without a region (Frappe Cloud v2 saves none) still gets the site
 		# defaults, written directly: saving the doc would insist on a time zone and formats.
 		frappe.db.set_single_value("System Settings", defaults)
+		fill_required_system_settings(get_language_code(args.get("language")))
 		return
 
 	number_format = get_country_info(args.get("country")).get("number_format", "#,###.##")
@@ -443,6 +451,25 @@ def update_system_settings(args):  # nosemgrep
 		frappe.db.set_default("session_recording_start", now())
 
 
+def fill_required_system_settings(language: str | None = None):
+	"""Write what the site runs on into the System Settings it requires but left empty, so a later
+	save of the doc, from the form or an app, gets past its mandatory fields."""
+	runs_on = {
+		"language": language or "en",
+		"time_zone": get_system_timezone(),
+		"date_format": "yyyy-mm-dd",
+		"time_format": "HH:mm:ss",
+		"number_format": "#,###.##",
+	}
+	missing = {
+		field: value
+		for field, value in runs_on.items()
+		if not frappe.db.get_single_value("System Settings", field)
+	}
+	if missing:
+		frappe.db.set_single_value("System Settings", missing)
+
+
 def create_or_update_user(args):  # nosemgrep
 	email = args.get("email")
 	if not email:
@@ -452,7 +479,10 @@ def create_or_update_user(args):  # nosemgrep
 	if " " in first_name:
 		first_name, last_name = first_name.split(" ", 1)
 
-	if user := frappe.db.get_value("User", email, ["first_name", "last_name"], as_dict=True):
+	user = frappe.db.get_value(
+		"User", {"email": email.strip().lower()}, ["name", "first_name", "last_name"], as_dict=True
+	)
+	if user and user.name not in frappe.STANDARD_USERS:
 		if user.first_name != first_name or user.last_name != last_name:
 			User = frappe.qb.DocType("User")
 			(
@@ -460,7 +490,7 @@ def create_or_update_user(args):  # nosemgrep
 				.set(User.first_name, first_name)
 				.set(User.last_name, last_name)
 				.set(User.full_name, args.get("full_name"))
-				.where(User.name == email)
+				.where(User.name == user.name)
 			).run()
 	else:
 		_mute_emails, frappe.flags.mute_emails = frappe.flags.mute_emails, True
@@ -481,7 +511,7 @@ def create_or_update_user(args):  # nosemgrep
 		frappe.flags.mute_emails = _mute_emails
 
 	if args.get("password"):
-		update_password(email, args.get("password"))
+		update_password(user.name, args.get("password"))
 
 
 def set_timezone(timezone=None):
@@ -544,7 +574,7 @@ def disable_future_access():
 	frappe.db.set_single_value("System Settings", "setup_complete", frappe.is_setup_complete())
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def load_messages(language: str):
 	"""Load translation messages for given language from all `setup_wizard_requires`
 	javascript files"""
@@ -557,7 +587,7 @@ def load_messages(language: str):
 	return frappe.local.lang
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load_languages():
 	Language = frappe.qb.DocType("Language")
 	language_code_name = (
@@ -582,7 +612,7 @@ def load_languages():
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load_user_details():
 	return {
 		"full_name": frappe.cache.hget("full_name", "signup"),
@@ -641,7 +671,6 @@ def email_setup_wizard_exception(traceback, args):  # nosemgrep
 
 	frappe.sendmail(
 		recipients=frappe.conf.setup_wizard_exception_email,
-		sender=frappe.session.user,
 		subject=f"Setup failed: {frappe.local.site}",
 		message=message,
 		delayed=False,

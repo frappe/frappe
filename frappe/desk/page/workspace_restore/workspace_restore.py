@@ -54,7 +54,7 @@ CUSTOMIZATION_PROPERTIES = {"icon": None, "indicator_color": None, "visibility":
 SILENT_FIELDS = frozenset({"name", "docstatus", "content"})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_restorable_workspaces() -> list[dict]:
 	"""Standard workspaces whose Version rows hold a pre-upgrade layout edit, with their state."""
 	check_workspace_manager(_("You need the Workspace Manager role to see pre-upgrade workspace edits."))

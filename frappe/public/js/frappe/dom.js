@@ -329,7 +329,7 @@ frappe.get_data_pill = (
 	`);
 	if (remove_action) {
 		let remove_btn = $(`
-			<span class="remove-btn cursor-pointer flex align-items-center">
+			<span class="remove-btn cursor-pointer flex items-center">
 				${frappe.utils.icon("x", "sm")}
 			</span>
 		`);
@@ -352,7 +352,7 @@ frappe.get_modal = function (title, content) {
 						<span class="indicator hidden"></span>
 						<h4 class="modal-title">${title}</h4>
 					</div>
-					<div class="modal-actions d-flex">
+					<div class="modal-actions flex">
 						${frappe.ui.button.html({
 							icon: "minimize-2",
 							variant: "ghost",
@@ -364,7 +364,6 @@ frappe.get_modal = function (title, content) {
 							variant: "ghost",
 							title: __("Close"),
 							css_class: "btn-modal-close icon-btn",
-							attrs: { "data-dismiss": "modal" },
 						})}
 					</div>
 				</div>
@@ -443,7 +442,7 @@ frappe.create_shadow_element = function (wrapper, html, css, js) {
 	wrapper.innerHTML = `<${random_id}></${random_id}>`;
 };
 
-// bind online/offline events; they share one toast (see frappe.call), so it updates instead of stacking
+// bind online/offline events; they share one toast (see frappe.request.call), so it updates instead of stacking
 $(window).on("online", function () {
 	if (document.hidden) return;
 	frappe.ui.toast({

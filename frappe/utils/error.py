@@ -1,9 +1,7 @@
 # Copyright (c) 2015, Maxwell Morais and contributors
 # License: MIT. See LICENSE
 
-import functools
 import hashlib
-import inspect
 import os
 import re
 import sys
@@ -19,6 +17,8 @@ if TYPE_CHECKING:
 	from frappe.core.doctype.error_log.error_log import ErrorLog
 
 LDAP_BASE_EXCEPTION = "LDAPException"
+
+log_failure_records = os.environ.get("FRAPPE_LOG_FAILURE_RECORDS")
 
 
 def _is_ldap_exception(e):
@@ -175,6 +175,46 @@ def get_error_metadata() -> str:
 	return frappe.as_json(metadata)
 
 
+def log_failure_record(exception: BaseException):
+	"""Emit one structured ERROR record for a failed request or job.
+
+	The context only holds the request method and path or the job method, never user input.
+	"""
+	from frappe.monitor import get_trace_id
+
+	if job := getattr(frappe.local, "job", None):
+		context = {"type": "job", "job_method": job.method}
+		where = f"job {job.method}"
+	else:
+		context = {"type": "request", "http_method": frappe.request.method, "path": frappe.request.path}
+		where = f"request {context['http_method']} {context['path']}"
+
+	exception_type = type(exception).__name__
+	trace_id = get_trace_id()
+	fingerprint = get_error_fingerprint(exception)
+
+	message = f"{exception_type} in {where}"
+	if trace_id:
+		message += f" trace_id={trace_id}"
+	if fingerprint:
+		message += f" fingerprint={fingerprint}"
+	extra = {
+		"exception_type": exception_type,
+		"context": context,
+		"trace_id": trace_id,
+		"fingerprint": fingerprint,
+	}
+	frappe.logger("frappe.error").error(message, exc_info=exception, extra=extra)
+
+
+def log_failure_record_safely(exception: BaseException):
+	"""Emit the failure record without letting a logging failure replace the original exception."""
+	try:
+		log_failure_record(exception)
+	except Exception:
+		pass
+
+
 def log_error_snapshot(exception: Exception):
 	if getattr(exception, "skip_error_log", False) or _is_ldap_exception(exception):
 		return
@@ -183,64 +223,13 @@ def log_error_snapshot(exception: Exception):
 
 	try:
 		log_error(title=str(exception), defer_insert=True)
-		logger.error("New Exception collected in error log")
+		if log_failure_records:
+			log_failure_record(exception)
+		else:
+			logger.error("New Exception collected in error log")
 		add_data_to_monitor(exception=exception.__class__.__name__)
 	except Exception as e:
 		logger.error(f"Could not take error snapshot: {e}", exc_info=True)
-
-
-def get_default_args(func):
-	"""Get default arguments of a function from its signature."""
-	signature = inspect.signature(func)
-	return {k: v.default for k, v in signature.parameters.items() if v.default is not inspect.Parameter.empty}
-
-
-def raise_error_on_no_output(error_message, error_type=None, keep_quiet=None):
-	"""Decorate any function to throw error incase of missing output.
-
-	:param error_message: error message to raise
-	:param error_type: type of error to raise
-	:param keep_quiet: control error raising with external factor.
-	:type error_message: str
-	:type error_type: Exception Class
-	:type keep_quiet: function
-
-	---
-	Example:
-
-	```py
-	@raise_error_on_no_output("Ingredients are missing")
-	def get_ingredients(_raise_error=1):
-	    return
-
-
-	# this will raise an Exception with message "Ingredients are missing"
-	ingredients = get_ingredients()
-	```
-
-	---
-
-	TODO: Remove keep_quiet flag after testing and fixing sendmail flow.
-	"""
-
-	def decorator_raise_error_on_no_output(func):
-		@functools.wraps(func)
-		def wrapper_raise_error_on_no_output(*args, **kwargs):
-			response = func(*args, **kwargs)
-			if callable(keep_quiet) and keep_quiet():
-				return response
-
-			default_kwargs = get_default_args(func)
-			default_raise_error = default_kwargs.get("_raise_error")
-			raise_error = kwargs.get("_raise_error") if "_raise_error" in kwargs else default_raise_error
-
-			if (not response) and raise_error:
-				frappe.throw(error_message, error_type or Exception)
-			return response
-
-		return wrapper_raise_error_on_no_output
-
-	return decorator_raise_error_on_no_output
 
 
 def guess_exception_source(exception: str) -> str | None:

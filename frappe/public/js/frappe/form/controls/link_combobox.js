@@ -4,7 +4,12 @@
 // to change, remove or group ([{ group, options }]) rows before they show.
 
 import { describe_link_filters } from "./link_filter_description.js";
-import { mount_combobox, awesomplete_shim, title_text } from "./combobox_control.js";
+import {
+	mount_combobox,
+	awesomplete_shim,
+	title_text,
+	fire_selectcomplete,
+} from "./combobox_control.js";
 import { is_thenable } from "../../ui/components/utils.js";
 
 frappe.ui.form.is_combobox_link_enabled = function () {
@@ -83,6 +88,11 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 			arrow_keys_open: !this.grid_row,
 			// no chevron in Search mode, so the value gets more space
 			chevron: this.display_mode() === "Select",
+			hide_search: this.display_mode() === "Select",
+			// Select mode has no text to delete, so it always has the ×
+			clear_button: () => this.is_clear_button_enabled() || this.display_mode() === "Select",
+			// Tab picks only in Select mode, where typing jumps to a row
+			tab_selects: () => this.combobox.opts.hide_search,
 			filterable: false, // search_link does the filtering
 			options: (query, { start }) => this.fetch_options(query, start),
 			filters: () => this.get_filter_chips(),
@@ -98,10 +108,12 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 				},
 			],
 			before_open: () => this.before_open(),
+			notice: () => (this.open_args ? null : this.type_notice()),
 			// grid_row.js checks this to leave arrow keys to the dropdown
 			on_open: () => (this.autocomplete_open = true),
 			on_close: (reason) => this.on_close(reason),
 			on_change: (value, option) => this.on_pick(value, option),
+			on_reselect: (option) => fire_selectcomplete(this, option),
 		});
 
 		mount_combobox(this, combobox);
@@ -194,6 +206,10 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 			this.combobox.set_disabled(this.$input.prop("disabled"));
 			// a Dynamic Link's doctype can change
 			this.combobox.set_chevron(this.display_mode() === "Select");
+			// while open, keep the mode the open chose (Select falls back to Search for long lists)
+			if (!this.combobox.is_open) {
+				this.combobox.set_hide_search(this.display_mode() === "Select");
+			}
 		}
 	}
 
@@ -276,15 +292,46 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		// no try/catch: a Single doctype should show "not a valid DocType"
 		this.open_args = this.get_search_args("") || null;
 		// nothing to search yet, e.g. a Dynamic Link with no doctype
-		if (!this.open_args) return false;
-		this.open_mode = this.resolve_mode();
+		if (!this.open_args) {
+			// a Dynamic Link's list says which type to pick first (see notice)
+			if (this.df.fieldtype !== "Dynamic Link") return false;
+			this.combobox.opts.search_placeholder = null;
+			// the type was picked a moment ago and is still being saved: show the rows once it is
+			const type_write = this.type_field()?.last_write;
+			if (type_write && type_write !== this.waited_type_write) {
+				this.waited_type_write = type_write;
+				Promise.resolve(type_write).then(() => {
+					const cb = this.combobox;
+					if (cb.is_open && cb.notice) cb.load();
+				});
+			}
+			return;
+		}
+		// asked again while the user types (Dynamic Link): a Select list would ignore the typed text
+		this.open_mode = this.combobox.typed ? "Search" : this.resolve_mode();
 		const searching = this.open_mode === "Search";
 		const opts = this.combobox.opts;
 		opts.search_placeholder = __("Search {0}...", [__(this.open_args.doctype)]);
 		opts.footer = this.get_footer_rows();
-		// Select: no search box; typing still jumps to a row
-		opts.hide_search = !searching;
+		this.combobox.set_hide_search(!searching);
 		opts.page_size = searching ? this.open_args.page_length : null;
+	}
+
+	// the field holding a Dynamic Link's doctype: in the form, its grid row or the list's toolbar
+	type_field() {
+		const fields =
+			this.layout?.fields_dict ||
+			this.grid_row?.on_grid_fields_dict ||
+			(!this.frm && window.cur_list?.page?.fields_dict);
+		return fields?.[this.df.options];
+	}
+
+	type_notice() {
+		const type_df =
+			this.type_field()?.df || frappe.meta.get_docfield(this.df.parent, this.df.options);
+		return type_df?.label
+			? __("Select {0} first", [__(type_df.label, null, type_df.parent)])
+			: __("Select a type first");
 	}
 
 	// Select, unless set to Search or the list is too long
@@ -295,7 +342,17 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		return preload_fallback.has(cache_key(this.open_args)) ? "Search" : "Select";
 	}
 
-	fetch_options(query, start = 0) {
+	fetch_options(query, start = 0, waited = false) {
+		// the list opened before a Dynamic Link's type was saved: look it up now
+		if (!this.open_args) {
+			this.open_args = this.get_search_args("") || null;
+			if (this.open_args) this.open_mode = "Search";
+		}
+		// typed fast: the type may still be checked by the server, so wait for it once
+		const type_write = this.type_field()?.last_write;
+		if (!this.open_args && !waited && this.df.fieldtype === "Dynamic Link" && type_write) {
+			return Promise.resolve(type_write).then(() => this.fetch_options(query, start, true));
+		}
 		if (!this.open_args) return [];
 		let result;
 		if (this.open_mode !== "Search") {
@@ -482,9 +539,9 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		const key = cache_key(open_args);
 		if (no_stamp.has(key)) return Promise.resolve(null);
 		// plain request so errors don't show dialogs
-		const call = (method, body) =>
-			fetch(`/api/method/${method}`, {
-				method: "POST",
+		const call = (path, body) =>
+			fetch(`/api/v2/${path}`, {
+				method: "QUERY",
 				headers: {
 					"Content-Type": "application/json",
 					Accept: "application/json",
@@ -496,16 +553,16 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 					if (!res.ok) throw new Error(res.statusText);
 					return res.json();
 				})
-				.then((r) => r.message);
+				.then((r) => r.data);
 		const stamp_filters_value = stamp_filters(filters);
+		const dt = encodeURIComponent(doctype);
 		// count shows deletes, max modified shows edits and inserts
 		return Promise.all([
-			call("frappe.client.get_count", { doctype, filters: stamp_filters_value }),
-			call("frappe.client.get_list", {
-				doctype,
+			call(`doctype/${dt}/count`, { filters: stamp_filters_value }),
+			call(`document/${dt}`, {
 				filters: stamp_filters_value,
 				fields: [{ MAX: "modified", as: "m" }],
-				limit_page_length: 1,
+				limit: 1,
 			}),
 		])
 			.then(([n, rows]) => {
@@ -637,7 +694,7 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		}
 		// set the value, then trigger change for dialogs and MultiSelectDialog
 		this.$input.trigger("change");
-		this.$input.trigger("awesomplete-selectcomplete");
+		fire_selectcomplete(this, option);
 		return this.last_write;
 	}
 

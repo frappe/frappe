@@ -1,14 +1,17 @@
 """Small built-in provider catalog for credential discovery and login UX, plus the
-runtime model catalog derived from litellm's cost table."""
+model catalog read from the bundled list (models.json, written by scripts/update_models.py)."""
 
 from __future__ import annotations
 
+import functools
+import json
 import os
-from collections.abc import Iterator
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
+	from flow_harness.events import Usage
 	from flow_harness.model.credentials import CredentialStore
 
 AuthMethod = Literal["api_key", "oauth"]
@@ -88,20 +91,80 @@ class ModelInfo:
 	display_name: str | None = None  # the provider's own name, e.g. "Anthropic: Claude Sonnet 4"
 
 
+@dataclass(frozen=True)
+class ModelFacts:
+	context_window: int | None  # tokens of input the model accepts
+	max_output_tokens: int | None
+	supports_images: bool
+	# dollars per million tokens: input, output, cache_read, cache_write
+	prices: Mapping[str, float]
+	# how the model's thinking can be set, as models.dev lists it; empty when it does not think
+	thinking: Sequence[Mapping[str, Any]] = ()
+
+	@property
+	def efforts(self) -> list[str]:
+		"""The thinking levels the model takes."""
+		for option in self.thinking:
+			if option.get("type") == "effort":
+				return list(option["values"])
+		return []
+
+	@property
+	def can_stop_thinking(self) -> bool:
+		return any(option.get("type") == "toggle" for option in self.thinking)
+
+	def cost(self, usage: Usage) -> float:
+		"""Dollars for one call. `usage.input_tokens` counts the cached tokens too."""
+		prices = self.prices
+		input_price = prices.get("input", 0)
+		fresh = max(0, usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens)
+		total = (
+			fresh * input_price
+			+ usage.cache_read_tokens * prices.get("cache_read", input_price)
+			+ usage.cache_write_tokens * prices.get("cache_write", input_price)
+			+ usage.output_tokens * prices.get("output", 0)
+		)
+		return total / 1_000_000
+
+
 def list_models(store: CredentialStore) -> list[ModelInfo]:
-	"""The model catalog for configured providers only. Derived at runtime, so there is
-	no curated list to maintain; pickers must still accept free text for anything the
-	filters miss. Native providers (codex, opencode-go) have no litellm entries — live
-	discovery is the only source for them."""
-	configured = {provider.id for provider in configured_providers(store)}
-	models: dict[str, str] = {}
-	for name, provider_id in _litellm_chat_models():
-		if provider_id in configured:
-			models.setdefault(name, provider_id)
-	return [
-		ModelInfo(name=name, provider=provider, supports_images=model_supports_images(name))
-		for name, provider in sorted(models.items())
-	]
+	"""The bundled list's models for configured providers only; pickers must still accept
+	free text for anything it lacks. Tool-capable models only: the agent loop needs tools.
+	Native providers (codex, opencode-go) are not in the list; live discovery is the only
+	source for them."""
+	bundled = _bundled_models()
+	models = []
+	for provider in configured_providers(store):
+		for model_id, row in bundled.get(provider.id, {}).items():
+			if not row["tools"]:
+				continue
+			name = f"{provider.id}/{model_id}"
+			models.append(ModelInfo(name=name, provider=provider.id, supports_images=row["images"]))
+	return sorted(models, key=lambda model: model.name)
+
+
+def model_facts(name: str) -> ModelFacts | None:
+	"""What the bundled list says about `<provider>/<model id>`; None when it is not listed."""
+	provider, _, model_id = name.partition("/")
+	row = _bundled_models().get(provider, {}).get(model_id)
+	if row is None:
+		return None
+	return ModelFacts(
+		context_window=row["context"],
+		max_output_tokens=row["output"],
+		supports_images=row["images"],
+		prices=row.get("cost", {}),
+		thinking=row.get("reasoning", ()),
+	)
+
+
+def model_limits(name: str) -> tuple[int | None, int | None]:
+	"""(context window, max output). A gateway's name (custom_openai/openai/gpt-x) reads
+	the id behind its prefix when the full name is not listed."""
+	facts = model_facts(name) or model_facts(name.partition("/")[2])
+	if facts is None:
+		return None, None
+	return facts.context_window, facts.max_output_tokens
 
 
 def model_supports_images(name: str) -> bool | None:
@@ -117,43 +180,15 @@ def model_supports_images(name: str) -> bool | None:
 		from flow_harness.model.providers.opencode import opencode_go_supports_images
 
 		return opencode_go_supports_images(remote)
-	provider = _PROVIDERS_BY_MODEL_PREFIX.get(prefix)
-	if provider is None:
-		# A custom gateway may expose a familiar remote model id with different
-		# capabilities; provider metadata cannot safely be borrowed across surfaces.
-		return None
-	try:
-		import litellm
-
-		# LiteLLM returns False for unknown names as well as known text-only models.
-		# Read explicit catalog metadata first; unlike ``get_model_info``, this is not
-		# affected by LiteLLM's alias/cache resolution.
-		for candidate in (name, remote):
-			spec = litellm.model_cost.get(candidate)
-			# a gateway's remote id may be another provider's key, as deepseek/x in openrouter/deepseek/x
-			if not isinstance(spec, dict) or spec.get("litellm_provider") != provider.id:
-				continue
-			return spec.get("supports_vision") is True
-		return None
-	except Exception:
-		return None
+	# Only the name's own provider answers: a gateway may serve a familiar model id with
+	# other capabilities, so its facts are not borrowed from the vendor's entry. Grove is
+	# the exception: it lists a model as <vendor>/<model> and passes the vendor's through.
+	facts = model_facts(remote if prefix == "grove" else name)
+	return facts.supports_images if facts else None
 
 
-def _litellm_chat_models() -> Iterator[tuple[str, str]]:
-	"""(flow model name, provider id) pairs from `litellm.model_cost`. Chat models with
-	function calling only — the agent loop needs tools. `ft:` fine-tune templates are
-	placeholders, not callable ids."""
-	import litellm
-
-	for key, spec in litellm.model_cost.items():
-		if not isinstance(spec, dict):
-			continue
-		if spec.get("mode") != "chat" or not spec.get("supports_function_calling"):
-			continue
-		if key.startswith("ft:"):
-			continue
-		provider_id = spec.get("litellm_provider")
-		if provider_id not in _PROVIDERS_BY_ID:
-			continue
-		name = key if key.split("/", 1)[0] == provider_id else f"{provider_id}/{key}"
-		yield name, provider_id
+@functools.cache
+def _bundled_models() -> dict[str, dict[str, dict]]:
+	"""provider id -> model id -> row, as scripts/update_models.py writes them."""
+	with open(os.path.join(os.path.dirname(__file__), "models.json"), encoding="utf-8") as file:
+		return json.load(file)

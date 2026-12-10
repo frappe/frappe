@@ -1,10 +1,19 @@
 import { pinia } from "../support/component"
 
 import { setActivePinia } from "pinia"
+import { defineComponent, h } from "vue"
+import { createRouter, createMemoryHistory } from "vue-router"
+// @ts-ignore
+import { resourcesPlugin } from "frappe-ui"
 
-import Block from "@/utils/block"
+import AppComponent from "@/runtime/components/AppComponent.vue"
+import StudioCanvas from "@/components/StudioCanvas.vue"
+import useCanvasStore from "@/stores/canvasStore"
+import { registerGlobalComponents } from "@/runtime/globals"
+
+import Block from "@/runtime/utils/block"
 import { COMPONENTS } from "@/data/components"
-import { getBlockInstance } from "@/utils/serializer"
+import { getBlockInstance, getBlockString } from "@/runtime/utils/serializer"
 import getBlockTemplate from "@/utils/blockTemplate"
 import { canPasteStylesTo, copyBlockStyles, pasteBlockStyles } from "@/utils/styleCopyPaste"
 import type { BlockOptions } from "@/types"
@@ -74,5 +83,75 @@ describe("slot content", () => {
 		expect(slot.slotContent).to.have.length(1)
 		expect(slot.slotContent[0]).to.be.instanceOf(Block)
 		expect(slot.slotContent[0].componentId).to.equal("row-1")
+	})
+
+	it("keeps what a component shows without a default slot when only a named slot is set", () => {
+		const block = getBlockInstance({
+			componentId: "button-1",
+			componentName: "Button",
+			componentProps: { label: "Add" },
+			componentSlots: {
+				prefix: {
+					slotName: "prefix",
+					slotContent: [{ componentId: "icon-1", componentName: "container", originalElement: "span" }],
+				},
+			},
+		})
+		cy.mount(
+			defineComponent({ setup: () => () => h(AppComponent, { block }) }),
+			{ global: { plugins: [pinia, { install: registerGlobalComponents }] } },
+		)
+		cy.get('[data-component-id="button-1"]').should("contain.text", "Add")
+		cy.get('[data-component-id="icon-1"]').should("exist")
+	})
+
+	it("keeps a component's own content beside the placeholder of an empty slot in the editor", () => {
+		const button = {
+			componentId: "button-1",
+			componentName: "Button",
+			componentProps: { label: "Add" },
+			componentSlots: { prefix: { slotName: "prefix", slotContent: [] } },
+		}
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [{ path: "/", component: { template: "<div />" } }],
+		})
+		cy.mount(StudioCanvas as any, {
+			props: { componentTree: getBlockInstance({ ...getBlockTemplate("body"), children: [button] }) },
+			global: { plugins: [pinia, router, resourcesPlugin, { install: registerGlobalComponents }] },
+		}).then(({ wrapper }) => {
+			useCanvasStore().activeCanvas = wrapper.vm as any
+		})
+
+		const buttonSelector = '.__studio_component__[data-component-id="button-1"][data-breakpoint="desktop"]'
+		cy.get(buttonSelector).should("contain.text", "Add")
+		cy.get(`${buttonSelector} .__studio_component_slot__`).then(($placeholder) => {
+			const label = $placeholder[0].nextElementSibling as HTMLElement
+			expect($placeholder[0].offsetWidth).to.be.at.least(20)
+			expect(label.scrollWidth).to.equal(label.clientWidth)
+		})
+	})
+
+	// The undo history and autosave copy the page. If the copy uses the same slot object as the
+	// page, the copy can replace the blocks in that slot with plain objects. These objects have
+	// no methods and no parent block.
+	it("keeps the blocks inside a slot unchanged when the page is copied", () => {
+		const block = getBlockInstance({
+			componentId: "repeater-1",
+			componentName: "Repeater",
+			componentSlots: {
+				default: {
+					slotName: "default",
+					slotContent: [{ componentId: "row-1", componentName: "container", originalElement: "div" }],
+				},
+			} as any,
+		})
+
+		const copy = JSON.parse(getBlockString(block))
+
+		const child = block.componentSlots.default.slotContent[0]
+		expect(child).to.be.instanceOf(Block)
+		expect(child.parentBlock).to.equal(block)
+		expect(copy.componentSlots.default.slotContent[0].componentId).to.equal("row-1")
 	})
 })

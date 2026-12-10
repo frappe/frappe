@@ -89,7 +89,7 @@ def get_change_log_for_app(app, from_version, to_version):
 	return [[cstr(d[0]), d[1]] for d in app_change_log]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_last_known_versions():
 	with suppress(frappe.QueryDeadlockError):
 		frappe.db.set_value(
@@ -101,7 +101,7 @@ def update_last_known_versions():
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_versions(include_disabled: bool = False):
 	frappe.permissions.validate_desk_user()
 	return get_app_versions(include_disabled)
@@ -230,6 +230,7 @@ def check_for_update():
 						available_version=str(github_version),
 						org_name=org_name,
 						app_name=app,
+						repo_name=repo,
 						title=apps[app]["title"],
 						security_issues=security_issues_count(owner, repo, instance_version, github_version),
 					)
@@ -372,7 +373,7 @@ def add_message_to_redis(update_json):
 	frappe.cache.sadd("changelog-update-user-set", *system_managers)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def show_update_popup():
 	if frappe.get_system_settings("disable_system_update_notification"):
 		return
@@ -391,6 +392,7 @@ def show_update_popup():
 			release_links = ""
 			for app in updates[update_type]:
 				app = frappe._dict(app)
+				repo_name = app.repo_name or app.app_name
 				security_msg = ""
 				if app.security_issues:
 					security_msg = (
@@ -399,11 +401,11 @@ def show_update_popup():
 						else _("Contains {0} security fix")
 					)
 					security_msg = security_msg.format(frappe.bold(app.security_issues))
-					security_msg = f"""( <a href='https://github.com/{app.org_name}/{app.app_name}/security/advisories'
+					security_msg = f"""( <a href='https://github.com/{app.org_name}/{repo_name}/security/advisories'
 						 target='_blank'>{security_msg}</a> )"""
 				release_links += f"""
 					<b>{app.title}</b>:
-						<a href='https://github.com/{app.org_name}/{app.app_name}/releases/tag/v{app.available_version}'
+						<a href='https://github.com/{app.org_name}/{repo_name}/releases/tag/v{app.available_version}'
 							target="_blank">
 							v{app.available_version}
 						</a> {security_msg}<br>

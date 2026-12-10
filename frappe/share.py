@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 	from frappe.model.document import Document
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add(
 	doctype: str,
 	name: str | int,
@@ -108,7 +108,7 @@ def remove(doctype, name, user, flags=None):
 		frappe.delete_doc("DocShare", share_name, flags=flags)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_permission(
 	doctype: str,
 	name: str | int,
@@ -160,7 +160,7 @@ def set_docshare_permission(doctype, name, user, permission_to, value=1, everyon
 	return share
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_users(doctype: str, name: str) -> list:
 	"""Get list of users with which this document is shared"""
 	doc = frappe.get_lazy_doc(doctype, name)

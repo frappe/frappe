@@ -81,7 +81,7 @@ class SubmissionQueue(Document):
 			"background_submission",
 			to_be_queued_doc=self.queued_doc,
 			action_for_queuing=self.action_for_queuing,
-			timeout=600,
+			timeout=frappe.get_system_settings("submission_queue_timeout") or 600,
 			enqueue_after_commit=True,
 		)
 
@@ -152,7 +152,7 @@ class SubmissionQueue(Document):
 			notify_to = frappe.db.get_value("User", self.enqueued_by, fieldname="email")
 			enqueue_create_notification([notify_to], notification_doc)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def unlock_doc(self):
 		# NOTE: this can lead to some weird unlocking/locking behaviours.
 		# for example: hitting unlock on a submission could lead to unlocking of another submission
@@ -193,7 +193,7 @@ def queue_submission(doc: Document, action: str, alert: bool = True):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_latest_submissions(doctype: str, docname: str | int):
 	frappe.has_permission(doctype, "read", doc=docname, throw=True)
 

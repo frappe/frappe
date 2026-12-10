@@ -1,11 +1,13 @@
 <template>
 	<!-- clip, not hidden: a hidden root still scrolls when focus lands in the closed panel.
 	     The root is the sidebar's colour, so on the /flow page the chat stands on it as a raised
-	     panel; the launcher's panel keeps it flat at any size. The chat, its steps and the
-	     composer all read at Desk's base size (14px), at every width -->
+	     panel; the launcher's panel keeps it flat at any size, and an app's page has the chat on
+	     its own surface, as one with the page. The chat, its steps and the composer all read at
+	     Desk's base size (14px), at every width -->
 	<div
 		ref="root"
-		class="flow-sidebar-surface flex h-full min-h-0 overflow-clip text-base text-ink-gray-8 [--flow-chat-text:theme(fontSize.base)] [--flow-step-text:theme(fontSize.base)]"
+		class="flex h-full min-h-0 overflow-clip text-base text-ink-gray-8 [--flow-chat-text:theme(fontSize.base)] [--flow-step-text:theme(fontSize.base)]"
+		:class="embedded ? 'bg-surface-base' : 'flow-sidebar-surface'"
 	>
 		<SessionSidebar
 			v-if="!noSidebar"
@@ -19,8 +21,12 @@
 		/>
 		<div
 			class="flex min-w-0 flex-1 overflow-clip bg-surface-base"
-			:class="inPanel ? '' : 'md:m-1 md:rounded-5 md:shadow-sm'"
+			:class="embedded ? 'relative' : inPanel ? '' : 'md:m-1 md:rounded-5 md:shadow-sm'"
 		>
+			<!-- the chats, under the app's header, whose All chats opens them -->
+			<div v-if="embedded" class="absolute right-2 top-0">
+				<ChatHistory ref="history" :clock="false" />
+			</div>
 			<RecordPage v-if="pageKind" :kind="pageKind" />
 			<!-- hidden under a page, not taken away: the chat waits as it was, its box's draft and
 			     files too, and inert, so nothing in it answers keys meanwhile -->
@@ -30,7 +36,9 @@
 				:inert="pageKind ? true : null"
 				class="relative flex min-w-0 flex-1 flex-col bg-surface-base"
 			>
+				<!-- an app's page has a header of its own, which the chat's title and actions fill -->
 				<ChatHeader
+					v-if="!embedded"
 					:sidebar-open="sidebarOpen"
 					:workspace="false"
 					:actions="chatActions"
@@ -43,8 +51,8 @@
 					@open-sidebar="store.setSidebarOpen(true)"
 				>
 					<template v-if="inPanel" #end>
-						<Button variant="ghost" icon="lucide-external-link" title="Open in new tab" @click="openInTab" />
-						<Button variant="ghost" icon="lucide-x" title="Close" @click="closePanel" />
+						<Button variant="ghost" icon="lucide-external-link" :title="__('Open in new tab')" @click="openInTab" />
+						<Button variant="ghost" icon="lucide-x" :title="__('Close')" @click="closePanel" />
 					</template>
 				</ChatHeader>
 				<MessageList
@@ -62,7 +70,7 @@
 								class="min-h-0 shrink max-md:!h-7 max-md:!w-7"
 							/>
 							<h2 class="text-balance text-[22px] text-ink-gray-8">
-								What would you like to do?
+								{{ __("What would you like to do?") }}
 							</h2>
 						</template>
 					</template>
@@ -74,7 +82,7 @@
 							class="underline"
 							@click="openSettings(error.settings_tab)"
 						>
-							Connect a provider
+							{{ __("Connect a provider") }}
 						</button>
 					</template>
 				</MessageList>
@@ -91,7 +99,7 @@
 				>
 					<template #below="{ starting }">
 						<p v-if="starting && !inPanel" class="mt-2 px-3 text-center text-sm text-ink-gray-5">
-							Flow is in beta and can make mistakes
+							{{ __("Flow is in beta and can make mistakes") }}
 						</p>
 					</template>
 					<!-- a new chat's agent and skills, as buttons beside the + -->
@@ -120,13 +128,16 @@
 			</main>
 			<WorkspacePanel v-if="!pageKind" :beside-navbar="panelHost">
 				<template #empty>
-					<p class="text-sm text-ink-gray-4">A sub-agent's thread opens here.</p>
+					<p class="text-sm text-ink-gray-4">{{ __("A sub-agent's thread opens here.") }}</p>
 				</template>
 			</WorkspacePanel>
 		</div>
-		<Dialogs />
-		<!-- a narrow frame's toasts drop from the top, off the composer, as the harness's do -->
-		<ToastProvider :position="layout.narrow ? 'top-center' : 'bottom-right'" />
+		<!-- an app's page has the app's own dialogs and toasts, which the chat's join -->
+		<template v-if="!embedded">
+			<Dialogs />
+			<!-- a narrow frame's toasts drop from the top, off the composer, as the harness's do -->
+			<ToastProvider :position="layout.narrow ? 'top-center' : 'bottom-right'" />
+		</template>
 		<FlowSettings />
 		<TranscriptDialog />
 		<ShareChat v-if="canShare" ref="share" />
@@ -136,28 +147,31 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { isNavigationFailure, useRoute, useRouter } from "vue-router";
-import { Dialogs, ToastProvider, toast, useColorScheme } from "frappe-ui";
-import { Button } from "frappe-ui/src/components/Button";
+import { Button, Dialogs, toast, ToastProvider, useColorScheme } from "frappe-ui";
 import BrandMark from "@flow/ui-core/components/BrandMark.vue";
 import ChatHeader from "@flow/ui-core/components/ChatHeader.vue";
+import ChatHistory from "@flow/ui-core/components/ChatHistory.vue";
 import Composer from "@flow/ui-core/components/Composer.vue";
 import MessageList from "@flow/ui-core/components/MessageList.vue";
 import SessionSidebar from "@flow/ui-core/components/SessionSidebar.vue";
 import TranscriptDialog from "@flow/ui-core/components/TranscriptDialog.vue";
 import WorkspacePanel from "@flow/ui-core/components/WorkspacePanel.vue";
 import { installShortcuts } from "@flow/ui-core/shortcuts.js";
+import { chatMenuItems } from "@flow/ui-core/chatMenu.js";
 import { installFocusRings } from "@flow/ui-core/focusRings.js";
 import { installViewport } from "@flow/ui-core/viewport.js";
 import { provideComposerHeight } from "@flow/ui-core/composerHeight.js";
 import { provideFileDrop } from "@flow/ui-core/fileDrop.js";
 import { layout, measureLayoutBy } from "@flow/ui-core/layout.js";
 import { createFlowStore } from "@flow/ui-core/store.js";
+import { conversationTitle, hasUsage } from "@flow/ui-core/transcript.js";
+import { __ } from "@flow/ui-core/translate.js";
 
 import { FrappeClient } from "../api/client.js";
 import * as transport from "../api/frappe.js";
 import { connectSocket } from "../api/socket.js";
 import { createPage } from "../page.js";
-import { inPanel, panelHost } from "../panel.js";
+import { useHostMode } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
@@ -173,11 +187,10 @@ import { readScreen } from "./screen.js";
 import { presentTool } from "./toolMeta.js";
 
 // the composer commands Flow serves, its own agent picker first; the rest need the
-// daemon's file system or providers
+// daemon's file system or providers, and a thinking level is set in a model's Extra Params
 const COMMANDS = [
-	{ name: "agents", label: "Agent", icon: "lucide-bot", hint: "Choose the agent", view: "agents" },
+	{ name: "agents", label: __("Agent"), icon: "lucide-bot", hint: __("Choose the agent"), view: "agents" },
 	"model",
-	"thinking",
 	"transcript",
 	"new",
 	"rewind",
@@ -187,12 +200,14 @@ const COMMANDS = [
 ];
 // the approval modes in Flow's terms: its tools act on documents, not files
 const MODES = [
-	{ id: "auto", label: "Auto", desc: "A helper model handles approvals." },
-	{ id: "ask", label: "Ask for approval", desc: "Asks before changing anything." },
-	{ id: "auto_approve", label: "Auto-approve", desc: "Runs everything without asking." },
+	{ id: "auto", label: __("Auto"), desc: __("A helper model handles approvals.") },
+	{ id: "ask", label: __("Ask for approval"), desc: __("Asks before changing anything.") },
+	{ id: "auto_approve", label: __("Auto-approve"), desc: __("Runs everything without asking.") },
 ];
 
 const props = defineProps({ boot: { type: Object, required: true } });
+const mode = useHostMode();
+const { embedded, inPanel, ownsWindow, panelHost } = mode;
 // what the page and the store save, per user
 const storageKey = `flow.page.${props.boot.user?.name ?? "user"}`;
 
@@ -226,20 +241,23 @@ const store = createFlowStore(client, {
 });
 provide("flow", store);
 provide("flowPage", page);
-// in the launcher's panel the window's history is the page's around it
-provide("flowBesidePage", inPanel);
-// the agent's read_screen: the panel reads the page beside it and answers for the chat it shows. A
-// tab of its own has no page; it answers late, so a panel on the same chat is heard first
+// in the launcher's panel and on an app's page the window's history is the app's
+provide("flowBesidePage", !ownsWindow);
+// the agent's read_screen: the panel, or the chat on an app's page, reads the page around it and
+// answers for the chat it shows. A tab of its own has no page; it answers late, so a panel on the
+// same chat is heard first
 const STANDALONE_DELAY = 1500;
 socket.on("flow:read_screen", async (message) => {
 	if (!message?.token || message.session !== store.state.sessionId) return;
 	const answer = { session: message.session, token: message.token };
-	if (!inPanel) {
+	if (ownsWindow) {
 		await new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
 		answer.error = "Flow is open in a tab of its own, with no page beside it.";
 	} else {
 		try {
-			answer.screen = readScreen(window, root.value?.getRootNode().host);
+			// the panel's chat is the island's host; on an app's page it is the root itself
+			const chat = inPanel ? root.value?.getRootNode().host : root.value;
+			answer.screen = readScreen(window, chat);
 		} catch (error) {
 			answer.error = `The page beside the chat could not be read: ${error?.message ?? error}`;
 		}
@@ -250,8 +268,8 @@ socket.on("flow:read_screen", async (message) => {
 		// another panel on the chat answered first, or the call stopped waiting
 	}
 });
-// the page around the panel owns the theme, which the island follows
-if (!inPanel) useColorScheme();
+// the app around the chat owns the theme, which the island follows
+if (ownsWindow) useColorScheme();
 // the store keys a new chat's skills by folder; here they follow the chosen agent
 watch(
 	() => page.state.agent,
@@ -277,8 +295,8 @@ watch(
 
 // the launcher's panel, and a narrow frame worked by a mouse, have no sidebar: the chat's menu
 // lists the chats, and a narrow tab's gear leads to settings, which the panel leaves to Desk and
-// the /flow tab. A phone keeps the sidebar as a drawer
-const noSidebar = computed(() => !layout.phone && (layout.narrow || inPanel));
+// the /flow tab. A phone keeps the sidebar as a drawer. An app's page lists the chats itself
+const noSidebar = computed(() => embedded || (!layout.phone && (layout.narrow || inPanel)));
 provide("noSidebar", noSidebar);
 const sidebarOpen = computed(() => !noSidebar.value && store.state.sidebarOpen);
 // the sidebar menu's way to Desk and the other apps, asked for once a sidebar shows
@@ -298,13 +316,13 @@ async function logout() {
 }
 // the way back to the rest of the site, in the floating sidebar's menu; the sidebar's own menu
 // lists Desk under Apps
-const APP_MENU = [{ label: "Go to Desk", icon: "lucide-external-link", onClick: () => (window.location.href = "/app") }];
+const APP_MENU = [{ label: __("Go to Desk"), icon: "lucide-external-link", onClick: () => (window.location.href = "/app") }];
 provide("appMenu", APP_MENU);
 // the composer asks in the name of the agent that answers
 const placeholder = computed(() => {
 	const name = store.state.session?.agent ?? page.state.agent;
 	const title = page.state.boot.agents.find((agent) => agent.name === name)?.title ?? "Flow";
-	return `Ask ${title}…`;
+	return __("Ask {0}…", [title]);
 });
 // the header names a chat's agent where the harness names its folder
 const { current: agent, title: agentTitle } = useAgent(store, page);
@@ -320,15 +338,15 @@ const canShare = computed(() => {
 const share = ref(null);
 const chatActions = computed(() =>
 	canShare.value
-		? [{ label: "Share", icon: "lucide-share-2", onClick: () => share.value.show() }]
+		? [{ label: __("Share"), icon: "lucide-share-2", onClick: () => share.value.show() }]
 		: []
 );
 // a viewer learns whose chat it is
 const readOnlyNote = computed(() => {
 	const owner = page.state.owner[store.state.sessionId]?.full_name;
 	return owner
-		? `Only ${owner} can send messages in this chat.`
-		: "Only the owner of this chat can send messages.";
+		? __("Only {0} can send messages in this chat.", [owner])
+		: __("Only the owner of this chat can send messages.");
 });
 // no model or no agent: the empty state says so, and there is no composer yet
 const needsSetup = computed(
@@ -347,6 +365,36 @@ function openInTab() {
 	window.open(`/flow${route.fullPath}`, "_blank", "noopener");
 	closePanel();
 }
+
+// on an app's page, what the header here would offer, for the app's own header: the chat's menu,
+// the chat list its clock opens in the panel and the transcript its token readout opens. A chat
+// picked from the list replaces a page, which may first ask about unsaved edits
+const history = ref(null);
+async function showHistory() {
+	if (await leavePage()) history.value.show();
+}
+const used = computed(() => hasUsage(store.state.conversation));
+const ownMenu = computed(() =>
+	Boolean(store.state.sessionId && store.state.session && !store.state.session.read_only)
+);
+const hostActions = computed(() => {
+	const actions = [
+		...chatActions.value,
+		{ label: __("All chats"), icon: "lucide-history", onClick: showHistory },
+		...(used.value
+			? [{ label: __("Transcript"), icon: "lucide-list", onClick: () => store.setTranscriptOpen(true) }]
+			: []),
+	];
+	const items = chatMenuItems(store, {
+		sessionId: ownMenu.value ? store.state.sessionId : null,
+		get title() {
+			return store.state.session?.title ?? conversationTitle(store.state.conversation) ?? "";
+		},
+		actions,
+	});
+	return items.map(({ label, icon, onClick }) => ({ label, icon, onClick }));
+});
+if (embedded) watch(hostActions, (actions) => host.actions(actions), { immediate: true });
 
 // the composer floats over the list, which pads by its measured height
 const composer = ref(null);
@@ -372,7 +420,7 @@ const router = useRouter();
 // has its own buttons for its agent and skills (ChatPickers)
 const plusLists = computed(() =>
 	(store.state.skills ?? []).length || page.can("Flow Skill", "create")
-		? [{ id: "skills", label: "Skills", icon: "lucide-book-open", startedOnly: true }]
+		? [{ id: "skills", label: __("Skills"), icon: "lucide-book-open", startedOnly: true }]
 		: []
 );
 const forms = computed(() => FORMS.filter((item) => page.can(SPECS[item.key].doctype, "read")));
@@ -392,9 +440,7 @@ watch(
 	() => route.params.session,
 	(id) => {
 		if (pageKind.value) return; // the chat waits behind a page as it was, its box and all
-		// in the panel, a route the user didn't pick: the chat it last showed, or Back to one,
-		// either of which may since be gone
-		if (id && id !== store.state.sessionId) store.openSession(id, { quiet: inPanel });
+		if (id && id !== store.state.sessionId) store.openSession(id, { quiet: reopened(id) });
 		else if (!id && store.state.sessionId) store.startNewChat();
 	}
 );
@@ -420,16 +466,19 @@ async function leavePage() {
 }
 provide("leavePage", leavePage);
 
-// the tab names the chat, or the page and its record as the page's bar does
+// the tab names the chat, or the page and its record as the page's bar does; an app's page names
+// it in its own header
 watch(
 	() => {
 		if (!pageKind.value) return store.state.session?.title;
 		const { record } = route.params;
-		return record === "new" ? `New ${SPECS[pageKind.value].singular}` : record;
+		return record === "new" ? __("New {0}", [SPECS[pageKind.value].singular]) : record;
 	},
 	(title) => {
-		if (!inPanel) document.title = title ? `${title} · Flow` : "Flow";
-	}
+		if (embedded) host?.title(title || null);
+		else if (ownsWindow) document.title = title ? `${title} · Flow` : "Flow";
+	},
+	{ immediate: embedded }
 );
 
 let uninstallShortcuts = null;
@@ -439,28 +488,28 @@ let unmeasure = null;
 onMounted(async () => {
 	// an island lays out by its own box, which a panel narrows; the page's width says nothing
 	unmeasure = measureLayoutBy(root.value);
-	if (!inPanel) uninstallShortcuts = installShortcuts(store);
+	// they capture the window's keys, which an app's page keeps
+	if (ownsWindow) uninstallShortcuts = installShortcuts(store);
 	uninstallFocusRings = installFocusRings(
 		...[root.value, root.value.getRootNode().host].filter(Boolean)
 	);
-	// the page around the panel owns the window's viewport
-	if (!inPanel) uninstallViewport = installViewport();
+	// the app around the chat owns the window's viewport
+	if (ownsWindow) uninstallViewport = installViewport();
 	store.refreshModels();
 	await store.refreshSessions();
 	// the route watcher, a click or a first message may have moved on while the list loaded,
 	// and a page keeps its place
 	if (store.state.sessionId || store.state.conversation.sending.length || route.params.kind)
 		return;
-	// an address asking for a new chat (?new=1) gets one
-	const wanted =
-		route.params.session ?? (route.query.new ? null : store.state.prefs.lastSession);
-	if (
-		wanted &&
-		(route.params.session ||
-			store.state.sessions.some((session) => session.session_id === wanted))
-	)
-		store.openSession(wanted, { quiet: inPanel });
+	// an address with no chat is a new one
+	const wanted = route.params.session;
+	if (wanted) store.openSession(wanted, { quiet: reopened(wanted) });
 });
+// in the panel or on an app's page, a chat the user didn't pick: the one it last showed, or Back
+// to one, either of which may since be gone. One an app asked for is picked
+function reopened(id) {
+	return !ownsWindow && id !== mode.askedSession;
+}
 onBeforeUnmount(() => {
 	uninstallShortcuts?.();
 	uninstallFocusRings?.();

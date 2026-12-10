@@ -24,6 +24,10 @@ import typing
 import warnings
 from importlib.metadata import version
 
+if typing.TYPE_CHECKING:
+	from frappe.model.document import Document
+	from frappe.model.meta import Meta
+
 
 def colorize(text, color_code):
 	if sys.stdout.isatty():
@@ -555,331 +559,6 @@ def tests_timeout(*args, **kwargs):
 	return timeout(*args, **kwargs)
 
 
-def get_tests_CompatFrappeTestCase():
-	"""Unfortunately, due to circular imports, we just have to copy the entire old implementation here, even though IntegrationTestCase is overwhelmingly api-compatible."""
-	import copy
-	import datetime
-	import unittest
-	from collections.abc import Sequence
-	from contextlib import contextmanager
-
-	import frappe
-	from frappe.model.document import Document
-	from frappe.utils import cint
-
-	datetime_like_types = (datetime.datetime, datetime.date, datetime.time, datetime.timedelta)
-
-	def _commit_watcher():
-		import traceback
-
-		print("Warning:, transaction committed during tests.")
-		traceback.print_stack(limit=10)
-
-	def _rollback_db():
-		frappe.db.value_cache.clear()
-		frappe.db.rollback()
-
-	def _restore_thread_locals(flags):
-		frappe.local.flags = flags
-		frappe.local.error_log = []
-		frappe.local.message_log = []
-		frappe.local.debug_log = []
-		frappe.local.conf = frappe._dict(frappe.get_site_config())
-		frappe.local.cache = {}
-		frappe.local.lang = "en"
-		frappe.local.preload_assets = {"style": [], "script": [], "icons": []}
-
-		if hasattr(frappe.local, "request"):
-			delattr(frappe.local, "request")
-
-	class FrappeTestCase(unittest.TestCase):
-		"""Base test class for Frappe tests.
-
-
-		If you specify `setUpClass` then make sure to call `super().setUpClass`
-		otherwise this class will become ineffective.
-		"""
-
-		@deprecated(
-			"frappe.tests.utils.FrappeTestCase",
-			"2024-20-08",
-			"v17",
-			"Import `frappe.tests.UnitTestCase` or `frappe.tests.IntegrationTestCase` respectively instead of `frappe.tests.utils.FrappeTestCase` - also see wiki for more info: https://github.com/frappe/frappe/wiki#testing-guide",
-		)
-		def __new__(cls, *args, **kwargs):
-			return super().__new__(cls)
-
-		TEST_SITE = "test_site"
-
-		SHOW_TRANSACTION_COMMIT_WARNINGS = False
-		maxDiff = 10_000  # prints long diffs but useful in CI
-
-		@classmethod
-		def setUpClass(cls) -> None:
-			cls.TEST_SITE = getattr(frappe.local, "site", None) or cls.TEST_SITE
-			frappe.init(cls.TEST_SITE)
-			cls.ADMIN_PASSWORD = frappe.get_conf(cls.TEST_SITE).admin_password
-			cls._primary_connection = frappe.local.db
-			cls._secondary_connection = None
-			# flush changes done so far to avoid flake
-			frappe.db.commit()  # nosemgrep
-			if cls.SHOW_TRANSACTION_COMMIT_WARNINGS:
-				frappe.db.before_commit.add(_commit_watcher)
-
-			# enqueue teardown actions (executed in LIFO order)
-			cls.addClassCleanup(_restore_thread_locals, copy.deepcopy(frappe.local.flags))
-			cls.addClassCleanup(_rollback_db)
-
-			return super().setUpClass()
-
-		def _apply_debug_decorator(self, exceptions=()):
-			from frappe.tests.utils import debug_on
-
-			setattr(self, self._testMethodName, debug_on(*exceptions)(getattr(self, self._testMethodName)))
-
-		def assertSequenceSubset(self, larger: Sequence, smaller: Sequence, msg=None):
-			"""Assert that `expected` is a subset of `actual`."""
-			self.assertTrue(set(smaller).issubset(set(larger)), msg=msg)
-
-		# --- Frappe Framework specific assertions
-		def assertDocumentEqual(self, expected, actual):
-			"""Compare a (partial) expected document with actual Document."""
-
-			if isinstance(expected, Document):
-				expected = expected.as_dict()
-
-			for field, value in expected.items():
-				if isinstance(value, list):
-					actual_child_docs = actual.get(field)
-					self.assertEqual(len(value), len(actual_child_docs), msg=f"{field} length should be same")
-					for exp_child, actual_child in zip(value, actual_child_docs, strict=False):
-						self.assertDocumentEqual(exp_child, actual_child)
-				else:
-					self._compare_field(value, actual.get(field), actual, field)
-
-		def _compare_field(self, expected, actual, doc: Document, field: str):
-			msg = f"{field} should be same."
-
-			if isinstance(expected, float):
-				precision = doc.precision(field)
-				self.assertAlmostEqual(
-					expected, actual, places=precision, msg=f"{field} should be same to {precision} digits"
-				)
-			elif isinstance(expected, bool | int):
-				self.assertEqual(expected, cint(actual), msg=msg)
-			elif isinstance(expected, datetime_like_types) or isinstance(actual, datetime_like_types):
-				self.assertEqual(str(expected), str(actual), msg=msg)
-			else:
-				self.assertEqual(expected, actual, msg=msg)
-
-		def normalize_html(self, code: str) -> str:
-			"""Formats HTML consistently so simple string comparisons can work on them."""
-			from bs4 import BeautifulSoup
-
-			return BeautifulSoup(code, "html.parser").prettify(formatter=None)
-
-		def normalize_sql(self, query: str) -> str:
-			"""Formats SQL consistently so simple string comparisons can work on them."""
-			import sqlparse
-
-			return sqlparse.format(query.strip(), keyword_case="upper", reindent=True, strip_comments=True)
-
-		@contextmanager
-		def primary_connection(self):
-			"""Switch to primary DB connection
-
-			This is used for simulating multiple users performing actions by simulating two DB connections"""
-			try:
-				current_conn = frappe.local.db
-				frappe.local.db = self._primary_connection
-				yield
-			finally:
-				frappe.local.db = current_conn
-
-		@contextmanager
-		def secondary_connection(self):
-			"""Switch to secondary DB connection."""
-			if self._secondary_connection is None:
-				frappe.connect()  # get second connection
-				self._secondary_connection = frappe.local.db
-
-			try:
-				current_conn = frappe.local.db
-				frappe.local.db = self._secondary_connection
-				yield
-			finally:
-				frappe.local.db = current_conn
-				self.addCleanup(self._rollback_connections)
-
-		def _rollback_connections(self):
-			self._primary_connection.rollback()
-			self._secondary_connection.rollback()
-
-		def assertQueryEqual(self, first: str, second: str):
-			self.assertEqual(self.normalize_sql(first), self.normalize_sql(second))
-
-		@contextmanager
-		def assertQueryCount(self, count):
-			queries = []
-
-			def _sql_with_count(*args, **kwargs):
-				ret = orig_sql(*args, **kwargs)
-				# `last_query` is a lazy wrapper on every driver except MariaDB
-				# (LazyMogrify on SQLite, LazyDecode on Postgres); the join below
-				# needs real strings. Matches IntegrationTestCase.assertQueryCount.
-				queries.append(str(args[0].last_query))
-				return ret
-
-			try:
-				orig_sql = frappe.db.__class__.sql
-				frappe.db.__class__.sql = _sql_with_count
-				yield
-				self.assertLessEqual(len(queries), count, msg="Queries executed: \n" + "\n\n".join(queries))
-			finally:
-				frappe.db.__class__.sql = orig_sql
-
-		@contextmanager
-		def assertRedisCallCounts(self, count):
-			commands = []
-
-			def execute_command_and_count(*args, **kwargs):
-				ret = orig_execute(*args, **kwargs)
-				key_len = 2
-				if "H" in args[0]:
-					key_len = 3
-				commands.append((args)[:key_len])
-				return ret
-
-			try:
-				orig_execute = frappe.cache.execute_command
-				frappe.cache.execute_command = execute_command_and_count
-				yield
-				self.assertLessEqual(
-					len(commands), count, msg="commands executed: \n" + "\n".join(str(c) for c in commands)
-				)
-			finally:
-				frappe.cache.execute_command = orig_execute
-
-		@contextmanager
-		def assertRowsRead(self, count):
-			rows_read = 0
-
-			def _sql_with_count(*args, **kwargs):
-				nonlocal rows_read
-
-				ret = orig_sql(*args, **kwargs)
-				# count of last touched rows as per DB-API 2.0 https://peps.python.org/pep-0249/#rowcount
-				rows_read += cint(frappe.db._cursor.rowcount)
-				return ret
-
-			try:
-				orig_sql = frappe.db.sql
-				frappe.db.sql = _sql_with_count
-				yield
-				self.assertLessEqual(rows_read, count, msg="Queries read more rows than expected")
-			finally:
-				# assigning the original back would keep `sql` on the instance and hide patches on the class
-				vars(frappe.db).pop("sql", None)
-
-		@classmethod
-		def enable_safe_exec(cls) -> None:
-			"""Enable safe exec and disable them after test case is completed."""
-			from frappe.installer import update_site_config
-			from frappe.utils.safe_exec import SAFE_EXEC_CONFIG_KEY
-
-			cls._common_conf = os.path.join(frappe.local.sites_path, "common_site_config.json")
-			update_site_config(SAFE_EXEC_CONFIG_KEY, 1, validate=False, site_config_path=cls._common_conf)
-
-			cls.addClassCleanup(
-				lambda: update_site_config(
-					SAFE_EXEC_CONFIG_KEY, 0, validate=False, site_config_path=cls._common_conf
-				)
-			)
-
-		@contextmanager
-		def set_user(self, user: str):
-			try:
-				old_user = frappe.session.user
-				frappe.set_user(user)
-				yield
-			finally:
-				frappe.set_user(old_user)
-
-		@contextmanager
-		def switch_site(self, site: str):
-			"""Switch connection to different site.
-			Note: Drops current site connection completely."""
-
-			try:
-				old_site = frappe.local.site
-				frappe.init(site, force=True)
-				frappe.connect()
-				yield
-			finally:
-				frappe.init(old_site, force=True)
-				frappe.connect()
-
-		@contextmanager
-		def freeze_time(self, time_to_freeze, is_utc=False, *args, **kwargs):
-			from zoneinfo import ZoneInfo
-
-			from freezegun import freeze_time
-
-			from frappe.utils.data import convert_utc_to_timezone, get_datetime, get_system_timezone
-
-			if not is_utc:
-				# Freeze time expects UTC or tzaware objects. We have neither, so convert to UTC.
-				time_to_freeze = (
-					get_datetime(time_to_freeze)
-					.replace(tzinfo=ZoneInfo(get_system_timezone()))
-					.astimezone(ZoneInfo("UTC"))
-				)
-
-			with freeze_time(time_to_freeze, *args, **kwargs):
-				yield
-
-	return FrappeTestCase
-
-
-# remove alongside get_tests_CompatFrappeTestCase
-def get_compat_frappe_test_case_preparation(cfg):
-	import unittest
-
-	import frappe
-	from frappe.testing.environment import IntegrationTestPreparation
-
-	class FrappeTestCasePreparation(IntegrationTestPreparation):
-		def __call__(self, suite: unittest.TestSuite, app: str, category: str) -> None:
-			super().__call__(suite, app, category)
-			candidates = []
-			app_path = frappe.get_app_path(app)
-			for path, folders, files in os.walk(frappe.get_app_path(app)):
-				for dontwalk in ("locals", ".git", "public", "__pycache__"):
-					if dontwalk in folders:
-						folders.remove(dontwalk)
-
-				# for predictability
-				folders.sort()
-				files.sort()
-
-				# print path
-				for filename in files:
-					if filename.startswith("test_") and filename.endswith(".py"):
-						relative_path = os.path.relpath(path, app_path)
-						if relative_path == ".":
-							module_name = app
-						else:
-							relative_path = relative_path.replace("/", ".")
-							module_name = os.path.splitext(filename)[0]
-							module_name = f"{app}.{relative_path}.{module_name}"
-
-						module = frappe.get_module(module_name)
-						candidates.append((module, path, filename))
-			compat_preload_test_records_upfront(candidates)
-
-	return FrappeTestCasePreparation(cfg)
-
-
 @deprecated(
 	"frappe.model.trace.traced_field_context",
 	"2024-20-08",
@@ -1055,3 +734,112 @@ def get_gravatar(email: str) -> str:
 @deprecated("frappe.desk.page.setup_wizard.install_fixtures._", "2026-07-16", "v17", "Use N_ instead")
 def _(x, *args, **kwargs):
 	return x
+
+
+@deprecated(
+	"frappe.desk.form.load.get_title_values_for_link_and_dynamic_link_fields",
+	"2026-11-24",
+	"v18",
+	"Use frappe.desk.link_title.get_doc_link_titles, which fetches titles in one query per doctype.",
+)
+def get_title_values_for_link_and_dynamic_link_fields(doc, link_fields=None):
+	import frappe
+
+	link_titles = {}
+
+	if not link_fields:
+		meta = frappe.get_meta(doc.doctype)
+		link_fields = meta.get_link_fields() + meta.get_dynamic_link_fields()
+
+	for field in link_fields:
+		if not (doc_fieldvalue := getattr(doc, field.fieldname, None)):
+			continue
+
+		doctype = field.options if field.fieldtype == "Link" else doc.get(field.options)
+
+		meta = frappe.get_meta(doctype) if doctype else None
+		if not meta or not meta.title_field or not meta.show_title_field_in_link:
+			continue
+
+		link_title = frappe.db.get_value(doctype, doc_fieldvalue, meta.title_field, cache=True, order_by=None)
+		link_titles.update({doctype + "::" + doc_fieldvalue: link_title or doc_fieldvalue})
+
+	return link_titles
+
+
+@deprecated(
+	"frappe.desk.form.load.get_title_values_for_table_and_multiselect_fields",
+	"2026-11-24",
+	"v18",
+	"Use frappe.desk.link_title.get_doc_link_titles, which fetches titles in one query per doctype.",
+)
+def get_title_values_for_table_and_multiselect_fields(doc, table_fields=None):
+	import frappe
+
+	link_titles = {}
+
+	if not table_fields:
+		meta = frappe.get_meta(doc.doctype)
+		table_fields = meta.get_table_fields(include_computed=True)
+
+	for field in table_fields:
+		if not doc.get(field.fieldname):
+			continue
+
+		for value in doc.get(field.fieldname):
+			link_titles.update(get_title_values_for_link_and_dynamic_link_fields(value))
+
+	return link_titles
+
+
+@deprecated(
+	"frappe.www.printview.set_title_values_for_link_and_dynamic_link_fields",
+	"2026-11-24",
+	"v18",
+	"Use frappe.desk.link_title.get_doc_link_titles, which fetches titles in one query per doctype.",
+)
+def set_title_values_for_link_and_dynamic_link_fields(
+	meta: "Meta", doc: "Document", parent_doc: "Document" | None = None
+) -> None:
+	import frappe
+
+	if parent_doc and not parent_doc.get("__link_titles"):
+		setattr(parent_doc, "__link_titles", {})
+	elif doc and not doc.get("__link_titles"):
+		setattr(doc, "__link_titles", {})
+
+	for field in meta.get_link_fields() + meta.get_dynamic_link_fields():
+		if not doc.get(field.fieldname):
+			continue
+
+		# If link field, then get doctype from options
+		# If dynamic link field, then get doctype from dependent field
+		doctype = field.options if field.fieldtype == "Link" else doc.get(field.options)
+
+		meta = frappe.get_meta(doctype)
+		if not meta or not meta.title_field or not meta.show_title_field_in_link:
+			continue
+
+		link_title = frappe.get_cached_value(doctype, doc.get(field.fieldname), meta.title_field)
+		if parent_doc:
+			parent_doc.__link_titles[f"{doctype}::{doc.get(field.fieldname)}"] = link_title
+		elif doc:
+			doc.__link_titles[f"{doctype}::{doc.get(field.fieldname)}"] = link_title
+
+
+@deprecated(
+	"frappe.www.printview.set_title_values_for_table_and_multiselect_fields",
+	"2026-11-24",
+	"v18",
+	"Use frappe.desk.link_title.get_doc_link_titles, which fetches titles in one query per doctype.",
+)
+def set_title_values_for_table_and_multiselect_fields(meta: "Meta", doc: "Document") -> None:
+	import frappe
+
+	for field in meta.get_table_fields(include_computed=True):
+		if not doc.get(field.fieldname):
+			continue
+
+		_meta = frappe.get_meta(field.options)
+		for value in doc.get(field.fieldname):
+			set_title_values_for_link_and_dynamic_link_fields(_meta, value, doc)

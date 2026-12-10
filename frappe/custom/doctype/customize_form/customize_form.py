@@ -18,6 +18,7 @@ from frappe.core.doctype.doctype.doctype import (
 	check_email_append_to,
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
+	validate_decimal_length,
 	validate_fields_for_doctype,
 	validate_series,
 )
@@ -107,7 +108,7 @@ class CustomizeForm(Document):
 		frappe.db.delete("Singles", {"doctype": "Customize Form"})
 		frappe.db.delete("Customize Form Field")
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def fetch_to_customize(self):
 		self.clear_existing_doc()
 		if not self.doc_type:
@@ -174,7 +175,7 @@ class CustomizeForm(Document):
 			if "auto_repeat" in all_fields:
 				return
 
-			insert_after = self.fields[len(self.fields) - 1].fieldname
+			insert_after = self.fields[-1].fieldname if self.fields else None
 			create_custom_field(
 				self.doc_type,
 				dict(
@@ -234,7 +235,7 @@ class CustomizeForm(Document):
 		self.doc_type = doc_type
 		self.name = "Customize Form"
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def save_customization(self):
 		if not self.doc_type:
 			return
@@ -343,6 +344,7 @@ class CustomizeForm(Document):
 				self.make_property_setter(prop, self.get(prop), prop_type)
 
 	def set_property_setters_for_docfield(self, meta, df, meta_df):
+		validate_decimal_length(df, meta_df[0])
 		for prop, prop_type in docfield_properties.items():
 			if prop != "idx" and (df.get(prop) or "") != (meta_df[0].get(prop) or ""):
 				if not self.allow_property_change(prop, meta_df, df, meta):
@@ -508,6 +510,9 @@ class CustomizeForm(Document):
 		for prop in docfield_properties:
 			d.set(prop, df.get(prop))
 
+		if df.fieldname and df.fieldname.startswith("custom_"):
+			d.fieldname = "".join(c for c in df.fieldname if c.isalnum() or c == "_")
+
 		if i != 0:
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
@@ -526,6 +531,7 @@ class CustomizeForm(Document):
 			return
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
+		validate_decimal_length(df, custom_field)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):
@@ -561,15 +567,15 @@ class CustomizeForm(Document):
 				frappe.delete_doc("Custom Field", df.name)
 
 	def make_property_setter(self, prop, value, property_type, fieldname=None, apply_on=None, row_name=None):
-		delete_property_setter(self.doc_type, prop, fieldname, row_name)
+		if not apply_on:
+			apply_on = "DocField" if fieldname else "DocType"
+
+		delete_property_setter(self.doc_type, prop, fieldname, row_name, apply_on)
 
 		property_value = self.get_existing_property_value(prop, fieldname)
 
 		if property_value == value:
 			return
-
-		if not apply_on:
-			apply_on = "DocField" if fieldname else "DocType"
 
 		# create a new property setter
 		frappe.make_property_setter(
@@ -642,7 +648,7 @@ class CustomizeForm(Document):
 
 		self.flags.update_db = True
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset_to_defaults(self):
 		if not self.doc_type:
 			return
@@ -650,7 +656,7 @@ class CustomizeForm(Document):
 		reset_customization(self.doc_type)
 		self.fetch_to_customize()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset_layout(self):
 		if not self.doc_type:
 			return
@@ -668,7 +674,7 @@ class CustomizeForm(Document):
 		frappe.clear_cache(doctype=self.doc_type)
 		self.fetch_to_customize()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def trim_table(self):
 		"""Removes database fields that don't exist in the doctype.
 
@@ -693,7 +699,7 @@ class CustomizeForm(Document):
 		return any(map(in_field_group, ALLOWED_FIELDTYPE_CHANGE))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_orphaned_columns(doctype: str):
 	frappe.only_for("System Manager")
 	frappe.db.begin(read_only=True)  # Avoid any potential bug from writing to db
@@ -729,7 +735,7 @@ def is_standard_or_system_generated_field(df):
 	return not df.get("is_custom_field") or df.get("is_system_generated")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_link_filters_from_doc_without_customisations(doctype: str, fieldname: str):
 	"""Get the filters of a link field from a doc without customisations
 	In backend the customisations are not applied.

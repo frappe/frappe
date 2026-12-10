@@ -92,7 +92,12 @@ export class Desk {
 			await input.press("Enter");
 			await input.blur();
 			await expect(dropdown).toHaveCount(0);
-			await expect(input).toHaveValue(value);
+			// a Link that shows titles displays the title, so check the value it holds
+			await expect
+				.poll(() =>
+					input.evaluate((el) => el.closest(".frappe-control").fieldobj.get_value())
+				)
+				.toBe(value);
 		} else if (fieldtype === "Select") {
 			await input.selectOption(value);
 		} else {
@@ -152,7 +157,7 @@ export class Desk {
 
 	async select_form_tab(label) {
 		await this.page
-			.locator(".form-tabs-list [data-toggle='tab']", { hasText: label })
+			.locator(".form-tabs-list [role='tab']", { hasText: label })
 			.first()
 			.click();
 	}
@@ -198,11 +203,9 @@ export class Desk {
 		await expect(this.page.locator(".filter-popover")).toHaveCount(0);
 	}
 
-	// a filter row's field picker opens as a combobox panel in <body>
+	// a filter row's field picker is searched in the field itself
 	async pick_filter_field(label) {
-		const input = this.page.locator(
-			".es-combobox__panel[data-state='open'] .es-combobox__input"
-		);
+		const input = this.page.locator("input.es-combobox__value:focus");
 		await input.fill(label);
 		await input.press("Enter");
 	}

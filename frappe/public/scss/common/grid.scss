@@ -194,6 +194,18 @@
 	vertical-align: middle;
 }
 
+// 24px pills on a 19.5px text line: centred on it, so the row keeps its height;
+// the pills clip sideways, so the cell must not cut their top and bottom
+.grid-static-col .static-area:has(> .grid-static-pills) {
+	overflow: visible;
+}
+
+.grid-static-col .grid-static-pills {
+	flex-wrap: nowrap;
+	overflow: hidden;
+	margin-block: calc(var(--spacing) * -0.625);
+}
+
 .grid-static-col:focus-visible {
 	@include grid-focus();
 }
@@ -280,6 +292,9 @@
 	.col:last-child {
 		border-right: none;
 		min-width: 0;
+	}
+
+	.col:last-child:not(.grid-data-last) {
 		display: flex;
 		justify-content: center;
 		align-items: center;
@@ -398,6 +413,11 @@
 			> .es-combobox__value {
 				height: 21px;
 			}
+		}
+
+		// 24px pills: 2px less padding keeps the cell as tall as the others
+		.es-combobox--multi:not([data-as-text]) {
+			padding-block: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
 		}
 
 		// the outline is drawn outside the cell, where neighbouring cells hide it
@@ -520,7 +540,11 @@
 	border-bottom: 1px solid var(--table-border-color);
 	background-color: var(--fg-color);
 
-	@include transition(0.2s);
+	transition: 0.2s;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 
 	td {
 		vertical-align: top;
@@ -967,7 +991,7 @@ body.grid-col-resizing {
 	}
 }
 
-.grid-import-panel .file-preview-container + .justify-content-end {
+.grid-import-panel .file-preview-container + .justify-end {
 	display: none;
 }
 

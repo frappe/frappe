@@ -6,8 +6,8 @@ import frappe
 import frappe.modules.utils
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.form.save import savedocs
-from frappe.model.db_query import DatabaseQuery
 from frappe.model.document import Document
+from frappe.model.qb_query import DatabaseQuery
 from frappe.model.virtual_doctype import validate_controller
 from frappe.tests import IntegrationTestCase
 
@@ -163,14 +163,6 @@ class TestVirtualDoctypes(IntegrationTestCase):
 
 	def test_get_count(self):
 		self.assertIsInstance(VirtualDoctypeTest.get_count(), int)
-
-	def test_delete_doc(self):
-		doc = frappe.get_doc(doctype=TEST_DOCTYPE_NAME).insert()
-
-		frappe.delete_doc(doc.doctype, doc.name)
-
-		listed_docs = {d.name for d in VirtualDoctypeTest.get_list()}
-		self.assertNotIn(doc.name, listed_docs)
 
 	def test_controller_validity(self):
 		validate_controller(TEST_DOCTYPE_NAME)

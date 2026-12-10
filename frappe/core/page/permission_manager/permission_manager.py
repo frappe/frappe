@@ -17,6 +17,7 @@ from frappe.permissions import (
 	add_permission,
 	get_all_perms,
 	get_linked_doctypes,
+	is_sync_tombstone,
 	reset_perms,
 	setup_custom_perms,
 	update_permission_property,
@@ -27,7 +28,7 @@ from frappe.utils.user import get_users_with_role as _get_user_with_role
 not_allowed_in_permission_manager = ["DocType", "Patch Log", "Module Def"]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_roles_and_doctypes():
 	frappe.only_for("System Manager")
 
@@ -77,7 +78,7 @@ def get_roles_and_doctypes():
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permissions(doctype: str | None = None, role: str | None = None):
 	frappe.only_for("System Manager")
 
@@ -113,13 +114,13 @@ def get_permissions(doctype: str | None = None, role: str | None = None):
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add(parent: str, role: str, permlevel: int):
 	frappe.only_for("System Manager")
 	add_permission(parent, role, permlevel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update(
 	doctype: str,
 	role: str,
@@ -159,7 +160,7 @@ def update(
 	return "refresh" if out else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove(doctype: str, role: str, permlevel: int, if_owner: str | int = 0):
 	frappe.only_for("System Manager")
 	setup_custom_perms(doctype)
@@ -176,7 +177,7 @@ def remove(doctype: str, role: str, permlevel: int, if_owner: str | int = 0):
 	validate_permissions_for_doctype(doctype, for_remove=True, alert=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset(doctype: str):
 	frappe.only_for("System Manager")
 
@@ -210,13 +211,13 @@ def reset(doctype: str):
 		frappe.flags.pop("skip_perm_log_for_doctype", None)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_users_with_role(role: str):
 	frappe.only_for("System Manager")
 	return _get_user_with_role(role)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_standard_permissions(doctype: str):
 	frappe.only_for("System Manager")
 	meta = frappe.get_meta(doctype)
@@ -226,10 +227,11 @@ def get_standard_permissions(doctype: str):
 	else:
 		# also used to setup permissions via patch
 		path = get_file_path(meta.module, "DocType", doctype)
-		return read_doc_from_file(path).get("permissions")
+		permissions = read_doc_from_file(path).get("permissions", [])
+		return [permission for permission in permissions if not is_sync_tombstone(permission)]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permission_logs(doctype: str | None = None, limit: int = 20) -> list:
 	"""Return recent Permission Log entries for the given DocType (or all if not specified).
 

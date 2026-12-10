@@ -9,6 +9,7 @@ import redis
 
 import frappe
 from frappe.model.document import get_controller
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, strip_html_tags
 from frappe.utils.data import cstr
 from frappe.utils.html_utils import unescape_html
@@ -327,6 +328,7 @@ def get_routes_to_index():
 def add_route_to_global_search(route):
 	from bs4 import BeautifulSoup
 
+	from frappe.auth import CookieManager
 	from frappe.utils import set_request
 	from frappe.website.serve import get_response_content
 
@@ -335,6 +337,8 @@ def add_route_to_global_search(route):
 
 	try:
 		set_request(method="GET", path=route)
+		# a page may set a cookie, as the login page does when a social login is enabled
+		frappe.local.cookie_manager = CookieManager()
 		content = get_response_content(route)
 		soup = BeautifulSoup(content, "html.parser")
 		page_content = soup.find(class_="page_content")
@@ -508,7 +512,7 @@ def delete_for_document(doc):
 	frappe.db.delete("__global_search", {"doctype": doc.doctype, "name": doc.name})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	"""
 	Search for given text in __global_search
@@ -520,7 +524,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	from frappe.desk.doctype.global_search_settings.global_search_settings import (
 		get_doctypes_for_global_search,
 	)
-	from frappe.query_builder.functions import Match
+	from frappe.query_builder.functions import Lower, Match
 
 	results = []
 	sorted_results = []
@@ -541,6 +545,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 			frappe.qb.from_(global_search)
 			.select(global_search.doctype, global_search.name, global_search.content, rank.as_("rank"))
 			.where(rank)
+			.orderby(Lower(global_search.name) == word.lower(), order=frappe.qb.desc)
 			.orderby("rank", order=frappe.qb.desc)
 			.limit(limit)
 		)
@@ -557,7 +562,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 
 		results.extend(result)
 
-	for r in sort_search_results(results, allowed_doctypes):
+	for r in sort_search_results(results, allowed_doctypes, text):
 		if r.rank > 0.0:
 			try:
 				meta = frappe.get_meta(r.doctype)
@@ -574,10 +579,11 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	return sorted_results
 
 
-def sort_search_results(results: list, doctypes: list[str]) -> list:
-	"""Order hits by the DocType priority from Global Search Settings, then by relevance."""
+def sort_search_results(results: list, doctypes: list[str], text: str = "") -> list:
+	"""Order hits by exact name match, then the DocType priority from Global Search Settings, then relevance."""
 	priority = {doctype: idx for idx, doctype in enumerate(doctypes)}
-	return sorted(results, key=lambda r: (priority[r.doctype], -r.rank))
+	words = {word.strip().lower() for word in text.split("&")}
+	return sorted(results, key=lambda r: (r.name.lower() not in words, priority[r.doctype], -r.rank))
 
 
 WEB_SEARCH_MAX_SEGMENTS = 5
@@ -585,7 +591,8 @@ WEB_SEARCH_MAX_LIMIT = 100
 WEB_SEARCH_MAX_TEXT_LENGTH = 1000
 
 
-@frappe.whitelist(allow_guest=True)  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep
+@rate_limit(limit=30, seconds=60)
 def web_search(text: str, scope: str | None = None, start: int = 0, limit: int = 20):
 	"""
 	Search for given text in __global_search where published = 1
@@ -596,7 +603,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 	:return: Array of result objects
 	"""
 
-	from frappe.query_builder.custom import build_fts5_prefix_query
+	from frappe.query_builder.custom import build_fts5_prefix_query, prefix_tsquery_sql
 
 	limit = max(0, min(cint(limit), WEB_SEARCH_MAX_LIMIT))
 	start = max(0, cint(start))
@@ -619,7 +626,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 		mariadb_conditions += "MATCH(`content`) AGAINST ({} IN BOOLEAN MODE)".format(
 			frappe.db.escape("+" + search_text + "*")
 		)
-		postgres_conditions += f"to_tsvector('english', \"content\") @@ plainto_tsquery('english', {frappe.db.escape(search_text)})"
+		postgres_conditions += f"to_tsvector('english', \"content\") @@ {prefix_tsquery_sql(search_text)}"
 		sqlite_conditions += "`content` MATCH %(sqlite_search_query)s"
 
 		values = {

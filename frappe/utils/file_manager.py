@@ -9,7 +9,7 @@ from copy import copy
 from urllib.parse import unquote
 
 import frappe
-from frappe import _, conf
+from frappe import _
 from frappe.query_builder.utils import DocType
 from frappe.utils import call_hook_method, cint, cstr, encode, get_files_path, get_hook_method
 
@@ -227,7 +227,9 @@ def save_file_on_filesystem(fname, content, content_type=None, is_private=0):
 
 
 def get_max_file_size():
-	return conf.get("max_file_size") or 10485760
+	from frappe.core.api.file import get_max_file_size
+
+	return get_max_file_size()
 
 
 def check_max_file_size(content):
@@ -427,7 +429,7 @@ def get_file_name(fname, optional_suffix):
 	return fname
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_attachments(doctype: str, name: str | int, attachments: str | list[str]):
 	"""Add attachments to the given DocType"""
 	if not frappe.has_permission(doctype, "write", doc=name):

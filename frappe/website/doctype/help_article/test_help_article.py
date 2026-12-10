@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestHelpArticle(IntegrationTestCase):
@@ -36,6 +37,15 @@ class TestHelpArticle(IntegrationTestCase):
 		self.help_article.load_from_db()
 		self.assertEqual(self.help_article.helpful, 1)
 		self.assertEqual(self.help_article.not_helpful, 1)
+
+	def test_author_defaults_to_full_name(self):
+		user = get_user_by_email("test@example.com")
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+		self.assertEqual(
+			frappe.new_doc("Help Article").author, frappe.db.get_value("User", user, "full_name")
+		)
 
 	def test_category_disable(self):
 		self.help_article.load_from_db()

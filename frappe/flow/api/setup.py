@@ -27,12 +27,11 @@ SERVER_PROVIDER = "custom_openai"
 NO_CREDIT = ("credit balance", "insufficient_quota", "billing", "payment required", "quota")
 # and when it has no model by that name
 NO_MODEL = ("not a valid model", "model_not_found", "does not exist", "invalid model", "unknown model")
-# set while Grove's gateway isn't answering, so each open of Flow doesn't wait on it
-GROVE_DOWN_CACHE = "flow_grove_down"
 # the one Grove model that works today, the one a site with a Grove key starts with
 GROVE_MODEL = "openai/gpt-6-luna"  # as Grove lists it, under its vendor
 # where a key is checked when the models list doesn't need one
 KEY_URLS = {"openrouter": "https://openrouter.ai/api/v1/key"}
+CONNECT_DOCTYPES = ("Flow Provider", "Flow Model")
 
 
 @frappe.whitelist()
@@ -97,6 +96,17 @@ def connect(provider: str, api_key: str | None = None, base_url: str | None = No
 	return {"ok": True}
 
 
+@frappe.whitelist(methods=["POST"])
+def use_site_key() -> dict[str, Any]:
+	"""Add Grove with the site's key, once its notice is accepted."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
+	_check_can_connect()
+	if add_site_provider():
+		return {"ok": True}
+	return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(SITE_PROVIDER)))
+
+
 @frappe.whitelist()
 def services() -> dict[str, Any]:
 	"""The Models tab: each provider with its models, and the models that carry a key of their own.
@@ -128,11 +138,17 @@ def services() -> dict[str, Any]:
 def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str, Any]:
 	"""One of `provider`'s models, named as people know it, saved once it answers one message (one
 	saved already is switched on). One that doesn't is not saved, and its `check` says why."""
+	from frappe.flow.lib.model import SITE_PROVIDER, site_credentials
+
 	frappe.has_permission("Flow Model", "create", throw=True)
 	model = model_id.strip().removeprefix(f"{provider}/")
 	service = frappe.get_doc("Flow Provider", provider)
 	service.check_permission("read")
-	args = (f"{provider}/{model}", service.get_password("api_key", raise_exception=False), service.base_url)
+	api_key, base_url = service.get_password("api_key", raise_exception=False), service.base_url
+	if provider == SITE_PROVIDER:  # Grove's key and gateway are in site config
+		credentials = site_credentials()
+		api_key, base_url = credentials["api_key"], credentials["base_url"]
+	args = (f"{provider}/{model}", api_key, base_url)
 	# one that doesn't chat may embed, whatever its name or LiteLLM knows of it; the first run
 	# wants one to chat with
 	refused, embedding = _check(*args), False
@@ -153,23 +169,27 @@ def remove_provider(provider: str) -> None:
 	frappe.delete_doc("Flow Provider", provider)
 
 
-def sync_site_provider() -> None:
-	"""On Flow's first open, a site whose config has a Grove key gets the Grove provider and its
-	model, so the Assistant chats without setup. The key stays in site config. A gateway that
-	doesn't answer, or a key without the model, adds nothing, so setup shows; an open five
-	minutes later asks again."""
+def offers_site_key() -> bool:
+	"""Whether the first run offers the site's Grove key."""
 	from frappe.flow.lib.model import SITE_PROVIDER, site_key
 
-	if frappe.db.exists("Flow Provider", SITE_PROVIDER) or frappe.cache.get_value(GROVE_DOWN_CACHE):
-		return
+	return can_connect() and not frappe.db.exists("Flow Provider", SITE_PROVIDER) and bool(site_key())
+
+
+def add_site_provider() -> bool:
+	"""Add the Grove provider and its model. False when it can't."""
+	from frappe.flow.lib.model import SITE_PROVIDER, site_key
+
+	if frappe.db.exists("Flow Provider", SITE_PROVIDER):
+		return True
 	key = site_key()
 	if not key:
-		return
+		return False
 	try:
 		response = requests.get(
 			f"{key['gateway_url'].rstrip('/')}/openai/v1/models",
 			headers={"Authorization": f"Bearer {key['api_key']}"},
-			timeout=5,
+			timeout=10,
 		)
 		response.raise_for_status()
 		listed = GROVE_MODEL in [row["id"] for row in response.json()["data"]]
@@ -177,16 +197,13 @@ def sync_site_provider() -> None:
 		frappe.logger("flow").warning("Grove did not list its models", exc_info=True)
 		listed = False
 	if not listed:
-		frappe.cache.set_value(GROVE_DOWN_CACHE, 1, expires_in_sec=5 * 60)
-		return
+		return False
 	frappe.db.savepoint("site_provider")
 	try:
-		frappe.get_doc({"doctype": "Flow Provider", "provider": SITE_PROVIDER, "enabled": 1}).insert(
-			ignore_permissions=True
-		)
+		frappe.get_doc({"doctype": "Flow Provider", "provider": SITE_PROVIDER, "enabled": 1}).insert()
 	except frappe.DuplicateEntryError:
 		frappe.db.rollback(save_point="site_provider")
-		return  # another first open added it
+		return True  # another admin added it
 	title = _title(GROVE_MODEL)
 	if frappe.db.exists("Flow Model", title):
 		title = f"{title} ({_label(SITE_PROVIDER)})"
@@ -198,11 +215,17 @@ def sync_site_provider() -> None:
 			"model_id": GROVE_MODEL,
 			"enabled": 1,
 		}
-	).insert(ignore_permissions=True)
+	).insert()
+	return True
+
+
+def can_connect() -> bool:
+	"""Whether the user may connect an AI service, as Flow's first run does."""
+	return all(frappe.has_permission(doctype, "create") for doctype in CONNECT_DOCTYPES)
 
 
 def _check_can_connect() -> None:
-	for doctype in ("Flow Provider", "Flow Model"):
+	for doctype in CONNECT_DOCTYPES:
 		frappe.has_permission(doctype, "create", throw=True)
 
 
@@ -252,10 +275,16 @@ def _check(
 ) -> dict[str, Any] | None:
 	"""A one-message call to the model, or one input to embed: None when it answers, else why it
 	didn't."""
-	import litellm
+	from frappe.flow.lib.model import SITE_PROVIDER, litellm_route
 
 	provider, _sep, model = model_id.partition("/")
-	kwargs: dict[str, Any] = {"model": model_id, "api_key": api_key, "timeout": 20}
+	route, base_url = litellm_route(model_id, base_url)  # a Grove model is behind its gateway's API
+	if provider == SITE_PROVIDER:
+		return check_grove(route, api_key, base_url, embedding)  # a Grove site never loads LiteLLM
+
+	import litellm
+
+	kwargs: dict[str, Any] = {"model": route, "api_key": api_key, "timeout": 20}
 	if base_url:
 		kwargs["api_base"] = base_url
 	try:
@@ -272,15 +301,51 @@ def _check(
 			"not_offered", _("{0} doesn't offer this model to your key.").format(_label(provider))
 		)
 	except Exception as e:
-		text = str(e).lower()
-		if any(sign in text for sign in NO_CREDIT):
-			return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
-		if "max_tokens" in text or "max tokens" in text:
-			return None  # it answered, only longer than the check allows
-		if any(sign in text for sign in NO_MODEL):
-			return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
-		return _refused("failed", _reason(e))
+		return _refusal_in(e, provider, model)
 	return None
+
+
+def check_grove(route: str, api_key: str | None, base_url: str, embedding: bool) -> dict[str, Any] | None:
+	"""The same check as a plain request to Grove's gateway."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
+	api, _sep, model = route.partition("/")
+	label = _label(SITE_PROVIDER)
+	headers = {"Authorization": f"Bearer {api_key}"}
+	body: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": "ping"}]}
+	if embedding:
+		url, body = f"{base_url}/embeddings", {"model": model, "input": ["ping"]}
+	elif api == "anthropic":
+		url, body["max_tokens"] = f"{base_url}/v1/messages", 16
+		headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
+	else:
+		url, body["max_completion_tokens"] = f"{base_url}/chat/completions", 16
+	try:
+		response = requests.post(url, headers=headers, json=body, timeout=20)
+	except requests.RequestException:
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.ok:
+		return None
+	if response.status_code == 401:
+		return _refused("wrong_key", _("{0} didn't accept this key.").format(label))
+	if response.status_code in (502, 503, 504):
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.status_code in (403, 404):
+		return _refused("not_offered", _("{0} doesn't offer this model to your key.").format(label))
+	error = Exception(response.text or f"Error code: {response.status_code}")
+	return _refusal_in(error, SITE_PROVIDER, model)
+
+
+def _refusal_in(e: Exception, provider: str, model: str) -> dict[str, Any] | None:
+	"""Why a call failed, read from the service's own words; None when it did answer."""
+	text = str(e).lower()
+	if any(sign in text for sign in NO_CREDIT):
+		return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
+	if "max_tokens" in text or "max tokens" in text:
+		return None  # it answered, only longer than the check allows
+	if any(sign in text for sign in NO_MODEL):
+		return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
+	return _refused("failed", _reason(e))
 
 
 def _reason(e: Exception) -> str:
@@ -307,7 +372,7 @@ def _save_model(provider: str, model: str, embedding: bool = False) -> str:
 	model_id = f"{provider}/{model}"
 	if name := frappe.db.get_value("Flow Model", {"model_id": model_id}):
 		frappe.has_permission("Flow Model", "write", doc=name, throw=True)
-		frappe.db.set_value("Flow Model", name, {"enabled": 1, "embedding": embedding})
+		frappe.get_doc("Flow Model", name).db_set({"enabled": 1, "embedding": embedding})
 		return name
 	title = _title(model)
 	if frappe.db.exists("Flow Model", title):

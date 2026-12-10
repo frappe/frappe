@@ -29,7 +29,7 @@ def get_data_keys():
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def export_data(
 	doctype: str | list[str | dict[str, Any]] | None = None,
 	parent_doctype: str | None = None,

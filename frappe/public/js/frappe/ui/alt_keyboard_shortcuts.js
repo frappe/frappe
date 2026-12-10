@@ -1,3 +1,5 @@
+import { is_input, key_target } from "./keyboard";
+
 frappe.provide("frappe.ui.keys");
 
 let shortcut_groups = new WeakMap();
@@ -13,7 +15,6 @@ frappe.ui.keys.get_shortcut_group = (parent) => {
 };
 
 let listener_added = false;
-let $current_dropdown = null;
 let $body = $(document.body);
 
 frappe.ui.keys.bind_shortcut_group_event = () => {
@@ -21,21 +22,17 @@ frappe.ui.keys.bind_shortcut_group_event = () => {
 	listener_added = true;
 
 	function highlight_alt_shortcuts() {
-		if ($current_dropdown) {
-			$current_dropdown.addClass("alt-pressed");
-			$body.removeClass("alt-pressed");
-		} else {
-			$body.addClass("alt-pressed");
-			$current_dropdown && $current_dropdown.removeClass("alt-pressed");
-		}
+		$body.addClass("alt-pressed");
 	}
 
 	function unhighlight_alt_shortcuts() {
-		$current_dropdown && $current_dropdown.removeClass("alt-pressed");
 		$body.removeClass("alt-pressed");
 	}
 
 	$(document).on("keydown", (e) => {
+		// on macOS, Option+letter types a character (ß, ż, @) into the field
+		if (frappe.utils.is_mac() && is_input(key_target(e))) return;
+
 		let key = (frappe.ui.keys.key_map[e.which] || "").toLowerCase();
 
 		if (key === "alt") {
@@ -63,33 +60,15 @@ frappe.ui.keys.bind_shortcut_group_event = () => {
 	$(document).on("mousemove", () => {
 		unhighlight_alt_shortcuts();
 	});
+	$(window).on("blur", unhighlight_alt_shortcuts);
 };
 
 function get_shortcut_for_key(key) {
-	// Get the shortcut for combination of alt+key
-	// Priority 1: Open dropdown
-	// Priority 2: Current Page
-
-	let shortcuts = shortcut_group_list
+	return shortcut_group_list
 		.filter((shortcut_group) => key in shortcut_group.shortcuts_dict)
 		.map((shortcut_group) => shortcut_group.shortcuts_dict[key])
-		.filter((shortcut) => shortcut.$target.is(":visible"));
-
-	let shortcut = null;
-
-	if ($current_dropdown && $current_dropdown.is(".open")) {
-		shortcut = shortcuts.find((shortcut) =>
-			$.contains($current_dropdown[0], shortcut.$target[0])
-		);
-	}
-
-	if (shortcut) return shortcut;
-
-	shortcut = shortcuts.find((shortcut) =>
-		$.contains(window.cur_page.page.page.wrapper[0], shortcut.$target[0])
-	);
-
-	return shortcut;
+		.filter((shortcut) => shortcut.$target.is(":visible"))
+		.find((shortcut) => $.contains(window.cur_page.page.page.wrapper[0], shortcut.$target[0]));
 }
 
 frappe.ui.keys.AltShortcutGroup = class AltShortcutGroup {
@@ -105,28 +84,12 @@ frappe.ui.keys.AltShortcutGroup = class AltShortcutGroup {
 		}
 
 		// Skip certain Keys for different Languages on different Platforms
-		if (language === "de") {
-			this.blacklisted_letters = frappe.utils.is_mac() ? ["e", "l"] : ["q"];
+		if (language === "de" && !frappe.utils.is_mac()) {
+			this.blacklisted_letters = ["q"];
 		}
 
-		$current_dropdown = null;
-		this.bind_events();
 		frappe.ui.keys.bind_shortcut_group_event();
 		shortcut_group_list.push(this);
-	}
-
-	bind_events() {
-		$(document).on("show.bs.dropdown", (e) => {
-			$current_dropdown && $current_dropdown.removeClass("alt-pressed");
-			let $target = $(e.target);
-			if ($target.is(".dropdown, .btn-group")) {
-				$current_dropdown = $target;
-			}
-		});
-		$(document).on("hide.bs.dropdown", () => {
-			$current_dropdown && $current_dropdown.removeClass("alt-pressed");
-			$current_dropdown = null;
-		});
 	}
 
 	add($target, $text_el) {

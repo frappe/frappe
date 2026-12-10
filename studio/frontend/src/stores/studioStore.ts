@@ -4,23 +4,30 @@ import router from "@/router/studio_router"
 import { createEditorAppRouter } from "@/router/editor_app_router"
 import { defineStore } from "pinia"
 
-import { fetchApp, fetchPage, confirm, getInitialVariableValue, getRouteVariables } from "@/utils/helpers"
-import { getBlockInstance, getRootBlock, getBlockCopyWithoutParent, jsToJson } from "@/utils/serializer"
+import { fetchApp, fetchPage, confirm, getRouteVariables, getInitialVariableValue } from "@/utils/helpers"
+import { getBlockInstance, getBlockCopyWithoutParent, jsToJson } from "@/runtime/utils/serializer"
+import { getRootBlock } from "@/utils/blockTemplate"
 import { studioPages } from "@/data/studioPages"
 import { studioApps } from "@/data/studioApps"
-import { studioVariables } from "@/data/studioVariables"
+import { studioVariables } from "@/runtime/data/studioVariables"
 
-import Block from "@/utils/block"
+import Block from "@/runtime/utils/block"
 import useCanvasStore from "@/stores/canvasStore"
-import useCodeStore, { usePageScope } from "@/stores/codeStore"
-import { reloadCustomVueComponents } from "@/utils/customVueComponents"
-import { registerStudioPageScripts, unregisterStudioPageScripts } from "@/data/studioPageScripts"
-import { loadAppRuntime, reloadAppRuntime, unloadAppRuntime } from "@/browserRuntime/appRuntime"
+import useCodeStore, { usePageScope } from "@/runtime/stores/codeStore"
+import { reloadCustomVueComponents } from "@/runtime/utils/customVueComponents"
+import { registerStudioPageScripts, unregisterStudioPageScripts } from "@/runtime/data/studioPageScripts"
+import {
+	registerStudioComponentScripts,
+	unregisterStudioComponentScripts,
+} from "@/runtime/data/studioComponentScripts"
+import useComponentStore from "@/runtime/stores/componentStore"
+import { loadStudioComponents } from "@/data/studioComponents"
+import { loadAppRuntime, reloadAppRuntime, unloadAppRuntime } from "@/runtime/browserRuntime/appRuntime"
 import { registerCustomComponentPaths } from "@/utils/componentSlots"
-import type { CustomVueComponentMeta } from "@/types/vue"
+import type { CustomVueComponentMeta } from "@/runtime/types/vue"
 
 import type { StudioApp } from "@/types/Studio/StudioApp"
-import type { StudioPage } from "@/types/Studio/StudioPage"
+import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
 import type { PageCopy } from "@/utils/blockCopyPaste"
 import type {
 	BlockOptions,
@@ -32,7 +39,7 @@ import type {
 } from "@/types"
 import ComponentContextMenu from "@/components/ComponentContextMenu.vue"
 import type ComponentLayers from "@/components/ComponentLayers.vue"
-import type { Variable, VariableOption } from "@/types/Studio/StudioPageVariable"
+import type { Variable, VariableOption } from "@/runtime/types/Studio/StudioPageVariable"
 import { toast, dialog } from "frappe-ui"
 import { createResource, call } from "frappe-ui"
 
@@ -95,10 +102,18 @@ const useStudioStore = defineStore("store", () => {
 	const selectedVueFile = ref<string | null>(null)
 	const selectedVueComponent = ref<string | null>(null)
 
+	const selectedComponentScript = ref<string | null>(null)
+
 	function navigateToCodeFile(studioFilePath: string) {
 		studioLayout.value.leftPanelActiveTab = "Code"
 		studioLayout.value.showLeftPanel = true
 		selectedVueFile.value = studioFilePath
+	}
+
+	function navigateToComponentScript(componentId: string) {
+		studioLayout.value.leftPanelActiveTab = "Code"
+		studioLayout.value.showLeftPanel = true
+		selectedComponentScript.value = componentId
 	}
 
 	function navigateToVueComponent(componentName: string) {
@@ -116,12 +131,14 @@ const useStudioStore = defineStore("store", () => {
 		const appDoc = await fetchApp(appName)
 		if (!appDoc) return
 		activeApp.value = appDoc
+		useComponentStore().setStudioApp(appName)
+		loadStudioComponents(appName)
 		if (isDbApp.value) await loadAppRuntime(appName)
 		else await unloadAppRuntime()
 		await setAppBoot(appName)
 		await setAppPages(appName)
 		await setCustomComponents()
-		await setupPageScripts()
+		await registerAppScripts()
 	}
 
 	// the canvas is not a rendered app page, so it asks for the app's studio_app_boot dict
@@ -160,7 +177,7 @@ const useStudioStore = defineStore("store", () => {
 		await studioPages.reload()
 	}
 
-	function updateActiveApp(key: string, value: string) {
+	function updateActiveApp(key: string, value: string | number) {
 		return studioApps.setValue.submit(
 			{ name: activeApp.value?.name, [key]: value },
 			{
@@ -226,7 +243,7 @@ const useStudioStore = defineStore("store", () => {
 		})
 		if (targetPage) {
 			await setCustomComponents()
-			await setupPageScripts()
+			await registerAppScripts()
 			await setPage(targetPage)
 			toast.success("Page replaced")
 		} else {
@@ -631,15 +648,20 @@ const useStudioStore = defineStore("store", () => {
 	const refreshAppFiles = useDebounceFn(async () => {
 		if (!isDbApp.value) return
 		await reloadAppRuntime()
+		await useComponentStore().reloadComponentScripts()
 		if (activePage.value) await pageScope.loadPageScript(activePage.value)
 	}, 300)
 
-	// Register per-page script files for exported apps so the editor can load them.
-	async function setupPageScripts() {
+	// Register the page and component script files of an exported app so the editor can load them.
+	// Components cached from another app then load their scripts from this app.
+	async function registerAppScripts() {
 		unregisterStudioPageScripts()
+		unregisterStudioComponentScripts()
 		if (activeApp.value?.is_standard) {
 			await registerStudioPageScripts(activeApp.value.frappe_app!)
+			await registerStudioComponentScripts(activeApp.value.frappe_app!, activeApp.value.name)
 		}
+		await useComponentStore().reloadComponentScripts()
 	}
 
 	// build
@@ -859,6 +881,9 @@ const useStudioStore = defineStore("store", () => {
 		customVueComponents,
 		// cross-panel navigation
 		selectedVueFile,
+		selectedComponentScript,
+		navigateToComponentScript,
+		registerAppScripts,
 		selectedVueComponent,
 		navigateToCodeFile,
 		navigateToVueComponent,

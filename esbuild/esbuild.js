@@ -3,7 +3,8 @@ const fs = require("fs");
 const os = require("os");
 const { spawn } = require("child_process");
 const glob = require("fast-glob");
-const { update_assets_json } = require("./assets_json");
+const { update_assets_json, merge_island_assets } = require("./assets_json");
+const { get_cached_island_assets } = require("./cached_islands");
 const esbuild = require("esbuild");
 const vue = require("esbuild-plugin-vue3");
 const yargs = require("yargs");
@@ -160,7 +161,6 @@ async function execute() {
 				"studio",
 				path.resolve(__dirname, "..", "studio", "frontend")
 			);
-			await run_frontend_build("flow", path.resolve(__dirname, "..", "flow"));
 		}
 	}
 	if (!WATCH_MODE) {
@@ -173,7 +173,7 @@ async function update_assets_json_from_built_assets(apps) {
 	const assets_rtl = await get_assets_json_path_and_obj(true);
 
 	for (const app of apps) {
-		await update_assets_obj(app, assets.obj, assets_rtl.obj);
+		assets.obj = await update_assets_obj(app, assets.obj, assets_rtl.obj);
 	}
 
 	for (const { obj, path } of [assets, assets_rtl]) {
@@ -215,6 +215,12 @@ async function update_assets_obj(app, assets, assets_rtl) {
 			assets[key] = value;
 		}
 	}
+
+	const islands = await get_cached_island_assets(dist_path, prefix);
+	for (const [dir, written] of Object.entries(islands)) {
+		assets = merge_island_assets(assets, path.posix.join(prefix, dir, "/"), written);
+	}
+	return assets;
 }
 
 function build_assets_for_apps(apps, files) {
@@ -695,9 +701,8 @@ async function run_build_command_for_apps(apps) {
 	log("Build commands finished.");
 }
 
-// The studio editor (studio/frontend/) and the flow page (flow/) are vite apps inside this
-// repo, built like app frontends; their output is part of frappe's assets, so a failure fails
-// the build.
+// The studio editor (studio/frontend/) is a vite app inside this repo, built like an app
+// frontend; its output is part of frappe's assets, so a failure fails the build.
 async function run_frontend_build(name, frontend_path) {
 	const unregister_signal_handlers = register_build_signal_handlers();
 	try {

@@ -11,7 +11,7 @@ def unzip_file(name: str):
 	return file.unzip()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_attached_images(doctype: str, names: list[str] | str) -> frappe._dict:
 	"""Return list of image urls attached in form `{name: ['image.jpg', 'image.png']}`."""
 
@@ -35,7 +35,7 @@ def get_attached_images(doctype: str, names: list[str] | str) -> frappe._dict:
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_files_in_folder(folder: str, start: int = 0, page_length: int = 20) -> dict:
 	attachment_folder = frappe.db.get_value(
 		"File",
@@ -58,7 +58,7 @@ def get_files_in_folder(folder: str, start: int = 0, page_length: int = 20) -> d
 	return {"files": files[:page_length], "has_more": len(files) > page_length}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_files_by_search_text(text: str) -> list[dict]:
 	if not text:
 		return []
@@ -78,7 +78,7 @@ def get_files_by_search_text(text: str) -> list[dict]:
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_max_file_size() -> int:
 	return (
 		cint(frappe.get_system_settings("max_file_size")) * 1024 * 1024
@@ -103,7 +103,7 @@ def get_file_chunk_size() -> int:
 	return cint(frappe.conf.get("file_chunk_size")) or 25 * 1024 * 1024
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_new_folder(file_name: str, folder: str) -> File:
 	"""create new folder under current parent folder"""
 	file = frappe.new_doc("File")
@@ -114,7 +114,7 @@ def create_new_folder(file_name: str, folder: str) -> File:
 	return file
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def move_file(file_list: list[File | dict] | str, new_parent: str, old_parent: str) -> None:
 	file_list = frappe.parse_json(file_list)
 
@@ -127,7 +127,7 @@ def move_file(file_list: list[File | dict] | str, new_parent: str, old_parent: s
 	frappe.get_doc("File", new_parent).save()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def zip_files(files: str):
 	files = frappe.parse_json(files)
 	frappe.response["filename"] = "files.zip"

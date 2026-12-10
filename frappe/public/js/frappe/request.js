@@ -47,16 +47,6 @@ frappe.xcall = function (method, params, type, opts = {}) {
 
 // generic server call (call page, object)
 frappe.call = function (opts) {
-	if (!frappe.is_online()) {
-		// the same toast as the offline event in dom.js, so calls made while offline don't stack copies
-		frappe.ui.toast({
-			id: "connection-status",
-			type: "warning",
-			message: __("Connection Lost"),
-			description: __("You are not connected to Internet. Retry after sometime."),
-			duration: 3000,
-		});
-	}
 	if (typeof arguments[0] === "string") {
 		opts = {
 			method: arguments[0],
@@ -148,12 +138,19 @@ frappe.request.call = function (opts) {
 		200: function (data, xhr) {
 			opts.success_callback && opts.success_callback(data, xhr.responseText);
 		},
+		202: function (data, xhr) {
+			opts.success_callback && opts.success_callback(data, xhr.responseText);
+		},
 		401: function (xhr) {
 			if (frappe.request.handle_session_expiry(xhr.responseJSON)) return;
 			opts.error_callback && opts.error_callback();
 		},
 		404: function (xhr) {
-			if (xhr.responseJSON?._server_messages && frappe.msg_dialog?.msg_area.html()) {
+			if (
+				(xhr.responseJSON?._server_messages ||
+					xhr.responseJSON?.errors?.some((e) => e.message)) &&
+				frappe.msg_dialog?.msg_area.html()
+			) {
 				// cleanup has already shown the server's messages
 				frappe.re_route_on_msgprint_hide();
 			} else {
@@ -184,7 +181,7 @@ frappe.request.call = function (opts) {
 				if (_server_messages.indexOf(__("Not permitted")) !== -1) {
 					return;
 				}
-			} else {
+			} else if (!xhr.responseJSON?.errors?.some((e) => e.message)) {
 				frappe.msgprint({
 					title: __("Not permitted"),
 					indicator: "red",
@@ -250,6 +247,17 @@ frappe.request.call = function (opts) {
 			opts.error_callback && opts.error_callback();
 		},
 	};
+
+	if (opts.silent) {
+		for (const status of [403, 404, 413, 500, 502, 504, 508]) {
+			statusCode[status] = function (xhr) {
+				if (status === 403 && frappe.request.handle_session_expiry(xhr.responseJSON)) {
+					return;
+				}
+				opts.error_callback && opts.error_callback();
+			};
+		}
+	}
 
 	var exception_handlers = {
 		QueryTimeoutError: function () {
@@ -355,6 +363,16 @@ frappe.request.call = function (opts) {
 		})
 		.fail(function (xhr, textStatus) {
 			try {
+				if (textStatus === "error" && xhr.status === 0) {
+					// the same toast as the offline event in dom.js, so failed calls don't stack copies
+					frappe.ui.toast({
+						id: "connection-status",
+						type: "warning",
+						message: __("Connection Lost"),
+						description: __("Could not reach the server. Please try again."),
+						duration: 3000,
+					});
+				}
 				if (
 					xhr.getResponseHeader("content-type") == "application/json" &&
 					xhr.responseText
@@ -371,7 +389,7 @@ frappe.request.call = function (opts) {
 						// frappe.exceptions.CustomError: (1024, ...) -> CustomError
 						var exception = data.exception.split(".").at(-1).split(":").at(0);
 						var exception_handler = exception_handlers[exception];
-						if (exception_handler) {
+						if (exception_handler && !opts.silent) {
 							exception_handler(data);
 							return;
 						}
@@ -499,11 +517,14 @@ frappe.request.cleanup = function (opts, r) {
 		//
 		let messages;
 		if (opts.api_version == "v2") {
-			messages = r.messages;
+			const errors = (r.errors || [])
+				.filter((e) => e.message)
+				.map((e) => ({ ...e, raise_exception: 1 }));
+			messages = [...(r.messages || []), ...errors];
 		} else if (r._server_messages) {
 			messages = JSON.parse(r._server_messages);
 		}
-		if (messages && !opts.silent) {
+		if (messages?.length && !opts.silent) {
 			// show server messages if no handlers exist
 			if (handlers.length === 0) {
 				const opens_dialog = messages.some((m) => {
@@ -587,6 +608,11 @@ frappe.request.report_error = function (xhr, request_opts) {
 			exc = data.exc;
 		}
 		delete data.exc;
+	} else if (Array.isArray(data.errors)) {
+		exc = data.errors
+			.map((error) => error.exception)
+			.filter(Boolean)
+			.join("\n");
 	} else {
 		exc = "";
 	}

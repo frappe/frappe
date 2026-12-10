@@ -1,7 +1,9 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import shutil
 from base64 import b64encode
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 from urllib.parse import parse_qs, urljoin, urlparse
@@ -17,6 +19,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import get_test_client, make_request, suppress_stdout
 from frappe.tests.utils import make_test_records
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
+from frappe.utils import get_user_by_email
 from frappe.utils.data import add_to_date, get_datetime
 from frappe.utils.oauth import build_oauth_url
 
@@ -39,7 +42,7 @@ class FrappeRequestTestCase(IntegrationTestCase):
 				set_request(path="/")
 				frappe.local.cookie_manager = CookieManager()
 				frappe.local.login_manager = LoginManager()
-				frappe.local.login_manager.login_as("test@example.com")
+				frappe.local.login_manager.login_as(get_user_by_email("test@example.com"))
 				self._sid = frappe.session.sid
 
 		return self._sid
@@ -159,7 +162,7 @@ class TestOAuth20(FrappeRequestTestCase):
 			expires_in=3600,
 			scopes=self.scope,
 			status="Active",
-			user="test@example.com",
+			user=get_user_by_email("test@example.com"),
 		).insert(ignore_permissions=True)
 		return access_token, token
 
@@ -183,7 +186,7 @@ class TestOAuth20(FrappeRequestTestCase):
 
 	def test_bearer_token_rejects_disabled_owner(self):
 		access_token, _token = self._make_bearer_token()
-		frappe.db.set_value("User", "test@example.com", "enabled", 0)
+		frappe.db.set_value("User", get_user_by_email("test@example.com"), "enabled", 0)
 		request = frappe._dict()
 
 		self.assertFalse(OAuthWebRequestValidator().validate_bearer_token(access_token, ["openid"], request))
@@ -373,6 +376,23 @@ class TestOAuth20(FrappeRequestTestCase):
 			["client_secret_basic", "client_secret_post"],
 		)
 
+	def test_wellknown_serves_app_files(self):
+		folder = Path(frappe.get_app_path("frappe", "www", ".well-known"))
+		folder.mkdir(exist_ok=True)
+		self.addCleanup(shutil.rmtree, folder)
+		(folder / "test-challenge").write_text("token-123")
+
+		response = self.get("/.well-known/test-challenge")
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.get_data(as_text=True), "token-123")
+		self.assertEqual(response.mimetype, "text/plain")
+
+		(folder / "mcp").mkdir()
+		(folder / "mcp" / "server-card.json").write_text("{}")
+		self.assertEqual(self.get("/.well-known/mcp/server-card.json").mimetype, "application/json")
+		self.assertEqual(self.get("/.well-known/missing").status_code, 404)
+		self.assertEqual(self.get("/.well-known/../hooks.py").status_code, 404)
+
 	def test_authorize_post_preserves_parameters_through_login(self):
 		params = {
 			"client_id": self.client_id,
@@ -475,7 +495,7 @@ class TestOAuth20(FrappeRequestTestCase):
 			expires_in=3600,
 			scopes=self.scope,
 			status="Active",
-			user="test@example.com",
+			user=get_user_by_email("test@example.com"),
 		).insert(ignore_permissions=True)
 
 		self.assertFalse(
@@ -673,6 +693,26 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(response.json["error"], "invalid_request")
 		self.assertEqual(response.json["description"], "Code challenge required.")
 
+	def test_code_client_cannot_use_implicit_response_types(self):
+		update_client_for_auth_code_grant(self.client_id, public=True)
+
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		for response_type in ("id_token token", "id_token", "code token id_token"):
+			with self.subTest(response_type=response_type):
+				response = self.get(
+					"/api/method/frappe.integrations.oauth2.authorize",
+					{
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"response_type": response_type,
+						"redirect_uri": self.redirect_uri,
+						"nonce": frappe.generate_hash(),
+					},
+				)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], "unauthorized_client")
+
 	def test_public_client_rejects_invalid_pkce_verifier(self):
 		response = self.request_pkce_token("invalid-verifier")
 
@@ -856,7 +896,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"expires_in": 3600,
 				"scopes": self.scope,
 				"status": "Active",
-				"user": "test@example.com",
+				"user": get_user_by_email("test@example.com"),
 			}
 		).insert(ignore_permissions=True)
 

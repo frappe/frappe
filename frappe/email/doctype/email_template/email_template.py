@@ -63,7 +63,7 @@ class EmailTemplate(Document):
 		from frappe.email.doctype.email_account.email_account import EmailAccount
 		from frappe.email.email_body import get_footer, get_signature
 
-		if sender:
+		if sender and sender not in frappe.STANDARD_USERS:
 			kwargs = {"match_by_email": sender}
 		else:
 			kwargs = {"match_by_doctype": doc.get("doctype")}
@@ -75,16 +75,15 @@ class EmailTemplate(Document):
 		return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_email_template(template_name: str, doc: str | dict[str, Any], sender: str | None = None):
 	"""Return the processed HTML of a email template with the given doc"""
 
-	email_template = frappe.get_doc("Email Template", template_name)
-	email_template.check_permission("read")
+	email_template = frappe.read_doc("Email Template", template_name)
 	return {**email_template.get_formatted_email(doc, sender=sender), "use_html": email_template.use_html}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_email_templates(
 	doctype: str,

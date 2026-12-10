@@ -101,6 +101,7 @@ Every slot receives the row it renders, so overrides stay type-safe.
 | `#default`     | `{ item }`              | Replace the body for **every** row (full custom renderer)   |
 | `#empty`       | —                       | Replace the built-in "No activity yet" state                |
 | `#load_more`   | `{ loading, loadMore }` | Replace the default "Load more" control                     |
+| `#before-row`  | `{ activity, previous }` | A full-width line above a row; `previous` is the row above it (Load More left out) |
 
 ```vue
 <ActivityTimeline :activities="activities">
@@ -126,6 +127,7 @@ the `#item-{type}` / `#icon-{type}` slot names.
 | `comment`        | `CommentItem` | `content`, `attachments`                              |
 | `log`            | `LogItem`     | `subtype` (like / assigned / workflow / …), `text`    |
 | `attachment_log` | `LogItem`     | `action` (added / removed), `fileName`, `fileUrl`     |
+| `tag_log`        | `TagLogItem`  | `action` (added / removed), `tag`, `added`, `removed` |
 | `version`        | `VersionItem` | folded field changes (`prefix`, `from`→`to`, `group`) |
 
 Every activity also carries `key` (v-for key + scroll anchor, prefixed by type, e.g.
@@ -192,7 +194,35 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
-`LogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
+### Record rows with actions
+
+`RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
+
+| Component           | Props                                                        | Emits       | Slots                                           |
+| ------------------- | ------------------------------------------------------------ | ----------- | ----------------------------------------------- |
+| `RecordEmailItem`   | `{ email, doctype, name, user, hideSubject?, menu?, busy? }` | `changed()` | `#actions` (`{ email }`), after Reply/Reply all |
+| `RecordCommentItem` | `{ comment, user, editorClass?, uploadFunction? }`           | `changed()` | —                                               |
+
+- `RecordEmailItem` adds Reply and Reply all. They open the record's email writer (`openEmail`) with `replyDraft(email, user, all)`. They are hidden on a pending email and on a `Scheduled` one. `user` is the session user's email address. `menu` (`ActionMenuGroup[]`) is the app's own actions, such as follow-ups: a ⋯ after the replies; `busy` spins it.
+- A `Scheduled` email has Send now, Edit and Delete in that ⋯ (`frappe.core.doctype.communication.scheduled_email`; only the user who scheduled it). Send now and Delete ask first. Edit deletes it and opens the writer with it as the draft, unless the record already has a draft. Each emits `changed`: reload the feed then.
+- `RecordCommentItem` gives the comment's author (`user` matches `author.email` or `author.name`) a ⋯ menu (`ActionMenu`, a BottomSheet on a phone) with Edit and Delete. Edit saves with `frappe.desk.form.utils.update_comment`. Delete asks first, then deletes the Comment. Both emit `changed`: reload the feed then.
+- A right-click on either row opens the same actions at the cursor (`ActionContextMenu`, frappe-ui's `ContextMenu`), Reply and Reply all included. A phone has no right-click menu. A link, an editable field, selected text, or a row with no actions keeps the browser's menu.
+
+```vue
+<ActivityTimeline :activities="activities">
+  <template #item-email="{ activity }">
+    <RecordEmailItem :email="activity" doctype="CRM Lead" :name="lead" :user="session.email" />
+  </template>
+  <template #item-comment="{ activity }">
+    <RecordCommentItem :comment="activity" :user="session.email" @changed="reload" />
+  </template>
+</ActivityTimeline>
+```
+
+`TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
+(the `Tag` component shows colours).
+
+`LogItem` / `TagLogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
 `#item-{type}` if you need to change them.
 
 ## Custom activities
@@ -202,6 +232,21 @@ To render an app-specific event, add a row whose `type` is your own string (type
 v-for and scroll-to stay stable, and a `timestamp` so it sorts into place. The composable only
 returns the document's own activities, so you merge yours in yourself — see
 [Example 4: Own activities](#4-own-activities).
+
+### Rows from another record
+
+A feed can show rows of a related record, such as a converted lead's rows on its deal. Set `from_record: { doctype, name }` on each such row. Paging skips these rows: they never count toward the email offset and never place the inline Load More row, because the next page holds only the record's own history. To mark where such rows start, draw a band in `#before-row`:
+
+```vue
+<ActivityTimeline :activities="activities" :paginate="paginate">
+  <template #before-row="{ activity, previous }">
+    <FromRecordBand
+      v-if="activity.from_record && activity.from_record.name !== previous?.from_record?.name"
+      :record="activity.from_record"
+    />
+  </template>
+</ActivityTimeline>
+```
 
 ## Pagination
 
@@ -373,16 +418,16 @@ already-translated data** (what kind of change it is + the words), and the **fro
 owns all cross-row merging, before→after layout, and truncation**, because merging is a
 cross-row decision that must recompute on every reload.
 
-**Version folding** — consecutive same-author `version` rows ≤15 min apart collapse into
+**Version folding** — consecutive same-author `version` rows ≤10 min apart collapse into
 one summary (`VersionItem` renders it as an "N changes over M minutes" session group).
-One sentence: _consecutive changes by the same author within 15 minutes fold into one
+One sentence: _consecutive changes by the same author within 10 minutes fold into one
 row._
 
 - **Same field across saves** → net `first.from → last.to`; every hop is kept in `history`
   (revealed by a chevron). **No-op churn** (`H→B→H`) stays visible — the chevron shows
   the round trip.
 - **Any visible row in between** (a comment, a call) **splits the fold**, as does a
-  **>15 min gap** — the feed never reorders against other rows. Rows the consumer
+  **>10 min gap** — the feed never reorders against other rows. Rows the consumer
   filters out before rendering can't split anything.
 - Row **identity keys off the first row** (stable as the run grows, so Vue keeps its
   expanded state); the timestamp comes from the last.
@@ -391,6 +436,11 @@ row._
 assignee (+1 assigned, −1 removed): anyone who nets to zero (assigned then unassigned
 within the run) is **dropped**, and named survivors **merge into one comma-joined row per
 direction** (assigned / removed).
+
+**Tag folding** — consecutive `tag_log` rows by the same author, ≤10 min apart, fold into
+one row whose `data.added` / `data.removed` list the tag names ("added tags Urgent, VIP &
+removed tag Billing"). A different author or any row in between splits the run. Override
+the row with `#item-tag_log`; it receives the folded row.
 
 | input                                      | output                                                |
 | ------------------------------------------ | ----------------------------------------------------- |

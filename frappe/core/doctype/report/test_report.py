@@ -460,29 +460,29 @@ class TestReport(IntegrationTestCase):
 			filters={"user": "Administrator", "doctype": "User"},
 			custom_columns=[
 				{
-					"fieldname": "email",
+					"fieldname": "full_name",
 					"fieldtype": "Data",
-					"label": "Email",
+					"label": "Full Name",
 					"insert_after_index": 0,
 					"link_field": "name",
 					"doctype": "User",
-					"options": "Email",
 					"width": 100,
-					"id": "email",
-					"name": "Email",
+					"id": "full_name",
+					"name": "Full Name",
 				}
 			],
 		)
 		result = response.get("result")
 		columns = response.get("columns")
 		self.assertListEqual(
-			["name", "email", "user_type"],
+			["name", "full_name", "email", "user_type"],
 			[column.get("fieldname") for column in columns],
 		)
 		admin_dict = frappe.core.utils.find(result, lambda d: d["name"] == "Administrator")
 		self.assertDictEqual(
 			{
 				"name": "Administrator",
+				"full_name": "Administrator",
 				"user_type": "System User",
 				"email": "admin@example.com",
 			},

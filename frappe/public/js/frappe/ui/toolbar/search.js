@@ -173,7 +173,7 @@ frappe.search.SearchDialog = class {
 			}
 		}, wait_ms);
 		this.$input.on("input", () => this._debounced_search_input());
-		this.$wrapper.on("hide.bs.modal.globalSearch", () => {
+		this.search_dialog.on("hide", () => {
 			this._debounced_search_input?.cancel?.();
 		});
 	}
@@ -566,35 +566,16 @@ frappe.search.SearchDialog = class {
 	/** Ensures the Global Search Settings are loaded and cached: fetches from the server if needed. */
 	ensure_global_search_allowed_doctypes() {
 		if (!this._global_search_settings_promise) {
-			this._global_search_settings_promise = new Promise((resolve) => {
-				/** Fetches the Global Search Settings from the server and caches the results. */
-				frappe.call({
-					method: "frappe.client.get",
-					args: {
-						doctype: "Global Search Settings",
-						name: "Global Search Settings",
-					},
-					callback: (res) => {
-						/** If the Global Search Settings are loaded successfully, cache the results. */
-						if (!res.exc && res.message && res.message.allowed_in_global_search) {
-							const rows = (res.message.allowed_in_global_search || []).slice();
-							rows.sort(
-								(a, b) => (parseInt(a.idx, 10) || 0) - (parseInt(b.idx, 10) || 0)
-							);
-							this._cached_global_search_allowed = rows
-								.map((row) => row.document_type)
-								.filter(Boolean);
-						} else {
-							this._cached_global_search_allowed = [];
-						}
-						resolve(this._cached_global_search_allowed);
-					},
-					error: () => {
-						this._cached_global_search_allowed = [];
-						resolve([]);
-					},
-				});
-			});
+			this._global_search_settings_promise = frappe.db
+				.get_list("Global Search DocType", {
+					fields: ["document_type"],
+					parent_doctype: "Global Search Settings",
+					order_by: "idx asc",
+					limit: 0,
+				})
+				.then((rows) => rows.map((row) => row.document_type).filter(Boolean))
+				.catch(() => [])
+				.then((allowed) => (this._cached_global_search_allowed = allowed));
 		}
 		return this._global_search_settings_promise;
 	}

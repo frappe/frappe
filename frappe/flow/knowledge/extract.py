@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -20,6 +22,7 @@ FILE_EXTENSIONS = {"pdf", "xlsx", "docx", "html", "htm"} | TEXT_EXTENSIONS | IMA
 OCR_DPI = 200
 # a PDF sets its own page size, so cap the render
 MAX_OCR_SIDE = 4000
+OCR_TIMEOUT = 60
 OCR_SKIPPED = "[Images after page {0} were not read: their text is missing.]"
 
 CHILD_FIELDTYPES = {"Table", "Table MultiSelect"}
@@ -67,12 +70,17 @@ def extract_file(file_doc, max_ocr_pages: int | None = None) -> str:
 
 
 def _extract_url_source(source) -> list[ExtractedDoc]:
-	import requests
+	from requests.adapters import Retry
+
+	from frappe.utils.safe_exec import get_safe_request_session
 
 	url = (source.url or "").strip()
 	_validate_public_url(url)
+	session = get_safe_request_session()
+	for adapter in session.adapters.values():
+		adapter.max_retries = Retry(total=0, read=False)
 	# a redirect could point a validated public URL at an internal service
-	response = requests.get(
+	response = session.get(
 		url,
 		timeout=URL_TIMEOUT,
 		stream=True,
@@ -213,24 +221,33 @@ def _render_page_png(page) -> bytes:
 	return buffer.getvalue()
 
 
-_ocr_engine_instance = None
-
-
-def _ocr_engine():
-	"""Lazily initialised singleton — RapidOCR model load is expensive."""
-	global _ocr_engine_instance
-	if _ocr_engine_instance is None:
-		from rapidocr import RapidOCR
-
-		_ocr_engine_instance = RapidOCR()
-	return _ocr_engine_instance
+# RapidOCR's default scales an image up until its short side is 736 px, which peaks near 500 MB.
+# Reading one line at a time, not six, lowers the peak further.
+OCR_SCRIPT = """
+import sys
+from rapidocr import RapidOCR
+engine = RapidOCR(params={"Det.limit_type": "max", "Det.limit_side_len": 960, "Rec.rec_batch_num": 1})
+result = engine(sys.stdin.buffer.read())
+sys.stdout.buffer.write("\\n".join(result.txts or ()).encode())
+"""
 
 
 def _ocr_image(data: bytes) -> str:
-	result = _ocr_engine()(data)
-	if not result.txts:
-		return ""
-	return "\n".join(result.txts)
+	"""Read an image in a child process: RapidOCR keeps ~150 MB and peaks near 500 MB, which
+	would otherwise stay in this worker until it restarts."""
+	try:
+		completed = subprocess.run(
+			[sys.executable, "-I", "-c", OCR_SCRIPT],
+			input=data,
+			capture_output=True,
+			check=False,
+			timeout=OCR_TIMEOUT,
+		)
+	except subprocess.TimeoutExpired:
+		raise RuntimeError(f"OCR timed out after {OCR_TIMEOUT} seconds") from None
+	if completed.returncode:
+		raise RuntimeError(f"OCR failed: {completed.stderr.decode(errors='replace')[-1000:]}")
+	return completed.stdout.decode()
 
 
 def _extract_xlsx(data: bytes) -> str:

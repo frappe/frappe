@@ -89,7 +89,7 @@ def has_permission(doc, ptype, user):
 	return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @cache_source
 def get(
 	chart_name: str | None = None,
@@ -141,7 +141,7 @@ def get(
 	return chart_config
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_dashboard_chart(args: str | dict[str, Any]):
 	frappe.has_permission("Dashboard Chart", "read", throw=True)
 	args = frappe.parse_json(args)
@@ -161,7 +161,7 @@ def create_dashboard_chart(args: str | dict[str, Any]):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_report_chart(args: str | dict[str, Any]):
 	doc = create_dashboard_chart(args)
 	args = frappe.parse_json(args)
@@ -170,7 +170,7 @@ def create_report_chart(args: str | dict[str, Any]):
 		add_chart_to_dashboard(json.dumps(args))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_chart_to_dashboard(args: str | dict[str, Any]):
 	args = frappe.parse_json(args)
 
@@ -291,6 +291,10 @@ def get_group_by_chart_config(chart, filters) -> dict | None:
 				item.name = frappe.get_value(group_by_field_field.options, item.name, meta.title_field)
 			elif meta.translated_doctype:
 				item.name = _(item.get("name", "Not Specified"))
+	elif data and group_by_field_field.fieldtype == "Select":
+		for item in data:
+			if item.name:
+				item.name = _(item.name)
 
 	if data:
 		empty_label = (
@@ -330,7 +334,7 @@ def get_result(data, timegrain, from_date, to_date, chart_type):
 	return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_charts_for_user(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | list | dict[str, Any]
@@ -458,7 +462,7 @@ class DashboardChart(Document):
 				frappe.throw(_("Invalid json added in the custom options: {0}").format(str(error)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_parent_doctypes(child_type: str) -> list[str]:
 	"""Get all parent doctypes that have the child doctype."""
 	assert isinstance(child_type, str)
