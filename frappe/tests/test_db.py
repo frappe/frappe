@@ -3,6 +3,7 @@
 
 import datetime
 import sqlite3
+from decimal import Decimal
 from math import ceil
 from random import choice
 from unittest.mock import patch
@@ -773,6 +774,46 @@ class TestDB(IntegrationTestCase):
 			)
 
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+
+	def test_bulk_insert_takes_time_and_decimal_values(self):
+		test_body = f"test_bulk_insert_types {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "Event Notifications", {"parent": test_body})
+		self.addCleanup(frappe.db.delete, "Currency", {"name": ("like", f"{test_body}%")})
+
+		for ignore_duplicates in (False, True):
+			frappe.db.bulk_insert(
+				"Event Notifications",
+				["name", "parent", "time"],
+				[
+					[
+						f"{test_body} {ignore_duplicates} 1",
+						test_body,
+						datetime.timedelta(hours=9, minutes=30),
+					],
+					[f"{test_body} {ignore_duplicates} 2", test_body, datetime.time(18, 15, 5)],
+				],
+				ignore_duplicates=ignore_duplicates,
+			)
+			frappe.db.bulk_insert(
+				"Currency",
+				["name", "smallest_currency_fraction_value"],
+				[[f"{test_body} {ignore_duplicates}", Decimal("0.05")]],
+				ignore_duplicates=ignore_duplicates,
+			)
+
+		self.assertCountEqual(
+			frappe.get_all("Event Notifications", filters={"parent": test_body}, pluck="time"),
+			[datetime.timedelta(hours=9, minutes=30), datetime.timedelta(hours=18, minutes=15, seconds=5)]
+			* 2,
+		)
+		self.assertEqual(
+			frappe.get_all(
+				"Currency",
+				filters={"name": ("like", f"{test_body}%")},
+				pluck="smallest_currency_fraction_value",
+			),
+			[0.05, 0.05],
+		)
 
 	def test_bulk_insert_skips_duplicates_when_asked(self):
 		name = f"test_bulk_insert_duplicate {random_string(10)}"
