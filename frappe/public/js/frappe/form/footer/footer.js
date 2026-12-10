@@ -68,6 +68,7 @@ frappe.ui.form.Footer = class FormFooter {
 							if (this.frm.docname === docname) {
 								this.frm.comment_box.set_value("");
 								this.frm.timeline?.toggle_comment_box?.(false);
+								this.frm.timeline?.show_activity?.("comments");
 							} else {
 								delete this.frm.comment_drafts?.[docname];
 							}

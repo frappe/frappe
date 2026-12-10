@@ -49,7 +49,9 @@ frappe.ui.form.form_timeline_actions = {
 			})
 			.hide();
 
-		edit_box.set_value(doc.content);
+		edit_box.set_value(doc.content).then(() => {
+			edit_button.initial_value = edit_box.get_value();
+		});
 
 		edit_box.on_submit = (value) => {
 			content_wrapper.empty();
@@ -94,6 +96,7 @@ frappe.ui.form.form_timeline_actions = {
 			edit_button.edit_mode = !edit_button.edit_mode;
 			if (edit_button.edit_mode) {
 				edit_button.initial_value = edit_box.get_value();
+				this.reset_message_clamp(content_wrapper);
 			} else if (this.active_comment_edit === editor) {
 				this.active_comment_edit = null;
 			}
@@ -112,8 +115,10 @@ frappe.ui.form.form_timeline_actions = {
 					quill?.setSelection(quill.getLength(), 0);
 				});
 			}
-			if (!edit_button.edit_mode && this.refresh_pending && !this.active_comment_edit) {
-				this.refresh();
+			if (!edit_button.edit_mode) {
+				this.refresh_pending && !this.active_comment_edit
+					? this.refresh()
+					: this.clamp_long_messages();
 			}
 		};
 		comment_wrapper.find(".custom-actions").append(dismiss_button, edit_button);
@@ -143,6 +148,7 @@ frappe.ui.form.form_timeline_actions = {
 			icon: "trash-2",
 			icon_class: "timeline-toast-danger-icon",
 			duration: 5000,
+			closable: false,
 			action: { label: __("Undo"), onclick: () => this.undo_comment_delete(comment_name) },
 		});
 		const pending = { toast };
@@ -338,7 +344,7 @@ frappe.ui.form.form_timeline_actions = {
 	},
 
 	set_activity_filter(category) {
-		const pinned = this.is_header_pinned();
+		const pinned = this.rendered_docname === this.frm.docname && this.is_header_pinned();
 		this.active_filter = category;
 		if (category === "changes" && !this.all_changes_link) this.add_all_changes_link();
 		this.apply_activity_filters();
@@ -458,7 +464,7 @@ frappe.ui.form.form_timeline_actions = {
 	add_all_changes_link() {
 		this.all_changes_link?.remove();
 		const versions = this.doc_info?.versions || [];
-		if (versions.length < 10) return;
+		if (versions.length < 10 || !frappe.model.can_read("Version")) return;
 		this.all_changes_link = $(`<div class="timeline-all-changes"></div>`)
 			.append(
 				frappe.ui.button({
@@ -572,6 +578,13 @@ frappe.ui.form.form_timeline_actions = {
 			attrs: { "aria-expanded": "false" },
 		});
 		$(content).after(button);
+	},
+
+	reset_message_clamp(content) {
+		content.siblings(".timeline-message-more").remove();
+		content
+			.removeClass("timeline-content-clamped")
+			.removeAttr("data-clamped data-clamp-checked");
 	},
 
 	fit_file_list_chips(lists) {

@@ -204,6 +204,10 @@ class FormTimeline extends BaseTimeline {
 		this.activity_tabs.set_value("all");
 	}
 
+	show_activity(category) {
+		this.matches_activity_filters(category) || this.activity_tabs.set_value("all");
+	}
+
 	matches_activity_filters(category) {
 		return (
 			!this.active_filter || this.active_filter === "all" || this.active_filter === category
@@ -428,6 +432,7 @@ class FormTimeline extends BaseTimeline {
 	}
 
 	render_timeline_items() {
+		const same_doc = this.rendered_docname === this.frm.docname;
 		this.rendered_docname = this.frm.docname;
 		this.active_comment_edit = null;
 		if (this.keep_scroll_position.is_lazy) {
@@ -435,8 +440,10 @@ class FormTimeline extends BaseTimeline {
 			(window.requestIdleCallback || setTimeout)(() =>
 				load_timeline_actions().catch(() => {})
 			);
-		} else {
+		} else if (same_doc) {
 			this.keep_scroll_position(() => super.render_timeline_items());
+		} else {
+			super.render_timeline_items();
 		}
 		this.all_changes_link?.remove();
 		this.all_changes_link = null;
