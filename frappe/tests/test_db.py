@@ -2823,6 +2823,36 @@ class TestConcurrency(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Note", note.name, "content"), "newer value")
 
+	@run_only_if(db_type_is.MARIADB)
+	@timeout(10, "unexpected locking")
+	def test_login_metadata_overwrites_a_user_row_changed_after_the_snapshot(self):
+		from frappe.sessions import update_user_metadata
+
+		user = frappe.get_doc(
+			doctype="User",
+			email=f"{frappe.generate_hash(length=8)}@example.com",
+			first_name="Snapshot",
+			send_welcome_email=0,
+		).insert()
+		frappe.db.commit()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+
+		with self.primary_connection():
+			frappe.db.get_value("User", user.name, "last_ip")
+			note = frappe.get_doc(
+				doctype="Note", title=frappe.generate_hash(), content="written first"
+			).insert()
+
+		with self.secondary_connection():
+			frappe.db.set_value("User", user.name, "last_ip", "192.0.2.2", update_modified=False)
+			frappe.db.commit()
+
+		with self.primary_connection():
+			update_user_metadata(user.name, last_ip="192.0.2.1")
+			self.assertTrue(frappe.db.exists("Note", note.name))
+			self.assertEqual(frappe.db.get_value("User", user.name, "last_ip"), "192.0.2.1")
+
 	@timeout(5, "unexpected locking")
 	def test_value_cache_invalidation(self):
 		note = frappe.new_doc("Note")

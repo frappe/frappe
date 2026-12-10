@@ -217,6 +217,13 @@ class Database:
 		finally:
 			self.set_execution_timeout(previous_timeout)
 
+	@contextmanager
+	def without_snapshot_check(self):
+		"""Let writes in the block overwrite rows that another transaction changed after this one's
+		snapshot, on MariaDB 11.6+ (`innodb_snapshot_isolation`); a no-op on other databases.
+		Only for writes whose values don't depend on what the transaction read."""
+		yield
+
 	def set_session_time_zone(self, timezone: str):
 		"""Set session time zone so database clock functions match the system timezone."""
 		raise NotImplementedError

@@ -138,6 +138,19 @@ class MariaDBConnectionUtil:
 	def get_execution_timeout(self) -> float:
 		return self.sql("select @@session.max_statement_time")[0][0]
 
+	@contextmanager
+	def without_snapshot_check(self):
+		setting = self.sql("show session variables like 'innodb_snapshot_isolation'")
+		if not setting or setting[0][1] == "OFF":
+			yield
+			return
+
+		self.sql("set session innodb_snapshot_isolation = OFF")
+		try:
+			yield
+		finally:
+			self.sql("set session innodb_snapshot_isolation = ON")
+
 	def set_session_time_zone(self, timezone: str):
 		try:
 			self.sql("set session time_zone = %s", timezone)

@@ -532,7 +532,8 @@ def update_user_metadata(
 		query = frappe.qb.update(user_doctype).where(user_doctype.name == user)
 		for field, value in values.items():
 			query = query.set(user_doctype[field], value)
-		query.run()
+		with frappe.db.without_snapshot_check():
+			query.run()
 
 		if run_notifications:
 			user_doc = frappe.get_lazy_doc("User", user)
