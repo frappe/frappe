@@ -27,6 +27,7 @@ import {
 import containerQueries from "./container-queries.js";
 import deskFonts from "./desk-fonts.js";
 import { writeInputsStamp } from "./inputs.js";
+import ownState from "./own-state.js";
 import rootToHost from "./root-to-host.js";
 import { bundleSources } from "./tailwind-scan.js";
 import {
@@ -158,6 +159,7 @@ export function islandConfig(context) {
 			...frameworkUI(),
 			// `pre`, so this plugin claims `~icons/lucide/<name>` first.
 			{ ...tools.lucideIcons.lucideIconsPlugin(), enforce: "pre" },
+			ownState(),
 			tailwindEntry(entryPaths, context.containerQueries),
 			...(context.forbiddenImports?.length
 				? [forbiddenImports(context.forbiddenImports)]
