@@ -2264,8 +2264,8 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 		check_atleast_one_set(d)
 		if not for_remove:
 			check_double(d)
-			check_permission_dependency(d)
 			remove_rights_for_non_submittable(d)
+			check_permission_dependency(d)
 			check_if_importable(d)
 		check_level_zero_is_set(d)
 		remove_rights_for_single(d)
