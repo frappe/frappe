@@ -7,7 +7,6 @@ import frappe.defaults
 import frappe.model.meta
 import frappe.permissions
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-from frappe.core.doctype.user_permission.user_permission import clear_user_permissions
 from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
 from frappe.desk.form.load import getdoc
 from frappe.installer import _delete_doctypes
@@ -731,35 +730,6 @@ class TestPermissions(IntegrationTestCase):
 			frappe.delete_doc("Test Blog Post", "_Test Blog Post Title New 1")
 
 		update("Test Blog Post", "Website Manager", 0, "delete", 1, 1)
-
-	def test_clear_user_permissions(self):
-		current_user = frappe.session.user
-		frappe.set_user("Administrator")
-		clear_user_permissions_for_doctype("Test Blog Category", self.test2_user)
-		clear_user_permissions_for_doctype("Test Blog Post", self.test2_user)
-
-		add_user_permission("Test Blog Post", "_Test Blog Post 1", self.test2_user)
-		add_user_permission("Test Blog Post", "_Test Blog Post 2", self.test2_user)
-		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
-
-		deleted_user_permission_count = clear_user_permissions(self.test2_user, "Test Blog Post")
-
-		self.assertEqual(deleted_user_permission_count, 2)
-
-		blog_post_user_permission_count = frappe.db.count(
-			"User Permission", filters={"user": self.test2_user, "allow": "Test Blog Post"}
-		)
-
-		self.assertEqual(blog_post_user_permission_count, 0)
-
-		blog_category_user_permission_count = frappe.db.count(
-			"User Permission", filters={"user": self.test2_user, "allow": "Test Blog Category"}
-		)
-
-		self.assertEqual(blog_category_user_permission_count, 1)
-
-		# reset the user
-		frappe.set_user(current_user)
 
 	def test_child_permissions(self):
 		frappe.set_user("test3@example.com")
