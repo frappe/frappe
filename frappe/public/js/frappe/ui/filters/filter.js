@@ -347,7 +347,7 @@ frappe.ui.Filter = class {
 			const raw = this.field.df.options;
 			const list = typeof raw === "string" ? raw.split("\n") : raw || [];
 			const options = list.map((option) => String(option?.value ?? option));
-			const unknown = value.find((v) => !options.includes(String(v)));
+			const unknown = value.find((v) => v != null && !options.includes(String(v)));
 			if (options.length && unknown !== undefined) {
 				frappe.msgprint({
 					message: __('"{0}" is not a valid {1}.', [
