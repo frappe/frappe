@@ -83,6 +83,25 @@ describe("filters", () => {
 		cy.get("@update").should("have.been.calledWithMatch", { status: ["in", ["Open", "Closed"]] })
 	})
 
+	it("keeps a {{ }} expression when the field changes", () => {
+		cy.mount(Filters as any, {
+			props: {
+				docfields: otherDocfields,
+				modelValue: { enabled: "{{ true }}" },
+				"onUpdate:modelValue": cy.spy().as("update"),
+			},
+		})
+		cy.get("#fieldname input").clear().type("Notify")
+		cy.get("[role='option']").contains("Notify").click()
+		cy.get("@update").should("have.been.calledWith", { notify: ["=", "{{ true }}"] })
+	})
+
+	it("does not offer Like on number fields", () => {
+		cy.mount(Filters as any, { props: { docfields: otherDocfields, modelValue: { rate: 5 } } })
+		cy.get("#operator button").click()
+		cy.get("[role='option']").should("contain.text", ">=").and("not.contain.text", "Like")
+	})
+
 	it("offers Code and JSON fields", () => {
 		cy.mount(Filters as any, { props: { docfields: otherDocfields } })
 		cy.contains("button", "Add filter").click()
@@ -94,6 +113,8 @@ const otherDocfields = [
 	{ fieldname: "status", fieldtype: "Select", label: "Status", options: "Open\nClosed" },
 	{ fieldname: "subject", fieldtype: "Data", label: "Subject" },
 	{ fieldname: "enabled", fieldtype: "Check", label: "Enabled" },
+	{ fieldname: "notify", fieldtype: "Check", label: "Notify" },
+	{ fieldname: "rate", fieldtype: "Float", label: "Rate" },
 	{ fieldname: "script", fieldtype: "Code", label: "Script" },
 	{ fieldname: "payload", fieldtype: "JSON", label: "Payload" },
 ] as unknown as DocTypeField[]
