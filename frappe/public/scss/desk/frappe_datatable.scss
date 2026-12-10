@@ -102,6 +102,15 @@
 				box-shadow: none;
 			}
 		}
+
+		// flat like the text editor above, inside the cell's own border
+		.es-combobox,
+		.frappe-control .es-combobox:has(.es-combobox__value:focus) {
+			height: 27px;
+			background: transparent;
+			border-radius: 0;
+			box-shadow: none;
+		}
 	}
 
 	.dt-cell__resize-handle {

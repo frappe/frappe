@@ -246,7 +246,11 @@ test.describe("List filter", () => {
 
 	test.describe("Link in, with the combobox", () => {
 		const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
+<<<<<<< HEAD
 		const search = (page) => panel(page).locator(".es-combobox__input");
+=======
+		const search = (page) => panel(page).locator("input.es-combobox__input:focus");
+>>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
 
 		for (const condition of ["in", "not in"]) {
 			test(`${condition}: search text that is no record is not a value`, async ({
@@ -267,7 +271,7 @@ test.describe("List filter", () => {
 				const kept = [["reference_type", condition, ["ToDo"]]];
 				await expect.poll(() => applied(page)).toEqual(kept);
 				await desk.open_list_filter();
-				const value = page.locator(".filter-popover .filter-field .es-combobox__value");
+				const value = page.locator(".filter-popover .filter-field .es-combobox");
 
 				// Tab straight away, while the rows may still be loading
 				await value.click();

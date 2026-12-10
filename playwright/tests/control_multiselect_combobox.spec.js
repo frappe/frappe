@@ -35,7 +35,11 @@ test.describe("Control MultiSelect (combobox)", () => {
 	const field = (page, fieldname) =>
 		page.locator(`.frappe-control[data-fieldname=${fieldname}] .es-combobox`).first();
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
+<<<<<<< HEAD
 	const search = (page) => panel(page).locator(".es-combobox__input");
+=======
+	const search = (page) => panel(page).locator("input.es-combobox__input:focus");
+>>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
 	const option = (page, text) =>
 		panel(page).locator(".es-combobox__list [role='option']", { hasText: text }).first();
 	const pills = (page, fieldname) =>
@@ -132,11 +136,13 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await option(page, "Beta").click();
 		await option(page, "Alpha").click();
 		await expect.poll(() => value_of("pills")).toEqual(["Beta", "Alpha"]);
-		// Backspace in the empty search removes the last pill
+		// Backspace in the list's search only edits the search; on the closed field it removes the last pill
 		await search(page).press("Backspace");
-		await expect.poll(() => value_of("pills")).toEqual(["Beta"]);
+		await expect.poll(() => value_of("pills")).toEqual(["Beta", "Alpha"]);
 		await search(page).press("Escape");
 		await expect(panel(page)).toHaveCount(0);
+		await page.keyboard.press("Backspace");
+		await expect.poll(() => value_of("pills")).toEqual(["Beta"]);
 
 		// get_data rows are filtered by the typed text, and any typed text can be added
 		await field(page, "tags").click();
@@ -146,6 +152,13 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(panel(page).locator(".es-combobox__footer")).toContainText('Use "Foxtrot"');
 		await search(page).press("Enter");
 		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot"]);
+		// a comma separates free text values
+		await search(page).fill("Golf, Hotel,");
+		await expect(panel(page).locator(".es-combobox__footer")).toContainText(
+			'Use "Golf, Hotel,"'
+		);
+		await search(page).press("Enter");
+		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot", "Golf", "Hotel"]);
 		await search(page).press("Escape");
 
 		// MultiSelect: the default shows under Selected, and the value is a comma string
