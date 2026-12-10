@@ -147,17 +147,21 @@ const props = withDefaults(
 	},
 )
 
+// The Filter rules do not list Code and JSON fields. Studio filtered them as text before, so keep that.
+const TEXT_FIELDTYPES = ["Code", "JSON"]
+
 const fields = computed(() =>
 	props.docfields
-		.filter((field) => !field.is_virtual && getOperators(field.fieldtype, field.fieldname).length)
 		.map((field) => ({
 			label: field.label || field.fieldname,
 			value: field.fieldname,
 			fieldname: field.fieldname,
-			fieldtype: field.fieldtype,
+			fieldtype: TEXT_FIELDTYPES.includes(field.fieldtype) ? "Data" : field.fieldtype,
 			options: field.options,
 			description: field.fieldtype,
-		})),
+			is_virtual: field.is_virtual,
+		}))
+		.filter((field) => !field.is_virtual && getOperators(field.fieldtype, field.fieldname).length),
 )
 
 const filters = ref<FilterRow[]>(makeFilterRows(props.modelValue))
@@ -165,8 +169,14 @@ watch(filters, (rows) => emits("update:modelValue", makeFiltersDict(rows)), { de
 watch(
 	[() => props.modelValue, fields],
 	([value]) => {
-		if (JSON.stringify(makeFiltersDict(filters.value)) !== JSON.stringify(value)) {
-			filters.value = makeFilterRows(value)
+		const current = JSON.stringify(makeFiltersDict(filters.value))
+		// The parent sends back what this component emitted: keep the rows, with any row that has no value yet
+		if (current === JSON.stringify(value)) return
+		const rows = makeFilterRows(value)
+		// Replace the rows only when they change. While the fields load, the rows stay empty, and
+		// replacing them would emit {} and clear the saved filters.
+		if (JSON.stringify(makeFiltersDict(rows)) !== current) {
+			filters.value = rows
 		}
 	},
 	{ deep: true },
@@ -207,8 +217,10 @@ function getField(fieldname: string) {
 
 function toRowValue(field: FilterField, operator: FilterOperator, value: any): FilterValue {
 	if (field.fieldtype === "Check") return [1, "1", true, "Yes"].includes(value) ? "Yes" : "No"
-	if (isMultiValueOperator(operator) && !isOptionField(field.fieldtype)) {
-		return Array.isArray(value) ? value.join(", ") : String(value ?? "")
+	if (isMultiValueOperator(operator)) {
+		// Option fields pick a list of values. Other fields take comma-separated text.
+		if (!isOptionField(field.fieldtype)) return Array.isArray(value) ? value.join(", ") : String(value ?? "")
+		if (!Array.isArray(value)) return splitCommaValues(String(value ?? ""))
 	}
 	return value
 }
@@ -230,12 +242,16 @@ function toSavedValue(row: FilterRow) {
 	if (row.field.fieldtype === "Check") return row.value === "Yes" ? 1 : 0
 	// in / not in always save a list: a comma string typed into the text input splits here
 	if (isMultiValueOperator(row.operator) && !Array.isArray(row.value)) {
-		return String(row.value)
-			.split(",")
-			.map((v) => v.trim())
-			.filter(Boolean)
+		return splitCommaValues(String(row.value))
 	}
 	return row.value
+}
+
+function splitCommaValues(text: string): string[] {
+	return text
+		.split(",")
+		.map((v) => v.trim())
+		.filter(Boolean)
 }
 
 function isMultiValueOperator(operator: FilterOperator) {
