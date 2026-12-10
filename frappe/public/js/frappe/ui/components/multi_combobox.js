@@ -141,16 +141,12 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	on_value_input(e) {
 		const typing = e.isComposing || e.inputType === "insertCompositionText";
-		if (!typing && e.inputType.startsWith("delete") && !this.input_el.value) {
+		if (!typing && e.inputType.startsWith("delete")) {
 			e.preventDefault();
 			if (!this.disabled && !this.is_open) this.remove_last();
 			return;
 		}
 		super.on_value_input(e);
-	}
-
-	get emptied() {
-		return false;
 	}
 
 	set_disabled(disabled) {
@@ -168,11 +164,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			);
 		}
 		this.values_text_el.textContent = this.labels().join(", ");
-		if (!this.typed) this.input_el.value = "";
+		this.input_el.value = "";
 		if (this.opts.placeholder != null && !this.is_open) {
 			this.input_el.placeholder = this.opts.placeholder;
 		}
-		this.value_el.toggleAttribute("data-placeholder", !this.values.length && !this.typed);
+		this.value_el.toggleAttribute("data-placeholder", !this.values.length);
 		this.trigger_el.toggleAttribute("data-has-values", !!this.values.length);
 		this.prefix_el.hidden = true;
 		this.fit_pills();
@@ -391,7 +387,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		if (!this.input || !this.is_open) return;
 		this.input.value = query;
 		this.unlit_after_pick = !query && touch_screen();
-		if (this.input === this.input_el) this.set_typed(!!query);
 		this.on_query(query);
 	}
 
@@ -459,7 +454,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const enter_target = target && (target.option || target.custom?.value_row);
 		if (pending_enter && enter_target) this.activate(target);
 		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
-		else if (pending_enter && !target && !this.query && this.input_el) this.close("owner");
+		else if (pending_enter && !target && !this.query) this.close("owner");
 	}
 
 	// the first row to add may sit below the Selected rows: Enter must not add a row out of sight.
@@ -545,15 +540,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	}
 
 	handle_keydown(e) {
-		// Backspace in an empty search next to the pills removes the last one; a search in the
-		// list is away from them, so held Backspace would remove values unseen
-		const empty_search = this.input && !this.input.value && !this.opts.panel_search;
-		if (e.key === "Backspace" && empty_search && this.values.length && !e.isComposing) {
-			e.preventDefault();
-			e.stopPropagation();
-			this.remove_last();
-			return;
-		}
 		// typed text names a value already picked: Enter keeps it and clears the search
 		const lit = this.highlighted && this.highlighted.option;
 		if (e.key === "Enter" && this.query && lit && this.is_picked(lit) && !e.isComposing) {

@@ -269,7 +269,10 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			"has-error",
 			is_invalid || Boolean(this.df.reqd && is_null(value))
 		);
-		this.set_aria_invalid(this.$wrapper.hasClass("has-error"));
+		// a grid cell marks an invalid value on its input, not on the wrapper
+		this.set_aria_invalid(
+			this.$wrapper.hasClass("has-error") || !!this.$input?.hasClass("invalid")
+		);
 	}
 	set_invalid() {
 		let invalid = !!this.df.invalid;
@@ -277,7 +280,7 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			this.$wrapper.parents(".grid-static-col").toggleClass("invalid", invalid);
 			this.$input?.toggleClass("invalid", invalid);
 			this.grid_row.columns[this.df.fieldname].is_invalid = invalid;
-			this.set_aria_invalid(invalid);
+			this.set_aria_invalid(this.$wrapper.hasClass("has-error-mandatory") || invalid);
 		} else {
 			const is_mandatory_and_empty = this.$wrapper.hasClass("has-error-mandatory");
 			this.$wrapper.toggleClass("has-error-invalid", invalid);

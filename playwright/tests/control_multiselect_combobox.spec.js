@@ -154,13 +154,10 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(panel(page).locator(".es-combobox__footer")).toContainText('Use "Foxtrot"');
 		await search(page).press("Enter");
 		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot"]);
-		// a comma separates free text values
-		await search(page).fill("Golf, Hotel,");
-		await expect(panel(page).locator(".es-combobox__footer")).toContainText(
-			'Use "Golf", "Hotel"'
-		);
+		// a list keeps a comma inside a value
+		await search(page).fill("10,5 mm");
 		await search(page).press("Enter");
-		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot", "Golf", "Hotel"]);
+		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot", "10,5 mm"]);
 		await search(page).press("Escape");
 
 		// MultiSelect: the default shows under Selected, and the value is a comma string
@@ -184,6 +181,15 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(search(page)).toHaveValue("");
 		await expect(panel(page)).toBeVisible();
 		await expect.poll(() => value_of("emails")).toBe("someone@example.com");
+		// a comma separates values in the comma string
+		await search(page).fill("a@example.com, b@example.com,");
+		await expect(panel(page).locator(".es-combobox__footer")).toContainText(
+			"Use a@example.com, b@example.com"
+		);
+		await search(page).press("Enter");
+		await expect
+			.poll(() => value_of("emails"))
+			.toBe("someone@example.com, a@example.com, b@example.com");
 		await search(page).press("Escape");
 	});
 });

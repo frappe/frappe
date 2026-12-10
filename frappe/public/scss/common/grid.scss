@@ -200,11 +200,6 @@
 	overflow: visible;
 }
 
-.grid-static-col .grid-static-pills {
-	flex-wrap: nowrap;
-	overflow: hidden;
-}
-
 .grid-static-col:focus-visible {
 	@include grid-focus();
 }
@@ -418,7 +413,7 @@
 		.es-combobox--multi:not([data-as-text]) {
 			padding-block: calc(var(--spacing) * 2.75) calc(var(--spacing) * 3);
 
-			:is(.es-combobox__pill, .es-combobox__more) {
+			.es-combobox__pill {
 				--c-line: var(--outline-gray-1);
 			}
 		}

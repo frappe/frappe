@@ -6,16 +6,20 @@ import { is_thenable } from "../../ui/components/utils.js";
 
 const classic_table = frappe.ui.form.ControlTableMultiSelect.prototype;
 
-// a comma separates free text values, as in the classic control
-function free_values(query) {
-	return query
-		.split(",")
-		.map((v) => v.trim())
-		.filter(Boolean);
+function is_title_doctype(doctype) {
+	return (frappe.boot?.link_title_doctypes || []).includes(doctype);
 }
 
-function add_free_text(cb, query) {
-	for (const value of free_values(query)) cb.add_value(value);
+// titles not cached yet: fetch them, then redraw
+function load_missing_titles(doctype, values, redraw) {
+	if (!is_title_doctype(doctype)) return;
+	const missing = values.filter((v) => !frappe.utils.get_link_title(doctype, v));
+	if (!missing.length) return;
+	Promise.all(missing.map((v) => frappe.utils.fetch_link_title(doctype, v))).then(redraw);
+}
+
+function add_free_text(control, query) {
+	for (const value of control.free_values(query)) control.combobox.add_value(value);
 }
 
 // values already picked show even if the field's filters would leave them out now;
@@ -34,7 +38,7 @@ function add_typed_text(control, reason, free_text) {
 	if (!query || ["escape", "select", "disabled", "hidden"].includes(reason)) return;
 	const match = cb.match_option(query);
 	if (match) cb.add_value(match);
-	else if (free_text) add_free_text(cb, query);
+	else if (free_text) add_free_text(control, query);
 	// rows not loaded yet (a paste, then Tab): look the text up, as the Link field does
 	else if (cb.rows_pending) return look_up_typed_text(control, query);
 }
@@ -177,9 +181,12 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 
 	load_picked_rows() {
 		const args = this.open_mode === "Search" && this.open_args;
-		const values = this.combobox.get_value().filter((v) => !this.picked_rows?.has(v));
+		// a name asked once isn't asked again, found or not (a disabled user)
+		this.asked_picked ||= new Set();
+		const values = this.combobox.get_value().filter((v) => !this.asked_picked.has(v));
 		const filters = args && with_names(args, this.get_options(), values);
 		if (!values.length || !filters) return;
+		values.forEach((v) => this.asked_picked.add(v));
 		// a cached search returns the rows themselves
 		return Promise.resolve(
 			this.search({ ...args, txt: "", filters, page_length: values.length })
@@ -201,13 +208,8 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		return this.get_translated(title_text(title || value));
 	}
 
-	// titles not cached yet: fetch them, then redraw the pills
 	load_titles(values) {
-		const doctype = this.get_options();
-		if (!this.is_title_link()) return;
-		const missing = values.filter((v) => !frappe.utils.get_link_title(doctype, v));
-		if (!missing.length) return;
-		Promise.all(missing.map((v) => frappe.utils.fetch_link_title(doctype, v))).then(() => {
+		load_missing_titles(this.get_options(), values, () => {
 			if (!this.combobox || this.sync_pending) return;
 			const current = this.combobox.get_value();
 			this.combobox.set_value(current.map((v) => this.value_option(v)));
@@ -324,8 +326,11 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	// the picked rows then show as the rows under All do
 	load_picked_rows() {
 		if (!this.get_picked_rows) return;
-		const values = this.rows.filter((v) => !this.picked_rows?.has(v));
+		// a name asked once isn't asked again, found or not (a disabled user)
+		this.asked_picked ||= new Set();
+		const values = this.rows.filter((v) => !this.asked_picked.has(v));
 		if (!values.length) return;
+		values.forEach((v) => this.asked_picked.add(v));
 		return Promise.resolve(this.get_picked_rows(values))
 			.then((rows) => {
 				this.picked_rows ||= new Map();
@@ -390,6 +395,12 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		return true;
 	}
 
+	// a list keeps commas inside a value
+	free_values(query) {
+		const value = query.trim();
+		return value ? [value] : [];
+	}
+
 	// "Use …" adds the typed text and keeps the panel open
 	get_footer_rows() {
 		if (!this.allows_free_text()) return [];
@@ -399,20 +410,20 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 				icon: "corner-down-left",
 				// commas make several values: show each, so it doesn't read as one
 				label: ({ query }) => {
-					const values = free_values(query);
+					const values = this.free_values(query);
 					return values.length > 1
-						? __("Use {0}", [values.map((v) => `"${v}"`).join(", ")])
+						? __("Use {0}", [values.join(", ")])
 						: __('Use "{0}"', [values[0] || query]);
 				},
 				keep_open: true,
 				value_row: true,
 				condition: ({ query }) =>
 					!!query &&
-					free_values(query).length > 0 &&
+					this.free_values(query).length > 0 &&
 					!this.rows.includes(query) &&
 					!this.loaded_rows().some((d) => d.label === query || d.value === query),
 				onclick: ({ query }) => {
-					add_free_text(this.combobox, query);
+					add_free_text(this, query);
 					this.combobox.set_query("");
 				},
 			},
@@ -466,7 +477,9 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		this.rows = this.to_values(value);
 		if (!this.combobox) return;
 		this.draw_pills();
-		this.load_titles(this.rows);
+		// a picker that looks rows up by name gets every label in one request
+		if (this.get_picked_rows) this.load_picked_rows();
+		else this.load_titles(this.rows);
 	}
 
 	draw_pills() {
@@ -483,9 +496,10 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		const item = this.loaded_rows().find((d) => d.value === value);
 		const title =
 			!item &&
-			this.is_title_doctype() &&
+			is_title_doctype(this.df.options) &&
 			frappe.utils.get_link_title(this.df.options, value);
-		const label = (item && (item.label || item.value)) || title || String(value);
+		const label =
+			(item && (item.label || item.value)) || (title && title_text(title)) || String(value);
 		return this.translate_values ? __(label) : label;
 	}
 
@@ -497,19 +511,8 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	}
 
 	// options name a DocType shown by its title: values set by code show the title, as picked ones do
-	is_title_doctype() {
-		return (frappe.boot?.link_title_doctypes || []).includes(this.df.options);
-	}
-
 	load_titles(values) {
-		const doctype = this.df.options;
-		if (!this.is_title_doctype()) return;
-		const missing = values.filter((v) => !frappe.utils.get_link_title(doctype, v));
-		if (!missing.length) return;
-		// redraw only: a title that comes back empty must not ask again
-		Promise.all(missing.map((v) => frappe.utils.fetch_link_title(doctype, v))).then(() => {
-			if (this.combobox) this.draw_pills();
-		});
+		load_missing_titles(this.df.options, values, () => this.combobox && this.draw_pills());
 	}
 };
 
@@ -544,6 +547,14 @@ frappe.ui.form.ControlMultiSelectCombobox = class ControlMultiSelectCombobox ext
 
 	allows_free_text() {
 		return !!this.df.ignore_validation || !this.loaded_rows().length;
+	}
+
+	// a comma separates values in the stored string, as in the classic control
+	free_values(query) {
+		return query
+			.split(",")
+			.map((v) => v.trim())
+			.filter(Boolean);
 	}
 
 	// as the classic control: with a fixed option list, every value must be in it

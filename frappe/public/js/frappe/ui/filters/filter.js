@@ -305,6 +305,9 @@ frappe.ui.Filter = class {
 	focus_value() {
 		const input = this.field?.$input || $(this.field?.wrapper).find(":input").first();
 		input && input.focus();
+		// focus from code keeps a combobox closed; the field was just picked, so its value comes next
+		const combobox = this.field?.combobox;
+		if (combobox && !combobox.is_open) combobox.open();
 	}
 
 	setup() {
@@ -497,13 +500,20 @@ frappe.ui.Filter = class {
 				df.options = "\n" + (df.options || "");
 			}
 		}
+		const include_image = !!frappe.boot.link_settings?.[df.options]?.image_field;
+		// the server leaves out empty images; a row with the key shows initials, as the Link field does
+		const with_avatars = (rows) =>
+			include_image ? (rows || []).map((row) => ({ image: null, ...row })) : rows;
 		if (RECORD_PICKERS.includes(df.fieldtype)) {
 			const link_filters = Object.fromEntries(
 				JSON.parse(df.link_filters || "[]")
 					.filter((filter) => !String(filter[3]).startsWith("eval:"))
 					.map(([, fieldname, operator, value]) => [fieldname, [operator, value]])
 			);
-			df.get_data = (txt) => frappe.db.get_link_options(df.options, txt, link_filters, 20);
+			df.get_data = (txt) =>
+				frappe.db
+					.get_link_options(df.options, txt, link_filters, 20, include_image)
+					.then(with_avatars);
 			df.change = () => this.on_change();
 		}
 		let f = frappe.ui.form.make_control({
@@ -515,7 +525,15 @@ frappe.ui.Filter = class {
 		if (df.fieldtype === "MultiSelectPills") {
 			f.allows_free_text = () => false;
 			f.get_picked_rows = (names) =>
-				frappe.db.get_link_options(df.options, "", { name: ["in", names] }, names.length);
+				frappe.db
+					.get_link_options(
+						df.options,
+						"",
+						{ name: ["in", names] },
+						names.length,
+						include_image
+					)
+					.then(with_avatars);
 		}
 		f.refresh();
 
