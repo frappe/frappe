@@ -21,6 +21,7 @@ from frappe.core.doctype.doctype.doctype import (
 	validate_decimal_length,
 	validate_fields_for_doctype,
 	validate_naming_expression,
+	validate_select_options_in_use,
 	validate_series,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
@@ -534,6 +535,7 @@ class CustomizeForm(Document):
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
 		validate_decimal_length(df, custom_field)
+		validate_select_options_in_use(self.doc_type, df, custom_field)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):

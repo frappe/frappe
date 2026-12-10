@@ -210,6 +210,41 @@ class TestCustomizeForm(IntegrationTestCase):
 			frappe.ValidationError, r"series \(#\) missing", d.run_method, "save_customization"
 		)
 
+	def add_note_fields(self, fields):
+		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+		self.addCleanup(frappe.db.commit)
+		for df in fields:
+			create_custom_field("Note", df, is_system_generated=False)
+			self.addCleanup(
+				frappe.delete_doc,
+				"Custom Field",
+				f"Note-{df['fieldname']}",
+				ignore_missing=True,
+			)
+
+	def test_select_option_in_use_is_kept(self):
+		self.add_note_fields(
+			[
+				{
+					"fieldname": "test_in_use_mood",
+					"label": "Mood",
+					"fieldtype": "Select",
+					"options": "Calm\nBusy",
+				}
+			]
+		)
+		note = frappe.get_doc(
+			{"doctype": "Note", "title": "_Test In Use", "test_in_use_mood": "Busy"}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Note", note.name)
+
+		d = self.get_customize_form("Note")
+		d.get("fields", {"fieldname": "test_in_use_mood"})[0].options = "Calm"
+		self.assertRaisesRegex(
+			frappe.ValidationError, "is used in existing records", d.run_method, "save_customization"
+		)
+
 	def test_title_field_pattern(self):
 		d = self.get_customize_form("Web Form")
 

@@ -269,6 +269,18 @@ class TestCustomField(IntegrationTestCase):
 		delete_custom_fields({doctype: [{"fieldname": fieldnames[3]}]}, bypass_hooks=True)
 		self.assertFalse(field_exists(fieldnames[3]))
 
+	def test_select_option_in_use_is_kept(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		doctype = new_doctype().insert()
+		field = create_custom_field(
+			doctype.name,
+			{"fieldname": "level", "label": "Level", "fieldtype": "Select", "options": "Low\nHigh"},
+		)
+		frappe.get_doc({"doctype": doctype.name, "level": "High"}).insert()
+		field.options = "Low"
+		self.assertRaisesRegex(frappe.ValidationError, "is used in existing records", field.save)
+
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_fieldname_fits_postgres_identifier(self):
 		field = frappe.get_doc(

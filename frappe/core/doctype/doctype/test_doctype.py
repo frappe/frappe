@@ -1144,6 +1144,25 @@ class TestDocType(IntegrationTestCase):
 		doctype.description = "An old expression is kept when the save does not change it"
 		doctype.save()
 
+	def test_select_option_in_use_is_kept(self):
+		select = {"fieldname": "status", "label": "Status", "fieldtype": "Select", "options": "Open\nClosed"}
+		name = new_doctype(fields=[select]).insert().name
+		frappe.get_doc({"doctype": name, "status": "Closed"}).insert()
+
+		def save_with(options):
+			doctype = frappe.get_doc("DocType", name)
+			doctype.fields[0].options = options
+			doctype.save()
+
+		self.assertRaisesRegex(frappe.ValidationError, "is used in existing records", save_with, "Open")
+		save_with("Closed")
+
+		single = new_doctype(fields=[select], issingle=1).insert()
+		frappe.db.set_single_value(single.name, "status", "Closed")
+		single = frappe.get_doc("DocType", single.name)
+		single.fields[0].options = "Open"
+		self.assertRaisesRegex(frappe.ValidationError, "is used in existing records", single.save)
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return
