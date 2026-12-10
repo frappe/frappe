@@ -96,7 +96,18 @@ class HTTPRequest:
 		frappe.local.cookie_manager = CookieManager()
 
 	def set_session(self):
+		if frappe.request.path == "/api/method/login":
+			self.validate_login_request()
 		frappe.local.login_manager = LoginManager()
+
+	def validate_login_request(self):
+		cross_site = frappe.get_request_header("Sec-Fetch-Site") == "cross-site" or (
+			(origin := frappe.get_request_header("Origin"))
+			and not frappe.get_request_header("Sec-Fetch-Site")
+			and urlparse(origin).netloc != frappe.request.host
+		)
+		if frappe.request.method != "POST" or (cross_site and not self.is_allowed_referrer()):
+			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def validate_csrf_token(self):
 		if (
@@ -104,9 +115,15 @@ class HTTPRequest:
 			or frappe.request.method not in UNSAFE_HTTP_METHODS
 			or frappe.conf.ignore_csrf
 			or not frappe.session
-			or not (saved_token := frappe.session.data.csrf_token)
+			or frappe.session.user == "Guest"
+			or frappe.flags.new_csrf_token
+			or not is_browser_request()
 			or (
-				(frappe.get_request_header("X-Frappe-CSRF-Token") or frappe.form_dict.pop("csrf_token", None))
+				(saved_token := frappe.session.data.csrf_token)
+				and (
+					frappe.get_request_header("X-Frappe-CSRF-Token")
+					or frappe.form_dict.pop("csrf_token", None)
+				)
 				== saved_token
 			)
 			or self.is_allowed_referrer()
@@ -136,6 +153,12 @@ class HTTPRequest:
 				return True
 
 		return origin in allowed_referrers if origin else False
+
+
+def is_browser_request() -> bool:
+	"""Browsers send `Sec-Fetch-Site` or `Origin` with every request a page can forge, and a page cannot
+	remove them. Scripts and API clients send neither, and cannot be used for CSRF."""
+	return bool(frappe.get_request_header("Sec-Fetch-Site") or frappe.get_request_header("Origin"))
 
 
 class LoginManager:
