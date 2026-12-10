@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import unittest
 from unittest.mock import patch
 
 import frappe
@@ -2074,6 +2075,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Following fields are missing"):
 			web_form.validate_submission(frappe.new_doc(web_form.doc_type))
 
+	@unittest.skipIf(
+		frappe.conf.db_type == "sqlite",
+		"SQLite keeps varchar and text columns as one type, so a Data to Long Text change leaves the column as it was.",
+	)
 	def test_field_deleted_from_desk_is_not_restored_over_a_column_of_another_type(self):
 		web_form = self.new_web_form(
 			"Test Web Form Desk Retyped Field", fields=[named_field("First Name"), named_field("Notes")]
@@ -2143,6 +2148,10 @@ class TestWebFormNewDocType(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Web Form", web_form.name, "created_new_doctype"), 1)
 
+	@unittest.skipIf(
+		frappe.conf.db_type == "sqlite",
+		"SQLite keeps varchar and text columns as one type, so a Data to Long Text change leaves the column as it was.",
+	)
 	def test_recreate_refuses_a_column_changed_from_desk(self):
 		web_form = self.new_web_form("Test Web Form Recreate Retyped", fields=[named_field("Notes")])
 		doctype = frappe.get_doc("DocType", web_form.doc_type)
