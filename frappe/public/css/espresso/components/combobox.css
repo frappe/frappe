@@ -30,6 +30,23 @@
     color: var(--ink-gray-4);
 }
 
+/* a value takes its own direction: a long Latin name in a right-to-left desk loses its end, not its start */
+.es-combobox__value,
+.es-combobox__more,
+.es-combobox__pill > .truncate,
+.es-combobox__panel :is(.es-menu__label, .es-menu__description) {
+    unicode-bidi: plaintext;
+}
+
+/* plaintext would align each value by its own direction: keep the page's side */
+:is(.es-combobox__value, .es-combobox__panel .es-menu__label) {
+    text-align: left;
+}
+
+[dir="rtl"] :is(.es-combobox__value, .es-combobox__panel .es-menu__label) {
+    text-align: right;
+}
+
 /* the trigger owns the look */
 input.es-combobox__value {
     height: 100%;
@@ -90,7 +107,9 @@ input.es-combobox__value:disabled {
     color: var(--ink-gray-5);
 }
 
-.es-combobox:not(:hover):not(:focus-within):not([data-state="open"]) .es-combobox__actions .es-button {
+/* hidden whole, so its gap doesn't take room from the value */
+.es-combobox:not(:hover):not(:focus-within):not([data-state="open"]) .es-combobox__actions,
+.es-combobox__actions:empty {
     display: none;
 }
 
@@ -113,6 +132,15 @@ input.es-combobox__value:disabled {
         inset: calc(var(--spacing) * -1.5) calc(var(--spacing) * -0.5);
     }
 
+    /* clear and open-link apart, so a near miss on × doesn't leave the form */
+    .es-combobox .es-combobox__actions {
+        gap: calc(var(--spacing) * 2);
+    }
+
+    .es-combobox__actions .es-button::after {
+        inset-inline: calc(var(--spacing) * -1);
+    }
+
     /* pill rows are 4px apart: the tap areas of two rows meet in the gap */
     .es-combobox__pill-remove::after {
         inset: calc(var(--spacing) * -1) calc(var(--spacing) * -0.5);
@@ -120,7 +148,7 @@ input.es-combobox__value:disabled {
 
     /* one-line pills cut off sideways (the rest show as +N), not the tap area;
        one class more than the one-line rule below */
-    .es-combobox.es-combobox--multi[data-one-line] .es-combobox__pills {
+    .es-combobox.es-combobox--multi .es-combobox__pills {
         overflow-x: clip;
         overflow-y: visible;
     }
@@ -154,6 +182,8 @@ input.es-combobox__value:disabled {
     scrollbar-gutter: stable;
     /* a highlighted row stays clear of the fade at the bottom */
     scroll-padding-block-end: calc(var(--spacing) * 9);
+    /* and keeps the list's 4px at the top, clear of the search */
+    scroll-padding-block-start: calc(var(--spacing) * 1);
 }
 
 .es-combobox__list::-webkit-scrollbar {
@@ -172,7 +202,16 @@ input.es-combobox__value:disabled {
 
 .es-combobox__list > .es-menu__group {
     padding: 0;
-    gap: 0;
+    gap: calc(var(--spacing) * 0.25);
+}
+
+/* 4px each side of the line between groups, as at the list's edges */
+.es-combobox__list > .es-menu__group:has(+ .es-menu__group) {
+    padding-bottom: calc(var(--spacing) * 1);
+}
+
+.es-combobox__list > .es-menu__group + .es-menu__group {
+    padding-top: calc(var(--spacing) * 1);
 }
 
 /* overlay scrollbars give no hint that more rows follow: fade the edge */
@@ -182,6 +221,20 @@ input.es-combobox__value:disabled {
 }
 
 /* ---- search row ---- */
+/* Clear all lit by the arrow keys */
+.es-combobox__status .es-button[data-highlighted] {
+    background: var(--bt-fill-bg-hover);
+}
+
+.es-combobox__search {
+    height: var(--input-height);
+    margin: calc(var(--spacing) * 1) calc(var(--spacing) * 1) 0;
+    padding-inline: calc(var(--spacing) * 2);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface-gray-2);
+}
+
 .es-combobox__search > .es-spinner {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
@@ -279,16 +332,7 @@ input.es-combobox__value:disabled {
     padding-block: calc(var(--spacing) * 1);
 }
 
-.es-combobox--multi[data-has-values] {
-    padding-inline-start: calc(var(--spacing) * 1);
-}
-
 .es-combobox__pills {
-    flex-wrap: wrap;
-    row-gap: calc(var(--spacing) * 1);
-}
-
-.es-combobox--multi[data-one-line] .es-combobox__pills {
     flex-wrap: nowrap;
     overflow: hidden;
 }
@@ -300,12 +344,14 @@ input.es-combobox__value:disabled {
 
 .es-combobox--multi input.es-combobox__value {
     height: calc(var(--spacing) * 5);
-    min-width: calc(var(--spacing) * 6);
+    /* the search box is in the list */
+    caret-color: transparent;
 }
 
-/* as tall as a pill, so a row is as tall with or without pills */
-.es-combobox--multi:not([data-as-text]) input.es-combobox__value {
-    height: calc(var(--spacing) * 6);
+/* the input only holds focus: the values get all the room */
+.es-combobox--multi[data-has-values] input.es-combobox__value {
+    flex: none;
+    width: 0;
 }
 
 .es-combobox--multi[data-has-values] input.es-combobox__value::placeholder {
@@ -317,7 +363,6 @@ input.es-combobox__value:disabled {
     max-width: 100%;
     gap: calc(var(--spacing) * 0.5);
     padding-inline: calc(var(--spacing) * 1.5) calc(var(--spacing) * 0.5);
-    /* the corners of a 24px button */
     border-radius: var(--radius-3);
     --c-fg: var(--ink-gray-8);
     --c-line: var(--outline-gray-1);
@@ -325,8 +370,8 @@ input.es-combobox__value:disabled {
     cursor: default;
 }
 
-/* on the gray field the white pill needs no border; in a white grid cell it keeps it */
-.es-combobox--multi:not([data-one-line]) .es-combobox__pill {
+/* on the gray field the white pill needs no border; in a white grid cell it keeps it (grid.scss) */
+.es-combobox--multi :is(.es-combobox__pill, .es-combobox__more) {
     --c-line: transparent;
 }
 
@@ -341,6 +386,8 @@ input.es-combobox__value:disabled {
 
 .es-badge.es-combobox__more {
     border-radius: var(--radius-3);
+    --c-line: var(--outline-gray-1);
+    background: var(--surface-base);
 }
 
 .es-combobox__text {
@@ -388,33 +435,12 @@ input.es-combobox__value:disabled {
     color: var(--ink-gray-8);
 }
 
-.es-combobox__check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: calc(var(--spacing) * 3.5);
-    height: calc(var(--spacing) * 3.5);
-    border: 1.5px solid var(--outline-gray-3);
-    border-radius: var(--radius-sm);
-    background: var(--surface-base);
-    color: transparent;
+.es-menu__item:not([data-state="checked"]) > .es-combobox__tick {
+    visibility: hidden;
 }
 
-.es-menu__item:has(.es-menu__description) > .es-combobox__check {
-    align-self: flex-start;
-    /* centred on the 16px title line */
-    margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
-}
-
-.es-combobox__check svg {
-    width: calc(var(--spacing) * 2.5);
-    height: calc(var(--spacing) * 2.5);
-    stroke-width: 3;
-}
-
-.es-menu__item[aria-selected="true"] > .es-combobox__check {
-    border-color: var(--ink-gray-9);
-    background: var(--ink-gray-9);
-    color: var(--surface-base);
+/* a letter avatar's gray matches the field and the lit rows: a faint ring keeps its circle */
+.es-combobox .es-avatar__fallback,
+.es-combobox__panel .es-avatar__fallback {
+    box-shadow: inset 0 0 0 1px var(--outline-gray-2);
 }

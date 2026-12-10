@@ -1,8 +1,10 @@
-import { icon_html } from "./utils.js";
+import { icon_html, touch_screen } from "./utils.js";
 
 frappe.provide("frappe.ui");
 
 const COMPONENT = "MultiCombobox";
+// a pill label narrower than this shows no more than two letters
+const MIN_LABEL_WIDTH = 32;
 
 function to_option(entry) {
 	if (entry && typeof entry === "object") {
@@ -16,18 +18,24 @@ function to_option(entry) {
 	return { value: entry, label: String(entry) };
 }
 
+function in_view(el, box) {
+	const row = el.getBoundingClientRect();
+	const area = box.getBoundingClientRect();
+	return row.top >= area.top - 1 && row.bottom <= area.bottom + 1;
+}
+
 /**
  * @typedef {Object} MultiComboboxOpts
  * Everything ComboboxOpts takes, with these changes:
  * @property {Array} [value] Initial values, as plain values or { value, label } options.
- * @property {boolean} [one_line=false] Keep the pills on one line; the rest show as +N.
+ * @property {boolean} [short_count=false] Count the values that don't fit as +N, not +N more (grid cells).
  * @property {boolean} [as_text=false] Show the values as comma-separated text on one line, the rest as +N, instead of pills.
  * @property {function} [pill_href] Called with a value; its pill links there.
  * @property {function} [on_change] Called with (values, option, { added }); may return a promise for the field's write, which Ctrl+S waits for.
  */
 
 /**
- * Pick several values: a pill per value in the field, a checkbox per row in the panel.
+ * Pick several values: a pill per value in the field, on one line, and a search box in the panel.
  * The panel stays open while picking; Esc, Tab or a click outside closes it.
  * @example
  * new frappe.ui.MultiCombobox({
@@ -41,9 +49,9 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		// Tab only leaves; the pills and Clear all replace the × button
 		super({
 			...opts,
-			one_line: opts.one_line || opts.as_text,
 			value: null,
 			value_input: true,
+			panel_search: true,
 			tab_selects: false,
 			clear_button: false,
 		});
@@ -59,7 +67,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		super.make_trigger();
 		const t = this.trigger_el;
 		t.classList.add("es-combobox--multi");
-		t.toggleAttribute("data-one-line", !!this.opts.one_line);
 		t.toggleAttribute("data-as-text", !!this.opts.as_text);
 
 		this.pills_el = document.createElement("span");
@@ -68,7 +75,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.value_el.classList.remove("truncate");
 		this.more_el_pill = frappe.ui.badge({
 			variant: "outline",
-			size: "lg",
 			css_class: "es-combobox__more",
 		})[0];
 		this.more_el_pill.hidden = true;
@@ -128,11 +134,9 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			true
 		);
 
-		if (this.opts.one_line) {
-			// keeps watching while detached: filter rows and grid cells are moved, not only removed
-			this.fit_observer = new ResizeObserver(() => this.fit_pills());
-			this.fit_observer.observe(t);
-		}
+		// keeps watching while detached: filter rows and grid cells are moved, not only removed
+		this.fit_observer = new ResizeObserver(() => this.fit_pills());
+		this.fit_observer.observe(t);
 	}
 
 	on_value_input(e) {
@@ -178,7 +182,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const option = this.picked.get(value) || to_option(value);
 		const pill = frappe.ui.badge({
 			variant: "outline",
-			size: "lg",
 			css_class: "es-combobox__pill",
 		})[0];
 		pill.title = option.label;
@@ -208,29 +211,42 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return this.values.map((value) => (this.picked.get(value) || to_option(value)).label);
 	}
 
-	// one line: hide the pills that don't fit and count them on +N
+	// hide the pills that don't fit and count them on +N more
 	fit_pills() {
-		if (!this.opts.one_line || !this.pills_el) return;
+		if (!this.pills_el) return;
 		if (this.opts.as_text) return this.fit_text();
-		MultiCombobox.fit_one_line(this.pills_el);
+		MultiCombobox.fit_one_line(this.pills_el, { short: this.opts.short_count });
 	}
 
-	/** Hide the .es-combobox__pill children of box that don't fit on one line, counted on its .es-combobox__more. */
-	static fit_one_line(box) {
+	/**
+	 * Hide the .es-combobox__pill children of box that don't fit on one line, counted on its .es-combobox__more.
+	 * @param {{short?: boolean}} [opts] short: +N instead of +N more.
+	 */
+	static fit_one_line(box, { short = false } = {}) {
 		const pills = [...box.querySelectorAll(".es-combobox__pill")];
 		const more = box.querySelector(".es-combobox__more");
 		pills.forEach((pill) => (pill.hidden = false));
 		pills[0]?.removeAttribute("data-shrink");
 		more.hidden = true;
 		const overflows = () => box.scrollWidth > box.clientWidth + 1;
+		const count = (n) => (short ? `+${n}` : __("+{0} more", [n]));
 		let hidden = 0;
 		for (let i = pills.length - 1; i > 0 && overflows(); i--) {
 			pills[i].hidden = true;
 			more.hidden = false;
-			more.textContent = `+${++hidden}`;
+			more.textContent = count(++hidden);
 		}
 		// only a pill left alone shrinks; sooner, it would shrink instead of hiding the others
 		pills[0]?.toggleAttribute("data-shrink", hidden === pills.length - 1);
+		// cut too short to read: the count alone says more
+		const label = pills[0]?.querySelector(":scope > .truncate, :scope > .es-badge__label");
+		const cut = !!label && label.scrollWidth > label.clientWidth;
+		if (cut && pills[0].hasAttribute("data-shrink") && label.clientWidth < MIN_LABEL_WIDTH) {
+			pills[0].hidden = true;
+			more.hidden = false;
+			more.textContent = short ? count(++hidden) : __("{0} selected", [++hidden]);
+			if (overflows()) more.textContent = `+${hidden}`;
+		}
 	}
 
 	// as many whole values as fit, the rest counted on +N
@@ -331,9 +347,9 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.status_el = document.createElement("div");
 		this.status_el.className =
 			"es-combobox__status flex items-center justify-between gap-2 shrink-0 ps-3 pe-1 py-1 border-t border-outline-gray-1 text-p-sm text-ink-gray-5";
-		// the list holds only rows; each row says if it is picked
-		this.status_el.setAttribute("aria-hidden", "true");
 		this.status_text = document.createElement("span");
+		// the list holds only rows; each row says if it is picked
+		this.status_text.setAttribute("aria-hidden", "true");
 		this.status_clear = frappe.ui.button({
 			label: __("Clear all"),
 			variant: "ghost",
@@ -345,6 +361,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 				this.set_query("");
 			},
 		})[0];
+		this.status_clear.id = `${this.id}-clear`;
+		this.clear_row = {
+			el: this.status_clear,
+			custom: { keep_open: true, onclick: () => this.status_clear.click() },
+		};
 		// keep focus in the search box
 		this.status_clear.addEventListener("pointerdown", (e) => e.preventDefault());
 		this.status_el.append(this.status_text, this.status_clear);
@@ -355,7 +376,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	close(reason) {
 		const committed = super.close(reason);
-		this.status_el = null;
+		this.status_el = this.clear_row = null;
 		return committed;
 	}
 
@@ -369,8 +390,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	set_query(query) {
 		if (!this.input || !this.is_open) return;
 		this.input.value = query;
-		// after a pick nothing is highlighted, so a second Enter can't add a random row
-		this.unlit_after_pick = !query;
+		this.unlit_after_pick = !query && touch_screen();
 		if (this.input === this.input_el) this.set_typed(!!query);
 		this.on_query(query);
 	}
@@ -382,6 +402,13 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			? __("{0} selected", [count])
 			: __("Nothing selected");
 		this.status_clear.hidden = !count || this.disabled;
+		if (this.status_clear.hidden && this.highlighted === this.clear_row) this.highlight(null);
+	}
+
+	// Clear all is the last stop of the arrow keys
+	get nav_rows() {
+		const rows = super.nav_rows;
+		return this.clear_row && !this.status_clear.hidden ? [...rows, this.clear_row] : rows;
 	}
 
 	// ---- rows ----
@@ -390,19 +417,22 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return this.picked.has(option.value);
 	}
 
-	// a checkbox before every row; CSS ticks it from aria-selected
-	mark_row(el) {
-		const check = document.createElement("span");
-		check.className = "es-combobox__check";
-		check.setAttribute("aria-hidden", "true");
-		check.innerHTML = icon_html("check", "", COMPONENT);
-		el.prepend(check);
+	// every row gets the tick, so picking one only shows it (combobox.css)
+	mark_row(el, picked) {
+		if (picked) el.setAttribute("data-state", "checked");
+		el.insertAdjacentHTML(
+			"beforeend",
+			icon_html("check", "es-combobox__tick ms-auto shrink-0 text-ink-gray-6", COMPONENT)
+		);
 	}
 
 	// tick the rows on screen without redrawing them, so nothing moves
 	sync_rows() {
 		for (const row of this.rows || []) {
-			row.el.setAttribute("aria-selected", this.is_picked(row.option) ? "true" : "false");
+			const picked = this.is_picked(row.option);
+			row.el.setAttribute("aria-selected", picked ? "true" : "false");
+			if (picked) row.el.setAttribute("data-state", "checked");
+			else row.el.removeAttribute("data-state");
 		}
 		this.update_status();
 	}
@@ -423,8 +453,15 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const pending_enter = this.pending_activate;
 		this.pending_activate = false;
 		super.render(empty_text);
+		// the first row to add may sit below the Selected rows: Enter must not add a row out of sight
+		const lit = this.highlighted;
+		if (lit && !this.query && !this.navigated && !in_view(lit.el, this.list_el)) {
+			this.highlight(null);
+		}
 		const target = this.highlighted;
-		if (pending_enter && target && target.option) this.activate(target);
+		// a quick Enter on new text uses it, as a slower one would; never Create new
+		const enter_target = target && (target.option || target.custom?.value_row);
+		if (pending_enter && enter_target) this.activate(target);
 		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
 		else if (pending_enter && !target && !this.query && this.input_el) this.close("owner");
 	}
@@ -476,8 +513,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			: this.add_value(option);
 		if (this.query) {
 			this.set_query("");
-		} else {
-			// nothing stays lit after a pick, so another Enter (a phone's Go) adds nothing
+		} else if (touch_screen()) {
 			this.unlit_after_pick = true;
 			this.highlight(null);
 		}
@@ -497,12 +533,21 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	}
 
 	handle_keydown(e) {
-		// Backspace in an empty search removes the last pill
-		const empty_search = this.input && !this.input.value;
+		// Backspace in an empty search next to the pills removes the last one; a search in the
+		// list is away from them, so held Backspace would remove values unseen
+		const empty_search = this.input && !this.input.value && !this.opts.panel_search;
 		if (e.key === "Backspace" && empty_search && this.values.length && !e.isComposing) {
 			e.preventDefault();
 			e.stopPropagation();
 			this.remove_last();
+			return;
+		}
+		// typed text names a value already picked: Enter keeps it and clears the search
+		const lit = this.highlighted && this.highlighted.option;
+		if (e.key === "Enter" && this.query && lit && this.is_picked(lit) && !e.isComposing) {
+			e.preventDefault();
+			e.stopPropagation();
+			this.set_query("");
 			return;
 		}
 		super.handle_keydown(e);

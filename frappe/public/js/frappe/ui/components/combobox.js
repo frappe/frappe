@@ -1,5 +1,5 @@
 import { place } from "./position.js";
-import { is_thenable, is_group, icon_html } from "./utils.js";
+import { is_thenable, is_group, icon_html, touch_screen } from "./utils.js";
 import { normalize_options as normalize_menu_options } from "./menu.js";
 
 frappe.provide("frappe.ui");
@@ -50,6 +50,7 @@ frappe.provide("frappe.ui");
  * @property {ComboboxCustomOption[]} [footer] Custom rows under the list.
  * @property {boolean} [chevron=true] Show the trigger chevron.
  * @property {boolean} [value_input=false] Render the value as an <input> (`input_el`) that is also the search box.
+ * @property {boolean} [panel_search=false] With `value_input`: search in a box at the top of the list; the field only shows the value.
  * @property {boolean} [open_on_focus=false] With `value_input`: focus from the keyboard or a press opens the panel; focus from code doesn't.
  * @property {function} [press_area] Returns the element where a press counts as a press on the field (its control or grid row), for `open_on_focus`.
  * @property {boolean} [arrow_keys_open=true] Arrow keys open the closed trigger.
@@ -82,6 +83,7 @@ const CLICK_AFTER_PRESS_MS = 300;
 let last_pointerdown_at = 0;
 let last_pointerdown_target = null;
 let last_keydown_at = 0;
+let last_keydown_key = "";
 // a finger opened it: focusing a text box would raise the phone's keyboard
 let last_press_touch = false;
 // one listener per page for every combobox; record both press and click so a long press still counts
@@ -101,14 +103,21 @@ for (const type of ["pointerdown", "click"]) {
 // after a key press, the next focus is from the keyboard
 document.addEventListener(
 	"keydown",
-	() => {
+	(e) => {
 		last_pointerdown_at = 0;
 		last_keydown_at = Date.now();
+		last_keydown_key = e.key;
 		last_press_touch = false;
 	},
 	{ capture: true, passive: true }
 );
 
+// the sticky page header covers the page below it; a dialog sits above the header
+function visible_top(el) {
+	if (el.closest(".modal")) return 0;
+	const head = el.closest(".page-container")?.querySelector(".page-head");
+	return head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+}
 function visible_bottom() {
 	const vv = window.visualViewport;
 	return vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight;
@@ -246,7 +255,7 @@ frappe.ui.Combobox = class Combobox {
 	make_trigger() {
 		this.trigger_el = document.createElement("div");
 		this.trigger_el.className =
-			"es-combobox w-full flex items-center gap-2 ps-2 pe-1.5 cursor-pointer text-ink-gray-8";
+			"es-combobox w-full flex items-center gap-2 ps-2 pe-2 cursor-pointer text-ink-gray-8";
 		this.$trigger = $(this.trigger_el);
 		const t = this.trigger_el;
 
@@ -295,7 +304,10 @@ frappe.ui.Combobox = class Combobox {
 						Date.now() - last_pointerdown_at < POINTER_FOCUS_MS &&
 						!!host &&
 						host.contains(last_pointerdown_target);
-					const by_key = Date.now() - last_keydown_at < POINTER_FOCUS_MS;
+					// not the Esc or Enter that closed a dialog and gave focus back
+					const by_key =
+						Date.now() - last_keydown_at < POINTER_FOCUS_MS &&
+						!["Escape", "Enter"].includes(last_keydown_key);
 					if (!by_pointer && (!by_key || this.value != null)) return;
 					this.open({ motion: "instant" });
 				});
@@ -404,6 +416,7 @@ frappe.ui.Combobox = class Combobox {
 		this.onkeydown = (e) => {
 			if (this.disabled || e.isComposing || e.keyCode === 229) return;
 			if (this.run_shortcut(e)) return;
+			if (this.is_open && this.block_unseen_key(e)) return;
 			if (this.is_open && this.input_el) {
 				this.handle_keydown(e);
 				return;
@@ -482,7 +495,7 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	get types_in_field() {
-		return !!this.input_el && !this.opts.hide_search;
+		return !!this.input_el && !this.opts.hide_search && !this.opts.panel_search;
 	}
 
 	// the field shows its value until the user types
@@ -549,6 +562,11 @@ frappe.ui.Combobox = class Combobox {
 
 	// input without keydown: mobile keyboards, IME, paste, tests
 	on_value_input(e) {
+		// the field's text follows its value: undoing typing that is gone would only reopen the list
+		if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+			e.preventDefault();
+			return;
+		}
 		if (this.types_in_field) return;
 		// IME still typing; compositionend handles it
 		if (e.isComposing || e.inputType === "insertCompositionText") return;
@@ -781,7 +799,9 @@ frappe.ui.Combobox = class Combobox {
 		if (this.opts.label) panel.setAttribute("aria-label", this.opts.label);
 		else if (this.trigger_el.id) panel.setAttribute("aria-labelledby", this.trigger_el.id);
 		if (this.input_el) {
-			panel.addEventListener("pointerdown", (e) => e.preventDefault());
+			panel.addEventListener("pointerdown", (e) => {
+				if (!this.input || e.target !== this.input) e.preventDefault();
+			});
 		} else {
 			panel.setAttribute("tabindex", "-1");
 		}
@@ -807,7 +827,7 @@ frappe.ui.Combobox = class Combobox {
 		this.live_el.setAttribute("aria-live", "polite");
 		panel.appendChild(this.live_el);
 
-		if (this.input_el) {
+		if (this.input_el && !this.opts.panel_search) {
 			// opened by code with a search (or Select mode became Search): show it
 			if (this.use_field_as_search() && query && !this.typed) {
 				this.input_el.value = query;
@@ -889,7 +909,10 @@ frappe.ui.Combobox = class Combobox {
 		this.aria_el.setAttribute("aria-controls", panel.id);
 		this.trigger_el.setAttribute("data-state", "open");
 
-		this.onpanelkeydown = (e) => this.handle_keydown(e);
+		this.onpanelkeydown = (e) => {
+			if (this.block_unseen_key(e)) return;
+			this.handle_keydown(e);
+		};
 		this.onoutside = (e) => {
 			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
 			// a scrollbar press targets <html>, so check the position
@@ -911,12 +934,41 @@ frappe.ui.Combobox = class Combobox {
 				this.reposition();
 			});
 		};
+		// a grid that scrolls sideways can hide the field while the window still shows it
+		this.clip_parents = [];
+		for (
+			let el = this.trigger_el.parentElement;
+			el && el !== document.body;
+			el = el.parentElement
+		) {
+			const style = getComputedStyle(el);
+			if (style.overflowX !== "visible" || style.overflowY !== "visible")
+				this.clip_parents.push(el);
+		}
+		// a shortcut that opens a dialog moves focus away; the panel would stay above it
+		this.onfocusin = (e) => {
+			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
+			this.close("outside");
+		};
 		panel.addEventListener("keydown", this.onpanelkeydown);
+		// a host that focuses the field while open (a grid row) sends focus on to the search box
+		this.onfieldfocus = () => {
+			if (this.returning_focus || last_press_touch || !this.input || this.hidden_off_screen)
+				return;
+			this.input.focus({ preventScroll: true });
+		};
+		if (this.opts.panel_search) this.input_el.addEventListener("focus", this.onfieldfocus);
 		document.addEventListener("pointerdown", this.onoutside, { capture: true });
-		window.addEventListener("resize", this.onreposition);
+		document.addEventListener("focusin", this.onfocusin);
+		// a phone keyboard or a rotation changes the room on each side: pick the side again
+		this.onresize = () => {
+			this.panel?.removeAttribute("data-side");
+			this.onreposition();
+		};
+		window.addEventListener("resize", this.onresize);
 		document.addEventListener("scroll", this.onreposition, { capture: true, passive: true });
 		document.addEventListener("animationend", this.onreposition, { capture: true });
-		window.visualViewport?.addEventListener("resize", this.onreposition);
+		window.visualViewport?.addEventListener("resize", this.onresize);
 
 		this.load();
 		this.reposition();
@@ -924,7 +976,7 @@ frappe.ui.Combobox = class Combobox {
 		if (this.panel !== panel) return;
 		panel.setAttribute("data-state", "open");
 
-		if (this.input_el) {
+		if (this.input_el && !this.opts.panel_search) {
 			if (document.activeElement !== this.input_el) {
 				this.returning_focus = true;
 				this.input_el.focus({ preventScroll: true });
@@ -935,7 +987,7 @@ frappe.ui.Combobox = class Combobox {
 			this.input.focus({ preventScroll: true });
 			// cursor at the end so the typed character stays
 			this.input.setSelectionRange(this.input.value.length, this.input.value.length);
-		} else {
+		} else if (!this.input_el) {
 			panel.focus({ preventScroll: true });
 		}
 		this.opts.on_open && this.opts.on_open(this);
@@ -950,14 +1002,25 @@ frappe.ui.Combobox = class Combobox {
 			this.close("hidden");
 			return;
 		}
+		const top = visible_top(t) + VIEWPORT_PAD;
 		const bottom = visible_bottom();
 		// hide the panel while the field is scrolled out of view
 		const off_screen =
-			rect.bottom <= VIEWPORT_PAD ||
+			rect.bottom <= top ||
 			rect.top >= bottom - VIEWPORT_PAD ||
 			rect.right <= VIEWPORT_PAD ||
-			rect.left >= window.innerWidth - VIEWPORT_PAD;
+			rect.left >= window.innerWidth - VIEWPORT_PAD ||
+			this.clip_parents.some((el) => {
+				const clip = el.getBoundingClientRect();
+				return (
+					rect.right <= clip.left ||
+					rect.left >= clip.right ||
+					rect.bottom <= clip.top ||
+					rect.top >= clip.bottom
+				);
+			});
 		this.panel.style.visibility = off_screen ? "hidden" : "";
+		this.keep_focus_while_hidden(off_screen);
 		if (off_screen) return;
 		// fixed width so long labels don't widen the panel
 		const max_width = window.innerWidth - 2 * VIEWPORT_PAD;
@@ -973,7 +1036,7 @@ frappe.ui.Combobox = class Combobox {
 		const natural = this.panel.offsetHeight;
 		const room = {
 			bottom: bottom - rect.bottom - VIEWPORT_PAD - PANEL_OFFSET,
-			top: rect.top - VIEWPORT_PAD - PANEL_OFFSET,
+			top: rect.top - top - PANEL_OFFSET,
 		};
 		// it stays on the side it opened on, or the search box jumps as the rows change
 		if (!placed || room[this.side] < MIN_PANEL_HEIGHT) {
@@ -1051,11 +1114,14 @@ frappe.ui.Combobox = class Combobox {
 		this.typeahead_buffer = "";
 
 		panel.removeEventListener("keydown", this.onpanelkeydown);
+		this.input_el?.removeEventListener("focus", this.onfieldfocus);
+		this.hidden_off_screen = this.focus_parked = false;
 		document.removeEventListener("pointerdown", this.onoutside, { capture: true });
-		window.removeEventListener("resize", this.onreposition);
+		document.removeEventListener("focusin", this.onfocusin);
+		window.removeEventListener("resize", this.onresize);
 		document.removeEventListener("scroll", this.onreposition, { capture: true });
 		document.removeEventListener("animationend", this.onreposition, { capture: true });
-		window.visualViewport?.removeEventListener("resize", this.onreposition);
+		window.visualViewport?.removeEventListener("resize", this.onresize);
 
 		this.aria_el.setAttribute("aria-expanded", "false");
 		this.aria_el.removeAttribute("aria-controls");
@@ -1271,7 +1337,9 @@ frappe.ui.Combobox = class Combobox {
 		this.opts.before_open && this.opts.before_open(this);
 		if (this.opts.notice && this.opts.notice(this)) return;
 		this.notice = null;
-		if (this.input_el && !this.use_field_as_search()) this.query = "";
+		if (this.input_el && !this.opts.panel_search && !this.use_field_as_search()) {
+			this.query = "";
+		}
 		this.render_filters();
 	}
 
@@ -1742,12 +1810,39 @@ frappe.ui.Combobox = class Combobox {
 		return groups;
 	}
 
+	// while the list is out of sight only leaving it works: no pick, edit or dialog Enter nobody sees
+	block_unseen_key(e) {
+		if (!this.hidden_off_screen || e.key === "Escape" || e.key === "Tab") return false;
+		// page shortcuts such as Ctrl+S still work
+		if (e.ctrlKey || e.metaKey || e.altKey) return false;
+		e.preventDefault();
+		e.stopPropagation();
+		return true;
+	}
+
+	// a hidden panel drops focus: the field holds it meanwhile, so keys and Esc still work
+	keep_focus_while_hidden(hidden) {
+		if (hidden === !!this.hidden_off_screen) return;
+		this.hidden_off_screen = hidden;
+		const field = this.input_el || this.trigger_el;
+		if (hidden && this.panel.contains(document.activeElement)) {
+			this.focus_parked = true;
+			field.focus({ preventScroll: true });
+		} else if (!hidden && this.focus_parked) {
+			this.focus_parked = false;
+			// on a phone the keyboard would cover the field again; a tap on the search brings it back
+			if (!touch_screen() && document.activeElement === field) {
+				(this.input || this.panel).focus({ preventScroll: true });
+			}
+		}
+	}
+
 	highlight(row, { scroll = true } = {}) {
 		row = row || null;
 		if (row === this.highlighted) return;
 		if (this.highlighted) this.highlighted.el.removeAttribute("data-highlighted");
 		this.highlighted = row;
-		const owner = this.input_el || this.input || this.panel;
+		const owner = this.input || this.input_el || this.panel;
 		if (!row) {
 			owner && owner.removeAttribute("aria-activedescendant");
 			return;
@@ -1898,7 +1993,7 @@ frappe.ui.Combobox = class Combobox {
 					this.close("tab");
 				}
 				// from the field, the key reaches its own handlers anyway
-				if (!this.input_el) this.replay_key(e);
+				if (e.target !== this.input_el) this.replay_key(e);
 				break;
 			}
 			default:

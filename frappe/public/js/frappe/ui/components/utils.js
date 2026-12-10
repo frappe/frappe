@@ -122,6 +122,9 @@ export function field_popup_open(target) {
 }
 
 /** True for promises and other thenables (async options, submenus...). */
+// a finger is the main pointer (phones, tablets)
+export const touch_screen = () => window.matchMedia("(pointer: coarse)").matches;
+
 export function is_thenable(value) {
 	return !!value && typeof value.then === "function";
 }

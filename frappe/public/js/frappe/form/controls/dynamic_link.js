@@ -3,6 +3,9 @@ frappe.ui.form.ControlDynamicLink = class ControlDynamicLink extends frappe.ui.f
 		let options = "";
 		if (this.df.get_options) {
 			options = this.df.get_options(this);
+		} else if (this.grid_row) {
+			// a dialog's table rows are not in locals
+			options = this.grid_row.doc[this.df.options];
 		} else if (this.docname == null && cur_dialog) {
 			//for dialog box
 			options = cur_dialog.get_value(this.df.options);

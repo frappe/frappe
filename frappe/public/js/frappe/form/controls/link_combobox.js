@@ -219,7 +219,8 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		if (!this.combobox) return;
 		// ignore the old value coming back during a clear; a new value cancels the clear
 		if (this.combobox.pending_clear && value === this.combobox.cleared_value) return;
-		const avatar = this.show_image();
+		// a grid cell's static text has no image, so the edited one has none either
+		const avatar = !this.grid_row && this.show_image();
 		const label = text || (value == null ? undefined : String(value));
 		this.combobox.set_value(value, { label, avatar });
 		this.update_open_link();

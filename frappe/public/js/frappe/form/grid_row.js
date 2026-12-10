@@ -1565,7 +1565,6 @@ export default class GridRow {
 				label,
 				title: label,
 				variant: "outline",
-				size: "lg",
 				css_class,
 			});
 		const pills = labels.map((label) => badge(cstr(label), "es-combobox__pill")).join("");
@@ -1579,11 +1578,11 @@ export default class GridRow {
 	fit_static_pills(static_area) {
 		const box = static_area.querySelector(":scope > .grid-static-pills");
 		if (!box) return;
-		frappe.ui.MultiCombobox.fit_one_line(box);
+		frappe.ui.MultiCombobox.fit_one_line(box, { short: true });
 		this.pills_observer ??= new ResizeObserver((entries) => {
 			for (const { target } of entries) {
 				const pills = target.querySelector(":scope > .grid-static-pills");
-				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills);
+				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills, { short: true });
 			}
 		});
 		this.pills_observer.observe(static_area);
