@@ -286,7 +286,11 @@ frappe.ui.form.check_mandatory = function (frm) {
 				try {
 					out = frappe.utils.eval(expression.substr(5), { doc, parent });
 				} catch (e) {
-					frappe.throw(__('Invalid "mandatory_depends_on" expression'));
+					frappe.throw(
+						__('Invalid "mandatory_depends_on" expression: {0}', [
+							frappe.utils.escape_html(expression),
+						])
+					);
 				}
 			} else {
 				var value = doc[expression];
