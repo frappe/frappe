@@ -64,7 +64,6 @@ export default class GridImport {
 
 	get_docfields() {
 		const has_perm = (df) => this.grid.frm.get_perm(cint(df.permlevel), this.permission);
-		// read-only fields are downloaded, never imported
 		const is_importable = (df) => this.permission === "read" || !df.read_only;
 		return (this.docfields ??= [
 			{ fieldname: ID_FIELDNAME, label: __("ID"), fieldtype: "Data" },
@@ -1173,7 +1172,7 @@ export default class GridImport {
 	get_unmapped_mandatory_labels(column_map) {
 		const mapped = new Set(Object.values(column_map));
 		return this.get_docfields()
-			.filter((df) => df.reqd && !df.default && !df.read_only && !mapped.has(df.fieldname))
+			.filter((df) => df.reqd && !df.default && !mapped.has(df.fieldname))
 			.map((df) => this.get_field_label(df.fieldname));
 	}
 
