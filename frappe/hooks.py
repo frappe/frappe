@@ -693,11 +693,7 @@ expose_discovery_source = True
 # 	if doc.someapp_dashboard:
 # 		doc.set_onload("island", {"name": "someapp.dashboard", "props": {...}})
 
-# A `Page` of type "Frappe UI" is drawn by an island too, and needs no line of
-# Python. Framework builds those islands for every app on the bench, in one
-# build, after any app's assets are built.
 after_app_build = [
-	"frappe.bundler.build_page_islands",
 	# exported studio apps of the built apps; the editor itself is built by esbuild
 	"frappe.studio.build.after_app_build",
 ]

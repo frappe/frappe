@@ -51,13 +51,11 @@ class TestUiIslandsRegistry(IntegrationTestCase):
 		):
 			self.assertEqual(get_ui_islands(), ["frappe.example"])
 
-	def test_a_page_island_takes_its_app_from_its_name(self):
-		# Framework builds every page island, into framework's own dist, so the
-		# URL names framework whatever app the page belongs to.
+	def test_a_page_island_takes_its_app_from_its_url(self):
 		with self.patch_assets_json(
 			{
-				"frappe.page.one.island.js": "/assets/frappe/dist/page-island/one.js",
-				"nosuchapp.page.two.island.js": "/assets/frappe/dist/page-island/two.js",
+				"frappe.page.one.island.js": "/assets/frappe/dist/island/pages/one.js",
+				"nosuchapp.page.two.island.js": "/assets/nosuchapp/dist/island/pages/two.js",
 			}
 		):
 			self.assertEqual(get_ui_islands(), ["frappe.page.one"])

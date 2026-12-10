@@ -5,6 +5,7 @@ const { spawn } = require("child_process");
 const glob = require("fast-glob");
 const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
+const { build_page_islands, retire_legacy_page_islands } = require("./page_islands");
 const esbuild = require("esbuild");
 const vue = require("esbuild-plugin-vue3");
 const yargs = require("yargs");
@@ -156,6 +157,7 @@ async function execute() {
 	}
 	if (RUN_BUILD_COMMAND) {
 		await run_build_command_for_apps(APPS);
+		await run_page_island_build(APPS);
 		if (APPS.includes("frappe")) {
 			await run_frontend_build(
 				"studio",
@@ -169,6 +171,7 @@ async function execute() {
 }
 
 async function update_assets_json_from_built_assets(apps) {
+	await retire_legacy_page_islands(bench_path);
 	const assets = await get_assets_json_path_and_obj(false);
 	const assets_rtl = await get_assets_json_path_and_obj(true);
 
@@ -699,6 +702,28 @@ async function run_build_command_for_apps(apps) {
 	}
 
 	log("Build commands finished.");
+}
+
+async function run_page_island_build(apps) {
+	const started = Date.now();
+	const unregister_signal_handlers = register_build_signal_handlers();
+	try {
+		const passed = await build_page_islands(apps, {
+			production: PRODUCTION,
+			run: (command, cwd) =>
+				run_command(command, { cwd, app: "page islands", step: "build" }),
+			warn: (message, error) => {
+				log_warn(message);
+				if (error.output) log(error.output.trim());
+			},
+		});
+		if (passed) {
+			const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+			log(`${chalk.green("✔")} ${chalk.bold("page islands")} built in ${elapsed}s`);
+		}
+	} finally {
+		unregister_signal_handlers();
+	}
 }
 
 // The studio editor (studio/frontend/) is a vite app inside this repo, built like an app

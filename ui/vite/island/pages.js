@@ -26,12 +26,14 @@ export const PAGE_ISLAND_TYPE = "Frappe UI";
 export const PAGE_ISLAND_INFIX = "page";
 
 /**
- * The output directory, under the app's dist. Page islands are built by
- * framework and an app's own islands by the app, and a build owns every
- * assets.json key pointing into its output directory. Two directories, so the
- * two builds cannot drop each other's keys.
+ * The output directory, under the app's dist. An app's page islands and its own
+ * islands are two builds, and a build owns the files directly in its directory,
+ * so the page build gets a folder of its own inside the islands' one.
  */
-export const PAGE_ISLAND_SUBDIR = "page-island";
+export const PAGE_ISLAND_SUBDIR = "island/pages";
+
+/** Where the one bench-wide page build wrote every app's pages, before each app had its own. */
+export const LEGACY_PAGE_ISLAND_SUBDIR = "page-island";
 
 /** The one name a page island is known by, on both sides of the build. */
 export function pageIslandName(app, page) {
@@ -39,35 +41,27 @@ export function pageIslandName(app, page) {
 }
 
 /**
- * Every Frappe UI page on the bench.
+ * Every Frappe UI page of one app.
  *
  * @param {string} benchRoot   the directory holding `apps/` and `sites/`
- * @param {string[]} apps      app names, as `sites/apps.txt` lists them
+ * @param {string} app         the app's name
  * @returns {{entries: Object<string,string>, dirs: string[]}}
  *          entry name -> entry file, and the page folders they came from
  */
-export function discoverPageIslands(benchRoot, apps) {
+export function discoverPageIslands(benchRoot, app) {
 	const entries = {};
 	const dirs = [];
-	const claimed = new Map();
 
-	for (const app of apps) {
-		for (const page of appPages(path.join(benchRoot, "apps", app, app))) {
-			const name = pageIslandName(app, page.name);
-
-			// One build now takes every app's pages, so two apps can reach the
-			// same key. Last one wins would swap one page's island for another.
-			const other = claimed.get(name);
-			if (other)
-				throw new Error(
-					`island: two pages both claim "${name}":\n  ${other}\n  ${page.dir}\n` +
-						"An island name is one bench-wide namespace. Rename one of the pages."
-				);
-			claimed.set(name, page.dir);
-
-			entries[name] = page.entry;
-			dirs.push(page.dir);
-		}
+	for (const page of appPages(path.join(benchRoot, "apps", app, app))) {
+		const name = pageIslandName(app, page.name);
+		if (entries[name])
+			throw new Error(
+				`island: two pages both claim "${name}":\n  ${path.dirname(entries[name])}\n  ${
+					page.dir
+				}\n` + "Rename one of the pages."
+			);
+		entries[name] = page.entry;
+		dirs.push(page.dir);
 	}
 
 	return { entries, dirs };
