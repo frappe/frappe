@@ -9,6 +9,11 @@ frappe.ui.form.on("Dashboard", {
 
 		if (!frappe.boot.developer_mode && frm.doc.is_standard) {
 			frm.disable_form();
+			let intro = __("Standard dashboards can only be edited in developer mode.");
+			if (frappe.model.can_create(frm.doctype)) {
+				intro += " " + __("To make changes, use {0} from the menu.", [__("Duplicate")]);
+			}
+			frm.set_intro(intro);
 		}
 
 		frm.set_query("chart", "charts", function () {

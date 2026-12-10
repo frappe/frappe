@@ -55,6 +55,7 @@
    "fieldname": "is_standard",
    "fieldtype": "Check",
    "label": "Is Standard",
+   "no_copy": 1,
    "read_only_depends_on": "eval: !frappe.boot.developer_mode"
   },
   {
@@ -68,7 +69,7 @@
  ],
  "icon": "layout-dashboard",
  "links": [],
- "modified": "2026-09-04 15:59:43.964062",
+ "modified": "2026-12-10 14:27:25.718341",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Dashboard",
