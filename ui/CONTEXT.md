@@ -95,6 +95,13 @@ no deprecation window until the desk list page has settled it. The
 host lays them out, fetches the rows, and binds the same **Column**s and **Sort**s the
 controls edit; the table itself fetches and stores nothing.
 
+**Header menu**:
+The right-click menu on a `List` header cell (none on a phone). The List runs Sort, Remove
+sort and Reset width itself; it emits `column-filter`, `column-group-by`, `column-insert`,
+`column-move` and `column-hide`, and shows a row only when the host listens to its event.
+Insert column opens a field picker from `insertableColumns`; Group by shows on the columns in
+`groupByFieldnames`.
+
 ## Example dialogue
 
 — "When I change the SortBy chip, does it write `order_by` back to the resource?"

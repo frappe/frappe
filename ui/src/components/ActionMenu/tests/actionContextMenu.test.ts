@@ -119,4 +119,17 @@ describe("menuOptions", () => {
     expect(options[0]).toMatchObject({ hideLabel: true });
     expect(options[0].options[0]).toMatchObject({ label: "Delete", theme: "red" });
   });
+
+  it("marks a checked item, and keeps the menu open for a keepOpen item", () => {
+    const [group] = menuOptions([
+      { items: [{ label: "Ascending", checked: true, keepOpen: true, onClick }] },
+    ]);
+    const [option] = group.options;
+    const suffix = option.slots!.suffix!() as { props: { class: string } };
+    expect(suffix.props.class).toContain("lucide-check");
+    const event = new Event("select", { cancelable: true });
+    option.onClick(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onClick).toHaveBeenCalled();
+  });
 });

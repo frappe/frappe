@@ -46,7 +46,13 @@
 								:class="{ 'text-ink-red-7': item.theme === 'red' }"
 								>{{ item.label }}</span
 							>
-							<template v-if="item.suffix" #suffix>
+							<template v-if="item.checked" #suffix>
+								<span
+									class="lucide-check size-4 text-ink-gray-7"
+									aria-label="Selected"
+								/>
+							</template>
+							<template v-else-if="item.suffix" #suffix>
 								<span class="text-ink-gray-5">{{ item.suffix }}</span>
 							</template>
 						</ItemListRow>
@@ -84,7 +90,7 @@ const options = computed(() => menuOptions(props.groups));
 // ItemListRow only looks disabled; the click still arrives.
 function pick(item: ActionMenuItem) {
 	if (item.disabled) return;
-	open.value = false;
+	if (!item.keepOpen) open.value = false;
 	item.onClick();
 }
 </script>
