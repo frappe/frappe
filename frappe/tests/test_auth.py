@@ -1024,6 +1024,9 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		# a page on the site itself may hold a stale token, e.g. after logging in without a reload
 		stale = {"X-Frappe-CSRF-Token": "stale"}
 		self.assertEqual(self.post(path, data, headers=self.browser | stale).status_code, 200)
+		# plain HTTP behind a proxy that passes Host without the port
+		proxied = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
+		self.assertEqual(self.post(path, data, headers=proxied | stale).status_code, 200)
 		self.assertEqual(
 			self.post(path, data).status_code, 200, "requests without browser headers are scripts"
 		)

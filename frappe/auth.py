@@ -161,7 +161,7 @@ def is_from_other_origin(ignore_port: bool = False) -> bool:
 	if not (origin := frappe.get_request_header("Origin")):
 		return False
 	origin, host = urlparse(origin), urlparse(f"//{frappe.request.host}")
-	if ignore_port:
+	if ignore_port or not host.port:
 		return origin.hostname != host.hostname
 	return origin.netloc != host.netloc
 
