@@ -20,6 +20,7 @@ from frappe.core.doctype.doctype.doctype import (
 	validate_autoincrement_autoname,
 	validate_decimal_length,
 	validate_fields_for_doctype,
+	validate_naming_expression,
 	validate_series,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
@@ -241,6 +242,7 @@ class CustomizeForm(Document):
 			return
 
 		validate_series(self, self.autoname, self.doc_type)
+		validate_naming_expression(self, self.autoname, self.doc_type)
 		validate_autoincrement_autoname(self)
 		fieldnames = [df.fieldname for df in self.fields]
 		meta_fieldnames = [df.fieldname for df in frappe.get_meta(self.doc_type).fields]

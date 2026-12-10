@@ -1124,6 +1124,26 @@ class TestDocType(IntegrationTestCase):
 		doc.submit()
 		frappe.get_meta(doctype.name).as_dict()
 
+	def test_naming_expression_is_checked(self):
+		name = new_doctype(autoname="hash").insert().name
+		prefix = name.replace(" ", "")
+
+		def save_with(autoname):
+			doctype = frappe.get_doc("DocType", name)
+			doctype.autoname = autoname
+			doctype.save()
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, r"series \(#\) missing", save_with, prefix + "-{some_fieldname}"
+		)
+		save_with(prefix + "-.{some_fieldname}.-.####")
+
+		frappe.db.set_value("DocType", name, "autoname", prefix + "-{some_fieldname}")
+		frappe.clear_cache(doctype=name)
+		doctype = frappe.get_doc("DocType", name)
+		doctype.description = "An old expression is kept when the save does not change it"
+		doctype.save()
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return

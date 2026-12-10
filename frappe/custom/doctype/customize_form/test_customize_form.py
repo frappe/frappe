@@ -200,6 +200,16 @@ class TestCustomizeForm(IntegrationTestCase):
 		# allow for custom field
 		self.assertEqual(d.get("fields", {"fieldname": "custom_test_field"})[0].allow_on_submit, 1)
 
+	def test_naming_expression_is_checked(self):
+		self.addCleanup(frappe.clear_cache, doctype="Note")
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "Property Setter", {"doc_type": "Note", "property": "autoname"})
+		d = self.get_customize_form("Note")
+		d.autoname = "NOTE-{title}"
+		self.assertRaisesRegex(
+			frappe.ValidationError, r"series \(#\) missing", d.run_method, "save_customization"
+		)
+
 	def test_title_field_pattern(self):
 		d = self.get_customize_form("Web Form")
 
