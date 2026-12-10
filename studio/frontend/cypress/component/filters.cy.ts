@@ -3,7 +3,8 @@ import type { DocTypeField } from "@/types"
 
 const docfields = [
 	{ fieldname: "from_date", fieldtype: "Date", label: "From Date", reqd: 0, read_only: 0 },
-] as DocTypeField[]
+	{ fieldname: "to_date", fieldtype: "Date", label: "To Date", reqd: 0, read_only: 0 },
+] as unknown as DocTypeField[]
 
 const TODAY = '{{ new Date().toLocaleDateString("en-CA") }}'
 
@@ -14,25 +15,26 @@ describe("filters", () => {
 		cy.mount(Filters as any, { props: { docfields, "onUpdate:modelValue": cy.spy().as("update") } })
 		cy.contains("button", "Add filter").click()
 		cy.get("[role='option']").contains("From Date").click()
-		chooseOperator("On or Before")
+		chooseOperator(0, "<=")
+		cy.get("[aria-label='Use a {{ }} expression']").click()
 		cy.get("#value input").type(TODAY, { parseSpecialCharSequences: false })
 		cy.get("@update").should("have.been.calledWith", { from_date: ["<=", TODAY] })
 	})
 
-	it("loads a between filter and switches it to is set", () => {
-		const modelValue = { from_date: ["between", ["2026-12-01", TODAY]] }
+	it("loads saved filters and keeps the others when one changes", () => {
+		const between = ["between", ["2026-12-01", "2026-12-31"]]
+		const modelValue = { from_date: ["<=", TODAY], to_date: between }
 		cy.mount(Filters as any, {
 			props: { docfields, modelValue, "onUpdate:modelValue": cy.spy().as("update") },
 		})
-		cy.get("#value input").first().should("have.value", "2026-12-01")
-		cy.get("#value input").last().should("have.value", TODAY)
-		chooseOperator("Is")
-		cy.get("@update").should("have.been.calledWith", { from_date: ["is", "set"] })
+		cy.get("#value input").first().should("have.value", TODAY)
+		chooseOperator(0, "Is")
+		cy.get("@update").should("have.been.calledWith", { from_date: ["is", "set"], to_date: between })
 	})
 })
 
-const chooseOperator = (label: string) => {
-	cy.get("#operator button").click()
+const chooseOperator = (row: number, label: string) => {
+	cy.get("#operator button").eq(row).click()
 	cy.get("[role='option']")
 		.contains(new RegExp(`^${label}$`))
 		.click()

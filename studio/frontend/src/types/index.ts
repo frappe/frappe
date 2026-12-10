@@ -1,4 +1,4 @@
-import type { ComponentProp, Operators } from "@/runtime/types"
+import type { ComponentProp } from "@/runtime/types"
 
 export type * from "@/runtime/types"
 
@@ -43,8 +43,6 @@ export type Fieldtype =
 	| "Text"
 	| "JSON"
 	| "Code"
-	| "Date"
-	| "Datetime"
 export type DocTypeField = {
 	fieldname: string
 	fieldtype: Fieldtype
@@ -55,14 +53,6 @@ export type DocTypeField = {
 	reqd: number
 	read_only: number
 	description?: string
-}
-
-export type Filter = {
-	fieldname: string
-	operator: Operators
-	// in / not in carry a list of values; everything else a scalar
-	value?: string | string[] | number | null
-	field: DocTypeField
 }
 
 export type LeftPanelOptions = "Pages" | "Add Component" | "Layers" | "Data" | "Code" | "AI Assistant"
