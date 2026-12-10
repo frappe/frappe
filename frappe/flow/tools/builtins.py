@@ -1251,8 +1251,8 @@ def request_secret(
 		)
 	if frappe.cache.get_value(_secret_key(ctx.session_id, doctype, name, fieldname)):
 		frappe.cache.delete_value(_secret_key(ctx.session_id, doctype, name, fieldname))
-		field = frappe.get_meta(doctype).get_label(fieldname)
-		return {"doctype": doctype, "name": name, "field": _(field), "saved": True}
+		field = frappe.get_meta(doctype).get_translated_label(fieldname)
+		return {"doctype": doctype, "name": name, "field": field, "saved": True}
 	frappe.throw(_("The user entered nothing, so nothing was saved."), title=_("Not Saved"))
 
 
