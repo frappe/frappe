@@ -365,6 +365,7 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
+		frappe.db.rollback()
 		for email, roles in cls._original_roles.items():
 			cls._set_roles(email, roles)
 		reset("Contact")
