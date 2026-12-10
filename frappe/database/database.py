@@ -1594,7 +1594,7 @@ class Database:
 		max_parameters = self._get_max_query_parameters()
 		if not max_parameters:
 			return chunk_size
-		return max(1, min(chunk_size, max_parameters // field_count))
+		return min(chunk_size, max(1, max_parameters // field_count))
 
 	def _get_max_query_parameters(self) -> int | None:
 		return None
