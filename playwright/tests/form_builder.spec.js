@@ -309,6 +309,25 @@ test.describe("Form Builder", () => {
 		);
 	});
 
+	test("Validate Depends On condition", async ({ page, desk }) => {
+		const page_status = page.locator('[data-testid="page-status"]:visible');
+		await open_form_builder(page);
+
+		await first_field(page).click();
+		await desk.fill_field("mandatory_depends_on", "eval:doc.data3 > 5", "Code");
+		await expect(page_status).toBeVisible();
+		await desk.click_primary_button("Save");
+		await expect(page_status).toHaveCount(0);
+
+		await page.locator("[data-fieldname='gender']").click();
+		await desk.fill_field("mandatory_depends_on", "eval:data3 > 5", "Code");
+		await expect(page_status).toBeVisible();
+		await desk.click_primary_button("Save");
+		await expect(msgprint(desk)).toContainText(
+			"Invalid Mandatory Depends On (JS) condition for field"
+		);
+	});
+
 	test.skip("Undo/Redo", async ({ page }) => {
 		await open_form_builder(page);
 
