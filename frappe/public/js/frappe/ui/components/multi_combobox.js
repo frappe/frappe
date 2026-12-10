@@ -453,17 +453,29 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const pending_enter = this.pending_activate;
 		this.pending_activate = false;
 		super.render(empty_text);
-		// the first row to add may sit below the Selected rows: Enter must not add a row out of sight
-		const lit = this.highlighted;
-		if (lit && !this.query && !this.navigated && !in_view(lit.el, this.list_el)) {
-			this.highlight(null);
-		}
+		this.unlight_unseen();
 		const target = this.highlighted;
 		// a quick Enter on new text uses it, as a slower one would; never Create new
 		const enter_target = target && (target.option || target.custom?.value_row);
 		if (pending_enter && enter_target) this.activate(target);
 		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
 		else if (pending_enter && !target && !this.query && this.input_el) this.close("owner");
+	}
+
+	// the first row to add may sit below the Selected rows: Enter must not add a row out of sight.
+	// The list grows to its size after the rows come, so measure once it has.
+	unlight_unseen() {
+		const lit = this.highlighted;
+		if (!lit || this.query || this.navigated) return;
+		const growing = this.resize_animation?.playState === "running" && this.resize_animation;
+		if (growing) {
+			growing.finished.then(
+				() => this.highlighted === lit && this.unlight_unseen(),
+				() => {}
+			);
+			return;
+		}
+		if (!in_view(lit.el, this.list_el)) this.highlight(null);
 	}
 
 	// highlight the first row to add: Enter on a Selected row would remove it

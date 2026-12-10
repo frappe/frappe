@@ -269,8 +269,6 @@ frappe.ui.Combobox = class Combobox {
 			this.value_el.type = "text";
 			this.value_el.setAttribute("autocomplete", "off");
 			this.value_el.setAttribute("spellcheck", "false");
-			// the first tap shows the list; the phone's keyboard waits for a second tap
-			this.value_el.setAttribute("inputmode", "none");
 			this.value_el.addEventListener("beforeinput", (e) => this.on_value_input(e));
 			this.value_el.addEventListener("input", (e) => {
 				// Android keyboards compose whole words: filter on each letter
@@ -358,12 +356,6 @@ frappe.ui.Combobox = class Combobox {
 			this.spinner.setAttribute("aria-hidden", "true");
 			this.spinner.hidden = true;
 			t.append(this.spinner);
-			// on a phone, shows that a second tap types
-			t.insertAdjacentHTML(
-				"beforeend",
-				icon_html("search", "es-combobox__hint hidden shrink-0 text-ink-gray-5", COMPONENT)
-			);
-			this.hint_el = t.querySelector(".es-combobox__hint");
 		}
 		t.append(this.actions_el);
 		t.insertAdjacentHTML(
@@ -409,8 +401,6 @@ frappe.ui.Combobox = class Combobox {
 				});
 			} else if (!this.types_in_field || e.target.closest(".es-combobox__chevron")) {
 				this.close("owner");
-			} else if (last_press_touch) {
-				this.show_keyboard();
 			}
 		};
 		this.onkeydown = (e) => {
@@ -508,6 +498,11 @@ frappe.ui.Combobox = class Combobox {
 		this.opts.hide_search = !!hide;
 		if (!this.input_el) return;
 		this.trigger_el.toggleAttribute("data-select", !!hide);
+		// a phone keyboard comes with the first tap only where the field takes typing
+		this.input_el.setAttribute(
+			"inputmode",
+			hide || this.opts.panel_search ? "none" : "search"
+		);
 		this.input_el.setAttribute("aria-autocomplete", hide ? "none" : "list");
 		if (hide) this.input_el.setAttribute("aria-readonly", "true");
 		else this.input_el.removeAttribute("aria-readonly");
@@ -546,18 +541,6 @@ frappe.ui.Combobox = class Combobox {
 
 	get emptied() {
 		return !!this.typed && !this.input_el.value;
-	}
-
-	// a phone reads inputmode only when the field gets focus
-	show_keyboard() {
-		const el = this.input_el;
-		if (el.getAttribute("inputmode") !== "none") return;
-		el.setAttribute("inputmode", "search");
-		this.hint_el.classList.add("hidden");
-		this.returning_focus = true;
-		el.blur();
-		el.focus({ preventScroll: true });
-		this.returning_focus = false;
 	}
 
 	// input without keydown: mobile keyboards, IME, paste, tests
@@ -656,7 +639,7 @@ frappe.ui.Combobox = class Combobox {
 
 		let html = option ? prefix_html(option, "xs") : "";
 		// the value's picture doesn't belong beside a new search
-		if (html && this.typed) html = icon_html("search", "", COMPONENT);
+		if (this.typed) html = "";
 		this.prefix_el.innerHTML = html;
 		this.prefix_el.hidden = !html;
 		this.update_clear_button();
@@ -982,7 +965,6 @@ frappe.ui.Combobox = class Combobox {
 				this.input_el.focus({ preventScroll: true });
 				this.returning_focus = false;
 			}
-			this.update_hint();
 		} else if (this.input && !last_press_touch) {
 			this.input.focus({ preventScroll: true });
 			// cursor at the end so the typed character stays
@@ -1256,8 +1238,6 @@ frappe.ui.Combobox = class Combobox {
 			el.placeholder = this.closed_placeholder;
 			this.closed_placeholder = null;
 		}
-		el.setAttribute("inputmode", "none");
-		this.hint_el.classList.add("hidden");
 		this.spinner.hidden = true;
 	}
 
@@ -1350,22 +1330,11 @@ frappe.ui.Combobox = class Combobox {
 				this.input_el.placeholder = this.closed_placeholder;
 				this.closed_placeholder = null;
 			}
-			this.update_hint();
 			return false;
 		}
 		this.closed_placeholder ??= this.input_el.placeholder;
 		this.input_el.placeholder = this.opts.search_placeholder || __("Search...");
-		this.update_hint();
 		return true;
-	}
-
-	// a phone's first tap opens without the keyboard: the icon says a second tap types
-	update_hint() {
-		const no_keyboard = this.input_el.getAttribute("inputmode") === "none";
-		this.hint_el.classList.toggle(
-			"hidden",
-			!(this.types_in_field && last_press_touch && no_keyboard)
-		);
 	}
 
 	set_rows(result) {

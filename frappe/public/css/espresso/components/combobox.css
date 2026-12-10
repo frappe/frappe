@@ -90,8 +90,7 @@ input.es-combobox__value:disabled {
     cursor: not-allowed;
 }
 
-.es-combobox > .es-spinner,
-.es-combobox > .es-combobox__hint {
+.es-combobox > .es-spinner {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
 }

@@ -157,7 +157,7 @@ test.describe("Control MultiSelect (combobox)", () => {
 		// a comma separates free text values
 		await search(page).fill("Golf, Hotel,");
 		await expect(panel(page).locator(".es-combobox__footer")).toContainText(
-			'Use "Golf, Hotel,"'
+			'Use "Golf", "Hotel"'
 		);
 		await search(page).press("Enter");
 		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot", "Golf", "Hotel"]);
