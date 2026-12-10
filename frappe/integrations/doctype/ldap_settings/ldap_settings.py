@@ -142,7 +142,7 @@ class LDAPSettings(Document):
 					)
 				)
 
-	def connect_to_ldap(self, base_dn, password, read_only=True) -> ldap3.Connection:
+	def connect_to_ldap(self, base_dn, password, read_only=True, timeout=None) -> ldap3.Connection:
 		try:
 			if self.require_trusted_certificate == "Yes":
 				tls_configuration = ldap3.Tls(validate=ssl.CERT_REQUIRED, version=ssl.PROTOCOL_TLS_CLIENT)
@@ -156,7 +156,7 @@ class LDAPSettings(Document):
 			if self.local_ca_certs_file:
 				tls_configuration.ca_certs_file = self.local_ca_certs_file
 
-			server = ldap3.Server(host=self.ldap_server_url, tls=tls_configuration)
+			server = ldap3.Server(host=self.ldap_server_url, tls=tls_configuration, connect_timeout=timeout)
 			bind_type = AUTO_BIND_TLS_BEFORE_BIND if self.ssl_tls_mode == "StartTLS" else True
 
 			return ldap3.Connection(
@@ -166,6 +166,7 @@ class LDAPSettings(Document):
 				auto_bind=bind_type,
 				read_only=read_only,
 				raise_exceptions=True,
+				receive_timeout=timeout,
 			)
 
 		except ImportError:
@@ -374,6 +375,24 @@ class LDAPSettings(Document):
 				frappe.throw(_("No Entry for the User {0} found within LDAP!").format(user))
 		else:
 			frappe.throw(_("No LDAP User found for email: {0}").format(user))
+
+	def email_change_breaks_login(self, current_email: str, new_email: str) -> bool:
+		"""Whether a directory entry has `current_email` but not `new_email`, so LDAP login would
+		stop finding the user once their email changes to `new_email`."""
+		field = self.ldap_email_field
+		conn = self.connect_to_ldap(self.base_dn, self.get_password(raise_exception=False), timeout=5)
+		conn.search(
+			search_base=self.ldap_search_path_user,
+			search_filter=f"(|({field}={escape_filter_chars(current_email)})({field}={escape_filter_chars(new_email)}))",
+			attributes=[field],
+		)
+
+		for entry in conn.entries:
+			entry_emails = {email.strip().lower() for email in entry[field].values}
+			if current_email in entry_emails and new_email not in entry_emails:
+				return True
+
+		return False
 
 	def convert_ldap_entry_to_dict(self, user_entry: Entry):
 		# support multiple email values

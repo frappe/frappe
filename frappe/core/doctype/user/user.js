@@ -422,6 +422,17 @@ frappe.ui.form.on("User", {
 
 		ask_for_new_email(__("Continue"));
 
+		const provider = frm.doc.__onload?.social_login_provider;
+		if (provider) {
+			dialog.set_alert(
+				__(
+					"You sign in with {0}. Make sure you can still sign in after this change, or you could get locked out.",
+					[frappe.utils.escape_html(provider)]
+				),
+				"warning"
+			);
+		}
+
 		dialog.show();
 	},
 	create_user_email: function (frm) {

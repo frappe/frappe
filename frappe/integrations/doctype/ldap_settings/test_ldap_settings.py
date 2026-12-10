@@ -270,7 +270,7 @@ class LDAP_TestCase:
 					ldap3_Tls_method.assert_called_with(validate=tls_validate, version=tls_version)
 
 					ldap3_server_method.assert_called_with(
-						host=self.doc["ldap_server_url"], tls=tls_configuration
+						host=self.doc["ldap_server_url"], tls=tls_configuration, connect_timeout=None
 					)
 
 					self.assertTrue(
@@ -293,6 +293,7 @@ class LDAP_TestCase:
 						password=self.base_password,
 						raise_exceptions=True,
 						read_only=True,
+						receive_timeout=None,
 						user=self.base_dn,
 					)
 
@@ -587,6 +588,31 @@ class LDAP_TestCase:
 					"posix.user1@unit.testing", "posix_user_password"
 				)  # Change Password
 			connect_to_ldap.assert_called_with(self.base_dn, self.base_password, read_only=False)
+
+	@mock_ldap_connection
+	def test_email_change_breaks_login(self):
+		breaks_login = self.test_class.email_change_breaks_login
+
+		self.assertTrue(breaks_login("posix.user1@unit.testing", "posix.new@unit.testing"))
+		self.assertTrue(breaks_login("posix.user1@unit.testing", "posix.user2@unit.testing"))
+		self.assertFalse(breaks_login("not.in.ldap@unit.testing", "posix.user1@unit.testing"))
+		self.assertFalse(breaks_login("not.in.ldap@unit.testing", "posix.new@unit.testing"))
+
+		if self.TEST_LDAP_SERVER.lower() == "openldap":  # mail is single-valued in Active Directory
+			alias_dn = f"cn=Alias User,{self.ldap_user_path}"
+			self.connection.strategy.add_entry(
+				alias_dn,
+				{
+					"objectClass": ["inetOrgPerson"],
+					"cn": "Alias User",
+					"sn": "User",
+					"mail": ["alias.old@unit.testing", "alias.new@unit.testing"],
+				},
+			)
+			try:
+				self.assertFalse(breaks_login("alias.old@unit.testing", "alias.new@unit.testing"))
+			finally:
+				self.connection.strategy.remove_entry(alias_dn)
 
 	@mock_ldap_connection
 	def test_convert_ldap_entry_to_dict(self):

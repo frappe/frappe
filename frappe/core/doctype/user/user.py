@@ -238,6 +238,15 @@ class User(Document):
 		if self.name == frappe.session.user and _can_change_own_email():
 			self.set_onload("can_change_email", True)
 
+			if provider := next(
+				(d.provider for d in self.social_logins if d.provider != "frappe" and d.userid), None
+			):
+				self.set_onload(
+					"social_login_provider",
+					frappe.db.get_value("Social Login Key", provider, "provider_name")
+					or _("an external account"),
+				)
+
 		if not self.has_permlevel_access_to("block_modules", permission_type="write"):
 			return
 
@@ -1575,6 +1584,7 @@ EMAIL_CHANGE_CODE_ATTEMPTS = 5
 
 
 @frappe.whitelist(methods=["POST"])
+@rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def request_email_change(new_email: str) -> str:
 	"""Start changing the current user's email to `new_email`: mail a code to their current email.
 
@@ -1585,6 +1595,7 @@ def request_email_change(new_email: str) -> str:
 	if not _can_send_email():
 		throw(_("Email isn't set up on this site yet. Ask a System Manager to change your email."))
 
+	_validate_ldap_email_change(user.email, new_email)
 	_start_email_change(user, new_email)
 	return user.email
 
@@ -1638,6 +1649,25 @@ def _validate_email_change(user: "User", new_email: str) -> None:
 	)
 	if other_user and other_user != user.name:
 		throw(_("{0} is already used by another user.").format(frappe.bold(new_email)))
+
+
+def _validate_ldap_email_change(current_email: str, new_email: str) -> None:
+	if not frappe.db.get_single_value("LDAP Settings", "enabled"):
+		return
+
+	try:
+		breaks_login = frappe.get_cached_doc("LDAP Settings").email_change_breaks_login(
+			current_email, new_email
+		)
+	except Exception as e:
+		if isinstance(e, frappe.ValidationError):
+			frappe.clear_last_message()
+
+		frappe.log_error("Email change: LDAP lookup failed")
+		throw(_("Couldn't check your email with the company directory. Ask a System Manager to change it."))
+
+	if breaks_login:
+		throw(_("You sign in with your company directory (LDAP). Ask a System Manager to change your email."))
 
 
 def _can_change_own_email() -> bool:
