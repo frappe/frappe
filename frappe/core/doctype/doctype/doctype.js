@@ -116,7 +116,7 @@ frappe.ui.form.on("DocType", {
 		const row = frm.doc.permissions?.find(
 			(d) => d.role === "System Manager" && !d.permlevel && d.write && d.create
 		);
-		if (!frm.doc.is_submittable || !row || row.submit) return;
+		if (!frm.doc.is_submittable || frm.doc.issingle || !row || row.submit) return;
 		frappe.model.set_value(row, { submit: 1, cancel: 1, amend: 1 });
 	},
 
