@@ -1651,7 +1651,7 @@ class Database:
 		value_iterator = iter(values)
 		while value_chunk := tuple(itertools.islice(value_iterator, rows_per_query)):
 			query = self._get_bulk_insert_query(doctype, fields, len(value_chunk), ignore_duplicates)
-			self.sql(query, [value for row in value_chunk for value in row], **options)
+			self.sql(query, _flatten_bulk_insert_rows(doctype, fields, value_chunk), **options)
 
 	def _get_bulk_insert_rows_per_query(self, field_count, chunk_size):
 		max_parameters = self._get_max_query_parameters()
@@ -1737,6 +1737,14 @@ class Database:
 			)
 			.run(as_dict=1, pluck="routine_name")
 		)
+
+
+def _flatten_bulk_insert_rows(doctype: str, fields: list[str], rows: Sequence[Sequence[Any]]) -> list[Any]:
+	if any(len(row) != len(fields) for row in rows):
+		raise ValueError(
+			f"Each row inserted into {doctype} must have {len(fields)} values, one for each field"
+		)
+	return [value for row in rows for value in row]
 
 
 @contextmanager

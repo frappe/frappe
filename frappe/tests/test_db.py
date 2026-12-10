@@ -885,6 +885,20 @@ class TestDB(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
 
+	def test_bulk_insert_rejects_a_row_with_the_wrong_number_of_values(self):
+		test_body = f"test_bulk_insert_row_length {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert(
+				"ToDo",
+				["name", "description"],
+				[[f"{test_body} short"], [f"{test_body} long", test_body, test_body]],
+				ignore_duplicates=True,
+			)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+
 	@run_only_if(db_type_is.POSTGRES)
 	def test_bulk_insert_skipping_duplicates_takes_more_values_than_postgres_binds(self):
 		test_body = f"test_bulk_insert_postgres_limit {random_string(10)}"
