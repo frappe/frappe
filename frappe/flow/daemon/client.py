@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
-"""The flow server's session verbs, spoken over its unix socket as one site."""
+"""The flow server's session verbs, spoken as one site over its unix socket or flow_server_address."""
 
 from __future__ import annotations
 
@@ -30,30 +30,34 @@ class DaemonDown(DaemonError):
 class DaemonClient:
 	def __init__(
 		self,
-		socket_path: str,
+		socket_path: str | None,
 		token: str | None = None,
 		*,
 		site: str | None = None,
 		transport: httpx.BaseTransport | None = None,
+		base_url: str | None = None,
 	):
+		"""Talks to the daemon on `socket_path`, or over TCP at `base_url` when that is given."""
 		headers = {"Authorization": f"Bearer {token}"} if token else {}
 		if site:
 			headers["X-Flow-Site"] = site
+		if transport is None:
+			transport = httpx.HTTPTransport() if base_url else httpx.HTTPTransport(uds=socket_path)
 		self._http = httpx.Client(
-			transport=transport or httpx.HTTPTransport(uds=socket_path),
-			base_url="http://flow-server",
+			transport=transport,
+			base_url=base_url or "http://flow-server",
 			headers=headers,
 		)
 
 	@classmethod
 	def for_site(cls) -> DaemonClient:
-		"""This site's client: the bench daemon's socket, the site's name and secret."""
+		"""This site's client: the bench daemon, the site's name and secret."""
 		import frappe
 		from frappe.flow.daemon import lifecycle
 
 		if not frappe.conf.flow_server_secret:
 			raise DaemonError(None, "this site is not provisioned; run `bench flow-server setup`")
-		return cls(str(lifecycle.socket_path()), frappe.conf.flow_server_secret, site=frappe.local.site)
+		return lifecycle.connect(frappe.conf.flow_server_secret, site=frappe.local.site)
 
 	def __enter__(self) -> DaemonClient:
 		return self

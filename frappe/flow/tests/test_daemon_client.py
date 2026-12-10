@@ -178,6 +178,28 @@ class TestDaemonClient(UnitTestCase):
 			client.healthz()
 		self.assertNotIn("Authorization", client._http.headers)
 
+	def test_a_site_reaches_the_daemon_at_flow_server_address_when_set(self):
+		sent: list[httpx.Request] = []
+
+		def handle(request: httpx.Request) -> httpx.Response:
+			sent.append(request)
+			return httpx.Response(200, json={"ok": True})
+
+		bench = frappe._dict(flow_server_address="http://flow-server:8765/")
+		with (
+			patch.object(frappe, "get_common_site_config", return_value=bench),
+			patch.dict(frappe.local.conf, {"flow_server_secret": TOKEN}),
+			patch(
+				"frappe.flow.daemon.client.httpx.HTTPTransport", return_value=httpx.MockTransport(handle)
+			) as tcp,
+			DaemonClient.for_site() as client,
+		):
+			client.healthz()
+		tcp.assert_called_once_with()  # plain TCP, no unix socket
+		self.assertEqual(str(sent[0].url), "http://flow-server:8765/healthz")
+		self.assertEqual(sent[0].headers["Authorization"], f"Bearer {TOKEN}")
+		self.assertEqual(sent[0].headers["X-Flow-Site"], frappe.local.site)
+
 
 class TestLiveDaemon(IntegrationTestCase):
 	"""Every verb against a real daemon in the deployed profile, started and stopped through

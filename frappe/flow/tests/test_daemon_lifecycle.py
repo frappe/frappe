@@ -162,6 +162,42 @@ class TestDaemonLifecycle(UnitTestCase):
 		self.assertEqual(kwargs["umask"], 0o077)
 		self.assertEqual(lifecycle.pid_file().read_text(), "4242")
 
+	def test_flow_server_address_moves_the_daemon_and_its_clients_to_tcp(self):
+		self.install_flow_bin()
+		bench = frappe._dict(flow_server_address="http://flow-server:8765")
+		with (
+			patch.dict(os.environ, {"PATH": "/usr/bin"}, clear=True),
+			patch.object(lifecycle, "healthy", side_effect=[False, True]),
+			patch.object(subprocess, "Popen", return_value=FakeProcess()) as popen,
+			patch.object(frappe, "get_common_site_config", return_value=bench),
+		):
+			lifecycle.start()
+			client = lifecycle.connect()
+			where = lifecycle.where()
+		self.addCleanup(client.close)
+		command = popen.call_args.args[0]
+		self.assertEqual(command[2:6], ["--host", "0.0.0.0", "--port", "8765"])
+		self.assertNotIn("--uds", command)
+		self.assertEqual(str(client._http.base_url), "http://flow-server:8765")
+		self.assertEqual(where, "http://flow-server:8765")
+
+	def test_without_flow_server_address_the_daemon_stays_on_its_socket(self):
+		with patch.object(frappe, "get_common_site_config", return_value=frappe._dict()):
+			self.assertIsNone(lifecycle.server_address())
+			self.assertEqual(lifecycle.where(), str(self.runtime / "flow.sock"))
+			self.assertEqual(lifecycle._listen_args(), ("--uds", str(self.runtime / "flow.sock")))
+
+	def test_a_flow_server_address_without_a_port_is_refused(self):
+		for address in ("http://flow-server", "https://flow-server:8765", "flow-server:8765"):
+			with (
+				self.subTest(address=address),
+				patch.object(
+					frappe, "get_common_site_config", return_value=frappe._dict(flow_server_address=address)
+				),
+			):
+				with self.assertRaisesRegex(RuntimeError, "flow_server_address must look like"):
+					lifecycle.server_address()
+
 	def test_extension_tools_runs_the_harness_listing(self):
 		listed = subprocess.CompletedProcess([], 0, stdout='{"tools": [{"name": "hello"}]}', stderr="")
 		with patch.object(subprocess, "run", return_value=listed) as run:

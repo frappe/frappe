@@ -244,7 +244,7 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 		raise RuntimeError("flow server is missing from the bench environment; reinstall the Flow app")
 	# systemd holds the socket of a daemon it starts on demand, so the check would wait on itself
 	if "LISTEN_FDS" not in os.environ and healthy():
-		raise RuntimeError(f"a flow server already answers on {socket_path()}; stop it by hand")
+		raise RuntimeError(f"a flow server already answers on {where()}; stop it by hand")
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}
 	env["FLOW_TENANTS"] = json.dumps(tenant_template())
@@ -257,7 +257,7 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	command = [
 		str(_flow_bin()),
 		"serve",
-		*("--uds", str(socket_path())),
+		*_listen_args(),
 		*("--data-dir", str(state_dir() / "data")),
 		*("--profile", "deployed"),
 	]
@@ -324,7 +324,7 @@ def _terminate_process(process: subprocess.Popen) -> None:
 
 
 def status() -> str:
-	state = f"running on {socket_path()}" if healthy() else "not running"
+	state = f"running on {where()}" if healthy() else "not running"
 	sites = ", ".join(flow_sites()) or "none"
 	return f"flow server {state} · sites: {sites}"
 
@@ -343,7 +343,7 @@ def flow_sites() -> list[str]:
 
 def healthy() -> bool:
 	try:
-		with DaemonClient(str(socket_path())) as client:
+		with connect() as client:
 			client.healthz()
 	except DaemonError:
 		return False
@@ -411,6 +411,40 @@ def _log_tail(log: Path, chars: int = 2000) -> str:
 
 def socket_path() -> Path:
 	return runtime_dir() / "flow.sock"
+
+
+def server_address() -> str | None:
+	"""flow_server_address from common_site_config.json, e.g. http://flow-server:8765.
+
+	Set it when the daemon runs in another container or pod: a unix socket cannot be
+	shared between pods, so the daemon then listens on this port and every client
+	connects to this address. Unset, the daemon stays on the bench's unix socket."""
+	address = frappe.get_common_site_config().get("flow_server_address")
+	if not address:
+		return None
+	parts = urlsplit(address)
+	if parts.scheme != "http" or not parts.hostname or not parts.port:
+		raise RuntimeError("flow_server_address must look like http://<host>:<port>")
+	return address.rstrip("/")
+
+
+def where() -> str:
+	"""Where clients reach the daemon, for messages."""
+	return server_address() or str(socket_path())
+
+
+def connect(token: str | None = None, *, site: str | None = None) -> DaemonClient:
+	"""A client for the bench's daemon, on flow_server_address or else its unix socket."""
+	if address := server_address():
+		return DaemonClient(None, token, site=site, base_url=address)
+	return DaemonClient(str(socket_path()), token, site=site)
+
+
+def _listen_args() -> tuple[str, ...]:
+	if address := server_address():
+		# every interface, so other pods reach it; FLOW_TENANTS makes each call carry a site secret
+		return ("--host", "0.0.0.0", "--port", str(urlsplit(address).port))
+	return ("--uds", str(socket_path()))
 
 
 def pid_file() -> Path:
