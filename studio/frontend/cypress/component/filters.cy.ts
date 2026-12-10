@@ -17,7 +17,7 @@ describe("filters", () => {
 		cy.get("[role='option']").contains("From Date").click()
 		chooseOperator(0, "<=")
 		cy.get("[aria-label='Use a {{ }} expression']").click()
-		cy.get("#value input").type(TODAY, { parseSpecialCharSequences: false })
+		cy.get("#value .cm-content").type(TODAY, { parseSpecialCharSequences: false })
 		cy.get("@update").should("have.been.calledWith", { from_date: ["<=", TODAY] })
 	})
 
@@ -27,7 +27,7 @@ describe("filters", () => {
 		cy.mount(Filters as any, {
 			props: { docfields, modelValue, "onUpdate:modelValue": cy.spy().as("update") },
 		})
-		cy.get("#value input").first().should("have.value", TODAY)
+		cy.get("#value .cm-content").first().should("have.text", TODAY)
 		chooseOperator(0, "Is")
 		cy.get("@update").should("have.been.calledWith", { from_date: ["is", "set"], to_date: between })
 	})
