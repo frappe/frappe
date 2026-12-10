@@ -34,7 +34,7 @@ KEY_URLS = {"openrouter": "https://openrouter.ai/api/v1/key"}
 CONNECT_DOCTYPES = ("Flow Provider", "Flow Model")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def setup_options() -> dict[str, Any]:
 	"""What the first run offers beyond the listed services: a model server running beside the site."""
 	_check_can_connect()
@@ -107,7 +107,7 @@ def use_site_key() -> dict[str, Any]:
 	return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(SITE_PROVIDER)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def services() -> dict[str, Any]:
 	"""The Models tab: each provider with its models, and the models that carry a key of their own.
 	For those who may change models; the rest pick one in the chat."""

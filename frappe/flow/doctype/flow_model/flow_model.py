@@ -136,7 +136,7 @@ class FlowModel(Document):
 		except Exception as e:
 			frappe.throw(str(e)[:500], title=_("Invalid Model ID"))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def test_connection(self):
 		self.check_permission("write")
 
@@ -201,7 +201,7 @@ def _detect_context_window(model_id: str) -> int:
 	return 0
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_provider_models(provider: str | None = None) -> list[str]:
 	"""A provider's model IDs as they are saved: asked live, else from LiteLLM's catalog."""
 	from frappe.flow.lib.model import SITE_PROVIDER
