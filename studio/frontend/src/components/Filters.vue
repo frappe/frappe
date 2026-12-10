@@ -42,6 +42,7 @@
 								:showLineNumbers="false"
 								:completions="getCompletions"
 								:emitOnChange="true"
+								class="[&_.cm-content]:!py-px [&_.cm-editor.cm-focused]:!border-outline-gray-4 [&_.cm-editor.cm-focused]:!bg-surface-base [&_.cm-editor.cm-focused]:shadow-sm [&_.cm-editor:not(.cm-focused):hover]:!border-outline-elevation-2 [&_.cm-editor:not(.cm-focused):hover]:!bg-surface-gray-3 [&_.cm-editor]:!border-[--surface-gray-2] [&_.cm-editor]:!bg-surface-gray-2 [&_.cm-editor]:transition-colors [&_.cm-scroller]:[scrollbar-width:none]"
 							/>
 							<component
 								v-else
@@ -147,7 +148,7 @@ const props = withDefaults(
 	},
 )
 
-// The Filter rules do not list Code and JSON fields. Studio filtered them as text before, so keep that.
+// The Filter rules do not list Code and JSON fields. Filter them as text.
 const TEXT_FIELDTYPES = ["Code", "JSON"]
 
 const fields = computed(() =>
@@ -170,11 +171,10 @@ watch(
 	[() => props.modelValue, fields],
 	([value]) => {
 		const current = JSON.stringify(makeFiltersDict(filters.value))
-		// The parent sends back what this component emitted: keep the rows, with any row that has no value yet
+		// The parent sends back what was emitted. Keep the rows, with the rows that have no value yet.
 		if (current === JSON.stringify(value)) return
 		const rows = makeFilterRows(value)
-		// Replace the rows only when they change. While the fields load, the rows stay empty, and
-		// replacing them would emit {} and clear the saved filters.
+		// While the fields load, the rows stay empty. Replacing them would emit {} and clear the saved filters.
 		if (JSON.stringify(makeFiltersDict(rows)) !== current) {
 			filters.value = rows
 		}
@@ -218,7 +218,6 @@ function getField(fieldname: string) {
 function toRowValue(field: FilterField, operator: FilterOperator, value: any): FilterValue {
 	if (field.fieldtype === "Check") return [1, "1", true, "Yes"].includes(value) ? "Yes" : "No"
 	if (isMultiValueOperator(operator)) {
-		// Option fields pick a list of values. Other fields take comma-separated text.
 		if (!isOptionField(field.fieldtype)) return Array.isArray(value) ? value.join(", ") : String(value ?? "")
 		if (!Array.isArray(value)) return splitCommaValues(String(value ?? ""))
 	}
@@ -240,7 +239,6 @@ function hasValue(row: FilterRow) {
 function toSavedValue(row: FilterRow) {
 	if (row.expression) return row.value
 	if (row.field.fieldtype === "Check") return row.value === "Yes" ? 1 : 0
-	// in / not in always save a list: a comma string typed into the text input splits here
 	if (isMultiValueOperator(row.operator) && !Array.isArray(row.value)) {
 		return splitCommaValues(String(row.value))
 	}
@@ -298,24 +296,3 @@ function removeFilter(index: number) {
 	filters.value = filters.value.filter((_, i) => i !== index)
 }
 </script>
-
-<style scoped>
-/* Keep the expression editor one line high, the same 28px as the other value inputs. */
-#value :deep(.cm-content) {
-	padding-block: 1px;
-}
-/* A scrollbar in a one-line box covers the text. The caret still scrolls it, as in a text input. */
-#value :deep(.cm-scroller) {
-	scrollbar-width: none;
-}
-/* Look like the other value inputs in the row (frappe-ui's subtle input), not like a code block. */
-#value :deep(.cm-editor) {
-	@apply !border-[--surface-gray-2] !bg-surface-gray-2 transition-colors;
-}
-#value :deep(.cm-editor:hover) {
-	@apply !border-outline-elevation-2 !bg-surface-gray-3;
-}
-#value :deep(.cm-editor.cm-focused) {
-	@apply !border-outline-gray-4 !bg-surface-base shadow-sm;
-}
-</style>
