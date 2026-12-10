@@ -649,8 +649,11 @@ def get_filter_default(row, user):
 		default = now()
 	elif row.fieldtype == "Time" and cstr(row.default).lower() == "now":
 		default = nowtime()
-	else:
+	elif row.default:
 		default = get_static_default_value(row, [], [])
+	else:
+		# A Select without a default stays empty: its first option is not a default.
+		default = None
 
 	if default and row.fieldtype == "MultiSelectList":
 		return [default]
