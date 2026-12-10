@@ -444,18 +444,19 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 	make_record_option(doctype, row, i) {
 		const name = String(row.value);
-		const has_title = row.label != null && String(row.label) !== name;
 		const text = (value) => (value == null ? "" : frappe.utils.html2text(String(value)));
-		const title = text(has_title ? row.label : row.description);
-		const details = [has_title ? text(row.description) : null, title ? name : null];
-		const meta = details.filter(Boolean).join(" · ");
+		const title = text(row.label) || name;
+		const description = text(row.description);
+		const meta = [title !== name ? name : null, description !== title ? description : null]
+			.filter(Boolean)
+			.join(" · ");
 		return {
 			label:
 				(meta
 					? `<span class="awesomebar-record-meta">${frappe.utils.escape_html(
 							meta
 					  )}</span>`
-					: "") + frappe.utils.escape_html(title || name),
+					: "") + frappe.utils.escape_html(title),
 			value: `${__(doctype)} ${name}`,
 			route: ["Form", doctype, name],
 			group: __(doctype),
