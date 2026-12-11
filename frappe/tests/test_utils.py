@@ -1300,10 +1300,6 @@ class TestDiffUtils(IntegrationTestCase):
 			filters={"ref_doctype": cls.doc.doctype, "docname": cls.doc.name},
 		)
 
-	@classmethod
-	def tearDownClass(cls):
-		cls.doc.delete()
-
 	def test_version_query(self):
 		self.assertGreaterEqual(len(self.versions), 2)
 

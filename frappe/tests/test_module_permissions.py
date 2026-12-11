@@ -24,9 +24,8 @@ class TestModulePermissions(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		self.reset()
-		frappe.delete_doc("Role", ROLE, force=True, ignore_missing=True)
-		frappe.delete_doc("User", self.user, force=True, ignore_missing=True)
+		# the user's blocked modules are cached outside the database
+		frappe.clear_cache(user=self.user)
 
 	def reset(self):
 		user = frappe.get_doc("User", self.user)

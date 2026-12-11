@@ -41,17 +41,9 @@ class TestFmtDatetime(IntegrationTestCase):
 
 	# Set up and tidy up routines
 
-	def setUp(self):
-		# create test domain
-		self.pre_test_date_format = frappe.db.get_default("date_format")
-		self.pre_test_time_format = frappe.db.get_default("time_format")
-
 	def tearDown(self):
-		frappe.db.set_default("date_format", self.pre_test_date_format)
-		frappe.db.set_default("time_format", self.pre_test_time_format)
 		frappe.local.user_date_format = None
 		frappe.local.user_time_format = None
-		frappe.db.rollback()
 
 	# Test utility functions
 
