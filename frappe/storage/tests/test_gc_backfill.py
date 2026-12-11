@@ -534,11 +534,6 @@ class TestBackfill(IntegrationTestCase):
 		super().setUp()
 		self.prefix = "bfut" + frappe.generate_hash(length=8)
 
-	def tearDown(self):
-		frappe.db.delete("File", {"name": ("like", self.prefix + "%")})
-		frappe.db.delete("File Blob", {"key": ("like", f"{self.prefix}%")})
-		super().tearDown()
-
 	def run_backfill(self, **kwargs):
 		"""Run backfill on this test's rows only, leaving the keyset filter on name alone."""
 		return backfill.run(filters=[["file_name", "like", self.prefix + "%"]], **kwargs)
