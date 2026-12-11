@@ -11,14 +11,10 @@ frappe.ui.get_print_settings = function (
 	var print_settings = locals[":Print Settings"]["Print Settings"];
 
 	var company = frappe.defaults.get_default("company");
-	var default_letter_head = "";
-
-	if (locals[":Company"] && locals[":Company"][company]) {
-		default_letter_head =
-			locals[":Company"][company]["default_letter_head_report"] ||
-			frappe.defaults.get_default("letter_head_report") ||
-			"";
-	}
+	var default_letter_head =
+		locals[":Company"]?.[company]?.default_letter_head_report ||
+		frappe.defaults.get_default("letter_head_report") ||
+		"";
 
 	var columns = [
 		{
