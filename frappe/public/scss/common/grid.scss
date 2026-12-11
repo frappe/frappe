@@ -194,12 +194,6 @@
 	vertical-align: middle;
 }
 
-// 24px pills on a 19.5px text line: centred on it, so the row keeps its height;
-// the pills clip sideways, so the cell must not cut their top and bottom
-.grid-static-col .static-area:has(> .grid-static-pills) {
-	overflow: visible;
-}
-
 .grid-static-col:focus-visible {
 	@include grid-focus();
 }
@@ -407,6 +401,11 @@
 			> .es-combobox__value {
 				height: 21px;
 			}
+		}
+
+		// flat like the other cells: no hover fill
+		.es-combobox--multi:hover {
+			background: var(--control-bg);
 		}
 
 		// 20px pills: 1px more padding keeps the cell as tall as the others

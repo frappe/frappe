@@ -207,7 +207,6 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return this.values.map((value) => (this.picked.get(value) || to_option(value)).label);
 	}
 
-	// hide the pills that don't fit and count them on +N more
 	fit_pills() {
 		if (!this.pills_el) return;
 		if (this.opts.as_text) return this.fit_text();
@@ -412,13 +411,14 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return this.picked.has(option.value);
 	}
 
-	// every row gets the tick, so picking one only shows it (combobox.css)
+	// a checkbox before every row, as in frappe-ui; CSS ticks it from data-state
 	mark_row(el, picked) {
 		if (picked) el.setAttribute("data-state", "checked");
-		el.insertAdjacentHTML(
-			"beforeend",
-			icon_html("check", "es-combobox__tick ms-auto shrink-0 text-ink-gray-6", COMPONENT)
-		);
+		const check = document.createElement("span");
+		check.className = "es-combobox__check";
+		check.setAttribute("aria-hidden", "true");
+		check.innerHTML = icon_html("check", "", COMPONENT);
+		el.prepend(check);
 	}
 
 	// tick the rows on screen without redrawing them, so nothing moves

@@ -126,7 +126,7 @@ frappe.db = {
 		return new Promise((resolve) => {
 			frappe.call({
 				// many names in the filters would make the URL too long
-				type: JSON.stringify(filters || {}).length > 2000 ? "POST" : "GET",
+				type: JSON.stringify(filters || {}).length > 2000 ? "QUERY" : "GET",
 				method: "frappe.desk.search.search_link",
 				args: {
 					doctype,

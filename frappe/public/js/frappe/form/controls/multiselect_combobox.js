@@ -10,12 +10,23 @@ function is_title_doctype(doctype) {
 	return (frappe.boot?.link_title_doctypes || []).includes(doctype);
 }
 
-// titles not cached yet: fetch them, then redraw
 function load_missing_titles(doctype, values, redraw) {
 	if (!is_title_doctype(doctype)) return;
 	const missing = values.filter((v) => !frappe.utils.get_link_title(doctype, v));
 	if (!missing.length) return;
 	Promise.all(missing.map((v) => frappe.utils.fetch_link_title(doctype, v))).then(redraw);
+}
+
+// a new value picked from the list has its label and avatar: keep it, so it isn't looked up again
+function keep_picked_rows(control, before, values, in_list) {
+	control.asked_picked ||= new Set();
+	control.picked_rows ||= new Map();
+	for (const value of values) {
+		const option = control.combobox.picked.get(value);
+		if (before.includes(value) || !option || !in_list(value)) continue;
+		control.asked_picked.add(value);
+		control.picked_rows.set(value, option);
+	}
 }
 
 function add_free_text(control, query) {
@@ -99,7 +110,10 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 					return lookup.then((done) => (done === false ? false : this.sync_chain));
 				return this.sync_pending ? this.sync_chain : undefined;
 			},
-			on_change: () => {
+			on_change: (values) => {
+				keep_picked_rows(this, this.row_values(this._get_rows()), values, (v) =>
+					this.combobox.rows.some((row) => row.option?.value === v)
+				);
 				this.sync_model();
 				return this.sync_chain;
 			},
@@ -189,7 +203,13 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		values.forEach((v) => this.asked_picked.add(v));
 		// a cached search returns the rows themselves
 		return Promise.resolve(
-			this.search({ ...args, txt: "", filters, page_length: values.length })
+			this.apply_map(
+				this.search({ ...args, txt: "", filters, page_length: values.length }),
+				{
+					query: "",
+					start: 0,
+				}
+			)
 		)
 			.then((options) => {
 				this.picked_rows ||= new Map();
@@ -338,6 +358,8 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 					if (values.includes(option.value)) this.picked_rows.set(option.value, option);
 				}
 				if (this.combobox) this.draw_pills();
+				// the lookup leaves some records out (a disabled user): show their titles
+				this.load_titles(values.filter((v) => !this.picked_rows.has(v)));
 			})
 			.catch(() => {});
 	}
@@ -420,8 +442,10 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 				condition: ({ query }) =>
 					!!query &&
 					this.free_values(query).length > 0 &&
-					!this.rows.includes(query) &&
-					!this.loaded_rows().some((d) => d.label === query || d.value === query),
+					this.free_values(query).some((v) => !this.rows.includes(v)) &&
+					!this.loaded_rows().some(
+						(d) => d.label === query.trim() || d.value === query.trim()
+					),
 				onclick: ({ query }) => {
 					add_free_text(this, query);
 					this.combobox.set_query("");
@@ -462,6 +486,11 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	}
 
 	on_pick_values(values) {
+		if (this.get_picked_rows) {
+			keep_picked_rows(this, this.rows, values, (v) =>
+				this.loaded_rows().some((d) => d.value === v)
+			);
+		}
 		this.rows = values;
 		// dialogs refresh depends_on on this event; "change" would set the value twice
 		this.validate_and_set_in_model(this.model_value(values)).then(() =>
