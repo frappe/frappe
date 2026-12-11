@@ -2353,7 +2353,7 @@ def check_email_append_to(doc):
 	doc.sender_field = doc.sender_field.strip() if doc.sender_field else None
 	sender_field = get_field(doc, doc.sender_field)
 
-	if doc.sender_field and not sender_field:
+	if not sender_field:
 		frappe.throw(_("Select a valid Sender Field for creating documents from Email"))
 
 	if sender_field.options != "Email":
