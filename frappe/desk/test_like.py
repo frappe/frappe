@@ -27,5 +27,3 @@ class TestLike(IntegrationTestCase):
 
 		toggle_like("ToDo", todo.name, add="No")
 		self.assertNotIn(frappe.session.user, self._liked_by(todo))
-
-		todo.delete()

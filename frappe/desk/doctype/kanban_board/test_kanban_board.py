@@ -67,15 +67,6 @@ class TestKanbanBoard(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		cls.board_name = board.name
 
-	@classmethod
-	def tearDownClass(cls):
-		if frappe.db.exists("Kanban Board", cls.board_name):
-			frappe.delete_doc("Kanban Board", cls.board_name, force=1)
-		for name in cls.todos:
-			if frappe.db.exists("ToDo", name):
-				frappe.delete_doc("ToDo", name, force=1)
-		super().tearDownClass()
-
 	def setUp(self):
 		board = frappe.get_doc("Kanban Board", self.board_name)
 		board.filters = frappe.as_json([["ToDo", "name", "in", self.todos]])
@@ -184,10 +175,8 @@ class TestKanbanBoard(IntegrationTestCase):
 
 	def test_update_order_keeps_value_changed_outside_board(self):
 		frappe.db.set_value("Kanban Board", self.board_name, "private", 0)
-		self.addCleanup(frappe.db.set_value, "Kanban Board", self.board_name, "private", 1)
 		user = create_user("kanban_order_user@example.com", "Desk User")
 		frappe.db.set_value("ToDo", self.todos[0], {"allocated_to": user.name, "status": "Closed"})
-		self.addCleanup(frappe.db.set_value, "ToDo", self.todos[0], "allocated_to", None)
 
 		with self.set_user(user.name):
 			board, updated = update_order(
@@ -233,7 +222,6 @@ class TestKanbanBoard(IntegrationTestCase):
 				"group_by_fields": [{"fieldname": "language"}],
 			}
 		).insert()
-		self.addCleanup(frappe.delete_doc, "Kanban Board", board.name, force=1)
 		frappe.db.set_value("User", "Administrator", "language", "en")
 		return board
 
@@ -356,7 +344,6 @@ class TestKanbanBoard(IntegrationTestCase):
 				"columns": [{"column_name": "Open"}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Kanban Board", board.name, force=1))
 
 		meta = frappe.get_meta("ToDo")
 		seeded = {f.fieldname for f in board.group_by_fields}
@@ -405,12 +392,10 @@ class TestKanbanBoard(IntegrationTestCase):
 		for name, priority in zip(self.todos, ["High", "High", "High", "Medium"], strict=True):
 			frappe.db.set_value("ToDo", name, "priority", priority)
 		frappe.db.set_value("Kanban Board", self.board_name, "private", 0)
-		self.addCleanup(frappe.db.set_value, "Kanban Board", self.board_name, "private", 1)
 
 		# A user without a ToDo role only sees the ToDos allocated to them.
 		user = create_user("kanban_lane_reader@example.com", "Desk User")
 		frappe.db.set_value("ToDo", self.todos[0], "allocated_to", user.name)
-		self.addCleanup(frappe.db.set_value, "ToDo", self.todos[0], "allocated_to", None)
 
 		with self.set_user(user.name):
 			res = get_kanban_group_values(self.board_name, "priority")
@@ -422,10 +407,8 @@ class TestKanbanBoard(IntegrationTestCase):
 
 	def test_get_kanban_column_page_respects_permissions(self):
 		frappe.db.set_value("Kanban Board", self.board_name, "private", 0)
-		self.addCleanup(frappe.db.set_value, "Kanban Board", self.board_name, "private", 1)
 		user = create_user("kanban_lane_reader@example.com", "Desk User")
 		frappe.db.set_value("ToDo", self.todos[0], "allocated_to", user.name)
-		self.addCleanup(frappe.db.set_value, "ToDo", self.todos[0], "allocated_to", None)
 
 		with self.set_user(user.name):
 			frappe.local.form_dict = frappe._dict(
@@ -463,16 +446,12 @@ class TestKanbanBoard(IntegrationTestCase):
 				"group_by_fields": [{"fieldname": "priority", "label": "Priority"}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Kanban Board", board.name, force=1))
 		self.assertEqual([f.fieldname for f in board.group_by_fields], ["priority"])
 
 
 class TestKanbanBoardNativePayloads(IntegrationTestCase):
 	def setUp(self):
 		self.board = kb.quick_kanban_board("ToDo", frappe.generate_hash(length=10), "status")
-
-	def tearDown(self):
-		frappe.delete_doc("Kanban Board", self.board.name, force=True)
 
 	def test_endpoints_accept_native_payloads(self):
 		# update_column_order with a native list (frappe.parse_json passthrough)
@@ -491,7 +470,6 @@ class TestKanbanBoardNativePayloads(IntegrationTestCase):
 
 class TestStandardKanbanBoard(IntegrationTestCase):
 	def setUp(self):
-		self.addCleanup(frappe.db.rollback)
 		self.module_path = tempfile.mkdtemp()
 		self.addCleanup(shutil.rmtree, self.module_path)
 		patcher = patch(
