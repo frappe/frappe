@@ -71,6 +71,7 @@
   },
   {
    "default": "1",
+   "description": "Users need at least one role with Desk Access to open the desk.",
    "fieldname": "desk_access",
    "fieldtype": "Check",
    "in_list_view": 1,
@@ -147,7 +148,7 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-21 23:24:24.285309",
+ "modified": "2026-12-11 13:04:27.373262",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Role",
