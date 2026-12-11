@@ -186,6 +186,7 @@ def rate_limit(
 
 			return fn(*args, **kwargs)
 
+		wrapper._rate_limited = True
 		return wrapper
 
 	return ratelimit_decorator

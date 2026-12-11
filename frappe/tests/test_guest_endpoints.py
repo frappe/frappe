@@ -1,8 +1,11 @@
 import ast
+import os
 import textwrap
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
+from frappe.rate_limiter import rate_limit
 from frappe.tests import UnitTestCase
 
 ABOVE_WHITELIST = "@rate_limit is above @frappe.whitelist, so the endpoint is not whitelisted"
@@ -186,3 +189,33 @@ class TestGuestEndpoints(UnitTestCase):
 
 		with self.assertRaises(TypeError):
 			frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=10)
+
+	def test_whitelist_raises_on_an_undeclared_guest_method(self):
+		def endpoint():
+			pass
+
+		limited = rate_limit(limit=5, seconds=60)(endpoint)
+
+		for undeclared in (
+			lambda: frappe.whitelist(allow_guest=True)(endpoint),
+			lambda: frappe.whitelist(allow_guest=True, methods=["GET"])(endpoint),
+			lambda: frappe.whitelist(allow_guest=True, rate_limit=None)(endpoint),
+			lambda: frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)(limited),
+		):
+			with self.assertRaises(TypeError):
+				undeclared()
+
+		frappe.whitelist(allow_guest=True, methods=["GET"])(limited)
+		frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)(endpoint)
+		frappe.whitelist()(endpoint)
+
+	def test_whitelist_does_not_raise_in_production(self):
+		def endpoint():
+			pass
+
+		with (
+			patch.object(frappe, "in_test", False),
+			patch.object(frappe, "_dev_server", 0),
+			patch.dict(os.environ, {"CI": ""}),
+		):
+			self.assertIn(frappe.whitelist(allow_guest=True)(endpoint), frappe.guest_methods)
