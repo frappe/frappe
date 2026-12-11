@@ -183,6 +183,9 @@ def _append_widgets(doc, widgets: dict) -> None:
 	if widgets.get("card"):
 		doc.build_links_table_from_card(widgets["card"])
 
+	# the merged doc is never saved, so validate does not fill these in
+	doc.set_report_ref_doctypes()
+
 
 def upsert_content_customization(workspace: str, edited_content: list, new_widgets: dict) -> None:
 	"""Persist a content edit to a standard workspace as a snapshot (never touches the base)."""

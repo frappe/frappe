@@ -124,6 +124,13 @@ class Workspace(Document, DeskViews):
 				_("Standard workspaces can't be edited directly. Your changes are saved as a customization.")
 			)
 
+		self.set_report_ref_doctypes()
+		self.validate_duplicate_widget_labels()
+		self.validate_shared_page_has_a_module()
+		self.validate_private_page_is_yours()
+
+	def set_report_ref_doctypes(self):
+		"""Store each report's DocType on its link, so the desk can route to the report view."""
 		for d in self.get("links"):
 			if d.link_type == "Report" and d.is_query_report != 1:
 				d.report_ref_doctype = frappe.get_value("Report", d.link_to, "ref_doctype")
@@ -131,10 +138,6 @@ class Workspace(Document, DeskViews):
 		for shortcut in self.get("shortcuts"):
 			if shortcut.type == "Report":
 				shortcut.report_ref_doctype = frappe.get_value("Report", shortcut.link_to, "ref_doctype")
-
-		self.validate_duplicate_widget_labels()
-		self.validate_shared_page_has_a_module()
-		self.validate_private_page_is_yours()
 
 	def validate_links(self):
 		for fieldname in {"Link": ("link_type", "link_to"), "URL": ("external_link",)}.get(self.type, ()):

@@ -35,6 +35,22 @@ def make_base_doc():
 	return doc
 
 
+def make_report_builder_report():
+	name = "WC Report Builder Test"
+	if not frappe.db.exists("Report", name):
+		frappe.get_doc(
+			{
+				"doctype": "Report",
+				"report_name": name,
+				"ref_doctype": "ToDo",
+				"report_type": "Report Builder",
+				"is_standard": "No",
+				"module": "Desk",
+			}
+		).insert()
+	return name
+
+
 def make_customization(**values):
 	doc = frappe.new_doc("Custom Workspace")
 	doc.workspace = "Customization Test"
@@ -199,6 +215,34 @@ class TestCustomWorkspaceIntegration(IntegrationTestCase):
 			)
 		widgets = loads(frappe.db.get_value("Custom Workspace", self.WORKSPACE, "widgets"))
 		self.assertEqual([w["label"] for w in widgets["shortcut"]], ["Audit"])
+
+	def test_added_report_builder_links_open_the_report_view(self):
+		# Without the report's DocType the desk routes to the Report form, not the report.
+		report = make_report_builder_report()
+		link = {"label": "WC Report", "link_type": "Report", "link_to": report, "is_query_report": 0}
+		card = {"label": "WC Reports", "links": dumps([link])}
+		shortcut = {"type": "Report", "link_to": report, "label": "WC Report Shortcut"}
+		content = [
+			*BASE_CONTENT,
+			{"id": "c", "type": "card", "data": {"card_name": "WC Reports", "col": 4}},
+			{"id": "r", "type": "shortcut", "data": {"shortcut_name": "WC Report Shortcut", "col": 4}},
+		]
+		frappe.get_doc(
+			{
+				"doctype": "Custom Workspace",
+				"workspace": self.WORKSPACE,
+				"content": dumps(content),
+				"widgets": dumps({"card": [card], "shortcut": [shortcut]}),
+			}
+		).insert()
+
+		from frappe.desk.desktop import get_desktop_page
+
+		result = get_desktop_page({"name": self.WORKSPACE, "title": self.WORKSPACE, "public": 1})
+		card_link = next(c for c in result["cards"]["items"] if c["label"] == "WC Reports")["links"][0]
+		added_shortcut = next(s for s in result["shortcuts"]["items"] if s["label"] == "WC Report Shortcut")
+		self.assertEqual(card_link["report_ref_doctype"], "ToDo")
+		self.assertEqual(added_shortcut["report_ref_doctype"], "ToDo")
 
 	def test_reset_removes_customization(self):
 		frappe.get_doc(
