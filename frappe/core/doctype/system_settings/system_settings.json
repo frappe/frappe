@@ -488,6 +488,7 @@
   },
   {
    "default": "0",
+   "description": "If enabled, backup files are encrypted with a key. Without the key, they cannot be restored.",
    "fieldname": "encrypt_backup",
    "fieldtype": "Check",
    "label": "Encrypt Backups"
