@@ -109,6 +109,7 @@ export type Operators =
 	| "not between"
 	| "is"
 	| "is not"
+	| "timespan"
 
 // scoped slots
 export type SlotScope = Record<string, any>
