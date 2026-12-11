@@ -121,6 +121,24 @@ class TestDB(IntegrationTestCase):
 				other.execute("BEGIN IMMEDIATE")
 
 	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_handled_write_request_does_not_retake_writer_lock(self):
+		previous_request = getattr(frappe.local, "request", None)
+		self.addCleanup(setattr, frappe.local, "request", previous_request)
+		self.addCleanup(frappe.local.flags.pop, "request_handled", None)
+		set_request(method="POST", path="/api/method/ping")
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+
+		frappe.local.flags.request_handled = True
+		db.commit()
+		other.execute("BEGIN IMMEDIATE")
+		other.rollback()
+
+	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_add_index_keeps_single_quoted_column_index(self):
 		self.addCleanup(frappe.db.sql_ddl, "DROP INDEX IF EXISTS `todo_quoted_reference_name_index`")
 		self.addCleanup(

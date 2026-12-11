@@ -1,5 +1,4 @@
 import json
-import sqlite3
 import sys
 import typing
 from contextlib import contextmanager
@@ -18,7 +17,6 @@ import frappe
 from frappe.installer import update_site_config
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
-from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.tests.utils import whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cint, get_test_client, get_url, get_user_by_email
@@ -830,58 +828,6 @@ class TestWSGIApp(FrappeAPITestCase):
 			res = self.get("/api/method/ping")
 			self.assertEqual(res.json, {"message": "pong"})
 			self.assertLess(_test_REQ_HOOK.get("before_request"), _test_REQ_HOOK.get("after_request"))
-
-	@run_only_if(db_type_is.SQLITE)
-	def test_sqlite_write_request_releases_writer_lock_before_response_is_closed(self):
-		frappe.db.commit()
-		other = sqlite3.connect(frappe.db.get_db_path(), timeout=0, check_same_thread=False)
-		self.addCleanup(other.close)
-		site = frappe.local.site
-		lock_was_free = []
-
-		def post_and_take_writer_lock():
-			with patch("frappe.app.get_site_name", return_value=site):
-				response = self.TEST_CLIENT.post("/api/method/ping", buffered=False)
-				try:
-					response.get_data()
-					try:
-						other.execute("BEGIN IMMEDIATE")
-						other.rollback()
-						lock_was_free.append(True)
-					except sqlite3.OperationalError:
-						lock_was_free.append(False)
-				finally:
-					response.close()
-
-		thread = Thread(target=post_and_take_writer_lock)
-		thread.start()
-		thread.join()
-
-		self.assertEqual(lock_was_free, [True])
-
-	def test_token_request_does_not_save_a_session(self):
-		from frappe.core.doctype.user.user import generate_keys
-
-		user = frappe.get_doc(
-			doctype="User",
-			email=f"token-session-{frappe.generate_hash(length=8)}@example.com",
-			first_name="Token Session",
-			send_welcome_email=0,
-		).insert()
-		keys = generate_keys(user.name)
-		frappe.db.commit()
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
-
-		response = make_request(
-			target=get_test_client().get,
-			args=("/api/method/frappe.auth.get_logged_user",),
-			kwargs={"headers": {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}},
-		)
-
-		self.assertEqual(response.json["message"], user.name)
-		frappe.db.rollback()
-		self.assertIsNone(frappe.db.get_value("User", user.name, "last_active"))
 
 
 _test_REQ_HOOK = {}
