@@ -859,6 +859,30 @@ class TestWSGIApp(FrappeAPITestCase):
 
 		self.assertEqual(lock_was_free, [True])
 
+	def test_token_request_does_not_save_a_session(self):
+		from frappe.core.doctype.user.user import generate_keys
+
+		user = frappe.get_doc(
+			doctype="User",
+			email=f"token-session-{frappe.generate_hash(length=8)}@example.com",
+			first_name="Token Session",
+			send_welcome_email=0,
+		).insert()
+		keys = generate_keys(user.name)
+		frappe.db.commit()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+
+		response = make_request(
+			target=get_test_client().get,
+			args=("/api/method/frappe.auth.get_logged_user",),
+			kwargs={"headers": {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}},
+		)
+
+		self.assertEqual(response.json["message"], user.name)
+		frappe.db.rollback()
+		self.assertIsNone(frappe.db.get_value("User", user.name, "last_active"))
+
 
 _test_REQ_HOOK = {}
 
