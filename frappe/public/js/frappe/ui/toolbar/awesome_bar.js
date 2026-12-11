@@ -260,6 +260,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				var txt = e.target.value.trim().replace(/\s\s+/g, " ");
 				me._hook_search_seq = (me._hook_search_seq || 0) + 1;
 				me.txt = txt;
+				me.highlight_moved = false;
 
 				let options;
 				if (txt.startsWith(">")) {
@@ -331,6 +332,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 
 		$input.on("keydown", (e) => {
+			if (e.key === "ArrowDown" || e.key === "ArrowUp") this.highlight_moved = true;
 			if (e.key == "Escape") {
 				$input.trigger("blur");
 			} else if (e.key === "Backspace" && !$input.val() && this.scope_from_tab) {
@@ -818,7 +820,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.options
 			);
 			const kept =
-				this.awesomplete.index > 0 &&
+				this.highlight_moved &&
+				this.awesomplete.index > -1 &&
 				get_pick_key(
 					$(this.awesomplete.ul.children[this.awesomplete.index]).data(
 						"item.autocomplete"
