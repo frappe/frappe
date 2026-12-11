@@ -456,11 +456,13 @@ export const ListFilterMenu = {
 			layout,
 			duplicate_from,
 			on_back,
-			on_save: () =>
+			on_save: (saved) =>
 				this.setup_layout_menu({ refetch: true }).then(() => {
+					if (!layout)
+						return this.select_layout(saved.name, this.get_layout_label(saved));
 					// a layout restored on load was applied again by setup_layout_menu
 					const active = this.get_active_layout();
-					if (layout && this._user_selected_layout && active?.name === layout.name)
+					if (this._user_selected_layout && active?.name === layout.name)
 						return this.apply_saved_layout(active);
 				}),
 		});

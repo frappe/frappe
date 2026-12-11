@@ -41,7 +41,6 @@ frappe.views.BaseList = class BaseList {
 		return this.init_promise;
 	}
 
-	/** The Modern List View's code, in before the view is set up; nothing to load otherwise. */
 	load_modern_list_code() {
 		if (!frappe.defaults.use_modern_list_view() && !frappe.defaults.use_filter_panel()) return;
 		return frappe.views.load_quietly([
@@ -341,7 +340,7 @@ frappe.views.BaseList = class BaseList {
 			? new frappe.views.PanelFilterArea(this)
 			: new FilterArea(this);
 
-		// filter chips load their code first; list scripts reach them in onload, after this
+		// list scripts reach the chips in onload, after this
 		return Promise.resolve(this.filter_area.ready).then(() => {
 			if (!this.filters?.length) return;
 			return this.filter_area.set(this.filters).catch(() => {
@@ -454,7 +453,6 @@ frappe.views.BaseList = class BaseList {
 		this.refresh();
 	}
 
-	/** Where the next page starts; ListView starts after its groups. */
 	get_next_start() {
 		return this.data.length;
 	}
@@ -661,7 +659,6 @@ frappe.views.BaseList = class BaseList {
 		// fired when filters are added or removed
 	}
 
-	/** What the result area shows and pages through: rows here, groups in a grouped list. */
 	get_result_count() {
 		return this.data.length;
 	}
@@ -708,13 +705,11 @@ frappe.views.BaseList = class BaseList {
 	}
 };
 
-/** The Modern List View is on and its code is in; a bundle that didn't load (an old tab after a
-rebuild) leaves the classic list. */
+// a bundle that didn't load (an old tab after a rebuild) leaves the classic list
 frappe.views.modern_list_view_loaded = function () {
 	return frappe.defaults.use_modern_list_view() && Boolean(frappe.views.QuickFilterArea);
 };
 
-/** Loads the filter chips' code, for a list or a board. */
 frappe.views.load_filter_chips = function () {
 	return frappe.views.load_quietly(["filter_chips.bundle.js", "filter_chips.bundle.css"]);
 };
@@ -880,7 +875,6 @@ class FilterArea {
 		return this.get_boxes()[fieldname];
 	}
 
-	/** The toolbar's filter boxes, by fieldname. */
 	get_boxes() {
 		return this.list_view.page.fields_dict;
 	}

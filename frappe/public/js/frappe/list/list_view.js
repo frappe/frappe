@@ -301,7 +301,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		);
 	}
 
-	/** The box a phone's list scrolls in: the page's main section. */
 	get_mobile_scroll_root() {
 		return this.$result.closest(".main-section")[0];
 	}
@@ -331,7 +330,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const more = this.grouped
 			? this.grouped_rows.has_more
 			: this.data.length >= this.page_length;
-		// a scroll page started while a refresh is on its way (a realtime update) would drop its response
+		// a scroll page started while a refresh is on its way would drop its response
 		if (!frappe.is_mobile() || this.loading_more || this.refreshes_pending || !more) return;
 		if (this.get_query_key() !== this.shown_query) return;
 		this.loading_more = true;
@@ -651,7 +650,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	refresh(refresh_header = false) {
-		// a new query (filters, sort, columns) starts from the first page, also over a scroll page
+		// a new query starts from the first page, also over a scroll page
 		if (this.shown_query && this.get_query_key() !== this.shown_query) this.start = 0;
 		if (
 			this.grouping &&
@@ -688,7 +687,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				const request = super.refresh();
 				refresh_id = this.refresh_id;
 				return request.then(() => {
-					// a newer refresh or grouping dropped this response: the newer one finishes the list
+					// a newer refresh or grouping dropped this response
 					if (refresh_id !== this.refresh_id) return;
 					if (refresh_header && !this._header_rendered_in_list) {
 						this.render_header(true);
@@ -1176,7 +1175,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (this.$result.find(".list-row-head").length === 0) {
 			// append header once
 			this.$result.prepend(this.get_header_html());
-			// list.scss styles a grouped result by this class
 			this.$result
 				.toggleClass("is-grouped", this.grouped)
 				.parent(".result-container")
@@ -1198,9 +1196,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.$result.append($row);
 	}
 
-	/** At once when nothing is shown; after 300 ms over the rows of a new query, so a quick one never flashes. */
+	/** After 300 ms over the rows of a new query, so a quick one never flashes. */
 	show_loading_rows_soon() {
-		// a scroll page keeps the query: no loading rows, and no layout read to decide it
 		if (this.view_name !== "List" || this.loading_more) return;
 		clearTimeout(this.loading_rows_timer);
 		const shown =
@@ -1214,10 +1211,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	/**
-	 * A row of the list's columns: `subject_cell(fieldname)` in the title's, `other_cell(col, classes, fieldname)`
-	 * in the rest; a layout without the title column has the subject cell first.
-	 */
+	/** A layout without the title column has the subject cell first. */
 	get_cells_row_html(subject_cell, other_cell, extra = "") {
 		const subject_index = Math.max(
 			this.columns.findIndex((col) => col.type === "Subject"),
@@ -1235,7 +1229,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		);
 	}
 
-	/** An invisible box where a row's checkbox sits, so a row without one lines up. */
 	get_checkbox_room_html() {
 		return frappe.ui.skeleton.html({ css_class: "invisible list-checkbox-room" });
 	}
@@ -1244,7 +1237,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return this.columns.filter((col) => col.type === "Field").map((col) => col.df);
 	}
 
-	/** The query without its paging: one key for every page of it. */
+	/** The query without its paging. */
 	get_query_key(args = this.get_call_args().args) {
 		const { start, page_length, limit, ...query } = args;
 		return JSON.stringify(query);
@@ -1253,7 +1246,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	show_loading_rows() {
 		this.$result.children(".list-loading-row").remove();
 		this.parent.page.main.parent().addClass("list-view");
-		// a grouping just set or removed: the header takes its shape now, as the rows will;
 		// the flag stays for render_list, which must not pin this header's widths
 		if (this._refresh_header_on_render) {
 			this.render_header(true);
@@ -1273,7 +1265,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				.addClass("list-group-hidden-col");
 		});
 		this.$result.addClass("has-loading-rows").attr("aria-busy", "true").append($rows);
-		// the rows they hide kept the list tall and scrolled: the loading rows show at the top
+		// the hidden rows kept the list tall and scrolled
 		this.$result[0].style.removeProperty("height");
 		this.$result.show().parent(".result-container").show().scrollTop(0);
 		this.$no_result.hide();
@@ -1290,7 +1282,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			.remove();
 	}
 
-	/** Up to a screen of loading rows shaped like this list's rows. */
 	get_loading_rows(count) {
 		count = Math.min(count, 20);
 		const bar = (width, css_class) =>
@@ -1391,7 +1382,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				this.column_max_widths[fieldname] = newWidth;
 				this.save_column_width(fieldname, newWidth);
 				this.toggle_right_border();
-				// a group label runs up to the first total: the column it measured moved
 				if (this.grouped) this.grouped_rows.fit_labels();
 			}
 			fieldname = null;
@@ -1583,7 +1573,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			this.apply_column_widths();
 		}
 		this.update_listview_classes(has_assignto, assign_to_count);
-		// group labels run up to the first total, so they are measured once the widths are set
+		// group labels run up to the first total, so they are measured after the widths
 		if (this.grouped) this.grouped_rows.fit_labels();
 		// Non-virtual path does not go through finalize_virtual_rows; restore bulk selection here.
 		if (!this.should_use_virtualization()) {
@@ -1591,7 +1581,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	/** A scroll page adds only its rows: a phone would paint the rows on screen again. False to draw all. */
+	/** A scroll page adds only its rows: a phone would repaint the rows on screen. False to draw all. */
 	append_rows() {
 		const from = this.append_from;
 		this.append_from = null;
@@ -1619,10 +1609,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return true;
 	}
 
-	/**
-	 * Preserve rendered column widths before rows are torn down and re-rendered.
-	 * With `$rows` (added, not pinned yet), only columns that have no width yet are measured.
-	 */
+	/** With `$rows`, only columns that have no width yet are measured. */
 	capture_column_widths_from_dom($rows) {
 		if (frappe.is_mobile()) {
 			return;
@@ -1742,19 +1729,22 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	 */
 	set_select_all_checked(checked) {
 		if (checked) {
-			// a grouped list's rows of closed groups are loaded but not on screen
-			const names = this.grouped
-				? this.$result
-						.find(".list-row-checkbox:visible")
-						.toArray()
-						.map((el) => this.get_checkbox_docname($(el)))
-				: this.data.map((doc) => cstr(doc.name));
-			names.forEach((name) => this.checked_docnames.add(name));
+			this.get_selectable_names().forEach((name) => this.checked_docnames.add(name));
 			return;
 		}
 
 		this.checked_docnames.clear();
 		this.grouped_rows?.unselect_all();
+	}
+
+	// a grouped list's rows of closed groups are loaded but not on screen
+	get_selectable_names() {
+		return this.grouped
+			? this.$result
+					.find(".list-row-checkbox:visible")
+					.toArray()
+					.map((el) => this.get_checkbox_docname($(el)))
+			: this.data.map((doc) => cstr(doc.name));
 	}
 
 	render_count(total) {
@@ -1870,7 +1860,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		)}</span><span class="list-sort-icon"></span></span>`;
 	}
 
-	/** A grouped list's call leaves out the rows' query; a change of sort or fields there is a change too. */
+	/** A grouped list's call leaves out the rows' query. */
 	no_change(args) {
 		if (!this.grouped) return super.no_change(args);
 		return super.no_change({ ...args, rows: this.grouped_rows.get_rows_key() });
@@ -1885,7 +1875,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		});
 	}
 
-	/** The classes and data-fieldname of a column's header cell; group rows line up with them. */
 	get_header_cell(col) {
 		return {
 			classes: [
@@ -2208,7 +2197,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (this.list_view_settings?.disable_scrolling) return;
 		const MIN_WIDTH = 50;
 		const MAX_WIDTH = 400;
-		// rows added to the list need only the widths the rest already has; a changed width goes to every row
+		// added rows need only the widths the rest already has
 		const widths = JSON.stringify(this.column_max_widths);
 		const $scope = $rows && widths === this.applied_column_widths ? $rows : this.$result;
 		this.applied_column_widths = widths;
@@ -2421,7 +2410,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	/** `total`: a record count already fetched; a grouped list then only redraws its text. */
+	/** `total`: a record count already fetched. */
 	get_count_str(total) {
 		if (this.grouped) {
 			if (total !== undefined) return Promise.resolve(this.grouped_rows.count_text(total));
@@ -2470,7 +2459,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			});
 	}
 
-	/** "1,000+" at the count's upper bound, "??" when the count isn't known. */
 	format_total_count(total) {
 		if (total == null) return "??";
 		if (this.count_upper_bound && total === this.count_upper_bound) {
@@ -2900,7 +2888,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	setup_action_handler() {
-		// by name: rows drawn before others loaded (a grouped list) keep an old index
+		// by name: rows drawn before others loaded keep an old index
 		const doc_of = ($button) => {
 			const name = $button.closest("[data-name]").attr("data-name");
 			return this.data.find((doc) => String(doc.name) === name);
@@ -2978,22 +2966,16 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (e.shiftKey && this.$checkbox_cursor && !$target.is(this.$checkbox_cursor)) {
 				const name_1 = this.get_checkbox_docname(this.$checkbox_cursor);
 				const name_2 = this.get_checkbox_docname($target);
-				// a grouped list's rows of closed groups are loaded but not on screen
-				const rows = this.grouped
-					? this.$result
-							.find(".list-row-checkbox:visible")
-							.toArray()
-							.map((el) => ({ name: this.get_checkbox_docname($(el)) }))
-					: this.data.map((d) => ({ name: cstr(d.name) }));
-				const index_1 = rows.findIndex((d) => d.name === name_1);
-				const index_2 = rows.findIndex((d) => d.name === name_2);
+				const names = this.get_selectable_names();
+				const index_1 = names.indexOf(name_1);
+				const index_2 = names.indexOf(name_2);
 				let [min_index, max_index] = [index_1, index_2];
 
 				if (min_index > max_index) {
 					[min_index, max_index] = [max_index, min_index];
 				}
 
-				let docnames = rows.slice(min_index + 1, max_index).map((d) => d.name);
+				let docnames = names.slice(min_index + 1, max_index);
 				docnames.forEach((name) => this.checked_docnames.add(name));
 				docnames.forEach((name) => {
 					this.find_checkbox_by_docname(name).prop("checked", true);
@@ -3119,9 +3101,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		if (!names.length) return;
 
-		// a changed row can move to another group: draw the groups again, keeping open ones open
+		// a changed row can move to another group: draw the groups again
 		if (this.grouped) {
-			// with every group loaded so far, or on its way (Load More), in one page
 			this.reset_defaults();
 			this.last_args = null;
 			// a page still on its way was asked for before the change
@@ -3274,12 +3255,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return frappe.model.user_settings.save(this.doctype, this.view_name, obj);
 	}
 
-	/** Grouped once the grouping bundle is in. */
 	get grouped() {
 		return Boolean(this.grouping && this.grouped_rows) && this.view_name === "List";
 	}
 
-	/** Group the list, or ungroup it with null. The Default layout keeps it with its filters and sort. */
+	/** Group the list, or ungroup it with null. */
 	set_grouping(grouping) {
 		if (!this.use_grouping(grouping)) return Promise.resolve();
 		this.last_args = null;
@@ -3317,7 +3297,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return this.grouped_rows.groups.length || Number(this.grouped_rows.empty_pending);
 	}
 
-	/** A saved grouping the list can use; the Modern List View's code checks it. */
+	// the Modern List View's code checks it
 	valid_grouping() {
 		return null;
 	}
@@ -3327,7 +3307,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_group_button();
 	}
 
-	/** The Modern List View puts grouping and List Settings behind a gear. */
 	has_view_settings_gear() {
 		return (
 			this.view_name === "List" &&

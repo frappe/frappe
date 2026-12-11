@@ -1,6 +1,6 @@
 import "./filter_chips.js";
-import { focus_soon, icon_of, scroll_cue, search_keys } from "./filter_pickers.js";
-import { is_scan_helper, kind_of, list_of, same_field, std_field } from "./filter_utils.js";
+import { focus_soon, icon_of, scroll_cue, search_box, search_keys } from "./filter_pickers.js";
+import { icon, is_scan_helper, kind_of, list_of, same_field, std_field } from "./filter_utils.js";
 
 frappe.provide("frappe.ui");
 
@@ -14,8 +14,6 @@ frappe.provide("frappe.ui");
  * @property {Object} [advanced] Host editor: `{ element(), on_hide() }` shown in the panel, or `{ open() }`.
  * @property {string[]} [split_by] Fieldnames a board already splits its cards by; the panel does not open on them.
  */
-
-const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
 
 frappe.ui.FilterPanel = class FilterPanel {
 	/** @param {FilterPanelOpts} opts */
@@ -38,11 +36,11 @@ frappe.ui.FilterPanel = class FilterPanel {
 		this.on_chips = () => this.refresh();
 		this.chips.on_render(this.on_chips);
 
+		const asked = this.all_fields().find((df) => same_field(df, opts.focus));
 		if (opts.view === "advanced" && opts.advanced) {
-			this.current = this.all_fields().find((df) => same_field(df, opts.focus));
+			this.current = asked;
 			this.show_advanced();
 		} else {
-			const asked = this.all_fields().find((df) => same_field(df, opts.focus));
 			this.select(asked || this.start_field(), { focus: !!asked });
 			if (!asked) focus_soon(this.$search[0]);
 		}
@@ -131,13 +129,9 @@ frappe.ui.FilterPanel = class FilterPanel {
 	}
 
 	make_field_list() {
-		const $search = $('<label class="es-filter-panel__search"></label>').appendTo(
-			this.$fields
-		);
-		this.$search = $('<input type="text" autocomplete="off">').attr({
-			placeholder: __("Search fields"),
-			"aria-label": __("Search fields"),
-		});
+		const { $label: $search, $input } = search_box({ placeholder: __("Search fields") });
+		$search.appendTo(this.$fields);
+		this.$search = $input;
 		// a phone's keyboard stays down; the next tap in the box brings it back
 		const $clear = frappe.ui
 			.button({ icon: "x", size: "xs", variant: "ghost", tooltip: __("Clear search") })
@@ -148,7 +142,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 				if (frappe.is_mobile()) this.$search.trigger("blur");
 				else this.$search.trigger("focus");
 			});
-		$search.append(icon("search"), this.$search, $clear);
+		$search.append($clear);
 		this.$list = $('<div class="es-filter-panel__list" role="listbox" tabindex="-1"></div>')
 			.attr("aria-label", __("Fields"))
 			.appendTo(this.$fields);
@@ -168,9 +162,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 						variant: "ghost",
 						size: "xs",
 						onclick: () => {
-							// the open picker saves what it still holds first, so Clear all has the last word
-							this.picker?.destroy?.();
-							this.picker = null;
+							this.close_picker();
 							this.chips.set_filters([]);
 							this.select(this.current, { focus: false });
 						},
@@ -307,8 +299,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 			return this.place_rows();
 		}
 		for (const row of this.rows) {
-			// drawn by CSS, so the label's own text (its tooltip, its search) stays the field's name
-			// a table and a form section can share a name ("Items")
+			// drawn by CSS, so the label's own text stays the field's name
 			const { label, table } = row.section;
 			row.$row
 				.children(".es-menu__label")
@@ -369,12 +360,15 @@ frappe.ui.FilterPanel = class FilterPanel {
 
 	unset(df) {
 		const open = same_field(df, this.current);
-		if (open) {
-			this.picker?.destroy?.();
-			this.picker = null;
-		}
+		if (open) this.close_picker();
 		this.chips.set_rules(df.doctype, df.fieldname, []);
 		if (open) this.select(df, { focus: false });
+	}
+
+	// the open picker saves what it still holds first, so a Clear after it has the last word
+	close_picker() {
+		this.picker?.destroy?.();
+		this.picker = null;
 	}
 
 	refresh() {
@@ -410,17 +404,20 @@ frappe.ui.FilterPanel = class FilterPanel {
 				df.table_label ? __("{0} ({1})", [df.label, df.table_label]) : df.label
 			)
 		);
-		const hint = this.hint_of(df);
-		if (hint)
-			$head.append($('<span class="es-filter-panel__hint truncate"></span>').text(hint));
+		const section = this.rows.find((row) => same_field(row.df, df))?.section;
+		if (section?.table) {
+			$head.append(
+				$('<span class="es-filter-panel__hint truncate"></span>').text(
+					__("{0} table · any row", [section.label])
+				)
+			);
+		}
 		this.$clear = frappe.ui
 			.button({
 				label: __("Clear"),
 				variant: "ghost",
 				onclick: () => {
-					// the picker saves what it still holds first, so Clear has the last word
-					this.picker?.destroy?.();
-					this.picker = null;
+					this.close_picker();
 					this.chips.set_rules(df.doctype, df.fieldname, []);
 					this.select(df);
 				},
@@ -445,15 +442,9 @@ frappe.ui.FilterPanel = class FilterPanel {
 		this.refresh();
 	}
 
-	hint_of(df) {
-		const section = this.rows.find((row) => same_field(row.df, df))?.section;
-		return section?.table ? __("{0} table · any row", [section.label]) : "";
-	}
-
 	show_advanced({ keyboard = true } = {}) {
 		if (this.opts.advanced.open) return this.opts.advanced.open();
-		this.picker?.destroy?.();
-		this.picker = null;
+		this.close_picker();
 		this.$fields.prop("hidden", true);
 		this.$pane.prop("hidden", true);
 		this.$advanced.prop("hidden", false).empty();

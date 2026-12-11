@@ -1,7 +1,12 @@
-// The Modern List View's grouping controls, loaded with its list (load_modern_list_code).
+import { can_have_chip, touch_phone } from "../ui/components/filter_utils.js";
+import {
+	focus_soon,
+	scroll_cue,
+	search_box,
+	search_keys,
+} from "../ui/components/filter_pickers.js";
 
-import { can_have_chip } from "../ui/components/filter_utils.js";
-import { focus_soon, search_keys } from "../ui/components/filter_pickers.js";
+const LAYOUT_TABS = 6;
 
 Object.assign(frappe.views.ListView, {
 	/** Select and Link fields (less hidden, masked and virtual ones), Assigned To and Created By. */
@@ -11,7 +16,6 @@ Object.assign(frappe.views.ListView, {
 		if (meta.is_virtual) return [];
 		const icons = { Select: "circle-dot", Link: "link-2" };
 		const label = (fieldname) => frappe.meta.get_translated_label(doctype, fieldname);
-		// a document's series and the one it amends say nothing about it
 		const noise = ["naming_series", "amended_from"];
 		const fields = meta.fields
 			.filter(
@@ -69,7 +73,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		const levels = Array.isArray(grouping.levels)
 			? grouping.levels.filter((level) => allowed.has(level?.fieldname))
 			: [];
-		// only the totals the editor offers: Sum or Average of a number field
 		const totals = Object.fromEntries(
 			Object.entries(grouping.totals || {}).filter(
 				([field, fn]) =>
@@ -125,26 +128,17 @@ Object.assign(frappe.views.ListView.prototype, {
 		this.$layout_tabs_row = $('<div class="page-form list-layout-tabs-row"></div>')
 			.append(this.$layout_tabs)
 			.insertBefore(this.page.page_form);
-		// phones never show the tabs, also when a window narrows to one
-		const phone = window.matchMedia("(max-width: 767.98px)");
+		// phones never show the tabs, also when a window narrows to one or a phone turns sideways
+		const narrow = window.matchMedia("(max-width: 767.98px)");
+		const phone_device = touch_phone();
 		const place = () => {
-			this.$layout_tabs_row.toggleClass("hidden", phone.matches);
-			(phone.matches ? this.page.page_form : this.$layout_tabs_row).append(
-				this.$filter_section
-			);
+			const phone = phone_device || narrow.matches;
+			this.$layout_tabs_row.toggleClass("hidden", phone);
+			(phone ? this.page.page_form : this.$layout_tabs_row).append(this.$filter_section);
 			this.filter_area?.chips?.keep_room?.();
 		};
-		phone.addEventListener("change", place);
+		narrow.addEventListener("change", place);
 		place();
-		// a tablet shows fewer tabs, and fewer still while they don't fit
-		this.wide_screen = window.matchMedia("(min-width: 1024px)");
-		let width = 0;
-		const fit = frappe.utils.debounce(() => this.draw_layout_tabs(), 100);
-		new ResizeObserver(([entry]) => {
-			if (entry.contentRect.width === width) return;
-			width = entry.contentRect.width;
-			fit();
-		}).observe(this.$layout_tabs[0]);
 		this.render_layout_tabs();
 	},
 
@@ -166,12 +160,8 @@ Object.assign(frappe.views.ListView.prototype, {
 		this.draw_layout_tabs();
 	},
 
-	max_layout_tabs() {
-		return this.wide_screen.matches ? 6 : 3;
-	},
-
-	/** Default first, then the layouts; past the room the rest sit in the last tab, "N more". */
-	draw_layout_tabs(max = this.max_layout_tabs(), new_in_menu = false) {
+	/** Default and five layouts as tabs that scroll sideways; the rest sit in "N more". */
+	draw_layout_tabs() {
 		const list_filter = this.list_filter;
 		if (!this.$layout_tabs || !list_filter) return;
 		const default_tab = { name: "default_layout", label: __("Default") };
@@ -184,19 +174,12 @@ Object.assign(frappe.views.ListView.prototype, {
 			})),
 		];
 		const active = String(list_filter.active_layout_name || "default_layout");
-		const visible = layouts.slice(0, max);
-		const hidden = layouts.slice(max);
+		const visible = layouts.slice(0, LAYOUT_TABS);
+		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
-		const more = hidden.length && {
-			label: open_hidden ? open_hidden.label : __("{0} more", [hidden.length]),
-			icon: open_hidden?.personal ? "lock" : null,
-		};
-		const tabs = [
-			...visible.map((l) => ({ label: l.label, icon: l.personal ? "lock" : null })),
-			...(more ? [more] : []),
-		];
+		const as_tab = (l) => ({ label: l.label, icon: l.personal ? "lock" : null });
 		const active_index = open_hidden
-			? visible.length
+			? null
 			: Math.max(
 					visible.findIndex((l) => l.name === active),
 					0
@@ -214,36 +197,54 @@ Object.assign(frappe.views.ListView.prototype, {
 		const old_new = this.layout_new_button;
 		const old_trigger = this.more_menu?.trigger_el;
 		this.more_menu?.destroy();
-		this.more_menu = null;
 		this.layout_tabs?.destroy();
+		this.open_hidden_tab?.destroy();
 		this.layout_tabs = new frappe.ui.Tabs({
-			tabs,
+			tabs: visible.map(as_tab),
 			active: active_index,
 			panels: false,
 			css_class: "list-layout-tabs-bar",
-			on_change: (i) => {
-				// the "more" tab only opens its menu
-				if (more && i === visible.length) {
-					this.layout_tabs.set_active(active_index, { silent: true });
-					return;
-				}
-				list_filter.select_layout(visible[i].name, visible[i].label);
-			},
+			on_change: (i) => list_filter.select_layout(visible[i].name, visible[i].label),
 		});
+		// a layout opened from "N more" shows as the active tab in its place
+		this.open_hidden_tab =
+			open_hidden &&
+			new frappe.ui.Tabs({
+				tabs: [as_tab(open_hidden)],
+				panels: false,
+				css_class: "list-layout-tabs-bar list-layout-tabs-open",
+			});
 		const buttons = this.layout_tabs.tabs.map((entry) => entry.button);
-		[...visible, ...(open_hidden ? [open_hidden] : [])].forEach((l, i) => {
-			if (l.personal) buttons[i].setAttribute("aria-description", __("Personal"));
+		const open_button = this.open_hidden_tab?.tabs[0].button;
+		// the active tab applies its layout again, as the menus do, after the filters changed
+		buttons[active_index]?.addEventListener("click", () =>
+			list_filter.select_layout(visible[active_index].name, visible[active_index].label)
+		);
+		if (open_button) {
+			// it opens a menu: the current layout, not a tab
+			this.open_hidden_tab.list.removeAttribute("role");
+			open_button.removeAttribute("role");
+			open_button.removeAttribute("aria-selected");
+			open_button.setAttribute("aria-current", "true");
+			const text = [...open_button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+			text.replaceWith($('<span class="ellipsis"></span>').text(text.textContent)[0]);
+		}
+		[...visible, open_hidden].forEach((l, i) => {
+			if (l?.personal)
+				(buttons[i] || open_button).setAttribute("aria-description", __("Personal"));
 		});
-		// every layout fits: the tab order and the layouts are still a menu away
-		const $manage = more
-			? null
-			: $('<button type="button" class="es-tabs__tab list-layout-tabs-manage"></button>')
-					.text(__("Manage"))
-					.append(frappe.utils.icon("chevron-down", "sm"));
 		this.more_menu = new frappe.ui.Dropdown({
-			trigger: $manage || $(buttons.at(-1)).append(frappe.utils.icon("chevron-down", "sm")),
+			...(open_button
+				? { trigger: $(open_button).append(frappe.utils.icon("chevron-down", "sm")) }
+				: {
+						button: {
+							label: hidden.length ? __("{0} more", [hidden.length]) : __("Manage"),
+							icon_right: "chevron-down",
+							variant: "ghost",
+						},
+				  }),
 			align: "start",
-			options: () => this.get_more_layouts_menu(hidden, open_hidden, new_in_menu),
+			options: () => this.get_more_layouts_menu(hidden, open_hidden),
 		});
 		const $new = frappe.ui.button({
 			icon: "plus",
@@ -251,20 +252,39 @@ Object.assign(frappe.views.ListView.prototype, {
 			variant: "ghost",
 			onclick: () => list_filter.open_layout_dialog(),
 		});
-		this.$layout_tabs.empty().append(this.layout_tabs.$el, $manage, new_in_menu ? null : $new);
-		this.layout_new_button = new_in_menu ? null : $new[0];
+		this.$layout_tabs
+			.empty()
+			.append(
+				this.layout_tabs.$el,
+				this.open_hidden_tab?.$el || this.more_menu.$trigger,
+				$new
+			);
+		this.layout_new_button = $new[0];
 		const same = (el) =>
 			(el === old_new && this.layout_new_button) ||
 			(el === old_trigger && this.more_menu.trigger_el) ||
-			buttons[active_index];
+			buttons[active_index] ||
+			open_button;
 		dialogs.forEach((d, i) => (d.modal.return_to = same(returns[i])));
 		if (focused) same(focused).focus();
 		const list = this.layout_tabs.list;
-		if (list.scrollWidth <= list.clientWidth) return;
-		if (max > 1) this.draw_layout_tabs(max - 1);
-		// a narrow tablet: New layout moves into the "more" menu, then Default does too
-		else if (more && !new_in_menu) this.draw_layout_tabs(max, true);
-		else if (max === 1) this.draw_layout_tabs(0, true);
+		const cue = scroll_cue(list);
+		// sideways only: scrollIntoView would also scroll the page to the row
+		const show_active = () => {
+			const button = buttons[active_index];
+			if (!button) return;
+			const tab = button.getBoundingClientRect();
+			const room = list.getBoundingClientRect();
+			if (tab.left < room.left) list.scrollLeft -= room.left - tab.left;
+			else if (tab.right > room.right) list.scrollLeft += tab.right - room.right;
+		};
+		this.layout_tabs_resize?.disconnect();
+		this.layout_tabs_resize = new ResizeObserver(() => {
+			show_active();
+			cue();
+		});
+		this.layout_tabs_resize.observe(list);
+		show_active();
 	},
 
 	/**
@@ -322,7 +342,7 @@ Object.assign(frappe.views.ListView.prototype, {
 	open_tab_order_dialog() {
 		const is_admin = frappe.user.has_role("System Manager");
 		let scope = is_admin ? "team" : "mine";
-		const shown = this.max_layout_tabs() - 1;
+		const shown = LAYOUT_TABS - 1;
 		const dialog = new frappe.ui.Dialog({
 			title: __("Tab order"),
 			primary_action_label: __("Done"),
@@ -389,15 +409,20 @@ Object.assign(frappe.views.ListView.prototype, {
 					);
 				}
 				const label = this.list_filter.get_layout_label(layout);
-				const $grip = $('<button type="button" class="list-tab-order-grip"></button>')
-					.attr({
-						"data-name": layout.name,
-						"aria-label": __(
-							"Move {0}, position {1} of {2}. Use the up and down arrow keys.",
-							[label, i + 1, list.length]
-						),
+				const $grip = frappe.ui
+					.button({
+						icon: "grip-vertical",
+						variant: "ghost",
+						size: "xs",
+						css_class: "list-tab-order-grip",
+						attrs: {
+							"data-name": layout.name,
+							"aria-label": __(
+								"Move {0}, position {1} of {2}. Use the up and down arrow keys.",
+								[label, i + 1, list.length]
+							),
+						},
 					})
-					.append(frappe.utils.icon("grip-vertical", "sm"))
 					.on("keydown", (e) => {
 						const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
 						if (!step) return;
@@ -457,7 +482,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		dialog.show();
 	},
 
-	get_more_layouts_menu(hidden, open_hidden, new_in_menu) {
+	get_more_layouts_menu(hidden, open_hidden) {
 		const list_filter = this.list_filter;
 		const items = [
 			{
@@ -471,7 +496,7 @@ Object.assign(frappe.views.ListView.prototype, {
 				})),
 			},
 		];
-		if (open_hidden && open_hidden.name !== "default_layout") {
+		if (open_hidden) {
 			items.push({
 				group: __("Close"),
 				hide_label: true,
@@ -498,12 +523,6 @@ Object.assign(frappe.views.ListView.prototype, {
 			hide_label: true,
 			options: [
 				{
-					label: __("New layout"),
-					icon: "plus",
-					condition: () => new_in_menu,
-					onclick: from_menu(() => list_filter.open_layout_dialog()),
-				},
-				{
 					label: __("Reorder tabs"),
 					icon: "arrow-up-down",
 					onclick: from_menu(() => this.open_tab_order_dialog()),
@@ -529,7 +548,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		);
 	},
 
-	/** The gear's menu: each row opens its own page in the same popover. */
 	make_view_settings_menu(popover) {
 		const $panel = $("<div></div>");
 		const show = (page) => {
@@ -618,10 +636,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		);
 	},
 
-	/**
-	 * The Quick filters page: the DocType's own are fixed, the user adds more for themselves
-	 * (the "Customize Quick Filters" dialog's setting). Each change redraws the chips at once.
-	 */
+	/** The DocType's own quick filters are fixed; the user adds more for themselves. */
 	make_quick_filters_page(show) {
 		const standard = this.meta.fields
 			.filter(
@@ -642,14 +657,11 @@ Object.assign(frappe.views.ListView.prototype, {
 		const saved = (frappe.get_user_settings(this.doctype)?.group_by_fields || []).filter(
 			(f) => !standard.includes(f)
 		);
-		// fields that get no chip today (permlevel, deleted) stay saved but are not listed
+		// fields that get no chip (permlevel, deleted) stay saved but are not listed
 		const kept = saved.filter((f) => !allowed.has(f));
 		let mine = saved.filter((f) => allowed.has(f));
 
-		const $search = $('<input type="text" autocomplete="off">').attr({
-			placeholder: __("Search fields"),
-			"aria-label": __("Search fields"),
-		});
+		const { $label, $input: $search } = search_box({ placeholder: __("Search fields") });
 		const $list = $(
 			'<div class="list-quick-filters" role="listbox" aria-multiselectable="true"></div>'
 		).attr("aria-label", __("Quick filters"));
@@ -716,10 +728,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		draw();
 		return $("<div></div>").append(
 			this.make_view_settings_header(__("Quick filters"), show),
-			$('<label class="es-filter-panel__search"></label>').append(
-				frappe.utils.icon("search", "sm"),
-				$search
-			),
+			$label,
 			$list
 		);
 	},
@@ -741,7 +750,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		return $("<div></div>").append(
 			this.make_view_settings_header(__("Grouping"), show),
 			this.make_group_editor({
-				show_header: false,
 				on_ready: (editor) => popover.is_open && editor.open_start(),
 			}).addClass("list-view-settings-body")
 		);
@@ -787,7 +795,6 @@ Object.assign(frappe.views.ListView.prototype, {
 			],
 			content: (sheet) =>
 				this.make_group_editor({
-					show_header: false,
 					sheet,
 					on_change: (grouping) => {
 						this.set_grouping(grouping);
@@ -798,7 +805,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		sheet.open();
 	},
 
-	/** A panel the group editor fills once its bundle is in; by default each change applies to the list. */
 	make_group_editor({ on_ready, ...opts } = {}) {
 		const $panel = $("<div></div>");
 		frappe.views.ListView.load_grouping().then(() => {

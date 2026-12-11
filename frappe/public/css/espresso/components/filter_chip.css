@@ -1,8 +1,3 @@
-.es-filter-chip,
-.es-filter-picker {
-	--es-filter-ring: var(--focus-default);
-}
-
 .es-filter-chip {
 	--fc-h: calc(var(--spacing) * 7);
 	--fc-icon: calc(var(--spacing) * 4);
@@ -133,8 +128,7 @@
 	flex: 1 1 auto;
 }
 
-.mobile-id-filter .es-filter-chip__input,
-.mobile-id-filter .es-filter-chip[data-state="applied"] .es-filter-chip__input {
+.mobile-id-filter .es-filter-chip__input {
 	flex: 1 1 auto;
 	min-inline-size: calc(var(--spacing) * 10);
 }

@@ -1,3 +1,5 @@
+import { touch_screen } from "../../ui/components/utils.js";
+
 frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlData {
 	static trigger_change_on_input_event = false;
 	make_input() {
@@ -334,7 +336,7 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	const above = !fits_below && space_above > picker.height + offset;
 	let top = above ? input.top - picker.height - offset : input.bottom + offset;
 	// no room on either side on a touch screen (a phone on its side): stay on screen, over the box if needed
-	if (!above && !fits_below && window.matchMedia("(pointer: coarse)").matches) {
+	if (!above && !fits_below && touch_screen()) {
 		top = Math.max(
 			window.innerHeight - picker.height - offset,
 			Math.max(visible_top, 0) + offset

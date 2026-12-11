@@ -14,6 +14,13 @@ const KINDS = {
 	Autocomplete: "values",
 };
 
+import { touch_screen } from "./utils.js";
+
+/** A phone held either way: touch, and a screen whose short side is under 600px. */
+export const touch_phone = () => touch_screen() && Math.min(screen.width, screen.height) < 600;
+
+export const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
+
 export function kind_of(df) {
 	// an Autocomplete whose options a script fills has none to list
 	if (df.fieldtype === "Autocomplete" && !String(df.options || "").trim()) return "text";
@@ -114,7 +121,6 @@ export function std_field(doctype, fieldname) {
 	}
 	const found = frappe.model.std_fields.find((d) => d.fieldname === fieldname);
 	if (!found) return undefined;
-	// standard fields get their own icon, not their type's
 	const df = { ...found, icon: STD_ICONS[fieldname] };
 	if (LISTED_IN_TEXT[fieldname]) {
 		const options = LISTED_IN_TEXT[fieldname];

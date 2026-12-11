@@ -8,8 +8,7 @@ frappe.provide("frappe.ui");
  * @property {Element|JQuery} [trigger] An existing element that opens the panel. Omit to have one made from `button`.
  * @property {Object} [button] Options for the generated frappe.ui.button trigger (ignored when `trigger` is passed).
  * @property {Element|JQuery|function|string} content The panel body. An element (or a function returning one, called fresh on every open) is the rich channel; a plain string renders as text, never HTML.
- * @property {Element|JQuery} [anchor] What the panel lines up with, when not the trigger itself (the
- *   group or box the trigger sits in). Defaults to the trigger.
+ * @property {Element|JQuery} [anchor] What the panel lines up with, when not the trigger. Defaults to the trigger.
  * @property {"top"|"right"|"bottom"|"left"} [side="bottom"] Which side of the trigger the panel opens on.
  * @property {"start"|"center"|"end"} [align="start"] How the panel lines up along that side.
  * @property {number} [offset=4] Gap between trigger and panel, in px.

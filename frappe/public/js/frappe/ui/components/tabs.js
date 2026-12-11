@@ -13,7 +13,7 @@ frappe.provide("frappe.ui");
 /**
  * @typedef {Object} TabsOpts
  * @property {TabOpts[]} tabs
- * @property {number} [active=0] Index of the initially active tab.
+ * @property {number|null} [active=0] Index of the initially active tab; null for none.
  * @property {boolean} [vertical=false] Tab bar on the side instead of on top.
  * @property {function} [on_change] Called with (index, tab) when the active tab changes. Not called for the initial tab.
  * @property {string} [css_class] Extra classes on the root.
@@ -72,21 +72,21 @@ frappe.ui.Tabs = class Tabs {
 			}
 			button.appendChild(document.createTextNode(tab.label || ""));
 			this.list.appendChild(button);
-
-			const entry = { tab, button, panel: null, rendered: false };
-			if (opts.panels !== false) {
-				const panel = (entry.panel = document.createElement("div"));
-				panel.className = "es-tabs__panel";
-				panel.id = `es-tabpanel-${uid}-${i}`;
-				panel.setAttribute("role", "tabpanel");
-				panel.setAttribute("aria-labelledby", button.id);
-				// panels are in the tab order so keyboard users can get from
-				// the bar into the content without hunting for a focusable
-				panel.tabIndex = 0;
-				button.setAttribute("aria-controls", panel.id);
-				this.el.appendChild(panel);
-			}
 			button.addEventListener("click", () => this.set_active(i));
+			if (opts.panels === false) return { tab, button, panel: null, rendered: false };
+
+			const panel = document.createElement("div");
+			panel.className = "es-tabs__panel";
+			panel.id = `es-tabpanel-${uid}-${i}`;
+			panel.setAttribute("role", "tabpanel");
+			panel.setAttribute("aria-labelledby", button.id);
+			// panels are in the tab order so keyboard users can get from
+			// the bar into the content without hunting for a focusable
+			panel.tabIndex = 0;
+			button.setAttribute("aria-controls", panel.id);
+			this.el.appendChild(panel);
+
+			const entry = { tab, button, panel, rendered: false };
 			return entry;
 		});
 
@@ -142,12 +142,16 @@ frappe.ui.Tabs = class Tabs {
 			window.addEventListener("resize", this.onresize);
 		}
 
+		this.tabs.forEach(({ button }, i) => {
+			button.setAttribute("aria-selected", "false");
+			button.tabIndex = i ? -1 : 0;
+		});
 		// asked-for tab, unless it's disabled — then the first usable one
-		const requested = this.tabs[opts.active || 0];
+		const requested = opts.active === null ? null : this.tabs[opts.active || 0];
 		const initial =
 			requested && !requested.tab.disabled
 				? requested
-				: this.tabs.find((entry) => !entry.tab.disabled);
+				: opts.active !== null && this.tabs.find((entry) => !entry.tab.disabled);
 		initial && this.set_active(this.tabs.indexOf(initial), { silent: true });
 		this.$el = $(this.el);
 	}
@@ -198,8 +202,12 @@ frappe.ui.Tabs = class Tabs {
 	position_indicator() {
 		const entry = this.tabs[this.active];
 		if (!entry) return;
-		const offset = this.vertical ? entry.button.offsetTop : entry.button.offsetLeft;
 		const size = this.vertical ? entry.button.offsetHeight : entry.button.offsetWidth;
+		let offset = this.vertical ? entry.button.offsetTop : entry.button.offsetLeft;
+		// RTL CSS anchors the bar at the list's right edge
+		if (!this.vertical && getComputedStyle(this.list).direction === "rtl") {
+			offset = offset + size - this.list.clientWidth;
+		}
 		if (!size) return; // not laid out yet — the observer will call again
 
 		// the very first placement must not animate, or the bar visibly

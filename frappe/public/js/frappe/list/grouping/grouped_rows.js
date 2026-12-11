@@ -1,11 +1,11 @@
+import { load_people } from "../../ui/components/filter_pickers.js";
 import { get_currency_doc, get_currency_field, get_ranked_field, get_total_field } from "./totals";
 
 // a group loads at most this many rows (or sub-groups) a page: grouped rows aren't virtualized
 const MAX_PAGE_LENGTH = 500;
 // on a phone a big group stops loading on scroll after this many, so the next group stays in reach
 const AUTO_LOAD_LIMIT = 100;
-// frappe.xcall never settles when a handler takes the error (a query timeout, Not permitted),
-// so a group would wait for good; frappe.call's own promise fails on every failed request
+// frappe.xcall never settles when a handler takes the error; frappe.call's promise fails instead
 const call = (request) => Promise.resolve(frappe.call(request));
 
 /** A grouped list: a row per group with its count and totals; groups and rows load a page at a time. */
@@ -13,7 +13,6 @@ export default class GroupedRows {
 	constructor(list) {
 		this.list = list;
 		this.uid = 0;
-		this.asked_users = new Set();
 		this.reset();
 		this.setup_events();
 	}
@@ -352,6 +351,7 @@ export default class GroupedRows {
 	merge_groups(groups) {
 		const count = groups.reduce((sum, group) => sum + group.count, 0);
 		const totals = {};
+		const filled = {};
 		for (const [field, fn] of this.shown_totals()) {
 			if (this.currency_field(field)) {
 				totals[field] = this.merge_currencies(
@@ -361,26 +361,28 @@ export default class GroupedRows {
 				continue;
 			}
 			const present = groups.filter((group) => group.totals[field] != null);
-			const weight = (group) => (fn === "avg" ? group.count : 1);
+			const weight = (group) => (fn === "avg" ? group.filled[field] : 1);
 			const sum = present.reduce((s, group) => s + group.totals[field] * weight(group), 0);
 			const weights = present.reduce((s, group) => s + weight(group), 0);
 			totals[field] = !present.length ? null : fn === "avg" ? sum / weights : sum;
+			if (fn === "avg") filled[field] = weights;
 		}
-		return { value: "", count, totals };
+		return { value: "", count, totals, filled };
 	}
 
 	/** Figures per currency added up: undefined while one of them is still on its way. */
 	merge_currencies(figures, fn) {
 		if (figures.includes(undefined)) return undefined;
 		const merged = {};
-		for (const [currency, { value, count }] of figures.flatMap((f) =>
+		for (const [currency, { value, count, filled }] of figures.flatMap((f) =>
 			Object.entries(f || {})
 		)) {
-			merged[currency] ||= { value: 0, count: 0 };
-			merged[currency].value += fn === "avg" ? value * count : value;
-			merged[currency].count += count;
+			const part = (merged[currency] ||= { value: 0, count: 0, filled: 0 });
+			part.value += fn === "avg" ? value * filled : value;
+			part.count += count;
+			if (fn === "avg") part.filled += filled;
 		}
-		if (fn === "avg") Object.values(merged).forEach((part) => (part.value /= part.count));
+		if (fn === "avg") Object.values(merged).forEach((part) => (part.value /= part.filled));
 		return Object.keys(merged).length ? merged : null;
 	}
 
@@ -441,11 +443,15 @@ export default class GroupedRows {
 		});
 	}
 
+	/** An average comes with the count of rows that have a value: merged groups weigh by it. */
 	total_fields() {
-		return this.shown_totals().map(([field, fn]) => ({
-			[fn.toUpperCase()]: this.total_field(field).fieldname,
-			as: `total_${field}`,
-		}));
+		return this.shown_totals().flatMap(([field, fn]) => {
+			const { fieldname } = this.total_field(field);
+			return [
+				{ [fn.toUpperCase()]: fieldname, as: `total_${field}` },
+				...(fn === "avg" ? [{ COUNT: fieldname, as: `filled_${field}` }] : []),
+			];
+		});
 	}
 
 	total_field(fieldname) {
@@ -500,7 +506,11 @@ export default class GroupedRows {
 				const currency =
 					(currency_field in row ? row[currency_field] : min) ||
 					frappe.boot.sysdefaults.currency;
-				return [field, one ? { [currency]: { value, count: row.count } } : undefined];
+				const filled = row[`filled_${field}`];
+				return [
+					field,
+					one ? { [currency]: { value, count: row.count, filled } } : undefined,
+				];
 			})
 		);
 	}
@@ -870,27 +880,19 @@ export default class GroupedRows {
 
 	/** Names and pictures of the people the groups show that the page doesn't know yet. */
 	load_user_info() {
-		const users = [...this.nodes.values()]
-			.filter((node) => node.value && this.is_user_field(node.fieldname))
-			.map((node) => node.value)
-			.filter((user) => !frappe.boot.user_info[user] && !this.asked_users.has(user));
-		if (!users.length) return;
-		users.forEach((user) => this.asked_users.add(user));
-		call({
-			method: "frappe.desk.form.load.get_user_info_for_viewers",
-			args: { users: [...new Set(users)] },
-			type: "QUERY",
-		})
-			.then(({ message: info }) => {
-				frappe.update_user_info(info);
-				for (const node of this.nodes.values()) {
-					if (info[node.value] && this.is_user_field(node.fieldname))
-						this.redraw_label(node);
-				}
-				this.fit_labels();
-			})
-			// frappe.call has shown the error: the labels keep what they show
-			.catch(() => {});
+		const unknown = [...this.nodes.values()].filter(
+			(node) =>
+				node.value &&
+				this.is_user_field(node.fieldname) &&
+				!frappe.boot.user_info[node.value]
+		);
+		load_people(unknown.map((node) => node.value)).then((found) => {
+			if (!found) return;
+			unknown
+				.filter((node) => frappe.boot.user_info[node.value])
+				.forEach((node) => this.redraw_label(node));
+			this.fit_labels();
+		});
 	}
 
 	redraw_label(node) {
@@ -1021,7 +1023,12 @@ export default class GroupedRows {
 
 	/** A row's count and figures, as merge_groups takes them. */
 	figure_of(row) {
-		return { count: row.count, totals: this.totals_of(row) };
+		const filled = Object.fromEntries(
+			this.shown_totals()
+				.filter(([, fn]) => fn === "avg")
+				.map(([field]) => [field, row[`filled_${field}`]])
+		);
+		return { count: row.count, totals: this.totals_of(row), filled };
 	}
 
 	figures_of(rows) {
@@ -1822,10 +1829,7 @@ export default class GroupedRows {
 			: node.rows || [];
 	}
 
-	/**
-	 * Ticked when the group, all its loaded rows or all its sub-groups with rows are;
-	 * half when some rows are, or more are to load.
-	 */
+	/** Ticked when the group, all its loaded rows or all its sub-groups with rows are; half when some are or more are to load. */
 	sync_group_checks() {
 		const checked_names = this.list.checked_docnames;
 		const states = new Map();
@@ -1859,8 +1863,7 @@ export default class GroupedRows {
 				disabled && node.count
 					? __("Open a sub-group to select its rows")
 					: __("Select the loaded rows of this group");
-			// the tip sits on the box's cell: a grey box takes no pointer, its cell does;
-			// rows still to load: half-ticked, so a click unticks
+			// the tip sits on the cell, as a grey box takes no pointer; rows still to load half-tick it
 			node.$group
 				.find("> .list-group-row .list-group-checkbox")
 				.prop({ checked: all, indeterminate: all ? !complete : some, disabled })

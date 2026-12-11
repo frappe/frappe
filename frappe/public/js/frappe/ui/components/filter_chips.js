@@ -114,11 +114,6 @@ function picker_conditions(df) {
 
 const is_contains = (value) => /^%.*%$/.test(String(value));
 
-// a chip shows a person's name, not their email, once the desk has met them
-function name_people(users, on_found) {
-	pickers.load_people(users).then((found) => found && on_found());
-}
-
 // a % the person typed is their own wildcard: "%todo" ends with todo
 const like_value = (text) => (String(text).includes("%") ? String(text) : `%${text}%`);
 const typed_text = (pattern) => (is_contains(pattern) ? strip_like(pattern) : String(pattern));
@@ -216,24 +211,19 @@ function datetime_rules([condition, value]) {
 
 function from_rules(df, rules) {
 	const kind = kind_of(df);
-	if (kind === "time") {
-		const from = rules.find(([condition]) => condition === ">=");
-		const to = rules.find(([condition]) => condition === "<=");
-		if (rules.length === 2 && from && to && from[1] <= to[1]) {
-			return [["Between", [from[1], to[1]]]];
-		}
-		return rules;
-	}
-	if (kind !== "number" && kind !== "date") return rules;
+	if (!["number", "date", "time"].includes(kind)) return rules;
 	if (df.fieldtype === "Datetime") return datetime_from_rules(rules);
 	const from = rules.find(([condition]) => condition === ">=");
 	const to = rules.find(([condition]) => condition === "<=");
-	if (rules.length === 2 && from && to) {
-		// a span that ends before it starts is no range: it stays as two conditions
-		const after = kind === "number" ? Number(from[1]) > Number(to[1]) : from[1] > to[1];
-		return after ? rules : [["Between", [from[1], to[1]]]];
-	}
-	return rules;
+	if (rules.length !== 2 || !from || !to) return rules;
+	// a span that ends before it starts is no range: it stays as two conditions
+	const after =
+		kind === "number"
+			? Number(from[1]) > Number(to[1])
+			: kind === "time"
+			? !(from[1] <= to[1])
+			: from[1] > to[1];
+	return after ? rules : [["Between", [from[1], to[1]]]];
 }
 
 function datetime_from_rules(rules) {
@@ -754,13 +744,15 @@ frappe.ui.FilterChips = class FilterChips {
 			else if (this.holding && box.parentElement === bar) chip.hold_width();
 			chip.set({ more: "", full: "", ...words, locked });
 			if (clearing) ease_width(box, from);
+			// a chip shows a person's name, not their email, once the desk has met them
 			if (df.fieldtype === "Link" && df.options === "User") {
-				name_people(
-					rules.flatMap(([condition, value]) =>
-						values_of(condition, value).map(strip_like)
-					),
-					() => this.render()
-				);
+				pickers
+					.load_people(
+						rules.flatMap(([condition, value]) =>
+							values_of(condition, value).map(strip_like)
+						)
+					)
+					.then((found) => found && this.render());
 			}
 			// a chip only moves when it is out of place: moving a focused one drops its focus
 			const el = chip.$wrapper[0];
@@ -878,18 +870,10 @@ frappe.ui.FilterChips = class FilterChips {
 		);
 	}
 
-	words_of(df, rules) {
-		return rules.map((rule) => {
-			const { template, value, full = value } = describe(df, [rule]);
-			return fill(template, [__(df.label, null, df.doctype), full]);
-		});
-	}
-
 	/** `hint` is a gray line under the box; `clear` false drops a value list's own Clear. */
 	picker_for(given, { on_advanced, hint = "", autofocus = true, clear = true } = {}) {
 		const { doctype, fieldname } = given;
-		// the bar's own field wins, so a panel picks as the chip does (the ID box is typed);
-		// a box's field holds the options a list script set on it
+		// a box's field holds what a list script set on it, so a panel picks as the chip does
 		const field =
 			this.boxes.get(key_of(doctype, fieldname))?.df ||
 			this.field_of(doctype, fieldname) ||
@@ -923,7 +907,11 @@ frappe.ui.FilterChips = class FilterChips {
 			clear,
 		};
 		if (this.fits(doctype, fieldname)) return pickers[kind_of(df)](ctx);
-		return advanced_notice(ctx, this.words_of(df, rules), on_advanced);
+		const lines = rules.map((rule) => {
+			const { template, value, full = value } = describe(df, [rule]);
+			return fill(template, [__(df.label, null, df.doctype), full]);
+		});
+		return advanced_notice(ctx, lines, on_advanced);
 	}
 
 	/** The chip being used never leaves its row: while its picker is open it grows only into the room left there. */

@@ -959,11 +959,11 @@ class TestQuery(IntegrationTestCase):
 				{"fieldname": "grp", "fieldtype": "Data", "label": "Group"},
 				{"fieldname": "amount", "fieldtype": "Int", "label": "Amount"},
 				{"fieldname": "rows", "fieldtype": "Table", "options": child_dt.name, "label": "Rows"},
+				{"fieldname": "usr", "fieldtype": "Link", "options": "User", "label": "User"},
 			]
 		).insert()
-		for dt in (parent_dt, child_dt):
-			self.addCleanup(frappe.db.sql_ddl, f"drop table if exists `tab{dt.name}`")
-			self.addCleanup(frappe.db.delete, "DocType", dt.name)
+		self.delete_doctype_on_cleanup(child_dt)
+		self.delete_doctype_on_cleanup(parent_dt)
 
 		for grp, amount, items in (
 			("A", 10, ["x", "x"]),
@@ -972,7 +972,11 @@ class TestQuery(IntegrationTestCase):
 			("B", 3, []),
 		):
 			frappe.get_doc(
-				doctype=parent_dt.name, grp=grp, amount=amount, rows=[{"item": i} for i in items]
+				doctype=parent_dt.name,
+				grp=grp,
+				amount=amount,
+				rows=[{"item": i} for i in items],
+				usr=get_user_by_email("test@example.com" if grp == "A" else "test2@example.com"),
 			).insert()
 
 		self.ensure_system_manager(frappe.get_doc("User", "test2@example.com"), should_have=True)
@@ -991,6 +995,7 @@ class TestQuery(IntegrationTestCase):
 
 		for filters in ([[child_dt.name, "item", "=", "x"]], {"rows.item": "x"}, {"item": "x"}):
 			self.assertEqual(totals(filters), {"A": (2, 15)})
+		self.assertEqual(totals({"usr.email": "test@example.com"}), {"A": (2, 15)})
 
 		# a document without child rows matches a negative filter, as it does in the list
 		self.assertEqual(totals([[child_dt.name, "item", "!=", "x"]]), {"A": (1, 5), "B": (2, 10)})

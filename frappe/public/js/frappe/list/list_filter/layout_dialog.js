@@ -147,7 +147,6 @@ export default class LayoutDialog {
 					.get_columns()
 					.map(({ fieldname }) => frappe.meta.get_docfield(this.doctype, fieldname)),
 				filters: this.get_initial_filters(),
-				show_header: false,
 				on_change: (grouping) => (this.grouping = grouping),
 			})
 		);
@@ -350,14 +349,14 @@ export default class LayoutDialog {
 			? this.list_view.list_filter.update_layout_from_dialog(this.layout, payload)
 			: this.list_view.list_filter.create_layout_from_dialog(payload);
 
-		return save_promise.then(() => {
+		return save_promise.then((saved) => {
 			const esc_name = frappe.utils.escape_html(filter_name);
 			const message = this.layout
 				? __("Layout <b>{0}</b> updated", [esc_name])
 				: __("Layout <b>{0}</b> created", [esc_name]);
 			frappe.show_alert({ message, indicator: "green" });
 			this.dialog.hide();
-			this.on_save?.();
+			this.on_save?.(saved);
 		});
 	}
 }

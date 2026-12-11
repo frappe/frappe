@@ -434,7 +434,11 @@ class Engine:
 		if any(getattr(f, "is_aggregate", False) for f in getattr(self, "fields", [])):
 			self.is_aggregate_query = True
 
-		if self.is_aggregate_query and self._reads_only_main_table(group_by, order_by):
+		if (
+			self.is_aggregate_query
+			and self._reads_only_main_table(group_by, order_by)
+			and not self._has_permission_query_script()
+		):
 			self._apply_filters_on_names(qb, filters, or_filters)
 		else:
 			self.apply_filters(filters)
@@ -695,7 +699,6 @@ class Engine:
 			self.query = self.query.where(combined)
 
 	def _reads_only_main_table(self, group_by: str | None, order_by: str | None) -> bool:
-		"""Whether the select, group by and order by use columns of the main table only."""
 		for field in self.fields:
 			if isinstance(field, DynamicTableField) or (
 				isinstance(field, Term) and not field.tables_ <= {self.table}
@@ -707,6 +710,14 @@ class Engine:
 			"." in clause.replace(main_table_prefix, "")
 			for clause in (group_by, order_by)
 			if isinstance(clause, str)
+		)
+
+	def _has_permission_query_script(self) -> bool:
+		"""A Permission Query script sees only the child tables joined to the outer query."""
+		from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
+
+		return self.apply_permissions and bool(
+			get_server_script_map().get("permission_query", {}).get(self.permission_doctype)
 		)
 
 	def _apply_filters_on_names(self, qb, filters, or_filters):

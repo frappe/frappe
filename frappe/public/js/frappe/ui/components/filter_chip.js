@@ -1,3 +1,6 @@
+import { icon } from "./filter_utils.js";
+import { touch_screen } from "./utils.js";
+
 frappe.provide("frappe.ui");
 
 export const fill = (template, values) =>
@@ -21,9 +24,6 @@ export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matche
  * @property {string} [popover_class] Extra classes on the picker panel.
  * @property {string} [css_class] Extra classes on the chip.
  */
-
-const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
-const is_touch = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** One filter as a chip. The caller owns the filter and calls `set()` when it changes. */
 frappe.ui.FilterChip = class FilterChip {
@@ -65,9 +65,8 @@ frappe.ui.FilterChip = class FilterChip {
 			const cut = [...this.$main[0].children].some((el) => el.scrollWidth > el.clientWidth);
 			tip.set_text(this.sentence && (cut || this.more) ? this.sentence : "");
 		};
-		// capture phase: runs before the tooltip's own listeners
+		// capture, on the chip for focus: the text is set before the tooltip's own listeners run
 		this.$main[0].addEventListener("pointerenter", set_tip, true);
-		// on the chip, so it runs before the tooltip's own focus listener on the button
 		this.$wrapper[0].addEventListener("focusin", set_tip, true);
 		if (this.opts.content) {
 			this.make_popover();
@@ -119,7 +118,6 @@ frappe.ui.FilterChip = class FilterChip {
 				changed.flush();
 			}
 		});
-		this.changed = changed;
 
 		// a locked box opens its content (a note) on click or tap instead of taking typing
 		if (this.opts.content) {
@@ -160,7 +158,7 @@ frappe.ui.FilterChip = class FilterChip {
 			.data("es-tooltip"));
 		this.$prefix.on("click", (e) => {
 			const name = this.$prefix[0];
-			if (!is_touch() || name.scrollWidth <= name.clientWidth) return;
+			if (!touch_screen() || name.scrollWidth <= name.clientWidth) return;
 			e.preventDefault();
 			tip.show();
 			setTimeout(() => tip.hide(), 2000);
@@ -289,7 +287,7 @@ frappe.ui.FilterChip = class FilterChip {
 			this.render();
 			this.opts.input.onchange?.("", this);
 			// a phone's keyboard would come up over the list
-			if (!is_touch()) this.$input.trigger("focus");
+			if (!touch_screen()) this.$input.trigger("focus");
 			return;
 		}
 		const had_focus = this.$wrapper[0].contains(document.activeElement);
@@ -301,7 +299,7 @@ frappe.ui.FilterChip = class FilterChip {
 
 	/** Not on touch screens. */
 	focus() {
-		if (is_touch()) return;
+		if (touch_screen()) return;
 		(this.$input || this.$main).trigger("focus");
 	}
 
@@ -331,7 +329,6 @@ frappe.ui.FilterChip = class FilterChip {
 	}
 
 	destroy() {
-		// a bubble showing for this chip goes with it
 		this.changed?.cancel();
 		this.tip?.destroy();
 		this.prefix_tip?.destroy();

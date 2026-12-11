@@ -365,7 +365,6 @@
 	}
 }
 
-// the checkbox's room in rows that have none (the Total row, loading rows)
 .list-checkbox-room {
 	width: var(--checkbox-size);
 	height: var(--checkbox-size);
@@ -417,20 +416,20 @@
 	}
 }
 
-body.list-col-resizing .list-col-resize-handle::before {
-	opacity: 1;
-}
-
 body.list-col-resizing {
 	cursor: col-resize !important;
 	user-select: none;
+
+	.list-col-resize-handle::before {
+		opacity: 1;
+	}
 
 	* {
 		cursor: col-resize !important;
 	}
 }
 
-// a number column's label, values, group figures and totals end at one edge, clear of the resize handle
+// clear of the resize handle
 @include media-breakpoint-up(md) {
 	.list-row .list-row-col.text-right,
 	.list-row-head .list-row-col.text-right {
@@ -443,14 +442,13 @@ body.list-col-resizing {
 	cursor: default;
 	font-size: var(--text-sm);
 	color: var(--ink-gray-5);
-	// like frappe-ui lists: no box, a line under the labels; opaque, as rows scroll under it
+	// opaque, as rows scroll under it
 	background-color: var(--bg-color);
 	height: calc(var(--spacing) * 8);
 	padding-inline: var(--padding-sm);
 	position: relative;
 	border-bottom: none;
 
-	// the line starts and ends where the rows' lines do
 	&::after {
 		content: "";
 		position: absolute;
@@ -479,7 +477,7 @@ body.list-col-resizing {
 		border-left: none;
 	}
 
-	// a long title label ends in "…" and keeps its arrow, beside the expand-all control
+	// a long title label ends in "…" and keeps its arrow
 	.list-subject > .level-item:has(> .list-sort-label) {
 		flex-shrink: 1;
 		min-width: 0;
@@ -509,7 +507,6 @@ body.list-col-resizing {
 	}
 }
 
-// like frappe-ui lists: a row's other columns in ink-gray-7, their text on the title's line
 .list-row:not(.list-row-head) .list-row-col:not(.list-subject) {
 	color: var(--ink-gray-7);
 
@@ -667,12 +664,10 @@ input.list-group-checkbox {
 	border: 1px solid $border-color;
 	border-radius: 3px;
 
-	// its rows' lines run edge to edge, so the header's does too
 	> .list-row-head::after {
 		inset-inline: 0;
 	}
 
-	// it sits in a dialog: the labels take the dialog's background
 	> .list-row-head {
 		background-color: var(--modal-bg);
 	}
@@ -810,8 +805,7 @@ input.list-group-checkbox {
 		align-items: flex-start;
 		margin-top: 3px;
 
-		// room for the count and ×, so a filter does not resize the quick filters;
-		// before every button, so the gear stays beside Filter
+		// room for the count and ×, so a filter does not resize the quick filters
 		@include media-breakpoint-up(md) {
 			&:has(.filter-x-button.hidden) {
 				padding-inline-start: calc(var(--spacing) * 14);
@@ -823,12 +817,8 @@ input.list-group-checkbox {
 		margin: var(--margin-xs);
 	}
 
+	.list-group-selector,
 	.sort-selector-group {
-		margin: var(--margin-xs) 0 var(--margin-xs) var(--margin-xs);
-	}
-
-	// as close to Filter as Filter is to Sort
-	.list-group-selector {
 		margin: var(--margin-xs) 0 var(--margin-xs) var(--margin-xs);
 	}
 
@@ -847,7 +837,6 @@ input.list-group-checkbox {
 				align-items: center;
 			}
 
-			// the same gap as between Reload and Filter
 			.list-group-selector {
 				margin: var(--margin-xs) var(--spacing);
 			}
@@ -874,9 +863,34 @@ input.list-group-checkbox {
 		margin-bottom: -1px;
 	}
 
-	.filter-section {
-		margin-inline-start: auto;
+	// tablets: the sort field shows in its menu, leaving the row to the tabs
+	@media (max-width: 1023.98px) {
+		.sort-selector-button .es-button__label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0, 0, 0, 0);
+			white-space: nowrap;
+		}
+	}
 
+	// a layout opened from "N more" keeps its room and its chevron; a long name ends in "…"
+	.list-layout-tabs-open {
+		flex-shrink: 0;
+		max-inline-size: min(calc(var(--spacing) * 50), 40%);
+
+		.es-tabs__tab {
+			min-width: 0;
+		}
+	}
+
+	// no filter chips in this row, so filter_chips.css's Sort gap is set here
+	.sort-selector-group {
+		margin-inline-start: calc(var(--spacing) * 2 - var(--margin-xs));
+	}
+
+	.filter-section {
 		// a filter's count and × take room from the tabs, which fit again
 		&:has(.filter-x-button.hidden) {
 			padding-inline-start: 0;
@@ -899,8 +913,12 @@ input.list-group-checkbox {
 	height: calc(var(--spacing) * 9);
 	padding: 0 calc(var(--spacing) * 2);
 	border-radius: var(--radius);
-	font-size: var(--text-base);
 	color: var(--ink-gray-8);
+
+	// Default's pin sits in the grips' column
+	> .icon:first-child {
+		margin-inline: var(--spacing);
+	}
 
 	&.sortable:hover {
 		background: var(--surface-gray-2);
@@ -911,18 +929,7 @@ input.list-group-checkbox {
 	}
 }
 
-.list-tab-order-grip {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-	width: calc(var(--spacing) * 5);
-	height: calc(var(--spacing) * 5);
-	padding: 0;
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: var(--ink-gray-5);
+.es-button.list-tab-order-grip {
 	cursor: grab;
 	touch-action: none;
 }
@@ -945,9 +952,34 @@ input.list-group-checkbox {
 	}
 }
 
-// the same gap as between the tabs
-.list-layout-tabs-manage {
-	margin-inline-start: calc(var(--spacing) * 2.5);
+// tabs past the row's width scroll; a fade marks the cut edge
+.list-layout-tabs-bar .es-tabs__list {
+	--fade-to: to right;
+	--fade-start: 0px;
+	--fade-end: 0px;
+	scrollbar-width: none;
+
+	&[data-more-start] {
+		--fade-start: calc(var(--spacing) * 8);
+	}
+
+	&[data-more-end] {
+		--fade-end: calc(var(--spacing) * 8);
+	}
+
+	&:is([data-more-start], [data-more-end]) {
+		mask-image: linear-gradient(
+			var(--fade-to),
+			transparent,
+			#000 var(--fade-start),
+			#000 calc(100% - var(--fade-end)),
+			transparent
+		);
+	}
+
+	[dir="rtl"] & {
+		--fade-to: to left;
+	}
 }
 
 .filter-section {
@@ -1208,7 +1240,19 @@ input.list-group-checkbox {
 	background: var(--surface-gray-2);
 }
 
+// a long grouping cuts its own value, never the "Group" label or the ×
+.list-view-settings-group {
+	> .es-menu__item {
+		min-width: 0;
+	}
+
+	.es-menu__label {
+		flex-shrink: 0;
+	}
+}
+
 .list-view-settings-value {
+	display: block;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -1246,7 +1290,7 @@ input.list-group-checkbox {
 	width: calc(var(--spacing) * 32);
 }
 
-// the editor spaces its rows: a Check field's help text keeps no margin of its own here
+// the editor spaces its rows
 .group-editor .checkbox .help-box {
 	margin-bottom: 0;
 }
@@ -1256,7 +1300,6 @@ input.list-group-checkbox {
 	padding-inline-end: calc(var(--spacing) * 18);
 }
 
-// in a phone's sheet: finger-sized pickers, and only the remove button beside them
 .group-editor-sheet {
 	.es-combobox {
 		height: calc(var(--spacing) * 10);
@@ -1268,7 +1311,6 @@ input.list-group-checkbox {
 	}
 }
 
-// the step each group level moves its arrow, label and rows in by
 .frappe-list {
 	--list-group-indent: calc(var(--spacing) * 5);
 }
@@ -1284,7 +1326,6 @@ input.list-group-checkbox {
 		inset-block: calc(var(--spacing) * -2);
 		inset-inline: 0 calc(var(--spacing) * -1);
 
-		// a finger needs a bigger one: it reaches over the title's first letters
 		@media (pointer: coarse) {
 			inset-inline-end: calc(var(--spacing) * -3);
 		}
@@ -1308,7 +1349,7 @@ input.list-group-checkbox {
 	top: calc(
 		var(--list-group-top, 0px) + var(--list-group-depth, 0) * var(--list-group-row-height, 0px)
 	);
-	// a parent's header stays above its sub-groups' headers, all above the rows' checkboxes (z-index 1)
+	// a parent's header stays above its sub-groups' headers and the rows' checkboxes
 	z-index: calc(5 - var(--list-group-depth, 0));
 	background-color: var(--bg-color);
 	cursor: pointer;
@@ -1338,7 +1379,6 @@ input.list-group-checkbox {
 	max-width: var(--list-group-label-width, none);
 }
 
-// the gear says the list is grouped with a dot, as a rail item's badge dot
 .list-group-selector > .es-button {
 	position: relative;
 }
@@ -1375,7 +1415,7 @@ input.list-group-checkbox {
 				position: static;
 			}
 
-			// rows fit the box, as on a phone: it clips, so they never scroll sideways
+			// rows fit the box: it clips, so they never scroll sideways
 			.list-row-container {
 				width: auto;
 			}
@@ -1395,7 +1435,6 @@ input.list-group-checkbox {
 		display: none;
 	}
 
-	// a finger-sized target to open or close a group; its loading rows are as tall
 	.list-group-section > .list-group-row > .list-row,
 	.list-loading-row.list-group-loading-groups > .list-row {
 		min-height: calc(var(--spacing) * 11);
@@ -1418,7 +1457,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	position: static;
 }
 
-// a row's title lines up with its group's label, one step in from the group
 @include media-breakpoint-up(md) {
 	.list-group-body
 		> .list-row-container:not(.list-group-loading-groups)
@@ -1428,7 +1466,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	}
 }
 
-// a phone has less room: a row starts under its group's arrow, so one level of groups moves nothing
+// a phone has less room: a row starts under its group's arrow
 @include media-breakpoint-down(sm) {
 	.list-group-body > .list-row-container:not(.list-group-loading-groups) {
 		.list-subject > span:not(.select-like),
@@ -1457,7 +1495,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 }
 /*!rtl:end:ignore:list-group-toggle*/
 
-// a closed group's arrow points along the line, the other way in a right-to-left language
 [dir="rtl"] .list-group-row:not([aria-expanded="true"]) .list-group-toggle .icon,
 [dir="rtl"] .list-group-toggle-all .icon {
 	transform: scaleX(-1);
@@ -1473,7 +1510,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	overflow: clip;
 }
 
-// a row focused from the keyboard scrolls into view below the group headers stuck above it
 .result-container.is-grouped {
 	scroll-padding-top: calc(
 		var(--list-group-top, 0px) + var(--list-group-levels, 0) *
@@ -1486,7 +1522,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	font-variant-numeric: tabular-nums;
 }
 
-// starts where the rows' titles do, as tall as a row
 .list-group-body > .list-group-message {
 	margin-inline: var(--padding-sm);
 	padding-block: calc(var(--spacing) * 3);
@@ -1496,17 +1531,14 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	);
 }
 
-// Load More's words start there too, not its button's edge
 .list-group-load-more > .es-button {
 	margin-inline-start: calc(var(--spacing) * -2 - 1px);
 }
 
-// the arrow's placeholder sits where the arrow is drawn, in the middle of its icon's box
 .list-group-loading-groups .list-group-toggle {
 	width: calc(var(--spacing) * 4);
 }
 
-// sub-groups on their way are as tall as the group rows that replace them
 .list-loading-row.list-group-loading-groups > .list-row {
 	height: var(--list-group-row-height, auto);
 	overflow: hidden;
@@ -1516,12 +1548,11 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	}
 }
 
-// like frappe-ui lists: no line under the last row
 .result > .list-row-container:last-child > .list-row {
 	border-bottom: none;
 }
 
-// and an open group's rows stand apart; a phone keeps its rows close, like its plain list
+// an open group's rows stand apart; a phone keeps its rows close
 @include media-breakpoint-up(md) {
 	.list-group-section[data-depth="0"] > .list-group-collapse > .list-group-body {
 		> .list-row-container:last-child > .list-row {
@@ -1537,7 +1568,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	}
 }
 
-// a group or Total row's right side is empty: as tall as the row, so no stub shows and figures scroll under it
+// as tall as the row, so no stub shows and figures scroll under it
 .list-group-section > .list-row-container.list-group-row .level-right,
 .list-row-container.list-group-total .list-row .level-right {
 	align-self: stretch;
@@ -1562,7 +1593,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 		cursor: default;
 	}
 
-	// a sum, not a record: it doesn't light up, on a hover or a tap
 	&:active,
 	&:active .list-row .level-right {
 		background-color: var(--bg-color);
@@ -1578,7 +1608,6 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	}
 }
 
-// under a grouped list's header, loading rows' titles start where the header's title does
 @include media-breakpoint-up(md) {
 	.result.is-grouped
 		> .list-loading-row:not(.list-group-loading-groups)
@@ -1588,7 +1617,7 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	}
 }
 
-// like frappe-ui lists, from tablet width up: the checkbox 8px in from the row's edge
+// like frappe-ui lists: the checkbox 8px in from the row's edge
 @include media-breakpoint-up(md) {
 	.list-row-container,
 	.list-row-head,

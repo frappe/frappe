@@ -3,6 +3,7 @@ import {
 	duration_text as time_text,
 	GROUP_BY_KEYS,
 	hook_conditions,
+	icon,
 	is_blank,
 	is_tree,
 	list_of,
@@ -12,13 +13,12 @@ import {
 	strip_like,
 	value_label,
 } from "./filter_utils.js";
+import { touch_screen } from "./utils.js";
 
 // a picker takes ctx { df, doctype, rules, set(rules) }; its element's `destroy()` runs on close
 
-const icon = (name) => frappe.utils.icon(name, "sm", "", "", "", true);
 // a phone (or a tablet, or a phone on its side) would bring up its keyboard over the picker
-const has_soft_keyboard = () =>
-	window.matchMedia("(max-width: 767.98px), (pointer: coarse)").matches;
+const has_soft_keyboard = () => frappe.is_mobile() || touch_screen();
 
 // focus once the Popover has placed its own, before typed keys are read; phones keep the keyboard down
 export function focus_soon(el, ctx) {
@@ -94,6 +94,19 @@ function arrow_keys(list, rows_selector, entry = null) {
 		const at = all.indexOf(lit());
 		all[at < 0 ? 0 : Math.min(at + 1, all.length - 1)].focus();
 	});
+}
+
+/** A field-list search box: `$label` holds the search icon and `$input`. */
+export function search_box({ placeholder, label = placeholder }) {
+	const $input = $('<input type="text" autocomplete="off">').attr({
+		placeholder,
+		"aria-label": label,
+	});
+	const $label = $('<label class="es-filter-panel__search"></label>').append(
+		icon("search"),
+		$input
+	);
+	return { $label, $input };
 }
 
 /** Combobox-style keys: focus stays in `input`. Returns { lit, first, reset, settle }. */
@@ -618,6 +631,15 @@ export function values(ctx) {
 		if (first && !is_picked(first.value)) toggle(first.value);
 	}
 
+	function avatar_of(option) {
+		if (!people) return { label: option.label, image: option.image, shape: "square" };
+		const label =
+			option.value === frappe.session.user
+				? frappe.user_info(option.value).fullname
+				: option.label;
+		return { label: label.replace(/^_+/, ""), image: frappe.user_info(option.value)?.image };
+	}
+
 	function row_el(option) {
 		const selected = is_picked(option.value);
 		const $row = $(
@@ -629,30 +651,11 @@ export function values(ctx) {
 				? '<span class="es-combobox__radio" aria-hidden="true"></span>'
 				: `<span class="es-combobox__check" aria-hidden="true">${mark}</span>`
 		);
-		if (pictured && !people) {
+		if (pictured || people) {
 			$row.addClass("es-filter-picker__person").append(
 				option.value === NOT_SET
 					? '<span class="es-menu__icon-space"></span>'
-					: frappe.ui.avatar.html({
-							label: option.label,
-							image: option.image,
-							shape: "square",
-							size: "sm",
-					  })
-			);
-		}
-		if (people) {
-			$row.addClass("es-filter-picker__person").append(
-				option.value === NOT_SET
-					? '<span class="es-menu__icon-space"></span>'
-					: frappe.ui.avatar.html({
-							label: (option.value === frappe.session.user
-								? frappe.user_info(option.value).fullname
-								: option.label
-							).replace(/^_+/, ""),
-							image: frappe.user_info(option.value)?.image,
-							size: "sm",
-					  })
+					: frappe.ui.avatar.html({ ...avatar_of(option), size: "sm" })
 			);
 		}
 		const $label = $('<span class="es-menu__label"></span>').text(option.label);
@@ -750,26 +753,18 @@ export function values(ctx) {
 					)
 				)
 			);
-		} else if (failed) {
-			$list.append(
-				$('<div class="es-menu__empty"></div>').text(
-					__("Couldn't load {0}", [__(df.options)])
-				)
-			);
-		} else if (!unpicked.length && query) {
-			$list.append(
-				$('<div class="es-menu__empty"></div>').text(__("No results for {0}", [query]))
-			);
-		} else if (!rows.length && !picked.length) {
-			$list.append(
-				$('<div class="es-menu__empty"></div>').text(
-					listed
-						? __("No options to pick")
-						: counts
-						? __("Nothing to pick yet")
-						: __("There are no {0} records yet", [__(df.options)])
-				)
-			);
+		} else {
+			let empty = "";
+			if (failed) empty = __("Couldn't load {0}", [__(df.options)]);
+			else if (!unpicked.length && query) empty = __("No results for {0}", [query]);
+			else if (!rows.length && !picked.length) {
+				empty = listed
+					? __("No options to pick")
+					: counts
+					? __("Nothing to pick yet")
+					: __("There are no {0} records yet", [__(df.options)]);
+			}
+			if (empty) $list.append($('<div class="es-menu__empty"></div>').text(empty));
 		}
 		$list.append($end, $status);
 		$status.text(loading && start ? __("Loading more...") : "");
@@ -815,11 +810,12 @@ export function values(ctx) {
 				)
 				.filter((r) => r.count);
 		}
-		const keys = GROUP_BY_KEYS;
 		const counts = await frappe.xcall("frappe.desk.listview.get_group_by_count", {
 			doctype: ctx.doctype,
 			current_filters: ctx.others,
-			field: Object.keys(keys).find((key) => keys[key] === df.fieldname) || df.fieldname,
+			field:
+				Object.keys(GROUP_BY_KEYS).find((key) => GROUP_BY_KEYS[key] === df.fieldname) ||
+				df.fieldname,
 		});
 		const me = frappe.session.user;
 		const list = counts
@@ -833,12 +829,8 @@ export function values(ctx) {
 				const search = [label, c.name, description].filter(Boolean).join(" ");
 				return { value: c.name, label, description, count: c.count, search };
 			});
-		if (people) await add_pictures(list);
+		if (people) await load_people(list.map((option) => option.value));
 		return list;
-	}
-
-	function add_pictures(list) {
-		return load_people(list.map((option) => option.value));
 	}
 
 	function standard_users(found) {
@@ -945,7 +937,7 @@ export function values(ctx) {
 			return option;
 		});
 		if (people) {
-			await add_pictures(found);
+			await load_people(found.map((option) => option.value));
 			if (gone || id !== request) return;
 		}
 		pictured = pictured || found.some((option) => option.image);
@@ -1103,6 +1095,8 @@ export function date(ctx) {
 	}));
 	const hook_choice = (key, value) =>
 		hooks.find((h) => h.key === key)?.choices.find((c) => String(c.value) === String(value));
+	const hook_on = (hook, choice) =>
+		!first_day && current?.condition === hook.key && String(current.value) === choice.value;
 
 	const $root = $('<div class="es-filter-picker es-filter-picker--date"></div>');
 	const $head = $('<div class="es-filter-picker__head"></div>').appendTo($root);
@@ -1200,15 +1194,16 @@ export function date(ctx) {
 	function commit_typed() {
 		const from = read_day($from.val());
 		const to = condition === "Between" ? read_day($to.val()) : null;
-		const bad = [from === undefined && $from.val(), to === undefined && $to.val()].find(
-			Boolean
-		);
-		if (bad) {
-			(from === undefined && $from.val() ? $from : $to).attr("aria-invalid", "true");
+		const $bad = [
+			[$from, from],
+			[$to, to],
+		].find(([$i, day]) => day === undefined && $i.val())?.[0];
+		if ($bad) {
+			$bad.attr("aria-invalid", "true");
 			$error
 				.text(
 					__("Can’t read “{0}”. Type a date like {1}.", [
-						String(bad).trim(),
+						$bad.val().trim(),
 						show(frappe.datetime.get_today()),
 					])
 				)
@@ -1299,10 +1294,7 @@ export function date(ctx) {
 	// a phone has no room for forty fiscal years: one button opens them in a menu
 	const hook_menus = new Map();
 	function hook_menu(hook) {
-		const is_on = (choice) =>
-			!first_day &&
-			current?.condition === hook.key &&
-			String(current.value) === choice.value;
+		const is_on = (choice) => hook_on(hook, choice);
 		let $menu = hook_menus.get(hook.key);
 		if (!$menu) {
 			$menu = frappe.ui
@@ -1372,11 +1364,9 @@ export function date(ctx) {
 			}
 			$group.prepend($('<div class="es-menu__group-label"></div>').text(__(hook.label)));
 			for (const choice of hook.choices) {
-				const active =
-					!first_day &&
-					current?.condition === hook.key &&
-					String(current.value) === choice.value;
-				$group.append(period_row(choice.label, active, [hook.key, choice.value]));
+				$group.append(
+					period_row(choice.label, hook_on(hook, choice), [hook.key, choice.value])
+				);
 			}
 		}
 		focus_row(focused);
@@ -1651,18 +1641,12 @@ function number_box({
 }) {
 	const $value = $('<label class="es-filter-picker__value"></label>');
 	const $input = input_el({ placeholder, label }).attr("inputmode", "decimal");
-	const $suffix = $(
-		'<span class="es-filter-picker__affix shrink-0 text-ink-gray-5" aria-hidden="true"></span>'
-	).text(suffix);
-	$value.append(
-		prefix
-			? $(
-					'<span class="es-filter-picker__affix shrink-0 text-ink-gray-5" aria-hidden="true"></span>'
-			  ).text(prefix)
-			: "",
-		$input,
-		suffix ? $suffix : ""
-	);
+	const affix = (text) =>
+		$(
+			'<span class="es-filter-picker__affix shrink-0 text-ink-gray-5" aria-hidden="true"></span>'
+		).text(text);
+	const $suffix = affix(suffix);
+	$value.append(prefix ? affix(prefix) : "", $input, suffix ? $suffix : "");
 	$value.toggleClass("es-filter-picker__value--unit", Boolean(suffix));
 	let raw = "";
 	let typing = false;
@@ -1743,11 +1727,7 @@ export function number(ctx) {
 	const start = options.some((o) => o.value === ctx.condition) ? ctx.condition : "<=";
 	let condition = rule ? condition_of(rule) : start;
 	const scale = scale_of(df);
-	const shown = (v) => {
-		if (is_blank(v)) return "";
-		if (rating) return stars_of(df, Number(v));
-		return Number(v);
-	};
+	const shown = (v) => (is_blank(v) ? "" : rating ? stars_of(df, Number(v)) : Number(v));
 	// no minus on a field that can't be negative; amounts and quantities can be
 	const limits = {
 		min: rating ? 0 : df.min_value ? Number(df.min_value) : df.non_negative ? 0 : null,
@@ -1760,7 +1740,6 @@ export function number(ctx) {
 			: percent
 			? { min: limits.min ?? 0, max: limits.max ?? 100 }
 			: null;
-	const bounded = !!track;
 	const currency = df.fieldtype === "Currency";
 	const code = frappe.defaults.get_default("currency");
 	// a currency set per record (options name a field) has no one symbol
@@ -1810,10 +1789,7 @@ export function number(ctx) {
 	);
 
 	const num = (v) => (is_blank(v) || Number.isNaN(Number(v)) ? null : flt(Number(v)));
-	const stored = (v) => {
-		if (v == null) return "";
-		return rating ? rating_of(df, v) : v;
-	};
+	const stored = (v) => (v == null ? "" : rating ? rating_of(df, v) : v);
 	function save() {
 		if (is_set_condition(condition)) return ctx.set(set_rule(condition));
 		if (not_whole()) return;
@@ -1887,7 +1863,7 @@ export function number(ctx) {
 		$whole_hint.prop("hidden", !not_whole());
 		if (is_set_condition(condition)) return;
 		$box.append(condition === "Between" ? range_boxes($from, $to) : [$value]);
-		if (!bounded || ["=", "!="].includes(condition)) return;
+		if (!track || ["=", "!="].includes(condition)) return;
 		if (condition === "Between" && percent) return draw_ranges();
 		if (condition === "Between" && !rating) return;
 		draw_slider();

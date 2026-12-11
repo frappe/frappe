@@ -9,7 +9,6 @@ export default class GroupEditor {
 	 * @param {Object|null} opts.grouping The current grouping.
 	 * @param {Array} opts.columns The DocFields of the list's columns: the number ones can show totals.
 	 * @param {Array} [opts.filters] The list's filters: a list of one company names its currency.
-	 * @param {boolean} [opts.show_header=true] The title; a host with its own title leaves it out.
 	 * @param {frappe.ui.BottomSheet} [opts.sheet] The phone sheet the editor sits in: its pickers open as the sheet's steps.
 	 * @param {function} opts.on_change
 	 */
@@ -83,10 +82,6 @@ export default class GroupEditor {
 		sheet.push({ title, header: $search || undefined, options: rows() });
 	}
 
-	size(in_sheet) {
-		return this.opts.sheet ? in_sheet : "sm";
-	}
-
 	get levels() {
 		return this.grouping?.levels || [];
 	}
@@ -133,17 +128,10 @@ export default class GroupEditor {
 		const had_focus = Boolean(focus) || this.$el[0].contains(active);
 		const focus_key =
 			focus || (had_focus ? active.closest("[data-focus]")?.dataset.focus : null);
-		const in_dialog = this.opts.show_header === false;
 
 		this.$el.empty();
-		if (!in_dialog) this.$el.append(this.make_header());
 		if (this.levels.length) {
-			// a dialog divides its own sections with lines
-			this.$el.append(
-				this.make_levels(),
-				in_dialog ? "" : frappe.ui.divider(),
-				this.make_options()
-			);
+			this.$el.append(this.make_levels(), this.make_options());
 		} else {
 			this.$el.append(this.make_start());
 		}
@@ -166,10 +154,6 @@ export default class GroupEditor {
 			.children()
 			.data("es-combobox")
 			?.open({ motion: "instant" });
-	}
-
-	make_header() {
-		return $('<span class="text-base-medium text-ink-gray-8"></span>').text(__("Grouping"));
 	}
 
 	make_start() {
@@ -200,7 +184,7 @@ export default class GroupEditor {
 					icon: "x",
 					tooltip: __("Remove this level"),
 					variant: "ghost",
-					size: this.size("lg"),
+					size: this.opts.sheet ? "lg" : "sm",
 					attrs: { "data-focus": `remove-${index}` },
 					onclick: () => this.set_levels(this.levels.filter((l, i) => i !== index)),
 				})
@@ -308,7 +292,12 @@ export default class GroupEditor {
 			},
 			{ label: __("Most rows first"), value: "count-desc", icon: "list-ordered" },
 		];
-		const ranked = this.ranked_field();
+		const ranked = get_ranked_field(
+			this.opts.doctype,
+			this.number_fields,
+			this.grouping.totals || {},
+			this.opts.filters
+		);
 		if (ranked) {
 			const label = frappe.meta.get_translated_label(this.opts.doctype, ranked.fieldname);
 			options.push({
@@ -347,7 +336,12 @@ export default class GroupEditor {
 				css_class: "group-editor-total",
 				on_change: set_total,
 			});
-			$options.append(this.option_row(label, picker));
+			$options.append(
+				$('<div class="flex items-center justify-between gap-3"></div>').append(
+					$('<span class="text-sm text-ink-gray-7"></span>').text(label),
+					picker
+				)
+			);
 		}
 
 		const can_show_empty = this.levels.some((l) => this.field(l.fieldname)?.has_options);
@@ -368,19 +362,7 @@ export default class GroupEditor {
 		return $options;
 	}
 
-	ranked_field() {
-		return get_ranked_field(
-			this.opts.doctype,
-			this.number_fields,
-			this.grouping.totals || {},
-			this.opts.filters
-		);
-	}
-
-	/**
-	 * A total in the company's currency names that currency, like the form does: "Grand Total (INR)";
-	 * a column of the company's currency says so, apart from the amount of the same name.
-	 */
+	/** "Grand Total (INR)" for a total in the company's currency, like the form shows it. */
 	total_label(df) {
 		const { doctype } = this.opts;
 		const label = frappe.meta.get_translated_label(doctype, df.fieldname);
@@ -394,13 +376,6 @@ export default class GroupEditor {
 		if (source === df) return label;
 		const doc = get_currency_doc(source, this.opts.filters);
 		return __("{0} ({1})", [label, frappe.meta.get_field_currency(source, doc)]);
-	}
-
-	option_row(label, $control) {
-		return $('<div class="flex items-center justify-between gap-3"></div>').append(
-			$('<span class="text-sm text-ink-gray-7"></span>').text(label),
-			$control
-		);
 	}
 
 	checkbox({ key, label, description }) {

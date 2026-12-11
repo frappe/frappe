@@ -1,3 +1,5 @@
+import { touch_phone } from "../ui/components/filter_utils.js";
+
 frappe.provide("frappe.views");
 
 /**
@@ -45,9 +47,10 @@ frappe.views.ListViewSelect = class ListViewSelect {
 			options: () => this.get_view_options(),
 		});
 
-		const parent = frappe.is_mobile()
-			? this.page.custom_mobile_actions
-			: this.page.custom_actions;
+		const parent =
+			frappe.is_mobile() || touch_phone()
+				? this.page.custom_mobile_actions
+				: this.page.custom_actions;
 		parent.removeClass("hide").append(this.$wrapper);
 	}
 

@@ -19,7 +19,6 @@ function changed_fields(next, applied) {
 	).length;
 }
 
-/** Loaded with the filter_chips bundle only where chips are on; `area` is the list's FilterArea. */
 let chip_bars = 0;
 
 frappe.views.ListFilterChips = class ListFilterChips {
@@ -44,19 +43,16 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	async make() {
 		const { area, list_view } = this;
 		const { doctype, meta, settings, view_name, is_board } = list_view;
-		// a board keeps its own few quick filters, as before: no list configs, ID or title field
-		// nor a view with no toolbar (Calendar): its configs' boxes and defaults never applied there
+		// a board, or a view with no toolbar (Calendar), never applied the configs' boxes and defaults
 		const configs =
 			!is_board &&
 			!list_view.hide_page_form &&
 			(list_view.custom_filter_configs || settings.custom_filter_configs);
 		const custom = configs ? await (typeof configs === "function" ? configs() : configs) : [];
-		// a board left while its configs loaded: these chips are no longer wanted
 		if (this.gone) return;
 		const group_by_fields = is_board
 			? []
 			: frappe.get_user_settings(doctype)?.group_by_fields || [];
-		// a DocField's own `doctype` is "DocField"; the chips need the one it belongs to
 		const fields = meta.fields
 			.filter(
 				(df) =>
@@ -66,7 +62,6 @@ frappe.views.ListFilterChips = class ListFilterChips {
 							frappe.model.is_value_type(df.fieldtype))) &&
 					can_have_chip(list_view, df)
 			)
-			// a board's header stays one row
 			.slice(0, is_board ? 4 : undefined)
 			.map((df) => ({ ...df, doctype }));
 		fields.unshift(...custom.map((df) => ({ ...df, doctype: df.doctype || doctype })));
@@ -89,7 +84,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		}
 
 		const start = (list_view.filters = list_view.filters || []);
-		// the Classic boxes own these fields, and their defaults
+		// the Classic boxes own these fields' defaults
 		for (const df of area.panel_only ? [] : custom) {
 			if (df.default == null || df.default === "") continue;
 			if (start.some((f) => f[1] === df.fieldname)) continue;
@@ -97,11 +92,11 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		}
 
 		const conditions = frappe.get_user_settings(doctype, view_name)?.filter_conditions || {};
-		// the list's own parser: a Report view's also sets its group-by, which isn't made yet
+		// ListView's parser: a Report view's also sets its group-by, which isn't made yet
 		const from_link =
 			frappe.route_options &&
 			frappe.views.ListView.prototype.parse_filters_from_route_options.call(list_view);
-		// the phone sheet's draft is a second bar on the same fields, kept off the page
+		// the phone sheet's draft is a second bar on the same fields
 		this.chip_opts = {
 			doctype,
 			fields: fields.map((df) => ({ ...df, label: __(df.label, null, df.parent) })),
@@ -134,16 +129,14 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		if (list_view.panel_without_chips) return;
 		area.standard_filters_wrapper = list_view.page.page_form.find(".standard-filter-section");
 		area.standard_filters_wrapper.append(chips.$wrapper);
-		// a list's toolbar buttons come a step later: the chips show once they have their room
+		// the toolbar buttons come a step later: the chips show once they have their room
 		if (!list_view.is_board) {
 			chips.$wrapper.css("visibility", "hidden");
 			setTimeout(() => this.show_chips(), 1000);
 		}
-		// the page shows its form row once a field is added; the chips add none
 		list_view.page.show_form();
 		this.hold_toolbar();
 		this.keep_room_for_buttons();
-		// the list fills the room the toolbar leaves, which changes as chips wrap
 		const fit = frappe.utils.debounce(() => {
 			if (list_view.$result?.is(":visible")) list_view.set_result_height?.();
 		}, 100);
@@ -151,7 +144,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		this.observers.at(-1).observe(list_view.page.page_form[0]);
 	}
 
-	// a kanban that moves to another board makes new chips; these let go of the page
+	// a kanban that moves to another board makes new chips
 	destroy() {
 		this.gone = true;
 		this.observers.forEach((observer) => observer.disconnect());
@@ -186,7 +179,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		const buttons = this.list_view.page.page_form.find(".filter-section")[0];
 		if (!buttons) return;
 		const keep_room = (this.keep_room = () => {
-			// the layout tabs row holds them: the chips have the whole row
+			// the layout tabs row holds the buttons
 			if (!this.list_view.page.page_form[0].contains(buttons)) {
 				chips.style.setProperty("--filter-section-width", "0px");
 				chips.style.setProperty("--filter-section-height", "0px");
@@ -194,7 +187,6 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			}
 			const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;
 			const button = buttons.querySelector(".filter-button");
-			// the last chip's own end margin is the gap, as between chips
 			const first = [...buttons.children].find((el) => el.offsetWidth);
 			const margin = first ? parseFloat(getComputedStyle(first).marginInlineStart) : 0;
 			chips.style.setProperty("--filter-section-width", `${buttons.offsetWidth - margin}px`);
@@ -212,23 +204,16 @@ frappe.views.ListFilterChips = class ListFilterChips {
 
 	set_rows(filters) {
 		this.pending++;
-		// beside the classic boxes, the area puts each filter in its box or a row, as it always has
-		if (this.area.panel_only) {
-			const replace = () => this.area.replace_filters(filters);
-			this.queue = this.queue.then(replace, replace).finally(() => {
-				this.pending--;
-				this.area.debounced_refresh_list_view();
-			});
-			return this.queue;
-		}
 		const rebuild = () => {
+			// beside the classic boxes, the area puts each filter in its box or a row
+			if (this.area.panel_only) return this.area.replace_filters(filters);
 			const group = this.area.filter_list;
 			group.filters.forEach((f) => f.remove());
 			group.filters = [];
 			group.filter_order = [];
 			return group.add_filters(filters);
 		};
-		// a step that failed doesn't stop the ones after it, nor keep the chips from syncing
+		// a step that failed doesn't stop the ones after it
 		this.queue = this.queue.then(rebuild, rebuild).finally(() => {
 			this.pending--;
 			this.area.debounced_refresh_list_view();
@@ -255,7 +240,6 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		if (!this.popover) {
 			this.popover = new frappe.ui.Popover({
 				trigger: button,
-				// the panel ends where the Filter button's group does, its × included
 				anchor: button.parent(),
 				content: () => this.make_panel(),
 				side: "bottom",
@@ -299,7 +283,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 						label: __("Clear all"),
 						variant: "ghost",
 						onclick: () => {
-							// the open picker saves what it still holds as it goes, so it goes first
+							// the open picker saves what it holds as it goes
 							this.drop_picker();
 							this.draft.set_filters([]);
 							this.panel?.select(this.panel.current, { focus: false });
@@ -311,7 +295,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 						...this.chip_opts,
 						filters: this.next_draft || this.area.filter_chips.filters,
 					});
-					// what a list script set on a box after load: its options and query
+					// a list script's options and query on a box
 					for (const box of this.area.filter_chips.boxes.values()) {
 						const copy = this.draft.box_of(box.df.doctype, box.df.fieldname);
 						if (!copy) continue;
@@ -370,8 +354,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 				// the Classic boxes' filters are rows here: each goes back to its box or a row
 				on_apply: this.area.panel_only ? (rows) => this.set_rows(rows) : null,
 			});
-			// rows of a list script's own toolbar boxes stay: the draft, made from the chips, lacks them;
-			// the Classic boxes' filters are in the draft
+			// the draft lacks a list script's own toolbar boxes' rows
 			const kept = (f) => f.standard_field && !this.area.panel_only;
 			group.filters.filter((f) => !kept(f)).forEach((f) => f.remove());
 			group.filters = group.filters.filter(kept);
@@ -400,7 +383,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	after_typing(then) {
 		document.activeElement?.blur();
 		setTimeout(() => {
-			// a box it can't read keeps the sheet open on its message, not the value before it
+			// a box it can't read keeps the sheet open on its message
 			const $bad = this.panel?.$wrapper.find('[aria-invalid="true"]');
 			if ($bad?.length) return $bad[0].scrollIntoView({ block: "nearest" });
 			this.drop_picker();
@@ -427,7 +410,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		);
 	}
 
-	// Tab past the panel's last control stops on the Filter button: the × after it clears every filter
+	// Tab past the panel's end stops on the Filter button: the × after it clears every filter
 	tab_out(e) {
 		if (e.key !== "Tab" || e.shiftKey) return;
 		const tabbables = [...this.popover.panel.querySelectorAll(TABBABLE)].filter(
