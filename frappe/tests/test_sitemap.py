@@ -20,7 +20,7 @@ class TestSitemap(IntegrationTestCase):
 			self.assertNotIn("/about</loc>", xml)
 
 	def test_dynamic_routes_excluded(self):
-		web_page = frappe.get_doc(
+		frappe.get_doc(
 			{
 				"doctype": "Web Page",
 				"title": "Test Dynamic Sitemap Page",
@@ -31,11 +31,8 @@ class TestSitemap(IntegrationTestCase):
 				"main_section": "test",
 			}
 		).insert()
+		self.addCleanup(get_public_pages_from_doctypes.clear_cache)
 
-		try:
-			get_public_pages_from_doctypes.clear_cache()
-			xml = get_html_for_route("sitemap.xml")
-			self.assertNotIn("test-dynamic-sitemap", xml)
-		finally:
-			web_page.delete()
-			get_public_pages_from_doctypes.clear_cache()
+		get_public_pages_from_doctypes.clear_cache()
+		xml = get_html_for_route("sitemap.xml")
+		self.assertNotIn("test-dynamic-sitemap", xml)

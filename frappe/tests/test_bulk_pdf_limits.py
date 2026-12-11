@@ -14,12 +14,6 @@ from frappe.utils.print_format import (
 
 
 class TestBulkPdfLimits(IntegrationTestCase):
-	def setUp(self):
-		self.addCleanup(lambda: frappe.db.set_single_value("Print Settings", "max_bulk_print_docs", 0))
-		self.addCleanup(
-			lambda: frappe.db.set_single_value("Print Settings", "max_concurrent_bulk_exports", 0)
-		)
-
 	def _pacing_key(self):
 		return frappe.cache.make_key(f"rl:multi_pdf_async:{frappe.session.user}")
 

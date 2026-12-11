@@ -25,10 +25,6 @@ from frappe.utils.password import (
 
 
 class TestPassword(IntegrationTestCase):
-	def setUp(self):
-		frappe.delete_doc("Email Account", "Test Email Account Password")
-		frappe.delete_doc("Email Account", "Test Email Account Password-new")
-
 	def test_encrypted_password(self):
 		doc = self.make_email_account()
 
@@ -135,7 +131,6 @@ class TestPassword(IntegrationTestCase):
 		self.assertFalse(passlibctx.verify(nfd, stored))
 
 		self.assertRaises(frappe.AuthenticationError, check_password, user, "Cafe_43A1W")
-		update_password(user, "Eastern_43A1W")
 
 	def test_oversized_password(self):
 		user = "test@example.com"
