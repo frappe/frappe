@@ -590,7 +590,7 @@ def create_or_update_social_login_key():
 	social_login_key.base_url = frappe.utils.get_url()
 	social_login_key.enable_social_login = 0
 	social_login_key.save()
-	frappe.db.commit()
+	frappe.db.commit()  # the web server must see the key; nosemgrep
 
 	return social_login_key
 
