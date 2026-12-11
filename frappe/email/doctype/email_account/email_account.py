@@ -393,7 +393,7 @@ class EmailAccount(Document):
 
 	def get_incoming_server(self, in_receive=False, email_sync_rule="UNSEEN"):
 		"""Return logged in POP3/IMAP connection object."""
-		oauth_token = self.get_oauth_token()
+		oauth_token = self.get_oauth_token(raise_exception=True)
 		args = frappe._dict(
 			{
 				"email_account_name": self.email_account_name,
@@ -929,13 +929,13 @@ class EmailAccount(Document):
 		except Exception:
 			self.log_error("Unable to add to Sent folder")
 
-	def get_oauth_token(self):
+	def get_oauth_token(self, raise_exception=False):
 		if self.auth_method == "OAuth":
 			connected_app = frappe.get_doc("Connected App", self.connected_app)
 			if self.backend_app_flow:
 				token = connected_app.get_backend_app_token()
 			else:
-				token = connected_app.get_active_token(self.connected_user, raise_exception=True)
+				token = connected_app.get_active_token(self.connected_user, raise_exception=raise_exception)
 
 			return token
 

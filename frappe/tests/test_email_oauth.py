@@ -981,12 +981,10 @@ class TestRefresh(IntegrationTestCase):
 		account = frappe.new_doc(
 			"Email Account", auth_method="OAuth", connected_app=app.name, connected_user=self.user
 		)
-		with (
-			patch("frappe.log_error"),
-			patch("frappe.enqueue"),
-			self.assertRaisesRegex(frappe.ValidationError, "expired or was revoked"),
-		):
-			account.get_oauth_token()
+		with patch("frappe.log_error"), patch("frappe.enqueue"):
+			self.assertIsNone(account.get_access_token())
+			with self.assertRaisesRegex(frappe.ValidationError, "expired or was revoked"):
+				account.get_incoming_server()
 
 	def test_other_refresh_failures_keep_the_tokens(self) -> None:
 		app = self.expired_app("frappe-cloud-relay:microsoft")
