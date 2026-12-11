@@ -19,6 +19,7 @@ from frappe.core.doctype.doctype.doctype import (
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
+	validate_field_change,
 	validate_fields_for_doctype,
 	validate_series,
 )
@@ -345,6 +346,7 @@ class CustomizeForm(Document):
 
 	def set_property_setters_for_docfield(self, meta, df, meta_df):
 		validate_decimal_length(df, meta_df[0])
+		validate_field_change(df, meta_df[0], self.doc_type, self.fields)
 		for prop, prop_type in docfield_properties.items():
 			if prop != "idx" and (df.get(prop) or "") != (meta_df[0].get(prop) or ""):
 				if not self.allow_property_change(prop, meta_df, df, meta):
@@ -516,6 +518,8 @@ class CustomizeForm(Document):
 		if i != 0:
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
+		validate_field_change(df, None, self.doc_type, self.fields)
+		d.flags.field_change_checked = True
 
 		d.insert()
 		df.fieldname = d.fieldname
@@ -532,6 +536,7 @@ class CustomizeForm(Document):
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
 		validate_decimal_length(df, custom_field)
+		validate_field_change(df, custom_field, self.doc_type, self.fields)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):
