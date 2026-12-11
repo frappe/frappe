@@ -261,7 +261,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				if (txt.startsWith(">")) {
 					options = me.options = me.get_page_actions(txt.slice(1).trim());
 				} else {
-					options = me.apply_picks(
+					options = me.options = me.apply_picks(
 						me
 							.get_options(txt)
 							.concat(
