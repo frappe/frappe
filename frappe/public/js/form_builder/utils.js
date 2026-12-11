@@ -277,11 +277,13 @@ export function scrub_field_names(fields) {
 	fields.forEach((d) => {
 		if (d.fieldtype) {
 			if (!d.fieldname) {
-				if (d.label) {
-					d.fieldname = d.label.trim().toLowerCase().replaceAll(" ", "_");
-					if (d.fieldname.endsWith("?")) {
-						d.fieldname = d.fieldname.slice(0, -1);
-					}
+				d.fieldname = (d.label || "")
+					.trim()
+					.toLowerCase()
+					.replaceAll(" ", "_")
+					.replace(/[^\p{L}\p{M}\p{N}_]/gu, "")
+					.replace(/^_+|_+$/g, "");
+				if (d.fieldname) {
 					if (frappe.model.restricted_fields.includes(d.fieldname)) {
 						d.fieldname = d.fieldname + "1";
 					}

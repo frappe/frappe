@@ -379,6 +379,14 @@ class TestDocType(IntegrationTestCase):
 		doc.fields[1].fieldname = "name"
 		self.assertRaises(InvalidFieldNameError, doc.save)
 
+	def test_fieldname_from_label_with_symbols(self):
+		doc = new_doctype()
+		for label, fieldtype in (("Size & Weight", "Data"), ("# Assign", "Data"), ("%", "Section Break")):
+			doc.append("fields", {"label": label, "fieldtype": fieldtype})
+		doc.scrub_field_names()
+		self.assertEqual([d.fieldname for d in doc.fields[1:3]], ["size__weight", "assign"])
+		self.assertTrue(doc.fields[3].fieldname.startswith("section_break_"))
+
 	def test_illegal_mandatory_validation(self):
 		doc = new_doctype("Test Illegal mandatory")
 		field_1 = doc.append("fields", {})

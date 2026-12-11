@@ -120,13 +120,28 @@ export const useStore = defineStore("form-builder-store", () => {
 		if (!children) return false;
 
 		return field[children].some((child) => {
-			if (!child.df.is_custom_field) return true;
+			if (!is_user_generated_field(child)) return true;
 			return has_standard_field(child);
 		});
 	}
 
 	function is_user_generated_field(field) {
 		return cint(field.df.is_custom_field && !field.df.is_system_generated);
+	}
+
+	function check_removable(field) {
+		if (!is_customize_form.value || is_user_generated_field(field)) return;
+		if (field.df.is_system_generated) {
+			frappe.msgprint(
+				__(
+					"Cannot delete system generated field <strong>{0}</strong>. You can hide it instead.",
+					[__(field.df.label) || field.df.fieldname]
+				)
+			);
+		} else {
+			frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
+		}
+		throw "cannot delete standard field";
 	}
 
 	// by index, not name, since tab names can change after save
@@ -828,6 +843,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		get_df,
 		has_standard_field,
 		is_user_generated_field,
+		check_removable,
 		fetch,
 		validate_fields,
 		update_fields,
