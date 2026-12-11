@@ -434,6 +434,16 @@ def _get_doctypes_for_module_def(app, module_def):
 	default=0,
 	help="Number of times to rerun failed tests before reporting failure.",
 )
+@click.option(
+	"--timings-path",
+	default=None,
+	help="Path to a JSON or JUnit XML file with historical module durations for balanced sharding.",
+)
+@click.option(
+	"--write-timings",
+	default=None,
+	help="Write per-module durations from a parallel test run to a JSON file.",
+)
 @pass_context
 def run_tests(
 	context: CliCtxObj,
@@ -458,6 +468,8 @@ def run_tests(
 	workers=None,
 	shard=None,
 	retries=0,
+	timings_path=None,
+	write_timings=None,
 ):
 	"""Run python unit-tests"""
 	import frappe
@@ -508,6 +520,8 @@ def run_tests(
 			test_service=test_service,
 			shard=shard,
 			retries=retries,
+			timings_path=timings_path,
+			write_timings=write_timings,
 		):
 			return
 

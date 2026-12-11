@@ -10,6 +10,7 @@ import shutil
 import signal
 import socket
 import sqlite3
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ class ModuleTarget:
 	app: str
 	module: str
 	size: int = 0
+	weight: float | None = None
 
 
 @dataclass(frozen=True)
@@ -121,15 +123,76 @@ def discover_app_test_modules(apps: list[str]) -> list[ModuleTarget]:
 	return targets
 
 
+def _target_weight(target: ModuleTarget) -> float:
+	if target.weight is not None and target.weight > 0:
+		return target.weight
+	return float(max(target.size, 1))
+
+
+def load_module_timings(path: str | Path) -> dict[str, float]:
+	timings_file = Path(path)
+	if not timings_file.is_file():
+		return {}
+	raw = timings_file.read_text(encoding="utf-8").strip()
+	if not raw:
+		return {}
+	if raw.startswith("<"):
+		timings: dict[str, float] = {}
+		root = ET.fromstring(raw)
+		for testcase in root.iter("testcase"):
+			classname = testcase.attrib.get("classname") or ""
+			if "." not in classname:
+				continue
+			module_name = classname.rsplit(".", 1)[0]
+			try:
+				duration = float(testcase.attrib.get("time", "0"))
+			except ValueError:
+				continue
+			if duration > 0:
+				timings[module_name] = round(timings.get(module_name, 0.0) + duration, 3)
+		return timings
+	data = json.loads(raw)
+	if not isinstance(data, dict):
+		return {}
+	return {
+		str(module): float(seconds)
+		for module, seconds in data.items()
+		if isinstance(seconds, int | float) and seconds > 0
+	}
+
+
+def apply_module_timings(targets: list[ModuleTarget], timings: dict[str, float]) -> list[ModuleTarget]:
+	if not timings:
+		return list(targets)
+	known = [timings[t.module] for t in targets if t.module in timings]
+	fallback = statistics.median(known or list(timings.values()))
+	weighted = [replace(t, weight=timings.get(t.module, fallback)) for t in targets]
+	weighted.sort(key=lambda item: (-_target_weight(item), item.module))
+	return weighted
+
+
+def write_module_timings(summary_parts: list[Path], output_path: Path) -> None:
+	merged: dict[str, float] = {}
+	for path in summary_parts:
+		if not path.is_file():
+			continue
+		data = json.loads(path.read_text(encoding="utf-8"))
+		for module, seconds in (data.get("module_timings") or {}).items():
+			if isinstance(seconds, int | float) and seconds >= 0:
+				merged[str(module)] = round(float(seconds), 3)
+	output_path.parent.mkdir(parents=True, exist_ok=True)
+	output_path.write_text(json.dumps(dict(sorted(merged.items())), indent=2) + "\n", encoding="utf-8")
+
+
 def select_shard(targets: list[ModuleTarget], shard_index: int, shard_total: int) -> list[ModuleTarget]:
 	if shard_total <= 1:
 		return list(targets)
 	buckets: list[list[ModuleTarget]] = [[] for _ in range(shard_total)]
-	weights = [0] * shard_total
+	weights = [0.0] * shard_total
 	for target in targets:
 		idx = min(range(shard_total), key=lambda i: (weights[i], i))
 		buckets[idx].append(target)
-		weights[idx] += max(target.size, 1)
+		weights[idx] += _target_weight(target)
 	return buckets[shard_index - 1]
 
 
@@ -824,6 +887,8 @@ def run_parallel(
 	test_service=None,
 	shard: tuple[int, int] | None = None,
 	retries: int = 0,
+	timings_path: str | None = None,
+	write_timings: str | None = None,
 ) -> bool:
 	if sum(arg is not None for arg in (doctype, doctype_list_path, module_def, module, module_list_path)) > 1:
 		raise click.UsageError(
@@ -840,6 +905,8 @@ def run_parallel(
 	targets = _discover_targets(
 		site, sites_path, app, module, doctype, doctype_list_path, module_def, module_list_path
 	)
+	if timings_path:
+		targets = apply_module_timings(targets, load_module_timings(timings_path))
 	if shard is not None:
 		targets = select_shard(targets, shard[0], shard[1])
 	if not targets:
@@ -950,6 +1017,8 @@ def run_parallel(
 
 			if junit_xml_output:
 				merge_junit_xml([f["junit"] for f in worker_files if f["junit"]], Path(junit_xml_output))
+			if write_timings:
+				write_module_timings([f["summary"] for f in worker_files], Path(write_timings))
 			if coverage:
 				combined_cov = (
 					Path(os.environ["COVERAGE_FILE"])
@@ -1109,6 +1178,7 @@ def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 	queue = WorkQueue(Path(spec.queue_dir))
 	targets = queue.load_targets()
 	counts = {"modules_run": 0, "tests_run": 0, "failures": 0, "errors": 0, "skipped": 0}
+	module_timings: dict[str, float] = {}
 	passed = True
 	env_initialized = False
 	xml_output_file = None
@@ -1159,6 +1229,7 @@ def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 			while (item := queue.take_next(targets)) is not None:
 				counts["modules_run"] += 1
 				module_ok = True
+				module_start = time.monotonic()
 				try:
 					if spec.lightmode:
 						params = TestParameters(
@@ -1189,6 +1260,7 @@ def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 					counts["errors"] += 1
 					module_ok = False
 				finally:
+					module_timings[item["module"]] = round(time.monotonic() - module_start, 3)
 					_reset_module_state(spec.site, spec.sites_path)
 
 				if not module_ok:
@@ -1208,7 +1280,8 @@ def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 
 	if spec.summary_file:
 		Path(spec.summary_file).write_text(
-			json.dumps({**counts, "site": spec.site, "passed": passed}), encoding="utf-8"
+			json.dumps({**counts, "site": spec.site, "passed": passed, "module_timings": module_timings}),
+			encoding="utf-8",
 		)
 
 	return 0 if passed else 1

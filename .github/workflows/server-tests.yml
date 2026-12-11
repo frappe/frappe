@@ -97,6 +97,13 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
       - name: Run Tests
         run: |
           module_args=()
@@ -117,6 +124,8 @@ jobs:
             --shard "$SHARD/$SHARDS" \
             --retries 1 \
             --coverage \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${SHARD}.json" \
             "${module_args[@]}" || status=1
 
           if [ -n "$IMPACT_MAP_OUTFILE" ]; then
@@ -139,7 +148,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-mariadb-${{ matrix.index }}
-          path: ./sites/*coverage*.xml
+          path: |
+            ./sites/*coverage*.xml
+            ./sites/test-timings-*.json
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
@@ -396,6 +407,25 @@ jobs:
           fail_ci_if_error: true
           verbose: true
           flags: server
+
+      - name: Merge and cache test timings
+        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && needs.checkrun.outputs.tests == '' }}
+        run: |
+          python3 -c '
+          import glob, json
+          merged = {}
+          for p in sorted(glob.glob("coverage-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              json.dump(dict(sorted(merged.items())), open("test-timings.json", "w"), indent=2)
+          '
+
+      - name: Save test timings cache
+        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && needs.checkrun.outputs.tests == '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: test-timings.json
+          key: test-timings-${{ github.run_id }}
 
       - name: Merge test impact maps
         if: ${{ github.event_name == 'schedule' }}

@@ -28,17 +28,20 @@ from frappe.testing.parallel import (
 	_filter_mariadb_dump,
 	_load_lightmode_module_suite,
 	_sqlite_shm_root,
+	apply_module_timings,
 	cleanup_worker_sites,
 	clone_sqlite_worker_site,
 	discover_app_test_modules,
 	discover_doctype_test_modules,
 	load_module_list,
+	load_module_timings,
 	merge_junit_xml,
 	provision_worker_sites,
 	retry_failed_tests,
 	run_parallel,
 	run_worker,
 	select_shard,
+	write_module_timings,
 )
 from frappe.tests import UnitTestCase
 from frappe.utils.bench_helper import CliCtxObj
@@ -511,6 +514,57 @@ class TestParallelTests(UnitTestCase):
 		self.assertEqual([t.module for t in shard1], ["frappe.tests.test_a", "frappe.tests.test_d"])
 		self.assertEqual([t.module for t in shard2], ["frappe.tests.test_b", "frappe.tests.test_c"])
 		self.assertEqual(select_shard(targets[:1], 2, 2), [])
+
+	def test_module_timings_load_apply_shard_and_write(self):
+		with tempfile.TemporaryDirectory() as tmp:
+			tmp_dir = Path(tmp)
+			json_path = tmp_dir / "timings.json"
+			json_path.write_text(
+				json.dumps({"frappe.tests.test_small": 200.0, "frappe.tests.test_mid": 100.0}),
+				encoding="utf-8",
+			)
+			self.assertEqual(load_module_timings(tmp_dir / "missing.json"), {})
+			self.assertEqual(
+				load_module_timings(json_path),
+				{"frappe.tests.test_small": 200.0, "frappe.tests.test_mid": 100.0},
+			)
+
+			xml_path = tmp_dir / "junit.xml"
+			xml_path.write_text(
+				'<testsuites><testsuite name="s">'
+				'<testcase classname="frappe.tests.test_a.TestA" name="t1" time="1.5"/>'
+				'<testcase classname="frappe.tests.test_a.TestA" name="t2" time="2.5"/>'
+				"</testsuite></testsuites>",
+				encoding="utf-8",
+			)
+			self.assertEqual(load_module_timings(xml_path), {"frappe.tests.test_a": 4.0})
+
+			targets = [
+				ModuleTarget(app="frappe", module="frappe.tests.test_big_fast", size=100_000),
+				ModuleTarget(app="frappe", module="frappe.tests.test_small", size=100),
+				ModuleTarget(app="frappe", module="frappe.tests.test_mid", size=500),
+			]
+			weighted = apply_module_timings(targets, load_module_timings(json_path))
+			self.assertEqual(
+				[t.module for t in weighted],
+				["frappe.tests.test_small", "frappe.tests.test_big_fast", "frappe.tests.test_mid"],
+			)
+			shard1 = select_shard(weighted, 1, 2)
+			shard2 = select_shard(weighted, 2, 2)
+			self.assertEqual([t.module for t in shard1], ["frappe.tests.test_small"])
+			self.assertEqual(
+				[t.module for t in shard2],
+				["frappe.tests.test_big_fast", "frappe.tests.test_mid"],
+			)
+
+			s1, s2, out = tmp_dir / "w0.json", tmp_dir / "w1.json", tmp_dir / "out.json"
+			s1.write_text(json.dumps({"module_timings": {"frappe.tests.test_a": 1.25}}), encoding="utf-8")
+			s2.write_text(json.dumps({"module_timings": {"frappe.tests.test_b": 3.5}}), encoding="utf-8")
+			write_module_timings([s1, s2], out)
+			self.assertEqual(
+				json.loads(out.read_text(encoding="utf-8")),
+				{"frappe.tests.test_a": 1.25, "frappe.tests.test_b": 3.5},
+			)
 
 	def test_load_module_list_normalizes_paths_and_deduplicates(self):
 		with tempfile.TemporaryDirectory() as tmp:

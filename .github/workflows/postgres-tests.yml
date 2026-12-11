@@ -49,6 +49,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
+          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=2g
       smtp_server:
         image: rnwood/smtp4dev:3.7.1
         ports:
@@ -69,13 +70,22 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
       - name: Run Tests
         run: |
+          PGPASSWORD=travis psql -h 127.0.0.1 -U postgres -c "ALTER SYSTEM SET synchronous_commit = off; ALTER SYSTEM SET full_page_writes = off; SELECT pg_reload_conf();"
           bench --site test_site run-tests \
             --app frappe \
             --workers "$WORKERS" \
             --shard "$SHARD/$SHARDS" \
-            --retries 1
+            --retries 1 \
+            --timings-path "$RUNNER_TEMP/test-timings.json"
         env:
           DB: postgres
           SHARD: ${{ matrix.index }}
@@ -114,6 +124,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
+          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=2g
       smtp_server:
         image: rnwood/smtp4dev:3.7.1
         ports:
