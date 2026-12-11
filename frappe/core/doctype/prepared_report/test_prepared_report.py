@@ -46,7 +46,7 @@ class TestPreparedReport(IntegrationTestCase):
 
 	@timeout(seconds=20)
 	def wait_for_status(self, report, status):
-		frappe.db.commit()  # Flush changes first
+		frappe.db.commit()  # the worker must see the report; nosemgrep
 		while True:
 			frappe.db.rollback()  # read new data
 			report.reload()
@@ -63,7 +63,7 @@ class TestPreparedReport(IntegrationTestCase):
 		).insert()
 
 		if commit:
-			frappe.db.commit()
+			frappe.db.commit()  # the worker must see the report; nosemgrep
 
 		return doc
 
@@ -169,7 +169,7 @@ def test_report(**args):
 		if not report.ref_doctype:
 			report.ref_doctype = "ToDo"
 		report.insert()
-		frappe.db.commit()
+		frappe.db.commit()  # the worker must see the report; nosemgrep
 		yield report
 	finally:
 		delete_committed_docs("Report", report.name)
