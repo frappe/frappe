@@ -370,10 +370,10 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					],
 				},
 				{
-					title: __("One line: extra values show as +N"),
+					title: __("Grid cells: extra values show as +N"),
 					items: [
 						{
-							one_line: true,
+							short_count: true,
 							value: ["Accounts User", "Sales User", "Stock User", "System Manager"],
 							options: [
 								"Accounts User",

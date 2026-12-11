@@ -4,6 +4,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+  schedule:
+    # Run every day at midnight UTC / 5:30 IST
+    - cron: "0 0 * * *"
 
 concurrency:
   # Another label's event gets its own group, so it cannot cancel a run in progress.
@@ -15,15 +18,17 @@ permissions:
   contents: read
 
 env:
-  SHARD_COUNT: 4
+  # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
+  # workers finish close to 4 shards of 2 on fewer runner-minutes.
+  SHARD_COUNT: 2
   # Test processes that run side by side in one shard, each on its own copy of the site.
-  WORKERS: 2
+  WORKERS: 4
 
 jobs:
   checkrun:
     name: Plan Tests
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
       || (contains(github.event.pull_request.labels.*.name, 'sqlite')
       && (github.event.action != 'labeled' || github.event.label.name == 'sqlite')) }}
     runs-on: ubuntu-latest
@@ -78,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
-    name: Integration
+    name: Integration (SQLite, ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -93,7 +98,6 @@ jobs:
           disable-socketio: true
           # SQLite permits only one writer. Tests run serially in this job, hence disabling workers that can write queued setup jobs.
           disable-workers: true
-          enable-server-scripts: false
       - name: Prepare the site for tests
         shell: bash
         # One small module runs the setup wizard and creates the shared test records, so the

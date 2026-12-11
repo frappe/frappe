@@ -74,7 +74,7 @@ jobs:
 
   deps-vulnerable-check:
     name: 'Vulnerable Dependency Check'
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'Skip CI') }}
+    if: ${{ github.event_name != 'merge_group' && !contains(github.event.pull_request.labels.*.name, 'Skip CI') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -103,7 +103,7 @@ jobs:
   precommit:
     name: 'Pre-Commit'
     runs-on: ubuntu-latest
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
 
     steps:
       - uses: actions/checkout@v7

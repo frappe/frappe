@@ -242,6 +242,34 @@
 	border-color: var(--outline-gray-5);
 }
 
+.es-filter-picker .es-combobox__radio {
+	flex-shrink: 0;
+	box-sizing: border-box;
+	width: calc(var(--spacing) * 3.5);
+	height: calc(var(--spacing) * 3.5);
+	border: 1px solid var(--outline-gray-4);
+	border-radius: 50%;
+	background: var(--surface-base);
+	transition: border-color 120ms;
+}
+
+.es-filter-picker .es-menu__item[data-highlighted] > .es-combobox__radio {
+	border-color: var(--outline-gray-5);
+}
+
+.es-filter-picker
+	.es-menu__item:is([aria-selected="true"], [aria-checked="true"])
+	> .es-combobox__radio {
+	border-width: 4px;
+	border-color: var(--surface-gray-10);
+}
+
+.es-filter-picker
+	.es-menu__item:is([aria-selected="true"], [aria-checked="true"])[data-highlighted]
+	> .es-combobox__radio {
+	border-color: var(--surface-gray-9);
+}
+
 .es-filter-picker .es-menu__item:active > .es-combobox__check,
 .es-filter-picker .es-menu__item:active > .es-combobox__radio {
 	border-color: var(--outline-gray-6);
@@ -263,7 +291,9 @@
 	border-color: var(--surface-gray-8);
 }
 
-.es-filter-picker .es-menu__item:is([aria-selected="true"], [aria-checked="true"]):active > .es-combobox__radio {
+.es-filter-picker
+	.es-menu__item:is([aria-selected="true"], [aria-checked="true"]):active
+	> .es-combobox__radio {
 	border-color: var(--surface-gray-8);
 }
 
@@ -271,7 +301,9 @@
 	align-items: flex-start;
 }
 
-.es-filter-picker .es-menu__item:has(.es-menu__description) > :is(.es-combobox__check, .es-combobox__radio) {
+.es-filter-picker
+	.es-menu__item:has(.es-menu__description)
+	> :is(.es-combobox__check, .es-combobox__radio) {
 	margin-top: 1px;
 }
 
@@ -381,7 +413,8 @@
 	}
 }
 
-.es-filter-picker__condition:has(.es-filter-picker__value :focus, .es-filter-picker__input:focus, .es-filter-picker__segment:focus),
+.es-filter-picker__condition:has(.es-filter-picker__value
+		:focus, .es-filter-picker__input:focus, .es-filter-picker__segment:focus),
 .es-filter-picker__tools > .es-filter-picker__search:focus-within {
 	box-shadow: var(--es-filter-ring);
 }
@@ -391,7 +424,9 @@
 	box-shadow: inset 0 0 0 1px var(--outline-gray-2);
 }
 
-[data-theme="dark"] .es-filter-picker__condition:has(.es-filter-picker__value :focus, .es-filter-picker__input:focus, .es-filter-picker__segment:focus),
+[data-theme="dark"]
+	.es-filter-picker__condition:has(.es-filter-picker__value
+		:focus, .es-filter-picker__input:focus, .es-filter-picker__segment:focus),
 [data-theme="dark"] .es-filter-picker__tools > .es-filter-picker__search:focus-within {
 	box-shadow: inset 0 0 0 1px var(--outline-gray-2), var(--es-filter-ring);
 }
@@ -640,7 +675,8 @@
 	color: var(--ink-gray-8);
 }
 
-.es-filter-picker__calendar .air-datepicker-cell.-day-:is(.-selected-, .-range-from-, .-range-to-) {
+.es-filter-picker__calendar
+	.air-datepicker-cell.-day-:is(.-selected-, .-range-from-, .-range-to-) {
 	background: var(--fc-end);
 	color: var(--ink-base);
 }
@@ -660,7 +696,9 @@
 	width: 100%;
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-body--cells.-days- {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-body--cells.-days- {
 	row-gap: calc(var(--spacing) * 2);
 }
 
@@ -671,7 +709,9 @@
 	background: transparent;
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-::before {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-::before {
 	content: "";
 	position: absolute;
 	inset-block: 0;
@@ -682,32 +722,46 @@
 	border-radius: var(--radius);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-focus-::before {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-focus-::before {
 	background: var(--surface-gray-2);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-in-range- {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-in-range- {
 	background: var(--fc-band);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-:is(.-selected-, .-range-from-, .-range-to-)::before {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-:is(.-selected-, .-range-from-, .-range-to-)::before {
 	background: var(--fc-end);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-from-:not(.-range-to-) {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-range-from-:not(.-range-to-) {
 	background: linear-gradient(to right, transparent 50%, var(--fc-band) 50%);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-to-:not(.-range-from-) {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-range-to-:not(.-range-from-) {
 	background: linear-gradient(to left, transparent 50%, var(--fc-band) 50%);
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-from-:not(.-range-to-)::before {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-range-from-:not(.-range-to-)::before {
 	border-start-end-radius: 0;
 	border-end-end-radius: 0;
 }
 
-.es-filter-panel__picker .es-filter-picker__calendar[data-range] .air-datepicker-cell.-day-.-range-to-:not(.-range-from-)::before {
+.es-filter-panel__picker
+	.es-filter-picker__calendar[data-range]
+	.air-datepicker-cell.-day-.-range-to-:not(.-range-from-)::before {
 	border-start-start-radius: 0;
 	border-end-start-radius: 0;
 }
@@ -804,11 +858,13 @@
 
 @media (hover: hover) {
 	.es-filter-picker__slider:hover::-webkit-slider-thumb {
-		box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in srgb, var(--gray-600) 20%, transparent);
+		box-shadow: var(--shadow-md),
+			0 0 0 6px color-mix(in srgb, var(--gray-600) 20%, transparent);
 	}
 
 	.es-filter-picker__slider:hover::-moz-range-thumb {
-		box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in srgb, var(--gray-600) 20%, transparent);
+		box-shadow: var(--shadow-md),
+			0 0 0 6px color-mix(in srgb, var(--gray-600) 20%, transparent);
 	}
 }
 
@@ -822,11 +878,13 @@
 
 @media (hover: hover) {
 	[data-theme="dark"] .es-filter-picker__slider:hover::-webkit-slider-thumb {
-		box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in srgb, var(--gray-100) 20%, transparent);
+		box-shadow: var(--shadow-md),
+			0 0 0 6px color-mix(in srgb, var(--gray-100) 20%, transparent);
 	}
 
 	[data-theme="dark"] .es-filter-picker__slider:hover::-moz-range-thumb {
-		box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in srgb, var(--gray-100) 20%, transparent);
+		box-shadow: var(--shadow-md),
+			0 0 0 6px color-mix(in srgb, var(--gray-100) 20%, transparent);
 	}
 }
 
@@ -1315,12 +1373,9 @@
 	margin-inline: calc(var(--spacing) * 2) var(--es-sheet-gutter);
 }
 
-.es-bottom-sheet .es-filter-panel__picker :is(
-	.es-filter-picker--check,
-	.es-filter-picker__periods,
-	.es-filter-picker__calendar,
-	.es-filter-picker__extra
-) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	:is(.es-filter-picker--check, .es-filter-picker__periods, .es-filter-picker__calendar, .es-filter-picker__extra) {
 	padding-inline: calc(var(--spacing) * 2);
 }
 
@@ -1328,7 +1383,10 @@
 	padding-inline: 0;
 }
 
-.es-bottom-sheet .es-filter-panel__picker > .es-filter-picker > :not(.es-filter-picker__condition, .es-filter-picker__body, .es-filter-picker__head, .es-filter-picker__tools, .es-filter-picker__list, .es-filter-picker__extra, .es-menu__item) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	> .es-filter-picker
+	> :not(.es-filter-picker__condition, .es-filter-picker__body, .es-filter-picker__head, .es-filter-picker__tools, .es-filter-picker__list, .es-filter-picker__extra, .es-menu__item) {
 	margin-inline: calc(var(--spacing) * 2);
 }
 
@@ -1340,7 +1398,10 @@
 	padding-inline: calc(var(--spacing) * 4) var(--es-sheet-gutter);
 }
 
-.es-bottom-sheet .es-filter-panel__picker > .es-filter-picker.es-filter-picker--notice > .es-button {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	> .es-filter-picker.es-filter-picker--notice
+	> .es-button {
 	max-width: calc(100% - var(--spacing) * 4);
 	height: auto;
 	min-height: calc(var(--spacing) * 8);
@@ -1362,12 +1423,10 @@
 	min-width: 0;
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__calendar :is(
-	.air-datepicker--content,
-	.air-datepicker--navigation,
-	.air-datepicker-nav,
-	.air-datepicker-body
-) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__calendar
+	:is(.air-datepicker--content, .air-datepicker--navigation, .air-datepicker-nav, .air-datepicker-body) {
 	width: auto;
 	min-width: 0;
 }
@@ -1387,10 +1446,10 @@
 	--adp-cell-border-radius: var(--radius);
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__calendar :is(
-	.air-datepicker-body--day-names,
-	.air-datepicker-body--cells.-days-
-) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__calendar
+	:is(.air-datepicker-body--day-names, .air-datepicker-body--cells.-days-) {
 	grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
@@ -1501,7 +1560,11 @@
 	border-radius: var(--radius);
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-button:first-child + * {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-button:first-child
+	+ * {
 	margin-inline-start: 0;
 }
 
@@ -1510,7 +1573,10 @@
 	padding-inline: calc(var(--spacing) * 2);
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-filter-picker__input:has(+ .es-filter-picker__scan:not([hidden])) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-filter-picker__input:has(+ .es-filter-picker__scan:not([hidden])) {
 	flex: 1 0 0;
 	border-start-end-radius: 0;
 	border-end-end-radius: 0;
@@ -1527,7 +1593,10 @@
 	color: var(--ink-gray-7);
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-filter-picker__box-label {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-filter-picker__box-label {
 	display: flex;
 	flex: 0 0 0;
 	min-width: 0;
@@ -1544,15 +1613,26 @@
 	pointer-events: none;
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-filter-picker__input:placeholder-shown + .es-filter-picker__box-label {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-filter-picker__input:placeholder-shown
+	+ .es-filter-picker__box-label {
 	display: none;
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-filter-picker__value:has(> .es-filter-picker__input:placeholder-shown) + .es-filter-picker__box-label {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-filter-picker__value:has(> .es-filter-picker__input:placeholder-shown)
+	+ .es-filter-picker__box-label {
 	display: none;
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__condition > .es-filter-picker__input:not(:placeholder-shown):has(+ .es-filter-picker__box-label) {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__condition
+	> .es-filter-picker__input:not(:placeholder-shown):has(+ .es-filter-picker__box-label) {
 	padding-inline-end: calc(var(--spacing) * 14);
 }
 
@@ -1610,14 +1690,20 @@
 	}
 }
 
-.es-bottom-sheet .es-filter-panel__picker :is(.es-filter-picker__choices, .es-filter-picker__periods) > .es-button,
+.es-bottom-sheet
+	.es-filter-panel__picker
+	:is(.es-filter-picker__choices, .es-filter-picker__periods)
+	> .es-button,
 .es-bottom-sheet .es-filter-panel__picker .es-filter-picker__period-group > .es-button {
 	justify-content: center;
 	min-width: 0;
 	width: 100%;
 }
 
-.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__period-group > .es-filter-picker__period-menu {
+.es-bottom-sheet
+	.es-filter-panel__picker
+	.es-filter-picker__period-group
+	> .es-filter-picker__period-menu {
 	grid-column: 1 / -1;
 	justify-self: start;
 	width: auto;
@@ -1628,7 +1714,10 @@
 		--adp-nav-action-size: calc(var(--spacing) * 6);
 	}
 
-	.es-bottom-sheet .es-filter-panel__picker .es-filter-picker__calendar .air-datepicker-nav--title {
+	.es-bottom-sheet
+		.es-filter-panel__picker
+		.es-filter-picker__calendar
+		.air-datepicker-nav--title {
 		padding-inline: 0;
 		font-size: var(--text-sm);
 	}

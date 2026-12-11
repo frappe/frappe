@@ -231,7 +231,7 @@ def sync_server_tools() -> None:
 			).insert(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def unavailable_tools() -> list[str]:
 	"""The tools that cannot run while server scripts are off: execute and every Script tool.
 	A user who cannot read tools gets those on the agents they can read."""

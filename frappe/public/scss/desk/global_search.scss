@@ -33,9 +33,15 @@
 			}
 		}
 
+		.title-section {
+			position: relative;
+		}
+
 		.search-icon {
 			position: absolute;
-			top: 10px;
+			display: flex;
+			top: 50%;
+			transform: translateY(-50%);
 			z-index: 6;
 		}
 	}

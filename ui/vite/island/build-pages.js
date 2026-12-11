@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// The framework page-island build: one build for every Frappe UI page on the
-// bench.
+// The page-island build: every Frappe UI page of an app, one build per app.
 //
-//     node ui/vite/island/build-pages.js [--production] [--watch] [--force]
+//     node ui/vite/island/build-pages.js [--apps a,b] [--production] [--watch] [--force]
 //
-// A build whose inputs match the last one reuses its output. `--force` builds
-// anyway, and `--watch` always builds. See ./inputs.js.
+// Without `--apps` it builds every app on the bench. A build whose inputs match
+// the last one reuses its output. `--force` builds anyway, and `--watch` always
+// builds. See ./inputs.js.
 //
-// It is one build and not one per app, so every page island on the bench shares
-// a chunk for vue and a chunk for frappe-ui, and the Tailwind sheet is compiled
-// once instead of once per app. See
-// ../../island/decisions/0013-framework-builds-page-islands.md.
+// Each app's pages build on their own, into `<app>/dist/island/pages/`, so the
+// app's prebuilt assets carry them and a bench that installs the app builds
+// nothing. The pages of one app share a chunk for vue and one for frappe-ui. See
+// ../../island/decisions/0018-each-app-builds-its-page-islands.md.
 //
 // The vite root is `island-toolchain/` beside `ui/`, which exists only to hold
 // the build's own dependencies. A page island therefore compiles against
@@ -20,10 +20,10 @@
 
 import fs from "node:fs";
 
-import { benchPaths, findBenchRoot, loadFrappeBuildUtils, writeIslandAssets } from "./assets.js";
+import { benchPaths, findBenchRoot, loadFrappeBuildUtils, retireIslandBuild } from "./assets.js";
 import { buildIslands } from "./index.js";
 import { islandsUnchanged } from "./inputs.js";
-import { PAGE_ISLAND_SUBDIR, discoverPageIslands } from "./pages.js";
+import { LEGACY_PAGE_ISLAND_SUBDIR, PAGE_ISLAND_SUBDIR, discoverPageIslands } from "./pages.js";
 import { TOOLCHAIN_ROOT as root, installToolchain, toolchainResolver } from "./toolchain.js";
 
 const benchRoot = findBenchRoot(root);
@@ -34,36 +34,54 @@ if (!utils) {
 	process.exit(1);
 }
 
-const { entries, dirs } = discoverPageIslands(benchRoot, utils.app_list);
+const production = process.argv.includes("--production");
+const watch = process.argv.includes("--watch");
+const force = process.argv.includes("--force");
 
-if (!Object.keys(entries).length) {
-	// Nothing to build, but the last page may have just been deleted. This build
-	// owns its output directory and every assets.json key pointing into it, so it
-	// empties both here. Vite does that on a build, and there is no build to run.
-	const paths = benchPaths(benchRoot, "frappe", PAGE_ISLAND_SUBDIR);
-	await writeIslandAssets(paths, {});
-	fs.rmSync(paths.distDir, { recursive: true, force: true });
-	console.log("[island] no Frappe UI pages on this bench");
-	process.exit(0);
+// The bench-wide build wrote every app's pages into framework's dist. Retiring it drops them all,
+// so this run builds every app's. Remove after version 17
+const retired = await retireIslandBuild(
+	benchPaths(benchRoot, "frappe", LEGACY_PAGE_ISLAND_SUBDIR)
+);
+const apps = retired ? utils.app_list : requestedApps();
+
+let installed = false;
+for (const app of apps) {
+	const { entries, dirs } = discoverPageIslands(benchRoot, app);
+	const paths = benchPaths(benchRoot, app, PAGE_ISLAND_SUBDIR);
+
+	// The app's last page may have just been deleted.
+	if (!Object.keys(entries).length) {
+		if (fs.existsSync(paths.distDir)) await retireIslandBuild(paths);
+		continue;
+	}
+
+	const options = { app, root, subdir: PAGE_ISLAND_SUBDIR, entries, production, watch };
+	if (!watch && !force && islandsUnchanged(options)) {
+		console.log(
+			`[island] ${app}'s page islands are unchanged since the last build, so reusing them`
+		);
+		continue;
+	}
+
+	if (!installed) installToolchain();
+	installed = true;
+	await buildIslands({ ...options, stampInputs: true, plugins: [toolchainResolver(dirs)] });
 }
 
-const options = {
-	// The output belongs to framework, which runs the build, and not to any one
-	// app whose pages it happens to hold.
-	app: "frappe",
-	root,
-	subdir: PAGE_ISLAND_SUBDIR,
-	entries,
-	production: process.argv.includes("--production"),
-	watch: process.argv.includes("--watch"),
-	stampInputs: true,
-};
+/** The apps `--apps` names, or every app on the bench without it. */
+function requestedApps() {
+	const index = process.argv.indexOf("--apps");
+	if (index === -1) return utils.app_list;
 
-if (!options.watch && !process.argv.includes("--force") && islandsUnchanged(options)) {
-	console.log("[island] page islands are unchanged since the last build, so reusing them");
-	process.exit(0);
+	const names = process.argv[index + 1];
+	if (!names || names.startsWith("--")) {
+		console.error("[island] --apps takes a comma-separated list of apps");
+		process.exit(1);
+	}
+	const apps = names.split(",");
+	const missing = apps.filter((app) => !utils.app_list.includes(app));
+	if (missing.length)
+		console.warn(`[island] not on this bench, so skipped: ${missing.join(", ")}`);
+	return apps.filter((app) => utils.app_list.includes(app));
 }
-
-installToolchain();
-
-await buildIslands({ ...options, plugins: [toolchainResolver(dirs)] });

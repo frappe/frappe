@@ -75,7 +75,7 @@ ONE_CLICK_PROVIDERS: dict[Provider, dict] = {
 }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_one_click_services() -> dict[str, dict]:
 	"""Email Account services this site can add in one click now, each with its provider's label and
 	client ID (Google's only, for a Workspace admin to allow): the providers Frappe Cloud has turned on

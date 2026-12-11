@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 
 import frameworkUI from "../index.js";
 import {
+	ISLAND_BUILD_FOLDERS,
 	benchPaths,
 	findBenchRoot,
 	islandCssKey,
@@ -166,15 +167,14 @@ export function islandConfig(context) {
 			hoistTransitiveImports(),
 			islandStylesheet(context),
 			...(context.stampInputs ? [cssImports(context)] : []),
+			emptyOwnOutput(context.paths.distDir),
 			emitIslands(context),
 			...(context.plugins ?? []),
 		],
 		build: {
 			outDir: context.paths.distDir,
-			// The app's islands own this directory, so emptying it cannot touch
-			// the legacy pipeline's output or another app's islands. An entry
-			// the app dropped leaves in the same build.
-			emptyOutDir: true,
+			// `emptyOwnOutput` empties it instead, around a nested build's folder.
+			emptyOutDir: false,
 			minify: context.mode === "production",
 			sourcemap: false,
 			// One stylesheet for the app, adopted into every island's shadow
@@ -202,6 +202,24 @@ export function islandConfig(context) {
 				},
 			},
 			watch: context.watch ? {} : null,
+		},
+	};
+}
+
+/**
+ * Empty the build's own output before it is written: the files in its
+ * directory, `chunks/` and `assets/`. An entry the app dropped leaves in the
+ * same build. Any other folder holds another build's output, such as an app's
+ * page islands in `island/pages/`, and stays.
+ */
+function emptyOwnOutput(distDir) {
+	return {
+		name: "island-empty-own-output",
+		renderStart() {
+			if (!fs.existsSync(distDir)) return;
+			for (const entry of fs.readdirSync(distDir, { withFileTypes: true }))
+				if (!entry.isDirectory() || ISLAND_BUILD_FOLDERS.has(entry.name))
+					fs.rmSync(path.join(distDir, entry.name), { recursive: true, force: true });
 		},
 	};
 }

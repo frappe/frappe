@@ -225,7 +225,7 @@ class NotificationWebhookURL(Document):
 			return None
 		return "success"
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def send_test_message(self, message: str, reference_doctype: str, reference_name: str) -> str | None:
 		"""Send a test message using a webhook managed by the current user."""
 		frappe.only_for("System Manager")

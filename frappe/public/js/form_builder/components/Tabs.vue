@@ -62,10 +62,8 @@ function remove_tab(tab, event, force = false) {
 	// page 1 always exists. The header hides its delete button, but Backspace bypasses that
 	if (store.is_web_form && store.form.layout.tabs.length === 1) return;
 
-	if (store.is_customize_form && store.current_tab.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	} else if (store.has_standard_field(store.current_tab)) {
+	store.check_removable(tab);
+	if (store.has_standard_field(tab)) {
 		delete_tab(tab);
 	} else if (is_tab_empty(tab)) {
 		delete_tab(tab, true);

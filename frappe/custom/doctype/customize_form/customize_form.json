@@ -360,7 +360,7 @@
   },
   {
    "default": "Search",
-   "description": "How Link fields to this DocType load their options. Search: fetch matches as the user types. Select: load the whole list once, without a search box (for short lists).",
+   "description": "How Link fields to this DocType load their options. Search: fetch matches as the user types. Select: load the whole list once, without a search box (for short lists). Works only with Enable Combobox Fields (Beta) on in System Settings.",
    "fieldname": "link_display_mode",
    "fieldtype": "Select",
    "label": "Link Display Mode",
@@ -369,7 +369,7 @@
   {
    "default": "0",
    "depends_on": "eval:doc.image_field",
-   "description": "Show the Image Field as an avatar in Link field dropdowns.",
+   "description": "Show the Image Field as an avatar in Link field dropdowns. Works only with Enable Combobox Fields (Beta) on in System Settings.",
    "fieldname": "show_image_in_link",
    "fieldtype": "Check",
    "label": "Show Image in Link Fields"

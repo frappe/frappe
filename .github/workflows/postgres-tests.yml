@@ -1,0 +1,127 @@
+name: Postgres
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+  schedule:
+    # Run every day at midnight UTC / 5:30 IST
+    - cron: "0 0 * * *"
+
+concurrency:
+  # Another label's event gets its own group, so it cannot cancel a run in progress.
+  group: postgres-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'labeled' && github.event.label.name != 'postgres' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Integration (Postgres, ${{ matrix.index }})
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'postgres')
+      && (github.event.action != 'labeled' || github.event.label.name == 'postgres')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NODE_ENV: "production"
+      # noisy 3rd party library warnings
+      PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
+      DB_ROOT_PASSWORD: db_root
+      WORKERS: 2
+      SHARDS: 2
+
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [1, 2]
+    services:
+      postgres:
+        image: postgres:18.0
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: travis
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+      smtp_server:
+        image: rnwood/smtp4dev:3.7.1
+        ports:
+          - 2525:25
+          - 3000:80
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        name: Environment Setup
+        with:
+          python-version: '3.14'
+          node-version: 24
+          disable-socketio: true
+          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
+          db: postgres
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+
+      - name: Site Setup
+        run: |
+          # one more site per extra worker, copied from the first, so the workers do not share data
+          if [ "$WORKERS" -gt 1 ]; then
+            bench --site test_site backup --backup-path-db "$RUNNER_TEMP/test_site.sql.gz"
+          fi
+          for worker in $(seq 2 "$WORKERS"); do
+            site="test_site_$worker"
+            echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
+            bench new-site "$site" \
+              --db-type postgres \
+              --db-host 127.0.0.1 \
+              --db-name "test_frappe_$worker" \
+              --db-password test_frappe \
+              --source-sql "$RUNNER_TEMP/test_site.sql.gz"
+            jq -s --arg host "http://$site:8000" '.[1] + .[0] + {host_name: $host}' \
+              "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
+            mv site_config.json "sites/$site/site_config.json"
+          done
+
+      - name: Run Tests
+        run: |
+          cd sites
+          pids=()
+          for worker in $(seq 1 "$WORKERS"); do
+            site="test_site"
+            if [ "$worker" -gt 1 ]; then
+              site="test_site_$worker"
+            fi
+            SITE="$site" \
+            BUILD_NUMBER=$(( (SHARD - 1) * WORKERS + worker )) \
+            TOTAL_BUILDS=$(( SHARDS * WORKERS )) \
+              ../env/bin/python3 ../apps/frappe/.github/helper/ci.py &> "worker-$worker.log" &
+            pids+=($!)
+          done
+
+          status=0
+          for worker in $(seq 1 "$WORKERS"); do
+            wait "${pids[$((worker - 1))]}" || status=1
+            echo "::group::Worker $worker"
+            cat "worker-$worker.log"
+            echo "::endgroup::"
+          done
+          exit $status
+        env:
+          DB: postgres
+          CAPTURE_COVERAGE: false
+          SHARD: ${{ matrix.index }}
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: |
+          cat bench_start.log || true
+          cd logs
+          for f in ${GITHUB_WORKSPACE}/*.log*; do
+            echo "Printing log: $f";
+            cat $f
+          done

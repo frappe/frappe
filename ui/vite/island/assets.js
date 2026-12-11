@@ -6,9 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-const { update_assets_json, merge_island_assets } = createRequire(import.meta.url)(
-	"../../../esbuild/assets_json.js"
-);
+const { update_assets_json, merge_island_assets, ISLAND_BUILD_FOLDERS } = createRequire(
+	import.meta.url
+)("../../../esbuild/assets_json.js");
+
+export { ISLAND_BUILD_FOLDERS };
 
 /** Suffixes that make an island key unmistakable to the module loader. */
 export const ISLAND_JS_SUFFIX = ".island.js";
@@ -48,10 +50,10 @@ export function findBenchRoot(from) {
 /**
  * Every path the build writes to or reads from, derived from one bench root.
  *
- * `subdir` names the output directory under the app's dist. A build owns every
- * assets.json key pointing into its own directory, so two builds that write for
- * the same app need two directories or they drop each other's keys. The
- * framework page-island build passes its own.
+ * `subdir` names the output directory under the app's dist. A build owns the
+ * assets.json keys pointing at files directly in its directory, so two builds
+ * that write for the same app need two directories or they drop each other's
+ * keys. The page-island build passes its own, `island/pages`.
  */
 export function benchPaths(benchRoot, app, subdir = ISLAND_DIST_SUBDIR) {
 	const sitesPath = path.join(benchRoot, "sites");
@@ -108,8 +110,10 @@ export async function writeIslandAssets(paths, relMap) {
  * keys that point into it.
  *
  * @param {Object} paths  from `benchPaths`, for the retired build's directory
+ * @returns {Promise<boolean>}  whether there was anything to remove
  */
 export async function retireIslandBuild(paths) {
+	const existed = fs.existsSync(paths.distDir);
 	fs.rmSync(paths.distDir, { recursive: true, force: true });
 	const ownPrefix = `${paths.urlPrefix}/`;
 	const owned = ([, url]) => url.startsWith(ownPrefix);
@@ -117,13 +121,14 @@ export async function retireIslandBuild(paths) {
 	try {
 		assets = JSON.parse(fs.readFileSync(paths.assetsJsonPath, "utf-8"));
 	} catch {
-		return;
+		return existed;
 	}
-	if (!Object.entries(assets).some(owned)) return;
+	if (!Object.entries(assets).some(owned)) return existed;
 	await update_assets_json(paths.assetsJsonPath, (existing) =>
 		Object.fromEntries(Object.entries(existing).filter((entry) => !owned(entry)))
 	);
 	await invalidateAssetsCache(paths);
+	return true;
 }
 
 /**

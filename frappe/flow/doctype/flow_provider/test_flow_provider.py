@@ -107,6 +107,25 @@ class TestSiteKeyCredentials(IntegrationTestCase):
 		self.assertEqual(litellm_route("grove/gpt-x", gateway), ("openai/gpt-x", f"{gateway}/openai/v1"))
 		self.assertEqual(litellm_route("openai/gpt-x", None), ("openai/gpt-x", None))
 
+		# a provider LiteLLM maps for chat only embeds by another route, at the same base
+		server = "http://models.example.com/v1"
+		self.assertEqual(litellm_route("custom_openai/emb-x", server), ("custom_openai/emb-x", server))
+		self.assertEqual(
+			litellm_route("custom_openai/emb-x", server, embedding=True), ("openai/emb-x", server)
+		)
+		self.assertEqual(
+			litellm_route("ollama_chat/nomic-embed-text", "http://localhost:11434", embedding=True),
+			("ollama/nomic-embed-text", "http://localhost:11434"),
+		)
+		# without an address it would reach OpenAI itself
+		self.assertEqual(
+			litellm_route("custom_openai/emb-x", None, embedding=True), ("custom_openai/emb-x", None)
+		)
+		self.assertEqual(
+			litellm_route("openai/text-embedding-3-small", None, embedding=True),
+			("openai/text-embedding-3-small", None),
+		)
+
 	def test_a_grove_model_without_a_site_key_says_so(self):
 		name = self._grove_model("gpt-x")
 		with (

@@ -1,5 +1,4 @@
 import frappe
-import frappe.www.list
 from frappe import _
 
 no_cache = 1
@@ -54,7 +53,7 @@ def get_first_login(client):
 	return login_date
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_client(client_id: str):
 	active_client_id_tokens = frappe.get_all(
 		"OAuth Bearer Token", filters=[["user", "=", frappe.session.user], ["client", "=", client_id]]

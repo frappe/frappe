@@ -218,7 +218,7 @@ test.describe("Phone tab bar", () => {
 		let release_bundle;
 		const bundle_held = new Promise((resolve) => (release_bundle = resolve));
 		await page.route(
-			/\/page-island\/frappe\.page\.notifications\.island\.[^/]+\.js$/,
+			/\/island\/pages\/frappe\.page\.notifications\.island\.[^/]+\.js$/,
 			(route) => bundle_held.then(() => route.continue())
 		);
 

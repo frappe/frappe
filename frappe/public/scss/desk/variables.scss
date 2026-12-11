@@ -37,19 +37,6 @@ $desk-colors: (
 	@return if(index((warning, light), $name), $gray-900, #fff);
 }
 
-// modal
-$modal-content-bg: var(--modal-bg);
-$modal-content-border-width: 0;
-$modal-content-border-radius: var(--radius-xl);
-$modal-content-inner-border-radius: var(--radius-xl);
-$modal-content-box-shadow-xs: var(--elevation-xl);
-$modal-content-box-shadow-sm-up: var(--elevation-xl);
-$modal-dialog-margin-y-sm-up: 3rem;
-$modal-sm: 28rem;
-$modal-md: 32rem;
-$modal-lg: 48rem;
-$modal-xl: 72rem;
-
 // input
 $input-bg: var(--control-bg);
 $input-placeholder-color: var(--gray-500);

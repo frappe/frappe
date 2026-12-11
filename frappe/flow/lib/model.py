@@ -13,6 +13,8 @@ from frappe import _
 # Grove, Frappe Cloud's AI gateway, keyed by site config: the provider of its models
 SITE_PROVIDER = "grove"
 ENABLED_CACHE_KEY = "flow_enabled"
+# providers LiteLLM maps for chat only, and the route it embeds their models by
+LITELLM_EMBEDDING_ROUTES = {"custom_openai": "openai", "ollama_chat": "ollama"}
 
 
 def is_enabled() -> bool:
@@ -127,10 +129,14 @@ def site_credentials() -> dict[str, Any]:
 	return {"api_key": key["api_key"], "base_url": key["gateway_url"]}
 
 
-def litellm_route(model_id: str, api_base: str | None) -> tuple[str, str | None]:
+def litellm_route(model_id: str, api_base: str | None, embedding: bool = False) -> tuple[str, str | None]:
 	"""The model and base for calling LiteLLM here, outside the flow server: a Grove model's are
-	behind its gateway's API, picked as the flow server picks it."""
+	behind its gateway's API, picked as the flow server picks it. Credentials are looked up by
+	`model_id` before this, as the route may name another provider."""
 	if not model_id.startswith(f"{SITE_PROVIDER}/"):
+		provider, _sep, model = model_id.partition("/")
+		if embedding and api_base and provider in LITELLM_EMBEDDING_ROUTES:
+			return f"{LITELLM_EMBEDDING_ROUTES[provider]}/{model}", api_base
 		return model_id, api_base
 	from flow_harness.model.providers.grove import grove_route
 

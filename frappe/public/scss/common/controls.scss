@@ -4,6 +4,28 @@
 @import "datepicker";
 @import "phone_picker";
 
+.tooltip-content {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	z-index: 1050;
+	padding: 2px 6px;
+	border-radius: var(--radius);
+	background-color: var(--bg-dark-gray);
+	color: var(--text-dark);
+	font-size: var(--text-xs);
+	opacity: 0;
+	cursor: copy;
+	transition: opacity 0.3s, transform 3s;
+	pointer-events: none;
+}
+
+.show-tooltip .frappe-control:hover .tooltip-content {
+	opacity: 1;
+	transform: translate3d(0, 0, 0);
+	pointer-events: auto;
+}
+
 // password
 .frappe-control[data-fieldtype="Password"] {
 	.control-input-wrapper {
@@ -252,7 +274,8 @@
 
 .frappe-control:not([data-fieldtype="MultiSelectPills"]):not([data-fieldtype="Table MultiSelect"]) {
 	&.has-error {
-		input {
+		// the combobox paints its own error ring
+		input:not(.es-combobox__value) {
 			border: 1px solid var(--error-border);
 
 			&:focus {
@@ -265,7 +288,8 @@
 .frappe-control[data-fieldtype="MultiSelectPills"],
 .frappe-control[data-fieldtype="Table MultiSelect"] {
 	&.has-error {
-		.control-input {
+		// the combobox paints its own error ring
+		.control-input:not(:has(.es-combobox)) {
 			border: 1px solid var(--error-border);
 			border-radius: var(--radius);
 		}
@@ -881,4 +905,9 @@ label.switch-control {
 .frappe-control[data-fieldtype="Vue Component"] .vue-component-unavailable {
 	color: var(--text-muted);
 	font-size: var(--text-sm);
+}
+
+// the open-link arrow of Link fields, classic and combobox, points the way the page reads
+[dir="rtl"] :is(.link-field, .es-combobox) .btn-open svg {
+	transform: scaleX(-1);
 }

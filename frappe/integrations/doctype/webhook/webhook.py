@@ -143,7 +143,7 @@ class Webhook(Document):
 			except Exception:
 				frappe.throw(_("Invalid Webhook Secret"))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_meets_condition(self, preview_document: str):
 		if not self.condition:
 			return _("Yes")
@@ -155,7 +155,7 @@ class Webhook(Document):
 			return _("Failed to evaluate conditions: {}").format(str(e))
 		return _("Yes") if met_condition else _("No")
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_request_body(self, preview_document: str):
 		try:
 			doc = frappe.get_cached_doc(self.webhook_doctype, preview_document)
@@ -412,7 +412,7 @@ def get_webhook_data(doc, webhook):
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_queues():
 	"""Fetches all workers and returns a list of available queue names."""
 	frappe.only_for("System Manager")

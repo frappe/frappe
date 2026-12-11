@@ -171,7 +171,7 @@ class StudioPage(Document):
 		if self.has_script_file():
 			self.db_set("script", frappe.read_file(self.get_script_file_path()), update_modified=False)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_copy(self, blocks: list | str | None = None) -> dict:
 		"""Page settings, data sources, variables, script and the components `blocks` use, for copy-paste."""
 		self.check_permission("read")
@@ -187,7 +187,7 @@ class StudioPage(Document):
 			"script": script,
 		}
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_dependencies(self, blocks: list | str, script: str = "") -> dict:
 		"""What `blocks` (and `script`) need from outside themselves, for copy-paste: Studio components,
 		app files, and this page's data sources and variables they reference."""
@@ -329,7 +329,7 @@ class StudioPage(Document):
 	def get_export_docname(self):
 		return frappe.scrub(self.page_title)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def save_draft(self, draft_blocks: str, known_modified: str | None = None):
 		"""Persist the editor's working blocks under the optimistic lock (see reject_if_stale)."""
 		self.reject_if_stale(known_modified)
@@ -338,7 +338,7 @@ class StudioPage(Document):
 		self.save()
 		return self.modified
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def save_page_field(
 		self, fieldname: str | dict, value: str | int | None = None, known_modified: str | None = None
 	):
@@ -368,7 +368,7 @@ class StudioPage(Document):
 				title=_("Page changed"),
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def publish(self, known_modified: str | None = None, **kwargs):
 		self.reject_if_stale(known_modified)
 		frappe.form_dict.update(kwargs)
@@ -392,12 +392,12 @@ class StudioPage(Document):
 			if block.get("componentName") == "Variants"
 		]
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def unpublish(self):
 		self.published = 0
 		self.save()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def revert(self, known_modified: str | None = None):
 		self.reject_if_stale(known_modified)
 		self.draft_blocks = None
@@ -481,7 +481,7 @@ def get_blocks(page) -> list[dict]:
 	return [*(parse_json(page.blocks) or []), *(parse_json(page.draft_blocks) or [])]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @has_page_write_perm()
 def keep_variant(app_name: str, page_name: str, block_id: str, option_name: str) -> None:
 	"""Collapse a Variants block to its chosen child and delete the other options."""

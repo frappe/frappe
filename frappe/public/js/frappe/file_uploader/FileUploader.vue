@@ -14,7 +14,7 @@
 					{{ __("Drag and drop files here or upload from") }}
 				</div>
 				<div class="mt-3 text-center">
-					<button class="btn btn-file-upload" @click="browse_files">
+					<button class="btn-file-upload" @click="browse_files">
 						<svg
 							width="30"
 							height="30"
@@ -65,7 +65,7 @@
 						:accept="(restrictions.allowed_file_types || []).join(', ')"
 					/>
 					<button
-						class="btn btn-file-upload"
+						class="btn-file-upload"
 						v-if="!disable_file_browser"
 						@click="show_file_browser = true"
 					>
@@ -94,7 +94,7 @@
 						<div class="mt-1">{{ __("Library") }}</div>
 					</button>
 					<button
-						class="btn btn-file-upload"
+						class="btn-file-upload"
 						v-if="allow_web_link"
 						@click="show_web_link = true"
 					>
@@ -127,11 +127,7 @@
 						</svg>
 						<div class="mt-1">{{ __("Link") }}</div>
 					</button>
-					<button
-						v-if="allow_take_photo"
-						class="btn btn-file-upload"
-						@click="capture_image"
-					>
+					<button v-if="allow_take_photo" class="btn-file-upload" @click="capture_image">
 						<svg
 							width="30"
 							height="30"
@@ -151,7 +147,7 @@
 					</button>
 					<button
 						v-if="allow_google_drive && google_drive_settings.enabled"
-						class="btn btn-file-upload"
+						class="btn-file-upload"
 						@click="show_google_drive_picker"
 					>
 						<svg width="30" height="30">
@@ -164,7 +160,7 @@
 						<div class="mt-1">{{ __("Google Drive") }}</div>
 					</button>
 					<template v-for="option in additional_upload_handlers">
-						<button class="btn btn-file-upload" @click="option.wrappedAction">
+						<button class="btn-file-upload" @click="option.wrappedAction">
 							<svg
 								v-if="typeof option.icon === 'string'"
 								v-html="option.icon"
@@ -858,9 +854,19 @@ defineExpose({
 }
 
 .btn-file-upload {
-	background-color: transparent;
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
 	border: none;
-	box-shadow: none;
+	border-radius: var(--radius);
+	background-color: transparent;
+	color: var(--text-muted);
 	font-size: var(--text-xs);
+	line-height: 1.5;
+	cursor: pointer;
+}
+</style>
+
+<style>
+.file-uploader-dialog .modal-dialog {
+	max-width: 575px;
 }
 </style>

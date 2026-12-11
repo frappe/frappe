@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
@@ -530,8 +531,12 @@ class DocType(Document):
 		for d in self.get("fields"):
 			if d.fieldtype:
 				if not getattr(d, "fieldname", None):
-					if d.label:
-						d.fieldname = d.label.strip().lower().replace(" ", "_").strip("?")
+					d.fieldname = "".join(
+						c
+						for c in (d.label or "").strip().lower().replace(" ", "_")
+						if c == "_" or unicodedata.category(c)[0] in "LMN"
+					).strip("_")
+					if d.fieldname:
 						if d.fieldname in restricted:
 							d.fieldname = d.fieldname + "1"
 						if d.fieldtype == "Section Break":
@@ -1058,8 +1063,6 @@ class DocType(Document):
 			if not os.path.exists(templates_path):
 				os.makedirs(templates_path)
 			make_boilerplate("templates/controller.html", self.as_dict())
-			make_boilerplate("templates/controller_list.html", self.as_dict())
-			make_boilerplate("templates/controller_row.html", self.as_dict())
 
 	def export_types_to_controller(self):
 		from frappe.modules.utils import get_module_app

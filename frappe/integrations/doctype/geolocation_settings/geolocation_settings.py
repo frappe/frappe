@@ -48,7 +48,7 @@ class GeolocationSettings(Document):
 				)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def autocomplete(txt: str) -> list[dict]:
 	if not txt:
 		return []

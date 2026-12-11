@@ -658,6 +658,7 @@ Object.assign(frappe.views.ListView.prototype, {
 			$('<button type="button" class="es-menu__item" role="option"></button>')
 				.attr({
 					"aria-selected": String(picked),
+					"data-state": picked ? "checked" : null,
 					"aria-disabled": locked || null,
 					"data-fieldname": fieldname,
 				})

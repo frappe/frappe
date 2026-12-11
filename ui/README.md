@@ -248,7 +248,7 @@ const emit = defineEmits(["title", "actions"]);
 
 The island is named `<app>.page.<page name>`, derived from the Page on both sides, so `<Island name="insights.page.sales-dashboard">` hosts the same page inside a frappe-ui app.
 
-**What a page island may import.** Framework builds these, one build for every page on the bench, rooted at `apps/frappe/island-toolchain/`. So a page island compiles against `frappe-ui`, `@framework/ui`, `vue` and what those bring, and nothing of the app's own. See [decision 0013](island/decisions/0013-framework-builds-page-islands.md).
+**What a page island may import.** Framework builds these, one build per app into `sites/assets/<app>/dist/island/pages/`, rooted at `apps/frappe/island-toolchain/`. So a page island compiles against `frappe-ui`, `@framework/ui`, `vue` and what those bring, and nothing of the app's own. See [decision 0013](island/decisions/0013-framework-builds-page-islands.md) and [decision 0018](island/decisions/0018-each-app-builds-its-page-islands.md).
 
 **A page the app draws itself.** A page that needs the app's own components names one of the app's islands instead, in the Page's `island` field:
 

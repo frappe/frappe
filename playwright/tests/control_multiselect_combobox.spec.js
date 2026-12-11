@@ -38,7 +38,7 @@ test.describe("Control MultiSelect (combobox)", () => {
 	const field = (page, fieldname) =>
 		page.locator(`.frappe-control[data-fieldname=${fieldname}] .es-combobox`).first();
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-	const search = (page) => page.locator("input.es-combobox__value:focus");
+	const search = (page) => panel(page).locator("input.es-combobox__input:focus");
 	const option = (page, text) =>
 		panel(page).locator(".es-combobox__list [role='option']", { hasText: text }).first();
 	const pills = (page, fieldname) =>
@@ -138,11 +138,13 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await option(page, "Beta").click();
 		await option(page, "Alpha").click();
 		await expect.poll(() => value_of("pills")).toEqual(["Beta", "Alpha"]);
-		// Backspace in the empty search removes the last pill
+		// Backspace in the list's search only edits the search; on the closed field it removes the last pill
 		await search(page).press("Backspace");
-		await expect.poll(() => value_of("pills")).toEqual(["Beta"]);
+		await expect.poll(() => value_of("pills")).toEqual(["Beta", "Alpha"]);
 		await search(page).press("Escape");
 		await expect(panel(page)).toHaveCount(0);
+		await page.keyboard.press("Backspace");
+		await expect.poll(() => value_of("pills")).toEqual(["Beta"]);
 
 		// get_data rows are filtered by the typed text, and any typed text can be added
 		await field(page, "tags").click();
@@ -152,6 +154,10 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(panel(page).locator(".es-combobox__footer")).toContainText('Use "Foxtrot"');
 		await search(page).press("Enter");
 		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot"]);
+		// a list keeps a comma inside a value
+		await search(page).fill("10,5 mm");
+		await search(page).press("Enter");
+		await expect.poll(() => value_of("tags")).toEqual(["Foxtrot", "10,5 mm"]);
 		await search(page).press("Escape");
 
 		// MultiSelect: the default shows under Selected, and the value is a comma string
@@ -175,6 +181,15 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(search(page)).toHaveValue("");
 		await expect(panel(page)).toBeVisible();
 		await expect.poll(() => value_of("emails")).toBe("someone@example.com");
+		// a comma separates values in the comma string
+		await search(page).fill("a@example.com, b@example.com,");
+		await expect(panel(page).locator(".es-combobox__footer")).toContainText(
+			"Use a@example.com, b@example.com"
+		);
+		await search(page).press("Enter");
+		await expect
+			.poll(() => value_of("emails"))
+			.toBe("someone@example.com, a@example.com, b@example.com");
 		await search(page).press("Escape");
 	});
 });

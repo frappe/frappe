@@ -64,13 +64,17 @@ export default class GridImport {
 
 	get_docfields() {
 		const has_perm = (df) => this.grid.frm.get_perm(cint(df.permlevel), this.permission);
+		const is_importable = (df) => this.permission === "read" || !df.read_only;
 		return (this.docfields ??= [
 			{ fieldname: ID_FIELDNAME, label: __("ID"), fieldtype: "Data" },
 			...frappe
 				.get_meta(this.grid.df.options)
 				.fields.filter(
 					(df) =>
-						frappe.model.is_value_type(df.fieldtype) && !df.is_virtual && has_perm(df)
+						frappe.model.is_value_type(df.fieldtype) &&
+						!df.is_virtual &&
+						has_perm(df) &&
+						is_importable(df)
 				),
 		]);
 	}
@@ -1168,7 +1172,7 @@ export default class GridImport {
 	get_unmapped_mandatory_labels(column_map) {
 		const mapped = new Set(Object.values(column_map));
 		return this.get_docfields()
-			.filter((df) => df.reqd && !df.default && !df.read_only && !mapped.has(df.fieldname))
+			.filter((df) => df.reqd && !df.default && !mapped.has(df.fieldname))
 			.map((df) => this.get_field_label(df.fieldname));
 	}
 
