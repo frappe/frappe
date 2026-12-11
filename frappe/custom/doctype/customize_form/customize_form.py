@@ -27,7 +27,7 @@ from frappe.custom.doctype.property_setter.property_setter import delete_propert
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
-from frappe.model.meta import trim_table
+from frappe.model.meta import clear_meta_cache, trim_table
 from frappe.utils import cint
 
 
@@ -249,6 +249,8 @@ class CustomizeForm(Document):
 		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
+		# custom field checks cache the meta with the new fields
+		frappe.db.after_rollback.add(lambda: clear_meta_cache(self.doc_type))
 		self.update_custom_fields()
 		self.set_property_setters()
 		self.set_name_translation()
@@ -521,7 +523,13 @@ class CustomizeForm(Document):
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
 
-		d.insert()
+		# skip the schema update here: save_customization runs it after every check, and its DDL commits
+		in_create_custom_fields = frappe.flags.in_create_custom_fields
+		frappe.flags.in_create_custom_fields = True
+		try:
+			d.insert()
+		finally:
+			frappe.flags.in_create_custom_fields = in_create_custom_fields
 		df.fieldname = d.fieldname
 
 		if df.get("in_global_search"):
