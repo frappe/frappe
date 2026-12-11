@@ -932,14 +932,9 @@ class TestDocType(IntegrationTestCase):
 			)
 			self.assertTrue(os.path.exists(controller_path))
 		finally:
-			try:
-				if doctype and frappe.db.exists("DocType", doctype.name):
-					doctype.delete()
-					frappe.db.commit()
-			finally:
-				if controller_folder:
-					shutil.rmtree(controller_folder, ignore_errors=True)
-				frappe.local.request = previous_request
+			if controller_folder:
+				shutil.rmtree(controller_folder, ignore_errors=True)
+			frappe.local.request = previous_request
 
 	def test_warn_on_module_change(self):
 		doc = frappe.new_doc("DocType")
@@ -1002,7 +997,6 @@ class TestDocType(IntegrationTestCase):
 		self.assertIn("Int", new_field_code)
 
 		doctype.delete()
-		frappe.db.commit()
 
 	@unittest.skipUnless(
 		os.access(frappe.get_app_path("frappe"), os.W_OK), "Only run if frappe app paths is writable"
@@ -1066,7 +1060,8 @@ class TestDocType(IntegrationTestCase):
 	@requires_test_service(TestService.BACKGROUND_WORKER)
 	def test_delete_orphaned_doctypes(self):
 		doctype = new_doctype(custom=0).insert()
-		frappe.db.commit()
+		# the worker must see the DocType
+		frappe.db.commit()  # nosemgrep
 
 		delete_controllers(doctype.name, doctype.module)
 		job = frappe.enqueue(remove_orphan_doctypes)
@@ -1231,7 +1226,6 @@ class TestDocType(IntegrationTestCase):
 		).insert()
 		frappe.get_meta(dt.name)
 		frappe.delete_doc("DocType", dt.name, force=1, delete_permanently=False)
-		frappe.db.commit()
 		with self.assertRaises(frappe.DoesNotExistError):
 			frappe.get_meta(dt.name)
 

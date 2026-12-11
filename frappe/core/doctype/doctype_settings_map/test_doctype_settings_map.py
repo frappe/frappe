@@ -26,7 +26,6 @@ class IntegrationTestDocTypeSettingsMap(IntegrationTestCase):
 		frappe.db.delete("DocType Settings Map", {"applies_to_doctype": "User"})
 
 	def tearDown(self):
-		frappe.db.delete("DocType Settings Map", {"applies_to_doctype": "User"})
 		frappe.flags.in_migrate = False
 		frappe.conf.developer_mode = self._developer_mode
 

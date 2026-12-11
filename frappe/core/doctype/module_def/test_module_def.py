@@ -56,9 +56,6 @@ def custom_module(name: str, app: str | None = None):
 	Nothing is written to disk on the way in or out: `on_update` and `on_trash` both skip their
 	modules.txt and folder work for a custom module, which is the point of one.
 
-	A test that renames the module cleans up the name it renamed to; this only knows the one it
-	created.
-
 	"""
 	frappe.get_doc({"doctype": "Module Def", "module_name": name, "custom": 1, "app_name": app}).insert()
 	clear_computed_base_cache(name)
@@ -66,7 +63,6 @@ def custom_module(name: str, app: str | None = None):
 	try:
 		yield name
 	finally:
-		frappe.delete_doc("Module Def", name, force=True, ignore_missing=True)
 		# redis outlives the DB rollback, so a base computed from fixtures that are about to
 		# vanish would leak into whatever runs next
 		clear_computed_base_cache(name)
@@ -213,7 +209,6 @@ class TestAnAppWinsTheName(IntegrationTestCase):
 			doctype = doctype_in(module, "Test Contested DocType")
 
 			renamed = rename_conflicting_custom_module(module, "frappe")
-			self.addCleanup(frappe.delete_doc, "Module Def", renamed, force=True, ignore_missing=True)
 
 			self.assertEqual(renamed, f"{module} (Custom)")
 			self.assertFalse(frappe.db.exists("Module Def", module), "the name is free for the app")
@@ -228,7 +223,6 @@ class TestAnAppWinsTheName(IntegrationTestCase):
 		with custom_module("Test Twice Contested Module") as first:
 			with custom_module(f"{first} (Custom)"):
 				renamed = rename_conflicting_custom_module(first, "frappe")
-				self.addCleanup(frappe.delete_doc, "Module Def", renamed, force=True, ignore_missing=True)
 
 				self.assertEqual(renamed, f"{first} (Custom 2)")
 
@@ -241,7 +235,6 @@ class TestAnAppWinsTheName(IntegrationTestCase):
 			make_sidebar(module)
 
 			renamed = rename_conflicting_custom_module(module, "frappe")
-			self.addCleanup(frappe.delete_doc, "Module Def", renamed, force=True, ignore_missing=True)
 
 			self.assertFalse(frappe.db.exists("Sidebar", module), "the name is free for the app")
 			self.assertEqual(frappe.db.get_value("Sidebar", renamed, "module"), renamed)
@@ -256,7 +249,6 @@ class TestAnAppWinsTheName(IntegrationTestCase):
 			sidebar = make_sidebar(module, title="Test Titled Sidebar")
 
 			renamed = rename_conflicting_custom_module(module, "frappe")
-			self.addCleanup(frappe.delete_doc, "Module Def", renamed, force=True, ignore_missing=True)
 
 			self.assertTrue(frappe.db.exists("Sidebar", sidebar.name), "its name was never at stake")
 			self.assertEqual(
@@ -282,7 +274,6 @@ class TestAnAppWinsTheName(IntegrationTestCase):
 		with custom_module("Test Declared Module") as module:
 			with module_declared_by(module, "frappe"):
 				renamed = reclaim_module_name_for_its_app(module)
-			self.addCleanup(frappe.delete_doc, "Module Def", renamed, force=True, ignore_missing=True)
 
 			self.assertEqual(renamed, f"{module} (Custom)")
 
@@ -308,13 +299,6 @@ class TestSyncGivesEveryDeclaredModuleARow(IntegrationTestCase):
 		"""`app_name` is what lists a module in an app's dock, so a blank one is a module no dock
 		reaches. The app that declares it is what the sync is already iterating over.
 		"""
-		# Rollback is class-scoped, so a failure here would hand every later test an unplaced
-		# `Core`. Restoring it cannot be left to the function under test.
-		placement = frappe.db.get_value("Module Def", "Core", "app_name")
-		self.addCleanup(
-			frappe.db.set_value, "Module Def", "Core", "app_name", placement, update_modified=False
-		)
-
 		frappe.db.set_value("Module Def", "Core", "app_name", None, update_modified=False)
 
 		sync_module_defs()
@@ -326,7 +310,6 @@ class TestSyncGivesEveryDeclaredModuleARow(IntegrationTestCase):
 		inserts has to be visible to the second, or the module is reported as added twice and
 		put through a rename against itself."""
 		module = "Test Twice Declared Module"
-		self.addCleanup(frappe.delete_doc, "Module Def", module, force=True, ignore_missing=True)
 
 		apps = frappe.get_installed_apps()
 		declaring, real_module_list = apps[0], frappe.get_module_list

@@ -19,7 +19,6 @@ class TestDocumentNamingRule(IntegrationTestCase):
 		self.assertEqual(todo.name, "test-todo-00001")
 
 		naming_rule.delete()
-		todo.delete()
 
 	def test_naming_rule_by_condition(self):
 		naming_rule = frappe.get_doc(
@@ -65,9 +64,6 @@ class TestDocumentNamingRule(IntegrationTestCase):
 			naming_rule.delete()
 			naming_rule_1.delete()
 			naming_rule_2.delete()
-			todo.delete()
-			todo_1.delete()
-			todo_2.delete()
 
 	def test_conditions_on_one_field_are_required_together(self):
 		naming_rule = frappe.get_doc(
@@ -246,13 +242,11 @@ class TestDocumentNamingRule(IntegrationTestCase):
 		frappe.qb.from_(series).delete().where(series.name == prefix).run()
 
 	def make_todo(self, priority="Medium"):
-		todo = frappe.get_doc(
+		return frappe.get_doc(
 			doctype="ToDo",
 			priority=priority,
 			description="Is this my name " + frappe.generate_hash(),
 		).insert()
-		self.addCleanup(todo.delete)
-		return todo
 
 	def series_current(self, prefix):
 		series = DocType("Series")
