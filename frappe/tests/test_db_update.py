@@ -303,6 +303,46 @@ class TestDBUpdate(IntegrationTestCase):
 				self.assertEqual(frappe.get_meta(dt.name).get_field("value").fieldtype, old_type)
 
 	@run_only_if(db_type_is.MARIADB)
+	def test_default_that_mariadb_rejects_is_refused(self):
+		for fieldtype, default, not_nullable in (
+			("Date", "26-11-2026", 0),
+			("Time", "10:75", 0),
+		):
+			with self.subTest(fieldtype=fieldtype, default=default, not_nullable=not_nullable):
+				dt = new_doctype(
+					autoname="autoincrement",
+					fields=[
+						{
+							"fieldname": "due",
+							"fieldtype": fieldtype,
+							"default": default,
+							"not_nullable": not_nullable,
+						}
+					],
+				)
+				self.assertRaisesRegex(frappe.ValidationError, "[Dd]efault value", dt.insert)
+				frappe.db.rollback()
+				self.assertFalse(frappe.db.exists("DocType", dt.name))
+
+		for fieldtype, default in (("Date", "2026/11/26"), ("Time", "10:00 "), ("Date", "Today")):
+			new_doctype(fields=[{"fieldname": "due", "fieldtype": fieldtype, "default": default}]).insert()
+
+		customize_form = frappe.get_doc("Customize Form")
+		customize_form.doc_type = "Note"
+		customize_form.fetch_to_customize()
+		customize_form.get("fields", {"fieldname": "expire_notification_on"})[0].default = "26-11-2026"
+		# if the check is ever missing, roll back before a later test commits this default
+		self.addCleanup(frappe.db.rollback)
+		self.assertRaisesRegex(frappe.ValidationError, "[Dd]efault value", customize_form.save_customization)
+		frappe.db.rollback()
+		self.assertFalse(
+			frappe.db.exists(
+				"Property Setter",
+				{"doc_type": "Note", "field_name": "expire_notification_on", "property": "default"},
+			)
+		)
+
+	@run_only_if(db_type_is.MARIADB)
 	def test_blank_values_are_coerced_so_the_conversion_can_proceed(self):
 		"""An empty string only fails to cast because it is empty; migrate makes it the default"""
 

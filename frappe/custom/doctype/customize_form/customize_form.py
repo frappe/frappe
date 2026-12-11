@@ -404,6 +404,10 @@ class CustomizeForm(Document):
 		elif prop == "unique":
 			self.flags.update_db = True
 
+		elif prop == "default" and df.fieldtype in ("Date", "Datetime", "Time"):
+			# a date default goes into the column, so the schema update checks it
+			self.flags.update_db = True
+
 		elif (
 			prop == "read_only"
 			and cint(df.get("read_only")) == 0

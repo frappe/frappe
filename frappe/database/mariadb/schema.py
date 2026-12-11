@@ -13,10 +13,19 @@ DECIMAL_VALUE = r"^[[:space:]]*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+
 CharLength = CustomFunction("CHAR_LENGTH", ["value"])
 RTrim = CustomFunction("RTRIM", ["value"])
 JsonValid = CustomFunction("JSON_VALID", ["value"])
+DEFAULT_FORMATS = {
+	"Date": ("Today", "YYYY-MM-DD"),
+	"Datetime": ("Now", "YYYY-MM-DD HH:MM:SS"),
+	"Time": ("Now", "HH:MM:SS"),
+}
 
 
 class MariaDBTable(DBTable):
 	def create(self):
+		if not frappe.flags.in_migrate:
+			# CREATE and the autoincrement sequence commit the DocType first, so refuse bad defaults before them
+			self.validate_defaults(self.columns.values())
+
 		additional_definitions = []
 		engine = self.meta.get("engine") or "InnoDB"
 		varchar_len = frappe.db.VARCHAR_LEN
@@ -84,6 +93,9 @@ class MariaDBTable(DBTable):
 
 		if not frappe.flags.in_migrate:
 			# ALTER commits the save first, so refuse what it would reject before running it
+			self.validate_defaults(
+				{*self.add_column, *self.change_type, *self.set_default, *self.change_nullability}
+			)
 			self.validate_type_changes()
 
 		add_column_query = [f"ADD COLUMN `{col.fieldname}` {col.get_definition()}" for col in self.add_column]
@@ -259,6 +271,25 @@ class MariaDBTable(DBTable):
 			.limit(1)
 			.run()
 		)
+
+	def validate_defaults(self, columns):
+		for col in columns:
+			column_type = get_definition(col.fieldtype, col.precision, col.length, options=col.options) or ""
+			if not column_type.startswith(("date", "time")):
+				continue
+
+			label = frappe.bold(self.meta.get_field(col.fieldname).label or col.fieldname)
+			if col.fieldtype in DEFAULT_FORMATS and col.default and not col.has_dynamic_default:
+				# strict mode refuses any value that converts with a warning
+				converts = frappe.qb.select(Cast(col.default, column_type).isnotnull()).run()[0][0]
+				if not converts or frappe.db.sql("show count(*) warnings")[0][0]:
+					shortcut, date_format = DEFAULT_FORMATS[col.fieldtype]
+					frappe.throw(
+						_("Default value for {0} must be {1} or in {2} format").format(
+							label, shortcut, date_format
+						),
+						title=_("Invalid Default"),
+					)
 
 	def validate_type_changes(self):
 		for col in self.change_type:
