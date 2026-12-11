@@ -10,6 +10,7 @@ from frappe.automation.doctype.assignment_rule.test_assignment_rule import (
 from frappe.desk.form.load import get_assignments
 from frappe.desk.listview import get_group_by_count
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -18,6 +19,7 @@ class TestAssign(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		create_test_doctype(TEST_DOCTYPE)
+		cls.addClassCleanup(drop_test_doctypes, TEST_DOCTYPE)
 
 	def test_assign(self):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "test"}).insert()
@@ -95,8 +97,6 @@ class TestAssign(IntegrationTestCase):
 
 		self.assertFalse(user1 in data)
 		self.assertEqual(data[user2], 2)
-
-		frappe.db.rollback()
 
 	def test_assignment_removal(self):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "test"}).insert()

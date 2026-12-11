@@ -22,15 +22,15 @@ from frappe.model.naming import (
 	revert_series_if_last,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 from frappe.utils import now_datetime, nowdate, nowtime
 
 
 class TestNaming(IntegrationTestCase):
 	def setUp(self):
+		# creating a DocType runs DDL, which commits on MariaDB
+		drop_new_doctypes_on_cleanup(self)
 		frappe.db.delete("Note")
-
-	def tearDown(self):
-		frappe.db.rollback()
 
 	def test_append_number_if_name_exists(self):
 		"""

@@ -16,6 +16,7 @@ from frappe.model.document import get_controller
 from frappe.model.rename_doc import bulk_rename, update_document_title
 from frappe.modules.utils import get_doc_path
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import add_to_date, now
 
 
@@ -74,8 +75,31 @@ class TestRenameDoc(IntegrationTestCase):
 		"""Setting Up data for the tests defined under TestRenameDoc"""
 		# set developer_mode to rename doc controllers
 		super().setUpClass()
-		self._original_developer_flag = frappe.conf.developer_mode
+		self.addClassCleanup(setattr, frappe.conf, "developer_mode", frappe.conf.developer_mode)
 		frappe.conf.developer_mode = 1
+
+		#  data generation: for controllers tests
+		self.doctype = frappe._dict(
+			{
+				"old": "Test Rename Document Old",
+				"new": "Test Rename Document New",
+			}
+		)
+		# tests rename and create DocTypes, which commits; registered after the developer_mode
+		# restore, so it runs first and the DocTypes' controller folders are removed too
+		self.addClassCleanup(drop_test_doctypes, "Renamed Doc", *self.doctype.values())
+
+		# made before the ToDos, so its DDL does not commit them
+		frappe.get_doc(
+			{
+				"doctype": "DocType",
+				"module": "Custom",
+				"name": self.doctype.old,
+				"custom": 0,
+				"fields": [{"label": "Some Field", "fieldname": "some_fieldname", "fieldtype": "Data"}],
+				"permissions": [{"role": "System Manager", "read": 1}],
+			}
+		).insert()
 
 		# data generation: for base and merge tests
 		self.available_documents = []
@@ -90,45 +114,8 @@ class TestRenameDoc(IntegrationTestCase):
 				}
 			).insert()
 			self.available_documents.append(doc.name)
-
-		#  data generation: for controllers tests
-		self.doctype = frappe._dict(
-			{
-				"old": "Test Rename Document Old",
-				"new": "Test Rename Document New",
-			}
-		)
-
-		frappe.get_doc(
-			{
-				"doctype": "DocType",
-				"module": "Custom",
-				"name": self.doctype.old,
-				"custom": 0,
-				"fields": [{"label": "Some Field", "fieldname": "some_fieldname", "fieldtype": "Data"}],
-				"permissions": [{"role": "System Manager", "read": 1}],
-			}
-		).insert()
-
-	@classmethod
-	def tearDownClass(self):
-		"""Deleting data generated for the tests defined under TestRenameDoc"""
-		# delete_doc doesnt drop tables
-		# this is done to bypass inconsistencies in the db
-		frappe.delete_doc_if_exists("DocType", "Renamed Doc")
-		frappe.db.sql_ddl("drop table if exists `tabRenamed Doc`")
-
-		# delete the documents created
-		for docname in self.available_documents:
-			frappe.delete_doc(self.test_doctype, docname)
-
-		for dt in self.doctype.values():
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt)
-				frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{dt}`")
-
-		# reset original value of developer_mode conf
-		frappe.conf.developer_mode = self._original_developer_flag
+		# the class rollback removes them, unless a test's DDL committed them
+		self.addClassCleanup(delete_docs_if_committed, self.test_doctype, *self.available_documents)
 
 	def setUp(self):
 		frappe.flags.link_fields = {}
@@ -145,11 +132,6 @@ class TestRenameDoc(IntegrationTestCase):
 			).insert()
 
 		super().setUp()
-
-	def tearDown(self) -> None:
-		if self._testMethodName == "test_doc_rename_method":
-			self.property_setter.delete()
-		return super().tearDown()
 
 	def test_rename_doc(self):
 		"""Rename an existing document via frappe.rename_doc"""
@@ -355,6 +337,7 @@ class TestRenameDoc(IntegrationTestCase):
 	def test_rename_doctype_updates_its_own_custom_link(self):
 		old_name = new_doctype().insert().name
 		new_name = old_name + " Renamed"
+		self.addCleanup(drop_test_doctypes, old_name, new_name)
 		create_custom_field(old_name, {"fieldname": "ref_doctype", "fieldtype": "Link", "options": "DocType"})
 		record = frappe.get_doc({"doctype": old_name, "ref_doctype": old_name}).insert()
 
