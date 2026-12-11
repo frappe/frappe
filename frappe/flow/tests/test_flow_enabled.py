@@ -27,7 +27,6 @@ class TestFlowEnabled(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 		clear_enabled_cache()
 
 	def _is_enabled(self) -> bool:
