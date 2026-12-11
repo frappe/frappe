@@ -491,7 +491,6 @@ class TestCommands(BaseTestCommands):
 					"description": frappe.mock("paragraph"),
 				}
 			).insert()
-		frappe.db.commit()
 		todos = frappe.get_all("ToDo", {"creation": (">=", _now)}, pluck="name")
 		self.addCleanup(delete_committed_docs, "ToDo", *todos)
 		todo_count = frappe.db.count("ToDo")
@@ -503,7 +502,6 @@ class TestCommands(BaseTestCommands):
 		self.assertTrue("partial" in db_path)
 
 		frappe.db.sql_ddl("DROP TABLE IF EXISTS `tabToDo`")
-		frappe.db.commit()
 
 		self.execute("bench --site {site} partial-restore {path}", {"path": db_path})
 		self.assertEqual(self.returncode, 0)
