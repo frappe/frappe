@@ -29,11 +29,6 @@ class TestRelocateBlobs(IntegrationTestCase):
 		self.source = NamedMemoryDriver("relocate-source")
 		self.target = NamedMemoryDriver("relocate-target")
 
-	def tearDown(self):
-		frappe.db.delete("File", {"name": ("like", self.prefix + "%")})
-		frappe.db.delete("File Blob", {"name": ("like", self.prefix + "%")})
-		super().tearDown()
-
 	def insert_blob(self, content: bytes, key: str | None = None, driver=None, is_private: bool = False):
 		driver = driver or self.source
 		name = self.prefix + frappe.generate_hash(length=6)
