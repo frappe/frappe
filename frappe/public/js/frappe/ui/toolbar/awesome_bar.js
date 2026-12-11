@@ -635,6 +635,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		const exact = picks[query]?.key;
 		const related =
 			query.length > 1 &&
+			!frappe.boot.user.can_read.some((doctype) => doctype.toLowerCase() === query) &&
 			Object.entries(picks)
 				.filter(([q]) => q !== query && q.startsWith(query))
 				.sort((a, b) => b[1].at - a[1].at)[0]?.[1].key;
