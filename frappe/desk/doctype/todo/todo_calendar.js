@@ -8,6 +8,7 @@ frappe.views.calendar["ToDo"] = {
 		id: "name",
 		title: "description",
 		allDay: "allDay",
+		assigned_to: "allocated_to",
 	},
 	gantt: true,
 	gantt_statuses: {

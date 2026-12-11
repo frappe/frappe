@@ -34,6 +34,19 @@ const FOCUSABLE = [
 	"es-button",
 ];
 
+/** What each colour on a Gantt means, in the order the colour key lists them. */
+export const STATES = {
+	late: { label: __("Late"), meaning: __("Past its end date and not done") },
+	risk: { label: __("At risk"), meaning: __("Waits for a row that is late") },
+	active: { label: __("In progress"), meaning: __("Its start has passed and it is not late") },
+	planned: { label: __("Not started"), meaning: __("Starts later") },
+	draft: { label: __("Draft"), meaning: __("Not submitted yet") },
+	done: { label: __("Done"), meaning: __("Finished") },
+	stopped: { label: __("Stopped"), meaning: __("Cancelled, stopped or on hold") },
+};
+
+frappe.views.gantt_states = STATES;
+
 const DAY = { day: "numeric", month: "short" };
 const TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const formatters = {};
@@ -83,6 +96,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	 * @param {function} [opts.get_rows] the rows when they are not only tasks: `{type: "group", key, open, count,
 	 *   total, label_html}`, `{type: "task", task}` and `{type: "more", key, text}`; null for the tasks
 	 * @param {function} [opts.get_empty] the element that shows when there are no rows
+	 * @param {function} [opts.on_locked_drag] a drag of a bar whose dates can't change
 	 * @param {function} [opts.on_toggle_group] a click on a group row, with its key
 	 * @param {function} [opts.on_toggle_all] a click on the open-or-close-every-group button
 	 * @param {function} [opts.on_filter] a click on Filter, in a row that says others are missing
@@ -96,9 +110,13 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	 * @param {function} [opts.on_visible] called with the dates on screen, as {from, to}, after a scroll
 	 * @param {function} [opts.load_calendar] loads the calendar for (from, to); returns a promise
 	 *   while it is loading, else null
-	 * @param {function} [opts.on_change] a bar dragged to new dates: (task, {start, end}), each only
-	 *   when it changed; a task can be dragged when it has `editable`, and its ends when it also
-	 *   has `resizable`
+	 * @param {function} [opts.on_change] a bar dragged to new dates: (task, {start, end}, warning),
+	 *   each date only when it changed; a task can be dragged when it has `editable`, and its ends
+	 *   when it also has `resizable`
+	 * @param {string} [opts.resource] the field two rows can't share at the same time, like a
+	 *   workstation
+	 * @param {boolean} [opts.show_links] every link in a light line, not only the selected row's
+	 * @param {function} [opts.find_task] (id) => a row that isn't drawn, which a row waits for
 	 */
 	static day_width(zoom) {
 		return ZOOMS[zoom].day_width;
@@ -108,12 +126,14 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.opts = opts;
 		this.zoom = opts.zoom;
 		this.selected_id = null;
+		this.show_links = !!opts.show_links;
 		this.make();
 	}
 
 	make() {
 		this.wrapper = document.createElement("div");
 		this.wrapper.className = "gantt-timeline";
+		this.wrapper.classList.toggle("show-links", this.show_links);
 		this.loading_el = document.createElement("div");
 		this.loading_el.className = "gantt-loading";
 		this.loading_el.hidden = true;
@@ -186,6 +206,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.wrapper.addEventListener("pointerover", (e) => this.on_pointerover(e));
 		this.wrapper.addEventListener("pointermove", (e) => this.place_tooltip(e.clientX));
 		this.wrapper.addEventListener("pointerleave", () => this.hide_tooltip());
+		this.wrapper.addEventListener("pointerover", (e) => this.on_row_hover(e));
+		this.wrapper.addEventListener("pointerleave", () => this.set_hovered(null));
 		this.wrapper.addEventListener("focusin", (e) => this.on_focusin(e));
 		this.wrapper.addEventListener("focusout", () => this.hide_tooltip());
 		for (const event of ["pointerdown", "keydown", "scroll"]) {
@@ -264,7 +286,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		}
 		// one button for every draw, so a panel it opened stays with it
 		if (this.opts.columns_button) {
-			this.wrapper.querySelector(".gantt-name-head").append(this.opts.columns_button);
+			this.wrapper.querySelector(".gantt-name-head").prepend(this.opts.columns_button);
 		}
 		this.drawn_days = null;
 		if (show) {
@@ -382,6 +404,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		}
 		this.wrapper.querySelector(".gantt-space").style.height =
 			this.row_top(this.rows.length - next) + "px";
+		this.mark_labels_on_today(added.map((index) => drawn.get(index).el));
 		this.edges = indexes.map((index) => drawn.get(index).edge).filter(Boolean);
 	}
 
@@ -500,6 +523,17 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	}
 
 	/** Where today's line is: now, or the middle of today on a timeline of days. */
+	/** A label today's line runs through gets a background, so the line stops at it. */
+	mark_labels_on_today(rows) {
+		const x = this.today_x();
+		for (const row of rows) {
+			for (const label of row.querySelectorAll(".gantt-label:not(.inside)")) {
+				const left = Number.parseFloat(label.style.left);
+				label.classList.toggle("on-today", left < x && left + label.offsetWidth > x);
+			}
+		}
+	}
+
 	today_x() {
 		return this.opts.datetime
 			? this.x_of(frappe.datetime.now_datetime())
@@ -798,10 +832,26 @@ frappe.views.GanttTimeline = class GanttTimeline {
 					<span class="gantt-group-label">${row.label_html}</span>
 					<span class="gantt-group-count">${this.group_count(row)}</span>
 				</button>
-				<div class="gantt-lane" style="width: ${this.width}px">${
+				<div class="gantt-lane" style="width: ${this.width}px">${this.rollup_html(row)}${
 			row.user ? this.user_busy_html(row.user) : ""
 		}</div>
 			</div>`;
+	}
+
+	/** One thin bar for the loaded rows of a group, with their dates. */
+	rollup_html({ span }) {
+		if (!span) return "";
+		const bar = this.bar_of({ ...span, point: false });
+		const shown = this.clip(bar);
+		if (!shown.width) return "";
+		const STATES = frappe.views.gantt_states;
+		const dates = frappe.utils.escape_html(this.format_range(span.start, span.end, false));
+		const state = frappe.utils.escape_html(STATES[span.state].label);
+		return `<div class="gantt-rollup state-${span.state}" style="left: ${shown.x}px; width: ${
+			shown.width
+		}px" title="${state}"></div><span class="gantt-rollup-dates" style="left: ${
+			bar.x + bar.width + 8
+		}px">${dates}</span>`;
 	}
 
 	/** With rows in other dates, also how many there are in all. */
@@ -842,7 +892,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 
 	/** `group` is the key of the group the row is in; "" for the group of no value. */
 	row_html(task, group = null) {
-		const bar = this.bar_of(task);
+		const preview = this.preview?.get(String(task.id));
+		const bar = this.bar_of(preview && !preview.pushed ? { ...task, ...preview } : task);
 		const shown = this.clip(bar);
 		const id = frappe.utils.escape_html(String(task.id));
 		const title = frappe.utils.escape_html(task.name);
@@ -861,7 +912,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 				<span class="ellipsis">${title}</span>${this.cells_html(task)}
 			</button>`;
 		const custom_class = frappe.utils.escape_html(
-			[task.custom_class, task.tone && `tone-${task.tone}`].filter(Boolean).join(" ")
+			[task.custom_class, `tone-${task.tone}`, `state-${task.state}`].join(" ")
 		);
 		const editable = task.editable && this.opts.on_change ? "editable" : "";
 		const can_resize = editable && task.resizable && shown.width >= 30;
@@ -875,7 +926,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			  }px; width: ${shown.width}px" ${shown.width ? "" : "hidden"}>
 					${can_resize && !task.no_end && !task.bad_dates && bar.x >= 0 ? handle("start") : ""}
 					${can_resize && bar.x + bar.width <= this.width ? handle("end") : ""}
-					${this.busy_bands(task.busy || [], shown.x)}
+					${this.busy_bands([...(task.busy || []), ...(task.off || [])], shown.x)}
 					${
 						done && shown.width >= 24
 							? `<span class="gantt-bar-check">${frappe.utils.icon(
@@ -901,10 +952,11 @@ frappe.views.GanttTimeline = class GanttTimeline {
 				${name}
 				<div class="gantt-lane" style="width: ${this.width}px">
 					${this.ghost_html(task)}
+					${this.preview_html(task, preview)}
 					${marker}
-					<span class="gantt-label ${muted}" style="left: ${label_x}px">${title}${this.notes_html(
-			task
-		)}</span>
+					<span class="gantt-label ${muted}" style="left: ${label_x}px">${
+			task.state === "stopped" ? `<s>${title}</s>` : title
+		}${this.notes_html(task)}</span>
 					<button type="button" class="gantt-edge" data-id="${id}" hidden></button>
 				</div>
 			</div>`;
@@ -921,12 +973,32 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		return `<div class="gantt-ghost" style="left: ${bar.x}px; width: ${bar.width}px"></div>`;
 	}
 
+	/** A dashed box where a pushed row would go, or where an edited row was. */
+	preview_html(task, preview) {
+		if (!preview || task.point) return "";
+		const dates = preview.pushed ? preview : task;
+		const bar = this.clip(this.bar_of({ ...task, start: dates.start, end: dates.end }));
+		if (!bar.width) return "";
+		const kind = preview.pushed ? "pushed" : "";
+		return `<div class="gantt-ghost ${kind}" style="left: ${bar.x}px; width: ${bar.width}px"></div>`;
+	}
+
 	note_html(kind, text) {
 		return `<span class="gantt-note ${kind}"> · ${frappe.utils.escape_html(text)}</span>`;
 	}
 
-	late_of({ late_days }) {
-		return late_days > 0 ? [["late", __("{0}d late", [late_days])]] : [];
+	late_of({ late_days, overdue, waits_for_late }) {
+		if (late_days > 0) return [["late", __("{0}d late", [late_days])]];
+		if (overdue) return [["late", __("late")]];
+		if (waits_for_late) {
+			return [
+				[
+					"warning",
+					__("waits for {0}", [waits_for_late.full_name || waits_for_late.name]),
+				],
+			];
+		}
+		return [];
 	}
 
 	late_html(task) {
@@ -1138,6 +1210,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		if (e.button !== 0 || e.pointerType === "touch") return;
 		if (this.drag) return this.cancel_drag();
 		const el = e.target.closest(".gantt-bar.editable, .gantt-point.editable");
+		const locked = !el && e.target.closest(".gantt-bar, .gantt-point");
+		if (locked) this.watch_locked_drag(e, this.task_of(locked));
 		if (!el) return;
 		const task = this.task_of(el);
 		this.drag = {
@@ -1183,12 +1257,144 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		drag.el.style.left = shown.x + "px";
 		if (!drag.task.point) drag.el.style.width = shown.width + "px";
 		drag.label.hidden = false;
+		drag.label.classList.add("dragged");
 		drag.label.style.left = this.label_x(drag.task, bar) + "px";
-		drag.label.textContent = `${drag.task.name} · ${this.format_range(
-			start,
-			end,
-			drag.task.point
-		)}`;
+		const dates = this.format_range(start, end, drag.task.point);
+		drag.notes = this.check_move(drag.task, start, end);
+		drag.label.innerHTML =
+			frappe.utils.escape_html(`${drag.task.name} · ${dates}`) +
+			drag.notes
+				.map(([kind, text]) => this.note_html(kind === "moved" ? "warning" : kind, text))
+				.join("");
+		this.set_preview(drag.task, start, end);
+		this.keep_label_on_screen(drag.label, bar);
+	}
+
+	/** Puts a label that would run past the right edge before its bar, and inside the view. */
+	keep_label_on_screen(label, bar) {
+		const left = this.wrapper.scrollLeft + 8;
+		const right = this.wrapper.scrollLeft + this.view_width() - 8;
+		label.style.maxWidth = right - left + "px";
+		const x = Number.parseFloat(label.style.left);
+		const width = label.offsetWidth;
+		if (x + width <= right) return;
+		const before = bar.x - 8 - left;
+		if (before >= width) return (label.style.left = bar.x - width - 8 + "px");
+		// over its own bar it hides where the bar is: cut short on the side with more room
+		if (before > right - x) {
+			label.style.left = left + "px";
+			label.style.maxWidth = before + "px";
+		} else {
+			label.style.maxWidth = right - x + "px";
+		}
+	}
+
+	/**
+	 * What a move to these dates does, as [kind, text]: it starts before one it waits for ends,
+	 * it takes the same `resource` as another row at the same time, or it moves rows that wait
+	 * for it. A warning only: the move still saves.
+	 */
+	check_move(task, start, end) {
+		const day = (value) =>
+			this.opts.datetime ? String(value).slice(0, 16) : String(value).slice(0, 10);
+		const [from, to] = [day(start), day(end)];
+		const notes = [];
+		const blocker = (task.depends_on || [])
+			.map(
+				(id) =>
+					this.tasks.find((other) => String(other.id) === id) ||
+					this.opts.find_task?.(id)
+			)
+			.find(
+				(other) =>
+					other?.end &&
+					(this.opts.datetime ? from < day(other.end) : from <= day(other.end))
+			);
+		if (blocker)
+			notes.push([
+				"late",
+				__("starts before {0} ends", [blocker.full_name || blocker.name]),
+			]);
+		const resource = this.opts.resource;
+		const value = resource && task.values?.[resource];
+		const overlaps = (other) =>
+			this.opts.datetime
+				? day(other.start) < to && day(other.end) > from
+				: day(other.start) <= to && day(other.end) >= from;
+		const clash =
+			value &&
+			this.tasks.find(
+				(other) =>
+					other !== task &&
+					other.start &&
+					other.values?.[resource] === value &&
+					!["done", "stopped"].includes(other.state) &&
+					overlaps(other)
+			);
+		if (clash)
+			notes.push(["warning", __("clashes with {0}", [clash.full_name || clash.name])]);
+		const pushed = this.pushed_by(task, end);
+		if (pushed.length === 1) {
+			const new_start = this.format(moment(end).add(1, "day"));
+			notes.push([
+				"moved",
+				__("moves {0} to {1}", [pushed[0].full_name || pushed[0].name, new_start]),
+			]);
+		} else if (pushed.length) notes.push(["moved", __("moves {0} rows", [pushed.length])]);
+		return notes;
+	}
+
+	/** The rows that wait for a row and start before this end: a save moves them after it. */
+	pushed_by(task, end) {
+		const day = (value) => String(value).slice(0, 10);
+		return this.tasks.filter(
+			(other) =>
+				other.depends_on?.includes(String(task.id)) &&
+				other.start &&
+				day(other.start) <= day(end)
+		);
+	}
+
+	/**
+	 * Shows a row at dates not saved yet: its bar there, and a dashed box where each row it
+	 * pushes would go, as the server moves them a day after its end. Without a task, clears it.
+	 */
+	set_preview(task, start, end) {
+		const preview = task ? this.preview_of(task, start, end) : null;
+		const key = preview && JSON.stringify([...preview]);
+		if (key === this.preview_key) return;
+		const ids = new Set([...(this.preview?.keys() || []), ...(preview?.keys() || [])]);
+		this.preview = preview;
+		this.preview_key = key;
+		if (!this.rows?.length) return;
+		for (const [index, { el }] of this.drawn) {
+			const id = this.rows[index].task && String(this.rows[index].task.id);
+			if (!ids.has(id) || (this.drag && el.contains(this.drag.el))) continue;
+			el.remove();
+			this.drawn.delete(index);
+		}
+		this.draw_rows();
+		this.draw_arrows();
+	}
+
+	preview_of(task, start, end) {
+		const dates = new Map([[String(task.id), { start, end }]]);
+		const after = moment(end).add(1, "day");
+		for (const other of this.pushed_by(task, end)) {
+			const days = moment(other.end).diff(moment(other.start), "days");
+			dates.set(String(other.id), {
+				start: after.format("YYYY-MM-DD"),
+				end: after.clone().add(days, "days").format("YYYY-MM-DD"),
+				pushed: true,
+			});
+		}
+		return dates;
+	}
+
+	/** A row at the dates the preview gives it. */
+	shown(task) {
+		const dates = this.preview?.get(String(task.id));
+		return dates ? { ...task, start: dates.start, end: dates.end } : task;
 	}
 
 	/**
@@ -1246,12 +1452,14 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	end_drag() {
 		const drag = this.drag;
 		this.drag = null;
+		this.preview = this.preview_key = null;
 		drag.el.removeEventListener("pointermove", this.on_pointermove);
 		drag.el.removeEventListener("pointerup", this.on_pointerup);
 		drag.el.removeEventListener("pointercancel", this.cancel_drag);
 		document.removeEventListener("keydown", this.on_drag_key, true);
 		document.removeEventListener("lostpointercapture", this.on_capture_lost);
 		this.wrapper.classList.remove("dragging");
+		drag.label?.classList.remove("dragged");
 		// after the click that ends this press, which needs the same bar
 		if (this.render_waiting) {
 			setTimeout(() => this.render_waiting && this.render_late());
@@ -1272,7 +1480,12 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		if (loading) return loading.then(() => this.drop(drag));
 		const dates = this.changed_dates(drag);
 		if (!dates.start && !dates.end) return this.render_late();
-		this.opts.on_change(drag.task, dates);
+		const { start, end } = this.dragged_dates(drag);
+		const warning = this.check_move(drag.task, start, end)
+			.filter(([kind]) => kind !== "moved")
+			.map(([, text]) => text)
+			.join(", ");
+		this.opts.on_change(drag.task, dates, warning);
 	}
 
 	on_capture_lost = (e) => {
@@ -1319,6 +1532,17 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		if (index === undefined) return this.wrapper.scrollTo({ left, behavior });
 		this.wrapper.scrollTo({ left, top: this.row_top(index), behavior });
 		this.draw_rows();
+	}
+
+	/**
+	 * The date that `scroll_to` takes to show a picked day near the left edge, from the start
+	 * of the working day by the hour.
+	 */
+	edge_date(date) {
+		const view = this.view_width();
+		const start = wall_time(date).add(this.zoom === "Hour" ? 7 : 0, "hours");
+		const minutes = ((view * 0.3 - view * 0.03) / this.day_width) * MINUTES_PER_DAY;
+		return start.add(Math.round(minutes), "minutes").format("YYYY-MM-DD HH:mm:ss");
 	}
 
 	/** The dates on screen after `scroll_to(date)`. */
@@ -1449,6 +1673,14 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.tooltip_el = null;
 	}
 
+	/** Says why a bar whose dates can't change does not move. */
+	watch_locked_drag(down, task) {
+		const on_up = (up) => {
+			if (Math.abs(up.clientX - down.clientX) >= 8) this.opts.on_locked_drag?.(task);
+		};
+		window.addEventListener("pointerup", on_up, { once: true });
+	}
+
 	/** Whether the pointer moved between the press and this click, as when dragging a locked bar. */
 	was_dragged(e) {
 		const [x, y] = this.pressed_at || [e.clientX, e.clientY];
@@ -1533,23 +1765,57 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		this.draw_arrows();
 	}
 
-	/** Arrows only for the selected row: from what it waits for, and to what waits for it. */
+	/** Every link in a light line, as the footer switch asks; the selected row's links show darker. */
+	set_show_links(show) {
+		this.show_links = show;
+		this.wrapper.classList.toggle("show-links", show);
+		this.draw_arrows();
+	}
+
+	/** With every link shown, the row under the pointer shows its links as the selected one does. */
+	on_row_hover(e) {
+		if (!this.show_links || this.drag || e.pointerType === "touch") return;
+		this.set_hovered(e.target.closest(".gantt-row[data-id]")?.dataset.id ?? null);
+	}
+
+	set_hovered(id) {
+		if (id === this.hovered_id) return;
+		this.hovered_id = id;
+		if (this.show_links) this.draw_arrows();
+	}
+
+	/**
+	 * Arrows for the selected row, and the hovered one when every link shows: from what it waits
+	 * for, and to what waits for it. Every other link is a light line when `show_links`.
+	 */
 	draw_arrows() {
 		this.wrapper.querySelector(".gantt-arrows")?.remove();
-		const selected = this.tasks?.find((task) => String(task.id) === this.selected_id);
-		if (!selected) return;
-		const links = [];
+		if (!this.tasks) return;
+		const lit = new Set([this.selected_id]);
+		if (this.show_links) lit.add(this.hovered_id);
+		lit.delete(null);
+		lit.delete(undefined);
 		// a row in more than one group is in `tasks` more than once
-		for (const task of new Set(this.tasks)) {
-			if (task === selected) continue;
-			if (selected.depends_on?.includes(String(task.id))) links.push([task, selected]);
-			if (task.depends_on?.includes(String(selected.id))) links.push([selected, task]);
+		const tasks = new Set(this.tasks);
+		const by_id = new Map([...tasks].map((task) => [String(task.id), task]));
+		const links = [];
+		for (const task of tasks) {
+			for (const id of task.depends_on || []) {
+				const from = by_id.get(id);
+				if (!from || from === task) continue;
+				const dark = lit.has(id) || lit.has(String(task.id));
+				if (dark || this.show_links) links.push([from, task, !dark]);
+			}
 		}
+		// the dark ones over the light ones
+		links.sort((a, b) => b[2] - a[2]);
 		const copies = new Map();
 		this.rows.forEach(({ task }, index) => {
 			if (task) copies.set(task, [...(copies.get(task) || []), index]);
 		});
-		const paths = links.map(([from, to]) => this.arrow_path(from, to, copies));
+		const paths = links
+			.filter(([from, to]) => copies.has(from) && copies.has(to))
+			.map(([from, to, light]) => this.arrow_path(from, to, copies, light));
 		if (!paths.length) return;
 		const body = this.wrapper.querySelector(".gantt-body");
 		body.insertAdjacentHTML(
@@ -1561,7 +1827,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	}
 
 	/** A row can be in more than one group: the arrow joins the two copies that are closest. */
-	arrow_path(from, to, copies) {
+	arrow_path(from, to, copies, light = false) {
 		let [from_index, to_index] = [];
 		for (const a of copies.get(from)) {
 			for (const b of copies.get(to)) {
@@ -1574,6 +1840,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			}
 		}
 		const [from_top, to_top] = [this.row_top(from_index), this.row_top(to_index)];
+		[from, to] = [this.shown(from), this.shown(to)];
 		const a = this.bar_of(from);
 		const b = this.bar_of(to);
 		const going_up = to_top < from_top;
@@ -1581,8 +1848,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const y1 = from_top + (going_up ? 8 : this.row_height - 8);
 		const x2 = b.x - (to.point ? 8 : 2);
 		const y2 = to_top + this.row_height / 2;
-		const clash = this.overlaps(from.end, to.start);
-		return `<g class="gantt-arrow ${clash ? "clash" : ""}">
+		const clash = !light && this.overlaps(from.end, to.start);
+		return `<g class="gantt-arrow ${clash ? "clash" : ""} ${light ? "light" : ""}">
 			<path d="M ${x1} ${y1} V ${y2} H ${x2}" />
 			<path d="M ${x2 - 5} ${y2 - 4} L ${x2} ${y2} L ${x2 - 5} ${y2 + 4}" />
 		</g>`;

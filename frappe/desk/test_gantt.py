@@ -92,7 +92,9 @@ class TestGantt(IntegrationTestCase):
 	def test_calendar_merges_every_hook(self):
 		hooks = {"gantt_calendar": [f"{__name__}.holidays_calendar", f"{__name__}.leave_calendar"]}
 		with self.patch_hooks(hooks):
-			calendar = get_calendar("ToDo", "2026-01-01", "2026-01-31", ["test@example.com"])
+			calendar = get_calendar(
+				"ToDo", "2026-01-01", "2026-01-31", ["test@example.com"], names=["TODO-1"]
+			)
 
 		self.assertEqual(list(calendar["holidays"]), ["2026-01-26", "2026-01-04"])
 		self.assertEqual(
@@ -106,6 +108,7 @@ class TestGantt(IntegrationTestCase):
 				{"from": "2026-01-20", "to": "2026-01-20", "label": "Leave"},
 			],
 		)
+		self.assertEqual(calendar["off"], {"TODO-1": [{"from": "2026-01-03", "to": "2026-01-04"}]})
 
 
 def get_gantt_user():
@@ -133,15 +136,16 @@ def push_next(doc, method=None):
 			todo.save()
 
 
-def holidays_calendar(doctype, from_date, to_date, users, filters):
+def holidays_calendar(doctype, from_date, to_date, users, filters, **kwargs):
 	return {
 		"holidays": {"2026-01-26": {"label": "Republic Day", "weekly_off": 0}},
 		"busy": {users[0]: [{"from": "2026-01-12", "to": "2026-01-13", "label": "Training"}]},
 	}
 
 
-def leave_calendar(doctype, from_date, to_date, users, filters):
+def leave_calendar(doctype, from_date, to_date, users, filters, names=None, **kwargs):
 	return {
+		"off": {name: [{"from": "2026-01-03", "to": "2026-01-04"}] for name in names},
 		"holidays": {"2026-01-04": {"label": "Sunday", "weekly_off": 1}},
 		"covered": [{"from": "2026-01-01", "to": "2026-01-15"}],
 		"busy": {users[0]: [{"from": "2026-01-20", "to": "2026-01-20", "label": "Leave"}]},

@@ -171,7 +171,8 @@ frappe.views.GanttGroups = class GanttGroups {
 		if (df?.fieldtype === "Select") {
 			return frappe.ui.badge.html({
 				label: text,
-				theme: this.badge_theme(fieldname, value),
+				// a status group is coloured as its bars are
+				theme: (fieldname === "status" && node.tone) || this.badge_theme(fieldname, value),
 			});
 		}
 		return `<span class="ellipsis">${escape(text)}</span>`;

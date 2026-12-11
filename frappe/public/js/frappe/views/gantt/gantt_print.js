@@ -1,3 +1,5 @@
+import { STATES } from "./gantt_timeline.js";
+
 frappe.provide("frappe.views");
 
 // how many rows print at most
@@ -106,7 +108,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			{
 				key: "start",
 				label: this.label(start),
-				short: __("Start"),
+				short: this.view.has_end_field ? __("Start") : __("Date"),
 				width: 13,
 				value: (task) => day(task.start),
 			},
@@ -260,7 +262,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			]),
 			list(__("Show"), [
 				["today_line", __("Today line"), 1],
-				["legend", __("Status colours"), 1],
+				["legend", __("Colour key"), 1],
 				["late_only", __("Only late rows"), 0],
 			]),
 			this.$note
@@ -833,9 +835,16 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	/** Fill, border and solid colours: the row's own colour, else its status colour. */
+	custom_color(task) {
+		return task.custom_class?.startsWith("color-") && `#${task.custom_class.slice(6)}`;
+	}
+
 	colors(task) {
-		const custom = task.custom_class?.startsWith("color-") && `#${task.custom_class.slice(6)}`;
+		const custom = this.custom_color(task);
 		if (custom) return [`color-mix(in srgb, ${custom} 20%, white)`, custom, custom];
+		if (task.state === "draft") {
+			return ["var(--surface-gray-1)", "var(--outline-gray-4)", "var(--surface-gray-4)"];
+		}
 		return [
 			`var(--surface-${task.tone}-2)`,
 			`var(--outline-${task.tone}-2)`,
@@ -844,20 +853,23 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	legend_html(bottom) {
-		const statuses = new Map();
+		const shown = new Map();
 		for (const row of this.layout.rows) {
-			if (row.type === "task" && row.task.status)
-				statuses.set(row.task.status, row.task.tone);
+			if (row.type === "task" && !this.custom_color(row.task)) {
+				shown.set(row.task.state, row.task);
+			}
 		}
-		if (!statuses.size) return "";
-		const items = [...statuses]
-			.map(
-				([status, tone]) =>
-					`<span class="gp-key"><span class="gp-swatch" style="background: var(--surface-${tone}-2); border-color: var(--outline-${tone}-2)"></span>${escape(
-						status
-					)}</span>`
-			)
+		const items = Object.keys(STATES)
+			.filter((state) => shown.has(state))
+			.map((state) => {
+				const [fill, line] = this.colors(shown.get(state));
+				const edge = state === "draft" ? "dashed" : "solid";
+				return `<span class="gp-key"><span class="gp-swatch" style="background: ${fill}; border: 1px ${edge} ${line}"></span>${escape(
+					STATES[state].label
+				)}</span>`;
+			})
 			.join("");
+		if (!items) return "";
 		return `<div class="gp-legend" style="bottom: ${mm(MARGIN + bottom)}">${items}</div>`;
 	}
 

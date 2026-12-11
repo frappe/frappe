@@ -339,6 +339,8 @@ def get_readable_fields(meta) -> set[str]:
 # for one request; the Gantt sends as many as it needs
 MAX_NAMES = 2500
 MAX_CALENDAR_DAYS = 800
+# rows whose own days off one request can ask for
+MAX_CALENDAR_NAMES = 2500
 
 
 @frappe.whitelist()
@@ -483,12 +485,15 @@ def get_calendar(
 	to_date: str,
 	users: str | list | None = None,
 	filters: str | list | None = None,
+	names: str | list | None = None,
 ) -> dict | None:
 	"""Holidays and busy days for the Gantt view, from the apps that know them; None when none does.
 
 	Each method in the `gantt_calendar` hook gets `doctype`, `from_date`, `to_date`, `users` and the
 	list's `filters` (to tell, say, which company's holidays apply), and returns
-	`{"holidays": {date: {"label", "weekly_off"}}, "covered": [{from, to}], "busy": {user: [{from, to, label}]}}`.
+	`{"holidays": {date: {"label", "weekly_off"}}, "covered": [{from, to}], "busy": {user: [{from, to, label}]}}`,
+	and may add `"off": {name: [{from, to}]}`: the days off of the rows in `names`, when they
+	differ from row to row (each employee's own holiday list).
 	`covered` are the dates `holidays` is complete for; left out, all dates asked for if there are any.
 	On other dates the Gantt takes Saturday and Sunday as off. Dates are `YYYY-MM-DD`, and ranges
 	include both ends. Each method checks itself what the user may see, and takes `**kwargs`: more
@@ -504,10 +509,16 @@ def get_calendar(
 		frappe.throw(_("At most {0} days at once").format(MAX_CALENDAR_DAYS), title=_("Too many days"))
 	users = parse_list(users, of=str)
 	filters = parse_list(filters, allow_dict=True)
-	calendar = {"holidays": {}, "covered": [], "busy": {}, "user_info": {}}
+	names = parse_list(names, of=str)[:MAX_CALENDAR_NAMES]
+	calendar = {"holidays": {}, "covered": [], "busy": {}, "off": {}, "user_info": {}}
 	for method in methods:
 		part = frappe.get_attr(method)(
-			doctype=doctype, from_date=from_date, to_date=to_date, users=users, filters=filters
+			doctype=doctype,
+			from_date=from_date,
+			to_date=to_date,
+			users=users,
+			filters=filters,
+			names=names,
 		)
 		if not part:
 			continue
@@ -517,5 +528,7 @@ def get_calendar(
 		calendar["covered"].extend(part.get("covered", asked if holidays else []))
 		for user, ranges in (part.get("busy") or {}).items():
 			calendar["busy"].setdefault(user, []).extend(ranges)
+		for name, ranges in (part.get("off") or {}).items():
+			calendar["off"].setdefault(name, []).extend(ranges)
 	add_user_info(set(calendar["busy"]), calendar["user_info"])
 	return calendar

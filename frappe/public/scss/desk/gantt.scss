@@ -68,7 +68,7 @@
 
 .gantt-columns-button {
 	flex-shrink: 0;
-	margin: 0 calc(-1 * var(--padding-xs)) 0 var(--padding-xs);
+	margin: 0 var(--padding-xs) 0 calc(-1 * var(--padding-xs));
 }
 
 @media (min-width: 768px) {
@@ -228,6 +228,8 @@
 }
 
 .gantt-row {
+	// what a label or chip over today's line is filled with
+	--gantt-label-halo: var(--bg-color);
 	// over the grid, so that its line shows on days off
 	position: relative;
 	display: flex;
@@ -306,7 +308,7 @@
 }
 
 .gantt-label {
-	z-index: 1;
+	z-index: 2;
 	position: absolute;
 	top: 50%;
 	transform: translateY(-50%);
@@ -319,17 +321,24 @@
 	&.muted {
 		color: var(--ink-gray-5);
 	}
+
+	// over today's line or a link, in the row's colour
+	&.on-today:not(.inside),
+	.show-links &:not(.inside) {
+		background: var(--gantt-label-halo);
+	}
 }
 
 .gantt-edge {
 	position: absolute;
 	top: 50%;
-	z-index: 1;
+	// over today's line
+	z-index: 2;
 	display: flex;
 	padding: 2px 6px;
 	border: 0;
 	border-radius: var(--radius-full);
-	background: transparent;
+	background: var(--gantt-label-halo);
 	color: var(--ink-gray-5);
 	white-space: pre;
 	font-variant-numeric: tabular-nums;
@@ -443,6 +452,11 @@
 	.gantt-label {
 		color: var(--ink-gray-8);
 	}
+
+	// a long move note wraps rather than runs off the view
+	.gantt-label.dragged {
+		white-space: normal;
+	}
 }
 
 /*!rtl:end:ignore:gantt-timeline*/
@@ -462,6 +476,8 @@
 }
 
 .gantt-row.selected {
+	--gantt-label-halo: var(--surface-gray-2);
+
 	.gantt-name,
 	.gantt-lane {
 		background: var(--surface-gray-2);
@@ -562,6 +578,32 @@
 	margin-top: var(--padding-md);
 }
 
+.gantt-panel-info > .gantt-panel-status {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	min-width: 0;
+	margin-top: var(--padding-sm);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-field.has-slider .control-input-wrapper {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+
+	.control-input {
+		flex: 0 0 72px;
+	}
+}
+
+.gantt-panel-slider {
+	flex: 1;
+	min-width: 0;
+	accent-color: var(--ink-gray-8);
+	cursor: pointer;
+}
+
 .gantt-panel-title {
 	margin: 0;
 	color: var(--ink-gray-9);
@@ -587,6 +629,28 @@
 
 	&:empty {
 		display: none;
+	}
+}
+
+.gantt-panel-details {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: var(--padding-xs) var(--padding-sm);
+	margin: 0 0 var(--padding-md);
+	@include get_textstyle("sm", "regular");
+
+	&:empty {
+		display: none;
+	}
+
+	dt {
+		color: var(--ink-gray-5);
+		font-weight: inherit;
+	}
+
+	dd {
+		margin: 0;
+		color: var(--ink-gray-8);
 	}
 }
 
@@ -638,9 +702,7 @@
 	@include get_textstyle("base", "regular");
 }
 
-@each $tone in "blue", "green", "amber", "red", "yellow", "violet", "purple", "cyan", "pink",
-	"teal"
-{
+@each $tone in "blue", "green", "amber", "red" {
 	.gantt-bar.tone-#{$tone} {
 		border-color: var(--outline-#{$tone}-2);
 		background: var(--surface-#{$tone}-2);
@@ -653,6 +715,17 @@
 	.gantt-point.tone-#{$tone} {
 		background: var(--surface-#{$tone}-7);
 	}
+}
+
+.gantt-bar.state-draft {
+	border-style: dashed;
+	border-color: var(--outline-gray-4);
+	background: var(--surface-gray-1);
+}
+
+.gantt-point.state-draft {
+	border: 1px dashed var(--outline-gray-4);
+	background: var(--surface-gray-1);
 }
 
 // a colour picked in the document's colour field wins over the status colour
@@ -745,7 +818,8 @@
 	position: absolute;
 	top: 0;
 	left: var(--gantt-name-width);
-	z-index: 1;
+	// under the bars and their labels
+	z-index: 0;
 	overflow: visible;
 	pointer-events: none;
 }
@@ -761,6 +835,11 @@
 
 	&.clash {
 		stroke: var(--ink-red-5);
+	}
+
+	&.light {
+		stroke: var(--ink-gray-3);
+		stroke-width: 1;
 	}
 }
 
@@ -813,6 +892,12 @@
 	.clash > & {
 		color: var(--ink-red-7);
 	}
+}
+
+.gantt-panel-link-late {
+	flex-shrink: 0;
+	color: var(--ink-red-7);
+	@include get_textstyle("xs", "medium");
 }
 
 /*!rtl:begin:ignore:gantt-phone*/
@@ -873,6 +958,11 @@
 	border: 1px dashed var(--outline-gray-4);
 	border-radius: var(--radius-sm);
 	pointer-events: none;
+
+	&.pushed {
+		border-color: var(--outline-amber-3);
+		background: var(--surface-amber-1);
+	}
 }
 
 $gantt-stripes: repeating-linear-gradient(
@@ -970,16 +1060,35 @@ $gantt-stripes: repeating-linear-gradient(
 
 .gantt-panel-change {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	gap: var(--padding-sm);
 	padding: var(--padding-xs) var(--padding-sm);
 }
 
-.gantt-panel-change-text {
+.gantt-panel-change-body {
 	flex: 1;
 	min-width: 0;
+}
+
+.gantt-panel-change-text {
 	color: var(--ink-gray-8);
 	@include get_textstyle("sm", "regular");
+}
+
+// the footer goes on to a second line when its controls don't fit
+body[data-route$="/Gantt"] .list-paging-area {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	row-gap: var(--margin-sm);
+
+	.level-left,
+	.level-right {
+		display: contents;
+	}
+
+	.gantt-color-key {
+		margin-inline-start: auto;
+	}
 }
 
 // above the panel's Save and Cancel
@@ -1153,4 +1262,160 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 
 .gantt-print-summary {
 	margin-inline-end: auto;
+}
+
+.gantt-color-key {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--padding-xs) var(--padding-md);
+	color: var(--ink-gray-6);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-key-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+// a dependency line, as the timeline draws it with every link shown
+.gantt-key-line {
+	flex-shrink: 0;
+	width: 12px;
+	border-top: 1px solid var(--ink-gray-4);
+}
+
+.gantt-key-progress,
+.gantt-key-stripes {
+	flex-shrink: 0;
+	width: 16px;
+	height: 10px;
+	border: 1px solid var(--outline-gray-4);
+	border-radius: 2px;
+}
+
+.gantt-key-progress {
+	background: linear-gradient(to right, var(--surface-gray-4) 50%, var(--surface-gray-2) 50%);
+}
+
+.gantt-key-stripes {
+	background: $gantt-stripes;
+}
+
+.gantt-key-dot {
+	flex-shrink: 0;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+
+	&.state-late {
+		background: var(--surface-red-7);
+	}
+
+	&.state-risk {
+		background: var(--surface-amber-7);
+	}
+
+	&.state-active {
+		background: var(--surface-blue-7);
+	}
+
+	&.state-planned {
+		background: var(--surface-gray-5);
+	}
+
+	&.state-draft {
+		border: 1px dashed var(--outline-gray-5);
+	}
+
+	&.state-done {
+		background: var(--surface-green-7);
+	}
+
+	&.state-stopped {
+		background: var(--surface-gray-3);
+	}
+}
+
+.gantt-color-key-panel {
+	padding: var(--padding-sm);
+
+	.gantt-key-item {
+		display: grid;
+		grid-template-columns: 16px auto;
+		column-gap: var(--padding-sm);
+		padding: var(--padding-xs);
+		color: var(--ink-gray-8);
+		@include get_textstyle("sm", "regular");
+	}
+
+	.gantt-key-dot,
+	.gantt-key-line,
+	.gantt-key-progress,
+	.gantt-key-stripes {
+		align-self: center;
+		justify-self: center;
+	}
+
+	.gantt-key-meaning {
+		grid-column: 2;
+		color: var(--ink-gray-5);
+	}
+}
+
+.gantt-rollup {
+	position: absolute;
+	top: 50%;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--surface-gray-3);
+	transform: translateY(-50%);
+	pointer-events: none;
+
+	&.state-late {
+		background: var(--surface-red-4);
+	}
+
+	&.state-risk {
+		background: var(--surface-amber-4);
+	}
+
+	&.state-active {
+		background: var(--surface-blue-3);
+	}
+
+	&.state-done {
+		background: var(--surface-green-3);
+	}
+}
+
+.gantt-rollup-dates {
+	position: absolute;
+	top: 50%;
+	color: var(--ink-gray-5);
+	white-space: nowrap;
+	transform: translateY(-50%);
+	pointer-events: none;
+	@include get_textstyle("xs", "regular");
+}
+
+.gantt-links-switch {
+	display: flex;
+	align-items: center;
+	margin: 0 0 0 var(--margin-sm);
+
+	.form-group.frappe-control {
+		margin: 0;
+	}
+
+	.switch-control {
+		gap: var(--margin-sm);
+		padding: 0;
+	}
+
+	.label-area {
+		line-height: 1;
+		white-space: nowrap;
+	}
 }
