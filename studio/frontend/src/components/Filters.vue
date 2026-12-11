@@ -128,7 +128,7 @@ import type { Filters } from "@/runtime/types/Studio/StudioResource"
 import { isDynamicValue } from "@/runtime/utils/code"
 import { isObjectEmpty } from "@/utils/helpers"
 
-type FilterRow = FilterCondition & { field: FilterField; expression: boolean }
+type FilterRow = FilterCondition & { field: FilterField; expression: boolean; fromSaved?: boolean }
 
 // The Filter control's operators, as Frappe's query takes them. Only two differ.
 const SAVED_OPERATORS: Partial<Record<FilterOperator, Operators>> = { equals: "=", "not equals": "!=" }
@@ -152,8 +152,9 @@ const props = withDefaults(
 
 // The Filter rules do not list Code and JSON fields. Filter them as text.
 const TEXT_FIELDTYPES = ["Code", "JSON"]
-// Studio saves a like value without % around it, so like on a number misses the stored decimals
-const NUMBER_FIELDTYPES = ["Float", "Int", "Currency", "Percent"]
+// Studio saves a like value as typed, without % around it. Only a text column matches that, so only
+// fields stored as text offer like. A number or Duration column stores 500 as 500.000000000.
+const LIKE_FIELDTYPES = ["Data", "Long Text", "Small Text", "Text Editor", "Text", "Link", "Dynamic Link"]
 
 const fields = computed(() =>
 	props.docfields
@@ -211,6 +212,7 @@ function makeFilterRows(filtersDict: Filters): FilterRow[] {
 			operator: rowOperator,
 			value: expression ? value : toRowValue(field, rowOperator, value),
 			expression,
+			fromSaved: true,
 		}
 	})
 }
@@ -229,10 +231,12 @@ function toRowValue(field: FilterField, operator: FilterOperator, value: any): F
 }
 
 function makeFiltersDict(rows: FilterRow[]): Filters {
-	return rows.filter(hasValue).reduce((acc: Filters, row) => {
-		acc[row.fieldname] = [SAVED_OPERATORS[row.operator] ?? (row.operator as Operators), toSavedValue(row)]
-		return acc
-	}, {})
+	return rows
+		.filter((row) => row.fromSaved || hasValue(row))
+		.reduce((acc: Filters, row) => {
+			acc[row.fieldname] = [SAVED_OPERATORS[row.operator] ?? (row.operator as Operators), toSavedValue(row)]
+			return acc
+		}, {})
 }
 
 function hasValue(row: FilterRow) {
@@ -271,26 +275,39 @@ function getValueControl(row: FilterRow) {
 
 function getFieldOperators(field: FilterField) {
 	const operators = getOperators(field.fieldtype, field.fieldname)
-	if (!NUMBER_FIELDTYPES.includes(field.fieldtype)) return operators
+	if (LIKE_FIELDTYPES.includes(field.fieldtype)) return operators
 	return operators.filter((operator) => operator.value !== "like" && operator.value !== "not like")
+}
+
+function isOffered(field: FilterField, operator: FilterOperator) {
+	return getFieldOperators(field).some((option) => option.value === operator)
+}
+
+function getStartCondition(field: FilterField) {
+	const condition = conditionFor(field)
+	if (isOffered(field, condition.operator)) return condition
+	const operator = getFieldOperators(field)[0].value
+	return { ...condition, operator, value: defaultValueFor(field, operator) }
 }
 
 function addFilter(fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
-	filters.value = [...filters.value, { ...conditionFor(field), field, expression: false }]
+	filters.value = [...filters.value, { ...getStartCondition(field), field, expression: false }]
 }
 
 function setField(index: number, fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
 	const row = filters.value[index]
-	const next = carryOver(row, field, getFieldOperators(field))
+	const carried = carryOver(row, field, getFieldOperators(field))
+	const next = isOffered(field, carried.operator) ? carried : getStartCondition(field)
 	filters.value[index] = { ...next, field, expression: row.expression && next.value === row.value }
 }
 
 function setOperator(row: FilterRow, operator: FilterOperator) {
 	row.operator = operator
+	row.fromSaved = false
 	if (operator === "is") row.expression = false
 	if (!row.expression) row.value = defaultValueFor(row.field, operator)
 }
