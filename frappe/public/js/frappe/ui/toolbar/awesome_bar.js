@@ -434,7 +434,11 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		const doctype = this.scope;
 		this.add_late_results(
 			frappe
-				.xcall("frappe.desk.search.search_link", { doctype, txt, page_length: 5 })
+				.xcall("frappe.desk.search.search_link", {
+					doctype,
+					txt: txt.replace(/ /g, "%"),
+					page_length: 5,
+				})
 				.then((rows) =>
 					(rows || []).map((row, i) => this.make_record_option(doctype, row, i))
 				),
