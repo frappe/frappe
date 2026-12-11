@@ -8,28 +8,14 @@ from frappe.desk.form.load import get_docinfo, get_versions, getdoc, getdoctype
 from frappe.share import add as add_share
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.tests.utils import delete_committed_docs, delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import get_user_by_email
 from frappe.utils.file_manager import save_file
 
 
 class TestFormLoad(IntegrationTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls._original_roles = [
-			r.role for r in frappe.get_doc("User", get_user_by_email("test@example.com")).roles
-		]
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
-		user.remove_roles(*[r.role for r in user.roles])
-		if cls._original_roles:
-			user.add_roles(*cls._original_roles)
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
+	def setUp(self):
+		restore_roles_on_cleanup(self, "test@example.com")
 
 	def test_load(self):
 		getdoctype("DocType")
@@ -376,24 +362,8 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 	RESTRICTED_USER = "test@example.com"
 	SHARED_USER = "test1@example.com"
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls._original_roles = {
-			email: [r.role for r in frappe.get_doc("User", get_user_by_email(email)).roles]
-			for email in (cls.RESTRICTED_USER, cls.SHARED_USER)
-		}
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		for email, roles in cls._original_roles.items():
-			cls._set_roles(email, roles)
-		reset("Contact")
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
-
 	def setUp(self):
+		restore_roles_on_cleanup(self, self.RESTRICTED_USER, self.SHARED_USER)
 		# Contact does not track changes out of the box, and versions are what we filter
 		property_setters = [
 			make_property_setter("Contact", None, "track_changes", 1, "Check", for_doctype=True),
@@ -402,8 +372,8 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 			# ... while email_ids stays readable with one restricted field inside it
 			make_property_setter("Contact Email", "is_primary", "permlevel", 1, "Int"),
 		]
-		for ps in property_setters:
-			self.addCleanup(frappe.delete_doc_if_exists, ps.doctype, ps.name)
+		self.addCleanup(delete_docs_if_committed, "Property Setter", *[ps.name for ps in property_setters])
+		self.addCleanup(reset_permissions_if_committed, "Contact")
 
 		reset("Contact")
 		# "All" grants every user read at permlevel 0 on Contact, which would mask what
@@ -632,3 +602,42 @@ def get_blog(blog_name):
 	frappe.response.docs = []
 	getdoc("Test Blog Post", blog_name)
 	return frappe.response.docs[0]
+
+
+def restore_roles_on_cleanup(test, *emails):
+	"""Give each user back its roles after the test.
+
+	Saving a user clears its sessions, and `delete_session` commits. So a role change commits when
+	the user has a session, and the rollback cannot undo it. The cleanup restores the roles only
+	in that case, and commits only then.
+	"""
+	original = {email: user_roles(email) for email in emails}
+
+	def restore():
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		changed = False
+		for email, roles in original.items():
+			current = user_roles(email)
+			if current != roles:
+				user = frappe.get_doc("User", get_user_by_email(email))
+				user.remove_roles(*(current - roles))
+				user.add_roles(*(roles - current))
+				changed = True
+		if changed:
+			frappe.db.commit()  # nosemgrep
+
+	# registered first, so it runs after every other cleanup of the test
+	test.addCleanup(restore)
+
+
+def user_roles(email):
+	return {r.role for r in frappe.get_doc("User", get_user_by_email(email)).roles}
+
+
+def reset_permissions_if_committed(doctype):
+	# the permission changes commit with a role change (see restore_roles_on_cleanup)
+	frappe.db.rollback()
+	if frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+		reset(doctype)
+		frappe.db.commit()  # nosemgrep

@@ -1906,8 +1906,8 @@ class TestTheExportRoad(IntegrationTestCase):
 	pointed at a temporary directory standing in for `frappe.get_app_path(app)`.
 
 	It is not a `DockTestCase`, and its modules are its own. `remove_orphan_entities` commits, so
-	anything this suite writes outlives the framework's rollback, which means the fixtures have to be
-	torn down by hand and cannot be the shared class-level ones the other suites use.
+	in the tests that call it, what the test wrote outlives the framework's rollback. That is why the
+	fixtures are torn down by hand and cannot be the shared class-level ones the other suites use.
 
 	"""
 
@@ -1926,11 +1926,11 @@ class TestTheExportRoad(IntegrationTestCase):
 		self.make_modules()
 
 	def tearDown(self):
-		"""Clean up by hand and before the commit, not through `addCleanup`.
+		"""Clean up by hand, through the documents, so each delete invalidates its boot cache.
 
-		`remove_orphan_entities` commits, so everything this suite has written is already durable by
-		the time a test ends. Cleanups run after `tearDown`, so anything deleted there would be
-		deleted after the commit that was supposed to make the deletion stick.
+		The rollback undoes these deletes again in most tests. Only a test that calls
+		`remove_orphan_entities` commits, and it registers `commit_teardown`, which runs after
+		`tearDown` and makes the deletes stick.
 
 		"""
 		frappe.set_user("Administrator")
@@ -1938,7 +1938,10 @@ class TestTheExportRoad(IntegrationTestCase):
 		clear_arrangements_for(self.APP)
 		self.drop_modules()
 		delete_audit_records_since(self.started)
-		frappe.db.commit()  # nosemgrep
+
+	def commit_teardown(self):
+		# `remove_orphan_entities` commits what this test wrote, so the deletes in tearDown must commit too
+		self.addCleanup(frappe.db.commit)  # nosemgrep
 
 	def make_modules(self):
 		self.drop_modules()
@@ -1958,7 +1961,7 @@ class TestTheExportRoad(IntegrationTestCase):
 		gate is invisible until a user who does not hold it asks.
 
 		Made on demand rather than in `setUp`: two tests want it and the rest would pay for it.
-		`tearDown` deletes it before the commit, for the reason written there.
+		`tearDown` deletes it.
 		"""
 		if not get_user_by_email(self.DESK_USER):
 			frappe.get_doc(
@@ -2160,6 +2163,7 @@ class TestTheExportRoad(IntegrationTestCase):
 
 	def test_deleting_the_file_reaps_the_row(self):
 		"""What makes the file the source of truth: a record whose file has gone is an orphan."""
+		self.commit_teardown()
 		self.author(self.ONE)
 		mark_as_standard(self.APP)
 
@@ -2171,6 +2175,7 @@ class TestTheExportRoad(IntegrationTestCase):
 	def test_site_and_user_rows_are_never_orphan_candidates(self):
 		"""They are backed by no file at all, so a reaper that swept them would delete every
 		arrangement on the site the first time it ran."""
+		self.commit_teardown()
 		self.author(self.ONE)
 		save_user_dock(self.APP, payload(added(sidebar(self.TWO))))
 
