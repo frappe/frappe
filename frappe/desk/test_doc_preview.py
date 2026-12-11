@@ -12,7 +12,6 @@ class TestDocPreview(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		self.todo.delete()
 
 	def test_returns_doc_and_permlevels(self):
 		preview = get_preview("ToDo", self.todo.name)
@@ -34,7 +33,6 @@ class TestDocPreview(IntegrationTestCase):
 		)
 		user.flags.no_welcome_mail = True
 		user.insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_permissions=True)
 
 		frappe.set_user(user.name)
 		with self.assertRaises(frappe.PermissionError):
