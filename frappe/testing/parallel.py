@@ -378,8 +378,11 @@ def clone_sqlite_worker_site(
 	target_site, target_dir = _create_worker_site_skeleton(
 		live_sites_path, temp_sites_dir, source_site, worker_index, {**config, "db_name": target_db_name}
 	)
+	source_db_size = source_db.stat().st_size
 	shm_dir: Path | None = None
-	if shm_root := _sqlite_shm_root(temp_sites_dir):
+	if shm_root := _sqlite_shm_root(
+		temp_sites_dir, min_free_bytes=max(512 * 1024 * 1024, source_db_size * 3)
+	):
 		shm_dir = shm_root / f"frappe-parallel-tests-{target_db_name}"
 		target_db_dir = shm_dir / "db"
 		target_db_dir.mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -82,6 +82,7 @@ def main(
 	test_service: "TestService | None" = None,
 	shard: tuple[int, int] | None = None,
 	retries: int = 0,
+	timings_path: str | None = None,
 ) -> None:
 	"""Main function to run tests"""
 	if lightmode:
@@ -199,9 +200,11 @@ def main(
 		if module_list_path or shard:
 			from frappe.testing.parallel import (
 				ModuleTarget,
+				apply_module_timings,
 				discover_app_test_modules,
 				discover_doctype_test_modules,
 				load_module_list,
+				load_module_timings,
 				select_shard,
 			)
 
@@ -218,6 +221,8 @@ def main(
 				targets = [ModuleTarget(app=app or module.split(".")[0], module=module)]
 			else:
 				targets = discover_app_test_modules([app] if app else frappe.get_installed_apps())
+			if timings_path:
+				targets = apply_module_timings(targets, load_module_timings(timings_path))
 			if shard:
 				targets = select_shard(targets, shard[0], shard[1])
 			if not targets:
@@ -550,6 +555,7 @@ def run_tests(
 			test_service=test_service,
 			shard=shard,
 			retries=retries,
+			timings_path=timings_path,
 		)
 
 
