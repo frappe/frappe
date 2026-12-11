@@ -1,7 +1,6 @@
 /**
  * frappe.views.ReportView
  */
-window.DataTable = frappe.DataTable;
 frappe.provide("frappe.views");
 
 frappe.views.ReportView = class ReportView extends frappe.views.ListView {
