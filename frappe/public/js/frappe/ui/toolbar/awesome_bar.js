@@ -256,11 +256,12 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 		$input.on(
 			"input",
-			frappe.utils.debounce(function (e) {
+			frappe.utils.debounce(function (e, keep_highlight) {
 				var txt = e.target.value.trim().replace(/\s\s+/g, " ");
+				const kept = keep_highlight && me.get_moved_key();
 				me._hook_search_seq = (me._hook_search_seq || 0) + 1;
 				me.txt = txt;
-				me.highlight_moved = false;
+				me.highlight_moved = Boolean(kept);
 
 				let options;
 				if (txt.startsWith(">")) {
@@ -295,7 +296,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				awesomplete.options_with_desc = me.create_options_with_descriptions(options);
 				Awesomplete.prototype._itemCursor = 0;
 				awesomplete.list = options;
-				me.highlight_default();
+				me.restore_highlight(kept);
 				me.update_hints();
 			}, 50)
 		);
@@ -438,7 +439,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (!dashboard?.data_rendered || dashboard._fetched_counts) return;
 		const $input = this.search_modal.find("#navbar-search");
 		dashboard.set_open_count()?.then(() => {
-			if (this.is_open() && !$input.val().startsWith(">")) $input.trigger("input");
+			if (this.is_open() && !$input.val().startsWith(">")) $input.trigger("input", [true]);
 		});
 	}
 
@@ -591,6 +592,25 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			});
 		});
 		return options;
+	}
+
+	get_moved_key() {
+		const { index, ul } = this.awesomplete;
+		return (
+			this.highlight_moved &&
+			index > -1 &&
+			get_pick_key($(ul.children[index]).data("item.autocomplete"))
+		);
+	}
+
+	restore_highlight(key) {
+		const index = key
+			? [...this.awesomplete.ul.children].findIndex(
+					(li) => get_pick_key($(li).data("item.autocomplete")) === key
+			  )
+			: -1;
+		if (index > -1) this.awesomplete.goto(index);
+		else this.highlight_default();
 	}
 
 	highlight_default() {
@@ -822,22 +842,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			this.awesomplete.options_with_desc = this.create_options_with_descriptions(
 				this.options
 			);
-			const kept =
-				this.highlight_moved &&
-				this.awesomplete.index > -1 &&
-				get_pick_key(
-					$(this.awesomplete.ul.children[this.awesomplete.index]).data(
-						"item.autocomplete"
-					)
-				);
+			const kept = this.get_moved_key();
 			this.awesomplete.list = this.options;
-			const index = kept
-				? [...this.awesomplete.ul.children].findIndex(
-						(li) => get_pick_key($(li).data("item.autocomplete")) === kept
-				  )
-				: -1;
-			if (index > -1) this.awesomplete.goto(index);
-			else this.highlight_default();
+			this.restore_highlight(kept);
 			this.update_hints();
 		});
 	}
