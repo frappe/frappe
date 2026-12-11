@@ -289,6 +289,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				awesomplete.options_with_desc = me.create_options_with_descriptions(options);
 				Awesomplete.prototype._itemCursor = 0;
 				awesomplete.list = options;
+				me.highlight_default();
 				me.update_hints();
 			}, 50)
 		);
@@ -487,7 +488,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					matches_word_starts(txt, option.value.slice(2))
 			  )
 			: this.get_page_actions("")
-					.filter((option) => !option.from_menu)
+					.filter((option) => option.suggest)
 					.slice(0, 3);
 		return actions.map((option) => ({ ...option, index: 25000 + option.index }));
 	}
@@ -498,8 +499,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 
 		const actions = [];
 		let from_menu = false;
-		const add = (label, onclick, shortcut) => {
-			if (label) actions.push({ label, onclick, shortcut, from_menu });
+		const add = (label, onclick, shortcut, suggest = !from_menu) => {
+			if (label) actions.push({ label, onclick, shortcut, suggest });
 		};
 		const add_options = (options, prefix) => {
 			for (const option of options) {
@@ -523,7 +524,12 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			);
 		}
 		if (page.btn_secondary.is(":visible")) {
-			add(button_label(page.btn_secondary), () => page.btn_secondary.trigger("click"));
+			add(
+				button_label(page.btn_secondary),
+				() => page.btn_secondary.trigger("click"),
+				null,
+				false
+			);
 		}
 		page.inner_toolbar.children("button:visible").each((_, btn) => {
 			add(button_label($(btn)), () => $(btn).trigger("click"));
@@ -561,12 +567,21 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				label: shortcut + (match && label === action.label ? match.marked_string : label),
 				value: `> ${action.label}`,
 				group: __("Commands"),
-				from_menu: action.from_menu,
+				suggest: action.suggest,
+				is_command: true,
 				index: match ? match.score : actions.length - i,
 				onclick: () => setTimeout(() => action.onclick()),
 			});
 		});
 		return options;
+	}
+
+	highlight_default() {
+		if (this.txt) return;
+		const items = [...this.awesomplete.ul.children];
+		this.awesomplete.goto(
+			items.findIndex((li) => !$(li).data("item.autocomplete")?.is_command)
+		);
 	}
 
 	get_picks_key() {
@@ -790,6 +805,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.options
 			);
 			this.awesomplete.list = this.options;
+			this.highlight_default();
 			this.update_hints();
 		});
 	}
