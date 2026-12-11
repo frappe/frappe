@@ -22,13 +22,6 @@ from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
 
-<<<<<<< HEAD
-=======
-if TYPE_CHECKING:
-	from frappe.core.doctype.docfield.docfield import DocField
-	from frappe.model.meta import Meta
-
->>>>>>> e52dbe8 (fix(flow): send field labels in the user's language)
 MAX_READ_LIMIT = 200
 LAYOUT_FIELDTYPES = frozenset({"Section Break", "Column Break", "Tab Break", "HTML", "Heading"})
 _CONFIRM_STR_LIMIT = 120
@@ -140,27 +133,6 @@ def find_doctypes(
 	return {"total": len(rows), "doctypes": rows[:limit]}
 
 
-<<<<<<< HEAD
-=======
-def _describe_field(df: DocField, meta: Meta) -> dict[str, Any]:
-	field: dict[str, Any] = {
-		"fieldname": df.fieldname,
-		"label": df.label and _(df.label, context=meta.name),
-		"type": df.fieldtype,
-		"options": df.options,
-		"required": bool(df.reqd),
-	}
-	if df.read_only:
-		field["read_only"] = True
-	if meta.is_submittable and df.allow_on_submit:
-		field["allow_on_submit"] = True
-	for prop in ("depends_on", "mandatory_depends_on", "read_only_depends_on"):
-		if expression := df.get(prop):
-			field[prop] = expression
-	return field
-
-
->>>>>>> e52dbe8 (fix(flow): send field labels in the user's language)
 @tool
 def describe(
 	doctype: str, name: str | None = None, parent_doctype: str | None = None, *, ctx: ToolContext
@@ -174,11 +146,10 @@ def describe(
 		raise PermissionError(f"No permission to read {doctype}")
 
 	meta = frappe.get_meta(doctype)
-<<<<<<< HEAD
 	fields = [
 		{
 			"fieldname": f.fieldname,
-			"label": f.label,
+			"label": f.label and _(f.label, context=meta.name),
 			"type": f.fieldtype,
 			"options": f.options,
 			"required": bool(f.reqd),
@@ -186,9 +157,6 @@ def describe(
 		for f in meta.fields
 		if f.fieldtype not in LAYOUT_FIELDTYPES
 	]
-=======
-	fields = [_describe_field(f, meta) for f in meta.fields if f.fieldtype not in LAYOUT_FIELDTYPES]
->>>>>>> e52dbe8 (fix(flow): send field labels in the user's language)
 	permissions = {
 		# reported to the model, not used as a check
 		# nosemgrep: unchecked-frappe-permission-call
