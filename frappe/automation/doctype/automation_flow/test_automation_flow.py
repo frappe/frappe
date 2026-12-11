@@ -31,10 +31,6 @@ def _default_action(document_type):
 
 
 class TestAutomationFlow(IntegrationTestCase):
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-
 	def test_valid_doc_created_automation_saves(self):
 		doc = make_automation()
 		doc.insert()
