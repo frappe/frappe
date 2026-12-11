@@ -621,3 +621,15 @@ body.full-width {
 		width: 100%;
 	}
 }
+
+.has-file-script-editor .control-input-wrapper {
+	display: none;
+}
+
+.file-script-editor {
+	width: 100%;
+	height: 70vh;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius);
+	background-color: var(--surface-base);
+}

@@ -15,6 +15,18 @@ frappe.ui.form.file_script = {
 				window.open(editor_url, "_blank", "noopener,noreferrer")
 			);
 		}
+		this.embed_editor(frm, fieldname, frm.doc.__onload?.is_editor_embeddable && editor_url);
+	},
+
+	embed_editor(frm, fieldname, editor_url) {
+		const $wrapper = frm.fields_dict[fieldname].$wrapper;
+		$wrapper.find(".file-script-editor").remove();
+		$wrapper.toggleClass("has-file-script-editor", Boolean(editor_url));
+		if (editor_url) {
+			$(`<iframe class="file-script-editor"></iframe>`)
+				.attr({ src: `${editor_url}&panel=`, title: __("Script Editor") })
+				.appendTo($wrapper);
+		}
 	},
 
 	script_source(frm, fieldname) {
