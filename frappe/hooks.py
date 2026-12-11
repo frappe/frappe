@@ -45,7 +45,6 @@ app_include_js = [
 	"list.bundle.js",
 	"form.bundle.js",
 	"controls.bundle.js",
-	"report.bundle.js",
 	"telemetry.bundle.js",
 ]
 

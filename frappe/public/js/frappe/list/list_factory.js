@@ -39,6 +39,11 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 			return;
 		}
 
+		if (view_name === "Report" && !frappe.views.ReportView) {
+			frappe.views.load_reports().then(() => this.make(route));
+			return;
+		}
+
 		let view_class = frappe.views[view_name + "View"];
 		if (!view_class) view_class = frappe.views.ListView;
 

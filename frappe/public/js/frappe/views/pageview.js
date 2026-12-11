@@ -25,7 +25,8 @@ frappe.views.pageview = {
 	with_page: function (name, callback) {
 		if (frappe.standard_pages[name]) {
 			if (!frappe.pages[name]) {
-				frappe.standard_pages[name]();
+				const loading = frappe.standard_pages[name]();
+				if (loading instanceof Promise) return loading.then(callback);
 			}
 			callback();
 			return;

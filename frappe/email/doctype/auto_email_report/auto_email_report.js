@@ -181,6 +181,9 @@ frappe.ui.form.on("Auto Email Report", {
 				(f) => !(f.hidden == 1 && f.reqd == 1)
 			);
 			table.on("click", function () {
+				if (reference_report.onload && !frappe.views.QueryReport) {
+					return frappe.views.load_reports().then(() => table.trigger("click"));
+				}
 				dialog = new frappe.ui.Dialog({
 					fields: dialog_filter_fields,
 					primary_action: function (values) {
