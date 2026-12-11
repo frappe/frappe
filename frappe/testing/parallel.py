@@ -51,6 +51,7 @@ class WorkerSite:
 	db_user: str | None = None
 	is_ephemeral: bool = False
 	redis_process: subprocess.Popen | None = None
+	shm_dir: Path | None = None
 
 
 @dataclass
@@ -277,6 +278,20 @@ def _root_connection(live_sites_path: Path, site: str, db_type: str, root_creds:
 		frappe.destroy()
 
 
+def _sqlite_shm_root(sites_path: Path, min_free_bytes: int = 512 * 1024 * 1024) -> Path | None:
+	shm = Path("/dev/shm")
+	if not shm.is_dir() or not os.access(shm, os.W_OK | os.X_OK):
+		return None
+	try:
+		if os.stat(sites_path).st_dev == os.stat(shm).st_dev:
+			return None
+		if shutil.disk_usage(shm).free < min_free_bytes:
+			return None
+	except OSError:
+		return None
+	return shm
+
+
 def clone_sqlite_worker_site(
 	live_sites_path: Path, temp_sites_dir: Path, source_site: str, worker_index: int
 ) -> WorkerSite:
@@ -300,17 +315,29 @@ def clone_sqlite_worker_site(
 	target_site, target_dir = _create_worker_site_skeleton(
 		live_sites_path, temp_sites_dir, source_site, worker_index, {**config, "db_name": target_db_name}
 	)
-	target_db_dir = target_dir / "db"
-	target_db_dir.mkdir(mode=0o700, exist_ok=True)
+	shm_dir: Path | None = None
+	if shm_root := _sqlite_shm_root(temp_sites_dir):
+		shm_dir = shm_root / f"frappe-parallel-tests-{target_db_name}"
+		target_db_dir = shm_dir / "db"
+		target_db_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+		(target_dir / "db").symlink_to(target_db_dir)
+	else:
+		target_db_dir = target_dir / "db"
+		target_db_dir.mkdir(mode=0o700, exist_ok=True)
 	target_db = target_db_dir / f"{target_db_name}.db"
 
-	with (
-		closing(sqlite3.connect(f"{source_db.as_uri()}?mode=ro", uri=True)) as src,
-		closing(sqlite3.connect(target_db)) as dst,
-	):
-		dst.execute("PRAGMA synchronous=OFF")
-		dst.execute("PRAGMA journal_mode=OFF")
-		src.backup(dst)
+	try:
+		with (
+			closing(sqlite3.connect(f"{source_db.as_uri()}?mode=ro", uri=True)) as src,
+			closing(sqlite3.connect(target_db)) as dst,
+		):
+			dst.execute("PRAGMA synchronous=OFF")
+			dst.execute("PRAGMA journal_mode=OFF")
+			src.backup(dst)
+	except Exception:
+		if shm_dir is not None:
+			shutil.rmtree(shm_dir, ignore_errors=True)
+		raise
 
 	return WorkerSite(
 		name=target_site,
@@ -318,6 +345,7 @@ def clone_sqlite_worker_site(
 		db_type="sqlite",
 		db_name=target_db_name,
 		is_ephemeral=True,
+		shm_dir=shm_dir,
 	)
 
 
@@ -548,6 +576,23 @@ def _clone_postgres_worker_sites(
 				_set_database_owner(root_conn, target_db, source_user, pg_version)
 
 
+def _preseed_test_database(site: str, sites_path: Path, apps: list[str]) -> None:
+	from frappe.testing.environment import IntegrationTestPreparation
+	from frappe.tests.utils import set_test_password_rounds, toggle_test_mode
+
+	frappe.init(site, sites_path=str(sites_path))
+	try:
+		toggle_test_mode(True)
+		set_test_password_rounds(True)
+		frappe.connect()
+		prep = IntegrationTestPreparation(cfg=TestConfig())
+		for app_name in apps:
+			prep(None, app_name, "integration")
+		frappe.db.commit()  # nosemgrep
+	finally:
+		frappe.destroy()
+
+
 def provision_worker_sites(
 	primary_site: str,
 	workers: int,
@@ -556,6 +601,7 @@ def provision_worker_sites(
 	tmp_dir: Path,
 	worker_sites: list[WorkerSite],
 	root_creds: dict[str, str | None],
+	preseed_apps: list[str] | None = None,
 ) -> list[WorkerSite]:
 	if not (sites_path / primary_site / "site_config.json").is_file():
 		raise click.UsageError(f"Site '{primary_site}' does not exist under {sites_path}.")
@@ -574,6 +620,9 @@ def provision_worker_sites(
 	extra = workers - 1
 	if extra <= 0:
 		return worker_sites
+
+	if preseed_apps:
+		_preseed_test_database(primary_site, sites_path, preseed_apps)
 
 	if db_type == "sqlite":
 		worker_sites.extend(
@@ -608,6 +657,8 @@ def cleanup_worker_sites(
 		site_dir = ws.sites_path / ws.name
 		if site_dir.exists() and site_dir.resolve().parent == ws.sites_path.resolve():
 			shutil.rmtree(site_dir, ignore_errors=True)
+		if ws.shm_dir is not None and ws.shm_dir.exists():
+			shutil.rmtree(ws.shm_dir, ignore_errors=True)
 
 	ephemeral = [ws for ws in ephemeral_sites if GENERATED_DB_NAME_RE.match(ws.db_name or "")]
 	if not ephemeral:
@@ -817,6 +868,13 @@ def run_parallel(
 			signal.signal(signal.SIGTERM, lambda _s, _f: (_ for _ in ()).throw(KeyboardInterrupt))
 
 		try:
+			preseed_apps = (
+				sorted({t.app for t in targets})
+				if not lightmode
+				and not skip_before_tests
+				and (not selected_categories or "integration" in {c.lower() for c in selected_categories})
+				else None
+			)
 			provision_worker_sites(
 				site,
 				min(workers, len(targets)),
@@ -825,6 +883,7 @@ def run_parallel(
 				tmp_dir,
 				worker_sites,
 				root_creds,
+				preseed_apps=preseed_apps,
 			)
 			click.secho(
 				f"Running {len(targets)} test modules across {len(worker_sites)} workers",
@@ -950,7 +1009,13 @@ def _print_summary(summary_parts: list[Path], wall_seconds: float, passed: bool)
 
 
 def _reset_module_state(site: str, sites_path: str) -> None:
-	for attr in ("request", "monitor", "outgoing_email_account"):
+	for attr in (
+		"request",
+		"monitor",
+		"outgoing_email_account",
+		"system_settings",
+		"website_settings",
+	):
 		if hasattr(frappe.local, attr):
 			delattr(frappe.local, attr)
 	if getattr(frappe.local, "site", None) != site or getattr(frappe.local, "db", None) is None:
@@ -961,7 +1026,11 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
-	frappe.clear_cache()
+	frappe.local.cache = {}
+	frappe.local.role_permissions = {}
+	frappe.local.new_doc_templates = {}
+	if hasattr(frappe.local, "request_cache"):
+		frappe.local.request_cache.clear()
 	if getattr(frappe.local, "db", None) is not None:
 		try:
 			frappe.get_installed_apps(_ensure_on_bench=True)

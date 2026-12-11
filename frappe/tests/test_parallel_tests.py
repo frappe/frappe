@@ -27,6 +27,7 @@ from frappe.testing.parallel import (
 	_check_xmlrunner,
 	_filter_mariadb_dump,
 	_load_lightmode_module_suite,
+	_sqlite_shm_root,
 	cleanup_worker_sites,
 	clone_sqlite_worker_site,
 	discover_app_test_modules,
@@ -157,6 +158,16 @@ class TestParallelTests(UnitTestCase):
 			with closing(sqlite3.connect(cloned_dir / "db" / f"{cloned_cfg['db_name']}.db")) as reader:
 				self.assertEqual(reader.execute("SELECT name FROM items").fetchall(), [("from-wal",)])
 
+			shm_dir = worker_site.shm_dir
+			if shm_dir is not None:
+				self.assertTrue((cloned_dir / "db").is_symlink())
+				self.assertTrue(shm_dir.is_dir())
+			cleanup_worker_sites([worker_site], live_sites, "primary.localhost")
+			if shm_dir is not None:
+				self.assertFalse(shm_dir.exists())
+
+			self.assertIsNone(_sqlite_shm_root(temp_sites, min_free_bytes=10**18))
+
 	def test_provision_worker_sites_validation_and_backends(self):
 		with tempfile.TemporaryDirectory() as tmp:
 			root = Path(tmp)
@@ -207,7 +218,30 @@ class TestParallelTests(UnitTestCase):
 					provision_worker_sites("disabled.local", 2, sites_path, temp_sites, root, [], {})
 
 				sqlite_workers: list[WorkerSite] = []
-				provision_worker_sites("sqlite1.local", 3, sites_path, temp_sites, root, sqlite_workers, {})
+				with patch("frappe.testing.parallel._preseed_test_database") as preseed_mock:
+					provision_worker_sites(
+						"sqlite1.local",
+						1,
+						sites_path,
+						temp_sites,
+						root,
+						[],
+						{},
+						preseed_apps=["frappe"],
+					)
+					preseed_mock.assert_not_called()
+
+					provision_worker_sites(
+						"sqlite1.local",
+						3,
+						sites_path,
+						temp_sites,
+						root,
+						sqlite_workers,
+						{},
+						preseed_apps=["frappe"],
+					)
+					preseed_mock.assert_called_once_with("sqlite1.local", sites_path, ["frappe"])
 				self.assertEqual(len(sqlite_workers), 3)
 				self.assertFalse(sqlite_workers[0].is_ephemeral)
 				self.assertIsNone(sqlite_workers[0].redis_process)
@@ -389,6 +423,8 @@ class TestParallelTests(UnitTestCase):
 		class PassingTest(unittest.TestCase):
 			def test_ok(self):
 				frappe.local.request = object()
+				frappe.local.system_settings = object()
+				frappe.local.role_permissions = {"User": []}
 
 		class FailingTest(unittest.TestCase):
 			def test_fail(self):
@@ -421,7 +457,7 @@ class TestParallelTests(UnitTestCase):
 			try:
 				with (
 					patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
-					patch.object(frappe, "clear_cache"),
+					patch.object(frappe, "clear_cache") as clear_cache_mock,
 					patch(
 						"frappe.tests.utils.generators._clear_test_log",
 						side_effect=lambda: call_order.append("clear_log"),
@@ -444,7 +480,10 @@ class TestParallelTests(UnitTestCase):
 				(call_order, exit_code, prepare_call.call_count, fake_db.rollback.call_count),
 				(["init", "clear_log"], 1, 1, 2),
 			)
+			clear_cache_mock.assert_not_called()
 			self.assertFalse(hasattr(frappe.local, "request"))
+			self.assertFalse(hasattr(frappe.local, "system_settings"))
+			self.assertEqual(frappe.local.role_permissions, {})
 			self.assertTrue(queue.stop_path.exists())
 			summary = json.loads(summary_file.read_text(encoding="utf-8"))
 			self.assertEqual(
