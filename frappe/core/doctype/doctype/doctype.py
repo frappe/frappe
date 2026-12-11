@@ -264,11 +264,26 @@ class DocType(Document):
 			self.before_update = frappe.get_doc("DocType", self.name)
 			self.setup_fields_to_fetch()
 			self.validate_field_name_conflicts()
+			self.validate_child_table_in_use()
 
 		check_email_append_to(self)
 
 		if self.default_print_format and not self.custom:
 			frappe.throw(_("Standard DocType cannot have default print format, use Customize Form"))
+
+	def validate_child_table_in_use(self):
+		if self.istable or not self.before_update.istable or frappe.flags.in_import:
+			return
+
+		from frappe.desk.form.linked_with import get_parent_doctypes
+
+		if used_in := get_parent_doctypes([self.name])[self.name]:
+			frappe.throw(
+				_("{0} is used as a table in {1}").format(
+					frappe.bold(self.name), ", ".join(frappe.bold(dt) for dt in sorted(set(used_in)))
+				),
+				title=_("Not Allowed"),
+			)
 
 	def validate_field_name_conflicts(self):
 		"""Check if field names dont conflict with controller properties and methods"""
