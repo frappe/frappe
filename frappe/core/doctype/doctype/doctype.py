@@ -1762,6 +1762,12 @@ def validate_fields(meta: Meta):
 
 		df = meta.get("fields", filters={"fieldname": meta.title_field})[0]
 		if df:
+			if df.fieldtype in no_value_fields:
+				frappe.throw(
+					_("Title field cannot be of type {0}").format(df.fieldtype),
+					InvalidFieldNameError,
+					title=_("Not Allowed"),
+				)
 			_validate_title_field_pattern(df.options)
 			_validate_title_field_pattern(df.default)
 
