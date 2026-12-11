@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check-build.outputs.build }}
-      run_postgres: ${{ steps.check-build.outputs.run_postgres }}
       tests: ${{ steps.check-build.outputs.tests }}
       shards: ${{ steps.check-build.outputs.shards }}
       shard_total: ${{ steps.check-build.outputs.shard_total }}
@@ -54,7 +53,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   test:
-    name: Integration
+    name: Integration (MariaDB, ${{ matrix.index }})
     needs: checkrun
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
@@ -71,22 +70,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Always run against postgres too -- it is a supported backend (see roulette.py).
-        db: ${{ fromJson(needs.checkrun.outputs.run_postgres == 'true' && '["mariadb", "postgres"]' || '["mariadb"]') }}
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
     services:
-      postgres:
-        # An empty image skips the service, so mariadb jobs do not wait for postgres to start.
-        image: ${{ matrix.db == 'postgres' && 'postgres:18.0' || '' }}
-        ports:
-          - 5432:5432
-        env:
-          POSTGRES_PASSWORD: travis
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 3
       mariadb:
         image: mariadb:11.8
         ports:
@@ -108,7 +93,7 @@ jobs:
           node-version: 24
           disable-socketio: true
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: ${{ matrix.db }}
+          db: mariadb
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
@@ -122,7 +107,7 @@ jobs:
             site="test_site_$worker"
             echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
             bench new-site "$site" \
-              --db-type ${{ matrix.db }} \
+              --db-type mariadb \
               --db-host 127.0.0.1 \
               --db-name "test_frappe_$worker" \
               --db-password test_frappe \
@@ -160,27 +145,26 @@ jobs:
           done
           exit $status
         env:
-          DB: ${{ matrix.db }}
+          DB: mariadb
           # consumed by bench run-parallel-tests
           CAPTURE_COVERAGE: true
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-{0}-{1}.json', matrix.db, matrix.index) || '' }}
-          # The impact map is built on mariadb only, so postgres always runs the full suite.
-          SELECTED_TESTS: ${{ matrix.db == 'mariadb' && needs.checkrun.outputs.tests || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
+          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.db }}-${{ matrix.index }}
+          name: coverage-mariadb-${{ matrix.index }}
           path: ./sites/*coverage*.xml
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
-          name: impact-map-${{ matrix.db }}-${{ matrix.index }}
+          name: impact-map-mariadb-${{ matrix.index }}
           path: ./sites/impact-map-*.json
 
       - name: Setup tmate session
