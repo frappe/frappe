@@ -107,6 +107,7 @@ import {
 	carryOver,
 	conditionFor,
 	defaultValueFor,
+	getDefaultOperator,
 	getOperators,
 	isOptionField,
 } from "@framework/ui/components/Filter/operators"
@@ -153,7 +154,8 @@ const props = withDefaults(
 // The Filter rules do not list Code and JSON fields. Filter them as text.
 const TEXT_FIELDTYPES = ["Code", "JSON"]
 // Studio saves a like value as typed, without % around it. Only a text column matches that, so only
-// fields stored as text offer like. A number or Duration column stores 500 as 500.000000000.
+// fields stored as text offer like. A number column stores 500 as 500.000000000. A field that would
+// start on like without offering it, such as Duration, is not offered.
 const LIKE_FIELDTYPES = ["Data", "Long Text", "Small Text", "Text Editor", "Text", "Link", "Dynamic Link"]
 
 const fields = computed(() =>
@@ -167,7 +169,7 @@ const fields = computed(() =>
 			description: field.fieldtype,
 			is_virtual: field.is_virtual,
 		}))
-		.filter((field) => !field.is_virtual && getOperators(field.fieldtype, field.fieldname).length),
+		.filter((field) => !field.is_virtual && hasStartOperator(field)),
 )
 
 const filters = ref<FilterRow[]>(makeFilterRows(props.modelValue))
@@ -279,29 +281,22 @@ function getFieldOperators(field: FilterField) {
 	return operators.filter((operator) => operator.value !== "like" && operator.value !== "not like")
 }
 
-function isOffered(field: FilterField, operator: FilterOperator) {
+function hasStartOperator(field: FilterField) {
+	const operator = getDefaultOperator(field.fieldtype)
 	return getFieldOperators(field).some((option) => option.value === operator)
-}
-
-function getStartCondition(field: FilterField) {
-	const condition = conditionFor(field)
-	if (isOffered(field, condition.operator)) return condition
-	const operator = getFieldOperators(field)[0].value
-	return { ...condition, operator, value: defaultValueFor(field, operator) }
 }
 
 function addFilter(fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
-	filters.value = [...filters.value, { ...getStartCondition(field), field, expression: false }]
+	filters.value = [...filters.value, { ...conditionFor(field), field, expression: false }]
 }
 
 function setField(index: number, fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
 	const row = filters.value[index]
-	const carried = carryOver(row, field, getFieldOperators(field))
-	const next = isOffered(field, carried.operator) ? carried : getStartCondition(field)
+	const next = carryOver(row, field, getFieldOperators(field))
 	filters.value[index] = { ...next, field, expression: row.expression && next.value === row.value }
 }
 
