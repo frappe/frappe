@@ -29,7 +29,6 @@ class TestApi(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 		clear_automation_cache()
 
 	def test_capabilities_lists_triggers_actions_fields(self):
