@@ -209,6 +209,7 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 # a pasted image, kept so it can be saved as a File; SVG can carry script.
 # The editor can name the image, and the File takes that name, so it must be an image name.
 _SAFE_DATA_IMAGE = re.compile(
@@ -225,14 +226,25 @@ def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
 		return value
 
 	if not re.sub(r"[\x00-\x20]", "", value).lower().startswith("data:"):
+=======
+# a pasted image, kept so it can be saved as a File; SVG can carry script
+_SAFE_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|gif|webp)(?:;[\w.=-]+)*;base64,[A-Za-z0-9+/=]+")
+
+
+def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
+	if not value.lstrip().lower().startswith("data:"):
+>>>>>>> e9c2a07 (fix: keep images a guest pastes into a web form)
 		return value
 
 	if tag == "img" and attr == "src" and _SAFE_DATA_IMAGE.fullmatch(value):
 		return value
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 09d1e20 (Merge pull request #42457 from sokumon/parsing-html)
+=======
+>>>>>>> e9c2a07 (fix: keep images a guest pastes into a web form)
 # A request argument is a few levels deep at most: a document holding a child table
 # of rows of fields is four. Past this the walk gives up and the text is sanitized
 # as one blob, the way it was before it learned to look inside. A guest can post
