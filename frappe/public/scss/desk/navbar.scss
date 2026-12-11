@@ -121,7 +121,7 @@
 
 	.awesomplete li.awesomebar-group-start {
 		position: relative;
-		margin-top: 28px;
+		margin-top: var(--margin-xl);
 		overflow: visible;
 
 		> a {
@@ -134,7 +134,7 @@
 	.awesomebar-group-heading {
 		position: absolute;
 		pointer-events: none;
-		top: -22px;
+		top: calc(-1 * var(--margin-lg));
 		left: 0;
 		padding-left: inherit;
 		font-size: var(--text-xs);
