@@ -45,7 +45,10 @@ frappe.search.utils = {
 
 		frappe.route_history.forEach(function (route, i) {
 			if (route[0] === "Form") {
-				if (!String(route[2]).startsWith(frappe.router.slug(`new-${route[1]}-`))) {
+				if (
+					route[2] !== "new" &&
+					!String(route[2]).startsWith(frappe.router.slug(`new-${route[1]}-`))
+				) {
 					values.push([route[2], route]);
 				}
 			} else if (
