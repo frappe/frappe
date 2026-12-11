@@ -96,10 +96,43 @@ describe("filters", () => {
 		cy.get("@update").should("have.been.calledWith", { notify: ["=", "{{ true }}"] })
 	})
 
-	it("does not offer Like on number fields", () => {
-		cy.mount(Filters as any, { props: { docfields: otherDocfields, modelValue: { rate: 5 } } })
-		cy.get("#operator button").click()
-		cy.get("[role='option']").should("contain.text", ">=").and("not.contain.text", "Like")
+	it("offers Like only on fields stored as text", () => {
+		const modelValue = { subject: ["like", "%a%"], rate: 5, response_time: ["in", ["3600"]] }
+		cy.mount(Filters as any, { props: { docfields: otherDocfields, modelValue } })
+		const expectLike = (row: number, offered: boolean) => {
+			cy.get("#operator button").eq(row).click()
+			cy.get("[role='option']").should(offered ? "contain.text" : "not.contain.text", "Like")
+			cy.get("body").type("{esc}")
+		}
+		expectLike(0, true)
+		expectLike(1, false)
+		expectLike(2, false)
+	})
+
+	it("starts a new filter on an operator the field offers", () => {
+		cy.mount(Filters as any, {
+			props: { docfields: otherDocfields, "onUpdate:modelValue": cy.spy().as("update") },
+		})
+		cy.contains("button", "Add filter").click()
+		cy.get("[role='option']").contains("Response Time").click()
+		cy.get("#operator").should("contain.text", "In")
+		cy.get("#value input").type("3600")
+		cy.get("@update").should("have.been.calledWith", { response_time: ["in", ["3600"]] })
+	})
+
+	it("keeps a saved filter with an empty value", () => {
+		cy.mount(Filters as any, {
+			props: {
+				docfields: otherDocfields,
+				modelValue: { subject: ["!=", ""], status: ["=", "Open"] },
+				"onUpdate:modelValue": cy.spy().as("update"),
+			},
+		})
+		cy.get("#value button").click()
+		cy.get("[role='option']")
+			.contains(/^Closed$/)
+			.click()
+		cy.get("@update").should("have.been.calledWith", { subject: ["!=", ""], status: ["=", "Closed"] })
 	})
 
 	it("offers Code and JSON fields", () => {
@@ -115,6 +148,7 @@ const otherDocfields = [
 	{ fieldname: "enabled", fieldtype: "Check", label: "Enabled" },
 	{ fieldname: "notify", fieldtype: "Check", label: "Notify" },
 	{ fieldname: "rate", fieldtype: "Float", label: "Rate" },
+	{ fieldname: "response_time", fieldtype: "Duration", label: "Response Time" },
 	{ fieldname: "script", fieldtype: "Code", label: "Script" },
 	{ fieldname: "payload", fieldtype: "JSON", label: "Payload" },
 ] as unknown as DocTypeField[]
