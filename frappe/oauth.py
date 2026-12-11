@@ -309,7 +309,9 @@ class OAuthWebRequestValidator(RequestValidator):
 		if set(otoken.scopes.split()) <= {"openid", "profile", "email"}:
 			from frappe.integrations.oauth2 import ENDPOINTS
 
-			if frappe.request.path != ENDPOINTS["userinfo_endpoint"]:
+			userinfo_path = ENDPOINTS["userinfo_endpoint"].removeprefix("/api")
+			userinfo_paths = {f"/api{version}{userinfo_path}" for version in ("", "/v1", "/v2")}
+			if frappe.request.path.removesuffix("/") not in userinfo_paths:
 				return False
 		is_token_valid = (
 			now_datetime() < otoken.expiration_time
