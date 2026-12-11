@@ -163,7 +163,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 						size: "xs",
 						onclick: () => {
 							this.close_picker();
-							this.chips.set_filters([]);
+							this.chips.clear_all();
 							this.select(this.current, { focus: false });
 						},
 					})

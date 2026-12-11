@@ -599,6 +599,13 @@ frappe.ui.FilterChips = class FilterChips {
 		return this.filters.map((f) => f.slice());
 	}
 
+	clear_all() {
+		if (this.gone) return;
+		this.filters = [];
+		this.render();
+		return this.opts.onchange?.(this.get_filters());
+	}
+
 	rules_of(doctype, fieldname) {
 		return this.filters
 			.filter((f) => on_field(f, doctype, fieldname))

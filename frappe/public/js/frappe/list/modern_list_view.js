@@ -186,6 +186,11 @@ Object.assign(frappe.views.ListView.prototype, {
 		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
 		const as_tab = (l) => ({ label: l.label, icon: l.personal ? "lock" : null });
+		const select = (l) =>
+			list_filter.select_layout(
+				l.name,
+				l === default_tab ? list_filter.default_layout_label : l.label
+			);
 		const active_index = open_hidden
 			? null
 			: Math.max(
@@ -212,7 +217,7 @@ Object.assign(frappe.views.ListView.prototype, {
 			active: active_index,
 			panels: false,
 			css_class: "list-layout-tabs-bar",
-			on_change: (i) => list_filter.select_layout(visible[i].name, visible[i].label),
+			on_change: (i) => select(visible[i]),
 		});
 		// a layout opened from "N more" shows as the active tab in its place
 		this.open_hidden_tab =
@@ -225,9 +230,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		const buttons = this.layout_tabs.tabs.map((entry) => entry.button);
 		const open_button = this.open_hidden_tab?.tabs[0].button;
 		// the active tab applies its layout again, as the menus do, after the filters changed
-		buttons[active_index]?.addEventListener("click", () =>
-			list_filter.select_layout(visible[active_index].name, visible[active_index].label)
-		);
+		buttons[active_index]?.addEventListener("click", () => select(visible[active_index]));
 		if (open_button) {
 			// it opens a menu: the current layout, not a tab
 			this.open_hidden_tab.list.removeAttribute("role");

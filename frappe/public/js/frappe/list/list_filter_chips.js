@@ -176,7 +176,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 
 	keep_room_for_buttons() {
 		const chips = this.area.filter_chips.$wrapper[0];
-		const buttons = this.list_view.page.page_form.find(".filter-section")[0];
+		const buttons = this.list_view.$filter_section?.[0];
 		if (!buttons) return;
 		const keep_room = (this.keep_room = () => {
 			// the layout tabs row holds the buttons

@@ -272,9 +272,6 @@ frappe.ui.FilterChip = class FilterChip {
 		this.$input
 			.prop("readOnly", this.locked)
 			.attr("aria-haspopup", this.locked ? "dialog" : null);
-		// `size` for browsers without CSS field-sizing; it runs short for capitals, hence * 1.2
-		const length = this.$input.val().length;
-		this.$input.attr("size", Math.min(Math.max(Math.ceil(length * 1.2), 1), 30));
 	}
 
 	remove() {

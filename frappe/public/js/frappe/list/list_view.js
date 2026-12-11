@@ -406,7 +406,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				</button>`
 			)
 				.click(() => this.show_restrictions(match_rules_list))
-				.appendTo(this.page.page_form.find(".filter-section"));
+				.appendTo(this.$filter_section);
 		}
 	}
 
