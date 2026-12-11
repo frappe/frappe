@@ -149,7 +149,7 @@ def describe(
 	fields = [
 		{
 			"fieldname": f.fieldname,
-			"label": f.label,
+			"label": f.label and _(f.label, context=meta.name),
 			"type": f.fieldtype,
 			"options": f.options,
 			"required": bool(f.reqd),
@@ -1004,7 +1004,7 @@ def _field_lines(doctype: str, args: dict) -> list[str]:
 	lines = []
 	for field, value in values.items():
 		df = meta.get_field(field)
-		label = _(df.label) if df and df.label else _(frappe.unscrub(field))
+		label = _(df.label, context=doctype) if df and df.label else _(frappe.unscrub(field))
 		shown = frappe.format_value(value, df) if df and not isinstance(value, list | dict) else value
 		lines.append(f"{label}: {_in_words(shown)}")
 	return lines
@@ -1228,8 +1228,8 @@ def request_secret(
 		)
 	if frappe.cache.get_value(_secret_key(ctx.session_id, doctype, name, fieldname)):
 		frappe.cache.delete_value(_secret_key(ctx.session_id, doctype, name, fieldname))
-		field = frappe.get_meta(doctype).get_label(fieldname)
-		return {"doctype": doctype, "name": name, "field": _(field), "saved": True}
+		field = frappe.get_meta(doctype).get_translated_label(fieldname)
+		return {"doctype": doctype, "name": name, "field": field, "saved": True}
 	frappe.throw(_("The user entered nothing, so nothing was saved."), title=_("Not Saved"))
 
 
@@ -1251,7 +1251,7 @@ def secret_field_refusal(doctype: Any, name: Any, fieldname: Any) -> str | None:
 		fieldname, df, "write"
 	):
 		return _("You don't have permission to change {0} on {1} {2}.").format(
-			df.label or fieldname, doctype, name
+			_(df.label, context=doctype) if df.label else fieldname, doctype, name
 		)
 	return None
 
