@@ -123,6 +123,20 @@ class TestEvent(IntegrationTestCase):
 			)
 			self.assertFalse(frappe.db.get_value("Event", by_email.name, "attending"))
 
+	def test_user_participant_gets_their_user_email(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], generated_id=True) as user:
+			event = frappe.get_doc(
+				doctype="Event",
+				subject="_Test Participant Event",
+				event_type="Private",
+				starts_on="2025-05-10 10:00:00",
+				event_participants=[{"reference_doctype": "User", "reference_docname": user.name}],
+			).insert()
+
+			self.assertEqual(event.event_participants[0].email, user.email)
+
 	def test_get_events_for_different_timezone(self):
 		frappe.set_user("Administrator")
 		frappe.get_doc(
