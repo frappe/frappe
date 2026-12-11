@@ -79,7 +79,10 @@ jobs:
 
       - name: Run Tests
         run: |
-          PGPASSWORD=travis psql -h 127.0.0.1 -U postgres -c "ALTER SYSTEM SET synchronous_commit = off; ALTER SYSTEM SET full_page_writes = off; SELECT pg_reload_conf();"
+          PGPASSWORD=travis psql -h 127.0.0.1 -U postgres \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
           bench --site test_site run-tests \
             --app frappe \
             --workers "$WORKERS" \
