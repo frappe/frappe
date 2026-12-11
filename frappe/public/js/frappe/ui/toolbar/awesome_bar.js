@@ -266,14 +266,15 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				if (txt.startsWith(">")) {
 					options = me.options = me.get_page_actions(txt.slice(1).trim());
 				} else {
-					options = me.options = me.apply_picks(
-						me
-							.get_options(txt)
-							.concat(
+					const page_options = me.scope_from_tab
+						? []
+						: [
 								me.get_matching_page_actions(txt),
 								me.get_form_fields(txt),
-								me.get_form_connections(txt)
-							),
+								me.get_form_connections(txt),
+						  ];
+					options = me.options = me.apply_picks(
+						me.get_options(txt).concat(...page_options),
 						txt
 					);
 					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
