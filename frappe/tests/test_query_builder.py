@@ -702,6 +702,25 @@ class TestCustomFunctionsSQLite(IntegrationTestCase):
 				self.assertEqual(list(parameters.values()), expected_modifiers)
 				self.assertIsNotNone(query.run(pluck=True)[0])
 
+	def test_update_join_renders_as_update_from(self):
+		frappe.db.sql("create temporary table test_uf_target (id integer primary key, val text)")
+		frappe.db.sql("create temporary table test_uf_source (id integer primary key, val text)")
+		frappe.db.sql("insert into test_uf_target values (1, null)")
+		frappe.db.sql("insert into test_uf_source values (1, 'joined')")
+
+		target = frappe.qb.Table("test_uf_target")
+		source = frappe.qb.Table("test_uf_source")
+		query = frappe.qb.update(target).join(source).on(target.id == source.id).set(target.val, source.val)
+
+		sql = query.get_sql()
+		self.assertIn('UPDATE "test_uf_target" SET "val"', sql)
+		self.assertNotIn("JOIN", sql)
+		self.assertIn('FROM "test_uf_source"', sql)
+		self.assertIn('WHERE "test_uf_target"."id"="test_uf_source"."id"', sql)
+
+		query.run()
+		self.assertEqual(frappe.db.sql("select val from test_uf_target where id = 1")[0][0], "joined")
+
 	def test_datetime_functions_match_mariadb_results(self):
 		(
 			converted,

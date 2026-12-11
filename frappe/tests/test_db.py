@@ -1122,6 +1122,42 @@ class TestDB(IntegrationTestCase):
 		)
 
 	@run_only_if(db_type_is.SQLITE)
+	def test_modify_query_rewrites_update_join_as_update_from(self):
+		from frappe.database.sqlite.database import modify_query
+
+		# SQLite's UPDATE has no JOIN clause on the target table, only a FROM clause
+		# (https://www.sqlite.org/lang_update.html#update_from); the join moves there and its
+		# ON condition moves into WHERE. The SET target also loses its table qualifier, which
+		# SQLite (like Postgres) rejects.
+		self.assertEqual(
+			'UPDATE "tabItem" AS i SET item_name = g.name FROM "tabItem Group" AS g'
+			" WHERE i.disabled = 0 AND i.item_group = g.name",
+			modify_query(
+				"update `tabItem` i inner join `tabItem Group` g on i.item_group = g.name "
+				"set i.item_name = g.name where i.disabled = 0"
+			),
+		)
+
+		# a second join, between the two joined tables rather than the update target, stays a
+		# native join nested inside FROM
+		self.assertEqual(
+			'UPDATE "t1" SET x = t2.y FROM "t2" JOIN "t3" ON t2.b = t3.b WHERE t1.a = t2.a',
+			modify_query(
+				"update `t1` left join `t2` on t1.a = t2.a join `t3` on t2.b = t3.b set t1.x = t2.y"
+			),
+		)
+
+		# executed for real: the rewritten UPDATE...FROM must actually run on SQLite
+		frappe.db.sql("create temporary table test_uj_target (id integer primary key, val text)")
+		frappe.db.sql("create temporary table test_uj_source (id integer primary key, val text)")
+		frappe.db.sql("insert into test_uj_target values (1, null)")
+		frappe.db.sql("insert into test_uj_source values (1, 'joined')")
+		frappe.db.sql(
+			"update `test_uj_target` t inner join `test_uj_source` s on t.id = s.id set t.val = s.val"
+		)
+		self.assertEqual(frappe.db.sql("select val from test_uj_target where id = 1")[0][0], "joined")
+
+	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_binds_named_sequence_parameters(self):
 		values = {"names": ["Administrator", "Guest"], "suffix": "O'Reilly", "optional": None}
 		original = {key: value.copy() if isinstance(value, list) else value for key, value in values.items()}

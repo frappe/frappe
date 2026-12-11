@@ -842,6 +842,7 @@ def _transpile_to_sqlite(query: str) -> tuple[str, tuple[int, ...]] | None:
 		# MariaDB permits COALESCE(x), but SQLite requires at least two arguments.
 		parsed = parsed.transform(_unwrap_single_argument_coalesce)
 		parsed = parsed.transform(_rewrite_date_format)
+		parsed = parsed.transform(_rewrite_update_join_as_from)
 
 		# SQLite has no row-level locks. Remove only this known incompatibility;
 		# any other unsupported construct must take the safe fallback below.
@@ -873,6 +874,41 @@ def _rewrite_date_format(node):
 			this="FRAPPE_DATE_FORMAT",
 			expressions=[node.this.copy(), node.args["format"].copy()],
 		)
+	return node
+
+
+def _rewrite_update_join_as_from(node):
+	"""SQLite's UPDATE has no JOIN clause on the target table, only a FROM clause whose
+	tables may themselves carry join predicates (see
+	https://www.sqlite.org/lang_update.html#update_from). Fold the first join's item into
+	FROM and its ON criterion into WHERE; any further joins stay attached to that FROM item
+	as native joins, since they relate two non-target tables. Also drop the table qualifier
+	off the SET target column, which SQLite (like Postgres) rejects.
+	"""
+	if not isinstance(node, exp.Update):
+		return node
+
+	joins = node.this.args.get("joins")
+	if not joins or any(join.args.get("using") or not join.args.get("on") for join in joins):
+		return node
+
+	node.this.set("joins", None)
+
+	first_join, *rest_joins = joins
+	from_item = first_join.this
+	if rest_joins:
+		from_item.set("joins", rest_joins)
+
+	where = node.args.get("where")
+	condition = first_join.args["on"]
+	node.set("where", exp.Where(this=exp.and_(where.this, condition) if where else condition))
+	node.set("from_", exp.From(this=from_item))
+
+	for assignment in node.expressions:
+		set_target = assignment.this
+		if isinstance(set_target, exp.Column):
+			set_target.set("table", None)
+
 	return node
 
 
