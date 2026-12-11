@@ -108,7 +108,7 @@ class DesktopPage {
 		return link;
 	}
 
-	async open_cloud_settings(settings) {
+	async open_cloud_settings(settings, options = {}) {
 		let runtime;
 		try {
 			runtime = await this.load_cloud_settings(settings.bundle);
@@ -121,7 +121,7 @@ class DesktopPage {
 			});
 			return;
 		}
-		runtime.mount(settings);
+		runtime.mount(settings, options);
 	}
 
 	// Load pilot's UI once. The ES runtime loads each panel on first use. A pilot that
@@ -147,7 +147,7 @@ class DesktopPage {
 		if (typeof module.mountCloudSettings !== "function") {
 			throw new Error(`${bundle.module} exports no mountCloudSettings`);
 		}
-		return { mount: (settings) => module.mountCloudSettings(settings, {}) };
+		return { mount: (settings, options) => module.mountCloudSettings(settings, options) };
 	}
 
 	// The classic script is an IIFE, so no CORS is involved. It carries its own styles
@@ -166,7 +166,7 @@ class DesktopPage {
 			if (typeof frappe.cloudSettings?.show !== "function") {
 				throw new Error(`${src} did not register Cloud settings`);
 			}
-			return { mount: (settings) => frappe.cloudSettings.show(settings) };
+			return { mount: (settings, options) => frappe.cloudSettings.show(settings, options) };
 		});
 	}
 
