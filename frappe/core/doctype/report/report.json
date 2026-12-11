@@ -157,6 +157,7 @@
   },
   {
    "default": "0",
+   "description": "Runs in the background and shows the last result.",
    "fieldname": "prepared_report",
    "fieldtype": "Check",
    "label": "Prepared Report"
@@ -222,6 +223,7 @@
   },
   {
    "default": "0",
+   "description": "Adds a Translate Data filter.",
    "fieldname": "add_translate_data",
    "fieldtype": "Check",
    "label": "Add Translate Data"
@@ -269,6 +271,7 @@
   },
   {
    "default": "0",
+   "description": "Reads from a saved copy of the data, updated on a schedule.",
    "fieldname": "snapshot_report",
    "fieldtype": "Check",
    "label": "Snapshot Report"
@@ -286,7 +289,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",
