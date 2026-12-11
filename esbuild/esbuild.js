@@ -385,6 +385,7 @@ function get_build_options(files, outdir, plugins) {
 		nodePaths: NODE_PATHS,
 		alias: {
 			"@framework/ui": FRAMEWORK_UI_PATH,
+			vue: "vue/dist/vue.runtime.esm-bundler.js",
 		},
 		define: {
 			"process.env.NODE_ENV": JSON.stringify(PRODUCTION ? "production" : "development"),
