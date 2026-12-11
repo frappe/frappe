@@ -547,7 +547,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		]) {
 			if (!$group.hasClass("hide")) add_options(page.build_dropdown_options($store));
 		}
-		page.icon_group.children("button:visible").each((_, btn) => {
+		page.icon_group.children("button:visible:not([aria-haspopup])").each((_, btn) => {
 			add($(btn).attr("aria-label"), () => $(btn).trigger("click"));
 		});
 
