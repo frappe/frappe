@@ -29,7 +29,6 @@ class TestAutomationEvents(IntegrationTestCase):
 
 	def tearDown(self):
 		self.hooks.__exit__(None, None, None)
-		frappe.db.rollback()
 		clear_automation_cache()
 
 	def test_unregistered_event_is_rejected(self):
@@ -224,7 +223,6 @@ class TestAutomationEventSubjects(IntegrationTestCase):
 
 	def tearDown(self):
 		self.hooks.__exit__(None, None, None)
-		frappe.db.rollback()
 		clear_automation_cache()
 
 	def test_dynamic_subject_resolves_from_payload_keys(self):

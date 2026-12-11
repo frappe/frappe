@@ -37,7 +37,6 @@ class TestRegistry(IntegrationTestCase):
 		clear_automation_cache()
 
 	def tearDown(self):
-		frappe.db.rollback()
 		clear_automation_cache()
 
 	def test_build_returns_only_enabled(self):

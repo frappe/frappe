@@ -38,7 +38,6 @@ class TestDispatch(IntegrationTestCase):
 		clear_automation_cache()
 
 	def tearDown(self):
-		frappe.db.rollback()
 		clear_automation_cache()
 
 	def test_doc_created_queues_a_row(self):
