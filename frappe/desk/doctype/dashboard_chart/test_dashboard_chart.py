@@ -13,6 +13,7 @@ from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.doctype.dashboard_chart.dashboard_chart import create_dashboard_chart, get
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import formatdate, get_first_day, get_last_day, get_user_by_email, getdate, now_datetime
 from frappe.utils.dashboard import update_last_synced_on
 from frappe.utils.dateutils import get_period, get_period_ending
@@ -20,7 +21,9 @@ from frappe.utils.logging import connection_for
 
 
 class TestDashboardChart(IntegrationTestCase):
-	def setUp(self):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		doc = new_doctype(
 			fields=[
 				{
@@ -44,7 +47,8 @@ class TestDashboardChart(IntegrationTestCase):
 			],
 		)
 		doc.insert()
-		self.doctype_name = doc.name
+		cls.doctype_name = doc.name
+		cls.addClassCleanup(drop_test_doctypes, doc.name)
 
 	def test_period_ending(self):
 		self.assertEqual(get_period_ending("2019-04-10", "Daily"), getdate("2019-04-10"))

@@ -17,6 +17,7 @@ from frappe.desk.form.load import (
 	getdoctype,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils.change_log import get_versions
 
 
@@ -103,6 +104,8 @@ class TestLoad(IntegrationTestCase):
 				{"role": "All", "read": 1, "write": 1, "create": 1, "permlevel": 0},
 			],
 		).insert(ignore_if_duplicate=True)
+		# creating a DocType commits on MariaDB
+		self.addCleanup(drop_test_doctypes, doctype.name)
 
 		doc = frappe.get_doc(doctype=doctype.name).insert(ignore_permissions=True)
 

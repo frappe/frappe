@@ -4,8 +4,9 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.desk.doctype.sidebar.test_sidebar import sidebarless_module
+from frappe.desk.doctype.sidebar.test_sidebar import no_developer_mode, sidebarless_module
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -38,7 +39,6 @@ class TestAPrivatePageIsItsOwners(IntegrationTestCase):
 					"roles": [{"role": role} for role in roles],
 				}
 			).insert()
-			self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_missing=True)
 			users.append(user.name)
 		self.owner, self.other, self.manager = users
 
@@ -49,8 +49,6 @@ class TestAPrivatePageIsItsOwners(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		for name in (self.PAGE, self.PUBLIC_PAGE):
-			frappe.delete_doc("Workspace", name, force=True, ignore_missing=True)
 
 	def make_page(self, title, **fields):
 		return frappe.get_doc(
@@ -110,19 +108,16 @@ class TestAPrivatePageIsItsOwners(IntegrationTestCase):
 
 class TestWorkspace(IntegrationTestCase):
 	def setUp(self):
-		create_module("Test Module")
-
-	def tearDown(self):
-		# Deleted as documents, not as rows: a workspace takes its sidebar rows with it in
-		# `on_trash`, and a raw delete left rows naming a page that no longer exists.
-		for name in frappe.get_all("Workspace", filters={"module": "Test Module"}, pluck="name"):
-			frappe.delete_doc("Workspace", name, force=True, ignore_missing=True)
-		frappe.db.delete("DocType", {"module": "Test Module"})
-		frappe.delete_doc("Module Def", "Test Module")
+		# in developer_mode a Module Def writes itself into the app on disk
+		with no_developer_mode():
+			create_module("Test Module")
 
 	def test_workspace_conflicts_with_existing_doctype(self):
 		"""Workspace name should not conflict with existing DocType names."""
 
+		# creating a DocType runs DDL, which commits the DocType and the module on MariaDB
+		self.addCleanup(delete_docs_if_committed, "Module Def", "Test Module")
+		self.addCleanup(drop_test_doctypes, "Test")
 		create_doctype("Test", "Test Module")
 		workspace = create_workspace(name="Test", label="Test", public=1, title="Test")
 
@@ -162,18 +157,15 @@ class TestWorkspace(IntegrationTestCase):
 			[{"id": "abcdef1234", "type": "shortcut", "data": {"shortcut_name": "ToDo", "col": 4}}]
 		)
 
-		try:
-			save_page(
-				name=workspace.name,
-				public=0,
-				new_widgets={"shortcut": [{"type": "DocType", "link_to": "ToDo", "label": "ToDo"}]},
-				blocks=blocks,
-			)
+		save_page(
+			name=workspace.name,
+			public=0,
+			new_widgets={"shortcut": [{"type": "DocType", "link_to": "ToDo", "label": "ToDo"}]},
+			blocks=blocks,
+		)
 
-			saved = frappe.get_doc("Workspace", workspace.name)
-			self.assertEqual([shortcut.label for shortcut in saved.shortcuts], ["ToDo"])
-		finally:
-			frappe.delete_doc("Workspace", workspace.name, force=True, ignore_missing=True)
+		saved = frappe.get_doc("Workspace", workspace.name)
+		self.assertEqual([shortcut.label for shortcut in saved.shortcuts], ["ToDo"])
 
 	def test_duplicate_shortcut_labels_are_rejected(self):
 		"""Two shortcuts sharing a label would collapse into one row on save, so block it."""
@@ -194,11 +186,8 @@ class TestWorkspace(IntegrationTestCase):
 				{"type": "DocType", "link_to": "ToDo", "label": "Tasks", "stats_filter": stats_filter},
 			)
 
-		try:
-			with self.assertRaises(frappe.ValidationError):
-				workspace.insert()
-		finally:
-			frappe.delete_doc("Workspace", workspace.name, force=True, ignore_missing=True)
+		with self.assertRaises(frappe.ValidationError):
+			workspace.insert()
 
 	def test_preexisting_duplicate_labels_stay_editable(self):
 		"""Duplicates already stored (shipped app data, older sites) must not lock the workspace."""
@@ -211,50 +200,46 @@ class TestWorkspace(IntegrationTestCase):
 		workspace.content = "[]"
 		workspace.insert()
 
-		try:
-			# simulate data that predates the check, bypassing validate()
-			for idx in (1, 2):
-				frappe.get_doc(
-					{
-						"doctype": "Workspace Shortcut",
-						"parent": workspace.name,
-						"parenttype": "Workspace",
-						"parentfield": "shortcuts",
-						"idx": idx,
-						"type": "DocType",
-						"link_to": "ToDo",
-						"label": "Tasks",
-					}
-				).db_insert()
+		# simulate data that predates the check, bypassing validate()
+		for idx in (1, 2):
+			frappe.get_doc(
+				{
+					"doctype": "Workspace Shortcut",
+					"parent": workspace.name,
+					"parenttype": "Workspace",
+					"parentfield": "shortcuts",
+					"idx": idx,
+					"type": "DocType",
+					"link_to": "ToDo",
+					"label": "Tasks",
+				}
+			).db_insert()
 
-			workspace.reload()
-			self.assertEqual(len(workspace.shortcuts), 2)
+		workspace.reload()
+		self.assertEqual(len(workspace.shortcuts), 2)
 
-			# an unrelated edit still saves; the grandfathered duplicate is not re-raised
-			workspace.title = "Legacy Duplicate Workspace Renamed"
+		# an unrelated edit still saves; the grandfathered duplicate is not re-raised
+		workspace.title = "Legacy Duplicate Workspace Renamed"
+		workspace.save()
+
+		# Deepening the existing clash with a third row under the grandfathered label is
+		# still a new duplicate, so it is refused.
+		workspace.append("shortcuts", {"type": "DocType", "link_to": "ToDo", "label": "Tasks"})
+		with self.assertRaises(frappe.ValidationError):
 			workspace.save()
 
-			# Deepening the existing clash with a third row under the grandfathered label is
-			# still a new duplicate, so it is refused.
-			workspace.append("shortcuts", {"type": "DocType", "link_to": "ToDo", "label": "Tasks"})
-			with self.assertRaises(frappe.ValidationError):
-				workspace.save()
-
-			# and so is a fresh clash on a label that was unique before
-			workspace.reload()
-			for _ in range(2):
-				workspace.append("shortcuts", {"type": "DocType", "link_to": "ToDo", "label": "Notes"})
-			with self.assertRaises(frappe.ValidationError):
-				workspace.save()
-
-			# dropping one of the grandfathered rows is a repair, not a new clash
-			workspace.reload()
-			workspace.shortcuts.pop()
+		# and so is a fresh clash on a label that was unique before
+		workspace.reload()
+		for _ in range(2):
+			workspace.append("shortcuts", {"type": "DocType", "link_to": "ToDo", "label": "Notes"})
+		with self.assertRaises(frappe.ValidationError):
 			workspace.save()
-			self.assertEqual(len(workspace.shortcuts), 1)
-		finally:
-			frappe.db.delete("Workspace Shortcut", {"parent": workspace.name})
-			frappe.delete_doc("Workspace", workspace.name, force=True, ignore_missing=True)
+
+		# dropping one of the grandfathered rows is a repair, not a new clash
+		workspace.reload()
+		workspace.shortcuts.pop()
+		workspace.save()
+		self.assertEqual(len(workspace.shortcuts), 1)
 
 	def test_role_restricted_non_public_workspace_visible_to_permitted_user(self):
 		"""Non-public workspace with roles should be visible to users with matching role."""
@@ -269,12 +254,9 @@ class TestWorkspace(IntegrationTestCase):
 		workspace.append("roles", {"role": "System Manager"})
 		workspace.insert(ignore_if_duplicate=True)
 
-		try:
-			result = get_workspaces()
-			workspace_titles = [p.title for p in result["pages"]]
-			self.assertIn("Role Test Workspace", workspace_titles)
-		finally:
-			frappe.delete_doc("Workspace", workspace.name, force=True, ignore_missing=True)
+		result = get_workspaces()
+		workspace_titles = [p.title for p in result["pages"]]
+		self.assertIn("Role Test Workspace", workspace_titles)
 
 
 class TestWorkspaceAccessLevels(IntegrationTestCase):
@@ -299,7 +281,6 @@ class TestWorkspaceAccessLevels(IntegrationTestCase):
 		self.desk_user = self.make_user(self.DESK_USER, ["Desk User"])
 		self.make_user(self.MANAGER, ["Desk User", "Workspace Manager"])
 		self.addCleanup(frappe.set_user, "Administrator")
-		self.addCleanup(frappe.db.delete, "Workspace", {"module": self.MODULE})
 
 	def make_user(self, email, roles):
 		if user := get_user_by_email(email):
@@ -493,11 +474,7 @@ class TestBothDoorsToTheModule(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 
-		# Registration order matters: addCleanup runs LIFO, so the user has to be deleted as
-		# Administrator rather than as themselves.
-		self.addCleanup(frappe.delete_doc, "User", self.user.name, force=True, ignore_missing=True)
 		self.addCleanup(frappe.set_user, "Administrator")
-		self.addCleanup(frappe.db.delete, "Workspace", {"module": self.MODULE})
 
 	def make_page(self):
 		from frappe.desk.doctype.workspace.workspace import new_page
