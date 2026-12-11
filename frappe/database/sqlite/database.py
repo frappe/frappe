@@ -644,9 +644,15 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 		Such requests take the writer lock when their transaction begins, so a concurrent writer
 		makes them wait up to the busy timeout instead of failing at their first write.
+		Once the request is handled, its next transaction does not take the lock: the connection
+		stays open until after the response is sent, and the lock would block other writers.
 		"""
 		request = getattr(frappe.local, "request", None)
-		return request is not None and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
+		return (
+			request is not None
+			and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
+			and not frappe.local.flags.request_handled
+		)
 
 	def begin(self, *, read_only=False, defer_writer_lock=False):
 		if read_only or frappe.flags.read_only or self.in_read_only_transaction:

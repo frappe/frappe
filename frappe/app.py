@@ -155,6 +155,7 @@ def application(request: Request):
 
 	except Exception as e:
 		response = e.get_response(request.environ) if isinstance(e, HTTPException) else handle_exception(e)
+		frappe.local.flags.request_handled = True
 		if db := getattr(frappe.local, "db", None):
 			db.rollback(chain=True)
 
@@ -463,6 +464,7 @@ def handle_exception(e):
 
 
 def sync_database():
+	frappe.local.flags.request_handled = True
 	db = getattr(frappe.local, "db", None)
 	if not db:
 		# db isn't initialized, can't commit or rollback

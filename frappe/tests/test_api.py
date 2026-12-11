@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 import typing
 from contextlib import contextmanager
@@ -17,6 +18,7 @@ import frappe
 from frappe.installer import update_site_config
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.tests.utils import whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cint, get_test_client, get_url, get_user_by_email
@@ -828,6 +830,34 @@ class TestWSGIApp(FrappeAPITestCase):
 			res = self.get("/api/method/ping")
 			self.assertEqual(res.json, {"message": "pong"})
 			self.assertLess(_test_REQ_HOOK.get("before_request"), _test_REQ_HOOK.get("after_request"))
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_write_request_releases_writer_lock_before_response_is_closed(self):
+		frappe.db.commit()
+		other = sqlite3.connect(frappe.db.get_db_path(), timeout=0, check_same_thread=False)
+		self.addCleanup(other.close)
+		site = frappe.local.site
+		lock_was_free = []
+
+		def post_and_take_writer_lock():
+			with patch("frappe.app.get_site_name", return_value=site):
+				response = self.TEST_CLIENT.post("/api/method/ping", buffered=False)
+				try:
+					response.get_data()
+					try:
+						other.execute("BEGIN IMMEDIATE")
+						other.rollback()
+						lock_was_free.append(True)
+					except sqlite3.OperationalError:
+						lock_was_free.append(False)
+				finally:
+					response.close()
+
+		thread = Thread(target=post_and_take_writer_lock)
+		thread.start()
+		thread.join()
+
+		self.assertEqual(lock_was_free, [True])
 
 
 _test_REQ_HOOK = {}
