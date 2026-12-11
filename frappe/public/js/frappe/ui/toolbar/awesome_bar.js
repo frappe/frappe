@@ -419,7 +419,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				value: `${__(frm.doctype)} ${__("Connection")} ${doctype} ${i}`,
 				group: __("Connections"),
 				index: 15000 + (match ? match.score : 0) - i / 1000,
-				onclick: () => dashboard.open_document_list($link),
+				onclick: (_, event) =>
+					dashboard.open_in_new_tab_if_asked(event, () =>
+						dashboard.open_document_list($link)
+					),
 			});
 		});
 		return options;
@@ -677,7 +680,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		}
 
 		if (item.onclick) {
-			item.onclick(item.match);
+			item.onclick(item.match, event);
 		} else if (is_external_url(item.route)) {
 			window.open(first_route(item.route), "_blank");
 		} else if (is_in_app_path(item.route)) {
