@@ -453,9 +453,13 @@ class Session:
 		self.start()
 
 	def update(self, force=False):
-		"""extend session expiry"""
+		"""Extend session expiry.
 
-		if frappe.session.user == "Guest":
+		A request authenticated by an API key or OAuth token keeps the sid "Guest" and has no
+		stored session, so nothing is saved for it.
+		"""
+
+		if frappe.session.user == "Guest" or self.sid == "Guest":
 			return
 
 		now = frappe.utils.now_datetime()
