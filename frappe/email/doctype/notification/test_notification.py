@@ -814,14 +814,6 @@ class TestNotification(IntegrationTestCase):
 
 		self.assertEqual(attachment["name"], user.name)
 
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
-		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
-
 	def test_notification_with_jinja_template(self):
 		"""Test Notification with Jinja Template"""
 		notification = frappe.get_doc(

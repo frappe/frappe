@@ -9,10 +9,6 @@ class TestDomain(IntegrationTestCase):
 	def setUp(self):
 		make_test_objects("Email Domain", reset=True)
 
-	def tearDown(self):
-		frappe.delete_doc("Email Account", "Test")
-		frappe.delete_doc("Email Domain", "test.com")
-
 	def test_on_update(self):
 		mail_domain = frappe.get_doc("Email Domain", "test.com")
 		mail_account = frappe.get_doc("Email Account", "Test")

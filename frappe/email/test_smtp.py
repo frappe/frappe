@@ -85,13 +85,6 @@ class TestSMTP(IntegrationTestCase):
 
 		# add back the mail_server
 		frappe.conf["mail_server"] = mail_server
-		for email_account in existing_email_accounts:
-			set_details = {
-				"enable_outgoing": email_account["enable_outgoing"],
-				"default_outgoing": email_account["default_outgoing"],
-				"append_to": email_account["append_to"],
-			}
-			frappe.db.set_value("Email Account", email_account["name"], set_details)
 
 	def test_cached_default_does_not_shadow_specific_outgoing_account(self):
 		create_email_account(
