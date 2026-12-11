@@ -3,12 +3,17 @@ from unittest.mock import patch
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 from frappe.www.printview import get_html_and_style
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
 
 class PrintViewTest(IntegrationTestCase):
+	def setUp(self):
+		# creating a DocType commits on MariaDB, so the rollback after a test does not remove it
+		drop_new_doctypes_on_cleanup(self)
+
 	def test_print_filename_uses_docname_not_title_field(self):
 		from frappe.www.printview import get_context
 

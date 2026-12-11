@@ -21,15 +21,20 @@ from frappe.desk.search import (
 )
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import whitelist_for_tests
+from frappe.tests.utils import (
+	delete_docs_if_committed,
+	drop_new_doctypes_on_cleanup,
+	whitelist_for_tests,
+)
 from frappe.utils import get_user_by_email
 
 
 class TestSearch(IntegrationTestCase):
 	def setUp(self):
+		# creating a DocType commits on MariaDB, so the rollback after a test does not remove it
+		drop_new_doctypes_on_cleanup(self)
 		if self._testMethodName == "test_link_field_order":
 			setup_test_link_field_order(self)
-			self.addCleanup(teardown_test_link_field_order, self)
 
 	def test_random_id_comes_last_in_link_descriptions(self):
 		self.assertEqual(frappe.get_meta("Flow Knowledge Source").autoname, "hash")
@@ -160,7 +165,6 @@ class TestSearch(IntegrationTestCase):
 
 	def test_search_link_include_image(self):
 		frappe.db.set_value("User", "Administrator", "user_image", "/files/admin.png")
-		self.addCleanup(frappe.db.set_value, "User", "Administrator", "user_image", None)
 
 		rows = search_link(doctype="User", txt="Administrator", include_image=True)
 		admin = next(r for r in rows if r["value"] == "Administrator")
@@ -180,7 +184,6 @@ class TestSearch(IntegrationTestCase):
 		from frappe.desk.search import add_images
 
 		frappe.db.set_value("User", "Administrator", "user_image", "/files/admin.png")
-		self.addCleanup(frappe.db.set_value, "User", "Administrator", "user_image", None)
 
 		email = "test_search_image_user@example.com"
 		if not (test_user := get_user_by_email(email)):
@@ -194,9 +197,7 @@ class TestSearch(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			user.add_roles("System Manager")
 			test_user = user.name
-			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
 		add_user_permission("User", test_user, test_user)
-		self.addCleanup(lambda: frappe.db.delete("User Permission", {"user": test_user}))
 
 		# a Link field that ignores User Permissions can list Administrator, but not its image
 		rows = [{"value": "Administrator"}, {"value": test_user}]
@@ -225,8 +226,6 @@ class TestSearch(IntegrationTestCase):
 	def test_boot_link_settings_skip_disabled_apps(self):
 		from frappe.boot import get_link_settings
 
-		original = frappe.db.get_value("DocType", "Role", "link_display_mode")
-		self.addCleanup(frappe.db.set_value, "DocType", "Role", "link_display_mode", original)
 		frappe.db.set_value("DocType", "Role", "link_display_mode", "Search")
 		ps = frappe.get_doc(
 			{
@@ -251,8 +250,6 @@ class TestSearch(IntegrationTestCase):
 		from frappe.boot import get_link_settings
 
 		# start from the default whatever the site has set
-		original = frappe.db.get_value("DocType", "Role", "link_display_mode")
-		self.addCleanup(frappe.db.set_value, "DocType", "Role", "link_display_mode", original)
 		frappe.db.set_value("DocType", "Role", "link_display_mode", "Search")
 		self.assertNotIn("Role", get_link_settings())
 
@@ -274,12 +271,9 @@ class TestSearch(IntegrationTestCase):
 		self.assertNotIn("Role", get_link_settings())
 
 		# Role has no image_field, so its flag is dropped
-		original_image = frappe.db.get_value("DocType", "User", "show_image_in_link")
-		self.addCleanup(frappe.db.set_value, "DocType", "User", "show_image_in_link", original_image)
 		frappe.db.set_value("DocType", "User", "show_image_in_link", 1)
 		self.assertEqual(get_link_settings()["User"], {"image_field": "user_image"})
 		frappe.db.set_value("DocType", "Role", "show_image_in_link", 1)
-		self.addCleanup(frappe.db.set_value, "DocType", "Role", "show_image_in_link", 0)
 		self.assertNotIn("Role", get_link_settings())
 
 		# a Property Setter turning images off wins over the DocType flag
@@ -484,8 +478,6 @@ class TestSearch(IntegrationTestCase):
 
 	def make_translated_search_doctype(self, records: list[dict]) -> str:
 		doctype = "Test Translated Search"
-		if frappe.db.exists("DocType", doctype):
-			frappe.delete_doc("DocType", doctype, force=True)
 		new_doctype(
 			name=doctype,
 			translated_doctype=1,
@@ -501,11 +493,7 @@ class TestSearch(IntegrationTestCase):
 				{"label": "Sequence", "fieldname": "sequence", "fieldtype": "Int"},
 			],
 		).insert()
-		self.addCleanup(partial(frappe.delete_doc, "DocType", doctype, force=True, ignore_missing=True))
 
-		# creating the doctype implicitly commits, so rows can outlive a previous run
-		for name in frappe.get_all(doctype, pluck="name"):
-			frappe.delete_doc(doctype, name, force=True)
 		for sequence, record in enumerate(records, start=1):
 			frappe.get_doc({"doctype": doctype, "sequence": sequence, **record}).insert()
 		return doctype
@@ -516,18 +504,13 @@ class TestSearch(IntegrationTestCase):
 
 		for translated_doctype in (0, 1):
 			doctype = f"Test Search No Limit {translated_doctype}"
-			if frappe.db.exists("DocType", doctype):
-				frappe.delete_doc("DocType", doctype, force=True)
 			new_doctype(
 				name=doctype,
 				translated_doctype=translated_doctype,
 				autoname="field:title",
 				fields=[{"label": "Title", "fieldname": "title", "fieldtype": "Data"}],
 			).insert()
-			self.addCleanup(partial(frappe.delete_doc, "DocType", doctype, force=True, ignore_missing=True))
 
-			# creating the doctype implicitly commits, so rows can outlive a previous run
-			frappe.db.delete(doctype)
 			for title in titles:
 				frappe.get_doc({"doctype": doctype, "title": title}).insert()
 
@@ -633,7 +616,8 @@ class TestSearch(IntegrationTestCase):
 	def test_empty_search_keeps_doctype_sort_order(self):
 		titles = ["Web Form", "Phone", "Email"]
 		role = frappe.new_doc("Role", role_name=frappe.generate_hash()).insert().name
-		self.addCleanup(partial(frappe.delete_doc, "Role", role, force=True))
+		# the DocTypes created below commit the role and the user
+		self.addCleanup(delete_docs_if_committed, "Role", role)
 		user = frappe.get_doc(
 			doctype="User",
 			email=f"sort-order-{frappe.generate_hash(length=8)}@example.com",
@@ -641,7 +625,7 @@ class TestSearch(IntegrationTestCase):
 			send_welcome_email=0,
 			roles=[{"role": role}],
 		).insert()
-		self.addCleanup(partial(frappe.delete_doc, "User", user.name, force=True))
+		self.addCleanup(delete_docs_if_committed, "User", user.name)
 
 		for translated_doctype in (0, 1):
 			doctype = new_doctype(
@@ -655,7 +639,6 @@ class TestSearch(IntegrationTestCase):
 				],
 				permissions=[{"role": role, "read": 1}],
 			).insert()
-			self.addCleanup(partial(frappe.delete_doc, "DocType", doctype.name, force=True))
 
 			for sequence, title in enumerate(titles, start=1):
 				frappe.get_doc({"doctype": doctype.name, "title": title, "sequence": sequence * 10}).insert()
@@ -699,11 +682,6 @@ class TestSearch(IntegrationTestCase):
 		"""Test that ignore_user_permissions works correctly in search_link
 		when the link field has ignore_user_permissions enabled"""
 
-		# Clean up any leftover doctypes from previous test runs
-		for dt in ("Test Search Form", "Test Search Linked"):
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt, force=True)
-
 		# Create a test doctype to link to
 		new_doctype(
 			name="Test Search Linked",
@@ -727,18 +705,11 @@ class TestSearch(IntegrationTestCase):
 			permissions=[{"role": "System Manager", "read": 1, "write": 1}],
 		).insert()
 
-		self.addCleanup(
-			lambda: frappe.delete_doc("DocType", "Test Search Form", force=True, ignore_missing=True)
-		)
-		self.addCleanup(lambda: frappe.delete_doc("DocType", "Test Search Linked", force=True))
-
 		# Create some test documents
 		allowed_doc = frappe.get_doc({"doctype": "Test Search Linked", "title": "Allowed Document"}).insert()
 		restricted_doc = frappe.get_doc(
 			{"doctype": "Test Search Linked", "title": "Restricted Document"}
 		).insert()
-		self.addCleanup(lambda: frappe.delete_doc("Test Search Linked", allowed_doc.name, force=True))
-		self.addCleanup(lambda: frappe.delete_doc("Test Search Linked", restricted_doc.name, force=True))
 
 		# Create a test user with restricted permissions
 		email = "test_search_user@example.com"
@@ -753,13 +724,9 @@ class TestSearch(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			user.add_roles("System Manager")
 			test_user = user.name
-			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
 
 		# Add user permission to restrict the user to only allowed_doc
 		add_user_permission("Test Search Linked", allowed_doc.name, test_user)
-		self.addCleanup(
-			lambda: frappe.db.delete("User Permission", {"user": test_user, "allow": "Test Search Linked"})
-		)
 
 		frappe.set_user(test_user)
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
@@ -817,16 +784,6 @@ class TestSearch(IntegrationTestCase):
 	def test_search_link_ignore_user_permissions_validation(self):
 		"""Test that ignore_user_permissions is validated correctly"""
 
-		# Clean up any leftover doctypes from previous test runs
-		for dt in (
-			"Test Search Form No Ignore",
-			"Test Search Form Wrong Link",
-			"Test Search Form With Ignore",
-			"Test Search Linked2",
-		):
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt, force=True)
-
 		# Create doctypes for testing
 		new_doctype(
 			name="Test Search Linked2",
@@ -846,20 +803,6 @@ class TestSearch(IntegrationTestCase):
 				}
 			],
 		).insert()
-
-		self.addCleanup(
-			lambda: frappe.delete_doc(
-				"DocType", "Test Search Form No Ignore", force=True, ignore_missing=True
-			)
-		)
-		self.addCleanup(
-			lambda: frappe.delete_doc(
-				"DocType", "Test Search Form Wrong Link", force=True, ignore_missing=True
-			)
-		)
-		self.addCleanup(
-			lambda: frappe.delete_doc("DocType", "Test Search Linked2", force=True, ignore_missing=True)
-		)
 
 		# Should throw when field does not have ignore_user_permissions
 		self.assertRaises(
@@ -896,7 +839,6 @@ class TestSearch(IntegrationTestCase):
 				}
 			],
 		).insert()
-		self.addCleanup(lambda: frappe.delete_doc("DocType", "Test Search Form Wrong Link", force=True))
 
 		self.assertRaises(
 			frappe.ValidationError,
@@ -922,7 +864,6 @@ class TestSearch(IntegrationTestCase):
 				}
 			],
 		).insert()
-		self.addCleanup(lambda: frappe.delete_doc("DocType", "Test Search Form With Ignore", force=True))
 
 		search_link(
 			doctype="Test Search Linked2",
@@ -942,10 +883,7 @@ class TestSearch(IntegrationTestCase):
 		parent_dup = "Test Search Child Parent Dup"
 
 		def make_doctype(name, fields, **kwargs):
-			if frappe.db.exists("DocType", name):
-				frappe.delete_doc("DocType", name, force=True)
 			new_doctype(name=name, fields=fields, **kwargs).insert()
-			self.addCleanup(lambda: frappe.delete_doc("DocType", name, force=True, ignore_missing=True))
 
 		def link_to_target(fieldname, label, ignore_user_permissions):
 			return {
@@ -1004,10 +942,8 @@ class TestSearch(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			user.add_roles("System Manager")
 			test_user = user.name
-			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
 
 		add_user_permission(target, allowed.name, test_user)
-		self.addCleanup(lambda: frappe.db.delete("User Permission", {"user": test_user}))
 
 		def values(**kwargs):
 			return [r["value"] for r in search_link(doctype=target, txt="Document", **kwargs)]
@@ -1049,13 +985,8 @@ class TestSearch(IntegrationTestCase):
 		form = "Test Search Locked Form"
 		locked_form = "Test Search Locked Table Form"
 
-		for dt in (form, locked_form, child, target):
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt, force=True)
-
 		def make_doctype(name, fields, **kwargs):
 			new_doctype(name=name, fields=fields, **kwargs).insert()
-			self.addCleanup(lambda: frappe.delete_doc("DocType", name, force=True, ignore_missing=True))
 
 		def link_to_target(fieldname, **kwargs):
 			return {
@@ -1109,14 +1040,7 @@ class TestSearch(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			user.add_roles("System Manager")
 			test_user = user.name
-			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
 		add_user_permission(target, allowed.name, test_user)
-		self.addCleanup(
-			lambda: [
-				frappe.delete_doc("User Permission", name, force=True)
-				for name in frappe.get_all("User Permission", {"user": test_user}, pluck="name")
-			]
-		)
 
 		def values(reference_doctype, link_fieldname):
 			with self.set_user(test_user):
@@ -1150,13 +1074,8 @@ class TestSearch(IntegrationTestCase):
 		form = "Test Search Rights Form"
 		read_only_form = "Test Search Rights Read Only Form"
 
-		for dt in (form, read_only_form, child, target):
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt, force=True)
-
 		def make_doctype(name, fields, **kwargs):
 			new_doctype(name=name, fields=fields, **kwargs).insert()
-			self.addCleanup(lambda: frappe.delete_doc("DocType", name, force=True, ignore_missing=True))
 
 		linked = {
 			"label": "Linked",
@@ -1195,9 +1114,7 @@ class TestSearch(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			user.add_roles("System Manager")
 			test_user = user.name
-			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
 		add_user_permission(target, allowed.name, test_user)
-		self.addCleanup(lambda: frappe.db.delete("User Permission", {"user": test_user}))
 
 		def search(reference_doctype, **kwargs):
 			with self.set_user(test_user):
@@ -1222,10 +1139,6 @@ class TestSearch(IntegrationTestCase):
 	def test_search_link_ignore_user_permissions_dangling_child_table(self):
 		"""A child table pointing at a deleted doctype should not escape as DoesNotExistError."""
 
-		for dt in ("Test Search Dangling Parent", "Test Search Dangling Row"):
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt, force=True)
-
 		new_doctype(
 			name="Test Search Dangling Row",
 			istable=1,
@@ -1243,11 +1156,6 @@ class TestSearch(IntegrationTestCase):
 				}
 			],
 		).insert()
-		self.addCleanup(
-			lambda: frappe.delete_doc(
-				"DocType", "Test Search Dangling Parent", force=True, ignore_missing=True
-			)
-		)
 
 		frappe.delete_doc("DocType", "Test Search Dangling Row", force=True)
 		frappe.clear_cache()
@@ -1310,6 +1218,8 @@ class TestSearch(IntegrationTestCase):
 	def make_image_doctype(self, *, read: int, image_permlevel: int = 0) -> tuple[str, str]:
 		with self.set_user("Administrator"):
 			role = frappe.new_doc("Role", role_name=frappe.generate_hash()).insert().name
+			# the DocType created below commits the role
+			self.addCleanup(delete_docs_if_committed, "Role", role)
 			permissions = [{"role": role, "select": 1, "read": read}, {"role": "System Manager", "read": 1}]
 			if image_permlevel:
 				# someone must be able to read the image's permlevel
@@ -1338,6 +1248,8 @@ class TestSearch(IntegrationTestCase):
 	def make_select_only_titled_doc(self, *, search_fields=None, **title_properties):
 		with self.set_user("Administrator"):
 			role = frappe.new_doc("Role", role_name=frappe.generate_hash()).insert().name
+			# the DocType created below commits the role
+			self.addCleanup(delete_docs_if_committed, "Role", role)
 			doctype = new_doctype(
 				fields=[
 					{"fieldname": "code", "fieldtype": "Data", "label": "Code"},
@@ -1602,22 +1514,6 @@ def use_language(language: str):
 		yield
 	finally:
 		frappe.local.lang = original_lang
-
-
-def teardown_test_link_field_order(TestCase):
-	# Deleting all the created doctype
-	for child_doctype in TestCase.child_doctype_list:
-		child_doctype.delete()
-
-	frappe.delete_doc(
-		TestCase.tree_doctype_name,
-		TestCase.parent_doctype_name,
-		ignore_permissions=True,
-		force=True,
-		for_reload=True,
-	)
-
-	TestCase.tree_doc.delete()
 
 
 @whitelist_for_tests()
