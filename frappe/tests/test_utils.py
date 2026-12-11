@@ -671,6 +671,16 @@ class TestHTMLUtils(IntegrationTestCase):
 		):
 			self.assertNotIn("data:", sanitize_html(unsafe).lower(), unsafe)
 
+		for unsafe in (
+			'<a href="da\tta:text/html,<script>alert(1)</script>">x</a>',
+			'<a href="da&#9;ta:text/html,x">x</a>',
+			'<a href="d\nata:text/html,x">x</a>',
+			'<a href="\x01data:text/html,x">x</a>',
+			'<img src="data\t:image/svg+xml;base64,PHN2Zz4=">',
+		):
+			self.assertNotIn("href", sanitize_html(unsafe), unsafe)
+			self.assertNotIn("src", sanitize_html(unsafe), unsafe)
+
 	def test_sanitize_svg(self):
 		from frappe.utils.html_utils import sanitize_svg
 
