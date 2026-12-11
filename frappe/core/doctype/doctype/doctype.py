@@ -1536,6 +1536,21 @@ def validate_field_change(df, old_df, doctype, fields=None):
 	def changed(*properties, cast=cstr):
 		return not old_df or any(cast(old_df.get(p)) != cast(df.get(p)) for p in properties)
 
+	if df.fieldtype in ("Int", "Float", "Currency", "Percent") and changed(
+		"min_value", "max_value", cast=flt
+	):
+		min_value, max_value = flt(df.min_value), flt(df.max_value)
+		if df.fieldtype == "Int":
+			min_value, max_value = cint(min_value), cint(max_value)
+
+		if min_value and max_value and min_value > max_value:
+			frappe.throw(
+				_("Min Value ({0}) for {1} cannot be greater than its Max Value ({2}).").format(
+					min_value, frappe.bold(df.label or df.fieldname), max_value
+				),
+				title=_("Not Allowed"),
+			)
+
 	if df.fieldtype == "Link" and df.options and changed("fieldtype", "options"):
 		if frappe.db.get_value("DocType", df.options, "issingle"):
 			frappe.throw(
