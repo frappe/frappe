@@ -25,7 +25,7 @@ dependencies = [
     # do NOT add loose requirements on PyMySQL versions.
     "PyMySQL==1.1.2",
     "pypdf==6.21.4",
-    "PyPika @ git+https://github.com/frappe/pypika@054ffb18a0a60f3c3f472dcce86116fd86db1188",
+    "PyPika @ git+https://github.com/frappe/pypika@4c30998f151eddb6eba066cd87543401a39d2c66",
     "mysqlclient==2.3.0",
     "PyQRCode~=1.2.1",
     "python-barcode~=0.16.1",
