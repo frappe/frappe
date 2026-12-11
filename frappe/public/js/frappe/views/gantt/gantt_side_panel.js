@@ -40,11 +40,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		});
 		// a field that was in use gets the values that came in meanwhile
 		this.el.addEventListener("focusout", () => setTimeout(() => this.update_controls()));
-		if (frappe.is_mobile()) {
-			// before the router, which would show the page again
-			addEventListener("popstate", this.on_back, true);
-			this.view.$page.on("hide", () => (this.back_entry = false));
-		}
+		// before the router, which would show the page again
+		addEventListener("popstate", this.on_back, true);
 	}
 
 	/** On a phone the panel fills the screen, so Back closes it before it leaves the page. */
@@ -60,7 +57,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			e.stopImmediatePropagation();
 			return;
 		}
-		if (!this.back_entry) return;
+		// Back from a form opened from the panel comes back to the panel
+		if (!this.back_entry || !this.view.$page.is(":visible")) return;
 		e.stopImmediatePropagation();
 		// back again for "Keep editing"; closing takes it away
 		this.back_entry = false;
@@ -222,7 +220,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.el.hidden = true;
 		this.drop_back_entry();
 		this.view.timeline?.set_preview(null);
-		this.view.timeline?.on_scroll();
 		this.remove_controls();
 		this.task = null;
 		this.mode = null;
@@ -269,13 +266,14 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			() => {
 				this.draft = null;
 				this.warn_on_leave(false);
+				this.view.timeline?.set_preview(null);
 				proceed();
 			},
 			null,
 			__("Discard"),
 			__("Keep editing")
 		);
-		dialog.$wrapper.one("hidden.bs.modal", () =>
+		dialog.on("hidden", () =>
 			// after the desk's own Escape
 			setTimeout(() => {
 				if (this.is_dirty() && document.activeElement === document.body)
@@ -519,7 +517,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.fill(this.info_el, info);
 	}
 
-	/** Shows the draft's values, except in a field that is in use. */
 	/** The fields the list shows, and who it is assigned to. */
 	update_details() {
 		const item = this.item();
@@ -548,6 +545,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.fill(this.details_el, parts);
 	}
 
+	/** Shows the draft's values, except in a field that is in use. */
 	update_controls() {
 		if (!this.draft) return;
 		for (const [fieldname, control] of Object.entries(this.controls)) {

@@ -47,7 +47,7 @@ frappe.views.GanttGroups = class GanttGroups {
 	}
 
 	/** Groups sort by label only when all of them fit in `first_page`, so pages keep one order. */
-	groups_of(rows, page_length, first_page = page_length) {
+	groups_of(rows, page_length, first_page) {
 		const { fieldname } = this.level;
 		if (fieldname === "_assign") return { items: this.assignee_groups(rows), has_more: false };
 

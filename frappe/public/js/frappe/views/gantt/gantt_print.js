@@ -109,20 +109,20 @@ frappe.views.GanttPrint = class GanttPrint {
 				key: "start",
 				label: this.label(start),
 				short: this.view.has_end_field ? __("Start") : __("Date"),
-				width: 13,
+				width: 17,
 				value: (task) => day(task.start),
 			},
 			this.view.has_end_field && {
 				key: "end",
 				label: this.label(end),
 				short: __("End"),
-				width: 13,
+				width: 17,
 				value: (task) => (task.point ? "" : day(task.end)),
 			},
 			{
 				key: "assigned",
 				label: this.label("_assign"),
-				width: 24,
+				width: 30,
 				value: (task) =>
 					task.assigned.map((user) => frappe.user.full_name(user)).join(", "),
 			},
@@ -384,14 +384,30 @@ frappe.views.GanttPrint = class GanttPrint {
 		const texts = view.filter_area.get().map(([doctype, fieldname, condition, value]) => {
 			const label = frappe.meta.get_translated_label(doctype, fieldname);
 			const df = frappe.meta.get_docfield(doctype, fieldname);
+			if (condition === "is") {
+				return value === "set" ? __("{0} is set", [label]) : __("{0} is not set", [label]);
+			}
 			const values = Array.isArray(value) ? value : [value];
-			const plain = (value) =>
-				condition.includes("like") ? String(value ?? "").replace(/^%|%$/g, "") : value;
-			const shown = values
-				.map((value) =>
-					frappe.utils.html2text(String(frappe.format(plain(value), df) ?? ""))
-				)
-				.join(", ");
+			const text = (value) => {
+				if (fieldname === "_assign") {
+					return frappe.user.full_name(String(value).replace(/^%|%$/g, ""));
+				}
+				// "%x" ends with x and "x%" starts with it; only "%x%" reads as plain x
+				if (condition.includes("like"))
+					return String(value ?? "").replace(/^%(.*)%$/, "$1");
+				if (condition.toLowerCase() === "timespan") {
+					return __(frappe.utils.to_title_case(value));
+				}
+				if (df?.fieldtype === "Check") return cint(value) ? __("Yes") : __("No");
+				if (["Date", "Datetime"].includes(df?.fieldtype)) {
+					return frappe.datetime.str_to_user(String(value).slice(0, 10));
+				}
+				return frappe.utils.html2text(String(frappe.format(value, df) ?? ""));
+			};
+			const shown =
+				condition === "Between" && values.length === 2
+					? __("{0} to {1}", values.map(text))
+					: values.map(text).join(", ");
 			return condition === "=" || condition === "in"
 				? __("{0}: {1}", [label, shown])
 				: __("{0} {1} {2}", [label, this.condition_label(fieldname, condition), shown]);
@@ -408,7 +424,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			(filter) =>
 				filter.field?.df.fieldname === fieldname && filter.get_condition() === condition
 		);
-		return (filter ? filter.get_condition_label(condition) : __(condition)).toLowerCase();
+		return filter ? filter.get_condition_label(condition) : __(condition);
 	}
 
 	/** The letter head picked, with how tall its header and footer are at this width. */
@@ -420,7 +436,13 @@ frappe.views.GanttPrint = class GanttPrint {
 				letterhead: name,
 				doc: { company: frappe.defaults.get_default("company") },
 			})
-			.then((parts) => parts || {});
+			.then(
+				(parts) => parts || {},
+				() => {
+					delete this.letter_heads[name];
+					return {};
+				}
+			);
 		const parts = await this.letter_heads[name];
 		const key = `${name} ${width}`;
 		this.sizes[key] ??= this.measure(parts, width);
@@ -573,11 +595,15 @@ frappe.views.GanttPrint = class GanttPrint {
 				? __("1 row")
 				: __("{0} rows", [number(this.count || 0)]),
 		];
+		const [from, to] = [this.value("from_date"), this.value("to_date")];
+		if (this.value("dates") === "custom" && from && to && from > to) {
+			texts.unshift(__("From is after To: these are the dates on screen"));
+		}
 		if (count > MAX_PAGES) {
 			texts.push(__("{0} pages: choose fewer dates, or Fit to Width", [number(count)]));
 		} else if (count) {
 			texts.push(count === 1 ? __("1 page") : __("{0} pages", [number(count)]));
-			texts.push(`${paper} ${orientation}`);
+			texts.push(__("{0} {1}", [paper, orientation], "Paper size and orientation"));
 		}
 		this.$summary.text(this.loading ? __("Loading...") : texts.join(" · "));
 		this.$note.toggleClass("hidden", this.fit !== "none");

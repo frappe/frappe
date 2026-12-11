@@ -300,7 +300,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			this.wrapper.scrollTo({ left: this.x_of(anchor), top: to });
 		} else if (!this.first_scroll_done) {
 			this.first_scroll_done = true;
-			this.scroll_to_today("auto");
+			this.scroll_to_today();
 		}
 		this.draw_rows();
 		this.draw_scale();
@@ -415,7 +415,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			el: el.querySelector(".gantt-edge"),
 			label,
 			task,
-			bar: this.bar_of(task),
+			bar: this.bar_of(this.shown(task)),
 			label_x: parseFloat(label.style.left),
 		};
 	}
@@ -522,7 +522,6 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		return (wall_time(value).diff(this.origin, "minutes") / MINUTES_PER_DAY) * this.day_width;
 	}
 
-	/** Where today's line is: now, or the middle of today on a timeline of days. */
 	/** A label today's line runs through gets a background, so the line stops at it. */
 	mark_labels_on_today(rows) {
 		const x = this.today_x();
@@ -534,6 +533,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		}
 	}
 
+	/** Where today's line is: now, or the middle of today on a timeline of days. */
 	today_x() {
 		return this.opts.datetime
 			? this.x_of(frappe.datetime.now_datetime())
@@ -844,12 +844,10 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const bar = this.bar_of({ ...span, point: false });
 		const shown = this.clip(bar);
 		if (!shown.width) return "";
-		const STATES = frappe.views.gantt_states;
 		const dates = frappe.utils.escape_html(this.format_range(span.start, span.end, false));
-		const state = frappe.utils.escape_html(STATES[span.state].label);
 		return `<div class="gantt-rollup state-${span.state}" style="left: ${shown.x}px; width: ${
 			shown.width
-		}px" title="${state}"></div><span class="gantt-rollup-dates" style="left: ${
+		}px"></div><span class="gantt-rollup-dates" style="left: ${
 			bar.x + bar.width + 8
 		}px">${dates}</span>`;
 	}
@@ -1128,7 +1126,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 				edge.side = side;
 				el.dataset.side = side;
 				const at_end = side === "left" && !task.point && !task.bad_dates;
-				const date = at_end ? task.end : task.start;
+				const shown = this.shown(task);
+				const date = at_end ? shown.end : shown.start;
 				const when =
 					this.zoom === "Hour" ? this.format(date) : this.format_days(date, date);
 				// a phone has no name column: the chip is the row's only name
@@ -1333,25 +1332,29 @@ frappe.views.GanttTimeline = class GanttTimeline {
 			);
 		if (clash)
 			notes.push(["warning", __("clashes with {0}", [clash.full_name || clash.name])]);
-		const pushed = this.pushed_by(task, end);
+		const pushed = [...this.preview_of(task, start, end)].slice(1);
 		if (pushed.length === 1) {
-			const new_start = this.format(moment(end).add(1, "day"));
+			const [[id, dates]] = pushed;
+			const other = this.opts.find_task(id);
 			notes.push([
 				"moved",
-				__("moves {0} to {1}", [pushed[0].full_name || pushed[0].name, new_start]),
+				__("moves {0} to {1}", [other.full_name || other.name, this.format(dates.start)]),
 			]);
 		} else if (pushed.length) notes.push(["moved", __("moves {0} rows", [pushed.length])]);
 		return notes;
 	}
 
-	/** The rows that wait for a row and start before this end: a save moves them after it. */
+	/** The rows a save moves after this end, as the app's `gantt_moves_waiting` rule says. */
 	pushed_by(task, end) {
-		const day = (value) => String(value).slice(0, 10);
+		const moves = this.opts.moves_waiting;
+		if (!moves) return [];
 		return this.tasks.filter(
 			(other) =>
 				other.depends_on?.includes(String(task.id)) &&
 				other.start &&
-				day(other.start) <= day(end)
+				other.end &&
+				moment(other.start).isBefore(moment(end)) &&
+				moves(other.values)
 		);
 	}
 
@@ -1360,6 +1363,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 	 * pushes would go, as the server moves them a day after its end. Without a task, clears it.
 	 */
 	set_preview(task, start, end) {
+		if (!this.drag) this.held_preview = task ? [task, start, end] : null;
 		const preview = task ? this.preview_of(task, start, end) : null;
 		const key = preview && JSON.stringify([...preview]);
 		if (key === this.preview_key) return;
@@ -1375,18 +1379,32 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		}
 		this.draw_rows();
 		this.draw_arrows();
+		this.update_edges();
 	}
 
+	/** Each row a save moves goes to a day after the end of the one it waits for, and so on down. */
 	preview_of(task, start, end) {
 		const dates = new Map([[String(task.id), { start, end }]]);
-		const after = moment(end).add(1, "day");
-		for (const other of this.pushed_by(task, end)) {
-			const days = moment(other.end).diff(moment(other.start), "days");
-			dates.set(String(other.id), {
-				start: after.format("YYYY-MM-DD"),
-				end: after.clone().add(days, "days").format("YYYY-MM-DD"),
-				pushed: true,
-			});
+		const queue = [[task, end]];
+		while (queue.length) {
+			const [from, from_end] = queue.shift();
+			for (const other of this.pushed_by(from, from_end)) {
+				if (dates.has(String(other.id))) continue;
+				const format =
+					String(other.start).length > 10 ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD";
+				const days = moment(other.end.slice(0, 10)).diff(
+					moment(other.start.slice(0, 10)),
+					"days"
+				);
+				const new_start = moment(from_end).add(1, "day");
+				const new_end = new_start.clone().add(days, "days");
+				dates.set(String(other.id), {
+					start: new_start.format(format),
+					end: new_end.format(format),
+					pushed: true,
+				});
+				queue.push([other, new_end.format(format)]);
+			}
 		}
 		return dates;
 	}
@@ -1453,6 +1471,7 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		const drag = this.drag;
 		this.drag = null;
 		this.preview = this.preview_key = null;
+		if (this.held_preview) this.set_preview(...this.held_preview);
 		drag.el.removeEventListener("pointermove", this.on_pointermove);
 		drag.el.removeEventListener("pointerup", this.on_pointerup);
 		drag.el.removeEventListener("pointercancel", this.cancel_drag);
@@ -1571,8 +1590,8 @@ frappe.views.GanttTimeline = class GanttTimeline {
 		else this.show_date(date);
 	}
 
-	scroll_to_today(behavior = "smooth") {
-		this.scroll_to(frappe.datetime.now_datetime(), "start", behavior);
+	scroll_to_today() {
+		this.scroll_to(frappe.datetime.now_datetime(), "start", "auto");
 	}
 
 	task_of(el) {

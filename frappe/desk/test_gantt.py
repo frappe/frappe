@@ -91,7 +91,7 @@ class TestGantt(IntegrationTestCase):
 
 	def test_calendar_merges_every_hook(self):
 		hooks = {"gantt_calendar": [f"{__name__}.holidays_calendar", f"{__name__}.leave_calendar"]}
-		with self.patch_hooks(hooks):
+		with self.patch_hooks(hooks), self.set_user(get_gantt_user()):
 			calendar = get_calendar(
 				"ToDo", "2026-01-01", "2026-01-31", ["test@example.com"], names=["TODO-1"]
 			)
@@ -112,16 +112,20 @@ class TestGantt(IntegrationTestCase):
 
 
 def get_gantt_user():
-	user = "gantt-viewer@example.com"
-	if not frappe.db.exists("User", user):
+	email = "gantt-viewer@example.com"
+	if user := frappe.db.get_value("User", {"email": email}):
+		return user
+	return (
 		frappe.get_doc(
 			doctype="User",
-			email=user,
+			email=email,
 			first_name="Gantt",
 			send_welcome_email=0,
 			roles=[{"role": "Desk User"}],
-		).insert()
-	return user
+		)
+		.insert()
+		.name
+	)
 
 
 def get_dates(names):

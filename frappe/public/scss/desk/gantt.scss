@@ -1,3 +1,5 @@
+$gantt-panel-width: 22rem;
+
 .layout-main-section-wrapper:not(.disable-scrolling)
 	.frappe-list
 	.result-container
@@ -388,7 +390,6 @@
 	left: calc(var(--gantt-name-width) + (100% - var(--gantt-name-width)) / 2);
 	z-index: 4;
 	transform: translateX(-50%);
-	background: var(--bg-color);
 	box-shadow: var(--shadow-sm);
 }
 
@@ -484,11 +485,17 @@
 	}
 }
 
+// the timeline stays left to right, so the panel stays on its right
+/*!rtl:begin:ignore:gantt-panel*/
+[dir="rtl"] .gantt-layout {
+	flex-direction: row-reverse;
+}
+
 .gantt-side-panel {
 	display: flex;
 	flex-direction: column;
 	flex-shrink: 0;
-	width: 22rem;
+	width: $gantt-panel-width;
 	height: 100%;
 	border-left: 1px solid var(--border-color);
 	background: var(--bg-color);
@@ -513,8 +520,6 @@
 	}
 }
 
-// the timeline stays left to right, so the floating panel stays on its right
-/*!rtl:begin:ignore:gantt-panel*/
 @media (min-width: 768px) and (max-width: 1279.98px) {
 	// a laptop keeps its dates: the panel goes over them
 	.gantt-side-panel {
@@ -532,11 +537,11 @@
 	// what Tab and Loading show stays clear of the floating panel
 	.gantt-layout:has(> .gantt-side-panel:not([hidden])) {
 		.gantt-timeline {
-			scroll-padding-inline-end: 22rem;
+			scroll-padding-inline-end: $gantt-panel-width;
 		}
 
 		.gantt-loading[data-side="later"] {
-			right: calc(22rem + 8px);
+			right: calc(#{$gantt-panel-width} + 8px);
 		}
 	}
 }
@@ -917,10 +922,6 @@
 		display: none;
 	}
 
-	.gantt-header {
-		border-bottom-color: var(--border-color);
-	}
-
 	.gantt-group-row > .gantt-name,
 	.gantt-more-row > .gantt-name {
 		width: auto;
@@ -929,7 +930,6 @@
 		border-right: 0;
 	}
 
-	.gantt-row.in-group .gantt-name,
 	.gantt-more-row .gantt-name {
 		padding-left: var(--padding-md);
 	}
@@ -946,6 +946,17 @@
 	// a long name leaves room for its date and late note
 	.gantt-edge {
 		max-width: calc(100vw - 48px);
+
+		.ellipsis {
+			flex-shrink: 0;
+			max-width: 50%;
+		}
+
+		.gantt-note {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
 }
 
@@ -1097,26 +1108,26 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 }
 
 // the Gantt's Group button and its editor
-.page-form .list-group-selector {
+.page-form .gantt-group-selector {
 	margin: var(--margin-xs);
 }
 
 .page-form.list-page-form {
 	@include media-breakpoint-between(xs, sm) {
 		// the same gap as between Reload and Filter
-		.list-group-selector {
+		.gantt-group-selector {
 			margin: var(--margin-xs) 0 var(--margin-xs) var(--spacing);
 		}
 	}
 }
 
 // a long field name shortens its label instead of pushing the filters onto a second line
-.list-group-selector .es-button__label {
+.gantt-group-selector .es-button__label {
 	max-width: calc(var(--spacing) * 36);
 }
 
 // looks like the Filter button's count; only a phone, which hides the label, shows it
-.list-group-selector .list-group-count {
+.gantt-group-selector .gantt-group-button-count {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -1132,34 +1143,34 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 }
 
 @include media-breakpoint-up(sm) {
-	.list-group-selector .list-group-count {
+	.gantt-group-selector .gantt-group-button-count {
 		display: none;
 	}
 }
 
 // phones hide the label, so with no count either it is a square like its neighbours
 @include media-breakpoint-down(xs) {
-	.list-group-selector > .es-button:first-child:has(> .list-group-count.hidden) {
+	.gantt-group-selector > .es-button:first-child:has(> .gantt-group-button-count.hidden) {
 		padding-inline: 0;
 		width: var(--es-bt-h);
 	}
 }
 
-.es-popover.group-editor-popover {
+.es-popover.gantt-group-editor-popover {
 	width: calc(var(--spacing) * 120);
 }
 
-.group-editor-row-label {
+.gantt-group-editor-row-label {
 	width: calc(var(--spacing) * 16);
 }
 
 // in a phone's sheet: finger-sized pickers, and only the remove button beside them
-.group-editor-sheet {
+.gantt-group-editor-sheet {
 	.es-combobox {
 		height: calc(var(--spacing) * 10);
 	}
 
-	.group-editor-order {
+	.gantt-group-editor-order {
 		padding-inline-end: calc(var(--spacing) * 12);
 	}
 }
@@ -1167,7 +1178,7 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 // Print or PDF: the dialog fits the window, and only the pages scroll
 .modal-dialog.gantt-print-dialog {
 	.modal-content {
-		height: calc(100vh - #{$modal-dialog-margin-y-sm-up * 2});
+		height: calc(100dvh - #{$modal-dialog-margin-y-sm-up * 2});
 		max-height: 960px;
 	}
 
@@ -1296,6 +1307,7 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 }
 
 .gantt-key-progress {
+	/*rtl:ignore*/
 	background: linear-gradient(to right, var(--surface-gray-4) 50%, var(--surface-gray-2) 50%);
 }
 

@@ -14,8 +14,8 @@ frappe.views.GanttGroupEditor = class GanttGroupEditor {
 		this.opts = opts;
 		this.fields = frappe.views.GanttView.get_groupable_fields(opts.doctype);
 		this.grouping = opts.grouping ? structuredClone(opts.grouping) : null;
-		this.$el = $('<div class="group-editor flex flex-col gap-3"></div>');
-		if (opts.sheet) this.$el.addClass("group-editor-sheet");
+		this.$el = $('<div class="gantt-group-editor flex flex-col gap-3"></div>');
+		if (opts.sheet) this.$el.addClass("gantt-group-editor-sheet");
 		this.render();
 	}
 
@@ -139,7 +139,7 @@ frappe.views.GanttGroupEditor = class GanttGroupEditor {
 		// a phone shows no tooltips: the order shows in words, on a line of its own
 		if (in_sheet) {
 			$levels.append(
-				$('<div class="group-editor-order flex items-center gap-2"></div>').append(
+				$('<div class="gantt-group-editor-order flex items-center gap-2"></div>').append(
 					this.row_label(""),
 					this.order_menu()
 				)
@@ -150,7 +150,7 @@ frappe.views.GanttGroupEditor = class GanttGroupEditor {
 
 	row_label(text) {
 		return $(
-			'<span class="group-editor-row-label shrink-0 whitespace-nowrap text-sm text-ink-gray-5"></span>'
+			'<span class="gantt-group-editor-row-label shrink-0 whitespace-nowrap text-sm text-ink-gray-5"></span>'
 		).text(text);
 	}
 
