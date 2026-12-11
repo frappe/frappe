@@ -508,3 +508,45 @@ class TestParallelTests(UnitTestCase):
 
 		self.assertTrue(final.wasSuccessful())
 		report_flaky.assert_called_once()
+
+	def test_worker_coverage_bootstrap_starts_before_importing_frappe(self):
+		import subprocess
+
+		try:
+			from coverage import CoverageData
+		except ImportError:
+			self.skipTest("coverage is not installed")
+
+		from frappe.testing.parallel import _worker_command
+
+		with tempfile.TemporaryDirectory() as tmp:
+			tmp_dir = Path(tmp)
+			WorkQueue(tmp_dir).initialize([])
+			cov_file = tmp_dir / ".coverage.worker"
+			spec_path = tmp_dir / "worker.spec.json"
+			spec_path.write_text(
+				json.dumps(
+					{
+						"worker_id": 0,
+						"site": frappe.local.site,
+						"sites_path": str(Path(frappe.local.sites_path).resolve()),
+						"queue_dir": str(tmp_dir),
+						"app": "frappe",
+						"coverage": True,
+						"coverage_file": str(cov_file),
+					}
+				),
+				encoding="utf-8",
+			)
+
+			cmd = _worker_command(spec_path, "frappe", coverage=True)
+			proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+			self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+			self.assertTrue(cov_file.is_file())
+
+			data = CoverageData(basename=str(cov_file))
+			data.read()
+			measured = {Path(p).resolve() for p in data.measured_files()}
+			frappe_init = Path(frappe.__file__).resolve()
+			self.assertIn(frappe_init, measured)
+			self.assertTrue(data.lines(str(frappe_init)))
