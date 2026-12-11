@@ -44,7 +44,7 @@
 								:completions="getCompletions"
 								:emitOnChange="true"
 								variant="subtle"
-								class="[&_.cm-content]:!py-px [&_.cm-scroller]:[scrollbar-width:none]"
+								class="[&_.cm-content]:!py-px [&_.cm-scroller]:hide-scrollbar"
 							/>
 							<component
 								v-else
