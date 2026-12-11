@@ -1,6 +1,3 @@
-import EditorJS from "@editorjs/editorjs";
-import Undo from "editorjs-undo";
-
 // sentinel class on the injected "this workspace is hidden" notice block, so it can be
 // rendered for Workspace Managers but stripped before the content is saved.
 const HIDDEN_NOTICE_MARKER = "workspace-hidden-notice";
@@ -18,6 +15,8 @@ const NO_MODULE_TAB = "__no_module__";
 const ACCESS_PRIVATE = __("Only to you");
 const ACCESS_GROUP = __("To a group of users");
 const ACCESS_PUBLIC = __("To everyone");
+
+const VIEW_API = { styles: { block: "cdx-block" }, i18n: { t: (text) => text } };
 
 // `content` arrives as a JSON string on the boot payload. Parse it defensively: one row with
 // mangled content (see the seeding comment in `initialize_new_page`) would otherwise throw out of
@@ -299,7 +298,7 @@ frappe.views.Workspace = class Workspace {
 							label: __("Edit"),
 							icon: "pencil",
 							onclick: async () => {
-								if (!this.editor || !this.editor.readOnly) return;
+								if (!this.editor) await this.load_editor();
 								this.is_read_only = false;
 								await this.editor.readOnly.toggle();
 								this.editor.isReady.then(() => {
@@ -421,8 +420,41 @@ frappe.views.Workspace = class Workspace {
 				this.editor.render({ blocks: this.content || [] });
 			});
 		} else {
-			this.initialize_editorjs(this.content);
+			this.render_view();
 		}
+	}
+
+	render_view() {
+		const blocks = this.content?.length ? this.content : this.get_default_blocks();
+		const tools = this.get_tools();
+		const $editor = $(
+			`<div class="codex-editor"><div class="codex-editor__redactor"></div></div>`
+		);
+		this.body.find("#editorjs").empty().append($editor);
+		const $redactor = $editor.children();
+		for (const { type, data } of blocks) {
+			const tool = tools[type];
+			if (!tool) continue;
+			const Tool = tool.class || tool;
+			const block = new Tool({
+				data: data || {},
+				config: tool.config || {},
+				api: VIEW_API,
+				readOnly: true,
+			});
+			$(`<div class="ce-block"><div class="ce-block__content"></div></div>`)
+				.appendTo($redactor)
+				.children()
+				.append(block.render());
+			block.rendered?.();
+		}
+	}
+
+	async load_editor() {
+		await frappe.require("workspace_editor.bundle.js");
+		this.body.find("#editorjs").empty();
+		this.initialize_editorjs(this.content);
+		await this.editor.isReady;
 	}
 
 	setup_actions(page) {
@@ -1008,7 +1040,7 @@ frappe.views.Workspace = class Workspace {
 	}
 
 	initialize_editorjs_undo() {
-		this.undo = new Undo({ editor: this.editor });
+		this.undo = new frappe.workspace_editor.Undo({ editor: this.editor });
 		this.undo.initialize({ blocks: this.content || [] });
 		this.undo.readOnly = false;
 	}
@@ -1377,8 +1409,8 @@ frappe.views.Workspace = class Workspace {
 			}
 		}
 	}
-	initialize_editorjs(blocks) {
-		this.tools = {
+	get_tools() {
+		return {
 			header: {
 				class: this.blocks["header"],
 				inlineToolbar: ["HeaderSize", "bold", "italic", "link"],
@@ -1438,7 +1470,30 @@ frappe.views.Workspace = class Workspace {
 			spacer: this.blocks["spacer"],
 			HeaderSize: frappe.workspace_block.tunes["header_size"],
 		};
-		this.editor = new EditorJS({
+	}
+
+	get_default_blocks() {
+		let message = __("Welcome to the {0} workspace", [this.page.title]);
+		let default_block = [
+			{
+				type: "header",
+				data: { text: message },
+			},
+		];
+		if (this.has_access) {
+			default_block.push({
+				type: "paragraph",
+				data: {
+					text: __("Click on {0} to edit", [frappe.utils.icon("ellipsis")]),
+				},
+			});
+		}
+		return default_block;
+	}
+
+	initialize_editorjs(blocks) {
+		this.tools = this.get_tools();
+		this.editor = new frappe.workspace_editor.EditorJS({
 			data: {
 				blocks: blocks || [],
 			},
@@ -1448,21 +1503,7 @@ frappe.views.Workspace = class Workspace {
 			logLevel: "ERROR",
 		});
 		if (blocks.length == 0) {
-			let message = __("Welcome to the {0} workspace", [this.page.title]);
-			let default_block = [
-				{
-					type: "header",
-					data: { text: message },
-				},
-			];
-			if (this.has_access) {
-				default_block.push({
-					type: "paragraph",
-					data: {
-						text: __("Click on {0} to edit", [frappe.utils.icon("ellipsis")]),
-					},
-				});
-			}
+			const default_block = this.get_default_blocks();
 			this.editor.isReady.then(() => {
 				this.editor.render({ blocks: default_block });
 			});
