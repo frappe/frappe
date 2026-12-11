@@ -36,7 +36,7 @@ from frappe.model import (
 )
 from frappe.model.docfield import supports_translation
 from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
-from frappe.model.meta import Meta
+from frappe.model.meta import Meta, get_default_df
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
 from frappe.permissions import (
@@ -245,6 +245,7 @@ class DocType(Document):
 		self.validate_document_type()
 		validate_fields(self)
 		self.validate_decimal_lengths()
+		self.validate_field_changes()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
 		if not self.istable:
@@ -1024,6 +1025,13 @@ class DocType(Document):
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
 
+	def validate_field_changes(self):
+		previous = self.get_doc_before_save()
+		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
+		fields = self.fields + (frappe.get_meta(self.name).get_custom_fields() if previous else [])
+		for df in self.fields:
+			validate_field_change(df, old_fields.get(df.fieldname), self.name, fields)
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -1506,6 +1514,61 @@ def validate_decimal_length(df, old_df=None):
 				frappe.bold(df.label or df.fieldname), DEFAULT_DECIMAL_LENGTH, MAX_DECIMAL_LENGTH
 			),
 			title=_("Invalid Length"),
+		)
+
+
+def validate_field_change(df, old_df, doctype, fields=None):
+	if (
+		frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or frappe.flags.in_import
+		or frappe.flags.in_create_custom_fields
+	):
+		return
+
+	fields = [
+		f
+		for f in (frappe.get_meta(doctype).fields if fields is None else fields)
+		if f.fieldname != df.fieldname
+	]
+	fields.append(df)
+
+	def changed(*properties, cast=cstr):
+		return not old_df or any(cast(old_df.get(p)) != cast(df.get(p)) for p in properties)
+
+	if df.fieldtype == "Link" and df.options and changed("fieldtype", "options"):
+		for field in fields:
+			if (field.get("fetch_from") or "").strip().split(".")[0] == df.fieldname:
+				check_fetch_from(field, fields, doctype)
+
+	if changed("fetch_from", cast=lambda value: cstr(value).strip()):
+		check_fetch_from(df, fields, doctype)
+
+
+def check_fetch_from(df, fields, doctype):
+	fetch_from = (df.get("fetch_from") or "").strip()
+	if "." not in fetch_from or df.fieldtype in no_value_fields:
+		return
+
+	link_fieldname, target_fieldname = fetch_from.split(".", 1)[0], fetch_from.split(".")[-1]
+	link_df = next((f for f in fields if f.fieldname == link_fieldname), None)
+	if link_df and link_df.fieldtype == "Dynamic Link":
+		return
+
+	target_df = None
+	if link_df and link_df.fieldtype == "Link" and link_df.options:
+		target_df = get_default_df(target_fieldname) or (
+			next((f for f in fields if f.fieldname == target_fieldname), None)
+			if link_df.options == doctype
+			else frappe.get_meta(link_df.options).get_field(target_fieldname)
+		)
+
+	if not target_df or target_df.fieldtype in no_value_fields or target_df.get("is_virtual"):
+		frappe.throw(
+			_('Please check the value of "Fetch From" set for field {0}').format(
+				frappe.bold(df.label or df.fieldname)
+			),
+			title=_("Wrong Fetch From value"),
 		)
 
 
