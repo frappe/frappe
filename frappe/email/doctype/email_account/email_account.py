@@ -18,7 +18,7 @@ from frappe.email.doctype.email_domain.email_domain import EMAIL_DOMAIN_FIELDS
 from frappe.email.frappemail import FrappeMail
 from frappe.email.receive import EmailServer, InboundMail, SentEmailInInboxError
 from frappe.email.smtp import SMTPServer
-from frappe.email.utils import get_port
+from frappe.email.utils import get_connection_error_message, get_port
 from frappe.model.document import Document
 from frappe.utils import cint, comma_or, cstr, parse_addr, validate_email_address
 from frappe.utils.background_jobs import enqueue, get_jobs
@@ -438,46 +438,28 @@ class EmailAccount(Document):
 
 			# reset failed attempts count - do it after succesful connection
 			self.set_failed_attempts_count(0)
-		except (error_proto, imaplib.IMAP4.error) as e:
-			message = cstr(e).lower().replace(" ", "")
-			auth_error_codes = [
-				"authenticationfailed",
-				"loginfailed",
-			]
+		except (error_proto, imaplib.IMAP4.error, OSError) as e:
+			if not is_background_receive:
+				frappe.throw(get_connection_error_message(e), title=_("Could Not Connect to Email Server"))
 
-			other_error_codes = [
-				"err[auth]",
-				"errtemporaryerror",
-				"loginviayourwebbrowser",
-			]
-
-			all_error_codes = auth_error_codes + other_error_codes
-
-			if is_background_receive and any(t in message for t in all_error_codes):
-				# if called via self.receive and it leads to authentication error,
-				# disable incoming and send email to System Manager
-				error_message = _(
-					"Authentication failed while receiving emails from Email Account: {0}."
-				).format(self.name)
-
-				error_message = _("Email Account Disabled.") + " " + error_message
-				error_message += "<br>" + _("Message from server: {0}").format(cstr(e))
-				self.handle_incoming_connect_error(description=error_message)
-				raise
-
-			elif not is_background_receive and any(t in message for t in auth_error_codes):
-				SMTPServer.throw_invalid_credentials_exception()
-			else:
-				frappe.throw(cstr(e))
-
-		except OSError:
-			if is_background_receive:
-				# timeout while connecting, see receive.py connect method
-				description = frappe.message_log.pop() if frappe.message_log else "Socket Error"
+			if isinstance(e, OSError):
 				self.db_set("no_failed", self.no_failed + 1)
-				if self.no_failed > 2:
-					self.handle_incoming_connect_error(description=description)
+				counts_towards_disabling = self.no_failed > 2
+			else:
+				message = cstr(e).lower().replace(" ", "")
+				counts_towards_disabling = any(
+					t in message
+					for t in (
+						"authenticationfailed",
+						"loginfailed",
+						"err[auth]",
+						"errtemporaryerror",
+						"loginviayourwebbrowser",
+					)
+				)
 
+			if counts_towards_disabling:
+				self.handle_incoming_connect_error(description=get_connection_error_message(e))
 			raise
 
 	@property
@@ -953,7 +935,7 @@ class EmailAccount(Document):
 			if self.backend_app_flow:
 				token = connected_app.get_backend_app_token()
 			else:
-				token = connected_app.get_active_token(self.connected_user)
+				token = connected_app.get_active_token(self.connected_user, raise_exception=True)
 
 			return token
 

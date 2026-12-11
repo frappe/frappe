@@ -48,7 +48,7 @@ class Oauth:
 
 		except Exception:
 			frappe.log_error(
-				"Email Connection Error - Authentication Failed",
+				"Email Connection Error",
 				reference_doctype="Email Account",
 				reference_name=self.email_account,
 			)

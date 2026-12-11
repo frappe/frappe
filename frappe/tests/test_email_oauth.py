@@ -956,6 +956,38 @@ class TestRefresh(IntegrationTestCase):
 		delete_token_cache(name=job["name"], modified=job["modified"])
 		self.assertTrue(has_token(app.name, self.user))
 
+	def test_refresh_failures_say_why(self) -> None:
+		from oauthlib.oauth2 import InvalidClientError, TemporarilyUnavailableError
+		from requests import ConnectionError
+
+		for error, message in (
+			(InvalidGrantError(), "expired or was revoked"),
+			(InvalidClientError(), "client ID or client secret"),
+			(TemporarilyUnavailableError(), "temporarily unavailable"),
+			(ConnectionError(), "temporarily unavailable"),
+		):
+			app = self.expired_app("https://login.example.com/token", client_secret="their-secret")
+			with (
+				patch("requests_oauthlib.OAuth2Session.refresh_token", side_effect=error),
+				patch("frappe.log_error"),
+				patch("frappe.enqueue"),
+				self.assertRaisesRegex(frappe.ValidationError, message),
+			):
+				app.get_active_token(self.user, raise_exception=True)
+
+	def test_email_account_shows_why_the_refresh_failed(self) -> None:
+		app = self.expired_app("frappe-cloud-relay:microsoft")
+		self.pilot.side_effect = frappe.ValidationError("invalid_grant")
+		account = frappe.new_doc(
+			"Email Account", auth_method="OAuth", connected_app=app.name, connected_user=self.user
+		)
+		with (
+			patch("frappe.log_error"),
+			patch("frappe.enqueue"),
+			self.assertRaisesRegex(frappe.ValidationError, "expired or was revoked"),
+		):
+			account.get_oauth_token()
+
 	def test_other_refresh_failures_keep_the_tokens(self) -> None:
 		app = self.expired_app("frappe-cloud-relay:microsoft")
 		self.pilot.side_effect = frappe.ValidationError("Could not reach your server")
