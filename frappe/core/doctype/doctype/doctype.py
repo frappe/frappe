@@ -1537,6 +1537,15 @@ def validate_field_change(df, old_df, doctype, fields=None):
 		return not old_df or any(cast(old_df.get(p)) != cast(df.get(p)) for p in properties)
 
 	if df.fieldtype == "Link" and df.options and changed("fieldtype", "options"):
+		if frappe.db.get_value("DocType", df.options, "issingle"):
+			frappe.throw(
+				_("{0}: Options cannot be a Single DocType for field {1}").format(
+					doctype, df.label or df.fieldname
+				),
+				WrongOptionsDoctypeLinkError,
+				title=_("Not Allowed"),
+			)
+
 		for field in fields:
 			if (field.get("fetch_from") or "").strip().split(".")[0] == df.fieldname:
 				check_fetch_from(field, fields, doctype)

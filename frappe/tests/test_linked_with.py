@@ -1037,7 +1037,7 @@ class TestLinkedWith(IntegrationTestCase):
 	def test_virtual_child_table_excluded_from_linked_docs(self):
 		"""A virtual istable doctype with a Link field has no real table, so it must be excluded
 		from linked docs rather than resolved to its parent and queried."""
-		target = new_doctype("Linked Target DocType", issingle=1)
+		target = new_doctype("Linked Target DocType")
 		target.insert()
 
 		virtual_child = new_doctype(
