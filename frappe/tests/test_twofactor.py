@@ -158,14 +158,20 @@ class TestTwoFactor(FrappeTestCase):
 		otp = "wrongotp"
 		with self.assertRaises(frappe.AuthenticationError):
 			confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id)
-		otp = get_otp(self.user)
-		self.assertTrue(confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id))
+		with self.freeze_time(datetime.datetime.now()):
+			otp = get_otp(self.user)
+			self.assertTrue(confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id))
+			with self.assertRaises(ExpiredLoginException):
+				confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id)
+
+		authenticate_for_2factor(self.user)
+		tmp_id = frappe.local.response["tmp_id"]
 		frappe.flags.otp_expiry = None
 		if frappe.flags.tests_verbose:
 			print("Sleeping for 2 secs to confirm token expires..")
 		time.sleep(2)
 		with self.assertRaises(ExpiredLoginException):
-			confirm_otp_token(self.login_manager, otp=otp, tmp_id=tmp_id)
+			confirm_otp_token(self.login_manager, otp=get_otp(self.user), tmp_id=tmp_id)
 
 	def test_otp_app_code_logs_in_once(self):
 		set_default(self.user + "_otplogin", 1)
