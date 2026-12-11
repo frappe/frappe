@@ -704,12 +704,17 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			"pilot_endpoint": "http://127.0.0.1:7000",
 		}
 
+		editor_path = f"/editor/site/{frappe.local.site}?base=scripts&open=server_script%2Ftest%20file%20editor%20link.py"
+
 		with patch.dict(frappe.conf, pilot_urls):
 			script.run_method("onload")
-			self.assertEqual(
-				script.get_onload("editor_url"),
-				f"https://pilot.example.com/editor/site/{frappe.local.site}?open=server_script%2Ftest%20file%20editor%20link.py",
-			)
+			self.assertEqual(script.get_onload("editor_url"), f"https://pilot.example.com{editor_path}")
+			self.assertFalse(script.get_onload("is_editor_embeddable"))
+
+		with patch.dict(frappe.conf, {**pilot_urls, "cloud_settings_embed_url": "/_pilot"}):
+			script.run_method("onload")
+			self.assertEqual(script.get_onload("editor_url"), f"/_pilot{editor_path}")
+			self.assertTrue(script.get_onload("is_editor_embeddable"))
 
 		with patch.dict(frappe.conf, pilot_urls):
 			del frappe.conf["cloud_server_url"]

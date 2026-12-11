@@ -4,13 +4,14 @@
 import builtins
 import os
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import frappe
 from frappe import _
 from frappe.utils.safe_exec import ServerScriptNotEnabled, UnavailableEnv, is_safe_exec_enabled
 
 SCRIPTS_FOLDER = "scripts"
+PILOT_MOUNT = "/_pilot"
 
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
 
@@ -72,6 +73,7 @@ class FileScriptMixin:
 		path = self.get_file_path()
 		self.set_onload("file_path", path)
 		self.set_onload("editor_url", self.get_editor_url())
+		self.set_onload("is_editor_embeddable", self.is_editor_embeddable)
 		if "Script Manager" in frappe.get_roles() and os.path.exists(path):
 			self.set(self.file_script_field, Path(path).read_text())
 
@@ -88,14 +90,25 @@ class FileScriptMixin:
 			)
 		return frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{self.name}.py")
 
+	@property
+	def is_editor_embeddable(self) -> bool:
+		"""Pilot serves its editor on this site's own origin under `/_pilot`, so Desk can frame it."""
+		return frappe.conf.get("cloud_settings_embed_url") == PILOT_MOUNT
+
 	def get_editor_url(self) -> str | None:
-		"""Pilot's code editor for this site's scripts, opened at this script's file."""
-		pilot_url = frappe.conf.get("cloud_server_url") or frappe.conf.get("pilot_endpoint")
+		"""Pilot's code editor rooted at this site's scripts folder, opened at this script's file."""
+		pilot_url = (
+			PILOT_MOUNT
+			if self.is_editor_embeddable
+			else frappe.conf.get("cloud_server_url") or frappe.conf.get("pilot_endpoint")
+		)
 		if not pilot_url:
 			return None
 		site = quote(frappe.local.site, safe="")
-		file_name = quote(f"{self.file_script_folder}/{self.name}.py", safe="")
-		return f"{pilot_url.rstrip('/')}/editor/site/{site}?open={file_name}"
+		query = urlencode(
+			{"base": SCRIPTS_FOLDER, "open": f"{self.file_script_folder}/{self.name}.py"}, quote_via=quote
+		)
+		return f"{pilot_url.rstrip('/')}/editor/site/{site}?{query}"
 
 	def get_file_stub_content(self) -> str:
 		return f"# {self.doctype}: {self.name}\n# Settings live on the {self.doctype} record; this file is the code only.\n\n"
