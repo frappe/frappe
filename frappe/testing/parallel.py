@@ -1004,7 +1004,15 @@ def _worker_command(spec_path: Path, app: str | None, coverage: bool) -> list[st
 		return [sys.executable, "-u", "-m", "frappe.testing.parallel", "--spec", str(spec_path)]
 	cov_module_path = Path(frappe.__file__).resolve().with_name("coverage.py")
 	source_path = os.path.realpath(frappe.get_app_source_path(app or "frappe"))
-	return [sys.executable, "-u", "-c", _COVERAGE_BOOTSTRAP, str(spec_path), str(cov_module_path), source_path]
+	return [
+		sys.executable,
+		"-u",
+		"-c",
+		_COVERAGE_BOOTSTRAP,
+		str(spec_path),
+		str(cov_module_path),
+		source_path,
+	]
 
 
 def _run_worker_from_spec(spec_dict: dict, coverage_started: bool = False) -> int:
