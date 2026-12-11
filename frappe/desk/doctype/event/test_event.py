@@ -132,10 +132,14 @@ class TestEvent(IntegrationTestCase):
 				subject="_Test Participant Event",
 				event_type="Private",
 				starts_on="2025-05-10 10:00:00",
-				event_participants=[{"reference_doctype": "User", "reference_docname": user.name}],
+				event_participants=[
+					{"reference_doctype": "User", "reference_docname": user.name},
+					{"reference_doctype": "User", "reference_docname": "Guest"},
+				],
 			).insert()
 
 			self.assertEqual(event.event_participants[0].email, user.email)
+			self.assertIsNone(event.event_participants[1].email)
 
 	def test_get_events_for_different_timezone(self):
 		frappe.set_user("Administrator")
