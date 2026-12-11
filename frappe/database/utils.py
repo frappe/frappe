@@ -31,6 +31,16 @@ TEXT_SQL_TYPES = frozenset(("varchar", "text", "longtext", "smalltext"))
 QUERY_TYPE_PATTERN = re.compile(r"\s*([A-Za-z]*)")
 ORDER_BY_PREFIX_PATTERN = re.compile(r"^\s*order\s+by\s+", flags=re.IGNORECASE)
 ORDER_DIRECTION_PATTERN = re.compile(r"\s+(asc|desc)\s*$", flags=re.IGNORECASE)
+# Statements that can carry a password. Only these are redacted, so data in DML is never touched.
+CREDENTIAL_STATEMENT_PATTERN = re.compile(
+	r"\s*(?:(?:CREATE|ALTER)\s+(?:USER|ROLE)|SET\s+PASSWORD|GRANT)\b", flags=re.IGNORECASE
+)
+# The secret in IDENTIFIED BY '...', WITH PASSWORD '...' and PASSWORD('...').
+# The lookbehind keeps a quoted name such as 'password'@'%' from being taken for the keyword.
+CREDENTIAL_PATTERN = re.compile(
+	r"(?<![\w'\"`])((?:IDENTIFIED\s+BY(?:\s+PASSWORD)?|PASSWORD)\s*\(?\s*)'(?:[^'\\]|\\.|'')*'",
+	flags=re.IGNORECASE,
+)
 
 # Spans whose contents are data, not code. Only the backtick span is rewritten; the rest are
 # matched to be stepped over -- both so a backtick inside one survives, and so an apostrophe inside
@@ -114,6 +124,13 @@ def get_query_type(query: str) -> str:
 
 def is_query_type(query: str, query_type: str | tuple[str, ...]) -> bool:
 	return get_query_type(query).startswith(query_type)
+
+
+def redact_credentials(query: str) -> str:
+	"""Mask passwords in a query before it is logged."""
+	if not CREDENTIAL_STATEMENT_PATTERN.match(query):
+		return query
+	return CREDENTIAL_PATTERN.sub(r"\1'********'", query)
 
 
 def is_pypika_function_object(field: str) -> bool:

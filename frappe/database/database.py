@@ -32,6 +32,7 @@ from frappe.database.utils import (
 	get_doctype_sort_info,
 	get_query_type,
 	is_query_type,
+	redact_credentials,
 )
 from frappe.exceptions import DoesNotExistError, ImplicitCommitError
 from frappe.model.utils import is_single_doctype
@@ -450,23 +451,23 @@ class Database:
 		conf = frappe.local.conf
 
 		if conf.allow_tests and get_print_sql_flag():
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			print(_query)
 
 		if debug:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(_query)
 
 		if conf.logging == 2:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(f"#### query\n{_query}\n####")
 
 		if query_type in DDL_QUERY_TYPES:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.logger.warning("DDL Query made to DB:\n" + _query)
 
 		if frappe.local.flags.in_migrate:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.log_touched_tables(_query, query_type)
 
 	def log_query(self, query: str, query_type: str, values: QueryValues = None, debug: bool = False) -> str:
