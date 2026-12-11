@@ -192,10 +192,23 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 		# bleach's allowlist has column-gap but not gap/row-gap — add them so
 		# flex/grid layouts (already allowed via display/flex) keep their spacing
 		filter_style_properties=set(bleach_allowlist.all_styles) | {"gap", "row-gap"},
-		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid"}),
+		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid", "data"}),
+		attribute_filter=_keep_safe_data_images,
 	)
 
 	return escaped_html
+
+
+# a pasted image, kept so it can be saved as a File; SVG can carry script
+_SAFE_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|gif|webp)(?:;[\w.=-]+)*;base64,[A-Za-z0-9+/=]+")
+
+
+def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
+	if not value.lstrip().lower().startswith("data:"):
+		return value
+
+	if tag == "img" and attr == "src" and _SAFE_DATA_IMAGE.fullmatch(value):
+		return value
 
 
 # A request argument is a few levels deep at most: a document holding a child table
