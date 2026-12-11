@@ -41,8 +41,10 @@ SAMPLE_IMPORT_FILES = (
 
 def _delete_rows(doctype, filters=None):
 	frappe.db.rollback()
-	frappe.db.delete(doctype, filters)
-	frappe.db.commit()  # nosemgrep
+	# only a test that ran an import committed rows
+	if frappe.db.count(doctype, filters):
+		frappe.db.delete(doctype, filters)
+		frappe.db.commit()  # nosemgrep
 
 
 def _delete_sample_import_files():
