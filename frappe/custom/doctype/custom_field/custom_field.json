@@ -224,6 +224,7 @@
   },
   {
    "default": "0",
+   "description": "Only roles allowed this level can see or edit this field.",
    "fieldname": "permlevel",
    "fieldtype": "Int",
    "label": "Permission Level",
@@ -372,6 +373,7 @@
   },
   {
    "default": "0",
+   "description": "Hide this column in Report view.",
    "fieldname": "report_hide",
    "fieldtype": "Check",
    "label": "Report Hide",
@@ -574,7 +576,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-24 12:54:37.864038",
+ "modified": "2026-12-11 13:04:27.373262",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",
