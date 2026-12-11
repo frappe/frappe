@@ -232,6 +232,10 @@ class Event(Document):
 			if participant.email:
 				continue
 
+			if participant.reference_doctype == "User":
+				participant.email = frappe.db.get_value("User", participant.reference_docname, "email")
+				continue
+
 			if participant.reference_doctype != "Contact":
 				participant_contact = get_default_contact(
 					participant.reference_doctype, participant.reference_docname
