@@ -375,7 +375,8 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			if (
 				!df?.label ||
 				frappe.model.layout_fields.includes(df.fieldtype) ||
-				field.disp_status === "None"
+				field.disp_status === "None" ||
+				field.tab?.is_hidden()
 			) {
 				continue;
 			}
