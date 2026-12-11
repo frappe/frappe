@@ -278,6 +278,7 @@
   },
   {
    "default": "0",
+   "description": "If checked, users can open and edit a record only when their role permissions allow it, not because they own it.",
    "fieldname": "apply_document_permissions",
    "fieldtype": "Check",
    "label": "Apply document permissions"
@@ -497,7 +498,7 @@
    "link_fieldname": "web_form"
   }
  ],
- "modified": "2026-12-01 23:30:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Web Form",
