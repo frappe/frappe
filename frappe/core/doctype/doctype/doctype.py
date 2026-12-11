@@ -1120,6 +1120,11 @@ class DocType(Document):
 	def validate_nestedset(self):
 		if not self.get("is_tree"):
 			return
+		if self.issingle:
+			frappe.throw(
+				_("Single DocType {0} cannot be a Tree").format(frappe.bold(self.name)),
+				title=_("Not Allowed"),
+			)
 		self.add_nestedset_fields()
 
 		if not self.nsm_parent_field:
