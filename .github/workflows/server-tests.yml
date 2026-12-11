@@ -63,9 +63,7 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
-      # A 3rd MariaDB worker still leaves the 4-vCPU runner about a quarter idle.
-      # Postgres stays at 2 until it is measured.
-      WORKERS: ${{ matrix.db == 'postgres' && 2 || 3 }}
+      WORKERS: 3
 
     strategy:
       fail-fast: false
@@ -91,63 +89,104 @@ jobs:
         with:
           python-version: '3.14'
           node-version: 24
+          disable-web: true
+          disable-workers: true
           disable-socketio: true
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
           db: mariadb
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
-      - name: Site Setup
-        run: |
-          # one more site per extra worker, copied from the first, so the workers do not share data
-          if [ "$WORKERS" -gt 1 ]; then
-            bench --site test_site backup --backup-path-db "$RUNNER_TEMP/test_site.sql.gz"
-          fi
-          for worker in $(seq 2 "$WORKERS"); do
-            site="test_site_$worker"
-            echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
-            bench new-site "$site" \
-              --db-type mariadb \
-              --db-host 127.0.0.1 \
-              --db-name "test_frappe_$worker" \
-              --db-password test_frappe \
-              --source-sql "$RUNNER_TEMP/test_site.sql.gz"
-            jq -s --arg host "http://$site:8000" '.[1] + .[0] + {host_name: $host}' \
-              "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
-            mv site_config.json "sites/$site/site_config.json"
-          done
-
       - name: Run Tests
         run: |
-          cd sites
-          pids=()
-          for worker in $(seq 1 "$WORKERS"); do
-            site="test_site"
-            if [ "$worker" -gt 1 ]; then
-              site="test_site_$worker"
-            fi
-            SITE="$site" \
-            BUILD_NUMBER=$(( (SHARD - 1) * WORKERS + worker )) \
-            TOTAL_BUILDS=$(( SHARDS * WORKERS )) \
-            COVERAGE_FILE=".coverage.$worker" \
-            COVERAGE_OUTFILE="coverage-$worker.xml" \
-            IMPACT_MAP_OUTFILE="${IMPACT_MAP_OUTFILE:+${IMPACT_MAP_OUTFILE%.json}-$worker.json}" \
-              ../env/bin/python3 ../apps/frappe/.github/helper/ci.py &> "worker-$worker.log" &
-            pids+=($!)
-          done
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s\n' $SELECTED_TESTS > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
 
           status=0
-          for worker in $(seq 1 "$WORKERS"); do
-            wait "${pids[$((worker - 1))]}" || status=1
-            echo "::group::Worker $worker"
-            cat "worker-$worker.log"
-            echo "::endgroup::"
-          done
-          exit $status
+          bench --site test_site run-tests \
+            --app frappe \
+            --workers "$WORKERS" \
+            --shard "$SHARD/$SHARDS" \
+            --retries 1 \
+            --coverage \
+            "${module_args[@]}" || status=1
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/coverage-parallel.xml
+          fi
+
+          if [ "$SHARD" -eq 1 ]; then
+            redis-cli -p 11000 FLUSHDB
+            FRAPPE_SENTRY_DSN="" bench serve --port 8000 &>> "$GITHUB_WORKSPACE/bench_start.log" &
+            web_pid=$!
+            FRAPPE_SENTRY_DSN="" bench worker --queue default &>> "$GITHUB_WORKSPACE/bench_start.log" &
+            worker_default_pid=$!
+            FRAPPE_SENTRY_DSN="" bench worker --queue short,long &>> "$GITHUB_WORKSPACE/bench_start.log" &
+            worker_other_pid=$!
+            cleanup_services() {
+              kill "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
+              wait "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
+            }
+            trap cleanup_services EXIT
+
+            if ! curl --fail --silent --show-error \
+              --retry 30 --retry-delay 1 --retry-connrefused \
+              http://test_site:8000/api/method/ping > /dev/null; then
+              echo "Frappe web server did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_start.log"
+              exit 1
+            fi
+
+            for service in web-server background-worker; do
+              if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+                export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.$service"
+              fi
+              FRAPPE_TEST_WEB_SERVER=1 FRAPPE_TEST_BACKGROUND_WORKER=1 \
+                bench --site test_site run-tests \
+                  --app frappe \
+                  --test-service "$service" \
+                  --retries 1 \
+                  --coverage \
+                  "${module_args[@]}" || status=1
+              if [ -f sites/coverage.xml ]; then
+                mv sites/coverage.xml "sites/coverage-$service.xml"
+              fi
+            done
+
+            cleanup_services
+            trap - EXIT
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 - "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" "$GITHUB_WORKSPACE/apps/frappe" "$GITHUB_WORKSPACE/sites"/.coverage.* <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from coverage import Coverage
+
+          sys.path.insert(0, str(Path(sys.argv[2]) / ".github" / "helper"))
+          import impact_map
+
+          outfile, app_path, *data_files = sys.argv[1:]
+          existing = [f for f in data_files if Path(f).is_file()]
+          if existing:
+              cov = Coverage(data_file=str(Path(outfile).with_suffix(".cov")))
+              cov.combine(data_paths=existing, keep=True)
+              built = impact_map.build(cov.get_data(), app_path)
+              Path(outfile).write_text(json.dumps(built))
+          PY
+          fi
+
+          exit "$status"
         env:
           DB: mariadb
-          # consumed by bench run-parallel-tests
-          CAPTURE_COVERAGE: true
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
