@@ -18,6 +18,35 @@ if TYPE_CHECKING:
 	from frappe.tests.utils.test_capabilities import TestService
 
 
+def _parse_workers(_context, _parameter, value: str | None) -> int | None:
+	if value is None:
+		return None
+	if value.strip().lower() == "auto":
+		return os.cpu_count() or 1
+	try:
+		parsed = int(value)
+	except ValueError as error:
+		raise click.BadParameter("Expected a positive integer or 'auto'.") from error
+	if parsed < 1:
+		raise click.BadParameter("Expected a positive integer or 'auto'.")
+	return parsed
+
+
+def _parse_shard(_context, _parameter, value: str | None) -> tuple[int, int] | None:
+	if value is None:
+		return None
+	parts = value.strip().split("/")
+	if len(parts) != 2:
+		raise click.BadParameter("Expected INDEX/TOTAL (for example, 1/2).")
+	try:
+		index, total = int(parts[0]), int(parts[1])
+	except ValueError as error:
+		raise click.BadParameter("Expected INDEX/TOTAL (for example, 1/2).") from error
+	if total < 1 or index < 1 or index > total:
+		raise click.BadParameter("Shard index must be between 1 and total.")
+	return (index, total)
+
+
 def _parse_test_service(_context, _parameter, value: str | None) -> "TestService | None":
 	if value is None:
 		return None
@@ -42,6 +71,7 @@ def main(
 	profile: bool = False,
 	junit_xml_output: str | None = None,
 	doctype_list_path: str | None = None,
+	module_list_path: str | None = None,
 	failfast: bool = False,
 	case: str | None = None,
 	skip_before_tests: bool = False,
@@ -50,6 +80,8 @@ def main(
 	selected_categories: list[str] | None = None,
 	lightmode: bool = False,
 	test_service: "TestService | None" = None,
+	shard: tuple[int, int] | None = None,
+	retries: int = 0,
 ) -> None:
 	"""Main function to run tests"""
 	if lightmode:
@@ -95,12 +127,11 @@ def main(
 	testing_module_logger.setLevel(logging.DEBUG if verbose else logging.INFO)
 	start_time = time.time()
 
-	# Check for mutually exclusive arguments
-	exclusive_args = [doctype, doctype_list_path, module_def, module]
+	exclusive_args = [doctype, doctype_list_path, module_def, module, module_list_path]
 	if sum(arg is not None for arg in exclusive_args) > 1:
 		raise click.UsageError(
 			"Error: The following arguments are mutually exclusive: "
-			"doctype, doctype_list_path, module_def, and module. "
+			"doctype, doctype_list_path, module_def, module, and module_list_path. "
 			"Please specify only one of these."
 		)
 
@@ -165,7 +196,39 @@ def main(
 			cfg=test_config,
 		)
 
-		if doctype or doctype_list_path:
+		if module_list_path or shard:
+			from frappe.testing.parallel import (
+				ModuleTarget,
+				discover_app_test_modules,
+				discover_doctype_test_modules,
+				load_module_list,
+				select_shard,
+			)
+
+			if module_list_path:
+				targets = load_module_list(module_list_path, app=app)
+			elif doctype or doctype_list_path:
+				doctypes = _load_doctype_list(doctype_list_path) if doctype_list_path else [doctype]
+				targets = discover_doctype_test_modules(doctypes, app=app)
+			elif module_def:
+				targets = discover_doctype_test_modules(
+					_get_doctypes_for_module_def(app, module_def), app=app
+				)
+			elif module:
+				targets = [ModuleTarget(app=app or module.split(".")[0], module=module)]
+			else:
+				targets = discover_app_test_modules([app] if app else frappe.get_installed_apps())
+			if shard:
+				targets = select_shard(targets, shard[0], shard[1])
+			if not targets:
+				click.secho("No test modules matched.", fg="yellow")
+				return []
+			by_app: dict[str, list[str]] = {}
+			for target in targets:
+				by_app.setdefault(target.app, []).append(target.module)
+			for target_app, modules in by_app.items():
+				discover_module_tests(modules, runner, target_app)
+		elif doctype or doctype_list_path:
 			doctype = _load_doctype_list(doctype_list_path) if doctype_list_path else doctype
 			discover_doctype_tests(doctype, runner, app, force)
 		elif module_def:
@@ -184,6 +247,10 @@ def main(
 			)
 			main_runner = unittest_runner if junit_xml_output and unittest_runner else runner
 			res = main_runner.run(suite)
+			if not res.wasSuccessful() and retries > 0:
+				from frappe.testing.parallel import retry_failed_tests
+
+				res = retry_failed_tests(res, retries, failfast=failfast)
 			results.append([app, category, res])
 
 		success = all(r.wasSuccessful() for _, _, r in results)
@@ -310,6 +377,10 @@ def _get_doctypes_for_module_def(app, module_def):
 	"--doctype-list-path",
 	help="Path to .txt file for list of doctypes. Example erpnext/tests/server/agriculture.txt",
 )
+@click.option(
+	"--module-list-path",
+	help="Path to .txt file for list of test modules or app-relative .py file paths",
+)
 @click.option("--test", multiple=True, help="Specific test")
 @click.option("--module", help="Run tests in a module")
 @click.option(
@@ -343,6 +414,26 @@ def _get_doctypes_for_module_def(app, module_def):
 	help="Run only tests that declare a required service (for example, web-server).",
 )
 @click.option("--lightmode", is_flag=True, default=False)
+@click.option(
+	"--workers",
+	callback=_parse_workers,
+	metavar="N|auto",
+	default=None,
+	help="Number of local worker processes to run tests in parallel (positive integer or 'auto').",
+)
+@click.option(
+	"--shard",
+	callback=_parse_shard,
+	metavar="INDEX/TOTAL",
+	default=None,
+	help="Run only shard INDEX of TOTAL (1-indexed, for example 1/2).",
+)
+@click.option(
+	"--retries",
+	type=click.IntRange(min=0),
+	default=0,
+	help="Number of times to rerun failed tests before reporting failure.",
+)
 @pass_context
 def run_tests(
 	context: CliCtxObj,
@@ -355,6 +446,7 @@ def run_tests(
 	coverage=False,
 	junit_xml_output=False,
 	doctype_list_path=None,
+	module_list_path=None,
 	skip_test_records=False,
 	skip_before_tests=False,
 	failfast=False,
@@ -363,32 +455,65 @@ def run_tests(
 	lightmode=False,
 	test_service=None,
 	debug=False,
+	workers=None,
+	shard=None,
+	retries=0,
 ):
 	"""Run python unit-tests"""
+	import frappe
+
+	tests = test
+	site = get_site(context)
+
+	frappe.init(site)
+	allow_tests = frappe.conf.allow_tests
+
+	if not (allow_tests or os.environ.get("CI")):
+		click.secho("Testing is disabled for the site!", bold=True)
+		click.secho("You can enable tests by entering following command:")
+		click.secho(f"bench --site {site} set-config allow_tests true", fg="green")
+		return
+
+	if skip_test_records:
+		click.secho("--skip-test-records is deprecated and without effect!", bold=True)
+		click.secho("All records are loaded lazily on first use, so the flag is useless, now.")
+		click.secho("Simply remove the flag.", fg="green")
+		return
+
+	if workers is not None and workers > 1:
+		if debug or profile:
+			raise click.UsageError("--debug and --profile cannot be used with parallel test execution.")
+
+		from frappe.testing.parallel import run_parallel
+
+		if run_parallel(
+			site=site,
+			workers=workers,
+			app=app,
+			module=module,
+			doctype=doctype,
+			module_def=module_def,
+			verbose=context.verbose,
+			tests=tests,
+			force=context.force,
+			coverage=coverage,
+			junit_xml_output=junit_xml_output,
+			doctype_list_path=doctype_list_path,
+			module_list_path=module_list_path,
+			failfast=failfast,
+			case=case,
+			skip_before_tests=skip_before_tests,
+			selected_categories=[] if test_category == "all" else [test_category],
+			lightmode=lightmode,
+			test_service=test_service,
+			shard=shard,
+			retries=retries,
+		):
+			return
 
 	from frappe.coverage import CodeCoverage
 
 	with CodeCoverage(coverage, app):
-		import frappe
-
-		tests = test
-		site = get_site(context)
-
-		frappe.init(site)
-		allow_tests = frappe.conf.allow_tests
-
-		if not (allow_tests or os.environ.get("CI")):
-			click.secho("Testing is disabled for the site!", bold=True)
-			click.secho("You can enable tests by entering following command:")
-			click.secho(f"bench --site {site} set-config allow_tests true", fg="green")
-			return
-
-		if skip_test_records:
-			click.secho("--skip-test-records is deprecated and without effect!", bold=True)
-			click.secho("All records are loaded lazily on first use, so the flag is useless, now.")
-			click.secho("Simply remove the flag.", fg="green")
-			return
-
 		main(
 			site,
 			app,
@@ -401,6 +526,7 @@ def run_tests(
 			profile=profile,
 			junit_xml_output=junit_xml_output,
 			doctype_list_path=doctype_list_path,
+			module_list_path=module_list_path,
 			failfast=failfast,
 			case=case,
 			skip_before_tests=skip_before_tests,
@@ -408,6 +534,8 @@ def run_tests(
 			selected_categories=[] if test_category == "all" else test_category,
 			lightmode=lightmode,
 			test_service=test_service,
+			shard=shard,
+			retries=retries,
 		)
 
 
