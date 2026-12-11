@@ -341,6 +341,7 @@ frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v17_0.resolve_user_fullname_in_help_articles
 frappe.patches.v17_0.clear_factory_user_time_zone
 frappe.patches.v16_0.delete_studio_settings_values
+frappe.patches.v17_0.pepper_existing_password_hashes
 
 
 [post_fixture_sync]
