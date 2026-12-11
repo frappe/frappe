@@ -50,21 +50,26 @@ FRAPPE_EXCLUSIONS = [
 	"*/doctype/*/*_dashboard.py",
 	"*/patches/*",
 	"*/frappe/database/postgres/*",
-	"*/.github/helper/ci.py",
 	"*/frappe/database/sqlite/*",
 	*TESTED_VIA_CLI,
 ]
 
 
-def create_coverage(app: str | None, data_file: str | None = None, data_suffix: bool = True):
+def create_coverage(
+	app: str | None,
+	data_file: str | None = None,
+	data_suffix: bool = True,
+	source_path: str | None = None,
+):
 	import os
 
 	from coverage import Coverage
 
-	from frappe.utils import get_bench_path
-
 	app = app or "frappe"
-	source_path = os.path.join(get_bench_path(), "apps", app)
+	if source_path is None:
+		from frappe.utils import get_bench_path
+
+		source_path = os.path.join(get_bench_path(), "apps", app)
 	omit = STANDARD_EXCLUSIONS[:]
 	if app == "frappe":
 		omit.extend(FRAPPE_EXCLUSIONS)
@@ -93,12 +98,21 @@ class CodeCoverage:
 	applying the appropriate inclusion and exclusion patterns.
 	"""
 
-	def __init__(self, with_coverage, app, outfile="coverage.xml", data_file=None, generate_xml=True):
+	def __init__(
+		self,
+		with_coverage,
+		app,
+		outfile="coverage.xml",
+		data_file=None,
+		generate_xml=True,
+		source_path=None,
+	):
 		self.with_coverage = with_coverage
 		self.app = app or "frappe"
 		self.outfile = outfile
 		self.data_file = data_file
 		self.generate_xml = generate_xml
+		self.source_path = source_path
 
 	def __enter__(self):
 		if self.with_coverage:
@@ -106,6 +120,7 @@ class CodeCoverage:
 				self.app,
 				data_file=self.data_file,
 				data_suffix=self.data_file is None,
+				source_path=self.source_path,
 			)
 			self.coverage.start()
 		return self

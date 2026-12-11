@@ -867,7 +867,7 @@ def run_parallel(
 				log_files.append(log_handle)
 				processes.append(
 					subprocess.Popen(
-						[sys.executable, "-u", "-m", "frappe.testing.parallel", "--spec", str(spec_path)],
+						_worker_command(spec_path, app, coverage),
 						cwd=str(ws.sites_path),
 						stdout=log_handle,
 						stderr=subprocess.STDOUT,
@@ -979,7 +979,47 @@ def _load_lightmode_module_suite(module_name: str, params: TestParameters):
 	return loader.testsuite
 
 
-def run_worker(spec: WorkerSpec) -> int:
+_COVERAGE_BOOTSTRAP = """\
+import importlib.util, json, os, sys
+
+spec = json.loads(open(sys.argv[1], encoding="utf-8").read())
+ms = importlib.util.spec_from_file_location("_frappe_cov", sys.argv[2])
+cov_mod = importlib.util.module_from_spec(ms)
+ms.loader.exec_module(cov_mod)
+with cov_mod.CodeCoverage(
+	True, spec["app"], data_file=spec["coverage_file"], generate_xml=False, source_path=sys.argv[3]
+):
+	from frappe.testing.parallel import _run_worker_from_spec
+
+	exit_code = _run_worker_from_spec(spec, coverage_started=True)
+
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(exit_code)
+"""
+
+
+def _worker_command(spec_path: Path, app: str | None, coverage: bool) -> list[str]:
+	if not coverage:
+		return [sys.executable, "-u", "-m", "frappe.testing.parallel", "--spec", str(spec_path)]
+	cov_module_path = Path(frappe.__file__).resolve().with_name("coverage.py")
+	source_path = os.path.realpath(frappe.get_app_source_path(app or "frappe"))
+	return [
+		sys.executable,
+		"-u",
+		"-c",
+		_COVERAGE_BOOTSTRAP,
+		str(spec_path),
+		str(cov_module_path),
+		source_path,
+	]
+
+
+def _run_worker_from_spec(spec_dict: dict, coverage_started: bool = False) -> int:
+	return run_worker(WorkerSpec(**spec_dict), coverage_started=coverage_started)
+
+
+def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 	from frappe.coverage import CodeCoverage
 	from frappe.testing import TestRunner, discover_module_tests
 	from frappe.testing.environment import _cleanup_after_tests, _initialize_test_environment
@@ -1014,7 +1054,12 @@ def run_worker(spec: WorkerSpec) -> int:
 		counts["errors"] += len(result.errors)
 		return result.wasSuccessful()
 
-	with CodeCoverage(spec.coverage, spec.app, data_file=spec.coverage_file, generate_xml=False):
+	with CodeCoverage(
+		spec.coverage and not coverage_started,
+		spec.app,
+		data_file=spec.coverage_file,
+		generate_xml=False,
+	):
 		try:
 			frappe.init(spec.site, sites_path=spec.sites_path)
 			_clear_test_log()

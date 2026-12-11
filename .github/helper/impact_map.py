@@ -1,7 +1,7 @@
 """
 Test impact map: which test modules exercise which source files.
 
-Built from the nightly coverage run (see `ci.py`), where coverage is measured with
+Built from the nightly coverage run (see `server-tests.yml`), where coverage is measured with
 `dynamic_context="test_function"` so every covered line records the test that ran it.
 Inverting that gives `{source_file: [test_files]}`, both repo-relative.
 
@@ -95,7 +95,7 @@ def importers(test_files: set[str], root: str = ".", pattern: str = TEST_GLOB) -
 	"""`test_files` plus every test module that imports one of them, directly or transitively.
 
 	A shared helper like `frappe/tests/test_api.py` or `test_helpers.py` is a test module that
-	other test modules subclass and import from. Coverage omits `*/tests/*` (see `ci.py`), so
+	other test modules subclass and import from. Coverage omits `*/tests/*` (see `frappe/coverage.py`), so
 	those helpers have no map entry and nothing pulls their importers in -- yet changing a base
 	class breaks its subclasses.
 
@@ -231,6 +231,17 @@ if __name__ == "__main__":
 
 	if command == "selftest":
 		_selftest()
+	elif command == "build":
+		from coverage import Coverage
+
+		outfile, app_path, *data_files = args
+		existing = [f for f in data_files if Path(f).is_file()]
+		if existing:
+			cov = Coverage(data_file=str(Path(outfile).with_suffix(".cov")))
+			cov.combine(data_paths=existing, keep=True)
+			built = build(cov.get_data(), app_path)
+			Path(outfile).write_text(json.dumps(built))
+			print(f"Built impact map -> {outfile}: {len(built['map'])} source files")
 	elif command == "merge":
 		outfile, *infiles = args
 		parts = [json.loads(Path(f).read_text()) for f in infiles]

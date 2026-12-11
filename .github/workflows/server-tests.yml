@@ -63,14 +63,115 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
-      # A 3rd MariaDB worker still leaves the 4-vCPU runner about a quarter idle.
-      # Postgres stays at 2 until it is measured.
-      WORKERS: ${{ matrix.db == 'postgres' && 2 || 3 }}
+      WORKERS: 3
 
     strategy:
       fail-fast: false
       matrix:
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
+    services:
+      mariadb:
+        image: mariadb:11.8
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=2g
+        env:
+          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
+      smtp_server:
+        image: rnwood/smtp4dev:3.7.1
+        ports:
+          - 2525:25
+          - 3000:80
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        name: Environment Setup
+        with:
+          python-version: '3.14'
+          node-version: 24
+          disable-web: true
+          disable-workers: true
+          disable-socketio: true
+          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
+          db: mariadb
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+
+      - name: Run Tests
+        run: |
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
+
+          status=0
+          bench --site test_site run-tests \
+            --app frappe \
+            --workers "$WORKERS" \
+            --shard "$SHARD/$SHARDS" \
+            --retries 1 \
+            --coverage \
+            "${module_args[@]}" || status=1
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
+
+          exit "$status"
+        env:
+          DB: mariadb
+          SHARD: ${{ matrix.index }}
+          SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
+          FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
+          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
+
+      - name: Upload coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-mariadb-${{ matrix.index }}
+          path: ./sites/*coverage*.xml
+
+      - name: Upload test impact map
+        if: ${{ github.event_name == 'schedule' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: impact-map-mariadb-${{ matrix.index }}
+          path: ./sites/impact-map-*.json
+
+      - name: Setup tmate session
+        uses: mxschmitt/action-tmate@v3
+        if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: |
+          cat bench_start.log || true
+          cd logs
+          for f in ${GITHUB_WORKSPACE}/*.log*; do
+            echo "Printing log: $f";
+            cat $f
+          done
+
+  services:
+    name: Integration (MariaDB, Services)
+    needs: checkrun
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 30 }}
+    env:
+      NODE_ENV: "production"
+      PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
+      DB_ROOT_PASSWORD: db_root
     services:
       mariadb:
         image: mariadb:11.8
@@ -97,79 +198,70 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
-      - name: Site Setup
+      - name: Wait for web server
         run: |
-          # one more site per extra worker, copied from the first, so the workers do not share data
-          if [ "$WORKERS" -gt 1 ]; then
-            bench --site test_site backup --backup-path-db "$RUNNER_TEMP/test_site.sql.gz"
+          if ! curl --fail --silent --show-error \
+            --retry 30 --retry-delay 1 --retry-connrefused \
+            http://test_site:8000/api/method/ping > /dev/null; then
+            echo "Frappe web server did not become ready"
+            cat "$GITHUB_WORKSPACE/bench_start.log"
+            exit 1
           fi
-          for worker in $(seq 2 "$WORKERS"); do
-            site="test_site_$worker"
-            echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
-            bench new-site "$site" \
-              --db-type mariadb \
-              --db-host 127.0.0.1 \
-              --db-name "test_frappe_$worker" \
-              --db-password test_frappe \
-              --source-sql "$RUNNER_TEMP/test_site.sql.gz"
-            jq -s --arg host "http://$site:8000" '.[1] + .[0] + {host_name: $host}' \
-              "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
-            mv site_config.json "sites/$site/site_config.json"
-          done
 
-      - name: Run Tests
+      - name: Run Service Tests
         run: |
-          cd sites
-          pids=()
-          for worker in $(seq 1 "$WORKERS"); do
-            site="test_site"
-            if [ "$worker" -gt 1 ]; then
-              site="test_site_$worker"
-            fi
-            SITE="$site" \
-            BUILD_NUMBER=$(( (SHARD - 1) * WORKERS + worker )) \
-            TOTAL_BUILDS=$(( SHARDS * WORKERS )) \
-            COVERAGE_FILE=".coverage.$worker" \
-            COVERAGE_OUTFILE="coverage-$worker.xml" \
-            IMPACT_MAP_OUTFILE="${IMPACT_MAP_OUTFILE:+${IMPACT_MAP_OUTFILE%.json}-$worker.json}" \
-              ../env/bin/python3 ../apps/frappe/.github/helper/ci.py &> "worker-$worker.log" &
-            pids+=($!)
-          done
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+          fi
 
           status=0
-          for worker in $(seq 1 "$WORKERS"); do
-            wait "${pids[$((worker - 1))]}" || status=1
-            echo "::group::Worker $worker"
-            cat "worker-$worker.log"
-            echo "::endgroup::"
+          for service in web-server background-worker; do
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.$service"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service "$service" \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml "sites/coverage-$service.xml"
+            fi
           done
-          exit $status
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites"/.coverage.*
+          fi
+
+          exit "$status"
         env:
           DB: mariadb
-          # consumed by bench run-parallel-tests
-          CAPTURE_COVERAGE: true
-          SHARD: ${{ matrix.index }}
-          SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && 'impact-map-mariadb-services.json' || '' }}
           SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-mariadb-${{ matrix.index }}
+          name: coverage-mariadb-services
           path: ./sites/*coverage*.xml
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
-          name: impact-map-mariadb-${{ matrix.index }}
+          name: impact-map-mariadb-services
           path: ./sites/impact-map-*.json
-
-      - name: Setup tmate session
-        uses: mxschmitt/action-tmate@v3
-        if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
 
       - name: Show bench output
         if: ${{ always() }}
@@ -288,7 +380,7 @@ jobs:
 
   coverage:
     name: Coverage Wrap Up
-    needs: [test, checkrun]
+    needs: [test, services, checkrun]
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
     steps:
@@ -320,16 +412,17 @@ jobs:
   # TIP: Require this single check in branch protection, e.g. Server / Success
   success:
     name: Server Success
-    needs: [checkrun, test, migrate]
+    needs: [checkrun, test, services, migrate]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Tests '${{ needs.test.result }}' / Migration '${{ needs.migrate.result }}'
+      - name: Tests '${{ needs.test.result }}' / Services '${{ needs.services.result }}' / Migration '${{ needs.migrate.result }}'
         shell: python
         run: |
           stati = [
             '${{ needs.checkrun.result }}',
             '${{ needs.test.result }}',
+            '${{ needs.services.result }}',
             '${{ needs.migrate.result }}',
           ]
 
