@@ -269,6 +269,11 @@ frappe.ui.Combobox = class Combobox {
 			this.value_el.setAttribute("spellcheck", "false");
 			this.value_el.addEventListener("beforeinput", (e) => this.on_value_input(e));
 			this.value_el.addEventListener("input", (e) => {
+				// IME text can't be blocked: a hidden list puts the search text back
+				if (this.hidden_off_screen) {
+					if (!e.isComposing) this.restore_field_text();
+					return;
+				}
 				// Android keyboards compose whole words: filter on each letter
 				if (this.types_in_field) {
 					this.on_typed(this.value_el.value);
@@ -278,6 +283,10 @@ frappe.ui.Combobox = class Combobox {
 				if (e.inputType === "insertCompositionText" && !e.isComposing) this.set_display();
 			});
 			this.value_el.addEventListener("compositionend", (e) => {
+				if (this.hidden_off_screen) {
+					this.restore_field_text();
+					return;
+				}
 				if (this.types_in_field) {
 					this.on_typed(this.value_el.value);
 					return;
@@ -527,6 +536,7 @@ frappe.ui.Combobox = class Combobox {
 	on_typed(text) {
 		if (this.disabled) return;
 		this.set_typed(true);
+		this.typed_text = text;
 		this.unlit_after_pick = false;
 		this.step_from = null;
 		const query = text.trim();
@@ -549,6 +559,7 @@ frappe.ui.Combobox = class Combobox {
 	set_typed(typed) {
 		// a value set from code while typing must survive an emptied field
 		if (typed && !this.typed) this.value_before_typing = this.value;
+		if (!typed) this.typed_text = null;
 		this.typed = typed;
 		this.trigger_el.toggleAttribute("data-typed", typed);
 		this.set_display();
@@ -642,6 +653,12 @@ frappe.ui.Combobox = class Combobox {
 		this.clear_btn.hidden = !allowed || this.value == null || this.disabled;
 	}
 
+	// the search text while typing, else the value's label
+	restore_field_text() {
+		if (this.typed) this.input_el.value = this.typed_text ?? this.query;
+		else this.set_display();
+	}
+
 	set_display() {
 		const option = this.selected;
 		const text = option ? option.label : this.value == null ? null : String(this.value);
@@ -657,7 +674,7 @@ frappe.ui.Combobox = class Combobox {
 		}
 		this.value_el.toggleAttribute("data-placeholder", text == null && !this.typed);
 
-		let html = option ? prefix_html(option, "xs") : "";
+		let html = option ? prefix_html(option, "sm") : "";
 		// the value's picture doesn't belong beside a new search
 		if (this.typed) html = "";
 		this.prefix_el.innerHTML = html;
@@ -840,7 +857,6 @@ frappe.ui.Combobox = class Combobox {
 			const search = document.createElement("div");
 			search.className =
 				"es-combobox__search flex items-center gap-2 shrink-0 text-ink-gray-5";
-			search.insertAdjacentHTML("beforeend", icon_html("search", "shrink-0", COMPONENT));
 			this.input = document.createElement("input");
 			this.input.className = "es-combobox__input flex-1 min-w-0 border-0 text-ink-gray-8";
 			this.input.type = "text";
@@ -974,6 +990,15 @@ frappe.ui.Combobox = class Combobox {
 		window.visualViewport?.addEventListener("scroll", this.onresize);
 
 		this.load();
+		// a field hidden under the sticky page header (Shift+Tab onto it) moves below it, so its list shows
+		const rect = this.trigger_el.getBoundingClientRect();
+		const area = visible_area();
+		if (
+			rect.bottom <= visible_top(this.trigger_el, area) + VIEWPORT_PAD &&
+			rect.bottom > area.top
+		) {
+			this.trigger_el.scrollIntoView({ block: "center" });
+		}
 		this.reposition();
 		// it may have closed already (field hidden)
 		if (this.panel !== panel) return;
