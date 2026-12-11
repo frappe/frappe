@@ -303,6 +303,11 @@ class Database:
 		if not run:
 			return query
 
+		if frappe.local.flags.get("in_render_safe_exec"):
+			from frappe.utils.safe_exec import check_safe_sql_query
+
+			check_safe_sql_query(query)
+
 		query_type = get_query_type(query)
 
 		if explain:
