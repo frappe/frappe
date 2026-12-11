@@ -86,6 +86,7 @@ class VirtualDoctypeTest(Document):
 class TestVirtualDoctypes(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
+		super().setUpClass()
 		frappe.flags.allow_doctype_export = True
 		cls.addClassCleanup(frappe.flags.pop, "allow_doctype_export", None)
 

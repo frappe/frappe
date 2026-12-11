@@ -145,8 +145,11 @@ class TestHooks(IntegrationTestCase):
 		from frappe.utils.fixtures import export_fixtures
 
 		app = "frappe"
+		restore_hooks_on_cleanup(self, "fixtures", "fixture_auto_order")
 		if os.path.isdir(frappe.get_app_path(app, "fixtures")):
 			shutil.rmtree(frappe.get_app_path(app, "fixtures"))
+		# the export writes the site's users into the app folder
+		self.addCleanup(shutil.rmtree, frappe.get_app_path(app, "fixtures"), True)
 
 		# use any set of core doctypes for test purposes
 		hooks.fixtures = [
@@ -218,6 +221,7 @@ class TestHooks(IntegrationTestCase):
 		from frappe.utils.fixtures import DISALLOWED_FIXTURE_DOCTYPES, export_fixtures
 
 		app = "frappe"
+		restore_hooks_on_cleanup(self, "fixtures")
 		for doctype in DISALLOWED_FIXTURE_DOCTYPES:
 			hooks.fixtures = [{"dt": doctype}]
 			if frappe._load_app_hooks in frappe.local.request_cache.keys():
@@ -358,3 +362,22 @@ def handler_doc_method_default(doc, method=None):
 
 def handler_doc_varargs(doc, *args):
 	frappe.flags.doc_event_calls.append(("doc_varargs", doc.doctype, args[0] if args else "<no-method>"))
+
+
+def restore_hooks_on_cleanup(test, *names):
+	"""Put the named attributes of `frappe.hooks` back as they were, and drop the cached hooks."""
+	from frappe import hooks
+
+	missing = object()
+	saved = {name: getattr(hooks, name, missing) for name in names}
+
+	def restore():
+		for name, value in saved.items():
+			if value is missing:
+				vars(hooks).pop(name, None)
+			else:
+				setattr(hooks, name, value)
+		frappe.local.request_cache.pop(frappe._load_app_hooks, None)
+		frappe.client_cache.delete_value("app_hooks")
+
+	test.addCleanup(restore)
