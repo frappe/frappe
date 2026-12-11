@@ -84,7 +84,6 @@ def _ensure_user(email):
 class TestLoadAttachment(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_text_is_extracted_and_images_are_left_for_send(self):
 		file_doc = _file(content="attachment body")
@@ -127,7 +126,6 @@ class TestStageAttachment(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_an_image_is_ocred_at_upload_only_for_a_text_only_model(self):
 		for model, sees, ocred in (
@@ -189,7 +187,6 @@ class TestBuildTurn(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def shrink_window(self, tokens: int) -> None:
 		frappe.db.set_value("Flow Model", self.model.name, "context_window", tokens)
@@ -460,7 +457,6 @@ class TestReadAttachment(IntegrationTestCase):
 	def tearDown(self):
 		release_sent_files(self.session.name)
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def attached(self, file_name="notes.txt", content="one\ntwo\nthree", session=None):
 		return _file(
