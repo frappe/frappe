@@ -43,7 +43,8 @@
 								:showLineNumbers="false"
 								:completions="getCompletions"
 								:emitOnChange="true"
-								class="[&_.cm-content]:!py-px [&_.cm-editor.cm-focused]:!border-outline-gray-4 [&_.cm-editor.cm-focused]:!bg-surface-base [&_.cm-editor.cm-focused]:shadow-sm [&_.cm-editor:not(.cm-focused):hover]:!border-outline-elevation-2 [&_.cm-editor:not(.cm-focused):hover]:!bg-surface-gray-3 [&_.cm-editor]:!border-[--surface-gray-2] [&_.cm-editor]:!bg-surface-gray-2 [&_.cm-editor]:transition-colors [&_.cm-scroller]:[scrollbar-width:none]"
+								variant="subtle"
+								class="[&_.cm-content]:!py-px [&_.cm-scroller]:[scrollbar-width:none]"
 							/>
 							<component
 								v-else
