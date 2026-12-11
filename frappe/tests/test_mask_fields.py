@@ -19,7 +19,7 @@ from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.model.utils.mask import mask_field_value
 from frappe.permissions import add_user_permission, update_permission_property
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import flt, get_user_by_email
 
 
@@ -85,6 +85,7 @@ class TestMaskFieldsBehaviour(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		_delete_role_and_user_on_cleanup(cls)
 
 		# Create a role without mask permission
 		if not frappe.db.exists("Role", cls.TEST_ROLE):
@@ -129,16 +130,9 @@ class TestMaskFieldsBehaviour(IntegrationTestCase):
 		).insert()
 		cls.docname = cls.doc.name
 
-		frappe.db.commit()
-
 	@classmethod
 	def tearDownClass(cls):
 		drop_test_doctypes(cls.dt)
-		frappe.set_user("Administrator")
-		# Disable the user instead of deleting to avoid contact-table deadlocks
-		if user := get_user_by_email(cls.TEST_USER):
-			frappe.db.set_value("User", user, "enabled", 0)
-		frappe.db.commit()
 		super().tearDownClass()
 
 	def setUp(self):
@@ -349,6 +343,7 @@ class TestMaskFieldsInChildTable(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		_delete_role_and_user_on_cleanup(cls)
 
 		if not frappe.db.exists("Role", cls.TEST_ROLE):
 			frappe.get_doc({"doctype": "Role", "role_name": cls.TEST_ROLE, "desk_access": 1}).insert()
@@ -397,14 +392,10 @@ class TestMaskFieldsInChildTable(IntegrationTestCase):
 		).insert()
 		cls.docname = doc.name
 		cls.row_name = doc.items[0].name
-		frappe.db.commit()
 
 	@classmethod
 	def tearDownClass(cls):
 		drop_test_doctypes(cls.dt, cls.child_dt)
-		frappe.set_user("Administrator")
-		if user := get_user_by_email(cls.TEST_USER):
-			frappe.db.set_value("User", user, "enabled", 0)
 		super().tearDownClass()
 
 	def tearDown(self):
@@ -615,6 +606,7 @@ class TestMaskFieldsInLinkedDocType(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		_delete_role_and_user_on_cleanup(cls)
 
 		if not frappe.db.exists("Role", cls.TEST_ROLE):
 			frappe.get_doc({"doctype": "Role", "role_name": cls.TEST_ROLE, "desk_access": 1}).insert()
@@ -652,14 +644,10 @@ class TestMaskFieldsInLinkedDocType(IntegrationTestCase):
 
 		cls.target_name = frappe.get_doc({"doctype": cls.target_dt, "tax_id": "GST12345"}).insert().name
 		cls.docname = frappe.get_doc({"doctype": cls.dt, "customer": cls.target_name}).insert().name
-		frappe.db.commit()
 
 	@classmethod
 	def tearDownClass(cls):
 		drop_test_doctypes(cls.dt, cls.target_dt)
-		frappe.set_user("Administrator")
-		if user := get_user_by_email(cls.TEST_USER):
-			frappe.db.set_value("User", user, "enabled", 0)
 		super().tearDownClass()
 
 	def tearDown(self):
@@ -707,6 +695,7 @@ class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		_delete_role_and_user_on_cleanup(cls)
 
 		if not frappe.db.exists("Role", cls.TEST_ROLE):
 			frappe.get_doc({"doctype": "Role", "role_name": cls.TEST_ROLE, "desk_access": 1}).insert()
@@ -748,16 +737,8 @@ class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 		cls.doc = frappe.get_doc({"doctype": cls.dt, "owner_user": cls.user, "title": "Test Record"}).insert()
 		cls.docname = cls.doc.name
 
-		frappe.db.commit()
-
 	@classmethod
 	def tearDownClass(cls):
-		frappe.set_user("Administrator")
-		delete_committed_docs(
-			"User Permission", *frappe.get_all("User Permission", {"user": cls.user}, pluck="name")
-		)
-		frappe.db.set_value("User", cls.user, "enabled", 0)
-		frappe.db.commit()  # drop_test_doctypes rolls back first; nosemgrep
 		drop_test_doctypes(cls.dt)
 		super().tearDownClass()
 
@@ -803,3 +784,11 @@ class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 		doc = frappe.get_doc(self.dt, self.docname)
 		doc.apply_fieldlevel_read_permissions()
 		self.assertEqual(doc.owner_user, "XXXXXXXX")
+
+
+def _delete_role_and_user_on_cleanup(test_class):
+	# creating the test DocTypes runs DDL, which commits the role and user made before it
+	test_class.addClassCleanup(delete_docs_if_committed, "Role", test_class.TEST_ROLE)
+	test_class.addClassCleanup(
+		lambda: delete_docs_if_committed("User", get_user_by_email(test_class.TEST_USER))
+	)
