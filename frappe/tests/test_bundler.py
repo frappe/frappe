@@ -1,5 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import json
 import os
 import tempfile
 from contextlib import contextmanager
@@ -7,7 +8,15 @@ from unittest.mock import patch
 
 import click
 
+<<<<<<< HEAD
 from frappe.bundler import build_framework_islands, build_page_islands, remove_stale_island_toolchain
+=======
+from frappe.bundler import (
+	build_framework_islands,
+	is_developer_mode_enabled_on_any_site,
+	remove_stale_island_toolchain,
+)
+>>>>>>> 6b3253d (fix(studio): start the dev server only in developer mode)
 from frappe.tests import UnitTestCase
 
 
@@ -56,6 +65,25 @@ class TestIslandBuilds(UnitTestCase):
 		with failing_island_builds():
 			self.assertRaises(click.ClickException, build_framework_islands)
 
+<<<<<<< HEAD
 	def test_failed_page_island_build_does_not_fail_bench_build(self):
 		with failing_island_builds():
 			build_page_islands()
+=======
+
+class TestStudioEditorWatcher(UnitTestCase):
+	def test_developer_mode_is_read_from_every_site(self):
+		with tempfile.TemporaryDirectory() as sites_path:
+			self.write_config(sites_path, "common_site_config.json", {})
+			self.write_config(sites_path, "one.example.com/site_config.json", {})
+			self.assertFalse(is_developer_mode_enabled_on_any_site(sites_path))
+
+			self.write_config(sites_path, "two.example.com/site_config.json", {"developer_mode": 1})
+			self.assertTrue(is_developer_mode_enabled_on_any_site(sites_path))
+
+	def write_config(self, sites_path, name, config):
+		path = os.path.join(sites_path, name)
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		with open(path, "w") as f:
+			json.dump(config, f)
+>>>>>>> 6b3253d (fix(studio): start the dev server only in developer mode)
