@@ -456,6 +456,7 @@
   },
   {
    "default": "0",
+   "description": "If checked, workspaces show onboarding steps and forms offer guided tours.",
    "fieldname": "enable_onboarding",
    "fieldtype": "Check",
    "label": "Enable Onboarding"
@@ -570,6 +571,7 @@
   },
   {
    "default": "0",
+   "description": "If checked, only Administrator can share documents. Existing shares are kept.",
    "fieldname": "disable_document_sharing",
    "fieldtype": "Check",
    "label": "Disable Document Sharing"
@@ -926,7 +928,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 14:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
