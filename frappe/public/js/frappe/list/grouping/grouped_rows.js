@@ -754,6 +754,14 @@ export default class GroupedRows {
 	}
 
 	/** A refresh shows what a group had loaded until it loads again, so rows don't jump and a selection stays. */
+	/** A record that left the list leaves the selection, once every open group has its rows. */
+	prune_selection() {
+		const waiting = (node) =>
+			node.loading || (node.open && (node.stale || (!node.rows && !node.children)));
+		if ([...this.nodes.values()].some(waiting)) return;
+		this.list.prune_checked_docnames();
+	}
+
 	keep_loaded(node, old) {
 		if (!old) return;
 		// a group ticked before its rows came still ticks them
@@ -1604,8 +1612,7 @@ export default class GroupedRows {
 				if (!current()) return;
 				this.sync_data();
 				if (nested) this.sync_toggle_all();
-				// a record that left the group leaves the selection too
-				if (!more) this.list.prune_checked_docnames();
+				if (!more) this.prune_selection();
 				// closed while it loaded: its rows show the next time it opens, ticked if the group is
 				if (!node.open) {
 					if (node.selected && node.rows) {

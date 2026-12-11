@@ -452,11 +452,11 @@ input.es-combobox__value:disabled {
 }
 
 /* many rows are picked: the checkbox marks them, and only the lit row is filled */
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
     background: transparent;
 }
 
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
     background: var(--surface-alpha-gray-2);
 }
 

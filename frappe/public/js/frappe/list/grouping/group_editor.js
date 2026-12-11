@@ -278,15 +278,20 @@ export default class GroupEditor {
 	}
 
 	order_options(level) {
-		const has_options = this.field(level.fieldname)?.has_options;
+		const { has_options, by_id } = this.field(level.fieldname) || {};
+		const [asc, desc] = has_options
+			? [__("Field order"), __("Reverse order")]
+			: by_id
+			? [__("ID A → Z"), __("ID Z → A")]
+			: [__("A → Z"), __("Z → A")];
 		const options = [
 			{
-				label: has_options ? __("Field order") : __("A → Z"),
+				label: asc,
 				value: "value-asc",
 				icon: has_options ? "arrow-up-narrow-wide" : "arrow-down-a-z",
 			},
 			{
-				label: has_options ? __("Reverse order") : __("Z → A"),
+				label: desc,
 				value: "value-desc",
 				icon: has_options ? "arrow-down-wide-narrow" : "arrow-down-z-a",
 			},

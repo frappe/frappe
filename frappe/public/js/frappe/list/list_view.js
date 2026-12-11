@@ -1521,7 +1521,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			return;
 		}
 
-		this.prune_checked_docnames();
+		if (!this.grouped) this.prune_checked_docnames();
 		const refresh_header = this._refresh_header_on_render || this._pending_initial_header;
 		if (!refresh_header) {
 			this.capture_column_widths_from_dom();
@@ -1544,6 +1544,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			this.teardown_virtualization_scroll_handler?.();
 			this.grouped_rows.render();
 			this.grouped_rows.restore_place(place);
+			this.grouped_rows.prune_selection();
 		} else if (this.should_use_virtualization()) {
 			this.sync_virtualization_viewport_mode();
 			this.setup_virtualization_scroll_handler();
@@ -2425,38 +2426,40 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 		let current_count = this.data.length;
 		let count_without_children = this.data.uniqBy((d) => d.name).length;
+		const counted =
+			total !== undefined
+				? Promise.resolve(total)
+				: frappe.db.count(
+						this.doctype,
+						{
+							filters: this.get_filters_for_args(),
+							limit: this.count_upper_bound,
+						},
+						Boolean(this.count_upper_bound)
+				  );
 
-		return frappe.db
-			.count(
-				this.doctype,
-				{
-					filters: this.get_filters_for_args(),
-					limit: this.count_upper_bound,
-				},
-				Boolean(this.count_upper_bound)
-			)
-			.then((total_count) => {
-				this.total_count = total_count;
-				this.count_without_children =
-					count_without_children !== current_count ? count_without_children : undefined;
+		return counted.then((total_count) => {
+			this.total_count = total_count;
+			this.count_without_children =
+				count_without_children !== current_count ? count_without_children : undefined;
 
-				let count_str;
-				if (current_count > this.total_count) {
-					count_str = `${format_number(current_count, null, 0)}+`;
-				} else {
-					count_str = this.format_total_count(this.total_count);
-				}
+			let count_str;
+			if (current_count > this.total_count) {
+				count_str = `${format_number(current_count, null, 0)}+`;
+			} else {
+				count_str = this.format_total_count(this.total_count);
+			}
 
-				let str = __("{0} of {1}", [format_number(current_count, null, 0), count_str]);
-				if (this.count_without_children) {
-					str = __("{0} of {1} ({2} rows with children)", [
-						count_without_children,
-						count_str,
-						current_count,
-					]);
-				}
-				return str;
-			});
+			let str = __("{0} of {1}", [format_number(current_count, null, 0), count_str]);
+			if (this.count_without_children) {
+				str = __("{0} of {1} ({2} rows with children)", [
+					count_without_children,
+					count_str,
+					current_count,
+				]);
+			}
+			return str;
+		});
 	}
 
 	format_total_count(total) {

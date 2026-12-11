@@ -1,3 +1,5 @@
+import { touch_screen } from "./utils.js";
+
 const KINDS = {
 	Check: "check",
 	Date: "date",
@@ -13,8 +15,6 @@ const KINDS = {
 	Link: "values",
 	Autocomplete: "values",
 };
-
-import { touch_screen } from "./utils.js";
 
 /** A phone held either way: touch, and a screen whose short side is under 600px. */
 export const touch_phone = () => touch_screen() && Math.min(screen.width, screen.height) < 600;

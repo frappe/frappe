@@ -53,9 +53,9 @@ frappe.ui.form.on("Custom Field", {
 			set_field_options("insert_after", "");
 			return;
 		}
-		// the Filter panel never reads a child table's Filter Group
+		// the Filter panel never reads a child table's Filter Group or Icon
 		frappe.model.with_doctype(frm.doc.dt, () =>
-			frm.toggle_display("filter_group", !frappe.get_meta(frm.doc.dt).istable)
+			frm.toggle_display(["filter_group", "icon"], !frappe.get_meta(frm.doc.dt).istable)
 		);
 		var insert_after = frm.doc.insert_after || null;
 		return frappe.call({

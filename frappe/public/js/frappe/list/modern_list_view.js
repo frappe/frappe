@@ -34,6 +34,8 @@ Object.assign(frappe.views.ListView, {
 						? "user-round"
 						: icons[df.fieldtype],
 				has_options: Boolean(frappe.views.ListView.get_option_values(df)),
+				// the server sorts a link by its ID, while its group shows the title or full name
+				by_id: df.fieldtype === "Link",
 				suggested: Boolean(
 					df.in_standard_filter || (df.fieldtype === "Select" && df.in_list_view)
 				),
@@ -45,7 +47,13 @@ Object.assign(frappe.views.ListView, {
 				icon: "users-round",
 				suggested: true,
 			},
-			{ fieldname: "owner", label: label("owner"), icon: "user-round", suggested: true }
+			{
+				fieldname: "owner",
+				label: label("owner"),
+				icon: "user-round",
+				by_id: true,
+				suggested: true,
+			}
 		);
 		return fields;
 	},
@@ -741,8 +749,21 @@ Object.assign(frappe.views.ListView.prototype, {
 		);
 		const area = this.filter_area;
 		this.filters = area.get();
+		// list scripts set queries and options on the boxes in onload; the new boxes need them too
+		const setups = Object.entries(this.page.fields_dict).map(([fieldname, box]) => [
+			fieldname,
+			box?.df?.fieldtype,
+			box?.get_query,
+			box?.df?.options,
+		]);
 		area.chips?.destroy();
 		await area.make_filter_chips();
+		for (const [fieldname, fieldtype, get_query, options] of setups) {
+			const box = this.page.fields_dict[fieldname];
+			if (box?.df?.fieldtype !== fieldtype) continue;
+			if (get_query) box.get_query = get_query;
+			if (options) box.df.options = options;
+		}
 		area.show_chips();
 	},
 

@@ -1021,7 +1021,7 @@ export const period_label = (value) => {
 };
 
 function period_range(value) {
-	const today = moment().startOf("day");
+	const today = moment(frappe.datetime.get_today()).startOf("day");
 	if (value === "today") return [today, today];
 	if (value === "yesterday")
 		return [today.clone().subtract(1, "day"), today.clone().subtract(1, "day")];
@@ -1877,7 +1877,7 @@ export function number(ctx) {
 		const ranges = cuts.slice(0, -1).map((a, i) => {
 			const b = cuts[i + 1];
 			return {
-				label: b === 100 ? `${a}+` : `${a}–${b}`,
+				label: b === 100 ? `${a}+` : __("{0} – {1}", [a, b], "a range"),
 				on: () => num($from.raw()) === a && num($to.raw()) === b,
 				pick: (on) => {
 					$from.raw(on ? "" : a);
@@ -2141,7 +2141,9 @@ export function time(ctx) {
 		);
 		$parts.children().each(function (i) {
 			const [, a, b] = DAY_PARTS()[i];
-			frappe.ui.tooltip($(this), { text: `${show_time(a)} – ${show_time(b)}` });
+			frappe.ui.tooltip($(this), {
+				text: __("{0} – {1}", [show_time(a), show_time(b)], "a range"),
+			});
 		});
 	}
 
@@ -2289,7 +2291,9 @@ function duration(ctx) {
 		$choices.empty().attr("aria-label", between ? __("Common ranges") : __("Common times"));
 		const choices = between
 			? TIME_RANGES.map(([a, b]) => ({
-					label: a ? `${time_text(a)}–${time_text(b)}` : __("Under {0}", [time_text(b)]),
+					label: a
+						? __("{0} – {1}", [time_text(a), time_text(b)], "a range")
+						: __("Under {0}", [time_text(b)]),
 					on: () => times.from === a && times.to === b,
 					pick: (on) => Object.assign(times, { from: on ? null : a, to: on ? null : b }),
 			  }))

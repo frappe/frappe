@@ -449,6 +449,10 @@ body.list-col-resizing {
 	position: relative;
 	border-bottom: none;
 
+	.level-left {
+		padding-block: 0;
+	}
+
 	&::after {
 		content: "";
 		position: absolute;

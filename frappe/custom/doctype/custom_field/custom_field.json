@@ -571,14 +571,14 @@
    "label": "Include in Import Template"
   },
   {
-   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\"].includes(doc.fieldtype)",
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Image\", \"Password\", \"Attachment Gallery\", \"Vue Component\"].includes(doc.fieldtype)",
    "description": "Icon associated with the field",
    "fieldname": "icon",
    "fieldtype": "Icon",
    "label": "Icon"
   },
   {
-   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Button\", \"Image\", \"Password\", \"Attachment Gallery\"].includes(doc.fieldtype)",
+   "depends_on": "eval:![\"Section Break\", \"Column Break\", \"Tab Break\", \"HTML\", \"Heading\", \"Fold\", \"Table\", \"Table MultiSelect\", \"Button\", \"Image\", \"Password\", \"Attachment Gallery\", \"Vue Component\"].includes(doc.fieldtype)",
    "description": "Group that shows this field in the Filter panel. Leave empty to use its form section.",
    "fieldname": "filter_group",
    "fieldtype": "Data",
@@ -590,7 +590,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-04 11:46:45.724999",
+ "modified": "2026-12-11 19:10:44.415563",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",

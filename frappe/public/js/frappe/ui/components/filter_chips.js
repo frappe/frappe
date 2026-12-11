@@ -275,7 +275,7 @@ function range_text(from, to, timed = false) {
 	return span(short_day(a, true), short_day(b, true));
 }
 
-const span = (from, to) => __("{0} – {1}", [from, to], "a range of dates");
+const span = (from, to) => __("{0} – {1}", [from, to], "a range");
 const month_name = (day) => frappe.ui.form.get_datepicker_locale().monthsShort[day.month()];
 const month_first = () => /^m/i.test(frappe.datetime.get_user_date_fmt());
 
@@ -365,7 +365,7 @@ function value_text(df, condition, value) {
 			[from, to].some(
 				(v) => !is_blank(v) && Math.abs(v) >= 1000 && !short_money(Math.abs(v))
 			);
-		return `${number_text(df, from, exact)} – ${number_text(df, to, exact)}`;
+		return span(number_text(df, from, exact), number_text(df, to, exact));
 	}
 	return number_text(df, value, ["=", "!="].includes(condition));
 }
