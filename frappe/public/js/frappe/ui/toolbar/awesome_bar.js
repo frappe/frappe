@@ -249,6 +249,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		input.awesomplete = awesomplete;
 
 		this.awesomplete = awesomplete;
+		const fetch_records = frappe.utils.debounce(
+			(txt, seq) => this.fetch_records(txt, seq),
+			250
+		);
 
 		$input.on(
 			"input",
@@ -275,7 +279,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 						me.fetch_hook_results(txt, me._hook_search_seq);
 					}
 					if (me.scope && (txt || me.scope_from_tab)) {
-						me.fetch_records(txt, me._hook_search_seq);
+						fetch_records(txt, me._hook_search_seq);
 					}
 				}
 
