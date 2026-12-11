@@ -64,7 +64,6 @@ def read_disabled_apps() -> list[str]:
 
 def write_disabled_apps(apps: list[str]):
 	frappe.db.set_global("disabled_apps", json.dumps(apps))
-	frappe.db.commit()  # nosemgrep
 	frappe.clear_cache()
 	frappe.client_cache.erase_persistent_caches()
 
@@ -126,9 +125,17 @@ class TestAppToggle(IntegrationTestCase):
 		self.addCleanup(self.restore_globals)
 
 	def restore_globals(self):
-		"""A toggle commits, so put both globals back whatever the test did to them."""
-		frappe.db.set_global("installed_apps", self.installed_apps_before)
-		write_disabled_apps(self.disabled_apps_before)
+		"""A toggle commits, so put back what it committed."""
+		frappe.db.rollback()
+		if (
+			read_disabled_apps() != self.disabled_apps_before
+			or frappe.db.get_global("installed_apps") != self.installed_apps_before
+		):
+			frappe.db.set_global("installed_apps", self.installed_apps_before)
+			frappe.db.set_global("disabled_apps", json.dumps(self.disabled_apps_before))
+			frappe.db.commit()  # nosemgrep
+		frappe.clear_cache()
+		frappe.client_cache.erase_persistent_caches()
 
 	def test_disable_adds_to_disabled_apps(self):
 		with fake_app():
@@ -252,6 +259,8 @@ class TestAppToggle(IntegrationTestCase):
 
 	def test_cannot_enable_an_app_whose_dependency_is_disabled(self):
 		write_disabled_apps([*self.disabled_apps_before, FAKE_APP, "frappe"])
+		# a refused toggle rolls back, which would undo an uncommitted setup
+		frappe.db.commit()  # nosemgrep
 		hooks = {(FAKE_APP, "required_apps"): ["frappe"]}
 		with fake_app(hooks), self.assertRaises(frappe.ValidationError):
 			enable_app(FAKE_APP)
