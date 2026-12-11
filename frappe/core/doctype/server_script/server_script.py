@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 
 import keyword
-import os
 import re
 from functools import partial
 from itertools import chain
@@ -429,16 +428,3 @@ class ServerScriptEnv:
 			),
 			title=_("Missing Environment Variable"),
 		)
-
-
-def delete_file_script(name: str):
-	"""Delete a File Server Script's record and file, or just an orphaned file. Not whitelisted."""
-	if frappe.db.exists("Server Script", name):
-		script = frappe.get_doc("Server Script", name)
-		if not script.is_file_script:
-			frappe.throw(_("Server Script {0} is not File-sourced").format(name))
-		script.delete()
-		return
-	path = frappe.get_doc({"doctype": "Server Script", "name": name}).get_file_path()
-	if os.path.exists(path):
-		os.remove(path)

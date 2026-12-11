@@ -841,53 +841,6 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		script.delete()
 		self.assertTrue(os.path.exists(path))
 
-	def test_delete_file_script_helper(self):
-		import os
-
-		from frappe.core.doctype.server_script.server_script import delete_file_script
-
-		script = frappe.get_doc(
-			doctype="Server Script",
-			name="test_delete_helper_file",
-			script_type="DocType Event",
-			script_source="File",
-			reference_doctype="ToDo",
-			doctype_event="Before Insert",
-		).insert()
-		path = script.get_file_path()
-		delete_file_script(script.name)
-		self.assertFalse(frappe.db.exists("Server Script", script.name))
-		self.assertFalse(os.path.exists(path))
-
-	def test_delete_file_script_helper_refuses_database_script(self):
-		from frappe.core.doctype.server_script.server_script import delete_file_script
-
-		script = frappe.get_doc(
-			doctype="Server Script",
-			name="test_delete_helper_db",
-			script_type="DocType Event",
-			script_source="Database",
-			reference_doctype="ToDo",
-			doctype_event="Before Insert",
-			script="doc.status = 'Closed'",
-		).insert()
-		self.addCleanup(script.delete)
-		with self.assertRaises(frappe.ValidationError):
-			delete_file_script(script.name)
-		self.assertTrue(frappe.db.exists("Server Script", script.name))
-
-	def test_delete_file_script_helper_removes_orphan_file(self):
-		import os
-
-		from frappe.core.doctype.server_script.server_script import delete_file_script
-
-		path = frappe.get_site_path("scripts", "server_script", "test_orphan_file.py")
-		os.makedirs(os.path.dirname(path), exist_ok=True)
-		with open(path, "w") as f:
-			f.write("# orphan\n")
-		delete_file_script("test_orphan_file")
-		self.assertFalse(os.path.exists(path))
-
 	def test_only_administrator_can_switch_script_to_file(self):
 		user = frappe.get_doc("User", "test@example.com")
 		user.add_roles("Script Manager")
