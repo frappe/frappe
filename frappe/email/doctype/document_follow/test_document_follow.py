@@ -12,13 +12,24 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Cast_
 from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs, delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
 class TestDocumentFollow(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		setup_restricted_role()
+		setup_restricted_doctype()
+		# creating a DocType commits on MariaDB, and the role with it
+		cls.addClassCleanup(delete_docs_if_committed, "Role", "Test Follow Role")
+		cls.addClassCleanup(drop_test_doctypes, "Test Document Follow")
+
 	def test_document_follow_version(self):
 		user = get_user()
 		event_doc = get_event()
+		self.addCleanup(delete_committed_follow_mail, user, event_doc.name)
 
 		event_doc.description = "This is a test description for sending mail"
 		event_doc.save(ignore_version=False)
@@ -34,6 +45,7 @@ class TestDocumentFollow(IntegrationTestCase):
 	def test_document_follow_comment(self):
 		user = get_user()
 		event_doc = get_event()
+		self.addCleanup(delete_committed_follow_mail, user, event_doc.name)
 
 		add_comment(
 			event_doc.doctype, event_doc.name, "This is a test comment", "Administrator@example.com", "Bosh"
@@ -219,9 +231,6 @@ class TestDocumentFollow(IntegrationTestCase):
 
 	def test_field_changed_respects_permlevel(self):
 		"""get_field_changed must include permlevel-0 fields and exclude permlevel-1 fields."""
-		setup_restricted_role()
-		setup_restricted_doctype()
-
 		user = get_user()
 		user.remove_roles("System Manager")
 		user.add_roles("Test Follow Role")
@@ -242,9 +251,6 @@ class TestDocumentFollow(IntegrationTestCase):
 
 	def test_added_row_respects_permlevel(self):
 		"""get_added_row must include permlevel-0 table fields and exclude permlevel-1 ones."""
-		setup_restricted_role()
-		setup_restricted_doctype()
-
 		user = get_user()
 		user.remove_roles("System Manager")
 		user.add_roles("Test Follow Role")
@@ -265,9 +271,6 @@ class TestDocumentFollow(IntegrationTestCase):
 
 	def test_row_changed_respects_permlevel(self):
 		"""get_row_changed must include permlevel-0 child table changes and exclude permlevel-1 ones."""
-		setup_restricted_role()
-		setup_restricted_doctype()
-
 		user = get_user()
 		user.remove_roles("System Manager")
 		user.add_roles("Test Follow Role")
@@ -291,12 +294,24 @@ class TestDocumentFollow(IntegrationTestCase):
 		self.assertIn("child_table", table_fields)
 		self.assertNotIn("restricted_table", table_fields)
 
-	def tearDown(self):
-		frappe.db.rollback()
-		frappe.db.delete("Email Queue")
-		frappe.db.delete("Email Queue Recipient")
-		frappe.db.delete("Document Follow")
-		frappe.db.delete("Event")
+
+def delete_committed_follow_mail(user, event):
+	"""Delete what a test committed when `send_hourly_updates` committed the mail it queued."""
+	frappe.db.rollback()
+	if not frappe.db.exists("Event", event):
+		return
+	queues = {
+		*frappe.get_all("Email Queue Recipient", {"recipient": user.email}, pluck="parent"),
+		*frappe.get_all("Email Queue", {"reference_name": ("in", [user.name, event])}, pluck="name"),
+	}
+	if queues:
+		frappe.db.delete("Email Queue Recipient", {"parent": ("in", list(queues))})
+		frappe.db.delete("Email Queue", {"name": ("in", list(queues))})
+	frappe.db.delete("Document Follow", {"user": user.name})
+	frappe.db.delete("Version", {"ref_doctype": "Event", "docname": event})
+	frappe.db.commit()  # the test committed these rows; nosemgrep
+	delete_committed_docs("Event", event)
+	delete_committed_docs("User", user.name)
 
 
 def get_events_followed_by_user(event_name, user_name):
