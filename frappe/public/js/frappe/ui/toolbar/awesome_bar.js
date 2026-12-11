@@ -804,8 +804,21 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			this.awesomplete.options_with_desc = this.create_options_with_descriptions(
 				this.options
 			);
+			const kept =
+				this.awesomplete.index > 0 &&
+				get_pick_key(
+					$(this.awesomplete.ul.children[this.awesomplete.index]).data(
+						"item.autocomplete"
+					)
+				);
 			this.awesomplete.list = this.options;
-			this.highlight_default();
+			const index = kept
+				? [...this.awesomplete.ul.children].findIndex(
+						(li) => get_pick_key($(li).data("item.autocomplete")) === kept
+				  )
+				: -1;
+			if (index > -1) this.awesomplete.goto(index);
+			else this.highlight_default();
 			this.update_hints();
 		});
 	}
