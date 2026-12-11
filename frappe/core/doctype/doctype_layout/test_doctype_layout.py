@@ -11,17 +11,11 @@ TEST_DOCTYPE = "ToDo"
 
 
 class TestDocTypeLayout(IntegrationTestCase):
-	def setUp(self):
-		# Remove any leftover test layouts from a previous run
-		for name in frappe.get_all("DocType Layout", filters={"title": ["like", "_Test%"]}, pluck="name"):
-			frappe.delete_doc("DocType Layout", name, force=True, ignore_permissions=True)
-
 	def _make_layout(self, title="_Test Layout", document_type=TEST_DOCTYPE, **kwargs):
 		doc = frappe.get_doc(
 			{"doctype": "DocType Layout", "title": title, "document_type": document_type, **kwargs}
 		)
 		doc.insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType Layout", doc.name, force=True, ignore_permissions=True)
 		return doc
 
 	def test_sync_fields_populates_all_fields_for_new_layout(self):

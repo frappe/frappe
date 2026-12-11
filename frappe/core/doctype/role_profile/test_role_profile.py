@@ -8,7 +8,6 @@ EXTRA_TEST_RECORD_DEPENDENCIES = ["Role"]
 
 class TestRoleProfile(IntegrationTestCase):
 	def test_make_new_role_profiles(self):
-		frappe.delete_doc_if_exists("Role Profile", "Test 1", force=1)
 		new_role_profile = frappe.get_doc(doctype="Role Profile", role_profile="Test 1").insert()
 
 		self.assertEqual(new_role_profile.role_profile, "Test 1")
@@ -49,9 +48,6 @@ class TestRoleProfile(IntegrationTestCase):
 		self.assertListEqual(random_user.roles, [])
 
 	def test_multiple_role_profiles(self):
-		frappe.delete_doc_if_exists("Role Profile", "_Test Role Profile 1", force=1)
-		frappe.delete_doc_if_exists("Role Profile", "_Test Role Profile 2", force=1)
-
 		role_profile_one = frappe.get_doc(doctype="Role Profile", role_profile="_Test Role Profile 1").insert(
 			ignore_if_duplicate=True
 		)
@@ -113,7 +109,6 @@ class TestRoleProfile(IntegrationTestCase):
 	def test_update_role_profile(self):
 		for role in ("_Test Role 1", "_Test Role 2", "_Test Role 3"):
 			frappe.get_doc(doctype="Role", role_name=role).insert(ignore_if_duplicate=True)
-		frappe.delete_doc_if_exists("Role Profile", "_Test Role Profile 1", force=1)
 		role_profile = frappe.get_doc(doctype="Role Profile", role_profile="_Test Role Profile 1").insert()
 
 		user = frappe.get_doc(

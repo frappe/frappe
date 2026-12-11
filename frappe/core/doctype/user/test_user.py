@@ -65,15 +65,15 @@ class TestUser(IntegrationTestCase):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
+		# the tests expect these password settings; the rollback after each test restores the site's
+		frappe.db.set_single_value(
+			"System Settings",
+			{"enable_password_policy": 0, "minimum_password_score": "", "password_reset_limit": 3},
+		)
 
 	def tearDown(self):
-		# some tests commit these settings, so reset them in a transaction of their own
-		frappe.db.rollback()
+		# runs before the cleanups, some of which a test registers while it acts as another user
 		frappe.set_user("Administrator")
-		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
-		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
-		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
-		frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
