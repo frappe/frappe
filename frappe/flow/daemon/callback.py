@@ -60,8 +60,9 @@ def tool_callback(
 		return _error(_("{0} is not a sub-agent of {1}.").format(agent, session.agent))
 	if not frappe.db.get_value("User", session.owner, "enabled"):
 		return _error(_("The session's owner is disabled."))
-	user = frappe.session.user
+	user, lang = frappe.session.user, frappe.local.lang
 	frappe.set_user(session.owner)  # tools run with the owner's permissions; nosemgrep: frappe-setuser
+	frappe.set_user_lang(session.owner)
 	try:
 		return _dispatch(session_id, agent, tool, args or {}, mode, result_token)
 	except Exception as exc:
@@ -70,6 +71,7 @@ def tool_callback(
 		return _error(str(exc).strip() or type(exc).__name__)
 	finally:
 		frappe.set_user(user)  # nosemgrep: frappe-setuser
+		frappe.local.lang = lang
 
 
 def run_ended_callback(session_id: str, terminal_seq: int) -> dict:
@@ -225,8 +227,8 @@ def confirm_title(name: str, args: dict) -> str:
 		target = f"{_list_count_or_one(args.get('names'))} {doctype}" if doctype else _("records")
 		return _('Run "{0}" on {1}').format(_humanize(action), target)
 	if name == "request_secret" and doctype and frappe.db.exists("DocType", doctype):
-		label = frappe.get_meta(doctype).get_label(args.get("fieldname"))
-		return _("Enter {0} for {1} {2}").format(_(label), _(doctype), args.get("name"))
+		label = frappe.get_meta(doctype).get_translated_label(args.get("fieldname"))
+		return _("Enter {0} for {1} {2}").format(label, _(doctype), args.get("name"))
 	if name == "execute":
 		description = args.get("description")
 		return (description.strip() if isinstance(description, str) else "") or _("Run Python code")

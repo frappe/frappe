@@ -138,17 +138,17 @@ def find_doctypes(
 	return {"total": len(rows), "doctypes": rows[:limit]}
 
 
-def _describe_field(df: DocField, is_submittable: bool) -> dict[str, Any]:
+def _describe_field(df: DocField, meta: Meta) -> dict[str, Any]:
 	field: dict[str, Any] = {
 		"fieldname": df.fieldname,
-		"label": df.label,
+		"label": df.label and _(df.label, context=meta.name),
 		"type": df.fieldtype,
 		"options": df.options,
 		"required": bool(df.reqd),
 	}
 	if df.read_only:
 		field["read_only"] = True
-	if is_submittable and df.allow_on_submit:
+	if meta.is_submittable and df.allow_on_submit:
 		field["allow_on_submit"] = True
 	for prop in ("depends_on", "mandatory_depends_on", "read_only_depends_on"):
 		if expression := df.get(prop):
@@ -172,9 +172,7 @@ def describe(
 		raise PermissionError(f"No permission to read {doctype}")
 
 	meta = frappe.get_meta(doctype)
-	fields = [
-		_describe_field(f, meta.is_submittable) for f in meta.fields if f.fieldtype not in LAYOUT_FIELDTYPES
-	]
+	fields = [_describe_field(f, meta) for f in meta.fields if f.fieldtype not in LAYOUT_FIELDTYPES]
 	permissions = {
 		# reported to the model, not used as a check
 		# nosemgrep: unchecked-frappe-permission-call
@@ -1068,7 +1066,7 @@ def _field_lines(doctype: str, args: dict) -> list[str]:
 	lines = []
 	for field, value in values.items():
 		df = meta.get_field(field)
-		label = _(df.label) if df and df.label else _(frappe.unscrub(field))
+		label = _(df.label, context=doctype) if df and df.label else _(frappe.unscrub(field))
 		shown = frappe.format_value(value, df) if df and not isinstance(value, list | dict) else value
 		lines.append(f"{label}: {_in_words(shown)}")
 	return lines
@@ -1292,8 +1290,8 @@ def request_secret(
 		)
 	if frappe.cache.get_value(_secret_key(ctx.session_id, doctype, name, fieldname)):
 		frappe.cache.delete_value(_secret_key(ctx.session_id, doctype, name, fieldname))
-		field = frappe.get_meta(doctype).get_label(fieldname)
-		return {"doctype": doctype, "name": name, "field": _(field), "saved": True}
+		field = frappe.get_meta(doctype).get_translated_label(fieldname)
+		return {"doctype": doctype, "name": name, "field": field, "saved": True}
 	frappe.throw(_("The user entered nothing, so nothing was saved."), title=_("Not Saved"))
 
 
@@ -1315,7 +1313,7 @@ def secret_field_refusal(doctype: Any, name: Any, fieldname: Any) -> str | None:
 		fieldname, df, "write"
 	):
 		return _("You don't have permission to change {0} on {1} {2}.").format(
-			df.label or fieldname, doctype, name
+			_(df.label, context=doctype) if df.label else fieldname, doctype, name
 		)
 	return None
 
