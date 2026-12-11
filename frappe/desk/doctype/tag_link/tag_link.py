@@ -2,8 +2,11 @@
 # License: MIT. See LICENSE
 
 import frappe
+from frappe.app_state import filter_out_disabled_doctypes
+from frappe.database.query import _cast_autoincrement_name
 from frappe.model.document import Document
 from frappe.permissions import get_doctypes_with_read
+from frappe.query_builder import Criterion, DocType
 
 
 class TagLink(Document):
@@ -35,17 +38,33 @@ def on_doctype_update():
 	frappe.db.add_index("Tag Link", ["document_type", "document_name"])
 
 
-def get_permission_query_conditions(user: str | None = None) -> str:
+def get_permission_query_conditions(user: str | None = None) -> str | Criterion:
 	user = user or frappe.session.user
 
 	if user == "Administrator":
 		return ""
 
-	readable_doctypes = ", ".join(repr(dt) for dt in get_doctypes_with_read(user))
-	if not readable_doctypes:
+	tag_link = DocType("Tag Link")
+	tagged_doctypes = frappe.get_all("Tag Link", pluck="document_type", distinct=True)
+	readable_doctypes = set(filter_out_disabled_doctypes(get_doctypes_with_read(user)))
+
+	conditions = []
+	for doctype in tagged_doctypes:
+		if doctype not in readable_doctypes:
+			continue
+
+		visible_names = frappe.qb.get_query(
+			doctype,
+			fields=_cast_autoincrement_name(DocType(doctype).name, doctype),
+			ignore_permissions=False,
+			user=user,
+		)
+		conditions.append((tag_link.document_type == doctype) & tag_link.document_name.isin(visible_names))
+
+	if not conditions:
 		return " 1 = 0 "
 
-	return f""" `tabTag Link`.`document_type` in ({readable_doctypes}) """
+	return Criterion.any(conditions)
 
 
 def has_tags(doctype: str):
