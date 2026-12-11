@@ -1,10 +1,18 @@
 import click
+from pypika.terms import CustomFunction
 
 import frappe
 from frappe import _
-from frappe.database.schema import DbColumn, DBTable
-from frappe.query_builder.functions import Count, Trim
+from frappe.database.schema import DbColumn, DBTable, get_definition
+from frappe.query_builder.functions import Cast, Count, Length, Max, Round, Trim
+from frappe.utils import cstr, escape_html
 from frappe.utils.defaults import get_not_null_defaults
+
+INTEGER_VALUE = r"^[[:space:]]*[-+]?[0-9]+[[:space:]]*$"
+DECIMAL_VALUE = r"^[[:space:]]*[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?[[:space:]]*$"
+CharLength = CustomFunction("CHAR_LENGTH", ["value"])
+RTrim = CustomFunction("RTRIM", ["value"])
+JsonValid = CustomFunction("JSON_VALID", ["value"])
 
 
 class MariaDBTable(DBTable):
@@ -73,6 +81,10 @@ class MariaDBTable(DBTable):
 	def alter(self):
 		for col in self.columns.values():
 			col.build_for_alter_table(self.current_columns.get(col.fieldname.lower()))
+
+		if not frappe.flags.in_migrate:
+			# ALTER commits the save first, so refuse what it would reject before running it
+			self.validate_type_changes()
 
 		add_column_query = [f"ADD COLUMN `{col.fieldname}` {col.get_definition()}" for col in self.add_column]
 		columns_to_modify = set(self.change_type + self.set_default + self.change_nullability)
@@ -247,6 +259,62 @@ class MariaDBTable(DBTable):
 			.limit(1)
 			.run()
 		)
+
+	def validate_type_changes(self):
+		for col in self.change_type:
+			count, example = self.get_unconvertible_values(col)
+			if not count:
+				continue
+
+			label = self.meta.get_field(col.fieldname).label or col.fieldname
+			frappe.throw(
+				_(
+					"Cannot change {0} to {1}, as {2} record(s) have values that cannot be converted, like {3}"
+				).format(
+					frappe.bold(label),
+					_(col.fieldtype),
+					count,
+					frappe.bold(escape_html(example[:50]) or '""'),
+				),
+				title=_("Incompatible Values"),
+			)
+
+	def get_unconvertible_values(self, col: DbColumn) -> tuple[int, str]:
+		from frappe.database.sqlite.mariadb_dump import Column
+
+		current_type = self.current_columns[col.fieldname.lower()].type
+		from_text = "char" in current_type or "text" in current_type
+		new_type = get_definition(col.fieldtype, col.precision, col.length, options=col.options)
+		column = Column(col.fieldname, new_type)
+		table = frappe.qb.DocType(self.doctype)
+		field = table[col.fieldname]
+		if bounds := column.numeric_range:
+			lowest, highest = bounds
+			# MariaDB rounds to the column's scale before it checks the range
+			cannot_convert = Round(Cast(field, "DECIMAL(65,30)"), column.scale)[lowest:highest].negate()
+			if from_text:
+				number = DECIMAL_VALUE if column.base_type == "decimal" else INTEGER_VALUE
+				cannot_convert |= field.regexp(number).negate()
+		elif column.is_temporal or column.base_type == "uuid":
+			cannot_convert = Cast(field, new_type).isnull()
+		elif column.base_type == "json":
+			cannot_convert = JsonValid(field) == 0
+		elif not from_text:
+			return 0, ""
+		elif column.max_length:
+			cannot_convert = CharLength(RTrim(field)) > column.max_length
+		elif column.max_bytes:
+			cannot_convert = Length(field) > column.max_bytes
+		else:
+			return 0, ""
+
+		count, example = (
+			frappe.qb.from_(table)
+			.select(Count("*"), Max(field))
+			.where(field.isnotnull() & cannot_convert)
+			.run()[0]
+		)
+		return count, cstr(example)
 
 	def set_blank_values_to_default(self) -> bool:
 		"""Blank out values that only fail to cast because they are empty, so the conversion

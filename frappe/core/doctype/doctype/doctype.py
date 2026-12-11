@@ -36,7 +36,7 @@ from frappe.model import (
 )
 from frappe.model.docfield import supports_translation
 from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
-from frappe.model.meta import Meta
+from frappe.model.meta import Meta, clear_meta_cache
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
 from frappe.permissions import (
@@ -231,6 +231,8 @@ class DocType(Document):
 		- Add `amended_from` and `amended_by` if Amendable
 		- Add custom field `auto_repeat` if Repeatable
 		- Check if links point to valid fieldnames"""
+		# validation caches the unsaved meta
+		frappe.db.after_rollback.add(lambda: clear_meta_cache(self.name))
 
 		self.check_developer_mode()
 
