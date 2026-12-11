@@ -73,7 +73,8 @@ describe("filters", () => {
 
 	it("keeps a {{ }} expression when the field changes", () => {
 		mountFilters({ enabled: "{{ true }}" })
-		cy.get("#fieldname input").clear().type("Notify")
+		cy.get("#fieldname button").click()
+		cy.focused().type("Notify")
 		cy.get("[role='option']").contains("Notify").click()
 		cy.get("@update").should("have.been.calledWith", { notify: ["=", "{{ true }}"] })
 	})
