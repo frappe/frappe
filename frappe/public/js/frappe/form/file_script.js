@@ -10,12 +10,13 @@ frappe.ui.form.file_script = {
 		this.toggle(frm, fieldname);
 
 		const editor_url = frm.doc.script_source === "File" && frm.doc.__onload?.editor_url;
-		if (editor_url) {
+		const is_embedded = Boolean(editor_url && frm.doc.__onload.is_editor_embeddable);
+		if (editor_url && !is_embedded) {
 			frm.add_custom_button(__("Open in Editor"), () =>
 				window.open(editor_url, "_blank", "noopener,noreferrer")
 			);
 		}
-		this.embed_editor(frm, fieldname, frm.doc.__onload?.is_editor_embeddable && editor_url);
+		this.embed_editor(frm, fieldname, is_embedded && editor_url);
 	},
 
 	embed_editor(frm, fieldname, editor_url) {
