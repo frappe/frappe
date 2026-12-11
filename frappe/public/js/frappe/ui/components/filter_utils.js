@@ -69,6 +69,11 @@ export function list_of(value) {
 // the form's Scan Barcode box only fills other fields; Advanced filters still reach it
 export const is_scan_helper = (df) => df.fieldtype === "Data" && df.options === "Barcode";
 
+export const can_have_chip = (list_view, df) =>
+	!is_scan_helper(df) &&
+	!list_view.hidden_chip_fields?.includes(df.fieldname) &&
+	frappe.perm.has_perm(list_view.doctype, df.permlevel);
+
 export function value_label(df, value) {
 	if (is_blank(value)) return __("No value");
 	if (Array.isArray(df.options)) {

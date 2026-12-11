@@ -1438,10 +1438,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			method: "frappe.desk.doctype.list_view_settings.list_view_settings.save_listview_settings",
 			args: {
 				doctype: this.doctype,
-				listview_settings: {
-					...(this.list_view_settings || {}),
-					fields: JSON.stringify(fields),
-				},
+				listview_settings: { fields: JSON.stringify(fields) },
 				removed_listview_fields: [],
 			},
 			callback: (r) => {
@@ -1478,6 +1475,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	after_render() {
+		this.render_layout_tabs();
 		this.$no_result.html(this.get_no_result_message());
 		this.setup_new_doc_event();
 		// after every render, not only a scroll load: a first page or a filtered page that
@@ -3329,10 +3327,22 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_group_button();
 	}
 
-	// the Modern List View's code adds the Group button
+	/** The Modern List View puts grouping and List Settings behind a gear. */
+	has_view_settings_gear() {
+		return (
+			this.view_name === "List" &&
+			!this.hide_sort_selector &&
+			!this.meta.is_virtual &&
+			frappe.defaults.use_modern_list_view()
+		);
+	}
+
+	// the Modern List View's code adds the gear
 	setup_group_button() {}
 
 	update_group_button() {}
+
+	render_layout_tabs() {}
 
 	static load_grouping() {
 		return frappe.views.load_quietly(["list_grouping.bundle.js"]);
@@ -3382,19 +3392,25 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const customize = __("Customize");
 		const list_view = __("List View");
 
-		items.push({
-			label: __("Customize Quick Filters", null, "Customize qucik filters of List View"),
-			action: () => {
-				this.make_group_by_fields_modal();
-			},
-			standard: true,
-			class: "hidden-xs",
-			group: list_view,
-		});
+		// the Modern List View's gear has it
+		if (!this.has_view_settings_gear()) {
+			items.push({
+				label: __("Customize Quick Filters", null, "Customize qucik filters of List View"),
+				action: () => {
+					this.make_group_by_fields_modal();
+				},
+				standard: true,
+				class: "hidden-xs",
+				group: list_view,
+			});
+		}
 
 		if (frappe.user.has_role("System Manager")) {
 			if (this.get_view_settings) {
-				items.push(this.get_view_settings());
+				const item = this.get_view_settings();
+				// the Modern List View's gear has it; a phone's gear opens only the grouping
+				if (this.has_view_settings_gear()) item.class = "hidden-lg";
+				items.push(item);
 			}
 		}
 
@@ -3504,9 +3520,22 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	get_group_by_dropdown_fields() {
-		let group_by_fields = [];
-		let default_fields = frappe.get_user_settings(this.doctype)?.group_by_fields || [];
+		const default_fields = frappe.get_user_settings(this.doctype)?.group_by_fields || [];
+		return [
+			{
+				label: __(this.doctype),
+				fieldname: "group_by_fields",
+				fieldtype: "MultiCheck",
+				columns: 2,
+				options: this.get_quick_filter_options().map((option) => ({
+					...option,
+					checked: default_fields.includes(option.value),
+				})),
+			},
+		];
+	}
 
+	get_quick_filter_options() {
 		let fields = this.meta.fields.filter((f) =>
 			["Select", "Link", "Data", "Int", "Check"].includes(f.fieldtype)
 		);
@@ -3527,18 +3556,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		];
 		if (!this.meta.is_virtual) fields = fields.concat(default_fields_dict);
 
-		group_by_fields.push({
-			label: __(this.doctype),
-			fieldname: "group_by_fields",
-			fieldtype: "MultiCheck",
-			columns: 2,
-			options: fields.map((df) => ({
-				label: __(df.label, null, df.parent),
-				value: df.fieldname,
-				checked: default_fields.includes(df.fieldname),
-			})),
-		});
-		return group_by_fields;
+		return fields.map((df) => ({
+			label: __(df.label, null, df.parent),
+			value: df.fieldname,
+		}));
 	}
 
 	get_view_settings() {

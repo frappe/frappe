@@ -1,6 +1,5 @@
-// applied-filter count inside the Filter button; the Group button's count of levels looks the same
-.filter-selector .filter-label,
-.list-group-selector .list-group-count {
+// applied-filter count inside the Filter button
+.filter-selector .filter-label {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -38,8 +37,7 @@
 
 // phones hide the label, so with no count either it is a square like its neighbours
 @include media-breakpoint-down(xs) {
-	.filter-selector .filter-button:has(> .filter-label.hidden),
-	.list-group-selector > .es-button:first-child:has(> .list-group-count.hidden) {
+	.filter-selector .filter-button:has(> .filter-label.hidden) {
 		padding-inline: 0;
 		width: var(--es-bt-h);
 	}

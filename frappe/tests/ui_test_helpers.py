@@ -778,6 +778,7 @@ def reset_list_layout_test_user_settings(doctype: str = "ToDo", clear_filters: b
 	if clear_filters:
 		list_settings.pop("filters", None)
 	settings["List"] = list_settings
+	settings.pop("layout_order", None)
 	update_user_settings(doctype, settings)
 
 

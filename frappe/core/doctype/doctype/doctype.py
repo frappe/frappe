@@ -186,6 +186,7 @@ class DocType(Document):
 		sender_field: DF.Data | None
 		sender_name_field: DF.Data | None
 		show_image_in_link: DF.Check
+		show_list_layouts_as_tabs: DF.Check
 		show_name_in_global_search: DF.Check
 		show_preview_popup: DF.Check
 		show_title_field_in_link: DF.Check

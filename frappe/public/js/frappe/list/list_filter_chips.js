@@ -1,4 +1,4 @@
-import { GROUP_BY_KEYS, is_scan_helper, std_field } from "../ui/components/filter_utils.js";
+import { GROUP_BY_KEYS, can_have_chip, std_field } from "../ui/components/filter_utils.js";
 import { TABBABLE } from "../ui/components/utils.js";
 
 frappe.provide("frappe.views");
@@ -64,9 +64,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 					((!is_board && df.fieldname === meta.title_field) ||
 						((df.in_standard_filter || group_by_fields.includes(df.fieldname)) &&
 							frappe.model.is_value_type(df.fieldtype))) &&
-					!is_scan_helper(df) &&
-					!list_view.hidden_chip_fields?.includes(df.fieldname) &&
-					frappe.perm.has_perm(doctype, df.permlevel)
+					can_have_chip(list_view, df)
 			)
 			// a board's header stays one row
 			.slice(0, is_board ? 4 : undefined)
@@ -187,48 +185,29 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		const chips = this.area.filter_chips.$wrapper[0];
 		const buttons = this.list_view.page.page_form.find(".filter-section")[0];
 		if (!buttons) return;
-		const keep_room = () => {
+		const keep_room = (this.keep_room = () => {
+			// the layout tabs row holds them: the chips have the whole row
+			if (!this.list_view.page.page_form[0].contains(buttons)) {
+				chips.style.setProperty("--filter-section-width", "0px");
+				chips.style.setProperty("--filter-section-height", "0px");
+				return;
+			}
 			const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;
 			const button = buttons.querySelector(".filter-button");
-			chips.style.setProperty("--filter-section-width", `${buttons.offsetWidth + gap}px`);
+			// the last chip's own end margin is the gap, as between chips
+			const first = [...buttons.children].find((el) => el.offsetWidth);
+			const margin = first ? parseFloat(getComputedStyle(first).marginInlineStart) : 0;
+			chips.style.setProperty("--filter-section-width", `${buttons.offsetWidth - margin}px`);
 			chips.style.setProperty(
 				"--filter-section-height",
 				`${(button?.offsetHeight || 0) + gap}px`
 			);
-		};
+		});
 		// before the first paint too, so the chips don't wrap again once it is measured
 		keep_room();
-		const pack = this.pack_rows(chips);
-		// the toolbar's buttons come in after the chips; once the user acts, a count on Filter moves nothing
-		const observer = new ResizeObserver(() => {
-			keep_room();
-			if (!this.touched) pack?.();
-		});
+		const observer = new ResizeObserver(keep_room);
 		observer.observe(buttons);
 		this.observers.push(observer);
-		const touch = () => (this.touched = true);
-		document.addEventListener("pointerdown", touch, { once: true, capture: true });
-		document.addEventListener("keydown", touch, { once: true, capture: true });
-	}
-
-	/** Chips fill each row's room on a list's first frame and when it is resized, not as filters change. */
-	pack_rows(bar) {
-		if (this.list_view.is_board) return;
-		const desktop = window.matchMedia("(min-width: 768px) and (min-height: 500.02px)");
-		const room_of = () => {
-			const buttons = parseFloat(bar.style.getPropertyValue("--filter-section-width")) || 0;
-			return (line) => bar.clientWidth - (line ? 0 : buttons);
-		};
-		const pack = () => desktop.matches && this.area.filter_chips?.pack(room_of());
-		let width = bar.clientWidth;
-		const observer = new ResizeObserver(() => {
-			if (bar.clientWidth === width) return;
-			width = bar.clientWidth;
-			pack();
-		});
-		observer.observe(bar);
-		this.observers.push(observer);
-		return pack;
 	}
 
 	set_rows(filters) {

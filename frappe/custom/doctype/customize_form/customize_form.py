@@ -91,6 +91,7 @@ class CustomizeForm(Document):
 		sender_field: DF.Data | None
 		sender_name_field: DF.Data | None
 		show_image_in_link: DF.Check
+		show_list_layouts_as_tabs: DF.Check
 		show_name_in_global_search: DF.Check
 		show_preview_popup: DF.Check
 		show_title_field_in_link: DF.Check
@@ -781,6 +782,7 @@ doctype_properties = {
 	"is_calendar_and_gantt": "Check",
 	"default_view": "Select",
 	"force_re_route_to_default_view": "Check",
+	"show_list_layouts_as_tabs": "Check",
 	"translated_doctype": "Check",
 	"link_display_mode": "Select",
 	"show_image_in_link": "Check",

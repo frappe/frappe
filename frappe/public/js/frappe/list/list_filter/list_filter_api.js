@@ -16,6 +16,7 @@ export const ListFilterAPI = {
 					"sort_order",
 					"route_signature",
 					"grouping",
+					"creation",
 				],
 				filters: { reference_doctype: this.list_view.doctype },
 				or_filters: [
@@ -207,8 +208,10 @@ export const ListFilterAPI = {
 				if (this.active_layout_name === layout.name) {
 					this.active_layout_name = "default_layout";
 					this.active_layout_label = this.default_layout_label;
+					this.show_active_layout();
 					return this.apply_default_layout();
 				}
+				this.list_view.render_layout_tabs?.();
 			});
 	},
 

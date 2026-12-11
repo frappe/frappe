@@ -171,8 +171,7 @@ export const ListFilterMenu = {
 	restore_layout_from_route_signature({ refresh = true, has_route_filters, shown_name } = {}) {
 		const finish = () => {
 			this._initial_layout_restored = true;
-			// the view switcher's trigger shows the active layout name
-			this.list_view.views_list?.refresh_trigger?.();
+			this.show_active_layout();
 		};
 
 		if (this._user_selected_layout) {
@@ -234,8 +233,7 @@ export const ListFilterMenu = {
 		this.active_layout_label = label;
 		this._user_selected_layout = true;
 		this.save_active_layout_preference(name);
-		// the view switcher's trigger shows the active layout name
-		this.list_view.views_list?.refresh_trigger?.();
+		this.show_active_layout();
 
 		const apply_promise =
 			name === "default_layout"
@@ -243,6 +241,11 @@ export const ListFilterMenu = {
 				: this.apply_saved_layout((this.filters || []).find((row) => row.name === name));
 
 		return Promise.resolve(apply_promise);
+	},
+
+	show_active_layout() {
+		this.list_view.views_list?.refresh_trigger?.();
+		this.list_view.render_layout_tabs?.();
 	},
 
 	/** Whether the active saved layout needs applying again; Default Layout never does. */

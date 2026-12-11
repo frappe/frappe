@@ -569,7 +569,14 @@ frappe.ui.FilterChips = class FilterChips {
 		);
 		this.$wrapper.data("es-filter-chips", this);
 		this.cue = scroll_cue(this.$wrapper[0]);
-		this.resize_observer = new ResizeObserver(this.cue);
+		let width = 0;
+		this.resize_observer = new ResizeObserver(() => {
+			this.cue();
+			// a chip kept on its row was measured for the old width
+			const now = this.$wrapper[0].clientWidth;
+			if (width && now !== width) this.$wrapper.children().css("max-inline-size", "");
+			width = now;
+		});
 		this.resize_observer.observe(this.$wrapper[0]);
 		this.render();
 	}
@@ -708,12 +715,7 @@ frappe.ui.FilterChips = class FilterChips {
 	render() {
 		// a late answer (a person's name) finds the bar gone
 		if (this.held || this.gone) return;
-		let wanted = this.fields.map((df) => key_of(df.doctype, df.fieldname));
-		// packed rows keep their order; a chip new since then goes at the end
-		if (this.packed_order) {
-			const packed = this.packed_order.filter((k) => wanted.includes(k));
-			wanted = [...packed, ...wanted.filter((k) => !packed.includes(k))];
-		}
+		const wanted = this.fields.map((df) => key_of(df.doctype, df.fieldname));
 		let refocus = null;
 		for (const [key, chip] of this.chips) {
 			if (!wanted.includes(key)) {
@@ -747,7 +749,7 @@ frappe.ui.FilterChips = class FilterChips {
 				!chip.$input && box.isConnected && chip.value && !rules.length
 			);
 			const from = clearing ? box.offsetWidth : 0;
-			if (clearing) box.style.minWidth = "";
+			if (clearing) box.style.minWidth = box.style.maxInlineSize = "";
 			// the phone ID box sits outside the bar, in a row that can't grow
 			else if (this.holding && box.parentElement === bar) chip.hold_width();
 			chip.set({ more: "", full: "", ...words, locked });
@@ -775,49 +777,6 @@ frappe.ui.FilterChips = class FilterChips {
 		this.listeners.forEach((fn) => fn());
 	}
 
-	/**
-	 * Fills each row: a chip that doesn't fit the room left waits, and the first later one that does
-	 * takes it. `room(line)` is a row's width. Moves chips only here, not as values change.
-	 */
-	pack(room) {
-		const bar = this.$wrapper[0];
-		// moving a chip being used drops its focus
-		if (this.open_key || bar.contains(document.activeElement)) return;
-		const keys = [...this.chips.keys()];
-		const first = this.chips.values().next().value?.$wrapper[0];
-		if (!first) return;
-		const gap = parseFloat(getComputedStyle(first).marginInlineEnd) || 0;
-		// hidden ones stay at the end, where they appeared
-		const last = keys.filter((k) => this.chips.get(k).$wrapper[0].hidden);
-		const packed = keys.filter((k) => !last.includes(k));
-		// without values, so the filters set before a reload don't change the order
-		const widths = new Map(packed.map((k) => [k, this.chips.get(k).empty_width() + gap]));
-		const width = (k) => widths.get(k);
-		if (!packed.every((k) => width(k) > gap)) return;
-		const id = packed.find((k) => k === key_of(this.doctype, "name"));
-		const left = packed.filter((k) => k !== id);
-		const order = id ? [id] : [];
-		// the ID box stays first, below the buttons when it doesn't fit beside them
-		const id_line = id && width(id) > room(0) ? 1 : 0;
-		for (let line = id_line; left.length; line++) {
-			let free = room(line) - (line === id_line && id ? width(id) : 0);
-			let i = left.findIndex((k) => width(k) <= free);
-			// the row beside the buttons can stay empty
-			if (i < 0 && line === 0) continue;
-			// a chip wider than a whole row still starts one
-			if (i < 0) i = 0;
-			do {
-				free -= width(left[i]);
-				order.push(left.splice(i, 1)[0]);
-				i = left.findIndex((k) => width(k) <= free);
-			} while (i >= 0);
-		}
-		order.push(...last);
-		if (order.join() === keys.join() && !this.packed_order) return;
-		this.packed_order = order;
-		this.render();
-	}
-
 	on_render(fn) {
 		this.listeners.push(fn);
 	}
@@ -842,6 +801,7 @@ frappe.ui.FilterChips = class FilterChips {
 			popover_class: `es-filter-picker-panel es-filter-picker-panel--${kind_of(df)}`,
 			onpress: () => this.opts.open_picker?.(df) !== true,
 			onopen: () => {
+				this.pin(chip);
 				this.open_key = key;
 				this.opts.onopen?.(df);
 			},
@@ -851,6 +811,7 @@ frappe.ui.FilterChips = class FilterChips {
 				this.picker = null;
 				this.open_key = null;
 				this.render();
+				this.unpin(chip);
 			},
 		};
 		if (df.typed) {
@@ -963,6 +924,37 @@ frappe.ui.FilterChips = class FilterChips {
 		};
 		if (this.fits(doctype, fieldname)) return pickers[kind_of(df)](ctx);
 		return advanced_notice(ctx, this.words_of(df, rules), on_advanced);
+	}
+
+	/** The chip being used never leaves its row: while its picker is open it grows only into the room left there. */
+	pin(chip) {
+		const el = chip.$wrapper[0];
+		const room = this.room_on_row(el);
+		if (room == null) return;
+		const width = el.getBoundingClientRect().width;
+		el.style.maxInlineSize = `min(${Math.max(room, width)}px, calc(var(--spacing) * 80))`;
+	}
+
+	/** Closed, it shows its whole value again and takes the next row if it no longer fits. */
+	unpin(chip) {
+		chip.$wrapper[0].style.maxInlineSize = "";
+	}
+
+	/** From the chip's start to the end of its row; null when the bar scrolls instead of wrapping. */
+	room_on_row(el) {
+		const bar = this.$wrapper[0];
+		if (getComputedStyle(bar).display !== "block") return null;
+		const box = el.getBoundingClientRect();
+		const row = bar.getBoundingClientRect();
+		// the list's buttons sit at the end of the first rows
+		const buttons = (name) => parseFloat(bar.style.getPropertyValue(name)) || 0;
+		const beside = box.top - row.top < buttons("--filter-section-height");
+		const end = beside ? buttons("--filter-section-width") : 0;
+		// its own gap after it has to fit on the row too
+		const gap = parseFloat(getComputedStyle(el).marginInlineEnd) || 0;
+		return Math.floor(
+			(frappe.utils.is_rtl() ? box.right - row.left : row.right - box.left) - end - gap
+		);
 	}
 
 	/** Keep shrinking chips' widths so nothing moves under the pointer. */

@@ -49,6 +49,7 @@
   "default_print_format",
   "default_view",
   "force_re_route_to_default_view",
+  "show_list_layouts_as_tabs",
   "column_break_29",
   "show_preview_popup",
   "show_name_in_global_search",
@@ -490,6 +491,14 @@
    "fieldname": "show_name_in_global_search",
    "fieldtype": "Check",
    "label": "Make \"name\" searchable in Global Search"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:!doc.istable",
+   "description": "Only in Modern List View, on tablets and desktops: the saved list layouts show as tabs above the list",
+   "fieldname": "show_list_layouts_as_tabs",
+   "fieldtype": "Check",
+   "label": "Show List Layouts as Tabs"
   }
  ],
  "hide_toolbar": 1,
@@ -498,7 +507,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-02 09:54:18.575551",
+ "modified": "2026-12-11 12:17:11.827710",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form",

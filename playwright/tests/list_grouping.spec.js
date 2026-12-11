@@ -3,8 +3,12 @@ import { test, expect } from "../support";
 const TAG = "_test_grouping";
 const LIST_URL = `/desk/todo?description=${encodeURIComponent(`["like","%${TAG}%"]`)}`;
 
-const group_button = (page) => page.locator(".list-group-selector .es-button").first();
-const group_label = (page) => group_button(page).locator(".es-button__label");
+const gear = (page) => page.locator(".list-group-selector .es-button").first();
+const grouped_by = (page, label) =>
+	expect(gear(page)).toHaveAttribute(
+		"aria-label",
+		label ? `View settings, grouped by ${label}` : "View settings"
+	);
 const group_rows = (page) => page.locator('.list-group-section[data-depth="0"] > .list-group-row');
 
 test.describe("List View — Grouping", () => {
@@ -51,7 +55,7 @@ test.describe("List View — Grouping", () => {
 		});
 	});
 
-	test("groups from the Group button, opens a group and keeps the grouping per layout", async ({
+	test("groups from the gear, opens a group and keeps the grouping per layout", async ({
 		page,
 		desk,
 		api,
@@ -69,14 +73,15 @@ test.describe("List View — Grouping", () => {
 		await page.goto(LIST_URL);
 		await desk.ready();
 
-		// the empty popover opens with its field list open
-		await group_button(page).click();
+		// the empty Group page opens with its field list open
+		await gear(page).click();
+		await page.locator(".list-view-settings-group .es-menu__item").click();
 		await page
 			.locator(".es-combobox__panel[data-state='open']")
 			.getByRole("option", { name: "Status", exact: true })
 			.click();
 		await page.keyboard.press("Escape");
-		await expect(group_label(page)).toHaveText("Status");
+		await grouped_by(page, "Status");
 		await expect(group_rows(page)).toHaveCount(2);
 		await expect(page.locator(".list-count")).toHaveText("2 groups · 3 records");
 
@@ -86,17 +91,18 @@ test.describe("List View — Grouping", () => {
 		// the Default layout keeps it in user settings
 		await page.reload();
 		await desk.ready();
-		await expect(group_label(page)).toHaveText("Status");
+		await grouped_by(page, "Status");
 
 		// a saved layout brings its own grouping; Default gets its own back
 		await desk.select_list_layout("_test_layout_by_priority");
-		await expect(group_label(page)).toHaveText("Priority");
+		await grouped_by(page, "Priority");
 		await expect(group_rows(page)).toHaveCount(2);
 		await desk.select_list_layout("Default Layout");
-		await expect(group_label(page)).toHaveText("Status");
+		await grouped_by(page, "Status");
 
-		await page.locator(".list-group-selector .es-button").nth(1).click();
-		await expect(group_label(page)).toHaveText("Group");
+		await gear(page).click();
+		await page.locator(".list-view-settings-group .es-button").click();
+		await grouped_by(page, null);
 		await expect(page.locator(".list-group-section")).toHaveCount(0);
 	});
 });

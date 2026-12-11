@@ -17,6 +17,7 @@ frappe.provide("frappe.ui");
  * @property {boolean} [vertical=false] Tab bar on the side instead of on top.
  * @property {function} [on_change] Called with (index, tab) when the active tab changes. Not called for the initial tab.
  * @property {string} [css_class] Extra classes on the root.
+ * @property {boolean} [panels=true] False for a bare tab bar: the caller shows what a tab picks.
  */
 
 // TODO: subtle/outline pill-look variants (Raven has them) — skipped until a
@@ -72,18 +73,19 @@ frappe.ui.Tabs = class Tabs {
 			button.appendChild(document.createTextNode(tab.label || ""));
 			this.list.appendChild(button);
 
-			const panel = document.createElement("div");
-			panel.className = "es-tabs__panel";
-			panel.id = `es-tabpanel-${uid}-${i}`;
-			panel.setAttribute("role", "tabpanel");
-			panel.setAttribute("aria-labelledby", button.id);
-			// panels are in the tab order so keyboard users can get from
-			// the bar into the content without hunting for a focusable
-			panel.tabIndex = 0;
-			button.setAttribute("aria-controls", panel.id);
-			this.el.appendChild(panel);
-
-			const entry = { tab, button, panel, rendered: false };
+			const entry = { tab, button, panel: null, rendered: false };
+			if (opts.panels !== false) {
+				const panel = (entry.panel = document.createElement("div"));
+				panel.className = "es-tabs__panel";
+				panel.id = `es-tabpanel-${uid}-${i}`;
+				panel.setAttribute("role", "tabpanel");
+				panel.setAttribute("aria-labelledby", button.id);
+				// panels are in the tab order so keyboard users can get from
+				// the bar into the content without hunting for a focusable
+				panel.tabIndex = 0;
+				button.setAttribute("aria-controls", panel.id);
+				this.el.appendChild(panel);
+			}
 			button.addEventListener("click", () => this.set_active(i));
 			return entry;
 		});
@@ -108,8 +110,12 @@ frappe.ui.Tabs = class Tabs {
 			let target = null;
 			if (e.key === forward || e.key === backward) {
 				const step = e.key === forward ? 1 : -1;
+				// from the focused tab: a caller may keep another one active
+				const focused = enabled.findIndex((entry) => entry.button === e.target);
 				const current = Math.max(
-					enabled.findIndex((entry) => entry === this.tabs[this.active]),
+					focused === -1
+						? enabled.findIndex((entry) => entry === this.tabs[this.active])
+						: focused,
 					0
 				);
 				target = enabled[(current + step + enabled.length) % enabled.length];
@@ -150,7 +156,7 @@ frappe.ui.Tabs = class Tabs {
 	// rich channel; strings become text nodes, never markup. Functions run
 	// once, on first activation.
 	render_panel(entry) {
-		if (entry.rendered) return;
+		if (entry.rendered || !entry.panel) return;
 		entry.rendered = true;
 		let content = entry.tab.content;
 		if (typeof content === "function") content = content(this);
@@ -174,7 +180,7 @@ frappe.ui.Tabs = class Tabs {
 			other.button.setAttribute("aria-selected", active ? "true" : "false");
 			// one tab stop for the whole bar
 			other.button.tabIndex = active ? 0 : -1;
-			other.panel.setAttribute("data-state", active ? "active" : "inactive");
+			other.panel?.setAttribute("data-state", active ? "active" : "inactive");
 		}
 		this.position_indicator();
 

@@ -2,8 +2,18 @@ import { test, expect } from "../support";
 
 const SETTINGS = ["Disable Count", "Disable Comment Count"];
 
+// the Modern List View moves List Settings from the ··· menu into the gear
+async function click_list_settings(page, desk) {
+	if (await page.evaluate(() => cur_list.has_view_settings_gear?.())) {
+		await page.locator(".list-group-selector .es-button").first().click();
+		await page.locator(".es-popover .es-menu__item", { hasText: "List Settings" }).click();
+	} else {
+		await desk.click_menu_button("List Settings");
+	}
+}
+
 async function save_list_settings(page, desk, { disabled }) {
-	await desk.click_menu_button("List Settings");
+	await click_list_settings(page, desk);
 	await expect(page.locator(".modal-dialog:visible")).toContainText(
 		"DocType List View Settings"
 	);
