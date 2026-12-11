@@ -1,8 +1,9 @@
 import frappe
-from frappe.tests import UnitTestCase
+from frappe.tests.utils import FrappeTestCase
 
 
-class TestGuestEndpoints(UnitTestCase):
+
+class TestGuestEndpoints(FrappeTestCase):
 	def test_whitelist_rate_limit_only_accepts_none(self):
 		def exempt():
 			pass
