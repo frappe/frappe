@@ -15,8 +15,9 @@ from frappe.tests.test_db_query import (
 	setup_patched_blog_post,
 	setup_test_user,
 )
-from frappe.tests.test_helpers import setup_for_tests
+from frappe.tests.test_helpers import remove_blog_post_child_table, setup_for_tests
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import delete_docs_if_committed, drop_new_doctypes_on_cleanup, drop_test_doctypes
 from frappe.utils import get_user_by_email
 from frappe.utils.nestedset import get_ancestors_of, get_descendants_of
 
@@ -72,21 +73,23 @@ class TestQuery(IntegrationTestCase):
 		super().setUpClass()
 		setup_for_tests()
 
-	def ensure_system_manager(self, user_doc, should_have: bool):
-		"""Ensure user has/doesn't have System Manager role, with cleanup to restore original state."""
-		had_role = "System Manager" in [r.role for r in user_doc.roles]
-		cleanup_func = user_doc.add_roles if had_role else user_doc.remove_roles
-		self.addCleanup(lambda: cleanup_func("System Manager"))
+	def setUp(self):
+		super().setUp()
+		# the rollback undoes role changes to these users, but not their cached roles
+		for email in ("test2@example.com", "test3@example.com"):
+			self.addCleanup(frappe.clear_cache, user=get_user_by_email(email))
 
+	def ensure_system_manager(self, user_doc, should_have: bool):
+		"""Ensure user has/doesn't have System Manager role; the rollback after the test restores it."""
+		had_role = "System Manager" in [r.role for r in user_doc.roles]
 		if should_have and not had_role:
 			user_doc.add_roles("System Manager")
 		elif not should_have and had_role:
 			user_doc.remove_roles("System Manager")
 
 	def delete_doctype_on_cleanup(self, doctype):
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f"DROP TABLE IF EXISTS `tab{doctype.name}`")
-		self.addCleanup(doctype.delete)
+		# creating a DocType commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, doctype.name)
 
 	def test_multiple_tables_in_filters(self):
 		query = "SELECT `tabDocType`.* FROM `tabDocType` LEFT JOIN `tabDocField` ON `tabDocField`.`parent`=`tabDocType`.`name` AND `tabDocField`.`parenttype`='DocType' AND `tabDocField`.`parentfield`='fields' WHERE `tabDocField`.`name` LIKE 'f%' AND `tabDocType`.`parent`='something'"
@@ -809,8 +812,7 @@ class TestQuery(IntegrationTestCase):
 	# 	)
 
 	def test_nestedset(self):
-		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
-		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
+		self.addCleanup(drop_test_doctypes, "Test Tree DocType")
 		create_tree_docs()
 		descendants_result = frappe.qb.get_query(
 			"Test Tree DocType",
@@ -875,84 +877,76 @@ class TestQuery(IntegrationTestCase):
 			),
 		)
 
-		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
-		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
-
 	def test_nestedset_on_child_table_field(self):
 		"""Nested-set operator on a child-table link field should resolve the field
 		against the child doctype, not the parent (issue #38776)."""
-		tree_dt = child_dt = parent_dt = None
-		try:
-			tree_dt = new_doctype(is_tree=True, autoname="field:some_fieldname").insert()
-			parent_field = "parent_" + tree_dt.name.lower().replace(" ", "_")
+		drop_new_doctypes_on_cleanup(self)
+		tree_dt = new_doctype(is_tree=True, autoname="field:some_fieldname").insert()
+		parent_field = "parent_" + tree_dt.name.lower().replace(" ", "_")
 
-			for record in [
-				{"some_fieldname": "Root Node", parent_field: None, "is_group": 1},
-				{"some_fieldname": "Parent 1", parent_field: "Root Node", "is_group": 1},
-				{"some_fieldname": "Parent 2", parent_field: "Root Node", "is_group": 1},
-				{"some_fieldname": "Child 1", parent_field: "Parent 1", "is_group": 0},
-				{"some_fieldname": "Child 2", parent_field: "Parent 1", "is_group": 0},
-				{"some_fieldname": "Child 3", parent_field: "Parent 2", "is_group": 0},
-			]:
-				d = frappe.new_doc(tree_dt.name)
-				d.update(record)
-				d.insert()
+		for record in [
+			{"some_fieldname": "Root Node", parent_field: None, "is_group": 1},
+			{"some_fieldname": "Parent 1", parent_field: "Root Node", "is_group": 1},
+			{"some_fieldname": "Parent 2", parent_field: "Root Node", "is_group": 1},
+			{"some_fieldname": "Child 1", parent_field: "Parent 1", "is_group": 0},
+			{"some_fieldname": "Child 2", parent_field: "Parent 1", "is_group": 0},
+			{"some_fieldname": "Child 3", parent_field: "Parent 2", "is_group": 0},
+		]:
+			d = frappe.new_doc(tree_dt.name)
+			d.update(record)
+			d.insert()
 
-			child_dt = new_doctype(
-				istable=1,
-				fields=[
-					{
-						"fieldname": "tree_link",
-						"fieldtype": "Link",
-						"options": tree_dt.name,
-						"label": "Tree Link",
-					}
-				],
-			).insert()
-			parent_dt = new_doctype(
-				fields=[
-					{
-						"fieldname": "rows",
-						"fieldtype": "Table",
-						"options": child_dt.name,
-						"label": "Rows",
-					}
-				],
-			).insert()
+		child_dt = new_doctype(
+			istable=1,
+			fields=[
+				{
+					"fieldname": "tree_link",
+					"fieldtype": "Link",
+					"options": tree_dt.name,
+					"label": "Tree Link",
+				}
+			],
+		).insert()
+		parent_dt = new_doctype(
+			fields=[
+				{
+					"fieldname": "rows",
+					"fieldtype": "Table",
+					"options": child_dt.name,
+					"label": "Rows",
+				}
+			],
+		).insert()
 
-			p1 = frappe.get_doc(
-				doctype=parent_dt.name,
-				rows=[{"tree_link": "Child 1"}, {"tree_link": "Child 2"}],
-			).insert()
-			p2 = frappe.get_doc(
-				doctype=parent_dt.name,
-				rows=[{"tree_link": "Child 3"}],
-			).insert()
+		p1 = frappe.get_doc(
+			doctype=parent_dt.name,
+			rows=[{"tree_link": "Child 1"}, {"tree_link": "Child 2"}],
+		).insert()
+		p2 = frappe.get_doc(
+			doctype=parent_dt.name,
+			rows=[{"tree_link": "Child 3"}],
+		).insert()
 
-			# Before the fix, the field was looked up on the parent doctype meta
-			# and ref_doctype fell back to the parent — producing
-			# "Unknown column 'lft'" against the parent table.
-			result = frappe.get_all(
-				parent_dt.name,
-				filters=[[child_dt.name, "tree_link", "descendants of", "Parent 1"]],
-				pluck="name",
-			)
-			self.assertIn(p1.name, result)
-			self.assertNotIn(p2.name, result)
+		# Before the fix, the field was looked up on the parent doctype meta
+		# and ref_doctype fell back to the parent — producing
+		# "Unknown column 'lft'" against the parent table.
+		result = frappe.get_all(
+			parent_dt.name,
+			filters=[[child_dt.name, "tree_link", "descendants of", "Parent 1"]],
+			pluck="name",
+		)
+		self.assertIn(p1.name, result)
+		self.assertNotIn(p2.name, result)
 
-			# Also exercise the qb path directly.
-			rows = frappe.qb.get_query(
-				parent_dt.name,
-				fields=["name"],
-				filters=[[child_dt.name, "tree_link", "descendants of", "Parent 1"]],
-			).run(as_dict=1)
-			names = {r.name for r in rows}
-			self.assertIn(p1.name, names)
-			self.assertNotIn(p2.name, names)
-		finally:
-			for dt in filter(None, [parent_dt, child_dt, tree_dt]):
-				frappe.db.sql("delete from `tabDocType` where `name` = %s", dt.name)
-				frappe.db.sql_ddl(f"drop table if exists `tab{dt.name}`")
+		# Also exercise the qb path directly.
+		rows = frappe.qb.get_query(
+			parent_dt.name,
+			fields=["name"],
+			filters=[[child_dt.name, "tree_link", "descendants of", "Parent 1"]],
+		).run(as_dict=1)
+		names = {r.name for r in rows}
+		self.assertIn(p1.name, names)
+		self.assertNotIn(p2.name, names)
 
 	def test_child_field_syntax(self):
 		note1 = frappe.get_doc(doctype="Note", title="Note 1", seen_by=[{"user": "Administrator"}]).insert()
@@ -983,9 +977,6 @@ class TestQuery(IntegrationTestCase):
 		self.assertEqual(len(result[0].seen_by[0].keys()), 1)
 		self.assertEqual(result[1].seen_by[1].user, "Guest")
 
-		note1.delete()
-		note2.delete()
-
 	def test_build_match_conditions(self):
 		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 
@@ -993,6 +984,7 @@ class TestQuery(IntegrationTestCase):
 		clear_user_permissions_for_doctype("Test Blog Post", test2user.name)
 
 		test2user.add_roles("Blogger")
+		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test2@example.com")
 
 		# Before any user permission is applied, there should be no conditions
@@ -1013,10 +1005,6 @@ class TestQuery(IntegrationTestCase):
 				"IFNULL(\"name\",'')='' OR \"name\" IN ('_Test Blog Post 1','_Test Blog Post')", query
 			)  # works in pg due to `coalesce` sub during sql execution
 
-		frappe.set_user("Administrator")
-		clear_user_permissions_for_doctype("Test Blog Post", test2user.name)
-		test2user.remove_roles("Blogger")
-
 	def test_ignore_permissions_for_query(self):
 		frappe.set_user("test2@example.com")
 
@@ -1030,6 +1018,7 @@ class TestQuery(IntegrationTestCase):
 
 	def test_permlevel_fields(self):
 		"""Test permission level check when querying fields"""
+		self.addCleanup(remove_blog_post_child_table)
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			# Create a test blog post
 			test_post = frappe.get_doc(
@@ -1067,8 +1056,6 @@ class TestQuery(IntegrationTestCase):
 			field_list = [field for d in data for field in d.keys()]
 			self.assertIn("published", field_list)
 
-			test_post.delete()
-
 	def test_child_table_access_with_select_permission(self):
 		"""Test that child table fields are inaccessible if user only has select perm on parent."""
 
@@ -1076,12 +1063,9 @@ class TestQuery(IntegrationTestCase):
 		test_user_email = "test2@example.com"  # Use existing test user
 		test_note_title = "Child Select Test Note"
 
-		# Cleanup
 		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
 		test_user = frappe.get_doc("User", get_user_by_email(test_user_email))
-		test_user.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
-		frappe.delete_doc("Note", {"title": test_note_title}, ignore_missing=True, force=True)
 
 		# Setup Role with 'select' on Note and 'read' on Note Seen By
 		frappe.get_doc({"doctype": "Role", "role_name": test_role}).insert(ignore_if_duplicate=True)
@@ -1113,14 +1097,6 @@ class TestQuery(IntegrationTestCase):
 			"Child table field 'seen_by' should NOT be accessible with only 'select' on parent",
 		)
 
-		# Cleanup
-		frappe.set_user("Administrator")
-		note.delete(ignore_permissions=True)
-		test_user.remove_roles(test_role)
-		frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
-		frappe.delete_doc("Role", test_role, force=True)
-		frappe.clear_cache(doctype="Note")
-
 	def test_filter_with_select_permission_allows_permlevel_0_fields(self):
 		"""Test that users with only select permission can filter by all permlevel 0 fields."""
 
@@ -1128,12 +1104,9 @@ class TestQuery(IntegrationTestCase):
 		test_user_email = "test2@example.com"
 		test_note_title = "Select Filter Test Note"
 
-		# Cleanup previous runs
 		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
 		test_user = frappe.get_doc("User", get_user_by_email(test_user_email))
-		test_user.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
-		frappe.delete_doc("Note", {"title": test_note_title}, ignore_missing=True, force=True)
 
 		# Setup Role with only 'select' on Note (no read)
 		frappe.get_doc({"doctype": "Role", "role_name": test_role}).insert(ignore_if_duplicate=True)
@@ -1145,17 +1118,6 @@ class TestQuery(IntegrationTestCase):
 		note = frappe.get_doc(
 			doctype="Note", title=test_note_title, content="Specific Content", public=1
 		).insert(ignore_permissions=True)
-
-		# Register cleanups in reverse order (LIFO) - Administrator restore must happen first
-		def cleanup():
-			frappe.set_user("Administrator")
-			frappe.delete_doc("Note", note.name, ignore_missing=True, force=True)
-			test_user.remove_roles(test_role)
-			frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
-			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
-			frappe.clear_cache(doctype="Note")
-
-		self.addCleanup(cleanup)
 
 		frappe.set_user(test_user_email)
 
@@ -1176,23 +1138,13 @@ class TestQuery(IntegrationTestCase):
 		test_user_email = "test2@example.com"
 
 		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
 		test_user = frappe.get_doc("User", get_user_by_email(test_user_email))
-		test_user.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
 
 		frappe.get_doc({"doctype": "Role", "role_name": test_role}).insert(ignore_if_duplicate=True)
 		add_permission("User", test_role, 0, ptype="select")
 		update_permission_property("User", test_role, 0, "read", 0, validate=False)
 		test_user.add_roles(test_role)
-
-		def cleanup():
-			frappe.set_user("Administrator")
-			test_user.remove_roles(test_role)
-			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
-			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
-			frappe.clear_cache(doctype="User")
-
-		self.addCleanup(cleanup)
 
 		frappe.set_user(test_user_email)
 
@@ -1211,24 +1163,14 @@ class TestQuery(IntegrationTestCase):
 		test_user_email = "test2@example.com"
 
 		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
 		test_user = frappe.get_doc("User", get_user_by_email(test_user_email))
-		test_user.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
 
 		frappe.get_doc({"doctype": "Role", "role_name": test_role}).insert(ignore_if_duplicate=True)
 		# read defaults to 1 on a new Custom DocPerm row — leave it on, unlike the
 		# select-only test above, so both read and select are granted at once.
 		add_permission("User", test_role, 0, ptype="select")
 		test_user.add_roles(test_role)
-
-		def cleanup():
-			frappe.set_user("Administrator")
-			test_user.remove_roles(test_role)
-			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
-			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
-			frappe.clear_cache(doctype="User")
-
-		self.addCleanup(cleanup)
 
 		frappe.set_user(test_user_email)
 
@@ -1264,6 +1206,8 @@ class TestQuery(IntegrationTestCase):
 	def test_nested_permission(self):
 		"""Test permission on nested doctypes"""
 		frappe.set_user("Administrator")
+		# creating the DocType commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, "Nested DocType")
 		create_nested_doctype()
 		create_nested_doctype_records()
 
@@ -1290,8 +1234,6 @@ class TestQuery(IntegrationTestCase):
 		# Other nodes should not be accessible
 		self.assertFalse(any(d.name == "Level 1 B" for d in data))
 		self.assertFalse(any(d.name == "Level 2 B" for d in data))
-
-		update("Nested DocType", "All", 0, "if_owner", 1)  # Reset to default
 
 	def test_is_set_is_not_set(self):
 		"""Test is set and is not set filters"""
@@ -1383,7 +1325,7 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn("`tabDashboard Settings`.name = ", str(query))
 
 		# Create a server script for permission query
-		script = frappe.new_doc(
+		frappe.new_doc(
 			doctype="Server Script",
 			name="Dashboard Settings Permission Query",
 			script_type="Permission Query",
@@ -1401,8 +1343,6 @@ class TestQuery(IntegrationTestCase):
 			query = frappe.qb.get_query("Dashboard Settings", user=self.user, ignore_permissions=False)
 			self.assertIn(f'`tabDashboard Settings`.`user` = "{self.user}"', str(query))
 
-		# Cleanup
-		script.delete()
 		frappe.clear_cache()
 		frappe.hooks.permission_query_conditions = original_hooks
 
@@ -1429,13 +1369,11 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn(self.user, names)
 
 	def test_match_conditions_escape_hook_values(self):
-		self.addCleanup(frappe.db.delete, "ToDo", {"description": "_Test Unrelated"})
 		frappe.get_doc(doctype="ToDo", description="_Test Unrelated").insert()
 		self.assertEqual(self.get_todos_matching("frappe.tests.test_query.todo_breakout_hook"), [])
 
 	def test_match_conditions_keep_hook_values(self):
 		todo = frappe.get_doc(doctype="ToDo", description="back\\slash' 100%").insert()
-		self.addCleanup(frappe.db.delete, "ToDo", todo.name)
 		self.assertEqual(self.get_todos_matching("frappe.tests.test_query.todo_backslash_hook"), [todo.name])
 
 	def get_todos_matching(self, hook):
@@ -1455,16 +1393,14 @@ class TestQuery(IntegrationTestCase):
 		test_role = "LinkPermTestRole"
 		test_user = get_user_by_email("test2@example.com")
 
-		# Cleanup previous runs
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 		test_user_doc = frappe.get_doc("User", test_user)
-		test_user_doc.remove_roles(test_role)
 
 		# Create Doctypes
-		target_dt = new_doctype(
+		new_doctype(
 			target_dt_name,
 			fields=[
 				{"fieldname": "target_field", "fieldtype": "Data", "permlevel": 1, "label": "Target Field"},
@@ -1472,7 +1408,7 @@ class TestQuery(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		source_dt = new_doctype(
+		new_doctype(
 			source_dt_name,
 			fields=[
 				{
@@ -1549,15 +1485,6 @@ class TestQuery(IntegrationTestCase):
 		)
 		self.assertEqual(result_admin[0].linked_secret, "Secret Data")
 
-		# Cleanup
-		frappe.set_user("Administrator")
-		source_doc.delete(ignore_permissions=True)
-		target_doc.delete(ignore_permissions=True)
-		source_dt.delete()
-		target_dt.delete()
-		test_user_doc.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, force=True)
-
 	def test_link_table_field_optional_link_not_filtered_by_target_permission_conditions(self):
 		"""An optional (empty) Link field fetched via dot-notation must not cause the
 		parent row to disappear because of the *target* doctype's permission_query_conditions.
@@ -1575,21 +1502,19 @@ class TestQuery(IntegrationTestCase):
 		test_role = "OptionalLinkPermTestRole"
 		test_user = get_user_by_email("test3@example.com")
 
-		# Cleanup previous runs
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 		test_user_doc = frappe.get_doc("User", test_user)
-		test_user_doc.remove_roles(test_role)
 
 		# Create Doctypes: source has an OPTIONAL link to target
-		target_dt = new_doctype(
+		new_doctype(
 			target_dt_name,
 			fields=[{"fieldname": "value", "fieldtype": "Data", "label": "Value"}],
 		).insert(ignore_if_duplicate=True)
 
-		source_dt = new_doctype(
+		new_doctype(
 			source_dt_name,
 			fields=[
 				{
@@ -1648,16 +1573,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn(linked_source.name, by_name)
 			self.assertIsNone(by_name[linked_source.name].linked_value)
 
-		# Cleanup
-		frappe.set_user("Administrator")
-		linked_source.delete(ignore_permissions=True)
-		unlinked_source.delete(ignore_permissions=True)
-		target_doc.delete(ignore_permissions=True)
-		source_dt.delete()
-		target_dt.delete()
-		test_user_doc.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, force=True)
-
 	def test_multiple_link_fields_to_same_target_fetch_distinct_titles(self):
 		"""Two Link fields on the same doctype pointing at the same target must each
 		fetch their value from their own joined row. Without a per-field join alias the
@@ -1667,14 +1582,14 @@ class TestQuery(IntegrationTestCase):
 		source_dt_name = "SourceDocForDualLink"
 
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 
-		target_dt = new_doctype(
+		new_doctype(
 			target_dt_name,
 			fields=[{"fieldname": "value", "fieldtype": "Data", "label": "Value"}],
 		).insert(ignore_if_duplicate=True)
-		source_dt = new_doctype(
+		new_doctype(
 			source_dt_name,
 			fields=[
 				{"fieldname": "origin", "fieldtype": "Link", "options": target_dt_name, "label": "Origin"},
@@ -1708,13 +1623,6 @@ class TestQuery(IntegrationTestCase):
 		self.assertEqual(result[0].origin_value, "Origin Value")
 		self.assertEqual(result[0].destination_value, "Destination Value")
 
-		# Cleanup
-		source_doc.delete(ignore_permissions=True)
-		origin_doc.delete(ignore_permissions=True)
-		destination_doc.delete(ignore_permissions=True)
-		source_dt.delete()
-		target_dt.delete()
-
 	def test_link_field_permission_hook_referencing_target_table(self):
 		"""A target doctype's permission_query_conditions hook may return a raw SQL
 		string that references its own `tabDoctype`. When the target is joined under an
@@ -1725,14 +1633,14 @@ class TestQuery(IntegrationTestCase):
 		source_dt_name = "SourceDocForHookAlias"
 
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 
-		target_dt = new_doctype(
+		new_doctype(
 			target_dt_name,
 			fields=[{"fieldname": "value", "fieldtype": "Data", "label": "Value"}],
 		).insert(ignore_if_duplicate=True)
-		source_dt = new_doctype(
+		new_doctype(
 			source_dt_name,
 			fields=[
 				{
@@ -1776,15 +1684,9 @@ class TestQuery(IntegrationTestCase):
 		self.assertEqual(by_name[src_allowed.name].linked_value, allowed_value)
 		self.assertIsNone(by_name[src_denied.name].linked_value)
 
-		# Cleanup
-		src_allowed.delete(ignore_permissions=True)
-		src_denied.delete(ignore_permissions=True)
-		allowed.delete(ignore_permissions=True)
-		denied.delete(ignore_permissions=True)
-		source_dt.delete()
-		target_dt.delete()
-
 	def test_autoincrement_link_field_join(self):
+		# the helper deletes its DocTypes without a commit, after its DDL committed them
+		self.addCleanup(drop_test_doctypes, "Test Auto Link Source", "Test Auto Link Target")
 		with setup_autoincrement_link_doctypes() as (
 			_target_dt_name,
 			source_dt_name,
@@ -1807,6 +1709,8 @@ class TestQuery(IntegrationTestCase):
 				self.assertNotIn("CAST(", query.get_sql().upper())
 
 	def test_autoincrement_child_table_join(self):
+		# the helper deletes its DocTypes without a commit, after its DDL committed them
+		self.addCleanup(drop_test_doctypes, "Test Auto Parent", "Test Auto Parent Child")
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, _child_dt_name, parent_doc):
 			query = frappe.qb.get_query(
 				parent_dt_name,
@@ -1823,6 +1727,8 @@ class TestQuery(IntegrationTestCase):
 				self.assertNotIn("CAST(", query.get_sql().upper())
 
 	def test_autoincrement_child_query(self):
+		# the helper deletes its DocTypes without a commit, after its DDL committed them
+		self.addCleanup(drop_test_doctypes, "Test Auto Parent", "Test Auto Parent Child")
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, _child_dt_name, parent_doc):
 			result = frappe.qb.get_query(
 				parent_dt_name,
@@ -1835,6 +1741,7 @@ class TestQuery(IntegrationTestCase):
 
 	def test_filter_direct_field_permission(self):
 		"""Test that filtering is only allowed on permitted direct fields."""
+		self.addCleanup(remove_blog_post_child_table)
 		with setup_patched_blog_post(), setup_test_user(set_user=True) as user:
 			# Create a test blog post
 			test_post = frappe.get_doc(
@@ -1870,10 +1777,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn("You do not have permission to access field", str(cm.exception))
 			self.assertIn("Blog Post.published", str(cm.exception))
 
-			# Cleanup
-			frappe.set_user("Administrator")
-			test_post.delete()
-
 	def test_filter_nonexistent_field_raises_validation_error(self):
 		"""Test that filtering on a nonexistent field raises ValidationError, not PermissionError."""
 		with self.assertRaises(frappe.ValidationError) as cm:
@@ -1890,21 +1793,18 @@ class TestQuery(IntegrationTestCase):
 
 	def test_filter_linked_field_permission(self):
 		"""Test that filtering is only allowed on permitted linked fields."""
+		target_dt_name = "TargetDocForFilterPerm"
+		source_dt_name = "SourceDocForFilterPerm"
+		test_role = "FilterPermTestRole"
+		# the DDL commits the DocTypes on MariaDB, and setup_test_user then commits the role
+		self.addCleanup(delete_docs_if_committed, "Role", test_role)
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 		with setup_test_user(set_user=True) as user:
-			target_dt_name = "TargetDocForFilterPerm"
-			source_dt_name = "SourceDocForFilterPerm"
-			test_role = "FilterPermTestRole"
-
-			# Cleanup previous runs
 			frappe.set_user("Administrator")
-			frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
-			frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
 			test_user_doc = frappe.get_doc("User", user.name)
-			test_user_doc.remove_roles(test_role)
 
 			# Create Doctypes
-			target_dt = new_doctype(
+			new_doctype(
 				target_dt_name,
 				fields=[
 					{
@@ -1917,7 +1817,7 @@ class TestQuery(IntegrationTestCase):
 				],
 			).insert(ignore_if_duplicate=True)
 
-			source_dt = new_doctype(
+			new_doctype(
 				source_dt_name,
 				fields=[
 					{
@@ -1933,9 +1833,7 @@ class TestQuery(IntegrationTestCase):
 			target_doc = frappe.get_doc(
 				doctype=target_dt_name, target_field="Secret Data", other_target_field="Public Data"
 			).insert(ignore_permissions=True)
-			source_doc = frappe.get_doc(doctype=source_dt_name, link_field=target_doc.name).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc(doctype=source_dt_name, link_field=target_doc.name).insert(ignore_permissions=True)
 
 			# Setup Role and Permissions
 			frappe.get_doc({"doctype": "Role", "role_name": test_role}).insert(ignore_if_duplicate=True)
@@ -1971,15 +1869,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn("You do not have permission to access field", str(cm_link.exception))
 			self.assertIn(f"{target_dt_name}.target_field", str(cm_link.exception))
 
-			# Cleanup
-			frappe.set_user("Administrator")
-			source_doc.delete(ignore_permissions=True)
-			target_doc.delete(ignore_permissions=True)
-			source_dt.delete()
-			target_dt.delete()
-			test_user_doc.remove_roles(test_role)
-			frappe.delete_doc("Role", test_role, force=True)
-
 	def test_dynamic_fields_in_group_by(self):
 		"""Test dynamic field support in GROUP BY clause."""
 		try:
@@ -2014,8 +1903,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn("tabNote Seen By", sql)
 		except Exception as e:
 			self.fail(f"Dynamic child field in GROUP BY failed: {e}")
-		finally:
-			note.delete()
 
 	def test_dynamic_fields_in_order_by(self):
 		"""Test dynamic field support in ORDER BY clause."""
@@ -2053,9 +1940,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn("tabNote Seen By", sql)
 		except Exception as e:
 			self.fail(f"Dynamic child field in ORDER BY failed: {e}")
-		finally:
-			note1.delete()
-			note2.delete()
 
 	def test_multiple_dynamic_fields_group_order(self):
 		"""Test multiple dynamic fields in GROUP BY and ORDER BY."""
@@ -2079,13 +1963,12 @@ class TestQuery(IntegrationTestCase):
 		test_user = get_user_by_email("test2@example.com")
 
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", target_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", source_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, source_dt_name, target_dt_name)
 		test_user_doc = frappe.get_doc("User", test_user)
-		test_user_doc.remove_roles(test_role)
 
-		target_dt = new_doctype(
+		new_doctype(
 			target_dt_name,
 			fields=[
 				{
@@ -2098,7 +1981,7 @@ class TestQuery(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		source_dt = new_doctype(
+		new_doctype(
 			source_dt_name,
 			fields=[
 				{
@@ -2162,12 +2045,6 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn("You do not have permission to access field", str(cm.exception))
 		self.assertIn("restricted_field", str(cm.exception))
 
-		frappe.set_user("Administrator")
-		source_dt.delete()
-		target_dt.delete()
-		test_user_doc.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, force=True)
-
 	def test_child_table_group_by_order_by_permissions(self):
 		"""Test permission checks for child table fields in GROUP BY and ORDER BY."""
 		child_dt_name = "ChildDocForGroupOrderPerm"
@@ -2176,14 +2053,13 @@ class TestQuery(IntegrationTestCase):
 		test_user_email = "test2@example.com"
 
 		frappe.set_user("Administrator")
-		frappe.delete_doc("DocType", child_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", parent_dt_name, ignore_missing=True, force=True)
-		frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, parent_dt_name, child_dt_name)
 
 		test_user_doc = frappe.get_doc("User", get_user_by_email(test_user_email))
-		test_user_doc.remove_roles(test_role)
 
-		child_dt = new_doctype(
+		new_doctype(
 			child_dt_name,
 			fields=[
 				{
@@ -2197,7 +2073,7 @@ class TestQuery(IntegrationTestCase):
 			istable=1,
 		).insert(ignore_if_duplicate=True)
 
-		parent_dt = new_doctype(
+		new_doctype(
 			parent_dt_name,
 			fields=[
 				{
@@ -2250,12 +2126,6 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn("You do not have permission to access field", str(cm.exception))
 		self.assertIn("restricted_child_field", str(cm.exception))
 
-		frappe.set_user("Administrator")
-		parent_dt.delete()
-		child_dt.delete()
-		test_user_doc.remove_roles(test_role)
-		frappe.delete_doc("Role", test_role, force=True)
-
 	def test_child_table_queried_directly_checks_parent_permissions(self):
 		child_dt = new_doctype(
 			fields=[
@@ -2273,12 +2143,8 @@ class TestQuery(IntegrationTestCase):
 		user = frappe.get_doc("User", get_user_by_email("test2@example.com"))
 		add_permission(parent_dt.name, role.name, 0, ptype="read")
 		user.add_roles(role.name)
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "Role", role.name, force=True)
-		self.addCleanup(frappe.db.delete, "Custom DocPerm", {"parent": parent_dt.name})
-		self.delete_doctype_on_cleanup(child_dt)
-		self.delete_doctype_on_cleanup(parent_dt)
-		self.addCleanup(user.remove_roles, role.name)
+		# creating the DocTypes commits through DDL on MariaDB
+		self.addCleanup(drop_test_doctypes, parent_dt.name, child_dt.name)
 
 		def build_child_query(query):
 			frappe.qb.get_query(
@@ -2657,7 +2523,6 @@ class TestQuery(IntegrationTestCase):
 					"date": frappe.utils.today(),
 				}
 			).insert()
-			self.addCleanup(todo.delete)
 
 			for fieldname, operator, value, matches in (
 				("status", "not in", ["Cancelled", None], True),
@@ -2688,7 +2553,6 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn(self.normalize_sql("`creation` `created_date`"), self.normalize_sql(sql))
 
 	def test_order_by_expression_alias_with_group_by(self):
-		self.addCleanup(frappe.db.delete, "ToDo", {"description": "_Test alias order"})
 		with self.set_user("test2@example.com"):
 			for priority, count in (("Low", 1), ("Medium", 2), ("High", 3)):
 				for _ in range(count):
@@ -2853,6 +2717,7 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn(self.normalize_sql("GROUP BY `created_date`"), self.normalize_sql(sql))
 
 	def test_restricted_field_alias_in_clauses(self):
+		self.addCleanup(remove_blog_post_child_table)
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			for clause in ("order_by", "group_by"):
 				with self.subTest(clause=clause), self.assertRaises(frappe.PermissionError):
@@ -2864,6 +2729,7 @@ class TestQuery(IntegrationTestCase):
 					)
 
 	def test_nested_function_alias_in_clauses(self):
+		self.addCleanup(remove_blog_post_child_table)
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			with self.assertRaises(frappe.PermissionError):
 				frappe.qb.get_query(
@@ -2875,6 +2741,7 @@ class TestQuery(IntegrationTestCase):
 				)
 
 	def test_alias_named_after_restricted_column_in_group_by(self):
+		self.addCleanup(remove_blog_post_child_table)
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			with self.assertRaises(frappe.PermissionError):
 				frappe.qb.get_query(
@@ -2930,7 +2797,6 @@ class TestQuery(IntegrationTestCase):
 			event_type="Private",
 		).insert()
 
-		self.addCleanup(event.delete)
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
 
 		# Verify user can't access without share
@@ -2967,9 +2833,6 @@ class TestQuery(IntegrationTestCase):
 		# Enable if_owner constraint for Test Blog Post
 		update("Test Blog Post", "Blogger", 0, "if_owner", 1)
 
-		self.addCleanup(lambda: test_user_doc.remove_roles("Blogger"))
-		self.addCleanup(blog_post.delete)
-		self.addCleanup(lambda: update("Test Blog Post", "Blogger", 0, "if_owner", 0))
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
 
 		# User shouldn't see it (not owner, if_owner enabled)
@@ -3019,10 +2882,6 @@ class TestQuery(IntegrationTestCase):
 		# Add user permission for only post1
 		add_user_permission("Test Blog Post", blog_post1.name, test_user, True)
 
-		self.addCleanup(lambda: test_user_doc.remove_roles("Blogger"))
-		self.addCleanup(blog_post2.delete)
-		self.addCleanup(blog_post1.delete)
-		self.addCleanup(lambda: clear_user_permissions_for_doctype("Test Blog Post", test_user))
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
 
 		# User should see post1 via user permission
@@ -3079,9 +2938,6 @@ class TestQuery(IntegrationTestCase):
 			blog_category="_Test Blog Category",
 		).insert(ignore_permissions=True, ignore_mandatory=True)
 
-		self.addCleanup(lambda: test_user_doc.remove_roles("Blogger"))
-		self.addCleanup(blog_post2.delete)
-		self.addCleanup(blog_post1.delete)
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
 
 		# User should see both posts (no restrictions)
@@ -3124,6 +2980,8 @@ class TestQuery(IntegrationTestCase):
 		self.assertTrue(len(result) >= 0, "Query should succeed with proper permissions")
 
 	def test_autoincrement_parent_permission_join(self):
+		# the helper deletes its DocTypes without a commit, after its DDL committed them
+		self.addCleanup(drop_test_doctypes, "Test Auto Parent", "Test Auto Parent Child")
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, child_dt_name, parent_doc):
 			query = frappe.qb.get_query(
 				child_dt_name,
@@ -3153,9 +3011,6 @@ class TestQuery(IntegrationTestCase):
 			INSERT INTO `tabDefaultValue` (name, parent, parenttype, parentfield, defkey, defvalue)
 			VALUES ('_test_orphan_row', '_non_existent_parent', 'User', 'defaults', 'test_key', 'test_value')
 			"""
-		)
-		self.addCleanup(
-			lambda: frappe.db.sql("DELETE FROM `tabDefaultValue` WHERE name = '_test_orphan_row'")
 		)
 		self.addCleanup(lambda: frappe.set_user("Administrator"))
 
@@ -3541,7 +3396,6 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn("OFFSET 10", query)
 
 	def test_get_list_with_offset_and_no_limit(self):
-		self.addCleanup(frappe.db.delete, "ToDo", {"description": "_Test offset without limit"})
 		with self.set_user("test2@example.com"):
 			for _ in range(12):
 				frappe.get_doc({"doctype": "ToDo", "description": "_Test offset without limit"}).insert()
@@ -3597,7 +3451,6 @@ class TestQuery(IntegrationTestCase):
 		from frappe.database.query import Engine
 
 		todo = frappe.get_doc({"doctype": "ToDo", "description": r"C:\Users\test"}).insert()
-		self.addCleanup(todo.delete)
 
 		engine = Engine()
 		engine.get_query("ToDo", db_query_compat=True)
@@ -3614,6 +3467,8 @@ class TestJSONFieldQueries(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.doctype = "Test JSON Field Query"
+		# creating the DocType commits through DDL on MariaDB
+		cls.addClassCleanup(drop_test_doctypes, cls.doctype)
 		new_doctype(
 			cls.doctype,
 			fields=[
@@ -3627,7 +3482,7 @@ class TestJSONFieldQueries(IntegrationTestCase):
 		}
 
 	def get_names(self, *filters):
-		"""Names matching the filters among the docs this class created; the table persists between runs."""
+		"""Names matching the filters among the docs this class created."""
 		filters = [*filters, ["name", "in", list(self.names.values())]]
 		return set(frappe.get_all(self.doctype, filters=filters, pluck="name"))
 
@@ -3743,6 +3598,8 @@ class TestJSONFieldQueries(IntegrationTestCase):
 		add_permission(self.doctype, role, 0, ptype="read")
 		add_permission(self.doctype, "System Manager", 1, ptype="read")
 		frappe.get_doc("User", user).add_roles(role)
+		# the rollback undoes the role, but not the user's cached roles
+		self.addCleanup(frappe.clear_cache, user=user)
 		self.addCleanup(frappe.set_user, "Administrator")
 
 		fields = ["payload", "secret"]

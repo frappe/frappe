@@ -12,7 +12,7 @@ from frappe.database import savepoint
 from frappe.desk.form import linked_with
 from frappe.model.delete_doc import LinkedDocumentsOverflow, get_linked_docs
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import drop_new_doctypes_on_cleanup
+from frappe.tests.utils import drop_new_doctypes_on_cleanup, drop_test_doctypes
 
 
 def hard_delete_referencing_child2_records(doc, method=None):
@@ -66,9 +66,15 @@ def make_linked_entry(target, name=None):
 	)
 
 
+LINKED_DOCTYPES = ("Child DocType2", "Child DocType1", "Parent DocType")
+
+
 class TestLinkedWith(IntegrationTestCase):
-	def setUp(self):
-		drop_new_doctypes_on_cleanup(self)
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		drop_test_doctypes(*LINKED_DOCTYPES)
+		cls.addClassCleanup(drop_test_doctypes, *LINKED_DOCTYPES)
 		parent_doctype = new_doctype("Parent DocType")
 		parent_doctype.is_submittable = 1
 		parent_doctype.insert()
@@ -120,6 +126,11 @@ class TestLinkedWith(IntegrationTestCase):
 		)
 		child_doctype2.is_submittable = 1
 		child_doctype2.insert()
+		# the DDL commits them on MariaDB only, so commit them on every database
+		frappe.db.commit()  # nosemgrep
+
+	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
 
 	def test_get_doctype_references_by_link_field(self):
 		references = linked_with.get_references_across_doctypes_by_link_field(to_doctypes=["Parent DocType"])
