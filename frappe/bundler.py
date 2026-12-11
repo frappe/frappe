@@ -203,8 +203,7 @@ def watch_studio_editor():
 	the preview renderer loads from this server. The editor itself is then served by
 	vite on its own port; `/studio` keeps serving the last build.
 	"""
-	# The same reading `bench build` uses to pick its own mode.
-	if not (frappe.local.conf.developer_mode or frappe._dev_server):
+	if not is_developer_mode_enabled_on_any_site(frappe.local.sites_path):
 		return None
 
 	studio_path = frappe.get_app_source_path("frappe", "studio", "frontend")
@@ -222,6 +221,16 @@ def watch_studio_editor():
 	except OSError as e:
 		click.secho(f"Could not watch the studio editor: {e}", fg="yellow")
 		return None
+
+
+def is_developer_mode_enabled_on_any_site(sites_path: str) -> bool:
+	"""`bench watch` runs without a site, so `frappe.conf` holds only the common config."""
+	from frappe.config import get_site_config
+
+	return any(
+		get_site_config(sites_path, os.path.join(sites_path, site)).developer_mode
+		for site in frappe.utils.get_sites(sites_path)
+	)
 
 
 def watch_islands(script: str):
