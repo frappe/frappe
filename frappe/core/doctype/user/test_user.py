@@ -760,16 +760,16 @@ class TestUser(IntegrationTestCase):
 			remove_signup_role,
 		)
 
-		for role in ("Blogger", "Knowledge Base Contributor", "Blogger"):
+		for role in ("Website Manager", "Knowledge Base Contributor", "Website Manager"):
 			add_signup_role(role)
 			self.addCleanup(remove_signup_role, role)
-		self.assertEqual(get_signup_roles(), ["Blogger", "Knowledge Base Contributor"])
+		self.assertEqual(get_signup_roles(), ["Website Manager", "Knowledge Base Contributor"])
 
 		email = frappe.mock("email")
 		status, _ = sign_up(email, frappe.mock("name"), "")
 		self.assertEqual(status, 1)
 		roles = frappe.get_roles(get_user_by_email(email))
-		self.assertIn("Blogger", roles)
+		self.assertIn("Website Manager", roles)
 		self.assertIn("Knowledge Base Contributor", roles)
 
 	@IntegrationTestCase.change_settings("System Settings", password_reset_limit=6)
