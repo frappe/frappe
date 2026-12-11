@@ -307,6 +307,9 @@ class TestDBUpdate(IntegrationTestCase):
 		for fieldtype, default, not_nullable in (
 			("Date", "26-11-2026", 0),
 			("Time", "10:75", 0),
+			("Date", None, 1),
+			("Datetime", "Now", 1),
+			("JSON", None, 1),
 		):
 			with self.subTest(fieldtype=fieldtype, default=default, not_nullable=not_nullable):
 				dt = new_doctype(

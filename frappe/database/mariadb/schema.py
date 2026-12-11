@@ -275,10 +275,16 @@ class MariaDBTable(DBTable):
 	def validate_defaults(self, columns):
 		for col in columns:
 			column_type = get_definition(col.fieldtype, col.precision, col.length, options=col.options) or ""
-			if not column_type.startswith(("date", "time")):
+			if not column_type.startswith(("date", "time", "json", "uuid")):
 				continue
 
 			label = frappe.bold(self.meta.get_field(col.fieldname).label or col.fieldname)
+			if col.not_nullable and (not col.default or col.has_dynamic_default):
+				frappe.throw(
+					_("Not Nullable field {0} must have a fixed default value").format(label),
+					title=_("Invalid Default"),
+				)
+
 			if col.fieldtype in DEFAULT_FORMATS and col.default and not col.has_dynamic_default:
 				# strict mode refuses any value that converts with a warning
 				converts = frappe.qb.select(Cast(col.default, column_type).isnotnull()).run()[0][0]
