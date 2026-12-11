@@ -315,12 +315,25 @@ frappe.ui.form.on("User", {
 		if (!frm.is_new() && has_access_to_edit_user()) {
 			frm.toggle_display(["sb1", "sb3", "modules_access"], doc.enabled);
 			frm.set_df_property("enabled", "read_only", 0);
+		} else if (!frm.is_new() && !["Administrator", "Guest"].includes(doc.name)) {
+			frm.set_df_property(
+				"enabled",
+				"description",
+				__("You don't have permission to enable or disable this user.")
+			);
 		}
 
 		frm.toggle_enable(
 			"email",
 			frm.is_new() || (frm.doc.name !== "Guest" && frappe.user.has_role("System Manager"))
 		);
+		if (!frm.is_new() && frm.doc.name !== "Guest" && !frappe.user.has_role("System Manager")) {
+			frm.set_df_property(
+				"email",
+				"description",
+				__("Only System Managers can change the email address.")
+			);
+		}
 	},
 	create_user_email: function (frm) {
 		frappe.call({

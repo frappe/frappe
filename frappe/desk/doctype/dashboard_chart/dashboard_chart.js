@@ -28,6 +28,10 @@ frappe.ui.form.on("Dashboard Chart", {
 		if (frm.is_disabled) {
 			!frm.doc.custom_options && frm.set_df_property("chart_options_section", "hidden", 1);
 			frm.disable_form();
+			frappe.dashboard_utils.set_standard_doc_intro(
+				frm,
+				__("Standard charts can only be edited in developer mode.")
+			);
 		}
 
 		if (!frm.is_new()) {

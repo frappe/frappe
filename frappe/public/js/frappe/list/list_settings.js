@@ -24,6 +24,23 @@ export default class ListSettings {
 		});
 	}
 
+	show_descriptions_as_tooltips() {
+		this.dialog.fields_list
+			.filter((field) => field.df.fieldtype === "Check" && field.df.description)
+			.forEach((field) => {
+				field.$wrapper.find(".help-box").hide();
+				const $icon = $(frappe.utils.icon("info", "xs", "", "", "ml-1 text-muted"));
+				$icon.on("mousedown click", (e) => e.preventDefault());
+				$(field.label_area).append(
+					frappe.ui.tooltip($icon, {
+						text: __(field.df.description, null, field.df.parent),
+						delay: 0,
+						side: "bottom",
+					})
+				);
+			});
+	}
+
 	make() {
 		let me = this;
 
@@ -37,6 +54,7 @@ export default class ListSettings {
 			fields: list_view_settings.fields,
 		});
 		me.dialog.set_values(me.settings);
+		me.show_descriptions_as_tooltips();
 
 		// Collapse the unlabelled section that wraps fields_html — it adds
 		// an empty section-head + default section-body margins with no content.
@@ -193,6 +211,17 @@ export default class ListSettings {
 				</div>`;
 		}
 
+		let locked_notes = [];
+		if (me.fields.length) {
+			locked_notes.push(
+				__("{0} is always the first column.", [__(me.fields[0].label, null, me.doctype)])
+			);
+		}
+		if (me.fields.some(is_status_field)) {
+			locked_notes.push(__("{0} is always shown.", [__("Status")]));
+		}
+		let locked_note = locked_notes.join(" ");
+
 		fields_html.html(`
 			<div class="form-group">
 				<div class="text-right mb-1">
@@ -220,6 +249,7 @@ export default class ListSettings {
 				<div class="control-input-wrapper">
 				${fields}
 				</div>
+				<p class="help-box small text-extra-muted">${locked_note}</p>
 			</div>
 		`);
 

@@ -11,6 +11,7 @@ import frappe
 import frappe.defaults
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 from frappe.model import data_fieldtypes
+from frappe.model.utils import is_single_doctype
 from frappe.permissions import filter_allowed_docs_for_doctype
 from frappe.utils import cstr, now_datetime, nowdate, nowtime
 
@@ -41,7 +42,7 @@ def make_new_doc(doctype):
 	doc["doctype"] = doctype
 	doc["__islocal"] = 1
 
-	if not getattr(doc.meta, "issingle", False):
+	if not is_single_doctype(doctype):
 		doc["__unsaved"] = 1
 
 	assert doc["doctype"] == doctype, "new doc template must carry the requested doctype"

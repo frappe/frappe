@@ -161,6 +161,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Set during setup. Existing records use this time zone.",
    "fieldname": "time_zone",
    "fieldtype": "Select",
    "label": "Time Zone",
@@ -801,7 +802,7 @@
   },
   {
    "default": "0",
-   "description": "If enabled, only System Managers can upload public files. Other users can't see the checkbox <i>Is Private</i> in the upload dialog.",
+   "description": "If enabled, only System Managers can upload public files. For other users, the <i>Private</i> checkbox in the upload dialog is locked.",
    "fieldname": "only_allow_system_managers_to_upload_public_files",
    "fieldtype": "Check",
    "label": "Only allow System Managers to upload public files"
@@ -926,7 +927,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 14:00:00.000000",
+ "modified": "2026-12-10 14:38:54.494528",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
