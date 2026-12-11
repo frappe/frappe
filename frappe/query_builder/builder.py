@@ -5,7 +5,7 @@ from copy import copy
 
 from pypika import MySQLQuery, Order, PostgreSQLQuery, SQLLiteQuery, terms
 from pypika.dialects import MySQLQueryBuilder, PostgreSQLQueryBuilder, SQLLiteQueryBuilder
-from pypika.queries import QueryBuilder, Schema, Table
+from pypika.queries import Join, JoinOn, JoinUsing, QueryBuilder, Schema, Table
 from pypika.terms import Criterion, EmptyCriterion, Field, Function, Term
 from pypika.utils import QueryException, builder
 
@@ -214,7 +214,43 @@ class RecursiveSQLLiteQueryBuilder(RecursiveCTEMixin, SQLLiteQueryBuilder):
 			query += f" WHERE {where}"
 		return query
 
+	def _rewrite_update_joins_as_from(self) -> "RecursiveSQLLiteQueryBuilder":
+		"""SQLite's UPDATE has no JOIN clause on the target table, only a FROM clause whose
+		tables may themselves carry join predicates (see
+		https://www.sqlite.org/lang_update.html#update_from). Fold each join's item into FROM
+		and its ON/USING criterion into WHERE so `.update(t1).join(t2).on(cond)` renders as
+		`UPDATE t1 SET ... FROM t2 WHERE cond`."""
+		clone = copy(self)
+		clone._from = [*self._from]
+		wheres = self._wheres
+
+		for join in self._joins:
+			if isinstance(join, JoinOn):
+				criterion = join.criterion
+			elif isinstance(join, JoinUsing):
+				criterion = None
+				for field in join.fields:
+					constituent = Field(field.name, table=self._update_table) == Field(
+						field.name, table=join.item
+					)
+					criterion = constituent if criterion is None else criterion & constituent
+			elif type(join) is Join:
+				criterion = None
+			else:
+				raise QueryException(f"Unsupported join type for a SQLite UPDATE: {type(join).__name__}")
+
+			clone._from.append(join.item)
+			if criterion is not None:
+				wheres = criterion if wheres is None else wheres & criterion
+
+		clone._wheres = wheres
+		clone._joins = []
+		return clone
+
 	def get_sql(self, with_alias: bool = False, subquery: bool = False, **kwargs) -> str:
+		if self._update_table and self._joins:
+			return self._rewrite_update_joins_as_from().get_sql(with_alias, subquery, **kwargs)
+
 		self._set_kwargs_defaults(kwargs)
 		query = super().get_sql(with_alias, subquery, **kwargs)
 		return query + self._on_conflict_sql(**kwargs) + self._on_conflict_action_sql(**kwargs)
