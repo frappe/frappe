@@ -13,6 +13,7 @@ from ldap3 import MOCK_SYNC, OFFLINE_AD_2012_R2, OFFLINE_SLAPD_2_4, Connection, 
 import frappe
 from frappe.exceptions import MandatoryError, ValidationError
 from frappe.integrations.doctype.ldap_settings.ldap_settings import LDAPSettings
+from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
 
@@ -60,9 +61,9 @@ class LDAP_TestCase:
 
 	@classmethod
 	def setUpClass(cls):
+		super().setUpClass()
+		# the class rollback brings back the site's LDAP Settings and these users
 		cls.clean_test_users()
-		# Save user data for restoration in tearDownClass()
-		cls.user_ldap_settings = frappe.get_doc("LDAP Settings")
 
 		# Create test user1
 		cls.user1doc = {
@@ -145,18 +146,8 @@ class LDAP_TestCase:
 
 	@classmethod
 	def tearDownClass(cls):
-		with contextlib.suppress(Exception):
-			frappe.get_doc("LDAP Settings").delete()
-
-		# return doc back to user data
-		with contextlib.suppress(Exception):
-			cls.user_ldap_settings.save()
-
-		# Clean-up test users
-		cls.clean_test_users()
-
-		# Clear OpenLDAP connection
 		cls.connection = None
+		super().tearDownClass()
 
 	@mock_ldap_connection
 	def test_mandatory_fields(self):
@@ -338,6 +329,8 @@ class LDAP_TestCase:
 			"mobile_no": "0421 123 456",
 		}
 		test_user = frappe.get_doc("User", get_user_by_email(test_user_data["email"]))
+		# as a login does before it updates the fields; an earlier test used to leave this behind
+		self.test_class.sync_roles(test_user)
 		self.test_class.update_user_fields(test_user, test_user_data)
 		updated_user = frappe.get_doc("User", test_user.name)
 
@@ -602,7 +595,7 @@ class LDAP_TestCase:
 		self.assertTrue(len(method_return) == 6)  # there are 6 fields in mock_ldap for use
 
 
-class Test_OpenLDAP(LDAP_TestCase, TestCase):
+class Test_OpenLDAP(LDAP_TestCase, IntegrationTestCase):
 	TEST_LDAP_SERVER = "OpenLDAP"
 	TEST_LDAP_SEARCH_STRING = "(uid={0})"
 	DOCUMENT_GROUP_MAPPINGS: typing.ClassVar[list] = [
@@ -626,7 +619,7 @@ class Test_OpenLDAP(LDAP_TestCase, TestCase):
 	]
 
 
-class Test_ActiveDirectory(LDAP_TestCase, TestCase):
+class Test_ActiveDirectory(LDAP_TestCase, IntegrationTestCase):
 	TEST_LDAP_SERVER = "Active Directory"
 	TEST_LDAP_SEARCH_STRING = "(samaccountname={0})"
 	DOCUMENT_GROUP_MAPPINGS: typing.ClassVar[list] = [
