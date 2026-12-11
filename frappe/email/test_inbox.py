@@ -19,4 +19,3 @@ class TestInbox(IntegrationTestCase):
 		# names as a native list instead of a JSON string (frappe.parse_json passthrough);
 		# the communication has no uid so it is skipped, but the parse_json loop is exercised
 		create_email_flag_queue([comm.name], "Read")
-		comm.delete()
