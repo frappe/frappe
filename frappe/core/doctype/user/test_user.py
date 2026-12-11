@@ -1615,7 +1615,7 @@ def test_user(
 		user.flags.email_as_id = email_as_id
 		user.insert()
 		yield user
-		commit and frappe.db.commit()
+		commit and frappe.db.commit()  # the caller needs the user in another process; nosemgrep
 	finally:
 		contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
 		if commit:
