@@ -283,10 +283,6 @@
     margin-inline-start: 0;
 }
 
-[dir="rtl"] .es-menu__chevron {
-    transform: scaleX(-1);
-}
-
 /* ---- empty state ---- */
 .es-menu__empty {
     padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);

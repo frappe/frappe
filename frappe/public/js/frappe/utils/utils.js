@@ -1536,6 +1536,15 @@ Object.assign(frappe.utils, {
 		blue: "#0289F7",
 		gray: "#7B808A",
 	},
+	directional_icon(icon_name) {
+		const mirrored = {
+			"chevron-left": "chevron-right",
+			"chevron-right": "chevron-left",
+			"arrow-left": "arrow-right",
+			"arrow-right": "arrow-left",
+		};
+		return (frappe.utils.is_rtl() && mirrored[icon_name]) || icon_name;
+	},
 	icon(
 		icon_name,
 		size = "sm",
@@ -1550,7 +1559,7 @@ Object.assign(frappe.utils, {
 		}
 		let size_class = "";
 
-		icon_name = `${"#icon-" + icon_name}`;
+		icon_name = `#icon-${frappe.utils.directional_icon(icon_name)}`;
 		if (typeof size == "object") {
 			icon_style += ` width: ${size.width}; height: ${size.height}`;
 		} else {
