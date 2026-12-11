@@ -27,9 +27,6 @@ def _model(**overrides: Any) -> dict:
 
 
 class TestFlowProviderValidation(IntegrationTestCase):
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_a_provider_is_a_known_litellm_name_with_an_http_base_url(self):
 		for overrides, error in (
 			({"provider": "not-a-real-provider"}, "Unknown provider"),
@@ -49,9 +46,6 @@ class TestFlowProviderValidation(IntegrationTestCase):
 
 
 class TestProviderCredentialResolution(IntegrationTestCase):
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_a_model_takes_what_it_lacks_from_its_enabled_provider(self):
 		for label, provider, model, key, expected in (
 			("the provider's key", {}, {}, "api_key", "sk-from-provider"),
@@ -79,9 +73,6 @@ SITE_KEY = {"ai_keys": [{"gateway_url": "https://ai.example.com", "api_key": "gr
 
 class TestSiteKeyCredentials(IntegrationTestCase):
 	"""A Grove model is called with the key Frappe Cloud writes into site config."""
-
-	def tearDown(self):
-		frappe.db.rollback()
 
 	def _grove_model(self, model: str) -> str:
 		if not frappe.db.exists("Flow Provider", "grove"):

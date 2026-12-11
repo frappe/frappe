@@ -69,7 +69,6 @@ class MemoryCase(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 		frappe.clear_document_cache("Flow Knowledge Settings", "Flow Knowledge Settings")
 		store.drop_table()
 

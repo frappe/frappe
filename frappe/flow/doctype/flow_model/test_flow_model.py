@@ -25,9 +25,6 @@ def _model(**overrides: Any) -> dict:
 
 
 class TestFlowModelValidation(IntegrationTestCase):
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_a_valid_model_is_saved_trimmed(self):
 		doc = frappe.get_doc(
 			_model(
@@ -81,9 +78,6 @@ class TestFlowModelProvider(IntegrationTestCase):
 		if not frappe.db.exists("Flow Provider", "anthropic"):
 			frappe.get_doc({"doctype": "Flow Provider", "provider": "anthropic"}).insert()
 
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_a_linked_provider_prefixes_the_model_id_once(self):
 		for i, model_id in enumerate(("claude-sonnet-4-6", "anthropic/claude-sonnet-4-6")):
 			with self.subTest(model_id=model_id):
@@ -96,9 +90,6 @@ class TestFlowModelProvider(IntegrationTestCase):
 
 
 class TestContextWindow(IntegrationTestCase):
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_detect_reads_litellms_max_input_tokens(self):
 		catalog = {
 			"anthropic/claude-x": {"max_input_tokens": 200000},
@@ -143,7 +134,6 @@ class TestContextWindow(IntegrationTestCase):
 class TestProviderModels(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_grove_lists_both_its_apis_with_the_site_key_and_never_loads_litellm(self):
 		site_key = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
