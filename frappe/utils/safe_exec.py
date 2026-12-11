@@ -428,6 +428,14 @@ def validate_request_address(ip: str):
 	except ValueError:
 		raise BlockedRequest(f"Could not parse address: {ip}")
 
+	if addr.version == 6:
+		if addr.is_site_local:
+			raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+		# Python reports NAT64 and IPv4-compatible addresses as global; check the embedded IPv4
+		if addr in ipaddress.ip_network("64:ff9b::/96") or addr in ipaddress.ip_network("::/96"):
+			addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+
 	if not addr.is_global:
 		raise BlockedRequest("Requests to internal network addresses are not permitted")
 
