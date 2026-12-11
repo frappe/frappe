@@ -177,11 +177,6 @@
 			padding-inline: calc(var(--spacing) * 2 - 1px);
 		}
 
-		// stacked, the three chevrons line up with the condition button's
-		.es-combobox {
-			padding-inline-end: calc(var(--spacing) * 2);
-		}
-
 		.es-combobox__chevron,
 		.condition > .icon,
 		.select-icon .icon {

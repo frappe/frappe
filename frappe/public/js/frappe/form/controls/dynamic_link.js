@@ -1,8 +1,13 @@
 frappe.ui.form.ControlDynamicLink = class ControlDynamicLink extends frappe.ui.form.ControlLink {
 	get_options() {
 		let options = "";
+		// a cell has grid_row; its row's expanded form has it on the layout
+		const grid_row = this.grid_row || this.layout?.grid_row;
 		if (this.df.get_options) {
 			options = this.df.get_options(this);
+		} else if (grid_row) {
+			// a dialog's table rows are not in locals
+			options = grid_row.doc[this.df.options];
 		} else if (this.docname == null && cur_dialog) {
 			//for dialog box
 			options = cur_dialog.get_value(this.df.options);

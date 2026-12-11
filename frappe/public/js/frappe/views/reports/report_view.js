@@ -717,7 +717,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 		return {
 			initValue: (value) => {
-				return control.set_value(value);
+				const set = control.set_value(value);
+				// as a press on an empty form field does
+				if (!value && control.combobox) control.combobox.open();
+				return set;
 			},
 			setValue: (value) => {
 				control.set_value(value);

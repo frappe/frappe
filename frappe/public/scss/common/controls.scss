@@ -274,7 +274,8 @@
 
 .frappe-control:not([data-fieldtype="MultiSelectPills"]):not([data-fieldtype="Table MultiSelect"]) {
 	&.has-error {
-		input {
+		// the combobox paints its own error ring
+		input:not(.es-combobox__value) {
 			border: 1px solid var(--error-border);
 
 			&:focus {
@@ -287,7 +288,8 @@
 .frappe-control[data-fieldtype="MultiSelectPills"],
 .frappe-control[data-fieldtype="Table MultiSelect"] {
 	&.has-error {
-		.control-input {
+		// the combobox paints its own error ring
+		.control-input:not(:has(.es-combobox)) {
 			border: 1px solid var(--error-border);
 			border-radius: var(--radius);
 		}
@@ -903,4 +905,9 @@ label.switch-control {
 .frappe-control[data-fieldtype="Vue Component"] .vue-component-unavailable {
 	color: var(--text-muted);
 	font-size: var(--text-sm);
+}
+
+// the open-link arrow of Link fields, classic and combobox, points the way the page reads
+[dir="rtl"] :is(.link-field, .es-combobox) .btn-open svg {
+	transform: scaleX(-1);
 }
