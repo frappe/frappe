@@ -329,9 +329,9 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		$input.on("keydown", (e) => {
 			if (e.key == "Escape") {
 				$input.trigger("blur");
-			} else if (e.key === "Backspace" && !$input.val() && this.scope) {
+			} else if (e.key === "Backspace" && !$input.val() && this.scope_from_tab) {
 				e.preventDefault();
-				this.set_scope(this.scope_from_tab ? this.get_page_scope() : null);
+				this.set_scope(this.get_page_scope());
 				$input.trigger("input");
 			} else if (e.key === "Tab" && !e.shiftKey) {
 				const doctype = this.get_tab_scope(awesomplete);
