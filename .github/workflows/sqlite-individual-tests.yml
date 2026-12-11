@@ -96,7 +96,6 @@ jobs:
           db-root-password: db_root
           disable-web: true
           disable-socketio: true
-          # SQLite permits only one writer. Tests run serially in this job, hence disabling workers that can write queued setup jobs.
           disable-workers: true
       - name: Run Tests
         shell: bash

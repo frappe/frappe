@@ -231,6 +231,17 @@ if __name__ == "__main__":
 
 	if command == "selftest":
 		_selftest()
+	elif command == "build":
+		from coverage import Coverage
+
+		outfile, app_path, *data_files = args
+		existing = [f for f in data_files if Path(f).is_file()]
+		if existing:
+			cov = Coverage(data_file=str(Path(outfile).with_suffix(".cov")))
+			cov.combine(data_paths=existing, keep=True)
+			built = build(cov.get_data(), app_path)
+			Path(outfile).write_text(json.dumps(built))
+			print(f"Built impact map -> {outfile}: {len(built['map'])} source files")
 	elif command == "merge":
 		outfile, *infiles = args
 		parts = [json.loads(Path(f).read_text()) for f in infiles]

@@ -101,7 +101,7 @@ jobs:
         run: |
           module_args=()
           if [ -n "$SELECTED_TESTS" ]; then
-            printf '%s\n' $SELECTED_TESTS > "$RUNNER_TEMP/selected_tests.txt"
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
             module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
           fi
 
@@ -118,70 +118,12 @@ jobs:
             --retries 1 \
             --coverage \
             "${module_args[@]}" || status=1
-          if [ -f sites/coverage.xml ]; then
-            mv sites/coverage.xml sites/coverage-parallel.xml
-          fi
-
-          if [ "$SHARD" -eq 1 ]; then
-            redis-cli -p 11000 FLUSHDB
-            FRAPPE_SENTRY_DSN="" bench serve --port 8000 &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            web_pid=$!
-            FRAPPE_SENTRY_DSN="" bench worker --queue default &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            worker_default_pid=$!
-            FRAPPE_SENTRY_DSN="" bench worker --queue short,long &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            worker_other_pid=$!
-            cleanup_services() {
-              kill "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
-              wait "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
-            }
-            trap cleanup_services EXIT
-
-            if ! curl --fail --silent --show-error \
-              --retry 30 --retry-delay 1 --retry-connrefused \
-              http://test_site:8000/api/method/ping > /dev/null; then
-              echo "Frappe web server did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_start.log"
-              exit 1
-            fi
-
-            for service in web-server background-worker; do
-              if [ -n "$IMPACT_MAP_OUTFILE" ]; then
-                export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.$service"
-              fi
-              FRAPPE_TEST_WEB_SERVER=1 FRAPPE_TEST_BACKGROUND_WORKER=1 \
-                bench --site test_site run-tests \
-                  --app frappe \
-                  --test-service "$service" \
-                  --retries 1 \
-                  --coverage \
-                  "${module_args[@]}" || status=1
-              if [ -f sites/coverage.xml ]; then
-                mv sites/coverage.xml "sites/coverage-$service.xml"
-              fi
-            done
-
-            cleanup_services
-            trap - EXIT
-          fi
 
           if [ -n "$IMPACT_MAP_OUTFILE" ]; then
-            ./env/bin/python3 - "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" "$GITHUB_WORKSPACE/apps/frappe" "$GITHUB_WORKSPACE/sites"/.coverage.* <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          from coverage import Coverage
-
-          sys.path.insert(0, str(Path(sys.argv[2]) / ".github" / "helper"))
-          import impact_map
-
-          outfile, app_path, *data_files = sys.argv[1:]
-          existing = [f for f in data_files if Path(f).is_file()]
-          if existing:
-              cov = Coverage(data_file=str(Path(outfile).with_suffix(".cov")))
-              cov.combine(data_paths=existing, keep=True)
-              built = impact_map.build(cov.get_data(), app_path)
-              Path(outfile).write_text(json.dumps(built))
-          PY
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites/.coverage.parallel"
           fi
 
           exit "$status"
@@ -209,6 +151,117 @@ jobs:
       - name: Setup tmate session
         uses: mxschmitt/action-tmate@v3
         if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: |
+          cat bench_start.log || true
+          cd logs
+          for f in ${GITHUB_WORKSPACE}/*.log*; do
+            echo "Printing log: $f";
+            cat $f
+          done
+
+  services:
+    name: Integration (MariaDB, Services)
+    needs: checkrun
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 30 }}
+    env:
+      NODE_ENV: "production"
+      PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
+      DB_ROOT_PASSWORD: db_root
+    services:
+      mariadb:
+        image: mariadb:11.8
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=2g
+        env:
+          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
+      smtp_server:
+        image: rnwood/smtp4dev:3.7.1
+        ports:
+          - 2525:25
+          - 3000:80
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        name: Environment Setup
+        with:
+          python-version: '3.14'
+          node-version: 24
+          disable-socketio: true
+          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
+          db: mariadb
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+
+      - name: Wait for web server
+        run: |
+          if ! curl --fail --silent --show-error \
+            --retry 30 --retry-delay 1 --retry-connrefused \
+            http://test_site:8000/api/method/ping > /dev/null; then
+            echo "Frappe web server did not become ready"
+            cat "$GITHUB_WORKSPACE/bench_start.log"
+            exit 1
+          fi
+
+      - name: Run Service Tests
+        run: |
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+          fi
+
+          status=0
+          for service in web-server background-worker; do
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.$service"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service "$service" \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml "sites/coverage-$service.xml"
+            fi
+          done
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites"/.coverage.*
+          fi
+
+          exit "$status"
+        env:
+          DB: mariadb
+          FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && 'impact-map-mariadb-services.json' || '' }}
+          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
+
+      - name: Upload coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-mariadb-services
+          path: ./sites/*coverage*.xml
+
+      - name: Upload test impact map
+        if: ${{ github.event_name == 'schedule' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: impact-map-mariadb-services
+          path: ./sites/impact-map-*.json
 
       - name: Show bench output
         if: ${{ always() }}
@@ -327,7 +380,7 @@ jobs:
 
   coverage:
     name: Coverage Wrap Up
-    needs: [test, checkrun]
+    needs: [test, services, checkrun]
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
     steps:
@@ -359,16 +412,17 @@ jobs:
   # TIP: Require this single check in branch protection, e.g. Server / Success
   success:
     name: Server Success
-    needs: [checkrun, test, migrate]
+    needs: [checkrun, test, services, migrate]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Tests '${{ needs.test.result }}' / Migration '${{ needs.migrate.result }}'
+      - name: Tests '${{ needs.test.result }}' / Services '${{ needs.services.result }}' / Migration '${{ needs.migrate.result }}'
         shell: python
         run: |
           stati = [
             '${{ needs.checkrun.result }}',
             '${{ needs.test.result }}',
+            '${{ needs.services.result }}',
             '${{ needs.migrate.result }}',
           ]
 

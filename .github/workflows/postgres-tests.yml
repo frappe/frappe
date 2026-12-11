@@ -71,51 +71,89 @@ jobs:
 
       - name: Run Tests
         run: |
-          status=0
           bench --site test_site run-tests \
             --app frappe \
             --workers "$WORKERS" \
             --shard "$SHARD/$SHARDS" \
-            --retries 1 || status=1
-
-          if [ "$SHARD" -eq 1 ]; then
-            redis-cli -p 11000 FLUSHDB
-            FRAPPE_SENTRY_DSN="" bench serve --port 8000 &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            web_pid=$!
-            FRAPPE_SENTRY_DSN="" bench worker --queue default &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            worker_default_pid=$!
-            FRAPPE_SENTRY_DSN="" bench worker --queue short,long &>> "$GITHUB_WORKSPACE/bench_start.log" &
-            worker_other_pid=$!
-            cleanup_services() {
-              kill "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
-              wait "$web_pid" "$worker_default_pid" "$worker_other_pid" 2>/dev/null || true
-            }
-            trap cleanup_services EXIT
-
-            if ! curl --fail --silent --show-error \
-              --retry 30 --retry-delay 1 --retry-connrefused \
-              http://test_site:8000/api/method/ping > /dev/null; then
-              echo "Frappe web server did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_start.log"
-              exit 1
-            fi
-
-            for service in web-server background-worker; do
-              FRAPPE_TEST_WEB_SERVER=1 FRAPPE_TEST_BACKGROUND_WORKER=1 \
-                bench --site test_site run-tests \
-                  --app frappe \
-                  --test-service "$service" \
-                  --retries 1 || status=1
-            done
-
-            cleanup_services
-            trap - EXIT
-          fi
-
-          exit "$status"
+            --retries 1
         env:
           DB: postgres
           SHARD: ${{ matrix.index }}
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: |
+          cat bench_start.log || true
+          cd logs
+          for f in ${GITHUB_WORKSPACE}/*.log*; do
+            echo "Printing log: $f";
+            cat $f
+          done
+
+  services:
+    name: Integration (Postgres, Services)
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'postgres')
+      && (github.event.action != 'labeled' || github.event.label.name == 'postgres')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NODE_ENV: "production"
+      PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
+      DB_ROOT_PASSWORD: db_root
+    services:
+      postgres:
+        image: postgres:18.0
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_PASSWORD: travis
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+      smtp_server:
+        image: rnwood/smtp4dev:3.7.1
+        ports:
+          - 2525:25
+          - 3000:80
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        name: Environment Setup
+        with:
+          python-version: '3.14'
+          node-version: 24
+          disable-socketio: true
+          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
+          db: postgres
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+
+      - name: Wait for web server
+        run: |
+          if ! curl --fail --silent --show-error \
+            --retry 30 --retry-delay 1 --retry-connrefused \
+            http://test_site:8000/api/method/ping > /dev/null; then
+            echo "Frappe web server did not become ready"
+            cat "$GITHUB_WORKSPACE/bench_start.log"
+            exit 1
+          fi
+
+      - name: Run Service Tests
+        run: |
+          status=0
+          for service in web-server background-worker; do
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service "$service" \
+              --retries 1 || status=1
+          done
+          exit "$status"
+        env:
+          DB: postgres
 
       - name: Show bench output
         if: ${{ always() }}
