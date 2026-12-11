@@ -370,7 +370,9 @@ class CustomizeForm(Document):
 				"DocField", {"parent": self.doc_type, "fieldname": df.fieldname}, "allow_on_submit"
 			):
 				frappe.msgprint(
-					_("Row {0}: Not allowed to enable Allow on Submit for standard fields").format(df.idx)
+					_("You can't enable 'Allow on Submit' for standard field {0}").format(
+						frappe.bold(df.label or df.fieldname)
+					)
 				)
 				return False
 
@@ -381,7 +383,11 @@ class CustomizeForm(Document):
 			)
 			and (df.get(prop) == 0)
 		):
-			frappe.msgprint(_("Row {0}: Not allowed to disable Mandatory for standard fields").format(df.idx))
+			frappe.msgprint(
+				_("You can't disable 'Mandatory' for standard field {0}").format(
+					frappe.bold(df.label or df.fieldname)
+				)
+			)
 			return False
 
 		elif (
@@ -390,7 +396,9 @@ class CustomizeForm(Document):
 			and df.fieldtype in get_fields_not_allowed_in_list_view(meta)
 		):
 			frappe.msgprint(
-				_("'In List View' not allowed for type {0} in row {1}").format(df.fieldtype, df.idx)
+				_("You can't set 'In List View' for field {0} of type {1}").format(
+					frappe.bold(df.label or df.fieldname), df.fieldtype
+				)
 			)
 			return False
 
@@ -623,8 +631,8 @@ class CustomizeForm(Document):
 
 		else:
 			frappe.throw(
-				_("Fieldtype cannot be changed from {0} to {1} in row {2}").format(
-					old_value, new_value, df.idx
+				_("Fieldtype of {0} cannot be changed from {1} to {2}").format(
+					frappe.bold(df.label or df.fieldname), old_value, new_value
 				)
 			)
 
