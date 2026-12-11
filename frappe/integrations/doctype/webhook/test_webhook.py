@@ -129,13 +129,13 @@ def _forget_webhook_queue():
 class TestWebhook(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
-		# delete any existing webhooks
-		frappe.db.delete("Webhook")
-		# Delete existing logs if any
-		frappe.db.delete("Webhook Request Log")
 		super().setUpClass()
-		# create test webhooks
+		# the class rollback brings back the site's webhooks and logs
+		frappe.db.delete("Webhook")
+		frappe.db.delete("Webhook Request Log")
 		cls.create_sample_webhooks()
+		# but not the webhook list cached from the test's webhooks
+		frappe.db.after_rollback.add(lambda: frappe.client_cache.delete_value("webhooks"))
 
 	@classmethod
 	def create_sample_webhooks(cls):
@@ -164,15 +164,6 @@ class TestWebhook(IntegrationTestCase):
 			wh.update(wh_fields)
 			wh.insert()
 			cls.sample_webhooks.append(wh)
-		frappe.db.commit()  # nosemgrep
-
-	@classmethod
-	def tearDownClass(cls):
-		# delete any existing webhooks
-		frappe.db.rollback()
-		frappe.db.delete("Webhook")
-		frappe.db.commit()
-		frappe.client_cache.delete_value("webhooks")
 
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def setUp(self):
