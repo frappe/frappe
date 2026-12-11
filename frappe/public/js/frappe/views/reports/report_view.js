@@ -1,9 +1,7 @@
 /**
  * frappe.views.ReportView
  */
-import DataTable from "frappe-datatable";
-
-window.DataTable = DataTable;
+window.DataTable = frappe.DataTable;
 frappe.provide("frappe.views");
 
 frappe.views.ReportView = class ReportView extends frappe.views.ListView {
@@ -320,7 +318,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 	setup_datatable(values) {
 		this.$datatable_wrapper.empty();
-		this.datatable = new DataTable(this.$datatable_wrapper[0], {
+		this.datatable = new frappe.DataTable(this.$datatable_wrapper[0], {
 			columns: this.columns,
 			data: this.get_data(values),
 			getEditor: this.get_editing_object.bind(this),
