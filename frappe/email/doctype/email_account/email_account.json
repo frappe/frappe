@@ -111,6 +111,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.service != \"Frappe Mail\" && !doc.backend_app_flow",
+   "description": "Use if this account's login is different from its email address.",
    "fieldname": "login_id_is_different",
    "fieldtype": "Check",
    "hide_days": 1,
