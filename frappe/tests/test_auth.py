@@ -45,7 +45,7 @@ def add_user(email, password, username=None, mobile_no=None):
 	user.new_password = password
 	user.simultaneous_sessions = 1
 	user.add_roles("System Manager")
-	frappe.db.commit()
+	frappe.db.commit()  # the web server must see the user; nosemgrep
 	return user.name
 
 
