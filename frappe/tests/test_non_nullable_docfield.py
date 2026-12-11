@@ -2,6 +2,7 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.database.schema import DBTable
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestNonNullableDocfield(IntegrationTestCase):
@@ -16,6 +17,8 @@ class TestNonNullableDocfield(IntegrationTestCase):
 				},
 			],
 		)
+		# creating a DocType commits on MariaDB, so the rollback after the test does not remove it
+		self.addCleanup(drop_test_doctypes, doc.name)
 		doc.insert()
 		self.doctype_name = doc.name
 
@@ -28,6 +31,7 @@ class TestNonNullableDocfield(IntegrationTestCase):
 				}
 			]
 		)
+		self.addCleanup(drop_test_doctypes, nullable_doc.name)
 		nullable_doc.insert()
 		self.nullable_doctype_name = nullable_doc.name
 

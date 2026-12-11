@@ -38,6 +38,7 @@ from frappe.query_builder.functions import (
 )
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_system_timezone
 
 
@@ -813,6 +814,8 @@ class TestBuilderBase:
 				},
 			],
 		)
+		# creating a DocType commits on MariaDB, so the rollback after the test does not remove it
+		self.addCleanup(drop_test_doctypes, doc.name)
 		doc.insert()
 		self.doctype_name = doc.name
 		frappe.db.truncate(self.doctype_name)
@@ -829,7 +832,6 @@ class TestBuilderBase:
 		self.assertEqual(frappe.qb.min(self.doctype_name, "number"), 1)
 		self.assertAlmostEqual(frappe.qb.avg(self.doctype_name, "number"), 2.666, places=2)
 		self.assertEqual(frappe.qb.sum(self.doctype_name, "number"), 8.0)
-		frappe.db.rollback()
 
 
 class TestParameterization(IntegrationTestCase):
@@ -1208,9 +1210,10 @@ class TestOperatorIn(IntegrationTestCase):
 				},
 			],
 		)
+		# creating a DocType commits on MariaDB, so the rollback after the test does not remove it
+		self.addCleanup(drop_test_doctypes, test_doctype.name)
 		test_doctype.insert()
 		self.test_doctype_name = test_doctype.name
-		self.addCleanup(frappe.delete_doc, "DocType", self.test_doctype_name)
 
 		doc_null = frappe.get_doc({"doctype": self.test_doctype_name, "test_field": None})
 		doc_null.insert()
