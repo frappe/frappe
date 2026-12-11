@@ -439,6 +439,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	fetch_records(txt, seq) {
+		if (seq !== this._hook_search_seq) return;
 		const doctype = this.scope;
 		this.add_late_results(
 			frappe
