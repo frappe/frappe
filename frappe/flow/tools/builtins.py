@@ -8,7 +8,7 @@ import json
 import re
 from collections.abc import Callable
 from functools import partial
-from typing import Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 import frappe
 from frappe import _
@@ -23,13 +23,9 @@ from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
 
-<<<<<<< HEAD
-=======
 if TYPE_CHECKING:
-	from frappe.core.doctype.docfield.docfield import DocField
 	from frappe.model.meta import Meta
 
->>>>>>> dedeb7c (fix(flow): read_records returns a table field's rows instead of dropping it)
 MAX_READ_LIMIT = 200
 LAYOUT_FIELDTYPES = frozenset({"Section Break", "Column Break", "Tab Break", "HTML", "Heading"})
 _CONFIRM_STR_LIMIT = 120
