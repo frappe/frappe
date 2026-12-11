@@ -5,26 +5,25 @@
 			<div class="min-w-[400px] p-2">
 				<div
 					v-if="filters.length"
-					v-for="(filter, i) in filters"
-					:key="i"
-					id="filter-list"
-					class="mb-3 flex items-center justify-between gap-2"
+					class="mb-3 grid grid-cols-[auto_minmax(0,auto)_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3"
 				>
-					<div class="flex min-w-0 flex-1 items-center gap-2">
-						<div class="w-13 flex-shrink-0 pl-2 text-end text-base text-ink-gray-5">
+					<template v-for="(filter, i) in filters" :key="i">
+						<div class="w-13 pl-2 text-end text-base text-ink-gray-5">
 							{{ i == 0 ? "Where" : "And" }}
 						</div>
-						<div id="fieldname" class="w-36 flex-shrink-0">
+						<div id="fieldname" class="min-w-0 max-w-40">
 							<Combobox
 								class="w-full"
+								trigger="button"
 								:options="fields"
 								:modelValue="filter.fieldname"
 								@update:modelValue="(fieldname: string) => setField(i, fieldname)"
 								placeholder="Filter by..."
 							/>
 						</div>
-						<div id="operator" class="flex-shrink-0">
+						<div id="operator">
 							<FormControl
+								class="w-full"
 								type="select"
 								:modelValue="filter.operator"
 								@update:modelValue="setOperator(filter, $event)"
@@ -32,7 +31,7 @@
 								placeholder="Operator"
 							/>
 						</div>
-						<div id="value" class="min-w-0 flex-1">
+						<div id="value" class="min-w-0">
 							<Code
 								v-if="filter.expression"
 								language="javascript"
@@ -55,19 +54,19 @@
 								@update:modelValue="(value: FilterValue) => (filter.value = value)"
 							/>
 						</div>
-					</div>
-					<div class="flex flex-shrink-0">
-						<Button
-							v-if="filter.operator !== 'is'"
-							:variant="filter.expression ? 'subtle' : 'ghost'"
-							:class="{ '!text-ink-gray-5': !filter.expression }"
-							icon="lucide-braces"
-							:tooltip="getExpressionToggleLabel(filter)"
-							:aria-label="getExpressionToggleLabel(filter)"
-							@click="toggleExpression(filter)"
-						/>
-						<Button variant="ghost" icon="lucide-x" @click="removeFilter(i)" />
-					</div>
+						<div class="flex justify-end">
+							<Button
+								v-if="filter.operator !== 'is'"
+								:variant="filter.expression ? 'subtle' : 'ghost'"
+								:class="{ '!text-ink-gray-5': !filter.expression }"
+								icon="lucide-braces"
+								:tooltip="getExpressionToggleLabel(filter)"
+								:aria-label="getExpressionToggleLabel(filter)"
+								@click="toggleExpression(filter)"
+							/>
+							<Button variant="ghost" icon="lucide-x" @click="removeFilter(i)" />
+						</div>
+					</template>
 				</div>
 				<div v-else class="mb-3 flex h-7 items-center px-3 text-sm text-ink-gray-5">
 					Empty - Choose a field to filter by
