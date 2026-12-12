@@ -61,6 +61,24 @@ class TestPrintFormat(IntegrationTestCase):
 
 		self.addCleanup(os.remove, exported_doc_path)
 
+	def test_form_meta_counts_the_copies_of_a_format(self):
+		from frappe.desk.form.meta import FormMeta
+
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="{{ copy_label }}",
+			copies=[{"label": "Original"}, {"label": "Duplicate"}],
+		).insert()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		print_formats = FormMeta("Note").get("__print_formats")
+
+		self.assertIn((print_format.name, 2), [(row.name, row["__copies"]) for row in print_formats])
+
 
 class TestPrintFormatBuilderElements(IntegrationTestCase):
 	"""Image and Barcode layout elements of the beta print format builder."""

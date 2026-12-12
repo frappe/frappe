@@ -1045,7 +1045,8 @@ class TypstEmitter:
 		if not markup or not has_jinja(markup):
 			return markup
 		try:
-			return render_typst_template(markup, {"doc": self.doc}).strip()
+			context = {"doc": self.doc, "copy_label": self.doc.flags.copy_label or ""}
+			return render_typst_template(markup, context).strip()
 		except Exception as e:
 			frappe.throw(
 				_("The Typst block could not render its template: {0}").format(str(e)[:300]),
