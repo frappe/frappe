@@ -53,7 +53,6 @@ class WorkerSite:
 	db_user: str | None = None
 	is_ephemeral: bool = False
 	redis_process: subprocess.Popen | None = None
-	shm_dir: Path | None = None
 
 
 @dataclass
@@ -136,21 +135,6 @@ def load_module_timings(path: str | Path) -> dict[str, float]:
 	raw = timings_file.read_text(encoding="utf-8").strip()
 	if not raw:
 		return {}
-	if raw.startswith("<"):
-		timings: dict[str, float] = {}
-		root = ET.fromstring(raw)
-		for testcase in root.iter("testcase"):
-			classname = testcase.attrib.get("classname") or ""
-			if "." not in classname:
-				continue
-			module_name = classname.rsplit(".", 1)[0]
-			try:
-				duration = float(testcase.attrib.get("time", "0"))
-			except ValueError:
-				continue
-			if duration > 0:
-				timings[module_name] = round(timings.get(module_name, 0.0) + duration, 3)
-		return timings
 	data = json.loads(raw)
 	if not isinstance(data, dict):
 		return {}
@@ -341,20 +325,6 @@ def _root_connection(live_sites_path: Path, site: str, db_type: str, root_creds:
 		frappe.destroy()
 
 
-def _sqlite_shm_root(sites_path: Path, min_free_bytes: int = 512 * 1024 * 1024) -> Path | None:
-	shm = Path("/dev/shm")
-	if not shm.is_dir() or not os.access(shm, os.W_OK | os.X_OK):
-		return None
-	try:
-		if os.stat(sites_path).st_dev == os.stat(shm).st_dev:
-			return None
-		if shutil.disk_usage(shm).free < min_free_bytes:
-			return None
-	except OSError:
-		return None
-	return shm
-
-
 def clone_sqlite_worker_site(
 	live_sites_path: Path, temp_sites_dir: Path, source_site: str, worker_index: int
 ) -> WorkerSite:
@@ -378,32 +348,17 @@ def clone_sqlite_worker_site(
 	target_site, target_dir = _create_worker_site_skeleton(
 		live_sites_path, temp_sites_dir, source_site, worker_index, {**config, "db_name": target_db_name}
 	)
-	source_db_size = source_db.stat().st_size
-	shm_dir: Path | None = None
-	if shm_root := _sqlite_shm_root(
-		temp_sites_dir, min_free_bytes=max(512 * 1024 * 1024, source_db_size * 3)
-	):
-		shm_dir = shm_root / f"frappe-parallel-tests-{target_db_name}"
-		target_db_dir = shm_dir / "db"
-		target_db_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-		(target_dir / "db").symlink_to(target_db_dir)
-	else:
-		target_db_dir = target_dir / "db"
-		target_db_dir.mkdir(mode=0o700, exist_ok=True)
+	target_db_dir = target_dir / "db"
+	target_db_dir.mkdir(mode=0o700, exist_ok=True)
 	target_db = target_db_dir / f"{target_db_name}.db"
 
-	try:
-		with (
-			closing(sqlite3.connect(f"{source_db.as_uri()}?mode=ro", uri=True)) as src,
-			closing(sqlite3.connect(target_db)) as dst,
-		):
-			dst.execute("PRAGMA synchronous=OFF")
-			dst.execute("PRAGMA journal_mode=OFF")
-			src.backup(dst)
-	except Exception:
-		if shm_dir is not None:
-			shutil.rmtree(shm_dir, ignore_errors=True)
-		raise
+	with (
+		closing(sqlite3.connect(f"{source_db.as_uri()}?mode=ro", uri=True)) as src,
+		closing(sqlite3.connect(target_db)) as dst,
+	):
+		dst.execute("PRAGMA synchronous=OFF")
+		dst.execute("PRAGMA journal_mode=OFF")
+		src.backup(dst)
 
 	return WorkerSite(
 		name=target_site,
@@ -411,7 +366,6 @@ def clone_sqlite_worker_site(
 		db_type="sqlite",
 		db_name=target_db_name,
 		is_ephemeral=True,
-		shm_dir=shm_dir,
 	)
 
 
@@ -723,8 +677,6 @@ def cleanup_worker_sites(
 		site_dir = ws.sites_path / ws.name
 		if site_dir.exists() and site_dir.resolve().parent == ws.sites_path.resolve():
 			shutil.rmtree(site_dir, ignore_errors=True)
-		if ws.shm_dir is not None and ws.shm_dir.exists():
-			shutil.rmtree(ws.shm_dir, ignore_errors=True)
 
 	ephemeral = [ws for ws in ephemeral_sites if GENERATED_DB_NAME_RE.match(ws.db_name or "")]
 	if not ephemeral:

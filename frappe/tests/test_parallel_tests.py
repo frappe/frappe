@@ -27,7 +27,6 @@ from frappe.testing.parallel import (
 	_check_xmlrunner,
 	_filter_mariadb_dump,
 	_load_lightmode_module_suite,
-	_sqlite_shm_root,
 	apply_module_timings,
 	cleanup_worker_sites,
 	clone_sqlite_worker_site,
@@ -160,16 +159,6 @@ class TestParallelTests(UnitTestCase):
 			self.assertNotEqual(cloned_cfg["db_name"], "primary_db")
 			with closing(sqlite3.connect(cloned_dir / "db" / f"{cloned_cfg['db_name']}.db")) as reader:
 				self.assertEqual(reader.execute("SELECT name FROM items").fetchall(), [("from-wal",)])
-
-			shm_dir = worker_site.shm_dir
-			if shm_dir is not None:
-				self.assertTrue((cloned_dir / "db").is_symlink())
-				self.assertTrue(shm_dir.is_dir())
-			cleanup_worker_sites([worker_site], live_sites, "primary.localhost")
-			if shm_dir is not None:
-				self.assertFalse(shm_dir.exists())
-
-			self.assertIsNone(_sqlite_shm_root(temp_sites, min_free_bytes=10**18))
 
 	def test_provision_worker_sites_validation_and_backends(self):
 		with tempfile.TemporaryDirectory() as tmp:
@@ -527,16 +516,6 @@ class TestParallelTests(UnitTestCase):
 				load_module_timings(json_path),
 				{"frappe.tests.test_small": 200.0, "frappe.tests.test_mid": 100.0},
 			)
-
-			xml_path = tmp_dir / "junit.xml"
-			xml_path.write_text(
-				'<testsuites><testsuite name="s">'
-				'<testcase classname="frappe.tests.test_a.TestA" name="t1" time="1.5"/>'
-				'<testcase classname="frappe.tests.test_a.TestA" name="t2" time="2.5"/>'
-				"</testsuite></testsuites>",
-				encoding="utf-8",
-			)
-			self.assertEqual(load_module_timings(xml_path), {"frappe.tests.test_a": 4.0})
 
 			targets = [
 				ModuleTarget(app="frappe", module="frappe.tests.test_big_fast", size=100_000),

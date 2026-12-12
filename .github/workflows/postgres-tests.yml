@@ -72,7 +72,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
-          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=2g
+          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=4g
       smtp_server:
         image: rnwood/smtp4dev:3.7.1
         ports:
@@ -150,7 +150,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
-          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=2g
+          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=4g
       smtp_server:
         image: rnwood/smtp4dev:3.7.1
         ports:
