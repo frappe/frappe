@@ -40,7 +40,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	add_back_entry() {
 		if (this.back_entry) return;
 		this.back_entry = true;
-		history.pushState(history.state, "", location.href);
+		history.pushState({ ...history.state, gantt_panel: true }, "", location.href);
 	}
 
 	on_back = (e) => {
@@ -62,6 +62,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	drop_back_entry() {
 		if (!this.back_entry) return;
 		this.back_entry = false;
+		// another page was opened on top of it: Back would leave the Gantt
+		if (!history.state?.gantt_panel) return;
 		this.leaving_back_entry = true;
 		history.back();
 	}
@@ -913,8 +915,10 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const saves = new Map();
 		for (const change of log) {
 			const key = `${change.on}|${change.by}`;
-			if (!saves.has(key)) saves.set(key, { on: change.on, by: change.by, was: {} });
+			if (!saves.has(key))
+				saves.set(key, { on: change.on, by: change.by, was: {}, now: {} });
 			saves.get(key).was[change.field] = this.view.shown_date(change.field, change.old);
+			saves.get(key).now[change.field] = this.view.shown_date(change.field, change.new);
 		}
 		const list = document.createElement("div");
 		list.append(this.make("p", "gantt-panel-link-title", __("Date changes")));
@@ -930,6 +934,12 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 					: was_end
 					? __("end was {0}", [timeline.format(was_end)])
 					: "";
+			const [now_start, now_end] = [save.now[start], save.now[end]];
+			const now =
+				now_start && now_end
+					? timeline.format_range(now_start, now_end)
+					: timeline.format(now_start || now_end);
+			const when = frappe.datetime.prettyDate(save.on);
 			const row = this.make("div", "gantt-panel-change");
 			const user = frappe.user_info(save.by);
 			const body = this.make("div", "gantt-panel-change-body");
@@ -937,9 +947,11 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				this.make(
 					"div",
 					"gantt-panel-change-text",
-					__("{0} moved it · {1}", [user.fullname, frappe.datetime.prettyDate(save.on)])
+					was
+						? __("{0} moved it · {1}", [user.fullname, when])
+						: __("{0} set the dates · {1}", [user.fullname, when])
 				),
-				this.make("div", "gantt-panel-link-meta", was)
+				this.make("div", "gantt-panel-link-meta", was || __("to {0}", [now]))
 			);
 			row.append(
 				$(
@@ -976,9 +988,13 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const row = this.make("button", "gantt-panel-link");
 		row.type = "button";
 		const [text, kind] = Array.isArray(meta) ? meta : [meta];
-		if (task.state) row.append(this.make("span", `gantt-key-dot state-${task.state}`));
+		// a note's longer text would squeeze the name away
+		if (kind) row.classList.add("stacked");
+		const head = this.make("span", "gantt-panel-link-head");
+		if (task.state) head.append(this.make("span", `gantt-key-dot state-${task.state}`));
+		head.append(this.make("span", "gantt-panel-link-name ellipsis", task.name));
 		row.append(
-			this.make("span", "gantt-panel-link-name ellipsis", task.name),
+			head,
 			this.make("span", `gantt-panel-link-meta ${kind ? `gantt-note ${kind}` : ""}`, text)
 		);
 		if (task.late_days > 0) {

@@ -287,6 +287,15 @@ $gantt-panel-width: 22rem;
 	gap: calc(var(--spacing) * 0.5);
 }
 
+.gantt-panel-link-head {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--padding-sm);
+	max-width: 100%;
+	min-width: 0;
+}
+
 .gantt-panel-link-name {
 	flex: 1;
 	max-width: 100%;
@@ -404,33 +413,10 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 	max-width: calc(var(--spacing) * 36);
 }
 
-// looks like the Filter button's count; only a phone, which hides the label, shows it
-.gantt-group-selector .gantt-group-button-count {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: calc(var(--spacing) * 5);
-	height: calc(var(--spacing) * 5);
-	padding-inline: var(--spacing);
-	border-radius: var(--radius-2);
-	background-color: var(--surface-base);
-	box-shadow: var(--elevation-sm);
-	font-size: var(--text-xs);
-	font-weight: var(--font-weight-medium);
-	color: var(--ink-gray-8);
-}
-
+// the count is for phones, which hide the label
 @media (min-width: 576px) {
-	.gantt-group-selector .gantt-group-button-count {
+	.gantt-group-selector .filter-label {
 		display: none;
-	}
-}
-
-// phones hide the label, so with no count either it is a square like its neighbours
-@media (max-width: 575.98px) {
-	.gantt-group-selector > .es-button:first-child:has(> .gantt-group-button-count.hidden) {
-		padding-inline: 0;
-		width: var(--es-bt-h);
 	}
 }
 
@@ -586,10 +572,11 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 	border-radius: 2px;
 }
 
+/*!rtl:begin:ignore:gantt-key*/
 .gantt-key-progress {
-	/*rtl:ignore*/
 	background: linear-gradient(to right, var(--surface-gray-4) 50%, var(--surface-gray-2) 50%);
 }
+/*!rtl:end:ignore:gantt-key*/
 
 .gantt-key-stripes {
 	background: $gantt-stripes;

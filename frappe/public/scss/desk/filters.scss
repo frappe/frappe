@@ -1,5 +1,6 @@
 // the Filter button, wherever a view puts it: a list's page form, a board's page head
-.filter-selector {
+.filter-selector,
+.gantt-group-selector {
 	// applied-filter count inside the Filter button
 	.filter-label {
 		display: inline-flex;

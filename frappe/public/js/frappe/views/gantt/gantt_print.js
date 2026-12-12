@@ -358,6 +358,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		this.more = rows.length > MAX_ROWS;
 		this.count = Math.min(rows.length, MAX_ROWS);
 		const tasks = rows.slice(0, MAX_ROWS).map((row) => [row, view.make_task(row)]);
+		view.mark_at_risk(tasks.map(([, task]) => task));
 		if (!fieldname) return tasks.map(([, task]) => ({ type: "task", task }));
 		const groups = new Map(found.groups.map((group) => [group.key, { ...group, tasks: [] }]));
 		for (const [row, task] of tasks) {
@@ -581,7 +582,6 @@ frappe.views.GanttPrint = class GanttPrint {
 		const { count, page, pages, values, rows } = this.layout;
 		const number = (n) => format_number(n, null, 0);
 		const paper = __(this.value("paper"));
-		const orientation = page.w > page.h ? __("landscape") : __("portrait");
 		const late = new Set(rows.map((row) => row.task?.id).filter(Boolean)).size;
 		const texts = [
 			values.late_only
@@ -602,7 +602,9 @@ frappe.views.GanttPrint = class GanttPrint {
 			texts.push(__("{0} pages: choose fewer dates, or Fit to Width", [number(count)]));
 		} else if (count) {
 			texts.push(count === 1 ? __("1 page") : __("{0} pages", [number(count)]));
-			texts.push(`${paper} ${orientation}`);
+			texts.push(
+				page.w > page.h ? __("{0} landscape", [paper]) : __("{0} portrait", [paper])
+			);
 		}
 		this.$summary.text(this.loading ? __("Loading...") : texts.join(" · "));
 		this.$note.toggleClass("hidden", this.fit !== "none");

@@ -1584,9 +1584,13 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	setup_group_button() {
 		if (!this.sort_selector || this.meta.is_virtual) return;
 
-		this.$group_button = frappe.ui.button({ icon: "list-tree", label: __("Group") });
+		this.$group_button = frappe.ui.button({
+			icon: "list-tree",
+			label: __("Group"),
+			css_class: "filter-button",
+		});
 		this.$group_button.find(".es-button__label").addClass("truncate max-sm:hidden");
-		this.$group_button.append('<span class="gantt-group-button-count hidden"></span>');
+		this.$group_button.append('<span class="filter-label hidden"></span>');
 		this.$group_x_button = frappe.ui.button({
 			icon: "x",
 			tooltip: __("Remove grouping"),
@@ -1636,7 +1640,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			: "";
 		this.$group_button.find(".es-button__label").text(label || __("Group"));
 		// a phone hides the label: the count shows it is grouped
-		this.$group_button.find(".gantt-group-button-count").text(1).toggleClass("hidden", !label);
+		this.$group_button.find(".filter-label").text(1).toggleClass("hidden", !label);
 		this.$group_button.attr("aria-label", label ? __("Grouped by {0}", [label]) : __("Group"));
 		this.$group_button.attr("title", label ? __("Grouped by {0}", [label]) : null);
 		// a phone removes the grouping from the Group sheet: the toolbar has no room for the ×

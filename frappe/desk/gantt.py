@@ -11,10 +11,12 @@ import frappe
 from frappe import _
 from frappe.client import set_document_value
 from frappe.core.doctype.version.version import get_diff
+from frappe.locale import get_date_format
 from frappe.model import default_fields, table_fields
 from frappe.model.document import Document
 from frappe.model.naming import is_autoincremented
 from frappe.permissions import get_role_permissions, requires_owner_constraint
+from frappe.translate import get_user_lang
 from frappe.utils import (
 	add_user_info,
 	cast,
@@ -433,6 +435,7 @@ def get_logged_dates(version, fieldtypes):
 		return []
 
 	logged = data.get("changed") if isinstance(data, dict) else None
+	day_first = get_date_format(get_user_lang(version.owner)).lower().startswith("dd")
 	changes = []
 	for change in logged if isinstance(logged, list) else []:
 		if not isinstance(change, list) or len(change) != 3 or not isinstance(change[0], str):
@@ -441,7 +444,7 @@ def get_logged_dates(version, fieldtypes):
 			continue
 		fieldname, old, new = change
 		try:
-			old, new = (parse_logged_date(value, fieldtypes[fieldname]) for value in (old, new))
+			old, new = (parse_logged_date(value, fieldtypes[fieldname], day_first) for value in (old, new))
 		except (ValueError, OverflowError):
 			continue
 		changes.append(
@@ -450,14 +453,13 @@ def get_logged_dates(version, fieldtypes):
 	return changes
 
 
-def parse_logged_date(value, fieldtype):
-	"""The log keeps a date as it was formatted for whoever saved it, and not in which format."""
+def parse_logged_date(value, fieldtype, day_first):
+	"""The log keeps a date as it was formatted for whoever saved it: `day_first` is from their format."""
 	if not value:
 		return None
 	value = str(value)
 	year_first = re.match(r"\d{4}\D", value)
-	day_first = not year_first and frappe.utils.get_user_date_format().lower().startswith("dd")
-	parsed = parser.parse(value, dayfirst=day_first)
+	parsed = parser.parse(value, dayfirst=day_first and not year_first)
 	return str(parsed if fieldtype == "Datetime" else parsed.date())
 
 

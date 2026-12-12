@@ -3,6 +3,10 @@
 
 frappe.provide("frappe.views.list_view");
 
+// apps may read or patch it before a Gantt opens; gantt.bundle.js puts the real view here
+frappe.views.GanttView = class GanttView {};
+const gantt_loaded = () => frappe.views.GanttView.prototype instanceof frappe.views.ListView;
+
 window.cur_list = null;
 frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 	make(route) {
@@ -39,13 +43,18 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 			return;
 		}
 
-		if (view_name === "Gantt" && !frappe.views.GanttView) {
+		if (view_name === "Gantt" && !gantt_loaded()) {
 			const page_name = me.page_name;
 			frappe.require(["gantt.bundle.js", "gantt.bundle.css"]).then(() => {
 				// frappe.require resolves on a failed script too; the user may have left meanwhile
 				const still_here =
 					frappe.get_route_str() === page_name && !frappe.pages[page_name];
-				if (frappe.views.GanttView && still_here) me.make(route);
+				if (!still_here) return;
+				if (gantt_loaded()) me.make(route);
+				else
+					frappe.msgprint(
+						__("The Gantt view could not load. Reload the page and try again.")
+					);
 			});
 			return;
 		}

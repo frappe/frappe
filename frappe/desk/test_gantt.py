@@ -5,7 +5,15 @@ from contextlib import contextmanager
 
 import frappe
 from frappe.database.database import savepoint
-from frappe.desk.gantt import get_calendar, get_date_changes, get_moves, record_saves, save_dates, undo_moves
+from frappe.desk.gantt import (
+	get_calendar,
+	get_date_changes,
+	get_logged_dates,
+	get_moves,
+	record_saves,
+	save_dates,
+	undo_moves,
+)
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate
 
@@ -110,9 +118,28 @@ class TestGantt(IntegrationTestCase):
 		)
 		self.assertEqual(calendar["off"], {"TODO-1": [{"from": "2026-01-03", "to": "2026-01-04"}]})
 
+	def test_logged_dates_are_read_in_the_format_of_who_saved_them(self):
+		for language, date_format in (("en-US", "mm-dd-yyyy"), ("en-GB", "dd-mm-yyyy")):
+			frappe.db.set_value("Language", language, "date_format", date_format)
+			self.addCleanup(frappe.clear_document_cache, "Language", language)
+			frappe.clear_document_cache("Language", language)
+		saver = get_gantt_user()
+		frappe.db.set_value("User", saver, "language", "en-US")
+		self.addCleanup(frappe.clear_document_cache, "User", saver)
+		frappe.clear_document_cache("User", saver)
+		version = frappe._dict(
+			owner=saver,
+			creation="2026-03-06",
+			data=frappe.as_json({"changed": [["date", "03-04-2026", "03-05-2026"]]}),
+		)
 
-def get_gantt_user():
-	email = "gantt-viewer@example.com"
+		with self.set_user(get_gantt_user("gantt-viewer-gb@example.com", "en-GB")):
+			[change] = get_logged_dates(version, {"date": "Date"})
+
+		self.assertEqual((change["old"], change["new"]), ("2026-03-04", "2026-03-05"))
+
+
+def get_gantt_user(email="gantt-viewer@example.com", language=None):
 	if user := frappe.db.get_value("User", {"email": email}):
 		return user
 	return (
@@ -120,6 +147,7 @@ def get_gantt_user():
 			doctype="User",
 			email=email,
 			first_name="Gantt",
+			language=language,
 			send_welcome_email=0,
 			roles=[{"role": "Desk User"}],
 		)
