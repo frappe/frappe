@@ -2051,14 +2051,18 @@ class Engine:
 		# build conditions from: if_owner constraint OR user permissions
 		conditions = []
 
-		if frappe.permissions.requires_owner_constraint(role_permissions):
+		requires_owner_constraint = frappe.permissions.requires_owner_constraint(role_permissions)
+		if requires_owner_constraint:
 			# skip user perm check if owner constraint is required
 			conditions.append(table.owner == self.user)
 		else:
 			conditions.extend(self.get_user_permission_conditions(doctype, table))
-			conditions.extend(self.get_child_user_permission_conditions(doctype, table))
 
 		conditions.extend(self.get_permission_query_conditions(doctype, table))
+
+		if not requires_owner_constraint:
+			# last, as MariaDB evaluates conditions in order and these run once per row
+			conditions.extend(self.get_child_user_permission_conditions(doctype, table))
 
 		if not conditions:
 			# no conditions to apply, all documents are accessible
