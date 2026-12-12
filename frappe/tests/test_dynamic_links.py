@@ -2,7 +2,12 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since, delete_committed_docs, drop_columns
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_committed_docs,
+	drop_columns,
+	recording_audit_records,
+)
 from frappe.utils.testutils import add_custom_field
 
 CUSTOM_FIELDS = {"test_ref_doc": ("Link", "DocType"), "test_ref_name": ("Dynamic Link", "test_ref_doc")}
@@ -12,7 +17,7 @@ class TestDynamicLinks(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.started = frappe.utils.now_datetime()
+		cls.audit_records = cls.enterClassContext(recording_audit_records())
 		for fieldname, (fieldtype, options) in CUSTOM_FIELDS.items():
 			add_custom_field("Event", fieldname, fieldtype, options)
 		frappe.db.commit()  # nosemgrep
@@ -23,7 +28,7 @@ class TestDynamicLinks(IntegrationTestCase):
 			delete_committed_docs("Custom Field", *(f"Event-{fieldname}" for fieldname in CUSTOM_FIELDS))
 			# deleting a custom field keeps its column
 			drop_columns("Event", *CUSTOM_FIELDS)
-			delete_audit_records_since(cls.started)
+			delete_audit_records(cls.audit_records)
 			frappe.db.commit()  # nosemgrep
 		finally:
 			super().tearDownClass()

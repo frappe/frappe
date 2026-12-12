@@ -17,7 +17,13 @@ from frappe.integrations.doctype.connected_app.connected_app import (
 from frappe.integrations.frappe_providers import email_oauth
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since, delete_committed_docs, wait_for_job
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_committed_docs,
+	delete_deletion_records,
+	recording_audit_records,
+	wait_for_job,
+)
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email, set_request
 
@@ -35,12 +41,14 @@ USER_EMAIL = "email-oauth-manager@example.com"
 def _delete_committed(doctype: str, *names: str) -> None:
 	"""Delete the documents among `names` that are still there after a rollback.
 
-	Leaves the deletion records to the `_delete_audit_records` cleanup of the test.
+	Leaves the deletion records written here to the `_delete_audit_records` cleanup of the test, and
+	deletes the ones a worker wrote for them.
 	"""
 	frappe.db.rollback()
 	for name in names:
 		if name and frappe.db.exists(doctype, name):
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	delete_deletion_records(doctype, *(name for name in names if name))
 	frappe.db.commit()  # nosemgrep
 
 
@@ -54,9 +62,9 @@ def _delete_user(user: str) -> None:
 		delete_committed_docs("Email Queue", *welcome_emails)
 
 
-def _delete_audit_records(since) -> None:
+def _delete_audit_records(audit_records) -> None:
 	frappe.db.rollback()
-	delete_audit_records_since(since)
+	delete_audit_records(audit_records)
 	frappe.db.commit()  # nosemgrep
 
 
@@ -331,7 +339,7 @@ class TestCallback(IntegrationTestCase):
 		cls.addClassCleanup(_delete_user, USER_EMAIL)
 
 	def setUp(self) -> None:
-		self.addCleanup(_delete_audit_records, frappe.utils.now_datetime())
+		self.addCleanup(_delete_audit_records, self.enterContext(recording_audit_records()))
 		self.user = create_user(USER_EMAIL).name
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
@@ -902,7 +910,7 @@ class TestRefresh(IntegrationTestCase):
 		cls.addClassCleanup(_delete_user, USER_EMAIL)
 
 	def setUp(self) -> None:
-		self.addCleanup(_delete_audit_records, frappe.utils.now_datetime())
+		self.addCleanup(_delete_audit_records, self.enterContext(recording_audit_records()))
 		self.user = create_user(USER_EMAIL).name
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))

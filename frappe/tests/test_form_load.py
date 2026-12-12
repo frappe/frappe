@@ -8,7 +8,7 @@ from frappe.desk.form.load import get_docinfo, get_versions, getdoc, getdoctype
 from frappe.share import add as add_share
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 from frappe.utils.file_manager import save_file
 
@@ -44,9 +44,7 @@ class TestFormLoad(IntegrationTestCase):
 
 	def test_fieldlevel_permissions_in_load(self):
 		setup_for_tests()
-		# the property setter commits through DDL, so make it before anything the rollback should undo
-		blog_post_property_setter = make_property_setter("Test Blog Post", "published", "permlevel", 1, "Int")
-		self.addCleanup(delete_committed_docs, "Property Setter", blog_post_property_setter.name)
+		make_property_setter("Test Blog Post", "published", "permlevel", 1, "Int")
 		blog = frappe.get_doc(
 			{
 				"doctype": "Test Blog Post",
@@ -129,9 +127,7 @@ class TestFormLoad(IntegrationTestCase):
 		blog_doc.delete()
 
 	def test_fieldlevel_permissions_in_load_for_child_table(self):
-		# the property setter commits through DDL, so make it before anything the rollback should undo
-		property_setter = make_property_setter("Contact Phone", "phone", "permlevel", 1, "Int")
-		self.addCleanup(delete_committed_docs, "Property Setter", property_setter.name)
+		make_property_setter("Contact Phone", "phone", "permlevel", 1, "Int")
 		contact = frappe.new_doc("Contact")
 		contact.first_name = "_Test Contact 1"
 		contact.append("phone_nos", {"phone": "123456"})

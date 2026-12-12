@@ -3,6 +3,7 @@
 
 import base64
 import json
+from collections import defaultdict
 from types import SimpleNamespace
 
 import requests
@@ -11,9 +12,28 @@ import frappe
 from frappe.frappeclient import FrappeClient, FrappeException
 from frappe.model import default_fields
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.tests.utils import delete_audit_records_since, delete_committed_docs
+from frappe.tests.utils import delete_audit_records, delete_committed_docs, recording_audit_records
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils.data import get_url
+
+
+class RecordingClient(FrappeClient):
+	"""Records the documents its requests create, so a test deletes those and nothing else."""
+
+	def __init__(self, created: defaultdict[str, list[str]], *args, **kwargs):
+		self.created = created
+		super().__init__(*args, **kwargs)
+
+	def insert(self, doc):
+		inserted = super().insert(doc)
+		self.created[doc["doctype"]].append(inserted["name"])
+		return inserted
+
+	def insert_many(self, docs):
+		names = super().insert_many(docs)
+		for doc, name in zip(docs, names, strict=True):
+			self.created[doc["doctype"]].append(name)
+		return names
 
 
 @requires_test_service(TestService.WEB_SERVER)
@@ -23,18 +43,56 @@ class TestFrappeClient(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		self.started = frappe.utils.now_datetime()
+		self.audit_records = self.enterContext(recording_audit_records())
+		self.created = defaultdict(list)
 
 	def tearDown(self):
+		# read what the requests committed
 		frappe.db.rollback()
-		for doctype in ("Note", "Contact", "Event", "Communication"):
-			names = frappe.get_all(doctype, {"creation": (">=", self.started)}, pluck="name")
+		delete_committed_docs("Communication", *self.communications_of_created_docs())
+		for doctype, names in self.created.items():
 			delete_committed_docs(doctype, *names)
-		frappe.db.delete("Version", {"creation": (">=", self.started)})
-		delete_audit_records_since(self.started)
+		# a request that changes an event's participants deletes their communications in its process
+		frappe.db.delete("Deleted Document", {"name": ("in", self.deleted_communications_of_created_docs())})
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
+	def communications_of_created_docs(self) -> set[str]:
+		"""Communications the server made for the test's documents, which deleting them only unlinks."""
+		communications = set()
+		for doctype, names in self.created.items():
+			communications.update(
+				frappe.get_all(
+					"Communication",
+					{"reference_doctype": doctype, "reference_name": ("in", names)},
+					pluck="name",
+				)
+			)
+			communications.update(
+				frappe.get_all(
+					"Communication Link",
+					{"parenttype": "Communication", "link_doctype": doctype, "link_name": ("in", names)},
+					pluck="parent",
+				)
+			)
+		return communications
+
+	def deleted_communications_of_created_docs(self) -> list[str]:
+		"""Deletion records of communications that referred to the test's documents."""
+		records = []
+		for doctype, names in self.created.items():
+			for name in names:
+				# the deleted document is stored as JSON with sorted keys
+				reference = f'%"reference_doctype": "{doctype}"%"reference_name": "{name}"%'
+				records += frappe.get_all(
+					"Deleted Document",
+					{"deleted_doctype": "Communication", "data": ("like", reference)},
+					pluck="name",
+				)
+		return records
+
 	def client(self):
-		client = FrappeClient(get_url(), "Administrator", self.PASSWORD, verify=False)
+		client = RecordingClient(self.created, get_url(), "Administrator", self.PASSWORD, verify=False)
 		self.addCleanup(client.logout)
 		return client
 
@@ -150,6 +208,9 @@ class TestFrappeClient(IntegrationTestCase):
 
 	def test_get_single(self):
 		server = self.client()
+		self.addCleanup(
+			self.restore_website_title_prefix, frappe.db.get_single_value("Website Settings", "title_prefix")
+		)
 		server.set_value("Website Settings", "Website Settings", "title_prefix", "test-prefix")
 		self.assertEqual(
 			server.get_value("Website Settings", "title_prefix", "Website Settings").get("title_prefix"),
@@ -158,9 +219,19 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertEqual(
 			server.get_value("Website Settings", "title_prefix").get("title_prefix"), "test-prefix"
 		)
-		frappe.db.rollback()  # Clear snapshot isolation
-		frappe.db.set_single_value("Website Settings", "title_prefix", "")
-		frappe.db.commit()
+
+	def restore_website_title_prefix(self, title_prefix):
+		frappe.db.rollback()
+		frappe.db.set_single_value("Website Settings", "title_prefix", title_prefix)
+		frappe.db.delete(
+			"Version",
+			{
+				"ref_doctype": "Website Settings",
+				"docname": "Website Settings",
+				"creation": (">=", self.started),
+			},
+		)
+		frappe.db.commit()  # nosemgrep
 
 	def test_update_doc(self):
 		server = self.client()

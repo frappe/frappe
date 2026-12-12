@@ -1409,16 +1409,21 @@ class TestSiteMigration(BaseTestCommands):
 
 class TestAddNewUser(BaseTestCommands):
 	def test_create_user(self):
+		# a new address, so the cleanup cannot delete an account the test did not create
+		email = f"add-user-{frappe.generate_hash(length=10)}@example.com"
 		# in process, so the user's contact is created here and not by a worker racing the cleanup
 		with patch("frappe.init"), patch("frappe.connect"), patch("frappe.destroy"):
 			result = CliRunner().invoke(
 				frappe.commands.site.add_user_for_sites,
-				shlex.split(
-					"test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
-				),
+				[
+					email,
+					*shlex.split(
+						"--first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
+					),
+				],
 				obj=frappe._dict(sites=[frappe.local.site]),
 			)
-		if user_id := get_user_by_email("test@gmail.com"):
+		if user_id := get_user_by_email(email):
 			self.addCleanup(delete_committed_docs, "User", user_id)
 		self.assertEqual(result.exit_code, 0, result.output)
 		user = frappe.get_doc("User", user_id)
