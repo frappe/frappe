@@ -686,7 +686,7 @@ class EmailAccount(Document):
 		notification = {
 			"document_type": self.doctype,
 			"document_name": self.name,
-			"subject": description,
+			"subject": _("Email Account {0} was disabled. {1}").format(self.name, description),
 			"from_user": "Administrator",
 			"email_header": _("Email Account {0} Disabled").format(self.email_id or self.name),
 		}
