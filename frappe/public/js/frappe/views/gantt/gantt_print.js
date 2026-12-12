@@ -1,4 +1,4 @@
-import { STATES } from "./gantt_timeline.js";
+import { STATES, wall_time } from "./gantt_timeline.js";
 
 frappe.provide("frappe.views");
 
@@ -132,7 +132,7 @@ frappe.views.GanttPrint = class GanttPrint {
 				width: 17,
 				value: (task) => task.status || "",
 			},
-			this.progress_field(progress) && {
+			this.view.progress_field && {
 				key: "progress",
 				label: this.label(progress),
 				short: "%",
@@ -141,12 +141,6 @@ frappe.views.GanttPrint = class GanttPrint {
 				value: (task) => (task.point ? "" : `${Math.round(flt(task.progress))}%`),
 			},
 		].filter(Boolean);
-	}
-
-	progress_field(fieldname) {
-		return (
-			typeof fieldname === "string" && frappe.meta.get_docfield(this.view.doctype, fieldname)
-		);
 	}
 
 	get name_label() {
@@ -337,9 +331,14 @@ frappe.views.GanttPrint = class GanttPrint {
 			]);
 			if (asked !== this.asked) return;
 			this.rows = rows;
+			this.failed = false;
 		} catch {
-			// the request has shown its error
-			if (asked === this.asked) this.loaded = null;
+			// the request has shown its error; the rows of other dates must not print
+			if (asked === this.asked) {
+				this.loaded = null;
+				this.rows = [];
+				Object.assign(this, { count: 0, more: false, failed: true });
+			}
 		}
 		if (asked !== this.asked) return;
 		this.loading = false;
@@ -410,7 +409,7 @@ frappe.views.GanttPrint = class GanttPrint {
 					: values.map(text).join(", ");
 			return condition === "=" || condition === "in"
 				? __("{0}: {1}", [label, shown])
-				: __("{0} {1} {2}", [label, this.condition_label(fieldname, condition), shown]);
+				: [label, this.condition_label(fieldname, condition), shown].join(" ");
 		});
 		if (view.group_field) {
 			texts.push(__("Grouped by {0}", [this.label(view.group_field)]));
@@ -603,11 +602,11 @@ frappe.views.GanttPrint = class GanttPrint {
 			texts.push(__("{0} pages: choose fewer dates, or Fit to Width", [number(count)]));
 		} else if (count) {
 			texts.push(count === 1 ? __("1 page") : __("{0} pages", [number(count)]));
-			texts.push(__("{0} {1}", [paper, orientation], "Paper size and orientation"));
+			texts.push(`${paper} ${orientation}`);
 		}
 		this.$summary.text(this.loading ? __("Loading...") : texts.join(" · "));
 		this.$note.toggleClass("hidden", this.fit !== "none");
-		const busy = !pages.length || this.loading;
+		const busy = !pages.length || this.loading || this.failed;
 		this.dialog.get_primary_btn().prop("disabled", busy);
 		this.dialog.get_secondary_btn().prop("disabled", busy);
 	}
@@ -622,7 +621,9 @@ frappe.views.GanttPrint = class GanttPrint {
 		let more = left
 			? note(__("{0} more pages print after these", [format_number(left, null, 0)]))
 			: "";
-		if (!this.loading && !this.layout.rows.length) {
+		if (this.failed) {
+			more = note(__("The rows of these dates did not load"));
+		} else if (!this.loading && !this.layout.rows.length) {
 			const { late_only } = this.layout.values;
 			more = note(
 				late_only ? __("Nothing late in these dates") : __("Nothing in these dates")
@@ -714,7 +715,7 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	/** Left from the page's first date, in mm. */
 	x(p, date) {
-		return moment(date).diff(moment(p.from), "days", true) * this.layout.day;
+		return wall_time(date).diff(wall_time(p.from), "days", true) * this.layout.day;
 	}
 
 	/** Months, days or weeks, and the days off and the Today line under the rows. */
@@ -808,7 +809,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			const text = `${this.timeline.format_days(start, start)} ›`;
 			return `<span class="gp-edge gp-edge-right">${escape(text)}</span>`;
 		}
-		const width = this.scale_width(p);
+		const width = (frappe.datetime.get_day_diff(p.to, p.from) + 1) * day;
 		const by_time = this.view.datetime;
 		const from = by_time ? start : day_of(start);
 		const left = Math.max(0, this.x(p, from));
@@ -835,10 +836,6 @@ frappe.views.GanttPrint = class GanttPrint {
 			}</span>`;
 		}
 		return html + this.label_html(task, bar);
-	}
-
-	scale_width(p) {
-		return (frappe.datetime.get_day_diff(p.to, p.from) + 1) * this.layout.day;
 	}
 
 	/** The name beside a bar: after it, or before it when it would run off the page. */
@@ -951,14 +948,6 @@ frappe.views.GanttPrint = class GanttPrint {
 		`;
 	}
 
-	html() {
-		return this.document(this.pages_html(this.layout.pages));
-	}
-
-	get file_name() {
-		return `${this.title} ${frappe.datetime.get_today()}.pdf`;
-	}
-
 	print() {
 		const { page, pages } = this.layout;
 		frappe.render_grid({
@@ -971,10 +960,10 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	download() {
-		const { page } = this.layout;
-		frappe.render_pdf(this.html(), {
+		const { page, pages } = this.layout;
+		frappe.render_pdf(this.document(this.pages_html(pages)), {
 			orientation: page.w > page.h ? "Landscape" : "Portrait",
-			report_name: this.file_name,
+			report_name: `${this.title} ${frappe.datetime.get_today()}.pdf`,
 		});
 		this.dialog.hide();
 	}

@@ -39,6 +39,17 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 			return;
 		}
 
+		if (view_name === "Gantt" && !frappe.views.GanttView) {
+			const page_name = me.page_name;
+			frappe.require(["gantt.bundle.js", "gantt.bundle.css"]).then(() => {
+				// frappe.require resolves on a failed script too; the user may have left meanwhile
+				const still_here =
+					frappe.get_route_str() === page_name && !frappe.pages[page_name];
+				if (frappe.views.GanttView && still_here) me.make(route);
+			});
+			return;
+		}
+
 		let view_class = frappe.views[view_name + "View"];
 		if (!view_class) view_class = frappe.views.ListView;
 

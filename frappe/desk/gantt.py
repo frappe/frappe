@@ -28,8 +28,7 @@ from frappe.utils import (
 )
 from frappe.utils.html_utils import unescape_html
 
-# before `validate` and `on_update`, where code mostly saves other documents; an insert can still
-# fail before `after_insert`
+# before `validate` and `on_update`, where code mostly saves other documents
 SAVE_EVENTS = ("before_validate", "after_insert", "before_cancel", "before_update_after_submit")
 # with `ignore_validate`, a submitted document runs only these: too late to know what it was before
 LATE_SAVE_EVENTS = ("on_cancel", "on_update_after_submit")
@@ -49,14 +48,8 @@ def update_task(args: str | dict, field_map: str | dict):
 
 @frappe.whitelist(methods=["POST"])
 def save_dates(doctype: str, name: str | int, values: str | dict, date_fields: str | list) -> dict:
-	"""Saves `values` through the document's save, and tells which documents this moved.
-
-	Returns `{"doc": the saved document, "moves": [{name, title, old, new}], "hidden": how many moved
-	that the user can't read, "others": whether documents that can't be put back changed too, or a
-	save was recorded too late to know}`. `old` and `new` have the dates when one changed; for the
-	document itself also its other `values` that did. Changes that an app writes without saving a
-	document are not known.
-	"""
+	"""Saves `values` and returns `{"doc", "moves": [{name, title, old, new}], "hidden": count the
+	user can't read, "others": whether documents that can't be put back changed too}`."""
 	before = frappe.get_doc(doctype, name)
 	with record_saves() as saves:
 		doc = set_document_value(doctype, name, values)
@@ -69,11 +62,7 @@ def save_dates(doctype: str, name: str | int, values: str | dict, date_fields: s
 
 @frappe.whitelist(methods=["POST"])
 def undo_moves(doctype: str, moves: str | list, date_fields: str | list) -> dict:
-	"""Puts back the `moves` of a `save_dates`, and returns the values by document.
-
-	Throws, so that nothing is put back, when a document was changed since, when one can't get its
-	old values, or when this changes any other document.
-	"""
+	"""Puts back the `moves` of a `save_dates`; throws, putting back nothing, when that is not safe."""
 	moves = frappe.parse_json(moves)
 	validate_moves(doctype, moves)
 
@@ -131,7 +120,7 @@ def validate_moves(doctype: str, moves: list):
 			and all(is_value_field(doctype, fieldname) for fieldname in {*move["old"], *move["new"]})
 		)
 
-	if meta.istable or not isinstance(moves, list) or not all(map(is_valid, moves)):
+	if meta.istable or not isinstance(moves, list) or not all(is_valid(move) for move in moves):
 		throw_not_undone(_("These changes are not valid."), [])
 	if len(moves) > MAX_NAMES:
 		throw_not_undone(_("At most {0} documents at once").format(MAX_NAMES), [])
@@ -139,8 +128,7 @@ def validate_moves(doctype: str, moves: list):
 
 @contextmanager
 def record_saves():
-	"""A list of the documents that are saved, in their order, as (doctype, name, the document before,
-	whether it was recorded too late to trust that)."""
+	"""Yields the saves, in order, as (doctype, name, doc before, recorded too late to trust)."""
 	hooks = frappe.get_doc_hooks()
 	every = hooks.get("*", {})
 	with_record = {event: [*every.get(event, []), RECORD_SAVE] for event in SAVE_EVENTS + LATE_SAVE_EVENTS}
@@ -230,7 +218,7 @@ def is_date_copy(old: Document, doctype: str, sources: dict, date_fields: list[s
 	dates = [old.date, todo.date, source.get(fieldname), doc.get(fieldname)]
 	if not all(dates):
 		return False
-	old_date, new_date, old_source_date, new_source_date = map(getdate, dates)
+	old_date, new_date, old_source_date, new_source_date = [getdate(date) for date in dates]
 	diff = get_diff(old, todo)
 	return (
 		[change[0] for change in diff.changed] == ["date"]
@@ -345,13 +333,8 @@ MAX_CALENDAR_NAMES = 2500
 
 @frappe.whitelist()
 def get_date_changes(doctype: str, names: str | list, fields: str | list, since: str, limit: int = 0) -> dict:
-	"""Changes to `fields` of the readable documents in `names` since `since`, from the Version log.
-
-	Returns `{"changes": {name: [{on, by, field, old, new}]}, "added": [names created since],
-	"user_info": {user: info}}`, oldest change first. `limit` stops after the changes of that many of
-	the latest saves, so use it with one document. Changes the log has in a way that can't be read
-	are left out. Empty for a DocType that doesn't track changes.
-	"""
+	"""Date changes of the readable `names` since `since`, from the Version log, oldest first.
+	`limit` keeps only that many of the latest saves, so use it with one document."""
 	frappe.has_permission(doctype, "read", throw=True)
 	result = {"changes": {}, "added": [], "user_info": {}}
 	meta = frappe.get_meta(doctype)
@@ -493,7 +476,8 @@ def get_calendar(
 	list's `filters` (to tell, say, which company's holidays apply), and returns
 	`{"holidays": {date: {"label", "weekly_off"}}, "covered": [{from, to}], "busy": {user: [{from, to, label}]}}`,
 	and may add `"off": {name: [{from, to}]}`: the days off of the rows in `names`, when they
-	differ from row to row (each employee's own holiday list).
+	differ from row to row (each employee's own holiday list). `off` is left out (or None) only when
+	the rows of this DocType never have days off of their own: the Gantt then stops sending `names`.
 	`covered` are the dates `holidays` is complete for; left out, all dates asked for if there are any.
 	On other dates the Gantt takes Saturday and Sunday as off. Dates are `YYYY-MM-DD`, and ranges
 	include both ends. Each method checks itself what the user may see, and takes `**kwargs`: more
@@ -510,7 +494,7 @@ def get_calendar(
 	users = parse_list(users, of=str)
 	filters = parse_list(filters, allow_dict=True)
 	names = parse_list(names, of=str)[:MAX_CALENDAR_NAMES]
-	calendar = {"holidays": {}, "covered": [], "busy": {}, "off": {}, "user_info": {}}
+	calendar = {"holidays": {}, "covered": [], "busy": {}, "user_info": {}}
 	for method in methods:
 		part = frappe.get_attr(method)(
 			doctype=doctype,
@@ -528,7 +512,9 @@ def get_calendar(
 		calendar["covered"].extend(part.get("covered", asked if holidays else []))
 		for user, ranges in (part.get("busy") or {}).items():
 			calendar["busy"].setdefault(user, []).extend(ranges)
-		for name, ranges in (part.get("off") or {}).items():
-			calendar["off"].setdefault(name, []).extend(ranges)
+		if part.get("off") is not None:
+			off = calendar.setdefault("off", {})
+			for name, ranges in part["off"].items():
+				off.setdefault(name, []).extend(ranges)
 	add_user_info(set(calendar["busy"]), calendar["user_info"])
 	return calendar

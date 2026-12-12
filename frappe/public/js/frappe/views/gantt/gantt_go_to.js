@@ -1,12 +1,6 @@
 /** The desk datepicker, opened on the months: picking a month goes there, "Pick a day" opens the days. */
 frappe.views.GanttGoTo = class GanttGoTo {
-	/**
-	 * @param {Object} opts
-	 * @param {string} opts.date A date on screen: its month is picked.
-	 * @param {string} opts.first The first date the Gantt can show.
-	 * @param {string} opts.last The last date the Gantt can show.
-	 * @param {function} opts.on_go Gets the picked date as YYYY-MM-DD.
-	 */
+	/** `date` is on screen, `first`..`last` the dates the Gantt can show; `on_go` gets YYYY-MM-DD. */
 	constructor({ date, first, last, on_go }) {
 		this.$el = $('<div class="gantt-go-to"></div>');
 		const to_date = (value) => moment(value).toDate();

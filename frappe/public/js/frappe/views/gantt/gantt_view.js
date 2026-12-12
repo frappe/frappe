@@ -54,6 +54,7 @@ const STATE_TONES = {
 const today = () => moment(frappe.datetime.get_today());
 // the server keeps times in the site's time zone
 const since = (day) => frappe.datetime.convert_to_system_tz(day.format("YYYY-MM-DD 00:00:00"));
+const same_date = (a, b, unit) => (!a && !b) || (a && b && moment(a).isSame(moment(b), unit));
 
 frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	get view_name() {
@@ -125,17 +126,21 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.$paging_area.find(".btn-more").remove();
 	}
 
-	get required_libs() {
-		return "gantt.bundle.js";
+	is_field(fieldname) {
+		return (
+			typeof fieldname === "string" &&
+			Boolean(frappe.meta.has_field(this.doctype, fieldname))
+		);
 	}
 
 	get has_end_field() {
 		const { start, end } = this.calendar_settings.field_map;
-		return (
-			typeof end === "string" &&
-			end !== start &&
-			this.meta.fields.some((df) => df.fieldname === end)
-		);
+		return end !== start && this.is_field(end);
+	}
+
+	get progress_field() {
+		const { progress } = this.calendar_settings.field_map;
+		return this.is_field(progress) ? progress : null;
 	}
 
 	get date_fields() {
@@ -159,10 +164,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return Boolean(this.meta.masked_fields?.includes(fieldname));
 	}
 
-	/**
-	 * A saved date as the Gantt shows it: in the user's time zone, and a day when it shows days.
-	 * A masked one can't be shown.
-	 */
+	/** In the user's time zone, and a day when it shows days; null when masked. */
 	shown_date(fieldname, value) {
 		if (this.is_masked(fieldname)) return null;
 		if (!value || !this.is_datetime(fieldname)) return value;
@@ -197,29 +199,18 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return this.date_fields.every((fieldname) => this.can_edit(item, fieldname));
 	}
 
-	/** Dates change together, so one that is locked locks the others. */
-	fields_changed_with(fieldnames) {
-		return fieldnames.some((name) => this.date_fields.includes(name))
-			? [...new Set([...fieldnames, ...this.date_fields])]
-			: fieldnames;
-	}
-
 	lock_rule(fieldname) {
 		return frappe.meta.get_docfield(this.doctype, fieldname)?.read_only_depends_on;
 	}
 
 	/** The fields changed here that the form can lock. */
 	get fields_with_rule() {
-		const { progress } = this.calendar_settings.field_map;
-		return [...this.date_fields, progress].filter(
-			(fieldname) => typeof fieldname === "string" && this.lock_rule(fieldname)
+		return [...this.date_fields, this.progress_field].filter(
+			(fieldname) => fieldname && this.lock_rule(fieldname)
 		);
 	}
 
-	/**
-	 * Resolves to which fields changed here the document's form locks. A rule can need its
-	 * child rows, which the list doesn't have; without a rule, nothing is loaded.
-	 */
+	/** A rule can need the child rows, which the list doesn't have, so this loads the document. */
 	async load_locks(name) {
 		const with_rule = this.fields_with_rule;
 		if (!with_rule.length) return [];
@@ -292,30 +283,27 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** One of the values that the form locks, or a date that changes with them. */
 	async find_locked(name, values) {
-		const fieldnames = this.fields_changed_with(Object.keys(values));
+		let fieldnames = Object.keys(values);
+		// dates change together, so one that is locked locks the others
+		if (fieldnames.some((fieldname) => this.date_fields.includes(fieldname))) {
+			fieldnames = [...new Set([...fieldnames, ...this.date_fields])];
+		}
 		if (!fieldnames.some((fieldname) => this.lock_rule(fieldname))) return null;
 		const locks = await this.load_locks(name);
 		return locks.find((fieldname) => fieldnames.includes(fieldname));
 	}
 
 	refuse_locked(task, fieldname) {
-		this.show_locked(task, fieldname);
-		throw new Error(`The form locks ${fieldname}`);
-	}
-
-	show_locked(task, fieldname) {
 		const { label } = frappe.meta.get_docfield(this.doctype, fieldname);
 		frappe.ui.toast({
 			message: __("{0} was not changed", [task.name]),
 			description: __("Its form locks {0}.", [__(label, null, this.doctype)]),
 			type: "warning",
 		});
+		throw new Error(`The form locks ${fieldname}`);
 	}
 
-	/**
-	 * Shows the values at once and saves them; resolves to whether the save worked. `warning` is
-	 * what the move does that may be wrong; it saves anyway.
-	 */
+	/** Resolves to whether the save worked; `warning` is shown, but does not stop the save. */
 	save_dates(task, values, previous, warning = "") {
 		const edit = this.start_edit(task.id, values, previous);
 		const { visit } = this;
@@ -337,10 +325,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		);
 	}
 
-	/**
-	 * Puts the values in the row. Until a request sent after `done` has answered, the row keeps
-	 * them; `previous` has the saved values they replace, for `fail`.
-	 */
+	/** The row keeps `values` until a request sent after `done` answers; `fail` undoes them. */
 	start_edit(id, values, previous) {
 		// `fail` of an earlier edit changes it
 		previous = { ...previous };
@@ -411,9 +396,8 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		};
 		if (move.count && visit === this.visit) this.set_moved(move.linked ? move : null);
 
-		const same = (a, b) => (!a && !b) || (a && b && moment(a).isSame(moment(b)));
 		const changed = this.date_fields.filter((fieldname) => fieldname in values);
-		if (changed.some((name) => !(name in doc) || !same(doc[name], values[name]))) {
+		if (changed.some((name) => !(name in doc) || !same_date(doc[name], values[name]))) {
 			move.can_undo &&= move.linked > 0;
 			const message = __("The dates of {0} were not changed", [task.name]);
 			const reason = __("{0} sets these dates from other values.", [__(this.doctype)]);
@@ -522,10 +506,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		frappe.ui.toast({ message });
 	}
 
-	/**
-	 * After an Undo that failed. Without an answer it can have worked, so this looks at the saved
-	 * values; a refused one has shown why.
-	 */
+	/** Without an answer, a failed Undo can have worked: this checks the saved values. */
 	async check_undo(move, error) {
 		const answered = !("status" in error) || (error.status >= 400 && error.status < 500);
 		const rows = await this.fetch_named(move.moves.map(({ name }) => name)).catch(() => null);
@@ -543,7 +524,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** Not for values that the row doesn't have. */
 	has_same_values(row, values, fieldnames = this.date_fields) {
-		const same_date = (a, b) => (!a && !b) || (a && b && moment(a).isSame(b));
 		return fieldnames.every((name) => {
 			if (!(name in values) || !(name in row)) return true;
 			const [a, b] = [row[name], values[name]];
@@ -559,10 +539,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.side_panel.refresh_moved();
 	}
 
-	/**
-	 * The dates the first page covers: what fits on screen, and a week more on the right.
-	 * `before` is the part of the screen to the left of the date.
-	 */
+	/** What fits on screen and a week more; `before` is the part of the screen left of `date`. */
 	initial_window(date = frappe.datetime.now_datetime(), before = 0.3) {
 		const day_width = frappe.views.GanttTimeline.day_width(
 			this.timeline?.zoom || this.get_zoom()
@@ -593,19 +570,12 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	refresh(...args) {
 		if (!this.has_start_field()) return Promise.resolve();
-		return this.load_timeline()
+		return Promise.resolve()
 			.then(() => this.refresh_rows(...args))
 			.catch((error) => {
 				if (!this.timeline) this.show_load_failed();
 				throw error;
 			});
-	}
-
-	async load_timeline() {
-		await this.load_lib;
-		// frappe.require resolves on a failed script too, and loads that one again
-		if (!frappe.views.GanttTimeline) await frappe.require(this.required_libs);
-		if (!frappe.views.GanttTimeline) throw new Error(`${this.required_libs} did not load`);
 	}
 
 	refresh_rows(...args) {
@@ -633,10 +603,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return count <= SHORT_LIST;
 	}
 
-	/**
-	 * A new query asks for one row more than a short list has, from any dates: `this.whole` is
-	 * null until its reply. With too many rows that reply is dropped, and they load by their dates.
-	 */
+	/** A new query first asks for one row more than a short list has, from any dates. */
 	check_fits(rows) {
 		if (this.whole === false) return;
 		this.whole = this.fits(rows.length);
@@ -645,11 +612,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.start_window(this.jump_side);
 	}
 
-	/**
-	 * Nothing is loaded for `this.window` yet, and replies for older ones are dropped.
-	 * `side` is where a jump goes, for its loading hint; the rows from before it are not drawn.
-	 * `pinned` is a row that is loaded with those of these dates, wherever it is in their order.
-	 */
+	/** Replies for older windows are dropped; `pinned` is a row that loads with these dates. */
 	start_window(side = null, pinned = null) {
 		this.window_id = (this.window_id || 0) + 1;
 		this.refresh_id = (this.refresh_id || 0) + 1;
@@ -760,7 +723,9 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			}
 			const reloaded = this.chunks?.[0] === first && first.asked !== asked;
 			return wait_for_all([
-				reloaded && this.load_other_chunks(first.reload),
+				reloaded &&
+					this.chunks.length > 1 &&
+					this.fetch_chunks(this.chunks.slice(1), undefined, first.reload),
 				this.load_without_dates(),
 			]);
 		});
@@ -855,20 +820,12 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	empty_state() {
 		if (this.window_state === "loading") return null;
 		if (this.window_state === "failed") {
-			return frappe.ui.empty_state({
-				title: __("This list could not be loaded"),
-				actions: [
-					{
-						label: __("Try again"),
-						onclick: () => {
-							// scrolling can have made it wider
-							this.window = this.screen_window();
-							const { pinned, pinned_opened, pinned_shown } = this;
-							this.load_window(this.jump_side, null, pinned);
-							Object.assign(this, { pinned_opened, pinned_shown });
-						},
-					},
-				],
+			return this.load_failed_state(() => {
+				// scrolling can have made it wider
+				this.window = this.screen_window();
+				const { pinned, pinned_opened, pinned_shown } = this;
+				this.load_window(this.jump_side, null, pinned);
+				Object.assign(this, { pinned_opened, pinned_shown });
 			})[0];
 		}
 		// rows can be loaded and not drawn, as when only changed ones show
@@ -926,10 +883,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return this.within_limits(date) === date && this.timeline.can_reach(date);
 	}
 
-	/**
-	 * Shows a date anywhere, and loads only the dates around it; `where` as for `scroll_to` and
-	 * `pinned` as for `start_window`.
-	 */
+	/** Loads only the dates around `date`; `where` as for `scroll_to`. */
 	jump_to(date, where, pinned) {
 		const side = date < (this.screen || this.window).from ? "earlier" : "later";
 		this.window = this.initial_window(date, where === "center" ? 0.5 : 0.3);
@@ -953,10 +907,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		// the throttled refresh can end before its request is sent; a failed one shows its error
 		await this.refresh_now().catch(() => {});
 		if (focused && document.activeElement === document.body) timeline.focus_first();
-	}
-
-	go_to_today() {
-		this.go_to(frappe.datetime.now_datetime());
 	}
 
 	/** Shows a date, and its rows unless `rows` is false; loads its dates first when needed. */
@@ -985,11 +935,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		};
 	}
 
-	middle_of_screen() {
-		const { from, to } = this.screen || this.window;
-		return frappe.datetime.add_days(from, frappe.datetime.get_day_diff(to, from) / 2);
-	}
-
 	/** Goes to a year, a month or a day; a phone picks it in a sheet. */
 	go_to_button() {
 		const phone = frappe.is_mobile();
@@ -1000,15 +945,17 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			css_class: "ms-2",
 		});
 		let close = null;
-		const panel = () =>
-			new frappe.views.GanttGoTo({
-				date: this.middle_of_screen(),
+		const panel = () => {
+			const { from, to } = this.screen || this.window;
+			return new frappe.views.GanttGoTo({
+				date: frappe.datetime.add_days(from, frappe.datetime.get_day_diff(to, from) / 2),
 				...this.reach(),
 				on_go: (date) => {
 					close();
 					this.go_to(this.timeline.edge_date(date));
 				},
 			}).$el;
+		};
 		if (!phone) {
 			const popover = new frappe.ui.Popover({
 				trigger: $button,
@@ -1019,16 +966,22 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			return $button;
 		}
 		$button.on("click", async () => {
-			if (this.opening_go_to) return;
-			this.opening_go_to = true;
-			await frappe
-				.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"])
-				.finally(() => (this.opening_go_to = false));
+			if (!(await this.load_sheet("opening_go_to"))) return;
 			const sheet = new frappe.ui.BottomSheet({ title: __("Go to"), content: panel });
 			close = () => sheet.close();
 			sheet.open();
 		});
 		return $button;
+	}
+
+	/** False on a second tap while the sheet's bundle loads, which would open a second sheet. */
+	async load_sheet(flag) {
+		if (this[flag]) return false;
+		this[flag] = true;
+		await frappe
+			.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"])
+			.finally(() => (this[flag] = false));
+		return true;
 	}
 
 	/** The filters for the late rows before the loaded dates; null when none can be late. */
@@ -1037,12 +990,15 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		if (!late) return null;
 		const { start } = this.calendar_settings.field_map;
 		const { from } = this.window;
-		const filter = (fieldname, operator, value) => [this.doctype, fieldname, operator, value];
-		const filters = [...this.get_filters_for_args(), ...late, filter(start, "is", "set")];
-		filters.push(filter(start, "<", this.date_limit(start, from, "00:00:00")));
-		if (!this.has_end_field) return { filters };
-		const { end } = this.calendar_settings.field_map;
-		return { filters: [...filters, filter(end, "<", this.date_limit(end, from, "00:00:00"))] };
+		const before = (fieldname) =>
+			this.field_filter(fieldname, "<", this.date_limit(fieldname, from, "00:00:00"));
+		const filters = [...this.get_filters_for_args(), ...late];
+		filters.push(this.field_filter(start, "is", "set"), ...this.date_fields.map(before));
+		return { filters };
+	}
+
+	field_filter(fieldname, operator, value) {
+		return [this.doctype, fieldname, operator, value];
 	}
 
 	/** What `meaning_of` calls late, as filters; null when a filter can't tell. */
@@ -1050,7 +1006,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		const { start, end } = this.calendar_settings.field_map;
 		const date = this.has_end_field ? end : start;
 		if (this.is_masked(date)) return null;
-		const filter = (fieldname, operator, value) => [this.doctype, fieldname, operator, value];
+		const filter = this.field_filter.bind(this);
 		const today = this.date_limit(date, frappe.datetime.get_today(), "00:00:00");
 		const filters = [
 			filter(date, "is", "set"),
@@ -1060,8 +1016,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		const statuses = this.calendar_settings.gantt_statuses;
 		if (!statuses) {
 			const df = frappe.meta.get_docfield(this.doctype, "status");
-			const options = df?.fieldtype === "Select" ? (df.options || "").split("\n") : [];
-			return options.includes("Overdue")
+			return GanttView.get_option_values(df)?.includes("Overdue")
 				? [...filters, filter("status", "=", "Overdue")]
 				: null;
 		}
@@ -1168,21 +1123,8 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	async show_moved({ name, new: moved }) {
 		const task = this.tasks.find((task) => task.id === name);
 		// also one in a closed group, which go_to_row opens
-		if (task?.start && !task.hidden) {
-			if (!frappe.is_mobile()) {
-				return this.side_panel.show(task, {
-					keyboard: true,
-					on_show: () => this.go_to_row(task),
-				});
-			}
-			this.side_panel.close();
-			this.timeline.set_selected(task.id);
-			return this.go_to_row(task);
-		}
-		const args = this.get_grouped_args();
-		args.filters = [...args.filters, [this.doctype, "name", "=", name]];
-		Object.assign(args, { start: 0, page_length: 1 });
-		const [row] = await this.fetch_rows(args);
+		if (task?.start && !task.hidden) return this.open_row(task, () => this.go_to_row(task));
+		const row = await this.fetch_row(name);
 		const { start } = this.move_dates(moved);
 		if (row && start) this.show_outside(row, start > this.window.to ? "later" : "earlier");
 		else this.open_form({ doctype: this.doctype, id: name });
@@ -1199,13 +1141,16 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		if (!task && !is_replaced) return;
 		this.pinned_shown = true;
 		if (is_replaced) return;
-		if (frappe.is_mobile()) {
-			this.side_panel.close();
-			this.timeline.set_selected(task.id);
-		} else {
-			this.side_panel.show(task, { keyboard: true });
-		}
+		this.open_row(task);
 		this.timeline.show_row(task.id);
+	}
+
+	/** In the side panel; a phone only selects the row. */
+	open_row(task, on_show) {
+		if (!frappe.is_mobile()) return this.side_panel.show(task, { keyboard: true, on_show });
+		this.side_panel.close();
+		this.timeline.set_selected(task.id);
+		return on_show?.();
 	}
 
 	no_change(args) {
@@ -1242,10 +1187,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			: date;
 	}
 
-	/**
-	 * The rows whose bars touch these dates: they start before its end and end after its start.
-	 * Without a range, the rows that can be drawn at all.
-	 */
+	/** The rows whose bars touch `range`; without one, the rows that can be drawn at all. */
 	with_dates(args, range) {
 		const { start, end } = this.calendar_settings.field_map;
 		args.filters = [...args.filters, [this.doctype, start, "is", "set"]];
@@ -1265,10 +1207,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return args;
 	}
 
-	/**
-	 * A date range scrolled to after the first load is its own page, so it gets its own rows.
-	 * `asked` is the number of the request its rows came from; 0 before they are loaded.
-	 */
+	/** A range scrolled to after the first load; `asked` is the request its rows came from. */
 	new_chunk({ from, to }) {
 		const limit = this.whole === false ? BATCH : SHORT_LIST + 1;
 		return { from, to, limit, more: false, rows: [], asked: 0 };
@@ -1302,10 +1241,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		chunk.rows = rows.concat(added).uniqBy((row) => row.name);
 	}
 
-	/**
-	 * Fetches the chunks, then draws the rows of every chunk together.
-	 * `reload` is the first chunk's, when this loads the others after it.
-	 */
+	/** Then draws all chunks' rows; `reload` is the first chunk's, when this loads the others. */
 	fetch_chunks(chunks, fetch = (chunk) => this.fetch_chunk(chunk), reload = null) {
 		const all = this.chunks;
 		return wait_for_all(chunks.map(fetch)).finally(() => {
@@ -1347,16 +1283,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		rows.sort((a, b) => by_value(a, b) || by_name(a, b));
 	}
 
-	load_other_chunks(reload) {
-		const others = this.chunks.slice(1);
-		if (!others.length) return null;
-		return this.fetch_chunks(others, undefined, reload);
-	}
-
-	/**
-	 * How many more rows can be loaded. Those of closed groups count, and so does each one that
-	 * is in several chunks: a request can bring only such rows.
-	 */
+	/** Rows of closed groups and rows in several chunks count: a request can bring only such. */
 	get room() {
 		const parts = (this.group_field ? this.gantt_groups : this.chunks) || [];
 		const loaded = parts.reduce((sum, { rows }) => sum + (rows?.length || 0), 0);
@@ -1437,7 +1364,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		});
 	}
 
-	/** The row of the document that is open in the side panel. */
 	get open_item() {
 		const { open, mode, task } = this.side_panel;
 		return (open && mode === "doc" && this.get_item(task.id)) || null;
@@ -1559,7 +1485,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.update_row_buttons();
 	}
 
-	/** The rows of a list request's reply. */
 	rows_of(r) {
 		Object.assign(frappe.boot.user_info, r?.user_info);
 		return r?.data || [];
@@ -1721,12 +1646,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	}
 
 	async open_group_sheet() {
-		// a second tap while the sheet's bundle loads would open a second sheet
-		if (this.opening_group_sheet) return;
-		this.opening_group_sheet = true;
-		await frappe
-			.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"])
-			.finally(() => (this.opening_group_sheet = false));
+		if (!(await this.load_sheet("opening_group_sheet"))) return;
 		const $remove = frappe.ui.button({
 			label: __("Remove grouping"),
 			size: "md",
@@ -1761,21 +1681,18 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		sheet.open();
 	}
 
-	/** A panel the group editor fills once the Gantt's code is in; each change applies to the view. */
+	/** The group editor in a panel; each change applies to the view. */
 	make_group_editor({ on_ready, ...opts } = {}) {
 		const $panel = $("<div></div>");
-		frappe.require(this.required_libs).then(() => {
-			// frappe.require resolves on a failed script too
-			if (!frappe.views.GanttGroupEditor) return;
-			const editor = new frappe.views.GanttGroupEditor({
-				doctype: this.doctype,
-				grouping: this.grouping,
-				on_change: (grouping) => this.set_grouping(grouping),
-				...opts,
-			});
-			$panel.append(editor.$el);
-			on_ready?.(editor);
+		const editor = new frappe.views.GanttGroupEditor({
+			doctype: this.doctype,
+			grouping: this.grouping,
+			on_change: (grouping) => this.set_grouping(grouping),
+			...opts,
 		});
+		$panel.append(editor.$el);
+		// after the popover or sheet that asked for it has opened
+		queueMicrotask(() => on_ready?.(editor));
 		return $panel;
 	}
 
@@ -1786,26 +1703,22 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.$no_result
 			.empty()
 			.append(
-				frappe.ui.empty_state({
-					title: __("This list could not be loaded"),
-					actions: [
-						{
-							label: __("Try again"),
-							onclick: () => {
-								this.last_args = null;
-								this.refresh();
-							},
-						},
-					],
+				this.load_failed_state(() => {
+					this.last_args = null;
+					this.refresh();
 				})
 			)
 			.show();
 	}
 
-	/**
-	 * Groups, and the rows of the open ones, for the dates loaded; open groups stay open.
-	 * `same_query` keeps the totals, and `same_dates` also the rows.
-	 */
+	load_failed_state(retry) {
+		return frappe.ui.empty_state({
+			title: __("This list could not be loaded"),
+			actions: [{ label: __("Try again"), onclick: retry }],
+		});
+	}
+
+	/** `same_query` keeps the totals, and `same_dates` also the rows; open groups stay open. */
 	async refresh_grouped({ same_query = false, same_dates = false } = {}) {
 		const refresh_id = (this.group_refresh_id = (this.group_refresh_id || 0) + 1);
 		// this can replace a refresh that is still loading
@@ -1813,7 +1726,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.group_helper ??= new frappe.views.GanttGroups(this);
 		const [found, pinned] = await Promise.all([
 			this.fetch_groups(refresh_id, same_query),
-			this.fetch_pinned(),
+			this.pinned ? this.fetch_row(this.pinned.name) : null,
 		]);
 		if (!found || refresh_id !== this.group_refresh_id) return;
 		const { more } = found;
@@ -1912,11 +1825,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return Promise.resolve(frappe.call(call)).then((r) => this.rows_of(r));
 	}
 
-	/**
-	 * The groups with rows in a range, or in any dates without one, and how many rows they have
-	 * together; `values` asks only for some. `counts` also has the empty group when it is on
-	 * another page.
-	 */
+	/** Without a range, in any dates; `counts` also has an empty group on another page. */
 	async ask_groups(range, { values = null, limit = this.group_limit } = {}) {
 		const helper = this.group_helper;
 		const fieldname = this.group_field;
@@ -1958,10 +1867,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return { groups, more: has_more, counts, count: all.reduce((a, b) => a + b, 0) };
 	}
 
-	/**
-	 * The groups and whether there are more; null when a newer refresh or grouping took over.
-	 * `count` is a group's rows in the loaded dates, and `total` those in any dates.
-	 */
+	/** Null when a newer refresh took over; `count` is in the loaded dates, `total` in any. */
 	async fetch_groups(refresh_id, same_query) {
 		const taken_over = () => refresh_id !== this.group_refresh_id;
 		const by_dates = this.whole === false;
@@ -2009,11 +1915,10 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return { groups, more: inside.more, counts: inside.counts };
 	}
 
-	/** The row that was gone to as it is now, also when it changed its group; null without one. */
-	async fetch_pinned() {
-		if (!this.pinned) return null;
+	/** The row as it is now, also in a new group; null when the filters leave it out. */
+	async fetch_row(name) {
 		const args = this.get_grouped_args();
-		args.filters = [...args.filters, [this.doctype, "name", "=", this.pinned.name]];
+		args.filters = [...args.filters, [this.doctype, "name", "=", name]];
 		Object.assign(args, { start: 0, page_length: 1 });
 		const [row] = await this.fetch_rows(args);
 		return row || null;
@@ -2047,7 +1952,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return added.concat(groups);
 	}
 
-	/** The groups that a row is in. */
 	group_keys(row) {
 		const value = row[this.group_field];
 		if (this.group_field !== "_assign") return [String(value ?? "")];
@@ -2148,10 +2052,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.add_kept(group, rows);
 	}
 
-	/**
-	 * The row that was gone to, and that of the open document, stay in their groups, in their
-	 * place, also when they did not come.
-	 */
+	/** The row that was gone to and that of the open document stay, also when not in the reply. */
 	add_kept(group, rows) {
 		const { pinned_row } = this;
 		const is_pinned = pinned_row && this.group_keys(pinned_row).includes(group.key);
@@ -2188,10 +2089,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		setTimeout(() => this.filter_area.filter_list.filter_button.trigger("click"));
 	}
 
-	/**
-	 * The timeline's rows when they are not only tasks: a row per group and its rows, and one
-	 * that says how many are missing.
-	 */
+	/** Also a row per group, and one that says how many are missing. */
 	timeline_rows() {
 		if (this.jump_side && this.window_state !== "loaded") return [];
 		const fieldname = this.group_field;
@@ -2365,10 +2263,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	}
 
 	get_fields() {
-		let fields = super.get_fields();
-		const field_map = this.calendar_settings.field_map || DEFAULT_FIELD_MAP;
-		const meta = this.meta;
-
+		const { field_map, gantt_statuses, resource } = this.calendar_settings;
 		const gantt_fields = [
 			field_map.start,
 			field_map.end,
@@ -2379,22 +2274,15 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			field_map.is_milestone,
 			field_map.depends_on,
 			field_map.assigned_to,
-			this.calendar_settings.gantt_statuses?.field,
-			this.calendar_settings.resource,
+			gantt_statuses?.field,
+			resource,
 			// the rows of more than one chunk are sorted here
 			this.sort_selector?.sort_by,
 			...this.detail_fields().map((df) => df.fieldname),
-		].filter((f) => typeof f === "string");
-		gantt_fields.forEach((fieldname) => {
-			let full_fieldname = frappe.model.get_full_column_name(fieldname, this.doctype);
-			if (
-				!fields.includes(full_fieldname) &&
-				meta.fields.find((f) => f.fieldname === fieldname)
-			) {
-				fields.push(full_fieldname);
-			}
-		});
-		return fields;
+		]
+			.filter((fieldname) => this.is_field(fieldname))
+			.map((fieldname) => frappe.model.get_full_column_name(fieldname, this.doctype));
+		return [...new Set([...super.get_fields(), ...gantt_fields])];
 	}
 
 	prepare_data(data) {
@@ -2496,10 +2384,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 				},
 			}
 		);
-		if (
-			typeof field_map.progress === "string" &&
-			this.meta.fields.some((df) => df.fieldname === field_map.progress)
-		) {
+		if (this.progress_field) {
 			choices.push({
 				key: "progress",
 				label: "%",
@@ -2537,10 +2422,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			240,
 			Math.max(96, Math.ceil(this.measure_ctx.measureText(longest).width) + padding)
 		);
-	}
-
-	shown_columns() {
-		return this.column_choices().filter((column) => this.column_keys.includes(column.key));
 	}
 
 	assigned_cell(users) {
@@ -2609,11 +2490,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return frappe.utils.html2text(html).replace(/\s+/g, " ").trim();
 	}
 
-	/**
-	 * What a document's status means: `done`, `stopped` (its status, to show) or `can_be_late`. It
-	 * comes from the `gantt_statuses` of the DocType's calendar settings. Colours can't tell: an
-	 * approved leave is green before it starts. Without them, only an overdue one is late.
-	 */
+	/** `done`, `stopped` or `can_be_late`, from `gantt_statuses`: colours can't tell. */
 	meaning_of(item, { status, no_end }) {
 		if (item.docstatus === 2) return { stopped: __("Cancelled") };
 		const statuses = this.calendar_settings.gantt_statuses;
@@ -2632,10 +2509,12 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		if (task.stopped) return "stopped";
 		if (task.done) return "done";
 		// a job card stays a draft while the work runs, so only a "Draft" status is a draft
+		const field = this.calendar_settings.gantt_statuses?.field;
 		if (
 			this.meta.is_submittable &&
 			item.docstatus === 0 &&
-			(task.status === __("Draft") || this.status_value(item) === "Draft")
+			(task.status === __("Draft") ||
+				(typeof field === "function" && field(item) === "Draft"))
 		) {
 			return "draft";
 		}
@@ -2645,11 +2524,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		// one that can't be late is over once its dates have passed, like an approved leave
 		if (item.docstatus === 1 && task.end && task.end.slice(0, 10) < today) return "done";
 		return start && start <= today ? "active" : "planned";
-	}
-
-	status_value(item) {
-		const field = this.calendar_settings.gantt_statuses?.field;
-		return typeof field === "function" ? field(item) : null;
 	}
 
 	prepare_tasks() {
@@ -2686,10 +2560,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			);
 	}
 
-	/**
-	 * Rows with the same title, as Job Cards of one operation: notes name them with their ID, and
-	 * the ID column shows until the user picks columns, unless the settings say `id_column: false`.
-	 */
+	/** Rows with the same title, as Job Cards of one operation, show their ID. */
 	add_ids_to_repeats(tasks) {
 		// a random name tells the user nothing
 		if (this.meta.autoname === "hash") return;
@@ -2774,10 +2645,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** Whether rows can wait for other rows: the DocType has the field for it. */
 	get has_links() {
-		const fieldname = this.calendar_settings.field_map?.depends_on;
-		return (
-			typeof fieldname === "string" && !!frappe.meta.get_docfield(this.doctype, fieldname)
-		);
+		return this.is_field(this.calendar_settings.field_map.depends_on);
 	}
 
 	/** The ones that wait for this one, also those the filters or dates leave out. */
@@ -2794,32 +2662,24 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	}
 
 	make_task(item) {
-		var me = this;
-		var meta = this.meta;
-		let field_map = this.calendar_settings.field_map || DEFAULT_FIELD_MAP;
-
-		var progress = 0;
-		if (typeof field_map.progress === "function") {
-			progress = field_map.progress(item);
-		} else if (field_map.progress) {
-			progress = item[field_map.progress];
-		}
-
+		const { field_map } = this.calendar_settings;
+		const { progress } = field_map;
 		// the ID has its own column
 		const label =
-			(field_map.title && me.title_text(field_map.title, item)) ||
-			(meta.title_field && me.title_text(meta.title_field, item)) ||
+			(field_map.title && this.title_text(field_map.title, item)) ||
+			(this.meta.title_field && this.title_text(this.meta.title_field, item)) ||
 			item.name;
-
+		const start = this.shown_date(field_map.start, item[field_map.start]);
 		const r = {
-			start: me.shown_date(field_map.start, item[field_map.start]),
+			start,
 			end:
-				(me.has_end_field && me.shown_date(field_map.end, item[field_map.end])) ||
-				me.shown_date(field_map.start, item[field_map.start]),
+				(this.has_end_field && this.shown_date(field_map.end, item[field_map.end])) ||
+				start,
 			name: label,
 			id: item[field_map.id],
-			doctype: me.doctype,
-			progress: progress,
+			doctype: this.doctype,
+			progress:
+				typeof progress === "function" ? progress(item) : progress ? item[progress] : 0,
 		};
 
 		if (field_map.depends_on) {
@@ -2837,46 +2697,35 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		}
 		if (field_map.is_milestone && item[field_map.is_milestone]) r.point = true;
 		if (field_map.start === field_map.end) r.point = true;
-		const [status] = frappe.get_indicator(item, me.doctype) || [];
+		const [status] = frappe.get_indicator(item, this.doctype) || [];
 		r.status = status;
-		r.no_end = me.has_end_field && !item[field_map.end];
+		r.no_end = this.has_end_field && !item[field_map.end];
 		r.bad_dates = !!r.start && moment(r.end).isBefore(moment(r.start));
-		const { done, stopped, can_be_late } = me.meaning_of(item, r);
+		const { done, stopped, can_be_late } = this.meaning_of(item, r);
 		r.done = done;
 		r.stopped = stopped;
-		r.late_days =
-			can_be_late && r.end && !me.is_masked(field_map.end)
-				? frappe.datetime.get_day_diff(frappe.datetime.get_today(), r.end.slice(0, 10))
-				: 0;
+		const can_end_late = can_be_late && !!r.end && !this.is_masked(field_map.end);
+		r.late_days = can_end_late
+			? frappe.datetime.get_day_diff(frappe.datetime.get_today(), r.end.slice(0, 10))
+			: 0;
 		// on a Gantt with times, a job is late once its end time has passed
 		r.overdue =
 			r.late_days > 0 ||
-			(can_be_late &&
-				me.datetime &&
-				!!r.end &&
-				!me.is_masked(field_map.end) &&
-				r.end < frappe.datetime.now_datetime());
-		r.state = me.state_of(item, r);
+			(can_end_late && this.datetime && r.end < frappe.datetime.now_datetime());
+		r.state = this.state_of(item, r);
 		r.tone = STATE_TONES[r.state];
 		// a field with the user, as ToDo's, instead of assignments
 		r.assigned = field_map.assigned_to
 			? [item[field_map.assigned_to]].filter(Boolean)
 			: JSON.parse(item._assign || "[]");
 		r.values = item;
-		r.change = me.change_of(item, r);
-		r.busy = me.busy_of(r);
-		r.off = me.off_of(r);
-		r.hidden = !!me.compare?.only_changed && !!me.changes && !r.change;
-		r.editable = me.can_change_dates(item);
-		r.resizable = r.editable && me.has_end_field && !r.point;
-
+		r.change = this.change_of(item, r);
+		r.busy = this.busy_of(r);
+		r.off = this.off_of(r);
+		r.hidden = !!this.compare?.only_changed && !!this.changes && !r.change;
+		r.editable = this.can_change_dates(item);
+		r.resizable = r.editable && this.has_end_field && !r.point;
 		return r;
-	}
-
-	render() {
-		this.load_lib.then(() => {
-			this.render_gantt();
-		});
 	}
 
 	render_header() {}
@@ -2915,7 +2764,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return this.zooms.includes(zoom) ? zoom : "Day";
 	}
 
-	render_gantt() {
+	render() {
 		const field_map = this.calendar_settings.field_map;
 		const can_add = this.can_create && !frappe.boot.read_only;
 		if (!this.timeline) {
@@ -2947,7 +2796,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 					: null,
 				get_range: () => this.window,
 				go_to: (date, task) => this.go_to(date, { rows: false, pinned: task?.values }),
-				get_covered_width: () => this.side_panel?.covered_width() || 0,
+				get_covered_width: () => this.side_panel?.covered_width(),
 				on_change: (task, dates, warning) => this.change_dates(task, dates, warning),
 				resource: this.calendar_settings.resource,
 				show_links: this.has_links && !!this.view_user_settings.gantt_show_links,
@@ -2963,7 +2812,8 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 				on_late_draw: () => this.after_draw(),
 				moves_waiting: this.calendar_settings.gantt_moves_waiting,
 				on_filter: () => this.open_filters(),
-				get_columns: () => this.shown_columns(),
+				get_columns: () =>
+					this.column_choices().filter(({ key }) => this.column_keys.includes(key)),
 				columns_button: this.make_columns_button(),
 			});
 			this.side_panel = new frappe.views.GanttSidePanel({ view: this, parent: this.layout });
@@ -3012,18 +2862,11 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		frappe.set_route("Form", task.doctype, task.id);
 	}
 
-	without_dates_args() {
-		const args = super.get_args();
-		args.filters = [
-			...args.filters,
-			[this.doctype, this.calendar_settings.field_map.start, "is", "not set"],
-		];
-		return args;
-	}
-
 	/** Rows that can't be drawn yet: the button in the footer shows how many, the panel lists them. */
 	load_without_dates() {
-		const args = this.without_dates_args();
+		const args = super.get_args();
+		const { start } = this.calendar_settings.field_map;
+		args.filters = [...args.filters, [this.doctype, start, "is", "not set"]];
 		const title_field = this.calendar_settings.field_map.title || this.meta.title_field;
 		const end_field = this.has_end_field && this.calendar_settings.field_map.end;
 		const fields = ["name", "docstatus", title_field, end_field]
@@ -3246,7 +3089,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			label,
 			icon,
 			variant: "ghost",
-			css_class: `gantt-${key.replace("_", "-")}`,
 			attrs: { "data-rows": key },
 			onclick: () => void onclick(),
 		});
@@ -3259,7 +3101,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		const $button = frappe.ui.button({
 			label: known ? __("{0} more", [format_number(total, null, 0)]) : __("More"),
 			icon_right: "chevron-up",
-			css_class: "gantt-more-rows",
 			attrs: { "data-rows": "menu" },
 		});
 		new frappe.ui.Dropdown({
@@ -3348,7 +3189,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		const $today = frappe.ui.button({
 			label: __("Today"),
 			css_class: "gantt-today-btn",
-			onclick: () => this.go_to_today(),
+			onclick: () => void this.go_to(frappe.datetime.now_datetime()),
 		});
 		this.$paging_area
 			.find(".level-left")
@@ -3519,7 +3360,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		const was = { start: was_at(start, now.start) };
 		was.end = this.has_end_field ? was_at(end, now.end) : was.start;
 		// the log has no seconds when the user's time format shows none
-		const same = (a, b) => (!a && !b) || (a && b && moment(a).isSame(moment(b), "minute"));
+		const same = (a, b) => same_date(a, b, "minute");
 		// moved and put back is not a move
 		if (same(was.start, now.start) && (!this.has_end_field || same(was.end, now.end)))
 			return null;
@@ -3646,10 +3487,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return missing;
 	}
 
-	/**
-	 * Loads the calendar for these dates, at most CALENDAR_DAYS away from `around`, the dates on
-	 * screen by default. Returns a promise while something is loading, else null.
-	 */
+	/** At most CALENDAR_DAYS from `around`; a promise while something is loading, else null. */
 	load_calendar(from, to, around = this.screen || this.window) {
 		const { add_days } = frappe.datetime;
 		const nearest = add_days(around.from, -CALENDAR_DAYS);
@@ -3687,6 +3525,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			!$.isEmptyObject(part?.off);
 		// the calendar it replaces goes away
 		let changed = this.calendar !== calendar && has_days(this.calendar);
+		let has_off = false;
 		const add = (part) => {
 			if (!part) {
 				frappe.views.GanttView.no_calendar = true;
@@ -3702,6 +3541,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 					.concat(ranges)
 					.uniqBy((range) => `${range.from} ${range.to} ${range.label}`);
 			}
+			if (part.off) has_off = true;
 			for (const [name, ranges] of Object.entries(part.off || {})) {
 				calendar.off[name] = (calendar.off[name] || [])
 					.concat(ranges)
@@ -3720,8 +3560,8 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		);
 		return Promise.all(requests).then(() => {
 			if (calendar !== this.next_calendar) return;
-			if (this.calendar_args.names.length)
-				this.calendar_has_off ??= !$.isEmptyObject(calendar.off);
+			// an app leaves `off` out when this DocType's rows never have their own
+			if (parts.some((part) => !part.failed)) this.calendar_has_off ??= has_off;
 			this.calendar = calendar;
 			if (changed) this.redraw();
 		});

@@ -71,8 +71,7 @@ frappe.views.GanttGroups = class GanttGroups {
 		// NULL and "" are both no value
 		const empty = items.filter((group) => group.value === "");
 		items = items.filter((group) => group.value !== "");
-		const merged = empty.length ? this.merge_groups(empty) : null;
-		return { items: this.with_empty(this.sort_groups(items), merged), has_more: false };
+		return { items: this.with_empty(this.sort_groups(items), empty), has_more: false };
 	}
 
 	/** A record assigned to many users counts in each user's group. */
@@ -89,8 +88,7 @@ frappe.views.GanttGroups = class GanttGroups {
 			...this.merge_groups(groups),
 			value: user,
 		}));
-		const merged = empty.length ? this.merge_groups(empty) : null;
-		return this.with_empty(this.sort_groups(items), merged);
+		return this.with_empty(this.sort_groups(items), empty);
 	}
 
 	merge_groups(groups) {
@@ -98,7 +96,8 @@ frappe.views.GanttGroups = class GanttGroups {
 	}
 
 	with_empty(groups, empty) {
-		if (empty) groups.splice(this.empty_index(groups, empty, false), 0, empty);
+		const merged = empty.length && this.merge_groups(empty);
+		if (merged) groups.splice(this.empty_index(groups, merged, false), 0, merged);
 		return groups;
 	}
 

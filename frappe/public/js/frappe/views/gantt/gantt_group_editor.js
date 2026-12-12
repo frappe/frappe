@@ -2,14 +2,7 @@ import { TABBABLE } from "../../ui/components/utils.js";
 
 /** Picks the one field the Gantt groups by; every edit calls `on_change` with the grouping, or null. */
 frappe.views.GanttGroupEditor = class GanttGroupEditor {
-	/**
-	 * @param {Object} opts
-	 * @param {string} opts.doctype
-	 * @param {Object|null} opts.grouping The current grouping.
-	 * @param {boolean} [opts.show_header=true] The title; a host with its own title leaves it out.
-	 * @param {frappe.ui.BottomSheet} [opts.sheet] The phone sheet the editor sits in: its pickers open as the sheet's steps.
-	 * @param {function} opts.on_change
-	 */
+	/** opts: doctype, grouping, show_header (default true), sheet (the phone BottomSheet), on_change. */
 	constructor(opts) {
 		this.opts = opts;
 		this.fields = frappe.views.GanttView.get_groupable_fields(opts.doctype);
@@ -89,7 +82,11 @@ frappe.views.GanttGroupEditor = class GanttGroupEditor {
 				$('<span class="text-base-medium text-ink-gray-8"></span>').text(__("Grouping"))
 			);
 		}
-		this.$el.append(this.level ? this.make_level() : this.make_start());
+		this.$el.append(
+			this.level
+				? this.make_level()
+				: this.field_picker({ placeholder: __("Pick a field to group by"), focus: "add" })
+		);
 
 		if (!had_focus) return;
 		const find = (key) => {
@@ -109,13 +106,6 @@ frappe.views.GanttGroupEditor = class GanttGroupEditor {
 			.children()
 			.data("es-combobox")
 			?.open({ motion: "instant" });
-	}
-
-	make_start() {
-		return this.field_picker({
-			placeholder: __("Pick a field to group by"),
-			focus: "add",
-		});
 	}
 
 	make_level() {
