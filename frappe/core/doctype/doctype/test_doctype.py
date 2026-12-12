@@ -42,9 +42,6 @@ class TestDocType(IntegrationTestCase):
 		super().setUp()
 		drop_new_doctypes_on_cleanup(self)
 
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_validate_name(self):
 		self.assertRaises(frappe.NameError, new_doctype("_Some DocType").insert)
 		self.assertRaises(frappe.NameError, new_doctype("8Some DocType").insert)
