@@ -3343,6 +3343,18 @@ class TestQuery(IntegrationTestCase):
 			for name in (allowed, restricted_row, restricted_tag, shared):
 				self.assertEqual(frappe.has_permission(parent, doc=name), name in visible)
 
+	def test_child_user_permission_conditions_only_when_they_apply(self):
+		from frappe.permissions import add_user_permission, get_child_user_permission_conditions
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		unrelated = create_user("child-up-unrelated@example.com", "Blogger").name
+		add_user_permission("Module Def", "Core", unrelated, ignore_permissions=True)
+		restricted = create_user("child-up-restricted@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", restricted, ignore_permissions=True)
+
+		self.assertFalse(get_child_user_permission_conditions(parent, unrelated))
+		self.assertTrue(get_child_user_permission_conditions(parent, restricted))
+
 	def test_link_search_pages_skip_rows_hidden_by_child_user_permissions(self):
 		from frappe.desk.search import search_widget
 		from frappe.permissions import add_user_permission
