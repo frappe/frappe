@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING, ClassVar
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import flt
-from frappe.utils.logging import get_log_db
+from frappe.utils.logging import connection_for, get_log_db
 
 if TYPE_CHECKING:
 	from frappe.printing.doctype.print_format.print_format import PrintFormat
@@ -86,7 +87,6 @@ class TestPrintFormatBuilderElements(IntegrationTestCase):
 				"format_data": frappe.as_json(format_data),
 			}
 		).insert()
-		self.addCleanup(frappe.delete_doc, "Print Format", self.FORMAT_NAME, force=True)
 		return get_html("User", name, self.FORMAT_NAME)
 
 	def test_image_element(self):
@@ -112,13 +112,6 @@ class TestPrintFormatBuilderElements(IntegrationTestCase):
 				"send_welcome_email": 0,
 			}
 		).insert()
-		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
-		self.addCleanup(
-			lambda: [
-				frappe.delete_doc("Contact", contact, force=True)
-				for contact in frappe.get_all("Contact", {"email_id": user.email}, pluck="name")
-			]
-		)
 		frappe.db.set_value("User", user.name, "last_login", "2026-02-11 09:30:00", update_modified=False)
 		user.reload()
 
@@ -144,11 +137,12 @@ class TestPrintFormatBuilderElements(IntegrationTestCase):
 				{"fieldname": "note", "fieldtype": "Data", "label": "Note"},
 			],
 		).insert()
+		# creating a DocType commits on MariaDB, so the rollback after the test does not remove it
+		self.addCleanup(drop_test_doctypes, child.name)
 		parent = new_doctype(
 			fields=[{"fieldname": "rows", "fieldtype": "Table", "options": child.name, "label": "Rows"}]
 		).insert()
-		self.addCleanup(parent.delete)
-		self.addCleanup(child.delete)
+		self.addCleanup(drop_test_doctypes, parent.name)
 		doc = frappe.get_doc(
 			{"doctype": parent.name, "rows": [{"due": "2026-02-11", "note": "paid"}]}
 		).insert()
@@ -171,7 +165,6 @@ class TestPrintFormatBuilderElements(IntegrationTestCase):
 					),
 				}
 			).insert()
-			self.addCleanup(frappe.delete_doc, "Print Format", self.FORMAT_NAME, force=True)
 			return get_html(parent.name, doc.name, self.FORMAT_NAME)
 
 		self.assertIn(">11 Feb 2026<", render(column(date_format="d MMM yyyy")))
@@ -277,6 +270,13 @@ class TestPrintFormatBuilderElements(IntegrationTestCase):
 			self.assertIsNone(get_qr_code("x" * 1274))
 
 
+def remove_error_logs(filters):
+	"""Delete the Error Logs a test wrote. They are in the log database, which the rollback does not undo."""
+	log_db = connection_for("Error Log")
+	log_db.delete("Error Log", filters)
+	log_db.commit()
+
+
 class TestPrintFormatHardening(IntegrationTestCase):
 	"""Malformed layouts and conditions must not take the print down."""
 
@@ -296,7 +296,6 @@ class TestPrintFormatHardening(IntegrationTestCase):
 			}
 		)
 		doc.insert()
-		self.addCleanup(frappe.delete_doc, "Print Format", self.NAME, force=True, ignore_missing=True)
 		return doc
 
 	def render(self, layout, **kwargs):
@@ -336,6 +335,7 @@ class TestPrintFormatHardening(IntegrationTestCase):
 		# shared with every other process on the site, so neither a global count nor a
 		# prefix match is stable here.
 		condition_errors = {"method": f"Print format condition failed: {self.NAME}"}
+		self.addCleanup(remove_error_logs, condition_errors)
 		before = get_log_db().count("Error Log", condition_errors)
 		html = self.render(self.layout({**self.DATA, "label": "PROBE", "visible_if": "doc.nope.nope"}))
 		self.assertIn("PROBE", html)
@@ -358,6 +358,7 @@ class TestPrintFormatHardening(IntegrationTestCase):
 		# Matched exactly on this print format's own failure title, and counted as a delta:
 		# the log database is shared with every other process on the site.
 		condition_errors = {"method": f"Print format condition failed: {self.NAME}"}
+		self.addCleanup(remove_error_logs, condition_errors)
 		before = get_log_db().count("Error Log", condition_errors)
 		self.render(
 			self.layout(
@@ -533,7 +534,6 @@ class TestClassicConverter(IntegrationTestCase):
 			{"print_format_builder": 1, "print_format_builder_beta": 0, "pdf_generator": "wkhtmltopdf"}
 		)
 		doc.reload()
-		self.addCleanup(frappe.delete_doc, "Print Format", self.FORMAT_NAME, force=True)
 		return doc
 
 	def test_convert_classic_to_beta_golden(self):
@@ -589,7 +589,6 @@ class TestClassicConverter(IntegrationTestCase):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Heading test"}).insert(
 			ignore_permissions=True
 		)
-		self.addCleanup(todo.delete, ignore_permissions=True)
 
 		generator = PrintFormatGenerator(get_default_print_format("ToDo"), todo)
 		html = generator.get_html_preview()
@@ -604,7 +603,6 @@ class TestClassicConverter(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Before print test"}).insert()
-		self.addCleanup(todo.delete, ignore_permissions=True)
 		priority = todo.meta.get_field("priority")
 		self.addCleanup(priority.set, "print_hide", priority.print_hide)
 		todo.before_print = lambda settings: priority.set("print_hide", 1)
@@ -622,7 +620,6 @@ class TestClassicConverter(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Before print test"}).insert()
-		self.addCleanup(todo.delete, ignore_permissions=True)
 		priority = todo.meta.get_field("priority")
 		self.addCleanup(priority.delete_key, "__print_hide")
 		todo.before_print = lambda settings: priority.set("__print_hide", 1)
@@ -749,7 +746,6 @@ class TestClassicConverter(IntegrationTestCase):
 				"format_data": frappe.as_json([{"fieldname": "description", "print_hide": 0}]),
 			}
 		).insert()
-		self.addCleanup(print_format.delete)
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Receipt test"}).insert()
@@ -1001,7 +997,6 @@ class TestClassicConverter(IntegrationTestCase):
 
 		self.make_classic_format()
 		bad_name = "_Test Corrupt Classic"
-		frappe.delete_doc("Print Format", bad_name, force=True, ignore_missing=True)
 		bad = frappe.get_doc(
 			{
 				"doctype": "Print Format",
@@ -1012,7 +1007,6 @@ class TestClassicConverter(IntegrationTestCase):
 			}
 		).insert()
 		bad.db_set({"print_format_builder": 1, "print_format_builder_beta": 0, "format_data": "{ not json ]"})
-		self.addCleanup(frappe.delete_doc, "Print Format", bad_name, force=True)
 
 		report = migrate_all_classic_formats()
 
@@ -1072,9 +1066,7 @@ class TestPrintDesignerConverter(IntegrationTestCase):
 			convert_print_designer_format,
 		)
 
-		user_image = frappe.db.get_value("User", "Administrator", "user_image")
 		frappe.db.set_value("User", "Administrator", "user_image", "/files/admin.png")
-		self.addCleanup(frappe.db.set_value, "User", "Administrator", "user_image", user_image)
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
 		image = {
@@ -1134,7 +1126,8 @@ class TestPrintFormatChildTableVisibility(IntegrationTestCase):
 	FORMAT_NAME = "_Test Child Table Visibility"
 
 	def setUp(self):
-		frappe.delete_doc("Contact", "PFB Table Test", force=True, ignore_missing=True)
+		# failing row and column conditions are logged
+		self.addCleanup(remove_error_logs, {"method": f"Print format condition failed: {self.FORMAT_NAME}"})
 		self.contact = frappe.get_doc(
 			{
 				"doctype": "Contact",
@@ -1145,7 +1138,6 @@ class TestPrintFormatChildTableVisibility(IntegrationTestCase):
 				],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "Contact", self.contact.name, force=True)
 
 	def render(self, df, skip_validation=False):
 		from frappe.utils.print_format_generator import get_html
@@ -1169,7 +1161,6 @@ class TestPrintFormatChildTableVisibility(IntegrationTestCase):
 		if skip_validation:
 			doc.flags.ignore_validate = True
 		doc.insert()
-		self.addCleanup(frappe.delete_doc, "Print Format", self.FORMAT_NAME, force=True)
 		return get_html("Contact", self.contact.name, self.FORMAT_NAME)
 
 	def table_field(self, **overrides):
@@ -1264,7 +1255,6 @@ class TestPrintFormatDraft(IntegrationTestCase):
 				"margin_top": 10,
 			}
 		).insert()
-		self.addCleanup(frappe.delete_doc, "Print Format", self.pf.name, force=True)
 
 	def live(self, *fields):
 		return frappe.db.get_value("Print Format", self.pf.name, list(fields), as_dict=True)
