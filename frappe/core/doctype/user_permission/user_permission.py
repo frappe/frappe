@@ -255,6 +255,8 @@ def check_applicable_doc_perm(user: str, doctype: str, docname: str | int):
 @frappe.whitelist(methods=["POST"])
 def clear_user_permissions(user: str, for_doctype: str):
 	frappe.only_for("System Manager")
+	# the rows are removed in bulk, so check the delete permission a row-by-row delete would
+	frappe.has_permission("User Permission", "delete", throw=True)
 	total = frappe.db.count("User Permission", {"user": user, "allow": for_doctype})
 
 	if total:
