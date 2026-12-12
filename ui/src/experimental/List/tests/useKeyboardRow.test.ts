@@ -1,4 +1,3 @@
-// The keyboard row: where it starts, how it steps and scrolls, when it goes, and opening it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { useKeyboardRow } from "../useKeyboardRow";
