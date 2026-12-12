@@ -956,11 +956,8 @@ input.list-group-checkbox {
 	}
 }
 
-// tabs past the row's width scroll; a fade marks the cut edge
+// tabs past the row's width scroll; filter_chips.css fades the cut edge
 .list-layout-tabs-bar .es-tabs__list {
-	--fade-to: to right;
-	--fade-start: 0px;
-	--fade-end: 0px;
 	scrollbar-width: none;
 
 	&[data-more-start] {
@@ -969,20 +966,6 @@ input.list-group-checkbox {
 
 	&[data-more-end] {
 		--fade-end: calc(var(--spacing) * 8);
-	}
-
-	&:is([data-more-start], [data-more-end]) {
-		mask-image: linear-gradient(
-			var(--fade-to),
-			transparent,
-			#000 var(--fade-start),
-			#000 calc(100% - var(--fade-end)),
-			transparent
-		);
-	}
-
-	[dir="rtl"] & {
-		--fade-to: to left;
 	}
 }
 
@@ -1619,10 +1602,8 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 		> span:not(.select-like) {
 		margin-inline-start: var(--list-group-indent);
 	}
-}
 
-// like frappe-ui lists: the checkbox 8px in from the row's edge
-@include media-breakpoint-up(md) {
+	// like frappe-ui lists: the checkbox 8px in from the row's edge
 	.list-row-container,
 	.list-row-head,
 	.list-group-section > .list-row-container.list-group-row,

@@ -121,7 +121,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		this.setup_layout_tabs();
 	},
 
-	/** The DocType's "Show List Layouts as Tabs": its layouts on a row above the quick filters. */
 	shows_layout_tabs() {
 		return (
 			Boolean(this.meta.show_list_layouts_as_tabs) &&
@@ -153,28 +152,8 @@ Object.assign(frappe.views.ListView.prototype, {
 	render_layout_tabs() {
 		const list_filter = this.list_filter;
 		if (!this.$layout_tabs || !list_filter) return;
-		const active = String(list_filter.active_layout_name || "default_layout");
-		const key = JSON.stringify([
-			this.get_tab_layouts().map((l) => [
-				l.name,
-				list_filter.get_layout_label(l),
-				l.for_user,
-			]),
-			active,
-		]);
-		// a list refresh with the same tabs leaves them, and an open "more" menu, alone
-		if (key === this.layout_tabs_key) return;
-		this.layout_tabs_key = key;
-		this.draw_layout_tabs();
-	},
-
-	/** Default and five layouts as tabs that scroll sideways; the rest sit in "N more". */
-	draw_layout_tabs() {
-		const list_filter = this.list_filter;
-		if (!this.$layout_tabs || !list_filter) return;
-		const default_tab = { name: "default_layout", label: __("Default") };
 		const layouts = [
-			default_tab,
+			{ name: "default_layout", label: __("Default") },
 			...this.get_tab_layouts().map((layout) => ({
 				name: layout.name,
 				label: list_filter.get_layout_label(layout),
@@ -182,6 +161,16 @@ Object.assign(frappe.views.ListView.prototype, {
 			})),
 		];
 		const active = String(list_filter.active_layout_name || "default_layout");
+		const key = JSON.stringify([layouts, active]);
+		// a list refresh with the same tabs leaves them, and an open "more" menu, alone
+		if (key === this.layout_tabs_key) return;
+		this.layout_tabs_key = key;
+		this.draw_layout_tabs(layouts, active);
+	},
+
+	/** Default and five layouts as tabs that scroll sideways; the rest sit in "N more". */
+	draw_layout_tabs(layouts, active) {
+		const list_filter = this.list_filter;
 		const visible = layouts.slice(0, LAYOUT_TABS);
 		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
@@ -189,7 +178,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		const select = (l) =>
 			list_filter.select_layout(
 				l.name,
-				l === default_tab ? list_filter.default_layout_label : l.label
+				l.name === "default_layout" ? list_filter.default_layout_label : l.label
 			);
 		const active_index = open_hidden
 			? null
@@ -198,7 +187,7 @@ Object.assign(frappe.views.ListView.prototype, {
 					0
 			  );
 
-		// a redraw replaces every button: the focus, and where an open dialog returns it, move to the new ones
+		// a redraw replaces every button: move focus and dialog return targets to the new ones
 		const in_row = (el) => this.$layout_tabs[0].contains(el);
 		const focused =
 			in_row(document.activeElement) ||
@@ -524,7 +513,7 @@ Object.assign(frappe.views.ListView.prototype, {
 				],
 			});
 		}
-		// the dialog opens before the menu closes: focus the trigger first, so closing the dialog returns there
+		// the dialog opens before the menu closes: closing it must return to the trigger
 		const from_menu = (open) => () => {
 			this.more_menu.trigger_el.focus();
 			open();

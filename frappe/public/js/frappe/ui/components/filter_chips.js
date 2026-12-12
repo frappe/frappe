@@ -810,7 +810,7 @@ frappe.ui.FilterChips = class FilterChips {
 				this.picker = null;
 				this.open_key = null;
 				this.render();
-				this.unpin(chip);
+				chip.$wrapper[0].style.maxInlineSize = "";
 			},
 		};
 		if (df.typed) {
@@ -928,11 +928,6 @@ frappe.ui.FilterChips = class FilterChips {
 		if (room == null) return;
 		const width = el.getBoundingClientRect().width;
 		el.style.maxInlineSize = `min(${Math.max(room, width)}px, calc(var(--spacing) * 80))`;
-	}
-
-	/** Closed, it shows its whole value again and takes the next row if it no longer fits. */
-	unpin(chip) {
-		chip.$wrapper[0].style.maxInlineSize = "";
 	}
 
 	/** From the chip's start to the end of its row; null when the bar scrolls instead of wrapping. */

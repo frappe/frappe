@@ -4,6 +4,11 @@ import { icon, is_scan_helper, kind_of, list_of, same_field, std_field } from ".
 
 frappe.provide("frappe.ui");
 
+const make_head = ($parent, title) =>
+	$('<header class="es-filter-panel__head"></header>')
+		.append($('<h3 class="es-filter-panel__title truncate"></h3>').text(title))
+		.appendTo($parent);
+
 /**
  * @typedef {Object} FilterPanelOpts
  * @property {frappe.ui.FilterChips} chips The bar whose filters the panel edits; the two stay in step.
@@ -148,42 +153,37 @@ frappe.ui.FilterPanel = class FilterPanel {
 			.appendTo(this.$fields);
 		this.$empty = $('<div class="es-menu__empty" hidden></div>');
 
-		this.$applied = $(
-			'<div class="es-filter-panel__group es-filter-panel__applied flex flex-col gap-0.5" role="group" hidden></div>'
-		)
-			.attr("aria-label", __("Applied"))
-			.appendTo(this.$list);
-		$('<div class="es-menu__group-label es-filter-panel__group-label"></div>')
-			.text(__("Applied"))
-			.append(
-				frappe.ui
-					.button({
-						label: __("Clear all"),
-						variant: "ghost",
-						size: "xs",
-						onclick: () => {
-							this.close_picker();
-							this.chips.clear_all();
-							this.select(this.current, { focus: false });
-						},
-					})
-					.addClass("es-filter-panel__clear-all")
+		const make_group = (label, css = "") => {
+			const $group = $(
+				`<div class="es-filter-panel__group ${css} flex flex-col gap-0.5" role="group"></div>`
 			)
-			.appendTo(this.$applied);
+				.attr("aria-label", label)
+				.appendTo(this.$list);
+			$('<div class="es-menu__group-label es-filter-panel__group-label"></div>')
+				.text(label)
+				.appendTo($group);
+			return $group;
+		};
+		this.$applied = make_group(__("Applied"), "es-filter-panel__applied").prop("hidden", true);
+		this.$applied.children(".es-menu__group-label").append(
+			frappe.ui
+				.button({
+					label: __("Clear all"),
+					variant: "ghost",
+					size: "xs",
+					onclick: () => {
+						this.close_picker();
+						this.chips.clear_all();
+						this.select(this.current, { focus: false });
+					},
+				})
+				.addClass("es-filter-panel__clear-all")
+		);
 
 		this.rows = [];
 		for (const section of this.opts.sections) {
-			const $group = $(
-				'<div class="es-filter-panel__group flex flex-col gap-0.5" role="group"></div>'
-			)
-				.attr("aria-label", section.label)
-				.appendTo(this.$list);
-			const $label = $(
-				'<div class="es-menu__group-label es-filter-panel__group-label"></div>'
-			)
-				.text(section.label)
-				.appendTo($group);
-			if (section.table) $label.append(icon("table-2"));
+			const $group = make_group(section.label);
+			if (section.table) $group.children().append(icon("table-2"));
 			for (const df of section.fields) {
 				const $row = $(
 					'<button type="button" class="es-menu__item" role="option" tabindex="-1"></button>'
@@ -358,11 +358,11 @@ frappe.ui.FilterPanel = class FilterPanel {
 		});
 	}
 
-	unset(df) {
+	unset(df, { focus = false } = {}) {
 		const open = same_field(df, this.current);
 		if (open) this.close_picker();
 		this.chips.set_rules(df.doctype, df.fieldname, []);
-		if (open) this.select(df, { focus: false });
+		if (open) this.select(df, { focus });
 	}
 
 	// the open picker saves what it still holds first, so a Clear after it has the last word
@@ -395,14 +395,12 @@ frappe.ui.FilterPanel = class FilterPanel {
 				requestAnimationFrame(() => row.$row[0].scrollIntoView?.({ block: "nearest" }));
 			}
 		}
-		this.picker?.destroy?.();
+		this.close_picker();
 		this.$pane.empty().attr("aria-label", df.label);
 
-		const $head = $('<header class="es-filter-panel__head"></header>').appendTo(this.$pane);
-		$head.append(
-			$('<h3 class="es-filter-panel__title truncate"></h3>').text(
-				df.table_label ? __("{0} ({1})", [df.label, df.table_label]) : df.label
-			)
+		const $head = make_head(
+			this.$pane,
+			df.table_label ? __("{0} ({1})", [df.label, df.table_label]) : df.label
 		);
 		const section = this.rows.find((row) => same_field(row.df, df))?.section;
 		if (section?.table) {
@@ -416,11 +414,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 			.button({
 				label: __("Clear"),
 				variant: "ghost",
-				onclick: () => {
-					this.close_picker();
-					this.chips.set_rules(df.doctype, df.fieldname, []);
-					this.select(df);
-				},
+				onclick: () => this.unset(df, { focus: true }),
 			})
 			.appendTo($head);
 
@@ -449,9 +443,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 		this.$pane.prop("hidden", true);
 		this.$advanced.prop("hidden", false).empty();
 		this.$wrapper.attr("data-view", "advanced");
-		const $head = $('<header class="es-filter-panel__head"></header>').appendTo(
-			this.$advanced
-		);
+		const $head = make_head(this.$advanced, __("Advanced filters"));
 		const $back = frappe.ui.button({
 			icon: "arrow-left",
 			variant: "ghost",
@@ -459,10 +451,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 			title: __("Back to fields"),
 			onclick: () => this.hide_advanced(),
 		});
-		$head.append(
-			$back,
-			$('<h3 class="es-filter-panel__title truncate"></h3>').text(__("Advanced filters"))
-		);
+		$head.prepend($back);
 		const $body = $('<div class="es-filter-panel__advanced-body p-3"></div>')
 			.append(this.opts.advanced.element())
 			.appendTo(this.$advanced);
@@ -505,7 +494,7 @@ frappe.ui.FilterPanel = class FilterPanel {
 	destroy() {
 		this.gone = true;
 		this.stop_tooltips?.();
-		this.picker?.destroy?.();
+		this.close_picker();
 		this.leave_advanced();
 		this.chips.off_render(this.on_chips);
 	}

@@ -766,20 +766,16 @@ class FilterArea {
 		);
 	}
 
-	place_id_filter() {
-		const id_filter = this.list_view.page.fields_dict.name;
+	// matchMedia keeps placement in sync with the toolbar media queries in list.scss
+	place_id_filter(
+		id_filter = this.list_view.page.fields_dict.name?.wrapper,
+		home = this.standard_filters_wrapper,
+		mobile_layout = window.matchMedia("(max-width: 767.98px)").matches
+	) {
 		if (!id_filter || !this.$mobile_id_filter) return;
-
-		// matchMedia keeps placement in sync with the toolbar media queries in list.scss
-		const mobile_layout = window.matchMedia("(max-width: 767.98px)").matches;
-		const target = mobile_layout ? this.$mobile_id_filter : this.standard_filters_wrapper;
-		if (id_filter.wrapper.parentElement === target[0]) return;
-
-		if (mobile_layout) {
-			target.append(id_filter.wrapper);
-		} else {
-			target.prepend(id_filter.wrapper);
-		}
+		const target = mobile_layout ? this.$mobile_id_filter : home;
+		if (id_filter.parentElement === target[0]) return;
+		target[mobile_layout ? "append" : "prepend"](id_filter);
 	}
 
 	setup() {

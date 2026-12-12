@@ -285,8 +285,7 @@ def _sanitize_grouping(grouping: str | dict, reference_doctype: str) -> dict | N
 		fieldname = level.get("fieldname") if isinstance(level, dict) else None
 		if not isinstance(fieldname, str) or fieldname not in groupable:
 			continue
-		if any(added["fieldname"] == fieldname for added in levels):
-			continue
+		groupable.discard(fieldname)
 		order = level.get("order")
 		levels.append({"fieldname": fieldname, "order": order if order in GROUPING_ORDERS else "value-asc"})
 	if not levels:

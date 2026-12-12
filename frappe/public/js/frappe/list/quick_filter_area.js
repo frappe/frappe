@@ -46,18 +46,11 @@ class ChipFilterArea extends frappe.views.FilterArea {
 /** Modern List View: chips above the list, and the Filter button opens the panel. */
 frappe.views.QuickFilterArea = class QuickFilterArea extends ChipFilterArea {
 	place_id_filter() {
-		const id_filter = this.filter_chips?.chip_of(this.list_view.doctype, "name")?.$wrapper[0];
-		if (!id_filter || !this.$mobile_id_filter) return;
-
-		const mobile_layout = frappe.is_mobile();
-		const target = mobile_layout ? this.$mobile_id_filter : this.filter_chips.$wrapper;
-		if (id_filter.parentElement === target[0]) return;
-
-		if (mobile_layout) {
-			target.append(id_filter);
-		} else {
-			target.prepend(id_filter);
-		}
+		super.place_id_filter(
+			this.filter_chips?.chip_of(this.list_view.doctype, "name")?.$wrapper[0] ?? null,
+			this.filter_chips?.$wrapper,
+			frappe.is_mobile()
+		);
 	}
 
 	setup() {
@@ -111,12 +104,7 @@ frappe.views.QuickFilterArea = class QuickFilterArea extends ChipFilterArea {
 			this.trigger_refresh = false;
 		}
 
-		const promises = [];
-		const fields_dict = this.get_boxes();
-		for (let key in fields_dict) {
-			const field = fields_dict[key];
-			promises.push(() => field.set_value(""));
-		}
+		const promises = Object.values(this.get_boxes()).map((field) => () => field.set_value(""));
 		// a chip change still on its way would add its filter back after this
 		return Promise.resolve(this.chips?.pending && this.chips.queue)
 			.then(() => frappe.run_serially(promises))

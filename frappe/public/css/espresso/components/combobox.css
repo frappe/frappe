@@ -475,7 +475,7 @@ input.es-combobox__value:disabled {
 }
 
 /* lined up with the title, not the row's middle; its avatar too */
-.es-menu__item:has(.es-menu__description) > .es-combobox__check {
+.es-menu__item:has(.es-menu__description) > :is(.es-combobox__check, .es-combobox__radio) {
     align-self: flex-start;
     margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
 }

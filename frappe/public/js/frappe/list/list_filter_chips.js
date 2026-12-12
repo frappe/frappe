@@ -284,7 +284,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 						variant: "ghost",
 						onclick: () => {
 							// the open picker saves what it holds as it goes
-							this.drop_picker();
+							this.panel?.close_picker();
 							this.draft.set_filters([]);
 							this.panel?.select(this.panel.current, { focus: false });
 						},
@@ -295,13 +295,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 						...this.chip_opts,
 						filters: this.next_draft || this.area.filter_chips.filters,
 					});
-					// a list script's options and query on a box
-					for (const box of this.area.filter_chips.boxes.values()) {
-						const copy = this.draft.box_of(box.df.doctype, box.df.fieldname);
-						if (!copy) continue;
-						copy.df.options = box.df.options;
-						if (box.get_query) copy.get_query = box.get_query;
-					}
+					this.copy_box_setup(this.draft, this.area.filter_chips.boxes.values());
 					this.next_draft = null;
 					this.draft.on_render(update);
 					update();
@@ -386,15 +380,9 @@ frappe.views.ListFilterChips = class ListFilterChips {
 			// a box it can't read keeps the sheet open on its message
 			const $bad = this.panel?.$wrapper.find('[aria-invalid="true"]');
 			if ($bad?.length) return $bad[0].scrollIntoView({ block: "nearest" });
-			this.drop_picker();
+			this.panel?.close_picker();
 			then();
 		});
-	}
-
-	drop_picker() {
-		if (!this.panel?.picker) return;
-		this.panel.picker.destroy?.();
-		this.panel.picker = null;
 	}
 
 	toggle_panel() {
@@ -460,11 +448,10 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	}
 
 	// list scripts set options and queries on the Classic boxes; the panel's pickers need them too
-	copy_box_setup(chips) {
-		const { doctype, page } = this.list_view;
-		for (const [fieldname, box] of Object.entries(page?.fields_dict || {})) {
+	copy_box_setup(chips, boxes = Object.values(this.list_view.page?.fields_dict || {})) {
+		for (const box of boxes) {
 			if (!box?.df) continue;
-			const copy = chips.box_of(doctype, fieldname);
+			const copy = chips.box_of(this.list_view.doctype, box.df.fieldname);
 			// the Classic ID box is typed, the panel's picks records
 			if (!copy || copy.df.fieldtype !== box.df.fieldtype) continue;
 			if (box.df.options) copy.df.options = box.df.options;

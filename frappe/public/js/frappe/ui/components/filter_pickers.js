@@ -27,13 +27,7 @@ export function focus_soon(el, ctx) {
 		if (!el.isConnected) return false;
 		el.focus({ preventScroll: true });
 		const end = el.value?.length;
-		if (end) {
-			try {
-				el.setSelectionRange(end, end);
-			} catch {
-				// a number box has no cursor position to set
-			}
-		}
+		if (end) el.setSelectionRange(end, end);
 		return true;
 	};
 	queueMicrotask(() => {
@@ -317,6 +311,23 @@ function show_set_hint($box, df, condition) {
 				? __("Shows records where {0} has a value", [label])
 				: __("Shows records where {0} is empty", [label])
 		);
+}
+
+function show_boxes($box, df, condition, $from, $to, $one) {
+	$box.children().slice(1).detach();
+	show_set_hint($box, df, condition);
+	if (is_set_condition(condition)) return;
+	$box.append(condition === "Between" ? range_boxes($from, $to) : [$one]);
+}
+
+// leaving both boxes, or Enter, puts a reversed range in order; From to To doesn't
+function settle_on_leave($box, settle) {
+	$box.on("focusout", (e) => {
+		if (!$box[0].contains(e.relatedTarget)) settle();
+	});
+	$box.on("keydown", (e) => {
+		if (e.key === "Enter") settle();
+	});
 }
 
 // the camera shows under the box: a scanner dialog would take focus and close the panel
@@ -669,7 +680,6 @@ export function values(ctx) {
 		if (option.count != null) {
 			$row.append($('<span class="es-filter-picker__count"></span>').text(option.count));
 		}
-		$row.data("value", option.value);
 		return $row;
 	}
 
@@ -1022,10 +1032,11 @@ export const period_label = (value) => {
 
 function period_range(value) {
 	const today = moment(frappe.datetime.get_today()).startOf("day");
-	if (value === "today") return [today, today];
-	if (value === "yesterday")
-		return [today.clone().subtract(1, "day"), today.clone().subtract(1, "day")];
-	if (value === "tomorrow") return [today.clone().add(1, "day"), today.clone().add(1, "day")];
+	const nearby = { today: 0, yesterday: -1, tomorrow: 1 }[value];
+	if (nearby != null) {
+		const day = today.clone().add(nearby, "day");
+		return [day, day.clone()];
+	}
 	if (value === "last 6 months" || value === "next 6 months") {
 		const [from, to] = value === "last 6 months" ? [-6, -3] : [3, 6];
 		return [
@@ -1327,6 +1338,11 @@ export function date(ctx) {
 		return now ? [now, ...hook.choices.filter((c) => c !== now)] : hook.choices;
 	}
 
+	const period_group = (count) =>
+		$('<div class="es-filter-picker__period-group flex flex-col gap-0.5"></div>')
+			.attr("data-count", count ?? null)
+			.appendTo($periods);
+
 	function draw_periods() {
 		// the period clicked keeps focus once redrawn, so the keyboard (and Escape) stays here
 		const active = document.activeElement;
@@ -1344,20 +1360,14 @@ export function date(ctx) {
 		const timespan = !first_day && current?.condition === "Timespan" ? current.value : null;
 		const other = timespan && !PERIODS.flat().includes(timespan) ? [[timespan]] : [];
 		[...other, ...PERIODS].forEach((group) => {
-			const $group = $(
-				'<div class="es-filter-picker__period-group flex flex-col gap-0.5"></div>'
-			)
-				.attr("data-count", group.length)
-				.appendTo($periods);
+			const $group = period_group(group.length);
 			group.forEach((value) => {
 				const label = period_label(value);
 				$group.append(period_row(label, timespan === value, ["Timespan", value]));
 			});
 		});
 		for (const hook of hooks.filter((h) => h.choices.length)) {
-			const $group = $(
-				'<div class="es-filter-picker__period-group flex flex-col gap-0.5"></div>'
-			).appendTo($periods);
+			const $group = period_group();
 			if (frappe.is_mobile()) {
 				$group.append(hook_menu(hook));
 				continue;
@@ -1382,11 +1392,7 @@ export function date(ctx) {
 
 	function draw_days() {
 		for (const group of days_for(condition)) {
-			const $group = $(
-				'<div class="es-filter-picker__period-group flex flex-col gap-0.5"></div>'
-			)
-				.attr("data-count", group.length)
-				.appendTo($periods);
+			const $group = period_group(group.length);
 			for (const [label, day_of] of group) {
 				const day = day_of().format("YYYY-MM-DD");
 				const active =
@@ -1512,17 +1518,14 @@ export function date(ctx) {
 	}
 
 	function draw() {
-		$box.find(".es-filter-picker__input").detach();
-		$box.children(".es-filter-picker__box-label").remove();
 		$from.attr({
 			placeholder: condition === "Between" ? __("From") : __("Pick a date"),
 			"aria-label": condition === "Between" ? __("From date") : __("Date"),
 		});
+		show_boxes($box, df, condition, $from, $to, $from);
 		const empty_check = is_set_condition(condition);
-		if (!empty_check) $box.append(condition === "Between" ? range_boxes($from, $to) : [$from]);
 		$body.prop("hidden", empty_check);
 		$hint.prop("hidden", !ctx.hint || empty_check);
-		show_set_hint($box, df, condition);
 		fill_inputs();
 		draw_periods();
 		show_picked();
@@ -1651,6 +1654,8 @@ function number_box({
 	let raw = "";
 	let typing = false;
 	let pointing = false;
+	const caret = (el) =>
+		amount_text(el.value.slice(0, el.selectionStart ?? el.value.length), format).length;
 	const shown = () => {
 		if (!group || typing || !/\d/.test(raw) || Number.isNaN(Number(raw)))
 			return site_marks(raw, format);
@@ -1674,10 +1679,7 @@ function number_box({
 		const typed = site_marks(clean, format);
 		if (typed !== el.value) {
 			// a dropped letter or minus leaves the caret where it was
-			const at = amount_text(
-				el.value.slice(0, el.selectionStart ?? el.value.length),
-				format
-			).length;
+			const at = caret(el);
 			el.value = typed;
 			el.setSelectionRange(at, at);
 		}
@@ -1691,10 +1693,7 @@ function number_box({
 			if (!pointing) return;
 			pointing = false;
 			const el = $input[0];
-			const at = amount_text(
-				el.value.slice(0, el.selectionStart ?? el.value.length),
-				format
-			).length;
+			const at = caret(el);
 			typing = true;
 			draw();
 			el.setSelectionRange(at, at);
@@ -1745,6 +1744,7 @@ export function number(ctx) {
 	// a currency set per record (options name a field) has no one symbol
 	const symbol = currency && !df.options ? window.get_currency_symbol(code) || "" : "";
 	const on_right = currency && frappe.model.get_value(":Currency", code, "symbol_on_right");
+	const unit_mark = { Percent: "%", Rating: "★" }[df.fieldtype] || "";
 	const box = (placeholder, label) =>
 		number_box({
 			placeholder,
@@ -1753,7 +1753,7 @@ export function number(ctx) {
 			prefix: on_right ? "" : symbol,
 			// an amount reads in its currency's own format, as its chip and the list do
 			format: get_number_format(currency ? code : undefined),
-			suffix: on_right ? symbol : { Percent: "%", Rating: "★" }[df.fieldtype] || "",
+			suffix: on_right ? symbol : unit_mark,
 		});
 	const $from = box(__("From"), __("From"));
 	const $to = box(__("To"), __("To"));
@@ -1763,20 +1763,14 @@ export function number(ctx) {
 	$from.raw(from ?? "");
 	$to.raw(to ?? "");
 	$value.raw(rule && !["Between", "is"].includes(rule[0]) ? shown(rule[1]) : "");
+	const boxes = { value: $value, from: $from, to: $to };
 
 	const $box = condition_box(
 		{ label: __(df.label, null, df.doctype), options, value: condition },
 		(value) => {
-			const carried = carried_value(condition, value, {
-				value: $value.raw(),
-				from: $from.raw(),
-				to: $to.raw(),
-			});
-			if (carried && "value" in carried) $value.raw(carried.value);
-			else if (carried) {
-				$from.raw(carried.from);
-				$to.raw(carried.to);
-			}
+			const held = Object.fromEntries(Object.entries(boxes).map(([k, $b]) => [k, $b.raw()]));
+			for (const [k, v] of Object.entries(carried_value(condition, value, held) || {}))
+				boxes[k].raw(v);
 			condition = value;
 			draw();
 			save();
@@ -1816,19 +1810,12 @@ export function number(ctx) {
 		if (limits.max != null && v > limits.max) $b.raw(limits.max);
 		else if (!typing && limits.min != null && v < limits.min) $b.raw(limits.min);
 	};
-	// leaving both boxes, or Enter, puts a reversed range in order; From to To doesn't
-	const settle = () => {
+	settle_on_leave($box, () => {
 		const [a, b] = [num($from.raw()), num($to.raw())];
 		if (condition !== "Between" || a == null || b == null || a <= b) return;
 		const low = $to.raw();
 		$to.raw($from.raw());
 		$from.raw(low);
-	};
-	$box.on("focusout", (e) => {
-		if (!$box[0].contains(e.relatedTarget)) settle();
-	});
-	$box.on("keydown", (e) => {
-		if (e.key === "Enter") settle();
 	});
 	for (const $b of [$from, $to, $value]) {
 		const $i = $b.input;
@@ -1855,14 +1842,11 @@ export function number(ctx) {
 	// Equals / Not equals take one exact value, so they get no slider or ranges
 	let sync_slider = () => {};
 	function draw() {
-		$box.find(".es-filter-picker__value").detach();
-		$box.children(".es-filter-picker__box-label").remove();
 		$extra.empty();
 		sync_slider = () => {};
-		show_set_hint($box, df, condition);
+		show_boxes($box, df, condition, $from, $to, $value);
 		$whole_hint.prop("hidden", !not_whole());
 		if (is_set_condition(condition)) return;
-		$box.append(condition === "Between" ? range_boxes($from, $to) : [$value]);
 		if (!track || ["=", "!="].includes(condition)) return;
 		if (condition === "Between" && percent) return draw_ranges();
 		if (condition === "Between" && !rating) return;
@@ -1939,16 +1923,16 @@ export function number(ctx) {
 			}
 			paint();
 		};
-		$low.on("input", () => {
-			(pair ? $from : $value).raw($low.val());
-			paint();
-			later();
-		});
-		$high.on("input", () => {
-			$to.raw($high.val());
-			paint();
-			later();
-		});
+		for (const [$knob, $b] of [
+			[$low, pair ? $from : $value],
+			[$high, $to],
+		]) {
+			$knob.on("input", () => {
+				$b.raw($knob.val());
+				paint();
+				later();
+			});
+		}
 		sync_slider();
 		$track.on("pointerdown", (e) => {
 			if (e.target !== $track[0]) return;
@@ -1974,11 +1958,10 @@ export function number(ctx) {
 			? Array.from({ length: max - min + 1 }, (_, i) => min + i)
 			: [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => mark_at(min + (max - min) * f)))];
 		const $scale = $('<div class="es-filter-picker__scale" aria-hidden="true"></div>');
-		const unit = { Percent: "%", Rating: "★" }[df.fieldtype] || "";
 		marks.forEach((n) =>
 			$scale.append(
 				$("<span></span>")
-					.text(`${+n.toFixed(2)}${unit}`)
+					.text(`${+n.toFixed(2)}${unit_mark}`)
 					.css("--at", (n - min) / (max - min))
 			)
 		);
@@ -2048,19 +2031,16 @@ export function time(ctx) {
 		__(df.label, null, df.doctype),
 		rule && !["Between", "is"].includes(rule[0]) ? shown(rule[1]) : ""
 	);
+	const by_key = { value: $value, from: $from, to: $to };
+	const $all = $from.add($to).add($value);
 	const $box = condition_box(
 		{ label: __(df.label, null, df.doctype), options, value: condition },
 		(value) => {
-			const carried = carried_value(condition, value, {
-				value: $value.val(),
-				from: $from.val(),
-				to: $to.val(),
-			});
-			if (carried && "value" in carried) $value.val(carried.value);
-			else if (carried) {
-				$from.val(carried.from);
-				$to.val(carried.to);
-			}
+			const held = Object.fromEntries(
+				Object.entries(by_key).map(([k, $b]) => [k, $b.val()])
+			);
+			for (const [k, v] of Object.entries(carried_value(condition, value, held) || {}))
+				by_key[k].val(v);
 			condition = value;
 			draw();
 			save();
@@ -2072,7 +2052,7 @@ export function time(ctx) {
 
 	const boxes = () => (condition === "Between" ? [$from, $to] : [$value]);
 	function show_error($bad, text) {
-		$from.add($to).add($value).removeAttr("aria-invalid");
+		$all.removeAttr("aria-invalid");
 		$bad?.attr("aria-invalid", "true");
 		$error.text(text || "").prop("hidden", !$bad);
 	}
@@ -2101,27 +2081,19 @@ export function time(ctx) {
 		ctx.set(v ? [[condition, v]] : []);
 	}
 	const later = frappe.utils.debounce(save, 300);
-	$from
-		.add($to)
-		.add($value)
-		.on("input", () => {
-			const $parts = $extra.children(".es-filter-picker__ranges");
-			if ($parts.length) mark_choices($parts);
-			later();
-		})
-		.on("blur", function () {
-			const read = read_time(this.value);
-			if (read) this.value = show_time(read);
-			later.flush();
-		});
+	$all.on("input", () => {
+		const $parts = $extra.children(".es-filter-picker__ranges");
+		if ($parts.length) mark_choices($parts);
+		later();
+	}).on("blur", function () {
+		const read = read_time(this.value);
+		if (read) this.value = show_time(read);
+		later.flush();
+	});
 
 	function draw() {
-		$box.find(".es-filter-picker__input").detach();
-		$box.children(".es-filter-picker__box-label").remove();
 		$extra.empty();
-		show_set_hint($box, df, condition);
-		if (is_set_condition(condition)) return;
-		$box.append(condition === "Between" ? range_boxes($from, $to) : [$value]);
+		show_boxes($box, df, condition, $from, $to, $value);
 		if (condition !== "Between") return;
 		const $parts = $('<div class="es-filter-picker__ranges" role="group"></div>')
 			.attr("aria-label", __("Parts of the day"))
@@ -2260,18 +2232,12 @@ function duration(ctx) {
 	const $extra = $('<div class="es-filter-picker__extra"></div>').append($choices);
 	$root.append($box, $extra);
 
-	const settle = () => {
+	settle_on_leave($box, () => {
 		if (condition !== "Between" || times.from == null || times.to == null) return;
 		if (times.from <= times.to) return;
 		[times.from, times.to] = [times.to, times.from];
 		inputs.from.fill();
 		inputs.to.fill();
-	};
-	$box.on("focusout", (e) => {
-		if (!$box[0].contains(e.relatedTarget)) settle();
-	});
-	$box.on("keydown", (e) => {
-		if (e.key === "Enter") settle();
 	});
 
 	function save() {
@@ -2310,15 +2276,10 @@ function duration(ctx) {
 	}
 
 	function draw() {
-		$box.children(".es-filter-picker__duration").detach();
-		$box.children(".es-filter-picker__box-label").remove();
-		show_set_hint($box, df, condition);
+		show_boxes($box, df, condition, inputs.from, inputs.to, inputs.value);
 		const empty_check = is_set_condition(condition);
 		$extra.prop("hidden", empty_check);
 		if (empty_check) return;
-		$box.append(
-			condition === "Between" ? range_boxes(inputs.from, inputs.to) : [inputs.value]
-		);
 		draw_choices();
 	}
 
@@ -2444,26 +2405,21 @@ export function advanced_notice(ctx, lines, on_edit) {
 	);
 	// one condition on a Datetime is here only for its time of day
 	const timed = ctx.df.fieldtype === "Datetime" && ctx.rules.length === 1;
-	if (!on_edit) {
+	const note = !on_edit
+		? __("These conditions can be changed in Advanced filters.")
+		: timed
+		? __("To filter by a time of day, use Advanced filters.")
+		: __("This filter is too detailed to change here. Edit it in Advanced filters.");
+	$root.append($('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(note));
+	if (on_edit) {
 		$root.append(
-			$('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(
-				__("These conditions can be changed in Advanced filters.")
-			)
+			frappe.ui.button({
+				label: __("Edit in Advanced filters"),
+				icon_right: "arrow-right",
+				css_class: "es-filter-picker__forward",
+				onclick: on_edit,
+			})
 		);
-		return $root[0];
 	}
-	$root.append(
-		$('<p class="m-0 text-p-sm text-ink-gray-5"></p>').text(
-			timed
-				? __("To filter by a time of day, use Advanced filters.")
-				: __("This filter is too detailed to change here. Edit it in Advanced filters.")
-		),
-		frappe.ui.button({
-			label: __("Edit in Advanced filters"),
-			icon_right: "arrow-right",
-			css_class: "es-filter-picker__forward",
-			onclick: on_edit,
-		})
-	);
 	return $root[0];
 }

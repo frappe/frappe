@@ -284,17 +284,12 @@ export default class GroupEditor {
 			: by_id
 			? [__("ID A → Z"), __("ID Z → A")]
 			: [__("A → Z"), __("Z → A")];
+		const [up, down] = has_options
+			? ["arrow-up-narrow-wide", "arrow-down-wide-narrow"]
+			: ["arrow-down-a-z", "arrow-down-z-a"];
 		const options = [
-			{
-				label: asc,
-				value: "value-asc",
-				icon: has_options ? "arrow-up-narrow-wide" : "arrow-down-a-z",
-			},
-			{
-				label: desc,
-				value: "value-desc",
-				icon: has_options ? "arrow-down-wide-narrow" : "arrow-down-z-a",
-			},
+			{ label: asc, value: "value-asc", icon: up },
+			{ label: desc, value: "value-desc", icon: down },
 			{ label: __("Most rows first"), value: "count-desc", icon: "list-ordered" },
 		];
 		const ranked = get_ranked_field(

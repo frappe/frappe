@@ -28,15 +28,9 @@ export default class GroupedRows {
 		this.has_more = false;
 		this.next_start = 0;
 		this.empty_pending = false;
-		if (keep_open) {
-			if (!keep_figures) this.drop_figures();
-			return;
-		}
-		this.figures_token = (this.figures_token || 0) + 1;
-		this.totals = null;
-		this.figures_key = null;
-		this.drop_currency_tooltips(this.list.$result);
-		this.list.$result.find(".list-group-section, .list-group-total").remove();
+		if (!keep_open || !keep_figures) this.drop_figures();
+		if (keep_open) return;
+		this.list.$result.find(".list-group-section").remove();
 		this.list.$result.parent()[0]?.style.removeProperty("--list-group-levels");
 		this.groups = [];
 		this.nodes = new Map();
@@ -50,10 +44,10 @@ export default class GroupedRows {
 	/** Totals asked for another way leave the screen until the new ones come. */
 	drop_figures() {
 		this.drop_currency_tooltips(this.list.$result);
-		this.figures_token++;
+		this.figures_token = (this.figures_token || 0) + 1;
 		this.totals = null;
 		this.figures_key = null;
-		for (const node of this.nodes.values()) node.totals = {};
+		this.nodes?.forEach((node) => (node.totals = {}));
 		this.list.$result.find(".list-group-total").remove();
 		this.list.$result.find(".list-group-row .list-row-col:not(.list-subject)").empty();
 	}
@@ -131,9 +125,7 @@ export default class GroupedRows {
 			if (!this.list.grouped || !this.levels.some((l) => l.fieldname === "_assign")) return;
 			const name = this.list.get_checkbox_docname($(e.target));
 			const checked = this.list.checked_docnames.has(name);
-			this.list.find_checkbox_by_docname(name).each((_, checkbox) => {
-				checkbox.checked = checked;
-			});
+			this.list.find_checkbox_by_docname(name).prop("checked", checked);
 		});
 		// after the list has ticked the group's own rows
 		$result.on("change.list-grouping", ".list-group-checkbox", (e) => {
@@ -143,17 +135,10 @@ export default class GroupedRows {
 				this.still_selected?.forEach((node) => (node.selected = true));
 				this.still_selected = null;
 				for (const node of this.nodes.values()) {
-					if (node.selected)
-						this.rows_under(node).forEach((doc) =>
-							list.checked_docnames.add(cstr(doc.name))
-						);
+					if (node.selected) this.tick_rows(this.rows_under(node));
 				}
 			}
-			$result.find(".list-row-checkbox").each((_, checkbox) => {
-				checkbox.checked = list.checked_docnames.has(
-					list.get_checkbox_docname($(checkbox))
-				);
-			});
+			list.sync_row_checkboxes();
 			list.on_row_checked();
 		});
 		$result.on("click.list-grouping", ".list-group-toggle-all", (e) => {
@@ -531,23 +516,23 @@ export default class GroupedRows {
 		return this.fetch_totals_rows(group_by, filters).then((rows) => {
 			for (const group of groups) {
 				const own = rows.filter((row) => row[fieldname] === group.value);
-				group.totals = this.merge_groups(this.figures_of(own)).totals;
+				group.totals = this.merge_groups(own.map((row) => this.figure_of(row))).totals;
 			}
 		});
 	}
 
 	load_currencies(nodes) {
 		if (!nodes.length) return;
-		const { groups, figures_token } = this;
+		const current = this.current_check();
 		this.fetch_currencies(nodes, null)
 			.then(() => {
-				if (this.groups !== groups || this.figures_token !== figures_token) return;
+				if (!current()) return;
 				nodes.forEach((node) => this.redraw_totals(node));
 				this.fit_labels();
 			})
 			// frappe.call has shown the error: the cells show nothing, not a loading bar for good
 			.catch(() => {
-				if (this.groups !== groups || this.figures_token !== figures_token) return;
+				if (!current()) return;
 				for (const node of nodes) {
 					for (const [field, value] of Object.entries(node.totals)) {
 						if (value === undefined) node.totals[field] = null;
@@ -555,6 +540,12 @@ export default class GroupedRows {
 					this.redraw_totals(node);
 				}
 			});
+	}
+
+	/** False once a refresh or new totals replaced what a request was asked for. */
+	current_check() {
+		const { groups, figures_token } = this;
+		return () => this.groups === groups && this.figures_token === figures_token;
 	}
 
 	redraw_totals(node) {
@@ -644,9 +635,7 @@ export default class GroupedRows {
 			before.every((node, i) => node.id === drawn[i]);
 		if (!in_place) return false;
 		const $groups = $(added.map((node) => this.make_group(node)[0]));
-		const $total = $result.children(".list-group-total");
-		if ($total.length) $groups.insertBefore($total);
-		else $result.append($groups);
+		this.place_group($groups);
 		this.fit_added($groups);
 		this.fit_labels();
 		this.after_groups_change();
@@ -669,10 +658,10 @@ export default class GroupedRows {
 			this.totals = null;
 			return;
 		}
-		const { groups, figures_token } = this;
+		const current = this.current_check();
 		this.fetch_figures(this.filters_for(null))
 			.then(({ totals }) => {
-				if (this.groups !== groups || this.figures_token !== figures_token) return;
+				if (!current()) return;
 				this.totals = totals;
 				this.render_total_row();
 			})
@@ -684,7 +673,7 @@ export default class GroupedRows {
 	fetch_figures(filters) {
 		const split = this.split_fields();
 		return this.fetch_totals_rows(split, filters).then((rows) => {
-			const groups = this.figures_of(rows);
+			const groups = rows.map((row) => this.figure_of(row));
 			if (split.length) return this.merge_groups(groups);
 			return groups[0] || this.merge_groups([]);
 		});
@@ -724,10 +713,8 @@ export default class GroupedRows {
 				if (node) {
 					const $group = this.make_group(node);
 					const $next = groups[groups.indexOf(node) + 1]?.$group;
-					const $total = $result.find(".list-group-total");
 					if ($next?.[0].isConnected) $group.insertBefore($next);
-					else if ($total.length) $group.insertBefore($total);
-					else $result.append($group);
+					else this.place_group($group);
 					this.fit_added($group);
 				}
 				if (place) this.restore_place({ ...place, top: null });
@@ -739,6 +726,13 @@ export default class GroupedRows {
 				// the record count is the same: only the number of groups changed
 				this.list.render_count(this.list.total_count);
 			});
+	}
+
+	/** Groups go before the Total row. */
+	place_group($groups) {
+		const $total = this.list.$result.children(".list-group-total");
+		if ($total.length) $groups.insertBefore($total);
+		else this.list.$result.append($groups);
 	}
 
 	/** Null when the empty group is in already, or belongs on a later page. */
@@ -753,15 +747,14 @@ export default class GroupedRows {
 		return node;
 	}
 
-	/** A refresh shows what a group had loaded until it loads again, so rows don't jump and a selection stays. */
 	/** A record that left the list leaves the selection, once every open group has its rows. */
 	prune_selection() {
-		const waiting = (node) =>
-			node.loading || (node.open && (node.stale || (!node.rows && !node.children)));
+		const waiting = (node) => node.loading || (node.open && this.needs_load(node));
 		if ([...this.nodes.values()].some(waiting)) return;
 		this.list.prune_checked_docnames();
 	}
 
+	/** A refresh shows what a group had loaded until it loads again, so rows don't jump and a selection stays. */
 	keep_loaded(node, old) {
 		if (!old) return;
 		// a group ticked before its rows came still ticks them
@@ -939,7 +932,13 @@ export default class GroupedRows {
 		node.$group[0].style.setProperty("--list-group-depth", node.depth);
 		node.$body = $(`<div class="list-group-body list-group-body-${node.uid}"></div>`);
 		const $collapse = $('<div class="list-group-collapse"></div>').append(node.$body);
-		node.$group.append(this.make_group_row(node), $collapse).toggleClass("is-open", node.open);
+		const $row = $(
+			this.row_html((fieldname) => this.subject_cell(node, fieldname), node.totals)
+		)
+			.addClass("list-group-row")
+			.attr({ "aria-expanded": node.open, "aria-level": node.depth + 1 });
+		this.add_currency_tooltips($row);
+		node.$group.append($row, $collapse).toggleClass("is-open", node.open);
 		if (node.open) this.open_body(node);
 		return node.$group;
 	}
@@ -997,16 +996,6 @@ export default class GroupedRows {
 		});
 	}
 
-	make_group_row(node) {
-		const $row = $(
-			this.row_html((fieldname) => this.subject_cell(node, fieldname), node.totals)
-		)
-			.addClass("list-group-row")
-			.attr({ "aria-expanded": node.open, "aria-level": node.depth + 1 });
-		this.add_currency_tooltips($row);
-		return $row;
-	}
-
 	add_currency_tooltips($row) {
 		$row.find(".list-group-currencies").each((_, el) => {
 			frappe.ui.tooltip(el, {
@@ -1037,10 +1026,6 @@ export default class GroupedRows {
 				.map(([field]) => [field, row[`filled_${field}`]])
 		);
 		return { count: row.count, totals: this.totals_of(row), filled };
-	}
-
-	figures_of(rows) {
-		return rows.map((row) => this.figure_of(row));
 	}
 
 	/** A figures query's fields: the group-by fields, the count, the totals. */
@@ -1105,7 +1090,12 @@ export default class GroupedRows {
 		$result.find(".list-group-total").remove();
 		if (!this.groups.length || !Object.values(this.totals || {}).some((v) => v != null))
 			return;
-		const $row = this.make_total_row();
+		const subject = (fieldname) =>
+			this.group_subject_html(fieldname, `<span class="level-item">${__("Total")}</span>`);
+		const $row = $(this.row_html(subject, this.totals))
+			.removeAttr("tabindex")
+			.addClass("list-group-total");
+		this.add_currency_tooltips($row);
 		$result.append($row);
 		this.fit_added($row);
 		this.fit_figures();
@@ -1138,16 +1128,6 @@ export default class GroupedRows {
 			)}</span>
 			${inner}
 		</div>`;
-	}
-
-	make_total_row() {
-		const subject = (fieldname) =>
-			this.group_subject_html(fieldname, `<span class="level-item">${__("Total")}</span>`);
-		const $row = $(this.row_html(subject, this.totals))
-			.removeAttr("tabindex")
-			.addClass("list-group-total");
-		this.add_currency_tooltips($row);
-		return $row;
 	}
 
 	/** Loading rows shaped like group rows at `depth`: a label and its count, as tall as a group row. */
@@ -1354,7 +1334,11 @@ export default class GroupedRows {
 		if (!node.count && !node.children) node.rows ||= [];
 		this.render_body(node);
 		if (node.loading || node.failed) return;
-		if (node.stale || (!node.rows && !node.children)) this.load_when_visible(node);
+		if (this.needs_load(node)) this.load_when_visible(node);
+	}
+
+	needs_load(node) {
+		return node.stale || (!node.rows && !node.children);
 	}
 
 	/** A group opened again draws its first page only, unless rows past it are ticked. */
@@ -1396,7 +1380,7 @@ export default class GroupedRows {
 			this.near.delete(body);
 			this.visible_observer.unobserve(body);
 			const node = this.node_of(body);
-			if (!node?.open || !(node.stale || (!node.rows && !node.children))) continue;
+			if (!node?.open || !this.needs_load(node)) continue;
 			this.near_loads.add(node);
 			this.load(node).finally(() => {
 				this.near_loads.delete(node);
@@ -1468,9 +1452,7 @@ export default class GroupedRows {
 		}
 
 		this.fit_added($items.add($body.children(".list-group-tail")));
-		if (node.selected && !node.children) {
-			items.forEach((doc) => list.checked_docnames.add(cstr(doc.name)));
-		}
+		if (node.selected && !node.children) this.tick_rows(items);
 		// groups opened together are fitted and synced once, after the last
 		if (this.batching) return;
 		if (node.children) this.fit_labels();
@@ -1616,7 +1598,7 @@ export default class GroupedRows {
 				// closed while it loaded: its rows show the next time it opens, ticked if the group is
 				if (!node.open) {
 					if (node.selected && node.rows) {
-						node.rows.forEach((doc) => this.list.checked_docnames.add(cstr(doc.name)));
+						this.tick_rows(node.rows);
 						this.sync_checks();
 					}
 					return;
@@ -1705,7 +1687,9 @@ export default class GroupedRows {
 			// the list's height was set to fit the rows it had open
 			if (!this.batching) this.list.set_result_height();
 		};
-		if (!node.open && !this.batching) this.unstick(node);
+		// a group closed from its header stuck at the top scrolls back, so the header sits in its place
+		const past = !node.open && !this.batching ? this.stuck_by(node) : 0;
+		if (past > 1) this.scroll_box().scrollTop -= past;
 		node.$group.toggleClass("is-open", node.open);
 		if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
 			return done();
@@ -1726,12 +1710,6 @@ export default class GroupedRows {
 			},
 			() => {}
 		);
-	}
-
-	/** A group closed from its header stuck at the top scrolls back, so the header sits in its place. */
-	unstick(node) {
-		const past = this.stuck_by(node);
-		if (past > 1) this.scroll_box().scrollTop -= past;
 	}
 
 	stuck_by(node) {
@@ -1823,6 +1801,10 @@ export default class GroupedRows {
 			else checked_names.delete(cstr(doc.name));
 		}
 		if (checked && !node.open) this.toggle(node);
+	}
+
+	tick_rows(docs) {
+		docs.forEach((doc) => this.list.checked_docnames.add(cstr(doc.name)));
 	}
 
 	/** The list's selection was cleared: no group ticks the rows it loads later. */

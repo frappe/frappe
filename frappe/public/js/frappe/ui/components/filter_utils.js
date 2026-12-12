@@ -27,10 +27,7 @@ export function kind_of(df) {
 	return KINDS[df.fieldtype] || "text";
 }
 
-export function scale_of(df) {
-	if (df.fieldtype === "Rating") return cint(df.options) || 5;
-	return 1;
-}
+export const scale_of = (df) => (df.fieldtype === "Rating" ? cint(df.options) || 5 : 1);
 
 export function stars_of(df, value) {
 	return Math.round(value * scale_of(df) * 2) / 2;

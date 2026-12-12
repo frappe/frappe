@@ -1237,7 +1237,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return this.columns.filter((col) => col.type === "Field").map((col) => col.df);
 	}
 
-	/** The query without its paging. */
 	get_query_key(args = this.get_call_args().args) {
 		const { start, page_length, limit, ...query } = args;
 		return JSON.stringify(query);
@@ -1567,7 +1566,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			}
 		}
 
-		// a scroll page's loading rows stay at the list's end
 		this.$result.children(".list-loading-row").appendTo(this.$result);
 		this.rows_mobile = frappe.is_mobile();
 		if (!frappe.is_mobile()) {
@@ -2411,32 +2409,24 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 	}
 
-	/** `total`: a record count already fetched. */
 	get_count_str(total) {
-		if (this.grouped) {
-			if (total !== undefined) return Promise.resolve(this.grouped_rows.count_text(total));
-			const filters = this.get_filters_for_args();
-			const limit = this.count_upper_bound;
-			return frappe.db
-				.count(this.doctype, { filters, limit }, Boolean(limit))
-				.then((total) => {
-					this.total_count = total;
-					return this.grouped_rows.count_text(total);
-				});
-		}
-		let current_count = this.data.length;
-		let count_without_children = this.data.uniqBy((d) => d.name).length;
+		const limit = this.count_upper_bound;
 		const counted =
 			total !== undefined
 				? Promise.resolve(total)
 				: frappe.db.count(
 						this.doctype,
-						{
-							filters: this.get_filters_for_args(),
-							limit: this.count_upper_bound,
-						},
-						Boolean(this.count_upper_bound)
+						{ filters: this.get_filters_for_args(), limit },
+						Boolean(limit)
 				  );
+		if (this.grouped) {
+			return counted.then((total) => {
+				this.total_count = total;
+				return this.grouped_rows.count_text(total);
+			});
+		}
+		let current_count = this.data.length;
+		let count_without_children = this.data.uniqBy((d) => d.name).length;
 
 		return counted.then((total_count) => {
 			this.total_count = total_count;
@@ -2938,14 +2928,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				$check.prop("checked", checked);
 
 				this.set_select_all_checked(checked);
-				this.$result
-					.find(".list-row-checkbox")
-					.each((_, el) =>
-						$(el).prop(
-							"checked",
-							this.checked_docnames.has(this.get_checkbox_docname($(el)))
-						)
-					);
+				this.sync_row_checkboxes();
 			} else if ($target.is(".list-row-checkbox")) {
 				this.sync_checked_docname($target);
 			} else if ($target.attr("data-parent")) {
@@ -3202,12 +3185,18 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// Step 1: Walk visible rows once and resolve each checkbox docname.
 		// Step 2: Mark checked from Set membership, so off-screen selections remain source-of-truth.
 		// Step 3: Refresh header/action state from checked_docnames.
+		this.sync_row_checkboxes();
+		this.on_row_checked();
+	}
+
+	sync_row_checkboxes() {
 		this.$result.find(".list-row-checkbox").each((_, el) => {
 			const $checkbox = $(el);
-			const docname = this.get_checkbox_docname($checkbox);
-			$checkbox.prop("checked", docname && this.checked_docnames.has(docname));
+			$checkbox.prop(
+				"checked",
+				this.checked_docnames.has(this.get_checkbox_docname($checkbox))
+			);
 		});
-		this.on_row_checked();
 	}
 
 	on_row_checked() {
@@ -3262,7 +3251,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		return Boolean(this.grouping && this.grouped_rows) && this.view_name === "List";
 	}
 
-	/** Group the list, or ungroup it with null. */
 	set_grouping(grouping) {
 		if (!this.use_grouping(grouping)) return Promise.resolve();
 		this.last_args = null;

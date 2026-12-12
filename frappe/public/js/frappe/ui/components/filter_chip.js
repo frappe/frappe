@@ -7,6 +7,7 @@ export const fill = (template, values) =>
 	template.replace(/\{(\d)\}/g, (all, i) => values[i] ?? all);
 export const SETTLE = { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MATCH = () => ({ "=": [__("Equals"), "equal"], like: [__("Like"), "equal-approximately"] });
 
 /**
  * @typedef {Object} FilterChipOpts
@@ -134,12 +135,11 @@ frappe.ui.FilterChip = class FilterChip {
 	make_match() {
 		const match = this.opts.input.match;
 		if (!match) return "";
-		const words = { "=": __("Equals"), like: __("Like") };
 		this.$match = $('<button type="button" class="es-filter-chip__match"></button>');
 		frappe.ui.dropdown({
 			trigger: this.$match,
 			options: () =>
-				Object.entries(words).map(([condition, label]) => ({
+				Object.entries(MATCH()).map(([condition, [label]]) => ({
 					label,
 					icon_right: condition === match.value() ? "check" : null,
 					onclick: () => {
@@ -190,10 +190,9 @@ frappe.ui.FilterChip = class FilterChip {
 
 	/** `locked`: the typed box can't hold this filter, so it is read-only and a click opens `content`. */
 	set({ value, template, locked, more, full } = {}) {
-		if (value !== undefined) this.value = value || "";
-		if (template !== undefined) this.template = template || "";
-		if (more !== undefined) this.more = more || "";
-		if (full !== undefined) this.full = full || "";
+		for (const [key, text] of Object.entries({ value, template, more, full })) {
+			if (text !== undefined) this[key] = text || "";
+		}
 		if (locked !== undefined) this.locked = Boolean(locked);
 		// keep what the user is typing; a change made elsewhere replaces it
 		const keep =
@@ -260,8 +259,7 @@ frappe.ui.FilterChip = class FilterChip {
 		this.$prefix.text(this.opts.label);
 		const match = this.opts.input.match;
 		if (match) {
-			const label = match.value() === "=" ? __("Equals") : __("Like");
-			const drawn = match.value() === "=" ? "equal" : "equal-approximately";
+			const [label, drawn] = MATCH()[match.value() === "=" ? "=" : "like"];
 			if (this.$match.attr("data-icon") !== drawn) {
 				this.$match.html(icon(drawn)).attr("data-icon", drawn);
 			}
