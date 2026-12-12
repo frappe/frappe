@@ -1,4 +1,3 @@
-import localforage from "localforage";
 import PhonePicker from "../../phone_picker/phone_picker";
 import { get_country_flag_url } from "../../utils/country_flag_url.js";
 
@@ -14,7 +13,12 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 
 	async setup_country_codes() {
 		const key = "country_code_info";
-		const cached = await localforage.getItem(key);
+		let cached = null;
+		try {
+			cached = JSON.parse(localStorage.getItem(key));
+		} catch (e) {
+			console.warn(e);
+		}
 		if (cached?.version && cached.version === window._version_number) {
 			this.country_codes = cached.country_codes;
 		} else {
@@ -24,10 +28,17 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 				"GET"
 			);
 			this.country_codes = data?.country_info;
-			localforage.setItem(key, {
-				version: window._version_number,
-				country_codes: this.country_codes,
-			});
+			try {
+				localStorage.setItem(
+					key,
+					JSON.stringify({
+						version: window._version_number,
+						country_codes: this.country_codes,
+					})
+				);
+			} catch (e) {
+				console.warn(e);
+			}
 		}
 	}
 
