@@ -80,4 +80,5 @@ class Oauth:
 		self._conn.authenticate(self._mechanism, lambda x: self._auth_string)
 
 	def _connect_smtp(self) -> None:
+		self._conn.ehlo_or_helo_if_needed()
 		self._conn.auth(self._mechanism, lambda x: self._auth_string, initial_response_ok=False)
