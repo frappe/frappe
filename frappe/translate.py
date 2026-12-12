@@ -150,28 +150,32 @@ def get_all_translations(lang: str) -> dict[str, str]:
 
 	:param lang: Language Code, e.g. `hi` or `es-CO`
 	"""
-	if not lang:
+	if not lang or getattr(frappe.local, "_loading_translations", False):
 		return {}
 
 	def _merge_translations():
 		from frappe.geo.country_info import get_translated_countries
 
-		parent_lang = get_parent_language(lang)
+		frappe.local._loading_translations = True
+		try:
+			parent_lang = get_parent_language(lang)
 
-		# Get translations for parent language
-		all_translations = get_translations_from_apps(parent_lang).copy() if parent_lang else {}
-
-		# Update with child language translations (overriding parent translations)
-		all_translations.update(get_translations_from_apps(lang))
-
-		with suppress(Exception):
 			# Get translations for parent language
-			all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
-			# Update with child language translations (overriding parent translations)
-			all_translations.update(get_user_translations(lang))
-			all_translations.update(get_translated_countries())
+			all_translations = get_translations_from_apps(parent_lang).copy() if parent_lang else {}
 
-		return all_translations
+			# Update with child language translations (overriding parent translations)
+			all_translations.update(get_translations_from_apps(lang))
+
+			with suppress(Exception):
+				# Get translations for parent language
+				all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
+				# Update with child language translations (overriding parent translations)
+				all_translations.update(get_user_translations(lang))
+				all_translations.update(get_translated_countries())
+
+			return all_translations
+		finally:
+			frappe.local._loading_translations = False
 
 	try:
 		return frappe.cache.hget(MERGED_TRANSLATION_KEY, lang, generator=_merge_translations)
