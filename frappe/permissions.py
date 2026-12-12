@@ -274,6 +274,9 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 			"User is owner of document, so permissions are updated to: " + frappe.as_json(permissions)
 		)
 
+	if ptype == "select" and permissions.get("read"):
+		permissions["select"] = 1
+
 	if not has_user_permission(doc, user, debug=debug, ptype=ptype):
 		if is_user_owner():
 			# replace with owner permissions
@@ -502,6 +505,9 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 	if not check_user_permission_on_link_fields(doc):
 		return False
+
+	if ptype == "select":
+		return True
 
 	for d in doc.get_all_children(include_computed=True):
 		if not check_user_permission_on_link_fields(d):
