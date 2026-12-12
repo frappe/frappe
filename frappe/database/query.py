@@ -71,6 +71,13 @@ class EscapedLikeCriterion(Criterion):
 		return f"{self.criterion.get_sql(**kwargs)} ESCAPE '!'"
 
 
+TABLES_WITHOUT_DOCTYPE = frozenset(("Singles", "Sessions", "Series"))
+
+
+class JSONColumnCast(functions.Cast):
+	"""Cast this engine adds to a postgres `json` column, as opposed to a caller-supplied Cast."""
+
+
 def _apply_date_field_filter_conversion(value, operator: str, doctype: str, field):
 	"""Apply datetime to date conversion for Date fieldtype filters.
 
@@ -637,6 +644,13 @@ class Engine:
 
 		_field = self._validate_and_prepare_filter_field(field, doctype)
 
+		filter_doctype = self._get_field_doctype(_field, doctype or self.doctype)
+		filter_field_name = (
+			field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
+		).split(".")[-1]
+		# postgres `json` has no comparison operators, so compare the column's text instead
+		comparison_field = self._cast_json_column(_field, filter_doctype)
+
 		if isinstance(value, Field):
 			_value = value
 		else:
@@ -738,8 +752,9 @@ class Engine:
 			return operator_fn(_field, nodes or ("",))
 
 		if _operator.casefold() == "is" and isinstance(_field, Field):
-			filter_doctype = self._get_field_doctype(_field, doctype or self.doctype)
-			return func_is(_field, _value, self._get_is_set_empty_value(filter_doctype, _field.name))
+			return func_is(
+				comparison_field, _value, self._get_is_set_empty_value(filter_doctype, _field.name)
+			)
 
 		if (
 			self.is_postgres and _operator.casefold() == "like"
@@ -749,14 +764,6 @@ class Engine:
 			operator_fn = OPERATOR_MAP[_operator.casefold()]
 		if _value is None and isinstance(_field, Field):
 			if operator_fn == builtin_operator.ne:
-				filter_field_name = (
-					field
-					if isinstance(field, str)
-					else (_field.name if hasattr(_field, "name") else str(_field))
-				)
-				if "." in filter_field_name:
-					filter_field_name = filter_field_name.split(".")[-1]
-
 				target_doctype = doctype or self.doctype
 				fallback_sql = self._get_ifnull_fallback(target_doctype, filter_field_name)
 
@@ -770,17 +777,10 @@ class Engine:
 					except (ValueError, TypeError):
 						fallback_value = fallback_sql
 
-				return operator_fn(_field, ValueWrapper(fallback_value))
+				return operator_fn(comparison_field, ValueWrapper(fallback_value))
 			else:
 				return _field.isnull()
 		else:
-			filter_field_name = (
-				field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
-			)
-
-			if "." in filter_field_name:
-				filter_field_name = filter_field_name.split(".")[-1]
-
 			target_doctype = doctype or self.doctype
 
 			# Skip applying ifnull if field already has null-handling function
@@ -801,11 +801,11 @@ class Engine:
 
 				if fallback_value == _value:
 					if _operator == "=":
-						return _field.isnull() | _field.eq(_value)
+						return _field.isnull() | comparison_field.eq(_value)
 					elif _operator == "!=":
-						return operator_fn(_field, _value)
+						return operator_fn(comparison_field, _value)
 
-				_field = functions.IfNull(_field, ValueWrapper(fallback_value))
+				comparison_field = functions.IfNull(comparison_field, ValueWrapper(fallback_value))
 
 				if (
 					_operator.casefold() == "not in"
@@ -814,7 +814,7 @@ class Engine:
 				):
 					_value = tuple(fallback_value if v is None else v for v in _value)
 
-			criterion = operator_fn(_field, _value)
+			criterion = operator_fn(comparison_field, _value)
 			return EscapedLikeCriterion(criterion) if escape_like else criterion
 
 	def _parse_nested_filters(self, nested_list: list | tuple) -> "Criterion | None":
@@ -1931,6 +1931,40 @@ class Engine:
 		except frappe.DoesNotExistError:
 			return ""
 		return IS_SET_EMPTY_VALUES.get(docfield.fieldtype, "") if docfield else ""
+
+	def _cast_json_column(self, field: Term, doctype: str) -> Term:
+		"""postgres `json` has no comparison or ordering operators, so use the column's text."""
+		if not self.is_postgres or not isinstance(field, Field) or field.name == "*":
+			return field
+		if not self._is_json_field(doctype, field.name):
+			return field
+		return JSONColumnCast(field, "varchar")
+
+	def _is_json_field(self, doctype: str, fieldname: str) -> bool:
+		"""Core doctypes read the stored DocType: loading their meta queries Custom Field and
+		Property Setter through this engine, so `get_meta` would recurse."""
+		from frappe.model.meta import Meta, get_default_df
+
+		if get_default_df(fieldname) or fieldname in OPTIONAL_FIELDS:
+			return False
+		if doctype.startswith("__") or doctype in TABLES_WITHOUT_DOCTYPE:
+			return False
+
+		meta = frappe.client_cache.get_value(f"doctype_meta::{doctype}")
+		if meta is None:
+			try:
+				if doctype in CORE_DOCTYPES:
+					meta = frappe.get_cached_doc("DocType", doctype)
+				else:
+					meta = frappe.get_meta(doctype)
+			except frappe.DoesNotExistError:
+				return False
+
+		if isinstance(meta, Meta):
+			docfield = meta.get_field(fieldname)
+		else:
+			docfield = next((df for df in meta.fields if df.fieldname == fieldname), None)
+		return bool(docfield) and docfield.fieldtype == "JSON"
 
 	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
 		"""Check if a field can contain NULL values."""
