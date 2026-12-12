@@ -428,8 +428,21 @@ class Engine:
 			self.apply_fields(fields, cast_json_columns=self.is_postgres and bool(distinct or group_by))
 			is_select = True
 
-		self.apply_filters(filters)
-		self.apply_or_filters(or_filters)
+		# check if any field in select is aggregated (done to prevent breaking queries in postgres due to
+		# order by rule). Use pypika's is_aggregate so aggregates *nested* in an expression are detected
+		# too (e.g. `Sum(a) - Sum(b)`), not just a top-level AggregateFunction.
+		if any(getattr(f, "is_aggregate", False) for f in getattr(self, "fields", [])):
+			self.is_aggregate_query = True
+
+		if (
+			self.is_aggregate_query
+			and self._reads_only_main_table(group_by, order_by)
+			and not self._has_permission_query_script()
+		):
+			self._apply_filters_on_names(qb, filters, or_filters)
+		else:
+			self.apply_filters(filters)
+			self.apply_or_filters(or_filters)
 
 		if limit:
 			if not isinstance(limit, int) or limit < 0:
@@ -452,12 +465,6 @@ class Engine:
 
 		if for_update:
 			self.query = self.query.for_update(skip_locked=skip_locked, nowait=not wait)
-
-		# check if any field in select is aggregated (done to prevent breaking queries in postgres due to
-		# order by rule). Use pypika's is_aggregate so aggregates *nested* in an expression are detected
-		# too (e.g. `Sum(a) - Sum(b)`), not just a top-level AggregateFunction.
-		if any(getattr(f, "is_aggregate", False) for f in getattr(self, "fields", [])):
-			self.is_aggregate_query = True
 
 		if group_by:
 			self.is_aggregate_query = True  # for postgres (group by used with order by)
@@ -690,6 +697,47 @@ class Engine:
 			# Reduce combines: [Criterion(name='User'), Criterion(module='Core')] → Criterion(name='User') | Criterion(module='Core')
 			combined = reduce(lambda a, b: a | b, criteria)
 			self.query = self.query.where(combined)
+
+	def _reads_only_main_table(self, group_by: str | None, order_by: str | None) -> bool:
+		for field in self.fields:
+			if isinstance(field, DynamicTableField) or (
+				isinstance(field, Term) and not field.tables_ <= {self.table}
+			):
+				return False
+
+		main_table_prefix = f"`tab{self.doctype}`."
+		return not any(
+			"." in clause.replace(main_table_prefix, "")
+			for clause in (group_by, order_by)
+			if isinstance(clause, str)
+		)
+
+	def _has_permission_query_script(self) -> bool:
+		"""A Permission Query script sees only the child tables joined to the outer query."""
+		from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
+
+		return self.apply_permissions and bool(
+			get_server_script_map().get("permission_query", {}).get(self.permission_doctype)
+		)
+
+	def _apply_filters_on_names(self, qb, filters, or_filters):
+		"""Apply the filters as `name IN (subquery)` when they join a child table, so that
+		aggregates count a document once and not once per matching child row."""
+		query, joined_link_tables = self.query, self._joined_link_tables[:]
+		self.query = qb.from_(self.table, immutable=False).select(self.table.name)
+		self.apply_filters(filters)
+		self.apply_or_filters(or_filters)
+		names, self.query = self.query, query
+
+		if any(join.item not in self._joined_link_tables for join in names._joins):
+			self._joined_link_tables = joined_link_tables
+			self.query = self.query.where(self.table.name.isin(names))
+			return
+
+		for join in names._joins:
+			self.query.do_join(join)
+		if names._wheres is not None:
+			self.query = self.query.where(names._wheres)
 
 	def apply_list_filters(self, filter: list, collect: list | None = None):
 		match filter:

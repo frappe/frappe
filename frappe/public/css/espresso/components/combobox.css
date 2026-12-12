@@ -452,11 +452,11 @@ input.es-combobox__value:disabled {
 }
 
 /* many rows are picked: the checkbox marks them, and only the lit row is filled */
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
     background: transparent;
 }
 
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
     background: var(--surface-alpha-gray-2);
 }
 
@@ -475,7 +475,7 @@ input.es-combobox__value:disabled {
 }
 
 /* lined up with the title, not the row's middle; its avatar too */
-.es-menu__item:has(.es-menu__description) > .es-combobox__check {
+.es-menu__item:has(.es-menu__description) > :is(.es-combobox__check, .es-combobox__radio) {
     align-self: flex-start;
     margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
 }

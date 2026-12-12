@@ -171,8 +171,7 @@ export const ListFilterMenu = {
 	restore_layout_from_route_signature({ refresh = true, has_route_filters, shown_name } = {}) {
 		const finish = () => {
 			this._initial_layout_restored = true;
-			// the view switcher's trigger shows the active layout name
-			this.list_view.views_list?.refresh_trigger?.();
+			this.show_active_layout();
 		};
 
 		if (this._user_selected_layout) {
@@ -234,8 +233,7 @@ export const ListFilterMenu = {
 		this.active_layout_label = label;
 		this._user_selected_layout = true;
 		this.save_active_layout_preference(name);
-		// the view switcher's trigger shows the active layout name
-		this.list_view.views_list?.refresh_trigger?.();
+		this.show_active_layout();
 
 		const apply_promise =
 			name === "default_layout"
@@ -243,6 +241,11 @@ export const ListFilterMenu = {
 				: this.apply_saved_layout((this.filters || []).find((row) => row.name === name));
 
 		return Promise.resolve(apply_promise);
+	},
+
+	show_active_layout() {
+		this.list_view.views_list?.refresh_trigger?.();
+		this.list_view.render_layout_tabs?.();
 	},
 
 	/** Whether the active saved layout needs applying again; Default Layout never does. */
@@ -254,13 +257,14 @@ export const ListFilterMenu = {
 		);
 	},
 
-	/** A layout's saved settings plus the list's filters and sort, to compare. */
+	/** A layout's saved settings plus the list's filters, sort and grouping, to compare. */
 	get_layout_state(layout) {
 		const lv = this.list_view;
 		return JSON.stringify([
 			layout.filters,
 			layout.sort_field,
 			layout.sort_order,
+			layout.grouping,
 			this.get_layout_columns(layout).map((col) => col.fieldname),
 			lv
 				.get_filters_for_args()
@@ -268,6 +272,7 @@ export const ListFilterMenu = {
 				.sort(),
 			lv.sort_by,
 			lv.sort_order,
+			lv.grouping || null,
 		]);
 	},
 
@@ -277,11 +282,13 @@ export const ListFilterMenu = {
 		let filters = [];
 		let sort_by;
 		let sort_order;
+		let grouping;
 
 		if (from_live && lv.filter_area) {
 			filters = (lv.filter_area.get() || []).map((f) => f.slice(0, 4));
 			sort_by = lv.sort_by;
 			sort_order = lv.sort_order;
+			grouping = lv.grouping;
 		} else {
 			const settings = frappe.get_user_settings(lv.doctype, lv.view_name) || {};
 			if (Array.isArray(settings.filters)) {
@@ -296,9 +303,10 @@ export const ListFilterMenu = {
 			}
 			sort_by = settings.sort_by || lv.meta?.sort_field || "creation";
 			sort_order = settings.sort_order || lv.meta?.sort_order || "desc";
+			grouping = settings.grouping;
 		}
 
-		this._default_layout_snapshot = { filters, sort_by, sort_order };
+		this._default_layout_snapshot = { filters, sort_by, sort_order, grouping };
 	},
 
 	/** Restore filters, sort, and columns from user settings (default layout). */
@@ -310,18 +318,19 @@ export const ListFilterMenu = {
 			this.capture_default_layout_state();
 		}
 
-		const { filters, sort_by, sort_order } = this._default_layout_snapshot;
+		const { filters, sort_by, sort_order, grouping } = this._default_layout_snapshot;
 
 		return this.apply_layout_state({
 			filters,
 			sort_by,
 			sort_order,
 			columns: null,
+			grouping,
 			refresh,
 		});
 	},
 
-	/** Apply filters, sort, and columns from a saved layout document. */
+	/** Apply filters, sort, columns and grouping from a saved layout document. */
 	apply_saved_layout(layout, { refresh = true } = {}) {
 		if (!layout) return Promise.resolve();
 
@@ -331,6 +340,7 @@ export const ListFilterMenu = {
 			sort_by: layout.sort_field || this.list_view.meta?.sort_field || "creation",
 			sort_order: layout.sort_order || this.list_view.meta?.sort_order || "desc",
 			columns: this.get_layout_columns(layout),
+			grouping: this.get_layout_grouping(layout),
 			refresh,
 		});
 	},
@@ -347,11 +357,20 @@ export const ListFilterMenu = {
 		}
 	},
 
-	/** Apply filters, sort, and columns without persisting anything. */
-	apply_layout_state({ layout, filters, sort_by, sort_order, columns, refresh = true }) {
+	/** Apply filters, sort, columns and grouping without persisting anything. */
+	apply_layout_state({
+		layout,
+		filters,
+		sort_by,
+		sort_order,
+		columns,
+		grouping,
+		refresh = true,
+	}) {
 		const lv = this.list_view;
 		this._applying_layout = true;
 		lv.last_args = null;
+		lv.use_grouping(grouping);
 		lv.sort_by = sort_by;
 		lv.sort_order = sort_order.toLowerCase();
 		lv.sort_selector?.set_value(sort_by, lv.sort_order);
@@ -431,12 +450,21 @@ export const ListFilterMenu = {
 	},
 
 	/** Open shared create/edit/duplicate layout dialog. */
-	open_layout_dialog(layout = null, { duplicate_from = null } = {}) {
+	open_layout_dialog(layout = null, { duplicate_from = null, on_back = null } = {}) {
 		new LayoutDialog({
 			list_view: this.list_view,
 			layout,
 			duplicate_from,
-			on_save: () => this.setup_layout_menu({ refetch: true }),
+			on_back,
+			on_save: (saved) =>
+				this.setup_layout_menu({ refetch: true }).then(() => {
+					if (!layout)
+						return this.select_layout(saved.name, this.get_layout_label(saved));
+					// a layout restored on load was applied again by setup_layout_menu
+					const active = this.get_active_layout();
+					if (this._user_selected_layout && active?.name === layout.name)
+						return this.apply_saved_layout(active);
+				}),
 		});
 	},
 };

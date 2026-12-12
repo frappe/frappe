@@ -101,6 +101,7 @@
   "hide_empty_read_only_fields",
   "disable_product_suggestion",
   "use_classic_charts",
+  "list_view_style",
   "backups_tab",
   "sec_backup_limit",
   "backup_limit",
@@ -921,6 +922,14 @@
   {
    "fieldname": "frappectl_help",
    "fieldtype": "HTML"
+  },
+  {
+   "default": "Classic List View",
+   "description": "Classic List View keeps the filter boxes above the list and the filter rows. Modern List View shows common filters as chips above the list, a Filter panel of every field, and grouping. Each user can pick in My Settings whether the Filter button opens the Filter panel or the filter rows.",
+   "fieldname": "list_view_style",
+   "fieldtype": "Select",
+   "label": "List View",
+   "options": "Classic List View\nModern List View"
   }
  ],
  "icon": "fa fa-cog",

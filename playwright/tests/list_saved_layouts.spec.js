@@ -13,15 +13,6 @@ async function open_layout_submenu(page) {
 	await expect(menu_item(page, "Default Layout")).toBeAttached();
 }
 
-async function select_layout(page, label) {
-	await open_layout_submenu(page);
-	const preference_saved = page.waitForResponse((res) =>
-		res.url().includes("/api/method/frappe.model.utils.user_settings.save")
-	);
-	await menu_item(page, label).click();
-	await preference_saved;
-}
-
 // the switcher trigger shows the active layout name (or "List View" when
 // the default layout is active)
 async function assert_active_layout(page, label) {
@@ -55,7 +46,7 @@ test.describe("List View — Saved Layouts", () => {
 		await desk.ready();
 		await desk.clear_filters();
 
-		await select_layout(page, "_test_layout_empty");
+		await desk.select_list_layout("_test_layout_empty");
 		await assert_active_layout(page, "_test_layout_empty");
 
 		await page.goto(LIST_URL);
@@ -114,10 +105,10 @@ test.describe("List View — Saved Layouts", () => {
 		await desk.ready();
 		await desk.clear_filters();
 
-		await select_layout(page, "_test_layout_switch");
+		await desk.select_list_layout("_test_layout_switch");
 		await assert_active_layout(page, "_test_layout_switch");
 
-		await select_layout(page, "Default Layout");
+		await desk.select_list_layout("Default Layout");
 		await assert_active_layout(page, "Default Layout");
 	});
 
@@ -193,7 +184,7 @@ test.describe("List View — Saved Layouts", () => {
 		await desk.ready();
 		await desk.clear_filters();
 
-		await select_layout(page, "_test_layout_columns");
+		await desk.select_list_layout("_test_layout_columns");
 		await assert_active_layout(page, "_test_layout_columns");
 
 		await expect.poll(() => fetch_fields(page)).toContain("role");
@@ -207,7 +198,7 @@ test.describe("List View — Saved Layouts", () => {
 			)
 			.toContain("role");
 
-		await select_layout(page, "_test_layout_no_role");
+		await desk.select_list_layout("_test_layout_no_role");
 		await assert_active_layout(page, "_test_layout_no_role");
 
 		await expect.poll(() => fetch_fields(page)).not.toContain("role");

@@ -112,6 +112,7 @@ def extract_messages_from_docfield(doctype: str, field: dict, text: str):
 	- label: str (optional)
 	- description: str (optional)
 	- options: str (optional)
+	- filter_group: str (optional)
 	"""
 	fieldtype = field.get("fieldtype")
 	fieldname = field.get("fieldname")
@@ -132,6 +133,13 @@ def extract_messages_from_docfield(doctype: str, field: dict, text: str):
 			get_line_number(text, "description", description),
 			description,
 			f"Description of the '{_label}' ({fieldtype}) field in DocType '{doctype}'",
+		)
+
+	if filter_group := field.get("filter_group"):
+		yield (
+			get_line_number(text, "filter_group", filter_group),
+			filter_group,
+			f"Filter Group of the '{_label}' ({fieldtype}) field in DocType '{doctype}'",
 		)
 
 	if message := field.get("options"):

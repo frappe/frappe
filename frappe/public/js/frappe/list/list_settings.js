@@ -49,6 +49,8 @@ export default class ListSettings {
 			// update_fields() populates me.fields synchronously but set_value() is async,
 			// so bypass the dialog model and use me.fields directly.
 			values.fields = JSON.stringify(me.fields);
+			// the tab order has its own editor; this copy may be stale
+			delete values.layout_order;
 
 			frappe.show_alert({
 				message: __("Saving"),

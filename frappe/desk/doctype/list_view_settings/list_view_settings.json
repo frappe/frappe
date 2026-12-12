@@ -17,7 +17,8 @@
   "allow_edit",
   "section_break_evqq",
   "fields_html",
-  "fields"
+  "fields",
+  "layout_order"
  ],
  "fields": [
   {
@@ -82,12 +83,19 @@
    "fieldname": "show_tags",
    "fieldtype": "Check",
    "label": "Show Tags"
+  },
+  {
+   "description": "Shared layouts in the order everyone sees them as tabs",
+   "fieldname": "layout_order",
+   "fieldtype": "JSON",
+   "hidden": 1,
+   "label": "Layout Tab Order"
   }
  ],
  "grid_page_length": 50,
  "icon": "list",
  "links": [],
- "modified": "2026-12-08 22:24:16.285448",
+ "modified": "2026-12-10 22:19:02.172063",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "List View Settings",
