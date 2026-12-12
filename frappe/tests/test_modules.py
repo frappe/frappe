@@ -7,6 +7,7 @@ from pathlib import Path
 import frappe
 from frappe import scrub
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.module_def.module_def import clear_module_cache
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model.meta import trim_table
@@ -97,8 +98,12 @@ class TestUtils(IntegrationTestCase):
 			other_module = frappe.new_doc("Module Def")
 
 			other_module.update({"module_name": "OtherModule", "app_name": "frappe"})
+			# in developer_mode a Module Def adds itself to modules.txt and creates its folder in
+			# the app, and a rollback undoes neither, so later syncs would import a missing module
+			modules_txt = frappe.get_app_path("frappe", "modules.txt")
+			self.addCleanup(clear_module_cache)
+			self.addCleanup(write_file, path=modules_txt, content=Path(modules_txt).read_text())
 			other_module.save(ignore_permissions=True)
-			# in developer_mode a Module Def creates its folder in the app
 			self.addCleanup(delete_path, path=frappe.get_app_path("frappe", frappe.scrub(other_module.name)))
 			# the custom field below runs DDL, which commits the module and the field on MariaDB
 			self.addCleanup(delete_docs_if_committed, "Module Def", other_module.name)
