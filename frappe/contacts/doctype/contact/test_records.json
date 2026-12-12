@@ -1,6 +1,7 @@
 [
 	{
 		"doctype": "Contact",
+		"name": "_Test Contact For _Test Customer",
 		"salutation": "Mr",
 		"first_name": "_Test Contact For _Test Customer",
 		"is_primary_contact": 1,
@@ -20,6 +21,7 @@
 	},
 	{
 		"doctype": "Contact",
+		"name": "_Test Contact For _Test Supplier",
 		"first_name": "_Test Contact For _Test Supplier",
 		"is_primary_contact": 1,
 		"status": "Open",

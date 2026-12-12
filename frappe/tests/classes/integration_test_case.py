@@ -1,13 +1,15 @@
 import copy
 import faulthandler
+import itertools
 import logging
 import sys
 from contextlib import AbstractContextManager, contextmanager
 from types import MappingProxyType
 
 import frappe
+from frappe.cache_manager import clear_defaults_cache
 from frappe.database.utils import get_query_type
-from frappe.utils import cint
+from frappe.utils import CallbackManager, cint
 
 from ..utils.generators import get_missing_records_module_overrides, make_test_records
 from .unit_test_case import UnitTestCase
@@ -28,6 +30,9 @@ class IntegrationTestCase(UnitTestCase):
 
 	Note: If you override `setUpClass`, make sure to call `super().setUpClass()`
 	to maintain the functionality of this base class.
+
+	Each test's uncommitted writes are rolled back after its cleanups run, back to the state
+	`setUpClass` left. Uncommitted class fixtures are rolled back when the class ends.
 	"""
 
 	TEST_SITE = "test_site"
@@ -86,6 +91,20 @@ class IntegrationTestCase(UnitTestCase):
 	def tearDown(self) -> None:
 		# Add any per-test teardown code here
 		super().tearDown()
+
+	def run(self, result=None):
+		# a test can run another test inside it, so each run needs its own savepoint
+		self._savepoint = f"{_TEST_SAVEPOINT}_{next(_savepoint_ids)}"
+		frappe.db.savepoint(self._savepoint)
+		self._queued_callbacks = {name: len(getattr(frappe.db, name)) for name in _TRANSACTION_CALLBACKS}
+		return super().run(result)
+
+	def doCleanups(self) -> bool:
+		try:
+			return super().doCleanups()
+		finally:
+			_rollback_test(self._savepoint, getattr(self, "_queued_callbacks", None))
+			frappe.local.request_cache.clear()
 
 	@contextmanager
 	def primary_connection(self) -> AbstractContextManager[None]:
@@ -191,6 +210,59 @@ def _commit_watcher():
 
 	logger.warning("Transaction committed during tests.")
 	traceback.print_stack(limit=10)
+
+
+_TEST_SAVEPOINT = "integration_test"
+_savepoint_ids = itertools.count()
+_TRANSACTION_CALLBACKS = ("before_commit", "after_commit", "before_rollback", "after_rollback")
+
+
+def _rollback_test(savepoint, queued_callbacks):
+	"""Undo the test's uncommitted writes, keeping what `setUpClass` left uncommitted.
+
+	Runs the rollback callbacks the test queued, which clear caches and remove written files, and
+	drops its commit callbacks. A commit or a full rollback during the test releases the savepoint,
+	so roll back fully then.
+	"""
+	queued_callbacks = queued_callbacks or dict.fromkeys(_TRANSACTION_CALLBACKS, 0)
+	added = {
+		name: _take_added(getattr(frappe.db, name), queued_callbacks[name]) for name in _TRANSACTION_CALLBACKS
+	}
+	try:
+		_run_callbacks(added["before_rollback"])
+		frappe.db.rollback(save_point=savepoint)
+		# rolling back keeps the savepoint, and each one held open is a subtransaction on Postgres
+		frappe.db.release_savepoint(savepoint)
+	except Exception:
+		_rollback_db()
+		rolled_back_fully = True
+	else:
+		frappe.db.value_cache.clear()
+		rolled_back_fully = False
+	_run_callbacks(added["after_rollback"])
+	# defaults are cached outside the database, so a rolled back change would stay cached; read them
+	# again, as code that runs before connecting, like a job's init, expects them cached
+	clear_defaults_cache()
+	for parent in ("__default", "__global"):
+		frappe.defaults.get_defaults_for(parent)
+	if rolled_back_fully:
+		# end the read above, so the next test starts its own snapshot
+		frappe.db.rollback()
+
+
+def _take_added(callbacks, count):
+	"""Remove and return the callbacks queued after the first `count`."""
+	added = []
+	while len(callbacks) > count:
+		added.insert(0, callbacks._functions.pop())
+	return added
+
+
+def _run_callbacks(functions):
+	callbacks = CallbackManager()
+	for function in functions:
+		callbacks.add(function)
+	frappe.db.run_after_transaction_callbacks(callbacks)
 
 
 def _rollback_db():

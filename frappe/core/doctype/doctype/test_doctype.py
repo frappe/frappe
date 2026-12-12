@@ -31,12 +31,17 @@ from frappe.model.meta import Meta
 from frappe.model.sync import remove_orphan_doctypes
 from frappe.modules.import_file import import_doc
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_table_name, get_user_by_email
 from frappe.utils.safe_exec import safe_exec
 
 
 class TestDocType(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		drop_new_doctypes_on_cleanup(self)
+
 	def tearDown(self):
 		frappe.db.rollback()
 

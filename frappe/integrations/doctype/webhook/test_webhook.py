@@ -119,6 +119,13 @@ def get_test_webhook(config):
 		wh.delete()
 
 
+def _forget_webhook_queue():
+	# the rollback after a test drops the flush queued with these webhooks, which is only queued
+	# again once the queue is empty, so a queue a test leaves behind is never sent
+	if hasattr(frappe.local, "_webhook_queue"):
+		del frappe.local._webhook_queue
+
+
 class TestWebhook(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -157,6 +164,7 @@ class TestWebhook(IntegrationTestCase):
 			wh.update(wh_fields)
 			wh.insert()
 			cls.sample_webhooks.append(wh)
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
@@ -168,6 +176,8 @@ class TestWebhook(IntegrationTestCase):
 
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def setUp(self):
+		_forget_webhook_queue()
+		self.addCleanup(_forget_webhook_queue)
 		# retrieve or create a User webhook for `after_insert`
 		self.responses = responses.RequestsMock()
 		self.responses.start()
@@ -202,7 +212,9 @@ class TestWebhook(IntegrationTestCase):
 		self.test_user.email = "user1@integration.webhooks.test.com"
 		self.test_user.first_name = "user1"
 		self.test_user.send_welcome_email = False
-		frappe.db.commit()
+		# deliver the user's after_insert webhook, which waits for a commit
+		with patch.object(frappe.db, "commit"):
+			frappe.db.after_commit.run()
 
 	def tearDown(self) -> None:
 		self.user.delete()

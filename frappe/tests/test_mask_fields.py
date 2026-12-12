@@ -19,6 +19,7 @@ from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.model.utils.mask import mask_field_value
 from frappe.permissions import add_user_permission, update_permission_property
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
 from frappe.utils import flt, get_user_by_email
 
 
@@ -132,9 +133,8 @@ class TestMaskFieldsBehaviour(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
+		drop_test_doctypes(cls.dt)
 		frappe.set_user("Administrator")
-		frappe.db.delete(cls.dt)
-		frappe.delete_doc("DocType", cls.dt, force=True)
 		# Disable the user instead of deleting to avoid contact-table deadlocks
 		if user := get_user_by_email(cls.TEST_USER):
 			frappe.db.set_value("User", user, "enabled", 0)
@@ -154,7 +154,6 @@ class TestMaskFieldsBehaviour(IntegrationTestCase):
 				"public_data": "visible_to_all",
 			},
 		)
-		frappe.db.commit()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -398,14 +397,12 @@ class TestMaskFieldsInChildTable(IntegrationTestCase):
 		).insert()
 		cls.docname = doc.name
 		cls.row_name = doc.items[0].name
+		frappe.db.commit()
 
 	@classmethod
 	def tearDownClass(cls):
+		drop_test_doctypes(cls.dt, cls.child_dt)
 		frappe.set_user("Administrator")
-		frappe.db.delete(cls.dt)
-		frappe.db.delete(cls.child_dt)
-		frappe.delete_doc("DocType", cls.dt, force=True)
-		frappe.delete_doc("DocType", cls.child_dt, force=True)
 		if user := get_user_by_email(cls.TEST_USER):
 			frappe.db.set_value("User", user, "enabled", 0)
 		super().tearDownClass()
@@ -655,14 +652,12 @@ class TestMaskFieldsInLinkedDocType(IntegrationTestCase):
 
 		cls.target_name = frappe.get_doc({"doctype": cls.target_dt, "tax_id": "GST12345"}).insert().name
 		cls.docname = frappe.get_doc({"doctype": cls.dt, "customer": cls.target_name}).insert().name
+		frappe.db.commit()
 
 	@classmethod
 	def tearDownClass(cls):
+		drop_test_doctypes(cls.dt, cls.target_dt)
 		frappe.set_user("Administrator")
-		frappe.db.delete(cls.dt)
-		frappe.db.delete(cls.target_dt)
-		frappe.delete_doc("DocType", cls.dt, force=True)
-		frappe.delete_doc("DocType", cls.target_dt, force=True)
 		if user := get_user_by_email(cls.TEST_USER):
 			frappe.db.set_value("User", user, "enabled", 0)
 		super().tearDownClass()
@@ -758,11 +753,12 @@ class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		frappe.set_user("Administrator")
-		frappe.db.delete("User Permission", {"user": cls.user})
-		frappe.db.delete(cls.dt)
-		frappe.delete_doc("DocType", cls.dt, force=True)
+		delete_committed_docs(
+			"User Permission", *frappe.get_all("User Permission", {"user": cls.user}, pluck="name")
+		)
 		frappe.db.set_value("User", cls.user, "enabled", 0)
-		frappe.db.commit()
+		frappe.db.commit()  # drop_test_doctypes rolls back first; nosemgrep
+		drop_test_doctypes(cls.dt)
 		super().tearDownClass()
 
 	def setUp(self):

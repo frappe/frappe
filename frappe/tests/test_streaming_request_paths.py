@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.storage.tests import hook_value
 from frappe.tests.test_api import FrappeAPITestCase, make_request
-from frappe.tests.utils import whitelist_for_tests
+from frappe.tests.utils import delete_committed_docs, whitelist_for_tests
 from frappe.utils import get_user_by_email
 
 METHOD = "frappe.tests.test_streaming_request_paths.inspect_request_body"
@@ -106,9 +106,8 @@ class TestStreamingRequestPaths(FrappeAPITestCase):
 		).insert(ignore_permissions=True)
 		# the request opens its own connection, so the token must be committed
 		frappe.db.commit()  # nosemgrep
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "OAuth Client", client.name, force=1, ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "OAuth Bearer Token", token.name, force=1, ignore_permissions=True)
+		self.addCleanup(delete_committed_docs, "OAuth Client", client.name)
+		self.addCleanup(delete_committed_docs, "OAuth Bearer Token", token.name)
 
 		response = self.request(
 			ENDPOINT,

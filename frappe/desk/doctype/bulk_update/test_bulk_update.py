@@ -7,6 +7,7 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.bulk_update.bulk_update import submit_cancel_or_update_docs
 from frappe.tests import IntegrationTestCase, timeout
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
@@ -14,6 +15,7 @@ class TestBulkUpdate(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
 		super().setUpClass()
+		cls.started = frappe.utils.now_datetime()
 		cls.doctype = new_doctype(is_submittable=1, custom=1).insert().name
 		cls.child_doctype = new_doctype(istable=1, custom=1).insert().name
 		# Schema fixtures must exist before worker processes load their documents.
@@ -26,12 +28,17 @@ class TestBulkUpdate(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls) -> None:
-		# Committed fixtures cannot be removed by the test framework's rollback.
 		try:
-			for doctype in (cls.doctype, cls.child_doctype):
-				if frappe.db.exists("DocType", doctype):
-					frappe.delete_doc("DocType", doctype, force=True)
-			frappe.db.commit()  # nosemgrep
+			tasks = frappe.get_all(
+				"Background Task",
+				{
+					"method": "frappe.desk.doctype.bulk_update.bulk_update._bulk_action",
+					"creation": (">=", cls.started),
+				},
+				pluck="name",
+			)
+			delete_committed_docs("Background Task", *tasks)
+			drop_test_doctypes(cls.doctype, cls.child_doctype)
 		finally:
 			super().tearDownClass()
 
@@ -170,7 +177,4 @@ class TestBulkUpdate(IntegrationTestCase):
 			self.assertEqual(remaining_open_count, 0)
 
 		finally:
-			for name in todo_names:
-				frappe.delete_doc("ToDo", name)
-			# bulk_update can commit, so its durable fixtures need durable cleanup.
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *todo_names)

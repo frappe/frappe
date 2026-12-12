@@ -111,7 +111,10 @@ class TestRoleProfile(IntegrationTestCase):
 		)
 
 	def test_update_role_profile(self):
-		role_profile = frappe.get_doc("Role Profile", "_Test Role Profile 1")
+		for role in ("_Test Role 1", "_Test Role 2", "_Test Role 3"):
+			frappe.get_doc(doctype="Role", role_name=role).insert(ignore_if_duplicate=True)
+		frappe.delete_doc_if_exists("Role Profile", "_Test Role Profile 1", force=1)
+		role_profile = frappe.get_doc(doctype="Role Profile", role_profile="_Test Role Profile 1").insert()
 
 		user = frappe.get_doc(
 			{

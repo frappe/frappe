@@ -13,7 +13,12 @@ from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
-from .notification import get_comments_for_context, get_context, trigger_notifications
+from .notification import (
+	clear_notification_cache,
+	get_comments_for_context,
+	get_context,
+	trigger_notifications,
+)
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User", "Notification"]
 
@@ -73,6 +78,8 @@ def create_test_file(file_name="test_attachment.txt", content="Test file content
 class TestNotification(IntegrationTestCase):
 	def setUp(self):
 		self.enterContext(patch.object(frappe.db, "_disable_transaction_control", 1))
+		# the notifications these tests save are rolled back, but the cached list of them is not
+		frappe.db.after_rollback.add(clear_notification_cache)
 		frappe.set_user("test@example.com")
 
 		if not frappe.db.exists("Notification", {"name": "ToDo Status Update"}, "name"):
@@ -453,6 +460,17 @@ class TestNotification(IntegrationTestCase):
 			"Email Queue", {"reference_doctype": "User", "reference_name": "test_jinja@example.com"}
 		)
 		frappe.db.delete("Email Queue Recipient", {"recipient": "test_jinja@example.com"})
+		frappe.get_doc(
+			{
+				"doctype": "Notification",
+				"name": "_Test New User Notification",
+				"subject": "_Test New User Notification",
+				"document_type": "User",
+				"event": "New",
+				"message": "New user {{ doc.name }} created",
+				"recipients": [{"receiver_by_document_field": "owner", "cc": "{{ doc.email }}"}],
+			}
+		).insert()
 
 		test_user = frappe.new_doc("User")
 		test_user.name = "test_jinja"
