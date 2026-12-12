@@ -5,6 +5,7 @@ import frappe
 from frappe.contacts.address_and_contact import remove_link
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_columns
 
 PRIMARY_FIELDS = {
 	"ToDo": [
@@ -33,9 +34,10 @@ class TestRemoveLink(IntegrationTestCase):
 
 	@staticmethod
 	def drop_primary_fields():
-		for field in PRIMARY_FIELDS["ToDo"]:
-			frappe.delete_doc("Custom Field", f"ToDo-{field['fieldname']}", force=True)
-		frappe.clear_cache(doctype="ToDo")
+		# adding their columns commits the custom fields on MariaDB, and deleting them keeps the columns
+		fieldnames = [field["fieldname"] for field in PRIMARY_FIELDS["ToDo"]]
+		delete_docs_if_committed("Custom Field", *(f"ToDo-{fieldname}" for fieldname in fieldnames))
+		drop_columns("ToDo", *fieldnames)
 
 	def setUp(self):
 		self.document = frappe.get_doc({"doctype": "ToDo", "description": "_Test Remove Link"}).insert()
