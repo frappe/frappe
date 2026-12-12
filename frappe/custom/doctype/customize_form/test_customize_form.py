@@ -200,6 +200,92 @@ class TestCustomizeForm(IntegrationTestCase):
 		# allow for custom field
 		self.assertEqual(d.get("fields", {"fieldname": "custom_test_field"})[0].allow_on_submit, 1)
 
+	def test_naming_expression_is_checked(self):
+		self.addCleanup(frappe.clear_cache, doctype="Note")
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "Property Setter", {"doc_type": "Note", "property": "autoname"})
+		d = self.get_customize_form("Note")
+		d.autoname = "NOTE-{title}"
+		self.assertRaisesRegex(
+			frappe.ValidationError, r"series \(#\) missing", d.run_method, "save_customization"
+		)
+
+	def add_note_fields(self, fields):
+		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+		self.addCleanup(frappe.db.commit)
+		for df in fields:
+			create_custom_field("Note", df, is_system_generated=False)
+			self.addCleanup(
+				frappe.delete_doc,
+				"Custom Field",
+				f"Note-{df['fieldname']}",
+				ignore_missing=True,
+			)
+
+	def test_select_option_in_use_is_kept(self):
+		self.add_note_fields(
+			[
+				{
+					"fieldname": "test_in_use_mood",
+					"label": "Mood",
+					"fieldtype": "Select",
+					"options": "Calm\nBusy",
+				}
+			]
+		)
+		note = frappe.get_doc(
+			{"doctype": "Note", "title": "_Test In Use", "test_in_use_mood": "Busy"}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Note", note.name)
+
+		d = self.get_customize_form("Note")
+		d.get("fields", {"fieldname": "test_in_use_mood"})[0].options = "Calm"
+		self.assertRaisesRegex(
+			frappe.ValidationError, "is used in existing records", d.run_method, "save_customization"
+		)
+
+	def test_fetched_field_cannot_be_removed(self):
+		fetch = "test_in_use_parent.test_in_use_"
+		self.add_note_fields(
+			[
+				{"fieldname": "test_in_use_source", "label": "Source", "fieldtype": "Data"},
+				{
+					"fieldname": "test_in_use_parent",
+					"label": "Parent",
+					"fieldtype": "Link",
+					"options": "Note",
+				},
+				{
+					"fieldname": "test_in_use_fetched",
+					"label": "F1",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "source",
+				},
+				{
+					"fieldname": "test_in_use_fetched_2",
+					"label": "F2",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "fetched",
+				},
+				{
+					"fieldname": "test_in_use_fetched_3",
+					"label": "F3",
+					"fieldtype": "Data",
+					"fetch_from": fetch + "fetched_2",
+				},
+			]
+		)
+
+		d = self.get_customize_form("Note")
+		d.set("fields", [df for df in d.fields if df.fieldname != "test_in_use_source"])
+		self.assertRaisesRegex(frappe.ValidationError, "is fetched by", d.run_method, "save_customization")
+
+		d = self.get_customize_form("Note")
+		removed = ("test_in_use_source", "test_in_use_fetched")
+		d.set("fields", [df for df in d.fields if not df.fieldname.startswith(removed)])
+		d.run_method("save_customization")
+
 	def test_title_field_pattern(self):
 		d = self.get_customize_form("Web Form")
 
