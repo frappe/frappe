@@ -4,8 +4,13 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+<<<<<<< HEAD
 from frappe.model.naming import parse_naming_series
 from frappe.utils.data import cint, evaluate_filters, get_link_to_form
+=======
+from frappe.model.naming import getseries, parse_naming_series
+from frappe.utils.data import evaluate_filters
+>>>>>>> 2008b97 (fix(naming): key naming rule counters per resolved prefix)
 
 
 class DocumentNamingRule(Document):
@@ -98,8 +103,5 @@ class DocumentNamingRule(Document):
 			):
 				return
 
-		counter = frappe.db.get_value(self.doctype, self.name, "counter", for_update=True) or 0
-		naming_series = parse_naming_series(self.prefix, doc=doc)
-
-		doc.name = naming_series + ("%0" + str(self.prefix_digits) + "d") % (counter + 1)
-		frappe.db.set_value(self.doctype, self.name, "counter", counter + 1)
+		prefix = parse_naming_series(self.prefix, doc=doc)
+		doc.name = prefix + getseries(prefix, self.prefix_digits)
