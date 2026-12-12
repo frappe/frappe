@@ -79,38 +79,299 @@ jobs:
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
       WORKERS: 3
+      UV_CACHE_DIR: /home/runner/.cache/uv
 
     strategy:
       fail-fast: false
       matrix:
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
-    services:
-      mariadb:
-        image: mariadb:11.8
-        ports:
-          - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=2g
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
-      smtp_server:
-        image: rnwood/smtp4dev:3.7.1
-        ports:
-          - 2525:25
-          - 3000:80
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
+      # These need nothing from each other, so they all start together. The
+      # containers and apt-get update take longest and run in the background.
+      - id: containers
+        name: Start MariaDB and smtp4dev
+        background: true
+        run: |
+          docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
+            rnwood/smtp4dev:3.7.1 &
+          smtp_pid=$!
+
+          docker run --detach --name mariadb --publish 3306:3306 \
+            --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=2g \
+            --env MARIADB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
+            mariadb:11.8
+          wait "$smtp_pid"
+
+      # The apt cache step below resolves package versions from these lists.
+      - id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # The uv cache restores by prefix, so it does not need the checkout
+      # and starts with it. It holds only the wheels uv built from source.
+      - parallel:
+          - name: Check out the code
+            uses: actions/checkout@v7
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          - name: Set up Node
+            uses: actions/setup-node@v6
+            with:
+              node-version: 24
+          # setup-uv sets UV_CACHE_DIR, so give it the path the cache steps use.
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+              cache-local-path: ${{ env.UV_CACHE_DIR }}
+          - id: uv-cache
+            name: Restore uv cache
+            uses: actions/cache/restore@v4
+            with:
+              path: ${{ env.UV_CACHE_DIR }}
+              key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
+              restore-keys: uv-${{ runner.os }}-py3.14-
+
+      - id: yarn-cache
+        name: Restore yarn cache
+        background: true
+        uses: actions/cache/restore@v4
         with:
-          python-version: '3.14'
-          node-version: 24
-          disable-web: true
-          disable-workers: true
-          disable-socketio: true
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: mariadb
+          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
+          restore-keys: |
+            yarn-${{ runner.os }}-
+
+      - id: runner
+        name: Configure the runner
+        run: |
+          # Hosts, git and test settings for the steps below
+          echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
+          git config --global init.defaultBranch main
+          git config --global advice.detachedHead false
+          echo "FRAPPE_TEST_WEB_SERVER=0" >> "$GITHUB_ENV"
+          echo "FRAPPE_TEST_BACKGROUND_WORKER=0" >> "$GITHUB_ENV"
+          uv tool install frappe-bench
+
+          # Cache folder and keys for the steps below. The built assets are
+          # keyed on every tracked file the asset build reads.
+          echo "yarn-cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "uv-cache-key=uv-${{ runner.os }}-py3.14-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml') }}" >> "$GITHUB_OUTPUT"
+          hash=$({
+            git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
+            git ls-files -s -- frappe/bundler.py frappe/hooks.py frappe/commands/utils.py frappe/gettext frappe/studio
+          } | sha256sum | cut -d' ' -f1)
+          echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
+
+      - id: checks
+        name: Check for valid Python and merge conflicts
+        background: true
+        # Only tracked files: bench init writes env/ and apps/ into the same
+        # folder while this runs.
+        run: |
+          git ls-files '*.py' | python -m compileall -q -f -i -
+          if git grep -l "^<<<<<<< "; then
+            echo "Found merge conflicts"
+            exit 1
+          fi
+
+      # bench init skips its yarn install, so it does not wait for the yarn cache.
+      - id: init
+        name: Init Bench
+        background: true
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          UV_CACHE_CURRENT: ${{ steps.uv-cache.outputs.cache-matched-key == steps.runner.outputs.uv-cache-key }}
+        run: |
+          # Without the current uv cache, uv can build mysqlclient or pycups
+          # from source, so wait for their headers.
+          if [ "$UV_CACHE_CURRENT" != "true" ]; then
+            timeout 180 bash -c 'until [ -e /usr/include/mariadb/mysql.h ] && [ -e /usr/include/cups/cups.h ]; do sleep 1; done' ||
+              { echo "The system packages were not installed within 180 seconds"; exit 1; }
+          fi
+
+          # bench init cannot skip the root yarn install. `bench setup requirements
+          # --node` runs it later, so a yarn that does nothing stands in here.
+          mkdir -p "$RUNNER_TEMP/skip-yarn"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/skip-yarn/yarn"
+          chmod +x "$RUNNER_TEMP/skip-yarn/yarn"
+
+          PATH="$RUNNER_TEMP/skip-yarn:$PATH" bench init "$GITHUB_WORKSPACE" \
+            --ignore-exist \
+            --frappe-path "$GITHUB_WORKSPACE" \
+            --skip-assets \
+            --no-backups \
+            --skip-redis-config-generation \
+            --no-procfile \
+            --python "$(which python)"
+
+          # bench init sets origin to the local checkout path, fix it to point at GitHub
+          git -C apps/frappe remote set-url upstream "https://github.com/${{ github.repository }}"
+
+      # MariaDB jobs need no PostgreSQL packages, so pgdg is not added.
+      - name: Wait for apt-get update
+        wait: apt-update
+
+      - id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - name: Wait for the system packages
+        wait: system
+
+      - name: Check system packages
+        run: |
+          # The apt cache can come back empty; install the packages then.
+          if ! command -v redis-server > /dev/null || ! command -v mariadb > /dev/null; then
+            sudo apt-get install -y -qq --fix-missing libcups2-dev redis-server mariadb-client libmariadb-dev
+          fi
+          # The apt cache restores files without running ldconfig.
+          sudo ldconfig
+
+      - name: Wait for bench init
+        wait: init
+
+      # The site needs only frappe and the database, so it is created in the
+      # background while the steps below install the rest.
+      - id: site
+        name: Create Site
+        background: true
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: |
+          # bench init skipped these, as redis-server can still be installing
+          # then. This job runs no web server, workers or socketio.
+          (
+            bench setup redis
+            bench setup procfile
+            sed -i -E '/^(watch|schedule|web|socketio|worker[^:]*):/d' Procfile
+          ) &
+          procfile_pid=$!
+
+          # The container may still be pulling, and it must accept logins.
+          for attempt in $(seq 1 120); do
+            docker exec mariadb healthcheck.sh --connect --innodb_initialized &> /dev/null && break
+            if [ "$attempt" == 120 ]; then
+              echo "MariaDB did not become ready within 120 seconds"
+              docker logs mariadb || true
+              exit 1
+            fi
+            sleep 1
+          done
+
+          # The database is thrown away after the job, so fewer fsyncs cost nothing.
+          mariadb -h 127.0.0.1 -u root -p"$DB_ROOT_PASSWORD" -e "
+            SET GLOBAL innodb_flush_log_at_trx_commit = 0;
+            SET GLOBAL sync_binlog = 0;"
+
+          bench set-config -g root_login root
+          bench set-config -g root_password "$DB_ROOT_PASSWORD"
+          bench set-config -g admin_password admin
+          bench set-config -g server_script_enabled 1 --parse
+
+          bench new-site test_site \
+            --db-type mariadb \
+            --db-host 127.0.0.1 \
+            --db-name test_frappe \
+            --db-password test_frappe \
+            --verbose
+          bench --site test_site set-config allow_tests 1 --parse
+          bench --site test_site set-config host_name "http://test_site:8000"
+          bench --site test_site set-config auto_email_id "test@example.com"
+          bench --site test_site set-config mail_server localhost
+          bench --site test_site set-config mail_port 2525 --parse
+          bench --site test_site set-config mail_login "test@example.com"
+          bench --site test_site set-config mail_password test
+          bench --site test_site set-config disable_mail_smtp_authentication 1 --parse
+          bench --site test_site set-config monitor 1 --parse
+
+          wait "$procfile_pid"
+
+      # The Save Built Assets workflow saves the built assets and the island
+      # toolchain on every push to develop, so this job only restores them.
+      - name: Restore built assets
+        id: built-assets-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ github.workspace }}/apps/frappe/frappe/public/dist
+            ${{ github.workspace }}/apps/frappe/frappe/public/studio
+            ${{ github.workspace }}/apps/frappe/frappe/public/flow
+            ${{ github.workspace }}/apps/frappe/frappe/public/app_builds
+            ${{ github.workspace }}/sites/assets/assets.json
+            ${{ github.workspace }}/sites/assets/assets-rtl.json
+            ${{ github.workspace }}/sites/assets/locale
+          key: ${{ steps.runner.outputs.built-assets-key }}
+
+      - name: Restore island toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
+          key: island-toolchain-${{ runner.os }}-node24-${{ hashFiles('island-toolchain/yarn.lock') }}
+
+      - name: Set up Chromium
+        run: bench setup-chrome
+
+      - name: Wait for the yarn cache
+        wait: yarn-cache
+
+      - name: Install dev/test dependencies
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: |
+          # bench init skipped the root yarn install; --node runs it here.
+          bench setup requirements --dev &
+          dev_pid=$!
+          bench setup requirements --node &
+          node_pid=$!
+          wait "$dev_pid"
+          wait "$node_pid"
+
+      - name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          ASSETS_RESTORED: ${{ steps.built-assets-restore.outputs.cache-hit }}
+        run: |
+          if [ "$ASSETS_RESTORED" == "true" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init(''); from frappe.bundler import make_asset_dirs, setup; setup(); make_asset_dirs()")
+            # the build also installs these packages, and tests need them
+            yarn --cwd apps/frappe/studio/frontend install --frozen-lockfile
+            node apps/frappe/ui/vite/island/install-toolchain.js
+          else
+            CI=Yes bench build --force --production
+          fi
+
+      - name: Save yarn cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.yarn-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
+
+      # Keep only the wheels uv built from source: uv downloads the others
+      # faster than the cache restores them.
+      - name: Prune uv cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        run: uv cache prune --ci
+
+      - name: Save uv cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ steps.runner.outputs.uv-cache-key }}
+
+      - name: Wait for the site, checks and containers
+        wait: [site, checks, containers]
+
+      - name: Start Bench
+        run: bench start &> "$GITHUB_WORKSPACE/bench_start.log" &
 
       - name: Download test timings
         uses: actions/download-artifact@v8.0.2
