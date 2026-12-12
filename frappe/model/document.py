@@ -2904,7 +2904,7 @@ class Document(_DocumentBase):
 		Developer Note: Logic in the set method is re-implemented here for perf
 		"""
 
-		if d.keys().isdisjoint(RESERVED_KEYWORDS):
+		if isinstance(d, dict) and d.keys().isdisjoint(RESERVED_KEYWORDS):
 			self.__dict__.update(d)
 		else:
 			self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
@@ -4647,13 +4647,28 @@ def _flush_pending_document_cache_clears() -> None:
 		return
 	frappe.db._pending_doc_cache_clears = set()
 	exact_keys = []
+	first_exc = None
 	for doctype, name in pending:
 		if name is not None:
 			exact_keys.append(get_document_cache_key(doctype, name))
 		else:
-			frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+			try:
+				frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+			except Exception as e:
+				if first_exc is None:
+					first_exc = e
+				else:
+					frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
 	if exact_keys:
-		frappe.cache.delete_value(exact_keys)
+		try:
+			frappe.cache.delete_value(exact_keys)
+		except Exception as e:
+			if first_exc is None:
+				first_exc = e
+			else:
+				frappe.logger().error("Error clearing document cache keys", exc_info=True)
+	if first_exc is not None:
+		raise first_exc
 
 
 def clear_document_cache(doctype: str, name: str | None = None) -> None:

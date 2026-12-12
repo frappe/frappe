@@ -843,11 +843,18 @@ class Database:
 		):
 			return None
 
+		if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0):
+			return None
+
+		order_key = order_by.lower() if isinstance(order_by, str) else order_by
+		if order_key not in _SIMPLE_ORDER_MAP:
+			return None
+
 		if isinstance(fieldname, str):
 			if fieldname == "*":
 				cols_sql = "*"
 				as_dict = True
-			elif _SIMPLE_IDENT_RE.match(fieldname):
+			elif _SIMPLE_IDENT_RE.fullmatch(fieldname):
 				q = '"' if self.db_type == "postgres" else "`"
 				cols_sql = f"{q}{fieldname}{q}"
 			else:
@@ -855,7 +862,7 @@ class Database:
 		elif (
 			isinstance(fieldname, tuple)
 			and fieldname
-			and all(isinstance(f, str) and _SIMPLE_IDENT_RE.match(f) for f in fieldname)
+			and all(isinstance(f, str) and _SIMPLE_IDENT_RE.fullmatch(f) for f in fieldname)
 		):
 			q = '"' if self.db_type == "postgres" else "`"
 			cols_sql = ", ".join(f"{q}{f}{q}" for f in fieldname)
@@ -870,9 +877,6 @@ class Database:
 			values = (filters,)
 			order_sql = ""
 		elif isinstance(filters, dict) and filters:
-			order_key = order_by.lower() if isinstance(order_by, str) else order_by
-			if order_key not in _SIMPLE_ORDER_MAP:
-				return None
 			where_parts = []
 			val_list = []
 			for k, v in filters.items():
@@ -893,7 +897,7 @@ class Database:
 		else:
 			return None
 
-		limit_sql = f" LIMIT {int(limit)}" if limit else ""
+		limit_sql = f" LIMIT {limit}" if limit else ""
 		sql = f"SELECT {cols_sql} FROM {q}tab{doctype}{q} WHERE {where_sql}{order_sql}{limit_sql}"
 		sql_kwargs = {"as_dict": as_dict, "debug": debug, "update": update, "pluck": pluck}
 		if self.db_type == "sqlite":

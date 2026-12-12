@@ -131,11 +131,17 @@ def _flush_pending_doctype_cache_clears() -> None:
 	if not pending:
 		return
 	frappe.db._pending_doctype_cache_clears = set()
-	if None in pending:
-		_clear_doctype_cache_from_redis(None)
-		return
+	first_exc = None
 	for dt in pending:
-		_clear_doctype_cache_from_redis(dt)
+		try:
+			_clear_doctype_cache_from_redis(dt)
+		except Exception as e:
+			if first_exc is None:
+				first_exc = e
+			else:
+				frappe.logger().error(f"Error clearing doctype cache for {dt}", exc_info=True)
+	if first_exc is not None:
+		raise first_exc
 
 
 def clear_doctype_cache(doctype=None):

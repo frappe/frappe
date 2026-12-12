@@ -150,13 +150,18 @@ def get_all_translations(lang: str) -> dict[str, str]:
 
 	:param lang: Language Code, e.g. `hi` or `es-CO`
 	"""
-	if not lang or getattr(frappe.local, "_loading_translations", False):
+	loading = getattr(frappe.local, "_loading_translations", None)
+	if not lang or (loading and lang in loading):
 		return {}
 
 	def _merge_translations():
 		from frappe.geo.country_info import get_translated_countries
 
-		frappe.local._loading_translations = True
+		active = getattr(frappe.local, "_loading_translations", None)
+		if active is None:
+			active = set()
+			frappe.local._loading_translations = active
+		active.add(lang)
 		try:
 			parent_lang = get_parent_language(lang)
 
@@ -175,7 +180,7 @@ def get_all_translations(lang: str) -> dict[str, str]:
 
 			return all_translations
 		finally:
-			frappe.local._loading_translations = False
+			active.discard(lang)
 
 	try:
 		return frappe.cache.hget(MERGED_TRANSLATION_KEY, lang, generator=_merge_translations)
