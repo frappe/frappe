@@ -359,7 +359,8 @@ function openRow(key: string, { newTab }: { newTab: boolean }) {
 		window.open(router.resolve(props.rowLink(row)).href, "_blank", "noopener");
 		return;
 	}
-	const element = getKeyboardRowElement();
+	// the keyboard row may have moved while the open waited for its row to be drawn
+	const element = keyboardRow.value === key ? getKeyboardRowElement() : null;
 	if (element) element.click();
 	else router.push(props.rowLink(row));
 }
