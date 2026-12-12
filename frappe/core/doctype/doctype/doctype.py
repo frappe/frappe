@@ -2063,12 +2063,17 @@ def validate_permissions_for_doctype(doctype, for_remove=False, alert=False):
 
 
 def clear_permissions_cache(doctype):
-	from frappe.cache_manager import clear_user_cache
+	from frappe.cache_manager import clear_defaults_cache, global_cache_keys, user_cache_keys
+	from frappe.desk.notifications import clear_notifications
+	from frappe.website.utils import clear_website_cache
 
 	frappe.clear_cache(doctype=doctype)
 	delete_notification_count_for(doctype)
-
-	clear_user_cache()
+	clear_notifications()
+	frappe.cache.delete_key(user_cache_keys)
+	frappe.cache.delete_value(global_cache_keys)
+	clear_defaults_cache()
+	clear_website_cache()
 
 
 def validate_permissions(doctype, for_remove=False, alert=False):
