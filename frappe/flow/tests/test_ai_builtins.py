@@ -126,7 +126,6 @@ REPORT_JS_CHOICES = """frappe.query_reports["Flow Report Probe"] = {
 class TestFindDoctypes(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_searches_by_name_and_module(self):
 		names = {r["name"] for r in find_doctypes(search="Role", limit=200, ctx=CTX)["doctypes"]}
@@ -169,7 +168,6 @@ class TestFindDoctypes(IntegrationTestCase):
 class TestDescribe(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_returns_fields_and_permissions(self):
 		result = describe(doctype="ToDo", ctx=CTX)
@@ -240,7 +238,6 @@ class TestFindApis(IntegrationTestCase):
 		frappe.get_doc("User", self.user).add_roles("Script Manager")
 		self.addCleanup(frappe.clear_cache, user=self.user)
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
-		self.addCleanup(frappe.db.rollback)
 		self.enterContext(self.enable_safe_exec())
 		discovery.build_cache()
 		script = 'frappe.response["message"] = "hello " + frappe.form_dict.who'
@@ -270,7 +267,6 @@ class TestFindApis(IntegrationTestCase):
 
 	def test_hides_a_scripts_code_from_users_who_cannot_read_it(self):
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
-		self.addCleanup(frappe.db.rollback)
 		discovery.build_cache()
 		with self.set_user("Administrator"):
 			frappe.get_doc(
@@ -299,7 +295,6 @@ class TestFindApis(IntegrationTestCase):
 		comment = describe_api(method="add_comment", doctype="ToDo", ctx=self.ctx)
 		self.assertIn("comment_type", {param["name"] for param in comment["params"]})
 
-		self.addCleanup(frappe.db.rollback)
 		role = frappe.get_doc({"doctype": "Role", "role_name": "Flow API Rename Probe"}).insert()
 		found = describe_api(method="rename", doctype="Role", ctx=self.ctx)
 		self.assertEqual([param["name"] for param in found["params"]], ["new_name"])
@@ -319,7 +314,6 @@ class TestFindApis(IntegrationTestCase):
 class TestReadRecords(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_reads_matching_records_newest_first_with_their_total(self):
 		# by name, the older one comes first
@@ -500,7 +494,6 @@ class TestRunReport(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_returns_shown_columns_capped_rows_the_count_and_total(self):
 		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, limit=10, ctx=CTX)
@@ -776,9 +769,6 @@ class TestExecute(IntegrationTestCase):
 		cls.enterClassContext(patch("frappe.utils.safe_exec.is_safe_exec_enabled", return_value=True))
 		super().setUpClass()
 
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_returns_the_result_variable(self):
 		for code, expected in (("result = 1 + 1", 2), ("x = 5", None)):
 			with self.subTest(code):
@@ -813,9 +803,6 @@ class TestReadOnlyCalls(IntegrationTestCase):
 		self.enterContext(self.set_user("test@example.com"))
 		self.user = get_user_by_email("test@example.com")
 		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=self.user)
-
-	def tearDown(self):
-		frappe.db.rollback()
 
 	def run_function(self, name: str, **args):
 		return run_action(doctype="", names=[], action=f"{MODULE}.{name}", args=args, ctx=self.ctx)
@@ -928,7 +915,6 @@ class TestWriteTools(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_create_update_and_delete_every_record(self):
 		result = create(doctype="ToDo", records=[{"description": "ai create probe"}], ctx=CTX)
@@ -1033,9 +1019,6 @@ class TestWriteTools(IntegrationTestCase):
 
 
 class TestSyncBuiltinTools(IntegrationTestCase):
-	def tearDown(self):
-		frappe.db.rollback()
-
 	def test_syncs_one_row_per_builtin_that_resolves_to_the_code(self):
 		sync_builtin_tools()
 		sync_builtin_tools()  # a second run updates the rows in place
