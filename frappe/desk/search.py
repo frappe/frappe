@@ -319,7 +319,7 @@ def search_widget(
 	# format a list of fields combining search fields and filter fields
 	fields = get_std_fields_list(meta, searchfield or "name")
 	if filter_fields:
-		fields = list(set(fields + frappe.parse_json(filter_fields)))
+		fields = list(dict.fromkeys(fields + frappe.parse_json(filter_fields)))
 	formatted_fields = [f.strip() for f in fields]
 
 	# Insert title field query after name
@@ -379,7 +379,7 @@ def search_widget(
 		values = get_rows(offset=start, limit=page_length)
 	else:
 		name_index = None if as_dict else formatted_fields.index("name")
-		values = get_permitted_page(get_rows, doctype, reference_doctype, name_index, start, page_length)
+		values = get_permitted_page(get_rows, name_index, start, page_length)
 
 	if meta.translated_doctype and not for_link_validation:
 		values = filter_translated(values, txt, lambda row: [row.get(field) for field in match_fields])
@@ -407,26 +407,21 @@ def search_widget(
 	return values
 
 
-def get_permitted_page(
-	get_rows: Callable,
-	doctype: str,
-	reference_doctype: str | None,
-	name_index: int | None,
-	start: int,
-	page_length: int,
-) -> list:
+def get_permitted_page(get_rows: Callable, name_index: int | None, start: int, page_length: int) -> list:
 	"""Return one page of search results, checking child table User Permissions only on fetched rows.
 
 	In SQL, that check runs a subquery for every row the search sorts. So fetch growing batches without
 	it and keep the permitted rows. A larger batch costs little more, as the sort dominates. Run the
-	full query if batches up to the maximum size do not fill the page.
+	full query if batches up to the maximum size do not fill the page. Each batch is fetched again by
+	name with every permission rule, so only rows from that query are returned.
 	"""
 	wanted = start + page_length
 	rows, offset, batch_size = [], 0, max(4 * wanted, SEARCH_MIN_BATCH_SIZE)
 	while batch_size <= SEARCH_MAX_BATCH_SIZE:
 		batch = get_rows(offset=offset, limit=batch_size, ignore_child_user_permissions=True)
 		names = [row.name if name_index is None else row[name_index] for row in batch]
-		rows += get_permitted_rows(doctype, reference_doctype, batch, names)
+		if names:
+			rows += get_rows(filters={"name": ["in", names]}, or_filters=[], limit=len(names))
 		if len(rows) >= wanted or len(batch) < batch_size:
 			return rows[start:wanted]
 
@@ -434,19 +429,6 @@ def get_permitted_page(
 		batch_size *= 4
 
 	return get_rows(offset=start, limit=page_length)
-
-
-def get_permitted_rows(doctype: str, reference_doctype: str | None, rows: list, names: list) -> list:
-	"""Return the rows whose names the user may see, applying every permission rule in one query."""
-	if not names:
-		return []
-
-	permitted = set(
-		frappe.get_list(
-			doctype, filters={"name": ["in", names]}, pluck="name", reference_doctype=reference_doctype
-		)
-	)
-	return [row for row, name in zip(rows, names, strict=True) if name in permitted]
 
 
 def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, link_doctype: str) -> bool:
