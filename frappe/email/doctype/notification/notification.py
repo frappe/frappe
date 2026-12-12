@@ -3,7 +3,6 @@
 
 import json
 import os
-from collections import namedtuple
 from functools import partial
 
 import frappe
@@ -28,7 +27,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import evaluate_filters
 from frappe.utils.jinja import validate_template
-from frappe.utils.safe_exec import expression_safe_globals, get_safe_globals
+from frappe.utils.safe_exec import expression_safe_globals, render_safe_globals
 from frappe.www.printview import validate_print_for_docstatus
 
 FORMATS = {"HTML": ".html", "Markdown": ".md", "Plain Text": ".txt"}
@@ -997,13 +996,7 @@ def get_condition_context(doc):
 
 
 def get_context(doc):
-	Frappe = namedtuple("Frappe", ["frappe"])
-	frappe = Frappe(frappe=get_safe_globals().get("frappe"))
-	return {
-		"doc": doc,
-		"nowdate": nowdate,
-		"frappe": frappe.frappe,
-	}
+	return {"doc": doc, "nowdate": nowdate, "frappe": render_safe_globals().get("frappe")}
 
 
 def get_assignees(doc):
