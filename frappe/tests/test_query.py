@@ -3123,24 +3123,28 @@ class TestQuery(IntegrationTestCase):
 	def test_child_query_checks_user_permissions_on_sibling_rows(self):
 		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 
-		test_user = "test2@example.com"
+		test_user = get_user_by_email("test2@example.com")
 		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
 		user_suffix = frappe.generate_hash(length=6)
 		allowed_user = f"allowed-role-{user_suffix}@example.com"
 		mixed_user = f"mixed-roles-{user_suffix}@example.com"
 
 		try:
-			for email, roles in (
-				(allowed_user, ["Blogger"]),
-				(mixed_user, ["Blogger", "System Manager"]),
-			):
+			allowed_user, mixed_user = (
 				frappe.get_doc(
 					doctype="User",
 					email=email,
 					first_name="Child Permission Test",
 					send_welcome_email=0,
 					roles=[{"role": role} for role in roles],
-				).insert(ignore_permissions=True)
+				)
+				.insert(ignore_permissions=True)
+				.name
+				for email, roles in (
+					(allowed_user, ["Blogger"]),
+					(mixed_user, ["Blogger", "System Manager"]),
+				)
+			)
 
 			clear_user_permissions_for_doctype("Role", test_user)
 			add_user_permission("Role", "Blogger", test_user, ignore_permissions=True, applicable_for="User")
@@ -3191,7 +3195,7 @@ class TestQuery(IntegrationTestCase):
 	def test_child_user_permissions_in_strict_mode(self):
 		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 
-		test_user = "test2@example.com"
+		test_user = get_user_by_email("test2@example.com")
 		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
 		linked_note = empty_link_note = None
 
@@ -3235,7 +3239,7 @@ class TestQuery(IntegrationTestCase):
 	def test_child_user_permissions_skip_unrelated_applicable_for(self):
 		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 
-		test_user = "test2@example.com"
+		test_user = get_user_by_email("test2@example.com")
 		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
 		restricted_link_note = None
 
@@ -3271,7 +3275,7 @@ class TestQuery(IntegrationTestCase):
 
 		parent_dt_name = "Test Auto Parent Permission"
 		child_dt_name = "Test Auto Parent Permission Child"
-		test_user = "test2@example.com"
+		test_user = get_user_by_email("test2@example.com")
 		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
 
 		for doctype in (parent_dt_name, child_dt_name):

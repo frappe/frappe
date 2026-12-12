@@ -13,6 +13,7 @@ from frappe.desk.query_report import add_total_row, get_filtered_data, run, save
 from frappe.desk.reportview import delete_report
 from frappe.desk.reportview import save_report as _save_report
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
@@ -556,7 +557,7 @@ class TestReport(IntegrationTestCase):
 		"""A restricted child Link value hides the whole document from report rows."""
 		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 
-		test_user = "test@example.com"
+		test_user = get_user_by_email("test@example.com")
 		suffix = frappe.generate_hash(length=6)
 		allowed_user = create_user(f"allowed-report-{suffix}@example.com", "Blogger")
 		mixed_user = create_user(f"mixed-report-{suffix}@example.com", "Blogger", "System Manager")
