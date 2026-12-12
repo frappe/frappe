@@ -1,5 +1,6 @@
 // the Filter button, wherever a view puts it: a list's page form, a board's page head
-.filter-selector {
+.filter-selector,
+.gantt-group-selector {
 	// applied-filter count inside the Filter button
 	.filter-label {
 		display: inline-flex;
@@ -318,7 +319,8 @@
 }
 
 // the calendar step: full width with touch-size days; the sheet is its surface
-.es-bottom-sheet .filter-calendar .air-datepicker {
+.es-bottom-sheet .filter-calendar .air-datepicker,
+.es-bottom-sheet .gantt-go-to .air-datepicker {
 	width: 100%;
 	border: 0;
 	box-shadow: none;

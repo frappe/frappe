@@ -590,7 +590,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (groups.length) return groups;
 	}
 
-	make_new_doc() {
+	/** `values` are set over the ones the filters give. */
+	make_new_doc(values = {}) {
 		const doctype = this.doctype;
 		const options = {};
 		const allowed_filter_types = [
@@ -607,7 +608,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				}
 			}
 		});
-		frappe.new_doc(doctype, options);
+		frappe.new_doc(doctype, { ...options, ...values });
 	}
 
 	async setup_view() {

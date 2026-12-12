@@ -1,0 +1,664 @@
+$gantt-panel-width: 22rem;
+
+.layout-main-section-wrapper:not(.disable-scrolling)
+	.frappe-list
+	.result-container
+	.result:has(> .gantt-layout) {
+	display: block;
+}
+
+.gantt-cell-late {
+	color: var(--ink-red-7);
+}
+
+.gantt-columns-popover {
+	min-width: 200px;
+	padding: var(--padding-xs);
+}
+
+.gantt-columns-choice:hover {
+	background: var(--surface-gray-2);
+}
+
+.gantt-layout {
+	position: relative;
+	display: flex;
+	height: 100%;
+	min-height: 0;
+}
+
+.gantt-main {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+}
+
+/*!rtl:begin:ignore:gantt-panel*/
+[dir="rtl"] .gantt-layout {
+	flex-direction: row-reverse;
+}
+
+.gantt-side-panel {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	width: $gantt-panel-width;
+	height: 100%;
+	border-left: 1px solid var(--border-color);
+	background: var(--bg-color);
+
+	&[hidden] {
+		display: none;
+	}
+
+	&:focus {
+		outline: none;
+	}
+
+	&.just-opened {
+		pointer-events: none;
+	}
+
+	@media (max-width: 767.98px) {
+		position: fixed;
+		inset: 0;
+		z-index: 1030;
+		width: 100%;
+	}
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) {
+	// a laptop keeps its dates: the panel goes over them
+	.gantt-side-panel {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 5;
+		height: auto;
+		border-right: 0;
+		border-left: 1px solid var(--border-color);
+		box-shadow: var(--shadow-2xl);
+	}
+
+	// what Tab and Loading show stays clear of the floating panel
+	.gantt-layout:has(> .gantt-side-panel:not([hidden])) {
+		.gantt-timeline {
+			scroll-padding-inline-end: $gantt-panel-width;
+		}
+
+		.gantt-loading[data-side="later"] {
+			right: calc(#{$gantt-panel-width} + var(--spacing) * 2);
+		}
+	}
+}
+/*!rtl:end:ignore:gantt-panel*/
+
+.gantt-panel-head {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--padding-xs);
+	height: 48px;
+	padding: 0 var(--padding-sm) 0 var(--padding-md);
+	border-bottom: 1px solid var(--border-color);
+}
+
+.gantt-panel-id,
+.gantt-panel-heading {
+	flex: 1;
+	min-width: 0;
+	color: var(--ink-gray-5);
+	font-variant-numeric: tabular-nums;
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-heading {
+	color: var(--ink-gray-8);
+	@include get_textstyle("base", "medium");
+}
+
+.gantt-panel-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--padding-md) var(--padding-md) var(--padding-xl);
+}
+
+.gantt-panel-body > * + *,
+.gantt-panel-info > * + * {
+	margin-top: var(--padding-md);
+}
+
+.gantt-panel-info > .gantt-panel-status {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	min-width: 0;
+	margin-top: var(--padding-sm);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-field.has-slider .control-input-wrapper {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+
+	.control-input {
+		flex: 0 0 72px;
+	}
+}
+
+.gantt-panel-slider {
+	flex: 1;
+	min-width: 0;
+	accent-color: var(--ink-gray-8);
+	cursor: pointer;
+}
+
+.gantt-panel-title {
+	margin: 0;
+	color: var(--ink-gray-9);
+	@include get_textstyle("xl", "semibold");
+}
+
+.gantt-panel-fields {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	column-gap: var(--padding-sm);
+
+	.gantt-panel-field.wide,
+	.gantt-panel-duration,
+	.gantt-panel-field:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
+}
+
+.gantt-panel-duration {
+	margin: calc(-1 * var(--padding-xs)) 0 var(--padding-sm);
+	color: var(--ink-gray-5);
+	@include get_textstyle("sm", "regular");
+
+	&:empty {
+		display: none;
+	}
+}
+
+.gantt-panel-details {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: var(--padding-xs) var(--padding-sm);
+	margin: 0 0 var(--padding-md);
+	@include get_textstyle("sm", "regular");
+
+	&:empty {
+		display: none;
+	}
+
+	dt {
+		color: var(--ink-gray-5);
+		font-weight: inherit;
+	}
+
+	dd {
+		margin: 0;
+		color: var(--ink-gray-8);
+	}
+}
+
+.gantt-panel-extra .title {
+	color: var(--ink-gray-8);
+	@include get_textstyle("sm", "medium");
+}
+
+.gantt-panel-footer {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--padding-sm);
+	padding: var(--padding-sm) var(--padding-md);
+	border-top: 1px solid var(--border-color);
+}
+
+.gantt-panel-unsaved {
+	margin-right: auto;
+	color: var(--ink-gray-5);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-list > * + * {
+	margin-top: calc(var(--spacing) * 0.5);
+}
+
+.gantt-panel-row {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	padding: var(--padding-xs) var(--padding-xs) var(--padding-xs) var(--padding-sm);
+	border-radius: var(--radius);
+
+	&:hover {
+		background: var(--surface-gray-1);
+	}
+}
+
+.gantt-panel-row-title {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink-gray-8);
+	text-align: left;
+	@include get_textstyle("base", "regular");
+}
+
+.gantt-panel-links > * + * {
+	margin-top: var(--padding-md);
+}
+
+.gantt-panel-link-title {
+	margin: 0 0 var(--padding-xs);
+	color: var(--ink-gray-6);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-link {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	width: 100%;
+	padding: var(--padding-xs) var(--padding-sm);
+	border: 0;
+	border-radius: var(--radius);
+	background: none;
+	text-align: left;
+
+	&:hover {
+		background: var(--surface-gray-2);
+	}
+}
+
+.gantt-panel-link.stacked {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: calc(var(--spacing) * 0.5);
+}
+
+.gantt-panel-link-head {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--padding-sm);
+	max-width: 100%;
+	min-width: 0;
+}
+
+.gantt-panel-link-name {
+	flex: 1;
+	max-width: 100%;
+	min-width: 0;
+	color: var(--ink-gray-8);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-panel-link-meta {
+	flex-shrink: 0;
+	color: var(--ink-gray-5);
+	font-variant-numeric: tabular-nums;
+	@include get_textstyle("xs", "regular");
+
+	.clash > & {
+		color: var(--ink-red-7);
+	}
+}
+
+.gantt-panel-link-late {
+	flex-shrink: 0;
+	color: var(--ink-red-7);
+	@include get_textstyle("xs", "medium");
+}
+
+@media (max-width: 767.98px) {
+	.gantt-side-panel {
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+}
+
+$gantt-stripes: repeating-linear-gradient(
+	135deg,
+	color-mix(in srgb, var(--ink-gray-5) 30%, transparent) 0 3px,
+	transparent 3px 7px
+);
+
+.gantt-panel-row-title,
+.gantt-panel-link {
+	&:focus-visible {
+		outline: var(--focus-outline-default);
+	}
+}
+
+.gantt-row-buttons {
+	display: flex;
+	align-items: center;
+	margin-inline-start: var(--margin-xs);
+}
+
+.gantt-changes-btn.active {
+	background: var(--surface-gray-3);
+}
+
+.gantt-panel-extra:empty,
+.gantt-panel-history:empty {
+	display: none;
+}
+
+.gantt-panel-change {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--padding-sm);
+	padding: var(--padding-xs) var(--padding-sm);
+}
+
+.gantt-panel-change-body {
+	flex: 1;
+	min-width: 0;
+}
+
+.gantt-panel-change-text {
+	color: var(--ink-gray-8);
+	@include get_textstyle("sm", "regular");
+}
+
+// the footer goes on to a second line when its controls don't fit
+body[data-route$="/Gantt"] .list-paging-area {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	row-gap: var(--margin-sm);
+
+	.level-left,
+	.level-right {
+		display: contents;
+	}
+
+	.gantt-color-key {
+		margin-inline-start: auto;
+	}
+}
+
+// above the panel's Save and Cancel
+body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-container {
+	bottom: calc(var(--spacing) * 26);
+}
+
+// the Gantt's Group button and its editor
+.page-form .gantt-group-selector {
+	margin: var(--margin-xs);
+}
+
+.page-form.list-page-form {
+	@media (max-width: 767.98px) {
+		// the same gap as between Reload and Filter
+		.gantt-group-selector {
+			margin: var(--margin-xs) 0 var(--margin-xs) var(--spacing);
+		}
+	}
+}
+
+// a long field name shortens its label instead of pushing the filters onto a second line
+.gantt-group-selector .es-button__label {
+	max-width: calc(var(--spacing) * 36);
+}
+
+// the count is for phones, which hide the label
+@media (min-width: 576px) {
+	.gantt-group-selector .filter-label {
+		display: none;
+	}
+}
+
+.es-popover.gantt-group-editor-popover {
+	width: calc(var(--spacing) * 120);
+}
+
+.gantt-group-editor-row-label {
+	width: calc(var(--spacing) * 16);
+}
+
+// in a phone's sheet: finger-sized pickers, and only the remove button beside them
+.gantt-group-editor-sheet {
+	.es-combobox {
+		height: calc(var(--spacing) * 10);
+	}
+
+	.gantt-group-editor-order {
+		padding-inline-end: calc(var(--spacing) * 12);
+	}
+}
+
+// Print or PDF: the dialog fits the window, and only the pages scroll
+.modal-dialog.gantt-print-dialog {
+	.modal-content {
+		height: calc(100dvh - #{$modal-dialog-margin-y-sm-up * 2});
+		max-height: 960px;
+	}
+
+	.modal-body {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+}
+
+.gantt-print {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	gap: calc(var(--spacing) * 5);
+	overflow: hidden;
+
+	@media (max-width: 767.98px) {
+		flex-direction: column;
+		overflow: visible;
+	}
+}
+
+.gantt-print .gantt-print-options {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--spacing) * 3);
+	width: calc(var(--spacing) * 60);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	// room for the focus ring, which the scroll box would cut
+	padding: calc(var(--spacing) * 0.75) var(--padding-xs) calc(var(--spacing) * 0.75)
+		calc(var(--spacing) * 0.75);
+	margin: calc(var(--spacing) * -0.75) 0 calc(var(--spacing) * -0.75)
+		calc(var(--spacing) * -0.75);
+
+	// the controls are spaced by the gaps between them
+	.frappe-control.form-group,
+	.frappe-control .form-group,
+	.frappe-control .checkbox,
+	.frappe-control .help-box {
+		margin: 0;
+	}
+
+	@media (max-width: 767.98px) {
+		width: auto;
+		overflow: visible;
+	}
+}
+
+.gantt-print-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: calc(var(--spacing) * 2);
+}
+
+.gantt-print-checks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing);
+}
+
+.gantt-print-preview {
+	flex: 1;
+	min-width: 0;
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--surface-gray-2);
+
+	@media (max-width: 767.98px) {
+		flex: none;
+		height: 50vh;
+	}
+}
+
+.gantt-print-frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.gantt-print-measure {
+	position: fixed;
+	top: 0;
+	left: -10000px;
+	width: 1200px;
+	visibility: hidden;
+}
+
+.gantt-print-summary {
+	margin-inline-end: auto;
+}
+
+.gantt-color-key {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--padding-xs) var(--padding-md);
+	color: var(--ink-gray-6);
+	@include get_textstyle("sm", "regular");
+}
+
+.gantt-key-item {
+	display: inline-flex;
+	align-items: center;
+	gap: calc(var(--spacing) * 1.5);
+}
+
+// a dependency line, as the timeline draws it with every link shown
+.gantt-key-line {
+	flex-shrink: 0;
+	width: 12px;
+	border-top: 1px solid var(--ink-gray-4);
+}
+
+.gantt-key-progress,
+.gantt-key-stripes {
+	flex-shrink: 0;
+	width: 16px;
+	height: 10px;
+	border: 1px solid var(--outline-gray-4);
+	border-radius: 2px;
+}
+
+/*!rtl:begin:ignore:gantt-key*/
+.gantt-key-progress {
+	background: linear-gradient(to right, var(--surface-gray-4) 50%, var(--surface-gray-2) 50%);
+}
+/*!rtl:end:ignore:gantt-key*/
+
+.gantt-key-stripes {
+	background: $gantt-stripes;
+}
+
+.gantt-key-dot {
+	flex-shrink: 0;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+
+	&.state-late {
+		background: var(--surface-red-7);
+	}
+
+	&.state-risk {
+		background: var(--surface-amber-7);
+	}
+
+	&.state-active {
+		background: var(--surface-blue-7);
+	}
+
+	&.state-planned {
+		background: var(--surface-gray-5);
+	}
+
+	&.state-draft {
+		border: 1px dashed var(--outline-gray-5);
+	}
+
+	&.state-done {
+		background: var(--surface-green-7);
+	}
+
+	&.state-stopped {
+		background: var(--surface-gray-3);
+	}
+}
+
+.gantt-color-key-panel {
+	padding: var(--padding-sm);
+
+	.gantt-key-item {
+		display: grid;
+		grid-template-columns: 16px auto;
+		column-gap: var(--padding-sm);
+		padding: var(--padding-xs);
+		color: var(--ink-gray-8);
+		@include get_textstyle("sm", "regular");
+	}
+
+	.gantt-key-dot,
+	.gantt-key-line,
+	.gantt-key-progress,
+	.gantt-key-stripes {
+		align-self: center;
+		justify-self: center;
+	}
+
+	.gantt-key-meaning {
+		grid-column: 2;
+		color: var(--ink-gray-5);
+	}
+}
+
+.gantt-links-switch {
+	display: flex;
+	align-items: center;
+	margin: 0 0 0 var(--margin-sm);
+
+	.form-group.frappe-control {
+		margin: 0;
+	}
+
+	.switch-control {
+		gap: var(--margin-sm);
+		padding: 0;
+	}
+
+	.label-area {
+		line-height: 1;
+		white-space: nowrap;
+	}
+}

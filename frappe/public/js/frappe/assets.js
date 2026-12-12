@@ -9,7 +9,7 @@ frappe.require = function (items, callback) {
 	if (typeof items === "string") {
 		items = [items];
 	}
-	items = items.map((item) => frappe.assets.bundled_asset(item));
+	items = items.map((item) => frappe.assets.bundled_asset(item, frappe.utils.is_rtl()));
 
 	return new Promise((resolve) => {
 		frappe.assets.execute(items, () => {

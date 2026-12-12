@@ -1204,10 +1204,10 @@ frappe-datatable@1.27.1:
     lodash "^4.18.1"
     sortablejs "^1.7.0"
 
-frappe-gantt@^1.2.1:
-  version "1.2.1"
-  resolved "https://registry.yarnpkg.com/frappe-gantt/-/frappe-gantt-1.2.1.tgz#3a240f20cadd866a63908c4d9e111e1dc3305c44"
-  integrity sha512-jBd3ZfDuQnWl4+s01nHhn+w9RlX2OzXZjdZvbw/obZDhJNFpS2sGTYkS+ua2Y0+v6jVF2D1ei5OsSCnNV4ReoA==
+frappe-gantt@^1.3.0:
+  version "1.3.0"
+  resolved "https://registry.yarnpkg.com/frappe-gantt/-/frappe-gantt-1.3.0.tgz#7177d30a59a1764473a65e93dfaffe52e1e1c549"
+  integrity sha512-ZiOQRDOLIJrWa17kIlQZqXhtaCp1ynatXL6+ihMAPeJU3sV5Uiv8CyMWMlgPDHkAZBgJmwFbsmLZPqLwp4Z3Jw==
 
 fsevents@~2.3.2:
   version "2.3.3"

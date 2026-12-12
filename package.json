@@ -50,7 +50,7 @@
     "fast-glob": "^3.2.5",
     "frappe-charts": "2.3.0",
     "frappe-datatable": "1.27.1",
-    "frappe-gantt": "^1.2.1",
+    "frappe-gantt": "^1.3.0",
     "highlight.js": "^10.4.1",
     "html5-qrcode": "^2.3.8",
     "jquery": "3.7.1",

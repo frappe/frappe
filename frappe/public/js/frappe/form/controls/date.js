@@ -330,7 +330,11 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	const space_above = input.top - Math.max(visible_top, 0);
 	const above = space_below < picker.height + offset && space_above > picker.height + offset;
 	const top = above ? input.top - picker.height - offset : input.bottom + offset;
-	const left = frappe.utils.is_rtl() ? input.right - picker.width : input.left;
+	const max_left = document.documentElement.clientWidth - picker.width - offset;
+	const left = Math.min(
+		frappe.utils.is_rtl() ? input.right - picker.width : input.left,
+		max_left
+	);
 	$datepicker.style.top = `${top + window.scrollY}px`;
 	$datepicker.style.left = `${Math.max(left, 0) + window.scrollX}px`;
 };
