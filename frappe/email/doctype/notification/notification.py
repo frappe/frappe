@@ -92,6 +92,7 @@ class Notification(Document):
 		sender_email: DF.Data | None
 		set_property_after_alert: DF.Literal[None]
 		subject: DF.Data | None
+		use_styled_template: DF.Check
 		value_changed: DF.Literal[None]
 	# end: auto-generated types
 
@@ -627,6 +628,8 @@ def get_context(context):
 			expose_recipients="header",
 			print_letterhead=print_letterhead,
 			communication=communication,
+			with_container=cint(self.use_styled_template),
+			wrapper="templates/emails/auth_email.html" if cint(self.use_styled_template) else None,
 		)
 
 	def send_webhook_message(self, doc, context):
