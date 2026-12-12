@@ -3380,7 +3380,7 @@ class TestQuery(IntegrationTestCase):
 				self.assertCountEqual([row[0] for page in pages for row in page], allowed)
 
 	def test_child_user_permissions_skip_owner_only_role(self):
-		from frappe.permissions import add_user_permission
+		from frappe.permissions import add_user_permission, get_child_restricted_docs
 
 		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1, "if_owner": 1}])
 		user = create_user("child-up-owner@example.com", "Blogger").name
@@ -3393,6 +3393,7 @@ class TestQuery(IntegrationTestCase):
 		with self.set_user(user):
 			self.assertListEqual(frappe.get_list(parent, pluck="name"), [owned])
 			self.assertTrue(frappe.has_permission(parent, doc=owned))
+			self.assertFalse(get_child_restricted_docs(parent, [owned]))
 
 	def test_autoincrement_parent_permission_join(self):
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, child_dt_name, parent_doc):
