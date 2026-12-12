@@ -245,6 +245,17 @@ frappe.ui.keys.add_shortcut({
 });
 
 frappe.ui.keys.add_shortcut({
+	shortcut: "shift+ctrl+k",
+	action: function (e) {
+		e.preventDefault();
+		frappe.app.awesome_bar?.open(">");
+		return false;
+	},
+	description: __("Open page actions"),
+	ignore_inputs: true,
+});
+
+frappe.ui.keys.add_shortcut({
 	shortcut: "ctrl+g",
 	action: function (e) {
 		return frappe.search.open_global_search_from_navbar_shortcut?.(e);

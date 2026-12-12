@@ -32,6 +32,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			},
 			on_hide: () => {
 				this._hook_search_seq = (this._hook_search_seq || 0) + 1;
+				this.scope = null;
 			},
 		});
 
@@ -40,7 +41,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				id="navbar-search"
 				type="text"
 				class="form-control bg-transparent shadow-none" aria-haspopup="true"
-				placeholder="${__("Search or type a command")}" autocomplete="off"
+				placeholder="${__("Search or type > for commands")}" autocomplete="off"
 			/>
 			<div class="modal-divider"></div>
 		</div>`;
@@ -52,18 +53,15 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					<span class="help-item">${frappe.utils.icon("arrow-down", "xs")}</span>
 					<span>${__("to navigate")}</span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item">${frappe.utils.icon("corner-down-left", "xs")}</span>
-					<span>${__("to select")}</span>
+				<span class="help-item-navigate awesomebar-hint-tab hide">
+					<span class="help-item help-item-escape">Tab</span>
+					<span class="awesomebar-hint-text"></span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item help-item-escape">${frappe.utils.is_mac() ? "⌘K" : "Ctrl+K"}</span>
-					<span>${__("to close")}</span>
+				<span class="help-item-navigate awesomebar-hint-back hide">
+					<span class="help-item help-item-escape">⌫</span>
+					<span>${__("to go back")}</span>
 				</span>
-				<span class="help-item-navigate">
-					<span class="help-item help-item-escape">${frappe.utils.is_mac() ? "⌘G" : "Ctrl+G"}</span>
-					<span>${__("to open Global Search")}</span>
-				</span>
+				<span class="help-item-navigate awesomebar-tip"></span>
 			</div>
 		</div>`;
 
@@ -80,15 +78,82 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				this.close();
 				return;
 			}
-			this.modal.show();
-			this.setup_event_listeners(search_modal);
+			this.open();
 		});
 	}
 
-	open() {
+	open(txt) {
 		if (!this.modal) return;
 		this.modal.show();
 		this.setup_event_listeners(this.search_modal);
+		this.set_scope(this.get_page_scope());
+		this.load_form_connection_counts();
+		this.show_next_tip();
+		if (txt) {
+			this.search_modal.find("#navbar-search").val(txt).trigger("input");
+		}
+	}
+
+	get_page_scope() {
+		const route = frappe.get_route();
+		if (!["List", "Form", "Tree"].includes(route[0])) return null;
+		return this.get_searchable_doctype(route[1]);
+	}
+
+	get_searchable_doctype(doctype) {
+		if (!doctype || frappe.boot.single_types.includes(doctype)) return null;
+		return frappe.boot.user.can_search.includes(doctype) ? doctype : null;
+	}
+
+	set_scope(doctype, from_tab = false) {
+		this.scope = doctype || null;
+		this.scope_from_tab = Boolean(this.scope && from_tab);
+		this.search_modal
+			.find(".awesomebar-scope-crumb")
+			.text(this.scope_from_tab ? `${__(this.scope)} ›` : "")
+			.toggleClass("hide", !this.scope_from_tab);
+		this.search_modal
+			.find("#navbar-search")
+			.attr(
+				"placeholder",
+				this.scope && !this.scope_from_tab
+					? __("Search {0} or type > for commands", [__(this.scope)])
+					: __("Search or type > for commands")
+			);
+		this.update_hints();
+	}
+
+	show_next_tip() {
+		const mod = frappe.utils.is_mac() ? "⌘" : "Ctrl+";
+		const tips = [
+			[`${mod}↵`, __("to open in a new tab")],
+			[frappe.ui.keys.get_shortcut_label("shift+ctrl+k"), __("for page commands")],
+			["Tab", __("on a list result to search its records")],
+		];
+		if (this.get_current_form()) {
+			tips.push(["Aa", __("type a field name to jump to it")]);
+		}
+		this.tip_index = ((this.tip_index ?? -1) + 1) % tips.length;
+		const [key, text] = tips[this.tip_index];
+		this.search_modal
+			.find(".awesomebar-tip")
+			.empty()
+			.append(
+				$('<span class="help-item help-item-escape"></span>').text(key),
+				$("<span></span>").text(text)
+			);
+	}
+
+	update_hints() {
+		const back = this.scope_from_tab && !this.search_modal.find("#navbar-search").val();
+		const tab = !back && this.awesomplete && this.get_tab_scope(this.awesomplete);
+		this.search_modal
+			.find(".awesomebar-hint-tab")
+			.toggleClass("hide", !tab)
+			.find(".awesomebar-hint-text")
+			.text(tab ? __("to search {0}", [__(tab)]) : "");
+		this.search_modal.find(".awesomebar-hint-back").toggleClass("hide", !back);
+		this.search_modal.find(".awesomebar-tip").toggleClass("hide", Boolean(tab || back));
 	}
 
 	close() {
@@ -124,7 +189,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				icon.setAttribute("aria-hidden", "true");
 				icon.innerHTML = frappe.utils.icon("search", "sm");
 				input.parentNode.insertBefore(container, input);
+				let crumb = document.createElement("span");
+				crumb.className = "awesomebar-scope-crumb hide";
 				input_row.appendChild(icon);
+				input_row.appendChild(crumb);
 				input_row.appendChild(input);
 				container.appendChild(input_row);
 				return container;
@@ -161,9 +229,15 @@ frappe.search.AwesomeBar = class AwesomeBar {
 						'<br><span class="text-muted ellipsis">' + __(d.description) + "</span>";
 				}
 
-				return $("<li></li>")
+				const $li = $("<li></li>");
+				if (d.group_heading) {
+					$li.addClass("awesomebar-group-start").append(
+						$('<div class="awesomebar-group-heading"></div>').text(d.group_heading)
+					);
+				}
+				return $li
 					.data("item.autocomplete", d)
-					.html(`<a style="font-weight:normal" href="${target}">${html}</a>`)
+					.append(`<a style="font-weight:normal" href="${target}">${html}</a>`)
 					.get(0);
 			},
 			sort: function (a, b) {
@@ -175,16 +249,41 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		input.awesomplete = awesomplete;
 
 		this.awesomplete = awesomplete;
+		const fetch_records = frappe.utils.debounce(
+			(txt, seq) => this.fetch_records(txt, seq),
+			250
+		);
 
 		$input.on(
 			"input",
-			frappe.utils.debounce(function (e) {
+			frappe.utils.debounce(function (e, keep_highlight) {
 				var txt = e.target.value.trim().replace(/\s\s+/g, " ");
+				const kept = keep_highlight && me.get_moved_key();
 				me._hook_search_seq = (me._hook_search_seq || 0) + 1;
+				me.txt = txt;
+				me.highlight_moved = Boolean(kept);
 
-				let options = me.get_options(txt);
-				if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
-					me.fetch_hook_results(txt, me._hook_search_seq);
+				let options;
+				if (txt.startsWith(">")) {
+					options = me.options = me.get_page_actions(txt.slice(1).trim());
+				} else {
+					const page_options = me.scope_from_tab
+						? []
+						: [
+								me.get_matching_page_actions(txt),
+								me.get_form_fields(txt),
+								me.get_form_connections(txt),
+						  ];
+					options = me.options = me.apply_picks(
+						me.get_options(txt).concat(...page_options),
+						txt
+					);
+					if (txt.length > 1 && frappe.boot.has_awesomebar_search) {
+						me.fetch_hook_results(txt, me._hook_search_seq);
+					}
+					if (me.scope && (txt || me.scope_from_tab)) {
+						fetch_records(txt, me._hook_search_seq);
+					}
 				}
 
 				// hide footer and remove spacing when there are no results
@@ -193,9 +292,12 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					.find(".cool-awesomebar-modal-footer")
 					.toggleClass("hide", cint(me.options?.length) == 0);
 
+				me.mark_groups(options);
 				awesomplete.options_with_desc = me.create_options_with_descriptions(options);
 				Awesomplete.prototype._itemCursor = 0;
 				awesomplete.list = options;
+				me.restore_highlight(kept);
+				me.update_hints();
 			}, 50)
 		);
 
@@ -211,13 +313,17 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			me.autocomplete_open = e.target;
 		});
 
+		$input.on("awesomplete-highlight", () => this.update_hints());
+
 		$input.on("awesomplete-close", function (e) {
 			me.autocomplete_open = false;
 		});
 
 		$input.on("awesomplete-select", function (e) {
 			var o = e.originalEvent;
-			me.open_option(awesomplete.get_item(o.text.value), o.originalEvent);
+			const item = awesomplete.get_item(o.text.value);
+			me.remember_pick(me.txt, item);
+			me.open_option(item, o.originalEvent);
 			$input.val("");
 			$input.trigger("blur");
 			me.modal.hide();
@@ -228,10 +334,346 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 
 		$input.on("keydown", (e) => {
+			if (e.key === "ArrowDown" || e.key === "ArrowUp") this.highlight_moved = true;
 			if (e.key == "Escape") {
 				$input.trigger("blur");
+			} else if (e.key === "Backspace" && !$input.val() && this.scope_from_tab) {
+				e.preventDefault();
+				this.set_scope(this.get_page_scope());
+				$input.trigger("input");
+			} else if (e.key === "Tab" && !e.shiftKey) {
+				const doctype = this.get_tab_scope(awesomplete);
+				if (doctype) {
+					e.preventDefault();
+					this.set_scope(doctype, true);
+					$input.val("").trigger("input");
+				}
 			}
 		});
+	}
+
+	get_tab_scope(awesomplete) {
+		if (!awesomplete.selected) return null;
+		const item = $(awesomplete.ul.children[awesomplete.index]).data("item.autocomplete");
+		return (
+			(item?.route &&
+				["List", "Tree"].includes(item.route[0]) &&
+				this.get_searchable_doctype(item.route[1])) ||
+			null
+		);
+	}
+
+	get_current_form() {
+		const frm = window.cur_frm;
+		return frappe.get_route()[0] === "Form" && frm?.page === frappe.get_current_page()
+			? frm
+			: null;
+	}
+
+	get_form_fields(txt) {
+		const frm = this.get_current_form();
+		if (!txt || !frm) return [];
+		const options = [];
+		for (const field of frm.fields) {
+			const df = field.df;
+			if (
+				!df?.label ||
+				frappe.model.layout_fields.includes(df.fieldtype) ||
+				field.disp_status === "None" ||
+				field.tab?.is_hidden() ||
+				field.$wrapper?.closest(".hide-control").length
+			) {
+				continue;
+			}
+			const label = __(df.label, null, df.parent);
+			const match = frappe.search.utils.fuzzy_search(txt, label, true);
+			if (!match?.score || !matches_word_starts(txt, label)) continue;
+			const escaped = frappe.utils.escape_html(label);
+			options.push({
+				label: escaped === label ? match.marked_string : escaped,
+				value: `${__(frm.doctype)} ${__("Field")} ${df.fieldname}`,
+				group: __("Fields"),
+				index: 20000 + match.score,
+				onclick: () => setTimeout(() => frm.scroll_to_field(df.fieldname)),
+			});
+		}
+		return options;
+	}
+
+	get_form_connections(txt) {
+		const frm = this.get_current_form();
+		const dashboard = frm?.dashboard;
+		if (!dashboard?.data_rendered || frm.is_new()) return [];
+		const options = [];
+		dashboard.transactions_area.find(".document-link").each((i, link) => {
+			const $link = $(link);
+			if ($link.find(".badge-link").attr("disabled")) return;
+			const doctype = $link.attr("data-doctype");
+			const label = __(doctype);
+			const count = $link.find(".count:not(.hidden)").text();
+			const match = txt ? frappe.search.utils.fuzzy_search(txt, label, true) : null;
+			if (txt ? !match?.score || !matches_word_starts(txt, label) : !cint(count)) return;
+			const group = $link.closest(".col-md-4").find(".form-link-title").text().trim();
+			const meta = [group, count].filter(Boolean).join(" · ");
+			options.push({
+				label:
+					(meta
+						? `<span class="awesomebar-record-meta">${frappe.utils.escape_html(
+								meta
+						  )}</span>`
+						: "") + (match ? match.marked_string : frappe.utils.escape_html(label)),
+				value: `${__(frm.doctype)} ${__("Connection")} ${doctype} ${i}`,
+				group: __("Connections"),
+				index: 15000 + (match ? match.score : 0) - i / 1000,
+				onclick: (_, event) =>
+					dashboard.open_in_new_tab_if_asked(event, () =>
+						dashboard.open_document_list($link)
+					),
+			});
+		});
+		return options;
+	}
+
+	load_form_connection_counts() {
+		const dashboard = this.get_current_form()?.dashboard;
+		if (!dashboard?.data_rendered || dashboard._fetched_counts) return;
+		const $input = this.search_modal.find("#navbar-search");
+		dashboard.set_open_count()?.then(() => {
+			if (this.is_open() && !$input.val().startsWith(">")) $input.trigger("input", [true]);
+		});
+	}
+
+	fetch_records(txt, seq) {
+		if (seq !== this._hook_search_seq) return;
+		const doctype = this.scope;
+		this.add_late_results(
+			frappe
+				.xcall("frappe.desk.search.search_link", {
+					doctype,
+					txt: txt.replace(/ /g, "%"),
+					page_length: 5,
+				})
+				.then((rows) =>
+					(rows || []).map((row, i) => this.make_record_option(doctype, row, i))
+				),
+			seq,
+			true
+		);
+	}
+
+	make_record_option(doctype, row, i) {
+		const name = String(row.value);
+		const text = (value) => (value == null ? "" : frappe.utils.html2text(String(value)));
+		const title = text(row.label) || name;
+		const description = text(row.description);
+		const meta = [title !== name ? name : null, description !== title ? description : null]
+			.filter(Boolean)
+			.join(" · ");
+		return {
+			label:
+				(meta
+					? `<span class="awesomebar-record-meta">${frappe.utils.escape_html(
+							meta
+					  )}</span>`
+					: "") + frappe.utils.escape_html(title),
+			value: `${__(doctype)} ${name}`,
+			route: ["Form", doctype, name],
+			group: __(doctype),
+			index: 10000 - i,
+		};
+	}
+
+	mark_groups(options) {
+		options.forEach((option) => delete option.group_heading);
+		if (!options.some((option) => option.group)) return;
+		let previous = null;
+		let other_groups = 0;
+		[...options]
+			.sort((a, b) => b.index - a.index)
+			.forEach((option) => {
+				if (option.group && option.group !== previous?.group) {
+					option.group_heading = option.group;
+				} else if (!option.group && (!previous || previous.group)) {
+					option.group_heading = other_groups++ ? __("More") : __("Go to");
+				}
+				previous = option;
+			});
+	}
+
+	get_matching_page_actions(txt) {
+		const actions = txt
+			? this.get_page_actions(txt).filter((option) =>
+					matches_word_starts(txt, option.value.slice(2))
+			  )
+			: this.get_page_actions("")
+					.filter((option) => option.suggest)
+					.slice(0, 3);
+		return actions.map((option) => ({ ...option, index: 25000 + option.index }));
+	}
+
+	get_page_actions(txt) {
+		const page = frappe.get_current_page();
+		if (!page?.page_actions?.is(":visible")) return [];
+
+		const actions = [];
+		let from_menu = false;
+		const add = (label, onclick, shortcut, suggest = !from_menu) => {
+			if (label) actions.push({ label, onclick, shortcut, suggest });
+		};
+		const add_options = (options, prefix) => {
+			for (const option of options) {
+				if (option.options) {
+					add_options(option.options, prefix);
+				} else if (option.submenu) {
+					add_options(option.submenu, option.label);
+				} else if (!option.disabled) {
+					const label = prefix ? `${prefix} > ${option.label}` : option.label;
+					add(label, option.onclick, option.shortcut);
+				}
+			}
+		};
+		const button_label = ($btn) => $btn.get(0).innerText.trim();
+
+		if (page.btn_primary.is(":visible")) {
+			add(
+				button_label(page.btn_primary),
+				() => page.btn_primary.trigger("click"),
+				window.cur_frm?.page === page ? "ctrl+s" : null
+			);
+		}
+		if (page.btn_secondary.is(":visible")) {
+			add(
+				button_label(page.btn_secondary),
+				() => page.btn_secondary.trigger("click"),
+				null,
+				false
+			);
+		}
+		page.inner_toolbar.children("button:visible").each((_, btn) => {
+			add(button_label($(btn)), () => $(btn).trigger("click"));
+		});
+		page.inner_toolbar.children(".inner-group-button:visible").each((_, group) => {
+			add_options(
+				page.build_inner_group_options($(group).children(".dropdown-menu")),
+				decodeURIComponent($(group).attr("data-label"))
+			);
+		});
+		from_menu = true;
+		for (const [$group, $store] of [
+			[page.actions_btn_group, page.actions],
+			[page.menu_btn_group, page.menu],
+		]) {
+			if (!$group.hasClass("hide")) add_options(page.build_dropdown_options($store));
+		}
+		page.icon_group.children("button:visible:not([aria-haspopup])").each((_, btn) => {
+			add($(btn).attr("aria-label"), () => $(btn).trigger("click"));
+		});
+
+		const seen = new Set();
+		const options = [];
+		actions.forEach((action, i) => {
+			const label = frappe.utils.escape_html(action.label);
+			const match = txt ? frappe.search.utils.fuzzy_search(txt, action.label, true) : null;
+			if ((match && !match.score) || seen.has(action.label)) return;
+			seen.add(action.label);
+			const shortcut = action.shortcut
+				? `<kbd class="awesomebar-shortcut">${frappe.ui.keys.get_shortcut_label(
+						action.shortcut
+				  )}</kbd>`
+				: "";
+			options.push({
+				label: shortcut + (match && label === action.label ? match.marked_string : label),
+				value: `> ${action.label}`,
+				group: __("Commands"),
+				suggest: action.suggest,
+				is_command: true,
+				index: match ? match.score : actions.length - i,
+				onclick: () => setTimeout(() => action.onclick()),
+			});
+		});
+		return options;
+	}
+
+	get_moved_key() {
+		const { index, ul } = this.awesomplete;
+		return (
+			this.highlight_moved &&
+			index > -1 &&
+			get_pick_key($(ul.children[index]).data("item.autocomplete"))
+		);
+	}
+
+	restore_highlight(key) {
+		const index = key
+			? [...this.awesomplete.ul.children].findIndex(
+					(li) => get_pick_key($(li).data("item.autocomplete")) === key
+			  )
+			: -1;
+		if (index > -1) this.awesomplete.goto(index);
+		else this.highlight_default();
+	}
+
+	highlight_default() {
+		if (this.txt) return;
+		const items = [...this.awesomplete.ul.children];
+		this.awesomplete.goto(
+			items.findIndex((li) => !$(li).data("item.autocomplete")?.is_command)
+		);
+	}
+
+	get_picks_key() {
+		return `awesomebar_picks:${frappe.session.user}`;
+	}
+
+	get_picks() {
+		try {
+			return JSON.parse(localStorage.getItem(this.get_picks_key())) || {};
+		} catch (e) {
+			return {};
+		}
+	}
+
+	remember_pick(txt, item) {
+		const key = get_pick_key(item);
+		if (!txt || txt.startsWith(">") || !key) return;
+		let picks = this.get_picks();
+		picks[txt.toLowerCase()] = { key, at: Date.now() };
+		picks = Object.fromEntries(
+			Object.entries(picks)
+				.sort((a, b) => b[1].at - a[1].at)
+				.slice(0, 200)
+		);
+		try {
+			localStorage.setItem(this.get_picks_key(), JSON.stringify(picks));
+		} catch (e) {
+			return;
+		}
+	}
+
+	apply_picks(options, txt) {
+		if (!txt) return options;
+		const query = txt.toLowerCase();
+		const picks = this.get_picks();
+		const exact = picks[query]?.key;
+		const related =
+			query.length > 1 &&
+			!frappe.boot.user.can_read.some((doctype) => doctype.toLowerCase() === query) &&
+			Object.entries(picks)
+				.filter(([q]) => q !== query && q.startsWith(query))
+				.sort((a, b) => b[1].at - a[1].at)[0]?.[1].key;
+		options.forEach((option) => {
+			const key = get_pick_key(option);
+			if (key && key === exact) option.index = (option.index || 0) + 100000;
+			else if (
+				!this.scope &&
+				typeof option.match === "string" &&
+				option.match.toLowerCase() === query &&
+				frappe.boot.user.can_read.includes(option.match)
+			) {
+				option.index = (option.index || 0) + 70000;
+			} else if (key && key === related) option.index = (option.index || 0) + 50000;
+		});
+		return options;
 	}
 
 	// What the modal lists for `txt`, which has its spaces already squeezed, before any
@@ -265,7 +707,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		}
 
 		if (item.onclick) {
-			item.onclick(item.match);
+			item.onclick(item.match, event);
 		} else if (is_external_url(item.route)) {
 			window.open(first_route(item.route), "_blank");
 		} else if (is_in_app_path(item.route)) {
@@ -380,9 +822,19 @@ frappe.search.AwesomeBar = class AwesomeBar {
 	}
 
 	fetch_hook_results(txt, seq) {
-		this.get_hook_results(txt).then((results) => {
+		this.add_late_results(this.get_hook_results(txt), seq);
+	}
+
+	add_late_results(promise, seq, replace_same_route = false) {
+		promise.then((results) => {
 			if (seq !== this._hook_search_seq || !results.length) return;
+			this.apply_picks(results, this.txt);
+			if (replace_same_route) {
+				const keys = new Set(results.map(get_pick_key));
+				this.options = this.options.filter((option) => !keys.has(get_pick_key(option)));
+			}
 			this.options = this.merge_hook_results(this.options, results);
+			this.mark_groups(this.options);
 			$(this.awesomplete.ul).toggleClass("p-0 m-0", cint(this.options?.length) == 0);
 			this.search_modal
 				.find(".cool-awesomebar-modal-footer")
@@ -390,7 +842,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			this.awesomplete.options_with_desc = this.create_options_with_descriptions(
 				this.options
 			);
+			const kept = this.get_moved_key();
 			this.awesomplete.list = this.options;
+			this.restore_highlight(kept);
+			this.update_hints();
 		});
 	}
 
@@ -447,7 +902,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		if (route[0] === "List" && txt.indexOf(" in") === -1) {
 			// search in title field
 			const doctype = frappe.container.page?.list_view?.doctype;
-			if (!doctype) return;
+			if (!doctype || (this.scope && this.scope !== doctype)) return;
 			var meta = frappe.get_meta(doctype);
 			var search_field = meta.title_field || "name";
 			var options = {};
@@ -537,6 +992,24 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		});
 	}
 };
+
+function matches_word_starts(txt, label) {
+	const words = String(label)
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+	return txt
+		.toLowerCase()
+		.split(" ")
+		.filter(Boolean)
+		.every((part) => words.some((word) => word.startsWith(part)));
+}
+
+function get_pick_key(option) {
+	if (!option) return null;
+	if (option.route) return Array.isArray(option.route) ? option.route.join("/") : option.route;
+	return option.value || null;
+}
 
 function first_route(route) {
 	return Array.isArray(route) ? route[0] : route;
