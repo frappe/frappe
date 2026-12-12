@@ -9,6 +9,8 @@ export { columnTracks } from "./columnTracks";
 export { headerMenuGroups } from "./headerMenu";
 export type { HeaderMenuHost } from "./headerMenu";
 export { useColumnDrag } from "./useColumnDrag";
+export { useKeyboardRow } from "./useKeyboardRow";
+export type { RowBox, UseKeyboardRowOptions } from "./useKeyboardRow";
 export type { ColumnDrag } from "./useColumnDrag";
 export { directionFor, nextSort } from "./headerSort";
 export type {
