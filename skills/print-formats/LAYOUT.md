@@ -82,6 +82,8 @@ Every field is a dict in a column's `fields`. Every block that is not a DocType 
 | `Field Template` | `field_template` (a Print Format Field Template) | A shared template. |
 | `Typst` | `typst` | Raw Typst markup. Typst renderer only. |
 
+In a Typst block, write `{{ doc.field_name }}` in text. Inside Typst code, use the `typst_str` filter, which adds the quotes itself: `#text({{ doc.field_name | typst_str }})`. For a number, convert it: `float({{ doc.field_name | typst_str }})`.
+
 ### Tables
 
 ```json
