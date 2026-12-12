@@ -107,6 +107,10 @@
 	<section class='for-login'>
 		<div class="login-content page-card flex flex-col gap-5">
 			{{ logo_section(_('Sign In'), _('Welcome! Please sign in to continue.')) }}
+			<div class="signed-in-accounts hidden flex flex-col gap-3">
+				<p class="text-base text-ink-gray-5 mb-0">{{ _("Continue as") }}</p>
+				<div class="signed-in-accounts-list"></div>
+			</div>
 			<form class="form-signin form-login flex flex-col gap-8" role="form" novalidate>
 				{{ email_login_body() }}
 			</form>

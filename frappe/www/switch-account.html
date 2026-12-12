@@ -1,0 +1,33 @@
+{% extends "templates/web.html" %}
+
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block title %}{{ _("Switch Account") }}{% endblock %}
+
+{% block head_include %}
+{{ include_style('login.bundle.css') }}
+{% endblock %}
+
+{% block page_content %}
+<section class="for-switch-account">
+	<div class="login-content page-card flex flex-col gap-5">
+		<h4 class="text-3xl-bold text-ink-gray-9 mt-0 mb-0">{{ _("Switch Account") }}</h4>
+		<div class="signed-in-accounts-list"></div>
+		<div class="page-card-actions flex flex-col gap-3">
+			<button class="es-button w-full btn-add-account" data-variant="solid">{{ _("Add account") }}</button>
+			<button class="es-button w-full btn-sign-out-all">{{ _("Sign out of all accounts") }}</button>
+		</div>
+	</div>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+frappe.ready(function () {
+	frappe.multi_account.show_list($(".signed-in-accounts-list"));
+	$(".btn-add-account").on("click", () => frappe.multi_account.add());
+	$(".btn-sign-out-all").on("click", () => frappe.multi_account.sign_out_all());
+});
+</script>
+{% endblock %}

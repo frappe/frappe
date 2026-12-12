@@ -186,6 +186,8 @@ def get_website_settings(context=None):
 			],
 		}
 	)
+	if cint(frappe.get_system_settings("allow_multiple_accounts")):
+		context.post_login.insert(1, {"label": _("Switch Account"), "url": "/switch-account"})
 
 	for k in [
 		"banner_html",

@@ -211,6 +211,7 @@ def get_boot_data():
 			"number_format": get_number_format().string,
 			"rounding_method": frappe.get_system_settings("rounding_method"),
 			"currency": frappe.get_system_settings("currency"),
+			"allow_multiple_accounts": cint(frappe.get_system_settings("allow_multiple_accounts")),
 		},
 		"time_zone": {
 			"system": get_system_timezone(),
