@@ -152,7 +152,7 @@ def cli(cmd: Command, args: list | None = None):
 def restore_single_value(doctype, fieldname, value):
 	# looked up at cleanup time: running a command in process leaves frappe.db on a new connection
 	frappe.db.set_single_value(doctype, fieldname, value)
-	frappe.db.commit()
+	frappe.db.commit()  # the command changed it on its own connection; nosemgrep
 
 
 class BaseTestCommands(IntegrationTestCase):
@@ -164,7 +164,7 @@ class BaseTestCommands(IntegrationTestCase):
 	@classmethod
 	def execute(self, command, kwargs=None):
 		# tests might have written to DB which wont be visible to commands until we end current transaction
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 
 		site = {"site": frappe.local.site}
 		cmd_input = None
@@ -282,7 +282,7 @@ class TestCommands(BaseTestCommands):
 		user = self.make_browse_website_user()
 		original = frappe.db.get_single_value("Website Settings", "home_page")
 		frappe.db.set_single_value("Website Settings", "home_page", "me?view=list#tab")
-		frappe.db.commit()
+		frappe.db.commit()  # the command reads it on a new connection; nosemgrep
 		self.addCleanup(restore_single_value, "Website Settings", "home_page", original)
 		frappe.cache.hdel("home_page", user)
 		with patch.dict(frappe.conf, {"developer_mode": 1}), patch("webbrowser.open"):
@@ -359,7 +359,7 @@ class TestCommands(BaseTestCommands):
 				.insert(ignore_permissions=True)
 				.name
 			)
-			frappe.db.commit()
+			frappe.db.commit()  # the command looks the user up on a new connection; nosemgrep
 		self.addCleanup(self.delete_browse_user, user)
 		self.addCleanup(frappe.set_user, frappe.session.user)
 		return user
@@ -368,7 +368,7 @@ class TestCommands(BaseTestCommands):
 		delete_committed_docs("User", user)
 		frappe.cache.hdel("home_page", user)
 		frappe.sessions.clear_sessions(user, force=True)
-		frappe.db.commit()
+		frappe.db.commit()  # the command committed these sessions, so clearing them must commit; nosemgrep
 
 	def test_execute(self):
 		# test 1: execute a command expecting a numeric output
@@ -935,12 +935,11 @@ class TestBackups(BaseTestCommands):
 		# from `sqlite.db` and leave the primary database's tables untouched.
 		d = frappe.get_doc(doctype="Error Log", title="Something").insert()
 		d.db_set("creation", "2010-01-01", update_modified=False)
-		frappe.db.commit()
 		tables_before = frappe.db.get_tables(cached=False)
 
 		self.execute("bench --site {site} clear-log-table --days=30 --doctype='Error Log'")
 		self.assertEqual(self.returncode, 0)
-		frappe.db.commit()
+		frappe.db.commit()  # end the transaction to see what the command changed; nosemgrep
 
 		self.assertFalse(get_log_db().exists("Error Log", d.name))
 		tables_after = frappe.db.get_tables(cached=False)
@@ -1591,7 +1590,7 @@ class TestSchedulerCLI(BaseTestCommands):
 	def tearDownClass(cls):
 		super().tearDownClass()
 		frappe.db.set_single_value("System Settings", "enable_scheduler", cls.enable_scheduler)
-		frappe.db.commit()
+		frappe.db.commit()  # the scheduler commands changed it in another process; nosemgrep
 
 	def test_scheduler_status(self):
 		self.execute("bench --site {site} scheduler status")
