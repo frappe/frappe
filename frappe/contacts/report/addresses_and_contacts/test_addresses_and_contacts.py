@@ -2,6 +2,7 @@ import frappe
 import frappe.defaults
 from frappe.contacts.report.addresses_and_contacts.addresses_and_contacts import get_data
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 def get_custom_linked_doctype():
@@ -87,6 +88,8 @@ def create_linked_contact(link_list, address):
 
 class TestAddressesAndContacts(IntegrationTestCase):
 	def test_get_data(self):
+		# creating the DocType commits on MariaDB
+		self.addCleanup(drop_test_doctypes, "Test Custom Doctype")
 		linked_docs = [get_custom_doc_for_address_and_contacts()]
 		links_list = [item.name for item in linked_docs]
 		d = create_linked_address(links_list)
