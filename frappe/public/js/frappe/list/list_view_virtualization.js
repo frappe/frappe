@@ -186,9 +186,13 @@ export const list_view_virtualization = {
 		}
 
 		const prefix_sums = new Array(total_rows + 1);
+		const { row_heights } = this.virtualization_state;
+		let fallback_height;
 		prefix_sums[0] = 0;
 		for (let i = 0; i < total_rows; i++) {
-			prefix_sums[i + 1] = prefix_sums[i] + this.get_estimated_row_height(i);
+			prefix_sums[i + 1] =
+				prefix_sums[i] +
+				(row_heights[i] || (fallback_height ??= this.get_virtual_row_height_fallback()));
 		}
 
 		this.virtualization_state.row_height_prefix_sums = prefix_sums;
@@ -213,13 +217,6 @@ export const list_view_virtualization = {
 
 		// Mobile: O(1) range sum over cached prefix totals.
 		return this.get_virtual_prefix_sum(to) - this.get_virtual_prefix_sum(from);
-	},
-
-	get_estimated_row_height(index) {
-		// Use cached height if we've rendered this row before; otherwise use the mobile/desktop guess.
-		return (
-			this.virtualization_state.row_heights[index] || this.get_virtual_row_height_fallback()
-		);
 	},
 
 	find_virtual_start_index(scroll_top, row_buffer, total_rows) {
