@@ -611,9 +611,12 @@ class ClientCache:
 
 	def set_value(self, key, val, *, shared=False):
 		key = self.redis.make_key(key, shared=shared)
-		size = self.redis.set_value(key, val, shared=True)
 		if not self.healthy:
+			self.redis.set_value(key, val, shared=True)
 			return
+		frappe.local.cache[key] = val
+		serialized = pickle.dumps(val, protocol=DEFAULT_PICKLE_PROTOCOL)
+		size = len(serialized)
 		self.ensure_max_size()
 		with self.lock:
 			self._put(
@@ -624,7 +627,11 @@ class ClientCache:
 		# - Client A writes a key and reads it again from local cache
 		# - Client B overwrites this key, but since client A never "read" it from Redis, Redis
 		#   doesn't send invalidation.
-		self.redis.exists(key, shared=True)
+		with suppress(redis.exceptions.ConnectionError):
+			pipe = self.redis.pipeline(transaction=False)
+			pipe.set(name=key, value=serialized)
+			pipe.exists(key)
+			pipe.execute()
 
 	def get_doc(self, doctype: str, name: str | None = None):
 		"""Utility to fetch and store documents in client cache.
