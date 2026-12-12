@@ -89,6 +89,7 @@ concurrent data update bugs."""
 
 
 _SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_FAST_FILTER_COLUMNS = frozenset({"name", "parent", "parenttype", "parentfield", "idx"})
 _SIMPLE_ORDER_MAP = {
 	None: "",
 	"": "",
@@ -836,6 +837,7 @@ class Database:
 			or distinct
 			or skip_locked
 			or not isinstance(doctype, str)
+			or doctype.startswith("__")
 			or "`" in doctype
 			or '"' in doctype
 		):
@@ -874,7 +876,7 @@ class Database:
 			where_parts = []
 			val_list = []
 			for k, v in filters.items():
-				if not isinstance(k, str) or not _SIMPLE_IDENT_RE.match(k):
+				if k not in _FAST_FILTER_COLUMNS:
 					return None
 				if isinstance(v, bool) or not isinstance(v, str | int | float):
 					return None
