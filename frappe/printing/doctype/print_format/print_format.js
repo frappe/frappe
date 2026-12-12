@@ -80,6 +80,37 @@ frappe.ui.form.on("Print Format", {
 					});
 				});
 			}
+		} else if (
+			!frm.is_new() &&
+			frm.doc.print_format_for === "Report" &&
+			frm.doc.report &&
+			!frm.doc.disabled &&
+			frappe.model.can_write("Report")
+		) {
+			frappe.db
+				.get_value("Report", frm.doc.report, [
+					"default_print_format",
+					"default_letter_head",
+				])
+				.then(({ message }) => {
+					if (!message || message.default_print_format === frm.doc.name) {
+						return;
+					}
+
+					frm.add_custom_button(__("Set as Default"), () =>
+						frappe
+							.xcall("run_doc_method", {
+								dt: "Report",
+								dn: frm.doc.report,
+								method: "set_print_defaults",
+								args: {
+									print_format: frm.doc.name,
+									letter_head: message.default_letter_head,
+								},
+							})
+							.then(() => frm.refresh())
+					);
+				});
 		}
 	},
 	render_convert_button: function (frm) {
