@@ -144,6 +144,22 @@ describe("List keyboard row", () => {
     expect(router.currentRoute.value.path).toBe("/lead/R15");
   });
 
+  it("opens the row Enter was pressed on when the keyboard row moves during the wait", async () => {
+    const { root, router, state, list } = await mountList({ rows: manyRows });
+    scrollOnNextFrame(list().viewportElement);
+    state.keyboardRow = "R8";
+    await flush();
+    expect(markedRows(root)).toHaveLength(0);
+
+    const opened = list().openKeyboardRow();
+    state.keyboardRow = "R4";
+    await flush();
+    await opened;
+    await settle();
+
+    expect(router.currentRoute.value.path).toBe("/lead/R8");
+  });
+
   it("opens the keyboard row's link in a new tab", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const { router, state, list } = await mountList();
