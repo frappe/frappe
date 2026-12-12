@@ -9,7 +9,7 @@ from frappe.core.doctype.user_permission.user_permission import (
 	get_user_permissions,
 	remove_applicable,
 )
-from frappe.permissions import add_permission, has_user_permission
+from frappe.permissions import add_permission, add_user_permission, has_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.utils import get_user_by_email
@@ -346,6 +346,22 @@ class TestUserPermission(IntegrationTestCase):
 
 		with self.set_user(user.name):
 			self.assertIn(doctype, get_user_permissions())
+
+	def test_child_tables_without_restricted_links_are_not_loaded(self):
+		def table(fieldname, link_doctype):
+			link = {"label": "Link", "fieldname": "link", "fieldtype": "Link", "options": link_doctype}
+			child = new_doctype(istable=1, fields=[link]).insert().name
+			return {"label": fieldname, "fieldname": fieldname, "fieldtype": "Table", "options": child}
+
+		parent = new_doctype(fields=[table("modules", "Module Def"), table("roles", "Role")]).insert().name
+		doc = frappe.get_doc(doctype=parent, modules=[{"link": "Core"}], roles=[{"link": "System Manager"}])
+		doc.insert()
+		user = create_user("test_user_perm1@example.com")
+		add_user_permission("Role", "Blogger", user.name, ignore_permissions=True)
+
+		lazy_doc = frappe.get_lazy_doc(parent, doc.name)
+		self.assertFalse(has_user_permission(lazy_doc, user.name))
+		self.assertNotIn("modules", lazy_doc.__dict__)
 
 
 def create_person_tree_doctype():
