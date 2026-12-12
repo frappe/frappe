@@ -60,20 +60,35 @@ from frappe.www.login import sanitize_redirect
 user_module = frappe.core.doctype.user.user
 
 
+PASSWORD_SETTINGS = ("enable_password_policy", "minimum_password_score", "password_reset_limit")
+
+
 class TestUser(IntegrationTestCase):
 	def setUp(self):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
+		self.password_settings = get_password_settings()
+		# the tests expect no password policy, and the rollback after each test turns it back on
+		frappe.db.set_single_value(
+			"System Settings", {"enable_password_policy": 0, "minimum_password_score": ""}
+		)
 
 	def tearDown(self):
-		# some tests commit these settings, so reset them in a transaction of their own
+		# code under test that commits also commits these settings, and the rollback then undoes
+		# their restore, so put back the values the test found
 		frappe.db.rollback()
+		frappe.clear_document_cache("System Settings", "System Settings")
 		frappe.set_user("Administrator")
-		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
-		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
-		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
-		frappe.db.commit()
+		if changed := {
+			field: value
+			for field, value in get_password_settings().items()
+			if value != self.password_settings[field]
+		}:
+			frappe.db.set_single_value(
+				"System Settings", {field: self.password_settings[field] for field in changed}
+			)
+			frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
@@ -1147,6 +1162,10 @@ class TestImpersonation(FrappeAPITestCase):
 			self.assertEqual(response.status_code, 200)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+def get_password_settings() -> dict:
+	return {field: frappe.db.get_single_value("System Settings", field) for field in PASSWORD_SETTINGS}
 
 
 def delete_alerts_for(user):
