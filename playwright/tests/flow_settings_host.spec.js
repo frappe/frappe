@@ -136,8 +136,10 @@ test.describe("Flow settings in the Cmd+I panel", () => {
 			await expect(dialog.getByRole("heading", { name: tab, exact: true })).toBeVisible();
 			await shot(page, `${tab}-panel`);
 		}
+		// desk shows who is signed in, and owns the theme
 		await tabButton(page, "General").click();
-		await expect(dialog.getByText("Signed in as")).toBeVisible();
+		await expect(dialog.getByText("Show each step separately")).toBeVisible();
+		await expect(dialog.getByText("Signed in as")).toHaveCount(0);
 		await expect(dialog.getByText("Theme", { exact: true })).toHaveCount(0);
 	});
 });

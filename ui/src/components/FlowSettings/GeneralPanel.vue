@@ -4,13 +4,22 @@
 		v-bind="siteSettings ? { spec: specs.flow_settings, rows: true } : {}"
 		:title="title || __('General')"
 		:description="
-			siteSettings
-				? __('Your account and site settings.')
-				: __('Your account and how Flow looks.')
+			onFlowPage
+				? siteSettings
+					? __('Your account and site settings.')
+					: __('Your account and how Flow looks.')
+				: siteSettings
+				? __('Your preferences and site settings.')
+				: __('Your preferences.')
 		"
 	>
 		<div>
-			<SettingsRow :title="__('Signed in as')" :description="user.email || user.name">
+			<!-- elsewhere the page around a panel already shows who is signed in -->
+			<SettingsRow
+				v-if="onFlowPage"
+				:title="__('Signed in as')"
+				:description="user.email || user.name"
+			>
 				<span class="flex items-center gap-2 text-base text-ink-gray-8">
 					<Avatar :image="user.user_image" :label="user.full_name" size="sm" />
 					{{ user.full_name }}
@@ -18,7 +27,7 @@
 			</SettingsRow>
 			<!-- the page around a panel owns the theme, which the chat follows; so does an app -->
 			<SettingsRow
-				v-if="themed"
+				v-if="onFlowPage"
 				:title="__('Theme')"
 				:description="__('Follow the system, or pick one.')"
 			>
@@ -72,8 +81,8 @@ const THEMES = [
 const page = useFlowSettingsHost();
 const user = computed(() => page.state.boot.user ?? { name: "", full_name: "" });
 const siteSettings = computed(() => page.can("Flow Settings", "read"));
-const themed = Boolean(inject(FLOW_SETTINGS_HOST, null)) && Boolean(page.ownsWindow);
-const { colorScheme, setColorScheme } = themed ? useColorScheme() : {};
+const onFlowPage = Boolean(inject(FLOW_SETTINGS_HOST, null)) && Boolean(page.ownsWindow);
+const { colorScheme, setColorScheme } = onFlowPage ? useColorScheme() : {};
 
 const separateSteps = computed(() =>
 	Boolean((page.prefs ?? page.state.boot.prefs)?.separateToolCalls)
