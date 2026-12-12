@@ -4035,8 +4035,6 @@ def test_permission_hook_condition(user):
 	return "`tabDashboard Settings`.`name` = 'Administrator'"
 
 
-# This hook returns a pypika criterion instead of a raw SQL string.
-# Permission query conditions must accept both forms.
 def make_role_rows_doctype(permissions: list[dict]) -> str:
 	"""A parent DocType with a Table and a Table MultiSelect, both linking to Role."""
 	role_link = [{"label": "Role", "fieldname": "role", "fieldtype": "Link", "options": "Role"}]
@@ -4067,6 +4065,8 @@ def insert_role_rows(doctype: str, rows=(), tags=()) -> str:
 	)
 
 
+# This hook returns a pypika criterion instead of a raw SQL string.
+# Permission query conditions must accept both forms.
 def test_permission_hook_criterion(user):
 	DashboardSettings = frappe.qb.DocType("Dashboard Settings")
 	return DashboardSettings.name == user
