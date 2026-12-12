@@ -45,6 +45,7 @@ export default class BulkOperations {
 		}
 
 		const print_formats = frappe.meta.get_print_formats(this.doctype);
+		let previous_letterhead = null;
 		const dialog = new frappe.ui.Dialog({
 			title: __("Print Documents"),
 			sheet_on_mobile: true,
@@ -86,8 +87,80 @@ export default class BulkOperations {
 				},
 				{
 					fieldtype: "Check",
+					label: __("Labels per Sheet"),
+					fieldname: "label_sheet",
+					description: __(
+						"Page Size is the sheet. Labels keep the page size of the print format."
+					),
+					change: () => {
+						const letterhead = dialog.get_value("letter_sel");
+						if (dialog.get_value("label_sheet")) {
+							if (letterhead !== __("No Letterhead")) {
+								previous_letterhead = letterhead;
+							}
+							dialog.set_value("letter_sel", __("No Letterhead"));
+							return;
+						}
+						if (previous_letterhead && letterhead === __("No Letterhead")) {
+							dialog.set_value("letter_sel", previous_letterhead);
+						}
+						previous_letterhead = null;
+					},
+				},
+				{
+					fieldtype: "Int",
+					label: __("Columns"),
+					fieldname: "label_columns",
+					depends_on: "label_sheet",
+					default: 3,
+				},
+				{
+					fieldtype: "Int",
+					label: __("Rows"),
+					fieldname: "label_rows",
+					depends_on: "label_sheet",
+					default: 8,
+				},
+				{
+					fieldtype: "Int",
+					label: __("Copies"),
+					fieldname: "label_copies",
+					depends_on: "label_sheet",
+					default: 1,
+				},
+				{
+					fieldtype: "Float",
+					label: __("Left and Right Margin (in mm)"),
+					fieldname: "label_margin_x",
+					depends_on: "label_sheet",
+					default: 0,
+				},
+				{
+					fieldtype: "Float",
+					label: __("Top and Bottom Margin (in mm)"),
+					fieldname: "label_margin_y",
+					depends_on: "label_sheet",
+					default: 0,
+				},
+				{
+					fieldtype: "Float",
+					label: __("Gap between Columns (in mm)"),
+					fieldname: "label_gap_x",
+					depends_on: "label_sheet",
+					default: 0,
+				},
+				{
+					fieldtype: "Float",
+					label: __("Gap between Rows (in mm)"),
+					fieldname: "label_gap_y",
+					depends_on: "label_sheet",
+					default: 0,
+				},
+				{
+					fieldtype: "Check",
 					label: __("Background Print (required for >25 documents)"),
 					fieldname: "background_print",
+					depends_on: "eval:!doc.label_sheet",
 					default: valid_docs.length > BACKGROUND_PRINT_THRESHOLD,
 					read_only: valid_docs.length > BACKGROUND_PRINT_THRESHOLD,
 				},
@@ -96,6 +169,7 @@ export default class BulkOperations {
 
 		dialog.set_primary_action(__("Print"), (args) => {
 			if (!args) return;
+			if (dialog.get_primary_btn().prop("disabled")) return;
 			const with_letterhead = args.letter_sel == __("No Letterhead") ? 0 : 1;
 			const print_format = args.print_sel || print_formats[0];
 			const json_string = JSON.stringify(valid_docs);
@@ -103,7 +177,7 @@ export default class BulkOperations {
 
 			let pdf_options;
 			if (args.page_size === "Custom") {
-				if (args.page_height === 0 || args.page_width === 0) {
+				if (!(args.page_height && args.page_width)) {
 					frappe.throw(__("Page height and width cannot be zero"));
 				}
 				pdf_options = JSON.stringify({
@@ -114,7 +188,25 @@ export default class BulkOperations {
 				pdf_options = JSON.stringify({ "page-size": args.page_size });
 			}
 
-			if (args.background_print) {
+			let label_args = {};
+			if (args.label_sheet) {
+				label_args = {
+					label_columns: cint(args.label_columns),
+					label_rows: cint(args.label_rows),
+					label_copies: cint(args.label_copies),
+					label_margin_x: flt(args.label_margin_x),
+					label_margin_y: flt(args.label_margin_y),
+					label_gap_x: flt(args.label_gap_x),
+					label_gap_y: flt(args.label_gap_y),
+				};
+				const { label_columns, label_rows, label_copies } = label_args;
+				if (Math.min(label_columns, label_rows, label_copies) < 1) {
+					frappe.throw(__("Columns, rows and copies must be at least 1"));
+				}
+			}
+
+			if (args.background_print || args.label_sheet) {
+				if (args.label_sheet) dialog.disable_primary_action();
 				frappe
 					.call("frappe.utils.print_format.download_multi_pdf_async", {
 						doctype: this.doctype,
@@ -123,8 +215,10 @@ export default class BulkOperations {
 						no_letterhead: with_letterhead ? "0" : "1",
 						letterhead: letterhead,
 						options: pdf_options,
+						...label_args,
 					})
 					.then((response) => {
+						if (args.label_sheet) dialog.hide();
 						let task_id = response.message.task_id;
 						frappe.realtime.task_subscribe(task_id);
 						frappe.realtime.on(`task_complete:${task_id}`, (data) => {
@@ -148,6 +242,9 @@ export default class BulkOperations {
 								},
 							});
 						});
+					})
+					.always(() => {
+						if (args.label_sheet) dialog.enable_primary_action();
 					});
 			} else {
 				const w = window.open(
@@ -170,7 +267,7 @@ export default class BulkOperations {
 					frappe.msgprint(__("Please enable pop-ups"));
 				}
 			}
-			dialog.hide();
+			if (!args.label_sheet) dialog.hide();
 		});
 		dialog.show();
 	}
