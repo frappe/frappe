@@ -16,7 +16,7 @@ from frappe.desk.form.load import run_onload
 from frappe.modules import get_doc_path, get_module_path
 from frappe.modules.export_file import strip_default_fields
 from frappe.modules.import_file import import_doc
-from frappe.permissions import add_permission, add_user_permission, reset_perms
+from frappe.permissions import add_permission, add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils import add_to_date, cint, get_table_name, get_user_by_email, set_request
@@ -65,7 +65,6 @@ class TestWebForm(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 
-		self.addCleanup(frappe.delete_doc, "Web Form", web_form.name, force=True, ignore_permissions=True)
 		return web_form
 
 	def test_web_form_mandatory_is_enforced_on_server(self):
@@ -336,7 +335,6 @@ class TestWebForm(IntegrationTestCase):
 		self.assertEqual(frappe.form_dict.data, data)
 
 		event = accept(web_form=web_form.name, data=frappe.form_dict.data)
-		self.addCleanup(frappe.delete_doc, "Event", event.name, force=True, ignore_permissions=True)
 		self.assertIn("ql-editor", event.description)
 
 		# markup in the same payload is still sanitized
@@ -875,14 +873,12 @@ class TestWebForm(IntegrationTestCase):
 			allow_edit=1,
 			web_form_fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1}],
 		)
-		property_setter = make_property_setter("Note", "notify_on_login", "permlevel", 3, "Int")
-		self.addCleanup(frappe.delete_doc, "Property Setter", property_setter.name, force=True)
+		make_property_setter("Note", "notify_on_login", "permlevel", 3, "Int")
 		self.addCleanup(frappe.clear_cache, doctype="Note")
 
 		with test_user(roles=["Desk User"]) as user:
 			note = frappe.get_doc(doctype="Note", title="_Test Note").insert(ignore_permissions=True)
 			frappe.db.set_value("Note", note.name, {"owner": user.name, "notify_on_login": 1, "public": 1})
-			self.addCleanup(frappe.delete_doc, "Note", note.name, force=True, ignore_permissions=True)
 			self.assertEqual(
 				frappe.db.get_value("Note", note.name, ["owner", "notify_on_login"]), (user.name, 1)
 			)
@@ -1371,17 +1367,7 @@ class TestWebForm(IntegrationTestCase):
 	def test_guest_key_web_form_rejects_unauthorized_link_field_on_save(self):
 		self.set_web_form_settings(key_required=1, login_required=0)
 		web_form = frappe.get_doc("Web Form", "manage-events")
-		original_fields = [field.as_dict() for field in web_form.web_form_fields]
-
-		def restore_fields():
-			restore_form = frappe.get_doc("Web Form", "manage-events")
-			restore_form.web_form_fields = []
-			for field in original_fields:
-				restore_form.append("web_form_fields", field)
-			restore_form.save(ignore_permissions=True)
-			frappe.clear_document_cache("Web Form", "manage-events")
-
-		self.addCleanup(restore_fields)
+		self.addCleanup(frappe.clear_document_cache, "Web Form", "manage-events")
 
 		web_form.append(
 			"web_form_fields",
@@ -1412,7 +1398,7 @@ class TestWebForm(IntegrationTestCase):
 
 	def test_link_field_options_respect_link_filters(self):
 		for doctype in ("Event", "Event Participants"):
-			property_setter = make_property_setter(
+			make_property_setter(
 				doctype,
 				"reference_doctype",
 				"link_filters",
@@ -1424,7 +1410,7 @@ class TestWebForm(IntegrationTestCase):
 				),
 				"JSON",
 			)
-			self.addCleanup(frappe.delete_doc, "Property Setter", property_setter.name, force=True)
+			self.addCleanup(frappe.clear_cache, doctype=doctype)
 
 		web_form = self.make_temp_web_form(
 			login_required=0,
@@ -1514,10 +1500,8 @@ class TestWebForm(IntegrationTestCase):
 		web_form.save(ignore_permissions=True)
 		self.assertEqual(child_link_options(), ["ToDo"])
 
-		property_setter = make_property_setter(
-			"Event Participants", "reference_doctype", "ignore_user_permissions", 1, "Check"
-		)
-		self.addCleanup(frappe.delete_doc, "Property Setter", property_setter.name, force=True)
+		make_property_setter("Event Participants", "reference_doctype", "ignore_user_permissions", 1, "Check")
+		self.addCleanup(frappe.clear_cache, doctype="Event Participants")
 		self.assertIn("Event", child_link_options())
 
 	def test_link_field_apply_user_permissions(self):
@@ -1582,19 +1566,18 @@ class TestWebForm(IntegrationTestCase):
 	def create_user_allowed_only_todo_doctype(self):
 		user = self.create_website_user("_test_web_form_user_permissions@example.com")
 		add_user_permission("DocType", "ToDo", user, ignore_permissions=True)
-		user_permission = frappe.db.get_value("User Permission", {"user": user, "allow": "DocType"})
-		self.addCleanup(frappe.delete_doc, "User Permission", user_permission, force=True)
+		self.addCleanup(frappe.cache.hdel, "user_permissions", user)
 		return user
 
 	def test_link_field_options_skip_link_filters_of_another_doctype(self):
-		property_setter = make_property_setter(
+		make_property_setter(
 			"Event",
 			"reference_doctype",
 			"link_filters",
 			json.dumps([["DocType", "name", "in", ["Event", "ToDo"]]]),
 			"JSON",
 		)
-		self.addCleanup(frappe.delete_doc, "Property Setter", property_setter.name, force=True)
+		self.addCleanup(frappe.clear_cache, doctype="Event")
 
 		web_form = self.make_temp_web_form(
 			login_required=0,
@@ -1632,18 +1615,7 @@ class TestWebForm(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		frappe.clear_document_cache("Web Form", "manage-events")
 
-		def restore_fields():
-			frappe.db.delete(
-				"Web Form Field",
-				{
-					"parent": "manage-events",
-					"parenttype": "Web Form",
-					"fieldname": "restricted_link",
-				},
-			)
-			frappe.clear_document_cache("Web Form", "manage-events")
-
-		self.addCleanup(restore_fields)
+		self.addCleanup(frappe.clear_document_cache, "Web Form", "manage-events")
 
 		web_form_request = self.create_web_form_request()
 		frappe.set_user("Guest")
@@ -1659,20 +1631,11 @@ class TestWebForm(IntegrationTestCase):
 		link_doctype = "Salutation"
 		add_permission(link_doctype, "Guest", ptype="read")
 		clear_permissions_cache(link_doctype)
-		self.addCleanup(lambda: (reset_perms(link_doctype), clear_permissions_cache(link_doctype)))
+		self.addCleanup(clear_permissions_cache, link_doctype)
+		self.addCleanup(frappe.clear_cache, doctype=link_doctype)
 
 		web_form = frappe.get_doc("Web Form", "manage-events")
-		original_fields = [field.as_dict() for field in web_form.web_form_fields]
-
-		def restore_fields():
-			restore_form = frappe.get_doc("Web Form", "manage-events")
-			restore_form.web_form_fields = []
-			for field in original_fields:
-				restore_form.append("web_form_fields", field)
-			restore_form.save(ignore_permissions=True)
-			frappe.clear_document_cache("Web Form", "manage-events")
-
-		self.addCleanup(restore_fields)
+		self.addCleanup(frappe.clear_document_cache, "Web Form", "manage-events")
 
 		web_form.append(
 			"web_form_fields",
@@ -1723,13 +1686,7 @@ class TestWebForm(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 	def set_web_form_settings(self, **settings):
-		current_settings = frappe.db.get_value("Web Form", "manage-events", list(settings), as_dict=True)
-
-		def restore_settings():
-			frappe.db.set_value("Web Form", "manage-events", current_settings, update_modified=False)
-			frappe.clear_document_cache("Web Form", "manage-events")
-
-		self.addCleanup(restore_settings)
+		self.addCleanup(frappe.clear_document_cache, "Web Form", "manage-events")
 		frappe.db.set_value("Web Form", "manage-events", settings, update_modified=False)
 		frappe.clear_document_cache("Web Form", "manage-events")
 
