@@ -1,0 +1,252 @@
+@if not $desk-element-styles {
+	.navbar {
+		@media print {
+			display: none;
+		}
+
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+
+		%container-flex-properties {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		.container,
+		.container-fluid,
+		.container-sm,
+		.container-md,
+		.container-lg,
+		.container-xl {
+			@extend %container-flex-properties;
+		}
+	}
+
+	.navbar-brand {
+		display: inline-block;
+		padding-top: 0.40625rem;
+		padding-bottom: 0.40625rem;
+		margin-right: $navbar-padding-x;
+		font-size: $navbar-brand-font-size;
+		line-height: inherit;
+		white-space: nowrap;
+
+		&:hover,
+		&:focus {
+			text-decoration: none;
+		}
+	}
+
+	.navbar-nav {
+		display: flex;
+		flex-direction: column;
+		padding-left: 0;
+		margin-bottom: 0;
+		list-style: none;
+
+		.nav-link {
+			padding-right: 0;
+			padding-left: 0;
+		}
+
+		.dropdown-menu {
+			position: static;
+			float: none;
+		}
+	}
+
+	.navbar-collapse {
+		flex-basis: 100%;
+		flex-grow: 1;
+		align-items: center;
+	}
+
+	.navbar-toggler {
+		padding: 0.25rem 0.75rem;
+		font-size: $navbar-toggler-font-size;
+		line-height: 1;
+		background-color: transparent;
+		border: 1px solid transparent;
+		@if $enable-rounded {
+			border-radius: 0.375rem;
+		}
+
+		&:hover,
+		&:focus {
+			text-decoration: none;
+		}
+	}
+
+	.navbar-toggler-icon {
+		display: inline-block;
+		width: 1.5em;
+		height: 1.5em;
+		vertical-align: middle;
+		content: "";
+		background: 50% / 100% 100% no-repeat;
+	}
+
+	.navbar-expand {
+		&-lg {
+			@media (max-width: 991.98px) {
+				> .container,
+				> .container-fluid {
+					padding-right: 0;
+					padding-left: 0;
+				}
+			}
+
+			@media (min-width: 992px) {
+				flex-flow: row nowrap;
+				justify-content: flex-start;
+
+				.navbar-nav {
+					flex-direction: row;
+
+					.dropdown-menu {
+						position: absolute;
+					}
+
+					.nav-link {
+						padding-right: 1rem;
+						padding-left: 1rem;
+					}
+				}
+
+				> .container,
+				> .container-fluid {
+					flex-wrap: nowrap;
+				}
+
+				.navbar-collapse {
+					display: flex !important;
+					flex-basis: auto;
+				}
+
+				.navbar-toggler {
+					display: none;
+				}
+			}
+		}
+
+		& {
+			flex-flow: row nowrap;
+
+			@if not $desk-element-styles {
+				justify-content: flex-start;
+			}
+
+			> .container,
+			> .container-fluid {
+				padding-right: 0;
+				padding-left: 0;
+			}
+
+			.navbar-nav {
+				flex-direction: row;
+
+				.dropdown-menu {
+					position: absolute;
+				}
+
+				.nav-link {
+					padding-right: 1rem;
+					padding-left: 1rem;
+				}
+			}
+
+			> .container,
+			> .container-fluid {
+				flex-wrap: nowrap;
+			}
+
+			.navbar-collapse {
+				display: flex !important;
+				flex-basis: auto;
+			}
+
+			.navbar-toggler {
+				display: none;
+			}
+		}
+	}
+
+	.navbar-light {
+		.navbar-brand {
+			color: rgba(0, 0, 0, 0.9);
+
+			&:hover,
+			&:focus {
+				color: rgba(0, 0, 0, 0.9);
+			}
+		}
+
+		.navbar-nav {
+			.nav-link {
+				@if not $website-element-styles {
+					color: rgba(0, 0, 0, 0.5);
+
+					&:hover,
+					&:focus {
+						color: rgba(0, 0, 0, 0.7);
+					}
+				}
+
+				&.disabled {
+					color: rgba(0, 0, 0, 0.3);
+				}
+			}
+
+			#{if($website-element-styles, ".show > .nav-link, .active > .nav-link, .nav-link.show", ".show > .nav-link, .active > .nav-link, .nav-link.show, .nav-link.active")} {
+				color: rgba(0, 0, 0, 0.9);
+			}
+		}
+
+		.navbar-toggler {
+			color: rgba(0, 0, 0, 0.5);
+			border-color: rgba(0, 0, 0, 0.1);
+		}
+
+		.navbar-toggler-icon {
+			background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%280, 0, 0, 0.5%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+		}
+	}
+
+	@if $website-element-styles {
+		.navbar {
+			padding: 0;
+			.navbar-nav {
+				align-items: center;
+				.nav-item {
+					height: var(--navbar-height);
+					display: flex;
+					align-items: center;
+
+					&.active {
+						border-bottom: 1px solid var(--primary);
+					}
+
+					.nav-link {
+						vertical-align: middle;
+						line-height: 1;
+					}
+				}
+			}
+		}
+
+		@media (max-width: map-get($grid-breakpoints, "lg")) {
+			.navbar {
+				padding: 0 1rem;
+
+				.navbar-modal-search {
+					width: 75vw;
+				}
+			}
+		}
+	}
+}

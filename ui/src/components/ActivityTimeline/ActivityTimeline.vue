@@ -1,20 +1,27 @@
 <template>
-	<!-- column-reverse scroller: opens pinned to the newest row natively; needs a bounded height -->
-	<div ref="rootEl" class="activity-timeline flex flex-col-reverse overflow-y-auto">
+	<!-- column-reverse scroller: opens pinned to the newest row natively; needs a bounded height.
+	     It already anchors, so Chrome's anchoring on top would shift a row as emails above load. -->
+	<div
+		ref="rootEl"
+		class="activity-timeline flex flex-col-reverse overflow-y-auto [overflow-anchor:none]"
+	>
 		<!-- min-h-full keeps short feeds at the top; shrink-0 keeps the overflow -->
-		<div class="min-h-full shrink-0">
+		<div class="flex min-h-full shrink-0 flex-col">
 			<!-- spinner only on first load; cached data stays visible during revalidation -->
-			<div v-if="loading && !activities.length" class="flex justify-center py-8">
+			<div
+				v-if="loading && !activities.length"
+				class="flex flex-1 items-center justify-center py-8"
+			>
 				<LoadingIndicator class="size-5 text-ink-gray-5" />
 			</div>
-			<template v-else-if="!activities.length">
+			<div v-else-if="!activities.length" class="flex flex-1 flex-col justify-center">
 				<slot name="empty">
 					<div class="flex flex-col items-center justify-center gap-3 py-8">
 						<LucideActivity class="h-7 w-7 text-ink-gray-4" />
 						<span class="text-md font-medium text-ink-gray-8">No activity yet</span>
 					</div>
 				</slot>
-			</template>
+			</div>
 			<div v-else class="activities flex flex-col gap-2 mt-2" :tabindex="0">
 				<!-- LoadMore for Pagination -->
 				<div
@@ -27,8 +34,15 @@
 					v-for="(activity, i) in displayActivities"
 					:key="getKey(activity, i)"
 					:id="getKey(activity, i)"
-					class="activity"
+					class="activity scroll-mt-[20vh]"
 				>
+					<!-- a full-width line above the row, e.g. a band over a run of rows -->
+					<div
+						v-if="slots['before-row'] && activity.type !== 'load_more'"
+						class="px-6 md:px-0"
+					>
+						<slot name="before-row" :activity="activity" :previous="previousRow(i)" />
+					</div>
 					<!-- minmax 0: lets the content column shrink so inner truncation can engage -->
 					<div class="grid w-full grid-cols-[30px_minmax(0,_1fr)] gap-2 px-6 md:px-0">
 						<!-- gutter column: vertical connector line + icon/avatar -->
@@ -61,7 +75,10 @@
 						</div>
 						<div
 							class="mb-4 flex flex-1"
-							:class="[i == displayActivities.length - 1 && 'mb-5']"
+							:class="[
+								i == displayActivities.length - 1 && 'mb-5',
+								activity.pending && 'pointer-events-none opacity-60',
+							]"
 							:data-type="activity.type"
 						>
 							<!-- Load More in activity -->
@@ -87,6 +104,10 @@
 											activity.type === 'log' ||
 											activity.type === 'attachment_log'
 										"
+										:activity="activity"
+									/>
+									<TagLogItem
+										v-else-if="activity.type === 'tag_log'"
 										:activity="activity"
 									/>
 									<VersionItem
@@ -119,6 +140,7 @@ import DotIcon from "./DotIcon.vue";
 import { groupActivities } from "./grouping";
 import LoadMoreButton from "./LoadMoreButton.vue";
 import LogItem from "./LogItem.vue";
+import TagLogItem from "./TagLogItem.vue";
 import type { Activity, ActivityTimelineProps, CustomActivity } from "./types";
 import VersionItem from "./VersionItem.vue";
 
@@ -139,6 +161,11 @@ defineSlots<
 		empty?: () => any;
 		// override the default "Load more" control
 		load_more?: (props: { loading: boolean; loadMore: () => void }) => any;
+		// a full-width line above a row; `previous` is the row rendered above it
+		"before-row"?: (props: {
+			activity: Activity | CustomActivity;
+			previous?: Activity | CustomActivity;
+		}) => any;
 	}
 >();
 
@@ -198,6 +225,12 @@ function scrollToLatest() {
 	else el.scrollIntoView({ block: "end" });
 }
 
+// The row drawn above row `index`, the Load More row left out.
+function previousRow(index: number): Activity | CustomActivity | undefined {
+	const above = displayActivities.value[index - 1];
+	return above?.type === "load_more" ? displayActivities.value[index - 2] : above;
+}
+
 // Stable v-for key / scroll-target id; custom rows may omit `key`.
 function getKey(activity: Activity | CustomActivity, index: number): string {
 	return (
@@ -235,6 +268,7 @@ function isOneLinerActivity(activity: Activity): boolean {
 	return (
 		activity.type === "log" ||
 		activity.type === "attachment_log" ||
+		activity.type === "tag_log" ||
 		activity.type === "version"
 	);
 }

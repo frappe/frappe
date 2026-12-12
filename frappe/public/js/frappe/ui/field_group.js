@@ -56,6 +56,8 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			def_value = frappe.session.user;
 		} else if (def_value == "user_fullname") {
 			def_value = frappe.session.user_fullname;
+		} else if (frappe.model.is_numeric_field(field.df.fieldtype)) {
+			def_value = flt(def_value, null, "#,###.##");
 		}
 
 		return def_value;
@@ -67,17 +69,19 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			super.make();
 			this.refresh();
 
-			let defaults = {};
+			const is_saved_doc = this.doc?.name && !this.doc.__islocal;
+			if (!is_saved_doc) {
+				let defaults = {};
+				$.each(this.fields_list, (i, field) => {
+					let def_value = this.get_field_default_value(field);
+					if (def_value === undefined) return;
+					defaults[field.df.fieldname] = def_value;
+				});
 
-			$.each(this.fields_list, (i, field) => {
-				let def_value = this.get_field_default_value(field);
-				if (def_value === undefined) return;
-				defaults[field.df.fieldname] = def_value;
-			});
-
-			this.set_values(defaults).then(() => {
-				me.refresh_dependency();
-			});
+				this.set_values(defaults).then(() => {
+					me.refresh_dependency();
+				});
+			}
 
 			if (!this.no_submit_on_enter) {
 				this.catch_enter_as_submit();
@@ -147,9 +151,6 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 					v = f.df.default;
 				}
 				if (f.df.reqd && is_null(typeof v === "string" ? strip_html(v) : v))
-					errors.push(__(f.df.label));
-
-				if (f.df.reqd && f.df.fieldtype === "Text Editor" && is_null(strip_html(cstr(v))))
 					errors.push(__(f.df.label));
 
 				if (!is_null(v)) ret[f.df.fieldname] = v;

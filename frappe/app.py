@@ -7,7 +7,7 @@ import os
 import sys
 
 import orjson
-from werkzeug.exceptions import HTTPException, NotFound
+from werkzeug.exceptions import Gone, HTTPException, NotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 from werkzeug.wrappers import Request, Response  # nosemgrep: frappe-monkey-patching-not-allowed
@@ -15,17 +15,18 @@ from werkzeug.wsgi import ClosingIterator
 
 import frappe
 import frappe.api
-import frappe.handler
 import frappe.monitor
 import frappe.rate_limiter
 import frappe.recorder
+import frappe.storage.serve
 import frappe.utils.response
 from frappe import _
 from frappe.auth import SAFE_HTTP_METHODS, UNSAFE_HTTP_METHODS, HTTPRequest, check_request_ip, validate_auth
 from frappe.integrations.oauth2 import get_resource_url, handle_wellknown, is_oauth_metadata_enabled
+from frappe.mcp import access as mcp_access
 from frappe.middlewares import StaticDataMiddleware
 from frappe.permissions import handle_does_not_exist_error
-from frappe.utils import CallbackManager, cint, get_site_name
+from frappe.utils import CallbackManager, cint, get_request_host, get_site_name
 from frappe.utils.data import escape_html
 from frappe.utils.error import log_error, log_error_snapshot
 from frappe.website.page_renderers.error_page import ErrorPage
@@ -119,16 +120,8 @@ def application(request: Request):
 		if request.method == "OPTIONS":
 			response = Response()
 
-		elif frappe.form_dict.cmd:
-			from frappe.deprecation_dumpster import deprecation_warning
-
-			deprecation_warning(
-				"unknown",
-				"v17",
-				f"{frappe.form_dict.cmd}: Sending `cmd` for RPC calls is deprecated, call REST API instead `/api/method/cmd`",
-			)
-			frappe.handler.handle()
-			response = frappe.utils.response.build_response("json")
+		elif request.path == "/" and (cmd := request.values.get("cmd")):
+			raise Gone(f"Calling methods with `cmd` is not supported, use /api/method/{cmd}")
 
 		elif request.path.startswith("/api/"):
 			response = frappe.api.handle(request)
@@ -136,8 +129,14 @@ def application(request: Request):
 		elif request.path.startswith("/backups"):
 			response = frappe.utils.response.download_backup(request.path)
 
+		# not gated on storage_v2: blob URLs stored while the flag was on must
+		# keep working after it is turned off
 		elif request.path.startswith("/private/files/"):
-			response = frappe.utils.response.download_private_file(request.path)
+			response = frappe.storage.serve.serve_private_file(request.path)
+
+		elif request.path.startswith("/files/"):
+			# nginx serves files found on disk; this is everything else
+			response = frappe.storage.serve.serve_public_file(request.path)
 
 		elif request.path == "/.well-known/security.txt" and request.method == "GET":
 			if request.scheme != "https":
@@ -156,6 +155,7 @@ def application(request: Request):
 
 	except Exception as e:
 		response = e.get_response(request.environ) if isinstance(e, HTTPException) else handle_exception(e)
+		frappe.local.flags.request_handled = True
 		if db := getattr(frappe.local, "db", None):
 			db.rollback(chain=True)
 
@@ -187,8 +187,23 @@ def run_after_request_hooks(request, response):
 		frappe.call(after_request_task, response=response, request=request)
 
 
+UPLOAD_FILE_PATHS = ("/api/method/upload_file", "/api/v1/method/upload_file", "/api/v2/method/upload_file")
+
+
+def is_streaming_request(request: Request) -> bool:
+	"""True for a PUT to a ``streaming_request_paths`` route.
+
+	Its body has no size cap, so only the route's handler may read it."""
+	if request.method != "PUT":
+		return False
+	streaming_paths = {
+		path.rstrip("/") for path in frappe.get_hooks("streaming_request_paths") if path.rstrip("/")
+	}
+	return any(request.path == path or request.path.startswith(f"{path}/") for path in streaming_paths)
+
+
 def init_request(request):
-	site = _site or request.headers.get("X-Frappe-Site-Name") or get_site_name(request.host)
+	site = _site or request.headers.get("X-Frappe-Site-Name") or get_site_name(get_request_host(request))
 	try:
 		frappe.init(site, sites_path=_sites_path, force=True, is_request=True)
 	finally:
@@ -201,18 +216,28 @@ def init_request(request):
 
 	frappe.connect(set_admin_as_user=False)
 	if frappe.local.conf.maintenance_mode:
-		if frappe.local.conf.allow_reads_during_maintenance:
+		if frappe.local.conf.get("allow_reads_during_maintenance", True):
 			setup_read_only_mode()
 		else:
 			raise frappe.SessionStopped("Session Stopped")
 
-	if request.path.startswith("/api/method/upload_file"):
+	streaming_request = is_streaming_request(request)
+	if streaming_request:
+		request.max_content_length = None
+		frappe.local.form_dict = frappe._dict(request.args)
+		# Keep query handling consistent with make_form_dict without reading the body.
+		frappe.local.form_dict.pop("_", None)
+	elif request.path.startswith(UPLOAD_FILE_PATHS):
 		from frappe.core.api.file import get_max_file_size
 
 		request.max_content_length = get_max_file_size()
 	else:
 		request.max_content_length = cint(frappe.local.conf.get("max_file_size")) or 25 * 1024 * 1024
-	make_form_dict(request)
+	if not streaming_request:
+		make_form_dict(request)
+
+	# Only the v1 router sets `cmd`, from the path. Apps' auth hooks read it as the method that runs.
+	frappe.local.form_dict.pop("cmd", None)
 
 	if request.method != "OPTIONS":
 		frappe.local.http_request = HTTPRequest()
@@ -243,7 +268,7 @@ def log_request(request, response):
 	if hasattr(frappe.local, "conf") and frappe.local.conf.enable_frappe_logger:
 		frappe.logger("frappe.web", allow_site=frappe.local.site).info(
 			{
-				"site": get_site_name(request.host),
+				"site": frappe.local.site,
 				"remote_addr": getattr(request, "remote_addr", "NOTFOUND"),
 				"pid": os.getpid(),
 				"user": getattr(frappe.local.session, "user", "NOTFOUND"),
@@ -330,10 +355,12 @@ def set_cors_headers(response):
 
 
 def set_authenticate_headers(response: Response):
-	headers = {
-		"WWW-Authenticate": f'Bearer resource_metadata="{get_resource_url()}/.well-known/oauth-protected-resource"'
-	}
-	response.headers.update(headers)
+	metadata_url = f"{get_resource_url()}/.well-known/oauth-protected-resource"
+	scope = ""
+	if frappe.request.path == mcp_access.MCP_ENDPOINT and mcp_access.additional_roles():
+		metadata_url += mcp_access.MCP_ENDPOINT
+		scope = f', scope="{mcp_access.MCP_SCOPE}"'
+	response.headers["WWW-Authenticate"] = f'Bearer resource_metadata="{metadata_url}"{scope}'
 
 
 def make_form_dict(request: Request):
@@ -373,20 +400,18 @@ def handle_exception(e):
 		# usually.
 		frappe.session.user = "Guest"
 
-	if respond_as_json:
+	if getattr(frappe.local, "mcp_request", None):
+		from frappe.mcp.transport import error_response
+
+		response = error_response(e)
+
+	elif respond_as_json:
 		# handle ajax responses first
 		# if the request is ajax, send back the trace or error message
 		response = frappe.utils.response.report_error(http_status_code)
 
 	elif isinstance(e, frappe.SessionStopped):
 		response = frappe.utils.response.handle_session_stopped()
-
-	elif (
-		http_status_code == 500
-		and (frappe.db and isinstance(e, frappe.db.InternalError))
-		and (frappe.db and (frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e)))
-	):
-		http_status_code = 508
 
 	elif http_status_code == 401:
 		response = ErrorPage(
@@ -410,7 +435,14 @@ def handle_exception(e):
 		).render()
 
 	elif http_status_code == 429:
-		response = frappe.rate_limiter.respond()
+		response = (
+			frappe.rate_limiter.respond()
+			or ErrorPage(
+				http_status_code=http_status_code,
+				title=_("Too Many Requests"),
+				message=_("Please try again later."),
+			).render()
+		)
 
 	else:
 		response = ErrorPage(
@@ -432,6 +464,7 @@ def handle_exception(e):
 
 
 def sync_database():
+	frappe.local.flags.request_handled = True
 	db = getattr(frappe.local, "db", None)
 	if not db:
 		# db isn't initialized, can't commit or rollback

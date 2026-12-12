@@ -10,9 +10,7 @@ import yaml
 from werkzeug.wrappers import Response
 
 import frappe
-from frappe.app_state import get_disabled_doctypes
 from frappe.apps import get_apps, get_default_path, is_desk_apps
-from frappe.model.document import Document
 from frappe.utils import (
 	cint,
 	cstr,
@@ -20,9 +18,10 @@ from frappe.utils import (
 	get_build_version,
 	get_system_timezone,
 	md_to_html,
+	parse_addr,
+	split_emails,
 )
 from frappe.utils.data import get_url_to_workspace
-from frappe.utils.user import is_portal_user
 
 FRONTMATTER_PATTERN = re.compile(r"^\s*(?:---|\+\+\+)(.*?)(?:---|\+\+\+)\s*(.+)$", re.S | re.M)
 H1_TAG_PATTERN = re.compile("<h1>([^<]*)")
@@ -71,27 +70,43 @@ def get_comment_list(doctype, name):
 		or_filters=[["owner", "=", frappe.session.user], ["published", "=", 1]],
 	)
 
-	communications = frappe.get_all(
-		"Communication",
-		fields=[
-			"name",
-			"creation",
-			"owner",
-			"owner as comment_email",
-			"sender_full_name as comment_by",
-			"content",
-			"recipients",
-		],
-		filters=dict(
-			reference_doctype=doctype,
-			reference_name=name,
-		),
-		or_filters=[
-			["recipients", "like", f"%{frappe.session.user}%"],
-			["cc", "like", f"%{frappe.session.user}%"],
-			["bcc", "like", f"%{frappe.session.user}%"],
-		],
-	)
+	communications = []
+	if frappe.session.user != "Guest":
+		user_email = frappe.utils.get_email_address()
+		communications = frappe.get_all(
+			"Communication",
+			fields=[
+				"name",
+				"creation",
+				"owner",
+				"sender as comment_email",
+				"sender_full_name as comment_by",
+				"content",
+				"recipients",
+				"cc",
+				"bcc",
+			],
+			filters=dict(
+				reference_doctype=doctype,
+				reference_name=name,
+			),
+			or_filters=[
+				["recipients", "like", f"%{user_email}%"],
+				["cc", "like", f"%{user_email}%"],
+				["bcc", "like", f"%{user_email}%"],
+			],
+		)
+
+		# "like" also matches longer addresses (ann@ inside joann@)
+		communications = [
+			c
+			for c in communications
+			if any(
+				parse_addr(address)[1].lower() == user_email
+				for field in ("recipients", "cc", "bcc")
+				for address in split_emails(c.get(field))
+			)
+		]
 
 	return sorted((comments + communications), key=lambda comment: comment["creation"], reverse=True)
 
@@ -104,23 +119,7 @@ def get_home_page():
 		home_page = None
 		# for user
 		if frappe.session.user != "Guest":
-			# by role
-			# For most of scenarios,Role table have `home_page` as NULL for all rows/roles, so we do a batch query to reduce DB calls.
-			# and later check if got the `home_page`for any of the roles.
-			all_roles = frappe.get_roles()
-			all_home_pages = frappe.db.get_values("Role", all_roles, "home_page", pluck=True)
-			assert isinstance(all_home_pages, list)
-			if all_home_pages.count(None) == len(all_home_pages):
-				pass
-			else:
-				for x in all_home_pages:
-					if x is not None:
-						home_page = x
-						break
-
-			# portal default
-			if not home_page:
-				home_page = frappe.db.get_single_value("Portal Settings", "default_portal_home")
+			home_page = get_role_home_page()
 
 		# by hooks
 		if not home_page:
@@ -136,8 +135,6 @@ def get_home_page():
 		home_page = home_page.strip("/")
 		if home_page == "me" and frappe.session.data.user_type == "System User":
 			home_page = "desk"
-		if home_page == "me" and is_portal_user():
-			home_page = "portal"
 
 		default_workspace = frappe.get_user().load_user_default_workspace()
 		if default_workspace:
@@ -152,22 +149,26 @@ def get_home_page():
 	return frappe.cache.hget("home_page", frappe.session.user, _get_home_page)
 
 
+def get_role_home_page():
+	# For most of scenarios,Role table have `home_page` as NULL for all rows/roles, so we do a batch query to reduce DB calls.
+	# and later check if got the `home_page`for any of the roles.
+	all_home_pages = frappe.db.get_values("Role", frappe.get_roles(), "home_page", pluck=True)
+	assert isinstance(all_home_pages, list)
+	return next((home_page for home_page in all_home_pages if home_page is not None), None)
+
+
 def get_home_page_via_hooks():
 	home_page = None
 
-	home_page_method = frappe.get_hooks("get_website_user_home_page")
-	if home_page_method:
-		home_page = frappe.get_attr(home_page_method[-1])(frappe.session.user)
+	if home_page_methods := frappe.get_hooks("get_website_user_home_page"):
+		for method in reversed(home_page_methods):
+			if home_page := frappe.get_attr(method)(frappe.session.user):
+				break
 	elif frappe.get_hooks("website_user_home_page"):
 		home_page = frappe.get_hooks("website_user_home_page")[-1]
 
 	if not home_page:
-		role_home_page = frappe.get_hooks("role_home_page")
-		if role_home_page:
-			for role in frappe.get_roles():
-				if role in role_home_page:
-					home_page = role_home_page[role][-1]
-					break
+		home_page = get_role_home_page_via_hooks()
 
 	if not home_page:
 		home_page = frappe.get_hooks("home_page")
@@ -178,6 +179,14 @@ def get_home_page_via_hooks():
 		home_page = home_page.strip("/")
 
 	return home_page
+
+
+def get_role_home_page_via_hooks():
+	role_home_page = frappe.get_hooks("role_home_page")
+	if role_home_page:
+		for role in frappe.get_roles():
+			if role in role_home_page:
+				return role_home_page[role][-1]
 
 
 def get_boot_data():
@@ -195,7 +204,7 @@ def get_boot_data():
 		},
 		"sysdefaults": {
 			"float_precision": cint(frappe.get_system_settings("float_precision")) or 3,
-			"currency_precision": cint(frappe.get_system_settings("currency_precision")),
+			"currency_precision": cint(frappe.get_system_settings("currency_precision"), None),
 			"date_format": get_date_format(),
 			"time_format": get_time_format(),
 			"first_day_of_the_week": get_first_day_of_the_week(),
@@ -232,11 +241,25 @@ def cleanup_page_name(title: str) -> str:
 	return name[:140]
 
 
+def validate_breadcrumbs(breadcrumbs):
+	if not breadcrumbs:
+		return
+	try:
+		parents = frappe.safe_eval(breadcrumbs, {"_": frappe._})
+	except Exception:
+		parents = None
+	if not isinstance(parents, list) or not all(isinstance(parent, dict) for parent in parents):
+		frappe.throw(
+			frappe._('Breadcrumbs must be a list like [{"label": "Jobs", "route": "jobs"}]'),
+			title=frappe._("Invalid Breadcrumbs"),
+		)
+
+
 def abs_url(path):
 	"""Deconstructs and Reconstructs a URL into an absolute URL or a URL relative from root '/'"""
 	if not path:
 		return
-	if path.startswith("http://") or path.startswith("https://"):
+	if path.lower().startswith(("http://", "https://")):
 		return path
 	if path.startswith("tel:"):
 		return path
@@ -412,9 +435,7 @@ def clear_cache(path=None):
 		frappe.clear_cache("Guest")
 		delete_page_cache()
 		keys += [
-			"portal_menu_items",
 			"home_page",
-			"website_route_rules",
 			"doctypes_with_web_view",
 			"website_redirects",
 		]
@@ -446,8 +467,6 @@ def get_frontmatter(string):
 
 
 def get_sidebar_items(parent_sidebar, basepath=None):
-	import frappe.www.list
-
 	sidebar_items = []
 
 	hooks = frappe.get_hooks("look_for_sidebar_json")
@@ -463,43 +482,6 @@ def get_sidebar_items(parent_sidebar, basepath=None):
 			fields=["title", "route", "`group`"],
 			order_by="idx asc",
 		)
-
-	if not sidebar_items:
-		sidebar_items = get_portal_sidebar_items()
-
-	return sidebar_items
-
-
-def get_portal_sidebar_items():
-	sidebar_items = frappe.cache.hget("portal_menu_items", frappe.session.user)
-	if sidebar_items is None:
-		sidebar_items = []
-		roles = frappe.get_roles()
-		portal_settings = frappe.get_doc("Portal Settings", "Portal Settings")
-
-		disabled_doctypes = get_disabled_doctypes()
-
-		def add_items(sidebar_items, items):
-			for d in items:
-				if d.get("reference_doctype") in disabled_doctypes:
-					continue
-
-				if d.get("enabled") and ((not d.get("role")) or d.get("role") in roles):
-					sidebar_items.append(d.as_dict() if isinstance(d, Document) else d)
-
-		if not portal_settings.hide_standard_menu:
-			add_items(sidebar_items, portal_settings.get("menu"))
-
-		if portal_settings.custom_menu:
-			add_items(sidebar_items, portal_settings.get("custom_menu"))
-
-		items_via_hooks = frappe.get_hooks("portal_menu_items")
-		if items_via_hooks:
-			for i in items_via_hooks:
-				i["enabled"] = 1
-			add_items(sidebar_items, items_via_hooks)
-
-		frappe.cache.hset("portal_menu_items", frappe.session.user, sidebar_items)
 
 	return sidebar_items
 

@@ -1,0 +1,108 @@
+.table {
+	width: 100%;
+
+	@if not $desk-element-styles {
+		margin-bottom: $spacer;
+		color: $table-color;
+	}
+
+	th,
+	td {
+		@if not $desk-element-styles {
+			padding: 0.75rem;
+		}
+
+		vertical-align: top;
+		border-top: 1px solid $table-border-color;
+	}
+
+	thead th {
+		vertical-align: bottom;
+		border-bottom: 2px solid $table-border-color;
+	}
+
+	tbody + tbody {
+		border-top: 2px solid $table-border-color;
+	}
+}
+
+.table-sm {
+	th,
+	td {
+		padding: 0.3rem;
+	}
+}
+
+.table-bordered {
+	border: 1px solid $table-border-color;
+
+	th,
+	td {
+		border: 1px solid $table-border-color;
+	}
+
+	thead {
+		th,
+		td {
+			border-bottom-width: 2px;
+		}
+	}
+}
+
+.table-borderless {
+	th,
+	td,
+	thead th,
+	tbody + tbody {
+		border: 0;
+	}
+}
+
+.table-striped tbody tr:nth-of-type(odd) {
+	background-color: rgba(0, 0, 0, 0.05);
+}
+
+.table-hover tbody tr:hover {
+	color: $table-hover-color;
+	background-color: rgba(0, 0, 0, 0.075);
+}
+
+.table-responsive {
+	display: block;
+	width: 100%;
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+
+	> .table-bordered {
+		border: 0;
+	}
+}
+
+@if $desk-element-styles {
+	.table {
+		color: var(--text-color);
+
+		th,
+		td {
+			padding: 0.5rem;
+		}
+	}
+}
+
+@media print {
+	.table {
+		border-collapse: collapse !important;
+
+		td,
+		th {
+			background-color: #fff !important;
+		}
+	}
+
+	.table-bordered {
+		th,
+		td {
+			border: 1px solid #e2e2e2 !important;
+		}
+	}
+}

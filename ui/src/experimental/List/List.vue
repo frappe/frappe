@@ -16,7 +16,7 @@
 			:style="{ '--list-row-padding-x': ROW_PADDING_X, paddingInline }"
 			class="flex w-max min-w-full flex-col"
 		>
-			<ListHeader class="group sticky top-0 z-10 bg-surface-base">
+			<ListHeader ref="header" class="group sticky top-0 z-10 bg-surface-base">
 				<div class="flex items-center ps-[calc(0.5rem+1px)]" role="columnheader">
 					<Checkbox
 						:modelValue="selectAllState === 'all'"
@@ -25,42 +25,75 @@
 						@update:modelValue="toggleSelectAll"
 					/>
 				</div>
-				<div
-					v-for="column in columns"
+				<!-- A right-click opens the column's menu (none on a phone); a left-click still sorts. -->
+				<ActionContextMenu
+					v-for="(column, index) in columns"
 					:key="column.fieldname"
-					class="relative flex min-w-0"
-					:class="alignClass(column)"
+					v-slot="{ close }"
+					:groups="headerMenus[index]"
+					@update:open="(isOpen: boolean) => (menuFieldname = isOpen ? column.fieldname : null)"
 				>
-					<ListHeaderCellSort
-						v-if="sortable"
-						class="min-w-0"
-						:direction="directionFor(sort, column.fieldname)"
-						:align="column.align === 'right' ? 'end' : 'start'"
-						@click="sort = nextSort(sort, column.fieldname)"
+					<!-- A right-click leaves focus where it was: the menu gives focus back on close,
+					     and on the sort button that would open its tooltip. A press that moves
+					     drags the column (no touch scroll on such a header). -->
+					<div
+						class="relative flex min-w-0 grow"
+						:class="[
+							alignClass(column),
+							menuFieldname === column.fieldname && OPEN_CELL,
+							isDraggable(column) && 'touch-none select-none',
+							drag?.fieldname === column.fieldname && 'opacity-40',
+						]"
+						:style="columnStyle(column.fieldname)"
+						:data-drag-column="isDraggable(column) ? column.fieldname : undefined"
+						@mousedown="(event: MouseEvent) => event.button === 2 && event.preventDefault()"
+						@pointerdown="isDraggable(column) && startDrag(column, $event)"
+						@contextmenu="closeMenu = close"
 					>
-						{{ column.label }}
-					</ListHeaderCellSort>
-					<ListHeaderCell v-else class="min-w-0">{{ column.label }}</ListHeaderCell>
-					<!-- The handle sits in the column gap, so a right-aligned label stays clear of it. -->
-					<span
-						class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center justify-center"
-						@pointerdown.stop.prevent="startResize(column, $event)"
-						@dblclick.stop.prevent="resetColumn(column)"
-					>
+						<ListHeaderCellSort
+							v-if="sortable && column.sortable !== false"
+							class="min-w-0"
+							:direction="directionFor(sort, column.fieldname)"
+							:align="column.align === 'right' ? 'end' : 'start'"
+							@click="sort = nextSort(sort, column.fieldname)"
+						>
+							<slot name="header-cell" :column="column">{{ column.label }}</slot>
+						</ListHeaderCellSort>
+						<ListHeaderCell v-else class="min-w-0">
+							<slot name="header-cell" :column="column">{{ column.label }}</slot>
+						</ListHeaderCell>
+						<!-- The handle sits in the column gap, so a right-aligned label stays clear of it.
+						     Its line keeps the whole gap from the next label, at the column's edge; after
+						     a right-aligned label, which ends at that edge, it sits mid-gap. -->
 						<span
-							class="h-4 border-l border-outline-gray-2 opacity-0 transition-opacity group-hover:opacity-100"
-							:class="{ 'opacity-100': resizingFieldname === column.fieldname }"
-						/>
-					</span>
-				</div>
+							v-if="column.resizable !== false"
+							class="absolute inset-y-0 -right-2 flex w-2 cursor-col-resize items-center"
+							:class="[
+								column.align === 'right' ? 'justify-center' : 'justify-start',
+								drag && 'invisible',
+							]"
+							@pointerdown.stop.prevent="startResize(column, $event)"
+							@dblclick.stop.prevent="resetColumn(column)"
+						>
+							<span
+								class="h-4 border-l border-outline-gray-2 opacity-0 transition-opacity group-hover:opacity-100"
+								:class="{
+									'-ms-px': column.align !== 'right',
+									'opacity-100': resizingFieldname === column.fieldname,
+								}"
+							/>
+						</span>
+					</div>
+				</ActionContextMenu>
 			</ListHeader>
 
-			<div v-if="rows.length" ref="anchor" v-bind="wrapperProps" role="presentation">
+			<div v-if="rows.length" ref="rowsWrapper" v-bind="wrapperProps" role="presentation">
 				<ListRow
 					v-for="{ data: row } in virtualRows"
 					:key="rowValue(row)"
 					:value="rowValue(row)"
-					:to="rowLink?.(row)"
+					:route="rowLink?.(row)"
+					:data-keyboard-row="isKeyboardRow(rowValue(row)) || undefined"
 				>
 					<!-- The molecule's own `selectable` turns a row click into a toggle; the row must stay
 						a link, so the checkbox is drawn here (frappe/frappe-ui#1131). -->
@@ -85,7 +118,11 @@
 					<ListCell
 						v-for="column in columns"
 						:key="column.fieldname"
-						:class="alignClass(column)"
+						:class="[
+							alignClass(column),
+							drag?.fieldname === column.fieldname && 'opacity-40',
+						]"
+						:style="columnStyle(column.fieldname)"
 					>
 						<slot
 							name="cell"
@@ -114,6 +151,13 @@
 				</div>
 			</slot>
 		</FrappeList>
+		<ListColumnDragLayer :drag="drag" />
+		<ListColumnPicker
+			v-if="listensTo('column-insert')"
+			ref="columnPicker"
+			:columns="insertableColumns ?? []"
+			@pick="insertColumn"
+		/>
 	</ScrollArea>
 </template>
 
@@ -126,15 +170,33 @@ import {
 	ListHeaderCell,
 	ListHeaderCellSort,
 	ListRow,
-	useVirtualRows,
 } from "frappe-ui/list";
-import { computed, getCurrentInstance, ref, toRef } from "vue";
+import { camelize, computed, getCurrentInstance, ref, toHandlerKey, toRef } from "vue";
+import { useRouter } from "vue-router";
+import ActionContextMenu from "../../components/ActionMenu/ActionContextMenu.vue";
+import { usePhone } from "../../composables/usePhone";
+import type { Column } from "../../components/ColumnSettings/types";
 import type { Sort } from "../../components/SortBy/types";
+import ListColumnDragLayer from "./ListColumnDragLayer.vue";
+import ListColumnPicker from "./ListColumnPicker.vue";
 import { columnTracks } from "./columnTracks";
+import { headerMenuGroups, type HeaderMenuHost } from "./headerMenu";
 import { directionFor, nextSort } from "./headerSort";
+import { useColumnDrag } from "./useColumnDrag";
 import { useColumnResize } from "./useColumnResize";
+import { useKeyboardRow } from "./useKeyboardRow";
 import { useRowSelection } from "./useRowSelection";
-import type { ColumnResize, ListColumn, ListProps, ListRowData } from "./types";
+import { useVirtualRows } from "./useVirtualRows";
+import type {
+	ColumnInsert,
+	ColumnMove,
+	ColumnResize,
+	ColumnSide,
+	HeaderMenuEvent,
+	ListColumn,
+	ListProps,
+	ListRowData,
+} from "./types";
 
 const props = withDefaults(defineProps<ListProps>(), {
 	columns: () => [],
@@ -146,13 +208,22 @@ const props = withDefaults(defineProps<ListProps>(), {
 
 const selection = defineModel<string[]>("selection", { default: () => [] });
 const sort = defineModel<Sort[]>("sort", { default: () => [] });
+/** The row the host's keys move and open (its key); the List binds no key itself. */
+const keyboardRow = defineModel<string | null>("keyboardRow", { default: null });
 
 const emit = defineEmits<{
 	"column-resize": [payload: ColumnResize];
 	"column-reset": [payload: { fieldname: string }];
+	"column-filter": [payload: { fieldname: string }];
+	"column-group-by": [payload: { fieldname: string }];
+	"column-insert": [payload: ColumnInsert];
+	"column-move": [payload: ColumnMove];
+	"column-hide": [payload: { fieldname: string }];
 }>();
 
 defineSlots<{
+	/** A column header's content, in place of its label; the sort and the resize handle stay unless the column opts out. */
+	"header-cell"?: (props: { column: ListColumn }) => unknown;
 	cell?: (props: { row: ListRowData; column: ListColumn; value: string }) => unknown;
 	empty?: () => unknown;
 }>();
@@ -162,6 +233,8 @@ defineSlots<{
 const ROW_PADDING_X = "0.5rem";
 const SKELETON_ROW_COUNT = 10;
 const SKELETON_COLUMN_COUNT = 4;
+/** An open menu's header cell keeps its hover look with no box: a darker label, its sort glyph shown. */
+const OPEN_CELL = "text-ink-gray-8 [&_button]:text-ink-gray-8 [&_button_span]:opacity-100";
 
 const scroller = ref<{ viewportElement: HTMLElement | null }>();
 
@@ -169,6 +242,10 @@ defineExpose({
 	get viewportElement() {
 		return scroller.value?.viewportElement ?? null;
 	},
+	/** Moves the keyboard row one row down (1) or up (-1) and scrolls it into view. */
+	moveKeyboardRow: (delta: 1 | -1) => moveKeyboardRow(delta),
+	/** Opens the keyboard row as a click on it does; `newTab` opens its link in a new tab. */
+	openKeyboardRow: (options?: { newTab?: boolean }) => openKeyboardRow(options),
 });
 
 // The gutter is where the checkbox and the last cell's text land, so the row bleeds past it.
@@ -180,17 +257,18 @@ const paddingInline = computed(() =>
 const instance = getCurrentInstance();
 const sortable = computed(() => "onUpdate:sort" in (instance?.vnode.props ?? {}));
 
+/** The host listens to a header menu event, so the menu offers it. */
+function listensTo(event: HeaderMenuEvent) {
+	const listeners = instance?.vnode.props ?? {};
+	return !!(listeners[toHandlerKey(camelize(event))] ?? listeners[toHandlerKey(event)]);
+}
+
 const rows = toRef(props, "rows");
 const columns = toRef(props, "columns");
 
-// `ListRows virtual` looks for its scroll container before the viewport reports one, so the
-// windowing takes the viewport directly (frappe/frappe-ui#1132).
-const {
-	rows: virtualRows,
-	wrapperProps,
-	anchor,
-} = useVirtualRows(rows, {
-	itemHeight: () => props.rowHeight,
+// The windowing takes the ScrollArea viewport directly.
+const { rows: virtualRows, wrapperProps } = useVirtualRows(rows, {
+	rowHeight: () => props.rowHeight,
 	scrollContainer: () => scroller.value?.viewportElement ?? null,
 });
 
@@ -208,6 +286,106 @@ const { drafts, resizingFieldname, startResize, resetColumn } = useColumnResize(
 	onResize: (fieldname, width) => emit("column-resize", { fieldname, width }),
 	onReset: (fieldname) => emit("column-reset", { fieldname }),
 });
+
+const menuFieldname = ref<string | null>(null);
+let closeMenu: (() => void) | undefined;
+
+const headerMenus = computed(() => {
+	const host: HeaderMenuHost = {
+		sort,
+		isSortable: sortable.value,
+		fieldnames: columns.value
+			.filter((column) => column.menu !== false)
+			.map((column) => column.fieldname),
+		canFilter: (fieldname) => props.filterableFieldnames?.includes(fieldname) ?? true,
+		canGroup: (fieldname) => !!props.groupByFieldnames?.includes(fieldname),
+		groupedFieldname: props.groupedFieldname,
+		hasInsertableColumns: !!props.insertableColumns?.length,
+		listensTo,
+		emit: emit as HeaderMenuHost["emit"],
+		resetColumn,
+		openPicker,
+	};
+	return columns.value.map((column) => headerMenuGroups(column, host));
+});
+
+const isPhone = usePhone();
+const header = ref<{ $el: HTMLElement }>();
+const { drag, startDrag, columnStyle } = useColumnDrag({
+	header: () => header.value?.$el ?? null,
+	viewport: () => scroller.value?.viewportElement ?? null,
+	onDrop: (fieldname, before) => emit("column-move", { fieldname, before }),
+});
+
+function isDraggable(column: ListColumn) {
+	return !isPhone.value && column.menu !== false && listensTo("column-move");
+}
+
+const router = useRouter();
+const rowsWrapper = ref<HTMLElement>();
+
+const {
+	isKeyboardRow,
+	move: moveKeyboardRow,
+	open: openKeyboardRow,
+} = useKeyboardRow(keyboardRow, {
+	keys: () => rows.value.map(rowValue),
+	enabled: () => !isPhone.value,
+	viewport: () => scroller.value?.viewportElement ?? null,
+	rowBox: getRowBox,
+	stickyTop: () => header.value?.$el.offsetHeight ?? 0,
+	isMounted: () => !!getKeyboardRowElement(),
+	open: openRow,
+});
+
+// virtual rows may not be mounted: a row's place comes from where the rows start
+function getRowBox(index: number) {
+	const viewport = scroller.value?.viewportElement;
+	const wrapper = rowsWrapper.value;
+	if (!viewport || !wrapper) return null;
+	const offset = parseFloat(wrapper.style.marginTop) || 0;
+	const start =
+		wrapper.getBoundingClientRect().top -
+		viewport.getBoundingClientRect().top +
+		viewport.scrollTop -
+		offset;
+	return { top: start + index * props.rowHeight, height: props.rowHeight };
+}
+
+function openRow(key: string, { newTab }: { newTab: boolean }) {
+	const row = rows.value.find((candidate) => rowValue(candidate) === key);
+	if (!row || !props.rowLink) return;
+	if (newTab) {
+		window.open(router.resolve(props.rowLink(row)).href, "_blank", "noopener");
+		return;
+	}
+	// the keyboard row may have moved while the open waited for its row to be drawn
+	const element = keyboardRow.value === key ? getKeyboardRowElement() : null;
+	if (element) element.click();
+	else router.push(props.rowLink(row));
+}
+
+function getKeyboardRowElement() {
+	return (
+		scroller.value?.viewportElement?.querySelector<HTMLElement>(
+			"[data-slot='list-row'][data-keyboard-row]"
+		) ?? null
+	);
+}
+
+const columnPicker = ref<InstanceType<typeof ListColumnPicker>>();
+let insertAt: { fieldname: string; side: ColumnSide } | null = null;
+
+function openPicker(column: ListColumn, side: ColumnSide) {
+	insertAt = { fieldname: column.fieldname, side };
+	columnPicker.value?.openBesideFocusedRow();
+}
+
+function insertColumn(field: Column) {
+	if (!insertAt) return;
+	emit("column-insert", { ...insertAt, field });
+	closeMenu?.();
+}
 
 const skeletonColumns = computed<ListColumn[]>(() => {
 	if (columns.value.length) return columns.value;
@@ -233,6 +411,29 @@ function alignClass(column: ListColumn) {
 	return column.align === "right" ? "justify-end" : "";
 }
 </script>
+
+<style>
+/* The keyboard row: the row's hover surface and a bar on its leading edge, inside its
+   rounded box. Unscoped, so a host drawing its own rows (a grouped list) marks a row
+   with the attribute and gets the same look. */
+[data-slot="list-row"][data-keyboard-row] {
+	background-color: var(--surface-gray-1);
+}
+
+[data-slot="list-row"][data-keyboard-row]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-inline-start: 2px solid var(--ink-gray-9);
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+[data-slot="list-row"][data-keyboard-row] [data-slot="list-divider"],
+[data-slot="list-row"][data-keyboard-row] + [data-slot="list-row"] [data-slot="list-divider"] {
+	opacity: 0;
+}
+</style>
 
 <style scoped>
 :deep([data-slot="list-header-border"]) {

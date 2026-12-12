@@ -79,10 +79,16 @@ class ModuleDef(Document):
 		to describe things that already exist, such as `backfill_workspace_module` creating one for
 		an existing workspace, so a page created then would be content nobody asked for under a
 		name someone else picked.
-		"""
-		from frappe.desk.doctype.workspace.workspace import make_module_workspace
 
-		if not self.custom:
+		`Private` is the exception: it is the module a user's own pages are filed under, and its
+		shell is built from the viewer's pages rather than from what the module holds, so it is
+		never empty for the person looking at it and needs nothing created. A page here would be a
+		shared one, which that shell refuses to show (`Workspace.validate_shared_page_has_a_module`),
+		so it would be a page nothing lists.
+		"""
+		from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE, make_module_workspace
+
+		if not self.custom or self.name == PRIVATE_MODULE:
 			return
 		if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
 			return
@@ -97,7 +103,7 @@ class ModuleDef(Document):
 	def on_update(self):
 		"""If in `developer_mode`, create folder for module and
 		add in `modules.txt` of app if missing."""
-		frappe.clear_cache()
+		clear_module_cache()
 		if not self.custom and frappe.conf.get("developer_mode"):
 			self.create_modules_folder()
 			self.add_to_modules_txt()
@@ -179,6 +185,19 @@ class ModuleDef(Document):
 			frappe.throw(_("Only Custom Modules can be renamed."))
 
 
-@frappe.whitelist()
+def clear_module_cache():
+	from frappe.cache_manager import global_cache_keys, user_cache_keys
+	from frappe.utils.modules import get_modules_from_app
+
+	frappe.cache.delete_value(global_cache_keys)
+	frappe.cache.delete_key(user_cache_keys)
+	get_modules_from_app.clear_cache()
+	frappe.setup_module_map()
+	if hasattr(frappe.local, "request_cache"):
+		frappe.local.request_cache.clear()
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_apps():
+	frappe.permissions.validate_desk_user()
 	return json.dumps(frappe.get_installed_apps())

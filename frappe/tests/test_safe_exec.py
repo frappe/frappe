@@ -5,8 +5,14 @@ import frappe
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
 from frappe.tests import IntegrationTestCase
-from frappe.utils.jinja import get_jenv, render_template
-from frappe.utils.safe_exec import SafeDoc, ServerScriptNotEnabled, get_safe_globals, safe_exec
+from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
+from frappe.utils.safe_exec import (
+	SAFE_EXEC_CONFIG_KEY,
+	SafeDoc,
+	ServerScriptNotEnabled,
+	get_safe_globals,
+	safe_exec,
+)
 
 
 class TestSafeExec(IntegrationTestCase):
@@ -18,13 +24,105 @@ class TestSafeExec(IntegrationTestCase):
 	def test_import_fails(self):
 		self.assertRaises(ImportError, safe_exec, "import os")
 
+	def test_enable_safe_exec_restores_existing_setting_after_error(self):
+		with (
+			patch("frappe.get_common_site_config", return_value={SAFE_EXEC_CONFIG_KEY: 1}),
+			patch("frappe.installer.update_site_config") as update_config,
+			self.assertRaisesRegex(RuntimeError, "test error"),
+			self.enable_safe_exec(),
+		):
+			raise RuntimeError("test error")
+
+		self.assertEqual(
+			[call.args[:2] for call in update_config.call_args_list],
+			[(SAFE_EXEC_CONFIG_KEY, 1), (SAFE_EXEC_CONFIG_KEY, 1)],
+		)
+
+	def test_enable_safe_exec_removes_setting_that_was_originally_absent(self):
+		missing = object()
+		previous_local_value = frappe.local.conf.get(SAFE_EXEC_CONFIG_KEY, missing)
+		frappe.local.conf[SAFE_EXEC_CONFIG_KEY] = 1
+		try:
+			with (
+				patch("frappe.get_common_site_config", return_value={}),
+				patch("frappe.installer.update_site_config") as update_config,
+				self.enable_safe_exec(),
+			):
+				pass
+
+			self.assertEqual(
+				[call.args[:2] for call in update_config.call_args_list],
+				[(SAFE_EXEC_CONFIG_KEY, 1), (SAFE_EXEC_CONFIG_KEY, "None")],
+			)
+			self.assertNotIn(SAFE_EXEC_CONFIG_KEY, frappe.local.conf)
+		finally:
+			if previous_local_value is missing:
+				frappe.local.conf.pop(SAFE_EXEC_CONFIG_KEY, None)
+			else:
+				frappe.local.conf[SAFE_EXEC_CONFIG_KEY] = previous_local_value
+
 	def test_internal_attributes(self):
 		self.assertRaises(SyntaxError, safe_exec, "().__class__.__call__")
+
+	def test_env_outside_server_script(self):
+		with (
+			self.set_user("test@example.com"),
+			self.assertRaisesRegex(frappe.ValidationError, "only available in Server Scripts"),
+		):
+			safe_exec("x = frappe.env.API_TOKEN")
 
 	def test_utils(self):
 		_locals = dict(out=None)
 		safe_exec("""out = frappe.utils.cint("1")""", None, _locals)
 		self.assertEqual(_locals["out"], 1)
+
+	def test_user_utils(self):
+		_locals = dict(out=None)
+		safe_exec("out = frappe.utils.get_email_address('Administrator')", None, _locals)
+		self.assertEqual(_locals["out"], frappe.db.get_value("User", "Administrator", "email"))
+
+		template = "{{ frappe.utils.get_user_display_id('Guest') }}"
+		self.assertEqual(render_template(template, {}, restrict_globals=True), "Guest")
+
+	def test_safe_eval_reads_documents(self):
+		note = frappe.new_doc("Note", title="Title")
+		note.append("seen_by", {"user": "Administrator"})
+		context = {"doc": note}
+
+		for expression, expected in {
+			"doc.title": "Title",
+			"doc.get('title')": "Title",
+			"doc.seen_by[0].user": "Administrator",
+			"doc.is_new()": True,
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, eval_locals=context), expected)
+
+		self.assertRaises(
+			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
+		)
+
+	def test_safe_eval_reads_optional_fields(self):
+		note = frappe.new_doc("Note", title="Title")
+		note._assign = '["Administrator"]'
+		context = {"doc": note}
+
+		self.assertTrue(frappe.safe_eval("'Administrator' in doc.get('_assign')", eval_locals=context))
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "doc.get('_table_fieldnames')", eval_locals=context
+		)
+
+	def test_safe_eval_expression_globals(self):
+		from frappe.utils.safe_exec import expression_safe_globals
+
+		self.assertEqual(frappe.safe_eval("frappe.utils.flt('1.5')", expression_safe_globals()), 1.5)
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "frappe.get_doc('User', 'Guest')", expression_safe_globals()
+		)
+
+		utils = get_safe_globals().frappe.utils
+		self.assertIsNone(frappe.safe_eval("utils.get('map_trackers')", None, {"utils": utils}))
+		self.assertIsNotNone(utils.get("map_trackers"))
 
 	def test_safe_eval(self):
 		TEST_CASES = {
@@ -66,6 +164,38 @@ class TestSafeExec(IntegrationTestCase):
 			frappe.PermissionError, safe_exec, 'frappe.db.sql("update tabToDo set description=NULL")'
 		)
 
+	def test_sql_export_blocked_with_comment_separator(self):
+		for separator in ("/**/", "/*!50000 */", "-- x\n", "#x\n", " ", "\n"):
+			for keyword in ("outfile", "dumpfile"):
+				query = f"select 1 into{separator}{keyword} '/tmp/x'"
+				self.assertFalse(safe_exec_utils.check_safe_sql_query(query, throw=False), query)
+
+		self.assertFalse(
+			safe_exec_utils.check_safe_sql_query("select 1 /*! into outfile '/tmp/x' */", throw=False)
+		)
+		self.assertTrue(safe_exec_utils.check_safe_sql_query("select /* note */ 1 -- end", throw=False))
+
+	def test_sql_export_blocked_when_split_by_comment_like_text(self):
+		for query in (
+			"select 1--1 into/**/outfile '/tmp/x'",
+			"select '/*' into/**/outfile '/tmp/x' -- */",
+			"select 1 /*!into*/ /*!outfile*/ '/tmp/x'",
+			"select 1 into/*!50000dumpfile*/'/tmp/x'",
+		):
+			self.assertFalse(safe_exec_utils.check_safe_sql_query(query, throw=False), query)
+
+	def test_sql_explain_analyze_blocked(self):
+		for query in (
+			"explain analyze update tabToDo set description=null",
+			"EXPLAIN ANALYSE delete from tabToDo",
+			"explain (analyze) update tabToDo set description=null",
+			"explain (costs off, analyze true) update tabToDo set description=null",
+			"explain/**/analyze update tabToDo set description=null",
+		):
+			self.assertFalse(safe_exec_utils.check_safe_sql_query(query, throw=False), query)
+
+		self.assertTrue(safe_exec_utils.check_safe_sql_query("explain select name from tabToDo", throw=False))
+
 	def test_query_builder(self):
 		_locals = dict(out=None)
 		safe_exec(
@@ -87,6 +217,19 @@ class TestSafeExec(IntegrationTestCase):
 
 		# Allowed read query
 		frappe.render_template(""" {{ frappe.qb.from_("User").select("*").run() }} """)
+
+	def test_auth_table_not_readable(self):
+		with self.set_user("Guest"):
+			for template in (
+				"""{{ frappe.db.sql("select password from __Auth") }}""",
+				"""{{ frappe.qb.from_("__Auth").select("password").run() }}""",
+				"""{{ frappe.db.exists("__Auth", {"name": "Administrator"}) }}""",
+			):
+				self.assertRaises(frappe.PermissionError, render_template, template)
+
+			self.assertEqual(render_template("""{{ frappe.db.exists("User", "Guest") }}"""), "Guest")
+
+		self.assertRaises(frappe.PermissionError, safe_exec, """frappe.db.sql("select * from `__Auth`")""")
 
 	def test_call(self):
 		# call non whitelisted method
@@ -416,7 +559,8 @@ class TestSafeDoc(IntegrationTestCase):
 
 class TestNoSafeExec(IntegrationTestCase):
 	def test_safe_exec_disabled_by_default(self):
-		self.assertRaises(ServerScriptNotEnabled, safe_exec, "pass")
+		with patch("frappe.get_common_site_config", return_value={}):
+			self.assertRaises(ServerScriptNotEnabled, safe_exec, "pass")
 
 
 class TestJinjaGlobals(IntegrationTestCase):
@@ -424,6 +568,8 @@ class TestJinjaGlobals(IntegrationTestCase):
 		first = get_jenv()
 		# reinit to create a new local ctx, this "simulates" two request running in two diff
 		# thread.
+		frappe.db.rollback()
+		frappe.db.close()
 		frappe.init(frappe.local.site, force=True)
 		frappe.connect()
 		second = get_jenv()
@@ -450,3 +596,35 @@ class TestJinjaGlobals(IntegrationTestCase):
 		self.assertIsNot(jenv_restricted.globals, jenv_unrestricted.globals)
 		self.assertIs(get_jenv(restrict_globals=True), jenv_restricted)
 		self.assertIs(get_jenv(restrict_globals=False), jenv_unrestricted)
+
+	def test_module_path_hook_excludes_merely_imported_functions(self):
+		"""Module-path jinja hooks must not expose functions merely imported into that module."""
+		from subprocess import check_output
+
+		fixture = types.ModuleType("frappe_test_jinja_hook_fixture")
+
+		def run_echo(cmd):
+			# uses the module-level import internally; this must keep working
+			return check_output(cmd)
+
+		run_echo.__module__ = fixture.__name__
+		fixture.run_echo = run_echo
+		fixture.check_output = check_output  # imported, not defined here
+
+		with (
+			patch.object(
+				frappe,
+				"get_hooks",
+				return_value={"methods": ["frappe_test_jinja_hook_fixture"], "filters": []},
+			),
+			patch.object(frappe, "get_module", return_value=fixture),
+		):
+			method_dict, _ = get_jinja_hooks()
+
+		self.assertIn("run_echo", method_dict)
+		self.assertIs(method_dict["run_echo"], run_echo)
+		self.assertNotIn("check_output", method_dict)
+
+		# the filter only controls what's exposed to templates; the function's own
+		# internal use of the imported name is completely unaffected
+		self.assertEqual(method_dict["run_echo"](["echo", "ok"]).strip(), b"ok")

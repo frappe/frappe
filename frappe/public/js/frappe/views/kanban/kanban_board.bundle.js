@@ -1,4 +1,6 @@
-// TODO: Refactor for better UX
+// @deprecated Classic Kanban board renderer, superseded by views/kanban_v2/.
+// Used for boards with "Use Kanban v2" (Kanban Board.use_kanban_v2) off, which
+// are boards made before v2. Do not add features here; port them to kanban_v2.
 //
 // Kanban runs in two steps for speed:
 //
@@ -122,7 +124,7 @@ if (frappe.views.KanbanView) {
 				var board = store.board;
 				fetch_customization(doctype)
 					.then(function (doc) {
-						return modify_column_field_in_c11n(doc, board, col.title, action);
+						return modify_column_field_in_customization(doc, board, col.title, action);
 					})
 					.then(save_customization)
 					.then(function () {
@@ -165,9 +167,8 @@ if (frappe.views.KanbanView) {
 				store.update_state({ cards });
 
 				if (field && !quick_entry) {
-					return insert_doc(doc).then(function (r) {
+					return insert_doc(doc).then(function (updated_doc) {
 						// update the card in place with the updated doc
-						const updated_doc = r.message;
 						const index = store.cards.findIndex((card) => card.name === old_name);
 						const card = prepare_card(updated_doc, store);
 						const new_cards = store.cards.slice();
@@ -301,11 +302,9 @@ if (frappe.views.KanbanView) {
 						},
 						callback: (r) => {
 							var board = r.message[0];
-							var updated_cards = r.message[1];
-							var cards = update_cards_column(updated_cards);
 							var columns = prepare_columns(board.columns);
 							store.update_state({
-								cards: cards,
+								cards: store.cards,
 								columns: columns,
 							});
 						},
@@ -421,8 +420,7 @@ if (frappe.views.KanbanView) {
 	// The store lives outside any Vue app, so it gets its own pinia instance.
 	var store = use_kanban_store(createPinia());
 
-	// vuex-style watch_store(); getters written as (state) => state.x keep
-	// working because pinia exposes state props directly on the store.
+	// Watch a store getter and run the callback on change.
 	function watch_store(getter, callback) {
 		return watch(() => getter(store), callback);
 	}
@@ -485,6 +483,7 @@ if (frappe.views.KanbanView) {
 		};
 
 		self.teardown = function () {
+			cancelAnimationFrame(self.order_sync_frame);
 			self.unwatchers.forEach((unwatch) => unwatch());
 			self.unwatchers = [];
 			self.columns.forEach((column) => column.unwatch && column.unwatch());
@@ -520,7 +519,7 @@ if (frappe.views.KanbanView) {
 				}, show_empty_state)
 			);
 
-			requestAnimationFrame(() => {
+			self.order_sync_frame = requestAnimationFrame(() => {
 				store.update_order();
 			});
 		}
@@ -533,7 +532,6 @@ if (frappe.views.KanbanView) {
 				self.$kanban_board.appendTo(self.wrapper);
 			}
 
-			self.$filter_area = self.cur_list.$page.find(".active-tag-filters");
 			bind_events();
 			setup_sortable();
 		}
@@ -691,38 +689,24 @@ if (frappe.views.KanbanView) {
 
 			if (!archived_columns.length) return;
 
-			var options = archived_columns.reduce(function (a, b) {
-				return (
-					a +
-					`<li><a class='option'>" +
-					"<span class='ellipsis' style='max-width: 100px; display: inline-block'>" +
-					__(b.title) + "</span>" +
-					"<button style='float:right;' data-column='" + b.title +
-					"' class='btn btn-default btn-xs restore-column text-muted'>"
-					+ __('Restore') + "</button></a></li>`
-				);
-			}, "");
-			var $dropdown = $(
-				"<div class='dropdown pull-right'>" +
-					"<a class='text-muted dropdown-toggle' data-toggle='dropdown'>" +
-					"<span class='dropdown-text'>" +
-					__("Archived Columns") +
-					"</span><i class='caret'></i></a>" +
-					"<ul class='dropdown-menu'>" +
-					options +
-					"</ul>" +
-					"</div>"
-			);
+			var $trigger = $(`<a class="text-muted float-right"></a>`)
+				.text(__("Archived Columns"))
+				.append(`<i class="caret"></i>`);
+			list_row_right.html($trigger);
 
-			list_row_right.html($dropdown);
-
-			$dropdown.find(".dropdown-menu").on("click", "button.restore-column", function () {
-				var column_title = $(this).data().column;
-				var col = {
-					title: column_title,
-					status: "Archived",
-				};
-				store.restore_column(col);
+			new frappe.ui.Dropdown({
+				trigger: $trigger,
+				options: [
+					{
+						group: __("Restore"),
+						options: archived_columns.map((col) => ({
+							label: __(col.title),
+							icon: "archive-restore",
+							onclick: () =>
+								store.restore_column({ title: col.title, status: "Archived" }),
+						})),
+					},
+				],
 			});
 		}
 
@@ -794,7 +778,7 @@ if (frappe.views.KanbanView) {
 			bind_options();
 
 			column_registry[column.title] = {
-				// Links memory cleanup (KanbanView) with what is on screen (virt_state).
+				// Per-column helpers used by KanbanView to render and trim cards.
 				/** Full saved-order index of the first card currently rendered in this column. */
 				get_dom_list_offset() {
 					return get_column_dom_list_offset(self.$kanban_cards);
@@ -1216,8 +1200,7 @@ if (frappe.views.KanbanView) {
 					move.from_order = orders.from_order;
 					move.to_order = orders.to_order;
 
-					// Wrapped in a native promise (as vuex dispatch did): the deferred's
-					// .done/.fail/.always are intentionally not exposed to the handlers below.
+					// Wrap in a promise; call sites still use .done/.fail/.always.
 					const request = Promise.resolve(store.update_order_for_single_card(move));
 					const affected_columns =
 						from_colname === to_colname ? [from_colname] : [from_colname, to_colname];
@@ -1311,8 +1294,7 @@ if (frappe.views.KanbanView) {
 						var card_title = $textarea.val();
 						$new_card_area.hide();
 						$textarea.val("");
-						// add_card returns undefined on the quick-entry path, so
-						// normalize to a promise (as vuex dispatch did).
+						// add_card may return undefined; normalize to a promise.
 						Promise.resolve(
 							store.add_card({
 								card_title,
@@ -1340,28 +1322,23 @@ if (frappe.views.KanbanView) {
 				return;
 			}
 
-			self.$kanban_column
-				.find(".column-options .dropdown-menu")
-				.on("click", "[data-action]", function () {
-					var $btn = $(this);
-					var action = $btn.data().action;
-
-					if (action === "archive") {
-						store.archive_column(column);
-					} else if (action === "indicator") {
-						var color = $btn.data().indicator;
-						store.set_indicator({ column, color });
-					}
-				});
-
-			get_column_indicators(function (indicators) {
-				let html = `<li class="button-group">${indicators
-					.map((indicator) => {
-						let classname = frappe.scrub(indicator, "-");
-						return `<div data-action="indicator" data-indicator="${indicator}" class="btn btn-default btn-xs indicator-pill ${classname}"></div>`;
-					})
-					.join("")}</li>`;
-				self.$kanban_column.find(".column-options .dropdown-menu").append(html);
+			new frappe.ui.Dropdown({
+				trigger: self.$kanban_column.find(".column-options > a"),
+				options: [
+					{ label: __("Archive"), onclick: () => store.archive_column(column) },
+					{
+						label: __("Color"),
+						submenu: () =>
+							new Promise((resolve) => get_column_indicators(resolve)).then(
+								(indicators) =>
+									indicators.map((color) => ({
+										label: __(color),
+										css_class: `indicator ${frappe.scrub(color, "-")}`,
+										onclick: () => store.set_indicator({ column, color }),
+									}))
+							),
+					},
+				],
 			});
 		}
 
@@ -1604,7 +1581,7 @@ if (frappe.views.KanbanView) {
 		});
 	}
 
-	function modify_column_field_in_c11n(doc, board, title, action) {
+	function modify_column_field_in_customization(doc, board, title, action) {
 		doc.fields.forEach(function (df) {
 			if (df.fieldname === board.field_name && df.fieldtype === "Select") {
 				if (!df.options) df.options = "";
@@ -1649,15 +1626,10 @@ if (frappe.views.KanbanView) {
 	}
 
 	function insert_doc(doc) {
-		return frappe.call({
-			method: "frappe.client.insert",
-			args: {
-				doc: doc,
-			},
-			callback: function () {
-				frappe.model.clear_doc(doc.doctype, doc.name);
-				frappe.show_alert({ message: __("Saved"), indicator: "green" }, 1);
-			},
+		return frappe.db.insert(doc).then((saved) => {
+			frappe.model.clear_doc(doc.doctype, doc.name);
+			frappe.show_alert({ message: __("Saved"), indicator: "green" }, 1);
+			return saved;
 		});
 	}
 

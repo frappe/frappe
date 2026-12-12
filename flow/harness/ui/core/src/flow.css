@@ -1,0 +1,4 @@
+/* All of Flow's styles, for an app that is Flow's alone: import once, after Tailwind's layers.
+   An app that shows the chat on one of its own pages imports chat.css alone. */
+@import "./chat.css";
+@import "./window.css";

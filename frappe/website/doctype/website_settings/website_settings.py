@@ -19,6 +19,7 @@ class WebsiteSettings(Document):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.core.doctype.has_role.has_role import HasRole
 		from frappe.types import DF
 		from frappe.website.doctype.top_bar_item.top_bar_item import TopBarItem
 		from frappe.website.doctype.website_route_redirect.website_route_redirect import WebsiteRouteRedirect
@@ -50,8 +51,8 @@ class WebsiteSettings(Document):
 		home_page: DF.Data | None
 		indexing_authorization_code: DF.Data | None
 		indexing_refresh_token: DF.Data | None
+		indexing_refresh_token_secret: DF.Password | None
 		max_signups_per_minute: DF.Int
-		navbar_search: DF.Check
 		navbar_template: DF.Link | None
 		navbar_template_values: DF.Code | None
 		robots_txt: DF.Code | None
@@ -59,6 +60,7 @@ class WebsiteSettings(Document):
 		show_account_deletion_link: DF.Check
 		show_footer_on_login: DF.Check
 		show_language_picker: DF.Check
+		signup_roles: DF.Table[HasRole]
 		splash_image: DF.AttachImage | None
 		subdomain: DF.SmallText | None
 		title_prefix: DF.Data | None
@@ -157,13 +159,13 @@ class WebsiteSettings(Document):
 	def get_access_token(self):
 		from frappe.integrations.google_oauth import GoogleOAuth
 
-		if not self.indexing_refresh_token:
+		if not self.indexing_refresh_token_secret:
 			button_label = frappe.bold(_("Allow API Indexing Access"))
 			raise frappe.ValidationError(_("Click on {0} to generate Refresh Token.").format(button_label))
 
 		oauth_obj = GoogleOAuth("indexing")
 		res = oauth_obj.refresh_access_token(
-			self.get_password(fieldname="indexing_refresh_token", raise_exception=False)
+			self.get_password(fieldname="indexing_refresh_token_secret", raise_exception=False)
 		)
 
 		return res.get("access_token")
@@ -201,7 +203,6 @@ def get_website_settings(context=None):
 		"title_prefix",
 		"navbar_template",
 		"footer_template",
-		"navbar_search",
 		"enable_view_tracking",
 		"footer_logo",
 		"call_to_action",
@@ -223,6 +224,16 @@ def get_website_settings(context=None):
 
 	if settings.address:
 		context["footer_address"] = settings.address
+
+	for k in ("navbar_template", "footer_template"):
+		if template := settings.get(k):
+			values = frappe.parse_json(settings.get(f"{k}_values") or "{}")
+			try:
+				fields = {f.fieldname for f in frappe.get_cached_doc("Web Template", template).fields}
+			except frappe.DoesNotExistError:
+				frappe.clear_last_message()
+				fields = set()
+			context[f"{k}_values"] = {key: value for key, value in values.items() if key in fields}
 
 	if frappe.request:
 		context.url = quote(str(get_request_site_address(full_address=True)), safe="/:")
@@ -300,6 +311,31 @@ def modify_header_footer_items(items: list):
 	return top_items
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_auto_account_deletion():
 	return frappe.db.get_single_value("Website Settings", "auto_account_deletion")
+
+
+def get_signup_roles() -> list[str]:
+	return [row.role for row in frappe.get_website_settings("signup_roles") or []]
+
+
+SIGNUP_ROLE_ROW = {
+	"parent": "Website Settings",
+	"parenttype": "Website Settings",
+	"parentfield": "signup_roles",
+}
+
+
+def add_signup_role(role: str):
+	"""Give `role` to every new signup. Writes the row only, so the rest of Website Settings is not validated."""
+	if frappe.db.exists("Has Role", {**SIGNUP_ROLE_ROW, "role": role}):
+		return
+	idx = frappe.db.count("Has Role", SIGNUP_ROLE_ROW) + 1
+	frappe.get_doc({"doctype": "Has Role", **SIGNUP_ROLE_ROW, "role": role, "idx": idx}).db_insert()
+	frappe.clear_document_cache("Website Settings", "Website Settings")
+
+
+def remove_signup_role(role: str):
+	frappe.db.delete("Has Role", {**SIGNUP_ROLE_ROW, "role": role})
+	frappe.clear_document_cache("Website Settings", "Website Settings")

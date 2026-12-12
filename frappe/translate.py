@@ -135,7 +135,7 @@ def get_messages_for_boot():
 	return get_all_translations(frappe.local.lang)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @http_cache(max_age=31536000)
 def get_boot_translations(lang: str | None = None) -> dict[str, str]:
 	"""Return all translations for the current user's language."""
@@ -587,7 +587,7 @@ def get_all_messages_from_js_files(app_name=None):
 	for app in [app_name] if app_name else frappe.get_installed_apps(_ensure_on_bench=True):
 		if os.path.exists(frappe.get_app_path(app, "public")):
 			for basepath, folders, files in os.walk(frappe.get_app_path(app, "public")):  # noqa: B007
-				if "frappe/public/js/lib" in basepath:
+				if "frappe/public/js/lib" in basepath or "public/dist" in basepath:
 					continue
 
 				for fname in files:
@@ -644,23 +644,25 @@ def get_messages_from_file(path: str) -> list[tuple[str, str, str | None, int]]:
 
 def extract_messages_from_python_code(code: str) -> list[tuple[int, str, str | None]]:
 	"""Extracts translatable strings from Python code using babel."""
-	from babel.messages.extract import extract_python
+	from frappe.gettext.extractors.python import extract
 
 	messages = []
 
-	for message in extract_python(
+	for message in extract(
 		io.BytesIO(code.encode()),
 		keywords=["_", "_lt", "N_"],
 		comment_tags=(),
 		options={},
 	):
-		lineno, _func, args, _comments = message
+		lineno, func, args, _comments = message
 
-		if not args or not args[0]:
+		if func == "pgettext":
+			context, source_text = args
+		else:
+			context, source_text = None, args[0] if isinstance(args, tuple) else args
+
+		if not source_text:
 			continue
-
-		source_text = args[0] if isinstance(args, tuple) else args
-		context = args[1] if len(args) == 2 else None
 
 		messages.append((lineno, source_text, context))
 
@@ -912,7 +914,7 @@ def deduplicate_messages(messages):
 	return [next(g) for k, g in itertools.groupby(messages, op)]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_translations_for_source(source: str | None = None, translation_dict: str | dict | None = None):
 	if not (source and translation_dict):
 		return
@@ -947,7 +949,7 @@ def update_translations_for_source(source: str | None = None, translation_dict: 
 	return translation_records
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
 def get_all_languages(with_language_name: bool = False) -> list:
 	"""Return all enabled language codes ar, ch etc."""
 
@@ -987,6 +989,13 @@ def print_language(language: str):
 	    html = frappe.get_print(...)
 	```
 	"""
+	# a background job resolves its user's language on the first translation, which
+	# would undo the requested one mid-print — settle it before switching
+	job = getattr(frappe.local, "job", None)
+	if job is not None and not job.lang_resolved:
+		frappe.set_user_lang(job.user)
+		job.lang_resolved = True
+
 	if not language or language == frappe.local.lang:
 		# do nothing
 		yield
@@ -1002,12 +1011,12 @@ def print_language(language: str):
 	frappe.local.jenv_restricted = None
 	frappe.local.jenv_unrestricted = None
 
-	yield
-
-	# restore original values
-	frappe.local.lang = _lang
-	frappe.local.jenv_restricted = _jenv_restricted
-	frappe.local.jenv_unrestricted = _jenv_unrestricted
+	try:
+		yield
+	finally:
+		frappe.local.lang = _lang
+		frappe.local.jenv_restricted = _jenv_restricted
+		frappe.local.jenv_unrestricted = _jenv_unrestricted
 
 
 # Backward compatibility

@@ -49,6 +49,7 @@ frappe.ui.form.FormTour = class FormTour {
 
 		if (on_finish) this.on_finish = on_finish;
 
+		await frappe.require("driver.bundle.js");
 		this.init_driver();
 		if (this.tour.include_name_field) this.include_name_field();
 		this.build_steps();
@@ -330,7 +331,10 @@ frappe.ui.form.FormTour = class FormTour {
 				this.driver.moveNext();
 				this.driver.overlay.refresh();
 
-				modal_element.closest(".modal").on("hidden.bs.modal", () => {
+				const dialog = frappe.ui.open_dialogs.find((d) =>
+					d.$wrapper.is(modal_element.closest(".modal"))
+				);
+				dialog?.on("hidden", () => {
 					this.driver.moveNext();
 				});
 			}, 500);

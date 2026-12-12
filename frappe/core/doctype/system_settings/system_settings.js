@@ -2,6 +2,7 @@ frappe.ui.form.on("System Settings", {
 	refresh: function (frm) {
 		frappe.call({
 			method: "frappe.core.doctype.system_settings.system_settings.load",
+			type: "GET",
 			callback: function (data) {
 				frappe.all_timezones = data.message.timezones;
 				frm.set_df_property("time_zone", "options", frappe.all_timezones);
@@ -17,12 +18,13 @@ frappe.ui.form.on("System Settings", {
 			},
 		});
 
-		frappe.xcall("frappe.apps.get_apps").then((r) => {
+		frappe.xcall("frappe.apps.get_apps", undefined, "GET").then((r) => {
 			let apps = r?.map((r) => r.name) || [];
 			frm.set_df_property("default_app", "options", ["", ...apps]);
 		});
 
 		frm.trigger("set_rounding_method_options");
+		frm.trigger("set_ai_agent_help");
 	},
 	enable_password_policy: function (frm) {
 		if (frm.doc.enable_password_policy == 0) {
@@ -90,5 +92,32 @@ frappe.ui.form.on("System Settings", {
 
 			field.refresh();
 		}
+	},
+
+	set_ai_agent_help(frm) {
+		const help = frappe.ui.ai_agent_help;
+		const endpoint = frappe.utils.escape_html(help.mcp_endpoint());
+
+		frm.set_df_property(
+			"enable_mcp",
+			"description",
+			[
+				__("Connect MCP clients to {0}.", [`<code>${endpoint}</code>`]),
+				__(
+					"Clients sign in with OAuth: they open this site's login and ask you to allow access. Configure this in {0}.",
+					[
+						frappe.utils.get_form_link(
+							"OAuth Settings",
+							"OAuth Settings",
+							true,
+							__("OAuth Settings")
+						),
+					]
+				),
+				__("For more information, see the {0}.", [help.docs_link_html()]),
+			].join("<br>")
+		);
+
+		frm.get_field("frappectl_help").html(help.frappectl_html());
 	},
 });

@@ -1,4 +1,5 @@
 import datetime
+import json
 import re
 import warnings
 from functools import lru_cache
@@ -18,7 +19,7 @@ from pypika.terms import (
 import frappe
 from frappe import _
 from frappe.boot import get_additional_filters_from_hooks
-from frappe.database.operator_map import NESTED_SET_OPERATORS, OPERATOR_MAP
+from frappe.database.operator_map import NESTED_SET_OPERATORS, OPERATOR_MAP, func_is
 from frappe.database.utils import (
 	DefaultOrderBy,
 	FilterValue,
@@ -30,12 +31,18 @@ from frappe.database.utils import (
 	is_order_by_in_select,
 )
 from frappe.model import CORE_DOCTYPES as PERMITTED_CORE_DOCTYPES
-from frappe.model import OPTIONAL_FIELDS, get_permitted_fields
-from frappe.model.base_document import DOCTYPES_FOR_DOCTYPE
-from frappe.model.document import Document
+from frappe.model import (
+	DEFAULT_FIELDS,
+	OPTIONAL_FIELDS,
+	child_table_fields,
+	get_permitted_fields,
+	numeric_fieldtypes,
+)
+from frappe.model.document import DOCTYPES_FOR_DOCTYPE, Document
 from frappe.query_builder import Criterion, Field, Order, functions
 from frappe.query_builder.custom import Month, MonthName, Quarter, Year
 from frappe.query_builder.terms import SubQuery
+from frappe.query_builder.utils import render_criterion
 
 CORE_DOCTYPES = DOCTYPES_FOR_DOCTYPE | frozenset(
 	(
@@ -49,6 +56,39 @@ CORE_DOCTYPES = DOCTYPES_FOR_DOCTYPE | frozenset(
 		"Series",
 	)
 )
+
+
+TABLES_WITHOUT_DOCTYPE = frozenset(("Singles", "Sessions", "Series"))
+STANDARD_FIELDS = DEFAULT_FIELDS | OPTIONAL_FIELDS | frozenset(child_table_fields)
+
+# What MariaDB coerces `''` to in `is set`; postgres rejects `''` for these columns.
+# No real date equals MariaDB's zero date, so only NULL is empty for dates.
+IS_SET_EMPTY_VALUES: dict[str, int | str | None] = {
+	**dict.fromkeys((*numeric_fieldtypes, "Rating", "Duration"), 0),
+	"Time": "00:00:00",
+	"Date": None,
+	"Datetime": None,
+}
+# A NULL column's stand-in in db_query-style IFNULL filters; no real date is 0001-01-01.
+IFNULL_FALLBACK_VALUES = {**IS_SET_EMPTY_VALUES, "Date": "0001-01-01", "Datetime": "0001-01-01"}
+
+
+class EscapedLikeCriterion(Criterion):
+	def __init__(self, criterion: Criterion):
+		super().__init__()
+		self.criterion = criterion
+		criterion.has_escape_clause = True
+
+	def nodes_(self):
+		yield self
+		yield from self.criterion.nodes_()
+
+	def get_sql(self, **kwargs: Any) -> str:
+		return f"{self.criterion.get_sql(**kwargs)} ESCAPE '!'"
+
+
+class JSONColumnCast(functions.Cast):
+	"""Cast this engine adds to a postgres `json` column, as opposed to a caller-supplied Cast."""
 
 
 def _cast_autoincrement_name(field: Field, doctype: str) -> Term:
@@ -145,6 +185,71 @@ def _apply_datetime_field_filter_conversion(between_values: tuple | list, doctyp
 	return (from_val, to_val)
 
 
+def get_between_date_filter(value, df=None) -> str:
+	"""Handle datetime filter bounds for between filter values.
+
+	If date is passed but fieldtype is datetime then
+	        from part is converted to start of day and to part is converted to end of day.
+	If any of filter part (to or from) are missing then:
+	        start or end of current day is assumed as fallback.
+	If fieldtypes match with filter values then:
+	        no change is applied.
+	"""
+	from frappe.utils.data import convert_type_for_between_filters
+
+	fieldtype = (df and df.fieldtype) or "Datetime"
+
+	from_date = frappe.utils.nowdate()
+	to_date = frappe.utils.nowdate()
+
+	if value and isinstance(value, list | tuple):
+		if len(value) >= 1:
+			from_date = value[0]
+		if len(value) >= 2:
+			to_date = value[1]
+
+	if fieldtype == "Datetime":
+		from_date = convert_type_for_between_filters(from_date, set_time=datetime.time())
+		to_date = convert_type_for_between_filters(to_date, set_time=datetime.time(23, 59, 59, 999999))
+		return f"'{frappe.db.format_datetime(from_date)}' AND '{frappe.db.format_datetime(to_date)}'"
+
+	return f"'{frappe.db.format_date(from_date)}' AND '{frappe.db.format_date(to_date)}'"
+
+
+def get_additional_filter_field(additional_filters_config, f, value):
+	additional_filter = additional_filters_config[f.operator.lower()]
+	f = frappe._dict(frappe.get_attr(additional_filter["get_field"])())
+	if f.query_value:
+		for option in f.options:
+			option = frappe._dict(option)
+			if option.value == value:
+				f.value = option.query_value
+	return f
+
+
+def get_date_range(operator: str, value: str):
+	from frappe.utils import get_timespan_date_range
+
+	timespan_map = {
+		"1 week": "week",
+		"1 month": "month",
+		"3 months": "quarter",
+		"6 months": "6 months",
+		"1 year": "year",
+	}
+	period_map = {
+		"previous": "last",
+		"next": "next",
+	}
+
+	if operator != "timespan":
+		timespan = f"{period_map[operator]} {timespan_map[value]}"
+	else:
+		timespan = value
+
+	return get_timespan_date_range(timespan)
+
+
 if TYPE_CHECKING:
 	from frappe.query_builder import DocType
 
@@ -157,6 +262,9 @@ SIMPLE_FIELD_PATTERN = re.compile(r"^\w+$")
 
 # Pattern for detecting SQL function calls: identifier followed by opening parenthesis
 FUNCTION_CALL_PATTERN = re.compile(r"^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\(", flags=re.ASCII)
+
+# `nulls first` / `nulls last` at the end of an Order By declaration
+NULLS_ORDER_PATTERN = re.compile(r"\s+nulls\s+(first|last)$", flags=re.IGNORECASE)
 
 
 # Pattern to validate field names in SELECT:
@@ -229,6 +337,15 @@ OPERATOR_MAPPING = {
 
 
 class Engine:
+	def __init__(self, db=None):
+		"""Build queries for `db`, defaulting to the site's primary connection.
+
+		A `Database` instance that is not `frappe.local.db` -- a replica, or the log
+		database -- needs its own dialect and its own `db_type` checks, otherwise it builds
+		MariaDB SQL and hands it to SQLite.
+		"""
+		self.db = db
+
 	def get_query(
 		self,
 		table: str | Table,
@@ -265,25 +382,26 @@ class Engine:
 			validate_filters: DEPRECATED. Will be removed in future versions.
 		"""
 
-		qb = frappe.local.qb
-		db_type = frappe.local.db.db_type
+		db = self.db or frappe.local.db
+		qb = db.qb
+		db_type = db.db_type
 
 		self.is_mariadb = db_type == "mariadb"
 		self.is_postgres = db_type == "postgres"
 		self.is_sqlite = db_type == "sqlite"
 		self.user = user or frappe.session.user
-		self.parent_doctype = parent_doctype
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
 		self._user_permissions = None
-		self.function_aliases = set()
 		self.field_aliases = set()
 		self.db_query_compat = db_query_compat
 		self.permitted_fields_cache = {}  # Cache for get_permitted_fields results
 		self.is_aggregate_query = False
 		self._grouped_queries = set()
 		self._joined_link_tables = []
+		self.link_table_aliases = {}
+		self.link_table_counts = {}
 
 		assert db_type in ("mariadb", "postgres", "sqlite"), f"unexpected db_type: {db_type}"
 
@@ -295,13 +413,14 @@ class Engine:
 			self.table = qb.DocType(table)
 
 		assert isinstance(self.doctype, str) and self.doctype, "doctype must be a non-empty string"
+		self.parent_doctype = parent_doctype if parent_doctype and frappe.is_table(self.doctype) else None
 
 		if frappe.flags.get("ignore_user_permissions_for_doctype") == self.doctype:
 			self.ignore_user_permissions = True
 
 		if self.apply_permissions:
 			self.check_select_permission()
-			self.permission_doctype = parent_doctype or self.doctype
+			self.permission_doctype = self.parent_doctype or self.doctype
 			self.permission_table = (
 				qb.DocType(self.permission_doctype) if self.permission_doctype != self.doctype else self.table
 			)
@@ -315,7 +434,7 @@ class Engine:
 			self.query = qb.from_(self.table, immutable=False).delete()
 		else:
 			self.query = qb.from_(self.table, immutable=False)
-			self.apply_fields(fields)
+			self.apply_fields(fields, cast_json_columns=self.is_postgres and bool(distinct or group_by))
 			is_select = True
 
 		self.apply_filters(filters)
@@ -330,9 +449,10 @@ class Engine:
 			if not isinstance(offset, int) or offset < 0:
 				frappe.throw(_("Offset must be a non-negative integer"), TypeError)
 
-			# In MariaDB and SQLite, offset requires limit
+			# In MariaDB and SQLite, offset requires limit. MAX_LIMIT overflows SQLite's signed
+			# integers, but SQLite reads a negative limit as no limit.
 			if not self.is_postgres and not limit:
-				self.query = self.query.limit(MAX_LIMIT)
+				self.query = self.query.limit(-1 if self.is_sqlite else MAX_LIMIT)
 
 			self.query = self.query.offset(offset)
 
@@ -387,29 +507,36 @@ class Engine:
 		self.query.immutable = True
 		return self.query
 
-	def apply_fields(self, fields):
+	def apply_fields(self, fields, cast_json_columns: bool = False):
 		self.fields = self.parse_fields(fields)
-
-		# Track field aliases for use in group_by/order_by
-		for field in self.fields:
-			if isinstance(field, Field | DynamicTableField | AggregateFunction) and field.alias:
-				self.field_aliases.add(field.alias)
 
 		if self.apply_permissions:
 			self.fields = self.apply_field_permissions()
 
+		# Track field aliases for use in group_by/order_by
+		for field in self.fields:
+			if alias := getattr(field, "alias", None):
+				self.field_aliases.add(alias)
+
 		if not self.fields:
 			self.fields = [self.table.name]
+
+		if cast_json_columns:
+			# DISTINCT and GROUP BY need the selected expression to match the clause's. Runs
+			# after the permission pass, which only checks Field terms.
+			self.fields = self._cast_json_select_fields(self.fields)
 
 		self.query._child_queries = []
 		self.query._name_field_injected = False
 		has_select_field = False
 		has_child_queries = False
 		has_name_field = False
+		# the main table's own name under any alias, not a joined table's: distinct rows map to documents
+		selects_own_name = False
 
 		for field in self.fields:
 			if isinstance(field, DynamicTableField):
-				self.query = field.apply_select(self.query, engine=self)
+				self.query = field.apply_select(self.query, engine=self, cast_json=cast_json_columns)
 				has_select_field = True
 			elif isinstance(field, ChildQuery):
 				self.query._child_queries.append(field)
@@ -422,10 +549,16 @@ class Engine:
 
 				if isinstance(field, Star) or (is_source_name and alias in (None, "name")):
 					has_name_field = True
+				# child queries need the `name` key; distinct rows only need the column, under any alias
+				if isinstance(field, Star) or is_source_name:
+					# an unbound name is the main table's: with a join, SQL rejects it as ambiguous
+					selects_own_name = selects_own_name or getattr(field, "table", None) in (None, self.table)
 
 		if not has_select_field:
 			self.query = self.query.select(self.table.name)
-			has_name_field = True
+			has_name_field = selects_own_name = True
+
+		self.query._selects_own_name = selects_own_name
 
 		if has_child_queries and not has_name_field:
 			self.query = self.query.select(self.table.name)
@@ -618,8 +751,6 @@ class Engine:
 		additional_filters_config = get_additional_filters_from_hooks()
 		if operator.lower() in additional_filters_config:
 			f = frappe._dict(doctype=doctype or self.doctype, fieldname=field, operator=operator, value=value)
-			from frappe.model.db_query import get_additional_filter_field
-
 			resolved = get_additional_filter_field(additional_filters_config, f, value)
 			operator = resolved.get("operator")
 			value = resolved.get("value", value)
@@ -629,13 +760,13 @@ class Engine:
 		# Child/link table fields live in a different doctype than the parent; NULL-fallback
 		# typing must resolve against the field's own doctype, else a numeric child field gets
 		# an empty-string fallback and postgres rejects `COALESCE(col, '') < 200`.
-		filter_doctype = doctype or self.doctype
-		field_table = getattr(_field, "table", None)
-		if field_table is not None:
-			try:
-				filter_doctype = get_doctype_name(field_table.get_sql())
-			except Exception:
-				pass
+		filter_doctype = self._get_field_doctype(_field, doctype or self.doctype)
+		filter_field_name = (
+			field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
+		).split(".")[-1]
+		# postgres `json` has no comparison operators, so compare the column's text instead
+		comparison_field = self._cast_json_column(_field, filter_doctype)
+		is_json_column = comparison_field is not _field
 
 		if isinstance(value, Field):
 			_value = value
@@ -646,17 +777,37 @@ class Engine:
 		if isinstance(value, Document):
 			frappe.throw(_("Document cannot be used as a filter value"))
 		_operator = operator
+		escape_like = False
+
+		if (
+			isinstance(field, str)
+			and field in ("_assign", "_liked_by")
+			and _operator.casefold() in ("in", "not in")
+			and _value
+		):
+			values = _value.split(",") if isinstance(_value, str) else _value
+			if members := [v for v in values if v]:
+				member_operator = "=" if _operator.casefold() == "in" else "!="
+				criteria = [
+					self._build_criterion_for_simple_filter(field, v, member_operator, doctype)
+					for v in members
+				]
+				if empty_members := [v for v in values if not v]:
+					criteria.append(
+						self._build_criterion_for_simple_filter(field, empty_members, _operator, doctype)
+					)
+				return Criterion.any(criteria) if member_operator == "=" else Criterion.all(criteria)
 
 		# _assign and _liked_by store a JSON array of user ids, so `=`/`!=` never match a
 		# single member; treat them as `like`/`not like` against the serialized value.
 		if isinstance(field, str) and field in ("_assign", "_liked_by") and _operator in ("=", "!="):
 			_operator = "like" if _operator == "=" else "not like"
 			if isinstance(_value, str) and _value:
-				_value = f"%{_value}%"
+				member = json.dumps(_value).replace("!", "!!").replace("%", "!%").replace("_", "!_")
+				_value = f"%{member}%"
+				escape_like = True
 
 		if _operator.lower() in ("timespan", "previous", "next"):
-			from frappe.model.db_query import get_date_range
-
 			_value = get_date_range(_operator.lower(), _value)
 			_operator = "between"
 
@@ -671,8 +822,6 @@ class Engine:
 			if isinstance(_value, list | tuple) and len(_value) == 2:
 				_value = _apply_datetime_field_filter_conversion(_value, doctype or self.doctype, field)
 			elif isinstance(_value, str):
-				from frappe.model.db_query import get_between_date_filter
-
 				target_meta = frappe.get_meta(doctype or self.doctype)
 				df = target_meta.get_field(field)
 				_value = tuple(
@@ -701,8 +850,8 @@ class Engine:
 		if self.db_query_compat and _value is None and _operator.casefold() in ("in", "not in"):
 			_value = ("",)
 
-		if _operator in NESTED_SET_OPERATORS:
-			hierarchy = _operator
+		if _operator.casefold() in NESTED_SET_OPERATORS:
+			hierarchy = _operator.casefold()
 			docname = _value
 
 			# Use the original field name string for get_field if _field was converted
@@ -729,37 +878,10 @@ class Engine:
 			)
 			return operator_fn(_field, nodes or ("",))
 
-		# The `is` ("set"/"not set") operator compares against an empty string (`= ''`).
-		# MariaDB silently coerces `''` to the column's type (e.g. `0` for an int), but
-		# postgres rejects `date/numeric = ''` outright. Compare against the
-		# type-appropriate fallback instead so the same filter behaves identically on both
-		# backends (for a column that coerces `''` to its zero-value on MariaDB, the typed
-		# fallback yields the exact same match set). MariaDB keeps its existing path.
-		if self.is_postgres and _operator.casefold() == "is" and isinstance(_field, Field):
-			value_token = str(_value).strip().lower()
-			if value_token in ("set", "not set"):
-				is_field_name = (
-					field
-					if isinstance(field, str)
-					else (_field.name if hasattr(_field, "name") else str(_field))
-				)
-				if "." in is_field_name:
-					is_field_name = is_field_name.split(".")[-1]
-
-				fallback_sql = self._get_ifnull_fallback(filter_doctype, is_field_name)
-				if fallback_sql == "''":
-					fallback_value = ""
-				elif fallback_sql.startswith("'") and fallback_sql.endswith("'"):
-					fallback_value = fallback_sql[1:-1]
-				else:
-					try:
-						fallback_value = int(fallback_sql)
-					except (ValueError, TypeError):
-						fallback_value = fallback_sql
-
-				if value_token == "set":
-					return _field != fallback_value
-				return _field.isnull() | (_field == fallback_value)
+		if _operator.casefold() == "is" and isinstance(_field, Field):
+			return func_is(
+				comparison_field, _value, self._get_is_set_empty_value(filter_doctype, filter_field_name)
+			)
 
 		if (
 			self.is_postgres and _operator.casefold() == "like"
@@ -769,71 +891,40 @@ class Engine:
 			operator_fn = OPERATOR_MAP[_operator.casefold()]
 		if _value is None and isinstance(_field, Field):
 			if operator_fn == builtin_operator.ne:
-				filter_field_name = (
-					field
-					if isinstance(field, str)
-					else (_field.name if hasattr(_field, "name") else str(_field))
-				)
-				if "." in filter_field_name:
-					filter_field_name = filter_field_name.split(".")[-1]
-
-				target_doctype = filter_doctype
-				fallback_sql = self._get_ifnull_fallback(target_doctype, filter_field_name)
-
-				if fallback_sql == "''":
-					fallback_value = ""
-				elif fallback_sql.startswith("'") and fallback_sql.endswith("'"):
-					fallback_value = fallback_sql[1:-1]
-				else:
-					try:
-						fallback_value = int(fallback_sql)
-					except (ValueError, TypeError):
-						fallback_value = fallback_sql
-
-				return operator_fn(_field, ValueWrapper(fallback_value))
+				fallback_value = self._get_ifnull_fallback(filter_doctype, filter_field_name)
+				return operator_fn(comparison_field, ValueWrapper(fallback_value))
 			else:
 				return _field.isnull()
 		else:
-			filter_field_name = (
-				field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
-			)
-
-			if "." in filter_field_name:
-				filter_field_name = filter_field_name.split(".")[-1]
-
 			target_doctype = filter_doctype
 
 			# Skip applying ifnull if field already has null-handling function
 			if not isinstance(_field, functions.IfNull | functions.Coalesce) and self._should_apply_ifnull(
 				target_doctype, filter_field_name, _operator, _value
 			):
-				fallback_sql = self._get_ifnull_fallback(target_doctype, filter_field_name)
-				if fallback_sql == "''":
-					fallback_value = ""
-				elif fallback_sql.startswith("'") and fallback_sql.endswith("'"):
-					fallback_value = fallback_sql[1:-1]
-				else:
-					try:
-						fallback_value = int(fallback_sql)
-					except (ValueError, TypeError):
-						fallback_value = fallback_sql
-
+				fallback_value = self._get_ifnull_fallback(target_doctype, filter_field_name)
 				if fallback_value == _value:
 					if _operator == "=":
-						return _field.isnull() | _field.eq(_value)
+						return _field.isnull() | comparison_field.eq(_value)
 					elif _operator == "!=":
-						return operator_fn(_field, _value)
+						return operator_fn(comparison_field, _value)
 
-				_field = functions.IfNull(_field, ValueWrapper(fallback_value))
+				comparison_field = functions.IfNull(comparison_field, ValueWrapper(fallback_value))
 
 			if (
 				self.is_postgres
+				and not is_json_column
 				and _operator.casefold() in ("like", "not like", "ilike")
 				and is_non_text_field(target_doctype, filter_field_name)
 			):
-				_field = functions.Cast(_field, "varchar")
+				comparison_field = functions.Cast(comparison_field, "varchar")
 
-			return operator_fn(_field, _value)
+			if _operator.casefold() == "not in" and isinstance(_value, list | tuple | set) and None in _value:
+				fallback_value = self._get_ifnull_fallback(target_doctype, filter_field_name)
+				_value = tuple(fallback_value if v is None else v for v in _value)
+
+			criterion = operator_fn(comparison_field, _value)
+			return EscapedLikeCriterion(criterion) if escape_like else criterion
 
 	def _parse_nested_filters(self, nested_list: list | tuple) -> "Criterion | None":
 		"""Parses a nested filter list like [cond1, 'and', cond2, 'or', cond3, ...] into a pypika Criterion."""
@@ -1035,8 +1126,6 @@ class Engine:
 			else:
 				# Field belongs to the main doctype or doctype wasn't specified differently
 				# If doctype wasn't specified, and the field isn't a standard field and doesn't exist in main doctype, check child tables
-				from frappe.model import child_table_fields, default_fields, optional_fields
-
 				if self.doctype in CORE_DOCTYPES:
 					meta = None
 				else:
@@ -1048,7 +1137,7 @@ class Engine:
 				if (
 					meta
 					and not doctype
-					and target_fieldname not in default_fields + optional_fields + child_table_fields
+					and target_fieldname not in STANDARD_FIELDS
 					and not meta.has_field(target_fieldname)
 				):
 					for df in meta.get_table_fields(include_computed=True):
@@ -1098,10 +1187,24 @@ class Engine:
 		if fieldname in OPTIONAL_FIELDS:
 			return
 
-		# Skip field permission check if doctype has no permissions defined
 		meta = frappe.get_meta(doctype)
+		if not parent_doctype and meta.istable:
+			parent_doctype = self.parent_doctype or self.doctype
+
+		# Skip field permission check if doctype has no permissions defined
 		if not meta.get_permissions(parenttype=parent_doctype):
 			return
+
+		if (
+			not meta.has_field(fieldname)
+			and fieldname not in meta.get_valid_columns()
+			and fieldname not in frappe.db.OPTIONAL_COLUMNS
+		):
+			frappe.throw(
+				_("Field not found: {0}").format(frappe.bold(f"{doctype}.{fieldname}")),
+				frappe.ValidationError,
+				title=_("Invalid Field"),
+			)
 
 		# Don't allow querying child table fields if user has only "select" permission
 		permission_type = self.get_permission_type(doctype, parent_doctype)
@@ -1119,6 +1222,21 @@ class Engine:
 		permitted_fields = permission_source(doctype, parent_doctype, permission_type)
 
 		if fieldname not in permitted_fields:
+			df = meta.get_field(fieldname)
+			if (
+				df
+				and df.fieldtype in frappe.model.table_fields
+				and df.permlevel
+				in meta.get_permlevel_access(permission_type, parenttype=parent_doctype, user=self.user)
+			):
+				frappe.throw(
+					_("{0} is a table field. Use one of its fields instead, for example {1}.").format(
+						frappe.bold(f"{doctype}.{fieldname}"), frappe.bold(f"{fieldname}.name")
+					),
+					frappe.ValidationError,
+					title=_("Invalid Field"),
+				)
+
 			frappe.throw(
 				_("You do not have permission to access field: {0}").format(
 					frappe.bold(f"{doctype}.{fieldname}")
@@ -1180,7 +1298,14 @@ class Engine:
 			return self.permitted_fields_cache[cache_key]
 		else:
 			# for read permission, use standard permitted fields
-			return self._get_cached_permitted_fields(doctype, parenttype, permission_type)
+			permitted_fields = self._get_cached_permitted_fields(doctype, parenttype, permission_type)
+			if doctype == "User" and "user_type" not in permitted_fields:
+				# user_type is permlevel 1 but not itself sensitive, and the built-in
+				# Link-field search (user.user_query) filters by it for every caller.
+				# Allow it for filtering only - do not mutate the cached set, since that
+				# is also used to check permission for selecting/returning fields.
+				return permitted_fields | {"user_type"}
+			return permitted_fields
 
 	def parse_string_field(self, field: str):
 		"""
@@ -1380,14 +1505,14 @@ class Engine:
 			self._apply_default_order_by()
 			return
 
-		parsed_order_fields = self._validate_order_by(order_by)
-		for order_field, order_direction in parsed_order_fields:
+		for order_field, order_direction, nulls in self._validate_order_by(order_by):
 			if self.is_postgres and self.is_aggregate_query:
-				self.query = self.query.orderby(
-					self._normalize_postgres_order_field(order_field), order=order_direction
-				)
-			else:
-				self.query = self.query.orderby(order_field, order=order_direction)
+				order_field = self._normalize_postgres_order_field(order_field)
+			if nulls:
+				# `IS NULL` sorts NULLs the same way on every database, unlike `NULLS FIRST/LAST`
+				nulls_order = Order.desc if nulls == "first" else Order.asc
+				self.query = self.query.orderby(order_field.isnull(), order=nulls_order)
+			self.query = self.query.orderby(order_field, order=order_direction)
 
 	def _can_apply_distinct_order_by(self, order_by: str) -> bool:
 		if not isinstance(order_by, str):
@@ -1409,6 +1534,8 @@ class Engine:
 			terms = self._get_star_fields(term) if isinstance(term, Star) else [term]
 			selected_field_count += len(terms)
 			for term in terms:
+				if isinstance(term, JSONColumnCast):
+					term = term.args[0]
 				if not isinstance(term, Field):
 					continue
 				table = term.table if term.table is not None else self.table
@@ -1490,8 +1617,15 @@ class Engine:
 		if field_name.isdigit():
 			return int(field_name)
 
-		# Allow function aliases and field aliases - return as Field (no table prefix)
-		if field_name in self.function_aliases or field_name in self.field_aliases:
+		# Allow select-list aliases - return as Field (no table prefix)
+		if field_name in self.field_aliases:
+			# GROUP BY binds a name to the table column before the select-list alias; ORDER BY does not
+			if (
+				clause_name == "Group By"
+				and self.apply_permissions
+				and field_name in frappe.get_meta(self.doctype).get_valid_columns()
+			):
+				self.check_filter_field_permission(self.doctype, field_name)
 			return Field(field_name)
 
 		# Parse backtick table.field notation: `tabDocType`.`fieldname`
@@ -1499,7 +1633,7 @@ class Engine:
 			if parsed := self._parse_backtick_field_notation(field_name):
 				table_name, field_name = parsed
 				self.check_filter_field_permission(table_name, field_name)
-				return frappe.qb.DocType(table_name)[field_name]
+				return self._cast_json_column(frappe.qb.DocType(table_name)[field_name])
 
 			# If parsing failed, fall through to error handling below
 			frappe.throw(
@@ -1523,7 +1657,7 @@ class Engine:
 
 			# Apply join for the dynamic field
 			self.query = dynamic_field.apply_join(self.query, engine=self)
-			return dynamic_field.field
+			return self._cast_json_column(dynamic_field.field)
 		else:
 			# Validate as simple field name (alphanumeric + underscore only)
 			if not SIMPLE_FIELD_PATTERN.match(field_name):
@@ -1538,7 +1672,7 @@ class Engine:
 			self.check_filter_field_permission(self.doctype, field_name)
 
 			# Create Field object for simple field
-			return self.table[field_name]
+			return self._cast_json_column(self.table[field_name])
 
 	def _validate_group_by(self, group_by: str) -> list[Field]:
 		"""Validate the group_by string argument, apply joins for dynamic fields, and return parsed Field objects."""
@@ -1556,8 +1690,9 @@ class Engine:
 
 		return parsed_fields
 
-	def _validate_order_by(self, order_by: str) -> list[tuple[Field | int, Order]]:
-		"""Validate the order_by string argument, apply joins for dynamic fields, and return parsed Field objects with directions."""
+	def _validate_order_by(self, order_by: str) -> list[tuple[Field | int, Order, str | None]]:
+		"""Validate the order_by string argument, apply joins for dynamic fields, and return parsed Field
+		objects with directions and the optional `nulls first` / `nulls last` placement."""
 		if not isinstance(order_by, str):
 			frappe.throw(_("Order By must be a string"), TypeError)
 
@@ -1566,6 +1701,11 @@ class Engine:
 
 		for declaration in order_by.split(","):
 			if _order_by := declaration.strip():
+				nulls = None
+				if match := NULLS_ORDER_PATTERN.search(_order_by):
+					nulls = match.group(1).lower()
+					_order_by = _order_by[: match.start()]
+
 				# Extract direction from end of declaration (handles backtick identifiers with spaces)
 				# Check if the last word is a valid direction
 				parts = _order_by.split()
@@ -1585,7 +1725,11 @@ class Engine:
 				assert order_direction in (Order.asc, Order.desc), "order direction must be asc or desc"
 
 				parsed_field = self._validate_and_parse_field_for_clause(field_name, "Order By")
-				parsed_order_fields.append((parsed_field, order_direction))
+				if nulls and isinstance(parsed_field, int):
+					frappe.throw(
+						_("NULLS FIRST/LAST needs a field, not a column position, in Order By"), ValueError
+					)
+				parsed_order_fields.append((parsed_field, order_direction, nulls))
 
 				if direction and direction not in valid_directions:
 					frappe.throw(
@@ -1683,8 +1827,8 @@ class Engine:
 			elif isinstance(field, Field):
 				if field.name == "*":
 					# Expand '*' to include all permitted fields
-					# Avoid reparsing '*' recursively by passing the actual list
-					allowed_fields.extend(self.parse_fields(list(permitted_fields_set)))
+					# Permitted fields are plain fieldnames from meta and need no parsing
+					allowed_fields.extend(self.table[fieldname] for fieldname in permitted_fields_set)
 				# Check if the field name is an optional field (like _user_tags) or in permitted fields
 				elif field.name in OPTIONAL_FIELDS or field.name in permitted_fields_set:
 					allowed_fields.append(field)
@@ -1874,6 +2018,23 @@ class Engine:
 		if condition := self.get_permission_conditions(self.permission_doctype, self.permission_table):
 			self.query = self.query.where(condition)
 
+	def get_link_table_alias(self, doctype: str, link_fieldname: str) -> str:
+		"""A stable, unique alias for a linked table joined via a specific link field.
+
+		Keyed by (doctype, link_fieldname) so the select and filter passes of the same
+		field share one join, and counted per target doctype so two link fields to the
+		same doctype get separate joins. A counter is used instead of the field name so
+		the alias can't collide when doctype names contain underscores, and the `tab_`
+		prefix keeps it out of the real table namespace, which doctype naming rules
+		forbid from starting with an underscore.
+		"""
+		key = (doctype, link_fieldname)
+		if key not in self.link_table_aliases:
+			count = self.link_table_counts.get(doctype, 0) + 1
+			self.link_table_counts[doctype] = count
+			self.link_table_aliases[key] = f"tab_{doctype}_{count}"
+		return self.link_table_aliases[key]
+
 	def get_permission_conditions(self, doctype: str, table: Table) -> Criterion | None:
 		role_permissions = frappe.permissions.get_role_permissions(doctype, user=self.user)
 		has_role_permission = role_permissions.get("read") or role_permissions.get("select")
@@ -1890,14 +2051,14 @@ class Engine:
 		# build conditions from: if_owner constraint OR user permissions
 		conditions = []
 
-		if self.requires_owner_constraint(role_permissions):
+		if frappe.permissions.requires_owner_constraint(role_permissions):
 			# skip user perm check if owner constraint is required
 			conditions.append(table.owner == self.user)
 		else:
 			conditions.extend(self.get_user_permission_conditions(doctype, table))
 			conditions.extend(self.get_child_user_permission_conditions(doctype, table))
 
-		conditions.extend(self.get_permission_query_conditions(doctype))
+		conditions.extend(self.get_permission_query_conditions(doctype, table))
 
 		if not conditions:
 			# no conditions to apply, all documents are accessible
@@ -1923,7 +2084,9 @@ class Engine:
 			tables.append(join.item.get_sql())
 		return list(set(tables))
 
-	def get_permission_query_conditions(self, doctype: str | None = None) -> list["Criterion"]:
+	def get_permission_query_conditions(
+		self, doctype: str | None = None, table: Table | None = None
+	) -> list["Criterion"]:
 		"""Add permission query conditions from hooks and server scripts"""
 		from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
 
@@ -1953,6 +2116,13 @@ class Engine:
 				self.user, active_child_tables=active_child_tables
 			):
 				conditions.append(RawCriterion(f"({condition})"))
+
+		if conditions and getattr(table, "alias", None):
+			base_table = frappe.qb.DocType(doctype)
+			permitted_names = (
+				frappe.qb.from_(base_table).select(base_table.name).where(Criterion.all(conditions))
+			)
+			return [table.name.isin(permitted_names)]
 		return conditions
 
 	def get_permission_type(
@@ -1975,32 +2145,11 @@ class Engine:
 			return "select"
 		return "read"
 
-	def requires_owner_constraint(self, role_permissions):
-		"""Return True if "select" or "read" isn't available without being creator."""
-		if not role_permissions.get("has_if_owner_enabled"):
-			return
-
-		if_owner_perms = role_permissions.get("if_owner")
-		if not if_owner_perms:
-			return
-
-		# has select or read without if owner, no need for constraint
-		for perm_type in ("select", "read"):
-			if role_permissions.get(perm_type) and perm_type not in if_owner_perms:
-				return
-
-		# not checking if either select or read if present in if_owner_perms
-		# because either of those is required to perform a query
-		return True
-
 	def build_match_conditions(self, as_condition: bool = True) -> str | list:
 		"""Build permission-based conditions for the doctype."""
 		if as_condition:
 			condition = self.get_permission_conditions(self.doctype, self.table)
-			if condition:
-				quote_char = "`" if self.is_mariadb else '"'
-				return condition.get_sql(with_namespace=True, quote_char=quote_char)
-			return ""
+			return render_criterion(condition) if condition else ""
 
 		if not self.ignore_user_permissions:
 			match_filters = []
@@ -2053,6 +2202,78 @@ class Engine:
 		finally:
 			self.apply_permissions = original_apply_permissions
 
+	def _get_field_doctype(self, field: Term, default: str) -> str:
+		"""The doctype a parsed field's table belongs to; a joined table is not the query's own."""
+		table = getattr(field, "table", None)
+		if table is None:
+			return default
+		try:
+			return get_doctype_name(getattr(table, "_table_name", None) or table.get_sql())
+		except Exception:
+			return default
+
+	def _cast_json_column(self, field: Term, doctype: str | None = None) -> Term:
+		"""postgres `json` has no comparison or ordering operators, so use the column's text."""
+		if not self.is_postgres or not isinstance(field, Field) or field.name == "*":
+			return field
+		doctype = doctype or self._get_field_doctype(field, self.doctype)
+		if not self._is_json_field(doctype, field.name):
+			return field
+		return JSONColumnCast(field, "varchar")
+
+	def _cast_json_select_field(self, field: Term) -> Term:
+		"""Keep the alias so the cast does not rename the column in the result."""
+		cast = self._cast_json_column(field)
+		return cast if cast is field else cast.as_(field.alias or field.name)
+
+	def _cast_json_select_fields(self, fields: list) -> list:
+		"""`*` cannot be cast, so list its columns out when one of them is JSON."""
+		cast_fields = []
+		for field in fields:
+			if not isinstance(field, Star):
+				cast_fields.append(self._cast_json_select_field(field))
+				continue
+			columns = [self._cast_json_select_field(column) for column in self._get_star_fields(field)]
+			has_json_column = any(isinstance(column, JSONColumnCast) for column in columns)
+			cast_fields.extend(columns if has_json_column else [field])
+		return cast_fields
+
+	def _is_json_field(self, doctype: str, fieldname: str) -> bool:
+		from frappe.model.meta import get_default_df
+
+		if get_default_df(fieldname) or fieldname in OPTIONAL_FIELDS:
+			return False
+		docfield = self._get_docfield(doctype, fieldname)
+		return bool(docfield) and docfield.fieldtype == "JSON"
+
+	def _get_is_set_empty_value(self, doctype: str, fieldname: str) -> int | str | None:
+		from frappe.model.meta import get_default_df
+
+		docfield = get_default_df(fieldname) or self._get_docfield(doctype, fieldname)
+		return IS_SET_EMPTY_VALUES.get(docfield.fieldtype, "") if docfield else ""
+
+	def _get_docfield(self, doctype: str, fieldname: str):
+		"""Core doctypes read the stored DocType: loading their meta queries Custom Field and
+		Property Setter through this engine, so `get_meta` would recurse."""
+		from frappe.model.meta import Meta
+
+		if doctype.startswith("__") or doctype in TABLES_WITHOUT_DOCTYPE:
+			return None
+
+		meta = frappe.client_cache.get_value(f"doctype_meta::{doctype}")
+		if meta is None:
+			try:
+				if doctype in CORE_DOCTYPES:
+					meta = frappe.get_cached_doc("DocType", doctype)
+				else:
+					meta = frappe.get_meta(doctype)
+			except frappe.DoesNotExistError:
+				return None
+
+		if isinstance(meta, Meta):
+			return meta.get_field(fieldname)
+		return next((df for df in meta.fields if df.fieldname == fieldname), None)
+
 	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
 		"""Check if a field can contain NULL values."""
 		# primary key is never nullable, modified is usually indexed by default and always present
@@ -2078,7 +2299,7 @@ class Engine:
 
 		return True
 
-	def _get_ifnull_fallback(self, doctype: str, fieldname: str) -> str:
+	def _get_ifnull_fallback(self, doctype: str, fieldname: str) -> int | str:
 		"""Get type-appropriate fallback value for NULL comparisons."""
 		try:
 			meta = frappe.get_meta(doctype)
@@ -2100,42 +2321,17 @@ class Engine:
 					)
 				).run(pluck=True)
 				data_type = res[0] if res else None
-				if data_type in ("smallint", "bigint", "int", "numeric"):  # can add as needed
-					return "0"
-			return "''"
+				if data_type in ("smallint", "bigint", "integer", "numeric"):  # can add as needed
+					return 0
+			return ""
 
 		if df is None:
 			# Try to get standard field definition
 			from frappe.model.meta import get_default_df
 
 			df = get_default_df(fieldname)
-			if df is None:
-				return "''"
 
-		fieldtype = df.fieldtype
-
-		if fieldtype in ("Link", "Data", "Dynamic Link"):
-			return "''"
-
-		if fieldtype in ("Date", "Datetime"):
-			return "'0001-01-01'"
-
-		if fieldtype == "Time":
-			return "'00:00:00'"
-
-		if fieldtype in ("Float", "Int", "Currency", "Percent", "Check"):
-			return "0"
-
-		try:
-			db_type_info = frappe.db.type_map.get(fieldtype, ("varchar",))
-			if db_type_info:
-				db_type = db_type_info[0] if isinstance(db_type_info, tuple | list) else db_type_info
-				if db_type in ("varchar", "text", "longtext", "smalltext", "json"):
-					return "''"
-		except Exception:
-			pass
-
-		return "''"
+		return IFNULL_FALLBACK_VALUES.get(df.fieldtype, "") if df else ""
 
 	def _should_apply_ifnull(self, doctype: str, fieldname: str, operator: str, value: Any) -> bool:
 		"""Determine if IFNULL wrapping is needed for a filter condition."""
@@ -2296,8 +2492,12 @@ class DynamicTableField:
 
 		return None
 
-	def apply_select(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
-		raise NotImplementedError
+	def apply_select(
+		self, query: QueryBuilder, engine: "Engine" = None, cast_json: bool = False
+	) -> QueryBuilder:
+		query = self.apply_join(query, engine=engine)
+		field = self.field.as_(self.alias or None)
+		return query.select(engine._cast_json_select_field(field) if cast_json else field)
 
 	def apply_join(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
 		raise NotImplementedError
@@ -2319,11 +2519,6 @@ class ChildTableField(DynamicTableField):
 		self.parent_fieldname = parent_fieldname
 		self.table = frappe.qb.DocType(self.doctype)
 		self.field = self.table[self.fieldname]
-
-	def apply_select(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
-		table = frappe.qb.DocType(self.doctype)
-		query = self.apply_join(query, engine=engine)
-		return query.select(getattr(table, self.fieldname).as_(self.alias or None))
 
 	def apply_join(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
 		main_table = frappe.qb.DocType(self.parent_doctype)
@@ -2352,25 +2547,24 @@ class LinkTableField(DynamicTableField):
 		self.table = frappe.qb.DocType(self.doctype)
 		self.field = self.table[self.fieldname]
 
-	def apply_select(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
-		table = frappe.qb.DocType(self.doctype)
-		query = self.apply_join(query, engine=engine)
-		return query.select(getattr(table, self.fieldname).as_(self.alias or None))
-
 	def apply_join(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
-		table = frappe.qb.DocType(self.doctype)
+		if engine is not None:
+			alias = engine.get_link_table_alias(self.doctype, self.link_fieldname)
+			self.table = frappe.qb.DocType(self.doctype).as_(alias)
+			self.field = self.table[self.fieldname]
+
 		main_table = frappe.qb.DocType(self.parent_doctype)
-		if not query.is_joined(table):
-			link_name = _cast_autoincrement_name(table.name, self.doctype)
+		if not query.is_joined(self.table):
+			link_name = _cast_autoincrement_name(self.table.name, self.doctype)
 			clause = link_name == getattr(main_table, self.link_fieldname)
 
 			if engine and engine.apply_permissions:
-				if condition := engine.get_permission_conditions(self.doctype, table):
+				if condition := engine.get_permission_conditions(self.doctype, self.table):
 					clause &= condition
 
-			query = query.left_join(table).on(clause)
+			query = query.left_join(self.table).on(clause)
 			if engine is not None:
-				engine._joined_link_tables.append(table)
+				engine._joined_link_tables.append(self.table)
 
 		return query
 
@@ -2587,7 +2781,6 @@ class SQLFunctionParser:
 			)
 
 		if alias:
-			self.engine.function_aliases.add(alias)
 			return function_call.as_(alias)
 		else:
 			return function_call
@@ -2628,7 +2821,6 @@ class SQLFunctionParser:
 		expression = ArithmeticExpression(operator=operator, left=left, right=right)
 
 		if alias:
-			self.engine.function_aliases.add(alias)
 			return expression.as_(alias)
 		else:
 			return expression
@@ -2693,7 +2885,8 @@ class SQLFunctionParser:
 		elif "`" in arg:
 			if parsed := self.engine._parse_backtick_field_notation(arg):
 				table_name, field_name = parsed
-				self.engine.check_select_field_permission(table_name, field_name)
+				parent_doctype = self.engine.parent_doctype if table_name == self.engine.doctype else None
+				self.engine.check_select_field_permission(table_name, field_name, parent_doctype)
 				return Table(f"tab{table_name}")[field_name]
 			else:
 				frappe.throw(
@@ -2743,4 +2936,6 @@ class SQLFunctionParser:
 
 	def _check_function_field_permission(self, field_name: str):
 		if self.engine.apply_permissions and self.engine.doctype:
-			self.engine.check_select_field_permission(self.engine.doctype, field_name)
+			self.engine.check_select_field_permission(
+				self.engine.doctype, field_name, self.engine.parent_doctype
+			)

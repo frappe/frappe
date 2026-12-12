@@ -6,6 +6,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
+const { update_assets_json, merge_island_assets, ISLAND_BUILD_FOLDERS } = createRequire(
+	import.meta.url
+)("../../../esbuild/assets_json.js");
+
+export { ISLAND_BUILD_FOLDERS };
+
 /** Suffixes that make an island key unmistakable to the module loader. */
 export const ISLAND_JS_SUFFIX = ".island.js";
 export const ISLAND_CSS_SUFFIX = ".island.css";
@@ -44,10 +50,10 @@ export function findBenchRoot(from) {
 /**
  * Every path the build writes to or reads from, derived from one bench root.
  *
- * `subdir` names the output directory under the app's dist. A build owns every
- * assets.json key pointing into its own directory, so two builds that write for
- * the same app need two directories or they drop each other's keys. The
- * framework page-island build passes its own.
+ * `subdir` names the output directory under the app's dist. A build owns the
+ * assets.json keys pointing at files directly in its directory, so two builds
+ * that write for the same app need two directories or they drop each other's
+ * keys. The page-island build passes its own, `island/pages`.
  */
 export function benchPaths(benchRoot, app, subdir = ISLAND_DIST_SUBDIR) {
 	const sitesPath = path.join(benchRoot, "sites");
@@ -62,15 +68,6 @@ export function benchPaths(benchRoot, app, subdir = ISLAND_DIST_SUBDIR) {
 	};
 }
 
-export function readAssetsJson(assetsJsonPath) {
-	try {
-		return JSON.parse(fs.readFileSync(assetsJsonPath, "utf-8"));
-	} catch {
-		// Missing or empty. The esbuild pipeline populates the rest.
-		return {};
-	}
-}
-
 /**
  * Register an app's built islands in assets.json.
  *
@@ -80,6 +77,10 @@ export function readAssetsJson(assetsJsonPath) {
  * behind. This leaves the keys of other apps and of the legacy pipeline
  * untouched.
  *
+ * A key another build already owns is an error. An island's name is its key, so
+ * two builds writing one key are two islands claiming one name, and whichever
+ * ran last would draw for both.
+ *
  * @param {Object} paths        from `benchPaths`
  * @param {Object<string,string>} relMap  asset key → path relative to the app's
  *                                        island output directory
@@ -87,11 +88,9 @@ export function readAssetsJson(assetsJsonPath) {
  */
 export async function writeIslandAssets(paths, relMap) {
 	const ownPrefix = `${paths.urlPrefix}/`;
-	const existing = readAssetsJson(paths.assetsJsonPath);
-
-	const kept = Object.fromEntries(
-		Object.entries(existing).filter(([, url]) => !url.startsWith(ownPrefix))
-	);
+	await fs.promises.mkdir(path.dirname(paths.assetsJsonPath), {
+		recursive: true,
+	});
 	const written = Object.fromEntries(
 		Object.entries(relMap).map(([key, rel]) => [
 			key,
@@ -99,15 +98,37 @@ export async function writeIslandAssets(paths, relMap) {
 		])
 	);
 
-	await fs.promises.mkdir(path.dirname(paths.assetsJsonPath), {
-		recursive: true,
-	});
-	await fs.promises.writeFile(
-		paths.assetsJsonPath,
-		JSON.stringify({ ...kept, ...written }, null, 4)
+	await update_assets_json(paths.assetsJsonPath, (existing) =>
+		merge_island_assets(existing, ownPrefix, written)
 	);
 	await invalidateAssetsCache(paths);
 	return written;
+}
+
+/**
+ * Remove a build that no longer runs: its output directory and the assets.json
+ * keys that point into it.
+ *
+ * @param {Object} paths  from `benchPaths`, for the retired build's directory
+ * @returns {Promise<boolean>}  whether there was anything to remove
+ */
+export async function retireIslandBuild(paths) {
+	const existed = fs.existsSync(paths.distDir);
+	fs.rmSync(paths.distDir, { recursive: true, force: true });
+	const ownPrefix = `${paths.urlPrefix}/`;
+	const owned = ([, url]) => url.startsWith(ownPrefix);
+	let assets;
+	try {
+		assets = JSON.parse(fs.readFileSync(paths.assetsJsonPath, "utf-8"));
+	} catch {
+		return existed;
+	}
+	if (!Object.entries(assets).some(owned)) return existed;
+	await update_assets_json(paths.assetsJsonPath, (existing) =>
+		Object.fromEntries(Object.entries(existing).filter((entry) => !owned(entry)))
+	);
+	await invalidateAssetsCache(paths);
+	return true;
 }
 
 /**
@@ -130,15 +151,13 @@ async function invalidateAssetsCache(paths) {
 		console.warn("[island] cannot reach redis_cache to invalidate assets_json");
 	} finally {
 		// Close the client. Vite exits on its own, unlike esbuild.js, which
-		// calls process.exit().
+		// calls process.exit(). A failed connect leaves the client open but
+		// not ready, where a QUIT never settles.
 		try {
-			await client?.quit();
+			if (client?.isReady) await client.quit();
+			else if (client?.isOpen) await client.disconnect();
 		} catch {
-			try {
-				await client?.disconnect();
-			} catch {
-				// never connected
-			}
+			// already closed
 		}
 	}
 }

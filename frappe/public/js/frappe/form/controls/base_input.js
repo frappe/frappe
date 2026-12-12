@@ -97,7 +97,7 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			if (me.frm) {
 				me.value = frappe.model.get_value(me.doctype, me.docname, me.df.fieldname);
 			} else if (me.doc) {
-				me.value = me.doc[me.df.fieldname] || "";
+				me.value = me.doc[me.df.fieldname] ?? "";
 			}
 
 			let is_fetch_from_read_only = me.read_only_because_of_fetch_from();
@@ -155,11 +155,7 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 		} else {
 			value = this.value || value;
 		}
-		if (
-			["Data", "Long Text", "Small Text", "Text", "Password", "MultiSelect"].includes(
-				this.df.fieldtype
-			)
-		) {
+		if (frappe.model.plain_text_fieldtypes.includes(this.df.fieldtype)) {
 			value = frappe.utils.escape_html(value);
 		}
 		let doc = this.doc || (this.frm && this.frm.doc);
@@ -273,6 +269,10 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			"has-error",
 			is_invalid || Boolean(this.df.reqd && is_null(value))
 		);
+		// a grid cell marks an invalid value on its input, not on the wrapper
+		this.set_aria_invalid(
+			this.$wrapper.hasClass("has-error") || !!this.$input?.hasClass("invalid")
+		);
 	}
 	set_invalid() {
 		let invalid = !!this.df.invalid;
@@ -280,14 +280,25 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 			this.$wrapper.parents(".grid-static-col").toggleClass("invalid", invalid);
 			this.$input?.toggleClass("invalid", invalid);
 			this.grid_row.columns[this.df.fieldname].is_invalid = invalid;
+			this.set_aria_invalid(this.$wrapper.hasClass("has-error-mandatory") || invalid);
 		} else {
 			const is_mandatory_and_empty = this.$wrapper.hasClass("has-error-mandatory");
 			this.$wrapper.toggleClass("has-error-invalid", invalid);
 			this.$wrapper.toggleClass("has-error", is_mandatory_and_empty || invalid);
+			this.set_aria_invalid(is_mandatory_and_empty || invalid);
 		}
+	}
+	// screen readers hear the red border too
+	set_aria_invalid(invalid) {
+		this.$input
+			?.filter("input, select, textarea")
+			.attr("aria-invalid", invalid ? "true" : null);
 	}
 	set_required() {
 		this.label_area && $(this.label_area).toggleClass("reqd", Boolean(this.df.reqd));
+		this.$input
+			?.filter("input, select, textarea")
+			.attr("aria-required", this.df.reqd ? "true" : null);
 	}
 	set_bold() {
 		if (this.$input) {

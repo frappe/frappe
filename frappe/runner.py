@@ -68,9 +68,15 @@ class WebServer:
 	"""Uvicorn and the ASGI app of frappe."""
 
 	def __init__(self, config: Config, traffic: Traffic):
+		import socket
+
 		import uvicorn
 
 		self.app = TrafficMiddleware.load(config, traffic)
+		# uvicorn closes the socket it serves on. A duplicate keeps systemd's open across a
+		# re-exec, so connections wait in its queue while the runner restarts.
+		fd = systemd_socket_fd()
+		self.sockets = [socket.socket(fileno=os.dup(fd))] if fd is not None else None
 		self.server = uvicorn.Server(
 			uvicorn.Config(
 				self.app,
@@ -86,7 +92,7 @@ class WebServer:
 	def serve(self, on_signal) -> None:
 		"""Run the server until a signal comes. Uvicorn sends its signals to on_signal."""
 		self.server.handle_exit = on_signal
-		self.server.run()
+		self.server.run(sockets=self.sockets)
 
 	def stop(self, sig, frame=None) -> None:
 		self.handle_exit(sig, frame)
@@ -303,6 +309,11 @@ class ThreadedWorker(FrappeWorkerNoFork):
 	def __init__(self, queues, traffic: Traffic, **kwargs):
 		super().__init__(queues, **kwargs)
 		self.traffic = traffic
+		# Captured here, on the thread that runs every job this worker ever executes
+		# (JobThread._work creates a new ThreadedWorker per RQ_MAX_JOBS batch, always
+		# on its own thread), so kill_horse can reach this thread's SQLite connection
+		# from the pubsub thread that RQ's stop-job command arrives on.
+		self.thread_id = threading.get_ident()
 
 	def stop(self):
 		"""Stop the worker in a smooth manner. A job in progress continues to its end."""
@@ -324,9 +335,25 @@ class ThreadedWorker(FrappeWorkerNoFork):
 		raise StopRequested
 
 	def kill_horse(self, sig=None):
-		# The worker does not fork. Thus the "horse" is this thread. The method of the
-		# parent class sends SIGKILL to the process, and this also stops the web app.
-		logger.warning("kill_horse ignored: the jobs run on a thread, the job continues")
+		# The worker does not fork. Thus the "horse" is this thread, and the parent
+		# class's SIGKILL would also stop the web app. RQ only reaches here right after
+		# setting _stopped_job_id to this same job, via handle_stop_job_command; recheck
+		# it, since a race could otherwise raise into a thread already on its next job.
+		from frappe.exceptions import BackgroundJobStopped
+		from frappe.utils.background_jobs import interrupt_sqlite_connection, raise_in_thread
+
+		if self.get_current_job_id() != self._stopped_job_id:
+			logger.warning("kill_horse ignored: the job it was requested for already finished")
+			return
+
+		# Frees SQLite's writer lock at once if the job is stuck inside one long
+		# statement; the exception below would otherwise wait for that call to return.
+		interrupt_sqlite_connection(self.thread_id)
+
+		if raise_in_thread(self.thread_id, BackgroundJobStopped):
+			logger.warning("kill_horse: raised a stop exception in the job's thread")
+		else:
+			logger.warning("kill_horse ignored: could not find the job's thread")
 
 	def start_frappe_scheduler(self):
 		# The Scheduler of the runner owns the scheduler. The method of the parent class
@@ -338,16 +365,28 @@ class ThreadedWorker(FrappeWorkerNoFork):
 		pass
 
 
+def systemd_socket_fd() -> int | None:
+	"""The listening socket systemd passed this process, if it passed one."""
+	if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+		return None
+	return 3  # SD_LISTEN_FDS_START
+
+
 def close_inherited_fds() -> None:
-	"""Close the descriptors of this generation, except the standard streams.
+	"""Mark the descriptors of this generation close-on-exec, except the standard streams
+	and the socket systemd passed.
 
 	An exec keeps every descriptor that does not have the close-on-exec flag, and
 	some libraries open a file without it: the import of ctypes leaves one on the
 	interpreter itself. The runner execs on each restart, so those descriptors add
 	up until the process reaches its limit. The supervisor owns the standard
-	streams, thus they stay.
+	streams, thus they stay. macOS kills a process that closes a guarded
+	descriptor, so the exec closes them instead.
 	"""
-	os.closerange(3, os.sysconf("SC_OPEN_MAX"))
+	for name in os.listdir("/dev/fd"):
+		if int(name) > 2 and int(name) != systemd_socket_fd():
+			with suppress(OSError):
+				os.set_inheritable(int(name), False)
 
 
 class Runner:

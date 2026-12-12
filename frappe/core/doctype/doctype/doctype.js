@@ -48,6 +48,11 @@ frappe.ui.form.on("DocType", {
 				frm.set_value("custom", 1);
 			}
 			frm.toggle_enable("custom", 0);
+			frm.set_df_property(
+				"custom",
+				"description",
+				__("Only Administrator can change this, in developer mode")
+			);
 			frm.toggle_enable("is_virtual", 0);
 			frm.toggle_enable("beta", 0);
 			frm.toggle_enable("deprecated", 0);
@@ -180,4 +185,4 @@ function render_form_builder(frm) {
 	}
 }
 
-extend_cscript(cur_frm.cscript, new frappe.model.DocTypeController({ frm: cur_frm }));
+frappe.ui.form.set_controller("DocType", frappe.model.DocTypeController);

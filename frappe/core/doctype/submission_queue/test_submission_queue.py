@@ -43,6 +43,8 @@ class TestSubmissionQueue(IntegrationTestCase):
 
 		frappe.db.commit()
 		queue_submission(d, "submit")
+		with self.assertRaises(frappe.LinkExistsError):
+			d.delete()
 		frappe.db.commit()
 
 		# Waiting for execution
@@ -53,6 +55,30 @@ class TestSubmissionQueue(IntegrationTestCase):
 		job = self.queue.fetch_job(submission_queue.job_id)
 		# Test completion
 		self.check_status(job, status="finished")
+
+		d.reload()
+		d.cancel()
+		d.delete()
+		self.assertFalse(frappe.db.exists("Submission Queue", submission_queue.name))
+
+	def test_force_delete_cleans_up_queued_submission(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		if not frappe.db.table_exists("Test Submission Queue", cached=False):
+			doc = new_doctype("Test Submission Queue", is_submittable=True, queue_in_background=True)
+			doc.insert()
+
+		d = frappe.get_doc(doctype="Test Submission Queue", some_fieldname="Random").insert()
+		submission_queue = frappe.get_doc(
+			doctype="Submission Queue",
+			ref_doctype=d.doctype,
+			ref_docname=d.name,
+			status="Queued",
+		)
+		submission_queue.db_insert()
+
+		d.delete(force=True)
+		self.assertFalse(frappe.db.exists("Submission Queue", submission_queue.name))
 
 	def test_cancel_operation(self):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
@@ -121,3 +147,18 @@ class TestSubmissionQueue(IntegrationTestCase):
 
 		existing.delete(ignore_permissions=True)
 		frappe.db.commit()
+
+	def test_latest_submission_requires_read_permission(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.core.doctype.submission_queue.submission_queue import get_latest_submissions
+
+		if not frappe.db.table_exists("Test Submission Queue", cached=False):
+			doc = new_doctype("Test Submission Queue", is_submittable=True, queue_in_background=True)
+			doc.insert()
+
+		d = frappe.get_doc(doctype="Test Submission Queue", some_fieldname="Random").insert()
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test1@example.com")
+		with self.assertRaises(frappe.PermissionError):
+			get_latest_submissions(d.doctype, d.name)

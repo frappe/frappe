@@ -1,5 +1,5 @@
 import { place, SIDES, ALIGNS } from "./position.js";
-import { validated } from "./utils.js";
+import { validated, TABBABLE, resolve_content, field_popup_open } from "./utils.js";
 
 frappe.provide("frappe.ui");
 
@@ -23,9 +23,15 @@ frappe.provide("frappe.ui");
 
 const EXIT_MS = 100; // keep in sync with es-popover-out in popover.css
 
-// what Tab can land on, for the close-on-tab-out bookkeeping below
-const TABBABLE =
-	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+// panels other components open from inside this one (a combobox or dropdown
+// menu, a datepicker) mount in <body>, so a press or focus in them is inside
+const LAYERS = ".es-menu, .es-popover, .air-datepicker";
+// what opened a layer: the trigger that points at it (its own search box does too)
+const opener_of = (layer) =>
+	layer.id &&
+	[...document.querySelectorAll(`[aria-controls="${CSS.escape(layer.id)}"]`)].find(
+		(el) => !layer.contains(el)
+	);
 
 let id_counter = 0;
 
@@ -86,18 +92,8 @@ frappe.ui.Popover = class Popover {
 	// The panel body. Elements and element-returning functions are the rich
 	// channel; strings become text nodes so they can never smuggle markup.
 	resolve_content() {
-		let content = this.opts.content;
-		if (typeof content === "function") content = content(this);
-		if (typeof content === "string") {
-			const p = document.createElement("div");
-			p.textContent = content;
-			return p;
-		}
-		const el = content && $(content)[0];
-		if (!el) {
-			console.warn("frappe.ui.Popover: no content to show");
-			return null;
-		}
+		const el = resolve_content(this.opts.content, this);
+		if (!el) console.warn("frappe.ui.Popover: no content to show");
 		return el;
 	}
 
@@ -134,9 +130,20 @@ frappe.ui.Popover = class Popover {
 		// Escape and Tab bookkeeping live on the panel — focus is inside it
 		// (tabindex -1 keeps it there), so there's no need for a global key
 		// listener that could fight other components' handlers
+		// capture phase, before the field closes its own list: that Escape is the field's
+		this.onkeydowncapture = (e) => {
+			this.escape_for_field = e.key === "Escape" && field_popup_open(e.target);
+		};
 		this.onkeydown = (e) => {
 			if (e.key === "Escape") {
 				e.stopPropagation();
+				if (this.escape_for_field) {
+					// the date picker blurs its input on Escape; keep focus here for the next one
+					if (!this.panel.contains(document.activeElement)) {
+						this.panel.focus({ preventScroll: true });
+					}
+					return;
+				}
 				this.close("escape");
 			} else if (e.key === "Tab") {
 				this.handle_tab(e);
@@ -145,13 +152,13 @@ frappe.ui.Popover = class Popover {
 		// a click anywhere that isn't the panel or the trigger closes it
 		// (capture: before the click can be swallowed by stopPropagation)
 		this.onpointerdown = (e) => {
-			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
+			if (this.is_inside(e.target)) return;
 			this.close("outside");
 		};
 		// focus escaping the panel by any other route (programmatic, a
 		// screen reader jump) also closes it — the radix "focus outside" rule
 		this.onfocusin = (e) => {
-			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
+			if (this.is_inside(e.target)) return;
 			this.close("blur");
 		};
 		// the trigger can move (window resize, a scrolling container) — keep
@@ -165,13 +172,35 @@ frappe.ui.Popover = class Popover {
 				this.offset
 			);
 		};
+		this.ontriggerkeydown = (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				this.close("escape");
+			}
+		};
+		panel.addEventListener("keydown", this.onkeydowncapture, true);
 		panel.addEventListener("keydown", this.onkeydown);
+		this.trigger_el.addEventListener("keydown", this.ontriggerkeydown);
 		document.addEventListener("pointerdown", this.onpointerdown, { capture: true });
 		document.addEventListener("focusin", this.onfocusin);
 		window.addEventListener("resize", this.onreposition);
+		// content that grows or shrinks while open (rows added) re-anchors too
+		this.resize_observer = new ResizeObserver(this.onreposition);
+		this.resize_observer.observe(panel);
 		document.addEventListener("scroll", this.onreposition, { capture: true, passive: true });
 
 		this.opts.on_open && this.opts.on_open(this);
+	}
+
+	is_inside(target) {
+		if (!target || !this.panel) return false;
+		if (this.panel.contains(target) || this.trigger_el.contains(target)) return true;
+		const layer = target.closest && target.closest(LAYERS);
+		if (!layer) return false;
+		// a layer with a known opener is inside only if that opener is; another
+		// component's panel (a hover card on the page) is not
+		const opener = opener_of(layer);
+		return opener ? this.is_inside(opener) : !layer.matches(".es-popover");
 	}
 
 	// Tab is not trapped (this is not a modal): tabbing past the panel's
@@ -180,7 +209,12 @@ frappe.ui.Popover = class Popover {
 	// instead of the body-level panel's neighbours. Shift+Tab from the
 	// first control mirrors that.
 	handle_tab(e) {
-		const tabbables = [...this.panel.querySelectorAll(TABBABLE)];
+		// Tab skips hidden controls, so the last one it can reach decides
+		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter((el) =>
+			el.checkVisibility
+				? el.checkVisibility({ visibilityProperty: true })
+				: el.getClientRects().length > 0
+		);
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];
 		const active = document.activeElement;
@@ -198,10 +232,13 @@ frappe.ui.Popover = class Popover {
 		const panel = this.panel;
 		this.panel = null;
 
+		panel.removeEventListener("keydown", this.onkeydowncapture, true);
 		panel.removeEventListener("keydown", this.onkeydown);
+		this.trigger_el.removeEventListener("keydown", this.ontriggerkeydown);
 		document.removeEventListener("pointerdown", this.onpointerdown, { capture: true });
 		document.removeEventListener("focusin", this.onfocusin);
 		window.removeEventListener("resize", this.onreposition);
+		this.resize_observer.disconnect();
 		document.removeEventListener("scroll", this.onreposition, { capture: true });
 
 		this.trigger_el.setAttribute("aria-expanded", "false");

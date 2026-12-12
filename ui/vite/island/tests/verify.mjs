@@ -29,7 +29,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 import { buildIslands } from "../index.js";
-import { unscannedSources } from "../tailwind-scan.js";
+import { bundleSources } from "../tailwind-scan.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixture");
@@ -40,6 +40,31 @@ const FRAMEWORK_ROOT = path.resolve(HERE, "../../../..");
 const ENTRIES = {
   island_fixture_panel: "src/islands/panel.js",
   island_fixture_badge: "src/islands/badge.js",
+  island_fixture_dot: "src/islands/dot.js",
+  island_fixture_blank: "src/islands/blank.js",
+};
+
+// An app's own PostCSS plugin, passed the way an app passes one: through a Vite
+// plugin's `css.postcss`. It turns width queries into container queries.
+const widthQueriesToContainer = {
+  name: "fixture-container-queries",
+  config: () => ({
+    css: {
+      postcss: {
+        plugins: [
+          {
+            postcssPlugin: "fixture-container-queries",
+            AtRule: {
+              media(rule) {
+                if (!/^\(min-width:/.test(rule.params)) return;
+                rule.name = "container";
+              },
+            },
+          },
+        ],
+      },
+    },
+  }),
 };
 
 const failures = [];
@@ -73,6 +98,7 @@ async function run() {
     entries: ENTRIES,
     production: true,
     tailwindPlugins: ["@tailwindcss/container-queries"],
+    plugins: [widthQueriesToContainer],
   };
 
   await buildIslands(island);
@@ -142,6 +168,24 @@ async function run() {
     `${kb(closures)} loaded from ${kb(onDisk)} on disk`
   );
 
+  // The browser can then fetch every chunk at once instead of one level at a
+  // time.
+  const unhoisted = [panel, badge].flatMap((entry) => {
+    const direct = new Set(
+      relativeImports(entry.text).map((s) =>
+        path.resolve(path.dirname(entry.file), s)
+      )
+    );
+    return [...closure(entry)].filter(
+      (file) => file !== entry.file && !direct.has(file)
+    );
+  });
+  check(
+    unhoisted.length === 0,
+    "each entry imports every chunk it loads directly",
+    unhoisted.map((file) => path.basename(file)).join(", ")
+  );
+
   console.log("\nCSS output");
   check(!/(^|[,}])\s*:root\b/.test(css.text), "no :root selector");
   check(!/(^|[,}])\s*html\b/.test(css.text), "no html selector");
@@ -159,6 +203,17 @@ async function run() {
     "the sheet asks for the font the host registers"
   );
   check(css.text.includes(".panel-accent"), "app CSS is kept");
+  check(
+    /\.panel-title\{[^}]*font-weight:\s*600/.test(css.text) &&
+      !css.text.includes("@apply"),
+    "@apply in app CSS compiles"
+  );
+  check(
+    // The minifier writes `min-width: 768px` as `width>=768px`.
+    /@container\s*\((min-width:\s*|width\s*>=\s*)768px\)/.test(css.text) &&
+      !/@media[^{]*768px/.test(css.text),
+    "the app's PostCSS plugins reach the utilities"
+  );
   check(
     css.text.includes(".bg-surface-gray-2"),
     "the app's utilities are there"
@@ -192,19 +247,36 @@ async function run() {
     "a class from an unimported module is not"
   );
 
-  // The backstop for `watch`, where the scan list is fixed at start-up.
-  console.log("\nunscanned source");
+  // The scan list keeps the app's own source and every module of a package
+  // that ships `.vue` files, frappe-ui's `.ts` helpers included, and leaves out
+  // compiled packages such as Vue itself.
+  console.log("\nscan list");
   const frontend = fs.realpathSync(bench.frontend);
-  const scanned = path.join(frontend, "src/islands/tone.js");
-  const added = path.join(frontend, "src/islands/unused.js");
-  const style = path.join(frontend, "src/islands/panel.css");
-  const reported = unscannedSources({
-    modules: [scanned, added, style],
-    scanned: new Set([scanned]),
-  });
-  check(!reported.includes(scanned), "a scanned module is not reported");
-  check(reported.includes(added), "a module added since the scan is");
-  check(!reported.includes(style), "a stylesheet is not reported as unscanned");
+  const modules = path.join(frontend, "node_modules");
+  const resolveIn = (pkg, pattern) => {
+    const dir = fs.realpathSync(path.join(modules, pkg));
+    const found = fs
+      .readdirSync(dir, { recursive: true })
+      .find((file) => pattern.test(file) && !file.includes("node_modules"));
+    return found && path.join(dir, found);
+  };
+  const tone = path.join(frontend, "src/islands/tone.js");
+  const uiComponent = resolveIn(
+    "frappe-ui",
+    /src\/components\/Button\/Button\.vue$/
+  );
+  const uiHelper = resolveIn("frappe-ui", /src\/.*\.ts$/);
+  const vueRuntime = resolveIn(
+    "@vue/runtime-core",
+    /dist\/runtime-core\.esm-bundler\.js$/
+  );
+  const listed = bundleSources([tone, uiComponent, uiHelper, vueRuntime]);
+  check(listed.includes(tone), "the app's own module is scanned");
+  check(
+    listed.includes(uiComponent) && listed.includes(uiHelper),
+    "every frappe-ui module is scanned"
+  );
+  check(!listed.includes(vueRuntime), "a package with no .vue file is not");
 
   console.log("\nmeasured");
   console.log(`  panel  ${kb(panel.raw)} raw / ${kb(panel.gzip)} gzip`);
@@ -339,6 +411,12 @@ function weighJs(dir) {
 /** The bytes the browser loads to run one entry: the entry and its chunks. */
 function closureSize(entry) {
   let raw = 0;
+  for (const file of closure(entry)) raw += fs.statSync(file).size;
+  return raw;
+}
+
+/** The files the browser loads to run one entry, the entry included. */
+function closure(entry) {
   const seen = new Set();
   const queue = [entry.file];
 
@@ -348,13 +426,12 @@ function closureSize(entry) {
     seen.add(file);
 
     const source = fs.readFileSync(file, "utf-8");
-    raw += Buffer.byteLength(source);
     queue.push(
       ...relativeImports(source).map((s) => path.resolve(path.dirname(file), s))
     );
   }
 
-  return raw;
+  return seen;
 }
 
 /** Chunks both entries import, by specifier. */

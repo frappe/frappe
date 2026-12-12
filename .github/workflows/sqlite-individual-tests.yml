@@ -1,20 +1,55 @@
 name: SQLite Individual
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+  schedule:
+    # Run every day at midnight UTC / 5:30 IST
+    - cron: "0 0 * * *"
 
 concurrency:
-  group: sqlite-individual-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  # Another label's event gets its own group, so it cannot cancel a run in progress.
+  group: sqlite-individual-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'labeled' && github.event.label.name != 'sqlite' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
+  # Do not change this as GITHUB_TOKEN is being used by roulette
   contents: read
 
 env:
-  SHARD_COUNT: 4
+  # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
+  # workers finish close to 4 shards of 2 on fewer runner-minutes.
+  SHARD_COUNT: 2
+  # Test processes that run side by side in one shard, each on its own copy of the site.
+  WORKERS: 4
 
 jobs:
+  checkrun:
+    name: Plan Tests
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'sqlite')
+      && (github.event.action != 'labeled' || github.event.label.name == 'sqlite')) }}
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check-build.outputs.build }}
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+      - name: Check if unit tests should be run
+        id: check-build
+        run: |
+          python "${GITHUB_WORKSPACE}/.github/helper/roulette.py"
+        env:
+          TYPE: "server"
+          PR_NUMBER: ${{ github.event.number }}
+          REPO_NAME: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   discover:
+    needs: checkrun
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' || contains(github.event.pull_request.labels.*.name, 'sqlite') }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -23,7 +58,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: set-tests
         run: |
-          tests=$(find . -path '*/doctype/*/test_*.py' | xargs grep -l 'def test_' | awk '{
+          tests=$(find frappe -type f -name 'test_*.py' -print0 | xargs -0 grep -l 'def test_' | awk '{
               gsub(/^\.\//, "", $0)
               gsub(/\.py$/, "", $0)
               gsub(/\//, ".", $0)
@@ -44,10 +79,11 @@ jobs:
       NODE_ENV: production
       ALL_TESTS: ${{ needs.discover.outputs.tests }}
       SHARD_INDEX: ${{ matrix.shard }}
+      FRAPPE_TEST_SMTP_SERVER: 0
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
-    name: Integration
+    name: Integration (SQLite, ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -56,26 +92,25 @@ jobs:
           python-version: "3.14"
           node-version: 24
           db: sqlite
+          prebuilt-assets: true
           db-root-password: db_root
           disable-web: true
           disable-socketio: true
-          # SQLite permits only one writer. Tests run serially in this job, hence disabling workers that can write queued setup jobs.
           disable-workers: true
       - name: Run Tests
         shell: bash
         run: |
-          echo "$ALL_TESTS" | jq -r --argjson shard "$SHARD_INDEX" --argjson total "$SHARD_COUNT" \
-            '[to_entries[] | select(.key % $total == ($shard - 1)) | .value] | .[]' > shard_tests.txt
-
-          status=0
-          while IFS= read -r test; do
-            echo "Running $test"
-            bench --site test_site run-tests --app frappe --module "$test" || status=1
-          done < shard_tests.txt
-
-          exit "$status"
+          echo "$ALL_TESTS" | jq -r '.[]' > "$RUNNER_TEMP/all_tests.txt"
+          bench --site test_site run-tests \
+            --app frappe \
+            --module-list-path "$RUNNER_TEMP/all_tests.txt" \
+            --workers "$WORKERS" \
+            --shard "$SHARD_INDEX/$SHARD_COUNT" \
+            --retries 1
 
   http-integration:
+    needs: checkrun
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' || contains(github.event.pull_request.labels.*.name, 'sqlite') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Run the HTTP contract separately with required service(s)
@@ -90,9 +125,11 @@ jobs:
           python-version: "3.14"
           node-version: 24
           db: sqlite
+          prebuilt-assets: true
           db-root-password: db_root
           disable-socketio: true
           disable-workers: true
+          enable-server-scripts: true
       - name: Wait for web server
         shell: bash
         run: |

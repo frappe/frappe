@@ -14,11 +14,11 @@ frappe.doctype_settings.register("workflow", function (panel, doctype) {
 
 	frappe.doctype_settings.render_list(panel, {
 		title: __("Workflow"),
-		description: __("Setup a multi-step workflow for {0}.", [doctype]),
+		description: __("Setup a multi-step workflow for {0}.", [__(doctype)]),
 		show_header: true,
 		primary_action: { label: __("New"), icon: "plus", onclick: create },
 		load: () =>
-			frappe.doctype_settings.get_list("Workflow", {
+			frappe.db.get_list("Workflow", {
 				filters: { document_type: doctype },
 				fields: ["name", "workflow_name", "is_active"],
 				order_by: "name asc",
@@ -40,9 +40,9 @@ frappe.doctype_settings.register("workflow", function (panel, doctype) {
 					frappe.db
 						.set_value("Workflow", r.name, { is_active: r.is_active ? 0 : 1 })
 						.then(() => {
-							frappe.show_alert({
+							frappe.ui.toast({
 								message: r.is_active ? __("Disabled") : __("Enabled"),
-								indicator: "green",
+								type: "success",
 							});
 							list.reload();
 						}),
@@ -50,11 +50,11 @@ frappe.doctype_settings.register("workflow", function (panel, doctype) {
 			{ label: __("Edit"), icon: "pencil", onclick: () => open(r.name) },
 			{
 				label: __("Delete"),
-				icon: "trash-2",
+				icon: "trash",
 				danger: true,
 				onclick: (list) =>
 					frappe.model.delete_doc("Workflow", r.name, () => {
-						frappe.show_alert({ message: __("Deleted"), indicator: "green" });
+						frappe.ui.toast({ message: __("Deleted"), type: "success" });
 						list.reload();
 					}),
 			},
@@ -63,7 +63,7 @@ frappe.doctype_settings.register("workflow", function (panel, doctype) {
 			icon: frappe.doctype_settings.tab_icon("workflow"),
 			title: __("No Workflows found"),
 			description: __("Create a workflow to control the states {0} moves through.", [
-				doctype,
+				__(doctype),
 			]),
 			action: { label: __("New Workflow"), onclick: create },
 		},

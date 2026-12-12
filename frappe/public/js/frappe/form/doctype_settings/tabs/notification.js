@@ -1,14 +1,14 @@
 const CHANNEL_COLORS = {
 	Email: "blue",
 	SMS: "green",
-	Slack: "purple",
+	Webhook: "purple",
 	"System Notification": "orange",
 };
 
 const CHANNEL_ICONS = {
 	Email: "mail",
 	SMS: "smartphone",
-	Slack: "slack",
+	Webhook: "webhook",
 	"System Notification": "bell",
 };
 
@@ -24,11 +24,11 @@ frappe.doctype_settings.register("notifications", function (panel, doctype) {
 
 	frappe.doctype_settings.render_list(panel, {
 		title: __("Notifications"),
-		description: __("Send automatic notifications for events on any {0}.", [doctype]),
+		description: __("Send automatic notifications for events on any {0}.", [__(doctype)]),
 		show_header: true,
 		primary_action: { label: __("New"), icon: "plus", onclick: create },
 		load: () =>
-			frappe.doctype_settings.get_list("Notification", {
+			frappe.db.get_list("Notification", {
 				filters: { document_type: doctype },
 				fields: ["name", "event", "channel", "enabled"],
 				order_by: "name asc",
@@ -66,9 +66,9 @@ frappe.doctype_settings.register("notifications", function (panel, doctype) {
 					frappe.db
 						.set_value("Notification", r.name, { enabled: r.enabled ? 0 : 1 })
 						.then(() => {
-							frappe.show_alert({
+							frappe.ui.toast({
 								message: r.enabled ? __("Disabled") : __("Enabled"),
-								indicator: "green",
+								type: "success",
 							});
 							list.reload();
 						}),
@@ -78,13 +78,13 @@ frappe.doctype_settings.register("notifications", function (panel, doctype) {
 			{ label: __("Edit"), icon: "pencil", onclick: () => open(r.name) },
 			{
 				label: __("Delete"),
-				icon: "trash-2",
+				icon: "trash",
 				danger: true,
 				// frappe.model.delete_doc handles the confirm prompt, delete sound and
 				// locals cleanup; the callback runs only on success.
 				onclick: (list) =>
 					frappe.model.delete_doc("Notification", r.name, () => {
-						frappe.show_alert({ message: __("Deleted"), indicator: "green" });
+						frappe.ui.toast({ message: __("Deleted"), type: "success" });
 						list.reload();
 					}),
 			},
@@ -92,7 +92,9 @@ frappe.doctype_settings.register("notifications", function (panel, doctype) {
 		empty_state: {
 			icon: frappe.doctype_settings.tab_icon("notifications"),
 			title: __("No notifications configured"),
-			description: __("Create a notification to alert users about {0} events.", [doctype]),
+			description: __("Create a notification to alert users about {0} events.", [
+				__(doctype),
+			]),
 			action: { label: __("New Notification"), onclick: create },
 		},
 	});

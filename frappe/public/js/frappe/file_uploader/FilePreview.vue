@@ -42,6 +42,9 @@
 						/>{{ __("Private") }}</label
 					>
 				</div>
+				<div v-if="show_private_checkbox && private_hint" class="private-hint">
+					{{ private_hint }}
+				</div>
 			</div>
 			<div class="file-actions">
 				<ProgressRing
@@ -73,20 +76,27 @@
 			</div>
 		</div>
 		<div style="width: 100%">
-			<div v-if="file.error_message" class="alert alert-danger mb-0 mt-2" role="alert">
-				{{ file.error_message }}
-			</div>
+			<div
+				v-if="file.error_message"
+				class="mt-2 whitespace-pre-wrap"
+				v-html="
+					frappe.ui.alert.html({
+						title: frappe.utils.html2text(file.error_message),
+						theme: 'red',
+					})
+				"
+			></div>
 			<div
 				v-if="!file.private && !file.error_message && !uploaded && !file.failed"
-				class="alert alert-warning mb-0"
-				role="alert"
-			>
-				{{
-					__(
-						"This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
-					)
-				}}
-			</div>
+				v-html="
+					frappe.ui.alert.html({
+						title: __(
+							'This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access.'
+						),
+						theme: 'yellow',
+					})
+				"
+			></div>
 		</div>
 	</div>
 </template>
@@ -106,6 +116,9 @@ const props = defineProps({
 	},
 	show_private_checkbox: {
 		default: true,
+	},
+	private_hint: {
+		default: null,
 	},
 	allow_toggle_optimize: {
 		default: true,
@@ -129,12 +142,14 @@ let uploaded = computed(() => {
 let is_image = computed(() => {
 	return props.file.file_obj.type.startsWith("image");
 });
+let is_pdf = computed(() => {
+	return props.file.file_obj.type == "application/pdf";
+});
 let allow_toggle_optimize = computed(() => {
 	let is_svg = props.file.file_obj.type == "image/svg+xml";
 	return (
 		props.allow_toggle_optimize &&
-		is_image.value &&
-		!is_svg &&
+		((is_image.value && !is_svg) || is_pdf.value) &&
 		!uploaded.value &&
 		!props.file.failed
 	);
@@ -206,7 +221,7 @@ onMounted(() => {
 	width: 2.625rem;
 	height: 2.625rem;
 	overflow: hidden;
-	margin-right: var(--margin-md);
+	margin-inline-end: var(--margin-md);
 	flex-shrink: 0;
 }
 
@@ -244,7 +259,7 @@ onMounted(() => {
 .file-actions {
 	width: 3rem;
 	flex-shrink: 0;
-	margin-left: auto;
+	margin-inline-start: auto;
 	text-align: center;
 }
 
@@ -277,5 +292,11 @@ onMounted(() => {
 
 .config-area {
 	gap: 0.5rem;
+}
+
+.private-hint {
+	font-size: var(--text-sm);
+	color: var(--text-light);
+	padding-top: 0.25rem;
 }
 </style>

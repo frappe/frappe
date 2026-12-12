@@ -1,27 +1,5 @@
 @import "../common/form.scss";
 
-.tooltip-content {
-	position: absolute;
-	bottom: 100%;
-	left: 0;
-	z-index: 1050;
-	padding: 2px 6px;
-	border-radius: var(--radius);
-	background-color: var(--bg-dark-gray);
-	color: var(--text-dark);
-	font-size: var(--text-xs);
-	opacity: 0;
-	cursor: copy;
-	transition: opacity 0.3s, transform 3s;
-	pointer-events: none;
-}
-
-.show-tooltip .frappe-control:hover .tooltip-content {
-	opacity: 1;
-	transform: translate3d(0, 0, 0);
-	pointer-events: auto;
-}
-
 .std-form-layout > .form-layout > .form-page {
 	box-shadow: none;
 	background-color: var(--card-bg);
@@ -99,11 +77,9 @@ body.full-width {
 	}
 }
 
-#doctype-form_builder_tab .section-body {
-	max-width: 100% !important;
-}
-
-#customize-form-form_tab .section-body {
+#doctype-form_builder_tab .section-body,
+#customize-form-form_tab .section-body,
+#web-form-form_builder_tab .section-body {
 	max-width: 100% !important;
 }
 
@@ -171,12 +147,6 @@ body.full-width {
 	text-align: right;
 }
 
-.form-control:disabled,
-.form-control[readonly] {
-	color: var(--text-muted);
-	cursor: not-allowed;
-}
-
 .comment-box {
 	margin-top: var(--margin-lg);
 	padding: 0;
@@ -187,8 +157,8 @@ body.full-width {
 
 		.comment-title {
 			@extend .head-title;
-			font-size: 16px;
-			font-weight: 500;
+			font-size: var(--text-lg);
+			font-weight: var(--font-weight-medium);
 		}
 
 		.comment-count {
@@ -476,16 +446,6 @@ body.full-width {
 	}
 }
 
-.form-group {
-	&.frappe-control:last-child {
-		margin-bottom: 0.5rem;
-	}
-
-	&:last-child.frappe-control[data-fieldtype="Table"] {
-		margin-bottom: 0.5rem;
-	}
-}
-
 .form-footer {
 	body:not(.full-width) & {
 		max-width: var(--page-max-width);
@@ -651,7 +611,13 @@ body.full-width {
 	}
 }
 
-.popover-header {
-	background: var(--bg-color);
-	color: var(--ink-gray-9);
+.web-form-request-list.embedded-list {
+	.embedded-list-table-wrap {
+		margin-bottom: 0;
+	}
+
+	// the Web Form column takes the spare width, the rest fit their content
+	.embedded-list-table td:nth-child(3) {
+		width: 100%;
+	}
 }

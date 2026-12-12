@@ -5,6 +5,7 @@ from typing import Any
 
 import frappe
 from frappe import _
+from frappe.client import update_child_doc
 from frappe.core.doctype.submission_queue.submission_queue import queue_submission
 from frappe.model.document import Document
 from frappe.utils import cint
@@ -29,7 +30,7 @@ class BulkUpdate(Document):
 		update_value: DF.SmallText
 	# end: auto-generated types
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def bulk_update(self):
 		self.check_permission("write")
 		limit = self.limit if self.limit and cint(self.limit) < 500 else 500
@@ -67,16 +68,23 @@ def submit_cancel_or_update_docs(
 	if len(docnames) < 20:
 		return _bulk_action(doctype, docnames, action, data, task_id)
 	elif len(docnames) <= 500:
-		frappe.msgprint(_("Bulk operation is enqueued in background."), alert=True)
-		frappe.enqueue(
-			_bulk_action,
+		if action == "submit":
+			task_name = _("Bulk Submission")
+		elif action == "cancel":
+			task_name = _("Bulk Cancellation")
+		else:
+			task_name = _("Bulk Update")
+
+		frappe.enqueue_task(
+			method="frappe.desk.doctype.bulk_update.bulk_update._bulk_action",
 			doctype=doctype,
 			docnames=docnames,
 			action=action,
 			data=data,
-			task_id=task_id,
+			task_name=task_name,
 			queue="short",
 			timeout=1000,
+			enqueue_after_commit=True,
 		)
 	else:
 		frappe.throw(_("Bulk operations only support up to 500 documents."), title=_("Too Many Documents"))
@@ -89,21 +97,33 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 	child_table_updates = data.get("child_table_updates") if data else None
 	failed = []
 	num_documents = len(docnames)
+	task = frappe.get_current_task()
 
 	for idx, docname in enumerate(docnames, 1):
 		doc = frappe.get_doc(doctype, docname)
 		try:
 			message = ""
-			if action == "submit" and doc.docstatus.is_draft():
+			if frappe.is_table(doctype):
+				if action == "update":
+					values = {
+						field: value
+						for field, value in (data or {}).items()
+						if field != "child_table_updates"
+					}
+					update_child_doc(doctype, docname, values)
+					message = _("Updating {0}").format(docname)
+				else:
+					failed.append(docname)
+			elif action == "submit" and doc.docstatus.is_draft():
 				if doc.meta.queue_in_background and not is_scheduler_inactive():
 					queue_submission(doc, action)
-					message = _("Queuing {0} for Submission").format(doctype)
+					message = _("Queuing {0} for Submission").format(docname)
 				else:
 					doc.submit()
-					message = _("Submitting {0}").format(doctype)
+					message = _("Submitting {0}").format(docname)
 			elif action == "cancel" and doc.docstatus.is_submitted():
 				doc.cancel()
-				message = _("Cancelling {0}").format(doctype)
+				message = _("Cancelling {0}").format(docname)
 			elif action == "update" and not doc.docstatus.is_cancelled():
 				# Handle child table updates
 				if child_table_updates:
@@ -128,16 +148,15 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 					doc.update(data)
 
 				doc.save()
-				message = _("Updating {0}").format(doctype)
+				message = _("Updating {0}").format(docname)
 			else:
 				failed.append(docname)
 			frappe.db.commit()
-			frappe.publish_progress(
-				percent=idx / num_documents * 100,
-				title=message,
-				description=docname,
-				task_id=task_id,
-			)
+			if task:
+				task.publish_progress(
+					percent=idx / num_documents * 100,
+					stage=message,
+				)
 
 		except Exception:
 			frappe.log_error("Bulk action failed")

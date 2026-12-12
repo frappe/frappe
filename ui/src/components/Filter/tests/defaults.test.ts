@@ -11,10 +11,16 @@ const field = (fieldtype: string, options?: string): FilterField => ({
 });
 
 describe("getDefaultOperator", () => {
-  it("defaults Select/Check/Number fields to equals", () => {
+  it("defaults Select/Check/Number/Rating fields to equals", () => {
     expect(getDefaultOperator("Select")).toBe("equals");
     expect(getDefaultOperator("Check")).toBe("equals");
     expect(getDefaultOperator("Int")).toBe("equals");
+    expect(getDefaultOperator("Rating")).toBe("equals");
+  });
+
+  it("defaults a Link field to equals, and a Dynamic Link to like", () => {
+    expect(getDefaultOperator("Link")).toBe("equals");
+    expect(getDefaultOperator("Dynamic Link")).toBe("like");
   });
 
   it("defaults Date fields to between", () => {

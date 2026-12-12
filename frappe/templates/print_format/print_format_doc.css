@@ -5,6 +5,8 @@
 .print-format-doc {
 	-webkit-print-color-adjust: exact;
 	print-color-adjust: exact;
+	font-weight: 400;
+	letter-spacing: normal;
 }
 .print-format-doc .label {
 	border: none;
@@ -30,6 +32,7 @@
 
 /* Keep field label and value on the same page */
 .print-format-doc .field {
+	color: var(--gray-900);
 	break-inside: avoid;
 	page-break-inside: avoid;
 }
@@ -49,7 +52,18 @@
 }
 
 .print-format-doc .field .value {
-	color: var(--gray-900);
+	color: inherit;
+}
+
+.print-format-doc .field .value.value--colored a,
+.print-format-doc .field .value.value--colored pre,
+.print-format-doc .field .value.value--colored code {
+	color: inherit;
+}
+
+.print-format-doc pre,
+.print-format-doc pre code {
+	word-break: break-word;
 }
 
 /* Left-right (section-level): label shrinks to content width, value takes the rest */
@@ -170,8 +184,21 @@
 	border-spacing: 0;
 	margin: 0;
 	width: 100%;
-	table-layout: fixed;
-	word-break: break-word;
+	overflow-wrap: break-word;
+}
+
+.print-format-doc {
+	container-type: inline-size;
+}
+
+@container (min-width: 160mm) {
+	.print-format-doc .child-table td:is([data-fieldtype="Currency"], [data-fieldtype="Float"], [data-fieldtype="Int"], [data-fieldtype="Percent"]) {
+		white-space: nowrap;
+	}
+}
+
+.print-format-doc .child-table td:is([data-fieldtype="Text"], [data-fieldtype="Small Text"], [data-fieldtype="Long Text"], [data-fieldtype="Text Editor"], [data-fieldtype="HTML Editor"], [data-fieldtype="Code"]) {
+	overflow-wrap: anywhere;
 }
 
 @media print {
@@ -231,7 +258,7 @@
 .print-format-doc .child-table .table td {
 	padding: 0.5em 0.6667em;
 	border: none !important;
-	background-color: var(--white) !important;
+	background-color: var(--pfb-cell-bg, var(--white)) !important;
 	vertical-align: top;
 }
 
@@ -287,7 +314,7 @@
         so there is no empty band under square tables. */
 .print-format-doc .child-table .table .table-foot {
 	padding: 0;
-	height: var(--pfb-radius, 0);
+	height: var(--pfb-foot-height, var(--pfb-radius, 0));
 	border: none !important;
 }
 
@@ -407,7 +434,7 @@
 }
 
 .print-format-doc .child-table .cell-line {
-	word-break: break-word;
+	overflow-wrap: break-word;
 }
 
 .print-format-doc .child-table .cell-line--primary,
@@ -427,6 +454,14 @@
 .print-format-doc .child-table .cell-line--muted-sm {
 	font-size: 0.85em;
 	color: var(--gray-600);
+}
+
+.print-format-doc .child-table .cell-line-label {
+	font-weight: 600;
+}
+
+.print-format-doc .child-table .cell-line * {
+	margin: 0;
 }
 
 .print-format-doc .page-break {
@@ -479,6 +514,17 @@
 	width: auto !important;
 }
 
+.print-format-doc .section-columns {
+	margin-left: 0;
+	margin-right: 0;
+}
+.print-format-doc .section-columns > .col:first-child {
+	padding-inline-start: 0;
+}
+.print-format-doc .section-columns > .col:last-child {
+	padding-inline-end: 0;
+}
+
 /* The shared Redesign print style gives .letter-head a 30px bottom margin for
    classic formats. Builder layouts space the letterhead through their own
    section margins, so neutralise it here. body. outranks the print style's
@@ -493,6 +539,17 @@ body.print-format-doc .letter-head,
    in a bare div (no <header>), so a header-only rule never reaches the PDF. */
 .print-format-doc header img,
 .print-format-doc .letter-head img {
+	max-width: 100%;
+	height: auto;
+}
+
+.print-format-doc .print-barcode img,
+.print-format-doc .custom-html img {
+	max-width: 100%;
+}
+
+.print-format-doc .field .value img,
+.print-format-doc .child-table td img {
 	max-width: 100%;
 	height: auto;
 }
@@ -526,58 +583,197 @@ body.print-format-doc .letter-head,
 	--pfb-pad-right: 0px;
 	--pfb-pad-bottom: 0px;
 	--pfb-pad-left: 0px;
-	border: 1px solid var(--gray-300);
+	border: 1px solid var(--pfb-grid-border, var(--gray-300));
 	border-radius: var(--border-radius-md, 8px);
 	overflow: hidden;
 	padding: 0;
+	/* a grid section that breaks across pages closes its outline on both
+	   fragments instead of leaving the box open at the break */
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
 }
 .print-format-doc .section--grid .section-label {
 	padding: var(--pfb-cell-pad, 8px);
 	margin: 0;
-	border-bottom: 1px solid var(--gray-300);
+	border-bottom: 1px solid var(--pfb-grid-border, var(--gray-300));
 }
 .print-format-doc .section--grid .section-columns {
 	padding: 0;
-	margin-left: 0;
-	margin-right: 0;
 }
 .print-format-doc .section--grid .col {
 	padding: 0;
 }
 .print-format-doc .section--grid .col:not(:last-child) {
-	border-right: 1px solid var(--gray-300);
+	border-right: 1px solid var(--pfb-grid-border, var(--gray-300));
 }
-.print-format-doc .section--grid .field {
+.print-format-doc .section--grid .field,
+.print-format-doc .section--grid .custom-html,
+.print-format-doc .section--grid .field-template,
+.print-format-doc .section--grid .pfb-repeater,
+.print-format-doc .section--grid .child-table {
 	padding: var(--pfb-cell-pad, 8px);
-	border-bottom: 1px solid var(--gray-300);
-}
-.print-format-doc .section--grid .field + .field {
+	border-bottom: 1px solid var(--pfb-grid-border, var(--gray-300));
 	margin-top: 0;
 }
-.print-format-doc .section--grid .field:last-child {
+.print-format-doc .section--grid .field:last-child,
+.print-format-doc .section--grid .custom-html:last-child,
+.print-format-doc .section--grid .field-template:last-child,
+.print-format-doc .section--grid .pfb-repeater:last-child,
+.print-format-doc .section--grid .child-table:last-child {
 	border-bottom: none;
 }
 /* fold the section padding into the outermost cells */
-.print-format-doc .section--grid .field:first-child {
+.print-format-doc .section--grid .field:first-child,
+.print-format-doc .section--grid .custom-html:first-child,
+.print-format-doc .section--grid .field-template:first-child,
+.print-format-doc .section--grid .pfb-repeater:first-child,
+.print-format-doc .section--grid .child-table:first-child {
 	padding-top: calc(var(--pfb-cell-pad, 8px) + var(--pfb-pad-top));
 }
-.print-format-doc .section--grid .field:last-child {
+.print-format-doc .section--grid .field:last-child,
+.print-format-doc .section--grid .custom-html:last-child,
+.print-format-doc .section--grid .field-template:last-child,
+.print-format-doc .section--grid .pfb-repeater:last-child,
+.print-format-doc .section--grid .child-table:last-child {
 	padding-bottom: calc(var(--pfb-cell-pad, 8px) + var(--pfb-pad-bottom));
 }
-.print-format-doc .section--grid .col:first-child .field {
+.print-format-doc .section--grid .col:first-child .field,
+.print-format-doc .section--grid .col:first-child .custom-html,
+.print-format-doc .section--grid .col:first-child .field-template,
+.print-format-doc .section--grid .col:first-child .pfb-repeater,
+.print-format-doc .section--grid .col:first-child .child-table {
 	padding-left: calc(var(--pfb-cell-pad, 8px) + var(--pfb-pad-left));
 }
-.print-format-doc .section--grid .col:last-child .field {
+.print-format-doc .section--grid .col:last-child .field,
+.print-format-doc .section--grid .col:last-child .custom-html,
+.print-format-doc .section--grid .col:last-child .field-template,
+.print-format-doc .section--grid .col:last-child .pfb-repeater,
+.print-format-doc .section--grid .col:last-child .child-table {
 	padding-right: calc(var(--pfb-cell-pad, 8px) + var(--pfb-pad-right));
 }
 .print-format-doc .section--grid-rows .col:not(:last-child) {
 	border-right: none;
 }
-.print-format-doc .section--grid-columns .field {
+.print-format-doc .section--grid-columns .field,
+.print-format-doc .section--grid-columns .custom-html,
+.print-format-doc .section--grid-columns .field-template,
+.print-format-doc .section--grid-columns .pfb-repeater,
+.print-format-doc .section--grid-columns .child-table {
 	border-bottom: none;
 }
 
 .print-format-doc .custom-html .row {
 	margin-left: 0;
 	margin-right: 0;
+}
+
+.print-format-doc .field .label.label--no-colon::after {
+	content: none;
+}
+
+.print-format-doc li[data-list] {
+	counter-set: list-1 list-2 list-3 list-4 list-5 list-6 list-7 list-8;
+}
+.print-format-doc .ql-editor li[data-list] {
+	padding-left: 0;
+}
+.print-format-doc .ql-editor .ql-ui {
+	display: none;
+}
+.print-format-doc li[data-list="bullet"] {
+	list-style-type: disc;
+	counter-increment: list-item 0;
+}
+.print-format-doc li[data-list="ordered"] {
+	list-style-type: decimal;
+}
+.print-format-doc li[data-list="checked"],
+.print-format-doc li[data-list="unchecked"] {
+	counter-increment: list-item 0;
+}
+.print-format-doc li[data-list="checked"]::marker {
+	content: "\2611  ";
+}
+.print-format-doc li[data-list="unchecked"]::marker {
+	content: "\2610  ";
+}
+.print-format-doc li[data-list].ql-indent-1 {
+	margin-inline-start: 1.5em;
+	counter-set: list-2 list-3 list-4 list-5 list-6 list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-2 {
+	margin-inline-start: 3em;
+	counter-set: list-3 list-4 list-5 list-6 list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-3 {
+	margin-inline-start: 4.5em;
+	counter-set: list-4 list-5 list-6 list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-4 {
+	margin-inline-start: 6em;
+	counter-set: list-5 list-6 list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-5 {
+	margin-inline-start: 7.5em;
+	counter-set: list-6 list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-6 {
+	margin-inline-start: 9em;
+	counter-set: list-7 list-8;
+}
+.print-format-doc li[data-list].ql-indent-7 {
+	margin-inline-start: 10.5em;
+	counter-set: list-8;
+}
+.print-format-doc li[data-list].ql-indent-8 {
+	margin-inline-start: 12em;
+	counter-set: none;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-1 {
+	counter-increment: list-item 0 list-1;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-1::marker {
+	content: counter(list-1, lower-alpha) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-2 {
+	counter-increment: list-item 0 list-2;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-2::marker {
+	content: counter(list-2, lower-roman) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-3 {
+	counter-increment: list-item 0 list-3;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-3::marker {
+	content: counter(list-3, decimal) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-4 {
+	counter-increment: list-item 0 list-4;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-4::marker {
+	content: counter(list-4, lower-alpha) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-5 {
+	counter-increment: list-item 0 list-5;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-5::marker {
+	content: counter(list-5, lower-roman) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-6 {
+	counter-increment: list-item 0 list-6;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-6::marker {
+	content: counter(list-6, decimal) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-7 {
+	counter-increment: list-item 0 list-7;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-7::marker {
+	content: counter(list-7, lower-alpha) ". ";
+}
+.print-format-doc li[data-list="ordered"].ql-indent-8 {
+	counter-increment: list-item 0 list-8;
+}
+.print-format-doc li[data-list="ordered"].ql-indent-8::marker {
+	content: counter(list-8, lower-roman) ". ";
 }

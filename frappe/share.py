@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 	from frappe.model.document import Document
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add(
 	doctype: str,
 	name: str | int,
@@ -32,6 +32,7 @@ def add(
 	**kwargs,
 ):
 	"""Expose function without flags to the client-side"""
+	validate_user_access(user, _("User"))
 	return add_docshare(
 		doctype,
 		name,
@@ -44,6 +45,16 @@ def add(
 		notify=notify,
 		**kwargs,
 	)
+
+
+def validate_user_access(user: str | None, label: str):
+	"""Raise the same error as for a missing user when User Permissions hide `user` from the caller."""
+	from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+	from frappe.permissions import get_allowed_docs_for_doctype
+
+	allowed = get_allowed_docs_for_doctype(get_user_permissions().get("User", []), "User")
+	if user and allowed and user not in allowed:
+		frappe.throw(_("Could not find {0}").format(f"{label}: {user}"), frappe.LinkValidationError)
 
 
 def add_docshare(
@@ -97,7 +108,7 @@ def remove(doctype, name, user, flags=None):
 		frappe.delete_doc("DocShare", share_name, flags=flags)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_permission(
 	doctype: str,
 	name: str | int,
@@ -107,6 +118,8 @@ def set_permission(
 	everyone: str | bool | int = 0,
 ):
 	"""Expose function without flags to the client-side"""
+	if cint(value):
+		validate_user_access(user, _("User"))
 	return set_docshare_permission(doctype, name, user, permission_to, value=value, everyone=everyone)
 
 
@@ -147,7 +160,7 @@ def set_docshare_permission(doctype, name, user, permission_to, value=1, everyon
 	return share
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_users(doctype: str, name: str) -> list:
 	"""Get list of users with which this document is shared"""
 	doc = frappe.get_lazy_doc(doctype, name)

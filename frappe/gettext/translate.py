@@ -1,9 +1,11 @@
 import csv
 import multiprocessing
 import os
+import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
+from string import Formatter
 
 from babel.messages.catalog import Catalog
 from babel.messages.extract import DEFAULT_KEYWORDS, extract_from_dir
@@ -119,15 +121,6 @@ def generate_pot(target_app: str | None = None):
 	:param target_app: If specified, limit to `app`
 	"""
 
-	is_gitignored = get_is_gitignored_function_for_app(target_app)
-
-	def directory_filter(dirpath: str | os.PathLike[str]) -> bool:
-		if is_gitignored(str(dirpath)):
-			return False
-
-		subdir = os.path.basename(dirpath)
-		return not (subdir.startswith(".") or subdir.startswith("_"))
-
 	apps = [target_app] if target_app else frappe.get_all_apps(True)
 	default_method_map = get_method_map("frappe")
 
@@ -140,6 +133,14 @@ def generate_pot(target_app: str | None = None):
 		# so more specific methods should come first.
 		method_map = [] if app == "frappe" else get_method_map(app)
 		method_map.extend(default_method_map)
+		is_gitignored = get_is_gitignored_function_for_app(app)
+
+		def directory_filter(dirpath: str | os.PathLike[str]) -> bool:
+			if is_gitignored(str(dirpath)):
+				return False
+
+			subdir = os.path.basename(dirpath)
+			return not (subdir.startswith(".") or subdir.startswith("_"))
 
 		for filename, lineno, message, comments, context in extract_from_dir(
 			app_path, method_map, directory_filter=directory_filter, keywords=PYTHON_KEYWORDS
@@ -164,9 +165,11 @@ def _get_ignored_strings(app: str) -> set[tuple[str, str | None]]:
 	        ignore_translatable_strings_from = ["frappe"]
 
 	    Then this will return a set of tuples (message, context) with all
-	    entries from frappe's POT file.
+	    entries from frappe's POT file, except the ones that [app] translates
+	    in a locale where frappe does not.
 	"""
 	ignored_strings = set()
+	dependencies = []
 	for ignore_app in frappe.get_hooks("ignore_translatable_strings_from", [], app_name=app):
 		if ignore_app == app:
 			raise ValueError(
@@ -198,10 +201,34 @@ def _get_ignored_strings(app: str) -> set[tuple[str, str | None]]:
 			)
 			continue
 
+		dependencies.append(ignore_app)
 		for message in catalog:
 			ignored_strings.add((message.id, message.context))
 
-	return ignored_strings
+	return ignored_strings - _get_strings_untranslated_by_dependencies(app, dependencies)
+
+
+def _get_strings_untranslated_by_dependencies(
+	app: str, dependencies: list[str]
+) -> set[tuple[str, str | None]]:
+	"""Return (message, context) entries that app translates in a locale where no dependency does."""
+	strings = set()
+	if not dependencies:
+		return strings
+
+	for locale in get_locales(app):
+		translated_by_dependencies = set().union(
+			*(_get_translated_strings(dep, locale) for dep in dependencies)
+		)
+		strings |= _get_translated_strings(app, locale) - translated_by_dependencies
+
+	return strings
+
+
+def _get_translated_strings(app: str, locale: str) -> set[tuple[str, str | None]]:
+	return {
+		(message.id, message.context) for message in get_catalog(app, locale) if message.id and message.string
+	}
 
 
 def get_is_gitignored_function_for_app(app: str | None):
@@ -214,10 +241,17 @@ def get_is_gitignored_function_for_app(app: str | None):
 	if not app:
 		return lambda d: "public/dist" in d
 
-	repo = git.Repo(frappe.get_app_source_path(app), search_parent_directories=True)
+	try:
+		repo = git.Repo(frappe.get_app_source_path(app), search_parent_directories=True)
+	except git.InvalidGitRepositoryError:
+		return lambda d: "public/dist" in d
+
+	submodules = [Path(repo.working_tree_dir, sm.path) for sm in repo.submodules]
 
 	def _check_gitignore(d: str):
 		d = d.rstrip("/")
+		if any(Path(repo.working_tree_dir, d).is_relative_to(sm) for sm in submodules):
+			return True
 		if repo.ignored([d]):  # type: ignore
 			return True
 		return False
@@ -275,9 +309,33 @@ def _compile_translation(app, locale, force=False, verbose=True):
 	with open(po_path, "rb") as f:
 		catalog = read_po(f)
 
+	for message in catalog:
+		if message.id and message.string and not _has_valid_placeholders(message):
+			message.flags.add("fuzzy")
+
 	mo_path = write_binary(app, catalog, locale)
 	if verbose:
 		print(f"MO file created at {mo_path}")
+
+
+def _placeholder_fields(text: str) -> set[str]:
+	fields = [field for _, field, _, _ in Formatter().parse(text) if field is not None]
+	auto = iter(range(len(fields)))
+	names = [re.split(r"[.\[]", field, maxsplit=1)[0] for field in fields]
+	return {name or str(next(auto)) for name in names if not name or name.isdigit() or name.isidentifier()}
+
+
+def _has_valid_placeholders(message) -> bool:
+	ids = message.id if isinstance(message.id, tuple | list) else (message.id,)
+	strings = message.string if isinstance(message.string, tuple | list) else (message.string,)
+	try:
+		allowed = {field for msgid in ids for field in _placeholder_fields(msgid)}
+	except ValueError:
+		return True
+	try:
+		return all(_placeholder_fields(string) <= allowed for string in strings if string)
+	except ValueError:
+		return not allowed
 
 
 def update_po(target_app: str | None = None, locale: str | None = None):
@@ -302,23 +360,19 @@ def migrate(app: str | None = None, locale: str | None = None):
 	apps = [app] if app else frappe.get_all_apps(True)
 
 	for app in apps:
-		if locale:
-			csv_to_po(app, locale)
-		else:
-			app_path = Path(frappe.get_app_path(app))
-			for filename in (app_path / "translations").iterdir():
-				if filename.suffix != ".csv":
-					continue
-				csv_to_po(app, filename.stem)
+		app_path = Path(frappe.get_app_path(app))
+		for filename in sorted((app_path / "translations").glob("*.csv")):
+			if locale and filename.stem.replace("-", "_").lower() != locale.replace("-", "_").lower():
+				continue
+			csv_to_po(app, filename)
 
 
-def csv_to_po(app: str, locale: str):
-	csv_file = Path(frappe.get_app_path(app)) / "translations" / f"{locale.replace('_', '-')}.csv"
-	locale = locale.replace("-", "_")
-	if not csv_file.exists():
-		return
+def csv_to_po(app: str, csv_file: Path):
+	language, _, region = csv_file.stem.replace("-", "_").partition("_")
+	locale = f"{language}_{region.upper()}" if region else language
 
-	catalog: Catalog = get_catalog(app)
+	catalog: Catalog = get_catalog(app, locale)
+	catalog.update(get_catalog(app), no_fuzzy_matching=True)
 	msgid_context_map = defaultdict(list)
 	for message in catalog:
 		msgid_context_map[message.id].append(message.context)
@@ -328,17 +382,19 @@ def csv_to_po(app: str, locale: str):
 			if len(row) < 2:
 				continue
 
-			msgid = escape_percent(row[0])
-			msgstr = escape_percent(row[1])
+			msgid = row[0]
+			msgstr = row[1]
 			msgctxt = row[2] if len(row) >= 3 else None
 
 			if not msgctxt:
 				# if old context is not defined, add msgstr to all contexts
 				for context in msgid_context_map.get(msgid, []):
 					if message := catalog.get(msgid, context):
-						message.string = msgstr
+						if not message.string:
+							message.string = msgstr
 			elif message := catalog.get(msgid, msgctxt):
-				message.string = msgstr
+				if not message.string:
+					message.string = msgstr
 
 	po_path = write_catalog(app, catalog, locale)
 	print(f"PO file created at {po_path}")
@@ -376,7 +432,3 @@ def get_translations_from_mo(lang, app):
 			else:
 				translations[m.id] = m.string
 	return translations
-
-
-def escape_percent(s: str):
-	return s.replace("%", "&#37;")

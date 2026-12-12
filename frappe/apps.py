@@ -36,7 +36,7 @@ def get_docked_apps() -> set[str]:
 	return set(get_app_rail_host_map())
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @request_cache
 def get_apps():
 	apps = frappe.get_active_apps()
@@ -71,6 +71,10 @@ def get_apps():
 						"logo": app_detail.get("logo"),
 						"title": _(app_detail.get("title")),
 						"route": app_detail.get("route"),
+						# opts the app into the setup wizard's intro
+						"setup_wizard_text": _(app_detail["setup_wizard_text"])
+						if app_detail.get("setup_wizard_text")
+						else None,
 					}
 				)
 			except Exception:
@@ -101,12 +105,8 @@ def get_default_path():
 	if len(_apps) == 0:
 		return None
 
-	system_default_app = frappe.get_system_settings("default_app")
-	user_default_app = frappe.get_cached_value("User", frappe.session.user, "default_app")
-	if system_default_app and not user_default_app:
-		return get_route(system_default_app)
-	elif user_default_app:
-		return get_route(user_default_app)
+	if default_app := get_default_app():
+		return get_route(default_app)
 
 	if len(_apps) == 1:
 		return _apps[0].get("route") or "/desk"
@@ -115,7 +115,14 @@ def get_default_path():
 	return "/apps"
 
 
-@frappe.whitelist()
+def get_default_app() -> str | None:
+	"""Return the default app set for the user, or else the one set in System Settings."""
+	return frappe.get_cached_value("User", frappe.session.user, "default_app") or frappe.get_system_settings(
+		"default_app"
+	)
+
+
+@frappe.whitelist(methods=["POST"])
 def set_app_as_default(app_name: str):
 	if app_name in get_disabled_apps():
 		frappe.throw(_("App {} is disabled on this site").format(frappe.bold(app_name)))
@@ -129,7 +136,7 @@ def set_app_as_default(app_name: str):
 		frappe.db.set_value("User", frappe.session.user, "default_app", app_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_incomplete_setup_route(current_app: str, app_route: str):
 	pending_apps = get_apps_with_incomplete_dependencies(current_app)
 
@@ -178,12 +185,12 @@ def get_installed_apps(*, _ensure_on_bench: bool = False) -> list[str]:
 		return []
 
 	if not frappe.db:
-		frappe.connect()
+		frappe.connect(set_admin_as_user=False)
 
 	installed = orjson.loads(frappe.db.get_global("installed_apps") or "[]")
 
 	if _ensure_on_bench:
-		all_apps = frappe.cache.get_value("all_apps", get_all_apps)
+		all_apps = get_all_apps()
 		installed = [app for app in installed if app in all_apps]
 
 	return installed
@@ -196,7 +203,7 @@ def get_disabled_apps() -> list[str]:
 		return []
 
 	if not frappe.db:
-		frappe.connect()
+		frappe.connect(set_admin_as_user=False)
 
 	return orjson.loads(frappe.db.get_global("disabled_apps") or "[]")
 

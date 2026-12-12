@@ -6,7 +6,7 @@ import base64
 import json
 
 import frappe
-from frappe.utils.data import cstr
+from frappe.utils.data import cstr, strip_html
 
 
 class AuthError(Exception):
@@ -98,14 +98,7 @@ class FrappeClient:
 
 	def logout(self):
 		"""Logout session"""
-		self.session.get(
-			self.url,
-			params={
-				"cmd": "logout",
-			},
-			verify=self.verify,
-			headers=self.headers,
-		)
+		self.session.post(self.url + "/api/method/logout", verify=self.verify, headers=self.headers)
 
 	def get_list(
 		self,
@@ -356,18 +349,12 @@ class FrappeClient:
 		return self.post_process(res)
 
 	def get_request(self, params):
-		res = self.session.get(
-			self.url, params=self.preprocess(params), verify=self.verify, headers=self.headers
-		)
-		res = self.post_process(res)
-		return res
+		params = dict(params)
+		return self.get_api(params.pop("cmd"), self.preprocess(params))
 
 	def post_request(self, data):
-		res = self.session.post(
-			self.url, data=self.preprocess(data), verify=self.verify, headers=self.headers
-		)
-		res = self.post_process(res)
-		return res
+		data = dict(data)
+		return self.post_api(data.pop("cmd"), data)
 
 	def preprocess(self, params):
 		"""convert dicts, lists to json"""
@@ -385,20 +372,21 @@ class FrappeClient:
 			raise
 
 		if rjson and (rjson.get("exc") or rjson.get("exc_type") or rjson.get("errors")):
+			exception = cstr(rjson.get("exc_type"))  # Only the type is available outside developer mode
 			try:
-				exception = ""
 				if rjson.get("exc"):
 					exception = json.loads(rjson["exc"])[0]
-				elif rjson.get("exc_type"):  # Just have type available
-					exception = json.loads(rjson["exc_type"])[0]
-				elif errors := rjson.get("errrors"):
+				elif errors := rjson.get("errors"):
 					exception = errors[0].get("exception") or errors[0].get("type")
+					if message := errors[0].get("message"):
+						exception += "\n" + strip_html(message)
 
-				exc = "FrappeClient Request Failed\n\n" + exception
+				for message in json.loads(rjson.get("_server_messages") or "[]"):
+					exception += "\n" + strip_html(json.loads(message).get("message", ""))
 			except Exception:
-				exc = rjson.get("exc")
+				pass
 
-			raise FrappeException(exc)
+			raise FrappeException("FrappeClient Request Failed\n\n" + exception)
 		if "message" in rjson:
 			return rjson["message"]
 		elif "data" in rjson:

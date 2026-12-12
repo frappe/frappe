@@ -12,12 +12,15 @@ from frappe.app import make_form_dict
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.rq_job.test_rq_job import wait_for_completion
 from frappe.core.doctype.user.user import User
+from frappe.core.doctype.user_permission.test_user_permission import create_user
+from frappe.deprecation_dumpster import FrappeDeprecationWarning
 from frappe.desk.doctype.note.note import Note
 from frappe.desk.doctype.todo.todo import ToDo
-from frappe.model.document import Document, LazyChildTable, LazyDocument
+from frappe.model.base_document import BaseDocument
+from frappe.model.document import Document, LazyChildTable, LazyDocument, _get_extended_class
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests import IntegrationTestCase
-from frappe.utils import cint, now_datetime, set_request
+from frappe.utils import cint, get_datetime, get_user_by_email, now_datetime, set_request
 from frappe.website.serve import get_response
 
 
@@ -32,6 +35,27 @@ class CustomNoteWithoutProperty(Note):
 		return now_datetime() - self.creation
 
 
+class TestExtensionA(Document):
+	def extension_method_a(self):
+		return "method_a"
+
+
+class TestExtensionB(Document):
+	def extension_method_b(self):
+		return "method_b"
+
+
+class TestToDoExtension(Document):
+	"""Extension class that overrides ToDo's validate method"""
+
+	def validate(self):
+		# Add our custom logic
+		self.custom_validation_called = True
+
+	def extension_method(self):
+		return "extension_method_called"
+
+
 class TestDocument(IntegrationTestCase):
 	def test_get_return_empty_list_for_table_field_if_none(self):
 		d = frappe.get_doc({"doctype": "User"})
@@ -41,7 +65,7 @@ class TestDocument(IntegrationTestCase):
 		d = frappe.get_doc("DocType", "User")
 		self.assertEqual(d.doctype, "DocType")
 		self.assertEqual(d.name, "User")
-		self.assertEqual(d.allow_rename, 1)
+		self.assertEqual(d.allow_rename, 0)
 		self.assertTrue(isinstance(d.fields, list))
 		self.assertTrue(isinstance(d.permissions, list))
 		self.assertTrue(filter(lambda d: d.fieldname == "email", d.fields))
@@ -74,17 +98,23 @@ class TestDocument(IntegrationTestCase):
 		return d
 
 	def test_submittable_insert(self):
-		dt = frappe.get_doc(
-			{
-				"doctype": "DocType",
-				"module": "Core",
-				"name": "Test Submittable Doctype",
-				"custom": 1,
-				"is_submittable": 1,
-				"fields": [{"label": "Field", "fieldname": "test_field", "fieldtype": "Data"}],
-				"permissions": [{"role": "System Manager", "read": 1, "write": 1, "submit": 1, "cancel": 1}],
-			}
-		).insert(ignore_if_duplicate=True)
+		doctype_name = "Test Document Submittable"
+		if frappe.db.exists("DocType", doctype_name):
+			dt = frappe.get_doc("DocType", doctype_name)
+		else:
+			dt = frappe.get_doc(
+				{
+					"doctype": "DocType",
+					"module": "Core",
+					"name": doctype_name,
+					"custom": 1,
+					"is_submittable": 1,
+					"fields": [{"label": "Field", "fieldname": "test_field", "fieldtype": "Data"}],
+					"permissions": [
+						{"role": "System Manager", "read": 1, "write": 1, "submit": 1, "cancel": 1}
+					],
+				}
+			).insert()
 
 		d = frappe.get_doc({"doctype": dt.name, "test_field": "test"}).insert()
 		return d
@@ -102,6 +132,33 @@ class TestDocument(IntegrationTestCase):
 		doc.append("child_table", {})
 		doc.save()
 		self.assertEqual(doc.child_table[-1].some_fieldname, default)
+
+	def test_fetch_from_a_child_row_updated_in_the_same_transaction(self):
+		child_table = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child_table, "fieldname": "child_table"}]
+		).insert()
+		linked = new_doctype(
+			fields=[
+				{"fieldtype": "Link", "options": child_table, "fieldname": "row", "label": "Row"},
+				{
+					"fieldtype": "Data",
+					"fieldname": "row_value",
+					"label": "Row Value",
+					"fetch_from": "row.some_fieldname",
+					"read_only": 1,
+				},
+			]
+		).insert()
+
+		doc = frappe.get_doc({"doctype": parent.name, "child_table": [{"some_fieldname": "old"}]}).insert()
+		link = frappe.get_doc({"doctype": linked.name, "row": doc.child_table[0].name}).insert()
+		self.assertEqual(link.row_value, "old")
+
+		doc.child_table[0].some_fieldname = "new"
+		doc.save()
+		link.save()
+		self.assertEqual(link.row_value, "new")
 
 	def test_insert_with_child(self):
 		d = frappe.get_doc(
@@ -178,7 +235,8 @@ class TestDocument(IntegrationTestCase):
 
 	def test_mandatory(self):
 		# TODO: recheck if it is OK to force delete
-		frappe.delete_doc_if_exists("User", "test_mandatory@example.com", 1)
+		if user := get_user_by_email("test_mandatory@example.com"):
+			frappe.delete_doc("User", user, force=True)
 
 		d = frappe.get_doc(
 			{
@@ -204,6 +262,51 @@ class TestDocument(IntegrationTestCase):
 		d1.save()
 		self.assertRaises(frappe.TimestampMismatchError, d2.save)
 
+	def test_save_after_insert_on_a_whole_second(self):
+		with self.freeze_time("2026-10-15 10:33:29"):
+			event = self.test_insert()
+
+		event.subject = "saved after a whole-second insert"
+		event.save()
+
+		saved = frappe.db.get_value("Event", event.name, ["subject", "creation"], as_dict=True)
+		self.assertEqual(saved.subject, "saved after a whole-second insert")
+		self.assertEqual(saved.creation, get_datetime("2026-10-15 10:33:29"))
+
+	def test_date_strings_are_stored_in_the_column_type(self):
+		with self.set_user("test@example.com"):
+			event = frappe.get_doc(
+				{
+					"doctype": "Event",
+					"subject": "_Test all day",
+					"starts_on": "2026-01-05",
+					"ends_on": "2026-01-05 18:30",
+					"event_type": "Private",
+				}
+			).insert()
+			todo = frappe.get_doc(
+				{"doctype": "ToDo", "description": "_Test date", "date": "2026-01-05 18:30:00"}
+			).insert()
+
+		on_the_day = {"starts_on": [">=", "2026-01-05 00:00:00"], "ends_on": "2026-01-05 18:30:00"}
+		self.assertEqual(
+			frappe.get_all("Event", {"name": event.name, **on_the_day}, pluck="name"), [event.name]
+		)
+		self.assertEqual(
+			frappe.get_all("ToDo", {"name": todo.name, "date": "2026-01-05"}, pluck="name"), [todo.name]
+		)
+
+	def test_first_save_of_a_single(self):
+		doctype = new_doctype(
+			issingle=1, fields=[{"fieldname": "note", "fieldtype": "Data", "label": "Note"}]
+		).insert()
+
+		single = frappe.get_doc(doctype.name)
+		single.note = "first save"
+		single.save()
+
+		self.assertEqual(frappe.db.get_single_value(doctype.name, "note"), "first save")
+
 	def test_conflict_validation_single(self):
 		d1 = frappe.get_doc("Website Settings", "Website Settings")
 		d1.home_page = "test-web-page-1"
@@ -226,7 +329,8 @@ class TestDocument(IntegrationTestCase):
 		frappe.set_user("Administrator")
 
 	def test_link_validation(self):
-		frappe.delete_doc_if_exists("User", "test_link_validation@example.com", 1)
+		if user := get_user_by_email("test_link_validation@example.com"):
+			frappe.delete_doc("User", user, force=True)
 
 		d = frappe.get_doc(
 			{
@@ -246,6 +350,19 @@ class TestDocument(IntegrationTestCase):
 
 		d.append("roles", {"role": ("Guest", "Administrator")})
 		self.assertRaises(AssertionError, d._validate_links)
+
+	def test_fields_to_fetch_from_meta_cache(self):
+		meta = frappe.get_meta("User Email")
+
+		fields = meta.get_fields_to_fetch("email_account")
+		self.assertEqual(
+			[df.fieldname for df in fields], ["email_id", "awaiting_password", "enable_outgoing"]
+		)
+		self.assertEqual(meta.get_fields_to_fetch("used_oauth"), [])
+		self.assertEqual(meta.get_fields_to_fetch(), fields)
+
+		fields.clear()
+		self.assertEqual(len(meta.get_fields_to_fetch("email_account")), 3)
 
 	def test_validate(self):
 		d = self.test_insert()
@@ -283,6 +400,47 @@ class TestDocument(IntegrationTestCase):
 		d.sender = "abcde" * 100 + "@user.com"
 		self.assertRaises(frappe.CharacterLengthExceededError, d.save)
 
+	def test_varchar_length_after_sanitization(self):
+		unclosed_tag = "<strong>"
+		value = "X" * (140 - len(unclosed_tag)) + unclosed_tag
+
+		with self.set_user("test@example.com"):
+			doc = frappe.new_doc("Note")
+			doc.title = value
+
+			with self.assertRaises(frappe.CharacterLengthExceededError):
+				doc._validate()
+
+		self.assertGreater(len(doc.title), 140)
+
+	def test_oversized_varchar_sanitized_within_limit(self):
+		value = "X" * 130 + "<script>1</script>"
+		self.assertGreater(len(value), 140)
+
+		with self.set_user("test@example.com"):
+			doc = frappe.new_doc("Note")
+			doc.title = value
+			doc._validate()
+
+		self.assertEqual(doc.title, "X" * 130)
+
+	def test_child_varchar_length_after_sanitization(self):
+		unclosed_tag = "<strong>"
+		value = "X" * (140 - len(unclosed_tag)) + unclosed_tag
+
+		with self.set_user("test@example.com"):
+			doc = frappe.new_doc("Workspace")
+			doc.update(
+				{"label": "Test Workspace", "module": "Core", "title": "Test Workspace", "type": "Workspace"}
+			)
+			doc.name = "Test Workspace"
+			doc.append("shortcuts", {"type": "URL", "label": value})
+
+			with self.assertRaises(frappe.CharacterLengthExceededError):
+				doc._validate()
+
+		self.assertGreater(len(doc.shortcuts[0].label), 140)
+
 	def test_xss_filter(self):
 		d = self.test_insert()
 		subject = d.subject
@@ -315,6 +473,41 @@ class TestDocument(IntegrationTestCase):
 
 		self.assertTrue(xss not in d.subject)
 		self.assertTrue(escaped_xss in d.subject)
+
+		# unfinished tag
+		d.description = "<img src=x onerror=alert(1) "
+		d.subject = subject + " eval:doc.a<doc.b"
+		d.save()
+		d.reload()
+
+		self.assertEqual(d.description, "&lt;img src=x onerror=alert(1) ")
+		self.assertEqual(d.subject, subject + " eval:doc.a<doc.b")
+
+		# inserted as submitted
+		xss = '<img src="x" onerror="alert(1)">'
+		submitted = frappe.new_doc(self.test_submittable_insert().doctype)
+		submitted.test_field = xss
+		submitted.docstatus = 1
+		submitted.insert()
+		self.assertEqual(submitted.test_field, '<img src="x">')
+
+		# edited and submitted in one save
+		draft = self.test_submittable_insert()
+		draft.test_field = xss
+		draft.submit()
+		self.assertEqual(draft.test_field, '<img src="x">')
+
+		# row added after submit to an allow on submit table
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			is_submittable=1,
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items", "allow_on_submit": 1}],
+		).insert()
+		doc = frappe.new_doc(parent.name).insert()
+		doc.submit()
+		doc.append("items", {"some_fieldname": xss})
+		doc.save()
+		self.assertEqual(doc.items[0].some_fieldname, '<img src="x">')
 
 	def test_naming_series(self):
 		data = ["TEST-", "TEST/17-18/.test_data./.####", "TEST.YYYY.MM.####"]
@@ -474,6 +667,36 @@ class TestDocument(IntegrationTestCase):
 			self.assertIsInstance(doc.as_dict().get("age"), timedelta)
 			self.assertIsInstance(doc.get_valid_dict().get("age"), timedelta)
 
+	def test_virtual_fields_of_single_are_not_stored(self):
+		doctype = new_doctype(
+			issingle=1,
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				{
+					"fieldname": "loud_title",
+					"fieldtype": "Data",
+					"label": "Loud Title",
+					"is_virtual": 1,
+					"options": "(doc.title or '').upper()",
+				},
+			],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1}],
+		).insert()
+		self.addCleanup(doctype.delete, force=True)
+		user = create_user("test_single_virtual_fields@example.com", "_Test Role")
+
+		def assert_virtual_field_not_stored(expected_value):
+			self.assertEqual(frappe.db.count("Singles", {"doctype": doctype.name, "field": "loud_title"}), 0)
+			self.assertEqual(frappe.get_doc(doctype.name).as_dict().loud_title, expected_value)
+
+		with self.set_user(user.name):
+			single = frappe.get_doc({"doctype": doctype.name, "title": "hello"}).insert()
+			assert_virtual_field_not_stored("HELLO")
+
+			single.title = "bye"
+			single.save()
+			assert_virtual_field_not_stored("BYE")
+
 	def test_run_method(self):
 		doc = frappe.get_last_doc("User")
 
@@ -622,7 +845,12 @@ class TestDocument(IntegrationTestCase):
 		# savepoint is for postgres: the failed insert aborts the transaction, so nothing
 		# after this test could read or write without it.
 		frappe.db.savepoint("test_ignore_if_duplicate")
-		with self.assertRaises((frappe.UniqueValidationError, frappe.DuplicateEntryError)):
+		expected_error = (
+			frappe.DuplicateEntryError
+			if frappe.db.db_type == "sqlite"
+			else (frappe.UniqueValidationError, frappe.DuplicateEntryError)
+		)
+		with self.assertRaises(expected_error):
 			frappe.get_doc(doctype="Role", role_name="_Test Duplicate Role").insert()
 		frappe.db.rollback(save_point="test_ignore_if_duplicate")
 
@@ -647,6 +875,256 @@ class TestDocument(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value(doctype.name, first.name, "some_fieldname"), "_Test Unique Value 2"
 		)
+
+	def test_sanitize_content_skips_json_fieldtype(self):
+		"""JSON-fieldtype values must survive _sanitize_content untouched, even when
+		they contain HTML-like substrings, while ordinary text fields on the same
+		doctype are still sanitized."""
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		if not frappe.db.exists("DocType", "Test JSON Sanitize"):
+			new_doctype(
+				"Test JSON Sanitize",
+				fields=[
+					{"label": "Config", "fieldname": "config", "fieldtype": "JSON"},
+					{"label": "Description", "fieldname": "description", "fieldtype": "Text"},
+				],
+			).insert()
+
+		payload = '{"label": "<b onclick=\\"alert(1)\\">hi</b>"}'
+		doc = frappe.get_doc(
+			{
+				"doctype": "Test JSON Sanitize",
+				"config": payload,
+				"description": '<b onclick="alert(1)">hi</b>',
+			}
+		).insert()
+
+		# JSON field: unchanged, still contains the raw onclick attribute
+		self.assertEqual(doc.config, payload)
+
+		# Text field: sanitized, onclick attribute stripped
+		self.assertNotIn("onclick", doc.description)
+
+	def test_base_document_alias(self):
+		self.assertIs(BaseDocument, Document)
+
+	def test_docstatus(self):
+		doc = Document({"docstatus": 0, "doctype": "ToDo"})
+		self.assertTrue(doc.docstatus.is_draft())
+		self.assertEqual(doc.docstatus, 0)
+
+		doc.docstatus = 1
+		self.assertTrue(doc.docstatus.is_submitted())
+		self.assertEqual(doc.docstatus, 1)
+
+		doc.docstatus = 2
+		self.assertTrue(doc.docstatus.is_cancelled())
+		self.assertEqual(doc.docstatus, 2)
+
+	def test_super_document_init_sets_values(self):
+		class LegacyVirtualToDo(Document):
+			def load_from_db(self):
+				super(Document, self).__init__(
+					{"doctype": "ToDo", "name": self.name, "description": "legacy"}
+				)
+
+		with self.assertWarns(FrappeDeprecationWarning):
+			doc = LegacyVirtualToDo("ToDo", "legacy-todo")
+
+		self.assertEqual(doc.name, "legacy-todo")
+		self.assertEqual(doc.description, "legacy")
+
+	def test_get_extended_class_with_no_extensions(self):
+		"""Test that _get_extended_class returns the base class when no extensions are provided."""
+
+		with self.patch_hooks({"extend_doctype_class": {}}):
+			result = _get_extended_class(ToDo, "ToDo")
+			self.assertEqual(result, ToDo)
+
+		with self.patch_hooks({"extend_doctype_class": {"ToDo": []}}):
+			result = _get_extended_class(ToDo, "ToDo")
+			self.assertEqual(result, ToDo)
+
+	def test_get_extended_class_with_extensions(self):
+		"""Test that _get_extended_class properly combines extension classes with base class."""
+		# Mock frappe.get_hooks to return extension paths
+		extensions = [
+			"frappe.tests.test_document.TestExtensionA",
+			"frappe.tests.test_document.TestExtensionB",
+		]
+
+		with self.patch_hooks({"extend_doctype_class": {"ToDo": extensions}}):
+			extended_class = _get_extended_class(ToDo, "ToDo")
+
+			# Test that the extended class is different from base class
+			self.assertNotEqual(extended_class, ToDo)
+
+			# Test that the extended class has all methods from extensions and base
+			instance = extended_class({"doctype": "ToDo"})
+			self.assertTrue(hasattr(instance, "extension_method_a"))
+			self.assertTrue(hasattr(instance, "extension_method_b"))
+
+			# Test that methods work correctly
+			self.assertEqual(instance.extension_method_a(), "method_a")
+			self.assertEqual(instance.extension_method_b(), "method_b")
+
+			# Test MRO (Method Resolution Order) - extensions should come first in reverse order
+			mro_classes = [cls.__name__ for cls in extended_class.__mro__]
+			self.assertIn("TestExtensionB", mro_classes)
+			self.assertIn("TestExtensionA", mro_classes)
+			self.assertIn("ToDo", mro_classes)
+
+			# TestExtensionB should come before TestExtensionA (reverse order)
+			idx_b = mro_classes.index("TestExtensionB")
+			idx_a = mro_classes.index("TestExtensionA")
+			idx_base = mro_classes.index("ToDo")
+			self.assertLess(idx_b, idx_a)
+			self.assertLess(idx_a, idx_base)
+
+	def test_extension_overrides_todo_method(self):
+		"""Test that an extension can override methods from the actual ToDo class"""
+		from frappe.desk.doctype.todo.todo import ToDo
+
+		# Mock the hooks to include our ToDo extension
+		extensions = ["frappe.tests.test_document.TestToDoExtension"]
+
+		with self.patch_hooks({"extend_doctype_class": {"ToDo": extensions}}):
+			extended_class = _get_extended_class(ToDo, "ToDo")
+
+			# Test that the extended class is different from base ToDo
+			self.assertNotEqual(extended_class, ToDo)
+
+			# Create an instance of the extended ToDo
+			instance = extended_class({"doctype": "ToDo"})
+
+			# Test that extension method is available
+			self.assertTrue(hasattr(instance, "extension_method"))
+			self.assertEqual(instance.extension_method(), "extension_method_called")
+
+			# Test that the validate method is overridden
+			# The extension's validate method should set custom_validation_called = True
+			instance.validate()
+			self.assertTrue(getattr(instance, "custom_validation_called", False))
+
+			# Test MRO - extension should come before ToDo class
+			mro_classes = [cls.__name__ for cls in extended_class.__mro__]
+			self.assertIn("TestToDoExtension", mro_classes)
+			self.assertIn("ToDo", mro_classes)
+
+			# TestToDoExtension should come before ToDo
+			idx_extension = mro_classes.index("TestToDoExtension")
+			idx_todo = mro_classes.index("ToDo")
+			self.assertLess(idx_extension, idx_todo)
+
+	def test_extension_invalid_path_raises_exception(self):
+		"""Test that an invalid extension path raises an appropriate exception"""
+		from frappe.desk.doctype.todo.todo import ToDo
+
+		# Mock the hooks to include an invalid extension path
+		path_to_invalid_extension = "invalid.module.path.NonExistentClass"
+
+		extensions = [
+			"frappe.tests.test_document.TestExtensionA",  # valid
+			path_to_invalid_extension,  # invalid
+		]
+
+		with self.patch_hooks({"extend_doctype_class": {"ToDo": extensions}}):
+			# Test that ImportError is raised for invalid extension path
+			with self.assertRaises(ImportError) as context:
+				_get_extended_class(ToDo, "ToDo")
+
+			# Check that the error message mentions the invalid path
+			error_message = str(context.exception)
+			self.assertIn(path_to_invalid_extension, error_message)
+
+	def test_extended_class_is_pickleable(self):
+		"""Test that extended class instances can be pickled and unpickled correctly"""
+		from frappe.desk.doctype.todo.todo import ToDo
+
+		# Mock the hooks to include extensions
+		extensions = ["frappe.tests.test_document.TestToDoExtension"]
+
+		with self.patch_hooks({"extend_doctype_class": {"ToDo": extensions}}):
+			extended_class = _get_extended_class(ToDo, "ToDo")
+
+			# Create an instance with some data
+			original_instance = extended_class(
+				{"doctype": "ToDo", "description": "Test ToDo for pickling", "status": "Open"}
+			)
+
+			# Set a custom attribute from extension
+			original_instance.validate()  # This sets custom_validation_called = True
+			original_instance.custom_attribute = "test_value"
+
+			# Test that __getstate__ properly excludes unpicklable values
+			state = original_instance.__getstate__()
+			# These should be excluded by Document's __getstate__
+			for unpicklable_key in ["meta", "permitted_fieldnames", "_weakref"]:
+				self.assertNotIn(unpicklable_key, state)
+
+			# Pickle the instance
+			pickled_data = pickle.dumps(original_instance)
+
+			# Clear the controller cache to ensure we're not using cached classes
+			clear_todo_controller_cache()
+
+			try:
+				# Unpickle the instance (this should recreate the extended class)
+				unpickled_instance = pickle.loads(pickled_data)
+			finally:
+				# Always clean up the controller cache to prevent test pollution
+				clear_todo_controller_cache()
+
+			# Test that the unpickled instance is of the extended class type
+			self.assertEqual(unpickled_instance.__class__.__name__, f"Extended{ToDo.__name__}")
+
+			# Test that the instance data is preserved
+			self.assertEqual(unpickled_instance.doctype, "ToDo")
+			self.assertEqual(unpickled_instance.description, "Test ToDo for pickling")
+			self.assertEqual(unpickled_instance.status, "Open")
+			self.assertEqual(unpickled_instance.custom_attribute, "test_value")
+			self.assertTrue(getattr(unpickled_instance, "custom_validation_called", False))
+
+			# Test that extension methods are still available
+			self.assertTrue(hasattr(unpickled_instance, "extension_method"))
+			self.assertEqual(unpickled_instance.extension_method(), "extension_method_called")
+
+			# Test that original ToDo methods are still available
+			self.assertTrue(hasattr(unpickled_instance, "on_update"))
+			self.assertTrue(hasattr(unpickled_instance, "validate"))
+
+	def test_get_valid_dict_json_field_with_list(self):
+		"""Test that get_valid_dict properly handles and serializes JSON fields with list values."""
+		from frappe import _dict
+
+		doc = Document(
+			{"doctype": "DocField", "fieldname": "test_json_field", "link_filters": [{"key": "val"}]}
+		)
+		meta = _dict(
+			_fields={"link_filters": _dict(fieldname="link_filters", fieldtype="JSON", label="Link Filters")},
+			get_valid_fields=lambda: ["link_filters"],
+			get_table_fields=lambda **kwargs: (),
+		)
+		doc.meta = meta
+		doc.flags = _dict()
+		valid_dict = doc.get_valid_dict()
+		self.assertEqual(valid_dict["link_filters"], '[{"key":"val"}]')
+
+		# Non-JSON non-table fields should still reject list values
+		doc_invalid = Document(
+			{"doctype": "DocField", "label": "Invalid List", "description": ["item1", "item2"]}
+		)
+		doc_invalid.meta = _dict(
+			_fields={
+				"description": _dict(fieldname="description", fieldtype="Small Text", label="Description")
+			},
+			get_valid_fields=lambda: ["description"],
+			get_table_fields=lambda **kwargs: (),
+		)
+		doc_invalid.flags = _dict()
+		with self.assertRaises(frappe.ValidationError):
+			doc_invalid.get_valid_dict()
 
 
 class TestDocumentWebView(IntegrationTestCase):
@@ -815,6 +1293,12 @@ class TestLazyDocument(IntegrationTestCase):
 
 		# things accessing __dict__ by default should be updated too
 		self.assertTrue(frappe.get_lazy_doc("User", "Guest").get("roles"))
+
+	def test_lazy_single_document(self):
+		_ = frappe.get_lazy_doc("Navbar Settings", "Navbar Settings")
+
+		with self.assertQueryCount(1):
+			frappe.get_lazy_doc("Navbar Settings", "Navbar Settings")
 
 	def test_lazy_doc_efficient_saves(self):
 		# Only touched tables and self should be updated.
@@ -1095,3 +1579,59 @@ class TestDocsCollection(IntegrationTestCase):
 		todo = ToDo.docs.new(description="docs instance access")
 		with self.assertRaises(AttributeError):
 			todo.docs
+
+
+class TestReadDoc(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		role = "Test Read Doc Role"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
+		cls.reader = create_user("test_read_doc@example.com", role).name
+
+		cls.doctype = new_doctype(
+			fields=[
+				{"fieldname": "public_info", "fieldtype": "Data", "label": "Public Info"},
+				{"fieldname": "secret_info", "fieldtype": "Data", "label": "Secret Info", "permlevel": 1},
+			],
+			permissions=[
+				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 1},
+				{"role": role, "read": 1, "write": 1, "permlevel": 0},
+			],
+		).insert()
+
+	def setUp(self):
+		self.docname = (
+			frappe.new_doc(self.doctype.name, public_info="public", secret_info="secret").insert().name
+		)
+
+	def test_removes_fields_without_permlevel_access(self):
+		with self.set_user(self.reader):
+			doc = frappe.read_doc(self.doctype.name, self.docname)
+			self.assertEqual(doc.public_info, "public")
+			self.assertIsNone(doc.get("secret_info"))
+			self.assertIsNone(doc.as_dict()["secret_info"])
+
+	def test_raises_without_read_permission(self):
+		with self.set_user(create_user("test_read_doc_no_access@example.com", "Website Manager").name):
+			self.assertRaises(frappe.PermissionError, frappe.read_doc, self.doctype.name, self.docname)
+
+	def test_document_can_not_be_saved(self):
+		with self.set_user(self.reader):
+			doc = frappe.read_doc(self.doctype.name, self.docname)
+			doc.public_info = "changed"
+			self.assertRaises(frappe.ValidationError, doc.save, ignore_permissions=True)
+
+			doc.reload()
+			doc.public_info = "changed"
+			doc.save()
+
+		self.assertEqual(frappe.db.get_value(self.doctype.name, self.docname, "secret_info"), "secret")
+
+
+def clear_todo_controller_cache():
+	"""Helper method to clear controller cache for ToDo"""
+	if hasattr(frappe, "controllers") and frappe.local.site in frappe.controllers:
+		frappe.controllers[frappe.local.site].pop("ToDo", None)

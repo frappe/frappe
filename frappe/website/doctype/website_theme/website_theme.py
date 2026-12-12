@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
+import os
 from os.path import abspath, splitext
 from os.path import exists as path_exists
 from os.path import join as join_path
@@ -105,7 +106,22 @@ class WebsiteTheme(Document):
 		# add a random suffix
 		suffix = frappe.generate_hash(length=8) if self.custom else "style"
 		file_name = frappe.scrub(self.name) + "_" + suffix + ".css"
+
+		if os.sep in file_name or (os.altsep and os.altsep in file_name):
+			frappe.throw(
+				_("Theme name cannot contain '/' or path separators"),
+				title=_("Invalid Website Theme Name"),
+			)
+
 		output_path = join_path(folder_path, file_name)
+
+		base_path = os.path.realpath(folder_path)
+		real_output_path = os.path.realpath(output_path)
+		if os.path.commonpath((base_path, real_output_path)) != base_path:
+			frappe.throw(
+				_("Theme name cannot contain '/' or path separators"),
+				title=_("Invalid Website Theme Name"),
+			)
 
 		self.theme_scss = content = get_scss(self)
 		content = content.replace("\n", "\\n")
@@ -137,7 +153,7 @@ class WebsiteTheme(Document):
 		for old_file in theme_files[2:]:
 			old_file.unlink()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_as_default(self):
 		self.save()
 		website_settings = frappe.get_doc("Website Settings")
@@ -145,11 +161,11 @@ class WebsiteTheme(Document):
 		website_settings.ignore_validate = True
 		website_settings.save()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_apps(self):
-		from frappe.utils.change_log import get_versions
+		from frappe.utils.change_log import get_app_versions
 
-		apps = get_versions()
+		apps = get_app_versions()
 		return [{"name": app, "title": values["title"]} for app, values in apps.items()]
 
 
@@ -209,4 +225,7 @@ def after_migrate():
 		return
 
 	doc = frappe.get_doc("Website Theme", website_theme)
-	doc.save()  # Just re-saving re-generates the theme.
+	try:
+		doc.save()  # Just re-saving re-generates the theme.
+	except frappe.ValidationError:
+		frappe.log_error(f"Website Theme {website_theme} could not be compiled")

@@ -25,7 +25,7 @@ def get_change_log(user=None):
 	last_known_versions = frappe._dict(
 		json.loads(frappe.db.get_value("User", user, "last_known_versions") or "{}")
 	)
-	current_versions = get_versions()
+	current_versions = get_app_versions()
 
 	if not last_known_versions:
 		update_last_known_versions()
@@ -89,20 +89,25 @@ def get_change_log_for_app(app, from_version, to_version):
 	return [[cstr(d[0]), d[1]] for d in app_change_log]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_last_known_versions():
 	with suppress(frappe.QueryDeadlockError):
 		frappe.db.set_value(
 			"User",
 			frappe.session.user,
 			"last_known_versions",
-			json.dumps(get_versions()),
+			json.dumps(get_app_versions()),
 			update_modified=False,
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_versions(include_disabled: bool = False):
+	frappe.permissions.validate_desk_user()
+	return get_app_versions(include_disabled)
+
+
+def get_app_versions(include_disabled: bool = False):
 	"""Get versions of apps active on this site.
 
 	:param include_disabled: Also return apps that are installed but disabled.
@@ -192,7 +197,7 @@ def check_for_update():
 		return
 
 	updates = frappe._dict(major=[], minor=[], patch=[])
-	apps = get_versions()
+	apps = get_app_versions()
 
 	for app in apps:
 		remote_url = get_source_url(app)
@@ -208,7 +213,7 @@ def check_for_update():
 			apps[app]["branch_version"].split(" ", 1)[0] if apps[app].get("branch_version", "") else ""
 		)
 		if "develop" in branch_version:
-			return updates
+			continue
 
 		instance_version = Version(branch_version or apps[app].get("version"))
 
@@ -225,6 +230,7 @@ def check_for_update():
 						available_version=str(github_version),
 						org_name=org_name,
 						app_name=app,
+						repo_name=repo,
 						title=apps[app]["title"],
 						security_issues=security_issues_count(owner, repo, instance_version, github_version),
 					)
@@ -250,9 +256,18 @@ def parse_latest_non_beta_release(response: list, current_version: Version) -> l
 
 	Return a json object pertaining to the latest non-beta release
 	"""
-	version_list = [
-		release.get("tag_name").strip("v") for release in response if not release.get("prerelease")
-	]
+	version_list = []
+	for release in response:
+		tag = release.get("tag_name")
+		if release.get("prerelease") or not isinstance(tag, str):
+			continue
+
+		version = tag.removeprefix("v")
+		try:
+			Version(version)
+		except ValueError:
+			continue
+		version_list.append(version)
 
 	def prioritize_minor_update(v: str) -> Version:
 		target = Version(v)
@@ -358,7 +373,7 @@ def add_message_to_redis(update_json):
 	frappe.cache.sadd("changelog-update-user-set", *system_managers)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def show_update_popup():
 	if frappe.get_system_settings("disable_system_update_notification"):
 		return
@@ -377,6 +392,7 @@ def show_update_popup():
 			release_links = ""
 			for app in updates[update_type]:
 				app = frappe._dict(app)
+				repo_name = app.repo_name or app.app_name
 				security_msg = ""
 				if app.security_issues:
 					security_msg = (
@@ -385,11 +401,11 @@ def show_update_popup():
 						else _("Contains {0} security fix")
 					)
 					security_msg = security_msg.format(frappe.bold(app.security_issues))
-					security_msg = f"""( <a href='https://github.com/{app.org_name}/{app.app_name}/security/advisories'
+					security_msg = f"""( <a href='https://github.com/{app.org_name}/{repo_name}/security/advisories'
 						 target='_blank'>{security_msg}</a> )"""
 				release_links += f"""
 					<b>{app.title}</b>:
-						<a href='https://github.com/{app.org_name}/{app.app_name}/releases/tag/v{app.available_version}'
+						<a href='https://github.com/{app.org_name}/{repo_name}/releases/tag/v{app.available_version}'
 							target="_blank">
 							v{app.available_version}
 						</a> {security_msg}<br>

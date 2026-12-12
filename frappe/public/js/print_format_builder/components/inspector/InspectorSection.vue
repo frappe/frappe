@@ -2,7 +2,7 @@
 	<div class="pfb-insp-section">
 		<div class="pfb-insp-section-head" @click="open = !open">
 			<span class="pfb-insp-section-label">{{ label }}</span>
-			<div class="d-flex align-items-center" style="gap: 8px">
+			<div class="flex items-center" style="gap: 8px">
 				<slot name="head" />
 				<span
 					class="pfb-insp-chevron"

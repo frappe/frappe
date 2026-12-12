@@ -59,6 +59,7 @@ if typing.TYPE_CHECKING:
 	from collections.abc import Mapping
 
 	from PIL.ImageFile import ImageFile as PILImageFile
+	from werkzeug.wrappers import Request
 
 	T = TypeVar("T")
 
@@ -164,10 +165,11 @@ def get_datetime(
 	if datetime_str is None:
 		return now_datetime()
 
-	elif isinstance(datetime_str, datetime.datetime | datetime.timedelta):
+	# PERF: isinstance with a tuple is much faster than with a union type (`X | Y`)
+	elif isinstance(datetime_str, (datetime.datetime, datetime.timedelta)):
 		return datetime_str
 
-	elif isinstance(datetime_str, list | tuple):
+	elif isinstance(datetime_str, (list, tuple)):
 		return datetime.datetime(datetime_str)
 
 	elif isinstance(datetime_str, datetime.date):
@@ -396,6 +398,13 @@ def get_timezone_utc_offset(timezone: str) -> str:
 	sign = "+" if offset_seconds >= 0 else "-"
 	hours, minutes = divmod(abs(offset_seconds) // 60, 60)
 	return f"{sign}{hours:02d}:{minutes:02d}"
+
+
+def validate_time_zone(time_zone: str) -> None:
+	from zoneinfo import available_timezones
+
+	if time_zone not in available_timezones():
+		frappe.throw(frappe._("{0} is not a valid Time Zone").format(frappe.bold(time_zone)))
 
 
 def convert_utc_to_timezone(utc_timestamp: datetime.datetime, time_zone: str) -> datetime.datetime:
@@ -1418,6 +1427,12 @@ def parse_val(v):
 	return v
 
 
+def get_currency_precision() -> int | None:
+	"""Return the configured Currency Precision, or None if it isn't set."""
+	currency_precision = frappe.db.get_default("currency_precision")
+	return cint(currency_precision) if currency_precision not in (None, "") else None
+
+
 def fmt_money(
 	amount: str | float | int | None,
 	precision: int | None = None,
@@ -1428,7 +1443,7 @@ def fmt_money(
 	number_format = NumberFormat.from_string(format) if format else get_number_format()
 
 	if precision is None:
-		precision = cint(frappe.db.get_default("currency_precision")) or None
+		precision = get_currency_precision()
 
 	if precision is None:
 		precision = number_format.precision
@@ -1577,7 +1592,7 @@ def money_in_words(
 		in_million = False
 
 	def fraction_in_words() -> str:
-		return in_words(float(f"0.{fraction}") * fraction_units, in_million).title()
+		return in_words(Decimal(f"0.{fraction}") * fraction_units, in_million).title()
 
 	# 0.00
 	if main == "0" and fraction in ["0", "00", "000"]:
@@ -1621,6 +1636,8 @@ def in_words(integer: int, in_million=True) -> str:
 		ret = num2words(integer, lang="en")
 	except OverflowError:
 		ret = num2words(integer, lang="en")
+	if locale and locale.startswith("es"):
+		ret = re.sub(r"\b(veinti)?uno(?= mil| bill)", lambda m: "veintiún" if m.group(1) else "un", ret)
 	return ret.replace("-", " ")
 
 
@@ -1707,20 +1724,21 @@ def get_image_thumbnail_uri(url: str, max_dim: int = 400, quality: int = 80) -> 
 
 	try:
 		if url.startswith("/"):
-			path = None
-			for prefix in ("public", "private"):
-				candidate = frappe.get_site_path(prefix, url.lstrip("/"))
-				if os.path.exists(candidate):
-					path = candidate
-					break
-			if not path:
+			base = os.path.realpath(frappe.get_site_path("public"))
+			path = os.path.realpath(os.path.join(base, url.lstrip("/")))
+			if os.path.commonpath((base, path)) != base or not os.path.isfile(path):
 				return url
 			with open(path, "rb") as f:
 				content = f.read()
 		else:
-			import requests
+			from requests.adapters import Retry
 
-			r = requests.get(url, timeout=5, stream=True, allow_redirects=False)
+			from frappe.utils.safe_exec import get_safe_request_session
+
+			session = get_safe_request_session()
+			for adapter in session.adapters.values():
+				adapter.max_retries = Retry(total=0, read=False)
+			r = session.get(url, timeout=5, stream=True, allow_redirects=False)
 			r.raise_for_status()
 			chunks, total = [], 0
 			for chunk in r.iter_content(8192):
@@ -1894,7 +1912,7 @@ def comma_or(some_list: list | tuple, add_quotes=True) -> str:
 
 	try:
 		locale = Locale.parse(frappe.local.lang, sep="-")
-		pattern = locale.list_patterns["or"]["end"]
+		pattern = locale.list_patterns["or"]["2" if len(some_list) == 2 else "end"]
 	except Exception:
 		pattern = frappe._("{0} or {1}")
 
@@ -1912,7 +1930,7 @@ def comma_and(some_list: list | tuple, add_quotes=True) -> str:
 
 	try:
 		locale = Locale.parse(frappe.local.lang, sep="-")
-		pattern = locale.list_patterns["standard"]["end"]
+		pattern = locale.list_patterns["standard"]["2" if len(some_list) == 2 else "end"]
 	except Exception:
 		pattern = frappe._("{0} and {1}")
 
@@ -1970,6 +1988,8 @@ def get_url(
 	uri: str | None = None,
 	full_address: bool = False,
 	allow_header_override: bool = True,
+	*,
+	for_dev_server: bool = False,
 ) -> str:
 	"""Get app url from request."""
 	host_name = frappe.local.conf.host_name or frappe.local.conf.hostname
@@ -2013,13 +2033,15 @@ def get_url(
 		uri = frappe.get_request_header("REQUEST_URI", "")
 
 	port = frappe.conf.http_port
-	if not port and frappe.conf.developer_mode:
+	if for_dev_server or (not port and frappe.conf.developer_mode):
 		port = frappe.conf.webserver_port
 
 	if (
 		# XXX: This config is used as proxy for "is production mode enabled?"
-		not frappe.conf.restart_supervisor_on_update
-		and not frappe.conf.restart_systemd_on_update
+		(
+			for_dev_server
+			or (not frappe.conf.restart_supervisor_on_update and not frappe.conf.restart_systemd_on_update)
+		)
 		and host_name
 		and not url_contains_port(host_name)
 		and port
@@ -2029,11 +2051,19 @@ def get_url(
 	return urljoin(host_name, uri) if uri else host_name
 
 
+def get_request_host(request: "Request") -> str:
+	return request.host or request.headers.get("Host", "")
+
+
 def get_host_name_from_request() -> str:
 	"""Return the hostname (`request.host`) from the request headers."""
-	if hasattr(frappe.local, "request") and frappe.local.request and frappe.local.request.host:
+	if (
+		hasattr(frappe.local, "request")
+		and frappe.local.request
+		and (host := get_request_host(frappe.local.request))
+	):
 		protocol = "https://" if "https" == frappe.get_request_header("X-Forwarded-Proto", "") else "http://"
-		return protocol + frappe.local.request.host
+		return protocol + host
 
 
 def url_contains_port(url: str) -> bool:
@@ -2129,7 +2159,7 @@ def get_absolute_url(doctype: str, name: str) -> str:
 
 	e.g. when doctype="Sales Invoice" and name="INV-00001", returns '/desk/sales-invoice/INV-00001'
 	"""
-	return f"/desk/{quoted(slug(doctype))}/{quoted(name)}"
+	return f"/desk/{quoted(slug(doctype))}/{quote(cstr(name), safe='')}"
 
 
 def get_url_to_form(doctype: str, name: str | None = None) -> str:
@@ -2141,7 +2171,7 @@ def get_url_to_form(doctype: str, name: str | None = None) -> str:
 	if not name:
 		uri = f"/desk/{quoted(slug(doctype))}"
 	else:
-		uri = f"/desk/{quoted(slug(doctype))}/{quoted(name)}"
+		uri = f"/desk/{quoted(slug(doctype))}/{quote(cstr(name), safe='')}"
 
 	return get_url(uri=uri)
 
@@ -2166,9 +2196,9 @@ def get_url_to_report(name, report_type: str | None = None, doctype: str | None 
 	get_url_to_report("Revenue", "Report Builder", "Sales Invoice") -> 'https://frappe.io/desk/sales-invoice/view/report/Revenue'
 	"""
 	if report_type == "Report Builder":
-		return get_url(uri=f"/desk/{quoted(slug(doctype))}/view/report/{quoted(name)}")
+		return get_url(uri=f"/desk/{quoted(slug(doctype))}/view/report/{quote(cstr(name), safe='')}")
 	else:
-		return get_url(uri=f"/desk/query-report/{quoted(name)}")
+		return get_url(uri=f"/desk/query-report/{quote(cstr(name), safe='')}")
 
 
 def get_url_to_report_with_filters(name, filters, report_type=None, doctype=None):
@@ -2176,7 +2206,7 @@ def get_url_to_report_with_filters(name, filters, report_type=None, doctype=None
 	if report_type == "Report Builder":
 		return get_url(uri=f"/desk/{quoted(slug(doctype))}/view/report?{filters}")
 
-	return get_url(uri=f"/desk/query-report/{quoted(name)}?{filters}")
+	return get_url(uri=f"/desk/query-report/{quote(cstr(name), safe='')}?{filters}")
 
 
 def get_filtered_list_url(doctype: str, docnames: list[str] | None = None) -> str:
@@ -2305,10 +2335,18 @@ operator_map = {
 
 def evaluate_filters(doc: "Mapping", filters: FilterSignature):
 	"""Return True if doc matches filters."""
+	from frappe.database.query import get_nested_set_hierarchy_result
+	from frappe.database.utils import NestedSetHierarchy
+
 	if not isinstance(filters, Filters):
 		filters = Filters(filters, doctype=doc.get("doctype"))
 	for d in filters:
 		f = get_filter(None, d)
+		if f.operator.lower() in NestedSetHierarchy:
+			hierarchy = f.operator.lower()
+			df = frappe.get_meta(f.doctype).get_field(f.fieldname)
+			f.value = get_nested_set_hierarchy_result(df.options if df else f.doctype, f.value, hierarchy)
+			f.operator = "not in" if hierarchy in ("not ancestors of", "not descendants of") else "in"
 		if not compare(doc.get(f.fieldname), f.operator, f.value, f.fieldtype):
 			return False
 
@@ -2602,8 +2640,8 @@ def to_markdown(html: str) -> str:
 		pass
 
 
-def md_to_html(markdown_text: str) -> "UnicodeWithAttrs" | None:
-	"""Convert the given markdown text to HTML and returns it."""
+def md_to_html(markdown_text: str) -> "UnicodeWithAttrs":
+	"""Convert the given markdown text to HTML and returns it. Returns the text unconverted if markdown2 fails."""
 	from markdown2 import MarkdownError
 	from markdown2 import markdown as _markdown
 
@@ -2616,13 +2654,15 @@ def md_to_html(markdown_text: str) -> "UnicodeWithAttrs" | None:
 		"html-classes": {"table": "table table-bordered", "img": "screenshot"},
 	}
 
+	markdown_text = markdown_text or ""
 	try:
-		return UnicodeWithAttrs(_markdown(markdown_text or "", extras=extras))
-	except MarkdownError:
-		pass
+		return UnicodeWithAttrs(_markdown(markdown_text, extras=extras))
+	# markdown2 2.5.5 asserts on HTML tags that span lines: trentm/python-markdown2#686
+	except (MarkdownError, AssertionError):
+		return UnicodeWithAttrs(markdown_text)
 
 
-def markdown(markdown_text: str) -> "UnicodeWithAttrs" | None:
+def markdown(markdown_text: str) -> "UnicodeWithAttrs":
 	"""Convert the given markdown text to HTML and returns it."""
 	return md_to_html(markdown_text)
 
@@ -2647,6 +2687,11 @@ def sha256_hash(input: str | bytes) -> str:
 	return hashlib.sha256(input).hexdigest()
 
 
+def is_sha256_hash(value: str) -> bool:
+	"""Return True if `value` has the shape of a sha256 hexdigest."""
+	return len(value) == 64 and all(character in "0123456789abcdef" for character in value.lower())
+
+
 def dict_with_keys(dict, keys):
 	"""Return a new dict with a subset of keys."""
 	out = {}
@@ -2662,6 +2707,8 @@ def guess_date_format(date_string: str) -> str:
 		r"%d/%b/%Y",
 		r"%d %b %Y",
 		r"%d %B %Y",
+		r"%d %b %y",
+		r"%d %B %y",
 		r"%d-%b-%Y",
 		r"%d-%b-%y",
 		r"%d-%m-%Y",
@@ -2834,8 +2881,8 @@ def validate_python_code(string: str, fieldname: str | None = None, is_expressio
 
 class UnicodeWithAttrs(str):
 	def __init__(self, text):
-		self.toc_html = text.toc_html
-		self.metadata = text.metadata
+		self.toc_html = getattr(text, "toc_html", None)
+		self.metadata = getattr(text, "metadata", None)
 
 
 def format_timedelta(o: datetime.timedelta | str) -> str:

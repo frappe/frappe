@@ -10,6 +10,7 @@ export { default as UploadTray } from "./UploadTray.vue";
 export { useUploader } from "./useUploader";
 export type { Uploader, UseUploaderOptions } from "./useUploader";
 export { createFrappeTransport, defaultTransport } from "./useFileUpload";
+export { UploadTransportKey } from "./types";
 export { registerUploadSource, getUploadSources } from "./sources";
 export type { UploadSource } from "./sources";
 export {

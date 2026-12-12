@@ -1,19 +1,32 @@
 <template>
-	<div class="px-2.5">
+	<div class="px-3">
 		<Row v-if="showFrom" label="From" :items-center="true">
-			<Select v-model="from" :options="senderOptions" variant="ghost" class="-ml-1" />
+			<Select
+				v-model="from"
+				:options="senderOptions"
+				variant="ghost"
+				class="from-select -ml-1 min-w-0"
+				aria-label="From"
+			/>
 		</Row>
 
 		<Row v-if="showSubject" label="Subject" :items-center="true">
 			<input
 				v-model="subject"
 				type="text"
+				aria-label="Subject"
 				class="flex-1 border-0 bg-transparent p-0 text-base text-ink-gray-8 focus:ring-0"
 			/>
 		</Row>
 
 		<Row v-if="showTo" label="To">
-			<RecipientSelect v-model="to" class="flex-1" :search="search" />
+			<RecipientSelect
+				v-model="to"
+				class="flex-1"
+				:search="search"
+				@show-cc-bcc="revealCcBcc"
+				@move="(recipient) => moveRecipient('to', recipient)"
+			/>
 			<div v-if="showCc || showBcc" class="flex shrink-0 items-center gap-1">
 				<Button
 					v-if="showCc"
@@ -34,13 +47,47 @@
 			</div>
 		</Row>
 
-		<Row v-if="showCc && openCc" label="CC">
-			<RecipientSelect v-model="cc" class="flex-1" :search="search" />
-		</Row>
-		<Row v-if="showBcc && openBcc" label="BCC">
-			<RecipientSelect v-model="bcc" class="flex-1" :search="search" />
-		</Row>
-		<div class="border-b bg-surface-gray-1 mt-2"></div>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showCc && openCc" class="grid grid-rows-[1fr]">
+				<div class="min-h-0">
+					<Row label="CC">
+						<RecipientSelect
+							v-model="cc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('cc', recipient)"
+						/>
+					</Row>
+				</div>
+			</div>
+		</Transition>
+		<Transition
+			:enter-active-class="ROW_ENTER"
+			:enter-from-class="ROW_HIDDEN"
+			:leave-active-class="ROW_LEAVE"
+			:leave-to-class="ROW_HIDDEN"
+		>
+			<div v-if="showBcc && openBcc" class="grid grid-rows-[1fr]">
+				<div class="min-h-0">
+					<Row label="BCC">
+						<RecipientSelect
+							v-model="bcc"
+							class="flex-1"
+							:search="search"
+							@show-cc-bcc="revealCcBcc"
+							@move="(recipient) => moveRecipient('bcc', recipient)"
+						/>
+					</Row>
+				</div>
+			</div>
+		</Transition>
+		<div class="-mx-3 mt-2 border-b border-outline-gray-1"></div>
 	</div>
 </template>
 
@@ -88,6 +135,13 @@ watch(
 	{ immediate: true }
 );
 
+// Same transition as the attachments row in ComposerEditor; height animates through grid rows (0fr ↔ 1fr), which needs no measured height.
+const ROW_ENTER =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_LEAVE =
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
+const ROW_HIDDEN = "!grid-rows-[0fr] opacity-0";
+
 const openCc = ref(false);
 const openBcc = ref(false);
 
@@ -116,4 +170,26 @@ function toggleBcc() {
 	openBcc.value = !openBcc.value;
 	if (!openBcc.value) bcc.value = [];
 }
+
+// a dragged chip lands in one row only, so clear it out of all three first
+function moveRecipient(target: "to" | "cc" | "bcc", recipient: Recipient) {
+	for (const row of [to, cc, bcc]) {
+		row.value = row.value.filter((existing) => existing.email !== recipient.email);
+	}
+	const landed = { to, cc, bcc }[target];
+	landed.value = [...landed.value, recipient];
+}
+
+// a chip being dragged needs the other rows open to have somewhere to land
+function revealCcBcc() {
+	if (props.showCc) openCc.value = true;
+	if (props.showBcc) openBcc.value = true;
+}
 </script>
+
+<style scoped>
+/* the sender name can be long, let the select shrink instead of pushing the row */
+:deep(.from-select .grid) {
+	grid-template-columns: minmax(0, 1fr);
+}
+</style>

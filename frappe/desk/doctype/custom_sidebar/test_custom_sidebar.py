@@ -4,11 +4,12 @@
 import json
 
 import frappe
+from frappe.desk.doctype.custom_sidebar.address import get_layers_for
 from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
 	get_customization,
-	get_layers_for,
 	get_site_sidebar_layer,
 	get_user_sidebar_layer,
+	remove_workspace_rows,
 	reset_site_sidebar,
 	reset_to_standard,
 	reset_user_sidebar,
@@ -18,12 +19,15 @@ from frappe.desk.doctype.custom_sidebar.custom_sidebar import (
 from frappe.desk.doctype.sidebar.sidebar import item_key, resolve_sidebar, unlinked_key
 from frappe.desk.doctype.sidebar.test_sidebar import (
 	delete_page,
+	developer_mode,
 	make_page,
 	make_report,
 	no_developer_mode,
 	sidebarless_module,
 )
+from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE, add_to_sidebar, ensure_module
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 # Any module the dock can take you to will do, since these tests are about the layers rather than
 # this module. Not `Core`: it is a `code_only_modules` module now, so `get_navigable_modules`
@@ -31,11 +35,12 @@ from frappe.tests import IntegrationTestCase
 MODULE = "Users"
 USER = "test-sidebar-custom@example.com"
 MANAGER = "test-sidebar-manager@example.com"
+OTHER = "test-sidebar-other@example.com"
 
 
 def make_user(email: str, roles: list[str]):
-	if frappe.db.exists("User", email):
-		frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+	if user := get_user_by_email(email):
+		frappe.delete_doc("User", user, force=True, ignore_permissions=True)
 	return frappe.get_doc(
 		{
 			"doctype": "User",
@@ -50,18 +55,18 @@ def make_user(email: str, roles: list[str]):
 class CustomizationTestCase(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		make_user(USER, ["System Manager"])
+		self.user = make_user(USER, ["System Manager"]).name
 		self.wipe()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		self.wipe()
-		frappe.delete_doc("User", USER, force=True, ignore_missing=True)
+		frappe.delete_doc("User", self.user, force=True, ignore_missing=True)
 
 	def wipe(self, module: str = MODULE):
 		for name in frappe.get_all("Custom Sidebar", filters={"module": module}, pluck="name"):
 			frappe.delete_doc("Custom Sidebar", name, force=True, ignore_permissions=True)
-		frappe.clear_cache(user=USER)
+		frappe.clear_cache(user=self.user)
 
 	def resolved(self, module: str = MODULE):
 		"""What `module` resolves to for the session user, which is where every layer lands."""
@@ -110,7 +115,7 @@ class TestSidebarCustomization(CustomizationTestCase):
 		frappe.db.set_value("Custom Sidebar", name, "user", None, update_modified=False)
 		frappe.clear_cache()
 
-		layers = get_layers_for(USER, [MODULE])
+		layers = get_layers_for(self.user, [MODULE])
 
 		self.assertEqual([layer.name for layer in layers.get(MODULE, [])], [name])
 
@@ -207,7 +212,8 @@ class TestSidebarCustomization(CustomizationTestCase):
 			json.dumps(
 				[
 					{"key": first["key"]},
-					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "User", "label": "Mine"},
+					# Not User, which the base ships: one item sent twice is refused.
+					{"added": 1, "type": "Link", "link_type": "DocType", "link_to": "ToDo", "label": "Mine"},
 					{"key": second["key"]},
 				]
 			),
@@ -285,7 +291,7 @@ class TestAReorderIsNotAnOpinionAboutEverything(CustomizationTestCase):
 			save_sidebar_customization(module, json.dumps(list(reversed(items))))
 
 			# nothing of the site's is stored as the user's own opinion
-			layer = get_customization(module, USER)
+			layer = get_customization(module, self.user)
 			self.assertTrue(all(not row.label and not row.icon for row in layer.sidebar_items))
 
 			# ... and now the site relabels an item, and the app ships another one
@@ -366,8 +372,10 @@ class TestIdentityIsMadeOfRealColumns(CustomizationTestCase):
 			# canonical either way, or the guarantee would depend on how the client asked.
 			save_sidebar_customization(module, json.dumps([{"key": target["key"], "hidden": 1}]))
 
-			row = get_customization(module, USER).sidebar_items[0]
-			self.assertEqual((row.link_type, row.link_to), ("Report", report.name))
+			row = get_customization(module, self.user).sidebar_items[0]
+			self.assertEqual(
+				(row.item_type, row.link_doctype, row.link_to), ("Report", "Report", report.name)
+			)
 			self.assertFalse(row.key, "a linked row stores no id beside its columns")
 
 	def test_hiding_an_item_does_not_stop_anyone_deleting_it(self):
@@ -463,11 +471,11 @@ class TestWhoMayTouchTheSiteLayer(CustomizationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		make_user(MANAGER, ["Desk User", "Workspace Manager"])
+		self.manager = make_user(MANAGER, ["Desk User", "Workspace Manager"]).name
 
 	def tearDown(self):
 		super().tearDown()
-		frappe.delete_doc("User", MANAGER, force=True, ignore_missing=True)
+		frappe.delete_doc("User", self.manager, force=True, ignore_missing=True)
 
 	def test_a_desk_user_cannot_write_the_site_layer(self):
 		self.as_user()
@@ -516,13 +524,13 @@ class TestWhoMayTouchTheSiteLayer(CustomizationTestCase):
 		save_site_sidebar(MODULE, json.dumps([]))
 		self.assertEqual(
 			{row.user for row in frappe.get_list("Custom Sidebar", fields=["user"])},
-			{"", USER},
+			{"", self.user},
 		)
 
 		self.as_user()
 		self.assertEqual(
 			{row.user for row in frappe.get_list("Custom Sidebar", fields=["user"])},
-			{USER},
+			{self.user},
 		)
 
 
@@ -533,23 +541,62 @@ class TestUserRowsAreTheUsers(CustomizationTestCase):
 		frappe.set_user("Administrator")
 		save_site_sidebar(MODULE, json.dumps([]))
 
-		self.assertTrue(frappe.db.exists("Custom Sidebar", {"user": USER}))
+		self.assertTrue(frappe.db.exists("Custom Sidebar", {"user": self.user}))
 
-		frappe.delete_doc("User", USER, force=True, ignore_permissions=True)
+		frappe.delete_doc("User", self.user, force=True, ignore_permissions=True)
 
-		self.assertFalse(frappe.db.exists("Custom Sidebar", {"user": USER}))
+		self.assertFalse(frappe.db.exists("Custom Sidebar", {"user": self.user}))
 		# the site layer is nobody's personal preference
 		self.assertTrue(frappe.db.exists("Custom Sidebar", {"user": ""}))
 
 
-class TestNoLayerHoldsAPrivatePage(CustomizationTestCase):
-	"""A private workspace's link is derived on read, so no layer ever stores one.
+class TestALayerKeepsItsOwner(CustomizationTestCase):
+	"""`has_permission` reads `user` off the document being saved, so naming yourself on someone
+	else's layer must not be what lets you write it."""
 
-	The derivation is appended to the arrangement the client is shown, so the client sends it back
-	on the next save. Stored, the site layer would fill up with one row per private page of whoever
-	last curated it, which is the pollution D3 removes, and the owner's own layer would hold a second
-	copy of a link already derived from the workspace.
+	def setUp(self):
+		super().setUp()
+		self.other = make_user(OTHER, ["Desk User"]).name
 
+	def tearDown(self):
+		super().tearDown()
+		frappe.delete_doc("User", self.other, force=True, ignore_missing=True)
+
+	def take(self, name):
+		from frappe.client import set_value
+
+		frappe.set_user(OTHER)
+		with self.assertRaises(frappe.PermissionError):
+			set_value("Custom Sidebar", name, "user", self.other)
+		frappe.set_user("Administrator")
+
+	def test_nobody_takes_another_users_layer(self):
+		self.as_user()
+		save_sidebar_customization(MODULE, json.dumps([]))
+		frappe.set_user("Administrator")
+		name = frappe.db.get_value("Custom Sidebar", {"module": MODULE, "user": self.user})
+
+		self.take(name)
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", name, "user"), self.user)
+
+	def test_nobody_takes_the_site_layer(self):
+		save_site_sidebar(MODULE, json.dumps([]))
+		name = frappe.db.get_value("Custom Sidebar", {"module": MODULE, "user": ""})
+
+		self.take(name)
+		self.assertEqual(frappe.db.get_value("Custom Sidebar", name, "user"), "")
+
+
+class TestOnlyTheOwnersLayerHoldsAPrivatePage(CustomizationTestCase):
+	"""A row naming a private page belongs in its owner's own layer, and nowhere else.
+
+	There it is what makes the page's place a stored fact, so the owner can arrange it and hide it
+	from a module's sidebar. In the site's layer it would fill the document the whole site shares
+	with one row per private page of whoever last curated it, and an admin tidying up would find
+	other people's pages in it.
+
+	A page with no row of its own still reaches its owner, derived on read from the workspace, so
+	a row dropped here loses nothing.
 	"""
 
 	def make_workspace(self, title, public, for_user=""):
@@ -581,23 +628,47 @@ class TestNoLayerHoldsAPrivatePage(CustomizationTestCase):
 		}
 
 	def test_the_site_layer_drops_a_row_naming_a_private_page(self):
-		private = self.make_workspace("Test Site Layer Private Page", public=0, for_user=USER)
+		private = self.make_workspace("Test Site Layer Private Page", public=0, for_user=self.user)
 		public = self.make_workspace("Test Site Layer Public Page", public=1)
 
 		save_site_sidebar(MODULE, json.dumps([self.row_for(private), self.row_for(public)]))
 
 		self.assertEqual(self.stored_links(), [public.name])
 
-	def test_the_owners_own_layer_drops_it_too(self):
-		"""Their own page, but still not their own row: it is derived from the workspace, and a stored
-		copy would outlive the page it names.
-		"""
-		private = self.make_workspace("Test Own Layer Private Page", public=0, for_user=USER)
+	def test_the_owners_own_layer_keeps_their_own_page(self):
+		"""Their own page in their own layer is the one place such a row belongs."""
+		private = self.make_workspace("Test Own Layer Private Page", public=0, for_user=self.user)
 
 		self.as_user()
 		save_sidebar_customization(MODULE, json.dumps([self.row_for(private)]))
 
-		self.assertEqual(self.stored_links(USER), [])
+		self.assertEqual(self.stored_links(self.user), [private.name])
+
+	def test_a_users_layer_drops_somebody_elses_page(self):
+		"""A row about a page its reader cannot open says nothing, whichever user's layer it is in."""
+		private = self.make_workspace("Test Other Owner Private Page", public=0, for_user="Administrator")
+
+		self.as_user()
+		save_sidebar_customization(MODULE, json.dumps([self.row_for(private)]))
+
+		self.assertEqual(self.stored_links(self.user), [])
+
+	def test_a_page_with_no_owner_may_be_stored_anywhere(self):
+		"""`public = 0` with no `for_user` is a page `get_workspaces` shows to everybody, so it is
+		shared in all but the column and a layer may hold it.
+
+		It is the case the filter used to answer by accident: `!=` is wrapped in `ifnull(col, '')`,
+		so the site layer, whose `user` is the empty string, kept an unowned page and dropped every
+		owned one, which is the rule upside down on one side.
+		"""
+		unowned = self.make_workspace("Test Unowned Private Page", public=0)
+
+		save_site_sidebar(MODULE, json.dumps([self.row_for(unowned)]))
+		self.assertEqual(self.stored_links(), [unowned.name])
+
+		self.as_user()
+		save_sidebar_customization(MODULE, json.dumps([self.row_for(unowned)]))
+		self.assertEqual(self.stored_links(self.user), [unowned.name])
 
 	def test_a_page_that_turns_private_takes_its_stored_row_out_on_the_next_save(self):
 		"""What retires the rows a site stored before the derivation existed: every write runs the
@@ -607,7 +678,7 @@ class TestNoLayerHoldsAPrivatePage(CustomizationTestCase):
 		save_site_sidebar(MODULE, json.dumps([self.row_for(workspace)]))
 		self.assertEqual(self.stored_links(), [workspace.name])
 
-		frappe.db.set_value("Workspace", workspace.name, {"public": 0, "for_user": USER})
+		frappe.db.set_value("Workspace", workspace.name, {"public": 0, "for_user": self.user})
 		save_site_sidebar(MODULE, label="Renamed")
 
 		self.assertEqual(self.stored_links(), [])
@@ -721,11 +792,11 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		make_user(MANAGER, ["Desk User", "Workspace Manager"])
+		self.manager = make_user(MANAGER, ["Desk User", "Workspace Manager"]).name
 
 	def tearDown(self):
 		super().tearDown()
-		frappe.delete_doc("User", MANAGER, force=True, ignore_missing=True)
+		frappe.delete_doc("User", self.manager, force=True, ignore_missing=True)
 
 	def read(self, layer: str, module: str = MODULE):
 		endpoint = get_user_sidebar_layer if layer == "user" else get_site_sidebar_layer
@@ -841,7 +912,7 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 		save_sidebar_customization(MODULE, json.dumps(self.read("user")))
 
 		self.assertEqual(self.keys(), before)
-		layer = get_customization(MODULE, USER)
+		layer = get_customization(MODULE, self.user)
 		self.assertTrue(all(not row.label and not row.icon for row in layer.sidebar_items))
 
 	def test_bringing_an_item_back_does_not_freeze_its_label(self):
@@ -859,7 +930,7 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 		)
 
 		self.assertIn(target["key"], self.keys())
-		layer = get_customization(MODULE, USER)
+		layer = get_customization(MODULE, self.user)
 		self.assertTrue(all(not row.label and not row.icon for row in layer.sidebar_items))
 
 	def test_an_added_item_survives_the_editors_round_trip(self):
@@ -933,7 +1004,7 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 		self.assertEqual(next(i for i in resolved if i["key"] == renamed["key"])["label"], "Mine")
 
 		# ... and the reorder said nothing about anything but the one label it meant
-		layer = get_customization(MODULE, USER)
+		layer = get_customization(MODULE, self.user)
 		self.assertEqual([row.label for row in layer.sidebar_items if row.label], ["Mine"])
 
 	def test_a_layer_can_add_a_section_and_put_an_entry_in_it(self):
@@ -967,21 +1038,22 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 		self.assertEqual(resolved.index(member), resolved.index(section) + 1)
 
 	def test_an_entry_can_be_put_into_a_section_and_taken_back_out(self):
-		"""Where an entry is dropped decides which section it is in, so the arrangement states
-		membership for every row it holds, including a row that has just stopped being a member, which
-		is the half a `Check` cannot express as an override. Both directions are tested together
-		because only the second is new: claiming a membership would work by accident, while un-claiming
-		one needs the value stored rather than overridden.
+		"""Where an entry is dropped decides which section it is in. Both directions are tested
+		together, because a layer that stores only its changes has to say "no longer a member" as
+		well as "now a member", and a `Check` alone cannot.
 		"""
 		items = self.base_items()
-		target = next(i for i in items if i["type"] != "Section Break")
-		keys = [i["key"] for i in items]
+		target = next(i for i in items if i["type"] != "Section Break" and not i["child"])
+		section = next(i for i in items if i["type"] == "Section Break")
+		keys = [i["key"] for i in items if i["key"] != target["key"]]
 
-		def membership():
-			return next(i for i in self.items() if i["key"] == target["key"])["child"]
+		def placed():
+			resolved = self.items()
+			at = next(index for index, i in enumerate(resolved) if i["key"] == target["key"])
+			return resolved[at]["child"], resolved[at - 1]["key"] if at else None
 
-		def drag(child):
-			rows = self.arrange("user", keys)
+		def drag(order, child):
+			rows = self.arrange("user", order)
 			for row in rows:
 				if row["key"] == target["key"]:
 					row["child"] = child
@@ -989,12 +1061,16 @@ class TestWhatTheEditorOpensOn(CustomizationTestCase):
 
 		self.as_user()
 
-		drag(1)
-		self.assertEqual(membership(), 1)
+		# dropped just under the section's header, so it is the section's first member
+		into = keys.index(section["key"]) + 1
+		drag([*keys[:into], target["key"], *keys[into:]], 1)
+		self.assertEqual(placed(), (1, section["key"]))
 
-		# ... and dragged back out from under it, which the layer has to be able to say
-		drag(0)
-		self.assertEqual(membership(), 0)
+		# ... and dragged back out, to just above the header, which the layer has to be able to say
+		above = keys.index(section["key"])
+		drag([*keys[:above], target["key"], *keys[above:]], 0)
+		self.assertEqual(placed()[0], 0)
+		self.assertEqual(self.keys()[self.keys().index(target["key"]) + 1], section["key"])
 
 	def test_a_site_can_be_put_back_to_what_the_apps_ship(self):
 		"""The other reset. `reset_user_sidebar` has its own test; this one had no caller at all until
@@ -1023,11 +1099,11 @@ class TestResetToStandard(CustomizationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		make_user(MANAGER, ["Desk User", "Workspace Manager"])
+		self.manager = make_user(MANAGER, ["Desk User", "Workspace Manager"]).name
 
 	def tearDown(self):
 		super().tearDown()
-		frappe.delete_doc("User", MANAGER, force=True, ignore_missing=True)
+		frappe.delete_doc("User", self.manager, force=True, ignore_missing=True)
 
 	def arrange_every_layer(self):
 		"""A site layer and two people's own, all hiding something."""
@@ -1049,7 +1125,7 @@ class TestResetToStandard(CustomizationTestCase):
 				row.user
 				for row in frappe.get_all("Custom Sidebar", filters={"module": MODULE}, fields=["user"])
 			},
-			{"", USER, MANAGER},
+			{"", self.user, self.manager},
 		)
 
 		reset_to_standard(MODULE)
@@ -1105,11 +1181,11 @@ class TestAnAddedItemIsStillPermissionChecked(CustomizationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		make_user(MANAGER, ["Desk User", "Workspace Manager"])
+		self.manager = make_user(MANAGER, ["Desk User", "Workspace Manager"]).name
 
 	def tearDown(self):
 		super().tearDown()
-		frappe.delete_doc("User", MANAGER, force=True, ignore_missing=True)
+		frappe.delete_doc("User", self.manager, force=True, ignore_missing=True)
 
 	def add_to_site_layer(self, **item):
 		save_site_sidebar(MODULE, json.dumps([*self.base_items(), {"added": 1, "type": "Link", **item}]))
@@ -1135,3 +1211,343 @@ class TestAnAddedItemIsStillPermissionChecked(CustomizationTestCase):
 
 		frappe.set_user(MANAGER)
 		self.assertIn("https://example.com", [item["url"] for item in self.items()])
+
+
+class TestTheEditorHidesWhatTheReaderMayNotOpen(CustomizationTestCase):
+	"""A user's editor opens on what is in front of them, so a row the site added for others does not
+	show there either. The site's own editor keeps it, or the next save would drop it."""
+
+	def setUp(self):
+		super().setUp()
+		self.manager = make_user(MANAGER, ["Desk User", "Workspace Manager"]).name
+		save_site_sidebar(
+			MODULE,
+			json.dumps(
+				[
+					*self.base_items(),
+					{
+						"added": 1,
+						"type": "Link",
+						"link_type": "DocType",
+						"link_to": "Custom Field",
+						"label": "Custom Field",
+					},
+				]
+			),
+		)
+
+	def tearDown(self):
+		super().tearDown()
+		frappe.delete_doc("User", self.manager, force=True, ignore_missing=True)
+
+	def links(self, read):
+		return [item["link_to"] for item in read(MODULE)]
+
+	def test_a_reader_who_may_not_open_it_does_not_see_it(self):
+		frappe.set_user(MANAGER)
+		self.assertNotIn("Custom Field", self.links(get_user_sidebar_layer))
+
+	def test_a_reader_who_may_open_it_does(self):
+		self.as_user()
+		self.assertIn("Custom Field", self.links(get_user_sidebar_layer))
+
+	def test_the_site_layer_keeps_it_for_a_curator_who_may_not_open_it(self):
+		frappe.set_user(MANAGER)
+		self.assertIn("Custom Field", self.links(get_site_sidebar_layer))
+
+
+class TestPageRouteIsPartOfTheIdentity(CustomizationTestCase):
+	"""Two items linking one page and naming different routes are two items to a layer."""
+
+	MODULE = "Test Page Route Module"
+
+	def routed_module(self):
+		"""A module whose sidebar is two routes into one page."""
+		module = sidebarless_module(self.MODULE)
+		module.__enter__()
+		self.addCleanup(module.__exit__, None, None, None)
+		self.addCleanup(self.wipe, self.MODULE)
+		page = make_page(self.MODULE, "test-route-page")
+		self.addCleanup(delete_page, page.name)
+
+		doc = frappe.new_doc("Sidebar")
+		doc.module = self.MODULE
+		for route in ("accounts", "payments"):
+			doc.append(
+				"items",
+				{
+					"type": "Link",
+					"link_type": "Page",
+					"link_to": page.name,
+					"label": route.title(),
+					"route": route,
+				},
+			)
+		with developer_mode():
+			doc.insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "Sidebar", doc.name, force=True, ignore_permissions=True)
+
+	def routes(self):
+		return [item.get("route") for item in self.items(self.MODULE)]
+
+	def test_an_arrangement_keeps_both(self):
+		"""A saved arrangement names each item by its key, so a shared key would fold the two
+		into one row and lose the other on the next resolution."""
+		self.routed_module()
+
+		self.as_user()
+		items = self.items(self.MODULE)
+		self.assertEqual(len({item["key"] for item in items}), 2, "sanity: two identities")
+
+		save_sidebar_customization(self.MODULE, json.dumps(list(reversed(items))))
+
+		self.assertEqual(self.routes(), ["payments", "accounts"])
+
+	def test_hiding_one_route_leaves_the_other(self):
+		self.routed_module()
+
+		self.as_user()
+		payments = next(i for i in self.items(self.MODULE) if i["route"] == "payments")
+		save_sidebar_customization(self.MODULE, json.dumps([{**payments, "hidden": 1}]))
+
+		self.assertEqual(self.routes(), ["accounts"])
+
+
+class TestAPrivatePageWritesItsRows(CustomizationTestCase):
+	"""Making a private page says, in stored rows, which sidebars list it.
+
+	It used to say nothing: the page was appended to its owner's sidebars derived on read, so
+	nothing stored held it and the owner could neither arrange it nor hide it from the module it
+	was filed under. Two rows now do: one in their `Private` layer, which is the page's home, and
+	one in the layer of the module it is a guest in.
+	"""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		ensure_module(PRIVATE_MODULE)
+		self.addCleanup(self.wipe, PRIVATE_MODULE)
+
+	def make_page(self, title, module=MODULE, for_user=None, public=0, ignore_permissions=True):
+		if for_user is None:
+			for_user = self.user
+		doc = frappe.get_doc(
+			{
+				"doctype": "Workspace",
+				"title": title,
+				"label": f"{title}-{for_user}" if for_user else title,
+				"module": module,
+				"public": public,
+				"for_user": for_user or "",
+				"content": "[]",
+			}
+		).insert(ignore_permissions=ignore_permissions)
+		self.addCleanup(frappe.delete_doc, "Workspace", doc.name, force=True, ignore_missing=True)
+		return doc
+
+	def rows(self, module, user):
+		layer = get_customization(module, user)
+		return [(row.link_to, row.label) for row in layer.sidebar_items] if layer else []
+
+	def test_a_new_page_lands_in_the_private_layer_and_its_modules(self):
+		page = self.make_page("Test Rows New Page")
+
+		self.assertEqual(self.rows(PRIVATE_MODULE, self.user), [(page.name, page.title)])
+		self.assertEqual(self.rows(MODULE, self.user), [(page.name, page.title)])
+
+	def test_a_page_of_the_private_module_gets_one_row(self):
+		"""It is only at home. There is no second sidebar for it to be a guest in."""
+		page = self.make_page("Test Rows Private Module Page", module=PRIVATE_MODULE)
+
+		self.assertEqual(self.rows(PRIVATE_MODULE, self.user), [(page.name, page.title)])
+
+	def test_nothing_is_written_to_the_site_layer(self):
+		self.make_page("Test Rows Site Layer Page")
+
+		self.assertEqual(self.rows(MODULE, None), [])
+		self.assertEqual(self.rows(PRIVATE_MODULE, None), [])
+
+	def test_a_shared_page_still_goes_to_the_site_layer(self):
+		"""The other half of the rule. A shared page's row is written by the path that created it,
+		rather than on insert, because that path knows whether it wanted one at all: the page a new
+		module opens on is listed by the module's own sidebar already.
+		"""
+		page = self.make_page("Test Rows Shared Page", for_user="", public=1)
+		self.assertEqual(self.rows(MODULE, None), [], "nothing on insert")
+
+		add_to_sidebar(page)
+
+		self.assertEqual(self.rows(MODULE, self.user), [])
+		self.assertIn(page.name, [link for link, _label in self.rows(MODULE, None)])
+
+	def test_moving_it_to_another_module_moves_its_row(self):
+		page = self.make_page("Test Rows Moving Page")
+		page.module = "Contacts"
+		page.save(ignore_permissions=True)
+		self.addCleanup(self.wipe, "Contacts")
+
+		self.assertEqual(self.rows(MODULE, self.user), [])
+		self.assertEqual(self.rows("Contacts", self.user), [(page.name, page.title)])
+		self.assertEqual(self.rows(PRIVATE_MODULE, self.user), [(page.name, page.title)], "still at home")
+
+	def test_a_page_turning_private_leaves_no_row_behind(self):
+		"""It was shared a moment ago, so the site's layer holds a row for it and so does everyone
+		who had arranged the module that listed it. None of them may keep a row naming a page they
+		can no longer open, so the removal covers every layer and not only the new owner's.
+		"""
+		page = self.make_page("Test Rows Turning Private", for_user="", public=1)
+		add_to_sidebar(page)
+		self.held_by(page, 2)
+		self.assertTrue(self.rows(MODULE, None), "sanity: the site layer holds it while shared")
+
+		page.public = 0
+		page.for_user = self.user
+		page.label = f"{page.title}-{self.user}"
+		page.save(ignore_permissions=True)
+
+		everywhere = frappe.get_all(
+			"Sidebar Item",
+			filters={"parenttype": "Custom Sidebar", "link_to": page.name},
+			fields=["parent"],
+		)
+		holders = {
+			row.parent: frappe.db.get_value("Custom Sidebar", row.parent, "user") for row in everywhere
+		}
+		self.assertEqual(
+			sorted(set(holders.values())), [self.user], "only the new owner's layers name it now"
+		)
+
+	def test_renaming_it_renames_its_rows(self):
+		page = self.make_page("Test Rows Renaming Page")
+		page.title = "Test Rows Renamed Page"
+		page.save(ignore_permissions=True)
+
+		self.assertEqual(self.rows(PRIVATE_MODULE, self.user), [(page.name, "Test Rows Renamed Page")])
+
+	def held_by(self, page, holders: int):
+		"""Put a row naming `page` in `holders` different users' layers."""
+		for i in range(holders):
+			user = make_user(f"test-sidebar-holder-{i}@example.com", ["Desk User"]).name
+			self.addCleanup(frappe.delete_doc, "User", user, force=True, ignore_missing=True)
+			layer = frappe.new_doc("Custom Sidebar")
+			layer.module = MODULE
+			layer.user = user
+			layer.append(
+				"sidebar_items",
+				{
+					"added": 1,
+					"type": "Link",
+					"link_type": "Workspace",
+					"link_to": page.name,
+					"label": page.title,
+				},
+			)
+			layer.insert(ignore_permissions=True)
+
+	def test_deleting_a_page_costs_the_same_however_many_layers_hold_it(self):
+		"""A shared page is referenced by everyone who has arranged the module that lists it, so a
+		document read and a document write per layer made deleting one cost a round trip per user of
+		the site. The statements are set-based now, so the cost is the same for one layer and eight.
+
+		The number itself is not the claim, which is why the same bound is asserted twice rather
+		than written down once: what must hold is that it does not grow.
+		"""
+		one = self.make_page("Test Rows Held Once", for_user="", public=1)
+		self.held_by(one, 1)
+		with self.assertQueryCount(6):
+			remove_workspace_rows(one.name)
+
+		many = self.make_page("Test Rows Held Widely", for_user="", public=1)
+		self.held_by(many, 8)
+		with self.assertQueryCount(6):
+			remove_workspace_rows(many.name)
+
+		self.assertEqual(
+			frappe.get_all(
+				"Sidebar Item",
+				filters={"parenttype": "Custom Sidebar", "link_to": ["in", [one.name, many.name]]},
+				pluck="name",
+			),
+			[],
+		)
+
+	def test_it_can_be_deleted_on_a_developer_site(self):
+		"""A page nobody exported has no folder to remove, and asking for one is not free: the path
+		of a module the site owns cannot be resolved unless that module names a package. Deleting a
+		private page used to fail with "Package must be set for custom Module Private".
+		"""
+		page = self.make_page("Test Rows Developer Delete Page", module=PRIVATE_MODULE)
+
+		with developer_mode():
+			frappe.delete_doc("Workspace", page.name, force=True)
+
+		self.assertFalse(frappe.db.exists("Workspace", page.name))
+
+	def test_nobody_can_make_a_page_for_somebody_else(self):
+		"""A private page belongs to one person, and making one writes rows into that person's own
+		layer. Left unchecked, anyone holding `Desk User` could insert a Workspace naming somebody
+		else in `for_user` through the generic API and put a row in their sidebar.
+
+		The endpoints said so already (`new_page`, `update_page`); the model says it now, because a
+		document API call reaches neither.
+		"""
+		other = make_user(OTHER, ["Desk User"]).name
+		self.addCleanup(frappe.delete_doc, "User", other, force=True, ignore_missing=True)
+
+		self.as_user()
+		with self.assertRaises(frappe.PermissionError):
+			# Through the permission system, as the document API goes: `ignore_permissions` is
+			# what a trusted caller passes, and the point here is an untrusted one.
+			self.make_page("Test Rows Somebody Elses Page", for_user=other, ignore_permissions=False)
+
+		frappe.set_user("Administrator")
+		self.assertEqual(self.rows(PRIVATE_MODULE, other), [])
+
+	def test_a_workspace_manager_may_make_one_for_somebody_else(self):
+		"""Which is what the manager dialog does, and what the endpoints have always allowed."""
+		other = make_user(OTHER, ["Desk User"]).name
+		self.addCleanup(frappe.delete_doc, "User", other, force=True, ignore_missing=True)
+		manager = make_user(MANAGER, ["System Manager", "Workspace Manager"]).name
+		self.addCleanup(frappe.delete_doc, "User", manager, force=True, ignore_missing=True)
+
+		frappe.set_user(MANAGER)
+		page = self.make_page("Test Rows Managed Page", for_user=other, ignore_permissions=False)
+
+		frappe.set_user("Administrator")
+		self.assertEqual(self.rows(PRIVATE_MODULE, other), [(page.name, page.title)])
+
+	def test_deleting_it_takes_its_rows_out(self):
+		page = self.make_page("Test Rows Deleting Page")
+		frappe.delete_doc("Workspace", page.name, force=True)
+
+		self.assertEqual(self.rows(PRIVATE_MODULE, self.user), [])
+		self.assertEqual(self.rows(MODULE, self.user), [])
+
+		# And the layers the page's own creation made, which now say nothing at all.
+		self.assertIsNone(get_customization(PRIVATE_MODULE, self.user))
+		self.assertIsNone(get_customization(MODULE, self.user))
+
+	def test_hiding_it_in_a_modules_sidebar_sticks(self):
+		"""The page is a guest there, so it may be sent away. Before the layers said which keys they
+		hid, the derived append read the gap as a page nothing named and put it straight back.
+		"""
+		page = self.make_page("Test Rows Hiding Page")
+
+		self.as_user()
+		rows = get_user_sidebar_layer(MODULE)
+		save_sidebar_customization(
+			MODULE,
+			json.dumps([{**row, "hidden": 1 if row["link_to"] == page.name else 0} for row in rows]),
+		)
+
+		self.assertNotIn(page.name, [item.get("link_to") for item in self.items(MODULE)])
+
+	def test_it_cannot_be_hidden_from_its_own_shell(self):
+		"""The Private shell is where every page its owner made appears, so a row left out comes
+		back derived from the page itself."""
+		page = self.make_page("Test Rows Pinned Page", module=PRIVATE_MODULE)
+
+		self.as_user()
+		save_sidebar_customization(PRIVATE_MODULE, json.dumps([]))
+
+		self.assertIn(page.name, [item.get("link_to") for item in self.items(PRIVATE_MODULE)])

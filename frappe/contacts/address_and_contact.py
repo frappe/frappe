@@ -16,7 +16,7 @@ def load_address_and_contact(doc, key=None) -> None:
 	doc.set_onload("contact_list", get_contact_display_list(doc.doctype, doc.name))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_link(doctype: str, name: str, link_doctype: str, link_name: str) -> None:
 	"""Remove the link between an Address or Contact and the document it is linked to."""
 	if doctype not in ("Address", "Contact"):
@@ -161,7 +161,7 @@ def delete_contact_and_address(doctype: str, docname: str) -> None:
 						break
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def filter_dynamic_link_doctypes(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]

@@ -8,6 +8,9 @@ Thus providing a better UI from user perspective
 
 import json
 
+from pypika.functions import Length
+from pypika.terms import Function
+
 import frappe
 import frappe.translate
 from frappe import _
@@ -15,6 +18,7 @@ from frappe.core.doctype.doctype.doctype import (
 	check_email_append_to,
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
+	validate_decimal_length,
 	validate_fields_for_doctype,
 	validate_series,
 )
@@ -54,13 +58,16 @@ class CustomizeForm(Document):
 		doc_type: DF.Link | None
 		editable_grid: DF.Check
 		email_append_to: DF.Check
+		enable_upload_first_workflow: DF.Check
 		fields: DF.Table[CustomizeFormField]
+		force_private_attachments: DF.Check
 		force_re_route_to_default_view: DF.Check
 		grid_page_length: DF.Int
 		image_field: DF.Data | None
 		is_calendar_and_gantt: DF.Check
 		istable: DF.Check
 		label: DF.Data | None
+		link_display_mode: DF.Literal["Search", "Select"]
 		link_filters: DF.JSON | None
 		links: DF.Table[DocTypeLink]
 		make_attachments_public: DF.Check
@@ -83,6 +90,7 @@ class CustomizeForm(Document):
 		search_fields: DF.Data | None
 		sender_field: DF.Data | None
 		sender_name_field: DF.Data | None
+		show_image_in_link: DF.Check
 		show_name_in_global_search: DF.Check
 		show_preview_popup: DF.Check
 		show_title_field_in_link: DF.Check
@@ -100,7 +108,7 @@ class CustomizeForm(Document):
 		frappe.db.delete("Singles", {"doctype": "Customize Form"})
 		frappe.db.delete("Customize Form Field")
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def fetch_to_customize(self):
 		self.clear_existing_doc()
 		if not self.doc_type:
@@ -167,7 +175,7 @@ class CustomizeForm(Document):
 			if "auto_repeat" in all_fields:
 				return
 
-			insert_after = self.fields[len(self.fields) - 1].fieldname
+			insert_after = self.fields[-1].fieldname if self.fields else None
 			create_custom_field(
 				self.doc_type,
 				dict(
@@ -227,13 +235,18 @@ class CustomizeForm(Document):
 		self.doc_type = doc_type
 		self.name = "Customize Form"
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def save_customization(self):
 		if not self.doc_type:
 			return
 
 		validate_series(self, self.autoname, self.doc_type)
 		validate_autoincrement_autoname(self)
+		fieldnames = [df.fieldname for df in self.fields]
+		meta_fieldnames = [df.fieldname for df in frappe.get_meta(self.doc_type).fields]
+		self.flags.field_order_unchanged = [f for f in fieldnames if f in meta_fieldnames] == [
+			f for f in meta_fieldnames if f in fieldnames
+		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
 		self.update_custom_fields()
@@ -287,6 +300,9 @@ class CustomizeForm(Document):
 		# action and links
 		self.set_property_setters_for_actions_and_links(meta)
 
+		# field order last, with fresh meta, as the changes above can change the default order
+		self.set_property_setter_for_field_order(frappe.get_meta(self.doc_type, cached=False))
+
 	def set_property_setter_for_field_order(self, meta):
 		new_order = [df.fieldname for df in self.fields]
 		existing_order = getattr(meta, "field_order", None)
@@ -301,6 +317,13 @@ class CustomizeForm(Document):
 			return
 
 		if existing_order and new_order == json.loads(existing_order):
+			return
+
+		if (
+			not existing_order
+			and self.flags.field_order_unchanged
+			and new_order == [df.fieldname for df in meta.fields]
+		):
 			return
 
 		frappe.make_property_setter(
@@ -320,9 +343,8 @@ class CustomizeForm(Document):
 			if self.get(prop) != meta.get(prop):
 				self.make_property_setter(prop, self.get(prop), prop_type)
 
-		self.set_property_setter_for_field_order(meta)
-
 	def set_property_setters_for_docfield(self, meta, df, meta_df):
+		validate_decimal_length(df, meta_df[0])
 		for prop, prop_type in docfield_properties.items():
 			if prop != "idx" and (df.get(prop) or "") != (meta_df[0].get(prop) or ""):
 				if not self.allow_property_change(prop, meta_df, df, meta):
@@ -339,8 +361,7 @@ class CustomizeForm(Document):
 			new_value_length = cint(df.get(prop))
 
 			if new_value_length and (old_value_length > new_value_length):
-				self.check_length_for_fieldtypes.append({"df": df, "old_value": meta_df[0].get(prop)})
-				self.validate_fieldtype_length()
+				self.validate_fieldtype_length(df)
 			else:
 				self.flags.update_db = True
 
@@ -489,6 +510,9 @@ class CustomizeForm(Document):
 		for prop in docfield_properties:
 			d.set(prop, df.get(prop))
 
+		if df.fieldname and df.fieldname.startswith("custom_"):
+			d.fieldname = "".join(c for c in df.fieldname if c.isalnum() or c == "_")
+
 		if i != 0:
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
@@ -507,6 +531,7 @@ class CustomizeForm(Document):
 			return
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
+		validate_decimal_length(df, custom_field)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):
@@ -542,15 +567,15 @@ class CustomizeForm(Document):
 				frappe.delete_doc("Custom Field", df.name)
 
 	def make_property_setter(self, prop, value, property_type, fieldname=None, apply_on=None, row_name=None):
-		delete_property_setter(self.doc_type, prop, fieldname, row_name)
+		if not apply_on:
+			apply_on = "DocField" if fieldname else "DocType"
+
+		delete_property_setter(self.doc_type, prop, fieldname, row_name, apply_on)
 
 		property_value = self.get_existing_property_value(prop, fieldname)
 
 		if property_value == value:
 			return
-
-		if not apply_on:
-			apply_on = "DocField" if fieldname else "DocType"
 
 		# create a new property setter
 		frappe.make_property_setter(
@@ -592,8 +617,7 @@ class CustomizeForm(Document):
 			# Ignore fieldtype check validation if new field type has unspecified maxlength
 			# Changes like DATA to TEXT, where new_value_lenth equals 0 will not be validated
 			if new_value_length and (old_value_length > new_value_length):
-				self.check_length_for_fieldtypes.append({"df": df, "old_value": old_value})
-				self.validate_fieldtype_length()
+				self.validate_fieldtype_length(df)
 			else:
 				self.flags.update_db = True
 
@@ -604,34 +628,27 @@ class CustomizeForm(Document):
 				)
 			)
 
-	def validate_fieldtype_length(self):
-		for field in self.check_length_for_fieldtypes:
-			df = field.get("df")
-			max_length = cint(frappe.db.type_map.get(df.fieldtype)[1])
-			fieldname = df.fieldname
-			docs = frappe.db.sql(
-				f"""
-				SELECT name, {fieldname}, LENGTH({fieldname}) AS len
-				FROM `tab{self.doc_type}`
-				WHERE LENGTH({fieldname}) > {max_length}
-			""",
-				as_dict=True,
-			)
-			label = df.label
-			links_str = ", ".join(frappe.utils.get_link_to_form(self.doc_type, doc.name) for doc in docs)
+	def validate_fieldtype_length(self, df):
+		max_length = cint(df.length) or cint(frappe.db.type_map.get(df.fieldtype)[1])
+		field = frappe.qb.DocType(self.doc_type)[df.fieldname]
+		# MariaDB's LENGTH counts bytes; SQLite has no CHAR_LENGTH and its LENGTH counts characters
+		char_length = Length(field) if frappe.db.db_type == "sqlite" else Function("CHAR_LENGTH", field)
+		docs = frappe.qb.from_(self.doc_type).select("name").where(char_length > max_length).run(as_dict=True)
+		label = df.label
+		links_str = ", ".join(frappe.utils.get_link_to_form(self.doc_type, doc.name) for doc in docs)
 
-			if docs:
-				frappe.throw(
-					_(
-						"Value for field {0} is too long in {1}. Length should be lesser than {2} characters"
-					).format(frappe.bold(label), links_str, frappe.bold(max_length)),
-					title=_("Data Too Long"),
-					is_minimizable=len(docs) > 1,
-				)
+		if docs:
+			frappe.throw(
+				_(
+					"Value for field {0} is too long in {1}. Length should be lesser than {2} characters"
+				).format(frappe.bold(label), links_str, frappe.bold(max_length)),
+				title=_("Data Too Long"),
+				is_minimizable=len(docs) > 1,
+			)
 
 		self.flags.update_db = True
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset_to_defaults(self):
 		if not self.doc_type:
 			return
@@ -639,7 +656,7 @@ class CustomizeForm(Document):
 		reset_customization(self.doc_type)
 		self.fetch_to_customize()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reset_layout(self):
 		if not self.doc_type:
 			return
@@ -657,7 +674,7 @@ class CustomizeForm(Document):
 		frappe.clear_cache(doctype=self.doc_type)
 		self.fetch_to_customize()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def trim_table(self):
 		"""Removes database fields that don't exist in the doctype.
 
@@ -682,7 +699,7 @@ class CustomizeForm(Document):
 		return any(map(in_field_group, ALLOWED_FIELDTYPE_CHANGE))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_orphaned_columns(doctype: str):
 	frappe.only_for("System Manager")
 	frappe.db.begin(read_only=True)  # Avoid any potential bug from writing to db
@@ -718,7 +735,7 @@ def is_standard_or_system_generated_field(df):
 	return not df.get("is_custom_field") or df.get("is_system_generated")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_link_filters_from_doc_without_customisations(doctype: str, fieldname: str):
 	"""Get the filters of a link field from a doc without customisations
 	In backend the customisations are not applied.
@@ -744,7 +761,9 @@ doctype_properties = {
 	"editable_grid": "Check",
 	"max_attachments": "Int",
 	"make_attachments_public": "Check",
+	"force_private_attachments": "Check",
 	"protect_attached_files": "Check",
+	"enable_upload_first_workflow": "Check",
 	"track_changes": "Check",
 	"track_views": "Check",
 	"allow_auto_repeat": "Check",
@@ -763,6 +782,8 @@ doctype_properties = {
 	"default_view": "Select",
 	"force_re_route_to_default_view": "Check",
 	"translated_doctype": "Check",
+	"link_display_mode": "Select",
+	"show_image_in_link": "Check",
 	"grid_page_length": "Int",
 	"rows_threshold_for_grid_search": "Int",
 }
@@ -792,6 +813,7 @@ docfield_properties = {
 	"in_preview": "Check",
 	"bold": "Check",
 	"no_copy": "Check",
+	"ignore_versioning": "Check",
 	"ignore_xss_filter": "Check",
 	"hidden": "Check",
 	"collapsible": "Check",
@@ -813,6 +835,7 @@ docfield_properties = {
 	"columns": "Int",
 	"remember_last_selected_value": "Check",
 	"allow_bulk_edit": "Check",
+	"make_attachment_public": "Check",
 	"auto_repeat": "Link",
 	"allow_in_quick_entry": "Check",
 	"hide_border": "Check",

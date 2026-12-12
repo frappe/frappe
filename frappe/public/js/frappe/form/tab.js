@@ -9,10 +9,11 @@ export default class Tab {
 		this.layout = layout;
 		this.df = df || {};
 		this.frm = frm;
-		// Use layout.doctype for child tables, otherwise frm.doctype
+		// Use layout.doctype for child tables, otherwise frm.doctype. The final fallback covers
+		// frm-less layouts, where render()'s synthesized opening tab has no `parent` either.
 		this.doctype = layout?.is_child_table
 			? layout.doctype
-			: this.frm?.doctype ?? this.df.parent;
+			: this.frm?.doctype ?? this.df.parent ?? layout?.doctype;
 		this.label = this.df && this.df.label;
 		this.tab_link_container = tab_link_container;
 		this.tabs_content = tabs_content;
@@ -30,7 +31,6 @@ export default class Tab {
 		this.tab_link = $(`
 			<li class="nav-item">
 				<button class="nav-link ${this.df.active ? "active" : ""}" id="${id}-tab"
-					data-toggle="tab"
 					data-fieldname="${this.df.fieldname}"
 					type="button"
 					role="tab"
@@ -132,3 +132,5 @@ export default class Tab {
 		});
 	}
 }
+
+frappe.ui.form.Tab = Tab;

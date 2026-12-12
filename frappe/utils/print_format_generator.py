@@ -1,17 +1,33 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and Contributors
 # MIT License. See LICENSE
 
+import base64
 import copy
+import re
 from typing import ClassVar
+from urllib.parse import quote
+
+from bs4 import BeautifulSoup
 
 import frappe
 from frappe import _
-from frappe.utils.data import cint
+from frappe.printing.fieldtypes import CONTENT_FIELDTYPES
+from frappe.printing.layout import iter_fields, iter_layout_columns, iter_zones, zone_repeats, zone_show_on
+from frappe.utils.data import cint, cstr, flt
 from frappe.utils.jinja_globals import is_rtl
 
+ZONE_PAGE_CLASSES = {
+	"first_page": "visible-first-page",
+	"last_page": "visible-last-page",
+	"after_first_page": "hidden-first-page",
+}
+OVERLAY_VALUE_SELECTOR = ".page, .topage, .date, .isodate, .time"
 
-@frappe.whitelist()
-def render_jinja_template(template: str, doctype: str, docname: str) -> str:
+
+@frappe.whitelist(methods=["GET", "POST"])
+def render_jinja_template(
+	template: str, doctype: str, docname: str, global_variables: str | None = None
+) -> str:
 	"""Render a raw Jinja2 template string with doc context (used by the print format builder preview)."""
 	frappe.only_for("System Manager")
 	doc = frappe.get_doc(doctype, docname)
@@ -19,9 +35,15 @@ def render_jinja_template(template: str, doctype: str, docname: str) -> str:
 	# template is rendered inside frappe's SandboxedEnvironment (Jinja2 sandbox).
 	# The caller must hold the "print" permission on the document before reaching this line.
 	try:
-		return frappe.render_template(
-			template, {"doc": doc}
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+		context = {
+			**global_variables_context(global_variables, doc),
+			"doc": doc,
+			"get_qr_code": get_qr_code,
+			"get_barcode": get_barcode,
+		}
+		return frappe.render_template(  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+			template, context
+		)
 	except Exception as e:
 		# fail with 417 instead of 500 so the canvas can degrade inline
 		# rather than the client popping the error-report dialog
@@ -29,32 +51,73 @@ def render_jinja_template(template: str, doctype: str, docname: str) -> str:
 		frappe.throw(_("Failed to render template: {0}").format(str(e)), frappe.ValidationError)
 
 
-@frappe.whitelist()
+def global_variables_context(template: str | None, doc) -> dict:
+	"""The global variables a format sets, rendered once for all of its HTML blocks."""
+	if not template:
+		return {}
+	from frappe.utils.jinja import get_jenv, safe_render_flags
+
+	if ".__" in template:
+		frappe.throw(_("Illegal template"))
+	try:
+		with safe_render_flags():
+			module = get_jenv().from_string(template).make_module({"doc": doc})
+	except Exception as e:
+		frappe.throw(
+			_("The global variables of this print format could not be set: {0}").format(str(e)),
+			title=_("Print Format Error"),
+		)
+	return {key: value for key, value in vars(module).items() if not key.startswith("_")}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+@frappe.concurrent_limit()
 def download_pdf(
 	doctype: str,
 	name: str | int,
 	print_format: str | None = None,
 	letterhead: str | None = None,
 	settings: str | dict | None = None,
+	style: str | None = None,
 ):
-	from frappe.www.printview import resolve_print_format, set_link_titles, validate_print
+	from frappe.core.doctype.access_log.access_log import make_access_log
+	from frappe.utils.print_utils import _run_print_pdf_hooks
+	from frappe.www.printview import resolve_print_format, validate_print
 
 	doc = frappe.get_doc(doctype, name)
 	validate_print(doc)
-	set_link_titles(doc)
 	print_format, is_beta = resolve_print_format(print_format, doc.meta)
 	if not is_beta:
 		# jinja formats have no layout for the generator — hand off to the
 		# legacy pipeline, which reads the format's template
 		from frappe.utils.print_format import download_pdf as download_jinja_pdf
 
-		return download_jinja_pdf(doctype, name, format=print_format.name, letterhead=letterhead)
-	generator = PrintFormatGenerator(print_format, doc, letterhead, settings=frappe.parse_json(settings))
+		return download_jinja_pdf(doctype, cstr(name), format=print_format.name, letterhead=letterhead)
+	_run_print_pdf_hooks(doctype, name, print_format.name)
+	generator = PrintFormatGenerator(
+		print_format, doc, letterhead, style=style, settings=frappe.parse_json(settings)
+	)
 	pdf = generator.render_pdf()
+	make_access_log(
+		doctype=doc.doctype,
+		document=doc.name,
+		file_type="PDF",
+		method="Print",
+		page=f"Print Format: {print_format.name}",
+	)
 
-	frappe.local.response.filename = "{name}.pdf".format(name=name.replace(" ", "-").replace("/", "-"))
+	frappe.local.response.filename = "{name}.pdf".format(name=cstr(name).replace(" ", "-").replace("/", "-"))
 	frappe.local.response.filecontent = pdf
 	frappe.local.response.type = "pdf"
+
+
+def render_html_pdf(print_format, html, options, pdf_generator):
+	from frappe.utils.pdf import get_chrome_pdf, get_plutoprint_pdf
+
+	render = get_plutoprint_pdf if pdf_generator == "PlutoPrint" else get_chrome_pdf
+	return render(
+		print_format=print_format, html=html, options=options, output=None, pdf_generator=pdf_generator
+	)
 
 
 def get_typst_pdf(print_format, html, options, output, pdf_generator=None):
@@ -64,17 +127,24 @@ def get_typst_pdf(print_format, html, options, output, pdf_generator=None):
 	generator = getattr(frappe.local, "print_format_generator", None)
 	if generator is None:
 		from frappe.model.document import Document
+		from frappe.utils.print_utils import _print_format_doc_or_none
 
 		fd = frappe.form_dict
-		if not print_format or not fd.get("doctype") or not fd.get("name"):
+		if not fd.get("doctype") or not fd.get("name"):
 			return
-		pf = frappe.get_doc("Print Format", print_format)
-		if not pf.get("print_format_builder_beta"):
+		pf = _print_format_doc_or_none(print_format, fd.doctype)
+		if not pf or not pf.get("print_format_builder_beta"):
 			return
 		doc = fd.get("doc")
 		if not isinstance(doc, Document):
 			doc = frappe.get_doc(fd.doctype, fd.name)
-		generator = PrintFormatGenerator(pf, doc, fd.get("letterhead"), no_letterhead=fd.get("no_letterhead"))
+		generator = PrintFormatGenerator(
+			pf,
+			doc,
+			fd.get("letterhead"),
+			settings=frappe.parse_json(fd.get("settings")) if fd.get("settings") else None,
+			no_letterhead=fd.get("no_letterhead"),
+		)
 	return generator.render_typst_pdf(password=(options or {}).get("password"))
 
 
@@ -92,20 +162,109 @@ def is_qr_barcode_options(options: str | None) -> bool:
 		return False
 
 
-@frappe.whitelist()
-def get_qr_code(value: str) -> str:
+@frappe.whitelist(methods=["GET", "POST"])
+def get_qr_code(value: str) -> str | None:
 	"""Return a QR code for `value` as an SVG data URI (used by Barcode print elements)."""
-	import base64
 	import io
+
+	if not isinstance(value, str) or len(value) > 2000:
+		frappe.throw(_("Barcode value must be text under 2000 characters"), frappe.ValidationError)
 
 	from pyqrcode import create as qrcreate
 
 	stream = io.BytesIO()
-	qrcreate(value).svg(stream, scale=5, quiet_zone=1)
+	try:
+		qrcreate(value).svg(stream, scale=5, quiet_zone=1, omithw=True)
+	except ValueError:
+		return None
 	return "data:image/svg+xml;base64," + base64.b64encode(stream.getvalue()).decode()
 
 
-@frappe.whitelist()
+LINEAR_BARCODE_FORMATS = {
+	"CODE128": ("code128", {}),
+	"CODE39": ("code39", {"add_checksum": False}),
+	"EAN13": ("ean13", {}),
+	"EAN8": ("ean8", {}),
+	"EAN14": ("ean14", {}),
+	"UPCA": ("upca", {}),
+	"ISBN13": ("isbn13", {}),
+	"ITF": ("itf", {}),
+	"GS1_128": ("gs1_128", {}),
+}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = True) -> str | None:
+	"""Return `value` as a barcode SVG data URI, or None when the format cannot encode it."""
+	from html import escape
+
+	import barcode
+	from barcode.errors import BarcodeError
+
+	from frappe.utils.typst_emitter import _CONTROL_CHARS
+
+	if isinstance(value, str) and value.startswith("<svg"):
+		svg = _CONTROL_CHARS.sub("", value)
+		return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+	if barcode_format == "QR":
+		return get_qr_code(value)
+	if not isinstance(value, str) or len(value) > 2000:
+		frappe.throw(_("Barcode value must be text under 2000 characters"), frappe.ValidationError)
+	if barcode_format not in LINEAR_BARCODE_FORMATS or not value:
+		return None
+
+	name, options = LINEAR_BARCODE_FORMATS[barcode_format]
+	if barcode_format == "ISBN13":
+		value = value.replace("-", "")
+	# brackets around GS1 application identifiers are label text; python-barcode would encode them
+	elif barcode_format == "GS1_128" and "(" in value:
+		return None
+	# python-barcode encodes \xf1-\xf4 as FNC codes and accepts any Unicode digit; GS1-128 separates fields with \xf1
+	if not (value.replace("\xf1", "") if barcode_format == "GS1_128" else value).isascii():
+		return None
+	try:
+		code = barcode.get(name, value, options=options)
+		modules = "".join(code.build())
+	except BarcodeError:
+		return None
+	fullcode = code.get_fullcode()
+	# python-barcode adds a missing check digit, replaces a wrong one, pads ITF and upper-cases CODE39
+	if not fullcode.upper().startswith(value.upper()):
+		return None
+
+	bars = "".join(
+		f"M{3 * match.start()} 0h{3 * len(match.group())}v40h-{3 * len(match.group())}z"
+		for match in re.finditer("1+", modules)
+	)
+	width, height = 3 * len(modules), 60 if frappe.utils.sbool(show_text) else 40
+	text = (
+		f'<text x="{width / 2}" y="56" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="16">{escape(_CONTROL_CHARS.sub("", fullcode))}</text>'
+		if height == 60
+		else ""
+	)
+	svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><path d="{bars}"/>{text}</svg>'
+	return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+DATE_FIELDTYPES = ("Date", "Datetime")
+
+
+def format_field_value(doc, df) -> str:
+	"""The value a field prints: a Date or Datetime with its own `date_format` is
+	formatted with it, everything else the way `get_formatted` does."""
+	from frappe.utils.data import format_datetime, formatdate, get_user_time_format
+
+	fieldname = df.get("fieldname")
+	date_format = df.get("date_format")
+	value = doc.get(fieldname)
+	if date_format and value and df.get("fieldtype") in DATE_FIELDTYPES:
+		if df.get("fieldtype") == "Datetime":
+			return format_datetime(value, f"{date_format.replace('mm', 'MM')} {get_user_time_format()}")
+		return formatdate(value, date_format)
+	return doc.get_formatted(fieldname)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def get_formatted_field_values(doctype: str, name: str) -> dict:
 	"""Return the same formatted value each field prints (`doc.get_formatted`) so the
 	builder canvas shows the server's output instead of re-formatting client-side.
@@ -115,8 +274,7 @@ def get_formatted_field_values(doctype: str, name: str) -> dict:
 	from frappe.model import table_fields
 	from frappe.www.printview import set_link_titles
 
-	doc = frappe.get_doc(doctype, name)
-	doc.check_permission("read")
+	doc = frappe.read_doc(doctype, name)
 	set_link_titles(doc)
 
 	def has_access(d, df):
@@ -182,7 +340,7 @@ def _builder_preview_generator(
 	return PrintFormatGenerator(pf, doc, letterhead, settings=frappe.parse_json(settings))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_builder_preview(
 	print_format: str | dict,
 	doctype: str,
@@ -201,7 +359,7 @@ def render_builder_preview(
 	return generator.get_html_preview() if generator else ""
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_builder_preview_pdf(
 	print_format: str | dict,
 	doctype: str,
@@ -235,6 +393,7 @@ def get_html(
 	settings=None,
 	no_letterhead=None,
 	doc=None,
+	print_filename=None,
 ):
 	from frappe.www.printview import validate_print
 
@@ -245,7 +404,108 @@ def get_html(
 	generator = PrintFormatGenerator(
 		print_format, doc, letterhead, style=style, settings=settings, no_letterhead=no_letterhead
 	)
+	generator.context.print_filename = print_filename
 	return generator.get_html_preview(action_banner=action_banner, trigger_print=trigger_print)
+
+
+def page_size_mm(print_settings) -> tuple[float, float]:
+	"""Paper size in mm from Print Settings, the same table Chromium and Typst use."""
+	from frappe.utils.data import flt
+	from frappe.utils.pdf_generator.browser import PageSize
+
+	size = print_settings.get("pdf_page_size")
+	if size == "Custom":
+		return (
+			flt(print_settings.get("pdf_page_width")) or 210,
+			flt(print_settings.get("pdf_page_height")) or 297,
+		)
+	known = PageSize.page_sizes.get(size)
+	return tuple(known) if known else (210, 297)
+
+
+BACKGROUND_IMAGE_URL = re.compile(r"(/|https?://)[^\r\n]+|data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+")
+
+
+PAGE_NUMBER_ALIGN = {
+	"top_left": "left",
+	"top_center": "center",
+	"top_right": "right",
+	"bottom_left": "left",
+	"bottom_center": "center",
+	"bottom_right": "right",
+}
+
+
+def page_number_html(position: str) -> str:
+	"""Page X of Y markup that the Chrome and PlutoPrint renderers fill in per page."""
+	align = PAGE_NUMBER_ALIGN.get(position, "center")
+	return (
+		f'<div style="text-align:{align};font-size:10px;padding:2px 0;">'
+		'<span class="page"></span>'
+		f" {_('of')} "
+		'<span class="topage"></span>'
+		"</div>"
+	)
+
+
+MIN_PAGE_MM, MAX_PAGE_MM = 10, 5000
+
+
+def layout_page_settings(layout: dict | list | None) -> dict:
+	"""The paper size and orientation a builder layout saves, as Print Settings keys."""
+	page = layout.get("page") if isinstance(layout, dict) else None
+	if not isinstance(page, dict):
+		return {}
+	settings = {}
+	sizes = frappe.get_meta("Print Settings").get_field("pdf_page_size").options.split("\n")
+	if page.get("size") == "Custom":
+		width, height = (flt(page.get(key)) for key in ("width", "height"))
+		if all(MIN_PAGE_MM <= value <= MAX_PAGE_MM for value in (width, height)):
+			settings.update(pdf_page_size="Custom", pdf_page_width=width, pdf_page_height=height)
+	elif page.get("size") in sizes:
+		settings["pdf_page_size"] = page["size"]
+	if page.get("orientation") in ("Portrait", "Landscape"):
+		settings["page_orientation"] = page["orientation"]
+	return settings
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
+	"""Paper size the builder canvas should draw, in mm."""
+	settings = frappe.get_cached_doc("Print Settings").as_dict()
+	settings.update(layout_page_settings({"page": frappe.parse_json(page) if page else None}))
+	width, height = page_size_mm(settings)
+	return (height, width) if settings.get("page_orientation") == "Landscape" else (width, height)
+
+
+STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
+
+MAX_CONDITIONS = 200
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def check_conditions(doctype: str, name: str, conditions: list[str] | str):
+	"""Evaluate visibility conditions against a document the way the print does.
+	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
+	distinct expressions are evaluated per call."""
+	frappe.has_permission("Print Format", "write", throw=True)
+	conditions = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
+	if not all(isinstance(v, str) for v in (doctype, name)) or not isinstance(conditions, list):
+		frappe.throw(_("Invalid arguments"), frappe.ValidationError)
+	conditions = list(dict.fromkeys(c for c in conditions if c.strip() and len(c) <= 2000))[:MAX_CONDITIONS]
+	doc = frappe.read_doc(doctype, name)
+	eval_locals = condition_locals(doc, frappe.get_cached_doc("Print Settings"))
+	out = {}
+	for condition in conditions:
+		try:
+			out[condition] = {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
+		except Exception:
+			out[condition] = {"error": _("This condition could not be evaluated")}
+	return out
+
+
+def condition_locals(doc, print_settings) -> dict:
+	return {"doc": doc.as_dict(), "print_settings": print_settings.as_dict()}
 
 
 class PrintFormatGenerator:
@@ -253,31 +513,38 @@ class PrintFormatGenerator:
 
 	_TOP_POSITIONS: ClassVar[set[str]] = {"top_left", "top_center", "top_right"}
 	_BOTTOM_POSITIONS: ClassVar[set[str]] = {"bottom_left", "bottom_center", "bottom_right"}
-	_ALIGN_MAP: ClassVar[dict[str, str]] = {
-		"top_left": "left",
-		"top_center": "center",
-		"top_right": "right",
-		"bottom_left": "left",
-		"bottom_center": "center",
-		"bottom_right": "right",
+	_FIELD_RENDERERS: ClassVar[dict[str, str]] = {
+		"Markdown Editor": "Markdown",
+		"JSON": "Code",
 	}
-	_FIELD_RENDERERS: ClassVar[dict[str, str]] = {"HTML Editor": "HTML", "Markdown Editor": "Markdown"}
 	JUSTIFY_MODES: ClassVar[frozenset[str]] = frozenset(
 		{"space-between", "space-evenly", "center", "right-end"}
 	)
 
-	def __init__(self, print_format, doc, letterhead=None, style=None, settings=None, no_letterhead=None):
+	def __init__(
+		self,
+		print_format,
+		doc,
+		letterhead=None,
+		style=None,
+		settings=None,
+		no_letterhead=None,
+		ignore_pdf_standard=False,
+	):
 		self.print_format = (
 			print_format
 			if not isinstance(print_format, str)
 			else frappe.get_doc("Print Format", print_format)
 		)
+		self.ignore_pdf_standard = ignore_pdf_standard
 		self.doc = doc
 		self.style = style
 		self.settings_override = settings or {}
 		self._header_absorbs_top_margin = False
 		self._logged_conditions = set()
+		self._linked_docs = {}
 		self.letterhead = None
+		self.apply_classic_margin_defaults()
 
 		self.build_context()
 		self.layout = self.get_layout(self.print_format)
@@ -308,33 +575,82 @@ class PrintFormatGenerator:
 					return None
 			else:
 				name = self.doc.get("letter_head") or frappe.db.get_value(
-					"Letter Head", {"is_default": 1}, "name"
+					"Letter Head", {"is_default": 1, "letter_head_for": "DocType"}, "name"
 				)
 		# a stale link shouldn't fail the render — templates degrade to no letter head too
 		if not name or not frappe.db.exists("Letter Head", name):
 			return None
-		return frappe.get_doc("Letter Head", name)
+		return frappe.get_cached_doc("Letter Head", name)
+
+	def format_page_settings(self) -> dict:
+		try:
+			layout = frappe.parse_json(self.print_format.format_data)
+		except ValueError:
+			return {}
+		if isinstance(layout, list):
+			from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
+			from frappe.utils.print_utils import parse_float_and_unit
+
+			pf = self.print_format
+			if pf.paper_size == "Custom" and pf.paper_width and pf.paper_height:
+				return {
+					"pdf_page_size": "Custom",
+					"pdf_page_width": pf.paper_width,
+					"pdf_page_height": pf.paper_height,
+				}
+			if receipt_width := RECEIPT_WIDTHS.get(pf.paper_size):
+				return {
+					"pdf_page_size": "Custom",
+					"pdf_page_width": parse_float_and_unit(receipt_width)["value"],
+					"pdf_page_height": 297,
+				}
+			return layout_page_settings({"page": {"size": pf.paper_size}})
+		return layout_page_settings(layout)
+
+	def apply_page_overrides(self):
+		settings = self.print_settings
+		if settings.get("page_orientation") == "Landscape":
+			width, height = page_size_mm(settings)
+			settings.pdf_page_size = "Custom"
+			settings.pdf_page_width, settings.pdf_page_height = height, width
+		if settings.get("print_font"):
+			self.print_format.font = settings.get("print_font")
+
+	def apply_classic_margin_defaults(self):
+		from frappe.printing.doctype.print_format.classic_converter import (
+			MARGIN_FIELDS,
+			is_classic_layout,
+			missing_numeric_defaults,
+		)
+
+		if not is_classic_layout(self.print_format.format_data):
+			return
+		defaults = missing_numeric_defaults(self.print_format)
+		self.print_format.update({field: defaults[field] for field in MARGIN_FIELDS if field in defaults})
 
 	def build_context(self):
 		self.print_settings = frappe.get_doc("Print Settings")
+		self.print_settings.update(self.format_page_settings())
 		if self.settings_override:
 			from frappe.www.printview import get_allowed_print_settings_override
 
 			self.print_settings.update(get_allowed_print_settings_override(self.doc, self.settings_override))
+		self.apply_page_overrides()
 
 		from frappe.www.printview import run_before_print
 
 		run_before_print(self.doc, self.print_settings.as_dict())
+		self.doc.flags.absolute_value = self.print_format.absolute_value
 
-		page_width_map = {"A4": 210, "Letter": 216}
-		page_width = page_width_map.get(self.print_settings.pdf_page_size) or 210
+		page_width, page_height = page_size_mm(self.print_settings)
 		body_width = page_width - self.print_format.margin_left - self.print_format.margin_right
 		style_name = self.style or self.print_settings.print_style
 		print_style = (
-			frappe.get_doc("Print Style", style_name)
-			if style_name and frappe.db.exists("Print Style", style_name)
+			frappe.get_cached_doc("Print Style", style_name)
+			if style_name and frappe.db.exists("Print Style", {"name": style_name, "disabled": 0})
 			else None
 		)
+		self.style_name = print_style.name if print_style else None
 		self.context = frappe._dict(
 			{
 				"doc": self.doc,
@@ -343,22 +659,32 @@ class PrintFormatGenerator:
 				"print_style": print_style,
 				"letterhead": self.letterhead,
 				"page_width": page_width,
+				"page_height": page_height,
 				"body_width": body_width,
 				"lang": frappe.local.lang,
 				"layout_direction": "rtl" if is_rtl() else "ltr",
+				"content_fieldtypes": CONTENT_FIELDTYPES,
+				"is_default_layout": bool(self.print_format.flags.is_default_layout),
 			}
 		)
 
 	# ----- HTML preview (browser printview) ------------------------------
 
 	def get_html_preview(self, action_banner=None, trigger_print=False):
-		repeat = self.print_settings.repeat_header_footer
-		frame_header = self._render_overlay("header", with_page_no=False) if repeat else None
-		frame_footer = self._render_overlay("footer", with_page_no=False) if repeat else None
-		if repeat and (frame_header or frame_footer):
+		header_repeats = self._zone_repeats("header", in_preview=True)
+		footer_repeats = self._zone_repeats("footer", in_preview=True)
+		frame_header = self._render_overlay("header", with_page_no=False) if header_repeats else None
+		frame_footer = self._render_overlay("footer", with_page_no=False) if footer_repeats else None
+		if frame_header or frame_footer:
 			self.context.repeat_frame = True
 			self.context.frame_header = frame_header or ""
 			self.context.frame_footer = frame_footer or ""
+			self.context.once_header = (
+				"" if header_repeats else self._render_overlay("header", with_page_no=False) or ""
+			)
+			self.context.once_footer = (
+				"" if footer_repeats else self._render_overlay("footer", with_page_no=False) or ""
+			)
 			self.context.header = ""
 			self.context.footer = ""
 		else:
@@ -386,18 +712,17 @@ class PrintFormatGenerator:
 
 	# ----- PDF (Chrome) --------------------------------------------------
 
-	def render_pdf(self, password=None):
+	def render_pdf(self, password=None, pdf_generator=None):
 		"""Return PDF bytes using the format's renderer.
 
 		Renderers other than the built-in Chromium are resolved through the
 		`pdf_generator` hook, so an app can register its own the same way the
 		Typst renderer is."""
-		from frappe.utils.pdf import get_chrome_pdf
+		from frappe.utils.print_utils import HTML_PDF_GENERATORS, resolve_pdf_generator
 
 		pf = self.print_format
-		generator_name = pf.get("pdf_generator") or "chrome"
-		# chrome renders below; wkhtmltopdf never reached hooks before this branch either
-		if generator_name not in ("chrome", "wkhtmltopdf"):
+		generator_name = resolve_pdf_generator(pf, pdf_generator)
+		if generator_name not in HTML_PDF_GENERATORS:
 			previous = getattr(frappe.local, "print_format_generator", None)
 			frappe.local.print_format_generator = self
 			try:
@@ -436,13 +761,64 @@ class PrintFormatGenerator:
 			options["header-includes-top-margin"] = True
 		if password:
 			options["password"] = password
-		return get_chrome_pdf(
-			print_format=pf.name,
-			html=html,
-			options=options,
-			output=None,
-			pdf_generator="chrome",
+		options.update(self.page_options())
+		background = self.layout.get("background")
+		if background:
+			options.pop("password", None)
+		pdf = render_html_pdf(pf.name, html, options, generator_name)
+		return self.underlay_background(pdf, background, password, generator_name) if background else pdf
+
+	def underlay_background(
+		self, pdf: bytes, background: dict, password: str | None = None, pdf_generator: str = "chrome"
+	) -> bytes:
+		"""Draw the page background under every page of ``pdf``, edge to edge."""
+		from io import BytesIO
+
+		from pypdf import PdfReader, PdfWriter
+
+		width, height = page_size_mm(self.print_settings)
+		html = (
+			"<!DOCTYPE html><html><head><style>@page{margin:0}html,body{margin:0}</style></head><body>"
+			f'<div style="width:{width}mm;height:{height}mm;opacity:{background["opacity"] / 100};'
+			f"background:url('{background['url']}') center/100% 100% no-repeat\"></div></body></html>"
 		)
+		options = {"margin-top": "0mm", "margin-bottom": "0mm", "margin-left": "0mm", "margin-right": "0mm"}
+		options.update(self.page_options())
+		background_pdf = render_html_pdf(self.print_format.name, html, options, pdf_generator)
+		background_page = PdfReader(BytesIO(background_pdf)).pages[0]
+		writer = PdfWriter(clone_from=BytesIO(pdf))
+		for page in writer.pages:
+			page.merge_page(background_page, over=False)
+		if password:
+			from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
+
+			writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
+		out = BytesIO()
+		writer.write(out)
+		return out.getvalue()
+
+	def page_options(self) -> dict:
+		"""The page size as the Chrome renderer takes it, from the settings this
+		generator laid the page out for."""
+		from frappe.printing.doctype.print_format.classic_converter import is_classic_layout
+		from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
+		from frappe.utils.print_utils import convert_uom
+
+		size = self.print_settings.get("pdf_page_size")
+		if not size:
+			return {}
+		options = {"page-size": size}
+		if size == "Custom":
+			# Print Settings holds mm; the renderer takes px
+			for option, setting in (("page-height", "pdf_page_height"), ("page-width", "pdf_page_width")):
+				value = self.print_settings.get(setting)
+				if value:
+					options[option] = convert_uom(value, "mm", "px", only_number=True)
+			if self.print_format.paper_size in RECEIPT_WIDTHS and is_classic_layout(
+				self.print_format.format_data
+			):
+				options["fit-height"] = True
+		return options
 
 	def render_typst_pdf(self, password=None):
 		"""Compile the resolved layout through Typst — ~10-15x faster than Chromium.
@@ -454,12 +830,13 @@ class PrintFormatGenerator:
 
 		import typst
 
+		from frappe.utils.pdf import encrypt_pdf
 		from frappe.utils.typst_emitter import (
 			TypstEmitter,
 			ensure_typst_fonts,
 			letterhead_blockers,
 			typst_blockers,
-			typst_font_paths,
+			typst_fonts,
 		)
 
 		blockers = typst_blockers(self.print_format, self.layout)
@@ -471,8 +848,15 @@ class PrintFormatGenerator:
 				_("This format can no longer render through Typst: {0}").format(", ".join(blockers)),
 				title=_("Typst renderer unavailable"),
 			)
-		if password:
-			frappe.throw(_("PDF encryption is not supported by the Typst renderer"))
+
+		pdf_standard = None if self.ignore_pdf_standard else self.print_format.get("pdf_standard")
+		if pdf_standard and password:
+			frappe.throw(
+				_(
+					"A PDF/A file cannot be password protected. Print it without a password or clear the PDF Standard of this Print Format."
+				),
+				title=_("PDF Standard"),
+			)
 
 		ensure_typst_fonts(self.print_format.get("font"))
 		emitter = TypstEmitter(self)
@@ -500,12 +884,14 @@ class PrintFormatGenerator:
 						write(name, data, "wb")
 
 			heights = {"pfhdr": 0.0, "pfftr": 0.0}
-			if repeat and (emitter.header_src or emitter.footer_src):
+			if (self._zone_repeats("header") and emitter.header_src) or (
+				self._zone_repeats("footer") and emitter.footer_src
+			):
 				write_assets(emitter.assets)
 				measure_path = write("measure.typ", emitter.measure_source())
 				for label in list(heights):
 					found = json.loads(
-						typst.query(measure_path, f"<{label}>", root=tmp, font_paths=typst_font_paths())
+						typst.query(measure_path, f"<{label}>", root=tmp, font_paths=typst_fonts())
 					)
 					if found:
 						heights[label] = float(found[0].get("value") or 0)
@@ -519,7 +905,24 @@ class PrintFormatGenerator:
 			write_assets(assets)
 			# root pins file access to the tempdir — matters once formats can
 			# carry raw Typst markup (Typst blocks)
-			return typst.compile(path, root=tmp, font_paths=typst_font_paths())
+			try:
+				pdf = typst.compile(
+					path,
+					root=tmp,
+					font_paths=typst_fonts(),
+					pdf_standards=[pdf_standard.removeprefix("PDF/").lower()] if pdf_standard else [],
+				)
+			except typst.TypstError as e:
+				reason = e.message.removeprefix(f"{pdf_standard} error: ")
+				if reason == e.message:
+					raise
+				frappe.throw(
+					_("This document cannot be printed as {0}: {1}").format(pdf_standard, reason),
+					title=_("PDF Standard"),
+				)
+		if password:
+			pdf = encrypt_pdf(pdf, password)
+		return pdf
 
 	def _build_html_for_chrome(self):
 		"""Build the body HTML for the Chrome PDF pipeline.
@@ -533,6 +936,8 @@ class PrintFormatGenerator:
 		    (appear on page 1 / last page only via ``chrome_layout_header/footer``).
 		  - Page numbers → still placed in a minimal ``#header-html`` / ``#footer-html``
 		    overlay so they continue to repeat on every page if the user enabled them.
+
+		A zone's own ``show_on`` takes precedence over the setting.
 		"""
 		self.context.for_chrome = True
 		self._header_absorbs_top_margin = False
@@ -540,26 +945,31 @@ class PrintFormatGenerator:
 		self.context.header_height = 0
 		self.context.footer_height = 0
 
-		repeat = self.print_settings.repeat_header_footer
-
-		if repeat:
-			header = self._render_overlay("header")
-			footer = self._render_overlay("footer")
-			self.context.header = f'<div id="header-html">{header}</div>' if header else ""
-			self.context.footer = f'<div id="footer-html">{footer}</div>' if footer else ""
-			self.context.chrome_layout_header = ""
-			self.context.chrome_layout_footer = ""
-		else:
+		for kind in ("header", "footer"):
+			repeats = self._zone_repeats(kind)
+			show_on = zone_show_on(self.layout or {}, kind)
 			# Letterhead + layout content → inline (once only, no repeat).
-			self.context.chrome_layout_header = self._render_overlay("header", with_page_no=False) or ""
-			self.context.chrome_layout_footer = self._render_overlay("footer", with_page_no=False) or ""
-			# Page numbers → minimal overlay so they still repeat on every page.
-			page_no_header = self._render_page_no_overlay("header")
-			page_no_footer = self._render_page_no_overlay("footer")
-			self.context.header = f'<div id="header-html">{page_no_header}</div>' if page_no_header else ""
-			self.context.footer = f'<div id="footer-html">{page_no_footer}</div>' if page_no_footer else ""
+			once = "" if repeats else self._render_overlay(kind, with_page_no=False) or ""
+			# only the overlay gets its page number and date filled in
+			if BeautifulSoup(once, "html.parser").select_one(OVERLAY_VALUE_SELECTOR):
+				repeats, once = True, ""
+				show_on = show_on or ("first_page" if kind == "header" else "last_page")
+			if repeats:
+				overlay = self._render_overlay(kind, show_on=show_on)
+			else:
+				if once and kind == "footer":
+					once = f'<div class="print-footer-once">{once}</div>'
+				# Page numbers → minimal overlay so they still repeat on every page.
+				overlay = self._render_page_no_overlay(kind)
+			self.context[kind] = f'<div id="{kind}-html">{overlay}</div>' if overlay else ""
+			self.context[f"chrome_layout_{kind}"] = once
 
 		return self.get_main_html()
+
+	def _zone_repeats(self, kind: str, in_preview: bool = False) -> bool:
+		return zone_repeats(
+			self.layout or {}, kind, cint(self.print_settings.get("repeat_header_footer")), in_preview
+		)
 
 	def _reserve_top_margin(self, html: str) -> str:
 		"""Reserve the page's top margin *below* the page number.
@@ -586,7 +996,7 @@ class PrintFormatGenerator:
 			return page_no_html
 		return page_no_html + self._reserve_top_margin("")
 
-	def _render_overlay(self, kind: str, with_page_no: bool = True) -> str | None:
+	def _render_overlay(self, kind: str, with_page_no: bool = True, show_on: str | None = None) -> str | None:
 		"""Render letterhead, layout.header/footer, and page number for the Chrome overlay.
 
 		All three are included so they repeat on every PDF page.  Height measurement
@@ -620,87 +1030,53 @@ class PrintFormatGenerator:
 				'<div class="letter-head">' + frappe.render_template(letterhead_html, ctx) + "</div>"
 			)
 		if layout_template:
+			zone_class = "document-header-content" if is_header else "document-footer-content"
 			if isinstance(layout_template, str):
 				# layout_template is persisted header/footer HTML from the stored Print Format document.
 				zone_html = frappe.render_template(
 					layout_template, ctx
 				)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+				if zone_html:
+					zone_html = f'<div class="{zone_class}">{zone_html}</div>'
 			else:
-				# Section object — render using the same logic as print_format.html
-				zone_html = self._render_zone_section(layout_template, ctx["doc"])
+				# Section object — same markup the HTML page emits, wrapper class included
+				zone_html = self._render_zone_section(layout_template, ctx["doc"], zone_class)
 			if zone_html:
-				body_parts.append('<div class="document-header-content">' + zone_html + "</div>")
+				body_parts.append(zone_html)
+		page_class = ZONE_PAGE_CLASSES.get(show_on or zone_show_on(self.layout or {}, kind))
+		if page_class and body_parts:
+			balanced = BeautifulSoup("\n".join(body_parts), "html.parser")
+			body_parts = [f'<div class="{page_class}">{balanced}</div>']
 		if not is_header and page_no_html:
 			body_parts.append(page_no_html)
 
 		if is_header and page_no_html:
 			body_parts = [self._reserve_top_margin("\n".join(body_parts))]
 		parts.extend(body_parts)
-		return "\n".join(parts) or None
 
-	_ZONE_SECTION_TEMPLATE = """\
-{%- set justify_classes = {'space-between': 'row-col-space-between', 'space-evenly': 'row-col-space-evenly', 'center': 'row-col-center', 'right-end': 'row-col-right-end'} -%}
-{%- set ns = namespace(has_fields=false) -%}
-{%- for col in section.columns -%}{%- for df in col.get('fields', []) -%}{%- set ns.has_fields = true -%}{%- endfor -%}{%- endfor -%}
-{%- if ns.has_fields -%}
-{%- set col_gap = (section.gap if section.gap is defined and section.gap is not none else 20)|string + 'px' -%}
-<div class="section section-columns row {{ justify_classes.get(section.get('justify'), '') }}" style="gap:{{ col_gap }}">
-{%- for column in section.columns %}
-<div class="column col"{% if column.get('width') %} style="flex: {{ column.get('width')|float }} 1 0%"{% endif %}>
-{%- for df in column.get('fields', []) -%}
-{%- if not df.get('_hidden') -%}
-{%- if df.fieldtype == 'HTML' and df.html -%}
-<div class="custom-html">{{ frappe.render_template(df.html, {'doc': doc}) }}</div>
-{%- elif df.fieldtype == 'Spacer' -%}
-<div style="height:{{ (df.height|int|string + 'px') if df.get('height') else '1em' }}"></div>
-{%- elif df.fieldtype == 'Divider' -%}
-<hr style="border-top:1px solid #e5e7eb;margin:4px 0"/>
-{%- elif df.fieldtype == 'Image' -%}
-{%- set _src = df.image_url or doc.get(df.fieldname) -%}
-{%- if _src -%}
-<div{% if df.align and df.align != 'left' %} style="text-align:{{ df.align }}"{% endif %}>
-<img src="{{ _src }}" style="max-width:100%;{% if df.width %}width:{{ df.width|e }};{% endif %}">
-</div>
-{%- endif -%}
-{%- elif df.fieldtype == 'Barcode' -%}
-{%- if df.get('_qr_data_uri') -%}
-<div{% if df.align and df.align != 'left' %} style="text-align:{{ df.align }}"{% endif %}>
-<img src="{{ df._qr_data_uri }}" style="{% if df.width %}width:{{ df.width|e }};{% else %}width:35mm;{% endif %}">
-</div>
-{%- endif -%}
-{%- else -%}
-{%- set _raw = doc.get(df.fieldname) -%}
-{%- if _raw is not none and _raw != '' -%}
-<div class="field-render">
-{%- if df.show_label != 'hide' %}<div class="label">{{ _(df.label or df.fieldname) }}</div>{%- endif -%}
-<div class="value">{{ doc.get_formatted(df.fieldname) }}</div>
-</div>
-{%- endif -%}
-{%- endif -%}
-{%- endif -%}
-{%- endfor -%}
-</div>
-{%- endfor %}
-</div>
-{%- endif -%}
-"""
+		# Jinja branches can leave a tag open; unbalanced, the PDF parser folds the body into the overlay.
+		return str(BeautifulSoup("\n".join(parts), "html.parser")) or None
 
-	def _render_zone_section(self, section: dict, doc) -> str:
+	_ZONE_SECTION_TEMPLATE = (
+		'{%- import "templates/print_format/macros.html" as macros -%}'
+		"{{ macros.render_zone(section, doc, zone_class) }}"
+	)
+
+	def _render_zone_section(self, section: dict, doc, zone_class: str = "") -> str:
 		"""Render a header/footer zone section dict to HTML for the Chrome overlay."""
+		eval_locals = condition_locals(doc, self.print_settings)
+		for column in section.get("columns", []):
+			for df in column.get("fields", []):
+				if "renderer" not in df:
+					self._prepare_field(df, section, eval_locals)
 		# _ZONE_SECTION_TEMPLATE is a hardcoded class-level string constant, not user input.
-		return frappe.render_template(
-			self._ZONE_SECTION_TEMPLATE, {"section": section, "doc": doc}
-		)  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+		html = frappe.render_template(  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+			self._ZONE_SECTION_TEMPLATE, {"section": section, "doc": doc, "zone_class": zone_class}
+		)
+		return html.strip()
 
 	def _page_number_html(self, position: str) -> str:
-		align = self._ALIGN_MAP.get(position, "center")
-		return (
-			f'<div style="text-align:{align};font-size:10px;padding:2px 0;">'
-			'<span class="page"></span>'
-			f" {_('of')} "
-			'<span class="topage"></span>'
-			"</div>"
-		)
+		return page_number_html(position)
 
 	EMPTY_LAYOUT: ClassVar[dict] = {
 		"sections": [],
@@ -709,6 +1085,13 @@ class PrintFormatGenerator:
 	}
 
 	def get_layout(self, print_format):
+		if print_format.flags.is_default_layout:
+			from frappe.printing.doctype.print_format.classic_converter import create_default_layout
+			from frappe.printing.print_style_presets import apply_style_preset
+
+			# before_print may change the meta after format_data was built
+			layout = create_default_layout(self.doc.meta)
+			return self.get_processed_layout(apply_style_preset(layout, self.style_name))
 		if not print_format.format_data:
 			# a format created without a layout (the New dialog inserts a bare row)
 			# prints the default layout instead of a blank page until its first save
@@ -733,6 +1116,7 @@ class PrintFormatGenerator:
 	def get_processed_layout(self, layout):
 		layout = self.normalise_layout(layout)
 		layout = self.apply_permlevel_access(layout)
+		layout = self.apply_print_hide(layout)
 		layout = self.set_field_renderers(layout)
 		layout = self.prune_table_columns(layout)
 		layout = self.process_margin_texts(layout)
@@ -771,18 +1155,26 @@ class PrintFormatGenerator:
 		)
 		for zone in ("header", "footer"):
 			layout[zone] = clean_zone(layout.get(zone))
+		layout["background"] = self.clean_background(layout.get("background"))
 		return layout
 
-	def layout_columns(self, layout):
-		for section in layout.get("sections", []):
-			yield from section.get("columns", [])
-		for zone in ("header", "footer"):
-			zone_layout = layout.get(zone)
-			if isinstance(zone_layout, dict):
-				yield from zone_layout.get("columns", [])
+	@staticmethod
+	def clean_background(background):
+		if not isinstance(background, dict):
+			return None
+		image = background.get("image")
+		if not isinstance(image, str) or not BACKGROUND_IMAGE_URL.fullmatch(image):
+			return None
+		opacity = background.get("opacity")
+		return {
+			"image": image,
+			"url": image if image.startswith("data:") else quote(image, safe=":/?&=%#"),
+			"opacity": 100 if opacity in (None, "") else max(0, min(100, cint(opacity))),
+		}
 
 	@staticmethod
-	def has_field_access(doc, meta, fieldname) -> bool:
+	def has_field_access(doc, meta, fieldname, source_fieldname=None) -> bool:
+		fieldname = source_fieldname or fieldname
 		if not fieldname:
 			return True
 		df = meta.get_field(fieldname)
@@ -796,11 +1188,18 @@ class PrintFormatGenerator:
 		The layout is authored against the doctype, not the reader, so a format may
 		reference permlevel-restricted fields that this user must not see."""
 		meta = self.doc.meta
-		for column in self.layout_columns(layout):
+		for column in iter_layout_columns(layout):
 			fields = [
 				df
 				for df in column.get("fields", [])
-				if self.has_field_access(self.doc, meta, df.get("fieldname"))
+				if self.has_field_access(
+					self.doc,
+					meta,
+					df.get("fieldname"),
+					df.get("source_fieldname")
+					or (df.get("fieldtype") == "Repeater" and df.get("source"))
+					or (df.get("custom") and df.get("barcode_field")),
+				)
 			]
 			column["fields"] = fields
 			for df in fields:
@@ -840,13 +1239,60 @@ class PrintFormatGenerator:
 						]
 		return layout
 
+	def apply_print_hide(self, layout):
+		"""Drop fields the document hides from this print, by the rules
+		`Document.is_print_hide` applies to a field placed in a format."""
+
+		def is_hidden(doc, fieldname):
+			return bool(fieldname and doc.is_print_hide(fieldname, frappe._dict(print_hide=0)))
+
+		for column in iter_layout_columns(layout):
+			fields = [
+				df
+				for df in column.get("fields", [])
+				if not is_hidden(
+					self.doc, df.get("source_fieldname") or df.get("source") or df.get("fieldname")
+				)
+			]
+			column["fields"] = fields
+			for df in fields:
+				if df.get("fieldtype") == "Repeater":
+					rows = self.doc.get(df.get("source")) or []
+					if not rows:
+						continue
+					for col in df.get("repeater_columns") or []:
+						col["template"] = [
+							tok
+							for tok in col.get("template") or []
+							if not (
+								isinstance(tok, dict)
+								and tok.get("t") == "f"
+								and is_hidden(rows[0], tok.get("v"))
+							)
+						]
+					continue
+				if df.get("fieldtype") != "Table" or not df.get("table_columns"):
+					continue
+				rows = self.doc.get(df.get("fieldname")) or []
+				if not rows:
+					continue
+				df["table_columns"] = [
+					col for col in df["table_columns"] if not is_hidden(rows[0], col.get("fieldname"))
+				]
+				for col in df["table_columns"]:
+					if col.get("merged_fields"):
+						col["merged_fields"] = [
+							mf for mf in col["merged_fields"] if not is_hidden(rows[0], mf.get("fieldname"))
+						]
+		return layout
+
 	def prune_table_columns(self, layout):
 		"""Drop table columns that fail their column_condition (doc-scoped) or that are
 		empty across all rows, then renormalize widths. A bad condition fails open."""
 		from frappe.www.printview import column_has_value
 
-		eval_locals = {"doc": self.doc, "print_settings": self.print_settings}
-		for column in self.layout_columns(layout):
+		eval_locals = condition_locals(self.doc, self.print_settings)
+		for column in iter_layout_columns(layout):
 			for df in column.get("fields", []):
 				if df.get("fieldtype") != "Table" or not df.get("table_columns"):
 					continue
@@ -859,7 +1305,12 @@ class PrintFormatGenerator:
 					if (
 						rows
 						and col.get("fieldname") != "idx"
-						and not column_has_value(rows, col.get("fieldname"), frappe._dict(col))
+						and col.get("fieldtype") != "Blank"
+						and not column_has_value(
+							rows,
+							col.get("fieldname"),
+							rows[0].meta.get_field(col.get("fieldname")) or frappe._dict(col),
+						)
 					):
 						continue
 					kept.append(col)
@@ -904,28 +1355,29 @@ class PrintFormatGenerator:
 		fieldtype = df.get("fieldtype", "Data")
 		df["renderer"] = self._FIELD_RENDERERS.get(fieldtype) or fieldtype.replace(" ", "")
 		df["section"] = section
+		self.prepare_html(df)
 		self.prepare_barcode(df)
+		self.prepare_linked_field(df)
+		self.prepare_static_text(df)
+		self.prepare_date_format(df)
 		self.filter_conditional_rows(df)
 
 	def set_field_renderers(self, layout):
-		eval_locals = {"doc": self.doc, "print_settings": self.print_settings}
+		eval_locals = condition_locals(self.doc, self.print_settings)
+		self.jinja_context = {
+			**global_variables_context(layout.get("global_variables"), self.doc),
+			"doc": self.doc,
+			"get_qr_code": get_qr_code,
+			"get_barcode": get_barcode,
+		}
 		for section in layout["sections"]:
 			if section.get("visible_if"):
 				section["_hidden"] = not self.eval_condition(
 					section["visible_if"], eval_locals, f"section {section.get('label') or ''}"
 				)
-			for column in section["columns"]:
-				for df in column["fields"]:
-					self._prepare_field(df, section, eval_locals)
-
-		# Also process header/footer zones if they are section objects
-		for zone_key in ("header", "footer"):
-			zone = layout.get(zone_key)
-			if isinstance(zone, dict) and "columns" in zone:
-				for column in zone.get("columns", []):
-					for df in column.get("fields", []):
-						self._prepare_field(df, zone, eval_locals)
-
+		for _where, zone in iter_zones(layout):
+			for df in iter_fields(zone):
+				self._prepare_field(df, zone, eval_locals)
 		return layout
 
 	def filter_conditional_rows(self, df):
@@ -941,43 +1393,155 @@ class PrintFormatGenerator:
 		if not df.get("row_condition") or not source:
 			return
 		condition = df["row_condition"]
-		eval_locals = {"doc": self.doc, "print_settings": self.print_settings}
+		eval_locals = condition_locals(self.doc, self.print_settings)
 		kept = []
 		for row in self.doc.get(source) or []:
-			if self.eval_condition(condition, {**eval_locals, "row": row}, f"rows of {source}"):
+			if self.eval_condition(condition, {**eval_locals, "row": row.as_dict()}, f"rows of {source}"):
 				kept.append(row)
 		df["_rows"] = kept
 
+	def prepare_html(self, df):
+		if df.get("renderer") == "HTML" and not df.get("_hidden"):
+			rendered = frappe.render_template(  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
+				df.get("html") or "", self.jinja_context
+			)
+			df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
+
 	def prepare_barcode(self, df):
-		"""Resolve JsBarcode options / QR data URI for Barcode layout elements."""
+		"""Draw Barcode layout elements on the server, so every renderer prints them."""
 		if df.get("fieldtype") != "Barcode":
 			return
-		if not df.get("custom"):
-			# a dragged Barcode docfield prints whatever it stores; a docfield
-			# whose options ask for a qr code prints its value as one — the
-			# field decides the format, the builder offers no override
-			meta_df = frappe.get_meta(self.doc.doctype).get_field(df.get("fieldname"))
-			value = self.doc.get(df.get("fieldname"))
-			if value and meta_df and is_qr_barcode_options(meta_df.options):
-				df["barcode_format"] = "QR"
-				df["_qr_data_uri"] = get_qr_code(str(value))
-			return
-		if df.get("barcode_format") == "QR":
+		if df.get("custom"):
+			source = df.get("barcode_field")
 			value = (
-				self.doc.get(df.get("barcode_field")) if df.get("barcode_field") else df.get("barcode_value")
+				cstr(self.doc.get(source))
+				if source
+				else STATIC_TEXT_FIELD.sub(
+					lambda match: self.static_text_value(match, raw=True), cstr(df.get("barcode_value"))
+				)
 			)
-			if value:
-				df["_qr_data_uri"] = get_qr_code(str(value))
 		else:
-			df["_barcode_options"] = frappe.as_json(
-				{
-					"format": df.get("barcode_format") or "CODE128",
-					"displayValue": bool(df.get("show_text", True)),
-					"height": 40,
-					"margin": 0,
-				},
-				indent=None,
+			value = cstr(self.doc.get(df.get("fieldname")))
+		if value.startswith("<svg"):
+			df["_barcode_data_uri"] = get_barcode(value)
+			return
+		if not value:
+			return
+		if df.get("custom"):
+			df["_barcode_data_uri"] = get_barcode(
+				value, df.get("barcode_format") or "CODE128", df.get("show_text", True)
 			)
+			return
+		# a dragged Barcode docfield whose options ask for a qr code prints its value as one
+		meta_df = frappe.get_meta(self.doc.doctype).get_field(df.get("fieldname"))
+		if meta_df and is_qr_barcode_options(meta_df.options):
+			df["barcode_format"] = "QR"
+		df["_barcode_data_uri"] = get_barcode(value, df.get("barcode_format") or "CODE128")
+
+	def prepare_linked_field(self, df):
+		"""Resolve a Linked Field's one-hop path (link_field.target_field) to a
+		formatted value from the linked document."""
+		if df.get("fieldtype") != "Linked Field" or not df.get("link_path"):
+			return
+		resolved = self.resolve_linked_path(df["link_path"])
+		if resolved is None:
+			return
+		value, target_df = resolved
+		if target_df.fieldtype == "Attach Image":
+			df["renderer"] = "AttachImage"
+			df["_value"] = value
+			return
+		if target_df.fieldtype in ("Code", "JSON"):
+			df["renderer"] = "Code"
+			df["_value"] = value
+			return
+		df["options"] = target_df.options
+		df["_value"] = frappe.format_value(value, df=target_df, doc=self.doc)
+
+	def resolve_linked_path(self, path):
+		"""The raw value and docfield behind link_field.target_field, or None when the
+		reader may not see it."""
+		if "." not in path:
+			return None
+		link_fieldname, target_fieldname = path.split(".", 1)
+		link_df = self.doc.meta.get_field(link_fieldname)
+		if not link_df or link_df.fieldtype != "Link" or not link_df.options:
+			return None
+		if not self.has_field_access(self.doc, self.doc.meta, link_fieldname):
+			return None
+		name = self.doc.get(link_fieldname)
+		if not name:
+			return None
+		if (link_df.options, name) not in self._linked_docs:
+			linked_doc = frappe.get_lazy_doc(link_df.options, name)
+			self._linked_docs[link_df.options, name] = (
+				linked_doc if frappe.has_permission(link_df.options, "read", doc=linked_doc) else None
+			)
+		linked_doc = self._linked_docs[link_df.options, name]
+		if not linked_doc:
+			return None
+		target_meta = frappe.get_meta(link_df.options)
+		target_df = target_meta.get_field(target_fieldname)
+		if not target_df:
+			return None
+		if target_df.permlevel and not linked_doc.has_permlevel_access_to(target_fieldname, target_df):
+			return None
+		value = linked_doc.get(target_fieldname)
+		if value is None:
+			return None
+		return value, target_df
+
+	def prepare_static_text(self, df):
+		"""Fill the {field} and {link_field.field} placeholders of a Static Text block."""
+		text = df.get("text") or ""
+		if df.get("fieldtype") != "Static Text" or "{" not in text:
+			return
+		lines = [STATIC_TEXT_FIELD.sub(self.static_text_value, _(line)) for line in text.split("\n")]
+		df["_text"] = "\n".join(lines)
+
+	def static_text_value(self, match: re.Match, raw: bool = False) -> str:
+		from html import unescape
+
+		from frappe.utils import strip_html
+
+		path = match.group(1)
+		if "." in path:
+			link_fieldname, target_fieldname = path.split(".", 1)
+			link_df = self.doc.meta.get_field(link_fieldname)
+			if not link_df or link_df.fieldtype != "Link" or not link_df.options:
+				return match.group(0)
+			target_df = frappe.get_meta(link_df.options).get_field(target_fieldname)
+			if not target_df or target_df.fieldtype == "Table":
+				return match.group(0)
+			resolved = self.resolve_linked_path(path)
+			if not resolved:
+				return ""
+			if raw:
+				return cstr(resolved[0])
+			value = frappe.format_value(resolved[0], df=resolved[1], doc=self.doc)
+			fieldtype = target_df.fieldtype
+		else:
+			field = self.doc.meta.get_field(path)
+			if (not field and path != "name") or (field and field.fieldtype == "Table"):
+				return match.group(0)
+			if field and not self.has_field_access(self.doc, self.doc.meta, path):
+				return ""
+			if raw:
+				return cstr(self.doc.get(path))
+			value = self.doc.get_formatted(path) if field else self.doc.name
+			fieldtype = field.fieldtype if field else "Data"
+		value = re.sub(r"<br\s*/?>|</(?:p|div|li)>", " ", cstr(value), flags=re.IGNORECASE)
+		if fieldtype in ("Text Editor", "HTML Editor", "Markdown Editor"):
+			value = unescape(strip_html(value))
+		return " ".join(value.split())
+
+	def prepare_date_format(self, df):
+		if (
+			df.get("date_format")
+			and df.get("fieldtype") in DATE_FIELDTYPES
+			and self.doc.get(df.get("fieldname"))
+		):
+			df["_value"] = format_field_value(self.doc, df)
 
 	def process_margin_texts(self, layout):
 		for key in (*self._TOP_POSITIONS, *self._BOTTOM_POSITIONS):

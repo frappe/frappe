@@ -3,6 +3,7 @@
 
 import itertools
 import json
+import logging
 import random
 import re
 import string
@@ -10,6 +11,7 @@ import traceback
 import warnings
 from collections.abc import Iterable, Sequence
 from contextlib import contextmanager, suppress
+from functools import cached_property
 from time import time
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -30,8 +32,10 @@ from frappe.database.utils import (
 	get_doctype_sort_info,
 	get_query_type,
 	is_query_type,
+	redact_credentials,
 )
 from frappe.exceptions import DoesNotExistError, ImplicitCommitError
+from frappe.model.utils import is_single_doctype
 from frappe.monitor import TRACE_ID_PATTERN, get_trace_id
 from frappe.query_builder import Case
 from frappe.query_builder.functions import Count
@@ -54,10 +58,8 @@ if TYPE_CHECKING:
 
 	from MySQLdb.connections import Connection as MySQLdbConnection
 	from MySQLdb.cursors import Cursor as MySQLdbCursor
-	from psycopg2 import connection as PostgresConnection
-	from psycopg2 import cursor as PostgresCursor
-	from pymysql.connections import Connection as MariadbConnection
-	from pymysql.cursors import Cursor as MariadbCursor
+	from psycopg import Connection as PostgresConnection
+	from psycopg import Cursor as PostgresCursor
 
 ALLOWED_TYPES_FOR_VALUES = tuple | list | dict
 
@@ -97,7 +99,7 @@ class Database:
 	MAX_COLUMN_LENGTH = 64
 
 	OPTIONAL_COLUMNS = ("_user_tags", "_comments", "_assign", "_liked_by")
-	DEFAULT_SHORTCUTS = ("_Login", "__user", "_Full Name", "Today", "__today", "now", "Now")
+	DEFAULT_SHORTCUTS = ("_Login", "__user", "user_fullname", "_Full Name", "Today", "__today", "now", "Now")
 	STANDARD_VARCHAR_COLUMNS = ("name", "owner", "modified_by")
 	DEFAULT_COLUMNS = ("name", "creation", "modified", "modified_by", "owner", "docstatus", "idx")
 	CHILD_TABLE_COLUMNS = ("parent", "parenttype", "parentfield")
@@ -129,7 +131,9 @@ class Database:
 
 		self.value_cache = recursive_defaultdict()
 		self.logger = frappe.logger("database")
-		self.logger.setLevel("WARNING")
+		# setLevel clears the level cache of all loggers, even when the level does not change.
+		if self.logger.level != logging.WARNING:
+			self.logger.setLevel(logging.WARNING)
 
 		self.before_commit = CallbackManager()
 		self.after_commit = CallbackManager()
@@ -140,18 +144,49 @@ class Database:
 		# You can still use savepoint with partial rollback.
 		self._disable_transaction_control = 0
 
+		# inside `read_only()`: every transaction begins read-only
+		self.in_read_only_transaction = False
+
 		# self.db_type: str
 		# self.last_query (lazy) attribute of last sql query executed
+
+	@cached_property
+	def qb(self):
+		"""Query builder for *this* connection's dialect.
+
+		`frappe.qb` is bound to the site's primary database, so any code that builds a query
+		with it and runs it elsewhere emits the wrong dialect. Reading the dialect off the
+		connection keeps the two in step.
+		"""
+		from frappe.query_builder.utils import get_query_builder
+
+		return get_query_builder(self.db_type)
+
+	def _run_query(self, query, *args, **kwargs):
+		"""Execute a Query Builder object on this connection.
+
+		Equivalent to `QueryBuilder.run`, which is hardwired to `frappe.local.db`. Going
+		through the same helper keeps the behaviour `run` adds -- field masking, child
+		queries, the SQLite transpilation flag -- instead of dropping it by calling `sql`
+		with a built query.
+		"""
+		from frappe.query_builder.utils import execute_query
+
+		return execute_query(query, *args, _db=self, **kwargs)
+
+	def _get_query(self, *args, **kwargs) -> Query:
+		"""Build a query against this connection. Mirrors `frappe.qb.get_query`."""
+		from frappe.database.query import Engine
+
+		return Engine(db=self).get_query(*args, **kwargs)
 
 	def setup_type_map(self):
 		pass
 
 	def connect(self):
 		"""Connects to a database as set in `site_config.json`."""
-		self._conn: MySQLdbConnection | MariadbConnection | PostgresConnection | SQLiteConnection = (
-			self.get_connection()
-		)
-		self._cursor: MySQLdbCursor | MariadbCursor | PostgresCursor | SQLiteCursor = self._conn.cursor()
+		self._conn: MySQLdbConnection | PostgresConnection | SQLiteConnection = self.get_connection()
+		self._cursor: MySQLdbCursor | PostgresCursor | SQLiteCursor = self._conn.cursor()
 
 		try:
 			if execution_timeout := get_query_execution_timeout():
@@ -164,10 +199,24 @@ class Database:
 		except Exception as e:
 			self.logger.warning(f"Couldn't set session time zone {e}")
 
-	def set_execution_timeout(self, seconds: int):
+	def set_execution_timeout(self, seconds: float):
 		"""Set session speicifc timeout on exeuction of statements.
 		If any statement takes more time it will be killed along with entire transaction."""
 		raise NotImplementedError
+
+	def get_execution_timeout(self) -> float:
+		"""Return the session timeout on execution of statements, in seconds."""
+		raise NotImplementedError
+
+	@contextmanager
+	def execution_timeout(self, seconds: float):
+		"""Apply an execution timeout inside the block, then restore the previous one."""
+		previous_timeout = self.get_execution_timeout()
+		self.set_execution_timeout(seconds)
+		try:
+			yield
+		finally:
+			self.set_execution_timeout(previous_timeout)
 
 	def set_session_time_zone(self, timezone: str):
 		"""Set session time zone so database clock functions match the system timezone."""
@@ -224,7 +273,7 @@ class Database:
 		:param pluck: Get the plucked field only.
 		:param explain: Print `EXPLAIN` in error log.
 		:param as_iterator: Returns iterator over results instead of fetching all results at once.
-		        This should be used with unbuffered cursor as default cursors used by pymysql and postgres
+		        This should be used with unbuffered cursor as default cursors used by mysqlclient and postgres
 		        buffer the results internally. See `Database.unbuffered_cursor`.
 		Examples:
 
@@ -240,7 +289,13 @@ class Database:
 
 		"""
 		if isinstance(query, QueryBuilder):
-			frappe.log("Use run method to execute SQL queries generated by Query Builder")
+			# Walk the object rather than stringifying it. `str(query)` inlines every value
+			# into the statement instead of binding it, which is why this used to warn the
+			# caller off towards `QueryBuilder.run`. But `run` executes against
+			# `frappe.local.db` (see `frappe.query_builder.utils.execute_query`), so it cannot
+			# serve a connection that is not the primary one. Preparing here gives any
+			# connection the same parameter handling `run` performs.
+			query, values = query.walk()
 
 		debug = debug or getattr(self, "debug", False)
 		query = str(query)
@@ -299,7 +354,9 @@ class Database:
 
 			elif self.is_read_only_mode_error(e):
 				frappe.throw(
-					_(
+					_("This runs in a read-only transaction, so it can not write.")
+					if self.in_read_only_transaction
+					else _(
 						"Site is running in read only mode for maintenance or site update, this action can not be performed right now. Please try again later."
 					),
 					title=_("In Read Only Mode"),
@@ -331,12 +388,6 @@ class Database:
 
 		if auto_commit:
 			self.commit()
-
-		if self.db_type == "postgres" and getattr(self._cursor, "name", None):
-			"""named cursors in Postgres are lazy and don't retrieve column names immediately,
-			so explicitly performed here to avoid early exit during `unbuffered_cursor` usage
-			"""
-			self._cursor.fetchmany(0)
 
 		if not self._cursor.description:
 			return ()
@@ -400,23 +451,23 @@ class Database:
 		conf = frappe.local.conf
 
 		if conf.allow_tests and get_print_sql_flag():
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			print(_query)
 
 		if debug:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(_query)
 
 		if conf.logging == 2:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(f"#### query\n{_query}\n####")
 
 		if query_type in DDL_QUERY_TYPES:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.logger.warning("DDL Query made to DB:\n" + _query)
 
 		if frappe.local.flags.in_migrate:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.log_touched_tables(_query, query_type)
 
 	def log_query(self, query: str, query_type: str, values: QueryValues = None, debug: bool = False) -> str:
@@ -442,7 +493,7 @@ class Database:
 
 	def lazy_mogrify(self, query: Query, values: QueryValues) -> LazyMogrify:
 		"""Wrap the object with str to generate mogrified query."""
-		return LazyMogrify(query, values)
+		return LazyMogrify(query, values, self)
 
 	def explain_query(self, query, values=EmptyQueryValues):
 		"""Print `EXPLAIN` in error log."""
@@ -649,8 +700,6 @@ class Database:
 		        user = frappe.db.get_values("User", "test@example.com", "*")[0]
 		"""
 
-		from frappe.model.utils import is_single_doctype
-
 		out = None
 		if isinstance(fieldname, list):
 			fieldname = tuple(fieldname)
@@ -663,17 +712,23 @@ class Database:
 
 		if isinstance(filters, list):
 			if filters := list(f for f in filters if f is not None):
-				out = frappe.qb.get_query(
-					table=doctype,
-					fields=fieldname,
-					filters=filters,
-					order_by=order_by,
-					distinct=distinct,
-					limit=limit,
-					for_update=for_update,
-					skip_locked=skip_locked,
-					wait=True,
-				).run(debug=debug, run=run, as_dict=as_dict, pluck=pluck)
+				out = self._run_query(
+					self._get_query(
+						table=doctype,
+						fields=fieldname,
+						filters=filters,
+						order_by=order_by,
+						distinct=distinct,
+						limit=limit,
+						for_update=for_update,
+						skip_locked=skip_locked,
+						wait=True,
+					),
+					debug=debug,
+					run=run,
+					as_dict=as_dict,
+					pluck=pluck,
+				)
 			else:
 				out = {}
 		else:
@@ -681,7 +736,7 @@ class Database:
 				try:
 					if order_by:
 						order_by = "creation" if order_by == DefaultOrderBy else order_by
-					query = frappe.qb.get_query(
+					query = self._get_query(
 						table=doctype,
 						filters=filters,
 						order_by=order_by,
@@ -694,7 +749,9 @@ class Database:
 					)
 					if isinstance(fieldname, str) and fieldname == "*":
 						as_dict = True
-					out = query.run(as_dict=as_dict, debug=debug, update=update, run=run, pluck=pluck)
+					out = self._run_query(
+						query, as_dict=as_dict, debug=debug, update=update, run=run, pluck=pluck
+					)
 
 				except Exception as e:
 					if ignore and (
@@ -771,7 +828,7 @@ class Database:
 				return [list(map(values.get, fields))]
 
 		else:
-			r = frappe.qb.get_query(
+			r = self._get_query(
 				"Singles",
 				filters={"field": ("in", tuple(fields)), "doctype": doctype},
 				fields=["field", "value"],
@@ -809,7 +866,7 @@ class Database:
 		        # Get coulmn and value of the single doctype Accounts Settings
 		        account_settings = frappe.db.get_singles_dict("Accounts Settings")
 		"""
-		queried_result = frappe.qb.get_query(
+		queried_result = self._get_query(
 			"Singles",
 			filters={"doctype": doctype},
 			fields=["field", "value"],
@@ -890,7 +947,7 @@ class Database:
 		)
 
 		singles_data = ((doctype, key, sbool(value)) for key, value in to_update.items())
-		frappe.qb.into("Singles").columns("doctype", "field", "value").insert(*singles_data).run(debug=debug)
+		self.qb.into("Singles").columns("doctype", "field", "value").insert(*singles_data).run(debug=debug)
 		frappe.clear_document_cache(doctype, doctype)
 
 	def get_single_value(
@@ -918,7 +975,7 @@ class Database:
 		if cache and not for_update and run and fieldname in self.value_cache[doctype]:
 			return self.value_cache[doctype][fieldname]
 
-		val = frappe.qb.get_query(
+		val = self._get_query(
 			table="Singles",
 			filters={"doctype": doctype, "field": fieldname},
 			fields="value",
@@ -974,8 +1031,6 @@ class Database:
 		:param update_modified: default True. Set as false, if you don't want to update the timestamp.
 		:param debug: Print the query in the developer / js console.
 		"""
-		from frappe.model.utils import is_single_doctype
-
 		if dn is None or dt == dn:
 			if not is_single_doctype(dt):
 				return
@@ -1001,7 +1056,7 @@ class Database:
 			field, val, modified=modified, modified_by=modified_by, update_modified=update_modified
 		)
 
-		query = frappe.qb.get_query(
+		query = self._get_query(
 			table=dt,
 			filters=dn,
 			update=True,
@@ -1016,7 +1071,7 @@ class Database:
 		for column, value in to_update.items():
 			query = query.set(column, value)
 
-		query.run(debug=debug)
+		self._run_query(query, debug=debug)
 
 	def bulk_update(
 		self,
@@ -1074,9 +1129,12 @@ class Database:
 			doc_chunk = dict(itertools.islice(iterator, chunk_size))
 			self._build_and_run_bulk_update_query(doctype, doc_chunk, modified_dict, debug)
 
-	@staticmethod
 	def _build_and_run_bulk_update_query(
-		doctype: str, doc_updates: dict, modified_dict: dict | None = None, debug: bool = False
+		self,
+		doctype: str,
+		doc_updates: dict,
+		modified_dict: dict | None = None,
+		debug: bool = False,
 	):
 		"""
 		:param doctype: DocType to update
@@ -1126,8 +1184,8 @@ class Database:
 		if not doc_updates:
 			return
 
-		dt = frappe.qb.DocType(doctype)
-		update_query = frappe.qb.update(dt)
+		dt = self.qb.DocType(doctype)
+		update_query = self.qb.update(dt)
 
 		conditions = {}
 		docnames = list(doc_updates.keys())
@@ -1150,7 +1208,7 @@ class Database:
 			for column, value in modified_dict.items():
 				update_query = update_query.set(dt[column], value)
 
-		update_query.where(dt.name.isin(docnames)).run(debug=debug)
+		self._run_query(update_query.where(dt.name.isin(docnames)), debug=debug)
 
 	def set_global(self, key, val, user="__global"):
 		"""Save a global key value. Global values will be automatically set if they match fieldname."""
@@ -1188,12 +1246,46 @@ class Database:
 		return defaults.get(frappe.scrub(key))
 
 	def begin(self, *, read_only=False):
-		read_only = read_only or frappe.flags.read_only
+		read_only = read_only or frappe.flags.read_only or self.in_read_only_transaction
 		mode = "READ ONLY" if read_only else ""
 		self.sql(f"START TRANSACTION {mode}")
 
+	@contextmanager
+	def read_only(self):
+		"""Run the block in a read-only transaction: the database refuses every write in it, and a
+		`commit()` or `rollback()` inside begins another read-only one. A commit inside is a
+		rollback, so callbacks queued for after a commit don't run.
+
+		It covers this connection's transaction only, not writes deferred past it
+		(`deferred_insert`, `commit_after_response`) or a replica's connection. The open
+		transaction must have no writes or after-commit callbacks: commit or roll it back first."""
+		if self.in_read_only_transaction:
+			yield
+			return
+		if self.transaction_writes or len(self.after_commit) or self._disable_transaction_control:
+			frappe.throw(
+				_("Commit or roll back the open transaction before starting a read-only one."),
+				title=_("Open Transaction"),
+			)
+		self.in_read_only_transaction = True
+		try:
+			self._set_session_read_only(True)
+			self.rollback()
+			yield
+		finally:
+			self.in_read_only_transaction = False
+			self._set_session_read_only(False)
+			self.rollback()
+
+	def _set_session_read_only(self, read_only: bool) -> None:
+		# on MariaDB, DDL or a raw COMMIT ends a read-only transaction; a read-only session refuses it
+		if self.db_type == "mariadb":
+			self.sql(f"SET SESSION TRANSACTION {'READ ONLY' if read_only else 'READ WRITE'}")
+
 	def commit(self, *, chain=False):
 		"""Commit current transaction. Calls SQL `COMMIT`."""
+		if self.in_read_only_transaction:
+			return self.rollback(chain=chain)
 		if self._disable_transaction_control:
 			warnings.warn(message=TRANSACTION_DISABLED_MSG, stacklevel=2)
 			return
@@ -1210,7 +1302,21 @@ class Database:
 			self.begin()
 
 		self.value_cache.clear()
-		self.after_commit.run()
+		self.run_after_transaction_callbacks(self.after_commit)
+
+	def run_after_transaction_callbacks(self, callbacks: CallbackManager):
+		"""Run the callbacks queued for after the commit or rollback, logging the ones that fail.
+
+		The transaction has settled by now and these callbacks are side effects that can not
+		undo it, so raising here would only destroy the response of a request whose database
+		work is already finished.
+		"""
+		while len(callbacks):
+			try:
+				# the failing callback is already off the queue, so this resumes at the next one
+				callbacks.run()
+			except Exception:
+				frappe.log_error("Failed to run after transaction callback", defer_insert=True)
 
 	def rollback(self, *, save_point=None, chain=False):
 		"""`ROLLBACK` current transaction. Optionally rollback to a known save_point."""
@@ -1231,7 +1337,7 @@ class Database:
 				self.begin()
 
 			self.value_cache.clear()
-			self.after_rollback.run()
+			self.run_after_transaction_callbacks(self.after_rollback)
 		else:
 			warnings.warn(message=TRANSACTION_DISABLED_MSG, stacklevel=2)
 
@@ -1307,12 +1413,10 @@ class Database:
 		if cache and not filters and cache_key in self.value_cache[dt]:
 			return self.value_cache[dt][cache_key]
 
-		count = frappe.qb.get_query(
-			table=dt,
-			filters=filters,
-			fields=Count("*"),
-			distinct=distinct,
-		).run(debug=debug)[0][0]
+		count = self._run_query(
+			self._get_query(table=dt, filters=filters, fields=Count("*"), distinct=distinct),
+			debug=debug,
+		)[0][0]
 
 		if not filters and cache:
 			self.value_cache[dt][cache_key] = count
@@ -1353,10 +1457,10 @@ class Database:
 
 		from frappe.utils import now_datetime
 
-		dt = frappe.qb.DocType(doctype)
+		dt = self.qb.DocType(doctype)
 
 		return (
-			frappe.qb.from_(dt)
+			self.qb.from_(dt)
 			.select(Count(dt.name))
 			.where(dt.creation >= now_datetime() - relativedelta(minutes=minutes))
 			.run()[0][0]
@@ -1367,12 +1471,15 @@ class Database:
 		key = f"table_columns::{table}"
 		columns = frappe.client_cache.get_value(key)
 		if columns is None:
-			information_schema = frappe.qb.Schema("information_schema")
+			information_schema = self.qb.Schema("information_schema")
 
 			columns = (
-				frappe.qb.from_(information_schema.columns)
+				self.qb.from_(information_schema.columns)
 				.select(information_schema.columns.column_name)
-				.where(information_schema.columns.table_name == table)
+				.where(
+					(information_schema.columns.table_name == table)
+					& (information_schema.columns.table_schema == self.cur_db_name)
+				)
 				.run(pluck=True)
 			)
 
@@ -1456,14 +1563,12 @@ class Database:
 		Doctype name can be passed directly, it will be pre-pended with `tab`.
 		"""
 		filters = filters or kwargs.get("conditions")
-		query = frappe.qb.get_query(
-			table=doctype,
-			filters=filters,
-			delete=True,
-		)
+		query = self._get_query(table=doctype, filters=filters, delete=True)
+
 		if "debug" not in kwargs:
 			kwargs["debug"] = debug
-		return query.run(**kwargs)
+
+		return self._run_query(query, **kwargs)
 
 	def truncate(self, doctype: str):
 		"""Truncate a table in the database. This runs a DDL command `TRUNCATE TABLE`.
@@ -1472,6 +1577,11 @@ class Database:
 		Doctype name can be passed directly, it will be pre-pended with `tab`.
 		"""
 		return self.sql_ddl(f"truncate `{get_table_name(doctype)}`")
+
+	def drop_columns(self, doctype: str, columns: list[str]):
+		"""Drop columns from a doctype's table. This runs a DDL command `ALTER TABLE`."""
+		drops = ", ".join(f"DROP `{column}`" for column in columns)
+		self.sql_ddl(f"ALTER TABLE `{get_table_name(doctype)}` {drops}")
 
 	def get_last_created(self, doctype):
 		last_record = self.get_all(doctype, ("creation"), limit=1, order_by="creation desc")
@@ -1532,20 +1642,22 @@ class Database:
 		:param fields: list of fields
 		:params values: iterable of values
 		"""
-		table = frappe.qb.DocType(doctype)
+		table = self.qb.DocType(doctype)
 
-		query = frappe.qb.into(table).columns(fields)
+		query = self.qb.into(table).columns(fields)
 
 		if ignore_duplicates:
-			# Pypika does not have same api for ignoring duplicates
-			if frappe.conf.db_type in ("mariadb", "sqlite"):
+			# Pypika does not have same api for ignoring duplicates. The dialect is read off
+			# this connection rather than `frappe.conf`, which only describes the site's
+			# primary database.
+			if self.db_type in ("mariadb", "sqlite"):
 				query = query.ignore()
-			elif frappe.conf.db_type == "postgres":
+			elif self.db_type == "postgres":
 				query = query.on_conflict().do_nothing()
 
 		value_iterator = iter(values)
 		while value_chunk := tuple(itertools.islice(value_iterator, chunk_size)):
-			query.insert(*value_chunk).run()
+			self._run_query(query.insert(*value_chunk))
 
 	def advisory_lock(self, key, *, timeout=10):
 		"""Hold a session-level advisory lock for the duration of the `with` block. Postgres uses
@@ -1602,9 +1714,9 @@ class Database:
 		raise NotImplementedError
 
 	def get_routines(self):
-		information_schema = frappe.qb.Schema("information_schema")
+		information_schema = self.qb.Schema("information_schema")
 		return (
-			frappe.qb.from_(information_schema.routines)
+			self.qb.from_(information_schema.routines)
 			.select(information_schema.routines.routine_name)
 			.where(
 				(information_schema.routines.routine_type.isin(["FUNCTION", "PROCEDURE"]))

@@ -3,7 +3,7 @@
  "creation": "2026-08-03 19:24:16.653679",
  "docstatus": 0,
  "doctype": "Sidebar",
- "header_icon": "cable",
+ "header_icon": "integrations-puzzle-duotone",
  "idx": 0,
  "items": [
   {
@@ -31,7 +31,7 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "Push Notification",
+   "label": "Push Notification Settings",
    "link_to": "Push Notification Settings",
    "link_type": "DocType",
    "open_in_new_tab": 1,
@@ -189,7 +189,7 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "OAuth Provider",
+   "label": "OAuth Provider Settings",
    "link_to": "OAuth Provider Settings",
    "link_type": "DocType",
    "open_in_new_tab": 1,
@@ -198,7 +198,7 @@
   }
  ],
  "merged_from": "[\"Integrations\"]",
- "modified": "2026-08-12 16:08:08.700378",
+ "modified": "2026-11-15 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Integrations",

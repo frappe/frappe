@@ -124,9 +124,10 @@ def get_default_email_notification_types() -> list[str]:
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_emailable_notification_types() -> list[str]:
 	"""All enabled Notification Types, used to render the email-types checkbox grid."""
+	frappe.only_for(["Desk User", "System Manager"])
 	return frappe.get_all("Notification Type", filters={"enabled": 1}, pluck="name")
 
 
@@ -142,7 +143,7 @@ def toggle_notifications(user: str, enable: bool = False, ignore_permissions=Fal
 		settings.save(ignore_permissions=ignore_permissions)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_subscribed_documents():
 	if not frappe.session.user:
 		return []
@@ -188,7 +189,7 @@ def has_permission(doc, ptype="read", user=None):
 	return doc.name == user
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_seen_value(value: int, user: str):
 	if frappe.flags.read_only:
 		return

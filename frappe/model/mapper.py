@@ -4,12 +4,13 @@ import json
 
 import frappe
 from frappe import _
+from frappe.handler import is_valid_http_method, resolve_method
 from frappe.model import child_table_fields, default_fields, table_fields
 from frappe.model.document import Document
 from frappe.utils import cstr
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def make_mapped_doc(
 	method: str,
 	source_name: str,
@@ -21,9 +22,10 @@ def make_mapped_doc(
 
 	Called from `open_mapped_doc` from create_new.js"""
 	resolved_method_path = frappe.override_whitelisted_method(method)
-	method = frappe.get_attr(resolved_method_path)
+	method = resolve_method(resolved_method_path)
 
 	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
 
 	if selected_children:
 		selected_children = frappe.parse_json(selected_children)
@@ -36,7 +38,7 @@ def make_mapped_doc(
 	return method(source_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def map_docs(
 	method: str, source_names: str | list, target_doc: Document | dict | str, args: str | dict | None = None
 ):
@@ -47,9 +49,10 @@ def map_docs(
 	e.g. args: "{ 'supplier': 'XYZ' }"
 	"""
 	resolved_method_path = frappe.override_whitelisted_method(method)
-	method = frappe.get_attr(resolved_method_path)
+	method = resolve_method(resolved_method_path)
 
 	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
 
 	for src in frappe.parse_json(source_names):
 		_args = (src, target_doc, frappe.parse_json(args)) if args else (src, target_doc)
@@ -76,6 +79,8 @@ def get_mapped_doc(
 			target_parent = table_maps[from_doctype].get("on_parent")
 			if isinstance(target_parent, str):
 				target_parent = frappe.get_doc(json.loads(target_parent))
+			elif isinstance(target_parent, dict):
+				target_parent = frappe.get_doc(target_parent)
 			target_parentfield = target_parent.get_parentfield_of_doctype(target_doctype)
 			target_doc = frappe.new_doc(
 				target_doctype, parent_doc=target_parent, parentfield=target_parentfield
@@ -263,7 +268,8 @@ def map_fetch_fields(target_doc, df, no_copy_fields):
 
 			if not linked_doc:
 				try:
-					linked_doc = frappe.get_doc(df.options, target_doc.get(df.fieldname))
+					# Lazy: fetch_from fields rarely need the child tables
+					linked_doc = frappe.get_lazy_doc(df.options, target_doc.get(df.fieldname))
 				except Exception:
 					return
 

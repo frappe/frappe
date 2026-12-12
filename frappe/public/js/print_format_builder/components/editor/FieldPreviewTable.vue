@@ -2,15 +2,7 @@
 	<div v-if="df.label && df.show_label !== 'hide'" class="label">
 		{{ df.label }}
 	</div>
-	<table
-		class="table"
-		:style="{
-			...(df.table_radius != null ? { '--pfb-radius': df.table_radius + 'px' } : {}),
-			...(df.table_header_bg && df.table_header !== 'plain'
-				? { '--pfb-header-bg': df.table_header_bg }
-				: {}),
-		}"
-	>
+	<table class="table" :style="frame_style(df)">
 		<thead v-if="df.table_header !== 'none'">
 			<tr>
 				<th
@@ -22,7 +14,7 @@
 					:data-fieldname="col.fieldname"
 					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
 				>
-					{{ col.label || col.fieldname }}
+					{{ col.label || (col.fieldtype === "Blank" ? "" : col.fieldname) }}
 					<span
 						v-if="ci < df.table_columns.length - 1"
 						class="col-resize-handle"
@@ -69,13 +61,12 @@
 							}"
 						>
 							<div
-								v-for="(mf, mi) in text_merges(col)"
+								v-for="(mf, mi) in row_merges(col, row, i)"
 								:key="mi"
 								class="cell-line"
 								:class="`cell-line--${mf.style || 'primary'}`"
-							>
-								{{ format_merged(row, i, mf.fieldname) }}
-							</div>
+								v-html="merged_line(row, i, mf)"
+							></div>
 						</div>
 					</div>
 					<!-- Single (default) -->
@@ -129,13 +120,14 @@ const preview_doc = computed(() => store.preview_doc.value);
 
 const {
 	cell_style,
+	frame_style,
 	is_image_field,
 	cell_server_html,
 	format_cell,
 	has_merge,
 	image_merge,
-	text_merges,
-	format_merged,
+	row_merges,
+	merged_line,
 	cell_image,
 	thumb_box,
 	thumb,
@@ -162,15 +154,11 @@ function start_col_resize(e, ci) {
 }
 </script>
 
-<style>
-body.pfb-col-resizing,
-body.pfb-col-resizing * {
-	cursor: col-resize !important;
-	user-select: none;
-}
-</style>
-
 <style scoped>
+.table {
+	color: var(--text-muted);
+}
+
 .column-header {
 	position: relative;
 }

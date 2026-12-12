@@ -7,6 +7,16 @@ window.DataTable = DataTable;
 frappe.provide("frappe.views");
 
 frappe.views.ReportView = class ReportView extends frappe.views.ListView {
+	static load_last_view() {
+		const doctype = frappe.get_route()[1];
+		if (!frappe.model.can_get_report(doctype)) {
+			frappe.route_flags.replace_route = true;
+			frappe.set_route("list", frappe.router.doctype_layout || doctype, "list");
+			return true;
+		}
+		return super.load_last_view();
+	}
+
 	get view_name() {
 		return "Report";
 	}
@@ -25,8 +35,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			this.page_title = __("Report:") + " " + this.page_title;
 		}
 		this.view = "Report";
-
-		this.link_title_values = new Map();
 
 		const route = frappe.get_route();
 		if (route.length === 4) {
@@ -90,8 +98,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 	setup_charts_area() {
 		this.$charts_wrapper = $(`<div class="charts-wrapper hidden">
-			<div class="text-right"><button class="btn btn-default btn-xs btn-chart-configure"
-				style="margin-right: 15px; margin-top: 15px">Configure</button></div>
+			<div class="charts-head">
+				<div class="charts-title">${__("{0} Chart", [__(this.doctype)])}</div>
+				${frappe.ui.button.html({ label: __("Configure"), css_class: "btn-chart-configure" })}
+			</div>
 			<div class="charts-inner-wrapper"></div>
 		</div>`);
 		this.$result.append(this.$charts_wrapper);
@@ -121,6 +131,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		const args = super.get_args();
 		delete args.group_by;
 		this.group_by_control.set_args(args);
+		args.with_link_titles = 1;
 
 		return args;
 	}
@@ -143,54 +154,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		if (!this.group_by) {
 			this.init_chart();
 		}
-
-		this.set_link_title_field_value();
-	}
-
-	set_link_title_field_value() {
-		let rows = this.datatable?.datamanager?.rows;
-		let col_indices_by_doctype = {};
-		this.datatable?.datamanager?.columns
-			?.filter((c) => c.docfield?.fieldtype === "Link")
-			.forEach((c) => {
-				col_indices_by_doctype[c.docfield.options] = (
-					col_indices_by_doctype[c.docfield.options] || []
-				).concat(c.colIndex);
-			});
-
-		this.link_title_values.forEach(async ({ doctype, value }) => {
-			let link_title = await this.get_link_title_field_value(doctype, value);
-
-			if (link_title === undefined) return;
-
-			// update visible DOM elements and cell tooltip
-			document.querySelectorAll("a[data-doctype][data-name]").forEach((el) => {
-				if (el.dataset.doctype !== doctype || el.dataset.name !== value) return;
-				if (el.textContent === link_title) return;
-				el.textContent = link_title;
-
-				$(el).closest(".dt-cell__content").attr("title", link_title);
-			});
-
-			let col_indices = col_indices_by_doctype[doctype];
-			if (rows?.length && col_indices?.length) {
-				for (let row of rows) {
-					for (let ci of col_indices) {
-						let cell = row[ci];
-						if (cell?.content === value && cell.html) {
-							cell.html = null;
-						}
-					}
-				}
-			}
-		});
-	}
-
-	async get_link_title_field_value(doctype, value) {
-		return (
-			frappe.utils.get_link_title(doctype, value) ||
-			(await frappe.utils.fetch_link_title(doctype, value))
-		);
 	}
 
 	set_dirty_state_for_custom_report() {
@@ -212,7 +175,9 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			add_totals_row: this.report_doc.json.add_totals_row,
 			page_length: this.report_doc.json.page_length,
 			column_widths: this.report_doc.json.column_widths,
-			group_by: this.report_doc.json.group_by,
+			group_by:
+				this.report_doc.json.group_by &&
+				this.group_by_control.normalize_settings(this.report_doc.json.group_by),
 			chart_args: this.report_doc.json.chart_args,
 		};
 
@@ -239,14 +204,28 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
+		const row_key = this.get_row_key();
+		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 
 		if (this.start === 0) {
 			this.data = data;
 		} else {
 			this.data = this.data.concat(data);
 		}
+
+		// datatable tracks checked rows by index; remap them so new row order keeps the same rows
+		if (checked) {
+			this.datatable.rowmanager.checkMap = this.data.map((d) =>
+				d.name && checked.has(row_key(d)) ? 1 : 0
+			);
+		}
+	}
+
+	// a doc spans several rows when child table columns are shown
+	get_row_key() {
+		const cdts = this.get_unique_cdt_in_view();
+		return (d) => JSON.stringify([d.name, ...cdts.map((cdt) => d[`${cdt}:name`])]);
 	}
 
 	render(force) {
@@ -349,6 +328,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			translations: frappe.utils.datatable.get_translations(),
 			checkboxColumn: true,
 			inlineFilters: true,
+			filterMode: "fuzzy",
 			noDataMessage: __("No matching entries in the current results"),
 			cellHeight: 35,
 			direction: frappe.utils.is_rtl() ? "rtl" : "ltr",
@@ -447,6 +427,16 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		});
 
 		this.setup_inline_filter_observer();
+		this.setup_link_side_panel();
+	}
+
+	// Preview Link cells in the side panel so filters, sort and scroll survive.
+	setup_link_side_panel() {
+		this.$datatable_wrapper
+			.off("click.side-panel")
+			.on("click.side-panel", "a[data-doctype][data-name]", (e) => {
+				frappe.ui.handle_link_cell_click(e, this.datatable);
+			});
 	}
 
 	setup_inline_filter_observer() {
@@ -580,6 +570,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					fieldtype: "Select",
 					fieldname: "x_axis",
 					options: x_fields,
+					reqd: 1,
 					default: defaults.x_axis,
 				},
 				{
@@ -587,6 +578,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					fieldtype: "MultiSelect",
 					fieldname: "y_axes",
 					options: y_fields,
+					reqd: 1,
 					description: __("Showing only Numeric fields from Report"),
 					default: defaults.y_axes ? defaults.y_axes.join(", ") : null,
 					include_default: true,
@@ -653,15 +645,17 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		this.last_chart_type = args.chart_type;
 
 		const get_df = (field) => this.columns_map[field].docfield;
+		const { fieldtype, options } = get_df(args.y_axes[0]);
 
 		this.$charts_wrapper.removeClass("hidden");
 
-		this.chart = new frappe.Chart(this.$charts_wrapper.find(".charts-inner-wrapper")[0], {
-			title: __("{0} Chart", [this.doctype]),
+		this.chart?.destroy();
+		const config = frappe.ui.chart.with_classic_palette({
 			data: data,
 			type: args.chart_type,
+			fieldtype,
+			options,
 			truncateLegends: 1,
-			colors: ["#70E078", "light-blue", "orange", "red"],
 			axisOptions: {
 				shortenYAxisNumbers: 1,
 				numberFormatter: frappe.utils.format_chart_axis_number,
@@ -675,6 +669,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 				},
 			},
 		});
+		this.chart = frappe.ui.chart(this.$charts_wrapper.find(".charts-inner-wrapper"), config);
 	}
 
 	refresh_charts() {
@@ -688,15 +683,21 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		this.$charts_wrapper.removeClass("hidden");
 		const { x_axis, y_axes, chart_type } = this.chart_args;
 		this.build_chart_args(x_axis, y_axes, chart_type);
-		this.chart.update(this.chart_args);
+		const { labels, datasets } = this.chart_args;
+		this.chart.update({ labels, datasets });
 	}
 
 	chart_axes_valid(chart_args) {
 		const { x_axis, y_axes } = chart_args;
-		return this.columns_map[x_axis] && y_axes.every((y_axis) => this.columns_map[y_axis]);
+		return (
+			this.columns_map[x_axis] &&
+			y_axes.length &&
+			y_axes.every((y_axis) => this.columns_map[y_axis])
+		);
 	}
 
 	reset_chart_state() {
+		this.chart?.destroy();
 		this.chart = null;
 		this.chart_args = null;
 		this.$charts_wrapper.addClass("hidden");
@@ -716,7 +717,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 		return {
 			initValue: (value) => {
-				return control.set_value(value);
+				const set = control.set_value(value);
+				// as a press on an empty form field does
+				if (!value && control.combobox) control.combobox.open();
+				return set;
 			},
 			setValue: (value) => {
 				control.set_value(value);
@@ -779,7 +783,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						reject();
 					}
 				})
-				.fail(reject);
+				.catch(reject);
 		});
 	}
 
@@ -1211,10 +1215,11 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	build_column(c) {
 		let [fieldname, doctype] = c;
 		let docfield = frappe.meta.docfield_map[doctype || this.doctype][fieldname];
+		const is_aggregate_column = /^_aggregate_column(_[0-9]+)?$/.test(fieldname);
 
 		// group by column
-		if (fieldname === "_aggregate_column") {
-			docfield = this.group_by_control.get_group_by_docfield();
+		if (is_aggregate_column) {
+			docfield = this.group_by_control.get_group_by_docfield(fieldname);
 		}
 
 		// child table index column
@@ -1270,7 +1275,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		let id = fieldname;
 
 		// child table column
-		if (doctype !== this.doctype && fieldname !== "_aggregate_column") {
+		if (doctype !== this.doctype && !is_aggregate_column) {
 			id = `${doctype}:${fieldname}`;
 		}
 
@@ -1303,23 +1308,12 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			editable,
 			align,
 			compareValue: compareFn,
+			sortValue: frappe.report_utils.get_link_sort_value(docfield),
 			format: (value, row, column, data) => {
 				let doc = null;
 				if (Array.isArray(row)) {
 					doc = row.reduce((acc, curr) => {
 						if (!curr.column.docfield) return acc;
-
-						if (
-							curr.content &&
-							curr.column.docfield.fieldtype == "Link" &&
-							frappe.boot.link_title_doctypes.includes(curr.column.docfield.options)
-						) {
-							const doctype = curr.column.docfield.options;
-							this.link_title_values.set(`${doctype}::${curr.content}`, {
-								doctype,
-								value: curr.content,
-							});
-						}
 						acc[curr.column.docfield.fieldname] = curr.content;
 						return acc;
 					}, {});
@@ -1408,9 +1402,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						content: status[0],
 						editable: false,
 					};
-				} else {
-					// no status values found
-					this.remove_column_from_datatable(col);
 				}
 			} else if (col.field in d) {
 				let rendered_value = d[col.field];
@@ -1631,6 +1622,16 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			}, 0);
 
 			row_totals[col.id] = totals;
+
+			// the total of group minimums / maximums is their minimum / maximum, not their sum
+			const aggregate_function = this.group_by_control.get_aggregate_function(col.id);
+			if (["min", "max"].includes(aggregate_function) && totals !== undefined) {
+				// groups without values (e.g. no child rows) have a null minimum / maximum
+				const values = data.map((d) => d[col.id]).filter((value) => value != null);
+				row_totals[col.id] = values.length
+					? Math[aggregate_function](...values.map((value) => flt(value)))
+					: undefined;
+			}
 		});
 
 		return row_totals;
@@ -1666,20 +1667,32 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 						total_data["name"] = __("Total");
 						total_data.is_total_row = true;
+						total_data._is_report_total = true;
 						rows_in_order.push(total_data);
 					}
 
-					frappe.ui.get_print_settings(false, (print_settings) => {
-						var title = this.report_name || __(this.doctype);
-						frappe.render_grid({
-							title: title,
-							subtitle: this.get_filters_html_for_print(),
-							print_settings: print_settings,
-							columns: this.columns,
-							data: rows_in_order,
-							can_use_smaller_font: 1,
-						});
-					});
+					frappe.ui.get_print_settings(
+						false,
+						(print_settings) => {
+							var title = this.report_name || __(this.doctype);
+							frappe.render_grid({
+								title: title,
+								subtitle: print_settings.include_filters
+									? this.get_filters_html_for_print()
+									: null,
+								print_settings: print_settings,
+								columns: this.columns,
+								data: rows_in_order,
+								can_use_smaller_font: 1,
+							});
+						},
+						null,
+						null,
+						false,
+						null,
+						null,
+						true
+					);
 				},
 			},
 			{
@@ -1756,7 +1769,12 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					const selected_items = this.get_checked_items(true);
 
 					let extra_fields = [];
-					if (this.list_view_settings.disable_count) {
+					if (
+						this.list_view_settings.disable_count ||
+						(this.count_upper_bound &&
+							(this.total_count == this.count_upper_bound ||
+								this.total_count == null))
+					) {
 						extra_fields = [
 							{
 								fieldtype: "Check",
@@ -1868,7 +1886,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 									args,
 								});
 							} else {
-								open_url_post(frappe.request.url, args);
+								const { cmd, ...params } = args;
+								open_url_post(`/api/method/${cmd}`, params);
 							}
 
 							d.hide();
@@ -1932,8 +1951,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 				label: __("User Permissions"),
 				action: () => {
 					const args = {
-						doctype: "Report",
-						name: this.report_name,
+						allow: "Report",
+						for_value: this.report_name,
 					};
 					frappe.set_route("List", "User Permission", args);
 				},
@@ -1953,10 +1972,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		let search_params = super.get_search_params();
 		let config = this.group_by_control.get_settings();
 		if (config) {
-			search_params.append(
-				"_group_by",
-				JSON.stringify([config.group_by, config.aggregate_on, config.aggregate_function])
-			);
+			search_params.append("_group_by", JSON.stringify(config));
 		}
 		return search_params;
 	}
@@ -1965,11 +1981,14 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		if (frappe.route_options?._group_by) {
 			try {
 				let config = JSON.parse(frappe.route_options._group_by);
-				this.group_by_control.apply_settings({
-					group_by: config[0],
-					aggregate_on: config[1],
-					aggregate_function: config[2],
-				});
+				if (Array.isArray(config)) {
+					config = {
+						group_by: config[0],
+						aggregate_on: config[1],
+						aggregate_function: config[2],
+					};
+				}
+				this.group_by_control.apply_settings(config);
 				delete frappe.route_options["_group_by"];
 			} catch (e) {
 				console.warn("Failed to parse group by from URL", e);

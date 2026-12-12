@@ -1,55 +1,21 @@
 /* TODO: old file — use common/utilities.scss instead. When migrating:
    .flex-column becomes "flex flex-col", .flex-nowrap becomes
-   "flex flex-nowrap", .align-center becomes "items-center",
-   .justify-flex-end becomes "justify-end". .flex-wrap keeps its name.
+   "flex flex-nowrap", .align-center becomes "items-center".
    Careful: .flex-column and .flex-nowrap here also set display:flex, the
    new classes don't — that's why you add "flex" too. Delete this file
    once nothing uses it. */
 
-.flex {
-	display: flex;
-}
-
 .flex-column {
 	@extend .flex;
-	flex-direction: column;
+	flex-direction: column !important;
 }
 
 .flex-nowrap {
 	@extend .flex;
-	flex-wrap: nowrap;
-}
-
-.justify-center {
-	justify-content: center;
 }
 
 .align-center {
 	align-items: center;
-}
-
-.align-flex-start {
-	align-items: flex-start;
-}
-
-.align-flex-end {
-	align-items: flex-end;
-}
-
-.justify-between {
-	justify-content: space-between;
-}
-
-.justify-flex-end {
-	justify-content: flex-end;
-}
-
-.justify-flex-start {
-	justify-content: flex-start;
-}
-
-.flex-wrap {
-	flex-wrap: wrap;
 }
 
 .flush-top {

@@ -26,21 +26,49 @@ frappe.ui.form.on("Server Script", {
 		}, 100);
 
 		frm.trigger("check_safe_exec");
+		frm.trigger("toggle_enable_rate_limit");
+	},
+
+	script_type(frm) {
+		frm.trigger("toggle_enable_rate_limit");
+	},
+
+	enable_rate_limit(frm) {
+		frm.trigger("toggle_enable_rate_limit");
+	},
+
+	toggle_enable_rate_limit(frm) {
+		const required = frm.doc.script_type === "API" && frm.doc.allow_guest;
+		frm.set_df_property(
+			"enable_rate_limit",
+			"read_only",
+			required && frm.doc.enable_rate_limit ? 1 : 0
+		);
 	},
 
 	check_safe_exec(frm) {
-		frappe.xcall("frappe.core.doctype.server_script.server_script.enabled").then((enabled) => {
-			if (enabled === false) {
-				let docs_link =
-					"https://frappeframework.com/docs/user/en/desk/scripting/server-script";
-				let docs = `<a href=${docs_link}>${__("Official Documentation")}</a>`;
+		frappe
+			.xcall("frappe.core.doctype.server_script.server_script.enabled", undefined, "GET")
+			.then((enabled) => {
+				if (enabled === false) {
+					let docs_link =
+						"https://frappeframework.com/docs/user/en/desk/scripting/server-script";
+					let docs = `<a href=${docs_link}>${__("Official Documentation")}</a>`;
 
-				frm.dashboard.clear_comment();
-				let msg = __("Server Scripts feature is not available on this site.") + " ";
-				msg += __("To enable server scripts, read the {0}.", [docs]);
-				frm.dashboard.add_comment(msg, "yellow", true);
-			}
-		});
+					frm.dashboard.clear_comment();
+					let msg = __("Server Scripts feature is not available on this site.") + " ";
+					msg += __("To enable server scripts, read the {0}.", [docs]);
+					frm.dashboard.add_comment(msg, "yellow", true);
+				}
+			});
+	},
+
+	allow_guest(frm) {
+		if (frm.doc.allow_guest && !frm.doc.enable_rate_limit) {
+			frm.set_value("enable_rate_limit", 1);
+		} else {
+			frm.trigger("toggle_enable_rate_limit");
+		}
 	},
 
 	setup_help(frm) {
@@ -144,6 +172,19 @@ customer = frappe.new_doc("Customer")
 customer.customer_name = doc.first_name + " " + doc.last_name # we get this doc from the workflow action
 customer.customer_type = "Company"
 customer.save()
+</code></pre>
+
+<hr>
+
+<h4>Environment Variables</h4>
+<p>Store credentials like API keys in the <i>Environment Variables</i> table instead of the script. Values are stored encrypted and never shown in the form, exports or the REST API.</p>
+<p>Any code that runs server-side scripts can still read them, so only give script-writing roles such as Script Manager to trusted users.</p>
+<p>Read a variable as <code>frappe.env.KEY</code>. Keys must start with a letter and contain only letters, digits and underscores, and cannot be a reserved name.</p>
+<pre><code class="language-python">
+response = frappe.make_get_request(
+	"https://api.example.com/orders",
+	headers={"Authorization": f"Bearer {frappe.env.API_TOKEN}"},
+)
 </code></pre>`);
 		frappe.utils.highlight_pre(help_field.$wrapper);
 	},

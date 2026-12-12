@@ -25,9 +25,9 @@ export const ListFilterMenu = {
 	get_layout_menu_items() {
 		const active = String(this.active_layout_name || "default_layout");
 		const layout_row = (layout) => ({
-			label: __(layout.filter_name),
+			label: this.get_layout_label(layout),
 			selected: String(layout.name) === active,
-			onclick: () => this.select_layout(layout.name, layout.filter_name),
+			onclick: () => this.select_layout(layout.name, this.get_layout_label(layout)),
 		});
 
 		const global_layouts = (this.filters || []).filter((f) => !f.for_user).map(layout_row);
@@ -144,7 +144,7 @@ export const ListFilterMenu = {
 
 	set_active_layout(layout) {
 		this.active_layout_name = layout.name;
-		this.active_layout_label = layout.filter_name;
+		this.active_layout_label = this.get_layout_label(layout);
 	},
 
 	set_active_default_layout() {
@@ -168,7 +168,7 @@ export const ListFilterMenu = {
 	},
 
 	/** Pick active layout by matching URL filter signature; else Default Layout. */
-	restore_layout_from_route_signature({ refresh = true } = {}) {
+	restore_layout_from_route_signature({ refresh = true, has_route_filters, shown_name } = {}) {
 		const finish = () => {
 			this._initial_layout_restored = true;
 			// the view switcher's trigger shows the active layout name
@@ -181,13 +181,24 @@ export const ListFilterMenu = {
 		}
 
 		const signature = this.get_route_signature();
+		const saved_name = this.get_saved_active_layout_name();
+		const saved_layout = saved_name ? this.find_layout_by_name(saved_name) : null;
+		const saved_signature = saved_layout
+			? this.get_layout_route_signature(saved_layout)
+			: this.get_route_signature_from_filters(this._default_layout_snapshot?.filters);
 
-		// No URL filters → last saved layout preference, else Default Layout.
-		if (!signature) {
-			const saved_name = this.get_saved_active_layout_name();
-			const saved_layout = saved_name ? this.find_layout_by_name(saved_name) : null;
+		// No URL filters, or they repeat the saved state → last saved layout, else Default Layout.
+		if (
+			!signature ||
+			has_route_filters === false ||
+			(has_route_filters && signature === saved_signature)
+		) {
 			if (saved_layout) {
 				this.set_active_layout(saved_layout);
+				if (saved_layout.name === shown_name) {
+					finish();
+					return Promise.resolve();
+				}
 				return this.apply_saved_layout(saved_layout, { refresh }).then(finish, finish);
 			}
 			this.set_active_default_layout();
@@ -211,7 +222,9 @@ export const ListFilterMenu = {
 	/** Remember the selected layout and apply its state. The switcher's menu
 	 *  shows the new selection by itself — it renders fresh on every open. */
 	select_layout(name, label) {
-		if (name === this.active_layout_name) return Promise.resolve();
+		if (name === this.active_layout_name && !this.has_active_layout_changed()) {
+			return Promise.resolve();
+		}
 
 		if (name !== "default_layout" && this.active_layout_name === "default_layout") {
 			this.capture_default_layout_state({ from_live: true });
@@ -230,6 +243,32 @@ export const ListFilterMenu = {
 				: this.apply_saved_layout((this.filters || []).find((row) => row.name === name));
 
 		return Promise.resolve(apply_promise);
+	},
+
+	/** Whether the active saved layout needs applying again; Default Layout never does. */
+	has_active_layout_changed() {
+		const layout = this.get_active_layout();
+		return (
+			Boolean(layout) &&
+			this.get_layout_state(layout) !== this.list_view._applied_layout_state
+		);
+	},
+
+	/** A layout's saved settings plus the list's filters and sort, to compare. */
+	get_layout_state(layout) {
+		const lv = this.list_view;
+		return JSON.stringify([
+			layout.filters,
+			layout.sort_field,
+			layout.sort_order,
+			this.get_layout_columns(layout).map((col) => col.fieldname),
+			lv
+				.get_filters_for_args()
+				.map((filter) => JSON.stringify(filter))
+				.sort(),
+			lv.sort_by,
+			lv.sort_order,
+		]);
 	},
 
 	/** Snapshot default layout state from user settings or the live list view. */
@@ -287,6 +326,7 @@ export const ListFilterMenu = {
 		if (!layout) return Promise.resolve();
 
 		return this.apply_layout_state({
+			layout,
 			filters: this.parse_layout_filters(layout),
 			sort_by: layout.sort_field || this.list_view.meta?.sort_field || "creation",
 			sort_order: layout.sort_order || this.list_view.meta?.sort_order || "desc",
@@ -308,13 +348,13 @@ export const ListFilterMenu = {
 	},
 
 	/** Apply filters, sort, and columns without persisting anything. */
-	apply_layout_state({ filters, sort_by, sort_order, columns, refresh = true }) {
+	apply_layout_state({ layout, filters, sort_by, sort_order, columns, refresh = true }) {
 		const lv = this.list_view;
 		this._applying_layout = true;
 		lv.last_args = null;
 		lv.sort_by = sort_by;
-		lv.sort_order = sort_order;
-		lv.sort_selector?.set_value(sort_by, sort_order);
+		lv.sort_order = sort_order.toLowerCase();
+		lv.sort_selector?.set_value(sort_by, lv.sort_order);
 
 		const apply_columns = () => {
 			lv.column_max_widths = {};
@@ -351,6 +391,7 @@ export const ListFilterMenu = {
 			.then(() => {
 				filter_area.trigger_refresh = true;
 				lv.filters = filters || [];
+				lv._applied_layout_state = layout && this.get_layout_state(layout);
 				return apply_columns().then(() => {
 					if (refresh) return lv.refresh(true);
 				});

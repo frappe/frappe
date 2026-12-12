@@ -6,12 +6,37 @@ credential. Formatting and business logic live in Central.
 
 from __future__ import annotations
 
+import frappe
+
 METHOD_PREFIX = "central.billing.api.billing_api"
 
 
 def summary(client) -> dict:
 	"""Full billing summary: plan + live usage, estimate, credit and payment state."""
 	return client.get(_path(client, "get_billing_summary"))
+
+
+def mock_summary() -> dict:
+	"""Stand-in for what Central reports for a site on an open free trial."""
+	from frappe.utils import add_days, cint, nowdate
+
+	days_left = cint(frappe.conf.get("mock_cloud_trial_days", 7))
+	return {
+		"currency": "USD",
+		"plan": {"name": "0.5 vCPU / 1 GB", "subtitle": "0.5 vCPU · 1 GB RAM · 12.5 GB disk", "specs": {}},
+		"trial": {
+			"state": "Active",
+			"ends_on": add_days(nowdate(), days_left),
+			"days_left": days_left,
+			"deletes_on": None,
+			"held": False,
+			"plan": {"title": "0.5 vCPU / 1 GB", "monthly_rate": 15, "currency": "USD"},
+		},
+		"estimate": {"amount": "$0.00", "note": "Free during the trial"},
+		"credit": {"amount": "$0.00", "note": "", "warning": False, "available": False},
+		"payment_method": None,
+		"profile_complete": False,
+	}
 
 
 def get_plan_options(client) -> dict:
@@ -75,6 +100,24 @@ def create_topup_checkout(client, amount, redirect_url: str) -> dict:
 	return client.post(
 		_path(client, "create_topup_checkout"),
 		{"amount": amount, "redirect_url": redirect_url},
+	)
+
+
+def invoices(client) -> list:
+	"""This site's server's share of each team invoice, newest first."""
+	return client.get(_path(client, "list_server_invoices"))
+
+
+def invoice_pdf(client, invoice: str) -> dict:
+	"""The PDF of an invoice that covers this site's server alone, as base64."""
+	return client.post(_path(client, "get_server_invoice_pdf"), {"invoice": invoice})
+
+
+def create_invoice_checkout(client, invoice: str, redirect_url: str) -> dict:
+	"""Pay an open invoice via hosted checkout; returns the checkout URL to open."""
+	return client.post(
+		_path(client, "create_invoice_checkout"),
+		{"invoice": invoice, "redirect_url": redirect_url},
 	)
 
 

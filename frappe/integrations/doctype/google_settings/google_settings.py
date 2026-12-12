@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 
@@ -24,10 +25,19 @@ class GoogleSettings(Document):
 		google_drive_picker_enabled: DF.Check
 	# end: auto-generated types
 
-	pass
+	def validate(self):
+		if not self.google_drive_picker_enabled:
+			return
+
+		for fieldname in ("client_id", "app_id"):
+			if not self.get(fieldname):
+				frappe.throw(
+					_("{0} is required").format(frappe.bold(_(self.meta.get_label(fieldname)))),
+					frappe.MandatoryError,
+				)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_file_picker_settings():
 	"""Return all the data FileUploader needs to start the Google Drive Picker."""
 	google_settings = frappe.get_cached_doc("Google Settings")

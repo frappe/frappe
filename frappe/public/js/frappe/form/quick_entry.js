@@ -37,6 +37,7 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 	constructor(doctype, after_insert, init_callback, doc, force, skip_insert) {
 		super({
 			auto_make: false,
+			sheet_on_mobile: true,
 		});
 		this.doctype = doctype;
 		this.after_insert = after_insert;
@@ -183,44 +184,43 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 
 	register_primary_action() {
 		var me = this;
-		this.set_primary_action(__("Save"), function () {
+		this.set_primary_action(__("Save"), function (values) {
 			if (me.dialog.working) {
 				return;
 			}
-			var data = me.dialog.get_values();
-
-			if (data) {
-				me.dialog.working = true;
-				if (me.skip_insert) {
-					// Skip insert mode - just update the doc and trigger callbacks
-					me.update_doc();
+			me.dialog.working = true;
+			if (me.skip_insert) {
+				// Skip insert mode - just update the doc and trigger callbacks
+				me.update_doc(values);
+				me.dialog.animation_speed = "slow";
+				me.dialog.hide();
+				me.handle_after_callbacks();
+			} else {
+				// Normal insert mode
+				me.insert(values).then(() => {
+					let messagetxt = __("{1} saved", [
+						__(me.doctype),
+						frappe.utils.bold(me.doc.name),
+					]);
 					me.dialog.animation_speed = "slow";
 					me.dialog.hide();
-					me.handle_after_callbacks();
-				} else {
-					// Normal insert mode
-					me.insert().then(() => {
-						let messagetxt = __("{1} saved", [__(me.doctype), me.doc.name.bold()]);
-						me.dialog.animation_speed = "slow";
-						me.dialog.hide();
-						if (frappe.route_hooks.after_save) {
-							let route_callback = frappe.route_hooks.after_save;
-							delete frappe.route_hooks.after_save;
+					if (frappe.route_hooks.after_save) {
+						let route_callback = frappe.route_hooks.after_save;
+						delete frappe.route_hooks.after_save;
 
-							route_callback(me);
-						}
+						route_callback(me);
+					}
 
-						setTimeout(function () {
-							frappe.show_alert(
-								{
-									message: messagetxt,
-									indicator: "green",
-								},
-								3
-							);
-						}, 500);
-					});
-				}
+					setTimeout(function () {
+						frappe.show_alert(
+							{
+								message: messagetxt,
+								indicator: "green",
+							},
+							3
+						);
+					}, 500);
+				});
 			}
 		});
 	}
@@ -234,18 +234,21 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		}
 	}
 
-	insert() {
+	insert(values) {
 		let me = this;
 		return new Promise((resolve) => {
-			me.update_doc();
-			frappe.call({
-				method: "frappe.client.save",
-				args: {
-					doc: me.dialog.doc,
-				},
-				callback: function (r) {
+			me.update_doc(values);
+			const draft = me.dialog.doc;
+			const save =
+				draft.__islocal || !draft.name
+					? frappe.db.insert(draft)
+					: frappe.db
+							.set_value(me.doctype, draft.name, draft)
+							.then(({ message }) => message);
+			save.then(
+				(doc) => {
 					if (
-						r?.message?.docstatus === 0 &&
+						doc.docstatus === 0 &&
 						frappe.model.can_submit(me.doctype) &&
 						!frappe.model.has_workflow(me.doctype)
 					) {
@@ -253,36 +256,35 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 							() => (me.dialog.working = true),
 							() => {
 								me.dialog.set_primary_action(__("Submit"), function () {
-									me.submit(r.message);
+									me.submit(doc);
 								});
 							},
 						]);
 					} else {
-						me.process_after_insert(r);
+						me.process_after_insert({ message: doc });
 					}
 					resolve(me.dialog.doc);
 				},
-				error: function () {
+				() => {
 					if (!me.skip_redirect_on_error) {
 						me.open_doc(true);
 					}
-				},
-				always: function () {
-					me.dialog.working = false;
-				},
+				}
+			).finally(() => {
+				me.dialog.working = false;
 			});
 		});
 	}
 
 	submit(doc) {
 		var me = this;
+		const path = [doc.doctype, doc.name].map(encodeURIComponent).join("/");
 		frappe.call({
-			method: "frappe.client.submit",
-			args: {
-				doc: doc,
-			},
+			url: `/api/v2/document/${path}/method/submit/`,
+			type: "POST",
+			api_version: "v2",
 			callback: function (r) {
-				me.process_after_insert(r);
+				me.process_after_insert({ message: r.data });
 				cur_frm && cur_frm.reload_doc();
 			},
 		});
@@ -327,9 +329,8 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		}
 	}
 
-	update_doc() {
+	update_doc(data = this.get_values(true)) {
 		var me = this;
-		var data = this.get_values(true);
 		$.each(data, function (key, value) {
 			if (!is_null(value)) {
 				me.dialog.doc[key] = value;

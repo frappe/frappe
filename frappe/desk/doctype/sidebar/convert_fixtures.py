@@ -31,7 +31,9 @@ from frappe.desk.doctype.sidebar.sidebar import (
 	SIDEBAR_ITEM_FIELDS,
 	build_sidebar,
 	majority_module_of,
+	options_as_filters,
 )
+from frappe.desk.doctype.sidebar_item.sidebar_item import set_item_type, set_legacy_columns
 from frappe.modules.utils import get_app_level_files
 
 OLD_FIXTURE_FOLDER = "workspace_sidebar"
@@ -74,6 +76,8 @@ def read_fixtures(app: str) -> list[frappe._dict]:
 		rows = [frappe._dict(row) for row in (fixture.get("items") or [])]
 		if not rows:
 			continue
+		for row in rows:
+			options_as_filters(row)
 
 		sources.append(
 			frappe._dict(
@@ -188,6 +192,10 @@ def write_export(path: str, module: str, plan, app: str) -> None:
 			for idx, item in enumerate(plan["items"], start=1)
 		],
 	}
+	# Written as item types, the shape an app's sidebar is exported in from now on.
+	for item in doc["items"]:
+		set_item_type(item)
+		set_legacy_columns(item)
 
 	# `export_path` builds this from `get_module_path`, the same as every other document export
 	# in the framework.

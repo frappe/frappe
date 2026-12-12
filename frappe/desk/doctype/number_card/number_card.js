@@ -275,18 +275,20 @@ frappe.ui.form.on("Number Card", {
 			let dialog = new frappe.ui.Dialog({
 				title: __("Set Filters"),
 				fields,
-				primary_action: function () {
-					let values = this.get_values();
-					if (values) {
-						this.hide();
-						if (is_document_type) {
-							let filters = frm.filter_group.get_filters();
-							frm.set_value("filters_json", JSON.stringify(filters));
-						} else {
-							frm.set_value("filters_json", JSON.stringify(values));
-						}
-						frm.trigger("render_filters_table");
+				primary_action: function (values) {
+					this.hide();
+					if (is_document_type) {
+						let filters = frm.filter_group.get_filters();
+						frm.set_value("filters_json", JSON.stringify(filters));
+					} else {
+						frappe.report_utils.add_cleared_filter_values(
+							frappe.query_reports[frm.doc.report_name],
+							this,
+							values
+						);
+						frm.set_value("filters_json", JSON.stringify(values));
 					}
+					frm.trigger("render_filters_table");
 				},
 				primary_action_label: __("Update"),
 			});
@@ -502,11 +504,12 @@ frappe.ui.form.on("Number Card", {
 						<input type="text" class="form-control input-xs filter-expression">
 					</td>
 					<td class="text-center">
-						<a class="remove-filter text-muted" style="cursor: pointer;">
-							<svg class="icon icon-sm">
-								<use href="#icon-x" class="close"></use>
-							</svg>
-						</a>
+						${frappe.ui.button.html({
+							icon: "x",
+							variant: "ghost",
+							title: __("Remove filter"),
+							css_class: "remove-filter",
+						})}
 					</td>
 				</tr>
 			`;
@@ -583,7 +586,8 @@ frappe.ui.form.on("Number Card", {
 		if (document_type && doc_is_table) {
 			let parents = await frappe.xcall(
 				"frappe.desk.doctype.dashboard_chart.dashboard_chart.get_parent_doctypes",
-				{ child_type: document_type }
+				{ child_type: document_type },
+				"GET"
 			);
 
 			frm.set_query("parent_document_type", function () {

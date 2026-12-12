@@ -34,11 +34,7 @@
 						v-html="frappe.utils.icon(collapsed ? 'down' : 'up-line', 'sm')"
 					></div>
 				</div>
-				<Dropdown
-					v-if="!store.read_only && !store.is_layout_form"
-					:options="options"
-					@click.stop
-				/>
+				<Dropdown v-if="store.can_edit_layout" :options="options" @click.stop />
 			</div>
 			<div v-if="section.df.description" class="section-description">
 				{{ section.df.description }}
@@ -59,6 +55,8 @@
 					:animation="200"
 					:easing="store.get_animation"
 					:disabled="store.read_only"
+					@start="store.start_drag('column')"
+					@end="store.end_drag"
 				>
 					<template #item="{ element }">
 						<Column
@@ -94,7 +92,7 @@ const store = useStore();
 // delete/backspace to delete the field
 const { Backspace } = useMagicKeys();
 whenever(Backspace, (value) => {
-	if (value && selected.value && store.not_using_input && !store.is_layout_form) {
+	if (value && selected.value && store.not_using_input && store.can_edit_layout) {
 		remove_section();
 	}
 });
@@ -112,15 +110,15 @@ function add_section_below() {
 
 function is_section_empty() {
 	return !props.section.columns.some(
-		(column) => (store.is_customize_form && !column.df.is_custom_field) || column.fields.length
+		(column) =>
+			(store.is_customize_form && !store.is_user_generated_field(column)) ||
+			column.fields.length
 	);
 }
 
 function remove_section() {
-	if (store.is_customize_form && props.section.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	} else if (store.has_standard_field(props.section)) {
+	store.check_removable(props.section);
+	if (store.has_standard_field(props.section)) {
 		delete_section();
 	} else if (is_section_empty()) {
 		delete_section(true);
@@ -175,6 +173,9 @@ function select_section() {
 }
 
 function move_sections_to_tab() {
+	// this bypasses store.add_new_tab(), so repeat its page limit
+	store.validate_web_form_page_limit();
+
 	let new_tab = move_children_to_parent(props, "tab", "section", store.form.layout);
 
 	// activate tab
@@ -190,10 +191,8 @@ function add_column() {
 }
 
 function remove_column() {
-	if (store.is_customize_form && column.value.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	} else if (column.value.fields.length == 0 || store.has_standard_field(column.value)) {
+	store.check_removable(column.value);
+	if (column.value.fields.length == 0 || store.has_standard_field(column.value)) {
 		delete_column();
 	} else {
 		confirm_dialog(
@@ -295,8 +294,8 @@ const options = computed(() => {
 	// add move to tab option if the current section is not the first section
 	if (props.tab.sections.indexOf(props.section) > 0) {
 		groups[0].items.push({
-			label: __("Move sections to new tab"),
-			tooltip: __("Move current and all subsequent sections to a new tab"),
+			label: store.tab_text.move_sections,
+			tooltip: store.tab_text.move_sections_tooltip,
 			onClick: move_sections_to_tab,
 		});
 	}

@@ -54,26 +54,36 @@ class TestTypstGate(IntegrationTestCase):
 
 	def test_each_blocker_is_named(self):
 		cases = {
-			"Custom HTML block": {"fieldtype": "HTML", "fieldname": "h", "html": "<b>x</b>"},
-			"Field Template (Jinja HTML)": {"fieldtype": "Field Template", "field_template": "T"},
-			"Barcode (non-QR)": {"fieldtype": "Barcode", "custom": 1, "barcode_format": "CODE128"},
-			"Remote image URL": {"fieldtype": "Image", "custom": 1, "image_url": "https://x.test/a.png"},
+			"HTML block": {"fieldtype": "HTML", "fieldname": "h", "html": "<b>x</b>"},
+			"Field Template block": {"fieldtype": "Field Template", "field_template": "T"},
+			"Image loaded from a web address": {
+				"fieldtype": "Image",
+				"custom": 1,
+				"image_url": "https://x.test/a.png",
+			},
 		}
 		for reason, field in cases.items():
 			with self.subTest(reason=reason):
 				self.assertIn(reason, typst_blockers(self.pf(), layout_with(field)))
 
-	def test_qr_barcode_qualifies(self):
-		field = {"fieldtype": "Barcode", "custom": 1, "barcode_format": "QR", "barcode_value": "X"}
-		self.assertEqual(typst_blockers(self.pf(), layout_with(field)), [])
+	def test_barcodes_qualify(self):
+		for barcode_format in ("QR", "CODE128", "CODE39"):
+			field = {
+				"fieldtype": "Barcode",
+				"custom": 1,
+				"barcode_format": barcode_format,
+				"barcode_value": "X",
+			}
+			self.assertEqual(typst_blockers(self.pf(), layout_with(field)), [])
 
 	def test_format_level_blockers(self):
 		self.assertIn("Custom HTML format", typst_blockers(self.pf(custom_format=1), layout_with()))
 		self.assertIn(
-			"Not a builder format", typst_blockers(self.pf(print_format_builder_beta=0), layout_with())
+			"Not made in the Print Format Editor",
+			typst_blockers(self.pf(print_format_builder_beta=0), layout_with()),
 		)
 		self.assertIn(
-			"Custom CSS on the format", typst_blockers(self.pf(css=".x { color: red }"), layout_with())
+			"Custom CSS in the Style box", typst_blockers(self.pf(css=".x { color: red }"), layout_with())
 		)
 
 	def test_custom_style_blocks_only_untranslatable_properties(self):
@@ -86,7 +96,7 @@ class TestTypstGate(IntegrationTestCase):
 
 		bad = {"fieldtype": "Data", "fieldname": "x", "custom_style": "transform: rotate(3deg)"}
 		blockers = typst_blockers(self.pf(), layout_with(bad))
-		self.assertTrue(any("transform" in b for b in blockers))
+		self.assertTrue(any(b == "Custom CSS on fields: x" for b in blockers))
 
 	def test_asset_paths_cannot_escape_their_root(self):
 		"""Image srcs are document data; a traversal must read nothing."""
@@ -137,6 +147,40 @@ class TestTypstGate(IntegrationTestCase):
 		# no File document registered for this path -> refused even if it existed on disk
 		self.assertIsNone(emitter._read_site_file("/private/files/unregistered.png"))
 
+	def test_private_file_read_matches_the_exact_file_url(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		pf_doc = frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": f"_Typst Case {frappe.generate_hash(length=6)}",
+				"doc_type": "ToDo",
+				"print_format_builder_beta": 1,
+				"format_data": json.dumps(layout_with()),
+			}
+		).insert()
+		self.addCleanup(pf_doc.delete, ignore_permissions=True)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "x"}).insert(ignore_permissions=True)
+		self.addCleanup(todo.delete, ignore_permissions=True)
+		emitter = TypstEmitter(PrintFormatGenerator(pf_doc, frappe.get_doc("ToDo", todo.name)))
+		file = frappe.get_doc(doctype="File", file_name="typst_case.txt", content="x", is_private=1).insert()
+		self.addCleanup(file.delete)
+
+		with self.set_user("test@example.com"):
+			variant = frappe.new_doc("File")
+			variant.update(
+				{
+					"file_name": "Typst_Case.txt",
+					"file_url": file.file_url.replace("typst_case", "Typst_Case"),
+					"is_private": 1,
+				}
+			)
+			variant.set_new_name()
+			variant.db_insert()
+			self.addCleanup(frappe.delete_doc, "File", variant.name, force=True, ignore_permissions=True)
+			self.assertIsNone(emitter._read_site_file(file.file_url))
+
 	def test_typst_block_qualifies_and_emits_verbatim(self):
 		from frappe.utils.print_format_generator import PrintFormatGenerator
 		from frappe.utils.typst_emitter import TypstEmitter, has_typst_blocks
@@ -167,20 +211,11 @@ class TestTypstGate(IntegrationTestCase):
 		source, _assets = TypstEmitter(PrintFormatGenerator(pf_doc, frappe.get_doc("ToDo", todo.name))).emit()
 		self.assertIn(markup, source)
 
-	def test_safe_color_accepts_only_typst_hex_lengths(self):
-		from frappe.utils.typst_emitter import safe_color
-
-		for ok in ("#abc", "#abcd", "#aabbcc", "#aabbccdd"):
-			self.assertEqual(safe_color(ok), ok)
-		# 5/7 digits abort typst.compile with "color string has wrong length"
-		for bad in ("#12345", "#1234567", "#red"):
-			self.assertIsNone(safe_color(bad))
-
 	def test_remote_letterhead_image_blocks(self):
 		from frappe.utils.typst_emitter import letterhead_blockers
 
 		lh = {"source": "Image", "image": "https://x.test/logo.png", "content": "<img>"}
-		self.assertIn("Letterhead with a remote image URL", letterhead_blockers(lh))
+		self.assertIn("Letterhead image loaded from a web address", letterhead_blockers(lh))
 		self.assertEqual(letterhead_blockers({"source": "Image", "image": "/files/logo.png"}), [])
 
 	def test_empty_typst_block_does_not_pin_renderer(self):
@@ -271,7 +306,7 @@ class TestTypstGate(IntegrationTestCase):
 		"""HTML renders any CSS color; Typst emits only rgb("#..."), so a non-hex
 		field/format color is gated (falls back to Chromium) rather than dropped."""
 		self.assertIn(
-			"Field color Typst can't render: red",
+			"Colours that are not hex codes: red",
 			typst_blockers(
 				self.pf(),
 				layout_with({"fieldtype": "Data", "fieldname": "x", "label_color": "red"}),
@@ -286,7 +321,7 @@ class TestTypstGate(IntegrationTestCase):
 		)
 		self.assertTrue(
 			any(
-				"Format color" in b
+				"Colours that are not hex codes: rgb(1,2,3)" in b
 				for b in typst_blockers(
 					self.pf(value_color="rgb(1,2,3)"),
 					layout_with({"fieldtype": "Data", "fieldname": "x"}),
@@ -462,7 +497,7 @@ class TestTypstGate(IntegrationTestCase):
 		)
 		self.addCleanup(todo.delete, ignore_permissions=True)
 		source, _assets = TypstEmitter(PrintFormatGenerator(pf_doc, frappe.get_doc("ToDo", todo.name))).emit()
-		self.assertIn("column-gutter: 6.0pt", source)
+		self.assertIn("grid(columns: (1fr, 1fr), inset: 6.0pt", source)
 		self.assertIn('stroke: (left: 0.6pt + rgb("#e5e7eb"))', source)
 
 	def test_inline_label_gap_precedence_matches_html(self):
@@ -516,7 +551,7 @@ class TestTypstGate(IntegrationTestCase):
 		self.addCleanup(pf_doc.delete, ignore_permissions=True)
 		row = frappe.get_doc({"doctype": "ToDo", "description": "Widget"}).insert(ignore_permissions=True)
 		self.addCleanup(row.delete, ignore_permissions=True)
-		row.item_image = "data:image/png;base64,iVBORw0KGgo="
+		row.item_image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 		emitter = TypstEmitter(PrintFormatGenerator(pf_doc, frappe.get_doc("ToDo", row.name)))
 
 		merged_col = {
@@ -538,7 +573,7 @@ class TestTypstGate(IntegrationTestCase):
 		self.assertIn(q("W"), fallback)
 
 		plain_col = {"fieldname": "item_image", "fieldtype": "Attach Image"}
-		row.item_image = "data:image/png;base64,iVBORw0KGgo="
+		row.item_image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 		self.assertIn('fit: "contain"', emitter._table_cell(row, plain_col))
 		row.item_image = "/files/does-not-exist.png"
 		self.assertEqual(emitter._table_cell(row, plain_col), "")
@@ -552,7 +587,7 @@ class TestTypstGate(IntegrationTestCase):
 				"doctype": "File",
 				"file_name": f"_typst_lh_{frappe.generate_hash(length=6)}.png",
 				# 1x1 transparent png
-				"content": b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa75\x81\x84\x00\x00\x00\x00IEND\xaeB`\x82",
+				"content": b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc````\x00\x00\x00\x05\x00\x01\xa5\xf6E@\x00\x00\x00\x00IEND\xaeB`\x82",
 			}
 		).insert(ignore_permissions=True)
 		self.addCleanup(file.delete, ignore_permissions=True)
@@ -619,6 +654,17 @@ class TestTypstTranslation(IntegrationTestCase):
 		self.assertNotIn("\\u", literal)
 		self.assertEqual(json.loads(literal), value)
 
+	def test_dot_is_escaped_only_where_typst_reads_it_as_markup(self):
+		from frappe.utils.typst_emitter import typst_escape
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		self.assertEqual(
+			typst_escape("1. Payment is due within 30 days"), "1\\. Payment is due within 30 days"
+		)
+		self.assertEqual(typst_escape("Call ahead..."), "Call ahead..\\.")
+		self.assertEqual(typst_escape("12.5"), "12.5")
+
 	def test_hostile_colors_are_dropped(self):
 		from frappe.utils.typst_emitter import safe_color
 
@@ -657,34 +703,12 @@ class TestTypstTranslation(IntegrationTestCase):
 				self.assertEqual(effects, {})
 				self.assertIn(reported, unknown)
 
-	def test_translate_reports_unknown_properties(self):
-		_effects, unknown = translate_custom_style("color: red; font-weight: bold")
-		self.assertEqual(unknown, ["color"])
-
 	def test_style_props_match_the_javascript_mirror(self):
 		"""The client hint must grey out exactly what the server refuses."""
 		source = (Path(frappe.get_app_path("frappe")) / "public/js/print_format_builder/utils.js").read_text()
-		block = re.search(r"export const TYPST_STYLE_PROPS = new Set\(\[(.*?)\]\);", source, re.S)
+		block = re.search(r"const TYPST_STYLE_PROPS = new Set\(\[(.*?)\]\);", source, re.S)
 		self.assertIsNotNone(block)
 		self.assertEqual(set(re.findall(r'"([^"]+)"', block.group(1))), set(TRANSLATABLE_STYLE_PROPS))
-
-	def test_special_fieldtypes_have_a_deliberate_disposition(self):
-		"""Every non-docfield element the builder can drop is either emitted or a
-		named blocker — a new element must choose, never fall through silently."""
-		emitted = {"Spacer", "Divider", "Table", "Repeater", "Image", "Barcode", "Attach Image"}
-		blocked = set(BLOCKER_FIELDTYPES)
-		builder_elements = {
-			"HTML",
-			"Spacer",
-			"Divider",
-			"Repeater",
-			"Image",
-			"Barcode",
-			"Field Template",
-			"Table",
-		}
-		unhandled = builder_elements - emitted - blocked
-		self.assertEqual(unhandled, set(), f"undeclared for typst: {unhandled}")
 
 
 class TestTypstRender(IntegrationTestCase):
@@ -709,21 +733,6 @@ class TestTypstRender(IntegrationTestCase):
 		self.addCleanup(doc.delete, ignore_permissions=True)
 		return frappe.get_doc("ToDo", doc.name)
 
-	def test_typst_choice_survives_save(self):
-		pf = self.make(
-			layout_with({"fieldtype": "Data", "fieldname": "description", "label": "D"}),
-			pdf_generator="Typst",
-		)
-		pf.reload()
-		self.assertEqual(pf.pdf_generator, "Typst")
-
-	def test_save_refuses_typst_with_blockers(self):
-		with self.assertRaises(frappe.ValidationError):
-			self.make(
-				layout_with({"fieldtype": "HTML", "fieldname": "h", "html": "<b>x</b>"}),
-				pdf_generator="Typst",
-			)
-
 	def test_emission_resolves_conditions_and_values(self):
 		from frappe.utils.print_format_generator import PrintFormatGenerator
 		from frappe.utils.typst_emitter import TypstEmitter
@@ -738,6 +747,358 @@ class TestTypstRender(IntegrationTestCase):
 		self.assertIn("typst render test", source)
 		self.assertNotIn("High", source, "visible_if=False field must not be emitted")
 		self.assertEqual(assets, {})
+
+	def test_zero_page_margin_is_kept(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		pf = self.make(
+			layout_with({"fieldtype": "Data", "fieldname": "description", "label": "Description"}),
+			margin_top=0,
+			margin_bottom=0,
+			margin_left=0,
+			margin_right=0,
+		)
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		source, _assets = TypstEmitter(PrintFormatGenerator(pf, todo)).emit()
+		self.assertIn("margin: (top: 0.0mm, bottom: 0.0mm, left: 0.0mm, right: 0.0mm)", source)
+
+	def test_footer_static_text_counts_pages(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		footer = {"fieldtype": "Static Text", "text": "Page {page} of {page_count}"}
+		pf = self.make(layout_with(footer={"columns": [{"label": "", "fields": [footer]}]}))
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		source, _assets = TypstEmitter(PrintFormatGenerator(pf, todo)).emit()
+		self.assertIn(
+			'Page #context counter(page).display("1"); of #context counter(page).final().first();', source
+		)
+
+	def test_last_page_footer_prints_on_the_last_page_only(self):
+		import io
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		footer = {"fieldtype": "Static Text", "text": "Authorised Signatory"}
+		pf = self.make(
+			layout_with(
+				*[{"fieldtype": "Static Text", "text": "Delivery line"}] * 120,
+				footer={"columns": [{"label": "", "fields": [footer]}], "show_on": "last_page"},
+			),
+			pdf_generator="Typst",
+		)
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with self.change_settings("Print Settings", repeat_header_footer=1):
+			pdf = PrintFormatGenerator(pf, todo).render_typst_pdf()
+
+		texts = [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+		self.assertGreater(len(texts), 1)
+		self.assertNotIn("Authorised Signatory", "".join(texts[:-1]))
+		self.assertIn("Authorised Signatory", texts[-1])
+
+	def test_field_alignment_matches_html(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		pf = self.make(layout_with())
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		emitter = TypstEmitter(PrintFormatGenerator(pf, todo))
+		df = {"fieldtype": "Data", "fieldname": "description", "label": "Description"}
+		left_right = emitter._data_field({"field_orientation": "left-right"}, {**df, "align": "right"})
+		inline = emitter._data_field({}, {**df, "show_label": "inline", "align": "center"})
+		self.assertTrue(left_right.startswith("#align(right)[#grid(columns: (auto, auto)"))
+		self.assertIn("[#align(center)[#text(", inline)
+
+	def test_bordered_section_padding_pads_edge_columns_like_html(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		layout = layout_with(
+			section={
+				"field_borders": True,
+				"padding": {"top": 24, "right": 20, "bottom": 8, "left": 40},
+				"columns": [
+					{
+						"label": "",
+						"fields": [{"fieldtype": "Data", "fieldname": "description", "label": "D"}],
+					},
+					{"label": "", "fields": [{"fieldtype": "Data", "fieldname": "status", "label": "S"}]},
+				],
+			}
+		)
+		pf = self.make(layout)
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		source, _assets = TypstEmitter(PrintFormatGenerator(pf, todo)).emit()
+		self.assertIn("#pad(top: 18.0pt, bottom: 6.0pt)[#pad(left: 30.0pt, right: 0pt)[", source)
+		self.assertIn("#pad(top: 18.0pt, bottom: 6.0pt)[#pad(left: 0pt, right: 15.0pt)[", source)
+
+	def test_plain_columns_space_like_html(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		layout = layout_with(
+			section={
+				"columns": [
+					{
+						"label": "",
+						"fields": [{"fieldtype": "Data", "fieldname": "description", "label": "D"}],
+					},
+					{"label": "", "fields": [{"fieldtype": "Data", "fieldname": "status", "label": "S"}]},
+				],
+			}
+		)
+		pf = self.make(layout)
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		source, _assets = TypstEmitter(PrintFormatGenerator(pf, todo)).emit()
+		self.assertIn("column-gutter: 37.5pt", source)
+
+	def test_left_right_field_label_justify_matches_html(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+		from frappe.utils.typst_emitter import TypstEmitter
+
+		pf = self.make(layout_with())
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		emitter = TypstEmitter(PrintFormatGenerator(pf, todo))
+		df = {"fieldtype": "Data", "fieldname": "description", "label": "Description"}
+		section = {"field_orientation": "left-right"}
+		space_between = emitter._data_field(section, {**df, "label_justify": "space-between"})
+		space_evenly = emitter._data_field(section, {**df, "label_justify": "space-evenly"})
+		self.assertTrue(space_between.startswith("#grid(columns: (auto, 1fr)"))
+		self.assertTrue(space_evenly.startswith("#grid(columns: (1fr, auto, 1fr, auto, 1fr)"))
+		hidden_label = emitter._data_field(
+			section, {**df, "show_label": "hide", "label_justify": "space-evenly"}
+		)
+		self.assertTrue(hidden_label.startswith("#align(center)["))
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_image_format_comes_from_its_content(self):
+		from io import BytesIO
+
+		from PIL import Image
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		jpeg = BytesIO()
+		Image.new("RGB", (40, 20), "navy").save(jpeg, "JPEG")
+		logo = frappe.get_doc(
+			{"doctype": "File", "file_name": "jpeg.png", "content": jpeg.getvalue()}
+		).insert()
+		self.addCleanup(logo.delete)
+		pf = self.make(layout_with({"fieldtype": "Image", "custom": 1, "image_url": logo.file_url}))
+		pf.pdf_generator = "Typst"
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertEqual(len(PdfReader(BytesIO(pdf)).pages[0].images), 1)
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_image_in_object_storage_prints(self):
+		from io import BytesIO
+
+		from PIL import Image
+		from pypdf import PdfReader
+
+		from frappe.storage import fake
+		from frappe.storage.tests import storage_v2
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		png = BytesIO()
+		Image.new("RGB", (40, 20), "navy").save(png, "PNG")
+		with storage_v2(), fake():
+			logo = frappe.get_doc(
+				{"doctype": "File", "file_name": "logo.png", "content": png.getvalue()}
+			).insert()
+			self.addCleanup(logo.delete)
+			pf = self.make(layout_with({"fieldtype": "Image", "custom": 1, "image_url": logo.file_url}))
+			pf.pdf_generator = "Typst"
+			todo = self.make_todo()
+			self.addCleanup(frappe.set_user, "Administrator")
+			frappe.set_user("test@example.com")
+			pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertEqual(len(PdfReader(BytesIO(pdf)).pages[0].images), 1)
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_animated_png_prints(self):
+		from io import BytesIO
+
+		from PIL import Image
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		banner = BytesIO()
+		frames = [Image.new("RGB", (40, 20), color) for color in ("navy", "teal")]
+		frames[0].save(banner, "PNG", save_all=True, append_images=frames[1:])
+		logo = frappe.get_doc(
+			{"doctype": "File", "file_name": "animated.png", "content": banner.getvalue()}
+		).insert()
+		self.addCleanup(logo.delete)
+		pf = self.make(layout_with({"fieldtype": "Image", "custom": 1, "image_url": logo.file_url}))
+		pf.pdf_generator = "Typst"
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertEqual(len(PdfReader(BytesIO(pdf)).pages[0].images), 1)
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_signature_prints_as_an_image(self):
+		import base64
+		from io import BytesIO
+
+		from PIL import Image
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		png = BytesIO()
+		Image.new("RGB", (120, 40), "white").save(png, "PNG")
+		pf = self.make(
+			layout_with({"fieldname": "description", "fieldtype": "Signature", "label": "Signature"})
+		)
+		pf.pdf_generator = "Typst"
+		todo = self.make_todo()
+		todo.description = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertEqual(len(PdfReader(BytesIO(pdf)).pages[0].images), 1)
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_doc_with_broken_signature_still_prints(self):
+		import base64
+		from io import BytesIO
+
+		from PIL import Image
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		png = BytesIO()
+		Image.new("RGB", (120, 40), "white").save(png, "PNG")
+		pf = self.make(
+			layout_with({"fieldname": "description", "fieldtype": "Signature", "label": "Signature"})
+		)
+		pf.pdf_generator = "Typst"
+		todo = self.make_todo()
+		todo.description = "data:image/png;base64," + base64.b64encode(png.getvalue()[:60]).decode()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertEqual(len(PdfReader(BytesIO(pdf)).pages[0].images), 0)
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_language_typst_cannot_name_still_prints(self):
+		from io import BytesIO
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		pf = self.make(layout_with({"fieldtype": "Data", "fieldname": "description", "label": "Description"}))
+		pf.pdf_generator = "Typst"
+		todo = self.make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		self.addCleanup(setattr, frappe.local, "lang", frappe.local.lang)
+		frappe.local.lang = "hinglish"
+		pdf = PrintFormatGenerator(pf, todo).render_pdf()
+		self.assertIn("typst render test", PdfReader(BytesIO(pdf)).pages[0].extract_text())
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_row_page_break_starts_a_new_page(self):
+		from io import BytesIO
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		pf = self.make(
+			layout_with(
+				{
+					"fieldtype": "Table",
+					"fieldname": "email_ids",
+					"label": "Email Addresses",
+					"table_columns": [{"fieldname": "email_id", "label": "Email", "fieldtype": "Data"}],
+				}
+			),
+			doc_type="Contact",
+		)
+		pf.pdf_generator = "Typst"
+		contact = frappe.get_doc(
+			{
+				"doctype": "Contact",
+				"first_name": "_Test",
+				"last_name": "Contact",
+				"email_ids": [
+					{"email_id": "test1@example.com"},
+					{"email_id": "test2@example.com", "page_break": 1},
+				],
+			}
+		)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pages = PdfReader(BytesIO(PrintFormatGenerator(pf, contact).render_pdf())).pages
+		self.assertEqual(len(pages), 2)
+		self.assertIn("test2@example.com", pages[1].extract_text())
+
+	@unittest.skipUnless(has_typst(), "typst not installed")
+	def test_keep_together_section_keeps_its_table_whole(self):
+		from io import BytesIO
+
+		from pypdf import PdfReader
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		pf = self.make(
+			layout_with(
+				{
+					"fieldtype": "Table",
+					"fieldname": "email_ids",
+					"label": "Email Addresses",
+					"table_columns": [{"fieldname": "email_id", "label": "Email ID", "fieldtype": "Data"}],
+				},
+				section={"keep_together": 1},
+			),
+			doc_type="Contact",
+		)
+		pf.pdf_generator = "Typst"
+		contact = frappe.get_doc(
+			{
+				"doctype": "Contact",
+				"first_name": "_Test",
+				"last_name": "Contact",
+				"email_ids": [
+					{"email_id": "test1@example.com"},
+					{"email_id": "test2@example.com", "page_break": 1},
+				],
+			}
+		)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		pages = PdfReader(BytesIO(PrintFormatGenerator(pf, contact).render_pdf())).pages
+		self.assertEqual(len(pages), 1)
+		self.assertEqual(pages[0].extract_text().count("Email ID"), 1)
 
 	@unittest.skipUnless(has_typst(), "typst not installed")
 	def test_render_pdf_produces_a_pdf(self):

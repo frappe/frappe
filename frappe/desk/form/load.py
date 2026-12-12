@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+import re
 import typing
 from typing import Any
 from urllib.parse import quote
@@ -12,14 +13,25 @@ import frappe.desk.form.meta
 import frappe.utils
 from frappe import _, _dict
 from frappe.core.doctype.comment.comment import get_document_comments
+from frappe.deprecation_dumpster import (
+	get_title_values_for_link_and_dynamic_link_fields,
+	get_title_values_for_table_and_multiselect_fields,
+)
+from frappe.desk.doctype.tag.tag import get_tag_colors
 from frappe.desk.form.document_follow import is_document_followed
+from frappe.desk.link_title import get_doc_link_titles, send_link_titles
 from frappe.model.document import Document
 from frappe.model.utils.user_settings import get_user_settings
-from frappe.permissions import check_doctype_permission, get_doc_permissions, has_permission
+from frappe.permissions import (
+	check_doctype_permission,
+	get_doc_permissions,
+	has_permission,
+	validate_desk_user,
+)
 from frappe.utils.data import cstr
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def getdoc(doctype: str, name: str | int):
 	"""
 	Loads a doclist for a given document. This method is called directly from the client.
@@ -58,9 +70,10 @@ def getdoc(doctype: str, name: str | int):
 	frappe.response.docs.append(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def getdoctype(doctype: str, with_parent: int | bool = False):
 	"""load doctype"""
+	validate_desk_user()
 
 	docs = []
 	parent_dt = None
@@ -89,7 +102,7 @@ def get_meta_bundle(doctype):
 	return bundle
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_docinfo(
 	doc: Document | dict | str | None = None,
 	doctype: str | None = None,
@@ -114,6 +127,7 @@ def get_docinfo(
 	docinfo = frappe._dict(user_info={})
 
 	add_comments(doc, docinfo)
+	tags = get_tags(doc.doctype, doc.name)
 
 	docinfo.update(
 		{
@@ -130,7 +144,9 @@ def get_docinfo(
 			"additional_timeline_content": get_additional_timeline_content(doc.doctype, doc.name),
 			"milestones": get_milestones(doc.doctype, doc.name, limit=0),
 			"is_document_followed": is_document_followed(doc.doctype, doc.name, frappe.session.user),
-			"tags": get_tags(doc.doctype, doc.name),
+			"tags": tags,
+			# the sidebar draws the pills in their stored colour before Desk loads every tag colour
+			"tag_colors": get_tag_colors(tags.split(",")) if tags else {},
 			"document_email": get_document_email(doc.doctype, doc.name),
 		}
 	)
@@ -140,13 +156,17 @@ def get_docinfo(
 	frappe.response["docinfo"] = docinfo
 
 
+ATTACHMENT_FIELDNAME_RE = re.compile(r"data-fieldname=['\"]([^'\"]*)['\"]")
+
+
 def add_comments(doc, docinfo):
 	# divide comments into separate lists
 	docinfo.comments = []
-	docinfo.shared = []
+	docinfo.share_logs = []
 	docinfo.assignment_logs = []
 	docinfo.attachment_logs = []
 	docinfo.info_logs = []
+	docinfo.tag_logs = []
 	docinfo.like_logs = []
 	docinfo.workflow_logs = []
 
@@ -156,19 +176,28 @@ def add_comments(doc, docinfo):
 		fields=["name", "creation", "content", "owner", "comment_type", "published"],
 	)
 
+	restricted_fieldnames = None
+
 	for c in comments:
 		match c.comment_type:
 			case "Comment":
 				c.content = frappe.utils.markdown(c.content)
 				docinfo.comments.append(c)
 			case "Shared" | "Unshared":
-				docinfo.shared.append(c)
+				docinfo.share_logs.append(c)
 			case "Assignment Completed" | "Assigned":
 				docinfo.assignment_logs.append(c)
 			case "Attachment" | "Attachment Removed":
+				if restricted_fieldnames is None:
+					restricted_fieldnames = get_permlevel_restricted_fieldnames(doc.doctype)
+				m = ATTACHMENT_FIELDNAME_RE.search(c.content or "")
+				if m and m.group(1) in restricted_fieldnames:
+					continue
 				docinfo.attachment_logs.append(c)
 			case "Info" | "Edit" | "Label":
 				docinfo.info_logs.append(c)
+			case "Tag" | "Tag Removed":
+				docinfo.tag_logs.append(c)
 			case "Like":
 				docinfo.like_logs.append(c)
 			case "Workflow":
@@ -241,9 +270,9 @@ def get_permlevel_restricted_fieldnames(dt) -> set:
 	return restricted
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_filtered_attachments(dt: str, dn: str | int, filters: str):
-	frappe.get_doc(dt, dn).check_permission("read")
+	frappe.read_doc(dt, dn)
 	filters = frappe.parse_json(filters)
 	if not isinstance(filters, list) or any(
 		not isinstance(filter_row, list)
@@ -280,6 +309,8 @@ def get_versions(doc: "Document") -> list[dict]:
 	if not doc.meta.track_changes:
 		return []
 
+	from frappe.core.doctype.version.version import STANDARD_VERSIONED_FIELDS
+	from frappe.desk.form.activity import readable_permlevels
 	from frappe.model.utils.mask import mask_version_data
 
 	versions = frappe.get_all(
@@ -289,10 +320,75 @@ def get_versions(doc: "Document") -> list[dict]:
 		limit=10,
 		order_by="creation desc",
 	)
-	return mask_version_data(versions, doc.doctype)
+
+	if frappe.session.user == "Administrator":
+		return mask_version_data(versions, doc.doctype)
+
+	# child tables are governed by the parent's permission rows, so one set covers both
+	permitted = readable_permlevels(doc.meta)
+	if permitted is None:
+		return mask_version_data(versions, doc.doctype)
+
+	allowed_parent_fields = {df.fieldname for df in doc.meta.fields if df.permlevel in permitted}
+	allowed_parent_fields.update(STANDARD_VERSIONED_FIELDS)
+	allowed_child_fields = {}
+	for table_field in doc.meta.get_table_fields():
+		# The table field's own permlevel gates the whole table, same as apply_fieldlevel_read_permissions
+		if table_field.fieldname not in allowed_parent_fields:
+			continue
+		allowed_child_fields[table_field.fieldname] = {
+			df.fieldname
+			for df in (frappe.get_meta(table_field.options).fields or [])
+			if df.permlevel in permitted
+		}
+
+	def filter_changed(logs):
+		return [log for log in logs or [] if log and log[0] in allowed_parent_fields]
+
+	def filter_row_changed(logs):
+		out = []
+		for log in logs or []:
+			if len(log) < 4:
+				continue
+			allowed = allowed_child_fields.get(log[0])
+			if allowed is None:
+				continue
+			nested = [entry for entry in (log[3] or []) if entry and entry[0] in allowed]
+			if nested:
+				out.append([log[0], log[1], log[2], nested])
+		return out
+
+	def filter_rows(logs):
+		out = []
+		for log in logs or []:
+			if len(log) < 2:
+				continue
+			allowed = allowed_child_fields.get(log[0])
+			if allowed is None or not isinstance(log[1], dict):
+				continue
+			out.append([log[0], {k: v for k, v in log[1].items() if k in allowed}])
+		return out
+
+	readable_versions = []
+	for version in versions:
+		try:
+			data = frappe.parse_json(version.data or "{}")
+		except ValueError:
+			continue
+		if not isinstance(data, dict):
+			continue
+
+		data["changed"] = filter_changed(data.get("changed"))
+		data["added"] = filter_rows(data.get("added"))
+		data["removed"] = filter_rows(data.get("removed"))
+		data["row_changed"] = filter_row_changed(data.get("row_changed"))
+		version.data = frappe.utils.orjson_dumps(data)
+		readable_versions.append(version)
+
+	return mask_version_data(readable_versions, doc.doctype)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_communications(doctype: str, name: str | int, start: str | int = 0, limit: str | int = 20):
 	from frappe.utils import cint
 
@@ -511,59 +607,7 @@ def get_additional_timeline_content(doctype, docname):
 
 
 def set_link_titles(doc):
-	link_titles = {}
-	link_titles.update(get_title_values_for_link_and_dynamic_link_fields(doc))
-	link_titles.update(get_title_values_for_table_and_multiselect_fields(doc))
-
-	send_link_titles(link_titles)
-
-
-def get_title_values_for_link_and_dynamic_link_fields(doc, link_fields=None):
-	link_titles = {}
-
-	if not link_fields:
-		meta = frappe.get_meta(doc.doctype)
-		link_fields = meta.get_link_fields() + meta.get_dynamic_link_fields()
-
-	for field in link_fields:
-		if not (doc_fieldvalue := getattr(doc, field.fieldname, None)):
-			continue
-
-		doctype = field.options if field.fieldtype == "Link" else doc.get(field.options)
-
-		meta = frappe.get_meta(doctype) if doctype else None
-		if not meta or not meta.title_field or not meta.show_title_field_in_link:
-			continue
-
-		link_title = frappe.db.get_value(doctype, doc_fieldvalue, meta.title_field, cache=True, order_by=None)
-		link_titles.update({doctype + "::" + doc_fieldvalue: link_title or doc_fieldvalue})
-
-	return link_titles
-
-
-def get_title_values_for_table_and_multiselect_fields(doc, table_fields=None):
-	link_titles = {}
-
-	if not table_fields:
-		meta = frappe.get_meta(doc.doctype)
-		table_fields = meta.get_table_fields(include_computed=True)
-
-	for field in table_fields:
-		if not doc.get(field.fieldname):
-			continue
-
-		for value in doc.get(field.fieldname):
-			link_titles.update(get_title_values_for_link_and_dynamic_link_fields(value))
-
-	return link_titles
-
-
-def send_link_titles(link_titles):
-	"""Append link titles dict in `frappe.local.response`."""
-	if "_link_titles" not in frappe.local.response:
-		frappe.local.response["_link_titles"] = {}
-
-	frappe.local.response["_link_titles"].update(link_titles)
+	send_link_titles(get_doc_link_titles(doc, fallback_to_name=True))
 
 
 def update_user_info(docinfo, doc=None):
@@ -581,6 +625,7 @@ def update_user_info(docinfo, doc=None):
 	users.update(d.owner for d in docinfo.workflow_logs)
 	users.update(d.owner for d in docinfo.like_logs)
 	users.update(d.owner for d in docinfo.info_logs)
+	users.update(d.owner for d in docinfo.tag_logs)
 	users.update(d.owner for d in docinfo.attachment_logs)
 	users.update(d.owner for d in docinfo.assignment_logs)
 	users.update(d.owner for d in docinfo.comments)
@@ -589,8 +634,10 @@ def update_user_info(docinfo, doc=None):
 	frappe.utils.add_user_info(users, docinfo.user_info)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_user_info_for_viewers(users: str | list):
+	validate_desk_user()
+
 	user_info = {}
 	for user in frappe.parse_json(users):
 		frappe.utils.add_user_info(user, user_info)

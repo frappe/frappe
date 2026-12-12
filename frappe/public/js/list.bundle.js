@@ -4,10 +4,8 @@ import "./frappe/model/indicator.js";
 import "./frappe/ui/filters/filter.js";
 import "./frappe/ui/filters/filter_list.js";
 import "./frappe/ui/filters/field_select.js";
-import "./frappe/ui/filters/edit_filter.html";
 import "./frappe/ui/tags.js";
 import "./frappe/ui/tag_editor.js";
-import "./frappe/ui/like.js";
 // import "./frappe/ui/liked_by.html";
 import "../html/print_template.html";
 
@@ -17,7 +15,6 @@ import "./frappe/list/list_factory.js";
 
 import "./frappe/list/list_view_select.js";
 import "./frappe/list/list_sidebar_stat.html";
-import "./frappe/list/list_sidebar_group_by.js";
 import "./frappe/list/list_view_permission_restrictions.html";
 
 import "./frappe/views/gantt/gantt_view.js";

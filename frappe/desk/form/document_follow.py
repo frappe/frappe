@@ -9,14 +9,14 @@ import frappe.utils
 from frappe import _
 from frappe.model import log_types
 from frappe.query_builder import DocType
-from frappe.utils import get_url_to_form
+from frappe.utils import get_email_address, get_url_to_form, get_user_display_id
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document
 
 
-@frappe.whitelist()
-def update_follow(doctype: str, doc_name: str, following: bool | str):
+@frappe.whitelist(methods=["POST"])
+def update_follow(doctype: str, doc_name: str | int, following: bool | str):
 	following = frappe.utils.sbool(following)
 	if following:
 		is_following = follow_document(doctype, doc_name)
@@ -26,8 +26,8 @@ def update_follow(doctype: str, doc_name: str, following: bool | str):
 		return False
 
 
-@frappe.whitelist()
-def follow_document(doctype: str, doc_name: str) -> Document | bool:
+@frappe.whitelist(methods=["POST"])
+def follow_document(doctype: str, doc_name: str | int) -> Document | bool:
 	return _follow_document(doctype, doc_name, frappe.session.user)
 
 
@@ -85,8 +85,8 @@ def _follow_document(doctype: str, doc_name: str, user: str) -> Document | bool:
 	return False
 
 
-@frappe.whitelist()
-def unfollow_document(doctype: str, doc_name: str) -> bool:
+@frappe.whitelist(methods=["POST"])
+def unfollow_document(doctype: str, doc_name: str | int) -> bool:
 	return _unfollow_document(doctype, doc_name, frappe.session.user)
 
 
@@ -117,7 +117,7 @@ def send_email_alert(receiver, docinfo, timeline):
 	if receiver:
 		frappe.sendmail(
 			subject=_("Document Follow Notification"),
-			recipients=[receiver],
+			recipients=[get_email_address(receiver)],
 			template="document_follow",
 			args={
 				"docinfo": docinfo,
@@ -253,9 +253,9 @@ def get_comments(doctype, doc_name, frequency, user):
 	)
 	for comment in comments:
 		if comment.comment_type == "Like":
-			by = f""" By : <b>{comment.modified_by}<b>"""
+			by = f""" By : <b>{get_user_display_id(comment.modified_by)}<b>"""
 		elif comment.comment_type == "Comment":
-			by = f"""Commented by : <b>{comment.modified_by}<b>"""
+			by = f"""Commented by : <b>{get_user_display_id(comment.modified_by)}<b>"""
 		else:
 			by = ""
 
@@ -303,7 +303,7 @@ def get_row_changed(row_changed, time, doctype, doc_name, v, user):
 				"doctype": doctype,
 				"doc_name": doc_name,
 				"type": "row changed",
-				"by": v.modified_by,
+				"by": get_user_display_id(v.modified_by),
 			}
 		)
 	return items
@@ -317,7 +317,7 @@ def get_added_row(added, time, doctype, doc_name, v, user):
 			"doctype": doctype,
 			"doc_name": doc_name,
 			"type": "row added",
-			"by": v.modified_by,
+			"by": get_user_display_id(v.modified_by),
 		}
 		for d in added
 		if _can_read_table_field(doctype, d[0], user)
@@ -350,7 +350,7 @@ def get_field_changed(changed, time, doctype, doc_name, v, user):
 				"doctype": doctype,
 				"doc_name": doc_name,
 				"type": "field changed",
-				"by": v.modified_by,
+				"by": get_user_display_id(v.modified_by),
 			}
 		)
 	return items

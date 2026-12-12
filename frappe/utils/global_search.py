@@ -8,12 +8,15 @@ import re
 import redis
 
 import frappe
-from frappe.model.base_document import get_controller
+from frappe.model.document import get_controller
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, strip_html_tags
 from frappe.utils.data import cstr
 from frappe.utils.html_utils import unescape_html
 
 HTML_TAGS_PATTERN = re.compile(r"(?s)<[\s]*(script|style).*?</\1>")
+SQLITE_LEGACY_PARAMETER_LIMIT = 999
+GLOBAL_SEARCH_COLUMN_COUNT = 6
 
 
 def setup_global_search_table():
@@ -325,6 +328,7 @@ def get_routes_to_index():
 def add_route_to_global_search(route):
 	from bs4 import BeautifulSoup
 
+	from frappe.auth import CookieManager
 	from frappe.utils import set_request
 	from frappe.website.serve import get_response_content
 
@@ -333,6 +337,8 @@ def add_route_to_global_search(route):
 
 	try:
 		set_request(method="GET", path=route)
+		# a page may set a cookie, as the login page does when a social login is enabled
+		frappe.local.cookie_manager = CookieManager()
 		content = get_response_content(route)
 		soup = BeautifulSoup(content, "html.parser")
 		page_content = soup.find(class_="page_content")
@@ -403,10 +409,27 @@ def _get_deduped_search_item_values(items):
 
 
 def sync_values(values: list):
+	from pypika import Tuple
 	from pypika.terms import Values
 
 	GlobalSearch = frappe.qb.Table("__global_search")
 	conflict_fields = ["content", "published", "title", "route"]
+
+	if frappe.db.db_type == "sqlite":
+		values = list(values)
+		# Each key uses two bound parameters. Keep batches below SQLite's legacy
+		# limit of 999 parameters while avoiding one DELETE query per search item.
+		for batch in frappe.utils.create_batch(values, 400):
+			keys = [(value[0], value[1]) for value in batch]
+			(
+				frappe.qb.from_(GlobalSearch)
+				.delete()
+				.where(Tuple(GlobalSearch.doctype, GlobalSearch.name).isin(keys))
+			).run()
+		insert_batch_size = SQLITE_LEGACY_PARAMETER_LIMIT // GLOBAL_SEARCH_COLUMN_COUNT
+		for batch in frappe.utils.create_batch(values, insert_batch_size):
+			(frappe.qb.into(GlobalSearch).columns(["doctype", "name", *conflict_fields]).insert(*batch)).run()
+		return
 
 	query = frappe.qb.into(GlobalSearch).columns(["doctype", "name", *conflict_fields]).insert(*values)
 
@@ -440,6 +463,21 @@ def sync_value(value: dict):
 	:param value: dict of { doctype, name, content, published, title, route }
 	"""
 
+	if frappe.db.db_type == "sqlite":
+		sync_values(
+			[
+				(
+					value["doctype"],
+					value["name"],
+					value["content"],
+					value["published"],
+					value["title"],
+					value["route"],
+				)
+			]
+		)
+		return
+
 	frappe.db.multisql(
 		{
 			"mariadb": """INSERT INTO `__global_search`
@@ -460,10 +498,6 @@ def sync_value(value: dict):
 				`title`=%(title)s,
 				`route`=%(route)s
 		""",
-			"sqlite": """INSERT OR REPLACE INTO `__global_search`
-			(`doctype`, `name`, `content`, `published`, `title`, `route`)
-			VALUES (%(doctype)s, %(name)s, %(content)s, %(published)s, %(title)s, %(route)s)
-		""",
 		},
 		value,
 	)
@@ -478,7 +512,7 @@ def delete_for_document(doc):
 	frappe.db.delete("__global_search", {"doctype": doc.doctype, "name": doc.name})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	"""
 	Search for given text in __global_search
@@ -490,12 +524,13 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	from frappe.desk.doctype.global_search_settings.global_search_settings import (
 		get_doctypes_for_global_search,
 	)
-	from frappe.query_builder.functions import Match
+	from frappe.query_builder.functions import Lower, Match
 
 	results = []
 	sorted_results = []
 
-	allowed_doctypes = set(get_doctypes_for_global_search()) & set(frappe.get_user().get_can_read())
+	can_read = set(frappe.get_user().get_can_read())
+	allowed_doctypes = [d for d in get_doctypes_for_global_search() if d in can_read]
 	if not allowed_doctypes or (doctype and doctype not in allowed_doctypes):
 		return []
 
@@ -510,6 +545,7 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 			frappe.qb.from_(global_search)
 			.select(global_search.doctype, global_search.name, global_search.content, rank.as_("rank"))
 			.where(rank)
+			.orderby(Lower(global_search.name) == word.lower(), order=frappe.qb.desc)
 			.orderby("rank", order=frappe.qb.desc)
 			.limit(limit)
 		)
@@ -526,26 +562,37 @@ def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 
 		results.extend(result)
 
-	# sort results based on allowed_doctype's priority
-	for doctype in allowed_doctypes:
-		for r in results:
-			if r.doctype == doctype and r.rank > 0.0:
-				try:
-					meta = frappe.get_meta(r.doctype)
-					doc = frappe.get_lazy_doc(r.doctype, r.name)
-					if meta.image_field:
-						r.image = doc.get(meta.image_field)
-					if meta.title_field:
-						r.title = doc.get(meta.title_field)
-					if doc.has_permission():
-						sorted_results.append(r)
-				except Exception:
-					frappe.clear_messages()
+	for r in sort_search_results(results, allowed_doctypes, text):
+		if r.rank > 0.0:
+			try:
+				meta = frappe.get_meta(r.doctype)
+				doc = frappe.get_lazy_doc(r.doctype, r.name)
+				if meta.image_field:
+					r.image = doc.get(meta.image_field)
+				if meta.title_field:
+					r.title = doc.get(meta.title_field)
+				if frappe.has_permission(r.doctype, doc=doc):
+					sorted_results.append(r)
+			except Exception:
+				frappe.clear_messages()
 
 	return sorted_results
 
 
-@frappe.whitelist(allow_guest=True)  # nosemgrep
+def sort_search_results(results: list, doctypes: list[str], text: str = "") -> list:
+	"""Order hits by exact name match, then the DocType priority from Global Search Settings, then relevance."""
+	priority = {doctype: idx for idx, doctype in enumerate(doctypes)}
+	words = {word.strip().lower() for word in text.split("&")}
+	return sorted(results, key=lambda r: (r.name.lower() not in words, priority[r.doctype], -r.rank))
+
+
+WEB_SEARCH_MAX_SEGMENTS = 5
+WEB_SEARCH_MAX_LIMIT = 100
+WEB_SEARCH_MAX_TEXT_LENGTH = 1000
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep
+@rate_limit(limit=30, seconds=60)
 def web_search(text: str, scope: str | None = None, start: int = 0, limit: int = 20):
 	"""
 	Search for given text in __global_search where published = 1
@@ -556,9 +603,15 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 	:return: Array of result objects
 	"""
 
+	from frappe.query_builder.custom import build_fts5_prefix_query, prefix_tsquery_sql
+
+	limit = max(0, min(cint(limit), WEB_SEARCH_MAX_LIMIT))
+	start = max(0, cint(start))
+	text = (text or "")[:WEB_SEARCH_MAX_TEXT_LENGTH]
+
 	results = []
-	texts = text.split("&")
-	for text in texts:
+	texts = list(dict.fromkeys(t for t in text.split("&") if t.strip()))[:WEB_SEARCH_MAX_SEGMENTS]
+	for search_text in texts:
 		common_query = """ SELECT `doctype`, `name`, `content`, `title`, `route`
 			FROM `__global_search`
 			WHERE {conditions}
@@ -566,22 +619,28 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 
 		scope_condition = "`route` like %(scope)s AND " if scope else ""
 		published_condition = "`published` = 1 AND "
-		mariadb_conditions = postgres_conditions = " ".join([published_condition, scope_condition])
+		base_conditions = " ".join([published_condition, scope_condition])
+		mariadb_conditions = postgres_conditions = sqlite_conditions = base_conditions
 
 		# https://mariadb.com/kb/en/library/full-text-index-overview/#in-boolean-mode
 		mariadb_conditions += "MATCH(`content`) AGAINST ({} IN BOOLEAN MODE)".format(
-			frappe.db.escape("+" + text + "*")
+			frappe.db.escape("+" + search_text + "*")
 		)
-		postgres_conditions += (
-			f"to_tsvector('english', \"content\") @@ plainto_tsquery('english', {frappe.db.escape(text)})"
-		)
+		postgres_conditions += f"to_tsvector('english', \"content\") @@ {prefix_tsquery_sql(search_text)}"
+		sqlite_conditions += "`content` MATCH %(sqlite_search_query)s"
 
-		values = {"scope": "".join([scope, "%"]) if scope else "", "limit": limit, "start": start}
+		values = {
+			"scope": "".join([scope, "%"]) if scope else "",
+			"limit": limit,
+			"start": start,
+			"sqlite_search_query": build_fts5_prefix_query(search_text),
+		}
 
 		result = frappe.db.multisql(
 			{
 				"mariadb": common_query.format(conditions=mariadb_conditions),
 				"postgres": common_query.format(conditions=postgres_conditions),
+				"sqlite": common_query.format(conditions=sqlite_conditions),
 			},
 			values=values,
 			as_dict=True,
@@ -601,7 +660,7 @@ def web_search(text: str, scope: str | None = None, start: int = 0, limit: int =
 		r.relevance = words_match
 
 	results = sorted(results, key=lambda x: x.relevance, reverse=True)
-	return results
+	return results[:WEB_SEARCH_MAX_LIMIT]
 
 
 def get_distinct_words(text):

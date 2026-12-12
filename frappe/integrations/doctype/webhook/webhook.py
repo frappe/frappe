@@ -8,6 +8,7 @@ import json
 from urllib.parse import urlparse
 
 import requests
+from requests.adapters import Retry
 
 import frappe
 from frappe import _
@@ -15,7 +16,7 @@ from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, now_datetime
 from frappe.utils.background_jobs import get_queues_timeout, is_job_enqueued
 from frappe.utils.jinja import validate_template
-from frappe.utils.safe_exec import get_safe_globals
+from frappe.utils.safe_exec import expression_safe_globals, get_safe_globals
 
 WEBHOOK_SECRET_HEADER = "X-Frappe-Webhook-Signature"
 
@@ -56,6 +57,7 @@ class Webhook(Document):
 			"on_trash",
 			"on_update_after_submit",
 			"on_change",
+			"after_rename",
 			"workflow_transition",
 		]
 		webhook_doctype: DF.Link
@@ -76,6 +78,10 @@ class Webhook(Document):
 	def on_update(self):
 		frappe.client_cache.delete_value("webhooks")
 
+	def after_delete(self):
+		frappe.client_cache.delete_value("webhooks")
+		frappe.db.after_commit.add(lambda: frappe.client_cache.delete_value("webhooks"))
+
 	def execute_for_doc(self, doc: Document):
 		enqueue_webhook(doc, self)
 
@@ -93,7 +99,7 @@ class Webhook(Document):
 		temp_doc = frappe.new_doc(self.webhook_doctype)
 		if self.condition:
 			try:
-				frappe.safe_eval(self.condition, eval_locals=get_context(temp_doc))
+				frappe.safe_eval(self.condition, eval_locals=get_condition_context(temp_doc))
 			except Exception as e:
 				frappe.throw(_("Invalid Condition: {}").format(str(e)))
 
@@ -113,6 +119,17 @@ class Webhook(Document):
 				validate_template(self.webhook_json)
 				self.webhook_data = []
 
+			if not any((h.key or "").lower() == "content-type" for h in self.webhook_headers):
+				self.append(
+					"webhook_headers",
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+						if self.request_structure == "JSON"
+						else "application/x-www-form-urlencoded",
+					},
+				)
+
 	def validate_repeating_fields(self):
 		"""Error when Same Field is entered multiple times in webhook_data"""
 		webhook_data = [entry.fieldname for entry in self.webhook_data]
@@ -126,19 +143,19 @@ class Webhook(Document):
 			except Exception:
 				frappe.throw(_("Invalid Webhook Secret"))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_meets_condition(self, preview_document: str):
 		if not self.condition:
 			return _("Yes")
 		try:
 			doc = frappe.get_cached_doc(self.webhook_doctype, preview_document)
-			met_condition = frappe.safe_eval(self.condition, eval_locals=get_context(doc))
+			met_condition = frappe.safe_eval(self.condition, eval_locals=get_condition_context(doc))
 		except Exception as e:
 			frappe.local.message_log = []
 			return _("Failed to evaluate conditions: {}").format(str(e))
 		return _("Yes") if met_condition else _("No")
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_request_body(self, preview_document: str):
 		try:
 			doc = frappe.get_cached_doc(self.webhook_doctype, preview_document)
@@ -146,6 +163,10 @@ class Webhook(Document):
 		except Exception as e:
 			frappe.local.message_log = []
 			return _("Failed to compute request body: {}").format(str(e))
+
+
+def get_condition_context(doc):
+	return {"doc": doc, "utils": expression_safe_globals().frappe.utils}
 
 
 def get_context(doc):
@@ -204,13 +225,24 @@ def enqueue_webhook(doc, webhook) -> None:
 
 
 def send_webhook_request(method, url, headers, data, timeout):
-	return requests.request(
-		method=method,
-		url=url,
-		data=frappe.as_json(data),
-		headers=headers,
-		timeout=timeout or 5,
-	)
+	from frappe.utils.safe_exec import get_safe_request_session
+
+	if frappe.get_common_site_config(cached=True).get("allow_internal_webhook_urls"):
+		session = requests.Session()
+	else:
+		session = get_safe_request_session()
+		# Webhook retries are scheduled separately and recorded in the delivery log.
+		for adapter in session.adapters.values():
+			adapter.max_retries = Retry(total=0, read=False)
+
+	with session:
+		return session.request(
+			method=method,
+			url=url,
+			data=frappe.as_json(data),
+			headers=headers,
+			timeout=timeout or 5,
+		)
 
 
 def get_next_retry(attempt: int):
@@ -230,26 +262,34 @@ def retry_failed_webhooks():
 
 	queues = {}
 	for log in due_logs:
-		job_id = f"webhook_retry::{log.name}"
-		if is_job_enqueued(job_id):
-			continue
-
 		if log.webhook not in queues:
 			queues[log.webhook] = (
 				frappe.db.get_value("Webhook", log.webhook, "background_jobs_queue") or "default"
 			)
 
-		frappe.enqueue(
-			"frappe.integrations.doctype.webhook.webhook.retry_webhook_delivery",
-			log_name=log.name,
-			job_id=job_id,
-			queue=queues[log.webhook],
-			now=frappe.in_test,
-		)
+		enqueue_webhook_retry(log.name, queues[log.webhook])
+
+
+def enqueue_webhook_retry(log_name: str, queue: str) -> bool:
+	job_id = f"webhook_retry::{log_name}"
+	if is_job_enqueued(job_id):
+		return False
+
+	frappe.enqueue(
+		"frappe.integrations.doctype.webhook.webhook.retry_webhook_delivery",
+		log_name=log_name,
+		job_id=job_id,
+		queue=queue,
+		now=frappe.in_test,
+	)
+	return True
 
 
 def retry_webhook_delivery(log_name: str):
 	log = frappe.get_doc("Webhook Request Log", log_name)
+	if log.status == "Delivered":
+		return
+
 	webhook = frappe.db.get_value(
 		"Webhook",
 		log.webhook,
@@ -372,7 +412,7 @@ def get_webhook_data(doc, webhook):
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_queues():
 	"""Fetches all workers and returns a list of available queue names."""
 	frappe.only_for("System Manager")

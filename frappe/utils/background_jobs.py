@@ -1,22 +1,24 @@
+import logging
 import os
 import random
 import signal
 import socket
+import sqlite3
 import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import suppress
 from functools import lru_cache
-from threading import Thread
+from threading import Lock, Thread, get_ident
 from typing import Any, NoReturn
 from uuid import uuid4
 
 import redis
 from redis.exceptions import BusyLoadingError, ConnectionError
-from rq import Callback, Queue, Worker
+from rq import Callback, Queue, Retry, Worker
 from rq.defaults import DEFAULT_WORKER_TTL
-from rq.exceptions import InvalidJobOperation, NoSuchJobError
+from rq.exceptions import DeserializationError, InvalidJobOperation, NoSuchJobError
 from rq.job import Job, JobStatus
 from rq.logutils import setup_loghandlers
 from rq.timeouts import JobTimeoutException
@@ -26,6 +28,8 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
+import frappe.utils.logger
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -48,6 +52,105 @@ QUEUE_STARVATION_THRESHOLD = 16
 
 
 _redis_queue_conn = None
+
+# Lite mode runs jobs on threads of one process, not separate worker processes, so a
+# stuck job cannot be stopped by signaling its process. Tracking its SQLite connection
+# here lets another thread interrupt the in-flight statement directly instead.
+_sqlite_job_connections: dict[int, sqlite3.Connection] = {}
+_sqlite_job_connections_lock = Lock()
+
+
+def register_sqlite_connection() -> None:
+	"""Track this thread's SQLite connection under its thread id, for interrupt_sqlite_connection."""
+	if frappe.conf.db_type != "sqlite":
+		return
+	with _sqlite_job_connections_lock:
+		_sqlite_job_connections[get_ident()] = frappe.local.db._conn
+
+
+def unregister_sqlite_connection() -> None:
+	with _sqlite_job_connections_lock:
+		_sqlite_job_connections.pop(get_ident(), None)
+
+
+def interrupt_sqlite_connection(thread_id: int) -> bool:
+	"""Abort the SQLite statement the thread is currently running, if any.
+
+	This frees SQLite's single writer lock right away, instead of waiting for the job
+	to finish or to notice a stop request between statements. Returns whether a tracked
+	connection was found for the thread.
+	"""
+	with _sqlite_job_connections_lock:
+		conn = _sqlite_job_connections.get(thread_id)
+	if conn is None:
+		return False
+	conn.interrupt()
+	return True
+
+
+def raise_in_thread(thread_id: int, exception: type[BaseException]) -> bool:
+	"""Schedule `exception` to be raised in the thread's own bytecode loop.
+
+	Unlike interrupt_sqlite_connection, this reaches a job however it spends its
+	time - in plain Python or in many short statements, not just one stuck inside
+	a single long-running statement - because it fires between bytecode
+	instructions rather than inside SQLite's own execution. It still cannot
+	preempt a thread that is blocked inside one long non-SQLite C call until that
+	call returns. Returns whether a thread with this id was found.
+	"""
+	import ctypes
+
+	result = ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_long(thread_id), ctypes.py_object(exception))
+	if result > 1:
+		# Matched more than one thread state: undo it so we don't corrupt an unrelated thread.
+		ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_long(thread_id), None)
+		return False
+	return result == 1
+
+
+class _DeferredEnqueueAfterCommit:
+	"""Keep after-commit jobs pending across intermediate commits."""
+
+	def __init__(self):
+		self.callbacks = CallbackManager()
+		self.parent_callbacks = None
+		self.cancelled = False
+
+	def __enter__(self):
+		self.parent_callbacks = getattr(frappe.local, "deferred_enqueue_after_commit", None)
+		frappe.local.deferred_enqueue_after_commit = self.callbacks
+		return self
+
+	def __exit__(self, exc_type, exc_value, traceback):
+		try:
+			if exc_type is None and not self.cancelled:
+				self._release_after_transaction_commit()
+		finally:
+			if self.parent_callbacks is None:
+				del frappe.local.deferred_enqueue_after_commit
+			else:
+				frappe.local.deferred_enqueue_after_commit = self.parent_callbacks
+			self.callbacks.reset()
+
+	def cancel(self):
+		"""Discard held jobs when a workflow handles an error without raising it."""
+		self.cancelled = True
+
+	def _release_after_transaction_commit(self):
+		"""Move held jobs to the enclosing deferral or the database commit callbacks."""
+		target = self.parent_callbacks or frappe.db.after_commit
+		for callback in self.callbacks.cut(0):
+			target.add(callback)
+
+
+def defer_enqueue_after_commit():
+	"""Hold after-commit jobs across intermediate commits in a larger workflow.
+
+	A clean context exit moves held jobs to the real transaction callbacks. An
+	exception discards them. Call ``cancel`` only when an error is handled inside
+	the context and therefore does not escape it.
+	"""
+	return _DeferredEnqueueAfterCommit()
 
 
 @lru_cache
@@ -97,7 +200,7 @@ def enqueue(
 	job_id: str | None = None,
 	deduplicate=False,
 	at_front_when_starved=False,
-	retry=None,
+	rq_retry: Retry | None = None,
 	**kwargs,
 ) -> Job | Any:
 	"""
@@ -121,6 +224,7 @@ def enqueue(
 	:param job_id: Assigning unique job id, which can be checked using `is_job_enqueued`
 	:param at_front_when_starved: If the queue appears to be starved then new jobs are
 	automatically inserted in LIFO fashion.
+	:param rq_retry: rq.Retry for re-running the job when it fails
 	"""
 	# To handle older implementations
 	is_async = kwargs.pop("async", is_async)
@@ -128,7 +232,12 @@ def enqueue(
 	if deduplicate:
 		if not job_id:
 			frappe.throw(_("`job_id` paramater is required for deduplication."))
-		job = get_job(job_id)
+		try:
+			job = get_job(job_id)
+		except ConnectionError:
+			if not frappe.local.flags.in_migrate:
+				raise
+			job = None
 		if job and job.get_status(refresh=False) in (JobStatus.QUEUED, JobStatus.STARTED):
 			frappe.logger().error(f"Not queueing job {job.id} because it is in queue already")
 			return
@@ -210,11 +319,12 @@ def enqueue(
 			failure_ttl=frappe.conf.get("rq_job_failure_ttl") or RQ_JOB_FAILURE_TTL,
 			result_ttl=frappe.conf.get("rq_results_ttl") or RQ_RESULTS_TTL,
 			job_id=job_id,
-			retry=retry,
+			retry=rq_retry,
 		)
 
 	if enqueue_after_commit:
-		frappe.db.after_commit.add(enqueue_call)
+		callbacks = getattr(frappe.local, "deferred_enqueue_after_commit", None)
+		(callbacks or frappe.db.after_commit).add(enqueue_call)
 		return
 
 	return enqueue_call()
@@ -249,15 +359,31 @@ def run_doc_method(doctype, name, doc_method, **kwargs):
 
 def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True, retry=0):
 	"""Executes job in a worker, performs commit/rollback and logs if there is any error"""
+	previous_job = getattr(frappe.local, "job", None)
+	try:
+		return _execute_job(site, method, event, job_name, kwargs, user=user, is_async=is_async, retry=retry)
+	finally:
+		# sync jobs skip frappe.destroy(), so put back the caller's frappe.local.job;
+		# a retry calls execute_job again, so every call undoes its own change
+		if not is_async:
+			if previous_job is not None:
+				frappe.local.job = previous_job
+			elif hasattr(frappe.local, "job"):
+				del frappe.local.job
+
+
+def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True, retry=0):
 	retval = None
+	retrying = False
 
 	if is_async:
 		frappe.init(site, force=True, is_job=True)
-		frappe.connect()
 		if os.environ.get("CI"):
 			from frappe.tests.utils import toggle_test_mode
 
 			toggle_test_mode(True)
+		frappe.connect()
+		register_sqlite_connection()
 
 		if user:
 			frappe.set_user(user)
@@ -283,25 +409,45 @@ def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True,
 	try:
 		retval = method(**kwargs)
 
-	except (frappe.db.InternalError, frappe.RetryBackgroundJobError) as e:
+	except (
+		frappe.db.InternalError,
+		frappe.QueryDeadlockError,
+		frappe.QueryTimeoutError,
+		frappe.RetryBackgroundJobError,
+	) as e:
 		frappe.db.rollback(chain=True)
 
 		if retry < 5 and (
 			isinstance(e, frappe.RetryBackgroundJobError)
-			or (frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e))
+			or frappe.db.is_deadlocked(e)
+			or frappe.db.is_timedout(e)
 		):
 			# retry the job if
 			# 1213 = deadlock
 			# 1205 = lock wait timeout
 			# or RetryBackgroundJobError is explicitly raised
 			frappe.job.after_job.reset()
-			frappe.destroy()
+			retrying = True
+			if is_async:
+				unregister_sqlite_connection()
+				frappe.destroy()
 			time.sleep(retry + 1)
 
-			return execute_job(site, method, event, job_name, kwargs, is_async=is_async, retry=retry + 1)
+			return execute_job(
+				site,
+				method,
+				event,
+				job_name,
+				kwargs,
+				user=user,
+				is_async=is_async,
+				retry=retry + 1,
+			)
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -309,7 +455,10 @@ def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True,
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:
@@ -317,15 +466,21 @@ def execute_job(site, method, event, job_name, kwargs, user=None, is_async=True,
 		return retval
 
 	finally:
-		if not hasattr(frappe.local, "site"):
-			frappe.init(site, force=True, is_job=True)
-			frappe.connect()
-		for after_job_task in frappe.get_hooks("after_job"):
-			frappe.call(after_job_task, method=method_name, kwargs=kwargs, result=retval)
-		frappe.local.job.after_job.run()
+		if not retrying:
+			if not hasattr(frappe.local, "site"):
+				frappe.init(site, force=True, is_job=True)
+				frappe.connect()
+			for after_job_task in frappe.get_hooks("after_job"):
+				frappe.call(after_job_task, method=method_name, kwargs=kwargs, result=retval)
+			frappe.local.job.after_job.run()
 
-		if is_async:
-			frappe.destroy()
+			if is_async:
+				if os.getenv("FRAPPE_SENTRY_DSN"):
+					import sentry_sdk
+
+					sentry_sdk.flush()
+				unregister_sqlite_connection()
+				frappe.destroy()
 
 
 def start_worker(
@@ -358,7 +513,7 @@ def start_worker(
 	if quiet:
 		logging_level = "WARNING"
 
-	worker = Worker(queues, connection=redis_connection)
+	worker = FrappeBaseWorker(queues, connection=redis_connection)
 	worker.work(
 		logging_level=logging_level,
 		burst=burst,
@@ -369,7 +524,41 @@ def start_worker(
 	)
 
 
-class FrappeWorker(Worker):
+def log_rq_as_json():
+	"""Make RQ write its own log as JSON Lines, without the arguments of the job."""
+	rq_logger = logging.getLogger("rq")
+	if rq_logger.handlers:
+		return
+
+	handler = logging.StreamHandler()
+	handler.setFormatter(frappe.utils.logger.JSONFormatter("rq"))
+	handler.addFilter(remove_job_arguments)
+	rq_logger.addHandler(handler)
+	rq_logger.propagate = False
+
+
+def remove_job_arguments(record: logging.LogRecord) -> bool:
+	record.__dict__.pop("arguments", None)
+	record.__dict__.pop("kwargs", None)
+	return True
+
+
+class FrappeBaseWorker(Worker):
+	def work(self, *args, **kwargs):
+		if frappe.utils.logger.json_logging:
+			log_rq_as_json()
+		return super().work(*args, **kwargs)
+
+	def heartbeat(self, *args, **kwargs):
+		"""Re-register if the worker key expired, e.g. after host sleep or a Redis restart."""
+		# RQ keeps writing to an expired key, leaving a hash without pid or queues.
+		if not self.connection.hexists(self.key, "birth"):
+			self.connection.delete(self.key)
+			self.register_birth()
+		return super().heartbeat(*args, **kwargs)
+
+
+class FrappeWorker(FrappeBaseWorker):
 	def work(self, *args, **kwargs):
 		self.start_frappe_scheduler()
 		kwargs["with_scheduler"] = False  # Always disable RQ scheduler
@@ -466,6 +655,9 @@ def start_worker_pool(
 		multiprocessing.set_start_method("fork", force=True)
 		worker_klass = FrappeWorker
 
+	if frappe.utils.logger.json_logging:
+		log_rq_as_json()
+
 	pool = WorkerPool(
 		queues=queues,
 		connection=redis_connection,
@@ -502,7 +694,9 @@ def get_jobs(site=None, queue=None, key="method"):
 		q = get_queue(_queue)
 		jobs = q.jobs + get_running_jobs_in_queue(q)
 		for job in jobs:
-			if job.kwargs.get("site"):
+			if not (queue_args := get_queue_args(job)):
+				continue
+			if queue_args.get("site"):
 				# if job belongs to current site, or if all jobs are requested
 				if (job.kwargs["site"] == site) or site is None:
 					add_to_dict(job)
@@ -543,6 +737,14 @@ def get_running_jobs_in_queue(queue):
 		if current_job:
 			jobs.append(current_job)
 	return jobs
+
+
+def get_queue_args(job: Job) -> dict:
+	"""Return the arguments `enqueue` stored on the job, or an empty dict when they no longer load (e.g. its method was renamed)."""
+	try:
+		return job.kwargs
+	except DeserializationError:
+		return {}
 
 
 def get_queue(qtype: str, is_async: bool = True) -> Queue:
@@ -722,7 +924,7 @@ def truncate_failed_registry(job, connection, type, value, traceback):
 	"""Ensures that number of failed jobs don't exceed specified limits."""
 	from frappe.utils import create_batch
 
-	conf = frappe.conf if frappe.conf else frappe.get_conf(site=job.kwargs.get("site"))
+	conf = frappe.conf if frappe.conf else frappe.get_conf(site=get_queue_args(job).get("site"))
 	limit = (conf.get("rq_failed_jobs_limit") or RQ_FAILED_JOBS_LIMIT) - 1
 
 	for queue in get_queues(connection=connection):
@@ -810,6 +1012,7 @@ def mapreduce(
 	data: str,
 	document_type: str,
 	document_name: str,
+	job_name: str,
 ):
 	doc = frappe.new_doc("MapReduce Job")
 	doc.map = map_method
@@ -818,16 +1021,34 @@ def mapreduce(
 	doc.data = frappe.json.dumps(data)
 	doc.document_type = document_type
 	doc.document_name = document_name
+	doc.job_name = job_name
 	doc.insert().submit()
 	return doc
 
 
 def cancel_mapreduce_job(document_type: str, document_name: str):
 	jobs = frappe.db.get_all(
-		"MapReduce Job", {"document_type": document_type, "document_name": document_name}
+		"MapReduce Job", {"document_type": document_type, "document_name": document_name, "docstatus": 1}
 	)
 	for j in jobs:
 		frappe.get_doc("MapReduce Job", j.name).cancel()
+
+	# stop running background task
+	if jobs:
+		if tasks := frappe.db.get_all(
+			"Background Task",
+			filters={
+				"status": ["in", ["Queued", "Running"]],
+				"ref_doctype": "MapReduce Job",
+				"ref_docname": ["in", [j.name for j in jobs]],
+			},
+			fields="task_id",
+			pluck="task_id",
+		):
+			from frappe.core.doctype.background_task.background_task import stop_task
+
+			for t in tasks:
+				stop_task(task_id=t)
 
 
 def remove_mapreduce_job(document_type: str, document_name: str):

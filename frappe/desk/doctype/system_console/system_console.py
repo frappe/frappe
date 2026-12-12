@@ -58,7 +58,7 @@ def execute_code(doc: str | dict):
 	return console.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def show_processlist():
 	frappe.only_for("System Manager")
 	return _show_processlist()
@@ -76,7 +76,8 @@ def _show_processlist():
 				state AS "State",
 				query AS "Info",
 				wait_event AS "Progress"
-			FROM pg_stat_activity""",
+			FROM pg_stat_activity
+			WHERE datname = current_database()""",
 			"mariadb": "show full processlist",
 		},
 		as_dict=True,

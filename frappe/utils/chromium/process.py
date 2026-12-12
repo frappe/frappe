@@ -1,5 +1,6 @@
 import os
 import platform
+import signal
 import subprocess
 import threading
 import time
@@ -96,7 +97,7 @@ class ChromiumManager:
 		# TODO: Better Implement logic to support for persistent chrome proccess.
 		self.USE_PERSISTENT_CHROMIUM = site_config.get("use_persistent_chromium", False)
 		#  time to wait for chromium to start and provide dev tools url used in _set_devtools_url.
-		self.START_TIMEOUT = site_config.get("chromium_start_timeout", 3)
+		self.START_TIMEOUT = site_config.get("chromium_start_timeout", 10)
 		# Allow a single PDF request to opt into interactive Chromium debugging in developer mode only.
 		self.debug_mode = frappe.conf.developer_mode and bool(frappe.form_dict.get("pdf_debug"))
 
@@ -144,8 +145,11 @@ class ChromiumManager:
 					# 0 will automatically select a random open port from the ephemeral port range.
 					"--remote-debugging-port=0",
 					"--disable-gpu",  # GPU is not available in production environment.
+					"--in-process-gpu",
+					"--enable-features=NetworkServiceInProcess2",
 					"--disable-field-trial-config",
 					"--disable-background-networking",
+					"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 					"--disable-background-timer-throttling",
 					"--disable-backgrounding-occluded-windows",
 					"--disable-back-forward-cache",
@@ -157,7 +161,7 @@ class ChromiumManager:
 					"--disable-default-apps",
 					"--disable-dev-shm-usage",
 					"--disable-extensions",
-					"--disable-features=ImprovedCookieControls,LazyFrameLoading,GlobalMediaControls,DestroyProfileOnBrowserClose,MediaRouter,DialMediaRouteProvider,AcceptCHFrame,AutoExpandDetailsElement,CertificateTransparencyComponentUpdater,AvoidUnnecessaryBeforeUnloadCheckSync,Translate,HttpsUpgrades,PaintHolding,ThirdPartyStoragePartitioning,LensOverlay,PlzDedicatedWorker",
+					"--disable-features=ImprovedCookieControls,LazyFrameLoading,GlobalMediaControls,DestroyProfileOnBrowserClose,MediaRouter,DialMediaRouteProvider,AcceptCHFrame,AutoExpandDetailsElement,CertificateTransparencyComponentUpdater,AvoidUnnecessaryBeforeUnloadCheckSync,Translate,HttpsUpgrades,PaintHolding,ThirdPartyStoragePartitioning,LensOverlay,PlzDedicatedWorker,LocalNetworkAccessChecks",
 					"--allow-pre-commit-input",
 					"--disable-hang-monitor",
 					"--disable-ipc-flooding-protection",
@@ -217,26 +221,63 @@ class ChromiumManager:
 			)
 		else:
 			self._chromium_process = subprocess.Popen(
-				command_args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace"
+				command_args,
+				stdout=subprocess.DEVNULL,
+				stderr=subprocess.PIPE,
+				text=True,
+				errors="replace",
+				start_new_session=True,
 			)
 		return self._chromium_process
+
+	def _stop_chromium_process(self):
+		self._signal_chromium()
+		try:
+			self._chromium_process.wait(timeout=5)
+		except subprocess.TimeoutExpired:
+			self._signal_chromium(kill=True)
+			self._chromium_process.wait()
+		self._chromium_process.stderr.close()
+
+	def _signal_chromium(self, kill=False):
+		process = self._chromium_process
+		if platform.system().lower() == "windows":
+			process.kill() if kill else process.terminate()
+			return
+		try:
+			os.killpg(process.pid, signal.SIGKILL if kill else signal.SIGTERM)
+		except ProcessLookupError:
+			pass
+		except PermissionError:
+			process.kill() if kill else process.terminate()
 
 	def _reap_orphaned_chromium(self):
 		"""Kill chromium processes leaked by dead workers.
 
 		Cleanup normally happens in the caller's `finally`, but a worker killed
 		mid-render (dev auto-reload, SIGKILL, crash) never runs it and its
-		chromium survives forever. Such processes are reparented to init/launchd
-		(ppid 1), so kill anything running this bench's chromium binary whose
-		parent is gone before starting a new one.
+		chromium survives forever. Such processes are reparented to init, launchd
+		or a subreaper like `systemd --user`, so before starting a new one kill
+		every headless process of this bench's chromium binary whose parent is
+		pid 1. For the binary downloaded into the bench, which nothing else runs,
+		a parent that is neither a Python worker nor chromium itself counts too.
 		"""
 		chromium_path = os.path.realpath(self._chromium_path)
+		owners = {psutil.Process().exe(), chromium_path}
+		bench_chromium_dir = os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		is_bench_chromium = chromium_path.startswith(bench_chromium_dir)
 		for proc in psutil.process_iter(["exe", "ppid", "cmdline"]):
 			try:
 				if (
-					proc.info["ppid"] == 1
-					and proc.info["exe"] == chromium_path
+					proc.info["exe"] == chromium_path
 					and "--headless" in (proc.info["cmdline"] or [])
+					and (
+						proc.info["ppid"] == 1
+						or (
+							is_bench_chromium
+							and os.path.realpath(psutil.Process(proc.info["ppid"]).exe()) not in owners
+						)
+					)
 				):
 					for child in proc.children(recursive=True):
 						child.kill()
@@ -244,7 +285,12 @@ class ChromiumManager:
 			except (psutil.NoSuchProcess, psutil.AccessDenied):
 				continue
 
-	def _set_devtools_url(self):
+	def _set_devtools_url(self, retry=True):
+		with ChromiumManager._lock:
+			if not self._devtools_url:
+				self._set_devtools_url_locked(retry)
+
+	def _set_devtools_url_locked(self, retry):
 		"""
 		Monitor Chromium's stderr for the DevTools WebSocket URL
 		----------------
@@ -278,7 +324,14 @@ class ChromiumManager:
 			self._drain_stderr(stderr)
 			return
 
-		self._raise_start_failure(output)
+		try:
+			self._raise_start_failure(output)
+		except TimeoutError:
+			if not retry:
+				raise
+			self._stop_chromium_process()
+			self.start_chromium_process(debug=self.debug_mode)
+			self._set_devtools_url(retry=False)
 
 	def _drain_stderr(self, stderr):
 		"""Keep reading chromium's stderr for the rest of its lifetime.
@@ -301,7 +354,7 @@ class ChromiumManager:
 		chromium_output = "".join(output).strip() or "<no output on stderr>"
 
 		if exit_code is None:
-			self._chromium_process.terminate()
+			self._signal_chromium()
 			raise TimeoutError(
 				f"Chromium did not report a DevTools URL within {self.START_TIMEOUT}s. "
 				f"Raise `chromium_start_timeout` in site config if this machine is slow.\n"
@@ -322,21 +375,16 @@ class ChromiumManager:
 
 	def _close_browser_locked(self):
 		if self._browsers:
-			frappe.log("Cannot close Chromium as there are active browser instances.")
+			frappe.logger("pdf").info("Cannot close Chromium as there are active browser instances.")
 			return
 		if getattr(self, "USE_PERSISTENT_CHROMIUM", False):
 			return
 		if self._chromium_process:
-			self._chromium_process.terminate()
-			try:
-				self._chromium_process.wait(timeout=5)
-			except subprocess.TimeoutExpired:
-				self._chromium_process.kill()
-				self._chromium_process.wait()
+			self._stop_chromium_process()
 		ChromiumManager._instance = None
 		self._chromium_process = None
 		self._devtools_url = None
-		frappe.log("Headless Chromium closed successfully.")
+		frappe.logger("pdf").info("Headless Chromium closed successfully.")
 
 	def detach_debug_browser(self):
 		"""

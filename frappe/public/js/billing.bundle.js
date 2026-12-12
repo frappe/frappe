@@ -16,8 +16,20 @@ $(document).ready(function () {
 
 		// the card template renders the message as-is, so the link can sit inside the sentence
 		const partners_link = `<a class="frappe-card-link" href="${getFrappePartnersUrl()}" target="_blank" rel="noopener noreferrer">partners</a>`;
+		let upgrade_message = `Please upgrade for uninterrupted services. Take help from our ${partners_link} to get started.`;
+		const consulting_cta = site_info.consulting_cta;
+		if (consulting_cta) {
+			// a real href keeps the link focusable and activatable with Enter
+			const talk_to_us_link = `<a class="frappe-card-link trial-talk-to-us" href="#">${__(
+				"Talk to us"
+			)}</a>`;
+			upgrade_message = __(
+				"Please upgrade for uninterrupted services. {0} to get started.",
+				[talk_to_us_link]
+			);
+		}
 		const banner_message = isFCUser
-			? `Please upgrade for uninterrupted services. Take help from our ${partners_link} to get started.`
+			? upgrade_message
 			: "Please contact your system administrator to upgrade your plan.";
 		let card_args = {
 			title: `Your trial ends in ${trial_end_string}`,
@@ -61,6 +73,9 @@ $(document).ready(function () {
 				if (site_info.trial_end_date && trial_end_date > new Date()) {
 					card_args.parent = $(".icons-container").first();
 					let banner_card = new frappe.ui.Card(card_args);
+					if (consulting_cta) {
+						bindTalkToUs(banner_card);
+					}
 				}
 				addManageBillingDropdown(data.desktop);
 
@@ -71,6 +86,67 @@ $(document).ready(function () {
 		});
 	}
 });
+
+let cloudTrial;
+
+$(document).on("desktop_screen", function (event, data) {
+	const cloud_settings = frappe.boot.cloud_settings;
+	if (!cloud_settings?.enabled || !frappe.boot.setup_complete || frappe.is_mobile()) return;
+
+	cloudTrial ??= frappe
+		.call({
+			method: "frappe.integrations.frappe_providers.cloud_settings.get_billing",
+			type: "GET",
+			silent: true,
+		})
+		.then((r) => r.message?.trial)
+		.catch(() => null);
+
+	cloudTrial.then((trial) => {
+		if (trial?.state !== "Active" || trial.held) return;
+		const partners_link = `<a class="frappe-card-link" href="${getFrappePartnersUrl()}" target="_blank" rel="noopener noreferrer">${__(
+			"partners"
+		)}</a>`;
+		new frappe.ui.Card({
+			parent: $(".icons-container").first(),
+			title: getCloudTrialTitle(trial.days_left),
+			message: __(
+				"Please upgrade for uninterrupted services. Take help from our {0} to get started.",
+				[partners_link]
+			),
+			outline: true,
+			close_button: true,
+			popper: true,
+			primary_button_alignment: "right",
+			primary_action_in_header: true,
+			dismiss_key: `${cloud_settings.site_name}_trial_card_time`,
+			dismiss_it_for: "day",
+			primary_action_label: __("Upgrade"),
+			styles: {
+				"frappe-card-button-bg-color": "var(--surface-gray-2)",
+				"frappe-card-button-color": "var(--ink-gray-7)",
+				"frappe-card-button-outline": "var(--ink-gray-7)",
+			},
+			primary_action: () =>
+				data.desktop.open_cloud_settings(cloud_settings, { tab: "billing" }),
+		});
+	});
+});
+
+function getCloudTrialTitle(days_left) {
+	if (days_left <= 0) return __("Your trial ends today");
+	if (days_left === 1) return __("Your trial ends in 1 day");
+	return __("Your trial ends in {0} days", [days_left]);
+}
+
+function bindTalkToUs(banner_card) {
+	banner_card.card.find(".trial-talk-to-us").on("click", function (event) {
+		event.preventDefault();
+		frappe.require("talk_to_us.bundle.js", () => {
+			frappe.ui.talk_to_us.show();
+		});
+	});
+}
 
 function setErrorMessage(message) {
 	$("#fc-login-error").text(message);

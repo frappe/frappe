@@ -16,9 +16,24 @@ class TestBulkUpdate(IntegrationTestCase):
 		super().setUpClass()
 		cls.doctype = new_doctype(is_submittable=1, custom=1).insert().name
 		cls.child_doctype = new_doctype(istable=1, custom=1).insert().name
-		frappe.db.commit()
+		# Schema fixtures must exist before worker processes load their documents.
+		frappe.db.commit()  # nosemgrep
 		for _ in range(50):
 			frappe.new_doc(cls.doctype, some_fieldname=frappe.mock("name")).insert()
+		# Workers have their own database connections, so publish the fixtures
+		# and release SQLite's single writer slot before a job is enqueued.
+		frappe.db.commit()  # nosemgrep
+
+	@classmethod
+	def tearDownClass(cls) -> None:
+		# Committed fixtures cannot be removed by the test framework's rollback.
+		try:
+			for doctype in (cls.doctype, cls.child_doctype):
+				if frappe.db.exists("DocType", doctype):
+					frappe.delete_doc("DocType", doctype, force=True)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDownClass()
 
 	@timeout()
 	def wait_for_assertion(self, assertion):
@@ -43,11 +58,14 @@ class TestBulkUpdate(IntegrationTestCase):
 
 		unsubmitted = frappe.get_all(self.doctype, {"docstatus": 0}, limit=20, pluck="name")
 		submit_cancel_or_update_docs(self.doctype, unsubmitted, action="submit")
+		# enqueue_task only queues the job on frappe.db.after_commit.
+		frappe.db.commit()  # nosemgrep
 
 		self.wait_for_assertion(lambda: check_docstatus(unsubmitted, 1))
 
 		submitted = frappe.get_all(self.doctype, {"docstatus": 1}, limit=20, pluck="name")
 		submit_cancel_or_update_docs(self.doctype, submitted, action="cancel")
+		frappe.db.commit()  # nosemgrep
 		self.wait_for_assertion(lambda: check_docstatus(submitted, 2))
 
 	@requires_test_service(TestService.BACKGROUND_WORKER)
@@ -67,6 +85,8 @@ class TestBulkUpdate(IntegrationTestCase):
 		submit_cancel_or_update_docs(
 			self.doctype, docnames_bg, action="update", data={"some_fieldname": "_Test Background"}
 		)
+		# enqueue_task only queues the job on frappe.db.after_commit.
+		frappe.db.commit()  # nosemgrep
 
 		self.wait_for_assertion(lambda: check_field_values(docnames_bg, "_Test Background"))
 
@@ -77,14 +97,16 @@ class TestBulkUpdate(IntegrationTestCase):
 			"fields", {"fieldname": "child_table", "fieldtype": "Table", "options": self.child_doctype}
 		)
 		doctype_doc.save()
-		frappe.db.commit()
+		# The worker must see the child table added by this schema change.
+		frappe.db.commit()  # nosemgrep
 
 		existing_docs = frappe.get_all(self.doctype, {"docstatus": 0}, pluck="name")
 		for docname in existing_docs:
 			doc = frappe.get_doc(self.doctype, docname)
 			doc.append("child_table", {"some_fieldname": "_Test Child Value"})
 			doc.save()
-		frappe.db.commit()
+		# Publish child rows before the background update reads them.
+		frappe.db.commit()  # nosemgrep
 
 		update_data = {
 			"child_table_updates": {
@@ -106,6 +128,8 @@ class TestBulkUpdate(IntegrationTestCase):
 
 		docnames_bg = frappe.get_all(self.doctype, {"docstatus": 0}, limit=20, pluck="name")
 		submit_cancel_or_update_docs(self.doctype, docnames_bg, action="update", data=update_data)
+		# enqueue_task only queues the job on frappe.db.after_commit.
+		frappe.db.commit()  # nosemgrep
 		self.wait_for_assertion(lambda: check_child_field(docnames_bg, "_Test Child Updated"))
 
 	def test_bulk_update_conditions(self):
@@ -148,4 +172,5 @@ class TestBulkUpdate(IntegrationTestCase):
 		finally:
 			for name in todo_names:
 				frappe.delete_doc("ToDo", name)
-			frappe.db.commit()
+			# bulk_update can commit, so its durable fixtures need durable cleanup.
+			frappe.db.commit()  # nosemgrep

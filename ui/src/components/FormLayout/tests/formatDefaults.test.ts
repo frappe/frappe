@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { computed } from 'vue'
 import {
+  dateTimeFormats,
   getFormatDefaults,
   resetFormatDefaults,
   setFormatDefaults,
@@ -17,7 +18,19 @@ describe('getFormatDefaults', () => {
     expect(getFormatDefaults()).toEqual({
       number_format: DEFAULT_NUMBER_FORMAT,
       rounding_method: DEFAULT_ROUNDING_METHOD,
+      date_format: 'yyyy-mm-dd',
     })
+  })
+
+  // An app with no sysdefaults keeps the pickers' old look: ISO dates, no seconds on a Time.
+  it("keeps frappe-ui's picker looks when boot has no date or time format", () => {
+    expect(dateTimeFormats()).toEqual({
+      date: 'YYYY-MM-DD',
+      time: 'HH:mm',
+      datetime: 'YYYY-MM-DD HH:mm:ss',
+    })
+    setFormatDefaults({ date_format: 'mm/dd/yyyy', time_format: 'HH:mm' })
+    expect(dateTimeFormats().datetime).toBe('MM/DD/YYYY HH:mm')
   })
 
   it('lets an override beat the lib fallback', () => {
@@ -61,6 +74,7 @@ describe('getFormatDefaults — window.sysdefaults (boot) layer', () => {
         number_format: '# ###.##',
         currency: 'JPY',
         currency_precision: '0',
+        date_format: 'mm-dd-yyyy',
         float_precision: '', // blank boot value must NOT clobber a fallback
       },
     }
@@ -75,6 +89,10 @@ describe('getFormatDefaults — window.sysdefaults (boot) layer', () => {
     expect(d.number_format).toBe('# ###.##')
     expect(d.currency).toBe('JPY')
     expect(d.currency_precision).toBe('0')
+  })
+
+  it("shows dates in boot's date_format", () => {
+    expect(dateTimeFormats().date).toBe('MM-DD-YYYY')
   })
 
   it('drops blank boot values so the fallback survives', () => {

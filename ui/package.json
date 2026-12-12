@@ -9,6 +9,10 @@
       "import": "./src/index.ts",
       "types": "./src/index.ts"
     },
+    "./socket": {
+      "import": "./src/socket.ts",
+      "types": "./src/socket.ts"
+    },
     "./FormLayout": {
       "import": "./src/components/FormLayout/index.ts",
       "types": "./src/components/FormLayout/index.ts"
@@ -17,9 +21,21 @@
       "import": "./src/components/ActivityTimeline/index.ts",
       "types": "./src/components/ActivityTimeline/index.ts"
     },
+    "./FlowChat": {
+      "import": "./src/components/FlowChat/index.ts",
+      "types": "./src/components/FlowChat/index.ts"
+    },
     "./FileUpload": {
       "import": "./src/components/FileUpload/index.ts",
       "types": "./src/components/FileUpload/index.ts"
+    },
+    "./EmailAccounts": {
+      "import": "./src/components/EmailAccounts/index.ts",
+      "types": "./src/components/EmailAccounts/index.ts"
+    },
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
     },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
@@ -28,6 +44,14 @@
     "./experimental/List": {
       "import": "./src/experimental/List/index.ts",
       "types": "./src/experimental/List/index.ts"
+    },
+    "./AutomationCanvas": {
+      "import": "./src/components/AutomationCanvas/index.ts",
+      "types": "./src/components/AutomationCanvas/index.ts"
+    },
+    "./AutomationBuilder": {
+      "import": "./src/components/AutomationBuilder/index.ts",
+      "types": "./src/components/AutomationBuilder/index.ts"
     },
     "./ListView": {
       "import": "./src/components/ListView/index.ts",
@@ -53,9 +77,17 @@
       "import": "./src/components/ColumnSettings/index.ts",
       "types": "./src/components/ColumnSettings/index.ts"
     },
+    "./GroupBy": {
+      "import": "./src/components/GroupBy/index.ts",
+      "types": "./src/components/GroupBy/index.ts"
+    },
     "./fields": {
       "import": "./src/components/Fields/index.ts",
       "types": "./src/components/Fields/index.ts"
+    },
+    "./mobile": {
+      "import": "./src/mobile/index.ts",
+      "types": "./src/mobile/index.ts"
     },
     "./utils": {
       "import": "./src/utils/index.ts",
@@ -91,18 +123,38 @@
   "author": "Frappe Technologies Pvt. Ltd.",
   "license": "MIT",
   "dependencies": {
-    "dompurify": "^3.4.0",
+    "@vue-flow/background": "^1.3.2",
+    "@vue-flow/core": "^1.48.2",
     "cropperjs": "^2.1.1",
+    "dompurify": "^3.4.0",
     "leaflet": "^1.9.4",
     "leaflet-draw": "^1.0.4",
     "leaflet.locatecontrol": "^0.89.0",
+    "marked": "^15.0.12",
     "vuedraggable": "^4.1.0"
   },
   "peerDependencies": {
+    "@codemirror/lang-css": "^6.0.0",
+    "@codemirror/lang-html": "^6.0.0",
+    "@codemirror/lang-javascript": "^6.0.0",
+    "@codemirror/lang-json": "^6.0.0",
+    "@codemirror/lang-markdown": "^6.0.0",
+    "@codemirror/lang-python": "^6.0.0",
+    "@codemirror/lang-sass": "^6.0.0",
+    "@codemirror/lang-sql": "^6.0.0",
+    "@codemirror/lang-xml": "^6.0.0",
+    "@codemirror/lang-yaml": "^6.0.0",
+    "@codemirror/lint": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@lobehub/icons-static-svg": "^1.94.0",
     "@vitejs/plugin-vue": ">=4",
     "@vueuse/core": ">=10.4.1",
     "autoprefixer": "^10.4.0",
-    "frappe-ui": ">=1.0.0-beta.63",
+    "frappe-ui": ">=1.1.0",
+    "highlight.js": "^11.0.0",
+    "lowlight": "^3.3.0",
+    "socket.io-client": "^4.0.0",
     "tailwindcss": "^3.4.0",
     "typescript": ">=5",
     "vite": ">=4",
@@ -110,10 +162,52 @@
     "vue-router": "^4.1.5"
   },
   "peerDependenciesMeta": {
+    "@codemirror/lang-css": {
+      "optional": true
+    },
+    "@codemirror/lang-html": {
+      "optional": true
+    },
+    "@codemirror/lang-javascript": {
+      "optional": true
+    },
+    "@codemirror/lang-json": {
+      "optional": true
+    },
+    "@codemirror/lang-markdown": {
+      "optional": true
+    },
+    "@codemirror/lang-python": {
+      "optional": true
+    },
+    "@codemirror/lang-sass": {
+      "optional": true
+    },
+    "@codemirror/lang-sql": {
+      "optional": true
+    },
+    "@codemirror/lang-xml": {
+      "optional": true
+    },
+    "@codemirror/lang-yaml": {
+      "optional": true
+    },
+    "@codemirror/lint": {
+      "optional": true
+    },
+    "@lobehub/icons-static-svg": {
+      "optional": true
+    },
     "@vitejs/plugin-vue": {
       "optional": true
     },
     "autoprefixer": {
+      "optional": true
+    },
+    "highlight.js": {
+      "optional": true
+    },
+    "socket.io-client": {
       "optional": true
     },
     "tailwindcss": {

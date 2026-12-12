@@ -13,45 +13,21 @@ frappe.ui.form.ControlColor = class ControlColor extends frappe.ui.form.ControlD
 			parent: picker_wrapper[0],
 			color: this.get_color(),
 			swatches: [
-				"#449CF0",
-				"#ECAD4B",
-				"#29CD42",
-				"#761ACB",
-				"#CB2929",
-				"#ED6396",
-				"#29CD42",
-				"#4463F0",
-				"#EC864B",
-				"#4F9DD9",
-				"#39E4A5",
-				"#B4CD29",
+				"#171717",
+				"#7c7c7c",
+				"#ce2c2c",
+				"#d35a09",
+				"#ca7e0c",
+				"#ab790d",
+				"#268c5c",
+				"#0a857b",
+				"#1f8cad",
+				"#077ddf",
+				"#6e57d1",
+				"#8e49ca",
+				"#cf3a96",
 			],
 		});
-
-		this.$wrapper
-			.popover({
-				trigger: "manual",
-				offset: `${-this.$wrapper.width() / 4}, 5`,
-				boundary: "viewport",
-				placement: "bottom",
-				template: `
-				<div class="popover color-picker-popover">
-					<div class="picker-arrow arrow"></div>
-					<div class="popover-body popover-content"></div>
-				</div>
-			`,
-				content: () => picker_wrapper,
-				html: true,
-			})
-			.on("show.bs.popover", () => {
-				setTimeout(() => {
-					this.picker.refresh();
-				}, 10);
-			})
-			.on("hidden.bs.popover", () => {
-				$("body").off("click.color-popover");
-				$(window).off("hashchange.color-popover");
-			});
 
 		this.picker.on_change = (color) => {
 			this.set_value(color);
@@ -62,24 +38,24 @@ frappe.ui.form.ControlColor = class ControlColor extends frappe.ui.form.ControlD
 			this.selected_color.insertAfter(this.$input);
 		}
 
-		this.$wrapper
-			.find(".selected-color")
-			.parent()
-			.on("click", (e) => {
-				this.$wrapper.popover("toggle");
+		const $trigger = this.$wrapper.find(".selected-color").parent();
+		this.popover = new frappe.ui.Popover({
+			trigger: $trigger,
+			content: () => picker_wrapper[0],
+			css_class: "color-picker-popover",
+			on_open: () => {
+				this.$input.trigger("focus");
 				if (!this.get_color()) {
 					this.$input.val("");
 				}
-				e.stopPropagation();
-				$("body").on("click.color-popover", (ev) => {
-					if (!$(ev.target).parents().is(".popover")) {
-						this.$wrapper.popover("hide");
-					}
-				});
-				$(window).on("hashchange.color-popover", () => {
-					this.$wrapper.popover("hide");
-				});
-			});
+				const color = this.get_color();
+				if (color) this.picker.set_color(color);
+				this.picker.refresh();
+				$(window).on("hashchange.color-popover", () => this.popover.close());
+			},
+			on_close: () => $(window).off("hashchange.color-popover"),
+		});
+		$trigger.on("click", (e) => e.stopPropagation());
 	}
 
 	refresh() {

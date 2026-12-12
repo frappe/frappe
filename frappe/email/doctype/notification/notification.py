@@ -11,13 +11,25 @@ from frappe import _
 from frappe.core.doctype.role.role import get_info_based_on_role, get_user_info
 from frappe.core.doctype.sms_settings.sms_settings import _send_sms as send_via_sms_gateway
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-from frappe.integrations.doctype.slack_webhook_url.slack_webhook_url import send_slack_message
+from frappe.integrations.doctype.notification_webhook_url.notification_webhook_url import (
+	NotificationWebhookURL,
+)
 from frappe.model.document import Document
 from frappe.modules.utils import export_module_json, get_doc_module
-from frappe.utils import add_to_date, cast, cint, now_datetime, nowdate, validate_email_address
+from frappe.utils import (
+	add_to_date,
+	cast,
+	cint,
+	get_email_addresses,
+	get_user_display_id,
+	now_datetime,
+	nowdate,
+	validate_email_address,
+)
 from frappe.utils.data import evaluate_filters
 from frappe.utils.jinja import validate_template
-from frappe.utils.safe_exec import get_safe_globals
+from frappe.utils.safe_exec import expression_safe_globals, get_safe_globals
+from frappe.www.printview import validate_print_for_docstatus
 
 FORMATS = {"HTML": ".html", "Markdown": ".md", "Plain Text": ".txt"}
 FORBIDDEN_DOCUMENT_TYPES = frozenset(("Email Queue",))
@@ -38,7 +50,7 @@ class Notification(Document):
 
 		attach_files: DF.Literal["", "From Field", "All"]
 		attach_print: DF.Check
-		channel: DF.Literal["Email", "Slack", "System Notification", "SMS"]
+		channel: DF.Literal["Email", "Webhook", "System Notification", "SMS"]
 		condition: DF.Code | None
 		condition_type: DF.Literal["Python", "Filters"]
 		date_changed: DF.Literal[None]
@@ -46,6 +58,7 @@ class Notification(Document):
 		datetime_last_run: DF.Datetime | None
 		days_in_advance: DF.Int
 		document_type: DF.Link
+		email_template: DF.Link | None
 		enabled: DF.Check
 		event: DF.Literal[
 			"",
@@ -69,6 +82,7 @@ class Notification(Document):
 		minutes_offset: DF.Int
 		module: DF.Link | None
 		notification_type: DF.Link | None
+		notification_webhook_url: DF.Link | None
 		print_format: DF.Link | None
 		property_value: DF.Data | None
 		recipients: DF.Table[NotificationRecipient]
@@ -77,10 +91,19 @@ class Notification(Document):
 		sender: DF.Link | None
 		sender_email: DF.Data | None
 		set_property_after_alert: DF.Literal[None]
-		slack_webhook_url: DF.Link | None
 		subject: DF.Data | None
 		value_changed: DF.Literal[None]
 	# end: auto-generated types
+
+	@classmethod
+	def prepare_for_import(cls, docdict: dict) -> None:
+		"""Normalize Slack notifications shipped by older app fixtures and JSON exports."""
+		if docdict.get("channel") != "Slack":
+			return
+		docdict["channel"] = "Webhook"
+		if not docdict.get("notification_webhook_url") and docdict.get("slack_webhook_url"):
+			docdict["notification_webhook_url"] = docdict["slack_webhook_url"]
+		docdict.pop("slack_webhook_url", None)
 
 	def onload(self):
 		"""load message"""
@@ -93,14 +116,14 @@ class Notification(Document):
 
 	# START: PreviewRenderer API
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_meets_condition(self, preview_document: str | int):
 		if not self.condition and not self.filters:
 			return _("Yes")
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
 			if self.condition_type == "Python":
-				context = get_context(doc)
+				context = get_condition_context(doc)
 				return _("Yes") if frappe.safe_eval(self.condition, eval_locals=context) else _("No")
 			elif self.condition_type == "Filters":
 				return _("Yes") if evaluate_filters(doc, json.loads(self.filters)) else _("No")
@@ -108,31 +131,34 @@ class Notification(Document):
 			frappe.local.message_log = []
 			return _("Failed to evaluate conditions: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_message(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
-			context = get_context(doc)
-			context.update({"alert": self, "comments": None})
-			if doc.get("_comments"):
-				context["comments"] = json.loads(doc.get("_comments"))
-			if self.is_standard:
-				self.load_standard_properties(context)
-			msg = frappe.render_template(self.message, context, restrict_globals=True)
+			template_content = self.get_email_template_content(doc)
+			if template_content:
+				msg = template_content["message"]
+			else:
+				context = get_context(doc)
+				context.update({"alert": self, "comments": get_comments_for_context(doc)})
+				if self.is_standard:
+					self.load_standard_properties(context)
+				msg = frappe.render_template(self.message, context, restrict_globals=True)
 			if self.channel == "SMS":
 				return frappe.utils.strip_html_tags(msg)
 			return msg
 		except Exception as e:
 			return _("Failed to render message: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_subject(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
+			template_content = self.get_email_template_content(doc)
+			if template_content:
+				return template_content["subject"] or _("No subject")
 			context = get_context(doc)
-			context.update({"alert": self, "comments": None})
-			if doc.get("_comments"):
-				context["comments"] = json.loads(doc.get("_comments"))
+			context.update({"alert": self, "comments": get_comments_for_context(doc)})
 			if self.is_standard:
 				self.load_standard_properties(context)
 			if not self.subject:
@@ -149,10 +175,27 @@ class Notification(Document):
 		self.remove_invalid_condition()
 
 	def validate(self):
-		if self.channel in ("Email", "Slack", "System Notification"):
+		if self.channel in ("Email", "Webhook", "System Notification"):
 			validate_template(self.subject)
 
 		validate_template(self.message)
+		self.sender_email = (
+			frappe.db.get_value("Email Account", self.sender, "email_id") if self.sender else None
+		)
+		if self.channel in ("Email", "Webhook", "System Notification") and not (
+			self.email_template or self.subject
+		):
+			frappe.throw(
+				_("{0} is required").format(frappe.bold(_(self.meta.get_label("subject")))),
+				frappe.MandatoryError,
+			)
+
+		if self.channel == "Webhook" and not self.notification_webhook_url:
+			frappe.throw(
+				_("Notification Webhook URL is required for the Webhook channel"),
+				frappe.MandatoryError,
+				title=_("Missing Webhook URL"),
+			)
 
 		if self.event in ("Days Before", "Days After") and not self.date_changed:
 			frappe.throw(_("Please specify which date field must be checked"))
@@ -172,6 +215,20 @@ class Notification(Document):
 
 		if self.attach_files == "From Field" and not self.from_attach_field:
 			frappe.throw(_("Please specify the field from which to attach files"))
+
+		if self.email_template and self.channel != "Email":
+			frappe.throw(_("Email Template can only be used with the Email channel"))
+
+		if self.email_template:
+			email_template = frappe.get_cached_doc("Email Template", self.email_template)
+			if not email_template.response_:
+				frappe.throw(_("Email Template {0} has no content to send").format(self.email_template))
+
+		if self.channel != "Webhook" and not (self.recipients or self.send_to_all_assignees):
+			frappe.throw(
+				_("{0} is required").format(frappe.bold(_(self.meta.get_label("recipients")))),
+				frappe.MandatoryError,
+			)
 
 		self.validate_forbidden_document_types()
 		self.validate_condition()
@@ -221,7 +278,7 @@ def get_context(context):
 
 		temp_doc = frappe.new_doc(self.document_type)
 		try:
-			frappe.safe_eval(self.condition, None, get_context(temp_doc.as_dict()))
+			frappe.safe_eval(self.condition, None, get_condition_context(temp_doc.as_dict()))
 		except Exception:
 			frappe.throw(_("The Condition '{0}' is invalid").format(self.condition))
 
@@ -273,7 +330,7 @@ def get_context(context):
 			if (
 				self.condition_type == "Python"
 				and self.condition
-				and not frappe.safe_eval(self.condition, None, get_context(doc))
+				and not frappe.safe_eval(self.condition, None, get_condition_context(doc))
 			):
 				continue
 			elif filters and not evaluate_filters(doc, filters):
@@ -330,7 +387,7 @@ def get_context(context):
 			if (
 				self.condition_type == "Python"
 				and self.condition
-				and not frappe.safe_eval(self.condition, None, get_context(doc))
+				and not frappe.safe_eval(self.condition, None, get_condition_context(doc))
 			):
 				continue
 			elif filters and not evaluate_filters(doc, filters):
@@ -381,9 +438,7 @@ def get_context(context):
 		"""Build recipients and send Notification"""
 
 		context = get_context(doc)
-		context.update({"alert": self, "comments": None})
-		if doc.get("_comments"):
-			context["comments"] = json.loads(doc.get("_comments"))
+		context.update({"alert": self, "comments": get_comments_for_context(doc)})
 
 		if self.is_standard:
 			self.load_standard_properties(context)
@@ -401,7 +456,10 @@ def get_context(context):
 				if allow_update and not doc.flags.in_notification_update:
 					fieldname = self.set_property_after_alert
 					value = self.property_value
-					if doc.meta.get_field(fieldname).fieldtype in frappe.model.numeric_fieldtypes:
+					fieldtype = doc.meta.get_field(fieldname).fieldtype
+					if fieldtype in frappe.model.float_like_fields:
+						value = frappe.utils.flt(value)
+					elif fieldtype in frappe.model.numeric_fieldtypes:
 						value = frappe.utils.cint(value)
 
 					doc.reload()
@@ -420,23 +478,46 @@ def get_context(context):
 	def send_notification_by_channel(self, doc, context):
 		"""Send notification based on the specified channel."""
 		try:
+			template_content = self.get_email_template_content(doc)
+
 			if self.channel == "Email":
-				self.send_an_email(doc, context)
-			elif self.channel == "Slack":
-				self.send_a_slack_msg(doc, context)
+				self.send_an_email(doc, context, template_content)
+			elif self.channel == "Webhook":
+				self.send_webhook_message(doc, context)
 			elif self.channel == "SMS":
 				self.send_sms(doc, context)
 			elif self.channel == "System Notification":
-				self.create_system_notification(doc, context)
+				self.create_system_notification(doc, context, template_content)
 
 			# Additionally, if explicitly enabled, create a system notification
 			# even when the primary channel is not "System Notification".
 			if self.send_system_notification and self.channel != "System Notification":
-				self.create_system_notification(doc, context)
+				self.create_system_notification(doc, context, template_content)
 		except Exception:
 			self.log_error("Failed to send Notification")
 
-	def create_system_notification(self, doc, context):
+	def get_email_template_content(self, doc):
+		"""Return {"subject", "message"} from `email_template`, or None.
+
+		Uses EmailTemplate's own renderer since its content expects bare `{{ field }}`, not `{{ doc.field }}`.
+		"""
+		if not self.email_template:
+			return None
+
+		email_template = frappe.get_cached_doc("Email Template", self.email_template)
+		doc_dict = doc.as_dict()
+		if email_template.use_html:
+			doc_dict = email_template.inject_email_account(doc_dict, self.sender_email)
+
+		subject = frappe.render_template(email_template.subject, doc_dict, restrict_globals=True)
+		message = frappe.render_template(email_template.response_, doc_dict, restrict_globals=True)
+
+		if not message:
+			frappe.throw(_("Email Template {0} has no content to send").format(self.email_template))
+
+		return {"subject": subject, "message": message}
+
+	def create_system_notification(self, doc, context, template_content=None):
 		def _render(template):
 			# Subject and Message come from the rule, authored by System Managers — the same
 			# trusted source as the other render_template calls in this controller.
@@ -446,7 +527,14 @@ def get_context(context):
 				template, context
 			)
 
-		subject = _render(self.subject)
+		if template_content is None:
+			template_content = self.get_email_template_content(doc)
+		if template_content:
+			subject = template_content["subject"]
+			email_content = template_content["message"]
+		else:
+			subject = _render(self.subject)
+			email_content = _render(self.message)
 
 		attachments = self.get_attachment(doc)
 
@@ -467,20 +555,26 @@ def get_context(context):
 			"app": frappe.db.get_value("Module Def", self.module, "app_name") if self.module else None,
 			"title": subject,
 			"subject": subject,
-			"email_content": _render(self.message),
+			"email_content": email_content,
 			"from_user": doc.modified_by or doc.owner,
 			"attached_file": json.dumps(attachments) if attachments else None,
 		}
 		enqueue_create_notification(users, notification_doc)
 
-	def send_an_email(self, doc, context):
+	def send_an_email(self, doc, context, template_content=None):
 		from email.utils import formataddr
 
 		from frappe.core.doctype.communication.email import _make as make_communication
 
-		subject = self.subject
-		if "{" in subject:
-			subject = frappe.render_template(self.subject, context, restrict_globals=True)
+		if template_content is None:
+			template_content = self.get_email_template_content(doc)
+		if template_content:
+			subject, message = template_content["subject"], template_content["message"]
+		else:
+			subject = self.subject
+			if "{" in subject:
+				subject = frappe.render_template(self.subject, context, restrict_globals=True)
+			message = frappe.render_template(self.message, context, restrict_globals=True)
 
 		attachments = self.get_attachment(doc)
 		recipients, cc, bcc = self.get_list_of_recipients(doc, context)
@@ -488,7 +582,6 @@ def get_context(context):
 			return
 
 		sender = None
-		message = frappe.render_template(self.message, context, restrict_globals=True)
 		if self.sender and self.sender_email:
 			sender = formataddr((self.sender, self.sender_email))
 
@@ -536,10 +629,16 @@ def get_context(context):
 			communication=communication,
 		)
 
-	def send_a_slack_msg(self, doc, context):
-		send_slack_message(
-			webhook_url=self.slack_webhook_url,
-			message=frappe.render_template(self.message, context, restrict_globals=True),
+	def send_webhook_message(self, doc, context):
+		if not self.notification_webhook_url:
+			return
+		webhook: NotificationWebhookURL = frappe.get_doc(  # type: ignore[assignment]
+			"Notification Webhook URL",
+			self.notification_webhook_url,
+		)
+		message: str = frappe.render_template(self.message, context, restrict_globals=True)  # type: ignore[assignment]
+		webhook.send(
+			message=message,
 			reference_doctype=get_reference_doctype(doc),
 			reference_name=get_reference_name(doc),
 		)
@@ -569,7 +668,9 @@ def get_context(context):
 			user = doc.get(field)
 			mobile_no = frappe.get_value("User", user, "mobile_no")
 			if not mobile_no:
-				doc.log_error(_("Notification: user {0} has no Mobile number set").format(user))
+				doc.log_error(
+					_("Notification: user {0} has no Mobile number set").format(get_user_display_id(user))
+				)
 		elif option == "Customer":
 			customer = doc.get(field)
 			mobile_no = frappe.get_value("Customer", customer, "mobile_no")
@@ -585,11 +686,12 @@ def get_context(context):
 
 	def get_list_of_recipients(self, doc, context):
 		recipients = []
+		users = []
 		cc = []
 		bcc = []
 		for recipient in self.recipients:
 			if recipient.condition:
-				if not frappe.safe_eval(recipient.condition, None, context):
+				if not frappe.safe_eval(recipient.condition, None, {**context, **get_condition_context(doc)}):
 					continue
 			if recipient.receiver_by_document_field:
 				data_field, child_field = _parse_receiver_by_document_field(
@@ -597,13 +699,17 @@ def get_context(context):
 				)
 				if child_field:
 					for d in doc.get(child_field):
-						email_id = d.get(data_field)
-						if validate_email_address(email_id):
-							recipients.append(email_id)
+						value = d.get(data_field)
+						if _is_user_field(d, data_field):
+							users.append(value)
+						elif validate_email_address(value):
+							recipients.append(value)
 				# field from current doc
 				else:
 					email_ids_value = doc.get(data_field)
-					if validate_email_address(email_ids_value):
+					if _is_user_field(doc, data_field):
+						users.append(email_ids_value)
+					elif validate_email_address(email_ids_value):
 						email_ids = email_ids_value.replace(",", "\n")
 						recipients = recipients + email_ids.split("\n")
 
@@ -618,8 +724,9 @@ def get_context(context):
 					recipients = recipients + email.split("\n")
 
 		if self.send_to_all_assignees:
-			recipients = recipients + get_assignees(doc)
+			users.extend(get_assignees(doc))
 
+		recipients.extend(get_email_addresses(users))
 		return list(set(recipients)), list(set(cc)), list(set(bcc))
 
 	def get_receiver_list(self, doc, context, field_on_user="mobile_no", recipient_extractor_func=None):
@@ -629,7 +736,7 @@ def get_context(context):
 		receiver_list = []
 		for recipient in self.recipients:
 			if recipient.condition:
-				if not frappe.safe_eval(recipient.condition, None, context):
+				if not frappe.safe_eval(recipient.condition, None, {**context, **get_condition_context(doc)}):
 					continue
 
 			# For sending messages to the owner's mobile phone number
@@ -681,29 +788,20 @@ def get_context(context):
 		"""check print settings and return dict with print info"""
 
 		print_settings = frappe.get_doc("Print Settings", "Print Settings")
-		if (doc.docstatus == 0 and not print_settings.allow_print_for_draft) or (
-			doc.docstatus == 2 and not print_settings.allow_print_for_cancelled
-		):
-			# ignoring attachment as draft and cancelled documents are not allowed to print
-			status = "Draft" if doc.docstatus == 0 else "Cancelled"
-			frappe.throw(
-				_(
-					"""Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"""
-				).format(status),
-				title=_("Error in Notification"),
-			)
-		else:
-			return {
-				"print_format_attachment": 1,
-				"doctype": doc.doctype,
-				"name": doc.name,
-				"print_format": self.print_format,
-				"print_letterhead": print_settings.with_letterhead,
-				"lang": doc.get("language")
-				or frappe.db.get_value("Print Format", self.print_format, "default_print_language")
+		validate_print_for_docstatus(doc, print_settings.as_dict())
+		return {
+			"print_format_attachment": 1,
+			"doctype": doc.doctype,
+			"name": doc.name,
+			"print_format": self.print_format,
+			"print_letterhead": print_settings.with_letterhead,
+			"lang": doc.get("language")
+			or (
+				frappe.db.get_value("Print Format", self.print_format, "default_print_language")
 				if self.print_format
-				else "en",
-			}
+				else None
+			),
+		}
 
 	def get_template(self, md_as_html=False):
 		module = get_doc_module(self.module, self.doctype, self.name)
@@ -760,10 +858,9 @@ def clear_notification_cache():
 	frappe.client_cache.delete_keys("notifications::")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_documents_for_today(notification: str):
-	notification = frappe.get_doc("Notification", notification)
-	notification.check_permission("read")
+	notification = frappe.read_doc("Notification", notification)
 	return [d.name for d in notification.get_documents_for_today()]
 
 
@@ -819,7 +916,7 @@ def evaluate_alert(doc: Document, alert, event=None):
 		if isinstance(alert, str):
 			alert = frappe.get_doc("Notification", alert)
 
-		context = get_context(doc)
+		context = get_condition_context(doc)
 
 		if alert.condition_type == "Python" and alert.condition:
 			if not frappe.safe_eval(alert.condition, None, context):
@@ -853,11 +950,50 @@ def evaluate_alert(doc: Document, alert, event=None):
 		)
 		frappe.throw(message, title=_("Error in Notification"))
 	except Exception as e:
-		title = str(e)
+		title = str(e) or type(e).__name__
 		message = frappe.get_traceback(with_context=True)
 		frappe.log_error(title=title, message=message)
-		msg = f"<details><summary>{title}</summary>{message}</details>"
-		frappe.throw(msg, title=_("Error in Notification"))
+		frappe.throw(title, title=_("Error in Notification"))
+
+
+def get_comments_for_context(doc):
+	"""`{{ comments }}` for notification templates, in the shape the `_comments` cache had."""
+	if not doc.get("name"):
+		return None
+
+	reference = {"reference_doctype": doc.doctype, "reference_name": doc.name}
+	comments = frappe.get_all(
+		"Comment",
+		fields=["name", "content", "comment_email as by", "owner", "creation"],
+		filters=reference | {"comment_type": "Comment"},
+		order_by="creation desc",
+		limit=100,
+	) + frappe.get_all(
+		"Communication",
+		fields=["name", "content", "sender as by", "owner", "creation"],
+		filters=reference,
+		order_by="creation desc",
+		limit=100,
+	)
+	comments.sort(key=lambda c: c.creation)
+	return [
+		{
+			"comment": truncate(c.content),
+			"by": c.by or frappe.utils.get_user_display_id(c.owner),
+			"name": c.name,
+		}
+		for c in comments[-100:]
+	] or None
+
+
+def truncate(content):
+	"""Preview length the `_comments` cache used to hand templates."""
+	content = content or ""
+	return (content[:97] + "...") if len(content) > 100 else content
+
+
+def get_condition_context(doc):
+	return {"doc": doc, "nowdate": nowdate, "frappe": expression_safe_globals().get("frappe")}
 
 
 def get_context(doc):
@@ -879,6 +1015,14 @@ def get_assignees(doc):
 	)
 
 	return [d.allocated_to for d in assignees]
+
+
+def _is_user_field(doc, fieldname):
+	if fieldname == "owner":
+		return True
+
+	df = doc.meta.get_field(fieldname)
+	return bool(df and df.fieldtype == "Link" and df.options == "User")
 
 
 def get_emails_from_template(template, context):

@@ -1,11 +1,7 @@
 <div class="body-sidebar-container {%= expanded ? 'expanded' : ''%}">
 		<div class="body-sidebar">
+			<div class="standard-items-band"></div>
 			<div class="body-sidebar-top">
-				<!-- The standard-items band: search, notifications and background tasks, as
-				     full-width rows directly under the header and above the module's own items.
-				     Only drawn on a dock-less app, where the rail is not there to carry them --
-				     see Sidebar.add_standard_items and body.dock-active. -->
-				<div class="standard-items-band"></div>
 				<div class="sidebar-items">
 				</div>
 			</div>
@@ -19,20 +15,22 @@
 						aria-label="{{ __("User Menu") }}"
 					>
 						<div> {{ avatar }} </div>
-						<div class="avatar-name-email text-small overflow-hidden w-75" style="margin-left: 8px;">
-							<span class="d-block text-truncate">
+						<div class="avatar-name-email overflow-hidden" style="margin-left: 8px;">
+							<span class="block truncate">
 								{{ frappe.session.user_fullname }}
 							</span>
-							<span class="d-block text-secondary text-truncate" style="margin-top: -1px;">
+							<span class="block truncate">
 								{{ frappe.session.user_email }}
 							</span>
 						</div>
 					</a>
 				</div>
 			</div>
-			<div class="sidebar-resize-handle"></div>
 		</div>
+		<div class="sidebar-edge" aria-hidden="true"></div>
+		<button class="btn-reset sidebar-collapse-arrow" type="button">
+			{%= frappe.utils.icon("chevron-left", "xs", "", "", "current-color", true) %}
+		</button>
 		<div class="overlay" style="z-index: 1021;"></div>
-		<div class="user-onboarding"></div>
 	</div>
 </div>

@@ -24,9 +24,10 @@ from contextlib import contextmanager
 import frappe
 from frappe.core.doctype.scheduled_job_type.scheduled_job_type import ScheduledJobType
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
 from frappe.utils.caching import redis_cache
-from frappe.utils.data import add_to_date
+from frappe.utils.data import add_to_date, cint
 from frappe.utils.scheduler import (
 	get_scheduler_status,
 	get_scheduler_tick,
@@ -154,7 +155,7 @@ class SystemHealthReport(Document):
 		raise NotImplementedError
 
 	def load_from_db(self):
-		super(Document, self).__init__({})
+		self.init_from_dict({})
 		frappe.only_for("System Manager")
 
 		# Each method loads a section of health report
@@ -281,18 +282,28 @@ class SystemHealthReport(Document):
 
 	@health_check("Errors")
 	def fetch_errors(self):
-		threshold = add_to_date(None, days=-1, as_datetime=True)
-		filters = {"creation": (">", threshold), "modified": (">", threshold)}
-		self.total_errors = frappe.db.count("Error Log", filters)
+		# Error Log rows live in the site's SQLite log database, not the primary one, so both
+		# queries are built with that dialect and run on that connection. Same window, same
+		# grouping and same ordering as before -- only the backend differs.
+		from pypika import Order
 
-		top_errors = frappe.db.sql(
-			"""select method as title, count(*) as occurrences
-			from `tabError Log`
-			where modified > %(threshold)s and creation > %(threshold)s
-			group by method
-			order by occurrences desc
-			limit 5""",
-			{"threshold": threshold},
+		from frappe.query_builder.functions import Count
+		from frappe.utils.logging import get_log_db, log_table
+
+		threshold = add_to_date(None, days=-1, as_datetime=True)
+
+		qb, table = log_table("Error Log")
+		recent = qb.from_(table).where(table.creation > threshold).where(table.modified > threshold)
+
+		db = get_log_db()
+		count = db.sql(recent.select(Count("*")))
+		self.total_errors = cint(count[0][0]) if count else 0
+
+		top_errors = db.sql(
+			recent.groupby(table.method)
+			.orderby(Count("*"), order=Order.desc)
+			.select(table.method.as_("title"), Count("*").as_("occurrences"))
+			.limit(5),
 			as_dict=True,
 		)
 		for row in top_errors:
@@ -326,19 +337,23 @@ class SystemHealthReport(Document):
 
 	@health_check("Storage")
 	def fetch_storage_details(self):
-		from frappe.desk.page.backups.backups import get_context
+		from frappe.desk.page.backups.backups import get_backup_files
 
 		self.backups_size = get_directory_size("private", "backups") / (1024 * 1024)
 		self.private_files_size = get_directory_size("private", "files") / (1024 * 1024)
 		self.public_files_size = get_directory_size("public", "files") / (1024 * 1024)
-		self.onsite_backups = len(get_context(frappe._dict()).get("files", []))
+		self.onsite_backups = len(get_backup_files())
 
 	@health_check("Users")
 	def fetch_user_stats(self):
+		from frappe.utils.logging import get_log_db
+
 		threshold = add_to_date(None, days=-30, as_datetime=True)
 		self.total_users = frappe.db.count("User", {"enabled": 1})
 		self.new_users = frappe.db.count("User", {"enabled": 1, "creation": (">", threshold)})
-		self.failed_logins = frappe.db.count(
+		# Activity Log rows live in the site's SQLite log database, so the count is asked of
+		# that connection -- the site database holds no table for it.
+		self.failed_logins = get_log_db().count(
 			"Activity Log",
 			{
 				"operation": "login",
@@ -349,7 +364,8 @@ class SystemHealthReport(Document):
 		)
 		self.active_sessions = frappe.db.count("Sessions")
 		self.last_10_active_users = "\n".join(
-			frappe.get_all(
+			get_user_display_id(user)
+			for user in frappe.get_all(
 				"User",
 				{"enabled": 1},
 				order_by="last_active desc",
@@ -377,7 +393,7 @@ class SystemHealthReport(Document):
 		raise NotImplementedError
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @no_wait(get_redis_conn)
 def get_job_status(job_id: str | None = None):
 	frappe.only_for("System Manager")

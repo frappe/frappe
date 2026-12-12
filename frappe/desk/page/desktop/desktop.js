@@ -55,6 +55,14 @@ class DesktopPage {
 		// re-running setup would stack another modal + handler and open duplicate
 		// dialogs on Ctrl+K. Keep this flag out of `make()` so it survives navigation.
 		this.awesomebar_setup = false;
+		// An app's title is cut to one line with an ellipsis; name it in full on hover, but only
+		// when it was actually cut. Delegated on the page body, which outlives every re-render in
+		// `make()`, so this is set up once.
+		frappe.ui.Tooltip.delegate(this.page.body, ".icon-title", {
+			only_on_overflow: true,
+			side: "bottom",
+			delay: 150,
+		});
 	}
 	update() {
 		this.make();
@@ -71,25 +79,19 @@ class DesktopPage {
 		this.setup();
 	}
 	render_app_icons() {
-		// the apps screen is powered entirely by the `add_to_apps_screen` hook,
-		// surfaced as `frappe.boot.app_data`; show one icon per opted-in app.
-		// Order by the hook's `sequence_id` (lower first); Framework declares 1000 so it
-		// always trails. Ties keep installed-apps order since sort() is stable.
-		// The destination is the landing ladder: the route the app declares, then its first
-		// visible rail entry, then its first navigable module (see app_landing_route).
+		// One icon per app that opts in through the `add_to_apps_screen` hook, plus each Studio
+		// App with a published page, in `get_apps_screen_apps` order.
+		// The destination is the landing ladder (see app_landing_route).
 		//
 		// An app that resolves to none of the three keeps its icon. It used to be filtered out,
 		// which was tolerable while every app's rail was every module it owned. Now that a rail
 		// is exactly the record an app ships, a dock-less app would have had no rail and no icon,
 		// so no way in at all. The icon leads to the desk's root, which is somewhere rather than
 		// nowhere.
-		const apps = (frappe.boot.app_data || [])
-			.filter((app) => app.on_apps_screen)
-			.map((app) => ({
-				...app,
-				route: frappe.app.sidebar?.app_landing_route(app) || app.app_route || "/desk",
-			}))
-			.sort((a, b) => (a.sequence_id ?? 100) - (b.sequence_id ?? 100));
+		const apps = frappe.utils.get_apps_screen_apps().map((app) => ({
+			...app,
+			route: frappe.app.sidebar?.app_landing_route(app) || "/desk",
+		}));
 
 		const $container = $(`<div class="icons-container"></div>`).appendTo(this.wrapper);
 		const columns = frappe.is_mobile() ? 3 : null;
@@ -107,21 +109,35 @@ class DesktopPage {
 				// `desk_route` on its `add_to_apps_screen` hook. Empty for a desk-native app,
 				// which renders no subtitle.
 				desk_route: app.desk_route,
+				module_icons: app.module_icons,
+				folder: app.module_icons?.length
+					? [
+							{ title: app.app_title, logo: app.app_logo_url, route: app.route },
+							...app.module_icons,
+					  ]
+					: null,
 			};
 			this.add_icon($grid, icon_data, app.route);
 		});
-
-		$('[data-toggle="tooltip"]').tooltip({ placement: "bottom" });
 	}
 	add_icon($grid, icon_data, route) {
 		const $icon = $(frappe.render_template("desktop_icon", { icon: icon_data }));
 		// The tile is a <div> so the "Open in Desk" subtitle can be its own link; the logo and
 		// the title are the two anchors that lead to the app itself.
-		const $app_links = $icon.find(".icon-link, .icon-title");
+		const $app_links = $icon.find("a.icon-link, a.icon-title");
 		if (route.startsWith("http")) {
 			$app_links.attr("target", "_blank");
 		}
 		$app_links.attr("href", route);
+		$icon
+			.find(".module-folder-app")
+			.filter((_, link) => link.getAttribute("href").startsWith("http"))
+			.attr("target", "_blank");
+		if (icon_data.folder) {
+			frappe
+				.require("module_folder.bundle.js")
+				.then(() => new frappe.ui.ModuleFolder($icon[0]));
+		}
 		$grid.append($icon);
 	}
 	setup() {
@@ -137,7 +153,7 @@ class DesktopPage {
 	setup_cloud_settings() {
 		const $button = $(".desktop-cloud-settings");
 		const settings = frappe.boot.cloud_settings;
-		// The bundle is hosted by pilot; without its URL there's nothing to open.
+		// The UI is hosted by pilot; without its URL there's nothing to open.
 		if (!settings?.enabled || !settings.bundle?.js) {
 			$button.addClass("hidden");
 			return;
@@ -147,7 +163,7 @@ class DesktopPage {
 
 		// Warm the cache on hover so the first click feels instant.
 		$button.off("mouseenter.cloud-settings").on("mouseenter.cloud-settings", () => {
-			this.prefetch_cloud_settings_bundle(settings.bundle);
+			this.prefetch_cloud_settings(settings.bundle);
 		});
 
 		$button.off("click.cloud-settings").on("click.cloud-settings", () => {
@@ -155,79 +171,104 @@ class DesktopPage {
 		});
 	}
 
-	prefetch_cloud_settings_bundle(bundle) {
+	// Warm the module only; a pilot without it then warms the classic script instead.
+	prefetch_cloud_settings(bundle) {
 		if (this._cloud_settings_prefetched) return;
 		this._cloud_settings_prefetched = true;
-		if (!bundle.js) return;
-		const link = document.createElement("link");
-		link.rel = "prefetch";
-		link.href = bundle.js;
-		document.head.appendChild(link);
+
+		if (!bundle.module) {
+			this.preload_cloud_settings("prefetch", bundle.js);
+			return;
+		}
+		const link = this.preload_cloud_settings("modulepreload", bundle.module);
+		link.onerror = () => this.preload_cloud_settings("prefetch", bundle.js);
 	}
 
-	async open_cloud_settings(settings) {
+	preload_cloud_settings(rel, url) {
+		const link = document.createElement("link");
+		link.rel = rel;
+		link.href = this.cloud_settings_url(url);
+		link.dataset.cloudSettingsBundle = "1";
+		document.head.appendChild(link);
+		return link;
+	}
+
+	async open_cloud_settings(settings, options = {}) {
+		let runtime;
 		try {
-			await this.load_cloud_settings_bundle(settings.bundle);
+			runtime = await this.load_cloud_settings(settings.bundle);
 		} catch (error) {
 			// Pilot may be unreachable or the origin blocked; let the user retry.
-			console.error("Cloud settings bundle failed to load", error); // eslint-disable-line no-console
+			console.error("Cloud settings failed to load", error); // eslint-disable-line no-console
 			frappe.show_alert({
 				message: __("Couldn't open Cloud settings. Please try again."),
 				indicator: "red",
 			});
 			return;
 		}
-		// A 200 that never registers show() must not stick: clear the promise and
-		// bust the URL so the next click cannot reuse the API-less HTTP response.
-		if (typeof frappe.cloudSettings?.show !== "function") {
-			this.invalidate_cloud_settings_bundle();
-			frappe.show_alert({
-				message: __("Couldn't open Cloud settings. Please try again."),
-				indicator: "red",
+		runtime.mount(settings, options);
+	}
+
+	// Load pilot's UI once. The ES runtime loads each panel on first use. A pilot that
+	// predates it, or sends no CORS header, still serves the classic script. A failed
+	// load clears the cache and busts the URLs so a later click can retry.
+	load_cloud_settings(bundle) {
+		this._cloud_settings_loaded ??= this.import_cloud_settings_module(bundle)
+			.catch((error) => {
+				console.warn("Cloud settings module failed, loading the script", error); // eslint-disable-line no-console
+				return this.load_cloud_settings_script(bundle);
+			})
+			.catch((error) => {
+				this.invalidate_cloud_settings();
+				throw error;
 			});
-			return;
+		return this._cloud_settings_loaded;
+	}
+
+	async import_cloud_settings_module(bundle) {
+		if (!bundle.module) throw new Error("Pilot serves no Cloud Settings module");
+
+		const module = await import(this.cloud_settings_url(bundle.module));
+		if (typeof module.mountCloudSettings !== "function") {
+			throw new Error(`${bundle.module} exports no mountCloudSettings`);
 		}
-		frappe.cloudSettings.show(settings);
+		return { mount: (settings, options) => module.mountCloudSettings(settings, options) };
 	}
 
-	invalidate_cloud_settings_bundle() {
-		this._cloud_settings_loaded = null;
-		this._cloud_settings_cache_bust = Date.now();
-		// Drop any partial global left by an API-less evaluation so a retry can
-		// re-register cleanly.
-		delete frappe.cloudSettings;
-		document
-			.querySelectorAll("script[data-cloud-settings-bundle]")
-			.forEach((el) => el.remove());
-	}
-
-	cloud_settings_bundle_url(bundle) {
-		const base = bundle.js;
-		if (!this._cloud_settings_cache_bust) return base;
-		const sep = base.includes("?") ? "&" : "?";
-		return `${base}${sep}_=${this._cloud_settings_cache_bust}`;
-	}
-
-	// Load pilot's cross-origin bundle once. It's a classic-script IIFE, so no CORS
-	// is involved, and it carries its own styles (the dialog renders in a shadow
-	// root), so there is no stylesheet to link. A failed load rejects and clears
-	// the cache so a later click can retry.
-	load_cloud_settings_bundle(bundle) {
-		if (this._cloud_settings_loaded) return this._cloud_settings_loaded;
-
-		const src = this.cloud_settings_bundle_url(bundle);
-		this._cloud_settings_loaded = new Promise((resolve, reject) => {
+	// The classic script is an IIFE, so no CORS is involved. It carries its own styles
+	// (the dialog renders in a shadow root), so there is no stylesheet to link.
+	load_cloud_settings_script(bundle) {
+		const src = this.cloud_settings_url(bundle.js);
+		return new Promise((resolve, reject) => {
 			const script = document.createElement("script");
 			script.src = src;
 			script.dataset.cloudSettingsBundle = "1";
 			script.onload = resolve;
 			script.onerror = () => reject(new Error(`Failed to load ${src}`));
 			document.head.appendChild(script);
-		}).catch((error) => {
-			this._cloud_settings_loaded = null;
-			throw error;
+		}).then(() => {
+			// A 200 that never registers show() must not stick.
+			if (typeof frappe.cloudSettings?.show !== "function") {
+				throw new Error(`${src} did not register Cloud settings`);
+			}
+			return { mount: (settings, options) => frappe.cloudSettings.show(settings, options) };
 		});
-		return this._cloud_settings_loaded;
+	}
+
+	invalidate_cloud_settings() {
+		this._cloud_settings_loaded = null;
+		this._cloud_settings_prefetched = false;
+		this._cloud_settings_cache_bust = Date.now();
+		// Drop any partial global left by an API-less evaluation so a retry can
+		// re-register cleanly.
+		delete frappe.cloudSettings;
+		document.querySelectorAll("[data-cloud-settings-bundle]").forEach((el) => el.remove());
+	}
+
+	cloud_settings_url(url) {
+		if (!this._cloud_settings_cache_bust) return url;
+		const sep = url.includes("?") ? "&" : "?";
+		return `${url}${sep}_=${this._cloud_settings_cache_bust}`;
 	}
 
 	setup_notifications() {
@@ -241,9 +282,9 @@ class DesktopPage {
 		let is_dark = document.documentElement.getAttribute("data-theme") === "dark";
 		let menu_items = [
 			{
-				icon: "pencil",
-				label: "Edit Profile",
-				url: `/desk/user/${frappe.session.user}`,
+				icon: "settings",
+				label: "My Settings",
+				onclick: () => frappe.ui.open_user_settings(),
 				order: 10,
 			},
 			{
@@ -328,6 +369,9 @@ class DesktopPage {
 		}
 	}
 	handle_route_change() {
+		// setup() runs on every render, but one listener is enough
+		if (this.route_change_bound) return;
+		this.route_change_bound = true;
 		const me = this;
 		frappe.router.on("change", function () {
 			if (frappe.get_route()[0] == "desktop" || frappe.get_route()[0] == "") {
@@ -338,3 +382,6 @@ class DesktopPage {
 		});
 	}
 }
+
+// The Desktop Icons grid in desktop_icons.bundle.js extends this page, so both modes share it.
+frappe.ui.DesktopPage = DesktopPage;

@@ -16,6 +16,16 @@ export interface DocPermRow {
 export interface DoctypeMeta {
   name: string;
   title_field?: string;
+  subject_field?: string;
+  show_title_field_in_link?: 0 | 1;
+  autoname?: string;
+  issingle?: 0 | 1;
+  istable?: 0 | 1;
+  is_submittable?: 0 | 1;
+  is_virtual?: 0 | 1;
+  in_create?: 0 | 1;
+  /** A child doctype whose rows are edited in the grid, not a dialog. */
+  editable_grid?: 0 | 1;
   fields?: RawMetaField[];
   permissions?: DocPermRow[];
 }
@@ -57,7 +67,7 @@ export function useDoctypeMeta(
   doctype: MaybeRefOrGetter<string>
 ): UseDoctypeMeta {
   // Warm the current entry at call time; the computed tracks it from there.
-  const current = () => entries.get(toValue(doctype));
+  const current = () => entryFor(toValue(doctype));
   current();
   const entry = computed(current);
 
@@ -73,6 +83,18 @@ export function useDoctypeMeta(
 /** Drops every memoised meta, so one test's fetch cannot reach the next. */
 export function resetDoctypeMeta(): void {
   entries.reset();
+}
+
+// An empty doctype reads nothing and holds no meta, as a closed Link's create lookup asks.
+const NO_DOCTYPE: DoctypeMetaEntry = {
+  metas: ref({}),
+  error: ref(null),
+  loading: computed(() => false),
+  reload: () => {},
+};
+
+function entryFor(doctype: string): DoctypeMetaEntry {
+  return doctype ? entries.get(doctype) : NO_DOCTYPE;
 }
 
 function buildEntry(doctype: string): DoctypeMetaEntry {

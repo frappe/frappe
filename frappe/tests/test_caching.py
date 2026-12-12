@@ -1,5 +1,6 @@
+import inspect
 import time
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
@@ -22,14 +23,14 @@ def request_specific_api(a: list | tuple | dict | int, b: int) -> int:
 	return a**b * todays_value
 
 
-@whitelist_for_tests(allow_guest=True)
+@whitelist_for_tests(allow_guest=True, methods=["GET"], rate_limit=None)
 @site_cache
 def ping() -> str:
 	register_with_external_service(frappe.local.site)
 	return "pong"
 
 
-@whitelist_for_tests(allow_guest=True)
+@whitelist_for_tests(allow_guest=True, methods=["GET"], rate_limit=None)
 @site_cache(ttl=CACHE_TTL)
 def ping_with_ttl() -> str:
 	register_with_external_service(frappe.local.site)
@@ -96,14 +97,21 @@ class TestSiteCache(FrappeAPITestCase):
 		api_with_ttl = f"{module}.ping_with_ttl"
 		api_without_ttl = f"{module}.ping"
 
-		for _ in range(5):
-			self.get(f"/api/method/{api_with_ttl}")
-			self.get(f"/api/method/{api_without_ttl}")
+		register_with_external_service.reset_mock()
+		ping.clear_cache()
+		ping_with_ttl.clear_cache()
+		expires_at = inspect.unwrap(ping_with_ttl).expiration
 
-		self.assertEqual(register_with_external_service.call_count, 2)
-		time.sleep(CACHE_TTL)
-		self.get(f"/api/method/{api_with_ttl}")
-		self.assertEqual(register_with_external_service.call_count, 3)
+		with patch("frappe.utils.caching.time") as clock:
+			clock.monotonic.return_value = expires_at
+			for _ in range(5):
+				self.get(f"/api/method/{api_with_ttl}")
+				self.get(f"/api/method/{api_without_ttl}")
+
+			self.assertEqual(register_with_external_service.call_count, 2)
+			clock.monotonic.return_value = expires_at + CACHE_TTL
+			self.get(f"/api/method/{api_with_ttl}")
+			self.assertEqual(register_with_external_service.call_count, 3)
 
 
 class TestRedisCache(FrappeAPITestCase):

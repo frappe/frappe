@@ -93,7 +93,7 @@ def get_permission_query_conditions(user):
 	return f" (`tabDashboard`.`module` in ({','.join(allowed_modules)}) or {module_not_set}) "
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permitted_charts(dashboard_name: str):
 	permitted_charts = []
 	dashboard = frappe.get_doc("Dashboard", dashboard_name)
@@ -113,7 +113,7 @@ def get_permitted_charts(dashboard_name: str):
 	return permitted_charts
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permitted_cards(dashboard_name: str):
 	permitted_cards = []
 	dashboard = frappe.get_doc("Dashboard", dashboard_name)
@@ -122,6 +122,7 @@ def get_permitted_cards(dashboard_name: str):
 			if frappe.has_permission("Number Card", doc=card.card):
 				permitted_cards.append(card)
 		except frappe.DoesNotExistError:
+			frappe.clear_last_message()
 			frappe.log_error(f"Number Card '{card.card}' not found or its source DocType is missing")
 
 	return permitted_cards

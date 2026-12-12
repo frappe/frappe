@@ -30,7 +30,7 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 			this.$btn = $('<button class="btn btn-default btn-sm hide">')
 				.text(__("Templates"))
 				.on("click", () => this.show_manage_dialog())
-				.insertBefore(this.page.btn_primary);
+				.insertBefore(this.page.btn_primary.closest(".primary-action-group"));
 		}
 		this.$btn.toggleClass("hide", !this.frm.doc.__islocal);
 	}
@@ -117,7 +117,8 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 		}
 		return frappe.xcall(
 			"frappe.desk.doctype.document_template.document_template.get_templates",
-			args
+			args,
+			"QUERY"
 		);
 	}
 

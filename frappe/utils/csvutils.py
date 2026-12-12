@@ -136,7 +136,7 @@ def read_csv_content(fcontent, use_sniffer: bool = False, delimiter: str | None 
 		raise
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def send_csv_to_client(args: str | dict[str, Any]):
 	args = frappe._dict(frappe.parse_json(args))
 

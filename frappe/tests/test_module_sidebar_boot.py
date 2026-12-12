@@ -132,7 +132,7 @@ class TestTheResolverSeam(IntegrationTestCase):
 			get_module_landing_route(
 				[{"type": "Link", "link_type": "DocType", "link_to": "System Settings"}]
 			),
-			"/desk/system-settings/System Settings",
+			"/desk/system-settings",
 		)
 
 	def test_a_child_table_is_not_somewhere_to_land(self):
@@ -703,14 +703,18 @@ class TestCodeOnlyModuleHeirs(IntegrationTestCase):
 		self.assertEqual(boot.get("code_only_module_heirs"), get_code_only_module_heirs())
 
 
-class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
-	"""D3: a private workspace's sidebar link is not stored anywhere.
+class TestPrivateWorkspacesReachTheirOwner(IntegrationTestCase):
+	"""A private workspace's sidebar link belongs to its owner, and to nobody else.
 
-	The workspace already carries its module, owner, title and icon, so the sidebar appends the
-	user's private workspaces in that module on read. That removes the layer pollution: the shared
-	document used to accumulate a row per private page, so an admin curating the site's sidebar found
-	other users' pages in the document they were editing, and each of those rows was a second copy of
-	four columns that could change underneath it.
+	It used to be stored nowhere at all: the page carries its module, owner, title and icon, so the
+	sidebar appended the user's private pages on read. That was aimed at the layer pollution, where
+	the shared document accumulated a row per private page and an admin curating the site's sidebar
+	found other users' pages in the document they were editing.
+
+	A page now stores its place, in the one layer that may hold it: its owner's. The pollution the
+	old rule was protecting against is still refused, by `drop_private_workspaces` rather than by
+	storing nothing, and a page made before rows were written still reaches its owner derived on
+	read. Both are asserted below.
 
 	"""
 
@@ -720,9 +724,10 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.module = self.enterContext(sidebarless_module("Test Private Workspace Module"))
-		for email in (self.OWNER, self.STRANGER):
-			make_user(email, ["System Manager"])
-			self.addCleanup(frappe.delete_doc, "User", email, force=True, ignore_missing=True)
+		self.owner = make_user(self.OWNER, ["System Manager"]).name
+		stranger = make_user(self.STRANGER, ["System Manager"]).name
+		for user in (self.owner, stranger):
+			self.addCleanup(frappe.delete_doc, "User", user, force=True, ignore_missing=True)
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def as_user(self, user):
@@ -744,7 +749,14 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 				"content": "[]",
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "Workspace", doc.name, force=True, ignore_missing=True)
+		self.addCleanup(
+			frappe.delete_doc,
+			"Workspace",
+			doc.name,
+			force=True,
+			ignore_missing=True,
+			ignore_permissions=True,
+		)
 		return doc
 
 	def items_for(self, user):
@@ -752,15 +764,16 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		return get_module_sidebars().get(self.module, {}).get("items", [])
 
 	def test_the_owner_gets_a_link_to_their_private_page(self):
-		workspace = self.make_private_workspace("Test Derived Private Page", self.OWNER)
+		workspace = self.make_private_workspace("Test Derived Private Page", self.owner)
 
 		links = [item["link_to"] for item in self.items_for(self.OWNER)]
 
 		self.assertIn(workspace.name, links)
 
-	def test_creating_one_stores_no_row_anywhere(self):
-		"""The write path branches on public, and the private branch writes nothing, so there is no
-		customization holding the link and no item row naming it in any document.
+	def test_creating_one_stores_a_row_in_its_owners_layer_and_nowhere_else(self):
+		"""The write path branches on public, and the private branch writes into the owner's own
+		layer: the page's place is a stored fact, so they can arrange it, while the document the
+		whole site shares is left alone.
 		"""
 		from frappe.desk.doctype.workspace.workspace import new_page
 
@@ -777,27 +790,34 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		new_page(
 			{
 				"title": "Test Unstored Private Page",
-				"label": f"Test Unstored Private Page-{self.OWNER}",
+				"label": f"Test Unstored Private Page-{self.owner}",
 				"content": "[]",
 				"public": 0,
-				"for_user": self.OWNER,
+				"for_user": self.owner,
 				"module": self.module,
 				"type": "Workspace",
 			}
 		)
-		name = f"Test Unstored Private Page-{self.OWNER}"
+		name = f"Test Unstored Private Page-{self.owner}"
 		self.addCleanup(frappe.delete_doc, "Workspace", name, force=True, ignore_missing=True)
 
 		frappe.set_user("Administrator")
 		self.assertFalse(
-			frappe.db.exists("Custom Sidebar", {"module": self.module}),
-			"a private page must not open a customization on the module",
+			frappe.db.exists("Custom Sidebar", {"module": self.module, "user": ["in", ["", None]]}),
+			"a private page must not open a customization the whole site shares",
 		)
-		self.assertFalse(
-			frappe.db.exists("Sidebar Item", {"link_type": "Workspace", "link_to": name}),
-			"no item row anywhere may name a private page",
-		)
-		# and the derived one is there all the same
+
+		holders = {
+			frappe.db.get_value("Custom Sidebar", row.parent, "user")
+			for row in frappe.get_all(
+				"Sidebar Item",
+				filters={"parenttype": "Custom Sidebar", "link_type": "Workspace", "link_to": name},
+				fields=["parent"],
+			)
+		}
+		self.assertEqual(holders, {self.owner}, "only its owner's layers may name a private page")
+
+		# and it is in their sidebar, which is what the row is for
 		self.assertIn(name, [item["link_to"] for item in self.items_for(self.OWNER)])
 
 	def test_nobody_else_sees_it(self):
@@ -805,7 +825,7 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		forgotten: another user's sidebar is never handed the row.
 		"""
 		make_report(self.module, "Test Derived Private Neighbour Report")
-		workspace = self.make_private_workspace("Test Somebody Elses Page", self.OWNER)
+		workspace = self.make_private_workspace("Test Somebody Elses Page", self.owner)
 
 		links = [item["link_to"] for item in self.items_for(self.STRANGER)]
 
@@ -816,7 +836,7 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		"""The derivation runs before the rule that drops a module holding nothing navigable, so a page
 		someone created in an otherwise empty module does not land on no dock.
 		"""
-		workspace = self.make_private_workspace("Test Only Page In The Module", self.OWNER)
+		workspace = self.make_private_workspace("Test Only Page In The Module", self.owner)
 
 		self.assertNotIn(self.module, self.stranger_payload(), "sanity: empty for everyone else")
 
@@ -829,14 +849,27 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		self.as_user(self.STRANGER)
 		return get_module_sidebars()
 
-	def test_the_link_says_it_is_derived(self):
-		"""What the desk needs in order not to offer it as something to arrange: no document holds it,
-		so no arrangement can name it.
+	def test_a_stored_link_is_offered_as_something_to_arrange(self):
+		"""The desk marks an item `derived` to say no document holds it, so no arrangement can name
+		it. A page that wrote its own row is held by one, and its owner may arrange it.
 		"""
-		self.make_private_workspace("Test Marked Private Page", self.OWNER)
+		self.make_private_workspace("Test Marked Private Page", self.owner)
 
 		item = next(i for i in self.items_for(self.OWNER) if i["link_type"] == "Workspace")
 
+		self.assertNotIn("derived", item)
+		self.assertEqual(item["added"], 1)
+
+	def test_a_page_with_no_row_still_reaches_its_owner(self):
+		"""Every page made before rows were written is in this state, and nothing backfills them, so
+		the derivation stays as the fallback and still marks what it adds.
+		"""
+		workspace = self.make_private_workspace("Test Underived Private Page", self.owner)
+		from frappe.desk.doctype.custom_sidebar.custom_sidebar import remove_workspace_rows
+
+		remove_workspace_rows(workspace.name)
+
+		item = next(i for i in self.items_for(self.OWNER) if i.get("link_to") == workspace.name)
 		self.assertEqual(item["derived"], 1)
 
 	def test_a_row_stored_before_the_derivation_is_not_rendered_twice(self):
@@ -845,7 +878,7 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		"""
 		from frappe.desk.doctype.custom_sidebar.custom_sidebar import add_site_sidebar_item
 
-		workspace = self.make_private_workspace("Test Legacy Stored Page", self.OWNER)
+		workspace = self.make_private_workspace("Test Legacy Stored Page", self.owner)
 		# stored while it was still public, which is the only way such a row was ever written
 		frappe.db.set_value("Workspace", workspace.name, {"public": 1, "for_user": ""})
 		add_site_sidebar_item(
@@ -854,7 +887,7 @@ class TestPrivateWorkspacesAreDerived(IntegrationTestCase):
 		)
 		layer = frappe.db.get_value("Custom Sidebar", {"module": self.module})
 		self.addCleanup(frappe.delete_doc, "Custom Sidebar", layer, force=True, ignore_permissions=True)
-		frappe.db.set_value("Workspace", workspace.name, {"public": 0, "for_user": self.OWNER})
+		frappe.db.set_value("Workspace", workspace.name, {"public": 0, "for_user": self.owner})
 
 		links = [item["link_to"] for item in self.items_for(self.OWNER)]
 
@@ -1045,8 +1078,8 @@ class TestOwnershipIsPerUser(IntegrationTestCase):
 			with system_write():
 				sidebar.insert(ignore_permissions=True)
 
-		make_user(self.USER, ["System Manager"])
-		self.addCleanup(frappe.delete_doc, "User", self.USER, force=True, ignore_missing=True)
+		self.user = make_user(self.USER, ["System Manager"]).name
+		self.addCleanup(frappe.delete_doc, "User", self.user, force=True, ignore_missing=True)
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def owner_for(self, user):
@@ -1061,10 +1094,10 @@ class TestOwnershipIsPerUser(IntegrationTestCase):
 		self.assertEqual(self.owner_for("Administrator"), self.winner)
 
 	def test_a_reader_who_cannot_see_the_winner_gets_the_next_claim_down(self):
-		user = frappe.get_doc("User", self.USER)
+		user = frappe.get_doc("User", self.user)
 		user.append("block_modules", {"module": self.winner})
 		user.save(ignore_permissions=True)
-		frappe.clear_cache(user=self.USER)
+		frappe.clear_cache(user=self.user)
 
 		self.assertEqual(self.owner_for(self.USER), self.runner_up)
 		self.assertEqual(

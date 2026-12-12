@@ -47,7 +47,7 @@
 		<div class="row">
 			{% for d in doc.get({"doctype":"About Us Team Member"}) %}
 			<div class="col-md-2 mt-4" itemscope itemtype="http://schema.org/Person">
-				<img class="card card-md w-100" src="{{ d.image_link }}" itemprop="image">
+				<img class="card card-md w-full" src="{{ d.image_link }}" itemprop="image">
 				<h5 class="mt-3" itemprop="name">{{ d.full_name }}</h5>
 				<p class="small mt-2" itemprop="description">{{ d.bio }}</p>
 			</div>

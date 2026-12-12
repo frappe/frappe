@@ -1,0 +1,165 @@
+$breakpoint-containers: ".container-sm, .container-md, .container-lg, .container-xl";
+
+.container,
+.container-fluid,
+#{$breakpoint-containers} {
+	width: 100%;
+	margin-right: auto;
+	margin-left: auto;
+}
+
+#{if($website-element-styles, ".container-fluid", ".container, .container-fluid")},
+#{$breakpoint-containers} {
+	padding-right: 15px;
+	padding-left: 15px;
+}
+
+@if $desk-element-styles {
+	.container {
+		max-width: 100%;
+	}
+}
+
+@if $website-element-styles {
+	.container {
+		padding-left: 1.25rem;
+		padding-right: 1.25rem;
+	}
+
+	@include media-breakpoint-up(sm) {
+		.container {
+			padding-left: 0;
+			padding-right: 0;
+		}
+	}
+
+	@include media-breakpoint-up(lg) {
+		.container {
+			padding-left: 2.5rem;
+			padding-right: 2.5rem;
+		}
+	}
+
+	@include media-breakpoint-up(xl) {
+		.container {
+			padding-left: 5rem;
+			padding-right: 5rem;
+		}
+	}
+
+	@include media-breakpoint-up(2xl) {
+		.container {
+			padding-left: 1.5rem;
+			padding-right: 1.5rem;
+		}
+	}
+}
+
+@media print {
+	.container {
+		min-width: 992px !important;
+	}
+}
+
+$containers: if($desk-element-styles, (), ".container");
+@each $infix, $min, $width in (sm 576px 540px, md 768px 840px, lg 992px 1090px, xl 1200px 1290px) {
+	$containers: append($containers, ".container-#{$infix}", comma);
+	@media (min-width: $min) {
+		#{$containers} {
+			max-width: $width;
+		}
+	}
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	margin-right: -15px;
+	margin-left: -15px;
+}
+
+.no-gutters {
+	margin-right: 0;
+	margin-left: 0;
+
+	> .col,
+	> [class*="col-"] {
+		padding-right: 0;
+		padding-left: 0;
+	}
+}
+
+%grid-column {
+	position: relative;
+	width: 100%;
+	padding-right: 15px;
+	padding-left: 15px;
+}
+
+$col-widths: 8.33333333%, 16.66666667%, 25%, 33.33333333%, 41.66666667%, 50%, 58.33333333%,
+	66.66666667%, 75%, 83.33333333%, 91.66666667%, 100%;
+
+$row-col-widths: 100%, 50%, 33.3333333333%, 25%, 20%, 16.6666666667%;
+
+@mixin grid-columns($infix) {
+	.col#{$infix} {
+		flex-basis: 0;
+		flex-grow: 1;
+		max-width: 100%;
+	}
+	@for $i from 1 through 6 {
+		.row-cols#{$infix}-#{$i} > * {
+			flex: 0 0 nth($row-col-widths, $i);
+			max-width: nth($row-col-widths, $i);
+		}
+	}
+	.col#{$infix}-auto {
+		flex: 0 0 auto;
+		width: auto;
+		max-width: 100%;
+	}
+	@for $i from 1 through 12 {
+		.col#{$infix}-#{$i} {
+			flex: 0 0 nth($col-widths, $i);
+			max-width: nth($col-widths, $i);
+		}
+	}
+	.order#{$infix}-first {
+		order: -1;
+	}
+	.order#{$infix}-last {
+		order: 13;
+	}
+	@for $i from 0 through 12 {
+		.order#{$infix}-#{$i} {
+			order: $i;
+		}
+	}
+	@for $i from 0 through 11 {
+		@if not($infix == "" and $i == 0) {
+			.offset#{$infix}-#{$i} {
+				margin-left: if($i == 0, 0, nth($col-widths, $i));
+			}
+		}
+	}
+}
+
+@each $infix in "", "-sm", "-md", "-lg", "-xl", "-2xl" {
+	@for $i from 1 through 12 {
+		.col#{$infix}-#{$i} {
+			@extend %grid-column;
+		}
+	}
+	.col#{$infix},
+	.col#{$infix}-auto {
+		@extend %grid-column;
+	}
+}
+
+@include grid-columns("");
+
+@each $infix, $min in (-sm: 576px, -md: 768px, -lg: 992px, -xl: 1200px, -2xl: 1440px) {
+	@media (min-width: $min) {
+		@include grid-columns($infix);
+	}
+}

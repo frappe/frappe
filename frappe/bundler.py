@@ -11,6 +11,7 @@ import click
 from semantic_version import Version
 
 import frappe
+from frappe.deprecation_dumpster import build_page_islands
 
 timestamps = {}
 app_paths = None
@@ -81,8 +82,11 @@ def bundle(
 	save_metafiles=False,
 	using_cached=False,
 	esbuild_target=None,
+	force=False,
 ):
 	"""concat / minify js files"""
+	import frappe.commands
+
 	setup()
 	make_asset_dirs(hard_link=hard_link, verbose=verbose)
 
@@ -106,6 +110,9 @@ def bundle(
 	if save_metafiles:
 		command += " --save-metafiles"
 
+	if force:
+		command += " --force"
+
 	if verbose:
 		command += " --verbose"
 
@@ -119,6 +126,8 @@ def bundle(
 
 def watch(apps=None):
 	"""watch and rebuild if necessary"""
+	import frappe.commands
+
 	setup()
 
 	command = "yarn run watch"
@@ -133,24 +142,32 @@ def watch(apps=None):
 	check_node_executable()
 	frappe_app_path = frappe.get_app_source_path("frappe")
 
-	# A second watcher, on its own tooling, beside esbuild rather than inside it.
-	# It lives exactly as long as the esbuild watcher below, which blocks.
-	page_islands = watch_page_islands()
+	# The island watchers, on their own tooling, beside esbuild rather than inside
+	# it. They live exactly as long as the esbuild watcher below, which blocks.
+	# Each would install the toolchain it lacks, so it is installed once, before both.
+	islands = []
+	if frappe.commands.popen(
+		island_build_command("install-toolchain.js"), cwd=frappe_app_path, env=get_node_env()
+	):
+		click.secho("The island toolchain did not install, so islands are not watched.", fg="yellow")
+	else:
+		islands = [watch_islands(script) for script in ("build-framework.js", "build-pages.js")]
+	watchers = [*islands, watch_studio_editor()]
 	try:
 		frappe.commands.popen(command, cwd=frappe_app_path, env=get_node_env())
 	finally:
-		if page_islands:
-			page_islands.terminate()
+		for process in watchers:
+			if process:
+				process.terminate()
 
 
-def page_island_build_command(production: bool = False, watch: bool = False) -> str:
-	"""The framework page-island build, as a shell command.
+def island_build_command(script: str, production: bool = False, watch: bool = False) -> str:
+	"""A framework island build in `ui/vite/island/`, as a shell command.
 
-	It runs on framework's own toolchain, installed beside the preset, so it
-	needs neither an app frontend nor the bench's node_modules. A bench with no
-	Frappe UI page exits before it touches either.
+	It runs on framework's own toolchain, installed beside `ui/`, so it
+	needs neither an app frontend nor the bench's node_modules.
 	"""
-	script = os.path.join(frappe.get_app_source_path("frappe"), "ui", "vite", "island", "build-pages.js")
+	script = os.path.join(frappe.get_app_source_path("frappe"), "ui", "vite", "island", script)
 	command = f"node {shlex.quote(script)}"
 	if production:
 		command += " --production"
@@ -159,33 +176,71 @@ def page_island_build_command(production: bool = False, watch: bool = False) -> 
 	return command
 
 
-def build_page_islands(built_apps: list[str] | None = None):
-	"""Build every Frappe UI page's island. Runs from the `after_app_build` hook.
+def build_framework_islands(production: bool = False):
+	"""Build the islands desk draws by default, such as `frappe.chart`.
 
-	One build takes the whole bench, so which app was just built does not change
-	what it compiles. A failure is reported and does not stop `bench build`: a
-	page island is additive, and an unbuilt one already says so on its own page.
+	Raises on failure, so `bench build` fails: unlike a page island, desk draws
+	these without anyone opting in.
 	"""
-	# The same reading `bench build` uses to pick its own mode.
-	development = frappe.local.conf.developer_mode or frappe._dev_server
-	command = page_island_build_command(production=not development)
+	import frappe.commands
 
-	if frappe.commands.popen(command, cwd=frappe.get_app_source_path("frappe"), env=get_node_env()):
-		click.secho(
-			f"The page-island build failed ({command}). "
-			"Every Frappe UI page shows its unbuilt state until this passes.",
-			fg="red",
+	frappe_app_path = frappe.get_app_source_path("frappe")
+	command = island_build_command("build-framework.js", production=production)
+
+	if frappe.commands.popen(command, cwd=frappe_app_path, env=get_node_env()):
+		toolchain = os.path.join(frappe_app_path, "island-toolchain")
+		raise click.ClickException(
+			f"The framework island build failed ({command}). Desk cannot draw its charts until this passes. "
+			f"If the island toolchain did not install, run: yarn install --production=false --cwd {toolchain}"
 		)
 
 
-def watch_page_islands():
-	"""Start the page-island watcher, or `None` if it cannot start.
+def watch_studio_editor():
+	"""Start the studio editor's vite dev server, or `None` if it cannot start.
+
+	Runs beside the esbuild watcher like the island watchers below, but only in
+	developer mode: that is the only mode in which exported apps can be edited and
+	the preview renderer loads from this server. The editor itself is then served by
+	vite on its own port; `/studio` keeps serving the last build.
+	"""
+	if not is_developer_mode_enabled_on_any_site(frappe.local.sites_path):
+		return None
+
+	studio_path = frappe.get_app_source_path("frappe", "studio", "frontend")
+	if not os.path.exists(os.path.join(studio_path, "node_modules")):
+		click.secho("Studio editor dependencies are not installed; run `bench build` once.", fg="yellow")
+		return None
+
+	try:
+		return subprocess.Popen(
+			"yarn dev",
+			shell=True,
+			cwd=studio_path,
+			env=dict(os.environ, **get_node_env()),
+		)
+	except OSError as e:
+		click.secho(f"Could not watch the studio editor: {e}", fg="yellow")
+		return None
+
+
+def is_developer_mode_enabled_on_any_site(sites_path: str) -> bool:
+	"""`bench watch` runs without a site, so `frappe.conf` holds only the common config."""
+	from frappe.config import get_site_config
+
+	return any(
+		get_site_config(sites_path, os.path.join(sites_path, site)).developer_mode
+		for site in frappe.utils.get_sites(sites_path)
+	)
+
+
+def watch_islands(script: str):
+	"""Start the watcher of an island build, or `None` if it cannot start.
 
 	`frappe.commands.popen` waits, and this one has to run beside the esbuild
 	watcher, so it starts its own process. The environment is merged the same
 	way, or node is not on the PATH the build inherits.
 	"""
-	command = page_island_build_command(watch=True)
+	command = island_build_command(script, watch=True)
 
 	try:
 		return subprocess.Popen(
@@ -195,7 +250,7 @@ def watch_page_islands():
 			env=dict(os.environ, **get_node_env()),
 		)
 	except OSError as e:
-		click.secho(f"Could not watch page islands: {e}", fg="yellow")
+		click.secho(f"Could not watch islands ({script}): {e}", fg="yellow")
 		return None
 
 
@@ -210,7 +265,10 @@ def check_node_executable():
 
 
 def get_node_env():
-	return {"NODE_OPTIONS": f"--max_old_space_size={get_safe_max_old_space_size()}"}
+	node_options = os.environ.get("NODE_OPTIONS", "")
+	if "--max-old-space-size" not in node_options and "--max_old_space_size" not in node_options:
+		node_options = f"{node_options} --max_old_space_size={get_safe_max_old_space_size()}".strip()
+	return {"NODE_OPTIONS": node_options}
 
 
 def get_safe_max_old_space_size():
@@ -265,6 +323,16 @@ def generate_assets_map():
 	return symlinks
 
 
+def remove_stale_island_toolchain():
+	"""Remove the page-island toolchain an older build installed inside `ui/`.
+
+	Its link to `@framework/ui` makes `ui/` contain itself, so copying the assets
+	of any app that links the package never ends.
+	"""
+	stale = os.path.join(frappe.get_app_source_path("frappe"), "ui", "vite", "island", "toolchain")
+	shutil.rmtree(stale, ignore_errors=True)
+
+
 def setup_assets_dirs():
 	for dir_path in (os.path.join(assets_path, x) for x in ("js", "css")):
 		os.makedirs(dir_path, exist_ok=True)
@@ -294,6 +362,7 @@ def unstrip(message: str) -> str:
 
 
 def make_asset_dirs(hard_link=False, verbose=True):
+	remove_stale_island_toolchain()
 	setup_assets_dirs()
 	clear_broken_symlinks()
 	symlinks = generate_assets_map()

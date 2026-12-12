@@ -39,7 +39,7 @@ class DocumentNamingSettings(Document):
 		user_must_always_select: DF.Check
 	# end: auto-generated types
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_transactions_and_prefixes(self):
 		transactions = self._get_transactions()
 		prefixes = self._get_prefixes(transactions)
@@ -106,7 +106,7 @@ class DocumentNamingSettings(Document):
 	def get_options_list(self, options: str) -> list[str]:
 		return [op.strip() for op in options.split("\n") if op.strip()]
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def update_series(self):
 		"""update series list"""
 		self.validate_set_series()
@@ -118,7 +118,7 @@ class DocumentNamingSettings(Document):
 		)
 
 	def validate_set_series(self):
-		if self.transaction_type and not self.naming_series_options:
+		if self.transaction_type and not (self.naming_series_options or "").strip():
 			frappe.throw(_("Please set the series to be used."))
 
 	def set_series_options_in_meta(self, doctype: str, options: str) -> None:
@@ -135,19 +135,29 @@ class DocumentNamingSettings(Document):
 
 		option_string = "\n".join(options)
 
-		# Erase default first, it might not be in new options.
-		self.update_naming_series_property_setter(doctype, "default", "")
-		self.update_naming_series_property_setter(doctype, "options", option_string)
+		# Validate options and default together, without invalidating hidden mandatory fields in between.
+		self.update_naming_series_property_setter(
+			doctype, "options", option_string, validate_fields_for_doctype=False
+		)
 		self.update_naming_series_property_setter(doctype, "default", default)
 
 		self.naming_series_options = option_string
 
 		frappe.clear_cache(doctype=doctype)
 
-	def update_naming_series_property_setter(self, doctype, property, value):
+	def update_naming_series_property_setter(
+		self, doctype, property, value, validate_fields_for_doctype=True
+	):
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-		make_property_setter(doctype, "naming_series", property, value, "Text")
+		make_property_setter(
+			doctype,
+			"naming_series",
+			property,
+			value,
+			"Text",
+			validate_fields_for_doctype=validate_fields_for_doctype,
+		)
 
 	def check_duplicate(self):
 		def stripped_series(s: str) -> str:
@@ -175,7 +185,7 @@ class DocumentNamingSettings(Document):
 	def validate_series_name(self, series):
 		NamingSeries(series).validate()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_options(self, doctype: str | None = None):
 		doctype = doctype or self.transaction_type
 		if not doctype:
@@ -184,14 +194,14 @@ class DocumentNamingSettings(Document):
 		if frappe.get_meta(doctype or self.transaction_type).get_field("naming_series"):
 			return frappe.get_meta(doctype or self.transaction_type).get_field("naming_series").options
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_current(self):
 		"""get series current"""
 		if self.prefix is not None:
 			self.current_value = NamingSeries(self.prefix).get_current_value()
 		return self.current_value
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def update_amendment_rule(self):
 		self.db_set("default_amend_naming", self.default_amend_naming)
 
@@ -208,7 +218,7 @@ class DocumentNamingSettings(Document):
 
 		frappe.msgprint(_("Amendment naming rules updated."), indicator="green", alert=True)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def update_series_start(self):
 		frappe.only_for("System Manager")
 
@@ -236,7 +246,7 @@ class DocumentNamingSettings(Document):
 		version.flags.ignore_permissions = True
 		version.insert()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_series(self) -> str:
 		"""Preview what the naming series will generate."""
 

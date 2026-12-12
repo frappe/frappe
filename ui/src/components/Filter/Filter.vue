@@ -24,15 +24,20 @@
 		v-if="!model.length"
 		:options="allFields"
 		:modelValue="null"
+		:align="align ?? 'end'"
 		@update:selectedOption="addFilter"
 	>
 		<template #trigger>
-			<Button label="Filter" iconLeft="lucide-list-filter" />
+			<Button
+				class="[--menu-max-width:20rem]"
+				label="Filter"
+				iconLeft="lucide-list-filter"
+			/>
 		</template>
 	</Combobox>
 
 	<!-- Non-empty: the filter popover with its condition rows. -->
-	<Popover v-else ref="popoverRef" side="bottom" align="end">
+	<Popover v-else ref="popoverRef" side="bottom" :align="align ?? 'end'">
 		<template #trigger="{ close }">
 			<div class="flex items-center">
 				<Button
@@ -50,6 +55,7 @@
 				</Button>
 				<Button
 					tooltip="Clear All Filters"
+					aria-label="Clear All Filters"
 					class="relative rounded-l-none border-l focus-visible:z-10"
 					icon="lucide-x"
 					@click.stop="clearAll(close)"
@@ -93,8 +99,8 @@
 						</div>
 						<div class="w-[180px]">
 							<component
-								:is="VALUE_CONTROLS[valueControl(f).control]"
-								v-bind="valueControl(f).props"
+								:is="VALUE_CONTROLS[controlOf(f).control]"
+								v-bind="controlOf(f).props"
 								class="w-full"
 								:modelValue="f.value"
 								@update:modelValue="(v) => updateValue(v, i)"
@@ -104,6 +110,7 @@
 							class="flex"
 							variant="ghost"
 							icon="lucide-x"
+							aria-label="Remove filter"
 							@click="removeFilter(i)"
 						/>
 					</template>
@@ -123,7 +130,7 @@
 					>
 						<template #trigger>
 							<Button
-								class="!text-ink-gray-5"
+								class="!text-ink-gray-5 [--menu-max-width:20rem]"
 								variant="ghost"
 								label="Add Filter"
 								iconLeft="lucide-plus"
@@ -147,7 +154,7 @@
 import { computed, nextTick, ref } from "vue";
 import { Button, Combobox, Popover, Select } from "frappe-ui";
 import { useDoctypeMeta } from "../../composables/useDoctypeMeta";
-import { getFilterableFields } from "./getFilterableFields";
+import { getFilterableFields, pickFilterFields } from "./getFilterableFields";
 import { getOperators, conditionFor, carryOver, defaultValueFor } from "./operators";
 import type { Filter, FilterField, FilterOperator, FilterProps, FilterValue } from "./types";
 // The operator/fieldtype → value-input dispatch. Lives in its own module so the
@@ -158,6 +165,8 @@ import { valueControl } from "./valueControl";
 import { VALUE_CONTROLS } from "./valueControlComponents";
 
 const props = defineProps<FilterProps>();
+
+const controlOf = (f: Filter) => valueControl(f, { currentUserOption: props.currentUserOption });
 
 // `v-model` is the list of Filter conditions. The component is controlled: it only
 // reads and re-emits this array, never a data resource.
@@ -172,7 +181,7 @@ const { meta } = useDoctypeMeta(props.doctype);
 
 // Field Options derived client-side from Meta — no CRM endpoint.
 const allFields = computed<FilterField[]>(() =>
-	getFilterableFields(meta.value?.fields ?? [], props.doctype)
+	pickFilterFields(getFilterableFields(meta.value?.fields ?? [], props.doctype), props.fields)
 );
 
 // Both the empty-state picker and the in-row picker offer every filterable field.

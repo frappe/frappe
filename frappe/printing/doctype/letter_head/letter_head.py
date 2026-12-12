@@ -88,7 +88,7 @@ class LetterHead(Document):
 				failure_msg=_("Please attach an image file to set HTML for Letter Head."),
 			)
 
-		if self.footer_source == "Image":
+		if self.footer_source == "Image" and self.footer_image:
 			self.set_image_as_html(
 				field="footer_image",
 				width="footer_image_width",
@@ -144,6 +144,7 @@ class LetterHead(Document):
 				{"name": ["!=", self.name], "letter_head_for": self.letter_head_for},
 				"is_default",
 				0,
+				update_modified=False,
 			)
 
 			set_default("letter_head", self.name)

@@ -1,0 +1,159 @@
+.align-top {
+	vertical-align: top !important;
+}
+
+.bg-transparent {
+	background-color: transparent !important;
+}
+
+.border {
+	border: 1px solid $border-color !important;
+}
+
+.border-0 {
+	border: 0 !important;
+}
+
+.rounded-sm {
+	border-radius: var(--radius) !important;
+}
+
+.rounded {
+	border-radius: var(--radius) !important;
+}
+
+.rounded-lg {
+	border-radius: var(--radius-lg) !important;
+}
+
+.flex-column {
+	flex-direction: column !important;
+}
+
+.flex-wrap {
+	flex-wrap: wrap !important;
+}
+
+.flex-nowrap {
+	flex-wrap: nowrap !important;
+}
+
+.overflow-auto {
+	overflow: auto !important;
+}
+
+.overflow-hidden {
+	overflow: hidden !important;
+}
+
+.shadow-sm {
+	box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075) !important;
+}
+
+.shadow {
+	box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+}
+
+.shadow-lg {
+	box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.175) !important;
+}
+
+.shadow-none {
+	box-shadow: none !important;
+}
+
+.text-center {
+	text-align: center !important;
+}
+
+.invisible {
+	visibility: hidden !important;
+}
+
+$spacing-classes: (
+	m-0,
+	mt-0,
+	mb-0,
+	my-0,
+	m-1,
+	mt-1,
+	mb-1,
+	mx-1,
+	my-1,
+	m-2,
+	mt-2,
+	mb-2,
+	mx-2,
+	my-2,
+	m-3,
+	mt-3,
+	mb-3,
+	mx-3,
+	my-3,
+	mt-4,
+	mb-4,
+	mx-4,
+	my-4,
+	m-5,
+	mt-5,
+	mb-5,
+	mx-5,
+	my-5,
+	mt-6,
+	mb-6,
+	mx-6,
+	mt-8,
+	mb-8,
+	my-8,
+	p-0,
+	pt-0,
+	pb-0,
+	px-0,
+	py-0,
+	p-1,
+	pt-1,
+	pb-1,
+	px-1,
+	py-1,
+	p-2,
+	pt-2,
+	pb-2,
+	px-2,
+	py-2,
+	p-3,
+	pt-3,
+	pb-3,
+	px-3,
+	py-3,
+	p-4,
+	pt-4,
+	pb-4,
+	px-4,
+	py-4,
+	p-5,
+	pt-5,
+	pb-5,
+	px-5,
+	py-5,
+	p-6,
+	pt-6,
+	pb-6,
+	px-6,
+	py-6,
+	p-8,
+	pt-8,
+	pb-8,
+	px-8,
+	py-8,
+	mt-auto
+);
+
+@each $prop, $abbrev in (margin: m, padding: p) {
+	@each $size, $length in $spacers {
+		@each $side, $dirs in $spacing-sides {
+			@include spacing-class(#{$abbrev}#{$side}-#{$size}, $prop, $dirs, $length);
+		}
+	}
+}
+
+@include spacing-class(mt-auto, margin, ("-top"), auto);

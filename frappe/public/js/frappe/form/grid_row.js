@@ -29,7 +29,8 @@ export default class GridRow {
 				if (
 					$(e.target).hasClass("grid-row-check") ||
 					$(e.target).hasClass("row-index") ||
-					$(e.target).parent().hasClass("row-index")
+					$(e.target).parent().hasClass("row-index") ||
+					$(e.target).closest("a[href]").length
 				) {
 					return;
 				}
@@ -61,6 +62,8 @@ export default class GridRow {
 				null,
 				this.grid.docfields
 			);
+		} else if (this.doc) {
+			this.docfields = this.grid.docfields.map((df) => ({ ...df }));
 		}
 	}
 
@@ -120,12 +123,9 @@ export default class GridRow {
 						console.trace(e);
 					});
 			} else {
-				let data = null;
-				if (this.grid.df.get_data) {
-					data = this.grid.df.get_data();
-				} else {
-					data = this.grid.df.data;
-				}
+				// the grid reads df.data, often a copy of df.get_data(), so edit that copy
+				const data = this.grid.get_data();
+				this.grid.df.data = data;
 
 				const index = data.findIndex((d) => d.name === this.doc.name);
 
@@ -265,13 +265,13 @@ export default class GridRow {
 		} else if (this.show_search) {
 			this.row_check = $(`
 				<div class="row-check col search">
-					<input type="text" class="form-control input-xs text-center invisible">
+					<input type="checkbox" class="invisible" tabindex="-1">
 				</div>`).appendTo(this.row);
 
 			this.row_index = $(
 				`<div class="row-index col search">
 					<input type="text" class="form-control input-xs text-center" >
-					<span style="width: 33px;" class="d-block"></span>
+					<span style="width: 33px;" class="block"></span>
 				</div>`
 			).appendTo(this.row);
 
@@ -338,7 +338,7 @@ export default class GridRow {
 				if (!this.configure_columns) {
 					const edit_msg = __("Edit", "", "Edit grid row");
 					this.open_form_button = $(`
-						<div class="btn-open-row" data-toggle="tooltip" data-placement="right" title="${edit_msg}">
+						<div class="btn-open-row">
 							<a>${frappe.utils.icon("pencil", "xs")}</a>
 						</div>
 					`).appendTo(this.open_form_button);
@@ -352,7 +352,11 @@ export default class GridRow {
 							}
 						});
 
-					this.open_form_button.tooltip({ delay: { show: 600, hide: 100 } });
+					frappe.ui.tooltip(this.open_form_button, {
+						text: edit_msg,
+						side: "right",
+						delay: 600,
+					});
 				}
 
 				if (this.is_too_small()) {
@@ -478,11 +482,11 @@ export default class GridRow {
 				},
 			],
 			secondary_action_label: __("Select All"),
-			secondary_action: () => this.select_all_columns(docfields),
+			secondary_action: () => d.fields_dict.fields.select_all(),
 		});
 
-		d.set_primary_action(__("Add"), () => {
-			let selected_fields = d.get_values().fields;
+		d.set_primary_action(__("Add"), (values) => {
+			let selected_fields = values.fields;
 			const existing_settings = {};
 			this.selected_columns_for_grid.forEach((col) => {
 				existing_settings[col.fieldname] = col;
@@ -513,17 +517,6 @@ export default class GridRow {
 		});
 
 		d.show();
-	}
-
-	select_all_columns(docfields) {
-		docfields.forEach((docfield) => {
-			if (docfield.checked) {
-				return;
-			}
-			$(`.checkbox.unit-checkbox input[type="checkbox"][data-unit="${docfield.value}"]`)
-				.prop("checked", true)
-				.trigger("change");
-		});
 	}
 
 	prepare_columns_for_dialog(selected_fields) {
@@ -723,7 +716,7 @@ export default class GridRow {
 		const fields =
 			this.grid.user_defined_columns.length > 0
 				? this.grid.user_defined_columns
-				: this.docfields;
+				: this.grid.docfields;
 
 		this.grid.visible_columns.forEach((col, ci) => {
 			// to get update df for the row
@@ -737,9 +730,6 @@ export default class GridRow {
 				? this._format_static_value(this.doc[df.fieldname], df, this.doc)
 				: __(df.label, null, df.parent);
 
-			if (this.doc && df.fieldtype === "Select") {
-				txt = __(txt);
-			}
 			let column;
 			if (!this.columns[df.fieldname] && !this.show_search) {
 				column = this.make_column(df, width, txt, ci);
@@ -752,7 +742,7 @@ export default class GridRow {
 
 			// background color for cell
 			if (this.doc) {
-				if (df.reqd && !txt) {
+				if (df.reqd && !txt && !df.hidden_due_to_dependency) {
 					column.addClass("error");
 				}
 				if (column.is_invalid) {
@@ -768,8 +758,12 @@ export default class GridRow {
 		this.columns_list[this.columns_list.length - 1]?.addClass("grid-data-last");
 
 		if (this.show_search) {
-			// last empty column
-			$(`<div class="col grid-static-col search"></div>`).appendTo(this.row);
+			Object.values(this.search_columns).at(-1)?.addClass("grid-data-last");
+
+			// last empty column, matching the header's column configure button
+			if (!(this.grid.df.in_place_edit && !this.frm)) {
+				$(`<div class="col grid-static-col search"></div>`).appendTo(this.row);
+			}
 		}
 
 		// Button has no stored value; static_area stays empty while field_area is hidden until the row
@@ -802,6 +796,9 @@ export default class GridRow {
 		const row_df = this.docfields?.find((df) => df.fieldname === fieldname);
 
 		if (!column_df || !row_df || column_df === row_df) return column_df;
+		if (!this.doc) {
+			return { ...row_df, sticky: column_df.sticky, in_list_view: column_df.in_list_view };
+		}
 
 		row_df.sticky = column_df.sticky;
 		row_df.in_list_view = column_df.in_list_view;
@@ -910,7 +907,7 @@ export default class GridRow {
 		let add_style = `flex: 1 0 ${width}px; width: ${width}px;`;
 		if (df.sticky) {
 			add_class = " sticky-grid-col";
-			add_style += `left: ${this.grid.get_sticky_offset(df.fieldname)}px;`;
+			add_style += `inset-inline-start: ${this.grid.get_sticky_offset(df.fieldname)}px;`;
 		}
 
 		let $col = $(
@@ -970,52 +967,18 @@ export default class GridRow {
 		let add_style = `flex: 1 0 ${width}px; width: ${width}px;`;
 		if (df.sticky) {
 			add_class += " sticky-grid-col";
-			add_style += `left: ${this.grid.get_sticky_offset(df.fieldname)}px;`;
-		}
-
-		let grid;
-		let grid_container;
-		let input_in_focus = false;
-
-		// prevent random layout shifts caused by widgets and on click position elements inside view (UX).
-		function on_input_focus(el) {
-			input_in_focus = true;
-
-			let container_width = grid_container.getBoundingClientRect().width;
-			let container_left = grid_container.getBoundingClientRect().left;
-			let grid_left = parseFloat(grid.style.left);
-			let element_left = el.offset().left;
-			let fieldtype = el.data("fieldtype");
-
-			let offset_right = container_width - (element_left + el.width());
-			let offset_left = 0;
-			let element_screen_x = element_left - container_left;
-			let element_position_x = container_width - (element_left - container_left);
-
-			if (["Date", "Time", "Datetime"].includes(fieldtype)) {
-				offset_left = element_position_x - 220;
-			}
-			if (["Link", "Dynamic Link"].includes(fieldtype)) {
-				offset_left = element_position_x - 250;
-			}
-			if (element_screen_x < 0) {
-				grid.style.left = `${grid_left - element_screen_x}px`;
-			} else if (offset_left < 0) {
-				grid.style.left = `${grid_left + offset_left}px`;
-			} else if (offset_right < 0) {
-				grid.style.left = `${grid_left + offset_right}px`;
-			}
+			add_style += `inset-inline-start: ${this.grid.get_sticky_offset(df.fieldname)}px;`;
 		}
 
 		// Delay date_picker widget to prevent temporary layout shift (UX).
 		function handle_date_picker() {
-			let date_time_picker = document.querySelectorAll(".datepicker.active")[0];
+			let date_time_picker = document.querySelectorAll(".air-datepicker.-active-")[0];
 
-			date_time_picker.classList.remove("active");
+			date_time_picker.classList.remove("-active-");
 			date_time_picker.style.width = "220px";
 
 			setTimeout(() => {
-				date_time_picker.classList.add("active");
+				date_time_picker.classList.add("-active-");
 			}, 600);
 		}
 
@@ -1042,8 +1005,12 @@ export default class GridRow {
 					let $grid_field = $dropdown.closest(".grid-field");
 
 					if ($grid_field.length) {
-						let $wrapper = $grid_field.find("div.awesomplete");
-						$wrapper = $(`<div class="awesomplete ${$dropdown.attr("id")}"></div>`);
+						// the cell clips the dropdown, so park it on the grid and place it
+						// by hand; $home is where it belongs once it closes again
+						let $home = $dropdown.parent();
+						let $wrapper = $(
+							`<div class="awesomplete ${$dropdown.attr("id")}"></div>`
+						);
 						$grid_field.append($wrapper);
 						$wrapper.append($dropdown);
 
@@ -1060,6 +1027,13 @@ export default class GridRow {
 							left: `${left_difference}px`,
 							minWidth: "250px",
 							width: `${element_position.width}px`,
+						});
+
+						$(event.target).one("awesomplete-close", () => {
+							$home.append($dropdown);
+							$wrapper.remove();
+							// let the next focus park and re-measure it
+							is_focused = false;
 						});
 					}
 				}
@@ -1083,10 +1057,6 @@ export default class GridRow {
 				!input_in_focus && trigger_focus(first_input_field, $(col).data("df"));
 
 				if (event.pointerType == "touch") {
-					first_input_field.length && on_input_focus(first_input_field);
-
-					first_input_field.one("blur", () => (input_in_focus = false));
-
 					first_input_field.data("fieldtype") == "Date" && handle_date_picker();
 				}
 
@@ -1095,6 +1065,7 @@ export default class GridRow {
 
 		$col.field_area = $('<div class="field-area"></div>').appendTo($col).toggle(false);
 		$col.static_area = $('<div class="static-area ellipsis"></div>').appendTo($col).html(txt);
+		this.fit_static_pills($col.static_area[0]);
 
 		// set title attribute to see full label for columns in the heading row
 		if (!this.doc) {
@@ -1149,6 +1120,9 @@ export default class GridRow {
 				this.make_control(column);
 				column.static_area.toggle(false);
 				column.field_area.toggle(true);
+				if (column.df.fieldtype === "Currency") {
+					this.update_currency_symbol_in_grid_input(column.field, column.df);
+				}
 			});
 
 			frappe.ui.form.editable_row = this;
@@ -1209,16 +1183,17 @@ export default class GridRow {
 		let field_change_function = df.change;
 
 		if (!field.df.change) {
-			field.df.change = (e) => {
-				this.refresh_dependency();
+			field.df.change = function (e) {
+				const grid_row = this.grid_row || this.layout?.grid_row || me;
+				grid_row.refresh_dependency();
 				// trigger onchange with current grid row field as "this"
 				if (field_onchange_function) {
-					field_onchange_function.apply(field, [e]);
+					field_onchange_function.apply(this, [e]);
 				} else if (field_change_function) {
-					field_change_function.apply(field, [e]);
+					field_change_function.apply(this, [e]);
 				}
 
-				me.refresh_field(field.df.fieldname);
+				grid_row.refresh_field(this.df.fieldname);
 			};
 		}
 
@@ -1235,9 +1210,15 @@ export default class GridRow {
 				field.$input.attr("data-first-input", 1);
 			}
 			if (df.fieldtype === "Currency") {
-				this.update_currency_symbol_in_grid_input(field, df);
 				field.$input.off("input.grid-currency").on("input.grid-currency", () => {
-					this.update_currency_symbol_in_grid_input(field, df);
+					const $wrapper = field.$input.parent();
+					const has_value = /\d/.test(field.$input.val() || "");
+					if (
+						$wrapper.hasClass("grid-currency-input") &&
+						has_value !== $wrapper.hasClass("grid-currency-has-value")
+					) {
+						this.update_currency_symbol_in_grid_input(field, df);
+					}
 				});
 			}
 		}
@@ -1302,8 +1283,16 @@ export default class GridRow {
 							this.grid.set_focus_on_row();
 						}, 100);
 					} else {
-						this.grid.grid_rows[this.doc.idx].toggle_editable_row();
-						this.grid.set_focus_on_row(this.doc.idx);
+						const next_idx = this.doc.idx;
+						const next_row = this.grid.grid_rows[next_idx];
+						if (!next_row) {
+							return;
+						}
+
+						field.parse_validate_and_set_in_model(field.get_input_value()).then(() => {
+							next_row.toggle_editable_row();
+							this.grid.set_focus_on_row(next_idx);
+						});
 						return false;
 					}
 				}
@@ -1328,7 +1317,20 @@ export default class GridRow {
 				if (is_first_column) {
 					const ri = this.grid.get_current_row(e.target);
 					if (ri == 0) return;
-					this.grid.grid_rows[ri - 1].toggle_editable_row(true);
+
+					const prev_row = this.grid.grid_rows[ri - 1];
+					if (!prev_row) {
+						return;
+					}
+
+					field.parse_validate_and_set_in_model(field.get_input_value()).then(() => {
+						prev_row.toggle_editable_row(true);
+						prev_row.row
+							.find('input[type="Text"],textarea,select')
+							.filter(":visible:last")
+							.focus();
+					});
+					return false;
 				}
 			}
 		});
@@ -1390,7 +1392,7 @@ export default class GridRow {
 		// hide other
 		var open_row = this.get_open_form();
 
-		if (show === undefined) show = !open_row;
+		if (show === undefined) show = open_row !== this;
 
 		// call blur
 		document.activeElement && document.activeElement.blur();
@@ -1517,15 +1519,7 @@ export default class GridRow {
 	// Escape plain-text field values before passing to frappe.format(), so the formatted
 	// output is safe to inject via .html(). Mirrors the same pre-escaping in base_input.js.
 	_escape_for_format(value, df) {
-		const PLAIN_TEXT_FIELDTYPES = [
-			"Data",
-			"Long Text",
-			"Small Text",
-			"Text",
-			"Password",
-			"MultiSelect",
-		];
-		if (df && PLAIN_TEXT_FIELDTYPES.includes(df.fieldtype)) {
+		if (df && frappe.model.plain_text_fieldtypes.includes(df.fieldtype)) {
 			return frappe.utils.escape_html(cstr(value));
 		}
 		return value;
@@ -1534,23 +1528,93 @@ export default class GridRow {
 	// Static cells clip to a single line, so building the full rich-text HTML per cell
 	// is wasted work — show stripped text instead, like the list view does.
 	_format_static_value(value, df, doc) {
+		if (df?.hidden_due_to_dependency) {
+			return "";
+		}
 		const RICH_TEXT_FIELDTYPES = ["Text Editor", "HTML Editor", "Markdown Editor"];
 		if (df && RICH_TEXT_FIELDTYPES.includes(df.fieldtype)) {
 			return strip_html(cstr(value));
 		}
+		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
+			this.fetch_missing_link_title(df, value);
+		}
+		// the combobox field shows pills while editing, so the other rows show them too
+		if (
+			["Table MultiSelect", "MultiSelectPills"].includes(df?.fieldtype) &&
+			frappe.ui.form.is_combobox_link_enabled()
+		) {
+			return this._static_pills(value, df);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
+	}
+
+	_static_pills(value, df) {
+		let labels = value || [];
+		if (df.fieldtype === "Table MultiSelect") {
+			const link_field = frappe.form.get_table_multiselect_link_field(df);
+			if (!link_field) return "";
+			labels = labels.map((row) =>
+				frappe.utils.unescape_html(
+					strip_html(frappe.format(row[link_field.fieldname], link_field, null, row))
+				)
+			);
+		}
+		if (!labels.length) return "";
+		const badge = (label, css_class) =>
+			frappe.ui.badge.html({
+				label,
+				title: label,
+				variant: "outline",
+				css_class,
+			});
+		const pills = labels.map((label) => badge(cstr(label), "es-combobox__pill")).join("");
+		return `<span class="es-combobox__pills grid-static-pills flex min-w-0 items-center gap-1">${pills}${badge(
+			"",
+			"es-combobox__more"
+		)}</span>`;
+	}
+
+	// one line of pills, the rest on +N: fitted now, and again when the cell is resized or shown
+	fit_static_pills(static_area) {
+		const box = static_area.querySelector(":scope > .grid-static-pills");
+		if (!box) return;
+		frappe.ui.MultiCombobox.fit_one_line(box, { short: true });
+		this.pills_observer ??= new ResizeObserver((entries) => {
+			for (const { target } of entries) {
+				const pills = target.querySelector(":scope > .grid-static-pills");
+				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills, { short: true });
+			}
+		});
+		this.pills_observer.observe(static_area);
+	}
+
+	fetch_missing_link_title(df, value) {
+		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
+		if (
+			!value ||
+			!(frappe.boot?.link_title_doctypes || []).includes(doctype) ||
+			frappe.utils.get_link_title(doctype, value) !== undefined
+		) {
+			return;
+		}
+		frappe.utils.fetch_link_title(doctype, value).then(() => {
+			if (frappe.utils.get_link_title(doctype, value) !== undefined) {
+				this.refresh_field(df.fieldname);
+			}
+		});
 	}
 
 	refresh_field(fieldname, txt) {
 		let fields =
 			this.grid.user_defined_columns && this.grid.user_defined_columns.length > 0
 				? this.grid.user_defined_columns
-				: this.docfields;
+				: this.grid.docfields;
 
 		let df = this.get_column_docfield(fields, fieldname);
 
 		// format values if no frm
 		if (df && this.doc) {
+			this.set_dependant_property(df);
 			txt = this._format_static_value(this.doc[fieldname], df, this.doc);
 		}
 
@@ -1562,8 +1626,12 @@ export default class GridRow {
 		let column = this.columns[fieldname];
 		if (column) {
 			column.static_area.html(txt || "");
+			this.fit_static_pills(column.static_area[0]);
 			if (df && df.reqd) {
-				column.toggleClass("error", !!(txt === null || txt === ""));
+				column.toggleClass(
+					"error",
+					!df.hidden_due_to_dependency && (txt === null || txt === "")
+				);
 			}
 		}
 
@@ -1592,7 +1660,7 @@ export default class GridRow {
 		const symbol = window.get_currency_symbol(currency);
 
 		// skip if compound symbols like in case of EGP - "£ or ج."
-		if (symbol && (symbol.includes(" or ") || symbol.length > 3)) {
+		if (symbol && symbol.includes(" or ")) {
 			return;
 		}
 
@@ -1602,6 +1670,7 @@ export default class GridRow {
 		let $wrapper = field.$input.parent();
 		if (!$wrapper.hasClass("grid-currency-input")) {
 			field.$input.wrap('<div class="grid-currency-input"></div>');
+			$wrapper = field.$input.parent();
 		}
 
 		$wrapper.toggleClass("grid-currency-symbol-right", show_on_right);
@@ -1632,6 +1701,11 @@ export default class GridRow {
 
 		const has_value = /\d/.test(field.$input.val() || "");
 		$wrapper.toggleClass("grid-currency-has-value", has_value);
+		if (has_value && $wrapper.is(":visible")) {
+			const $symbol = show_on_right ? $suffix : $prefix;
+			const symbol_width = $symbol[0].getBoundingClientRect().width;
+			$wrapper.css("--grid-currency-symbol-width", `${symbol_width}px`);
+		}
 	}
 	get_field(fieldname) {
 		let field = this.on_grid_fields_dict[fieldname];
@@ -1660,6 +1734,9 @@ export default class GridRow {
 			field.df[property] = value;
 			field.refresh();
 		};
+
+		const df = this.docfields?.find((d) => d.fieldname === fieldname);
+		if (df) df[property] = value;
 
 		if (this.grid_form) {
 			set_property(this.grid_form.fields_dict[fieldname]);

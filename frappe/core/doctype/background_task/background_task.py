@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 PUBLISH_THROTTLE_SECONDS = 0.2
@@ -19,12 +20,16 @@ class BackgroundTask(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		allow_user_cancellation: DF.Check
+		allow_user_retry: DF.Check
 		arguments: DF.JSON | None
 		ended_at: DF.Datetime | None
+		exception: DF.LongText | None
+		is_mapreduce: DF.Check
+		job_id: DF.Data | None
+		method: DF.Data
 		on_failure_callback: DF.Data | None
 		on_success_callback: DF.Data | None
-		exception: DF.LongText | None
-		method: DF.Data
 		progress: DF.Percent
 		queue: DF.Data | None
 		ref_docname: DF.DynamicLink | None
@@ -35,8 +40,8 @@ class BackgroundTask(Document):
 		started_at: DF.Datetime | None
 		status: DF.Literal["Queued", "Running", "Completed", "Failed", "Cancelled"]
 		task_id: DF.Data
-		job_id: DF.Data | None
 		task_name: DF.Data
+		timeout: DF.Int
 		user: DF.Link
 	# end: auto-generated types
 
@@ -44,13 +49,20 @@ class BackgroundTask(Document):
 		super().__init__(*args, **kwargs)
 		self._last_published: float = 0.0
 
+	def before_insert(self):
+		if self.is_mapreduce:
+			if not self.ref_doctype or not self.ref_docname:
+				frappe.throw(_("MapReduce Job reference is mandatory for log running tasks"))
+
+			if self.ref_doctype != "MapReduce Job":
+				frappe.throw(_("Reference can only be made to MapReduce Job"))
+
 	def after_insert(self):
-		frappe.publish_realtime(
-			event="task_update",
-			message={"task_id": self.task_id, "task_name": self.task_name, "status": "Queued"},
-			user=self.user,
-			after_commit=True,
-		)
+		message = {"task_id": self.task_id, "task_name": self.task_name, "status": "Queued"}
+		# A silent task still reaches the Background Tasks list, just without a toast for its status.
+		if self.flags.silent:
+			message["silent"] = 1
+		frappe.publish_realtime(event="task_update", message=message, user=self.user, after_commit=True)
 
 	def update_stage(self, stage: str) -> None:
 		"""Publish a stage description without numeric progress"""
@@ -130,7 +142,7 @@ class BackgroundTask(Document):
 		frappe.cache.set_value(cache_key, cached, expires_in_sec=3600)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_recent_tasks(limit: int = 15) -> list[dict]:
 	fields = [
 		"name",
@@ -157,12 +169,12 @@ def get_recent_tasks(limit: int = 15) -> list[dict]:
 	return tasks
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_cached_task_status(task_id: str) -> dict | None:
 	return frappe.cache.get_value(f"background_task:{task_id}")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_task(task_id: str):
 	task_name = frappe.db.get_value("Background Task", {"task_id": task_id}, "name")
 	if not task_name:
@@ -182,19 +194,28 @@ def stop_task(task_id: str):
 	if task.status not in ("Queued", "Running"):
 		raise frappe.InvalidStatusError(frappe._("Task is not queued or running"))
 
-	from rq.command import send_stop_job_command
-	from rq.job import Job, JobStatus
-
-	from frappe.utils.background_jobs import create_job_id, get_redis_conn
-
-	conn = get_redis_conn()
-	rq_job_id = create_job_id(task.job_id or task.task_id)
-	job = Job.fetch(rq_job_id, connection=conn)
-
-	if job.get_status(refresh=True) == JobStatus.STARTED:
-		send_stop_job_command(connection=conn, job_id=rq_job_id)
+	# special handling for MapReduce Job
+	if frappe.db.get_value("Background Task", task_name, "is_mapreduce"):
+		ref_docname = frappe.db.get_value("Background Task", task_name, "ref_docname")
+		if frappe.db.get_value("MapReduce Job", ref_docname, "docstatus") == 1:
+			frappe.get_doc("MapReduce Job", ref_docname).cancel()
 	else:
-		job.cancel()
+		handle_internal_doctypes(task)
+
+		from rq.command import send_stop_job_command
+		from rq.job import Job, JobStatus
+
+		from frappe.utils.background_jobs import create_job_id, get_redis_conn
+
+		conn = get_redis_conn()
+		rq_job_id = create_job_id(task.job_id or task.task_id)
+		job = Job.fetch(rq_job_id, connection=conn)
+
+		status = job.get_status(refresh=True)
+		if status == JobStatus.STARTED:
+			send_stop_job_command(connection=conn, job_id=rq_job_id)
+		elif status != JobStatus.STOPPED:
+			job.cancel()
 
 	task.db_set("status", "Cancelled")
 	frappe.cache.delete_value(f"background_task:{task.task_id}")
@@ -206,7 +227,7 @@ def stop_task(task_id: str):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_task(task_id: str):
 	task_name = frappe.db.get_value("Background Task", {"task_id": task_id}, "name")
 	if not task_name:
@@ -247,6 +268,7 @@ def retry_task(task_id: str):
 	frappe.enqueue(
 		_execute_task,
 		queue=task.queue or "default",
+		timeout=task.timeout or None,
 		job_id=task.job_id or task.task_id,
 		at_front=False,
 		task_id=task.task_id,
@@ -262,3 +284,13 @@ def retry_task(task_id: str):
 		message={"task_id": task.task_id, "status": "Queued", "task_name": task.task_name},
 		user=task.user,
 	)
+
+
+def handle_internal_doctypes(task):
+	if task.ref_doctype == "Prepared Report":
+		frappe.db.set_value(
+			"Prepared Report",
+			{"name": task.ref_docname, "status": ("!=", "Completed")},
+			"status",
+			"Cancelled",
+		)

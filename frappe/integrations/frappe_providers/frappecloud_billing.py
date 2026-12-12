@@ -2,6 +2,8 @@ from typing import Any
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
+from frappe.utils import validate_phone_number_with_country_code
 
 
 def get_base_url():
@@ -51,6 +53,7 @@ def mock_site_info() -> dict:
 		"plan": {"is_trial_plan": True},
 		"is_fc_user": True,
 		"setup_complete": cint(frappe.get_system_settings("setup_complete")),
+		"consulting_cta": bool(frappe.conf.get("mock_fc_consulting_cta")),
 	}
 
 
@@ -65,7 +68,7 @@ def get_headers():
 
 	return {
 		"X-Site-Token": frappe.conf.get("fc_communication_secret"),
-		"X-Site-User": frappe.session.user,
+		"X-Site-User": frappe.utils.get_email_address(),
 		"X-Site": get_site_name(),
 	}
 
@@ -79,8 +82,10 @@ def post(method: str, json: dict | None = None):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def current_site_info():
+	import requests
+
 	from frappe.utils import cint
 
 	frappe.only_for("System Manager")
@@ -90,12 +95,15 @@ def current_site_info():
 		return mock_site_info()
 
 	cache_key = f"fc_current_site_info:{frappe.local.site}"
-	cached_data = frappe.cache().get_value(cache_key)
+	cached_data = frappe.cache.get_value(cache_key)
 	if cached_data:
 		return cached_data
 
 	res = {}
-	request = post("press.saas.api.site.info")
+	try:
+		request = post("press.saas.api.site.info")
+	except requests.RequestException:
+		return None
 	if request.status_code == 200:
 		res = request.json().get("message")
 		if not res or not isinstance(res, dict):
@@ -108,12 +116,12 @@ def current_site_info():
 		"setup_complete": cint(frappe.get_system_settings("setup_complete")),
 	}
 
-	frappe.cache().set_value(cache_key, site_info, expires_in_sec=600)
+	frappe.cache.set_value(cache_key, site_info, expires_in_sec=600)
 
 	return site_info
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def api(method: str, data: str | dict[str, Any] | None = None):
 	if data is None:
 		data = {}
@@ -124,7 +132,53 @@ def api(method: str, data: str | dict[str, Any] | None = None):
 		frappe.throw(_("Failed while calling API {0}", method))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=5, seconds=60 * 60, user_based=True)
+def consulting_request(
+	company: str,
+	mobile_no: str,
+	note: str | None = None,
+	current_business_tool: str | None = None,
+	no_of_employees: str | None = None,
+) -> None:
+	"""Hand a request for a consulting call to Frappe Cloud.
+
+	Frappe Cloud matches the request to this site from the request headers and owns what
+	happens to it next. Calling this again with the optional fields amends the same request.
+	"""
+	import requests
+
+	frappe.only_for("System Manager")
+
+	company = (company or "").strip()
+	if not company:
+		frappe.throw(_("Please enter your company name."), title=_("Company Required"))
+
+	if not mobile_no:
+		frappe.throw(_("Please enter your phone number."), title=_("Phone Required"))
+	validate_phone_number_with_country_code(mobile_no, label=_("Phone"))
+
+	if mock_billing_enabled():
+		return
+
+	payload = {
+		"company": company,
+		"mobile_no": mobile_no,
+		"note": note,
+		"current_business_tool": current_business_tool,
+		"no_of_employees": no_of_employees,
+	}
+
+	try:
+		request = post("press.saas.api.site.consulting_request", json=payload)
+	except requests.RequestException:
+		frappe.throw(_("Could not reach Frappe Cloud. Please try again in a few minutes."))
+
+	if request.status_code != 200:
+		frappe.throw(_("Frappe Cloud could not accept your request. Please try again later."))
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def is_fc_site() -> bool:
 	is_system_manager = frappe.get_roles(frappe.session.user).count("System Manager")
 	if not is_system_manager:
@@ -134,7 +188,7 @@ def is_fc_site() -> bool:
 
 
 # login to frappe cloud dashboard
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_verification_code():
 	request = post(
 		"press.api.developer.saas.send_verification_code",
@@ -146,7 +200,7 @@ def send_verification_code():
 		frappe.throw(_("Failed to request login to Frappe Cloud"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def verify_verification_code(verification_code: str, route: str):
 	request = post(
 		"press.api.developer.saas.verify_verification_code",

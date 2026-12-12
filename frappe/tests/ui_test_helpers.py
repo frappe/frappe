@@ -6,7 +6,7 @@ from frappe import _
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.tests.test_helpers import create_test_blog_category
 from frappe.tests.utils import whitelist_for_tests
-from frappe.utils import add_to_date, now
+from frappe.utils import add_to_date, get_user_by_email, now
 
 UI_TEST_USER = "frappe@example.com"
 
@@ -207,7 +207,7 @@ def create_multiple_todo_records():
 
 @whitelist_for_tests()
 def ensure_todo_kanban_board():
-	"""Create the ToDo Kanban board used by cypress/integration/kanban.js."""
+	"""Create the ToDo Kanban board used by playwright/tests/kanban.spec.js."""
 	if frappe.db.exists("Kanban Board", "ToDo Kanban"):
 		return "ToDo Kanban"
 
@@ -227,7 +227,17 @@ def ensure_todo_kanban_board():
 		}
 	)
 	doc.insert(ignore_permissions=True)
+	# new boards are v2; this one covers the classic board
+	doc.db_set("use_kanban_v2", 0)
 	return doc.name
+
+
+@whitelist_for_tests()
+def db_set_values(doctype: str, name: str, values: str | dict):
+	"""Set fields without running validation, for UI test setup; callers reset what they change."""
+	values = frappe.parse_json(values)
+	frappe.db.set_value(doctype, name, values, update_modified=False)
+	return frappe.get_doc(doctype, name).as_dict()
 
 
 def insert_contact(first_name, phone_number):
@@ -487,7 +497,7 @@ def insert_translations():
 def create_test_user(username: str | None = None):
 	name = username or UI_TEST_USER
 
-	if frappe.db.exists("User", name):
+	if get_user_by_email(name):
 		return
 
 	user = frappe.new_doc("User")
@@ -497,7 +507,7 @@ def create_test_user(username: str | None = None):
 	user.send_welcome_email = 0
 	user.time_zone = "Asia/Kolkata"
 	user.flags.ignore_password_policy = True
-	user.insert(ignore_if_duplicate=True)
+	user.insert()
 
 	user.reload()
 
@@ -699,7 +709,7 @@ def create_admin_kanban():
 
 @whitelist_for_tests()
 def add_remove_role(action: str, user: str, role: str):
-	user_doc = frappe.get_doc("User", user)
+	user_doc = frappe.get_doc("User", get_user_by_email(user) or user)
 	if action == "remove":
 		user_doc.remove_roles(role)
 	else:
@@ -745,18 +755,18 @@ def slow_task(duration, title, doctype, docname):
 		time.sleep(int(duration) / steps)
 
 
-LIST_LAYOUT_TEST_PREFIX = "_cypress_layout_"
+LIST_LAYOUT_TEST_PREFIX = "_test_layout_"
 
 
 @whitelist_for_tests()
 def clear_list_layout_test_layouts():
-	"""Remove saved layouts created by Cypress saved-layout tests."""
+	"""Remove saved layouts created by the saved-layout UI tests."""
 	frappe.db.delete("List Filter", {"filter_name": ["like", f"{LIST_LAYOUT_TEST_PREFIX}%"]})
 
 
 @whitelist_for_tests()
 def reset_list_layout_test_user_settings(doctype: str = "ToDo"):
-	"""Clear saved layout preference so Cypress starts from Default Layout."""
+	"""Clear saved layout preference so UI tests start from Default Layout."""
 	import json
 
 	from frappe.model.utils.user_settings import get_user_settings, update_user_settings
@@ -779,7 +789,7 @@ def create_list_layout_test_layout(
 	sort_field: str = "modified",
 	sort_order: str = "desc",
 ):
-	"""Insert a saved list filter for Cypress tests."""
+	"""Insert a saved list filter for UI tests."""
 	import json
 
 	filter_name = filter_name or layout_name or f"{LIST_LAYOUT_TEST_PREFIX}open"

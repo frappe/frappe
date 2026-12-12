@@ -14,6 +14,7 @@ from collections.abc import Iterator
 
 import frappe
 from frappe import _
+from frappe.core.doctype.user_permission.user_permission import clear_descendant_user_permissions
 from frappe.model.document import Document
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Max
@@ -48,6 +49,7 @@ def update_nsm(doc):
 	if hasattr(doc, "nsm_oldparent_field"):
 		old_parent_field = doc.nsm_oldparent_field
 
+	restore_nsm_fields(doc, old_parent_field)
 	parent, old_parent = doc.get(parent_field) or None, doc.get(old_parent_field) or None
 
 	# has parent changed (?) or parent is None (root)
@@ -60,8 +62,22 @@ def update_nsm(doc):
 	doc.set(old_parent_field, parent)
 	frappe.db.set_value(doc.doctype, doc.name, old_parent_field, parent or "", update_modified=False)
 	frappe.clear_document_cache(doc.doctype)
+	if old_parent != parent:
+		clear_descendant_user_permissions(doc.doctype)
 
 	doc.reload()
+
+
+def restore_nsm_fields(doc, old_parent_field):
+	"""Replace lft, rgt and old parent sent by the client with the saved values."""
+	if doc.flags.in_insert:
+		saved = frappe._dict(lft=0, rgt=0)
+	elif not (saved := doc.get_doc_before_save()):
+		return  # not a save, e.g. on_trash
+
+	doc.lft, doc.rgt = saved.lft, saved.rgt
+	doc.set(old_parent_field, saved.get(old_parent_field))
+	frappe.db.set_value(doc.doctype, doc.name, {"lft": doc.lft, "rgt": doc.rgt}, update_modified=False)
 
 
 def update_add_node(doc, parent, parent_field):
@@ -167,7 +183,7 @@ def update_move_node(doc: Document, parent_field: str):
 	).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def rebuild_tree_for_doctype(doctype: str) -> None:
 	"""Rebuild the nested set of a tree doctype on request."""
 	frappe.only_for("System Manager")
@@ -272,22 +288,34 @@ class NestedSet(Document):
 		if self.meta.get("nsm_parent_field"):
 			self.nsm_parent_field = self.meta.nsm_parent_field
 
-	def after_insert(self):
-		if (
-			frappe.flags.in_import
-			or frappe.flags.in_patch
-			or frappe.flags.in_migrate
-			or frappe.flags.in_install
-		):
-			return
-
-		# Clear user permissions cache, otherwise user can't access the new document
-		if frappe.db.exists("User Permission", {"user": frappe.session.user, "allow": self.doctype}):
-			frappe.cache.hdel("user_permissions", frappe.session.user)
+	def _validate(self):
+		super()._validate()
+		self.validate_nsm_parent()
 
 	def on_update(self):
 		update_nsm(self)
 		self.validate_ledger()
+
+	def validate_nsm_parent(self):
+		parent_field = getattr(self, "nsm_parent_field", None) or "parent_" + frappe.scrub(self.doctype)
+		parent = self.get(parent_field)
+		if not parent or not self.has_value_changed(parent_field):
+			return
+
+		fields = ["lft", "rgt"]
+		if has_group_field := self.meta.has_field("is_group"):
+			fields.append("is_group")
+
+		parent_node = frappe.db.get_value(self.doctype, parent, fields, as_dict=True)
+		if not parent_node:
+			return
+
+		validate_loop(self.doctype, self.name, parent_node.lft, parent_node.rgt)
+		if has_group_field and not parent_node.is_group:
+			frappe.throw(
+				_("{0} {1} must be a group node").format(_(self.doctype), parent),
+				title=_("Invalid Parent"),
+			)
 
 	def on_trash(self, allow_root_deletion=False):
 		"""
@@ -324,6 +352,17 @@ class NestedSet(Document):
 			)
 
 	def before_rename(self, olddn, newdn, merge=False, group_fname="is_group"):
+		if merge:
+			left = frappe.db.get_value(self.doctype, newdn, "lft")
+			if left is None:
+				return
+			if self.lft < left < self.rgt:
+				frappe.throw(
+					_("Cannot merge a node into its own descendants"),
+					NestedSetInvalidMergeError,
+					title=_("Cannot Merge"),
+				)
+
 		if merge and hasattr(self, group_fname):
 			is_group = frappe.db.get_value(self.doctype, newdn, group_fname)
 			if self.get(group_fname) != is_group:

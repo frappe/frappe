@@ -1,4 +1,8 @@
+import ssl
 import time
+from unittest.mock import patch
+
+import redis
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -11,6 +15,30 @@ class TestClientCache(IntegrationTestCase):
 	def setUp(self) -> None:
 		frappe.client_cache.delete_value(TEST_KEY)
 		return super().setUp()
+
+	def test_tls_connection_preserves_client_tracking(self):
+		with (
+			self.set_user("test@example.com"),
+			patch.dict(
+				frappe.conf,
+				{"redis_cache": "rediss://redis.example.com:6380/0?ssl_cert_reqs=required"},
+			),
+			patch.object(frappe.cache, "client_id", return_value=123),
+			patch.object(ClientCache, "run_invalidator_thread"),
+		):
+			cache = ClientCache()
+			self.addCleanup(cache.redis.connection_pool.disconnect)
+			connection = cache.redis.connection_pool.make_connection()
+			self.assertIsInstance(connection, redis.SSLConnection)
+			self.assertEqual(connection.cert_reqs, ssl.CERT_REQUIRED)
+			self.assertEqual(connection.host, "redis.example.com")
+			self.assertEqual(connection.port, 6380)
+			with (
+				patch.object(connection, "send_command") as send_command,
+				patch.object(connection, "read_response", return_value=b"OK"),
+			):
+				connection._enable_client_tracking(connection)
+				send_command.assert_called_once_with("CLIENT", "TRACKING", "ON", "redirect", 123, "NOLOOP")
 
 	def test_client_cache_is_used(self):
 		frappe.client_cache.set_value(TEST_KEY, 42)
@@ -58,10 +86,10 @@ class TestClientCache(IntegrationTestCase):
 		with self.assertRedisCallCounts(1, exact=True):
 			self.assertIsNone(frappe.client_cache.get_value(TEST_KEY))
 
-		# Flushall should have results
+		# Flushdb should have results
 		frappe.client_cache.set_value(TEST_KEY, val)
 		self.assertEqual(frappe.client_cache.get_value(TEST_KEY), val)
-		frappe.cache.flushall()
+		frappe.cache.flushdb()
 		time.sleep(0.1)
 		with self.assertRedisCallCounts(1, exact=True):
 			self.assertIsNone(frappe.client_cache.get_value(TEST_KEY))
@@ -152,6 +180,29 @@ class TestClientCache(IntegrationTestCase):
 		with self.assertRedisCallCounts(0):
 			self.assertEqual(frappe.client_cache.get_value(TEST_KEY, shared=True), val)
 
+	def test_shared_key_delete_from_another_client_invalidates(self):
+		key = frappe.generate_hash()
+		self.addCleanup(frappe.cache.delete_value, key, shared=True)
+		frappe.client_cache.set_value(key, "old", shared=True)
+		self.assertEqual(frappe.client_cache.get_value(key, shared=True), "old")
+
+		frappe.cache.delete_value(key, shared=True)
+		time.sleep(0.1)
+
+		with self.assertRedisCallCounts(1, exact=True):
+			self.assertIsNone(frappe.client_cache.get_value(key, shared=True))
+
+	def test_shared_key_delete_when_unhealthy(self):
+		key = frappe.generate_hash()
+		self.addCleanup(frappe.cache.delete_value, key, shared=True)
+		self.addCleanup(setattr, frappe.client_cache, "healthy", frappe.client_cache.healthy)
+		frappe.client_cache.healthy = False
+
+		frappe.client_cache.set_value(key, "old", shared=True)
+		self.assertEqual(frappe.client_cache.get_value(key, shared=True), "old")
+		frappe.cache.delete_value(key, shared=True)
+		self.assertIsNone(frappe.client_cache.get_value(key, shared=True))
+
 	def test_generator(self):
 		val = frappe.generate_hash()
 		with self.assertRedisCallCounts(3, exact=True):
@@ -159,6 +210,17 @@ class TestClientCache(IntegrationTestCase):
 
 		with self.assertRedisCallCounts(0):
 			self.assertEqual(frappe.client_cache.get_value(TEST_KEY, generator=lambda: val), val)
+
+	def test_failed_generator_leaves_no_local_miss(self):
+		def failing_generator():
+			raise frappe.ValidationError
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.client_cache.get_value(TEST_KEY, generator=failing_generator)
+
+		self.addCleanup(setattr, frappe.client_cache, "healthy", frappe.client_cache.healthy)
+		frappe.client_cache.healthy = False
+		self.assertEqual(frappe.client_cache.get_value(TEST_KEY, generator=lambda: 42), 42)
 
 	def test_get_doc(self):
 		frappe.client_cache.get_doc("User", "Guest")

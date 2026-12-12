@@ -26,12 +26,14 @@ export const PAGE_ISLAND_TYPE = "Frappe UI";
 export const PAGE_ISLAND_INFIX = "page";
 
 /**
- * The output directory, under the app's dist. Page islands are built by
- * framework and an app's own islands by the app, and a build owns every
- * assets.json key pointing into its output directory. Two directories, so the
- * two builds cannot drop each other's keys.
+ * The output directory, under the app's dist. An app's page islands and its own
+ * islands are two builds, and a build owns the files directly in its directory,
+ * so the page build gets a folder of its own inside the islands' one.
  */
-export const PAGE_ISLAND_SUBDIR = "page-island";
+export const PAGE_ISLAND_SUBDIR = "island/pages";
+
+/** Where the one bench-wide page build wrote every app's pages, before each app had its own. */
+export const LEGACY_PAGE_ISLAND_SUBDIR = "page-island";
 
 /** The one name a page island is known by, on both sides of the build. */
 export function pageIslandName(app, page) {
@@ -39,35 +41,27 @@ export function pageIslandName(app, page) {
 }
 
 /**
- * Every Frappe UI page on the bench.
+ * Every Frappe UI page of one app.
  *
  * @param {string} benchRoot   the directory holding `apps/` and `sites/`
- * @param {string[]} apps      app names, as `sites/apps.txt` lists them
+ * @param {string} app         the app's name
  * @returns {{entries: Object<string,string>, dirs: string[]}}
  *          entry name -> entry file, and the page folders they came from
  */
-export function discoverPageIslands(benchRoot, apps) {
+export function discoverPageIslands(benchRoot, app) {
 	const entries = {};
 	const dirs = [];
-	const claimed = new Map();
 
-	for (const app of apps) {
-		for (const page of appPages(path.join(benchRoot, "apps", app, app))) {
-			const name = pageIslandName(app, page.name);
-
-			// One build now takes every app's pages, so two apps can reach the
-			// same key. Last one wins would swap one page's island for another.
-			const other = claimed.get(name);
-			if (other)
-				throw new Error(
-					`island: two pages both claim "${name}":\n  ${other}\n  ${page.dir}\n` +
-						"An island name is one bench-wide namespace. Rename one of the pages."
-				);
-			claimed.set(name, page.dir);
-
-			entries[name] = page.entry;
-			dirs.push(page.dir);
-		}
+	for (const page of appPages(path.join(benchRoot, "apps", app, app))) {
+		const name = pageIslandName(app, page.name);
+		if (entries[name])
+			throw new Error(
+				`island: two pages both claim "${name}":\n  ${path.dirname(entries[name])}\n  ${
+					page.dir
+				}\n` + "Rename one of the pages."
+			);
+		entries[name] = page.entry;
+		dirs.push(page.dir);
 	}
 
 	return { entries, dirs };
@@ -94,8 +88,11 @@ function appPages(appPath) {
  * One page folder, if a Frappe UI page lives in it.
  *
  * A page of any other type is not this build's, and a folder with no json at
- * all is not a page. A Frappe UI page with no entry beside it is an error: the
- * page is registered and its route would show an unbuilt island.
+ * all is not a page. Neither is a page that names an island, which the app's own
+ * build registers.
+ *
+ * A Frappe UI page with no entry beside it is an error: the page is registered
+ * and its route would show an unbuilt island.
  */
 function readPage(dir) {
 	const base = path.basename(dir);
@@ -111,6 +108,9 @@ function readPage(dir) {
 
 	if (doc.doctype !== "Page" || doc.type !== PAGE_ISLAND_TYPE) return null;
 
+	// The page names an island the app builds itself. There is no source here.
+	if (doc.island) return null;
+
 	const entry = path.join(dir, `${base}.island.js`);
 	if (!fs.existsSync(entry))
 		throw new Error(
@@ -120,36 +120,6 @@ function readPage(dir) {
 		);
 
 	return { name: doc.name, dir, entry };
-}
-
-/**
- * Resolve a page island's bare imports against the framework toolchain.
- *
- * A page island's source sits in an app's python tree. The walk up from it can
- * reach `apps/node_modules` or the app's own frontend, and what it finds there
- * is not what this build compiles with. It also differs from bench to bench.
- *
- * Unenforced, so vite resolves first and this sees only what that walk missed.
- * The five shared singletons never reach here: `frameworkUI()` dedupes them, so
- * they resolve from the vite root already.
- *
- * @param {string[]} dirs  the page folders, from `discoverPageIslands`
- */
-export function pageIslandResolver(dirs) {
-	const roots = dirs.map((dir) => dir + path.sep);
-	let toolchainImporter;
-
-	return {
-		name: "island-page-resolve",
-		configResolved(config) {
-			toolchainImporter = path.join(config.root, "index.html");
-		},
-		resolveId(source, importer) {
-			if (!importer || !roots.some((root) => importer.startsWith(root))) return null;
-			if (/^[./]/.test(source) || path.isAbsolute(source)) return null;
-			return this.resolve(source, toolchainImporter, { skipSelf: true });
-		},
-	};
 }
 
 function subdirectories(dir) {

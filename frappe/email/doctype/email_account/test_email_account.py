@@ -4,17 +4,20 @@
 import email
 import imaplib
 import os
+import re
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe import _
 from frappe.core.doctype.communication.email import make
 from frappe.desk.form.load import get_attachments
-from frappe.email.doctype.email_account.email_account import notify_unreplied
+from frappe.email.doctype.email_account.email_account import EmailAccount, notify_unreplied
 from frappe.email.email_body import get_message_id
 from frappe.email.receive import Email, InboundMail, SentEmailInInboxError
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestEmailAccount(IntegrationTestCase):
@@ -186,10 +189,26 @@ class TestEmailAccount(IntegrationTestCase):
 			subject="test-mail-001",
 			now=True,
 		)
-		frappe.db.commit()  # now=True requires commit
+		with patch.object(frappe.db, "commit"):
+			frappe.db.after_commit.run()
 
 		sent_mail = email.message_from_string(frappe.safe_decode(frappe.flags.sent_mail))
 		self.assertTrue("test-mail-001" in sent_mail.get("Subject"))
+
+	@patch.object(EmailAccount, "get_access_token")
+	def test_no_smtp_authentication_skips_smtp_login(self, get_access_token):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		email_account.password = "smtp-password"
+		email_account.no_smtp_authentication = 1
+
+		for auth_method in ("Basic", "OAuth"):
+			email_account.auth_method = auth_method
+			config = email_account.sendmail_config()
+			self.assertIsNone(config["password"])
+			self.assertFalse(config["use_oauth"])
+			self.assertIsNone(config["access_token"])
+
+		get_access_token.assert_not_called()
 
 	def test_print_format(self):
 		comm_name = make(
@@ -346,12 +365,124 @@ class TestEmailAccount(IntegrationTestCase):
 			)
 		)
 
+		(auto_reply,) = self.get_auto_replies(comm)
+		self.assertEqual(auto_reply["Auto-Submitted"], "auto-replied")
+		self.assertEqual(auto_reply["In-Reply-To"], f"<{comm.message_id}>")
+
+	def test_no_auto_reply_to_auto_submitted_mail(self):
+		cleanup("test_sender@example.com")
+
+		messages = {
+			'"INBOX"': {
+				"latest_messages": ["Auto-Submitted: auto-replied\n" + self.get_test_mail("incoming-1.raw")],
+				"seen_status": {2: "UNSEEN"},
+				"uid_list": [2],
+			}
+		}
+
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		TestEmailAccount.mocked_email_receive(email_account, messages)
+
+		comm = frappe.get_doc("Communication", {"sender": "test_sender@example.com"})
+		self.assertEqual(self.get_auto_replies(comm), [])
+
+	def get_auto_replies(self, communication):
+		queues = frappe.get_all(
+			"Email Queue",
+			filters={
+				"reference_doctype": communication.reference_doctype,
+				"reference_name": communication.reference_name,
+			},
+			pluck="name",
+		)
+		return [
+			email.message_from_string(queue.message)
+			for queue in (frappe.get_doc("Email Queue", name) for name in queues)
+			if communication.sender in [r.recipient for r in queue.recipients]
+		]
+
+	def test_inbound_copy_has_own_message_id_and_references(self):
+		sent, received, copy_queue = self.receive_reply_to_assigned_todo()
+		copy = email.message_from_string(copy_queue.message)
+
+		self.assertRegex(
+			copy_queue.message_id, rf"^\d+\.\d+\.\d+\.{received.name}@{re.escape(frappe.local.site)}$"
+		)
+		self.assertEqual(copy["Message-Id"], f"<{copy_queue.message_id}>")
+		self.assertEqual(copy["In-Reply-To"], f"<{sent.message_id}>")
+		self.assertEqual(copy["References"], f"<{sent.message_id}> <{received.message_id}>")
+
+	def test_inbound_copy_returning_to_inbox_is_not_duplicated(self):
+		_, received, copy_queue = self.receive_reply_to_assigned_todo()
+		frappe.db.delete("Email Queue")
+
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		messages = {'"INBOX"': {"latest_messages": [copy_queue.message], "uid_list": [3]}}
+		TestEmailAccount.mocked_email_receive(email_account, messages)
+
+		self.assertEqual(
+			frappe.get_all("Communication", {"sent_or_received": "Received"}, pluck="name"), [received.name]
+		)
+
+	def test_reply_to_inbound_copy_threads_without_email_queue(self):
+		_, received, copy_queue = self.receive_reply_to_assigned_todo()
+		copy = email.message_from_string(copy_queue.message)
+		self.assert_reply_threads_without_email_queue(received, copy["Message-Id"])
+
+	def test_reply_to_older_inbound_copy_threads_without_email_queue(self):
+		_, received, _ = self.receive_reply_to_assigned_todo()
+		self.assert_reply_threads_without_email_queue(received, f"<{received.name}@{frappe.local.site}>")
+
+	def assert_reply_threads_without_email_queue(self, received, copy_message_id):
+		frappe.db.delete("Email Queue")
+
+		reply = self.get_test_mail("reply-4.raw").replace("{{ message_id }}", copy_message_id)
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		TestEmailAccount.mocked_email_receive(email_account, {'"INBOX"': {"latest_messages": [reply]}})
+
+		reply_communication = frappe.get_doc(
+			"Communication", {"message_id": "07D687F6-10AA-4B9F-82DE-27753096164E@gmail.com"}
+		)
+		self.assertEqual(reply_communication.in_reply_to, received.name)
+		self.assertEqual(reply_communication.reference_name, received.reference_name)
+
+	def receive_reply_to_assigned_todo(self):
+		"""Receive a reply on a ToDo assigned to test@example.com and return the sent and received
+		Communications and the Email Queue of the copy sent to the assignee."""
+		cleanup()
+		todo = frappe.get_doc(doctype="ToDo", description="Inbound copy").insert()
+		frappe.get_doc(
+			doctype="ToDo",
+			description="Assigned",
+			allocated_to=get_user_by_email("test@example.com"),
+			reference_type="ToDo",
+			reference_name=todo.name,
+		).insert()
+		sent = make(
+			subject="Test",
+			content="test content",
+			recipients="test_receiver@example.com",
+			sender="test@example.com",
+			doctype="ToDo",
+			name=todo.name,
+			send_email=True,
+		)["name"]
+		sent = frappe.get_doc("Communication", sent)
+
+		reply = self.get_test_mail("reply-1.raw").replace("<-- in-reply-to -->", f"<{sent.message_id}>")
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		TestEmailAccount.mocked_email_receive(email_account, {'"INBOX"': {"latest_messages": [reply]}})
+
+		received = frappe.get_doc("Communication", {"sender": "test_sender@example.com"})
+		return sent, received, frappe.get_doc("Email Queue", {"communication": received.name})
+
 	def test_handle_bad_emails(self):
 		mail_content = self.get_test_mail(fname="incoming-1.raw")
 		message_id = Email(mail_content).mail.get("Message-ID")
 
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.handle_bad_emails(uid=-1, raw=mail_content, reason="Testing")
+		with patch.object(frappe.db, "commit"):
+			email_account.handle_bad_emails(uid=-1, raw=mail_content, reason="Testing")
 		self.assertTrue(frappe.db.get_value("Unhandled Email", {"message_id": message_id}))
 
 	def test_handle_bad_encoding(self):
@@ -360,7 +491,8 @@ class TestEmailAccount(IntegrationTestCase):
 		mail_content = b"\x80"  # invalid byte
 
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.handle_bad_emails(uid=uid, raw=mail_content, reason="Testing")
+		with patch.object(frappe.db, "commit"):
+			email_account.handle_bad_emails(uid=uid, raw=mail_content, reason="Testing")
 		self.assertTrue(frappe.db.get_value("Unhandled Email", {"uid": uid}))
 
 	def test_imap_folder(self):
@@ -378,6 +510,33 @@ class TestEmailAccount(IntegrationTestCase):
 
 		with self.assertRaises(Exception):
 			email_account.validate()
+
+	def test_moving_the_default_skips_the_old_default_accounts_checks(self):
+		frappe.db.savepoint("move_default")
+		self.addCleanup(frappe.db.rollback, save_point="move_default")
+		frappe.db.set_value("Email Account", "_Test Email Account 1", "default_outgoing", 1)
+		account = frappe.get_doc(
+			{
+				"doctype": "Email Account",
+				"email_account_name": "_Test Move Default",
+				"email_id": "move-default@example.com",
+				"enable_outgoing": 1,
+				"smtp_server": "smtp.example.com",
+			}
+		).insert()
+
+		def validate(doc):
+			if doc.name == "_Test Email Account 1":
+				frappe.throw(_("This mailbox needs reconnecting"))
+
+		with (
+			self.set_user("test@example.com"),
+			patch.object(EmailAccount, "validate", autospec=True, side_effect=validate),
+		):
+			account.default_outgoing = 1
+			account.save()
+
+		self.assertEqual(frappe.db.get_value("Email Account", "_Test Email Account 1", "default_outgoing"), 0)
 
 	def test_validation_surfaces_imap_auth_error(self):
 		# auth failure on save must raise, not swallow and leak a NONAUTH LIST error
@@ -402,18 +561,29 @@ class TestEmailAccount(IntegrationTestCase):
 			email_account.check_email_server_connection(server, in_receive=True)
 
 	def test_background_receive_auth_error_disables_account(self):
-		# auth failure during background receive disables incoming instead of raising
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
 		email_account.flags.validate_imap_pop_connection = False
 
 		server = MagicMock()
 		server.connect.side_effect = imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials")
 
-		with patch.object(email_account, "handle_incoming_connect_error") as mocked_handler:
-			result = email_account.check_email_server_connection(server, in_receive=True)
+		with (
+			self.set_user("test@example.com"),
+			patch.object(email_account, "handle_incoming_connect_error") as mocked_handler,
+			self.assertRaises(imaplib.IMAP4.error),
+		):
+			email_account.check_email_server_connection(server, in_receive=True)
 
-		self.assertIsNone(result)
 		mocked_handler.assert_called_once()
+
+	def test_background_receive_raises_connection_error(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+
+		server = MagicMock()
+		server.connect.side_effect = OSError("timed out")
+
+		with self.set_user("test@example.com"), self.assertRaises(OSError):
+			email_account.check_email_server_connection(server, in_receive=True)
 
 	def test_append_to(self):
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
@@ -496,10 +666,113 @@ class TestEmailAccount(IntegrationTestCase):
 
 		self.assertEqual(email_account.build_email_sync_rule(), "UID 1:101")
 
+	def make_imap_account(self, sync_from_uids):
+		email_account = frappe.get_doc(
+			doctype="Email Account",
+			email_account_name="Test IMAP Folders Account",
+			email_id="test_imap_folders@example.com",
+			email_server="imap.example.com",
+			enable_incoming=1,
+			use_imap=1,
+			email_sync_option="ALL",
+			create_contact=0,
+			imap_folder=[
+				{"folder_name": folder_name, "uidvalidity": "1", "sync_from_uid": sync_from_uid}
+				for folder_name, sync_from_uid in sync_from_uids.items()
+			],
+		).insert(ignore_permissions=True)
+
+		def delete_account():
+			for name in frappe.get_all("Communication", {"email_account": email_account.name}, pluck="name"):
+				frappe.delete_doc("Communication", name, force=True)
+			frappe.delete_doc("Email Account", email_account.name, force=True)
+
+		self.addCleanup(delete_account)
+		return email_account.name
+
+	def get_sync_from_uids(self, email_account):
+		return dict(
+			frappe.get_all(
+				"IMAP Folder", {"parent": email_account}, ["folder_name", "sync_from_uid"], as_list=True
+			)
+		)
+
+	def test_each_folder_syncs_from_its_own_position(self):
+		email_account = self.make_imap_account({"RFQ": 0, "INBOX": 0, "Sales": 0})
+		frappe.get_doc(
+			doctype="Communication",
+			communication_medium="Email",
+			sent_or_received="Received",
+			email_account=email_account,
+			subject="Quotation request rfq-6806",
+			sender="sender@example.com",
+			message_id="rfq-6806@example.com",
+			uid=6806,
+		).insert(ignore_permissions=True)
+		mailbox = IMAPMailbox({"RFQ": {6806: "rfq-6806"}, "INBOX": {6035: "inbox-6035"}, "Sales": {}})
+		receive_from_mailbox(mailbox, email_account)
+
+		mailbox.folders["RFQ"][6807] = "rfq-6807"
+		mailbox.folders["INBOX"][6036] = "quotation-42"
+		mailbox.folders["Sales"][1] = "quotation-42"
+		receive_from_mailbox(mailbox, email_account)
+
+		self.assertTrue(frappe.db.exists("Communication", {"message_id": "rfq-6807@example.com"}))
+		self.assertEqual(frappe.db.count("Communication", {"message_id": "quotation-42@example.com"}), 1)
+		self.assertEqual(self.get_sync_from_uids(email_account), {"RFQ": 6808, "INBOX": 6037, "Sales": 2})
+
+	def test_uidvalidity_change_keeps_other_folder_position(self):
+		email_account = self.make_imap_account({"RFQ": 6807, "INBOX": 6036})
+		mailbox = IMAPMailbox(
+			{"RFQ": {6806: "rfq-6806"}, "INBOX": {1: "inbox-1", 2: "inbox-2"}}, uidvalidity={"INBOX": 9}
+		)
+		receive_from_mailbox(mailbox, email_account)
+
+		self.assertEqual(self.get_sync_from_uids(email_account), {"RFQ": 6807, "INBOX": 3})
+
+	def test_failed_mail_keeps_folder_position_behind_it(self):
+		email_account = self.make_imap_account({"RFQ": 7})
+		mailbox = IMAPMailbox({"RFQ": {7: "rfq-7", 8: "rfq-8"}})
+		process = InboundMail.process
+
+		def process_or_fail(mail):
+			if mail.uid == "8":
+				raise ValueError("attachment could not be saved")
+			return process(mail)
+
+		with patch.object(InboundMail, "process", process_or_fail), self.assertRaises(Exception):
+			receive_from_mailbox(mailbox, email_account)
+
+		self.assertTrue(frappe.db.exists("Communication", {"message_id": "rfq-7@example.com"}))
+		self.assertEqual(self.get_sync_from_uids(email_account), {"RFQ": 8})
+
+	def test_unparseable_mail_keeps_the_rest_of_the_batch(self):
+		email_account = self.make_imap_account({"RFQ": 7})
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		mailbox = IMAPMailbox({"RFQ": {7: "rfq-7", 8: "rfq-8"}})
+		init = InboundMail.__init__
+
+		def init_or_fail(mail, content, email_account, uid=None, *args):
+			if uid == "7":
+				raise ValueError("header could not be decoded")
+			init(mail, content, email_account, uid, *args)
+
+		with patch.object(InboundMail, "__init__", init_or_fail):
+			receive_from_mailbox(mailbox, email_account)
+
+		self.assertTrue(frappe.db.exists("Communication", {"message_id": "rfq-8@example.com"}))
+		self.assertTrue(frappe.db.exists("Unhandled Email", {"email_account": email_account, "uid": "7"}))
+
+	@patch("frappe.email.receive.EmailServer.connect", return_value=True)
 	@patch("frappe.email.receive.EmailServer.select_imap_folder", return_value=True)
 	@patch("frappe.email.receive.EmailServer.logout", side_effect=lambda: None)
 	def mocked_get_inbound_mails(
-		email_account, messages=None, mocked_logout=None, mocked_select_imap_folder=None
+		email_account,
+		messages=None,
+		mocked_logout=None,
+		mocked_select_imap_folder=None,
+		mocked_connect=None,
 	):
 		from frappe.email.receive import EmailServer
 
@@ -514,10 +787,15 @@ class TestEmailAccount(IntegrationTestCase):
 
 		return mails
 
+	@patch("frappe.email.receive.EmailServer.connect", return_value=True)
 	@patch("frappe.email.receive.EmailServer.select_imap_folder", return_value=True)
 	@patch("frappe.email.receive.EmailServer.logout", side_effect=lambda: None)
 	def mocked_email_receive(
-		email_account, messages=None, mocked_logout=None, mocked_select_imap_folder=None
+		email_account,
+		messages=None,
+		mocked_logout=None,
+		mocked_select_imap_folder=None,
+		mocked_connect=None,
 	):
 		if messages is None:
 			messages = {}
@@ -527,7 +805,11 @@ class TestEmailAccount(IntegrationTestCase):
 
 		from frappe.email.receive import EmailServer
 
-		with patch.object(EmailServer, "get_messages", side_effect=get_mocked_messages):
+		with (
+			patch.object(EmailServer, "get_messages", side_effect=get_mocked_messages),
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+		):
 			email_account.receive()
 
 
@@ -574,6 +856,27 @@ class TestInboundMail(IntegrationTestCase):
 		d = {**defaults, **kwargs}
 		return self.new_doc("ToDo", **d)
 
+	def test_is_auto_submitted(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		mail_content = self.get_test_mail(fname="incoming-1.raw")
+		cases = {
+			"": False,
+			"Auto-Submitted: no\n": False,
+			"Auto-Submitted: auto-replied\n": True,
+			"Auto-Submitted: Auto-Generated\n": True,
+			"X-Autoreply: yes\n": True,
+			"X-Autorespond: yes\n": True,
+			"Precedence: bulk\n": True,
+			"Precedence: junk\n": True,
+			"Precedence: list\n": False,
+			"Precedence: first-class\n": False,
+		}
+		for header, expected in cases.items():
+			with self.subTest(header=header):
+				self.assertEqual(
+					InboundMail(header + mail_content, email_account).is_auto_submitted(), expected
+				)
+
 	def test_self_sent_mail(self):
 		"""Check that we raise SentEmailInInboxError if the inbound mail is self sent mail."""
 		mail_content = self.get_test_mail(fname="incoming-self-sent.raw")
@@ -598,6 +901,16 @@ class TestInboundMail(IntegrationTestCase):
 		# Make sure that uid is changed to new uid
 		self.assertEqual(new_communication.uid, 12345)
 		self.assertEqual(communication.name, new_communication.name)
+
+	def test_mail_with_site_as_message_id_is_saved(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		mail_content = self.get_test_mail(fname="incoming-1.raw").replace(
+			"<9143999C-8456-4399-9CF1-4A2DA9DD7711@gmail.com>", f"<{frappe.local.site}>"
+		)
+
+		communication = InboundMail(mail_content, email_account, 12345, 1).process()
+
+		self.assertEqual(communication.message_id, frappe.local.site)
 
 	def test_find_parent_email_queue(self):
 		"""If the mail is reply to the already sent mail, there will be a email queue record."""
@@ -679,14 +992,14 @@ class TestInboundMail(IntegrationTestCase):
 
 	def test_reference_document_by_record_name_in_subject(self):
 		# Create email queue record
-		todo = self.new_todo()
+		todo = self.new_todo(sender="test_sender@example.com")
 
 		mail_content = self.get_test_mail(fname="incoming-subject-placeholder.raw").replace(
 			"{{ subject }}", f"RE: (#{todo.name})"
 		)
 
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		inbound_mail = InboundMail(mail_content, email_account, 12345, 1)
+		inbound_mail = InboundMail(mail_content, email_account, 12345, 1, "ToDo")
 		reference_doc = inbound_mail.reference_document()
 		self.assertEqual(todo.name, reference_doc.name)
 
@@ -698,7 +1011,7 @@ class TestInboundMail(IntegrationTestCase):
 			"{{ subject }}", f"RE: {subject}"
 		)
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		inbound_mail = InboundMail(mail_content, email_account, 12345, 1)
+		inbound_mail = InboundMail(mail_content, email_account, 12345, 1, "ToDo")
 		reference_doc = inbound_mail.reference_document()
 		self.assertEqual(todo.name, reference_doc.name)
 
@@ -738,7 +1051,7 @@ class TestInboundMail(IntegrationTestCase):
 			.encode("utf-8")
 		)  # note: encode to bytes because that's what triggered the error
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		inbound_mail = InboundMail(mail_content, email_account, 12345, 1)
+		inbound_mail = InboundMail(mail_content, email_account, 12345, 1, "ToDo")
 		reference_doc = inbound_mail.reference_document()
 		self.assertEqual(todo.name, reference_doc.name)
 
@@ -822,3 +1135,58 @@ def cleanup(sender=None):
 	for name in names:
 		frappe.delete_doc_if_exists("Communication", name.name)
 		frappe.delete_doc_if_exists("Communication Link", {"parent": name.name})
+
+
+class IMAPMailbox:
+	"""IMAP server with per-folder UIDs; like Zoho, a UID range starting past the last UID matches nothing."""
+
+	def __init__(self, folders, uidvalidity=None):
+		self.folders = folders
+		self.uidvalidity = uidvalidity or {}
+		self.selected_folder = None
+
+	def __call__(self, *args, **kwargs):
+		return self
+
+	def login(self, *args):
+		return "OK", [b""]
+
+	def logout(self):
+		return "BYE", [b""]
+
+	def select(self, folder, readonly=False):
+		self.selected_folder = self.folders[folder.strip('"')]
+		return "OK", [b""]
+
+	def status(self, folder, names):
+		folder_name = folder.strip('"')
+		uidvalidity = self.uidvalidity.get(folder_name, 1)
+		uidnext = max(self.folders[folder_name], default=0) + 1
+		return "OK", [f"{folder} (UIDVALIDITY {uidvalidity} UIDNEXT {uidnext})".encode()]
+
+	def uid(self, command, *args):
+		mails = self.selected_folder
+		if command == "search":
+			start, end = args[1].removeprefix("UID ").split(":")
+			end = max(mails, default=0) if end == "*" else int(end)
+			return "OK", [" ".join(str(uid) for uid in sorted(mails) if int(start) <= uid <= end).encode()]
+
+		uid = int(args[0])
+		raw_mail = (
+			"From: sender@example.com\r\n"
+			"To: test_imap_folders@example.com\r\n"
+			f"Subject: Quotation request {mails[uid]}\r\n"
+			f"Message-ID: <{mails[uid]}@example.com>\r\n"
+			"Content-Type: text/plain\r\n\r\n"
+			"Please share the price list.\r\n"
+		).encode()
+		return "OK", [(f"{uid} (UID {uid} BODY[] {{0}}".encode(), raw_mail), b")"]
+
+
+def receive_from_mailbox(mailbox, email_account):
+	with (
+		patch("frappe.email.receive.imaplib.IMAP4", mailbox),
+		patch.object(frappe.db, "commit"),
+		patch.object(frappe.db, "rollback"),
+	):
+		frappe.get_doc("Email Account", email_account).receive()

@@ -92,7 +92,11 @@ frappe.views.Workspace = class Workspace {
 	get_assignable_modules() {
 		if (!this._assignable_modules) {
 			this._assignable_modules = frappe
-				.xcall("frappe.desk.doctype.workspace.workspace.get_assignable_modules")
+				.xcall(
+					"frappe.desk.doctype.workspace.workspace.get_assignable_modules",
+					undefined,
+					"GET"
+				)
 				.then((modules) => modules || [])
 				// Drop the memo on failure. A cached rejected promise would give the same error
 				// to every later caller, so one dropped request would break the New Workspace
@@ -127,12 +131,26 @@ frappe.views.Workspace = class Workspace {
 			return;
 		}
 
+		// `/desk/private` names the shell and nothing in it, so it opens where the shell opens: on
+		// the first item that leads anywhere, by the rule every other shell follows. That is a page
+		// of this user's most of the time, and whatever they put above it when it is not.
+		//
+		// The empty state is for when the desk itself goes nowhere: a shell holding nothing, and one
+		// whose first item leaves the desk, which opens in a tab of its own and leaves this pane to
+		// be drawn.
+		if (this.is_private_shell_route()) {
+			if (!this.sidebar.open_landing(frappe.ui.PRIVATE_SHELL, { replace: true })) {
+				return this.show_empty_private_shell();
+			}
+			return;
+		}
+
 		let page = this.get_page_to_show();
 		if (this._page?.name === page.name) return; // already shown
 
 		if (!frappe.router.current_route[0]) {
 			frappe.route_flags.replace_route = true;
-			frappe.set_route(frappe.router.slug(page.public ? page.name : "private/" + page.name));
+			frappe.set_route(this.route_to(page));
 			return;
 		}
 
@@ -201,7 +219,56 @@ frappe.views.Workspace = class Workspace {
 		return { name: page, public: is_public };
 	}
 
+	// Where a page is, as a route. A public page is named by its name and a private one by its
+	// title, since the name of a private page carries its owner's email (see
+	// `router.private_workspace`).
+	route_to(page) {
+		const stored = this.workspaces.find((p) => p.name == page.name);
+		if (page.public) return frappe.router.slug(page.name);
+
+		return "private/" + frappe.router.slug(stored ? stored.title : page.name);
+	}
+
+	// Whether the route is the Private shell with no page named: `/desk/private`.
+	is_private_shell_route() {
+		const route = frappe.get_route();
+		return route[0] === "Workspaces" && route[1] === "private" && !route[2];
+	}
+
+	// The Private shell with nothing in it yet. Every other shell disappears when it is empty; this
+	// one is reached from the user menu, so it is here and says what it is for.
+	show_empty_private_shell() {
+		this._page = null;
+		this.remove_page_skeleton();
+		this.body.find("#editorjs").remove();
+		this.page.set_title(__("Private"));
+		frappe.breadcrumbs.add({ type: "Custom", label: __("Private"), route: "#" });
+
+		if (this.body.find(".private-shell-empty").length) return;
+
+		frappe.ui
+			.empty_state({
+				icon: "layout-grid",
+				title: __("No private workspaces yet"),
+				description: __("A private workspace is yours alone. Only you can see it."),
+				css_class: "private-shell-empty min-h-96",
+				actions: [
+					{
+						label: __("New Workspace"),
+						variant: "solid",
+						icon: "plus",
+						onclick: () => this.initialize_new_page(),
+					},
+				],
+			})
+			.appendTo(this.body.find(".editor-js-container"));
+	}
+
 	async show_page(page) {
+		// The Private shell's empty state, if it was drawn. Making the first private page leaves it
+		// on screen otherwise, above the page it just opened.
+		this.body.find(".private-shell-empty").remove();
+
 		if (!this.body.find("#editorjs")[0]) {
 			$(`
 				<div id="editorjs" class="desk-page page-main-content"></div>
@@ -216,15 +283,11 @@ frappe.views.Workspace = class Workspace {
 			const me = this;
 			// private workspaces are stored as `${title}-${for_user}`; show just the title
 			let header_dropdown = `${__(this._page.title)}`;
-			frappe.breadcrumbs.add({
-				type: "Custom",
-				label: header_dropdown,
-				route: "#",
-			});
+			this.page.set_breadcrumbs([{ label: header_dropdown }]);
 			if (!this.add_workspace_controls) {
 				this.workspace_actions_button = this.page.add_action_icon("ellipsis", "", "");
 
-				$(this.workspace_actions_button).removeAttr("data-original-title");
+				$(this.workspace_actions_button).data("es-tooltip").destroy();
 				$(this.workspace_actions_button).removeClass("btn-default");
 				new frappe.ui.Dropdown({
 					trigger: $(this.workspace_actions_button),
@@ -299,7 +362,7 @@ frappe.views.Workspace = class Workspace {
 
 			parse_content(current_page);
 
-			this.content = current_page.content;
+			this.content = current_page.content && [...current_page.content];
 			this.content && this.add_custom_cards_in_content();
 			this.content && this.add_hidden_notice_in_content(current_page);
 			this.add_mount_notice(current_page);
@@ -351,7 +414,7 @@ frappe.views.Workspace = class Workspace {
 				this.editor.configuration.tools.chart.config.page_data = this.page_data;
 				this.editor.configuration.tools.shortcut.config.page_data = this.page_data;
 				this.editor.configuration.tools.card.config.page_data = this.page_data;
-				// this.editor.configuration.tools.onboarding.config.page_data = this.page_data;
+				this.editor.configuration.tools.onboarding.config.page_data = this.page_data;
 				this.editor.configuration.tools.quick_list.config.page_data = this.page_data;
 				this.editor.configuration.tools.number_card.config.page_data = this.page_data;
 				this.editor.configuration.tools.custom_block.config.page_data = this.page_data;
@@ -490,7 +553,7 @@ frappe.views.Workspace = class Workspace {
 		// tracked so a re-render of the same workspace doesn't stack a second copy on top
 		d.page_name = page.name;
 		this.mount_dialog = d;
-		d.$wrapper.on("hidden.bs.modal", () => {
+		d.on("hidden", () => {
 			if (this.mount_dialog === d) this.mount_dialog = null;
 			// closed without picking an app -> take the hint and stop asking for this session
 			if (!mounted) {
@@ -517,7 +580,11 @@ frappe.views.Workspace = class Workspace {
 		// renders. It loads alongside the two reads rather than after them, and all three are
 		// awaited together so the first panel builds synchronously when the dialog opens.
 		const [manageable, modules] = await Promise.all([
-			frappe.xcall("frappe.desk.doctype.workspace.workspace.get_manageable_workspaces"),
+			frappe.xcall(
+				"frappe.desk.doctype.workspace.workspace.get_manageable_workspaces",
+				undefined,
+				"GET"
+			),
 			this.get_assignable_modules(),
 			frappe.require("embedded_list.bundle.js").catch((e) => {
 				// eslint-disable-next-line no-console
@@ -665,7 +732,7 @@ frappe.views.Workspace = class Workspace {
 						},
 						// A manager sees private workspaces owned by other users, and the owner
 						// column is what tells them apart, since the titles will not
-						{ label: __("Owner"), fieldname: "for_user" },
+						{ label: __("Owner"), fieldname: "owner_display_id" },
 					],
 				}).refresh();
 			},
@@ -681,7 +748,8 @@ frappe.views.Workspace = class Workspace {
 
 		const settings = await frappe.xcall(
 			"frappe.desk.doctype.workspace.workspace.get_workspace_settings",
-			{ name: page.name }
+			{ name: page.name },
+			"GET"
 		);
 		if (!settings) return;
 
@@ -690,6 +758,14 @@ frappe.views.Workspace = class Workspace {
 		const actions = [
 			{ label: __("Back"), icon: "chevron-left", click: () => panel.refresh() },
 		];
+		// Another user's private workspace is left out: the desk only routes to your own.
+		if (page.public || page.for_user === frappe.session.user) {
+			actions.push({
+				label: __("Visit"),
+				icon: "external-link",
+				click: () => this.visit_workspace_from_manager(page),
+			});
+		}
 		if (!settings.standard) {
 			actions.push({
 				label: __("Delete"),
@@ -715,13 +791,24 @@ frappe.views.Workspace = class Workspace {
 		});
 	}
 
+	visit_workspace_from_manager(page) {
+		this.workspace_manager.hide();
+		if (page.public) {
+			frappe.set_route("desk", frappe.router.slug(page.name));
+		} else {
+			frappe.set_route("desk", "private", frappe.router.slug(page.name));
+		}
+	}
+
 	// Rebuild the rail after a change that can move a workspace between modules, and land on the
 	// module it moved to, since seeing where it landed is the point.
 	async refresh_workspace_manager(module) {
 		if (!this.workspace_manager) return;
 
 		const manageable = await frappe.xcall(
-			"frappe.desk.doctype.workspace.workspace.get_manageable_workspaces"
+			"frappe.desk.doctype.workspace.workspace.get_manageable_workspaces",
+			undefined,
+			"GET"
 		);
 		if (!manageable || !manageable.length) {
 			this.workspace_manager.hide();
@@ -1199,10 +1286,7 @@ frappe.views.Workspace = class Workspace {
 					// set up the edit-mode customization buttons or toggle the editor here,
 					// because the route change re-renders the workspace read-only.
 					this.create_page(new_page).then(() => {
-						let route = frappe.router.slug(
-							new_page.public ? new_page.name : "private/" + new_page.name
-						);
-						frappe.set_route(route);
+						frappe.set_route(this.route_to(new_page));
 					});
 				}
 			},
@@ -1221,7 +1305,7 @@ frappe.views.Workspace = class Workspace {
 				callback: (r) => {
 					if (r.message) {
 						let message = __("Workspace {0} created", [new_page.title.bold()]);
-						if (!window.Cypress) {
+						if (!navigator.webdriver) {
 							frappe.show_alert({
 								message: message,
 								indicator: "green",
@@ -1242,7 +1326,9 @@ frappe.views.Workspace = class Workspace {
 						// because the rail lists the entries an app's `Dock` record
 						// names, and a new workspace reaches the shell through its module's
 						// sidebar instead.
-						const module = frappe.app.sidebar.module_for_workspace(new_page.name);
+						const module = new_page.public
+							? frappe.app.sidebar.module_for_workspace(new_page.name)
+							: me.shell_for_private_page(new_page.name);
 						if (module) {
 							frappe.app.sidebar.setup(module);
 						}
@@ -1254,6 +1340,18 @@ frappe.views.Workspace = class Workspace {
 		});
 	}
 
+	// A private page is listed in Private and in its module's shell. It stays in the shell on
+	// screen when that is one of them.
+	shell_for_private_page(name) {
+		const sidebar = frappe.app.sidebar;
+		const shells = sidebar.get_modules_linking(name, "Workspace");
+		if (shells.includes(sidebar.current_module)) return sidebar.current_module;
+
+		return (
+			shells.find((shell) => shell !== frappe.ui.PRIVATE_SHELL) || frappe.ui.PRIVATE_SHELL
+		);
+	}
+
 	setup_pages(all_pages) {
 		all_pages.forEach((page) => {
 			page.is_editable = !page.public || this.has_access;
@@ -1261,6 +1359,8 @@ frappe.views.Workspace = class Workspace {
 		});
 
 		if (all_pages) {
+			// The router resolves `/desk/private/<title>` against this list.
+			frappe.boot.allowed_workspaces = all_pages;
 			frappe.workspaces = {};
 			frappe.workspace_list = [];
 			frappe.workspace_map = {};
@@ -1432,7 +1532,7 @@ frappe.views.Workspace = class Workspace {
 							page.is_layout_customized = 1;
 							me.discard = true;
 							me.reload();
-							if (window.Cypress) return;
+							if (navigator.webdriver) return;
 							frappe.show_alert({
 								message: __("Saved"),
 								indicator: "green",

@@ -33,15 +33,12 @@ frappe.views.MapView = class MapView extends frappe.views.ListView {
 		}
 	}
 
-	setup_view() {
-		return this.load_lib().then(() => this.setup_map());
+	get required_libs() {
+		return ["leaflet.bundle.js", "leaflet.bundle.css"];
 	}
 
-	load_lib() {
-		return Promise.all([
-			frappe.require("leaflet.bundle.js"),
-			frappe.require("leaflet.bundle.css"),
-		]);
+	setup_view() {
+		return Promise.resolve(this.load_lib).then(() => this.setup_map());
 	}
 
 	setup_map() {
@@ -110,6 +107,7 @@ frappe.views.MapView = class MapView extends frappe.views.ListView {
 	get_feature_properties(row) {
 		return {
 			name: row.name,
+			title: this.meta.show_title_field_in_link ? row[this.meta.title_field] : null,
 		};
 	}
 
@@ -146,7 +144,13 @@ frappe.views.MapView = class MapView extends frappe.views.ListView {
 	}
 
 	get_popup_content(feature) {
-		return frappe.utils.get_form_link(this.doctype, feature.properties.name, true);
+		const { name, title } = feature.properties;
+		return frappe.utils.get_form_link(
+			this.doctype,
+			name,
+			true,
+			frappe.utils.escape_html(title)
+		);
 	}
 
 	render_map_data(features) {

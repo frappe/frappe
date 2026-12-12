@@ -3,6 +3,7 @@
 
 import datetime
 import inspect
+import json
 import os
 import re
 import sqlite3
@@ -14,8 +15,11 @@ from enum import Enum
 from typing import Any
 
 import frappe
+from frappe.database.sqlite import DEFAULT_BUSY_TIMEOUT_SECONDS
 from frappe.model.document import Document
-from frappe.utils import update_progress_bar
+from frappe.utils import convert_utc_to_system_timezone, get_datetime, now_datetime, update_progress_bar
+from frappe.utils.file_lock import LockTimeoutError
+from frappe.utils.synchronization import filelock
 
 SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 
@@ -101,6 +105,17 @@ RECENT_MONTH_BOOST = 1.2  # Documents from last 30 days
 RECENT_QUARTER_BOOST = 1.1  # Documents from last 90 days
 
 
+# Each document's rows in search_fts. doc_id has no index of its own in an FTS5 table, so finding
+# a document's rows by it reads the whole index; this map finds them by rowid instead.
+ROW_MAP_DDL = """
+	CREATE TABLE IF NOT EXISTS search_fts_rows (
+		doc_id TEXT NOT NULL,
+		row INTEGER NOT NULL,
+		PRIMARY KEY (doc_id, row)
+	) WITHOUT ROWID
+"""
+
+
 class SQLiteSearch(ABC):
 	"""
 	Abstract base class for SQLite FTS5-based full-text search for Frappe.
@@ -113,6 +128,15 @@ class SQLiteSearch(ABC):
 	- Filtering by user-defined criteria
 	- Permission-aware search results via query-level filtering
 	"""
+
+	BUILD_VOCABULARY = True
+	"""Whether to build the vocabulary behind spelling correction in search().
+
+	A second pass over everything indexed. Turn it off where search() is never called.
+	"""
+
+	INDEX_QUEUE_BATCH_SIZE = 30
+	"""Queued documents indexed per run of index_docs_in_queue, which runs every 5 minutes."""
 
 	@staticmethod
 	def scoring_function(func):
@@ -359,20 +383,19 @@ class SQLiteSearch(ABC):
 
 		try:
 			# Setup tables if needed (for fresh builds or when temp DB was just created)
-			if not is_continuation or (temp_db_path and not self._tables_exist()):
+			if not is_continuation or (temp_db_path and not self._get_index_progress()):
 				self._update_progress("Setting up search tables", 0, 100, absolute=True)
 				self._ensure_fts_table()
 
 				# Clear existing index data for fresh build
 				if temp_db_path and not is_continuation:
-					self._with_connection(lambda cursor: cursor.execute("DELETE FROM search_fts"))
+					self._with_connection(self._clear_rows)
 
-				# Initialize progress tracking (only for completely fresh builds)
-				if not is_continuation:
-					self._initialize_index_progress()
+				self._initialize_index_progress()
 
 			# Get current progress
 			progress = self._get_index_progress()
+			started_at = self._build_started_at(is_continuation, progress)
 
 			# Check if indexing is already complete
 			if self._is_indexing_complete():
@@ -455,10 +478,12 @@ class SQLiteSearch(ABC):
 
 			# Check if all doctypes are indexed before building vocabulary
 			if not self._is_vocabulary_built_needed():
-				self._update_progress("All documents indexed, building vocabulary", 80, 100, absolute=True)
+				if self.BUILD_VOCABULARY:
+					self._update_progress(
+						"All documents indexed, building vocabulary", 80, 100, absolute=True
+					)
+					self._build_vocabulary_incremental()
 
-				# Build vocabulary incrementally
-				self._build_vocabulary_incremental()
 				self._mark_vocabulary_built()
 
 			# Final atomic replacement if this was a fresh build
@@ -483,6 +508,84 @@ class SQLiteSearch(ABC):
 			# Restore original database path
 			if temp_db_path:
 				self.db_path = original_db_path
+
+		self.index_documents_changed_during_build(started_at)
+
+	def _build_started_at(self, is_continuation: bool, progress: dict):
+		"""When this build began, carried across a resumed one.
+
+		A continuation skips what the earlier run indexed, so a fresh timestamp would miss every
+		edit between the two runs. Takes the caller's progress, in UTC: a fresh build writes those
+		rows into the temporary database.
+		"""
+		if is_continuation:
+			stamps = [row["started_at"] for row in progress.values() if row.get("started_at")]
+			if stamps:
+				return convert_utc_to_system_timezone(get_datetime(min(stamps))).replace(tzinfo=None)
+
+		return now_datetime()
+
+	def index_documents_changed_during_build(self, started_at, batch_size=1000):
+		"""Index documents saved while the build was running.
+
+		update_doc_index is inert for the whole of a build, so a document saved after its row was
+		read carries stale text. Indexed here rather than queued, which drains thirty rows every
+		five minutes. Filters on the real `modified`: the config's mapped field may be immutable.
+		"""
+		if not self.index_exists():
+			return
+
+		for doctype, config in self.doc_configs.items():
+			filters = dict(config.get("filters") or {})
+			filters["modified"] = (">=", started_at)
+			names = frappe.get_all(doctype, filters=filters, pluck="name")
+
+			for start in range(0, len(names), batch_size):
+				self.index_documents_by_name(doctype, names[start : start + batch_size])
+
+			self.remove_documents_deleted_during_build(doctype, started_at)
+
+	def index_documents_by_name(self, doctype, names: list[str]):
+		"""Read and index one batch of named documents, the way a build batch is read."""
+		if not names:
+			return
+
+		config = self.doc_configs[doctype]
+		fields = list(config["fields"])
+		for required in ("name", "modified"):
+			if required not in fields:
+				fields.append(required)
+
+		docs = frappe.qb.get_query(doctype, fields=fields, filters={"name": ("in", names)}).run(as_dict=True)
+
+		documents = []
+		for doc in docs:
+			doc.doctype = doctype
+			if config["modified_field"] != "modified":
+				doc.modified = getattr(doc, config["modified_field"], None) or doc.modified
+
+			document = self.prepare_document(doc)
+			if document:
+				documents.append(document)
+
+		if documents:
+			self._index_documents(documents)
+
+	def remove_documents_deleted_during_build(self, doctype, started_at):
+		"""Drop documents deleted while the build was running.
+
+		delete_doc_index is inert during a build, so the index can hold rows for documents already
+		gone. Reads Deleted Document; a delete_permanently=True deletion writes no such row, so its
+		indexed record can remain until the next full build.
+		"""
+		deleted = frappe.get_all(
+			"Deleted Document",
+			filters={"deleted_doctype": doctype, "creation": (">=", started_at)},
+			pluck="deleted_name",
+		)
+
+		for name in deleted:
+			self.remove_doc(doctype, name)
 
 	def _get_incomplete_count(self, where_clause):
 		"""Get count of incomplete records from search_index_progress table.
@@ -732,14 +835,14 @@ class SQLiteSearch(ABC):
 					doctype, filters=config.get("filters", {}), fields=[{"COUNT": "name", "as": "count"}]
 				).run(as_dict=True)[0]["count"]
 
-			cursor.execute(
-				"""
-				INSERT INTO search_index_progress
-				(doctype, total_docs, indexed_docs, batch_size, is_complete, started_at, updated_at, vocabulary_built, last_indexed_modified)
-				VALUES (?, ?, 0, 1000, 0, datetime('now'), datetime('now'), 0, ?)
-			""",
-				(doctype, total_count, "1970-01-01 00:00:00"),
-			)
+				cursor.execute(
+					"""
+					INSERT INTO search_index_progress
+					(doctype, total_docs, indexed_docs, batch_size, is_complete, started_at, updated_at, vocabulary_built, last_indexed_modified)
+					VALUES (?, ?, 0, 1000, 0, datetime('now'), datetime('now'), 0, ?)
+				""",
+					(doctype, total_count, "1970-01-01 00:00:00"),
+				)
 
 		self._with_connection(init_progress)
 
@@ -811,10 +914,6 @@ class SQLiteSearch(ABC):
 		except sqlite3.Error:
 			return 0, 0
 
-	def _tables_exist(self):
-		"""Check if the required tables exist in the current database."""
-		return self._table_exists("search_fts")
-
 	# Private Implementation Methods
 
 	def _execute_search_query(self, fts_query, title_only, filters):
@@ -824,6 +923,9 @@ class SQLiteSearch(ABC):
 		filter_params = []
 
 		if filters:
+			# Filter names are written into the SQL text, so only index columns may be used.
+			columns = {"doc_id", *self.schema["text_fields"], *self.schema["metadata_fields"]}
+
 			# Build filter conditions dynamically
 			for field, values in filters.items():
 				if not values and isinstance(values, list):
@@ -832,6 +934,11 @@ class SQLiteSearch(ABC):
 					continue
 
 				if not values:  # Skip empty filters
+					continue
+
+				if field not in columns:
+					# Match nothing rather than drop it: dropping a filter widens the results.
+					filter_conditions.append("1=0")
 					continue
 
 				# Check if this is a LIKE filter (list with 'LIKE' operator)
@@ -854,9 +961,8 @@ class SQLiteSearch(ABC):
 						filter_conditions.append(f"{field} = ?")
 						filter_params.append(values[0])
 					else:
-						placeholders = ",".join(["?" for _ in values])
-						filter_conditions.append(f"{field} IN ({placeholders})")
-						filter_params.extend(values)
+						filter_conditions.append(f"{field} IN (SELECT value FROM json_each(?))")
+						filter_params.append(json.dumps(values, default=str))
 				else:
 					filter_conditions.append(f"{field} = ?")
 					filter_params.append(values)
@@ -1229,7 +1335,7 @@ class SQLiteSearch(ABC):
 
 	def _set_pragmas(self, cursor, is_read=False):
 		"""Set SQLite performance pragmas."""
-		cursor.execute("PRAGMA busy_timeout = 5000;")  # Wait up to 5 seconds if the database is locked
+		cursor.execute(f"PRAGMA busy_timeout = {DEFAULT_BUSY_TIMEOUT_SECONDS * 1000};")
 		cursor.execute("PRAGMA journal_mode = WAL;")  # Write-Ahead Logging for concurrency
 		cursor.execute("PRAGMA synchronous = NORMAL;")  # Better performance vs FULL
 		cursor.execute("PRAGMA cache_size = -8192;")  # 8MB cache
@@ -1265,6 +1371,10 @@ class SQLiteSearch(ABC):
 		tokenizer = self.schema["tokenizer"]
 
 		def create_tables(cursor):
+			fresh = not cursor.execute(
+				"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_fts'"
+			).fetchone()
+
 			# Create the FTS table with dynamic columns
 			cursor.execute(f"""
                 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
@@ -1274,6 +1384,10 @@ class SQLiteSearch(ABC):
                     tokenize="{tokenizer}"
                 )
             """)
+
+			# An empty map would miss an existing index's rows; refresh_row_map maps those after migrate.
+			if fresh:
+				cursor.execute(ROW_MAP_DDL)
 
 			# Create the vocabulary and trigram tables
 			cursor.execute("""
@@ -1389,17 +1503,81 @@ class SQLiteSearch(ABC):
 
 					values_to_insert.append(tuple(values))
 
-				# Delete existing rows for these doc_ids first using a single statement
+				# Delete existing rows for these doc_ids first
 				if doc_ids_to_delete:
-					placeholders_for_delete = ",".join(["?" for _ in doc_ids_to_delete])
-					delete_sql = f"DELETE FROM search_fts WHERE doc_id IN ({placeholders_for_delete})"
-					cursor.execute(delete_sql, doc_ids_to_delete)
+					self._delete_rows(cursor, doc_ids_to_delete)
 
 				# Insert the chunk
 				if values_to_insert:
-					cursor.executemany(insert_sql, values_to_insert)
+					self._insert_rows(cursor, insert_sql, values_to_insert)
 
 		self._with_connection(index_chunks)
+
+	def _clear_rows(self, cursor):
+		cursor.execute("DELETE FROM search_fts")
+		if self._tracks_rows(cursor):
+			cursor.execute("DELETE FROM search_fts_rows")
+
+	def refresh_row_map(self):
+		"""Rebuild the row map from the index, creating it for an index built without one.
+
+		Runs after every migrate, so rows an app patch rewrote with its own SQL are mapped again.
+		"""
+
+		def refresh(cursor):
+			# One write transaction from the start: indexing must never see the map empty.
+			cursor.execute("BEGIN IMMEDIATE")
+			cursor.execute(ROW_MAP_DDL)
+			cursor.execute("DELETE FROM search_fts_rows")
+			cursor.execute("INSERT INTO search_fts_rows SELECT doc_id, rowid FROM search_fts")
+
+		self._with_connection(refresh)
+
+	def _tracks_rows(self, cursor):
+		return bool(
+			cursor.execute(
+				"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_fts_rows'"
+			).fetchone()
+		)
+
+	def _delete_rows(self, cursor, doc_ids):
+		"""Delete the index rows of these documents.
+
+		Ids are bound as one JSON value: a batch can outnumber SQLite's limit on bound variables.
+		"""
+		doc_ids_json = json.dumps(doc_ids)
+		if not self._tracks_rows(cursor):
+			cursor.execute(
+				"DELETE FROM search_fts WHERE doc_id IN (SELECT value FROM json_each(?))", (doc_ids_json,)
+			)
+			return
+
+		# Rows an app deletes or rewrites with its own SQL leave stale entries whose rowid can be
+		# reused, so doc_id is checked too.
+		cursor.execute(
+			"""DELETE FROM search_fts
+			WHERE rowid IN (
+				SELECT row FROM search_fts_rows WHERE doc_id IN (SELECT value FROM json_each(?))
+			)
+			AND doc_id IN (SELECT value FROM json_each(?))""",
+			(doc_ids_json, doc_ids_json),
+		)
+		cursor.execute(
+			"DELETE FROM search_fts_rows WHERE doc_id IN (SELECT value FROM json_each(?))", (doc_ids_json,)
+		)
+
+	def _insert_rows(self, cursor, insert_sql, values):
+		"""Insert index rows, and map each to its document."""
+		if not self._tracks_rows(cursor):
+			cursor.executemany(insert_sql, values)
+			return
+
+		# New rows get rowids above the current highest, so that range is exactly this insert.
+		last = cursor.execute("SELECT max(rowid) FROM search_fts").fetchone()[0] or 0
+		cursor.executemany(insert_sql, values)
+		cursor.execute(
+			"INSERT INTO search_fts_rows SELECT doc_id, rowid FROM search_fts WHERE rowid > ?", (last,)
+		)
 
 	def index_doc(self, doctype, docname):
 		"""Index a single document."""
@@ -1411,14 +1589,20 @@ class SQLiteSearch(ABC):
 
 	def add_to_queue(self, doc_id):
 		"""Add a doc_id to the indexing queue."""
-		# Using INSERT OR IGNORE to prevent duplicate entries in the queue
-		self.sql("INSERT OR IGNORE INTO search_index_queue (doc_id) VALUES (?)", (doc_id,), commit=True)
+		# One entry per doc_id, given a new rowid even when already queued: a run deletes only the
+		# rowids it read, so a document saved again mid-run stays queued for the next run.
+		self.sql(
+			"""INSERT OR REPLACE INTO search_index_queue (rowid, doc_id)
+			VALUES ((SELECT ifnull(max(rowid), 0) + 1 FROM search_index_queue), ?)""",
+			(doc_id,),
+			commit=True,
+		)
 
 	def remove_doc(self, doctype, docname):
 		"""Remove a single document from the index."""
 		self.raise_if_not_indexed()
 		doc_id = f"{doctype}:{docname}"
-		self.sql("DELETE FROM search_fts WHERE doc_id = ?", (doc_id,), commit=True)
+		self._with_connection(lambda cursor: self._delete_rows(cursor, [doc_id]))
 		self.sql("DELETE FROM search_index_queue WHERE doc_id = ?", (doc_id,), commit=True)
 
 	# Utility Methods
@@ -1812,13 +1996,22 @@ def build_index(
 	if search.index_exists() and not force:
 		return
 
-	# For continuation jobs, always proceed regardless of existing index
-	if is_continuation or force:
-		if is_continuation:
-			print(f"{SearchClass.__name__}: Continuing incremental index build...")
-		else:
-			print(f"{SearchClass.__name__}: Index does not exist or force=True, building...")
-		search.build_index(is_continuation=is_continuation)
+	if is_continuation:
+		print(f"{SearchClass.__name__}: Continuing incremental index build...")
+	else:
+		print(f"{SearchClass.__name__}: Index does not exist or force=True, building...")
+
+	try:
+		with filelock(_build_lock_name(SearchClass), timeout=0):
+			search.build_index(is_continuation=is_continuation)
+	except LockTimeoutError:
+		print(f"{SearchClass.__name__}: another build is already running, skipping.")
+
+
+def _build_lock_name(SearchClass: type[SQLiteSearch]) -> str:
+	"""One lock per search class. A fresh build deletes any temporary database it finds, so two
+	of them on one class would delete each other's work."""
+	return f"search_index_{SearchClass.__module__}.{SearchClass.__name__}"
 
 
 def _enqueue_index_job(search_class_path: str, is_continuation: bool = False):
@@ -1871,6 +2064,11 @@ def build_index_in_background():
 			_enqueue_index_job(search_class_path, is_continuation=False)
 		else:
 			print(f"Index for {search_class_path} already exists")
+			try:
+				search.refresh_row_map()
+			except (sqlite3.Error, SQLiteSearchIndexMissingError):
+				# An index problem must not fail migrate; re-indexing keeps reading the whole index.
+				frappe.log_error(title=f"Could not map the rows of {search_class_path}")
 
 
 def update_doc_index(doc: Document, method=None):
@@ -1879,8 +2077,11 @@ def update_doc_index(doc: Document, method=None):
 	for SearchClass in search_classes:
 		search = SearchClass()
 
+		if doc.doctype not in search.doc_configs:
+			continue
+
 		if not (search.is_search_enabled() and search.index_exists()):
-			return
+			continue
 
 		for doctype, config in search.doc_configs.items():
 			if doc.doctype == doctype:
@@ -1905,8 +2106,11 @@ def delete_doc_index(doc: Document, method=None):
 	for SearchClass in search_classes:
 		search = SearchClass()
 
+		if doc.doctype not in search.doc_configs:
+			continue
+
 		if not (search.is_search_enabled() and search.index_exists()):
-			return
+			continue
 
 		for doctype, config in search.doc_configs.items():
 			if doc.doctype == doctype:
@@ -1947,10 +2151,14 @@ def index_docs_in_queue():
 			continue
 
 		def process_queue(cursor):
-			rows = cursor.execute("SELECT doc_id FROM search_index_queue LIMIT 30").fetchall()
+			rows = cursor.execute(
+				"SELECT rowid, doc_id FROM search_index_queue LIMIT ?", (search.INDEX_QUEUE_BATCH_SIZE,)
+			).fetchall()
 			doc_ids = [row["doc_id"] for row in rows]
 			documents = []
 			failed_doc_ids = []
+			# Deleted, or no longer indexable (say, outside the index's filters): their rows go.
+			gone_doc_ids = []
 
 			for doc_id in doc_ids:
 				try:
@@ -1959,14 +2167,18 @@ def index_docs_in_queue():
 					document = search.prepare_document(doc)
 					if document:
 						documents.append(document)
+					else:
+						gone_doc_ids.append(doc_id)
 				except frappe.DoesNotExistError:
-					# Doc was deleted before the queue was processed — skip it
-					continue
+					gone_doc_ids.append(doc_id)
 				except Exception:
 					failed_doc_ids.append(doc_id)
 
 			if documents:
 				search._index_documents(documents)
+
+			if gone_doc_ids:
+				search._delete_rows(cursor, gone_doc_ids)
 
 			if failed_doc_ids:
 				frappe.log_error(
@@ -1975,9 +2187,12 @@ def index_docs_in_queue():
 				)
 
 			# Cleanup processed doc_ids from the queue
-			if doc_ids:
-				placeholders_for_delete = ",".join(["?" for _ in doc_ids])
-				delete_sql = f"DELETE FROM search_index_queue WHERE doc_id IN ({placeholders_for_delete})"
-				cursor.execute(delete_sql, doc_ids)
+			if rows:
+				# By rowid: an entry queued again during this run has a new one and stays. One bound
+				# value, so a large batch stays under SQLite's limit on bound variables.
+				cursor.execute(
+					"DELETE FROM search_index_queue WHERE rowid IN (SELECT value FROM json_each(?))",
+					(json.dumps([row["rowid"] for row in rows]),),
+				)
 
 		search._with_connection(process_queue)

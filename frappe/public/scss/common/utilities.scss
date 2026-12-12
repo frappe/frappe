@@ -25,16 +25,17 @@
  * same thing. */
 
 /* ---- display ---- */
-.flex {
-	display: flex;
+.grid {
+	display: grid;
 }
 
-.inline-flex {
-	display: inline-flex;
+/* ---- grid ---- */
+.grid-flow-col {
+	grid-auto-flow: column;
 }
 
-.hidden {
-	display: none;
+.auto-cols-fr {
+	grid-auto-columns: minmax(0, 1fr);
 }
 
 /* ---- position ---- (Tailwind's names; bootstrap uses .position-* so no clash) */
@@ -55,57 +56,30 @@
 	flex-direction: column;
 }
 
-/* Note: old CSS (Bootstrap and common/flex.scss) also defines these two
-   names, with the same effect — so nothing changes visually today. These
-   are here so markup keeps working after the old files are deleted. */
 .flex-wrap {
-	flex-wrap: wrap;
+	flex-wrap: wrap !important;
 }
 
 .flex-nowrap {
-	flex-wrap: nowrap;
+	flex-wrap: nowrap !important;
 }
 
 /* ---- alignment ---- */
-.items-start {
-	align-items: flex-start;
+.items-stretch {
+	align-items: stretch;
 }
 
-.items-center {
-	align-items: center;
+.self-start {
+	align-self: flex-start;
 }
 
-.items-end {
-	align-items: flex-end;
-}
-
-.items-baseline {
-	align-items: baseline;
-}
-
-.justify-start {
-	justify-content: flex-start;
-}
-
-.justify-center {
-	justify-content: center;
-}
-
-.justify-between {
-	justify-content: space-between;
-}
-
-.justify-end {
-	justify-content: flex-end;
+.self-end {
+	align-self: flex-end;
 }
 
 /* ---- flex sizing ---- */
 .flex-1 {
 	flex: 1 1 0%;
-}
-
-.grow {
-	flex-grow: 1;
 }
 
 .shrink-0 {
@@ -118,6 +92,7 @@
    right-to-left languages. Prefer gap on the parent over margins. */
 
 $spacing-steps: (
+	"0": 0,
 	"0\\.5": 0.5,
 	"1": 1,
 	"1\\.5": 1.5,
@@ -144,16 +119,14 @@ $spacing-steps: (
 	}
 }
 
-/* p/m utilities coexist with Bootstrap's identically-named ones. For steps
-   Bootstrap defines (whole numbers), its !important physical declarations
-   still win in devtools — harmless, because the $spacers remap in
-   desk/variables.scss made the values identical. The fractional steps (0.5,
-   1.5, 2.5) exist only here. When Bootstrap's utilities are dropped, these
-   take over with no markup change. Logical properties (padding-inline/-block)
-   on purpose: same result today, RTL-safe forever. */
+/* The whole steps of p, px, py, pt, pb, m, mx, my, mt and mb are !important:
+   desk and website markup was written for Bootstrap's !important classes of
+   the same names and relies on them winning over component rules. */
+$important-steps: ("0", "1", "2", "3", "4", "5", "6", "8");
+
 @each $name, $n in $spacing-steps {
 	.p-#{$name} {
-		padding: spacing-step($n);
+		padding: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.ps-#{$name} {
@@ -165,25 +138,25 @@ $spacing-steps: (
 	}
 
 	.py-#{$name} {
-		padding-block: spacing-step($n);
+		padding-block: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.px-#{$name} {
-		padding-inline: spacing-step($n);
+		padding-inline: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.pt-#{$name} {
-		padding-top: spacing-step($n);
+		padding-top: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.pb-#{$name} {
-		padding-bottom: spacing-step($n);
+		padding-bottom: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 }
 
 @each $name, $n in $spacing-steps {
 	.m-#{$name} {
-		margin: spacing-step($n);
+		margin: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.ms-#{$name} {
@@ -195,19 +168,19 @@ $spacing-steps: (
 	}
 
 	.my-#{$name} {
-		margin-block: spacing-step($n);
+		margin-block: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mx-#{$name} {
-		margin-inline: spacing-step($n);
+		margin-inline: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mt-#{$name} {
-		margin-top: spacing-step($n);
+		margin-top: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 
 	.mb-#{$name} {
-		margin-bottom: spacing-step($n);
+		margin-bottom: spacing-step($n) if(index($important-steps, $name), !important, null);
 	}
 }
 
@@ -220,19 +193,28 @@ $spacing-steps: (
 	margin-inline-end: auto;
 }
 
+.mt-auto {
+	margin-top: auto !important;
+}
+
 /* ---- sizing / overflow ---- */
-.w-full {
-	width: 100%;
+.w-0 {
+	width: 0;
 }
 
 .min-w-0 {
 	min-width: 0;
 }
 
+/* Lets a flex child shrink and scroll instead of blowing out the parent. */
+.min-h-0 {
+	min-height: 0;
+}
+
 /* size-<n> sets width AND height together (Tailwind's size-*), reusing the
    spacing scale (1 step = 0.25rem) — for square boxes like icon wells and
    avatars. Add steps to the list as call sites need them. */
-$size-steps: 4, 5, 6, 8, 9, 10, 11, 12, 14, 16;
+$size-steps: 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16;
 
 @each $n in $size-steps {
 	.size-#{$n} {
@@ -246,13 +228,33 @@ $size-steps: 4, 5, 6, 8, 9, 10, 11, 12, 14, 16;
 	max-width: 20rem;
 }
 
+.max-w-sm {
+	max-width: 24rem;
+}
+
 .max-w-lg {
 	max-width: 32rem;
 }
 
+.max-w-4xl {
+	max-width: 56rem;
+}
+
+.max-w-6xl {
+	max-width: 72rem;
+}
+
+.h-px {
+	height: 1px;
+}
+
+.min-w-2 {
+	min-width: spacing-step(2);
+}
+
 /* min-height steps (Tailwind's min-h-*, on the spacing scale) — e.g. giving
    an empty state room to breathe. Bootstrap has no min-h-*, so no collision. */
-$min-h-steps: 24, 32, 40, 48, 64, 80, 96;
+$min-h-steps: 6, 8, 14, 20, 24, 32, 40, 48, 64, 80, 96;
 
 @each $n in $min-h-steps {
 	.min-h-#{$n} {
@@ -260,32 +262,63 @@ $min-h-steps: 24, 32, 40, 48, 64, 80, 96;
 	}
 }
 
-.truncate {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.max-h-80 {
+	max-height: spacing-step(80);
 }
 
 .overflow-hidden {
-	overflow: hidden;
+	overflow: hidden !important;
+}
+
+.overflow-auto {
+	overflow: auto !important;
 }
 
 .overflow-x-auto {
 	overflow-x: auto;
 }
 
-.whitespace-nowrap {
-	white-space: nowrap;
+.overflow-y-auto {
+	overflow-y: auto;
 }
 
-/* ---- cursor ---- */
+.whitespace-pre-wrap {
+	white-space: pre-wrap;
+}
+
+.break-words {
+	overflow-wrap: break-word;
+}
+
+/* ---- lists ---- */
+.list-none {
+	list-style: none;
+}
+
+/* ---- cursor / interaction ---- */
 .cursor-pointer {
 	cursor: pointer;
 }
 
-/* ---- text alignment ---- */
+.pointer-events-none {
+	pointer-events: none;
+}
+
+.appearance-none {
+	appearance: none;
+}
+
+.invisible {
+	visibility: hidden !important;
+}
+
+/* ---- text ---- */
 .text-center {
-	text-align: center;
+	text-align: center !important;
+}
+
+.align-top {
+	vertical-align: top !important;
 }
 
 /* ---- borders (1px, outline-gray-2 by default; add a border-outline-*
@@ -370,6 +403,10 @@ $color-families: (
 	background-color: var(--surface-base);
 }
 
+.bg-transparent {
+	background-color: transparent !important;
+}
+
 @for $i from 1 through 3 {
 	.bg-surface-elevation-#{$i} {
 		background-color: var(--surface-elevation-#{$i});
@@ -388,11 +425,11 @@ $color-families: (
 
 /* ---- shadows (from the espresso elevation tokens) ---- */
 .shadow-sm {
-	box-shadow: var(--elevation-sm);
+	box-shadow: var(--elevation-sm) !important;
 }
 
 .shadow {
-	box-shadow: var(--elevation-base);
+	box-shadow: var(--elevation-base) !important;
 }
 
 .shadow-md {
@@ -400,11 +437,15 @@ $color-families: (
 }
 
 .shadow-lg {
-	box-shadow: var(--elevation-lg);
+	box-shadow: var(--elevation-lg) !important;
 }
 
 .shadow-xl {
 	box-shadow: var(--elevation-xl);
+}
+
+.shadow-none {
+	box-shadow: none !important;
 }
 
 /* ---- focus rings ----
@@ -426,16 +467,12 @@ $focus-colors: "default", "red", "green", "amber", "blue", "violet";
 }
 
 /* ---- rounded corners (from the espresso radius tokens) ---- */
-.rounded-none {
-	border-radius: var(--radius-none);
-}
-
 .rounded-sm {
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-sm) !important;
 }
 
 .rounded {
-	border-radius: var(--radius);
+	border-radius: var(--radius) !important;
 }
 
 .rounded-md {
@@ -443,7 +480,7 @@ $focus-colors: "default", "red", "green", "amber", "blue", "violet";
 }
 
 .rounded-lg {
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-lg) !important;
 }
 
 .rounded-xl {
@@ -524,3 +561,5 @@ $radius-sizes: (
 		display: none;
 	}
 }
+
+@import "shared_utilities";

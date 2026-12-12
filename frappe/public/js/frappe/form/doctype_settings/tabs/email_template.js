@@ -13,11 +13,11 @@ frappe.doctype_settings.register("email-template", function (panel, doctype) {
 
 	frappe.doctype_settings.render_list(panel, {
 		title: __("Email Templates"),
-		description: __("Reuse email templates when emailing {0}.", [doctype]),
+		description: __("Reuse email templates when emailing {0}.", [__(doctype)]),
 		primary_action: { label: __("New"), icon: "plus", onclick: create },
 		load: () =>
 			Promise.all([
-				frappe.doctype_settings.get_list("Email Template", {
+				frappe.db.get_list("Email Template", {
 					filters: { reference_doctype: doctype },
 					fields: ["name", "subject"],
 					order_by: "name asc",
@@ -47,15 +47,21 @@ frappe.doctype_settings.register("email-template", function (panel, doctype) {
 					icon: "star",
 					onclick: (list) => set_default(doctype, r.name).then(() => list.reload()),
 				});
+			} else {
+				items.push({
+					label: __("Remove Default"),
+					icon: "star-off",
+					onclick: (list) => remove_default(doctype).then(() => list.reload()),
+				});
 			}
 			items.push({ label: __("Edit"), icon: "pencil", onclick: () => open(r.name) });
 			items.push({
 				label: __("Delete"),
-				icon: "trash-2",
+				icon: "trash",
 				danger: true,
 				onclick: (list) =>
 					frappe.model.delete_doc("Email Template", r.name, () => {
-						frappe.show_alert({ message: __("Deleted"), indicator: "green" });
+						frappe.ui.toast({ message: __("Deleted"), type: "success" });
 						list.reload();
 					}),
 			});
@@ -64,7 +70,7 @@ frappe.doctype_settings.register("email-template", function (panel, doctype) {
 		empty_state: {
 			icon: frappe.doctype_settings.tab_icon("email-template"),
 			title: __("No Email Templates found"),
-			description: __("Create a template to reuse when emailing {0}.", [doctype]),
+			description: __("Create a template to reuse when emailing {0}.", [__(doctype)]),
 			action: { label: __("New Template"), onclick: create },
 		},
 	});
@@ -72,4 +78,8 @@ frappe.doctype_settings.register("email-template", function (panel, doctype) {
 
 function set_default(doctype, template) {
 	return frappe.doctype_settings.set_property(doctype, "default_email_template", template);
+}
+
+function remove_default(doctype) {
+	return frappe.doctype_settings.clear_property(doctype, "default_email_template");
 }

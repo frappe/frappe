@@ -33,6 +33,9 @@ IMPORTABLE_DOCTYPES = [
 	("printing", "print_style"),
 	("desk", "workspace"),
 	("desk", "workspace_sidebar"),
+	# A module's types import before its sidebars. Another module's sidebars may come first, which
+	# is fine: an import skips link checks, and a row's type is only read once the site is up.
+	("desk", "sidebar_item_type"),
 	("desk", "sidebar"),
 	("desk", "onboarding_step"),
 	("desk", "module_onboarding"),
@@ -87,6 +90,9 @@ def sync_for(app_name, force=0, reset_permissions=False):
 			"role",
 			"has_role",
 			"doctype",
+			# System Settings' child table: every insert's `now()` loads System Settings with its
+			# child tables, and the module walk may reach System Settings first.
+			"mcp_access_role",
 		]:
 			files.append(os.path.join(FRAPPE_PATH, "core", "doctype", core_module, f"{core_module}.json"))
 
@@ -99,7 +105,7 @@ def sync_for(app_name, force=0, reset_permissions=False):
 				os.path.join(FRAPPE_PATH, "custom", "doctype", custom_module, f"{custom_module}.json")
 			)
 
-		for website_module in ["web_form", "web_template", "web_form_field", "portal_menu_item"]:
+		for website_module in ["web_form", "web_template", "web_form_field"]:
 			files.append(
 				os.path.join(FRAPPE_PATH, "website", "doctype", website_module, f"{website_module}.json")
 			)
@@ -121,6 +127,8 @@ def sync_for(app_name, force=0, reset_permissions=False):
 			"workspace",
 			"workspace_sidebar",
 			"workspace_sidebar_item",
+			"sidebar_item_type",
+			"sidebar_allowed_item_type",
 			"sidebar_item",
 			"sidebar",
 		]:
@@ -197,10 +205,12 @@ def get_doc_files(files, start_path, doctypes=None):
 	if not general_walk:
 		return files
 
-	# DocType Layouts: doctype/{document_type}/doctype_layout/{name}.json
-	for doc_path in glob.glob(os.path.join(start_path, "doctype", "*", "doctype_layout", "*.json")):
-		if doc_path not in files:
-			files.append(doc_path)
+	# DocType Layouts, List Filters and Kanban Boards:
+	# doctype/{document_type}/{doctype_layout,list_filter,kanban_board}/{name}.json
+	for folder in ("doctype_layout", "list_filter", "kanban_board"):
+		for doc_path in glob.glob(os.path.join(start_path, "doctype", "*", folder, "*.json")):
+			if doc_path not in files:
+				files.append(doc_path)
 
 	# DocType Settings Maps: doctype_settings_map/{name}.json
 	for doc_path in glob.glob(os.path.join(start_path, "doctype_settings_map", "*.json")):
@@ -242,7 +252,17 @@ def remove_orphan_doctypes():
 # deleted. `Workspace Sidebar` has left this list, because the archive's files are going away with
 # this release, so keeping it here would delete the rows the conversion reads. Icon fixtures
 # stay: their files are staying, and an icon has no computed base to absorb the loss.
-ORPHANABLE_ENTITIES = ["Workspace", "Dashboard", "Page", "Report", "Notification", "Sidebar", "Dock"]
+ORPHANABLE_ENTITIES = [
+	"Workspace",
+	"Dashboard",
+	"Page",
+	"Report",
+	"Notification",
+	"Sidebar",
+	"Dock",
+	"List Filter",
+	"Kanban Board",
+]
 # Retiring with the icon-grid batch, together with the fixture import it mirrors; see
 # `frappe/desk/RETIRING.md`.
 APP_LEVEL_ENTITIES = ["Desktop Icon"]
@@ -267,6 +287,9 @@ def remove_orphan_entities(entity_types=None):
 		# the same rule one table down: the app's own dock is the file-backed layer, and the
 		# site's arrangement and every person's own are never candidates
 		"Dock": {"standard": 1},
+		# a user's own or a site-wide layout is never backed by a file
+		"List Filter": {"is_standard": 1},
+		"Kanban Board": {"is_standard": "Yes"},
 	}
 	if entity_types:
 		entities = entity_types if isinstance(entity_types, list) else [entity_types]

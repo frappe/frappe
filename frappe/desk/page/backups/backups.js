@@ -20,7 +20,7 @@ frappe.pages["backups"].on_page_load = function (wrapper) {
 
 	page.add_inner_button(__("Get Backup Encryption Key"), function () {
 		if (frappe.user.has_role("System Manager")) {
-			frappe.verify_password(function () {
+			frappe.confirm_sensitive_action(function () {
 				frappe.call({
 					method: "frappe.utils.backups.get_backup_encryption_key",
 					callback: function (r) {
@@ -41,7 +41,11 @@ frappe.pages["backups"].on_page_load = function (wrapper) {
 		}
 	});
 
-	frappe.breadcrumbs.add("Setup");
+	page.body.addClass("no-border");
+};
 
-	$(frappe.render_template("backups")).appendTo(page.body.addClass("no-border"));
+frappe.pages["backups"].on_page_show = function (wrapper) {
+	frappe.call("frappe.desk.page.backups.backups.get_backup_files").then((r) => {
+		wrapper.page.body.html(frappe.render_template("backups", { files: r.message }));
+	});
 };

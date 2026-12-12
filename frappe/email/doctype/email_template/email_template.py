@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.utils.jinja import validate_template
 
@@ -32,6 +33,11 @@ class EmailTemplate(Document):
 		return self.response_html if self.use_html else self.response
 
 	def validate(self):
+		if not self.use_html and not self.response:
+			frappe.throw(
+				_("{0} is required").format(frappe.bold(_(self.meta.get_label("response")))),
+				frappe.MandatoryError,
+			)
 		validate_template(self.subject)
 		validate_template(self.response_)
 
@@ -57,7 +63,7 @@ class EmailTemplate(Document):
 		from frappe.email.doctype.email_account.email_account import EmailAccount
 		from frappe.email.email_body import get_footer, get_signature
 
-		if sender:
+		if sender and sender not in frappe.STANDARD_USERS:
 			kwargs = {"match_by_email": sender}
 		else:
 			kwargs = {"match_by_doctype": doc.get("doctype")}
@@ -69,16 +75,15 @@ class EmailTemplate(Document):
 		return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_email_template(template_name: str, doc: str | dict[str, Any], sender: str | None = None):
 	"""Return the processed HTML of a email template with the given doc"""
 
-	email_template = frappe.get_doc("Email Template", template_name)
-	email_template.check_permission("read")
-	return email_template.get_formatted_email(doc, sender=sender)
+	email_template = frappe.read_doc("Email Template", template_name)
+	return {**email_template.get_formatted_email(doc, sender=sender), "use_html": email_template.use_html}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_email_templates(
 	doctype: str,
@@ -86,12 +91,15 @@ def get_email_templates(
 	searchfield: str,
 	start: int,
 	page_len: int,
-	filters: dict,
+	filters: dict | str | None = None,
 ):
 	"""Search for Email Templates scoped to a DocType or with no DocType assigned."""
+	if isinstance(filters, str):
+		filters = json.loads(filters)
+
 	reference_doctype = (filters or {}).get("reference_doctype", "")
 
-	return frappe.get_all(
+	return frappe.get_list(
 		"Email Template",
 		filters={"name": ("like", f"%{txt}%")},
 		or_filters=[

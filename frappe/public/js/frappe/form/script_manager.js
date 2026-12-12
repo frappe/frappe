@@ -76,6 +76,12 @@ frappe.ui.form.trigger = function (doctype, fieldname) {
 	cur_frm.script_manager.trigger(fieldname, doctype);
 };
 
+frappe.ui.form.controllers = {};
+
+frappe.ui.form.set_controller = function (doctype, ControllerClass) {
+	frappe.ui.form.controllers[doctype] = ControllerClass;
+};
+
 frappe.ui.form.ScriptManager = class ScriptManager {
 	constructor(opts) {
 		$.extend(this, opts);
@@ -86,7 +92,14 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 			new ControllerClass({ frm: this.frm })
 		);
 	}
-	trigger(event_name, doctype, name) {
+	/** Binds the class set with `set_controller`, unless a form script already bound a subclass of it. */
+	bind_controller() {
+		const ControllerClass = frappe.ui.form.controllers[this.frm.doctype];
+		if (ControllerClass && !(this.frm.cscript instanceof ControllerClass)) {
+			this.make(ControllerClass);
+		}
+	}
+	trigger(event_name, doctype, name, old_value) {
 		// trigger all the form level events that
 		// are bound to this event_name
 		let me = this;
@@ -105,8 +118,8 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 				// old style arguments (doc, cdt, cdn)
 				_promise = me.frm.cscript[_function](me.frm.doc, doctype, name);
 			} else {
-				// new style (frm, doctype, name)
-				_promise = _function(me.frm, doctype, name);
+				// new style (frm, doctype, name, old_value)
+				_promise = _function(me.frm, doctype, name, old_value);
 			}
 
 			// if the trigger returns a promise, return it,
@@ -202,6 +215,8 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 				});
 			}
 		}
+
+		this.bind_controller();
 
 		function setup_add_fetch(df) {
 			let is_read_only_field =

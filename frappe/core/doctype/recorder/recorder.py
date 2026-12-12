@@ -53,11 +53,11 @@ class Recorder(Document):
 		if not request_data:
 			raise frappe.DoesNotExistError
 		request = serialize_request(request_data)
-		super(Document, self).__init__(request)
+		self.init_from_dict(request)
 
 	@staticmethod
 	def get_list(filters=None, start=0, page_length=20, order_by="duration desc"):
-		requests = Recorder.get_filtered_requests(filters)[start : start + page_length]
+		requests = Recorder.get_filtered_requests(filters)
 
 		if order_by_statment := order_by:
 			order_by_statment = order_by_statment.split(",")[0]
@@ -71,9 +71,14 @@ class Recorder(Document):
 				sort_order = "desc"
 
 			sort_key = sort_key.replace("`", "")
-			return sorted(requests, key=lambda r: r.get(sort_key) or 0, reverse=bool(sort_order == "desc"))
+			requests.sort(
+				key=lambda r: (r.get(sort_key) is not None, r.get(sort_key), r.name),
+				reverse=sort_order == "desc",
+			)
+		else:
+			requests.sort(key=lambda r: (r.duration, r.name), reverse=True)
 
-		return sorted(requests, key=lambda r: r.duration, reverse=1)
+		return requests[start : start + page_length]
 
 	@staticmethod
 	def get_count(filters=None):
@@ -135,7 +140,7 @@ def serialize_request(request):
 	return request
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_indexes(indexes: str | list[dict]):
 	frappe.only_for("Administrator")
 	indexes = frappe.parse_json(indexes)
@@ -155,7 +160,7 @@ def _add_index(table, column):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def optimize(recorder_id: str):
 	frappe.only_for("Administrator")
 	frappe.enqueue(_optimize, recorder_id=recorder_id, queue="long")

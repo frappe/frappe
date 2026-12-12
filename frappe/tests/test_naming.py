@@ -3,6 +3,7 @@
 
 import time
 import uuid
+from unittest.mock import patch
 from uuid import UUID
 
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_full_jitter
@@ -20,9 +21,7 @@ from frappe.model.naming import (
 	parse_naming_series,
 	revert_series_if_last,
 )
-from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
-from frappe.tests.test_query_builder import run_only_if
 from frappe.utils import now_datetime, nowdate, nowtime
 
 
@@ -49,6 +48,13 @@ class TestNaming(IntegrationTestCase):
 		self.assertEqual(append_number_if_name_exists(DOCTYPE, note.name), f"{note.name}-1")
 		self.assertEqual(append_number_if_name_exists(DOCTYPE, TITLE, "title", "_"), f"{TITLE}_1")
 
+	def test_getseries_creates_then_increments_a_series(self):
+		key = f"atomic-series-{frappe.generate_hash()}"
+
+		self.assertEqual(getseries(key, 5), "00001")
+		self.assertEqual(getseries(key, 5), "00002")
+		self.assertEqual(frappe.db.get_value("Series", key, "current", order_by="name"), 2)
+
 	def test_field_autoname_name_sync(self):
 		country = frappe.get_last_doc("Country")
 		original_name = country.name
@@ -58,6 +64,21 @@ class TestNaming(IntegrationTestCase):
 
 		self.assertEqual(country.name, original_name)
 		self.assertEqual(country.name, country.country_name)
+
+	def test_field_autoname_keeps_fieldtype(self):
+		doctype = new_doctype(
+			autoname="field:number",
+			fields=[{"label": "Number", "fieldname": "number", "fieldtype": "Int", "set_only_once": 1}],
+		).insert()
+
+		doc = frappe.get_doc(doctype=doctype.name, number=3).insert()
+		self.assertEqual(doc.number, 3)
+
+		doc = frappe.get_doc(doctype.name, doc.name)
+		doc.some_fieldname = "changed"
+		doc.save()
+
+		doctype.delete()
 
 	def test_child_table_naming(self):
 		child_dt_with_naming = new_doctype(istable=1, autoname="field:some_fieldname").insert()
@@ -107,6 +128,17 @@ class TestNaming(IntegrationTestCase):
 
 		self.assertEqual(doc.name, f"TODO-{now_datetime().strftime('%m')}-{description}-{series:02}")
 
+	def test_format_autoname_for_float_field(self):
+		doctype = new_doctype(
+			autoname="format:VALUE-{value}",
+			fields=[{"label": "Value", "fieldname": "value", "fieldtype": "Float"}],
+		).insert()
+
+		for value, suffix in {0.0: "0", 0.5: "0.5", 2.5: "2.5", 2.75: "2.75", 5.0: "5", -2.5: "-2.5"}.items():
+			with self.subTest(value=value):
+				doc = frappe.get_doc(doctype=doctype.name, value=value).insert()
+				self.assertEqual(doc.name, f"VALUE-{suffix}")
+
 	def test_format_autoname_for_datetime_field(self):
 		"""Test if datetime, date and time objects get converted to strings for naming."""
 		doctype = new_doctype(autoname="format:TODO-{field}-{##}").insert()
@@ -125,17 +157,10 @@ class TestNaming(IntegrationTestCase):
 		"""
 		Test if braced params are replaced for consecutive week number in format autoname
 		"""
-		doctype = "ToDo"
+		doctype = new_doctype(autoname="format:TODO-{WW}-{##}").insert()
 
-		todo_doctype = frappe.get_doc("DocType", doctype)
-		todo_doctype.autoname = "format:TODO-{WW}-{##}"
-		todo_doctype.save()
-
-		description = "Format"
-
-		todo = frappe.new_doc(doctype)
-		todo.description = description
-		todo.insert()
+		doc = frappe.new_doc(doctype.name)
+		doc.insert()
 
 		series = getseries("", 2)
 
@@ -146,7 +171,7 @@ class TestNaming(IntegrationTestCase):
 
 		week = determine_consecutive_week_number(now_datetime())
 
-		self.assertEqual(todo.name, f"TODO-{week}-{series}")
+		self.assertEqual(doc.name, f"TODO-{week}-{series}")
 
 	def test_expression_autoname_multiple_fields_pattern_without_dot_before_dash(self):
 		"""
@@ -422,6 +447,15 @@ class TestNaming(IntegrationTestCase):
 			name.startswith("KOOH-on_update"), f"incorrect name generated {name}, missing field value"
 		)
 
+	def test_naming_series_counter_using_fields(self):
+		webhook = frappe.new_doc("Webhook")
+		webhook.webhook_docevent = "on_update"
+		series = NamingSeries("KOOH-.{webhook_docevent}.-.####")
+
+		self.assertEqual(series.get_prefix(webhook), "KOOH-on_update-")
+		series.update_counter(7, webhook)
+		self.assertEqual(series.get_current_value(webhook), 7)
+
 	def test_naming_with_empty_part(self):
 		# check naming with empty part (duplicate dots)
 
@@ -457,11 +491,24 @@ class TestNaming(IntegrationTestCase):
 
 	def test_hash_collision(self):
 		doctype = new_doctype(autoname="hash").insert().name
-		name = frappe.generate_hash()
-		for _ in range(10):
-			frappe.flags.in_import = True
-			frappe.new_doc(doctype).update({"name": name}).insert()
-		frappe.flags.pop("in_import", None)
+		taken = frappe.new_doc(doctype).insert().name
+
+		for _ in range(2):
+			with patch("frappe.model.naming.make_autoname", side_effect=[taken] * 3 + ["_test_free"]):
+				doc = frappe.new_doc(doctype).insert()
+			self.assertEqual(doc.name, "_test_free")
+			doc.delete()
+
+	def test_explicit_name_on_hash_doctype_is_not_renamed(self):
+		doctype = new_doctype(autoname="hash").insert().name
+		taken = frappe.new_doc(doctype).insert().name
+
+		frappe.new_doc(doctype).insert(set_name=taken, ignore_if_duplicate=True)
+		self.assertEqual(frappe.db.count(doctype), 1)
+
+		frappe.db.savepoint("explicit_hash_name")
+		self.assertRaises(frappe.DuplicateEntryError, frappe.new_doc(doctype).insert, set_name=taken)
+		frappe.db.rollback(save_point="explicit_hash_name")
 
 	def test_custom_parser(self):
 		# check naming with custom parser

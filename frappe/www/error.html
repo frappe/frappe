@@ -50,13 +50,15 @@
 			<pre class="fix-command"><code>{{ command }}</code></pre>
 			{% endif %}
 
-			<button class="btn btn-xs btn-secondary text-muted small view-error" >
+			{% if error %}
+			<button class="es-button view-error" data-size="xs">
 				{{ _("Show Error") }}
 			</button>
 
 			<div class="error-content hidden">
 				<pre><code>{{ error }}</code></pre>
 			</div>
+			{% endif %}
 
 		</div>
 	</div>

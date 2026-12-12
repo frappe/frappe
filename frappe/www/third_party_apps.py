@@ -1,5 +1,4 @@
 import frappe
-import frappe.www.list
 from frappe import _
 
 no_cache = 1
@@ -29,7 +28,7 @@ def get_context(context):
 		client_apps.append(app)
 
 	app = None
-	if "app" in frappe.form_dict:
+	if frappe.form_dict.get("app") in {client["name"] for client in client_apps}:
 		app = frappe.get_doc("OAuth Client", frappe.form_dict.app)
 		app = app.__dict__
 		app["client_secret"] = None
@@ -54,7 +53,7 @@ def get_first_login(client):
 	return login_date
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_client(client_id: str):
 	active_client_id_tokens = frappe.get_all(
 		"OAuth Bearer Token", filters=[["user", "=", frappe.session.user], ["client", "=", client_id]]

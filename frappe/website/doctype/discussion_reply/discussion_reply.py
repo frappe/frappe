@@ -21,6 +21,11 @@ class DiscussionReply(Document):
 		topic: DF.Link | None
 	# end: auto-generated types
 
+	def validate(self):
+		from frappe.desk.form.utils import validate_comment_content
+
+		validate_comment_content(self.reply)
+
 	def on_update(self):
 		from frappe.utils.html_utils import sanitize_html
 
@@ -79,7 +84,7 @@ class DiscussionReply(Document):
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_message(reply_name: str):
 	owner = frappe.db.get_value("Discussion Reply", reply_name, "owner")
 	if owner == frappe.session.user:

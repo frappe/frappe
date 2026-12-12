@@ -40,7 +40,7 @@ export interface UseOnboarding {
     step: string,
     value?: boolean,
     skipped?: boolean,
-    callback?: OnboardingStepCallback | null,
+    callback?: OnboardingStepCallback | null
   ) => void;
   /** Mark one step completed without the user doing it. */
   skip: (step: string, callback?: OnboardingStepCallback | null) => void;
@@ -50,7 +50,10 @@ export interface UseOnboarding {
   reset: (step: string, callback?: OnboardingStepCallback | null) => void;
   /** Mark every step not completed. */
   resetAll: (callback?: OnboardingBulkCallback | null) => void;
-  /** Register this app's steps. Call once, before rendering the banner or modal. */
+  /**
+   * Register this app's steps, before rendering the banner or modal. A later call replaces
+   * them, for example in a new order, and keeps the progress saved for each step by name.
+   */
   setUp: (steps: OnboardingStep[]) => void;
   /** Re-read the stored status into the registered steps. */
   syncStatus: () => void;
@@ -82,7 +85,7 @@ export interface IntermediateStep {
 export interface IntermediateStepModalProps {
   /** The step being shown. */
   currentStep?: IntermediateStep;
-  /** Passed straight to `Dialog`'s `options`; overrides the derived options. */
+  /** Overrides the `title`/`size`/`actions` derived from `currentStep`. */
   dialogOptions?: Record<string, any>;
 }
 

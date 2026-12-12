@@ -6,6 +6,16 @@ frappe.provide("frappe.search");
 
 frappe.ui.toolbar.Toolbar = class {
 	constructor() {
+		let current_announcement = frappe.boot.navbar_settings.announcement_widget;
+
+		if (
+			current_announcement &&
+			current_announcement != localStorage.getItem("announcement_widget")
+		) {
+			localStorage.removeItem("dismissed_announcement_widget");
+			localStorage.setItem("announcement_widget", current_announcement);
+		}
+
 		if (
 			frappe.boot.read_only ||
 			frappe.boot.user.impersonated_by ||
@@ -20,11 +30,6 @@ frappe.ui.toolbar.Toolbar = class {
 				})
 			);
 		}
-		$(".dropdown-toggle").dropdown();
-		$("#toolbar-user a[href]").click(function () {
-			$(this).closest(".dropdown-menu").prev().dropdown("toggle");
-		});
-
 		this.setup_help();
 
 		this.setup_announcement_widget();
@@ -46,9 +51,6 @@ frappe.ui.toolbar.Toolbar = class {
 		frappe.searchdialog.search = this.search;
 
 		if (!frappe.boot.desk_settings.notifications) {
-			// hide the help section
-			$(".navbar .vertical-bar").removeClass("d-sm-block");
-			$(".dropdown-help").removeClass("d-lg-block");
 			return;
 		}
 		frappe.provide("frappe.help");
@@ -145,26 +147,12 @@ frappe.ui.toolbar.Toolbar = class {
 		$(document).on("page-change", function () {
 			$("header .navbar .custom-menu").remove();
 		});
-
-		//focus search-modal on show in mobile view
-		$("#search-modal").on("shown.bs.modal", function () {
-			var search_modal = $(this);
-			setTimeout(function () {
-				search_modal.find("#modal-search").focus();
-			}, 300);
-		});
 	}
 
 	setup_announcement_widget() {
 		let current_announcement = frappe.boot.navbar_settings.announcement_widget;
 
 		if (!current_announcement) return;
-
-		// If an unseen announcement is added, overlook dismiss flag
-		if (current_announcement != localStorage.getItem("announcement_widget")) {
-			localStorage.removeItem("dismissed_announcement_widget");
-			localStorage.setItem("announcement_widget", current_announcement);
-		}
 
 		// When an announcement is closed, add dismiss flag
 		if (!localStorage.getItem("dismissed_announcement_widget")) {
@@ -277,6 +265,7 @@ frappe.ui.toolbar.view_website = function () {
 frappe.ui.toolbar.fetch_session_defaults = function () {
 	frappe.call({
 		method: "frappe.core.doctype.session_default_settings.session_default_settings.get_session_default_values",
+		type: "GET",
 		callback: function (data) {
 			frappe.boot.session_defaults = JSON.parse(data.message);
 		},

@@ -1,0 +1,504 @@
+/* Combobox: a field-like trigger and an .es-menu panel. Only styles utility classes can't do. */
+
+/* ---- trigger ---- */
+.es-combobox {
+    box-sizing: border-box;
+    height: var(--input-height);
+    background: var(--control-bg);
+    /* not .rounded: bootstrap's !important version breaks grid corners */
+    border-radius: var(--radius);
+    font-size: var(--text-base);
+    line-height: 1.4;
+    text-align: start;
+    user-select: none;
+    outline: none;
+}
+
+.es-combobox:focus-visible,
+.es-combobox:has(.es-combobox__value:focus),
+.es-combobox[data-state="open"] {
+    outline: var(--focus-outline-default);
+    outline-offset: 0;
+}
+
+.es-combobox[data-disabled] {
+    background: var(--surface-gray-1);
+    color: var(--ink-gray-4);
+    cursor: not-allowed;
+}
+
+.es-combobox__value[data-placeholder] {
+    color: var(--ink-gray-4);
+}
+
+/* a value takes its own direction: a long Latin name in a right-to-left desk loses its end, not its start */
+.es-combobox__value,
+.es-combobox__more,
+.es-combobox__text,
+.es-combobox__count,
+.es-combobox__pill > .truncate,
+.es-combobox__input,
+.es-combobox__input::placeholder,
+.es-combobox__panel :is(.es-menu__label, .es-menu__description) {
+    unicode-bidi: plaintext;
+}
+
+/* plaintext would align each value by its own direction: keep the page's side */
+:is(.es-combobox__value, .es-combobox__input, .es-combobox__panel .es-menu__label) {
+    text-align: left;
+}
+
+/* the trigger owns the look */
+input.es-combobox__value {
+    height: 100%;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+    outline: none;
+}
+
+input.es-combobox__value::placeholder {
+    color: var(--ink-gray-4);
+}
+
+/* the field is the search box; Safari can't type in an input that inherits user-select: none */
+.es-combobox:not([data-select]):not([data-disabled]) input.es-combobox__value:not(:disabled) {
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    /* not the placeholder's gray an empty field has */
+    caret-color: var(--ink-gray-8);
+}
+
+/* the multi-select types in its list, not in the field */
+.es-combobox:not([data-select], .es-combobox--multi):not([data-disabled]):has(
+        input.es-combobox__value:not(:disabled)
+    ) {
+    cursor: text;
+}
+
+/* Select mode has no text to edit, so no caret */
+.es-combobox[data-select] input.es-combobox__value {
+    caret-color: transparent;
+}
+
+input.es-combobox__value:disabled {
+    color: var(--ink-gray-4);
+    cursor: not-allowed;
+}
+
+.es-combobox > .es-spinner {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+}
+
+/* while typing, the buttons act on a value the field no longer shows */
+.es-combobox[data-typed] .es-combobox__actions {
+    display: none;
+}
+
+.es-combobox__actions .es-button {
+    --es-bt-h: calc(var(--spacing) * 5);
+    --es-bt-icon: calc(var(--spacing) * 3.5);
+    color: var(--ink-gray-5);
+}
+
+/* hidden whole, so its gap doesn't take room from the value */
+.es-combobox:not(:focus-within):not([data-state="open"]) .es-combobox__actions,
+.es-combobox__actions:empty {
+    display: none;
+}
+
+/* not on touch: iOS takes a tap that shows them on hover as a hover only, and the field doesn't open */
+@media (hover: hover) {
+    .es-combobox:hover:not([data-typed]) .es-combobox__actions:not(:empty) {
+        display: flex;
+    }
+}
+
+/* a finger needs a bigger target than the 20px buttons; the look stays */
+@media (pointer: coarse) {
+    .es-combobox__actions .es-button,
+    .es-combobox__pill-remove {
+        position: relative;
+    }
+
+    /* the pill would clip its × tap area; its label still cuts off with "…" */
+    .es-badge.es-combobox__pill {
+        overflow: visible;
+    }
+
+    .es-combobox__actions .es-button::after,
+    .es-combobox__pill-remove::after {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing) * -1.5) calc(var(--spacing) * -0.5);
+    }
+
+    /* clear and open-link apart, so a near miss on × doesn't leave the form */
+    .es-combobox .es-combobox__actions {
+        gap: calc(var(--spacing) * 2);
+    }
+
+    .es-combobox__actions .es-button::after {
+        inset-inline: calc(var(--spacing) * -1);
+    }
+
+    /* a finger needs a bigger target than the 12px × */
+    .es-combobox__pill-remove::after {
+        inset: calc(var(--spacing) * -1) calc(var(--spacing) * -0.5);
+    }
+
+    /* pills cut off sideways (the rest show as +N), not the tap area */
+    .es-combobox--multi .es-combobox__pills {
+        overflow-x: clip;
+        overflow-y: visible;
+    }
+
+    .es-combobox__panel .es-menu__item {
+        padding-block: calc(var(--spacing) * 2.5);
+    }
+}
+
+.es-combobox__chevron {
+    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.es-combobox[data-state="open"] .es-combobox__chevron {
+    transform: rotate(180deg);
+}
+
+/* ---- panel ---- */
+.es-combobox__panel {
+    /* reposition() sets the width inline */
+    max-height: max(calc(var(--spacing) * 60), min(calc(var(--spacing) * 105), 60vh));
+}
+
+.es-combobox__list {
+    overflow-y: auto;
+    /* desk's scrollbar-width / scrollbar-color make Chrome ignore the
+       ::-webkit-scrollbar rules below; reset them so the thin bar shows */
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+    /* keep space for the scrollbar so rows line up */
+    scrollbar-gutter: stable;
+    /* a highlighted row stays clear of the fade at the bottom */
+    scroll-padding-block-end: calc(var(--spacing) * 9);
+    /* and keeps the list's 4px at the top, clear of the search */
+    scroll-padding-block-start: calc(var(--spacing) * 1);
+}
+
+.es-combobox__list::-webkit-scrollbar {
+    /* !important: the desk's ::-webkit-scrollbar rule carries an id's specificity */
+    width: calc(var(--spacing) * 1) !important;
+}
+
+.es-combobox__list::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb-color, var(--outline-gray-3));
+    border-radius: calc(var(--spacing) * 1);
+}
+
+.es-combobox__list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.es-combobox__list > .es-menu__group {
+    padding: 0;
+    gap: calc(var(--spacing) * 0.25);
+}
+
+/* 4px each side of the line between groups, as at the list's edges */
+.es-combobox__list > .es-menu__group:has(+ .es-menu__group) {
+    padding-bottom: calc(var(--spacing) * 1);
+}
+
+.es-combobox__list > .es-menu__group + .es-menu__group {
+    padding-top: calc(var(--spacing) * 1);
+}
+
+/* overlay scrollbars give no hint that more rows follow: fade the edge */
+.es-combobox__list[data-more-below] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--spacing) * 9), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--spacing) * 9), transparent);
+}
+
+/* ---- search row ---- */
+/* Clear all lit by the arrow keys */
+.es-combobox__status .es-button[data-highlighted] {
+    background: var(--bt-fill-bg-hover);
+}
+
+.es-combobox__search {
+    height: calc(var(--spacing) * 9);
+    padding-inline: calc(var(--spacing) * 3);
+    border-bottom: 1px solid var(--outline-gray-1);
+}
+
+.es-combobox__search > .es-spinner {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+}
+
+.es-combobox__input {
+    /* the whole search row takes a tap, not only the text line */
+    align-self: stretch;
+    padding-inline: 0;
+    background: transparent;
+    font-family: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    font-size: var(--text-base);
+    line-height: 1.15;
+    outline: none;
+}
+
+.es-combobox__input::placeholder {
+    color: var(--ink-gray-4);
+}
+
+/* ---- filters ---- */
+.es-combobox__filters {
+    font-size: var(--text-sm);
+}
+
+.es-combobox__filters:hover,
+.es-combobox__filters[data-highlighted] {
+    background: var(--surface-gray-2);
+}
+
+.es-combobox__filters-body {
+    min-height: calc(var(--spacing) * 5);
+}
+
+.es-combobox__filters[data-expanded] .es-combobox__filters-body {
+    flex-wrap: wrap;
+}
+
+.es-combobox__filters-body > svg {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+    flex-shrink: 0;
+}
+
+.es-combobox__filters-body > .es-badge {
+    /* darker than the badge default: gray-2 barely reads on the gray-1 band */
+    --c-fill: var(--surface-gray-3);
+    --c-fg: var(--ink-gray-7);
+    /* block, not inline-flex, so text-overflow applies */
+    display: block;
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: calc(var(--spacing) * 4);
+}
+
+.es-combobox__filters-body > .es-combobox__filters-more {
+    flex: none;
+}
+
+.es-combobox__filters[data-expanded] .es-combobox__filters-body > .es-badge,
+.es-combobox__filters[data-expanded] .es-combobox__filters-text {
+    height: auto;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    line-height: 1.4;
+    padding-block: calc(var(--spacing) * 0.5);
+    border-radius: var(--radius-md);
+}
+
+.es-combobox__panel--narrow .es-combobox__filters-label {
+    display: none;
+}
+
+/* ---- row affixes ---- */
+/* the desk's .icon rule gives auto side margins, which float the icon in a flex row */
+.es-combobox svg.icon,
+.es-combobox__panel svg.icon {
+    margin: 0;
+}
+
+.es-combobox__badge {
+    vertical-align: calc(var(--spacing) * 0.25);
+}
+
+/* ---- several values (MultiCombobox) ---- */
+.es-combobox--multi {
+    height: auto;
+    min-height: var(--input-height);
+    padding-block: calc(var(--spacing) * 1);
+}
+
+/* a multi-select field darkens on hover, as in frappe-ui */
+:where(.es-combobox--multi:not([data-disabled])):hover {
+    background: var(--surface-gray-3);
+}
+
+.es-combobox__pills {
+    overflow: hidden;
+}
+
+/* badges set their own display: two classes' weight lets the hidden attribute win */
+.es-combobox__pills > [hidden] {
+    display: none;
+}
+
+.es-combobox--multi input.es-combobox__value {
+    height: calc(var(--spacing) * 5);
+}
+
+/* the search box is in the list; as heavy as the caret rule above, and later */
+.es-combobox.es-combobox--multi:not([data-disabled]) input.es-combobox__value:not(:disabled) {
+    cursor: pointer;
+    caret-color: transparent;
+}
+
+/* the input only holds focus: the values get all the room */
+.es-combobox--multi[data-has-values] input.es-combobox__value {
+    flex: none;
+    width: 0;
+}
+
+.es-badge.es-combobox__pill {
+    min-width: 0;
+    max-width: 100%;
+    gap: calc(var(--spacing) * 0.5);
+    padding-inline: calc(var(--spacing) * 1.5) calc(var(--spacing) * 0.5);
+    border-radius: var(--radius-3);
+    --c-fg: var(--ink-gray-8);
+    --c-line: var(--outline-gray-1);
+    background: var(--surface-base);
+    cursor: default;
+}
+
+.es-combobox[data-disabled] :is(.es-combobox__pill, .es-combobox__more) {
+    --c-fg: var(--ink-gray-4);
+}
+
+/* on the gray field the white pill needs no border; in a white grid cell it keeps it (grid.scss) */
+.es-combobox--multi .es-combobox__pill {
+    --c-line: transparent;
+}
+
+/* no × (a disabled field, a grid row not being edited): as much room after the label as before it */
+.es-badge.es-combobox__pill:not(:has(> .es-combobox__pill-remove)) {
+    padding-inline-end: calc(var(--spacing) * 1.5);
+}
+
+.es-combobox__pill[data-shrink] {
+    flex-shrink: 1;
+}
+
+.es-badge.es-combobox__more {
+    border-radius: var(--radius-3);
+    --c-line: var(--outline-gray-1);
+    background: var(--surface-base);
+}
+
+.es-combobox__text {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--ink-gray-8);
+}
+
+.es-combobox__count {
+    flex: none;
+    color: var(--ink-gray-5);
+}
+
+.es-combobox__count:empty {
+    display: none;
+}
+
+/* the badge's line is as tall as its text, so a cut-off label would also cut the tails of g, y and p */
+.es-combobox__pill > .truncate {
+    line-height: calc(var(--spacing) * 4);
+}
+
+.es-combobox__pill a {
+    color: inherit;
+}
+
+.es-combobox__pill a:hover {
+    text-decoration: underline;
+}
+
+/* as heavy as the large badge's 12px slot, which it must beat */
+.es-badge.es-combobox__pill .es-combobox__pill-remove {
+    width: calc(var(--spacing) * 4);
+    height: calc(var(--spacing) * 4);
+    padding: calc(var(--spacing) * 0.5);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-gray-5);
+    cursor: pointer;
+}
+
+.es-combobox__pill-remove:hover {
+    background: var(--surface-gray-3);
+    color: var(--ink-gray-8);
+}
+
+/* many rows are picked: the checkbox marks them, and only the lit row is filled */
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+    background: transparent;
+}
+
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+    background: var(--surface-alpha-gray-2);
+}
+
+/* frappe-ui's small checkbox; the row takes the click */
+.es-combobox__check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+    border: 1px solid var(--outline-gray-4);
+    border-radius: var(--radius-sm);
+    background: var(--surface-base);
+    color: transparent;
+}
+
+/* lined up with the title, not the row's middle; its avatar too */
+.es-menu__item:has(.es-menu__description) > .es-combobox__check {
+    align-self: flex-start;
+    margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
+}
+
+.es-menu__item:has(.es-menu__description):has(> .es-combobox__check) > .es-avatar {
+    align-self: flex-start;
+    margin-top: calc((var(--spacing) * 4 - var(--spacing) * 5) / 2);
+}
+
+.es-combobox__check svg {
+    width: calc(var(--spacing) * 2.5);
+    height: calc(var(--spacing) * 2.5);
+    stroke-width: 3;
+}
+
+.es-menu__item[data-state="checked"] > .es-combobox__check {
+    border-color: var(--surface-gray-10);
+    background: var(--surface-gray-10);
+    color: var(--surface-base);
+}
+
+/* a letter avatar's gray matches the field and the lit rows: a faint ring keeps its circle */
+.es-combobox .es-avatar__fallback,
+.es-combobox__panel .es-avatar__fallback {
+    box-shadow: inset 0 0 0 1px var(--outline-gray-2);
+}

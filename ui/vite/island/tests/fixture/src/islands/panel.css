@@ -11,3 +11,8 @@ body {
 .panel-accent {
 	color: var(--panel-accent);
 }
+
+/* App-authored CSS that leans on Tailwind. */
+.panel-title {
+	@apply font-semibold text-ink-gray-9;
+}

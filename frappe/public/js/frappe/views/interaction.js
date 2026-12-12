@@ -14,6 +14,7 @@ frappe.views.InteractionComposer = class InteractionComposer {
 		me.dialog = new frappe.ui.Dialog({
 			title: me.title || me.subject || __("New Activity"),
 			no_submit_on_enter: true,
+			sheet_on_mobile: true,
 			fields: me.get_fields(),
 			primary_action_label: __("Create"),
 			primary_action: function () {
@@ -83,6 +84,7 @@ frappe.views.InteractionComposer = class InteractionComposer {
 				fieldtype: "Link",
 				fieldname: "assigned_to",
 				options: "User",
+				get_query: () => ({ filters: { enabled: 1 } }),
 			},
 			{ fieldtype: "Section Break" },
 			{ label: __("Summary"), fieldtype: "Data", fieldname: "summary" },
@@ -256,34 +258,27 @@ frappe.views.InteractionComposer = class InteractionComposer {
 		if (!("assigned_by" in interaction_values) && interaction_values["doctype"] == "ToDo") {
 			interaction_values["assigned_by"] = frappe.session.user;
 		}
-		return frappe.call({
-			method: "frappe.client.insert",
-			args: { doc: interaction_values },
-			btn: btn,
-			callback: function (r) {
-				if (!r.exc) {
-					frappe.show_alert({
-						message: __("{0} created successfully", [form_values.interaction_type]),
-						indicator: "green",
-					});
+		btn.prop("disabled", true);
+		return frappe.db
+			.insert(interaction_values)
+			.then((doc) => {
+				frappe.show_alert({
+					message: __("{0} created successfully", [form_values.interaction_type]),
+					indicator: "green",
+				});
 
-					if (form_values.interaction_type === "Event" && "assigned_to" in form_values) {
-						me.assign_document(r.message, form_values["assigned_to"]);
-					}
-
-					if (selected_attachments) {
-						me.add_attachments(r.message, selected_attachments);
-					}
-					if (cur_frm) {
-						cur_frm.reload_doc();
-					}
-				} else {
-					frappe.msgprint(
-						__("There were errors while creating the document. Please try again.")
-					);
+				if (form_values.interaction_type === "Event" && "assigned_to" in form_values) {
+					me.assign_document(doc, form_values["assigned_to"]);
 				}
-			},
-		});
+
+				if (selected_attachments) {
+					me.add_attachments(doc, selected_attachments);
+				}
+				if (cur_frm) {
+					cur_frm.reload_doc();
+				}
+			})
+			.finally(() => btn.prop("disabled", false));
 	}
 
 	assign_document(doc, assignee) {

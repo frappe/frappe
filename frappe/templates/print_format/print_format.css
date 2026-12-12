@@ -7,7 +7,11 @@
 {% endmacro %}
 
 @page {
+	{%- if print_settings.pdf_page_size == "Custom" %}
+	size: {{ page_width }}mm {{ page_height }}mm;
+	{%- else %}
 	size: {{ print_settings.pdf_page_size or 'A4' }} portrait;
+	{%- endif %}
 	margin-top: {{ print_format.margin_top | int }}mm;
 	margin-bottom: {{ print_format.margin_bottom | int }}mm;
 	margin-left: {{ print_format.margin_left | int }}mm;
@@ -41,7 +45,7 @@ body {
 		background-color: white;
 		box-shadow: var(--shadow-md);
 		margin: 2rem auto;
-		min-height: 297mm;
+		min-height: {{ page_height | int }}mm;
 		height: min-content;
 	{%- if not for_chrome %}
 		min-width: {{ page_width | int }}mm !important;
@@ -51,9 +55,30 @@ body {
 	}
 }
 
+{%- if (for_chrome and chrome_layout_footer) or (repeat_frame and once_footer) or not (for_chrome or repeat_frame) %}
+body {
+	display: flex;
+	flex-direction: column;
+{%- if for_chrome %}
+	min-height: 100vh;
+{%- endif %}
+}
+{%- if not for_chrome %}
+@media print {
+	body {
+		min-height: 100vh;
+	}
+}
+{%- endif %}
+.print-footer-once {
+	margin-top: auto;
+}
+{%- endif %}
+
 {%- if repeat_frame %}
 .print-repeating-frame {
 	width: 100%;
+	table-layout: fixed;
 	border-collapse: collapse;
 }
 .print-repeating-frame > thead {
@@ -68,6 +93,35 @@ body {
 	padding: 0;
 	border: none;
 }
+{%- if frame_footer %}
+.print-frame-footer {
+	display: none;
+}
+@media screen {
+	body {
+		display: flex;
+		flex-direction: column;
+	}
+	.print-repeating-frame {
+		flex: 1 0 auto;
+	}
+	.print-repeating-frame > tbody > tr > td {
+		vertical-align: top;
+	}
+}
+@media print {
+	.print-repeating-frame > tfoot > tr > td {
+		visibility: hidden;
+	}
+	.print-frame-footer {
+		display: block;
+		position: fixed;
+		right: 0;
+		bottom: 0;
+		left: 0;
+	}
+}
+{%- endif %}
 {%- endif %}
 
 {%- if action_banner %}
@@ -90,6 +144,39 @@ body {
 
 {% include "templates/print_format/print_format_doc.css" %}
 
+{%- if layout.background %}
+body {
+	--pfb-cell-bg: transparent;
+}
+{%- if for_chrome %}
+html,
+body {
+	background: transparent;
+}
+{%- else %}
+body {
+	position: relative;
+	isolation: isolate;
+}
+body::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	opacity: {{ layout.background.opacity / 100 }};
+	background: url("{{ layout.background.url }}") center top / {{ page_width }}mm {{ page_height }}mm repeat-y;
+}
+@media print {
+	body::before {
+		position: fixed;
+		background-size: 100% 100%;
+		background-repeat: no-repeat;
+	}
+}
+{%- endif %}
+{%- endif %}
+
 {%- if print_format.label_color %}
 .print-format-doc .field .label,
 .print-format-doc .field.left-right .label,
@@ -102,6 +189,11 @@ body {
 .print-format-doc .field.left-right .value,
 .print-format-doc .field.field-inline .value {
 	color: {{ print_format.value_color }};
+}
+.print-format-doc .field .value a,
+.print-format-doc .field .value pre,
+.print-format-doc .field .value code {
+	color: inherit;
 }
 {%- endif %}
 

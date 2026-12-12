@@ -1,0 +1,984 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "FormLayoutProps": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "dependsOn": {
+                "type": "string"
+              },
+              "override": {
+                "type": "object",
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "hideLabel": {
+                      "type": "boolean"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "hideBorder": {
+                      "type": "boolean"
+                    },
+                    "opened": {
+                      "type": "boolean"
+                    },
+                    "collapsible": {
+                      "type": "boolean"
+                    },
+                    "collapsibleDependsOn": {
+                      "type": "string"
+                    },
+                    "hidden": {
+                      "type": "boolean"
+                    },
+                    "dependsOn": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "hideLabel": {
+                            "type": "boolean"
+                          },
+                          "hidden": {
+                            "type": "boolean"
+                          },
+                          "dependsOn": {
+                            "type": "string"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "ui": {
+                                  "type": "object",
+                                  "properties": {
+                                    "component": {
+                                      "type": "string"
+                                    },
+                                    "ownBox": {
+                                      "type": "boolean"
+                                    },
+                                    "props": {
+                                      "type": "object",
+                                      "additionalProperties": {}
+                                    },
+                                    "on": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "override": {
+                                  "type": "object",
+                                  "properties": {
+                                    "hidden": {
+                                      "type": "boolean"
+                                    },
+                                    "readOnly": {
+                                      "type": "boolean"
+                                    },
+                                    "reqd": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "fieldname": {
+                                  "type": "string"
+                                },
+                                "fieldtype": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "options": {
+                                  "type": "string"
+                                },
+                                "linkMark": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "color",
+                                        "image"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "filters": {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "filters": {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "linkFilters": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "items": {}
+                                    }
+                                  ]
+                                },
+                                "childFields": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
+                                  }
+                                },
+                                "childLayout": {
+                                  "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                                },
+                                "rowLayout": {
+                                  "type": "object"
+                                },
+                                "reqd": {
+                                  "type": "boolean"
+                                },
+                                "default": {
+                                  "type": "string"
+                                },
+                                "precision": {
+                                  "type": "number"
+                                },
+                                "maxHeight": {
+                                  "type": "string"
+                                },
+                                "hideDays": {
+                                  "type": "boolean"
+                                },
+                                "hideSeconds": {
+                                  "type": "boolean"
+                                },
+                                "width": {
+                                  "type": "number"
+                                },
+                                "gridColumns": {
+                                  "type": "number"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "placeholder": {
+                                  "type": "string"
+                                },
+                                "hidden": {
+                                  "type": "boolean"
+                                },
+                                "permlevel": {
+                                  "type": "number"
+                                },
+                                "permDenied": {
+                                  "type": "boolean"
+                                },
+                                "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "cannotAddRows": {
+                                  "type": "boolean"
+                                },
+                                "cannotDeleteRows": {
+                                  "type": "boolean"
+                                },
+                                "editableGrid": {
+                                  "type": "boolean"
+                                },
+                                "dependsOn": {
+                                  "type": "string"
+                                },
+                                "mandatoryDependsOn": {
+                                  "type": "string"
+                                },
+                                "readOnlyDependsOn": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "fieldname",
+                                "fieldtype"
+                              ]
+                            }
+                          },
+                          "parts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "component": {
+                                  "type": "string"
+                                },
+                                "props": {
+                                  "type": "object"
+                                },
+                                "before": {
+                                  "type": "string"
+                                },
+                                "after": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "required": [
+                                "component",
+                                "name"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "fields"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "part": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "component": {
+                          "type": "string"
+                        },
+                        "props": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "component"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "columns"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "sections"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "autofocus": {
+          "type": "boolean"
+        },
+        "doctype": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layout"
+      ],
+      "additionalProperties": false
+    },
+    "alias-76664263-2788-3194-76664263-0-9504": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ui": {
+          "type": "object",
+          "properties": {
+            "component": {
+              "type": "string"
+            },
+            "ownBox": {
+              "type": "boolean"
+            },
+            "props": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "on": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "override": {
+          "type": "object",
+          "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
+            "readOnly": {
+              "type": "boolean"
+            },
+            "reqd": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "fieldname": {
+          "type": "string"
+        },
+        "fieldtype": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "options": {
+          "type": "string"
+        },
+        "linkMark": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "color",
+                "image"
+              ]
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ],
+          "additionalProperties": false
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "filters": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "linkFilters": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {}
+            }
+          ]
+        },
+        "childFields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
+          }
+        },
+        "childLayout": {
+          "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+        },
+        "rowLayout": {
+          "type": "object"
+        },
+        "reqd": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string"
+        },
+        "precision": {
+          "type": "number"
+        },
+        "maxHeight": {
+          "type": "string"
+        },
+        "hideDays": {
+          "type": "boolean"
+        },
+        "hideSeconds": {
+          "type": "boolean"
+        },
+        "width": {
+          "type": "number"
+        },
+        "gridColumns": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "permlevel": {
+          "type": "number"
+        },
+        "permDenied": {
+          "type": "boolean"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "cannotAddRows": {
+          "type": "boolean"
+        },
+        "cannotDeleteRows": {
+          "type": "boolean"
+        },
+        "editableGrid": {
+          "type": "boolean"
+        },
+        "dependsOn": {
+          "type": "string"
+        },
+        "mandatoryDependsOn": {
+          "type": "string"
+        },
+        "readOnlyDependsOn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fieldname",
+        "fieldtype"
+      ]
+    },
+    "alias-76664263-8291-8330-76664263-0-9504": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "dependsOn": {
+            "type": "string"
+          },
+          "override": {
+            "type": "object",
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "hideLabel": {
+                  "type": "boolean"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "hideBorder": {
+                  "type": "boolean"
+                },
+                "opened": {
+                  "type": "boolean"
+                },
+                "collapsible": {
+                  "type": "boolean"
+                },
+                "collapsibleDependsOn": {
+                  "type": "string"
+                },
+                "hidden": {
+                  "type": "boolean"
+                },
+                "dependsOn": {
+                  "type": "string"
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "hideLabel": {
+                        "type": "boolean"
+                      },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "dependsOn": {
+                        "type": "string"
+                      },
+                      "fields": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "ui": {
+                              "type": "object",
+                              "properties": {
+                                "component": {
+                                  "type": "string"
+                                },
+                                "ownBox": {
+                                  "type": "boolean"
+                                },
+                                "props": {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                },
+                                "on": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "override": {
+                              "type": "object",
+                              "properties": {
+                                "hidden": {
+                                  "type": "boolean"
+                                },
+                                "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "reqd": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "fieldname": {
+                              "type": "string"
+                            },
+                            "fieldtype": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "options": {
+                              "type": "string"
+                            },
+                            "linkMark": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "color",
+                                    "image"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "choices": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "filters": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "filters": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                },
+                                "required": [
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "linkFilters": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "array",
+                                  "items": {}
+                                }
+                              ]
+                            },
+                            "childFields": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
+                              }
+                            },
+                            "childLayout": {
+                              "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                            },
+                            "rowLayout": {
+                              "type": "object"
+                            },
+                            "reqd": {
+                              "type": "boolean"
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "precision": {
+                              "type": "number"
+                            },
+                            "maxHeight": {
+                              "type": "string"
+                            },
+                            "hideDays": {
+                              "type": "boolean"
+                            },
+                            "hideSeconds": {
+                              "type": "boolean"
+                            },
+                            "width": {
+                              "type": "number"
+                            },
+                            "gridColumns": {
+                              "type": "number"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "placeholder": {
+                              "type": "string"
+                            },
+                            "hidden": {
+                              "type": "boolean"
+                            },
+                            "permlevel": {
+                              "type": "number"
+                            },
+                            "permDenied": {
+                              "type": "boolean"
+                            },
+                            "readOnly": {
+                              "type": "boolean"
+                            },
+                            "cannotAddRows": {
+                              "type": "boolean"
+                            },
+                            "cannotDeleteRows": {
+                              "type": "boolean"
+                            },
+                            "editableGrid": {
+                              "type": "boolean"
+                            },
+                            "dependsOn": {
+                              "type": "string"
+                            },
+                            "mandatoryDependsOn": {
+                              "type": "string"
+                            },
+                            "readOnlyDependsOn": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "fieldname",
+                            "fieldtype"
+                          ]
+                        }
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "component": {
+                              "type": "string"
+                            },
+                            "props": {
+                              "type": "object"
+                            },
+                            "before": {
+                              "type": "string"
+                            },
+                            "after": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "component",
+                            "name"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "fields"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "part": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "component": {
+                      "type": "string"
+                    },
+                    "props": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "component"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "columns"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sections"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

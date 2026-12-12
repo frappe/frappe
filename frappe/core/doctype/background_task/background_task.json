@@ -18,11 +18,13 @@
   "execution_details_section",
   "method",
   "queue",
+  "timeout",
   "column_break_rnhf",
   "started_at",
   "ended_at",
   "reference_section",
   "ref_doctype",
+  "is_mapreduce",
   "column_break_him1",
   "ref_docname",
   "arguments_section",
@@ -32,7 +34,9 @@
   "results__errors_section",
   "result",
   "exception",
-  "show_progress_bar"
+  "show_progress_bar",
+  "allow_user_cancellation",
+  "allow_user_retry"
  ],
  "fields": [
   {
@@ -205,12 +209,24 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Show Progress Bar"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_mapreduce",
+   "fieldtype": "Check",
+   "label": "Is MapReduce"
+  },
+  {
+   "depends_on": "eval: doc.timeout",
+   "fieldname": "timeout",
+   "fieldtype": "Int",
+   "label": "Timeout"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-04-01 19:06:34.632943",
+ "modified": "2026-10-26 11:51:34.247622",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Background Task",

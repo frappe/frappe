@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, is_markdown, markdown
 from frappe.website.utils import get_comment_list
@@ -70,32 +69,6 @@ class HelpArticle(WebsiteGenerator):
 		return [{"title": context.category.category_name, "route": context.category.route}]
 
 
-def get_list_context(context=None):
-	filters = dict(published=1)
-
-	category = frappe.db.get_value("Help Category", {"route": frappe.local.path})
-
-	if category:
-		filters["category"] = category
-
-	list_context = frappe._dict(
-		title=category or _("Knowledge Base"),
-		get_level_class=get_level_class,
-		show_sidebar=True,
-		sidebar_items=get_sidebar_items(),
-		hide_filters=True,
-		filters=filters,
-		category=frappe.local.form_dict.category,
-		no_breadcrumbs=True,
-	)
-
-	if frappe.local.form_dict.txt:
-		list_context.blog_subtitle = _('Filtered by "{0}"').format(frappe.local.form_dict.txt)
-	#
-	# list_context.update(frappe.get_doc("Blog Settings", "Blog Settings").as_dict())
-	return list_context
-
-
 def get_level_class(level):
 	return {"Beginner": "green", "Intermediate": "orange", "Expert": "red"}[level]
 
@@ -123,7 +96,7 @@ def clear_knowledge_base_cache():
 	frappe.cache.delete_value("knowledge_base:faq")
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(key="article", limit=5, seconds=60 * 60)
 def add_feedback(article: str, helpful: str):
 	field = "not_helpful" if helpful == "No" else "helpful"

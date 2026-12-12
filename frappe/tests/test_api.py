@@ -15,10 +15,11 @@ from werkzeug.test import TestResponse
 
 import frappe
 from frappe.installer import update_site_config
+from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-from frappe.utils import cint, get_test_client, get_url
+from frappe.utils import cint, get_test_client, get_url, get_user_by_email
 
 try:
 	_site = frappe.local.site
@@ -45,6 +46,12 @@ def make_request(
 	kwargs: dict | None = None,
 	site: str | None = None,
 ) -> TestResponse:
+	# The WSGI request runs in another thread with its own connection. SQLite
+	# cannot let that connection write while this one retains an uncommitted
+	# fixture and its writer lock, so publish SQLite setup before starting it.
+	if getattr(frappe.local, "db", None) and frappe.db.db_type == "sqlite":
+		frappe.db.commit()  # nosemgrep
+
 	t = ThreadWithReturnValue(target=target, args=args, kwargs=kwargs, site=site)
 	t.start()
 	t.join()
@@ -70,9 +77,19 @@ class ThreadWithReturnValue(Thread):
 				header_patch = patch("frappe.get_request_header", new=patch_request_header)
 				if authorization_token:
 					header_patch.start()
-				self._return = self._target(*self._args, **self._kwargs)
-				if authorization_token:
-					header_patch.stop()
+				try:
+					response = self._target(*self._args, **self._kwargs)
+					try:
+						# Materialize the body before closing the WSGI iterator. Closing it
+						# runs Frappe's after-response callbacks and destroys this thread's
+						# database connection instead of leaking a SQLite transaction.
+						response.get_data()
+					finally:
+						response.close()
+					self._return = response
+				finally:
+					if authorization_token:
+						header_patch.stop()
 
 	def join(self, *args):
 		Thread.join(self, *args)
@@ -112,15 +129,12 @@ class FrappeAPITestCase(IntegrationTestCase):
 		from frappe.utils import set_request
 
 		# the fake request's "localhost" host changes what get_url() returns, restore afterwards
-		original_request = getattr(frappe.local, "request", None)
-		set_request(path="/")
-		try:
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as("Administrator")
 			return frappe.session.sid
-		finally:
-			frappe.local.request = original_request
 
 	def get(self, path: str, params: dict | None = None, **kwargs) -> TestResponse:
 		return make_request(target=self.TEST_CLIENT.get, args=(path,), kwargs={"json": params, **kwargs})
@@ -159,6 +173,7 @@ class TestResourceAPI(FrappeAPITestCase):
 		user = frappe.get_doc(
 			{"doctype": "User", "email": cls.TEST_USER, "first_name": "Test User", "send_welcome_email": 0}
 		).insert(ignore_permissions=True)
+		cls.user = user.name
 
 		for _ in range(20):
 			doc = frappe.get_doc(
@@ -169,15 +184,17 @@ class TestResourceAPI(FrappeAPITestCase):
 				}
 			).insert()
 			cls.GENERATED_DOCUMENTS.append(doc.name)
-		frappe.db.commit()
+		# API requests run on another connection and must see the class fixtures.
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.commit()
+		# End any request transaction before deleting fixtures it may have touched.
+		frappe.db.commit()  # nosemgrep
 		for name in cls.GENERATED_DOCUMENTS:
 			frappe.delete_doc_if_exists(cls.DOCTYPE, name)
-		frappe.delete_doc_if_exists("User", cls.TEST_USER)
-		frappe.db.commit()
+		frappe.delete_doc_if_exists("User", cls.user)
+		frappe.db.commit()  # nosemgrep
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_unauthorized_call_v1(self):
@@ -334,6 +351,234 @@ class TestResourceAPI(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 403)
 
 
+class TestWriteResponsesFieldLevelRead(FrappeAPITestCase):
+	def setUp(self):
+		super().setUp()
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.core.doctype.user.user import generate_keys
+
+		frappe.set_user("Administrator")
+		email = "api.writeresponse@example.com"
+		if not (user := get_user_by_email(email)):
+			user = (
+				frappe.get_doc(
+					doctype="User",
+					email=email,
+					first_name="API Write Response",
+					roles=[{"role": "Desk User"}],
+					send_welcome_email=0,
+				)
+				.insert()
+				.name
+			)
+		self.user = user
+		keys = generate_keys(self.user)
+		self.headers = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}
+
+		fields = [
+			{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+			{
+				"fieldname": "secret",
+				"fieldtype": "Data",
+				"label": "Secret",
+				"permlevel": 1,
+				"default": "hidden",
+			},
+			{"fieldname": "token", "fieldtype": "Data", "label": "Token", "mask": 1, "default": "abc123"},
+		]
+		perms = [
+			{
+				"role": "Desk User",
+				"read": 1,
+				"write": 1,
+				"create": 1,
+				"submit": 1,
+				"cancel": 1,
+				"permlevel": 0,
+			}
+		]
+		self.child = new_doctype(fields=fields, istable=1, permissions=[]).insert().name
+		self.doctype = (
+			new_doctype(
+				fields=[
+					*fields,
+					{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": self.child},
+				],
+				is_submittable=1,
+				permissions=perms,
+			)
+			.insert()
+			.name
+		)
+		self.name = frappe.get_doc(doctype=self.doctype, rows=[{}]).insert().name
+		self.row = frappe.db.get_value(self.child, {"parent": self.name})
+		self.webhooks = [
+			frappe.get_doc(
+				doctype="Webhook",
+				name=frappe.generate_hash(),
+				webhook_doctype=self.doctype,
+				webhook_docevent=event,
+				request_url="https://example.com/hook",
+				request_structure="JSON",
+				webhook_json='{"secret": "{{ doc.secret }}", "token": "{{ doc.token }}"}',
+			).insert()
+			for event in ("after_insert", "on_update", "on_submit", "on_cancel")
+		]
+		frappe.db.commit()  # nosemgrep
+		frappe.client_cache.delete_value("webhooks")
+		self.sent = []
+		send = patch(
+			"frappe.integrations.doctype.webhook.webhook.send_webhook_request",
+			side_effect=lambda method, url, headers, data, timeout: self.sent.append(data),
+		)
+		send.start()
+		self.addCleanup(send.stop)
+
+		def save_and_return_self(doc: Document) -> Document:
+			doc.save()
+			return doc
+
+		def save_and_return_rows(doc: Document) -> dict:
+			doc.save()
+			return {"rows": doc.rows}
+
+		for name, fn in (
+			("save_and_return_self", save_and_return_self),
+			("save_and_return_rows", save_and_return_rows),
+		):
+			method = patch.object(Document, name, create=True, new=whitelist_for_tests(methods=["POST"])(fn))
+			method.start()
+			self.addCleanup(method.stop)
+
+	def tearDown(self):
+		try:
+			frappe.set_user("Administrator")
+			frappe.db.rollback()
+			for webhook in self.webhooks:
+				for log in frappe.get_all("Webhook Request Log", {"webhook": webhook.name}, pluck="name"):
+					frappe.delete_doc("Webhook Request Log", log, force=True)
+				frappe.delete_doc("Webhook", webhook.name, force=True)
+			frappe.client_cache.delete_value("webhooks")
+			frappe.delete_doc("DocType", self.doctype, force=True)
+			frappe.delete_doc("DocType", self.child, force=True)
+			frappe.delete_doc_if_exists("User", self.user)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDown()
+
+	def request(self, method, path, data):
+		response = make_request(
+			getattr(get_test_client(use_cookies=False), method),
+			args=(path,),
+			kwargs={"json": data, "headers": self.headers},
+			site=frappe.local.site,
+		)
+		self.assertEqual(response.status_code, 200, response.text)
+		self.assertTrue(self.sent)
+		for payload in self.sent:
+			self.assertEqual(payload, {"secret": "hidden", "token": "abc123"})
+		return response.json.get("data") or response.json["message"]
+
+	def assertMasked(self, doc):
+		for d in (doc, *(doc.get("rows") or [])):
+			self.assertIsNone(d.get("secret"))
+			self.assertNotEqual(d.get("token"), "abc123")
+
+	def saved_doc(self, **kwargs):
+		return frappe.get_doc(self.doctype, self.name).as_dict(**kwargs)
+
+	def test_v1_create_doc(self):
+		doc = self.request("post", f"/api/resource/{self.doctype}", {"rows": [{}]})
+		self.assertEqual(len(doc["rows"]), 1)
+		self.assertMasked(doc)
+
+	def test_v1_update_doc(self):
+		doc = self.request("put", f"/api/resource/{self.doctype}/{self.name}", {"title": "x"})
+		self.assertEqual(doc["title"], "x")
+		self.assertMasked(doc)
+
+	def test_v1_update_doc_child_row(self):
+		doc = self.request("put", f"/api/resource/{self.child}/{self.row}", {"title": "x"})
+		self.assertEqual(doc["title"], "x")
+		self.assertMasked(doc)
+
+	def test_client_insert(self):
+		doc = self.request(
+			"post", "/api/method/frappe.client.insert", {"doc": {"doctype": self.doctype, "rows": [{}]}}
+		)
+		self.assertEqual(len(doc["rows"]), 1)
+		self.assertMasked(doc)
+
+	def test_client_insert_child_returns_masked_parent(self):
+		child = {
+			"doctype": self.child,
+			"parenttype": self.doctype,
+			"parent": self.name,
+			"parentfield": "rows",
+		}
+		doc = self.request("post", "/api/method/frappe.client.insert", {"doc": child})
+		self.assertEqual(doc["doctype"], self.doctype)
+		self.assertEqual(len(doc["rows"]), 2)
+		self.assertMasked(doc)
+
+	def test_client_save(self):
+		doc = self.request(
+			"post", "/api/method/frappe.client.save", {"doc": frappe.as_json(self.saved_doc())}
+		)
+		self.assertMasked(doc)
+
+	def test_client_submit(self):
+		doc = self.request(
+			"post", "/api/method/frappe.client.submit", {"doc": frappe.as_json(self.saved_doc())}
+		)
+		self.assertEqual(doc["docstatus"], 1)
+		self.assertMasked(doc)
+
+	def test_client_cancel(self):
+		frappe.get_doc(self.doctype, self.name).submit()
+		frappe.db.commit()  # nosemgrep
+		doc = self.request(
+			"post", "/api/method/frappe.client.cancel", {"doctype": self.doctype, "name": self.name}
+		)
+		self.assertEqual(doc["docstatus"], 2)
+		self.assertMasked(doc)
+
+	def test_v2_execute_doc_method_returning_the_document(self):
+		path = f"/api/v2/document/{self.doctype}/{self.name}/method/save_and_return_self"
+		self.assertMasked(self.request("post", path, {}))
+
+	def test_v2_execute_doc_method_returning_child_rows(self):
+		path = f"/api/v2/document/{self.doctype}/{self.name}/method/save_and_return_rows"
+		self.assertMasked({"rows": self.request("post", path, {})["rows"]})
+
+	def test_v2_run_doc_method_returning_the_document(self):
+		data = {"document": self.saved_doc(convert_dates_to_str=True), "method": "save_and_return_self"}
+		self.assertMasked(self.request("post", "/api/v2/method/run_doc_method", data))
+
+	def test_v2_run_doc_method_returning_child_rows(self):
+		data = {"document": self.saved_doc(convert_dates_to_str=True), "method": "save_and_return_rows"}
+		self.assertMasked({"rows": self.request("post", "/api/v2/method/run_doc_method", data)["rows"]})
+
+	def test_client_set_value_child_row(self):
+		doc = self.request(
+			"post",
+			"/api/method/frappe.client.set_value",
+			{"doctype": self.child, "name": self.row, "fieldname": "title", "value": "z"},
+		)
+		self.assertEqual(doc["doctype"], self.doctype)
+		self.assertEqual(doc["rows"][0]["title"], "z")
+		self.assertMasked(doc)
+
+	def test_client_set_value(self):
+		doc = self.request(
+			"post",
+			"/api/method/frappe.client.set_value",
+			{"doctype": self.doctype, "name": self.name, "fieldname": "title", "value": "y"},
+		)
+		self.assertEqual(doc["title"], "y")
+		self.assertMasked(doc)
+
+
 class TestMethodAPI(FrappeAPITestCase):
 	def test_ping_v1(self):
 		# test 2: test for /api/method/ping
@@ -425,13 +670,15 @@ class TestQueryMethod(FrappeAPITestCase):
 		cls.todo = frappe.get_doc(
 			{"doctype": "ToDo", "description": f"query method test {frappe.generate_hash()}"}
 		).insert()
-		frappe.db.commit()
+		# Publish the document before QUERY requests read it on another connection.
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
 		frappe.delete_doc_if_exists("ToDo", cls.todo.name)
-		frappe.db.commit()
+		# The fixture was published for another connection, so persist cleanup.
+		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
 
 	def test_document_list_v1(self):
@@ -547,7 +794,6 @@ class TestReadOnlyMode(FrappeAPITestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		update_site_config("allow_reads_during_maintenance", 1)
 		cls.addClassCleanup(update_site_config, "maintenance_mode", 0)
 		# XXX: this has potential to crumble rest of the test suite.
 		update_site_config("maintenance_mode", 1)
@@ -686,7 +932,8 @@ def generate_admin_keys():
 	from frappe.core.doctype.user.user import generate_keys
 
 	generate_keys("Administrator")
-	frappe.db.commit()
+	# API requests authenticate on another connection and need these credentials.
+	frappe.db.commit()  # nosemgrep
 
 
 @whitelist_for_tests()
@@ -710,7 +957,7 @@ def test(
 		frappe.msgprint(message)
 
 
-@whitelist_for_tests(allow_guest=True)
+@whitelist_for_tests(allow_guest=True, methods=["POST"], rate_limit=None)
 def test_array(data: typing.Any):
 	return data
 

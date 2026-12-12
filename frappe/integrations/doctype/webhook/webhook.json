@@ -3,6 +3,7 @@
  "autoname": "prompt",
  "creation": "2017-09-08 16:16:13.060641",
  "doctype": "DocType",
+ "documentation": "https://docs.frappe.io/framework/user/en/guides/integration/webhooks",
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
@@ -57,7 +58,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Doc Event",
-   "options": "after_insert\non_update\non_submit\non_cancel\non_trash\non_update_after_submit\non_change\nworkflow_transition",
+   "options": "after_insert\non_update\non_submit\non_cancel\non_trash\non_update_after_submit\non_change\nafter_rename\nworkflow_transition",
    "set_only_once": 1
   },
   {
@@ -192,13 +193,14 @@
    "label": "Background Jobs Queue"
   }
  ],
+ "icon": "webhook",
  "links": [
   {
    "link_doctype": "Webhook Request Log",
    "link_fieldname": "webhook"
   }
  ],
- "modified": "2026-07-11 19:04:55.894152",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Webhook",

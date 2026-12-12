@@ -1,7 +1,7 @@
 <template>
 	<!-- ps-[13px] aligns row text with the card text (1px border + px-3) -->
 	<div
-		class="flex flex-1 flex-col gap-1.5 ps-[13px] text-sm font-medium leading-6 text-ink-gray-6"
+		class="flex flex-1 flex-col gap-1.5 ps-[13px] text-base font-medium leading-6 text-ink-gray-6"
 	>
 		<!-- grouped: collapsible session header, e.g. "Administrator made 4 changes over 3 minutes" -->
 		<div v-if="changes.length > 1" class="flex items-center gap-1.5">
@@ -43,6 +43,8 @@
 									v-if="hasHistory(change)"
 									type="button"
 									class="text-ink-gray-5 hover:text-ink-gray-7"
+									aria-label="Show field history"
+									:aria-expanded="isOpen(change.name)"
 									@click="toggle(change.name)"
 								>
 									<LucideChevronUp v-if="isOpen(change.name)" class="size-3.5" />

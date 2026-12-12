@@ -14,12 +14,12 @@ from frappe.contacts.doctype.contact.contact import (
 )
 from frappe.core.doctype.communication.email import make
 from frappe.desk.form.assign_to import add as assign_to
+from frappe.email import get_system_managers
 from frappe.model.document import Document
 from frappe.utils import (
 	add_days,
-	cstr,
-	get_first_day,
-	get_last_day,
+	date_diff,
+	get_email_addresses,
 	getdate,
 	month_diff,
 	split_emails,
@@ -27,9 +27,9 @@ from frappe.utils import (
 )
 from frappe.utils.background_jobs import get_jobs
 from frappe.utils.jinja import validate_template
-from frappe.utils.user import get_system_managers
 
 month_map = {"Monthly": 1, "Quarterly": 3, "Half-yearly": 6, "Yearly": 12}
+day_map = {"Daily": 1, "Weekly": 7, "Fortnightly": 14}
 week_map = {
 	"Monday": 0,
 	"Tuesday": 1,
@@ -55,6 +55,7 @@ class AutoRepeat(Document):
 		from frappe.types import DF
 
 		assignee: DF.TableMultiSelect[AutoRepeatUser]
+		attach_print: DF.Check
 		disabled: DF.Check
 		end_date: DF.Date | None
 		frequency: DF.Literal[
@@ -83,12 +84,20 @@ class AutoRepeat(Document):
 		self.validate_reference_doctype()
 		self.validate_reference_permission()
 		self.validate_submit_on_creation()
+		self.validate_attach_print()
 		self.validate_dates()
 		self.validate_email_id()
 		self.validate_auto_repeat_days()
 		self.set_dates()
 		self.update_auto_repeat_id()
 		self.unlink_if_applicable()
+
+		default_message = self.meta.get_field("message").default
+		if self.template and self.has_value_changed("template"):
+			template = frappe.get_cached_doc("Email Template", self.template)
+			self.subject = self.subject or template.subject
+			if not self.message or self.message == default_message:
+				self.message = template.response_
 
 		validate_template(self.subject or "")
 		validate_template(self.message or "")
@@ -103,6 +112,7 @@ class AutoRepeat(Document):
 		frappe.get_doc(self.reference_doctype, self.reference_document).notify_update()
 
 	def on_trash(self):
+		self.validate_reference_permission()
 		frappe.db.set_value(self.reference_doctype, self.reference_document, "auto_repeat", "")
 		frappe.get_doc(self.reference_doctype, self.reference_document).notify_update()
 
@@ -131,12 +141,7 @@ class AutoRepeat(Document):
 	def validate_reference_permission(self):
 		if frappe.flags.in_patch or self.flags.ignore_permissions:
 			return
-		if (
-			self.is_new()
-			or self.has_value_changed("reference_doctype")
-			or self.has_value_changed("reference_document")
-		):
-			frappe.has_permission(self.reference_doctype, "write", self.reference_document, throw=True)
+		frappe.has_permission(self.reference_doctype, "write", self.reference_document, throw=True)
 
 	def validate_submit_on_creation(self):
 		if self.submit_on_creation and not frappe.get_meta(self.reference_doctype).is_submittable:
@@ -144,6 +149,28 @@ class AutoRepeat(Document):
 				_("Cannot enable {0} for a non-submittable doctype").format(
 					frappe.bold(_("Submit on Creation"))
 				)
+			)
+
+	def validate_attach_print(self):
+		if (
+			self.status == "Active"
+			and self.notify_by_email
+			and self.attach_print
+			and not self.submit_on_creation
+			and frappe.get_meta(self.reference_doctype).is_submittable
+			and not frappe.get_single_value("Print Settings", "allow_print_for_draft")
+		):
+			frappe.throw(
+				_(
+					"Auto Repeat creates each {0} as a draft, and drafts cannot be printed. Enable {1}, enable {2} in {3}, or disable {4}."
+				).format(
+					_(self.reference_doctype),
+					frappe.bold(_("Submit on Creation")),
+					frappe.bold(_("Allow Print for Draft")),
+					frappe.bold(_("Print Settings")),
+					frappe.bold(_("Attach Print")),
+				),
+				title=_("Cannot Attach Print"),
 			)
 
 	def validate_dates(self):
@@ -209,7 +236,7 @@ class AutoRepeat(Document):
 	def is_completed(self):
 		return self.end_date and getdate(self.end_date) < getdate(today())
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_auto_repeat_schedule(self):
 		schedule_details = []
 		start_date = getdate(self.start_date)
@@ -321,7 +348,7 @@ class AutoRepeat(Document):
 			if data.fieldtype == "Date" and data.reqd:
 				new_doc.set(data.fieldname, self.next_schedule_date)
 
-		self.set_auto_repeat_period(new_doc)
+		self.set_auto_repeat_period(new_doc, reference_doc)
 
 		auto_repeat_doc = frappe.get_doc("Auto Repeat", self.name)
 
@@ -329,34 +356,31 @@ class AutoRepeat(Document):
 		# on recurring method of that doctype is triggered
 		new_doc.run_method("on_recurring", reference_doc=reference_doc, auto_repeat_doc=auto_repeat_doc)
 
-	def set_auto_repeat_period(self, new_doc):
-		mcount = month_map.get(self.frequency)
-		if mcount and new_doc.meta.get_field("from_date") and new_doc.meta.get_field("to_date"):
-			last_ref_doc = frappe.get_all(
-				doctype=self.reference_doctype,
-				fields=["name", "from_date", "to_date"],
-				filters=[
-					["auto_repeat", "=", self.name],
-					["docstatus", "<", 2],
-				],
-				order_by="creation desc",
-				limit=1,
-			)
+	def set_auto_repeat_period(self, new_doc, reference_doc=None):
+		"""Set the invoice period of the new document, counted from the period of the reference document."""
+		reference_doc = reference_doc or frappe.get_doc(self.reference_doctype, self.reference_document)
+		anchor = reference_doc.get("from_date")
+		if not (anchor and new_doc.meta.get_field("to_date")):
+			return
 
-			if not last_ref_doc:
-				return
+		# the reference document is period 0, the document scheduled n steps after it is period n.
+		# `update_doc` sets the required Date fields (e.g. posting date) to the schedule date.
+		reference_date = next(
+			(
+				reference_doc.get(df.fieldname)
+				for df in reference_doc.meta.fields
+				if df.fieldtype == "Date" and df.reqd
+			),
+			self.start_date,
+		)
+		if mcount := month_map.get(self.frequency):
+			n = (month_diff(self.next_schedule_date, reference_date) - 1) // mcount
+		else:
+			n = round(date_diff(self.next_schedule_date, reference_date) / day_map[self.frequency])
 
-			from_date = get_next_date(last_ref_doc[0].from_date, mcount)
-
-			if (cstr(get_first_day(last_ref_doc[0].from_date)) == cstr(last_ref_doc[0].from_date)) and (
-				cstr(get_last_day(last_ref_doc[0].to_date)) == cstr(last_ref_doc[0].to_date)
-			):
-				to_date = get_last_day(get_next_date(last_ref_doc[0].to_date, mcount))
-			else:
-				to_date = get_next_date(last_ref_doc[0].to_date, mcount)
-
-			new_doc.set("from_date", from_date)
-			new_doc.set("to_date", to_date)
+		from_date, to_date = get_auto_repeat_period(anchor, self.frequency, n)
+		new_doc.set("from_date", from_date)
+		new_doc.set("to_date", to_date)
 
 	def get_next_schedule_date(self, schedule_date, for_full_schedule=False):
 		"""
@@ -437,29 +461,46 @@ class AutoRepeat(Document):
 		elif "{" in self.subject:
 			subject = frappe.render_template(self.subject, {"doc": new_doc}, restrict_globals=True)
 
-		print_format = self.print_format or "Standard"
+		attachments = None
 		error_string = None
 
-		try:
-			attachments = [
-				frappe.attach_print(
-					new_doc.doctype, new_doc.name, file_name=new_doc.name, print_format=print_format
+		if self.attach_print:
+			print_format = self.print_format or frappe.get_meta(new_doc.doctype).default_print_format
+			session_user = frappe.session.user
+			frappe.set_user(self.owner)  # nosemgrep: frappe-setuser
+
+			try:
+				attachments = [
+					frappe.attach_print(
+						new_doc.doctype,
+						new_doc.name,
+						file_name=new_doc.name,
+						print_format=print_format,
+						lang=new_doc.get("language")
+						or (
+							frappe.get_cached_value("Print Format", print_format, "default_print_language")
+							if print_format
+							else None
+						),
+					)
+				]
+
+			except frappe.PermissionError:
+				error_string = _("A recurring {0} {1} has been created for you via Auto Repeat {2}.").format(
+					new_doc.doctype, new_doc.name, self.name
 				)
-			]
+				error_string += "<br><br>"
 
-		except frappe.PermissionError:
-			error_string = _("A recurring {0} {1} has been created for you via Auto Repeat {2}.").format(
-				new_doc.doctype, new_doc.name, self.name
-			)
-			error_string += "<br><br>"
-
-			error_string += _(
-				"{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
-			).format(frappe.bold(_("Note")), frappe.bold(_("Allow Print for Draft")))
-			attachments = None
+				error_string += _(
+					"{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
+				).format(frappe.bold(_("Note")), frappe.bold(_("Allow Print for Draft")))
+			finally:
+				frappe.set_user(session_user)  # nosemgrep: frappe-setuser
 
 		if error_string:
 			message = error_string
+		elif message_without_print := self.get_message_without_print(new_doc):
+			message = message_without_print
 		elif not self.message:
 			message = _("Please find attached {0}: {1}").format(new_doc.doctype, new_doc.name)
 		elif "{" in self.message:
@@ -475,7 +516,14 @@ class AutoRepeat(Document):
 			send_email=1,
 		)
 
-	@frappe.whitelist()
+	def get_message_without_print(self, doc):
+		if self.attach_print or (self.message and self.message != self.meta.get_field("message").default):
+			return None
+		return _("A recurring {0} {1} has been created for you via Auto Repeat {2}.").format(
+			doc.doctype, doc.name, self.name
+		)
+
+	@frappe.whitelist(methods=["GET", "POST"])
 	def fetch_linked_contacts(self):
 		if self.reference_doctype and self.reference_document:
 			res = get_contacts_linking_to(
@@ -494,8 +542,9 @@ class AutoRepeat(Document):
 		frappe.db.set_value("Auto Repeat", self.name, "disabled", 1)
 
 	def notify_error_to_user(self, error_log):
-		recipients = list(get_system_managers(only_name=True))
-		recipients.append(self.owner)
+		recipients = set(get_system_managers())
+		if self.owner != "Administrator":
+			recipients.update(get_email_addresses([self.owner]))
 		subject = _("Auto Repeat Document Creation Failed")
 
 		form_link = frappe.utils.get_link_to_form(self.reference_doctype, self.reference_document)
@@ -517,6 +566,19 @@ def get_next_date(dt, mcount, day=None):
 	dt = getdate(dt)
 	dt += relativedelta(months=mcount, day=day)
 	return dt
+
+
+def get_auto_repeat_period(anchor, frequency, n):
+	"""Return period n as `[anchor + n * frequency, anchor + (n + 1) * frequency - 1 day]`.
+
+	Always counted from the anchor, so month-end dates do not drift (31 Jan -> 28 Feb -> 31 Mar).
+	"""
+	if mcount := month_map.get(frequency):
+		return get_next_date(anchor, n * mcount), add_days(get_next_date(anchor, (n + 1) * mcount), -1)
+
+	days = day_map[frequency]
+	from_date = add_days(getdate(anchor), n * days)
+	return from_date, add_days(from_date, days - 1)
 
 
 def get_next_weekday(current_schedule_day, weekdays):
@@ -575,7 +637,7 @@ def get_auto_repeat_entries(date=None):
 	return query.run(as_dict=1)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_auto_repeat(
 	doctype: str,
 	docname: str | int,
@@ -597,7 +659,7 @@ def make_auto_repeat(
 
 
 # method for reference_doctype filter
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_auto_repeat_doctypes(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | dict | list
@@ -625,7 +687,7 @@ def get_auto_repeat_doctypes(
 	return [[d] for d in docs if txt in d]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_reference(docname: str, reference: str):
 	doc = frappe.get_doc("Auto Repeat", str(docname))
 	doc.check_permission("write")
@@ -635,13 +697,39 @@ def update_reference(docname: str, reference: str):
 
 
 @frappe.whitelist(methods=["POST"])
+def unlink_auto_repeat(doctype: str, docname: str | int):
+	docname = str(docname)
+	if not frappe.get_meta(doctype).has_field("auto_repeat"):
+		frappe.throw(_("{0} does not support Auto Repeat").format(_(doctype)), title=_("Not Supported"))
+
+	frappe.has_permission(doctype, "write", docname, throw=True)
+	auto_repeat = frappe.db.get_value(doctype, docname, "auto_repeat")
+	if not auto_repeat:
+		return
+
+	if frappe.db.exists(
+		"Auto Repeat", {"name": auto_repeat, "reference_doctype": doctype, "reference_document": docname}
+	):
+		frappe.throw(
+			_("This document is the reference of Auto Repeat {0}. Disable the Auto Repeat instead.").format(
+				frappe.bold(auto_repeat)
+			),
+			title=_("Cannot Unlink Auto Repeat"),
+		)
+
+	frappe.db.set_value(doctype, docname, "auto_repeat", None)
+	frappe.get_doc(doctype, docname).notify_update()
+
+
+@frappe.whitelist(methods=["POST"])
 def generate_message_preview(name: str):
 	frappe.has_permission("Auto Repeat", "write", throw=True)
 	auto_repeat = frappe.get_doc("Auto Repeat", str(name))
-	doc = frappe.get_doc(auto_repeat.reference_doctype, auto_repeat.reference_document)
-	doc.check_permission()
+	doc = frappe.read_doc(auto_repeat.reference_doctype, auto_repeat.reference_document)
 	subject_preview = _("Please add a subject to your email")
-	msg_preview = frappe.render_template(auto_repeat.message, {"doc": doc}, restrict_globals=True)
+	msg_preview = auto_repeat.get_message_without_print(doc)
+	if not msg_preview:
+		msg_preview = frappe.render_template(auto_repeat.message, {"doc": doc}, restrict_globals=True)
 	if auto_repeat.subject:
 		subject_preview = frappe.render_template(auto_repeat.subject, {"doc": doc}, restrict_globals=True)
 

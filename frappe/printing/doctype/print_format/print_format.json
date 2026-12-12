@@ -4,6 +4,7 @@
  "autoname": "Prompt",
  "creation": "2013-01-23 19:54:43",
  "doctype": "DocType",
+ "documentation": "https://docs.frappe.io/framework/user/en/desk/printing",
  "engine": "InnoDB",
  "field_order": [
   "print_format_for",
@@ -16,6 +17,10 @@
   "custom_format",
   "disabled",
   "pdf_generator",
+  "pdf_standard",
+  "paper_size",
+  "paper_width",
+  "paper_height",
   "section_break_6",
   "print_format_type",
   "raw_printing",
@@ -37,6 +42,8 @@
   "value_color",
   "page_number",
   "show_label_colon",
+  "access_section",
+  "roles",
   "css_section",
   "css",
   "custom_html_help",
@@ -44,9 +51,12 @@
   "print_format_help",
   "format_data",
   "draft_data",
+  "published_on",
+  "published_by",
   "classic_format_data",
   "print_format_builder",
-  "print_format_builder_beta"
+  "print_format_builder_beta",
+  "converted_from"
  ],
  "fields": [
   {
@@ -78,6 +88,7 @@
   },
   {
    "default": "No",
+   "description": "Ship as files in an app, tracked in git. Developer mode only; duplicate to edit.",
    "fieldname": "standard",
    "fieldtype": "Select",
    "in_filter": 1,
@@ -87,16 +98,30 @@
    "oldfieldtype": "Select",
    "options": "No\nYes",
    "reqd": 1,
-   "search_index": 1,
-   "description": "Ship as files in an app, tracked in git. Developer mode only; duplicate to edit."
+   "search_index": 1
   },
   {
    "default": "0",
+   "description": "Write the format by hand in HTML and Jinja.",
    "fieldname": "custom_format",
    "fieldtype": "Check",
    "label": "Custom Format",
-   "read_only_depends_on": "eval:doc.print_format_for===\"Report\";",
-   "description": "Write the format by hand in HTML and Jinja."
+   "read_only_depends_on": "eval:doc.print_format_for===\"Report\";"
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "roles",
+   "depends_on": "eval:doc.print_format_for != \"Report\"",
+   "fieldname": "access_section",
+   "fieldtype": "Section Break",
+   "label": "Access"
+  },
+  {
+   "description": "If set, only users with one of these roles can print with this format.",
+   "fieldname": "roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles",
+   "options": "Has Role"
   },
   {
    "depends_on": "eval:doc.custom_format || doc.print_format_for == \"Report\"",
@@ -114,10 +139,10 @@
   {
    "default": "0",
    "depends_on": "custom_format",
+   "description": "Send raw ESC/POS commands to a label or thermal printer.",
    "fieldname": "raw_printing",
    "fieldtype": "Check",
-   "label": "Raw Printing",
-   "description": "Send raw ESC/POS commands to a label or thermal printer."
+   "label": "Raw Printing"
   },
   {
    "depends_on": "eval:!doc.raw_printing",
@@ -146,24 +171,24 @@
   },
   {
    "default": "0",
+   "depends_on": "eval:!doc.print_format_builder_beta",
    "fieldname": "align_labels_right",
    "fieldtype": "Check",
-   "label": "Align Labels to the Right",
-   "depends_on": "eval:!doc.print_format_builder_beta"
+   "label": "Align Labels to the Right"
   },
   {
    "default": "0",
+   "depends_on": "eval:!doc.print_format_builder_beta",
    "fieldname": "show_section_headings",
    "fieldtype": "Check",
-   "label": "Show Section Headings",
-   "depends_on": "eval:!doc.print_format_builder_beta"
+   "label": "Show Section Headings"
   },
   {
    "default": "0",
+   "depends_on": "eval:!doc.print_format_builder_beta",
    "fieldname": "line_breaks",
    "fieldtype": "Check",
-   "label": "Show Line Breaks after Sections",
-   "depends_on": "eval:!doc.print_format_builder_beta"
+   "label": "Show Line Breaks after Sections"
   },
   {
    "fieldname": "column_break_11",
@@ -241,7 +266,7 @@
    "fieldname": "print_format_builder",
    "fieldtype": "Check",
    "hidden": 1,
-   "label": "Print Format Builder"
+   "label": "Print Format Builder (Classic)"
   },
   {
    "default": "0",
@@ -255,8 +280,8 @@
    "default": "0",
    "fieldname": "print_format_builder_beta",
    "fieldtype": "Check",
-   "label": "Print Format Builder Beta",
-   "description": "Edit in the visual builder."
+   "hidden": 1,
+   "label": "Print Format Editor"
   },
   {
    "default": "15",
@@ -304,11 +329,34 @@
    "label": "Show Colon After Field Labels"
   },
   {
-   "default": "wkhtmltopdf",
+   "default": "PlutoPrint",
    "fieldname": "pdf_generator",
    "fieldtype": "Select",
    "label": "PDF Generator",
-   "options": "wkhtmltopdf\nchrome\nTypst"
+   "options": "chrome\nPlutoPrint\nTypst"
+  },
+  {
+   "depends_on": "eval:!doc.print_format_builder_beta && !doc.raw_printing",
+   "description": "Empty uses the size in Print Settings. A receipt size prints one page as tall as the content.",
+   "fieldname": "paper_size",
+   "fieldtype": "Select",
+   "label": "Paper Size",
+   "options": "\nA4\nA5\nA3\nLetter\nLegal\nReceipt 80 mm\nReceipt 58 mm\nCustom"
+  },
+  {
+   "depends_on": "eval:doc.paper_size == \"Custom\" && !doc.print_format_builder_beta && !doc.raw_printing",
+   "fieldname": "paper_width",
+   "fieldtype": "Float",
+   "label": "Paper Width (in mm)",
+   "mandatory_depends_on": "eval:doc.paper_size == \"Custom\" && !doc.print_format_builder_beta && !doc.raw_printing"
+  },
+  {
+   "depends_on": "eval:doc.paper_size == \"Custom\" && !doc.print_format_builder_beta && !doc.raw_printing",
+   "description": "Small sizes such as labels also need small page margins, for example @page { margin: 2mm; } in Custom CSS.",
+   "fieldname": "paper_height",
+   "fieldtype": "Float",
+   "label": "Paper Height (in mm)",
+   "mandatory_depends_on": "eval:doc.paper_size == \"Custom\" && !doc.print_format_builder_beta && !doc.raw_printing"
   },
   {
    "default": "DocType",
@@ -335,12 +383,45 @@
    "label": "Draft Data",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "published_on",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Published On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "published_by",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Published By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "converted_from",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Converted From",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.pdf_generator === \"Typst\"",
+   "description": "Bulk PDFs merge several documents and are not PDF/A.",
+   "fieldname": "pdf_standard",
+   "fieldtype": "Select",
+   "label": "PDF Standard",
+   "options": "\nPDF/A-2b\nPDF/A-3b"
   }
  ],
- "icon": "fa fa-print",
+ "icon": "printer",
  "idx": 1,
  "links": [],
- "modified": "2026-08-13 12:00:00.000000",
+ "modified": "2026-11-22 20:28:18.722645",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",

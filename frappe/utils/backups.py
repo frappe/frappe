@@ -5,12 +5,18 @@ import contextlib
 # imports - standard imports
 import gzip
 import os
+import shlex
+import sqlite3
+import stat
 import sys
+import tarfile
+import tempfile
 from calendar import timegm
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from glob import glob
-from shutil import which
+from pathlib import Path
+from shutil import copyfileobj, which
 
 # imports - third party imports
 import click
@@ -29,6 +35,31 @@ _verbose = verbose
 base_tables = ["__Auth", "__global_search", "__UserSettings"]
 
 BACKUP_ENCRYPTION_CONFIG_KEY = "backup_encryption_key"
+REMOTE_BLOB_BATCH_SIZE = 1000
+
+
+def backup_sqlite_database(database_path: str | os.PathLike, backup_path: str | os.PathLike) -> None:
+	"""Write a compressed, transactionally consistent snapshot of a live SQLite database."""
+	database_uri = f"{Path(database_path).resolve().as_uri()}?mode=ro"
+	with tempfile.TemporaryDirectory(prefix="frappe-sqlite-backup-") as temp_directory:
+		snapshot_path = Path(temp_directory) / "snapshot.db"
+		with (
+			contextlib.closing(sqlite3.connect(database_uri, uri=True, timeout=15)) as source,
+			contextlib.closing(sqlite3.connect(snapshot_path)) as snapshot,
+		):
+			source.backup(snapshot)
+
+		# This path is created inside our private temporary directory; it contains no user input.
+		with (
+			open(snapshot_path, "rb") as snapshot,  # nosemgrep: frappe-security-file-traversal
+			gzip.open(backup_path, "wb") as compressed_backup,
+		):
+			copyfileobj(snapshot, compressed_backup)
+
+
+def get_remote_blob_filters(is_private: bool) -> dict:
+	"""File Blob filters for blobs that are not on local disk."""
+	return {"driver": ("!=", "local"), "status": "Ready", "is_private": is_private}
 
 
 class BackupGenerator:
@@ -60,6 +91,7 @@ class BackupGenerator:
 		verbose=False,
 		old_backup_metadata=False,
 		rollback_callback=None,
+		for_mariadb=False,
 	):
 		global _verbose
 		self.compress_files = compress_files or compress
@@ -81,6 +113,7 @@ class BackupGenerator:
 		self.partial = False
 		self.old_backup_metadata = old_backup_metadata
 		self.rollback_callback = rollback_callback
+		self.for_mariadb = for_mariadb
 
 		site = frappe.local.site or frappe.generate_hash(length=8)
 		self.site_slug = site.replace(".", "_")
@@ -125,11 +158,26 @@ class BackupGenerator:
 		"""Set self.backup_includes, self.backup_excludes based on include_doctypes, exclude_doctypes"""
 		self._set_existing_tables()
 
-		self.backup_includes = _get_tables(self.include_doctypes.strip().split(","), self._existing_tables)
+		requested_includes = [d.strip() for d in self.include_doctypes.split(",") if d.strip()]
+
+		self.backup_includes = _get_tables(requested_includes, self._existing_tables)
 		self.backup_excludes = _get_tables(self.exclude_doctypes.strip().split(","), self._existing_tables)
 
+		if requested_includes and not self.backup_includes:
+			# Every requested DocType is stored in the site's log database, which is
+			# deliberately outside the scope of a site backup. Leaving the list empty would
+			# read as "no subset was asked for" at `self.partial` below, and the generator
+			# would quietly dump the entire primary database instead of the requested subset.
+			frappe.throw(
+				_(
+					"Backup requested only for DocType(s) held in the log database: {0}. "
+					"Log DocTypes are not included in site backups, so there is nothing to back up."
+				).format(", ".join(requested_includes)),
+				exc=frappe.ValidationError,
+			)
+
 		self.set_backup_tables_from_config()
-		self.partial = (self.backup_includes or self.backup_excludes) and not self.ignore_conf
+		self.partial = bool(self.backup_includes or self.backup_excludes)
 
 	def set_backup_tables_from_config(self):
 		"""Set self.backup_includes, self.backup_excludes based on site config.
@@ -175,7 +223,7 @@ class BackupGenerator:
 		"""
 		# Check if file exists and is less than a day old
 		# If not Take Dump
-		if not force:
+		if not force and not self.for_mariadb:
 			(
 				last_db,
 				last_file,
@@ -222,7 +270,8 @@ class BackupGenerator:
 		self.todays_date = now_datetime().strftime("%Y%m%d_%H%M%S")
 
 		for_conf = f"{self.todays_date}-{self.site_slug}-site_config_backup{enc}.json"
-		for_db = f"{self.todays_date}-{self.site_slug}{partial}-database{enc}.sql.gz"
+		export = "-mariadb" if self.for_mariadb and self.db_type == "sqlite" else ""
+		for_db = f"{self.todays_date}-{self.site_slug}{partial}-database{export}{enc}.sql.gz"
 		for_public_files = f"{self.todays_date}-{self.site_slug}-files{enc}.{ext}"
 		for_private_files = f"{self.todays_date}-{self.site_slug}-private-files{enc}.{ext}"
 		backup_path = self.backup_path or get_backup_path()
@@ -249,8 +298,8 @@ class BackupGenerator:
 				cmd_string = "gpg --yes --passphrase {passphrase} --pinentry-mode loopback -c {filelocation}"
 				try:
 					command = cmd_string.format(
-						passphrase=get_or_generate_backup_encryption_key(),
-						filelocation=path,
+						passphrase=shlex.quote(get_or_generate_backup_encryption_key()),
+						filelocation=shlex.quote(path),
 					)
 
 					frappe.utils.execute_in_shell(command)
@@ -287,7 +336,8 @@ class BackupGenerator:
 			file_pattern = os.path.join(backup_path, file_pattern.format(self.site_slug))
 			file_list = glob(file_pattern)
 			if file_list:
-				return max(file_list, key=backup_time)
+				# names only carry seconds, so mtime breaks same-second ties
+				return max(file_list, key=lambda path: (backup_time(path), os.path.getmtime(path)))
 
 		def old_enough(file_path):
 			if file_path:
@@ -357,27 +407,92 @@ class BackupGenerator:
 		for folder in ("public", "private"):
 			files_path = frappe.get_site_path(folder, "files")
 			backup_path = self.backup_path_files if folder == "public" else self.backup_path_private_files
+			is_private = folder == "private"
+			# a streamed backup writes to a named pipe, which cannot be appended to
+			is_pipe = os.path.exists(backup_path) and stat.S_ISFIFO(os.stat(backup_path).st_mode)
+			should_add_blobs = not is_pipe and self.has_remote_blobs(is_private)
+			archive_path = backup_path
 
-			if self.compress_files:
+			if self.compress_files and not should_add_blobs:
 				cmd_string = "set -o pipefail; tar cf - {1} | gzip > {0}"
 			else:
 				cmd_string = "tar -cf {0} {1}"
+				# a .tgz cannot be appended to; gzip runs after the blobs are added
+				if self.compress_files:
+					archive_path = backup_path.removesuffix(".tgz") + ".tar.part"
 
 			try:
-				frappe.utils.execute_in_shell(
-					cmd_string.format(backup_path, files_path),
-					verbose=self.verbose,
-					low_priority=True,
-					check_exit_code=True,
-				)
-			except frappe.CommandFailedError as e:
-				if e.err and "file changed as we read it" in e.err:
-					click.secho(
-						"Ignoring `tar: file changed as we read it` to prevent backup failure",
-						fg="red",
+				try:
+					frappe.utils.execute_in_shell(
+						cmd_string.format(shlex.quote(archive_path), shlex.quote(files_path)),
+						verbose=self.verbose,
+						low_priority=True,
+						check_exit_code=True,
 					)
-				else:
-					raise e
+				except frappe.CommandFailedError as e:
+					if e.err and "file changed as we read it" in e.err:
+						click.secho(
+							"Ignoring `tar: file changed as we read it` to prevent backup failure",
+							fg="red",
+						)
+					else:
+						raise e
+
+				if should_add_blobs:
+					self.add_blobs_to_archive(archive_path, files_path, is_private)
+				if archive_path != backup_path:
+					self.compress_archive(archive_path, backup_path)
+			finally:
+				if archive_path != backup_path and os.path.exists(archive_path):
+					os.remove(archive_path)
+
+	def has_remote_blobs(self, is_private: bool) -> bool:
+		"""True when a Ready blob of this privacy lives on a driver other than ``local``."""
+		return bool(frappe.db.exists("File Blob", get_remote_blob_filters(is_private)))
+
+	def get_remote_blobs(self, is_private: bool) -> Iterator[frappe._dict]:
+		"""Remote blob rows of one privacy, paged by name."""
+		after_name = ""
+		while True:
+			rows = frappe.get_all(
+				"File Blob",
+				filters={**get_remote_blob_filters(is_private), "name": (">", after_name)},
+				fields=["name", "key", "driver", "is_private", "file_size", "creation"],
+				order_by="name asc",
+				limit=REMOTE_BLOB_BATCH_SIZE,
+			)
+			if not rows:
+				return
+			yield from rows
+			after_name = rows[-1].name
+
+	def add_blobs_to_archive(self, archive_path: str, files_path: str, is_private: bool) -> None:
+		"""Append remote blobs to a plain tar, at the path their cached copy would have."""
+		from frappe.storage.cache import get_cache_key
+		from frappe.storage.driver import get_driver
+
+		with tarfile.open(archive_path, "a") as tar:
+			for row in self.get_remote_blobs(is_private):
+				info = tarfile.TarInfo(os.path.join(files_path, get_cache_key(row)))
+				info.size = int(row.file_size)
+				info.mtime = int(row.creation.timestamp())
+				info.mode = 0o644
+				try:
+					stream = get_driver(row.driver).read(row.key, is_private=is_private)
+				except FileNotFoundError:
+					click.secho(f"Skipping blob {row.name}: its object is missing from storage", fg="red")
+					continue
+				with stream:
+					tar.addfile(info, stream)
+
+	def compress_archive(self, archive_path: str, backup_path: str) -> None:
+		"""Gzip a plain tar into the backup path."""
+		frappe.utils.execute_in_shell(
+			f"gzip -c {shlex.quote(archive_path)} > {shlex.quote(backup_path)}",
+			verbose=self.verbose,
+			low_priority=True,
+			check_exit_code=True,
+		)
 
 	def copy_site_config(self):
 		site_config_backup_path = self.backup_path_conf
@@ -386,29 +501,8 @@ class BackupGenerator:
 		with open(site_config_backup_path, "w") as n, open(site_config_path) as c:
 			n.write(c.read())
 
-	def take_dump(self):
-		if self.db_type == "sqlite":
-			from pathlib import Path
-
-			import frappe
-
-			db_path = Path(frappe.get_site_path()) / "db" / f"{self.db_name}.db"
-			command = f"gzip -k {db_path} -c > {self.backup_path_db}"
-
-			frappe.utils.execute_in_shell(command, low_priority=True, check_exit_code=True)
-
-			return
-
-		import shlex
-
-		import frappe.utils
+	def get_dump_header(self) -> str:
 		from frappe.utils.change_log import get_app_branch
-
-		gzip_exc: str = which("gzip")
-		if not gzip_exc:
-			frappe.throw(
-				_("gzip not found in PATH! This is required to take a backup."), exc=frappe.ExecutableNotFound
-			)
 
 		if self.old_backup_metadata:
 			database_header_content = [
@@ -441,10 +535,36 @@ class BackupGenerator:
 				]
 			)
 
-		generated_header = "\n".join(f"-- {x}" for x in database_header_content) + "\n"
+		return "\n".join(f"-- {x}" for x in database_header_content) + "\n"
+
+	def take_mariadb_dump(self, db_path: Path) -> None:
+		from frappe.database.sqlite.mariadb_dump import MariaDBDumpWriter
+
+		writer = MariaDBDumpWriter(db_path, self.backup_includes, self.backup_excludes, self.verbose)
+		writer.write(self.backup_path_db, self.get_dump_header())
+
+	def take_dump(self):
+		if self.db_type == "sqlite":
+			db_path = Path(frappe.get_site_path()) / "db" / f"{self.db_name}.db"
+			if self.for_mariadb:
+				self.take_mariadb_dump(db_path)
+			else:
+				backup_sqlite_database(db_path, self.backup_path_db)
+			return
+
+		if self.for_mariadb and self.db_type != "mariadb":
+			frappe.throw(_("A MariaDB-compatible backup can only be taken of a SQLite or MariaDB site."))
+		if self.for_mariadb:
+			click.echo("Site already uses MariaDB; ignoring --for-mariadb.")
+
+		gzip_exc: str = which("gzip")
+		if not gzip_exc:
+			frappe.throw(
+				_("gzip not found in PATH! This is required to take a backup."), exc=frappe.ExecutableNotFound
+			)
 
 		with gzip.open(self.backup_path_db, "wt") as f:
-			f.write(generated_header)
+			f.write(self.get_dump_header())
 
 		cmd = []
 		extra = []
@@ -480,7 +600,7 @@ class BackupGenerator:
 		cmd.append(bin)
 		cmd.append(shlex.join(args))
 
-		command = " ".join(["set -o pipefail;", *cmd, "|", gzip_exc, ">>", self.backup_path_db])
+		command = " ".join(["set -o pipefail;", *cmd, "|", gzip_exc, ">>", shlex.quote(self.backup_path_db)])
 		if self.verbose:
 			print(command.replace(shlex.quote(self.password), "*" * 10) + "\n")
 
@@ -559,12 +679,21 @@ def _get_tables(doctypes: list[str], existing_tables: list[str], strict: bool = 
 	        through as a full backup) and warn LOUDLY that a full backup
 	        is being taken as a fallback.
 	"""
+	from frappe.utils.logging import is_log_doctype
+
 	tables = []
 	missing = []
 	for doctype in doctypes:
 		doctype = (doctype or "").strip()
 		if not doctype:
 			continue
+		if is_log_doctype(doctype):
+			# A log DocType keeps its rows in the site's separate log database, so the
+			# database being dumped holds no table for it. It is neither included nor
+			# missing -- there is nothing here for a SQL dump to act on -- so drop it
+			# rather than reporting it as an unknown DocType and aborting the backup.
+			continue
+
 		table = frappe.utils.get_table_name(doctype)
 		if table in existing_tables:
 			tables.append(table)
@@ -604,7 +733,7 @@ def _get_tables(doctypes: list[str], existing_tables: list[str], strict: bool = 
 	return tables
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def fetch_latest_backups(partial: bool = False) -> dict:
 	"""Fetch paths of the latest backup taken in the last 30 days.
 
@@ -644,6 +773,7 @@ def scheduled_backup(
 	verbose=False,
 	old_backup_metadata=False,
 	rollback_callback=None,
+	for_mariadb=False,
 ):
 	"""this function is called from scheduler
 	deletes backups older than 7 days
@@ -664,6 +794,7 @@ def scheduled_backup(
 		verbose=verbose,
 		old_backup_metadata=old_backup_metadata,
 		rollback_callback=rollback_callback,
+		for_mariadb=for_mariadb,
 	)
 
 
@@ -683,6 +814,7 @@ def new_backup(
 	verbose=False,
 	old_backup_metadata=False,
 	rollback_callback=None,
+	for_mariadb=False,
 ):
 	delete_temp_backups()
 	odb = BackupGenerator(
@@ -705,6 +837,7 @@ def new_backup(
 		compress_files=compress,
 		old_backup_metadata=old_backup_metadata,
 		rollback_callback=rollback_callback,
+		for_mariadb=for_mariadb,
 	)
 	odb.get_backup(older_than, ignore_files, force=force)
 	return odb
@@ -751,7 +884,7 @@ def get_backup_path():
 	return frappe.utils.get_site_path(conf.get("backup_path", "private/backups"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_backup_encryption_key():
 	frappe.only_for("System Manager")
 	return get_or_generate_backup_encryption_key()
@@ -784,9 +917,9 @@ def decrypt_backup(file_path: str, passphrase: str):
 
 		cmd_string = "gpg --yes --passphrase {passphrase} --pinentry-mode loopback -o {decrypted_file} -d {file_location}"
 		command = cmd_string.format(
-			passphrase=passphrase,
-			file_location=file_path_with_ext,
-			decrypted_file=file_path,
+			passphrase=shlex.quote(passphrase),
+			file_location=shlex.quote(file_path_with_ext),
+			decrypted_file=shlex.quote(file_path),
 		)
 	frappe.utils.execute_in_shell(command)
 	try:

@@ -44,7 +44,7 @@ class PermissionInspector(Document):
 
 		self.set_onload("doctype_ptype_map", get_doctype_ptype_map())
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def debug(self):
 		if not (self.ref_doctype and self.user):
 			return
@@ -58,7 +58,7 @@ class PermissionInspector(Document):
 
 	# None of these apply, overriden for sanity.
 	def load_from_db(self):
-		super(Document, self).__init__({"modified": None, "permission_type": "read"})
+		self.init_from_dict({"modified": None, "permission_type": "read"})
 
 	def db_insert(self, *args, **kwargs): ...
 

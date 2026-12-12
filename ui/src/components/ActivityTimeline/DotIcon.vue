@@ -24,6 +24,7 @@
 			v-else-if="
 				activity.type === 'log' ||
 				activity.type === 'attachment_log' ||
+				activity.type === 'tag_log' ||
 				activity.type === 'version'
 			"
 		>
@@ -56,8 +57,15 @@ import LucideTrash2 from "~icons/lucide/trash-2";
 import LucidePencil from "~icons/lucide/pencil";
 import LucideUsers from "~icons/lucide/users";
 import LucideFlag from "~icons/lucide/flag";
+import LucideTag from "~icons/lucide/tag";
 import { CommentIcon, DotIcon, LUCIDE_ICON_CLASS } from "./icons";
-import type { Activity, AttachmentLogActivity, CustomActivity, LogActivity } from "./types";
+import type {
+	Activity,
+	AttachmentLogActivity,
+	CustomActivity,
+	LogActivity,
+	TagLogActivity,
+} from "./types";
 
 defineProps<{
 	activity: Activity | CustomActivity;
@@ -75,9 +83,12 @@ const LOG_SUBTYPE_ICON: Record<string, Component> = {
 	milestone: LucideFlag,
 };
 
-// The gutter icon component for a log / attachment_log row (attachment from its
+// The gutter icon component for a log / attachment_log / tag_log row (attachment from its
 // add/remove action; log from its subtype). Undefined for subtypes with no icon.
-function gutterIcon(activity: LogActivity | AttachmentLogActivity): Component | undefined {
+function gutterIcon(
+	activity: LogActivity | AttachmentLogActivity | TagLogActivity
+): Component | undefined {
+	if (activity.type === "tag_log") return LucideTag;
 	if (activity.type === "attachment_log")
 		return activity.data.action === "removed" ? LucideTrash2 : LucidePaperclip;
 	return LOG_SUBTYPE_ICON[activity.data.subtype];

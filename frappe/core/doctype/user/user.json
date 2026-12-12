@@ -1,10 +1,11 @@
 {
  "actions": [],
  "allow_import": 1,
- "allow_rename": 1,
+ "autoname": "hash",
  "creation": "2022-01-10 17:29:51.672911",
- "description": "Represents a User in the system.",
+ "description": "Someone who can log in to your site.",
  "doctype": "DocType",
+ "documentation": "https://docs.frappe.io/framework/user/en/basics/users-and-permissions",
  "engine": "InnoDB",
  "field_order": [
   "user_details_tab",
@@ -52,9 +53,10 @@
   "navigation_settings_section",
   "search_bar",
   "notifications",
+  "show_my_space",
+  "dock_mode",
   "list_settings_section",
   "bulk_actions",
-  "list_sidebar",
   "view_switcher",
   "form_settings_section",
   "form_sidebar",
@@ -62,6 +64,8 @@
   "timeline",
   "dashboard",
   "show_absolute_datetime_in_timeline",
+  "report_settings_section",
+  "report_split_view",
   "change_password",
   "new_password",
   "logout_all_sessions",
@@ -82,6 +86,7 @@
   "email_signature",
   "thread_notify",
   "send_me_a_copy",
+  "send_read_receipt",
   "allowed_in_mentions",
   "user_emails",
   "workspace_section",
@@ -134,12 +139,15 @@
   {
    "fieldname": "email",
    "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Email",
    "no_copy": 1,
    "oldfieldname": "email",
    "oldfieldtype": "Data",
    "options": "Email",
-   "reqd": 1
+   "reqd": 1,
+   "unique": 1
   },
   {
    "fieldname": "first_name",
@@ -160,6 +168,7 @@
    "bold": 1,
    "fieldname": "last_name",
    "fieldtype": "Data",
+   "in_import_template": 1,
    "label": "Last Name",
    "oldfieldname": "last_name",
    "oldfieldtype": "Data"
@@ -170,7 +179,8 @@
    "in_global_search": 1,
    "in_standard_filter": 1,
    "label": "Full Name",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "bold": 1,
@@ -178,6 +188,7 @@
    "depends_on": "eval:doc.__islocal",
    "fieldname": "send_welcome_email",
    "fieldtype": "Check",
+   "in_import_template": 1,
    "label": "Send Welcome Email"
   },
   {
@@ -279,6 +290,7 @@
   {
    "fieldname": "mobile_no",
    "fieldtype": "Data",
+   "in_import_template": 1,
    "label": "Mobile No",
    "options": "Phone",
    "unique": 1
@@ -405,6 +417,12 @@
    "label": "Send Me A Copy of Outgoing Emails"
   },
   {
+   "default": "0",
+   "fieldname": "send_read_receipt",
+   "fieldtype": "Check",
+   "label": "Send Read Receipt"
+  },
+  {
    "default": "1",
    "fieldname": "allowed_in_mentions",
    "fieldtype": "Check",
@@ -492,6 +510,7 @@
    "description": "If the user has any role checked, then the user becomes a \"System User\". \"System User\" has access to the desktop",
    "fieldname": "user_type",
    "fieldtype": "Link",
+   "in_import_template": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "User Type",
@@ -783,16 +802,25 @@
    "label": "Allow notifications"
   },
   {
+   "default": "0",
+   "description": "Add a link to your own private workspaces in the user menu.",
+   "fieldname": "show_my_space",
+   "fieldtype": "Check",
+   "label": "Show My Space"
+  },
+  {
+   "default": "Pinned",
+   "description": "Pinned sits beside the sidebar. Floating slides in from the left edge.",
+   "fieldname": "dock_mode",
+   "fieldtype": "Select",
+   "label": "Dock",
+   "options": "Floating\nPinned"
+  },
+  {
    "collapsible": 1,
    "fieldname": "list_settings_section",
    "fieldtype": "Section Break",
    "label": "List Settings"
-  },
-  {
-   "default": "1",
-   "fieldname": "list_sidebar",
-   "fieldtype": "Check",
-   "label": "Show sidebar"
   },
   {
    "default": "1",
@@ -838,6 +866,19 @@
    "label": "Show absolute datetime in timeline"
   },
   {
+   "collapsible": 1,
+   "fieldname": "report_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Report Settings"
+  },
+  {
+   "default": "1",
+   "description": "Open linked documents in a side panel instead of navigating away from the report.",
+   "fieldname": "report_split_view",
+   "fieldtype": "Check",
+   "label": "Split view in reports"
+  },
+  {
    "fieldname": "sessions_tab",
    "fieldtype": "Tab Break",
    "label": "Sessions"
@@ -857,9 +898,10 @@
    "label": "Show navigation buttons"
   }
  ],
- "icon": "fa fa-user",
+ "icon": "user-round",
  "idx": 413,
  "image_field": "user_image",
+ "link_display_mode": "Search",
  "links": [
   {
    "group": "Profile",
@@ -908,10 +950,11 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-08-16 20:30:00.000000",
+ "modified": "2026-12-07 01:08:25.881749",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",
+ "naming_rule": "Random",
  "owner": "Administrator",
  "permissions": [
   {
@@ -941,8 +984,10 @@
  "quick_entry": 1,
  "route": "user",
  "row_format": "Dynamic",
- "search_fields": "full_name",
+ "search_fields": "full_name,email",
+ "show_image_in_link": 1,
  "show_name_in_global_search": 1,
+ "show_title_field_in_link": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

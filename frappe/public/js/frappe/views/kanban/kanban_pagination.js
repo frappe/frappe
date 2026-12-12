@@ -165,7 +165,7 @@ export const kanban_pagination = {
 	},
 
 	get_kanban_api_args(extra = {}) {
-		const args = { ...this.get_call_args().args };
+		const args = { ...this.get_args() };
 		args.board_name = this.board_name;
 		args.kanban_page_length = this.kanban_page_size;
 		delete args.start;
