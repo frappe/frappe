@@ -338,11 +338,15 @@ function connected({ service }: { service: Pick<Service, "name"> }) {
 	leave();
 }
 
-// the switch moves once the save may go; a failed save puts it back
+const saving = new Set<string>();
+// the switch moves once the save may go; a failed save puts it back; a click while the
+// row still saves is ignored, so two saves never race
 async function toggle(model: Model, on: boolean) {
+	if (saving.has(model.name)) return;
 	if (!on && !(await confirmTurnOff(model.title, specs.value.models.offMessage))) return;
 	const was = model.enabled;
 	model.enabled = on ? 1 : 0;
+	saving.add(model.name);
 	try {
 		await call("frappe.client.set_value", {
 			doctype: "Flow Model",
@@ -354,6 +358,8 @@ async function toggle(model: Model, on: boolean) {
 	} catch (failure) {
 		model.enabled = was;
 		return toast.error((failure as Error).message);
+	} finally {
+		saving.delete(model.name);
 	}
 }
 

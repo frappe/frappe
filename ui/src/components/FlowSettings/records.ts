@@ -94,12 +94,16 @@ export function useRecordList(
 		load();
 	}
 
-	// the switch moves once the save may go; a failed save puts it back
+	const saving = new Set<FlowDoc["name"]>();
+	// the switch moves once the save may go; a failed save puts it back; a click while the
+	// row still saves is ignored, so two saves never race
 	async function setEnabled(row: FlowDoc, on: boolean) {
+		if (saving.has(row.name)) return;
 		const title = String(row[spec.titleField ?? "name"] || row.name);
 		if (!on && !(await confirmTurnOff(title, spec.offMessage))) return;
 		const was = row.enabled;
 		row.enabled = on ? 1 : 0;
+		saving.add(row.name);
 		try {
 			await call("frappe.client.set_value", {
 				doctype: spec.doctype,
@@ -111,6 +115,8 @@ export function useRecordList(
 		} catch (err) {
 			row.enabled = was;
 			toast.error((err as Error).message);
+		} finally {
+			saving.delete(row.name);
 		}
 	}
 
