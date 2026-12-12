@@ -5,7 +5,8 @@ import os
 from datetime import datetime
 from urllib.parse import urlencode, urljoin
 
-from oauthlib.oauth2 import BackendApplicationClient, InvalidGrantError
+import requests
+from oauthlib.oauth2 import BackendApplicationClient
 from requests_oauthlib import OAuth2Session
 
 import frappe
@@ -153,7 +154,7 @@ class ConnectedApp(Document):
 	def get_query_params(self):
 		return {param.key: param.value for param in self.query_parameters}
 
-	def get_active_token(self, user=None):
+	def get_active_token(self, user=None, raise_exception=False):
 		user = user or frappe.session.user
 		token_cache = self.get_token_cache(user)
 		if token_cache and token_cache.is_expired():
@@ -176,7 +177,8 @@ class ConnectedApp(Document):
 			except Exception as e:
 				self.log_error("Token Refresh Error")
 				# Central passes on the provider's error code as the message
-				if isinstance(e, InvalidGrantError) or str(e) == "invalid_grant":
+				code = getattr(e, "error", None) or str(e)
+				if code == "invalid_grant":
 					# in a job, so neither the caller's rollback nor another worker's row lock gets in the way
 					frappe.enqueue(  # not after commit: a rolled-back caller would drop the job  # nosemgrep
 						"frappe.integrations.doctype.connected_app.connected_app.delete_token_cache",
@@ -184,6 +186,26 @@ class ConnectedApp(Document):
 						deduplicate=True,
 						name=token_cache.name,
 						modified=token_cache.modified,
+					)
+				if raise_exception:
+					unavailable = code in ("temporarily_unavailable", "server_error") or isinstance(
+						e, requests.ConnectionError | requests.Timeout
+					)
+					message = {
+						"invalid_grant": _(
+							"Your sign-in has expired or was revoked. Please authorize again."
+						),
+						"invalid_client": _("The Connected App's client ID or client secret is wrong."),
+						"unauthorized_client": _("The Connected App is not allowed to refresh sign-ins."),
+						"invalid_scope": _(
+							"The Connected App asks for a permission the provider does not allow."
+						),
+					}.get(code)
+					frappe.throw(
+						_("The sign-in service is temporarily unavailable.")
+						if unavailable
+						else message or _("Could not refresh the sign-in: {0}").format(code),
+						title=_("Sign-in Failed"),
 					)
 				return None
 
