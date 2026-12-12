@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import frappe
+from frappe.client import validate_link_and_fetch
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.link_title import get_report_link_titles
 from frappe.desk.search import (
@@ -1039,6 +1040,70 @@ class TestSearch(IntegrationTestCase):
 
 			with self.assertRaisesRegex(frappe.ValidationError, "not found"):
 				values(ignore_user_permissions=True, reference_doctype=parent, link_fieldname="unknown_field")
+
+	def test_search_link_applies_user_permissions_to_child_rows(self):
+		"""Link search must not offer a record that `has_permission` denies because one of its
+		child rows links to a restricted record."""
+
+		target = "Test Search Row Target"
+		child = "Test Search Row"
+		master = "Test Search Row Master"
+
+		def make_doctype(name, fields, **kwargs):
+			if frappe.db.exists("DocType", name):
+				frappe.delete_doc("DocType", name, force=True)
+			new_doctype(name=name, fields=fields, **kwargs).insert()
+			self.addCleanup(lambda: frappe.delete_doc("DocType", name, force=True, ignore_missing=True))
+
+		make_doctype(target, [{"label": "Title", "fieldname": "title", "fieldtype": "Data"}])
+		make_doctype(
+			child,
+			[{"label": "Target", "fieldname": "target", "fieldtype": "Link", "options": target}],
+			istable=1,
+		)
+		make_doctype(master, [{"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": child}])
+
+		allowed = frappe.get_doc({"doctype": target, "title": "Allowed"}).insert()
+		restricted = frappe.get_doc({"doctype": target, "title": "Restricted"}).insert()
+
+		def make_master(*targets):
+			rows = [{"target": target_doc.name} for target_doc in targets]
+			return frappe.get_doc({"doctype": master, "rows": rows}).insert().name
+
+		allowed_master = make_master(allowed)
+		mixed_master = make_master(allowed, restricted)
+		shared_master = make_master(allowed, restricted)
+
+		email = "test_search_row_user@example.com"
+		if not (test_user := get_user_by_email(email)):
+			user = frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "Test Search Row User",
+					"user_type": "System User",
+				}
+			).insert(ignore_permissions=True)
+			user.add_roles("System Manager")
+			test_user = user.name
+			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
+
+		add_user_permission(target, allowed.name, test_user)
+		self.addCleanup(lambda: frappe.db.delete("User Permission", {"user": test_user}))
+		frappe.share.add(master, shared_master, test_user)
+
+		with self.set_user(test_user):
+			found = [row["value"] for row in search_link(doctype=master, txt="")]
+			self.assertIn(allowed_master, found)
+			self.assertNotIn(mixed_master, found)
+			# a share grants access past user permissions, as in `has_permission`
+			self.assertIn(shared_master, found)
+
+			for name in found:
+				self.assertTrue(frappe.has_permission(master, "select", name))
+
+			self.assertTrue(validate_link_and_fetch(master, allowed_master))
+			self.assertFalse(validate_link_and_fetch(master, mixed_master))
 
 	def test_search_link_ignore_user_permissions_needs_a_field_the_user_can_type_in(self):
 		"""Read-only and hidden fields, like amended_from, have no search box, so a request through

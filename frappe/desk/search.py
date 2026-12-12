@@ -16,7 +16,7 @@ from frappe.database.schema import SPECIAL_CHAR_PATTERN
 from frappe.handler import is_valid_http_method
 from frappe.model import get_permitted_fields
 from frappe.model.qb_query import get_order_by
-from frappe.permissions import has_permission
+from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions, has_permission
 from frappe.utils import cint, cstr, escape_html, sbool, unique
 from frappe.utils.caching import http_cache
 from frappe.utils.data import make_filter_tuple
@@ -375,6 +375,14 @@ def search_widget(
 	if meta.translated_doctype and not as_dict:
 		values = [tuple(row.values()) for row in values]
 
+	if not ignore_user_permissions and doctype != "DocType":
+		restricted_names = get_names_restricted_by_child_rows(
+			doctype, [row.name if as_dict else row[0] for row in values]
+		)
+		if restricted_names:
+			# filtered after paging, so a page can be shorter than `page_length`
+			values = [row for row in values if (row.name if as_dict else row[0]) not in restricted_names]
+
 	if not for_link_validation:
 		# Sorting the values array so that relevant results always come first
 		# This will first bring elements on top in which query is a prefix of element
@@ -391,6 +399,43 @@ def search_widget(
 				values = [r[:-1] for r in values]
 
 	return values
+
+
+def get_names_restricted_by_child_rows(doctype: str, names: list[str]) -> set[str]:
+	"""Return the `names` the user may not select because a child row links to a restricted record.
+
+	List queries apply User Permissions to the link fields of the parent only, but `has_permission`
+	also checks each child row. Doing the same in the list query is too slow, so link search
+	checks its page of results again."""
+	user_permissions = get_user_permissions(frappe.session.user)
+	if not user_permissions or not names:
+		return set()
+
+	strict = frappe.get_system_settings("apply_strict_user_permissions")
+	suspects = set()
+	for table_field in frappe.get_meta(doctype).get_table_fields():
+		for link_field in frappe.get_meta(table_field.options).get_link_fields():
+			if link_field.ignore_user_permissions:
+				continue
+
+			allowed_docs = get_allowed_docs_for_doctype(user_permissions.get(link_field.options, []), doctype)
+			if not allowed_docs:
+				continue
+
+			child_doctype = table_field.options
+			filters = [
+				[child_doctype, "parenttype", "=", doctype],
+				[child_doctype, "parentfield", "=", table_field.fieldname],
+				[child_doctype, "parent", "in", names],
+				[child_doctype, link_field.fieldname, "not in", allowed_docs],
+			]
+			if not strict:
+				filters.append([child_doctype, link_field.fieldname, "is", "set"])
+
+			suspects.update(frappe.get_all(child_doctype, filters=filters, pluck="parent", distinct=True))
+
+	# the query above only narrows down; `has_permission` decides, e.g. for owners and shares
+	return {name for name in suspects if not has_permission(doctype, "select", name, print_logs=False)}
 
 
 def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, link_doctype: str) -> bool:
