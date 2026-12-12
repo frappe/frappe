@@ -33,6 +33,10 @@
       "import": "./src/components/EmailAccounts/index.ts",
       "types": "./src/components/EmailAccounts/index.ts"
     },
+    "./FlowSettings": {
+      "import": "./src/components/FlowSettings/index.ts",
+      "types": "./src/components/FlowSettings/index.ts"
+    },
     "./Tag": {
       "import": "./src/components/Tag/index.ts",
       "types": "./src/components/Tag/index.ts"

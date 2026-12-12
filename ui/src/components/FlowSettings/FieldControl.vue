@@ -30,7 +30,7 @@
 	<div v-else-if="field.type === 'code'" class="flex flex-col gap-1">
 		<FormLabel :label="field.label" :required="field.required" />
 		<CodeField
-			:model-value="doc[field.name] ?? ''"
+			:model-value="(doc[field.name] as string) ?? ''"
 			:language="field.language"
 			:placeholder="field.placeholder"
 			:disabled="disabled"
@@ -67,7 +67,7 @@
 			</FileUploader>
 			<a
 				v-if="doc[field.name]"
-				:href="doc[field.name]"
+				:href="doc[field.name] as string"
 				target="_blank"
 				class="truncate text-sm text-ink-gray-7 underline"
 			>
@@ -91,7 +91,7 @@
 		:model-value="doc[field.name] || null"
 		:disabled="disabled"
 		:placeholder="__('Select…')"
-		@update:model-value="(value) => (doc[field.name] = value ?? '')"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? '')"
 	/>
 
 	<!-- read-only, it still opens to show what is picked, with nothing to change -->
@@ -109,7 +109,7 @@
 		:error="linksError"
 		:model-value="doc[field.name] ?? []"
 		:placeholder="__('Select…')"
-		@update:model-value="(value) => (doc[field.name] = value ?? [])"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? [])"
 	>
 		<template v-if="disabled" #footer />
 	</FormControl>
@@ -124,7 +124,7 @@
 		:options="field.options"
 		:model-value="doc[field.name]"
 		:disabled="disabled"
-		@update:model-value="(value) => (doc[field.name] = value)"
+		@update:model-value="(value: unknown) => (doc[field.name] = value)"
 	/>
 
 	<!-- the menu opens under the input rather than over it -->
@@ -140,7 +140,7 @@
 		:disabled="disabled"
 		:placeholder="__('Select…')"
 		side="bottom"
-		@update:model-value="(value) => (doc[field.name] = value ?? '')"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? '')"
 	/>
 
 	<FormControl
@@ -155,7 +155,7 @@
 		:placeholder="field.placeholder"
 		:model-value="doc[field.name] ?? ''"
 		:disabled="disabled"
-		@update:model-value="(value) => (doc[field.name] = value)"
+		@update:model-value="(value: unknown) => (doc[field.name] = value)"
 	/>
 
 	<!-- with a provider, its models are offered; any other id can still be typed -->
@@ -191,26 +191,25 @@
 	/>
 </template>
 
-<script setup>
-import { computed, defineAsyncComponent, inject, ref, watch } from "vue";
+<script setup lang="ts">
+import { refDebounced } from "@vueuse/core";
 import { Button, FileUploader, FormControl, FormLabel, Switch } from "frappe-ui";
-
-import { useDebouncedValue } from "@flow/ui-core/debounce.js";
-import { __ } from "@flow/ui-core/translate.js";
-
-import { call } from "../api/frappe.js";
-import { searchLinks } from "./links.js";
+import { computed, defineAsyncComponent, ref, watch, type PropType } from "vue";
+import { translate as __ } from "../../utils/translate";
+import { call, useFlowSettingsHost } from "./host";
+import { searchLinks, type LinkOption } from "./links";
+import type { Field, FlowDoc } from "./specs";
 
 // CodeMirror loads only when a code field shows
 const CodeField = defineAsyncComponent(() => import("./CodeField.vue"));
 
 const props = defineProps({
-	field: { type: Object, required: true },
-	doc: { type: Object, required: true },
+	field: { type: Object as PropType<Field>, required: true },
+	doc: { type: Object as PropType<FlowDoc>, required: true },
 	disabled: { type: Boolean, default: false },
-	variant: { type: String, default: "outline" },
+	variant: { type: String as PropType<"subtle" | "outline">, default: "outline" },
 });
-const page = inject("flowPage");
+const page = useFlowSettingsHost();
 
 // numbers read with separators; everything else as it is
 const readonlyText = computed(() => {
@@ -219,9 +218,12 @@ const readonlyText = computed(() => {
 	return typeof value === "number" ? value.toLocaleString() : String(value);
 });
 
-const inputType = computed(
-	() => ({ int: "number", password: "password", url: "url" }[props.field.type] ?? "text")
-);
+const INPUT_TYPES: Record<string, "number" | "password" | "url"> = {
+	int: "number",
+	password: "password",
+	url: "url",
+};
+const inputType = computed(() => INPUT_TYPES[props.field.type] ?? "text");
 
 // an int's placeholder stands for 0, e.g. "No limit"
 const inputValue = computed(() => {
@@ -231,7 +233,7 @@ const inputValue = computed(() => {
 });
 // a typed 0 gets a note under the field, e.g. "Cannot be 0. Using the default."
 const zeroNote = ref("");
-function setInput(value) {
+function setInput(value: string | number) {
 	const { field, doc } = props;
 	if (field.type !== "int") return (doc[field.name] = value);
 	doc[field.name] = Number(value) || 0;
@@ -240,35 +242,36 @@ function setInput(value) {
 	else if (String(value) !== "") zeroNote.value = field.zeroMessage ?? "";
 }
 // and goes back to the placeholder; the input keeps it when the value was 0 already
-function clearZero(event) {
-	if (props.field.type === "int" && props.field.placeholder && !Number(event.target.value)) {
-		event.target.value = "";
+function clearZero(event: Event) {
+	const input = event.target as HTMLInputElement;
+	if (props.field.type === "int" && props.field.placeholder && !Number(input.value)) {
+		input.value = "";
 	}
 }
 
 // a saved provider the list leaves out still shows as itself
 const providerOptions = computed(() => {
 	const value = props.doc[props.field.name];
-	const options = props.field.options;
+	const options = props.field.options as LinkOption[];
 	return !value || options.some((option) => option.value === value)
 		? options
-		: [...options, { label: value, value }];
+		: [...options, { label: String(value), value: String(value) }];
 });
 
 // The current options stay while another query loads; selected values are always offered.
 // A read-only field searches only for its values' labels, so not where the search is refused:
 // it shows the names as they are.
 const linkQuery = ref("");
-const debouncedLinkQuery = useDebouncedValue(linkQuery, 300);
+const debouncedLinkQuery = refDebounced(linkQuery, 300);
 const searched = computed(() =>
-	props.disabled && !page.can(props.field.link, "read") ? null : props.field.link
+	props.disabled && !page.can(props.field.link!, "read") ? null : props.field.link
 );
-const links = ref([]);
+const links = ref<LinkOption[]>([]);
 const linksLoading = ref(!!searched.value); // until the first results arrive
 const linksError = ref("");
 const options = computed(() => {
 	const value = props.doc[props.field.name];
-	const selected = Array.isArray(value) ? value : value ? [value] : [];
+	const selected = (Array.isArray(value) ? value : value ? [value] : []) as string[];
 	return [
 		...links.value,
 		...selected
@@ -278,7 +281,7 @@ const options = computed(() => {
 });
 // a read-only multi-link lists only its picks, each disabled
 const picked = computed(() =>
-	(props.doc[props.field.name] ?? []).map((name) => ({
+	((props.doc[props.field.name] ?? []) as string[]).map((name) => ({
 		...options.value.find((option) => option.value === name),
 		disabled: true,
 	}))
@@ -297,7 +300,7 @@ watch(
 			const data = await searchLinks(doctype, query, props.doc.doctype);
 			if (!stale) links.value = data;
 		} catch (err) {
-			if (!stale) linksError.value = err.message;
+			if (!stale) linksError.value = (err as Error).message;
 		} finally {
 			if (!stale) linksLoading.value = false;
 		}
@@ -307,7 +310,7 @@ watch(
 
 // a linked provider's models (ids with its prefix), offered in the model id dropdown;
 // an answer for a provider no longer picked is dropped
-const known = ref([]);
+const known = ref<string[]>([]);
 const modelsLoading = ref(false);
 watch(
 	() => (props.field.type === "model_id" && !props.disabled ? props.doc.provider : null),
@@ -317,9 +320,10 @@ watch(
 		known.value = [];
 		modelsLoading.value = !!provider;
 		if (!provider) return;
-		const models = await call("frappe.flow.doctype.flow_model.flow_model.get_provider_models", {
-			provider,
-		}).catch(() => []);
+		const models = await call<string[]>(
+			"frappe.flow.doctype.flow_model.flow_model.get_provider_models",
+			{ provider }
+		).catch((): string[] => []);
 		if (stale) return;
 		// no list means a plain input: keep what was typed meanwhile
 		if (!models.length && typed.value.trim()) pickModel(typed.value.trim());
@@ -330,7 +334,7 @@ watch(
 );
 // the list is filtered here, a beat after typing, rather than on every keystroke
 const typed = ref("");
-const debouncedTyped = useDebouncedValue(typed, 150);
+const debouncedTyped = refDebounced(typed, 150);
 const modelOptions = computed(() => {
 	const q = debouncedTyped.value.trim().toLowerCase();
 	const prefix = `${props.doc.provider}/`;
@@ -342,13 +346,13 @@ const modelOptions = computed(() => {
 			type: "custom",
 			key: "typed",
 			label: __("Use the typed id"),
-			condition: ({ query }) =>
+			condition: ({ query }: { query: string }) =>
 				!!query.trim() && !known.value.includes(prefix + query.trim()),
-			onClick: ({ query }) => pickModel(query.trim()),
+			onClick: ({ query }: { query: string }) => pickModel(query.trim()),
 		},
 	];
 });
-function pickModel(value) {
+function pickModel(value: string | null) {
 	props.doc[props.field.name] = value ?? "";
 	typed.value = "";
 }

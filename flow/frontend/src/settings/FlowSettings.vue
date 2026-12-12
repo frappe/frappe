@@ -1,11 +1,6 @@
 <template>
 	<SettingsDialog v-model:tab="page.state.settingsTab" :groups="groups">
-		<template #general><GeneralPanel /></template>
-		<template v-for="spec in docSpecs" #[spec.key]>
-			<DocPanel :spec="spec" :description="DESCRIPTIONS[spec.key]" />
-		</template>
-		<template #models><ModelsPanel /></template>
-		<template #knowledge><KnowledgePanel /></template>
+		<template v-for="id in tabIds" #[id]><FlowSettingsPanel :panel="id" /></template>
 	</SettingsDialog>
 </template>
 
@@ -14,19 +9,8 @@ import { computed, inject, watch } from "vue";
 import SettingsDialog from "@flow/ui-core/components/SettingsDialog.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
-import DocPanel from "./DocPanel.vue";
-import GeneralPanel from "./GeneralPanel.vue";
-import KnowledgePanel from "./KnowledgePanel.vue";
-import ModelsPanel from "./ModelsPanel.vue";
-import { SPECS } from "./specs.js";
+import { FlowSettingsPanel, getSpecs } from "@framework/ui/FlowSettings";
 
-const DESCRIPTIONS = {
-	agents: __("The agents you can chat with."),
-	skills: __("Instructions agents can use for specific tasks."),
-	tools: __("Actions agents can take."),
-	triggers: __("Run an agent when a document changes or on a schedule."),
-	memories: __("What agents have remembered."),
-};
 const ICONS = {
 	general: "lucide-settings",
 	agents: "lucide-bot",
@@ -39,17 +23,19 @@ const ICONS = {
 };
 
 const page = inject("flowPage");
+const specs = computed(getSpecs);
 // models and the providers they come from share one tab of their own
 const docKeys = ["agents", "skills", "tools", "triggers", "memories"];
 const docSpecs = computed(() =>
-	docKeys.map((key) => SPECS[key]).filter((spec) => page.can(spec.doctype, "read"))
+	docKeys.map((key) => specs.value[key]).filter((spec) => page.can(spec.doctype, "read"))
 );
+const tabIds = computed(() => ["general", "models", "knowledge", ...docSpecs.value.map((spec) => spec.key)]);
 
 // the dialog's tabs, grouped; a tab is offered only when the user may read its doctype
 const groups = computed(() => {
 	const tab = (id, label) => ({ id, label, icon: ICONS[id] });
 	const allowed = new Set(docSpecs.value.map((spec) => spec.key));
-	const docTab = (key) => (allowed.has(key) ? tab(key, SPECS[key].label) : null);
+	const docTab = (key) => (allowed.has(key) ? tab(key, specs.value[key].label) : null);
 	return [
 		{
 			label: __("Chat"),

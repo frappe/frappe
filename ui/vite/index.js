@@ -10,6 +10,7 @@
 // not use @framework/ui need not add it. Pass `{ dedupe: [...] }` to extend the
 // list with app-specific raw-source singletons.
 
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,7 @@ export default function frameworkUI(options = {}) {
 		},
 		resolveOwnDependencies(),
 		resolveFlowDependencies(),
+		resolveOptionalPeers(),
 	];
 }
 
@@ -100,6 +102,28 @@ function resolveFlowDependencies() {
 				`${source}, which Flow's chat imports, is not installed in this app. ` +
 					"Add it to the app's package.json (see @framework/ui's README, Flow's chat)."
 			);
+		},
+	};
+}
+
+// Vite stubs an optional peer (CodeMirror's languages, …) that the walk up from this package's
+// realpath misses, before the fallback above runs; the host app installs the ones it uses.
+function resolveOptionalPeers() {
+	const { peerDependenciesMeta = {} } = JSON.parse(
+		readFileSync(path.join(packageRoot, "package.json"), "utf8")
+	);
+	let hostImporter;
+	return {
+		name: "framework-ui-optional-peers",
+		enforce: "pre",
+		configResolved(config) {
+			hostImporter = path.join(config.root, "index.html");
+		},
+		resolveId(source, importer) {
+			if (!importer?.startsWith(packageRoot)) return null;
+			const name = source.split("/", source.startsWith("@") ? 2 : 1).join("/");
+			if (!peerDependenciesMeta[name]?.optional) return null;
+			return this.resolve(source, hostImporter, { skipSelf: true });
 		},
 	};
 }

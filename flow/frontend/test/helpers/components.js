@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 
 import { compileScript, parse } from "vue/compiler-sfc";
 
@@ -8,6 +9,9 @@ import { compileScript, parse } from "vue/compiler-sfc";
 // app's Vue rather than its own copy.
 const vue = import.meta.resolve("vue");
 const moduleURL = (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+
+// jsdom has no layout, so no scrollIntoView; a throw in a Vue watcher stalls every later test
+if (globalThis.Element) Element.prototype.scrollIntoView ??= () => {};
 
 const real = new Set([
 	"FlowPage.vue",
@@ -77,6 +81,20 @@ const button = moduleURL(`
 	}
 `);
 
+// the app's calls to the site, which the tests answer
+const transportURL = moduleURL(`
+	export const calls = []
+	export const answers = {}
+	export async function call(method, args = {}) {
+		calls.push([method, args])
+		if (!(method in answers)) throw new Error("unexpected call: " + method)
+		const answer = answers[method]
+		return typeof answer === "function" ? answer(args) : answer
+	}
+	export async function uploadFile() { throw new Error("no uploads here") }
+	export function deleteFile() {}
+`);
+
 const fakes = {
 	"frappe-ui": moduleURL(`
 		import { h } from ${JSON.stringify(vue)}
@@ -84,6 +102,8 @@ const fakes = {
 		export const Dialogs = stub("Dialogs")
 		export const ToastProvider = stub("ToastProvider")
 		export const Badge = stub("Badge")
+		export const Alert = { props: ["title"], render() { return h("div", { role: "status" }, this.$slots.title?.() ?? this.title) } }
+		export { call } from ${JSON.stringify(transportURL)}
 		export const FormLabel = stub("FormLabel")
 		export const FileUploader = stub("FileUploader")
 		export const Switch = { props: ["modelValue"], emits: ["update:modelValue"], render() { return h("button", { "data-stub": "Switch", "aria-label": this.$attrs["aria-label"], onClick: () => this.$emit("update:modelValue", !this.modelValue) }) } }
@@ -94,6 +114,22 @@ const fakes = {
 		export const KeyboardShortcut = box("KeyboardShortcut")
 		export const SidebarItem = box("SidebarItem")
 		export const Spinner = box("Spinner")
+		// the settings parts: their text and slots, without frappe-ui's scroll area
+		export const SettingsHeader = {
+			props: ["title", "description"],
+			render() {
+				return h("div", this.$slots.default?.() ?? [
+					this.title && h("h2", this.title),
+					this.description && h("p", this.description),
+					this.$slots.actions?.(),
+				])
+			}
+		}
+		export const SettingsBody = { render() { return h("div", this.$slots.default?.()) } }
+		export const SettingsRow = {
+			props: ["title", "description"],
+			render() { return h("div", [h("div", this.title), this.description && h("div", this.description), this.$slots.default?.()]) }
+		}
 		// a tooltip as its trigger alone
 		export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
 		// a picker and a menu: the trigger, and the choices once it is clicked (a picker's once loaded)
@@ -201,18 +237,7 @@ const fakes = {
 		import { ref } from ${JSON.stringify(vue)}
 		export const dialogs = ref([])
 	`),
-	"../api/frappe.js": moduleURL(`
-		export const calls = []
-		export const answers = {}
-		export async function call(method, args = {}) {
-			calls.push([method, args])
-			if (!(method in answers)) throw new Error("unexpected call: " + method)
-			const answer = answers[method]
-			return typeof answer === "function" ? answer(args) : answer
-		}
-		export async function uploadFile() { throw new Error("no uploads here") }
-		export function deleteFile() {}
-	`),
+	"../api/frappe.js": transportURL,
 	"../api/socket.js": moduleURL(`
 		export const socket = {
 			on() {}, off() {}, disconnect() {},
@@ -258,7 +283,8 @@ async function componentURL(url) {
 	if (url.pathname.endsWith(".vue")) {
 		const { descriptor } = parse(source, { filename: url.pathname });
 		content = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content;
-	}
+		if (descriptor.scriptSetup?.lang === "ts") content = stripTypeScriptTypes(content);
+	} else if (url.pathname.endsWith(".ts")) content = stripTypeScriptTypes(source);
 	// static imports, bare ones (a stylesheet) and lazy import("…") calls
 	const imports = [...content.matchAll(/\b(from\s+|import\(\s*|import\s+)["']([^"']+)["']/g)];
 	for (const match of imports.reverse()) {
@@ -273,7 +299,12 @@ async function componentURL(url) {
 				? await componentURL(targetURL(specifier, url))
 				: stubURL(name.slice(0, -4));
 		} else if (specifier.startsWith("."))
-			// a relative module of this app: compile it too, so its own .vue imports resolve
+			// a relative module: compile it too, so its own .vue imports resolve; a TypeScript one
+			// is imported without its extension
+			resolved = await componentURL(
+				targetURL(/\/[^/.]+$/.test(specifier) ? `${specifier}.ts` : specifier, url)
+			);
+		else if (targetURL(specifier, url).pathname.endsWith(".ts"))
 			resolved = await componentURL(targetURL(specifier, url));
 		else if (COMPILED_CORE.has(specifier))
 			// a core module that opens frappe-ui's dialogs, compiled so it gets the fake
@@ -296,7 +327,10 @@ export async function loadComponent(path) {
 	return (await loadModule(path)).default;
 }
 
+// `path` is under this app's src/, or a package's own path such as "@framework/ui/…"
 export async function loadModule(path) {
-	const url = new URL(`../../src/${path}`, import.meta.url);
+	const url = path.startsWith("@")
+		? new URL(import.meta.resolve(path))
+		: new URL(`../../src/${path}`, import.meta.url);
 	return await import(await componentURL(url));
 }

@@ -86,9 +86,10 @@ import { Button, ScrollArea, toast } from "frappe-ui";
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import AccountFields from "./AccountFields.vue";
-import BackHeader from "./BackHeader.vue";
+import BackHeader from "../Settings/BackHeader.vue";
 import Banner from "./Banner.vue";
-import { confirmDefaultsOff, confirmDiscard } from "./confirmDiscard";
+import { confirmDiscard } from "../Settings/confirmDiscard";
+import { confirmDefaultsOff } from "./confirmDefaultsOff";
 import {
 	credentials,
 	deskUrl,

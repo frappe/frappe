@@ -524,6 +524,8 @@ test("without a model the normal page shows the setup state and no composer, and
 
 	// one who may add providers and models connects in place, their own server too
 	const admin = mountSetup({ "Flow Provider": ["create"], "Flow Model": ["create"] });
+	// the provider setup loads lazily, once; later mounts render it at once
+	await until(() => admin.setup.querySelector("[data-stub=ConnectSetup]"));
 	const connect = admin.setup.querySelector("[data-stub=ConnectSetup]");
 	assert.ok(connect);
 	// connected, boot is refetched for its models and everyone is told

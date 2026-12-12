@@ -29,7 +29,7 @@ import { Button, toast } from "frappe-ui";
 import BrandMark from "@flow/ui-core/components/BrandMark.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
-import ConnectSetup from "./setup/ConnectSetup.vue";
+import { ConnectSetup } from "@framework/ui/FlowSettings";
 import PickModel from "./setup/PickModel.vue";
 import SiteKeyNotice from "./setup/SiteKeyNotice.vue";
 
