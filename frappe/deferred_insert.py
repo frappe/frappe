@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Union
 import redis
 
 import frappe
+from frappe import _
 from frappe.utils import cstr
 
 if TYPE_CHECKING:
@@ -13,6 +14,11 @@ queue_prefix = "insert_queue_for_"
 
 
 def deferred_insert(doctype: str, records: list[dict | "Document"] | str):
+	if frappe.local.flags.get("in_render_safe_exec"):
+		frappe.throw(
+			_("This action is not allowed in a template"), title=_("Not Allowed"), exc=frappe.PermissionError
+		)
+
 	if isinstance(records, dict | list):
 		_records = json.dumps(records)
 	else:

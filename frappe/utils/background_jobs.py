@@ -226,6 +226,11 @@ def enqueue(
 	automatically inserted in LIFO fashion.
 	:param rq_retry: rq.Retry for re-running the job when it fails
 	"""
+	if frappe.local.flags.get("in_render_safe_exec"):
+		frappe.throw(
+			_("This action is not allowed in a template"), title=_("Not Allowed"), exc=frappe.PermissionError
+		)
+
 	# To handle older implementations
 	is_async = kwargs.pop("async", is_async)
 
