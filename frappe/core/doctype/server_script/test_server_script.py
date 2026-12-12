@@ -151,12 +151,6 @@ class TestServerScript(IntegrationTestCase):
 		self.assertEqual(role.disabled, 1)
 		self.assertEqual(role.desk_access, 0)
 
-	@requires_test_service(TestService.WEB_SERVER)
-	def test_api(self):
-		response = requests.post(get_site_url(frappe.local.site) + "/api/method/test_server_script")
-		self.assertEqual(response.status_code, 200)
-		self.assertEqual("hello", response.json()["message"])
-
 	def test_api_return(self):
 		self.assertEqual(frappe.get_doc("Server Script", "test_return_value").execute_method(), "hello")
 
@@ -523,11 +517,25 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		)
 
 
-class TestServerScriptRateLimit(IntegrationTestCase):
+class TestServerScriptWebServer(IntegrationTestCase):
+	"""Tests that call scripts through the web server, which must commit them to be seen."""
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.enterClassContext(cls.enable_safe_exec())
+
+	@requires_test_service(TestService.WEB_SERVER)
+	def test_api(self):
+		api_script = next(script for script in scripts if script["name"] == "test_api")
+		frappe.get_doc(doctype="Server Script", **api_script).insert()
+		frappe.db.commit()  # the web server must see the script; nosemgrep
+		self.addCleanup(clear_server_script_map)
+		self.addCleanup(delete_committed_docs, "Server Script", api_script["name"])
+
+		response = requests.post(get_site_url(frappe.local.site) + "/api/method/test_server_script")
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual("hello", response.json()["message"])
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_server_script_rate_limiting(self):
