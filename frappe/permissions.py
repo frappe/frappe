@@ -941,23 +941,27 @@ def filter_allowed_docs_for_doctype(user_permissions, doctype, with_default_doc=
 	return (allowed_doc, default_doc) if with_default_doc else allowed_doc
 
 
+def get_child_user_permission_conditions(doctype: str, user: str | None = None) -> list[Criterion]:
+	"""Return the conditions list queries add for User Permissions on child table Link fields."""
+	from frappe.database.query import Engine
+
+	engine = Engine()
+	engine.get_query(doctype, user=user)
+	return engine.get_child_user_permission_conditions(doctype, frappe.qb.DocType(doctype))
+
+
 def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | None = None) -> set[str]:
 	"""Return the given names that are hidden by User Permissions on a child table Link field.
 
 	Queries apply this rule in SQL. Report rows are filtered after the query has run, so
 	they need the same rule as a plain set of denied names.
 	"""
-	from frappe.database.query import Engine
-
 	names = [name for name in dict.fromkeys(names) if name]
 	if not names:
 		return set()
 
-	engine = Engine()
-	engine.get_query(doctype, user=user)
 	table = frappe.qb.DocType(doctype)
-
-	conditions = engine.get_child_user_permission_conditions(doctype, table)
+	conditions = get_child_user_permission_conditions(doctype, user)
 	if not conditions:
 		return set()
 

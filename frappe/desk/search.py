@@ -428,8 +428,7 @@ def checks_child_user_permissions(list_args: dict) -> bool:
 	return (
 		not list_args["ignore_permissions"]
 		and not list_args["ignore_user_permissions"]
-		and bool(frappe.get_meta(list_args["doctype"]).get_table_fields())
-		and bool(frappe.permissions.get_user_permissions(frappe.session.user))
+		and bool(frappe.permissions.get_child_user_permission_conditions(list_args["doctype"]))
 	)
 
 
