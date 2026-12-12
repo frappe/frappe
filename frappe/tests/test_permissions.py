@@ -181,6 +181,29 @@ class TestPermissions(IntegrationTestCase):
 		self.assertTrue(post1.has_permission("read"))
 		self.assertTrue(get_doc_permissions(post1).get("read"))
 
+	def test_select_ignores_user_permissions_on_child_rows(self):
+		with self.set_user("Administrator"):
+			link = {"label": "Category", "fieldname": "category", "fieldtype": "Link"}
+			child = new_doctype(istable=1, fields=[{**link, "options": "Test Blog Category"}]).insert().name
+			parent = (
+				new_doctype(
+					fields=[{"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": child}],
+					permissions=[{"role": "Blogger", "read": 1}],
+				)
+				.insert()
+				.name
+			)
+			doc = frappe.get_doc(
+				{"doctype": parent, "rows": [{"category": "_Test Blog Category 1"}]}
+			).insert()
+
+		add_user_permission("Test Blog Category", "_Test Blog Category", self.test2_user)
+
+		with self.set_user(self.test2_user):
+			self.assertEqual(frappe.get_list(parent, pluck="name"), [doc.name])
+			self.assertTrue(frappe.has_permission(parent, "select", doc.name))
+			self.assertFalse(frappe.has_permission(parent, "read", doc.name))
+
 	def test_user_permission_denial_is_explained(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
 
