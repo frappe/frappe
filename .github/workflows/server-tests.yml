@@ -135,15 +135,16 @@ jobs:
               key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
               restore-keys: uv-${{ runner.os }}-py3.14-
 
+      # Branches that save the yarn cache start it empty, so it holds only
+      # the packages of the current lock files.
       - id: yarn-cache
         name: Restore yarn cache
         background: true
         uses: actions/cache/restore@v4
         with:
           path: ${{ steps.runner.outputs.yarn-cache-dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
-          restore-keys: |
-            yarn-${{ runner.os }}-
+          key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('yarn-v2-{0}-', runner.os) || '' }}
 
       - id: runner
         name: Configure the runner
