@@ -1938,19 +1938,16 @@ class Engine:
 		return self._user_permissions
 
 	def get_user_permission_values(self, df, doctype: str, user_permissions) -> list[str]:
-		"""Return values from User Permissions that apply to the given DocType."""
-		docs = []
-		for permission in user_permissions.get(df.get("options"), ()):
-			applicable_for = permission.get("applicable_for")
-			if not applicable_for:
-				docs.append(permission.get("doc"))
-			elif df.get("fieldname") == "name" and self.reference_doctype:
-				if applicable_for == self.reference_doctype:
-					docs.append(permission.get("doc"))
-			elif applicable_for == doctype:
-				docs.append(permission.get("doc"))
+		"""Return values from User Permissions that apply to the given DocType.
 
-		return docs
+		For the `name` field, link search passes the form's DocType as `reference_doctype`.
+		"""
+		if df.get("fieldname") == "name" and self.reference_doctype:
+			doctype = self.reference_doctype
+
+		return frappe.permissions.get_allowed_docs_for_doctype(
+			user_permissions.get(df.get("options"), ()), doctype
+		)
 
 	def get_user_permission_condition(self, table: Table, fieldname: str, docs: list[str]) -> Criterion:
 		"""Return the condition that allows values permitted for the current user."""
