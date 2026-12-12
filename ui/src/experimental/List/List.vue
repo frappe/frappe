@@ -87,12 +87,13 @@
 				</ActionContextMenu>
 			</ListHeader>
 
-			<div v-if="rows.length" v-bind="wrapperProps" role="presentation">
+			<div v-if="rows.length" ref="rowsWrapper" v-bind="wrapperProps" role="presentation">
 				<ListRow
 					v-for="{ data: row } in virtualRows"
 					:key="rowValue(row)"
 					:value="rowValue(row)"
 					:route="rowLink?.(row)"
+					:data-keyboard-row="isKeyboardRow(rowValue(row)) || undefined"
 				>
 					<!-- The molecule's own `selectable` turns a row click into a toggle; the row must stay
 						a link, so the checkbox is drawn here (frappe/frappe-ui#1131). -->
@@ -171,6 +172,7 @@ import {
 	ListRow,
 } from "frappe-ui/list";
 import { camelize, computed, getCurrentInstance, ref, toHandlerKey, toRef } from "vue";
+import { useRouter } from "vue-router";
 import ActionContextMenu from "../../components/ActionMenu/ActionContextMenu.vue";
 import { usePhone } from "../../composables/usePhone";
 import type { Column } from "../../components/ColumnSettings/types";
@@ -182,6 +184,7 @@ import { headerMenuGroups, type HeaderMenuHost } from "./headerMenu";
 import { directionFor, nextSort } from "./headerSort";
 import { useColumnDrag } from "./useColumnDrag";
 import { useColumnResize } from "./useColumnResize";
+import { useKeyboardRow } from "./useKeyboardRow";
 import { useRowSelection } from "./useRowSelection";
 import { useVirtualRows } from "./useVirtualRows";
 import type {
@@ -205,6 +208,8 @@ const props = withDefaults(defineProps<ListProps>(), {
 
 const selection = defineModel<string[]>("selection", { default: () => [] });
 const sort = defineModel<Sort[]>("sort", { default: () => [] });
+/** The row the host's keys move and open (its key); the List binds no key itself. */
+const keyboardRow = defineModel<string | null>("keyboardRow", { default: null });
 
 const emit = defineEmits<{
 	"column-resize": [payload: ColumnResize];
@@ -237,6 +242,10 @@ defineExpose({
 	get viewportElement() {
 		return scroller.value?.viewportElement ?? null;
 	},
+	/** Moves the keyboard row one row down (1) or up (-1) and scrolls it into view. */
+	moveKeyboardRow: (delta: 1 | -1) => moveKeyboardRow(delta),
+	/** Opens the keyboard row as a click on it does; `newTab` opens its link in a new tab. */
+	openKeyboardRow: (options?: { newTab?: boolean }) => openKeyboardRow(options),
 });
 
 // The gutter is where the checkbox and the last cell's text land, so the row bleeds past it.
@@ -312,6 +321,50 @@ function isDraggable(column: ListColumn) {
 	return !isPhone.value && column.menu !== false && listensTo("column-move");
 }
 
+const router = useRouter();
+const rowsWrapper = ref<HTMLElement>();
+
+const {
+	isKeyboardRow,
+	move: moveKeyboardRow,
+	open: openKeyboardRow,
+} = useKeyboardRow(keyboardRow, {
+	keys: () => rows.value.map(rowValue),
+	enabled: () => !isPhone.value,
+	viewport: () => scroller.value?.viewportElement ?? null,
+	rowBox: getRowBox,
+	stickyTop: () => header.value?.$el.offsetHeight ?? 0,
+	open: openRow,
+});
+
+// virtual rows may not be mounted: a row's place comes from where the rows start
+function getRowBox(index: number) {
+	const viewport = scroller.value?.viewportElement;
+	const wrapper = rowsWrapper.value;
+	if (!viewport || !wrapper) return null;
+	const offset = parseFloat(wrapper.style.marginTop) || 0;
+	const start =
+		wrapper.getBoundingClientRect().top -
+		viewport.getBoundingClientRect().top +
+		viewport.scrollTop -
+		offset;
+	return { top: start + index * props.rowHeight, height: props.rowHeight };
+}
+
+function openRow(key: string, { newTab }: { newTab: boolean }) {
+	const row = rows.value.find((candidate) => rowValue(candidate) === key);
+	if (!row || !props.rowLink) return;
+	if (newTab) {
+		window.open(router.resolve(props.rowLink(row)).href, "_blank", "noopener");
+		return;
+	}
+	const element = scroller.value?.viewportElement?.querySelector<HTMLElement>(
+		"[data-slot='list-row'][data-keyboard-row]"
+	);
+	if (element) element.click();
+	else router.push(props.rowLink(row));
+}
+
 const columnPicker = ref<InstanceType<typeof ListColumnPicker>>();
 let insertAt: { fieldname: string; side: ColumnSide } | null = null;
 
@@ -350,6 +403,29 @@ function alignClass(column: ListColumn) {
 	return column.align === "right" ? "justify-end" : "";
 }
 </script>
+
+<style>
+/* The keyboard row: the row's hover surface and a bar on its leading edge, inside its
+   rounded box. Unscoped, so a host drawing its own rows (a grouped list) marks a row
+   with the attribute and gets the same look. */
+[data-slot="list-row"][data-keyboard-row] {
+	background-color: var(--surface-gray-1);
+}
+
+[data-slot="list-row"][data-keyboard-row]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-inline-start: 2px solid var(--ink-gray-9);
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+[data-slot="list-row"][data-keyboard-row] [data-slot="list-divider"],
+[data-slot="list-row"][data-keyboard-row] + [data-slot="list-row"] [data-slot="list-divider"] {
+	opacity: 0;
+}
+</style>
 
 <style scoped>
 :deep([data-slot="list-header-border"]) {
