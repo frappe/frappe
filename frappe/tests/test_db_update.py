@@ -282,6 +282,70 @@ class TestDBUpdate(IntegrationTestCase):
 		frappe.db.rollback()
 
 	@run_only_if(db_type_is.MARIADB)
+	def test_type_change_that_would_lose_values_is_refused(self):
+		for old_type, value, new_type in (
+			("Text", "x" * 200, "Data"),
+			("Data", "not json", "JSON"),
+			("Int", 1000, "Check"),
+			("Float", 9.999, "Rating"),
+			("Data", "2026-02-30", "Date"),
+			("Int", 5, "Date"),
+		):
+			with self.subTest(old_type=old_type, new_type=new_type):
+				dt = new_doctype(
+					fields=[{"fieldname": "value", "label": "Value", "fieldtype": old_type}]
+				).insert()
+				frappe.get_doc(doctype=dt.name, value=value).insert()
+
+				dt.fields[0].fieldtype = new_type
+				self.assertRaisesRegex(frappe.ValidationError, "cannot be converted", dt.save)
+				frappe.db.rollback()
+				self.assertEqual(frappe.get_meta(dt.name).get_field("value").fieldtype, old_type)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_default_that_mariadb_rejects_is_refused(self):
+		for fieldtype, default, not_nullable in (
+			("Date", "26-11-2026", 0),
+			("Time", "10:75", 0),
+			("Date", None, 1),
+			("Datetime", "Now", 1),
+			("JSON", None, 1),
+		):
+			with self.subTest(fieldtype=fieldtype, default=default, not_nullable=not_nullable):
+				dt = new_doctype(
+					autoname="autoincrement",
+					fields=[
+						{
+							"fieldname": "due",
+							"fieldtype": fieldtype,
+							"default": default,
+							"not_nullable": not_nullable,
+						}
+					],
+				)
+				self.assertRaisesRegex(frappe.ValidationError, "[Dd]efault value", dt.insert)
+				frappe.db.rollback()
+				self.assertFalse(frappe.db.exists("DocType", dt.name))
+
+		for fieldtype, default in (("Date", "2026/11/26"), ("Time", "10:00 "), ("Date", "Today")):
+			new_doctype(fields=[{"fieldname": "due", "fieldtype": fieldtype, "default": default}]).insert()
+
+		customize_form = frappe.get_doc("Customize Form")
+		customize_form.doc_type = "Note"
+		customize_form.fetch_to_customize()
+		customize_form.get("fields", {"fieldname": "expire_notification_on"})[0].default = "26-11-2026"
+		# if the check is ever missing, roll back before a later test commits this default
+		self.addCleanup(frappe.db.rollback)
+		self.assertRaisesRegex(frappe.ValidationError, "[Dd]efault value", customize_form.save_customization)
+		frappe.db.rollback()
+		self.assertFalse(
+			frappe.db.exists(
+				"Property Setter",
+				{"doc_type": "Note", "field_name": "expire_notification_on", "property": "default"},
+			)
+		)
+
+	@run_only_if(db_type_is.MARIADB)
 	def test_blank_values_are_coerced_so_the_conversion_can_proceed(self):
 		"""An empty string only fails to cast because it is empty; migrate makes it the default"""
 
