@@ -1,5 +1,11 @@
 import { load_people } from "../../ui/components/filter_pickers.js";
-import { get_currency_doc, get_currency_field, get_ranked_field, get_total_field } from "./totals";
+import {
+	get_currency_doc,
+	get_currency_field,
+	get_ranked_field,
+	get_total_field,
+	is_one_currency,
+} from "./totals";
 
 // a group loads at most this many rows (or sub-groups) a page: grouped rows aren't virtualized
 const MAX_PAGE_LENGTH = 500;
@@ -421,7 +427,9 @@ export default class GroupedRows {
 		};
 		// a count still on its way when the list is ungrouped reads the totals too
 		return Object.entries(this.list.grouping?.totals || {}).filter(([field]) => {
-			if (!columns.has(field) || !readable(field) || !this.total_field(field)) return false;
+			if (!columns.has(field) || !readable(field)) return false;
+			const total = this.total_field(field);
+			if (!total || !is_one_currency(total, this.list.get_filters_for_args())) return false;
 			// amounts in many currencies add up apart, by a currency the user can read
 			const currency = this.currency_field(field);
 			return !currency || readable(currency);

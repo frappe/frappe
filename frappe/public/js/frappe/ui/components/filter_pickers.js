@@ -1609,7 +1609,7 @@ const amount_text = (text, format = get_number_format()) => {
 	let typed = String(text).replace(/\s/g, "");
 	if (group_sep.trim()) typed = typed.split(group_sep).join("");
 	if (decimal_str && decimal_str !== ".") typed = typed.split(decimal_str).join(".");
-	if (/^-?\d*\.?\d+e\d*$/i.test(typed)) return typed;
+	if (/^-?\d*\.?\d+e[+-]?\d*$/i.test(typed)) return typed;
 	const [, body, tail] = typed.match(/^(.*?)([a-z]*)$/i);
 	const word = tail.toLowerCase();
 	const keeps = word === "e" || Object.keys(SHORTHAND).some((w) => word && w.startsWith(word));

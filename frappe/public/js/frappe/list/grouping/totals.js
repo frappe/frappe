@@ -22,15 +22,22 @@ export function get_total_field(doctype, df, filters = []) {
 				label(f) === label(df) &&
 				frappe.views.ListView.can_read_field(doctype, f)
 		);
-	if (!twin) return df;
-	const one_currency = filtered_value(twin, filters) || currencies_of(twin).size <= 1;
-	return one_currency ? twin : df;
+	return twin && is_one_currency(twin, filters) ? twin : df;
+}
+
+/** False for an amount in its company's currency when the list holds companies with different currencies. */
+export function is_one_currency(df, filters = []) {
+	const company_currency = df.fieldtype === "Currency" && df.options?.includes(":");
+	return (
+		!company_currency || Boolean(filtered_value(df, filters)) || currencies_of(df).size <= 1
+	);
 }
 
 /** The column groups rank by: the first with a total, or none when it is in many currencies (rupees and dollars don't compare). */
 export function get_ranked_field(doctype, dfs, totals, filters = []) {
 	const df = dfs.find((df) => totals[df.fieldname]);
-	if (df && !get_currency_field(doctype, get_total_field(doctype, df, filters))) return df;
+	const total = df && get_total_field(doctype, df, filters);
+	if (total && !get_currency_field(doctype, total) && is_one_currency(total, filters)) return df;
 }
 
 /** For options like "Company:company:default_currency": the list's one company, else the user's default. */
