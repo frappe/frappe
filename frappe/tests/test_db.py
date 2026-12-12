@@ -3,6 +3,7 @@
 
 import datetime
 import sqlite3
+from decimal import Decimal
 from math import ceil
 from random import choice
 from unittest.mock import patch
@@ -725,6 +726,121 @@ class TestDB(IntegrationTestCase):
 			)
 
 		frappe.db.delete("ToDo", {"description": test_body})
+
+	def test_bulk_insert_keeps_quotes_percent_signs_and_nulls(self):
+		prefix = f"test_bulk_insert_values {random_string(10)}"
+		descriptions = ["it's", "back\\slash", "100% done %s %(name)s", None]
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{prefix}%")})
+
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description", "date"],
+			[[f"{prefix} {i}", description, "2026-12-07"] for i, description in enumerate(descriptions)],
+		)
+
+		rows = frappe.get_all(
+			"ToDo",
+			filters={"name": ("like", f"{prefix}%")},
+			fields=["description", "date"],
+			order_by="name asc",
+		)
+		self.assertEqual([row.description for row in rows], descriptions)
+		self.assertEqual({str(row.date) for row in rows}, {"2026-12-07"})
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_stays_under_the_sqlite_parameter_limit(self):
+		test_body = f"test_bulk_insert_sqlite_limit {random_string(10)}"
+		limit = frappe.db._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+		self.addCleanup(frappe.db._conn.setlimit, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, limit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		frappe.db._conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 50)
+
+		frappe.db.bulk_insert(
+			"ToDo", ["name", "description"], [[f"{test_body} {i}", test_body] for i in range(40)]
+		)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_keeps_the_chunk_size_checks_on_sqlite(self):
+		test_body = f"test_bulk_insert_chunk_size {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		rows = [[f"{test_body} {i}", test_body] for i in range(3)]
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=0)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=-1)
+
+	def test_bulk_insert_rejects_a_row_with_the_wrong_number_of_values(self):
+		test_body = f"test_bulk_insert_row_length {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert(
+				"ToDo",
+				["name", "description"],
+				[[f"{test_body} short"], [f"{test_body} long", test_body, test_body]],
+				ignore_duplicates=True,
+			)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+
+	def test_bulk_insert_takes_time_and_decimal_values(self):
+		test_body = f"test_bulk_insert_types {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "Event Notifications", {"parent": test_body})
+		self.addCleanup(frappe.db.delete, "Currency", {"name": ("like", f"{test_body}%")})
+
+		for ignore_duplicates in (False, True):
+			frappe.db.bulk_insert(
+				"Event Notifications",
+				["name", "parent", "time"],
+				[
+					[
+						f"{test_body} {ignore_duplicates} 1",
+						test_body,
+						datetime.timedelta(hours=9, minutes=30),
+					],
+					[f"{test_body} {ignore_duplicates} 2", test_body, datetime.time(18, 15, 5)],
+				],
+				ignore_duplicates=ignore_duplicates,
+			)
+			frappe.db.bulk_insert(
+				"Currency",
+				["name", "smallest_currency_fraction_value"],
+				[[f"{test_body} {ignore_duplicates}", Decimal("0.05")]],
+				ignore_duplicates=ignore_duplicates,
+			)
+
+		self.assertCountEqual(
+			frappe.get_all("Event Notifications", filters={"parent": test_body}, pluck="time"),
+			[datetime.timedelta(hours=9, minutes=30), datetime.timedelta(hours=18, minutes=15, seconds=5)]
+			* 2,
+		)
+		self.assertEqual(
+			frappe.get_all(
+				"Currency",
+				filters={"name": ("like", f"{test_body}%")},
+				pluck="smallest_currency_fraction_value",
+			),
+			[0.05, 0.05],
+		)
+
+	def test_bulk_insert_skips_duplicates_when_asked(self):
+		name = f"test_bulk_insert_duplicate {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], [[name, "first"]])
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description"],
+			[[name, "second"], [f"{name} new", "third"]],
+			ignore_duplicates=True,
+		)
+
+		self.assertEqual(frappe.db.get_value("ToDo", name, "description"), "first")
+		self.assertEqual(frappe.db.get_value("ToDo", f"{name} new", "description"), "third")
 
 	def test_bulk_update(self):
 		test_body = f"test_bulk_update - {random_string(10)}"

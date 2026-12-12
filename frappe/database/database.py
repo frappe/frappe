@@ -66,6 +66,11 @@ IFNULL_PATTERN = re.compile(r"ifnull\(", flags=re.IGNORECASE)
 INDEX_PATTERN = re.compile(r"\s*\([^)]+\)\s*")
 SINGLE_WORD_PATTERN = re.compile(r'([`"]?)(tab([A-Z]\w+))\1')
 MULTI_WORD_PATTERN = re.compile(r'([`"])(tab([A-Z]\w+)( [A-Z]\w+)+)\1')
+BULK_INSERT_IGNORE_DUPLICATES = {
+	"mariadb": ("INSERT IGNORE", ""),
+	"sqlite": ("INSERT OR IGNORE", ""),
+	"postgres": ("INSERT", " ON CONFLICT DO NOTHING"),
+}
 
 # Query Types
 DDL_QUERY_TYPES = frozenset(("alter", "drop", "create", "truncate", "rename"))
@@ -1579,20 +1584,31 @@ class Database:
 		:param fields: list of fields
 		:params values: iterable of values
 		"""
-		table = frappe.qb.DocType(doctype)
-
-		query = frappe.qb.into(table).columns(fields)
-
-		if ignore_duplicates:
-			# Pypika does not have same api for ignoring duplicates
-			if frappe.conf.db_type in ("mariadb", "sqlite"):
-				query = query.ignore()
-			elif frappe.conf.db_type == "postgres":
-				query = query.on_conflict().do_nothing()
-
+		options = {"_skip_sqlite_transpilation": True} if self.db_type == "sqlite" else {}
+		rows_per_query = self._get_bulk_insert_rows_per_query(len(fields), chunk_size)
 		value_iterator = iter(values)
-		while value_chunk := tuple(itertools.islice(value_iterator, chunk_size)):
-			query.insert(*value_chunk).run()
+		while value_chunk := tuple(itertools.islice(value_iterator, rows_per_query)):
+			query = self._get_bulk_insert_query(doctype, fields, len(value_chunk), ignore_duplicates)
+			self.sql(query, _flatten_bulk_insert_rows(doctype, fields, value_chunk), **options)
+
+	def _get_bulk_insert_rows_per_query(self, field_count, chunk_size):
+		max_parameters = self._get_max_query_parameters()
+		if not max_parameters:
+			return chunk_size
+		return min(chunk_size, max(1, max_parameters // field_count))
+
+	def _get_max_query_parameters(self) -> int | None:
+		return None
+
+	def _get_bulk_insert_query(self, doctype, fields, row_count, ignore_duplicates):
+		insert, conflict_handler = "INSERT", ""
+		if ignore_duplicates:
+			insert, conflict_handler = BULK_INSERT_IGNORE_DUPLICATES[self.db_type]
+
+		table = get_table_name(doctype, wrap_in_backticks=True)
+		columns = ", ".join(f"`{field}`" for field in fields)
+		row = "(" + ", ".join(["%s"] * len(fields)) + ")"
+		return f"{insert} INTO {table} ({columns}) VALUES {', '.join([row] * row_count)}{conflict_handler}"
 
 	def create_sequence_table(self):
 		# MariaDB/Postgres have native sequences and need no backing table;
@@ -1648,6 +1664,14 @@ class Database:
 			)
 			.run(as_dict=1, pluck="routine_name")
 		)
+
+
+def _flatten_bulk_insert_rows(doctype: str, fields: list[str], rows: Sequence[Sequence[Any]]) -> list[Any]:
+	if any(len(row) != len(fields) for row in rows):
+		raise ValueError(
+			f"Each row inserted into {doctype} must have {len(fields)} values, one for each field"
+		)
+	return [value for row in rows for value in row]
 
 
 @contextmanager
