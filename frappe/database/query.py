@@ -366,12 +366,12 @@ class Engine:
 		wait: bool = True,
 		ignore_permissions: bool = True,
 		ignore_user_permissions: bool = False,
-		ignore_child_user_permissions: bool = False,
 		user: str | None = None,
 		parent_doctype: str | None = None,
 		reference_doctype: str | None = None,
 		or_filters: dict[str, FilterValue] | FilterValue | list[list | FilterValue] | None = None,
 		db_query_compat: bool = False,
+		ignore_child_user_permissions: bool = False,
 	) -> QueryBuilder:
 		"""Build a query with optional compatibility mode for legacy db_query behavior.
 
