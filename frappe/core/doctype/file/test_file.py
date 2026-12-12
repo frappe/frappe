@@ -1830,6 +1830,17 @@ class TestChildTableAttachments(IntegrationTestCase):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
 
 		cls.child_doctype = "Test Attachment Child"
+		cls.second_child_doctype = "Test Attachment Child 2"
+		cls.parent_doctype = "Test Attachment Parent"
+		cls.collision_parent_doctype = "Test Attachment Parent Collision"
+		# creating a DocType commits on MariaDB, so the class rollback cannot remove them
+		cls.addClassCleanup(
+			drop_test_doctypes,
+			cls.parent_doctype,
+			cls.collision_parent_doctype,
+			cls.child_doctype,
+			cls.second_child_doctype,
+		)
 		new_doctype(
 			cls.child_doctype,
 			istable=1,
@@ -1838,7 +1849,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.second_child_doctype = "Test Attachment Child 2"
 		new_doctype(
 			cls.second_child_doctype,
 			istable=1,
@@ -1847,7 +1857,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.parent_doctype = "Test Attachment Parent"
 		new_doctype(
 			cls.parent_doctype,
 			fields=[
@@ -1872,7 +1881,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.collision_parent_doctype = "Test Attachment Parent Collision"
 		new_doctype(
 			cls.collision_parent_doctype,
 			fields=[
@@ -1890,15 +1898,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 				{"role": "All", "read": 1},
 			],
 		).insert(ignore_if_duplicate=True)
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("DocType", cls.parent_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.collision_parent_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.child_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.second_child_doctype)
-		super().tearDownClass()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -2328,7 +2327,6 @@ class TestAttachmentsAccess(IntegrationTestCase):
 
 	def tearDown(self) -> None:
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 
 class TestFileUtils(IntegrationTestCase):
@@ -3113,7 +3111,6 @@ class TestFileListOwnerRestriction(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_other_user_file_count_excludes_owner_restricted_file(self):
 		frappe.set_user(self.OTHER)
