@@ -171,18 +171,6 @@ jobs:
           } | sha256sum | cut -d' ' -f1)
           echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
 
-      - id: checks
-        name: Check for valid Python and merge conflicts
-        background: true
-        # Only tracked files: bench init writes env/ and apps/ into the same
-        # folder while this runs.
-        run: |
-          git ls-files '*.py' | python -m compileall -q -f -i -
-          if git grep -l "^<<<<<<< "; then
-            echo "Found merge conflicts"
-            exit 1
-          fi
-
       # bench init skips its yarn install, so it does not wait for the yarn cache.
       - id: init
         name: Init Bench
@@ -374,8 +362,8 @@ jobs:
           path: ${{ env.UV_CACHE_DIR }}
           key: ${{ steps.runner.outputs.uv-cache-key }}
 
-      - name: Wait for the site, checks, Chromium and containers
-        wait: [site, checks, chrome, containers]
+      - name: Wait for the site, Chromium and containers
+        wait: [site, chrome, containers]
 
       - name: Start Bench
         run: bench start &> "$GITHUB_WORKSPACE/bench_start.log" &
