@@ -18,6 +18,8 @@ export interface UseKeyboardRowOptions {
   rowBox: (index: number) => RowBox | null;
   /** The px a sticky header covers at the viewport's top. */
   stickyTop: () => number;
+  /** The keyboard row is drawn; with virtual rows it may not be. Without it, every row is drawn. */
+  isMounted?: () => boolean;
   /** Opens the row as a click on it does; `newTab` opens its link in a new tab. */
   open: (key: string, options: { newTab: boolean }) => void;
 }
@@ -55,9 +57,16 @@ export function useKeyboardRow(
     scrollToRow(next);
   }
 
-  function open({ newTab = false }: { newTab?: boolean } = {}) {
+  /** Opens the keyboard row; one that is not drawn is first scrolled into view and drawn. */
+  async function open({ newTab = false }: { newTab?: boolean } = {}) {
     if (!options.enabled() || index.value < 0) return;
-    options.open(keyboardRow.value as string, { newTab });
+    const key = keyboardRow.value as string;
+    if (!newTab && options.isMounted?.() === false) {
+      scrollToRow(index.value);
+      // the scroll event, and the rows drawn on it, come before the next frame
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    options.open(key, { newTab });
   }
 
   function getStartIndex(delta: 1 | -1, count: number) {
