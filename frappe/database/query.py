@@ -1869,6 +1869,7 @@ class Engine:
 		"""Exclude parents containing a stored child Link value denied by User Permissions.
 
 		This mirrors `has_user_permission`; target DocType permissions do not restrict the parent.
+		Virtual child tables have no stored rows, so unlike `has_user_permission` they are not checked.
 		"""
 		if self.ignore_user_permissions:
 			return []
