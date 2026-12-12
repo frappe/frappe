@@ -47,7 +47,7 @@ from frappe.desk.doctype.sidebar.test_sidebar import (
 )
 from frappe.model.sync import remove_orphan_entities
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since
+from frappe.tests.utils import delete_audit_records, recording_audit_records
 from frappe.utils import get_user_by_email
 
 USER = "test-dock-prefs@example.com"
@@ -364,7 +364,7 @@ class DockTestCase(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		frappe.set_user("Administrator")
-		cls.started = frappe.utils.now_datetime()
+		cls.audit_records = cls.enterClassContext(recording_audit_records())
 		cls._fixtures = ExitStack()
 		for module in TRIO:
 			cls._fixtures.enter_context(sidebarless_module(module))
@@ -377,7 +377,7 @@ class DockTestCase(IntegrationTestCase):
 			frappe.db.rollback()
 			frappe.set_user("Administrator")
 			cls._fixtures.close()
-			delete_audit_records_since(cls.started)
+			delete_audit_records(cls.audit_records)
 			frappe.db.commit()  # nosemgrep
 		finally:
 			super().tearDownClass()
@@ -1918,7 +1918,7 @@ class TestTheExportRoad(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.started = frappe.utils.now_datetime()
+		self.audit_records = self.enterContext(recording_audit_records())
 		self.root = tempfile.mkdtemp(prefix="zz-dock-export-")
 		self.addCleanup(shutil.rmtree, self.root, True)
 		self.enterContext(app_rooted_at(self.APP, self.root))
@@ -1937,7 +1937,7 @@ class TestTheExportRoad(IntegrationTestCase):
 		delete_user(self.DESK_USER)
 		clear_arrangements_for(self.APP)
 		self.drop_modules()
-		delete_audit_records_since(self.started)
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
 	def make_modules(self):

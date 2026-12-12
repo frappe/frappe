@@ -37,7 +37,7 @@ from frappe.desk.doctype.sidebar.sidebar import (
 from frappe.desk.doctype.sidebar_item.sidebar_item import payload_columns
 from frappe.desk.doctype.workspace.workspace import PRIVATE_MODULE, ensure_module
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since
+from frappe.tests.utils import delete_audit_records, recording_audit_records
 from frappe.utils import get_user_by_email
 
 MODULE = "Test Sidebar Module"
@@ -1273,7 +1273,7 @@ class TestSidebarStandard(IntegrationTestCase):
 	"""
 
 	def setUp(self):
-		self.started = frappe.utils.now_datetime()
+		self.audit_records = self.enterContext(recording_audit_records())
 		frappe.set_user("Administrator")
 		if not frappe.db.exists("Module Def", MODULE):
 			with no_developer_mode():
@@ -1293,7 +1293,7 @@ class TestSidebarStandard(IntegrationTestCase):
 		# durable and the framework's rollback will not undo it. Commit the cleanup too, or a
 		# standard row for a module with no folder outlives the test and breaks every later
 		# save of it.
-		delete_audit_records_since(self.started)
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_module_content(self):
@@ -1631,7 +1631,7 @@ class TestAppRootedSidebar(IntegrationTestCase):
 	"""
 
 	def setUp(self):
-		self.started = frappe.utils.now_datetime()
+		self.audit_records = self.enterContext(recording_audit_records())
 		frappe.set_user("Administrator")
 		self.app_path = frappe.get_app_path("frappe")
 		self.clear_sidebars()
@@ -1641,7 +1641,7 @@ class TestAppRootedSidebar(IntegrationTestCase):
 		self.clear_sidebars()
 		# `remove_orphan_entities` commits, so a row written before it is already durable and
 		# the framework's rollback will not take it back out.
-		delete_audit_records_since(self.started)
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_sidebars(self):
@@ -2279,7 +2279,7 @@ class TestAppSidebarLayer(IntegrationTestCase):
 	"""
 
 	def setUp(self):
-		self.started = frappe.utils.now_datetime()
+		self.audit_records = self.enterContext(recording_audit_records())
 		frappe.set_user("Administrator")
 		if not frappe.db.exists("Module Def", MODULE):
 			with no_developer_mode():
@@ -2297,7 +2297,7 @@ class TestAppSidebarLayer(IntegrationTestCase):
 			frappe.delete_doc("Module Def", MODULE, force=True, ignore_missing=True)
 		# `remove_orphan_entities` commits, so anything written before it is already durable and
 		# the framework's rollback will not undo it. See `TestSidebarStandard.tearDown`.
-		delete_audit_records_since(self.started)
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
 	def clear_module_content(self):

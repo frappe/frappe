@@ -28,7 +28,7 @@ from frappe.permissions import (
 	clear_user_permissions_for_doctype,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records_since, delete_committed_docs
+from frappe.tests.utils import delete_audit_records, delete_committed_docs, recording_audit_records
 
 REF_DOCTYPE = "ToDo"
 ADMIN_ONLY_DOCTYPE = "User"  # Desk users cannot create User docs.
@@ -95,7 +95,7 @@ class TestDocumentTemplate(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.started = frappe.utils.now_datetime()
+		cls.audit_records = cls.enterClassContext(recording_audit_records())
 		cls.had_custom_perms = bool(frappe.db.exists("Custom DocPerm", {"parent": "Document Template"}))
 		_ensure_template_manager_role()
 		_delete_test_templates()
@@ -105,7 +105,7 @@ class TestDocumentTemplate(IntegrationTestCase):
 	def tearDownClass(cls):
 		try:
 			_drop_template_manager_role(keep_custom_perms=cls.had_custom_perms)
-			delete_audit_records_since(cls.started)
+			delete_audit_records(cls.audit_records)
 			frappe.db.commit()  # nosemgrep
 		finally:
 			super().tearDownClass()
