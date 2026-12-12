@@ -48,6 +48,7 @@ from frappe.permissions import (
 	sync_custom_perms_with_standard,
 )
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils.business_modules import validate_show_for_module
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -244,6 +245,9 @@ class DocType(Document):
 		self.set("can_change_name_type", validate_autoincrement_autoname(self))
 		self.validate_document_type()
 		validate_fields(self)
+		# not in validate_fields: that also runs on other saves, for fields nobody changed
+		for d in self.fields:
+			validate_show_for_module(d, self.name)
 		self.validate_decimal_lengths()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
