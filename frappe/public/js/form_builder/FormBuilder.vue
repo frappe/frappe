@@ -1,14 +1,22 @@
 <script setup>
 import Sidebar from "./components/Sidebar.vue";
 import Tabs from "./components/Tabs.vue";
+import WebFormPage from "./components/WebFormPage.vue";
 import { computed, onMounted, watch, ref, provide } from "vue";
 import { useStore } from "./store";
-import { onClickOutside } from "@vueuse/core";
+import { onClickOutside, onKeyStroke } from "@vueuse/core";
 
 let store = useStore();
 
 let should_render = computed(() => {
 	return Object.keys(store.form.layout).length !== 0;
+});
+
+// a web form's canvas is the page, so properties open only for a selected field
+let show_sidebar = computed(() => !store.is_web_form || Boolean(store.form.selected_field));
+
+onKeyStroke("Escape", () => {
+	if (store.is_web_form && store.not_using_input) store.form.selected_field = null;
 });
 
 let container = ref(null);
@@ -39,11 +47,17 @@ onMounted(() => store.fetch());
 		@click="store.form.selected_field = null"
 	>
 		<div class="form-container">
-			<div class="form-main" :class="[store.preview ? 'preview' : '']">
-				<Tabs />
+			<div
+				class="form-main"
+				:class="{ preview: store.preview, 'web-form-canvas': store.is_web_form }"
+			>
+				<WebFormPage v-if="store.is_web_form">
+					<Tabs />
+				</WebFormPage>
+				<Tabs v-else />
 			</div>
 		</div>
-		<div class="form-controls" @click.stop>
+		<div v-if="show_sidebar" class="form-controls" @click.stop>
 			<div class="form-sidebar">
 				<Sidebar />
 			</div>
@@ -82,6 +96,31 @@ onMounted(() => store.fetch());
 		border: 1px solid var(--border-color);
 		background-color: var(--card-bg);
 		margin: 5px;
+	}
+
+	// the page draws its own cards, and the portal gives inputs the full column
+	.form-main.web-form-canvas {
+		border: none;
+		background-color: transparent;
+		margin: 0;
+		min-height: calc(100vh - 140px);
+		padding: 0 var(--padding-md);
+
+		:deep(.tab-content-container) {
+			padding: 0 var(--padding-xs) var(--padding-xs);
+		}
+
+		:deep(.tab-contents) {
+			max-height: none;
+		}
+
+		:deep(.section-columns.has-one-column .field) {
+			input.form-control,
+			.signature-field,
+			.select-input {
+				width: 100%;
+			}
+		}
 	}
 
 	.form-sidebar,
@@ -278,7 +317,7 @@ onMounted(() => store.fetch());
 		}
 	}
 
-	.form-main > :deep(div:first-child:not(.tab-header)) {
+	.form-main:not(.web-form-canvas) > :deep(div:first-child:not(.tab-header)) {
 		max-height: calc(100vh - 175px);
 	}
 }

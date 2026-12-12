@@ -64,6 +64,7 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
 		frm.trigger("add_publish_button");
+		frm.trigger("add_preview_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
 	},
@@ -72,6 +73,15 @@ frappe.ui.form.on("Web Form", {
 		if (frm.doc.__onload?.created_doctype_deleted) {
 			show_created_doctype_deleted(frm);
 		}
+	},
+
+	banner_image: sync_builder_page_header,
+
+	introduction_text: sync_builder_page_header,
+
+	route(frm) {
+		// a route typed by hand stops following the title; keyed by docname, as Desk reuses frm
+		if (frm.doc.route !== route_from_title(frm)) frm._route_edited_for = frm.docname;
 	},
 
 	on_tab_change: function (frm) {
@@ -134,10 +144,14 @@ frappe.ui.form.on("Web Form", {
 			.html(frappe.utils.icon("external-link", "sm"));
 	},
 
+	add_preview_button(frm) {
+		frm.add_custom_button(__("Preview"), () => open_page_preview(frm));
+	},
+
 	add_publish_button(frm) {
 		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
 			frm.set_value("published", !frm.doc.published);
-			frm.save();
+			frm.save().then(() => frm.doc.published && show_live_alert(frm));
 		});
 	},
 
@@ -150,14 +164,29 @@ frappe.ui.form.on("Web Form", {
 				});
 				return;
 			}
-
-			// flush first, or fields only on the canvas show unticked and get added twice
-			flush_form_builder(frm);
-
-			get_fields_for_doctype(frm.doc.doc_type).then(
-				(fields) => new GetFieldsDialog(frm, fields)
-			);
+			open_get_fields_dialog(frm);
 		});
+	},
+
+	use_existing_doc_type(frm) {
+		frappe.prompt(
+			{
+				label: __("DocType"),
+				fieldname: "doc_type",
+				fieldtype: "Link",
+				options: "DocType",
+				only_select: 1,
+				reqd: 1,
+				description: __(
+					"Its fields are added to this form, and responses are stored in it."
+				),
+			},
+			({ doc_type }) => {
+				frm.set_value("doc_type", doc_type).then(() => open_get_fields_dialog(frm));
+			},
+			__("Use an existing DocType"),
+			__("Next")
+		);
 	},
 
 	set_fields(frm) {
@@ -216,10 +245,10 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	title: function (frm) {
-		if (frm.doc.__islocal) {
-			var page_name = frm.doc.title.toLowerCase().replace(/ /g, "-");
-			frm.set_value("route", page_name);
+		if (frm.doc.__islocal && frm._route_edited_for !== frm.docname) {
+			frm.set_value("route", route_from_title(frm));
 		}
+		sync_builder_page_header(frm);
 	},
 
 	doc_type: function (frm) {
@@ -1007,6 +1036,34 @@ function apply_doc_type(frm) {
 	render_form_builder(frm);
 }
 
+function route_from_title(frm) {
+	return (frm.doc.title || "").toLowerCase().replace(/ /g, "-");
+}
+
+function open_get_fields_dialog(frm) {
+	// flush first, or fields only on the canvas show unticked and get added twice
+	flush_form_builder(frm);
+
+	get_fields_for_doctype(frm.doc.doc_type).then((fields) => new GetFieldsDialog(frm, fields));
+}
+
+function show_live_alert(frm) {
+	const url = `${window.location.host}/${frm.doc.route}`;
+	frappe.show_alert(
+		{
+			message: __("Live at {0}. {1}", [
+				`<a href="/${encodeURI(
+					frm.doc.route
+				)}" target="_blank" rel="noopener">${frappe.utils.escape_html(url)}</a>`,
+				`<a data-action="change_route">${__("Change")}</a>`,
+			]),
+			indicator: "green",
+		},
+		10,
+		{ change_route: () => frm.scroll_to_field("route") }
+	);
+}
+
 function has_value_fields(frm) {
 	return (frm.doc.web_form_fields || []).some((d) => !is_layout_field(d));
 }
@@ -1090,6 +1147,25 @@ function sync_form_sidebar(frm) {
 	const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
 	// is_new() is undefined on a saved doc, and toggleClass flips on an undefined state
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
+}
+
+// ?preview=1 serves an unpublished form to its editors; the tab shows the saved form
+function open_page_preview(frm) {
+	const url = () => `/${frm.doc.route}/new?preview=1`;
+	if (!frm.is_new() && !frm.is_dirty()) {
+		window.open(url(), "_blank");
+		return;
+	}
+	// opened before the save, since browsers block tabs opened after an await
+	const tab = window.open("", "_blank");
+	frm.save().then(
+		() => (tab.location = url()),
+		() => tab.close()
+	);
+}
+
+function sync_builder_page_header(frm) {
+	get_form_builder(frm)?.store.sync_page_header();
 }
 
 // the builder is a singleton, and Web Forms share one frm, so check the document too

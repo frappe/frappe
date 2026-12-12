@@ -432,6 +432,39 @@ class TestWebForm(IntegrationTestCase):
 		self.assertIn('data-path="manage-events/new"', content)
 		self.assertIn('source-type="Generator"', content)
 
+	def test_unpublished_web_form_renders_only_as_preview_for_editors(self):
+		from frappe.website.doctype.web_form.web_form import get_published_web_forms
+
+		frappe.db.set_value("Web Form", "manage-events", "published", 0)
+		get_published_web_forms.clear_cache()
+		self.addCleanup(get_published_web_forms.clear_cache)
+		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
+		page_marker = 'data-doctype="Web Form"'
+
+		def render(user, query_string=""):
+			frappe.set_user(user)
+			frappe.local.form_dict = frappe._dict(preview=1) if query_string else frappe._dict()
+			set_request(method="GET", path="manage-events/new", query_string=query_string)
+			return get_response_content("manage-events/new")
+
+		self.assertIn(page_marker, render("Administrator", "preview=1"))
+		self.assertNotIn(page_marker, render("Administrator"))
+		self.assertNotIn(page_marker, render("Guest", "preview=1"))
+
+	def test_only_editors_can_submit_an_unpublished_web_form(self):
+		frappe.db.set_value("Web Form", "manage-events", "published", 0)
+		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
+		frappe.clear_document_cache("Web Form", "manage-events")
+		doc = {"doctype": "Event", "subject": "_Test Unpublished Submit", "starts_on": "2014-09-09"}
+
+		with test_user(roles=["Blogger"]) as user, self.set_user(user.name):
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+
+		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
+			accept(web_form="manage-events", data=json.dumps(doc))
+			self.assertTrue(frappe.db.exists("Event", {"subject": doc["subject"]}))
+
 	def test_webform_html_meta_is_added(self):
 		set_request(method="GET", path="manage-events/new")
 		content = self.normalize_html(get_response_content("manage-events/new"))
