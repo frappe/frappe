@@ -14,6 +14,12 @@ class TestSystemConsole(IntegrationTestCase):
 		cls.enterClassContext(cls.enable_safe_exec())
 		return super().setUpClass()
 
+	def setUp(self):
+		super().setUp()
+		# run() commits a Console Log for every call, so the rollback does not remove them
+		logs_before = set(frappe.get_all("Console Log", pluck="name"))
+		self.addCleanup(_delete_new_console_logs, logs_before)
+
 	def test_system_console(self):
 		system_console = frappe.get_doc("System Console")
 		system_console.console = 'log("hello")'
@@ -68,3 +74,11 @@ class TestSystemConsole(IntegrationTestCase):
 
 		self.assertIn(frappe.db.sql("SELECT pg_backend_pid()")[0][0], process_ids)
 		self.assertNotIn(other_database.sql("SELECT pg_backend_pid()")[0][0], process_ids)
+
+
+def _delete_new_console_logs(logs_before):
+	frappe.db.rollback()
+	if new_logs := set(frappe.get_all("Console Log", pluck="name")) - logs_before:
+		# a Console Log refuses deletion through its controller
+		frappe.db.delete("Console Log", {"name": ("in", list(new_logs))})
+		frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
