@@ -996,6 +996,8 @@ body {
 	}
 
 	.codex-editor {
+		position: relative;
+		z-index: 1;
 		min-height: calc(100vh - 165px);
 
 		.codex-editor__redactor {
@@ -1085,6 +1087,7 @@ body {
 				}
 
 				.ce-block__content {
+					position: relative;
 					max-width: 100%;
 					height: 100%;
 					padding: 7px;

@@ -268,6 +268,9 @@ frappe.ui.form.on("Number Card", {
 			if (!frm.has_perm("write")) {
 				return;
 			}
+			if (frm.doc.type == "Report" && !frappe.views.QueryReport) {
+				return frappe.views.load_reports().then(() => table.trigger("click"));
+			}
 
 			if (!frappe.boot.developer_mode && frm.doc.is_standard) {
 				frappe.throw(__("Cannot edit filters for standard number cards"));
