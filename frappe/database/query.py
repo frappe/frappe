@@ -366,6 +366,7 @@ class Engine:
 		wait: bool = True,
 		ignore_permissions: bool = True,
 		ignore_user_permissions: bool = False,
+		ignore_child_user_permissions: bool = False,
 		user: str | None = None,
 		parent_doctype: str | None = None,
 		reference_doctype: str | None = None,
@@ -379,6 +380,8 @@ class Engine:
 			This is kept optional to not break existing code that relies on the original query builder behaviour.
 			ignore_user_permissions: Ignore user permissions for the query.
 				Useful for link search queries when the link field has `ignore_user_permissions` set.
+			ignore_child_user_permissions: Skip only the User Permission check on child table Link fields.
+				The caller must check the rows it gets.
 			validate_filters: DEPRECATED. Will be removed in future versions.
 		"""
 
@@ -393,6 +396,7 @@ class Engine:
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
+		self.ignore_child_user_permissions = ignore_child_user_permissions
 		self._user_permissions = None
 		self.field_aliases = set()
 		self.db_query_compat = db_query_compat
@@ -1871,7 +1875,7 @@ class Engine:
 		This mirrors `has_user_permission`; target DocType permissions do not restrict the parent.
 		Virtual child tables have no stored rows, so unlike `has_user_permission` they are not checked.
 		"""
-		if self.ignore_user_permissions:
+		if self.ignore_user_permissions or self.ignore_child_user_permissions:
 			return []
 
 		user_permissions = self._get_user_permissions()

@@ -57,6 +57,7 @@ class DatabaseQuery:
 		*,
 		parent_doctype: str | None = None,
 		ignore_user_permissions: bool = False,
+		ignore_child_user_permissions: bool = False,
 	) -> list:
 		"""Execute a database query using the Query Builder engine.
 
@@ -93,6 +94,8 @@ class DatabaseQuery:
 			parent_doctype: Parent doctype for child table queries.
 			ignore_user_permissions: Ignore user permissions for the query.
 				Useful for link search queries when the link field has `ignore_user_permissions` set.
+			ignore_child_user_permissions: Skip only the User Permission check on child table Link fields.
+				The caller must check the rows it gets.
 
 		Returns:
 			Query results as list of dicts (default) or list of lists (as_list=True).
@@ -205,6 +208,7 @@ class DatabaseQuery:
 			"distinct": distinct,
 			"ignore_permissions": ignore_permissions,
 			"ignore_user_permissions": ignore_user_permissions,
+			"ignore_child_user_permissions": ignore_child_user_permissions,
 			"user": user,
 			"parent_doctype": parent_doctype,
 			"reference_doctype": reference_doctype,
