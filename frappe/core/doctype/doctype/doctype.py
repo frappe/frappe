@@ -36,7 +36,7 @@ from frappe.model import (
 )
 from frappe.model.docfield import supports_translation
 from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
-from frappe.model.meta import Meta
+from frappe.model.meta import Meta, get_default_df
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
 from frappe.permissions import (
@@ -245,6 +245,7 @@ class DocType(Document):
 		self.validate_document_type()
 		validate_fields(self)
 		self.validate_decimal_lengths()
+		self.validate_field_changes()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
 		if not self.istable:
@@ -264,11 +265,26 @@ class DocType(Document):
 			self.before_update = frappe.get_doc("DocType", self.name)
 			self.setup_fields_to_fetch()
 			self.validate_field_name_conflicts()
+			self.validate_child_table_in_use()
 
 		check_email_append_to(self)
 
 		if self.default_print_format and not self.custom:
 			frappe.throw(_("Standard DocType cannot have default print format, use Customize Form"))
+
+	def validate_child_table_in_use(self):
+		if self.istable or not self.before_update.istable or frappe.flags.in_import:
+			return
+
+		from frappe.desk.form.linked_with import get_parent_doctypes
+
+		if used_in := get_parent_doctypes([self.name])[self.name]:
+			frappe.throw(
+				_("{0} is used as a table in {1}").format(
+					frappe.bold(self.name), ", ".join(frappe.bold(dt) for dt in sorted(set(used_in)))
+				),
+				title=_("Not Allowed"),
+			)
 
 	def validate_field_name_conflicts(self):
 		"""Check if field names dont conflict with controller properties and methods"""
@@ -1009,6 +1025,13 @@ class DocType(Document):
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
 
+	def validate_field_changes(self):
+		previous = self.get_doc_before_save()
+		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
+		fields = self.fields + (frappe.get_meta(self.name).get_custom_fields() if previous else [])
+		for df in self.fields:
+			validate_field_change(df, old_fields.get(df.fieldname), self.name, fields)
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -1118,6 +1141,11 @@ class DocType(Document):
 	def validate_nestedset(self):
 		if not self.get("is_tree"):
 			return
+		if self.issingle:
+			frappe.throw(
+				_("Single DocType {0} cannot be a Tree").format(frappe.bold(self.name)),
+				title=_("Not Allowed"),
+			)
 		self.add_nestedset_fields()
 
 		if not self.nsm_parent_field:
@@ -1487,6 +1515,85 @@ def validate_decimal_length(df, old_df=None):
 		)
 
 
+def validate_field_change(df, old_df, doctype, fields=None):
+	if (
+		frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or frappe.flags.in_import
+		or frappe.flags.in_create_custom_fields
+	):
+		return
+
+	fields = [
+		f
+		for f in (frappe.get_meta(doctype).fields if fields is None else fields)
+		if f.fieldname != df.fieldname
+	]
+	fields.append(df)
+
+	def changed(*properties, cast=cstr):
+		return not old_df or any(cast(old_df.get(p)) != cast(df.get(p)) for p in properties)
+
+	if df.fieldtype in ("Int", "Float", "Currency", "Percent") and changed(
+		"min_value", "max_value", cast=flt
+	):
+		min_value, max_value = flt(df.min_value), flt(df.max_value)
+		if df.fieldtype == "Int":
+			min_value, max_value = cint(min_value), cint(max_value)
+
+		if min_value and max_value and min_value > max_value:
+			frappe.throw(
+				_("Min Value ({0}) for {1} cannot be greater than its Max Value ({2}).").format(
+					min_value, frappe.bold(df.label or df.fieldname), max_value
+				),
+				title=_("Not Allowed"),
+			)
+
+	if df.fieldtype == "Link" and df.options and changed("fieldtype", "options"):
+		if frappe.db.get_value("DocType", df.options, "issingle"):
+			frappe.throw(
+				_("{0}: Options cannot be a Single DocType for field {1}").format(
+					doctype, df.label or df.fieldname
+				),
+				WrongOptionsDoctypeLinkError,
+				title=_("Not Allowed"),
+			)
+
+		for field in fields:
+			if (field.get("fetch_from") or "").strip().split(".")[0] == df.fieldname:
+				check_fetch_from(field, fields, doctype)
+
+	if changed("fetch_from", cast=lambda value: cstr(value).strip()):
+		check_fetch_from(df, fields, doctype)
+
+
+def check_fetch_from(df, fields, doctype):
+	fetch_from = (df.get("fetch_from") or "").strip()
+	if "." not in fetch_from or df.fieldtype in no_value_fields:
+		return
+
+	link_fieldname, target_fieldname = fetch_from.split(".", 1)[0], fetch_from.split(".")[-1]
+	link_df = next((f for f in fields if f.fieldname == link_fieldname), None)
+	if link_df and link_df.fieldtype == "Dynamic Link":
+		return
+
+	target_df = None
+	if link_df and link_df.fieldtype == "Link" and link_df.options:
+		target_df = get_default_df(target_fieldname) or (
+			next((f for f in fields if f.fieldname == target_fieldname), None)
+			if link_df.options == doctype
+			else frappe.get_meta(link_df.options).get_field(target_fieldname)
+		)
+
+	if not target_df or target_df.fieldtype in no_value_fields or target_df.get("is_virtual"):
+		frappe.throw(
+			_('Please check the value of "Fetch From" set for field {0}').format(
+				frappe.bold(df.label or df.fieldname)
+			),
+			title=_("Wrong Fetch From value"),
+		)
+
+
 # this is separate because it is also called via custom field
 def validate_fields(meta: Meta):
 	"""Validate doctype fields. Checks
@@ -1755,6 +1862,12 @@ def validate_fields(meta: Meta):
 
 		df = meta.get("fields", filters={"fieldname": meta.title_field})[0]
 		if df:
+			if df.fieldtype in no_value_fields:
+				frappe.throw(
+					_("Title field cannot be of type {0}").format(df.fieldtype),
+					InvalidFieldNameError,
+					title=_("Not Allowed"),
+				)
 			_validate_title_field_pattern(df.options)
 			_validate_title_field_pattern(df.default)
 
@@ -2351,7 +2464,7 @@ def check_email_append_to(doc):
 	doc.sender_field = doc.sender_field.strip() if doc.sender_field else None
 	sender_field = get_field(doc, doc.sender_field)
 
-	if doc.sender_field and not sender_field:
+	if not sender_field:
 		frappe.throw(_("Select a valid Sender Field for creating documents from Email"))
 
 	if sender_field.options != "Email":

@@ -269,6 +269,27 @@ class TestCustomField(IntegrationTestCase):
 		delete_custom_fields({doctype: [{"fieldname": fieldnames[3]}]}, bypass_hooks=True)
 		self.assertFalse(field_exists(fieldnames[3]))
 
+	def test_fetch_from_must_name_a_link_field_and_its_target(self):
+		def custom_field(fetch_from):
+			return frappe.get_doc(
+				doctype="Custom Field",
+				dt="ToDo",
+				label="test_" + frappe.generate_hash(length=10),
+				fetch_from=fetch_from,
+			)
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "Fetch From", custom_field("allocated_to.no_such_field").insert
+		)
+
+		field = custom_field("allocated_to.full_name").insert()
+		self.addCleanup(frappe.db.commit)  # nosemgrep
+		self.addCleanup(frappe.delete_doc, "Custom Field", field.name)
+		frappe.db.set_value("Custom Field", field.name, "fetch_from", "allocated_to.no_such_field")
+		field.reload()
+		field.label = "test_" + frappe.generate_hash(length=10)
+		field.save()
+
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_fieldname_fits_postgres_identifier(self):
 		field = frappe.get_doc(
