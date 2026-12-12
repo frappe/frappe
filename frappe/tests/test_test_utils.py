@@ -33,6 +33,22 @@ class TestTestUtils(IntegrationTestCase):
 		self.assertTrue(SkipsSuperTearDown().run(TestResult()).wasSuccessful())
 		self.assertFalse(frappe.db.exists("ToDo", {"description": description}))
 
+	def test_rollback_undoes_writes_made_before_a_nested_test(self):
+		description = f"rollback {frappe.generate_hash()}"
+
+		class Inner(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=f"{description} inner").insert()
+
+		class Outer(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=description).insert()
+				self.assertTrue(Inner().run(TestResult()).wasSuccessful())
+				self.assertTrue(frappe.db.exists("ToDo", {"description": description}))
+
+		self.assertTrue(Outer().run(TestResult()).wasSuccessful())
+		self.assertFalse(frappe.db.exists("ToDo", {"description": ("like", f"{description}%")}))
+
 	def test_thread_locals(self):
 		frappe.flags.temp_flag_to_be_discarded = True
 

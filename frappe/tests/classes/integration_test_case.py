@@ -1,5 +1,6 @@
 import copy
 import faulthandler
+import itertools
 import logging
 import sys
 from contextlib import AbstractContextManager, contextmanager
@@ -92,7 +93,9 @@ class IntegrationTestCase(UnitTestCase):
 		super().tearDown()
 
 	def run(self, result=None):
-		frappe.db.savepoint(_TEST_SAVEPOINT)
+		# a test can run another test inside it, so each run needs its own savepoint
+		self._savepoint = f"{_TEST_SAVEPOINT}_{next(_savepoint_ids)}"
+		frappe.db.savepoint(self._savepoint)
 		self._queued_callbacks = {name: len(getattr(frappe.db, name)) for name in _TRANSACTION_CALLBACKS}
 		return super().run(result)
 
@@ -100,7 +103,7 @@ class IntegrationTestCase(UnitTestCase):
 		try:
 			return super().doCleanups()
 		finally:
-			_rollback_test(getattr(self, "_queued_callbacks", None))
+			_rollback_test(self._savepoint, getattr(self, "_queued_callbacks", None))
 			frappe.local.request_cache.clear()
 
 	@contextmanager
@@ -210,10 +213,11 @@ def _commit_watcher():
 
 
 _TEST_SAVEPOINT = "integration_test"
+_savepoint_ids = itertools.count()
 _TRANSACTION_CALLBACKS = ("before_commit", "after_commit", "before_rollback", "after_rollback")
 
 
-def _rollback_test(queued_callbacks):
+def _rollback_test(savepoint, queued_callbacks):
 	"""Undo the test's uncommitted writes, keeping what `setUpClass` left uncommitted.
 
 	Runs the rollback callbacks the test queued, which clear caches and remove written files, and
@@ -226,7 +230,9 @@ def _rollback_test(queued_callbacks):
 	}
 	try:
 		_run_callbacks(added["before_rollback"])
-		frappe.db.rollback(save_point=_TEST_SAVEPOINT)
+		frappe.db.rollback(save_point=savepoint)
+		# rolling back keeps the savepoint, and each one held open is a subtransaction on Postgres
+		frappe.db.release_savepoint(savepoint)
 	except Exception:
 		_rollback_db()
 		rolled_back_fully = True
