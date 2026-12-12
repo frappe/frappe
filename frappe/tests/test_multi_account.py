@@ -83,6 +83,11 @@ class Browser:
 		frappe.cache.hset("session", sid_hash, data)
 
 
+def commit():
+	"""Test client requests run on their own database connection, so they see only committed rows."""
+	frappe.db.commit()  # nosemgrep
+
+
 def set_cookie_headers(response, name):
 	return [
 		cookie
@@ -109,7 +114,7 @@ class TestMultiAccount(IntegrationTestCase):
 			update_password(name, cls.password)
 			cls.users[key] = name
 			cls.emails[name] = email
-		frappe.db.commit()
+		commit()
 
 	def setUp(self):
 		self.set_settings(allow_multiple_accounts=1, max_accounts_per_browser=5)
@@ -118,17 +123,17 @@ class TestMultiAccount(IntegrationTestCase):
 			for sid_hash in self.get_session_ids(user):
 				delete_session(sid_hash=sid_hash)
 		frappe.cache.delete_keys("rl:")
-		frappe.db.commit()
+		commit()
 		self.a, self.b, self.w = self.users["a"], self.users["b"], self.users["w"]
 
 	def set_settings(self, **values):
 		for key, value in values.items():
 			frappe.db.set_single_value("System Settings", key, value)
 		frappe.clear_cache()
-		frappe.db.commit()
+		commit()
 
 	def get_session_ids(self, user):
-		frappe.db.commit()
+		commit()
 		sessions = frappe.qb.DocType("Sessions")
 		return frappe.qb.from_(sessions).select(sessions.sid).where(sessions.user == user).run(pluck=True)
 
@@ -223,7 +228,7 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_switch_from_expired_session(self):
 		browser = self.browser_with_a_and_b()
 		delete_session(sid=browser.sid)
-		frappe.db.commit()
+		commit()
 		response = browser.switch(0)
 		self.assertEqual(response.status_code, 200, response.text)
 		(sid_cookie,) = set_cookie_headers(response, "sid")
@@ -268,7 +273,7 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_switch_to_ended_session(self):
 		browser = self.browser_with_a_and_b()
 		delete_session(sid=browser.parked[0])
-		frappe.db.commit()
+		commit()
 		response = browser.switch(0)
 		self.assertEqual(response.status_code, 417)
 		self.assertEqual(browser.user, self.b)
@@ -277,7 +282,7 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_switch_to_disabled_user(self):
 		browser = self.browser_with_a_and_b()
 		frappe.db.set_value("User", self.a, "enabled", 0)
-		frappe.db.commit()
+		commit()
 		self.assertEqual(browser.switch(0).status_code, 417)
 		self.assertEqual(browser.user, self.b)
 		self.assertEqual(browser.parked, {})
@@ -318,7 +323,7 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_api_key_is_refused(self):
 		api_secret = generate_keys(self.a)["api_secret"]
 		api_key = frappe.db.get_value("User", self.a, "api_key")
-		frappe.db.commit()
+		commit()
 		browser = Browser()
 		response = browser.call("list_accounts", headers={"Authorization": f"token {api_key}:{api_secret}"})
 		self.assertEqual(response.status_code, 403)

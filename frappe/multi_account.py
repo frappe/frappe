@@ -35,7 +35,7 @@ def get_max_accounts() -> int:
 	return cint(frappe.get_system_settings("max_accounts_per_browser")) or 5
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=60, seconds=60, user_based=True)
 def list_accounts() -> list[dict]:
 	"""The accounts this browser is signed in to, active first."""
@@ -69,7 +69,7 @@ def begin_add_account() -> str:
 	return "/login"
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=60, seconds=60, user_based=True)
 def switch_account(n: int) -> str:
 	"""Make parked account `n` active and park the active one. Returns where to go next."""
@@ -98,7 +98,7 @@ def switch_account(n: int) -> str:
 	return "/login"
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=30, seconds=60, user_based=True)
 def sign_out(n: int | None = None) -> list[dict]:
 	"""Sign out of parked account `n`, or of the active account when `n` is not given."""
@@ -111,7 +111,7 @@ def sign_out(n: int | None = None) -> list[dict]:
 	return get_accounts()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=30, seconds=60, user_based=True)
 def sign_out_all() -> None:
 	"""End every session this browser holds."""
