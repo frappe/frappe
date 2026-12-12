@@ -442,7 +442,7 @@ def _get_doctypes_for_module_def(app, module_def):
 @click.option(
 	"--timings-path",
 	default=None,
-	help="Path to a JSON or JUnit XML file with historical module durations for balanced sharding.",
+	help="Path to a JSON file with historical module durations for balanced sharding.",
 )
 @click.option(
 	"--write-timings",

@@ -367,19 +367,20 @@ jobs:
         if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
         run: |
           python3 -c '
-          import glob, json
+          import glob, json, os
           merged = {}
           for p in sorted(glob.glob("coverage-mariadb-*/test-timings-*.json")):
               merged.update(json.load(open(p)))
           if merged:
-              json.dump(dict(sorted(merged.items())), open("test-timings.json", "w"), indent=2)
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
           '
 
       - name: Save test timings cache
         if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
         uses: actions/cache/save@v4
         with:
-          path: test-timings.json
+          path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
 
       - name: Merge test impact maps
