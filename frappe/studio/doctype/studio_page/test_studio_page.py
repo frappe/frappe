@@ -22,6 +22,7 @@ from frappe.studio.doctype.studio_page.studio_page import get_page, keep_variant
 from frappe.studio.export import remove_empty_values
 from frappe.studio.tests.test_permissions import make_studio_user
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed
 
 PAGE_SCRIPT = "export function setup() { return { greeting: 'hi' } }"
 TODO_RESOURCE = {
@@ -657,7 +658,7 @@ class TestGuestRendering(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.delete_leftover_fixtures()
+		cls.addClassCleanup(cls.delete_committed_fixtures)
 		cls.app = make_studio_app(app_title="Guest Test App", app_name="guest-test-app")
 		cls.nested_card = make_component("Nested Card")
 		cls.hero = make_component(
@@ -687,16 +688,14 @@ class TestGuestRendering(IntegrationTestCase):
 		cls.members_page = make_studio_page(cls.members_app.name, page_title="Members Home", route="/home")
 
 	@classmethod
-	def delete_leftover_fixtures(cls):
-		"""Remove fixtures left behind when get_context commits."""
-		for app_name in ("guest-test-app", "members-app"):
-			if frappe.db.exists("Studio App", app_name):
-				frappe.delete_doc("Studio App", app_name, force=True)
+	def delete_committed_fixtures(cls):
+		"""Remove the fixtures `get_context` committed, which the class rollback cannot undo."""
+		delete_docs_if_committed("Studio App", "guest-test-app", "members-app")
 		component_names = ["Hero Section", "Nested Card", "Secret Widget"]
-		for name in frappe.get_all(
+		components = frappe.get_all(
 			"Studio Component", filters={"component_name": ["in", component_names]}, pluck="name"
-		):
-			frappe.delete_doc("Studio Component", name, force=True)
+		)
+		delete_docs_if_committed("Studio Component", *components)
 
 	def as_guest(self):
 		frappe.set_user("Guest")
