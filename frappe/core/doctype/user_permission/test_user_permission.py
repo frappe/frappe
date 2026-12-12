@@ -348,20 +348,13 @@ class TestUserPermission(IntegrationTestCase):
 			self.assertIn(doctype, get_user_permissions())
 
 	def test_child_tables_without_restricted_links_are_not_loaded(self):
-		def table(fieldname, link_doctype):
-			link = {"label": "Link", "fieldname": "link", "fieldtype": "Link", "options": link_doctype}
-			child = new_doctype(istable=1, fields=[link]).insert().name
-			return {"label": fieldname, "fieldname": fieldname, "fieldtype": "Table", "options": child}
-
-		parent = new_doctype(fields=[table("modules", "Module Def"), table("roles", "Role")]).insert().name
-		doc = frappe.get_doc(doctype=parent, modules=[{"link": "Core"}], roles=[{"link": "System Manager"}])
-		doc.insert()
+		target = create_user("test_user_perm_target@example.com")
 		user = create_user("test_user_perm1@example.com")
-		add_user_permission("Role", "Blogger", user.name, ignore_permissions=True)
+		add_user_permission("Role", "Blogger", user.name)
 
-		lazy_doc = frappe.get_lazy_doc(parent, doc.name)
-		self.assertFalse(has_user_permission(lazy_doc, user.name))
-		self.assertNotIn("modules", lazy_doc.__dict__)
+		lazy_target = frappe.get_lazy_doc("User", target.name)
+		self.assertFalse(has_user_permission(lazy_target, user.name))
+		self.assertNotIn("role_profiles", lazy_target.__dict__)
 
 
 def create_person_tree_doctype():
