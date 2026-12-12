@@ -347,6 +347,23 @@ class TestUser(IntegrationTestCase):
 		# system manager now added by Administrator
 		self.assertTrue("System Manager" in [d.role for d in me.get("roles")])
 
+	def test_user_cannot_bypass_own_ip_restriction(self):
+		field = "bypass_restrict_ip_check_if_2fa_enabled"
+		user = get_user_by_email("testperm@example.com")
+		frappe.get_doc("User", user).remove_roles("System Manager")
+		frappe.db.set_value("User", user, {"restrict_ip": "10.10.10.10", field: 0})
+		self.addCleanup(frappe.db.set_value, "User", user, {"restrict_ip": None, field: 0})
+
+		# the user can't lift the IP restriction set on them
+		frappe.set_user("testperm@example.com")
+		set_value("User", user, field, 1)
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("User", user, field), 0)
+
+		# a System Manager still can
+		set_value("User", user, field, 1)
+		self.assertEqual(frappe.db.get_value("User", user, field), 1)
+
 	def test_delete_user(self):
 		new_user = frappe.get_doc(
 			doctype="User", email="test-for-delete@example.com", first_name="Tester Delete User"
