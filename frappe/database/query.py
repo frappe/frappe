@@ -1874,10 +1874,15 @@ class Engine:
 
 		This mirrors `has_user_permission`; target DocType permissions do not restrict the parent.
 		Virtual child tables have no stored rows, so unlike `has_user_permission` they are not checked.
+		Like parent Link fields, they are not checked when only the owner may read.
 		"""
 		if self.ignore_user_permissions or (
 			self.ignore_child_user_permissions and doctype == self.permission_doctype
 		):
+			return []
+
+		role_permissions = frappe.permissions.get_role_permissions(doctype, user=self.user)
+		if frappe.permissions.requires_owner_constraint(role_permissions):
 			return []
 
 		user_permissions = self._get_user_permissions()
@@ -2055,18 +2060,15 @@ class Engine:
 		# build conditions from: if_owner constraint OR user permissions
 		conditions = []
 
-		requires_owner_constraint = frappe.permissions.requires_owner_constraint(role_permissions)
-		if requires_owner_constraint:
+		if frappe.permissions.requires_owner_constraint(role_permissions):
 			# skip user perm check if owner constraint is required
 			conditions.append(table.owner == self.user)
-		else:
-			conditions.extend(self.get_user_permission_conditions(doctype, table))
+		elif user_perm_conditions := self.get_user_permission_conditions(doctype, table):
+			conditions.extend(user_perm_conditions)
 
 		conditions.extend(self.get_permission_query_conditions(doctype, table))
-
-		if not requires_owner_constraint:
-			# last, as MariaDB evaluates conditions in order and these run once per row
-			conditions.extend(self.get_child_user_permission_conditions(doctype, table))
+		# last, as MariaDB evaluates conditions in order and these run once per row
+		conditions.extend(self.get_child_user_permission_conditions(doctype, table))
 
 		if not conditions:
 			# no conditions to apply, all documents are accessible
