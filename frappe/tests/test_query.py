@@ -2,6 +2,7 @@ import itertools
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.permissions import add_permission, update_permission_property
 from frappe.query_builder import Field
 from frappe.query_builder.functions import Abs, Cast, Count, Ifnull, Max, Now, Timestamp
@@ -3316,6 +3317,42 @@ class TestQuery(IntegrationTestCase):
 		self.assertIn(str(allowed_doc.name), [str(name) for name in visible_docs])
 		self.assertNotIn(str(restricted_doc.name), [str(name) for name in visible_docs])
 
+	def test_child_user_permissions_match_has_permission(self):
+		from frappe.desk.search import search_link
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-match@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		allowed = insert_role_rows(parent, rows=["Blogger"], tags=["Blogger"])
+		restricted_row = insert_role_rows(parent, rows=["Blogger", "System Manager"])
+		restricted_tag = insert_role_rows(parent, tags=["System Manager"])
+		shared = insert_role_rows(parent, rows=["System Manager"])
+		frappe.share.add_docshare(parent, shared, user, read=1, flags={"ignore_share_permission": True})
+
+		with self.set_user(user):
+			visible = frappe.get_list(parent, pluck="name")
+			self.assertCountEqual(visible, [allowed, shared])
+			self.assertCountEqual([row["value"] for row in search_link(parent, "")], [allowed, shared])
+			for name in (allowed, restricted_row, restricted_tag, shared):
+				self.assertEqual(frappe.has_permission(parent, doc=name), name in visible)
+
+	def test_child_user_permissions_skip_owner_only_role(self):
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1, "if_owner": 1}])
+		user = create_user("child-up-owner@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		owned = insert_role_rows(parent, rows=["System Manager"])
+		insert_role_rows(parent, rows=["System Manager"])
+		frappe.db.set_value(parent, owned, "owner", user)
+
+		with self.set_user(user):
+			self.assertListEqual(frappe.get_list(parent, pluck="name"), [owned])
+			self.assertTrue(frappe.has_permission(parent, doc=owned))
+
 	def test_autoincrement_parent_permission_join(self):
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, child_dt_name, parent_doc):
 			query = frappe.qb.get_query(
@@ -3959,6 +3996,36 @@ def test_permission_hook_condition(user):
 
 # This hook returns a pypika criterion instead of a raw SQL string.
 # Permission query conditions must accept both forms.
+def make_role_rows_doctype(permissions: list[dict]) -> str:
+	"""A parent DocType with a Table and a Table MultiSelect, both linking to Role."""
+	role_link = [{"label": "Role", "fieldname": "role", "fieldtype": "Link", "options": "Role"}]
+	rows = new_doctype(istable=1, fields=role_link).insert().name
+	tags = new_doctype(istable=1, fields=role_link).insert().name
+	return (
+		new_doctype(
+			fields=[
+				{"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": rows},
+				{"label": "Tags", "fieldname": "tags", "fieldtype": "Table MultiSelect", "options": tags},
+			],
+			permissions=permissions,
+		)
+		.insert()
+		.name
+	)
+
+
+def insert_role_rows(doctype: str, rows=(), tags=()) -> str:
+	return (
+		frappe.get_doc(
+			doctype=doctype,
+			rows=[{"role": role} for role in rows],
+			tags=[{"role": role} for role in tags],
+		)
+		.insert()
+		.name
+	)
+
+
 def test_permission_hook_criterion(user):
 	DashboardSettings = frappe.qb.DocType("Dashboard Settings")
 	return DashboardSettings.name == user
