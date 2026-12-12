@@ -76,7 +76,7 @@ const icons: Record<string, string> = {
 	ollama,
 };
 // the marks drawn in black, which dark mode turns white
-const MONOCHROME = new Set([
+const MONOCHROME = new Set<string | null>([
 	"anthropic",
 	"openai",
 	"xai",

@@ -10,6 +10,9 @@ import { compileScript, parse } from "vue/compiler-sfc";
 const vue = import.meta.resolve("vue");
 const moduleURL = (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 
+// jsdom has no layout, so no scrollIntoView; a throw in a Vue watcher stalls every later test
+if (globalThis.Element) Element.prototype.scrollIntoView ??= () => {};
+
 const real = new Set([
 	"FlowPage.vue",
 	"App.vue",
@@ -99,7 +102,7 @@ const fakes = {
 		export const Dialogs = stub("Dialogs")
 		export const ToastProvider = stub("ToastProvider")
 		export const Badge = stub("Badge")
-		export const LoadingIndicator = stub("Spinner")
+		export const Alert = { props: ["title"], render() { return h("div", { role: "status" }, this.$slots.title?.() ?? this.title) } }
 		export { call } from ${JSON.stringify(transportURL)}
 		export const FormLabel = stub("FormLabel")
 		export const FileUploader = stub("FileUploader")
@@ -111,6 +114,22 @@ const fakes = {
 		export const KeyboardShortcut = box("KeyboardShortcut")
 		export const SidebarItem = box("SidebarItem")
 		export const Spinner = box("Spinner")
+		// the settings parts: their text and slots, without frappe-ui's scroll area
+		export const SettingsHeader = {
+			props: ["title", "description"],
+			render() {
+				return h("div", this.$slots.default?.() ?? [
+					this.title && h("h2", this.title),
+					this.description && h("p", this.description),
+					this.$slots.actions?.(),
+				])
+			}
+		}
+		export const SettingsBody = { render() { return h("div", this.$slots.default?.()) } }
+		export const SettingsRow = {
+			props: ["title", "description"],
+			render() { return h("div", [h("div", this.title), this.description && h("div", this.description), this.$slots.default?.()]) }
+		}
 		// a tooltip as its trigger alone
 		export const Tooltip = { inheritAttrs: false, render() { return this.$slots.default?.() } }
 		// a picker and a menu: the trigger, and the choices once it is clicked (a picker's once loaded)

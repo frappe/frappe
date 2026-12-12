@@ -5,6 +5,15 @@ Triggers, Knowledge and Memories. Each one lists, opens and saves its records th
 own methods (`frappe.client.*`, `frappe.desk.search.search_link`) and Flow's API
 (`frappe.flow.api.api.*`), so any app can show them.
 
+## Install
+
+The host app must install these packages. `@framework/ui` lists them as optional peers, so a
+package manager does not add them:
+
+- `@lobehub/icons-static-svg`: the provider logos on Models.
+- `@codemirror/lang-json`, `@codemirror/lang-python`, `@codemirror/lint`: the code fields of a model,
+  tool, trigger or knowledge source.
+
 ## Usage
 
 ```vue
@@ -21,14 +30,22 @@ const unsaved = ref(false);
 ```
 
 - **`panel`**: `general`, `models`, `agents`, `skills`, `tools`, `triggers`, `knowledge`,
-  `memories` or `advanced`. `advanced` draws nothing yet.
+  `memories` or `advanced`. `advanced` is one page for what an app leaves out of its own
+  settings: Skills, Tools, Triggers, Memories and General, as tabs under one heading. A tab for a
+  doctype the user cannot read is hidden. General always shows.
 - **`title`**: replaces the panel's heading, such as "AI agents" for `agents`.
+- **`app`**: the app's name, such as `helpdesk`. The lists of Agents, Skills and Triggers (also
+  inside `advanced`) then show only that app's records and the records made on the site, which
+  have no app. Other apps' records stay hidden. The other panels, and the pickers inside a
+  record, ignore it, so an app can pass the same `app` to every panel. /flow leaves it out and
+  lists everything.
 - **`dirty`**: true while a record's form in the panel has unsaved changes, false after a save,
   after leaving the form, and when the panel unmounts. The host uses it to guard its own
   navigation, such as closing its settings dialog.
 - A panel shows only what the user may do. With no host, the panel loads Flow's `boot` once, for
-  all panels, to learn the user's permissions, user and file types. The host hides a tab the user
-  may not read.
+  all panels, to learn the user's permissions, user and file types. It loads `boot` again after a
+  save or delete of a Flow Model, Agent, Provider or Tool, as /flow does. The host hides a tab
+  the user may not read.
 
 ## Host
 
@@ -51,3 +68,5 @@ The panel fills its container: a heading, a scrolling body and, on a form, a foo
 Mount it in a container with a height, such as a settings dialog's content pane. Its toasts and
 confirms render through frappe-ui's `toast` and `dialog`, so the app must mount
 `FrappeUIProvider`. The code editor (CodeMirror) and the provider setup load on first use.
+A list's Enabled switch, a model's switch and a provider's Turn off ask once before they turn a
+record off, and save at once when they turn one on.

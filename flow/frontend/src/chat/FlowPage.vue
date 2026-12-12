@@ -176,7 +176,7 @@ import { useHostMode } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
-import { FLOW_SETTINGS_HOST, SPECS } from "@framework/ui/FlowSettings";
+import { FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
@@ -246,7 +246,7 @@ provide("flow", store);
 provide(FLOW_SETTINGS_HOST, {
 	...page,
 	ownsWindow,
-	isPageKey: (event, el) => inPanel || isPageEvent(event, el),
+	isPageKey: (event, el) => mode.inPanel || isPageEvent(event, el),
 	get prefs() {
 		return store.state.prefs;
 	},
@@ -435,7 +435,10 @@ const plusLists = computed(() =>
 		? [{ id: "skills", label: __("Skills"), icon: "lucide-book-open", startedOnly: true }]
 		: []
 );
-const forms = computed(() => FORMS.filter((item) => page.can(SPECS[item.key].doctype, "read")));
+const forms = computed(() => {
+	const specs = getSpecs();
+	return FORMS.filter((item) => page.can(specs[item.key].doctype, "read"));
+});
 const pageKind = computed(() => {
 	const { kind } = route.params;
 	return forms.value.some((item) => item.key === kind) ? kind : null;
@@ -484,7 +487,7 @@ watch(
 	() => {
 		if (!pageKind.value) return store.state.session?.title;
 		const { record } = route.params;
-		return record === "new" ? __("New {0}", [SPECS[pageKind.value].singular]) : record;
+		return record === "new" ? __("New {0}", [getSpecs()[pageKind.value].singular]) : record;
 	},
 	(title) => {
 		if (embedded) host?.title(title || null);

@@ -65,7 +65,10 @@ export const OTHERS: Service[] = [
 ].map((service: Omit<Service, "maker" | "console"> & { maker?: string }) => ({
 	maker: service.name,
 	...service,
-	console: __("{0} console", [service.maker ?? service.name]),
+	// a getter, so it reads the host's messages when a screen draws, not when this module loads
+	get console() {
+		return __("{0} console", [this.maker]);
+	},
 }));
 
 export const SERVICES = [...PRODUCTS, ...OTHERS];
@@ -113,7 +116,7 @@ export function addableModels(
 			.filter((id) => !saved.has(id))
 			.map((id) => ({ label: id.slice(prefix.length), value: id })),
 		{
-			type: "custom",
+			type: "custom" as const,
 			key: "typed",
 			label: __("Use the typed id"),
 			slot: "typed",

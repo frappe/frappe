@@ -2,7 +2,7 @@
 	<!-- a model's form, for what the list leaves out (its title, extra params, who may use it) -->
 	<DocForm
 		v-if="view === 'model'"
-		:spec="SPECS.models"
+		:spec="specs.models"
 		:name="editing"
 		:title="__('Edit model')"
 		:back="__('Back to models')"
@@ -13,7 +13,7 @@
 	<!-- a provider's form: a server or gateway's address, or removing one -->
 	<DocForm
 		v-else-if="view === 'provider'"
-		:spec="SPECS.providers"
+		:spec="specs.providers"
 		:name="editing"
 		:title="editing ? __('Edit provider') : __('Custom provider')"
 		:back="__('Back to models')"
@@ -28,6 +28,18 @@
 		:back="__('Back')"
 		@back="setup?.back()"
 	>
+		<!-- headed like a record's page: its title is the way back -->
+		<template #title="{ headerBack }">
+			<BackHeader
+				v-if="!headerBack"
+				:title="connectTitle"
+				class="-my-1.5 min-w-0"
+				@back="setup?.back()"
+			/>
+			<h2 v-else class="truncate text-lg font-semibold text-ink-gray-8">
+				{{ connectTitle }}
+			</h2>
+		</template>
 		<ConnectSetup
 			ref="setup"
 			:service="editing"
@@ -47,52 +59,64 @@
 		:description="__('Providers and their models.')"
 	>
 		<template v-if="canConnect && (services.length || other.length)" #actions>
-			<Button variant="solid" :label="__('Connect provider')" @click="connect(null)" />
-		</template>
-		<div
-			v-if="!loaded"
-			class="flow-late-reveal flex items-center justify-center gap-2 py-8 text-sm text-ink-gray-5"
-		>
-			<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
-			{{ __("Loading…") }}
-		</div>
-		<!-- nothing connected: the one way in, in the middle -->
-		<div
-			v-else-if="!services.length && !other.length"
-			class="flex flex-col items-center gap-2 py-16 text-center"
-		>
-			<span
-				class="mb-1 grid size-11 place-items-center rounded-7 bg-surface-gray-2 text-ink-gray-7"
-			>
-				<span class="lucide-server size-5" aria-hidden="true" />
-			</span>
-			<p class="text-base-medium text-ink-gray-9">{{ __("No providers yet") }}</p>
-			<p class="mb-2 max-w-[360px] text-balance text-base text-ink-gray-5">
-				{{
-					canConnect
-						? __("Connect a provider, then add the models chats can use.")
-						: __("An admin needs to connect a provider first.")
-				}}
-			</p>
 			<Button
-				v-if="canConnect"
 				variant="solid"
-				:label="__('Connect provider')"
 				icon-left="lucide-plus"
+				:label="__('Connect provider')"
 				@click="connect(null)"
 			/>
-		</div>
-		<div v-else class="flex flex-col gap-6">
-			<section v-for="service in services" :key="service.name" class="flex flex-col gap-2">
-				<!-- the provider: its mark, name and count, adding a model and its menu on the right -->
-				<div class="flex min-h-7 items-center gap-2">
+		</template>
+		<template v-if="!loaded || (!services.length && !other.length)" #center>
+			<div
+				v-if="!loaded"
+				class="flow-late-reveal flex items-center gap-2 text-sm text-ink-gray-5"
+			>
+				<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
+				{{ __("Loading…") }}
+			</div>
+			<!-- nothing connected: DocPanel's badge empty state, with the one way in below it -->
+			<div
+				v-else-if="!services.length && !other.length"
+				data-empty-state
+				class="flex flex-col items-center gap-4 text-center"
+			>
+				<div
+					class="flex size-14.5 items-center justify-center rounded-full bg-surface-gray-1 dark:bg-surface-gray-2"
+				>
+					<span class="lucide-server size-6 text-ink-gray-6" aria-hidden="true" />
+				</div>
+				<div class="flex flex-col items-center gap-1">
+					<p class="text-base-medium text-ink-gray-6">{{ __("No providers yet") }}</p>
+					<p class="max-w-60 text-p-sm text-ink-gray-5">
+						{{
+							canConnect
+								? __("Connect a provider, then add the models chats can use.")
+								: __("An admin needs to connect a provider first.")
+						}}
+					</p>
+				</div>
+				<!-- as in Helpdesk, an empty state's button is the default, not solid -->
+				<Button
+					v-if="canConnect"
+					class="pointer-events-auto"
+					:label="__('Connect provider')"
+					icon-left="lucide-plus"
+					@click="connect(null)"
+				/>
+			</div>
+		</template>
+		<div v-if="loaded && (services.length || other.length)" class="flex flex-col gap-8">
+			<section v-for="service in services" :key="service.name" class="flex flex-col">
+				<!-- the provider: its mark, name and count, adding a model and its menu on the right;
+				     ruled like a list's column header -->
+				<div class="flex min-h-9 items-center gap-2 border-b border-outline-gray-2 pb-1.5">
 					<ProviderIcon
 						:provider-id="iconOf(service.name)"
 						:size="18"
 						bare
 						class="flex-none"
 					/>
-					<span class="min-w-0 truncate text-base-medium text-ink-gray-9">{{
+					<span class="min-w-0 truncate text-base-semibold text-ink-gray-8">{{
 						service.label
 					}}</span>
 					<span class="flex-none text-sm text-ink-gray-5">{{
@@ -113,7 +137,7 @@
 						align="end"
 						data-add-model
 						@update:open="(open) => open && opened(service.name)"
-						@update:model-value="(id) => id && add(service, id)"
+						@update:model-value="(id) => id && add(service, id as string)"
 					>
 						<template #item-label="{ item }">
 							<div class="truncate" :title="item.label">{{ item.label }}</div>
@@ -146,26 +170,21 @@
 				     isn't added, and why shows until Add model opens again -->
 				<p
 					v-if="adding[service.name]"
-					class="flex items-center gap-1.5 text-sm text-ink-gray-5"
+					class="flex items-center gap-1.5 pt-2 text-sm text-ink-gray-5"
 				>
 					<span class="lucide-loader-circle size-3.5 animate-spin" aria-hidden="true" />
 					{{ __("Checking {0}…", [adding[service.name]]) }}
 				</p>
 				<ErrorMessage
 					v-else-if="addErrors[service.name]"
-					class="break-words"
+					class="break-words pt-2"
 					:message="addErrors[service.name]"
 				/>
-				<p
-					v-if="!service.models.length"
-					class="rounded-6 border border-dashed border-outline-gray-2 py-6 text-center text-sm text-ink-gray-5"
-				>
+				<p v-if="!service.models.length" class="py-3 text-sm text-ink-gray-5">
 					{{ __("No models yet.") }}
 				</p>
-				<ul
-					v-else
-					class="divide-y divide-outline-gray-1 overflow-hidden rounded-6 border border-outline-gray-2"
-				>
+				<!-- text and dividers keep the page's edges; only the hover reaches past them -->
+				<ul v-else class="-mx-2">
 					<ModelRow
 						v-for="model in service.models"
 						:key="model.name"
@@ -178,16 +197,14 @@
 				</ul>
 			</section>
 			<!-- models that carry a key of their own, set up without a provider -->
-			<section v-if="other.length" class="flex flex-col gap-2">
-				<div class="flex min-h-7 items-center gap-2">
-					<span class="text-base-medium text-ink-gray-9">{{
+			<section v-if="other.length" class="flex flex-col">
+				<div class="flex min-h-9 items-center gap-2 border-b border-outline-gray-2 pb-1.5">
+					<span class="text-base-semibold text-ink-gray-8">{{
 						__("With their own key")
 					}}</span>
 					<span class="text-sm text-ink-gray-5">{{ countOf(other) }}</span>
 				</div>
-				<ul
-					class="divide-y divide-outline-gray-1 overflow-hidden rounded-6 border border-outline-gray-2"
-				>
+				<ul class="-mx-2">
 					<ModelRow
 						v-for="model in other"
 						:key="model.name"
@@ -216,9 +233,11 @@ import {
 	toast,
 } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
+import BackHeader from "../Settings/BackHeader.vue";
 import DocForm from "./DocForm.vue";
 import { call, useFlowSettingsHost } from "./host";
 import ModelRow from "./ModelRow.vue";
+import { confirmTurnOff } from "./records";
 import ProviderIcon from "./ProviderIcon.vue";
 import {
 	addableModels,
@@ -228,7 +247,7 @@ import {
 	type Service,
 } from "./services";
 import SettingsPage from "./SettingsPage.vue";
-import { SPECS } from "./specs";
+import { getSpecs } from "./specs";
 
 // the provider setup is only needed once Connect is pressed
 const ConnectSetup = defineAsyncComponent(() => import("./ConnectSetup.vue"));
@@ -237,6 +256,8 @@ const ConnectSetup = defineAsyncComponent(() => import("./ConnectSetup.vue"));
 // model picks each from the provider's own list, and a switch takes one out of use. A model is asked
 // one message before it's added, so one that doesn't work is never listed.
 defineProps<{ title?: string }>();
+// recomputed when the host's messages change, so a late or new language shows
+const specs = computed(getSpecs);
 const page = useFlowSettingsHost();
 
 const view = ref<"list" | "connect" | "model" | "provider">("list");
@@ -317,8 +338,9 @@ function connected({ service }: { service: Pick<Service, "name"> }) {
 	leave();
 }
 
-// the switch moves at once; a failed save puts it back
+// the switch moves once the save may go; a failed save puts it back
 async function toggle(model: Model, on: boolean) {
+	if (!on && !(await confirmTurnOff(model.title, specs.value.models.offMessage))) return;
 	const was = model.enabled;
 	model.enabled = on ? 1 : 0;
 	try {
@@ -405,10 +427,10 @@ function providerMenu(service: ProviderGroup) {
 		canDeleteProvider.value && {
 			label: __("Delete"),
 			icon: "lucide-trash-2",
-			theme: "red",
+			theme: "red" as const,
 			onClick: () => removeProvider(service),
 		},
-	].filter(Boolean);
+	].filter((item) => item !== false);
 }
 function removeProvider(service: ProviderGroup) {
 	const count = service.models.length;
@@ -435,6 +457,7 @@ function removeProvider(service: ProviderGroup) {
 	});
 }
 async function setEnabled(service: ProviderGroup, on: boolean) {
+	if (!on && !(await confirmTurnOff(service.label, specs.value.providers.offMessage))) return;
 	try {
 		await call("frappe.client.set_value", {
 			doctype: "Flow Provider",

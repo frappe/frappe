@@ -10,71 +10,123 @@
 		@close="mode = 'list'"
 	/>
 	<SettingsPage v-else :title="title || spec.label" :description="description">
-		<slot name="tabs" />
-		<!-- a narrow frame's search fills the row beside the button; a filter takes a row of its own -->
-		<div class="mb-3 flex flex-wrap items-center gap-2 pt-1">
+		<template v-if="canCreate" #actions>
+			<!-- text in the slot, not `label`: frappe-ui 1.0 lets `label` override aria-label -->
+			<Button
+				variant="solid"
+				icon-left="lucide-plus"
+				:aria-label="__('New {0}', [spec.singular])"
+				@click="edit(null)"
+			>
+				{{ __("New") }}
+			</Button>
+		</template>
+		<!-- as in SLA: a search once the list is long; when narrow, a filter takes its own row -->
+		<div v-if="searchable || $slots.filters" class="mb-4 flex flex-wrap items-center gap-2">
+			<!-- the x sits in the suffix, so the input pads its text clear of it -->
 			<FormControl
+				v-if="searchable"
+				ref="search"
 				v-model="query"
 				type="text"
 				variant="outline"
+				class="min-w-0 flex-1"
 				:placeholder="__('Search')"
-				class="w-56 max-md:min-w-0 max-md:flex-1"
-			/>
+			>
+				<template #prefix>
+					<span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" />
+				</template>
+				<template v-if="query" #suffix>
+					<!-- smaller than the field, ring drawn inside: hover and focus leave the field's border -->
+					<Button
+						icon="lucide-x"
+						variant="ghost"
+						size="xs"
+						:aria-label="__('Clear search')"
+						class="-me-1 focus-visible:-outline-offset-2"
+						@click="clearSearch"
+					/>
+				</template>
+			</FormControl>
 			<slot name="filters" />
-			<span class="flex-1 max-md:hidden" />
-			<Button
-				v-if="canCreate"
-				variant="solid"
-				:label="__('New {0}', [spec.singular])"
-				@click="edit(null)"
-			/>
 		</div>
-		<div
-			v-if="loading && !loaded"
-			class="flow-late-reveal flex items-center justify-center gap-2 py-8 text-sm text-ink-gray-5"
-		>
-			<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
-			{{ __("Loading…") }}
-		</div>
-		<div
-			v-else-if="!rows.length && !error"
-			class="rounded-6 border border-dashed border-outline-gray-2 py-10 text-center text-sm text-ink-gray-5"
-		>
-			{{ __("No {0} yet.", [spec.label.toLowerCase()]) }}
-		</div>
-		<ul
-			v-else
-			class="divide-y divide-outline-gray-1 overflow-hidden rounded-6 border border-outline-gray-2"
-		>
-			<li v-for="row in rows" :key="row.name">
-				<button
-					class="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-gray-1"
-					@click="edit(row.name)"
+		<template v-if="(loading && !loaded) || (!rows.length && !error)" #center>
+			<div
+				v-if="loading && !loaded"
+				class="flow-late-reveal flex items-center gap-2 text-sm text-ink-gray-5"
+			>
+				<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
+				{{ __("Loading…") }}
+			</div>
+			<!-- Helpdesk's badge empty state; the dark dialog is gray-1 itself, so dark takes gray-2 -->
+			<div v-else data-empty-state class="flex flex-col items-center gap-4 text-center">
+				<div
+					class="flex size-14.5 items-center justify-center rounded-full bg-surface-gray-1 dark:bg-surface-gray-2"
 				>
-					<span class="min-w-0 flex-1">
-						<span class="block truncate text-base-medium text-ink-gray-9">{{
-							row[spec.titleField] || row.name
-						}}</span>
+					<span :class="[icon, 'size-6 text-ink-gray-6']" aria-hidden="true" />
+				</div>
+				<div class="flex flex-col items-center gap-1">
+					<p class="text-base-medium text-ink-gray-6">
+						{{ __("No {0} found", [spec.label.toLowerCase()]) }}
+					</p>
+					<p v-if="query || canCreate" class="max-w-60 text-p-sm text-ink-gray-5">
+						{{ query ? __("Try a different search.") : __("Add one to get started.") }}
+					</p>
+				</div>
+			</div>
+		</template>
+		<!-- text and dividers keep the page's edges; only the hover reaches past them -->
+		<div v-if="rows.length" class="-mx-2">
+			<!-- a narrow frame (Flow's panel counts its own width) folds the column away -->
+			<div
+				class="mx-2 flex gap-3 border-b border-outline-gray-2 pb-2 text-sm text-ink-gray-5 max-md:hidden"
+			>
+				<span class="flex-1">{{ __("Name") }}</span>
+				<span v-if="hasEnabled" class="w-16">{{ __("Enabled") }}</span>
+			</div>
+			<ul>
+				<li
+					v-for="row in rows"
+					:key="row.name"
+					class="relative flex items-center gap-3 rounded-4 px-2 after:absolute after:inset-x-2 after:bottom-0 after:border-b after:border-outline-gray-1 last:after:hidden hover:bg-surface-gray-1 has-[>button:first-child:focus-visible]:ring-2 has-[>button:first-child:focus-visible]:ring-outline-gray-3"
+				>
+					<button
+						type="button"
+						class="min-w-0 flex-1 py-2.5 text-left focus-visible:outline-none"
+						@click="edit(row.name!)"
+					>
+						<span class="flex items-center gap-2">
+							<span class="min-w-0 truncate text-base-medium text-ink-gray-8">{{
+								row[spec.titleField ?? "name"] || row.name
+							}}</span>
+							<Badge
+								v-if="notice(row)"
+								theme="gray"
+								size="sm"
+								class="flex-none"
+								:label="__('Unavailable')"
+								:title="notice(row)"
+							/>
+						</span>
 						<span
 							v-if="spec.subtitle?.(row)"
-							class="mt-1 block truncate text-xs text-ink-gray-5"
+							class="mt-1 block truncate text-sm text-ink-gray-5"
 							>{{ spec.subtitle(row) }}</span
 						>
-					</span>
-					<Badge
-						v-if="notice(row)"
-						theme="gray"
-						:label="__('Unavailable')"
-						:title="notice(row)"
-					/>
-					<Badge
-						v-else-if="hasEnabled"
-						:theme="row.enabled ? 'green' : 'gray'"
-						:label="row.enabled ? __('Enabled') : __('Disabled')"
-					/>
-				</button>
-			</li>
-		</ul>
+					</button>
+					<div v-if="hasEnabled" class="md:w-16">
+						<Switch
+							:model-value="Boolean(row.enabled)"
+							:disabled="!canWrite"
+							:aria-label="
+								__('{0} on', [row[spec.titleField ?? 'name'] || row.name])
+							"
+							@update:model-value="(on) => setEnabled(row, on)"
+						/>
+					</div>
+				</li>
+			</ul>
+		</div>
 		<ErrorMessage :message="error" class="mt-3" />
 		<Button
 			v-if="hasMore || error"
@@ -88,8 +140,8 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, ErrorMessage, FormControl, LoadingIndicator } from "frappe-ui";
-import { computed, ref, type PropType } from "vue";
+import { Badge, Button, ErrorMessage, FormControl, LoadingIndicator, Switch } from "frappe-ui";
+import { computed, ref, watch, type PropType } from "vue";
 import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
 import { useFlowSettingsHost } from "./host";
@@ -104,6 +156,8 @@ const props = defineProps({
 	filters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
 	title: { type: String, default: "" }, // the section heading; the spec's label by default
 	description: { type: String, default: "" },
+	app: { type: String, default: undefined }, // lists only this app's records and the site's
+	icon: { type: String, default: "" }, // the settings nav's icon for this list, when it is empty
 });
 const page = useFlowSettingsHost();
 
@@ -111,11 +165,33 @@ const page = useFlowSettingsHost();
 const mode = ref(page.takeNewRecord(props.spec.key) ? "form" : "list");
 const editing = ref<string | null>(null);
 const query = ref("");
+const search = ref<{ focus: () => void } | null>(null);
+// the x unmounts once the query is empty, so focus would drop to the page body
+function clearSearch() {
+	query.value = "";
+	search.value?.focus();
+}
 const canCreate = computed(() => page.can(props.spec.doctype, "create"));
-const { rows, loaded, loading, error, hasMore, hasEnabled, load, drop } = useRecordList(
-	props.spec,
-	{ query, filters: () => props.filters }
-);
+const canWrite = computed(() => page.can(props.spec.doctype, "write"));
+const {
+	rows,
+	loaded,
+	loading,
+	error,
+	hasMore,
+	hasEnabled,
+	debouncedQuery,
+	load,
+	drop,
+	setEnabled,
+} = useRecordList(props.spec, { query, filters: () => props.filters, app: () => props.app });
+// Measured only on an unsearched load: a cleared search keeps the narrowed rows until the
+// debounced reload, and hiding the box then would drop the user's focus.
+const full = ref(false);
+watch([rows, hasMore], () => {
+	if (!debouncedQuery.value.trim()) full.value = rows.value.length > 9 || hasMore.value;
+});
+const searchable = computed(() => !!query.value || full.value);
 
 // why a record can't be used, when its spec knows one
 function notice(row: FlowDoc) {

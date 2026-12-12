@@ -8,7 +8,7 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
-import { SPECS } from "@framework/ui/FlowSettings";
+import { getSpecs } from "@framework/ui/FlowSettings";
 import { FORMS } from "./pages.js";
 import RecordForm from "./RecordForm.vue";
 
@@ -16,7 +16,7 @@ import RecordForm from "./RecordForm.vue";
 const props = defineProps({ kind: { type: String, required: true } });
 const route = useRoute();
 
-const spec = computed(() => SPECS[props.kind]);
+const spec = computed(() => getSpecs()[props.kind]);
 const info = computed(() => FORMS.find((page) => page.key === props.kind));
 // "" for a blank record
 const record = computed(() => (route.params.record === "new" ? "" : route.params.record));

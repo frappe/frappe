@@ -1,7 +1,7 @@
 import { test, expect } from "../support";
 
 // /flow's settings dialog, each tab drawn by @framework/ui's FlowSettingsPanel. Flow runs only
-// with a provider and a chat model: one is added when missing, with a fake key, and removed after.
+// with a provider and a chat model: each is turned on when missing, with a fake key, and off after.
 // SHOTS=<folder> also saves a screenshot of every tab there.
 const PROVIDER = "cerebras";
 const MODEL = "Host spec model";
@@ -17,34 +17,32 @@ const TABS = [
 ];
 const added = [];
 
+// adds or turns on a seed row, and notes it to turn off after
+async function turnOn(admin, doctype, name, doc) {
+	const [row] = (await admin.get_list(doctype, ["name", "enabled"], [["name", "=", name]])).data;
+	if (row?.enabled) return;
+	if (row) await admin.update_doc(doctype, name, { enabled: 1 });
+	else await admin.insert_doc(doctype, { ...doc, enabled: 1 });
+	added.unshift([doctype, name, !row]);
+}
+
 test.beforeAll(async ({ admin }) => {
-	const has = async (doctype, name) =>
-		(await admin.get_list(doctype, ["name"], [["name", "=", name]])).data.length > 0;
 	// a site with a chat model already runs Flow
 	if ((await admin.get_list("Flow Model", ["name"], [["enabled", "=", 1]])).data.length) return;
-	if (!(await has("Flow Provider", PROVIDER))) {
-		await admin.insert_doc("Flow Provider", {
-			provider: PROVIDER,
-			api_key: "fake",
-			enabled: 1,
-		});
-		added.unshift(["Flow Provider", PROVIDER]);
-	}
-	if (!(await has("Flow Model", MODEL))) {
-		await admin.insert_doc("Flow Model", {
-			title: MODEL,
-			provider: PROVIDER,
-			model_id: "cerebras/llama3.1-8b",
-			enabled: 1,
-		});
-		added.unshift(["Flow Model", MODEL]);
-	}
+	await turnOn(admin, "Flow Provider", PROVIDER, { provider: PROVIDER, api_key: "fake" });
+	await turnOn(admin, "Flow Model", MODEL, {
+		title: MODEL,
+		provider: PROVIDER,
+		model_id: "cerebras/llama3.1-8b",
+	});
 });
 
 test.afterAll(async ({ admin }) => {
-	// Flow's own agent takes the site's first model and can't be deleted, so that model stays
-	for (const [doctype, name] of added)
-		await admin.remove_doc(doctype, name, true).catch(() => {});
+	// Flow's own agent links the site's first model, so a delete can fail: turn it off instead
+	for (const [doctype, name, inserted] of added) {
+		const turnOff = () => admin.update_doc(doctype, name, { enabled: 0 });
+		await (inserted ? admin.remove_doc(doctype, name, true).catch(turnOff) : turnOff());
+	}
 });
 
 async function shot(page, name) {
@@ -89,16 +87,17 @@ for (const [viewport, size] of [
 			}
 		});
 
-		test("General shows the user, the theme and the steps switch", async ({ page, admin }) => {
+		test("General shows the user, the theme and the steps switch", async ({ page }) => {
 			await openSettings(page);
 			await tabButton(page, "General").click();
 			const dialog = page.getByRole("dialog");
 			await expect(dialog.getByText("Signed in as")).toBeVisible();
 			await expect(dialog.getByText("Theme", { exact: true })).toBeVisible();
 
+			// the page's own user: prefs are per user, and /flow has no desk CSRF token for a POST
 			const prefs = async () =>
-				(await admin.call("frappe.flow.api.api.boot")).message.prefs.separateToolCalls ??
-				false;
+				(await (await page.request.get("/api/method/frappe.flow.api.api.boot")).json())
+					.message.prefs.separateToolCalls ?? false;
 			const before = await prefs();
 			const steps = dialog.getByRole("switch", { name: "Show each step separately" });
 			await steps.click();
@@ -112,7 +111,7 @@ for (const [viewport, size] of [
 			await tabButton(page, "Knowledge").click();
 			const dialog = page.getByRole("dialog");
 			for (const tab of ["Sources", "Settings", "Bases"]) {
-				await dialog.getByRole("radio", { name: tab, exact: true }).click();
+				await dialog.getByRole("tab", { name: tab, exact: true }).click();
 				await expect(dialog.getByRole("heading", { name: "Knowledge" })).toBeVisible();
 			}
 			await expect(dialog.getByRole("button", { name: "New knowledge base" })).toBeVisible();

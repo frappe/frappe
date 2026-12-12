@@ -19,8 +19,17 @@ interface DocMethodAnswer {
 // current rows on screen until its own arrive.
 export function useRecordList(
 	spec: Spec,
-	{ query, filters = () => ({}) }: { query: Ref<string>; filters?: () => Record<string, unknown> },
+	{
+		query,
+		filters = () => ({}),
+		app = () => undefined,
+	}: {
+		query: Ref<string>;
+		filters?: () => Record<string, unknown>;
+		app?: () => string | undefined;
+	},
 ) {
+	const page = useFlowSettingsHost();
 	const debouncedQuery = refDebounced(query, 300);
 	const hasEnabled = spec.fields.some((field) => field.name === "enabled");
 	const rows = ref<FlowDoc[]>([]);
@@ -30,8 +39,15 @@ export function useRecordList(
 	const hasMore = ref(false);
 	let request = 0;
 
+	// Frappe's `in` reads a null app as "": a record made on the site has none, so it stays in an
+	// app's list after its save
+	const allFilters = () => {
+		const own = spec.byApp && app();
+		return own ? { ...filters(), app: ["in", [own, ""]] } : filters();
+	};
+
 	// by value: a getter may hand back an equal object anew
-	watch([debouncedQuery, () => JSON.stringify(filters())], () => load(), {
+	watch([debouncedQuery, () => JSON.stringify(allFilters())], () => load(), {
 		immediate: true,
 	});
 	onBeforeUnmount(() => request++);
@@ -46,7 +62,7 @@ export function useRecordList(
 			const data = await call<FlowDoc[]>("frappe.client.get_list", {
 				doctype: spec.doctype,
 				fields: hasEnabled ? [...(spec.listFields ?? []), "enabled"] : spec.listFields,
-				filters: filters(),
+				filters: allFilters(),
 				or_filters: query
 					? (spec.searchFields ?? spec.listFields ?? []).map((field) => [
 							field,
@@ -78,7 +94,53 @@ export function useRecordList(
 		load();
 	}
 
-	return { rows, loaded, loading, error, hasMore, hasEnabled, load, drop };
+	// the switch moves once the save may go; a failed save puts it back
+	async function setEnabled(row: FlowDoc, on: boolean) {
+		const title = String(row[spec.titleField ?? "name"] || row.name);
+		if (!on && !(await confirmTurnOff(title, spec.offMessage))) return;
+		const was = row.enabled;
+		row.enabled = on ? 1 : 0;
+		try {
+			await call("frappe.client.set_value", {
+				doctype: spec.doctype,
+				name: row.name,
+				fieldname: "enabled",
+				value: on ? 1 : 0,
+			});
+			page.changed(spec.doctype);
+		} catch (err) {
+			row.enabled = was;
+			toast.error((err as Error).message);
+		}
+	}
+
+	return {
+		rows,
+		loaded,
+		loading,
+		error,
+		hasMore,
+		hasEnabled,
+		debouncedQuery,
+		load,
+		drop,
+		setEnabled,
+	};
+}
+
+// Asks once before a switch turns `title` off (what stops is `message`); turning on asks nothing.
+export function confirmTurnOff(title: string, message?: string) {
+	return new Promise<boolean>((resolve) => {
+		dialog.danger({
+			title: __("Turn off {0}", [title]),
+			size: "lg",
+			message,
+			confirmLabel: __("Turn off"),
+			cancelLabel: __("Cancel"),
+			onConfirm: () => resolve(true),
+			onCancel: () => resolve(false),
+		});
+	});
 }
 
 // One document of `props.spec`'s doctype: loaded by `props.name` (or the single), or a blank new

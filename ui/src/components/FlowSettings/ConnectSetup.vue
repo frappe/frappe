@@ -55,11 +55,11 @@
 			<ErrorMessage :message="hint" />
 		</div>
 
-		<!-- settings: every provider a tile, compact, as many to a row as fit, the ones connected
-		     already ticked; a provider of one's own is the last tile -->
+		<!-- settings: every provider a tile, as many to a row as fit, the ones connected already
+		     ticked; a provider of one's own is the last tile -->
 		<div v-else-if="!picked" class="flex flex-col gap-4">
-			<div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
-				<!-- a tile: the mark first, a tick once connected, the name under it -->
+			<div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2">
+				<!-- a tile: the mark, the name, a tick once connected -->
 				<button
 					v-for="choice in all"
 					:key="choice.id"
@@ -68,25 +68,23 @@
 					:disabled="Boolean(busy) || choice.done"
 					@click="choice.run()"
 				>
-					<span class="flex h-6 w-full items-center justify-between gap-2">
-						<span
-							v-if="busy === choice.id"
-							class="lucide-loader-circle size-4 animate-spin text-ink-gray-5"
-							aria-hidden="true"
-						/>
-						<ProviderIcon v-else :provider-id="choice.id" :size="24" bare />
-						<span
-							v-if="choice.done"
-							class="lucide-check size-4 flex-none text-ink-green-6"
-							:aria-label="__('Connected')"
-						/>
-					</span>
-					<span class="w-full truncate text-sm text-ink-gray-8">
+					<span
+						v-if="busy === choice.id"
+						class="lucide-loader-circle size-5 flex-none animate-spin text-ink-gray-5"
+						aria-hidden="true"
+					/>
+					<ProviderIcon v-else :provider-id="choice.id" :size="20" bare />
+					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
 						{{ choice.title }}
 						<span class="text-ink-gray-5">{{
 							busy === choice.id ? __("Connecting…") : choice.by
 						}}</span>
 					</span>
+					<span
+						v-if="choice.done"
+						class="lucide-check size-4 flex-none text-ink-green-6"
+						:aria-label="__('Connected')"
+					/>
 				</button>
 				<button
 					type="button"
@@ -94,10 +92,11 @@
 					:disabled="Boolean(busy)"
 					@click="emit('manual')"
 				>
-					<span class="flex h-6 items-center">
-						<span class="lucide-server size-5 text-ink-gray-7" aria-hidden="true" />
-					</span>
-					<span class="w-full truncate text-sm text-ink-gray-8">{{
+					<span
+						class="lucide-server size-5 flex-none text-ink-gray-7"
+						aria-hidden="true"
+					/>
+					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">{{
 						__("Custom provider")
 					}}</span>
 				</button>
@@ -199,10 +198,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 import { Button, ErrorMessage, FormControl } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
-import { call } from "./host";
+import { FLOW_SETTINGS_DIRTY, call } from "./host";
 import ProviderIcon from "./ProviderIcon.vue";
 import { OTHERS, PRODUCTS, detectService, serviceFor, type Service } from "./services";
 
@@ -256,6 +255,10 @@ const hint = ref(""); // why Ollama, which has no key line, didn't connect
 const ollama = ref<string[]>([]); // the models of an Ollama running beside the site
 const ready = ref(false); // asked the server what it can offer
 watch(picked, (now) => emit("picked", now), { immediate: true });
+// a typed key or address is unsaved until it connects; Back clears them
+const saved = ref(false);
+const unsaved = computed(() => !saved.value && Boolean(key.value.trim() || url.value.trim()));
+inject(FLOW_SETTINGS_DIRTY, null)?.(unsaved);
 
 // a key that names its own provider is connected to that one, whichever was picked
 watch(key, (value) => {
@@ -354,7 +357,10 @@ async function check(service: Picked, apiKey: string | null, baseUrl?: string) {
 			api_key: apiKey,
 			base_url: baseUrl,
 		});
-		if (result.ok) return emit("connected", { service });
+		if (result.ok) {
+			saved.value = true;
+			return emit("connected", { service });
+		}
 		error.value = refusal(service, result);
 	} catch (failure) {
 		error.value = { message: (failure as Error).message };
@@ -388,9 +394,9 @@ onMounted(async () => {
 });
 defineExpose({ back });
 
-// settings' tiles: a soft fill, no border
+// settings' tiles: outlined, like the email provider picker
 const TILE =
-	"flex min-w-0 flex-col items-start gap-3 rounded-6 bg-surface-gray-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 enabled:hover:bg-surface-gray-3 disabled:cursor-default";
+	"flex h-11 min-w-0 items-center gap-3 rounded-6 border border-outline-gray-2 px-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 enabled:hover:border-outline-gray-4 disabled:cursor-default";
 // split where the console's link goes
 const KEY_HELP = __("Create a key in the {0} and paste it here.").split("{0}");
 const LINK =

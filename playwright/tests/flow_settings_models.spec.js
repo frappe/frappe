@@ -87,7 +87,10 @@ for (const [viewport, size] of [
 				return dialog;
 			}
 
-			test("a model's switch saves at once", async ({ page, admin }) => {
+			test("a model's switch saves, after a confirm to turn it off", async ({
+				page,
+				admin,
+			}) => {
 				const dialog = await openModels(page);
 				await expect(dialog.getByText("Mistral", { exact: true })).toBeVisible();
 				const enabled = async () =>
@@ -95,6 +98,7 @@ for (const [viewport, size] of [
 				const toggle = dialog.locator(`[aria-label="${MODEL} on"]`);
 
 				await toggle.click();
+				await page.getByRole("button", { name: "Turn off", exact: true }).click();
 				await expect.poll(enabled).toBe(0);
 				await toggle.click();
 				await expect.poll(enabled).toBe(1);

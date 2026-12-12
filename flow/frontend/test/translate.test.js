@@ -12,10 +12,10 @@ globalThis.translatedMessages = { Agents: "Agenten" };
 
 const { loadModule } = await import("./helpers/components.js");
 
-test("settings text that is translated at load uses /flow's messages", async () => {
+test("settings text uses /flow's messages", async () => {
 	await loadModule("translateGlobal.js");
-	const { SPECS } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
-	assert.equal(SPECS.agents.label, "Agenten");
+	const { getSpecs } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
+	assert.equal(getSpecs().agents.label, "Agenten");
 });
 
 test("island.js sets the global __ before any other module runs", async () => {

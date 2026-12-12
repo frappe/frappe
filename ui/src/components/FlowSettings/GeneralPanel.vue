@@ -1,7 +1,7 @@
 <template>
 	<component
 		:is="siteSettings ? DocForm : SettingsPage"
-		v-bind="siteSettings ? { spec: SPECS.flow_settings, rows: true } : {}"
+		v-bind="siteSettings ? { spec: specs.flow_settings, rows: true } : {}"
 		:title="title || __('General')"
 		:description="
 			siteSettings
@@ -9,7 +9,7 @@
 				: __('Your account and how Flow looks.')
 		"
 	>
-		<div class="divide-y divide-outline-gray-1">
+		<div>
 			<SettingsRow :title="__('Signed in as')" :description="user.email || user.name">
 				<span class="flex items-center gap-2 text-base text-ink-gray-8">
 					<Avatar :image="user.user_image" :label="user.full_name" size="sm" />
@@ -25,8 +25,8 @@
 				<Select
 					:model-value="colorScheme"
 					:options="THEMES"
-					class="w-36"
-					@update:model-value="setColorScheme"
+					class="w-48"
+					@update:model-value="(value) => setColorScheme!(value as ColorScheme)"
 				/>
 			</SettingsRow>
 			<SettingsRow
@@ -45,15 +45,24 @@
 
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import { Avatar, Select, Switch, toast, useColorScheme } from "frappe-ui";
+import {
+	Avatar,
+	Select,
+	SettingsRow,
+	Switch,
+	toast,
+	useColorScheme,
+	type ColorScheme,
+} from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
 import { FLOW_SETTINGS_HOST, call, useFlowSettingsHost } from "./host";
 import SettingsPage from "./SettingsPage.vue";
-import SettingsRow from "./SettingsRow.vue";
-import { SPECS } from "./specs";
+import { getSpecs } from "./specs";
 
 defineProps<{ title?: string }>();
+// recomputed when the host's messages change, so a late or new language shows
+const specs = computed(getSpecs);
 
 const THEMES = [
 	{ label: __("System"), value: "system" },

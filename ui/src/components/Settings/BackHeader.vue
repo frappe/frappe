@@ -1,13 +1,13 @@
 <template>
-	<div class="flex shrink-0 items-center justify-between gap-4">
+	<div class="flex max-w-full shrink-0 items-center justify-between gap-4">
 		<div class="flex min-w-0 items-center gap-2">
-			<h2 class="min-w-0">
+			<h2 class="-ms-4 min-w-0 max-w-96">
 				<Button
 					ref="back"
 					variant="ghost"
 					size="md"
 					:disabled="disabled"
-					class="-ms-4 text-ink-gray-7 text-md-semibold hover:bg-transparent enabled:hover:opacity-70 active:bg-transparent active:text-ink-gray-5 active:outline-none active:ring-0 active:ring-offset-0 disabled:text-ink-gray-4 pe-0 max-w-96 [justify-content:start]"
+					class="text-ink-gray-7 text-lg font-semibold hover:bg-transparent enabled:hover:opacity-70 active:bg-transparent active:text-ink-gray-5 active:outline-none active:ring-0 active:ring-offset-0 disabled:text-ink-gray-4 pe-0 max-w-full [justify-content:start]"
 					@click="goBack"
 				>
 					<template #prefix>
@@ -23,7 +23,14 @@
 					{{ title }}
 				</Button>
 			</h2>
-			<Badge v-if="dirty" variant="subtle" theme="amber" size="sm" :label="__('Unsaved')" />
+			<Badge
+				v-if="dirty"
+				class="shrink-0"
+				variant="subtle"
+				theme="amber"
+				size="sm"
+				:label="__('Unsaved')"
+			/>
 		</div>
 		<div v-if="$slots.actions" class="flex shrink-0 items-center gap-2">
 			<slot name="actions" />

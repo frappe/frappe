@@ -9,7 +9,7 @@ import { computed, inject, watch } from "vue";
 import SettingsDialog from "@flow/ui-core/components/SettingsDialog.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
-import { FlowSettingsPanel, SPECS } from "@framework/ui/FlowSettings";
+import { FlowSettingsPanel, getSpecs } from "@framework/ui/FlowSettings";
 
 const ICONS = {
 	general: "lucide-settings",
@@ -23,10 +23,11 @@ const ICONS = {
 };
 
 const page = inject("flowPage");
+const specs = computed(getSpecs);
 // models and the providers they come from share one tab of their own
 const docKeys = ["agents", "skills", "tools", "triggers", "memories"];
 const docSpecs = computed(() =>
-	docKeys.map((key) => SPECS[key]).filter((spec) => page.can(spec.doctype, "read"))
+	docKeys.map((key) => specs.value[key]).filter((spec) => page.can(spec.doctype, "read"))
 );
 const tabIds = computed(() => ["general", "models", "knowledge", ...docSpecs.value.map((spec) => spec.key)]);
 
@@ -34,7 +35,7 @@ const tabIds = computed(() => ["general", "models", "knowledge", ...docSpecs.val
 const groups = computed(() => {
 	const tab = (id, label) => ({ id, label, icon: ICONS[id] });
 	const allowed = new Set(docSpecs.value.map((spec) => spec.key));
-	const docTab = (key) => (allowed.has(key) ? tab(key, SPECS[key].label) : null);
+	const docTab = (key) => (allowed.has(key) ? tab(key, specs.value[key].label) : null);
 	return [
 		{
 			label: __("Chat"),

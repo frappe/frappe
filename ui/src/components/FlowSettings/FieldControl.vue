@@ -30,7 +30,7 @@
 	<div v-else-if="field.type === 'code'" class="flex flex-col gap-1">
 		<FormLabel :label="field.label" :required="field.required" />
 		<CodeField
-			:model-value="doc[field.name] ?? ''"
+			:model-value="(doc[field.name] as string) ?? ''"
 			:language="field.language"
 			:placeholder="field.placeholder"
 			:disabled="disabled"
@@ -67,7 +67,7 @@
 			</FileUploader>
 			<a
 				v-if="doc[field.name]"
-				:href="doc[field.name]"
+				:href="doc[field.name] as string"
 				target="_blank"
 				class="truncate text-sm text-ink-gray-7 underline"
 			>
@@ -91,7 +91,7 @@
 		:model-value="doc[field.name] || null"
 		:disabled="disabled"
 		:placeholder="__('Select…')"
-		@update:model-value="(value) => (doc[field.name] = value ?? '')"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? '')"
 	/>
 
 	<!-- read-only, it still opens to show what is picked, with nothing to change -->
@@ -109,7 +109,7 @@
 		:error="linksError"
 		:model-value="doc[field.name] ?? []"
 		:placeholder="__('Select…')"
-		@update:model-value="(value) => (doc[field.name] = value ?? [])"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? [])"
 	>
 		<template v-if="disabled" #footer />
 	</FormControl>
@@ -124,7 +124,7 @@
 		:options="field.options"
 		:model-value="doc[field.name]"
 		:disabled="disabled"
-		@update:model-value="(value) => (doc[field.name] = value)"
+		@update:model-value="(value: unknown) => (doc[field.name] = value)"
 	/>
 
 	<!-- the menu opens under the input rather than over it -->
@@ -140,7 +140,7 @@
 		:disabled="disabled"
 		:placeholder="__('Select…')"
 		side="bottom"
-		@update:model-value="(value) => (doc[field.name] = value ?? '')"
+		@update:model-value="(value: unknown) => (doc[field.name] = value ?? '')"
 	/>
 
 	<FormControl
@@ -155,7 +155,7 @@
 		:placeholder="field.placeholder"
 		:model-value="doc[field.name] ?? ''"
 		:disabled="disabled"
-		@update:model-value="(value) => (doc[field.name] = value)"
+		@update:model-value="(value: unknown) => (doc[field.name] = value)"
 	/>
 
 	<!-- with a provider, its models are offered; any other id can still be typed -->
@@ -207,7 +207,7 @@ const props = defineProps({
 	field: { type: Object as PropType<Field>, required: true },
 	doc: { type: Object as PropType<FlowDoc>, required: true },
 	disabled: { type: Boolean, default: false },
-	variant: { type: String, default: "outline" },
+	variant: { type: String as PropType<"subtle" | "outline">, default: "outline" },
 });
 const page = useFlowSettingsHost();
 
@@ -218,9 +218,12 @@ const readonlyText = computed(() => {
 	return typeof value === "number" ? value.toLocaleString() : String(value);
 });
 
-const inputType = computed(
-	() => ({ int: "number", password: "password", url: "url" }[props.field.type] ?? "text")
-);
+const INPUT_TYPES: Record<string, "number" | "password" | "url"> = {
+	int: "number",
+	password: "password",
+	url: "url",
+};
+const inputType = computed(() => INPUT_TYPES[props.field.type] ?? "text");
 
 // an int's placeholder stands for 0, e.g. "No limit"
 const inputValue = computed(() => {

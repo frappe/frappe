@@ -63,7 +63,8 @@ for (const [viewport, size] of [
 			await page.keyboard.press("Control+s");
 			await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
-			await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+			await dialog.getByRole("button", { name: "More actions" }).click();
+			await page.getByRole("menuitem", { name: "Delete" }).click();
 			await page.getByRole("button", { name: "Delete", exact: true }).last().click();
 			await expect(page.getByText("Deleted", { exact: true })).toBeVisible();
 			await expect(dialog.getByRole("button", { name: "New skill" })).toBeVisible();

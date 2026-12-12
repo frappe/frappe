@@ -21,7 +21,7 @@ const { dialog, loadComponent, loadModule, toast, transport } = await import(
 const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocPanel.vue");
 const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
 const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
-const { SPECS, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
+const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
 
 const changes = [];
 const renames = [];
@@ -110,10 +110,10 @@ test("settings load and search beyond the first 200 records, keeping the rows sh
 
 test("while server scripts are off, a tool that can't run says so in the list, and an agent names the ones it has", async (t) => {
 	const boot = { unavailable_tools: ["frappe/execute", "weather"] };
-	assert.match(SPECS.tools.notice({ name: "weather" }, boot), /can't run/);
-	assert.equal(SPECS.tools.notice({ name: "frappe/create" }, boot), "");
-	assert.equal(SPECS.tools.notice({ name: "weather" }, {}), "");
-	const tools = SPECS.agents.fields.find((field) => field.name === "tools");
+	assert.match(getSpecs().tools.notice({ name: "weather" }, boot), /can't run/);
+	assert.equal(getSpecs().tools.notice({ name: "frappe/create" }, boot), "");
+	assert.equal(getSpecs().tools.notice({ name: "weather" }, {}), "");
+	const tools = getSpecs().agents.fields.find((field) => field.name === "tools");
 	const agent = { tools: ["frappe/create", "frappe/execute", "weather"] };
 	assert.match(tools.note(agent, boot), /can't run: execute, weather\.$/);
 	assert.equal(tools.note({ tools: ["frappe/create"] }, boot), "");
@@ -122,23 +122,31 @@ test("while server scripts are off, a tool that can't run says so in the list, a
 		{ name: "frappe/create", title: "Create", type: "Imported", enabled: 1 },
 		{ name: "frappe/execute", title: "Execute", type: "Imported", enabled: 1 },
 	];
-	const el = mount(t, DocPanel, { spec: SPECS.tools }, { boot });
+	const el = mount(t, DocPanel, { spec: getSpecs().tools }, { boot });
 	await until(() => el.querySelectorAll("li").length === 2);
 	assert.deepEqual(
-		[...el.querySelectorAll("[data-stub=Badge]")].map((badge) => badge.getAttribute("label")),
-		["Enabled", "Unavailable"]
+		[...el.querySelectorAll("li")].map(
+			(row) => row.querySelector("[data-stub=Badge]")?.getAttribute("label") ?? ""
+		),
+		["", "Unavailable"]
 	);
 });
 
 test("an older settings search cannot overwrite a newer result", async (t) => {
 	let finishOld;
+	// 10 rows, so the list offers a search
+	const tools = Array.from({ length: 10 }, (_, i) => ({ name: `tool-${i}`, title: `T ${i}` }));
 	transport.answers["frappe.client.get_list"] = ({ or_filters }) => {
-		if (or_filters.length) return [{ name: "new", title: "Matching" }];
-		return new Promise((resolve) => (finishOld = resolve));
+		if (!or_filters.length) return tools;
+		if (or_filters[0][2] === "%Stale%") return new Promise((resolve) => (finishOld = resolve));
+		return [{ name: "new", title: "Matching" }];
 	};
 	const el = mount(t, DocPanel, { spec });
+	await until(() => el.querySelectorAll("li").length === 10);
+	type(el, "Stale");
+	await until(() => finishOld);
 	type(el, "Matching");
-	await until(() => el.querySelector("li"));
+	await until(() => el.querySelectorAll("li").length === 1);
 	finishOld([{ name: "old", title: "Stale" }]);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(el.querySelectorAll("li").length, 1);
@@ -152,7 +160,7 @@ test("saving keeps the form open; deleting goes back to the list, without the re
 	];
 	const el = mount(t, DocPanel, { spec });
 	await until(() => el.querySelectorAll("li").length === 2);
-	[...el.querySelectorAll("button")].find((b) => b.textContent === "New tool").click();
+	[...el.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "New tool").click();
 	await nextTick();
 	// the form is a stub here, so emit its events for it
 	const form = () => el.querySelector("[data-stub=DocForm]");
@@ -248,7 +256,7 @@ test("a read-only multilink still opens, showing only its picks and nothing to c
 });
 
 test("a provider is picked from the list, and a saved one outside it still shows", (t) => {
-	const field = SPECS.providers.fields.find((f) => f.name === "provider");
+	const field = getSpecs().providers.fields.find((f) => f.name === "provider");
 	const labels = (el) => [...el.querySelectorAll("button")].map((b) => b.textContent);
 	const doc = { doctype: "Flow Provider", provider: "" };
 	const el = mount(t, FieldControl, { field, doc });
@@ -264,7 +272,7 @@ test("a provider is picked from the list, and a saved one outside it still shows
 });
 
 test("a provider's models show without its prefix, a late answer for another is dropped, and a typed id stays when none come", async (t) => {
-	const field = SPECS.models.fields.find((f) => f.name === "model_id");
+	const field = getSpecs().models.fields.find((f) => f.name === "model_id");
 	const pending = {};
 	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = ({
 		provider,
@@ -372,8 +380,8 @@ test("an untouched JSON field is saved as no value and a filled one as written; 
 });
 
 test("a new record leaves read-only fields out, so the server fills their defaults", () => {
-	assert.equal("source" in newDoc(SPECS.memories), false);
-	assert.equal("status" in newDoc(SPECS.knowledge_sources), false);
+	assert.equal("source" in newDoc(getSpecs().memories), false);
+	assert.equal("status" in newDoc(getSpecs().knowledge_sources), false);
 });
 
 const agentSpec = {
@@ -480,16 +488,16 @@ test("a settings list and an opened record show the spinner until they load", as
 
 	const panel = mount(t, DocPanel, { spec });
 	await until(() => list);
-	assert.ok(panel.querySelector("[data-stub=Spinner]"));
+	assert.ok(panel.querySelector("[data-stub=LoadingIndicator]"));
 	list([]);
-	await until(() => !panel.querySelector("[data-stub=Spinner]"));
+	await until(() => !panel.querySelector("[data-stub=LoadingIndicator]"));
 
 	const form = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
 	await until(() => record);
-	assert.ok(form.querySelector("[data-stub=Spinner]"));
+	assert.ok(form.querySelector("[data-stub=LoadingIndicator]"));
 	record({ name: "source-1", title: "Old" });
 	await until(() => form.querySelector("input"));
-	assert.equal(form.querySelector("[data-stub=Spinner]"), null);
+	assert.equal(form.querySelector("[data-stub=LoadingIndicator]"), null);
 });
 
 test("the Models tab lists each provider's models, switches one on without asking it, adds one more from the provider's list once it answers, and turns a provider off", async (t) => {
@@ -585,6 +593,9 @@ test("the Models tab lists each provider's models, switches one on without askin
 	el.querySelector("[aria-label='Anthropic settings']").click();
 	await nextTick();
 	[...el.querySelectorAll("[role=menuitem]")].find((b) => b.textContent === "Turn off").click();
+	await until(() => dialog.asked.at(-1)?.confirmLabel === "Turn off");
+	assert.equal(turnedOff, null, "nothing saves before the confirm");
+	dialog.asked.at(-1).onConfirm({ close() {} });
 	await until(() => turnedOff);
 	assert.deepEqual(turnedOff, { doctype: "Flow Provider", name: "anthropic", fieldname: "enabled", value: 0 });
 	await until(() => !button("Add model"));
