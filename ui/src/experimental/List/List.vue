@@ -334,6 +334,7 @@ const {
 	viewport: () => scroller.value?.viewportElement ?? null,
 	rowBox: getRowBox,
 	stickyTop: () => header.value?.$el.offsetHeight ?? 0,
+	isMounted: () => !!getKeyboardRowElement(),
 	open: openRow,
 });
 
@@ -358,11 +359,18 @@ function openRow(key: string, { newTab }: { newTab: boolean }) {
 		window.open(router.resolve(props.rowLink(row)).href, "_blank", "noopener");
 		return;
 	}
-	const element = scroller.value?.viewportElement?.querySelector<HTMLElement>(
-		"[data-slot='list-row'][data-keyboard-row]"
-	);
+	// the keyboard row may have moved while the open waited for its row to be drawn
+	const element = keyboardRow.value === key ? getKeyboardRowElement() : null;
 	if (element) element.click();
 	else router.push(props.rowLink(row));
+}
+
+function getKeyboardRowElement() {
+	return (
+		scroller.value?.viewportElement?.querySelector<HTMLElement>(
+			"[data-slot='list-row'][data-keyboard-row]"
+		) ?? null
+	);
 }
 
 const columnPicker = ref<InstanceType<typeof ListColumnPicker>>();

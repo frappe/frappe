@@ -119,7 +119,8 @@ null) but binds no key: the host calls the exposed `moveKeyboardRow(1 | -1)` and
 `openKeyboardRow({ newTab })` from its own key handling. With no keyboard row, down starts at the
 first row in view and up at the last; it stops at both ends and scrolls the row into view clear of
 the sticky header and the viewport's `scroll-padding`. Opening is a click on the row (its
-`rowLink`); `newTab` opens the link in a new tab. The row goes when its key leaves `rows`. None on a
+`rowLink`); a row that virtual scrolling has not drawn is first scrolled into view and drawn at the
+next frame. `newTab` opens the link in a new tab. The row goes when its key leaves `rows`. None on a
 phone. A host that draws its own rows (a grouped list) uses `useKeyboardRow` and the attribute.
 _Avoid_: cursor, active row (frappe-ui's `v-model:active` is a selected-looking row).
 

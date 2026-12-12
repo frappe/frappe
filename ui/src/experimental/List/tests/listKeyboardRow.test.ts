@@ -11,10 +11,12 @@ import { flush, mount, unmountAll } from "./mount";
 const columns = [{ fieldname: "name", label: "Name" }];
 const rows = [{ name: "A" }, { name: "B" }, { name: "C" }];
 const rowLink = (row: ListRowData) => `/lead/${row.name}`;
+const manyRows = Array.from({ length: 20 }, (_, index) => ({ name: `R${index}` }));
 
 type ListHandle = {
+  viewportElement: HTMLElement;
   moveKeyboardRow: (delta: 1 | -1) => void;
-  openKeyboardRow: (options?: { newTab?: boolean }) => void;
+  openKeyboardRow: (options?: { newTab?: boolean }) => Promise<void>;
 };
 
 afterEach(() => {
@@ -30,7 +32,7 @@ async function settle() {
 
 /** The List with its keyboard row bound to `state`, and its exposed handle. */
 async function mountList(props: Record<string, unknown> = {}) {
-  const state = reactive({ keyboardRow: null as string | null, rows });
+  const state = reactive({ keyboardRow: null as string | null, rows: props.rows ?? rows });
   const handle = ref<ListHandle>();
   const host = {
     render: () =>
@@ -46,6 +48,19 @@ async function mountList(props: Record<string, unknown> = {}) {
   };
   const mounted = await mount(host);
   return { ...mounted, state, list: () => handle.value! };
+}
+
+/** As a browser does, a scrollTop change fires the scroll event at the next frame. */
+function scrollOnNextFrame(viewport: HTMLElement) {
+  let top = 0;
+  Object.defineProperty(viewport, "scrollTop", {
+    get: () => top,
+    set: (value: number) => {
+      top = value;
+      requestAnimationFrame(() => viewport.dispatchEvent(new Event("scroll")));
+    },
+  });
+  return viewport;
 }
 
 function markedRows(root: HTMLElement) {
@@ -81,10 +96,68 @@ describe("List keyboard row", () => {
     await flush();
 
     list().openKeyboardRow();
+    expect(clicks).toHaveBeenCalledOnce();
     await settle();
 
-    expect(clicks).toHaveBeenCalledOnce();
     expect(router.currentRoute.value.path).toBe("/lead/B");
+  });
+
+  it("scrolls a keyboard row that is not drawn into view, then clicks it", async () => {
+    const { root, router, state, list } = await mountList({ rows: manyRows });
+    const viewport = scrollOnNextFrame(list().viewportElement);
+    const clicks = vi.fn();
+    root.addEventListener("click", clicks);
+    state.keyboardRow = "R15";
+    await flush();
+    expect(markedRows(root)).toHaveLength(0);
+
+    await list().openKeyboardRow();
+    await settle();
+
+    expect(viewport.scrollTop).toBeGreaterThan(0);
+    expect(clicks).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.path).toBe("/lead/R15");
+  });
+
+  it("does not scroll a keyboard row that is drawn", async () => {
+    const { state, list } = await mountList({ rows: manyRows });
+    const viewport = scrollOnNextFrame(list().viewportElement);
+    state.keyboardRow = "R2";
+    await flush();
+
+    await list().openKeyboardRow();
+
+    expect(viewport.scrollTop).toBe(0);
+  });
+
+  it("follows the link when the keyboard row is still not drawn", async () => {
+    const { root, router, state, list } = await mountList({ rows: manyRows });
+    const clicks = vi.fn();
+    root.addEventListener("click", clicks);
+    state.keyboardRow = "R15";
+    await flush();
+
+    await list().openKeyboardRow();
+    await settle();
+
+    expect(clicks).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe("/lead/R15");
+  });
+
+  it("opens the row Enter was pressed on when the keyboard row moves during the wait", async () => {
+    const { root, router, state, list } = await mountList({ rows: manyRows });
+    scrollOnNextFrame(list().viewportElement);
+    state.keyboardRow = "R8";
+    await flush();
+    expect(markedRows(root)).toHaveLength(0);
+
+    const opened = list().openKeyboardRow();
+    state.keyboardRow = "R4";
+    await flush();
+    await opened;
+    await settle();
+
+    expect(router.currentRoute.value.path).toBe("/lead/R8");
   });
 
   it("opens the keyboard row's link in a new tab", async () => {
