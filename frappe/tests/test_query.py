@@ -1,4 +1,5 @@
 import itertools
+from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
@@ -3341,6 +3342,30 @@ class TestQuery(IntegrationTestCase):
 			self.assertCountEqual([row["value"] for row in search_link(parent, "")], [allowed, shared])
 			for name in (allowed, restricted_row, restricted_tag, shared):
 				self.assertEqual(frappe.has_permission(parent, doc=name), name in visible)
+
+	def test_link_search_pages_skip_rows_hidden_by_child_user_permissions(self):
+		from frappe.desk.search import search_widget
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-search@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		allowed = [insert_role_rows(parent, rows=["Blogger"]) for _ in range(3)]
+		# newer, so the first batch of 4 rows holds only these
+		for _ in range(4):
+			insert_role_rows(parent, rows=["System Manager"])
+
+		# a maximum batch of 4 rows leaves the page empty, so the full query fills it
+		for max_batch_size in (100, 4):
+			with self.subTest(max_batch_size=max_batch_size), self.set_user(user):
+				with (
+					patch("frappe.desk.search.SEARCH_MIN_BATCH_SIZE", 1),
+					patch("frappe.desk.search.SEARCH_MAX_BATCH_SIZE", max_batch_size),
+				):
+					pages = [search_widget(parent, "", start=start, page_length=1) for start in range(3)]
+
+				self.assertCountEqual([row[0] for page in pages for row in page], allowed)
 
 	def test_child_user_permissions_skip_owner_only_role(self):
 		from frappe.permissions import add_user_permission
