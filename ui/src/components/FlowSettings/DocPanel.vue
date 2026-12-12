@@ -29,10 +29,13 @@
 				@click="edit(null)"
 			/>
 		</div>
-		<LoadingState
+		<div
 			v-if="loading && !loaded"
-			class="justify-center py-8 text-sm text-ink-gray-5"
-		/>
+			class="flow-late-reveal flex items-center justify-center gap-2 py-8 text-sm text-ink-gray-5"
+		>
+			<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
+			{{ __("Loading…") }}
+		</div>
 		<div
 			v-else-if="!rows.length && !error"
 			class="rounded-6 border border-dashed border-outline-gray-2 py-10 text-center text-sm text-ink-gray-5"
@@ -84,29 +87,29 @@
 	</SettingsPage>
 </template>
 
-<script setup>
-import { computed, inject, ref } from "vue";
-import { Badge, Button, ErrorMessage, FormControl } from "frappe-ui";
-import LoadingState from "@flow/ui-core/components/LoadingState.vue";
-import SettingsPage from "@flow/ui-core/components/SettingsPage.vue";
-import { __ } from "@flow/ui-core/translate.js";
-
+<script setup lang="ts">
+import { Badge, Button, ErrorMessage, FormControl, LoadingIndicator } from "frappe-ui";
+import { computed, ref, type PropType } from "vue";
+import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
-import { useRecordList } from "./records.js";
+import { useFlowSettingsHost } from "./host";
+import { useRecordList } from "./records";
+import SettingsPage from "./SettingsPage.vue";
+import type { FlowDoc, Spec } from "./specs";
 
 // One doctype's settings page: its list under the section heading, or one record's form
 // as a page of its own.
 const props = defineProps({
-	spec: { type: Object, required: true },
-	filters: { type: Object, default: () => ({}) },
+	spec: { type: Object as PropType<Spec>, required: true },
+	filters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
 	title: { type: String, default: "" }, // the section heading; the spec's label by default
 	description: { type: String, default: "" },
 });
-const page = inject("flowPage");
+const page = useFlowSettingsHost();
 
 // a blank record when one was asked for from outside settings ("Add a skill"), else the list
 const mode = ref(page.takeNewRecord(props.spec.key) ? "form" : "list");
-const editing = ref(null);
+const editing = ref<string | null>(null);
 const query = ref("");
 const canCreate = computed(() => page.can(props.spec.doctype, "create"));
 const { rows, loaded, loading, error, hasMore, hasEnabled, load, drop } = useRecordList(
@@ -115,18 +118,18 @@ const { rows, loaded, loading, error, hasMore, hasEnabled, load, drop } = useRec
 );
 
 // why a record can't be used, when its spec knows one
-function notice(row) {
+function notice(row: FlowDoc) {
 	return props.spec.notice?.(row, page.state.boot) ?? "";
 }
 
-function edit(name) {
+function edit(name: string | null) {
 	editing.value = name;
 	mode.value = "form";
 }
 
 // a save stays on the form, now editing the saved record
-function saved(doc) {
-	editing.value = doc.name;
+function saved(doc: FlowDoc) {
+	editing.value = doc.name!;
 	load();
 }
 

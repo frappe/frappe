@@ -16,15 +16,39 @@
 						:disabled="Boolean(busy)"
 						@click="choice.run()"
 					>
-						<span v-if="choice.icon" :class="[choice.icon, 'size-[18px] flex-none text-ink-gray-6']" aria-hidden="true" />
-						<ProviderIcon v-else :provider-id="choice.id" :size="18" bare class="flex-none" />
+						<span
+							v-if="choice.icon"
+							:class="[choice.icon, 'size-[18px] flex-none text-ink-gray-6']"
+							aria-hidden="true"
+						/>
+						<ProviderIcon
+							v-else
+							:provider-id="choice.id"
+							:size="18"
+							bare
+							class="flex-none"
+						/>
 						<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
 							{{ choice.title }}
-							<span class="text-ink-gray-5">{{ busy === choice.id ? __("Connecting…") : choice.by }}</span>
+							<span class="text-ink-gray-5">{{
+								busy === choice.id ? __("Connecting…") : choice.by
+							}}</span>
 						</span>
-						<span v-if="busy === choice.id" class="lucide-loader-circle size-4 flex-none animate-spin text-ink-gray-5" aria-hidden="true" />
-						<span v-else-if="choice.done" class="lucide-check size-4 flex-none text-ink-green-6" :aria-label="__('Connected')" />
-						<span v-else-if="choice.id !== 'more'" class="lucide-chevron-right size-4 flex-none text-ink-gray-4" aria-hidden="true" />
+						<span
+							v-if="busy === choice.id"
+							class="lucide-loader-circle size-4 flex-none animate-spin text-ink-gray-5"
+							aria-hidden="true"
+						/>
+						<span
+							v-else-if="choice.done"
+							class="lucide-check size-4 flex-none text-ink-green-6"
+							:aria-label="__('Connected')"
+						/>
+						<span
+							v-else-if="choice.id !== 'more'"
+							class="lucide-chevron-right size-4 flex-none text-ink-gray-4"
+							aria-hidden="true"
+						/>
 					</button>
 				</li>
 			</ul>
@@ -51,35 +75,63 @@
 							aria-hidden="true"
 						/>
 						<ProviderIcon v-else :provider-id="choice.id" :size="24" bare />
-						<span v-if="choice.done" class="lucide-check size-4 flex-none text-ink-green-6" :aria-label="__('Connected')" />
+						<span
+							v-if="choice.done"
+							class="lucide-check size-4 flex-none text-ink-green-6"
+							:aria-label="__('Connected')"
+						/>
 					</span>
 					<span class="w-full truncate text-sm text-ink-gray-8">
 						{{ choice.title }}
-						<span class="text-ink-gray-5">{{ busy === choice.id ? __("Connecting…") : choice.by }}</span>
+						<span class="text-ink-gray-5">{{
+							busy === choice.id ? __("Connecting…") : choice.by
+						}}</span>
 					</span>
 				</button>
-				<button type="button" :class="TILE" :disabled="Boolean(busy)" @click="emit('manual')">
+				<button
+					type="button"
+					:class="TILE"
+					:disabled="Boolean(busy)"
+					@click="emit('manual')"
+				>
 					<span class="flex h-6 items-center">
 						<span class="lucide-server size-5 text-ink-gray-7" aria-hidden="true" />
 					</span>
-					<span class="w-full truncate text-sm text-ink-gray-8">{{ __("Custom provider") }}</span>
+					<span class="w-full truncate text-sm text-ink-gray-8">{{
+						__("Custom provider")
+					}}</span>
 				</button>
 			</div>
 			<ErrorMessage :message="hint" />
 		</div>
 
 		<!-- the picked provider: where its key comes from, and the key -->
-		<form v-else class="flex flex-col gap-4" :class="list && 'max-w-[400px]'" @submit.prevent="connect">
+		<form
+			v-else
+			class="flex flex-col gap-4"
+			:class="list && 'max-w-[400px]'"
+			@submit.prevent="connect"
+		>
 			<!-- in settings the page's heading names it -->
 			<div v-if="!list" class="flex items-center gap-2.5">
-				<span v-if="picked.server" class="lucide-server size-[18px] text-ink-gray-6" aria-hidden="true" />
+				<span
+					v-if="picked.server"
+					class="lucide-server size-[18px] text-ink-gray-6"
+					aria-hidden="true"
+				/>
 				<ProviderIcon v-else :provider-id="picked.id" :size="18" bare />
-				<p class="text-base-medium text-ink-gray-8">{{ picked.server ? picked.name : __("Connect {0}", [picked.name]) }}</p>
+				<p class="text-base-medium text-ink-gray-8">
+					{{ picked.server ? picked.name : __("Connect {0}", [picked.name]) }}
+				</p>
 			</div>
 			<!-- a server of one's own: its address, and a key only if it asks for one -->
 			<template v-if="picked.server">
 				<p class="text-p-base text-ink-gray-5">
-					{{ __("Any server that speaks the OpenAI API, such as vLLM, LM Studio or a LiteLLM proxy.") }}
+					{{
+						__(
+							"Any server that speaks the OpenAI API, such as vLLM, LM Studio or a LiteLLM proxy."
+						)
+					}}
 				</p>
 				<FormControl
 					v-model="url"
@@ -95,7 +147,10 @@
 			<p v-else class="text-p-base text-ink-gray-5">
 				{{ KEY_HELP[0]
 				}}<a :href="picked.keys" target="_blank" rel="noopener" :class="LINK">
-					{{ picked.console }}<span class="lucide-arrow-up-right ml-0.5 inline-block size-3" aria-hidden="true" /></a
+					{{ picked.console
+					}}<span
+						class="lucide-arrow-up-right ml-0.5 inline-block size-3"
+						aria-hidden="true" /></a
 				>{{ KEY_HELP[1] }}
 			</p>
 			<FormControl
@@ -109,8 +164,18 @@
 			/>
 			<p v-if="error" class="-mt-2 flex flex-wrap items-center gap-x-2 text-sm">
 				<span class="text-ink-red-5">{{ error.message }}</span>
-				<a v-if="error.href" :href="error.href" target="_blank" rel="noopener" :class="LINK">
-					{{ error.link }}<span class="lucide-arrow-up-right ml-0.5 inline-block size-3" aria-hidden="true" />
+				<a
+					v-if="error.href"
+					:href="error.href"
+					target="_blank"
+					rel="noopener"
+					:class="LINK"
+				>
+					{{ error.link
+					}}<span
+						class="lucide-arrow-up-right ml-0.5 inline-block size-3"
+						aria-hidden="true"
+					/>
 				</a>
 			</p>
 			<div class="flex items-center gap-2">
@@ -121,20 +186,25 @@
 					:loading="Boolean(busy)"
 					:disabled="!(picked.server ? url.trim() : key.trim())"
 				/>
-				<Button v-if="showBack" variant="ghost" :label="__('Back')" :disabled="Boolean(busy)" @click="back" />
+				<Button
+					v-if="showBack"
+					variant="ghost"
+					:label="__('Back')"
+					:disabled="Boolean(busy)"
+					@click="back"
+				/>
 			</div>
 		</form>
 	</div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { Button, ErrorMessage, FormControl } from "frappe-ui";
-import ProviderIcon from "@flow/ui-core/components/ProviderIcon.vue";
-import { __ } from "@flow/ui-core/translate.js";
-
-import { call } from "../../api/frappe.js";
-import { OTHERS, PRODUCTS, detectService, serviceFor } from "./services.js";
+import { translate as __ } from "../../utils/translate";
+import { call } from "./host";
+import ProviderIcon from "./ProviderIcon.vue";
+import { OTHERS, PRODUCTS, detectService, serviceFor, type Service } from "./services";
 
 // Connecting an AI provider: pick one and paste its key, which the server checks with it before
 // saving; no model is added. Ollama running beside the site needs no key, and a server of one's
@@ -142,23 +212,48 @@ import { OTHERS, PRODUCTS, detectService, serviceFor } from "./services.js";
 // one (a new key for it), and Back is `cancel`. A page with a Back of its own passes
 // `showBack: false` and calls `back()` from it. Settings pass `list`: every provider, those
 // `connected` already marked.
-const props = defineProps({
-	service: { type: String, default: null },
-	showBack: { type: Boolean, default: true },
-	list: { type: Boolean, default: false },
-	connected: { type: Array, default: () => [] },
-});
+const props = withDefaults(
+	defineProps<{
+		service?: string | null;
+		showBack?: boolean;
+		list?: boolean;
+		connected?: string[];
+	}>(),
+	{ service: null, showBack: true, list: false, connected: () => [] }
+);
 // `picked` tells a page with its own heading which provider the key is for
 // `use`: the first run's pick of a provider connected already, which needs no key again
-const emit = defineEmits(["connected", "manual", "cancel", "picked", "use"]);
+const emit = defineEmits<{
+	connected: [event: { service: Pick<Service, "id" | "name"> }];
+	manual: [];
+	cancel: [];
+	picked: [service: Picked | null];
+	use: [service: Pick<Service, "id" | "name">];
+}>();
 
-const picked = ref(serviceFor(props.service));
+// a provider being connected: a listed one, Ollama, or a server of one's own
+type Picked = Pick<Service, "id" | "name"> & Partial<Service> & { server?: boolean };
+interface Choice {
+	id: string;
+	icon?: string;
+	title: string;
+	by: string;
+	done?: boolean;
+	run: () => void;
+}
+interface Refusal {
+	message: string;
+	href?: string;
+	link?: string;
+}
+
+const picked = ref<Picked | null>(serviceFor(props.service));
 const key = ref("");
 const url = ref(""); // a server of one's own's address
 const busy = ref(""); // the provider being checked
-const error = ref(null); // why the key was refused, with where to fix it
+const error = ref<Refusal | null>(null); // why the key was refused, with where to fix it
 const hint = ref(""); // why Ollama, which has no key line, didn't connect
-const ollama = ref([]); // the models of an Ollama running beside the site
+const ollama = ref<string[]>([]); // the models of an Ollama running beside the site
 const ready = ref(false); // asked the server what it can offer
 watch(picked, (now) => emit("picked", now), { immediate: true });
 
@@ -169,18 +264,20 @@ watch(key, (value) => {
 	if (named && named.id !== picked.value?.id && !picked.value?.server) picked.value = named;
 });
 
-const OLLAMA = { id: "ollama", name: "Ollama" };
-const SERVER = { id: "custom_openai", name: __("Custom provider"), server: true };
+const OLLAMA: Picked = { id: "ollama", name: "Ollama" };
+const SERVER: Picked = { id: "custom_openai", name: __("Custom provider"), server: true };
 // Ollama is saved under LiteLLM's name for its chat endpoint
-const taken = computed(() => new Set(props.connected.map((id) => (id === "ollama_chat" ? "ollama" : id))));
-const choice = (service) => ({
+const taken = computed(
+	() => new Set(props.connected.map((id) => (id === "ollama_chat" ? "ollama" : id)))
+);
+const choice = (service: Service): Choice => ({
 	id: service.id,
 	title: service.name,
 	by: service.maker === service.name ? "" : __("by {0}", [service.maker]),
 	done: taken.value.has(service.id),
 	run: () => (taken.value.has(service.id) ? emit("use", service) : pick(service)),
 });
-const ollamaChoice = computed(() =>
+const ollamaChoice = computed<Choice[]>(() =>
 	ollama.value.length
 		? [
 				{
@@ -188,25 +285,42 @@ const ollamaChoice = computed(() =>
 					title: "Ollama",
 					by: __("on this server"),
 					done: taken.value.has("ollama"),
-					run: () => (taken.value.has("ollama") ? emit("use", OLLAMA) : check(OLLAMA, null)),
+					run: () =>
+						taken.value.has("ollama") ? emit("use", OLLAMA) : check(OLLAMA, null),
 				},
-			]
+		  ]
 		: []
 );
-const all = computed(() => [...ollamaChoice.value, ...PRODUCTS.map(choice), ...OTHERS.map(choice)]);
+const all = computed(() => [
+	...ollamaChoice.value,
+	...PRODUCTS.map(choice),
+	...OTHERS.map(choice),
+]);
 // the first run's list: the popular ones, then a row that opens the rest in place
 const expanded = ref(false);
-const shown = computed(() => {
+const shown = computed<Choice[]>(() => {
 	const popular = [...ollamaChoice.value, ...PRODUCTS.map(choice)];
 	const rest = [
 		...OTHERS.map(choice),
-		{ id: "server", icon: "lucide-server", title: __("Custom provider"), by: "", run: () => pick(SERVER) },
+		{
+			id: "server",
+			icon: "lucide-server",
+			title: __("Custom provider"),
+			by: "",
+			run: () => pick(SERVER),
+		},
 	];
-	const more = { id: "more", icon: "lucide-ellipsis", title: __("More providers"), by: "", run: () => (expanded.value = true) };
+	const more: Choice = {
+		id: "more",
+		icon: "lucide-ellipsis",
+		title: __("More providers"),
+		by: "",
+		run: () => (expanded.value = true),
+	};
 	return [...popular, ...(expanded.value ? rest : [more])];
 });
 
-function pick(service) {
+function pick(service: Picked) {
 	picked.value = service;
 	error.value = null;
 	hint.value = "";
@@ -223,18 +337,19 @@ function back() {
 }
 
 function connect() {
+	if (!picked.value) return;
 	if (picked.value.server) {
 		if (url.value.trim()) check(picked.value, key.value.trim(), url.value.trim());
 	} else if (key.value.trim()) check(picked.value, key.value.trim());
 }
 
 // the server asks the provider, saves it when the key works, and says why when it doesn't
-async function check(service, apiKey, baseUrl) {
+async function check(service: Picked, apiKey: string | null, baseUrl?: string) {
 	busy.value = service.id;
 	error.value = null;
 	hint.value = "";
 	try {
-		const result = await call("frappe.flow.api.setup.connect", {
+		const result = await call<ConnectResult>("frappe.flow.api.setup.connect", {
 			provider: service.id,
 			api_key: apiKey,
 			base_url: baseUrl,
@@ -242,21 +357,30 @@ async function check(service, apiKey, baseUrl) {
 		if (result.ok) return emit("connected", { service });
 		error.value = refusal(service, result);
 	} catch (failure) {
-		error.value = { message: failure.message };
+		error.value = { message: (failure as Error).message };
 	} finally {
 		busy.value = "";
 	}
 	if (!apiKey && !baseUrl && error.value) hint.value = error.value.message;
 }
 
-function refusal(service, { reason, message }) {
-	if (reason === "wrong_key") return { message, href: service.keys, link: __("Create a new key") };
+interface ConnectResult {
+	ok: boolean;
+	reason?: string;
+	message: string;
+}
+
+function refusal(service: Picked, { reason, message }: ConnectResult): Refusal {
+	if (reason === "wrong_key")
+		return { message, href: service.keys, link: __("Create a new key") };
 	return { message };
 }
 
 onMounted(async () => {
 	try {
-		ollama.value = (await call("frappe.flow.api.setup.setup_options")).ollama ?? [];
+		ollama.value =
+			(await call<{ ollama?: string[] }>("frappe.flow.api.setup.setup_options")).ollama ??
+			[];
 	} catch {
 		// the listed providers are offer enough
 	}

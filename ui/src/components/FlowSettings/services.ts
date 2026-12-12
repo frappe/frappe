@@ -1,9 +1,37 @@
-import { __ } from "@flow/ui-core/translate.js";
+import { translate as __ } from "../../utils/translate";
+
+/** A provider Flow connects, as a first-timer knows it. */
+export interface Service {
+	id: string;
+	name: string;
+	maker: string;
+	console: string;
+	keys: string;
+}
+
+/** A Flow Model as the Models tab lists it. */
+export interface Model {
+	name: string;
+	title: string;
+	model_id: string;
+	provider?: string;
+	enabled: number;
+	embedding?: number | boolean;
+}
+
+/** A connected Flow Provider with its models, from `frappe.flow.api.setup.services`. */
+export interface ProviderGroup {
+	name: string;
+	label: string;
+	enabled: number;
+	base_url?: string | null;
+	models: Model[];
+}
 
 // The services Flow connects, as a first-timer knows them. The big three by the product people
 // use, with its maker beside it; the key comes from the maker's console. The rest by their own
 // names.
-export const PRODUCTS = [
+export const PRODUCTS: Service[] = [
 	{
 		id: "anthropic",
 		name: "Claude",
@@ -27,14 +55,14 @@ export const PRODUCTS = [
 	},
 ];
 
-export const OTHERS = [
+export const OTHERS: Service[] = [
 	{ id: "openrouter", name: "OpenRouter", keys: "https://openrouter.ai/keys" },
 	{ id: "xai", name: "Grok", maker: "xAI", keys: "https://console.x.ai" },
 	{ id: "groq", name: "Groq", keys: "https://console.groq.com/keys" },
 	{ id: "deepseek", name: "DeepSeek", keys: "https://platform.deepseek.com/api_keys" },
 	{ id: "mistral", name: "Mistral", keys: "https://console.mistral.ai/api-keys" },
 	{ id: "cerebras", name: "Cerebras", keys: "https://cloud.cerebras.ai" },
-].map((service) => ({
+].map((service: Omit<Service, "maker" | "console"> & { maker?: string }) => ({
 	maker: service.name,
 	...service,
 	console: __("{0} console", [service.maker ?? service.name]),
@@ -42,11 +70,12 @@ export const OTHERS = [
 
 export const SERVICES = [...PRODUCTS, ...OTHERS];
 
-export const serviceFor = (id) => SERVICES.find((service) => service.id === id) ?? null;
+export const serviceFor = (id: string | null | undefined): Service | null =>
+	SERVICES.find((service) => service.id === id) ?? null;
 
 // Key prefixes that name their service. A bare sk- names none (DeepSeek's keys have it too), and
 // Mistral keys carry no prefix, so those go to the service picked
-const PREFIXES = [
+const PREFIXES: [string, string][] = [
 	["sk-ant-", "anthropic"],
 	["sk-or-", "openrouter"],
 	["AIza", "gemini"],
@@ -57,7 +86,7 @@ const PREFIXES = [
 	["sk-svcacct-", "openai"],
 ];
 
-export function detectService(key) {
+export function detectService(key: string): Service | null {
 	const hit = PREFIXES.find(([prefix]) => key.trim().startsWith(prefix));
 	return hit ? serviceFor(hit[1]) : null;
 }
@@ -65,22 +94,32 @@ export function detectService(key) {
 // A provider's models to add, as Combobox options: its list without those it has, then what's
 // typed when the list leaves it out (a new one, a preview), in a row of its own that `pick`s it.
 // The row's label is the `#item-typed` slot, given the query.
-export function addableModels(provider, listed, saved, pick) {
+export function addableModels(
+	provider: string,
+	listed: string[],
+	saved: Set<string>,
+	pick: (id: string) => void
+) {
 	const prefix = `${provider}/`;
-	const typedId = (query) => {
+	const typedId = (query: string) => {
 		const typed = query.trim();
 		const id = typed.startsWith(prefix) ? typed : `${prefix}${typed}`;
-		return id === prefix || /\s/.test(typed) || listed.includes(id) || saved.has(id) ? null : id;
+		return id === prefix || /\s/.test(typed) || listed.includes(id) || saved.has(id)
+			? null
+			: id;
 	};
 	return [
-		...listed.filter((id) => !saved.has(id)).map((id) => ({ label: id.slice(prefix.length), value: id })),
+		...listed
+			.filter((id) => !saved.has(id))
+			.map((id) => ({ label: id.slice(prefix.length), value: id })),
 		{
 			type: "custom",
 			key: "typed",
 			label: __("Use the typed id"),
 			slot: "typed",
-			condition: ({ query }) => Boolean(typedId(query)),
-			onClick: ({ query }) => pick(typedId(query)),
+			condition: ({ query }: { query: string }) => Boolean(typedId(query)),
+			// shown only when `condition` finds an id
+			onClick: ({ query }: { query: string }) => pick(typedId(query)!),
 		},
 	];
 }

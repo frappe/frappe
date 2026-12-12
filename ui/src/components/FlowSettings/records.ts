@@ -1,24 +1,29 @@
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { refDebounced } from "@vueuse/core";
 import { dialog, toast } from "frappe-ui";
-import { useDebouncedValue } from "@flow/ui-core/debounce.js";
-import { isPageEvent } from "@flow/ui-core/inert.js";
-import { __ } from "@flow/ui-core/translate.js";
-
-import { call } from "../api/frappe.js";
-import { useHostMode } from "../panel.js";
-import { newDoc } from "./specs.js";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { translate as __ } from "../../utils/translate";
+import { FLOW_SETTINGS_DIRTY, call, useFlowSettingsHost } from "./host";
+import { newDoc, type Action, type Field, type FlowDoc, type Spec } from "./specs";
 
 // What a list of records and a record's form do, for settings and for the setup forms in the
 // launcher's panel, each in its own layout.
 
 const PAGE_LENGTH = 200;
 
+interface DocMethodAnswer {
+	docs?: unknown;
+	message?: unknown;
+}
+
 // A spec's records, searched by `query` (a ref) and a page at a time. A reload keeps the
 // current rows on screen until its own arrive.
-export function useRecordList(spec, { query, filters = () => ({}) }) {
-	const debouncedQuery = useDebouncedValue(query, 300);
+export function useRecordList(
+	spec: Spec,
+	{ query, filters = () => ({}) }: { query: Ref<string>; filters?: () => Record<string, unknown> },
+) {
+	const debouncedQuery = refDebounced(query, 300);
 	const hasEnabled = spec.fields.some((field) => field.name === "enabled");
-	const rows = ref([]);
+	const rows = ref<FlowDoc[]>([]);
 	const loaded = ref(false);
 	const loading = ref(false);
 	const error = ref("");
@@ -26,7 +31,9 @@ export function useRecordList(spec, { query, filters = () => ({}) }) {
 	let request = 0;
 
 	// by value: a getter may hand back an equal object anew
-	watch([debouncedQuery, () => JSON.stringify(filters())], () => load(), { immediate: true });
+	watch([debouncedQuery, () => JSON.stringify(filters())], () => load(), {
+		immediate: true,
+	});
 	onBeforeUnmount(() => request++);
 
 	async function load(append = false) {
@@ -36,16 +43,16 @@ export function useRecordList(spec, { query, filters = () => ({}) }) {
 		error.value = "";
 		const query = debouncedQuery.value.trim().replace(/[\\%_]/g, "\\$&");
 		try {
-			const data = await call("frappe.client.get_list", {
+			const data = await call<FlowDoc[]>("frappe.client.get_list", {
 				doctype: spec.doctype,
-				fields: hasEnabled ? [...spec.listFields, "enabled"] : spec.listFields,
+				fields: hasEnabled ? [...(spec.listFields ?? []), "enabled"] : spec.listFields,
 				filters: filters(),
 				or_filters: query
-					? (spec.searchFields ?? spec.listFields).map((field) => [
+					? (spec.searchFields ?? spec.listFields ?? []).map((field) => [
 							field,
 							"like",
 							`%${query}%`,
-					  ])
+						])
 					: [],
 				order_by: `${spec.orderBy ?? `${spec.titleField} asc`}, name asc`,
 				limit_start: append ? rows.value.length : 0,
@@ -59,14 +66,14 @@ export function useRecordList(spec, { query, filters = () => ({}) }) {
 		} catch (err) {
 			if (own !== request) return;
 			if (!append) rows.value = []; // so Retry starts over
-			error.value = err.message;
+			error.value = (err as Error).message;
 		} finally {
 			if (own === request) loading.value = false;
 		}
 	}
 
 	// a deleted record goes now, not when the reload lands
-	function drop(name) {
+	function drop(name: string | null) {
 		rows.value = rows.value.filter((row) => row.name !== name);
 		load();
 	}
@@ -78,47 +85,48 @@ export function useRecordList(spec, { query, filters = () => ({}) }) {
 // one. Multi-link fields are edited as name lists and written back as child rows. It reports
 // to `emit` as "saved" and "deleted"; Cmd+S / Ctrl+S saves, as in the Desk, where `form` (the
 // form element) sits: a page's record doesn't save under a dialog's.
-export function useRecord(props, emit) {
-	const mode = useHostMode();
-	const page = inject("flowPage");
-	const doc = ref(null);
+export function useRecord(
+	props: { spec: Spec; name?: string | null },
+	emit: (event: "saved" | "deleted", doc?: FlowDoc) => void,
+) {
+	const page = useFlowSettingsHost();
+	const doc = ref<FlowDoc | null>(null);
 	const original = ref("");
 	const error = ref("");
 	const saving = ref(false);
-	const running = ref(null);
-	const form = ref(null);
+	const running = ref<string | null>(null);
+	const form = ref<HTMLFormElement | null>(null);
 
 	const isNew = computed(() => !props.spec.single && !doc.value?.name);
-	const canWrite = computed(() =>
-		page.can(props.spec.doctype, isNew.value ? "create" : "write")
-	);
+	const canWrite = computed(() => page.can(props.spec.doctype, isNew.value ? "create" : "write"));
 	const canDelete = computed(
-		() => !isNew.value && !props.spec.single && page.can(props.spec.doctype, "delete")
+		() => !isNew.value && !props.spec.single && page.can(props.spec.doctype, "delete"),
 	);
 	// a record not loaded, or that failed to load, has no edits
 	const dirty = computed(() => !!doc.value && JSON.stringify(doc.value) !== original.value);
+	inject(FLOW_SETTINGS_DIRTY, null)?.(dirty);
 	const visibleFields = computed(() =>
-		props.spec.fields.filter((field) => !field.when || field.when(doc.value))
+		props.spec.fields.filter((field) => !field.when || field.when(doc.value!)),
 	);
 	// none until the record is in: a rule may read it
 	const actions = computed(() =>
-		(doc.value ? props.spec.actions ?? [] : []).filter(
-			(action) => !action.when || action.when(doc.value)
-		)
+		(doc.value ? (props.spec.actions ?? []) : []).filter(
+			(action) => !action.when || action.when(doc.value!),
+		),
 	);
 	const multilinks = computed(() =>
-		props.spec.fields.filter((field) => field.type === "multilink")
+		props.spec.fields.filter((field) => field.type === "multilink"),
 	);
 	const renameField = computed(() => props.spec.fields.find((field) => field.rename)?.name);
 
-	function isLocked(field) {
-		return !!field.locked?.(doc.value);
+	function isLocked(field: Field) {
+		return !!field.locked?.(doc.value!);
 	}
 
-	function adopt(data) {
+	function adopt(data: FlowDoc) {
 		const value = { ...data };
 		for (const field of multilinks.value)
-			value[field.name] = (data[field.name] ?? []).map((row) => row[field.child]);
+			value[field.name] = ((data[field.name] ?? []) as FlowDoc[]).map((row) => row[field.child!]);
 		doc.value = value;
 		original.value = JSON.stringify(value);
 	}
@@ -127,29 +135,32 @@ export function useRecord(props, emit) {
 		error.value = "";
 		try {
 			if (props.spec.single)
-				adopt(await call("frappe.client.get", { doctype: props.spec.doctype }));
+				adopt(
+					await call<FlowDoc>("frappe.client.get", {
+						doctype: props.spec.doctype,
+					}),
+				);
 			else if (props.name)
 				adopt(
-					await call("frappe.client.get", {
+					await call<FlowDoc>("frappe.client.get", {
 						doctype: props.spec.doctype,
 						name: props.name,
-					})
+					}),
 				);
 			else adopt(newDoc(props.spec));
 		} catch (err) {
-			error.value = err.message;
+			error.value = (err as Error).message;
 		}
 	}
 	onMounted(load);
 
 	// pressed in the form's own dialog, or outside any for a form in none
-	function onKey(event) {
-		// in the launcher's panel, Cmd+S is the page's around it; on an app's page, the app's
-		// outside the chat
-		if (mode.inPanel || isPageEvent(event, form.value)) return;
+	function onKey(event: KeyboardEvent) {
+		if (page.isPageKey?.(event, form.value)) return;
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
 			event.preventDefault();
-			const dialogOf = (el) => el?.closest?.("[role=dialog]") ?? null;
+			const dialogOf = (el: EventTarget | null) =>
+				(el as Element | null)?.closest?.("[role=dialog]") ?? null;
 			// in the island's shadow root, event.target is only the root's host
 			const target = event.composedPath()[0];
 			if (canWrite.value && dialogOf(target) === dialogOf(form.value)) save();
@@ -158,11 +169,11 @@ export function useRecord(props, emit) {
 	onMounted(() => window.addEventListener("keydown", onKey));
 	onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
-	function payload(source = doc.value) {
-		const value = { ...source, doctype: props.spec.doctype };
+	function payload(source: FlowDoc = doc.value!) {
+		const value: FlowDoc = { ...source, doctype: props.spec.doctype };
 		for (const field of multilinks.value)
-			value[field.name] = (source[field.name] ?? []).map((name) => ({
-				[field.child]: name,
+			value[field.name] = ((source[field.name] ?? []) as string[]).map((name) => ({
+				[field.child!]: name,
 			}));
 		// a JSON column rejects "": an empty editor means no value at all
 		for (const field of props.spec.fields)
@@ -176,19 +187,19 @@ export function useRecord(props, emit) {
 		error.value = "";
 		try {
 			if (!(await confirmed())) return;
-			const from = doc.value.name;
+			const from = doc.value!.name!;
 			const to = renameTo();
 			const method = isNew.value ? "frappe.client.insert" : "frappe.client.save";
-			const saved = to ? await rename(to) : await call(method, { doc: payload() });
+			const saved = to ? await rename(to) : await call<FlowDoc>(method, { doc: payload() });
 			adopt(saved);
 			if (to) page.renamed(props.spec.doctype, from, to);
 			page.changed(props.spec.doctype);
 			toast.success(
-				to ? __("Renamed") : method === "frappe.client.insert" ? __("Created") : __("Saved")
+				to ? __("Renamed") : method === "frappe.client.insert" ? __("Created") : __("Saved"),
 			);
 			emit("saved", saved);
 		} catch (err) {
-			error.value = err.message;
+			error.value = (err as Error).message;
 		} finally {
 			saving.value = false;
 		}
@@ -196,15 +207,19 @@ export function useRecord(props, emit) {
 
 	// a spec may ask before a save with side effects
 	async function confirmed() {
-		const ask = await props.spec.confirmSave?.(doc.value, JSON.parse(original.value));
+		const ask = await props.spec.confirmSave?.(doc.value!, JSON.parse(original.value));
 		if (!ask) return true;
-		return new Promise((resolve) => {
+		return new Promise<boolean>((resolve) => {
 			dialog.confirm({
 				title: ask.title,
 				size: "lg",
 				message: ask.message,
 				actions: [
-					{ label: __("Cancel"), variant: "outline", onClick: () => resolve(false) },
+					{
+						label: __("Cancel"),
+						variant: "outline",
+						onClick: () => resolve(false),
+					},
 					{ label: ask.label, variant: "solid", onClick: () => resolve(true) },
 				],
 				onCancel: () => resolve(false),
@@ -216,49 +231,54 @@ export function useRecord(props, emit) {
 	function renameTo() {
 		const field = renameField.value;
 		if (isNew.value || !field) return null;
-		const to = (doc.value[field] ?? "").trim();
-		return to && to !== doc.value.name && to !== JSON.parse(original.value)[field] ? to : null;
+		const to = String(doc.value![field] ?? "").trim();
+		return to && to !== doc.value!.name && to !== JSON.parse(original.value)[field] ? to : null;
 	}
 
 	// the other edits save under the current name first; Frappe's rename then moves every
 	// link to the record and sets the field to the new name
-	async function rename(to) {
-		const field = renameField.value;
+	async function rename(to: string) {
+		const field = renameField.value!;
 		const rest = { ...doc.value, [field]: JSON.parse(original.value)[field] };
 		if (JSON.stringify(rest) !== original.value) {
-			const saved = await call("frappe.client.save", { doc: payload(rest) });
+			const saved = await call<FlowDoc>("frappe.client.save", {
+				doc: payload(rest),
+			});
 			adopt(saved);
 			// these edits stand even if the rename fails
 			page.changed(props.spec.doctype);
 			emit("saved", saved);
-			doc.value[field] = to;
+			doc.value![field] = to;
 		}
 		await call("frappe.client.rename_doc", {
 			doctype: props.spec.doctype,
-			old_name: doc.value.name,
+			old_name: doc.value!.name,
 			new_name: to,
 		});
-		return call("frappe.client.get", { doctype: props.spec.doctype, name: to });
+		return call<FlowDoc>("frappe.client.get", {
+			doctype: props.spec.doctype,
+			name: to,
+		});
 	}
 
 	function remove() {
-		const title = doc.value[props.spec.titleField] || doc.value.name;
+		const title = doc.value![props.spec.titleField!] || doc.value!.name;
 		dialog.danger({
 			title: __("Delete this {0}?", [props.spec.singular]),
 			size: "lg",
 			message: __("“{0}” will be permanently removed.", [title]),
-			onConfirm: async ({ close }) => {
+			onConfirm: async ({ close }: { close: () => void }) => {
 				try {
 					await call("frappe.client.delete", {
 						doctype: props.spec.doctype,
-						name: doc.value.name,
+						name: doc.value!.name,
 					});
 					page.changed(props.spec.doctype);
 					toast.success(__("Deleted"));
 					close();
 					emit("deleted");
 				} catch (err) {
-					error.value = err.message;
+					error.value = (err as Error).message;
 					close();
 				}
 			},
@@ -266,21 +286,23 @@ export function useRecord(props, emit) {
 	}
 
 	// a doc method's answer; frappe returns the whole body when it also sends docs
-	async function runAction(action) {
+	async function runAction(action: Action) {
 		running.value = action.label;
 		error.value = "";
 		try {
-			const result = await call("run_doc_method", {
+			const result = await call<DocMethodAnswer>("run_doc_method", {
 				dt: props.spec.doctype,
-				dn: doc.value.name,
+				dn: doc.value!.name,
 				method: action.method,
 				args: action.args ?? {},
 			});
-			const message = result?.docs ? result.message : result;
+			const message = (result?.docs ? result.message : result) as {
+				message?: string;
+			} | null;
 			toast.success(message?.message ?? action.success ?? __("Done"));
 			await load();
 		} catch (err) {
-			error.value = err.message;
+			error.value = (err as Error).message;
 		} finally {
 			running.value = null;
 		}

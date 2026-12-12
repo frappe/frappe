@@ -4,7 +4,7 @@
 		:key="tab"
 		:spec="tab === 'bases' ? SPECS.knowledge_bases : SPECS.knowledge_sources"
 		:filters="filters"
-		:title="__('Knowledge')"
+		:title="title || __('Knowledge')"
 		:description="DESCRIPTION"
 	>
 		<template #tabs><TabButtons v-model="tab" :options="tabs" class="mb-4" /></template>
@@ -23,25 +23,32 @@
 			</div>
 		</template>
 	</DocPanel>
-	<DocForm v-else :spec="SPECS.knowledge_settings" :title="__('Knowledge')" :description="DESCRIPTION">
+	<DocForm
+		v-else
+		:spec="SPECS.knowledge_settings"
+		:title="title || __('Knowledge')"
+		:description="DESCRIPTION"
+	>
 		<TabButtons v-model="tab" :options="tabs" class="mb-4" />
 	</DocForm>
 </template>
 
-<script setup>
-import { computed, inject, ref, watch } from "vue";
+<script setup lang="ts">
+import { refDebounced } from "@vueuse/core";
 import { FormControl, TabButtons } from "frappe-ui";
-
+import { computed, ref, watch } from "vue";
+import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
 import DocPanel from "./DocPanel.vue";
-import { searchLinks } from "./links.js";
-import { useDebouncedValue } from "@flow/ui-core/debounce.js";
-import { __ } from "@flow/ui-core/translate.js";
-import { SPECS } from "./specs.js";
+import { useFlowSettingsHost } from "./host";
+import { searchLinks, type LinkOption } from "./links";
+import { SPECS } from "./specs";
+
+defineProps<{ title?: string }>();
 
 const DESCRIPTION = __("Sources agents can search.");
 
-const page = inject("flowPage");
+const page = useFlowSettingsHost();
 const tabs = computed(() =>
 	[
 		{ label: __("Bases"), value: "bases" },
@@ -49,14 +56,14 @@ const tabs = computed(() =>
 		page.can("Flow Knowledge Settings", "read")
 			? { label: __("Settings"), value: "settings" }
 			: null,
-	].filter(Boolean)
+	].filter((option) => option !== null)
 );
 const tab = ref("bases");
 
 const base = ref("");
 const baseQuery = ref("");
-const query = useDebouncedValue(baseQuery, 300);
-const bases = ref([]);
+const query = refDebounced(baseQuery, 300);
+const bases = ref<LinkOption[]>([]);
 const error = ref("");
 watch([tab, query], async ([value, text], _, onCleanup) => {
 	let stale = false;
@@ -67,7 +74,7 @@ watch([tab, query], async ([value, text], _, onCleanup) => {
 		const data = await searchLinks("Flow Knowledge Base", text, "Flow Knowledge Source");
 		if (!stale) bases.value = data;
 	} catch (err) {
-		if (!stale) error.value = err.message;
+		if (!stale) error.value = (err as Error).message;
 	}
 });
 const baseOptions = computed(() => [

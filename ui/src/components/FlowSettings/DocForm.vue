@@ -24,14 +24,18 @@
 				{{ notice }}
 			</div>
 			<template v-for="field in visibleFields" :key="field.name">
-				<SettingsRow v-if="rows && !field.beside" :title="field.label" :description="field.description">
+				<SettingsRow
+					v-if="rows && !field.beside"
+					:title="field.label"
+					:description="field.description"
+				>
 					<div class="flex items-center gap-2">
 						<KeyButton
 							v-if="keyFor(field) && canWrite"
 							:key="doc[field.name]"
 							:label="__('{0} API key', [doc[field.name]])"
 							:saved="keySaved(field)"
-							:link="keyFor(field).links?.[doc[field.name]]"
+							:link="keyFor(field)?.links?.[String(doc[field.name])]"
 							@save="(key) => saveKey(field, key)"
 							@cancel="doc[field.name] = JSON.parse(original)[field.name]"
 						/>
@@ -55,7 +59,13 @@
 		<div v-else-if="error" class="py-8 text-center text-sm text-ink-gray-5">
 			{{ error }}
 		</div>
-		<LoadingState v-else class="justify-center py-8 text-sm text-ink-gray-5" />
+		<div
+			v-else
+			class="flow-late-reveal flex items-center justify-center gap-2 py-8 text-sm text-ink-gray-5"
+		>
+			<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
+			{{ __("Loading…") }}
+		</div>
 		<template v-if="doc" #footer>
 			<Button
 				v-for="action in actions"
@@ -68,7 +78,13 @@
 				@click="runAction(action)"
 			/>
 			<span class="min-w-0 flex-1"><ErrorMessage :message="error" /></span>
-			<Button v-if="canDelete" variant="ghost" theme="red" :label="__('Delete')" @click="remove" />
+			<Button
+				v-if="canDelete"
+				variant="ghost"
+				theme="red"
+				:label="__('Delete')"
+				@click="remove"
+			/>
 			<!-- a narrow frame's header leads back to the list instead -->
 			<Button
 				v-if="!spec.single"
@@ -89,22 +105,22 @@
 	</SettingsPage>
 </template>
 
-<script setup>
-import { computed, inject } from "vue";
-import { Button, ErrorMessage } from "frappe-ui";
-import LoadingState from "@flow/ui-core/components/LoadingState.vue";
-import SettingsPage from "@flow/ui-core/components/SettingsPage.vue";
-import KeyButton from "@flow/ui-core/components/KeyButton.vue";
-import SettingsRow from "@flow/ui-core/components/SettingsRow.vue";
-import { __ } from "@flow/ui-core/translate.js";
-
+<script setup lang="ts">
+import { Button, ErrorMessage, LoadingIndicator } from "frappe-ui";
+import { computed, type PropType } from "vue";
+import { translate as __ } from "../../utils/translate";
 import FieldControl from "./FieldControl.vue";
-import { useRecord } from "./records.js";
+import { useFlowSettingsHost } from "./host";
+import KeyButton from "./KeyButton.vue";
+import { useRecord } from "./records";
+import SettingsPage from "./SettingsPage.vue";
+import SettingsRow from "./SettingsRow.vue";
+import type { Field, Spec } from "./specs";
 
 // One document of the spec's doctype, as a settings page (see useRecord). The default slot
 // renders above the fields, for a page's own tabs.
 const props = defineProps({
-	spec: { type: Object, required: true },
+	spec: { type: Object as PropType<Spec>, required: true },
 	name: { type: String, default: null },
 	title: { type: String, required: true },
 	description: { type: String, default: "" },
@@ -132,14 +148,14 @@ const {
 } = useRecord(props, emit);
 
 // why this record can't be used, when its spec knows one
-const page = inject("flowPage");
+const page = useFlowSettingsHost();
 const notice = computed(
 	() => (doc.value && props.spec.notice?.(doc.value, page.state.boot)) || ""
 );
 
 // a field's note on this record follows its description
-function withNote(field) {
-	const note = field.note?.(doc.value, page.state.boot);
+function withNote(field: Field) {
+	const note = field.note?.(doc.value!, page.state.boot);
 	return note
 		? { ...field, description: [field.description, note].filter(Boolean).join(" ") }
 		: field;
@@ -147,19 +163,19 @@ function withNote(field) {
 
 // a field shown `beside` another is its key, asked for in a dialog; a key saved for another
 // choice of that field is not one for this choice
-function keyFor(field) {
+function keyFor(field: Field) {
 	return visibleFields.value.find((other) => other.beside === field.name);
 }
 
-function keySaved(field) {
+function keySaved(field: Field) {
 	return (
-		!!doc.value[keyFor(field).name] &&
-		doc.value[field.name] === JSON.parse(original.value)[field.name]
+		!!doc.value![keyFor(field)!.name] &&
+		doc.value![field.name] === JSON.parse(original.value)[field.name]
 	);
 }
 
-function saveKey(field, key) {
-	doc.value[keyFor(field).name] = key;
+function saveKey(field: Field, key: string) {
+	doc.value![keyFor(field)!.name] = key;
 	save();
 }
 </script>

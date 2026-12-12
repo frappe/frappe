@@ -8,7 +8,7 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
-import { SPECS } from "../settings/specs.js";
+import { SPECS } from "@framework/ui/FlowSettings";
 import { FORMS } from "./pages.js";
 import RecordForm from "./RecordForm.vue";
 

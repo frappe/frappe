@@ -15,11 +15,13 @@ for (const name of [
 ])
 	globalThis[name] = dom.window[name];
 const { createApp, nextTick, reactive } = await import("vue");
-const { dialog, loadComponent, toast, transport } = await import("./helpers/components.js");
-const DocPanel = await loadComponent("settings/DocPanel.vue");
-const DocForm = await loadComponent("settings/DocForm.vue");
-const FieldControl = await loadComponent("settings/FieldControl.vue");
-const { SPECS, newDoc } = await import("../src/settings/specs.js");
+const { dialog, loadComponent, loadModule, toast, transport } = await import(
+	"./helpers/components.js"
+);
+const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocPanel.vue");
+const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
+const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
+const { SPECS, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
 
 const changes = [];
 const renames = [];
@@ -491,7 +493,7 @@ test("a settings list and an opened record show the spinner until they load", as
 });
 
 test("the Models tab lists each provider's models, switches one on without asking it, adds one more from the provider's list once it answers, and turns a provider off", async (t) => {
-	const ModelsPanel = await loadComponent("settings/ModelsPanel.vue");
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	const sonnet = { name: "Claude Sonnet 5.5", title: "Claude Sonnet 5.5", model_id: "anthropic/claude-sonnet-5-5", enabled: 1 };
@@ -589,7 +591,7 @@ test("the Models tab lists each provider's models, switches one on without askin
 });
 
 test("a provider is deleted from its menu with its models", async (t) => {
-	const ModelsPanel = await loadComponent("settings/ModelsPanel.vue");
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	let gone = false;
@@ -622,7 +624,7 @@ test("a provider is deleted from its menu with its models", async (t) => {
 });
 
 test("a key names its provider only by a prefix no other provider's keys share", async () => {
-	const { detectService } = await import("../src/chat/setup/services.js");
+	const { detectService } = await loadModule("@framework/ui/components/FlowSettings/services.ts");
 	assert.equal(detectService("sk-ant-api03-abc")?.id, "anthropic");
 	assert.equal(detectService("sk-proj-abc")?.id, "openai");
 	assert.equal(detectService(" AIzaSyabc")?.id, "gemini");

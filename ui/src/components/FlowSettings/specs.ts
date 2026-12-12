@@ -1,18 +1,87 @@
-import { formatTokens } from "@flow/ui-core/transcript.js";
-import { __ } from "@flow/ui-core/translate.js";
+import { translate as __ } from "../../utils/translate";
+import type { FlowBoot } from "./host";
+
+// a record as Frappe sends it: its fields are the doctype's
+export interface FlowDoc {
+	doctype?: string;
+	name?: string;
+	is_system_generated?: number;
+	[field: string]: unknown;
+}
+
+export type Option = string | { label: string; value: string };
+
+export interface Field {
+	name: string;
+	label: string;
+	type: string;
+	description?: string;
+	placeholder?: string;
+	required?: boolean;
+	options?: Option[];
+	link?: string;
+	child?: string;
+	language?: string;
+	rows?: number;
+	rename?: boolean;
+	beside?: string;
+	links?: Record<string, string>;
+	zeroMessage?: string;
+	when?: (doc: FlowDoc) => unknown;
+	locked?: (doc: FlowDoc) => unknown;
+	note?: (doc: FlowDoc, boot: FlowBoot) => string;
+}
+
+export interface Action {
+	label: string;
+	method: string;
+	args?: Record<string, unknown>;
+	success?: string;
+	when?: (doc: FlowDoc) => unknown;
+}
+
+export interface SaveQuestion {
+	title: string;
+	message: string;
+	label: string;
+}
+
+export interface Spec {
+	key: string;
+	doctype: string;
+	label: string;
+	singular?: string;
+	single?: boolean;
+	titleField?: string;
+	listFields?: string[];
+	searchFields?: string[];
+	orderBy?: string;
+	subtitle?: (doc: FlowDoc) => unknown;
+	notice?: (doc: FlowDoc, boot: FlowBoot) => string;
+	confirmSave?: (doc: FlowDoc, before: FlowDoc) => SaveQuestion | null;
+	fields: Field[];
+	actions?: Action[];
+}
+
+export function formatTokens(n: number) {
+	if (!n) return "0";
+	if (n < 1000) return String(n);
+	if (n < 1_000_000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+	return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
+}
 
 // What each settings screen and record page edits. A field's `when` hides it, `locked` disables
 // it; both mirror the doctype's own depends_on rules. `child` maps a multi-link to its child
 // table. `rename` marks the field a record is named after: changing it renames the record. A
 // settings row shows `subtitle` under its title; a search looks in `searchFields` (else
 // `listFields`).
-const enabled = { name: "enabled", label: __("Enabled"), type: "check" };
-const system = (doc) => !!doc.is_system_generated;
+const enabled: Field = { name: "enabled", label: __("Enabled"), type: "check" };
+const system = (doc: FlowDoc) => !!doc.is_system_generated;
 // the site may add skills and knowledge to the built-in assistant
-const systemButAssistant = (doc) => system(doc) && doc.name !== "frappe/Flow";
-const saved = (doc) => !!doc.name;
+const systemButAssistant = (doc: FlowDoc) => system(doc) && doc.name !== "frappe/Flow";
+const saved = (doc: FlowDoc) => !!doc.name;
 // the tools among `names` that can't run while server scripts are off, as boot lists them
-const scriptsOff = (names, boot) =>
+const scriptsOff = (names: string[], boot: FlowBoot) =>
 	names.filter((name) => boot.unavailable_tools?.includes(name));
 // the harness's /providers list, then two ways to reach any other endpoint
 const PROVIDERS = [
@@ -29,7 +98,7 @@ const PROVIDERS = [
 	{ label: __("LiteLLM proxy"), value: "litellm_proxy" },
 ];
 
-export const SPECS = {
+export const SPECS: Record<string, Spec> = {
 	providers: {
 		key: "providers",
 		doctype: "Flow Provider",
@@ -45,8 +114,9 @@ export const SPECS = {
 				type: "provider",
 				options: PROVIDERS,
 				required: true,
-				description:
-					__("For anything else, like Ollama, LM Studio or a gateway, pick OpenAI-compatible endpoint or LiteLLM proxy and set its Base URL."),
+				description: __(
+					"For anything else, like Ollama, LM Studio or a gateway, pick OpenAI-compatible endpoint or LiteLLM proxy and set its Base URL.",
+				),
 				locked: saved,
 			},
 			enabled,
@@ -73,11 +143,20 @@ export const SPECS = {
 		titleField: "title",
 		listFields: ["name", "title", "model_id", "context_window"],
 		subtitle: (doc) =>
-			[doc.model_id, doc.context_window && __("{0} context", [formatTokens(doc.context_window)])]
+			[
+				doc.model_id,
+				doc.context_window && __("{0} context", [formatTokens(doc.context_window as number)]),
+			]
 				.filter(Boolean)
 				.join(" · "),
 		fields: [
-			{ name: "title", label: __("Title"), type: "text", required: true, rename: true },
+			{
+				name: "title",
+				label: __("Title"),
+				type: "text",
+				required: true,
+				rename: true,
+			},
 			enabled,
 			{
 				name: "embedding",
@@ -98,10 +177,16 @@ export const SPECS = {
 				type: "model_id",
 				required: true,
 				placeholder: "claude-sonnet-4-6",
-				description:
-					__("Pick one of the provider's models, or type any other id. Without a provider, add its prefix: anthropic/claude-sonnet-4-6."),
+				description: __(
+					"Pick one of the provider's models, or type any other id. Without a provider, add its prefix: anthropic/claude-sonnet-4-6.",
+				),
 			},
-			{ name: "api_key", label: __("API key"), type: "password", when: (doc) => !doc.provider },
+			{
+				name: "api_key",
+				label: __("API key"),
+				type: "password",
+				when: (doc) => !doc.provider,
+			},
 			{
 				name: "base_url",
 				label: __("Base URL"),
@@ -115,8 +200,9 @@ export const SPECS = {
 				type: "code",
 				language: "json",
 				placeholder: '{"provider": {"zdr": true}}',
-				description:
-					__("Extra LiteLLM params sent with every call to this model. Anyone who can use Flow can read them, so keep keys out."),
+				description: __(
+					"Extra LiteLLM params sent with every call to this model. Anyone who can use Flow can read them, so keep keys out.",
+				),
 			},
 			{
 				name: "roles",
@@ -124,8 +210,9 @@ export const SPECS = {
 				type: "multilink",
 				link: "Role",
 				child: "role",
-				description:
-					__("Who can use this model; empty means every Flow user. A sub-agent on it still works for anyone using its agent."),
+				description: __(
+					"Who can use this model; empty means every Flow user. A sub-agent on it still works for anyone using its agent.",
+				),
 			},
 		],
 		actions: [
@@ -161,8 +248,7 @@ export const SPECS = {
 				label: __("Description"),
 				type: "textarea",
 				rows: 2,
-				description:
-					__("What this agent is for, read by an agent that has it as a sub-agent."),
+				description: __("What this agent is for, read by an agent that has it as a sub-agent."),
 				locked: system,
 			},
 			{
@@ -184,8 +270,9 @@ export const SPECS = {
 				label: __("Token budget"),
 				type: "int",
 				placeholder: __("No limit"),
-				description:
-					__("Tokens a single run may spend, shared with its sub-agents. Cached reads are not counted."),
+				description: __(
+					"Tokens a single run may spend, shared with its sub-agents. Cached reads are not counted.",
+				),
 			},
 			{
 				name: "instructions",
@@ -193,8 +280,9 @@ export const SPECS = {
 				type: "textarea",
 				rows: 10,
 				required: true,
-				description:
-					__("What the agent does, and the rules it follows. {{ user }}, {{ full_name }} and {{ today }} are filled in when a chat starts."),
+				description: __(
+					"What the agent does, and the rules it follows. {{ user }}, {{ full_name }} and {{ today }} are filled in when a chat starts.",
+				),
 				locked: system,
 			},
 			{
@@ -205,7 +293,7 @@ export const SPECS = {
 				child: "tool",
 				locked: system,
 				note: (doc, boot) => {
-					const off = scriptsOff(doc.tools ?? [], boot);
+					const off = scriptsOff((doc.tools as string[] | undefined) ?? [], boot);
 					const names = off.map((name) => name.replace("frappe/", "")).join(", ");
 					return off.length
 						? __("Server scripts are off on this bench, so these can't run: {0}.", [names])
@@ -236,8 +324,9 @@ export const SPECS = {
 				type: "multilink",
 				link: "Flow Knowledge Base",
 				child: "knowledge_base",
-				description:
-					__("What the agent can search. Anyone who can use the agent can read them, whatever their own access."),
+				description: __(
+					"What the agent can search. Anyone who can use the agent can read them, whatever their own access.",
+				),
 				locked: systemButAssistant,
 			},
 			{
@@ -246,8 +335,9 @@ export const SPECS = {
 				type: "multilink",
 				link: "Role",
 				child: "role",
-				description:
-					__("Who can use this agent directly; empty means every Flow user. As a sub-agent it works for anyone using an agent that has it. Disabling a role also drops it here, which can leave the agent open to every Flow user."),
+				description: __(
+					"Who can use this agent directly; empty means every Flow user. As a sub-agent it works for anyone using an agent that has it. Disabling a role also drops it here, which can leave the agent open to every Flow user.",
+				),
 			},
 		],
 	},
@@ -280,8 +370,9 @@ export const SPECS = {
 				name: "user_invocable",
 				label: __("User invocable"),
 				type: "check",
-				description:
-					__("Anyone chatting with the agent can start it by typing /skill: and its name."),
+				description: __(
+					"Anyone chatting with the agent can start it by typing /skill: and its name.",
+				),
 			},
 			{
 				name: "description",
@@ -312,7 +403,7 @@ export const SPECS = {
 		listFields: ["name", "title", "type"],
 		subtitle: (doc) => `${doc.name} · ${doc.type}`,
 		notice: (doc, boot) =>
-			scriptsOff([doc.name], boot).length
+			scriptsOff([doc.name as string], boot).length
 				? __("Server scripts are off on this bench, so this tool can't run.")
 				: "",
 		fields: [
@@ -432,8 +523,7 @@ export const SPECS = {
 				label: __("Run as"),
 				type: "link",
 				link: "User",
-				description:
-					__("The agent acts as this user. Empty means whoever created the trigger."),
+				description: __("The agent acts as this user. Empty means whoever created the trigger."),
 				locked: system,
 			},
 			{
@@ -471,8 +561,9 @@ export const SPECS = {
 				label: __("Condition"),
 				type: "code",
 				language: "python",
-				description:
-					__('Only run when this is true, for example doc.status == "Open". A multi-line condition must set result to True or False.'),
+				description: __(
+					'Only run when this is true, for example doc.status == "Open". A multi-line condition must set result to True or False.',
+				),
 				locked: system,
 			},
 			{
@@ -551,7 +642,12 @@ export const SPECS = {
 				type: "attach",
 				when: (doc) => doc.source_type === "File",
 			},
-			{ name: "url", label: __("URL"), type: "url", when: (doc) => doc.source_type === "URL" },
+			{
+				name: "url",
+				label: __("URL"),
+				type: "url",
+				when: (doc) => doc.source_type === "URL",
+			},
 			{
 				name: "reference_doctype",
 				label: __("DocType"),
@@ -598,14 +694,24 @@ export const SPECS = {
 				zeroMessage: __("Cannot be 0. Using the default."),
 			},
 			{ name: "status", label: __("Status"), type: "readonly", when: saved },
-			{ name: "chunk_count", label: __("Chunks"), type: "readonly", when: saved },
+			{
+				name: "chunk_count",
+				label: __("Chunks"),
+				type: "readonly",
+				when: saved,
+			},
 			{
 				name: "last_synced_at",
 				label: __("Last synced"),
 				type: "readonly",
 				when: (doc) => doc.last_synced_at,
 			},
-			{ name: "error_log", label: __("Error"), type: "readonly", when: (doc) => doc.error_log },
+			{
+				name: "error_log",
+				label: __("Error"),
+				type: "readonly",
+				when: (doc) => doc.error_log,
+			},
 		],
 		actions: [
 			{
@@ -642,7 +748,7 @@ export const SPECS = {
 			return {
 				title: __("Change the embedding model?"),
 				message: __(
-					"Knowledge sources and memories will be embedded again with the new model. Knowledge search finds nothing until that finishes, and the model's provider charges for it. Files attached in earlier chats can no longer be searched."
+					"Knowledge sources and memories will be embedded again with the new model. Knowledge search finds nothing until that finishes, and the model's provider charges for it. Files attached in earlier chats can no longer be searched.",
 				),
 				label: __("Change and re-embed"),
 			};
@@ -708,8 +814,9 @@ export const SPECS = {
 				label: __("Guest messages per hour"),
 				type: "int",
 				placeholder: __("Default"),
-				description:
-					__("Messages one address may send to public agents in an hour. Leave empty to use the default of 30."),
+				description: __(
+					"Messages one address may send to public agents in an hour. Leave empty to use the default of 30.",
+				),
 				zeroMessage: __("Cannot be 0. Using the default."),
 			},
 		],
@@ -737,7 +844,13 @@ export const SPECS = {
 				.join(" · "),
 		orderBy: "modified desc",
 		fields: [
-			{ name: "agent", label: __("Agent"), type: "link", link: "Flow Agent", required: true },
+			{
+				name: "agent",
+				label: __("Agent"),
+				type: "link",
+				link: "Flow Agent",
+				required: true,
+			},
 			{
 				name: "scope",
 				label: __("Scope"),
@@ -754,7 +867,12 @@ export const SPECS = {
 				when: (doc) => doc.scope === "User",
 				locked: saved,
 			},
-			{ name: "status", label: __("Status"), type: "select", options: ["Active", "Archived"] },
+			{
+				name: "status",
+				label: __("Status"),
+				type: "select",
+				options: ["Active", "Archived"],
+			},
 			{ name: "source", label: __("Source"), type: "readonly", when: saved },
 			{
 				name: "content",
@@ -768,12 +886,12 @@ export const SPECS = {
 	},
 };
 
-export function newDoc(spec) {
-	const doc = { doctype: spec.doctype };
+export function newDoc(spec: Spec): FlowDoc {
+	const doc: FlowDoc = { doctype: spec.doctype };
 	for (const field of spec.fields) {
 		if (field.type === "check") doc[field.name] = field.name === "enabled" ? 1 : 0;
 		else if (field.type === "multilink") doc[field.name] = [];
-		else if (field.type === "select") doc[field.name] = field.options[0];
+		else if (field.type === "select") doc[field.name] = field.options?.[0];
 		else if (field.type === "int") doc[field.name] = 0;
 		// a read-only field is left out: Frappe fills its default only for a missing value
 		else if (field.type !== "readonly") doc[field.name] = "";
