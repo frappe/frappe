@@ -232,6 +232,7 @@
   {
    "default": "0",
    "depends_on": "eval:!in_list(['Section Break', 'Column Break', 'Tab Break'], doc.fieldtype)",
+   "description": "Only roles allowed this level can see or edit this field.",
    "fieldname": "permlevel",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -304,6 +305,7 @@
   {
    "default": "0",
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
+   "description": "Hide this column in Report view.",
    "fieldname": "report_hide",
    "fieldtype": "Check",
    "label": "Report Hide",
@@ -579,7 +581,7 @@
  "idx": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-24 12:54:38.076937",
+ "modified": "2026-12-11 13:04:27.373262",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form Field",

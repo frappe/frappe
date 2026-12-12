@@ -163,6 +163,7 @@
   },
   {
    "depends_on": "eval: doc.channel == 'Email'",
+   "description": "If empty, the default outgoing Email Account is used.",
    "fieldname": "sender",
    "fieldtype": "Link",
    "label": "Sender",
@@ -384,7 +385,7 @@
  "icon": "bell-dot",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-07 00:00:00.000000",
+ "modified": "2026-12-11 13:04:27.373262",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Notification",
