@@ -2,10 +2,12 @@ import frappe
 from frappe.model.sync import remove_orphan_entities
 from frappe.modules.export_file import delete_folder
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_audit_records_since
 
 
 class TestRemovingOrphans(IntegrationTestCase):
 	def test_removing_orphan(self):
+		self.addCleanup(delete_committed_audit_records, frappe.utils.now_datetime())
 		_before = frappe.conf.developer_mode
 		frappe.conf.developer_mode = True
 		# Create a new report
@@ -27,3 +29,10 @@ class TestRemovingOrphans(IntegrationTestCase):
 			remove_orphan_entities()
 		self.assertFalse(frappe.db.exists("Report", report.name))
 		frappe.conf.developer_mode = _before
+
+
+def delete_committed_audit_records(since):
+	"""remove_orphan_entities commits the report's deletion with the records it writes"""
+	frappe.db.rollback()
+	delete_audit_records_since(since)
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
