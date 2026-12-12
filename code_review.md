@@ -10,6 +10,7 @@ Check these first. Ask for the missing piece before reading the code.
 
 - UI changes have before/after screenshots or a video. Ask again after every UI push.
 - The bug reproduces on latest develop with the steps in the PR. If there are no steps, ask for a traceback or a minimal repro. If it cannot be reproduced, close for now.
+- The pull request targets `develop`. If it does not, close it, unless the bug exists only on the stable branch.
 - Branch has no unrelated commits. Allow merge commits that only bring in the target branch. Do not require a rebase for these commits.
 - Title and authored commits follow Conventional Commits. Generated messages for target-branch merge commits are exempt.
 - Description says what was broken, why, what changed and how to test, and matches the final diff.
@@ -101,7 +102,7 @@ Check these first. Ask for the missing piece before reading the code.
 
 ### Tests
 
-- Do not ask for tests. The author decides whether a change needs one. A test that only checks nothing raised, or asserts on generated SQL, proves nothing.
+- A new feature needs a test that fails without the change. Do not ask for one on a small or obvious fix; there the author decides. A test that only checks nothing raised, or asserts on generated SQL, proves nothing.
 - Presentation-only changes — spacing, colour, an icon, a label — take a before and after screenshot, not a test: pinning pixels, class names or wording breaks on the next design change and proves nothing.
 - Test through public interfaces as a real user, not Administrator. Permission tests use `get_list`, not `get_all`. Fixtures use `example.com`.
 - Flaky tests are fixed, not disabled. Changed behaviour updates the existing tests. A deleted test, a loosened assertion or a case moved from rejected to accepted needs a reason in the description.
