@@ -759,6 +759,7 @@ class Document(_DocumentBase):
 	"""All controllers inherit from `Document`."""
 
 	_DOCTYPE_NAME: ClassVar[str | None] = None
+	insert_in_bulk: ClassVar[bool] = False
 	docs: "DocsCollection[Self]" = DocsCollection()
 
 	doctype: DF.Data
@@ -1079,8 +1080,7 @@ class Document(_DocumentBase):
 
 		# children
 		if not getattr(self.meta, "is_virtual", False):
-			for d in self.get_all_children():
-				d.db_insert()
+			db_insert_children(self)
 
 		self.reset_computed_child_tables()
 		self.run_method("after_insert")
@@ -3361,6 +3361,17 @@ class Document(_DocumentBase):
 		self.name = None
 		return self.db_insert()
 
+	def _set_name_and_owner_for_insert(self):
+		if not self.name:
+			# name will be set by document class in most cases
+			set_new_name(self)
+
+		assert self.name, "document name must be set before db_insert"
+
+		if not self.creation:
+			self.creation = self.modified = now()
+			self.owner = self.modified_by = frappe.session.user
+
 	def db_insert(self, ignore_if_duplicate=False):
 		"""INSERT the document (with valid columns) in the database.
 
@@ -3369,11 +3380,7 @@ class Document(_DocumentBase):
 		                                        at database level (postgres, sqlite)
 		                                        in python (mariadb)
 		"""
-		if not self.name:
-			# name will be set by document class in most cases
-			set_new_name(self)
-
-		assert self.name, "document name must be set before db_insert"
+		self._set_name_and_owner_for_insert()
 
 		conflict_handler = ""
 		returning = ""
@@ -3395,10 +3402,6 @@ class Document(_DocumentBase):
 				conflict_handler = "on conflict do nothing"
 		elif ignore_if_duplicate and frappe.db.db_type == "sqlite":
 			conflict_handler = "on conflict (name) do nothing"
-
-		if not self.creation:
-			self.creation = self.modified = now()
-			self.owner = self.modified_by = frappe.session.user
 
 		# if doctype is "DocType", don't insert null values as we don't know who is valid yet
 		d = self.get_valid_dict(
@@ -4365,6 +4368,63 @@ def bulk_insert(
 
 		if commit_chunks:
 			frappe.db.commit()
+
+
+BULK_INSERT_SAVEPOINT = "db_insert_in_bulk"
+BULK_INSERT_MIN_ROWS = 5
+
+
+def db_insert_children(doc: Document) -> None:
+	rows_in_bulk = {}
+	for d in doc.get_all_children():
+		if _can_insert_in_bulk(d):
+			rows_in_bulk.setdefault(d.doctype, []).append(d)
+		else:
+			d.db_insert()
+
+	for rows in rows_in_bulk.values():
+		db_insert_in_bulk(rows)
+
+
+def _can_insert_in_bulk(row: Document) -> bool:
+	controller = type(row)
+	return controller.insert_in_bulk and controller.db_insert is Document.db_insert
+
+
+def db_insert_in_bulk(rows: list[Document]) -> None:
+	if len(rows) < BULK_INSERT_MIN_ROWS:
+		for row in rows:
+			row.db_insert()
+		return
+
+	for row in rows:
+		row._set_name_and_owner_for_insert()
+
+	transaction_writes = frappe.db.transaction_writes
+	frappe.db.savepoint(BULK_INSERT_SAVEPOINT)
+	try:
+		_insert_rows(rows)
+	except Exception as e:
+		if not (frappe.db.is_primary_key_violation(e) or frappe.db.is_unique_key_violation(e)):
+			raise
+
+		frappe.db.rollback(save_point=BULK_INSERT_SAVEPOINT)
+		frappe.db.transaction_writes = transaction_writes
+		for row in rows:
+			row.db_insert()
+		return
+
+	frappe.db.release_savepoint(BULK_INSERT_SAVEPOINT)
+	for row in rows:
+		row.set("__islocal", False)
+
+
+def _insert_rows(rows: list[Document]) -> None:
+	values = [row.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True) for row in rows]
+	columns = list(values[0])
+	frappe.db.bulk_insert(
+		rows[0].doctype, columns, [[row_values[column] for column in columns] for row_values in values]
+	)
 
 
 def _document_values_generator(
