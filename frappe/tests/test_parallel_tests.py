@@ -483,10 +483,9 @@ class TestParallelTests(UnitTestCase):
 				(call_order, exit_code, prepare_call.call_count, fake_db.rollback.call_count),
 				(["init", "clear_log"], 1, 1, 2),
 			)
-			clear_cache_mock.assert_not_called()
+			self.assertEqual(clear_cache_mock.call_count, 2)
 			self.assertFalse(hasattr(frappe.local, "request"))
 			self.assertFalse(hasattr(frappe.local, "system_settings"))
-			self.assertEqual(frappe.local.role_permissions, {})
 			self.assertTrue(queue.stop_path.exists())
 			summary = json.loads(summary_file.read_text(encoding="utf-8"))
 			self.assertEqual(

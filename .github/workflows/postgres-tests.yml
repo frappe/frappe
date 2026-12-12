@@ -17,8 +17,31 @@ permissions:
   contents: read
 
 jobs:
+  timings:
+    name: Restore Test Timings
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'postgres')
+      && (github.event.action != 'labeled' || github.event.label.name == 'postgres')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+      - name: Publish test timings for run
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
+
   test:
     name: Integration (Postgres, ${{ matrix.index }})
+    needs: timings
     if: >-
       ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
       || (contains(github.event.pull_request.labels.*.name, 'postgres')
@@ -70,12 +93,12 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
-      - name: Restore test timings
-        uses: actions/cache/restore@v4
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
         with:
-          path: ${{ runner.temp }}/test-timings.json
-          key: test-timings-${{ github.run_id }}
-          restore-keys: test-timings-
+          name: test-timings
+          path: ${{ runner.temp }}
 
       - name: Run Tests
         run: |

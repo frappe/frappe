@@ -39,6 +39,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
+      - name: Publish test timings for run
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Check if unit tests should be run
         id: check-build
         run: |
@@ -97,12 +112,12 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
-      - name: Restore test timings
-        uses: actions/cache/restore@v4
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
         with:
-          path: ${{ runner.temp }}/test-timings.json
-          key: test-timings-${{ github.run_id }}
-          restore-keys: test-timings-
+          name: test-timings
+          path: ${{ runner.temp }}
 
       - name: Run Tests
         run: |
@@ -409,7 +424,7 @@ jobs:
           flags: server
 
       - name: Merge and cache test timings
-        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && needs.checkrun.outputs.tests == '' }}
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
         run: |
           python3 -c '
           import glob, json
@@ -421,7 +436,7 @@ jobs:
           '
 
       - name: Save test timings cache
-        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && needs.checkrun.outputs.tests == '' }}
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
         uses: actions/cache/save@v4
         with:
           path: test-timings.json

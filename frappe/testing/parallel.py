@@ -157,7 +157,7 @@ def load_module_timings(path: str | Path) -> dict[str, float]:
 	return {
 		str(module): float(seconds)
 		for module, seconds in data.items()
-		if isinstance(seconds, int | float) and seconds > 0
+		if isinstance(seconds, int | float) and not isinstance(seconds, bool) and seconds > 0
 	}
 
 
@@ -1098,11 +1098,7 @@ def _reset_module_state(site: str, sites_path: str) -> None:
 	if getattr(frappe.local, "session", None) and frappe.session.user != "Administrator":
 		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser
 		frappe.set_user("Administrator")
-	frappe.local.cache = {}
-	frappe.local.role_permissions = {}
-	frappe.local.new_doc_templates = {}
-	if hasattr(frappe.local, "request_cache"):
-		frappe.local.request_cache.clear()
+	frappe.clear_cache()
 	if getattr(frappe.local, "db", None) is not None:
 		try:
 			frappe.get_installed_apps(_ensure_on_bench=True)
