@@ -91,6 +91,8 @@ jobs:
       - id: containers
         name: Start MariaDB and smtp4dev
         background: true
+        # The database is thrown away after the job, so it skips the extra
+        # writes that keep data safe after a crash.
         run: |
           docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
             rnwood/smtp4dev:3.7.1 &
@@ -99,7 +101,9 @@ jobs:
           docker run --detach --name mariadb --publish 3306:3306 \
             --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=2g \
             --env MARIADB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
-            mariadb:11.8
+            mariadb:11.8 \
+            --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0
           wait "$smtp_pid"
 
       # The apt cache step below resolves package versions from these lists.
@@ -266,15 +270,11 @@ jobs:
             sleep 1
           done
 
-          # The database is thrown away after the job, so fewer fsyncs cost nothing.
-          mariadb -h 127.0.0.1 -u root -p"$DB_ROOT_PASSWORD" -e "
-            SET GLOBAL innodb_flush_log_at_trx_commit = 0;
-            SET GLOBAL sync_binlog = 0;"
-
-          bench set-config -g root_login root
-          bench set-config -g root_password "$DB_ROOT_PASSWORD"
-          bench set-config -g admin_password admin
-          bench set-config -g server_script_enabled 1 --parse
+          # Each `bench set-config` starts Python, so jq writes the config.
+          jq --arg password "$DB_ROOT_PASSWORD" \
+            '. + {root_login: "root", root_password: $password, admin_password: "admin", server_script_enabled: 1}' \
+            sites/common_site_config.json > "$RUNNER_TEMP/common_site_config.json"
+          mv "$RUNNER_TEMP/common_site_config.json" sites/common_site_config.json
 
           bench new-site test_site \
             --db-type mariadb \
@@ -282,15 +282,19 @@ jobs:
             --db-name test_frappe \
             --db-password test_frappe \
             --verbose
-          bench --site test_site set-config allow_tests 1 --parse
-          bench --site test_site set-config host_name "http://test_site:8000"
-          bench --site test_site set-config auto_email_id "test@example.com"
-          bench --site test_site set-config mail_server localhost
-          bench --site test_site set-config mail_port 2525 --parse
-          bench --site test_site set-config mail_login "test@example.com"
-          bench --site test_site set-config mail_password test
-          bench --site test_site set-config disable_mail_smtp_authentication 1 --parse
-          bench --site test_site set-config monitor 1 --parse
+
+          jq '. + {
+            allow_tests: 1,
+            host_name: "http://test_site:8000",
+            auto_email_id: "test@example.com",
+            mail_server: "localhost",
+            mail_port: 2525,
+            mail_login: "test@example.com",
+            mail_password: "test",
+            disable_mail_smtp_authentication: 1,
+            monitor: 1
+          }' sites/test_site/site_config.json > "$RUNNER_TEMP/site_config.json"
+          mv "$RUNNER_TEMP/site_config.json" sites/test_site/site_config.json
 
           wait "$procfile_pid"
 
