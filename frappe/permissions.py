@@ -445,30 +445,17 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 	# STEP 2: ---------------------------------
 	# check user permissions in all link fields
 
-	def check_user_permission_on_link_fields(d):
-		# check user permissions for all the link fields of the given
+	def check_user_permission_on_link_fields(d, restricted_fields):
+		# check user permissions for the restricted link fields of the given
 		# document object d
 		#
 		# called for both parent and child records
-
-		meta = frappe.get_meta(d.doctype)
-
-		# check all link fields for user permissions
-		for field in meta.get_link_fields():
-			if field.ignore_user_permissions:
-				continue
-
+		for field, allowed_docs in restricted_fields:
 			# empty value, do you still want to apply user permissions?
 			if not d.get(field.fieldname) and not apply_strict_user_permissions:
 				continue
 
-			if field.options not in user_permissions:
-				continue
-
-			# get the list of all allowed values for this link
-			allowed_docs = get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype)
-
-			if allowed_docs and str(d.get(field.fieldname)) not in allowed_docs:
+			if str(d.get(field.fieldname)) not in allowed_docs:
 				# restricted for this link field, and no matching values found
 				# make the right message and exit
 				if d.get("parentfield"):
@@ -477,7 +464,7 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
 					).format(
-						_(meta.name),
+						_(d.doctype),
 						_(field.options),
 						d.get(field.fieldname) or _("empty"),
 						d.idx,
@@ -488,7 +475,7 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
 					).format(
-						_(meta.name),
+						_(d.doctype),
 						_(field.options),
 						d.get(field.fieldname) or _("empty"),
 						_(field.label, context=field.parent) if field.label else field.fieldname,
@@ -500,27 +487,33 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 		return True
 
-	if not check_user_permission_on_link_fields(doc):
+	restricted_fields = get_restricted_link_fields(doc.meta, user_permissions, doctype)
+	if not check_user_permission_on_link_fields(doc, restricted_fields):
 		return False
 
 	for table_field in doc.meta.get_table_fields(include_computed=True):
-		if not has_restricted_link_field(frappe.get_meta(table_field.options), user_permissions, doctype):
+		child_meta = frappe.get_meta(table_field.options)
+		if not (restricted_fields := get_restricted_link_fields(child_meta, user_permissions, doctype)):
 			continue
 
 		for d in doc.get(table_field.fieldname) or []:
-			if not check_user_permission_on_link_fields(d):
+			if not check_user_permission_on_link_fields(d, restricted_fields):
 				return False
 
 	return True
 
 
-def has_restricted_link_field(meta, user_permissions, doctype) -> bool:
-	"""Return True if User Permissions can deny a value in one of the Link fields of `meta`."""
-	return any(
-		not field.ignore_user_permissions
-		and get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype)
-		for field in meta.get_link_fields()
-	)
+def get_restricted_link_fields(meta, user_permissions, doctype):
+	"""Return the Link fields of `meta` that User Permissions restrict, with the values each allows."""
+	restricted_fields = []
+	for field in meta.get_link_fields():
+		if field.ignore_user_permissions:
+			continue
+
+		if allowed_docs := get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype):
+			restricted_fields.append((field, allowed_docs))
+
+	return restricted_fields
 
 
 def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
