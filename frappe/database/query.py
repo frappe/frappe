@@ -798,6 +798,23 @@ class Engine:
 				_value = f"%{member}%"
 				escape_like = True
 
+		if (
+			isinstance(field, str)
+			and field == "_user_tags"
+			and _operator in ("=", "!=")
+			and isinstance(_value, str)
+			and _value
+		):
+			like_operator = "like" if _operator == "=" else "not like"
+			tag = _value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+			criteria = [
+				EscapedLikeCriterion(
+					self._build_criterion_for_simple_filter(field, pattern, like_operator, doctype)
+				)
+				for pattern in (tag, f"{tag},%", f"%,{tag}", f"%,{tag},%")
+			]
+			return Criterion.any(criteria) if _operator == "=" else Criterion.all(criteria)
+
 		if _operator.lower() in ("timespan", "previous", "next"):
 			_value = get_date_range(_operator.lower(), _value)
 			_operator = "between"

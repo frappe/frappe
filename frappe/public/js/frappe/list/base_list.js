@@ -1069,26 +1069,7 @@ class FilterArea {
 			applied_filter: this.list_view.get_filter_value("_user_tags"),
 		};
 
-		let tag_list = $(frappe.render_template("list_sidebar_stat", args)).on(
-			"click",
-			".stat-link",
-			(e) => {
-				let fieldname = $(e.currentTarget).attr("data-field");
-				let label = $(e.currentTarget).attr("data-label");
-				let condition = "like";
-				let existing = this.list_view.filter_area.filter_list.get_filter(fieldname);
-				if (existing) {
-					existing.remove();
-				}
-				if (label == "No Tags") {
-					label = "not set";
-					condition = "is";
-				}
-				this.list_view.filter_area.add(this.doctype, fieldname, condition, label);
-			}
-		);
-
-		$dropdown.html(tag_list);
+		$dropdown.html(frappe.render_template("list_sidebar_stat", args));
 	}
 
 	get_group_by_count(field) {
