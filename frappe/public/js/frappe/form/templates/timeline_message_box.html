@@ -49,14 +49,14 @@
 					{{ frappe.avatar(doc.owner, "avatar-medium") }}
 				</span>
 					<div>
-						{{ doc.user_full_name || frappe.user.full_name(doc.owner) }}
+						{{ frappe.utils.escape_html(doc.user_full_name || frappe.user.full_name(doc.owner)) }}
 						<span> . </span>
 
 						<span class="text-muted">
 							{{ show_absolute_datetime ? frappe.datetime.str_to_user(doc.communication_date || doc.creation) : comment_when(doc.communication_date || doc.creation, is_mini) }}
 						</span>
 						{% if (doc.subject) { %}
-							<div class="text-muted my-1">{{doc.subject}}</div>
+							<div class="text-muted my-1">{{ frappe.utils.escape_html(frappe.utils.unescape_html(doc.subject)) }}</div>
 						{% } %}
 						{% if (doc._recipients) { %}
 							<div class="text-muted">{{ __("To") }}: {{ doc._recipients }}</div>
