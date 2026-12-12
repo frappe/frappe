@@ -405,6 +405,15 @@ class Session:
 		if not (data and data.get("user")):
 			self._update_in_cache = True
 			data = self.get_session_data_from_db()
+
+		if (
+			data
+			and (session_end := data.get("session_end"))
+			and datetime.now(tz=UTC) > datetime.fromisoformat(session_end)
+		):
+			self._delete_session()
+			return None
+
 		return data
 
 	def get_session_data_from_cache(self):
@@ -416,10 +425,7 @@ class Session:
 			)
 			expiry = get_expiry_in_seconds(session_data.get("session_expiry"))
 
-			if self.time_diff > expiry or (
-				(session_end := session_data.get("session_end"))
-				and datetime.now(tz=UTC) > datetime.fromisoformat(session_end)
-			):
+			if self.time_diff > expiry:
 				self._delete_session()
 				session_data = None
 
