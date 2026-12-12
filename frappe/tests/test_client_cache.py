@@ -204,9 +204,24 @@ class TestClientCache(IntegrationTestCase):
 		self.assertIsNone(frappe.client_cache.get_value(key, shared=True))
 
 	def test_generator(self):
+		from unittest.mock import patch
+
+		import redis.client
+
 		val = frappe.generate_hash()
-		with self.assertRedisCallCounts(1, exact=True):
+		pipelined = []
+		orig_execute = redis.client.Pipeline.execute
+
+		def track_pipe(pipe, *args, **kwargs):
+			pipelined.append([cmd[0][0] for cmd in pipe.command_stack])
+			return orig_execute(pipe, *args, **kwargs)
+
+		with (
+			self.assertRedisCallCounts(1, exact=True),
+			patch.object(redis.client.Pipeline, "execute", track_pipe),
+		):
 			self.assertEqual(frappe.client_cache.get_value(TEST_KEY, generator=lambda: val), val)
+		self.assertEqual(pipelined, [["SET", "EXISTS"]])
 
 		with self.assertRedisCallCounts(0):
 			self.assertEqual(frappe.client_cache.get_value(TEST_KEY, generator=lambda: val), val)

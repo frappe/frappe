@@ -127,11 +127,22 @@ def _iter_parameter_placeholders(query: str, *, sqlite_qmark: bool = False):
 		index += 1
 
 
+_MAX_CACHED_QUERY_LEN = 8192
+
+
 @lru_cache(maxsize=4096)
-def _parse_parameter_placeholders(
+def _parse_parameter_placeholders_cached(
 	query: str, *, sqlite_qmark: bool = False
 ) -> tuple[ParameterPlaceholder, ...]:
 	return tuple(_iter_parameter_placeholders(query, sqlite_qmark=sqlite_qmark))
+
+
+def _parse_parameter_placeholders(
+	query: str, *, sqlite_qmark: bool = False
+) -> tuple[ParameterPlaceholder, ...]:
+	if len(query) > _MAX_CACHED_QUERY_LEN:
+		return tuple(_iter_parameter_placeholders(query, sqlite_qmark=sqlite_qmark))
+	return _parse_parameter_placeholders_cached(query, sqlite_qmark=sqlite_qmark)
 
 
 def _create_sqlite_placeholders(value, *, already_parenthesized: bool) -> tuple[str, list]:

@@ -89,6 +89,7 @@ concurrent data update bugs."""
 
 
 _SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_FAST_DOCTYPE_RE = re.compile(r"^[\w -]+$", re.ASCII)
 _FAST_FILTER_COLUMNS = frozenset({"name", "parent", "parenttype", "parentfield", "idx"})
 _SIMPLE_ORDER_MAP = {
 	None: "",
@@ -838,8 +839,7 @@ class Database:
 			or skip_locked
 			or not isinstance(doctype, str)
 			or doctype.startswith("__")
-			or "`" in doctype
-			or '"' in doctype
+			or not _FAST_DOCTYPE_RE.fullmatch(doctype)
 		):
 			return None
 
