@@ -50,6 +50,8 @@ frappe.ui.form.on("Report", {
 			);
 		}
 
+		frappe.ui.form.file_script.refresh(frm, "report_script");
+
 		frm.set_query("ref_doctype", () => {
 			return {
 				filters: {
@@ -114,6 +116,10 @@ frappe.ui.form.on("Report", {
 			},
 		});
 		dialog.show();
+	},
+
+	script_source(frm) {
+		frappe.ui.form.file_script.script_source(frm, "report_script");
 	},
 
 	ref_doctype: function (frm) {

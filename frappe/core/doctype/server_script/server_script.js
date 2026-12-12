@@ -10,7 +10,7 @@ frappe.ui.form.on("Server Script", {
 			frm.dashboard.hide();
 		}
 
-		if (!frm.is_new()) {
+		if (!frm.is_new() && frm.doc.script_source !== "File") {
 			frm.add_custom_button(__("Compare Versions"), () => {
 				new frappe.ui.DiffView("Server Script", "script", frm.doc.name);
 			});
@@ -27,6 +27,11 @@ frappe.ui.form.on("Server Script", {
 
 		frm.trigger("check_safe_exec");
 		frm.trigger("toggle_enable_rate_limit");
+		frappe.ui.form.file_script.refresh(frm, "script");
+	},
+
+	script_source(frm) {
+		frappe.ui.form.file_script.script_source(frm, "script");
 	},
 
 	script_type(frm) {

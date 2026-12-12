@@ -36,6 +36,7 @@
   "columns",
   "section_break_6",
   "query",
+  "script_source",
   "report_script",
   "client_code_section",
   "javascript",
@@ -169,6 +170,14 @@
    "label": "Generate CSV"
   },
   {
+   "default": "Database",
+   "depends_on": "eval:doc.report_type===\"Script Report\" && doc.is_standard===\"No\"",
+   "fieldname": "script_source",
+   "fieldtype": "Select",
+   "label": "Script Source",
+   "options": "Database\nFile"
+  },
+  {
    "depends_on": "eval:doc.report_type===\"Script Report\" && doc.is_standard===\"No\"",
    "description": "Filters will be accessible via <code>filters</code>. <br><br>Send output as <code>result = [result]</code>, or for old style <code>data = [columns], [result]</code>",
    "fieldname": "report_script",
@@ -286,7 +295,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",

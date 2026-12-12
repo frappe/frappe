@@ -34,6 +34,10 @@ frappe.ui.form.on("Web Page", {
 		} else {
 			frm.events.layout(frm);
 		}
+		frappe.ui.form.file_script.refresh(frm, "context_script");
+	},
+	script_source(frm) {
+		frappe.ui.form.file_script.script_source(frm, "context_script");
 	},
 	published: function (frm) {
 		// If current date is before end date,
