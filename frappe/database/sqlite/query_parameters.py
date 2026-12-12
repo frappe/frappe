@@ -5,7 +5,6 @@ from functools import lru_cache
 from typing import NamedTuple
 
 NAMED_PARAMETER_PATTERN = re.compile(r"%\((?P<name>\w+)\)s")
-PLAIN_SQL_SEGMENT = re.compile(r"[^'\"`\[/\-#%?\s]+")
 
 
 class ParameterPlaceholder(NamedTuple):
@@ -115,12 +114,6 @@ def _iter_parameter_placeholders(query: str, *, sqlite_qmark: bool = False):
 			)
 			previous_code_character = "?"
 			index = placeholder_end
-			continue
-
-		if segment := PLAIN_SQL_SEGMENT.match(query, index):
-			end = segment.end()
-			previous_code_character = query[end - 1]
-			index = end
 			continue
 
 		previous_code_character = character

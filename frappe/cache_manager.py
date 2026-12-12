@@ -126,22 +126,30 @@ def clear_defaults_cache(user=None):
 		frappe.client_cache.delete_keys("defaults::*")
 
 
+def defer_unique_cache_clear(attr: str, item, flush) -> None:
+	if not hasattr(frappe.db, "after_commit"):
+		return
+	pending = getattr(frappe.db, attr, None)
+	if pending is None:
+		pending = set()
+		setattr(frappe.db, attr, pending)
+	pending.add(item)
+	if flush not in frappe.db.after_commit._functions:
+		frappe.db.after_commit.add(flush)
+	if flush not in frappe.db.after_rollback._functions:
+		frappe.db.after_rollback.add(flush)
+
+
 def _flush_pending_doctype_cache_clears() -> None:
 	pending = getattr(frappe.db, "_pending_doctype_cache_clears", None)
 	if not pending:
 		return
 	frappe.db._pending_doctype_cache_clears = set()
-	first_exc = None
 	for dt in pending:
 		try:
 			_clear_doctype_cache_from_redis(dt)
-		except Exception as e:
-			if first_exc is None:
-				first_exc = e
-			else:
-				frappe.logger().error(f"Error clearing doctype cache for {dt}", exc_info=True)
-	if first_exc is not None:
-		raise first_exc
+		except Exception:
+			frappe.logger().error(f"Error clearing doctype cache for {dt}", exc_info=True)
 
 
 def clear_doctype_cache(doctype=None):
@@ -154,14 +162,7 @@ def clear_doctype_cache(doctype=None):
 		frappe.local.valid_columns = {}
 
 	_clear_doctype_cache_from_redis(doctype)
-	if hasattr(frappe.db, "after_commit"):
-		pending = getattr(frappe.db, "_pending_doctype_cache_clears", None)
-		if not pending:
-			pending = set()
-			frappe.db._pending_doctype_cache_clears = pending
-			frappe.db.after_commit.add(_flush_pending_doctype_cache_clears)
-			frappe.db.after_rollback.add(_flush_pending_doctype_cache_clears)
-		pending.add(doctype)
+	defer_unique_cache_clear("_pending_doctype_cache_clears", doctype, _flush_pending_doctype_cache_clears)
 
 
 def _clear_doctype_cache_from_redis(doctype: str | None = None):

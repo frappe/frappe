@@ -157,31 +157,27 @@ def get_all_translations(lang: str) -> dict[str, str]:
 	def _merge_translations():
 		from frappe.geo.country_info import get_translated_countries
 
-		active = getattr(frappe.local, "_loading_translations", None)
-		if active is None:
-			active = set()
-			frappe.local._loading_translations = active
-		active.add(lang)
-		try:
-			parent_lang = get_parent_language(lang)
+		parent_lang = get_parent_language(lang)
 
+		# Get translations for parent language
+		all_translations = get_translations_from_apps(parent_lang).copy() if parent_lang else {}
+
+		# Update with child language translations (overriding parent translations)
+		all_translations.update(get_translations_from_apps(lang))
+
+		with suppress(Exception):
 			# Get translations for parent language
-			all_translations = get_translations_from_apps(parent_lang).copy() if parent_lang else {}
-
+			all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
 			# Update with child language translations (overriding parent translations)
-			all_translations.update(get_translations_from_apps(lang))
+			all_translations.update(get_user_translations(lang))
+			all_translations.update(get_translated_countries())
 
-			with suppress(Exception):
-				# Get translations for parent language
-				all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
-				# Update with child language translations (overriding parent translations)
-				all_translations.update(get_user_translations(lang))
-				all_translations.update(get_translated_countries())
+		return all_translations
 
-			return all_translations
-		finally:
-			active.discard(lang)
-
+	if loading is None:
+		loading = set()
+		frappe.local._loading_translations = loading
+	loading.add(lang)
 	try:
 		return frappe.cache.hget(MERGED_TRANSLATION_KEY, lang, generator=_merge_translations)
 	except Exception:
@@ -189,6 +185,8 @@ def get_all_translations(lang: str) -> dict[str, str]:
 		# where locals are not initialized, translations don't make much sense there
 		frappe.logger().error("Unable to load translations", exc_info=True)
 		return {}
+	finally:
+		loading.discard(lang)
 
 
 def get_translations_from_apps(lang, apps=None):

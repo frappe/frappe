@@ -4239,61 +4239,31 @@ def _filter(data, filters, limit=None):
 	"key": ["in", "val"], "key": ["not in", "val"], "key": "^val",
 	"key" : True (exists), "key": False (does not exist) }"""
 
+	out, _filters = [], {}
+
 	if not data:
-		return []
-
-	if not filters:
-		return list(data[:limit]) if limit else list(data)
-
-	from frappe.utils.data import operator_map
-
-	compiled = []
-	for f, fval in filters.items():
-		if not isinstance(fval, tuple | list):
-			if fval is True:
-				op, val = "not None", fval
-			elif fval is False:
-				op, val = "None", fval
-			elif isinstance(fval, str) and fval.startswith("^"):
-				op, val = "^", fval[1:]
-			else:
-				op, val = "=", fval
-		else:
-			op, val = fval[0], fval[1]
-		fn = operator_map.get(op)
-		if fn is None:
-			return []
-		compiled.append((f, op, fn, val))
-
-	if len(compiled) == 1:
-		f, op, fn, val = compiled[0]
-		if op == "=":
-			if not limit:
-				return [d for d in data if getattr(d, f, None) == val]
-			out = []
-			for d in data:
-				if getattr(d, f, None) == val:
-					out.append(d)
-					if len(out) >= limit:
-						break
-			return out
-		if not limit:
-			return [d for d in data if fn(getattr(d, f, None), val)]
-		out = []
-		for d in data:
-			if fn(getattr(d, f, None), val):
-				out.append(d)
-				if len(out) >= limit:
-					break
 		return out
 
-	out = []
+	# setup filters as tuples
+	if filters:
+		for f in filters:
+			fval = filters[f]
+
+			if not isinstance(fval, tuple | list):
+				if fval is True:
+					fval = ("not None", fval)
+				elif fval is False:
+					fval = ("None", fval)
+				elif isinstance(fval, str) and fval.startswith("^"):
+					fval = ("^", fval[1:])
+				else:
+					fval = ("=", fval)
+
+			_filters[f] = fval
+
 	for d in data:
-		for f, op, fn, val in compiled:
-			if op == "=":
-				if getattr(d, f, None) != val:
-					break
-			elif not fn(getattr(d, f, None), val):
+		for f, fval in _filters.items():
+			if not compare(getattr(d, f, None), fval[0], fval[1]):
 				break
 		else:
 			out.append(d)
@@ -4647,31 +4617,24 @@ def _flush_pending_document_cache_clears() -> None:
 		return
 	frappe.db._pending_doc_cache_clears = set()
 	exact_keys = []
-	first_exc = None
 	for doctype, name in pending:
 		if name is not None:
 			exact_keys.append(get_document_cache_key(doctype, name))
 		else:
 			try:
 				frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
-			except Exception as e:
-				if first_exc is None:
-					first_exc = e
-				else:
-					frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
+			except Exception:
+				frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
 	if exact_keys:
 		try:
 			frappe.cache.delete_value(exact_keys)
-		except Exception as e:
-			if first_exc is None:
-				first_exc = e
-			else:
-				frappe.logger().error("Error clearing document cache keys", exc_info=True)
-	if first_exc is not None:
-		raise first_exc
+		except Exception:
+			frappe.logger().error("Error clearing document cache keys", exc_info=True)
 
 
 def clear_document_cache(doctype: str, name: str | None = None) -> None:
+	from frappe.cache_manager import defer_unique_cache_clear
+
 	frappe.db.value_cache.pop(doctype, None)
 
 	if name is not None:
@@ -4679,14 +4642,9 @@ def clear_document_cache(doctype: str, name: str | None = None) -> None:
 	else:
 		frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
 
-	if hasattr(frappe.db, "after_commit"):
-		pending = getattr(frappe.db, "_pending_doc_cache_clears", None)
-		if not pending:
-			pending = set()
-			frappe.db._pending_doc_cache_clears = pending
-			frappe.db.after_commit.add(_flush_pending_document_cache_clears)
-			frappe.db.after_rollback.add(_flush_pending_document_cache_clears)
-		pending.add((doctype, name))
+	defer_unique_cache_clear(
+		"_pending_doc_cache_clears", (doctype, name), _flush_pending_document_cache_clears
+	)
 
 	if doctype == "System Settings" and hasattr(frappe.local, "system_settings"):
 		delattr(frappe.local, "system_settings")
