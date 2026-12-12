@@ -146,8 +146,12 @@ def setup_autoincrement_parent_doctypes():
 
 
 class TestDBQuery(IntegrationTestCase):
-	def setUp(self):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		setup_for_tests()
+
+	def setUp(self):
 		frappe.set_user("Administrator")
 
 	def test_basic(self):

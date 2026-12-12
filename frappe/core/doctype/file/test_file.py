@@ -31,6 +31,7 @@ from frappe.desk.form.utils import add_comment, remove_attach
 from frappe.exceptions import ValidationError
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import drop_test_doctypes
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_files_path, get_user_by_email, set_request
 
@@ -1398,11 +1399,9 @@ class TestAttachment(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc("DocType", cls.test_doctype)
-		frappe.delete_doc("DocType", cls.test_child_doctype)
-		frappe.delete_doc("DocType", cls.test_submittable_doctype)
-		frappe.delete_doc("DocType", cls.test_protected_doctype)
+		drop_test_doctypes(
+			cls.test_doctype, cls.test_child_doctype, cls.test_submittable_doctype, cls.test_protected_doctype
+		)
 
 	def test_file_attachment_on_update(self):
 		doc = frappe.get_doc(doctype=self.test_doctype, title="test for attachment on update").insert()
@@ -1728,11 +1727,7 @@ class TestTextEditorRowImages(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("DocType", cls.parent.name)
-		frappe.delete_doc_if_exists("DocType", cls.child.name)
-		# The tables drop with DDL, but the DocType rows stay uncommitted and would come back.
-		frappe.db.commit()  # nosemgrep
+		drop_test_doctypes(cls.parent.name, cls.child.name)
 
 	def test_row_image_becomes_a_file_on_the_parent(self):
 		doc = frappe.get_doc(
@@ -1771,8 +1766,7 @@ class TestCopyAttachmentsFromAmendedFrom(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("DocType", cls.test_doctype)
+		drop_test_doctypes(cls.test_doctype)
 
 	def test_attached_to_field_and_folder_copied_on_amend(self):
 		# Create custom folder
@@ -1836,6 +1830,17 @@ class TestChildTableAttachments(IntegrationTestCase):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
 
 		cls.child_doctype = "Test Attachment Child"
+		cls.second_child_doctype = "Test Attachment Child 2"
+		cls.parent_doctype = "Test Attachment Parent"
+		cls.collision_parent_doctype = "Test Attachment Parent Collision"
+		# creating a DocType commits on MariaDB, so the class rollback cannot remove them
+		cls.addClassCleanup(
+			drop_test_doctypes,
+			cls.parent_doctype,
+			cls.collision_parent_doctype,
+			cls.child_doctype,
+			cls.second_child_doctype,
+		)
 		new_doctype(
 			cls.child_doctype,
 			istable=1,
@@ -1844,7 +1849,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.second_child_doctype = "Test Attachment Child 2"
 		new_doctype(
 			cls.second_child_doctype,
 			istable=1,
@@ -1853,7 +1857,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.parent_doctype = "Test Attachment Parent"
 		new_doctype(
 			cls.parent_doctype,
 			fields=[
@@ -1878,7 +1881,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 			],
 		).insert(ignore_if_duplicate=True)
 
-		cls.collision_parent_doctype = "Test Attachment Parent Collision"
 		new_doctype(
 			cls.collision_parent_doctype,
 			fields=[
@@ -1896,15 +1898,6 @@ class TestChildTableAttachments(IntegrationTestCase):
 				{"role": "All", "read": 1},
 			],
 		).insert(ignore_if_duplicate=True)
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("DocType", cls.parent_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.collision_parent_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.child_doctype)
-		frappe.delete_doc_if_exists("DocType", cls.second_child_doctype)
-		super().tearDownClass()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -2334,7 +2327,6 @@ class TestAttachmentsAccess(IntegrationTestCase):
 
 	def tearDown(self) -> None:
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 
 class TestFileUtils(IntegrationTestCase):
@@ -2740,7 +2732,10 @@ class TestFileOptimization(IntegrationTestCase):
 
 
 class TestGuestFileAndAttachments(IntegrationTestCase):
-	def setUp(self) -> None:
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		drop_test_doctypes("Test For Attachment")
 		frappe.get_doc(
 			doctype="DocType",
 			name="Test For Attachment",
@@ -2750,12 +2745,11 @@ class TestGuestFileAndAttachments(IntegrationTestCase):
 				{"label": "Title", "fieldname": "title", "fieldtype": "Data"},
 				{"label": "Attachment", "fieldname": "attachment", "fieldtype": "Attach"},
 			],
-		).insert(ignore_if_duplicate=True)
+		).insert()
+		cls.addClassCleanup(drop_test_doctypes, "Test For Attachment")
 
 	def tearDown(self) -> None:
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
-		frappe.delete_doc("DocType", "Test For Attachment")
 
 	def test_attach_unattached_guest_file(self):
 		"""Ensure that unattached files are attached on doc update."""
@@ -3053,8 +3047,7 @@ class TestForcePrivateAttachments(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("DocType", cls.test_doctype)
+		drop_test_doctypes(cls.test_doctype)
 
 	def setUp(self):
 		frappe.set_user(self.user)
@@ -3118,7 +3111,6 @@ class TestFileListOwnerRestriction(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_other_user_file_count_excludes_owner_restricted_file(self):
 		frappe.set_user(self.OTHER)
@@ -3149,20 +3141,26 @@ class TestFileListUserPermissionRestriction(IntegrationTestCase):
 	DOCTYPE = "Test User Perm Attachment"
 	ROLE = "_Test Role"
 
-	def setUp(self):
-		self.restricted = get_user_by_email(self.RESTRICTED)
-		self.other = get_user_by_email(self.OTHER)
-		frappe.set_user("Administrator")
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		drop_test_doctypes(cls.DOCTYPE)
 		frappe.get_doc(
 			doctype="DocType",
-			name=self.DOCTYPE,
+			name=cls.DOCTYPE,
 			module="Custom",
 			custom=1,
 			fields=[
 				{"label": "Linked Role", "fieldname": "linked_role", "fieldtype": "Link", "options": "Role"}
 			],
 			permissions=[{"role": "All", "read": 1, "create": 1}],
-		).insert(ignore_if_duplicate=True)
+		).insert()
+		cls.addClassCleanup(drop_test_doctypes, cls.DOCTYPE)
+
+	def setUp(self):
+		self.restricted = get_user_by_email(self.RESTRICTED)
+		self.other = get_user_by_email(self.OTHER)
+		frappe.set_user("Administrator")
 		for user in (self.restricted, self.other):
 			user_doc = frappe.get_doc("User", user)
 			if not any(r.role == self.ROLE for r in user_doc.roles):
@@ -3204,12 +3202,6 @@ class TestFileListUserPermissionRestriction(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.delete_doc("DocType", cls.DOCTYPE, force=True, ignore_permissions=True)
-		super().tearDownClass()
 
 	def test_restricted_user_excludes_out_of_scope_file(self):
 		frappe.set_user(self.RESTRICTED)

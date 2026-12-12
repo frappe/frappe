@@ -45,7 +45,7 @@ def add_user(email, password, username=None, mobile_no=None):
 	user.new_password = password
 	user.simultaneous_sessions = 1
 	user.add_roles("System Manager")
-	frappe.db.commit()
+	frappe.db.commit()  # the web server must see the user; nosemgrep
 	return user.name
 
 
@@ -88,9 +88,18 @@ class TestAuth(IntegrationTestCase):
 		frappe.local.response["http_status_code"] = None
 
 	def set_system_settings(self, k, v):
+		"""Set a System Settings value for the test and put the site's value back after it.
+
+		Commits, because the web server and an in-process login read it from a committed row.
+		"""
+		self.addCleanup(self._restore_system_setting, k, frappe.db.get_single_value("System Settings", k))
+		self._restore_system_setting(k, v)
+
+	@staticmethod
+	def _restore_system_setting(k, v):
 		frappe.db.set_single_value("System Settings", k, v)
 		frappe.clear_cache()
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 
 	def test_request_init_on_cold_module_map_keeps_guest(self):
 		frappe.client_cache.delete_value("installed_app_modules")
@@ -254,7 +263,6 @@ class TestAuth(IntegrationTestCase):
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_deny_multiple_login(self):
 		self.set_system_settings("deny_multiple_sessions", 1)
-		self.addCleanup(self.set_system_settings, "deny_multiple_sessions", 0)
 
 		first_login = FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
 		first_login.get_list("ToDo")
@@ -275,7 +283,6 @@ class TestAuth(IntegrationTestCase):
 	def test_disable_user_pass_login(self):
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password).get_list("ToDo")
 		self.set_system_settings("disable_user_pass_login", 1)
-		self.addCleanup(self.set_system_settings, "disable_user_pass_login", 0)
 
 		with self.assertRaises(Exception):
 			FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password).get_list("ToDo")
@@ -285,10 +292,8 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		self.set_system_settings("force_user_to_reset_password", 1)
-		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)
 
 		frappe.db.set_value("User", self.test_user, "last_password_reset_date", add_days(today(), -2))
-		frappe.db.commit()
 
 		set_request(method="POST", path="/api/method/login")
 		frappe.form_dict.usr = self.test_user_email
@@ -311,17 +316,17 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		system_settings = frappe.get_doc("System Settings")
+		self.addCleanup(
+			self._restore_system_setting, "enable_two_factor_auth", system_settings.enable_two_factor_auth
+		)
 		system_settings.enable_two_factor_auth = 1
 		system_settings.two_factor_method = "OTP App"
 		system_settings.flags.ignore_mandatory = True
 		system_settings.save(ignore_permissions=True)
-		self.addCleanup(self.set_system_settings, "enable_two_factor_auth", 0)
 
 		self.set_system_settings("force_user_to_reset_password", 1)
-		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)
 
 		frappe.db.set_value("User", self.test_user, "last_password_reset_date", add_days(today(), -2))
-		frappe.db.commit()
 
 		set_request(method="POST", path="/api/method/login")
 		frappe.form_dict.usr = self.test_user_email
@@ -342,7 +347,6 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		self.set_system_settings("force_user_to_reset_password", 1)
-		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)
 
 		frappe.db.set_value(
 			"User",
@@ -379,7 +383,8 @@ class TestAuth(IntegrationTestCase):
 			return frappe.local.response.home_page
 
 		self.addCleanup(frappe.form_dict.clear)
-		self.addCleanup(self.set_system_settings, "default_app", "")
+		# logging in commits, so the restores below must commit too; cleanups run last first
+		self.addCleanup(frappe.db.commit)
 		self.addCleanup(
 			frappe.db.set_single_value,
 			"Website Settings",

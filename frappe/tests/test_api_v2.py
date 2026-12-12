@@ -46,7 +46,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 		for _ in range(20):
 			doc = frappe.get_doc({"doctype": "ToDo", "description": frappe.mock("paragraph")}).insert()
 			cls.GENERATED_DOCUMENTS.append(doc.name)
-		frappe.db.commit()
+		frappe.db.commit()  # the web server must see them; nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
@@ -98,7 +98,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_get_list_filters_match_empty_values_v2(self):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "no reference"}).insert()
-		frappe.db.commit()
+		frappe.db.commit()  # the web server must see them; nosemgrep
 		self.addCleanup(delete_committed_docs, "ToDo", todo.name)
 		self.assertIsNone(frappe.db.get_value("ToDo", todo.name, "reference_type"))
 
@@ -129,7 +129,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 		method = frappe.generate_hash()
 		for _ in range(3):
 			frappe.log_error(title=method, message="test")
-		frappe.db.commit()
+		frappe.db.commit()  # the web server must see them; nosemgrep
 		names = frappe.get_all("Error Log", filters={"method": method}, pluck="name")
 		self.addCleanup(delete_committed_docs, "Error Log", *names)
 

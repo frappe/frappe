@@ -27,7 +27,6 @@ class TestScheduledEmail(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 		# the outgoing account is cached per process, and a rollback does not clear it
 		frappe.local.outgoing_email_account = {}
 

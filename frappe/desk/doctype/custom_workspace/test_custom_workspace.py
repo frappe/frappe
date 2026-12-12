@@ -133,8 +133,9 @@ class TestCustomWorkspaceIntegration(IntegrationTestCase):
 		ws.insert(ignore_if_duplicate=True)
 
 	def tearDown(self):
-		frappe.delete_doc_if_exists("Custom Workspace", self.WORKSPACE)
-		frappe.db.delete("Workspace", {"name": self.WORKSPACE})
+		# the rollback removes the customization but not the caches its save filled
+		if frappe.db.exists("Custom Workspace", self.WORKSPACE):
+			frappe.get_doc("Custom Workspace", self.WORKSPACE).clear_cache()
 
 	def test_save_page_stores_snapshot_and_leaves_base_untouched(self):
 		from frappe.desk.doctype.workspace.workspace import save_page

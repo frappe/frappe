@@ -245,14 +245,9 @@ class TestWorkspaceRestore(IntegrationTestCase):
 		self.shipped = loads(frappe.as_json(frappe.get_doc("Workspace", self.WORKSPACE).as_dict()))
 
 	def tearDown(self):
-		frappe.set_user("Administrator")
-		frappe.delete_doc_if_exists("Custom Workspace", self.WORKSPACE)
-		frappe.db.delete("Version", {"ref_doctype": "Workspace", "docname": self.WORKSPACE})
-		frappe.db.delete("Deleted Document", {"deleted_doctype": "Workspace", "deleted_name": self.WORKSPACE})
-		frappe.db.delete("Workspace", {"name": self.WORKSPACE})
-		# the parent alone would leave its rows behind for the next test to render
-		for table in frappe.get_meta("Workspace").get_table_fields():
-			frappe.db.delete(table.options, {"parent": self.WORKSPACE, "parenttype": "Workspace"})
+		# the rollback removes the customization but not the caches its save filled
+		if frappe.db.exists("Custom Workspace", self.WORKSPACE):
+			frappe.get_doc("Custom Workspace", self.WORKSPACE).clear_cache()
 
 	def clear_request_cache(self):
 		if getattr(frappe.local, "request_cache", None):

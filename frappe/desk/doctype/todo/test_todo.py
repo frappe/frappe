@@ -68,7 +68,6 @@ class TestToDo(IntegrationTestCase):
 		self.assertNotEqual(test_user_data, system_manager_data)
 
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_doc_read_access(self):
 		# owner and assigned_by is testperm
@@ -109,7 +108,6 @@ class TestToDo(IntegrationTestCase):
 		test_user.remove_roles("Website Manager")
 		reset_perms("ToDo")
 		clear_permissions_cache("ToDo")
-		frappe.db.rollback()
 
 	def test_owner_only_access(self):
 		# owner is test4, but assigned_by and allocated_to belong to someone else
@@ -133,7 +131,6 @@ class TestToDo(IntegrationTestCase):
 		self.assertIn(todo.name, todo_names)
 
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_fetch_if_empty(self):
 		frappe.db.delete("ToDo")

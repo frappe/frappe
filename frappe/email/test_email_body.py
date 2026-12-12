@@ -334,7 +334,6 @@ To: =?iso-8859-1?Q?X=E9Y=40example=2Ecom?= <xy@example.com>, "fail@example.com" 
 			communication.recipients,
 			'XéY@example.com <xy@example.com>, "fail@example.com" <success@example.com>',
 		)
-		frappe.db.rollback()
 
 	def test_plain_text_body_preserves_bare_angle_bracket_address(self):
 		content_bytes = rb"""MIME-Version: 1.0
@@ -353,7 +352,6 @@ Please contact John Doe <john.doe@example.com> for details.
 
 		self.assertIn("&lt;john.doe@example.com&gt;", communication.content)
 		self.assertNotIn("<john.doe@example.com>", communication.content)
-		frappe.db.rollback()
 
 	def test_plain_text_body_escapes_rather_than_executes_markup(self):
 		content_bytes = rb"""MIME-Version: 1.0
@@ -372,7 +370,6 @@ Hello <script>alert(1)</script> world.
 
 		self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", communication.content)
 		self.assertNotIn("<script>", communication.content)
-		frappe.db.rollback()
 
 	def use_default_utf8_charset(self):
 		"""Reset the global `utf-8` charset to the Python default for this test."""

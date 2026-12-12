@@ -150,6 +150,8 @@ class TestFrappeClient(IntegrationTestCase):
 
 	def test_get_single(self):
 		server = self.client()
+		original = frappe.db.get_single_value("Website Settings", "title_prefix")
+		self.addCleanup(restore_title_prefix, original)
 		server.set_value("Website Settings", "Website Settings", "title_prefix", "test-prefix")
 		self.assertEqual(
 			server.get_value("Website Settings", "title_prefix", "Website Settings").get("title_prefix"),
@@ -158,9 +160,6 @@ class TestFrappeClient(IntegrationTestCase):
 		self.assertEqual(
 			server.get_value("Website Settings", "title_prefix").get("title_prefix"), "test-prefix"
 		)
-		frappe.db.rollback()  # Clear snapshot isolation
-		frappe.db.set_single_value("Website Settings", "title_prefix", "")
-		frappe.db.commit()
 
 	def test_update_doc(self):
 		server = self.client()
@@ -293,3 +292,9 @@ class TestFrappeClientErrors(UnitTestCase):
 
 		self.assertIn("DoesNotExistError", message)
 		self.assertIn("Note get_this not found", message)
+
+
+def restore_title_prefix(value):
+	# the web server committed the new value; this cleanup runs after the test's rollback
+	frappe.db.set_single_value("Website Settings", "title_prefix", value)
+	frappe.db.commit()  # nosemgrep

@@ -21,7 +21,9 @@ EXTRA_TEST_RECORD_DEPENDENCIES = ["Web Page"]
 
 
 class TestComment(IntegrationTestCase):
-	def setUp(self):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		setup_for_tests()
 
 	def test_comment_creation(self):
@@ -199,8 +201,12 @@ class TestComment(IntegrationTestCase):
 class TestCommentPermissions(IntegrationTestCase):
 	"""Read on the Comment doctype must not be read on every comment in the site."""
 
-	def setUp(self):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		setup_for_tests()
+
+	def setUp(self):
 		self.todo = frappe.get_doc(doctype="ToDo", description="comment permission test").insert()
 		self.comment = self.todo.add_comment("Comment", "internal discussion").name
 

@@ -90,10 +90,12 @@ class TestSequence(IntegrationTestCase):
 		# create_sequence call, so the sequence has to seed itself lazily from any
 		# existing rows. This is the path that originally failed on SQLite.
 		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.tests.utils import drop_test_doctypes
 
 		doctype = "seq_autoinc_" + frappe.generate_hash(length=5)
-		dt = new_doctype(doctype, autoname="autoincrement").insert(ignore_permissions=True)
-		self.addCleanup(dt.delete, ignore_permissions=True)
+		new_doctype(doctype, autoname="autoincrement").insert(ignore_permissions=True)
+		# creating a DocType commits on MariaDB, and deleting one keeps its table and sequence
+		self.addCleanup(drop_test_doctypes, doctype)
 
 		for expected in range(1, 4):
 			self.assertEqual(expected, frappe.new_doc(doctype).save(ignore_permissions=True).name)

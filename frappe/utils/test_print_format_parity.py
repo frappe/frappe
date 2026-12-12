@@ -310,7 +310,6 @@ class TestPrintSurfaceParity(IntegrationTestCase):
 			}
 		)
 		doc.insert(ignore_permissions=True)
-		self.addCleanup(doc.delete, ignore_permissions=True)
 		return doc
 
 	def _make_contact(self):
@@ -322,7 +321,6 @@ class TestPrintSurfaceParity(IntegrationTestCase):
 			}
 		)
 		doc.insert(ignore_permissions=True)
-		self.addCleanup(doc.delete, ignore_permissions=True)
 		return doc
 
 	def _doc_body(self, html):

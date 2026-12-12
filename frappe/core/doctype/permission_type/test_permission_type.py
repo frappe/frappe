@@ -2,8 +2,10 @@
 # See license.txt
 
 import frappe
+from frappe.core.doctype.permission_type.permission_type import CUSTOM_FIELD_TARGET
 from frappe.permissions import update_permission_property
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_columns
 
 # On IntegrationTestCase, the doctype test records and all
 # link-field test record dependencies are recursively loaded
@@ -28,24 +30,15 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 
 		ptype_doc = self._create_permission_type(ptype_name, doc_type)
 
-		try:
-			self._verify_custom_fields_created(ptype_doc, doc_type)
+		self._verify_custom_fields_created(ptype_doc, doc_type)
 
-			self._verify_user_lacks_permission(doc_type, ptype_name, user.name)
+		self._verify_user_lacks_permission(doc_type, ptype_name, user.name)
 
-			update_permission_property(
-				doctype=doc_type, role=user_role, permlevel=0, ptype=ptype_name, value=1
-			)
+		update_permission_property(doctype=doc_type, role=user_role, permlevel=0, ptype=ptype_name, value=1)
 
-			self._verify_user_has_permission(doc_type, ptype_name, user.name)
+		self._verify_user_has_permission(doc_type, ptype_name, user.name)
 
-			update_permission_property(
-				doctype=doc_type, role=user_role, permlevel=0, ptype=ptype_name, value=0
-			)
-
-		finally:
-			frappe.delete_doc("User", user.name, force=True)
-			frappe.delete_doc("Permission Type", ptype_doc.name, force=True)
+		update_permission_property(doctype=doc_type, role=user_role, permlevel=0, ptype=ptype_name, value=0)
 
 	def test_same_perm_type_multiple_doctypes(self):
 		"""Regression: same perm_type for two different doc_types must update depends_on on the shared Custom Field."""
@@ -53,25 +46,20 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 		doc_type_a = "Web Page"
 		doc_type_b = "ToDo"
 
-		ptype_a = self._create_permission_type(ptype_name, doc_type_a)
+		self._create_permission_type(ptype_name, doc_type_a)
 		ptype_b = self._create_permission_type(ptype_name, doc_type_b)
 
-		try:
-			for target in ["Custom DocPerm", "DocPerm", "DocShare"]:
-				custom_field = frappe.get_doc("Custom Field", {"dt": target, "fieldname": ptype_name})
-				self.assertIn(doc_type_a, custom_field.depends_on)
-				self.assertIn(doc_type_b, custom_field.depends_on)
+		for target in ["Custom DocPerm", "DocPerm", "DocShare"]:
+			custom_field = frappe.get_doc("Custom Field", {"dt": target, "fieldname": ptype_name})
+			self.assertIn(doc_type_a, custom_field.depends_on)
+			self.assertIn(doc_type_b, custom_field.depends_on)
 
-			# deleting one sibling should update depends_on, not delete the field
-			frappe.delete_doc("Permission Type", ptype_b.name, force=True)
-			for target in ["Custom DocPerm", "DocPerm", "DocShare"]:
-				custom_field = frappe.get_doc("Custom Field", {"dt": target, "fieldname": ptype_name})
-				self.assertNotIn(doc_type_b, custom_field.depends_on)
-				self.assertIn(doc_type_a, custom_field.depends_on)
-		finally:
-			frappe.delete_doc("Permission Type", ptype_a.name, force=True)
-			if frappe.db.exists("Permission Type", ptype_b.name):
-				frappe.delete_doc("Permission Type", ptype_b.name, force=True)
+		# deleting one sibling should update depends_on, not delete the field
+		frappe.delete_doc("Permission Type", ptype_b.name, force=True)
+		for target in ["Custom DocPerm", "DocPerm", "DocShare"]:
+			custom_field = frappe.get_doc("Custom Field", {"dt": target, "fieldname": ptype_name})
+			self.assertNotIn(doc_type_b, custom_field.depends_on)
+			self.assertIn(doc_type_a, custom_field.depends_on)
 
 	def test_doctype_ptype_map_cache_invalidated(self):
 		"""get_doctype_ptype_map() is the source boot exposes to the client (frappe.perm) so it
@@ -87,11 +75,9 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 		get_doctype_ptype_map()
 
 		ptype_doc = self._create_permission_type(ptype_name, doc_type)
-		try:
-			self.assertIn(ptype_name, get_doctype_ptype_map().get(doc_type, []))
-		finally:
-			frappe.delete_doc("Permission Type", ptype_doc.name, force=True)
+		self.assertIn(ptype_name, get_doctype_ptype_map().get(doc_type, []))
 
+		frappe.delete_doc("Permission Type", ptype_doc.name, force=True)
 		self.assertNotIn(ptype_name, get_doctype_ptype_map().get(doc_type, []))
 
 	def test_permission_type_creation_reserved_name(self):
@@ -114,6 +100,8 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 		user.email = email
 		user.first_name = email.split("@", 1)[0]
 		user.insert(ignore_if_duplicate=True)
+		# creating a permission type later commits the user on MariaDB
+		self.addCleanup(delete_docs_if_committed, "User", user.name)
 		user.reload()
 		user.add_roles(role)
 		return user
@@ -129,6 +117,7 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 			}
 		)
 		ptype_doc.insert(ignore_if_duplicate=True)
+		self.addCleanup(drop_permission_type, ptype_doc.name, ptype_doc.perm_type)
 		ptype_doc.reload()
 		return ptype_doc
 
@@ -148,3 +137,16 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 	def _verify_user_has_permission(self, doc_type, ptype_name, user_name):
 		"""Verify that user has the specified permission type."""
 		self.assertTrue(frappe.has_permission(doc_type, ptype=ptype_name, user=user_name))
+
+
+def drop_permission_type(name, perm_type):
+	"""Remove a permission type a test created, with its custom fields and their columns.
+
+	Its custom fields add columns, which commits on MariaDB, so the rollback after a test does not
+	remove it. Deleting a custom field keeps its column. Commits.
+	"""
+	delete_docs_if_committed("Permission Type", name)
+	if not frappe.db.exists("Permission Type", {"perm_type": perm_type}):
+		delete_docs_if_committed("Custom Field", *(f"{target}-{perm_type}" for target in CUSTOM_FIELD_TARGET))
+		for target in CUSTOM_FIELD_TARGET:
+			drop_columns(target, perm_type)

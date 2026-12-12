@@ -37,10 +37,8 @@ class TestWebPage(IntegrationTestCase):
 		web_page.save()
 		self.assertIn("html content", get_response_content("/test-content-type"))
 
-		web_page.delete()
-
 	def test_dynamic_route(self):
-		web_page = frappe.get_doc(
+		frappe.get_doc(
 			doctype="Web Page",
 			title="Test Dynamic Route",
 			published=1,
@@ -50,10 +48,7 @@ class TestWebPage(IntegrationTestCase):
 			dynamic_template=1,
 			main_section_html="<div>{{ frappe.form_dict.doctype }}</div>",
 		).insert()
-		try:
-			from frappe.utils import get_html_for_route
+		from frappe.utils import get_html_for_route
 
-			content = get_html_for_route("/doctype-view/DocField")
-			self.assertIn("<div>DocField</div>", content)
-		finally:
-			web_page.delete()
+		content = get_html_for_route("/doctype-view/DocField")
+		self.assertIn("<div>DocField</div>", content)

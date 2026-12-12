@@ -12,6 +12,7 @@ from frappe.desk.doctype.notification_log.notification_log import (
 from frappe.desk.doctype.notification_type.notification_type import install_notification_types
 from frappe.desk.form.assign_to import add as assign_task
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_columns
 from frappe.utils import get_user_by_email
 
 
@@ -142,19 +143,14 @@ class TestNotificationLog(IntegrationTestCase):
 		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 
 		install_notification_types()
+		# adding the column commits on MariaDB, and deleting a custom field keeps its column
+		self.addCleanup(drop_columns, "Notification Log", "assistance_url")
+		self.addCleanup(delete_docs_if_committed, "Custom Field", "Notification Log-assistance_url")
 		create_custom_field(
 			"Notification Log",
 			{"fieldname": "assistance_url", "label": "Assistance URL", "fieldtype": "Data"},
 		)
 
-		def _remove_custom_field():
-			frappe.delete_doc(
-				"Custom Field", "Notification Log-assistance_url", ignore_missing=True, force=True
-			)
-			frappe.clear_cache(doctype="Notification Log")
-
-		# remove the throwaway field once the test finishes (even if an assertion fails)
-		self.addCleanup(_remove_custom_field)
 		frappe.clear_cache(doctype="Notification Log")
 		recipient = make_recipient("notify_customfield@example.com")
 		enqueue_create_notification(

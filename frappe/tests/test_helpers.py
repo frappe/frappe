@@ -1,5 +1,6 @@
 import frappe
-from frappe.tests.utils import delete_audit_records_since
+from frappe.tests.utils import delete_audit_records_since, drop_test_doctypes
+from frappe.utils.testutils import clear_custom_fields
 
 
 def create_test_blog_post():
@@ -274,3 +275,18 @@ def setup_for_tests():
 	# recreating the DocTypes commits through DDL, so commit the records and remove what deleting them wrote
 	delete_audit_records_since(since)
 	frappe.db.commit()  # nosemgrep
+
+
+def remove_blog_post_child_table():
+	"""Remove the child table that `setup_patched_blog_post` adds to Test Blog Post.
+
+	On MariaDB its DDL commits the Test Child DocType and the field that links it. Its own cleanup
+	deletes the field without a commit, so the rollback after the test restores it. Register this
+	as a cleanup.
+	"""
+	frappe.db.rollback()
+	if frappe.db.exists("Custom Field", {"dt": "Test Blog Post"}):
+		clear_custom_fields("Test Blog Post")
+		frappe.db.commit()  # the field was committed; nosemgrep
+	if frappe.db.exists("DocType", "Test Child"):
+		drop_test_doctypes("Test Child")

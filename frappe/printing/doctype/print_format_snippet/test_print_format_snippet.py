@@ -16,7 +16,6 @@ class TestPrintFormatSnippet(IntegrationTestCase):
 		kwargs.setdefault("content", json.dumps(SECTION))
 		doc = frappe.get_doc({"doctype": "Print Format Snippet", "name": name, **kwargs})
 		doc.insert()
-		self.addCleanup(frappe.delete_doc, "Print Format Snippet", name, force=True)
 		return doc
 
 	def test_content_round_trips(self):

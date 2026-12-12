@@ -19,7 +19,6 @@ class TestRequestPersonalData(IntegrationTestCase):
 		create_user_if_not_exists(email="test_privacy@example.com")
 
 	def tearDown(self):
-		frappe.db.delete("Personal Data Download Request")
 		frappe.set_user("Administrator")
 
 	def test_user_data_creation(self):

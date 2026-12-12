@@ -6,6 +6,7 @@ import json
 import frappe
 from frappe.printing.layout import iter_layout_columns
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -1431,7 +1432,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 			is_submittable=1,
 			fields=[{"label": "Title", "fieldname": "title", "fieldtype": "Data"}],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", dt.name, force=1)
+		# creating a DocType commits on MariaDB
+		self.addCleanup(drop_test_doctypes, dt.name)
 
 		doc = frappe.new_doc(dt.name)
 		doc.title = "Doc Title"
@@ -1560,12 +1562,13 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				{"label": "Col B", "fieldname": "col_b", "fieldtype": "Data"},
 			],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", child.name, force=1)
+		# creating a DocType commits on MariaDB
+		self.addCleanup(drop_test_doctypes, child.name)
 
 		parent = new_doctype(
 			fields=[{"label": "Items", "fieldname": "items", "fieldtype": "Table", "options": child.name}],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", parent.name, force=1)
+		self.addCleanup(drop_test_doctypes, parent.name)
 
 		doc = frappe.new_doc(parent.name)
 		doc.append("items", {"col_a": "filled", "col_b": ""})

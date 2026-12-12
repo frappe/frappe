@@ -9,6 +9,7 @@ from frappe.core.doctype.document_naming_settings.document_naming_settings impor
 )
 from frappe.model.naming import NamingSeries, get_default_naming_series
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import cint
 
 
@@ -36,14 +37,12 @@ class TestNamingSeries(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.ns_doctype = cls.create_naming_series_doctype()
+		# a test's full rollback would drop it on SQLite, where creating a DocType does not commit
+		frappe.db.commit()  # nosemgrep
+		cls.addClassCleanup(drop_test_doctypes, cls.ns_doctype)
 
 	def setUp(self):
-		if not frappe.db.exists("DocType", self.ns_doctype):
-			self.__class__.ns_doctype = self.create_naming_series_doctype()
 		self.dns: DocumentNamingSettings = frappe.get_doc("Document Naming Settings")
-
-	def tearDown(self):
-		frappe.db.rollback()
 
 	def get_valid_serieses(self):
 		VALID_SERIES = ["SINV-", "SI-.{field}.", "SI-#.###", ""]
@@ -122,7 +121,7 @@ class TestNamingSeries(IntegrationTestCase):
 
 	def make_doctype_with_naming_series(self, hidden):
 		series = f"{frappe.generate_hash()}-.###"
-		return (
+		doctype = (
 			new_doctype(
 				fields=[
 					{
@@ -140,6 +139,8 @@ class TestNamingSeries(IntegrationTestCase):
 			.insert()
 			.name
 		)
+		self.addCleanup(drop_test_doctypes, doctype)
+		return doctype
 
 	def test_update_series_counter(self):
 		for series in self.get_valid_serieses():

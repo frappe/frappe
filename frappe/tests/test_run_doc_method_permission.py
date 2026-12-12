@@ -3,6 +3,7 @@ from frappe.api.v2 import run_doc_method as run_doc_method_v2
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 def approved_only(doc, ptype=None, user=None, debug=False):
@@ -23,6 +24,7 @@ class TestRunDocMethodPermission(IntegrationTestCase):
 			.insert()
 			.name
 		)
+		cls.addClassCleanup(drop_test_doctypes, cls.doctype)
 		cls.approval_hooks = {
 			"has_permission": {cls.doctype: ["frappe.tests.test_run_doc_method_permission.approved_only"]}
 		}
@@ -51,7 +53,7 @@ class TestRunDocMethodPermission(IntegrationTestCase):
 		frappe.local.request = frappe._dict(method="POST")
 
 	def make_user(self):
-		user = frappe.get_doc(
+		return frappe.get_doc(
 			{
 				"doctype": "User",
 				"email": f"{frappe.generate_hash()}@example.com",
@@ -60,15 +62,11 @@ class TestRunDocMethodPermission(IntegrationTestCase):
 				"roles": [{"role": "Desk User"}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("User", user.name, force=True, ignore_permissions=True))
-		return user
 
 	def make_note(self, public):
-		note = frappe.get_doc({"doctype": "Note", "title": frappe.generate_hash(), "public": public}).insert(
+		return frappe.get_doc({"doctype": "Note", "title": frappe.generate_hash(), "public": public}).insert(
 			ignore_permissions=True
 		)
-		self.addCleanup(lambda: frappe.delete_doc("Note", note.name, force=True, ignore_permissions=True))
-		return note
 
 	def forged(self, note):
 		return {

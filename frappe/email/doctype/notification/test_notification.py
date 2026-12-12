@@ -11,6 +11,7 @@ import frappe.utils.scheduler
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed
 from frappe.utils import get_user_by_email
 
 from .notification import (
@@ -76,6 +77,16 @@ def create_test_file(file_name="test_attachment.txt", content="Test file content
 
 
 class TestNotification(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# on MariaDB the DocTypes some tests create commit the notifications setUp saves, and a
+		# committed "ToDo Status Update" re-saves every ToDo whose status changes in later tests
+		cls.addClassCleanup(clear_notification_cache)
+		cls.addClassCleanup(
+			delete_docs_if_committed, "Notification", "ToDo Status Update", "Contact Status Update"
+		)
+
 	def setUp(self):
 		self.enterContext(patch.object(frappe.db, "_disable_transaction_control", 1))
 		# the notifications these tests save are rolled back, but the cached list of them is not
@@ -813,14 +824,6 @@ class TestNotification(IntegrationTestCase):
 			attachment = frappe.new_doc("Notification").get_print(user)
 
 		self.assertEqual(attachment["name"], user.name)
-
-	@classmethod
-	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
-		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
-		frappe.db.commit()  # nosemgrep
-		super().tearDownClass()
 
 	def test_notification_with_jinja_template(self):
 		"""Test Notification with Jinja Template"""

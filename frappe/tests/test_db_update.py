@@ -317,31 +317,27 @@ class TestDBUpdate(IntegrationTestCase):
 		"""Only one unique index should be added"""
 
 		doctype = new_doctype(unique=1).insert()
-		try:
-			field = "some_fieldname"
+		field = "some_fieldname"
 
-			self.check_unique_indexes(doctype.name, field)
-			doctype.fields[0].length = 142
-			doctype.save()
-			self.check_unique_indexes(doctype.name, field)
+		self.check_unique_indexes(doctype.name, field)
+		doctype.fields[0].length = 142
+		doctype.save()
+		self.check_unique_indexes(doctype.name, field)
 
-			doctype.fields[0].unique = 0
-			doctype.save()
+		doctype.fields[0].unique = 0
+		doctype.save()
 
-			doctype.fields[0].unique = 1
-			doctype.save()
-			self.check_unique_indexes(doctype.name, field)
+		doctype.fields[0].unique = 1
+		doctype.save()
+		self.check_unique_indexes(doctype.name, field)
 
-			# New column with a unique index
-			# This works because index name is same as fieldname.
-			new_field = frappe.copy_doc(doctype.fields[0])
-			new_field.fieldname = "duplicate_field"
-			doctype.append("fields", new_field)
-			doctype.save()
-			self.check_unique_indexes(doctype.name, new_field.fieldname)
-		finally:
-			doctype.delete()
-			frappe.db.commit()
+		# New column with a unique index
+		# This works because index name is same as fieldname.
+		new_field = frappe.copy_doc(doctype.fields[0])
+		new_field.fieldname = "duplicate_field"
+		doctype.append("fields", new_field)
+		doctype.save()
+		self.check_unique_indexes(doctype.name, new_field.fieldname)
 
 	@run_only_if(db_type_is.POSTGRES)
 	def test_manual_indexes_are_not_reported_as_search_indexes(self):
@@ -391,20 +387,15 @@ class TestDBUpdate(IntegrationTestCase):
 
 		first = new_doctype(unique=1).insert()
 		second = new_doctype(unique=1).insert()
-		try:
-			# the alter path (as opposed to table creation) is what names the index itself
-			for doctype in (first, second):
-				doctype.fields[0].unique = 0
-				doctype.save()
-				doctype.fields[0].unique = 1
-				doctype.save()
+		# the alter path (as opposed to table creation) is what names the index itself
+		for doctype in (first, second):
+			doctype.fields[0].unique = 0
+			doctype.save()
+			doctype.fields[0].unique = 1
+			doctype.save()
 
-			for doctype in (first, second):
-				self.check_unique_indexes(doctype.name, "some_fieldname")
-		finally:
-			first.delete()
-			second.delete()
-			frappe.db.commit()
+		for doctype in (first, second):
+			self.check_unique_indexes(doctype.name, "some_fieldname")
 
 	def test_unique_index_on_field_with_search_index(self):
 		"""Unique index must be created even when the field already has a search index"""

@@ -113,8 +113,6 @@ class TestCommunication(IntegrationTestCase):
 		self.assertRaises(frappe.CircularLinkingError, a.save)
 
 	def test_deduplication_timeline_links(self):
-		frappe.delete_doc_if_exists("Note", "deduplication timeline links")
-
 		note = frappe.get_doc(
 			{
 				"doctype": "Note",
@@ -188,9 +186,6 @@ class TestCommunication(IntegrationTestCase):
 
 	def test_relink_updates_comment_count(self):
 		"""https://github.com/frappe/frappe/issues/4513"""
-		frappe.delete_doc_if_exists("Note", "test relink comment count - old")
-		frappe.delete_doc_if_exists("Note", "test relink comment count - new")
-
 		old_note = frappe.get_doc(
 			{"doctype": "Note", "title": "test relink comment count - old", "content": "old"}
 		).insert(ignore_permissions=True)
@@ -224,8 +219,6 @@ class TestCommunication(IntegrationTestCase):
 		"""relinking to a different doctype that shares the old parent's name must still
 		clear the old parent's comment cache (https://github.com/frappe/frappe/issues/4513)"""
 		shared_name = "test-relink-shared-name"
-		frappe.delete_doc_if_exists("Role", shared_name)
-		frappe.delete_doc_if_exists("Tag", shared_name)
 
 		old_parent = frappe.get_doc({"doctype": "Role", "role_name": shared_name}).insert(
 			ignore_permissions=True
@@ -259,9 +252,6 @@ class TestCommunication(IntegrationTestCase):
 		"""relink() must only act on communication_type "Communication"; the DB update
 		it issues never touches other types, so any comment-cache change alongside it
 		would desync from the (unmoved) row (https://github.com/frappe/frappe/issues/4513)"""
-		frappe.delete_doc_if_exists("Note", "test relink noop - old")
-		frappe.delete_doc_if_exists("Note", "test relink noop - new")
-
 		old_note = frappe.get_doc(
 			{"doctype": "Note", "title": "test relink noop - old", "content": "old"}
 		).insert(ignore_permissions=True)
@@ -295,8 +285,6 @@ class TestCommunication(IntegrationTestCase):
 	def test_relink_unlink_clears_old_parent_cache(self):
 		"""relinking to no reference (reference_name=None) must still clear the old
 		parent's cached comment entry (https://github.com/frappe/frappe/issues/4513)"""
-		frappe.delete_doc_if_exists("Note", "test relink unlink - old")
-
 		old_note = frappe.get_doc(
 			{"doctype": "Note", "title": "test relink unlink - old", "content": "old"}
 		).insert(ignore_permissions=True)
@@ -325,9 +313,6 @@ class TestCommunication(IntegrationTestCase):
 	def test_relink_runs_server_script(self):
 		"""relink() bypasses Document.save(), so it must announce the change itself for
 		anything to be able to react to a communication being relinked"""
-		frappe.delete_doc_if_exists("Note", "test relink server script - old")
-		frappe.delete_doc_if_exists("Note", "test relink server script - new")
-
 		old_note = frappe.get_doc(
 			{"doctype": "Note", "title": "test relink server script - old", "content": "old"}
 		).insert(ignore_permissions=True)
@@ -355,7 +340,7 @@ class TestCommunication(IntegrationTestCase):
 
 		self.enterContext(self.enable_safe_exec())
 		frappe.get_doc("User", "Administrator").add_roles("Script Manager")
-		script = frappe.get_doc(
+		frappe.get_doc(
 			{
 				"doctype": "Server Script",
 				"name": "test_relink_marks_note",
@@ -366,7 +351,6 @@ class TestCommunication(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
-		self.addCleanup(script.delete, ignore_permissions=True)
 		frappe.client_cache.delete_value("server_script_map")
 
 		relink(comm.name, reference_doctype="Note", reference_name=new_note.name)
@@ -377,9 +361,6 @@ class TestCommunication(IntegrationTestCase):
 	def test_save_updates_comment_count(self):
 		"""changing reference_doctype/reference_name via Document.save() (not just relink())
 		must also move the cached comment entry (https://github.com/frappe/frappe/issues/4513)"""
-		frappe.delete_doc_if_exists("Note", "test save comment count - old")
-		frappe.delete_doc_if_exists("Note", "test save comment count - new")
-
 		old_note = frappe.get_doc(
 			{"doctype": "Note", "title": "test save comment count - old", "content": "old"}
 		).insert(ignore_permissions=True)
@@ -412,8 +393,6 @@ class TestCommunication(IntegrationTestCase):
 
 	def test_get_communication_data(self):
 		from frappe.desk.form.load import get_communication_data
-
-		frappe.delete_doc_if_exists("Note", "get communication data")
 
 		note = frappe.get_doc(
 			{"doctype": "Note", "title": "get communication data", "content": "get communication data"}
@@ -566,7 +545,6 @@ class TestCommunication(IntegrationTestCase):
 				make(letterhead=lh.name)
 		finally:
 			frappe.set_user("Administrator")
-			lh.delete()
 
 	def test_make_without_reference_requires_create_permission(self):
 		user = frappe.get_doc(
@@ -577,7 +555,6 @@ class TestCommunication(IntegrationTestCase):
 				"user_type": "Website User",
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(user.delete)
 
 		frappe.set_user(user.name)
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -601,7 +578,6 @@ class TestCommunication(IntegrationTestCase):
 				"roles": [{"role": "Inbox User"}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(user.delete)
 
 		def new_communication(medium):
 			return frappe.get_doc(
@@ -631,7 +607,6 @@ class TestCommunication(IntegrationTestCase):
 				"user_emails": [{"email_account": account.name}],
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(user.delete)
 
 		def new_communication(**kwargs):
 			return frappe.get_doc(
@@ -723,7 +698,6 @@ class TestCommunicationEmailMixin(IntegrationTestCase):
 		comm = self.new_communication(recipients=to_list)
 		res = comm.get_mail_recipients_with_displayname()
 		self.assertCountEqual(res, ["to@test.com", "receiver <to+1@test.com>"])
-		comm.delete()
 
 	def test_cc(self):
 		def test(assertion, cc_list=None, set_user_as=None, include_sender=False, thread_notify=False):
@@ -752,13 +726,11 @@ class TestCommunicationEmailMixin(IntegrationTestCase):
 			"bcc+1@test.com",
 			"cc <bcc+2@test.com>",
 		]
-		user = self.new_user(email="bcc+2@test.com", enabled=0)
+		self.new_user(email="bcc+2@test.com", enabled=0)
 		comm = self.new_communication(bcc=bcc_list)
 		res = comm.get_mail_bcc_with_displayname()
 		# Disabled users have thread_notify disabled, so they'll be removed from the list
 		self.assertCountEqual(res, bcc_list[:1])
-		user.delete()
-		comm.delete()
 
 	def test_sendmail(self):
 		to_list = ["to <to@test.com>"]
@@ -770,8 +742,6 @@ class TestCommunicationEmailMixin(IntegrationTestCase):
 		mail_receivers = [each.recipient for each in doc.recipients]
 		self.assertIsNotNone(doc)
 		self.assertCountEqual(to_list + cc_list, mail_receivers)
-		doc.delete()
-		comm.delete()
 
 	def make_as_administrator(self, **kwargs) -> Communication:
 		create_email_account()

@@ -13,8 +13,6 @@ from frappe.utils.data import is_html
 
 class TestAutoEmailReport(IntegrationTestCase):
 	def test_auto_email(self):
-		frappe.delete_doc("Auto Email Report", "Permitted Documents For User")
-
 		auto_email_report = get_auto_email_report()
 
 		data = auto_email_report.get_report_content()

@@ -1,6 +1,7 @@
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestRating(IntegrationTestCase):
@@ -16,6 +17,8 @@ class TestRating(IntegrationTestCase):
 			],
 		)
 		doc.insert()
+		# creating a DocType commits on MariaDB, so the rollback after a test does not remove it
+		self.addCleanup(drop_test_doctypes, doc.name)
 		self.doctype_name = doc.name
 
 	def test_negative_rating(self):

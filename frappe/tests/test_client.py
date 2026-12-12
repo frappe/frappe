@@ -246,7 +246,6 @@ class TestClient(IntegrationTestCase):
 		self.assertEqual(get("ToDo", filters=filters_json).description, "test")
 		self.assertEqual(get("System Settings", "", "").doctype, "System Settings")
 		self.assertEqual(get("ToDo", filters={}), get("ToDo", filters="{}"))
-		todo.delete()
 
 	def test_client_validate_link_and_fetch(self):
 		from frappe.client import validate_link_and_fetch
@@ -285,8 +284,6 @@ class TestClient(IntegrationTestCase):
 		Test validate_link_and_fetch works for child table doctypes with field fetch.
 		"""
 		from frappe.client import validate_link_and_fetch
-
-		self.addCleanup(frappe.db.rollback)
 
 		user = frappe.get_doc("User", "Administrator")
 		user.append("block_modules", {"module": "Core"})
@@ -330,10 +327,6 @@ class TestClient(IntegrationTestCase):
 		}
 		note3 = insert(child_doc)
 		self.assertTrue(note3)
-
-		# cleanup
-		frappe.delete_doc("Note", note1.name)
-		frappe.delete_doc("Note", note2.name)
 
 	def test_client_insert_many(self):
 		from frappe.client import insert, insert_many
@@ -381,10 +374,6 @@ class TestClient(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Note", docs[6], "title"), "another-note-title")
 		self.assertIn(note1.name, docs)
 
-		# cleanup
-		for doc in docs:
-			frappe.delete_doc("Note", doc)
-
 	def test_client_crud_accepts_native_dict(self):
 		import frappe.client as client
 
@@ -400,10 +389,6 @@ class TestClient(IntegrationTestCase):
 		names = client.insert_many([{"doctype": "ToDo", "description": "native insert_many"}])
 		self.assertTrue(names)
 
-		frappe.delete_doc("ToDo", doc["name"])
-		for name in names:
-			frappe.delete_doc("ToDo", name)
-
 	def test_bulk_update_accepts_native_list(self):
 		from frappe.client import bulk_update
 
@@ -412,7 +397,6 @@ class TestClient(IntegrationTestCase):
 		result = bulk_update([{"doctype": "ToDo", "docname": todo.name, "description": "updated"}])
 		self.assertEqual(result["failed_docs"], [])
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "updated")
-		todo.delete()
 
 	def test_deprecation_warns_only_from_rpc_methods(self):
 		from frappe.desk.reportview import count_from_form_dict
@@ -490,11 +474,8 @@ class TestClient(IntegrationTestCase):
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value
 
-		tag = frappe.get_doc({"doctype": "Tag", "name": "3E002"}).insert(ignore_if_duplicate=True)
-		try:
-			self.assertEqual(get_value("Tag", ["name"], "3E002"), {"name": "3E002"})
-		finally:
-			tag.delete()
+		frappe.get_doc({"doctype": "Tag", "name": "3E002"}).insert(ignore_if_duplicate=True)
+		self.assertEqual(get_value("Tag", ["name"], "3E002"), {"name": "3E002"})
 
 
 class TestMethodLookupErrors(IntegrationTestCase):

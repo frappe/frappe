@@ -7,12 +7,14 @@ from pathlib import Path
 import frappe
 from frappe import scrub
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.module_def.module_def import clear_module_cache
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model.meta import trim_table
 from frappe.modules import export_customizations, export_module_json, get_module_path
 from frappe.modules.utils import export_doc, sync_customizations
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_columns
 from frappe.utils import now_datetime
 
 
@@ -37,7 +39,6 @@ class TestUtils(IntegrationTestCase):
 		frappe.local.conf.developer_mode = True
 
 	def tearDown(self):
-		frappe.db.rollback()
 		frappe.local.conf.developer_mode = self._dev_mode
 		frappe.local.flags.pop("in_import", None)
 
@@ -97,8 +98,16 @@ class TestUtils(IntegrationTestCase):
 			other_module = frappe.new_doc("Module Def")
 
 			other_module.update({"module_name": "OtherModule", "app_name": "frappe"})
+			# in developer_mode a Module Def adds itself to modules.txt and creates its folder in
+			# the app, and a rollback undoes neither, so later syncs would import a missing module
+			modules_txt = frappe.get_app_path("frappe", "modules.txt")
+			self.addCleanup(clear_module_cache)
+			self.addCleanup(write_file, path=modules_txt, content=Path(modules_txt).read_text())
 			other_module.save(ignore_permissions=True)
-			self.addCleanup(other_module.delete)
+			self.addCleanup(delete_path, path=frappe.get_app_path("frappe", frappe.scrub(other_module.name)))
+			# the custom field below runs DDL, which commits the module and the field on MariaDB
+			self.addCleanup(delete_docs_if_committed, "Module Def", other_module.name)
+			self.addCleanup(drop_columns, "Note", "other_mod_field")
 
 			# create a customization belonging to another module (should be excluded)
 			other_cf = create_custom_field(
@@ -112,7 +121,7 @@ class TestUtils(IntegrationTestCase):
 				is_system_generated=False,
 			)
 
-			self.addCleanup(other_cf.delete)
+			self.addCleanup(delete_docs_if_committed, "Custom Field", other_cf.name)
 
 			file_path = export_customizations(
 				module="Custom",
