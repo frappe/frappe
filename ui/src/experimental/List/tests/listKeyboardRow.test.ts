@@ -1,4 +1,3 @@
-// The List's keyboard row: the model, the mark on the row, and the exposed move and open.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h, reactive, ref } from "vue";
 
