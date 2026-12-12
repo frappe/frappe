@@ -298,6 +298,11 @@ jobs:
 
           wait "$procfile_pid"
 
+      - id: chrome
+        name: Set up Chromium
+        background: true
+        run: bench setup-chrome
+
       # The Save Built Assets workflow saves the built assets and the island
       # toolchain on every push to develop, so this job only restores them.
       - name: Restore built assets
@@ -319,9 +324,6 @@ jobs:
         with:
           path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
           key: island-toolchain-${{ runner.os }}-node24-${{ hashFiles('island-toolchain/yarn.lock') }}
-
-      - name: Set up Chromium
-        run: bench setup-chrome
 
       - name: Wait for the yarn cache
         wait: yarn-cache
@@ -372,8 +374,8 @@ jobs:
           path: ${{ env.UV_CACHE_DIR }}
           key: ${{ steps.runner.outputs.uv-cache-key }}
 
-      - name: Wait for the site, checks and containers
-        wait: [site, checks, containers]
+      - name: Wait for the site, checks, Chromium and containers
+        wait: [site, checks, chrome, containers]
 
       - name: Start Bench
         run: bench start &> "$GITHUB_WORKSPACE/bench_start.log" &
