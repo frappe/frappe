@@ -1,5 +1,6 @@
 import copy
 import faulthandler
+import itertools
 import logging
 import sys
 from contextlib import AbstractContextManager, contextmanager
@@ -92,15 +93,22 @@ class IntegrationTestCase(UnitTestCase):
 		super().tearDown()
 
 	def run(self, result=None):
-		frappe.db.savepoint(_TEST_SAVEPOINT)
+		# a test can run another test inside it, so each run needs its own savepoint
+		self._savepoint = f"{_TEST_SAVEPOINT}_{next(_savepoint_ids)}"
+		frappe.db.savepoint(self._savepoint)
 		self._queued_callbacks = {name: len(getattr(frappe.db, name)) for name in _TRANSACTION_CALLBACKS}
+		self._webhook_queue_length = len(getattr(frappe.local, "_webhook_queue", None) or [])
 		return super().run(result)
 
 	def doCleanups(self) -> bool:
 		try:
 			return super().doCleanups()
 		finally:
-			_rollback_test(getattr(self, "_queued_callbacks", None))
+			_rollback_test(
+				self._savepoint,
+				getattr(self, "_queued_callbacks", None),
+				getattr(self, "_webhook_queue_length", 0),
+			)
 			frappe.local.request_cache.clear()
 
 	@contextmanager
@@ -210,10 +218,11 @@ def _commit_watcher():
 
 
 _TEST_SAVEPOINT = "integration_test"
+_savepoint_ids = itertools.count()
 _TRANSACTION_CALLBACKS = ("before_commit", "after_commit", "before_rollback", "after_rollback")
 
 
-def _rollback_test(queued_callbacks):
+def _rollback_test(savepoint, queued_callbacks, webhook_queue_length=0):
 	"""Undo the test's uncommitted writes, keeping what `setUpClass` left uncommitted.
 
 	Runs the rollback callbacks the test queued, which clear caches and remove written files, and
@@ -224,7 +233,9 @@ def _rollback_test(queued_callbacks):
 	added = {name: getattr(frappe.db, name).cut(queued_callbacks[name]) for name in _TRANSACTION_CALLBACKS}
 	try:
 		_run_callbacks(added["before_rollback"])
-		frappe.db.rollback(save_point=_TEST_SAVEPOINT)
+		frappe.db.rollback(save_point=savepoint)
+		# rolling back keeps the savepoint, and each one held open is a subtransaction on Postgres
+		frappe.db.release_savepoint(savepoint)
 	except Exception:
 		_rollback_db()
 		rolled_back_fully = True
@@ -232,6 +243,11 @@ def _rollback_test(queued_callbacks):
 		frappe.db.value_cache.clear()
 		rolled_back_fully = False
 	_run_callbacks(added["after_rollback"])
+	# the flush of the webhooks the test queued was dropped above, and is queued again only once
+	# the queue is empty
+	if getattr(frappe.local, "_webhook_queue", None):
+		keep = 0 if rolled_back_fully else webhook_queue_length
+		frappe.local._webhook_queue = frappe.local._webhook_queue[:keep]
 	# defaults are cached outside the database, so a rolled back change would stay cached; read them
 	# again, as code that runs before connecting, like a job's init, expects them cached
 	clear_defaults_cache()

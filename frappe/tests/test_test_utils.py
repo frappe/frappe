@@ -33,6 +33,33 @@ class TestTestUtils(IntegrationTestCase):
 		self.assertTrue(SkipsSuperTearDown().run(TestResult()).wasSuccessful())
 		self.assertFalse(frappe.db.exists("ToDo", {"description": description}))
 
+	def test_rollback_undoes_writes_made_before_a_nested_test(self):
+		description = f"rollback {frappe.generate_hash()}"
+
+		class Inner(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=f"{description} inner").insert()
+
+		class Outer(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=description).insert()
+				self.assertTrue(Inner().run(TestResult()).wasSuccessful())
+				self.assertTrue(frappe.db.exists("ToDo", {"description": description}))
+
+		self.assertTrue(Outer().run(TestResult()).wasSuccessful())
+		self.assertFalse(frappe.db.exists("ToDo", {"description": ("like", f"{description}%")}))
+
+	def test_rollback_drops_the_webhooks_a_test_queued(self):
+		from frappe.integrations.doctype.webhook import _add_webhook_to_queue
+
+		class QueuesWebhook(IntegrationTestCase):
+			def runTest(self):
+				_add_webhook_to_queue(frappe._dict(name="webhook"), frappe._dict(name="doc"))
+
+		self.assertTrue(QueuesWebhook().run(TestResult()).wasSuccessful())
+		# the flush is queued only when the queue is empty, so a queue left behind is never sent
+		self.assertFalse(getattr(frappe.local, "_webhook_queue", None))
+
 	def test_thread_locals(self):
 		frappe.flags.temp_flag_to_be_discarded = True
 
