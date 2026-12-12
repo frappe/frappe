@@ -88,6 +88,18 @@ be ignored. Commit/Rollback from here WILL CAUSE very hard to debug problems wit
 concurrent data update bugs."""
 
 
+_SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SIMPLE_ORDER_MAP = {
+	None: "",
+	"": "",
+	"idx asc": "idx ASC",
+	"idx desc": "idx DESC",
+	"creation": "creation DESC",
+	"creation desc": "creation DESC",
+	"creation asc": "creation ASC",
+}
+
+
 class Database:
 	"""
 	Open a database connection with the given parmeters, if use_default is True, use the
@@ -736,22 +748,40 @@ class Database:
 				try:
 					if order_by:
 						order_by = "creation" if order_by == DefaultOrderBy else order_by
-					query = self._get_query(
-						table=doctype,
+					fast_result = self._try_fast_get_values(
+						doctype=doctype,
 						filters=filters,
+						fieldname=fieldname,
 						order_by=order_by,
+						limit=limit,
+						as_dict=as_dict,
+						debug=debug,
+						update=update,
+						run=run,
+						pluck=pluck,
+						distinct=distinct,
 						for_update=for_update,
 						skip_locked=skip_locked,
-						wait=wait,
-						fields=fieldname,
-						distinct=distinct,
-						limit=limit,
 					)
-					if isinstance(fieldname, str) and fieldname == "*":
-						as_dict = True
-					out = self._run_query(
-						query, as_dict=as_dict, debug=debug, update=update, run=run, pluck=pluck
-					)
+					if fast_result is not None:
+						out = fast_result
+					else:
+						query = self._get_query(
+							table=doctype,
+							filters=filters,
+							order_by=order_by,
+							for_update=for_update,
+							skip_locked=skip_locked,
+							wait=wait,
+							fields=fieldname,
+							distinct=distinct,
+							limit=limit,
+						)
+						if isinstance(fieldname, str) and fieldname == "*":
+							as_dict = True
+						out = self._run_query(
+							query, as_dict=as_dict, debug=debug, update=update, run=run, pluck=pluck
+						)
 
 				except Exception as e:
 					if ignore and (
@@ -782,6 +812,91 @@ class Database:
 			self.value_cache[doctype][filters][fieldname] = out
 
 		return out
+
+	def _try_fast_get_values(
+		self,
+		*,
+		doctype,
+		filters,
+		fieldname,
+		order_by,
+		limit,
+		as_dict,
+		debug,
+		update,
+		run,
+		pluck,
+		distinct,
+		for_update,
+		skip_locked,
+	):
+		if (
+			not run
+			or for_update
+			or distinct
+			or skip_locked
+			or not isinstance(doctype, str)
+			or "`" in doctype
+			or '"' in doctype
+		):
+			return None
+
+		if isinstance(fieldname, str):
+			if fieldname == "*":
+				cols_sql = "*"
+				as_dict = True
+			elif _SIMPLE_IDENT_RE.match(fieldname):
+				q = '"' if self.db_type == "postgres" else "`"
+				cols_sql = f"{q}{fieldname}{q}"
+			else:
+				return None
+		elif (
+			isinstance(fieldname, tuple)
+			and fieldname
+			and all(isinstance(f, str) and _SIMPLE_IDENT_RE.match(f) for f in fieldname)
+		):
+			q = '"' if self.db_type == "postgres" else "`"
+			cols_sql = ", ".join(f"{q}{f}{q}" for f in fieldname)
+		else:
+			return None
+
+		q = '"' if self.db_type == "postgres" else "`"
+		ph = "?" if self.db_type == "sqlite" else "%s"
+
+		if isinstance(filters, str | int) and not isinstance(filters, bool):
+			where_sql = f"{q}name{q}={ph}"
+			values = (filters,)
+			order_sql = ""
+		elif isinstance(filters, dict) and filters:
+			order_key = order_by.lower() if isinstance(order_by, str) else order_by
+			if order_key not in _SIMPLE_ORDER_MAP:
+				return None
+			where_parts = []
+			val_list = []
+			for k, v in filters.items():
+				if not isinstance(k, str) or not _SIMPLE_IDENT_RE.match(k):
+					return None
+				if isinstance(v, bool) or not isinstance(v, str | int | float):
+					return None
+				where_parts.append(f"{q}{k}{q}={ph}")
+				val_list.append(v)
+			where_sql = " AND ".join(where_parts)
+			values = tuple(val_list)
+			mapped = _SIMPLE_ORDER_MAP[order_key]
+			if mapped:
+				col, direction = mapped.split()
+				order_sql = f" ORDER BY {q}{col}{q} {direction}"
+			else:
+				order_sql = ""
+		else:
+			return None
+
+		limit_sql = f" LIMIT {int(limit)}" if limit else ""
+		sql = f"SELECT {cols_sql} FROM {q}tab{doctype}{q} WHERE {where_sql}{order_sql}{limit_sql}"
+		sql_kwargs = {"as_dict": as_dict, "debug": debug, "update": update, "pluck": pluck}
+		if self.db_type == "sqlite":
+			sql_kwargs["_skip_sqlite_transpilation"] = True
+		return self.sql(sql, values, **sql_kwargs)
 
 	def get_values_from_single(
 		self,

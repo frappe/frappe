@@ -2904,7 +2904,10 @@ class Document(_DocumentBase):
 		Developer Note: Logic in the set method is re-implemented here for perf
 		"""
 
-		self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
+		if d.keys().isdisjoint(RESERVED_KEYWORDS):
+			self.__dict__.update(d)
+		else:
+			self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
 		if not self._table_fieldnames or self.flags.get("ignore_children", False):
 			return self
 
@@ -4236,31 +4239,61 @@ def _filter(data, filters, limit=None):
 	"key": ["in", "val"], "key": ["not in", "val"], "key": "^val",
 	"key" : True (exists), "key": False (does not exist) }"""
 
-	out, _filters = [], {}
-
 	if not data:
+		return []
+
+	if not filters:
+		return list(data[:limit]) if limit else list(data)
+
+	from frappe.utils.data import operator_map
+
+	compiled = []
+	for f, fval in filters.items():
+		if not isinstance(fval, tuple | list):
+			if fval is True:
+				op, val = "not None", fval
+			elif fval is False:
+				op, val = "None", fval
+			elif isinstance(fval, str) and fval.startswith("^"):
+				op, val = "^", fval[1:]
+			else:
+				op, val = "=", fval
+		else:
+			op, val = fval[0], fval[1]
+		fn = operator_map.get(op)
+		if fn is None:
+			return []
+		compiled.append((f, op, fn, val))
+
+	if len(compiled) == 1:
+		f, op, fn, val = compiled[0]
+		if op == "=":
+			if not limit:
+				return [d for d in data if getattr(d, f, None) == val]
+			out = []
+			for d in data:
+				if getattr(d, f, None) == val:
+					out.append(d)
+					if len(out) >= limit:
+						break
+			return out
+		if not limit:
+			return [d for d in data if fn(getattr(d, f, None), val)]
+		out = []
+		for d in data:
+			if fn(getattr(d, f, None), val):
+				out.append(d)
+				if len(out) >= limit:
+					break
 		return out
 
-	# setup filters as tuples
-	if filters:
-		for f in filters:
-			fval = filters[f]
-
-			if not isinstance(fval, tuple | list):
-				if fval is True:
-					fval = ("not None", fval)
-				elif fval is False:
-					fval = ("None", fval)
-				elif isinstance(fval, str) and fval.startswith("^"):
-					fval = ("^", fval[1:])
-				else:
-					fval = ("=", fval)
-
-			_filters[f] = fval
-
+	out = []
 	for d in data:
-		for f, fval in _filters.items():
-			if not compare(getattr(d, f, None), fval[0], fval[1]):
+		for f, op, fn, val in compiled:
+			if op == "=":
+				if getattr(d, f, None) != val:
+					break
+			elif not fn(getattr(d, f, None), val):
 				break
 		else:
 			out.append(d)
@@ -4608,19 +4641,37 @@ def get_document_cache_key(doctype: str, name: str):
 	return f"document_cache::{doctype}::{name}"
 
 
+def _flush_pending_document_cache_clears() -> None:
+	pending = getattr(frappe.db, "_pending_doc_cache_clears", None)
+	if not pending:
+		return
+	frappe.db._pending_doc_cache_clears = set()
+	exact_keys = []
+	for doctype, name in pending:
+		if name is not None:
+			exact_keys.append(get_document_cache_key(doctype, name))
+		else:
+			frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+	if exact_keys:
+		frappe.cache.delete_value(exact_keys)
+
+
 def clear_document_cache(doctype: str, name: str | None = None) -> None:
 	frappe.db.value_cache.pop(doctype, None)
 
-	def clear_in_redis():
-		if name is not None:
-			frappe.cache.delete_value(get_document_cache_key(doctype, name))
-		else:
-			frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+	if name is not None:
+		frappe.cache.delete_value(get_document_cache_key(doctype, name))
+	else:
+		frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
 
-	clear_in_redis()
 	if hasattr(frappe.db, "after_commit"):
-		frappe.db.after_commit.add(clear_in_redis)
-		frappe.db.after_rollback.add(clear_in_redis)
+		pending = getattr(frappe.db, "_pending_doc_cache_clears", None)
+		if not pending:
+			pending = set()
+			frappe.db._pending_doc_cache_clears = pending
+			frappe.db.after_commit.add(_flush_pending_document_cache_clears)
+			frappe.db.after_rollback.add(_flush_pending_document_cache_clears)
+		pending.add((doctype, name))
 
 	if doctype == "System Settings" and hasattr(frappe.local, "system_settings"):
 		delattr(frappe.local, "system_settings")

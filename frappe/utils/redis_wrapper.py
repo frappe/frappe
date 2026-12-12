@@ -624,7 +624,7 @@ class ClientCache:
 		# - Client A writes a key and reads it again from local cache
 		# - Client B overwrites this key, but since client A never "read" it from Redis, Redis
 		#   doesn't send invalidation.
-		_ = self.redis.get_value(key, shared=True, use_local_cache=not self.healthy)
+		self.redis.exists(key, shared=True)
 
 	def get_doc(self, doctype: str, name: str | None = None):
 		"""Utility to fetch and store documents in client cache.

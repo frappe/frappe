@@ -1,9 +1,11 @@
 import re
 import sqlite3
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 from typing import NamedTuple
 
 NAMED_PARAMETER_PATTERN = re.compile(r"%\((?P<name>\w+)\)s")
+PLAIN_SQL_SEGMENT = re.compile(r"[^'\"`\[/\-#%?\s]+")
 
 
 class ParameterPlaceholder(NamedTuple):
@@ -115,8 +117,21 @@ def _iter_parameter_placeholders(query: str, *, sqlite_qmark: bool = False):
 			index = placeholder_end
 			continue
 
+		if segment := PLAIN_SQL_SEGMENT.match(query, index):
+			end = segment.end()
+			previous_code_character = query[end - 1]
+			index = end
+			continue
+
 		previous_code_character = character
 		index += 1
+
+
+@lru_cache(maxsize=4096)
+def _parse_parameter_placeholders(
+	query: str, *, sqlite_qmark: bool = False
+) -> tuple[ParameterPlaceholder, ...]:
+	return tuple(_iter_parameter_placeholders(query, sqlite_qmark=sqlite_qmark))
 
 
 def _create_sqlite_placeholders(value, *, already_parenthesized: bool) -> tuple[str, list]:
@@ -139,7 +154,7 @@ def convert_frappe_query_parameters(query: str, values) -> tuple[str, object]:
 	placeholder_found = False
 
 	if isinstance(values, dict):
-		for placeholder in _iter_parameter_placeholders(query):
+		for placeholder in _parse_parameter_placeholders(query):
 			placeholder_found = True
 			query_parts.append(query[previous_end : placeholder.start])
 			parameter_name = placeholder.name_or_position
@@ -156,7 +171,7 @@ def convert_frappe_query_parameters(query: str, values) -> tuple[str, object]:
 	else:
 		positional_values = tuple(values) if isinstance(values, list | tuple) else (values,)
 		position = 0
-		for placeholder in _iter_parameter_placeholders(query):
+		for placeholder in _parse_parameter_placeholders(query):
 			placeholder_found = True
 			query_parts.append(query[previous_end : placeholder.start])
 			if placeholder.name_or_position is not None:
@@ -203,7 +218,7 @@ def render_query_with_bound_values(query: str, values) -> str:
 	highest_parameter_position = 0
 	previous_end = 0
 	query_parts = []
-	for placeholder in _iter_parameter_placeholders(query, sqlite_qmark=True):
+	for placeholder in _parse_parameter_placeholders(query, sqlite_qmark=True):
 		explicit_position = placeholder.name_or_position
 		if explicit_position is None:
 			highest_parameter_position += 1
@@ -240,7 +255,7 @@ def mask_query_parameters(query: str) -> tuple[str, dict[str, TranspilationParam
 	positional_index = 0
 	previous_end = 0
 
-	for placeholder in _iter_parameter_placeholders(query):
+	for placeholder in _parse_parameter_placeholders(query):
 		original_placeholder = query[placeholder.start : placeholder.end]
 		marker = f":{marker_prefix}{len(parameters)}__"
 		parameter_position = positional_index if original_placeholder == "%s" else None
