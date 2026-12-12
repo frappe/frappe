@@ -595,7 +595,14 @@ def get_emails(email_strings: list[str]) -> list[str]:
 	for email_string in email_strings:
 		if email_string:
 			result = getaddresses([email_string])
-			email_addrs.extend(email[1] for email in result)
+			# `getaddresses` returns bare words untouched (`From: administrateur`
+			# or `From: Jon Dark` when the sender omits the domain) and leaves
+			# malformed addresses such as `maroc transmission@maroctransmission.com`
+			# intact. None of them is a valid address and none may reach contact
+			# creation, where `Contact.add_email` raises `InvalidEmailAddressError`.
+			email_addrs.extend(
+				email[1] for email in result if validate_email_address(email[1], throw=False)
+			)
 	return email_addrs
 
 
