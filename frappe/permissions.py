@@ -4,6 +4,8 @@ import copy
 import functools
 from collections.abc import Iterable
 
+from pypika.terms import Not
+
 import frappe
 import frappe.share
 from frappe import _, msgprint
@@ -951,7 +953,7 @@ def get_child_user_permission_conditions(doctype: str, user: str | None = None) 
 
 
 def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | None = None) -> set[str]:
-	"""Return the given names that are hidden by User Permissions on a child table Link field.
+	"""Return the given names of documents hidden by User Permissions on a child table Link field.
 
 	Queries apply this rule in SQL. Report rows are filtered after the query has run, so
 	they need the same rule as a plain set of denied names.
@@ -965,17 +967,17 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 	if not conditions:
 		return set()
 
-	permitted = set()
+	restricted = set()
 	for batch in create_batch(names, 5000):
-		permitted.update(
+		restricted.update(
 			frappe.qb.from_(table)
 			.select(table.name)
 			.where(table.name.isin(batch))
-			.where(Criterion.all(conditions))
+			.where(Not(Criterion.all(conditions)))
 			.run(pluck=True)
 		)
 
-	return set(names) - permitted
+	return restricted
 
 
 def push_perm_check_log(log, debug=False):
