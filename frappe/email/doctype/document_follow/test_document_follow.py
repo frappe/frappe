@@ -298,8 +298,6 @@ class TestDocumentFollow(IntegrationTestCase):
 def delete_committed_follow_mail(user, event):
 	"""Delete what a test committed when `send_hourly_updates` committed the mail it queued."""
 	frappe.db.rollback()
-	if not frappe.db.exists("Event", event):
-		return
 	queues = {
 		*frappe.get_all("Email Queue Recipient", {"recipient": user.email}, pluck="parent"),
 		*frappe.get_all("Email Queue", {"reference_name": ("in", [user.name, event])}, pluck="name"),
