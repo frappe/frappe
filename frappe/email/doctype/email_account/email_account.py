@@ -438,29 +438,37 @@ class EmailAccount(Document):
 
 			# reset failed attempts count - do it after succesful connection
 			self.set_failed_attempts_count(0)
-		except (error_proto, imaplib.IMAP4.error, OSError) as e:
-			if not is_background_receive:
-				frappe.throw(get_connection_error_message(e), title=_("Could Not Connect to Email Server"))
+		except (error_proto, imaplib.IMAP4.error) as e:
+			message = cstr(e).lower().replace(" ", "")
+			auth_error_codes = [
+				"authenticationfailed",
+				"loginfailed",
+			]
 
-			if isinstance(e, OSError):
-				self.db_set("no_failed", self.no_failed + 1)
-				counts_towards_disabling = self.no_failed > 2
-			else:
-				message = cstr(e).lower().replace(" ", "")
-				counts_towards_disabling = any(
-					t in message
-					for t in (
-						"authenticationfailed",
-						"loginfailed",
-						"err[auth]",
-						"errtemporaryerror",
-						"loginviayourwebbrowser",
-					)
-				)
+			other_error_codes = [
+				"err[auth]",
+				"errtemporaryerror",
+				"loginviayourwebbrowser",
+			]
 
-			if counts_towards_disabling:
+			all_error_codes = auth_error_codes + other_error_codes
+
+			if is_background_receive and any(t in message for t in all_error_codes):
+				# if called via self.receive and it leads to authentication error,
+				# disable incoming and send email to System Manager
 				self.handle_incoming_connect_error(description=get_connection_error_message(e))
-			raise
+				raise
+
+			frappe.throw(get_connection_error_message(e), title=_("Could Not Connect to Email Server"))
+
+		except OSError as e:
+			if is_background_receive:
+				self.db_set("no_failed", self.no_failed + 1)
+				if self.no_failed > 2:
+					self.handle_incoming_connect_error(description=get_connection_error_message(e))
+				raise
+
+			frappe.throw(get_connection_error_message(e), title=_("Could Not Connect to Email Server"))
 
 	@property
 	def _password(self):

@@ -22,26 +22,28 @@ def get_port(doc):
 
 
 def get_connection_error_message(error: Exception) -> str:
-	"""Why an IMAP or POP3 login failed, in one sentence."""
+	"""Why an IMAP or POP3 login failed, in one sentence, followed by the error itself."""
 	if isinstance(error, socket.gaierror):
 		return _("The email server address could not be found.")
 	if isinstance(error, TimeoutError):
 		return _("The email server did not respond in time.")
 	if isinstance(error, ConnectionRefusedError):
 		return _("The email server refused the connection.")
-	if isinstance(error, ssl.SSLError):
-		return _("A secure connection to the email server could not be made.")
 
 	# poplib passes the server's reply as bytes
 	reply = cstr(error.args[0]) if error.args and isinstance(error.args[0], bytes) else cstr(error)
 	code = reply.lower().replace(" ", "")
-	if any(t in code for t in ("[unavailable]", "[sys/temp]", "temporar", "tryagainlater")):
-		return _("The email server is temporarily unavailable.")
-	if "loginviayourwebbrowser" in code:
-		return _("The email server needs you to sign in through a web browser first.")
-	if any(
+	if isinstance(error, ssl.SSLError):
+		reason = _("A secure connection to the email server could not be made.")
+	elif any(t in code for t in ("[unavailable]", "[sys/temp]", "temporar", "tryagainlater")):
+		reason = _("The email server is temporarily unavailable.")
+	elif "loginviayourwebbrowser" in code:
+		reason = _("The email server needs you to sign in through a web browser first.")
+	elif any(
 		t in code
 		for t in ("[auth]", "authenticationfailed", "authenticatefailed", "loginfailed", "invalidcredentials")
 	):
-		return _("The email server did not accept the login details.")
-	return _("The email server returned an error: {0}").format(reply)
+		reason = _("The email server did not accept the login details.")
+	else:
+		reason = _("The email server returned an error.")
+	return _("{0} Details: {1}").format(reason, reply)
