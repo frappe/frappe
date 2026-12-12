@@ -946,3 +946,129 @@ class TestSessionExpiry(FrappeAPITestCase):
 		frappe.local.response["session_expired"] = 1
 		with self.assertRaises(frappe.PermissionError):
 			frappe.is_whitelisted(not_whitelisted)
+
+
+class TestCSRFForEverySession(FrappeAPITestCase):
+	PORTAL_EMAIL = "csrf_portal_user@example.com"
+	PASSWORD = "Csrf-portal-pw-9!"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.portal_user = get_user_by_email(cls.PORTAL_EMAIL)
+		if not cls.portal_user:
+			cls.portal_user = (
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": cls.PORTAL_EMAIL,
+						"first_name": "CSRF Portal",
+						"user_type": "Website User",
+						"new_password": cls.PASSWORD,
+						"send_welcome_email": 0,
+					}
+				)
+				.insert(ignore_permissions=True)
+				.name
+			)
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", cls.portal_user, force=True)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		super().tearDownClass()
+
+	@property
+	def browser(self) -> dict:
+		return {"Sec-Fetch-Site": "same-origin", "Origin": self.site_url.rstrip("/")}
+
+	OTHER_ORIGINS = (
+		{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+		{"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"},
+		{"Host": "erp.example.com", "Origin": "https://evil.example"},
+		{"Host": "erp.example.com:8080", "Origin": "http://erp.example.com:9000"},
+	)
+
+	def login_as(self, user: str):
+		from frappe.auth import CookieManager, LoginManager
+		from frappe.utils import set_request
+
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
+			frappe.local.cookie_manager = CookieManager()
+			frappe.local.login_manager = LoginManager()
+			frappe.local.login_manager.login_as(user)
+			return frappe.local.session_obj
+
+	def test_every_session_gets_a_token(self):
+		session = self.login_as(self.portal_user)
+		self.assertTrue(session.data.data.csrf_token)
+
+	def test_post_from_another_origin_needs_the_session_token(self):
+		session = self.login_as(self.portal_user)
+		path = self.method("frappe.auth.get_logged_user")
+		data = {"sid": session.sid}
+		token = {"X-Frappe-CSRF-Token": session.data.data.csrf_token}
+
+		for headers in self.OTHER_ORIGINS:
+			with self.subTest(headers=headers):
+				self.assertEqual(self.post(path, data, headers=headers).status_code, 400)
+				response = self.post(path, data, headers=headers | token)
+				self.assertEqual(response.json["message"], self.portal_user)
+
+		# a page on the site itself may hold a stale token, e.g. after logging in without a reload
+		stale = {"X-Frappe-CSRF-Token": "stale"}
+		self.assertEqual(self.post(path, data, headers=self.browser | stale).status_code, 200)
+		# plain HTTP behind a proxy that passes Host without the port
+		proxied = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
+		self.assertEqual(self.post(path, data, headers=proxied | stale).status_code, 200)
+		self.assertEqual(
+			self.post(path, data).status_code, 200, "requests without browser headers are scripts"
+		)
+
+	def test_session_without_a_token_gets_one(self):
+		session = self.login_as(self.portal_user)
+		session.data.data.pop("csrf_token")
+		session.update(force=True)
+		path = self.method("frappe.auth.get_logged_user")
+		data = {"sid": session.sid}
+
+		other_origin = self.OTHER_ORIGINS[0]
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 400)
+		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 200)
+		Sessions = frappe.qb.DocType("Sessions")
+		stored = (
+			frappe.qb.from_(Sessions)
+			.select(Sessions.sessiondata)
+			.where(Sessions.sid == session.sid_hash)
+			.run()
+		)[0][0]
+		token = frappe.parse_json(stored).get("csrf_token")
+		self.assertTrue(token)
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 400)
+		headers = other_origin | {"X-Frappe-CSRF-Token": token}
+		self.assertEqual(self.post(path, data, headers=headers).status_code, 200)
+
+	def test_login_needs_a_same_origin_post(self):
+		path = self.method("login")
+		credentials = {"usr": self.PORTAL_EMAIL, "pwd": self.PASSWORD}
+
+		self.assertEqual(self.get(path, credentials).status_code, 403)
+		cross_site = {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
+		self.assertEqual(self.post(path, credentials, headers=cross_site).status_code, 403)
+		sibling = {"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=sibling).status_code, 403)
+		self.assertEqual(
+			self.post(path, credentials, headers={"Origin": "https://evil.example"}).status_code, 403
+		)
+		self.assertEqual(self.post(path, credentials, headers={"Origin": "http://["}).status_code, 403)
+		self.assertEqual(self.post(path, credentials, headers=self.browser).status_code, 200)
+		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
+		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
+		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
+		self.assertEqual(
+			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
+		)

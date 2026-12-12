@@ -325,6 +325,7 @@ class Session:
 					"session_expiry": get_expiry_period(),
 					"full_name": self.full_name,
 					"user_type": self.user_type,
+					"csrf_token": frappe.generate_hash(),
 				}
 			)
 
@@ -377,6 +378,9 @@ class Session:
 			self.data.update({"data": data, "user": data.user, "sid": self.sid})
 			self.user = data.user
 			validate_ip_address(self.user)
+			if self.user != "Guest" and not data.get("csrf_token"):
+				data["csrf_token"] = frappe.generate_hash()
+				self._update_in_cache = True
 		else:
 			self.start_as_guest()
 
