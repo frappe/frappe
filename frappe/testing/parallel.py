@@ -980,7 +980,7 @@ def run_parallel(
 					verbose=verbose,
 					tests=list(tests),
 					failfast=failfast,
-					skip_before_tests=skip_before_tests,
+					skip_before_tests=skip_before_tests or bool(preseed_apps),
 					selected_categories=list(selected_categories or ()),
 					lightmode=lightmode,
 					test_service=test_service.cli_name if test_service is not None else None,
