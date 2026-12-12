@@ -503,11 +503,24 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 	if not check_user_permission_on_link_fields(doc):
 		return False
 
-	for d in doc.get_all_children(include_computed=True):
-		if not check_user_permission_on_link_fields(d):
-			return False
+	for table_field in doc.meta.get_table_fields(include_computed=True):
+		if not has_restricted_link_field(frappe.get_meta(table_field.options), user_permissions, doctype):
+			continue
+
+		for d in doc.get(table_field.fieldname) or []:
+			if not check_user_permission_on_link_fields(d):
+				return False
 
 	return True
+
+
+def has_restricted_link_field(meta, user_permissions, doctype) -> bool:
+	"""Return True if User Permissions can deny a value in one of the Link fields of `meta`."""
+	return any(
+		not field.ignore_user_permissions
+		and get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype)
+		for field in meta.get_link_fields()
+	)
 
 
 def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
