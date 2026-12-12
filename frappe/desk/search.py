@@ -353,24 +353,33 @@ def search_widget(
 		elif isinstance(filters, list):
 			filters.append(["module", "not in", list(disabled_modules)])
 
-	list_args = {
-		"doctype": doctype,
-		"filters": filters,
-		"fields": formatted_fields,
-		"or_filters": or_filters,
-		"order_by": order_by,
-		"ignore_permissions": doctype == "DocType",
-		"ignore_user_permissions": ignore_user_permissions,
-		"reference_doctype": reference_doctype,
-		"as_list": not (as_dict or meta.translated_doctype),
-		"strict": False,
-	}
+	ignore_permissions = doctype == "DocType"
+	get_rows = functools.partial(
+		frappe.get_list,
+		doctype,
+		filters=filters,
+		fields=formatted_fields,
+		or_filters=or_filters,
+		order_by=order_by,
+		ignore_permissions=ignore_permissions,
+		ignore_user_permissions=ignore_user_permissions,
+		reference_doctype=reference_doctype,
+		as_list=not (as_dict or meta.translated_doctype),
+		strict=False,
+	)
 
 	if meta.translated_doctype:
 		# translated doctypes are matched and paged in Python below, so the whole set is fetched
-		values = frappe.get_list(**list_args)
+		values = get_rows()
+	elif (
+		ignore_permissions
+		or ignore_user_permissions
+		or not frappe.permissions.get_child_user_permission_conditions(doctype)
+	):
+		values = get_rows(offset=start, limit=page_length)
 	else:
-		values = get_search_page(list_args, start, page_length)
+		name_index = None if as_dict else formatted_fields.index("name")
+		values = get_permitted_page(get_rows, doctype, reference_doctype, name_index, start, page_length)
 
 	if meta.translated_doctype and not for_link_validation:
 		values = filter_translated(values, txt, lambda row: [row.get(field) for field in match_fields])
@@ -398,54 +407,43 @@ def search_widget(
 	return values
 
 
-def get_search_page(list_args: dict, start: int, page_length: int) -> list:
-	"""Return one page of search results.
+def get_permitted_page(
+	get_rows: Callable,
+	doctype: str,
+	reference_doctype: str | None,
+	name_index: int | None,
+	start: int,
+	page_length: int,
+) -> list:
+	"""Return one page of search results, checking child table User Permissions only on fetched rows.
 
-	Checking child table User Permissions in SQL runs a subquery for every row the search sorts.
-	So fetch growing batches without that check and keep the permitted rows. A larger batch costs
-	little more, as the sort dominates. Run the full query if batches up to the maximum size do not fill the page.
+	In SQL, that check runs a subquery for every row the search sorts. So fetch growing batches without
+	it and keep the permitted rows. A larger batch costs little more, as the sort dominates. Run the
+	full query if batches up to the maximum size do not fill the page.
 	"""
-	if not checks_child_user_permissions(list_args):
-		return frappe.get_list(**list_args, offset=start, limit=page_length)
-
 	wanted = start + page_length
 	rows, offset, batch_size = [], 0, max(4 * wanted, SEARCH_MIN_BATCH_SIZE)
 	while batch_size <= SEARCH_MAX_BATCH_SIZE:
-		batch = frappe.get_list(
-			**list_args, offset=offset, limit=batch_size, ignore_child_user_permissions=True
-		)
-		rows += get_permitted_rows(list_args, batch)
+		batch = get_rows(offset=offset, limit=batch_size, ignore_child_user_permissions=True)
+		names = [row.name if name_index is None else row[name_index] for row in batch]
+		rows += get_permitted_rows(doctype, reference_doctype, batch, names)
 		if len(rows) >= wanted or len(batch) < batch_size:
 			return rows[start:wanted]
 
 		offset += batch_size
 		batch_size *= 4
 
-	return frappe.get_list(**list_args, offset=start, limit=page_length)
+	return get_rows(offset=start, limit=page_length)
 
 
-def checks_child_user_permissions(list_args: dict) -> bool:
-	return (
-		not list_args["ignore_permissions"]
-		and not list_args["ignore_user_permissions"]
-		and bool(frappe.permissions.get_child_user_permission_conditions(list_args["doctype"]))
-	)
-
-
-def get_permitted_rows(list_args: dict, rows: list) -> list:
-	"""Return the rows the user may see, applying every permission rule in one query."""
-	if not rows:
+def get_permitted_rows(doctype: str, reference_doctype: str | None, rows: list, names: list) -> list:
+	"""Return the rows whose names the user may see, applying every permission rule in one query."""
+	if not names:
 		return []
 
-	name_index = list_args["fields"].index("name")
-	names = [row[name_index] if list_args["as_list"] else row.name for row in rows]
 	permitted = set(
 		frappe.get_list(
-			list_args["doctype"],
-			filters={"name": ["in", names]},
-			pluck="name",
-			ignore_user_permissions=list_args["ignore_user_permissions"],
-			reference_doctype=list_args["reference_doctype"],
+			doctype, filters={"name": ["in", names]}, pluck="name", reference_doctype=reference_doctype
 		)
 	)
 	return [row for row, name in zip(rows, names, strict=True) if name in permitted]
