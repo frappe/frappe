@@ -6,10 +6,12 @@ import typing
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.rq_job.rq_job import JOB_STATUSES, fetch_job_ids, filter_current_site_jobs
+from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase, timeout
 from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-from frappe.utils.background_jobs import get_queue
+from frappe.utils.background_jobs import get_queue, get_queues, get_redis_conn
 
 if typing.TYPE_CHECKING:
 	from rq.job import Job
@@ -26,6 +28,8 @@ class TestSubmissionQueue(IntegrationTestCase):
 		# background workers load the DocType on their own connections
 		frappe.db.commit()
 		cls.addClassCleanup(drop_test_doctypes, "Test Submission Queue")
+		# the queued jobs keep the documents they act on, and RQ Job cannot list them without the DocType
+		cls.addClassCleanup(delete_jobs_holding, "Test Submission Queue")
 		cls.addClassCleanup(cls.delete_submissions)
 
 	@staticmethod
@@ -150,3 +154,24 @@ class TestSubmissionQueue(IntegrationTestCase):
 		frappe.set_user("test1@example.com")
 		with self.assertRaises(frappe.PermissionError):
 			get_latest_submissions(d.doctype, d.name)
+
+
+def delete_jobs_holding(doctype: str) -> None:
+	from rq.job import Job
+
+	job_ids = {
+		job_id for queue in get_queues() for status in JOB_STATUSES for job_id in fetch_job_ids(queue, status)
+	}
+	for job in Job.fetch_many(filter_current_site_jobs(list(job_ids)), connection=get_redis_conn()):
+		if job and _holds_doc_of(job.kwargs, doctype):
+			job.delete()
+
+
+def _holds_doc_of(value, doctype: str) -> bool:
+	if isinstance(value, Document):
+		return value.doctype == doctype
+	if isinstance(value, dict):
+		return any(_holds_doc_of(item, doctype) for item in value.values())
+	if isinstance(value, list | tuple):
+		return any(_holds_doc_of(item, doctype) for item in value)
+	return False

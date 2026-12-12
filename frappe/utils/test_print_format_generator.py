@@ -1449,21 +1449,24 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_draft_heading_rendered(self):
 		"""A draft submittable document prints the DRAFT heading."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=1, add_draft_heading=1):
-			html = self._render_standard(self._make_submittable_doc(0))
+			html = self._render_standard(doc)
 		self.assertIn('document-status="draft"', html)
 
 	def test_draft_heading_suppressed_by_print_setting(self):
 		"""add_draft_heading=0 hides the DRAFT heading even for a draft document."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=1, add_draft_heading=0):
-			html = self._render_standard(self._make_submittable_doc(0))
+			html = self._render_standard(doc)
 		# bare "document-status" also matches the CSS selector, so assert on the banner markup
 		self.assertNotIn('document-status="draft"', html)
 
 	def test_cancelled_heading_rendered(self):
 		"""A cancelled document prints the CANCELLED heading (not gated by a setting)."""
+		doc = self._make_submittable_doc(2)
 		with self.change_settings("Print Settings", allow_print_for_cancelled=1):
-			html = self._render_standard(self._make_submittable_doc(2))
+			html = self._render_standard(doc)
 		self.assertIn('document-status="cancelled"', html)
 
 	def test_submitted_doc_has_no_status_heading(self):
@@ -1497,16 +1500,16 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_draft_print_blocked_when_not_allowed(self):
 		"""The new renderer enforces the draft-print guard on the beta path."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=0):
-			doc = self._make_submittable_doc(0)
 			self.assertRaises(frappe.PermissionError, self._render_standard, doc)
 
 	def test_download_pdf_blocked_for_draft(self):
 		"""download_pdf refuses to render a draft when printing drafts is disallowed."""
 		from frappe.utils.print_format_generator import download_pdf
 
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=0):
-			doc = self._make_submittable_doc(0)
 			self.assertRaises(frappe.PermissionError, download_pdf, doc.doctype, doc.name, "Standard")
 
 	def test_attach_print_beta_blocks_draft(self):
