@@ -2658,6 +2658,24 @@ class TestMsgPrint(UnitTestCase):
 		printed.assert_called_once()
 		self.assertNotIn("<br>", printed.call_args.args[0])
 
+	def test_thrown_message_names_its_flow_skill(self):
+		with self.assertRaises(frappe.ValidationError):
+			# nosemgrep: frappe-missing-translate-function-python
+			frappe.throw("Stock is negative", flow_skill="erpnext/negative-stock")
+
+		self.assertEqual(frappe.get_message_log()[-1].flow_skill, "erpnext/negative-stock")
+
+	def test_thrown_message_names_its_request(self):
+		from frappe.utils import set_request
+
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/api/method/frappe.client.get")
+			with self.assertRaises(frappe.ValidationError):
+				# nosemgrep: frappe-missing-translate-function-python
+				frappe.throw("Stock is negative")
+
+		self.assertEqual(frappe.get_message_log()[-1].request_path, "/api/method/frappe.client.get")
+
 
 class TestAddUserInfo(IntegrationTestCase):
 	def test_add_user_info_by_id_or_email(self):
