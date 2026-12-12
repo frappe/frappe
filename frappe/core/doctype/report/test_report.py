@@ -13,7 +13,6 @@ from frappe.desk.query_report import add_total_row, get_filtered_data, run, save
 from frappe.desk.reportview import delete_report
 from frappe.desk.reportview import save_report as _save_report
 from frappe.tests import IntegrationTestCase
-from frappe.utils import get_user_by_email
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
@@ -552,31 +551,29 @@ class TestReport(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			self.assertNotEqual(report.is_permitted(), True)
 
-	# test for the `_format` method if report data doesn't have sort_by parameter
 	def test_report_rows_respect_child_user_permissions(self):
 		"""A restricted child Link value hides the whole document from report rows."""
-		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
+		from frappe.permissions import add_user_permission
 
-		test_user = get_user_by_email("test@example.com")
 		suffix = frappe.generate_hash(length=6)
+		viewer = create_user(f"report-viewer-{suffix}@example.com", "System Manager")
 		allowed_user = create_user(f"allowed-report-{suffix}@example.com", "Blogger")
 		mixed_user = create_user(f"mixed-report-{suffix}@example.com", "Blogger", "System Manager")
-
-		self.addCleanup(clear_user_permissions_for_doctype, "Role", test_user)
-		clear_user_permissions_for_doctype("Role", test_user)
-		add_user_permission("Role", "Blogger", test_user, ignore_permissions=True, applicable_for="User")
+		add_user_permission("Role", "Blogger", viewer.name, applicable_for="User")
 
 		columns = [{"label": "User", "fieldname": "name", "fieldtype": "Link", "options": "User"}]
-		data = [{"name": allowed_user.name}, {"name": mixed_user.name}]
+		total_row = {"name": "'Total'"}
+		data = [{"name": allowed_user.name}, {"name": mixed_user.name}, total_row]
 
-		with self.set_user(test_user):
+		with self.set_user(viewer.name):
 			self.assertTrue(frappe.has_permission("User", doc=allowed_user.name))
 			self.assertFalse(frappe.has_permission("User", doc=mixed_user.name))
 
-			visible_rows = get_filtered_data("User", columns, data, test_user)
+			visible_rows = get_filtered_data("User", columns, data, viewer.name)
 
-		self.assertListEqual(visible_rows, [{"name": allowed_user.name}])
+		self.assertListEqual(visible_rows, [{"name": allowed_user.name}, total_row])
 
+	# test for the `_format` method if report data doesn't have sort_by parameter
 	def test_format_method(self):
 		if frappe.db.exists("Report", "User Activity Report Without Sort"):
 			frappe.delete_doc("Report", "User Activity Report Without Sort")
