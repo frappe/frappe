@@ -1,7 +1,9 @@
 import itertools
+from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.permissions import add_permission, update_permission_property
 from frappe.query_builder import Field
 from frappe.query_builder.functions import Abs, Cast, Count, Ifnull, Max, Now, Timestamp
@@ -3119,6 +3121,280 @@ class TestQuery(IntegrationTestCase):
 		# Query should succeed and return results (tuple or list)
 		self.assertTrue(len(result) >= 0, "Query should succeed with proper permissions")
 
+	def test_child_query_checks_user_permissions_on_sibling_rows(self):
+		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
+
+		test_user = get_user_by_email("test2@example.com")
+		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
+		user_suffix = frappe.generate_hash(length=6)
+		allowed_user = f"allowed-role-{user_suffix}@example.com"
+		mixed_user = f"mixed-roles-{user_suffix}@example.com"
+
+		try:
+			allowed_user, mixed_user = (
+				frappe.get_doc(
+					doctype="User",
+					email=email,
+					first_name="Child Permission Test",
+					send_welcome_email=0,
+					roles=[{"role": role} for role in roles],
+				)
+				.insert(ignore_permissions=True)
+				.name
+				for email, roles in (
+					(allowed_user, ["Blogger"]),
+					(mixed_user, ["Blogger", "System Manager"]),
+				)
+			)
+
+			clear_user_permissions_for_doctype("Role", test_user)
+			add_user_permission("Role", "Blogger", test_user, ignore_permissions=True, applicable_for="User")
+			frappe.set_user(test_user)
+			self.assertTrue(frappe.has_permission("User", doc=allowed_user))
+			self.assertFalse(frappe.has_permission("User", doc=mixed_user))
+
+			def get_visible_users(ignore_user_permissions=False):
+				return frappe.qb.get_query(
+					"Has Role",
+					fields=["parent"],
+					filters={"parent": ["in", [allowed_user, mixed_user]]},
+					distinct=True,
+					parent_doctype="User",
+					ignore_permissions=False,
+					ignore_user_permissions=ignore_user_permissions,
+				).run(pluck=True)
+
+			# A restricted role hides the whole User, not only that role row.
+			self.assertListEqual(get_visible_users(), [allowed_user])
+			self.assertCountEqual(
+				get_visible_users(ignore_user_permissions=True),
+				[allowed_user, mixed_user],
+			)
+
+			# Reports and link searches embed the SQL-string form in raw queries.
+			match_conditions = frappe.build_match_conditions("User")
+			self.assertIn("EXISTS (SELECT 1 FROM", match_conditions)
+			if frappe.db.db_type == "mariadb":
+				# A top-level NOT EXISTS would be materialised into a full child table scan.
+				self.assertNotIn("NOT EXISTS", match_conditions)
+				self.assertIn(")=0", match_conditions)
+			else:
+				self.assertIn("NOT EXISTS (SELECT 1 FROM", match_conditions)
+			visible_users = frappe.db.sql(
+				f"select name from `tabUser` where name in %(users)s and ({match_conditions})",
+				{"users": [allowed_user, mixed_user]},
+				pluck=True,
+			)
+			self.assertListEqual(visible_users, [allowed_user])
+		finally:
+			frappe.set_user("Administrator")
+			clear_user_permissions_for_doctype("Role", test_user)
+			for user in (allowed_user, mixed_user):
+				if frappe.db.exists("User", user):
+					frappe.delete_doc("User", user, force=True, ignore_permissions=True)
+
+	def test_child_user_permissions_in_strict_mode(self):
+		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
+
+		test_user = get_user_by_email("test2@example.com")
+		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
+		linked_note = empty_link_note = None
+
+		try:
+			linked_note = frappe.get_doc(
+				doctype="Note",
+				title="Allowed child link",
+				public=1,
+				seen_by=[{"user": test_user}],
+			).insert()
+			empty_link_note = frappe.get_doc(
+				doctype="Note",
+				title="Empty child link",
+				public=1,
+				seen_by=[{"user": None}],
+			).insert()
+
+			clear_user_permissions_for_doctype("User", test_user)
+			add_user_permission("User", test_user, test_user, ignore_permissions=True, applicable_for="Note")
+			frappe.set_user(test_user)
+
+			def get_visible_notes():
+				return frappe.qb.get_query(
+					"Note",
+					filters={"name": ["in", [linked_note.name, empty_link_note.name]]},
+					ignore_permissions=False,
+				).run(pluck=True)
+
+			with self.change_settings("System Settings", {"apply_strict_user_permissions": 0}):
+				self.assertCountEqual(get_visible_notes(), [linked_note.name, empty_link_note.name])
+
+			with self.change_settings("System Settings", {"apply_strict_user_permissions": 1}):
+				self.assertListEqual(get_visible_notes(), [linked_note.name])
+		finally:
+			frappe.set_user("Administrator")
+			clear_user_permissions_for_doctype("User", test_user)
+			for note in (linked_note, empty_link_note):
+				if note:
+					note.delete()
+
+	def test_child_user_permissions_skip_unrelated_applicable_for(self):
+		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
+
+		test_user = get_user_by_email("test2@example.com")
+		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
+		restricted_link_note = None
+
+		try:
+			restricted_link_note = frappe.get_doc(
+				doctype="Note",
+				title="Unrelated applicable_for",
+				public=1,
+				seen_by=[{"user": "Administrator"}],
+			).insert()
+
+			clear_user_permissions_for_doctype("User", test_user)
+			add_user_permission("User", test_user, test_user, ignore_permissions=True, applicable_for="ToDo")
+			frappe.set_user(test_user)
+
+			visible_notes = frappe.qb.get_query(
+				"Note",
+				filters={"name": restricted_link_note.name},
+				ignore_permissions=False,
+			).run(pluck=True)
+
+			# The permission only applies to ToDo, so the Note stays visible.
+			self.assertListEqual(visible_notes, [restricted_link_note.name])
+		finally:
+			frappe.set_user("Administrator")
+			clear_user_permissions_for_doctype("User", test_user)
+			if restricted_link_note:
+				restricted_link_note.delete()
+
+	def test_autoincrement_parent_child_user_permissions(self):
+		"""The child permission subquery must compare a varchar parent against a cast name."""
+		from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
+
+		parent_dt_name = "Test Auto Parent Permission"
+		child_dt_name = "Test Auto Parent Permission Child"
+		test_user = get_user_by_email("test2@example.com")
+		self.ensure_system_manager(frappe.get_doc("User", test_user), should_have=True)
+
+		for doctype in (parent_dt_name, child_dt_name):
+			frappe.delete_doc_if_exists("DocType", doctype, force=True)
+			self.addCleanup(frappe.delete_doc_if_exists, "DocType", doctype, force=True)
+
+		new_doctype(
+			child_dt_name,
+			istable=1,
+			fields=[{"label": "Role", "fieldname": "role", "fieldtype": "Link", "options": "Role"}],
+		).insert(ignore_permissions=True)
+		new_doctype(
+			parent_dt_name,
+			autoname="autoincrement",
+			fields=[
+				{
+					"label": "Child Table",
+					"fieldname": "child_table",
+					"fieldtype": "Table",
+					"options": child_dt_name,
+				}
+			],
+		).insert(ignore_permissions=True)
+
+		allowed_doc = frappe.get_doc(doctype=parent_dt_name, child_table=[{"role": "Blogger"}]).insert(
+			ignore_permissions=True
+		)
+		restricted_doc = frappe.get_doc(
+			doctype=parent_dt_name, child_table=[{"role": "System Manager"}]
+		).insert(ignore_permissions=True)
+
+		self.addCleanup(clear_user_permissions_for_doctype, "Role", test_user)
+		clear_user_permissions_for_doctype("Role", test_user)
+		add_user_permission(
+			"Role", "Blogger", test_user, ignore_permissions=True, applicable_for=parent_dt_name
+		)
+
+		query = frappe.qb.get_query(parent_dt_name, fields=["name"], ignore_permissions=False, user=test_user)
+		if frappe.db.db_type == "postgres":
+			self.assertIn("CAST(", query.get_sql().upper())
+
+		visible_docs = query.run(pluck=True)
+		self.assertIn(str(allowed_doc.name), [str(name) for name in visible_docs])
+		self.assertNotIn(str(restricted_doc.name), [str(name) for name in visible_docs])
+
+	def test_child_user_permissions_match_has_permission(self):
+		from frappe.desk.search import search_link
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-match@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		allowed = insert_role_rows(parent, rows=["Blogger"], tags=["Blogger"])
+		restricted_row = insert_role_rows(parent, rows=["Blogger", "System Manager"])
+		restricted_tag = insert_role_rows(parent, tags=["System Manager"])
+		shared = insert_role_rows(parent, rows=["System Manager"])
+		frappe.share.add_docshare(parent, shared, user, read=1, flags={"ignore_share_permission": True})
+
+		with self.set_user(user):
+			visible = frappe.get_list(parent, pluck="name")
+			self.assertCountEqual(visible, [allowed, shared])
+			self.assertCountEqual([row["value"] for row in search_link(parent, "")], [allowed, shared])
+			for name in (allowed, restricted_row, restricted_tag, shared):
+				self.assertEqual(frappe.has_permission(parent, doc=name), name in visible)
+
+	def test_child_user_permission_conditions_only_when_they_apply(self):
+		from frappe.permissions import add_user_permission, get_child_user_permission_conditions
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		unrelated = create_user("child-up-unrelated@example.com", "Blogger").name
+		add_user_permission("Module Def", "Core", unrelated, ignore_permissions=True)
+		restricted = create_user("child-up-restricted@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", restricted, ignore_permissions=True)
+
+		self.assertFalse(get_child_user_permission_conditions(parent, unrelated))
+		self.assertTrue(get_child_user_permission_conditions(parent, restricted))
+
+	def test_link_search_pages_skip_rows_hidden_by_child_user_permissions(self):
+		from frappe.desk.search import search_widget
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-search@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		allowed = [insert_role_rows(parent, rows=["Blogger"]) for _ in range(3)]
+		# newer, so the first batch of 4 rows holds only these
+		for _ in range(4):
+			insert_role_rows(parent, rows=["System Manager"])
+
+		# a maximum batch of 4 rows leaves the page empty, so the full query fills it
+		for max_batch_size in (100, 4):
+			with self.subTest(max_batch_size=max_batch_size), self.set_user(user):
+				with (
+					patch("frappe.desk.search.SEARCH_MIN_BATCH_SIZE", 1),
+					patch("frappe.desk.search.SEARCH_MAX_BATCH_SIZE", max_batch_size),
+				):
+					pages = [search_widget(parent, "", start=start, page_length=1) for start in range(3)]
+
+				self.assertCountEqual([row[0] for page in pages for row in page], allowed)
+
+	def test_child_user_permissions_skip_owner_only_role(self):
+		from frappe.permissions import add_user_permission, get_child_restricted_docs
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1, "if_owner": 1}])
+		user = create_user("child-up-owner@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		owned = insert_role_rows(parent, rows=["System Manager"])
+		insert_role_rows(parent, rows=["System Manager"])
+		frappe.db.set_value(parent, owned, "owner", user)
+
+		with self.set_user(user):
+			self.assertListEqual(frappe.get_list(parent, pluck="name"), [owned])
+			self.assertTrue(frappe.has_permission(parent, doc=owned))
+			self.assertFalse(get_child_restricted_docs(parent, [owned]))
+
 	def test_autoincrement_parent_permission_join(self):
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, child_dt_name, parent_doc):
 			query = frappe.qb.get_query(
@@ -3758,6 +4034,36 @@ class TestJSONFieldQueries(IntegrationTestCase):
 # This function is used as a permission query condition hook
 def test_permission_hook_condition(user):
 	return "`tabDashboard Settings`.`name` = 'Administrator'"
+
+
+def make_role_rows_doctype(permissions: list[dict]) -> str:
+	"""A parent DocType with a Table and a Table MultiSelect, both linking to Role."""
+	role_link = [{"label": "Role", "fieldname": "role", "fieldtype": "Link", "options": "Role"}]
+	rows = new_doctype(istable=1, fields=role_link).insert().name
+	tags = new_doctype(istable=1, fields=role_link).insert().name
+	return (
+		new_doctype(
+			fields=[
+				{"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": rows},
+				{"label": "Tags", "fieldname": "tags", "fieldtype": "Table MultiSelect", "options": tags},
+			],
+			permissions=permissions,
+		)
+		.insert()
+		.name
+	)
+
+
+def insert_role_rows(doctype: str, rows=(), tags=()) -> str:
+	return (
+		frappe.get_doc(
+			doctype=doctype,
+			rows=[{"role": role} for role in rows],
+			tags=[{"role": role} for role in tags],
+		)
+		.insert()
+		.name
+	)
 
 
 # This hook returns a pypika criterion instead of a raw SQL string.

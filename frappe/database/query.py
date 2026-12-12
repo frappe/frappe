@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pypika.enums import Arithmetic
 from pypika.queries import QueryBuilder, Table
-from pypika.terms import AggregateFunction, ArithmeticExpression, Star, Term, ValueWrapper
+from pypika.terms import (
+	AggregateFunction,
+	ArithmeticExpression,
+	ExistsCriterion,
+	Star,
+	Term,
+	ValueWrapper,
+)
 
 import frappe
 from frappe import _
@@ -34,6 +41,7 @@ from frappe.model import (
 from frappe.model.document import DOCTYPES_FOR_DOCTYPE, Document
 from frappe.query_builder import Criterion, Field, Order, functions
 from frappe.query_builder.custom import Month, MonthName, Quarter, Year
+from frappe.query_builder.terms import SubQuery
 from frappe.query_builder.utils import render_criterion
 
 CORE_DOCTYPES = DOCTYPES_FOR_DOCTYPE | frozenset(
@@ -363,6 +371,7 @@ class Engine:
 		reference_doctype: str | None = None,
 		or_filters: dict[str, FilterValue] | FilterValue | list[list | FilterValue] | None = None,
 		db_query_compat: bool = False,
+		ignore_child_user_permissions: bool = False,
 	) -> QueryBuilder:
 		"""Build a query with optional compatibility mode for legacy db_query behavior.
 
@@ -371,6 +380,8 @@ class Engine:
 			This is kept optional to not break existing code that relies on the original query builder behaviour.
 			ignore_user_permissions: Ignore user permissions for the query.
 				Useful for link search queries when the link field has `ignore_user_permissions` set.
+			ignore_child_user_permissions: Skip only the User Permission check on child table Link fields
+				of the queried DocType. The caller must check the rows it gets.
 			validate_filters: DEPRECATED. Will be removed in future versions.
 		"""
 
@@ -385,6 +396,8 @@ class Engine:
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
+		self.ignore_child_user_permissions = ignore_child_user_permissions
+		self._user_permissions = None
 		self.field_aliases = set()
 		self.db_query_compat = db_query_compat
 		self.permitted_fields_cache = {}  # Cache for get_permitted_fields results
@@ -1841,7 +1854,7 @@ class Engine:
 		if self.ignore_user_permissions:
 			return conditions
 
-		user_permissions = frappe.permissions.get_user_permissions(self.user)
+		user_permissions = self._get_user_permissions()
 
 		if not user_permissions:
 			return conditions
@@ -1851,33 +1864,118 @@ class Engine:
 			if df.get("ignore_user_permissions"):
 				continue
 
-			user_permission_values = user_permissions.get(df.get("options"), {})
-			if user_permission_values:
-				docs = []
-				for permission in user_permission_values:
-					if not permission.get("applicable_for"):
-						docs.append(permission.get("doc"))
-					# append docs based on user permission applicable on reference doctype
-					# this is useful when getting list of docs from a link field
-					# in this case parent doctype of the link
-					# will be the reference doctype
-					elif df.get("fieldname") == "name" and self.reference_doctype:
-						if permission.get("applicable_for") == self.reference_doctype:
-							docs.append(permission.get("doc"))
-					elif permission.get("applicable_for") == doctype:
-						docs.append(permission.get("doc"))
-
-				if docs:
-					field_name = df.get("fieldname")
-					strict_user_permissions = frappe.get_system_settings("apply_strict_user_permissions")
-					if strict_user_permissions:
-						conditions.append(table[field_name].isin(docs))
-					else:
-						empty_value_condition = functions.IfNull(table[field_name], "") == ""
-						value_condition = table[field_name].isin(docs)
-						conditions.append(empty_value_condition | value_condition)
+			if docs := self.get_user_permission_values(df, doctype, user_permissions):
+				conditions.append(self.get_user_permission_condition(table, df.get("fieldname"), docs))
 
 		return conditions
+
+	def get_child_user_permission_conditions(self, doctype: str, table: Table) -> list[Criterion]:
+		"""Exclude parents containing a stored child Link value denied by User Permissions.
+
+		This mirrors `has_user_permission`; target DocType permissions do not restrict the parent.
+		Virtual child tables have no stored rows, so unlike `has_user_permission` they are not checked.
+		Like parent Link fields, they are not checked when only the owner may read.
+		"""
+		if self.ignore_user_permissions or (
+			self.ignore_child_user_permissions and doctype == self.permission_doctype
+		):
+			return []
+
+		role_permissions = frappe.permissions.get_role_permissions(doctype, user=self.user)
+		if frappe.permissions.requires_owner_constraint(role_permissions):
+			return []
+
+		user_permissions = self._get_user_permissions()
+		if not user_permissions:
+			return []
+
+		conditions = []
+		for index, table_field in enumerate(frappe.get_meta(doctype).get_table_fields()):
+			child_meta = frappe.get_meta(table_field.options)
+			if child_meta.is_virtual:
+				continue
+
+			child_table = frappe.qb.DocType(child_meta.name).as_(f"_child_permission_{index}")
+			restricted_value_conditions = []
+			for df in child_meta.get_link_fields():
+				if df.get("ignore_user_permissions"):
+					continue
+
+				if docs := self.get_user_permission_values(df, doctype, user_permissions):
+					restricted_value_condition = self.get_restricted_user_permission_condition(
+						child_table, df.get("fieldname"), docs
+					)
+					restricted_value_conditions.append(restricted_value_condition)
+
+			if not restricted_value_conditions:
+				continue
+
+			restricted_child_query = (
+				frappe.qb.from_(child_table)
+				.select(1)
+				.where(child_table.parent == _cast_autoincrement_name(table.name, doctype))
+				.where(child_table.parenttype == doctype)
+				.where(child_table.parentfield == table_field.fieldname)
+				.where(Criterion.any(restricted_value_conditions))
+			)
+			conditions.append(self.get_no_restricted_child_condition(restricted_child_query))
+
+		return conditions
+
+	def get_no_restricted_child_condition(self, restricted_child_query: QueryBuilder) -> Criterion:
+		"""Return a condition that holds when the restricted child query has no rows.
+
+		MariaDB rewrites a top-level NOT EXISTS into a materialised IN subquery that scans
+		the whole child table on every query. Comparing EXISTS with 0 keeps the subquery
+		correlated, so each parent row costs one lookup on the child's parent index.
+		"""
+		exists_condition = ExistsCriterion(SubQuery(restricted_child_query))
+		if self.is_mariadb:
+			return exists_condition == 0
+
+		return exists_condition.negate()
+
+	def _get_user_permissions(self):
+		"""Fetch User Permissions once while building a query."""
+		if self._user_permissions is None:
+			self._user_permissions = frappe.permissions.get_user_permissions(self.user)
+
+		return self._user_permissions
+
+	def get_user_permission_values(self, df, doctype: str, user_permissions) -> list[str]:
+		"""Return values from User Permissions that apply to the given DocType.
+
+		For the `name` field, link search passes the form's DocType as `reference_doctype`.
+		"""
+		if df.get("fieldname") == "name" and self.reference_doctype:
+			doctype = self.reference_doctype
+
+		return frappe.permissions.get_allowed_docs_for_doctype(
+			user_permissions.get(df.get("options"), ()), doctype
+		)
+
+	def get_user_permission_condition(self, table: Table, fieldname: str, docs: list[str]) -> Criterion:
+		"""Return the condition that allows values permitted for the current user."""
+		value_condition = table[fieldname].isin(docs)
+		if frappe.get_system_settings("apply_strict_user_permissions"):
+			return value_condition
+
+		return (functions.IfNull(table[fieldname], "") == "") | value_condition
+
+	def get_restricted_user_permission_condition(
+		self, table: Table, fieldname: str, docs: list[str]
+	) -> Criterion:
+		"""Exact negation of `get_user_permission_condition` — keep the two in sync.
+
+		Not replaceable with `Not(...)`: for a NULL field, `field NOT IN docs` is NULL,
+		so the row would never count as restricted. IfNull keeps NULL rows in play.
+		"""
+		field = functions.IfNull(table[fieldname], "")
+		restricted_value_condition = field.notin(docs)
+		if frappe.get_system_settings("apply_strict_user_permissions"):
+			return restricted_value_condition
+
+		return (field != "") & restricted_value_condition
 
 	def get_doctype_link_fields(self, doctype: str | None = None):
 		doctype = doctype or self.permission_doctype
@@ -1969,6 +2067,8 @@ class Engine:
 			conditions.extend(user_perm_conditions)
 
 		conditions.extend(self.get_permission_query_conditions(doctype, table))
+		# last, as MariaDB evaluates conditions in order and these run once per row
+		conditions.extend(self.get_child_user_permission_conditions(doctype, table))
 
 		if not conditions:
 			# no conditions to apply, all documents are accessible
@@ -2063,7 +2163,7 @@ class Engine:
 
 		if not self.ignore_user_permissions:
 			match_filters = []
-			user_permissions = frappe.permissions.get_user_permissions(self.user)
+			user_permissions = self._get_user_permissions()
 			if not user_permissions:
 				return match_filters
 
@@ -2074,24 +2174,8 @@ class Engine:
 
 				options = df.get("options")
 
-				if user_permission_values := user_permissions.get(options, {}):
-					docs = []
-
-					for permission in user_permission_values:
-						applicable_for = permission.get("applicable_for")
-						doc = permission.get("doc")
-						if not applicable_for:
-							docs.append(doc)
-
-						elif df.get("fieldname") == "name" and self.reference_doctype:
-							if applicable_for == self.reference_doctype:
-								docs.append(doc)
-
-						elif applicable_for == self.doctype:
-							docs.append(doc)
-
-					if docs:
-						permission_filters[options] = docs
+				if docs := self.get_user_permission_values(df, self.doctype, user_permissions):
+					permission_filters[options] = docs
 
 			if permission_filters:
 				match_filters.append(permission_filters)

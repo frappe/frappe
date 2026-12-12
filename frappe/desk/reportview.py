@@ -29,6 +29,7 @@ DISALLOWED_PARAMS = (
 	"data",
 	"ignore_permissions",
 	"ignore_user_permissions",
+	"ignore_child_user_permissions",
 	"view",
 	"user",
 	"csrf_token",
