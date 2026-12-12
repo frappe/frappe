@@ -1564,7 +1564,7 @@ class Document(_DocumentBase):
 
 				if fail:
 					frappe.throw(
-						_("Value cannot be changed for {0}").format(
+						_("{0} cannot be changed because it can only be set once.").format(
 							frappe.bold(self.meta.get_translated_label(field.fieldname))
 						),
 						exc=frappe.CannotChangeConstantError,
