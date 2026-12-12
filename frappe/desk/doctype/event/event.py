@@ -232,6 +232,11 @@ class Event(Document):
 			if participant.email:
 				continue
 
+			if participant.reference_doctype == "User":
+				if participant.reference_docname != "Guest":
+					participant.email = get_email_address(participant.reference_docname)
+				continue
+
 			if participant.reference_doctype != "Contact":
 				participant_contact = get_default_contact(
 					participant.reference_doctype, participant.reference_docname
