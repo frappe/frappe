@@ -1132,6 +1132,25 @@ class TestDocType(IntegrationTestCase):
 		doc.submit()
 		frappe.get_meta(doctype.name).as_dict()
 
+	def test_default_permissions_of_submittable_doctype(self):
+		doctype = new_doctype(is_submittable=1, permissions=[]).insert()
+		perm = doctype.permissions[0]
+		self.assertEqual((perm.submit, perm.cancel, perm.amend), (1, 1, 1))
+
+	def test_unticking_submittable_removes_submit_rights(self):
+		doctype = new_doctype(is_submittable=1, permissions=[]).insert()
+		doctype.is_submittable = 0
+		doctype.permissions[0].create = 0
+		doctype.save()
+		perm = doctype.permissions[0]
+		self.assertEqual((perm.submit, perm.cancel, perm.amend), (0, 0, 0))
+
+	def test_row_without_rights_after_removal_is_refused(self):
+		doctype = new_doctype(permissions=[{"role": "All", "cancel": 1}])
+		self.assertRaisesRegex(
+			frappe.ValidationError, "No basic permissions set", validate_permissions, doctype
+		)
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return

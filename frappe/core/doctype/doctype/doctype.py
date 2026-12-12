@@ -218,6 +218,8 @@ class DocType(Document):
 					"print": 1,
 					"email": 1,
 					"submit": 1 if self.is_submittable else 0,
+					"cancel": 1 if self.is_submittable else 0,
+					"amend": 1 if self.is_submittable else 0,
 				},
 			)
 
@@ -2180,22 +2182,32 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 				).format(get_txt(d))
 			)
 
-	def check_if_submittable(d):
+	def remove_rights_for_non_submittable(d):
 		if issubmittable:
 			return
 
-		if d.submit:
-			frappe.throw(
-				_("{0}: The 'Submit' permission cannot be granted for a non-submittable DocType.").format(
-					get_txt(d)
-				)
+		if d.get("submit"):
+			d.set("submit", 0)
+			frappe.msgprint(
+				_(
+					"{0}: The 'Submit' permission was removed because it cannot be granted for a non-submittable DocType."
+				).format(get_txt(d))
 			)
 
-		if d.amend:
-			frappe.throw(
-				_("{0}: The 'Amend' permission cannot be granted for a non-submittable DocType.").format(
-					get_txt(d)
-				)
+		if d.get("cancel"):
+			d.set("cancel", 0)
+			frappe.msgprint(
+				_(
+					"{0}: The 'Cancel' permission was removed because it cannot be granted for a non-submittable DocType."
+				).format(get_txt(d))
+			)
+
+		if d.get("amend"):
+			d.set("amend", 0)
+			frappe.msgprint(
+				_(
+					"{0}: The 'Amend' permission was removed because it cannot be granted for a non-submittable DocType."
+				).format(get_txt(d))
 			)
 
 	def check_if_importable(d):
@@ -2252,11 +2264,12 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 	for d in permissions:
 		if not d.permlevel:
 			d.permlevel = 0
+		if not for_remove:
+			remove_rights_for_non_submittable(d)
 		check_atleast_one_set(d)
 		if not for_remove:
 			check_double(d)
 			check_permission_dependency(d)
-			check_if_submittable(d)
 			check_if_importable(d)
 		check_level_zero_is_set(d)
 		remove_rights_for_single(d)
