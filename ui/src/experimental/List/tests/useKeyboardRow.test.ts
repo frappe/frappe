@@ -5,8 +5,11 @@ import { useKeyboardRow } from "../useKeyboardRow";
 const ROW_HEIGHT = 40;
 const HEADER = 32;
 
-/** A viewport 200px tall over `count` rows of 40px under a 32px sticky header. */
-function setup(count = 20, { scrollTop = 0, enabled = true } = {}) {
+/** A viewport 200px tall over `count` rows of 40px under a 32px sticky header; `mounted: null` passes no `isMounted`. */
+function setup(
+  count = 20,
+  { scrollTop = 0, enabled = true, mounted = true as boolean | null } = {}
+) {
   const keys = ref(Array.from({ length: count }, (_, index) => `R${index}`));
   const keyboardRow = ref<string | null>(null);
   const viewport = document.createElement("div");
@@ -26,6 +29,7 @@ function setup(count = 20, { scrollTop = 0, enabled = true } = {}) {
       viewport: () => viewport,
       rowBox: (index) => ({ top: HEADER + index * ROW_HEIGHT, height: ROW_HEIGHT }),
       stickyTop: () => HEADER,
+      isMounted: mounted === null ? undefined : () => mounted,
       open,
     })
   )!;
@@ -110,6 +114,40 @@ describe("useKeyboardRow", () => {
       ["R2", { newTab: false }],
       ["R2", { newTab: true }],
     ]);
+  });
+
+  it("scrolls a row that is not drawn into view and opens it at the next frame", async () => {
+    const { keyboardRow, viewport, open, row } = setup(20, { mounted: false });
+    keyboardRow.value = "R10";
+    const opened = row.open();
+    // R10 ends at 472px, past the 200px view
+    expect(viewport.scrollTop).toBe(272);
+    expect(open).not.toHaveBeenCalled();
+    await opened;
+    expect(open).toHaveBeenCalledWith("R10", { newTab: false });
+  });
+
+  it("opens a drawn row at once, with no scroll", () => {
+    const { keyboardRow, viewport, open, row } = setup(20);
+    keyboardRow.value = "R10";
+    row.open();
+    expect(viewport.scrollTop).toBe(0);
+    expect(open).toHaveBeenCalledWith("R10", { newTab: false });
+  });
+
+  it("opens at once when the host draws every row", () => {
+    const { keyboardRow, open, row } = setup(20, { mounted: null });
+    keyboardRow.value = "R10";
+    row.open();
+    expect(open).toHaveBeenCalledWith("R10", { newTab: false });
+  });
+
+  it("opens a new tab with no scroll, drawn or not", () => {
+    const { keyboardRow, viewport, open, row } = setup(20, { mounted: false });
+    keyboardRow.value = "R10";
+    row.open({ newTab: true });
+    expect(viewport.scrollTop).toBe(0);
+    expect(open).toHaveBeenCalledWith("R10", { newTab: true });
   });
 
   it("does nothing and draws nothing while off, as on a phone", () => {
