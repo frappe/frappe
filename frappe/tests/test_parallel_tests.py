@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import MagicMock, patch
@@ -503,6 +503,8 @@ class TestParallelTests(UnitTestCase):
 		with (
 			patch("unittest.TestLoader.loadTestsFromNames", return_value=FlakyCase("test_flaky")),
 			patch("frappe.parallel_test_runner.report_flaky") as report_flaky,
+			patch("frappe.testing.parallel.click.secho"),
+			redirect_stderr(io.StringIO()),
 		):
 			final = retry_failed_tests(initial, retries=1)
 
