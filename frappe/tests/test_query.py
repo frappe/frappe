@@ -3436,6 +3436,34 @@ class TestQuery(IntegrationTestCase):
 				frappe.get_list(rows, fields=["role"], parent_doctype=parent, pluck="role"), ["Blogger"]
 			)
 
+	def test_user_permissions_on_uuid_links(self):
+		from frappe.permissions import add_user_permission
+
+		target = new_doctype(autoname="UUID").insert().name
+		link = [{"label": "Target", "fieldname": "target", "fieldtype": "Link", "options": target}]
+		rows = new_doctype(istable=1, fields=link).insert().name
+		parent = (
+			new_doctype(
+				fields=[*link, {"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": rows}],
+				permissions=[{"role": "Blogger", "read": 1}],
+			)
+			.insert()
+			.name
+		)
+		allowed, denied = (frappe.get_doc(doctype=target).insert().name for _ in range(2))
+		user = create_user("child-up-uuid-link@example.com", "Blogger").name
+		add_user_permission(target, allowed, user, ignore_permissions=True)
+
+		visible = [
+			frappe.get_doc(doctype=parent, target=allowed, rows=[{"target": allowed}]).insert().name,
+			frappe.get_doc(doctype=parent, rows=[{"target": None}]).insert().name,
+		]
+		frappe.get_doc(doctype=parent, rows=[{"target": denied}]).insert()
+		frappe.get_doc(doctype=parent, target=denied).insert()
+
+		with self.set_user(user):
+			self.assertCountEqual(frappe.get_list(parent, pluck="name"), visible)
+
 	def test_child_user_permissions_skip_owner_only_role(self):
 		from frappe.permissions import add_user_permission, get_child_restricted_docs
 
