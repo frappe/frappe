@@ -956,7 +956,8 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 	"""Return the given names of documents hidden by User Permissions on a child table Link field.
 
 	Queries apply this rule in SQL. Report rows are filtered after the query has run, so
-	they need the same rule as a plain set of denied names.
+	they need the same rule as a plain set of denied names. As in queries, shared documents
+	are not hidden.
 	"""
 	names = [name for name in dict.fromkeys(names) if name]
 	if not names:
@@ -975,6 +976,11 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 			.where(table.name.isin(batch))
 			.where(Not(Criterion.all(conditions)))
 			.run(pluck=True)
+		)
+
+	if restricted:
+		restricted -= set(
+			frappe.share.get_shared(doctype, user, filters=[["share_name", "in", list(restricted)]])
 		)
 
 	return restricted
