@@ -1,9 +1,13 @@
 import json
 
 import frappe
+from frappe import _
 from frappe.core.doctype.file.file import File
 from frappe.core.doctype.file.utils import setup_folder_path
 from frappe.utils import cint, cstr
+
+MAX_SPREADSHEET_PREVIEW_SIZE = 5 * 1024 * 1024
+SPREADSHEET_PREVIEW_ROWS = 100
 
 
 @frappe.whitelist(methods=["POST"])
@@ -137,3 +141,30 @@ def zip_files(files: str):
 	frappe.response["filename"] = "files.zip"
 	frappe.response["filecontent"] = File.zip_files(files)
 	frappe.response["type"] = "download"
+
+
+@frappe.whitelist(methods=["GET"])
+def get_spreadsheet_preview(name: str) -> dict:
+	"""Return the header and first rows of an .xlsx File's first sheet, and its total data row count."""
+	file = frappe.get_doc("File", name)
+	file.check_permission("read")
+	if file.get_extension()[1].lower() != ".xlsx":
+		frappe.throw(_("Preview is only available for .xlsx files."))
+
+	if cint(file.file_size) > MAX_SPREADSHEET_PREVIEW_SIZE:
+		frappe.throw(
+			_("Only files up to {0} MB are supported for preview.").format(
+				MAX_SPREADSHEET_PREVIEW_SIZE // (1024 * 1024)
+			)
+		)
+
+	from frappe.utils.xlsxutils import read_xlsx_file_from_attached_file
+
+	rows = read_xlsx_file_from_attached_file(fcontent=file.get_content(), read_only=True)
+	return {
+		"rows": [
+			[cstr(value).removesuffix(" 00:00:00") for value in row]
+			for row in rows[: SPREADSHEET_PREVIEW_ROWS + 1]
+		],
+		"total_rows": max(len(rows) - 1, 0),
+	}
