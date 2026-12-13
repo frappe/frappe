@@ -18,10 +18,7 @@ from frappe.core.doctype.doctype.doctype import (
 	validate_links_table_fieldnames,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-<<<<<<< HEAD
-=======
-from frappe.database.schema import DBTable, get_definition
->>>>>>> caad8b1 (test: precision without length keeps the default decimal scale)
+from frappe.database.schema import get_definition
 from frappe.desk.form.load import getdoc
 from frappe.tests.utils import FrappeTestCase
 
