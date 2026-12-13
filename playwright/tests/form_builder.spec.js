@@ -333,7 +333,11 @@ test.describe("Form Builder", () => {
 		await open_form_builder(page);
 
 		await page.locator("[data-fieldname='gender']").click();
-		await desk.fill_field("depends_on", "eval:in_lst(['Male'], doc.gender)", "Code");
+		await desk.fill_field(
+			"depends_on",
+			"eval:doc.gender && in_lst(['Male'], doc.gender)",
+			"Code"
+		);
 		await expect(page_status).toBeVisible();
 		await desk.click_primary_button("Save");
 		await expect(msgprint(desk)).toContainText(
