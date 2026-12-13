@@ -3379,6 +3379,22 @@ class TestQuery(IntegrationTestCase):
 
 				self.assertCountEqual([row[0] for page in pages for row in page], allowed)
 
+	def test_link_search_pages_keep_search_filters(self):
+		from frappe.desk.search import search_widget
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-search-filters@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+		allowed = insert_role_rows(parent, rows=["Blogger", None])
+
+		with self.set_user(user):
+			rows = search_widget(
+				parent, "", filters={"rows.role": "Blogger"}, filter_fields=["rows.role as role"]
+			)
+
+		self.assertListEqual([tuple(row) for row in rows], [(allowed, "Blogger")])
+
 	def test_child_user_permissions_skip_owner_only_role(self):
 		from frappe.permissions import add_user_permission, get_child_restricted_docs
 
