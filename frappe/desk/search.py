@@ -425,7 +425,7 @@ def get_permitted_page(
 		names = {row.name if name_index is None else row[name_index] for row in batch} - fetched
 		if names:
 			fetched |= names
-			rows += get_rows(filters=[*filters, ["name", "in", list(names)]])
+			rows += get_rows(filters=[*filters, ["name", "in", list(names)]], limit=wanted - len(rows))
 		if len(rows) >= wanted or len(batch) < batch_size:
 			return rows[start:wanted]
 
