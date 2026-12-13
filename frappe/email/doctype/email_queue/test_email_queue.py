@@ -180,8 +180,9 @@ class TestEmailQueue(IntegrationTestCase):
 		).insert()
 		frappe.db.commit()  # frees the SQLite writer lock for the other connection; nosemgrep
 		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
 		self.addCleanup(frappe.db.delete, "DefaultValue", {"defkey": "email_queue_concurrent_write"})
+		# runs first: it rolls back, and removes the deletion records too
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 		other = get_db(cur_db_name=frappe.conf.db_name)
 		other.connect()
 		self.addCleanup(other.close)

@@ -15,6 +15,7 @@ from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import run_only_if
+from frappe.tests.utils import delete_committed_docs, recording_inserts
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email
 
@@ -678,6 +679,7 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 			sender=sender, recipients=recipients, subject=subject, content=content, now=True
 		)
 		frappe.db.commit()
+		self.addCleanup(delete_committed_docs, "Email Queue", email.name)
 		email.reload()
 		self.assertEqual(email.sender, sender)
 		self.assertEqual(len(email.recipients), 2)
@@ -691,11 +693,11 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 			self.assertEqual(sent_mail["subject"], subject)
 		self.assertSetEqual(set(recipients.split(",")), {m["to"][0] for m in sent_mails})
 
-	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=1)
+	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=1, commit=True)
 	def test_store_attachments(self):
 		""" "attach print" feature just tells email queue which document to attach, this is not
 		actually stored unless system setting says so."""
-
+		self.addCleanup(delete_sent_mail, self.enterContext(recording_inserts(*SENT_MAIL)))
 		name = make(
 			sender="test_sender@example.com",
 			recipients="test_recipient@example.com,test_recipient2@example.com",
@@ -733,3 +735,12 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 
 			if not attachment_found:
 				self.fail("Attachment not found", email_content)
+
+
+SENT_MAIL = ("Email Queue", "Communication", "Document Share Key")
+
+
+def delete_sent_mail(sent):
+	"""Delete the mail a test sent, with its attachments and share keys."""
+	for doctype in SENT_MAIL:
+		delete_committed_docs(doctype, *sent[doctype])
