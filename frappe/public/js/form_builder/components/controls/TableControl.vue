@@ -17,7 +17,11 @@ let table_columns = computedAsync(async () => {
 function open_new_child_doctype_dialog() {
 	let is_custom = props.isCustomizeForm;
 	frappe.model.with_doctype("DocType").then(() => {
-		frappe.listview_settings["DocType"].new_doctype_dialog({ is_child: 1, is_custom });
+		frappe.listview_settings["DocType"].new_doctype_dialog({
+			is_child: 1,
+			is_custom,
+			on_create: (doc) => (props.df.options = doc.name),
+		});
 	});
 }
 </script>

@@ -14,6 +14,7 @@ frappe.listview_settings["DocType"] = {
 			is_tree = 0,
 			is_custom = 0,
 			editable_grid = 1,
+			on_create,
 		} = args || {};
 
 		let non_developer = frappe.session.user !== "Administrator" || !frappe.boot.developer_mode;
@@ -125,6 +126,7 @@ frappe.listview_settings["DocType"] = {
 						fields: [{ fieldtype: "Section Break" }],
 					})
 					.then((doc) => {
+						on_create?.(doc);
 						frappe.set_route("Form", "DocType", doc.name);
 					});
 			},
