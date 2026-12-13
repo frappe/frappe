@@ -11,6 +11,7 @@ import frappe.utils.scheduler
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 from .notification import (
@@ -76,6 +77,15 @@ def create_test_file(file_name="test_attachment.txt", content="Test file content
 
 
 class TestNotification(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# creating these commits on MariaDB, and the tests cannot drop them: with transaction
+		# control off, dropping a table would commit what the test wrote
+		for doctype in ("Test From Field Doctype", "Test All Attachments Doctype"):
+			if not frappe.db.exists("DocType", doctype):
+				cls.addClassCleanup(drop_test_doctypes, doctype)
+
 	def setUp(self):
 		self.enterContext(patch.object(frappe.db, "_disable_transaction_control", 1))
 		# the notifications these tests save are rolled back, but the cached list of them is not
@@ -816,10 +826,7 @@ class TestNotification(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
-		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
-		frappe.db.commit()  # nosemgrep
+		delete_docs_if_committed("Notification", "ToDo Status Update", "Contact Status Update")
 		super().tearDownClass()
 
 	def test_notification_with_jinja_template(self):

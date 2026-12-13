@@ -1,12 +1,14 @@
 import logging
 import os
+import shutil
 import time
 from collections import defaultdict
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from functools import wraps
 from unittest.mock import patch
 
 import frappe
+from frappe.modules.utils import get_doc_path
 
 logger = logging.Logger(__file__)
 
@@ -152,6 +154,10 @@ def drop_test_doctypes(*doctypes: str) -> None:
 		frappe.db.delete("Custom Field", {"dt": doctype})
 		frappe.db.delete("Property Setter", {"doc_type": doctype})
 		frappe.db.delete("Custom DocPerm", {"parent": doctype})
+		# links from other DocTypes to it, or their meta would fail to load
+		for parent in frappe.get_all("DocType Link", {"link_doctype": doctype}, pluck="parent"):
+			frappe.db.delete("DocType Link", {"parent": parent, "link_doctype": doctype})
+			frappe.clear_cache(doctype=parent)
 		with _as_administrator(), recording_audit_records() as written:
 			frappe.delete_doc(
 				"DocType", doctype, force=True, ignore_permissions=True, delete_permanently=True
@@ -160,7 +166,9 @@ def drop_test_doctypes(*doctypes: str) -> None:
 		for child in ("DocField", "DocPerm", "DocType Action", "DocType Link", "DocType State"):
 			frappe.db.delete(child, {"parent": doctype, "parenttype": "DocType"})
 		frappe.db.delete("Deleted Document", {"deleted_doctype": doctype})
-		frappe.db.delete("Comment", {"comment_type": "Deleted", "reference_doctype": doctype})
+		# comments on its documents, such as shares, and on the DocType, such as renames
+		frappe.db.delete("Comment", {"reference_doctype": doctype})
+		frappe.db.delete("Comment", {"reference_doctype": "DocType", "reference_name": doctype})
 		frappe.db.delete("Singles", {"doctype": doctype})
 		frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{doctype}`")
 		if frappe.db.db_type != "sqlite":
@@ -170,25 +178,45 @@ def drop_test_doctypes(*doctypes: str) -> None:
 
 
 def drop_new_doctypes_on_cleanup(test_case) -> None:
-	"""Drop the DocTypes, tables and sequences created from now on when `test_case` ends.
+	"""Drop the DocTypes this process creates or renames from now on when `test_case` ends.
 
 	Creating a DocType runs DDL, which commits on MariaDB, so the rollback after a test does not
-	remove it.
+	remove it. DocTypes that existed before, such as ones a test reloads, or that other processes
+	create meanwhile are kept. Pass the class from `setUpClass` to drop them when the class ends.
 	"""
+	from frappe.core.doctype.doctype.doctype import DocType
+
 	doctypes = set(frappe.get_all("DocType", pluck="name"))
-	tables = set(frappe.db.get_tables(cached=False))
-	test_case.addCleanup(_drop_new_doctypes, doctypes, tables)
+	renamed = set()
+	# developer mode writes a folder for a DocType that is not custom, which stays when the DocType
+	# is rolled back or deleted outside developer mode, and comes back with the next migrate
+	exported = set()
+	after_rename, export_doc = DocType.after_rename, DocType.export_doc
+
+	def recording_after_rename(doc, old, new, *args, **kwargs):
+		renamed.add(new)
+		return after_rename(doc, old, new, *args, **kwargs)
+
+	def recording_export_doc(doc):
+		exported.add((doc.module, doc.name))
+		return export_doc(doc)
+
+	recorders = ExitStack()
+	inserted = recorders.enter_context(recording_inserts("DocType"))["DocType"]
+	recorders.enter_context(patch.object(DocType, "after_rename", recording_after_rename))
+	recorders.enter_context(patch.object(DocType, "export_doc", recording_export_doc))
+	add_cleanup = test_case.addClassCleanup if isinstance(test_case, type) else test_case.addCleanup
+	add_cleanup(_drop_new_doctypes, doctypes, inserted, renamed, exported)
+	add_cleanup(recorders.close)
 
 
-def _drop_new_doctypes(doctypes_before, tables_before):
-	frappe.db.rollback()
-	new_doctypes = set(frappe.get_all("DocType", pluck="name")) - doctypes_before
-	new_tables = set(frappe.db.get_tables(cached=False)) - tables_before
-	drop_test_doctypes(*new_doctypes, *(table[3:] for table in new_tables if table.startswith("tab")))
-	if frappe.db.db_type == "sqlite":
-		return
-	for sequence in (table for table in new_tables if table.endswith("_id_seq")):
-		frappe.db.sql_ddl(f"DROP SEQUENCE IF EXISTS `{sequence}`")
+def _drop_new_doctypes(doctypes_before, inserted, renamed, exported):
+	created = (inserted | renamed) - doctypes_before
+	for module, doctype in exported:
+		if doctype in created:
+			shutil.rmtree(get_doc_path(module, "DocType", doctype), ignore_errors=True)
+	# drop_test_doctypes also drops the table and sequence of a DocType whose row was rolled back
+	drop_test_doctypes(*created)
 
 
 def drop_columns(doctype: str, *fieldnames: str) -> None:
@@ -235,6 +263,25 @@ def recording_audit_records():
 
 	with patch.object(Document, "db_insert", recording_db_insert):
 		yield written
+
+
+def delete_audit_records_on_cleanup(test_case) -> None:
+	"""Delete the deletion records and permission logs the test writes, once it ends.
+
+	For tests where a commit, such as the one DDL makes on MariaDB, keeps them. Pass the class from
+	`setUpClass` to delete them when the class ends instead.
+	"""
+	add_cleanup = test_case.addClassCleanup if isinstance(test_case, type) else test_case.addCleanup
+	recorder = recording_audit_records()
+	written = recorder.__enter__()
+	add_cleanup(_delete_committed_audit_records, written)
+	add_cleanup(recorder.__exit__, None, None, None)
+
+
+def _delete_committed_audit_records(written: dict[str, set[str]]) -> None:
+	frappe.db.rollback()
+	delete_audit_records(written)
+	frappe.db.commit()  # a cleanup removes what the test committed; nosemgrep
 
 
 def delete_audit_records(written: dict[str, set[str]]) -> None:

@@ -8,7 +8,13 @@ from frappe.desk.form.load import get_docinfo, get_versions, getdoc, getdoctype
 from frappe.share import add as add_share
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import drop_test_doctypes
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_audit_records_on_cleanup,
+	delete_docs_if_committed,
+	drop_test_doctypes,
+	recording_audit_records,
+)
 from frappe.utils import get_user_by_email
 from frappe.utils.file_manager import save_file
 
@@ -24,12 +30,17 @@ class TestFormLoad(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
-		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
-		user.remove_roles(*[r.role for r in user.roles])
-		if cls._original_roles:
-			user.add_roles(*cls._original_roles)
+		with recording_audit_records() as audit_records:
+			user = frappe.get_doc("User", get_user_by_email("test@example.com"))
+			user.remove_roles(*[r.role for r in user.roles])
+			if cls._original_roles:
+				user.add_roles(*cls._original_roles)
+		delete_audit_records(audit_records)
 		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
+
+	def setUp(self):
+		delete_audit_records_on_cleanup(self)
 
 	def test_load(self):
 		getdoctype("DocType")
@@ -44,7 +55,9 @@ class TestFormLoad(IntegrationTestCase):
 
 	def test_fieldlevel_permissions_in_load(self):
 		setup_for_tests()
-		make_property_setter("Test Blog Post", "published", "permlevel", 1, "Int")
+		# changing the permissions commits on Postgres
+		permlevel = make_property_setter("Test Blog Post", "published", "permlevel", 1, "Int")
+		self.addCleanup(delete_docs_if_committed, "Property Setter", permlevel.name)
 		blog = frappe.get_doc(
 			{
 				"doctype": "Test Blog Post",
@@ -58,6 +71,7 @@ class TestFormLoad(IntegrationTestCase):
 		)
 
 		blog.insert()
+		self.addCleanup(delete_docs_if_committed, "Test Blog Post", blog.name)
 
 		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 
@@ -383,9 +397,11 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
-		for email, roles in cls._original_roles.items():
-			cls._set_roles(email, roles)
-		reset("Contact")
+		with recording_audit_records() as audit_records:
+			for email, roles in cls._original_roles.items():
+				cls._set_roles(email, roles)
+			reset("Contact")
+		delete_audit_records(audit_records)
 		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
 

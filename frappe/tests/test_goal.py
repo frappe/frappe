@@ -5,7 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_db_query import setup_patched_blog_post, setup_test_user
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import make_test_objects
+from frappe.tests.utils import drop_new_doctypes_on_cleanup, make_test_objects
 from frappe.utils import format_date, today
 from frappe.utils.goal import get_monthly_goal_graph_data, get_monthly_results
 
@@ -17,6 +17,10 @@ def make_events() -> list[str]:
 
 
 class TestGoal(IntegrationTestCase):
+	def setUp(self):
+		# the patched blog post adds a child table DocType, which commits
+		drop_new_doctypes_on_cleanup(self)
+
 	def test_get_monthly_results(self):
 		"""Test monthly aggregation values of a field"""
 		self.events = make_events()

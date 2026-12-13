@@ -19,6 +19,7 @@ from frappe.query_builder import Field
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import delete_audit_records_on_cleanup, drop_new_doctypes_on_cleanup
 from frappe.utils import get_user_by_email
 from frappe.utils.testutils import add_custom_field, clear_custom_fields
 
@@ -148,6 +149,9 @@ def setup_autoincrement_parent_doctypes():
 class TestDBQuery(IntegrationTestCase):
 	def setUp(self):
 		setup_for_tests()
+		# creating a DocType commits, so the rollback after a test does not remove it or its audit rows
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 		frappe.set_user("Administrator")
 
 	def test_basic(self):
@@ -1646,6 +1650,9 @@ class TestDBQuery(IntegrationTestCase):
 
 
 class TestReportView(IntegrationTestCase):
+	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
+
 	def test_get_count(self):
 		frappe.local.request = frappe._dict()
 		frappe.local.request.method = "GET"
