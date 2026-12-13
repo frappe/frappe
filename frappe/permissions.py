@@ -3,6 +3,7 @@
 import copy
 import functools
 from collections.abc import Iterable
+from uuid import UUID
 
 from pypika.terms import Not
 
@@ -959,7 +960,7 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 	they need the same rule as a plain set of denied names. As in queries, shared documents
 	are not hidden.
 	"""
-	names = [name for name in dict.fromkeys(cstr(name) for name in names) if name]
+	names = [name for name in dict.fromkeys(cstr(name) for name in names) if can_be_name(doctype, name)]
 	if not names:
 		return set()
 
@@ -984,6 +985,21 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 		)
 
 	return restricted
+
+
+def can_be_name(doctype: str, value: str) -> bool:
+	"""Return whether `value` fits the type of the DocType's `name` column, as Postgres rejects other values."""
+	autoname = frappe.get_meta(doctype).autoname
+	if autoname == "autoincrement":
+		return value.isdigit()
+
+	if autoname == "UUID":
+		try:
+			UUID(value)
+		except ValueError:
+			return False
+
+	return bool(value)
 
 
 def push_perm_check_log(log, debug=False):
