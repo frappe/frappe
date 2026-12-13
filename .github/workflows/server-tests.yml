@@ -94,6 +94,10 @@ jobs:
         # The database is thrown away after the job, so it skips the extra
         # writes that keep data safe after a crash.
         run: |
+          # Docker writes all pending data to disk before it creates a container,
+          # so make the kernel write early and leave Docker little to wait for.
+          sudo sysctl -q vm.dirty_background_bytes=16777216
+
           docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
             rnwood/smtp4dev:3.7.1 &
           smtp_pid=$!
@@ -138,17 +142,6 @@ jobs:
               path: ${{ env.UV_CACHE_DIR }}
               key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
               restore-keys: uv-${{ runner.os }}-py3.14-
-
-      # Branches that save the yarn cache start it empty, so it holds only
-      # the packages of the current lock files.
-      - id: yarn-cache
-        name: Restore yarn cache
-        background: true
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ steps.runner.outputs.yarn-cache-dir }}
-          key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
-          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('yarn-v2-{0}-', runner.os) || '' }}
 
       - id: runner
         name: Configure the runner
@@ -214,6 +207,22 @@ jobs:
         uses: awalsh128/cache-apt-pkgs-action@v1.6.3
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      # Docker waits for pending disk writes before it creates the containers,
+      # so the yarn cache download (over 1 GB) starts after them.
+      - name: Wait for the containers to be created
+        wait: containers
+
+      # Branches that save the yarn cache start it empty, so it holds only
+      # the packages of the current lock files.
+      - id: yarn-cache
+        name: Restore yarn cache
+        background: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('yarn-v2-{0}-', runner.os) || '' }}
 
       - name: Wait for the system packages
         wait: system
@@ -362,8 +371,8 @@ jobs:
           path: ${{ env.UV_CACHE_DIR }}
           key: ${{ steps.runner.outputs.uv-cache-key }}
 
-      - name: Wait for the site, Chromium and containers
-        wait: [site, chrome, containers]
+      - name: Wait for the site and Chromium
+        wait: [site, chrome]
 
       - name: Start Bench
         run: bench start &> "$GITHUB_WORKSPACE/bench_start.log" &
