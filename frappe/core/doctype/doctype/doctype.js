@@ -131,6 +131,7 @@ frappe.ui.form.on("DocType", {
 	},
 
 	on_tab_change: (frm) => {
+		frappe.form_builder?.store?.sync_with_fields_grid(frm);
 		let current_tab = frm.get_active_tab().label;
 
 		if (current_tab === "Form") {
