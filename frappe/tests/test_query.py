@@ -3492,7 +3492,12 @@ class TestQuery(IntegrationTestCase):
 		frappe.share.add_docshare(parent, shared, user, read=1)
 
 		columns = [{"label": "Document", "fieldname": "document", "fieldtype": "Link", "options": parent}]
-		data = [{"document": shared}, {"document": denied}, {"document": "Opening"}]
+		data = [
+			{"document": shared},
+			{"document": denied},
+			{"document": f"000{denied}"},
+			{"document": "Opening"},
+		]
 
 		with self.set_user(user):
 			visible_rows = get_filtered_data("ToDo", columns, data, user)
