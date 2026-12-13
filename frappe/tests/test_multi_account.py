@@ -262,6 +262,15 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual((browser.sid, browser.parked), (sid, parked))
 		self.assertEqual(browser.user, self.b)
 
+	def test_max_accounts_minimum(self):
+		settings = frappe.get_doc("System Settings")
+		settings.allow_multiple_accounts = 1
+		for value in (0, 1):
+			settings.max_accounts_per_browser = value
+			self.assertRaises(frappe.ValidationError, settings.validate_max_accounts_per_browser)
+		settings.max_accounts_per_browser = 2
+		settings.validate_max_accounts_per_browser()
+
 	def test_forged_parked_cookies_are_capped(self):
 		self.set_settings(max_accounts_per_browser=2)
 		browser = Browser()
@@ -316,8 +325,15 @@ class TestMultiAccount(IntegrationTestCase):
 		for method in ("list_accounts", "switch_account", "sign_out", "sign_out_all"):
 			response = browser.call(method, {"n": 0}, headers={"Origin": "https://evil.example.com"})
 			self.assertEqual(response.status_code, 400, method)
-		self.assertEqual(browser.call("switch_account", {"n": 0}, headers={"Origin": ""}).status_code, 400)
+		for origin in ("", "http://[localhost"):
+			response = browser.call("switch_account", {"n": 0}, headers={"Origin": origin})
+			self.assertEqual(response.status_code, 400, origin)
 		self.assertEqual(self.session_count(self.a), 1)
+
+	def test_origin_port_is_ignored(self):
+		browser = self.browser_with_a_and_b()
+		response = browser.call("list_accounts", headers={"Origin": f"{ORIGIN}:8443"})
+		self.assertEqual(response.status_code, 200)
 
 	def test_api_key_is_refused(self):
 		api_secret = generate_keys(self.a)["api_secret"]

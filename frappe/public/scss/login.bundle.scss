@@ -366,3 +366,7 @@ body {
 .page-card-head-text .otp-subtitle {
 	text-wrap: pretty;
 }
+
+.signed-in-accounts:has(.signed-in-accounts-list:empty) {
+	display: none;
+}

@@ -10,13 +10,14 @@ lives exactly as long as its session.
 
 import datetime
 import itertools
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote
 
 import frappe
 from frappe import _
 from frappe.auth import clear_cookies, validate_ip_address
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 from frappe.rate_limiter import rate_limit
+from frappe.realtime.util import get_hostname
 from frappe.sessions import delete_session, get_expired_threshold, get_expiry_in_seconds, hash_sid
 from frappe.utils import cint, get_datetime, get_fullname, now_datetime
 
@@ -139,8 +140,13 @@ def validate_request():
 		)
 
 	# A Guest request carries no CSRF token, so the origin is checked for every request instead.
+	# Only host names are compared: nginx forwards `Host` without the port.
 	origin = frappe.get_request_header("Origin")
-	if not origin or urlparse(origin).netloc != frappe.request.host:
+	try:
+		is_same_host = bool(origin) and get_hostname(origin) == get_hostname(frappe.request.host)
+	except ValueError:
+		is_same_host = False
+	if not is_same_host:
 		frappe.throw(_("Invalid Request"), frappe.CSRFTokenError)
 
 

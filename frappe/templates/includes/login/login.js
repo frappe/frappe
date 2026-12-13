@@ -404,12 +404,9 @@ frappe.ready(function () {
 	$(document).trigger('login_rendered');
 });
 
-login.show_signed_in_accounts = async function () {
+login.show_signed_in_accounts = function () {
 	if (!frappe.multi_account.is_enabled()) return;
-	const accounts = await frappe.multi_account.list();
-	if (!accounts.length) return;
-	frappe.multi_account.show_list($(".signed-in-accounts-list"), accounts);
-	$(".signed-in-accounts").removeClass("hidden");
+	frappe.multi_account.show_list($(".signed-in-accounts-list"));
 };
 
 var verify_token = function (event) {
