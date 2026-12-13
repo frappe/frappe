@@ -58,7 +58,8 @@ def collect_cancellation_blockers(
 	doctype: str, name: str, ignore_doctypes_on_cancel_all=None, limit: int | None = None
 ) -> tuple[list, bool]:
 	"""Walk the submitted linked documents, deepest documents first in the
-	result; past `limit` discovered documents, give up and report truncated."""
+	result; unreadable ones are neither returned nor traversed. Past `limit`
+	discovered documents, give up and report truncated."""
 	ignore_doctypes_on_cancel_all = frappe.parse_json(ignore_doctypes_on_cancel_all) or []
 
 	tree = SubmittableDocumentTree(doctype, name)
@@ -115,11 +116,13 @@ class SubmittableDocumentTree:
 					self.truncated = True
 					return defaultdict(list)
 				for linked_dt, linked_names in child_docs.items():
-					new_child_docs = (
-						set(linked_names)
+					new_child_docs = {
+						linked_name
+						for linked_name in set(linked_names)
 						- set(self.visited_documents.get(linked_dt, []))
 						- set(next_level_children[linked_dt])
-					)
+						if frappe.has_permission(linked_dt, doc=linked_name)
+					}
 					next_level_children[linked_dt].extend(new_child_docs)
 					for linked_name in new_child_docs:
 						self.depth_by_document[(linked_dt, linked_name)] = depth
