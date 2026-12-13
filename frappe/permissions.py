@@ -991,11 +991,11 @@ def can_be_name(doctype: str, value: str) -> bool:
 	"""Return whether `value` fits the type of the DocType's `name` column, as Postgres rejects other values."""
 	autoname = frappe.get_meta(doctype).autoname
 	if autoname == "autoincrement":
-		return value.isdigit()
+		return value.isascii() and value.isdigit() and int(value) < 2**63
 
 	if autoname == "UUID":
 		try:
-			UUID(value)
+			return str(UUID(value)) == value
 		except ValueError:
 			return False
 
