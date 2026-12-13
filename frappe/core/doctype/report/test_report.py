@@ -573,6 +573,22 @@ class TestReport(IntegrationTestCase):
 
 		self.assertListEqual(visible_rows, [{"name": allowed_user.name}, total_row])
 
+	def test_report_rows_keep_shared_documents_hidden_by_child_user_permissions(self):
+		from frappe.permissions import add_user_permission
+
+		suffix = frappe.generate_hash(length=6)
+		viewer = create_user(f"report-share-viewer-{suffix}@example.com", "System Manager")
+		shared_user = create_user(f"shared-report-{suffix}@example.com", "Blogger", "System Manager")
+		add_user_permission("Role", "Blogger", viewer.name, applicable_for="User")
+		frappe.share.add_docshare("User", shared_user.name, viewer.name, read=1)
+
+		columns = [{"label": "User", "fieldname": "user", "fieldtype": "Link", "options": "User"}]
+		data = [{"user": shared_user.name}]
+
+		with self.set_user(viewer.name):
+			self.assertTrue(frappe.has_permission("User", doc=shared_user.name))
+			self.assertListEqual(get_filtered_data("ToDo", columns, data, viewer.name), data)
+
 	# test for the `_format` method if report data doesn't have sort_by parameter
 	def test_format_method(self):
 		if frappe.db.exists("Report", "User Activity Report Without Sort"):
