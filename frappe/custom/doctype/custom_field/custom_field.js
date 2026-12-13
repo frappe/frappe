@@ -78,15 +78,6 @@ frappe.ui.form.on("Custom Field", {
 			},
 		});
 	},
-	label: function (frm) {
-		if (frm.doc.label && frappe.utils.has_special_chars(frm.doc.label)) {
-			frm.fields_dict["label_help"].disp_area.innerHTML =
-				'<font color = "red">' + __("Special Characters are not allowed") + "</font>";
-			frm.set_value("label", "");
-		} else {
-			frm.fields_dict["label_help"].disp_area.innerHTML = "";
-		}
-	},
 	fieldtype: function (frm) {
 		if (frm.doc.fieldtype == "Link") {
 			frm.fields_dict["options_help"].disp_area.innerHTML = __(
@@ -141,13 +132,3 @@ frappe.ui.form.on("Custom Field", {
 		});
 	},
 });
-
-frappe.utils.has_special_chars = function (t) {
-	var iChars = "!@#$%^&*()+=-[]\\';,./{}|\":<>?";
-	for (var i = 0; i < t.length; i++) {
-		if (iChars.indexOf(t.charAt(i)) != -1) {
-			return true;
-		}
-	}
-	return false;
-};
