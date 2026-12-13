@@ -160,15 +160,20 @@ frappe.ui.form.on("DocField", {
 });
 
 function render_form_builder(frm) {
-	if (frappe.form_builder && frappe.form_builder.doctype === frm.doc.name) {
+	if (
+		frappe.form_builder &&
+		frappe.form_builder.frm === frm &&
+		frappe.form_builder.doctype === frm.doc.name
+	) {
 		frappe.form_builder.setup_page_actions();
 		frappe.form_builder.store.fetch();
 		return;
 	}
 
 	if (frappe.form_builder) {
-		frappe.form_builder.wrapper = $(frm.fields_dict["form_builder"].wrapper);
+		frappe.form_builder.$wrapper = $(frm.fields_dict["form_builder"].wrapper);
 		frappe.form_builder.frm = frm;
+		frappe.form_builder.page = frm.page;
 		frappe.form_builder.doctype = frm.doc.name;
 		frappe.form_builder.customize = false;
 		frappe.form_builder.init(true);
