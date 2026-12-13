@@ -3395,6 +3395,28 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertListEqual([tuple(row) for row in rows], [(allowed, "Blogger")])
 
+	def test_link_search_pages_fetch_each_name_once(self):
+		from frappe.desk.search import search_widget
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}])
+		user = create_user("child-up-search-once@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+
+		last = insert_role_rows(parent, rows=["Blogger"])
+		first = insert_role_rows(parent, rows=["Blogger", "Blogger"])
+		# newer, so the third page's first batch of 12 rows ends with the first row of `first`
+		for _ in range(11):
+			insert_role_rows(parent, rows=["System Manager"])
+
+		with self.set_user(user), patch("frappe.desk.search.SEARCH_MIN_BATCH_SIZE", 1):
+			pages = [
+				search_widget(parent, "", start=start, page_length=1, filter_fields=["rows.role as role"])
+				for start in range(3)
+			]
+
+		self.assertListEqual([row[0] for page in pages for row in page], [first, first, last])
+
 	def test_uuid_parent_matches_child_rows(self):
 		from frappe.permissions import add_user_permission
 
