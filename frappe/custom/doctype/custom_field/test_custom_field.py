@@ -222,6 +222,38 @@ class TestCustomField(IntegrationTestCase):
 
 		field.delete()
 
+	def test_custom_field_rename_refuses_invalid_fieldname(self):
+		deleted_field = create_custom_field("ToDo", {"label": "Rename Deleted"}, is_system_generated=False)
+		deleted_field.delete()
+		field = create_custom_field("ToDo", {"label": "Rename Check"}, is_system_generated=False)
+
+		def drop_test_columns():
+			field.delete()
+			columns = (field.fieldname, deleted_field.fieldname)
+			frappe.db.drop_columns("ToDo", [c for c in columns if frappe.db.has_column("ToDo", c)])
+
+		self.addCleanup(drop_test_columns)
+
+		with self.set_user("test@example.com"):
+			for fieldname, message in (
+				("Rename Ref No", "special characters"),
+				("custom_" + "x" * 70, "limited to"),
+				("doctype", "reserved keyword"),
+				("save", "conflicting with meta object"),
+				("description_section", "already exists"),
+				(deleted_field.fieldname, "already present"),
+			):
+				with self.subTest(fieldname=fieldname):
+					with self.assertRaisesRegex(frappe.ValidationError, message):
+						rename_fieldname(field.name, fieldname)
+
+			rename_fieldname(field.name, field.fieldname)
+			rename_fieldname(field.name, "Custom_Rename_Done")
+
+		field.reload()
+		self.assertEqual(field.fieldname, "custom_rename_done")
+		self.assertIn("custom_rename_done", frappe.message_log[-1].message)
+
 	def test_delete_custom_fields(self):
 		doctype = "ToDo"
 		fields = [

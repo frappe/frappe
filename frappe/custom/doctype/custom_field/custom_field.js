@@ -116,15 +116,14 @@ frappe.ui.form.on("Custom Field", {
 					default: frm.doc.fieldname,
 				},
 				function (data) {
-					frappe
-						.xcall(
-							"frappe.custom.doctype.custom_field.custom_field.rename_fieldname",
-							{
-								custom_field: frm.doc.name,
-								fieldname: data.fieldname,
-							}
-						)
-						.then(() => frm.reload());
+					frappe.call({
+						method: "frappe.custom.doctype.custom_field.custom_field.rename_fieldname",
+						args: {
+							custom_field: frm.doc.name,
+							fieldname: data.fieldname,
+						},
+						callback: () => frm.reload_doc(),
+					});
 				},
 				__("Rename Fieldname"),
 				__("Rename")
