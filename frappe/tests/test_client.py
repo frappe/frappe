@@ -216,6 +216,8 @@ class TestClient(IntegrationTestCase):
 		frappe.local.cookie_manager = CookieManager()
 		frappe.local.login_manager = LoginManager()
 		frappe.local.login_manager.login_as("Administrator")
+		# the web server finds the session in the cache and writes its row
+		self.addCleanup(delete_session, frappe.session.sid)
 		params = {
 			"doctype": "DocType",
 			"fields": ["name", "modified"],
@@ -544,3 +546,12 @@ class TestMethodLookupErrors(IntegrationTestCase):
 
 		shown = tuple(m["message"] for m in frappe.local.message_log)
 		return type(ctx.exception), str(ctx.exception), shown
+
+
+def delete_session(sid):
+	from frappe.sessions import hash_sid
+
+	frappe.db.rollback()
+	frappe.db.delete("Sessions", {"sid": hash_sid(sid)})
+	frappe.cache.hdel("session", hash_sid(sid))
+	frappe.db.commit()  # nosemgrep

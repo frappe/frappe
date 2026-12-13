@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import zipfile
 from contextlib import contextmanager
+from functools import partial
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, call, patch
 
@@ -34,6 +35,7 @@ from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.tests.utils import drop_test_doctypes
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_files_path, get_user_by_email, set_request
+from frappe.utils.file_manager import delete_file
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.file.file import File
@@ -79,6 +81,8 @@ def make_test_image_file(private=False):
 		yield _test_file
 	finally:
 		_test_file.delete()
+		# rolling back an optimization writes the file again after the insert's rollback deleted it
+		frappe.db.after_rollback.add(partial(delete_file, _test_file.file_url))
 
 
 @contextmanager
@@ -105,6 +109,8 @@ def make_test_pdf_file(private=False):
 		yield _test_file
 	finally:
 		_test_file.delete()
+		# rolling back an optimization writes the file again after the insert's rollback deleted it
+		frappe.db.after_rollback.add(partial(delete_file, _test_file.file_url))
 
 
 class TestSimpleFile(IntegrationTestCase):
@@ -749,6 +755,8 @@ class TestFile(IntegrationTestCase):
 				"content": test_content1,
 			}
 		).insert()
+		# the insert's rollback deletes the file at the URL the test changes below
+		self.addCleanup(frappe.db.after_rollback.add, partial(delete_file, file1.file_url))
 
 		file1.file_url = "/private/files/../test.txt"
 		self.assertRaises(ValidationError, file1.save)
@@ -794,6 +802,8 @@ class TestFile(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 		test_file.make_thumbnail()
+		# a rollback does not remove the thumbnails written to disk
+		self.addCleanup(delete_file, test_file.thumbnail_url)
 		self.assertEqual(test_file.thumbnail_url, "/files/image_small.jpg")
 
 		# test web image without extension
@@ -806,6 +816,7 @@ class TestFile(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 		test_file.make_thumbnail()
+		self.addCleanup(delete_file, test_file.thumbnail_url)
 		self.assertTrue(test_file.thumbnail_url.endswith("_small.jpg"))
 
 		# test local image
@@ -813,6 +824,7 @@ class TestFile(IntegrationTestCase):
 		test_file.reload()
 		test_file.file_url = "/files/image_small.jpg"
 		test_file.make_thumbnail(suffix="xs", crop=True)
+		self.addCleanup(delete_file, test_file.thumbnail_url)
 		self.assertEqual(test_file.thumbnail_url, "/files/image_small_xs.jpg")
 
 		frappe.clear_messages()
@@ -1903,7 +1915,7 @@ class TestChildTableAttachments(IntegrationTestCase):
 		frappe.set_user("Administrator")
 
 	def make_unattached_file(self, content: bytes, is_private: int = 1):
-		return frappe.get_doc(
+		file = frappe.get_doc(
 			{
 				"doctype": "File",
 				"file_name": f"child_attach_{frappe.generate_hash(length=8)}.png",
@@ -1911,6 +1923,10 @@ class TestChildTableAttachments(IntegrationTestCase):
 				"is_private": is_private,
 			}
 		).insert(ignore_permissions=True)
+		# a toggle moves the file, and rolling it back moves it back after the insert's rollback
+		# deleted it, so delete it again after both
+		self.addCleanup(frappe.db.after_rollback.add, partial(delete_file, file.file_url))
+		return file
 
 	def make_parent_doc(self, **kwargs):
 		return frappe.get_doc({"doctype": self.parent_doctype, "title": "Test", **kwargs}).insert(
@@ -2591,7 +2607,8 @@ class TestFileOptimization(IntegrationTestCase):
 						"is_private": 1,
 					}
 				).insert()
-			self.addCleanup(second_file.delete)
+			# rolling back the optimization writes the file again after the insert's rollback deleted it
+			self.addCleanup(frappe.db.after_rollback.add, partial(delete_file, second_file.file_url))
 
 			second_file = frappe.get_doc("File", second_file.name)
 			second_url, second_content = second_file.file_url, second_file.get_content()
@@ -2608,10 +2625,11 @@ class TestFileOptimization(IntegrationTestCase):
 			original_content = source.get_content()
 			doctype, docname = make_test_doc()
 			copy = source.create_attachment_copy(doctype, docname)
-			self.addCleanup(copy.delete)
 
 			copy = frappe.get_doc("File", copy.name)
 			copy.optimize_file()
+			# optimizing the copy writes a file of its own, which no rollback removes
+			self.addCleanup(frappe.db.after_rollback.add, partial(delete_file, copy.file_url))
 
 			self.assertNotEqual(copy.file_url, source.file_url)
 			self.assertEqual(frappe.get_doc("File", source.name).get_content(), original_content)

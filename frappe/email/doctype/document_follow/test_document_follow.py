@@ -307,8 +307,10 @@ def delete_committed_follow_mail(user, event):
 		frappe.db.delete("Email Queue", {"name": ("in", list(queues))})
 	frappe.db.delete("Document Follow", {"user": user.name})
 	frappe.db.delete("Version", {"ref_doctype": "Event", "docname": event})
+	frappe.db.delete("Comment", {"reference_doctype": "Event", "reference_name": event})
+	# deleting the Event as a document would write the user's Event settings to the database
+	frappe.db.delete("Event", event)
 	frappe.db.commit()  # the test committed these rows; nosemgrep
-	delete_committed_docs("Event", event)
 	delete_committed_docs("User", user.name)
 
 

@@ -62,6 +62,10 @@ def read_disabled_apps() -> list[str]:
 	return json.loads(rows[0][0]) if rows and rows[0][0] else []
 
 
+def disabled_apps_row() -> str | None:
+	return frappe.db.get_value("DefaultValue", {"parent": "__global", "defkey": "disabled_apps"}, "defvalue")
+
+
 def write_disabled_apps(apps: list[str]):
 	frappe.db.set_global("disabled_apps", json.dumps(apps))
 	frappe.clear_cache()
@@ -121,6 +125,8 @@ class TestAppToggle(IntegrationTestCase):
 		super().setUp()
 		hook_calls.clear()
 		self.disabled_apps_before = read_disabled_apps()
+		# None when the site has no row, which the restore then deletes
+		self.disabled_apps_row = disabled_apps_row()
 		self.installed_apps_before = frappe.db.get_global("installed_apps")
 		self.addCleanup(self.restore_globals)
 
@@ -128,11 +134,11 @@ class TestAppToggle(IntegrationTestCase):
 		"""A toggle commits, so put back what it committed."""
 		frappe.db.rollback()
 		if (
-			read_disabled_apps() != self.disabled_apps_before
+			disabled_apps_row() != self.disabled_apps_row
 			or frappe.db.get_global("installed_apps") != self.installed_apps_before
 		):
 			frappe.db.set_global("installed_apps", self.installed_apps_before)
-			frappe.db.set_global("disabled_apps", json.dumps(self.disabled_apps_before))
+			frappe.db.set_global("disabled_apps", self.disabled_apps_row)
 			frappe.db.commit()  # nosemgrep
 		frappe.clear_cache()
 		frappe.client_cache.erase_persistent_caches()

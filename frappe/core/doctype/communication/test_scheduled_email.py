@@ -5,6 +5,7 @@ from frappe.core.doctype.communication.scheduled_email import (
 	send_scheduled_email_now,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs, delete_docs_if_committed
 from frappe.utils import add_days, get_datetime, now_datetime
 
 
@@ -118,6 +119,8 @@ class TestScheduledEmail(IntegrationTestCase):
 	def test_send_now_clears_the_schedule_and_dates_by_send_time(self):
 		name = self.schedule()
 		frappe.db.set_value("Communication", name, "communication_date", "2026-01-01 10:00:00")
+		# sending commits the email, its queue and the ToDo it is about
+		self.addCleanup(delete_sent_email, name, self.todo.name)
 
 		send_scheduled_email_now(name)
 
@@ -143,3 +146,14 @@ class TestScheduledEmail(IntegrationTestCase):
 	def test_writes_take_post_only(self):
 		for action in (cancel_scheduled_email, send_scheduled_email_now):
 			self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[action]), ["POST"])
+
+
+def delete_sent_email(communication, todo):
+	frappe.db.rollback()
+	delete_committed_docs(
+		"Email Queue", *frappe.get_all("Email Queue", {"communication": communication}, pluck="name")
+	)
+	delete_committed_docs("Communication", communication)
+	delete_committed_docs("ToDo", todo)
+	# setUp's account, on a site without a mail server
+	delete_docs_if_committed("Email Account", "_Test Scheduled Email")
