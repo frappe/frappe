@@ -109,7 +109,7 @@ onMounted(() => store.fetch());
 			font-size: var(--text-sm);
 			cursor: pointer;
 
-			&:not(.hovered) {
+			&.sortable-ghost:not(.hovered) {
 				position: relative;
 				background-color: transparent;
 				height: 60px;
