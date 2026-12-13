@@ -34,9 +34,7 @@ test.describe("List Paging", () => {
 		await load_more.click();
 		await expect(list_count).toContainText("300 of");
 
-		await page
-			.locator('.page-head .standard-actions [data-original-title="Reload List"]')
-			.click();
+		await page.locator('.page-head .page-icon-group [aria-label="Reload List"]').click();
 		await expect(list_count).toContainText("300 of");
 
 		await paging_pill(page, 500).click();

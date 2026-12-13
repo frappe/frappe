@@ -11,6 +11,7 @@
 #   - Denounce with minus prefix: -username or -platform:username.
 #   - Optional details after a space following the handle.
 0xD0M1M0
+aakvatech
 Abdeali099
 akurungadam
 Anish59312
@@ -29,9 +30,11 @@ gajjug004
 gavindsouza
 g-sowani
 harshp4114
+harshtandiya
 HenningWendtland
 humedi
 HusnaMa
+icrc-fdeniger
 itsdaveit
 jacob-salvi
 karm1000
@@ -42,6 +45,7 @@ mainshivam
 MarcCon
 marination
 mergify[bot]
+Mutantpenguin
 niraj2477
 Pandiyan5273
 PatrickDEissler

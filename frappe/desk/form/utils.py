@@ -11,6 +11,7 @@ import frappe.desk.form.meta
 from frappe import _
 from frappe.core.doctype.file.utils import extract_images_from_html
 from frappe.desk.form.document_follow import _follow_document
+from frappe.model import get_permitted_fields
 from frappe.query_builder.functions import Cast, IfNull
 from frappe.utils import strip_html
 
@@ -39,8 +40,6 @@ def add_comment(
 			"comment_type": "Comment",
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
-			"comment_email": frappe.utils.get_email_address(),
-			"comment_by": frappe.utils.get_fullname(),
 			"content": extract_images_from_html(reference_doc, content, is_private=True),
 		}
 	)
@@ -57,7 +56,7 @@ def validate_comment_content(content: str) -> None:
 		frappe.throw(_("Comment cannot be empty"), frappe.MandatoryError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_comment(name: str | int, content: str):
 	"""allow only owner to update comment"""
 	doc = frappe.get_doc("Comment", name)
@@ -77,7 +76,7 @@ def update_comment(name: str | int, content: str):
 	doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_comment_publicity(name: str, publish: bool):
 	doc = frappe.get_doc("Comment", name)
 	if frappe.session.user != doc.owner and "System Manager" not in frappe.get_roles():
@@ -87,7 +86,7 @@ def update_comment_publicity(name: str, publish: bool):
 	doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_next(
 	doctype: str,
 	value: str,
@@ -96,6 +95,10 @@ def get_next(
 	sort_order: str = "desc",
 	sort_field: str = "creation",
 ):
+	frappe.has_permission(doctype, "read", value, throw=True)
+	if sort_field not in get_permitted_fields(doctype, ignore_virtual=True):
+		frappe.throw(_("You cannot sort by {0}").format(sort_field), frappe.PermissionError)
+
 	prev = int(prev)
 	if not filters:
 		filters = []

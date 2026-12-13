@@ -412,17 +412,14 @@ class KanbanBoardSettings {
 		});
 
 		frappe.dom.freeze(__("Saving..."));
-		frappe
-			.call({ method: "frappe.client.save", args: { doc: this.doc } })
-			.then((r) => {
-				if (r.exc) return;
-				this.page.board_doc = r.message;
+		frappe.db
+			.set_value(this.doc.doctype, this.doc.name, this.doc)
+			.then(({ message }) => {
+				this.page.board_doc = message;
 				frappe.ui.toast({ message: __("Board settings saved"), type: "success" });
 				this.dialog.hide();
-				// clear current_board to force a full reload
-				this.page.current_board = null;
-				this.page.load_from_route();
+				this.page.reload_board();
 			})
-			.always(() => frappe.dom.unfreeze());
+			.finally(() => frappe.dom.unfreeze());
 	}
 }

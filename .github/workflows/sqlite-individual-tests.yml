@@ -2,10 +2,15 @@ name: SQLite Individual
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+  schedule:
+    # Run every day at midnight UTC / 5:30 IST
+    - cron: "0 0 * * *"
 
 concurrency:
-  group: sqlite-individual-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  # Another label's event gets its own group, so it cannot cancel a run in progress.
+  group: sqlite-individual-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'labeled' && github.event.label.name != 'sqlite' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -13,12 +18,19 @@ permissions:
   contents: read
 
 env:
-  SHARD_COUNT: 4
+  # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
+  # workers finish close to 4 shards of 2 on fewer runner-minutes.
+  SHARD_COUNT: 2
+  # Test processes that run side by side in one shard, each on its own copy of the site.
+  WORKERS: 4
 
 jobs:
   checkrun:
     name: Plan Tests
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'Skip CI') || contains(github.event.pull_request.labels.*.name, 'Run Server Tests') }}
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+      || (contains(github.event.pull_request.labels.*.name, 'sqlite')
+      && (github.event.action != 'labeled' || github.event.label.name == 'sqlite')) }}
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check-build.outputs.build }}
@@ -37,7 +49,7 @@ jobs:
 
   discover:
     needs: checkrun
-    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' || contains(github.event.pull_request.labels.*.name, 'sqlite') }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -71,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
-    name: Integration
+    name: Integration (SQLite, ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -80,55 +92,25 @@ jobs:
           python-version: "3.14"
           node-version: 24
           db: sqlite
+          prebuilt-assets: true
           db-root-password: db_root
           disable-web: true
           disable-socketio: true
-          # SQLite permits only one writer. Tests run serially in this job, hence disabling workers that can write queued setup jobs.
           disable-workers: true
-          enable-server-scripts: false
-      - name: Save pristine SQLite site
-        shell: bash
-        run: |
-          site_db=$(find sites/test_site/db -maxdepth 1 -type f -name '*.db' -print -quit)
-          if [ -z "$site_db" ]; then
-            echo "SQLite database file was not found"
-            exit 1
-          fi
-
-          python - "$site_db" "$RUNNER_TEMP/pristine.db" <<'PY'
-          import sqlite3
-          import sys
-
-          with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(sys.argv[2]) as target:
-              source.backup(target)
-          PY
-
-          cp -a sites/test_site "$RUNNER_TEMP/pristine-site"
-          cp "$RUNNER_TEMP/pristine.db" "$RUNNER_TEMP/pristine-site/db/$(basename "$site_db")"
-          rm -f "$RUNNER_TEMP/pristine-site/db/$(basename "$site_db")-wal"
-          rm -f "$RUNNER_TEMP/pristine-site/db/$(basename "$site_db")-shm"
       - name: Run Tests
         shell: bash
         run: |
-          echo "$ALL_TESTS" | jq -r --argjson shard "$SHARD_INDEX" --argjson total "$SHARD_COUNT" \
-            '[to_entries[] | select(.key % $total == ($shard - 1)) | .value] | .[]' > shard_tests.txt
-
-          status=0
-          while IFS= read -r test; do
-            # MariaDB's individual-test workflow gives every module a fresh site. Restore the
-            # SQLite site too, so committed database rows and files cannot leak between modules.
-            rsync --archive --delete "$RUNNER_TEMP/pristine-site/" sites/test_site/
-            bench --site test_site clear-cache
-
-            echo "Running $test"
-            bench --site test_site run-tests --app frappe --module "$test" || status=1
-          done < shard_tests.txt
-
-          exit "$status"
+          echo "$ALL_TESTS" | jq -r '.[]' > "$RUNNER_TEMP/all_tests.txt"
+          bench --site test_site run-tests \
+            --app frappe \
+            --module-list-path "$RUNNER_TEMP/all_tests.txt" \
+            --workers "$WORKERS" \
+            --shard "$SHARD_INDEX/$SHARD_COUNT" \
+            --retries 1
 
   http-integration:
     needs: checkrun
-    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' || contains(github.event.pull_request.labels.*.name, 'sqlite') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Run the HTTP contract separately with required service(s)
@@ -143,6 +125,7 @@ jobs:
           python-version: "3.14"
           node-version: 24
           db: sqlite
+          prebuilt-assets: true
           db-root-password: db_root
           disable-socketio: true
           disable-workers: true

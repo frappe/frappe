@@ -1,0 +1,73 @@
+export default {
+	name: "Doctype With HTML Tabs",
+	custom: 1,
+	actions: [],
+	doctype: "DocType",
+	engine: "InnoDB",
+	fields: [
+		{
+			fieldname: "title",
+			fieldtype: "Data",
+			label: "Title",
+			in_list_view: 1,
+		},
+		{
+			fieldname: "parent_entry",
+			fieldtype: "Link",
+			label: "Parent Entry",
+			options: "Doctype With HTML Tabs",
+			in_list_view: 1,
+		},
+		{
+			fieldname: "overview_tab",
+			fieldtype: "Tab Break",
+			label: "Overview",
+		},
+		{
+			fieldname: "overview_html",
+			fieldtype: "HTML",
+			label: "Overview HTML",
+		},
+		{
+			fieldname: "notes_tab",
+			fieldtype: "Tab Break",
+			label: "Notes",
+		},
+		{
+			fieldname: "notes_html",
+			fieldtype: "HTML",
+			label: "Notes HTML",
+			options: "<p>Static note</p>",
+		},
+		{
+			fieldname: "pricing_tab",
+			fieldtype: "Tab Break",
+			label: "Pricing",
+		},
+		{
+			fieldname: "pricing_html",
+			fieldtype: "HTML",
+			label: "Pricing HTML",
+			options: '<div class="pricing-placeholder"></div>',
+		},
+	],
+	modified_by: "Administrator",
+	module: "Custom",
+	owner: "Administrator",
+	permissions: [
+		{
+			create: 1,
+			delete: 1,
+			email: 1,
+			print: 1,
+			read: 1,
+			report: 1,
+			role: "System Manager",
+			share: 1,
+			write: 1,
+		},
+	],
+	autoname: "field:title",
+	sort_field: "creation",
+	sort_order: "ASC",
+};

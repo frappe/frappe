@@ -204,8 +204,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
 		const row_key = this.get_row_key();
 		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 
@@ -718,7 +717,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 		return {
 			initValue: (value) => {
-				return control.set_value(value);
+				const set = control.set_value(value);
+				// as a press on an empty form field does
+				if (!value && control.combobox) control.combobox.open();
+				return set;
 			},
 			setValue: (value) => {
 				control.set_value(value);
@@ -781,7 +783,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						reject();
 					}
 				})
-				.fail(reject);
+				.catch(reject);
 		});
 	}
 
@@ -1400,9 +1402,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						content: status[0],
 						editable: false,
 					};
-				} else {
-					// no status values found
-					this.remove_column_from_datatable(col);
 				}
 			} else if (col.field in d) {
 				let rendered_value = d[col.field];
@@ -1770,7 +1769,12 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					const selected_items = this.get_checked_items(true);
 
 					let extra_fields = [];
-					if (this.list_view_settings.disable_count) {
+					if (
+						this.list_view_settings.disable_count ||
+						(this.count_upper_bound &&
+							(this.total_count == this.count_upper_bound ||
+								this.total_count == null))
+					) {
 						extra_fields = [
 							{
 								fieldtype: "Check",
@@ -1882,7 +1886,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 									args,
 								});
 							} else {
-								open_url_post(frappe.request.url, args);
+								const { cmd, ...params } = args;
+								open_url_post(`/api/method/${cmd}`, params);
 							}
 
 							d.hide();
@@ -1946,8 +1951,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 				label: __("User Permissions"),
 				action: () => {
 					const args = {
-						doctype: "Report",
-						name: this.report_name,
+						allow: "Report",
+						for_value: this.report_name,
 					};
 					frappe.set_route("List", "User Permission", args);
 				},

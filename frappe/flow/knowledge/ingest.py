@@ -24,18 +24,21 @@ CHUNK_DOCTYPE = "Flow Knowledge Chunk"
 BATCH = 500
 
 
-def enqueue_ingestion(source: str, rebuild: bool = False) -> None:
+def enqueue_ingestion(source: str, rebuild: bool = False, deduplicate: bool = False) -> None:
 	frappe.enqueue(
 		"frappe.flow.knowledge.ingest.ingest_source",
 		queue="long",
 		enqueue_after_commit=True,
+		job_id=f"flow-knowledge-ingest-{source}" if deduplicate else None,
+		deduplicate=deduplicate,
 		source=source,
 		rebuild=rebuild,
 	)
 
 
 def sync_due_sources() -> None:
-	"""Daily scheduler: enqueue an incremental sweep for every auto-sync DocType source."""
+	"""Daily scheduler: rebuild sources missing from the vector store and enqueue an incremental
+	sweep for every other auto-sync DocType source."""
 	from frappe.flow.knowledge import store
 
 	# backups leave out the vector store, so a restored site has chunks but no table
@@ -43,13 +46,39 @@ def sync_due_sources() -> None:
 		for source in frappe.get_all("Flow Knowledge Source", pluck="name"):
 			enqueue_ingestion(source, rebuild=True)
 		return
+
+	missing = set()
+	# a rebuild purges chunks before a store of another width rejects the new ones
+	if store.table_dimension() == cint(frappe.get_cached_doc("Flow Knowledge Settings").embedding_dimension):
+		completed = frappe.get_all(
+			"Flow Knowledge Source", filters={"status": "Completed", "chunk_count": [">", 0]}, pluck="name"
+		)
+		missing = set(completed) - store.indexed_sources()
+	for source in missing:
+		enqueue_ingestion(source, rebuild=True, deduplicate=True)
 	sources = frappe.get_all(
 		"Flow Knowledge Source",
 		filters={"source_type": "DocType", "auto_sync": 1},
 		pluck="name",
 	)
-	for source in sources:
+	for source in set(sources) - missing:
 		enqueue_ingestion(source)
+
+
+def reembed_all() -> None:
+	"""Vectors only match the model that made them: drop them and rebuild every source."""
+	from frappe.flow.knowledge import store
+
+	sources = frappe.get_all("Flow Knowledge Source", pluck="name")
+	if not sources:
+		return
+	# the vector store has no rollback, so it goes once the new model is saved, before the jobs
+	frappe.db.after_commit.add(store.drop_table)
+	frappe.db.set_value(
+		"Flow Knowledge Source", {"name": ("in", sources)}, "status", "Pending", update_modified=False
+	)
+	for source in sources:
+		enqueue_ingestion(source, rebuild=True)
 
 
 def enqueue_reconciliation(source: str) -> None:
@@ -90,6 +119,9 @@ def _ingest_source(source: str, rebuild: bool) -> None:
 			_sync_doctype(doc, settings)
 		else:
 			_rebuild_single(doc, settings)
+	except _ModelChanged:
+		frappe.db.rollback()
+		return
 	except Exception:
 		frappe.db.rollback()
 		_mark_failed(source)
@@ -101,6 +133,17 @@ def _ingest_source(source: str, rebuild: bool) -> None:
 		update_modified=False,
 	)
 	frappe.db.commit()  # the status shows while the job runs; nosemgrep: frappe-manual-commit
+
+
+class _ModelChanged(Exception):
+	"""The embedding model changed during the run; the rebuild queued with the change redoes the source."""
+
+
+def _ensure_model_unchanged(settings) -> None:
+	# locked until the commit, so the model can't change before these vectors are written
+	model = frappe.db.get_single_value("Flow Knowledge Settings", "embedding_model", for_update=True)
+	if model != settings.embedding_model:
+		raise _ModelChanged
 
 
 def purge_source(source: str) -> None:
@@ -132,6 +175,7 @@ def _rebuild_single(doc, settings) -> None:
 	if not pieces:
 		return
 
+	_ensure_model_unchanged(settings)
 	store.ensure_table_for_dimension(cint(settings.embedding_dimension))
 
 	rows = []
@@ -250,6 +294,7 @@ def _embed_and_insert(doc, settings, to_embed) -> None:
 	for _, _, pieces in to_embed:
 		all_pieces.extend(pieces)
 	vectors = embed_texts(all_pieces)
+	_ensure_model_unchanged(settings)
 	store.ensure_table_for_dimension(cint(settings.embedding_dimension))
 
 	rows = []

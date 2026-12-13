@@ -16,11 +16,15 @@ from frappe.utils import cstr, encode
 Auth = Table("__Auth")
 MAX_PASSWORD_SIZE = 512
 
+PBKDF2_ROUNDS = 600_000
+
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
+	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
+	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
 )
 
 
@@ -42,6 +46,9 @@ def verify_password(pwd, hashed):
 	# hash saved before normalization, check raw input as before, rehash on match
 	if normalized != pwd and passlibctx.verify(pwd, hashed):
 		return True, True
+
+	if passlibctx.needs_update(hashed):
+		verify_against_placeholder(pwd)
 
 	return False, False
 
@@ -324,8 +331,11 @@ def get_encryption_key():
 	if "encryption_key" not in frappe.local.conf:
 		from frappe.installer import update_site_config
 
-		encryption_key = Fernet.generate_key().decode()
-		update_site_config("encryption_key", encryption_key)
+		# the cached config may predate a key another process has just written to the file
+		encryption_key = frappe.get_site_config().get("encryption_key")
+		if not encryption_key:
+			encryption_key = Fernet.generate_key().decode()
+			update_site_config("encryption_key", encryption_key)
 		frappe.local.conf.encryption_key = encryption_key
 
 	return frappe.local.conf.encryption_key

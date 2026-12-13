@@ -28,6 +28,7 @@ from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.doctype.flow_tool.flow_tool import sync_server_tools
 from frappe.installer import update_site_config
 from frappe.utils import get_bench_path
+from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 
 START_TIMEOUT = 30
@@ -51,6 +52,10 @@ INHERITED_ENV = (
 	"http_proxy",
 	"https_proxy",
 	"no_proxy",
+	# socket activation: the listening socket systemd passes, and when to give it back
+	"LISTEN_FDS",
+	"LISTEN_PID",
+	"FLOW_IDLE_EXIT_SECONDS",
 )
 
 
@@ -80,7 +85,7 @@ def _run_or_warn(step: Callable[[], object]) -> None:
 	"""A daemon that cannot come up must not fail the install or migrate."""
 	try:
 		step()
-	except (OSError, RuntimeError) as exc:
+	except (OSError, RuntimeError, LockTimeoutError) as exc:
 		click.secho(f"flow server not running: {exc}", fg="yellow")
 		click.secho("Run `bench flow-server setup` to finish setting it up.", fg="yellow")
 
@@ -237,7 +242,8 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	"""The daemon's command line and scrubbed environment, once no other daemon answers."""
 	if not _flow_bin().exists():
 		raise RuntimeError("flow server is missing from the bench environment; reinstall the Flow app")
-	if healthy():
+	# systemd holds the socket of a daemon it starts on demand, so the check would wait on itself
+	if "LISTEN_FDS" not in os.environ and healthy():
 		raise RuntimeError(f"a flow server already answers on {socket_path()}; stop it by hand")
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}

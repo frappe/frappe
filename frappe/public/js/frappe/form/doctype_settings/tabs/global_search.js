@@ -1,5 +1,5 @@
 // Reuses existing endpoints only:
-//  - Global Search Settings doc (read + client.save) for the allowed-list membership
+//  - Global Search Settings doc (read + frappe.db.set_value) for the allowed-list membership
 //  - get_global_search_field_options / update_global_search_fields for the field choices
 const API = "frappe.desk.doctype.global_search_settings.global_search_settings";
 const SETTINGS = "Global Search Settings";
@@ -117,11 +117,11 @@ function set_included(doctype, included) {
 		const exists = rows.some((r) => r.document_type === doctype);
 		if (included === exists) return;
 
-		settings.allowed_in_global_search = included
+		const allowed_in_global_search = included
 			? [...rows, { document_type: doctype }]
 			: rows.filter((r) => r.document_type !== doctype);
 
-		return frappe.call({ method: "frappe.client.save", args: { doc: settings } }).then(() => {
+		return frappe.db.set_value(SETTINGS, SETTINGS, { allowed_in_global_search }).then(() => {
 			frappe.ui.toast({
 				message: included
 					? __("Added to global search")

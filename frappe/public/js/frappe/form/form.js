@@ -168,7 +168,7 @@ frappe.ui.form.Form = class FrappeForm {
 
 		this.viewers = new frappe.ui.form.FormViewers({
 			frm: this,
-			parent: $('<div class="form-viewers d-flex"></div>').prependTo(this.page.page_actions),
+			parent: $('<div class="form-viewers flex"></div>').prependTo(this.page.page_actions),
 		});
 
 		// navigate records keyboard shortcuts
@@ -237,7 +237,7 @@ frappe.ui.form.Form = class FrappeForm {
 			action: () => this.print_doc(),
 			page: this.page,
 			description: __("Print document"),
-			condition: () => frappe.model.can_print(this.doctype, this) && !this.meta.issingle,
+			condition: () => frappe.model.can_print_doc(this),
 		});
 
 		let grid_shortcut_keys = [
@@ -351,7 +351,7 @@ frappe.ui.form.Form = class FrappeForm {
 		frappe.model.on(
 			me.doctype,
 			"*",
-			function (fieldname, value, doc, skip_dirty_trigger = false) {
+			function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 				// set input
 				if (doc.name == me.docname) {
 					if (!skip_dirty_trigger) {
@@ -368,7 +368,7 @@ frappe.ui.form.Form = class FrappeForm {
 						field.validate(value);
 
 					me.layout.schedule_refresh_dependency();
-					return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+					return me.script_manager.trigger(fieldname, doc.doctype, doc.name, old_value);
 				}
 			}
 		);
@@ -383,14 +383,19 @@ frappe.ui.form.Form = class FrappeForm {
 			frappe.model.on(
 				df.options,
 				"*",
-				function (fieldname, value, doc, skip_dirty_trigger = false) {
+				function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 					if (doc.parent == me.docname && doc.parentfield === df.fieldname) {
 						if (!skip_dirty_trigger) {
 							me.dirty();
 						}
 
 						me.fields_dict[df.fieldname].grid.set_value(fieldname, value, doc);
-						return me.script_manager.trigger(fieldname, doc.doctype, doc.name);
+						return me.script_manager.trigger(
+							fieldname,
+							doc.doctype,
+							doc.name,
+							old_value
+						);
 					}
 				}
 			);
@@ -602,6 +607,11 @@ frappe.ui.form.Form = class FrappeForm {
 		this.layout?.sections.forEach((section) => (section.expanded_by_user = false));
 		frappe.ui.form.close_grid_form();
 		this.viewers && this.viewers.parent.empty();
+		if (this.comment_box && this.docname !== docname) {
+			this.comment_drafts ??= {};
+			this.comment_drafts[this.docname] = this.comment_box.get_value();
+			this.comment_box.set_value(this.comment_drafts[docname] || "");
+		}
 		this.docname = docname;
 		this.setup_docinfo_change_listener();
 	}
@@ -1615,7 +1625,11 @@ frappe.ui.form.Form = class FrappeForm {
 		// trigger link fields which have default values set
 		if (this.is_new() && this.doc.__run_link_triggers) {
 			$.each(this.fields_dict, function (fieldname, field) {
-				if (field.df.fieldtype == "Link" && this.doc[fieldname]) {
+				if (
+					["Link", "Dynamic Link"].includes(field.df.fieldtype) &&
+					this.doc[fieldname] &&
+					field.get_options()
+				) {
 					// triggers add fetch, sets value in model and runs triggers
 					field.set_value(this.doc[fieldname], true);
 				}
@@ -1631,7 +1645,7 @@ frappe.ui.form.Form = class FrappeForm {
 				this.dashboard.clear_headline();
 				this.dashboard.set_headline_alert(
 					__("This form has been modified after you have loaded it") +
-						'<button class="btn btn-xs btn-primary pull-right" onclick="cur_frm.reload_doc()">' +
+						'<button class="btn btn-xs btn-primary float-right" onclick="cur_frm.reload_doc()">' +
 						__("Refresh") +
 						"</button>",
 					"alert-warning"
@@ -1740,6 +1754,11 @@ frappe.ui.form.Form = class FrappeForm {
 		}
 
 		if (this.meta.in_dialog || !this.in_form) {
+			return;
+		}
+
+		const [view, doctype, docname] = frappe.get_route();
+		if (view !== "Form" || doctype !== this.doctype || docname !== old) {
 			return;
 		}
 
@@ -1962,25 +1981,7 @@ frappe.ui.form.Form = class FrappeForm {
 	// Remove specific custom button by button Label
 	remove_custom_button(label, group) {
 		this.page.remove_inner_button(label, group);
-
-		// Remove actions from menu
 		delete this.custom_buttons[label];
-		let menu_item_label = group ? `${group} > ${label}` : label;
-		let $btn = this.page.is_in_group_button_dropdown(
-			this.page.menu,
-			"li > a.grey-link > span",
-			menu_item_label
-		);
-
-		if ($btn) {
-			let $linkBody = $btn.parent().parent();
-			if ($linkBody) {
-				// If last button, remove divider too
-				let $divider = $linkBody.next(".dropdown-divider");
-				if ($divider) $divider.remove();
-				$linkBody.remove();
-			}
-		}
 	}
 
 	scroll_to_element() {
@@ -1997,7 +1998,7 @@ frappe.ui.form.Form = class FrappeForm {
 			const id = decodeURIComponent(window.location.hash.substring(1));
 			const element = id && document.getElementById(id);
 			if (element) {
-				frappe.utils.scroll_to(element, true, 200, null, null, true);
+				frappe.utils.scroll_to(element, true, 200, $(".main-section"), null, true);
 			} else if (id) {
 				this.scroll_to_field(id) && history.replaceState(null, null, " ");
 			}
@@ -2508,6 +2509,15 @@ frappe.ui.form.Form = class FrappeForm {
 				return;
 			}
 
+			const dynamic_link = fields.find(
+				(df) => df.fieldname === fieldname && df.fieldtype === "Dynamic Link"
+			);
+			if (dynamic_link) {
+				new_doc[dynamic_link.options] = this.doctype;
+				new_doc[fieldname] = this.doc.name;
+				return;
+			}
+
 			// link is not on the parent, look for it in a mandatory child table
 			fields
 				.filter((df) => df.fieldtype === "Table" && df.options && df.reqd)
@@ -2590,7 +2600,8 @@ frappe.ui.form.Form = class FrappeForm {
 		let doctype = this.doctype;
 		let docname = this.docname;
 
-		if (this.doc && !this.is_new()) {
+		const opened_doc = frappe.get_doc(doctype, docname);
+		if (opened_doc && !opened_doc.__islocal) {
 			frappe.realtime.doc_subscribe(doctype, docname);
 		}
 		frappe.realtime.off("docinfo_update");
@@ -2608,7 +2619,7 @@ frappe.ui.form.Form = class FrappeForm {
 				return old_doc.name === doc.name;
 			});
 
-			if (action === "add") {
+			if (action === "add" && docindex === -1) {
 				frappe.model.docinfo[doctype][docname][key].push(doc);
 			}
 			if (docindex > -1) {

@@ -1,6 +1,55 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
+frappe.provide("frappe.tags");
+
+const tint = (hue) => [`--surface-${hue}-2`, `--ink-${hue}-8`];
+// Tag `color` option -> [background, text] tokens; Gray and Black match the badge's gray.
+const TAG_COLOR_TOKENS = {
+	Gray: ["--surface-gray-2", "--ink-gray-6"],
+	Black: ["--surface-gray-10", "--ink-base"],
+	...Object.fromEntries(
+		[
+			"Blue",
+			"Green",
+			"Red",
+			"Pink",
+			"Orange",
+			"Amber",
+			"Yellow",
+			"Cyan",
+			"Teal",
+			"Violet",
+			"Purple",
+		].map((name) => [name, tint(name.toLowerCase())])
+	),
+};
+
+Object.assign(frappe.tags, {
+	colors: {},
+
+	// One call per page; reset_colors() makes the next call fetch again.
+	load_colors() {
+		if (!frappe.tags._colors_promise) {
+			frappe.tags._colors_promise = frappe
+				.xcall("frappe.desk.doctype.tag.tag.get_tag_colors", {}, "GET")
+				.then((colors) => (frappe.tags.colors = colors || {}))
+				.catch(() => (frappe.tags._colors_promise = null));
+		}
+		return frappe.tags._colors_promise;
+	},
+
+	reset_colors() {
+		frappe.tags._colors_promise = null;
+	},
+
+	/** Inline style for a tag pill in its stored colour, or "" when the tag has none. */
+	color_style(tag) {
+		const tokens = TAG_COLOR_TOKENS[frappe.tags.colors[tag]];
+		return tokens ? `background-color: var(${tokens[0]}); color: var(${tokens[1]});` : "";
+	},
+});
+
 frappe.ui.Tags = class {
 	constructor({ parent, placeholder, tagsList, onTagAdd, onTagRemove, onTagClick, onChange }) {
 		this.tagsList = tagsList || [];
@@ -146,11 +195,17 @@ frappe.ui.Tags = class {
 				this.onTagClick(label);
 			});
 		}
+		const paint = () => {
+			const style = frappe.tags.color_style(label);
+			if (style) $tag.removeAttr("data-theme").attr("style", style);
+		};
+		paint();
+		frappe.tags.load_colors().then(paint);
 		return $tag;
 	}
 
 	get_tag_theme(label) {
-		// same tag → same color, spread over the badge's curated themes
+		// same tag → same color; desk_tag_color in tag.py stores this colour on new Desk tags
 		const themes = ["blue", "green", "amber", "red", "violet"];
 		let hash = 0;
 		for (let i = 0; i < label.length; i++) {

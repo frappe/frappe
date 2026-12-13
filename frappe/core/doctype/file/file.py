@@ -31,6 +31,7 @@ from frappe.permissions import (
 )
 from frappe.utils import (
 	cint,
+	cstr,
 	get_link_to_form,
 	get_table_name,
 	get_url,
@@ -210,6 +211,10 @@ class File(Document):
 		attachment.flags.copy_from_existing_file = True
 		return attachment.insert(ignore_permissions=ignore_permissions)
 
+	def before_validate(self):
+		# here, not in validate(): a File subclass may skip super().validate()
+		self.validate_attachment_change()
+
 	def validate(self):
 		if self.is_folder:
 			if self.file_url:
@@ -237,6 +242,27 @@ class File(Document):
 		self.validate_file_url()
 		self.validate_file_on_disk()
 		self.file_size = frappe.form_dict.file_size or self.file_size
+
+	def validate_attachment_change(self):
+		"""Apply the stored row's permission and protection before its document or content changes."""
+		doc_before_save = self.get_doc_before_save()
+		if not doc_before_save or self.flags.ignore_permissions or frappe.flags.in_install:
+			return
+
+		is_moved = any(
+			cstr(self.get(fieldname)) != cstr(doc_before_save.get(fieldname))
+			for fieldname in ("attached_to_doctype", "attached_to_name")
+		)
+		if is_moved:
+			doc_before_save.check_permission("write")
+
+		is_stored_blob = (
+			self.get("blob") and self.has_value_changed("blob") and self.blob == self.flags.stored_blob
+		)
+		if is_moved or (
+			not is_stored_blob and (self.has_value_changed("file_url") or self.has_value_changed("blob"))
+		):
+			doc_before_save.validate_protected_file()
 
 	def validate_attachment_references(self):
 		if not self.attached_to_doctype:
@@ -570,7 +596,8 @@ class File(Document):
 				exc=frappe.MandatoryError,
 			)
 		elif not self.file_name and self.file_url:
-			self.file_name = self.file_url.split("/")[-1].split("?")[0]
+			stem, ext = os.path.splitext(self.file_url.split("/")[-1].split("?")[0])
+			self.file_name = stem[: max(0, frappe.db.VARCHAR_LEN - len(ext))] + ext[: frappe.db.VARCHAR_LEN]
 		else:
 			self.file_name = re.sub(r"/", "", self.file_name)
 
@@ -651,6 +678,13 @@ class File(Document):
 			ref_doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 		except DoesNotExistError:
 			return
+		except ImportError:
+			if (
+				frappe.db.exists("DocType", self.attached_to_doctype)
+				and frappe.get_meta(self.attached_to_doctype).protect_attached_files
+			):
+				raise
+			return
 
 		if ref_doc.docstatus == 0:
 			# If the document is not submitted yet, users can correct wrong attachments
@@ -664,7 +698,7 @@ class File(Document):
 			return
 
 		frappe.throw(
-			msg=_("This file is attached to a protected document and cannot be deleted."),
+			msg=_("This file is attached to a protected document and cannot be changed or deleted."),
 			title=_("Protected File"),
 		)
 
@@ -938,7 +972,7 @@ class File(Document):
 		if actual_file_url != self.file_url:
 			frappe.throw(_("The File URL does not belong to this File record"), frappe.PermissionError)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def optimize_file(self):
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		if self.is_folder:
@@ -988,8 +1022,8 @@ class File(Document):
 		"""Unique URL contains file ID in URL to speed up permisison checks."""
 		from urllib.parse import urlencode
 
-		if self.is_private:
-			return self.file_url + "?" + urlencode({"fid": self.name})
+		if self.is_private and self.file_url.startswith("/private/files/"):
+			return quote(self.file_url) + "?" + urlencode({"fid": self.name})
 		else:
 			return self.file_url
 

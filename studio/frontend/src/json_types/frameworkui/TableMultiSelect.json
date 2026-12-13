@@ -26,13 +26,34 @@
         "disabled": {
           "type": "boolean"
         },
+        "panel": {
+          "type": "boolean"
+        },
         "creatable": {
           "type": "boolean"
+        },
+        "titles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "doctype"
       ],
+      "additionalProperties": false
+    },
+    "TableMultiSelectSlots": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "object"
+        },
+        "description": {
+          "type": "object"
+        }
+      },
       "additionalProperties": false
     }
   }

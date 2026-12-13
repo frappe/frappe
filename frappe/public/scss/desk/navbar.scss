@@ -1,4 +1,9 @@
 .navbar {
+	@media print {
+		display: none;
+	}
+
+	perspective: 3200px;
 	height: $navbar-height;
 	background: var(--navbar-bg);
 	border-bottom: 1px solid var(--border-color);
@@ -139,6 +144,10 @@
 		ul[hidden] {
 			display: block !important;
 		}
+
+		li:not([aria-selected="true"]) .awesomebar-enter-hint {
+			display: none;
+		}
 	}
 
 	.modal-divider {
@@ -154,10 +163,11 @@
 
 .cool-awesomebar-modal-footer {
 	padding: 10px !important;
+	border-top: 1px solid var(--outline-gray-1);
 }
 
 .awesomebar-modal-footer {
-	font-size: 12px;
+	font-size: var(--text-xs);
 
 	.help-navigation {
 		display: flex;
@@ -181,27 +191,5 @@
 			padding: 2px 4px;
 			display: inline-flex;
 		}
-	}
-}
-
-.navbar.bg-dark {
-	.dropdown-menu {
-		font-size: 0.75rem;
-		background-color: $dark;
-		border-radius: 0;
-	}
-
-	.nav-link {
-		white-space: nowrap;
-		color: $light;
-
-		&:hover {
-			color: $primary;
-		}
-	}
-
-	.nav-item {
-		padding: 0rem 1rem;
-		@extend .my-auto;
 	}
 }

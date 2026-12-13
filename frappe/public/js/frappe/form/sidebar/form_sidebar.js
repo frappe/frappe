@@ -61,6 +61,7 @@ frappe.ui.form.Sidebar = class {
 			this.frm.attachments.refresh();
 			this.frm.shared.refresh();
 
+			Object.assign(frappe.tags.colors, this.frm.get_docinfo()?.tag_colors);
 			this.frm.tags && this.frm.tags.refresh(this.frm.get_docinfo()?.tags);
 
 			this.refresh_web_view_count();
@@ -75,10 +76,12 @@ frappe.ui.form.Sidebar = class {
 
 		$(this.sidebar)
 			.find(".sidebar-meta-details " + classes.join(", "))
-			.tooltip()
 			.on("click", (e) => {
 				frappe.utils.copy_to_clipboard($(e.currentTarget).attr("data-copy"));
 			});
+
+		let $name = $(this.sidebar).find(".sidebar-meta-details .form-name-copy");
+		if ($name.length) frappe.ui.tooltip($name, { text: $name.attr("data-copy"), delay: 0 });
 	}
 
 	setup_editable_title() {
@@ -179,25 +182,17 @@ frappe.ui.form.Sidebar = class {
 	show_auto_repeat_status() {
 		if (this.frm.meta.allow_auto_repeat && this.frm.doc.auto_repeat) {
 			const me = this;
-			frappe.call({
-				method: "frappe.client.get_value",
-				args: {
-					doctype: "Auto Repeat",
-					filters: {
-						name: this.frm.doc.auto_repeat,
-					},
-					fieldname: ["frequency"],
-				},
-				callback: function (res) {
+			frappe.db
+				.get_value("Auto Repeat", { name: this.frm.doc.auto_repeat }, "frequency")
+				.then(({ message }) => {
 					let el = me.sidebar.find(".auto-repeat-status");
-					el.find("span").html(__("Repeats {0}", [__(res.message.frequency)]));
+					el.find("span").html(__("Repeats {0}", [__(message.frequency)]));
 					el.closest(".sidebar-section").removeClass("hidden");
 					el.show();
 					el.on("click", function () {
 						frappe.set_route("Form", "Auto Repeat", me.frm.doc.auto_repeat);
 					});
-				},
-			});
+				});
 		}
 	}
 
@@ -270,6 +265,7 @@ frappe.ui.form.Sidebar = class {
 				doctype: this.frm.doctype,
 				name: this.frm.docname,
 			},
+			type: "QUERY",
 			callback: (r) => {
 				// docinfo will be synced
 				if (callback) callback(r.docinfo);

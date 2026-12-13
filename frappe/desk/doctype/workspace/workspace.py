@@ -13,7 +13,7 @@ from frappe.desk.utils import validate_route_conflict
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
 from frappe.modules.export_file import delete_folder, export_to_files
-from frappe.utils import strip_html
+from frappe.utils import get_user_display_id, strip_html
 from frappe.utils.html_utils import sanitize_html
 
 
@@ -771,7 +771,7 @@ def get_report_type(report):
 	return report_type in ["Query Report", "Script Report", "Custom Report"]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def new_page(new_page: dict):
 	# frappe auto-parses JSON-looking string args back into objects before this runs, so
 	# `new_page` may already be a dict; only `loads` it when it's still a string.
@@ -795,7 +795,7 @@ def new_page(new_page: dict):
 
 	elif not frappe.has_permission(doctype="Workspace", ptype="create"):
 		frappe.flags.error_message = _("User {0} does not have the permission to create a Workspace.").format(
-			frappe.bold(frappe.session.user)
+			frappe.bold(get_user_display_id())
 		)
 		raise frappe.PermissionError
 
@@ -933,14 +933,16 @@ def add_to_sidebar(workspace):
 	#
 	# The computed branch is still the common one, and it needs no link: `get_module_contents`
 	# reads public workspaces, so a workspace appears in a computed base on its own.
-	shells = frappe.get_all("Sidebar", filters={"module": workspace.module}, pluck="name")
+	shells = frappe.get_all(
+		"Sidebar", filters={"module": workspace.module, "not_a_desk_shell": 0}, pluck="name"
+	)
 	if not shells:
 		return
 
 	# Already listed by a shipped sidebar, in any of the module's shells.
 	for shell in shells:
 		sidebar = frappe.get_cached_doc("Sidebar", shell)
-		if any(item.link_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
+		if any(item.item_type == "Workspace" and item.link_to == workspace.name for item in sidebar.items):
 			return
 
 	add_site_sidebar_item(
@@ -993,7 +995,7 @@ def add_private_to_sidebar(workspace):
 		add_user_sidebar_item(module, workspace.for_user, row)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_page(name: str, public: str | int, new_widgets: dict, blocks: str):
 	public = frappe.parse_json(public)
 
@@ -1026,7 +1028,7 @@ def save_page(name: str, public: str | int, new_widgets: dict, blocks: str):
 	return {"name": name, "public": public, "label": doc.label}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_page(name: str, title: str, icon: str, indicator_color: str, parent: str, public: str | int):
 	public = frappe.parse_json(public)
 	doc = frappe.get_doc("Workspace", name)
@@ -1090,7 +1092,7 @@ def update_page(name: str, title: str, icon: str, indicator_color: str, parent: 
 	return {"name": title, "public": public, "label": new_name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_manageable_workspaces():
 	"""Workspaces the current user may manage in the Manage Workspaces dialog.
 
@@ -1105,16 +1107,29 @@ def get_manageable_workspaces():
 		filters = {}
 	else:
 		filters = {"public": 0, "for_user": frappe.session.user}
-	return frappe.get_all(
+	workspaces = frappe.get_all(
 		"Workspace",
 		fields=fields,
 		filters=filters,
 		order_by="public desc, sequence_id asc",
 		ignore_permissions=True,
 	)
+	if owners := {w.for_user for w in workspaces if w.for_user}:
+		emails = dict(
+			frappe.get_all(
+				"User",
+				filters=[["name", "in", owners], ["name", "not in", frappe.STANDARD_USERS]],
+				fields=["name", "email"],
+				as_list=True,
+			)
+		)
+		for workspace in workspaces:
+			if workspace.for_user:
+				workspace.owner_display_id = emails.get(workspace.for_user) or workspace.for_user
+	return workspaces
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_workspace_settings(name: str):
 	"""Effective, editable metadata for the Manage Workspaces dialog.
 
@@ -1168,7 +1183,7 @@ def get_workspace_settings(name: str):
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_workspace_settings(
 	name: str,
 	title: str | None = None,
@@ -1264,7 +1279,7 @@ def update_workspace_settings(
 	return workspace_payload(name=new_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_page(name: str):
 	"""Delete a custom workspace from the Manage Workspaces dialog."""
 	doc = frappe.get_doc("Workspace", name)
@@ -1283,7 +1298,7 @@ def delete_page(name: str):
 	return workspace_payload()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_assignable_modules():
 	"""Modules a workspace can be assigned to, as `{module, label, app_name, app_title}`.
 
@@ -1340,7 +1355,7 @@ def validate_assignable_module(module: str) -> None:
 		frappe.throw(_("{0} is not a module you can assign a workspace to.").format(frappe.bold(module)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_workspace_module(name: str, module: str):
 	"""Move a workspace to another module, which is also what moves it between docks."""
 	doc = frappe.get_doc("Workspace", name)

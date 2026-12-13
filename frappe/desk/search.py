@@ -13,6 +13,7 @@ import frappe
 from frappe import _, bold, is_whitelisted
 from frappe.app_state import get_disabled_modules
 from frappe.database.schema import SPECIAL_CHAR_PATTERN
+from frappe.handler import is_valid_http_method
 from frappe.model import get_permitted_fields
 from frappe.model.qb_query import get_order_by
 from frappe.permissions import has_permission
@@ -61,7 +62,7 @@ class LinkSearchResults(TypedDict):
 
 
 # this is called by the Link Field
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=60, stale_while_revalidate=5 * 60)
 def search_link(
 	doctype: str,
@@ -148,7 +149,7 @@ def make_dict_from_filter_list(filters: list) -> dict:
 
 
 # this is called by the search box
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def search_widget(
 	doctype: str,
 	txt: str,
@@ -180,6 +181,10 @@ def search_widget(
 			)
 			ignore_user_permissions = False
 
+	if ignore_user_permissions:
+		# past user permissions, return only what a link dropdown shows
+		searchfield, filter_fields = None, None
+
 	start = cint(start)
 	page_length = cint(page_length)
 
@@ -205,6 +210,7 @@ def search_widget(
 		filters = {}
 
 	if query:  # Query = custom search query i.e. python function
+		query = frappe.override_whitelisted_method(query)
 		meta = frappe.get_meta(doctype)
 		# For translated doctypes, pass empty txt, no offset and a large page_length so the custom
 		# query returns all records without SQL-level text filtering or paging; Python-level
@@ -220,7 +226,9 @@ def search_widget(
 			frappe.flags.ignore_user_permissions_for_doctype = doctype
 
 		try:
-			is_whitelisted(frappe.get_attr(query))
+			query_fn = frappe.get_attr(query)
+			is_whitelisted(query_fn)
+			is_valid_http_method(query_fn)
 			# guarded by is_whitelisted above
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 			values = frappe.call(
@@ -395,6 +403,9 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 		# a read-only or hidden field has no search box, so only a crafted request names it
 		return not any(field.read_only or field.hidden for field in fields)
 
+	if not can_fill_form(form_doctype):
+		return False
+
 	meta = frappe.get_meta(form_doctype)
 	matched_child_field = None
 	locked_child_field = False
@@ -495,6 +506,16 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 	return True
 
 
+def can_fill_form(doctype: str) -> bool:
+	"""Whether the user may create or edit `doctype`, or for a child table, a form that holds it."""
+	from frappe.desk.form.linked_with import get_parent_doctypes
+
+	forms = get_parent_doctypes([doctype])[doctype] if frappe.is_table(doctype) else [doctype]
+	return any(
+		has_permission(form, ptype, print_logs=False) for form in forms for ptype in ("create", "write")
+	)
+
+
 def get_std_fields_list(meta, key):
 	# get additional search fields
 	sflist = ["name"]
@@ -564,17 +585,22 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	value = _(key.name if as_dict else key[0])
-	return (cstr(value).casefold().startswith(query.casefold()) is not True, value)
+	name = cstr(key.name if as_dict else key[0])
+	value = _(name)
+	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
 
 
 def filter_translated(values: list, txt: str, get_values: Callable[[Any], list]) -> list:
-	"""Return rows where a translated value from `get_values(row)` contains txt as `LIKE %txt%` would match it."""
+	"""Return rows where a value from `get_values(row)` or its translation contains txt as `LIKE %txt%` would."""
 	if not txt:
 		return values
 
 	return [
-		row for row in values if any(like_contains(_(cstr(value)) or "", txt) for value in get_values(row))
+		row
+		for row in values
+		if any(
+			like_contains(text, txt) for value in get_values(row) for text in (cstr(value), _(cstr(value)))
+		)
 	]
 
 
@@ -603,15 +629,16 @@ def find_like_part(value: str, part: str, start: int) -> int:
 
 
 def get_translated_relevance(name: str, txt: str) -> float:
-	"""Position of txt in the translated name, like the SQL `_relevance` (no match ranks last)."""
-	position = _(cstr(name)).casefold().find(txt.replace("%", "").casefold())
-	return math.inf if position < 0 else position
+	"""Position of txt in the name or its translation, like the SQL `_relevance` (no match ranks last)."""
+	txt = txt.replace("%", "").casefold()
+	positions = (text.casefold().find(txt) for text in (cstr(name), _(cstr(name))))
+	return min((position for position in positions if position >= 0), default=math.inf)
 
 
 MAX_MENTIONS_PAGE_LENGTH = 20
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_names_for_mentions(search_term: str, page_length: int = 10):
 	if not search_term or not search_term.strip():
 		return []
@@ -652,7 +679,7 @@ def get_user_groups():
 	return frappe.get_all("User Group", fields=["name as id", "name as value"], update={"is_group": True})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def awesomebar_search(txt: str) -> list[dict]:
 	"""Collect extra Awesome Bar results from the `awesomebar_search` hook.
 
@@ -719,7 +746,7 @@ def _normalize_awesomebar_result(item) -> dict | None:
 	return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_link_title(doctype: str, docname: str | int):
 	meta = frappe.get_meta(doctype)
 

@@ -92,14 +92,14 @@ frappe.ui.Card = class Card {
 	hide() {
 		this.display = false;
 		this.parent.removeAttr("data-show");
-		this.card.removeClass("d-inline-flex");
+		this.card.removeClass("inline-flex");
 		this.card.addClass("hidden");
 	}
 	show() {
 		this.display = true;
 		this.parent.attr("data-show", "");
 		this.popper && this.popper.update();
-		this.card.addClass("d-inline-flex");
+		this.card.addClass("inline-flex");
 		this.card.removeClass("hidden");
 	}
 	get_dismiss_key() {

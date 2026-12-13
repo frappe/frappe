@@ -67,6 +67,7 @@ frappe.ui.PrintPages = class PrintPages {
 		const band = (part) => (part ? part.getBoundingClientRect().height * scale : 0);
 		const head = band(frame?.tHead);
 		const foot = band(frame?.tFoot);
+		const tail = frame?.tFoot || sheet.querySelector(":scope > .print-footer-once");
 		const tables = [...sheet.querySelectorAll("table")]
 			.filter(
 				(table) =>
@@ -95,10 +96,12 @@ frappe.ui.PrintPages = class PrintPages {
 					cells: { tHead: widths(table.tHead), tFoot: widths(table.tFoot) },
 				};
 			});
-		const total = Math.max(
-			sheet.clientHeight - pad_top - parseFloat(style.paddingBottom),
-			...[...sheet.children].map((el) => y(el.getBoundingClientRect().bottom))
-		);
+		const total = tail
+			? y(tail.getBoundingClientRect().top)
+			: Math.max(
+					sheet.clientHeight - pad_top - parseFloat(style.paddingBottom),
+					...[...sheet.children].map((el) => y(el.getBoundingClientRect().bottom))
+			  );
 
 		const fit = (start, limit) => {
 			const room = limit - start;
@@ -131,7 +134,7 @@ frappe.ui.PrintPages = class PrintPages {
 				: [];
 			const room =
 				height - (pages.length ? head : 0) - repeat.reduce((sum, t) => sum + t.height, 0);
-			const fits = total - start <= room;
+			const fits = total - start <= room - band(tail);
 			const open = (at) => tables.filter((t) => t.top < at - 0.5 && t.bottom > at + 0.5);
 			let limit = fits ? total : start + room - foot;
 			if (!fits) limit -= Math.max(0, ...open(limit).map((t) => t.foot));
@@ -145,6 +148,7 @@ frappe.ui.PrintPages = class PrintPages {
 		return {
 			pages,
 			frame,
+			tail,
 			y,
 			scale,
 			width: rect.width * scale,
@@ -353,10 +357,44 @@ frappe.ui.PrintPages = class PrintPages {
 
 	static paginate({ sheet, breaks }) {
 		const doc = sheet.ownerDocument;
-		const layout = this.find_breaks({ sheet, breaks });
-		if (!layout || layout.pages.length < 2) return [];
-
 		const style = getComputedStyle(sheet);
+		const inline_style = sheet.style.cssText;
+		const start_padding = parseFloat(
+			style.direction === "rtl" ? style.paddingRight : style.paddingLeft
+		);
+		const content_width =
+			sheet.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+		let shrink =
+			sheet.scrollWidth > sheet.clientWidth + 1
+				? Math.max(0.5, content_width / (sheet.scrollWidth - start_padding))
+				: 1;
+		if (shrink < 1) {
+			[
+				"width",
+				"min-width",
+				"max-width",
+				"min-height",
+				"padding-top",
+				"padding-right",
+				"padding-bottom",
+				"padding-left",
+			]
+				.map((prop) => [prop, style.getPropertyValue(prop)])
+				.filter(([, value]) => value.endsWith("px"))
+				.forEach(([prop, value]) =>
+					sheet.style.setProperty(prop, `${parseFloat(value) / shrink}px`, "important")
+				);
+			if (shrink > 0.5 && sheet.scrollWidth > sheet.clientWidth + 1) {
+				sheet.style.cssText = inline_style;
+				shrink = 1;
+			}
+		}
+		const layout = this.find_breaks({ sheet, breaks });
+		if (!layout || (layout.pages.length < 2 && shrink === 1)) {
+			sheet.style.cssText = inline_style;
+			return [];
+		}
+
 		const layers = ["::before", "::after"]
 			.map((pseudo) => getComputedStyle(sheet, pseudo))
 			.filter((layer) => layer.content !== "none" && layer.backgroundImage !== "none");
@@ -416,6 +454,7 @@ frappe.ui.PrintPages = class PrintPages {
 				boxShadow: style.boxShadow,
 				borderRadius: style.borderRadius,
 				overflow: "clip",
+				zoom: shrink,
 				position: "relative",
 				isolation: "isolate",
 				contentVisibility: "auto",
@@ -457,8 +496,19 @@ frappe.ui.PrintPages = class PrintPages {
 			flow.querySelectorAll("script").forEach((el) => el.remove());
 			close.forEach((t) => page.append(table_part(t, "tFoot")));
 
-			if (i < layout.pages.length - 1 && layout.frame?.tFoot) {
-				page.append(band(layout.frame.tFoot));
+			const foot = layout.frame?.tFoot
+				? band(layout.frame.tFoot)
+				: i === layout.pages.length - 1 && layout.tail?.cloneNode(true);
+			if (foot) {
+				const bottom = page.appendChild(doc.createElement("div"));
+				Object.assign(bottom.style, {
+					position: "absolute",
+					right: style.paddingRight,
+					bottom: style.paddingBottom,
+					left: style.paddingLeft,
+				});
+				foot.style.margin = "0";
+				bottom.append(foot);
 			}
 			return container.appendChild(page);
 		});
@@ -489,6 +539,7 @@ frappe.ui.PrintPages = class PrintPages {
 			}
 			@media print { .preview-pages { display: none; } }
 		`;
+		sheet.style.cssText = inline_style;
 		return pages;
 	}
 };

@@ -18,6 +18,7 @@ from frappe.website.utils import (
 	get_comment_list,
 	get_html_content_based_on_type,
 	get_sidebar_items,
+	validate_breadcrumbs,
 )
 from frappe.website.website_generator import WebsiteGenerator
 
@@ -70,6 +71,8 @@ class WebPage(WebsiteGenerator):
 
 	def validate(self):
 		self.validate_dates()
+		if not frappe.flags.in_import:
+			validate_breadcrumbs(self.breadcrumbs)
 		self.set_route()
 		if not self.dynamic_route:
 			self.route = quoted(self.route)

@@ -280,6 +280,9 @@
 	.col:last-child {
 		border-right: none;
 		min-width: 0;
+	}
+
+	.col:last-child:not(.grid-data-last) {
 		display: flex;
 		justify-content: center;
 		align-items: center;
@@ -397,6 +400,20 @@
 			// the trigger takes its height from the input here, so give it the line
 			> .es-combobox__value {
 				height: 21px;
+			}
+		}
+
+		// flat like the other cells: no hover fill
+		.es-combobox--multi:hover {
+			background: var(--control-bg);
+		}
+
+		// 20px pills: 1px more padding keeps the cell as tall as the others
+		.es-combobox--multi:not([data-as-text]) {
+			padding-block: calc(var(--spacing) * 2.75) calc(var(--spacing) * 3);
+
+			.es-combobox__pill {
+				--c-line: var(--outline-gray-1);
 			}
 		}
 
@@ -520,7 +537,11 @@
 	border-bottom: 1px solid var(--table-border-color);
 	background-color: var(--fg-color);
 
-	@include transition(0.2s);
+	transition: 0.2s;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 
 	td {
 		vertical-align: top;
@@ -967,7 +988,7 @@ body.grid-col-resizing {
 	}
 }
 
-.grid-import-panel .file-preview-container + .justify-content-end {
+.grid-import-panel .file-preview-container + .justify-end {
 	display: none;
 }
 

@@ -85,8 +85,7 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Button, dialog, toast } from "frappe-ui";
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue";
+import { Button, dialog, Dropdown, toast } from "frappe-ui";
 import LoadingState from "@flow/ui-core/components/LoadingState.vue";
 import { __ } from "@flow/ui-core/translate.js";
 

@@ -1,9 +1,9 @@
 // Desk's Vue, shared with prebuilt app bundles that mark `vue` as external
-// (e.g. frappe-ui's <frappe-mobile-nav>) so they don't ship their own copy.
-// Not in the default bundles: mobile_nav.bundle.js loads it on demand.
+// (e.g. frappe-ui's <es-bottom-bar>) so they don't ship their own copy.
+// Not in the default bundles: bottom_bar.bundle.js loads it on demand.
 //
 // Only the names those bundles call, so the rest of Vue is tree-shaken out of
-// mobile_nav.bundle.js. A rebuilt element that calls a name missing here fails as it
+// bottom_bar.bundle.js. A rebuilt element that calls a name missing here fails as it
 // loads; add the name here when that happens.
 import {
 	computed,

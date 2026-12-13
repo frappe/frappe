@@ -73,13 +73,15 @@ def export_fixtures(app=None):
 	for app in apps:
 		fixture_auto_order = bool(next(iter(frappe.get_hooks("fixture_auto_order", app_name=app)), False))
 		fixtures = frappe.get_hooks("fixtures", app_name=app)
-		prefix = None
 		for index, fixture in enumerate(fixtures, start=1):
 			filters = None
 			or_filters = None
+			prefix = None
+			order_by = "idx asc, creation asc"
 			if isinstance(fixture, dict):
 				filters = fixture.get("filters")
 				or_filters = fixture.get("or_filters")
+				order_by = fixture.get("order_by", order_by)
 				prefix = fixture.get("prefix")
 				fixture = fixture.get("doctype") or fixture.get("dt")
 
@@ -110,5 +112,5 @@ def export_fixtures(app=None):
 				frappe.get_app_path(app, "fixtures", filename + ".json"),
 				filters=filters,
 				or_filters=or_filters,
-				order_by="idx asc, creation asc",
+				order_by=order_by,
 			)

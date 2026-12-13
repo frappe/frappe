@@ -177,11 +177,6 @@
 			padding-inline: calc(var(--spacing) * 2 - 1px);
 		}
 
-		// stacked, the three chevrons line up with the condition button's
-		.es-combobox {
-			padding-inline-end: calc(var(--spacing) * 2);
-		}
-
 		.es-combobox__chevron,
 		.condition > .icon,
 		.select-icon .icon {
@@ -442,23 +437,20 @@
 }
 
 .input-group > .form-control:not(:last-child) {
-	border-top-right-radius: 0 !important;
-	border-bottom-right-radius: 0 !important;
-	margin-right: 0px !important;
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+	margin-right: 0px;
 }
 
 .match-type-dropdown-btn {
-	border-top-left-radius: 0 !important;
-	border-bottom-left-radius: 0 !important;
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
 	height: var(--btn-height);
 	border-left: 1px solid var(--btn-group-border-color);
 	display: flex;
 	align-items: center;
 
 	&:focus {
-		box-shadow: none !important;
+		box-shadow: none;
 	}
-}
-.match-type-dropdown-menu {
-	min-width: 100px;
 }

@@ -12,7 +12,7 @@
 	<template v-else-if="isOverlayNode"></template>
 
 	<StudioComponentWrapper
-		v-else-if="block.isStudioComponent"
+		v-else-if="block.isStudioComponent && !isMissingStudioComponent"
 		:studioComponent="block"
 		:evaluationContext="evaluationContext"
 		:breakpoint="breakpoint"
@@ -35,6 +35,17 @@
 			:class="classes"
 			ref="componentRef"
 		>
+			<!-- Only create a default slot from children when they exist; an empty slot would override the component’s fallback content.
+			Workaround: v-for avoids a Vue issue where v-if on a slot prevents native elements from updating their children. -->
+			<template v-for="slotName in block.hasChildren() ? ['default'] : []" :key="slotName" v-slot:[slotName]>
+				<StudioComponent
+					v-for="child in block.children"
+					:key="child.componentId"
+					:block="child"
+					:breakpoint="breakpoint"
+				/>
+			</template>
+
 			<!-- Dynamically render named slots -->
 			<template
 				v-for="(slot, slotName) in block?.componentSlots"
@@ -53,24 +64,17 @@
 						:data-component-id="block.componentId"
 					/>
 				</SlotScopeProvider>
-				<!-- drop target for an empty slot: fill the slot's available space so the
-				     overlay spans it (w-full for width; grow/self-stretch fill flex slot areas) -->
+				<!-- drop target for an empty slot. It fills free space but has no fixed width, so it
+				     does not push out content beside it. -->
 				<div
 					v-else
-					:class="[slotClasses, 'min-h-5 w-full grow self-stretch']"
+					:class="[slotClasses, 'min-h-5 min-w-5 grow self-stretch']"
 					:data-slot-id="slot.slotId"
 					:data-slot-name="slotName"
 					:data-component-id="block.componentId"
 					:data-breakpoint="breakpoint"
 				/>
 			</template>
-
-			<StudioComponent
-				v-for="child in block?.children"
-				:key="child.componentId"
-				:block="child"
-				:breakpoint="breakpoint"
-			/>
 		</component>
 	</template>
 
@@ -118,24 +122,26 @@ import {
 import type { ComponentPublicInstance } from "vue"
 import { useEventListener } from "@vueuse/core"
 import StudioComponentWrapper from "@/components/StudioComponentWrapper.vue"
-import SlotScopeProvider from "@/components/SlotScopeProvider.vue"
+import SlotScopeProvider from "@/runtime/components/SlotScopeProvider.vue"
 import ComponentEditor from "@/components/ComponentEditor.vue"
 import StudioComponentEditorWrapper from "@/components/StudioComponentEditorWrapper.vue"
-import { customVueComponentsRegistry } from "@/utils/customVueComponents"
+import { customVueComponentsRegistry } from "@/runtime/utils/customVueComponents"
 
-import Block from "@/utils/block"
+import Block from "@/runtime/utils/block"
 import useCanvasStore from "@/stores/canvasStore"
 import useStudioStore from "@/stores/studioStore"
 import { getBlockInfo, getComponentRoot, isObjectEmpty } from "@/utils/helpers"
 import { isReorderable, startBlockReorder } from "@/utils/useBlockReorder"
-import { getEditorVariantChoice } from "@/utils/variants"
-import { isDynamicValue } from "@/utils/code"
+import { useEmptyContainerOutline } from "@/utils/useEmptyContainerOutline"
+import { getEditorVariantChoice } from "@/runtime/utils/variants"
+import { isDynamicValue } from "@/runtime/utils/code"
 
 import type { CanvasProps } from "@/types/StudioCanvas"
 import type { SlotScope } from "@/types"
-import type HTML from "@/components/AppLayout/HTML.vue"
-import MissingComponent from "@/components/MissingComponent.vue"
-import { usePageScope } from "@/stores/codeStore"
+import type { HTML } from "@/runtime/components/core"
+import MissingComponent from "@/runtime/components/MissingComponent.vue"
+import { usePageScope } from "@/runtime/stores/codeStore"
+import useComponentStore from "@/runtime/stores/componentStore"
 
 const props = withDefaults(
 	defineProps<{
@@ -154,14 +160,19 @@ defineOptions({
 
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
+const componentStore = useComponentStore()
 const pageScope = usePageScope()
 
 const isComponentReady = ref(false)
 const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HTML> | null>(null)
 
-const classes = computed(() => {
-	return [attrs.class, "__studio_component__", "outline-none", "select-none", ...props.block.getClasses()]
-})
+const classes = computed(() => [
+	attrs.class,
+	"__studio_component__",
+	outlineClass(),
+	"select-none",
+	...props.block.getClasses(),
+])
 const slotClasses = ["__studio_component_slot__", "outline-none", "select-none"]
 
 const canvasProps = inject("canvasProps") as CanvasProps
@@ -194,6 +205,10 @@ const isOverlayNode = computed(() => {
 	)
 })
 
+const isMissingStudioComponent = computed(
+	() => props.block.isStudioComponent && componentStore.isComponentMissing(props.block.componentName),
+)
+
 const componentName = computed(() => {
 	if (props.block.isContainer()) return props.block.originalElement || "div"
 
@@ -202,7 +217,9 @@ const componentName = computed(() => {
 	if (props.block.isCustomVueComponent) {
 		name = customVueComponentsRegistry.value[name]
 	}
-	if (!name || isUnregistered(name)) return h(MissingComponent, { componentName: props.block.componentName })
+	if (isMissingStudioComponent.value || !name || isUnregistered(name)) {
+		return h(MissingComponent, { componentName: props.block.componentName })
+	}
 	return name
 })
 
@@ -328,6 +345,12 @@ const target = computed<HTMLElement | null>(() => {
 		`[data-component-id="${targetBlockId()}"][data-breakpoint="${props.breakpoint}"]`,
 	) as HTMLElement | null
 })
+
+const outlineClass = useEmptyContainerOutline(
+	() => props.block,
+	target,
+	() => [styles.value, componentProps.value],
+)
 
 // clamped like the runtime does, so a stale choice still points at a rendered option
 function targetBlockId() {
@@ -455,7 +478,7 @@ watch(
 const error = ref<Error | null>(null)
 onErrorCaptured((err, _instance, info) => {
 	const isRouterError = err.message.includes("No match for")
-	if (isRouterError || canvasStore.isAIStreaming) {
+	if (isRouterError) {
 		error.value = null
 		return false
 	}

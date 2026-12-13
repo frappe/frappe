@@ -1,5 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+from unittest.mock import patch
+
 import frappe
 from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.defaults import *
@@ -41,6 +43,26 @@ class TestDefaults(IntegrationTestCase):
 		clear_user_default("key5")
 		self.assertEqual(get_user_default("key5"), None)
 
+	def test_global_default_in_setup_wizard_keeps_other_caches(self):
+		frappe.flags.in_setup_wizard = True
+		try:
+			with patch.object(frappe, "clear_cache") as clear_cache:
+				set_global_default("setup_wizard_key", "value1")
+				self.assertEqual(get_global_default("setup_wizard_key"), "value1")
+
+				set_global_default("setup_wizard_key", "value2")
+				self.assertEqual(get_global_default("setup_wizard_key"), "value2")
+
+			clear_cache.assert_not_called()
+		finally:
+			frappe.flags.in_setup_wizard = False
+
+	def test_global_default_outside_setup_wizard_clears_all_caches(self):
+		with patch.object(frappe, "clear_cache") as clear_cache:
+			set_global_default("setup_wizard_key", "value3")
+
+		clear_cache.assert_called_once_with(user=None)
+
 	def test_clear_global(self):
 		set_global_default("key6", "value6")
 		self.assertEqual(get_user_default("key6"), "value6")
@@ -69,8 +91,7 @@ class TestDefaults(IntegrationTestCase):
 		frappe.set_user(old_user)
 
 	def test_user_permission_defaults(self):
-		user = "user_default_test@example.com"
-		create_user(user, "Website Manager")
+		user = create_user("user_default_test@example.com", "Website Manager").name
 
 		with self.set_user(user):
 			set_global_default("country", "United States")
@@ -86,20 +107,24 @@ class TestDefaults(IntegrationTestCase):
 			perm_doc.save(ignore_permissions=True)
 			set_global_default("Country", "United States")
 			self.assertEqual(get_user_default("Country"), "India")
+			self.assertEqual(get_user_default("country"), "India")
 
 			perm_doc.is_default = 0
 			perm_doc.save(ignore_permissions=True)
 			clear_user_default("Country")
 			self.assertEqual(get_user_default("Country"), None)
+			self.assertEqual(get_user_default("country"), None)
 
 			frappe.get_doc(
 				doctype="User Permission", user=user, allow="Country", for_value="United States"
 			).insert(ignore_permissions=True)
 
 			self.assertEqual(get_user_default("Country"), "United States")
+			self.assertEqual(get_user_default("country"), "United States")
 
 			# a permitted default chosen by the user beats the User Permission default
 			perm_doc.is_default = 1
 			perm_doc.save(ignore_permissions=True)
 			set_user_default("country", "United States")
 			self.assertEqual(get_user_default("Country"), "United States")
+			self.assertEqual(get_user_default("country"), "United States")

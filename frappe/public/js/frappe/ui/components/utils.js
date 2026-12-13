@@ -121,6 +121,9 @@ export function field_popup_open(target) {
 	return !!document.querySelector(".air-datepicker.-active-");
 }
 
+// a finger is the main pointer (phones, tablets)
+export const touch_screen = () => window.matchMedia("(pointer: coarse)").matches;
+
 /** True for promises and other thenables (async options, submenus...). */
 export function is_thenable(value) {
 	return !!value && typeof value.then === "function";
@@ -173,3 +176,31 @@ export const CHART_PALETTE = [
 	"red-500",
 	"red-400",
 ].map((token) => `var(--${token})`);
+
+export function reflow(element) {
+	return element.offsetHeight;
+}
+
+export function transition_duration(element) {
+	if (!element) return 0;
+	const style = getComputedStyle(element);
+	const duration = parseFloat(style.transitionDuration) || 0;
+	const delay = parseFloat(style.transitionDelay) || 0;
+	return (duration + delay) * 1000;
+}
+
+export function after_transition(element, callback, duration = transition_duration(element)) {
+	let timer;
+	const done = (event) => {
+		if (event && event.target !== element) return;
+		cancel();
+		callback();
+	};
+	const cancel = () => {
+		element.removeEventListener("transitionend", done);
+		clearTimeout(timer);
+	};
+	element.addEventListener("transitionend", done);
+	timer = setTimeout(done, duration);
+	return cancel;
+}

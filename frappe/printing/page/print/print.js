@@ -308,14 +308,16 @@ frappe.ui.form.PrintView = class {
 			this.render_style_options();
 			this.preview();
 		});
-		frappe.xcall("frappe.printing.page.print.print.get_print_styles").then((names) => {
-			const rank = (name) =>
-				STANDARD_PRINT_STYLES.includes(name)
-					? STANDARD_PRINT_STYLES.indexOf(name)
-					: STANDARD_PRINT_STYLES.length;
-			this.print_styles = names.sort((a, b) => rank(a) - rank(b));
-			this.render_style_options();
-		});
+		frappe
+			.xcall("frappe.printing.page.print.print.get_print_styles", undefined, "GET")
+			.then((names) => {
+				const rank = (name) =>
+					STANDARD_PRINT_STYLES.includes(name)
+						? STANDARD_PRINT_STYLES.indexOf(name)
+						: STANDARD_PRINT_STYLES.length;
+				this.print_styles = names.sort((a, b) => rank(a) - rank(b));
+				this.render_style_options();
+			});
 	}
 
 	render_style_options() {
@@ -478,13 +480,13 @@ frappe.ui.form.PrintView = class {
 			print_format.print_format_type === "Jinja";
 
 		if (is_standard_jinja_custom) {
-			let doc = {
-				...frappe.get_doc(":Print Format", print_format.name),
-				doctype: "Print Format",
-			};
 			frappe.model.with_doctype("Print Format", () => {
-				let newdoc = frappe.model.copy_doc(doc);
-				frappe.set_route("Form", "Print Format", newdoc.name);
+				frappe.model.with_doc("Print Format", print_format.name, () => {
+					let newdoc = frappe.model.copy_doc(
+						frappe.get_doc("Print Format", print_format.name)
+					);
+					frappe.set_route("Form", "Print Format", newdoc.name);
+				});
 			});
 			return;
 		}
@@ -565,15 +567,6 @@ frappe.ui.form.PrintView = class {
 		}
 	}
 
-	// bind_events () {
-	// 	// // hide print view on pressing escape, only if there is no focus on any input
-	// 	// $(document).on("keydown", function (e) {
-	// 	// 	if (e.which === 27 && me.frm && e.target === document.body) {
-	// 	// 		me.hide();
-	// 	// 	}
-	// 	// });
-	// }
-
 	setup_customize_dialog() {
 		let print_format = this.get_print_format();
 		$(document).on("new-print-format", (e) => {
@@ -621,6 +614,7 @@ frappe.ui.form.PrintView = class {
 	}
 
 	handle_print_keys(e) {
+		if (e.key === "Escape") return this.go_to_form_view();
 		if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
 		const key = e.key.toLowerCase();
 		if (key === "p") {
@@ -639,20 +633,18 @@ frappe.ui.form.PrintView = class {
 			letter_head: this.selected_letterhead() || "",
 			print_style: this.get_print_style() || undefined,
 			print_settings: Object.keys(settings).length ? settings : undefined,
-		};
-		const set_print_options = (composer) => {
-			if (this.lang_code) composer.dialog.set_value("print_language", this.lang_code);
+			print_language: this.lang_code || undefined,
 		};
 		const form = this.frm.email_doc
 			? this.frm
 			: frappe.views.formview?.[this.frm.doctype]?.frm;
 		if (form && form.docname === this.frm.docname) {
-			set_print_options(form.email_doc(undefined, print_options));
+			form.email_doc(undefined, print_options);
 			return;
 		}
 		frappe.set_route("Form", this.frm.doctype, this.frm.docname).then(() => {
 			const frm = frappe.views.formview?.[this.frm.doctype]?.frm;
-			frm && set_print_options(frm.email_doc(undefined, print_options));
+			frm?.email_doc(undefined, print_options);
 		});
 	}
 
@@ -676,6 +668,16 @@ frappe.ui.form.PrintView = class {
 				description,
 				ignore_inputs: true,
 			});
+		});
+
+		frappe.ui.keys.add_shortcut({
+			shortcut: "escape",
+			action: (e) => {
+				if (e.target !== document.body) return false;
+				this.go_to_form_view();
+			},
+			page: this.page,
+			description: __("Back to Form"),
 		});
 	}
 
@@ -835,12 +837,15 @@ frappe.ui.form.PrintView = class {
 			</html>`;
 	}
 
-	render_barcodes(doc) {
-		doc.querySelectorAll("svg[data-barcode-value]").forEach((el) => {
+	async render_barcodes(doc) {
+		const barcodes = doc.querySelectorAll("svg[data-barcode-value]");
+		if (!barcodes.length) return;
+		await frappe.require("barcode.bundle.js");
+		barcodes.forEach((el) => {
 			const get_options = frappe.ui.form.ControlBarcode.prototype.get_options.bind({
 				df: { options: el.dataset.options },
 			});
-			JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
+			frappe.JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
 			el.setAttribute("width", "100%");
 		});
 	}
@@ -986,10 +991,23 @@ frappe.ui.form.PrintView = class {
 				14
 			);
 			me.printer_setting_dialog();
-		} else if (cint(me.print_settings.print_generated_pdf)) {
+		} else if (cint(me.print_settings.print_generated_pdf) || me.has_page_specific_zone()) {
 			me.print_pdf();
 		} else {
 			me.render_page("/printview?", true);
+		}
+	}
+
+	has_page_specific_zone() {
+		const print_format = this.get_print_format();
+		if (!this.renders_via_generator(print_format)) return false;
+		try {
+			const layout = JSON.parse(print_format.format_data || "{}");
+			return [layout?.header, layout?.footer].some(
+				(zone) => zone?.show_on && zone.show_on !== "every_page"
+			);
+		} catch (_) {
+			return false;
 		}
 	}
 
@@ -1016,6 +1034,7 @@ frappe.ui.form.PrintView = class {
 	network_printer_setting_dialog(callback) {
 		frappe.call({
 			method: "frappe.printing.doctype.network_printer_settings.network_printer_settings.get_network_printer_settings",
+			type: "GET",
 			callback: function (r) {
 				if (r.message) {
 					let d = new frappe.ui.Dialog({

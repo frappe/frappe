@@ -50,9 +50,13 @@ export class FrappeDataProvider {
 		if (!missing.size) return;
 
 		const info =
-			(await frappe.xcall("frappe.desk.form.load.get_user_info_for_viewers", {
-				users: [...missing],
-			})) || {};
+			(await frappe.xcall(
+				"frappe.desk.form.load.get_user_info_for_viewers",
+				{
+					users: [...missing],
+				},
+				"QUERY"
+			)) || {};
 		// cache unknown ids as themselves so they are not fetched again
 		missing.forEach((user) => {
 			if (!info[user]) info[user] = { fullname: user, name: user, email: user };
@@ -109,37 +113,28 @@ export class FrappeDataProvider {
 
 	// Returns the column the server saved, which may differ from toColumn.
 	async moveCard(input) {
-		const r = await frappe.call({
-			method: "frappe.client.set_value",
-			args: {
-				doctype: this.config.doctype,
-				name: input.cardId,
-				fieldname: this.config.field_name,
-				value: input.toColumn,
-			},
-		});
-		return r.message && r.message[this.config.field_name];
+		const { message } = await frappe.db.set_value(
+			this.config.doctype,
+			input.cardId,
+			this.config.field_name,
+			input.toColumn
+		);
+		return message && message[this.config.field_name];
 	}
 
 	// Returns {failed: names not moved, saved: {name: saved column}}.
 	async moveCards(cardIds, toColumn) {
-		const r = await frappe.call({
-			method: "frappe.client.bulk_update",
-			args: {
-				docs: cardIds.map((name) => ({
-					doctype: this.config.doctype,
-					docname: name,
-					[this.config.field_name]: toColumn,
-				})),
-			},
-		});
-		const failed = ((r.message && r.message.failed_docs) || []).map((f) => f.doc.docname);
-		const rows = await frappe.db.get_list(this.config.doctype, {
-			filters: { name: ["in", cardIds] },
-			fields: ["name", this.config.field_name],
-			limit: cardIds.length,
-		});
-		const saved = Object.fromEntries(rows.map((d) => [d.name, d[this.config.field_name]]));
+		const failed = [];
+		const saved = {};
+		// one save per card: v2 bulk update may hand a batch to a background job,
+		// and the board needs every card's result now
+		for (const cardId of cardIds) {
+			try {
+				saved[cardId] = await this.moveCard({ cardId, toColumn });
+			} catch {
+				failed.push(cardId);
+			}
+		}
 		return { failed, saved };
 	}
 

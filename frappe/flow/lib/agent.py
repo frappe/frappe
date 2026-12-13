@@ -79,6 +79,7 @@ class Agent:
 	skill if it ships one, else the site's skill of that name.
 	`public` opens the agent to people who are not signed in, through Flow's guest API. Their
 	chats run its tools without asking for approval, as a trigger's do.
+	`session_retention_days` deletes each chat with the agent once it is idle that long.
 	The doc is named and titled `<app>/<name>`, after the app whose code builds the Agent.
 	"""
 
@@ -96,6 +97,7 @@ class Agent:
 		max_iterations: int = DEFAULT_MAX_ITERATIONS,
 		auto_approve: bool = False,
 		public: bool = False,
+		session_retention_days: int = 0,
 	):
 		if knowledge and not isinstance(knowledge, list):
 			knowledge = [knowledge]
@@ -112,6 +114,7 @@ class Agent:
 		self.max_iterations = max_iterations
 		self.auto_approve = auto_approve
 		self.public = public
+		self.session_retention_days = session_retention_days
 
 	def sync(self) -> None:
 		"""Write this definition to the site. The model is set only when the doc is created,
@@ -128,13 +131,13 @@ class Agent:
 			if not frappe.db.exists("Flow Model", doc.model):
 				doc.model = self.model
 		else:
-			doc = frappe.get_doc(
-				{"doctype": "Flow Agent", "title": self.name, "app": self.app, "model": self.model}
-			)
+			doc = frappe.get_doc({"doctype": "Flow Agent", "title": self.name, "model": self.model})
+		doc.app = self.app
 		doc.description = self.description
 		doc.instructions = self.instructions
 		doc.max_iterations = self.max_iterations
 		doc.public = int(self.public)
+		doc.session_retention_days = self.session_retention_days
 		doc.is_system_generated = 1
 		doc.set("tools", [{"tool": _ensure_tool(tool)} for tool in self.tools])
 		doc.set("knowledge_bases", [{"knowledge_base": kb.name} for kb in self.knowledge])

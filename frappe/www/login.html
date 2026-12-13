@@ -47,12 +47,12 @@
 	{% endif %}
 	{% if ldap_settings and ldap_settings.enabled %}
 	<button class="es-button w-full btn-ldap-login" data-variant="solid">
-		{{ _("Login with LDAP") }}</button>
+		{{ _("Sign in with LDAP") }}</button>
 	{% endif %}
 	{% if login_with_email_link %}
 	<a href="#login-with-email-link"
 		class="es-button w-full btn-login-option btn-login-with-email-link">
-		{{ _("Login with Email Link") }}</a>
+		{{ _("Sign in with email link") }}</a>
 	{% endif %}
 	{% if social_login %}
 	<div class="social-logins text-center text-base">
@@ -64,7 +64,7 @@
 					{% if provider.icon %}
 						{{ provider.icon }}
 					{% endif %}
-					{{ _("Login with {0}").format(provider.provider_name) }}</a>
+					{{ _("Sign in with {0}").format(provider.provider_name) }}</a>
 			</div>
 			{% endfor %}
 		</div>
@@ -137,7 +137,7 @@
 	{%- endif -%}
 	<section class='for-signup {{ "signup-disabled" if disable_signup else "" }}'>
 		<div class="login-content page-card flex flex-col gap-5">
-			{{ logo_section(_('Sign Up'), _("Let's setup your account.")) }}
+			{{ logo_section(_('Sign Up'), _("Let's set up your account.")) }}
 			{%- if not disable_signup -%}
 			{{ signup_form_template }}
 			{%- else -%}
@@ -200,7 +200,7 @@
 					<button class="es-button w-full btn-login-with-email-link" data-variant="solid"
 						type="submit">{{ _("Send login link") }}</button>
 					<a href="#login" class="es-button w-full btn-login-option">
-						{{ _("Login with password") }}</a>
+						{{ _("Sign in with password") }}</a>
 				</div>
 			</form>
 			{%- if not disable_signup -%}

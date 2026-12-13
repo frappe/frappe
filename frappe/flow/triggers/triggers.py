@@ -159,9 +159,9 @@ class _Fields(dict):
 
 def _eval_condition(condition: str, doc: _Fields) -> bool:
 	from frappe.flow.utils.conditions import evaluate_condition
-	from frappe.utils.safe_exec import get_safe_globals
+	from frappe.utils.safe_exec import expression_safe_globals
 
-	context = {"doc": doc, "utils": get_safe_globals().get("frappe").get("utils")}
+	context = {"doc": doc, "utils": expression_safe_globals().frappe.utils}
 	try:
 		return evaluate_condition(condition, context)
 	except Exception:

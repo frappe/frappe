@@ -11,12 +11,13 @@ from frappe.search.sqlite_search import (
 	_build_lock_name,
 	build_index,
 	build_index_if_not_exists,
+	build_index_in_background,
 	delete_doc_index,
 	index_docs_in_queue,
 	update_doc_index,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.utils import convert_utc_to_system_timezone, get_datetime, now_datetime
+from frappe.utils import convert_utc_to_system_timezone, get_datetime, get_user_by_email, now_datetime
 from frappe.utils.synchronization import filelock
 
 
@@ -135,6 +136,24 @@ class TestBuildWindow(IntegrationTestCase):
 			BuildWindowSearch().build_index(is_continuation=True)
 
 		self.assertEqual(carried, [expected])
+
+	def test_a_continuation_redoes_a_fresh_build_that_failed_during_setup(self):
+		note = frappe.get_doc(doctype="Note", title="Setup Failed", content="body").insert()
+		self.addCleanup(frappe.delete_doc, "Note", note.name, force=True)
+
+		temp_path = self.search._get_db_path(is_temp=True)
+		self.addCleanup(lambda: os.path.exists(temp_path) and os.unlink(temp_path))
+
+		failing = BuildWindowSearch()
+		failing.schema = {**failing.schema, "tokenizer": "no_such_tokenizer"}
+		with self.assertRaises(sqlite3.OperationalError):
+			failing.build_index()
+		self.assertTrue(os.path.exists(temp_path))
+
+		BuildWindowSearch().build_index(is_continuation=True)
+
+		self.assertFalse(os.path.exists(temp_path))
+		self.assertEqual(self.indexed_title(note.name), "Setup Failed")
 
 	def test_the_index_reports_complete_without_the_vocabulary_pass(self):
 		"""_is_indexing_complete waits on the vocabulary flag, which the skipped pass never sets."""
@@ -395,7 +414,7 @@ class TestSQLiteSearchAPI(IntegrationTestCase):
 		try:
 			# Create a test user and switch to them
 			test_user_email = "test_search_user@example.com"
-			if not frappe.db.exists("User", test_user_email):
+			if not get_user_by_email(test_user_email):
 				test_user = frappe.get_doc(
 					{
 						"doctype": "User",
@@ -916,6 +935,203 @@ class TestSQLiteSearchAPI(IntegrationTestCase):
 
 		self.assertEqual(indexed_rows, 0)
 		self.assertEqual(incomplete, 0, "every doctype should be marked complete")
+
+
+class FilterFieldSearch(TestSQLiteSearch):
+	INDEX_NAME = "test_filter_field_search.db"
+
+
+class TestSearchFilterFields(IntegrationTestCase):
+	def setUp(self):
+		self.search = FilterFieldSearch()
+		self.search.drop_index()
+		self.search._ensure_fts_table()
+		row = {"doctype": "Note", "content": "Deploy steps", "owner": "Administrator", "modified": 0}
+		self.search._index_documents(
+			[{**row, "name": "a", "title": "Deploy plan"}, {**row, "name": "b", "title": "Deploy notes"}]
+		)
+
+	def tearDown(self):
+		self.search.drop_index()
+
+	def names(self, filters):
+		return sorted(row["name"] for row in self.search.search("deploy", filters=filters)["results"])
+
+	def test_a_filter_on_an_index_column_applies(self):
+		self.assertEqual(self.names({"name": "a"}), ["a"])
+		self.assertEqual(self.names({"title": "Deploy notes"}), ["b"])
+
+	def test_a_filter_name_that_is_not_a_column_never_reaches_the_sql(self):
+		# Filter names are written into the SQL text; only their values are bound.
+		with patch.object(self.search, "sql", wraps=self.search.sql) as sql:
+			self.assertEqual(self.names({"not_a_column": "Note"}), [])
+		self.assertNotIn("not_a_column", " ".join(call.args[0] for call in sql.call_args_list))
+
+	def test_an_empty_filter_is_skipped_whatever_its_name(self):
+		self.assertEqual(self.names({"not_a_column": None}), ["a", "b"])
+
+
+class RowMapSearch(TestSQLiteSearch):
+	INDEX_NAME = "test_row_map_search.db"
+
+
+def note(name, title):
+	return {
+		"doctype": "Note",
+		"name": name,
+		"title": title,
+		"content": title,
+		"owner": "Administrator",
+		"modified": 0,
+	}
+
+
+class TestRowMap(IntegrationTestCase):
+	def setUp(self):
+		self.search = RowMapSearch()
+		self.search.drop_index()
+		self.search._ensure_fts_table()
+
+	def tearDown(self):
+		self.search.drop_index()
+
+	def rows(self):
+		return sorted(
+			(row["doc_id"], row["title"])
+			for row in self.search.sql("SELECT doc_id, title FROM search_fts", read_only=True)
+		)
+
+	def rowid(self, doc_id):
+		return self.search.sql("SELECT rowid FROM search_fts WHERE doc_id = ?", (doc_id,), read_only=True)[0][
+			0
+		]
+
+	def scans(self, action):
+		"""Statements of `action` that read the whole index to find a document's rows."""
+		statements = []
+		connect = self.search._get_connection
+
+		def traced(*args, **kwargs):
+			connection = connect(*args, **kwargs)
+			connection.set_trace_callback(statements.append)
+			return connection
+
+		with patch.object(self.search, "_get_connection", traced):
+			action()
+		return [sql for sql in statements if "DELETE FROM search_fts WHERE doc_id" in sql]
+
+	def test_reindexing_replaces_a_row_without_scanning_the_index(self):
+		self.search._index_documents([note("a", "Deploy plan"), note("b", "Deploy notes")])
+		scans = self.scans(lambda: self.search._index_documents([note("a", "Release plan")]))
+		self.assertEqual(self.rows(), [("Note:a", "Release plan"), ("Note:b", "Deploy notes")])
+		self.assertEqual(scans, [])
+
+	def test_removing_a_document_deletes_only_its_row(self):
+		self.search._index_documents([note("a", "Deploy plan"), note("b", "Deploy notes")])
+		scans = self.scans(lambda: self.search.remove_doc("Note", "a"))
+		self.assertEqual(self.rows(), [("Note:b", "Deploy notes")])
+		self.assertEqual(scans, [])
+
+	def test_a_stale_entry_never_deletes_another_documents_row(self):
+		# An app deleting rows with its own SQL leaves their entries; a later insert can reuse the rowid.
+		self.search._index_documents([note("a", "Deploy plan")])
+		old = self.rowid("Note:a")
+		self.search.sql("DELETE FROM search_fts WHERE doc_id = 'Note:a'", commit=True)
+		self.search._index_documents([note("b", "Deploy notes")])
+		self.assertEqual(self.rowid("Note:b"), old)
+
+		self.search._index_documents([note("a", "Release plan")])
+		self.assertEqual(self.rows(), [("Note:a", "Release plan"), ("Note:b", "Deploy notes")])
+
+	def test_an_index_built_before_the_map_keeps_working_until_migrate_maps_it(self):
+		self.search._index_documents([note("a", "Deploy plan"), note("b", "Deploy notes")])
+		# Frappe v15 adds a second row each time it re-indexes a document.
+		self.search.sql(
+			"INSERT INTO search_fts (doc_id, title, content) VALUES ('Note:b', 'Deploy notes', '')",
+			commit=True,
+		)
+		self.search.sql("DROP TABLE search_fts_rows", commit=True)
+		self.search._index_documents([note("a", "Release plan")])
+		self.assertEqual(
+			self.rows(), [("Note:a", "Release plan"), ("Note:b", "Deploy notes"), ("Note:b", "Deploy notes")]
+		)
+
+		with patch("frappe.search.sqlite_search.get_search_classes", return_value=[RowMapSearch]):
+			build_index_in_background()
+		scans = self.scans(lambda: self.search._index_documents([note("b", "Release notes")]))
+		self.assertEqual(self.rows(), [("Note:a", "Release plan"), ("Note:b", "Release notes")])
+		self.assertEqual(scans, [])
+
+	def test_an_index_that_cannot_be_opened_does_not_fail_migrate(self):
+		failed = SQLiteSearchIndexMissingError("Search database connection failed: disk I/O error")
+		with (
+			patch("frappe.search.sqlite_search.get_search_classes", return_value=[RowMapSearch]),
+			patch.object(RowMapSearch, "refresh_row_map", side_effect=failed),
+		):
+			build_index_in_background()
+
+	def test_migrate_maps_rows_an_app_rewrote_with_its_own_sql(self):
+		self.search._index_documents([note("a", "Deploy plan")])
+		self.search.sql("UPDATE search_fts SET doc_id = 'Note:renamed' WHERE doc_id = 'Note:a'", commit=True)
+
+		with patch("frappe.search.sqlite_search.get_search_classes", return_value=[RowMapSearch]):
+			build_index_in_background()
+		self.search._index_documents([note("renamed", "Release plan")])
+		self.assertEqual(self.rows(), [("Note:renamed", "Release plan")])
+
+
+class QueueBatchSearch(TestSQLiteSearch):
+	INDEX_NAME = "test_queue_batch_search.db"
+	INDEX_QUEUE_BATCH_SIZE = 2
+
+
+class TestIndexQueueBatch(IntegrationTestCase):
+	def setUp(self):
+		self.search = QueueBatchSearch()
+		self.search.drop_index()
+		self.search._ensure_fts_table()
+
+	def tearDown(self):
+		self.search.drop_index()
+
+	def run_queue(self):
+		with patch("frappe.search.sqlite_search.get_search_classes", return_value=[QueueBatchSearch]):
+			index_docs_in_queue()
+
+	def column(self, sql):
+		return [row[0] for row in self.search.sql(sql, read_only=True)]
+
+	def test_a_run_takes_the_index_batch_size_from_the_queue(self):
+		for name in ("a", "b", "c", "d", "e"):
+			self.search.add_to_queue(f"Note:missing-{name}")
+		self.run_queue()
+		self.assertEqual(len(self.column("SELECT doc_id FROM search_index_queue")), 3)
+
+	def test_a_document_queued_again_during_a_run_stays_queued(self):
+		# Saved again after the run read it: the run indexed the older version.
+		def saved_again(doc):
+			self.search.add_to_queue(f"User:{doc.name}")
+
+		self.search.add_to_queue("User:Administrator")
+		with patch.object(QueueBatchSearch, "prepare_document", side_effect=saved_again):
+			self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_index_queue"), ["User:Administrator"])
+
+	def test_a_queued_document_that_no_longer_indexes_loses_its_row(self):
+		# Say it now falls outside the index's filters: prepare_document returns None.
+		row = {"doctype": "User", "title": "Administrator", "content": "admin", "owner": "Administrator"}
+		self.search._index_documents([{**row, "name": "Administrator", "modified": 0}])
+		self.search.add_to_queue("User:Administrator")
+		with patch.object(QueueBatchSearch, "prepare_document", return_value=None):
+			self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_fts"), [])
+
+	def test_a_queued_document_deleted_without_its_hooks_loses_its_row(self):
+		row = {"doctype": "Note", "title": "Gone", "content": "gone", "owner": "Administrator"}
+		self.search._index_documents([{**row, "name": "missing-a", "modified": 0}])
+		self.search.add_to_queue("Note:missing-a")
+		self.run_queue()
+		self.assertEqual(self.column("SELECT doc_id FROM search_fts"), [])
 
 
 class TestStripSurrogates(IntegrationTestCase):

@@ -8,6 +8,7 @@
 		:max-attachments="maxAttachments"
 		:allowed-file-types="allowedFileTypes"
 		:submitting="submitting"
+		:toolbar="toolbar"
 		:mentions="mentions"
 		v-model:body="body"
 		@submit="emit('submit', $event)"

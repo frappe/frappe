@@ -138,7 +138,7 @@ class GoogleCalendar(Document):
 		return r.get("access_token")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def authorize_access(g_calendar: str, reauthorize: bool = False):
 	"""
 	If no Authorization code get it from Google and then request for Refresh Token.
@@ -151,7 +151,7 @@ def authorize_access(g_calendar: str, reauthorize: bool = False):
 
 	redirect_uri = (
 		f"{get_request_site_address(full_address=True)}"
-		f"?cmd={google_callback.__module__}.{google_callback.__qualname__}"
+		f"/api/method/{google_callback.__module__}.{google_callback.__qualname__}"
 	)
 
 	if not google_calendar.authorization_code or reauthorize:
@@ -191,7 +191,7 @@ def get_authentication_url(client_id=None, redirect_uri=None):
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET"])  # Google's OAuth redirect lands here with GET
 def google_callback(code: str | None = None):
 	"""
 	Authorization code is sent to callback as per the API configuration
@@ -203,7 +203,7 @@ def google_callback(code: str | None = None):
 	authorize_access(google_calendar)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def sync(g_calendar: str | None = None):
 	filters = {"enable": 1, "pull_from_google_calendar": 1}
 	user_messages = []

@@ -28,6 +28,7 @@ BRACED_PARAMS_PATTERN = re.compile(r"(\{[\w | #]+\})")
 # Types that can be using in naming series fields
 NAMING_SERIES_PART_TYPES = (
 	int,
+	float,
 	str,
 	datetime.datetime,
 	datetime.date,
@@ -256,6 +257,11 @@ def set_naming_from_document_naming_rule(doc):
 	"""
 	Evaluate rules based on "Document Naming Series" doctype
 	"""
+	if rule := get_document_naming_rule(doc):
+		rule.apply(doc)
+
+
+def get_document_naming_rule(doc):
 	from frappe.model.document import DOCTYPES_FOR_DOCTYPE
 
 	IGNORED_DOCTYPES = {*log_types, *DOCTYPES_FOR_DOCTYPE, "DefaultValue", "Patch Log"}
@@ -271,9 +277,9 @@ def set_naming_from_document_naming_rule(doc):
 	)
 
 	for d in document_naming_rules:
-		frappe.get_cached_doc("Document Naming Rule", d.name).apply(doc)
-		if doc.name:
-			break
+		rule = frappe.get_cached_doc("Document Naming Rule", d.name)
+		if rule.matches(doc):
+			return rule
 
 
 def set_name_by_naming_series(doc):
@@ -402,6 +408,8 @@ def parse_naming_series(
 
 		if isinstance(part, str):
 			name += part
+		elif isinstance(part, float) and part.is_integer():
+			name += str(int(part))
 		elif isinstance(part, NAMING_SERIES_PART_TYPES):
 			name += cstr(part).strip()
 
@@ -427,29 +435,21 @@ def determine_consecutive_week_number(datetime):
 
 
 def getseries(key, digits):
-	if frappe.db.db_type == "sqlite":
+	if frappe.db.db_type == "mariadb":
+		frappe.db.sql(
+			"""INSERT INTO `tabSeries` (`name`, `current`) VALUES (%s, 1)
+			ON DUPLICATE KEY UPDATE `current` = `current` + 1""",
+			(key,),
+		)
+		current = frappe.db.sql("SELECT `current` FROM `tabSeries` WHERE `name`=%s", (key,))[0][0]
+	else:
 		current = frappe.db.sql(
 			"""INSERT INTO `tabSeries` (`name`, `current`) VALUES (%s, 1)
-			ON CONFLICT (`name`) DO UPDATE SET `current` = `current` + 1
+			ON CONFLICT (`name`) DO UPDATE SET `current` = `tabSeries`.`current` + 1
 			RETURNING `current`""",
 			(key,),
 		)[0][0]
-		return ("%0" + str(digits) + "d") % current
 
-	# series created ?
-	# Using frappe.qb as frappe.get_values does not allow order_by=None
-	series = DocType("Series")
-	current = (frappe.qb.from_(series).where(series.name == key).for_update().select("current")).run()
-
-	if current and current[0][0] is not None:
-		current = current[0][0]
-		# yes, update it
-		frappe.db.sql("UPDATE `tabSeries` SET `current` = `current` + 1 WHERE `name`=%s", (key,))
-		current = cint(current) + 1
-	else:
-		# no, create it
-		frappe.db.sql("INSERT INTO `tabSeries` (`name`, `current`) VALUES (%s, 1)", (key,))
-		current = 1
 	return ("%0" + str(digits) + "d") % current
 
 
@@ -500,6 +500,8 @@ def revert_series_if_last(key, name, doc=None):
 		count = cint(name[boundary:])
 		prefix = name[:boundary]
 	else:
+		if not name.startswith(prefix):
+			return
 		count = cint(name.replace(prefix, ""))
 	series = DocType("Series")
 	current = (frappe.qb.from_(series).where(series.name == prefix).for_update().select("current")).run()
@@ -567,9 +569,12 @@ def append_number_if_name_exists(doctype, value, fieldname="name", separator="-"
 		)
 
 		if last:
-			count = str(cint(last[0][0].rsplit(separator, 1)[1]) + 1)
+			count = cint(last[0][0].rsplit(separator, 1)[1]) + 1
 		else:
-			count = "1"
+			count = 1
+
+		while frappe.db.exists(doctype, {fieldname: f"{value}{separator}{count}"}):
+			count += 1
 
 		value = f"{value}{separator}{count}"
 

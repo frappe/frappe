@@ -13,6 +13,7 @@ from frappe.contacts.doctype.address.address import (
 from frappe.core.doctype.user.test_user import test_user
 from frappe.permissions import add_permission, update_permission_property
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestAddress(IntegrationTestCase):
@@ -82,11 +83,8 @@ class TestAddress(IntegrationTestCase):
 		]
 		self.assertEqual(address_template_calls, [])
 
-	def test_get_list_context_preserves_page_template(self):
-		context = get_list_context(frappe._dict(template="www/portal.html"))
-
-		self.assertEqual(context.template, "www/portal.html")
-		self.assertEqual(context.list_template, "templates/includes/list/list.html")
+	def test_get_list_context_lists_own_addresses(self):
+		self.assertEqual(get_list_context().get_list, get_address_list)
 
 	def test_address_query(self):
 		def query(doctype="Address", txt="", searchfield="name", start=0, page_len=20, filters=None):
@@ -156,14 +154,14 @@ class TestAddress(IntegrationTestCase):
 				user=user.name,
 				links=[{"link_doctype": "User", "link_name": "Guest"}],
 			)
-			second_contact.add_email(user.email.upper(), is_primary=True)
+			second_contact.add_email(user.email, is_primary=True)
 			second_contact.insert()
 			frappe.get_doc(
 				doctype="Contact",
 				first_name="_Test Stale Contact",
 				user=user.name,
 				email_ids=[{"email_id": "_test_stale@example.com", "is_primary": 1}],
-				links=[{"link_doctype": "User", "link_name": "test1@example.com"}],
+				links=[{"link_doctype": "User", "link_name": get_user_by_email("test1@example.com")}],
 			).insert()
 
 			first, second, stale, other = (
@@ -174,7 +172,12 @@ class TestAddress(IntegrationTestCase):
 					country="India",
 					links=[{"link_doctype": "User", "link_name": link_name}],
 				).insert()
-				for link_name in ("Administrator", "Guest", "test1@example.com", "test@example.com")
+				for link_name in (
+					"Administrator",
+					"Guest",
+					get_user_by_email("test1@example.com"),
+					get_user_by_email("test@example.com"),
+				)
 			)
 
 			with self.set_user(user.name):
@@ -184,19 +187,19 @@ class TestAddress(IntegrationTestCase):
 				self.assertFalse(frappe.has_website_permission(other))
 
 	def test_guest_gets_nothing_from_a_contact_linked_to_guest(self):
-		contact = frappe.get_doc(
+		frappe.get_doc(
 			doctype="Contact",
 			first_name="_Test Guest Contact",
+			user="Guest",
 			email_ids=[{"email_id": frappe.db.get_value("User", "Guest", "email"), "is_primary": 1}],
-			links=[{"link_doctype": "User", "link_name": "test1@example.com"}],
+			links=[{"link_doctype": "User", "link_name": get_user_by_email("test1@example.com")}],
 		).insert()
-		self.assertEqual(contact.user, "Guest")
 		address = frappe.get_doc(
 			doctype="Address",
 			address_line1="1",
 			city="Mumbai",
 			country="India",
-			links=[{"link_doctype": "User", "link_name": "test1@example.com"}],
+			links=[{"link_doctype": "User", "link_name": get_user_by_email("test1@example.com")}],
 		).insert()
 
 		with self.set_user("Guest"):

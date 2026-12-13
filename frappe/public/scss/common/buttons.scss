@@ -1,3 +1,5 @@
+$button-shadow: inset 0 1px 0 rgba(#fff, 0.15), 0 1px 1px rgba(#000, 0.075);
+
 .center-content {
 	display: flex;
 	justify-content: center;
@@ -5,18 +7,56 @@
 }
 
 .btn {
+	display: inline-block;
+	padding: 0.5rem 1rem;
 	border: none;
+	border-radius: var(--radius);
+	outline: 0;
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	@include get_textstyle("base", "regular");
+	line-height: 1.5;
+	text-align: center;
+	vertical-align: middle;
+	user-select: none;
+	transition: none;
 
 	&:not(.btn-md):not(.btn-lg):not(.btn-xs) {
 		padding: 4px 8px;
 	}
 
-	border-radius: var(--radius);
-	box-shadow: none;
-	@include get_textstyle("base", "regular");
+	&:hover {
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+
+	&:focus,
+	&.focus {
+		outline: 0;
+		box-shadow: $input-focus-box-shadow;
+	}
+
+	&.disabled,
+	&:disabled {
+		opacity: 0.65;
+		box-shadow: none;
+	}
+
+	&:not(:disabled):not(.disabled) {
+		cursor: pointer;
+
+		&:active,
+		&.active {
+			box-shadow: var(--shadow-inset);
+
+			&:focus {
+				box-shadow: $input-focus-box-shadow, var(--shadow-inset);
+			}
+		}
+	}
 
 	&:active {
-		// override #dadada that comes from bootstrap (probably) to support dark theme.
 		color: var(--text-color) !important;
 		background-color: var(--control-bg) !important;
 		box-shadow: var(--focus-default) !important;
@@ -37,58 +77,158 @@
 	}
 }
 
-.btn-secondary-dark {
-	@include button-variant(
-		$background: $gray-600,
-		$border: $gray-600,
-		$hover-background: lighten($gray-600, 1%),
-		$hover-border: $gray-600,
-		$active-background: lighten($gray-600, 1%),
-		$active-border: darken($gray-600, 12.5%)
-	);
+a.btn.disabled,
+fieldset:disabled a.btn {
+	pointer-events: none;
+}
 
-	color: $white;
+@each $name in primary, secondary, success, info, warning, danger, light {
+	$color: map-get($desk-colors, $name);
+	$text: desk-color-text($name);
+	$ring: 0 0 0 2px rgba(mix($text, $color, 15%), 0.5);
+	$bootstrap-look: index((success, info, warning), $name);
 
-	&:hover,
-	&:active,
-	&:focus {
-		color: $white;
-	}
+	.btn-#{if($name == light, default, $name)} {
+		@if $bootstrap-look {
+			color: $text;
+			background-color: $color;
 
-	.icon {
-		--icon-stroke: currentColor;
+			&:hover {
+				color: $text;
+				background-color: darken($color, 7.5%);
+			}
+
+			&.disabled,
+			&:disabled {
+				color: $text;
+				background-color: $color;
+			}
+		}
+
+		&:focus,
+		&.focus {
+			@if $bootstrap-look {
+				color: $text;
+				background-color: darken($color, 7.5%);
+			}
+			box-shadow: $button-shadow, $ring;
+		}
+
+		&:not(:disabled):not(.disabled).active {
+			color: $text;
+			background-color: darken($color, 10%);
+
+			&:focus {
+				box-shadow: var(--shadow-inset), $ring;
+			}
+		}
 	}
 }
 
-.btn-primary-light {
-	@include button-variant(
-		// not happy with this
-		$background: $gray-300,
-		$border: $gray-800,
-		$hover-background: $gray-200,
-		$hover-border: $gray-300,
-		$active-background: $gray-300,
-		$active-border: $gray-200
-	);
+.btn:focus-visible,
+.btn-reset:focus-visible {
+	box-shadow: var(--focus-default);
+	outline: none;
+}
 
-	color: var(--primary);
+.btn-link {
+	font-weight: 400;
+	color: var(--text-color);
+	text-decoration: none;
+	outline: none;
+	box-shadow: none !important;
 
-	&:hover,
-	&:active {
-		color: var(--primary);
+	&:hover {
+		color: var(--text-color);
+		text-decoration: none !important;
 	}
 
-	&:focus {
-		box-shadow: var(--focus-default);
+	&:focus,
+	&.focus {
+		text-decoration: underline;
 	}
 
-	// the mixin's hover can't be wrapped: on touch, a tapped button goes back to rest.
-	// Light theme only: the dark theme's own background below already beats the hover.
-	@media (hover: none) {
-		:root:not([data-theme="dark"]) &:hover:not(:active) {
-			background-color: var(--surface-gray-4);
+	&:disabled,
+	&.disabled {
+		color: $gray-600;
+		pointer-events: none;
+	}
+
+	.icon {
+		text-decoration: none !important;
+	}
+}
+
+.btn-block {
+	display: block;
+	width: 100%;
+
+	+ .btn-block {
+		margin-top: 0.5rem;
+	}
+}
+
+input[type="submit"],
+input[type="reset"],
+input[type="button"] {
+	&.btn-block {
+		width: 100%;
+	}
+}
+
+.btn-group {
+	position: relative;
+	display: inline-flex;
+	vertical-align: middle;
+
+	> .btn {
+		position: relative;
+		flex: 1 1 auto;
+
+		&:hover,
+		&:focus,
+		&:active,
+		&.active {
+			z-index: 1;
 		}
 	}
+
+	> .btn:not(:first-child),
+	> .btn-group:not(:first-child) {
+		margin-left: -1px;
+	}
+
+	> .btn:not(:last-child),
+	> .btn-group:not(:last-child) > .btn {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+
+	> .btn:not(:first-child),
+	> .btn-group:not(:first-child) > .btn {
+		border-top-left-radius: 0;
+		border-bottom-left-radius: 0;
+	}
+
+	.btn {
+		box-shadow: none;
+
+		&:nth-child(2) {
+			border-left: 1px solid var(--btn-group-border-color);
+		}
+	}
+}
+
+.btn-group-sm > .btn,
+.btn-sm {
+	padding: var(--padding-xs) var(--padding-sm);
+	line-height: 1.5;
+}
+
+.btn-xs {
+	@extend .btn-sm;
+	line-height: 1.2;
+	padding: var(--padding-xs) var(--padding-sm);
 }
 
 // hover only with a real pointer: touch keeps :hover on the last button tapped
@@ -170,7 +310,7 @@
 
 .btn.btn-danger {
 	background-color: var(--danger);
-	color: $white;
+	color: var(--white);
 }
 
 .btn-reset {
@@ -182,16 +322,9 @@
 	text-align: inherit;
 }
 
-[data-theme="dark"] {
-	.btn-primary-light {
-		background-color: var(--bg-dark-gray);
-		box-shadow: none;
-	}
-
-	.btn-primary:active {
-		color: var(--gray-900) !important;
-		background-color: var(--invert-neutral) !important;
-	}
+[data-theme="dark"] .btn-primary:active {
+	color: var(--gray-900) !important;
+	background-color: var(--invert-neutral) !important;
 }
 
 .btn-outline {
@@ -204,4 +337,57 @@
 	padding-right: 0.5rem;
 	border: 1px solid;
 	border-color: var(--outline-gray-2);
+}
+
+.btn-primary-light {
+	color: var(--primary);
+	background-color: $gray-300;
+	box-shadow: $button-shadow;
+
+	[data-theme="dark"] & {
+		background-color: var(--bg-dark-gray);
+		box-shadow: none;
+	}
+
+	&:hover {
+		background-color: $gray-200;
+	}
+
+	&:focus,
+	&.focus {
+		color: $gray-900;
+		background-color: $gray-200;
+		box-shadow: $button-shadow, 0 0 0 2px rgba(mix($gray-900, $gray-800, 15%), 0.5);
+	}
+
+	&.disabled,
+	&:disabled {
+		color: $gray-900;
+		background-color: $gray-300;
+	}
+
+	&:not(:disabled):not(.disabled):active,
+	&:not(:disabled):not(.disabled).active {
+		color: $gray-900;
+		background-color: $gray-300;
+
+		&:focus {
+			box-shadow: var(--shadow-inset), 0 0 0 2px rgba(mix($gray-900, $gray-800, 15%), 0.5);
+		}
+	}
+
+	&:hover,
+	&:active {
+		color: var(--primary);
+	}
+
+	&:focus {
+		box-shadow: var(--focus-default);
+	}
+
+	@media (hover: none) {
+		:root:not([data-theme="dark"]) &:hover:not(:active) {
+			background-color: var(--surface-gray-4);
+		}
+	}
 }

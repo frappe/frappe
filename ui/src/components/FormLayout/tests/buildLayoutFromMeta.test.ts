@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLayoutFromMeta, compose } from "../buildLayoutFromMeta";
+import { buildLayoutFromMeta, compose, mapField } from "../buildLayoutFromMeta";
 import type { RawMetaField } from "../types";
 
 const field = (over: Partial<RawMetaField>): RawMetaField => ({
@@ -11,6 +11,36 @@ const field = (over: Partial<RawMetaField>): RawMetaField => ({
 describe("buildLayoutFromMeta", () => {
   it("returns an empty schema for no fields", () => {
     expect(buildLayoutFromMeta([])).toEqual([]);
+  });
+
+  it("carries a field's own placeholder, and none when it has none", () => {
+    const [named, bare] = buildLayoutFromMeta([
+      field({ fieldname: "named", placeholder: "Enter a nickname" }),
+      field({ fieldname: "bare", placeholder: "" }),
+    ])[0].sections[0].columns[0].fields;
+
+    expect(named.placeholder).toBe("Enter a nickname");
+    expect(bare.placeholder).toBeUndefined();
+  });
+
+  it("carries a field's max_height as maxHeight, and none when it has none", () => {
+    const [capped, bare] = buildLayoutFromMeta([
+      field({ fieldname: "capped", fieldtype: "Text Editor", max_height: "20rem" }),
+      field({ fieldname: "bare", fieldtype: "Code", max_height: "" }),
+    ])[0].sections[0].columns[0].fields;
+
+    expect(capped.maxHeight).toBe("20rem");
+    expect(bare.maxHeight).toBeUndefined();
+  });
+
+  it("carries a field's grid `columns`, and none when it is Auto", () => {
+    const [sized, auto] = buildLayoutFromMeta([
+      field({ fieldname: "sized", columns: 4 }),
+      field({ fieldname: "auto", columns: 0 }),
+    ])[0].sections[0].columns[0].fields;
+
+    expect(sized.gridColumns).toBe(4);
+    expect(auto).not.toHaveProperty("gridColumns");
   });
 
   it("seeds one implicit tab/section/column for a flat list with no breaks", () => {
@@ -172,11 +202,48 @@ describe("buildLayoutFromMeta", () => {
     expect(layout[0].sections[0].dependsOn).toBe("eval:doc.show_section");
   });
 
+  it("carries a section's description and Starts open if, and a column's label and depends_on", () => {
+    const layout = buildLayoutFromMeta([
+      field({
+        fieldname: "s",
+        fieldtype: "Section Break",
+        label: "S",
+        description: "Shipping details",
+        collapsible: 1,
+        collapsible_depends_on: "eval:doc.ships",
+      }),
+      field({ fieldname: "a" }),
+      field({
+        fieldname: "c",
+        fieldtype: "Column Break",
+        label: "Right",
+        depends_on: "eval:doc.show_right",
+      }),
+      field({ fieldname: "b" }),
+    ]);
+    const [section] = layout[0].sections;
+
+    expect(section.description).toBe("Shipping details");
+    expect(section.collapsibleDependsOn).toBe("eval:doc.ships");
+    expect(section.columns[1].label).toBe("Right");
+    expect(section.columns[1].dependsOn).toBe("eval:doc.show_right");
+  });
+
   it("maps static read_only to readOnly", () => {
     const layout = buildLayoutFromMeta([
       field({ fieldname: "a", read_only: 1 }),
     ]);
     expect(layout[0].sections[0].columns[0].fields[0].readOnly).toBe(true);
+  });
+
+  it("maps a Duration's hide_days and hide_seconds", () => {
+    const layout = buildLayoutFromMeta([
+      field({ fieldname: "d", fieldtype: "Duration", hide_days: 1 }),
+      field({ fieldname: "s", fieldtype: "Duration", hide_seconds: 1 }),
+    ]);
+    const [days, seconds] = layout[0].sections[0].columns[0].fields;
+    expect([days.hideDays, days.hideSeconds]).toEqual([true, false]);
+    expect([seconds.hideDays, seconds.hideSeconds]).toEqual([false, true]);
   });
 
   it("treats the Read Only fieldtype as readOnly", () => {
@@ -307,6 +374,41 @@ describe("buildLayoutFromMeta", () => {
       expect(tableFieldOf(layout)).toMatchObject({
         cannotAddRows: true,
         cannotDeleteRows: true,
+      });
+    });
+
+    describe("Editable Grid", () => {
+      const childFields = [field({ fieldname: "qty", fieldtype: "Int", in_list_view: 1 })];
+
+      it("sets editableGrid false when the child meta has Editable Grid off", () => {
+        const node = mapField(tableField(), {
+          "Order Item": { fields: childFields, editable_grid: 0 },
+        });
+        expect(node.editableGrid).toBe(false);
+        // the meta's fields still give the columns and the row dialog
+        expect(node.childFields?.map((c) => c.fieldname)).toEqual(["qty"]);
+        expect(node.childLayout?.[0].sections[0].columns[0].fields[0].fieldname).toBe("qty");
+      });
+
+      it("keeps editableGrid true when the child meta has Editable Grid on", () => {
+        const node = mapField(tableField(), {
+          "Order Item": { fields: childFields, editable_grid: 1 },
+        });
+        expect(node.editableGrid).toBe(true);
+      });
+
+      it("keeps editableGrid true for a bare field list, which cannot say", () => {
+        expect(mapField(tableField(), { "Order Item": childFields }).editableGrid).toBe(true);
+        expect(mapField(tableField(), {}).editableGrid).toBe(true);
+      });
+
+      it("resolves a Table MultiSelect's fields from a child meta too", () => {
+        const node = mapField(
+          field({ fieldname: "roles", fieldtype: "Table MultiSelect", options: "Has Role" }),
+          { "Has Role": { fields: [field({ fieldname: "role", fieldtype: "Link" })] } }
+        );
+        expect(node.childFields?.map((c) => c.fieldname)).toEqual(["role"]);
+        expect(node.editableGrid).toBeUndefined();
       });
     });
 
@@ -450,6 +552,12 @@ describe("buildLayoutFromMeta", () => {
       expect(ui?.on?.change).toEqual([scriptChange, styleChange]);
       // a single contributor stays a bare function (not wrapped in an array).
       expect(ui?.on?.click).toBe(click);
+    });
+
+    it("keeps `ownBox` from the decorator that sets it", () => {
+      const own = () => ({ ownBox: true });
+      const ui = compose(own, () => ({ props: { size: "sm" } }))(field({ fieldname: "f" }) as any);
+      expect(ui?.ownBox).toBe(true);
     });
 
     it("returns undefined when every decorator opts out", () => {

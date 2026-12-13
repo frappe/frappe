@@ -1,30 +1,28 @@
-{% macro render_item(item, submenu=False, parent=False) %}
+{% macro render_item(item, parent=False) %}
 {% if item.child_items %}
 
 {% if parent %}
 
 {%- set dropdown_id = 'id-' + frappe.utils.generate_hash(length=12) -%}
-<li class="nav-item dropdown {% if submenu %} dropdown-submenu {% endif %}">
-	<a class="nav-link dropdown-toggle" href="#" id="{{ dropdown_id }}" role="button"
-		data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+<li class="nav-item dropdown">
+	<a class="nav-link dropdown-toggle" href="#" id="{{ dropdown_id }}" role="button" aria-haspopup="true" aria-expanded="false">
 		{{ _(item.label) }}
 	</a>
   	<ul class="dropdown-menu" aria-labelledby="{{ dropdown_id }}">
 		{% for child in item.child_items %}
-			{{ render_item(child, True) }}
+			{{ render_item(child) }}
 	  {% endfor %}
 	</ul>
 </li>
 {% else %}
 {%- set dropdown_id = 'id-' + frappe.utils.generate_hash(length=12) -%}
-<li class="dropdown {% if submenu %} dropdown-submenu {% endif %}">
-	<a class="dropdown-item dropdown-toggle" href="#" id="{{ dropdown_id }}" role="button"
-		data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+<li class="dropdown">
+	<a class="dropdown-item dropdown-toggle" href="#" id="{{ dropdown_id }}" role="button" aria-haspopup="true" aria-expanded="false">
 		{{ _(item.label) }}
 	</a>
 	<ul class="dropdown-menu" aria-labelledby="{{ dropdown_id }}">
 		{% for child in item.child_items %}
-			{{ render_item(child, True) }}
+			{{ render_item(child) }}
 	{% endfor %}
 	</ul>
 </li>
@@ -72,7 +70,7 @@
 	{% endif %}
 
 	{% if show_sidebar and sidebar_items %}
-	<div class="d-block d-lg-none">
+	<div class="block d-lg-none">
 		<hr>
 		{% for item in sidebar_items -%}
 		<li class="nav-item">
@@ -102,7 +100,7 @@
 
 </ul>
 {%- if call_to_action -%}
-<a class="btn btn-primary navbar-cta" href="{{ call_to_action_url | abs_url }}">
+<a class="es-button navbar-cta" data-variant="solid" href="{{ call_to_action_url | abs_url }}">
 	{{ call_to_action }}
 </a>
 {%- endif -%}

@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # See license.txt
 
+import sys
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -117,6 +118,11 @@ class TestContextWindow(IntegrationTestCase):
 			):
 				self.assertEqual(_detect_context_window(model_id), window)
 
+	def test_a_grove_models_window_comes_from_the_bundled_list_without_litellm(self):
+		with patch.dict(sys.modules, {"litellm": None}):  # makes `import litellm` fail
+			self.assertEqual(_detect_context_window("grove/openai/gpt-6-luna"), 272000)
+			self.assertEqual(_detect_context_window("grove/vendor/unknown"), 0)
+
 	def test_the_window_follows_the_model_id_and_keeps_the_last_one_found(self):
 		with patch("litellm.get_model_info", return_value={"max_input_tokens": 128000}):
 			doc = frappe.get_doc(_model()).insert()
@@ -138,6 +144,40 @@ class TestProviderModels(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+
+	def test_grove_lists_both_its_apis_with_the_site_key_and_never_loads_litellm(self):
+		site_key = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
+		lists = {
+			"https://ai.example.com/openai/v1/models": {
+				"data": [
+					{"id": "openai/gpt-6-luna"},
+					{"id": "morph/glm-5.3-flash"},
+					{"id": "anthropic/claude-y"},
+				]
+			},
+			# each list gives only what Flow sends to its API
+			"https://ai.example.com/anthropic/v1/models": {
+				"data": [{"id": "anthropic/claude-x"}, {"id": "deepseek/deepseek-z"}]
+			},
+		}
+		with (
+			patch.dict(sys.modules, {"litellm": None}),  # makes `import litellm` fail
+			patch.dict(frappe.conf, site_key),
+			patch("requests.get", side_effect=lambda url, **_: _response(lists[url])) as get,
+		):
+			self.assertEqual(
+				get_provider_models("grove"),
+				["grove/anthropic/claude-x", "grove/morph/glm-5.3-flash", "grove/openai/gpt-6-luna"],
+			)
+			self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer grove-key"})
+
+			# one list down leaves the other's models
+			anthropic = lists["https://ai.example.com/anthropic/v1/models"]
+			get.side_effect = [requests.ConnectionError(), _response(anthropic)]
+			self.assertEqual(get_provider_models("grove"), ["grove/anthropic/claude-x"])
+
+		with patch.dict(frappe.conf, {"ai_keys": []}), patch("frappe.get_site_config", return_value={}):
+			self.assertEqual(get_provider_models("grove"), [], "a site without a key")
 
 	def test_a_providers_models_are_asked_live_and_saved_with_its_prefix(self):
 		frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "api_key": "test-key"}).insert()

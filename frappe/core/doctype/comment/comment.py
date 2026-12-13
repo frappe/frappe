@@ -45,6 +45,8 @@ class Comment(Document):
 			"Bot",
 			"Relinked",
 			"Edit",
+			"Tag",
+			"Tag Removed",
 		]
 		content: DF.HTMLEditor | None
 		ip_address: DF.Data | None
@@ -70,7 +72,8 @@ class Comment(Document):
 
 	def validate(self):
 		if not self.comment_email:
-			self.comment_email = frappe.utils.get_email_address()
+			self.comment_email = frappe.utils.get_user_display_id()
+			self.comment_by = frappe.utils.get_fullname()
 		self.content = frappe.utils.sanitize_html(
 			self.content, always_sanitize=True, disallowed_tags=["form", "input", "button"]
 		)
@@ -79,6 +82,15 @@ class Comment(Document):
 		update_comment_in_doc(self)
 		if not self.is_new():
 			self.notify_change("update")
+		if (previous := self.get_doc_before_save()) and previous.content != self.content:
+			notify_mentions(
+				self.reference_doctype,
+				self.reference_name,
+				self.content,
+				source_doctype=self.doctype,
+				source_name=self.name,
+				previous_content=previous.content,
+			)
 
 	def on_trash(self):
 		self.remove_comment_from_cache()
@@ -92,6 +104,8 @@ class Comment(Document):
 			"Comment": "comments",
 			"Attachment": "attachment_logs",
 			"Attachment Removed": "attachment_logs",
+			"Tag": "tag_logs",
+			"Tag Removed": "tag_logs",
 		}
 		key = key_map.get(self.comment_type)
 		if not key:

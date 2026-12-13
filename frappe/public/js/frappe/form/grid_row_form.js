@@ -49,29 +49,29 @@ export default class GridRowForm {
 						${frappe.ui.button.html({
 							icon: "chevron-down",
 							title: __("Collapse"),
-							css_class: "pull-right grid-collapse-row",
+							css_class: "float-right grid-collapse-row",
 						})}
 						${frappe.ui.button.html({
 							label: __("Move"),
-							css_class: "pull-right grid-move-row hidden-xs",
+							css_class: "float-right grid-move-row hidden-xs",
 						})}
 						${frappe.ui.button.html({
 							icon: "copy",
 							label: __("Duplicate"),
-							css_class: "pull-right grid-duplicate-row hidden-xs",
+							css_class: "float-right grid-duplicate-row hidden-xs",
 						})}
 						${frappe.ui.button.html({
 							label: __("Insert Above"),
-							css_class: "pull-right grid-insert-row hidden-xs",
+							css_class: "float-right grid-insert-row hidden-xs",
 						})}
 						${frappe.ui.button.html({
 							label: __("Insert Below"),
-							css_class: "pull-right grid-insert-row-below hidden-xs",
+							css_class: "float-right grid-insert-row-below hidden-xs",
 						})}
 						${frappe.ui.button.html({
 							label: __("Delete"),
 							theme: "red",
-							css_class: "pull-right grid-delete-row",
+							css_class: "float-right grid-delete-row",
 						})}
 					</span>
 				</div>

@@ -525,19 +525,7 @@ $.extend(frappe.model, {
 
 	get_value: function (doctype, filters, fieldname, callback) {
 		if (callback) {
-			frappe.call({
-				method: "frappe.client.get_value",
-				args: {
-					doctype: doctype,
-					fieldname: fieldname,
-					filters: filters,
-				},
-				callback: function (r) {
-					if (!r.exc) {
-						callback(r.message);
-					}
-				},
-			});
+			frappe.db.get_value(doctype, filters, fieldname, callback);
 		} else {
 			if (
 				["number", "string"].includes(typeof filters) &&
@@ -566,8 +554,8 @@ $.extend(frappe.model, {
 		if ($.isPlainObject(doctype)) {
 			// first parameter is the doc, shift parameters to the left
 			doc = doctype;
-			fieldname = docname;
 			value = fieldname;
+			fieldname = docname;
 		} else {
 			doc = locals[doctype] && locals[doctype][docname];
 		}
@@ -586,12 +574,18 @@ $.extend(frappe.model, {
 					doc.__unedited = false;
 				}
 
+				const old_value = doc[key];
 				doc[key] = value;
-				tasks.push(() => frappe.model.trigger(key, value, doc, skip_dirty_trigger));
+				tasks.push(() =>
+					frappe.model.trigger(key, value, doc, skip_dirty_trigger, old_value)
+				);
 			} else {
 				// execute link triggers (want to reselect to execute triggers)
 				if (["Link", "Dynamic Link"].includes(fieldtype) && doc) {
-					tasks.push(() => frappe.model.trigger(key, value, doc, skip_dirty_trigger));
+					const old_value = doc[key];
+					tasks.push(() =>
+						frappe.model.trigger(key, value, doc, skip_dirty_trigger, old_value)
+					);
 				}
 			}
 		});
@@ -616,7 +610,7 @@ $.extend(frappe.model, {
 		frappe.model.events[doctype][fieldname].push(fn);
 	},
 
-	trigger: function (fieldname, value, doc, skip_dirty_trigger = false) {
+	trigger: function (fieldname, value, doc, skip_dirty_trigger = false, old_value) {
 		const tasks = [];
 
 		function enqueue_events(events) {
@@ -626,7 +620,7 @@ $.extend(frappe.model, {
 				if (!fn) continue;
 
 				tasks.push(() => {
-					const return_value = fn(fieldname, value, doc, skip_dirty_trigger);
+					const return_value = fn(fieldname, value, doc, skip_dirty_trigger, old_value);
 
 					// if the trigger returns a promise, return it,
 					// or use the default promise frappe.after_ajax
@@ -767,12 +761,11 @@ $.extend(frappe.model, {
 			__("Confirm"),
 			__("Permanently delete {0}?", [title.bold()]),
 			function () {
+				const path = `${encodeURIComponent(doctype)}/${encodeURIComponent(docname)}`;
 				return frappe.call({
-					method: "frappe.client.delete",
-					args: {
-						doctype: doctype,
-						name: docname,
-					},
+					url: `/api/v2/document/${path}/`,
+					type: "DELETE",
+					api_version: "v2",
 					freeze: true,
 					freeze_message: __("Deleting {0}...", [title]),
 					callback: function (r, rt) {

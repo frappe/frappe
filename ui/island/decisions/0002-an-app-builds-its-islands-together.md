@@ -16,7 +16,7 @@ Chunks need no registration. The entry imports them by relative path, and `base`
 
 Each entry gets its own Vite build, its own output directory and its own stylesheet.
 
-Nothing is shared, so every island carries a full copy of Vue, frappe-ui and the app's helpers. The Tailwind scan needs a throwaway build ([0003](0003-tailwind-scans-the-module-list-not-a-glob.md)), and this multiplies that build by the number of entries.
+Nothing is shared, so every island carries a full copy of Vue, frappe-ui and the app's helpers. Every build also compiles its own Tailwind sheet ([0003](0003-tailwind-scans-the-module-list-not-a-glob.md)), so this multiplies that work by the number of entries.
 
 The one thing it buys is an output directory per entry, which makes `emptyOutDir` safe. One directory per app is as safe, because the app's island build is the only writer under it.
 

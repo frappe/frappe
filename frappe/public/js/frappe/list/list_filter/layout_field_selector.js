@@ -129,7 +129,7 @@ export default class LayoutFieldSelector {
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-			const can_remove = is_subject || is_status ? "hide" : "d-flex";
+			const can_remove = is_subject || is_status ? "hide" : "flex";
 			const width = this.get_field_width(field, idx);
 
 			rows += `
@@ -138,11 +138,11 @@ export default class LayoutFieldSelector {
 					data-fieldname="${field.fieldname}"
 					data-label="${field.label}"
 					data-type="${field.type || ""}">
-					<div class="row flex-fill align-items-center">
-						<div class="col-1 flex align-items-center justify-content-center px-1">
+					<div class="row flex-fill items-center">
+						<div class="col-1 flex items-center justify-center px-1">
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_handle)}
 						</div>
-						<div class="col flex align-items-center px-0">
+						<div class="col flex items-center px-0">
 							${frappe.utils.escape_html(__(field.label, null, this.doctype))}
 						</div>
 						<div class="col-2">
@@ -155,8 +155,8 @@ export default class LayoutFieldSelector {
 								value="${width}"
 							>
 						</div>
-						<div class="col-1 flex align-items-center justify-content-center px-0">
-							<a class="text-muted remove-field align-items-center ${can_remove}"
+						<div class="col-1 flex items-center justify-center px-0">
+							<a class="text-muted remove-field items-center ${can_remove}"
 								data-fieldname="${field.fieldname}">
 								${frappe.utils.icon("x", "xs")}
 							</a>
@@ -239,6 +239,7 @@ export default class LayoutFieldSelector {
 	open_column_selector() {
 		this.sync_fields_from_dom();
 		const selected = this.fields.map((f) => f.fieldname);
+		let field_order = selected;
 
 		const d = new frappe.ui.Dialog({
 			title: __("{0} Fields", [__(this.doctype)]),
@@ -248,7 +249,8 @@ export default class LayoutFieldSelector {
 					label: __("Reset Fields"),
 					fieldtype: "Button",
 					fieldname: "reset_fields",
-					click: () => this.reset_column_options(d),
+					click: () =>
+						this.reset_column_options(d).then((fields) => (field_order = fields)),
 				},
 				{
 					fieldtype: "Data",
@@ -267,7 +269,7 @@ export default class LayoutFieldSelector {
 		});
 
 		d.set_primary_action(__("Save"), (dialog_values) => {
-			const values = dialog_values.fields || [];
+			const values = frappe.utils.sort_by_order(dialog_values.fields || [], field_order);
 
 			this.fields = [];
 			this.fields.push({ ...this.subject_field });
@@ -338,7 +340,7 @@ export default class LayoutFieldSelector {
 	}
 
 	reset_column_options(dialog) {
-		frappe
+		return frappe
 			.xcall(
 				"frappe.desk.doctype.list_view_settings.list_view_settings.get_default_listview_fields",
 				{ doctype: this.doctype }
@@ -349,6 +351,7 @@ export default class LayoutFieldSelector {
 				field.df.options = this.get_doctype_field_options(fields);
 				dialog.refresh();
 				this.setup_column_selector_search(dialog);
+				return fields;
 			});
 	}
 

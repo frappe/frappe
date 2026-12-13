@@ -22,6 +22,22 @@
 	height: var(--kanban-v2-height, calc(100vh - var(--page-head-height) - var(--margin-md)));
 	overflow: hidden;
 }
+/* KanbanV2Embed: the host's container sets the height */
+.kanban-v2-embed {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+
+	> .kanban-v2-container {
+		height: auto;
+	}
+}
+/* the board on its own Kanban Board form */
+.kanban-board-preview {
+	height: 60vh;
+	min-height: 320px;
+}
 
 .kn-board {
 	--kn-accent: var(--outline-blue-5);
@@ -139,7 +155,7 @@
 .kn-drag-stack {
 	position: absolute;
 	inset: 0;
-	background: var(--card-bg, #fff);
+	background: var(--card-bg, var(--white));
 	border: 1px solid var(--outline-gray-2, #e2e2e2);
 	border-radius: var(--card-border-radius, 8px);
 	box-shadow: 0 10px 20px rgba(0, 0, 0, 0.12);
@@ -205,7 +221,7 @@
 }
 
 .kn-assign-group {
-	--es-ag-ring: var(--card-bg, #fff);
+	--es-ag-ring: var(--card-bg, var(--white));
 }
 .kn-assignee-card {
 	min-width: 180px;

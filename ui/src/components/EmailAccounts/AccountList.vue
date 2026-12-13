@@ -19,57 +19,16 @@
 				@click="emit('add')"
 			/>
 		</div>
-		<Banner
+		<SignInResult
 			v-if="oauthResult"
+			v-model:result="oauthResult"
 			class="mt-6 shrink-0"
-			:theme="receiveOnly ? 'amber' : oauthResult === 'cancelled' ? 'gray' : 'red'"
-			:title="
-				receiveOnly
-					? oauthMailbox
-						? __('Connected {0} for receiving only', [oauthMailbox])
-						: __('Connected for receiving only')
-					: oauthMailbox
-					? __('Couldn\'t connect {0}', [oauthMailbox])
-					: __('Couldn\'t connect the mailbox')
-			"
-			dismissible
-			@dismiss="dismissResult"
-		>
-			<template #description>
-				<template v-if="receiveOnly">
-					{{
-						defaultOutgoing
-							? __(
-									"Microsoft doesn't let this mailbox send email from other apps. Replies go out from {0}.",
-									[defaultOutgoing]
-							  )
-							: __(
-									"Microsoft doesn't let this mailbox send email from other apps. Replies go out from your default outgoing account."
-							  )
-					}}
-				</template>
-				<template v-else>{{ oauthMessage(oauthResult, oauthProvider) }}</template>
-				<a
-					v-if="helpLink"
-					:href="helpLink"
-					target="_blank"
-					rel="noopener"
-					class="text-ink-gray-8 underline"
-				>
-					{{ __("How to turn it on") }}
-					<span class="lucide-arrow-up-right inline-block size-3" aria-hidden="true" />
-					<span class="sr-only">{{ __("(opens in new tab)") }}</span>
-				</a>
-				<button
-					v-if="adminSteps"
-					type="button"
-					class="text-ink-gray-8 underline"
-					@click="emit('gmail', oauthMailbox ?? '')"
-				>
-					{{ __("Show what your admin needs") }}
-				</button>
-			</template>
-		</Banner>
+			:mailbox="oauthMailbox"
+			:provider="oauthProvider"
+			:controller="controller"
+			@dismiss="newOrRetry()?.focus()"
+			@gmail="(email) => emit('gmail', email)"
+		/>
 		<div
 			v-if="controller.loading && !controller.accounts.length && !controller.error"
 			class="flex flex-1 items-center justify-center"
@@ -132,94 +91,102 @@
 				</div>
 			</div>
 
-			<div class="mt-8 flex shrink-0 items-center gap-2">
-				<h3 :id="ids.mailboxes" class="text-base-semibold text-ink-gray-8">
-					{{ __("Mailboxes") }}
-				</h3>
-				<Badge theme="gray" :label="String(controller.accounts.length)" />
+			<div
+				class="mt-6 flex shrink-0 items-center border-b border-outline-gray-2 pb-2 text-sm text-ink-gray-5"
+				aria-hidden="true"
+			>
+				<span class="min-w-0 flex-1 truncate">{{ __("Mailbox") }}</span>
+				<span class="w-16 shrink-0 text-center">{{ __("Receive") }}</span>
+				<span class="w-16 shrink-0 text-center">{{ __("Send") }}</span>
+				<span class="w-8 shrink-0" />
 			</div>
 			<!-- only the mailboxes scroll; the defaults stay in view -->
-			<ScrollArea class="-mx-3 mt-3 min-h-0 flex-1" viewport-class="px-3">
-				<ul
-					ref="rows"
-					:aria-labelledby="ids.mailboxes"
-					class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4 pb-4"
-				>
+			<ScrollArea class="-mx-4 min-h-0 flex-1" viewport-class="px-4">
+				<ul ref="rows" :aria-labelledby="ids.heading" class="pb-4">
 					<li
 						v-for="(account, i) in controller.accounts.slice(0, shown)"
 						:key="account.name"
-						class="flex min-w-0 flex-col overflow-hidden rounded-6 border border-outline-gray-2 transition-opacity"
+						class="border-b border-outline-gray-1 py-1 transition-opacity last:border-b-0"
 						:class="{ 'opacity-60': saving.has(account.name) }"
 						:aria-busy="saving.has(account.name)"
 					>
-						<!-- frappe-ui has no clickable card; ItemListRow is for listboxes -->
-						<button
-							type="button"
-							data-open
-							class="flex min-w-0 flex-1 items-center gap-3 rounded-t-6 p-3 text-start -outline-offset-2 enabled:hover:bg-surface-gray-1"
-							:disabled="saving.has(account.name)"
-							@click="emit('open', account.name)"
-						>
-							<Avatar size="lg">
-								<img
-									v-if="serviceOf(account).logo"
-									:src="serviceOf(account).logo"
-									alt=""
-									class="size-full object-contain"
-								/>
-								<span
-									v-else
-									class="lucide-mail block size-full text-ink-gray-6"
-									aria-hidden="true"
-								/>
-							</Avatar>
-							<span class="flex min-w-0 flex-1 flex-col gap-1 pe-3">
-								<span
-									:id="`${ids.mailboxes}-${i}`"
-									class="truncate text-base-medium text-ink-gray-8"
-									:title="account.email_account_name"
-								>
-									{{ account.email_account_name }}
-								</span>
-								<span
-									class="truncate text-sm text-ink-gray-5"
-									:title="account.email_id"
-								>
-									{{ account.email_id }}
-								</span>
-							</span>
-							<Badge
-								v-if="account.status === 'needs-reconnect'"
-								class="shrink-0 self-start"
-								theme="amber"
-								:label="__('Needs reconnect')"
-							/>
-							<Badge
-								v-else-if="!account.enable_incoming && !account.enable_outgoing"
-								class="shrink-0 self-start"
-								theme="gray"
-								:label="__('Disabled')"
-							/>
-						</button>
+						<!-- inside the li, so the rounded hover leaves the row border straight;
+						it bleeds 8px past the content edges, short of the ScrollArea's scrollbar -->
 						<div
-							role="group"
-							:aria-labelledby="`${ids.mailboxes}-${i}`"
-							class="flex min-h-11 flex-wrap items-center gap-x-5 gap-y-2 border-t border-outline-gray-2 px-3 py-2"
+							class="-mx-2 flex min-w-0 items-center rounded-4 pe-2"
+							:class="{ 'hover:bg-surface-gray-1': !saving.has(account.name) }"
 						>
-							<template v-if="account.status === 'needs-reconnect'">
-								<span
-									class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-amber-8"
-								>
+							<!-- frappe-ui has no clickable row; ItemListRow is for listboxes -->
+							<button
+								type="button"
+								data-open
+								class="flex min-w-36 flex-1 items-center gap-3 rounded-4 px-2 py-1.5 text-start"
+								:disabled="saving.has(account.name)"
+								@click="emit('open', account.name)"
+							>
+								<Avatar size="lg" :class="{ 'opacity-60': isOff(account) }">
+									<img
+										v-if="serviceOf(account).logo"
+										:src="serviceOf(account).logo"
+										alt=""
+										class="size-full object-contain"
+									/>
 									<span
-										class="lucide-triangle-alert size-4 shrink-0"
+										v-else
+										class="lucide-mail block size-full text-ink-gray-6"
 										aria-hidden="true"
 									/>
-									<span class="truncate">{{ __("Mail has stopped") }}</span>
+								</Avatar>
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="flex min-w-0 items-center gap-2">
+										<span
+											:id="`${ids.heading}-${i}`"
+											class="truncate text-base-medium"
+											:class="
+												isOff(account)
+													? 'text-ink-gray-5'
+													: 'text-ink-gray-8'
+											"
+											:title="account.email_account_name"
+										>
+											{{ account.email_account_name }}
+										</span>
+										<!-- outside the truncated name, so a narrow row still shows the badge -->
+										<Badge
+											v-if="account.status === 'needs-reconnect'"
+											class="shrink-0"
+											size="sm"
+											theme="amber"
+											:label="__('Mail stopped')"
+										/>
+										<Badge
+											v-else-if="isOff(account)"
+											class="shrink-0"
+											size="sm"
+											:label="__('Disabled')"
+										/>
+									</span>
+									<span
+										class="truncate text-sm"
+										:class="
+											isOff(account) ? 'text-ink-gray-4' : 'text-ink-gray-5'
+										"
+										:title="account.email_id"
+									>
+										{{ account.email_id }}
+									</span>
 								</span>
+							</button>
+							<div
+								v-if="account.status === 'needs-reconnect'"
+								role="group"
+								:aria-labelledby="`${ids.heading}-${i}`"
+								class="flex min-w-32 shrink-0 justify-center"
+							>
 								<Button
 									v-if="reconnectable(account, oneClick.data)"
-									class="shrink-0"
-									variant="outline"
+									variant="ghost"
+									icon-left="lucide-refresh-cw"
 									:label="__('Reconnect')"
 									:loading="reconnecting === account.name"
 									:disabled="Boolean(reconnecting)"
@@ -227,47 +194,80 @@
 								/>
 								<Button
 									v-else
-									class="shrink-0"
-									variant="outline"
+									variant="ghost"
 									icon-right="lucide-arrow-up-right"
 									:href="deskUrl(account.name)"
 								>
 									{{ __("Open in Desk") }}
 									<span class="sr-only">{{ __("(opens in new tab)") }}</span>
 								</Button>
-							</template>
-							<template v-else>
-								<Switch
-									control-position="start"
-									:label="__('Receive')"
-									:model-value="
-										saving.get(account.name)?.enable_incoming ??
-										Boolean(account.enable_incoming)
-									"
-									:disabled="
-										serviceOf(account).outgoingOnly || saving.has(account.name)
-									"
-									@update:model-value="
-										(on) => toggle(account, 'enable_incoming', on)
-									"
-								/>
-								<Switch
-									control-position="start"
-									:label="__('Send')"
-									:model-value="
-										saving.get(account.name)?.enable_outgoing ??
-										Boolean(account.enable_outgoing)
-									"
-									:disabled="saving.has(account.name)"
-									@update:model-value="
-										(on) => toggle(account, 'enable_outgoing', on)
-									"
-								/>
-								<Spinner
+							</div>
+							<div
+								v-else
+								role="group"
+								:aria-labelledby="`${ids.heading}-${i}`"
+								class="flex shrink-0"
+							>
+								<span class="flex w-16 justify-center">
+									<Switch
+										size="sm"
+										:aria-label="__('Receive')"
+										:model-value="
+											saving.get(account.name)?.enable_incoming ??
+											Boolean(account.enable_incoming)
+										"
+										:disabled="
+											serviceOf(account).outgoingOnly ||
+											saving.has(account.name)
+										"
+										@update:model-value="
+											(on) => toggle(account, 'enable_incoming', on)
+										"
+									/>
+								</span>
+								<span class="flex w-16 justify-center">
+									<Switch
+										size="sm"
+										:aria-label="__('Send')"
+										:model-value="
+											saving.get(account.name)?.enable_outgoing ??
+											Boolean(account.enable_outgoing)
+										"
+										:disabled="saving.has(account.name)"
+										@update:model-value="
+											(on) => toggle(account, 'enable_outgoing', on)
+										"
+									/>
+								</span>
+							</div>
+							<span class="flex w-8 shrink-0 justify-end">
+								<!-- same box as the sm icon Button, so the spinner sits on the ⋯ icon -->
+								<span
 									v-if="saving.has(account.name)"
-									class="ms-auto size-4 text-ink-gray-6"
-								/>
-							</template>
+									class="flex size-7 items-center justify-center"
+								>
+									<Spinner class="size-4 text-ink-gray-6" />
+								</span>
+								<Dropdown
+									v-else
+									align="end"
+									:options="[
+										{
+											label: __('Edit'),
+											icon: 'lucide-pencil',
+											onClick: () => emit('open', account.name),
+										},
+									]"
+								>
+									<Button
+										variant="ghost"
+										icon="lucide-ellipsis"
+										:aria-label="
+											__('Actions for {0}', [account.email_account_name])
+										"
+									/>
+								</Dropdown>
+							</span>
 						</div>
 					</li>
 				</ul>
@@ -289,20 +289,23 @@ const logoIcons = new Map<string, FunctionalComponent>();
 </script>
 
 <script setup lang="ts">
-import { Avatar, Badge, Button, ScrollArea, Select, Spinner, Switch, toast } from "frappe-ui";
+import {
+	Avatar,
+	Badge,
+	Button,
+	Dropdown,
+	ScrollArea,
+	Select,
+	Spinner,
+	Switch,
+	toast,
+} from "frappe-ui";
 import { computed, h, nextTick, onMounted, reactive, ref, useId } from "vue";
 import { translate as __ } from "../../utils/translate";
 import Banner from "./Banner.vue";
+import SignInResult from "./SignInResult.vue";
 import { confirmDefaultsOff } from "./confirmDiscard";
-import {
-	deskUrl,
-	errorText,
-	oauthHelpLink,
-	oauthMessage,
-	reconnectable,
-	saveErrorText,
-	serviceOf,
-} from "./services";
+import { deskUrl, errorText, reconnectable, saveErrorText, serviceOf } from "./services";
 import type { EmailAccount, EmailAccountsController } from "./types";
 import { useOneClick } from "./useEmailAccounts";
 
@@ -318,27 +321,14 @@ const props = defineProps<{
 const emit = defineEmits<{ add: []; open: [name: string]; gmail: [email: string] }>();
 const oneClick = useOneClick();
 const oauthResult = defineModel<string | null>("oauthResult");
-const helpLink = computed(
-	() => oauthResult.value && oauthHelpLink(oauthResult.value, props.oauthProvider)
-);
-const receiveOnly = computed(() => oauthResult.value === "connected_receive_only");
-const defaultOutgoing = computed(
-	() => props.controller.accounts.find((a) => a.default_outgoing)?.email_id
-);
-const adminSteps = computed(
-	() =>
-		oauthResult.value === "admin_approval" &&
-		props.oauthProvider === "google" &&
-		Boolean(oneClick.data?.GMail)
-);
-const ids = { heading: useId(), incoming: useId(), outgoing: useId(), mailboxes: useId() };
+const ids = { heading: useId(), incoming: useId(), outgoing: useId() };
 
 const newButton = ref<{ $el: HTMLElement }>();
 const loadError = ref<{ $el: HTMLElement }>();
 const rows = ref<HTMLElement>();
 const PAGE = 10;
 const focusIndex = props.controller.accounts.findIndex((a) => a.name === props.focus);
-// cards render a page at a time; the one to focus is always among them
+// rows render a page at a time; the one to focus is always among them
 const shown = ref(Math.ceil((focusIndex + 1) / PAGE) * PAGE || PAGE);
 onMounted(() => {
 	if (props.focus === undefined) return;
@@ -364,9 +354,8 @@ async function retry() {
 	if (document.activeElement === document.body) newOrRetry()?.focus();
 }
 
-function dismissResult() {
-	oauthResult.value = null;
-	newOrRetry()?.focus();
+function isOff(account: EmailAccount) {
+	return !account.enable_incoming && !account.enable_outgoing;
 }
 
 function defaultOf(kind: "incoming" | "outgoing") {
@@ -400,7 +389,7 @@ const saving = reactive(new Map<string, Partial<Record<string, boolean>>>());
 function toggle(account: EmailAccount, field: "enable_incoming" | "enable_outgoing", on: boolean) {
 	const changes = { [field]: on ? 1 : 0 };
 	confirmDefaultsOff(account, changes, async () => {
-		// the whole card waits, so its other toggle can't race this save
+		// the whole row waits, so its other toggle can't race this save
 		saving.set(account.name, { [field]: on });
 		try {
 			// turning a direction off also clears the account's default for it, on save

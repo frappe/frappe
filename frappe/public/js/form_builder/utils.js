@@ -97,7 +97,11 @@ export function create_layout(fields) {
 }
 
 export async function load_doctype_model(doctype) {
-	await frappe.call("frappe.desk.form.load.getdoctype", { doctype });
+	await frappe.call({
+		method: "frappe.desk.form.load.getdoctype",
+		args: { doctype },
+		type: "GET",
+	});
 }
 
 export async function get_table_columns(df, child_doctype) {
@@ -205,7 +209,7 @@ export function evaluate_depends_on_value(expression, doc) {
 	if (!doc) return;
 
 	let out = null;
-	let parent = store.doc;
+	let parent = store.is_web_form ? store.frm.doc : store.doc;
 
 	if (typeof expression === "boolean") {
 		out = expression;
@@ -273,11 +277,13 @@ export function scrub_field_names(fields) {
 	fields.forEach((d) => {
 		if (d.fieldtype) {
 			if (!d.fieldname) {
-				if (d.label) {
-					d.fieldname = d.label.trim().toLowerCase().replaceAll(" ", "_");
-					if (d.fieldname.endsWith("?")) {
-						d.fieldname = d.fieldname.slice(0, -1);
-					}
+				d.fieldname = (d.label || "")
+					.trim()
+					.toLowerCase()
+					.replaceAll(" ", "_")
+					.replace(/[^\p{L}\p{M}\p{N}_]/gu, "")
+					.replace(/^_+|_+$/g, "");
+				if (d.fieldname) {
 					if (frappe.model.restricted_fields.includes(d.fieldname)) {
 						d.fieldname = d.fieldname + "1";
 					}

@@ -384,7 +384,7 @@ def is_empty_range(first, second, fieldtype) -> bool:
 	return compare(low_value, ">" if both_inclusive else ">=", high_value, fieldtype)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_workflow_state_count(doctype: str, workflow_state_field: str, states: str | list[str]):
 	frappe.has_permission(doctype=doctype, ptype="read", throw=True)
 	frappe.has_permission(doctype="Workflow", ptype="write", throw=True)

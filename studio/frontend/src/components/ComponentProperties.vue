@@ -110,7 +110,7 @@
 <script setup lang="ts">
 import { ref, computed, toValue, watchEffect } from "vue"
 import { Combobox, Button, Tooltip, Badge } from "frappe-ui"
-import Block from "@/utils/block"
+import Block from "@/runtime/utils/block"
 import { getComponentSlots } from "@/utils/componentSlots"
 import PropsEditor from "@/components/PropsEditor.vue"
 import ObjectEditor from "@/components/ObjectEditor.vue"
@@ -150,8 +150,7 @@ watchEffect(async () => {
 		declaredSlots.value = []
 		return
 	}
-	const slots = await getComponentSlots(props.block.componentName, props.block.isCustomVueComponent)
-	declaredSlots.value = slots.map((slot) => slot.name)
+	declaredSlots.value = await getComponentSlots(props.block.componentName, props.block.isCustomVueComponent)
 })
 
 const availableSlotOptions = computed(() => [

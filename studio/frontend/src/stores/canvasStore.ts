@@ -1,7 +1,7 @@
 import { defineStore } from "pinia"
 import { ref, reactive, computed, nextTick } from "vue"
-import type Block from "@/utils/block"
-import { getBlockCopy, getBlockInstance } from "@/utils/serializer"
+import type Block from "@/runtime/utils/block"
+import { getBlockCopy, getBlockInstance } from "@/runtime/utils/serializer"
 import { confirm } from "@/utils/helpers"
 
 import type StudioCanvas from "@/components/StudioCanvas.vue"
@@ -46,8 +46,6 @@ const useCanvasStore = defineStore("canvasStore", () => {
 			showCodeDialog.value = true
 		})
 	}
-
-	const isAIStreaming = ref(false)
 
 	// drag & drop
 	const isDragging = ref(false)
@@ -300,8 +298,6 @@ const useCanvasStore = defineStore("canvasStore", () => {
 		showCodeDialog,
 		editCode,
 		editableCode,
-		// ai streaming
-		isAIStreaming,
 		// drag & drop
 		dropTarget,
 		isDragging,

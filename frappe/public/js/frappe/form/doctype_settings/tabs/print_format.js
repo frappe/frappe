@@ -64,13 +64,13 @@ frappe.doctype_settings.register("print-format", function (panel, doctype) {
 		const sample_filters = meta.is_submittable ? { docstatus: 1 } : {};
 
 		Promise.all([
-			frappe.doctype_settings.get_list("Print Format", {
+			frappe.db.get_list("Print Format", {
 				filters: { doc_type: doctype },
 				fields: ["name", "standard"],
 				order_by: "standard asc, name asc",
 				limit: 0,
 			}),
-			frappe.doctype_settings.get_list(doctype, {
+			frappe.db.get_list(doctype, {
 				filters: sample_filters,
 				fields: ["name"],
 				order_by: "modified desc",
@@ -210,6 +210,7 @@ frappe.doctype_settings.register("print-format", function (panel, doctype) {
 					no_letterhead: 0,
 					trigger_print: 0,
 				},
+				type: "QUERY",
 				callback: (r) => resolve(r.exc ? null : r.message),
 				error: () => resolve(null),
 			});

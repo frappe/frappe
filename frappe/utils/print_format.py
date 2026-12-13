@@ -24,7 +24,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.translate import print_language
 from frappe.utils import cint, get_datetime, get_link_to_form, get_system_timezone
 from frappe.utils.jinja import render_template
-from frappe.utils.pdf import get_pdf
+from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM, get_pdf
 from frappe.utils.print_utils import resolve_pdf_generator
 
 no_cache = 1
@@ -62,6 +62,7 @@ def _enforce_multi_pdf_async_rate_limit():
 	frappe.cache.set(cache_key, 0, nx=True, ex=MULTI_PDF_ASYNC_RATE_WINDOW)
 
 	if frappe.cache.incrby(cache_key, 1) > MULTI_PDF_ASYNC_RATE_LIMIT:
+		frappe.local.response_headers["Retry-After"] = str(max(frappe.cache.ttl(cache_key), 1))
 		frappe.throw(
 			_("You hit the rate limit because of too many requests. Please try after sometime."),
 			frappe.RateLimitExceededError,
@@ -74,7 +75,7 @@ def _get_multi_pdf_doc_count(doctype: str | dict[str, list[str]], name: str | li
 	return len(frappe.parse_json(name))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def download_multi_pdf(
 	doctype: str | dict[str, list[str]],
@@ -97,7 +98,7 @@ def download_multi_pdf(
 	return _download_multi_pdf(doctype, name, format, no_letterhead, letterhead, options)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def download_multi_pdf_async(
 	doctype: str | dict[str, list[str]],
 	name: str | list[str],
@@ -291,7 +292,12 @@ def _download_multi_pdf(
 			_run_print_pdf_hooks(print_doctype, print_name, format)
 			pf = pf_doc or get_default_print_format(print_doctype)
 			generator = PrintFormatGenerator(
-				pf, doc, letterhead, no_letterhead=no_letterhead, settings=page_settings(options)
+				pf,
+				doc,
+				letterhead,
+				no_letterhead=no_letterhead,
+				settings=page_settings(options),
+				ignore_pdf_standard=True,
 			)
 			pdf = generator.render_pdf()
 			make_access_log(
@@ -386,7 +392,7 @@ def _download_multi_pdf(
 
 	with BytesIO() as merged_pdf:
 		if password := (options or {}).get("password"):
-			pdf_writer.encrypt(password)
+			pdf_writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		pdf_writer.write(merged_pdf)
 		if task_id:
 			_file = frappe.get_doc(
@@ -397,6 +403,7 @@ def _download_multi_pdf(
 					"is_private": 1,
 				}
 			)
+			_file.flags.skip_file_size_check = True
 			_file.save()
 			frappe.publish_realtime(
 				f"task_complete:{task_id}",
@@ -554,7 +561,7 @@ def _create_printed_pdf_folder():
 	).insert(ignore_permissions=True, ignore_if_duplicate=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def report_to_pdf(html: str, orientation: str = "Landscape", print_format: str | None = None):
 	make_access_log(file_type="PDF", method="PDF", page=html)
@@ -569,7 +576,7 @@ def report_to_pdf(html: str, orientation: str = "Landscape", print_format: str |
 	frappe.local.response.type = "pdf"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str | None = None) -> dict:
 	"""Render letterhead HTML (header/footer) with Jinja for report printing."""
 
@@ -617,7 +624,7 @@ def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str |
 	return rendered
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def render_report_jinja(
 	print_format: str,
@@ -897,7 +904,7 @@ def _download_report_pdf(
 		frappe.local.response.type = "pdf"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def print_by_server(
 	doctype: str,
 	name: str | int,

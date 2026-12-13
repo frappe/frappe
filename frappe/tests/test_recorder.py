@@ -95,6 +95,15 @@ class TestRecorder(IntegrationTestCase):
 		self.assertTrue(request["calls"][0]["explain_result"])
 		self.assertEqual(len(request["calls"][1]["explain_result"]), 0)
 
+	def test_explain_runs_the_executed_query(self):
+		frappe.db.sql("select name from tabDocType where name = %s or name = %s", ("\\", "-- x"))
+		self.stop_recording()
+
+		requests = frappe.recorder.get()
+		request = frappe.recorder.get(requests[0]["uuid"])
+
+		self.assertTrue(request["calls"][0]["explain_result"])
+
 	def test_multiple_queries(self):
 		queries = [
 			{

@@ -44,8 +44,12 @@ frappe.ui.TagEditor = class TagEditor {
 						method: "frappe.desk.doctype.tag.tag.add_tag",
 						args: me.get_args(tag),
 						callback: function (r) {
+							// The server reuses an existing Tag's spelling, so the pill must show r.message
+							const stored = r.message || tag;
+							// add_tag may have created the Tag with a colour; refresh() repaints from the cache
+							if (!(stored in frappe.tags.colors)) frappe.tags.reset_colors();
 							var user_tags = me.user_tags ? me.user_tags.split(",") : [];
-							user_tags.push(tag);
+							if (!user_tags.includes(stored)) user_tags.push(stored);
 							me.update_user_tags(user_tags.join(","));
 						},
 					});
@@ -91,6 +95,7 @@ frappe.ui.TagEditor = class TagEditor {
 					doctype: me.frm.doctype,
 					txt: value.toLowerCase(),
 				},
+				type: "QUERY",
 				callback: function (r) {
 					me.awesomplete.list = r.message;
 				},
@@ -116,6 +121,7 @@ frappe.ui.TagEditor = class TagEditor {
 					doctype: me.frm.doctype,
 					txt: value.toLowerCase(),
 				},
+				type: "QUERY",
 				callback: function (r) {
 					// Updates input to suggestion value (if any) on <enter>
 					if (r.message.length) $input.val(r.message[0]);

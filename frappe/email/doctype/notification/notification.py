@@ -21,13 +21,14 @@ from frappe.utils import (
 	cast,
 	cint,
 	get_email_addresses,
+	get_user_display_id,
 	now_datetime,
 	nowdate,
 	validate_email_address,
 )
 from frappe.utils.data import evaluate_filters
 from frappe.utils.jinja import validate_template
-from frappe.utils.safe_exec import get_safe_globals
+from frappe.utils.safe_exec import expression_safe_globals, get_safe_globals
 from frappe.www.printview import validate_print_for_docstatus
 
 FORMATS = {"HTML": ".html", "Markdown": ".md", "Plain Text": ".txt"}
@@ -115,14 +116,14 @@ class Notification(Document):
 
 	# START: PreviewRenderer API
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_meets_condition(self, preview_document: str | int):
 		if not self.condition and not self.filters:
 			return _("Yes")
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
 			if self.condition_type == "Python":
-				context = get_context(doc)
+				context = get_condition_context(doc)
 				return _("Yes") if frappe.safe_eval(self.condition, eval_locals=context) else _("No")
 			elif self.condition_type == "Filters":
 				return _("Yes") if evaluate_filters(doc, json.loads(self.filters)) else _("No")
@@ -130,7 +131,7 @@ class Notification(Document):
 			frappe.local.message_log = []
 			return _("Failed to evaluate conditions: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_message(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
@@ -149,7 +150,7 @@ class Notification(Document):
 		except Exception as e:
 			return _("Failed to render message: {}").format(str(e))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def preview_subject(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
@@ -277,7 +278,7 @@ def get_context(context):
 
 		temp_doc = frappe.new_doc(self.document_type)
 		try:
-			frappe.safe_eval(self.condition, None, get_context(temp_doc.as_dict()))
+			frappe.safe_eval(self.condition, None, get_condition_context(temp_doc.as_dict()))
 		except Exception:
 			frappe.throw(_("The Condition '{0}' is invalid").format(self.condition))
 
@@ -329,7 +330,7 @@ def get_context(context):
 			if (
 				self.condition_type == "Python"
 				and self.condition
-				and not frappe.safe_eval(self.condition, None, get_context(doc))
+				and not frappe.safe_eval(self.condition, None, get_condition_context(doc))
 			):
 				continue
 			elif filters and not evaluate_filters(doc, filters):
@@ -386,7 +387,7 @@ def get_context(context):
 			if (
 				self.condition_type == "Python"
 				and self.condition
-				and not frappe.safe_eval(self.condition, None, get_context(doc))
+				and not frappe.safe_eval(self.condition, None, get_condition_context(doc))
 			):
 				continue
 			elif filters and not evaluate_filters(doc, filters):
@@ -455,7 +456,10 @@ def get_context(context):
 				if allow_update and not doc.flags.in_notification_update:
 					fieldname = self.set_property_after_alert
 					value = self.property_value
-					if doc.meta.get_field(fieldname).fieldtype in frappe.model.numeric_fieldtypes:
+					fieldtype = doc.meta.get_field(fieldname).fieldtype
+					if fieldtype in frappe.model.float_like_fields:
+						value = frappe.utils.flt(value)
+					elif fieldtype in frappe.model.numeric_fieldtypes:
 						value = frappe.utils.cint(value)
 
 					doc.reload()
@@ -664,7 +668,9 @@ def get_context(context):
 			user = doc.get(field)
 			mobile_no = frappe.get_value("User", user, "mobile_no")
 			if not mobile_no:
-				doc.log_error(_("Notification: user {0} has no Mobile number set").format(user))
+				doc.log_error(
+					_("Notification: user {0} has no Mobile number set").format(get_user_display_id(user))
+				)
 		elif option == "Customer":
 			customer = doc.get(field)
 			mobile_no = frappe.get_value("Customer", customer, "mobile_no")
@@ -685,7 +691,7 @@ def get_context(context):
 		bcc = []
 		for recipient in self.recipients:
 			if recipient.condition:
-				if not frappe.safe_eval(recipient.condition, None, context):
+				if not frappe.safe_eval(recipient.condition, None, {**context, **get_condition_context(doc)}):
 					continue
 			if recipient.receiver_by_document_field:
 				data_field, child_field = _parse_receiver_by_document_field(
@@ -730,7 +736,7 @@ def get_context(context):
 		receiver_list = []
 		for recipient in self.recipients:
 			if recipient.condition:
-				if not frappe.safe_eval(recipient.condition, None, context):
+				if not frappe.safe_eval(recipient.condition, None, {**context, **get_condition_context(doc)}):
 					continue
 
 			# For sending messages to the owner's mobile phone number
@@ -852,7 +858,7 @@ def clear_notification_cache():
 	frappe.client_cache.delete_keys("notifications::")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_documents_for_today(notification: str):
 	notification = frappe.read_doc("Notification", notification)
 	return [d.name for d in notification.get_documents_for_today()]
@@ -910,7 +916,7 @@ def evaluate_alert(doc: Document, alert, event=None):
 		if isinstance(alert, str):
 			alert = frappe.get_doc("Notification", alert)
 
-		context = get_context(doc)
+		context = get_condition_context(doc)
 
 		if alert.condition_type == "Python" and alert.condition:
 			if not frappe.safe_eval(alert.condition, None, context):
@@ -984,6 +990,10 @@ def truncate(content):
 	"""Preview length the `_comments` cache used to hand templates."""
 	content = content or ""
 	return (content[:97] + "...") if len(content) > 100 else content
+
+
+def get_condition_context(doc):
+	return {"doc": doc, "nowdate": nowdate, "frappe": expression_safe_globals().get("frappe")}
 
 
 def get_context(doc):

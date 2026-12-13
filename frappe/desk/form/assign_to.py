@@ -40,7 +40,7 @@ def get(args=None):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add(args: dict[str, Any] | None = None):
 	"""add in someone's to do list
 	args = {
@@ -95,7 +95,9 @@ def _add(
 			if not frappe.db.exists(
 				"User", {"name": assign_to, "enabled": 1, "user_type": ("!=", "Website User")}
 			):
-				frappe.throw(_("{0} is not an enabled System User").format(frappe.bold(assign_to)))
+				frappe.throw(
+					_("{0} is not an enabled System User").format(frappe.bold(get_user_display_id(assign_to)))
+				)
 
 		if frappe.get_all("ToDo", filters=filters):
 			users_with_duplicate_todo.append(assign_to)
@@ -169,7 +171,7 @@ def _add(
 	return get(args)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_multiple() -> None:
 	if not frappe.get_cached_value("User", frappe.session.user, "bulk_actions"):
 		frappe.throw(_("You are not allowed to perform bulk actions"), frappe.PermissionError)
@@ -205,7 +207,7 @@ def close_all_assignments(doctype, name, ignore_permissions=False):
 	return True
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove(doctype: str, name: str | int, assign_to: str):
 	return _remove(doctype, name, assign_to, ignore_permissions=False)
 
@@ -214,7 +216,7 @@ def _remove(doctype: str, name: str | int, assign_to: str, ignore_permissions: b
 	return set_status(doctype, name, "", assign_to, status="Cancelled", ignore_permissions=ignore_permissions)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_multiple(doctype: str, names: str | list):
 	if not frappe.get_cached_value("User", frappe.session.user, "bulk_actions"):
 		frappe.throw(_("You are not allowed to perform bulk actions"), frappe.PermissionError)
@@ -231,7 +233,7 @@ def remove_multiple(doctype: str, names: str | list):
 			remove(doctype, name, assignment.get("owner"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def close(doctype: str, name: str, assign_to: str):
 	if assign_to != frappe.session.user:
 		frappe.throw(_("Only the assignee can complete this to-do."))
@@ -259,16 +261,37 @@ def set_status(doctype, name, todo=None, assign_to=None, status="Cancelled", ign
 			todo = frappe.get_doc("ToDo", todo)
 			todo.status = status
 			todo.save(ignore_permissions=True)
+			assign_to = todo.allocated_to
 
 			notify_assignment(todo.assigned_by, todo.allocated_to, todo.reference_type, todo.reference_name)
 	except frappe.DoesNotExistError:
 		pass
 
-	# clear assigned_to if field exists
-	if frappe.get_meta(doctype).get_field("assigned_to") and status in ("Cancelled", "Closed"):
-		frappe.db.set_value(doctype, name, "assigned_to", None)
+	if status in ("Cancelled", "Closed"):
+		reassign_assigned_to(doctype, name, assign_to)
 
 	return get({"doctype": doctype, "name": name})
+
+
+def reassign_assigned_to(doctype, name, removed_user):
+	"""Move `assigned_to` from `removed_user` to the oldest open assignee, or clear it."""
+	if not frappe.get_meta(doctype).get_field("assigned_to"):
+		return
+	if not removed_user or frappe.db.get_value(doctype, name, "assigned_to") != removed_user:
+		return
+
+	next_assignee = frappe.db.get_value(
+		"ToDo",
+		{
+			"reference_type": doctype,
+			"reference_name": str(name),
+			"status": ("not in", ("Cancelled", "Closed")),
+			"allocated_to": ("is", "set"),
+		},
+		"allocated_to",
+		order_by="creation asc",
+	)
+	frappe.db.set_value(doctype, name, "assigned_to", next_assignee)
 
 
 def clear(doctype, name, ignore_permissions=False):

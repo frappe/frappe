@@ -20,7 +20,7 @@ from frappe.utils.data import get_filter
 from frappe.utils.scheduler import is_scheduler_inactive
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_submitted_linked_docs(
 	doctype: str, name: str, ignore_doctypes_on_cancel_all: str | list[str] | None = None
 ) -> list[tuple]:
@@ -427,7 +427,7 @@ def get_referencing_documents(
 MAX_SYNCHRONOUS_LINKED_DOCS = 50
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_all_linked_docs(
 	docs: str | list | None = None,
 	ignore_doctypes_on_cancel_all: str | list[str] | None = None,
@@ -480,7 +480,7 @@ def is_cancelled_in_background(doctype):
 MAX_LINKED_DOCUMENTS_LISTED = 500
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_docs_to_delete(doctype: str, name: str) -> dict:
 	"""Get the documents blocking deletion of the given document, recursively,
 	deepest first; unreadable ones are neither returned nor traversed. Past
@@ -524,7 +524,7 @@ def collect_deletion_blockers(doctype: str, name: str, limit: int | None = None)
 	return docs, False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_all_linked_docs(
 	docs: str | list | None = None, root_doctype: str | None = None, root_name: str | None = None
 ) -> dict | None:
@@ -980,7 +980,7 @@ def count_linked_docs(doctype: str, filters: list, or_filters: list, ignore_perm
 	return frappe.qb.from_(query).select(Count("*")).run()[0][0]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get(
 	doctype: str,
 	docname: str,
@@ -1005,7 +1005,7 @@ def get(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_doctypes(doctype: str, without_ignore_user_permissions_enabled: int | bool = False):
 	"""add list of doctypes this doctype is 'linked' with.
 
@@ -1053,9 +1053,8 @@ def get_parent_doctypes(
 	if without_ignore_user_permissions_enabled:
 		filters.append(["ignore_user_permissions", "!=", 1])
 
-	rows = frappe.get_all("DocField", filters=filters, fields=["parent", "options"]) + frappe.get_all(
-		"Custom Field", filters=filters, fields=["dt as parent", "options"]
-	)
+	rows = frappe.get_all("DocField", filters=filters, fields=["parent", "options"])
+	rows += get_custom_fields_of_existing_doctypes(filters, fields=["dt as parent", "options"])
 	for row in rows:
 		parents[row.options].append(row.parent)
 	return parents
@@ -1091,8 +1090,11 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		filters.append(["ignore_user_permissions", "!=", 1])
 
 	# find links of parents
-	links = frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1)
-	links += frappe.get_all("Custom Field", fields=["dt as parent", "fieldname"], filters=filters, as_list=1)
+	links = list(frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1))
+	links += [
+		(row.parent, row.fieldname)
+		for row in get_custom_fields_of_existing_doctypes(filters, fields=["dt as parent", "fieldname"])
+	]
 
 	ret = {}
 
@@ -1137,6 +1139,18 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		ret.pop(dt, None)
 
 	return ret
+
+
+def get_custom_fields_of_existing_doctypes(filters, fields) -> list[dict]:
+	# an uninstalled app's doctypes are dropped, but customizations on them are kept
+	rows = frappe.get_all("Custom Field", filters=filters, fields=fields)
+	if not rows:
+		return rows
+
+	existing = set(
+		frappe.get_all("DocType", filters={"name": ("in", {row.parent for row in rows})}, pluck="name")
+	)
+	return [row for row in rows if row.parent in existing]
 
 
 def get_dynamic_linked_fields(doctype, without_ignore_user_permissions_enabled=False):

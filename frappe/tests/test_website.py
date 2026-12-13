@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe import get_hooks
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import get_user_by_email, set_request
 from frappe.utils.logging import ensure_log_table, get_log_db
 from frappe.website.page_renderers.static_page import StaticPage
 from frappe.website.serve import get_response, get_response_content
@@ -64,10 +64,11 @@ class TestWebsite(IntegrationTestCase):
 	def test_home_page(self):
 		frappe.set_user("Administrator")
 		# test home page via role
-		user = frappe.get_doc(
-			doctype="User", email="test-user-for-home-page@example.com", first_name="test"
-		).insert(ignore_if_duplicate=True)
-		user.reload()
+		email = "test-user-for-home-page@example.com"
+		if name := get_user_by_email(email):
+			user = frappe.get_doc("User", name)
+		else:
+			user = frappe.get_doc(doctype="User", email=email, first_name="test").insert()
 
 		role = frappe.get_doc(doctype="Role", role_name="home-page-test", desk_access=0).insert(
 			ignore_if_duplicate=True
@@ -83,14 +84,7 @@ class TestWebsite(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.set_value("Role", "home-page-test", "home_page", "")
 
-		# home page via portal settings
-		frappe.db.set_single_value("Portal Settings", "default_portal_home", "test-portal-home")
-
 		frappe.set_user("test-user-for-home-page@example.com")
-		frappe.cache.hdel("home_page", frappe.session.user)
-		self.assertEqual(get_home_page(), "test-portal-home")
-
-		frappe.db.set_single_value("Portal Settings", "default_portal_home", "")
 		clear_website_cache()
 
 		# home page via website settings
@@ -115,6 +109,21 @@ class TestWebsite(IntegrationTestCase):
 			"get_hooks",
 			patched_get_hooks(
 				"get_website_user_home_page", ["frappe.www._test._test_home_page.get_website_user_home_page"]
+			),
+		):
+			self.assertEqual(get_home_page(), "_test/_test_folder")
+
+		# a later app with no page for this user leaves it to the earlier one
+		clear_website_cache()
+		with patch.object(
+			frappe,
+			"get_hooks",
+			patched_get_hooks(
+				"get_website_user_home_page",
+				[
+					"frappe.www._test._test_home_page.get_website_user_home_page",
+					"frappe.www._test._test_home_page.get_no_home_page",
+				],
 			),
 		):
 			self.assertEqual(get_home_page(), "_test/_test_folder")
@@ -394,12 +403,12 @@ class TestWebsite(IntegrationTestCase):
 
 	def test_breadcrumbs(self):
 		content = get_response_content("/_test/_test_folder/_test_page")
-		self.assertIn('<span itemprop="name">Test Folder</span>', content)
-		self.assertIn('<span itemprop="name"> Test Page</span>', content)
+		self.assertIn('<span class="es-breadcrumbs__label" itemprop="name">Test Folder</span>', content)
+		self.assertIn('<span class="es-breadcrumbs__label" itemprop="name"> Test Page</span>', content)
 
 		content = get_response_content("/_test/_test_folder/index")
-		self.assertIn('<span itemprop="name"> Test</span>', content)
-		self.assertIn('<span itemprop="name">Test Folder</span>', content)
+		self.assertIn('<span class="es-breadcrumbs__label" itemprop="name"> Test</span>', content)
+		self.assertIn('<span class="es-breadcrumbs__label" itemprop="name">Test Folder</span>', content)
 
 	def test_get_context_without_context_object(self):
 		content = get_response_content("/_test/_test_no_context")

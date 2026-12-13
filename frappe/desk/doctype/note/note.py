@@ -40,7 +40,7 @@ class Note(Document):
 			self.content = "<span></span>"
 
 	def before_print(self, settings=None):
-		self.print_heading = self.name
+		self.print_heading = self.title
 		self.sub_heading = ""
 
 	def clear_cache(self):
@@ -92,7 +92,7 @@ def get_unseen_notes():
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_notes():
 	frappe.cache.set_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}", [])
 	return frappe.cache.get_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}")

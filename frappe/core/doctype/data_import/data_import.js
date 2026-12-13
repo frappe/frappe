@@ -1473,6 +1473,7 @@ frappe.ui.form.on("Data Import", {
 			args: {
 				data_import_name: frm.doc.name,
 			},
+			type: "GET",
 			callback: function (r) {
 				let successful_records = cint(r.message.success);
 				let failed_records = cint(r.message.failed);
@@ -1577,6 +1578,7 @@ frappe.ui.form.on("Data Import", {
 			frappe.call({
 				method: "frappe.core.doctype.data_import.data_import.get_import_fields",
 				args: { doctype },
+				type: "GET",
 			})
 		);
 
@@ -2742,8 +2744,7 @@ frappe.ui.form.on("Data Import", {
 												css_class: "diw-import-log-expand-btn",
 												title: __("Toggle error details"),
 												attrs: {
-													"data-toggle": "collapse",
-													"data-target": `#${id}`,
+													"data-action": "toggle_log_details",
 													"aria-expanded": "false",
 													"aria-controls": id,
 												},
@@ -2940,6 +2941,11 @@ frappe.ui.form.on("Data Import", {
 					const $label = $target.closest("[data-row-list]");
 					$label.html($label.attr("data-row-list"));
 				},
+				toggle_log_details: (_e, $target) => {
+					const open = $target.attr("aria-expanded") !== "true";
+					$target.attr("aria-expanded", String(open));
+					wrapper.find(`#${$target.attr("aria-controls")}`).toggleClass("show", open);
+				},
 			});
 
 			if (show_export) {
@@ -2961,6 +2967,7 @@ frappe.ui.form.on("Data Import", {
 					data_import: frm.doc.name,
 					status: active_filter,
 				},
+				type: "QUERY",
 				callback: function (r) {
 					render_logs(r.message || [], status_summary);
 				},
@@ -2972,6 +2979,7 @@ frappe.ui.form.on("Data Import", {
 			args: {
 				data_import_name: frm.doc.name,
 			},
+			type: "GET",
 			callback: function (r) {
 				const m = r.message || {};
 				frm._import_log_status_summary = {
@@ -3143,6 +3151,7 @@ frappe.ui.form.on("Data Import", {
 			args: {
 				data_import_name: frm.doc.name,
 			},
+			type: "GET",
 			callback: function (r) {
 				const m = r.message || {};
 				const previous = frm._wizard_import_progress || {};

@@ -23,8 +23,12 @@ Three things differ between the two, and each is a parameter:
 
 None of those is the merge itself, so the merge lives here and they are passed in as `key`,
 `apply_row` and `keep_unnamed`.
+
+A fourth rule, `anchored`, is off by default: a layer moves only the rows that carry an anchor
+("after X"), and every other entry stays where the layer below put it. Placement is at the bottom.
 """
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -36,6 +40,13 @@ Row = Any
 ApplyRow = Callable[[Row, dict | None], dict | None]
 
 Key = Callable[[Row], str]
+
+# `row -> bool | None`: whether a row hides what it names, or `None` for no opinion.
+HiddenOf = Callable[[Row], bool | None]
+
+
+def stated_hidden(row: Row) -> bool:
+	return bool(row.get("hidden"))
 
 
 def resolve_layers(
@@ -97,6 +108,9 @@ def apply_layer(
 	key: Key,
 	apply_row: ApplyRow,
 	keep_unnamed: bool = True,
+	anchored: bool = False,
+	hidden_of: HiddenOf = stated_hidden,
+	target_key: "TargetKey | None" = None,
 ) -> list[dict]:
 	"""Apply one layer's arrangement to `items`. Mutates `hidden`, which spans the layers.
 
@@ -106,6 +120,10 @@ def apply_layer(
 
 	A layer that named nothing says nothing, whatever `keep_unnamed` is. Dropping the tail on an
 	empty layer would empty the surface, but an empty layer means no opinion.
+
+	`hidden_of` says what a row says about hiding. Every row states it by default; a layer that
+	stores only what it changes answers `None` for a row with no opinion, so the layer below
+	keeps deciding. `anchored` and `target_key` are the anchor mode, see `anchor_layer`.
 	"""
 	by_key = {key(item): item for item in items}
 	# Captured before the loop, which writes added rows into `by_key`. Used to tell an
@@ -113,6 +131,7 @@ def apply_layer(
 	base_keys = set(by_key)
 	arranged: list[str] = []
 	named: set[str] = set()
+	attempts: dict[str, list[Attempt]] = {}
 
 	for row in rows:
 		row_key = key(row)
@@ -128,12 +147,20 @@ def apply_layer(
 			continue
 
 		by_key[row_key] = entry
-		hidden[row_key] = bool(row.get("hidden"))
+		if (says := hidden_of(row)) is not None:
+			hidden[row_key] = says
 		arranged.append(row_key)
 		named.add(row_key)
 
+		if anchored:
+			# Off the row, not the entry: an anchor is the layer's own statement, not part of the item.
+			attempts[row_key] = anchor_attempts(row.get("anchors"))
+
 	if not named:
 		return items
+
+	if anchored:
+		return anchor_layer(items, by_key, base_keys, arranged, attempts, key=key, target_key=target_key)
 
 	arranged_items = [by_key[row_key] for row_key in arranged]
 	# Entries the layer never named. The sidebar keeps them after the ones it did name, so an app
@@ -163,3 +190,217 @@ def apply_layer(
 		return unnamed + arranged_items
 
 	return arranged_items + unnamed
+
+
+def anchor_layer(
+	items: list[dict],
+	by_key: dict[str, dict],
+	base_keys: set[str],
+	arranged: list[str],
+	attempts: dict[str, list["Attempt"]],
+	*,
+	key: Key,
+	target_key: "TargetKey | None" = None,
+) -> list[dict]:
+	"""One layer applied by anchors: the list below, updated in place, then the moves.
+
+	Nothing but an anchored row moves, so a newly shipped item lands at its shipped position. An
+	added row has no place to keep, so it is appended, then moved like any other.
+	"""
+	merged = [by_key[key(item)] for item in items]
+	merged += [by_key[row_key] for row_key in arranged if row_key not in base_keys]
+
+	placed = [(by_key[row_key], attempts[row_key]) for row_key in arranged if attempts.get(row_key)]
+	if not placed:
+		return merged
+
+	# A layer row was written against this very list, so a name it wrote is a key or nothing.
+	present = {key(item): item for item in merged}
+	return place_by_anchors(
+		merged,
+		placed,
+		key=key,
+		target_key=lambda item, name, field: (target_key or present_key)(item, name, field, present),
+	)
+
+
+def present_key(_item: dict, name: str, _field: str, present: dict[str, dict]) -> str | None:
+	"""The default reading of an anchor: the key it names, when the list holds it."""
+	return name if name in present else None
+
+
+# Placement
+#
+# An anchor is `{"after": key}`, `{"before": key}` or `{"parent_key": key}`, and a row stores an
+# ordered list of them: the first that resolves wins. Membership is the entry's `parent_key`.
+
+Attempt = dict
+# `(item, written name, field, entries by key) -> the key it names, or a falsy value if none`.
+# A surface passes its own to say which positions it allows, such as no section inside a section.
+TargetKey = Callable[[Row, str, str, dict[str, dict]], Any]
+# The same, with the list already bound, which is what placement calls.
+PlaceKey = Callable[[Row, str, str], Any]
+
+
+def anchor_attempts(raw: Any) -> list[Attempt]:
+	"""A row's stored anchors, as an ordered list of well-formed attempts; malformed is no anchors.
+
+	An attempt naming both `after` and `before` names two positions and so names none.
+	"""
+	try:
+		anchors = json.loads(raw or "[]") if isinstance(raw, str) else (raw or [])
+	except (TypeError, ValueError):
+		return []
+
+	if not isinstance(anchors, list):
+		return []
+
+	attempts = []
+	for anchor in anchors:
+		if not isinstance(anchor, dict):
+			continue
+
+		after, before, parent = anchor.get("after"), anchor.get("before"), anchor.get("parent_key")
+		if (after and before) or not (after or before or parent):
+			continue
+
+		attempts.append({"after": after, "before": before, "parent_key": parent})
+
+	return attempts
+
+
+def place_by_anchors(
+	items: list[dict],
+	placed: list[tuple[dict, list[Attempt]]],
+	*,
+	key: Key,
+	target_key: PlaceKey,
+) -> list[dict]:
+	"""Move each row in `placed` to the first position it asks for that resolves.
+
+	`anchored` is the cycle guard: an anchor whose target chain leads back to the row being placed
+	is refused and the next attempt is tried.
+	"""
+	anchored: dict[str, str] = {}
+
+	for item, attempts in placed:
+		attempt = first_resolving(item, attempts, key=key, target_key=target_key, anchored=anchored)
+		if attempt is None:
+			continue
+
+		place(items, item, attempt, key=key)
+		anchored[key(item)] = attempt["target"]
+
+	return items
+
+
+def first_resolving(
+	item: dict, attempts: list[Attempt], *, key: Key, target_key: PlaceKey, anchored: dict[str, str]
+) -> dict | None:
+	"""The first of this row's anchors whose every named key is present and not circular."""
+	for attempt in attempts:
+		if resolved := resolve_attempt(item, attempt, key=key, target_key=target_key, anchored=anchored):
+			return resolved
+
+	return None
+
+
+def resolve_attempt(
+	item: dict, attempt: Attempt, *, key: Key, target_key: PlaceKey, anchored: dict[str, str]
+) -> dict | None:
+	"""One attempt against the finished list, or None if any key it names is not there."""
+	resolved = {"after": None, "before": None, "parent_key": None, "target": None}
+
+	for field in ("after", "before", "parent_key"):
+		name = attempt.get(field)
+		if not name:
+			continue
+
+		target = target_key(item, name, field)
+		if not target or leads_back(target, key(item), anchored):
+			return None
+
+		resolved[field] = target
+
+	resolved["target"] = resolved["after"] or resolved["before"] or resolved["parent_key"]
+	return resolved
+
+
+def leads_back(target: str, item_key: str, anchored: dict[str, str]) -> bool:
+	"""Whether following what each row was anchored to gets back to `item_key`."""
+	seen = set()
+
+	while target and target not in seen:
+		if target == item_key:
+			return True
+		seen.add(target)
+		target = anchored.get(target)
+
+	return False
+
+
+def place(items: list[dict], item: dict, anchor: dict, *, key: Key) -> None:
+	"""Move `item` and everything under it to where the anchor says.
+
+	The subtree travels too: the list is flat, and every reader assumes children follow their
+	parent. Beside means beside, so `after` and `before` take the target's parent; an explicit
+	`parent_key` wins.
+	"""
+	beside = anchor["after"] or anchor["before"]
+	target = beside or anchor["parent_key"]
+	if index_of(items, target, key=key) is None:
+		return
+
+	block = subtree(items, item, key=key)
+	# An anchor naming a row inside the moving subtree has nowhere to land.
+	if any(entry is not item and key(entry) == target for entry in block):
+		return
+
+	for entry in block:
+		items.pop(position_of(items, entry))
+
+	if beside:
+		parent = anchor["parent_key"] or items[index_of(items, beside, key=key)].get("parent_key")
+		# `after` clears the target's own subtree: between a row and its children is no position.
+		at = end_of(items, beside, key=key) + 1 if anchor["after"] else index_of(items, beside, key=key)
+	else:
+		parent = anchor["parent_key"]
+		# Appending to a section is landing after everything already in it.
+		at = end_of(items, parent, key=key) + 1
+
+	item["parent_key"] = parent
+	items[at:at] = block
+
+
+def subtree(items: list[dict], item: dict, *, key: Key) -> list[dict]:
+	"""`item` and every row beneath it, in the order they already sit in."""
+	inside = beneath(items, key(item), key=key)
+	return [entry for entry in items if key(entry) in inside]
+
+
+def end_of(items: list[dict], root: str, *, key: Key) -> int:
+	"""The index of the last row in `root`'s subtree, or of `root` itself when it has none."""
+	inside = beneath(items, root, key=key)
+	return max(index for index, entry in enumerate(items) if key(entry) in inside)
+
+
+def beneath(items: list[dict], root: str, *, key: Key) -> set[str]:
+	"""`root` and every key under it, grown to a fixpoint so a parent need not precede its children."""
+	inside = {root}
+
+	while True:
+		found = {
+			key(entry) for entry in items if entry.get("parent_key") in inside and key(entry) not in inside
+		}
+		if not found:
+			return inside
+		inside |= found
+
+
+def index_of(items: list[dict], name: str, *, key: Key) -> int | None:
+	return next((index for index, entry in enumerate(items) if key(entry) == name), None)
+
+
+def position_of(items: list[dict], item: dict) -> int:
+	"""Where this exact row is, by identity: `list.remove` takes the first row that compares equal."""
+	return next(index for index, entry in enumerate(items) if entry is item)

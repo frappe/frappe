@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 const SINGLETONS = ["vue", "vue-router", "frappe-ui", "reka-ui", "dompurify"];
 
 const packageRoot = path.resolve(fileURLToPath(import.meta.url), "../..");
+const flowRoot = path.resolve(packageRoot, "../flow") + path.sep;
+const flowCore = path.join(flowRoot, "harness/ui/core/src");
 
 export default function frameworkUI(options = {}) {
 	const extra = options.dedupe ?? [];
@@ -25,11 +27,15 @@ export default function frameworkUI(options = {}) {
 			name: "framework-ui-dedupe",
 			config() {
 				return {
-					resolve: { dedupe },
+					resolve: {
+						dedupe,
+						alias: [{ find: /^@flow\/ui-core(?=\/|$)/, replacement: flowCore }],
+					},
 				};
 			},
 		},
 		resolveOwnDependencies(),
+		resolveFlowDependencies(),
 	];
 }
 
@@ -48,6 +54,52 @@ function resolveOwnDependencies() {
 			if (!importer?.startsWith(packageRoot)) return null;
 			if (/^[./]/.test(source)) return null;
 			return this.resolve(source, hostImporter);
+		},
+	};
+}
+
+// Flow's chat (`@framework/ui/FlowChat`) resolves its packages in the host only. The walk up from
+// its source reaches frappe's own node_modules, whose highlight.js and @vueuse/core are Desk's
+// older majors, so a package the host lacks is an error, not a fallback. frappe-ui's dialog stack
+// has no public export yet, so `frappe-ui/src/` maps to the host's frappe-ui source, past its
+// exports map.
+function resolveFlowDependencies() {
+	let hostImporter;
+	let frappeUISource;
+	return {
+		name: "framework-ui-flow-deps",
+		enforce: "pre",
+		configResolved(config) {
+			hostImporter = path.join(config.root, "index.html");
+		},
+		async resolveId(source, importer) {
+			if (!importer?.startsWith(flowRoot)) return null;
+			if (/^[./\0]/.test(source) || path.isAbsolute(source)) return null;
+			if (source.startsWith("frappe-ui/src/")) {
+				// the root export is src/index.ts, unless the app pre-bundles frappe-ui
+				if (!frappeUISource) {
+					const entry = await this.resolve("frappe-ui", hostImporter, {
+						skipSelf: true,
+					});
+					if (!entry?.id.endsWith(path.join("src", "index.ts")))
+						this.error(
+							"Flow's chat needs frappe-ui installed in this app and compiled from source: " +
+								"leave it out of optimizeDeps."
+						);
+					frappeUISource = path.dirname(entry.id);
+				}
+				return this.resolve(
+					path.join(frappeUISource, source.slice("frappe-ui/src/".length)),
+					importer,
+					{ skipSelf: true }
+				);
+			}
+			const resolved = await this.resolve(source, hostImporter, { skipSelf: true });
+			if (resolved) return resolved;
+			this.error(
+				`${source}, which Flow's chat imports, is not installed in this app. ` +
+					"Add it to the app's package.json (see @framework/ui's README, Flow's chat)."
+			);
 		},
 	};
 }

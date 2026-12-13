@@ -10,7 +10,7 @@ from rq.timeouts import JobTimeoutException
 
 import frappe
 from frappe import _
-from frappe.client import get_count
+from frappe.client import count as count_documents
 from frappe.core.doctype.data_import.exporter import Exporter, get_export_filters
 from frappe.core.doctype.data_import.importer import UPSERT, Importer
 from frappe.model import CORE_DOCTYPES
@@ -195,7 +195,7 @@ class DataImport(Document):
 			payloads = importer.import_file.get_payloads_for_import()
 			self.payload_count = len(payloads)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_preview_from_template(self, import_file: str | None = None, google_sheets_url: str | None = None):
 		if import_file:
 			self.import_file = import_file
@@ -248,7 +248,7 @@ class DataImport(Document):
 		frappe.db.delete("Data Import Log", {"data_import": self.name})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_preview_from_template(
 	data_import: str, import_file: str | None = None, google_sheets_url: str | None = None
 ):
@@ -256,14 +256,14 @@ def get_preview_from_template(
 	return di.get_preview_from_template(import_file, google_sheets_url)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def form_start_import(data_import: str):
 	di: DataImport = frappe.get_doc("Data Import", data_import)
 	di.check_permission("write")
 	return di.start_import()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_data_import(doc_name: str):
 	"""Stop a running Data Import job."""
 	data_import = frappe.get_doc("Data Import", doc_name)
@@ -338,7 +338,7 @@ def start_import(data_import):
 			frappe.publish_realtime("list_update", data, after_commit=True)  # nosemgrep
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_import_fields(doctype: str):
 	"""The provider's ``get_import_fields`` schema for the field picker, or None to use meta."""
 	if not doctype:
@@ -350,7 +350,7 @@ def get_import_fields(doctype: str):
 	return provider.get_import_fields() if provider else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_template(
 	doctype: str,
 	export_fields: str | dict[str, list[str]] | None = None,
@@ -396,33 +396,33 @@ def download_template(
 	e.build_response()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_export_count(
 	doctype: str,
 	filters: str | dict[str, Any] | list[list[Any]] | None = None,
 ) -> int:
-	return get_count(doctype, get_export_filters(doctype, filters))
+	return count_documents(doctype, get_export_filters(doctype, filters))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_errored_template(data_import_name: str):
 	data_import: DataImport = frappe.read_doc("Data Import", data_import_name)
 	data_import.export_errored_rows()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_skipped_rows(data_import_name: str):
 	data_import: DataImport = frappe.read_doc("Data Import", data_import_name)
 	data_import.export_skipped_rows()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_import_log(data_import_name: str):
 	data_import: DataImport = frappe.read_doc("Data Import", data_import_name)
 	data_import.download_import_log()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_import_status(data_import_name: str):
 	from frappe.core.doctype.data_import.importer import ACTION_INSERT, ACTION_UPDATE
 
@@ -475,7 +475,7 @@ def get_import_log_count(data_import: str):
 	return frappe.db.count("Data Import Log", {"data_import": data_import})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_import_logs(data_import: str, status: str | None = None):
 	"""Up to 1000 log rows; ``status`` is "all" (default), "success" or "failed"."""
 	frappe.read_doc("Data Import", data_import)

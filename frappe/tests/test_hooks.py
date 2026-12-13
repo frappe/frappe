@@ -8,6 +8,7 @@ from frappe.desk.doctype.todo.todo import ToDo
 from frappe.model.document import _accepts_method_argument
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
+from frappe.utils import get_user_by_email
 
 
 class TestHooks(IntegrationTestCase):
@@ -25,6 +26,19 @@ class TestHooks(IntegrationTestCase):
 	def test_override_doctype_class(self):
 		from frappe import hooks
 
+		had_attr = hasattr(hooks, "override_doctype_class")
+		original = getattr(hooks, "override_doctype_class", None)
+
+		def _restore():
+			if had_attr:
+				hooks.override_doctype_class = original
+			elif hasattr(hooks, "override_doctype_class"):
+				del hooks.override_doctype_class
+			frappe.client_cache.delete_value("app_hooks")
+			clear_controller_cache("ToDo")
+
+		self.addCleanup(_restore)
+
 		# Set hook
 		hooks.override_doctype_class = {"ToDo": ["frappe.tests.test_hooks.CustomToDo"]}
 
@@ -38,28 +52,37 @@ class TestHooks(IntegrationTestCase):
 	def test_has_permission(self):
 		from frappe import hooks
 
+		original_has_permission = dict(hooks.has_permission)
+
+		def _restore_hooks():
+			hooks.has_permission.clear()
+			hooks.has_permission.update(original_has_permission)
+			frappe.client_cache.delete_value("app_hooks")
+
+		self.addCleanup(_restore_hooks)
+
 		# Set hook
-		address_has_permission_hook = hooks.has_permission.get("Address", [])
-		if isinstance(address_has_permission_hook, str):
-			address_has_permission_hook = [address_has_permission_hook]
-
+		address_has_permission_hook = list(
+			[hooks.has_permission["Address"]]
+			if isinstance(hooks.has_permission.get("Address"), str)
+			else hooks.has_permission.get("Address", [])
+		)
 		address_has_permission_hook.append("frappe.tests.test_hooks.custom_has_permission")
-
 		hooks.has_permission["Address"] = address_has_permission_hook
 
-		wildcard_has_permission_hook = hooks.has_permission.get("*", [])
-		if isinstance(wildcard_has_permission_hook, str):
-			wildcard_has_permission_hook = [wildcard_has_permission_hook]
-
+		wildcard_has_permission_hook = list(
+			[hooks.has_permission["*"]]
+			if isinstance(hooks.has_permission.get("*"), str)
+			else hooks.has_permission.get("*", [])
+		)
 		wildcard_has_permission_hook.append("frappe.tests.test_hooks.custom_has_permission")
-
 		hooks.has_permission["*"] = wildcard_has_permission_hook
 
 		# Clear cache
 		frappe.client_cache.delete_value("app_hooks")
 
 		# Init User and Address
-		username = "test@example.com"
+		username = get_user_by_email("test@example.com")
 		user = frappe.get_doc("User", username)
 		user.add_roles("System Manager")
 		address = frappe.new_doc("Address")
@@ -284,7 +307,12 @@ class TestAPIHooks(FrappeAPITestCase):
 				headers={"Authorization": "Bearer set_test_example_user"},
 			)
 			# Test!
-			self.assertTrue(response.json.get("message") == "test@example.com")
+			self.assertTrue(response.json.get("message") == get_user_by_email("test@example.com"))
+
+	def test_auth_hook_sees_the_method_that_runs(self):
+		with self.patch_hooks({"auth_hooks": ["frappe.tests.test_hooks.block_ping"]}):
+			response = self.get("/api/method/frappe.ping?cmd=frappe.auth.get_logged_user")
+			self.assertEqual(response.status_code, 403)
 
 
 def custom_has_permission(doc, ptype, user):
@@ -297,6 +325,15 @@ def custom_auth():
 	_auth_type, token = frappe.get_request_header("Authorization", "Bearer ").split(" ")
 	if token == "set_test_example_user":
 		frappe.set_user("test@example.com")
+
+
+def block_ping():
+	if frappe.form_dict.cmd:
+		path = f"/api/method/{frappe.form_dict.cmd}"
+	else:
+		path = frappe.request.path
+	if path == "/api/method/frappe.ping":
+		raise frappe.PermissionError
 
 
 class CustomToDo(ToDo):

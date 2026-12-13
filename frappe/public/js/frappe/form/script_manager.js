@@ -99,7 +99,7 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 			this.make(ControllerClass);
 		}
 	}
-	trigger(event_name, doctype, name) {
+	trigger(event_name, doctype, name, old_value) {
 		// trigger all the form level events that
 		// are bound to this event_name
 		let me = this;
@@ -118,8 +118,8 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 				// old style arguments (doc, cdt, cdn)
 				_promise = me.frm.cscript[_function](me.frm.doc, doctype, name);
 			} else {
-				// new style (frm, doctype, name)
-				_promise = _function(me.frm, doctype, name);
+				// new style (frm, doctype, name, old_value)
+				_promise = _function(me.frm, doctype, name, old_value);
 			}
 
 			// if the trigger returns a promise, return it,

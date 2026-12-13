@@ -56,6 +56,8 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			def_value = frappe.session.user;
 		} else if (def_value == "user_fullname") {
 			def_value = frappe.session.user_fullname;
+		} else if (frappe.model.is_numeric_field(field.df.fieldtype)) {
+			def_value = flt(def_value, null, "#,###.##");
 		}
 
 		return def_value;
@@ -149,9 +151,6 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 					v = f.df.default;
 				}
 				if (f.df.reqd && is_null(typeof v === "string" ? strip_html(v) : v))
-					errors.push(__(f.df.label));
-
-				if (f.df.reqd && f.df.fieldtype === "Text Editor" && is_null(strip_html(cstr(v))))
 					errors.push(__(f.df.label));
 
 				if (!is_null(v)) ret[f.df.fieldname] = v;

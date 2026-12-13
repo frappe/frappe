@@ -116,9 +116,7 @@ frappe.ui.Notifications = class Notifications {
 				.appendTo(this.header_actions);
 
 			if (title) {
-				$action
-					.attr("title", title)
-					.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" });
+				frappe.ui.tooltip($action, { text: title, delay: 600 });
 			}
 			return $action;
 		};
@@ -189,10 +187,12 @@ frappe.ui.Notifications = class Notifications {
 
 frappe.ui.notifications = {
 	get_notification_config() {
-		return frappe.xcall("frappe.desk.notifications.get_notification_info").then((r) => {
-			frappe.ui.notifications.config = r;
-			return r;
-		});
+		return frappe
+			.xcall("frappe.desk.notifications.get_notification_info", undefined, "GET")
+			.then((r) => {
+				frappe.ui.notifications.config = r;
+				return r;
+			});
 	},
 
 	show_open_count_list(doctype) {
@@ -259,9 +259,6 @@ class BaseNotificationsView {
 class NotificationsView extends BaseNotificationsView {
 	make() {
 		this.notifications_icon = this.parent.find(".notifications-icon");
-		this.notifications_icon
-			.attr("title", __("Notifications"))
-			.tooltip({ delay: { show: 600, hide: 100 }, trigger: "hover" });
 
 		this.setup_notification_listeners();
 

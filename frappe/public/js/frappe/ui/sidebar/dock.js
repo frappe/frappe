@@ -211,7 +211,7 @@ frappe.ui.Dock = class Dock {
 			icon: "server",
 			css_class: "sidebar-background-tasks",
 		});
-		$tasks.toggleClass("hidden", !this.sidebar.background_tasks?.db_tasks?.length);
+		$tasks.toggleClass("hidden", !this.sidebar.background_tasks?.has_active_tasks);
 		$tasks.on("click", () => frappe.ui.sidebar_panels.toggle("background-tasks"));
 		$utilities.append($tasks);
 	}

@@ -172,8 +172,15 @@ frappe.ui.Popover = class Popover {
 				this.offset
 			);
 		};
+		this.ontriggerkeydown = (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				this.close("escape");
+			}
+		};
 		panel.addEventListener("keydown", this.onkeydowncapture, true);
 		panel.addEventListener("keydown", this.onkeydown);
+		this.trigger_el.addEventListener("keydown", this.ontriggerkeydown);
 		document.addEventListener("pointerdown", this.onpointerdown, { capture: true });
 		document.addEventListener("focusin", this.onfocusin);
 		window.addEventListener("resize", this.onreposition);
@@ -202,7 +209,12 @@ frappe.ui.Popover = class Popover {
 	// instead of the body-level panel's neighbours. Shift+Tab from the
 	// first control mirrors that.
 	handle_tab(e) {
-		const tabbables = [...this.panel.querySelectorAll(TABBABLE)];
+		// Tab skips hidden controls, so the last one it can reach decides
+		const tabbables = [...this.panel.querySelectorAll(TABBABLE)].filter((el) =>
+			el.checkVisibility
+				? el.checkVisibility({ visibilityProperty: true })
+				: el.getClientRects().length > 0
+		);
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];
 		const active = document.activeElement;
@@ -222,6 +234,7 @@ frappe.ui.Popover = class Popover {
 
 		panel.removeEventListener("keydown", this.onkeydowncapture, true);
 		panel.removeEventListener("keydown", this.onkeydown);
+		this.trigger_el.removeEventListener("keydown", this.ontriggerkeydown);
 		document.removeEventListener("pointerdown", this.onpointerdown, { capture: true });
 		document.removeEventListener("focusin", this.onfocusin);
 		window.removeEventListener("resize", this.onreposition);

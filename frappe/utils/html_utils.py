@@ -11,6 +11,7 @@ from frappe.utils.data import escape_html
 # `bool(BeautifulSoup(html, "html.parser").find())`, which treats comments, `<3`
 # and unmatched end tags as text rather than tags — see `test_html_utils.py`.
 HTML_TAG_PATTERN = re.compile(r"<[a-zA-Z][^>]*>")
+UNFINISHED_TAG_START_PATTERN = re.compile(r"<(?=[a-zA-Z])")
 
 EMOJI_PATTERN = re.compile(
 	"(\ud83d[\ude00-\ude4f])|"
@@ -137,6 +138,14 @@ def clean_email_html(html):
 def has_html_tags(html: str) -> bool:
 	"""Return True if `html` contains at least one HTML tag."""
 	return bool(HTML_TAG_PATTERN.search(html))
+
+
+def escape_unfinished_tags(text: str) -> str:
+	"""Escape the `<` of every start tag in `text`, which must have no complete tag.
+
+	A browser closes such a tag at the next `>` of the page it is placed in.
+	"""
+	return UNFINISHED_TAG_START_PATTERN.sub("&lt;", text)
 
 
 def clean_script_and_style(html):

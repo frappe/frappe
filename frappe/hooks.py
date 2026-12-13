@@ -185,8 +185,6 @@ permission_query_conditions = {
 	"Client Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Server Script": "frappe.app_state.get_module_permission_query_conditions",
 	"Desktop Icon": "frappe.app_state.get_app_permission_query_conditions",
-	"Studio AI Session": "frappe.studio.permissions.session_query_conditions",
-	"Studio AI Message": "frappe.studio.permissions.message_query_conditions",
 	"Flow Session": "frappe.flow.permissions.session_query_conditions",
 	"Flow Run": "frappe.flow.permissions.session_query_conditions",
 	"Flow Agent Memory": "frappe.flow.permissions.memory_query_conditions",
@@ -221,8 +219,6 @@ has_permission = {
 	"Custom Sidebar": "frappe.desk.doctype.custom_sidebar.custom_sidebar.has_permission",
 	"Dock": "frappe.desk.doctype.dock.dock.has_permission",
 	"Workspace": "frappe.desk.doctype.workspace.workspace.has_permission",
-	"Studio AI Session": "frappe.studio.permissions.has_session_permission",
-	"Studio AI Message": "frappe.studio.permissions.has_message_permission",
 	"Flow Session": "frappe.flow.permissions.has_session_permission",
 	"Flow Run": "frappe.flow.permissions.has_session_permission",
 	"Flow Agent Memory": "frappe.flow.permissions.has_memory_permission",
@@ -349,6 +345,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"frappe.automation_engine.scheduler.process_date_based",
+		"frappe.integrations.frappe_providers.trial_feedback.retry_pending_feedback",
 	],
 	# Maintenance queue happen roughly once an hour but don't align with wall-clock time of *:00
 	# Use these for when you don't care about when the job runs but just need some guarantee for
@@ -425,8 +422,6 @@ after_migrate = [
 ]
 
 flow_agents = ["frappe.core.doctype.attachment_queue.extraction.flow_agents"]
-
-otp_methods = ["OTP App", "Email", "SMS"]
 
 user_data_fields = [
 	{"doctype": "Access Log", "strict": True},
@@ -675,6 +670,7 @@ persistent_cache_keys = [
 	"rate-limit-counter-*",
 	"rl:*",
 	"concurrency:*",
+	"2fa_used_totp:*",
 	"pulse-client:*",
 ]
 
@@ -699,11 +695,7 @@ expose_discovery_source = True
 # 	if doc.someapp_dashboard:
 # 		doc.set_onload("island", {"name": "someapp.dashboard", "props": {...}})
 
-# A `Page` of type "Frappe UI" is drawn by an island too, and needs no line of
-# Python. Framework builds those islands for every app on the bench, in one
-# build, after any app's assets are built.
 after_app_build = [
-	"frappe.bundler.build_page_islands",
 	# exported studio apps of the built apps; the editor itself is built by esbuild
 	"frappe.studio.build.after_app_build",
 ]

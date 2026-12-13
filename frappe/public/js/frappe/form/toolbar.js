@@ -353,7 +353,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		// Navigate
 		if (!this.frm.is_new() && !this.frm.meta.issingle) {
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
+				"chevron-left",
 				() => {
 					this.frm.navigate_records(1);
 				},
@@ -361,7 +361,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 				__("Previous Document")
 			);
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-left" : "chevron-right",
+				"chevron-right",
 				() => {
 					this.frm.navigate_records(0);
 				},
@@ -652,6 +652,25 @@ frappe.ui.form.Toolbar = class Toolbar {
 				},
 				true
 			);
+		} else if (this.can_unlink_auto_repeat()) {
+			this.page.add_menu_item(
+				__("Unlink Auto Repeat"),
+				() => {
+					if (this.frm.is_dirty()) {
+						frappe.msgprint(__("Save the document before unlinking its Auto Repeat."));
+						return;
+					}
+					frappe.confirm(__("Remove the Auto Repeat link from this document?"), () => {
+						frappe
+							.xcall(
+								"frappe.automation.doctype.auto_repeat.auto_repeat.unlink_auto_repeat",
+								{ doctype: this.frm.doctype, docname: this.frm.docname }
+							)
+							.then(() => this.frm.reload_doc());
+					});
+				},
+				true
+			);
 		}
 	}
 
@@ -754,6 +773,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 	can_repeat() {
 		return this.frm.meta.allow_auto_repeat && !this.frm.is_new() && !this.frm.doc.auto_repeat;
 	}
+	can_unlink_auto_repeat() {
+		return this.frm.doc.auto_repeat && this.frm.perm[0].write;
+	}
 	can_save() {
 		return this.get_docstatus() === 0;
 	}
@@ -823,11 +845,13 @@ frappe.ui.form.Toolbar = class Toolbar {
 						if (is_amended) {
 							this.page.clear_actions();
 							let btn = this.page.set_secondary_action(__("Amend"), () => {});
-							btn.prop("disabled", true)
-								.wrap('<span style="display:inline-block"></span>')
-								.parent()
-								.attr("title", __("Already amended as {0}", [is_amended]))
-								.tooltip({ delay: { show: 400, hide: 100 }, trigger: "hover" });
+							btn.prop("disabled", true).wrap(
+								'<span style="display:inline-block"></span>'
+							);
+							frappe.ui.tooltip(btn.parent(), {
+								text: __("Already amended as {0}", [is_amended]),
+								delay: 400,
+							});
 							return;
 						}
 						this.set_page_actions(status);

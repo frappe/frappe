@@ -19,8 +19,8 @@
 					:required="true"
 					type="multiselect"
 					:placeholder="`Select fields from ${formMeta.doctype}`"
-					v-model="formMeta.fields"
-					:options="doctypeFields.data"
+					v-model="selectedFieldnames"
+					:options="doctypeFields.data ?? []"
 				>
 					<template #summary="{ selectedOptions, summary }">
 						<template v-if="selectedOptions.length">
@@ -77,8 +77,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { createResource, Dialog, FormControl, Button } from "frappe-ui"
-import Block from "@/utils/block"
-import { getComponentBlock } from "@/utils/serializer"
+import Block from "@/runtime/utils/block"
+import { getComponentBlock } from "@/runtime/utils/serializer"
 import type { DocTypeField, SelectOption } from "@/types"
 import components from "@/data/components"
 import Link from "@framework/ui/components/Link/Link.vue"
@@ -130,6 +130,18 @@ watch(
 		doctypeFields.fetch()
 	},
 )
+
+const selectedFieldnames = computed({
+	get: () => formMeta.value.fields.map((field) => field.fieldname),
+	set: (fieldnames: string[]) => {
+		formMeta.value.fields = fieldnames.map(
+			(fieldname) =>
+				formMeta.value.fields.find((field) => field.fieldname === fieldname) ?? {
+					...doctypeFields.data.find((field: FormField) => field.fieldname === fieldname),
+				},
+		)
+	},
+})
 
 const showVariantField = computed(() => {
 	return formMeta.value.fields.some((field) => field.componentName === "FormControl")
@@ -220,8 +232,9 @@ const addFields = () => {
 		if (field.options) {
 			if (field.componentType === "select") {
 				newBlock?.setProp("options", field.options.split("\n"))
-			} else if (field.componentType === "Link") {
+			} else if (field.componentName === "Link") {
 				newBlock?.setProp("doctype", field.options)
+				newBlock?.removeProp("filters")
 			}
 		}
 		props.block?.addChild(newBlock)

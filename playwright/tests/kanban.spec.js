@@ -150,7 +150,10 @@ test.describe("Kanban Board", () => {
 			.poll(() => page.evaluate(() => frappe.quick_entry?.doc.description))
 			.toContain("Test Kanban ToDo");
 
-		const save_todo = page.waitForResponse(is_post_to("frappe.client.save"));
+		const save_todo = page.waitForResponse(
+			(res) =>
+				res.request().method() === "POST" && res.url().includes("/api/v2/document/ToDo")
+		);
 		await page.locator(".modal-footer .btn-modal-primary:visible").last().click();
 		await save_todo;
 	});
@@ -276,14 +279,15 @@ test.describe("Kanban Board", () => {
 		await page.goto("/desk/todo/view/kanban/Admin Kanban");
 
 		await expect(
-			page.locator(
-				".no-list-sidebar .menu-btn-group .btn-default[data-original-title='Menu']"
-			)
+			page.locator(".menu-btn-group button[aria-label='Menu']").filter({ visible: true })
 		).toHaveCount(0);
 		await expect(page.locator(".kanban .kanban-column")).toHaveCount(2);
 		await expect(page.locator(".kanban .add-card")).toHaveCount(2);
 		await expect(page.locator(".kanban .column-options")).toHaveCount(0);
 
-		await admin.call("frappe.client.delete", { doctype: "User", name: not_system_manager });
+		await admin.call("frappe.client.delete", {
+			doctype: "User",
+			name: await admin.user_id(not_system_manager),
+		});
 	});
 });

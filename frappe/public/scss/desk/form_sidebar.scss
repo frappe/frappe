@@ -141,11 +141,6 @@
 		}
 	}
 
-	a.close {
-		position: absolute;
-		right: 5px;
-	}
-
 	.form-sidebar-stats {
 		li:first-child {
 			@include flex(flex, space-between, center, null);
@@ -452,11 +447,7 @@ body[data-route^="Form"] {
 	.data-pill {
 		@include get_textstyle("sm", "regular");
 		justify-content: space-between;
-		box-shadow: none;
-		display: flex;
-		align-items: center;
 		height: 24px;
-		padding: 0px 6px !important;
 
 		.pill-label {
 			color: inherit !important;
@@ -557,6 +548,10 @@ body[data-route^="Form"] {
 	// without affecting empty state
 	.attachments-actions + .attachment-row {
 		margin-top: 8px;
+	}
+
+	.explore-link:not(.has-attachments):hover {
+		text-decoration: none;
 	}
 }
 

@@ -17,7 +17,7 @@
 				</div>
 			</div>
 			<div class="align-center flex standard-items-section">
-				<div class="flex col page-actions justify-content-end {% if frappe.is_mobile() %} pl-0 {% endif %}">
+				<div class="flex col page-actions justify-end {% if frappe.is_mobile() %} pl-0 {% endif %}">
 					<!-- buttons -->
 					<div class="filters flex"></div>
 					<div class="custom-actions hide hidden-xs hidden-md"></div>
@@ -27,7 +27,7 @@
 						<div class="menu-btn-group hide">
 							{%= frappe.ui.button.html({
 								icon: "ellipsis",
-								title: __("Menu"),
+								tooltip: __("Menu"),
 								css_class: "icon-btn menu-more-button",
 							}) %}
 							<!-- hidden item store, not UI: add_dropdown_item writes <li><a> here
@@ -68,7 +68,7 @@
 	</div>
 	<div class="page-wrapper">
 		<div class="page-content">
-			<div class="workflow-button-area btn-group pull-right hide"></div>
+			<div class="workflow-button-area btn-group float-right hide"></div>
 			<div class="clearfix"></div>
 		</div>
 	</div>

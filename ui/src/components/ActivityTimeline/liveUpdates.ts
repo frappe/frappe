@@ -104,7 +104,7 @@ export function createLiveUpdates(
   };
 
   const handlers: Record<string, (...args: unknown[]) => void> = {
-    docinfo_update: onUpdate, // comments, emails, likes, assignments, attachments
+    docinfo_update: onUpdate, // comments, emails, likes, assignments, attachments, tags
     doc_update: onDocUpdate, // field changes
     disconnect: onDisconnect,
     connect: onConnect,
@@ -208,6 +208,20 @@ function normalizeLiveActivity(
         },
       };
     }
+
+    case "tag_logs":
+      return {
+        type: "tag_log",
+        key: `tag_log:${name}`,
+        timestamp,
+        author,
+        data: {
+          name,
+          action: doc.comment_type === "Tag Removed" ? "removed" : "added",
+          // stored sanitized ("R&amp;D"); tag names never hold < or >
+          tag: stripHtml(String(doc.content ?? "")),
+        },
+      };
 
     case "communications":
       return {

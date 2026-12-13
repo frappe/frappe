@@ -31,6 +31,7 @@ from frappe.flow.utils.safe_exec import NeedsApproval
 from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
+from frappe.utils import get_user_by_email
 
 CTX = ToolContext(session_id="test", agent="Test Agent", user="Administrator")
 MODULE = "frappe.flow.tests.test_ai_builtins"
@@ -74,6 +75,15 @@ def read_only_not_whitelisted() -> str:
 @whitelist_for_tests(methods=["GET"])
 def get_only() -> str:
 	return "get"
+
+
+@whitelist_for_tests()
+@frappe.read_only()
+def replaced_whoami() -> list:
+	return read_only_whoami()
+
+
+replaced_whoami.replaced_by = f"{MODULE}.read_only_whoami"
 
 
 REPORT_SCRIPT = """
@@ -187,7 +197,8 @@ class TestDescribe(IntegrationTestCase):
 class TestFindApis(IntegrationTestCase):
 	def setUp(self):
 		self.enterContext(self.set_user("test@example.com"))
-		self.ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		self.user = get_user_by_email("test@example.com")
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=self.user)
 
 	def test_finds_and_describes_python_apis(self):
 		discovery.clear_cache()
@@ -214,15 +225,20 @@ class TestFindApis(IntegrationTestCase):
 			{"override_whitelisted_methods": {f"{MODULE}.get_only": [f"{MODULE}.read_only_whoami"]}}
 		):
 			found = describe_api(method=f"{MODULE}.get_only", ctx=self.ctx)
-			self.assertEqual(
-				call_api(method=f"{MODULE}.get_only", ctx=self.ctx)["result"][0], "test@example.com"
-			)
+			self.assertEqual(call_api(method=f"{MODULE}.get_only", ctx=self.ctx)["result"][0], self.user)
 		self.assertEqual(found["path"], f"{MODULE}.read_only_whoami")
 		self.assertTrue(found["read_only"])
 
+	def test_skips_replaced_apis_but_describes_them(self):
+		discovery.build_cache()
+		found = find_apis(query="test_ai_builtins whoami", ctx=self.ctx)
+		self.assertEqual([entry["path"] for entry in found], [f"{MODULE}.read_only_whoami"])
+		replaced = describe_api(method=f"{MODULE}.replaced_whoami", ctx=self.ctx)
+		self.assertEqual(replaced["replaced_by"], f"{MODULE}.read_only_whoami")
+
 	def test_runs_api_server_scripts(self):
-		frappe.get_doc("User", "test@example.com").add_roles("Script Manager")
-		self.addCleanup(frappe.clear_cache, user="test@example.com")
+		frappe.get_doc("User", self.user).add_roles("Script Manager")
+		self.addCleanup(frappe.clear_cache, user=self.user)
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
 		self.addCleanup(frappe.db.rollback)
 		self.enterContext(self.enable_safe_exec())
@@ -331,8 +347,11 @@ class TestReadRecords(IntegrationTestCase):
 			patch.object(RQWorker, "get_count", return_value=7),
 		):
 			result = read_records(doctype="RQ Worker", limit=2, ctx=CTX)
+			# the controller's own keys: a field it leaves out is not an error
+			named = read_records(doctype="RQ Worker", fields=["name", "pid"], limit=2, ctx=CTX)
 
 		self.assertEqual(result, {"total": 7, "records": workers[:2]})
+		self.assertEqual(named, result)
 
 	def test_reads_a_single_when_it_matches_the_filters(self):
 		# CI's site skips the setup wizard, which sets the time zone
@@ -398,6 +417,70 @@ class TestReadRecords(IntegrationTestCase):
 
 		self.assertEqual({r["parenttype"] for r in rows}, {"User"})
 		self.assertEqual({r["parenttype"] for r in listed}, {"User"})
+
+	def test_a_table_field_comes_back_as_each_records_rows(self):
+		user = _user("flow-table-probe@example.com")  # reads only the Contacts they own
+		emails = _contact_with_emails(user, "ben@example.com", "ben.carter@example.com")
+		empty = _contact_with_emails(user)
+		frappe.set_user(user)
+
+		for fields in (["name", "email_ids"], ["name, email_ids"], "name,email_ids", "email_ids ,name,"):
+			with self.subTest(fields=fields):
+				# execute's sandbox calls the function unchecked, where fields can be a string
+				records = read_records.func(
+					doctype="Contact", fields=fields, order_by="creation asc", ctx=CTX
+				)
+				self.assertEqual(
+					[(r["name"], [row["email_id"] for row in r["email_ids"]]) for r in records["records"]],
+					[(emails, ["ben@example.com", "ben.carter@example.com"]), (empty, [])],
+				)
+
+		# more records than the limit: the count runs on the same query
+		result = read_records(doctype="Contact", fields=["email_ids"], limit=1, ctx=CTX)
+		self.assertEqual((result["total"], len(result["records"])), (2, 1))
+
+	def test_a_row_carries_its_name_and_the_columns_its_form_shows(self):
+		[doctype] = read_records(doctype="DocType", filters={"name": "ToDo"}, fields=["fields"], ctx=CTX)[
+			"records"
+		]
+		[workflow_action] = read_records(
+			doctype="Workflow Action",
+			filters={"name": _workflow_action()},
+			fields=["permitted_roles"],
+			ctx=CTX,
+		)["records"]
+
+		row = next(r for r in doctype["fields"] if r.get("fieldname") == "description")
+		self.assertEqual(frappe.db.get_value("DocField", row["name"], "fieldname"), "description")
+		self.assertIn("fieldtype", row)
+		self.assertNotIn("permlevel", row)
+		# a table whose form shows no column: every value field
+		self.assertEqual([set(r) for r in workflow_action["permitted_roles"]], [{"name", "role"}])
+
+	def test_a_table_multiselect_field_comes_back_as_its_rows(self):
+		group = frappe.get_doc(
+			{"doctype": "User Group", "name": "Flow Probe Group", "user_group_members": [{"user": "Guest"}]}
+		).insert()
+
+		[record] = read_records(
+			doctype="User Group", filters={"name": group.name}, fields=["user_group_members"], ctx=CTX
+		)["records"]
+
+		self.assertEqual([row["user"] for row in record["user_group_members"]], ["Guest"])
+
+	def test_a_table_not_returned_is_named(self):
+		user = _user("flow-unread-probe@example.com")
+		_contact_with_emails(user, "ben@example.com")
+		frappe.set_user(user)
+
+		# User's roles is at permlevel 1, which a user without System Manager may not read
+		with self.assertRaisesRegex(
+			ValueError, r"^Not returned: roles\. You may not read this table of User"
+		):
+			read_records(doctype="User", filters={"name": user}, fields=["name", "roles"], ctx=CTX)
+		# a plain field get_list leaves out is not an error
+		[record] = read_records(doctype="Contact", fields=["name", "email_idz"], ctx=CTX)["records"]
+		self.assertEqual(set(record), {"name"})
 
 
 class TestRunReport(IntegrationTestCase):
@@ -488,7 +571,7 @@ if (filters.based_on, filters.days) != ("Sales Order", 30):
 """,
 		)
 		self.enterContext(self.set_user("test@example.com"))
-		ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
 		result = run_report(report_name=self.report.name, filters={"company": "Acme"}, ctx=ctx)
 		self.assertEqual(result["row_count"], 25)
 
@@ -597,7 +680,7 @@ if (filters.based_on, filters.days) != ("Sales Order", 30):
 			json=json.dumps({"filters": {"description": "query report probe"}}),
 		)
 		self.enterContext(self.set_user("test@example.com"))
-		ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
 
 		# saved filters replace the defaults, as in Desk
 		with (
@@ -640,7 +723,7 @@ if (filters.based_on, filters.days) != ("Sales Order", 30):
 class TestSearchDocs(IntegrationTestCase):
 	def setUp(self):
 		self.enterContext(self.set_user("test@example.com"))
-		self.ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=frappe.session.user)
 
 	def search(self, status: int, hits: list[dict] | None = None) -> dict:
 		"""What search_docs returns when docs.frappe.io answers `status` with `hits`."""
@@ -728,7 +811,8 @@ class TestReadOnlyCalls(IntegrationTestCase):
 	def setUp(self):
 		frappe.db.rollback()
 		self.enterContext(self.set_user("test@example.com"))
-		self.ctx = ToolContext(session_id="test", agent="Test Agent", user="test@example.com")
+		self.user = get_user_by_email("test@example.com")
+		self.ctx = ToolContext(session_id="test", agent="Test Agent", user=self.user)
 
 	def tearDown(self):
 		frappe.db.rollback()
@@ -763,7 +847,7 @@ class TestReadOnlyCalls(IntegrationTestCase):
 
 	def test_a_read_function_runs_once_and_the_database_refuses_its_writes(self):
 		result = self.run_function("read_only_whoami")
-		self.assertEqual(result["result"], ["test@example.com", "System Manager"])
+		self.assertEqual(result["result"], [self.user, "System Manager"])
 		self.assertEqual(result["title"], "Test Ai Builtins: Read Only Whoami")
 		for name, error in (
 			("read_only_that_commits_then_writes", "read-only transaction"),
@@ -776,11 +860,9 @@ class TestReadOnlyCalls(IntegrationTestCase):
 
 	def test_read_only_code_runs_without_a_card_and_stops_at_the_rest(self):
 		run = lambda code: execute(code=code, description="Look", read_only=True, ctx=self.ctx)  # noqa: E731
-		self.assertEqual(run("result = frappe.session.user"), "test@example.com")
-		self.assertEqual(run(f'result = frappe.call("{MODULE}.read_only_whoami")')[0], "test@example.com")
-		self.assertEqual(
-			run(f'result = call_api("{MODULE}.read_only_whoami")')["result"][0], "test@example.com"
-		)
+		self.assertEqual(run("result = frappe.session.user"), self.user)
+		self.assertEqual(run(f'result = frappe.call("{MODULE}.read_only_whoami")')[0], self.user)
+		self.assertEqual(run(f'result = call_api("{MODULE}.read_only_whoami")')["result"][0], self.user)
 		self.assertEqual(
 			run(f'result = run_action("", [], "{MODULE}.read_only_whoami")')["result"][1], "System Manager"
 		)
@@ -818,7 +900,7 @@ frappe.call("{MODULE}.read_only_whoami")
 create("ToDo", [{{"description": "approved code, after the read"}}])
 result = seen["result"][0]
 """
-		self.assertEqual(execute(code=code, description="Write and read", ctx=self.ctx), "test@example.com")
+		self.assertEqual(execute(code=code, description="Write and read", ctx=self.ctx), self.user)
 		self.assertEqual(frappe.db.count("ToDo", {"description": ["like", "approved code%"]}), 2)
 
 	def test_read_only_code_reaches_nothing_outside_the_database(self):
@@ -978,11 +1060,11 @@ class TestSyncBuiltinTools(IntegrationTestCase):
 
 def _user(email: str) -> str:
 	"""A user with no roles, so permission checks apply."""
-	if not frappe.db.exists("User", email):
-		frappe.get_doc(
-			{"doctype": "User", "email": email, "first_name": "Probe", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
-	return email
+	if user := get_user_by_email(email):
+		return user
+
+	new_user = frappe.new_doc("User", email=email, first_name="Probe", send_welcome_email=0)
+	return new_user.insert(ignore_permissions=True).name
 
 
 def _todo_hook_fails(hook: str, description: str):
@@ -993,6 +1075,21 @@ def _todo_hook_fails(hook: str, description: str):
 			raise frappe.ValidationError("hook failed")
 
 	return patch.object(ToDo, hook, fail, create=True)
+
+
+def _workflow_action() -> str:
+	action = frappe.get_doc(
+		{"doctype": "Workflow Action", "status": "Open", "permitted_roles": [{"role": "System Manager"}]}
+	)
+	return action.insert(ignore_mandatory=True).name
+
+
+def _contact_with_emails(owner: str, *emails: str) -> str:
+	contact = frappe.get_doc(
+		{"doctype": "Contact", "first_name": "Flow Probe", "email_ids": [{"email_id": e} for e in emails]}
+	).insert()
+	frappe.db.set_value("Contact", contact.name, "owner", owner)
+	return contact.name
 
 
 def _contact_with_phone(owner: str) -> str:

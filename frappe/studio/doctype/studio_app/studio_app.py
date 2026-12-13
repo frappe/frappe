@@ -113,7 +113,7 @@ class StudioAppRenderer(DocumentPage):
 
 
 def get_desktop_apps() -> list[dict]:
-	"""Apps with a published page, which is what makes `/<route>` serve them."""
+	"""Apps with a published page, which is what makes `/<route>` serve them, and that show on the desktop."""
 	StudioApp = frappe.qb.DocType("Studio App")
 	StudioPage = frappe.qb.DocType("Studio Page")
 	return (
@@ -122,6 +122,7 @@ def get_desktop_apps() -> list[dict]:
 		.on(StudioPage.studio_app == StudioApp.name)
 		.select(StudioApp.name, StudioApp.app_title, StudioApp.route, StudioApp.favicon)
 		.where(StudioPage.published == 1)
+		.where(StudioApp.show_on_desktop == 1)
 		.distinct()
 		.orderby(StudioApp.app_title)
 		.run(as_dict=True)
@@ -144,6 +145,7 @@ class StudioApp(WebsiteGenerator):
 		frappe_app: DF.Literal[None]
 		is_standard: DF.Check
 		route: DF.Data | None
+		show_on_desktop: DF.Check
 	# end: auto-generated types
 
 	website = frappe._dict(
@@ -249,6 +251,8 @@ class StudioApp(WebsiteGenerator):
 		self.export_app()
 		if not self.flags.in_insert and self.has_value_changed("is_standard") and not self.is_standard:
 			self.delete_app_folder()
+		if self.has_value_changed("show_on_desktop"):
+			frappe.db.after_commit.add(lambda: frappe.cache.delete_key("bootinfo"))
 		publish_doc_change("Studio App", self.name, self.name)
 
 	def on_trash(self):
@@ -324,7 +328,7 @@ class StudioApp(WebsiteGenerator):
 			frappe.throw(_("Folder {0} already exists.").format(new_path))
 		move_folder(old_path, new_path)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def generate_app_build(self) -> dict:
 		"""Build the app bundle. Failures are logged to an Error Log and returned as
 		`build_error` instead of raised, so callers can surface them in the UI."""
@@ -350,7 +354,7 @@ class StudioApp(WebsiteGenerator):
 			studio_app=self.name, is_standard=self.is_standard, frappe_app=self.frappe_app
 		).build()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def publish_app(self):
 		pages = self.pages
 		unresolved_variants = []
@@ -364,7 +368,7 @@ class StudioApp(WebsiteGenerator):
 			**self.generate_app_build(),
 		}
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def unpublish_app(self):
 		for page in self.pages:
 			page_doc = frappe.get_doc("Studio Page", page)
@@ -413,7 +417,7 @@ class StudioApp(WebsiteGenerator):
 			frappe.log_error(f"Error reading manifest for app {self.name}: {e!s}")
 			return None
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def enable_app_export(self, target_app: str):
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		validate_installed_app(target_app)
@@ -436,13 +440,13 @@ class StudioApp(WebsiteGenerator):
 			frappe.get_doc("Studio Page", page_name).export_script_to_file()
 		export_db_files_to_disk(self)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_discarded_export_files(self) -> list[str]:
 		"""List export files that disabling export cannot preserve in the database."""
 		self.check_permission("write")
 		return discarded_export_files(self)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def disable_app_export(self, confirm_discarded: bool = False):
 		discarded = discarded_export_files(self)
 		if discarded and not sbool(confirm_discarded):
@@ -651,7 +655,7 @@ def custom_vue_component_names(blocks) -> set[str]:
 
 
 def get_vite_dev_server_port():
-	port_offset = frappe.conf.webserver_port - 8000
+	port_offset = (frappe.conf.webserver_port or 8000) - 8000
 	return 8080 + port_offset
 
 

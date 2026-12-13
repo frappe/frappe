@@ -1,11 +1,11 @@
 frappe.provide("frappe.ui");
 
 /**
- * The bottom tab bar on phones. The bar itself is frappe-ui's <frappe-mobile-nav>
- * custom element (prebuilt into lib/frappe-mobile-nav.js and loaded with Vue from
- * mobile_nav.bundle.js once the screen is phone-sized). This class only picks
+ * The bottom tab bar on phones. The bar itself is frappe-ui's <es-bottom-bar>
+ * custom element (prebuilt into lib/es-bottom-bar.js and loaded with Vue from
+ * bottom_bar.bundle.js once the screen is phone-sized). This class only picks
  * the tabs and wires each one to something Desk already has. It ships in
- * mobile_nav.bundle.js, so a desktop downloads none of it. Search, Notifications and
+ * bottom_bar.bundle.js, so a desktop downloads none of it. Search, Notifications and
  * Profile are pages of their own (desk/page/search, notifications, profile), for phones only.
  *
  * The tabs are the same everywhere. Where you are lives in the page header instead: tapping
@@ -14,18 +14,18 @@ frappe.provide("frappe.ui");
  *
  * It is always in the DOM once built; mobile_nav.scss shows it below the md breakpoint
  * only, so rotating or resizing past 768px needs no JS. It is built when
- * mobile_nav.bundle.js loads, which mobile_nav_loader.js does on a phone-sized screen.
+ * bottom_bar.bundle.js loads, which mobile_nav_loader.js does on a phone-sized screen.
  */
 frappe.ui.MobileNav = class MobileNav {
 	constructor() {
-		this.nav = document.createElement("frappe-mobile-nav");
+		this.nav = document.createElement("es-bottom-bar");
 		this.nav.className = "desk-mobile-nav";
 		this.tabs = this.get_tabs().map((tab) => this.make_tab(tab));
 		document.body.appendChild(this.nav);
 
 		// .main-section makes room for the bar only once the element can draw it, so a
-		// missing frappe-mobile-nav.js costs no blank strip at the bottom of the page.
-		customElements.whenDefined("frappe-mobile-nav").then(() => {
+		// missing es-bottom-bar.js costs no blank strip at the bottom of the page.
+		customElements.whenDefined("es-bottom-bar").then(() => {
 			this.defined = true;
 			this.apply_page_visibility();
 		});
@@ -112,7 +112,7 @@ frappe.ui.MobileNav = class MobileNav {
 	}
 
 	make_tab(tab) {
-		const item = document.createElement("frappe-mobile-nav-item");
+		const item = document.createElement("es-bottom-bar-item");
 		item.setAttribute("label", tab.label);
 		item.setAttribute("to", tab.to);
 		item.innerHTML = frappe.utils.icon(tab.icon, "md");

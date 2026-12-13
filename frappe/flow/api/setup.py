@@ -34,7 +34,7 @@ KEY_URLS = {"openrouter": "https://openrouter.ai/api/v1/key"}
 CONNECT_DOCTYPES = ("Flow Provider", "Flow Model")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def setup_options() -> dict[str, Any]:
 	"""What the first run offers beyond the listed services: a model server running beside the site."""
 	_check_can_connect()
@@ -107,7 +107,7 @@ def use_site_key() -> dict[str, Any]:
 	return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(SITE_PROVIDER)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def services() -> dict[str, Any]:
 	"""The Models tab: each provider with its models, and the models that carry a key of their own.
 	For those who may change models; the rest pick one in the chat."""
@@ -153,7 +153,10 @@ def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str,
 	# wants one to chat with
 	refused, embedding = _check(*args), False
 	if refused and refused["reason"] in ("not_offered", "failed") and not sbool(for_chat):
-		embedding = not _check(*args, embedding=True)
+		embedding_refused = _check(*args, embedding=True)
+		embedding = not embedding_refused
+		if embedding_refused and embedding_refused["reason"] == "failed":
+			refused = embedding_refused  # an embedding model's own error says more than its chat's
 	if refused and not embedding:
 		return {"check": refused}
 	name = _save_model(provider, model, embedding)
@@ -189,7 +192,7 @@ def add_site_provider() -> bool:
 		response = requests.get(
 			f"{key['gateway_url'].rstrip('/')}/openai/v1/models",
 			headers={"Authorization": f"Bearer {key['api_key']}"},
-			timeout=5,
+			timeout=10,
 		)
 		response.raise_for_status()
 		listed = GROVE_MODEL in [row["id"] for row in response.json()["data"]]
@@ -275,12 +278,16 @@ def _check(
 ) -> dict[str, Any] | None:
 	"""A one-message call to the model, or one input to embed: None when it answers, else why it
 	didn't."""
-	import litellm
-
-	from frappe.flow.lib.model import litellm_route
+	from frappe.flow.lib.model import SITE_PROVIDER, litellm_route
 
 	provider, _sep, model = model_id.partition("/")
-	route, base_url = litellm_route(model_id, base_url)  # a Grove model is behind its gateway's API
+	# a Grove model is behind its gateway's API
+	route, base_url = litellm_route(model_id, base_url, embedding)
+	if provider == SITE_PROVIDER:
+		return check_grove(route, api_key, base_url, embedding)  # a Grove site never loads LiteLLM
+
+	import litellm
+
 	kwargs: dict[str, Any] = {"model": route, "api_key": api_key, "timeout": 20}
 	if base_url:
 		kwargs["api_base"] = base_url
@@ -293,28 +300,65 @@ def _check(
 		return _refused("wrong_key", _("{0} didn't accept this key.").format(_label(provider)))
 	except (litellm.APIConnectionError, litellm.Timeout, litellm.ServiceUnavailableError):
 		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(provider)))
-	except (litellm.NotFoundError, litellm.PermissionDeniedError):
+	except (litellm.NotFoundError, litellm.PermissionDeniedError, litellm.LiteLLMUnknownProvider):
 		return _refused(
 			"not_offered", _("{0} doesn't offer this model to your key.").format(_label(provider))
 		)
 	except Exception as e:
-		text = str(e).lower()
-		if any(sign in text for sign in NO_CREDIT):
-			return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
-		if "max_tokens" in text or "max tokens" in text:
-			return None  # it answered, only longer than the check allows
-		if any(sign in text for sign in NO_MODEL):
-			return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
-		return _refused("failed", _reason(e))
+		return _refusal_in(e, provider, model)
 	return None
 
 
+def check_grove(route: str, api_key: str | None, base_url: str, embedding: bool) -> dict[str, Any] | None:
+	"""The same check as a plain request to Grove's gateway."""
+	from frappe.flow.lib.model import SITE_PROVIDER
+
+	api, _sep, model = route.partition("/")
+	label = _label(SITE_PROVIDER)
+	headers = {"Authorization": f"Bearer {api_key}"}
+	body: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": "ping"}]}
+	if embedding:
+		url, body = f"{base_url}/embeddings", {"model": model, "input": ["ping"]}
+	elif api == "anthropic":
+		url, body["max_tokens"] = f"{base_url}/v1/messages", 16
+		headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
+	else:
+		url, body["max_completion_tokens"] = f"{base_url}/chat/completions", 16
+	try:
+		response = requests.post(url, headers=headers, json=body, timeout=20)
+	except requests.RequestException:
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.ok:
+		return None
+	if response.status_code == 401:
+		return _refused("wrong_key", _("{0} didn't accept this key.").format(label))
+	if response.status_code in (502, 503, 504):
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	if response.status_code in (403, 404):
+		return _refused("not_offered", _("{0} doesn't offer this model to your key.").format(label))
+	error = Exception(response.text or f"Error code: {response.status_code}")
+	return _refusal_in(error, SITE_PROVIDER, model)
+
+
+def _refusal_in(e: Exception, provider: str, model: str) -> dict[str, Any] | None:
+	"""Why a call failed, read from the service's own words; None when it did answer."""
+	text = str(e).lower()
+	if any(sign in text for sign in NO_CREDIT):
+		return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
+	if "max_tokens" in text or "max tokens" in text:
+		return None  # it answered, only longer than the check allows
+	if any(sign in text for sign in NO_MODEL):
+		return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
+	return _refused("failed", _reason(e))
+
+
 def _reason(e: Exception) -> str:
-	"""A service's own message, not LiteLLM's wrapping of it: the JSON's `message`, else the text
-	without its exception names."""
+	"""A service's own message, not LiteLLM's wrapping of it: the `message` of its JSON or dict,
+	else the text without its exception names."""
 	text = str(e)
-	if found := re.search(r'"message"\s*:\s*"([^"]+)"', text):
-		return found.group(1)[:300]
+	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
+		if found.group(2):
+			return re.sub(r"""\\(["'])""", r"\1", found.group(2))[:300]
 	return re.sub(r"^litellm\.\w+:\s*(\w+\s+-\s+)?", "", text)[:300] or type(e).__name__
 
 

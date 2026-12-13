@@ -8,10 +8,28 @@ from frappe.desk.form.load import get_docinfo, get_versions, getdoc, getdoctype
 from frappe.share import add as add_share
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
+from frappe.utils import get_user_by_email
 from frappe.utils.file_manager import save_file
 
 
 class TestFormLoad(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls._original_roles = [
+			r.role for r in frappe.get_doc("User", get_user_by_email("test@example.com")).roles
+		]
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
+		user.remove_roles(*[r.role for r in user.roles])
+		if cls._original_roles:
+			user.add_roles(*cls._original_roles)
+		frappe.db.commit()  # nosemgrep
+		super().tearDownClass()
+
 	def test_load(self):
 		getdoctype("DocType")
 		meta = next(filter(lambda d: d.name == "DocType", frappe.response.docs))
@@ -39,9 +57,9 @@ class TestFormLoad(IntegrationTestCase):
 
 		blog.insert()
 
-		user = frappe.get_doc("User", "test@example.com")
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 
-		user_roles = frappe.get_roles()
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Blogger")
 
@@ -114,9 +132,9 @@ class TestFormLoad(IntegrationTestCase):
 		contact.append("phone_nos", {"phone": "123456"})
 		contact.insert()
 
-		user = frappe.get_doc("User", "test@example.com")
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 
-		user_roles = frappe.get_roles()
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Accounts User")
 
@@ -189,8 +207,8 @@ class TestFormLoad(IntegrationTestCase):
 			}
 		).insert()
 
-		user = frappe.get_doc("User", "test@example.com")
-		user_roles = frappe.get_roles()
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Blogger")
 
@@ -256,8 +274,8 @@ class TestFormLoad(IntegrationTestCase):
 			}
 		).insert()
 
-		user = frappe.get_doc("User", "test@example.com")
-		user_roles = frappe.get_roles()
+		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Accounts User")
 
@@ -354,13 +372,34 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 	RESTRICTED_USER = "test@example.com"
 	SHARED_USER = "test1@example.com"
 
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls._original_roles = {
+			email: [r.role for r in frappe.get_doc("User", get_user_by_email(email)).roles]
+			for email in (cls.RESTRICTED_USER, cls.SHARED_USER)
+		}
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		for email, roles in cls._original_roles.items():
+			cls._set_roles(email, roles)
+		reset("Contact")
+		frappe.db.commit()  # nosemgrep
+		super().tearDownClass()
+
 	def setUp(self):
 		# Contact does not track changes out of the box, and versions are what we filter
-		make_property_setter("Contact", None, "track_changes", 1, "Check", for_doctype=True)
-		# the whole phone_nos table sits above permlevel 0 ...
-		make_property_setter("Contact", "phone_nos", "permlevel", 1, "Int")
-		# ... while email_ids stays readable with one restricted field inside it
-		make_property_setter("Contact Email", "is_primary", "permlevel", 1, "Int")
+		property_setters = [
+			make_property_setter("Contact", None, "track_changes", 1, "Check", for_doctype=True),
+			# the whole phone_nos table sits above permlevel 0 ...
+			make_property_setter("Contact", "phone_nos", "permlevel", 1, "Int"),
+			# ... while email_ids stays readable with one restricted field inside it
+			make_property_setter("Contact Email", "is_primary", "permlevel", 1, "Int"),
+		]
+		for ps in property_setters:
+			self.addCleanup(frappe.delete_doc_if_exists, ps.doctype, ps.name)
 
 		reset("Contact")
 		# "All" grants every user read at permlevel 0 on Contact, which would mask what
@@ -370,9 +409,10 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 		self._set_roles(self.RESTRICTED_USER, ["Sales User"])
 		self._set_roles(self.SHARED_USER, [])
 
-	def _set_roles(self, email, roles):
-		user = frappe.get_doc("User", email)
-		user.remove_roles(*frappe.get_roles(email))
+	@staticmethod
+	def _set_roles(email, roles):
+		user = frappe.get_doc("User", get_user_by_email(email))
+		user.remove_roles(*frappe.get_roles(user.name))
 		if roles:
 			user.add_roles(*roles)
 
@@ -486,7 +526,7 @@ class TestVersionPermlevelFiltering(IntegrationTestCase):
 	def test_shared_document_grants_permlevel_zero_only(self):
 		"""A DocShare unlocks permlevel 0, and must not drag permlevel 1 along with it."""
 		contact = self._make_contact()
-		add_share("Contact", contact.name, self.SHARED_USER, read=1)
+		add_share("Contact", contact.name, get_user_by_email(self.SHARED_USER), read=1)
 
 		with self.set_user(self.SHARED_USER):
 			versions = get_versions(frappe.get_doc("Contact", contact.name))

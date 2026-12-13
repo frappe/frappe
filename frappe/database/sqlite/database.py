@@ -166,9 +166,17 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		conn.create_function("now", 0, now)
 		pragmas = {
 			"journal_mode": "WAL",
-			"synchronous": "NORMAL",
+			"synchronous": "OFF" if frappe.in_test else "NORMAL",
 			"busy_timeout": DEFAULT_BUSY_TIMEOUT_SECONDS * 1000,
 		}
+		if frappe.in_test:
+			pragmas.update(
+				{
+					"temp_store": "MEMORY",
+					"cache_size": -65536,
+					"mmap_size": 268435456,
+				}
+			)
 		cursor = conn.cursor()
 		for pragma, value in pragmas.items():
 			cursor.execute(f"PRAGMA {pragma}={value}")
@@ -187,6 +195,7 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 				uri=True,
 				detect_types=sqlite3.PARSE_DECLTYPES,
 				timeout=DEFAULT_BUSY_TIMEOUT_SECONDS,
+				check_same_thread=False,
 			)
 		return sqlite3.connect(
 			db_path,
@@ -196,6 +205,9 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 	def get_db_path(self):
 		return Path(frappe.get_site_path()) / "db" / f"{self.cur_db_name}.db"
+
+	def _transform_result(self, result: list[tuple] | tuple[tuple]) -> tuple[tuple]:
+		return tuple(result) if isinstance(result, list) else result
 
 	def set_execution_timeout(self, seconds: float):
 		self.sql(f"PRAGMA busy_timeout = {round(seconds * 1000)}")
@@ -632,9 +644,15 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 		Such requests take the writer lock when their transaction begins, so a concurrent writer
 		makes them wait up to the busy timeout instead of failing at their first write.
+		Once the request is handled, its next transaction does not take the lock: the connection
+		stays open until after the response is sent, and the lock would block other writers.
 		"""
 		request = getattr(frappe.local, "request", None)
-		return request is not None and request.method not in ("GET", "HEAD", "OPTIONS")
+		return (
+			request is not None
+			and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
+			and not frappe.local.flags.request_handled
+		)
 
 	def begin(self, *, read_only=False, defer_writer_lock=False):
 		if read_only or frappe.flags.read_only or self.in_read_only_transaction:
@@ -716,6 +734,7 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 			self.before_rollback.run()
 
 			self._conn.rollback()
+			self.transaction_writes = 0
 			self._invalidate_transactional_schema_cache()
 			self._transaction_has_schema_changes = False
 			self.start_next_transaction(self.after_rollback)
@@ -875,12 +894,17 @@ def _reorder_positional_parameters(values, positional_parameter_order: tuple[int
 	return list(reordered) if isinstance(values, list) else tuple(reordered)
 
 
+TRAILING_LOCK_CLAUSE = re.compile(r"\s+for\s+update(\s+nowait|\s+skip\s+locked)?\s*;?\s*$", re.IGNORECASE)
+
+
 def _legacy_modify_query(query: str) -> str:
 	"""Fallback for queries sqlglot can't parse"""
 	# Replace backticks only when they delimit identifiers. Literal backticks in
 	# strings and comments must survive the fallback translation unchanged.
 	query = convert_backtick_identifiers(query)
 	query = replace_locate_with_instr(query)
+	# SQLite has no row-level locks
+	query = TRAILING_LOCK_CLAUSE.sub("", query)
 
 	if re.search("from tab", query, flags=re.IGNORECASE):
 		query = re.sub("from tab([a-zA-Z]*)", r'from "tab\1"', query, flags=re.IGNORECASE)

@@ -30,6 +30,8 @@ class TestPersonalDataDeletionRequest(IntegrationTestCase):
 		self.assertTrue("Subject: Confirm Deletion of Account" in email_queue[0].message)
 
 	def test_anonymized_data(self):
+		# a user from before v17, whose ID is their email, is renamed away from it
+		create_user_if_not_exists(email="test_delete@example.com", email_as_id=True)
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "owned by a deleted user"}).insert()
 		frappe.db.set_value(
 			"ToDo",
@@ -68,6 +70,16 @@ class TestPersonalDataDeletionRequest(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "modified_by"), self.delete_request.name)
 
 		self.assertEqual(self.delete_request.status, "Deleted")
+
+	def test_request_email_in_another_case(self):
+		delete_request = frappe.get_doc(
+			{"doctype": "Personal Data Deletion Request", "email": " Test_Delete@Example.com "}
+		).insert(ignore_permissions=True)
+		self.assertEqual(delete_request.email, "test_delete@example.com")
+
+		delete_request._anonymize_data()
+
+		self.assertFalse(frappe.db.exists("Contact", {"email_id": "test_delete@example.com"}))
 
 	def test_anonymized_data_of_user_with_generated_id(self):
 		with test_user(roles=[], generated_id=True) as user:

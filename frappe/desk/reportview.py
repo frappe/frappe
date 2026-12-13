@@ -14,6 +14,7 @@ import frappe
 import frappe.permissions
 from frappe import _
 from frappe.core.doctype.access_log.access_log import make_access_log
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.desk.link_title import get_report_link_titles, send_link_titles
 from frappe.model import child_table_fields, default_fields, get_permitted_fields, optional_fields
 from frappe.model.document import get_controller
@@ -38,9 +39,12 @@ DEFAULT_AGGREGATE_FIELDNAME = "_aggregate_column"
 _FIELDNAME_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get():
+	deprecation_warning(
+		"2026-12-03", "v18", "frappe.desk.reportview.get is deprecated, use GET /api/v2/document/<doctype>."
+	)
 	args = get_form_params()
 	with_link_titles = sbool(args.pop("with_link_titles", False))
 
@@ -76,9 +80,14 @@ def send_compressed_link_titles(args, data):
 	send_link_titles(get_report_link_titles(columns, data["values"]))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_list():
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_list is deprecated, use GET /api/v2/document/<doctype>.",
+	)
 	args = get_form_params()
 
 	if is_virtual_doctype(args.doctype):
@@ -92,9 +101,20 @@ def get_list():
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_count() -> int | None:
+	deprecation_warning(
+		"2026-12-03",
+		"v18",
+		"frappe.desk.reportview.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count.",
+	)
+	return count_from_form_dict()
+
+
+@frappe.read_only()
+def count_from_form_dict() -> int | None:
+	"""Count the documents described by the request's form dict, as `get_count` does."""
 	from frappe.query_builder.functions import Count
 
 	args = get_form_params()
@@ -177,6 +197,10 @@ def validate_fields(data):
 		fieldname = extract_fieldnames(field)[0]
 		if not fieldname:
 			raise_invalid_field(fieldname)
+
+		if fieldname.rsplit(".", 1)[-1].strip("`") == "_comments":
+			data.fields.remove(field)
+			continue
 
 		if is_standard(fieldname):
 			continue
@@ -517,7 +541,7 @@ def delete_report(name: str | int):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @frappe.read_only()
 def export_query():
 	"""export from report builder"""
@@ -564,6 +588,14 @@ def run_report_view_export_job(user_email, form_params, csv_params):
 	send_report_email(user_email, report_name, file_extension, content, attached_to_name=report_name)
 
 
+def _restrict_to_names(form_params, doctype, names):
+	from frappe.types.filter import Filters
+
+	filters = Filters(form_params.get("filters") or [], doctype=doctype)
+	filters.append(("name", "in", names), doctype)
+	form_params["filters"] = filters
+
+
 def _export_query(form_params, csv_params, populate_response=True):
 	from frappe.desk.utils import get_csv_bytes, provide_binary_file
 	from frappe.utils.xlsxutils import get_default_xlsx_styles, handle_html, make_xlsx
@@ -593,14 +625,14 @@ def _export_query(form_params, csv_params, populate_response=True):
 		visible_names = None
 
 	if selection := form_params.pop("selected_items", None):
-		form_params["filters"] = {"name": ("in", frappe.parse_json(selection))}
+		_restrict_to_names(form_params, doctype, frappe.parse_json(selection))
 
 	# visible_names is the client's ordered display sequence
 	# When present, take precedence over generic filters/order/pagination: fetch
 	# exactly those rows, then reorder in Python below.
 	# Mirrors the visible_idx pattern in Query Report.
 	if visible_names:
-		form_params["filters"] = {"name": ("in", visible_names)}
+		_restrict_to_names(form_params, doctype, visible_names)
 		form_params["order_by"] = None
 		form_params.pop("page_length", None)
 		form_params.pop("limit_page_length", None)
@@ -780,6 +812,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 
 		doctype = doctype or parent_doctype
 		options = None
+		ignore_user_permissions = 0
 
 		# Special-case the primary `name` column on the parent doctype
 		if doctype == parent_doctype and fieldname == "name":
@@ -799,6 +832,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				fieldtype = df.fieldtype
 				translatable = df.translatable or False
 				options = df.options
+				ignore_user_permissions = df.ignore_user_permissions or 0
 
 				if df.fieldtype == "Link" and options and frappe.get_meta(options).translated_doctype:
 					translatable = True
@@ -819,6 +853,7 @@ def get_field_info(fields, parent_doctype, group_by: str | None = None):
 				"fieldtype": fieldtype,
 				"translatable": translatable,
 				"options": options,
+				"ignore_user_permissions": ignore_user_permissions,
 			}
 		)
 
@@ -1169,7 +1204,7 @@ def delete_bulk(doctype, items):
 	return []
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_sidebar_stats(
 	stats: str | list[str], doctype: str, filters: str | list | dict[str, Any] | None = None
@@ -1187,7 +1222,7 @@ def get_sidebar_stats(
 	return {"stats": data}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_stats(stats: str | list, doctype: str, filters: str | list | dict | None = None):
 	"""get tag info"""
@@ -1243,7 +1278,8 @@ def get_stats(stats: str | list, doctype: str, filters: str | list | dict | None
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
+@frappe.read_only()
 def get_filter_dashboard_data(stats: str | list, doctype: str, filters: str | list | dict | None = None):
 	"""get tags info"""
 	tags = frappe.parse_json(stats)
