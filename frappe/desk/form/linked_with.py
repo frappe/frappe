@@ -462,7 +462,7 @@ def cancel_all_linked_docs(
 			return enqueue_discovery("cancel", root_doctype, root_name, ignore_doctypes_on_cancel_all)
 		# the root goes last, in the same transaction as its links
 		to_cancel = [*to_cancel, frappe._dict(doctype=root_doctype, name=root_name)]
-	process_linked_docs_in_dependency_order(to_cancel, cancel_linked_doc, _("Cancelling documents"))
+	process_linked_docs_in_dependency_order(to_cancel, cancel_linked_doc)
 
 
 def cancel_linked_doc(docinfo):
@@ -548,7 +548,6 @@ def delete_all_linked_docs(
 		# the root goes last: its on_trash may remove blockers nothing else can
 		to_delete = [*to_delete, frappe._dict(doctype=root_doctype, name=root_name)]
 
-	# no realtime progress: late events strand the dialog; the freeze overlay suffices
 	process_linked_docs_in_dependency_order(to_delete, delete_linked_doc)
 
 
@@ -682,19 +681,10 @@ def deduplicated(docs):
 DEFERRABLE_ERRORS = (frappe.ValidationError, frappe.PermissionError, frappe.QueryTimeoutError)
 
 
-def process_linked_docs_in_dependency_order(docs, process, progress_title=None):
+def process_linked_docs_in_dependency_order(docs, process):
 	"""Run process over docs, deferring blocked ones to later passes until a
 	pass makes no progress, then raise the first blocker's error."""
-	total = len(docs)
-	processed = 0
 	save_point = "process_linked_doc"
-
-	def mark_processed():
-		nonlocal processed
-		processed += 1
-		if progress_title:
-			frappe.publish_progress(percent=processed / total * 100, title=progress_title)
-
 	while docs:
 		deferred = []
 		for doc in docs:
@@ -709,12 +699,10 @@ def process_linked_docs_in_dependency_order(docs, process, progress_title=None):
 				deferred.append(doc)
 				continue
 			frappe.db.release_savepoint(save_point)
-			mark_processed()
 
 		if len(deferred) == len(docs):
 			# surface the blocker's error; a success means the block was transient
 			process(deferred[0])
-			mark_processed()
 			deferred = deferred[1:]
 		docs = deferred
 
