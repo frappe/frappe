@@ -224,7 +224,13 @@ frappe.ui.form.on("Web Form", {
 
 	doc_type: function (frm) {
 		// the builder reloads from web_form_fields, so canvas edits must be saved there first
-		get_form_builder(frm)?.store.update_fields();
+		const result = get_form_builder(frm)?.store.update_fields();
+		if (typeof result === "string") {
+			// back to the Doc Type the builder still shows, so picking the new one again runs this again
+			frm.doc.doc_type = frm.__previous_doc_type || "";
+			frm.refresh_field("doc_type");
+			frappe.throw(result);
+		}
 		if (
 			!frm.__saved_doc_type &&
 			frm.doc.doc_type &&
