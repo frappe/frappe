@@ -52,11 +52,11 @@ def _delete_committed(doctype: str, *names: str) -> None:
 	frappe.db.commit()  # nosemgrep
 
 
-def _delete_user(user: str) -> None:
+def _delete_user(email: str) -> None:
 	frappe.db.rollback()
-	if frappe.db.exists("User", user):
+	if user := get_user_by_email(email):
 		welcome_emails = frappe.get_all(
-			"Email Queue Recipient", {"recipient": user, "parenttype": "Email Queue"}, pluck="parent"
+			"Email Queue Recipient", {"recipient": email, "parenttype": "Email Queue"}, pluck="parent"
 		)
 		delete_committed_docs("User", user)
 		delete_committed_docs("Email Queue", *welcome_emails)

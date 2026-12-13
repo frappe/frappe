@@ -42,7 +42,6 @@ class TestFrappeClient(IntegrationTestCase):
 
 	def setUp(self):
 		super().setUp()
-		self.started = frappe.utils.now_datetime()
 		self.audit_records = self.enterContext(recording_audit_records())
 		self.created = defaultdict(list)
 
@@ -223,12 +222,13 @@ class TestFrappeClient(IntegrationTestCase):
 	def restore_website_title_prefix(self, title_prefix):
 		frappe.db.rollback()
 		frappe.db.set_single_value("Website Settings", "title_prefix", title_prefix)
+		# the request wrote it, so find it by the change the test made
 		frappe.db.delete(
 			"Version",
 			{
 				"ref_doctype": "Website Settings",
 				"docname": "Website Settings",
-				"creation": (">=", self.started),
+				"data": ("like", '%"test-prefix"%'),
 			},
 		)
 		frappe.db.commit()  # nosemgrep

@@ -17,8 +17,17 @@ from frappe.model.workflow import (
 	get_workflow_names,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_committed_docs, drop_columns, drop_test_doctypes, make_test_records
+from frappe.tests.utils import (
+	delete_audit_records_on_cleanup,
+	delete_committed_docs,
+	drop_columns,
+	drop_test_doctypes,
+	make_test_records,
+	recording_inserts,
+)
 from frappe.utils import get_user_by_email, random_string
+
+TASK_DOCTYPES = ("Workflow Transition Tasks", "Server Script", "Webhook")
 
 
 class TestWorkflow(IntegrationTestCase):
@@ -27,10 +36,13 @@ class TestWorkflow(IntegrationTestCase):
 		super().setUpClass()
 		make_test_records("User")
 		cls.enterClassContext(cls.enable_safe_exec())
-		started = frappe.utils.now_datetime()
+		# adding the field commits its permission log, which is removed when the class ends
+		delete_audit_records_on_cleanup(cls)
+		cls.created_role = not frappe.db.exists("Role", "Test Approver")
+		cls.task_docs = cls.enterClassContext(recording_inserts(*TASK_DOCTYPES))
 		for doctype in ("ToDo", "Domain"):
 			if create_workflow_state_field(doctype):
-				cls.addClassCleanup(drop_workflow_state_field, doctype, started)
+				cls.addClassCleanup(drop_workflow_state_field, doctype)
 		if not frappe.db.exists("DocType", "Test Submittable Doc"):
 			cls.addClassCleanup(drop_test_doctypes, "Test Submittable Doc")
 		create_new_submittable_doctype()
@@ -39,11 +51,15 @@ class TestWorkflow(IntegrationTestCase):
 	def tearDownClass(cls):
 		super().tearDownClass()
 		frappe.set_user("Administrator")
-		frappe.delete_doc_if_exists("Workflow", "Test ToDo")
-		frappe.delete_doc_if_exists("Workflow", "Test Domain")
+		# what setUp makes is committed whenever a test or a class cleanup commits
+		delete_committed_docs("Workflow", "Test ToDo", "Test Domain")
+		for doctype in TASK_DOCTYPES:
+			delete_committed_docs(doctype, *cls.task_docs[doctype])
 		if user := get_user_by_email("test2@example.com"):
 			frappe.get_doc("User", user).remove_roles("Test Approver", "System Manager")
 		frappe.db.commit()  # nosemgrep
+		if cls.created_role:
+			delete_committed_docs("Role", "Test Approver")
 
 	def setUp(self):
 		self.patcher = patch("frappe.attach_print", return_value={})
@@ -691,9 +707,9 @@ class TestConditionalWorkflow(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		started = frappe.utils.now_datetime()
+		delete_audit_records_on_cleanup(cls)
 		if create_workflow_state_field("ToDo"):
-			cls.addClassCleanup(drop_workflow_state_field, "ToDo", started)
+			cls.addClassCleanup(drop_workflow_state_field, "ToDo")
 
 	def setUp(self):
 		"""Start from a doctype no workflow governs.
@@ -964,12 +980,9 @@ def create_workflow_state_field(doctype):
 	return True
 
 
-def drop_workflow_state_field(doctype, since):
+def drop_workflow_state_field(doctype):
 	delete_committed_docs("Custom Field", f"{doctype}-workflow_state")
 	drop_columns(doctype, "workflow_state")
-	frappe.db.delete(
-		"Permission Log", {"for_doctype": "DocType", "for_document": doctype, "creation": (">=", since)}
-	)
 	frappe.db.commit()  # nosemgrep
 	frappe.clear_cache(doctype=doctype)
 

@@ -1601,7 +1601,8 @@ class TestReadDoc(IntegrationTestCase):
 		role = "Test Read Doc Role"
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
-		cls.reader = create_user("test_read_doc@example.com", role).name
+		cls.reader_email = "test_read_doc@example.com"
+		cls.reader = create_user(cls.reader_email, role).name
 
 		cls.doctype = new_doctype(
 			fields=[
@@ -1623,7 +1624,9 @@ class TestReadDoc(IntegrationTestCase):
 				{
 					"name": (
 						"in",
-						frappe.get_all("Email Queue Recipient", {"recipient": cls.reader}, pluck="parent"),
+						frappe.get_all(
+							"Email Queue Recipient", {"recipient": cls.reader_email}, pluck="parent"
+						),
 					)
 				}
 			)

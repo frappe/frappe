@@ -22,6 +22,8 @@ class McpTestCase(IntegrationTestCase):
 		role = "MCP Desk Tester" if desk_access else "MCP Website Tester"
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc(doctype="Role", role_name=role, desk_access=int(desk_access)).insert()
+			# requests commit it; registered before the user's cleanup, so it runs after it
+			self.addCleanup(delete_committed_docs, "Role", role)
 		user = frappe.get_doc(
 			doctype="User",
 			email=f"mcp.{frappe.generate_hash(length=10)}@example.com",

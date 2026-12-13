@@ -27,10 +27,13 @@ from frappe.permissions import (
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.tests.utils import (
+	delete_audit_records,
+	delete_audit_records_on_cleanup,
 	delete_committed_docs,
 	drop_new_doctypes_on_cleanup,
 	drop_test_doctypes,
 	make_test_records_for_doctype,
+	recording_audit_records,
 )
 from frappe.utils import get_user_by_email
 from frappe.utils.data import now_datetime
@@ -49,13 +52,39 @@ class TestPermissions(IntegrationTestCase):
 		cls.test2_user = get_user_by_email("test2@example.com")
 		cls.test3_user = get_user_by_email("test3@example.com")
 
-	def setUp(self):
-		drop_new_doctypes_on_cleanup(self)
-		frappe.get_doc("User", self.test1_user).add_roles("Website Manager", "System Manager")
-		frappe.get_doc("User", self.test2_user).add_roles("Blogger")
-		frappe.get_doc("User", self.test3_user).add_roles("Sales User")
-		frappe.get_doc("User", get_user_by_email("testperm@example.com")).add_roles("Website Manager")
+		original_roles = {}
+		with recording_audit_records() as audit_records:
+			for user_name, roles in (
+				(cls.test1_user, ("Website Manager", "System Manager")),
+				(cls.test2_user, ("Blogger",)),
+				(cls.test3_user, ("Sales User",)),
+				(get_user_by_email("testperm@example.com"), ("Website Manager",)),
+			):
+				user = frappe.get_doc("User", user_name)
+				original_roles[user.name] = [r.role for r in user.roles]
+				user.add_roles(*roles)
+		# the rollback after each test would remove uncommitted roles, and tests that create a DocType
+		# commit them anyway, so commit them here and put back the roles the users had at the end
+		frappe.db.commit()  # nosemgrep
+		cls.addClassCleanup(cls.restore_roles, original_roles, audit_records)
 
+	@staticmethod
+	def restore_roles(original_roles: dict[str, list[str]], audit_records) -> None:
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		with recording_audit_records() as restore_records:
+			for user_name, roles in original_roles.items():
+				user = frappe.get_doc("User", user_name)
+				user.set("roles", [])
+				user.append_roles(*roles)
+				user.save(ignore_permissions=True)
+		delete_audit_records(audit_records)
+		delete_audit_records(restore_records)
+		frappe.db.commit()  # nosemgrep
+
+	def setUp(self):
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 		frappe.clear_cache(doctype="Test Blog Post")
 
 		reset("Test Blogger")

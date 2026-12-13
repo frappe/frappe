@@ -7,7 +7,7 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.bulk_update.bulk_update import submit_cancel_or_update_docs
 from frappe.tests import IntegrationTestCase, timeout
-from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes, recording_inserts
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
@@ -15,7 +15,7 @@ class TestBulkUpdate(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
 		super().setUpClass()
-		cls.started = frappe.utils.now_datetime()
+		cls.tasks = cls.enterClassContext(recording_inserts("Background Task"))["Background Task"]
 		cls.doctype = new_doctype(is_submittable=1, custom=1).insert().name
 		cls.child_doctype = new_doctype(istable=1, custom=1).insert().name
 		# Schema fixtures must exist before worker processes load their documents.
@@ -29,15 +29,7 @@ class TestBulkUpdate(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls) -> None:
 		try:
-			tasks = frappe.get_all(
-				"Background Task",
-				{
-					"method": "frappe.desk.doctype.bulk_update.bulk_update._bulk_action",
-					"creation": (">=", cls.started),
-				},
-				pluck="name",
-			)
-			delete_committed_docs("Background Task", *tasks)
+			delete_committed_docs("Background Task", *cls.tasks)
 			drop_test_doctypes(cls.doctype, cls.child_doctype)
 		finally:
 			super().tearDownClass()

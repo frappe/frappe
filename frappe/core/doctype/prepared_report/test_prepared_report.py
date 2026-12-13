@@ -12,7 +12,7 @@ import frappe
 from frappe.core.doctype.prepared_report.prepared_report import delete_prepared_reports
 from frappe.desk.query_report import generate_report_result, get_prepared_report_result, get_report_doc
 from frappe.tests import IntegrationTestCase, timeout
-from frappe.tests.utils import delete_committed_docs
+from frappe.tests.utils import delete_committed_docs, recording_inserts
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
@@ -21,18 +21,26 @@ class TestPreparedReport(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.started = frappe.utils.now_datetime()
+		cls.created = cls.enterClassContext(recording_inserts("Prepared Report", "Background Task"))
 
 	@classmethod
 	def tearDownClass(cls):
 		try:
-			since = {"creation": (">=", cls.started)}
-			for doctype, filters in (
-				("Prepared Report", {}),
-				("Background Task", {"ref_doctype": "Prepared Report"}),
-				("Notification Log", {"document_type": "Report"}),
-			):
-				delete_committed_docs(doctype, *frappe.get_all(doctype, {**filters, **since}, pluck="name"))
+			# the worker writes the notification, so find it by the report it links to
+			delete_committed_docs(
+				"Notification Log",
+				*(
+					log
+					for report in cls.created["Prepared Report"]
+					for log in frappe.get_all(
+						"Notification Log",
+						{"link": ("like", f"%prepared_report_name={report}%")},
+						pluck="name",
+					)
+				),
+			)
+			delete_committed_docs("Background Task", *cls.created["Background Task"])
+			delete_committed_docs("Prepared Report", *cls.created["Prepared Report"])
 		finally:
 			super().tearDownClass()
 

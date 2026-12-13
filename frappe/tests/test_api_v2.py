@@ -424,11 +424,8 @@ class TestApiChildRows(FrappeAPITestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			frappe.db.rollback()
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc("DocType", self.child, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			drop_test_doctypes(self.doctype, self.child)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 
@@ -712,8 +709,7 @@ class TestApiChildRows(FrappeAPITestCase):
 			fields=[{"fieldname": "rows", "fieldtype": "Table", "label": "Rows", "options": child.name}],
 			permissions=[{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0}],
 		).insert()
-		self.addCleanup(frappe.delete_doc, "DocType", child.name, force=True)
-		self.addCleanup(frappe.delete_doc, "DocType", parent.name, force=True)
+		self.addCleanup(drop_test_doctypes, parent.name, child.name)
 		doc = frappe.get_doc(doctype=parent.name, rows=[{"item": "first"}, {"item": "second"}]).insert()
 		first, second = (row.name for row in doc.rows)
 		frappe.db.commit()  # nosemgrep
@@ -948,6 +944,8 @@ class TestApiV2ListArgs(FrappeAPITestCase):
 				.insert()
 				.name
 			)
+			# setUp commits, so delete the user once the tests that share it are done
+			type(self).addClassCleanup(delete_committed_docs, "User", user)
 		self.user = user
 		keys = generate_keys(self.user)
 		self.headers = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}

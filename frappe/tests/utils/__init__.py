@@ -225,6 +225,8 @@ def drop_columns(doctype: str, *fieldnames: str) -> None:
 	for fieldname in fieldnames:
 		if frappe.db.has_column(doctype, fieldname):
 			frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN `{fieldname}`")
+	# sql_ddl commits before the statement; Postgres keeps the drop in the open transaction
+	frappe.db.commit()  # nosemgrep
 	frappe.clear_cache(doctype=doctype)
 
 
@@ -243,12 +245,11 @@ _AUDIT_DOCTYPES = ("Comment", "Deleted Document", "Permission Log")
 
 
 @contextmanager
-def recording_audit_records():
-	"""Record the deletion records and permission logs this process writes inside the block.
+def recording_inserts(*doctypes: str, keep=None):
+	"""Record the names of the `doctypes` documents this process inserts inside the block.
 
-	For tests that cannot roll back because the code they call commits: the deletions and role
-	changes they make are committed with the audit records they write. Pass the recorded rows to
-	`delete_audit_records`. Rows other processes write meanwhile are left alone.
+	For cleanups of what code under test commits: rows other processes write meanwhile are left
+	out, so the cleanup deletes only the test's own. `keep` filters the documents to record.
 	"""
 	from frappe.model.document import Document
 
@@ -257,12 +258,24 @@ def recording_audit_records():
 
 	def recording_db_insert(doc, *args, **kwargs):
 		inserted = db_insert(doc, *args, **kwargs)
-		if doc.doctype in _AUDIT_DOCTYPES and (doc.doctype != "Comment" or doc.comment_type == "Deleted"):
+		if doc.doctype in doctypes and (keep is None or keep(doc)):
 			written[doc.doctype].add(doc.name)
 		return inserted
 
 	with patch.object(Document, "db_insert", recording_db_insert):
 		yield written
+
+
+def recording_audit_records():
+	"""Record the deletion records and permission logs this process writes inside the block.
+
+	For tests that cannot roll back because the code they call commits: the deletions and role
+	changes they make are committed with the audit records they write. Pass the recorded rows to
+	`delete_audit_records`.
+	"""
+	return recording_inserts(
+		*_AUDIT_DOCTYPES, keep=lambda doc: doc.doctype != "Comment" or doc.comment_type == "Deleted"
+	)
 
 
 def delete_audit_records_on_cleanup(test_case) -> None:

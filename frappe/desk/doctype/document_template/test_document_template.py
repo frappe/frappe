@@ -28,7 +28,12 @@ from frappe.permissions import (
 	clear_user_permissions_for_doctype,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_audit_records, delete_committed_docs, recording_audit_records
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_committed_docs,
+	recording_audit_records,
+	recording_inserts,
+)
 
 REF_DOCTYPE = "ToDo"
 ADMIN_ONLY_DOCTYPE = "User"  # Desk users cannot create User docs.
@@ -96,6 +101,7 @@ class TestDocumentTemplate(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.audit_records = cls.enterClassContext(recording_audit_records())
+		cls.users = cls.enterClassContext(recording_inserts("User"))["User"]
 		cls.had_custom_perms = bool(frappe.db.exists("Custom DocPerm", {"parent": "Document Template"}))
 		_ensure_template_manager_role()
 		_delete_test_templates()
@@ -105,6 +111,9 @@ class TestDocumentTemplate(IntegrationTestCase):
 	def tearDownClass(cls):
 		try:
 			_drop_template_manager_role(keep_custom_perms=cls.had_custom_perms)
+			# Postgres commits midway through some tests, which keeps their users and templates
+			delete_committed_docs("User", *cls.users)
+			_delete_test_templates()
 			delete_audit_records(cls.audit_records)
 			frappe.db.commit()  # nosemgrep
 		finally:

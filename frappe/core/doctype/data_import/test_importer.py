@@ -1313,6 +1313,7 @@ class TestTreeDataImport(IntegrationTestCase):
 		# a new DocType, so the cleanup cannot drop one the suite did not create
 		cls.doctype_name = f"Test Tree Data Import {frappe.generate_hash(length=8)}"
 		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
+		cls.addClassCleanup(_delete_rows, "Series", {"name": f"{cls.doctype_name} Import-"})
 		cls._make_tree_doctype()
 		frappe.db.commit()  # creating a DocType commits on MariaDB and Postgres, not on SQLite; nosemgrep
 
@@ -1446,8 +1447,12 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		# a new DocType, so the cleanup cannot drop one the suite did not create
-		cls.doctype_name = f"Test Tree Alias Import {frappe.generate_hash(length=8)}"
+		cls.suffix = frappe.generate_hash(length=8)
+		cls.doctype_name = f"Test Tree Alias Import {cls.suffix}"
 		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name)
+		cls.addClassCleanup(
+			_delete_rows, "Series", {"name": ("in", [f"TAL{cls.suffix}-", f"{cls.doctype_name} Import-"])}
+		)
 		cls._make_tree_doctype()
 		frappe.db.commit()  # creating a DocType commits on MariaDB and Postgres, not on SQLite; nosemgrep
 
@@ -1462,7 +1467,8 @@ class TestTreeAliasDataImport(IntegrationTestCase):
 		dt = new_doctype(
 			cls.doctype_name,
 			is_tree=True,
-			autoname="TAL-.#####",
+			# a fixed series fails where an older run left a DocType that uses it
+			autoname=f"TAL{cls.suffix}-.#####",
 			title_field="node_label",
 			fields=[{"label": "Node Label", "fieldname": "node_label", "fieldtype": "Data", "reqd": 1}],
 		)
