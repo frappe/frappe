@@ -830,6 +830,29 @@ class TestDB(IntegrationTestCase):
 			[0.05, 0.05],
 		)
 
+	def test_bulk_insert_saves_a_time_with_a_utc_offset_as_the_time_of_day(self):
+		test_body = f"test_bulk_insert_time_offset {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "Event Notifications", {"parent": test_body})
+		time_with_offset = datetime.time(
+			18, 15, 5, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+		)
+
+		for ignore_duplicates in (False, True):
+			frappe.db.bulk_insert(
+				"Event Notifications",
+				["name", "parent", "time"],
+				[[f"{test_body} {ignore_duplicates}", test_body, time_with_offset]],
+				ignore_duplicates=ignore_duplicates,
+			)
+
+		self.assertEqual(
+			[
+				to_timedelta(time)
+				for time in frappe.get_all("Event Notifications", filters={"parent": test_body}, pluck="time")
+			],
+			[datetime.timedelta(hours=18, minutes=15, seconds=5)] * 2,
+		)
+
 	def test_bulk_insert_skips_duplicates_when_asked(self):
 		name = f"test_bulk_insert_duplicate {random_string(10)}"
 		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
