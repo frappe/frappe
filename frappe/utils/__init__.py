@@ -442,15 +442,33 @@ def _get_traceback_sanitizer():
 	def is_sensitive_name(name) -> bool:
 		return isinstance(name, str) and bool(name_pattern.search(name) or exact_pattern.search(name))
 
+	def redact_param(match: re.Match[str]) -> str:
+		prefix, key, val = match.groups()
+		if is_sensitive_name(unquote_plus(key)):
+			return f"{prefix}{key}={placeholder}"
+		if "?" not in val:
+			return match.group(0)
+
+		parts = [f"{prefix}{key}="]
+		rest = val
+		while "?" in rest:
+			base, rest = rest.split("?", 1)
+			parts.append(f"{base}?")
+			if "=" not in rest:
+				break
+			nested_key, nested_val = rest.split("=", 1)
+			if "?" in nested_key:
+				continue
+			if nested_val and is_sensitive_name(unquote_plus(nested_key)):
+				parts.append(f"{nested_key}={placeholder}")
+				return "".join(parts)
+			parts.append(f"{nested_key}=")
+			rest = nested_val
+		parts.append(rest)
+		return "".join(parts)
+
 	def redact_string(value: str) -> str:
-		return param_pattern.sub(
-			lambda match: (
-				f"{match.group(1)}{match.group(2)}={placeholder}"
-				if is_sensitive_name(unquote_plus(match.group(2)))
-				else match.group(0)
-			),
-			value,
-		)
+		return param_pattern.sub(redact_param, value)
 
 	def redact_mapping(mapping: Mapping, parents: frozenset[int] = frozenset()) -> dict:
 		parents = parents | {id(mapping)}
