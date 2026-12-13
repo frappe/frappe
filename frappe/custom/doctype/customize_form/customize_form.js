@@ -519,15 +519,20 @@ frappe.customize_form.clear_locals_and_refresh = function (frm) {
 };
 
 function render_form_builder(frm) {
-	if (frappe.form_builder && frappe.form_builder.doctype === frm.doc.doc_type) {
+	if (
+		frappe.form_builder &&
+		frappe.form_builder.frm === frm &&
+		frappe.form_builder.doctype === frm.doc.doc_type
+	) {
 		frappe.form_builder.setup_page_actions();
 		frappe.form_builder.store.fetch();
 		return;
 	}
 
 	if (frappe.form_builder) {
-		frappe.form_builder.wrapper = $(frm.fields_dict["form_builder"].wrapper);
+		frappe.form_builder.$wrapper = $(frm.fields_dict["form_builder"].wrapper);
 		frappe.form_builder.frm = frm;
+		frappe.form_builder.page = frm.page;
 		frappe.form_builder.doctype = frm.doc.doc_type;
 		frappe.form_builder.customize = true;
 		frappe.form_builder.init(true);

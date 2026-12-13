@@ -51,6 +51,7 @@ class FormBuilder {
 		this.setup_page_actions();
 		!refresh && this.setup_app();
 		refresh && this.update_store();
+		refresh && this.move_app();
 		this.watch_changes();
 	}
 
@@ -99,6 +100,13 @@ class FormBuilder {
 
 		// mount the app
 		this.$form_builder = app.mount(this.$wrapper.get(0));
+		this.$app_container = this.$wrapper;
+	}
+
+	move_app() {
+		if (this.$wrapper.is(this.$app_container)) return;
+		this.$wrapper.append(this.$app_container.contents());
+		this.$app_container = this.$wrapper;
 	}
 
 	update_store() {
