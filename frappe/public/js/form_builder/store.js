@@ -469,41 +469,15 @@ export const useStore = defineStore("form-builder-store", () => {
 			"read_only_depends_on",
 		];
 		let saved_fields = frm.value.doc.fields || [];
-		let fieldnames;
 
-		function run_condition(code, names) {
-			new Function("doc", "parent", ...names, `let out = ${code}; return out`)({}, {});
-		}
-
-		function is_parameter_name(name) {
-			try {
-				new Function(name, "");
-				return true;
-			} catch (e) {
-				return false;
-			}
-		}
-
-		// a ReferenceError counts only when the unknown name is a field: other names may be
-		// app globals that this page has not loaded
+		// frappe.utils.eval logs every error; a TypeError on an empty doc (doc.items.length) is fine
 		function is_valid_condition(condition) {
 			if (!condition.startsWith("eval:")) return true;
 			let code = condition.slice(5);
 			try {
-				run_condition(code, []);
+				new Function("doc", "parent", `let out = ${code}; return out`)({}, {});
 			} catch (e) {
-				if (e instanceof SyntaxError) return false;
-				if (!(e instanceof ReferenceError)) return true;
-				try {
-					fieldnames ??= fields
-						.map((df) => df.fieldname)
-						.filter((name) => !["doc", "parent", "out"].includes(name))
-						.filter(is_parameter_name);
-					run_condition(code, fieldnames);
-				} catch (e) {
-					return e instanceof ReferenceError || e instanceof SyntaxError;
-				}
-				return false;
+				return !(e instanceof SyntaxError || e instanceof ReferenceError);
 			}
 			return true;
 		}
