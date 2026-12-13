@@ -1882,7 +1882,7 @@ class Engine:
 		"""Exclude parents containing a stored child Link value denied by User Permissions.
 
 		This mirrors `has_user_permission`; target DocType permissions do not restrict the parent.
-		Virtual child tables have no stored rows, so unlike `has_user_permission` they are not checked.
+		Virtual and empty child tables have no stored rows, so unlike `has_user_permission` they are not checked.
 		Like parent Link fields, they are not checked when only the owner may read.
 		"""
 		if self.ignore_user_permissions or (
@@ -1916,7 +1916,7 @@ class Engine:
 					)
 					restricted_value_conditions.append(restricted_value_condition)
 
-			if not restricted_value_conditions:
+			if not restricted_value_conditions or not frappe.db.a_row_exists(child_meta.name):
 				continue
 
 			restricted_child_query = (
