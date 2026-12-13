@@ -1501,7 +1501,10 @@ class TestTBSanitization(FrappeTestCase):
 				"grant_type=refresh_token&client_id=public-client"
 				"&client_secret=super-secret-client&refresh_token=super-secret-refresh"
 			)
-			url = "https://example.com/cb?access_token=super-secret-access&state=ok#id_token=super-secret-fragment"  # noqa: F841
+			url = (  # noqa: F841
+				"https://example.com/cb?access_token=super-secret-access"
+				"&%74oken=encoded-secret&password=part-one?part-two&state=ok#id_token=super-secret-fragment"
+			)
 			raise Exception
 		except Exception:
 			with patch.dict(frappe.conf, {"developer_mode": 1}):
@@ -1510,6 +1513,9 @@ class TestTBSanitization(FrappeTestCase):
 		self.assertNotIn("super-secret-client", traceback)
 		self.assertNotIn("super-secret-refresh", traceback)
 		self.assertNotIn("super-secret-access", traceback)
+		self.assertNotIn("encoded-secret", traceback)
+		self.assertNotIn("part-one", traceback)
+		self.assertNotIn("part-two", traceback)
 		self.assertNotIn("super-secret-fragment", traceback)
 		self.assertIn("grant_type=refresh_token", traceback)
 		self.assertIn("client_id=public-client", traceback)
