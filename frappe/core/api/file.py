@@ -151,20 +151,24 @@ def get_spreadsheet_preview(name: str) -> dict:
 	if file.get_extension()[1].lower() != ".xlsx":
 		frappe.throw(_("Preview is only available for .xlsx files."))
 
-	if cint(file.file_size) > MAX_SPREADSHEET_PREVIEW_SIZE:
+	content = file.get_content()
+	if len(content) > MAX_SPREADSHEET_PREVIEW_SIZE:
 		frappe.throw(
 			_("Only files up to {0} MB are supported for preview.").format(
 				MAX_SPREADSHEET_PREVIEW_SIZE // (1024 * 1024)
 			)
 		)
 
-	from frappe.utils.xlsxutils import read_xlsx_file_from_attached_file
+	from io import BytesIO
 
-	rows = read_xlsx_file_from_attached_file(fcontent=file.get_content(), read_only=True)
-	return {
-		"rows": [
-			[cstr(value).removesuffix(" 00:00:00") for value in row]
-			for row in rows[: SPREADSHEET_PREVIEW_ROWS + 1]
-		],
-		"total_rows": max(len(rows) - 1, 0),
-	}
+	from openpyxl import load_workbook
+
+	workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+	sheet = workbook.active
+	rows = [
+		[cstr(value).removesuffix(" 00:00:00") for value in row]
+		for row in sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 1, values_only=True)
+	]
+	total_rows = (sheet.max_row or len(rows)) - 1
+	workbook.close()
+	return {"rows": rows, "total_rows": max(total_rows, 0)}
