@@ -23,6 +23,7 @@ from frappe.database.database import (
 )
 from frappe.database.sqlite import DEFAULT_BUSY_TIMEOUT_SECONDS
 from frappe.database.sqlite.compatibility import (
+	adapt_sqlite_time,
 	combine_date_with_time_duration,
 	convert_datetime_to_unix_timestamp,
 	convert_sqlite_date,
@@ -188,7 +189,7 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		sqlite3.register_converter("time", convert_sqlite_time)
 		sqlite3.register_adapter(UUID, str)
 		sqlite3.register_adapter(timedelta, format_timedelta)
-		sqlite3.register_adapter(time, time.isoformat)
+		sqlite3.register_adapter(time, adapt_sqlite_time)
 		sqlite3.register_adapter(Decimal, str)
 		if read_only:
 			return sqlite3.connect(
