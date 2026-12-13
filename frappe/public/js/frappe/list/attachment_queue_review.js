@@ -16,7 +16,7 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 	let list = null;
 
 	const dialog = new frappe.ui.Dialog({
-		title: __("Documents for Review"),
+		title: __("{0} Pending for Review", [__(document_type)]),
 		size: "extra-large",
 		fields: [{ fieldtype: "HTML", fieldname: "pending" }],
 		primary_action_label: __("Process"),
