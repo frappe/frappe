@@ -379,7 +379,7 @@ def search_widget(
 		values = get_rows(offset=start, limit=page_length)
 	else:
 		name_index = None if as_dict else formatted_fields.index("name")
-		values = get_permitted_page(get_rows, name_index, start, page_length)
+		values = get_permitted_page(get_rows, filters, name_index, start, page_length)
 
 	if meta.translated_doctype and not for_link_validation:
 		values = filter_translated(values, txt, lambda row: [row.get(field) for field in match_fields])
@@ -407,13 +407,15 @@ def search_widget(
 	return values
 
 
-def get_permitted_page(get_rows: Callable, name_index: int | None, start: int, page_length: int) -> list:
+def get_permitted_page(
+	get_rows: Callable, filters: list, name_index: int | None, start: int, page_length: int
+) -> list:
 	"""Return one page of search results, checking child table User Permissions only on fetched rows.
 
 	In SQL, that check runs a subquery for every row the search sorts. So fetch growing batches without
 	it and keep the permitted rows. A larger batch costs little more, as the sort dominates. Run the
-	full query if batches up to the maximum size do not fill the page. Each batch is fetched again by
-	name with every permission rule, so only rows from that query are returned.
+	full query if batches up to the maximum size do not fill the page. Each batch is fetched again with
+	every permission rule, filtered by name, so only rows from that query are returned.
 	"""
 	wanted = start + page_length
 	rows, offset, batch_size = [], 0, max(4 * wanted, SEARCH_MIN_BATCH_SIZE)
@@ -421,7 +423,7 @@ def get_permitted_page(get_rows: Callable, name_index: int | None, start: int, p
 		batch = get_rows(offset=offset, limit=batch_size, ignore_child_user_permissions=True)
 		names = [row.name if name_index is None else row[name_index] for row in batch]
 		if names:
-			rows += get_rows(filters={"name": ["in", names]}, or_filters=[], limit=len(names))
+			rows += get_rows(filters=[*filters, ["name", "in", names]], limit=len(names))
 		if len(rows) >= wanted or len(batch) < batch_size:
 			return rows[start:wanted]
 
