@@ -87,6 +87,10 @@ frappe.ui.form.on("Customize Form", {
 		frm.trigger("setup_default_views");
 	},
 
+	on_tab_change(frm) {
+		frappe.form_builder?.store?.sync_with_fields_grid(frm);
+	},
+
 	add_customize_child_table_button: function (frm) {
 		frm.doc.fields.forEach(function (f) {
 			if (!["Table", "Table MultiSelect"].includes(f.fieldtype)) return;
@@ -350,7 +354,7 @@ frappe.ui.form.on("Customize Form Field", {
 			);
 		}
 
-		if (!(row.is_custom_field || row.__islocal)) {
+		if (!row.is_custom_field && frappe.meta.get_docfield(frm.doc.doc_type, row.fieldname)) {
 			frappe.throw(
 				__("Cannot delete standard field <strong>{0}</strong>. You can hide it instead.", [
 					__(row.label) || row.fieldname,

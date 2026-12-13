@@ -41,6 +41,9 @@ export const useStore = defineStore("form-builder-store", () => {
 	let get_animation = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 	let ref_history = ref(null);
 	const unsaved_layouts = new WeakMap();
+	// docs with builder changes in the Fields grid that still need validate_fields()
+	const unchecked_docs = new WeakSet();
+	let synced_fields = null;
 
 	// Properties that DocType Layout can override per-field
 	const LAYOUT_OVERRIDE_PROPS = [
@@ -355,7 +358,7 @@ export const useStore = defineStore("form-builder-store", () => {
 			  }
 	);
 
-	async function fetch() {
+	async function fetch(keep_preview = false) {
 		if (is_layout_form.value) return fetch_for_layout();
 		if (is_web_form.value) return fetch_for_web_form();
 
@@ -389,6 +392,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		unsaved_layouts.delete(toRaw(doc.value));
 		let restored = kept?.doctype === doctype.value;
 		form.value.layout = restored ? kept.layout : get_layout();
+		synced_fields = get_fields_snapshot();
 
 		restore_active_tab(previous_active_tab_index);
 
@@ -398,9 +402,11 @@ export const useStore = defineStore("form-builder-store", () => {
 		nextTick(() => {
 			dirty.value = restored;
 			if (!was_frm_dirty) {
+				unchecked_docs.delete(toRaw(doc.value));
 				frm.value.doc.__unsaved = 0;
 				frm.value.page.clear_indicator();
 			}
+			if (keep_preview) return;
 			read_only.value =
 				!is_customize_form.value && !frappe.boot.developer_mode && !doc.value.custom;
 			preview.value = false;
@@ -637,14 +643,15 @@ export const useStore = defineStore("form-builder-store", () => {
 			return update_web_form_fields();
 		}
 
-		if (!dirty.value && !frm.value.is_new()) return;
+		if (!dirty.value && !unchecked_docs.has(toRaw(doc.value))) return;
 
 		frappe.dom.freeze(__("Saving..."));
 
 		try {
-			let fields = get_updated_fields();
+			let fields = dirty.value ? get_updated_fields() : frm.value.doc.fields;
 			let has_error = validate_fields(fields, doc.value.istable);
 			if (has_error) return has_error;
+			unchecked_docs.delete(toRaw(doc.value));
 			frm.value.set_value("fields", fields);
 			return fields;
 		} catch (e) {
@@ -652,6 +659,28 @@ export const useStore = defineStore("form-builder-store", () => {
 		} finally {
 			frappe.dom.unfreeze();
 		}
+	}
+
+	// the Fields grid edits frm.doc.fields while the builder edits its own copy
+	function sync_with_fields_grid(host_frm) {
+		if (toRaw(host_frm.doc) !== toRaw(doc.value)) return;
+
+		if (is_on_builder_tab()) {
+			if (synced_fields !== get_fields_snapshot()) fetch(true);
+			return;
+		}
+		if (!dirty.value) return;
+
+		frm.value.set_value("fields", get_updated_fields());
+		unchecked_docs.add(toRaw(doc.value));
+		dirty.value = false;
+		synced_fields = get_fields_snapshot();
+	}
+
+	function get_fields_snapshot() {
+		return JSON.stringify(frm.value.doc.fields || [], (key, value) =>
+			key.startsWith("__") ? undefined : value
+		);
 	}
 
 	function get_updated_fields() {
@@ -862,6 +891,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		check_removable,
 		fetch,
 		park_layout,
+		sync_with_fields_grid,
 		validate_fields,
 		update_fields,
 		get_updated_fields,
