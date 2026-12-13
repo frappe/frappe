@@ -10,7 +10,7 @@ from frappe.desk.treeview import get_children
 from frappe.query_builder import Field
 from frappe.query_builder.functions import Max
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import drop_test_doctypes
+from frappe.tests.utils import delete_committed_docs, drop_new_doctypes_on_cleanup, drop_test_doctypes
 from frappe.utils import evaluate_filters, get_user_by_email, random_string
 from frappe.utils.nestedset import (
 	NestedSetChildExistsError,
@@ -96,13 +96,20 @@ class TestNestedSet(IntegrationTestCase):
 		cls.nsu.setup_test_doctype()
 		cls.addClassCleanup(drop_test_doctypes, TEST_DOCTYPE)
 		if not get_user_by_email("tree-manager@example.com"):
-			frappe.get_doc(
+			user = frappe.get_doc(
 				doctype="User",
 				email="tree-manager@example.com",
 				first_name="Tree Manager",
 				send_welcome_email=0,
 				roles=[{"role": "System Manager"}],
 			).insert()
+			cls.addClassCleanup(delete_committed_docs, "User", user.name)
+		# the tests that create DocTypes roll back fully, which must keep the tree records and the user
+		frappe.db.commit()  # nosemgrep
+
+	def setUp(self):
+		# some tests create and rename DocTypes of their own
+		drop_new_doctypes_on_cleanup(self)
 
 	def test_basic_tree(self):
 		global records

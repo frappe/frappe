@@ -1,7 +1,7 @@
 # Copyright (c) 2020, Frappe Technologies Pvt. Ltd. and Contributors
 # License: The MIT License
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.email.doctype.email_account.email_account import EmailAccount
@@ -47,18 +47,13 @@ class TestSMTP(IntegrationTestCase):
 			make_server(port, 0, 1)
 
 	def test_get_email_account(self):
-		existing_email_accounts = frappe.get_all(
-			"Email Account",
-			fields=["name", "enable_outgoing", "default_outgoing", "append_to", "use_imap"],
-		)
 		unset_details = {"enable_outgoing": 0, "default_outgoing": 0, "append_to": None, "use_imap": 0}
-		for email_account in existing_email_accounts:
-			frappe.db.set_value("Email Account", email_account["name"], unset_details)
+		for name in frappe.get_all("Email Account", pluck="name"):
+			frappe.db.set_value("Email Account", name, unset_details)
 
 		# remove mail_server config so that test@example.com is not created
-		mail_server = frappe.conf.get("mail_server")
-		if "mail_server" in frappe.conf:
-			del frappe.conf["mail_server"]
+		self.enterContext(patch.dict(frappe.conf))
+		frappe.conf.pop("mail_server", None)
 
 		frappe.local.outgoing_email_account = {}
 
@@ -82,9 +77,6 @@ class TestSMTP(IntegrationTestCase):
 			append_to="ToDo",
 		)
 		self.assertEqual(EmailAccount.find_outgoing(match_by_doctype="ToDo").email_id, "append_to@gmail.com")
-
-		# add back the mail_server
-		frappe.conf["mail_server"] = mail_server
 
 	def test_cached_default_does_not_shadow_specific_outgoing_account(self):
 		create_email_account(

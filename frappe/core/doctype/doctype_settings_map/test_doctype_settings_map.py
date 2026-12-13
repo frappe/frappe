@@ -97,13 +97,10 @@ class IntegrationTestDocTypeSettingsMap(IntegrationTestCase):
 
 		# Leave the guarded context: not developer_mode (already off), not migrate/install.
 		frappe.flags.in_migrate = False
-		try:
-			standard.reload()
-			standard.is_active = 0
-			with self.assertRaises(frappe.PermissionError):
-				standard.save(ignore_permissions=True)
-		finally:
-			frappe.flags.in_migrate = True  # restore for tearDown cleanup
+		standard.reload()
+		standard.is_active = 0
+		with self.assertRaises(frappe.PermissionError):
+			standard.save(ignore_permissions=True)
 
 	def test_deleting_active_map_promotes_a_sibling(self):
 		"""Trashing the active map activates a remaining sibling (standard preferred).
