@@ -42,7 +42,7 @@ Object.assign(frappe.multi_account, {
 	},
 
 	notify_other_tabs() {
-		this.channel?.postMessage("changed");
+		if (this.channel) this.channel.postMessage("changed");
 	},
 
 	has_account_changed() {
