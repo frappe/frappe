@@ -130,17 +130,18 @@ frappe.model.DocTypeController = class DocTypeController extends frappe.ui.form.
 			this.frm.__from_autoname = true;
 			const autoname = this.frm.doc.autoname.toLowerCase();
 
-			if (autoname === "prompt") this.frm.set_value("naming_rule", "Set by user");
+			if (autoname === "prompt")
+				this.frm.set_value("naming_rule", "Set by user", false, true);
 			else if (autoname === "autoincrement")
-				this.frm.set_value("naming_rule", "Autoincrement");
+				this.frm.set_value("naming_rule", "Autoincrement", false, true);
 			else if (autoname.startsWith("field:"))
-				this.frm.set_value("naming_rule", "By fieldname");
+				this.frm.set_value("naming_rule", "By fieldname", false, true);
 			else if (autoname.startsWith("naming_series:"))
-				this.frm.set_value("naming_rule", 'By "Naming Series" field');
+				this.frm.set_value("naming_rule", 'By "Naming Series" field', false, true);
 			else if (autoname.startsWith("format:"))
-				this.frm.set_value("naming_rule", "Expression (old style)");
-			else if (autoname === "hash") this.frm.set_value("naming_rule", "Random");
-			else this.frm.set_value("naming_rule", "Expression");
+				this.frm.set_value("naming_rule", "Expression (old style)", false, true);
+			else if (autoname === "hash") this.frm.set_value("naming_rule", "Random", false, true);
+			else this.frm.set_value("naming_rule", "Expression", false, true);
 
 			setTimeout(() => (this.frm.__from_autoname = false), 500);
 		}
