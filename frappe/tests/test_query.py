@@ -3352,8 +3352,11 @@ class TestQuery(IntegrationTestCase):
 		restricted = create_user("child-up-restricted@example.com", "Blogger").name
 		add_user_permission("Role", "Blogger", restricted, ignore_permissions=True)
 
+		self.assertFalse(get_child_user_permission_conditions(parent, restricted))
+
+		insert_role_rows(parent, rows=["Blogger"])
 		self.assertFalse(get_child_user_permission_conditions(parent, unrelated))
-		self.assertTrue(get_child_user_permission_conditions(parent, restricted))
+		self.assertEqual(len(get_child_user_permission_conditions(parent, restricted)), 1)
 
 	def test_link_search_pages_skip_rows_hidden_by_child_user_permissions(self):
 		from frappe.desk.search import search_widget
