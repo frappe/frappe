@@ -87,6 +87,28 @@ class TestCustomizeForm(IntegrationTestCase):
 			None,
 		)
 
+	def test_save_customization_email_fields(self):
+		with self.set_user("test@example.com"):
+			d = self.get_customize_form("Event")
+			d.sender_name_field = "subject"
+			d.recipient_account_field = "description"
+			d.run_method("save_customization")
+
+			d = self.get_customize_form("Event")
+			self.assertEqual(d.sender_name_field, "subject")
+			self.assertEqual(d.recipient_account_field, "description")
+			self.assertEqual(frappe.get_meta("Event").sender_name_field, "subject")
+
+			d.sender_name_field = None
+			d.recipient_account_field = None
+			d.run_method("save_customization")
+		self.assertFalse(
+			frappe.db.exists(
+				"Property Setter",
+				{"doc_type": "Event", "property": ("in", ("sender_name_field", "recipient_account_field"))},
+			)
+		)
+
 	def test_save_customization_field_property(self):
 		d = self.get_customize_form("Event")
 		self.assertEqual(
