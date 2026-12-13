@@ -171,6 +171,7 @@ function render_form_builder(frm) {
 	}
 
 	if (frappe.form_builder) {
+		frappe.form_builder.store.park_layout();
 		frappe.form_builder.$wrapper = $(frm.fields_dict["form_builder"].wrapper);
 		frappe.form_builder.frm = frm;
 		frappe.form_builder.page = frm.page;
