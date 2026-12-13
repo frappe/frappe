@@ -4155,19 +4155,28 @@ def _flush_pending_document_cache_clears() -> None:
 		return
 	frappe.db._pending_doc_cache_clears = set()
 	exact_keys = []
+	first_error: Exception | None = None
 	for doctype, name in pending:
 		if name is not None:
 			exact_keys.append(get_document_cache_key(doctype, name))
 		else:
 			try:
 				frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
-			except Exception:
-				frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
+			except Exception as e:
+				if first_error is None:
+					first_error = e
+				else:
+					frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
 	if exact_keys:
 		try:
 			frappe.cache.delete_value(exact_keys)
-		except Exception:
-			frappe.logger().error("Error clearing document cache keys", exc_info=True)
+		except Exception as e:
+			if first_error is None:
+				first_error = e
+			else:
+				frappe.logger().error("Error clearing document cache keys", exc_info=True)
+	if first_error is not None:
+		raise first_error
 
 
 def clear_document_cache(doctype: str, name: str | None = None) -> None:
