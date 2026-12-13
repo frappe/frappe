@@ -958,10 +958,14 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 
 	Queries apply this rule in SQL. Report rows are filtered after the query has run, so
 	they need the same rule as a plain set of denied names. As in queries, shared documents
-	are not hidden.
+	are not hidden. Values match as the `name` column stores them, so '00042' matches 42.
 	"""
-	names = [name for name in dict.fromkeys(cstr(name) for name in names) if can_be_name(doctype, name)]
-	if not names:
+	values_by_name = {}
+	for value in {cstr(name) for name in names}:
+		if name := get_stored_name(doctype, value):
+			values_by_name.setdefault(name, []).append(value)
+
+	if not values_by_name:
 		return set()
 
 	table = frappe.qb.DocType(doctype)
@@ -970,7 +974,7 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 		return set()
 
 	restricted = set()
-	for batch in create_batch(names, 5000):
+	for batch in create_batch(list(values_by_name), 5000):
 		query = (
 			frappe.qb.from_(table)
 			.select(table.name)
@@ -984,23 +988,25 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 			frappe.share.get_shared(doctype, user, filters=[["share_name", "in", list(restricted)]])
 		)
 
-	return restricted
+	return {value for name in restricted for value in values_by_name.get(name, ())}
 
 
-def can_be_name(doctype: str, value: str) -> bool:
-	"""Return whether `value` fits the type of the DocType's `name` column, as Postgres rejects other values."""
+def get_stored_name(doctype: str, value: str) -> str | None:
+	"""Return `value` as the DocType's typed `name` column stores it, or None if it cannot be stored there."""
 	autoname = frappe.get_meta(doctype).autoname
 	if autoname == "autoincrement":
-		digits = value.lstrip("0")
-		return value.isascii() and value.isdigit() and len(digits) <= 19 and int(digits or 0) < 2**63
+		digits = value.lstrip("0") or "0"
+		if value.isascii() and value.isdigit() and len(digits) <= 19 and int(digits) < 2**63:
+			return digits
+		return None
 
 	if autoname == "UUID":
 		try:
-			return str(UUID(value)) == value
+			return str(UUID(value))
 		except ValueError:
-			return False
+			return None
 
-	return bool(value)
+	return value or None
 
 
 def push_perm_check_log(log, debug=False):
