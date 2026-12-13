@@ -1975,14 +1975,13 @@ class Engine:
 		"""Exact negation of `get_user_permission_condition` — keep the two in sync.
 
 		Not replaceable with `Not(...)`: for a NULL field, `field NOT IN docs` is NULL,
-		so the row would never count as restricted. IfNull keeps NULL rows in play.
+		so the row would never count as restricted.
 		"""
-		field = functions.IfNull(table[fieldname], "")
-		restricted_value_condition = field.notin(docs)
+		field = table[fieldname]
 		if frappe.get_system_settings("apply_strict_user_permissions"):
-			return restricted_value_condition
+			return field.isnull() | field.notin(docs)
 
-		return (field != "") & restricted_value_condition
+		return (functions.IfNull(field, "") != "") & field.notin(docs)
 
 	def get_doctype_link_fields(self, doctype: str | None = None):
 		doctype = doctype or self.permission_doctype
