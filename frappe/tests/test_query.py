@@ -3452,6 +3452,25 @@ class TestQuery(IntegrationTestCase):
 			self.assertTrue(frappe.has_permission(parent, doc=owned))
 			self.assertFalse(get_child_restricted_docs(parent, [owned]))
 
+	def test_report_rows_with_autoincrement_names(self):
+		from frappe.desk.query_report import get_filtered_data
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}], autoname="autoincrement")
+		user = create_user("child-up-report-autoincrement@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+		shared = insert_role_rows(parent, rows=["System Manager"])
+		denied = insert_role_rows(parent, rows=["System Manager"])
+		frappe.share.add_docshare(parent, shared, user, read=1)
+
+		columns = [{"label": "Document", "fieldname": "document", "fieldtype": "Link", "options": parent}]
+		data = [{"document": shared}, {"document": denied}, {"document": "Opening"}]
+
+		with self.set_user(user):
+			visible_rows = get_filtered_data("ToDo", columns, data, user)
+
+		self.assertListEqual(visible_rows, [{"document": shared}, {"document": "Opening"}])
+
 	def test_autoincrement_parent_permission_join(self):
 		with setup_autoincrement_parent_doctypes() as (parent_dt_name, child_dt_name, parent_doc):
 			query = frappe.qb.get_query(
