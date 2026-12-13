@@ -13,6 +13,7 @@ from frappe.core.doctype.attachment_queue.extraction import (
 	coerce_values,
 	extraction_complete,
 	field_schema,
+	read_now,
 	readable_error,
 )
 from frappe.core.doctype.attachment_queue.test_attachment_queue import minimal_pdf
@@ -275,6 +276,51 @@ class TestQueueOnUpload(IntegrationTestCase):
 		frappe.clear_cache(doctype=TARGET_DOCTYPE)
 
 		make_entry()
+		self.enqueue.assert_not_called()
+
+
+class TestReadNow(IntegrationTestCase):
+	"""Reading a file the review opens, whatever happened to it before."""
+
+	def setUp(self):
+		set_target(self, enable_upload_first_workflow=1, enable_flow_extraction=0)
+		# Extraction is off while the entry is uploaded, the same as an entry uploaded before
+		# its DocType asked for extraction.
+		self.entry = make_entry()
+		frappe.db.set_value("DocType", TARGET_DOCTYPE, "enable_flow_extraction", 1)
+		frappe.clear_cache(doctype=TARGET_DOCTYPE)
+		self.enqueue = self.enterContext(patch("frappe.enqueue"))
+		self.enterContext(self.set_user("test@example.com"))
+
+	def test_reads_an_entry_that_was_never_offered_to_flow(self):
+		self.assertEqual(read_now(self.entry.name), "Started")
+		self.enqueue.assert_called_once()
+
+	def test_reads_an_entry_whose_read_failed(self):
+		self.entry.db_set("extraction_error", "no credit", update_modified=False)
+
+		self.assertEqual(read_now(self.entry.name), "Started")
+		self.entry.reload()
+
+		self.assertIsNone(self.entry.extraction_error)
+		self.enqueue.assert_called_once()
+
+	def test_leaves_an_entry_that_is_already_read(self):
+		self.entry.db_set("extracted_values", json.dumps({"description": "Invoice 42"}))
+
+		self.assertEqual(read_now(self.entry.name), "Completed")
+		self.enqueue.assert_not_called()
+
+	def test_leaves_an_entry_that_is_being_read(self):
+		with patch("frappe.core.doctype.attachment_queue.extraction.is_job_enqueued", return_value=True):
+			self.assertEqual(read_now(self.entry.name), "Started")
+		self.enqueue.assert_not_called()
+
+	def test_reads_nothing_when_the_doctype_does_not_ask_for_it(self):
+		frappe.db.set_value("DocType", TARGET_DOCTYPE, "enable_flow_extraction", 0)
+		frappe.clear_cache(doctype=TARGET_DOCTYPE)
+
+		self.assertEqual(read_now(self.entry.name), "")
 		self.enqueue.assert_not_called()
 
 

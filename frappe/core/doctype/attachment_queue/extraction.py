@@ -22,12 +22,15 @@ from frappe.flow import Agent, ToolContext, tool
 from frappe.flow.lib.agent import with_app_prefix
 from frappe.model import table_fields
 from frappe.utils import cint, cstr, flt, get_datetime, get_time, get_user_date_format, getdate
+from frappe.utils.background_jobs import is_job_enqueued
 
 QUEUE_DOCTYPE = "Attachment Queue"
 AGENT_TITLE = "Document Extraction"
 # An Agent namespaces itself by the app that defines it, so the row is not named the title.
 AGENT_NAME = with_app_prefix("frappe", AGENT_TITLE)
 MAX_ITERATIONS = 10
+# Flow Run statuses of a run that has not ended yet
+READING_RUN_STATUSES = ("Running", "Paused")
 
 AGENT_INSTRUCTIONS = (
 	"You read a business document — an invoice, a bill, a receipt, a purchase order — and "
@@ -99,6 +102,60 @@ def start(entry: str) -> None:
 		return
 
 	doc.db_set("extraction_run", run.name, update_modified=False)
+
+
+def enqueue_extraction(entry: str) -> None:
+	"""Read the entry's file in the background, once the request that queued it has committed.
+	A read already queued or running for the entry is not queued again."""
+	frappe.enqueue(
+		"frappe.core.doctype.attachment_queue.extraction.start",
+		queue="long",
+		enqueue_after_commit=True,
+		job_id=extraction_job_id(entry),
+		deduplicate=True,
+		entry=entry,
+	)
+
+
+def extraction_job_id(entry: str) -> str:
+	return f"attachment_queue_extraction::{entry}"
+
+
+def is_being_read(doc) -> bool:
+	"""Whether the entry's file is waiting for a worker, or Flow is still reading it."""
+	if is_job_enqueued(extraction_job_id(doc.name)):
+		return True
+	return bool(doc.extraction_run) and (
+		frappe.db.get_value("Flow Run", doc.extraction_run, "status") in READING_RUN_STATUSES
+	)
+
+
+@frappe.whitelist()
+def read_now(entry: str) -> str:
+	"""Read the entry's file now, and return the status to wait on: "Started" or "Completed".
+
+	Two entries arrive here. One was never offered to Flow, because it was uploaded before
+	its DocType asked for extraction. The other was read and failed, usually for a reason
+	outside the file: no credit on the provider, an unreachable flow server, a model that
+	has since been corrected. An entry already read, or being read, is left alone.
+
+	Returns an empty string when the DocType does not ask for extraction, so the review
+	knows there is nothing to wait for.
+	"""
+	doc = frappe.get_doc(QUEUE_DOCTYPE, entry)
+	frappe.has_permission(doc.document_type, "create", throw=True)
+
+	if not frappe.get_meta(doc.document_type).get("enable_flow_extraction"):
+		return ""
+	if doc.extracted_values:
+		return "Completed"
+	if is_being_read(doc):
+		return "Started"
+
+	# the last read's outcome goes too, so the review never mixes it with this read's
+	doc.db_set({"extraction_error": None, "extraction_run": None}, update_modified=False)
+	enqueue_extraction(doc.name)
+	return "Started"
 
 
 def build_prompt(doc) -> str:
