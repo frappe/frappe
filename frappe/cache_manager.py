@@ -1,6 +1,9 @@
 # Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+from collections.abc import Callable
+from typing import Any
+
 import frappe
 
 common_default_keys = ["__default", "__global"]
@@ -126,7 +129,7 @@ def clear_defaults_cache(user=None):
 		frappe.client_cache.delete_keys("defaults::*")
 
 
-def defer_unique_cache_clear(attr: str, item, flush) -> None:
+def defer_unique_cache_clear(attr: str, item: Any, flush: Callable[[], None]) -> None:
 	if not hasattr(frappe.db, "after_commit"):
 		return
 	pending = getattr(frappe.db, attr, None)
@@ -145,11 +148,17 @@ def _flush_pending_doctype_cache_clears() -> None:
 	if not pending:
 		return
 	frappe.db._pending_doctype_cache_clears = set()
+	first_error: Exception | None = None
 	for dt in pending:
 		try:
 			_clear_doctype_cache_from_redis(dt)
-		except Exception:
-			frappe.logger().error(f"Error clearing doctype cache for {dt}", exc_info=True)
+		except Exception as e:
+			if first_error is None:
+				first_error = e
+			else:
+				frappe.logger().error(f"Error clearing doctype cache for {dt}", exc_info=True)
+	if first_error is not None:
+		raise first_error
 
 
 def clear_doctype_cache(doctype=None):
