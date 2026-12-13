@@ -7,6 +7,7 @@ from frappe.core.doctype.file.utils import setup_folder_path
 from frappe.utils import cint, cstr
 
 MAX_SPREADSHEET_PREVIEW_SIZE = 5 * 1024 * 1024
+MAX_SPREADSHEET_UNCOMPRESSED_SIZE = 100 * 1024 * 1024
 SPREADSHEET_PREVIEW_ROWS = 100
 
 
@@ -151,17 +152,15 @@ def get_spreadsheet_preview(name: str) -> dict:
 	if file.get_extension()[1].lower() != ".xlsx":
 		frappe.throw(_("Preview is only available for .xlsx files."))
 
-	content = file.get_content()
-	if len(content) > MAX_SPREADSHEET_PREVIEW_SIZE:
-		frappe.throw(
-			_("Only files up to {0} MB are supported for preview.").format(
-				MAX_SPREADSHEET_PREVIEW_SIZE // (1024 * 1024)
-			)
-		)
-
 	from io import BytesIO
+	from zipfile import ZipFile
 
 	from openpyxl import load_workbook
+
+	content = file.get_content()
+	uncompressed_size = sum(info.file_size for info in ZipFile(BytesIO(content)).infolist())
+	if len(content) > MAX_SPREADSHEET_PREVIEW_SIZE or uncompressed_size > MAX_SPREADSHEET_UNCOMPRESSED_SIZE:
+		frappe.throw(_("This file is too large to preview."))
 
 	workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
 	sheet = workbook.active
