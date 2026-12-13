@@ -415,15 +415,17 @@ def get_permitted_page(
 	In SQL, that check runs a subquery for every row the search sorts. So fetch growing batches without
 	it and keep the permitted rows. A larger batch costs little more, as the sort dominates. Run the
 	full query if batches up to the maximum size do not fill the page. Each batch is fetched again with
-	every permission rule, filtered by name, so only rows from that query are returned.
+	every permission rule, filtered by name, so only rows from that query are returned. Each name is
+	fetched once, so rows joined from a child table are not repeated across batches.
 	"""
 	wanted = start + page_length
-	rows, offset, batch_size = [], 0, max(4 * wanted, SEARCH_MIN_BATCH_SIZE)
+	rows, fetched, offset, batch_size = [], set(), 0, max(4 * wanted, SEARCH_MIN_BATCH_SIZE)
 	while batch_size <= SEARCH_MAX_BATCH_SIZE:
 		batch = get_rows(offset=offset, limit=batch_size, ignore_child_user_permissions=True)
-		names = [row.name if name_index is None else row[name_index] for row in batch]
+		names = {row.name if name_index is None else row[name_index] for row in batch} - fetched
 		if names:
-			rows += get_rows(filters=[*filters, ["name", "in", names]], limit=len(names))
+			fetched |= names
+			rows += get_rows(filters=[*filters, ["name", "in", list(names)]])
 		if len(rows) >= wanted or len(batch) < batch_size:
 			return rows[start:wanted]
 
