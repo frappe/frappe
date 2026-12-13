@@ -16,6 +16,7 @@ from frappe.core.api.file import (
 	create_new_folder,
 	get_attached_images,
 	get_files_in_folder,
+	get_spreadsheet_preview,
 	move_file,
 	unzip_file,
 )
@@ -3245,3 +3246,34 @@ class TestFilePermissionQuery(UnitTestCase):
 		):
 			# should not raise frappe.exceptions.DoesNotExistError
 			get_permission_query_conditions(user="test1@example.com")
+
+
+class TestSpreadsheetPreview(IntegrationTestCase):
+	def setUp(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		date = frappe.utils.getdate("2026-12-01")
+		rows = [["Item", "Qty", "Date"], *([f"Item {i}", i, date] for i in range(150))]
+		with self.set_user("test@example.com"):
+			todo = frappe.get_doc(doctype="ToDo", description="spreadsheet preview").insert()
+			self.file = frappe.get_doc(
+				doctype="File",
+				file_name="preview.xlsx",
+				attached_to_doctype="ToDo",
+				attached_to_name=todo.name,
+				is_private=1,
+				content=make_xlsx(rows, "Sheet1").getvalue(),
+			).insert()
+
+	def test_returns_first_rows_and_total(self):
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(self.file.name)
+
+		self.assertEqual(preview["rows"][0], ["Item", "Qty", "Date"])
+		self.assertEqual(preview["rows"][1], ["Item 0", "0", "2026-12-01"])
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertEqual(preview["total_rows"], 150)
+
+	def test_needs_read_permission(self):
+		with self.set_user("test1@example.com"):
+			self.assertRaises(frappe.PermissionError, get_spreadsheet_preview, self.file.name)
