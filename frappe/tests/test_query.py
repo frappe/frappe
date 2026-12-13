@@ -3395,6 +3395,25 @@ class TestQuery(IntegrationTestCase):
 
 		self.assertListEqual([tuple(row) for row in rows], [(allowed, "Blogger")])
 
+	def test_uuid_parent_matches_child_rows(self):
+		from frappe.permissions import add_user_permission
+
+		parent = make_role_rows_doctype([{"role": "Blogger", "read": 1}], autoname="UUID")
+		rows = frappe.get_meta(parent).get_field("rows").options
+		user = create_user("child-up-uuid@example.com", "Blogger").name
+		add_user_permission("Role", "Blogger", user, ignore_permissions=True)
+		allowed = insert_role_rows(parent, rows=["Blogger"])
+		insert_role_rows(parent, rows=["System Manager"])
+
+		with self.set_user(user):
+			self.assertListEqual(frappe.get_list(parent, pluck="name"), [allowed])
+			self.assertListEqual(
+				frappe.get_list(parent, fields=["rows.role as role"], pluck="role"), ["Blogger"]
+			)
+			self.assertListEqual(
+				frappe.get_list(rows, fields=["role"], parent_doctype=parent, pluck="role"), ["Blogger"]
+			)
+
 	def test_child_user_permissions_skip_owner_only_role(self):
 		from frappe.permissions import add_user_permission, get_child_restricted_docs
 
@@ -4052,7 +4071,7 @@ def test_permission_hook_condition(user):
 	return "`tabDashboard Settings`.`name` = 'Administrator'"
 
 
-def make_role_rows_doctype(permissions: list[dict]) -> str:
+def make_role_rows_doctype(permissions: list[dict], **kwargs) -> str:
 	"""A parent DocType with a Table and a Table MultiSelect, both linking to Role."""
 	role_link = [{"label": "Role", "fieldname": "role", "fieldtype": "Link", "options": "Role"}]
 	rows = new_doctype(istable=1, fields=role_link).insert().name
@@ -4064,6 +4083,7 @@ def make_role_rows_doctype(permissions: list[dict]) -> str:
 				{"label": "Tags", "fieldname": "tags", "fieldtype": "Table MultiSelect", "options": tags},
 			],
 			permissions=permissions,
+			**kwargs,
 		)
 		.insert()
 		.name
