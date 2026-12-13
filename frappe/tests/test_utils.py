@@ -2191,7 +2191,8 @@ class TestTBSanitization(IntegrationTestCase):
 		frappe.set_user("test@example.com")
 		try:
 			body = (  # noqa: F841
-				"grant_type=refresh_token&client_id=public-client"
+				"redirect_uri=https://example.com/cb?token=nested-secret"
+				"&grant_type=refresh_token&client_id=public-client"
 				"&client_secret=super-secret-client&refresh_token=super-secret-refresh"
 			)
 			url = (  # noqa: F841
@@ -2203,6 +2204,7 @@ class TestTBSanitization(IntegrationTestCase):
 			with patch.dict(frappe.conf, {"developer_mode": 1}):
 				traceback = frappe.get_traceback(with_context=True)
 
+		self.assertNotIn("nested-secret", traceback)
 		self.assertNotIn("super-secret-client", traceback)
 		self.assertNotIn("super-secret-refresh", traceback)
 		self.assertNotIn("super-secret-access", traceback)
