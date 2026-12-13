@@ -328,6 +328,19 @@ test.describe("Form Builder", () => {
 		);
 	});
 
+	test("Validate Depends On condition with a misspelled name", async ({ page, desk }) => {
+		const page_status = page.locator('[data-testid="page-status"]:visible');
+		await open_form_builder(page);
+
+		await page.locator("[data-fieldname='gender']").click();
+		await desk.fill_field("depends_on", "eval:in_lst(['Male'], doc.gender)", "Code");
+		await expect(page_status).toBeVisible();
+		await desk.click_primary_button("Save");
+		await expect(msgprint(desk)).toContainText(
+			"Invalid Display Depends On (JS) condition for field"
+		);
+	});
+
 	test.skip("Undo/Redo", async ({ page }) => {
 		await open_form_builder(page);
 
