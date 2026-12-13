@@ -380,7 +380,7 @@ frappe.ui.form.Attachments = class Attachments {
 				.html(
 					this.get_unsupported_preview_html(
 						escaped_file_url,
-						error.code === "PREVIEW_TOO_LARGE"
+						error?.code === "PREVIEW_TOO_LARGE"
 							? __("Only files up to {0} MB are supported for preview.", [
 									this.max_table_preview_size / (1024 * 1024),
 							  ])
