@@ -66,6 +66,7 @@ frappe.ui.form.on("Customize Form", {
 							localStorage.removeItem("customize_doctype");
 						} else {
 							localStorage["customize_doctype"] = frm.doc.doc_type;
+							delete frm.doc.__unsaved;
 							frm.refresh();
 							frm.trigger("add_customize_child_table_button");
 							frm.trigger("setup_default_views");
@@ -530,6 +531,7 @@ function render_form_builder(frm) {
 	}
 
 	if (frappe.form_builder) {
+		frappe.form_builder.store.park_layout();
 		frappe.form_builder.$wrapper = $(frm.fields_dict["form_builder"].wrapper);
 		frappe.form_builder.frm = frm;
 		frappe.form_builder.page = frm.page;
