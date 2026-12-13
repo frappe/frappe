@@ -1510,27 +1510,6 @@ def validate_fields(meta: Meta):
 	def check_illegal_characters(fieldname):
 		validate_column_name(fieldname)
 
-	def check_invalid_fieldnames(docname, fieldname):
-		RESERVED_DOCFIELD_NAMES = frozenset(("autoname",))
-
-		if fieldname in RESERVED_KEYWORDS:
-			frappe.throw(
-				_("{0}: fieldname cannot be set to reserved keyword {1}").format(
-					frappe.bold(docname),
-					frappe.bold(fieldname),
-				),
-				title=_("Invalid Fieldname"),
-			)
-
-		if fieldname in RESERVED_DOCFIELD_NAMES and docname not in ("DocType", "Customize Form"):
-			frappe.throw(
-				_("{0}: fieldname cannot be set to reserved field {1} in DocType").format(
-					frappe.bold(docname),
-					frappe.bold(fieldname),
-				),
-				title=_("Invalid Fieldname"),
-			)
-
 	def check_unique_fieldname(docname, fieldname):
 		duplicates = list(
 			filter(None, map(lambda df: (df.fieldname == fieldname and str(df.idx)) or None, fields))
@@ -2040,6 +2019,28 @@ def validate_fields(meta: Meta):
 		check_is_published_field(meta)
 		check_sort_field(meta)
 		check_image_field(meta)
+
+
+def check_invalid_fieldnames(docname, fieldname):
+	RESERVED_DOCFIELD_NAMES = frozenset(("autoname",))
+
+	if fieldname in RESERVED_KEYWORDS:
+		frappe.throw(
+			_("{0}: fieldname cannot be set to reserved keyword {1}").format(
+				frappe.bold(docname),
+				frappe.bold(fieldname),
+			),
+			title=_("Invalid Fieldname"),
+		)
+
+	if fieldname in RESERVED_DOCFIELD_NAMES and docname not in ("DocType", "Customize Form"):
+		frappe.throw(
+			_("{0}: fieldname cannot be set to reserved field {1} in DocType").format(
+				frappe.bold(docname),
+				frappe.bold(fieldname),
+			),
+			title=_("Invalid Fieldname"),
+		)
 
 
 def get_fields_not_allowed_in_list_view(meta) -> list[str]:
