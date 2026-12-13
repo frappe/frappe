@@ -431,6 +431,7 @@ def get_traceback(with_context: bool = False) -> str:
 @functools.lru_cache(maxsize=1)
 def _get_traceback_sanitizer():
 	import re
+	from urllib.parse import unquote_plus
 
 	from traceback_with_variables import Format
 
@@ -451,7 +452,7 @@ def _get_traceback_sanitizer():
 
 	name_pattern = re.compile("|".join(f"(?i:{re.escape(word)})" for word in blocklist))
 	exact_pattern = re.compile("|".join(f"(?i:^{re.escape(word)}$)" for word in exact_blocklist))
-	param_pattern = re.compile(r"(^|[?&#])([^=&?\s#]+)=([^?&#\s]+)")
+	param_pattern = re.compile(r"(^|[?&#])([^=&?\s#]+)=([^&#\s]+)")
 
 	def is_sensitive_name(name) -> bool:
 		return isinstance(name, str) and bool(name_pattern.search(name) or exact_pattern.search(name))
@@ -460,7 +461,7 @@ def _get_traceback_sanitizer():
 		return param_pattern.sub(
 			lambda match: (
 				f"{match.group(1)}{match.group(2)}={placeholder}"
-				if is_sensitive_name(match.group(2))
+				if is_sensitive_name(unquote_plus(match.group(2)))
 				else match.group(0)
 			),
 			value,
