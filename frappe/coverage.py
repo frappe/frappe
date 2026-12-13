@@ -21,6 +21,8 @@ STANDARD_EXCLUSIONS = [
 	"*/test_*/*",
 	# DocTypes that Web Form tests create and delete
 	"*/doctype/webform_test_*/*",
+	# DocTypes that the virtual DocType tests export and delete
+	"*/doctype/virtualdoctypetest*/*",
 	"*/node_modules/*",
 	"*/doctype/*/*_dashboard.py",
 	"*/patches/*",

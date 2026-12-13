@@ -5,7 +5,12 @@ import frappe
 from frappe.contacts.address_and_contact import remove_link
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_docs_if_committed, drop_columns
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_docs_if_committed,
+	drop_columns,
+	recording_audit_records,
+)
 
 PRIMARY_FIELDS = {
 	"ToDo": [
@@ -29,14 +34,17 @@ class TestRemoveLink(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		create_custom_fields(PRIMARY_FIELDS)
-		cls.addClassCleanup(cls.drop_primary_fields)
+		with recording_audit_records() as audit_records:
+			create_custom_fields(PRIMARY_FIELDS)
+		cls.addClassCleanup(cls.drop_primary_fields, audit_records)
 
 	@staticmethod
-	def drop_primary_fields():
-		# adding their columns commits the custom fields on MariaDB, and deleting them keeps the columns
+	def drop_primary_fields(audit_records):
+		# adding their columns commits the custom fields on MariaDB with the permission logs they
+		# write, and deleting them keeps the columns; dropping the columns commits the rest
 		fieldnames = [field["fieldname"] for field in PRIMARY_FIELDS["ToDo"]]
 		delete_docs_if_committed("Custom Field", *(f"ToDo-{fieldname}" for fieldname in fieldnames))
+		delete_audit_records(audit_records)
 		drop_columns("ToDo", *fieldnames)
 
 	def setUp(self):

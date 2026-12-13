@@ -22,6 +22,7 @@ import frappe
 from frappe.installer import parse_app_name
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase, MockedRequestTestCase, UnitTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import (
 	ceil,
 	dict_to_str,
@@ -1738,8 +1739,11 @@ class TestLinkTitle(IntegrationTestCase):
 			}
 		)
 		custom_doctype.insert()
+		self.addCleanup(drop_test_doctypes, custom_doctype.name)
+		# the rollback removes the Property Setter, but not the User meta cached with it
+		self.addCleanup(frappe.clear_cache, doctype="User")
 
-		prop_setter = frappe.get_doc(
+		frappe.get_doc(
 			{
 				"doctype": "Property Setter",
 				"doc_type": "User",
@@ -1755,9 +1759,6 @@ class TestLinkTitle(IntegrationTestCase):
 		link_title_doctypes = get_link_title_doctypes()
 		self.assertTrue("User" in link_title_doctypes)
 		self.assertTrue("Test Custom Doctype for Link Title" in link_title_doctypes)
-
-		prop_setter.delete()
-		custom_doctype.delete()
 
 	def test_link_titles_on_getdoc(self):
 		"""

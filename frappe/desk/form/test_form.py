@@ -7,6 +7,7 @@ from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
 from frappe.desk.form.utils import _sort_field_fallback, add_comment, get_next
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_model_utils import set_user
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -57,6 +58,7 @@ class TestForm(IntegrationTestCase):
 	def make_submitted_doc(self):
 		from frappe.automation.doctype.auto_repeat.test_auto_repeat import create_submittable_doctype
 
+		self.addCleanup(drop_test_doctypes, "Test Cancel Scope")
 		create_submittable_doctype("Test Cancel Scope")
 		self.addCleanup(frappe.response.docs.clear)
 		doc = frappe.get_doc(doctype="Test Cancel Scope", test="original").insert()

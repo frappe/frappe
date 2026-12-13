@@ -5,7 +5,12 @@ import frappe
 from frappe.core.doctype.permission_type.permission_type import CUSTOM_FIELD_TARGET
 from frappe.permissions import update_permission_property
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import delete_docs_if_committed, drop_columns
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_docs_if_committed,
+	drop_columns,
+	recording_audit_records,
+)
 
 # On IntegrationTestCase, the doctype test records and all
 # link-field test record dependencies are recursively loaded
@@ -19,6 +24,10 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 	Integration tests for PermissionType.
 	Use this class for testing interactions between multiple components.
 	"""
+
+	def setUp(self):
+		# the DDL commits the permission logs creating a permission type writes; runs after the cleanups
+		self.addCleanup(delete_committed_audit_records, self.enterContext(recording_audit_records()))
 
 	def test_approve_ptype_on_blog_post(self):
 		"""Test that custom permission types are applied correctly."""
@@ -99,6 +108,7 @@ class IntegrationTestPermissionType(IntegrationTestCase):
 		user = frappe.new_doc("User")
 		user.email = email
 		user.first_name = email.split("@", 1)[0]
+		user.send_welcome_email = 0
 		user.insert(ignore_if_duplicate=True)
 		# creating a permission type later commits the user on MariaDB
 		self.addCleanup(delete_docs_if_committed, "User", user.name)
@@ -150,3 +160,9 @@ def drop_permission_type(name, perm_type):
 		delete_docs_if_committed("Custom Field", *(f"{target}-{perm_type}" for target in CUSTOM_FIELD_TARGET))
 		for target in CUSTOM_FIELD_TARGET:
 			drop_columns(target, perm_type)
+
+
+def delete_committed_audit_records(audit_records):
+	frappe.db.rollback()
+	delete_audit_records(audit_records)
+	frappe.db.commit()  # nosemgrep

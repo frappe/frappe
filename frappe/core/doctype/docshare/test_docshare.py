@@ -6,6 +6,7 @@ import frappe.share
 from frappe.automation.doctype.auto_repeat.test_auto_repeat import create_submittable_doctype
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
@@ -161,6 +162,9 @@ class TestDocShare(IntegrationTestCase):
 
 	def test_share_with_submit_perm(self):
 		doctype = "Test DocShare with Submit"
+		# creating the DocType commits, also the Event setUp made
+		self.addCleanup(delete_committed_event, self.event.name)
+		self.addCleanup(drop_test_doctypes, doctype)
 		create_submittable_doctype(doctype, submit_perms=0)
 
 		submittable_doc = frappe.get_doc(doctype=doctype, test="test docshare with submit").insert()
@@ -272,3 +276,10 @@ class TestDocShare(IntegrationTestCase):
 			frappe.share.add("Communication", doc.name, self.user1)
 		finally:
 			doc.delete()
+
+
+def delete_committed_event(name):
+	# deleting it as a document would also write the user's Event settings to the database
+	frappe.db.rollback()
+	frappe.db.delete("Event", name)
+	frappe.db.commit()  # the DDL committed it; nosemgrep

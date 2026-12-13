@@ -19,6 +19,7 @@ from frappe.modules.import_file import import_doc
 from frappe.permissions import add_permission, add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import delete_audit_records, recording_audit_records
 from frappe.utils import add_to_date, cint, get_table_name, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	accept,
@@ -1701,6 +1702,9 @@ def named_field(label, fieldtype="Data", **kwargs):
 
 class TestWebFormNewDocType(IntegrationTestCase):
 	def setUp(self):
+		# the DDL commits the records that creating and deleting the DocTypes write; this runs after
+		# the cleanups that delete them
+		self.addCleanup(delete_committed_audit_records, self.enterContext(recording_audit_records()))
 		# the cleanups commit, so the user delete must commit too
 		user = self.enterContext(test_user(roles=["System Manager", "Website Manager"], commit=True))
 		self.enterContext(self.set_user(user.name))
@@ -1735,9 +1739,15 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		return frappe.get_meta(web_form.doc_type).get_field(fieldname)
 
 	def delete_web_form_and_doctype(self, web_form_name, doctype_name):
+		# commits, so drop what the test did not commit first
+		frappe.db.rollback()
 		frappe.delete_doc("Web Form", web_form_name, ignore_permissions=True, force=True)
 		if frappe.db.exists("DocType", doctype_name):
+			# dropping the table leaves the rows of its records in shared child tables
+			for table_field in frappe.get_meta(doctype_name).get_table_fields():
+				frappe.db.delete(table_field.options, {"parenttype": doctype_name})
 			frappe.delete_doc("DocType", doctype_name, ignore_permissions=True, force=True)
+		frappe.db.delete("Custom Field", {"dt": doctype_name})
 		if frappe.db.table_exists(doctype_name, cached=False):
 			frappe.db.sql_ddl(f"drop table `tab{doctype_name}`")
 		# creating the table committed the DocType, so a rollback would bring it back
@@ -2012,7 +2022,8 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Following fields are missing"):
 			web_form.validate_submission(frappe.new_doc(web_form.doc_type))
 
-		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
+		# adding the field back commits the user
+		with test_user(roles=["Website Manager"], commit=True) as user, self.set_user(user.name):
 			web_form = frappe.get_doc("Web Form", web_form.name)
 			web_form.introduction_text = "Saved again"
 			web_form.save()
@@ -2799,3 +2810,9 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.reload()
 		run_onload(web_form)
 		self.assertFalse(web_form.get_onload().get("created_doctype_deleted"))
+
+
+def delete_committed_audit_records(audit_records):
+	frappe.db.rollback()
+	delete_audit_records(audit_records)
+	frappe.db.commit()  # nosemgrep

@@ -9,7 +9,9 @@ from frappe.desk.form.save import savedocs
 from frappe.model.document import Document
 from frappe.model.qb_query import DatabaseQuery
 from frappe.model.virtual_doctype import validate_controller
+from frappe.modules.export_file import delete_folder
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 TEST_DOCTYPE_NAME = "VirtualDoctypeTest"
 TEST_CHILD_DOCTYPE_NAME = "VirtualDoctypeTestChild"
@@ -104,8 +106,10 @@ class TestVirtualDoctypes(IntegrationTestCase):
 				}
 			],
 		).insert()
-		cls.addClassCleanup(vdt.delete, force=True)
-		cls.addClassCleanup(cdt.delete, force=True)
+		# a test's save commits them, and as standard DocTypes they were exported into the app
+		for doctype in (vdt.name, cdt.name):
+			cls.addClassCleanup(delete_folder, "Core", "DocType", doctype)
+		cls.addClassCleanup(drop_test_doctypes, vdt.name, cdt.name)
 
 		patch_virtual_doc = patch(
 			"frappe.controllers", new={frappe.local.site: {TEST_DOCTYPE_NAME: VirtualDoctypeTest}}
