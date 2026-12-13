@@ -14,6 +14,7 @@ from collections.abc import (
 	Container,
 	Generator,
 	Iterable,
+	Mapping,
 	MutableMapping,
 	MutableSequence,
 	Sequence,
@@ -379,34 +380,50 @@ def _get_traceback_sanitizer():
 
 	name_pattern = re.compile("|".join(f"(?i:{re.escape(word)})" for word in blocklist))
 	exact_pattern = re.compile("|".join(f"(?i:^{re.escape(word)}$)" for word in exact_blocklist))
+	param_pattern = re.compile(r"(^|[?&#])([^=&?\s#]+)=([^?&#\s]+)")
 
 	def is_sensitive_name(name) -> bool:
 		return isinstance(name, str) and bool(name_pattern.search(name) or exact_pattern.search(name))
 
-	def redact_keys(v: dict, parents: frozenset = frozenset()) -> dict:
-		parents = parents | {id(v)}
-		v = v.copy()
-		for k in list(v):
-			if is_sensitive_name(k) or id(v[k]) in parents:
-				v[k] = placeholder
-			elif isinstance(v[k], dict):
-				v[k] = redact_keys(v[k], parents)
+	def redact_string(value: str) -> str:
+		return param_pattern.sub(
+			lambda match: (
+				f"{match.group(1)}{match.group(2)}={placeholder}"
+				if is_sensitive_name(match.group(2))
+				else match.group(0)
+			),
+			value,
+		)
 
-		return v
+	def redact_mapping(mapping: Mapping, parents: frozenset[int] = frozenset()) -> dict:
+		parents = parents | {id(mapping)}
+		redacted = {}
+		for key, value in mapping.items():
+			if is_sensitive_name(key) or id(value) in parents:
+				redacted[key] = placeholder
+			elif isinstance(value, Mapping):
+				redacted[key] = redact_mapping(value, parents)
+			elif isinstance(value, str):
+				redacted[key] = redact_string(value)
+			else:
+				redacted[key] = value
 
-	def dict_printer(v: dict) -> str:
-		return str(redact_keys(v))
+		return redacted
 
 	# Adapted from https://github.com/andy-landy/traceback_with_variables/blob/master/examples/format_customized.py
 	# Reused under MIT license: https://github.com/andy-landy/traceback_with_variables/blob/master/LICENSE
 
 	return Format(
 		custom_var_printers=[
-			# redact variables
 			(lambda name, *a, **kw: is_sensitive_name(name), lambda *a, **kw: placeholder),
-			# redact dictionary keys
-			(["_secret", dict, lambda *a, **kw: False], dict_printer),
-			(["_secret", frappe._dict, lambda *a, **kw: False], dict_printer),
+			(
+				lambda _name, type_, *a, **kw: issubclass(type_, Mapping),
+				lambda value: str(redact_mapping(value)),
+			),
+			(
+				lambda _name, type_, *a, **kw: issubclass(type_, str),
+				lambda value: repr(redact_string(value)),
+			),
 		],
 	)
 
