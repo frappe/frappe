@@ -1872,7 +1872,9 @@ class Engine:
 				continue
 
 			if docs := self.get_user_permission_values(df, doctype, user_permissions):
-				conditions.append(self.get_user_permission_condition(table, df.get("fieldname"), docs))
+				conditions.append(
+					self.get_user_permission_condition(table, df.get("fieldname"), docs, df.get("options"))
+				)
 
 		return conditions
 
@@ -1910,7 +1912,7 @@ class Engine:
 
 				if docs := self.get_user_permission_values(df, doctype, user_permissions):
 					restricted_value_condition = self.get_restricted_user_permission_condition(
-						child_table, df.get("fieldname"), docs
+						child_table, df.get("fieldname"), docs, df.get("options")
 					)
 					restricted_value_conditions.append(restricted_value_condition)
 
@@ -1961,16 +1963,18 @@ class Engine:
 			user_permissions.get(df.get("options"), ()), doctype
 		)
 
-	def get_user_permission_condition(self, table: Table, fieldname: str, docs: list[str]) -> Criterion:
+	def get_user_permission_condition(
+		self, table: Table, fieldname: str, docs: list[str], link_doctype: str | None = None
+	) -> Criterion:
 		"""Return the condition that allows values permitted for the current user."""
 		value_condition = table[fieldname].isin(docs)
 		if frappe.get_system_settings("apply_strict_user_permissions"):
 			return value_condition
 
-		return (functions.IfNull(table[fieldname], "") == "") | value_condition
+		return self.get_empty_link_condition(table[fieldname], link_doctype) | value_condition
 
 	def get_restricted_user_permission_condition(
-		self, table: Table, fieldname: str, docs: list[str]
+		self, table: Table, fieldname: str, docs: list[str], link_doctype: str | None = None
 	) -> Criterion:
 		"""Exact negation of `get_user_permission_condition` — keep the two in sync.
 
@@ -1981,7 +1985,14 @@ class Engine:
 		if frappe.get_system_settings("apply_strict_user_permissions"):
 			return field.isnull() | field.notin(docs)
 
-		return (functions.IfNull(field, "") != "") & field.notin(docs)
+		return self.get_empty_link_condition(field, link_doctype).negate() & field.notin(docs)
+
+	def get_empty_link_condition(self, field: Field, link_doctype: str | None) -> Criterion:
+		"""Return the condition for an empty Link value. A `uuid` column cannot be compared with ''."""
+		if link_doctype and frappe.get_meta(link_doctype).autoname == "UUID":
+			return field.isnull()
+
+		return functions.IfNull(field, "") == ""
 
 	def get_doctype_link_fields(self, doctype: str | None = None):
 		doctype = doctype or self.permission_doctype
