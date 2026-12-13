@@ -17,7 +17,18 @@
 		table-layout: fixed;
 
 		th:last-child:not(:first-child) {
-			width: calc(var(--spacing) * 12);
+			width: calc(var(--spacing) * 20);
+		}
+	}
+
+	.embedded-list-actions .es-button {
+		visibility: hidden;
+	}
+
+	tbody tr:hover,
+	tbody tr:focus-within {
+		.embedded-list-actions .es-button {
+			visibility: visible;
 		}
 	}
 

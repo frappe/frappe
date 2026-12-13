@@ -19,7 +19,7 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 		title: __("{0} Pending for Review", [__(document_type)]),
 		size: "extra-large",
 		fields: [{ fieldtype: "HTML", fieldname: "pending" }],
-		primary_action_label: __("Process"),
+		primary_action_label: __("Create"),
 		primary_action: () => frappe.ui.attachment_queue.start_review(selected, dialog),
 	});
 	// there is nothing to review until a file is picked
@@ -123,7 +123,6 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 			type: "actions",
 			actions: [
 				{
-					icon: "trash",
 					label: __("Delete"),
 					danger: true,
 					confirm: __("Delete this file?"),
