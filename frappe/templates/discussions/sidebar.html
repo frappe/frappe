@@ -5,13 +5,8 @@
 	<div class="mr-4">
 		{{ avatar(creator.name, size="avatar-medium") }}
 	</div>
-<<<<<<< HEAD
 	<div class="flex-grow-1">
-		<div class="discussion-topic-title">{{ topic.title }}</div>
-=======
-	<div class="grow">
 		<div class="discussion-topic-title">{{ topic.title | e }}</div>
->>>>>>> 1ee0964 (fix: escape discussion topic title)
 		<div class="sidebar-topic">
 			<svg class="icon icon-sm m-0 mr-2">
 				<use class="" href="#icon-reply"></use>
