@@ -305,7 +305,13 @@ def extraction_complete(run) -> None:
 
 
 def fail(doc, error: str) -> None:
-	doc.db_set("extraction_error", readable_error(error), update_modified=False, notify=True)
+	"""Record why the file could not be read. Values a failed run reported before failing are
+	dropped, so the form is never filled from a read that did not finish."""
+	doc.db_set(
+		{"extraction_error": readable_error(error), "extracted_values": None},
+		update_modified=False,
+		notify=True,
+	)
 
 
 def readable_error(error: str | None) -> str:

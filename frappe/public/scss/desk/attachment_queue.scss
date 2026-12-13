@@ -22,13 +22,13 @@
 	}
 
 	.embedded-list-actions .es-button {
-		visibility: hidden;
+		opacity: 0;
 	}
 
 	tbody tr:hover,
 	tbody tr:focus-within {
 		.embedded-list-actions .es-button {
-			visibility: visible;
+			opacity: 1;
 		}
 	}
 

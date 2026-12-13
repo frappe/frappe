@@ -87,16 +87,15 @@ function fill_from_file(frm) {
 		.then(({ message }) => {
 			if (!message || !is_current(frm, review)) return;
 
-			if (message.extracted_values) {
-				stop_waiting(review);
-				return apply_values(frm, frappe.utils.parse_json(message.extracted_values));
+			if (!message.extracted_values && !message.extraction_error) {
+				// the DocType does not ask for extraction, so the form is filled in by hand
+				if (frappe.get_meta(frm.doctype).enable_flow_extraction) wait_for_file(frm);
+				return;
 			}
-			if (message.extraction_error) {
-				stop_waiting(review);
-				return report_failure(frm, message.extraction_error);
-			}
-			// the DocType does not ask for extraction, so the form is filled in by hand
-			if (frappe.get_meta(frm.doctype).enable_flow_extraction) wait_for_file(frm);
+
+			stop_waiting(review);
+			if (message.extraction_error) return report_failure(frm, message.extraction_error);
+			apply_values(frm, frappe.utils.parse_json(message.extracted_values));
 		});
 }
 
@@ -169,7 +168,7 @@ function apply_values(frm, values) {
 	const filled = {};
 	for (const [fieldname, value] of Object.entries(values)) {
 		const field = frm.get_field(fieldname);
-		if (field && !answered(field.df, frm.doc, value)) filled[fieldname] = value;
+		if (field && !answered(field.df, frm.doc)) filled[fieldname] = value;
 	}
 
 	const fieldnames = Object.keys(filled);
@@ -190,19 +189,19 @@ function apply_values(frm, values) {
 
 /**
  * Whether the reader has answered `df` on `doc`. A value every new document starts with is not
- * an answer, nor is a table whose rows hold nothing in the fields the file states for them.
+ * an answer. A table is answered once any row holds an answer in a field the reader can edit,
+ * since filling the table in replaces every row.
  */
-function answered(df, doc, value) {
+function answered(df, doc) {
 	const current = doc[df.fieldname];
 	if (!frappe.model.table_fields.includes(df.fieldtype)) {
 		return !!current && current != frappe.model.get_default_value(df, doc);
 	}
 
-	const fieldnames = [...new Set(value.flatMap(Object.keys))];
 	return (current || []).some((row) =>
-		fieldnames.some((fieldname) => {
+		Object.keys(row).some((fieldname) => {
 			const row_df = frappe.meta.get_docfield(df.options, fieldname, row.name);
-			return row_df && answered(row_df, row);
+			return row_df && !row_df.hidden && !row_df.read_only && answered(row_df, row);
 		})
 	);
 }

@@ -312,10 +312,13 @@ class TestExtractionComplete(IntegrationTestCase):
 		self.assertIn("did not report", self.entry.extraction_error)
 
 	def test_a_failed_run_carries_its_error_to_the_entry(self):
+		self.entry.db_set("extracted_values", json.dumps({"description": "Invoice 42"}))
+
 		extraction_complete(self.run_for("Failed", error="the model is unreachable"))
 		self.entry.reload()
 
 		self.assertEqual(self.entry.extraction_error, "the model is unreachable")
+		self.assertIsNone(self.entry.extracted_values)
 
 	def test_a_run_for_anything_else_is_not_an_extraction(self):
 		extraction_complete(frappe._dict(reference_doctype="ToDo", reference_name="x", status="Completed"))
