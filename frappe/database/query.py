@@ -97,6 +97,13 @@ def _cast_autoincrement_name(field: Field, doctype: str) -> Term:
 	return field
 
 
+def _cast_parent_name(field: Field, doctype: str) -> Term:
+	"""Cast a postgres name that is not varchar, to compare it with a child table's `parent`."""
+	if frappe.db.db_type == "postgres" and frappe.get_meta(doctype).autoname in ("autoincrement", "UUID"):
+		return functions.Cast(field, "varchar")
+	return field
+
+
 def _apply_date_field_filter_conversion(value, operator: str, doctype: str, field):
 	"""Apply datetime to date conversion for Date fieldtype filters.
 
@@ -1913,7 +1920,7 @@ class Engine:
 			restricted_child_query = (
 				frappe.qb.from_(child_table)
 				.select(1)
-				.where(child_table.parent == _cast_autoincrement_name(table.name, doctype))
+				.where(child_table.parent == _cast_parent_name(table.name, doctype))
 				.where(child_table.parenttype == doctype)
 				.where(child_table.parentfield == table_field.fieldname)
 				.where(Criterion.any(restricted_value_conditions))
@@ -2021,7 +2028,7 @@ class Engine:
 				# permissions are already checked by has_permission
 				return
 
-			parent_name = _cast_autoincrement_name(self.permission_table.name, self.permission_doctype)
+			parent_name = _cast_parent_name(self.permission_table.name, self.permission_doctype)
 			self.query = self.query.inner_join(self.permission_table).on(self.table.parent == parent_name)
 
 		if condition := self.get_permission_conditions(self.permission_doctype, self.permission_table):
@@ -2533,7 +2540,7 @@ class ChildTableField(DynamicTableField):
 	def apply_join(self, query: QueryBuilder, engine: "Engine" = None) -> QueryBuilder:
 		main_table = frappe.qb.DocType(self.parent_doctype)
 		if not query.is_joined(self.table):
-			parent_name = _cast_autoincrement_name(main_table.name, self.parent_doctype)
+			parent_name = _cast_parent_name(main_table.name, self.parent_doctype)
 			join_conditions = (self.table.parent == parent_name) & (
 				self.table.parenttype == self.parent_doctype
 			)
