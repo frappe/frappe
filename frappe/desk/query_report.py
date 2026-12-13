@@ -1088,7 +1088,7 @@ def has_restricted_doc(row, linked_doctypes, restricted_docs):
 		return False
 
 	return any(
-		get_cell_value(row, linked_doctypes[doctype]) in denied_docs
+		cstr(get_cell_value(row, linked_doctypes[doctype])) in denied_docs
 		for doctype, denied_docs in restricted_docs.items()
 	)
 

@@ -959,7 +959,7 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 	they need the same rule as a plain set of denied names. As in queries, shared documents
 	are not hidden.
 	"""
-	names = [name for name in dict.fromkeys(names) if name]
+	names = [name for name in dict.fromkeys(cstr(name) for name in names) if name]
 	if not names:
 		return set()
 
@@ -970,13 +970,13 @@ def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | No
 
 	restricted = set()
 	for batch in create_batch(names, 5000):
-		restricted.update(
+		query = (
 			frappe.qb.from_(table)
 			.select(table.name)
 			.where(table.name.isin(batch))
 			.where(Not(Criterion.all(conditions)))
-			.run(pluck=True)
 		)
+		restricted.update(cstr(name) for name in query.run(pluck=True))
 
 	if restricted:
 		restricted -= set(
