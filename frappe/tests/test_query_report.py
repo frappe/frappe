@@ -784,7 +784,10 @@ data = columns, result
 		REF_DOCTYPE = "DocType"
 		REPORT_COLUMNS = ["name", "module", "issingle"]
 		user_email = frappe.get_cached_value("User", frappe.session.user, "email")
+		unsubscribed = frappe.get_all("Email Unsubscribe", filters={"email": user_email}, fields=["*"])
 		frappe.db.delete("Email Unsubscribe", {"email": user_email})
+		# the report commits, which keeps the delete
+		self.addCleanup(restore_rows, "Email Unsubscribe", unsubscribed)
 
 		report = (
 			frappe.get_doc("Report", REPORT_NAME)
@@ -1398,3 +1401,11 @@ def create_mock_data():
 	data.filters = {"label_1": "Filter Value", "label_2": None, "label_3": list(range(5))}
 
 	return data
+
+
+def restore_rows(doctype, rows):
+	frappe.db.rollback()
+	for row in rows:
+		if not frappe.db.exists(doctype, row.name):
+			frappe.get_doc({**row, "doctype": doctype}).db_insert()
+	frappe.db.commit()  # nosemgrep

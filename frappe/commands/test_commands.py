@@ -483,16 +483,19 @@ class TestCommands(BaseTestCommands):
 	)
 	def test_partial_restore(self):
 		_now = now()
-		for num in range(10):
+		todos = [
 			frappe.get_doc(
 				{
 					"doctype": "ToDo",
 					"date": add_to_date(_now, days=num),
 					"description": frappe.mock("paragraph"),
 				}
-			).insert()
+			)
+			.insert()
+			.name
+			for num in range(10)
+		]
 		frappe.db.commit()
-		todos = frappe.get_all("ToDo", {"creation": (">=", _now)}, pluck="name")
 		self.addCleanup(delete_committed_docs, "ToDo", *todos)
 		todo_count = frappe.db.count("ToDo")
 
@@ -1341,7 +1344,8 @@ class TestRemoveApp(IntegrationTestCase):
 		module = "Abc Test Uninstall Module"
 		settings = "Abc Test Uninstall Settings"
 		icon = "Abc Test Missing App"
-		self.addCleanup(frappe.delete_doc, "Desktop Icon", icon, force=True, ignore_missing=True)
+		# removing the app deletes the icon and commits its deletion record
+		self.addCleanup(delete_committed_docs, "Desktop Icon", icon)
 		self.addCleanup(self.delete_uninstall_leftovers, module, [settings])
 		self.addCleanup(frappe.db.delete, "Singles", {"doctype": settings})
 		self.addCleanup(remove_from_installed_apps, app)
@@ -1438,12 +1442,21 @@ class TestDBUtils(BaseTestCommands):
 	)
 	def test_db_add_index(self):
 		field = "reset_password_key"
+		index_name = frappe.db.get_index_name((field,))
+		if not frappe.db.has_index("tabUser", index_name):
+			self.addCleanup(drop_user_index, field, index_name)
 		self.execute("bench --site {site} add-database-index --doctype User --column " + field, {})
 		frappe.db.rollback()
-		index_name = frappe.db.get_index_name((field,))
 		self.assertTrue(frappe.db.has_index("tabUser", index_name))
 		meta = frappe.get_meta("User", cached=False)
 		self.assertTrue(meta.get_field(field).search_index)
+
+
+def drop_user_index(field, index_name):
+	# the command commits the index and the property setter that keeps it
+	delete_committed_docs("Property Setter", f"User-{field}-search_index")
+	frappe.db.sql_ddl(f"ALTER TABLE `tabUser` DROP INDEX `{index_name}`")
+	frappe.clear_cache(doctype="User")
 
 
 class TestSchedulerUtils(BaseTestCommands):

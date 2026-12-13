@@ -92,6 +92,13 @@ class TestAuth(IntegrationTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
+	def restore_system_settings(self, previous):
+		for field, (value, default) in previous.items():
+			frappe.db.set_single_value("System Settings", field, value)
+			frappe.db.set_default(field, default)
+		frappe.clear_cache()
+		frappe.db.commit()
+
 	def test_request_init_on_cold_module_map_keeps_guest(self):
 		frappe.client_cache.delete_value("installed_app_modules")
 		with ThreadPoolExecutor(max_workers=1) as executor:
@@ -311,11 +318,16 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		system_settings = frappe.get_doc("System Settings")
+		# saving also copies the fields to the site defaults, which the cleanup restores too
+		previous = {
+			field: (system_settings.get(field), frappe.db.get_default(field))
+			for field in ("enable_two_factor_auth", "two_factor_method")
+		}
+		self.addCleanup(self.restore_system_settings, previous)
 		system_settings.enable_two_factor_auth = 1
 		system_settings.two_factor_method = "OTP App"
 		system_settings.flags.ignore_mandatory = True
 		system_settings.save(ignore_permissions=True)
-		self.addCleanup(self.set_system_settings, "enable_two_factor_auth", 0)
 
 		self.set_system_settings("force_user_to_reset_password", 1)
 		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)

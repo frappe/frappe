@@ -91,7 +91,10 @@ class TestOAuth20(FrappeRequestTestCase):
 		frappe_login_key.get_social_login_provider("Frappe", initialize=True)
 		frappe_login_key.base_url = frappe.utils.get_url()
 		frappe_login_key.enable_social_login = 0
-		frappe_login_key.insert(ignore_if_duplicate=True)
+		if not frappe.db.exists("Social Login Key", frappe.scrub(frappe_login_key.provider_name)):
+			frappe_login_key.insert()
+			# a key left behind makes the login page fail on the site
+			cls.addClassCleanup(delete_committed_docs, "Social Login Key", frappe_login_key.name)
 		frappe.db.commit()
 
 	def setUp(self):

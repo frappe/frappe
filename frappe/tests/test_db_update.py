@@ -9,6 +9,7 @@ from frappe.custom.doctype.property_setter.property_setter import (
 	make_property_setter,
 )
 from frappe.database import savepoint
+from frappe.database.utils import drop_index_if_exists
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import run_only_if, unimplemented_for
@@ -111,7 +112,11 @@ class TestDBUpdate(IntegrationTestCase):
 		self.assertFalse(middle_name_in_table.index)
 		self.assertTrue(middle_name_in_table.unique)
 
-		# explicitly make a text index
+		# explicitly make a text index; adding it commits, with the property setter that keeps it
+		index_name = frappe.db.get_index_name(["email_signature(200)"])
+		if not frappe.db.has_index("tabUser", index_name):
+			self.addCleanup(drop_index_if_exists, "tabUser", index_name)
+			self.addCleanup(self.reset_user_fields, "email_signature(200)")
 		frappe.db.add_index(doctype, ["email_signature(200)"])
 		frappe.db.updatedb(doctype)
 		email_sig_column = get_table_column("User", "email_signature")

@@ -85,9 +85,11 @@ class TestUser(IntegrationTestCase):
 			for field, value in get_password_settings().items()
 			if value != self.password_settings[field]
 		}:
-			frappe.db.set_single_value(
-				"System Settings", {field: self.password_settings[field] for field in changed}
-			)
+			for field in changed:
+				value, default = self.password_settings[field]
+				frappe.db.set_single_value("System Settings", field, value)
+				# saving System Settings also copies the field to the site defaults
+				frappe.db.set_default(field, default)
 			frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
@@ -1165,7 +1167,13 @@ class TestImpersonation(FrappeAPITestCase):
 
 
 def get_password_settings() -> dict:
-	return {field: frappe.db.get_single_value("System Settings", field) for field in PASSWORD_SETTINGS}
+	return {
+		field: (
+			frappe.db.get_single_value("System Settings", field),
+			frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": field}, "defvalue"),
+		)
+		for field in PASSWORD_SETTINGS
+	}
 
 
 def delete_alerts_for(user):
