@@ -68,6 +68,8 @@ FIELD_QUOTE_PATTERN = re.compile(r"[0-9a-zA-Z]+\s*'")
 FIELD_COMMA_PATTERN = re.compile(r"[0-9a-zA-Z_`]+\s*,")
 STRICT_FIELD_PATTERN = re.compile(r".*/\*.*")
 STRICT_UNION_PATTERN = re.compile(r".*\s(union).*\s")
+# MariaDB string literal: a backslash escapes any next character, and '' is an escaped quote
+SQL_STRING_LITERAL_PATTERN = re.compile(r"'(?:[^'\\]|\\.|'')*'", flags=re.DOTALL)
 ORDER_GROUP_PATTERN = re.compile(r".*[^a-z0-9-_ ,`'\"\.\(\)].*")
 # Matches a SQL function call and captures its name, e.g. `field(` -> "field".
 FUNCTION_CALL_PATTERN = re.compile(r"\b(\w+)\s*\(")
@@ -237,6 +239,7 @@ def validate_generated_query(query: str) -> None:
 	7. No subqueries.
 	8. Only functions in `ALLOWED_SQL_FUNCTIONS` are used.
 	"""
+	query = SQL_STRING_LITERAL_PATTERN.sub("''", query)
 	statements = [s for s in _parse_full_query(query) if s.token_first(skip_cm=True) is not None]
 
 	# stacked queries
