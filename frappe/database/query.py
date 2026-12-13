@@ -1968,7 +1968,7 @@ class Engine:
 	) -> Criterion:
 		"""Return the condition that allows values permitted for the current user."""
 		value_condition = table[fieldname].isin(docs)
-		if frappe.get_system_settings("apply_strict_user_permissions"):
+		if fieldname == "name" or frappe.get_system_settings("apply_strict_user_permissions"):
 			return value_condition
 
 		return self.get_empty_link_condition(table[fieldname], link_doctype) | value_condition
