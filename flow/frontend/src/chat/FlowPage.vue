@@ -145,6 +145,7 @@ import MessageList from "@flow/ui-core/components/MessageList.vue";
 import SessionSidebar from "@flow/ui-core/components/SessionSidebar.vue";
 import TranscriptDialog from "@flow/ui-core/components/TranscriptDialog.vue";
 import WorkspacePanel from "@flow/ui-core/components/WorkspacePanel.vue";
+import { isPageEvent } from "@flow/ui-core/inert.js";
 import { installShortcuts } from "@flow/ui-core/shortcuts.js";
 import { installFocusRings } from "@flow/ui-core/focusRings.js";
 import { installViewport } from "@flow/ui-core/viewport.js";
@@ -162,7 +163,7 @@ import { askedSession, inPanel, panelHost } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
-import { SPECS } from "../settings/specs.js";
+import { FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
@@ -225,7 +226,17 @@ const store = createFlowStore(client, {
 	onlyListedModels: true, // boot lists the models this user may use
 });
 provide("flow", store);
-provide("flowPage", page);
+// settings take the page as their host; the theme and Cmd+S are the page's around the launcher's panel
+provide(FLOW_SETTINGS_HOST, {
+	...page,
+	ownsWindow: !inPanel,
+	isPageKey: (event, el) => inPanel || isPageEvent(event, el),
+	get prefs() {
+		return store.state.prefs;
+	},
+	// the only pref settings change
+	setPref: (key, value) => key === "separateToolCalls" && store.setSeparateToolCalls(value),
+});
 // in the launcher's panel the window's history is the page's around it
 provide("flowBesidePage", inPanel);
 // the agent's read_screen: the panel reads the page beside it and answers for the chat it shows. A
@@ -375,7 +386,10 @@ const plusLists = computed(() =>
 		? [{ id: "skills", label: __("Skills"), icon: "lucide-book-open", startedOnly: true }]
 		: []
 );
-const forms = computed(() => FORMS.filter((item) => page.can(SPECS[item.key].doctype, "read")));
+const forms = computed(() => {
+	const specs = getSpecs();
+	return FORMS.filter((item) => page.can(specs[item.key].doctype, "read"));
+});
 const pageKind = computed(() => {
 	const { kind } = route.params;
 	return forms.value.some((item) => item.key === kind) ? kind : null;
@@ -423,7 +437,7 @@ watch(
 	() => {
 		if (!pageKind.value) return store.state.session?.title;
 		const { record } = route.params;
-		return record === "new" ? __("New {0}", [SPECS[pageKind.value].singular]) : record;
+		return record === "new" ? __("New {0}", [getSpecs()[pageKind.value].singular]) : record;
 	},
 	(title) => {
 		if (!inPanel) document.title = title ? `${title} · Flow` : "Flow";
