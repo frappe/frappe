@@ -1069,6 +1069,20 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
 		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
 		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
+		# Werkzeug's request.host is empty for a host name with an underscore
+		underscore = {"Host": "test_site_2:8000", "Origin": "http://test_site_2:8000"}
+		self.assertEqual(self.post(path, credentials, headers=underscore).status_code, 200)
+		underscore_other = {"Host": "test_site_2:8000", "Origin": "http://evil.example"}
+		self.assertEqual(self.post(path, credentials, headers=underscore_other).status_code, 403)
+		# a proxy may pass the default port, which Origin leaves out
+		for host, origin in (
+			("erp.example.com:80", "http://erp.example.com"),
+			("erp.example.com:443", "https://erp.example.com"),
+		):
+			default_port = {"Host": host, "Origin": origin}
+			self.assertEqual(self.post(path, credentials, headers=default_port).status_code, 200)
+		wrong_port = {"Host": "erp.example.com:443", "Origin": "http://erp.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=wrong_port).status_code, 403)
 		self.assertEqual(
 			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
 		)
