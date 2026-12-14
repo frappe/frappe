@@ -2,10 +2,25 @@
 
 .form-menu-sheet {
 	gap: calc(var(--spacing) * 2);
+	margin-inline: calc(var(--spacing) * -2);
 
 	.es-bottom-sheet__option.es-menu__item {
 		min-height: calc(var(--spacing) * 10);
+
+		> svg {
+			color: var(--ink-gray-6);
+		}
+
+		&[data-theme="red"] > svg,
+		&.form-menu-sheet__liked > svg {
+			color: var(--ink-red-5);
+		}
 	}
+}
+
+.form-menu-sheet__icon {
+	flex-shrink: 0;
+	color: var(--ink-gray-6);
 }
 
 .form-menu-sheet__head {
@@ -82,6 +97,63 @@
 	min-height: 0;
 	overflow: hidden;
 	padding-inline-start: calc(var(--spacing) * 7);
+}
+
+.form-menu-sheet__details .form-menu-sheet__panel-inner,
+.form-menu-sheet__panel-inner:has(> .form-menu-sheet__tiles) {
+	padding-inline-start: 0;
+}
+
+.form-menu-sheet__tiles {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: calc(var(--spacing) * 1.5);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
+}
+
+.form-menu-sheet__tile {
+	min-width: 0;
+	height: calc(var(--spacing) * 10);
+	gap: calc(var(--spacing) * 2);
+	padding-inline: calc(var(--spacing) * 3);
+	border: 1px solid var(--outline-gray-2);
+	border-radius: var(--radius-md);
+	background: transparent;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-7);
+	text-align: start;
+	-webkit-tap-highlight-color: transparent;
+
+	> svg {
+		flex-shrink: 0;
+		margin: 0;
+		color: var(--ink-gray-6);
+	}
+
+	> span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+
+	&:focus-visible {
+		box-shadow: var(--focus-default);
+		outline: none;
+	}
+
+	&[aria-pressed="true"] {
+		border-color: var(--outline-gray-5);
+		color: var(--ink-gray-9);
+	}
+
+	&:disabled {
+		color: var(--ink-gray-4);
+	}
 }
 
 .form-menu-sheet__pills {
@@ -164,6 +236,10 @@
 
 .form-menu-sheet__empty {
 	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+}
+
+.form-menu-sheet__pills > .form-menu-sheet__empty {
+	padding-inline: 0;
 }
 
 .form-menu-sheet__meta {
