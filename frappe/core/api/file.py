@@ -9,6 +9,7 @@ from frappe.utils import cint, cstr
 MAX_SPREADSHEET_PREVIEW_SIZE = 5 * 1024 * 1024
 MAX_SPREADSHEET_UNCOMPRESSED_SIZE = 100 * 1024 * 1024
 SPREADSHEET_PREVIEW_ROWS = 100
+SPREADSHEET_PREVIEW_COLUMNS = 20
 
 
 @frappe.whitelist(methods=["POST"])
@@ -146,7 +147,7 @@ def zip_files(files: str):
 
 @frappe.whitelist(methods=["GET"])
 def get_spreadsheet_preview(name: str) -> dict:
-	"""Return the header and first rows of an .xlsx File's active sheet, and its total data row count."""
+	"""Return the first rows and columns of an .xlsx File's active sheet, and its total data rows and columns."""
 	file = frappe.get_doc("File", name)
 	file.check_permission("read")
 	if file.get_extension()[1].lower() != ".xlsx":
@@ -173,13 +174,17 @@ def read_spreadsheet_preview(content: bytes) -> dict:
 
 	workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
 	sheet = workbook.active
-	rows = [
-		[get_preview_cell_text(value) for value in row]
-		for row in sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 1, values_only=True)
-	]
+	rows = list(sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 1, values_only=True))
 	total_rows = (sheet.max_row or len(rows)) - 1
+	total_columns = sheet.max_column or max((len(row) for row in rows), default=0)
 	workbook.close()
-	return {"rows": rows, "total_rows": max(total_rows, 0)}
+	return {
+		"rows": [
+			[get_preview_cell_text(value) for value in row[:SPREADSHEET_PREVIEW_COLUMNS]] for row in rows
+		],
+		"total_rows": max(total_rows, 0),
+		"total_columns": total_columns,
+	}
 
 
 def get_preview_cell_text(value) -> str:

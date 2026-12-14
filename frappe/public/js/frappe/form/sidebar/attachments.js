@@ -355,7 +355,7 @@ frappe.ui.form.Attachments = class Attachments {
 				throw this.get_preview_size_error();
 			}
 
-			let { rows, total_rows } =
+			let { rows, total_rows, total_columns } =
 				preview_type === "xlsx"
 					? await this.get_xlsx_preview_rows(attachment)
 					: await this.get_csv_preview_rows(file_url);
@@ -369,7 +369,7 @@ frappe.ui.form.Attachments = class Attachments {
 
 			this.attachment_preview
 				.find(".attachment-preview-body")
-				.html(this.get_table_preview_html(rows, total_rows));
+				.html(this.get_table_preview_html(rows, total_rows, total_columns));
 		} catch (error) {
 			if (is_stale()) {
 				return;
@@ -407,7 +407,11 @@ frappe.ui.form.Attachments = class Attachments {
 		}
 
 		let rows = frappe.utils.csv_to_array(csv_text);
-		return { rows, total_rows: Math.max(rows.length - 1, 0) };
+		return {
+			rows,
+			total_rows: Math.max(rows.length - 1, 0),
+			total_columns: rows.reduce((max, row) => Math.max(max, row.length), 0),
+		};
 	}
 
 	get_xlsx_preview_rows(attachment) {
@@ -425,12 +429,11 @@ frappe.ui.form.Attachments = class Attachments {
 		return error;
 	}
 
-	get_table_preview_html(rows, total_rows) {
+	get_table_preview_html(rows, total_rows, total_columns) {
 		let max_rows = 100;
 		let max_columns = 20;
 		let header_row = rows[0];
 		let visible_rows = rows.slice(1, max_rows + 1);
-		let total_columns = rows.reduce((max, row) => Math.max(max, row.length), 0);
 		let visible_column_count = Math.min(total_columns, max_columns);
 		let visible_row_count = visible_rows.length;
 		let is_row_truncated = total_rows > max_rows;
