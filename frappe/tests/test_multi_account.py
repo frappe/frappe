@@ -264,6 +264,11 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual((browser.sid, browser.parked), (sid, parked))
 		self.assertEqual(browser.user, self.b)
 
+	def test_max_accounts_unset(self):
+		self.set_settings(max_accounts_per_browser=0)
+		browser = self.browser_with_a_and_b()
+		self.assertEqual([row["user"] for row in browser.accounts()], [self.b, self.a])
+
 	def test_max_accounts_minimum(self):
 		settings = frappe.get_doc("System Settings")
 		settings.allow_multiple_accounts = 1

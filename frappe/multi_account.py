@@ -33,7 +33,7 @@ def is_enabled() -> bool:
 
 
 def get_max_accounts() -> int:
-	return cint(frappe.get_system_settings("max_accounts_per_browser"))
+	return cint(frappe.get_system_settings("max_accounts_per_browser")) or 5
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
