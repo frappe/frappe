@@ -3292,3 +3292,13 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 				doctype="File", file_url="https://example.com/report.xlsx", file_name="report.xlsx"
 			).insert()
 			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_returns_first_columns_and_total(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		file = self.attach_xlsx(make_xlsx([[f"Column {i}" for i in range(30)]], "Sheet1").getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"][0]), 20)
+		self.assertEqual(preview["total_columns"], 30)
