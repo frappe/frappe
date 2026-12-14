@@ -101,14 +101,9 @@ def get_list():
 	return data
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], replaced_by="GET /api/v2/doctype/{doctype}/count")
 @frappe.read_only()
 def get_count() -> int | None:
-	deprecation_warning(
-		"2026-12-03",
-		"v18",
-		"frappe.desk.reportview.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count.",
-	)
 	return count_from_form_dict()
 
 

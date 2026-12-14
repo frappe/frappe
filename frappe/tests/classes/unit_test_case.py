@@ -3,6 +3,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
@@ -82,8 +83,9 @@ class UnitTestCase(unittest.TestCase, BaseTestCase):
 	def assertReplacedMethodsValid(self, module) -> None:
 		"""Assert that each whitelisted method in `module` with `replaced_by` names a usable replacement.
 
-		The replacement must exist and be whitelisted. The old path must accept at least the HTTP
-		methods of the replacement, and a replacement of a guest method must allow guests too."""
+		A replacement method must exist and be whitelisted. The old path must accept at least its HTTP
+		methods, and a replacement of a guest method must allow guests too. A replacement route,
+		such as `"GET /api/v2/doctype/{doctype}/count"`, must match a route of the API with that method."""
 		replaced = [
 			fn
 			for fn in vars(module).values()
@@ -95,18 +97,37 @@ class UnitTestCase(unittest.TestCase, BaseTestCase):
 		self.assertTrue(replaced, f"{module.__name__} has no whitelisted method with replaced_by")
 
 		for fn in replaced:
-			try:
-				new_fn = frappe.get_attr(fn.replaced_by)
-			except (ImportError, AttributeError):
-				self.fail(f"{fn.__name__} is replaced by {fn.replaced_by}, which does not exist")
-			self.assertIn(new_fn, frappe.whitelisted, f"{fn.replaced_by} is not whitelisted")
-			self.assertLessEqual(
-				set(frappe.allowed_http_methods_for_whitelisted_func[new_fn]),
-				set(frappe.allowed_http_methods_for_whitelisted_func[fn]),
-				f"{fn.__name__} must accept every HTTP method of {fn.replaced_by}",
-			)
-			if fn in frappe.guest_methods:
-				self.assertIn(new_fn, frappe.guest_methods, f"{fn.replaced_by} does not allow guests")
+			if " " in fn.replaced_by:
+				self._assert_replacement_route_exists(fn.replaced_by)
+			else:
+				self._assert_replacement_method_valid(fn)
+
+	def _assert_replacement_method_valid(self, fn) -> None:
+		try:
+			new_fn = frappe.get_attr(fn.replaced_by)
+		except (ImportError, AttributeError):
+			self.fail(f"{fn.__name__} is replaced by {fn.replaced_by}, which does not exist")
+		self.assertIn(new_fn, frappe.whitelisted, f"{fn.replaced_by} is not whitelisted")
+		self.assertLessEqual(
+			set(frappe.allowed_http_methods_for_whitelisted_func[new_fn]),
+			set(frappe.allowed_http_methods_for_whitelisted_func[fn]),
+			f"{fn.__name__} must accept every HTTP method of {fn.replaced_by}",
+		)
+		if fn in frappe.guest_methods:
+			self.assertIn(new_fn, frappe.guest_methods, f"{fn.replaced_by} does not allow guests")
+
+	def _assert_replacement_route_exists(self, route: str) -> None:
+		from werkzeug.exceptions import HTTPException
+
+		from frappe.api import API_URL_MAP
+
+		method, _, path = route.partition(" ")
+		# Fill each `{placeholder}` with a sample value, so the path can match a rule's variable.
+		sample_path = re.sub(r"\{\w+\}", "sample", path)
+		try:
+			API_URL_MAP.bind("localhost").match(sample_path, method=method)
+		except HTTPException:
+			self.fail(f"{route} is not a route of the API")
 
 	def _compare_field(self, expected: Any, actual: Any, doc: Document, field: str) -> None:
 		msg = f"{field} should be same."

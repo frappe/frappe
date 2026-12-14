@@ -445,8 +445,14 @@ class TestClient(IntegrationTestCase):
 		self.assertEqual(
 			len(deprecations(lambda: frappe.client.set_value("ToDo", todo.name, "description", "rpc"))), 1
 		)
-		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_list("ToDo"))), 1)
+
+	def test_replaced_methods_are_valid(self):
+		import frappe.desk.reportview
+
+		for module in (frappe.client, frappe.desk.reportview):
+			with self.subTest(module=module.__name__):
+				self.assertReplacedMethodsValid(module)
 
 	def test_get_value_on_single_respects_permlevel(self):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype

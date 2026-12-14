@@ -32,6 +32,11 @@ def get_old_read_only_count(doctype: str) -> int:
 	return get_new_count(doctype)
 
 
+@whitelist_for_tests(replaced_by="GET /api/v2/doctype/{doctype}/count")
+def get_old_count_by_route(doctype: str) -> int:
+	return 1
+
+
 class TestReplacedBy(IntegrationTestCase):
 	def setUp(self):
 		for name in ("get_old_count", "get_old_read_only_count"):
@@ -91,10 +96,19 @@ class TestReplacedBy(IntegrationTestCase):
 		not_whitelisted = make_module(get_count_from_nowhere=f"{MODULE}.make_module")
 		narrower = make_module(get_count_with_post=f"{MODULE}.get_new_count", methods=["POST"])
 		missing = make_module(get_count_from_typo=f"{MODULE}.get_new_cuont")
+		missing_route = make_module(get_count_from_no_route="GET /api/v2/doctype/{doctype}/counts")
+		wrong_route_method = make_module(get_count_by_delete="DELETE /api/v2/doctype/{doctype}/count")
 		no_replaced_methods = types.ModuleType("frappe.tests.empty_module")
 		no_replaced_methods.request = frappe.request  # unbound proxy
 
-		for module in (not_whitelisted, narrower, missing, no_replaced_methods):
+		for module in (
+			not_whitelisted,
+			narrower,
+			missing,
+			missing_route,
+			wrong_route_method,
+			no_replaced_methods,
+		):
 			with self.assertRaises(AssertionError):
 				self.assertReplacedMethodsValid(module)
 

@@ -108,16 +108,13 @@ def list_documents(
 	return _list
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], replaced_by="GET /api/v2/doctype/{doctype}/count")
 def get_count(
 	doctype: str,
 	filters: str | list | dict[str, Any] | None = None,
 	debug: int | bool = False,
 	cache: int | bool = False,
 ):
-	deprecation_warning(
-		"2026-12-03", "v18", "frappe.client.get_count is deprecated, use GET /api/v2/doctype/<doctype>/count."
-	)
 	return count(doctype, filters, debug)
 
 

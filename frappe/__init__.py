@@ -619,8 +619,9 @@ def whitelist(
 						specification.
 	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
 						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
-	:param replaced_by: Dotted path of the method that replaces this one. API discovery leaves this
-						method out of search, and each call logs a deprecation.
+	:param replaced_by: What replaces this method: a dotted method path, or an HTTP route such as
+						`"GET /api/v2/doctype/{doctype}/count"`. API discovery leaves this method out of
+						search, and each call logs a deprecation.
 
 	Use as:
 
