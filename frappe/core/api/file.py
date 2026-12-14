@@ -161,9 +161,18 @@ def get_spreadsheet_preview(name: str) -> dict:
 	workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
 	sheet = workbook.active
 	rows = [
-		[cstr(value).removesuffix(" 00:00:00") for value in row]
+		[get_preview_cell_text(value) for value in row]
 		for row in sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 1, values_only=True)
 	]
 	total_rows = (sheet.max_row or len(rows)) - 1
 	workbook.close()
 	return {"rows": rows, "total_rows": max(total_rows, 0)}
+
+
+def get_preview_cell_text(value) -> str:
+	"""Show a date stored as midnight without its time."""
+	from datetime import datetime, time
+
+	if isinstance(value, datetime) and value.time() == time.min:
+		return cstr(value.date())
+	return cstr(value)
