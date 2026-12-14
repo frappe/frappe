@@ -121,7 +121,9 @@ class TestMultiAccount(IntegrationTestCase):
 	def setUp(self):
 		self.set_settings(allow_multiple_accounts=1, max_accounts_per_browser=5)
 		for user in self.users.values():
-			frappe.db.set_value("User", user, {"enabled": 1, "simultaneous_sessions": 10})
+			frappe.db.set_value(
+				"User", user, {"enabled": 1, "simultaneous_sessions": 10, "restrict_ip": None}
+			)
 			update_password(user, self.password)
 			for sid_hash in self.get_session_ids(user):
 				delete_session(sid_hash=sid_hash)
@@ -265,11 +267,13 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_max_accounts_minimum(self):
 		settings = frappe.get_doc("System Settings")
 		settings.allow_multiple_accounts = 1
-		for value in (0, 1):
-			settings.max_accounts_per_browser = value
-			self.assertRaises(frappe.ValidationError, settings.validate_max_accounts_per_browser)
+		settings.max_accounts_per_browser = 1
+		self.assertRaises(frappe.ValidationError, settings.validate_max_accounts_per_browser)
 		settings.max_accounts_per_browser = 2
 		settings.validate_max_accounts_per_browser()
+		settings.max_accounts_per_browser = 0
+		settings.validate_max_accounts_per_browser()
+		self.assertEqual(settings.max_accounts_per_browser, 5)
 
 	def test_forged_parked_cookies_are_capped(self):
 		self.set_settings(max_accounts_per_browser=2)
@@ -294,6 +298,13 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual(browser.switch(0).status_code, 417)
 		self.assertEqual(browser.user, self.b)
 		self.assertEqual(browser.parked, {})
+
+	def test_parked_account_restricted_to_another_ip(self):
+		browser = self.browser_with_a_and_b()
+		frappe.db.set_value("User", self.a, "restrict_ip", "192.168.255.254")
+		response = browser.call("list_accounts")
+		self.assertEqual([row["user"] for row in response.json["message"]], [self.b])
+		self.assertNotIn("_server_messages", response.json)
 
 	def test_forged_switch_is_refused(self):
 		browser = self.browser_with_a_and_b()
