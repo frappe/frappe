@@ -73,7 +73,6 @@ frappe.warn = function (
 ) {
 	const d = new frappe.ui.Dialog({
 		title: title,
-		indicator: "red",
 		primary_action_label: primary_label,
 		primary_action: () => {
 			if (proceed_action) proceed_action();
