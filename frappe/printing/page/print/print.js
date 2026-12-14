@@ -422,7 +422,7 @@ frappe.ui.form.PrintView = class {
 		let tasks = [
 			this.set_default_print_format,
 			this.set_default_print_language,
-			this.set_default_letterhead,
+			this.update_letterhead_for_print_format,
 			this.preview,
 		].map((fn) => fn.bind(this));
 
