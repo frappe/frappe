@@ -1188,12 +1188,6 @@ frappe.ui.form.Form = class FrappeForm {
 	}
 
 	_set_linked_docs_message(dialog, message, links) {
-		const max_icons = links.length > 5 ? 4 : links.length;
-		const more = links.length - max_icons;
-		let stack = `<span>${frappe.utils.icon("file-text", "xs")}</span>`.repeat(max_icons);
-		if (more) {
-			stack += `<span class="linked-docs-more">${more}</span>`;
-		}
 		const rows = links
 			.map(
 				(link) => `<a class="linked-docs-row" href="${frappe.utils.get_form_link(
@@ -1209,12 +1203,11 @@ frappe.ui.form.Form = class FrappeForm {
 		const $wrapper = dialog.fields_dict.message.$wrapper;
 		$wrapper.html(`
 			<p class="frappe-confirm-message">${message}</p>
-			<button type="button" class="es-button linked-docs-toggle" data-variant="ghost" data-size="sm" aria-expanded="false">
-				<span class="linked-docs-stack" aria-hidden="true">${stack}</span>
+			<button type="button" class="es-button linked-docs-toggle" data-variant="ghost" data-size="sm" aria-expanded="true">
 				<span>${__("{0} linked documents", [links.length])}</span>
 				${frappe.utils.icon("chevron-down", "sm")}
 			</button>
-			<div class="linked-docs-list" inert>
+			<div class="linked-docs-list is-open">
 				<div><div class="linked-docs-scroll">${rows}</div></div>
 			</div>
 		`);

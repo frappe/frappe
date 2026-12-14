@@ -375,32 +375,6 @@ body.modal-open[style^="padding-right"] {
 	}
 }
 
-.linked-docs-stack {
-	display: flex;
-
-	> span {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: calc(var(--spacing) * 6);
-		height: calc(var(--spacing) * 6);
-		border: 1px solid var(--outline-gray-2);
-		border-radius: var(--radius-full);
-		background: var(--surface-base);
-		color: var(--ink-gray-7);
-	}
-
-	> span + span {
-		margin-left: calc(var(--spacing) * -1);
-	}
-
-	> .linked-docs-more {
-		padding-inline: calc(var(--spacing) * 1.5);
-		font-size: var(--text-xs);
-		font-variant-numeric: tabular-nums;
-	}
-}
-
 .linked-docs-list {
 	display: grid;
 	grid-template-rows: 0fr;
