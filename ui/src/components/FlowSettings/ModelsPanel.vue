@@ -16,10 +16,10 @@
 		:spec="specs.providers"
 		:name="editing"
 		:title="editing ? __('Edit provider') : __('Custom provider')"
-		:back="__('Back to models')"
+		:back="editing ? __('Back to models') : __('Back')"
 		@saved="(doc) => (editing = doc.name)"
 		@deleted="leave"
-		@close="leave"
+		@close="editing ? leave() : connect(null)"
 	/>
 	<SettingsPage
 		v-else-if="view === 'connect'"
