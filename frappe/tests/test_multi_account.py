@@ -329,10 +329,13 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_csrf_token_is_required(self):
 		browser = self.browser_with_a_and_b()
 		browser.enable_csrf()
-		response = browser.call("switch_account", {"n": 0}, headers={"X-Frappe-CSRF-Token": "wrong"})
+		other_port = {"Origin": f"{ORIGIN}:8443", "Sec-Fetch-Site": "same-site"}
+		response = browser.call(
+			"switch_account", {"n": 0}, headers={**other_port, "X-Frappe-CSRF-Token": "wrong"}
+		)
 		self.assertEqual(response.status_code, 400)
 		self.assertEqual(browser.user, self.b)
-		self.assertEqual(browser.switch(0).status_code, 200)
+		self.assertEqual(browser.call("switch_account", {"n": 0}, headers=other_port).status_code, 200)
 		self.assertEqual(browser.user, self.a)
 
 	def test_foreign_origin_is_refused(self):
