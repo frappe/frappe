@@ -283,3 +283,18 @@ class TestFrappeClientErrors(UnitTestCase):
 
 		self.assertIn("DoesNotExistError", message)
 		self.assertIn("Note get_this not found", message)
+
+	def test_response_not_json(self):
+		def raise_decode_error():
+			raise requests.exceptions.JSONDecodeError("Expecting value", "", 0)
+
+		client = FrappeClient.__new__(FrappeClient)
+		response = SimpleNamespace(
+			json=raise_decode_error, status_code=502, text="<html>502 Bad Gateway</html>"
+		)
+		with self.assertRaises(requests.exceptions.JSONDecodeError) as raised:
+			client.post_process(response)
+
+		note = "\n".join(raised.exception.__notes__)
+		self.assertIn("HTTP 502", note)
+		self.assertIn("502 Bad Gateway", note)
