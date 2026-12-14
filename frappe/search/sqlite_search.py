@@ -1663,11 +1663,11 @@ class SQLiteSearch(ABC):
 		terms = query.split()
 		fts_terms = []
 
-		for term in terms:
+		for index, term in enumerate(terms):
 			# Escape special FTS5 characters
 			term = term.replace('"', '""')
 			# Add wildcard for prefix matching
-			if len(term) > MIN_WORD_LENGTH - 1:
+			if index == len(terms) - 1 or len(term) > MIN_WORD_LENGTH - 1:
 				fts_terms.append(f'"{term}"*')
 			else:
 				fts_terms.append(f'"{term}"')

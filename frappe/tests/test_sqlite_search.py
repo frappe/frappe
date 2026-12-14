@@ -391,6 +391,17 @@ class TestSQLiteSearchAPI(IntegrationTestCase):
 		for result in results["results"]:
 			self.assertIn("Python", result["title"])
 
+	def test_partial_last_word_matching(self):
+		note = self.test_notes[0]
+		self.search.build_index()
+
+		for query in ("Python Prog", "Python Pro", "Pyt", "Python Programming Gui"):
+			results = self.search.search(query)["results"]
+			self.assertIn(note.name, [result["name"] for result in results])
+
+		results = self.search.search("Pyt Programming")["results"]
+		self.assertNotIn(note.name, [result["name"] for result in results])
+
 	def test_search_filtering_and_permissions(self):
 		"""Test search filtering and permission-based result filtering."""
 		self.search.build_index()
