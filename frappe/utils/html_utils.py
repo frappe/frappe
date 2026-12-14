@@ -216,7 +216,14 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 _SAFE_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|gif|webp)(?:;[\w.=-]+)*;base64,[A-Za-z0-9+/=]+")
 
 
+# the attributes nh3 checks against url_schemes
+_URL_ATTRIBUTES = frozenset({"href", "src", "action", "ping", "poster"})
+
+
 def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
+	if attr not in _URL_ATTRIBUTES:
+		return value
+
 	if not re.sub(r"[\x00-\x20]", "", value).lower().startswith("data:"):
 		return value
 
