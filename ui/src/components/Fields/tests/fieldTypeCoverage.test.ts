@@ -17,7 +17,6 @@ const LAYOUT = ["Column Break", "Section Break", "Tab Break", "Fold"];
 const FALLS_BACK_TO_TEXT = [
   "Attachment Gallery",
   "Barcode",
-  "Icon",
   "Signature",
   "Vue Component",
 ];

@@ -29,6 +29,10 @@
       "import": "./src/components/EmailAccounts/index.ts",
       "types": "./src/components/EmailAccounts/index.ts"
     },
+    "./IconPicker": {
+      "import": "./src/components/IconPicker/index.ts",
+      "types": "./src/components/IconPicker/index.ts"
+    },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"
