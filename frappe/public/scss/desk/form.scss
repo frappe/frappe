@@ -622,7 +622,8 @@ body.full-width {
 	}
 }
 
-.has-file-script-editor .control-input-wrapper {
+.has-file-script-editor .control-input-wrapper,
+.has-file-script-editor > .icon-btn {
 	display: none;
 }
 
