@@ -57,12 +57,12 @@ it("draws a record panel under its own label with no title", () => {
   expect(root.textContent).toBe("Skills");
 });
 
-it("draws advanced as tabs of the panels the user can read, General last", async () => {
+it("draws advanced as tabs of the panels the user can read, Chat preferences last", async () => {
   readable = (doctype) => doctype !== "Flow Tool";
   mount(() => ({ panel: "advanced" }));
   await settle();
   const tabs = [...root.querySelectorAll("[role=tab]")].map((tab) => tab.textContent?.trim());
-  expect(tabs).toEqual(["Skills", "Triggers", "Memories", "General"]);
+  expect(tabs).toEqual(["Skills", "Triggers", "Memories", "Chat preferences"]);
   expect(root.querySelector("h2")?.textContent).toBe("Advanced");
   expect(root.querySelector("[data-panel=doc]")?.textContent).toBe("Skills");
 });
@@ -90,7 +90,7 @@ it("asks before a tab with unsaved edits is left", async () => {
     await settle();
   };
 
-  await open("General");
+  await open("Chat preferences");
   expect(root.querySelector("[data-panel=general]")).not.toBeNull();
 
   edits.value = true;
