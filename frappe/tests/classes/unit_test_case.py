@@ -85,7 +85,8 @@ class UnitTestCase(unittest.TestCase, BaseTestCase):
 
 		A replacement method must exist and be whitelisted. The old path must accept at least its HTTP
 		methods, and a replacement of a guest method must allow guests too. A replacement route,
-		such as `"GET /api/v2/doctype/{doctype}/count"`, must match a route of the API with that method."""
+		such as `"GET /api/v2/doctype/{doctype}/count"`, must match a route of the API with that method,
+		other than the routes that call a method by its path."""
 		replaced = [
 			fn
 			for fn in vars(module).values()
@@ -119,15 +120,20 @@ class UnitTestCase(unittest.TestCase, BaseTestCase):
 	def _assert_replacement_route_exists(self, route: str) -> None:
 		from werkzeug.exceptions import HTTPException
 
-		from frappe.api import API_URL_MAP
+		from frappe.api import API_URL_MAP, v1, v2
 
 		method, _, path = route.partition(" ")
 		# Fill each `{placeholder}` with a sample value, so the path can match a rule's variable.
 		sample_path = re.sub(r"\{\w+\}", "sample", path)
 		try:
-			API_URL_MAP.bind("localhost").match(sample_path, method=method)
+			endpoint, _arguments = API_URL_MAP.bind("localhost").match(sample_path, method=method)
 		except HTTPException:
 			self.fail(f"{route} is not a route of the API")
+		self.assertNotIn(
+			endpoint,
+			(v1.handle_rpc_call, v2.handle_rpc_call),
+			f"{route} calls a method: pass its dotted path instead",
+		)
 
 	def _compare_field(self, expected: Any, actual: Any, doc: Document, field: str) -> None:
 		msg = f"{field} should be same."

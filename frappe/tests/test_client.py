@@ -5,6 +5,7 @@ from contextlib import suppress
 from unittest.mock import patch
 
 import frappe
+import frappe.desk.reportview
 from frappe.core.doctype.user.test_user import test_user
 from frappe.deprecation_dumpster import FrappeDeprecationWarning
 from frappe.tests import IntegrationTestCase
@@ -446,10 +447,11 @@ class TestClient(IntegrationTestCase):
 			len(deprecations(lambda: frappe.client.set_value("ToDo", todo.name, "description", "rpc"))), 1
 		)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_list("ToDo"))), 1)
+		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
+		frappe.form_dict.doctype = "ToDo"
+		self.assertEqual(len(deprecations(frappe.desk.reportview.get_count)), 1)
 
 	def test_replaced_methods_are_valid(self):
-		import frappe.desk.reportview
-
 		for module in (frappe.client, frappe.desk.reportview):
 			with self.subTest(module=module.__name__):
 				self.assertReplacedMethodsValid(module)

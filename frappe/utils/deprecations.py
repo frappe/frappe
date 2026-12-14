@@ -9,7 +9,7 @@ import logging
 import warnings
 
 import frappe
-from frappe.deprecation_dumpster import FrappeDeprecationWarning
+from frappe.deprecation_dumpster import PendingFrappeDeprecationWarning
 from frappe.deprecation_dumpster import (
 	_old_deprecated as deprecated,
 )
@@ -31,9 +31,9 @@ def log_replaced_calls(fn, replaced_by: str):
 
 	@functools.wraps(fn)
 	def wrapper(*args, **kwargs):
-		if not frappe.in_test:
-			warnings.warn(message, FrappeDeprecationWarning, skip_file_prefixes=skipped_frames)
-			log_replaced_call(path, message)
+		# Pending: ignored outside tests by default, like other deprecations due in a later major.
+		warnings.warn(message, PendingFrappeDeprecationWarning, skip_file_prefixes=skipped_frames)
+		log_replaced_call(path, message)
 		return fn(*args, **kwargs)
 
 	wrapper.replaced_by = replaced_by

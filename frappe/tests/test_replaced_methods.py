@@ -1,12 +1,8 @@
 import inspect
-import os
 import types
-import warnings
-from contextlib import contextmanager
-from unittest.mock import patch
 
 import frappe
-from frappe.deprecation_dumpster import FrappeDeprecationWarning
+from frappe.deprecation_dumpster import PendingFrappeDeprecationWarning
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils import whitelist_for_tests
@@ -73,8 +69,8 @@ class TestReplacedBy(IntegrationTestCase):
 
 	def test_python_call_warns_at_the_call_site_and_logs_once(self):
 		logger = frappe.logger("deprecation").name
-		with not_in_test(), self.assertLogs(logger, "WARNING") as logs:
-			with self.assertWarns(FrappeDeprecationWarning) as warning:
+		with self.assertLogs(logger, "WARNING") as logs:
+			with self.assertWarns(PendingFrappeDeprecationWarning) as warning:
 				get_old_count("ToDo")
 			get_old_count("ToDo")
 
@@ -82,12 +78,6 @@ class TestReplacedBy(IntegrationTestCase):
 		self.assertEqual(len(logs.records), 1)
 		self.assertIn(f"{MODULE}.get_old_count is deprecated", logs.output[0])
 		self.assertIn(f"Use {MODULE}.get_new_count instead", logs.output[0])
-
-	def test_replaced_method_is_quiet_in_tests(self):
-		with warnings.catch_warnings(record=True) as caught:
-			warnings.simplefilter("always")
-			get_old_count("ToDo")
-		self.assertFalse([w for w in caught if issubclass(w.category, FrappeDeprecationWarning)])
 
 	def test_assert_replaced_methods_valid(self):
 		self.assertReplacedMethodsValid(frappe.get_module(MODULE))
@@ -98,6 +88,7 @@ class TestReplacedBy(IntegrationTestCase):
 		missing = make_module(get_count_from_typo=f"{MODULE}.get_new_cuont")
 		missing_route = make_module(get_count_from_no_route="GET /api/v2/doctype/{doctype}/counts")
 		wrong_route_method = make_module(get_count_by_delete="DELETE /api/v2/doctype/{doctype}/count")
+		method_route = make_module(get_count_by_rpc="GET /api/v2/method/frappe.client.get_cuont")
 		no_replaced_methods = types.ModuleType("frappe.tests.empty_module")
 		no_replaced_methods.request = frappe.request  # unbound proxy
 
@@ -107,6 +98,7 @@ class TestReplacedBy(IntegrationTestCase):
 			missing,
 			missing_route,
 			wrong_route_method,
+			method_route,
 			no_replaced_methods,
 		):
 			with self.assertRaises(AssertionError):
@@ -117,7 +109,7 @@ class TestReplacedByOverHTTP(FrappeAPITestCase):
 	def test_http_call_answers_and_logs_once(self):
 		deprecations.logged_replaced_calls.discard((frappe.local.site, f"{MODULE}.get_old_count"))
 		logger = frappe.logger("deprecation").name
-		with not_in_test(), self.assertLogs(logger, "WARNING") as logs:
+		with self.assertLogs(logger, "WARNING") as logs:
 			for _ in range(2):
 				response = self.post(
 					self.method(f"{MODULE}.get_old_count"), {"sid": self.sid, "doctype": "ToDo"}
@@ -126,13 +118,6 @@ class TestReplacedByOverHTTP(FrappeAPITestCase):
 				self.assertEqual(response.json["message"], 1)
 
 		self.assertEqual(len(logs.records), 1)
-
-
-@contextmanager
-def not_in_test():
-	"""Turn off `in_test`, which silences the deprecation; `CI` keeps the test endpoints open."""
-	with patch.object(frappe, "in_test", False), patch.dict(os.environ, {"CI": "1"}):
-		yield
 
 
 def make_module(methods=None, **replaced) -> types.ModuleType:
