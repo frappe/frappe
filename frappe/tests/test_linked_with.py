@@ -303,7 +303,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		# three attempts, two successful: only their hooks survive
@@ -333,7 +332,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		events = [
@@ -361,7 +359,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(compensated, ["blocked"])
@@ -386,7 +383,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(list(frappe.flags.currently_saving), before)
@@ -411,7 +407,6 @@ class TestLinkedWith(IntegrationTestCase):
 					{"doctype": "Parent DocType", "name": "free"},
 				],
 				process,
-				"Processing",
 			)
 			self.assertEqual(frappe.local.message_log, ["kept"])
 		finally:
@@ -433,7 +428,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(attempts, ["locked", "free", "locked"])
