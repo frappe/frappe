@@ -117,7 +117,7 @@ async function get_existing_output(rtl_path, with_map) {
 }
 
 async function write_atomic(file, contents) {
-	const partial = `${file}.partial`;
+	const partial = `${file}.${process.pid}.partial`;
 	await fs.promises.writeFile(partial, contents);
 	await fs.promises.rename(partial, file);
 }
