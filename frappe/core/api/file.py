@@ -143,7 +143,9 @@ def zip_files(files: str):
 
 @frappe.whitelist(methods=["GET"])
 def get_spreadsheet_preview(name: str) -> dict:
-	"""Return the first rows and columns of an .xlsx File's active sheet, and its total data rows and columns."""
+	"""Return the first rows and columns of an .xlsx File's active sheet, and its total data rows and columns.
+
+	`total_rows` is None when the sheet has more rows than shown but no stored size."""
 	file = frappe.get_doc("File", name)
 	file.check_permission("read")
 	if file.get_extension()[1].lower() != ".xlsx":
@@ -170,15 +172,17 @@ def read_spreadsheet_preview(content: bytes) -> dict:
 
 	workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
 	sheet = workbook.active
-	rows = list(sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 1, values_only=True))
-	total_rows = (sheet.max_row or len(rows)) - 1
+	rows = list(sheet.iter_rows(max_row=SPREADSHEET_PREVIEW_ROWS + 2, values_only=True))
+	has_unknown_total = not sheet.max_row and len(rows) > SPREADSHEET_PREVIEW_ROWS + 1
+	total_rows = None if has_unknown_total else max((sheet.max_row or len(rows)) - 1, 0)
 	total_columns = sheet.max_column or max((len(row) for row in rows), default=0)
 	workbook.close()
 	return {
 		"rows": [
-			[get_preview_cell_text(value) for value in row[:SPREADSHEET_PREVIEW_COLUMNS]] for row in rows
+			[get_preview_cell_text(value) for value in row[:SPREADSHEET_PREVIEW_COLUMNS]]
+			for row in rows[: SPREADSHEET_PREVIEW_ROWS + 1]
 		],
-		"total_rows": max(total_rows, 0),
+		"total_rows": total_rows,
 		"total_columns": total_columns,
 	}
 

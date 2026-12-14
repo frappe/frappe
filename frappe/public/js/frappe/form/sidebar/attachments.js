@@ -436,7 +436,7 @@ frappe.ui.form.Attachments = class Attachments {
 		let visible_rows = rows.slice(1, max_rows + 1);
 		let visible_column_count = Math.min(total_columns, max_columns);
 		let visible_row_count = visible_rows.length;
-		let is_row_truncated = total_rows > max_rows;
+		let is_row_truncated = total_rows == null || total_rows > max_rows;
 		let is_column_truncated = total_columns > max_columns;
 
 		let get_cell_html = (value = "", tag = "td") => {
@@ -471,19 +471,18 @@ frappe.ui.form.Attachments = class Attachments {
 			.join("");
 
 		let format_count = (count) => format_number(count, null, 0);
+		let row_total =
+			total_rows == null ? __("{0}+", [format_count(max_rows)]) : format_count(total_rows);
 		let note = "";
 		if (is_row_truncated && is_column_truncated) {
 			note = __("Showing {0} of {1} rows and {2} of {3} columns.", [
 				format_count(visible_row_count),
-				format_count(total_rows),
+				row_total,
 				format_count(visible_column_count),
 				format_count(total_columns),
 			]);
 		} else if (is_row_truncated) {
-			note = __("Showing {0} of {1} rows.", [
-				format_count(visible_row_count),
-				format_count(total_rows),
-			]);
+			note = __("Showing {0} of {1} rows.", [format_count(visible_row_count), row_total]);
 		} else if (is_column_truncated) {
 			note = __("Showing {0} of {1} columns.", [
 				format_count(visible_column_count),
