@@ -2,8 +2,14 @@ import { defineComponent, h, ref } from "vue";
 
 // The real menus open in a portal on pointer events; these stubs draw their items
 // as buttons. The context menu's items show once a right-click reaches its trigger.
+// Grouped options (from `menuOptions`) are drawn flat, each key hint beside its item.
 const items = (options: any[]) =>
-  options.map((o) => h("button", { "data-menu-item": o.label, onClick: o.onClick }, o.label));
+  options
+    .flatMap((o) => o.options ?? [o])
+    .flatMap((o) => [
+      h("button", { "data-menu-item": o.label, onClick: o.onClick }, o.label),
+      o.slots?.suffix ? h("span", { "data-menu-suffix": o.label }, [o.slots.suffix()]) : null,
+    ]);
 
 export const Dropdown = defineComponent({
   props: ["options"],
