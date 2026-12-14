@@ -548,8 +548,8 @@ const report = ({ raw, gzip }) => `${kb(raw)} raw / ${kb(gzip)} gzip`;
 
 const SINGLETON_KEY = "Symbol.for(`frappe-ui.${key}`)";
 
-// an island has its own Vue; a frappe-ui dialog stack shared with the host page is
-// drawn by the host's Vue, so the island's `dialog.*` would show nothing
+// an island's own Vue can't draw a dialog stack shared with the host page; drop this
+// patch once frappe-ui scopes its state: https://github.com/frappe/frappe-ui/issues/1438
 function ownFrappeUIState(scope) {
 	return {
 		name: "island-own-frappe-ui-state",
