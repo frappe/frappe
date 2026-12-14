@@ -136,7 +136,7 @@ frappe.ui.PrintPages = class PrintPages {
 				height - (pages.length ? head : 0) - repeat.reduce((sum, t) => sum + t.height, 0);
 			const fits = total - start <= room - band(tail);
 			const open = (at) => tables.filter((t) => t.top < at - 0.5 && t.bottom > at + 0.5);
-			const reserve = !frame && !fits && total - start <= room;
+			const reserve = !frame?.tFoot && !fits && total - start <= room;
 			let limit = fits ? total : start + room - (reserve ? band(tail) : foot);
 			if (!fits) limit -= Math.max(0, ...open(limit).map((t) => t.foot));
 			if (limit <= start + 1) limit = start + height;
