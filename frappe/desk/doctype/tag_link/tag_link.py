@@ -53,6 +53,11 @@ def get_permission_query_conditions(user: str | None = None) -> str | Criterion:
 		if doctype not in readable_doctypes:
 			continue
 
+		meta = frappe.get_meta(doctype)
+		if meta.issingle or meta.is_virtual:
+			conditions.append(tag_link.document_type == doctype)
+			continue
+
 		visible_names = frappe.qb.get_query(
 			doctype,
 			fields=_cast_autoincrement_name(DocType(doctype).name, doctype),
