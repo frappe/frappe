@@ -490,6 +490,8 @@ class TestReadRecords(IntegrationTestCase):
 			# execute's sandbox can pass a string, and Name is not name
 			("Contact", "Name, email_idz", "Name, email_idz"),
 			("System Settings", ["time_zone", "timezone"], "timezone"),
+			# a section has no value, and Contact does not track who has seen it
+			("Contact", ["contact_section", "_seen"], "contact_section, _seen"),
 		):
 			with (
 				self.subTest(doctype=doctype, fields=fields),
