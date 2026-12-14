@@ -907,7 +907,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 			);
 		} else if (status === "Cancel") {
 			let add_cancel_button = () => {
-				this.page.set_secondary_action(__(status), function () {
+				this.page.set_secondary_action(__(status, null, this.frm.doctype), function () {
 					me.frm.savecancel(this);
 				});
 			};
@@ -945,7 +945,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 				Update: "pencil",
 			}[status];
 
-			this.page.set_primary_action(__(status), click, icon);
+			this.page.set_primary_action(__(status, null, this.frm.doctype), click, icon);
 		}
 
 		this.template_manager.setup_buttons();

@@ -1115,7 +1115,7 @@ frappe.ui.form.Form = class FrappeForm {
 		return new Promise((resolve) => {
 			this.validate_form_action("Submit");
 			frappe.confirm(
-				__("Permanently Submit {0}?", [this.docname]),
+				__("Permanently Submit {0}?", [this.docname], this.doctype),
 				function () {
 					frappe.validated = true;
 					me.script_manager.trigger("before_submit").then(function () {
@@ -1347,7 +1347,7 @@ frappe.ui.form.Form = class FrappeForm {
 			// destructive: red primary via frappe.warn
 			const d = frappe.warn(
 				__("Confirm"),
-				__("Permanently Cancel {0}?", [this.docname]),
+				__("Permanently Cancel {0}?", [this.docname], this.doctype),
 				cancel_doc,
 				__("Yes"),
 				false,
