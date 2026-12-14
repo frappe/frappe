@@ -615,6 +615,7 @@ class TestEmailAccount(IntegrationTestCase):
 				"did not accept the login details. Details: LOGIN failed.",
 			),
 			(poplib.error_proto(b"-ERR [AUTH] Bad login"), "did not accept the login"),
+			(poplib.error_proto(b"-ERR [AUTH] Mot de passe incorrect \xe9"), "did not accept the login"),
 			(imaplib.IMAP4.error("Mailbox is locked"), "returned an error. Details: Mailbox is locked"),
 		):
 			self.assertIn(message, get_connection_error_message(error))

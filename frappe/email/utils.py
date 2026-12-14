@@ -65,4 +65,8 @@ def is_login_error(error: Exception) -> bool:
 
 def get_server_reply(error: Exception) -> str:
 	# poplib passes the server's reply as bytes
-	return cstr(error.args[0]) if error.args and isinstance(error.args[0], bytes) else cstr(error)
+	return (
+		error.args[0].decode("utf-8", "replace")
+		if error.args and isinstance(error.args[0], bytes)
+		else cstr(error)
+	)
