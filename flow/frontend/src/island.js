@@ -1,3 +1,4 @@
+import "./translateGlobal.js";
 import { createWebHistory } from "vue-router";
 import { mountVueIsland } from "@framework/ui/island";
 import { frappeRequest, setConfig } from "frappe-ui";
