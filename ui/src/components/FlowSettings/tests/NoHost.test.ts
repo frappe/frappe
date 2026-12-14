@@ -97,14 +97,15 @@ it("loads boot once for two panels, shows its error, and Retry updates both", as
   expect(call).toHaveBeenCalledTimes(2);
   for (const root of [a, b]) {
     expect(root.textContent).not.toContain("Could not load the settings");
-    expect(root.textContent).toContain("Ann Lee");
+    expect(root.textContent).toContain("Show each step separately");
   }
 });
 
-it("hides Theme and saves the steps switch through set_prefs, with a toast on failure", async () => {
+it("hides Theme and who is signed in, and saves the steps switch through set_prefs, with a toast on failure", async () => {
   call.mockResolvedValueOnce(BOOT);
   const root = await mount(() => import("../GeneralPanel.vue"));
-  expect(root.textContent).toContain("Ann Lee");
+  expect(root.textContent).toContain("Your preferences.");
+  expect(root.textContent).not.toContain("Ann Lee");
   expect(root.textContent).not.toContain("Theme");
 
   const toggle = root.querySelector<HTMLElement>("[role=switch]")!;
