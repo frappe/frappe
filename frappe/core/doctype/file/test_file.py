@@ -2290,3 +2290,22 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 
 		self.assertEqual(len(preview["rows"][0]), 20)
 		self.assertEqual(preview["total_columns"], 30)
+
+	def test_unknown_total_when_sheet_has_no_size(self):
+		from io import BytesIO
+
+		from openpyxl import Workbook
+
+		workbook = Workbook(write_only=True)
+		sheet = workbook.create_sheet()
+		for i in range(150):
+			sheet.append([f"Row {i}"])
+		content = BytesIO()
+		workbook.save(content)
+
+		file = self.attach_xlsx(content.getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertIsNone(preview["total_rows"])
