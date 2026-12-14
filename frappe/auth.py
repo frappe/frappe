@@ -152,13 +152,14 @@ class HTTPRequest:
 def is_from_other_origin() -> bool:
 	"""Whether the browser marks this request as sent by a page on another origin. Browsers set
 	`Sec-Fetch-Site` (secure origins) or `Origin`, and a page cannot change them; scripts send neither.
-	When `Host` has no port (a proxy may drop it), only the hostname of `Origin` is compared."""
+	When `Host` has no port (a proxy may drop it), only the hostname of `Origin` is compared.
+	The raw `Host` header is used: Werkzeug's `request.host` is empty for a name such as `site_2`."""
 	if fetch_site := frappe.get_request_header("Sec-Fetch-Site"):
 		return fetch_site not in ("same-origin", "none")
 	if not (origin := frappe.get_request_header("Origin")):
 		return False
 	try:
-		origin, host = urlparse(origin), urlparse(f"//{frappe.request.host}")
+		origin, host = urlparse(origin), urlparse("//" + frappe.get_request_header("Host", ""))
 		if not host.port:
 			return origin.hostname != host.hostname
 		return origin.netloc != host.netloc
