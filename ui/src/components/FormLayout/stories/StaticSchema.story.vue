@@ -68,6 +68,7 @@ const doc = reactive<Record<string, any>>({
 	// Select field writes it; their `ui.props.view` getters read it back).
 	editor_view: "auto",
 	reference_id: "REF-0001",
+	tab_icon: "mail",
 	owner: "admin@example.com",
 	quantity: 1234,
 	amount: 1234567.5,
@@ -333,6 +334,12 @@ const layout: FormLayoutSchema = [
 								fieldname: "brand_color",
 								fieldtype: "Color",
 								label: "Brand colour",
+							},
+							// Stores a bare name: a Lucide icon or a Custom Icon's `icon_name`.
+							{
+								fieldname: "tab_icon",
+								fieldtype: "Icon",
+								label: "Tab icon",
 							},
 							// `options` names the sibling field holding this row's currency code.
 							{
