@@ -92,12 +92,19 @@ def provider_error_from_http(
 ) -> ProviderError:
 	"""Classify a native provider HTTP response."""
 	detail = provider_error_detail(body) or f"HTTP {status_code}"
-	return _classify_untyped(
+	error = _classify_untyped(
 		provider=provider,
 		detail=detail,
 		status_code=status_code,
 		headers=headers,
 	)
+	if error.kind == "rate_limit" and error.retry_after_seconds is None:
+		# OpenRouter puts the reset time in the body
+		raw = body.decode(errors="replace") if isinstance(body, bytes) else body
+		error.retry_after_seconds = _rate_limit_reset_seconds(
+			raw if isinstance(raw, str) else json.dumps(raw)
+		)
+	return error
 
 
 def normalize_provider_error(error: Exception, *, provider: str) -> ProviderError:
@@ -229,10 +236,32 @@ def provider_error_detail(value: Any) -> str:
 		# and by flow's own HTTP boundary.
 		for key in ("type", "code", "message", "detail"):
 			item = source.get(key)
+			if key in ("message", "detail") and isinstance(item, (Mapping, list)):
+				item = _faults(item)  # Mistral and FastAPI send a list
 			# Anthropic's envelope types every error body "error": it says nothing
 			if isinstance(item, str) and item.strip() and item.strip() != "error":
 				parts.append(item.strip())
+		# OpenRouter: the upstream provider's message
+		metadata = source.get("metadata")
+		raw = metadata.get("raw") if isinstance(metadata, Mapping) else None
+		if isinstance(raw, (Mapping, list)):
+			raw = json.dumps(raw)
+		if isinstance(raw, str) and raw.strip():
+			parts.append(raw.strip())
 	return ": ".join(dict.fromkeys(parts))
+
+
+def _faults(value: Mapping | list) -> str:
+	"""Each fault's place and message; never the refused value, which may hold a key."""
+	faults = value.get("detail") if isinstance(value, Mapping) else value
+	if not isinstance(faults, list):
+		return ""
+	said = []
+	for fault in faults:
+		if isinstance(fault, Mapping) and isinstance(fault.get("msg"), str):
+			where = ".".join(str(part) for part in fault.get("loc") or ())
+			said.append(f"{where}: {fault['msg']}" if where else fault["msg"])
+	return "; ".join(said)
 
 
 def _classify_untyped(

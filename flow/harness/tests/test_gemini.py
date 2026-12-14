@@ -20,13 +20,13 @@ from flow_harness.model.catalog import ModelFacts
 from flow_harness.model.provider_apis.gemini import GeminiModel, _gemini_messages
 
 
-def _facts(*thinking: dict) -> ModelFacts:
+def _facts(*thinking: dict, thinks: bool = True) -> ModelFacts:
 	return ModelFacts(
 		context_window=1_048_576,
 		max_output_tokens=65_536,
 		supports_images=True,
 		prices={"input": 2, "output": 12, "cache_read": 0.2},
-		thinking=thinking,
+		thinking=list(thinking) if thinks else None,
 	)
 
 
@@ -34,7 +34,8 @@ LEVELS = _facts({"type": "effort", "values": ["low", "medium", "high"]})
 FLASH_25 = _facts({"type": "toggle"}, {"type": "budget_tokens", "min": 0, "max": 24576})
 PRO_25 = _facts({"type": "budget_tokens", "min": 128, "max": 32768})
 TOGGLE = _facts({"type": "toggle"})
-PLAIN = _facts()
+PLAIN = _facts(thinks=False)
+UNLISTED_LEVELS = _facts()  # thinks, without listing how
 TOOL = {"type": "function", "function": {"name": "read", "description": "Read a file", "parameters": {}}}
 IMAGE = AttachmentContent(id="a1", kind="image", name="shot.jpg", mime_type="image/jpeg", size=2)
 STOP = {"candidates": [{"finishReason": "STOP"}]}
@@ -178,6 +179,10 @@ async def test_a_param_goes_where_the_api_reads_it():
 		(None, "max", {"includeThoughts": True, "thinkingLevel": "high"}),
 		(None, "off", None),
 		(None, None, None),
+		# and so does one that thinks without listing how, its thinking shown when no level is asked
+		(UNLISTED_LEVELS, "max", {"includeThoughts": True, "thinkingLevel": "high"}),
+		(UNLISTED_LEVELS, "off", None),
+		(UNLISTED_LEVELS, None, {"includeThoughts": True}),
 		(LEVELS, "loud", {"includeThoughts": True}),
 	],
 )

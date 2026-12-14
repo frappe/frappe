@@ -26,6 +26,16 @@ THINKS = ModelFacts(
 	prices={"input": 2, "output": 10, "cache_read": 0.2},
 	thinking=[{"type": "effort", "values": ["none", "low", "medium", "high"]}],
 )
+NO_STOP = ModelFacts(
+	context_window=272_000,
+	max_output_tokens=128_000,
+	supports_images=True,
+	prices={},
+	thinking=[{"type": "effort", "values": ["low", "medium", "high"]}],
+)
+UNLISTED_LEVELS = ModelFacts(
+	context_window=None, max_output_tokens=None, supports_images=True, prices={}, thinking=[]
+)
 PLAIN = ModelFacts(context_window=128_000, max_output_tokens=16_000, supports_images=True, prices={})
 COMPLETED = {"type": "response.completed", "response": {"id": "resp_1", "model": "gpt-x"}}
 TOOL = {"type": "function", "function": {"name": "read", "description": "", "parameters": {"type": "object"}}}
@@ -136,8 +146,13 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 		(PLAIN, {"reasoning_effort": "high"}, None, None),
 		(PLAIN, {"reasoning_effort": "off"}, None, None),
 		(PLAIN, {}, None, None),
+		# a model that cannot stop thinking gets its lowest level
+		(NO_STOP, {"reasoning_effort": "off"}, {"effort": "low"}, encrypted),
 		# a model the list does not know gets the level as asked
 		(None, {"reasoning_effort": "xhigh"}, {"effort": "xhigh", **summarized}, encrypted),
+		# and so does one that thinks without listing its levels
+		(UNLISTED_LEVELS, {"reasoning_effort": "xhigh"}, {"effort": "xhigh", **summarized}, encrypted),
+		(UNLISTED_LEVELS, {"reasoning_effort": "off"}, None, None),
 		(None, {"reasoning_effort": "off"}, None, None),
 		(None, {}, None, None),
 		# a value that is no level of Flow's goes as written
@@ -184,7 +199,13 @@ def test_a_turns_item_ids_go_back_with_its_reasoning_or_not_at_all():
 			"id": item_id,
 		}
 
-	call = {"type": "function_call", "call_id": "call_1", "name": "read", "arguments": "{}"}
+	call = {
+		"type": "function_call",
+		"call_id": "call_1",
+		"name": "read",
+		"arguments": "{}",
+		"status": "completed",
+	}
 	result = {"type": "function_call_output", "call_id": "call_1", "output": "ok"}
 
 	readable = ThinkingContent(thinking="plan", provider_state={"item": reasoning})

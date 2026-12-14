@@ -205,6 +205,30 @@ def test_openrouter_rate_limit_waits_until_its_reset(monkeypatch):
 
 		assert (error.kind, error.retryable) == ("rate_limit", True)
 		assert error.retry_after_seconds == wait
+		# and the same from Flow's own client, which reads the body itself
+		for raw in (json.dumps(body).encode(), json.dumps(body), body):
+			error = provider_error_from_http(status_code=429, provider="openrouter", body=raw)
+			assert (error.kind, error.retryable, error.retry_after_seconds) == ("rate_limit", True, wait)
+
+	# a header's wait stands over the body's
+	error = provider_error_from_http(
+		status_code=429, provider="openrouter", body=body, headers={"retry-after": "2"}
+	)
+	assert error.retry_after_seconds == 2
+	# and only a rate limit waits for it
+	down = {"error": {"message": "upstream is down", "metadata": body["error"]["metadata"]}}
+	error = provider_error_from_http(status_code=503, provider="openrouter", body=down)
+	assert error.retry_after_seconds is None
+
+	# the provider's own error may come whole, not as text
+	for raw in ({"error": "prompt is too long"}, ["prompt is too long"]):
+		long = {"error": {"message": "Provider returned error", "metadata": {"raw": raw}}}
+		error = provider_error_from_http(status_code=400, provider="openrouter", body=long)
+		assert error.kind == "context_overflow"
+	blank = {"error": {"message": "Provider returned error", "metadata": {"raw": " "}}}
+	assert provider_error_from_http(status_code=400, provider="openrouter", body=blank).detail == (
+		"Provider returned error"
+	)
 
 
 def test_a_provider_message_is_read_out_of_litellms_wrapping():
@@ -273,3 +297,34 @@ def test_a_run_error_says_what_the_provider_said_under_its_name():
 	assert _run_error(failure("openai", None)).message == "OpenAI API: credit balance exhausted"
 	assert _run_error(failure("grove")).status_code == 402
 	assert _run_error(RuntimeError("boom")).message == "RuntimeError: boom"
+
+
+def test_a_refused_field_listed_as_faults_is_shown_without_its_value():
+	fault = {
+		"type": "extra_forbidden",
+		"loc": ["body", "stream_options"],
+		"msg": "Extra inputs are not permitted",
+		"input": "sk-secret",
+	}
+	for body in (
+		{"detail": [fault]},
+		{"object": "error", "message": {"detail": [fault]}, "type": "invalid_request_error"},
+	):
+		error = provider_error_from_http(status_code=422, provider="mistral", body=json.dumps(body).encode())
+		assert "body.stream_options: Extra inputs are not permitted" in error.detail
+		assert "sk-secret" not in error.detail
+		assert (error.kind, error.retryable) == ("invalid_request", False)
+	# an empty one adds nothing
+	assert (
+		provider_error_from_http(status_code=422, provider="mistral", body={"detail": []}).detail
+		== "HTTP 422"
+	)
+
+
+def test_an_in_stream_code_that_is_no_http_status_is_not_read_as_one():
+	from flow_harness.model.provider_apis.provider_api import _stream_error
+
+	balance = {"error": {"code": 1113, "message": "Insufficient balance"}}
+	error = _stream_error(balance, "acme")
+	assert error.status_code is None and "Insufficient balance" in error.detail
+	assert _stream_error({"error": {"code": 429, "message": "slow down"}}, "acme").kind == "rate_limit"

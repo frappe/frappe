@@ -12,13 +12,14 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import httpx
 
 from flow_harness.events import (
 	AnyEvent,
 	AssistantMessage,
+	ReasoningEffort,
 	StopReason,
 	TextContent,
 	TextDelta,
@@ -128,6 +129,14 @@ class LiteLLMModel(Model):
 			**self._params,
 			**(request.params or {}),
 		}
+		effort = kwargs.pop("reasoning_effort", None)
+		if effort == "off":  # no portable off switch: keep the model's own level
+			effort = self._params.get("reasoning_effort")
+		if effort in get_args(ReasoningEffort):
+			if effort != "off":
+				kwargs.update(_litellm_params(self.name, effort) or {})
+		elif effort is not None:
+			kwargs["reasoning_effort"] = effort
 		if self._api_key:
 			kwargs["api_key"] = self._api_key
 		if self._api_base:
@@ -239,6 +248,42 @@ def _completion_timeout(kwargs: Mapping[str, Any]) -> float | None:
 	if isinstance(timeout, httpx.Timeout):
 		return timeout.read
 	return float(timeout)
+
+
+def _litellm_params(model: str, effort: ReasoningEffort) -> dict[str, Any] | None:
+	"""LiteLLM's unified param, clamped to what the model supports.
+
+	Models litellm does not know (gateway ids behind a custom base), or whose
+	provider it lists without the param (custom_openai/openai/gpt-x), skip its
+	client-side support guard via allowed_openai_params; the provider decides.
+	"""
+	info = _model_info(model)
+	if info is None:
+		return {"reasoning_effort": effort, "allowed_openai_params": ["reasoning_effort"]}
+	if not info.get("supports_reasoning"):
+		return None
+	# litellm's own policy: xhigh/max are opt-in per model, minimal/low opt-out.
+	if effort == "max" and not info.get("supports_max_reasoning_effort"):
+		effort = "xhigh"
+	if effort == "xhigh" and not info.get("supports_xhigh_reasoning_effort"):
+		effort = "high"
+	if effort == "minimal" and info.get("supports_minimal_reasoning_effort") is False:
+		effort = "low"
+	if effort == "low" and info.get("supports_low_reasoning_effort") is False:
+		effort = "medium"
+	supported = info.get("supported_openai_params")
+	if supported is not None and "reasoning_effort" not in supported:
+		return {"reasoning_effort": effort, "allowed_openai_params": ["reasoning_effort"]}
+	return {"reasoning_effort": effort}
+
+
+def _model_info(model: str) -> dict[str, Any] | None:
+	litellm = load_litellm()
+
+	try:
+		return dict(litellm.get_model_info(model))
+	except Exception:
+		return None
 
 
 def load_litellm():

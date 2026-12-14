@@ -239,11 +239,12 @@ async def test_a_thinking_level_goes_out_in_anthropics_fields_as_the_model_takes
 		("claude-opus-5", "max", "max"),
 		("claude-sonnet-4-6", "xhigh", "high"),
 		("claude-sonnet-4-6", "max", "max"),
-		# one too new for the bundled list is asked as given
-		("claude-opus-9", "minimal", "low"),
-		("claude-opus-9", "xhigh", "xhigh"),
 	):
 		assert await thinking(model, effort) == {"thinking": summarized, "output_config": {"effort": level}}
+	# one too new for the bundled list thinks only as its own params say, as in pi
+	assert await thinking("claude-opus-9", "high") == {}
+	own = await thinking("claude-opus-9", "high", params={"reasoning_effort": "xhigh"})
+	assert own == {"thinking": summarized, "output_config": {"effort": "xhigh"}}
 	# an older one takes a token budget, whether or not it also takes an effort
 	for model in ("claude-haiku-4-5", "claude-opus-4-5"):
 		for effort, budget in (("minimal", 1024), ("medium", 8192), ("high", 16384), ("max", 16384)):

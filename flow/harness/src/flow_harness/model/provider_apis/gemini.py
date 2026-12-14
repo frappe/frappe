@@ -12,11 +12,9 @@ from __future__ import annotations
 import base64
 import re
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, get_args
-
-import httpx
 
 from flow_harness.events import (
 	AnyEvent,
@@ -34,7 +32,6 @@ from flow_harness.events import (
 	UserMessage,
 )
 from flow_harness.model.base import ModelRequest
-from flow_harness.model.cancellation import aclose
 from flow_harness.model.catalog import ModelFacts
 from flow_harness.model.content import (
 	TOOL_IMAGE_PREFACE,
@@ -43,7 +40,7 @@ from flow_harness.model.content import (
 	resolve_user_content,
 	tool_result_text,
 )
-from flow_harness.model.errors import ProviderError, provider_error_from_http
+from flow_harness.model.errors import ProviderError
 from flow_harness.model.provider_apis.chat_completions import _nearest_effort
 from flow_harness.model.provider_apis.provider_api import ProviderApiModel, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
@@ -100,21 +97,6 @@ class GeminiModel(ProviderApiModel):
 			provider=self.provider,
 		)
 
-	async def _chunks(self, response: httpx.Response) -> AsyncIterator[dict]:
-		"""The stream's chunks; an error in it is raised by its HTTP code, which says whether
-		to try again."""
-		chunks = super()._chunks(response)
-		try:
-			async for chunk in chunks:
-				error = chunk.get("error")
-				if isinstance(error, Mapping) and isinstance(error.get("code"), int):
-					raise provider_error_from_http(
-						status_code=error["code"], provider=self.provider, body=chunk
-					)
-				yield chunk
-		finally:
-			await aclose(chunks)
-
 
 def _thinking_config(effort: Any, model: GeminiModel, output_cap: int | None) -> dict[str, Any]:
 	"""A thinking level in Gemini's fields: a level for a model that has levels, a token budget
@@ -122,7 +104,10 @@ def _thinking_config(effort: Any, model: GeminiModel, output_cap: int | None) ->
 	if effort not in get_args(ReasoningEffort):
 		effort = None
 	facts = model._facts
-	if facts is None:
+	# unlisted, or thinks without listed options
+	if facts is None or facts.thinking == []:
+		if effort is None and facts is not None:
+			return {"includeThoughts": True}
 		if effort in {None, "off"} or _is_old(model):
 			return {}
 		# not in the bundled list: taken for a newer Gemini, and each of those has these levels

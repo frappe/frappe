@@ -66,10 +66,14 @@ class ProviderApiModel(Model):
 		self.model = name
 		self.provider = provider
 		self._model_id = model_id  # the provider's own name for the model
-		self._url = f"{api_base.rstrip('/')}{self.path}"
-		self._api_key = api_key
-		self._headers = headers or {}
-		self._params = params or {}
+		base = api_base.rstrip("/").removesuffix(self.path)
+		if self.path.startswith("/v1/"):
+			base = base.removesuffix("/v1")
+		self._url = f"{base}{self.path}"
+		self._api_key = api_key.strip() if api_key else None
+		params = dict(params or {})
+		self._headers = {**(headers or {}), **(params.pop("headers", None) or {})}
+		self._params = params
 		self._facts = facts
 		self._client = client
 
@@ -86,7 +90,11 @@ class ProviderApiModel(Model):
 		return self._facts.max_output_tokens if self._facts else None
 
 	async def run(self, request: ModelRequest) -> AsyncIterator[AnyEvent]:
-		params = {**self._params, **(request.params or {})}
+		call_params = dict(request.params or {})
+		if self._facts is None and call_params.get("reasoning_effort") != "off":
+			# an unlisted model thinks only as its own params say
+			call_params.pop("reasoning_effort", None)
+		params = {**self._params, **call_params}
 		timeout = float(params.pop("timeout", None) or IDLE_TIMEOUT_SECONDS)
 		payload = self._payload(request, params)
 		# only tests pass a client; one made here is closed when the call ends
@@ -132,11 +140,15 @@ class ProviderApiModel(Model):
 		"""One provider attempt."""
 		if request.cancellation is not None and request.cancellation.is_set():
 			raise ModelCancelled
+		headers = self._request_headers()
+		if "content-type" not in {name.lower() for name in headers}:
+			headers = {**headers, "content-type": "application/json"}
 		stream_context = client.stream(
 			"POST",
 			self._url,
-			json=payload,
-			headers=self._request_headers(),
+			# escaped: httpx's encoder fails on half an emoji
+			content=json.dumps(payload, separators=(",", ":")).encode(),
+			headers=headers,
 			timeout=timeout,
 			follow_redirects=True,
 		)
@@ -158,8 +170,7 @@ class ProviderApiModel(Model):
 				chunks = iterate_with_cancellation(self._chunks(response), request.cancellation, timeout)
 				async for chunk in chunks:
 					if chunk.get("error"):
-						detail = provider_error_detail(chunk) or "The provider ended the stream with an error"
-						raise normalize_provider_error(RuntimeError(detail), provider=self.provider)
+						raise _stream_error(chunk, self.provider)
 					for event in assembler.add_chunk(chunk):
 						yield event
 			except ModelCancelled:
@@ -178,6 +189,15 @@ class ProviderApiModel(Model):
 				)
 			yield assembler.assistant_message(self)
 			yield assembler.usage(self._facts)
+		except (httpx.LocalProtocolError, UnicodeEncodeError):
+			# httpx's message quotes the header, which may be the key
+			raise ProviderError(
+				kind="invalid_request",
+				retryable=False,
+				status_code=None,
+				provider=self.provider,
+				detail="The request could not be sent: the API key or a header has a character that is not allowed",
+			) from None
 		except (httpx.HTTPError, TimeoutError) as exc:
 			raise normalize_provider_error(exc, provider=self.provider) from exc
 		finally:
@@ -187,6 +207,16 @@ class ProviderApiModel(Model):
 	def _chunks(self, response: httpx.Response) -> AsyncIterator[dict]:
 		"""The chunks of the stream."""
 		return _iter_chunks(response)
+
+
+def _stream_error(chunk: Mapping[str, Any], provider: str) -> ProviderError:
+	"""An in-stream error; OpenRouter and Gemini give an HTTP status as its code."""
+	error = chunk["error"]
+	code = error.get("code") if isinstance(error, Mapping) else None
+	if isinstance(code, int) and not isinstance(code, bool) and 100 <= code < 600:
+		return provider_error_from_http(status_code=code, provider=provider, body=chunk)
+	detail = provider_error_detail(chunk) or "The provider ended the stream with an error"
+	return normalize_provider_error(RuntimeError(detail), provider=provider)
 
 
 @functools.cache

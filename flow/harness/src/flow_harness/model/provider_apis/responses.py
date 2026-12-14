@@ -105,17 +105,22 @@ class ResponsesModel(ProviderApiModel):
 
 
 def _thinking_params(effort: Any, model: ResponsesModel) -> dict[str, Any]:
-	"""A thinking level as `reasoning.effort`, at a level the model has; without `summary` the
-	thinking stays hidden. A model that is not in the bundled list gets the level as asked."""
+	"""The nearest level the model has; an unlisted model gets the level as asked. Without
+	`summary` the thinking stays hidden."""
 	if effort is None:
 		return {}
 	facts = model._facts
 	efforts = facts.efforts if facts else []
 	if effort == "off":
-		return {"reasoning": {"effort": "none"}} if "none" in efforts else {}
+		# no off switch: the lowest level
+		level = "none" if "none" in efforts else _nearest_effort("minimal", efforts)
+		return {"reasoning": {"effort": level}} if level else {}
 	if effort not in _EFFORT_LADDER:
 		return {"reasoning": {"effort": effort}}  # any other value goes as written
-	level = _nearest_effort(effort, efforts) if facts is not None else effort
+	if facts is None or (facts.thinking is not None and not efforts):
+		level = effort
+	else:
+		level = _nearest_effort(effort, efforts)
 	return {"reasoning": {"effort": level, "summary": "auto"}} if level else {}
 
 
@@ -515,6 +520,8 @@ def _function_call_item(call: ToolCall, *, with_item_id: bool) -> dict:
 		"call_id": call.id,
 		"name": call.name,
 		"arguments": json.dumps(call.arguments),
+		# as returned: the newest models need it to keep thinking after a call
+		"status": "completed",
 	}
 	state = call.provider_state
 	item_id = state.get("item_id") if isinstance(state, dict) else None

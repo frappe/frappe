@@ -1,0 +1,67 @@
+"""Providers that need only an address and a key. Models are named `<provider>/<model-id>`."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from flow_harness.model.base import Model
+from flow_harness.model.catalog import model_facts
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
+from flow_harness.model.provider_apis.gemini import GeminiModel
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel
+from flow_harness.model.provider_apis.responses import ResponsesModel
+
+APIS: dict[str, type[ProviderApiModel]] = {
+	build.api: build for build in (ChatCompletionsModel, AnthropicMessagesModel, ResponsesModel, GeminiModel)
+}
+
+# provider -> (API, default address)
+PROVIDERS: dict[str, tuple[str, str | None]] = {
+	"openai": ("responses", "https://api.openai.com/v1"),
+	"anthropic": ("anthropic_messages", "https://api.anthropic.com"),
+	"gemini": ("gemini", "https://generativelanguage.googleapis.com/v1beta"),
+	"deepseek": ("chat_completions", "https://api.deepseek.com"),
+	"groq": ("chat_completions", "https://api.groq.com/openai/v1"),
+	"cerebras": ("chat_completions", "https://api.cerebras.ai/v1"),
+	"xai": ("chat_completions", "https://api.x.ai/v1"),
+	"openrouter": ("chat_completions", "https://openrouter.ai/api/v1"),
+	"mistral": ("chat_completions", "https://api.mistral.ai/v1"),
+	"ollama": ("chat_completions", "http://localhost:11434"),
+	"ollama_chat": ("chat_completions", "http://localhost:11434"),
+}
+
+
+def provider_model(
+	name: str,
+	*,
+	api: str | None = None,
+	api_key: str | None = None,
+	api_base: str | None = None,
+	headers: dict[str, str] | None = None,
+	params: dict[str, Any] | None = None,
+) -> Model:
+	"""`api` is for a custom provider, which must give its address."""
+	provider, _, model_id = name.partition("/")
+	api, base = PROVIDERS.get(provider) or (api, None)
+	base = api_base or base
+	if api not in APIS:
+		raise ValueError(f"Unknown API {api!r}: use one of {', '.join(APIS)}")
+	if not model_id or not base:
+		raise ValueError(f"{provider} models are named `{provider}/<model-id>` and need a base URL")
+	if provider.startswith("ollama"):
+		# Ollama's OpenAI API is under /v1
+		root = base.rstrip("/").removesuffix("/chat/completions").removesuffix("/v1").removesuffix("/api")
+		base = f"{root}/v1"
+	# fall back to the id after the prefix (custom/openai/gpt-x)
+	facts = model_facts(name) or model_facts(model_id)
+	return APIS[api](
+		name,
+		provider=provider,
+		model_id=model_id,
+		api_base=base,
+		api_key=api_key,
+		headers=headers,
+		params=params,
+		facts=facts,
+	)
