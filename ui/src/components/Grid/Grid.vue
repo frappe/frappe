@@ -535,22 +535,27 @@ function rowMenu(row: Record<string, any>, index: number): ActionMenuItem[] {
 		{
 			label: __("Insert Above"),
 			icon: "lucide-arrow-up",
-			shortcut: "Mod+ArrowUp",
+			shortcut: rowShortcutHint("Mod+ArrowUp"),
 			onClick: () => runRowAction("insertAbove", index),
 		},
 		{
 			label: __("Insert Below"),
 			icon: "lucide-arrow-down",
-			shortcut: "Mod+ArrowDown",
+			shortcut: rowShortcutHint("Mod+ArrowDown"),
 			onClick: () => runRowAction("insertBelow", index),
 		},
 		{
 			label: __("Duplicate"),
 			icon: "lucide-copy",
-			shortcut: "Shift+Alt+ArrowDown",
+			shortcut: rowShortcutHint("Shift+Alt+ArrowDown"),
 			onClick: () => runRowAction("duplicate", index),
 		},
 	];
+}
+
+// The row keys work only while cells take typing (see onCellKeydown).
+function rowShortcutHint(combo: string) {
+	return cellsReadOnly.value ? undefined : combo;
 }
 
 function rowMenuOptions(row: Record<string, any>, index: number) {
