@@ -176,8 +176,9 @@ test.describe("Flow settings lists in the Cmd+I panel", () => {
 	// /settings opens a 6xl dialog, so only a narrow window makes the list narrow
 	test.use({ viewport: { width: 700, height: 900 } });
 	test("the switch column folds away beside the page", async ({ page }) => {
-		// an app's page, since this site's Desk still asks for its setup
-		await page.goto("/helpdesk");
+		// a Desk page, as flow_launcher.spec.js opens: the test site has no other app
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.frappe?.app && frappe.request.ajax_count === 0);
 		await expect(page.locator("flow-launcher")).toBeAttached();
 		await page.keyboard.press("Control+i");
 		const island = page.locator("flow-launcher .frappe-island");

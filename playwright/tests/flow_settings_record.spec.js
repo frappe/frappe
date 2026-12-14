@@ -61,8 +61,9 @@ async function shot(page, name) {
 
 async function openSettings(page, tab, { panel = false } = {}) {
 	if (panel) {
-		// an app's page, since this site's Desk still asks for its setup
-		await page.goto("/helpdesk");
+		// a Desk page, as flow_launcher.spec.js opens: the test site has no other app
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.frappe?.app && frappe.request.ajax_count === 0);
 		await expect(page.locator("flow-launcher")).toBeAttached();
 		await page.keyboard.press("Control+i");
 		const island = page.locator("flow-launcher .frappe-island");

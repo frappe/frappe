@@ -170,8 +170,11 @@ for (const [viewport, size] of [
 	test.describe(`Turning a Flow record off in the Cmd+I panel, ${viewport}`, () => {
 		test.use({ viewport: size, hasTouch: viewport === "phone" });
 		test("the confirm opens in the panel's shadow root", async ({ page, admin }) => {
-			// an app's page, since this site's Desk still asks for its setup
-			await page.goto("/helpdesk");
+			// a Desk page, as flow_launcher.spec.js opens: the test site has no other app
+			await page.goto("/desk/todo");
+			await page.waitForFunction(
+				() => window.frappe?.app && frappe.request.ajax_count === 0
+			);
 			await expect(page.locator("flow-launcher")).toBeAttached();
 			await page.keyboard.press("Control+i");
 			const island = page.locator("flow-launcher .frappe-island");

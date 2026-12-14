@@ -62,8 +62,9 @@ for (const [device, viewport] of [
 			(path) => localStorage.setItem("flow_launcher", JSON.stringify({ open: true, path })),
 			`/models/${MODEL}`
 		);
-		// an app's page, since this site's Desk still asks for its setup
-		await page.goto("/helpdesk");
+		// a Desk page, as flow_launcher.spec.js opens: the test site has no other app
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.frappe?.app && frappe.request.ajax_count === 0);
 		const island = page.locator("flow-launcher .frappe-island");
 		await expect(island.getByText(MODEL, { exact: true }).first()).toBeVisible();
 
