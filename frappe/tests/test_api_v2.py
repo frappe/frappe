@@ -1832,6 +1832,7 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 		self.assertIn("source", data)
 		self.assertIn("def test(", data["source"])
 		self.assertNotIn("replaced_by", data)
+		self.assertNotIn("ui_only", data)
 
 	def test_replaced_method_is_described_but_not_searched_v2(self):
 		path = "frappe.tests.test_api_v2.replaced_discovery_method"
@@ -1848,6 +1849,22 @@ class TestDiscoveryAPIV2(FrappeAPITestCase):
 		method_response = self.get(self.discovery_path("method", path), {"sid": self.sid})
 		self.assertEqual(method_response.status_code, 200)
 		self.assertEqual(method_response.json["data"]["replaced_by"], "frappe.tests.test_api.test")
+
+	def test_ui_only_method_is_described_but_not_searched_v2(self):
+		path = "frappe.tests.test_api_v2.ui_only_discovery_method"
+		search_response = self.get(
+			self.discovery_path("search"), {"sid": self.sid, "q": "ui_only_discovery_method"}
+		)
+		self.assertEqual(search_response.status_code, 200)
+		self.assertEqual(search_response.json["data"]["results"], [])
+
+		index_response = self.get(self.discovery_path("method"), {"sid": self.sid})
+		indexed = next(item for item in index_response.json["data"]["methods"] if item.get("path") == path)
+		self.assertTrue(indexed["ui_only"])
+
+		method_response = self.get(self.discovery_path("method", path), {"sid": self.sid})
+		self.assertEqual(method_response.status_code, 200)
+		self.assertTrue(method_response.json["data"]["ui_only"])
 
 	def test_method_source_hidden_without_hook_v2(self):
 		real_get_hooks = frappe.get_hooks
@@ -1956,3 +1973,12 @@ def replaced_discovery_method() -> str:
 
 
 replaced_discovery_method.replaced_by = "frappe.tests.test_api.test"
+
+
+@whitelist_for_tests()
+def ui_only_discovery_method() -> str:
+	"""Method kept for an app's own UI, used by API discovery tests."""
+	return "ui only"
+
+
+ui_only_discovery_method.ui_only = True

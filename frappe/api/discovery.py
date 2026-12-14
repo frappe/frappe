@@ -124,8 +124,8 @@ def build_cache() -> None:
 		if fn := _get_whitelisted_method(path, ignore_cache=True):
 			method = _method_summary(fn)
 			items.append(method)
-			# A method kept only for backward compatibility stays describable but out of search.
-			if method.get("replaced_by"):
+			# Methods kept for backward compatibility or only for an app's own UI stay describable but out of search.
+			if method.get("replaced_by") or method.get("ui_only"):
 				continue
 			entry = {"type": "method", **method}
 			search_entries.append(
@@ -249,6 +249,7 @@ def _method_summary(fn: Callable) -> dict[str, Any]:
 			"path": f"{fn.__module__}.{fn.__name__}",
 			"description": docstring.splitlines()[0] if docstring else None,
 			"replaced_by": getattr(fn, "replaced_by", None),
+			"ui_only": getattr(fn, "ui_only", None),
 		}
 	)
 
@@ -266,6 +267,7 @@ def _method_document(path: str, fn: Callable) -> dict[str, Any]:
 			"endpoint": f"/api/v2/method/{path}",
 			"docstring": inspect.getdoc(fn),
 			"replaced_by": getattr(fn, "replaced_by", None),
+			"ui_only": getattr(fn, "ui_only", None),
 			"source": _method_source(fn),
 		}
 	)
