@@ -650,13 +650,14 @@ def whitelist(
 
 		global whitelisted, guest_methods, xss_safe_methods, allowed_http_methods_for_whitelisted_func
 
+		# validate argument types if request is present or in test context
+		fn = validate_argument_types(fn, apply_condition=_in_request_or_test, force_types=force_types)
+
+		# Outside the type check, so positional arguments are still mapped by the method's own signature.
 		if replaced_by:
 			from frappe.utils.deprecations import log_replaced_calls
 
 			fn = log_replaced_calls(fn, replaced_by)
-
-		# validate argument types if request is present or in test context
-		fn = validate_argument_types(fn, apply_condition=_in_request_or_test, force_types=force_types)
 
 		whitelisted.add(fn)
 		allowed_http_methods_for_whitelisted_func[fn] = methods

@@ -57,6 +57,15 @@ class TestReplacedBy(IntegrationTestCase):
 		self.assertTrue(get_old_read_only_count.read_only)
 		self.assertEqual(get_old_count("ToDo"), 1)
 
+	def test_positional_arguments_are_type_checked(self):
+		def get_count(doctype: str, limit: int) -> int:
+			return limit
+
+		fn = frappe.whitelist(replaced_by=f"{MODULE}.get_new_count")(get_count)
+		self.assertEqual(fn("ToDo", "5"), 5)
+		with self.assertRaises(frappe.FrappeTypeError):
+			fn("ToDo", "five")
+
 	def test_python_call_warns_at_the_call_site_and_logs_once(self):
 		logger = frappe.logger("deprecation").name
 		with not_in_test(), self.assertLogs(logger, "WARNING") as logs:
