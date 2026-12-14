@@ -260,7 +260,7 @@ class PrintViewTest(IntegrationTestCase):
 		for method, html in templates.items():
 			with self.subTest(method=method):
 				title = frappe.generate_hash()
-				note = frappe.get_doc(doctype="Note", title=title).insert()
+				note = frappe.get_doc(doctype="Note", title=title, public=1).insert()
 				print_format = frappe.get_doc(
 					doctype="Print Format",
 					name=frappe.generate_hash(),
@@ -270,7 +270,7 @@ class PrintViewTest(IntegrationTestCase):
 					html=html,
 				).insert()
 
-				with self.assertRaises(frappe.PrintFormatError):
+				with self.set_user("test@example.com"), self.assertRaises(frappe.PrintFormatError):
 					get_html_and_style(
 						doc="Note", name=note.name, print_format=print_format.name, no_letterhead=1
 					)
