@@ -3253,7 +3253,7 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 		from frappe.utils.xlsxutils import make_xlsx
 
 		date = frappe.utils.getdate("2026-12-01")
-		rows = [["Item", "Qty", "Date"], *([f"Item {i}", i, date] for i in range(150))]
+		rows = [["Item", "Qty", "Date", "Batch"], *([f"Item {i}", i, date, "B 00:00:00"] for i in range(150))]
 		with self.set_user("test@example.com"):
 			todo = frappe.get_doc(doctype="ToDo", description="spreadsheet preview").insert()
 			self.file = frappe.get_doc(
@@ -3269,8 +3269,8 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			preview = get_spreadsheet_preview(self.file.name)
 
-		self.assertEqual(preview["rows"][0], ["Item", "Qty", "Date"])
-		self.assertEqual(preview["rows"][1], ["Item 0", "0", "2026-12-01"])
+		self.assertEqual(preview["rows"][0], ["Item", "Qty", "Date", "Batch"])
+		self.assertEqual(preview["rows"][1], ["Item 0", "0", "2026-12-01", "B 00:00:00"])
 		self.assertEqual(len(preview["rows"]), 101)
 		self.assertEqual(preview["total_rows"], 150)
 
