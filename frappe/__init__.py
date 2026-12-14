@@ -601,7 +601,14 @@ def _in_request_or_test():
 	return getattr(local, "request", None) or in_test
 
 
-def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None, rate_limit=None):
+def whitelist(
+	allow_guest=False,
+	xss_safe=False,
+	methods=None,
+	force_types=None,
+	rate_limit=None,
+	replaced_by: str | None = None,
+):
 	"""
 	Decorator for whitelisting a function and making it accessible via HTTP.
 	Standard request will be `/api/method/[path.to.method]`
@@ -612,6 +619,8 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None,
 						specification.
 	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
 						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
+	:param replaced_by: Dotted path of the method that replaces this one. API discovery leaves this
+						method out of search, and each call logs a deprecation.
 
 	Use as:
 
@@ -640,6 +649,11 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, force_types=None,
 		from frappe.utils.typing_validations import validate_argument_types
 
 		global whitelisted, guest_methods, xss_safe_methods, allowed_http_methods_for_whitelisted_func
+
+		if replaced_by:
+			from frappe.utils.deprecations import log_replaced_calls
+
+			fn = log_replaced_calls(fn, replaced_by)
 
 		# validate argument types if request is present or in test context
 		fn = validate_argument_types(fn, apply_condition=_in_request_or_test, force_types=force_types)

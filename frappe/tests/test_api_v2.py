@@ -1949,10 +1949,7 @@ def test(*, fail: int | bool = False, handled: int | bool = True, message: str =
 		frappe.msgprint(message)
 
 
-@whitelist_for_tests()
+@whitelist_for_tests(replaced_by="frappe.tests.test_api.test")
 def replaced_discovery_method() -> str:
 	"""Old path kept for API discovery tests."""
 	return "replaced"
-
-
-replaced_discovery_method.replaced_by = "frappe.tests.test_api.test"
