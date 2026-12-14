@@ -1,9 +1,10 @@
-<!-- Right-click inside the default slot opens the groups' items at the cursor, on a computer. A phone, an empty menu, a link, an editable field or text selected before the click keep the browser's own menu. The slot gets `close`, for an item that keeps the menu open. -->
+<!-- Right-click inside the default slot opens the groups' items at the cursor, on a computer. A phone, an empty menu, Shift, an editable field, text selected before the click or a link (unless `ownsLinks`) keep the browser's own menu. Nested menus: the innermost one decides, and no ancestor opens. The slot gets `close`, for an item that keeps the menu open. -->
 <template>
 	<!-- the trigger grows like the row it wraps, so a card keeps the full width -->
 	<slot v-if="isPhone" :close="() => {}" />
 	<ContextMenu v-else v-slot="{ close }" v-model:open="open" :options="options">
-		<div class="flex min-w-0 grow">
+		<!-- the right-click ends here, so no ancestor menu or listener acts on it -->
+		<div class="flex min-w-0 grow" @contextmenu.stop>
 			<!-- stops the right-click before the menu's trigger when the browser's menu fits better -->
 			<div
 				ref="area"
@@ -24,7 +25,11 @@ import { usePhone } from "../../composables/usePhone";
 import { hasSelectionIn, menuOptions, wantsNativeMenu } from "./menuOptions";
 import type { ActionMenuGroup } from "./types";
 
-const props = defineProps<{ groups: ActionMenuGroup[] }>();
+const props = defineProps<{
+	groups: ActionMenuGroup[];
+	/** A link in the slot is the thing itself, such as a list row: it gets this menu, not the browser's. */
+	ownsLinks?: boolean;
+}>();
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -39,7 +44,8 @@ function rememberSelection(event: PointerEvent) {
 }
 
 function keepNativeMenu(event: MouseEvent) {
-	if (!options.value.length || wantsNativeMenu(event, hadSelection)) event.stopPropagation();
+	if (!options.value.length || wantsNativeMenu(event, hadSelection, props.ownsLinks))
+		event.stopPropagation();
 	hadSelection = false;
 }
 </script>
