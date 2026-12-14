@@ -304,6 +304,15 @@ export function getSpecs(): Record<string, Spec> {
 					locked: system,
 				},
 				{
+					name: "additional_instructions",
+					label: __("Additional instructions"),
+					type: "textarea",
+					rows: 4,
+					description: __(
+						"Added as written after the agent's instructions in every new chat. Editable on agents that come with an app.",
+					),
+				},
+				{
 					name: "tools",
 					label: __("Tools"),
 					type: "multilink",
