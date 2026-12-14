@@ -2273,3 +2273,10 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 		file = self.attach_xlsx(b"not a spreadsheet")
 		with self.set_user("test@example.com"):
 			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_rejects_linked_file(self):
+		with self.set_user("test@example.com"):
+			file = frappe.get_doc(
+				doctype="File", file_url="https://example.com/report.xlsx", file_name="report.xlsx"
+			).insert()
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
