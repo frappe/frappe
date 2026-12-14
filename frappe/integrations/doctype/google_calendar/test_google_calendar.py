@@ -6,11 +6,11 @@ from unittest.mock import patch
 import frappe
 from frappe.integrations.doctype.google_calendar.google_calendar import google_callback
 from frappe.integrations.google_oauth import create_google_oauth_state
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import set_request
 
 
-class TestGoogleCalendar(IntegrationTestCase):
+class TestGoogleCalendar(FrappeTestCase):
 	def test_callback_accepts_code_only_for_own_authorization(self):
 		calendar = frappe.new_doc("Google Calendar", calendar_name="_Test Callback", user="Administrator")
 		calendar.db_insert()
