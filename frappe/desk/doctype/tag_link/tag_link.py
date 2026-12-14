@@ -50,7 +50,7 @@ def get_permission_query_conditions(user: str | None = None) -> str | Criterion:
 
 	conditions = []
 	for doctype in tagged_doctypes:
-		if doctype not in readable_doctypes:
+		if doctype not in readable_doctypes or doctype == "Tag Link":
 			continue
 
 		meta = frappe.get_meta(doctype)
