@@ -283,18 +283,27 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 		const base_url = frappe.urllib.get_base_url();
 		let html = this.data
 			.map((d) => {
+<<<<<<< HEAD
 				const icon_class = d.icon_class + "-large";
 				const align_file_body_class =
 					d._type == "image" ? "align-flex-start" : "align-center";
+=======
+				const align_file_body_class = d._type == "image" ? "items-start" : "align-center";
+>>>>>>> c589f39 (fix(ui): show folder and file icons in File Manager grid view)
 				const file_url = frappe.utils.escape_html(d.file_url);
 				const absolute_file_url = base_url + file_url;
 				let file_body_html =
 					d._type == "image"
+<<<<<<< HEAD
 						? `<div class="file-image"><img class="w-100" src="${file_url}" alt="${d.file_name}"></div>`
 						: frappe.utils.icon(icon_class, {
 								width: "40px",
 								height: "45px",
 						  });
+=======
+						? `<div class="file-image"><img class="w-full" src="${file_url}" alt="${d.file_name}"></div>`
+						: frappe.utils.icon(d.icon_class, "xl");
+>>>>>>> c589f39 (fix(ui): show folder and file icons in File Manager grid view)
 				const name = escape(d.name);
 				const copy_url_btn = `
 					<div class="copy-file-url hidden-xs" title="${__(
