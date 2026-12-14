@@ -1,4 +1,7 @@
 import asyncio
+import subprocess
+import sys
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -21,6 +24,7 @@ from flow_harness.model import (
 	get_model,
 	register_provider,
 )
+from flow_harness.model.catalog import model_facts
 from flow_harness.model.discovery import context_window_for
 from flow_harness.model.litellm import (
 	_build_tool_call,
@@ -29,7 +33,12 @@ from flow_harness.model.litellm import (
 	_usage_event,
 )
 from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
-from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
+from flow_harness.model.provider_apis.chat_completions import (
+	ChatCompletionsCompatibility,
+	ChatCompletionsModel,
+)
+from flow_harness.model.provider_apis.gemini import GeminiModel
+from flow_harness.model.provider_apis.responses import ResponsesModel
 from flow_harness.model.providers.codex import CodexModel
 from flow_harness.model.tool_display import (
 	extract_tool_call_display_metadata,
@@ -318,10 +327,10 @@ def test_get_model_dispatches_on_the_name_prefix():
 		_NATIVE_PROVIDERS.pop("dummy", None)
 
 	# any other prefix falls through to litellm
-	model = get_model("anthropic/claude-3-5-sonnet", api_key="sk-test", api_base="https://x")
+	model = get_model("azure/gpt-test", api_key="sk-test", api_base="https://x")
 	assert isinstance(model, LiteLLMModel)
 	assert (model.name, model._api_key, model._api_base) == (
-		"anthropic/claude-3-5-sonnet",
+		"azure/gpt-test",
 		"sk-test",
 		"https://x",
 	)
@@ -331,38 +340,72 @@ def test_gateway_model_takes_limits_from_the_id_behind_its_prefix(monkeypatch):
 	bundled = {"openai": {"gpt-x": {"context": 400_000, "output": 64_000, "images": True, "tools": True}}}
 	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
 
-	gateway = LiteLLMModel("custom_openai/openai/gpt-x")
+	gateway = LiteLLMModel("custom/openai/gpt-x")
 	assert (gateway.context_window, gateway.max_output_tokens) == (400_000, 64_000)
-	assert context_window_for("custom_openai/openai/gpt-x") == 400_000
-	assert LiteLLMModel("custom_openai/vendor/unmapped").context_window is None
+	assert context_window_for("custom/openai/gpt-x") == 400_000
+	assert LiteLLMModel("custom/vendor/unmapped").context_window is None
 
 
-def test_opencode_go_routes_each_family_to_its_wire_protocol():
-	go = "https://opencode.ai/zen/go/v1"
+def test_opencode_go_asks_each_model_on_the_api_the_list_names_for_it():
+	go = "https://opencode.ai/inference/go"
+	messages, chat, responses = AnthropicMessagesModel, ChatCompletionsModel, ResponsesModel
 	cases = [
-		# (name, api_base override, litellm route, base sent)
-		("opencode-go/grok-4.5", None, "openai/grok-4.5", go),
-		("opencode-go/minimax-m3", None, "anthropic/minimax-m3", f"{go}/messages"),
-		("opencode-go/qwen3.7-max", None, "anthropic/qwen3.7-max", f"{go}/messages"),
-		("opencode-go/kimi-k3", "https://proxy.test/v1", "openai/kimi-k3", "https://proxy.test/v1"),
+		# (name, the gateway's address given, class, url)
+		("opencode-go/kimi-k3", None, chat, f"{go}/openai/v1/chat/completions"),
+		("opencode-go/minimax-m3.1-flash", None, chat, f"{go}/openai/v1/chat/completions"),
+		("opencode-go/gpt-6-luna", None, responses, f"{go}/openai/v1/responses"),
+		("opencode-go/grok-4.7", None, responses, f"{go}/openai/v1/responses"),
+		("opencode-go/crouton-alpha-free", None, responses, f"{go}/openai/v1/responses"),
+		("opencode-go/minimax-m3", None, messages, f"{go}/anthropic/v1/messages"),
+		("opencode-go/qwen4-max", None, messages, f"{go}/anthropic/v1/messages"),
+		("opencode-go/claude-haiku-5-5", None, messages, f"{go}/anthropic/v1/messages"),
 		(
-			"opencode-go/minimax-m3",
-			"https://proxy.test/v1",
-			"anthropic/minimax-m3",
-			"https://proxy.test/v1/messages",
+			"opencode-go/gemini-4-argon",
+			None,
+			GeminiModel,
+			f"{go}/google/v1beta/models/gemini-4-argon:streamGenerateContent?alt=sse",
 		),
-		# litellm appends /v1/messages itself when the base is not a versioned root
-		("opencode-go/minimax-m3", "https://proxy.test", "anthropic/minimax-m3", "https://proxy.test"),
+		# a model the list does not know is asked like most of them
+		("opencode-go/gpt-unlisted", None, chat, f"{go}/openai/v1/chat/completions"),
+		# a base given is the gateway's versioned root, as LiteLLM took it
+		("opencode-go/kimi-k3", "https://proxy.test/v1/", chat, "https://proxy.test/v1/chat/completions"),
+		("opencode-go/minimax-m3", "https://proxy.test/v1", messages, "https://proxy.test/v1/messages"),
 	]
-	for name, api_base, route, base in cases:
-		model = get_model(name, api_key="sk-go", api_base=api_base)
-		assert isinstance(model, LiteLLMModel), name
-		assert (model.name, model._api_base, model.provider, model.model) == (
-			route,
-			base,
-			"opencode-go",
-			name,
-		), (name, api_base)
+	with patch.dict(sys.modules, {"litellm": None}):
+		for name, api_base, build, url in cases:
+			model = get_model(name, api_key="sk-go", api_base=api_base)
+			assert type(model) is build and model._url == url, (name, api_base)
+			assert (model.provider, model.model, model._model_id) == (
+				"opencode-go",
+				name,
+				name.partition("/")[2],
+			)
+			assert model._facts == model_facts(name)
+			assert (
+				getattr(model, "_compatibility", ChatCompletionsCompatibility()).max_tokens_field
+				== "max_tokens"
+			), name
+
+	listed = get_model("opencode-go/kimi-k3", api_key="sk-go")
+	assert (listed.context_window, listed.supports_images) == (1_048_576, True)
+	assert listed._facts.efforts == ["max"] and listed._facts.prices == {}  # a subscription has no prices
+	assert get_model("opencode-go/gpt-unlisted", api_key="sk-go").supports_images is None
+
+	# the gateway refuses a request without a session id: the chat's, else one of the call's own
+	chat = [
+		get_model(name, session_id="chat-1")._headers
+		for name in ("opencode-go/kimi-k3", "opencode-go/minimax-m3")
+	]
+	assert chat == [{"x-opencode-session": "chat-1"}] * 2
+	first, second = (get_model("opencode-go/kimi-k3")._headers["x-opencode-session"] for _ in range(2))
+	assert len(first) == 32 and first != second
+	# one given stands, in any case and from the params too
+	given = get_model("opencode-go/kimi-k3", headers={"X-OpenCode-Session": "s1"}, session_id="chat-1")
+	assert given._headers == {"X-OpenCode-Session": "s1"}
+	params = {"headers": {"X-OpenCode-Session": "s2"}}
+	assert get_model("opencode-go/kimi-k3", params=params, session_id="chat-1")._headers == {
+		"X-OpenCode-Session": "s2"
+	}
 
 	with pytest.raises(ValueError, match="opencode-go/<model-id>"):
 		get_model("opencode-go")
@@ -404,6 +447,176 @@ def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api(
 	for name, api_base in (("grove", gateway), ("grove/openai/gpt-6-luna", None)):
 		with pytest.raises(ValueError, match="grove/<model-id>"):
 			get_model(name, api_base=api_base)
+
+
+def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
+	bundled = {
+		"anthropic": {"claude-x": {"context": 200_000, "output": 64_000, "images": True, "tools": True}},
+		"openai": {
+			"gpt-x": {"context": 272_000, "output": 128_000, "images": False, "tools": True},
+		},
+		"openrouter": {"openai/gpt-x": {"context": 100_000, "output": 8_000, "images": True, "tools": True}},
+	}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
+	messages, chat, responses, gemini = (
+		AnthropicMessagesModel,
+		ChatCompletionsModel,
+		ResponsesModel,
+		GeminiModel,
+	)
+	google = "https://generativelanguage.googleapis.com/v1beta/models"
+	cases = [
+		# (name, the base given, class, url, the model's context window)
+		("anthropic/claude-x", None, messages, "https://api.anthropic.com/v1/messages", 200_000),
+		("anthropic/claude-x", "https://proxy.test/", messages, "https://proxy.test/v1/messages", 200_000),
+		("openai/gpt-x", None, responses, "https://api.openai.com/v1/responses", 272_000),
+		(
+			"openai/gpt-x",
+			"https://api.openai.com/v1/",
+			responses,
+			"https://api.openai.com/v1/responses",
+			272_000,
+		),
+		# at another address it is still the Responses API, as in pi
+		("openai/gpt-x", "http://gw.test/v1", responses, "http://gw.test/v1/responses", 272_000),
+		("gemini/gemini-x", None, gemini, f"{google}/gemini-x:streamGenerateContent?alt=sse", None),
+		("deepseek/deepseek-x", None, chat, "https://api.deepseek.com/chat/completions", None),
+		(
+			"deepseek/deepseek-x",
+			"https://proxy.test/v1",
+			chat,
+			"https://proxy.test/v1/chat/completions",
+			None,
+		),
+		("groq/openai/gpt-x", None, chat, "https://api.groq.com/openai/v1/chat/completions", 272_000),
+		("cerebras/gpt-x", None, chat, "https://api.cerebras.ai/v1/chat/completions", None),
+		("xai/grok-x", None, chat, "https://api.x.ai/v1/chat/completions", None),
+		("mistral/mistral-x", None, chat, "https://api.mistral.ai/v1/chat/completions", None),
+		# its own row first, then the one of the id behind its prefix
+		("openrouter/openai/gpt-x", None, chat, "https://openrouter.ai/api/v1/chat/completions", 100_000),
+		# Ollama serves OpenAI's API under /v1, whatever address is given
+		("ollama/qwen3", None, chat, "http://localhost:11434/v1/chat/completions", None),
+		(
+			"ollama_chat/qwen3",
+			"http://box.test:11434/",
+			chat,
+			"http://box.test:11434/v1/chat/completions",
+			None,
+		),
+		("ollama/qwen3", "http://box.test:11434/v1", chat, "http://box.test:11434/v1/chat/completions", None),
+		(
+			"ollama/qwen3",
+			"http://box.test:11434/api/",
+			chat,
+			"http://box.test:11434/v1/chat/completions",
+			None,
+		),
+		(
+			"ollama/qwen3",
+			"http://box.test:11434/v1/chat/completions",
+			chat,
+			"http://box.test:11434/v1/chat/completions",
+			None,
+		),
+		(
+			"custom/openai/gpt-x",
+			"http://gw.test/v1",
+			chat,
+			"http://gw.test/v1/chat/completions",
+			272_000,
+		),
+		("my-server/unlisted", "http://gw.test", chat, "http://gw.test/chat/completions", None),
+		# the whole address given as the base is not doubled
+		(
+			"custom/unlisted",
+			"http://gw.test/v1/chat/completions",
+			chat,
+			"http://gw.test/v1/chat/completions",
+			None,
+		),
+	]
+	with patch.dict(sys.modules, {"litellm": None}):  # none of them loads LiteLLM
+		for name, api_base, build, url, context_window in cases:
+			# a provider of one's own names its API; a listed one's API is its own
+			model = get_model(
+				name,
+				api_key="key",
+				api_base=api_base,
+				headers={"X-Team": "a"},
+				params={"seed": 1},
+				api="chat_completions",
+			)
+			assert type(model) is build, name
+			assert (model._url, model._model_id) == (url, name.partition("/")[2]), name
+			assert (model.provider, model.model, model.name) == (name.partition("/")[0], name, name)
+			assert (model._api_key, model._headers, model._params) == ("key", {"X-Team": "a"}, {"seed": 1})
+			assert model.context_window == context_window, name
+			assert (
+				getattr(model, "_compatibility", ChatCompletionsCompatibility()).max_tokens_field
+				== "max_tokens"
+			), name
+
+	# a server of one's own has no address but the one given
+	for name in ("custom/gpt-x", "deepseek"):
+		with pytest.raises(ValueError, match="<model-id>"):
+			get_model(name, api_key="key", api="chat_completions")
+
+
+def test_no_registered_provider_loads_litellm():
+	script = """
+import sys
+from flow_harness.model import _NATIVE_PROVIDERS, get_model
+from flow_harness.model.reasoning import reasoning_params
+
+assert len(_NATIVE_PROVIDERS) == 15, sorted(_NATIVE_PROVIDERS)
+for prefix in _NATIVE_PROVIDERS:
+	name = f"{prefix}/model-x"
+	for level in ("high", "off"):
+		model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, level))
+		model.context_window, model.max_output_tokens, model.supports_images
+own = get_model("acme/model-x", api="responses", api_base="https://ai.example.com")
+own.context_window, reasoning_params("acme/model-x", "high")
+assert "litellm" not in sys.modules
+"""
+	subprocess.run([sys.executable, "-c", script], check=True)
+
+
+def test_a_provider_of_ones_own_runs_on_the_client_of_the_api_named_with_it(monkeypatch):
+	bundled = {"openai": {"gpt-x": {"context": 272_000, "output": 128_000, "images": False, "tools": True}}}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
+	cases = [
+		("chat_completions", ChatCompletionsModel, "http://gw.test/v1/chat/completions"),
+		# the API's own version in the base is not doubled
+		("anthropic_messages", AnthropicMessagesModel, "http://gw.test/v1/messages"),
+		("responses", ResponsesModel, "http://gw.test/v1/responses"),
+		("gemini", GeminiModel, "http://gw.test/v1/models/openai/gpt-x:streamGenerateContent?alt=sse"),
+	]
+	with patch.dict(sys.modules, {"litellm": None}):
+		for api, build, url in cases:
+			model = get_model("acme/openai/gpt-x", api=api, api_key="key", api_base="http://gw.test/v1")
+			assert type(model) is build and model._url == url, api
+			assert (model.provider, model.model, model._model_id) == (
+				"acme",
+				"acme/openai/gpt-x",
+				"openai/gpt-x",
+			)
+			# the facts of the id behind the name
+			assert model.context_window == 272_000
+		assert (
+			get_model(
+				"acme/m", api="chat_completions", api_base="http://gw.test"
+			)._compatibility.max_tokens_field
+			== "max_tokens"
+		)
+
+		with pytest.raises(ValueError, match="base URL"):
+			get_model("acme/gpt-x", api="chat_completions", api_key="key")
+		with pytest.raises(ValueError, match="Unknown API 'soap'"):
+			get_model("acme/gpt-x", api="soap", api_base="http://gw.test")
+
+	# a registered provider keeps its own API, and a name with no API goes the old way
+	assert type(get_model("anthropic/claude-x", api="chat_completions")) is AnthropicMessagesModel
+	assert isinstance(get_model("acme/gpt-x", api_base="http://gw.test"), LiteLLMModel)
 
 
 def test_stop_reason_prefers_the_provider_signal_over_tool_presence():

@@ -35,7 +35,10 @@ BUNDLED = {
 		}
 	},
 	"gemini": {"gemini-2.0-flash": {"context": 1_048_576, "output": 8192, "images": True, "tools": True}},
-	"openrouter": {"acme/m": {"context": 32_000, "output": None, "images": False, "tools": True}},
+	"openrouter": {
+		"acme/m": {"context": 32_000, "output": None, "images": False, "tools": True},
+		"acme/thinker": {"context": 32_000, "output": None, "images": False, "tools": True, "reasoning": []},
+	},
 }
 
 
@@ -82,20 +85,23 @@ def test_facts_come_from_the_bundled_list(bare_env):
 	assert model_facts("anthropic/claude-sonnet-4").prices == {"input": 3, "output": 15}
 	assert model_facts("openai/gpt-unlisted") is None
 	assert model_facts("acme/m") is None  # another provider's entry
+	# a model listed as thinking, with no word on how, is not one that does not think
+	assert model_facts("openrouter/acme/thinker").thinking == []
+	assert model_facts("openrouter/acme/m").thinking is None
 
 	assert model_limits("openai/gpt-4o") == (128_000, 16_384)
 	assert model_limits("openrouter/acme/m") == (32_000, None)
 	assert model_limits("openai/gpt-unlisted") == (None, None)
 	# a gateway reads the id behind its prefix
-	assert model_limits("custom_openai/openai/gpt-4o") == (128_000, 16_384)
-	assert model_limits("custom_openai/vendor/unlisted") == (None, None)
+	assert model_limits("custom/openai/gpt-4o") == (128_000, 16_384)
+	assert model_limits("custom/vendor/unlisted") == (None, None)
 	assert model_limits("grove/claude-sonnet-4") == (None, None)  # a bare id names no provider
 
 	assert model_supports_images("anthropic/claude-sonnet-4") is True
 	assert model_supports_images("openrouter/acme/m") is False
 	assert model_supports_images("openai/gpt-unlisted") is None
 	# but a gateway may serve a familiar id with other capabilities
-	assert model_supports_images("custom_openai/openai/gpt-4o") is None
+	assert model_supports_images("custom/openai/gpt-4o") is None
 	# except Grove, which passes the vendor's model through
 	assert model_supports_images("grove/openai/gpt-4o") is True
 	assert model_supports_images("grove/openai/gpt-unlisted") is None
@@ -217,7 +223,7 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 def test_the_bundled_list_is_well_formed():
 	bundled = catalog._bundled_models()
 
-	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex", "opencode-go"}
+	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex"}
 	for provider, models in bundled.items():
 		assert models, provider
 		for model_id, row in models.items():

@@ -24,6 +24,15 @@ MODELS_DEV_PROVIDERS = {
 	"deepseek": "deepseek",
 	"mistral": "mistral",
 	"cerebras": "cerebras",
+	"opencode-go": "opencode-go",
+}
+# subscriptions: no per-token prices
+GATEWAYS = {"opencode-go"}
+# the API each model is served on, from models.dev's client package
+APIS = {
+	"@ai-sdk/openai": "responses",
+	"@ai-sdk/anthropic": "anthropic_messages",
+	"@ai-sdk/google": "gemini",
 }
 DROPPED = {
 	"openai": {"gpt-5.6"},  # an alias the API rejects
@@ -84,7 +93,13 @@ def build(models_dev: dict, openrouter: list[dict]) -> dict[str, dict[str, dict]
 		listed[provider] = {}
 		for model_id, model in models_dev[source]["models"].items():
 			if _is_listed(provider, model_id, model):
-				listed[provider][model_id] = _models_dev_row(model)
+				row = _models_dev_row(model)
+				if provider in GATEWAYS:
+					row.pop("cost", None)
+					api = APIS.get((model.get("provider") or {}).get("npm"))
+					if api:
+						row["api"] = api
+				listed[provider][model_id] = row
 	listed["openrouter"] = _openrouter_rows(openrouter, models_dev["openrouter"]["models"])
 	for provider, fixes in FIXES.items():
 		for model_id, fix in fixes.items():

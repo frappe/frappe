@@ -177,7 +177,8 @@ def test_user_content_resolves_by_kind_and_image_capability():
 def test_image_capability_comes_from_the_catalog(monkeypatch):
 	assert opencode_go_model("opencode-go/kimi-k3", api_key="token").supports_images
 	assert not opencode_go_model("opencode-go/deepseek-v4-pro", api_key="token").supports_images
-	assert model_supports_images("opencode-go/kimi-k2.6") is True
+	assert model_supports_images("opencode-go/kimi-k3") is True
+	assert model_supports_images("opencode-go/unlisted") is None
 	assert model_supports_images("codex/gpt-5.6-terra") is True
 	assert model_supports_images("custom/gpt-4o") is None
 	assert LiteLLMModel("custom/gpt-4o").supports_images is None  # a gateway model stays ungated

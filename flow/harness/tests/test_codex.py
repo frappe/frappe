@@ -706,7 +706,14 @@ def test_replays_provider_identities_only_to_the_same_model():
 			"id": "msg_1",
 			"phase": "commentary",
 		},
-		{"type": "function_call", "call_id": "call_1", "name": "bash", "arguments": "{}", "id": "item_1"},
+		{
+			"type": "function_call",
+			"call_id": "call_1",
+			"name": "bash",
+			"arguments": "{}",
+			"status": "completed",
+			"id": "item_1",
+		},
 		{"type": "function_call_output", "call_id": "call_1", "output": "ok"},
 	]
 
