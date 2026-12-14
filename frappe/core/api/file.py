@@ -148,12 +148,12 @@ def get_spreadsheet_preview(name: str) -> dict:
 	if file.get_extension()[1].lower() != ".xlsx":
 		frappe.throw(_("Preview is only available for .xlsx files."))
 
+	from xml.etree.ElementTree import ParseError
 	from zipfile import BadZipFile
 
-	content = file.get_content(encodings=[])
 	try:
-		return read_spreadsheet_preview(content)
-	except (BadZipFile, OSError):
+		return read_spreadsheet_preview(file.get_content(encodings=[]))
+	except (BadZipFile, KeyError, OSError, ParseError):
 		frappe.throw(_("This file can't be previewed."))
 
 
