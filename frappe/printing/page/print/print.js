@@ -151,7 +151,7 @@ frappe.ui.form.PrintView = class {
 					"print_format",
 					this.selected_format()
 				);
-				this.refresh_print_format();
+				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 			},
 		});
 		this.print_format_selector = this.print_format_field.$input;
@@ -543,7 +543,7 @@ frappe.ui.form.PrintView = class {
 	refresh_print_format() {
 		this.toggle_style_picker();
 		this.set_default_print_language();
-		this.update_letterhead_for_print_format().then(() => this.preview());
+		this.preview();
 	}
 
 	async update_letterhead_for_print_format() {
