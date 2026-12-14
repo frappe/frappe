@@ -202,6 +202,7 @@ frappe.ui.Page = class Page {
 			trigger: menu_btn,
 			align: "end",
 			options: () => this.build_dropdown_options(this.menu),
+			mobile_sheet: () => this.mobile_menu_sheet,
 		});
 		this.actions_dropdown = new frappe.ui.Dropdown({
 			trigger: this.actions_btn_group.find("button"),
@@ -694,6 +695,8 @@ frappe.ui.Page = class Page {
 			const css_class = [...li.classList, ...a.classList]
 				.filter((c) => !internal.includes(c))
 				.join(" ");
+			// added by the page's owner (inner buttons, frm.add_custom_button), not the standard menu
+			const user_action = li.classList.contains("user-action") || undefined;
 			const click = $li.data("menu_click");
 			const onclick = (e) => {
 				if (e && (e.ctrlKey || e.metaKey)) {
@@ -716,6 +719,7 @@ frappe.ui.Page = class Page {
 					segment_for($li.data("menu_group")).push({
 						label: nested.group,
 						css_class: css_class || undefined,
+						user_action,
 						submenu,
 					});
 				}
@@ -735,6 +739,7 @@ frappe.ui.Page = class Page {
 				shortcut: $li.data("menu_shortcut") || undefined,
 				disabled: a.classList.contains("disabled"),
 				css_class: css_class || undefined,
+				user_action,
 				onclick,
 			});
 		});
