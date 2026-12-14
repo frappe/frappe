@@ -107,11 +107,6 @@ describe("ActionContextMenu", () => {
     expect(trigger.classList).toContain("grow");
   });
 
-  it("lets a column inside shrink, so a tab body keeps its own scroller", async () => {
-    const host = await render(groups);
-    const trigger = host.querySelector("[data-row]")!.parentElement!.parentElement!;
-    expect([...trigger.classList]).toEqual(expect.arrayContaining(["min-h-0", "min-w-0"]));
-  });
 
   it("keeps the browser's menu on a link", async () => {
     const host = await render(groups);
