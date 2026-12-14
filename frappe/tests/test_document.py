@@ -1322,6 +1322,20 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 		self.assertEqual(count_inserts(queries, self.child_doctype), 2)
 		self.assertFalse([query for query in queries.call_args_list if "savepoint" in str(query.args[0])])
 
+	def test_rows_are_inserted_one_at_a_time_when_many_writes_commit_automatically(self):
+		doc = self.new_doc(["first", "second", "third", "fourth", "fifth"])
+		with (
+			patch.object(Document, "insert_in_bulk", True),
+			patch.object(frappe.db, "auto_commit_on_many_writes", 1),
+			patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert,
+			patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries,
+		):
+			doc.insert()
+
+		bulk_insert.assert_not_called()
+		self.assertEqual(count_inserts(queries, self.child_doctype), 5)
+		self.assertFalse([query for query in queries.call_args_list if "savepoint" in str(query.args[0])])
+
 	def test_child_rows_of_a_table_set_to_insert_in_bulk_use_one_query(self):
 		doc = self.new_doc(["first", "second", "third", "fourth", "fifth"])
 		with (

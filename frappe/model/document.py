@@ -3856,7 +3856,7 @@ def _can_insert_in_bulk(row: Document) -> bool:
 
 
 def db_insert_in_bulk(rows: list[Document]) -> None:
-	if len(rows) < BULK_INSERT_MIN_ROWS:
+	if len(rows) < BULK_INSERT_MIN_ROWS or frappe.db.auto_commit_on_many_writes:
 		for row in rows:
 			row.db_insert()
 		return
