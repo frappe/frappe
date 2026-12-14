@@ -10,6 +10,7 @@ from frappe.desk.gantt import (
 	get_date_changes,
 	get_logged_dates,
 	get_moves,
+	get_titles,
 	record_saves,
 	save_dates,
 	undo_moves,
@@ -44,6 +45,15 @@ class TestGantt(IntegrationTestCase):
 			frappe.db.set_value("ToDo", todos[1], "date", "2026-01-12")
 			with self.assertRaisesRegex(frappe.ValidationError, "would also move"):
 				undo_moves("ToDo", frappe.as_json(result["moves"]), ["date"])
+
+	def test_undo_is_refused_for_documents_of_others(self):
+		other = get_gantt_user("gantt-other@example.com")
+		with self.linked_todos() as todos:
+			result = save_dates("ToDo", todos[0], {"date": "2026-01-14"}, ["date"])
+			with self.set_user(other):
+				with self.assertRaisesRegex(frappe.ValidationError, "can't change them"):
+					undo_moves("ToDo", frappe.as_json(result["moves"]), ["date"])
+			self.assertEqual(get_dates(todos), ["2026-01-14", "2026-01-15", "2026-01-16"])
 
 	def test_failed_insert_does_not_hide_a_change(self):
 		tag = frappe.get_doc(doctype="Tag", name="gantt tag").insert()
@@ -96,6 +106,16 @@ class TestGantt(IntegrationTestCase):
 			("date", "2026-01-12", "2026-02-13", "Administrator"),
 		)
 		self.assertEqual(result["added"], [mine.name])
+
+	def test_titles_of_readable_documents(self):
+		user = get_gantt_user()
+		names = [
+			frappe.get_doc(doctype="ToDo", description="gantt", allocated_to=allocated_to).insert().name
+			for allocated_to in (user, "Administrator")
+		]
+		with self.set_user(user):
+			self.assertEqual(get_titles("ToDo", names), {names[0]: "gantt"})
+			self.assertEqual(get_titles("Error Log", names), {})
 
 	def test_calendar_merges_every_hook(self):
 		hooks = {"gantt_calendar": [f"{__name__}.holidays_calendar", f"{__name__}.leave_calendar"]}

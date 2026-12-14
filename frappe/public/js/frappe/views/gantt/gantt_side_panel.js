@@ -91,11 +91,15 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		(e.shiftKey ? parts.at(-1) : parts[0])?.focus();
 	}
 
+	/** Between a phone and a wide screen the panel floats over the dates, or is below them. */
+	is_between(orientation) {
+		const sizes = "(min-width: 768px) and (max-width: 1279.98px)";
+		return matchMedia(`${sizes} and (orientation: ${orientation})`).matches;
+	}
+
 	/** How much of the timeline the panel floats over: a laptop's screen has no room beside it. */
 	covered_width() {
-		if (this.el.hidden || !matchMedia("(min-width: 768px) and (max-width: 1279.98px)").matches)
-			return 0;
-		return this.el.offsetWidth;
+		return this.is_between("landscape") ? this.el.offsetWidth : 0;
 	}
 
 	open_panel({ keyboard } = {}) {
@@ -103,7 +107,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (!this.open) {
 			this.el.hidden = false;
 			// the edges at the right move clear of it
-			this.view.timeline?.on_scroll();
+			this.view.timeline?.update_size();
 			// a double click's second click goes through to the layout, which opens the form
 			this.just_opened = true;
 			this.el.classList.add("just-opened");
@@ -137,6 +141,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			this.render();
 			this.open_panel(opts);
 			this.view.timeline?.set_selected(task.id);
+			if (this.is_between("portrait")) this.view.timeline?.show_row(task.id);
 			opts?.on_show?.();
 		});
 	}
@@ -163,8 +168,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	/** The late rows before the loaded dates; `title` has how many there are. */
 	show_outside(side, title) {
 		this.show_list(side, null, title, () => {
-			const { rows_id } = this;
-			this.view.fetch_outside().then(
+			const { rows_id, view } = this;
+			view.fetch_outside().then(
 				(rows) => rows_id === this.rows_id && this.show_list(side, rows, title),
 				// the request has shown its error
 				() => rows_id === this.rows_id && this.close()
@@ -202,6 +207,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const { task, mode } = this;
 		const had_focus = this.el.contains(document.activeElement);
 		this.el.hidden = true;
+		this.view.timeline?.update_size();
 		this.drop_back_entry();
 		this.view.timeline?.set_preview(null);
 		this.remove_controls();
@@ -285,6 +291,12 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.loaded = this.saved_values();
 		this.draft = { ...this.loaded };
 		this.before_edit = {};
+	}
+
+	/** The values of a drag take the place of those typed for the same document. */
+	take_values(task, values) {
+		if (this.task && String(this.task.id) === String(task.id) && this.is_dirty())
+			Object.assign(this.draft, values);
 	}
 
 	/** Takes the saved values for the fields not edited here, and remembers what the others were. */
@@ -438,7 +450,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	}
 
 	update() {
-		this.update_info();
 		this.update_details();
 		this.update_controls();
 		this.load_history();
@@ -461,17 +472,28 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	}
 
 	update_info() {
-		const { task } = this;
-		const item = this.item();
+		const edited = this.edited_dates();
+		// the colour and the notes go with the dates typed
+		const task = edited.length ? this.view.task_at(...edited) : this.task;
+		const item = edited.length ? task.values : this.item();
 		const info = [this.make("h3", "gantt-panel-title", task.name)];
-		const [status] = frappe.get_indicator(item, this.view.doctype) || [];
+		const [status, theme] = frappe.get_indicator(item, this.view.doctype) || [];
 		if (status) {
 			const line = this.make("div", "gantt-panel-status");
-			// coloured as its bar is
-			line.append($(frappe.ui.badge.html({ label: status, theme: task.tone }))[0]);
-			const [reason] = this.view.timeline?.late_of(task) || [];
-			if (reason)
-				line.append(this.make("span", `gantt-note ${reason[0]} ellipsis`, reason[1]));
+			line.append($(frappe.ui.badge.html({ label: status, theme }))[0]);
+			// up here: an open date picker covers what is under the dates
+			const notes = this.move_notes().filter(
+				([kind]) => kind !== "late" || !this.view.has_links
+			);
+			const reasons = [
+				...(this.view.timeline?.late_of(task) || []),
+				...(task.stopped && task.stopped !== status ? [["", task.stopped]] : []),
+				...task.notes,
+				...notes.map(([kind, text]) => [kind === "moved" ? "warning" : kind, text]),
+			];
+			line.append(
+				...reasons.map(([kind, text]) => this.make("span", `gantt-note ${kind}`, text))
+			);
 			info.push(line);
 		}
 		if (!task.editable) {
@@ -511,16 +533,23 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			item[df.fieldname] == null ||
 			item[df.fieldname] === "" ||
 			(df.fieldtype === "Rating" && !item[df.fieldname]);
+		const { about } = this.task;
+		const reference = this.view.calendar_settings.gantt_reference;
 		const rows = this.view
 			.detail_fields()
-			.filter((df) => !unset(df))
+			.filter((df) => !unset(df) && !(about && df.fieldname === reference?.doctype))
 			.map((df) => [
 				__(df.label, null, this.view.doctype),
 				frappe.format(item[df.fieldname], df, null, item),
 			]);
+		if (about) {
+			const title = frappe.utils.escape_html(about.title);
+			const link = frappe.utils.get_form_link(about.doctype, about.name, true, title);
+			rows.unshift([__(about.doctype), link]);
+		}
 		const people = this.task.assigned.map((user) => frappe.user.full_name(user)).join(", ");
 		if (people) {
-			rows.unshift([__("Assigned To"), frappe.utils.escape_html(people)]);
+			rows.unshift([this.view.assigned_label, frappe.utils.escape_html(people)]);
 		}
 		const parts = rows
 			.filter(([, value]) => value && value.trim())
@@ -597,8 +626,13 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			.map((name) => frappe.meta.get_docfield(doctype, name))
 			.find((df) => df?.set_only_once);
 		let title = __("You can't change these dates.");
+		const stopped_with = this.view.stopped_with(item);
 		if (item.docstatus === 2) {
 			title = __("Cancelled. The dates can't change.");
+		} else if (stopped_with) {
+			title = __("{0}, so the dates can't change.", [stopped_with]);
+		} else if (this.view.locked_reason) {
+			title = this.view.locked_reason;
 		} else if (locked) {
 			const { label } = frappe.meta.get_docfield(doctype, locked);
 			title = __("The form locks {0}, so the dates can't change here.", [
@@ -639,6 +673,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 					if (control.slider) control.slider.value = Number(this.draft[fieldname]) || 0;
 					if (fieldname === this.field_map.start) this.move_end(was);
 					this.update_state();
+					if (this.view.date_fields.includes(fieldname)) this.show_dates();
 				},
 			},
 			parent: wrapper,
@@ -649,7 +684,48 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.controls[fieldname] = control;
 		if (fieldname === this.view.progress_field && !read_only)
 			this.add_slider(wrapper, control);
+		// before the field is left: Tab skips a button that is disabled
+		control.$input?.on("input", () => {
+			for (const button of [this.cancel_button, this.save_button])
+				if (button && !this.is_saving()) button.disabled = false;
+		});
+		if (["Date", "Datetime"].includes(fieldtype) && !read_only) {
+			control.$input[0].addEventListener("change", () => this.read_typed(control), true);
+			// the control sets today at once on a "t", also the one in "15 Oct" or "tomorrow"
+			const keep_t = (e) => e.key?.toLowerCase() === "t" && e.stopPropagation();
+			wrapper.addEventListener("keydown", keep_t, true);
+		}
 		this.set_control(control, this.draft[fieldname]);
+	}
+
+	/** Before the control reads a typed date: it takes "15 Jan" for another day, and a day
+	 * without a time for midnight. */
+	read_typed(control) {
+		const { fieldname, fieldtype } = control.df;
+		const text = control.$input.val().trim();
+		const counts_from_today = /^t(oday)?(?=\s*[+-])/i;
+		if (counts_from_today.test(text)) {
+			const { get_today, now_datetime } = frappe.datetime;
+			const today = fieldtype === "Datetime" ? now_datetime() : get_today();
+			control.$input.val(text.replace(counts_from_today, control.format_for_input(today)));
+			return;
+		}
+		// the control itself counts from a date, as in "+2d"
+		if (!text || /[+-]\s*\d*\.?\d+\s*[a-z]\s*$/i.test(text)) return;
+		const date = frappe.views.read_gantt_date(text);
+		if (!date) {
+			control.$input.val(control.format_for_input(this.draft[fieldname]));
+			frappe.views.show_not_a_date(text);
+			// typing enabled its buttons
+			setTimeout(() => this.task && this.update_state());
+			return;
+		}
+		let typed = moment(date.day).format(frappe.datetime.get_user_date_fmt().toUpperCase());
+		if (fieldtype === "Datetime") {
+			const time = date.time || this.draft_date(fieldname)?.slice(11) || "00:00:00";
+			typed += ` ${frappe.datetime.str_to_user(time, true)}`;
+		}
+		if (typed !== text) control.$input.val(typed);
 	}
 
 	/** Progress can be dragged as well as typed. */
@@ -683,32 +759,54 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	update_state() {
 		const dirty = this.is_dirty();
-		const can_save = dirty && !this.is_saving();
+		const [, from, to] = this.edited_dates();
+		const can_cancel = dirty && !this.is_saving();
+		const can_save = can_cancel && !(to < from);
+		const { activeElement } = document;
+		const loses_focus =
+			(!can_save && activeElement === this.save_button) ||
+			(!can_cancel && activeElement === this.cancel_button);
 		if (this.unsaved_el) this.unsaved_el.hidden = !dirty;
 		this.warn_on_leave(dirty);
 		if (this.save_button) this.save_button.disabled = !can_save;
-		if (this.cancel_button) this.cancel_button.disabled = !can_save;
-		if (this.task) this.view.timeline?.set_preview(...this.edited_dates());
-		if (this.duration_el) this.render_duration();
+		if (this.cancel_button) this.cancel_button.disabled = !can_cancel;
+		if (loses_focus) this.el.focus({ preventScroll: true });
+		const edited = this.edited_dates();
+		if (this.task) this.view.timeline?.set_preview(...edited);
+		this.update_info();
+		this.load_around();
+		if (this.duration_el) this.duration_el.textContent = this.duration_text();
 		if (this.links_el) this.render_links();
 	}
 
-	/** The length, then what a drag to the edited dates would say. */
-	render_duration() {
-		const parts = [this.duration_text()].filter(Boolean);
-		for (const [kind, text] of this.move_notes().filter(([kind]) => kind !== "late")) {
-			if (parts.length) parts.push(" · ");
-			parts.push(
-				this.make("span", `gantt-note ${kind === "moved" ? "warning" : kind}`, text)
-			);
-		}
-		this.duration_el.replaceChildren(...parts);
+	/** The leave and the clashing rows at the dates shown, which may not be loaded. */
+	load_around() {
+		const { task } = this;
+		if (!task?.start || task.stopped) return;
+		const [, from = task.start, to = task.end] = this.edited_dates();
+		if (to < from) return;
+		const update = () => this.task === task && this.update();
+		this.view.load_others(task, from, to)?.then(update);
+		// a row it pushes can land on a leave too
+		const ends = [...this.view.timeline.preview_of(task, from, to).values()];
+		const last = ends
+			.map(({ end }) => (end || to).slice(0, 10))
+			.sort()
+			.at(-1);
+		if (!this.view.missing_calendar(from.slice(0, 10), last).length) return;
+		this.view.load_calendar(from.slice(0, 10), last)?.then(update);
 	}
 
-	/** What the edited dates do, as [kind, text], or nothing when they aren't edited. */
+	/** What the edited dates do, as [kind, text], or whom the saved ones clash with. */
 	move_notes() {
+		const { timeline } = this.view;
 		const [task, from, to] = this.edited_dates();
-		return task ? this.view.timeline.check_move(task, from, to) : [];
+		if (task) return timeline.check_move(task, from, to);
+		const { start, end, done, stopped } = this.task;
+		if (!start || done || stopped) return [];
+		// the links below say it themselves
+		const order = this.view.has_links ? [] : timeline.order_notes(this.task);
+		return [...order, ...timeline.clashes_of(this.task, start, end)];
 	}
 
 	/** [task, start, end] when its dates are edited, else []. */
@@ -727,13 +825,21 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const { timeline } = this.view;
 		const id = String(this.task.id);
 		const loaded = new Map(this.view.tasks.map((task) => [String(task.id), task]));
-		const waits_for = (this.task.depends_on || []).map(
-			(name) =>
-				loaded.get(name) || { id: name, name, ...this.linked.get(name), missing: true }
-		);
+		const parent_field = this.view.meta.nsm_parent_field;
+		const waits_for = (this.task.depends_on || [])
+			.map(
+				(name) =>
+					loaded.get(name) || { id: name, name, ...this.linked.get(name), missing: true }
+			)
+			.filter((task) => !parent_field || task.values?.[parent_field] !== id);
 		const holds_up = this.view.tasks.filter((task) => task.depends_on?.includes(id));
 		for (const task of this.dependents || []) {
 			if (!loaded.has(String(task.id))) holds_up.push({ ...task, missing: true });
+		}
+		// also the rows that those move in turn
+		for (const [name, { pushed }] of timeline.preview || []) {
+			const task = pushed && loaded.get(name);
+			if (task && !holds_up.includes(task)) holds_up.push(task);
 		}
 		const start = this.draft_date(this.field_map.start);
 		const blocker = waits_for
@@ -754,8 +860,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				this.link_list(__("Holds up"), holds_up, (task) => {
 					const moved = timeline.preview?.get(String(task.id));
 					if (moved) {
-						const dates = [timeline.format(moved.start), timeline.format(task.start)];
-						return [__("starts {0}, was {1}", dates), "warning"];
+						const format = ({ start, end }) =>
+							timeline.format_days(start, (!task.point && end) || start);
+						return [__("{0} → {1}", [format(task), format(moved)]), "warning"];
 					}
 					return task.start ? __("starts {0}", [timeline.format(task.start)]) : "";
 				})
@@ -829,9 +936,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	clash_note(blocker) {
 		const { timeline } = this.view;
-		const end = this.view.datetime
-			? wall_time(blocker.end)
-			: wall_time(blocker.end).add(1, "day").startOf("day");
+		const end = timeline.has_whole_days(blocker)
+			? wall_time(blocker.end).add(1, "day").startOf("day")
+			: wall_time(blocker.end);
 		// not on a day off
 		const begin = timeline.working_day(end, 1, timeline.own_off(this.task));
 		return frappe.ui.alert({
@@ -852,6 +959,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const control = this.controls[end];
 		if (!this.view.has_end_field || !was || !now || !this.draft[end] || !control) return;
 		if (control.df.read_only || !this.can_change(end)) return;
+		// an end that is already wrong stays: the new start may be what puts it right
+		if (wall_time(this.draft_date(end)).isBefore(wall_time(was))) return;
 		const minutes = wall_time(now).diff(wall_time(was), "minutes");
 		const moved = wall_time(this.draft_date(end)).add(minutes, "minutes");
 		this.draft[end] = this.view.saved_date(
@@ -868,6 +977,17 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.draft[start] = this.view.saved_date(start, begin, this.draft[start]);
 		this.move_end(was);
 		this.update();
+		this.show_dates();
+	}
+
+	/** Goes to the dates edited here when the bar has left the screen. */
+	show_dates() {
+		const { view, task } = this;
+		const [, start = task.start, end = task.end] = this.edited_dates();
+		if (!start || view.timeline.shows_dates(task, start, end) || !view.can_reach(start))
+			return;
+		view.timeline.show_row(task.id);
+		view.go_to(start, { rows: false, pinned: this.item() });
 	}
 
 	get date_format() {
@@ -972,11 +1092,13 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const list = document.createElement("div");
 		list.append(this.make("p", "gantt-panel-link-title", title));
 		for (const task of tasks) {
-			const row = this.link_row(task, meta(task), () =>
-				task.missing
-					? frappe.set_route("Form", this.view.doctype, task.id)
-					: this.view.select_task(task)
-			);
+			const row = this.link_row(task, meta(task), () => {
+				const moved = this.view.timeline.preview?.get(String(task.id));
+				// the dates being edited stay
+				if (moved) return this.view.show_dates_of(task, moved.start);
+				if (task.missing) return frappe.set_route("Form", this.view.doctype, task.id);
+				return this.view.select_task(task);
+			});
 			row.dataset.clash = String(task.id);
 			list.append(row);
 		}
@@ -1013,9 +1135,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (!dates[0] || !dates[1]) return "";
 		const [from, to] = dates.map(wall_time);
 		if (to.isBefore(from)) return __("The end is before the start");
-		if (!this.view.datetime) {
+		const { timeline } = this.view;
+		if (timeline.has_whole_days({ start: dates[0], end: dates[1] })) {
 			const days = to.diff(from, "days") + 1;
-			const { timeline } = this.view;
 			const working = timeline.working_days(from, to, timeline.own_off(this.task));
 			if (working === null || working === days)
 				return days === 1 ? __("1 day") : __("{0} days", [days]);
@@ -1032,9 +1154,11 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	cancel() {
 		this.reset_draft();
 		this.refresh();
+		this.show_dates();
 	}
 
 	save() {
+		if (!this.is_dirty()) return this.update_state();
 		const draft = this.draft;
 		const id = this.task.id;
 		const values = {};
@@ -1104,12 +1228,20 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	render_outside() {
 		const { rows, mode, view } = this;
-		const lines = (rows || []).map((row) => {
-			const task = view.make_task(row);
+		const tasks = (rows || []).map((row) => view.make_task(row));
+		const has_repeats = view.add_ids_to_names(tasks);
+		const lines = tasks.map((task, i) => {
 			const dates = view.timeline.format_days(task.start, task.end);
-			const line = this.link_row(task, dates, () => void view.show_outside(row, mode));
+			const has_id = has_repeats || view.column_keys.includes("id");
+			const line = this.link_row(task, has_id ? `${task.id} · ${dates}` : dates, () =>
+				view.show_outside(rows[i], mode)
+			);
 			if (!(task.late_days > 0))
 				$(line).children().last().append(view.timeline.late_html(task));
+			if (has_id) {
+				line.classList.add("stacked");
+				line.firstChild.append(...line.querySelectorAll(".gantt-panel-link-late"));
+			}
 			return line;
 		});
 		const empty = rows ? __("There are no rows here now.") : __("Loading...");

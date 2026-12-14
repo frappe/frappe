@@ -15,6 +15,19 @@ frappe.views.calendar["ToDo"] = {
 		done: ["Closed"],
 		stopped: ["Cancelled"],
 	},
+	gantt_reference: {
+		doctype: "reference_type",
+		name: "reference_name",
+		// the text assign_to.py gives an assignment without one
+		is_standard: ({ description, reference_type, reference_name }) => {
+			const text = frappe.utils.html2text(description || "").trim();
+			const about = [reference_type, reference_name];
+			return [
+				__("Assignment for {0} {1}", about),
+				`Assignment for ${about.join(" ")}`,
+			].includes(text);
+		},
+	},
 	filters: [
 		{
 			fieldtype: "Link",

@@ -1,4 +1,4 @@
-import { STATES, wall_time } from "./gantt_timeline.js";
+import { wall_time } from "./gantt_timeline.js";
 
 frappe.provide("frappe.views");
 
@@ -23,6 +23,9 @@ const MM_PER_PX = 25.4 / 96;
 const CHAR_MM = 1.05;
 
 const escape = (text) => frappe.utils.escape_html(String(text ?? ""));
+// not a CSS gradient: the default PDF engine draws none
+const STRIPES =
+	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M-1 1 1-1M0 9 9 0M8 10 10 8' stroke='%23000' stroke-opacity='.22' stroke-width='2.1'/%3E%3C/svg%3E";
 const mm = (value) => `${+value.toFixed(2)}mm`;
 
 /** Prints the Gantt or saves it as a PDF: every row of its filters in the dates picked, on pages. */
@@ -41,11 +44,11 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	async open() {
 		// a failed request has shown its error
-		const asked = [this.fetch_letter_heads(), this.fetch_plan()].map((p) =>
+		const asked = [this.fetch_letter_heads(), this.fetch_plan(), this.count_plan()].map((p) =>
 			Promise.resolve(p).catch(() => null)
 		);
-		const [names, plan] = await Promise.all(asked);
-		this.plan = plan;
+		const [names, plan, total] = await Promise.all(asked);
+		Object.assign(this, { plan, total });
 		this.make_dialog(names || []);
 		this.dialog.show();
 		this.load();
@@ -91,6 +94,15 @@ frappe.views.GanttPrint = class GanttPrint {
 		return { from: view.within_limits(first), to: view.within_limits(last) };
 	}
 
+	/** How many rows of the filters have dates, to say how many are in others than those picked. */
+	count_plan() {
+		const { view } = this;
+		const { start } = this.field_map;
+		if (view.is_masked(start) || view.meta.is_virtual) return null;
+		const filters = [...view.get_filters_for_args(), [view.doctype, start, "is", "set"]];
+		return view.count_rows({ filters });
+	}
+
 	default_letter_head(names) {
 		const company = frappe.defaults.get_default("company");
 		const name =
@@ -103,25 +115,29 @@ frappe.views.GanttPrint = class GanttPrint {
 	get_columns() {
 		const { start, end, progress } = this.field_map;
 		const status = frappe.meta.get_docfield(this.view.doctype, "status");
-		const day = (date) => (date ? this.timeline.format_days(date, date) : "");
-		return [
+		const by_time = this.view.datetime;
+		const on_screen = Object.fromEntries(
+			this.view.column_choices().map(({ key, html }) => [key, html])
+		);
+		const shown = (key) => (task) => frappe.utils.html2text(on_screen[key](task) || "").trim();
+		const columns = [
 			{
 				key: "start",
 				label: this.label(start),
 				short: this.view.has_end_field ? __("Start") : __("Date"),
-				width: 17,
-				value: (task) => day(task.start),
+				width: by_time ? 30 : 18,
+				value: shown("start"),
 			},
 			this.view.has_end_field && {
 				key: "end",
 				label: this.label(end),
 				short: __("End"),
-				width: 17,
-				value: (task) => (task.point ? "" : day(task.end)),
+				width: by_time ? 30 : 18,
+				value: (task) => (task.point ? "" : shown("end")(task)),
 			},
 			{
 				key: "assigned",
-				label: this.label("_assign"),
+				label: this.view.assigned_label,
 				width: 30,
 				value: (task) =>
 					task.assigned.map((user) => frappe.user.full_name(user)).join(", "),
@@ -129,7 +145,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			{
 				key: "status",
 				label: status ? this.label("status") : __("Status"),
-				width: 17,
+				width: 24,
 				value: (task) => task.status || "",
 			},
 			this.view.progress_field && {
@@ -141,11 +157,30 @@ frappe.views.GanttPrint = class GanttPrint {
 				value: (task) => (task.point ? "" : `${Math.round(flt(task.progress))}%`),
 			},
 		].filter(Boolean);
+		// the others the screen can show
+		return this.view.column_choices().map(
+			({ key, label, align, html }) =>
+				columns.find((column) => column.key === key) || {
+					key,
+					label,
+					// as wide as an ID
+					width: key === "id" || this.is_link(key) ? 30 : 26,
+					right: align === "end",
+					value: (task) => frappe.utils.html2text(html(task) || "").trim(),
+				}
+		);
+	}
+
+	is_link(fieldname) {
+		return frappe.meta.get_docfield(this.view.doctype, fieldname)?.fieldtype === "Link";
 	}
 
 	get name_label() {
 		const fieldname = this.field_map.title || this.view.meta.title_field;
-		return fieldname ? this.label(fieldname) : __(this.view.doctype);
+		// a field the app makes for the Gantt has no label
+		return frappe.meta.get_docfield(this.view.doctype, fieldname)
+			? this.label(fieldname)
+			: __(this.view.doctype);
 	}
 
 	date_options() {
@@ -184,7 +219,12 @@ frappe.views.GanttPrint = class GanttPrint {
 			$('<div class="gantt-print-checks">').append(
 				label(text),
 				checks.map(([fieldname, text, value]) =>
-					this.control({ fieldtype: "Check", fieldname, label: text }, value, refresh)
+					this.control(
+						{ fieldtype: "Check", fieldname, label: text },
+						value,
+						// it asks for other rows
+						fieldname === "late_only" ? load : refresh
+					)
 				)
 			);
 		this.$custom = pair(
@@ -252,7 +292,11 @@ frappe.views.GanttPrint = class GanttPrint {
 			]),
 			list(__("Columns"), [
 				["title_column", this.name_label, 1],
-				...this.columns.map((column) => [column.key, column.label, 0]),
+				...this.columns.map(({ key, label }) => [
+					key,
+					label,
+					this.view.column_keys.includes(key) ? 1 : 0,
+				]),
 			]),
 			list(__("Show"), [
 				["today_line", __("Today line"), 1],
@@ -318,7 +362,7 @@ frappe.views.GanttPrint = class GanttPrint {
 	/** Loads the rows and holidays of the dates picked, then draws the pages. */
 	async load() {
 		const { span } = this;
-		const key = JSON.stringify(span);
+		const key = JSON.stringify([span, this.value("late_only")]);
 		if (key === this.loaded) return this.refresh();
 		this.loaded = key;
 		const asked = (this.asked = (this.asked || 0) + 1);
@@ -326,9 +370,12 @@ frappe.views.GanttPrint = class GanttPrint {
 		this.refresh();
 		try {
 			const [rows] = await Promise.all([
-				this.fetch_rows(span),
+				this.fetch_rows(span, asked),
 				this.view.load_calendar(span.from, span.to, span),
 			]);
+			const tasks = rows.filter((row) => row.type === "task").map((row) => row.task);
+			// without them the rows still print; the request has shown its error
+			await this.view.load_days_off(tasks, span).catch(() => {});
 			if (asked !== this.asked) return;
 			this.rows = rows;
 			this.failed = false;
@@ -346,22 +393,40 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	/** Every row in these dates, also those of closed groups; a group's heading comes before its rows. */
-	async fetch_rows(span) {
+	async fetch_rows(span, asked) {
 		const { view } = this;
 		const fieldname = view.group_field;
+		const late_only = this.value("late_only");
+		// what is late was often due before these dates
+		if (late_only && this.plan?.from < span.from) span = { ...span, from: this.plan.from };
 		const args = view.with_dates(view.get_grouped_args(), span);
+		if (late_only) args.filters.push(...(view.late_filters(frappe.datetime.now_time()) || []));
 		Object.assign(args, { start: 0, page_length: MAX_ROWS + 1 });
-		const [rows, found] = await Promise.all([
+		const earlier = late_only ? [] : await this.fetch_late_before(span.from);
+		const first = earlier.map((row) => view.make_task(row).start.slice(0, 10)).sort()[0];
+		const [rows_in_dates, found] = await Promise.all([
 			view.fetch_rows(args),
-			fieldname && view.ask_groups(span, { limit: MAX_ROWS }),
+			fieldname &&
+				view.ask_groups({ ...span, from: first || span.from }, { limit: MAX_ROWS }),
 		]);
-		this.more = rows.length > MAX_ROWS;
-		this.count = Math.min(rows.length, MAX_ROWS);
-		const tasks = rows.slice(0, MAX_ROWS).map((row) => [row, view.make_task(row)]);
-		view.mark_at_risk(tasks.map(([, task]) => task));
-		if (!fieldname) return tasks.map(([, task]) => ({ type: "task", task }));
+		const rows = [...earlier, ...rows_in_dates];
+		const loaded = rows
+			.slice(0, MAX_ROWS)
+			.map((row) => [row, view.make_task(row)])
+			.filter(([, task]) => !late_only || task.state === "late");
+		const tasks = loaded.map(([, task]) => task);
+		const hidden_tasks = await view.fetch_hidden_tasks(tasks, span).catch(() => []);
+		// the names show without them
+		if (fieldname) await view.load_group_titles(found.groups).catch(() => {});
+		// other dates were picked while these loaded
+		if (asked !== this.asked) return [];
+		const more = rows.length > MAX_ROWS;
+		Object.assign(this, { count: tasks.length, more, tasks, hidden_tasks });
+		view.set_waits_for(tasks, hidden_tasks);
+		view.mark_at_risk(tasks, hidden_tasks);
+		if (!fieldname) return tasks.map((task) => ({ type: "task", task }));
 		const groups = new Map(found.groups.map((group) => [group.key, { ...group, tasks: [] }]));
-		for (const [row, task] of tasks) {
+		for (const [row, task] of loaded) {
 			for (const key of view.group_keys(row)) {
 				if (!groups.has(key)) groups.set(key, { key, value: key, tasks: [] });
 				groups.get(key).tasks.push(task);
@@ -372,10 +437,63 @@ frappe.views.GanttPrint = class GanttPrint {
 			.flatMap(({ value, title, tasks }) => [
 				{
 					type: "group",
-					label: view.group_helper.label_text({ fieldname, value, title }),
+					label: [
+						view.group_helper.label_text({ fieldname, value, title }),
+						view.group_title({ value }),
+					]
+						.filter(Boolean)
+						.join(" · "),
+					// part of the rows would give a wrong number
+					notes: this.more
+						? []
+						: [
+								...view.group_notes(
+									tasks,
+									fieldname === view.calendar_settings.resource
+								),
+								...this.clash_count(tasks),
+						  ].filter(([kind]) => !late_only || kind === "late"),
 				},
 				...tasks.map((task) => ({ type: "task", task })),
 			]);
+	}
+
+	/** The late rows that ended before these dates: the screen shows them at its edge. */
+	async fetch_late_before(from) {
+		const { view } = this;
+		const { window, whole } = view;
+		const found = (whole || from <= window?.to) && view.late_earlier_filters(from);
+		if (!found) return [];
+		const args = { ...view.get_grouped_args(), ...found, start: 0, page_length: MAX_ROWS };
+		const rows = await view.fetch_rows(args);
+		return whole
+			? rows
+			: rows.filter((row) => {
+					const { start, end } = view.make_task(row);
+					return (end || start).slice(0, 10) >= window.from;
+			  });
+	}
+
+	/** As on the screen's groups. */
+	clash_count(tasks) {
+		const count = tasks.filter((task) => this.clashes_of(task).length).length;
+		return count ? [["warning", __("{0} clashing", [format_number(count, null, 0)])]] : [];
+	}
+
+	/** At the saved dates, as the bars: those in its way at the same time, and the order it breaks. */
+	clashes_of(task) {
+		if (!task.start || ["done", "stopped"].includes(task.state)) return [];
+		const { timeline } = this;
+		return timeline.without_preview(() => [
+			...timeline.order_notes(task),
+			...timeline.clashes_of(
+				task,
+				task.start,
+				task.end,
+				[],
+				[...this.tasks, ...this.hidden_tasks]
+			),
+		]);
 	}
 
 	/** The filters and the grouping, in words. */
@@ -498,8 +616,13 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	make_layout(values, page, head) {
 		const { span } = this;
-		const columns = this.columns.filter((column) => values[column.key]);
+		let columns = this.columns.filter((column) => values[column.key]);
 		const names = Boolean(values.title_column);
+		// many columns get narrower: the chart keeps at least a third of the page
+		const asked = columns.reduce((sum, c) => sum + c.width, 0);
+		const space = ((page.w - MARGIN * 2) * 2) / 3 - (names ? NAME : 0);
+		if (asked > space)
+			columns = columns.map((c) => ({ ...c, width: (c.width * space) / asked }));
 		const name_width = (names ? NAME : 0) + columns.reduce((sum, c) => sum + c.width, 0);
 		const chart = page.w - MARGIN * 2 - name_width;
 		const days = frappe.datetime.get_day_diff(span.to, span.from) + 1;
@@ -551,7 +674,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		let group = null;
 		for (const row of this.rows) {
 			if (row.type === "group") group = row;
-			else if (row.task.late_days > 0) {
+			else if (row.task.state === "late") {
 				if (group) rows.push(group);
 				group = null;
 				rows.push(row);
@@ -584,16 +707,20 @@ frappe.views.GanttPrint = class GanttPrint {
 		const paper = __(this.value("paper"));
 		const late = new Set(rows.map((row) => row.task?.id).filter(Boolean)).size;
 		const texts = [
-			values.late_only
+			this.more
+				? __("The first {0} rows: use a filter for the others", [number(this.count)])
+				: values.late_only
 				? late === 1
 					? __("1 late row")
 					: __("{0} late rows", [number(late)])
-				: this.more
-				? __("The first {0} rows: use a filter for the others", [number(this.count)])
 				: this.count === 1
 				? __("1 row")
 				: __("{0} rows", [number(this.count || 0)]),
 		];
+		const { count_upper_bound } = this.view;
+		const is_counted = this.total && this.total !== count_upper_bound;
+		const left = values.late_only || this.more || !is_counted ? 0 : this.total - this.count;
+		if (left > 0) texts.push(__("{0} more in other dates", [number(left)]));
 		const [from, to] = [this.value("from_date"), this.value("to_date")];
 		if (this.value("dates") === "custom" && from && to && from > to) {
 			texts.unshift(__("From is after To: these are the dates on screen"));
@@ -692,7 +819,9 @@ frappe.views.GanttPrint = class GanttPrint {
 			<div class="gp-title">
 				<div class="gp-title-text">
 					<div class="gp-name">${escape(this.title)}</div>
-					<div class="gp-sub">${escape([dates, filters].filter(Boolean).join(" · "))}</div>
+					<div class="gp-sub"><span class="gp-range">${escape(dates)}</span>${
+			filters ? ` · ${escape(filters)}` : ""
+		}</div>
 				</div>
 				<div class="gp-meta">${escape(printed)}<br>${escape(page_no)}</div>
 			</div>
@@ -711,8 +840,12 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	cell(text, width, right = false) {
+		return this.cell_html(escape(text), width, right);
+	}
+
+	cell_html(html, width, right = false) {
 		const align = right ? " gp-right" : "";
-		return `<span class="gp-cell${align}" style="width: ${mm(width)}">${escape(text)}</span>`;
+		return `<span class="gp-cell${align}" style="width: ${mm(width)}">${html}</span>`;
 	}
 
 	/** Left from the page's first date, in mm. */
@@ -726,31 +859,50 @@ frappe.views.GanttPrint = class GanttPrint {
 		const count = frappe.datetime.get_day_diff(p.to, p.from) + 1;
 		const days = Array.from({ length: count }, (_, i) => moment(p.from).add(i, "days"));
 		const width = count * day;
+		// a day wide enough for its hours has them under it
+		const hours = this.view.datetime && [1, 2, 3, 4, 6, 12].find((n) => (n * day) / 24 >= 7);
 		const month_format = day * 30 < 8 ? "YYYY" : day * 30 < 18 ? "MMM" : "MMMM YYYY";
-		const firsts = days.filter((d, i) =>
-			month_format === "YYYY" ? i === 0 || d.dayOfYear() === 1 : i === 0 || d.date() === 1
+		const firsts = days.filter(
+			(d, i) =>
+				hours || i === 0 || (month_format === "YYYY" ? d.dayOfYear() : d.date()) === 1
 		);
 		const step = day >= 3.5 ? 1 : day * 7 >= 7 ? 7 : 0;
 		const ticks = step ? days.filter((d) => step === 1 || d.day() === 1) : [];
 		const at = (d) => mm(this.x(p, d));
 		// short month names say their year at the first one and at January
-		const label = (d, i) =>
-			d.format(
-				month_format === "MMM" && (i === 0 || d.month() === 0) ? "MMM YYYY" : month_format
-			);
-		// a month's name that would run into the next one is left out
-		const labels = firsts.filter((d, i) => {
+		const formats = (d, i) => {
+			if (hours) return ["dddd, D MMMM YYYY", "D MMM YYYY", "D MMM"];
+			if (month_format !== "MMM")
+				return [month_format, month_format === "YYYY" ? "" : "MMM"];
+			return i === 0 || d.month() === 0 ? ["MMM YYYY", "MMM"] : ["MMM"];
+		};
+		// the longest name that does not run into the next one
+		const label = (d, i) => {
 			const next = firsts[i + 1];
-			return !next || this.x(p, next) - this.x(p, d) >= label(d, i).length * 1.4;
-		});
-		let html = labels
+			const room = (next ? this.x(p, next) : this.layout.chart) - this.x(p, d);
+			return (
+				formats(d, i)
+					.map((format) => (format ? d.format(format) : ""))
+					.find((text) => room >= text.length * 1.4) || ""
+			);
+		};
+		let html = firsts
 			.map(
-				(d) =>
-					`<span class="gp-month" style="left: ${at(d)}">${escape(
-						label(d, firsts.indexOf(d))
-					)}</span>`
+				(d, i) =>
+					`<span class="gp-month" style="left: ${at(d)}">${escape(label(d, i))}</span>`
 			)
 			.join("");
+		if (hours) {
+			for (const d of days) {
+				for (let hour = 0; hour < 24; hour += hours) {
+					const time = d.clone().add(hour, "hours");
+					html += `<span class="gp-tick" style="left: ${at(time)}">${time.format(
+						"HH:mm"
+					)}</span>`;
+				}
+			}
+			ticks.length = 0;
+		}
 		html += ticks
 			.map(
 				(d) =>
@@ -771,6 +923,12 @@ frappe.views.GanttPrint = class GanttPrint {
 						)
 						.join("")
 				: "";
+		if (hours) {
+			shade += days
+				.slice(1)
+				.map((d) => `<span class="gp-day-line" style="left: ${at(d)}"></span>`)
+				.join("");
+		}
 		if (this.layout.values.today_line) {
 			const now = this.view.datetime
 				? frappe.datetime.now_datetime()
@@ -784,14 +942,20 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	row_html(p, row) {
 		if (row.type === "group") {
-			return `<div class="gp-row gp-group">${escape(row.label)}</div>`;
+			const notes = row.notes.map(
+				([kind, text]) =>
+					`<span class="gp-group-note ${kind === "late" ? "gp-late" : ""}"> · ${escape(
+						text
+					)}</span>`
+			);
+			return `<div class="gp-row gp-group">${escape(row.label)}${notes.join("")}</div>`;
 		}
 		const { task } = row;
 		const { names, columns, name_width } = this.layout;
 		const cells = name_width
-			? `<div class="gp-names">${names ? this.cell(task.name, NAME) : ""}${columns
-					.map((c) => this.cell(c.value(task), c.width, c.right))
-					.join("")}</div>`
+			? `<div class="gp-names">${
+					names ? this.cell_html(this.name_html(task), NAME) : ""
+			  }${columns.map((c) => this.cell(c.value(task), c.width, c.right)).join("")}</div>`
 			: "";
 		return `<div class="gp-row">${cells}<div class="gp-lane" style="left: ${mm(
 			name_width
@@ -805,14 +969,17 @@ frappe.views.GanttPrint = class GanttPrint {
 		const end = task.bad_dates ? task.start : task.end;
 		if (day_of(end) < p.from) {
 			const text = `‹ ${this.timeline.format_days(end, end)}`;
-			return `<span class="gp-edge">${escape(text)}</span>`;
+			return `<span class="gp-edge">${escape(text)}${this.note_html(task, " · ")}</span>`;
 		}
 		if (day_of(start) > p.to) {
 			const text = `${this.timeline.format_days(start, start)} ›`;
-			return `<span class="gp-edge gp-edge-right">${escape(text)}</span>`;
+			return `<span class="gp-edge gp-edge-right">${this.note_html(task, "", " · ")}${escape(
+				text
+			)}</span>`;
 		}
 		const width = (frappe.datetime.get_day_diff(p.to, p.from) + 1) * day;
 		const by_time = this.view.datetime;
+		const to_end_of_day = this.timeline.has_whole_days(task);
 		const from = by_time ? start : day_of(start);
 		const left = Math.max(0, this.x(p, from));
 		const [fill, line, solid] = this.colors(task);
@@ -821,42 +988,108 @@ frappe.views.GanttPrint = class GanttPrint {
 		if (task.point) {
 			const x = this.x(p, from) + (by_time ? 0 : day / 2);
 			bar = { start: x, end: x, gap: 2.7 };
-			html = `<svg class="gp-point" style="left: ${mm(
-				x - 1.5
-			)}" viewBox="0 0 10 10"><path d="M5 0 10 5 5 10 0 5Z" fill="${solid}"/></svg>`;
+			html = `<span class="gp-point" style="left: ${mm(x - 1.5)}">${this.point_html(
+				task,
+				solid
+			)}</span>`;
 		} else {
-			const right = Math.min(width, by_time ? this.x(p, end) : this.x(p, day_of(end)) + day);
+			const whole_left = this.x(p, from);
+			const whole_right = to_end_of_day ? this.x(p, day_of(end)) + day : this.x(p, end);
+			const right = Math.min(width, whole_right);
 			const size = Math.max(1.2, right - left);
 			bar = { start: left, end: left + size, gap: 1.2 };
 			const progress = Math.min(100, Math.max(0, flt(task.progress)));
+			// of the whole bar, also when the page shows a part of it
+			const done = whole_left + ((whole_right - whole_left) * progress) / 100 - left;
 			html = `<span class="gp-bar" style="left: ${mm(left)}; width: ${mm(
 				size
-			)}; background: ${fill}; border-color: ${line}">${
-				progress
-					? `<span class="gp-progress" style="width: ${progress}%; background: ${line}"></span>`
+			)}; background: ${fill}; border: 0.25mm ${this.border(task)} ${line}">${
+				progress && done > 0
+					? `<span class="gp-progress" style="width: ${mm(
+							Math.min(size, done)
+					  )}; background: ${line}"></span>`
 					: ""
-			}</span>`;
+			}${this.days_off(task)
+				.map(
+					(range) =>
+						`<span class="gp-stripes" style="left: ${mm(
+							this.x(p, range.from) - left
+						)}; width: ${mm(
+							this.x(p, range.to) + day - this.x(p, range.from)
+						)}"></span>`
+				)
+				.join("")}</span>`;
 		}
 		return html + this.label_html(task, bar);
 	}
 
-	/** The name beside a bar: after it, or before it when it would run off the page. */
+	/** Those the bar shows; a day is too narrow for stripes on a long scale. */
+	days_off(task) {
+		return this.layout.day < 1 || task.point
+			? []
+			: [...(task.busy || []), ...(task.off || [])];
+	}
+
+	/** Why a row stopped, or how late it is and what else to know about it, as [kind, text]. */
+	notes_of(task) {
+		if (task.stopped) return [["", task.stopped]];
+		const { timeline } = this;
+		const notes = timeline.notes_of({ ...task, change: null });
+		notes.splice(timeline.late_of(task).length, 0, ...timeline.late_status(task));
+		return [...notes, ...this.clashes_of(task)];
+	}
+
+	note_html(task, before = "", after = "") {
+		const html = this.notes_of(task).map(
+			([kind, text]) =>
+				`<span class="${kind === "late" ? "gp-late" : ""}">${escape(text)}</span>`
+		);
+		return html.length ? before + html.join(" · ") + after : "";
+	}
+
+	name_html(task) {
+		return task.stopped ? `<s>${escape(task.name)}</s>` : escape(task.name);
+	}
+
+	/** The note beside a bar, and its name without a name column: after it, or before it when it
+	 * would run off the page. */
 	label_html(task, { start, end, gap }) {
-		const late = task.late_days > 0;
-		const late_text = late ? __("{0}d late", [task.late_days]) : "";
-		const text = this.layout.names ? late_text : task.name;
-		if (!text) return "";
-		const { chart } = this.layout;
+		const { chart, names } = this.layout;
+		const note = this.notes_of(task)
+			.map(([, text]) => text)
+			.join(" · ");
+		if (names && !note) return "";
+		const html = names
+			? this.note_html(task)
+			: this.name_html(task) + this.note_html(task, " · ");
+		const length = note.length + (names ? 0 : String(task.name).length + 3);
 		const after = chart - end - gap;
-		const css = late ? "gp-label gp-late" : "gp-label";
-		if (String(text).length * CHAR_MM <= after || start - gap < after) {
-			return `<span class="${css}" style="left: ${mm(end + gap)}; max-width: ${mm(
-				Math.max(0, after)
-			)}">${escape(text)}</span>`;
+		// a bar over most of the page has it inside
+		if (length * CHAR_MM > Math.max(after, start - gap) && end - start > chart / 2) {
+			return `<span class="gp-label" style="left: ${mm(start + gap)}; max-width: ${mm(
+				end - start - gap * 2
+			)}">${html}</span>`;
 		}
-		return `<span class="${css} gp-right" style="right: ${mm(
+		if (length * CHAR_MM <= after || start - gap < after) {
+			return `<span class="gp-label" style="left: ${mm(end + gap)}; max-width: ${mm(
+				Math.max(0, after)
+			)}">${html}</span>`;
+		}
+		return `<span class="gp-label gp-right" style="right: ${mm(
 			chart - start + gap
-		)}; max-width: ${mm(start - gap)}">${escape(text)}</span>`;
+		)}; max-width: ${mm(start - gap)}">${html}</span>`;
+	}
+
+	point_html(task, color) {
+		const shape =
+			task.state === "draft"
+				? `fill="#fff" stroke="#888" stroke-dasharray="2 1.2"`
+				: `fill="${color}"`;
+		return `<svg viewBox="-0.5 -0.5 11 11"><path d="M5 0 10 5 5 10 0 5Z" ${shape}/></svg>`;
+	}
+
+	border(task) {
+		return task.state === "draft" ? "dashed" : "solid";
 	}
 
 	/** Fill, border and solid colours: the row's own colour, else its status colour. */
@@ -866,13 +1099,19 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	colors(task) {
 		const custom = this.custom_color(task);
-		if (custom) return [`color-mix(in srgb, ${custom} 20%, white)`, custom, custom];
+		if (custom) {
+			const long = custom.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
+			return [frappe.ui.color.lighten(long, 0.7), custom, custom];
+		}
 		if (task.state === "draft") {
 			return ["var(--surface-gray-1)", "var(--outline-gray-4)", "var(--surface-gray-4)"];
 		}
+		if (task.state === "stopped") {
+			return ["var(--surface-gray-2)", "var(--outline-gray-3)", "var(--surface-gray-7)"];
+		}
 		return [
-			`var(--surface-${task.tone}-2)`,
-			`var(--outline-${task.tone}-2)`,
+			`var(--surface-${task.tone}-4)`,
+			`var(--outline-${task.tone}-${task.tone === "gray" ? 4 : 5})`,
 			`var(--surface-${task.tone}-7)`,
 		];
 	}
@@ -880,25 +1119,61 @@ frappe.views.GanttPrint = class GanttPrint {
 	legend_html(bottom) {
 		const shown = new Map();
 		for (const row of this.layout.rows) {
-			if (row.type === "task" && !this.custom_color(row.task)) {
-				shown.set(row.task.state, row.task);
-			}
+			const { task } = row;
+			if (row.type !== "task" || this.custom_color(task)) continue;
+			// its swatch is a bar when there is one
+			if (!shown.has(task.state) || !task.point) shown.set(task.state, task);
 		}
-		const items = Object.keys(STATES)
+		const { states } = this.view;
+		const items = Object.keys(states)
 			.filter((state) => shown.has(state))
 			.map((state) => {
-				const [fill, line] = this.colors(shown.get(state));
-				const edge = state === "draft" ? "dashed" : "solid";
-				return `<span class="gp-key"><span class="gp-swatch" style="background: ${fill}; border: 1px ${edge} ${line}"></span>${escape(
-					STATES[state].label
-				)}</span>`;
+				const task = shown.get(state);
+				const [fill, line, solid] = this.colors(task);
+				const label = escape(states[state].label);
+				const swatch = task.point
+					? `<span class="gp-key-point">${this.point_html(task, solid)}</span>`
+					: `<span class="gp-swatch" style="background: ${fill}; border: 1px ${this.border(
+							task
+					  )} ${line}"></span>`;
+				// a row that stopped is crossed out
+				return `<span class="gp-key">${swatch}${
+					state === "stopped" ? `<s>${label}</s>` : label
+				}</span>`;
 			})
+			.concat(
+				this.view.has_milestones(this.layout.rows.map(({ task }) => task || {}))
+					? `<span class="gp-key"><span class="gp-key-point">${this.point_html(
+							{},
+							"#555"
+					  )}</span>${escape(__("Milestone"))}</span>`
+					: []
+			)
+			.concat(
+				this.layout.rows.some(
+					({ task }) => task && !task.point && task.progress > 0 && task.progress < 100
+				)
+					? `<span class="gp-key"><span class="gp-swatch gp-done-part"><span></span></span>${escape(
+							__("Done part")
+					  )}</span>`
+					: []
+			)
+			.concat(
+				this.layout.rows.some(
+					(row) => row.type === "task" && this.days_off(row.task).length
+				)
+					? `<span class="gp-key"><span class="gp-swatch gp-striped"></span>${escape(
+							__("Days off")
+					  )}</span>`
+					: []
+			)
 			.join("");
 		if (!items) return "";
 		return `<div class="gp-legend" style="bottom: ${mm(MARGIN + bottom)}">${items}</div>`;
 	}
 
 	css(page) {
+		const end = frappe.utils.is_rtl() ? "left" : "right";
 		return `
 		@page { size: ${mm(page.w)} ${mm(page.h)}; margin: 0; }
 		.print-format { margin-top: 0; margin-bottom: 0; margin-left: 0; margin-right: 0; }
@@ -917,35 +1192,46 @@ frappe.views.GanttPrint = class GanttPrint {
 		.gp-title-text { position: absolute; left: 0; right: 40mm; top: 0; }
 		.gp-name { font-size: 11pt; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.gp-sub, .gp-meta { font-size: 7pt; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.gp-range { display: inline-block; direction: ltr; }
 		.gp-meta { position: absolute; right: 0; top: 0; text-align: right; }
 		.gp-scale { position: relative; height: ${SCALE}mm; border-bottom: 0.2mm solid #ddd; }
 		.gp-scale .gp-names { position: absolute; left: 0; bottom: 0; height: ${SCALE}mm; line-height: ${
 			SCALE + 4
 		}mm; font-size: 6pt; font-weight: 500; color: #555; }
-		.gp-dates { position: absolute; top: 0; right: 0; bottom: 0; }
+		.gp-dates { position: absolute; top: 0; right: 0; bottom: 0; direction: ltr; }
 		.gp-month { position: absolute; top: 0; font-size: 6.5pt; font-weight: 500; white-space: nowrap; }
 		.gp-tick { position: absolute; bottom: 0.5mm; font-size: 5.5pt; color: #777; text-align: center; }
 		.gp-body { position: relative; }
 		.gp-shade { position: absolute; top: 0; bottom: 0; }
 		.gp-off { position: absolute; top: 0; bottom: 0; background: #f4f4f4; }
+		.gp-day-line { position: absolute; top: 0; bottom: 0; border-left: 0.2mm solid #ccc; }
 		.gp-today { position: absolute; top: 0; bottom: 0; width: 0.3mm; background: #d33; }
 		.gp-row { position: relative; height: ${ROW}mm; line-height: ${ROW}mm; border-bottom: 0.2mm solid #eee; }
 		.gp-group { padding: 0 1.5mm; background: #f3f3f3; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.gp-group-note { font-weight: 400; }
 		.gp-names { position: absolute; left: 0; top: 0; bottom: 0; border-right: 0.2mm solid #ddd; white-space: nowrap; font-size: 6.5pt; }
 		.gp-cell { display: inline-block; box-sizing: border-box; padding: 0 1mm; vertical-align: top; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.gp-row .gp-cell + .gp-cell { font-size: 6pt; color: #444; }
 		.gp-right { text-align: right; }
-		.gp-lane { position: absolute; top: 0; right: 0; bottom: 0; }
-		.gp-bar { position: absolute; top: 1.2mm; height: 3.6mm; box-sizing: border-box; overflow: hidden; border: 0.25mm solid; border-radius: 0.8mm; }
+		.gp-lane { position: absolute; top: 0; right: 0; bottom: 0; direction: ltr; }
+		.gp-bar { position: absolute; top: 1.2mm; height: 3.6mm; box-sizing: border-box; overflow: hidden; border-radius: 0.8mm; }
 		.gp-progress { display: block; height: 100%; opacity: 0.5; }
+		.gp-stripes { position: absolute; top: 0; bottom: 0; }
+		.gp-stripes, .gp-striped { background: url("${STRIPES}") 0 0 / 1.27mm 1.27mm; }
 		.gp-point { position: absolute; top: 1.8mm; width: 3mm; height: 3mm; }
+		.gp-point svg, .gp-key-point svg { display: block; width: 100%; height: 100%; }
+		.gp-key-point { display: inline-block; width: 2.6mm; height: 2.6mm; margin-${end}: 1mm; vertical-align: middle; }
+		.gp-label { background: rgba(255, 255, 255, 0.85); line-height: 4mm; margin-top: 1mm; }
 		.gp-label, .gp-edge { position: absolute; top: 0; font-size: 5.5pt; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.gp-late { color: #c33; }
 		.gp-edge { left: 1mm; color: #888; }
 		.gp-edge-right { left: auto; right: 1mm; }
 		.gp-legend { position: absolute; left: ${MARGIN}mm; right: ${MARGIN}mm; font-size: 6pt; white-space: nowrap; overflow: hidden; }
-		.gp-key { display: inline-block; margin-right: 3mm; }
-		.gp-swatch { display: inline-block; width: 4mm; height: 2.4mm; margin-right: 1mm; vertical-align: middle; box-sizing: border-box; border: 0.25mm solid; border-radius: 0.5mm; }
+		.gp-key { display: inline-block; margin-${end}: 3mm; }
+		.gp-swatch { display: inline-block; width: 4mm; height: 2.4mm; margin-${end}: 1mm; vertical-align: middle; box-sizing: border-box; border: 0.25mm solid; border-radius: 0.5mm; }
+		.gp-striped, .gp-done-part { border-color: #bbb; }
+		.gp-done-part { background: #e2e2e2; }
+		.gp-done-part span { display: block; width: 50%; height: 100%; background: #bbb; }
 		.gantt-print-more { text-align: center; color: #666; font-size: 10pt; }
 		`;
 	}

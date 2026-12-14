@@ -3,7 +3,7 @@
 
 frappe.provide("frappe.views.list_view");
 
-// apps may read or patch it before a Gantt opens; gantt.bundle.js puts the real view here
+// gantt.bundle.js puts the real view here; an app that patches it has to load that bundle first
 frappe.views.GanttView = class GanttView {};
 const gantt_loaded = () => frappe.views.GanttView.prototype instanceof frappe.views.ListView;
 

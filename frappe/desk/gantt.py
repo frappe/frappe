@@ -289,6 +289,21 @@ def throw_not_undone(reason: str, labels: list[str]):
 	frappe.throw(message, title=_("Nothing was undone"))
 
 
+@frappe.whitelist()
+def get_titles(doctype: str, names: str | list) -> dict[str, str]:
+	"""The titles of the documents among `names` that the user may read, by name."""
+	names = parse_list(names, of=str)[:MAX_NAMES]
+	if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
+		return {}
+	fieldname = frappe.get_meta(doctype).get_title_field()
+	if fieldname == "name" or fieldname not in get_readable_fields(frappe.get_meta(doctype)):
+		return {}
+	rows = frappe.get_list(
+		doctype, filters={"name": ["in", names]}, fields=["name", fieldname], limit_page_length=0
+	)
+	return {str(row.name): get_title(frappe.get_doc({"doctype": doctype, **row})) for row in rows}
+
+
 def get_title(doc: Document) -> str:
 	fieldname = doc.meta.get_title_field()
 	title = doc.get(fieldname) if fieldname in get_readable_fields(doc.meta) else None
@@ -477,8 +492,8 @@ def get_calendar(
 	Each method in the `gantt_calendar` hook gets `doctype`, `from_date`, `to_date`, `users` and the
 	list's `filters` (to tell, say, which company's holidays apply), and returns
 	`{"holidays": {date: {"label", "weekly_off"}}, "covered": [{from, to}], "busy": {user: [{from, to, label}]}}`,
-	and may add `"off": {name: [{from, to}]}`: the days off of the rows in `names`, when they
-	differ from row to row (each employee's own holiday list). `off` is left out (or None) only when
+	and may add `"off": {name: [{from, to, label}]}`: the days off of the rows in `names`, when they
+	differ from row to row (each employee's own holiday list); `label` is for leave. `off` is left out (or None) only when
 	the rows of this DocType never have days off of their own: the Gantt then stops sending `names`.
 	`covered` are the dates `holidays` is complete for; left out, all dates asked for if there are any.
 	On other dates the Gantt takes Saturday and Sunday as off. Dates are `YYYY-MM-DD`, and ranges

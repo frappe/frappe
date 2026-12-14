@@ -68,7 +68,39 @@ $gantt-panel-width: 22rem;
 	}
 }
 
-@media (min-width: 768px) and (max-width: 1279.98px) {
+@media (min-width: 768px) and (max-width: 1024px) {
+	// a tablet needs the room for its dates
+	.gantt-main {
+		--gantt-name-width: 200px;
+		--gantt-title-width: 160px;
+	}
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) and (orientation: portrait) {
+	// beside the dates it would leave no room for them
+	.gantt-layout:has(> .gantt-side-panel:not([hidden])) {
+		flex-direction: column;
+
+		> .gantt-main {
+			height: auto;
+			min-height: 0;
+		}
+	}
+
+	.gantt-side-panel {
+		width: 100%;
+		height: 45%;
+		border-top: 1px solid var(--border-color);
+		border-left: 0;
+	}
+
+	// side by side, as a short panel has the width for it
+	.gantt-panel-body .gantt-panel-fields .gantt-panel-field.wide {
+		grid-column: auto;
+	}
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) and (orientation: landscape) {
 	// a laptop keeps its dates: the panel goes over them
 	.gantt-side-panel {
 		position: absolute;
@@ -77,8 +109,6 @@ $gantt-panel-width: 22rem;
 		bottom: 0;
 		z-index: 5;
 		height: auto;
-		border-right: 0;
-		border-left: 1px solid var(--border-color);
 		box-shadow: var(--shadow-2xl);
 	}
 
@@ -90,6 +120,10 @@ $gantt-panel-width: 22rem;
 
 		.gantt-loading[data-side="later"] {
 			right: calc(#{$gantt-panel-width} + var(--spacing) * 2);
+		}
+
+		.gantt-rows-hint {
+			left: calc((100% + var(--gantt-name-width, 280px) - #{$gantt-panel-width}) / 2);
 		}
 	}
 }
@@ -134,7 +168,8 @@ $gantt-panel-width: 22rem;
 .gantt-panel-info > .gantt-panel-status {
 	display: flex;
 	align-items: center;
-	gap: var(--padding-sm);
+	flex-wrap: wrap;
+	gap: var(--padding-xs) var(--padding-sm);
 	min-width: 0;
 	margin-top: var(--padding-sm);
 	@include get_textstyle("sm", "regular");
@@ -341,10 +376,19 @@ $gantt-stripes: repeating-linear-gradient(
 	}
 }
 
-.gantt-row-buttons {
+.gantt-row-buttons,
+.gantt-row-list {
 	display: flex;
 	align-items: center;
-	margin-inline-start: var(--margin-xs);
+	white-space: nowrap;
+}
+
+.gantt-row-buttons {
+	margin-inline-start: var(--margin-sm);
+}
+
+.gantt-missing {
+	margin-inline-start: var(--margin-sm);
 }
 
 .gantt-changes-btn.active {
@@ -373,25 +417,46 @@ $gantt-stripes: repeating-linear-gradient(
 	@include get_textstyle("sm", "regular");
 }
 
-// the footer goes on to a second line when its controls don't fit
+// in a low window the list's least height would cover the footer
+body[data-route$="/Gantt"] .frappe-list .result {
+	min-height: 0;
+}
+
+// one row: `fit_footer` adds a class for each step that it is too narrow for
 body[data-route$="/Gantt"] .list-paging-area {
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	justify-content: flex-start;
-	row-gap: var(--margin-sm);
 
 	.level-left,
 	.level-right {
 		display: contents;
+
+		> * {
+			flex-shrink: 0;
+		}
 	}
 
-	.gantt-color-key {
+	.gantt-color-key,
+	.gantt-color-key-btn {
 		margin-inline-start: auto;
 	}
-}
 
-// above the panel's Save and Cancel
-body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-container {
-	bottom: calc(var(--spacing) * 26);
+	&:not(.fit-key) .gantt-color-key-btn,
+	&.fit-key .gantt-color-key,
+	&.fit-icons .gantt-icon-label .es-button__label,
+	&.fit-tight .gantt-row-menu .es-button__label,
+	&:not(.fit-more) .gantt-row-menu,
+	&:not(.fit-zoom) .gantt-zoom-menu,
+	&.fit-zoom .gantt-view-mode,
+	&.fit-links .gantt-links-switch {
+		display: none;
+	}
+
+	&.fit-icons .gantt-icon-label,
+	&.fit-tight .gantt-row-menu {
+		width: 28px;
+		padding: 0;
+	}
 }
 
 // the Gantt's Group button and its editor
@@ -543,9 +608,10 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 
 .gantt-color-key {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--padding-xs) var(--padding-md);
+	gap: var(--padding-md);
+	padding-inline-start: var(--padding-md);
+	white-space: nowrap;
 	color: var(--ink-gray-6);
 	@include get_textstyle("sm", "regular");
 }
@@ -574,12 +640,32 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 
 /*!rtl:begin:ignore:gantt-key*/
 .gantt-key-progress {
-	background: linear-gradient(to right, var(--surface-gray-4) 50%, var(--surface-gray-2) 50%);
+	background: linear-gradient(to right, var(--surface-gray-5) 50%, var(--surface-gray-3) 50%);
 }
 /*!rtl:end:ignore:gantt-key*/
 
 .gantt-key-stripes {
 	background: $gantt-stripes;
+}
+
+.gantt-key-milestone {
+	flex-shrink: 0;
+	width: 8px;
+	height: 8px;
+	border-radius: 1px;
+	background: var(--ink-gray-6);
+	transform: rotate(45deg);
+
+	@each $state, $tone in (late: red, risk: amber, active: blue, done: green) {
+		&.state-#{$state} {
+			background: var(--surface-#{$tone}-7);
+		}
+	}
+
+	&.state-draft {
+		border: 1px dashed var(--outline-gray-4);
+		background: var(--surface-gray-1);
+	}
 }
 
 .gantt-key-dot {
@@ -631,6 +717,7 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 
 	.gantt-key-dot,
 	.gantt-key-line,
+	.gantt-key-milestone,
 	.gantt-key-progress,
 	.gantt-key-stripes {
 		align-self: center;
@@ -646,7 +733,8 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 .gantt-links-switch {
 	display: flex;
 	align-items: center;
-	margin: 0 0 0 var(--margin-sm);
+	margin: 0;
+	margin-inline-start: var(--margin-sm);
 
 	.form-group.frappe-control {
 		margin: 0;
@@ -661,4 +749,12 @@ body[data-route$="/Gantt"]:has(.gantt-side-panel:not([hidden])) .es-toast-contai
 		line-height: 1;
 		white-space: nowrap;
 	}
+}
+
+.gantt-go-to-date {
+	padding: var(--padding-sm) var(--padding-sm) 0;
+}
+
+.gantt-go-to .air-datepicker-cell.gantt-no-rows:not(.-selected-) {
+	color: var(--ink-gray-4);
 }
