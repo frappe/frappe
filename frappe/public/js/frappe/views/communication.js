@@ -1299,6 +1299,11 @@ frappe.views.CommunicationComposer = class {
 
 		if (this.print_format) delete last_edited.select_print_format;
 		if (this.letter_head != null) delete last_edited.select_letter_head;
+<<<<<<< HEAD
+=======
+		if (this.print_language) delete last_edited.print_language;
+		if (this.attach_document_print === false) delete last_edited.attach_document_print;
+>>>>>>> 9128952 (fix: keep the caller's attach print choice over a restored email draft)
 		await this.dialog.set_values(last_edited);
 		this.content_set = true;
 	}
