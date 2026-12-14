@@ -16,7 +16,11 @@ from googleapiclient.errors import HttpError
 
 import frappe
 from frappe import _, _lt
-from frappe.integrations.google_oauth import GoogleOAuth
+from frappe.integrations.google_oauth import (
+	GoogleOAuth,
+	consume_google_oauth_state,
+	create_google_oauth_state,
+)
 from frappe.model.document import Document
 from frappe.utils import (
 	add_days,
@@ -155,8 +159,10 @@ def authorize_access(g_calendar: str, reauthorize: bool = False):
 	)
 
 	if not google_calendar.authorization_code or reauthorize:
-		frappe.cache.hset("google_calendar", "google_calendar", google_calendar.name)
-		return get_authentication_url(client_id=google_settings.client_id, redirect_uri=redirect_uri)
+		state = create_google_oauth_state({"g_calendar": google_calendar.name, "user": frappe.session.user})
+		return get_authentication_url(
+			client_id=google_settings.client_id, redirect_uri=redirect_uri, state=state
+		)
 
 	data = {
 		"code": google_calendar.get_password(fieldname="authorization_code", raise_exception=False),
@@ -181,22 +187,33 @@ def authorize_access(g_calendar: str, reauthorize: bool = False):
 	frappe.msgprint(_("Google Calendar has been configured."), indicator="green")
 
 
-def get_authentication_url(client_id=None, redirect_uri=None):
-	return {
-		"url": (
-			"https://accounts.google.com/o/oauth2/v2/auth?"
-			f"access_type=offline&response_type=code&prompt=consent&client_id={client_id}"
-			f"&include_granted_scopes=true&scope={SCOPES}&redirect_uri={redirect_uri}"
-		)
-	}
+def get_authentication_url(client_id=None, redirect_uri=None, state=None):
+	url = (
+		"https://accounts.google.com/o/oauth2/v2/auth?"
+		f"access_type=offline&response_type=code&prompt=consent&client_id={client_id}"
+		f"&include_granted_scopes=true&scope={SCOPES}&redirect_uri={redirect_uri}"
+	)
+	if state:
+		url += f"&state={state}"
+	return {"url": url}
 
 
 @frappe.whitelist()
-def google_callback(code: str | None = None):
+def google_callback(code: str | None = None, state: str | None = None):
 	"""
 	Authorization code is sent to callback as per the API configuration
 	"""
-	google_calendar = frappe.cache.hget("google_calendar", "google_calendar")
+	pending = consume_google_oauth_state(state)
+	# The code is only accepted for an authorization started by this user.
+	if not pending or pending.get("user") != frappe.session.user:
+		return frappe.respond_as_web_page(
+			_("Invalid Request"),
+			_("Your authorization attempt is invalid or has expired. Please try again."),
+			http_status_code=417,
+		)
+
+	google_calendar = pending["g_calendar"]
+	frappe.get_doc("Google Calendar", google_calendar).check_permission("write")
 	frappe.db.set_value("Google Calendar", google_calendar, "authorization_code", code)
 	frappe.db.commit()
 
