@@ -1204,7 +1204,11 @@ frappe.ui.form.Form = class FrappeForm {
 		$wrapper.html(`
 			<p class="frappe-confirm-message">${message}</p>
 			<button type="button" class="es-button linked-docs-toggle" data-variant="ghost" data-size="sm" aria-expanded="true">
-				<span>${__("{0} linked documents", [links.length])}</span>
+				<span>${
+					links.length === 1
+						? __("1 linked document")
+						: __("{0} linked documents", [links.length])
+				}</span>
 				${frappe.utils.icon("chevron-down", "sm")}
 			</button>
 			<div class="linked-docs-list is-open">
