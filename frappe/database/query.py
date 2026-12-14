@@ -5,7 +5,7 @@ import warnings
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
-from pypika.enums import Arithmetic
+from pypika.enums import Arithmetic, DatePart
 from pypika.queries import QueryBuilder, Table
 from pypika.terms import AggregateFunction, ArithmeticExpression, Star, Term, ValueWrapper
 
@@ -315,6 +315,8 @@ FUNCTION_MAPPING = {
 
 # Functions that accept '*' as an argument (e.g., COUNT(*))
 STAR_ALLOWED_FUNCTIONS = frozenset(("COUNT",))
+
+EXTRACT_DATE_PARTS = frozenset(part.value for part in DatePart)
 
 # Mapping from operator names to pypika Arithmetic enum values
 # Operators use dict format: {"ADD": [left, right], "as": "alias"}
@@ -2687,6 +2689,8 @@ class SQLFunctionParser:
 			for arg in function_args:
 				parsed_arg = self._parse_and_validate_argument(arg, function_name=function_name)
 				parsed_args.append(parsed_arg)
+			if function_name == "EXTRACT" and parsed_args:
+				parsed_args[0] = self._validate_date_part(parsed_args[0])
 			function_call = func_class(*parsed_args)
 		elif isinstance(function_args, (int | float)):
 			function_call = func_class(function_args)
@@ -2837,6 +2841,16 @@ class SQLFunctionParser:
 				).format(arg),
 				frappe.ValidationError,
 			)
+
+	def _validate_date_part(self, date_part) -> DatePart:
+		"""EXTRACT renders its date part as raw SQL, so only known units are allowed."""
+		if isinstance(date_part, str) and date_part.upper() in EXTRACT_DATE_PARTS:
+			return DatePart(date_part.upper())
+
+		frappe.throw(
+			_("Invalid date part for EXTRACT: {0}").format(date_part),
+			frappe.ValidationError,
+		)
 
 	def _is_valid_field_name(self, name: str) -> bool:
 		"""Check if a string is a valid field name."""
