@@ -188,6 +188,10 @@ def escape_timedelta(obj, mapping=None):
 	)
 
 
+def escape_time(obj, mapping=None):
+	return f"'{obj.replace(tzinfo=None).isoformat()}'"
+
+
 # adapted from pymysql
 def escape_dict(obj, mapping=None):
 	raise TypeError("dict can not be used as parameter")
@@ -201,6 +205,7 @@ class MariaDBDatabase(MariaDBConnectionUtil, MariaDBExceptionUtil, Database):
 		dict: escape_dict,
 		frozenset: escape_frozenset,
 		datetime.timedelta: escape_timedelta,  # not handled as desired by MySQLdb
+		datetime.time: escape_time,
 		# no need to specify UnicodeWithAttrs, as it subclasses str - which is handled
 	}
 	default_port = "3306"
