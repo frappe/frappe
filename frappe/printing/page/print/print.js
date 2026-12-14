@@ -697,7 +697,7 @@ frappe.ui.form.PrintView = class {
 			frappe.db
 				.get_value("Letter Head", { disabled: 0, is_default: 1 }, "name")
 				.then(({ message }) => {
-					if (message?.name) this.set_letterhead_value(message.name);
+					this.set_letterhead_value(message?.name || "");
 				});
 
 		if (!this.frm.doc.letter_head) return get_default();
