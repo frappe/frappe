@@ -102,27 +102,33 @@ async function expectBadgeAfter(title, badge) {
 }
 
 // As Helpdesk's EmptyState: the empty state sits in the middle of the whole page, 22px down
-// from its top, and fits in it.
+// from its top, and fits in it. Across, it centres on the panel with the heading, not the sidebar.
 async function expectCentred(dialog) {
 	const at = await dialog.locator("[data-empty-state]").evaluate((el) => {
 		const page = el.parentElement.offsetParent.getBoundingClientRect();
+		let panel = el;
+		while (!panel.querySelector("h2")) panel = panel.parentElement;
+		const across = panel.getBoundingClientRect();
 		const kids = [...el.children].map((kid) => kid.getBoundingClientRect());
 		return {
 			top: page.top,
 			bottom: page.bottom,
 			first: kids[0].top,
 			last: kids.at(-1).bottom,
+			centre: (kids[0].left + kids[0].right) / 2,
+			panelCentre: (across.left + across.right) / 2,
 		};
 	});
 	expect(Math.abs((at.first + at.last) / 2 - (at.top + 22 + at.bottom) / 2)).toBeLessThan(4);
+	expect(Math.abs(at.centre - at.panelCentre)).toBeLessThan(4);
 	expect(at.first).toBeGreaterThanOrEqual(at.top);
 	expect(at.last).toBeLessThanOrEqual(at.bottom);
 }
 
 // Flow's own agent can't be deleted, so the empty agent list is stubbed
-function stubNoAgents(page) {
+function stubNoAgents(page, doctype = "Flow Agent") {
 	return page.route("**/api/method/frappe.client.get_list*", (route) =>
-		(route.request().postData() ?? "").includes("Flow Agent")
+		(route.request().postData() ?? "").includes(doctype)
 			? route.fulfill({ json: { message: [] } })
 			: route.fallback()
 	);
@@ -230,6 +236,17 @@ for (const [viewport, size] of [
 			await page.waitForTimeout(500); // a phone's section slides in
 			await expectCentred(dialog);
 			await shot(page, `look-agents-empty-${viewport}`);
+		});
+
+		test("an empty list under tabs sits in the middle of the page", async ({ page }) => {
+			await stubNoAgents(page, "Flow Knowledge Base");
+			const dialog = await openTab(page, "Knowledge");
+			await expect(
+				dialog.getByText("No knowledge bases found", { exact: true })
+			).toBeVisible();
+			await page.waitForTimeout(500); // a phone's section slides in
+			await expectCentred(dialog);
+			await shot(page, `look-knowledge-empty-${viewport}`);
 		});
 
 		test("a record's heading is as big as a list's, Enabled sits before Save, and Unsaved follows the heading", async ({

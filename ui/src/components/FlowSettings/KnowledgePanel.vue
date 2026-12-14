@@ -1,5 +1,5 @@
 <template>
-	<Tabs v-model="tab" class="flex min-h-0 flex-1 flex-col">
+	<Tabs v-model="tab" class="relative flex min-h-0 flex-1 flex-col">
 		<!-- the pages under the tabs show no heading; a record's page hides the tabs -->
 		<SettingsHeader v-show="!record" class="max-md:px-4">
 			<div class="flex items-start justify-between gap-4">
