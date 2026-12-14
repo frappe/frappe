@@ -140,15 +140,17 @@ frappe.ui.PrintPages = class PrintPages {
 			let limit = fits ? total : start + room - (reserve ? band(tail) : foot);
 			if (!fits) limit -= Math.max(0, ...open(limit).map((t) => t.foot));
 			if (limit <= start + 1) limit = start + height;
-			const end =
+			let end =
 				forced.find((at) => at > start + 1 && at < Math.min(limit, total - 1)) ??
 				(fits ? total : fit(start, limit));
 			if (reserve && atoms.some(([top, bottom]) => top < end - 0.5 && bottom > end + 0.5)) {
-				pages.push({ start, end: total, repeat, close: [] });
+				end = forced.find((at) => at > start + 1 && at < total - 1) ?? total;
+			}
+			pages.push({ start, end, repeat, close: open(end).filter((t) => t.foot) });
+			if (reserve && end === total) {
 				pages.push({ start: total, end: total, repeat: [], close: [] });
 				break;
 			}
-			pages.push({ start, end, repeat, close: open(end).filter((t) => t.foot) });
 			start = end;
 		}
 		return {
