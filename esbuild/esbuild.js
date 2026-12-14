@@ -18,6 +18,7 @@ const style_plugin = require("./style-plugin");
 const { derive_rtl_styles } = require("./derive-rtl");
 const ignore_assets = require("./ignore-assets");
 const build_cleanup_plugin = require("./build-cleanup").plugin;
+const { precompress } = require("./precompress");
 const sortable_global = require("./sortable-global");
 
 const {
@@ -162,6 +163,7 @@ async function execute() {
 	for (const result of results) {
 		await write_assets_json(result.metafile);
 	}
+	const compressing = PRODUCTION ? precompress(results.map((result) => result.metafile)) : null;
 	if (RUN_BUILD_COMMAND) {
 		results = null;
 		await esbuild.stop();
@@ -174,6 +176,7 @@ async function execute() {
 			);
 		}
 	}
+	await compressing;
 	if (!WATCH_MODE) {
 		process.exit(0);
 	}
