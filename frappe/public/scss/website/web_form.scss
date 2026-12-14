@@ -1,10 +1,11 @@
 @import "../common/form";
+@import "web_form_variables";
 
 [data-doctype="Web Form"] {
 	.page-content-wrapper {
 		.container {
 			.page_content {
-				max-width: 800px;
+				max-width: $web-form-max-width;
 				margin: auto;
 
 				.tooltip-content {

@@ -135,8 +135,10 @@ onMounted(() => {
 </template>
 
 <style lang="scss" scoped>
+@import "../../../scss/website/web_form_variables";
+
 .web-form-card {
-	max-width: 800px;
+	max-width: $web-form-max-width;
 	margin: var(--margin-lg) auto;
 	border: 1px solid var(--border-color);
 	border-radius: var(--border-radius-lg);
