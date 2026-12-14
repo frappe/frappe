@@ -96,7 +96,13 @@ class HTTPRequest:
 		frappe.local.cookie_manager = CookieManager()
 
 	def set_session(self):
+		if frappe.request.path == "/api/method/login":
+			self.validate_login_request()
 		frappe.local.login_manager = LoginManager()
+
+	def validate_login_request(self):
+		if frappe.request.method != "POST" or (is_from_other_origin() and not self.is_allowed_referrer()):
+			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def validate_csrf_token(self):
 		if (
@@ -104,9 +110,14 @@ class HTTPRequest:
 			or frappe.request.method not in UNSAFE_HTTP_METHODS
 			or frappe.conf.ignore_csrf
 			or not frappe.session
-			or not (saved_token := frappe.session.data.csrf_token)
+			or frappe.session.user == "Guest"
+			or not is_from_other_origin()
 			or (
-				(frappe.get_request_header("X-Frappe-CSRF-Token") or frappe.form_dict.pop("csrf_token", None))
+				(saved_token := frappe.session.data.csrf_token)
+				and (
+					frappe.get_request_header("X-Frappe-CSRF-Token")
+					or frappe.form_dict.pop("csrf_token", None)
+				)
 				== saved_token
 			)
 			or self.is_allowed_referrer()
@@ -136,6 +147,23 @@ class HTTPRequest:
 				return True
 
 		return origin in allowed_referrers if origin else False
+
+
+def is_from_other_origin() -> bool:
+	"""Whether the browser marks this request as sent by a page on another origin. Browsers set
+	`Sec-Fetch-Site` (secure origins) or `Origin`, and a page cannot change them; scripts send neither.
+	When `Host` has no port (a proxy may drop it), only the hostname of `Origin` is compared."""
+	if fetch_site := frappe.get_request_header("Sec-Fetch-Site"):
+		return fetch_site not in ("same-origin", "none")
+	if not (origin := frappe.get_request_header("Origin")):
+		return False
+	try:
+		origin, host = urlparse(origin), urlparse(f"//{frappe.request.host}")
+		if not host.port:
+			return origin.hostname != host.hostname
+		return origin.netloc != host.netloc
+	except ValueError:
+		return True
 
 
 class LoginManager:
