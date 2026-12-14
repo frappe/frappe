@@ -195,13 +195,8 @@ def get_authentication_url(client_id=None, redirect_uri=None, state=None):
 	return {"url": url}
 
 
-<<<<<<< HEAD
 @frappe.whitelist()
-def google_callback(code: str | None = None):
-=======
-@frappe.whitelist(methods=["GET"])  # Google's OAuth redirect lands here with GET
 def google_callback(code: str | None = None, state: str | None = None):
->>>>>>> f998368 (fix: verify Google Calendar authorization callback state)
 	"""
 	Authorization code is sent to callback as per the API configuration
 	"""
