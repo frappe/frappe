@@ -10,6 +10,21 @@ from frappe.utils.file_manager import save_file
 
 
 class TestFormLoad(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls._original_roles = [r.role for r in frappe.get_doc("User", "test@example.com").roles]
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		user = frappe.get_doc("User", "test@example.com")
+		user.remove_roles(*[r.role for r in user.roles])
+		if cls._original_roles:
+			user.add_roles(*cls._original_roles)
+		frappe.db.commit()  # nosemgrep
+		super().tearDownClass()
+
 	def test_load(self):
 		getdoctype("DocType")
 		meta = next(filter(lambda d: d.name == "DocType", frappe.response.docs))
@@ -39,7 +54,7 @@ class TestFormLoad(IntegrationTestCase):
 
 		user = frappe.get_doc("User", "test@example.com")
 
-		user_roles = frappe.get_roles()
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Blogger")
 
@@ -112,7 +127,7 @@ class TestFormLoad(IntegrationTestCase):
 
 		user = frappe.get_doc("User", "test@example.com")
 
-		user_roles = frappe.get_roles()
+		user_roles = [r.role for r in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Accounts User")
 
