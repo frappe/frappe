@@ -307,15 +307,9 @@ body {
 	}
 
 	body[data-route^="Form"] {
-		.navbar-breadcrumbs {
-			max-width: 125px;
-		}
 		.page-title {
 			width: 100%;
 			.title-area {
-				.page-indicator-pill {
-					margin-left: 5px;
-				}
 				.mobile-no-divider .es-breadcrumbs__item {
 					line-height: 20px;
 				}
@@ -330,14 +324,6 @@ body {
 		}
 		.standard-items-section .search-bar {
 			margin-right: 10px;
-		}
-	}
-}
-
-@media (max-width: 412px) {
-	body[data-route^="Form"] {
-		.page-title .es-breadcrumbs li:last-child .es-breadcrumbs__label {
-			max-width: 28vw;
 		}
 	}
 }
