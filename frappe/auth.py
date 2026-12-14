@@ -495,6 +495,7 @@ class CookieManager:
 		samesite="Lax",
 		max_age=None,
 		deduplicate=False,
+		path="/",
 	):
 		request = getattr(frappe.local, "request", None)
 		if not secure and request is not None:
@@ -514,6 +515,7 @@ class CookieManager:
 			"httponly": httponly,
 			"samesite": samesite,
 			"max_age": max_age,
+			"path": path,
 		}
 
 	def delete_cookie(self, to_delete):
@@ -532,6 +534,7 @@ class CookieManager:
 				httponly=opts.get("httponly"),
 				samesite=opts.get("samesite"),
 				max_age=opts.get("max_age"),
+				path=opts.get("path"),
 			)
 
 		# expires yesterday!

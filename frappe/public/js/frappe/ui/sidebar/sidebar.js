@@ -455,6 +455,20 @@ frappe.ui.Sidebar = class Sidebar {
 				group: "",
 				options: [
 					{
+						name: "switch-account",
+						label: __("Switch Account"),
+						icon: "users",
+						condition: () => frappe.multi_account.is_enabled(),
+						onclick: () => frappe.multi_account.show_dialog(),
+					},
+					{
+						name: "add-account",
+						label: __("Add Account"),
+						icon: "user-plus",
+						condition: () => frappe.multi_account.is_enabled(),
+						onclick: () => frappe.multi_account.add(),
+					},
+					{
 						name: "logout",
 						label: __("Logout"),
 						icon: "log-out",

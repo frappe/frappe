@@ -39,6 +39,8 @@
   "deny_multiple_sessions",
   "disable_user_pass_login",
   "max_signups_allowed_per_hour",
+  "allow_multiple_accounts",
+  "max_accounts_per_browser",
   "login_methods_section",
   "allow_login_using_mobile_number",
   "allow_login_using_user_name",
@@ -921,12 +923,27 @@
   {
    "fieldname": "frappectl_help",
    "fieldtype": "HTML"
+  },
+  {
+   "default": "0",
+   "description": "Users can add accounts from the user menu and switch between them without signing in again.",
+   "fieldname": "allow_multiple_accounts",
+   "fieldtype": "Check",
+   "label": "Allow signing in to several accounts in one browser"
+  },
+  {
+   "default": "5",
+   "depends_on": "allow_multiple_accounts",
+   "fieldname": "max_accounts_per_browser",
+   "fieldtype": "Int",
+   "label": "Max accounts per browser",
+   "non_negative": 1
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 14:00:00.000000",
+ "modified": "2026-12-12 19:35:27.047627",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",
