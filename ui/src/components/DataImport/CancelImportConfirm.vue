@@ -15,14 +15,14 @@
 			</div>
 		</div>
 	</BottomSheet>
-	<!-- The Dialog shows Yes as loading while onConfirm runs. -->
+	<!-- The Dialog shows Yes as loading while confirm runs; both shells share the stopping guard. -->
 	<Dialog
 		v-else
 		v-model:open="open"
 		:title="t('Confirm')"
 		:message="message"
 		:actions="[
-			{ label: t('Yes'), variant: 'solid', onClick: () => onConfirm() },
+			{ label: t('Yes'), variant: 'solid', onClick: confirm },
 			{ label: t('No'), onClick: ({ close }) => close() },
 		]"
 	/>

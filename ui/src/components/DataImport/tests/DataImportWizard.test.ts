@@ -805,4 +805,22 @@ describe("DataImportWizard on a phone", () => {
     await settle();
     expect(dataImport.stop).toHaveBeenCalledOnce();
   });
+
+  it("a pending stop survives a switch from the sheet to the dialog", async () => {
+    const { dataImport } = render(savedDoc({ status: "In Progress" }));
+    dataImport.stop.mockImplementation(() => new Promise(() => {}));
+    click("Cancel Import");
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".bottom-sheet-content button")]
+      .find((b) => b.textContent?.trim() === "Yes")!
+      .click();
+    await settle();
+    phone.value = false;
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".dialog-content button")]
+      .find((b) => b.textContent?.trim() === "Yes")
+      ?.click();
+    await settle();
+    expect(dataImport.stop).toHaveBeenCalledOnce();
+  });
 });
