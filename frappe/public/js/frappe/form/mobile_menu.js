@@ -75,6 +75,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Duplicate"),
 			__("Follow"),
 			__("Unfollow"),
+			...(frm.is_new() ? [__("Templates")] : []),
 		];
 		const primary = standard
 			.filter((row) => primary_labels.includes(row.label))
