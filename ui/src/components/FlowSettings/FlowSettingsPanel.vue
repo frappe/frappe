@@ -66,6 +66,13 @@
 			/>
 		</TabPanel>
 	</Tabs>
+	<!-- the first run, as the chat shows it, in the middle of a page that scrolls -->
+	<SettingsBody
+		v-else-if="panel === 'setup'"
+		class="max-md:[&>[data-slot=scroll-area-viewport]]:px-4 [&>[data-slot=scroll-area-viewport]>div]:flex [&>[data-slot=scroll-area-viewport]>div]:min-h-full [&>[data-slot=scroll-area-viewport]>div]:flex-col"
+	>
+		<SetupPanel class="[--flow-setup-top:theme(spacing.20)]" @ready="emit('ready')" />
+	</SettingsBody>
 	<GeneralPanel v-else-if="panel === 'general'" :title="title" />
 	<ModelsPanel v-else-if="panel === 'models'" :title="title" />
 	<KnowledgePanel v-else-if="panel === 'knowledge'" :title="title" :dirty="dirty" />
@@ -86,6 +93,7 @@ import {
 	Alert,
 	Badge,
 	LoadingText,
+	SettingsBody,
 	SettingsHeader,
 	TabList,
 	TabPanel,
@@ -111,6 +119,7 @@ import { FLOW_SETTINGS_DIRTY, FLOW_SETTINGS_TABS, useFlowSettingsHost } from "./
 import KnowledgePanel from "./KnowledgePanel.vue";
 import ModelsPanel from "./ModelsPanel.vue";
 import SettingsPage from "./SettingsPage.vue";
+import SetupPanel from "./SetupPanel.vue";
 import { getSpecs } from "./specs";
 
 export type FlowSettingsPanelName =
@@ -122,7 +131,8 @@ export type FlowSettingsPanelName =
 	| "triggers"
 	| "knowledge"
 	| "memories"
-	| "advanced";
+	| "advanced"
+	| "setup";
 
 const props = defineProps<{
 	panel: FlowSettingsPanelName;
@@ -133,6 +143,8 @@ const props = defineProps<{
 }>();
 /** True while a record's form in the panel has unsaved edits. */
 const dirty = defineModel<boolean>("dirty", { default: false });
+/** `setup` only: a model answered, and Flow is on. */
+const emit = defineEmits<{ ready: [] }>();
 // recomputed when the host's messages change, so a late or new language shows
 const specs = computed(getSpecs);
 
@@ -150,6 +162,7 @@ const HEADINGS: Partial<Record<FlowSettingsPanelName, string>> = {
 	models: __("Models"),
 	knowledge: __("Knowledge"),
 	advanced: __("Advanced"),
+	setup: __("Set up"),
 };
 
 // the hosts' settings nav icons, shown in an empty list
