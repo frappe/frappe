@@ -10,6 +10,7 @@ frappe.ui.form.ControlTextEditor = class ControlTextEditor extends frappe.ui.for
 
 	load_lib() {
 		if (frappe.Quill) return Promise.resolve();
+		if (!frappe.assets) return frappe.require("text_editor.bundle.js");
 		const path = frappe.assets.bundled_asset("text_editor.bundle.js");
 		return frappe.assets.load_asset(path, path);
 	}
