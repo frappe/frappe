@@ -22,6 +22,11 @@ export * from "./utils";
 export * from "./components/Grid";
 export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
+<<<<<<< HEAD
+=======
+export * from "./components/Tag";
+export * from "./components/ActionMenu";
+>>>>>>> 81b911b (fix(ui): context menu keeps the tab scroller and aims on the right button)
 export * from "./components/IconPicker";
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
