@@ -37,6 +37,10 @@
       "import": "./src/components/FlowSettings/index.ts",
       "types": "./src/components/FlowSettings/index.ts"
     },
+    "./IconPicker": {
+      "import": "./src/components/IconPicker/index.ts",
+      "types": "./src/components/IconPicker/index.ts"
+    },
     "./Tag": {
       "import": "./src/components/Tag/index.ts",
       "types": "./src/components/Tag/index.ts"
