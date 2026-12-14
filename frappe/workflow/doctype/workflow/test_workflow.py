@@ -29,8 +29,8 @@ class TestWorkflow(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.delete_doc_if_exists("Workflow", "Test ToDo")
 		frappe.delete_doc_if_exists("Workflow", "Test Domain")
-		if user := get_user_by_email("test2@example.com"):
-			frappe.get_doc("User", user).remove_roles("Test Approver", "System Manager")
+		if frappe.db.exists("User", "test2@example.com"):
+			frappe.get_doc("User", "test2@example.com").remove_roles("Test Approver", "System Manager")
 		frappe.db.commit()  # nosemgrep
 
 	def setUp(self):

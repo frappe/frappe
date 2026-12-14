@@ -96,28 +96,11 @@ class CodeCoverage:
 
 	def __enter__(self):
 		if self.with_coverage:
-<<<<<<< HEAD
-			import os
-
-			from coverage import Coverage
-
-			from frappe.utils import get_bench_path
-
-			# Generate coverage report only for app that is being tested
-			source_path = os.path.join(get_bench_path(), "apps", self.app)
-			omit = STANDARD_EXCLUSIONS[:]
-
-			if self.app == "frappe":
-				omit.extend(FRAPPE_EXCLUSIONS)
-
-			self.coverage = Coverage(source=[source_path], omit=omit, include=STANDARD_INCLUSIONS)
-=======
 			self.coverage = create_coverage(
 				self.app,
 				data_file=self.data_file,
 				data_suffix=self.data_file is None,
 			)
->>>>>>> bc44ec4 (feat(testing): add local parallel execution to run-tests)
 			self.coverage.start()
 		return self
 

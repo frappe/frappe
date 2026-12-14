@@ -161,8 +161,10 @@ def load_module_list(path: str, app: str | None = None) -> list[ModuleTarget]:
 
 
 def retry_failed_tests(result, retries: int, *, failfast: bool = False):
-	from frappe.parallel_test_runner import report_flaky
+	import frappe.parallel_test_runner
 	from frappe.testing.result import TestResult
+
+	report_flaky = getattr(frappe.parallel_test_runner, "report_flaky", None)
 
 	for _ in range(retries):
 		failed = [test for test, _ in result.failures + result.errors]
@@ -176,14 +178,16 @@ def retry_failed_tests(result, retries: int, *, failfast: bool = False):
 		click.secho(f"\nRunning {len(names)} failed test(s) again", fg="yellow")
 		if getattr(frappe.local, "db", None) is not None:
 			frappe.db.rollback()
-		retry_result = TestResult(stream=sys.stderr, descriptions=True, verbosity=2, failfast=failfast)
+		retry_result = TestResult(stream=sys.stderr, descriptions=True, verbosity=2)
+		retry_result.failfast = failfast
 		retry_result.startTestRun()
 		unittest.TestLoader().loadTestsFromNames(names)(retry_result)
 		retry_result.stopTestRun()
 		still = {test.id() for test, _ in retry_result.failures + retry_result.errors}
 		if flaky := [name for name in names if name not in still]:
 			click.secho(f"Flaky, passed when run again: {', '.join(flaky)}", fg="yellow")
-			report_flaky({name: first_error[name] for name in flaky})
+			if report_flaky:
+				report_flaky({name: first_error[name] for name in flaky})
 		result = retry_result
 	return result
 

@@ -502,7 +502,7 @@ class TestParallelTests(UnitTestCase):
 
 		with (
 			patch("unittest.TestLoader.loadTestsFromNames", return_value=FlakyCase("test_flaky")),
-			patch("frappe.parallel_test_runner.report_flaky") as report_flaky,
+			patch("frappe.parallel_test_runner.report_flaky", create=True) as report_flaky,
 		):
 			final = retry_failed_tests(initial, retries=1)
 

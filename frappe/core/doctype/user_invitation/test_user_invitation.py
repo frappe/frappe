@@ -48,14 +48,8 @@ class IntegrationTestUserInvitation(IntegrationTestCase):
 		IntegrationTestUserInvitation.delete_all_user_roles()
 		frappe.db.delete("Email Queue")
 		for user_email in emails:
-<<<<<<< HEAD
 			if frappe.db.exists("User", user_email):
 				frappe.delete_doc("User", user_email)
-		frappe.set_user("Administrator")
-=======
-			if user := get_user_by_email(user_email):
-				frappe.delete_doc("User", user)
->>>>>>> 6a5bc84 (fix(testing): isolate per-worker redis and fix order-dependent tests)
 		# some of the code under test commit internally
 		frappe.db.commit()  # nosemgrep
 
