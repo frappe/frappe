@@ -1308,7 +1308,8 @@ frappe.views.CommunicationComposer = class {
 		if (this.print_format) delete last_edited.select_print_format;
 		if (this.letter_head != null) delete last_edited.select_letter_head;
 		if (this.print_language) delete last_edited.print_language;
-		if (this.attach_document_print === false) delete last_edited.attach_document_print;
+		if (this.attach_document_print != null && !this.attach_document_print)
+			delete last_edited.attach_document_print;
 		await this.dialog.set_values(last_edited);
 		this.content_set = true;
 	}
