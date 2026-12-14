@@ -22,10 +22,14 @@ vi.mock("frappe-ui", async (importOriginal) => ({
   call: callMock,
 }));
 
+const phone = ref(false);
+vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
+
 let app: App | undefined;
 let host: HTMLElement | undefined;
 
 afterEach(() => {
+  phone.value = false;
   app?.unmount();
   host?.remove();
   document.body.innerHTML = "";
@@ -249,6 +253,15 @@ describe("ImportStep result", () => {
     expect(page).toContain("Failed 1");
     expect(page).toContain("Started by admin@example.com");
     expect(page).toContain("Last modified by jane@example.com");
+  });
+
+  it("on a phone, puts the tiles two by two and keeps one detail line", () => {
+    phone.value = true;
+    mount(ImportStep, { logs: [successLog(1, "TD-1")] });
+    const tiles = host!.querySelector<HTMLElement>("[role='list']")!;
+    expect(tiles.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(text()).toContain("Started by admin@example.com");
+    expect(text()).not.toContain("Last modified by");
   });
 
   it("shows who started the import by full name, as a link to the user", async () => {
