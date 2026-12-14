@@ -154,7 +154,7 @@ def get_spreadsheet_preview(name: str) -> dict:
 
 	from zipfile import BadZipFile
 
-	content = file.get_content()
+	content = file.get_content(encodings=[])
 	try:
 		return read_spreadsheet_preview(content)
 	except (BadZipFile, OSError):
