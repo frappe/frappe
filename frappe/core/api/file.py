@@ -152,12 +152,21 @@ def get_spreadsheet_preview(name: str) -> dict:
 	if file.get_extension()[1].lower() != ".xlsx":
 		frappe.throw(_("Preview is only available for .xlsx files."))
 
+	from zipfile import BadZipFile
+
+	content = file.get_content()
+	try:
+		return read_spreadsheet_preview(content)
+	except (BadZipFile, OSError):
+		frappe.throw(_("This file can't be previewed."))
+
+
+def read_spreadsheet_preview(content: bytes) -> dict:
 	from io import BytesIO
 	from zipfile import ZipFile
 
 	from openpyxl import load_workbook
 
-	content = file.get_content()
 	uncompressed_size = sum(info.file_size for info in ZipFile(BytesIO(content)).infolist())
 	if len(content) > MAX_SPREADSHEET_PREVIEW_SIZE or uncompressed_size > MAX_SPREADSHEET_UNCOMPRESSED_SIZE:
 		frappe.throw(_("This file is too large to preview."))
