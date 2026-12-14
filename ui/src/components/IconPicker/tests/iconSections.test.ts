@@ -32,6 +32,16 @@ describe("iconSections", () => {
     expect(sections[1].icons).toEqual(COMMON_ICONS);
   });
 
+  it("shows a Custom Icon that shares a common name only once, under Custom", () => {
+    const shared = COMMON_ICONS[0];
+    for (const query of ["", shared]) {
+      const { sections } = iconSections(query, { lucide: [], custom: [shared] });
+      const shown = sections.flatMap((section) => section.icons);
+      expect(shown.filter((name) => name === shared)).toEqual([shared]);
+      expect(sections[0]).toEqual({ label: "Custom", icons: [shared] });
+    }
+  });
+
   it("searches every icon, names that start with the search first", () => {
     const { sections } = iconSections("mail", {
       lucide: LUCIDE,
