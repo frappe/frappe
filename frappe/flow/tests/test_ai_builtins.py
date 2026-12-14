@@ -501,7 +501,9 @@ class TestReadRecords(IntegrationTestCase):
 			):
 				read_records.func(doctype=doctype, fields=fields, ctx=CTX)
 
-		contact = _contact_with_emails("Administrator", "ben@example.com")
+		user = _user("flow-fields-probe@example.com")  # reads only the Contacts they own
+		contact = _contact_with_emails(user, "ben@example.com")
+		frappe.set_user(user)
 		# standard, optional, child, aliased and quoted fields still read
 		[record] = read_records(
 			doctype="Contact",
