@@ -1,3 +1,4 @@
+import { trap_tab } from "../../ui/components/overlay.js";
 import { wall_time } from "./gantt_timeline.js";
 
 frappe.provide("frappe.views");
@@ -28,7 +29,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			} else if (e.key === "Escape") {
 				this.request_close();
 			}
-			if (e.key === "Tab" && frappe.is_mobile()) this.keep_focus_inside(e);
+			// the panel covers a phone's screen, so Tab goes round inside it
+			if (e.key === "Tab" && frappe.is_mobile()) trap_tab(this.el, e);
 		});
 		// a field that was in use gets the values that came in meanwhile
 		this.el.addEventListener("focusout", () => setTimeout(() => this.update_controls()));
@@ -78,17 +80,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	has_open_picker() {
 		return Object.values(this.controls || {}).some((control) => control.datepicker?.visible);
-	}
-
-	/** The panel covers a phone's screen, so Tab goes round inside it. */
-	keep_focus_inside(e) {
-		const parts = [
-			...this.el.querySelectorAll("button:enabled, input:enabled, select:enabled, a[href]"),
-		].filter((el) => el.offsetParent);
-		const edge = e.shiftKey ? parts[0] : parts.at(-1);
-		if (document.activeElement !== edge && document.activeElement !== this.el) return;
-		e.preventDefault();
-		(e.shiftKey ? parts.at(-1) : parts[0])?.focus();
 	}
 
 	/** Between a phone and a wide screen the panel floats over the dates, or is below them. */
@@ -226,21 +217,17 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		});
 	}
 
+	before_unload = (event) => {
+		if (frappe.urllib.is_downloading) return;
+		event.preventDefault();
+		event.returnValue = "";
+	};
+
 	/** As form.js does. */
 	warn_on_leave(on) {
-		on &&= !frappe.boot.developer_mode;
-		if (on === Boolean(this.on_leave)) return;
-		if (on) {
-			this.on_leave = (event) => {
-				if (frappe.urllib.is_downloading) return;
-				event.preventDefault();
-				event.returnValue = "";
-			};
-			addEventListener("beforeunload", this.on_leave, { capture: true });
-		} else {
-			removeEventListener("beforeunload", this.on_leave, { capture: true });
-			this.on_leave = null;
-		}
+		const method =
+			on && !frappe.boot.developer_mode ? "addEventListener" : "removeEventListener";
+		window[method]("beforeunload", this.before_unload, { capture: true });
 	}
 
 	/** Each date picker listens on the window until it is destroyed. */
@@ -746,7 +733,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	footer() {
 		const footer = this.make("div", "gantt-panel-footer");
-		this.unsaved_el = this.make("span", "gantt-panel-unsaved", __("Not saved"));
+		this.unsaved_el = this.make("span", "me-auto text-sm text-ink-gray-5", __("Not saved"));
 		this.cancel_button = this.button({ label: __("Cancel"), onclick: () => this.cancel() });
 		this.save_button = this.button({
 			label: __("Save"),
@@ -759,7 +746,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	update_state() {
 		const dirty = this.is_dirty();
-		const [, from, to] = this.edited_dates();
+		const edited = this.edited_dates();
+		const [, from, to] = edited;
 		const can_cancel = dirty && !this.is_saving();
 		const can_save = can_cancel && !(to < from);
 		const { activeElement } = document;
@@ -771,7 +759,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (this.save_button) this.save_button.disabled = !can_save;
 		if (this.cancel_button) this.cancel_button.disabled = !can_cancel;
 		if (loses_focus) this.el.focus({ preventScroll: true });
-		const edited = this.edited_dates();
 		if (this.task) this.view.timeline?.set_preview(...edited);
 		this.update_info();
 		this.load_around();
@@ -850,8 +837,11 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (blocker && this.task.editable) parts.push(this.clash_note(blocker));
 		if (waits_for.length) {
 			parts.push(
-				this.link_list(__("Waits for"), waits_for, (task) =>
-					task.end ? __("ends {0}", [timeline.format(task.end)]) : ""
+				this.link_list(
+					__("Waits for"),
+					waits_for,
+					(task) => (task.end ? __("ends {0}", [timeline.format(task.end)]) : ""),
+					blocker
 				)
 			);
 		}
@@ -867,11 +857,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 					return task.start ? __("starts {0}", [timeline.format(task.start)]) : "";
 				})
 			);
-		}
-		for (const part of parts) {
-			part.querySelectorAll("[data-clash]").forEach((el) => {
-				el.classList.toggle("clash", el.dataset.clash === String(blocker?.id));
-			});
 		}
 		this.fill(this.links_el, parts);
 	}
@@ -909,7 +894,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			key,
 			() => {
 				this.dependents = null;
-				return this.view.fetch_dependents(String(this.task.id));
+				return this.view.fetch_dependents(this.task);
 			},
 			(tasks) => (this.dependents = tasks)
 		);
@@ -920,7 +905,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this[key_name] = key;
 		fetch().then(
 			(tasks) => {
-				if (this[key_name] !== key || !this.task) return;
+				if (this[key_name] !== key) return;
+				// it loads again when the panel opens
+				if (!this.task) return (this[key_name] = null);
 				apply(tasks);
 				this.update_state();
 			},
@@ -1010,23 +997,20 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	load_history() {
 		if (!this.view.meta.track_changes) return;
 		const id = String(this.task.id);
-		const key = `${id} ${this.item().modified}`;
 		if (this.history?.id === id) this.render_history(this.history.log);
-		if (this.history?.key === key || this.history_for === key) return;
-		this.history_for = key;
-		this.view
-			.fetch_date_changes([this.task.id], { since: "2000-01-01", limit: HISTORY_LIMIT })
-			.then(
-				({ changes }) => changes[id] || [],
-				// the request already showed its error; a new save tries again
-				() => (this.history?.id === id ? this.history.log : [])
-			)
-			.then((log) => {
-				if (this.history_for !== key) return;
-				this.history_for = null;
-				this.history = { id, key, log };
-				if (String(this.task?.id) === id) this.render_history(log);
-			});
+		this.load_once(
+			"history_key",
+			`${id} ${this.item().modified}`,
+			() =>
+				this.view.fetch_date_changes([this.task.id], {
+					since: "2000-01-01",
+					limit: HISTORY_LIMIT,
+				}),
+			({ changes }) => {
+				this.history = { id, log: changes[id] || [] };
+				this.render_history(this.history.log);
+			}
+		);
 	}
 
 	render_history(log) {
@@ -1062,7 +1046,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			const when = frappe.datetime.prettyDate(save.on);
 			const row = this.make("div", "gantt-panel-change");
 			const user = frappe.user_info(save.by);
-			const body = this.make("div", "gantt-panel-change-body");
+			const body = this.make("div", "flex-1 min-w-0");
 			body.append(
 				this.make(
 					"div",
@@ -1088,7 +1072,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.fill(this.history_el, [list]);
 	}
 
-	link_list(title, tasks, meta) {
+	link_list(title, tasks, meta, clash = null) {
 		const list = document.createElement("div");
 		list.append(this.make("p", "gantt-panel-link-title", title));
 		for (const task of tasks) {
@@ -1099,7 +1083,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				if (task.missing) return frappe.set_route("Form", this.view.doctype, task.id);
 				return this.view.select_task(task);
 			});
-			row.dataset.clash = String(task.id);
+			row.classList.toggle("clash", task === clash);
 			list.append(row);
 		}
 		return list;

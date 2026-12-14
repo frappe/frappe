@@ -63,14 +63,12 @@ const TEXTS = {
 };
 
 /** What each colour on a Gantt means, in the order the colour key lists them. */
-export const STATES = Object.fromEntries(
+frappe.views.gantt_states = Object.fromEntries(
 	STATE_KEYS.map((key) => [
 		key,
 		{ label: TEXTS[`state_${key}`], meaning: TEXTS[`state_${key}_meaning`] },
 	])
 );
-
-frappe.views.gantt_states = STATES;
 
 const tooltip = {
 	make(anchor) {

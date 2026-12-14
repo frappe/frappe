@@ -31,18 +31,15 @@ frappe.views.GanttGroups = class GanttGroups {
 			"count-desc": `count desc, ${fieldname} asc`,
 		}[order];
 		return {
-			args: {
-				doctype: this.doctype,
-				fields: [fieldname, { COUNT: "*", as: "count" }],
-				filters,
-				group_by: fieldname,
-				order_by: (!at_once && order_by) || `${fieldname} asc`,
-				start: 0,
-				// Assigned To needs every set of users; one more than a page tells whether there is a next one
-				page_length:
-					fieldname === "_assign" ? 0 : at_once ? MAX_PAGE_LENGTH : page_length + 1,
-				with_link_titles: 1,
-			},
+			doctype: this.doctype,
+			fields: [fieldname, { COUNT: "*", as: "count" }],
+			filters,
+			group_by: fieldname,
+			order_by: (!at_once && order_by) || `${fieldname} asc`,
+			start: 0,
+			// Assigned To needs every set of users; one more than a page tells whether there is a next one
+			page_length: fieldname === "_assign" ? 0 : at_once ? MAX_PAGE_LENGTH : page_length + 1,
+			with_link_titles: 1,
 		};
 	}
 

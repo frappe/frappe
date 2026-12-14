@@ -33,7 +33,7 @@ frappe.views.GanttPrint = class GanttPrint {
 	constructor(view) {
 		this.view = view;
 		this.timeline = view.timeline;
-		this.screen = view.screen || view.window;
+		this.screen = view.screen;
 		this.fit = "width";
 		this.orientation = "landscape";
 		this.rows = [];
@@ -75,23 +75,10 @@ frappe.views.GanttPrint = class GanttPrint {
 	/** The first and last dates of the rows of the filters; null without any. */
 	async fetch_plan() {
 		const { view } = this;
-		const { start, end } = this.field_map;
-		if (view.is_masked(start) || view.meta.is_virtual) return null;
-		const fields = [
-			{ MIN: start, as: "first" },
-			{ MAX: start, as: "last_start" },
-		];
-		if (view.has_end_field) fields.push({ MAX: end, as: "last_end" });
-		const filters = [...view.get_filters_for_args(), [view.doctype, start, "is", "set"]];
-		const [row] = await view.fetch_rows({ doctype: view.doctype, fields, filters });
-		const day = (fieldname, value) => view.shown_date(fieldname, value)?.slice(0, 10);
-		const first = row && day(start, row.first);
-		if (!first) return null;
-		const last = [day(start, row.last_start), view.has_end_field && day(end, row.last_end)]
-			.filter(Boolean)
-			.sort()
-			.at(-1);
-		return { from: view.within_limits(first), to: view.within_limits(last) };
+		const dates = await view.find_first_and_last();
+		if (!dates) return null;
+		const day = (date) => view.within_limits(date.slice(0, 10));
+		return { from: day(dates.first), to: day(dates.last) };
 	}
 
 	/** How many rows of the filters have dates, to say how many are in others than those picked. */
@@ -113,62 +100,43 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	/** The columns that can print beside the name, from the fields this Gantt has. */
 	get_columns() {
-		const { start, end, progress } = this.field_map;
-		const status = frappe.meta.get_docfield(this.view.doctype, "status");
-		const by_time = this.view.datetime;
-		const on_screen = Object.fromEntries(
-			this.view.column_choices().map(({ key, html }) => [key, html])
-		);
-		const shown = (key) => (task) => frappe.utils.html2text(on_screen[key](task) || "").trim();
-		const columns = [
-			{
-				key: "start",
-				label: this.label(start),
-				short: this.view.has_end_field ? __("Start") : __("Date"),
-				width: by_time ? 30 : 18,
-				value: shown("start"),
-			},
-			this.view.has_end_field && {
-				key: "end",
-				label: this.label(end),
-				short: __("End"),
-				width: by_time ? 30 : 18,
-				value: (task) => (task.point ? "" : shown("end")(task)),
-			},
-			{
-				key: "assigned",
-				label: this.view.assigned_label,
+		const { view } = this;
+		const width = view.datetime ? 30 : 18;
+		const progress = view.progress_field;
+		const changes = {
+			start: { short: view.has_end_field ? __("Start") : __("Date"), width },
+			end: view.has_end_field && { short: __("End"), width },
+			assigned: {
 				width: 30,
 				value: (task) =>
 					task.assigned.map((user) => frappe.user.full_name(user)).join(", "),
 			},
-			{
-				key: "status",
-				label: status ? this.label("status") : __("Status"),
+			status: {
+				label: frappe.meta.get_docfield(view.doctype, "status")
+					? this.label("status")
+					: __("Status"),
 				width: 24,
 				value: (task) => task.status || "",
 			},
-			this.view.progress_field && {
-				key: "progress",
+			progress: progress && {
 				label: this.label(progress),
 				short: "%",
 				width: 10,
-				right: true,
 				value: (task) => (task.point ? "" : `${Math.round(flt(task.progress))}%`),
 			},
-		].filter(Boolean);
-		// the others the screen can show
-		return this.view.column_choices().map(
-			({ key, label, align, html }) =>
-				columns.find((column) => column.key === key) || {
-					key,
-					label,
-					// as wide as an ID
-					width: key === "id" || this.is_link(key) ? 30 : 26,
-					right: align === "end",
-					value: (task) => frappe.utils.html2text(html(task) || "").trim(),
-				}
-		);
+		};
+		return view.column_choices().map(({ key, label, align, html }) => ({
+			key,
+			label,
+			// as wide as an ID
+			width: key === "id" || this.is_link(key) ? 30 : 26,
+			right: align === "end",
+			value: (task) =>
+				key === "end" && view.has_end_field && task.point
+					? ""
+					: frappe.utils.html2text(html(task) || "").trim(),
+			...changes[key],
+		}));
 	}
 
 	is_link(fieldname) {
@@ -216,7 +184,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		const label = (text) => $('<div class="control-label">').text(text);
 		const pair = (...parts) => $('<div class="gantt-print-pair">').append(...parts);
 		const list = (text, checks) =>
-			$('<div class="gantt-print-checks">').append(
+			$('<div class="flex flex-col gap-1">').append(
 				label(text),
 				checks.map(([fieldname, text, value]) =>
 					this.control(
@@ -317,7 +285,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		this.dialog.$body
 			.addClass("gantt-print")
 			.append($options, $('<div class="gantt-print-preview">').append(this.frame));
-		this.$summary = $('<span class="gantt-print-summary text-sm text-ink-gray-5">');
+		this.$summary = $('<span class="me-auto text-sm text-ink-gray-5">');
 		this.dialog.footer.prepend(this.$summary);
 	}
 
@@ -421,9 +389,11 @@ frappe.views.GanttPrint = class GanttPrint {
 		// other dates were picked while these loaded
 		if (asked !== this.asked) return [];
 		const more = rows.length > MAX_ROWS;
-		Object.assign(this, { count: tasks.length, more, tasks, hidden_tasks });
+		Object.assign(this, { count: tasks.length, more });
 		view.set_waits_for(tasks, hidden_tasks);
 		view.mark_at_risk(tasks, hidden_tasks);
+		const others = [...tasks, ...hidden_tasks];
+		tasks.forEach((task) => (task.clashes = this.clashes_of(task, others)));
 		if (!fieldname) return tasks.map((task) => ({ type: "task", task }));
 		const groups = new Map(found.groups.map((group) => [group.key, { ...group, tasks: [] }]));
 		for (const [row, task] of loaded) {
@@ -476,23 +446,17 @@ frappe.views.GanttPrint = class GanttPrint {
 
 	/** As on the screen's groups. */
 	clash_count(tasks) {
-		const count = tasks.filter((task) => this.clashes_of(task).length).length;
+		const count = tasks.filter((task) => task.clashes.length).length;
 		return count ? [["warning", __("{0} clashing", [format_number(count, null, 0)])]] : [];
 	}
 
 	/** At the saved dates, as the bars: those in its way at the same time, and the order it breaks. */
-	clashes_of(task) {
+	clashes_of(task, others) {
 		if (!task.start || ["done", "stopped"].includes(task.state)) return [];
 		const { timeline } = this;
 		return timeline.without_preview(() => [
 			...timeline.order_notes(task),
-			...timeline.clashes_of(
-				task,
-				task.start,
-				task.end,
-				[],
-				[...this.tasks, ...this.hidden_tasks]
-			),
+			...timeline.clashes_of(task, task.start, task.end, [], others),
 		]);
 	}
 
@@ -615,7 +579,7 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	make_layout(values, page, head) {
-		const { span } = this;
+		const { span, rows } = this;
 		let columns = this.columns.filter((column) => values[column.key]);
 		const names = Boolean(values.title_column);
 		// many columns get narrower: the chart keeps at least a third of the page
@@ -640,7 +604,6 @@ frappe.views.GanttPrint = class GanttPrint {
 			(values.legend ? LEGEND : 0);
 		const per_page = Math.max(2, Math.floor(room / ROW));
 		const across = Math.ceil(days / days_per_page);
-		const rows = values.late_only ? this.late_rows() : this.rows;
 		const blocks = this.paginate(rows, per_page);
 		const count = rows.length ? blocks.length * across : 0;
 		const layout = {
@@ -668,21 +631,6 @@ frappe.views.GanttPrint = class GanttPrint {
 		return layout;
 	}
 
-	/** The late rows, and the headings of their groups. */
-	late_rows() {
-		const rows = [];
-		let group = null;
-		for (const row of this.rows) {
-			if (row.type === "group") group = row;
-			else if (row.task.state === "late") {
-				if (group) rows.push(group);
-				group = null;
-				rows.push(row);
-			}
-		}
-		return rows;
-	}
-
 	/** Rows in pages; a group's heading is not the last row of a page, and comes again on the next. */
 	paginate(rows, per_page) {
 		const pages = [];
@@ -702,17 +650,16 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	update_texts() {
-		const { count, page, pages, values, rows } = this.layout;
+		const { count, page, pages, values } = this.layout;
 		const number = (n) => format_number(n, null, 0);
 		const paper = __(this.value("paper"));
-		const late = new Set(rows.map((row) => row.task?.id).filter(Boolean)).size;
 		const texts = [
 			this.more
 				? __("The first {0} rows: use a filter for the others", [number(this.count)])
 				: values.late_only
-				? late === 1
+				? this.count === 1
 					? __("1 late row")
-					: __("{0} late rows", [number(late)])
+					: __("{0} late rows", [number(this.count || 0)])
 				: this.count === 1
 				? __("1 row")
 				: __("{0} rows", [number(this.count || 0)]),
@@ -1036,7 +983,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		const { timeline } = this;
 		const notes = timeline.notes_of({ ...task, change: null });
 		notes.splice(timeline.late_of(task).length, 0, ...timeline.late_status(task));
-		return [...notes, ...this.clashes_of(task)];
+		return [...notes, ...task.clashes];
 	}
 
 	note_html(task, before = "", after = "") {
@@ -1117,58 +1064,39 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	legend_html(bottom) {
+		const { view } = this;
+		const tasks = this.layout.rows.flatMap((row) => row.task || []);
 		const shown = new Map();
-		for (const row of this.layout.rows) {
-			const { task } = row;
-			if (row.type !== "task" || this.custom_color(task)) continue;
+		for (const task of tasks) {
+			if (this.custom_color(task)) continue;
 			// its swatch is a bar when there is one
 			if (!shown.has(task.state) || !task.point) shown.set(task.state, task);
 		}
-		const { states } = this.view;
-		const items = Object.keys(states)
-			.filter((state) => shown.has(state))
-			.map((state) => {
+		const point = (task, color) =>
+			`<span class="gp-key-point">${this.point_html(task, color)}</span>`;
+		const keys = Object.entries(view.states)
+			.filter(([state]) => shown.has(state))
+			.map(([state, { label }]) => {
 				const task = shown.get(state);
 				const [fill, line, solid] = this.colors(task);
-				const label = escape(states[state].label);
-				const swatch = task.point
-					? `<span class="gp-key-point">${this.point_html(task, solid)}</span>`
-					: `<span class="gp-swatch" style="background: ${fill}; border: 1px ${this.border(
-							task
-					  )} ${line}"></span>`;
-				// a row that stopped is crossed out
-				return `<span class="gp-key">${swatch}${
-					state === "stopped" ? `<s>${label}</s>` : label
-				}</span>`;
-			})
-			.concat(
-				this.view.has_milestones(this.layout.rows.map(({ task }) => task || {}))
-					? `<span class="gp-key"><span class="gp-key-point">${this.point_html(
-							{},
-							"#555"
-					  )}</span>${escape(__("Milestone"))}</span>`
-					: []
-			)
-			.concat(
-				this.layout.rows.some(
-					({ task }) => task && !task.point && task.progress > 0 && task.progress < 100
-				)
-					? `<span class="gp-key"><span class="gp-swatch gp-done-part"><span></span></span>${escape(
-							__("Done part")
-					  )}</span>`
-					: []
-			)
-			.concat(
-				this.layout.rows.some(
-					(row) => row.type === "task" && this.days_off(row.task).length
-				)
-					? `<span class="gp-key"><span class="gp-swatch gp-striped"></span>${escape(
-							__("Days off")
-					  )}</span>`
-					: []
-			)
-			.join("");
-		if (!items) return "";
+				const style = `background: ${fill}; border: 1px ${this.border(task)} ${line}`;
+				const swatch = `<span class="gp-swatch" style="${style}"></span>`;
+				return [
+					task.point ? point(task, solid) : swatch,
+					// a row that stopped is crossed out
+					state === "stopped" ? `<s>${escape(label)}</s>` : escape(label),
+				];
+			});
+		if (view.has_milestones(tasks)) keys.push([point({}, "#555"), escape(__("Milestone"))]);
+		if (tasks.some(({ point, progress }) => !point && progress > 0 && progress < 100)) {
+			const swatch = `<span class="gp-swatch gp-done-part"><span></span></span>`;
+			keys.push([swatch, escape(__("Done part"))]);
+		}
+		if (tasks.some((task) => this.days_off(task).length)) {
+			keys.push([`<span class="gp-swatch gp-striped"></span>`, escape(__("Days off"))]);
+		}
+		if (!keys.length) return "";
+		const items = keys.map((key) => `<span class="gp-key">${key.join("")}</span>`).join("");
 		return `<div class="gp-legend" style="bottom: ${mm(MARGIN + bottom)}">${items}</div>`;
 	}
 

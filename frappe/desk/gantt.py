@@ -298,9 +298,7 @@ def get_titles(doctype: str, names: str | list) -> dict[str, str]:
 	fieldname = frappe.get_meta(doctype).get_title_field()
 	if fieldname == "name" or fieldname not in get_readable_fields(frappe.get_meta(doctype)):
 		return {}
-	rows = frappe.get_list(
-		doctype, filters={"name": ["in", names]}, fields=["name", fieldname], limit_page_length=0
-	)
+	rows = get_readable_rows(doctype, names, ["name", fieldname])
 	return {str(row.name): get_title(frappe.get_doc({"doctype": doctype, **row})) for row in rows}
 
 
@@ -341,11 +339,19 @@ def get_readable_fields(meta) -> set[str]:
 	return set(meta.get_permitted_fieldnames()) - masked_fields
 
 
+def get_readable_rows(doctype: str, names: list, fields: list[str]) -> list[dict]:
+	rows = frappe.get_list(doctype, filters={"name": ["in", names]}, fields=fields, limit_page_length=0)
+	# the list also has documents this user may select but not read
+	permissions = get_role_permissions(frappe.get_meta(doctype))
+	reads_own = "read" in (permissions.get("if_owner") or {})
+	if not permissions.get("read") or (reads_own and not requires_owner_constraint(permissions)):
+		rows = [row for row in rows if frappe.has_permission(doctype, "read", row.name)]
+	return rows
+
+
 # for one request; the Gantt sends as many as it needs
 MAX_NAMES = 2500
 MAX_CALENDAR_DAYS = 800
-# rows whose own days off one request can ask for
-MAX_CALENDAR_NAMES = 2500
 
 
 @frappe.whitelist()
@@ -373,14 +379,7 @@ def get_date_changes(doctype: str, names: str | list, fields: str | list, since:
 	if not fieldtypes or not names:
 		return result
 
-	rows = frappe.get_list(
-		doctype, filters={"name": ["in", names]}, fields=["name", "creation"], limit_page_length=0
-	)
-	# the list also has documents this user may select but not read
-	permissions = get_role_permissions(meta)
-	reads_own = "read" in (permissions.get("if_owner") or {})
-	if not permissions.get("read") or (reads_own and not requires_owner_constraint(permissions)):
-		rows = [row for row in rows if frappe.has_permission(doctype, "read", row.name)]
+	rows = get_readable_rows(doctype, names, ["name", "creation"])
 	result["added"] = [row.name for row in rows if row.creation >= since]
 
 	# Version keeps the names of numbered documents as text
@@ -510,7 +509,7 @@ def get_calendar(
 		frappe.throw(_("At most {0} days at once").format(MAX_CALENDAR_DAYS), title=_("Too many days"))
 	users = parse_list(users, of=str)
 	filters = parse_list(filters, allow_dict=True)
-	names = parse_list(names, of=str)[:MAX_CALENDAR_NAMES]
+	names = parse_list(names, of=str)[:MAX_NAMES]
 	calendar = {"holidays": {}, "covered": [], "busy": {}, "user_info": {}}
 	for method in methods:
 		part = frappe.get_attr(method)(

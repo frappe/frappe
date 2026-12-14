@@ -4,6 +4,7 @@
 from contextlib import contextmanager
 
 import frappe
+from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.database.database import savepoint
 from frappe.desk.gantt import (
 	get_calendar,
@@ -116,6 +117,20 @@ class TestGantt(IntegrationTestCase):
 		with self.set_user(user):
 			self.assertEqual(get_titles("ToDo", names), {names[0]: "gantt"})
 			self.assertEqual(get_titles("Error Log", names), {})
+
+	def test_titles_need_more_than_select_access(self):
+		user = get_gantt_user()
+		permissions = [
+			{"role": "Desk User", "read": 1, "if_owner": 1},
+			{"role": "All", "select": 1, "read": 0},
+		]
+		doctype = new_doctype(permissions=permissions, title_field="some_fieldname").insert().name
+		mine, other = (
+			frappe.get_doc(doctype=doctype, some_fieldname=title).insert() for title in ("Mine", "Other")
+		)
+		mine.db_set("owner", user)
+		with self.set_user(user):
+			self.assertEqual(get_titles(doctype, [mine.name, other.name]), {mine.name: "Mine"})
 
 	def test_calendar_merges_every_hook(self):
 		hooks = {"gantt_calendar": [f"{__name__}.holidays_calendar", f"{__name__}.leave_calendar"]}
