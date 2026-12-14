@@ -11,12 +11,12 @@
 		aria-hidden="true"
 	>
 		<!-- Keyed by the sprite's version: not every browser draws a symbol that arrives after its <use>. -->
-		<use :key="iconSets.version" :href="`#icon-${name}`" />
+		<use :key="iconSets.version" :href="`#${symbolId(name)}`" />
 	</svg>
 </template>
 
 <script setup lang="ts">
-import { iconSets, loadIcons } from "./iconSource";
+import { iconSets, loadIcons, symbolId } from "./iconSource";
 
 defineProps<{
 	/** A bare icon name, such as `mail`. */

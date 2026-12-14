@@ -58,7 +58,13 @@
 		v-model:open="sheetOpen"
 		:title="field.label || __('Choose an icon')"
 	>
-		<IconPickerPanel :value="value" phone @pick="pick" />
+		<IconPickerPanel
+			:value="value"
+			phone
+			:clearable="!field.reqd && !!value"
+			@pick="pick"
+			@clear="clear"
+		/>
 	</BottomSheet>
 </template>
 
@@ -130,6 +136,12 @@ function onBlur() {
 	if (isPhone.value) return;
 	if (typed.value?.trim() === "" && value.value) commit(null);
 	open.value = false;
+}
+
+// The sheet's Clear: on a phone the input is read-only, so it is the only way to empty the field.
+function clear() {
+	sheetOpen.value = false;
+	commit(null);
 }
 
 function pick(name: string) {

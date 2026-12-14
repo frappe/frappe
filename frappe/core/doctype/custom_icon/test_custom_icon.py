@@ -146,3 +146,14 @@ class TestCustomIcon(IntegrationTestCase):
 		self.assertEqual(len(answer["icons"]), total - 1)
 		self.assertTrue(answer["has_more"])
 		self.assertFalse(get_custom_icons()["has_more"])
+
+	def test_icons_page_through_with_start(self):
+		for name in ("test-a", "test-b", "test-c"):
+			frappe.get_doc({"doctype": "Custom Icon", "icon_name": name, "svg": SAFE_SVG}).insert()
+		names = [icon["name"] for icon in get_symbols()]
+		first = get_custom_icons(limit=2)
+		rest = get_custom_icons(start=2, limit=500)
+		self.assertEqual([icon["icon_name"] for icon in first["icons"] + rest["icons"]], names)
+		self.assertTrue(first["has_more"])
+		self.assertFalse(rest["has_more"])
+		self.assertEqual(get_custom_icons(start=len(names))["icons"], [])

@@ -18,21 +18,19 @@ vi.mock("frappe-ui", async (original) => ({
 import IconField from "../../Fields/IconField.vue";
 import ReadOnlyField from "../../Fields/ReadOnlyField.vue";
 import { getFieldComponent } from "../../Fields/fieldTypes";
-import { resetIcons } from "../iconSource";
 
 let app: App | undefined;
 let host: HTMLElement | undefined;
 
 beforeEach(() => {
   createResource.mockImplementation(fakeCreateResource);
-  customAnswer.value = undefined;
+  customAnswer.value = { icons: [], has_more: false };
   stubSpriteFetch();
 });
 
 afterEach(() => {
   app?.unmount();
   host?.remove();
-  resetIcons();
   vi.unstubAllGlobals();
 });
 

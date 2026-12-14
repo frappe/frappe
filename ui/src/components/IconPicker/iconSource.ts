@@ -3,10 +3,14 @@ import { createResource, frappeRequest } from "frappe-ui";
 
 /** The bundled Lucide sprite desk loads through `app_include_icons`; its symbol ids are `icon-<name>`. */
 export const LUCIDE_SPRITE_URL = "/assets/frappe/icons/lucide/icons.svg";
+/** Desk's sprite (`desk.html`, `base.html`): the bundled icon files, then the Custom Icons from boot, as `icon-<name>`. */
+export const DESK_SPRITE_ID = "all-symbols";
+/** frappe-ui's `spritePlugin` sprite: lucide-static's symbols under bare ids, `mail`. */
+export const FRAPPE_UI_SPRITE_ID = "lucide-sprite";
 export const CUSTOM_ICONS_URL =
   "frappe.core.doctype.custom_icon.custom_icon.get_custom_icons";
 
-// Not desk's `all-symbols` or frappe-ui's `lucide-sprite`: the kit owns what it puts here.
+// Not desk's or frappe-ui's sprite: the kit owns what it puts here.
 const SPRITE_ID = "framework-ui-icon-sprite";
 
 /** Offered with no search: six rows of everyday icons. */
@@ -24,6 +28,14 @@ interface CustomIcon {
   symbol: string;
 }
 
+interface CustomIconPage {
+  icons: CustomIcon[];
+  has_more: boolean;
+}
+
+/** The API returns 500 Custom Icons a page; a page load reads at most this many pages. */
+const CUSTOM_ICON_PAGES = 5;
+
 /** The icon names the page's sprite holds, by section. `version` counts the sprite's changes. */
 export const iconSets = reactive({
   lucide: [] as string[],
@@ -31,10 +43,17 @@ export const iconSets = reactive({
   version: 0,
 });
 
+// The bundled names and how the page's sprite spells their ids; desk and the kit's own copy use `icon-`.
+let bundled = new Set<string>();
+let bundledPrefix = "icon-";
 let lucideLoad: Promise<void> | null = null;
-let customIcons: ReturnType<typeof createResource> | null = null;
+let customIcons: unknown = null;
 
-/** Loads the Lucide sprite and the site's Custom Icons into the page once; later calls join the first. */
+/**
+ * Fills the page's sprite once; later calls join the first. A sprite already on the page is used: desk's, else
+ * frappe-ui's. Only a page with neither fetches the Lucide sprite. Custom Icons come from desk's boot, else from
+ * one cached GET.
+ */
 export function loadIcons(): Promise<void> {
   // Detached: the first caller's unmount must not stop the watch that fills the sprite.
   customIcons ??= effectScope(true).run(loadCustomIcons)!;
@@ -42,7 +61,40 @@ export function loadIcons(): Promise<void> {
   return lucideLoad;
 }
 
+/** The sprite id that draws a bare icon name on this page. */
+export function symbolId(name: string): string {
+  return bundled.has(name) ? `${bundledPrefix}${name}` : `icon-${name}`;
+}
+
 function loadLucide(): Promise<void> {
+  const desk = document.getElementById(DESK_SPRITE_ID);
+  if (desk) return followDeskSprite(desk);
+  const frappeUI = document.getElementById(FRAPPE_UI_SPRITE_ID);
+  if (frappeUI?.querySelector("symbol[id]")) {
+    setBundled(symbolIds(frappeUI), "");
+    return Promise.resolve();
+  }
+  return fetchLucide();
+}
+
+// Desk fetches its icon files after the page loads, so its sprite may still be filling.
+function followDeskSprite(sprite: HTMLElement): Promise<void> {
+  const read = () =>
+    setBundled(
+      symbolIds(sprite)
+        .filter((id) => id.startsWith("icon-"))
+        .map((id) => id.slice(5)),
+      "icon-"
+    );
+  new MutationObserver(read).observe(sprite, {
+    childList: true,
+    subtree: true,
+  });
+  read();
+  return Promise.resolve();
+}
+
+function fetchLucide(): Promise<void> {
   return fetch(LUCIDE_SPRITE_URL, { credentials: "same-origin" })
     .then((response) => {
       if (!response.ok)
@@ -51,10 +103,12 @@ function loadLucide(): Promise<void> {
     })
     .then((svg) => {
       spritePart("lucide").innerHTML = svg;
-      iconSets.lucide = [
-        ...svg.matchAll(/<symbol[^>]*\sid="icon-([^"]+)"/g),
-      ].map((match) => match[1]);
-      iconSets.version++;
+      setBundled(
+        [...svg.matchAll(/<symbol[^>]*\sid="icon-([^"]+)"/g)].map(
+          (match) => match[1]
+        ),
+        "icon-"
+      );
     })
     .catch((error) => {
       lucideLoad = null;
@@ -65,36 +119,74 @@ function loadLucide(): Promise<void> {
     });
 }
 
-// Cached by frappe-ui: a later page draws the last answer at once, and one GET refreshes it.
 function loadCustomIcons() {
+  const boot = (window as { frappe?: { boot?: { custom_icons?: unknown } } })
+    .frappe?.boot?.custom_icons;
+  // Desk's boot already put these symbols in its sprite.
+  if (document.getElementById(DESK_SPRITE_ID) && Array.isArray(boot)) {
+    setCustomNames(boot.map((icon: { name: string }) => icon.name));
+    return boot;
+  }
+  return fetchCustomIcons();
+}
+
+// Cached by frappe-ui: a later page draws the last answer at once, and one refresh pages through again.
+function fetchCustomIcons() {
   const resource = createResource({
     url: CUSTOM_ICONS_URL,
     method: "GET",
     cache: "Custom Icons",
-    resourceFetcher: frappeRequest,
+    resourceFetcher: fetchCustomIconPages,
   });
   const icons = computed(
-    () => (resource.data as { icons?: CustomIcon[] } | undefined)?.icons
+    () => (resource.data as CustomIconPage | undefined)?.icons
   );
   watch(icons, (next) => next && setCustomIcons(next), { immediate: true });
   if (!resource.fetched && !resource.loading) resource.fetch();
   return resource;
 }
 
+// Every page of the API, up to a bound: a site with more Custom Icons than that keeps its first ones.
+async function fetchCustomIconPages(options: {
+  params?: Record<string, unknown>;
+}): Promise<CustomIconPage> {
+  const icons: CustomIcon[] = [];
+  for (let page = 0; page < CUSTOM_ICON_PAGES; page++) {
+    const answer: CustomIconPage = await frappeRequest({
+      ...options,
+      params: { ...options.params, start: icons.length },
+    });
+    icons.push(...answer.icons);
+    if (!answer.has_more) return { icons, has_more: false };
+  }
+  return { icons, has_more: true };
+}
+
 function setCustomIcons(icons: CustomIcon[]) {
   spritePart("custom").innerHTML = icons.map((icon) => icon.symbol).join("");
-  iconSets.custom = icons.map((icon) => icon.icon_name);
+  setCustomNames(icons.map((icon) => icon.icon_name));
+}
+
+function setCustomNames(names: string[]) {
+  iconSets.custom = names;
+  setLucide();
+}
+
+function setBundled(names: string[], prefix: string) {
+  bundled = new Set(names);
+  bundledPrefix = prefix;
+  setLucide();
+}
+
+// As desk's own picker does: every bundled symbol that is not a Custom Icon.
+function setLucide() {
+  const custom = new Set(iconSets.custom);
+  iconSets.lucide = [...bundled].filter((name) => !custom.has(name));
   iconSets.version++;
 }
 
-/** Test-only: forget the sprite, so each test loads its own. */
-export function resetIcons() {
-  lucideLoad = null;
-  customIcons = null;
-  iconSets.lucide = [];
-  iconSets.custom = [];
-  iconSets.version = 0;
-  document.getElementById(SPRITE_ID)?.remove();
+function symbolIds(sprite: Element): string[] {
+  return [...sprite.querySelectorAll("symbol[id]")].map((symbol) => symbol.id);
 }
 
 // Lucide comes first: of two symbols with one id the first wins, and desk lets the bundled icon win too.

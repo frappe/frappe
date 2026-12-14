@@ -16,21 +16,19 @@ vi.mock("frappe-ui", async (original) => ({
 }));
 
 import IconPicker from "../IconPicker.vue";
-import { resetIcons } from "../iconSource";
 
 let app: App | undefined;
 let host: HTMLElement | undefined;
 
 beforeEach(() => {
   createResource.mockImplementation(fakeCreateResource);
-  customAnswer.value = undefined;
+  customAnswer.value = { icons: [], has_more: false };
   stubSpriteFetch();
 });
 
 afterEach(() => {
   app?.unmount();
   host?.remove();
-  resetIcons();
   vi.unstubAllGlobals();
 });
 
@@ -92,9 +90,10 @@ async function press(input: HTMLInputElement, key: string) {
 }
 
 describe("IconPicker", () => {
-  it("opens from its trigger with a search line and the common icons", async () => {
+  it("opens from its trigger with a search row and the common icons", async () => {
     const { search } = await render();
-    expect(search).not.toBeNull();
+    expect(search.closest("[data-slot=search]")).not.toBeNull();
+    expect(document.activeElement).toBe(search);
     expect(cell("mail")).not.toBeNull();
     expect(cell("mail-open")).toBeNull();
   });
