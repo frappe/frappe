@@ -18,7 +18,7 @@ from frappe.email.doctype.email_domain.email_domain import EMAIL_DOMAIN_FIELDS
 from frappe.email.frappemail import FrappeMail
 from frappe.email.receive import EmailServer, InboundMail, SentEmailInInboxError
 from frappe.email.smtp import SMTPServer
-from frappe.email.utils import get_connection_error_message, get_port
+from frappe.email.utils import get_connection_error_message, get_port, is_login_error
 from frappe.model.document import Document
 from frappe.utils import cint, comma_or, cstr, parse_addr, validate_email_address
 from frappe.utils.background_jobs import enqueue, get_jobs
@@ -110,7 +110,6 @@ class EmailAccount(Document):
 		last_received_at: DF.Datetime | None
 		login_id: DF.Data | None
 		login_id_is_different: DF.Check
-		no_failed: DF.Int
 		no_smtp_authentication: DF.Check
 		notify_if_unreplied: DF.Check
 		password: DF.Password | None
@@ -226,8 +225,6 @@ class EmailAccount(Document):
 						finally:
 							if hasattr(server, "imap") and server.imap is not None:
 								server.logout()
-
-					self.no_failed = 0
 
 				if self.enable_outgoing:
 					self.validate_smtp_conn()
@@ -438,33 +435,9 @@ class EmailAccount(Document):
 
 			# reset failed attempts count - do it after succesful connection
 			self.set_failed_attempts_count(0)
-		except (error_proto, imaplib.IMAP4.error) as e:
-			message = cstr(e).lower().replace(" ", "")
-			auth_error_codes = [
-				"authenticationfailed",
-				"loginfailed",
-			]
-
-			other_error_codes = [
-				"err[auth]",
-				"errtemporaryerror",
-				"loginviayourwebbrowser",
-			]
-
-			all_error_codes = auth_error_codes + other_error_codes
-
-			if is_background_receive and any(t in message for t in all_error_codes):
-				# if called via self.receive and it leads to authentication error,
-				# disable incoming and send email to System Manager
-				self.handle_incoming_connect_error(description=get_connection_error_message(e))
-				raise
-
-			frappe.throw(get_connection_error_message(e), title=_("Could Not Connect to Email Server"))
-
-		except OSError as e:
+		except (error_proto, imaplib.IMAP4.error, OSError) as e:
 			if is_background_receive:
-				self.db_set("no_failed", self.no_failed + 1)
-				if self.no_failed > 2:
+				if is_login_error(e):
 					self.handle_incoming_connect_error(description=get_connection_error_message(e))
 				raise
 

@@ -579,6 +579,26 @@ class TestEmailAccount(IntegrationTestCase):
 
 		mocked_handler.assert_called_once()
 
+	def test_only_login_errors_count_towards_disabling(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		email_account.set_failed_attempts_count(0)
+		server = MagicMock()
+
+		for error in (
+			imaplib.IMAP4.error("[UNAVAILABLE] Temporary authentication failure"),
+			poplib.error_proto(b"-ERR [SYS/TEMP] Temporary system problem. Please try again later."),
+			poplib.error_proto(b"-ERR temporary error"),
+			imaplib.IMAP4.error("AUTHENTICATE failed."),
+			TimeoutError("timed out"),
+			ConnectionRefusedError(111, "Connection refused"),
+			imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials"),
+		):
+			server.connect.side_effect = error
+			with self.set_user("test@example.com"), self.assertRaises(type(error)):
+				email_account.check_email_server_connection(server, in_receive=True)
+
+		self.assertEqual(email_account.get_failed_attempts_count(), 1)
+
 	def test_connection_error_messages(self):
 		for error, message in (
 			(socket.gaierror(-2, "Name or service not known"), "address could not be found"),
