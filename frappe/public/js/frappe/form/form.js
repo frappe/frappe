@@ -1252,37 +1252,44 @@ frappe.ui.form.Form = class FrappeForm {
 			(link) => !me.ignore_doctypes_on_cancel_all.includes(link.doctype)
 		);
 		let can_cancel = links.every((link) => frappe.model.can_cancel(link.doctype));
-		let confirm_message = __("Cancelling this {0} also cancels the documents linked to it.", [
-			__(me.doc.doctype),
-		]);
-		if (can_cancel) {
-			confirm_message += ` <span class="linked-docs-warning">${__(
-				"You can't undo this."
-			)}</span>`;
-		} else {
-			confirm_message +=
-				" " + __("You do not have permissions to cancel all linked documents.");
-		}
+		const doc_name = frappe.utils.escape_html(me.doc.name);
 
 		let d = new frappe.ui.Dialog(
 			{
-				title: __("Cancel {0}?", [frappe.utils.escape_html(me.doc.name)]),
+				title: can_cancel
+					? __("Cancel {0}?", [doc_name])
+					: __("Can't cancel {0}", [doc_name]),
 				fields: [{ fieldtype: "HTML", fieldname: "message" }],
 			},
 			() => me.handle_save_fail(btn, on_error)
 		);
-		me._set_linked_docs_message(d, confirm_message, links_to_cancel);
 
-		// if user can cancel all linked docs, add action to the dialog
 		if (can_cancel) {
+			me._set_linked_docs_message(
+				d,
+				__("Cancelling this {0} also cancels the documents linked to it.", [
+					__(me.doc.doctype),
+				]) + ` <span class="linked-docs-warning">${__("You can't undo this.")}</span>`,
+				links_to_cancel
+			);
 			d.set_primary_action(__("Cancel {0} documents", [links_to_cancel.length + 1]), () => {
 				d.hide();
 				me._cancel_with_linked_docs(links, btn, callback, on_error);
 			});
 			d.get_primary_btn().attr("data-theme", "red");
 			d.set_secondary_action_label(__("Don't cancel"));
-			d.set_secondary_action(() => d.hide());
+		} else {
+			me._set_linked_docs_message(
+				d,
+				__(
+					"You don't have permission to cancel some of the documents linked to this {0}.",
+					[__(me.doc.doctype)]
+				),
+				links_to_cancel
+			);
+			d.set_secondary_action_label(__("Close"));
 		}
+		d.set_secondary_action(() => d.hide());
 
 		d.show();
 	}
