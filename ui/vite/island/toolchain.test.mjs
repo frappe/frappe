@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { installToolchain } from "./toolchain.js";
+import { installToolchain, toolchainResolver } from "./toolchain.js";
 
 test("a node_modules from an older lockfile installs again", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "island-toolchain-"));
@@ -21,4 +21,27 @@ test("a node_modules from an older lockfile installs again", () => {
 
   assert.ok(fs.existsSync(path.join(root, "node_modules", ".yarn-integrity")));
   fs.rmSync(root, { recursive: true });
+});
+
+test("an island in an app linked into apps/ resolves against the toolchain", () => {
+  const tmp = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "island-link-"))
+  );
+  const source = path.join(tmp, "src", "page");
+  fs.mkdirSync(source, { recursive: true });
+  fs.symlinkSync(path.join(tmp, "src"), path.join(tmp, "linked"));
+
+  const plugin = toolchainResolver([path.join(tmp, "linked", "page")]);
+  plugin.configResolved({ root: "/toolchain" });
+  const resolved = plugin.resolveId.call(
+    { resolve: (id, importer) => ({ id, importer }) },
+    "@framework/ui/island",
+    path.join(source, "page.island.js")
+  );
+
+  assert.deepEqual(resolved, {
+    id: "@framework/ui/island",
+    importer: path.join("/toolchain", "index.html"),
+  });
+  fs.rmSync(tmp, { recursive: true });
 });

@@ -39,6 +39,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
+      - name: Publish test timings for run
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Check if unit tests should be run
         id: check-build
         run: |
@@ -97,6 +112,13 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}
+
       - name: Run Tests
         run: |
           module_args=()
@@ -117,13 +139,66 @@ jobs:
             --shard "$SHARD/$SHARDS" \
             --retries 1 \
             --coverage \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${SHARD}.json" \
             "${module_args[@]}" || status=1
+
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/coverage-parallel.xml
+          fi
+
+          if [ "$SHARD" = "1" ]; then
+            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
+            export FRAPPE_TEST_WEB_SERVER=1
+            if ! curl --fail --silent --show-error \
+              --retry 30 --retry-delay 1 --retry-connrefused \
+              http://test_site:8000/api/method/ping > /dev/null; then
+              echo "Frappe web server did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_web.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.web-server"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service web-server \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-web-server.xml
+            fi
+          fi
+
+          if [ "$SHARD" = "$SHARDS" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
+            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+            export FRAPPE_TEST_BACKGROUND_WORKER=1
+            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
+              echo "Frappe background worker did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_worker.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.background-worker"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service background-worker \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-background-worker.xml
+            fi
+          fi
 
           if [ -n "$IMPACT_MAP_OUTFILE" ]; then
             ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
               "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
               "$GITHUB_WORKSPACE/apps/frappe" \
-              "$GITHUB_WORKSPACE/sites/.coverage.parallel"
+              "$GITHUB_WORKSPACE/sites"/.coverage.*
           fi
 
           exit "$status"
@@ -139,7 +214,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-mariadb-${{ matrix.index }}
-          path: ./sites/*coverage*.xml
+          path: |
+            ./sites/*coverage*.xml
+            ./sites/test-timings-*.json
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
@@ -151,117 +228,6 @@ jobs:
       - name: Setup tmate session
         uses: mxschmitt/action-tmate@v3
         if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
-
-      - name: Show bench output
-        if: ${{ always() }}
-        run: |
-          cat bench_start.log || true
-          cd logs
-          for f in ${GITHUB_WORKSPACE}/*.log*; do
-            echo "Printing log: $f";
-            cat $f
-          done
-
-  services:
-    name: Integration (MariaDB, Services)
-    needs: checkrun
-    if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 30 }}
-    env:
-      NODE_ENV: "production"
-      PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
-      DB_ROOT_PASSWORD: db_root
-    services:
-      mariadb:
-        image: mariadb:11.8
-        ports:
-          - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=2g
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
-      smtp_server:
-        image: rnwood/smtp4dev:3.7.1
-        ports:
-          - 2525:25
-          - 3000:80
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
-        with:
-          python-version: '3.14'
-          node-version: 24
-          disable-socketio: true
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: mariadb
-        env:
-          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
-
-      - name: Wait for web server
-        run: |
-          if ! curl --fail --silent --show-error \
-            --retry 30 --retry-delay 1 --retry-connrefused \
-            http://test_site:8000/api/method/ping > /dev/null; then
-            echo "Frappe web server did not become ready"
-            cat "$GITHUB_WORKSPACE/bench_start.log"
-            exit 1
-          fi
-
-      - name: Run Service Tests
-        run: |
-          module_args=()
-          if [ -n "$SELECTED_TESTS" ]; then
-            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
-            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
-          fi
-
-          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
-            export COVERAGE_DYNAMIC_CONTEXT=test_function
-          fi
-
-          status=0
-          for service in web-server background-worker; do
-            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
-              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.$service"
-            fi
-            bench --site test_site run-tests \
-              --app frappe \
-              --test-service "$service" \
-              --retries 1 \
-              --coverage \
-              "${module_args[@]}" || status=1
-            if [ -f sites/coverage.xml ]; then
-              mv sites/coverage.xml "sites/coverage-$service.xml"
-            fi
-          done
-
-          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
-            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
-              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
-              "$GITHUB_WORKSPACE/apps/frappe" \
-              "$GITHUB_WORKSPACE/sites"/.coverage.*
-          fi
-
-          exit "$status"
-        env:
-          DB: mariadb
-          FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && 'impact-map-mariadb-services.json' || '' }}
-          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
-
-      - name: Upload coverage data
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-mariadb-services
-          path: ./sites/*coverage*.xml
-
-      - name: Upload test impact map
-        if: ${{ github.event_name == 'schedule' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: impact-map-mariadb-services
-          path: ./sites/impact-map-*.json
 
       - name: Show bench output
         if: ${{ always() }}
@@ -380,7 +346,7 @@ jobs:
 
   coverage:
     name: Coverage Wrap Up
-    needs: [test, services, checkrun]
+    needs: [test, checkrun]
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
     steps:
@@ -397,6 +363,26 @@ jobs:
           verbose: true
           flags: server
 
+      - name: Merge and cache test timings
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        run: |
+          python3 -c '
+          import glob, json, os
+          merged = {}
+          for p in sorted(glob.glob("coverage-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
+          '
+
+      - name: Save test timings cache
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+
       - name: Merge test impact maps
         if: ${{ github.event_name == 'schedule' }}
         run: python .github/helper/impact_map.py merge impact-map.json impact-map-*/impact-map-*.json
@@ -412,17 +398,16 @@ jobs:
   # TIP: Require this single check in branch protection, e.g. Server / Success
   success:
     name: Server Success
-    needs: [checkrun, test, services, migrate]
+    needs: [checkrun, test, migrate]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Tests '${{ needs.test.result }}' / Services '${{ needs.services.result }}' / Migration '${{ needs.migrate.result }}'
+      - name: Tests '${{ needs.test.result }}' / Migration '${{ needs.migrate.result }}'
         shell: python
         run: |
           stati = [
             '${{ needs.checkrun.result }}',
             '${{ needs.test.result }}',
-            '${{ needs.services.result }}',
             '${{ needs.migrate.result }}',
           ]
 

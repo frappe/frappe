@@ -82,6 +82,7 @@ def main(
 	test_service: "TestService | None" = None,
 	shard: tuple[int, int] | None = None,
 	retries: int = 0,
+	timings_path: str | None = None,
 ) -> None:
 	"""Main function to run tests"""
 	if lightmode:
@@ -199,9 +200,11 @@ def main(
 		if module_list_path or shard:
 			from frappe.testing.parallel import (
 				ModuleTarget,
+				apply_module_timings,
 				discover_app_test_modules,
 				discover_doctype_test_modules,
 				load_module_list,
+				load_module_timings,
 				select_shard,
 			)
 
@@ -218,6 +221,8 @@ def main(
 				targets = [ModuleTarget(app=app or module.split(".")[0], module=module)]
 			else:
 				targets = discover_app_test_modules([app] if app else frappe.get_installed_apps())
+			if timings_path:
+				targets = apply_module_timings(targets, load_module_timings(timings_path))
 			if shard:
 				targets = select_shard(targets, shard[0], shard[1])
 			if not targets:
@@ -434,6 +439,16 @@ def _get_doctypes_for_module_def(app, module_def):
 	default=0,
 	help="Number of times to rerun failed tests before reporting failure.",
 )
+@click.option(
+	"--timings-path",
+	default=None,
+	help="Path to a JSON file with historical module durations for balanced sharding.",
+)
+@click.option(
+	"--write-timings",
+	default=None,
+	help="Write per-module durations from a parallel test run to a JSON file.",
+)
 @pass_context
 def run_tests(
 	context: CliCtxObj,
@@ -458,6 +473,8 @@ def run_tests(
 	workers=None,
 	shard=None,
 	retries=0,
+	timings_path=None,
+	write_timings=None,
 ):
 	"""Run python unit-tests"""
 	import frappe
@@ -508,6 +525,8 @@ def run_tests(
 			test_service=test_service,
 			shard=shard,
 			retries=retries,
+			timings_path=timings_path,
+			write_timings=write_timings,
 		):
 			return
 
@@ -536,6 +555,7 @@ def run_tests(
 			test_service=test_service,
 			shard=shard,
 			retries=retries,
+			timings_path=timings_path,
 		)
 
 
