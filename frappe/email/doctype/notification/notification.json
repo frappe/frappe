@@ -163,7 +163,7 @@
   },
   {
    "depends_on": "eval: doc.channel == 'Email'",
-   "description": "If empty, the Email Account that appends to this document type is used, else the default one.",
+   "description": "If empty, uses the Email Account that appends to this document type and has incoming and outgoing enabled. Otherwise, uses the default outgoing account.",
    "fieldname": "sender",
    "fieldtype": "Link",
    "label": "Sender",

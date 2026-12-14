@@ -278,7 +278,7 @@
   },
   {
    "default": "0",
-   "description": "If checked, users can open and edit a record only when their role permissions allow it, not because they own it.",
+   "description": "If checked, users can open and edit a record only when their document permissions allow it. A valid request key still grants access.",
    "fieldname": "apply_document_permissions",
    "fieldtype": "Check",
    "label": "Apply document permissions"

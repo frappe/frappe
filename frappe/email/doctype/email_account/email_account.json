@@ -137,7 +137,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.auth_method === \"Basic\" && doc.service != \"Frappe Mail\"",
-   "description": "Save without a password. Users of this account are asked for it when they log in. Until then, emails are not synced.",
+   "description": "Save without a password. The user whose email matches this account is asked for it at login. Until then, emails are not synced.",
    "fieldname": "awaiting_password",
    "fieldtype": "Check",
    "hide_days": 1,
