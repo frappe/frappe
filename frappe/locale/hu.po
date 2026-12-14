@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-22 09:32+0000\n"
-"PO-Revision-Date: 2026-12-07 04:13\n"
+"POT-Creation-Date: 2026-11-29 09:32+0000\n"
+"PO-Revision-Date: 2026-12-14 04:15\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Hungarian\n"
 "MIME-Version: 1.0\n"
@@ -78,7 +78,7 @@ msgstr "&lt;head&gt; HTML"
 msgid "'In Global Search' is not allowed for field {0} of type {1}"
 msgstr "A \"Globális keresésben\" nem engedélyezett a {0} típusú {1} mezőnél"
 
-#: frappe/core/doctype/doctype/doctype.py:1332
+#: frappe/core/doctype/doctype/doctype.py:1333
 #, python-brace-format
 msgid "'In Global Search' not allowed for type {0} in row {1}"
 msgstr "A \"Globális keresésben\" nem engedélyezett {0} típusú a {1} sorban"
@@ -107,7 +107,7 @@ msgstr "\"{0}\" nem érvényes IBAN"
 msgid "'{0}' is not a valid URL"
 msgstr "\"{0}\" nem érvényes URL cím"
 
-#: frappe/core/doctype/doctype/doctype.py:1326
+#: frappe/core/doctype/doctype/doctype.py:1327
 #, python-brace-format
 msgid "'{0}' not allowed for type {1} in row {2}"
 msgstr "A(z) \"{0}\" nem engedélyezett a(z) {1} típusnál a(z) {2} sorban"
@@ -535,7 +535,7 @@ msgstr "<h3>Nyomtatási formátum súgó</h3>\n"
 "\t<tbody>\n"
 "\t\t<tr>\n"
 "\t\t\t<td style=\"width: 30%;\"><code>doc.get_formatted(\"[fieldname]\", [parent_doc])</code></td>\n"
-"\t\t\t<td>A dokumentum értékének kinyerése dátumként, pénznemként stb. formázva. A valuta típusú mezők esetében adja át a szülői <code>doc</code>.</td>\n"
+"\t\t\t<td>A dokumentum értékének kinyerése dátumként, pénznemként stb. formázva. A deviza típusú mezők esetében adja át a szülői <code>doc</code>.</td>\n"
 "\t\t</tr>\n"
 "\t\t<tr>\n"
 "\t\t\t<td style=\"width: 30%;\"><code>frappe.db.get_value(\"[doctype]\", \"[name]\", \"fieldname\")</code></td>\n"
@@ -813,7 +813,7 @@ msgstr ">="
 msgid "A DocType (Document Type) is used to insert forms in ERPNext. Forms such as Customer, Orders, and Invoices are Doctypes in the backend. You can also create new DocTypes to create new forms in ERPNext as per your business needs."
 msgstr "A DocType (dokumentumtípus) az ERPNextbe történő űrlapok beillesztésére szolgál. Az olyan űrlapok, mint az Ügyfél, a Megrendelések és a Számlák Doctype-ok a backendben. Az ERPNextben új űrlapok létrehozásához új DocType-okat is létrehozhat az üzleti igényeinek megfelelően."
 
-#: frappe/core/doctype/doctype/doctype.py:1029
+#: frappe/core/doctype/doctype/doctype.py:1030
 msgid "A DocType's name should start with a letter and can only consist of letters, numbers, spaces, underscores and hyphens"
 msgstr "A DocType nevének betűvel kell kezdődnie, és csak betűkből, számokból, szóközökből, aláhúzásjelekből és kötőjelekből állhat"
 
@@ -826,12 +826,12 @@ msgstr "A kiemelt posztnak tartalmaznia kell borító képet"
 msgid "A field with the name {0} already exists in {1}"
 msgstr "A {0} nevű mező már létezik itt {1}"
 
-#: frappe/core/doctype/file/file.py:388
+#: frappe/core/doctype/file/file.py:409
 #, python-brace-format
 msgid "A file with same name {} already exists"
 msgstr "Egy azonos nevű {} fájl már létezik"
 
-#: frappe/core/doctype/file/file.py:117 frappe/core/doctype/file/file.py:172
+#: frappe/core/doctype/file/file.py:118 frappe/core/doctype/file/file.py:177
 msgid "A folder cannot have a File URL"
 msgstr ""
 
@@ -844,6 +844,11 @@ msgstr "Azon erőforrások listája, amelyekhez az Ügyfél App hozzáférhet, m
 #, python-brace-format
 msgid "A new account has been created for you at {0}"
 msgstr "Egy új fiókot hoztak létre az Ön számára itt: {0}"
+
+#: frappe/core/doctype/user/user.py:595
+#, python-brace-format
+msgid "A pending rename involving {0} is still being applied. Please try again later."
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:418
 #, python-brace-format
@@ -1148,7 +1153,7 @@ msgstr "Művelet / Útvonal"
 msgid "Action Complete"
 msgstr "Művelet Befejezve"
 
-#: frappe/model/document.py:3127
+#: frappe/model/document.py:3129
 msgid "Action Failed"
 msgstr "Művelet Sikertelen"
 
@@ -1407,7 +1412,7 @@ msgstr "Lekérdezési Paraméterek Hozzáadása"
 msgid "Add Review"
 msgstr "Vélemény Hozzáadása"
 
-#: frappe/core/doctype/user/user.py:833
+#: frappe/core/doctype/user/user.py:853
 msgid "Add Roles"
 msgstr "Szerepkörök Hozzáadása"
 
@@ -1713,11 +1718,11 @@ msgstr "Adminisztráció"
 msgid "Administrator"
 msgstr "Rendszergazda"
 
-#: frappe/core/doctype/user/user.py:1265
+#: frappe/core/doctype/user/user.py:1308
 msgid "Administrator Logged In"
 msgstr "Rendszergazda Bejelentkezve"
 
-#: frappe/core/doctype/user/user.py:1259
+#: frappe/core/doctype/user/user.py:1302
 #, python-brace-format
 msgid "Administrator accessed {0} on {1} via IP Address {2}."
 msgstr "A rendszergazda a {1} oldalon a {2} IP-címen keresztül lépett be a {0} címre."
@@ -2255,7 +2260,7 @@ msgstr "Lehetővé teszi a felhasználó számára a dokumentum megtekintését.
 msgid "Allows users to enable the mask property for any field of the respective doctype."
 msgstr "Lehetővé teszi a felhasználók számára a mask tulajdonság engedélyezését a megfelelő doctype bármely mezőjéhez."
 
-#: frappe/core/doctype/user/user.py:1067
+#: frappe/core/doctype/user/user.py:1110
 msgid "Already Registered"
 msgstr "Már Regisztrált"
 
@@ -2503,7 +2508,7 @@ msgstr "A modulhoz nem található alkalmazás: {0}"
 msgid "App that produced this notification; used to scope app-specific panels. Derived from the reference document when not set explicitly."
 msgstr ""
 
-#: frappe/__init__.py:1756
+#: frappe/__init__.py:1759
 #, python-brace-format
 msgid "App {0} is not installed"
 msgstr "A {0} alkalmazás nincs telepítve"
@@ -2649,7 +2654,7 @@ msgstr "Értékel"
 msgid "Appreciation"
 msgstr "Értékelés"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:111
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:112
 msgid "Approval Required"
 msgstr "Jóváhagyás Szükséges"
 
@@ -2950,8 +2955,8 @@ msgstr "Feladatok"
 msgid "At least one column is required to show in the grid."
 msgstr "Legalább egy oszlopnak meg kell jelennie a táblázatban."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
-#: frappe/email/__init__.py:189
+#: frappe/__init__.py:784 frappe/core/doctype/communication/email.py:180
+#: frappe/email/__init__.py:191
 msgid "At least one recipient is required"
 msgstr ""
 
@@ -3036,7 +3041,7 @@ msgstr "Mezőhöz Csatolt"
 msgid "Attached To Name"
 msgstr "Névhez Csatolt"
 
-#: frappe/core/doctype/file/file.py:262
+#: frappe/core/doctype/file/file.py:283
 msgid "Attached To Name must be a string or an integer"
 msgstr "A Névhez Csatolt-nak karakterláncnak vagy egész számnak kell lennie"
 
@@ -3060,7 +3065,7 @@ msgstr "Csatolmány"
 msgid "Attachment Gallery"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1678 frappe/desk/form/load.py:229
+#: frappe/core/doctype/doctype/doctype.py:1679 frappe/desk/form/load.py:229
 msgid "Attachment Gallery filters must target File."
 msgstr ""
 
@@ -3071,7 +3076,7 @@ msgstr ""
 msgid "Attachment Limit (MB)"
 msgstr "Csatolmány Korlát (MB)"
 
-#: frappe/core/doctype/file/file.py:465
+#: frappe/core/doctype/file/file.py:486
 #: frappe/public/js/frappe/form/sidebar/attachments.js:36
 msgid "Attachment Limit Reached"
 msgstr "Elérte a Mellékletekre Vonatkozó Korlátot"
@@ -3378,11 +3383,11 @@ msgstr "Automatizált Üzenet"
 msgid "Automatic"
 msgstr "Automatikus"
 
-#: frappe/email/doctype/email_account/email_account.py:733
+#: frappe/email/doctype/email_account/email_account.py:734
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Az automatikus összekapcsolás csak egy e-mail fiókhoz aktiválható."
 
-#: frappe/email/doctype/email_account/email_account.py:727
+#: frappe/email/doctype/email_account/email_account.py:728
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Az Automatikus összekapcsolás csak akkor aktiválható, ha a Bejövő engedélyezve van."
 
@@ -3421,7 +3426,7 @@ msgstr "Avatar"
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:174
 #: frappe/desk/doctype/number_card/number_card.json:55
 #: frappe/desk/doctype/number_card/number_card.json:198
-#: frappe/public/js/frappe/form/controls/password.js:88
+#: frappe/public/js/frappe/form/controls/password.js:90
 #: frappe/public/js/frappe/ui/group_by/group_by.js:21
 msgid "Average"
 msgstr "Átlagos"
@@ -3821,7 +3826,7 @@ msgstr "Kezdve"
 msgid "Beta"
 msgstr "Béta"
 
-#: frappe/core/doctype/user/user.py:1282 frappe/utils/password_strength.py:65
+#: frappe/core/doctype/user/user.py:1325 frappe/utils/password_strength.py:65
 msgid "Better add a few more letters or another word"
 msgstr "Jobb ha adunk hozzá még néhány betűt, vagy egy másik szót"
 
@@ -4126,11 +4131,11 @@ msgstr "Tömeges Szerkesztés"
 msgid "Bulk Edit {0}"
 msgstr "Tömeges Szerkesztés {0}"
 
-#: frappe/desk/reportview.py:659
+#: frappe/desk/reportview.py:663
 msgid "Bulk Operation Failed"
 msgstr "Tömeges Művelet Sikertelen"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Bulk Operation Successful"
 msgstr "Tömeges Művelet Sikeres"
 
@@ -4410,7 +4415,7 @@ msgstr "Írhat"
 msgid "Can not rename as column {0} is already present on DocType."
 msgstr "Nem lehet átnevezni, mivel a {0} oszlop már jelen van a DocType-ban."
 
-#: frappe/core/doctype/doctype/doctype.py:1141
+#: frappe/core/doctype/doctype/doctype.py:1142
 msgid "Can only change to/from Autoincrement naming rule when there is no data in the doctype"
 msgstr "Csak akkor válthat az Autoincrement elnevezési szabályra/ről, ha nincs adat a doctype-ban"
 
@@ -4522,12 +4527,12 @@ msgstr "Nem Lehet Eltávolítani"
 msgid "Cannot Update After Submit"
 msgstr "Nem Lehet Frissíteni Belküldés Után"
 
-#: frappe/core/doctype/file/file.py:802 frappe/utils/file_manager.py:388
+#: frappe/core/doctype/file/file.py:830 frappe/utils/file_manager.py:388
 #, python-brace-format
 msgid "Cannot access file path {0}"
 msgstr "Nem érhető el a fájl elérési útvonala {0}"
 
-#: frappe/core/doctype/file/file.py:155
+#: frappe/core/doctype/file/file.py:156
 msgid "Cannot attach a folder to a document"
 msgstr "Mappa nem csatolható dokumentumhoz"
 
@@ -4572,7 +4577,7 @@ msgstr ""
 msgid "Cannot change the sign-in identifier for the frappe provider."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1131
+#: frappe/core/doctype/doctype/doctype.py:1132
 msgid "Cannot change to/from autoincrement autoname in Customize Form"
 msgstr "Nem lehet megváltoztatni az automatikus elnevezést automatikusan növekedő-re/ről a Testreszabott Űrlapon"
 
@@ -4585,7 +4590,7 @@ msgstr "Nem lehet {0} -t létrehozni egy gyermek dokumentumhoz: {1}"
 msgid "Cannot create private workspace of other users"
 msgstr "Nem lehet létrehozni privát munkaterület más felhasználók számára"
 
-#: frappe/core/doctype/file/file.py:280
+#: frappe/core/doctype/file/file.py:301
 msgid "Cannot delete Home and Attachments folders"
 msgstr "Nem lehet törölni az Otthon és Csatolmányok mappát"
 
@@ -4679,12 +4684,12 @@ msgstr "Szabványos mezők nem szerkeszthetők"
 msgid "Cannot enable {0} for a non-submittable doctype"
 msgstr "Nem engedélyezhető a(z) {0} egy nem beküldhető doctype számára"
 
-#: frappe/core/doctype/file/file.py:383
+#: frappe/core/doctype/file/file.py:404
 #, python-brace-format
 msgid "Cannot find file {} on disk"
 msgstr "{} fájl nem található"
 
-#: frappe/core/doctype/file/file.py:747
+#: frappe/core/doctype/file/file.py:775
 msgid "Cannot get file contents of a Folder"
 msgstr "Nem lehet lekérni egy mappa tartalmát"
 
@@ -4747,11 +4752,11 @@ msgstr "Nem frissíthető más felhasználók privát munkaterülete"
 msgid "Cannot update {0}"
 msgstr "Nem lehet frissíteni: {0}"
 
-#: frappe/model/db_query.py:1581
+#: frappe/model/db_query.py:1617
 msgid "Cannot use sub-query here."
 msgstr "Itt nem lehet al-lekérdezést használni."
 
-#: frappe/model/db_query.py:1600
+#: frappe/model/db_query.py:1636
 #, python-brace-format
 msgid "Cannot use {0} in order/group by"
 msgstr "Nem használható a(z) {0} a rendezés/csoportosítás során"
@@ -5041,7 +5046,7 @@ msgstr "A Gyermek DocType-ok nem engedélyezettek"
 msgid "Child Doctype"
 msgstr "Gyermek DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1625
+#: frappe/core/doctype/doctype/doctype.py:1626
 #, python-brace-format
 msgid "Child Table {0} for field {1}"
 msgstr "Gyermek Tábla {0} a {1} mezőhöz"
@@ -5702,7 +5707,7 @@ msgstr "Teljes"
 msgid "Complete By"
 msgstr "Teljesítve"
 
-#: frappe/core/doctype/user/user.py:429
+#: frappe/core/doctype/user/user.py:430
 #: frappe/templates/emails/new_user.html:10
 msgid "Complete Registration"
 msgstr "Regisztráció Befejezéséhez"
@@ -5848,8 +5853,8 @@ msgstr "Megerősítés"
 msgid "Confirm Access"
 msgstr "Hozzáférés Megerősítése"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:92
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:100
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:93
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:101
 msgid "Confirm Deletion of Account"
 msgstr "Fiók Törlésének Megerősítése"
 
@@ -5876,7 +5881,7 @@ msgid "Confirmation Email Template"
 msgstr "Megerősítő E-mail Sablon"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:401
 msgid "Confirmed"
 msgstr "Megerősítve"
 
@@ -6515,7 +6520,7 @@ msgstr "Pénznem Pontosság"
 #. Description of a DocType
 #: frappe/geo/doctype/currency/currency.json:7
 msgid "Currency list stores the currency value, its symbol and fraction unit"
-msgstr "A valutalistában tárolja a valuta értékét, szimbólumát és törtegységét"
+msgstr "A devizalistában tárolja a deviza értékét, szimbólumát és törtegységét"
 
 #. Option for the 'Address Type' (Select) field in DocType 'Address'
 #: frappe/contacts/doctype/address/address.json:47
@@ -7418,12 +7423,12 @@ msgstr "Alapértelmezett Munkaállomás"
 msgid "Default display currency"
 msgstr "Alapértelmezetten megjelenő pénznem"
 
-#: frappe/core/doctype/doctype/doctype.py:1354
+#: frappe/core/doctype/doctype/doctype.py:1355
 #, python-brace-format
 msgid "Default for 'Check' type of field {0} must be either '0' or '1'"
 msgstr "A {0} mező 'Check' típusának alapértelmezett értéke '0' vagy '1' kell, hogy legyen"
 
-#: frappe/core/doctype/doctype/doctype.py:1367
+#: frappe/core/doctype/doctype/doctype.py:1368
 #, python-brace-format
 msgid "Default value for {0} must be in the list of options."
 msgstr "A {0} alapértelmezett értékének szerepelnie kell az opciók listájában."
@@ -7647,7 +7652,7 @@ msgstr "Törölt Dokumentumok"
 msgid "Deleted Name"
 msgstr "Törölt Név"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Deleted all documents successfully"
 msgstr "Sikeresen törölte az összes dokumentumot"
 
@@ -7655,7 +7660,7 @@ msgstr "Sikeresen törölte az összes dokumentumot"
 msgid "Deleted!"
 msgstr "Törölve!"
 
-#: frappe/desk/reportview.py:641
+#: frappe/desk/reportview.py:645
 #, python-brace-format
 msgid "Deleting {0}"
 msgstr "{0} Törlése"
@@ -8195,7 +8200,7 @@ msgstr "A következő állapotok DocStatus-a megváltozott:<br><strong>{0}</stro
 msgid "DocType"
 msgstr "DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1556
+#: frappe/core/doctype/doctype/doctype.py:1557
 #, python-brace-format
 msgid "DocType <b>{0}</b> provided for the field <b>{1}</b> must have atleast one Link field"
 msgstr "DocType <b>{0}</b> a mezőhöz megadott <b>{1}</b> legalább egy Link mezővel kell rendelkeznie"
@@ -8248,11 +8253,11 @@ msgstr "DocType Állapot"
 msgid "DocType View"
 msgstr "DocType Nézet"
 
-#: frappe/core/doctype/doctype/doctype.py:660
+#: frappe/core/doctype/doctype/doctype.py:661
 msgid "DocType can not be merged"
 msgstr "DocType nem lehet összevonni"
 
-#: frappe/core/doctype/doctype/doctype.py:654
+#: frappe/core/doctype/doctype/doctype.py:655
 msgid "DocType can only be renamed by Administrator"
 msgstr "DocType-ot csak Rendszergazda nevezheti át"
 
@@ -8296,7 +8301,7 @@ msgstr "DocType {0} nem létezik."
 msgid "DocType {} not found"
 msgstr "DocType {} nem található"
 
-#: frappe/core/doctype/doctype/doctype.py:1022
+#: frappe/core/doctype/doctype/doctype.py:1023
 msgid "DocType's name should not start or end with whitespace"
 msgstr "DocType neve nem kezdődhet és nem zárulhat szóközzel"
 
@@ -8320,7 +8325,7 @@ msgstr "DocType"
 msgid "Doctype To Sync"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1016
+#: frappe/core/doctype/doctype/doctype.py:1017
 #, python-brace-format
 msgid "Doctype name is limited to {0} characters ({1})"
 msgstr "DocType neve legfeljebb {0} karakter lehet ({1})"
@@ -8374,22 +8379,22 @@ msgstr "Dokumentum Kapcsolás"
 msgid "Document Links"
 msgstr "Dokumentum Hivatkozások"
 
-#: frappe/core/doctype/doctype/doctype.py:1189
+#: frappe/core/doctype/doctype/doctype.py:1190
 #, python-brace-format
 msgid "Document Links Row #{0}: Could not find field {1} in {2} DocType"
 msgstr "Dokumentumhivatkozások sor #{0}: Nem található a {1} mező a {2} DocType-ban"
 
-#: frappe/core/doctype/doctype/doctype.py:1209
+#: frappe/core/doctype/doctype/doctype.py:1210
 #, python-brace-format
 msgid "Document Links Row #{0}: Invalid doctype or fieldname."
 msgstr "Dokumentumhivatkozások sor #{0}: Érvénytelen doctype vagy mezőnév."
 
-#: frappe/core/doctype/doctype/doctype.py:1172
+#: frappe/core/doctype/doctype/doctype.py:1173
 #, python-brace-format
 msgid "Document Links Row #{0}: Parent DocType is mandatory for internal links"
 msgstr "Dokumentumhivatkozások sor #{0}: A szülő DocType kötelező a belső hivatkozásokhoz"
 
-#: frappe/core/doctype/doctype/doctype.py:1178
+#: frappe/core/doctype/doctype/doctype.py:1179
 #, python-brace-format
 msgid "Document Links Row #{0}: Table Fieldname is mandatory for internal links"
 msgstr "Dokumentumhivatkozások sor #{0}: A tábla mezőneve kötelező a belső hivatkozásokhoz"
@@ -8585,7 +8590,7 @@ msgid "Document Types and Permissions"
 msgstr "Dokumentum Típusok és Engedélyek"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3198
+#: frappe/model/document.py:3200
 msgid "Document Unlocked"
 msgstr "Dokumentum Feloldva"
 
@@ -9281,7 +9286,7 @@ msgstr "E-mail Fiók Tiltva."
 msgid "Email Account Name"
 msgstr "E-mail Fiók Neve"
 
-#: frappe/core/doctype/user/user.py:736
+#: frappe/core/doctype/user/user.py:756
 msgid "Email Account added multiple times"
 msgstr "E-mail Fiókot többször adta meg"
 
@@ -9392,7 +9397,7 @@ msgstr "E-mail Várólista"
 msgid "Email Queue Recipient"
 msgstr "E-mail Címzett Várólista"
 
-#: frappe/email/queue.py:161
+#: frappe/email/queue.py:172
 msgid "Email Queue flushing aborted due to too many failures."
 msgstr "Az e-mail sor kiürítése túl sok hiba miatt megszakadt."
 
@@ -9528,11 +9533,11 @@ msgstr "E-mailek"
 msgid "Emails Pulled"
 msgstr "E-mailek letöltve"
 
-#: frappe/email/doctype/email_account/email_account.py:902
+#: frappe/email/doctype/email_account/email_account.py:904
 msgid "Emails are already being pulled from this account."
 msgstr "Az e-maileket már most is erről a fiókról töltjük le."
 
-#: frappe/email/queue.py:138
+#: frappe/email/queue.py:149
 msgid "Emails are muted"
 msgstr "E-mailek elnémítva"
 
@@ -9777,7 +9782,7 @@ msgstr "Engedélyezve"
 msgid "Enabled Scheduler"
 msgstr "Engedélyezett Ütemező"
 
-#: frappe/email/doctype/email_account/email_account.py:979
+#: frappe/email/doctype/email_account/email_account.py:981
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "Engedélyezett e-mail üzenetek a {0} felhasználónak"
@@ -10107,7 +10112,7 @@ msgstr "Hiba az értesítésben"
 msgid "Error in print format on line {0}: {1}"
 msgstr "Hiba a nyomtatási formátumban a {0} sorban: {1}"
 
-#: frappe/desk/search.py:279
+#: frappe/desk/search.py:277
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "Hiba a „Felhasználói engedélyek figyelmen kívül hagyása” opció érvényesítésekor"
 
@@ -10255,7 +10260,7 @@ msgstr "Példa: {{ subject }}"
 msgid "Excel"
 msgstr "Excel"
 
-#: frappe/public/js/frappe/form/controls/password.js:90
+#: frappe/public/js/frappe/form/controls/password.js:92
 msgid "Excellent"
 msgstr "Kiváló"
 
@@ -10324,7 +10329,7 @@ msgstr "Kísérleti"
 msgid "Expert"
 msgstr "Szakértő"
 
-#: frappe/core/doctype/security_settings/security_settings.py:124
+#: frappe/core/doctype/security_settings/security_settings.py:122
 msgid "Expiration date must be in the future"
 msgstr "A lejárati dátumnak a jövőben kell lennie"
 
@@ -10585,7 +10590,7 @@ msgstr "Nem sikerült dekódolni a tokent, kérjük, adjon meg egy érvényes ba
 msgid "Failed to decrypt key {0}"
 msgstr "Nem sikerült visszafejteni a kulcsot {0}"
 
-#: frappe/desk/reportview.py:657
+#: frappe/desk/reportview.py:661
 #, python-brace-format
 msgid "Failed to delete {0} documents: {1}"
 msgstr "Nem sikerült törölni a {0} dokumentumokat: {1}"
@@ -10636,7 +10641,7 @@ msgstr "Nem sikerült optimalizálni a képet: {0}"
 msgid "Failed to request login to Frappe Cloud"
 msgstr "Nem sikerült bejelentkezést kérni a Frappe Cloudba"
 
-#: frappe/email/doctype/email_queue/email_queue.py:316
+#: frappe/email/doctype/email_queue/email_queue.py:317
 msgid "Failed to send email with subject:"
 msgstr "Nem sikerült elküldeni az e-mailt a következő tárggyal:"
 
@@ -10760,11 +10765,11 @@ msgstr "Mezők lekérése innen: {0}..."
 msgid "Field"
 msgstr "Mező"
 
-#: frappe/core/doctype/doctype/doctype.py:417
+#: frappe/core/doctype/doctype/doctype.py:416
 msgid "Field \"route\" is mandatory for Web Views"
 msgstr "A webes nézetekhez kötelező mező az \"útvonal\""
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Field \"title\" is mandatory if \"Website Search Field\" is set."
 msgstr "A \"cím\" mező kötelező, ha a \"Webhely keresési mező\" be van állítva."
 
@@ -10772,7 +10777,7 @@ msgstr "A \"cím\" mező kötelező, ha a \"Webhely keresési mező\" be van ál
 msgid "Field \"value\" is mandatory. Please specify value to be updated"
 msgstr "Az \"érték\" mező kötelező. Kérjük, adja meg az értéket a frissítéshez"
 
-#: frappe/desk/search.py:332
+#: frappe/desk/search.py:330
 #, python-brace-format
 msgid "Field <code>{0}</code> not found in {1}"
 msgstr "A(z) <code>{0}</code> mező nem található itt: {1}"
@@ -10782,7 +10787,7 @@ msgstr "A(z) <code>{0}</code> mező nem található itt: {1}"
 msgid "Field Description"
 msgstr "Mező Leírása"
 
-#: frappe/core/doctype/doctype/doctype.py:1071
+#: frappe/core/doctype/doctype/doctype.py:1072
 msgid "Field Missing"
 msgstr "Mező Hiányzik"
 
@@ -10817,7 +10822,7 @@ msgstr "Ellenőrizendő Mező"
 msgid "Field Type"
 msgstr "Mező Típusa"
 
-#: frappe/desk/reportview.py:185
+#: frappe/desk/reportview.py:189
 msgid "Field not permitted in query"
 msgstr "A mező nem engedélyezett a lekérdezésben"
 
@@ -10870,12 +10875,12 @@ msgstr "{0} mező nem található."
 msgid "Fieldname"
 msgstr "Mezőnév"
 
-#: frappe/core/doctype/doctype/doctype.py:272
+#: frappe/core/doctype/doctype/doctype.py:271
 #, python-brace-format
 msgid "Fieldname '{0}' conflicting with a {1} of the name {2} in {3}"
 msgstr "A '{0}' mezőnév ütközik a {2} név {1} elemével a {3} mezőben"
 
-#: frappe/core/doctype/doctype/doctype.py:1070
+#: frappe/core/doctype/doctype/doctype.py:1071
 #, python-brace-format
 msgid "Fieldname called {0} must exist to enable autonaming"
 msgstr "A {0} nevű mezőnévnek léteznie kell az automatikus elnevezés engedélyezéséhez"
@@ -10903,12 +10908,12 @@ msgstr "A {0} mezőnév többször is megjelenik"
 msgid "Fieldname {0} cannot have special characters like {1}"
 msgstr "A {0} mezőnév nem tartalmazhat speciális karaktereket, mint a(z) {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1927
+#: frappe/core/doctype/doctype/doctype.py:1928
 #, python-brace-format
 msgid "Fieldname {0} conflicting with meta object"
 msgstr "Mezőnév {0} ütközik a meta objektummal"
 
-#: frappe/core/doctype/doctype/doctype.py:508
+#: frappe/core/doctype/doctype/doctype.py:507
 #: frappe/public/js/form_builder/utils.js:299
 #, python-brace-format
 msgid "Fieldname {0} is restricted"
@@ -10942,7 +10947,7 @@ msgstr "Mezők"
 msgid "Fields Multicheck"
 msgstr "Mezők Kiválasztása"
 
-#: frappe/core/doctype/file/file.py:556
+#: frappe/core/doctype/file/file.py:577
 msgid "Fields `file_name` or `file_url` must be set for File"
 msgstr "A `file_name` vagy `file_url` mezőket be kell állítani a Fájlhoz"
 
@@ -11041,7 +11046,7 @@ msgstr "Fájl Típusa"
 msgid "File URL"
 msgstr "Fájl URL"
 
-#: frappe/core/doctype/file/file.py:125
+#: frappe/core/doctype/file/file.py:126
 msgid "File URL is required when copying an existing attachment."
 msgstr "Meglévő melléklet másolásakor a fájl URL-címe kötelező."
 
@@ -11049,7 +11054,7 @@ msgstr "Meglévő melléklet másolásakor a fájl URL-címe kötelező."
 msgid "File backup is ready"
 msgstr "Fájl biztonsági mentés kész"
 
-#: frappe/core/doctype/file/file.py:805
+#: frappe/core/doctype/file/file.py:833
 #, python-brace-format
 msgid "File name cannot have {0}"
 msgstr "A fájlnév nem tartalmazhat {0}"
@@ -11058,7 +11063,7 @@ msgstr "A fájlnév nem tartalmazhat {0}"
 msgid "File not attached"
 msgstr "Fájl nincs csatolva"
 
-#: frappe/core/doctype/file/file.py:925 frappe/public/js/frappe/request.js:195
+#: frappe/core/doctype/file/file.py:953 frappe/public/js/frappe/request.js:195
 #: frappe/utils/file_manager.py:222
 #, python-brace-format
 msgid "File size exceeded the maximum allowed size of {0} MB"
@@ -11068,7 +11073,7 @@ msgstr "Fájlméret meghaladta a maximálisan megengedett méretet {0} MB"
 msgid "File too big"
 msgstr "A fájl túl nagy"
 
-#: frappe/core/doctype/file/file.py:517
+#: frappe/core/doctype/file/file.py:538
 #, python-brace-format
 msgid "File type of {0} is not allowed"
 msgstr "A {0} fájltípus nem engedélyezett"
@@ -11077,7 +11082,7 @@ msgstr "A {0} fájltípus nem engedélyezett"
 msgid "File upload failed."
 msgstr "Fájl feltöltése sikertelen."
 
-#: frappe/core/doctype/file/file.py:504 frappe/core/doctype/file/file.py:572
+#: frappe/core/doctype/file/file.py:525 frappe/core/doctype/file/file.py:593
 #, python-brace-format
 msgid "File {0} does not exist"
 msgstr "Fájl {0} nem létezik"
@@ -11356,11 +11361,11 @@ msgstr "Lebegőpontos Szám Pontosság"
 msgid "Fold"
 msgstr "Becsuk"
 
-#: frappe/core/doctype/doctype/doctype.py:1428
+#: frappe/core/doctype/doctype/doctype.py:1429
 msgid "Fold can not be at the end of the form"
 msgstr "Becsukás nem lehet az űrlap végén"
 
-#: frappe/core/doctype/doctype/doctype.py:1426
+#: frappe/core/doctype/doctype/doctype.py:1427
 msgid "Fold must come before a Section Break"
 msgstr "Becsukásnak a szekció elválasztás előtt kell lennie"
 
@@ -11378,7 +11383,7 @@ msgstr "Mappanév"
 msgid "Folder name should not include '/' (slash)"
 msgstr "Mappa neve nem tartalmazhat '/' (per jelet)"
 
-#: frappe/core/doctype/file/file.py:618
+#: frappe/core/doctype/file/file.py:639
 #, python-brace-format
 msgid "Folder {0} is not empty"
 msgstr "Mappa {0} nem üres"
@@ -11623,7 +11628,7 @@ msgstr "Több cím esetén a címeket külön sorban kell megadni. pl.: test@tes
 msgid "For updating, you can update only selective columns."
 msgstr "A frissítéshez csak szelektív oszlopokat frissíthet."
 
-#: frappe/core/doctype/doctype/doctype.py:1771
+#: frappe/core/doctype/doctype/doctype.py:1772
 #, python-brace-format
 msgid "For {0} at level {1} in {2} in row {3}"
 msgstr "{0} esetén a(z) {1} szinten a(z) {2} sorban a(z) {3} sorban"
@@ -11925,7 +11930,7 @@ msgstr "Funkció Alapján"
 msgid "Function {0} is not allowed in this query."
 msgstr "A(z) {0} függvény nem engedélyezett ebben a lekérdezésben."
 
-#: frappe/__init__.py:886
+#: frappe/__init__.py:889
 #, python-brace-format
 msgid "Function {0} is not whitelisted."
 msgstr "A {0} funkció nincs fehérlistázva."
@@ -12673,7 +12678,7 @@ msgstr "Fejléc/Lábléc szkriptek segítségével dinamikus viselkedéseket leh
 msgid "Headers"
 msgstr "Fejlécek"
 
-#: frappe/email/email_body.py:333
+#: frappe/email/email_body.py:336
 msgid "Headers must be a dictionary"
 msgstr "A fejléceknek egy kulcs-érték párnak kell lenniük"
 
@@ -12719,7 +12724,7 @@ msgstr "Szia,"
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:40
 #: frappe/public/js/frappe/form/workflow.js:23
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:87
-#: frappe/public/js/frappe/utils/help.js:27
+#: frappe/public/js/frappe/utils/help.js:31
 msgid "Help"
 msgstr "Súgó"
 
@@ -13072,7 +13077,7 @@ msgstr "Úgy tűnik, nincs hozzáférése semmilyen munkaterülethez, de létreh
 msgid "ID"
 msgstr "ID"
 
-#: frappe/desk/reportview.py:549
+#: frappe/desk/reportview.py:553
 #: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
@@ -13169,7 +13174,7 @@ msgstr "Ha a Szigorú felhasználói engedély be van jelölve, és a felhaszná
 msgid "If Checked workflow status will not override status in list view"
 msgstr "Ha be van jelölve, a munkafolyamat állapota nem fogja felülírni az állapotát, listanézetben"
 
-#: frappe/core/doctype/doctype/doctype.py:1783
+#: frappe/core/doctype/doctype/doctype.py:1784
 #: frappe/public/js/frappe/roles_editor.js:99
 msgid "If Owner"
 msgstr "Ha tulajdonos"
@@ -13337,7 +13342,7 @@ msgstr "Ha ezek az utasítások nem voltak hasznosak, kérjük, írja be javasla
 msgid "If this email is registered with us, a download link will be sent to it."
 msgstr "Ha ez az e-mail-cím nálunk regisztrálva van, a címre letöltési linket küldünk."
 
-#: frappe/core/doctype/user/user.py:1136
+#: frappe/core/doctype/user/user.py:1179
 msgid "If this email is registered with us, we have sent password reset instructions to it. Please check your inbox."
 msgstr "Ha ez az e-mail cím regisztrálva van nálunk, elküldtük a jelszó-visszaállítási utasításokat. Kérjük, ellenőrizze a beérkezett üzeneteit."
 
@@ -13445,8 +13450,8 @@ msgid "Illegal Document Status for {0}"
 msgstr "Érvénytelen dokumentum állapota a következőhöz: {0}"
 
 #: frappe/model/db_query.py:283 frappe/model/db_query.py:772
-#: frappe/model/db_query.py:775 frappe/model/db_query.py:1567
-#: frappe/model/db_query.py:1585
+#: frappe/model/db_query.py:775 frappe/model/db_query.py:1603
+#: frappe/model/db_query.py:1621
 msgid "Illegal SQL Query"
 msgstr "Érvénytelen SQL Lekérdezés"
 
@@ -13503,11 +13508,11 @@ msgstr "Kép Megtekintése"
 msgid "Image Width"
 msgstr "Kép Szélesség"
 
-#: frappe/core/doctype/doctype/doctype.py:1484
+#: frappe/core/doctype/doctype/doctype.py:1485
 msgid "Image field must be a valid fieldname"
 msgstr "A Képmezőnek érvényes mezőnévnek kell lennie"
 
-#: frappe/core/doctype/doctype/doctype.py:1486
+#: frappe/core/doctype/doctype/doctype.py:1487
 msgid "Image field must be of type Attach Image"
 msgstr "A képmezőnek kép csatolása típusúnak kell lennie"
 
@@ -13831,7 +13836,7 @@ msgstr "Rejtett oszlopokat is"
 msgid "Include indentation"
 msgstr "Tartalmazza a behúzást"
 
-#: frappe/public/js/frappe/form/controls/password.js:106
+#: frappe/public/js/frappe/form/controls/password.js:108
 msgid "Include symbols, numbers and capital letters in the password"
 msgstr "Használjon szimbólumokat, számokat és nagybetűket a jelszóban"
 
@@ -14054,15 +14059,15 @@ msgstr "Nem elegendő jogosultsági szint a {0} számára"
 msgid "Insufficient Permission for {0}"
 msgstr "Nincs Jogosultság {0} számára"
 
-#: frappe/desk/reportview.py:384
+#: frappe/desk/reportview.py:388
 msgid "Insufficient Permissions for deleting Report"
 msgstr "Nem elegendő jogosultság a Jelentés törléséhez"
 
-#: frappe/desk/reportview.py:344
+#: frappe/desk/reportview.py:348
 msgid "Insufficient Permissions for editing Report"
 msgstr "Nem elegendő jogosultság a Jelentés szerkesztéséhez"
 
-#: frappe/core/doctype/doctype/doctype.py:445
+#: frappe/core/doctype/doctype/doctype.py:444
 msgid "Insufficient attachment limit"
 msgstr "Nem elegendő a csatolási korlát"
 
@@ -14237,12 +14242,12 @@ msgstr "Érvénytelen DocType: {0}"
 msgid "Invalid Doctype"
 msgstr "Érvénytelen DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1250
+#: frappe/core/doctype/doctype/doctype.py:1251
 msgid "Invalid Fieldname"
 msgstr "Érvénytelen Mezőnév"
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:340
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:361
 msgid "Invalid File URL"
 msgstr "Érvénytelen Fájl URL"
 
@@ -14255,12 +14260,12 @@ msgstr "Érvénytelen szűrőformátum a {0} típusú {1} mezőhöz. Próbálja 
 msgid "Invalid Filter Value"
 msgstr "Érvénytelen Szűrő Érték"
 
-#: frappe/core/doctype/doctype/doctype.py:1671
+#: frappe/core/doctype/doctype/doctype.py:1672
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be a list of filters, where each filter is a list with four values: doctype, fieldname, operator, and value."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1661
+#: frappe/core/doctype/doctype/doctype.py:1662
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
@@ -14299,8 +14304,8 @@ msgstr "Érvénytelen Elnevezési Sorozat: {}"
 msgid "Invalid Operation"
 msgstr "Érvénytelen Művelet"
 
-#: frappe/core/doctype/doctype/doctype.py:1619
-#: frappe/core/doctype/doctype/doctype.py:1628
+#: frappe/core/doctype/doctype/doctype.py:1620
+#: frappe/core/doctype/doctype/doctype.py:1629
 msgid "Invalid Option"
 msgstr "Érvénytelen Opció"
 
@@ -14335,12 +14340,12 @@ msgstr "Érvénytelen Telefonszám"
 msgid "Invalid Request"
 msgstr "Érvénytelen Kérés"
 
-#: frappe/desk/search.py:28
+#: frappe/desk/search.py:26
 #, python-brace-format
 msgid "Invalid Search Field {0}"
 msgstr "Érvénytelen Keresési Mező {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1192
+#: frappe/core/doctype/doctype/doctype.py:1193
 msgid "Invalid Table Fieldname"
 msgstr "Érvénytelen Tábla Mezőnév"
 
@@ -14348,7 +14353,7 @@ msgstr "Érvénytelen Tábla Mezőnév"
 msgid "Invalid Transition"
 msgstr "Érvénytelen Átmenet"
 
-#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/core/doctype/file/file.py:372 frappe/model/document.py:2710
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
@@ -14383,15 +14388,19 @@ msgstr "Érvénytelen Webook Titok Kód"
 msgid "Invalid Website Theme Name"
 msgstr ""
 
+#: frappe/public/js/frappe/utils/help.js:26
+msgid "Invalid YouTube video ID"
+msgstr ""
+
 #: frappe/utils/legacy_gravatar_cleanup.py:82
 msgid "Invalid action"
 msgstr ""
 
-#: frappe/desk/reportview.py:170
+#: frappe/desk/reportview.py:174
 msgid "Invalid aggregate function"
 msgstr "Érvénytelen összesítő függvény"
 
-#: frappe/desk/reportview.py:210 frappe/desk/reportview.py:213
+#: frappe/desk/reportview.py:214 frappe/desk/reportview.py:217
 #, python-brace-format
 msgid "Invalid aggregate function: {0}"
 msgstr ""
@@ -14431,7 +14440,7 @@ msgstr "Érvénytelen mező a csoportosításhoz"
 msgid "Invalid field name {0}"
 msgstr "Érvénytelen mezőnév {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1079
+#: frappe/core/doctype/doctype/doctype.py:1080
 #, python-brace-format
 msgid "Invalid fieldname '{0}' in autoname"
 msgstr "Érvénytelen mezőnév '{0}' az automatikus névadással"
@@ -14522,7 +14531,7 @@ msgstr "Érvénytelen értékek a mezőkhöz:"
 msgid "Invalid wkhtmltopdf version"
 msgstr "Érvénytelen wkhtmltopdf verzió"
 
-#: frappe/core/doctype/doctype/doctype.py:1542
+#: frappe/core/doctype/doctype/doctype.py:1543
 #, python-brace-format
 msgid "Invalid {0} condition"
 msgstr "Érvénytelen {0} feltétel"
@@ -14725,7 +14734,7 @@ msgstr "Nyilvános"
 msgid "Is Published Field"
 msgstr "Közzétéve Mező"
 
-#: frappe/core/doctype/doctype/doctype.py:1493
+#: frappe/core/doctype/doctype/doctype.py:1494
 msgid "Is Published Field must be a valid fieldname"
 msgstr "A Közzétéve mezőnek érvényes mezőnévnek kell lennie"
 
@@ -15209,7 +15218,7 @@ msgid "LDAP Username Field"
 msgstr "LDAP Felhasználónév Mező"
 
 #: frappe/integrations/doctype/ldap_settings/ldap_settings.py:310
-#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:431
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:433
 msgid "LDAP is not enabled."
 msgstr "LDAP nincs engedélyezve."
 
@@ -15850,7 +15859,7 @@ msgstr "Elérési Link DocType"
 msgid "Link Document Type"
 msgstr "Hivatkozás Dokumentum Típus"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:410
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Lejárt Hivatkozás"
@@ -16684,7 +16693,7 @@ msgstr "Max automatikus e-mail jelentés felhasználónként"
 msgid "Max signups allowed per hour"
 msgstr "Óránként maximális regisztrációk száma"
 
-#: frappe/core/doctype/doctype/doctype.py:1320
+#: frappe/core/doctype/doctype/doctype.py:1321
 #, python-brace-format
 msgid "Max width for type Currency is 100px in row {0}"
 msgstr "A Currency típus maximális szélessége 100px a {0} sorban"
@@ -16695,7 +16704,7 @@ msgstr "A Currency típus maximális szélessége 100px a {0} sorban"
 msgid "Maximum"
 msgstr "Maximális"
 
-#: frappe/core/doctype/file/file.py:461
+#: frappe/core/doctype/file/file.py:482
 #, python-brace-format
 msgid "Maximum Attachment Limit of {0} has been reached for {1} {2}."
 msgstr "A {1} {2} fájlokhoz elérte a {0} maximális csatolási limitet."
@@ -16971,7 +16980,7 @@ msgstr "Meta cím a SEO számára"
 msgid "Method"
 msgstr "Módszer"
 
-#: frappe/__init__.py:888
+#: frappe/__init__.py:891
 msgid "Method Not Allowed"
 msgstr "Metódus Nincs Engedélyezve"
 
@@ -17047,7 +17056,7 @@ msgstr "Asszony"
 msgid "Missing DocType"
 msgstr "Hiányzó DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Missing Field"
 msgstr "Hiányzó Mező"
 
@@ -17872,7 +17881,7 @@ msgstr "Új {0}: {1}"
 msgid "New {} releases for the following apps are available"
 msgstr "Az alábbi alkalmazásokhoz új {} kiadások állnak rendelkezésre"
 
-#: frappe/core/doctype/user/user.py:829
+#: frappe/core/doctype/user/user.py:849
 #, python-brace-format
 msgid "Newly created user {0} has no roles enabled."
 msgstr "Az újonnan létrehozott felhasználónak {0} nincsenek engedélyezett szerepkörei."
@@ -18163,7 +18172,7 @@ msgstr "Nincs megadva név a(z) {0} számára"
 msgid "No New notifications"
 msgstr "Nincs Új Értesítés"
 
-#: frappe/core/doctype/doctype/doctype.py:1763
+#: frappe/core/doctype/doctype/doctype.py:1764
 msgid "No Permissions Specified"
 msgstr "Nincsenek Engedélyek Megadva"
 
@@ -18203,7 +18212,7 @@ msgstr "Nincsenek Találatok"
 msgid "No Results found"
 msgstr "Nincs Találat"
 
-#: frappe/core/doctype/user/user.py:830
+#: frappe/core/doctype/user/user.py:850
 msgid "No Roles Specified"
 msgstr "Nincsenek Megadva Szerepkörök"
 
@@ -18215,7 +18224,7 @@ msgstr "Nem található kiválasztási mező"
 msgid "No Suggestions"
 msgstr "Nincsenek Javaslatok"
 
-#: frappe/desk/reportview.py:733
+#: frappe/desk/reportview.py:737
 msgid "No Tags"
 msgstr "Nincsenek Címkék"
 
@@ -18366,7 +18375,7 @@ msgstr "Oszlopok száma"
 msgid "No of Rows"
 msgstr ""
 
-#: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
+#: frappe/__init__.py:1087 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
 msgid "No permission for {0}"
 msgstr "Nincs engedélye erre {0}"
@@ -18377,7 +18386,7 @@ msgctxt "{0} = verb, {1} = object"
 msgid "No permission to '{0}' {1}"
 msgstr "Nincs engedélye a '{0}' {1}"
 
-#: frappe/model/db_query.py:1360
+#: frappe/model/db_query.py:1396
 #, python-brace-format
 msgid "No permission to read {0}"
 msgstr "Nincs engedélye megtekintésre {0}"
@@ -18490,7 +18499,7 @@ msgstr "Normalizált Példányok"
 msgid "Normalized Query"
 msgstr "Normalizált Lekérdezés"
 
-#: frappe/core/doctype/user/user.py:1062 frappe/utils/oauth.py:322
+#: frappe/core/doctype/user/user.py:1105 frappe/utils/oauth.py:322
 #: frappe/website/doctype/web_form/web_form.py:854
 #: frappe/website/doctype/web_form/web_form.py:871
 msgid "Not Allowed"
@@ -18529,10 +18538,10 @@ msgstr "Nem mint"
 msgid "Not Linked to any record"
 msgstr "Nem kapcsolódik semmilyen rekordhoz"
 
-#: frappe/__init__.py:971 frappe/app.py:402 frappe/desk/calendar.py:28
-#: frappe/geo/utils.py:103
+#: frappe/__init__.py:974 frappe/app.py:402 frappe/desk/calendar.py:28
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
+#: frappe/website/doctype/web_form/web_form.py:993
 #: frappe/website/page_renderers/not_permitted_page.py:22
 #: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
@@ -18590,7 +18599,7 @@ msgstr ""
 msgid "Not a valid Comma Separated Value (CSV File)"
 msgstr "Nem érvényes vesszővel elválasztott érték (CSV fájl)"
 
-#: frappe/core/doctype/user/user.py:227
+#: frappe/core/doctype/user/user.py:228
 msgid "Not a valid User Image."
 msgstr "Nem érvényes Felhasználói Kép."
 
@@ -18612,7 +18621,7 @@ msgstr "Nem engedélyezett a(z) {0} számára: {1}"
 msgid "Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"
 msgstr "Nem engedélyezett a {0} dokumentum csatolása, kérjük, engedélyezze a nyomtatás engedélyezését a {0} oldalon a Nyomtatási Beállításokban"
 
-#: frappe/core/doctype/doctype/doctype.py:342
+#: frappe/core/doctype/doctype/doctype.py:341
 msgid "Not allowed to create custom Virtual DocType."
 msgstr "Nem engedélyezett az egyéni Virtuális DocType létrehozása."
 
@@ -18636,7 +18645,7 @@ msgstr "Nem található"
 msgid "Not in Developer Mode"
 msgstr "Nincs Fejlesztői Módban"
 
-#: frappe/core/doctype/doctype/doctype.py:337
+#: frappe/core/doctype/doctype/doctype.py:336
 msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Nem Fejlesztői Módban! Állítsa be a site_config.json-ban, vagy hozzon létre 'Egyedi' DocType-ot."
 
@@ -18651,12 +18660,17 @@ msgstr "Nem Fejlesztői Módban! Állítsa be a site_config.json-ban, vagy hozzo
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1009
+#: frappe/website/doctype/web_form/web_form.py:1012
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Nem engedélyezett"
 
-#: frappe/model/db_query.py:1634
+#: frappe/model/db_query.py:996
+#, python-brace-format
+msgid "Not permitted to filter by {0}"
+msgstr ""
+
+#: frappe/model/db_query.py:1670
 #, python-brace-format
 msgid "Not permitted to sort or group by {0}"
 msgstr "Nincs engedélyezve a rendezés vagy csoportosítás a(z) {0} szerint"
@@ -18947,7 +18961,7 @@ msgstr "Csoportok Száma"
 msgid "Number of Queries"
 msgstr "Lekérdezések Száma"
 
-#: frappe/core/doctype/doctype/doctype.py:442
+#: frappe/core/doctype/doctype/doctype.py:441
 #: frappe/public/js/frappe/doctype/index.js:66
 #, python-brace-format
 msgid "Number of attachment fields are more than {}, limit updated to {}."
@@ -19243,7 +19257,7 @@ msgstr "A {0} nevű gyermekoldal egyike már létezik a {1} szekcióban. Kérjü
 msgid "Only 200 inserts allowed in one request"
 msgstr "Egy kérésben csak 200 beszúrás engedélyezett"
 
-#: frappe/email/doctype/email_queue/email_queue.py:94
+#: frappe/email/doctype/email_queue/email_queue.py:95
 msgid "Only Administrator can delete Email Queue"
 msgstr "Csak Adminisztrátor törölheti az E-mail Várólistát"
 
@@ -19264,7 +19278,7 @@ msgstr "Csak a Rendszergazda használhatja a Rögzítőt"
 msgid "Only Allow Edit For"
 msgstr "Csak ő szerkesztheti"
 
-#: frappe/core/doctype/doctype/doctype.py:1598
+#: frappe/core/doctype/doctype/doctype.py:1599
 msgid "Only Options allowed for Data field are:"
 msgstr "Az Adatmezőhöz csak a következő Opciók engedélyezettek:"
 
@@ -19273,7 +19287,7 @@ msgstr "Az Adatmezőhöz csak a következő Opciók engedélyezettek:"
 msgid "Only Send Records Updated in Last X Hours"
 msgstr "Csak az elmúlt X órában frissített rekordok küldése"
 
-#: frappe/core/doctype/file/file.py:202
+#: frappe/core/doctype/file/file.py:223
 msgid "Only System Managers can make this file public."
 msgstr "Csak a rendszergazdák tehetik közzé ezt a fájlt."
 
@@ -19315,11 +19329,11 @@ msgstr "Csak egy {0} állítható be elsődlegesként."
 msgid "Only pending invitations can be resent"
 msgstr ""
 
-#: frappe/desk/reportview.py:381
+#: frappe/desk/reportview.py:385
 msgid "Only reports of type Report Builder can be deleted"
 msgstr "Csak a Jelentés Készítő típusú jelentések törölhetők"
 
-#: frappe/desk/reportview.py:341
+#: frappe/desk/reportview.py:345
 msgid "Only reports of type Report Builder can be edited"
 msgstr "Csak a Jelentés Készítő típusú jelentések szerkeszthetők"
 
@@ -19505,7 +19519,7 @@ msgstr "2. lehetőség"
 msgid "Option 3"
 msgstr "3. lehetőség"
 
-#: frappe/core/doctype/doctype/doctype.py:1616
+#: frappe/core/doctype/doctype/doctype.py:1617
 #, python-brace-format
 msgid "Option {0} for field {1} is not a child table"
 msgstr "A {1} mezőhöz tartozó {0} opció nem gyermektábla"
@@ -19546,7 +19560,7 @@ msgstr "Opcionális: A riasztás akkor kerül elküldésre, ha ez a kifejezés i
 msgid "Options"
 msgstr "Opciók"
 
-#: frappe/core/doctype/doctype/doctype.py:1345
+#: frappe/core/doctype/doctype/doctype.py:1346
 msgid "Options 'Dynamic Link' type of field must point to another Link Field with options as 'DocType'"
 msgstr "A 'Dinamikus link' típusú mező opcióinak egy másik, 'DocType' típusú opcióval rendelkező Link mezőre kell mutatniuk"
 
@@ -19555,7 +19569,7 @@ msgstr "A 'Dinamikus link' típusú mező opcióinak egy másik, 'DocType' típu
 msgid "Options Help"
 msgstr "Opciók Súgó"
 
-#: frappe/core/doctype/doctype/doctype.py:1638
+#: frappe/core/doctype/doctype/doctype.py:1639
 msgid "Options for Rating field can range from 3 to 10"
 msgstr "Az Értékelés mezőben 3 és 10 közötti értékeket adhatunk meg"
 
@@ -19563,7 +19577,7 @@ msgstr "Az Értékelés mezőben 3 és 10 közötti értékeket adhatunk meg"
 msgid "Options for select. Each option on a new line."
 msgstr "Lehetőségek kiválasztásához. Minden opció egy új sorban."
 
-#: frappe/core/doctype/doctype/doctype.py:1361
+#: frappe/core/doctype/doctype/doctype.py:1362
 #, python-brace-format
 msgid "Options for {0} must be set before setting the default value."
 msgstr "A {0} opcióit az alapértelmezett érték beállítása előtt kell beállítani."
@@ -19961,11 +19975,11 @@ msgstr "Szülő Mező"
 
 #. Label of a Data field in DocType 'DocType'
 #: frappe/core/doctype/doctype/doctype.json:483
-#: frappe/core/doctype/doctype/doctype.py:927
+#: frappe/core/doctype/doctype/doctype.py:928
 msgid "Parent Field (Tree)"
 msgstr "Szülő Mező (Fa)"
 
-#: frappe/core/doctype/doctype/doctype.py:933
+#: frappe/core/doctype/doctype/doctype.py:934
 msgid "Parent Field must be a valid fieldname"
 msgstr "Szülő mezőnek érvényes mezőnévnek kell lennie"
 
@@ -19974,7 +19988,7 @@ msgstr "Szülő mezőnek érvényes mezőnévnek kell lennie"
 msgid "Parent Label"
 msgstr "Szülő Felirat"
 
-#: frappe/core/doctype/doctype/doctype.py:1175
+#: frappe/core/doctype/doctype/doctype.py:1176
 msgid "Parent Missing"
 msgstr "Szülő Hiányzik"
 
@@ -20060,7 +20074,7 @@ msgstr "Passzív"
 msgid "Password"
 msgstr "Jelszó"
 
-#: frappe/core/doctype/user/user.py:409 frappe/core/doctype/user/user.py:1138
+#: frappe/core/doctype/user/user.py:410 frappe/core/doctype/user/user.py:1181
 msgid "Password Reset"
 msgstr "Jelszó Visszaállítása"
 
@@ -20095,7 +20109,7 @@ msgstr "A jelszó hiányzik az e-mail fiókból"
 msgid "Password not found for {0} {1} {2}"
 msgstr "Jelszó nem található ehhez: {0} {1} {2}"
 
-#: frappe/core/doctype/user/user.py:1299
+#: frappe/core/doctype/user/user.py:1342
 msgid "Password requirements not met"
 msgstr "Jelszókövetelmények nem teljesültek"
 
@@ -20107,7 +20121,7 @@ msgstr "Jelszó beállítva"
 msgid "Password size exceeded the maximum allowed size"
 msgstr "A jelszó mérete meghaladta a megengedett maximális méretet"
 
-#: frappe/core/doctype/user/user.py:911
+#: frappe/core/doctype/user/user.py:931
 msgid "Password size exceeded the maximum allowed size."
 msgstr "A jelszó mérete meghaladta a megengedett maximális méretet."
 
@@ -20335,8 +20349,8 @@ msgstr "Jogosultság Típusa"
 msgid "Permissions"
 msgstr "Jogosultságok"
 
-#: frappe/core/doctype/doctype/doctype.py:1854
-#: frappe/core/doctype/doctype/doctype.py:1864
+#: frappe/core/doctype/doctype/doctype.py:1855
+#: frappe/core/doctype/doctype/doctype.py:1865
 msgid "Permissions Error"
 msgstr "Jogosultság Hiba"
 
@@ -20504,7 +20518,7 @@ msgstr "Kérjük, adjon meg egy tárgyat az e-mailhez"
 msgid "Please add a valid comment."
 msgstr "Kérjük, adjon hozzá egy érvényes megjegyzést."
 
-#: frappe/core/doctype/user/user.py:1109
+#: frappe/core/doctype/user/user.py:1152
 msgid "Please ask your administrator to verify your sign-up"
 msgstr "Kérjük, kérje meg a rendszergazdát, hogy ellenőrizze a regisztrációját"
 
@@ -20534,7 +20548,7 @@ msgstr "Kérjük, ellenőrizze a Műszerfal Diagramhoz beállított szűrőért�
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Kérjük, ellenőrizze a {0} mezőre beállított Lekérés Innen\" értékét"
 
-#: frappe/core/doctype/user/user.py:1107
+#: frappe/core/doctype/user/user.py:1150
 msgid "Please check your email for verification"
 msgstr "Kérjük, ellenőrizze az e-mail címét az ellenőrzéshez"
 
@@ -20776,7 +20790,7 @@ msgstr "Kérjük, válasszon egy érvényes dátum szűrést"
 msgid "Please select applicable Doctypes"
 msgstr "Kérjük, válassza ki az alkalmazandó Doctype-ot"
 
-#: frappe/model/db_query.py:1596
+#: frappe/model/db_query.py:1632
 #, python-brace-format
 msgid "Please select atleast 1 column from {0} to sort/group"
 msgstr "Válasszon ki legalább 1 oszlopot a {0} közül a rendezéshez/csoportosításhoz"
@@ -20820,7 +20834,7 @@ msgstr "Kérjük, állítsa be a szűrőket"
 msgid "Please set filters value in Report Filter table."
 msgstr "Kérjük, állítsa be a szűrők értékét a Jelentés Szűrő táblázatában."
 
-#: frappe/model/naming.py:569
+#: frappe/model/naming.py:572
 msgid "Please set the document name"
 msgstr "Kérjük, adja meg a dokumentum nevét"
 
@@ -20840,7 +20854,7 @@ msgstr "Kérjük, állítsa be az SMS-t, mielőtt beállítja azt hitelesítési
 msgid "Please setup a message first"
 msgstr "Kérjük, először állítson be egy üzenetet"
 
-#: frappe/core/doctype/user/user.py:374
+#: frappe/core/doctype/user/user.py:375
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Kérjük, állítsa be az alapértelmezett kimenő e-mail fiókot a Beállítások > E-mail fiók menüpontban"
 
@@ -21031,12 +21045,12 @@ msgstr "{0} alatti hozzászólások"
 msgid "Precision"
 msgstr "Pontosság"
 
-#: frappe/core/doctype/doctype/doctype.py:1647
+#: frappe/core/doctype/doctype/doctype.py:1648
 #, python-brace-format
 msgid "Precision ({0}) for {1} cannot be greater than its length ({2})."
 msgstr "A pontosság ({0}) a(z) {1} esetében nem lehet nagyobb, mint a hossza ({2})."
 
-#: frappe/core/doctype/doctype/doctype.py:1378
+#: frappe/core/doctype/doctype/doctype.py:1379
 msgid "Precision should be between 1 and 6"
 msgstr "A pontosságnak 1 és 6 között kell lennie"
 
@@ -21503,7 +21517,7 @@ msgstr "Folytatás Mindenképpen"
 msgid "Processing"
 msgstr "Feldolgozás"
 
-#: frappe/email/doctype/email_queue/email_queue.py:477
+#: frappe/email/doctype/email_queue/email_queue.py:507
 msgid "Processing..."
 msgstr "Feldolgozás..."
 
@@ -21573,7 +21587,7 @@ msgstr "Tulajdonság Típusa"
 msgid "Protect Attached Files"
 msgstr "Csatolt fájlok védelme"
 
-#: frappe/core/doctype/file/file.py:647
+#: frappe/core/doctype/file/file.py:675
 msgid "Protected File"
 msgstr "Védett fájl"
 
@@ -21631,7 +21645,7 @@ msgstr "Nyilvános Fájlok (MB)"
 msgid "Public Files Backup:"
 msgstr "Nyilvános fájlok biztonsági mentése:"
 
-#: frappe/core/doctype/security_settings/security_settings.py:104
+#: frappe/core/doctype/security_settings/security_settings.py:102
 msgid "Public Policy URL must start with https://"
 msgstr "A nyilvános szabályzat URL-jének https:// előtaggal kell kezdődnie"
 
@@ -22254,7 +22268,7 @@ msgstr "Felvevő Által Javasolt Index"
 msgid "Records for following doctypes will be filtered"
 msgstr "A következő doctype-ok rekordjai kerülnek szűrésre"
 
-#: frappe/core/doctype/doctype/doctype.py:1586
+#: frappe/core/doctype/doctype/doctype.py:1587
 msgid "Recursive Fetch From"
 msgstr "Rekurzív Lekérdezés Innen"
 
@@ -22593,7 +22607,7 @@ msgstr "Újratöltés"
 msgid "Refreshing..."
 msgstr "Újratöltés..."
 
-#: frappe/core/doctype/user/user.py:1069
+#: frappe/core/doctype/user/user.py:1112
 msgid "Registered but disabled"
 msgstr "Regisztrált, de letiltott"
 
@@ -22776,7 +22790,7 @@ msgstr "Mezőnév Átnevezése"
 msgid "Rename {0}"
 msgstr "{0} átnevezése"
 
-#: frappe/core/doctype/doctype/doctype.py:702
+#: frappe/core/doctype/doctype/doctype.py:703
 msgid "Renamed files and replaced code in controllers, please check!"
 msgstr "Átnevezett fájlok és kicserélt kódok a vezérlőkben, kérjük, ellenőrizze!"
 
@@ -23020,7 +23034,7 @@ msgstr "Jelentés Típusa"
 msgid "Report View"
 msgstr "Jelentés Nézet"
 
-#: frappe/core/doctype/doctype/doctype.py:1829
+#: frappe/core/doctype/doctype/doctype.py:1830
 msgid "Report cannot be set for Single types"
 msgstr "A jelentés nem állítható be az Egyedi típusok esetében"
 
@@ -23064,7 +23078,7 @@ msgstr "A 10-nél több oszlopot tartalmazó jelentés jobban néz ki fekvő mó
 msgid "Report {0}"
 msgstr "Jelentés {0}"
 
-#: frappe/desk/reportview.py:388
+#: frappe/desk/reportview.py:392
 #, python-brace-format
 msgid "Report {0} deleted"
 msgstr "Jelentés {0} törölve"
@@ -23074,7 +23088,7 @@ msgstr "Jelentés {0} törölve"
 msgid "Report {0} is disabled"
 msgstr "A {0} jelentés le van tiltva"
 
-#: frappe/desk/reportview.py:365
+#: frappe/desk/reportview.py:369
 #, python-brace-format
 msgid "Report {0} saved"
 msgstr "Jelentés {0} mentve"
@@ -23591,7 +23605,7 @@ msgstr "Szerepkör Profil"
 msgid "Role and Level"
 msgstr "Szerepkör és Szint"
 
-#: frappe/core/doctype/user/user.py:323
+#: frappe/core/doctype/user/user.py:324
 #, python-brace-format
 msgid "Role has been set as per the user type {0}"
 msgstr "A szerepkör a felhasználói típusnak megfelelően lett beállítva {0}"
@@ -23720,8 +23734,8 @@ msgstr "Sor"
 msgid "Row #"
 msgstr "# Sor"
 
-#: frappe/core/doctype/doctype/doctype.py:1852
-#: frappe/core/doctype/doctype/doctype.py:1862
+#: frappe/core/doctype/doctype/doctype.py:1853
+#: frappe/core/doctype/doctype/doctype.py:1863
 #, python-brace-format
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Sor # {0}: Nem rendszergazdai felhasználó nem állíthatja be a {1} szerepkört az egyéni doctype-ra"
@@ -23731,7 +23745,7 @@ msgstr "Sor # {0}: Nem rendszergazdai felhasználó nem állíthatja be a {1} sz
 msgid "Row #{0}:"
 msgstr "#{0} Sor:"
 
-#: frappe/core/doctype/doctype/doctype.py:503
+#: frappe/core/doctype/doctype/doctype.py:502
 #, python-brace-format
 msgid "Row #{}: Fieldname is required"
 msgstr "Sor #{}: A mezőnév kötelező"
@@ -24366,7 +24380,7 @@ msgstr "Találatok erre:"
 msgid "Search by filename or extension"
 msgstr "Keresés fájlnév vagy kiterjesztés szerint"
 
-#: frappe/core/doctype/doctype/doctype.py:1445
+#: frappe/core/doctype/doctype/doctype.py:1446
 #, python-brace-format
 msgid "Search field {0} is not valid"
 msgstr "A(z) {0} keresési mező nem érvényes"
@@ -24468,11 +24482,11 @@ msgstr "Szakasz Címe"
 msgid "Section must have at least one column"
 msgstr "A szakasznak legalább egy oszloppal kell rendelkeznie"
 
-#: frappe/core/doctype/user/user.py:1466
+#: frappe/core/doctype/user/user.py:1509
 msgid "Security Alert: Your account is being impersonated"
 msgstr "Biztonsági riasztás: Fiókját megszemélyesítik"
 
-#: frappe/core/doctype/user/user.py:296
+#: frappe/core/doctype/user/user.py:297
 msgid "Security Alert: Your password has been changed."
 msgstr "Biztonsági figyelmeztetés: Jelszava megváltozott."
 
@@ -24793,11 +24807,11 @@ msgstr "Válasszon ki egy mezőt a tulajdonságainak szerkesztéséhez."
 msgid "Select a group {0} first."
 msgstr "Először válassz ki egy {0} csoportot."
 
-#: frappe/core/doctype/doctype/doctype.py:1962
+#: frappe/core/doctype/doctype/doctype.py:1963
 msgid "Select a valid Sender Field for creating documents from Email"
 msgstr "Válasszon egy érvényes Feladó mezőt a dokumentumok e-mailből történő létrehozásához"
 
-#: frappe/core/doctype/doctype/doctype.py:1946
+#: frappe/core/doctype/doctype/doctype.py:1947
 msgid "Select a valid Subject field for creating documents from Email"
 msgstr "Válasszon egy érvényes Tárgy mezőt a dokumentumok e-mailből történő létrehozásához"
 
@@ -25120,7 +25134,7 @@ msgstr "Küldő E-mail"
 msgid "Sender Email Field"
 msgstr "Feladó E-mail Címe Mező"
 
-#: frappe/core/doctype/doctype/doctype.py:1965
+#: frappe/core/doctype/doctype/doctype.py:1966
 msgid "Sender Field should have Email in options"
 msgstr "A Feladó mezőben az opciókban az E-mailnek kell szerepelnie"
 
@@ -25217,7 +25231,7 @@ msgstr "Sorozat Frissítve {}"
 msgid "Series counter for {} updated to {} successfully"
 msgstr "A {} Sorozat számlálója sikeresen frissült {}-ra"
 
-#: frappe/core/doctype/doctype/doctype.py:1103
+#: frappe/core/doctype/doctype/doctype.py:1104
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.py:170
 #, python-brace-format
 msgid "Series {0} already used in {1}"
@@ -26045,7 +26059,7 @@ msgstr "Oldalsáv és Megjegyzések"
 msgid "Sign Up and Confirmation"
 msgstr "Feliratkozás és Megerősítés"
 
-#: frappe/core/doctype/user/user.py:1062
+#: frappe/core/doctype/user/user.py:1105
 msgid "Sign Up is disabled"
 msgstr "Regisztráció letiltott"
 
@@ -26378,7 +26392,7 @@ msgstr "Rendezési Beállítások"
 msgid "Sort Order"
 msgstr "Rendezési Irány"
 
-#: frappe/core/doctype/doctype/doctype.py:1528
+#: frappe/core/doctype/doctype/doctype.py:1529
 #, python-brace-format
 msgid "Sort field {0} must be a valid fieldname"
 msgstr "A {0} rendezési mezőnek érvényes mezőnévnek kell lennie"
@@ -26458,7 +26472,7 @@ msgstr "Adja meg azokat a tartományokat vagy eredeteket, amelyek beágyazhatjá
 msgid "Splash Image"
 msgstr "Nyitókép"
 
-#: frappe/desk/reportview.py:478
+#: frappe/desk/reportview.py:482
 #: frappe/public/js/frappe/web_form/web_form_list.js:197
 #: frappe/templates/print_formats/standard_macros.html:44
 msgid "Sr"
@@ -26495,7 +26509,7 @@ msgstr "Általános"
 msgid "Standard DocType can not be deleted."
 msgstr "A Standard DocType nem törölhető."
 
-#: frappe/core/doctype/doctype/doctype.py:230
+#: frappe/core/doctype/doctype/doctype.py:229
 msgid "Standard DocType cannot have default print format, use Customize Form"
 msgstr "A Standard DocType nem rendelkezhet alapértelmezett nyomtatási formátummal, használja az Űrlap Testreszabása lehetőséget"
 
@@ -26515,11 +26529,11 @@ msgstr "A szabványos nyomtatási formátum nem frissíthető"
 msgid "Standard Print Style cannot be changed. Please duplicate to edit."
 msgstr "A szabványos nyomtatási stílus nem módosítható. A szerkesztéshez kérjük, másolja le."
 
-#: frappe/desk/reportview.py:378
+#: frappe/desk/reportview.py:382
 msgid "Standard Reports cannot be deleted"
 msgstr "A Szabványos Jelentések nem törölhetők"
 
-#: frappe/desk/reportview.py:338
+#: frappe/desk/reportview.py:342
 msgid "Standard Reports cannot be edited"
 msgstr "A Szabványos Jelentések nem szerkeszthetők"
 
@@ -26822,7 +26836,7 @@ msgstr "Egymás utáni billentyűsorokat könnyű kitalálni"
 msgid "Strip EXIF tags from uploaded images"
 msgstr "EXIF címkék eltávolítása a feltöltött képekről"
 
-#: frappe/public/js/frappe/form/controls/password.js:89
+#: frappe/public/js/frappe/form/controls/password.js:91
 msgid "Strong"
 msgstr "Erős"
 
@@ -26897,7 +26911,7 @@ msgstr "Tárgy"
 msgid "Subject Field"
 msgstr "Tárgy Mező"
 
-#: frappe/core/doctype/doctype/doctype.py:1955
+#: frappe/core/doctype/doctype/doctype.py:1956
 msgid "Subject Field type should be Data, Text, Long Text, Small Text, Text Editor"
 msgstr "A Tárgy Mező típusának a következőnek kell lennie: Adat, Szöveg, Hosszú szöveg, Kis szöveg, Szövegszerkesztő"
 
@@ -27166,7 +27180,7 @@ msgstr "Optimalizálási Javaslatok"
 msgid "Suggested Indexes"
 msgstr "Indexelási Javaslatok"
 
-#: frappe/core/doctype/user/user.py:720
+#: frappe/core/doctype/user/user.py:740
 #, python-brace-format
 msgid "Suggested Username: {0}"
 msgstr "Javasolt Felhasználónév: {0}"
@@ -27599,7 +27613,7 @@ msgstr "Táblázat Mező"
 msgid "Table Fieldname"
 msgstr "Tábla Mezőneve"
 
-#: frappe/core/doctype/doctype/doctype.py:1181
+#: frappe/core/doctype/doctype/doctype.py:1182
 msgid "Table Fieldname Missing"
 msgstr "Tábla Mezőneve Hiányzik"
 
@@ -27617,7 +27631,7 @@ msgstr "Táblázat HTML"
 msgid "Table MultiSelect"
 msgstr "MultiSelect Táblázat"
 
-#: frappe/desk/search.py:349
+#: frappe/desk/search.py:347
 #, python-brace-format
 msgid "Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 msgstr "A Table MultiSelect legalább egy Link mezővel rendelkező táblát igényel, de egyet sem találtunk: {0}"
@@ -27743,7 +27757,7 @@ msgstr "Sablon Figyelmeztetések"
 msgid "Templates"
 msgstr "Sablonok"
 
-#: frappe/core/doctype/user/user.py:1075
+#: frappe/core/doctype/user/user.py:1118
 msgid "Temporarily Disabled"
 msgstr "Átmenetileg Letiltva"
 
@@ -27868,12 +27882,12 @@ msgstr "A Google Cloud Console-ból a <a href=\"https://console.cloud.google.com
 msgid "The Condition '{0}' is invalid"
 msgstr "A Feltétel '{0}' érvénytelen"
 
-#: frappe/core/doctype/file/file.py:983
+#: frappe/core/doctype/file/file.py:1011
 msgid "The File URL does not belong to this File record"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:339
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:360
 msgid "The File URL you've entered is incorrect"
 msgstr "A megadott fájl URL-címe helytelen"
 
@@ -27885,7 +27899,7 @@ msgstr "A következő ütemezett dátum nem lehet későbbi, mint a befejezési 
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "A Push Relay Server URL-kulcsa (`push_relay_server_url`) hiányzik a webhely konfigurációjából (site config)"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:372
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "A kéréshez tartozó felhasználói rekord automatikusan törölve lett a rendszergazda inaktivitása miatt."
 
@@ -27954,17 +27968,17 @@ msgstr "A kiválasztott dokumentumtípus egy gyermektábla, ezért a szülő dok
 msgid "The email button is enabled for the user in the document."
 msgstr "Az e-mail gomb engedélyezve van a felhasználó számára a dokumentumban."
 
-#: frappe/desk/search.py:361
+#: frappe/desk/search.py:359
 #, python-brace-format
 msgid "The field {0} in {1} does not allow ignoring user permissions"
 msgstr "A {0} mező a {1} oldalon nem teszi lehetővé a felhasználói engedélyek figyelmen kívül hagyását"
 
-#: frappe/desk/search.py:374
+#: frappe/desk/search.py:372
 #, python-brace-format
 msgid "The field {0} in {1} links to {2} and not {3}"
 msgstr "A {0} mező a {1} mezőben a {2} mezőre mutat, nem pedig a {3} mezőre"
 
-#: frappe/core/doctype/file/file.py:265
+#: frappe/core/doctype/file/file.py:286
 msgid "The fieldname you've specified in Attached To Field is invalid"
 msgstr "A Csatolva mezőben megadott mezőnév érvénytelen"
 
@@ -28031,7 +28045,7 @@ msgstr "Fiókod jelszava lejárt."
 msgid "The print button is enabled for the user in the document."
 msgstr "A nyomtatás gomb engedélyezve van a felhasználó számára a dokumentumban."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:402
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "A {1} címhez kapcsolódó {0} adatok törlésének folyamata megkezdődött."
@@ -28050,11 +28064,11 @@ msgstr "A Google Cloud Console-ból a <a href=\"https://console.cloud.google.com
 msgid "The report you requested has been generated.<br><br>Click here to download:<br><a href='{0}'>{0}</a><br><br>This link will expire in {1} hours."
 msgstr "A kért jelentés elkészült.<br><br>Kattintson ide a letöltéshez:<br><a href='{0}'>{0}</a><br><br>Ez a link {1} óra múlva lejár."
 
-#: frappe/core/doctype/user/user.py:1033
+#: frappe/core/doctype/user/user.py:1053
 msgid "The reset password link has been expired"
 msgstr "A jelszó-visszaállítási link lejárt"
 
-#: frappe/core/doctype/user/user.py:1035
+#: frappe/core/doctype/user/user.py:1055
 msgid "The reset password link has either been used before or is invalid"
 msgstr "A jelszó-visszaállítási linket már korábban használták, vagy érvénytelen."
 
@@ -28080,7 +28094,7 @@ msgstr "A felhasználó létrehozhat új elemet, de a meglévő elemeket nem sze
 
 #: frappe/core/page/permission_manager/permission_manager_help.html:48
 msgid "The user can delete Draft / Cancelled documents."
-msgstr "A felhasználó törölheti a Vázlat / Visszavont dokumentumokat."
+msgstr "A felhasználó törölheti a Piszkozat / Visszavont dokumentumokat."
 
 #: frappe/core/page/permission_manager/permission_manager_help.html:68
 msgid "The user can export report data."
@@ -28177,7 +28191,7 @@ msgstr "{0} ugyanazokkal a szűrőkkel már szerepel a sorban:"
 msgid "There can be only 9 Page Break fields in a Web Form"
 msgstr "Egy webes űrlapon csak 9 oldaltörés mező lehet."
 
-#: frappe/core/doctype/doctype/doctype.py:1421
+#: frappe/core/doctype/doctype/doctype.py:1422
 msgid "There can be only one Fold in a form"
 msgstr "Nem lehet csak egy összecsukás ebben az űrlapban"
 
@@ -28194,7 +28208,7 @@ msgstr "Nincsenek exportálható adatok"
 msgid "There is nothing new to show you right now."
 msgstr "Most nincs semmi újdonság, amit megmutathatnék."
 
-#: frappe/core/doctype/file/file.py:799 frappe/utils/file_manager.py:384
+#: frappe/core/doctype/file/file.py:827 frappe/utils/file_manager.py:384
 #, python-brace-format
 msgid "There is some problem with the file url: {0}"
 msgstr "Valami probléma van a fájl url-jével: {0}"
@@ -28270,11 +28284,11 @@ msgstr "Harmadik Féltől Származó Hitelesítés"
 msgid "This Currency is disabled. Enable to use in transactions"
 msgstr "Ez a pénznem le van tiltva. Engedélyezze, hogy használhassa a tranzakciókban"
 
-#: frappe/geo/utils.py:90
+#: frappe/geo/utils.py:86
 msgid "This Doctype does not contain latitude and longitude fields"
 msgstr "Ez a DocType nem tartalmaz szélességi és hosszúsági mezőt"
 
-#: frappe/geo/utils.py:73
+#: frappe/geo/utils.py:70
 msgid "This Doctype does not contain location fields"
 msgstr "Ez a DocType nem tartalmaz helymezőket"
 
@@ -28286,7 +28300,7 @@ msgstr "Ez Kanban tábla privát lesz"
 msgid "This Month"
 msgstr "Ebben a hónapban"
 
-#: frappe/core/doctype/file/file.py:521
+#: frappe/core/doctype/file/file.py:542
 msgid "This PDF cannot be uploaded as it contains unsafe content."
 msgstr "Ez a PDF nem tölthető fel, mivel nem biztonságos tartalmat tartalmaz."
 
@@ -28314,7 +28328,7 @@ msgstr "Ebben az évben"
 msgid "This action is irreversible. Do you wish to continue?"
 msgstr "Ez a művelet visszafordíthatatlan. Folytatja?"
 
-#: frappe/__init__.py:967
+#: frappe/__init__.py:970
 #, python-brace-format
 msgid "This action is only allowed for {}"
 msgstr "Ez a művelet csak {} számára engedélyezett"
@@ -28343,7 +28357,7 @@ msgstr "Ez a diagram minden Felhasználó számára elérhető lesz, ha ez be va
 msgid "This doctype has no orphan fields to trim"
 msgstr "Ez a docType nem tartalmaz árva mezőkkel, amelyeket le kell vágni"
 
-#: frappe/core/doctype/doctype/doctype.py:1049
+#: frappe/core/doctype/doctype/doctype.py:1050
 msgid "This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
 msgstr "Ez a docType függőben lévő migrációkat tartalmaz, futtassa a 'bench migrate' parancsot a doctype módosítása előtt, hogy elkerülje a változások elvesztését."
 
@@ -28411,9 +28425,9 @@ msgstr "Ez a mező csak akkor jelenik meg, ha az itt definiált mezőnév tartal
 "eval:doc.myfield=='Saját Érték'\n"
 "eval:doc.age&gt;18"
 
-#: frappe/core/doctype/file/file.py:646
-msgid "This file is attached to a protected document and cannot be deleted."
-msgstr "Ez a fájl egy védett dokumentumhoz van csatolva, és nem törölhető."
+#: frappe/core/doctype/file/file.py:674
+msgid "This file is attached to a protected document and cannot be changed or deleted."
+msgstr ""
 
 #: frappe/public/js/frappe/file_uploader/FilePreview.vue:76
 msgid "This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
@@ -28493,7 +28507,7 @@ msgstr "Ez hasonlít egy gyakran használt jelszóra."
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Ez az utolsó létrehozott tranzakció száma ezzel az előtaggal"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:411
 msgid "This link has already been activated for verification."
 msgstr "Ezt a linket már aktiválták az ellenőrzéshez."
 
@@ -28533,7 +28547,7 @@ msgstr "Ez a jelentés ekkor készült: {0}"
 msgid "This report was generated {0}."
 msgstr "Ez a jelentést készült {0}."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:118
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:119
 msgid "This request has not yet been approved by the user."
 msgstr "Ezt a kérelmet a felhasználó még nem hagyta jóvá."
 
@@ -28593,7 +28607,7 @@ msgstr "Ez visszaállítja a túrát, és minden felhasználó számára megjele
 msgid "This will terminate the job immediately and might be dangerous, are you sure? "
 msgstr "Ez azonnal megszakítja a feladatot, és veszélyes lehet, biztos benne? "
 
-#: frappe/core/doctype/user/user.py:1308
+#: frappe/core/doctype/user/user.py:1351
 msgid "Throttled"
 msgstr "Lassított"
 
@@ -28743,11 +28757,11 @@ msgstr "Idővonal Hivatkozások"
 msgid "Timeline Name"
 msgstr "Idővonal Neve"
 
-#: frappe/core/doctype/doctype/doctype.py:1516
+#: frappe/core/doctype/doctype/doctype.py:1517
 msgid "Timeline field must be a Link or Dynamic Link"
 msgstr "Idővonal mezőnek egy Hivatkozásnak vagy Dinamikus Hivatkozásnak kell lennie"
 
-#: frappe/core/doctype/doctype/doctype.py:1512
+#: frappe/core/doctype/doctype/doctype.py:1513
 msgid "Timeline field must be a valid fieldname"
 msgstr "Idővonal mezőnek egy érvényes mezőnévnek kell lennie"
 
@@ -28848,7 +28862,7 @@ msgstr "Cím Mező"
 msgid "Title Prefix"
 msgstr "Cím Előtag"
 
-#: frappe/core/doctype/doctype/doctype.py:1453
+#: frappe/core/doctype/doctype/doctype.py:1454
 msgid "Title field must be a valid fieldname"
 msgstr "Cím mezőnek érvényes mezőnévvel kell rendelkeznie"
 
@@ -29097,7 +29111,7 @@ msgstr "Túl sok a sorban álló háttérfeladat ({0}). Kérjük, próbáld újr
 msgid "Too many requests. Please try again later."
 msgstr "Túl sok kérés. Kérlek, próbáld újra később."
 
-#: frappe/core/doctype/user/user.py:1077
+#: frappe/core/doctype/user/user.py:1120
 msgid "Too many users signed up recently, so the registration is disabled. Please try back in an hour"
 msgstr "Túl sok felhasználó regisztrált mostanában, így a regisztrációt letiltottuk. Kérjük, próbálja meg újra egy óra múlva"
 
@@ -29608,7 +29622,7 @@ msgstr "URI-k az hitelesítési kód fogadásához, miután a felhasználó enge
 msgid "URL"
 msgstr "URL"
 
-#: frappe/core/doctype/security_settings/security_settings.py:116
+#: frappe/core/doctype/security_settings/security_settings.py:114
 msgid "URL contact must start with https://"
 msgstr "Az URL-kapcsolat https://-vel kell kezdődjön"
 
@@ -29617,7 +29631,7 @@ msgstr "Az URL-kapcsolat https://-vel kell kezdődjön"
 msgid "URL for documentation or help"
 msgstr "Dokumentáció vagy segítség URL-címe"
 
-#: frappe/core/doctype/file/file.py:350
+#: frappe/core/doctype/file/file.py:371
 msgid "URL must start with http:// or https://"
 msgstr "Az URL-nek http:// vagy https://-sel kell kezdődnie"
 
@@ -29670,7 +29684,7 @@ msgstr "Nem tud levelet küldeni, mert hiányzik az e-mail fiók. Kérjük, áll
 msgid "Unable to update event"
 msgstr "Nem lehet frissíteni az eseményt"
 
-#: frappe/core/doctype/file/file.py:610
+#: frappe/core/doctype/file/file.py:631
 #, python-brace-format
 msgid "Unable to write file format for {0}"
 msgstr "Nem sikerült fájlformátumot írni ehhez: {0}"
@@ -29782,7 +29796,7 @@ msgstr "Összes Kijelölés Megszüntetése"
 msgid "Unshared"
 msgstr "Meg nem osztott"
 
-#: frappe/email/queue.py:67
+#: frappe/email/queue.py:70
 msgid "Unsubscribe"
 msgstr "Leiratkozás"
 
@@ -29802,7 +29816,7 @@ msgstr "Leiratkozás Paraméter"
 #: frappe/contacts/doctype/contact/contact.json:169
 #: frappe/core/doctype/user/user.json:184
 #: frappe/email/doctype/email_group_member/email_group_member.json:39
-#: frappe/email/queue.py:123
+#: frappe/email/queue.py:134
 msgid "Unsubscribed"
 msgstr "Leiratkozott"
 
@@ -29949,7 +29963,7 @@ msgctxt "Freeze message while updating a document"
 msgid "Updating"
 msgstr "Frissítés"
 
-#: frappe/email/doctype/email_queue/email_queue.py:476
+#: frappe/email/doctype/email_queue/email_queue.py:506
 msgid "Updating Email Queue Statuses. The emails will be picked up in the next scheduled run."
 msgstr "E-mail várakozási státuszok frissítése. Az e-maileket a következő ütemezett futtatás során veszi fel."
 
@@ -30458,17 +30472,17 @@ msgstr "A {0} e-mail címmel rendelkező felhasználó nem létezik"
 msgid "User with email: {0} does not exist in the system. Please ask 'System Administrator' to create the user for you."
 msgstr "A {0} e-mail címmel rendelkező felhasználó nem létezik a rendszerben. Kérje meg a rendszergazdát, hogy hozza létre Önnek a felhasználót."
 
-#: frappe/core/doctype/user/user.py:487
+#: frappe/core/doctype/user/user.py:488
 #, python-brace-format
 msgid "User {0} cannot be deleted"
 msgstr "A(z) {0} felhasználó nem törölhető"
 
-#: frappe/core/doctype/user/user.py:273
+#: frappe/core/doctype/user/user.py:274
 #, python-brace-format
 msgid "User {0} cannot be disabled"
 msgstr "A(z) {0} felhasználó nem tiltható le"
 
-#: frappe/core/doctype/user/user.py:574
+#: frappe/core/doctype/user/user.py:577
 #, python-brace-format
 msgid "User {0} cannot be renamed"
 msgstr "A(z) {0} felhasználót nem lehet átnevezni"
@@ -30489,17 +30503,17 @@ msgid "User {0} does not have the permission to create a Workspace."
 msgstr "A {0} felhasználónak nincs jogosultsága munkaterület létrehozására."
 
 #: frappe/templates/emails/data_deletion_approval.html:1
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:108
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:109
 #, python-brace-format
 msgid "User {0} has requested for data deletion"
 msgstr "A(z) {0} felhasználó adatok törlését kérte"
 
-#: frappe/core/doctype/user/user.py:1461
+#: frappe/core/doctype/user/user.py:1504
 #, python-brace-format
 msgid "User {0} has started an impersonation session as you. <br><br><b>Reason provided:</b> {1}"
 msgstr "{0} felhasználó megszemélyesítési munkamenetet indított Önként. <br><br><b>Megadott ok:</b> {1}"
 
-#: frappe/core/doctype/user/user.py:1443
+#: frappe/core/doctype/user/user.py:1486
 #, python-brace-format
 msgid "User {0} impersonated as {1}"
 msgstr "A {0} felhasználó {1} néven adta ki magát"
@@ -30532,7 +30546,7 @@ msgstr "Felhasználói információ URI"
 msgid "Username"
 msgstr "Felhasználónév"
 
-#: frappe/core/doctype/user/user.py:657
+#: frappe/core/doctype/user/user.py:677
 #, python-brace-format
 msgid "Username {0} already exists"
 msgstr "Felhasználónév {0} már létezik"
@@ -30557,7 +30571,7 @@ msgstr "Felhasználók"
 #: frappe/core/doctype/doctype/doctype.json:695
 #: frappe/custom/doctype/customize_form/customize_form.json:417
 msgid "Users are only able to delete attached files if the document is either in draft or if the document is canceled and they are also able to delete the document."
-msgstr "A felhasználók csak akkor törölhetik a csatolt fájlokat, ha a dokumentum vázlat állapotban van, vagy ha a dokumentumot visszavonták, és a dokumentum törölhető."
+msgstr "A felhasználók csak akkor törölhetik a csatolt fájlokat, ha a dokumentum piszkozat állapotban van, vagy ha a dokumentumot visszavonták, és a dokumentum törölhető."
 
 #. Description of the 'Allot Points To Assigned Users' (Check) field in DocType
 #. 'Energy Point Rule'
@@ -30978,7 +30992,7 @@ msgstr "Figyelmeztetés: Nem találja a {0} címet a {1} táblában"
 msgid "Warning: Updating counter may lead to document name conflicts if not done properly"
 msgstr "Figyelmeztetés: A számláló frissítése dokumentumnév-ütközésekhez vezethet, ha nem megfelelően történik"
 
-#: frappe/core/doctype/doctype/doctype.py:456
+#: frappe/core/doctype/doctype/doctype.py:455
 msgid "Warning: Usage of 'format:' is discouraged."
 msgstr "Figyelmeztetés: A 'format:' használata nem javasolt."
 
@@ -31013,7 +31027,7 @@ msgstr "Kérést kaptunk Öntől, hogy töltse le a {0} adataihoz kapcsolódóan
 msgid "We've received your query!"
 msgstr "Megkaptuk a kérését!"
 
-#: frappe/public/js/frappe/form/controls/password.js:87
+#: frappe/public/js/frappe/form/controls/password.js:89
 msgid "Weak"
 msgstr "Gyenge"
 
@@ -31251,7 +31265,7 @@ msgstr "Weboldal Szkript"
 msgid "Website Search Field"
 msgstr "Webhely Keresési Mező"
 
-#: frappe/core/doctype/doctype/doctype.py:1500
+#: frappe/core/doctype/doctype/doctype.py:1501
 msgid "Website Search Field must be a valid fieldname"
 msgstr "Webhely Keresési Mezőnek érvényes mezőnévnek kell lennie"
 
@@ -31430,11 +31444,11 @@ msgstr "Üdvözlő URL"
 msgid "Welcome Workspace"
 msgstr "Kezdő Munkaterület"
 
-#: frappe/core/doctype/user/user.py:366
+#: frappe/core/doctype/user/user.py:367
 msgid "Welcome email sent"
 msgstr "Köszöntő e-mail kiküldve"
 
-#: frappe/core/doctype/user/user.py:427
+#: frappe/core/doctype/user/user.py:428
 #, python-brace-format
 msgid "Welcome to {0}"
 msgstr "Üdvözöljük itt {0}"
@@ -31944,7 +31958,7 @@ msgstr "Ezen jelentés szerkesztésére nem jogosult."
 
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
-#: frappe/desk/reportview.py:467 frappe/desk/reportview.py:470
+#: frappe/desk/reportview.py:471 frappe/desk/reportview.py:474
 #: frappe/permissions.py:630
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
@@ -31978,9 +31992,17 @@ msgstr "Nincs hozzáférésed ehhez az oldalhoz bejelentkezés nélkül."
 msgid "You are not permitted to access this page."
 msgstr "Nincs hozzáférésed ehhez az oldalhoz."
 
-#: frappe/__init__.py:885
+#: frappe/__init__.py:888
 msgid "You are not permitted to access this resource. Login to access"
 msgstr "Nincs hozzáférése ehhez az erőforráshoz. Jelentkezzen be a hozzáféréshez"
+
+#: frappe/geo/utils.py:90
+msgid "You are not permitted to read the latitude and longitude fields"
+msgstr ""
+
+#: frappe/geo/utils.py:73
+msgid "You are not permitted to read the location field"
+msgstr ""
 
 #: frappe/core/doctype/sms_settings/sms_settings.py:72
 msgid "You are not permitted to send SMS"
@@ -32039,7 +32061,7 @@ msgstr "Az oldal megtekintése után folytathatod a regisztrációt."
 msgid "You can disable this {0} instead of deleting it."
 msgstr "Törlés helyett le is tilthatja ezt {0}."
 
-#: frappe/core/doctype/file/file.py:927
+#: frappe/core/doctype/file/file.py:955
 msgid "You can increase the limit from System Settings."
 msgstr "A korlátot a Rendszer Beállításokban növelheti."
 
@@ -32205,7 +32227,7 @@ msgstr "Nincs elég áttekintési pontod"
 msgid "You do not have import permission for {0}"
 msgstr "Nincs importálási engedélye a következőhöz: {0}"
 
-#: frappe/core/doctype/file/file.py:253
+#: frappe/core/doctype/file/file.py:274
 msgid "You do not have permission to access this file"
 msgstr ""
 
@@ -32232,8 +32254,8 @@ msgstr "Nincs jogosultsága az összes csatolt dokumentum visszavonására."
 msgid "You don't have access to Report: {0}"
 msgstr "Nincs hozzáférése a jelentéshez: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1078
-#: frappe/website/doctype/web_form/web_form.py:1124
+#: frappe/website/doctype/web_form/web_form.py:1081
+#: frappe/website/doctype/web_form/web_form.py:1127
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "Nincs jogosultsága a {0} DocType eléréséhez."
@@ -32242,11 +32264,11 @@ msgstr "Nincs jogosultsága a {0} DocType eléréséhez."
 msgid "You don't have permission to access this file"
 msgstr "Nincs jogosultsága a fájl hozzáféréséhez"
 
-#: frappe/desk/reportview.py:347
+#: frappe/desk/reportview.py:351
 msgid "You don't have permission to create Report records."
 msgstr ""
 
-#: frappe/desk/reportview.py:350
+#: frappe/desk/reportview.py:354
 #, python-brace-format
 msgid "You don't have permission to create report for {0}"
 msgstr ""
@@ -32344,7 +32366,7 @@ msgstr "Ön szerkesztette utoljára ezt a dokumentumot."
 msgid "You must add atleast one link."
 msgstr "Legalább egy linket hozzá kell adnia."
 
-#: frappe/website/doctype/web_form/web_form.py:1111
+#: frappe/website/doctype/web_form/web_form.py:1114
 msgid "You must be logged in to use this form."
 msgstr "Az űrlap használatához be kell jelentkeznie."
 
@@ -32501,6 +32523,10 @@ msgstr "A CSV-fájl létrehozása folyamatban van, és amint elkészült, megjel
 msgid "Your Country"
 msgstr "Az Ön országa"
 
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:372
+msgid "Your LDAP account has no email address. Please contact your LDAP administrator."
+msgstr ""
+
 #: frappe/desk/page/setup_wizard/setup_wizard.js:396
 msgid "Your Language"
 msgstr "Az Ön nyelve"
@@ -32517,8 +32543,8 @@ msgstr "A PDF letöltésre kész"
 msgid "Your Shortcuts"
 msgstr "Az Ön gyorsbillentyűi"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:141
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:147
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr "Fiókját töröltük"
 
@@ -32593,7 +32619,7 @@ msgstr "A régi jelszava helytelen."
 msgid "Your organization name and address for the email footer."
 msgstr "A szervezete neve és címe, az e-mail láblécben."
 
-#: frappe/core/doctype/user/user.py:291
+#: frappe/core/doctype/user/user.py:292
 msgid "Your password has been changed and you might have been logged out of all systems.<br>Please contact the Administrator for further assistance."
 msgstr "Jelszava megváltozott, és lehetséges, hogy minden rendszerből kijelentkezett.<br>Kérjük, forduljon a Rendszergazdához további segítségért."
 
@@ -32601,7 +32627,7 @@ msgstr "Jelszava megváltozott, és lehetséges, hogy minden rendszerből kijele
 msgid "Your query has been received. We will reply back shortly. If you have any additional information, please reply to this mail."
 msgstr "Megkaptuk az Ön kérését. Hamarosan válaszolunk. Ha további információval rendelkezik, kérjük, válaszoljon erre a levélre."
 
-#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:420
+#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:424
 #, python-brace-format
 msgid "Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
 msgstr "A jelentés a háttérben készül. Amint elkészül, a(z) {0} e-mail címen kap egy letöltési linket."
@@ -32634,12 +32660,12 @@ msgstr "Nulla"
 msgid "Zero means send records updated at anytime"
 msgstr "Nulla jelenti a beküldött bejegyzések bármikor frissülhettek"
 
-#: frappe/core/doctype/file/file.py:692
+#: frappe/core/doctype/file/file.py:720
 #, python-brace-format
 msgid "Zip file contains more than the maximum allowed {0} files"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:702 frappe/core/doctype/file/file.py:720
+#: frappe/core/doctype/file/file.py:730 frappe/core/doctype/file/file.py:748
 #, python-brace-format
 msgid "Zip file extracts to more than the maximum allowed size of {0} MB"
 msgstr "A ZIP-fájl kibontva meghaladja a megengedett maximális {0} MB méretet"
@@ -34414,7 +34440,7 @@ msgstr "{0} {1} megváltoztatva {2}"
 msgid "{0} comments"
 msgstr "{0} hozzászólás"
 
-#: frappe/core/doctype/doctype/doctype.py:1584
+#: frappe/core/doctype/doctype/doctype.py:1585
 #, python-brace-format
 msgid "{0} contains an invalid Fetch From expression, Fetch From can't be self-referential."
 msgstr "A {0} érvénytelen Fetch From kifejezést tartalmaz, a Fetch From nem lehet önhivatkozó."
@@ -34554,12 +34580,12 @@ msgstr "A {0} már alapértelmezett értéket rendelt a {1} elemhez."
 msgid "{0} has been successfully added to the Email Group."
 msgstr "{0} sikeresen hozzá adta az E-mail Csoporthoz."
 
-#: frappe/email/queue.py:124
+#: frappe/email/queue.py:135
 #, python-brace-format
 msgid "{0} has left the conversation in {1} {2}"
 msgstr "{0} elhagyta a beszélgetést itt: {1} {2}"
 
-#: frappe/__init__.py:2446
+#: frappe/__init__.py:2451
 #, python-brace-format
 msgid "{0} has no versions tracked."
 msgstr "A(z) {0}-nak/nek nincsenek nyomon követhető verziói."
@@ -34590,17 +34616,17 @@ msgstr "A(z) {0} virtuális DocType, ezért saját delete() metódust kell megva
 msgid "{0} is a built-in Notification Type and cannot be deleted. Disable it instead."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:928
+#: frappe/core/doctype/doctype/doctype.py:929
 #, python-brace-format
 msgid "{0} is a mandatory field"
 msgstr "A(z) {0} egy kötelező mező"
 
-#: frappe/core/doctype/file/file.py:715
+#: frappe/core/doctype/file/file.py:743
 #, python-brace-format
 msgid "{0} is a not a valid zip file"
 msgstr "{0} nem érvényes zip fájl"
 
-#: frappe/core/doctype/doctype/doctype.py:1596
+#: frappe/core/doctype/doctype/doctype.py:1597
 #, python-brace-format
 msgid "{0} is an invalid Data field."
 msgstr "A(z) {0} érvénytelen adatmező."
@@ -34682,7 +34708,7 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "A(z) {0} nem érvényes DocType a Dynamic Link számára"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:198
+#: frappe/email/email_body.py:287 frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} nem érvényes e-mail cím"
@@ -34717,7 +34743,7 @@ msgstr "{0} nem érvényes szülőmező a {1} számára"
 msgid "{0} is not a valid report format. Report format should one of the following {1}"
 msgstr "{0} nem érvényes jelentésformátum. A jelentésformátumnak a következő {1} formátumok egyikének kell lennie"
 
-#: frappe/core/doctype/file/file.py:672
+#: frappe/core/doctype/file/file.py:700
 #, python-brace-format
 msgid "{0} is not a zip file"
 msgstr "{0} nem zip fájl"
@@ -34791,7 +34817,7 @@ msgstr "{0} a {1}-en belül van"
 msgid "{0} items selected"
 msgstr "{0} elem kijelölve"
 
-#: frappe/core/doctype/user/user.py:1452
+#: frappe/core/doctype/user/user.py:1495
 #, python-brace-format
 msgid "{0} just impersonated as you. They gave this reason: {1}"
 msgstr "{0} most adta ki magát neked. Ezt az okot adta meg: {1}"
@@ -35042,7 +35068,7 @@ msgstr "{0} megosztotta ezt a dokumentumot mindenkivel"
 msgid "{0} shared this document with {1}"
 msgstr "{0} megosztotta ezt a dokumentumot vele: {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:323
+#: frappe/core/doctype/doctype/doctype.py:322
 #, python-brace-format
 msgid "{0} should be indexed because it's referred in dashboard connections"
 msgstr "{0} indexelni kell, mert a műszerfali kapcsolatokban hivatkoznak rá"
@@ -35069,7 +35095,7 @@ msgstr "{0} beküldte ezt a dokumentumot {1}"
 msgid "{0} subscribers added"
 msgstr "{0} előfizetők hozzáadva"
 
-#: frappe/email/queue.py:69
+#: frappe/email/queue.py:72
 #, python-brace-format
 msgid "{0} to stop receiving emails of this type"
 msgstr "{0} az ilyen típusú e-mailek fogadásának leállításához"
@@ -35187,37 +35213,37 @@ msgstr "{0}/{1} kész | Kérjük, hagyja ezt a fület nyitva a befejezésig."
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) csonkolva lesz, mivel a maximálisan megengedett karakterek száma {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1820
+#: frappe/core/doctype/doctype/doctype.py:1821
 #, python-brace-format
 msgid "{0}: Cannot set Amend without Cancel"
 msgstr "{0}: Nem állítható Helyesbítésre, Visszavonás nélkül"
 
-#: frappe/core/doctype/doctype/doctype.py:1838
+#: frappe/core/doctype/doctype/doctype.py:1839
 #, python-brace-format
 msgid "{0}: Cannot set Assign Amend if not Submittable"
 msgstr "{0}: Nem állítható Hozzárendelés Helyesbítésre, ha nem Benyújtható"
 
-#: frappe/core/doctype/doctype/doctype.py:1836
+#: frappe/core/doctype/doctype/doctype.py:1837
 #, python-brace-format
 msgid "{0}: Cannot set Assign Submit if not Submittable"
 msgstr "{0}: Nem állítható be a Beküldés és Hozzárendelés, ha nem Beküldhető"
 
-#: frappe/core/doctype/doctype/doctype.py:1815
+#: frappe/core/doctype/doctype/doctype.py:1816
 #, python-brace-format
 msgid "{0}: Cannot set Cancel without Submit"
 msgstr "{0}: nem lehet Visszavonni Beküldés nélkül"
 
-#: frappe/core/doctype/doctype/doctype.py:1822
+#: frappe/core/doctype/doctype/doctype.py:1823
 #, python-brace-format
 msgid "{0}: Cannot set Import without Create"
 msgstr "{0}: Létrehozás nélkül nem állítható be az Import"
 
-#: frappe/core/doctype/doctype/doctype.py:1818
+#: frappe/core/doctype/doctype/doctype.py:1819
 #, python-brace-format
 msgid "{0}: Cannot set Submit, Cancel, Amend without Write"
 msgstr "{0}: Írás nélkül nem beállítható a Küldés, Visszavonás és Helyesbítés"
 
-#: frappe/core/doctype/doctype/doctype.py:1842
+#: frappe/core/doctype/doctype/doctype.py:1843
 #, python-brace-format
 msgid "{0}: Cannot set import as {1} is not importable"
 msgstr "{0}: Nem lehet beállítani az importálást, mivel a {1} nem importálható"
@@ -35227,28 +35253,28 @@ msgstr "{0}: Nem lehet beállítani az importálást, mivel a {1} nem importálh
 msgid "{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
 msgstr "{0}: Nem sikerült új ismétlődő dokumentumot csatolni. Ha engedélyezni szeretné a dokumentum csatolását az automatikus ismétlődő értesítő e-mailben, engedélyezze a {1} a Nyomtatási Beállítások menüpontban"
 
-#: frappe/core/doctype/doctype/doctype.py:1404
+#: frappe/core/doctype/doctype/doctype.py:1405
 #, python-brace-format
 msgid "{0}: Field '{1}' cannot be set as Unique as it has non-unique values"
 msgstr "{0}: A(z) '{1}' mező nem állítható be egyediként, mivel nem egyedi értékeket tartalmaz"
 
-#: frappe/core/doctype/doctype/doctype.py:1312
+#: frappe/core/doctype/doctype/doctype.py:1313
 #: frappe/website/doctype/web_form/web_form.py:143
 #, python-brace-format
 msgid "{0}: Field {1} in row {2} cannot be hidden and mandatory without default"
 msgstr "{0}: A(z) {2} sorban lévő {1} mező nem rejthető el és kötelező alapértelmezett érték nélkül"
 
-#: frappe/core/doctype/doctype/doctype.py:1271
+#: frappe/core/doctype/doctype/doctype.py:1272
 #, python-brace-format
 msgid "{0}: Field {1} of type {2} cannot be mandatory"
 msgstr "{0}: A(z) {2} típusú {1} mező nem lehet kötelező"
 
-#: frappe/core/doctype/doctype/doctype.py:1259
+#: frappe/core/doctype/doctype/doctype.py:1260
 #, python-brace-format
 msgid "{0}: Fieldname {1} appears multiple times in rows {2}"
 msgstr "{0}: A(z) {1} mezőnév többször megjelenik a(z) {2} sorokban"
 
-#: frappe/core/doctype/doctype/doctype.py:1391
+#: frappe/core/doctype/doctype/doctype.py:1392
 #, python-brace-format
 msgid "{0}: Fieldtype {1} for {2} cannot be unique"
 msgstr "{0}: A(z) {2} {1} mezőtípusa nem lehet egyedi"
@@ -35258,27 +35284,27 @@ msgstr "{0}: A(z) {2} {1} mezőtípusa nem lehet egyedi"
 msgid "{0}: Link field cannot reference DocType {1} without Guest read permission"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1775
+#: frappe/core/doctype/doctype/doctype.py:1776
 #, python-brace-format
 msgid "{0}: No basic permissions set"
 msgstr "{0}: Nincsenek beállítva alapvető jogosultságok"
 
-#: frappe/core/doctype/doctype/doctype.py:1789
+#: frappe/core/doctype/doctype/doctype.py:1790
 #, python-brace-format
 msgid "{0}: Only one rule allowed with the same Role, Level and {1}"
 msgstr "{0}: Csak egy szabály engedélyezett ugyanazzal a Szerepkörrel, Szinttel és {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1293
+#: frappe/core/doctype/doctype/doctype.py:1294
 #, python-brace-format
 msgid "{0}: Options must be a valid DocType for field {1} in row {2}"
 msgstr "{0}: Az opcióknak érvényes DocType-nak kell lenniük a {1} mezőben a {2} sorban"
 
-#: frappe/core/doctype/doctype/doctype.py:1282
+#: frappe/core/doctype/doctype/doctype.py:1283
 #, python-brace-format
 msgid "{0}: Options required for Link or Table type field {1} in row {2}"
 msgstr "{0}: A Hivatkozás vagy Táblázat típusú mezőhöz szükséges beállítások {1} a {2} sorban"
 
-#: frappe/core/doctype/doctype/doctype.py:1300
+#: frappe/core/doctype/doctype/doctype.py:1301
 #, python-brace-format
 msgid "{0}: Options {1} must be the same as doctype name {2} for the field {3}"
 msgstr "{0}: A(z) {1} opcióknak meg kell egyezniük a {3} mező doctype nevével {2}"
@@ -35288,7 +35314,7 @@ msgstr "{0}: A(z) {1} opcióknak meg kell egyezniük a {3} mező doctype nevéve
 msgid "{0}: Other permission rules may also apply"
 msgstr "{0}: Egyéb engedélyezési szabályok is érvényesek lehetnek"
 
-#: frappe/core/doctype/doctype/doctype.py:1804
+#: frappe/core/doctype/doctype/doctype.py:1805
 #, python-brace-format
 msgid "{0}: Permission at level 0 must be set before higher levels are set"
 msgstr "{0}: A 0. szintű jogosultságot be kell állítani, mielőtt a magasabb szintűt beállítaná"
@@ -35298,7 +35324,7 @@ msgstr "{0}: A 0. szintű jogosultságot be kell állítani, mielőtt a magasabb
 msgid "{0}: You can increase the limit for the field if required via {1}"
 msgstr "{0}: A mező korlátját szükség esetén a {1} segítségével növelheti"
 
-#: frappe/core/doctype/doctype/doctype.py:1246
+#: frappe/core/doctype/doctype/doctype.py:1247
 #, python-brace-format
 msgid "{0}: fieldname cannot be set to reserved keyword {1}"
 msgstr "{0}: a mezőnév nem állítható be fenntartott kulcsszóra {1}"
@@ -35319,7 +35345,7 @@ msgstr "{0}: {1} beállítva erre az állapotra: {2}"
 msgid "{0}: {1} vs {2}"
 msgstr "{0} {1} a {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1412
+#: frappe/core/doctype/doctype/doctype.py:1413
 #, python-brace-format
 msgid "{0}:Fieldtype {1} for {2} cannot be indexed"
 msgstr "{0}: A {2} mezőtípusa {1} nem indexelhető"
@@ -35344,7 +35370,7 @@ msgstr "{count} sor kiválasztva"
 msgid "{count} rows selected"
 msgstr "{count} sorok kiválasztva"
 
-#: frappe/core/doctype/doctype/doctype.py:1466
+#: frappe/core/doctype/doctype/doctype.py:1467
 #, python-brace-format
 msgid "{{{0}}} is not a valid fieldname pattern. It should be {{field_name}}."
 msgstr "{{{0}}} nem érvényes mezőnév minta. Ilyennek kellene lennie {{field_name}}."

@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-22 09:32+0000\n"
-"PO-Revision-Date: 2026-12-07 04:13\n"
+"POT-Creation-Date: 2026-11-29 09:32+0000\n"
+"PO-Revision-Date: 2026-12-14 04:15\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Chinese Simplified\n"
 "MIME-Version: 1.0\n"
@@ -78,7 +78,7 @@ msgstr "&lt;head&gt; HTML"
 msgid "'In Global Search' is not allowed for field {0} of type {1}"
 msgstr "字段 {0}（类型 {1}）不允许在全局搜索中使用"
 
-#: frappe/core/doctype/doctype/doctype.py:1332
+#: frappe/core/doctype/doctype/doctype.py:1333
 #, python-brace-format
 msgid "'In Global Search' not allowed for type {0} in row {1}"
 msgstr "第 {1} 行中类型 {0} 不允许全局搜索"
@@ -107,7 +107,7 @@ msgstr "“{0}”不是有效的IBAN号码"
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' 不是有效 URL"
 
-#: frappe/core/doctype/doctype/doctype.py:1326
+#: frappe/core/doctype/doctype/doctype.py:1327
 #, python-brace-format
 msgid "'{0}' not allowed for type {1} in row {2}"
 msgstr "第 {2} 行中类型 {1} 不允许使用 '{0}'"
@@ -814,7 +814,7 @@ msgstr ">="
 msgid "A DocType (Document Type) is used to insert forms in ERPNext. Forms such as Customer, Orders, and Invoices are Doctypes in the backend. You can also create new DocTypes to create new forms in ERPNext as per your business needs."
 msgstr "文档类型用于在 ERPNext 中插入表单。客户、订单、发票等表单在后端均为文档类型。您可根据业务需求创建新文档类型以生成新表单。"
 
-#: frappe/core/doctype/doctype/doctype.py:1029
+#: frappe/core/doctype/doctype/doctype.py:1030
 msgid "A DocType's name should start with a letter and can only consist of letters, numbers, spaces, underscores and hyphens"
 msgstr "文档类型名称需以字母开头，仅可包含字母、数字、空格、下划线和连字符"
 
@@ -827,12 +827,12 @@ msgstr "精选文章必须包含封面图片"
 msgid "A field with the name {0} already exists in {1}"
 msgstr "名称 {0} 的字段已存在于 {1} 中"
 
-#: frappe/core/doctype/file/file.py:388
+#: frappe/core/doctype/file/file.py:409
 #, python-brace-format
 msgid "A file with same name {} already exists"
 msgstr "同名文件 {} 已存在"
 
-#: frappe/core/doctype/file/file.py:117 frappe/core/doctype/file/file.py:172
+#: frappe/core/doctype/file/file.py:118 frappe/core/doctype/file/file.py:177
 msgid "A folder cannot have a File URL"
 msgstr ""
 
@@ -845,6 +845,11 @@ msgstr "用户授权后客户端应用可访问的资源列表。<br>例如：�
 #, python-brace-format
 msgid "A new account has been created for you at {0}"
 msgstr "已在 {0} 为您创建新账户"
+
+#: frappe/core/doctype/user/user.py:595
+#, python-brace-format
+msgid "A pending rename involving {0} is still being applied. Please try again later."
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:418
 #, python-brace-format
@@ -1149,7 +1154,7 @@ msgstr "操作/路由"
 msgid "Action Complete"
 msgstr "操作完成"
 
-#: frappe/model/document.py:3127
+#: frappe/model/document.py:3129
 msgid "Action Failed"
 msgstr "操作失败"
 
@@ -1408,7 +1413,7 @@ msgstr "添加查询参数"
 msgid "Add Review"
 msgstr "添加评论"
 
-#: frappe/core/doctype/user/user.py:833
+#: frappe/core/doctype/user/user.py:853
 msgid "Add Roles"
 msgstr "添加角色"
 
@@ -1714,11 +1719,11 @@ msgstr "管理"
 msgid "Administrator"
 msgstr "管理员"
 
-#: frappe/core/doctype/user/user.py:1265
+#: frappe/core/doctype/user/user.py:1308
 msgid "Administrator Logged In"
 msgstr "管理员已登录"
 
-#: frappe/core/doctype/user/user.py:1259
+#: frappe/core/doctype/user/user.py:1302
 #, python-brace-format
 msgid "Administrator accessed {0} on {1} via IP Address {2}."
 msgstr "管理员于 {1} 通过 IP 地址 {2} 访问了 {0}。"
@@ -2256,7 +2261,7 @@ msgstr "允许用户查看单据。"
 msgid "Allows users to enable the mask property for any field of the respective doctype."
 msgstr "允许用户为相应单据类型的任意字段启用掩码属性。"
 
-#: frappe/core/doctype/user/user.py:1067
+#: frappe/core/doctype/user/user.py:1110
 msgid "Already Registered"
 msgstr "已注册"
 
@@ -2504,7 +2509,7 @@ msgstr "未找到模块 {0} 的应用"
 msgid "App that produced this notification; used to scope app-specific panels. Derived from the reference document when not set explicitly."
 msgstr ""
 
-#: frappe/__init__.py:1756
+#: frappe/__init__.py:1759
 #, python-brace-format
 msgid "App {0} is not installed"
 msgstr "应用 {0} 未安装"
@@ -2650,7 +2655,7 @@ msgstr "赞赏"
 msgid "Appreciation"
 msgstr "感谢"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:111
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:112
 msgid "Approval Required"
 msgstr "需审批"
 
@@ -2951,8 +2956,8 @@ msgstr "分配任务集"
 msgid "At least one column is required to show in the grid."
 msgstr "网格中需至少显示一列"
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
-#: frappe/email/__init__.py:189
+#: frappe/__init__.py:784 frappe/core/doctype/communication/email.py:180
+#: frappe/email/__init__.py:191
 msgid "At least one recipient is required"
 msgstr ""
 
@@ -3037,7 +3042,7 @@ msgstr "附加到字段"
 msgid "Attached To Name"
 msgstr "附加到名称"
 
-#: frappe/core/doctype/file/file.py:262
+#: frappe/core/doctype/file/file.py:283
 msgid "Attached To Name must be a string or an integer"
 msgstr "附加名称必须是字符串或整数类型"
 
@@ -3061,7 +3066,7 @@ msgstr "附件"
 msgid "Attachment Gallery"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1678 frappe/desk/form/load.py:229
+#: frappe/core/doctype/doctype/doctype.py:1679 frappe/desk/form/load.py:229
 msgid "Attachment Gallery filters must target File."
 msgstr ""
 
@@ -3072,7 +3077,7 @@ msgstr ""
 msgid "Attachment Limit (MB)"
 msgstr "附件限制(MB)"
 
-#: frappe/core/doctype/file/file.py:465
+#: frappe/core/doctype/file/file.py:486
 #: frappe/public/js/frappe/form/sidebar/attachments.js:36
 msgid "Attachment Limit Reached"
 msgstr "已达附件限制"
@@ -3379,11 +3384,11 @@ msgstr "自动化消息"
 msgid "Automatic"
 msgstr "自动模式"
 
-#: frappe/email/doctype/email_account/email_account.py:733
+#: frappe/email/doctype/email_account/email_account.py:734
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "自动链接功能仅能在一个邮箱账户启用"
 
-#: frappe/email/doctype/email_account/email_account.py:727
+#: frappe/email/doctype/email_account/email_account.py:728
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "启用自动链接需先开启接收邮件功能"
 
@@ -3422,7 +3427,7 @@ msgstr "头像"
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:174
 #: frappe/desk/doctype/number_card/number_card.json:55
 #: frappe/desk/doctype/number_card/number_card.json:198
-#: frappe/public/js/frappe/form/controls/password.js:88
+#: frappe/public/js/frappe/form/controls/password.js:90
 #: frappe/public/js/frappe/ui/group_by/group_by.js:21
 msgid "Average"
 msgstr "平均值"
@@ -3822,7 +3827,7 @@ msgstr "起始于"
 msgid "Beta"
 msgstr "测试版"
 
-#: frappe/core/doctype/user/user.py:1282 frappe/utils/password_strength.py:65
+#: frappe/core/doctype/user/user.py:1325 frappe/utils/password_strength.py:65
 msgid "Better add a few more letters or another word"
 msgstr "建议增加更多字母或添加其他词语"
 
@@ -4128,11 +4133,11 @@ msgstr "批量编辑"
 msgid "Bulk Edit {0}"
 msgstr "批量编辑{0}"
 
-#: frappe/desk/reportview.py:659
+#: frappe/desk/reportview.py:663
 msgid "Bulk Operation Failed"
 msgstr "批量操作失败"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Bulk Operation Successful"
 msgstr "批量操作成功"
 
@@ -4412,7 +4417,7 @@ msgstr "可写权限"
 msgid "Can not rename as column {0} is already present on DocType."
 msgstr "无法重命名，因DocType中已存在列{0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1141
+#: frappe/core/doctype/doctype/doctype.py:1142
 msgid "Can only change to/from Autoincrement naming rule when there is no data in the doctype"
 msgstr "仅当文档类型无数据时才能更改自动递增命名规则"
 
@@ -4524,12 +4529,12 @@ msgstr "无法移除"
 msgid "Cannot Update After Submit"
 msgstr "提交后不可更新"
 
-#: frappe/core/doctype/file/file.py:802 frappe/utils/file_manager.py:388
+#: frappe/core/doctype/file/file.py:830 frappe/utils/file_manager.py:388
 #, python-brace-format
 msgid "Cannot access file path {0}"
 msgstr "无法访问文件路径{0}"
 
-#: frappe/core/doctype/file/file.py:155
+#: frappe/core/doctype/file/file.py:156
 msgid "Cannot attach a folder to a document"
 msgstr "无法将文件夹附加到单据"
 
@@ -4574,7 +4579,7 @@ msgstr ""
 msgid "Cannot change the sign-in identifier for the frappe provider."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1131
+#: frappe/core/doctype/doctype/doctype.py:1132
 msgid "Cannot change to/from autoincrement autoname in Customize Form"
 msgstr "在自定义表单中无法切换自动递增命名方式"
 
@@ -4587,7 +4592,7 @@ msgstr "无法针对子文档{1}创建{0}"
 msgid "Cannot create private workspace of other users"
 msgstr "无法创建其他用户的私有工作区"
 
-#: frappe/core/doctype/file/file.py:280
+#: frappe/core/doctype/file/file.py:301
 msgid "Cannot delete Home and Attachments folders"
 msgstr "无法删除Home和Attachments文件夹"
 
@@ -4681,12 +4686,12 @@ msgstr "无法编辑标准字段"
 msgid "Cannot enable {0} for a non-submittable doctype"
 msgstr "不可提交的文档类型无法启用{0}"
 
-#: frappe/core/doctype/file/file.py:383
+#: frappe/core/doctype/file/file.py:404
 #, python-brace-format
 msgid "Cannot find file {} on disk"
 msgstr "无法在磁盘找到文件{}"
 
-#: frappe/core/doctype/file/file.py:747
+#: frappe/core/doctype/file/file.py:775
 msgid "Cannot get file contents of a Folder"
 msgstr "无法获取文件夹内容"
 
@@ -4749,11 +4754,11 @@ msgstr "无法更新其他用户的私有工作区"
 msgid "Cannot update {0}"
 msgstr "无法更新{0}"
 
-#: frappe/model/db_query.py:1581
+#: frappe/model/db_query.py:1617
 msgid "Cannot use sub-query here."
 msgstr "此处不能使用子查询。"
 
-#: frappe/model/db_query.py:1600
+#: frappe/model/db_query.py:1636
 #, python-brace-format
 msgid "Cannot use {0} in order/group by"
 msgstr "ORDER/GROUP BY子句中不能使用{0}"
@@ -5043,7 +5048,7 @@ msgstr "不允许子文档类型"
 msgid "Child Doctype"
 msgstr "子文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1625
+#: frappe/core/doctype/doctype/doctype.py:1626
 #, python-brace-format
 msgid "Child Table {0} for field {1}"
 msgstr "字段{1}的子表{0}"
@@ -5704,7 +5709,7 @@ msgstr "完成"
 msgid "Complete By"
 msgstr "完成人"
 
-#: frappe/core/doctype/user/user.py:429
+#: frappe/core/doctype/user/user.py:430
 #: frappe/templates/emails/new_user.html:10
 msgid "Complete Registration"
 msgstr "完成注册"
@@ -5850,8 +5855,8 @@ msgstr "确认"
 msgid "Confirm Access"
 msgstr "确认访问"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:92
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:100
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:93
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:101
 msgid "Confirm Deletion of Account"
 msgstr "确认删除账户"
 
@@ -5878,7 +5883,7 @@ msgid "Confirmation Email Template"
 msgstr "确认邮件模板"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:401
 msgid "Confirmed"
 msgstr "已确认"
 
@@ -7420,12 +7425,12 @@ msgstr "默认工作区"
 msgid "Default display currency"
 msgstr "默认显示货币"
 
-#: frappe/core/doctype/doctype/doctype.py:1354
+#: frappe/core/doctype/doctype/doctype.py:1355
 #, python-brace-format
 msgid "Default for 'Check' type of field {0} must be either '0' or '1'"
 msgstr "字段{0}的'勾选'类型默认值必须为'0'或'1'"
 
-#: frappe/core/doctype/doctype/doctype.py:1367
+#: frappe/core/doctype/doctype/doctype.py:1368
 #, python-brace-format
 msgid "Default value for {0} must be in the list of options."
 msgstr "{0}的默认值必须在选项列表中"
@@ -7649,7 +7654,7 @@ msgstr "已删除文档"
 msgid "Deleted Name"
 msgstr "已删除名称"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Deleted all documents successfully"
 msgstr "成功删除所有文档"
 
@@ -7657,7 +7662,7 @@ msgstr "成功删除所有文档"
 msgid "Deleted!"
 msgstr "已删除!"
 
-#: frappe/desk/reportview.py:641
+#: frappe/desk/reportview.py:645
 #, python-brace-format
 msgid "Deleting {0}"
 msgstr "正在删除{0}"
@@ -8197,7 +8202,7 @@ msgstr "以下状态的文档状态已更改：<br><strong>{0}</strong><br>\n"
 msgid "DocType"
 msgstr "文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1556
+#: frappe/core/doctype/doctype/doctype.py:1557
 #, python-brace-format
 msgid "DocType <b>{0}</b> provided for the field <b>{1}</b> must have atleast one Link field"
 msgstr "字段<b>{1}</b>指定的文档类型<b>{0}</b>必须至少包含一个链接字段"
@@ -8250,11 +8255,11 @@ msgstr "文档类型状态"
 msgid "DocType View"
 msgstr "文档类型视图"
 
-#: frappe/core/doctype/doctype/doctype.py:660
+#: frappe/core/doctype/doctype/doctype.py:661
 msgid "DocType can not be merged"
 msgstr "文档类型无法合并"
 
-#: frappe/core/doctype/doctype/doctype.py:654
+#: frappe/core/doctype/doctype/doctype.py:655
 msgid "DocType can only be renamed by Administrator"
 msgstr "仅管理员可重命名文档类型"
 
@@ -8298,7 +8303,7 @@ msgstr "文档类型{0}不存在。"
 msgid "DocType {} not found"
 msgstr "未找到文档类型{}"
 
-#: frappe/core/doctype/doctype/doctype.py:1022
+#: frappe/core/doctype/doctype/doctype.py:1023
 msgid "DocType's name should not start or end with whitespace"
 msgstr "文档类型名称首尾不能有空格"
 
@@ -8322,7 +8327,7 @@ msgstr "文档类型"
 msgid "Doctype To Sync"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1016
+#: frappe/core/doctype/doctype/doctype.py:1017
 #, python-brace-format
 msgid "Doctype name is limited to {0} characters ({1})"
 msgstr "文档类型名称长度限制为{0}个字符（当前：{1}）"
@@ -8376,22 +8381,22 @@ msgstr "文档链接"
 msgid "Document Links"
 msgstr "文档链接"
 
-#: frappe/core/doctype/doctype/doctype.py:1189
+#: frappe/core/doctype/doctype/doctype.py:1190
 #, python-brace-format
 msgid "Document Links Row #{0}: Could not find field {1} in {2} DocType"
 msgstr "文档链接第{0}行：在{2}文档类型中未找到字段{1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1209
+#: frappe/core/doctype/doctype/doctype.py:1210
 #, python-brace-format
 msgid "Document Links Row #{0}: Invalid doctype or fieldname."
 msgstr "文档链接第{0}行：无效的文档类型或字段名"
 
-#: frappe/core/doctype/doctype/doctype.py:1172
+#: frappe/core/doctype/doctype/doctype.py:1173
 #, python-brace-format
 msgid "Document Links Row #{0}: Parent DocType is mandatory for internal links"
 msgstr "文档链接第{0}行：内部链接必须指定父文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1178
+#: frappe/core/doctype/doctype/doctype.py:1179
 #, python-brace-format
 msgid "Document Links Row #{0}: Table Fieldname is mandatory for internal links"
 msgstr "文档链接第{0}行：内部链接必须指定表字段名"
@@ -8587,7 +8592,7 @@ msgid "Document Types and Permissions"
 msgstr "文档类型及权限"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3198
+#: frappe/model/document.py:3200
 msgid "Document Unlocked"
 msgstr "文档已解锁"
 
@@ -9283,7 +9288,7 @@ msgstr "邮件账户已禁用。"
 msgid "Email Account Name"
 msgstr "邮件账户名称"
 
-#: frappe/core/doctype/user/user.py:736
+#: frappe/core/doctype/user/user.py:756
 msgid "Email Account added multiple times"
 msgstr "邮件账户重复添加"
 
@@ -9394,7 +9399,7 @@ msgstr "邮件队列"
 msgid "Email Queue Recipient"
 msgstr "邮件队列收件人"
 
-#: frappe/email/queue.py:161
+#: frappe/email/queue.py:172
 msgid "Email Queue flushing aborted due to too many failures."
 msgstr "因多次失败已中止邮件队列发送。"
 
@@ -9530,11 +9535,11 @@ msgstr "邮件"
 msgid "Emails Pulled"
 msgstr "已拉取电子邮件"
 
-#: frappe/email/doctype/email_account/email_account.py:902
+#: frappe/email/doctype/email_account/email_account.py:904
 msgid "Emails are already being pulled from this account."
 msgstr "已从该账户持续拉取电子邮件。"
 
-#: frappe/email/queue.py:138
+#: frappe/email/queue.py:149
 msgid "Emails are muted"
 msgstr "邮件通知已静音"
 
@@ -9779,7 +9784,7 @@ msgstr "已启用"
 msgid "Enabled Scheduler"
 msgstr "已启用调度器"
 
-#: frappe/email/doctype/email_account/email_account.py:979
+#: frappe/email/doctype/email_account/email_account.py:981
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "已为用户{0}启用邮件收件箱"
@@ -10109,7 +10114,7 @@ msgstr "通知错误"
 msgid "Error in print format on line {0}: {1}"
 msgstr "打印格式第{0}行错误：{1}"
 
-#: frappe/desk/search.py:279
+#: frappe/desk/search.py:277
 msgid "Error validating \"Ignore User Permissions\""
 msgstr ""
 
@@ -10257,7 +10262,7 @@ msgstr "示例：{{ subject }}"
 msgid "Excel"
 msgstr "Excel"
 
-#: frappe/public/js/frappe/form/controls/password.js:90
+#: frappe/public/js/frappe/form/controls/password.js:92
 msgid "Excellent"
 msgstr "优秀"
 
@@ -10326,7 +10331,7 @@ msgstr "实验性功能"
 msgid "Expert"
 msgstr "专家"
 
-#: frappe/core/doctype/security_settings/security_settings.py:124
+#: frappe/core/doctype/security_settings/security_settings.py:122
 msgid "Expiration date must be in the future"
 msgstr "过期日期必须在未来"
 
@@ -10587,7 +10592,7 @@ msgstr "解码令牌失败，请提供有效的Base64编码令牌。"
 msgid "Failed to decrypt key {0}"
 msgstr "解密密钥{0}失败"
 
-#: frappe/desk/reportview.py:657
+#: frappe/desk/reportview.py:661
 #, python-brace-format
 msgid "Failed to delete {0} documents: {1}"
 msgstr "删除{0}个文档失败：{1}"
@@ -10638,7 +10643,7 @@ msgstr "优化图像失败：{0}"
 msgid "Failed to request login to Frappe Cloud"
 msgstr "请求登录Frappe云失败"
 
-#: frappe/email/doctype/email_queue/email_queue.py:316
+#: frappe/email/doctype/email_queue/email_queue.py:317
 msgid "Failed to send email with subject:"
 msgstr "发送主题为的邮件失败："
 
@@ -10762,11 +10767,11 @@ msgstr "正在从 {0} 获取字段..."
 msgid "Field"
 msgstr "字段"
 
-#: frappe/core/doctype/doctype/doctype.py:417
+#: frappe/core/doctype/doctype/doctype.py:416
 msgid "Field \"route\" is mandatory for Web Views"
 msgstr "Web视图必须使用字段“路由”"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Field \"title\" is mandatory if \"Website Search Field\" is set."
 msgstr "如果设置了“网站搜索字段”，则“标题”字段是必填的。"
 
@@ -10774,7 +10779,7 @@ msgstr "如果设置了“网站搜索字段”，则“标题”字段是必填
 msgid "Field \"value\" is mandatory. Please specify value to be updated"
 msgstr "字段“值”是强制性的。请指定值进行更新"
 
-#: frappe/desk/search.py:332
+#: frappe/desk/search.py:330
 #, python-brace-format
 msgid "Field <code>{0}</code> not found in {1}"
 msgstr "在 {1} 中未找到字段 <code>{0}</code>"
@@ -10784,7 +10789,7 @@ msgstr "在 {1} 中未找到字段 <code>{0}</code>"
 msgid "Field Description"
 msgstr "字段描述"
 
-#: frappe/core/doctype/doctype/doctype.py:1071
+#: frappe/core/doctype/doctype/doctype.py:1072
 msgid "Field Missing"
 msgstr "字段缺失"
 
@@ -10819,7 +10824,7 @@ msgstr "待检查字段"
 msgid "Field Type"
 msgstr "字段类型"
 
-#: frappe/desk/reportview.py:185
+#: frappe/desk/reportview.py:189
 msgid "Field not permitted in query"
 msgstr "查询中不允许的字段"
 
@@ -10872,12 +10877,12 @@ msgstr "未找到字段{0}。"
 msgid "Fieldname"
 msgstr "字段名"
 
-#: frappe/core/doctype/doctype/doctype.py:272
+#: frappe/core/doctype/doctype/doctype.py:271
 #, python-brace-format
 msgid "Fieldname '{0}' conflicting with a {1} of the name {2} in {3}"
 msgstr "字段名“{0}”与{3}中的{1} {2}冲突"
 
-#: frappe/core/doctype/doctype/doctype.py:1070
+#: frappe/core/doctype/doctype/doctype.py:1071
 #, python-brace-format
 msgid "Fieldname called {0} must exist to enable autonaming"
 msgstr "必须存在名为{0}的字段名以启用自动命名"
@@ -10905,12 +10910,12 @@ msgstr "字段名{0}重复出现"
 msgid "Fieldname {0} cannot have special characters like {1}"
 msgstr "字段名{0}不能包含特殊字符如{1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1927
+#: frappe/core/doctype/doctype/doctype.py:1928
 #, python-brace-format
 msgid "Fieldname {0} conflicting with meta object"
 msgstr "字段名{0}与元对象冲突"
 
-#: frappe/core/doctype/doctype/doctype.py:508
+#: frappe/core/doctype/doctype/doctype.py:507
 #: frappe/public/js/form_builder/utils.js:299
 #, python-brace-format
 msgid "Fieldname {0} is restricted"
@@ -10944,7 +10949,7 @@ msgstr "字段"
 msgid "Fields Multicheck"
 msgstr "多选字段"
 
-#: frappe/core/doctype/file/file.py:556
+#: frappe/core/doctype/file/file.py:577
 msgid "Fields `file_name` or `file_url` must be set for File"
 msgstr "文件必须设置`file_name`或`file_url`字段"
 
@@ -11043,7 +11048,7 @@ msgstr "文件类型"
 msgid "File URL"
 msgstr "文件URL"
 
-#: frappe/core/doctype/file/file.py:125
+#: frappe/core/doctype/file/file.py:126
 msgid "File URL is required when copying an existing attachment."
 msgstr "复制现有附件时，文件 URL 为必填项。"
 
@@ -11051,7 +11056,7 @@ msgstr "复制现有附件时，文件 URL 为必填项。"
 msgid "File backup is ready"
 msgstr "文件备份已就绪"
 
-#: frappe/core/doctype/file/file.py:805
+#: frappe/core/doctype/file/file.py:833
 #, python-brace-format
 msgid "File name cannot have {0}"
 msgstr "文件名不能包含{0}"
@@ -11060,7 +11065,7 @@ msgstr "文件名不能包含{0}"
 msgid "File not attached"
 msgstr "文件未附加"
 
-#: frappe/core/doctype/file/file.py:925 frappe/public/js/frappe/request.js:195
+#: frappe/core/doctype/file/file.py:953 frappe/public/js/frappe/request.js:195
 #: frappe/utils/file_manager.py:222
 #, python-brace-format
 msgid "File size exceeded the maximum allowed size of {0} MB"
@@ -11070,7 +11075,7 @@ msgstr "文件大小超过允许的最大{0} MB"
 msgid "File too big"
 msgstr "文件过大"
 
-#: frappe/core/doctype/file/file.py:517
+#: frappe/core/doctype/file/file.py:538
 #, python-brace-format
 msgid "File type of {0} is not allowed"
 msgstr "不允许的文件类型{0}"
@@ -11079,7 +11084,7 @@ msgstr "不允许的文件类型{0}"
 msgid "File upload failed."
 msgstr "文件上传失败。"
 
-#: frappe/core/doctype/file/file.py:504 frappe/core/doctype/file/file.py:572
+#: frappe/core/doctype/file/file.py:525 frappe/core/doctype/file/file.py:593
 #, python-brace-format
 msgid "File {0} does not exist"
 msgstr "文件{0}不存在"
@@ -11358,11 +11363,11 @@ msgstr "浮点精度"
 msgid "Fold"
 msgstr "折叠"
 
-#: frappe/core/doctype/doctype/doctype.py:1428
+#: frappe/core/doctype/doctype/doctype.py:1429
 msgid "Fold can not be at the end of the form"
 msgstr "折叠不能位于表单末尾"
 
-#: frappe/core/doctype/doctype/doctype.py:1426
+#: frappe/core/doctype/doctype/doctype.py:1427
 msgid "Fold must come before a Section Break"
 msgstr "折叠必须位于分节符之前"
 
@@ -11380,7 +11385,7 @@ msgstr "文件夹名称"
 msgid "Folder name should not include '/' (slash)"
 msgstr "文件夹名称不能包含“/”（斜杠）"
 
-#: frappe/core/doctype/file/file.py:618
+#: frappe/core/doctype/file/file.py:639
 #, python-brace-format
 msgid "Folder {0} is not empty"
 msgstr "文件夹{0}非空"
@@ -11625,7 +11630,7 @@ msgstr "多个地址请分行输入。例如：test@test.com ⏎ test1@test.com"
 msgid "For updating, you can update only selective columns."
 msgstr "更新时，可仅选择部分列进行更新。"
 
-#: frappe/core/doctype/doctype/doctype.py:1771
+#: frappe/core/doctype/doctype/doctype.py:1772
 #, python-brace-format
 msgid "For {0} at level {1} in {2} in row {3}"
 msgstr "位于{2}第{3}行的{0}（级别{1}）"
@@ -11927,7 +11932,7 @@ msgstr "基于函数"
 msgid "Function {0} is not allowed in this query."
 msgstr "此查询中不允许使用函数 {0}。"
 
-#: frappe/__init__.py:886
+#: frappe/__init__.py:889
 #, python-brace-format
 msgid "Function {0} is not whitelisted."
 msgstr "函数{0}未在白名单中。"
@@ -12675,7 +12680,7 @@ msgstr "页眉/页脚脚本可用于添加动态行为"
 msgid "Headers"
 msgstr "头部"
 
-#: frappe/email/email_body.py:333
+#: frappe/email/email_body.py:336
 msgid "Headers must be a dictionary"
 msgstr "请求头必须为字典类型"
 
@@ -12721,7 +12726,7 @@ msgstr "您好："
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:40
 #: frappe/public/js/frappe/form/workflow.js:23
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:87
-#: frappe/public/js/frappe/utils/help.js:27
+#: frappe/public/js/frappe/utils/help.js:31
 msgid "Help"
 msgstr "帮助"
 
@@ -13074,7 +13079,7 @@ msgstr "您可能尚无工作区访问权限，但可创建个人工作区。点
 msgid "ID"
 msgstr "ID"
 
-#: frappe/desk/reportview.py:549
+#: frappe/desk/reportview.py:553
 #: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
@@ -13171,7 +13176,7 @@ msgstr "如勾选'应用严格用户权限'且为用户定义了某文档类型�
 msgid "If Checked workflow status will not override status in list view"
 msgstr "勾选后工作流状态不会覆盖列表视图状态"
 
-#: frappe/core/doctype/doctype/doctype.py:1783
+#: frappe/core/doctype/doctype/doctype.py:1784
 #: frappe/public/js/frappe/roles_editor.js:99
 msgid "If Owner"
 msgstr "如果是所有者"
@@ -13339,7 +13344,7 @@ msgstr "若说明未解决问题，请在GitHub Issues提交建议"
 msgid "If this email is registered with us, a download link will be sent to it."
 msgstr "如果此电子邮件已在我们处注册，我们将向其发送下载链接。"
 
-#: frappe/core/doctype/user/user.py:1136
+#: frappe/core/doctype/user/user.py:1179
 msgid "If this email is registered with us, we have sent password reset instructions to it. Please check your inbox."
 msgstr "如果此邮箱已在我们这里注册，我们已向其发送了密码重置说明。请检查您的收件箱。"
 
@@ -13447,8 +13452,8 @@ msgid "Illegal Document Status for {0}"
 msgstr "{0}的非法文档状态"
 
 #: frappe/model/db_query.py:283 frappe/model/db_query.py:772
-#: frappe/model/db_query.py:775 frappe/model/db_query.py:1567
-#: frappe/model/db_query.py:1585
+#: frappe/model/db_query.py:775 frappe/model/db_query.py:1603
+#: frappe/model/db_query.py:1621
 msgid "Illegal SQL Query"
 msgstr "非法SQL查询"
 
@@ -13505,11 +13510,11 @@ msgstr "图片视图"
 msgid "Image Width"
 msgstr "图片宽度"
 
-#: frappe/core/doctype/doctype/doctype.py:1484
+#: frappe/core/doctype/doctype/doctype.py:1485
 msgid "Image field must be a valid fieldname"
 msgstr "图片字段必须是有效字段名"
 
-#: frappe/core/doctype/doctype/doctype.py:1486
+#: frappe/core/doctype/doctype/doctype.py:1487
 msgid "Image field must be of type Attach Image"
 msgstr "图片字段必须为附件图片类型"
 
@@ -13833,7 +13838,7 @@ msgstr "包含隐藏列"
 msgid "Include indentation"
 msgstr "包含缩进"
 
-#: frappe/public/js/frappe/form/controls/password.js:106
+#: frappe/public/js/frappe/form/controls/password.js:108
 msgid "Include symbols, numbers and capital letters in the password"
 msgstr "密码应包含符号、数字和大写字母"
 
@@ -14056,15 +14061,15 @@ msgstr "{0}权限级别不足"
 msgid "Insufficient Permission for {0}"
 msgstr "{0}权限不足"
 
-#: frappe/desk/reportview.py:384
+#: frappe/desk/reportview.py:388
 msgid "Insufficient Permissions for deleting Report"
 msgstr "删除报表权限不足"
 
-#: frappe/desk/reportview.py:344
+#: frappe/desk/reportview.py:348
 msgid "Insufficient Permissions for editing Report"
 msgstr "编辑报表权限不足"
 
-#: frappe/core/doctype/doctype/doctype.py:445
+#: frappe/core/doctype/doctype/doctype.py:444
 msgid "Insufficient attachment limit"
 msgstr "附件容量不足"
 
@@ -14239,12 +14244,12 @@ msgstr "无效文档类型：{0}"
 msgid "Invalid Doctype"
 msgstr "无效文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1250
+#: frappe/core/doctype/doctype/doctype.py:1251
 msgid "Invalid Fieldname"
 msgstr "字段名无效"
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:340
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:361
 msgid "Invalid File URL"
 msgstr "文件URL无效"
 
@@ -14257,12 +14262,12 @@ msgstr "字段{0}(类型{1})的筛选格式无效，请使用字段筛选图标�
 msgid "Invalid Filter Value"
 msgstr "筛选值无效"
 
-#: frappe/core/doctype/doctype/doctype.py:1671
+#: frappe/core/doctype/doctype/doctype.py:1672
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be a list of filters, where each filter is a list with four values: doctype, fieldname, operator, and value."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1661
+#: frappe/core/doctype/doctype/doctype.py:1662
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
@@ -14301,8 +14306,8 @@ msgstr "命名规则无效：{}"
 msgid "Invalid Operation"
 msgstr "无效操作"
 
-#: frappe/core/doctype/doctype/doctype.py:1619
-#: frappe/core/doctype/doctype/doctype.py:1628
+#: frappe/core/doctype/doctype/doctype.py:1620
+#: frappe/core/doctype/doctype/doctype.py:1629
 msgid "Invalid Option"
 msgstr "无效选项"
 
@@ -14337,12 +14342,12 @@ msgstr "电话号码无效"
 msgid "Invalid Request"
 msgstr "请求无效"
 
-#: frappe/desk/search.py:28
+#: frappe/desk/search.py:26
 #, python-brace-format
 msgid "Invalid Search Field {0}"
 msgstr "搜索字段{0}无效"
 
-#: frappe/core/doctype/doctype/doctype.py:1192
+#: frappe/core/doctype/doctype/doctype.py:1193
 msgid "Invalid Table Fieldname"
 msgstr "表字段名无效"
 
@@ -14350,7 +14355,7 @@ msgstr "表字段名无效"
 msgid "Invalid Transition"
 msgstr "无效转换"
 
-#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/core/doctype/file/file.py:372 frappe/model/document.py:2710
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
@@ -14385,15 +14390,19 @@ msgstr "Webhook密钥无效"
 msgid "Invalid Website Theme Name"
 msgstr ""
 
+#: frappe/public/js/frappe/utils/help.js:26
+msgid "Invalid YouTube video ID"
+msgstr ""
+
 #: frappe/utils/legacy_gravatar_cleanup.py:82
 msgid "Invalid action"
 msgstr ""
 
-#: frappe/desk/reportview.py:170
+#: frappe/desk/reportview.py:174
 msgid "Invalid aggregate function"
 msgstr "无效聚合函数"
 
-#: frappe/desk/reportview.py:210 frappe/desk/reportview.py:213
+#: frappe/desk/reportview.py:214 frappe/desk/reportview.py:217
 #, python-brace-format
 msgid "Invalid aggregate function: {0}"
 msgstr ""
@@ -14433,7 +14442,7 @@ msgstr "无效的分组字段"
 msgid "Invalid field name {0}"
 msgstr "字段名{0}无效"
 
-#: frappe/core/doctype/doctype/doctype.py:1079
+#: frappe/core/doctype/doctype/doctype.py:1080
 #, python-brace-format
 msgid "Invalid fieldname '{0}' in autoname"
 msgstr "自动命名中存在无效字段名'{0}'"
@@ -14524,7 +14533,7 @@ msgstr "字段值无效："
 msgid "Invalid wkhtmltopdf version"
 msgstr "wkhtmltopdf版本无效"
 
-#: frappe/core/doctype/doctype/doctype.py:1542
+#: frappe/core/doctype/doctype/doctype.py:1543
 #, python-brace-format
 msgid "Invalid {0} condition"
 msgstr "{0}条件无效"
@@ -14727,7 +14736,7 @@ msgstr "是否公开"
 msgid "Is Published Field"
 msgstr "是否为发布字段"
 
-#: frappe/core/doctype/doctype/doctype.py:1493
+#: frappe/core/doctype/doctype/doctype.py:1494
 msgid "Is Published Field must be a valid fieldname"
 msgstr "发布字段必须是有效字段名"
 
@@ -15211,7 +15220,7 @@ msgid "LDAP Username Field"
 msgstr "LDAP用户名字段"
 
 #: frappe/integrations/doctype/ldap_settings/ldap_settings.py:310
-#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:431
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:433
 msgid "LDAP is not enabled."
 msgstr "LDAP未启用"
 
@@ -15852,7 +15861,7 @@ msgstr "链接文档类型"
 msgid "Link Document Type"
 msgstr "链接文档类型"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:410
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "链接已过期"
@@ -16686,7 +16695,7 @@ msgstr "每用户最大自动邮件报告数"
 msgid "Max signups allowed per hour"
 msgstr "每小时允许的最大注册数"
 
-#: frappe/core/doctype/doctype/doctype.py:1320
+#: frappe/core/doctype/doctype/doctype.py:1321
 #, python-brace-format
 msgid "Max width for type Currency is 100px in row {0}"
 msgstr "货币类型在行{0}的最大宽度为100px"
@@ -16697,7 +16706,7 @@ msgstr "货币类型在行{0}的最大宽度为100px"
 msgid "Maximum"
 msgstr "最大值"
 
-#: frappe/core/doctype/file/file.py:461
+#: frappe/core/doctype/file/file.py:482
 #, python-brace-format
 msgid "Maximum Attachment Limit of {0} has been reached for {1} {2}."
 msgstr "{1} {2}已达最大附件限制{0}"
@@ -16973,7 +16982,7 @@ msgstr "SEO元标题"
 msgid "Method"
 msgstr "方法"
 
-#: frappe/__init__.py:888
+#: frappe/__init__.py:891
 msgid "Method Not Allowed"
 msgstr "方法不允许"
 
@@ -17049,7 +17058,7 @@ msgstr "女士"
 msgid "Missing DocType"
 msgstr "缺少文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Missing Field"
 msgstr "缺少字段"
 
@@ -17874,7 +17883,7 @@ msgstr "新建{0}：{1}"
 msgid "New {} releases for the following apps are available"
 msgstr "以下应用有新版本{}可用"
 
-#: frappe/core/doctype/user/user.py:829
+#: frappe/core/doctype/user/user.py:849
 #, python-brace-format
 msgid "Newly created user {0} has no roles enabled."
 msgstr "新创建用户{0}未启用任何角色"
@@ -18165,7 +18174,7 @@ msgstr "{0}未指定名称"
 msgid "No New notifications"
 msgstr "无新通知"
 
-#: frappe/core/doctype/doctype/doctype.py:1763
+#: frappe/core/doctype/doctype/doctype.py:1764
 msgid "No Permissions Specified"
 msgstr "未指定权限"
 
@@ -18205,7 +18214,7 @@ msgstr "无结果"
 msgid "No Results found"
 msgstr "未找到结果"
 
-#: frappe/core/doctype/user/user.py:830
+#: frappe/core/doctype/user/user.py:850
 msgid "No Roles Specified"
 msgstr "未指定角色"
 
@@ -18217,7 +18226,7 @@ msgstr "未找到选择字段"
 msgid "No Suggestions"
 msgstr "无建议"
 
-#: frappe/desk/reportview.py:733
+#: frappe/desk/reportview.py:737
 msgid "No Tags"
 msgstr "无标签"
 
@@ -18368,7 +18377,7 @@ msgstr "列数"
 msgid "No of Rows"
 msgstr ""
 
-#: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
+#: frappe/__init__.py:1087 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
 msgid "No permission for {0}"
 msgstr "无{0}权限"
@@ -18379,7 +18388,7 @@ msgctxt "{0} = verb, {1} = object"
 msgid "No permission to '{0}' {1}"
 msgstr "无权限'{0}' {1}"
 
-#: frappe/model/db_query.py:1360
+#: frappe/model/db_query.py:1396
 #, python-brace-format
 msgid "No permission to read {0}"
 msgstr "无读取{0}的权限"
@@ -18492,7 +18501,7 @@ msgstr "标准化副本"
 msgid "Normalized Query"
 msgstr "标准化查询"
 
-#: frappe/core/doctype/user/user.py:1062 frappe/utils/oauth.py:322
+#: frappe/core/doctype/user/user.py:1105 frappe/utils/oauth.py:322
 #: frappe/website/doctype/web_form/web_form.py:854
 #: frappe/website/doctype/web_form/web_form.py:871
 msgid "Not Allowed"
@@ -18531,10 +18540,10 @@ msgstr "不相似"
 msgid "Not Linked to any record"
 msgstr "未关联任何记录"
 
-#: frappe/__init__.py:971 frappe/app.py:402 frappe/desk/calendar.py:28
-#: frappe/geo/utils.py:103
+#: frappe/__init__.py:974 frappe/app.py:402 frappe/desk/calendar.py:28
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
+#: frappe/website/doctype/web_form/web_form.py:993
 #: frappe/website/page_renderers/not_permitted_page.py:22
 #: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
@@ -18592,7 +18601,7 @@ msgstr ""
 msgid "Not a valid Comma Separated Value (CSV File)"
 msgstr "无效的逗号分隔值（CSV文件）"
 
-#: frappe/core/doctype/user/user.py:227
+#: frappe/core/doctype/user/user.py:228
 msgid "Not a valid User Image."
 msgstr "无效的用户图像"
 
@@ -18614,7 +18623,7 @@ msgstr "{0}不允许：{1}"
 msgid "Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"
 msgstr "不允许附加{0}文档，请在打印设置中启用'允许打印{0}'"
 
-#: frappe/core/doctype/doctype/doctype.py:342
+#: frappe/core/doctype/doctype/doctype.py:341
 msgid "Not allowed to create custom Virtual DocType."
 msgstr "不允许创建自定义虚拟文档类型"
 
@@ -18638,7 +18647,7 @@ msgstr "未找到"
 msgid "Not in Developer Mode"
 msgstr "未处于开发者模式"
 
-#: frappe/core/doctype/doctype/doctype.py:337
+#: frappe/core/doctype/doctype/doctype.py:336
 msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "未处于开发者模式！请在site_config.json中设置或创建'自定义'文档类型"
 
@@ -18653,12 +18662,17 @@ msgstr "未处于开发者模式！请在site_config.json中设置或创建'自�
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1009
+#: frappe/website/doctype/web_form/web_form.py:1012
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "不允许"
 
-#: frappe/model/db_query.py:1634
+#: frappe/model/db_query.py:996
+#, python-brace-format
+msgid "Not permitted to filter by {0}"
+msgstr ""
+
+#: frappe/model/db_query.py:1670
 #, python-brace-format
 msgid "Not permitted to sort or group by {0}"
 msgstr "不允许按 {0} 排序或分组"
@@ -18949,7 +18963,7 @@ msgstr "组数量"
 msgid "Number of Queries"
 msgstr "查询次数"
 
-#: frappe/core/doctype/doctype/doctype.py:442
+#: frappe/core/doctype/doctype/doctype.py:441
 #: frappe/public/js/frappe/doctype/index.js:66
 #, python-brace-format
 msgid "Number of attachment fields are more than {}, limit updated to {}."
@@ -19245,7 +19259,7 @@ msgstr "{1}章节已存在名为{0}的子页面，移动前请先重命名子页
 msgid "Only 200 inserts allowed in one request"
 msgstr "单次请求最多允许200条插入"
 
-#: frappe/email/doctype/email_queue/email_queue.py:94
+#: frappe/email/doctype/email_queue/email_queue.py:95
 msgid "Only Administrator can delete Email Queue"
 msgstr "仅管理员可删除邮件队列"
 
@@ -19266,7 +19280,7 @@ msgstr "仅管理员可使用记录器"
 msgid "Only Allow Edit For"
 msgstr "仅允许编辑"
 
-#: frappe/core/doctype/doctype/doctype.py:1598
+#: frappe/core/doctype/doctype/doctype.py:1599
 msgid "Only Options allowed for Data field are:"
 msgstr "数据字段仅允许以下选项："
 
@@ -19275,7 +19289,7 @@ msgstr "数据字段仅允许以下选项："
 msgid "Only Send Records Updated in Last X Hours"
 msgstr "仅发送最近X小时更新的记录"
 
-#: frappe/core/doctype/file/file.py:202
+#: frappe/core/doctype/file/file.py:223
 msgid "Only System Managers can make this file public."
 msgstr "只有系统管理员才能将此文件设为公开。"
 
@@ -19317,11 +19331,11 @@ msgstr "仅可设置一个{0}为主项"
 msgid "Only pending invitations can be resent"
 msgstr ""
 
-#: frappe/desk/reportview.py:381
+#: frappe/desk/reportview.py:385
 msgid "Only reports of type Report Builder can be deleted"
 msgstr "仅报表生成器类型的报表可删除"
 
-#: frappe/desk/reportview.py:341
+#: frappe/desk/reportview.py:345
 msgid "Only reports of type Report Builder can be edited"
 msgstr "仅报表生成器类型的报表可编辑"
 
@@ -19507,7 +19521,7 @@ msgstr "选项2"
 msgid "Option 3"
 msgstr "选项3"
 
-#: frappe/core/doctype/doctype/doctype.py:1616
+#: frappe/core/doctype/doctype/doctype.py:1617
 #, python-brace-format
 msgid "Option {0} for field {1} is not a child table"
 msgstr "字段{1}的选项{0}不是子表"
@@ -19548,7 +19562,7 @@ msgstr "可选：当表达式为真时发送警报"
 msgid "Options"
 msgstr "选项"
 
-#: frappe/core/doctype/doctype/doctype.py:1345
+#: frappe/core/doctype/doctype/doctype.py:1346
 msgid "Options 'Dynamic Link' type of field must point to another Link Field with options as 'DocType'"
 msgstr "字段的'动态链接'类型选项必须指向另一个选项为'文档类型'的链接字段"
 
@@ -19557,7 +19571,7 @@ msgstr "字段的'动态链接'类型选项必须指向另一个选项为'文档
 msgid "Options Help"
 msgstr "选项说明"
 
-#: frappe/core/doctype/doctype/doctype.py:1638
+#: frappe/core/doctype/doctype/doctype.py:1639
 msgid "Options for Rating field can range from 3 to 10"
 msgstr "评分字段选项范围应为3至10"
 
@@ -19565,7 +19579,7 @@ msgstr "评分字段选项范围应为3至10"
 msgid "Options for select. Each option on a new line."
 msgstr "选择项选项。每个选项单独一行。"
 
-#: frappe/core/doctype/doctype/doctype.py:1361
+#: frappe/core/doctype/doctype/doctype.py:1362
 #, python-brace-format
 msgid "Options for {0} must be set before setting the default value."
 msgstr "在设置默认值前必须先设置{0}的选项"
@@ -19963,11 +19977,11 @@ msgstr "父字段"
 
 #. Label of a Data field in DocType 'DocType'
 #: frappe/core/doctype/doctype/doctype.json:483
-#: frappe/core/doctype/doctype/doctype.py:927
+#: frappe/core/doctype/doctype/doctype.py:928
 msgid "Parent Field (Tree)"
 msgstr "父字段（树形）"
 
-#: frappe/core/doctype/doctype/doctype.py:933
+#: frappe/core/doctype/doctype/doctype.py:934
 msgid "Parent Field must be a valid fieldname"
 msgstr "父字段必须是有效字段名"
 
@@ -19976,7 +19990,7 @@ msgstr "父字段必须是有效字段名"
 msgid "Parent Label"
 msgstr "父标签"
 
-#: frappe/core/doctype/doctype/doctype.py:1175
+#: frappe/core/doctype/doctype/doctype.py:1176
 msgid "Parent Missing"
 msgstr "缺少父级"
 
@@ -20062,7 +20076,7 @@ msgstr "被动"
 msgid "Password"
 msgstr "密码"
 
-#: frappe/core/doctype/user/user.py:409 frappe/core/doctype/user/user.py:1138
+#: frappe/core/doctype/user/user.py:410 frappe/core/doctype/user/user.py:1181
 msgid "Password Reset"
 msgstr "密码重置"
 
@@ -20097,7 +20111,7 @@ msgstr "邮件账户缺少密码"
 msgid "Password not found for {0} {1} {2}"
 msgstr "未找到{0}{1}{2}的密码"
 
-#: frappe/core/doctype/user/user.py:1299
+#: frappe/core/doctype/user/user.py:1342
 msgid "Password requirements not met"
 msgstr "不满足密码要求"
 
@@ -20109,7 +20123,7 @@ msgstr "密码已设置"
 msgid "Password size exceeded the maximum allowed size"
 msgstr "密码长度超过允许的最大值"
 
-#: frappe/core/doctype/user/user.py:911
+#: frappe/core/doctype/user/user.py:931
 msgid "Password size exceeded the maximum allowed size."
 msgstr "密码长度超过允许的最大值"
 
@@ -20337,8 +20351,8 @@ msgstr "权限类型"
 msgid "Permissions"
 msgstr "权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1854
-#: frappe/core/doctype/doctype/doctype.py:1864
+#: frappe/core/doctype/doctype/doctype.py:1855
+#: frappe/core/doctype/doctype/doctype.py:1865
 msgid "Permissions Error"
 msgstr "权限错误"
 
@@ -20506,7 +20520,7 @@ msgstr "请添加邮件主题"
 msgid "Please add a valid comment."
 msgstr "请添加有效评论"
 
-#: frappe/core/doctype/user/user.py:1109
+#: frappe/core/doctype/user/user.py:1152
 msgid "Please ask your administrator to verify your sign-up"
 msgstr "请让管理员验证您的注册"
 
@@ -20536,7 +20550,7 @@ msgstr "请检查仪表板图表设置的筛选值：{}"
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "请检查为字段{0}设置的“提取自”的值"
 
-#: frappe/core/doctype/user/user.py:1107
+#: frappe/core/doctype/user/user.py:1150
 msgid "Please check your email for verification"
 msgstr "请检查您的邮箱进行验证"
 
@@ -20778,7 +20792,7 @@ msgstr "请选择有效日期筛选器"
 msgid "Please select applicable Doctypes"
 msgstr "请选择适用的文档类型"
 
-#: frappe/model/db_query.py:1596
+#: frappe/model/db_query.py:1632
 #, python-brace-format
 msgid "Please select atleast 1 column from {0} to sort/group"
 msgstr "请从{0}至少选择1列进行排序/分组"
@@ -20822,7 +20836,7 @@ msgstr "请设置筛选条件"
 msgid "Please set filters value in Report Filter table."
 msgstr "请在报表筛选表中设置筛选值"
 
-#: frappe/model/naming.py:569
+#: frappe/model/naming.py:572
 msgid "Please set the document name"
 msgstr "请设置文档名称"
 
@@ -20842,7 +20856,7 @@ msgstr "通过短信设置将其设为认证方法前请先设置短信"
 msgid "Please setup a message first"
 msgstr "请先设置消息"
 
-#: frappe/core/doctype/user/user.py:374
+#: frappe/core/doctype/user/user.py:375
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "请在设置 > 邮件账户中设置默认外发邮件账户"
 
@@ -21033,12 +21047,12 @@ msgstr "归档在{0}下的文章"
 msgid "Precision"
 msgstr "精度"
 
-#: frappe/core/doctype/doctype/doctype.py:1647
+#: frappe/core/doctype/doctype/doctype.py:1648
 #, python-brace-format
 msgid "Precision ({0}) for {1} cannot be greater than its length ({2})."
 msgstr "{1}的精度（{0}）不能大于其长度（{2}）。"
 
-#: frappe/core/doctype/doctype/doctype.py:1378
+#: frappe/core/doctype/doctype/doctype.py:1379
 msgid "Precision should be between 1 and 6"
 msgstr "精度应介于1到6之间"
 
@@ -21505,7 +21519,7 @@ msgstr "仍然继续"
 msgid "Processing"
 msgstr "处理中"
 
-#: frappe/email/doctype/email_queue/email_queue.py:477
+#: frappe/email/doctype/email_queue/email_queue.py:507
 msgid "Processing..."
 msgstr "处理中..."
 
@@ -21575,7 +21589,7 @@ msgstr "属性类型"
 msgid "Protect Attached Files"
 msgstr "保护上传的附件（文件）"
 
-#: frappe/core/doctype/file/file.py:647
+#: frappe/core/doctype/file/file.py:675
 msgid "Protected File"
 msgstr "受保护文件"
 
@@ -21633,7 +21647,7 @@ msgstr "公共文件(MB)"
 msgid "Public Files Backup:"
 msgstr "公共文件备份："
 
-#: frappe/core/doctype/security_settings/security_settings.py:104
+#: frappe/core/doctype/security_settings/security_settings.py:102
 msgid "Public Policy URL must start with https://"
 msgstr "公共策略 URL 必须以 https:// 开头"
 
@@ -22256,7 +22270,7 @@ msgstr "记录器建议索引"
 msgid "Records for following doctypes will be filtered"
 msgstr "以下文档类型的记录将被过滤"
 
-#: frappe/core/doctype/doctype/doctype.py:1586
+#: frappe/core/doctype/doctype/doctype.py:1587
 msgid "Recursive Fetch From"
 msgstr "递归获取自"
 
@@ -22595,7 +22609,7 @@ msgstr "正在刷新"
 msgid "Refreshing..."
 msgstr "刷新中..."
 
-#: frappe/core/doctype/user/user.py:1069
+#: frappe/core/doctype/user/user.py:1112
 msgid "Registered but disabled"
 msgstr "已注册但已禁用"
 
@@ -22778,7 +22792,7 @@ msgstr "重命名字段名"
 msgid "Rename {0}"
 msgstr "重命名{0}"
 
-#: frappe/core/doctype/doctype/doctype.py:702
+#: frappe/core/doctype/doctype/doctype.py:703
 msgid "Renamed files and replaced code in controllers, please check!"
 msgstr "已重命名文件并替换控制器代码，请检查！"
 
@@ -23022,7 +23036,7 @@ msgstr "报告类型"
 msgid "Report View"
 msgstr "报告视图"
 
-#: frappe/core/doctype/doctype/doctype.py:1829
+#: frappe/core/doctype/doctype/doctype.py:1830
 msgid "Report cannot be set for Single types"
 msgstr "单类型不能设置报告"
 
@@ -23066,7 +23080,7 @@ msgstr "超过10列的报告在横向模式下显示更佳。"
 msgid "Report {0}"
 msgstr "报告{0}"
 
-#: frappe/desk/reportview.py:388
+#: frappe/desk/reportview.py:392
 #, python-brace-format
 msgid "Report {0} deleted"
 msgstr "报告{0}已删除"
@@ -23076,7 +23090,7 @@ msgstr "报告{0}已删除"
 msgid "Report {0} is disabled"
 msgstr "报告{0}已禁用"
 
-#: frappe/desk/reportview.py:365
+#: frappe/desk/reportview.py:369
 #, python-brace-format
 msgid "Report {0} saved"
 msgstr "报告{0}已保存"
@@ -23593,7 +23607,7 @@ msgstr "角色配置"
 msgid "Role and Level"
 msgstr "角色与级别"
 
-#: frappe/core/doctype/user/user.py:323
+#: frappe/core/doctype/user/user.py:324
 #, python-brace-format
 msgid "Role has been set as per the user type {0}"
 msgstr "已根据用户类型{0}设置角色"
@@ -23722,8 +23736,8 @@ msgstr "行"
 msgid "Row #"
 msgstr "行号"
 
-#: frappe/core/doctype/doctype/doctype.py:1852
-#: frappe/core/doctype/doctype/doctype.py:1862
+#: frappe/core/doctype/doctype/doctype.py:1853
+#: frappe/core/doctype/doctype/doctype.py:1863
 #, python-brace-format
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "行号{0}：非管理员用户不能为自定义文档类型设置角色{1}"
@@ -23733,7 +23747,7 @@ msgstr "行号{0}：非管理员用户不能为自定义文档类型设置角色
 msgid "Row #{0}:"
 msgstr "行号{0}："
 
-#: frappe/core/doctype/doctype/doctype.py:503
+#: frappe/core/doctype/doctype/doctype.py:502
 #, python-brace-format
 msgid "Row #{}: Fieldname is required"
 msgstr "行号{}：字段名必填"
@@ -24368,7 +24382,7 @@ msgstr "搜索结果："
 msgid "Search by filename or extension"
 msgstr "按文件名或扩展名搜索"
 
-#: frappe/core/doctype/doctype/doctype.py:1445
+#: frappe/core/doctype/doctype/doctype.py:1446
 #, python-brace-format
 msgid "Search field {0} is not valid"
 msgstr "搜索字段 {0} 无效"
@@ -24470,11 +24484,11 @@ msgstr "章节标题"
 msgid "Section must have at least one column"
 msgstr "章节必须包含至少一列"
 
-#: frappe/core/doctype/user/user.py:1466
+#: frappe/core/doctype/user/user.py:1509
 msgid "Security Alert: Your account is being impersonated"
 msgstr "安全警报：您的科目正被模拟登录"
 
-#: frappe/core/doctype/user/user.py:296
+#: frappe/core/doctype/user/user.py:297
 msgid "Security Alert: Your password has been changed."
 msgstr "安全警报：您的密码已被更改。"
 
@@ -24795,11 +24809,11 @@ msgstr "选择字段以编辑属性"
 msgid "Select a group {0} first."
 msgstr "请先选择{0}组。"
 
-#: frappe/core/doctype/doctype/doctype.py:1962
+#: frappe/core/doctype/doctype/doctype.py:1963
 msgid "Select a valid Sender Field for creating documents from Email"
 msgstr "选择有效的发件人字段以从邮件创建文档"
 
-#: frappe/core/doctype/doctype/doctype.py:1946
+#: frappe/core/doctype/doctype/doctype.py:1947
 msgid "Select a valid Subject field for creating documents from Email"
 msgstr "选择有效的主题字段以从邮件创建文档"
 
@@ -25122,7 +25136,7 @@ msgstr "发件人邮箱"
 msgid "Sender Email Field"
 msgstr "发件人邮箱字段"
 
-#: frappe/core/doctype/doctype/doctype.py:1965
+#: frappe/core/doctype/doctype/doctype.py:1966
 msgid "Sender Field should have Email in options"
 msgstr "发件人字段应包含邮箱选项"
 
@@ -25219,7 +25233,7 @@ msgstr "{} 的序列已更新"
 msgid "Series counter for {} updated to {} successfully"
 msgstr "{} 的序列计数器已成功更新至 {}"
 
-#: frappe/core/doctype/doctype/doctype.py:1103
+#: frappe/core/doctype/doctype/doctype.py:1104
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.py:170
 #, python-brace-format
 msgid "Series {0} already used in {1}"
@@ -26047,7 +26061,7 @@ msgstr "侧边栏与评论"
 msgid "Sign Up and Confirmation"
 msgstr "注册与确认"
 
-#: frappe/core/doctype/user/user.py:1062
+#: frappe/core/doctype/user/user.py:1105
 msgid "Sign Up is disabled"
 msgstr "注册功能已禁用"
 
@@ -26380,7 +26394,7 @@ msgstr "排序选项"
 msgid "Sort Order"
 msgstr "排序顺序"
 
-#: frappe/core/doctype/doctype/doctype.py:1528
+#: frappe/core/doctype/doctype/doctype.py:1529
 #, python-brace-format
 msgid "Sort field {0} must be a valid fieldname"
 msgstr "排序字段{0}必须是有效字段名称"
@@ -26459,7 +26473,7 @@ msgstr "指定允许嵌入此表单的域名或来源，每行输入一个域名
 msgid "Splash Image"
 msgstr "启动画面图片"
 
-#: frappe/desk/reportview.py:478
+#: frappe/desk/reportview.py:482
 #: frappe/public/js/frappe/web_form/web_form_list.js:197
 #: frappe/templates/print_formats/standard_macros.html:44
 msgid "Sr"
@@ -26496,7 +26510,7 @@ msgstr "标准"
 msgid "Standard DocType can not be deleted."
 msgstr "标准文档类型不可删除"
 
-#: frappe/core/doctype/doctype/doctype.py:230
+#: frappe/core/doctype/doctype/doctype.py:229
 msgid "Standard DocType cannot have default print format, use Customize Form"
 msgstr "标准文档类型不能设置默认打印格式，请使用表单定制功能"
 
@@ -26516,11 +26530,11 @@ msgstr "标准打印格式不可更新"
 msgid "Standard Print Style cannot be changed. Please duplicate to edit."
 msgstr "标准打印样式不可修改，请复制后编辑副本"
 
-#: frappe/desk/reportview.py:378
+#: frappe/desk/reportview.py:382
 msgid "Standard Reports cannot be deleted"
 msgstr "标准报表不可删除"
 
-#: frappe/desk/reportview.py:338
+#: frappe/desk/reportview.py:342
 msgid "Standard Reports cannot be edited"
 msgstr "标准报表不可编辑"
 
@@ -26823,7 +26837,7 @@ msgstr "直线排列的按键容易猜测"
 msgid "Strip EXIF tags from uploaded images"
 msgstr "去除上传图片的EXIF标签"
 
-#: frappe/public/js/frappe/form/controls/password.js:89
+#: frappe/public/js/frappe/form/controls/password.js:91
 msgid "Strong"
 msgstr "强"
 
@@ -26898,7 +26912,7 @@ msgstr "主题"
 msgid "Subject Field"
 msgstr "主题字段"
 
-#: frappe/core/doctype/doctype/doctype.py:1955
+#: frappe/core/doctype/doctype/doctype.py:1956
 msgid "Subject Field type should be Data, Text, Long Text, Small Text, Text Editor"
 msgstr "主题字段类型应为数据、文本、长文本、小文本或文本编辑器"
 
@@ -27167,7 +27181,7 @@ msgstr "建议优化"
 msgid "Suggested Indexes"
 msgstr "建议索引"
 
-#: frappe/core/doctype/user/user.py:720
+#: frappe/core/doctype/user/user.py:740
 #, python-brace-format
 msgid "Suggested Username: {0}"
 msgstr "建议用户名：{0}"
@@ -27600,7 +27614,7 @@ msgstr "表格字段"
 msgid "Table Fieldname"
 msgstr "表字段名"
 
-#: frappe/core/doctype/doctype/doctype.py:1181
+#: frappe/core/doctype/doctype/doctype.py:1182
 msgid "Table Fieldname Missing"
 msgstr "表字段名缺失"
 
@@ -27618,7 +27632,7 @@ msgstr "表格HTML"
 msgid "Table MultiSelect"
 msgstr "表格多选"
 
-#: frappe/desk/search.py:349
+#: frappe/desk/search.py:347
 #, python-brace-format
 msgid "Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 msgstr "Table MultiSelect 需要一个至少包含一个链接字段的表，但在 {0} 中未找到"
@@ -27744,7 +27758,7 @@ msgstr "模板警告"
 msgid "Templates"
 msgstr "模板"
 
-#: frappe/core/doctype/user/user.py:1075
+#: frappe/core/doctype/user/user.py:1118
 msgid "Temporarily Disabled"
 msgstr "已临时禁用"
 
@@ -27870,12 +27884,12 @@ msgstr "从Google Cloud Console的 <a href=\"https://console.cloud.google.com/ap
 msgid "The Condition '{0}' is invalid"
 msgstr "条件'{0}'无效"
 
-#: frappe/core/doctype/file/file.py:983
+#: frappe/core/doctype/file/file.py:1011
 msgid "The File URL does not belong to this File record"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:339
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:360
 msgid "The File URL you've entered is incorrect"
 msgstr "输入的文件URL不正确"
 
@@ -27887,7 +27901,7 @@ msgstr "下次计划日期不能晚于结束日期"
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "站点配置中缺少推送中继服务器URL键值(`push_relay_server_url`)"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:372
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "该请求的用户记录因系统管理员未操作已被自动删除"
 
@@ -27957,17 +27971,17 @@ msgstr "所选文档类型为子表，需指定父文档类型"
 msgid "The email button is enabled for the user in the document."
 msgstr "单据中已为用户启用电子邮件按钮。"
 
-#: frappe/desk/search.py:361
+#: frappe/desk/search.py:359
 #, python-brace-format
 msgid "The field {0} in {1} does not allow ignoring user permissions"
 msgstr "字段 {0} 在 {1} 中不允许忽略用户权限"
 
-#: frappe/desk/search.py:374
+#: frappe/desk/search.py:372
 #, python-brace-format
 msgid "The field {0} in {1} links to {2} and not {3}"
 msgstr "字段 {0} 在 {1} 中链接到 {2} 而不是 {3}"
 
-#: frappe/core/doctype/file/file.py:265
+#: frappe/core/doctype/file/file.py:286
 msgid "The fieldname you've specified in Attached To Field is invalid"
 msgstr "在'附加到字段'中指定的字段名无效"
 
@@ -28034,7 +28048,7 @@ msgstr "您的账户密码已过期"
 msgid "The print button is enabled for the user in the document."
 msgstr "打印按钮已对该用户在单据中启用。"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:402
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "已启动删除与{1}相关的{0}数据流程"
@@ -28053,11 +28067,11 @@ msgstr "从Google Cloud Console的<a href=\"https://console.cloud.google.com/api
 msgid "The report you requested has been generated.<br><br>Click here to download:<br><a href='{0}'>{0}</a><br><br>This link will expire in {1} hours."
 msgstr "您请求的报告已生成。<br><br>点击此处下载：<br><a href='{0}'>{0}</a><br><br>此链接将在{1}小时后过期。"
 
-#: frappe/core/doctype/user/user.py:1033
+#: frappe/core/doctype/user/user.py:1053
 msgid "The reset password link has been expired"
 msgstr "密码重置链接已过期"
 
-#: frappe/core/doctype/user/user.py:1035
+#: frappe/core/doctype/user/user.py:1055
 msgid "The reset password link has either been used before or is invalid"
 msgstr "密码重置链接已使用或无效"
 
@@ -28180,7 +28194,7 @@ msgstr "队列中已有{0}个相同筛选条件的任务："
 msgid "There can be only 9 Page Break fields in a Web Form"
 msgstr "Web表单中最多允许9个分页符字段"
 
-#: frappe/core/doctype/doctype/doctype.py:1421
+#: frappe/core/doctype/doctype/doctype.py:1422
 msgid "There can be only one Fold in a form"
 msgstr "表单中只能有一个折叠区域"
 
@@ -28197,7 +28211,7 @@ msgstr "没有可供导出的数据"
 msgid "There is nothing new to show you right now."
 msgstr "当前没有新内容显示"
 
-#: frappe/core/doctype/file/file.py:799 frappe/utils/file_manager.py:384
+#: frappe/core/doctype/file/file.py:827 frappe/utils/file_manager.py:384
 #, python-brace-format
 msgid "There is some problem with the file url: {0}"
 msgstr "文件URL存在问题：{0}"
@@ -28273,11 +28287,11 @@ msgstr "第三方认证"
 msgid "This Currency is disabled. Enable to use in transactions"
 msgstr "本货币已禁用，启用后方可用于交易"
 
-#: frappe/geo/utils.py:90
+#: frappe/geo/utils.py:86
 msgid "This Doctype does not contain latitude and longitude fields"
 msgstr "该文档类型不包含经纬度字段"
 
-#: frappe/geo/utils.py:73
+#: frappe/geo/utils.py:70
 msgid "This Doctype does not contain location fields"
 msgstr "该文档类型不包含位置字段"
 
@@ -28289,7 +28303,7 @@ msgstr "此看板将为私有"
 msgid "This Month"
 msgstr "本月"
 
-#: frappe/core/doctype/file/file.py:521
+#: frappe/core/doctype/file/file.py:542
 msgid "This PDF cannot be uploaded as it contains unsafe content."
 msgstr "此PDF文件因包含不安全内容而无法上传。"
 
@@ -28317,7 +28331,7 @@ msgstr "本年"
 msgid "This action is irreversible. Do you wish to continue?"
 msgstr "此操作不可逆，是否继续？"
 
-#: frappe/__init__.py:967
+#: frappe/__init__.py:970
 #, python-brace-format
 msgid "This action is only allowed for {}"
 msgstr "此操作仅允许{}执行"
@@ -28346,7 +28360,7 @@ msgstr "设置后所有用户可见此图表"
 msgid "This doctype has no orphan fields to trim"
 msgstr "该文档类型没有冗余字段需要清理"
 
-#: frappe/core/doctype/doctype/doctype.py:1049
+#: frappe/core/doctype/doctype/doctype.py:1050
 msgid "This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
 msgstr "该文档类型有待迁移，修改前请运行'bench migrate'以避免丢失更改"
 
@@ -28413,9 +28427,9 @@ msgstr "仅当定义的字段有值或规则成立时显示该字段（示例）
 "eval:doc.myfield=='我的值'\n"
 "eval:doc.age&gt;18"
 
-#: frappe/core/doctype/file/file.py:646
-msgid "This file is attached to a protected document and cannot be deleted."
-msgstr "该文件已关联至受保护文档，不可删除。"
+#: frappe/core/doctype/file/file.py:674
+msgid "This file is attached to a protected document and cannot be changed or deleted."
+msgstr ""
 
 #: frappe/public/js/frappe/file_uploader/FilePreview.vue:76
 msgid "This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
@@ -28495,7 +28509,7 @@ msgstr "与常见密码相似"
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "使用此前缀的最后创建交易编号"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:411
 msgid "This link has already been activated for verification."
 msgstr "此链接已完成验证激活"
 
@@ -28535,7 +28549,7 @@ msgstr "本报告生成于{0}"
 msgid "This report was generated {0}."
 msgstr "本报告生成于{0}"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:118
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:119
 msgid "This request has not yet been approved by the user."
 msgstr "此请求尚未获得用户批准"
 
@@ -28595,7 +28609,7 @@ msgstr "此操作将重置导览并展示给所有用户，是否继续？"
 msgid "This will terminate the job immediately and might be dangerous, are you sure? "
 msgstr "此操作将立即终止作业，可能存在风险，是否继续？"
 
-#: frappe/core/doctype/user/user.py:1308
+#: frappe/core/doctype/user/user.py:1351
 msgid "Throttled"
 msgstr "已限流"
 
@@ -28745,11 +28759,11 @@ msgstr "时间线链接"
 msgid "Timeline Name"
 msgstr "时间线名称"
 
-#: frappe/core/doctype/doctype/doctype.py:1516
+#: frappe/core/doctype/doctype/doctype.py:1517
 msgid "Timeline field must be a Link or Dynamic Link"
 msgstr "时间线字段必须为链接或动态链接类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1512
+#: frappe/core/doctype/doctype/doctype.py:1513
 msgid "Timeline field must be a valid fieldname"
 msgstr "时间线字段必须是有效字段名"
 
@@ -28850,7 +28864,7 @@ msgstr "标题字段"
 msgid "Title Prefix"
 msgstr "标题前缀"
 
-#: frappe/core/doctype/doctype/doctype.py:1453
+#: frappe/core/doctype/doctype/doctype.py:1454
 msgid "Title field must be a valid fieldname"
 msgstr "标题字段必须是有效字段名"
 
@@ -29099,7 +29113,7 @@ msgstr "后台作业队列过长({0})，请稍后重试"
 msgid "Too many requests. Please try again later."
 msgstr ""
 
-#: frappe/core/doctype/user/user.py:1077
+#: frappe/core/doctype/user/user.py:1120
 msgid "Too many users signed up recently, so the registration is disabled. Please try back in an hour"
 msgstr "近期注册用户过多，注册功能已临时关闭。请一小时后重试"
 
@@ -29610,7 +29624,7 @@ msgstr "用户授权后接收授权码及错误响应的URI。通常为客户端
 msgid "URL"
 msgstr "URL"
 
-#: frappe/core/doctype/security_settings/security_settings.py:116
+#: frappe/core/doctype/security_settings/security_settings.py:114
 msgid "URL contact must start with https://"
 msgstr "URL 联系方式必须以 https:// 开头"
 
@@ -29619,7 +29633,7 @@ msgstr "URL 联系方式必须以 https:// 开头"
 msgid "URL for documentation or help"
 msgstr "文档或帮助链接"
 
-#: frappe/core/doctype/file/file.py:350
+#: frappe/core/doctype/file/file.py:371
 msgid "URL must start with http:// or https://"
 msgstr "URL必须以http://或https://开头"
 
@@ -29672,7 +29686,7 @@ msgstr "缺少邮件账户配置。请通过设置>邮件账户配置默认账�
 msgid "Unable to update event"
 msgstr "无法更新事件"
 
-#: frappe/core/doctype/file/file.py:610
+#: frappe/core/doctype/file/file.py:631
 #, python-brace-format
 msgid "Unable to write file format for {0}"
 msgstr "无法写入{0}的文件格式"
@@ -29784,7 +29798,7 @@ msgstr "取消全选"
 msgid "Unshared"
 msgstr "取消共享"
 
-#: frappe/email/queue.py:67
+#: frappe/email/queue.py:70
 msgid "Unsubscribe"
 msgstr "取消订阅"
 
@@ -29804,7 +29818,7 @@ msgstr "退订参数"
 #: frappe/contacts/doctype/contact/contact.json:169
 #: frappe/core/doctype/user/user.json:184
 #: frappe/email/doctype/email_group_member/email_group_member.json:39
-#: frappe/email/queue.py:123
+#: frappe/email/queue.py:134
 msgid "Unsubscribed"
 msgstr "已退订"
 
@@ -29951,7 +29965,7 @@ msgctxt "Freeze message while updating a document"
 msgid "Updating"
 msgstr "正在更新"
 
-#: frappe/email/doctype/email_queue/email_queue.py:476
+#: frappe/email/doctype/email_queue/email_queue.py:506
 msgid "Updating Email Queue Statuses. The emails will be picked up in the next scheduled run."
 msgstr "正在更新邮件队列状态。邮件将在下次计划任务中处理"
 
@@ -30460,17 +30474,17 @@ msgstr "邮箱为{0}的用户不存在"
 msgid "User with email: {0} does not exist in the system. Please ask 'System Administrator' to create the user for you."
 msgstr "系统中不存在邮箱为{0}的用户。请联系系统管理员创建"
 
-#: frappe/core/doctype/user/user.py:487
+#: frappe/core/doctype/user/user.py:488
 #, python-brace-format
 msgid "User {0} cannot be deleted"
 msgstr "用户{0}不可删除"
 
-#: frappe/core/doctype/user/user.py:273
+#: frappe/core/doctype/user/user.py:274
 #, python-brace-format
 msgid "User {0} cannot be disabled"
 msgstr "用户{0}不可禁用"
 
-#: frappe/core/doctype/user/user.py:574
+#: frappe/core/doctype/user/user.py:577
 #, python-brace-format
 msgid "User {0} cannot be renamed"
 msgstr "用户{0}不可重命名"
@@ -30491,17 +30505,17 @@ msgid "User {0} does not have the permission to create a Workspace."
 msgstr "用户{0}无创建工作区权限"
 
 #: frappe/templates/emails/data_deletion_approval.html:1
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:108
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:109
 #, python-brace-format
 msgid "User {0} has requested for data deletion"
 msgstr "用户{0}已提交数据删除请求"
 
-#: frappe/core/doctype/user/user.py:1461
+#: frappe/core/doctype/user/user.py:1504
 #, python-brace-format
 msgid "User {0} has started an impersonation session as you. <br><br><b>Reason provided:</b> {1}"
 msgstr "用户 {0} 已开始以您的身份进行模拟登录。<br><br><b>提供的原因：</b>{1}"
 
-#: frappe/core/doctype/user/user.py:1443
+#: frappe/core/doctype/user/user.py:1486
 #, python-brace-format
 msgid "User {0} impersonated as {1}"
 msgstr "用户{0}正模拟{1}身份"
@@ -30534,7 +30548,7 @@ msgstr "用户信息URI"
 msgid "Username"
 msgstr "用户名"
 
-#: frappe/core/doctype/user/user.py:657
+#: frappe/core/doctype/user/user.py:677
 #, python-brace-format
 msgid "Username {0} already exists"
 msgstr "用户名{0}已存在"
@@ -30980,7 +30994,7 @@ msgstr "警告：在{1}相关表中无法找到{0}"
 msgid "Warning: Updating counter may lead to document name conflicts if not done properly"
 msgstr "警告：计数器更新不当可能导致文档名称冲突"
 
-#: frappe/core/doctype/doctype/doctype.py:456
+#: frappe/core/doctype/doctype/doctype.py:455
 msgid "Warning: Usage of 'format:' is discouraged."
 msgstr "警告：不建议使用 'format:'。"
 
@@ -31015,7 +31029,7 @@ msgstr "已收到您下载与{1}关联的{0}数据的请求"
 msgid "We've received your query!"
 msgstr "已收到您的查询！"
 
-#: frappe/public/js/frappe/form/controls/password.js:87
+#: frappe/public/js/frappe/form/controls/password.js:89
 msgid "Weak"
 msgstr "弱"
 
@@ -31253,7 +31267,7 @@ msgstr "网站脚本"
 msgid "Website Search Field"
 msgstr "网站搜索字段"
 
-#: frappe/core/doctype/doctype/doctype.py:1500
+#: frappe/core/doctype/doctype/doctype.py:1501
 msgid "Website Search Field must be a valid fieldname"
 msgstr "网站搜索字段必须是有效字段名"
 
@@ -31432,11 +31446,11 @@ msgstr "欢迎URL"
 msgid "Welcome Workspace"
 msgstr "欢迎工作区"
 
-#: frappe/core/doctype/user/user.py:366
+#: frappe/core/doctype/user/user.py:367
 msgid "Welcome email sent"
 msgstr "欢迎邮件已发送"
 
-#: frappe/core/doctype/user/user.py:427
+#: frappe/core/doctype/user/user.py:428
 #, python-brace-format
 msgid "Welcome to {0}"
 msgstr "欢迎使用{0}"
@@ -31946,7 +31960,7 @@ msgstr "您无权编辑此报表"
 
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
-#: frappe/desk/reportview.py:467 frappe/desk/reportview.py:470
+#: frappe/desk/reportview.py:471 frappe/desk/reportview.py:474
 #: frappe/permissions.py:630
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
@@ -31980,9 +31994,17 @@ msgstr "未登录状态下无权访问此页面"
 msgid "You are not permitted to access this page."
 msgstr "您无权访问此页面"
 
-#: frappe/__init__.py:885
+#: frappe/__init__.py:888
 msgid "You are not permitted to access this resource. Login to access"
 msgstr "您无权访问此资源。请登录后访问"
+
+#: frappe/geo/utils.py:90
+msgid "You are not permitted to read the latitude and longitude fields"
+msgstr ""
+
+#: frappe/geo/utils.py:73
+msgid "You are not permitted to read the location field"
+msgstr ""
 
 #: frappe/core/doctype/sms_settings/sms_settings.py:72
 msgid "You are not permitted to send SMS"
@@ -32041,7 +32063,7 @@ msgstr "浏览此页面后可继续进行初始化设置"
 msgid "You can disable this {0} instead of deleting it."
 msgstr "可禁用{0}而非删除"
 
-#: frappe/core/doctype/file/file.py:927
+#: frappe/core/doctype/file/file.py:955
 msgid "You can increase the limit from System Settings."
 msgstr "可在系统设置中提高限制"
 
@@ -32207,7 +32229,7 @@ msgstr "您的评审点数不足"
 msgid "You do not have import permission for {0}"
 msgstr "您没有 {0} 的导入权限"
 
-#: frappe/core/doctype/file/file.py:253
+#: frappe/core/doctype/file/file.py:274
 msgid "You do not have permission to access this file"
 msgstr ""
 
@@ -32234,8 +32256,8 @@ msgstr "您无权取消所有关联文档"
 msgid "You don't have access to Report: {0}"
 msgstr "您无权访问报表：{0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1078
-#: frappe/website/doctype/web_form/web_form.py:1124
+#: frappe/website/doctype/web_form/web_form.py:1081
+#: frappe/website/doctype/web_form/web_form.py:1127
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "您无权访问{0}文档类型"
@@ -32244,11 +32266,11 @@ msgstr "您无权访问{0}文档类型"
 msgid "You don't have permission to access this file"
 msgstr "您无权访问此文件"
 
-#: frappe/desk/reportview.py:347
+#: frappe/desk/reportview.py:351
 msgid "You don't have permission to create Report records."
 msgstr ""
 
-#: frappe/desk/reportview.py:350
+#: frappe/desk/reportview.py:354
 #, python-brace-format
 msgid "You don't have permission to create report for {0}"
 msgstr ""
@@ -32346,7 +32368,7 @@ msgstr "您最后编辑了此单据"
 msgid "You must add atleast one link."
 msgstr "必须添加至少一个链接"
 
-#: frappe/website/doctype/web_form/web_form.py:1111
+#: frappe/website/doctype/web_form/web_form.py:1114
 msgid "You must be logged in to use this form."
 msgstr "必须登录才能使用此表单"
 
@@ -32503,6 +32525,10 @@ msgstr "您的CSV文件正在生成，完成后将显示在附件区域。此外
 msgid "Your Country"
 msgstr "您的国家"
 
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:372
+msgid "Your LDAP account has no email address. Please contact your LDAP administrator."
+msgstr ""
+
 #: frappe/desk/page/setup_wizard/setup_wizard.js:396
 msgid "Your Language"
 msgstr "您的语言"
@@ -32519,8 +32545,8 @@ msgstr "您的PDF已准备好下载"
 msgid "Your Shortcuts"
 msgstr "您的快捷方式"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:141
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:147
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr "您的账户已被删除"
 
@@ -32595,7 +32621,7 @@ msgstr "旧密码错误"
 msgid "Your organization name and address for the email footer."
 msgstr "用于邮件页脚的机构名称和地址"
 
-#: frappe/core/doctype/user/user.py:291
+#: frappe/core/doctype/user/user.py:292
 msgid "Your password has been changed and you might have been logged out of all systems.<br>Please contact the Administrator for further assistance."
 msgstr "您的密码已更改，您可能已从所有系统中注销。<br>请联系管理员以获取进一步帮助。"
 
@@ -32603,7 +32629,7 @@ msgstr "您的密码已更改，您可能已从所有系统中注销。<br>请�
 msgid "Your query has been received. We will reply back shortly. If you have any additional information, please reply to this mail."
 msgstr "已收到您的查询，我们将尽快回复。如有补充信息请回复此邮件"
 
-#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:420
+#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:424
 #, python-brace-format
 msgid "Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
 msgstr "您的报告正在后台生成。报告准备就绪后，您将在{0}收到包含下载链接的邮件。"
@@ -32636,12 +32662,12 @@ msgstr "零"
 msgid "Zero means send records updated at anytime"
 msgstr "零值表示发送所有时间更新的记录"
 
-#: frappe/core/doctype/file/file.py:692
+#: frappe/core/doctype/file/file.py:720
 #, python-brace-format
 msgid "Zip file contains more than the maximum allowed {0} files"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:702 frappe/core/doctype/file/file.py:720
+#: frappe/core/doctype/file/file.py:730 frappe/core/doctype/file/file.py:748
 #, python-brace-format
 msgid "Zip file extracts to more than the maximum allowed size of {0} MB"
 msgstr "ZIP 文件解压后超过允许的最大大小 {0} MB"
@@ -34416,7 +34442,7 @@ msgstr "{0}将{1}更改为{2}"
 msgid "{0} comments"
 msgstr "{0}条评论"
 
-#: frappe/core/doctype/doctype/doctype.py:1584
+#: frappe/core/doctype/doctype/doctype.py:1585
 #, python-brace-format
 msgid "{0} contains an invalid Fetch From expression, Fetch From can't be self-referential."
 msgstr "{0}包含无效的Fetch From表达式，不能自引用。"
@@ -34556,12 +34582,12 @@ msgstr "{0}已为{1}分配默认值。"
 msgid "{0} has been successfully added to the Email Group."
 msgstr "{0}已成功加入邮件组。"
 
-#: frappe/email/queue.py:124
+#: frappe/email/queue.py:135
 #, python-brace-format
 msgid "{0} has left the conversation in {1} {2}"
 msgstr "{0}已退出{1}{2}的对话"
 
-#: frappe/__init__.py:2446
+#: frappe/__init__.py:2451
 #, python-brace-format
 msgid "{0} has no versions tracked."
 msgstr "{0}无版本追踪记录。"
@@ -34592,17 +34618,17 @@ msgstr "{0} 是虚拟 DocType，必须实现其自己的 delete() 方法。"
 msgid "{0} is a built-in Notification Type and cannot be deleted. Disable it instead."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:928
+#: frappe/core/doctype/doctype/doctype.py:929
 #, python-brace-format
 msgid "{0} is a mandatory field"
 msgstr "{0}为必填字段"
 
-#: frappe/core/doctype/file/file.py:715
+#: frappe/core/doctype/file/file.py:743
 #, python-brace-format
 msgid "{0} is a not a valid zip file"
 msgstr "{0}不是有效的ZIP文件"
 
-#: frappe/core/doctype/doctype/doctype.py:1596
+#: frappe/core/doctype/doctype/doctype.py:1597
 #, python-brace-format
 msgid "{0} is an invalid Data field."
 msgstr "{0}是无效的数据字段。"
@@ -34684,7 +34710,7 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0}不是有效的动态链接文档类型"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:198
+#: frappe/email/email_body.py:287 frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0}不是有效的电子邮件地址"
@@ -34719,7 +34745,7 @@ msgstr "{0}不是{1}的有效父字段"
 msgid "{0} is not a valid report format. Report format should one of the following {1}"
 msgstr "{0}不是有效报告格式，应使用以下格式之一：{1}"
 
-#: frappe/core/doctype/file/file.py:672
+#: frappe/core/doctype/file/file.py:700
 #, python-brace-format
 msgid "{0} is not a zip file"
 msgstr "{0}不是ZIP文件"
@@ -34793,7 +34819,7 @@ msgstr "{0}在{1}范围内"
 msgid "{0} items selected"
 msgstr "已选{0}项"
 
-#: frappe/core/doctype/user/user.py:1452
+#: frappe/core/doctype/user/user.py:1495
 #, python-brace-format
 msgid "{0} just impersonated as you. They gave this reason: {1}"
 msgstr "{0}刚刚以您的身份登录，理由：{1}"
@@ -35043,7 +35069,7 @@ msgstr "{0}已向所有人共享本文档"
 msgid "{0} shared this document with {1}"
 msgstr "{0}已与{1}共享本文档"
 
-#: frappe/core/doctype/doctype/doctype.py:323
+#: frappe/core/doctype/doctype/doctype.py:322
 #, python-brace-format
 msgid "{0} should be indexed because it's referred in dashboard connections"
 msgstr "{0}应被索引，因其在仪表板连接中被引用"
@@ -35070,7 +35096,7 @@ msgstr "{0}提交了文档{1}"
 msgid "{0} subscribers added"
 msgstr "已添加{0}名订阅者"
 
-#: frappe/email/queue.py:69
+#: frappe/email/queue.py:72
 #, python-brace-format
 msgid "{0} to stop receiving emails of this type"
 msgstr "{0}停止接收此类邮件"
@@ -35188,37 +35214,37 @@ msgstr "{0}/{1} 完成 | 请保持本标签页开启直至操作完成"
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}：字段'{1}'（长度{3}）将被截断，允许最大字符数为{2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1820
+#: frappe/core/doctype/doctype/doctype.py:1821
 #, python-brace-format
 msgid "{0}: Cannot set Amend without Cancel"
 msgstr "{0}：未配置取消权限时不可设置修订权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1838
+#: frappe/core/doctype/doctype/doctype.py:1839
 #, python-brace-format
 msgid "{0}: Cannot set Assign Amend if not Submittable"
 msgstr "{0}：非可提交状态下无法设置分配修订权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1836
+#: frappe/core/doctype/doctype/doctype.py:1837
 #, python-brace-format
 msgid "{0}: Cannot set Assign Submit if not Submittable"
 msgstr "{0}：非可提交状态下无法设置分配提交权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1815
+#: frappe/core/doctype/doctype/doctype.py:1816
 #, python-brace-format
 msgid "{0}: Cannot set Cancel without Submit"
 msgstr "{0}：未配置提交权限时不可设置取消权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1822
+#: frappe/core/doctype/doctype/doctype.py:1823
 #, python-brace-format
 msgid "{0}: Cannot set Import without Create"
 msgstr "{0}：未配置新建权限时不可设置导入权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1818
+#: frappe/core/doctype/doctype/doctype.py:1819
 #, python-brace-format
 msgid "{0}: Cannot set Submit, Cancel, Amend without Write"
 msgstr "{0}：未配置写入权限时不可设置提交/取消/修订权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1842
+#: frappe/core/doctype/doctype/doctype.py:1843
 #, python-brace-format
 msgid "{0}: Cannot set import as {1} is not importable"
 msgstr "{0}：因{1}不可导入而无法设置导入权限"
@@ -35228,28 +35254,28 @@ msgstr "{0}：因{1}不可导入而无法设置导入权限"
 msgid "{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
 msgstr "{0}：周期性文档附件添加失败。如需在自动重复通知邮件中附加文档，请在打印设置中启用{1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1404
+#: frappe/core/doctype/doctype/doctype.py:1405
 #, python-brace-format
 msgid "{0}: Field '{1}' cannot be set as Unique as it has non-unique values"
 msgstr "{0}：字段'{1}'存在重复值，不可设置为唯一约束"
 
-#: frappe/core/doctype/doctype/doctype.py:1312
+#: frappe/core/doctype/doctype/doctype.py:1313
 #: frappe/website/doctype/web_form/web_form.py:143
 #, python-brace-format
 msgid "{0}: Field {1} in row {2} cannot be hidden and mandatory without default"
 msgstr "{0}：第{2}行字段{1}未设置默认值时不可同时隐藏和设为必填"
 
-#: frappe/core/doctype/doctype/doctype.py:1271
+#: frappe/core/doctype/doctype/doctype.py:1272
 #, python-brace-format
 msgid "{0}: Field {1} of type {2} cannot be mandatory"
 msgstr "{0}：类型为{2}的字段{1}不可设为必填项"
 
-#: frappe/core/doctype/doctype/doctype.py:1259
+#: frappe/core/doctype/doctype/doctype.py:1260
 #, python-brace-format
 msgid "{0}: Fieldname {1} appears multiple times in rows {2}"
 msgstr "{0}：字段名{1}在第{2}行重复出现"
 
-#: frappe/core/doctype/doctype/doctype.py:1391
+#: frappe/core/doctype/doctype/doctype.py:1392
 #, python-brace-format
 msgid "{0}: Fieldtype {1} for {2} cannot be unique"
 msgstr "{0}：字段类型{1}的字段{2}不可设置为唯一"
@@ -35259,27 +35285,27 @@ msgstr "{0}：字段类型{1}的字段{2}不可设置为唯一"
 msgid "{0}: Link field cannot reference DocType {1} without Guest read permission"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1775
+#: frappe/core/doctype/doctype/doctype.py:1776
 #, python-brace-format
 msgid "{0}: No basic permissions set"
 msgstr "{0}：未配置基础权限"
 
-#: frappe/core/doctype/doctype/doctype.py:1789
+#: frappe/core/doctype/doctype/doctype.py:1790
 #, python-brace-format
 msgid "{0}: Only one rule allowed with the same Role, Level and {1}"
 msgstr "{0}：同一角色、层级和{1}的组合仅允许存在一条规则"
 
-#: frappe/core/doctype/doctype/doctype.py:1293
+#: frappe/core/doctype/doctype/doctype.py:1294
 #, python-brace-format
 msgid "{0}: Options must be a valid DocType for field {1} in row {2}"
 msgstr "{0}：第{2}行字段{1}的选项必须是有效文档类型"
 
-#: frappe/core/doctype/doctype/doctype.py:1282
+#: frappe/core/doctype/doctype/doctype.py:1283
 #, python-brace-format
 msgid "{0}: Options required for Link or Table type field {1} in row {2}"
 msgstr "{0}：第{2}行的链接或表格类型字段{1}必须设置选项"
 
-#: frappe/core/doctype/doctype/doctype.py:1300
+#: frappe/core/doctype/doctype/doctype.py:1301
 #, python-brace-format
 msgid "{0}: Options {1} must be the same as doctype name {2} for the field {3}"
 msgstr "{0}：字段{3}的选项{1}必须与文档类型名称{2}一致"
@@ -35289,7 +35315,7 @@ msgstr "{0}：字段{3}的选项{1}必须与文档类型名称{2}一致"
 msgid "{0}: Other permission rules may also apply"
 msgstr "{0}：其他权限规则可能同时生效"
 
-#: frappe/core/doctype/doctype/doctype.py:1804
+#: frappe/core/doctype/doctype/doctype.py:1805
 #, python-brace-format
 msgid "{0}: Permission at level 0 must be set before higher levels are set"
 msgstr "{0}：需先设置层级0的权限后方可设置更高层级"
@@ -35299,7 +35325,7 @@ msgstr "{0}：需先设置层级0的权限后方可设置更高层级"
 msgid "{0}: You can increase the limit for the field if required via {1}"
 msgstr "{0}：如需调整字段长度限制，可通过{1}进行配置"
 
-#: frappe/core/doctype/doctype/doctype.py:1246
+#: frappe/core/doctype/doctype/doctype.py:1247
 #, python-brace-format
 msgid "{0}: fieldname cannot be set to reserved keyword {1}"
 msgstr "{0}：字段名不可使用保留关键字{1}"
@@ -35320,7 +35346,7 @@ msgstr "{0}：{1}已设置为{2}状态"
 msgid "{0}: {1} vs {2}"
 msgstr "{0}：{1} 与 {2} 对比"
 
-#: frappe/core/doctype/doctype/doctype.py:1412
+#: frappe/core/doctype/doctype/doctype.py:1413
 #, python-brace-format
 msgid "{0}:Fieldtype {1} for {2} cannot be indexed"
 msgstr "{0}：字段类型{1}的字段{2}不可建立索引"
@@ -35345,7 +35371,7 @@ msgstr "已选择{count}行"
 msgid "{count} rows selected"
 msgstr "已选择{count}行"
 
-#: frappe/core/doctype/doctype/doctype.py:1466
+#: frappe/core/doctype/doctype/doctype.py:1467
 #, python-brace-format
 msgid "{{{0}}} is not a valid fieldname pattern. It should be {{field_name}}."
 msgstr "{{{0}}} 不是有效的字段名模式，应使用 {{字段名}} 格式"

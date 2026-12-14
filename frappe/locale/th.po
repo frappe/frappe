@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-22 09:32+0000\n"
-"PO-Revision-Date: 2026-12-07 04:14\n"
+"POT-Creation-Date: 2026-11-29 09:32+0000\n"
+"PO-Revision-Date: 2026-12-14 04:15\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Thai\n"
 "MIME-Version: 1.0\n"
@@ -78,7 +78,7 @@ msgstr "&lt;หัวเรื่อง&gt; HTML"
 msgid "'In Global Search' is not allowed for field {0} of type {1}"
 msgstr "ในการค้นหาระดับโลก ไม่อนุญาตสำหรับฟิลด์ {0} ของประเภท {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1332
+#: frappe/core/doctype/doctype/doctype.py:1333
 #, python-brace-format
 msgid "'In Global Search' not allowed for type {0} in row {1}"
 msgstr "ในการค้นหาระดับโลก ไม่อนุญาตสำหรับประเภท {0} ในแถว {1}"
@@ -107,7 +107,7 @@ msgstr "'{0}' ไม่ใช่ IBAN ที่ถูกต้อง"
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' ไม่ใช่ URL ที่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1326
+#: frappe/core/doctype/doctype/doctype.py:1327
 #, python-brace-format
 msgid "'{0}' not allowed for type {1} in row {2}"
 msgstr "'{0}' ไม่อนุญาตสำหรับประเภท {1} ในแถว {2}"
@@ -812,7 +812,7 @@ msgstr ">="
 msgid "A DocType (Document Type) is used to insert forms in ERPNext. Forms such as Customer, Orders, and Invoices are Doctypes in the backend. You can also create new DocTypes to create new forms in ERPNext as per your business needs."
 msgstr "DocType (ประเภทเอกสาร) ใช้สำหรับแทรกแบบฟอร์มใน ERPNext แบบฟอร์มต่างๆ เช่น ลูกค้า, คำสั่งซื้อ, และใบแจ้งหนี้ เป็น DocTypes ในส่วนหลังบ้าน คุณสามารถสร้าง DocTypes ใหม่เพื่อสร้างแบบฟอร์มใหม่ใน ERPNext ตามความต้องการทางธุรกิจของคุณได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1029
+#: frappe/core/doctype/doctype/doctype.py:1030
 msgid "A DocType's name should start with a letter and can only consist of letters, numbers, spaces, underscores and hyphens"
 msgstr "ชื่อของ DocType ควรเริ่มต้นด้วยตัวอักษรและสามารถประกอบด้วยตัวอักษร ตัวเลข ช่องว่าง เครื่องหมายขีดล่าง และเครื่องหมายขีดกลางเท่านั้น"
 
@@ -825,12 +825,12 @@ msgstr "โพสต์ที่แนะนำต้องมีภาพปก
 msgid "A field with the name {0} already exists in {1}"
 msgstr "ฟิลด์ที่มีชื่อว่า {0} มีอยู่แล้วใน {1}"
 
-#: frappe/core/doctype/file/file.py:388
+#: frappe/core/doctype/file/file.py:409
 #, python-brace-format
 msgid "A file with same name {} already exists"
 msgstr "ไฟล์ที่มีชื่อเดียวกัน {} มีอยู่แล้ว"
 
-#: frappe/core/doctype/file/file.py:117 frappe/core/doctype/file/file.py:172
+#: frappe/core/doctype/file/file.py:118 frappe/core/doctype/file/file.py:177
 msgid "A folder cannot have a File URL"
 msgstr ""
 
@@ -843,6 +843,11 @@ msgstr "รายการทรัพยากรที่แอปพลิเ
 #, python-brace-format
 msgid "A new account has been created for you at {0}"
 msgstr "บัญชีใหม่ได้ถูกสร้างขึ้นสำหรับคุณที่ {0}"
+
+#: frappe/core/doctype/user/user.py:595
+#, python-brace-format
+msgid "A pending rename involving {0} is still being applied. Please try again later."
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:418
 #, python-brace-format
@@ -1147,7 +1152,7 @@ msgstr "การดำเนินการ / เส้นทาง"
 msgid "Action Complete"
 msgstr "ดำเนินการเสร็จสิ้น"
 
-#: frappe/model/document.py:3127
+#: frappe/model/document.py:3129
 msgid "Action Failed"
 msgstr "การดำเนินการล้มเหลว"
 
@@ -1406,7 +1411,7 @@ msgstr "เพิ่มพารามิเตอร์การค้นหา
 msgid "Add Review"
 msgstr "เพิ่มรีวิว"
 
-#: frappe/core/doctype/user/user.py:833
+#: frappe/core/doctype/user/user.py:853
 msgid "Add Roles"
 msgstr "เพิ่มบทบาท"
 
@@ -1712,11 +1717,11 @@ msgstr "การบริหาร"
 msgid "Administrator"
 msgstr "ผู้ดูแลระบบ"
 
-#: frappe/core/doctype/user/user.py:1265
+#: frappe/core/doctype/user/user.py:1308
 msgid "Administrator Logged In"
 msgstr "ผู้ดูแลระบบเข้าสู่ระบบ"
 
-#: frappe/core/doctype/user/user.py:1259
+#: frappe/core/doctype/user/user.py:1302
 #, python-brace-format
 msgid "Administrator accessed {0} on {1} via IP Address {2}."
 msgstr "ผู้ดูแลระบบได้เข้าถึง {0} ผ่าน {1} โดยใช้ที่อยู่ IP {2}."
@@ -2254,7 +2259,7 @@ msgstr "อนุญาตให้ผู้ใช้ดูเอกสาร"
 msgid "Allows users to enable the mask property for any field of the respective doctype."
 msgstr "อนุญาตให้ผู้ใช้เปิดใช้งานคุณสมบัติ mask สำหรับฟิลด์ใดก็ได้ของ doctype ที่เกี่ยวข้อง"
 
-#: frappe/core/doctype/user/user.py:1067
+#: frappe/core/doctype/user/user.py:1110
 msgid "Already Registered"
 msgstr "ลงทะเบียนแล้ว"
 
@@ -2502,7 +2507,7 @@ msgstr "ไม่พบแอปสำหรับโมดูล: {0}"
 msgid "App that produced this notification; used to scope app-specific panels. Derived from the reference document when not set explicitly."
 msgstr ""
 
-#: frappe/__init__.py:1756
+#: frappe/__init__.py:1759
 #, python-brace-format
 msgid "App {0} is not installed"
 msgstr "แอป {0} ไม่ได้รับการติดตั้ง"
@@ -2648,7 +2653,7 @@ msgstr "ขอบคุณ"
 msgid "Appreciation"
 msgstr "คำขอบคุณ"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:111
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:112
 msgid "Approval Required"
 msgstr "ต้องการการอนุมัติ"
 
@@ -2949,8 +2954,8 @@ msgstr "งานที่ได้รับมอบหมาย"
 msgid "At least one column is required to show in the grid."
 msgstr "จำเป็นต้องมีอย่างน้อยหนึ่งคอลัมน์ที่แสดงในตาราง"
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
-#: frappe/email/__init__.py:189
+#: frappe/__init__.py:784 frappe/core/doctype/communication/email.py:180
+#: frappe/email/__init__.py:191
 msgid "At least one recipient is required"
 msgstr ""
 
@@ -3035,7 +3040,7 @@ msgstr "แนบกับฟิลด์"
 msgid "Attached To Name"
 msgstr "แนบถึง ชื่อ"
 
-#: frappe/core/doctype/file/file.py:262
+#: frappe/core/doctype/file/file.py:283
 msgid "Attached To Name must be a string or an integer"
 msgstr "แนบถึง ชื่อต้องเป็นสตริงหรือจำนวนเต็ม"
 
@@ -3059,7 +3064,7 @@ msgstr "เอกสารแนบ"
 msgid "Attachment Gallery"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1678 frappe/desk/form/load.py:229
+#: frappe/core/doctype/doctype/doctype.py:1679 frappe/desk/form/load.py:229
 msgid "Attachment Gallery filters must target File."
 msgstr ""
 
@@ -3070,7 +3075,7 @@ msgstr ""
 msgid "Attachment Limit (MB)"
 msgstr "ขนาดไฟล์แนบสูงสุด (MB)"
 
-#: frappe/core/doctype/file/file.py:465
+#: frappe/core/doctype/file/file.py:486
 #: frappe/public/js/frappe/form/sidebar/attachments.js:36
 msgid "Attachment Limit Reached"
 msgstr "ถึงขีดจำกัดการแนบไฟล์"
@@ -3377,11 +3382,11 @@ msgstr "ข้อความอัตโนมัติ"
 msgid "Automatic"
 msgstr "อัตโนมัติ"
 
-#: frappe/email/doctype/email_account/email_account.py:733
+#: frappe/email/doctype/email_account/email_account.py:734
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "การเชื่อมโยงอัตโนมัติสามารถเปิดใช้งานได้เพียงหนึ่งบัญชีอีเมลเท่านั้น"
 
-#: frappe/email/doctype/email_account/email_account.py:727
+#: frappe/email/doctype/email_account/email_account.py:728
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "การเชื่อมโยงอัตโนมัติสามารถเปิดใช้งานได้เฉพาะเมื่อเปิดใช้งานการรับเข้าเท่านั้น"
 
@@ -3420,7 +3425,7 @@ msgstr "อวตาร"
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:174
 #: frappe/desk/doctype/number_card/number_card.json:55
 #: frappe/desk/doctype/number_card/number_card.json:198
-#: frappe/public/js/frappe/form/controls/password.js:88
+#: frappe/public/js/frappe/form/controls/password.js:90
 #: frappe/public/js/frappe/ui/group_by/group_by.js:21
 msgid "Average"
 msgstr "ค่าเฉลี่ย"
@@ -3820,7 +3825,7 @@ msgstr "เริ่มต้นด้วย"
 msgid "Beta"
 msgstr "เบต้า"
 
-#: frappe/core/doctype/user/user.py:1282 frappe/utils/password_strength.py:65
+#: frappe/core/doctype/user/user.py:1325 frappe/utils/password_strength.py:65
 msgid "Better add a few more letters or another word"
 msgstr "ควรเพิ่มตัวอักษรอีกสองสามตัวหรือเพิ่มคำอีกคำหนึ่ง"
 
@@ -4126,11 +4131,11 @@ msgstr "แก้ไขจำนวนมาก"
 msgid "Bulk Edit {0}"
 msgstr "การแก้ไขจำนวนมาก {0}"
 
-#: frappe/desk/reportview.py:659
+#: frappe/desk/reportview.py:663
 msgid "Bulk Operation Failed"
 msgstr "การดำเนินการแบบกลุ่มล้มเหลว"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Bulk Operation Successful"
 msgstr "การดำเนินการแบบจำนวนมากสำเร็จ"
 
@@ -4410,7 +4415,7 @@ msgstr "สามารถเขียนได้"
 msgid "Can not rename as column {0} is already present on DocType."
 msgstr "ไม่สามารถเปลี่ยนชื่อเป็นคอลัมน์ {0} ได้ เนื่องจากมีอยู่แล้วใน DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1141
+#: frappe/core/doctype/doctype/doctype.py:1142
 msgid "Can only change to/from Autoincrement naming rule when there is no data in the doctype"
 msgstr "สามารถเปลี่ยนเป็น/จากกฎการตั้งชื่อแบบ Autoincrement ได้เฉพาะเมื่อไม่มีข้อมูลใน doctype เท่านั้น"
 
@@ -4522,12 +4527,12 @@ msgstr "ไม่สามารถลบได้"
 msgid "Cannot Update After Submit"
 msgstr "ไม่สามารถอัปเดตได้หลังจากส่ง"
 
-#: frappe/core/doctype/file/file.py:802 frappe/utils/file_manager.py:388
+#: frappe/core/doctype/file/file.py:830 frappe/utils/file_manager.py:388
 #, python-brace-format
 msgid "Cannot access file path {0}"
 msgstr "ไม่สามารถเข้าถึงเส้นทางไฟล์ {0}"
 
-#: frappe/core/doctype/file/file.py:155
+#: frappe/core/doctype/file/file.py:156
 msgid "Cannot attach a folder to a document"
 msgstr "ไม่สามารถแนบโฟลเดอร์ไปยังเอกสารได้"
 
@@ -4572,7 +4577,7 @@ msgstr ""
 msgid "Cannot change the sign-in identifier for the frappe provider."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1131
+#: frappe/core/doctype/doctype/doctype.py:1132
 msgid "Cannot change to/from autoincrement autoname in Customize Form"
 msgstr "ไม่สามารถเปลี่ยนเป็น/จาก autoincrement autoname ในกำหนดเองแบบฟอร์ม"
 
@@ -4585,7 +4590,7 @@ msgstr "ไม่สามารถสร้างเอกสารอ้าง
 msgid "Cannot create private workspace of other users"
 msgstr "ไม่สามารถสร้างพื้นที่ทำงานส่วนตัวของผู้ใช้รายอื่นได้"
 
-#: frappe/core/doctype/file/file.py:280
+#: frappe/core/doctype/file/file.py:301
 msgid "Cannot delete Home and Attachments folders"
 msgstr "ไม่สามารถลบโฟลเดอร์ Home และ Attachments ได้"
 
@@ -4679,12 +4684,12 @@ msgstr "ไม่สามารถแก้ไขฟิลด์มาตรฐ
 msgid "Cannot enable {0} for a non-submittable doctype"
 msgstr "ไม่สามารถเปิดใช้งาน {0} สำหรับ doctype ที่ไม่สามารถส่งได้"
 
-#: frappe/core/doctype/file/file.py:383
+#: frappe/core/doctype/file/file.py:404
 #, python-brace-format
 msgid "Cannot find file {} on disk"
 msgstr "ไม่พบไฟล์ {} บนดิสก์"
 
-#: frappe/core/doctype/file/file.py:747
+#: frappe/core/doctype/file/file.py:775
 msgid "Cannot get file contents of a Folder"
 msgstr "ไม่สามารถดึงเนื้อหาของโฟลเดอร์ได้"
 
@@ -4747,11 +4752,11 @@ msgstr "ไม่สามารถอัปเดตพื้นที่ทำ
 msgid "Cannot update {0}"
 msgstr "ไม่สามารถอัปเดต {0}ได้"
 
-#: frappe/model/db_query.py:1581
+#: frappe/model/db_query.py:1617
 msgid "Cannot use sub-query here."
 msgstr "ไม่สามารถใช้คำสั่งคิวรีย่อยที่นี่ได้"
 
-#: frappe/model/db_query.py:1600
+#: frappe/model/db_query.py:1636
 #, python-brace-format
 msgid "Cannot use {0} in order/group by"
 msgstr "ไม่สามารถใช้ {0} ใน order/group by"
@@ -5041,7 +5046,7 @@ msgstr "ไม่ได้รับอนุญาตให้ใช้ประ
 msgid "Child Doctype"
 msgstr "ประเภทเอกสารสำหรับเด็ก"
 
-#: frappe/core/doctype/doctype/doctype.py:1625
+#: frappe/core/doctype/doctype/doctype.py:1626
 #, python-brace-format
 msgid "Child Table {0} for field {1}"
 msgstr "ตารางเด็ก {0} สำหรับฟิลด์ {1}"
@@ -5702,7 +5707,7 @@ msgstr "เสร็จสมบูรณ์"
 msgid "Complete By"
 msgstr "เสร็จสมบูรณ์โดย"
 
-#: frappe/core/doctype/user/user.py:429
+#: frappe/core/doctype/user/user.py:430
 #: frappe/templates/emails/new_user.html:10
 msgid "Complete Registration"
 msgstr "ลงทะเบียนให้สมบูรณ์"
@@ -5848,8 +5853,8 @@ msgstr "ยืนยัน"
 msgid "Confirm Access"
 msgstr "ยืนยันการเข้าถึง"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:92
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:100
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:93
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:101
 msgid "Confirm Deletion of Account"
 msgstr "ยืนยันการลบบัญชี"
 
@@ -5876,7 +5881,7 @@ msgid "Confirmation Email Template"
 msgstr "เทมเพลตอีเมลยืนยัน"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:401
 msgid "Confirmed"
 msgstr "ยืนยันแล้ว"
 
@@ -7418,12 +7423,12 @@ msgstr "พื้นที่ทำงานเริ่มต้น"
 msgid "Default display currency"
 msgstr "สกุลเงินแสดงผลเริ่มต้น"
 
-#: frappe/core/doctype/doctype/doctype.py:1354
+#: frappe/core/doctype/doctype/doctype.py:1355
 #, python-brace-format
 msgid "Default for 'Check' type of field {0} must be either '0' or '1'"
 msgstr "ค่าเริ่มต้นสำหรับฟิลด์ประเภท 'Check' {0} ต้องเป็น '0' หรือ '1'"
 
-#: frappe/core/doctype/doctype/doctype.py:1367
+#: frappe/core/doctype/doctype/doctype.py:1368
 #, python-brace-format
 msgid "Default value for {0} must be in the list of options."
 msgstr "ค่าดีฟอลต์สำหรับ {0} ต้องอยู่ในรายการตัวเลือก"
@@ -7647,7 +7652,7 @@ msgstr "เอกสารที่ถูกลบ"
 msgid "Deleted Name"
 msgstr "ลบชื่อแล้ว"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Deleted all documents successfully"
 msgstr "ลบเอกสารทั้งหมดสำเร็จแล้ว"
 
@@ -7655,7 +7660,7 @@ msgstr "ลบเอกสารทั้งหมดสำเร็จแล้
 msgid "Deleted!"
 msgstr "ลบแล้ว!"
 
-#: frappe/desk/reportview.py:641
+#: frappe/desk/reportview.py:645
 #, python-brace-format
 msgid "Deleting {0}"
 msgstr "กำลังลบ {0}"
@@ -8195,7 +8200,7 @@ msgstr "สถานะเอกสารของสถานะต่อไป
 msgid "DocType"
 msgstr "ประเภทเอกสาร"
 
-#: frappe/core/doctype/doctype/doctype.py:1556
+#: frappe/core/doctype/doctype/doctype.py:1557
 #, python-brace-format
 msgid "DocType <b>{0}</b> provided for the field <b>{1}</b> must have atleast one Link field"
 msgstr "ประเภทเอกสาร <b>{0}</b>จัดเตรียมไว้สำหรับสนาม <b>{1}</b>ต้องมีอย่างน้อยหนึ่งฟิลด์ลิงก์"
@@ -8248,11 +8253,11 @@ msgstr "สถานะประเภทเอกสาร"
 msgid "DocType View"
 msgstr "ประเภทเอกสารมุมมอง"
 
-#: frappe/core/doctype/doctype/doctype.py:660
+#: frappe/core/doctype/doctype/doctype.py:661
 msgid "DocType can not be merged"
 msgstr "ไม่สามารถรวมประเภทเอกสารได้"
 
-#: frappe/core/doctype/doctype/doctype.py:654
+#: frappe/core/doctype/doctype/doctype.py:655
 msgid "DocType can only be renamed by Administrator"
 msgstr "DocType สามารถเปลี่ยนชื่อได้เฉพาะผู้ดูแลระบบเท่านั้น"
 
@@ -8296,7 +8301,7 @@ msgstr "ประเภทเอกสาร {0} ไม่มีอยู่"
 msgid "DocType {} not found"
 msgstr "ไม่พบประเภทเอกสาร {}"
 
-#: frappe/core/doctype/doctype/doctype.py:1022
+#: frappe/core/doctype/doctype/doctype.py:1023
 msgid "DocType's name should not start or end with whitespace"
 msgstr "ชื่อของ DocType ไม่ควรเริ่มต้นหรือสิ้นสุดด้วยช่องว่าง"
 
@@ -8320,7 +8325,7 @@ msgstr "ประเภทเอกสาร"
 msgid "Doctype To Sync"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1016
+#: frappe/core/doctype/doctype/doctype.py:1017
 #, python-brace-format
 msgid "Doctype name is limited to {0} characters ({1})"
 msgstr "ชื่อ Doctype จำกัดไว้ที่ตัวอักษร {0} ({1})"
@@ -8374,22 +8379,22 @@ msgstr "การเชื่อมโยงเอกสาร"
 msgid "Document Links"
 msgstr "ลิงก์เอกสาร"
 
-#: frappe/core/doctype/doctype/doctype.py:1189
+#: frappe/core/doctype/doctype/doctype.py:1190
 #, python-brace-format
 msgid "Document Links Row #{0}: Could not find field {1} in {2} DocType"
 msgstr "ลิงก์เอกสาร แถว #{0}: ไม่พบฟิลด์ {1} ใน {2} DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1209
+#: frappe/core/doctype/doctype/doctype.py:1210
 #, python-brace-format
 msgid "Document Links Row #{0}: Invalid doctype or fieldname."
 msgstr "ลิงก์เอกสาร แถว #{0}: ไม่พบประเภทเอกสารหรือชื่อฟิลด์"
 
-#: frappe/core/doctype/doctype/doctype.py:1172
+#: frappe/core/doctype/doctype/doctype.py:1173
 #, python-brace-format
 msgid "Document Links Row #{0}: Parent DocType is mandatory for internal links"
 msgstr "เอกสารลิงก์แถว #{0}: ประเภทเอกสารหลัก (Parent DocType) เป็นข้อบังคับสำหรับลิงก์ภายใน"
 
-#: frappe/core/doctype/doctype/doctype.py:1178
+#: frappe/core/doctype/doctype/doctype.py:1179
 #, python-brace-format
 msgid "Document Links Row #{0}: Table Fieldname is mandatory for internal links"
 msgstr "เอกสารลิงก์แถว #{0}: ชื่อฟิลด์ในตารางเป็นข้อบังคับสำหรับลิงก์ภายใน"
@@ -8585,7 +8590,7 @@ msgid "Document Types and Permissions"
 msgstr "ประเภทเอกสารและสิทธิ์"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3198
+#: frappe/model/document.py:3200
 msgid "Document Unlocked"
 msgstr "เอกสารถูกปลดล็อก"
 
@@ -9281,7 +9286,7 @@ msgstr "บัญชีอีเมลถูกปิดใช้งาน"
 msgid "Email Account Name"
 msgstr "ชื่อบัญชีอีเมล"
 
-#: frappe/core/doctype/user/user.py:736
+#: frappe/core/doctype/user/user.py:756
 msgid "Email Account added multiple times"
 msgstr "เพิ่มบัญชีอีเมลหลายครั้ง"
 
@@ -9392,7 +9397,7 @@ msgstr "คิวอีเมล"
 msgid "Email Queue Recipient"
 msgstr "ผู้รับคิวอีเมล"
 
-#: frappe/email/queue.py:161
+#: frappe/email/queue.py:172
 msgid "Email Queue flushing aborted due to too many failures."
 msgstr "การล้างคิวอีเมลถูกยกเลิกเนื่องจากความล้มเหลวมากเกินไป"
 
@@ -9528,11 +9533,11 @@ msgstr "อีเมล"
 msgid "Emails Pulled"
 msgstr "ดึงอีเมลแล้ว"
 
-#: frappe/email/doctype/email_account/email_account.py:902
+#: frappe/email/doctype/email_account/email_account.py:904
 msgid "Emails are already being pulled from this account."
 msgstr "กำลังดึงอีเมลจากบัญชีนี้อยู่แล้ว"
 
-#: frappe/email/queue.py:138
+#: frappe/email/queue.py:149
 msgid "Emails are muted"
 msgstr "อีเมลถูกปิดเสียง"
 
@@ -9777,7 +9782,7 @@ msgstr "เปิดใช้งานแล้ว"
 msgid "Enabled Scheduler"
 msgstr "เปิดใช้งานตัวจัดตารางเวลาแล้ว"
 
-#: frappe/email/doctype/email_account/email_account.py:979
+#: frappe/email/doctype/email_account/email_account.py:981
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "เปิดใช้งานกล่องจดหมายอีเมลสำหรับผู้ใช้ {0}"
@@ -10107,7 +10112,7 @@ msgstr "ข้อผิดพลาดในการแจ้งเตือน
 msgid "Error in print format on line {0}: {1}"
 msgstr "ข้อผิดพลาดในรูปแบบการพิมพ์ในบรรทัด {0}: {1}"
 
-#: frappe/desk/search.py:279
+#: frappe/desk/search.py:277
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "เกิดข้อผิดพลาดในการตรวจสอบ \"เพิกเฉยต่อสิทธิ์ของผู้ใช้\""
 
@@ -10255,7 +10260,7 @@ msgstr "ตัวอย่าง: {{ subject }}"
 msgid "Excel"
 msgstr "เอ็กเซล"
 
-#: frappe/public/js/frappe/form/controls/password.js:90
+#: frappe/public/js/frappe/form/controls/password.js:92
 msgid "Excellent"
 msgstr "ยอดเยี่ยม"
 
@@ -10324,7 +10329,7 @@ msgstr "การทดลอง"
 msgid "Expert"
 msgstr "ผู้เชี่ยวชาญ"
 
-#: frappe/core/doctype/security_settings/security_settings.py:124
+#: frappe/core/doctype/security_settings/security_settings.py:122
 msgid "Expiration date must be in the future"
 msgstr "วันหมดอายุต้องเป็นวันในอนาคต"
 
@@ -10585,7 +10590,7 @@ msgstr "ไม่สามารถถอดรหัสโทเค็นได
 msgid "Failed to decrypt key {0}"
 msgstr "ไม่สามารถถอดรหัสกุญแจได้ {0}"
 
-#: frappe/desk/reportview.py:657
+#: frappe/desk/reportview.py:661
 #, python-brace-format
 msgid "Failed to delete {0} documents: {1}"
 msgstr "ไม่สามารถลบเอกสาร {0} ได้: {1}"
@@ -10636,7 +10641,7 @@ msgstr "ล้มเหลวในการปรับแต่งภาพ: {
 msgid "Failed to request login to Frappe Cloud"
 msgstr "ล้มเหลวในการร้องขอเข้าสู่ระบบ Frappe Cloud"
 
-#: frappe/email/doctype/email_queue/email_queue.py:316
+#: frappe/email/doctype/email_queue/email_queue.py:317
 msgid "Failed to send email with subject:"
 msgstr "ล้มเหลวในการส่งอีเมลที่มีหัวเรื่อง:"
 
@@ -10760,11 +10765,11 @@ msgstr "ดึงฟิลด์จาก {0}..."
 msgid "Field"
 msgstr "ฟิลด์"
 
-#: frappe/core/doctype/doctype/doctype.py:417
+#: frappe/core/doctype/doctype/doctype.py:416
 msgid "Field \"route\" is mandatory for Web Views"
 msgstr "ฟิลด์ \"เส้นทาง\" เป็นข้อบังคับสำหรับ Web Views"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Field \"title\" is mandatory if \"Website Search Field\" is set."
 msgstr "ฟิลด์ \"ชื่อเรื่อง\" เป็นข้อบังคับหากตั้งค่า \"ช่องค้นหาเว็บไซต์\" แล้ว"
 
@@ -10772,7 +10777,7 @@ msgstr "ฟิลด์ \"ชื่อเรื่อง\" เป็นข้อ
 msgid "Field \"value\" is mandatory. Please specify value to be updated"
 msgstr "ฟิลด์ \"ค่า\" เป็นข้อบังคับ กรุณาระบุค่าที่ต้องการอัปเดต"
 
-#: frappe/desk/search.py:332
+#: frappe/desk/search.py:330
 #, python-brace-format
 msgid "Field <code>{0}</code> not found in {1}"
 msgstr "ฟิลด์ <code>{0}</code>ไม่พบใน {1}"
@@ -10782,7 +10787,7 @@ msgstr "ฟิลด์ <code>{0}</code>ไม่พบใน {1}"
 msgid "Field Description"
 msgstr "คำอธิบายภาคสนาม"
 
-#: frappe/core/doctype/doctype/doctype.py:1071
+#: frappe/core/doctype/doctype/doctype.py:1072
 msgid "Field Missing"
 msgstr "ฟิลด์ที่หายไป"
 
@@ -10817,7 +10822,7 @@ msgstr "ฟิลด์ที่ต้องตรวจสอบ"
 msgid "Field Type"
 msgstr "ประเภทของฟิลด์"
 
-#: frappe/desk/reportview.py:185
+#: frappe/desk/reportview.py:189
 msgid "Field not permitted in query"
 msgstr "ไม่สามารถใช้ฟิลด์นี้ในการค้นหา"
 
@@ -10870,12 +10875,12 @@ msgstr "ไม่พบฟิลด์ {0}"
 msgid "Fieldname"
 msgstr "ชื่อฟิลด์"
 
-#: frappe/core/doctype/doctype/doctype.py:272
+#: frappe/core/doctype/doctype/doctype.py:271
 #, python-brace-format
 msgid "Fieldname '{0}' conflicting with a {1} of the name {2} in {3}"
 msgstr "ชื่อฟิลด์ '{0}' ขัดแย้งกับ {1} ของชื่อ {2} ใน {3}"
 
-#: frappe/core/doctype/doctype/doctype.py:1070
+#: frappe/core/doctype/doctype/doctype.py:1071
 #, python-brace-format
 msgid "Fieldname called {0} must exist to enable autonaming"
 msgstr "ชื่อฟิลด์ที่เรียกว่า {0} ต้องมีอยู่เพื่อเปิดใช้งานการตั้งชื่ออัตโนมัติ"
@@ -10903,12 +10908,12 @@ msgstr "ชื่อฟิลด์ {0} ปรากฏหลายครั้�
 msgid "Fieldname {0} cannot have special characters like {1}"
 msgstr "ชื่อฟิลด์ {0} ไม่สามารถมีอักขระพิเศษเช่น {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1927
+#: frappe/core/doctype/doctype/doctype.py:1928
 #, python-brace-format
 msgid "Fieldname {0} conflicting with meta object"
 msgstr "ชื่อฟิลด์ {0} ขัดแย้งกับวัตถุเมตา"
 
-#: frappe/core/doctype/doctype/doctype.py:508
+#: frappe/core/doctype/doctype/doctype.py:507
 #: frappe/public/js/form_builder/utils.js:299
 #, python-brace-format
 msgid "Fieldname {0} is restricted"
@@ -10942,7 +10947,7 @@ msgstr "ฟิลด์"
 msgid "Fields Multicheck"
 msgstr "ฟิลด์มัลติเช็ค"
 
-#: frappe/core/doctype/file/file.py:556
+#: frappe/core/doctype/file/file.py:577
 msgid "Fields `file_name` or `file_url` must be set for File"
 msgstr "ฟิลด์ `file_name` หรือ `file_url` ต้องถูกตั้งค่าสำหรับไฟล์"
 
@@ -11041,7 +11046,7 @@ msgstr "ประเภทไฟล์"
 msgid "File URL"
 msgstr "ไฟล์ URL"
 
-#: frappe/core/doctype/file/file.py:125
+#: frappe/core/doctype/file/file.py:126
 msgid "File URL is required when copying an existing attachment."
 msgstr "ต้องระบุ URL ของไฟล์เมื่อคัดลอกเอกสารแนบที่มีอยู่"
 
@@ -11049,7 +11054,7 @@ msgstr "ต้องระบุ URL ของไฟล์เมื่อคั�
 msgid "File backup is ready"
 msgstr "ไฟล์สำรองข้อมูลพร้อมแล้ว"
 
-#: frappe/core/doctype/file/file.py:805
+#: frappe/core/doctype/file/file.py:833
 #, python-brace-format
 msgid "File name cannot have {0}"
 msgstr "ชื่อไฟล์ไม่สามารถมี {0}"
@@ -11058,7 +11063,7 @@ msgstr "ชื่อไฟล์ไม่สามารถมี {0}"
 msgid "File not attached"
 msgstr "ไฟล์ไม่ถูกแนบ"
 
-#: frappe/core/doctype/file/file.py:925 frappe/public/js/frappe/request.js:195
+#: frappe/core/doctype/file/file.py:953 frappe/public/js/frappe/request.js:195
 #: frappe/utils/file_manager.py:222
 #, python-brace-format
 msgid "File size exceeded the maximum allowed size of {0} MB"
@@ -11068,7 +11073,7 @@ msgstr "ขนาดไฟล์เกินขนาดสูงสุดที
 msgid "File too big"
 msgstr "ไฟล์ใหญ่เกินไป"
 
-#: frappe/core/doctype/file/file.py:517
+#: frappe/core/doctype/file/file.py:538
 #, python-brace-format
 msgid "File type of {0} is not allowed"
 msgstr "ประเภทไฟล์ของ {0} ไม่ได้รับอนุญาต"
@@ -11077,7 +11082,7 @@ msgstr "ประเภทไฟล์ของ {0} ไม่ได้รับ�
 msgid "File upload failed."
 msgstr "การอัปโหลดไฟล์ล้มเหลว"
 
-#: frappe/core/doctype/file/file.py:504 frappe/core/doctype/file/file.py:572
+#: frappe/core/doctype/file/file.py:525 frappe/core/doctype/file/file.py:593
 #, python-brace-format
 msgid "File {0} does not exist"
 msgstr "ไฟล์ {0} ไม่มีอยู่"
@@ -11356,11 +11361,11 @@ msgstr "ความแม่นยำของการลอยตัว"
 msgid "Fold"
 msgstr "พับ"
 
-#: frappe/core/doctype/doctype/doctype.py:1428
+#: frappe/core/doctype/doctype/doctype.py:1429
 msgid "Fold can not be at the end of the form"
 msgstr "การพับไม่สามารถอยู่ที่ส่วนท้ายของฟอร์มได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1426
+#: frappe/core/doctype/doctype/doctype.py:1427
 msgid "Fold must come before a Section Break"
 msgstr "การพับต้องมาก่อนการแบ่งส่วน"
 
@@ -11378,7 +11383,7 @@ msgstr "ชื่อโฟลเดอร์"
 msgid "Folder name should not include '/' (slash)"
 msgstr "ชื่อโฟลเดอร์ไม่ควรรวม '/' (สแลช)"
 
-#: frappe/core/doctype/file/file.py:618
+#: frappe/core/doctype/file/file.py:639
 #, python-brace-format
 msgid "Folder {0} is not empty"
 msgstr "โฟลเดอร์ {0} ไม่ว่างเปล่า"
@@ -11623,7 +11628,7 @@ msgstr "สำหรับที่อยู่หลายรายการ �
 msgid "For updating, you can update only selective columns."
 msgstr "สำหรับการอัปเดต คุณสามารถอัปเดตเฉพาะคอลัมน์ที่เลือกได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1771
+#: frappe/core/doctype/doctype/doctype.py:1772
 #, python-brace-format
 msgid "For {0} at level {1} in {2} in row {3}"
 msgstr "สำหรับ {0} ที่ระดับ {1} ใน {2} ในแถว {3}"
@@ -11925,7 +11930,7 @@ msgstr "ฟังก์ชันตาม"
 msgid "Function {0} is not allowed in this query."
 msgstr "ไม่อนุญาตให้ใช้ฟังก์ชัน {0} ในคำสั่งค้นหานี้"
 
-#: frappe/__init__.py:886
+#: frappe/__init__.py:889
 #, python-brace-format
 msgid "Function {0} is not whitelisted."
 msgstr "ฟังก์ชัน {0} ไม่ได้อยู่ในรายการที่อนุญาต"
@@ -12673,7 +12678,7 @@ msgstr "สคริปต์ส่วนหัว/ส่วนท้ายส�
 msgid "Headers"
 msgstr "ส่วนหัว"
 
-#: frappe/email/email_body.py:333
+#: frappe/email/email_body.py:336
 msgid "Headers must be a dictionary"
 msgstr "หัวข้อต้องเป็นพจนานุกรม"
 
@@ -12719,7 +12724,7 @@ msgstr "สวัสดี,"
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:40
 #: frappe/public/js/frappe/form/workflow.js:23
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:87
-#: frappe/public/js/frappe/utils/help.js:27
+#: frappe/public/js/frappe/utils/help.js:31
 msgid "Help"
 msgstr "ช่วยเหลือ"
 
@@ -13072,7 +13077,7 @@ msgstr "ฉันคิดว่าคุณยังไม่มีสิทธ
 msgid "ID"
 msgstr "รหัส"
 
-#: frappe/desk/reportview.py:549
+#: frappe/desk/reportview.py:553
 #: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
@@ -13169,7 +13174,7 @@ msgstr "หากเลือกใช้การอนุญาตผู้ใ
 msgid "If Checked workflow status will not override status in list view"
 msgstr "หากเลือก สถานะเวิร์กโฟลว์จะไม่เขียนทับสถานะในมุมมองรายการ"
 
-#: frappe/core/doctype/doctype/doctype.py:1783
+#: frappe/core/doctype/doctype/doctype.py:1784
 #: frappe/public/js/frappe/roles_editor.js:99
 msgid "If Owner"
 msgstr "หากเป็นเจ้าของ"
@@ -13337,7 +13342,7 @@ msgstr "หากคำแนะนำเหล่านี้ไม่เป็
 msgid "If this email is registered with us, a download link will be sent to it."
 msgstr "หากอีเมลนี้ลงทะเบียนกับเราไว้ ลิงก์ดาวน์โหลดจะถูกส่งไปยังอีเมลนี้"
 
-#: frappe/core/doctype/user/user.py:1136
+#: frappe/core/doctype/user/user.py:1179
 msgid "If this email is registered with us, we have sent password reset instructions to it. Please check your inbox."
 msgstr "หากอีเมลนี้ลงทะเบียนกับเรา เราได้ส่งคำแนะนำในการรีเซ็ตรหัสผ่านไปแล้ว กรุณาตรวจสอบกล่องจดหมายของคุณ"
 
@@ -13445,8 +13450,8 @@ msgid "Illegal Document Status for {0}"
 msgstr "สถานะเอกสารไม่ถูกต้องสำหรับ {0}"
 
 #: frappe/model/db_query.py:283 frappe/model/db_query.py:772
-#: frappe/model/db_query.py:775 frappe/model/db_query.py:1567
-#: frappe/model/db_query.py:1585
+#: frappe/model/db_query.py:775 frappe/model/db_query.py:1603
+#: frappe/model/db_query.py:1621
 msgid "Illegal SQL Query"
 msgstr "คำสั่ง SQL ไม่ถูกต้อง"
 
@@ -13503,11 +13508,11 @@ msgstr "มุมมองภาพ"
 msgid "Image Width"
 msgstr "ความกว้างของภาพ"
 
-#: frappe/core/doctype/doctype/doctype.py:1484
+#: frappe/core/doctype/doctype/doctype.py:1485
 msgid "Image field must be a valid fieldname"
 msgstr "ฟิลด์ภาพต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1486
+#: frappe/core/doctype/doctype/doctype.py:1487
 msgid "Image field must be of type Attach Image"
 msgstr "ฟิลด์ภาพต้องเป็นประเภทแนบภาพ"
 
@@ -13831,7 +13836,7 @@ msgstr "รวมคอลัมน์ที่ซ่อนอยู่"
 msgid "Include indentation"
 msgstr "รวมการเยื้อง"
 
-#: frappe/public/js/frappe/form/controls/password.js:106
+#: frappe/public/js/frappe/form/controls/password.js:108
 msgid "Include symbols, numbers and capital letters in the password"
 msgstr "รวมสัญลักษณ์ ตัวเลข และตัวอักษรตัวใหญ่ในรหัสผ่าน"
 
@@ -14054,15 +14059,15 @@ msgstr "ระดับสิทธิ์ไม่เพียงพอสำห
 msgid "Insufficient Permission for {0}"
 msgstr "สิทธิ์ไม่เพียงพอสำหรับ {0}"
 
-#: frappe/desk/reportview.py:384
+#: frappe/desk/reportview.py:388
 msgid "Insufficient Permissions for deleting Report"
 msgstr "สิทธิ์ไม่เพียงพอสำหรับการลบรายงาน"
 
-#: frappe/desk/reportview.py:344
+#: frappe/desk/reportview.py:348
 msgid "Insufficient Permissions for editing Report"
 msgstr "สิทธิ์ไม่เพียงพอสำหรับการแก้ไขรายงาน"
 
-#: frappe/core/doctype/doctype/doctype.py:445
+#: frappe/core/doctype/doctype/doctype.py:444
 msgid "Insufficient attachment limit"
 msgstr "ขีดจำกัดไฟล์แนบไม่เพียงพอ"
 
@@ -14237,12 +14242,12 @@ msgstr "DocType ไม่ถูกต้อง: {0}"
 msgid "Invalid Doctype"
 msgstr "ไม่ถูกต้อง Doctype"
 
-#: frappe/core/doctype/doctype/doctype.py:1250
+#: frappe/core/doctype/doctype/doctype.py:1251
 msgid "Invalid Fieldname"
 msgstr "ชื่อฟิลด์ไม่ถูกต้อง"
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:340
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:361
 msgid "Invalid File URL"
 msgstr "URL ไฟล์ไม่ถูกต้อง"
 
@@ -14255,12 +14260,12 @@ msgstr "รูปแบบตัวกรองไม่ถูกต้องส
 msgid "Invalid Filter Value"
 msgstr "ค่าตัวกรองไม่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1671
+#: frappe/core/doctype/doctype/doctype.py:1672
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be a list of filters, where each filter is a list with four values: doctype, fieldname, operator, and value."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1661
+#: frappe/core/doctype/doctype/doctype.py:1662
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
@@ -14299,8 +14304,8 @@ msgstr "ชุดการตั้งชื่อไม่ถูกต้อง
 msgid "Invalid Operation"
 msgstr "การดำเนินการไม่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1619
-#: frappe/core/doctype/doctype/doctype.py:1628
+#: frappe/core/doctype/doctype/doctype.py:1620
+#: frappe/core/doctype/doctype/doctype.py:1629
 msgid "Invalid Option"
 msgstr "ตัวเลือกไม่ถูกต้อง"
 
@@ -14335,12 +14340,12 @@ msgstr "หมายเลขโทรศัพท์ไม่ถูกต้อ
 msgid "Invalid Request"
 msgstr "คำขอไม่ถูกต้อง"
 
-#: frappe/desk/search.py:28
+#: frappe/desk/search.py:26
 #, python-brace-format
 msgid "Invalid Search Field {0}"
 msgstr "ฟิลด์การค้นหาไม่ถูกต้อง {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1192
+#: frappe/core/doctype/doctype/doctype.py:1193
 msgid "Invalid Table Fieldname"
 msgstr "ชื่อฟิลด์ตารางไม่ถูกต้อง"
 
@@ -14348,7 +14353,7 @@ msgstr "ชื่อฟิลด์ตารางไม่ถูกต้อง
 msgid "Invalid Transition"
 msgstr "การเปลี่ยนผ่านไม่ถูกต้อง"
 
-#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/core/doctype/file/file.py:372 frappe/model/document.py:2710
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
@@ -14383,15 +14388,19 @@ msgstr "Webhook Secret ไม่ถูกต้อง"
 msgid "Invalid Website Theme Name"
 msgstr ""
 
+#: frappe/public/js/frappe/utils/help.js:26
+msgid "Invalid YouTube video ID"
+msgstr ""
+
 #: frappe/utils/legacy_gravatar_cleanup.py:82
 msgid "Invalid action"
 msgstr ""
 
-#: frappe/desk/reportview.py:170
+#: frappe/desk/reportview.py:174
 msgid "Invalid aggregate function"
 msgstr "ฟังก์ชันการรวมไม่ถูกต้อง"
 
-#: frappe/desk/reportview.py:210 frappe/desk/reportview.py:213
+#: frappe/desk/reportview.py:214 frappe/desk/reportview.py:217
 #, python-brace-format
 msgid "Invalid aggregate function: {0}"
 msgstr ""
@@ -14431,7 +14440,7 @@ msgstr "ฟิลด์ที่ใช้จัดกลุ่มไม่ถู
 msgid "Invalid field name {0}"
 msgstr "ชื่อฟิลด์ไม่ถูกต้อง {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1079
+#: frappe/core/doctype/doctype/doctype.py:1080
 #, python-brace-format
 msgid "Invalid fieldname '{0}' in autoname"
 msgstr "ชื่อฟิลด์ไม่ถูกต้อง '{0}' ใน autoname"
@@ -14522,7 +14531,7 @@ msgstr "ค่าที่ไม่ถูกต้องสำหรับฟิ
 msgid "Invalid wkhtmltopdf version"
 msgstr "เวอร์ชัน wkhtmltopdf ไม่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1542
+#: frappe/core/doctype/doctype/doctype.py:1543
 #, python-brace-format
 msgid "Invalid {0} condition"
 msgstr "เงื่อนไข {0} ไม่ถูกต้อง"
@@ -14725,7 +14734,7 @@ msgstr "เป็นสาธารณะ"
 msgid "Is Published Field"
 msgstr "เป็นฟิลด์ที่เผยแพร่"
 
-#: frappe/core/doctype/doctype/doctype.py:1493
+#: frappe/core/doctype/doctype/doctype.py:1494
 msgid "Is Published Field must be a valid fieldname"
 msgstr "ฟิลด์ที่เผยแพร่ต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
 
@@ -15209,7 +15218,7 @@ msgid "LDAP Username Field"
 msgstr "ฟิลด์ชื่อผู้ใช้ LDAP"
 
 #: frappe/integrations/doctype/ldap_settings/ldap_settings.py:310
-#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:431
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:433
 msgid "LDAP is not enabled."
 msgstr "ไม่ได้เปิดใช้งาน LDAP"
 
@@ -15850,7 +15859,7 @@ msgstr "ลิงก์ DocType"
 msgid "Link Document Type"
 msgstr "ลิงก์ประเภทเอกสาร"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:410
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "ลิงก์หมดอายุ"
@@ -16684,7 +16693,7 @@ msgstr "จำนวนรายงานทางอีเมลอัตโน
 msgid "Max signups allowed per hour"
 msgstr "จำนวนการลงทะเบียนสูงสุดที่อนุญาตต่อชั่วโมง"
 
-#: frappe/core/doctype/doctype/doctype.py:1320
+#: frappe/core/doctype/doctype/doctype.py:1321
 #, python-brace-format
 msgid "Max width for type Currency is 100px in row {0}"
 msgstr "ความกว้างสูงสุดสำหรับประเภทสกุลเงินคือ 100px ในแถว {0}"
@@ -16695,7 +16704,7 @@ msgstr "ความกว้างสูงสุดสำหรับประ
 msgid "Maximum"
 msgstr "สูงสุด"
 
-#: frappe/core/doctype/file/file.py:461
+#: frappe/core/doctype/file/file.py:482
 #, python-brace-format
 msgid "Maximum Attachment Limit of {0} has been reached for {1} {2}."
 msgstr "ถึงขีดจำกัดไฟล์แนบสูงสุด {0} สำหรับ {1} {2} แล้ว"
@@ -16971,7 +16980,7 @@ msgstr "ชื่อเรื่องเมตาสำหรับ SEO"
 msgid "Method"
 msgstr "วิธีการ"
 
-#: frappe/__init__.py:888
+#: frappe/__init__.py:891
 msgid "Method Not Allowed"
 msgstr "ไม่อนุญาตวิธีการ"
 
@@ -17047,7 +17056,7 @@ msgstr "พลาด"
 msgid "Missing DocType"
 msgstr "DocType ที่หายไป"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Missing Field"
 msgstr "ฟิลด์ที่หายไป"
 
@@ -17872,7 +17881,7 @@ msgstr "{0} ใหม่: {1}"
 msgid "New {} releases for the following apps are available"
 msgstr "มีการเผยแพร่ {} ใหม่สำหรับแอปต่อไปนี้"
 
-#: frappe/core/doctype/user/user.py:829
+#: frappe/core/doctype/user/user.py:849
 #, python-brace-format
 msgid "Newly created user {0} has no roles enabled."
 msgstr "ผู้ใช้ที่สร้างใหม่ {0} ไม่มีบทบาทที่เปิดใช้งาน"
@@ -18163,7 +18172,7 @@ msgstr "ไม่มีการระบุชื่อสำหรับ {0}"
 msgid "No New notifications"
 msgstr "ไม่มีข้อความแจ้งเตือนใหม่"
 
-#: frappe/core/doctype/doctype/doctype.py:1763
+#: frappe/core/doctype/doctype/doctype.py:1764
 msgid "No Permissions Specified"
 msgstr "ไม่มีการระบุสิทธิ์การใช้งาน"
 
@@ -18203,7 +18212,7 @@ msgstr "ไม่มีผลลัพธ์"
 msgid "No Results found"
 msgstr "ไม่พบผลลัพธ์"
 
-#: frappe/core/doctype/user/user.py:830
+#: frappe/core/doctype/user/user.py:850
 msgid "No Roles Specified"
 msgstr "ไม่มีบทบาทที่กำหนด"
 
@@ -18215,7 +18224,7 @@ msgstr "ไม่พบฟิลด์ที่เลือก"
 msgid "No Suggestions"
 msgstr "ไม่มีคำแนะนำ"
 
-#: frappe/desk/reportview.py:733
+#: frappe/desk/reportview.py:737
 msgid "No Tags"
 msgstr "ไม่มีป้าย"
 
@@ -18366,7 +18375,7 @@ msgstr "จำนวนคอลัมน์"
 msgid "No of Rows"
 msgstr ""
 
-#: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
+#: frappe/__init__.py:1087 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
 msgid "No permission for {0}"
 msgstr "ไม่มีสิทธิ์สำหรับ {0}"
@@ -18377,7 +18386,7 @@ msgctxt "{0} = verb, {1} = object"
 msgid "No permission to '{0}' {1}"
 msgstr "ไม่มีสิทธิ์ในการ '{0}' {1}"
 
-#: frappe/model/db_query.py:1360
+#: frappe/model/db_query.py:1396
 #, python-brace-format
 msgid "No permission to read {0}"
 msgstr "ไม่มีสิทธิ์ในการอ่าน {0}"
@@ -18490,7 +18499,7 @@ msgstr "สำเนาที่ทำให้เป็นมาตรฐาน
 msgid "Normalized Query"
 msgstr "คำสั่งที่ทำให้เป็นมาตรฐาน"
 
-#: frappe/core/doctype/user/user.py:1062 frappe/utils/oauth.py:322
+#: frappe/core/doctype/user/user.py:1105 frappe/utils/oauth.py:322
 #: frappe/website/doctype/web_form/web_form.py:854
 #: frappe/website/doctype/web_form/web_form.py:871
 msgid "Not Allowed"
@@ -18529,10 +18538,10 @@ msgstr "ไม่เหมือน"
 msgid "Not Linked to any record"
 msgstr "ไม่ได้ลิงก์กับบันทึกใด ๆ"
 
-#: frappe/__init__.py:971 frappe/app.py:402 frappe/desk/calendar.py:28
-#: frappe/geo/utils.py:103
+#: frappe/__init__.py:974 frappe/app.py:402 frappe/desk/calendar.py:28
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
+#: frappe/website/doctype/web_form/web_form.py:993
 #: frappe/website/page_renderers/not_permitted_page.py:22
 #: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
@@ -18590,7 +18599,7 @@ msgstr ""
 msgid "Not a valid Comma Separated Value (CSV File)"
 msgstr "ไม่ใช่ค่า CSV (ไฟล์ CSV) ที่ถูกต้อง"
 
-#: frappe/core/doctype/user/user.py:227
+#: frappe/core/doctype/user/user.py:228
 msgid "Not a valid User Image."
 msgstr "ไม่ใช่ภาพผู้ใช้ที่ถูกต้อง"
 
@@ -18612,7 +18621,7 @@ msgstr "ไม่อนุญาตสำหรับ {0}: {1}"
 msgid "Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"
 msgstr "ไม่อนุญาตให้แนบเอกสาร {0} โปรดเปิดใช้งานอนุญาตการพิมพ์สำหรับ {0} ในการตั้งค่าการพิมพ์"
 
-#: frappe/core/doctype/doctype/doctype.py:342
+#: frappe/core/doctype/doctype/doctype.py:341
 msgid "Not allowed to create custom Virtual DocType."
 msgstr "ไม่อนุญาตให้สร้าง Virtual DocType ที่กำหนดเอง"
 
@@ -18636,7 +18645,7 @@ msgstr "ไม่พบ"
 msgid "Not in Developer Mode"
 msgstr "ไม่ได้อยู่ในโหมดนักพัฒนา"
 
-#: frappe/core/doctype/doctype/doctype.py:337
+#: frappe/core/doctype/doctype/doctype.py:336
 msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "ไม่ได้อยู่ในโหมดนักพัฒนา! ตั้งค่าใน site_config.json หรือสร้าง DocType 'Custom'"
 
@@ -18651,12 +18660,17 @@ msgstr "ไม่ได้อยู่ในโหมดนักพัฒนา
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1009
+#: frappe/website/doctype/web_form/web_form.py:1012
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "ไม่ได้รับอนุญาต"
 
-#: frappe/model/db_query.py:1634
+#: frappe/model/db_query.py:996
+#, python-brace-format
+msgid "Not permitted to filter by {0}"
+msgstr ""
+
+#: frappe/model/db_query.py:1670
 #, python-brace-format
 msgid "Not permitted to sort or group by {0}"
 msgstr "ไม่ได้รับอนุญาตให้เรียงลำดับหรือจัดกลุ่มตาม {0}"
@@ -18947,7 +18961,7 @@ msgstr "จำนวนกลุ่ม"
 msgid "Number of Queries"
 msgstr "จำนวนคำสั่ง Query"
 
-#: frappe/core/doctype/doctype/doctype.py:442
+#: frappe/core/doctype/doctype/doctype.py:441
 #: frappe/public/js/frappe/doctype/index.js:66
 #, python-brace-format
 msgid "Number of attachment fields are more than {}, limit updated to {}."
@@ -19243,7 +19257,7 @@ msgstr "หนึ่งในหน้าลูกที่มีชื่อว
 msgid "Only 200 inserts allowed in one request"
 msgstr "อนุญาตให้แทรกได้เพียง 200 รายการต่อคำขอหนึ่งครั้ง"
 
-#: frappe/email/doctype/email_queue/email_queue.py:94
+#: frappe/email/doctype/email_queue/email_queue.py:95
 msgid "Only Administrator can delete Email Queue"
 msgstr "เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถลบคิวอีเมลได้"
 
@@ -19264,7 +19278,7 @@ msgstr "อนุญาตให้เฉพาะผู้ดูแลระบ
 msgid "Only Allow Edit For"
 msgstr "อนุญาตให้แก้ไขเฉพาะสำหรับ"
 
-#: frappe/core/doctype/doctype/doctype.py:1598
+#: frappe/core/doctype/doctype/doctype.py:1599
 msgid "Only Options allowed for Data field are:"
 msgstr "ตัวเลือกที่อนุญาตสำหรับฟิลด์ข้อมูลคือ:"
 
@@ -19273,7 +19287,7 @@ msgstr "ตัวเลือกที่อนุญาตสำหรับฟ
 msgid "Only Send Records Updated in Last X Hours"
 msgstr "ส่งเฉพาะบันทึกที่อัปเดตในช่วง X ชั่วโมงที่ผ่านมา"
 
-#: frappe/core/doctype/file/file.py:202
+#: frappe/core/doctype/file/file.py:223
 msgid "Only System Managers can make this file public."
 msgstr "เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถทำให้ไฟล์นี้เป็นสาธารณะได้"
 
@@ -19315,11 +19329,11 @@ msgstr "สามารถตั้งค่า {0} ได้เพียงห�
 msgid "Only pending invitations can be resent"
 msgstr ""
 
-#: frappe/desk/reportview.py:381
+#: frappe/desk/reportview.py:385
 msgid "Only reports of type Report Builder can be deleted"
 msgstr "สามารถลบรายงานประเภท Report Builder ได้เท่านั้น"
 
-#: frappe/desk/reportview.py:341
+#: frappe/desk/reportview.py:345
 msgid "Only reports of type Report Builder can be edited"
 msgstr "สามารถแก้ไขรายงานประเภท Report Builder ได้เท่านั้น"
 
@@ -19505,7 +19519,7 @@ msgstr "ตัวเลือก 2"
 msgid "Option 3"
 msgstr "ตัวเลือก 3"
 
-#: frappe/core/doctype/doctype/doctype.py:1616
+#: frappe/core/doctype/doctype/doctype.py:1617
 #, python-brace-format
 msgid "Option {0} for field {1} is not a child table"
 msgstr "ตัวเลือก {0} สำหรับฟิลด์ {1} ไม่ใช่ตารางลูก"
@@ -19546,7 +19560,7 @@ msgstr "ไม่บังคับ: การแจ้งเตือนจะ�
 msgid "Options"
 msgstr "ตัวเลือก"
 
-#: frappe/core/doctype/doctype/doctype.py:1345
+#: frappe/core/doctype/doctype/doctype.py:1346
 msgid "Options 'Dynamic Link' type of field must point to another Link Field with options as 'DocType'"
 msgstr "ตัวเลือกประเภทฟิลด์ 'Dynamic Link' ต้องชี้ไปยังฟิลด์ลิงก์อื่นที่มีตัวเลือกเป็น 'DocType'"
 
@@ -19555,7 +19569,7 @@ msgstr "ตัวเลือกประเภทฟิลด์ 'Dynamic Link'
 msgid "Options Help"
 msgstr "ตัวเลือกช่วยเหลือ"
 
-#: frappe/core/doctype/doctype/doctype.py:1638
+#: frappe/core/doctype/doctype/doctype.py:1639
 msgid "Options for Rating field can range from 3 to 10"
 msgstr "ตัวเลือกสำหรับฟิลด์การให้คะแนนสามารถอยู่ในช่วง 3 ถึง 10"
 
@@ -19563,7 +19577,7 @@ msgstr "ตัวเลือกสำหรับฟิลด์การให
 msgid "Options for select. Each option on a new line."
 msgstr "ตัวเลือกสำหรับการเลือก แต่ละตัวเลือกในบรรทัดใหม่"
 
-#: frappe/core/doctype/doctype/doctype.py:1361
+#: frappe/core/doctype/doctype/doctype.py:1362
 #, python-brace-format
 msgid "Options for {0} must be set before setting the default value."
 msgstr "ต้องตั้งค่าตัวเลือกสำหรับ {0} ก่อนตั้งค่าค่าเริ่มต้น"
@@ -19961,11 +19975,11 @@ msgstr "ฟิลด์ผู้ปกครอง"
 
 #. Label of a Data field in DocType 'DocType'
 #: frappe/core/doctype/doctype/doctype.json:483
-#: frappe/core/doctype/doctype/doctype.py:927
+#: frappe/core/doctype/doctype/doctype.py:928
 msgid "Parent Field (Tree)"
 msgstr "ฟิลด์ผู้ปกครอง (ต้นไม้)"
 
-#: frappe/core/doctype/doctype/doctype.py:933
+#: frappe/core/doctype/doctype/doctype.py:934
 msgid "Parent Field must be a valid fieldname"
 msgstr "ฟิลด์ผู้ปกครองต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
 
@@ -19974,7 +19988,7 @@ msgstr "ฟิลด์ผู้ปกครองต้องเป็นชื
 msgid "Parent Label"
 msgstr "ป้ายผู้ปกครอง"
 
-#: frappe/core/doctype/doctype/doctype.py:1175
+#: frappe/core/doctype/doctype/doctype.py:1176
 msgid "Parent Missing"
 msgstr "ผู้ปกครองหายไป"
 
@@ -20060,7 +20074,7 @@ msgstr "ไม่กระตือรือร้น"
 msgid "Password"
 msgstr "รหัสผ่าน"
 
-#: frappe/core/doctype/user/user.py:409 frappe/core/doctype/user/user.py:1138
+#: frappe/core/doctype/user/user.py:410 frappe/core/doctype/user/user.py:1181
 msgid "Password Reset"
 msgstr "รีเซ็ตรหัสผ่าน"
 
@@ -20095,7 +20109,7 @@ msgstr "ไม่มีรหัสผ่านในบัญชีอีเม
 msgid "Password not found for {0} {1} {2}"
 msgstr "ไม่พบรหัสผ่านสำหรับ {0} {1} {2}"
 
-#: frappe/core/doctype/user/user.py:1299
+#: frappe/core/doctype/user/user.py:1342
 msgid "Password requirements not met"
 msgstr "ไม่ตรงตามข้อกำหนดของรหัสผ่าน"
 
@@ -20107,7 +20121,7 @@ msgstr "ตั้งค่ารหัสผ่านแล้ว"
 msgid "Password size exceeded the maximum allowed size"
 msgstr "ขนาดรหัสผ่านเกินขนาดสูงสุดที่อนุญาต"
 
-#: frappe/core/doctype/user/user.py:911
+#: frappe/core/doctype/user/user.py:931
 msgid "Password size exceeded the maximum allowed size."
 msgstr "ขนาดรหัสผ่านเกินขนาดสูงสุดที่อนุญาต"
 
@@ -20335,8 +20349,8 @@ msgstr "ประเภทการอนุญาต"
 msgid "Permissions"
 msgstr "การอนุญาต"
 
-#: frappe/core/doctype/doctype/doctype.py:1854
-#: frappe/core/doctype/doctype/doctype.py:1864
+#: frappe/core/doctype/doctype/doctype.py:1855
+#: frappe/core/doctype/doctype/doctype.py:1865
 msgid "Permissions Error"
 msgstr "ข้อผิดพลาดในการอนุญาต"
 
@@ -20504,7 +20518,7 @@ msgstr "โปรดเพิ่มหัวข้อในอีเมลขอ
 msgid "Please add a valid comment."
 msgstr "โปรดเพิ่มความคิดเห็นที่ถูกต้อง"
 
-#: frappe/core/doctype/user/user.py:1109
+#: frappe/core/doctype/user/user.py:1152
 msgid "Please ask your administrator to verify your sign-up"
 msgstr "โปรดขอให้ผู้ดูแลระบบของคุณตรวจสอบการลงทะเบียนของคุณ"
 
@@ -20534,7 +20548,7 @@ msgstr "โปรดตรวจสอบค่าตัวกรองที่
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "กรุณาตรวจสอบค่าของ \"ดึงข้อมูลจาก\" ที่ตั้งค่าไว้สำหรับฟิลด์ {0}"
 
-#: frappe/core/doctype/user/user.py:1107
+#: frappe/core/doctype/user/user.py:1150
 msgid "Please check your email for verification"
 msgstr "โปรดตรวจสอบอีเมลของคุณเพื่อการยืนยัน"
 
@@ -20776,7 +20790,7 @@ msgstr "โปรดเลือกตัวกรองวันที่ที
 msgid "Please select applicable Doctypes"
 msgstr "โปรดเลือกประเภทเอกสารที่เกี่ยวข้อง"
 
-#: frappe/model/db_query.py:1596
+#: frappe/model/db_query.py:1632
 #, python-brace-format
 msgid "Please select atleast 1 column from {0} to sort/group"
 msgstr "โปรดเลือกอย่างน้อย 1 คอลัมน์จาก {0} เพื่อจัดเรียง/จัดกลุ่ม"
@@ -20820,7 +20834,7 @@ msgstr "โปรดตั้งค่าตัวกรอง"
 msgid "Please set filters value in Report Filter table."
 msgstr "โปรดตั้งค่าค่าตัวกรองในตารางตัวกรองรายงาน"
 
-#: frappe/model/naming.py:569
+#: frappe/model/naming.py:572
 msgid "Please set the document name"
 msgstr "โปรดตั้งชื่อเอกสาร"
 
@@ -20840,7 +20854,7 @@ msgstr "โปรดตั้งค่า SMS ก่อนตั้งค่า�
 msgid "Please setup a message first"
 msgstr "โปรดตั้งค่าข้อความก่อน"
 
-#: frappe/core/doctype/user/user.py:374
+#: frappe/core/doctype/user/user.py:375
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "โปรดตั้งค่าบัญชีอีเมลขาออกเริ่มต้นจากการตั้งค่า > บัญชีอีเมล"
 
@@ -21031,12 +21045,12 @@ msgstr "โพสต์ที่จัดเก็บภายใต้ {0}"
 msgid "Precision"
 msgstr "ความแม่นยำ"
 
-#: frappe/core/doctype/doctype/doctype.py:1647
+#: frappe/core/doctype/doctype/doctype.py:1648
 #, python-brace-format
 msgid "Precision ({0}) for {1} cannot be greater than its length ({2})."
 msgstr "ความแม่นยำ ({0}) สำหรับ {1} ไม่สามารถมากกว่าความยาวของมัน ({2}) ได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1378
+#: frappe/core/doctype/doctype/doctype.py:1379
 msgid "Precision should be between 1 and 6"
 msgstr "ความแม่นยำควรอยู่ระหว่าง 1 ถึง 6"
 
@@ -21503,7 +21517,7 @@ msgstr "ดำเนินการต่ออยู่ดี"
 msgid "Processing"
 msgstr "กำลังประมวลผล"
 
-#: frappe/email/doctype/email_queue/email_queue.py:477
+#: frappe/email/doctype/email_queue/email_queue.py:507
 msgid "Processing..."
 msgstr "กำลังประมวลผล..."
 
@@ -21573,7 +21587,7 @@ msgstr "ประเภททรัพย์สิน"
 msgid "Protect Attached Files"
 msgstr "ป้องกันไฟล์ที่แนบมา"
 
-#: frappe/core/doctype/file/file.py:647
+#: frappe/core/doctype/file/file.py:675
 msgid "Protected File"
 msgstr "ไฟล์ที่ป้องกัน"
 
@@ -21631,7 +21645,7 @@ msgstr "ไฟล์สาธารณะ (MB)"
 msgid "Public Files Backup:"
 msgstr "การสำรองไฟล์สาธารณะ:"
 
-#: frappe/core/doctype/security_settings/security_settings.py:104
+#: frappe/core/doctype/security_settings/security_settings.py:102
 msgid "Public Policy URL must start with https://"
 msgstr "URL ของนโยบายสาธารณะต้องขึ้นต้นด้วย https://"
 
@@ -22254,7 +22268,7 @@ msgstr "ดัชนีที่แนะนำโดยเครื่องบ
 msgid "Records for following doctypes will be filtered"
 msgstr "บันทึกสำหรับประเภทเอกสารต่อไปนี้จะถูกกรอง"
 
-#: frappe/core/doctype/doctype/doctype.py:1586
+#: frappe/core/doctype/doctype/doctype.py:1587
 msgid "Recursive Fetch From"
 msgstr "ดึงข้อมูลแบบวนซ้ำจาก"
 
@@ -22593,7 +22607,7 @@ msgstr "กำลังรีเฟรช"
 msgid "Refreshing..."
 msgstr "กำลังรีเฟรช..."
 
-#: frappe/core/doctype/user/user.py:1069
+#: frappe/core/doctype/user/user.py:1112
 msgid "Registered but disabled"
 msgstr "ลงทะเบียนแล้วแต่ปิดใช้งาน"
 
@@ -22776,7 +22790,7 @@ msgstr "เปลี่ยนชื่อฟิลด์"
 msgid "Rename {0}"
 msgstr "เปลี่ยนชื่อ {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:702
+#: frappe/core/doctype/doctype/doctype.py:703
 msgid "Renamed files and replaced code in controllers, please check!"
 msgstr "เปลี่ยนชื่อไฟล์และแทนที่โค้ดในตัวควบคุมแล้ว โปรดตรวจสอบ!"
 
@@ -23020,7 +23034,7 @@ msgstr "ประเภทรายงาน"
 msgid "Report View"
 msgstr "มุมมองรายงาน"
 
-#: frappe/core/doctype/doctype/doctype.py:1829
+#: frappe/core/doctype/doctype/doctype.py:1830
 msgid "Report cannot be set for Single types"
 msgstr "ไม่สามารถตั้งค่ารายงานสำหรับประเภทเดี่ยวได้"
 
@@ -23064,7 +23078,7 @@ msgstr "รายงานที่มีมากกว่า 10 คอลั�
 msgid "Report {0}"
 msgstr "รายงาน {0}"
 
-#: frappe/desk/reportview.py:388
+#: frappe/desk/reportview.py:392
 #, python-brace-format
 msgid "Report {0} deleted"
 msgstr "ลบรายงาน {0} แล้ว"
@@ -23074,7 +23088,7 @@ msgstr "ลบรายงาน {0} แล้ว"
 msgid "Report {0} is disabled"
 msgstr "รายงาน {0} ถูกปิดใช้งาน"
 
-#: frappe/desk/reportview.py:365
+#: frappe/desk/reportview.py:369
 #, python-brace-format
 msgid "Report {0} saved"
 msgstr "บันทึกรายงาน {0} แล้ว"
@@ -23591,7 +23605,7 @@ msgstr "โปรไฟล์บทบาท"
 msgid "Role and Level"
 msgstr "บทบาทและระดับ"
 
-#: frappe/core/doctype/user/user.py:323
+#: frappe/core/doctype/user/user.py:324
 #, python-brace-format
 msgid "Role has been set as per the user type {0}"
 msgstr "บทบาทถูกตั้งค่าตามประเภทผู้ใช้ {0}"
@@ -23720,8 +23734,8 @@ msgstr "แถว"
 msgid "Row #"
 msgstr "แถว #"
 
-#: frappe/core/doctype/doctype/doctype.py:1852
-#: frappe/core/doctype/doctype/doctype.py:1862
+#: frappe/core/doctype/doctype/doctype.py:1853
+#: frappe/core/doctype/doctype/doctype.py:1863
 #, python-brace-format
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "แถว # {0}: ผู้ใช้ที่ไม่ใช่ผู้ดูแลระบบไม่สามารถตั้งค่าบทบาท {1} ให้กับประเภทเอกสารที่กำหนดเองได้"
@@ -23731,7 +23745,7 @@ msgstr "แถว # {0}: ผู้ใช้ที่ไม่ใช่ผู้�
 msgid "Row #{0}:"
 msgstr "แถว #{0}:"
 
-#: frappe/core/doctype/doctype/doctype.py:503
+#: frappe/core/doctype/doctype/doctype.py:502
 #, python-brace-format
 msgid "Row #{}: Fieldname is required"
 msgstr "ต้องการชื่อฟิลด์"
@@ -24366,7 +24380,7 @@ msgstr "ผลการค้นหาสำหรับ"
 msgid "Search by filename or extension"
 msgstr "ค้นหาตามชื่อไฟล์หรือนามสกุลไฟล์"
 
-#: frappe/core/doctype/doctype/doctype.py:1445
+#: frappe/core/doctype/doctype/doctype.py:1446
 #, python-brace-format
 msgid "Search field {0} is not valid"
 msgstr "ช่องค้นหา {0} ไม่ถูกต้อง"
@@ -24468,11 +24482,11 @@ msgstr "หัวข้อส่วน"
 msgid "Section must have at least one column"
 msgstr "ต้องมีอย่างน้อยหนึ่งคอลัมน์ในแต่ละส่วน"
 
-#: frappe/core/doctype/user/user.py:1466
+#: frappe/core/doctype/user/user.py:1509
 msgid "Security Alert: Your account is being impersonated"
 msgstr "แจ้งเตือนความปลอดภัย: บัญชีของคุณกำลังถูกแอบอ้าง"
 
-#: frappe/core/doctype/user/user.py:296
+#: frappe/core/doctype/user/user.py:297
 msgid "Security Alert: Your password has been changed."
 msgstr "การแจ้งเตือนความปลอดภัย: รหัสผ่านของคุณถูกเปลี่ยนแล้ว"
 
@@ -24793,11 +24807,11 @@ msgstr "เลือกฟิลด์เพื่อแก้ไขคุณส
 msgid "Select a group {0} first."
 msgstr "เลือกกลุ่มก่อน {0} ก่อน"
 
-#: frappe/core/doctype/doctype/doctype.py:1962
+#: frappe/core/doctype/doctype/doctype.py:1963
 msgid "Select a valid Sender Field for creating documents from Email"
 msgstr "เลือกฟิลด์ผู้ส่งที่ถูกต้องสำหรับการสร้างเอกสารจากอีเมล"
 
-#: frappe/core/doctype/doctype/doctype.py:1946
+#: frappe/core/doctype/doctype/doctype.py:1947
 msgid "Select a valid Subject field for creating documents from Email"
 msgstr "เลือกฟิลด์หัวเรื่องที่ถูกต้องสำหรับการสร้างเอกสารจากอีเมล"
 
@@ -25120,7 +25134,7 @@ msgstr "อีเมลผู้ส่ง"
 msgid "Sender Email Field"
 msgstr "ฟิลด์อีเมลผู้ส่ง"
 
-#: frappe/core/doctype/doctype/doctype.py:1965
+#: frappe/core/doctype/doctype/doctype.py:1966
 msgid "Sender Field should have Email in options"
 msgstr "ฟิลด์ผู้ส่งควรมีอีเมลในตัวเลือก"
 
@@ -25217,7 +25231,7 @@ msgstr "ซีรีส์อัปเดตสำหรับ {}"
 msgid "Series counter for {} updated to {} successfully"
 msgstr "ซีรีส์เคาน์เตอร์สำหรับ {} อัปเดตเป็น {} สำเร็จแล้ว"
 
-#: frappe/core/doctype/doctype/doctype.py:1103
+#: frappe/core/doctype/doctype/doctype.py:1104
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.py:170
 #, python-brace-format
 msgid "Series {0} already used in {1}"
@@ -26045,7 +26059,7 @@ msgstr "แถบด้านข้างและความคิดเห็
 msgid "Sign Up and Confirmation"
 msgstr "ลงทะเบียนและยืนยัน"
 
-#: frappe/core/doctype/user/user.py:1062
+#: frappe/core/doctype/user/user.py:1105
 msgid "Sign Up is disabled"
 msgstr "การลงทะเบียนถูกปิดใช้งาน"
 
@@ -26378,7 +26392,7 @@ msgstr "ตัวเลือกการเรียงลำดับ"
 msgid "Sort Order"
 msgstr "ลำดับการจัดเรียง"
 
-#: frappe/core/doctype/doctype/doctype.py:1528
+#: frappe/core/doctype/doctype/doctype.py:1529
 #, python-brace-format
 msgid "Sort field {0} must be a valid fieldname"
 msgstr "จัดเรียงฟิลด์ {0} ต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
@@ -26457,7 +26471,7 @@ msgstr "ระบุโดเมนหรือแหล่งที่ได้
 msgid "Splash Image"
 msgstr "ภาพสแปลช"
 
-#: frappe/desk/reportview.py:478
+#: frappe/desk/reportview.py:482
 #: frappe/public/js/frappe/web_form/web_form_list.js:197
 #: frappe/templates/print_formats/standard_macros.html:44
 msgid "Sr"
@@ -26494,7 +26508,7 @@ msgstr "มาตรฐาน"
 msgid "Standard DocType can not be deleted."
 msgstr "ไม่สามารถลบประเภทเอกสารมาตรฐานได้"
 
-#: frappe/core/doctype/doctype/doctype.py:230
+#: frappe/core/doctype/doctype/doctype.py:229
 msgid "Standard DocType cannot have default print format, use Customize Form"
 msgstr "ประเภทเอกสารมาตรฐานไม่สามารถมีรูปแบบการพิมพ์เริ่มต้นได้ ใช้การปรับแต่งฟอร์ม"
 
@@ -26514,11 +26528,11 @@ msgstr "ไม่สามารถอัปเดตรูปแบบการ
 msgid "Standard Print Style cannot be changed. Please duplicate to edit."
 msgstr "ไม่สามารถเปลี่ยนสไตล์การพิมพ์มาตรฐานได้ โปรดทำสำเนาเพื่อแก้ไข"
 
-#: frappe/desk/reportview.py:378
+#: frappe/desk/reportview.py:382
 msgid "Standard Reports cannot be deleted"
 msgstr "ไม่สามารถลบรายงานมาตรฐานได้"
 
-#: frappe/desk/reportview.py:338
+#: frappe/desk/reportview.py:342
 msgid "Standard Reports cannot be edited"
 msgstr "ไม่สามารถแก้ไขรายงานมาตรฐานได้"
 
@@ -26821,7 +26835,7 @@ msgstr "แถวของปุ่มที่เรียงตรงกัน
 msgid "Strip EXIF tags from uploaded images"
 msgstr "ลบแท็ก EXIF ออกจากรูปภาพที่อัปโหลด"
 
-#: frappe/public/js/frappe/form/controls/password.js:89
+#: frappe/public/js/frappe/form/controls/password.js:91
 msgid "Strong"
 msgstr "แข็งแกร่ง"
 
@@ -26896,7 +26910,7 @@ msgstr "หัวข้อ"
 msgid "Subject Field"
 msgstr "ฟิลด์หัวข้อ"
 
-#: frappe/core/doctype/doctype/doctype.py:1955
+#: frappe/core/doctype/doctype/doctype.py:1956
 msgid "Subject Field type should be Data, Text, Long Text, Small Text, Text Editor"
 msgstr "ประเภทฟิลด์หัวข้อควรเป็นข้อมูล, ข้อความ, ข้อความยาว, ข้อความเล็ก, ตัวแก้ไขข้อความ"
 
@@ -27165,7 +27179,7 @@ msgstr "แนะนำการปรับปรุงประสิทธิ
 msgid "Suggested Indexes"
 msgstr "ดัชนีที่แนะนำ"
 
-#: frappe/core/doctype/user/user.py:720
+#: frappe/core/doctype/user/user.py:740
 #, python-brace-format
 msgid "Suggested Username: {0}"
 msgstr "ชื่อผู้ใช้ที่แนะนำ: {0}"
@@ -27598,7 +27612,7 @@ msgstr "ตารางฟิลด์"
 msgid "Table Fieldname"
 msgstr "ตาราง ชื่อฟิลด์"
 
-#: frappe/core/doctype/doctype/doctype.py:1181
+#: frappe/core/doctype/doctype/doctype.py:1182
 msgid "Table Fieldname Missing"
 msgstr "ตาราง ชื่อฟิลด์หายไป"
 
@@ -27616,7 +27630,7 @@ msgstr "ตาราง HTML"
 msgid "Table MultiSelect"
 msgstr "ตารางเลือกหลายรายการ"
 
-#: frappe/desk/search.py:349
+#: frappe/desk/search.py:347
 #, python-brace-format
 msgid "Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 msgstr "ตาราง MultiSelect ต้องการตารางที่มีอย่างน้อยหนึ่งฟิลด์ลิงก์ แต่ไม่พบใน {0}"
@@ -27742,7 +27756,7 @@ msgstr "คำเตือนของเทมเพลต"
 msgid "Templates"
 msgstr "เทมเพลต"
 
-#: frappe/core/doctype/user/user.py:1075
+#: frappe/core/doctype/user/user.py:1118
 msgid "Temporarily Disabled"
 msgstr "ไม่สามารถใช้งานได้ชั่วคราว"
 
@@ -27868,12 +27882,12 @@ msgstr "รหัสลูกค้าที่ได้รับจาก Googl
 msgid "The Condition '{0}' is invalid"
 msgstr "เงื่อนไข '{0}' ไม่ถูกต้อง"
 
-#: frappe/core/doctype/file/file.py:983
+#: frappe/core/doctype/file/file.py:1011
 msgid "The File URL does not belong to this File record"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:339
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:360
 msgid "The File URL you've entered is incorrect"
 msgstr "ไฟล์ URL ที่คุณป้อนไม่ถูกต้อง"
 
@@ -27885,7 +27899,7 @@ msgstr "วันที่กำหนดถัดไปไม่สามาร
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "คีย์ URL ของเซิร์ฟเวอร์ Push Relay (`push_relay_server_url`) ขาดหายไปในการตั้งค่าไซต์ของคุณ"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:372
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "บันทึกผู้ใช้สำหรับคำขอนี้ถูกลบโดยอัตโนมัติเนื่องจากไม่มีการใช้งานโดยผู้ดูแลระบบ"
 
@@ -27955,17 +27969,17 @@ msgstr "ประเภทเอกสารที่เลือกเป็น
 msgid "The email button is enabled for the user in the document."
 msgstr "ปุ่มอีเมลถูกเปิดใช้งานสำหรับผู้ใช้ในเอกสาร"
 
-#: frappe/desk/search.py:361
+#: frappe/desk/search.py:359
 #, python-brace-format
 msgid "The field {0} in {1} does not allow ignoring user permissions"
 msgstr "ฟิลด์ {0} ใน {1} ไม่อนุญาตให้เพิกเฉยต่อสิทธิ์ของผู้ใช้"
 
-#: frappe/desk/search.py:374
+#: frappe/desk/search.py:372
 #, python-brace-format
 msgid "The field {0} in {1} links to {2} and not {3}"
 msgstr "ฟิลด์ {0} ใน {1} ลิงก์ไปยัง {2} ไม่ใช่ {3}"
 
-#: frappe/core/doctype/file/file.py:265
+#: frappe/core/doctype/file/file.py:286
 msgid "The fieldname you've specified in Attached To Field is invalid"
 msgstr "ชื่อฟิลด์ที่คุณระบุในฟิลด์ที่แนบมาไม่ถูกต้อง"
 
@@ -28032,7 +28046,7 @@ msgstr "รหัสผ่านของบัญชีของคุณหม
 msgid "The print button is enabled for the user in the document."
 msgstr "ปุ่มพิมพ์ถูกเปิดใช้งานสำหรับผู้ใช้ในเอกสาร"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:402
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "กระบวนการลบข้อมูล {0} ที่เกี่ยวข้องกับ {1} ได้เริ่มต้นขึ้นแล้ว"
@@ -28051,11 +28065,11 @@ msgstr "หมายเลขโครงการที่ได้รับจ
 msgid "The report you requested has been generated.<br><br>Click here to download:<br><a href='{0}'>{0}</a><br><br>This link will expire in {1} hours."
 msgstr "รายงานที่คุณขอได้ถูกสร้างขึ้นแล้ว<br><br>คลิกที่นี่เพื่อดาวน์โหลด:<br><a href='{0}'>{0}</a><br><br>ลิงก์นี้จะหมดอายุใน {1} ชั่วโมง"
 
-#: frappe/core/doctype/user/user.py:1033
+#: frappe/core/doctype/user/user.py:1053
 msgid "The reset password link has been expired"
 msgstr "ลิงก์รีเซ็ตรหัสผ่านหมดอายุแล้ว"
 
-#: frappe/core/doctype/user/user.py:1035
+#: frappe/core/doctype/user/user.py:1055
 msgid "The reset password link has either been used before or is invalid"
 msgstr "ลิงก์รีเซ็ตรหัสผ่านถูกใช้ไปแล้วหรือไม่ถูกต้อง"
 
@@ -28178,7 +28192,7 @@ msgstr "มี {0} ที่มีตัวกรองเดียวกัน�
 msgid "There can be only 9 Page Break fields in a Web Form"
 msgstr "สามารถมีฟิลด์ Page Break ได้เพียง 9 ฟิลด์ในแบบฟอร์มเว็บ"
 
-#: frappe/core/doctype/doctype/doctype.py:1421
+#: frappe/core/doctype/doctype/doctype.py:1422
 msgid "There can be only one Fold in a form"
 msgstr "สามารถมีได้เพียงหนึ่งโฟลด์ในแบบฟอร์ม"
 
@@ -28195,7 +28209,7 @@ msgstr "ไม่มีข้อมูลที่จะส่งออก"
 msgid "There is nothing new to show you right now."
 msgstr "ไม่มีอะไรใหม่ให้คุณดูในตอนนี้"
 
-#: frappe/core/doctype/file/file.py:799 frappe/utils/file_manager.py:384
+#: frappe/core/doctype/file/file.py:827 frappe/utils/file_manager.py:384
 #, python-brace-format
 msgid "There is some problem with the file url: {0}"
 msgstr "มีปัญหากับ URL ของไฟล์: {0}"
@@ -28271,11 +28285,11 @@ msgstr "การตรวจสอบสิทธิ์ของบุคคล
 msgid "This Currency is disabled. Enable to use in transactions"
 msgstr "สกุลเงินนี้ถูกปิดใช้งาน เปิดใช้งานเพื่อใช้ในธุรกรรม"
 
-#: frappe/geo/utils.py:90
+#: frappe/geo/utils.py:86
 msgid "This Doctype does not contain latitude and longitude fields"
 msgstr "ประเภทเอกสารนี้ไม่มีฟิลด์ละติจูดและลองจิจูด"
 
-#: frappe/geo/utils.py:73
+#: frappe/geo/utils.py:70
 msgid "This Doctype does not contain location fields"
 msgstr "ประเภทเอกสารนี้ไม่มีฟิลด์ตำแหน่ง"
 
@@ -28287,7 +28301,7 @@ msgstr "กระดาน Kanban นี้จะเป็นส่วนตั�
 msgid "This Month"
 msgstr "เดือนนี้"
 
-#: frappe/core/doctype/file/file.py:521
+#: frappe/core/doctype/file/file.py:542
 msgid "This PDF cannot be uploaded as it contains unsafe content."
 msgstr "ไม่สามารถอัปโหลดไฟล์ PDF นี้ได้เนื่องจากมีเนื้อหาที่ไม่ปลอดภัย"
 
@@ -28315,7 +28329,7 @@ msgstr "ปีนี้"
 msgid "This action is irreversible. Do you wish to continue?"
 msgstr "การกระทำนี้ไม่สามารถย้อนกลับได้ คุณต้องการดำเนินการต่อหรือไม่?"
 
-#: frappe/__init__.py:967
+#: frappe/__init__.py:970
 #, python-brace-format
 msgid "This action is only allowed for {}"
 msgstr "การกระทำนี้อนุญาตเฉพาะสำหรับ {}"
@@ -28344,7 +28358,7 @@ msgstr "แผนภูมินี้จะพร้อมใช้งานส
 msgid "This doctype has no orphan fields to trim"
 msgstr "ประเภทเอกสารนี้ไม่มีฟิลด์ที่ไม่ได้ใช้งานให้ตัดแต่ง"
 
-#: frappe/core/doctype/doctype/doctype.py:1049
+#: frappe/core/doctype/doctype/doctype.py:1050
 msgid "This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
 msgstr "ประเภทเอกสารนี้มีการย้ายข้อมูลที่ค้างอยู่ ให้รัน 'bench migrate' ก่อนแก้ไขประเภทเอกสารเพื่อหลีกเลี่ยงการสูญเสียการเปลี่ยนแปลง"
 
@@ -28411,9 +28425,9 @@ msgstr "ฟิลด์นี้จะปรากฏเฉพาะเมื่
 "eval:doc.myfield=='My Value'\n"
 "eval:doc.age&gt;18"
 
-#: frappe/core/doctype/file/file.py:646
-msgid "This file is attached to a protected document and cannot be deleted."
-msgstr "ไฟล์นี้แนบกับเอกสารที่ได้รับการป้องกันและไม่สามารถลบได้"
+#: frappe/core/doctype/file/file.py:674
+msgid "This file is attached to a protected document and cannot be changed or deleted."
+msgstr ""
 
 #: frappe/public/js/frappe/file_uploader/FilePreview.vue:76
 msgid "This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
@@ -28493,7 +28507,7 @@ msgstr "นี่คล้ายกับรหัสผ่านที่ใช
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "นี่คือตัวเลขของธุรกรรมล่าสุดที่สร้างด้วยคำนำหน้านี้"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:411
 msgid "This link has already been activated for verification."
 msgstr "ลิงก์นี้ถูกเปิดใช้งานแล้วสำหรับการยืนยัน"
 
@@ -28533,7 +28547,7 @@ msgstr "รายงานนี้ถูกสร้างขึ้นเมื
 msgid "This report was generated {0}."
 msgstr "รายงานนี้ถูกสร้างขึ้น {0}"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:118
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:119
 msgid "This request has not yet been approved by the user."
 msgstr "คำขอนี้ยังไม่ได้รับการอนุมัติจากผู้ใช้"
 
@@ -28593,7 +28607,7 @@ msgstr "สิ่งนี้จะรีเซ็ตทัวร์นี้แ
 msgid "This will terminate the job immediately and might be dangerous, are you sure? "
 msgstr "นี่จะยกเลิกงานทันที และอาจเกิดอันตรายได้ คุณแน่ใจหรือไม่? "
 
-#: frappe/core/doctype/user/user.py:1308
+#: frappe/core/doctype/user/user.py:1351
 msgid "Throttled"
 msgstr "ถูกจำกัดความเร็ว"
 
@@ -28743,11 +28757,11 @@ msgstr "ลิงก์ไทม์ไลน์"
 msgid "Timeline Name"
 msgstr "ชื่อไทม์ไลน์"
 
-#: frappe/core/doctype/doctype/doctype.py:1516
+#: frappe/core/doctype/doctype/doctype.py:1517
 msgid "Timeline field must be a Link or Dynamic Link"
 msgstr "ฟิลด์ไทม์ไลน์ต้องเป็นลิงก์หรือลิงก์แบบไดนามิก"
 
-#: frappe/core/doctype/doctype/doctype.py:1512
+#: frappe/core/doctype/doctype/doctype.py:1513
 msgid "Timeline field must be a valid fieldname"
 msgstr "ฟิลด์ไทม์ไลน์ต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
 
@@ -28848,7 +28862,7 @@ msgstr "ช่องชื่อเรื่อง"
 msgid "Title Prefix"
 msgstr "คำนำหน้าชื่อ"
 
-#: frappe/core/doctype/doctype/doctype.py:1453
+#: frappe/core/doctype/doctype/doctype.py:1454
 msgid "Title field must be a valid fieldname"
 msgstr "ช่องชื่อเรื่องต้องเป็นชื่อช่องที่ถูกต้อง"
 
@@ -29097,7 +29111,7 @@ msgstr "งานพื้นหลังที่คิวมากเกิน
 msgid "Too many requests. Please try again later."
 msgstr "มีคำขอมากเกินไป กรุณาลองใหม่อีกครั้งในภายหลัง"
 
-#: frappe/core/doctype/user/user.py:1077
+#: frappe/core/doctype/user/user.py:1120
 msgid "Too many users signed up recently, so the registration is disabled. Please try back in an hour"
 msgstr "ผู้ใช้จำนวนมากลงทะเบียนเมื่อเร็ว ๆ นี้ ดังนั้นการลงทะเบียนจึงถูกปิดใช้งาน โปรดลองอีกครั้งในหนึ่งชั่วโมง"
 
@@ -29608,7 +29622,7 @@ msgstr "URIs สำหรับรับรหัสอนุญาตเมื�
 msgid "URL"
 msgstr "URL"
 
-#: frappe/core/doctype/security_settings/security_settings.py:116
+#: frappe/core/doctype/security_settings/security_settings.py:114
 msgid "URL contact must start with https://"
 msgstr "URL ติดต่อต้องเริ่มต้นด้วย https://"
 
@@ -29617,7 +29631,7 @@ msgstr "URL ติดต่อต้องเริ่มต้นด้วย h
 msgid "URL for documentation or help"
 msgstr "URL สำหรับเอกสารหรือความช่วยเหลือ"
 
-#: frappe/core/doctype/file/file.py:350
+#: frappe/core/doctype/file/file.py:371
 msgid "URL must start with http:// or https://"
 msgstr "URL ต้องขึ้นต้นด้วย http:// หรือ https://"
 
@@ -29670,7 +29684,7 @@ msgstr "ไม่สามารถส่งอีเมลได้เนื่
 msgid "Unable to update event"
 msgstr "ไม่สามารถอัปเดตกิจกรรมได้"
 
-#: frappe/core/doctype/file/file.py:610
+#: frappe/core/doctype/file/file.py:631
 #, python-brace-format
 msgid "Unable to write file format for {0}"
 msgstr "ไม่สามารถเขียนรูปแบบไฟล์สำหรับ {0}"
@@ -29782,7 +29796,7 @@ msgstr "ยกเลิกการเลือกทั้งหมด"
 msgid "Unshared"
 msgstr "ไม่ได้แชร์"
 
-#: frappe/email/queue.py:67
+#: frappe/email/queue.py:70
 msgid "Unsubscribe"
 msgstr "ยกเลิกการสมัครสมาชิก"
 
@@ -29802,7 +29816,7 @@ msgstr "พารามิเตอร์ยกเลิกการสมัค
 #: frappe/contacts/doctype/contact/contact.json:169
 #: frappe/core/doctype/user/user.json:184
 #: frappe/email/doctype/email_group_member/email_group_member.json:39
-#: frappe/email/queue.py:123
+#: frappe/email/queue.py:134
 msgid "Unsubscribed"
 msgstr "ยกเลิกการสมัครสมาชิกแล้ว"
 
@@ -29949,7 +29963,7 @@ msgctxt "Freeze message while updating a document"
 msgid "Updating"
 msgstr "กำลังอัปเดต"
 
-#: frappe/email/doctype/email_queue/email_queue.py:476
+#: frappe/email/doctype/email_queue/email_queue.py:506
 msgid "Updating Email Queue Statuses. The emails will be picked up in the next scheduled run."
 msgstr "กำลังอัปเดตสถานะคิวอีเมล อีเมลจะถูกดึงขึ้นในรอบที่กำหนดถัดไป"
 
@@ -30458,17 +30472,17 @@ msgstr "ผู้ใช้ที่มีที่อยู่อีเมล {0
 msgid "User with email: {0} does not exist in the system. Please ask 'System Administrator' to create the user for you."
 msgstr "ผู้ใช้ที่มีอีเมล: {0} ไม่มีอยู่ในระบบ โปรดขอให้ 'ผู้ดูแลระบบ' สร้างผู้ใช้ให้คุณ"
 
-#: frappe/core/doctype/user/user.py:487
+#: frappe/core/doctype/user/user.py:488
 #, python-brace-format
 msgid "User {0} cannot be deleted"
 msgstr "ไม่สามารถลบผู้ใช้ {0} ได้"
 
-#: frappe/core/doctype/user/user.py:273
+#: frappe/core/doctype/user/user.py:274
 #, python-brace-format
 msgid "User {0} cannot be disabled"
 msgstr "ไม่สามารถปิดใช้งานผู้ใช้ {0} ได้"
 
-#: frappe/core/doctype/user/user.py:574
+#: frappe/core/doctype/user/user.py:577
 #, python-brace-format
 msgid "User {0} cannot be renamed"
 msgstr "ไม่สามารถเปลี่ยนชื่อผู้ใช้ {0} ได้"
@@ -30489,17 +30503,17 @@ msgid "User {0} does not have the permission to create a Workspace."
 msgstr "ผู้ใช้ {0} ไม่มีสิทธิ์สร้างพื้นที่ทำงาน"
 
 #: frappe/templates/emails/data_deletion_approval.html:1
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:108
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:109
 #, python-brace-format
 msgid "User {0} has requested for data deletion"
 msgstr "ผู้ใช้ {0} ได้ร้องขอการลบข้อมูล"
 
-#: frappe/core/doctype/user/user.py:1461
+#: frappe/core/doctype/user/user.py:1504
 #, python-brace-format
 msgid "User {0} has started an impersonation session as you. <br><br><b>Reason provided:</b> {1}"
 msgstr "ผู้ใช้ {0} ได้เริ่มเซสชันการแอบอ้างเป็นคุณ<br><br><b>เหตุผลที่ให้ไว้:</b> {1}"
 
-#: frappe/core/doctype/user/user.py:1443
+#: frappe/core/doctype/user/user.py:1486
 #, python-brace-format
 msgid "User {0} impersonated as {1}"
 msgstr "ผู้ใช้ {0} ปลอมตัวเป็น {1}"
@@ -30532,7 +30546,7 @@ msgstr "URI ข้อมูลผู้ใช้"
 msgid "Username"
 msgstr "ชื่อผู้ใช้"
 
-#: frappe/core/doctype/user/user.py:657
+#: frappe/core/doctype/user/user.py:677
 #, python-brace-format
 msgid "Username {0} already exists"
 msgstr "ชื่อผู้ใช้ {0} มีอยู่แล้ว"
@@ -30978,7 +30992,7 @@ msgstr "คำเตือน: ไม่สามารถหา {0} ในต�
 msgid "Warning: Updating counter may lead to document name conflicts if not done properly"
 msgstr "คำเตือน: การอัปเดตตัวนับอาจนำไปสู่ความขัดแย้งของชื่อเอกสารหากไม่ได้ทำอย่างถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:456
+#: frappe/core/doctype/doctype/doctype.py:455
 msgid "Warning: Usage of 'format:' is discouraged."
 msgstr "คำเตือน: ไม่แนะนำให้ใช้ 'format:'"
 
@@ -31013,7 +31027,7 @@ msgstr "เราได้รับคำขอจากคุณเพื่อ
 msgid "We've received your query!"
 msgstr "เราได้รับคำถามของคุณแล้ว!"
 
-#: frappe/public/js/frappe/form/controls/password.js:87
+#: frappe/public/js/frappe/form/controls/password.js:89
 msgid "Weak"
 msgstr "อ่อนแอ"
 
@@ -31251,7 +31265,7 @@ msgstr "สคริปต์เว็บไซต์"
 msgid "Website Search Field"
 msgstr "ฟิลด์ค้นหาเว็บไซต์"
 
-#: frappe/core/doctype/doctype/doctype.py:1500
+#: frappe/core/doctype/doctype/doctype.py:1501
 msgid "Website Search Field must be a valid fieldname"
 msgstr "ฟิลด์ค้นหาเว็บไซต์ต้องเป็นชื่อฟิลด์ที่ถูกต้อง"
 
@@ -31430,11 +31444,11 @@ msgstr "URL ต้อนรับ"
 msgid "Welcome Workspace"
 msgstr "ยินดีต้อนรับสู่พื้นที่ทำงาน"
 
-#: frappe/core/doctype/user/user.py:366
+#: frappe/core/doctype/user/user.py:367
 msgid "Welcome email sent"
 msgstr "ส่งอีเมลต้อนรับแล้ว"
 
-#: frappe/core/doctype/user/user.py:427
+#: frappe/core/doctype/user/user.py:428
 #, python-brace-format
 msgid "Welcome to {0}"
 msgstr "ยินดีต้อนรับสู่ {0}"
@@ -31944,7 +31958,7 @@ msgstr "คุณไม่ได้รับอนุญาตให้แก้
 
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
-#: frappe/desk/reportview.py:467 frappe/desk/reportview.py:470
+#: frappe/desk/reportview.py:471 frappe/desk/reportview.py:474
 #: frappe/permissions.py:630
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
@@ -31978,9 +31992,17 @@ msgstr "คุณไม่ได้รับอนุญาตให้เข้
 msgid "You are not permitted to access this page."
 msgstr "คุณไม่ได้รับอนุญาตให้เข้าถึงหน้านี้"
 
-#: frappe/__init__.py:885
+#: frappe/__init__.py:888
 msgid "You are not permitted to access this resource. Login to access"
 msgstr "คุณไม่ได้รับอนุญาตให้เข้าถึงทรัพยากรนี้ โปรดเข้าสู่ระบบเพื่อเข้าถึง"
+
+#: frappe/geo/utils.py:90
+msgid "You are not permitted to read the latitude and longitude fields"
+msgstr ""
+
+#: frappe/geo/utils.py:73
+msgid "You are not permitted to read the location field"
+msgstr ""
 
 #: frappe/core/doctype/sms_settings/sms_settings.py:72
 msgid "You are not permitted to send SMS"
@@ -32039,7 +32061,7 @@ msgstr "คุณสามารถดำเนินการต่อกับ
 msgid "You can disable this {0} instead of deleting it."
 msgstr "คุณสามารถปิดใช้งาน {0} นี้แทนการลบได้"
 
-#: frappe/core/doctype/file/file.py:927
+#: frappe/core/doctype/file/file.py:955
 msgid "You can increase the limit from System Settings."
 msgstr "คุณสามารถเพิ่มขีดจำกัดจากการตั้งค่าระบบ"
 
@@ -32205,7 +32227,7 @@ msgstr "คุณไม่มีคะแนนรีวิวเพียงพ
 msgid "You do not have import permission for {0}"
 msgstr "คุณไม่มีสิทธิ์นำเข้าสำหรับ {0}"
 
-#: frappe/core/doctype/file/file.py:253
+#: frappe/core/doctype/file/file.py:274
 msgid "You do not have permission to access this file"
 msgstr ""
 
@@ -32232,8 +32254,8 @@ msgstr "คุณไม่มีสิทธิ์ยกเลิกเอกส
 msgid "You don't have access to Report: {0}"
 msgstr "คุณไม่มีสิทธิ์เข้าถึงรายงาน: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1078
-#: frappe/website/doctype/web_form/web_form.py:1124
+#: frappe/website/doctype/web_form/web_form.py:1081
+#: frappe/website/doctype/web_form/web_form.py:1127
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "คุณไม่มีสิทธิ์เข้าถึงประเภทเอกสาร {0}"
@@ -32242,11 +32264,11 @@ msgstr "คุณไม่มีสิทธิ์เข้าถึงประ
 msgid "You don't have permission to access this file"
 msgstr "คุณไม่มีสิทธิ์เข้าถึงไฟล์นี้"
 
-#: frappe/desk/reportview.py:347
+#: frappe/desk/reportview.py:351
 msgid "You don't have permission to create Report records."
 msgstr ""
 
-#: frappe/desk/reportview.py:350
+#: frappe/desk/reportview.py:354
 #, python-brace-format
 msgid "You don't have permission to create report for {0}"
 msgstr ""
@@ -32344,7 +32366,7 @@ msgstr "คุณแก้ไขเอกสารนี้ล่าสุด"
 msgid "You must add atleast one link."
 msgstr "คุณต้องเพิ่มลิงก์อย่างน้อยหนึ่งลิงก์"
 
-#: frappe/website/doctype/web_form/web_form.py:1111
+#: frappe/website/doctype/web_form/web_form.py:1114
 msgid "You must be logged in to use this form."
 msgstr "คุณต้องเข้าสู่ระบบเพื่อใช้ฟอร์มนี้"
 
@@ -32501,6 +32523,10 @@ msgstr "ไฟล์ CSV ของคุณกำลังถูกสร้า�
 msgid "Your Country"
 msgstr "ประเทศของคุณ"
 
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:372
+msgid "Your LDAP account has no email address. Please contact your LDAP administrator."
+msgstr ""
+
 #: frappe/desk/page/setup_wizard/setup_wizard.js:396
 msgid "Your Language"
 msgstr "ภาษาของคุณ"
@@ -32517,8 +32543,8 @@ msgstr "PDF ของคุณพร้อมให้ดาวน์โหล�
 msgid "Your Shortcuts"
 msgstr "ทางลัดของคุณ"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:141
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:147
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr "บัญชีของคุณถูกลบแล้ว"
 
@@ -32593,7 +32619,7 @@ msgstr "รหัสผ่านเก่าของคุณไม่ถูก
 msgid "Your organization name and address for the email footer."
 msgstr "ชื่อและที่อยู่ขององค์กรของคุณสำหรับส่วนท้ายอีเมล"
 
-#: frappe/core/doctype/user/user.py:291
+#: frappe/core/doctype/user/user.py:292
 msgid "Your password has been changed and you might have been logged out of all systems.<br>Please contact the Administrator for further assistance."
 msgstr "รหัสผ่านของคุณถูกเปลี่ยนแล้ว และคุณอาจถูกออกจากระบบทั้งหมด<br>กรุณาติดต่อผู้ดูแลระบบเพื่อขอความช่วยเหลือเพิ่มเติม"
 
@@ -32601,7 +32627,7 @@ msgstr "รหัสผ่านของคุณถูกเปลี่ยน
 msgid "Your query has been received. We will reply back shortly. If you have any additional information, please reply to this mail."
 msgstr "คำถามของคุณได้รับแล้ว เราจะตอบกลับในไม่ช้า หากคุณมีข้อมูลเพิ่มเติม โปรดตอบกลับอีเมลนี้"
 
-#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:420
+#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:424
 #, python-brace-format
 msgid "Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
 msgstr "รายงานของคุณกำลังถูกสร้างขึ้นในเบื้องหลัง. คุณจะได้รับอีเมลที่ {0} พร้อมลิงก์ดาวน์โหลดเมื่อพร้อมใช้งาน."
@@ -32634,12 +32660,12 @@ msgstr "ศูนย์"
 msgid "Zero means send records updated at anytime"
 msgstr "ศูนย์หมายถึงส่งระเบียนที่อัปเดตได้ตลอดเวลา"
 
-#: frappe/core/doctype/file/file.py:692
+#: frappe/core/doctype/file/file.py:720
 #, python-brace-format
 msgid "Zip file contains more than the maximum allowed {0} files"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:702 frappe/core/doctype/file/file.py:720
+#: frappe/core/doctype/file/file.py:730 frappe/core/doctype/file/file.py:748
 #, python-brace-format
 msgid "Zip file extracts to more than the maximum allowed size of {0} MB"
 msgstr "ไฟล์ ZIP เมื่อแตกไฟล์แล้วมีขนาดเกินขนาดสูงสุดที่อนุญาตที่ {0} MB"
@@ -34414,7 +34440,7 @@ msgstr "{0} เปลี่ยน {1} เป็น {2}"
 msgid "{0} comments"
 msgstr "{0} ความคิดเห็น"
 
-#: frappe/core/doctype/doctype/doctype.py:1584
+#: frappe/core/doctype/doctype/doctype.py:1585
 #, python-brace-format
 msgid "{0} contains an invalid Fetch From expression, Fetch From can't be self-referential."
 msgstr "{0} มีนิพจน์ Fetch From ที่ไม่ถูกต้อง Fetch From ไม่สามารถอ้างอิงตัวเองได้"
@@ -34554,12 +34580,12 @@ msgstr "{0} ได้กำหนดค่าเริ่มต้นสำห�
 msgid "{0} has been successfully added to the Email Group."
 msgstr "{0} ถูกเพิ่มในกลุ่มอีเมลเรียบร้อยแล้ว"
 
-#: frappe/email/queue.py:124
+#: frappe/email/queue.py:135
 #, python-brace-format
 msgid "{0} has left the conversation in {1} {2}"
 msgstr "{0} ออกจากการสนทนาใน {1} {2}"
 
-#: frappe/__init__.py:2446
+#: frappe/__init__.py:2451
 #, python-brace-format
 msgid "{0} has no versions tracked."
 msgstr "{0} ไม่มีเวอร์ชันที่ติดตามอยู่"
@@ -34590,17 +34616,17 @@ msgstr "{0} เป็น DocType เสมือน จึงต้องมี�
 msgid "{0} is a built-in Notification Type and cannot be deleted. Disable it instead."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:928
+#: frappe/core/doctype/doctype/doctype.py:929
 #, python-brace-format
 msgid "{0} is a mandatory field"
 msgstr "{0} เป็นฟิลด์ที่จำเป็น"
 
-#: frappe/core/doctype/file/file.py:715
+#: frappe/core/doctype/file/file.py:743
 #, python-brace-format
 msgid "{0} is a not a valid zip file"
 msgstr "{0} ไม่ใช่ไฟล์ zip ที่ถูกต้อง"
 
-#: frappe/core/doctype/doctype/doctype.py:1596
+#: frappe/core/doctype/doctype/doctype.py:1597
 #, python-brace-format
 msgid "{0} is an invalid Data field."
 msgstr "{0} เป็นฟิลด์ข้อมูลที่ไม่ถูกต้อง"
@@ -34682,7 +34708,7 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} ไม่ใช่ประเภทเอกสารที่ถูกต้องสำหรับลิงก์แบบไดนามิก"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:198
+#: frappe/email/email_body.py:287 frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} ไม่ใช่ที่อยู่อีเมลที่ถูกต้อง"
@@ -34717,7 +34743,7 @@ msgstr "{0} ไม่ใช่ฟิลด์หลักที่ถูกต�
 msgid "{0} is not a valid report format. Report format should one of the following {1}"
 msgstr "{0} ไม่ใช่รูปแบบรายงานที่ถูกต้อง รูปแบบรายงานควรเป็นหนึ่งในสิ่งต่อไปนี้ {1}"
 
-#: frappe/core/doctype/file/file.py:672
+#: frappe/core/doctype/file/file.py:700
 #, python-brace-format
 msgid "{0} is not a zip file"
 msgstr "{0} ไม่ใช่ไฟล์ zip"
@@ -34791,7 +34817,7 @@ msgstr "{0} อยู่ภายใน {1}"
 msgid "{0} items selected"
 msgstr "{0} รายการที่เลือก"
 
-#: frappe/core/doctype/user/user.py:1452
+#: frappe/core/doctype/user/user.py:1495
 #, python-brace-format
 msgid "{0} just impersonated as you. They gave this reason: {1}"
 msgstr "{0} เพิ่งปลอมตัวเป็นคุณ พวกเขาให้เหตุผลนี้: {1}"
@@ -35042,7 +35068,7 @@ msgstr "{0} แชร์เอกสารนี้กับทุกคน"
 msgid "{0} shared this document with {1}"
 msgstr "{0} แชร์เอกสารนี้กับ {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:323
+#: frappe/core/doctype/doctype/doctype.py:322
 #, python-brace-format
 msgid "{0} should be indexed because it's referred in dashboard connections"
 msgstr "{0} ควรถูกจัดทำดัชนีเพราะถูกอ้างอิงในการเชื่อมต่อแดชบอร์ด"
@@ -35069,7 +35095,7 @@ msgstr "{0} ส่งเอกสารนี้ {1}"
 msgid "{0} subscribers added"
 msgstr "เพิ่มผู้ติดตาม {0}"
 
-#: frappe/email/queue.py:69
+#: frappe/email/queue.py:72
 #, python-brace-format
 msgid "{0} to stop receiving emails of this type"
 msgstr "{0} เพื่อหยุดรับอีเมลประเภทนี้"
@@ -35187,37 +35213,37 @@ msgstr "{0}/{1} เสร็จสิ้น | โปรดเปิดแท็�
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) จะถูกตัดออก เนื่องจากจำนวนตัวอักษรสูงสุดที่อนุญาตคือ {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1820
+#: frappe/core/doctype/doctype/doctype.py:1821
 #, python-brace-format
 msgid "{0}: Cannot set Amend without Cancel"
 msgstr "{0}: ไม่สามารถตั้งค่าแก้ไขได้โดยไม่ยกเลิก"
 
-#: frappe/core/doctype/doctype/doctype.py:1838
+#: frappe/core/doctype/doctype/doctype.py:1839
 #, python-brace-format
 msgid "{0}: Cannot set Assign Amend if not Submittable"
 msgstr "{0}: ไม่สามารถตั้งค่ามอบหมายการแก้ไขได้หากไม่สามารถส่งได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1836
+#: frappe/core/doctype/doctype/doctype.py:1837
 #, python-brace-format
 msgid "{0}: Cannot set Assign Submit if not Submittable"
 msgstr "{0}: ไม่สามารถตั้งค่ามอบหมายการส่งได้หากไม่สามารถส่งได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1815
+#: frappe/core/doctype/doctype/doctype.py:1816
 #, python-brace-format
 msgid "{0}: Cannot set Cancel without Submit"
 msgstr "{0}: ไม่สามารถตั้งค่ายกเลิกได้โดยไม่ส่ง"
 
-#: frappe/core/doctype/doctype/doctype.py:1822
+#: frappe/core/doctype/doctype/doctype.py:1823
 #, python-brace-format
 msgid "{0}: Cannot set Import without Create"
 msgstr "{0}: ไม่สามารถตั้งค่านำเข้าได้โดยไม่สร้าง"
 
-#: frappe/core/doctype/doctype/doctype.py:1818
+#: frappe/core/doctype/doctype/doctype.py:1819
 #, python-brace-format
 msgid "{0}: Cannot set Submit, Cancel, Amend without Write"
 msgstr "{0}: ไม่สามารถตั้งค่าส่ง ยกเลิก แก้ไขได้โดยไม่มีการเขียน"
 
-#: frappe/core/doctype/doctype/doctype.py:1842
+#: frappe/core/doctype/doctype/doctype.py:1843
 #, python-brace-format
 msgid "{0}: Cannot set import as {1} is not importable"
 msgstr "{0}: ไม่สามารถตั้งค่านำเข้าได้เนื่องจาก {1} ไม่สามารถนำเข้าได้"
@@ -35227,28 +35253,28 @@ msgstr "{0}: ไม่สามารถตั้งค่านำเข้า�
 msgid "{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
 msgstr "{0}: ล้มเหลวในการแนบเอกสารที่เกิดซ้ำใหม่ เพื่อเปิดใช้งานการแนบเอกสารในอีเมลแจ้งเตือนการทำซ้ำอัตโนมัติ โปรดเปิดใช้งาน {1} ในการตั้งค่าการพิมพ์"
 
-#: frappe/core/doctype/doctype/doctype.py:1404
+#: frappe/core/doctype/doctype/doctype.py:1405
 #, python-brace-format
 msgid "{0}: Field '{1}' cannot be set as Unique as it has non-unique values"
 msgstr "{0}: ฟิลด์ '{1}' ไม่สามารถตั้งค่าเป็นค่าที่ไม่ซ้ำได้เนื่องจากมีค่าที่ซ้ำกัน"
 
-#: frappe/core/doctype/doctype/doctype.py:1312
+#: frappe/core/doctype/doctype/doctype.py:1313
 #: frappe/website/doctype/web_form/web_form.py:143
 #, python-brace-format
 msgid "{0}: Field {1} in row {2} cannot be hidden and mandatory without default"
 msgstr "{0}: ฟิลด์ {1} ในแถว {2} ไม่สามารถซ่อนและบังคับได้โดยไม่มีค่าเริ่มต้น"
 
-#: frappe/core/doctype/doctype/doctype.py:1271
+#: frappe/core/doctype/doctype/doctype.py:1272
 #, python-brace-format
 msgid "{0}: Field {1} of type {2} cannot be mandatory"
 msgstr "{0}: ฟิลด์ {1} ประเภท {2} ไม่สามารถบังคับได้"
 
-#: frappe/core/doctype/doctype/doctype.py:1259
+#: frappe/core/doctype/doctype/doctype.py:1260
 #, python-brace-format
 msgid "{0}: Fieldname {1} appears multiple times in rows {2}"
 msgstr "{0}: ชื่อฟิลด์ {1} ปรากฏหลายครั้งในแถว {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1391
+#: frappe/core/doctype/doctype/doctype.py:1392
 #, python-brace-format
 msgid "{0}: Fieldtype {1} for {2} cannot be unique"
 msgstr "{0}: ประเภทฟิลด์ {1} สำหรับ {2} ไม่สามารถเป็นค่าที่ไม่ซ้ำได้"
@@ -35258,27 +35284,27 @@ msgstr "{0}: ประเภทฟิลด์ {1} สำหรับ {2} ไม
 msgid "{0}: Link field cannot reference DocType {1} without Guest read permission"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1775
+#: frappe/core/doctype/doctype/doctype.py:1776
 #, python-brace-format
 msgid "{0}: No basic permissions set"
 msgstr "{0}: ไม่มีการตั้งค่าสิทธิ์พื้นฐาน"
 
-#: frappe/core/doctype/doctype/doctype.py:1789
+#: frappe/core/doctype/doctype/doctype.py:1790
 #, python-brace-format
 msgid "{0}: Only one rule allowed with the same Role, Level and {1}"
 msgstr "{0}: อนุญาตให้มีกฎเพียงข้อเดียวที่มีบทบาท ระดับ และ {1} เดียวกัน"
 
-#: frappe/core/doctype/doctype/doctype.py:1293
+#: frappe/core/doctype/doctype/doctype.py:1294
 #, python-brace-format
 msgid "{0}: Options must be a valid DocType for field {1} in row {2}"
 msgstr "{0}: ตัวเลือกต้องเป็นประเภทเอกสารที่ถูกต้องสำหรับฟิลด์ {1} ในแถว {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1282
+#: frappe/core/doctype/doctype/doctype.py:1283
 #, python-brace-format
 msgid "{0}: Options required for Link or Table type field {1} in row {2}"
 msgstr "{0}: ต้องการตัวเลือกสำหรับฟิลด์ประเภทลิงก์หรือตาราง {1} ในแถว {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1300
+#: frappe/core/doctype/doctype/doctype.py:1301
 #, python-brace-format
 msgid "{0}: Options {1} must be the same as doctype name {2} for the field {3}"
 msgstr "{0}: ตัวเลือก {1} ต้องเหมือนกับชื่อประเภทเอกสาร {2} สำหรับฟิลด์ {3}"
@@ -35288,7 +35314,7 @@ msgstr "{0}: ตัวเลือก {1} ต้องเหมือนกั�
 msgid "{0}: Other permission rules may also apply"
 msgstr "{0}: กฎสิทธิ์อื่น ๆ อาจมีผลบังคับใช้ด้วย"
 
-#: frappe/core/doctype/doctype/doctype.py:1804
+#: frappe/core/doctype/doctype/doctype.py:1805
 #, python-brace-format
 msgid "{0}: Permission at level 0 must be set before higher levels are set"
 msgstr "{0}: ต้องตั้งค่าสิทธิ์ที่ระดับ 0 ก่อนที่จะตั้งค่าระดับที่สูงกว่า"
@@ -35298,7 +35324,7 @@ msgstr "{0}: ต้องตั้งค่าสิทธิ์ที่ระ�
 msgid "{0}: You can increase the limit for the field if required via {1}"
 msgstr "{0}: คุณสามารถเพิ่มขีดจำกัดสำหรับฟิลด์ได้หากจำเป็นผ่าน {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1246
+#: frappe/core/doctype/doctype/doctype.py:1247
 #, python-brace-format
 msgid "{0}: fieldname cannot be set to reserved keyword {1}"
 msgstr "{0}: ชื่อฟิลด์ไม่สามารถตั้งค่าเป็นคำสำรอง {1} ได้"
@@ -35319,7 +35345,7 @@ msgstr "{0}: {1} ถูกตั้งค่าเป็นสถานะ {2}"
 msgid "{0}: {1} vs {2}"
 msgstr "{0}: {1} เทียบกับ {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1412
+#: frappe/core/doctype/doctype/doctype.py:1413
 #, python-brace-format
 msgid "{0}:Fieldtype {1} for {2} cannot be indexed"
 msgstr "{0}: ประเภทฟิลด์ {1} สำหรับ {2} ไม่สามารถจัดทำดัชนีได้"
@@ -35344,7 +35370,7 @@ msgstr "เลือกแถว {count} แล้ว"
 msgid "{count} rows selected"
 msgstr "เลือกแถว {count} แล้ว"
 
-#: frappe/core/doctype/doctype/doctype.py:1466
+#: frappe/core/doctype/doctype/doctype.py:1467
 #, python-brace-format
 msgid "{{{0}}} is not a valid fieldname pattern. It should be {{field_name}}."
 msgstr "{{{0}}} ไม่ใช่รูปแบบชื่อฟิลด์ที่ถูกต้อง ควรเป็น {{field_name}}"
