@@ -12,6 +12,7 @@ import AttachField from "./AttachField.vue";
 import ImageField from "./ImageField.vue";
 import HeadingField from "./HeadingField.vue";
 import HtmlField from "./HtmlField.vue";
+import IconField from "./IconField.vue";
 import LinkField from "./LinkField.vue";
 import NumberField from "./NumberField.vue";
 import PasswordField from "./PasswordField.vue";
@@ -110,6 +111,7 @@ registerFieldType("HTML", HtmlField);
 registerFieldType("Password", PasswordField);
 
 registerFieldType("Color", ColorField);
+registerFieldType("Icon", IconField);
 registerFieldType("Autocomplete", AutocompleteField);
 registerFieldType("Rating", RatingField);
 registerFieldType("Duration", DurationField);

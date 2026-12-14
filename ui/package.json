@@ -29,6 +29,21 @@
       "import": "./src/components/EmailAccounts/index.ts",
       "types": "./src/components/EmailAccounts/index.ts"
     },
+<<<<<<< HEAD
+=======
+    "./FlowSettings": {
+      "import": "./src/components/FlowSettings/index.ts",
+      "types": "./src/components/FlowSettings/index.ts"
+    },
+    "./IconPicker": {
+      "import": "./src/components/IconPicker/index.ts",
+      "types": "./src/components/IconPicker/index.ts"
+    },
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
+    },
+>>>>>>> d907b8c (feat(ui): icon picker and Icon field)
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"

@@ -22,6 +22,11 @@ export * from "./utils";
 export * from "./components/Grid";
 export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
+<<<<<<< HEAD
+=======
+export * from "./components/Tag";
+export * from "./components/IconPicker";
+>>>>>>> d907b8c (feat(ui): icon picker and Icon field)
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
 export * from "./components/SidePanel";
