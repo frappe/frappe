@@ -5,6 +5,12 @@ import { translate as __ } from "../../utils/translate";
 /** What Flow's boot call reports that settings read. */
 export interface FlowBoot {
 	permissions?: Record<string, string[]>;
+	/** The enabled chat models; the first run ends when there is one. */
+	models?: { name: string }[];
+	/** The enabled providers, oldest first. */
+	providers?: string[];
+	/** The site offers its own key, to be accepted before Flow uses it. */
+	site_key?: boolean;
 	file_types?: string[];
 	unavailable_tools?: string[];
 	user?: {
