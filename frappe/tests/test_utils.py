@@ -648,6 +648,9 @@ class TestHTMLUtils(FrappeTestCase):
 			self.assertNotIn("href", sanitize_html(unsafe), unsafe)
 			self.assertNotIn("src", sanitize_html(unsafe), unsafe)
 
+		for text in ('<img src="/a.png" alt="Data: sales chart">', '<span title="data: x">s</span>'):
+			self.assertEqual(sanitize_html(text), text)
+
 	def test_sanitize_svg(self):
 		from frappe.utils.html_utils import sanitize_svg
 >>>>>>> 1665a80 (Merge pull request #41626 from iamejaaz/fix/sanitize-json-content)
