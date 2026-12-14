@@ -146,7 +146,7 @@ def zip_files(files: str):
 
 @frappe.whitelist(methods=["GET"])
 def get_spreadsheet_preview(name: str) -> dict:
-	"""Return the header and first rows of an .xlsx File's first sheet, and its total data row count."""
+	"""Return the header and first rows of an .xlsx File's active sheet, and its total data row count."""
 	file = frappe.get_doc("File", name)
 	file.check_permission("read")
 	if file.get_extension()[1].lower() != ".xlsx":
