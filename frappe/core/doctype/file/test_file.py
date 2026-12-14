@@ -3254,15 +3254,18 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 
 		date = frappe.utils.getdate("2026-12-01")
 		rows = [["Item", "Qty", "Date", "Batch"], *([f"Item {i}", i, date, "B 00:00:00"] for i in range(150))]
+		self.file = self.attach_xlsx(make_xlsx(rows, "Sheet1").getvalue())
+
+	def attach_xlsx(self, content):
 		with self.set_user("test@example.com"):
 			todo = frappe.get_doc(doctype="ToDo", description="spreadsheet preview").insert()
-			self.file = frappe.get_doc(
+			return frappe.get_doc(
 				doctype="File",
 				file_name="preview.xlsx",
 				attached_to_doctype="ToDo",
 				attached_to_name=todo.name,
 				is_private=1,
-				content=make_xlsx(rows, "Sheet1").getvalue(),
+				content=content,
 			).insert()
 
 	def test_returns_first_rows_and_total(self):
@@ -3277,3 +3280,8 @@ class TestSpreadsheetPreview(IntegrationTestCase):
 	def test_needs_read_permission(self):
 		with self.set_user("test1@example.com"):
 			self.assertRaises(frappe.PermissionError, get_spreadsheet_preview, self.file.name)
+
+	def test_rejects_unreadable_file(self):
+		file = self.attach_xlsx(b"not a spreadsheet")
+		with self.set_user("test@example.com"):
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
