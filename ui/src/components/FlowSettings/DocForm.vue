@@ -140,10 +140,7 @@
 			{{ error }}
 		</div>
 		<template v-if="!doc && !error" #center>
-			<div class="flow-late-reveal flex items-center gap-2 text-sm text-ink-gray-5">
-				<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
-				{{ __("Loading…") }}
-			</div>
+			<LoadingText class="flow-late-reveal" :text="__('Loading…')" />
 		</template>
 	</SettingsPage>
 </template>
@@ -155,7 +152,7 @@ import {
 	Button,
 	Dropdown,
 	ErrorMessage,
-	LoadingIndicator,
+	LoadingText,
 	SettingsRow,
 	Switch,
 } from "frappe-ui";

@@ -67,13 +67,7 @@
 			/>
 		</template>
 		<template v-if="!loaded || (!services.length && !other.length)" #center>
-			<div
-				v-if="!loaded"
-				class="flow-late-reveal flex items-center gap-2 text-sm text-ink-gray-5"
-			>
-				<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
-				{{ __("Loading…") }}
-			</div>
+			<LoadingText v-if="!loaded" class="flow-late-reveal" :text="__('Loading…')" />
 			<!-- nothing connected: DocPanel's badge empty state, with the one way in below it -->
 			<div
 				v-else-if="!services.length && !other.length"
@@ -228,7 +222,7 @@ import {
 	Combobox,
 	Dropdown,
 	ErrorMessage,
-	LoadingIndicator,
+	LoadingText,
 	dialog,
 	toast,
 } from "frappe-ui";

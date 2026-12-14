@@ -488,16 +488,16 @@ test("a settings list and an opened record show the spinner until they load", as
 
 	const panel = mount(t, DocPanel, { spec });
 	await until(() => list);
-	assert.ok(panel.querySelector("[data-stub=LoadingIndicator]"));
+	assert.ok(panel.querySelector("[data-stub=LoadingText]"));
 	list([]);
-	await until(() => !panel.querySelector("[data-stub=LoadingIndicator]"));
+	await until(() => !panel.querySelector("[data-stub=LoadingText]"));
 
 	const form = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
 	await until(() => record);
-	assert.ok(form.querySelector("[data-stub=LoadingIndicator]"));
+	assert.ok(form.querySelector("[data-stub=LoadingText]"));
 	record({ name: "source-1", title: "Old" });
 	await until(() => form.querySelector("input"));
-	assert.equal(form.querySelector("[data-stub=LoadingIndicator]"), null);
+	assert.equal(form.querySelector("[data-stub=LoadingText]"), null);
 });
 
 test("the Models tab lists each provider's models, switches one on without asking it, adds one more from the provider's list once it answers, and turns a provider off", async (t) => {

@@ -193,6 +193,11 @@ const fakes = {
 		export const keyboardShortcuts = []
 		export function useKeyboardShortcut(shortcut) { keyboardShortcuts.push(shortcut) }
 		export const LoadingIndicator = stub("LoadingIndicator")
+		export const LoadingText = { props: ["text"], render() { return h("div", { "data-stub": "LoadingText" }, this.text) } }
+		export const ItemListRow = {
+			props: ["as", "disabled"],
+			render() { return h(this.as ?? "div", {}, [this.$slots.prefix?.(), this.$slots.default?.(), this.$slots.suffix?.()]) },
+		}
 		export function frappeRequest() {}
 		export const config = {}
 		export function setConfig(key, value) { config[key] = value }

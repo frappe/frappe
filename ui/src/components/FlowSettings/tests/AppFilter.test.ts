@@ -49,6 +49,7 @@ const listed = (doctype: string) =>
   );
 const lastList = (doctype: string) => listed(doctype).at(-1)?.[1];
 const OWN = { app: ["in", ["helpdesk", ""]] };
+const BANNER = "Agents from Frappe and other apps show in Flow.";
 
 it("lists an app's own agents and the site's, with the search on top", async () => {
   // the search shows once a list has 10 rows
@@ -63,6 +64,8 @@ it("lists an app's own agents and the site's, with the search on top", async () 
     filters: OWN,
     or_filters: [],
   });
+  // the hidden records are site-wide, so the list says where they are
+  expect(root.textContent).toContain(BANNER);
 
   const search = root.querySelector<HTMLInputElement>(
     "input[placeholder=Search]",
@@ -79,8 +82,10 @@ it("lists an app's own agents and the site's, with the search on top", async () 
 it("lists every agent with no app, and every tool even with one", async () => {
   await mount({ panel: "agents" });
   expect(lastList("Flow Agent")?.filters).toEqual({});
+  expect(root.textContent).not.toContain(BANNER);
   await mount({ panel: "tools", app: "helpdesk" });
   expect(lastList("Flow Tool")?.filters).toEqual({});
+  expect(root.textContent).not.toContain("show in Flow");
 });
 
 it("passes the app to the skills and triggers tabs of advanced", async () => {

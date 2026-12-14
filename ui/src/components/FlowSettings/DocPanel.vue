@@ -21,6 +21,13 @@
 				{{ __("New") }}
 			</Button>
 		</template>
+		<!-- the app filter hides site-wide records, so say where they are -->
+		<Alert
+			v-if="app && spec.byApp"
+			class="mb-4"
+			:title="__('{0} from Frappe and other apps show in Flow.', [spec.label])"
+			:primary-action="{ label: __('Open Flow'), onClick: openFlow }"
+		/>
 		<!-- as in SLA: a search once the list is long; when narrow, a filter takes its own row -->
 		<div v-if="searchable || $slots.filters" class="mb-4 flex flex-wrap items-center gap-2">
 			<!-- the x sits in the suffix, so the input pads its text clear of it -->
@@ -51,13 +58,11 @@
 			<slot name="filters" />
 		</div>
 		<template v-if="(loading && !loaded) || (!rows.length && !error)" #center>
-			<div
+			<LoadingText
 				v-if="loading && !loaded"
-				class="flow-late-reveal flex items-center gap-2 text-sm text-ink-gray-5"
-			>
-				<LoadingIndicator class="h-[1.15em] w-[1.15em]" />
-				{{ __("Loading…") }}
-			</div>
+				class="flow-late-reveal"
+				:text="__('Loading…')"
+			/>
 			<!-- Helpdesk's badge empty state; the dark dialog is gray-1 itself, so dark takes gray-2 -->
 			<div v-else data-empty-state class="flex flex-col items-center gap-4 text-center">
 				<div
@@ -140,7 +145,7 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, ErrorMessage, FormControl, LoadingIndicator, Switch } from "frappe-ui";
+import { Alert, Badge, Button, ErrorMessage, FormControl, LoadingText, Switch } from "frappe-ui";
 import { computed, ref, watch, type PropType } from "vue";
 import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
@@ -207,6 +212,10 @@ function edit(name: string | null) {
 function saved(doc: FlowDoc) {
 	editing.value = doc.name!;
 	load();
+}
+
+function openFlow() {
+	window.open("/flow", "_blank", "noopener");
 }
 
 function changed() {

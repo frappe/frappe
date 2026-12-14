@@ -10,46 +10,50 @@
 			<p class="text-base-medium text-ink-gray-8">{{ __("Choose a provider") }}</p>
 			<ul class="-mx-2 flex flex-col gap-1">
 				<li v-for="choice in shown" :key="choice.id">
-					<button
+					<!-- ItemListRow takes `disabled` as a prop, so the button stays live: the click checks busy -->
+					<ItemListRow
+						as="button"
 						type="button"
-						class="flex w-full items-center gap-3 rounded-5 px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 enabled:hover:bg-surface-gray-2 disabled:cursor-default"
+						size="md"
+						:class="[
+							'text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3',
+							!busy && 'hover:bg-surface-gray-2',
+						]"
 						:disabled="Boolean(busy)"
-						@click="choice.run()"
+						@click="busy || choice.run()"
 					>
-						<span
-							v-if="choice.icon"
-							:class="[choice.icon, 'size-[18px] flex-none text-ink-gray-6']"
-							aria-hidden="true"
-						/>
-						<ProviderIcon
-							v-else
-							:provider-id="choice.id"
-							:size="18"
-							bare
-							class="flex-none"
-						/>
-						<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
+						<template #prefix>
+							<span
+								v-if="choice.icon"
+								:class="[choice.icon, 'size-[18px] text-ink-gray-6']"
+								aria-hidden="true"
+							/>
+							<ProviderIcon v-else :provider-id="choice.id" :size="18" bare />
+						</template>
+						<span class="block truncate text-ink-gray-8">
 							{{ choice.title }}
 							<span class="text-ink-gray-5">{{
 								busy === choice.id ? __("Connecting…") : choice.by
 							}}</span>
 						</span>
-						<span
-							v-if="busy === choice.id"
-							class="lucide-loader-circle size-4 flex-none animate-spin text-ink-gray-5"
-							aria-hidden="true"
-						/>
-						<span
-							v-else-if="choice.done"
-							class="lucide-check size-4 flex-none text-ink-green-6"
-							:aria-label="__('Connected')"
-						/>
-						<span
-							v-else-if="choice.id !== 'more'"
-							class="lucide-chevron-right size-4 flex-none text-ink-gray-4"
-							aria-hidden="true"
-						/>
-					</button>
+						<template #suffix>
+							<span
+								v-if="busy === choice.id"
+								class="lucide-loader-circle size-4 animate-spin text-ink-gray-5"
+								aria-hidden="true"
+							/>
+							<span
+								v-else-if="choice.done"
+								class="lucide-check size-4 text-ink-green-6"
+								:aria-label="__('Connected')"
+							/>
+							<span
+								v-else-if="choice.id !== 'more'"
+								class="lucide-chevron-right size-4 text-ink-gray-4"
+								aria-hidden="true"
+							/>
+						</template>
+					</ItemListRow>
 				</li>
 			</ul>
 			<ErrorMessage :message="hint" />
@@ -199,7 +203,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from "vue";
-import { Button, ErrorMessage, FormControl } from "frappe-ui";
+import { Button, ErrorMessage, FormControl, ItemListRow } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import { FLOW_SETTINGS_DIRTY, call } from "./host";
 import ProviderIcon from "./ProviderIcon.vue";

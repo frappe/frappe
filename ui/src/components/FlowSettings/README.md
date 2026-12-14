@@ -38,7 +38,8 @@ const unsaved = ref(false);
   inside `advanced`) then show only that app's records and the records made on the site, which
   have no app. Other apps' records stay hidden. The other panels, and the pickers inside a
   record, ignore it, so an app can pass the same `app` to every panel. /flow leaves it out and
-  lists everything.
+  lists everything. It is a view filter, not a permission: the hidden records stay readable
+  through /flow and the API. A filtered list shows a banner that links to /flow.
 - **`dirty`**: true while a record's form in the panel has unsaved changes, false after a save,
   after leaving the form, and when the panel unmounts. The host uses it to guard its own
   navigation, such as closing its settings dialog.
