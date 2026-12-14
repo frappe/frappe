@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-22 09:32+0000\n"
-"PO-Revision-Date: 2026-12-07 04:13\n"
+"POT-Creation-Date: 2026-11-29 09:32+0000\n"
+"PO-Revision-Date: 2026-12-14 04:15\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Indonesian\n"
 "MIME-Version: 1.0\n"
@@ -78,7 +78,7 @@ msgstr "&lt;head&gt; HTML"
 msgid "'In Global Search' is not allowed for field {0} of type {1}"
 msgstr "'Dalam Pencarian Global' tidak diizinkan untuk bidang {0} dengan tipe {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1332
+#: frappe/core/doctype/doctype/doctype.py:1333
 #, python-brace-format
 msgid "'In Global Search' not allowed for type {0} in row {1}"
 msgstr "'Di Pencarian Global' tidak dibolehkan jenis {0} pada baris {1}"
@@ -107,7 +107,7 @@ msgstr "'{0}' bukan IBAN yang valid"
 msgid "'{0}' is not a valid URL"
 msgstr "'{0}' bukan URL yang valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1326
+#: frappe/core/doctype/doctype/doctype.py:1327
 #, python-brace-format
 msgid "'{0}' not allowed for type {1} in row {2}"
 msgstr "&#39;{0}&#39; tidak diperbolehkan untuk jenis {1} di baris {2}"
@@ -813,7 +813,7 @@ msgstr ""
 msgid "A DocType (Document Type) is used to insert forms in ERPNext. Forms such as Customer, Orders, and Invoices are Doctypes in the backend. You can also create new DocTypes to create new forms in ERPNext as per your business needs."
 msgstr "DocType (Jenis Dokumen) digunakan untuk menyisipkan formulir di ERPNext. Formulir seperti Pelanggan, Pesanan, dan Faktur merupakan DocType di backend. Anda juga dapat membuat DocType baru untuk membuat formulir baru di ERPNext sesuai kebutuhan bisnis Anda."
 
-#: frappe/core/doctype/doctype/doctype.py:1029
+#: frappe/core/doctype/doctype/doctype.py:1030
 msgid "A DocType's name should start with a letter and can only consist of letters, numbers, spaces, underscores and hyphens"
 msgstr "Nama DOCTYPE harus diawali dengan huruf dan hanya boleh terdiri dari huruf, angka, spasi, garis bawah, dan tanda hubung"
 
@@ -826,12 +826,12 @@ msgstr "Postingan unggulan harus memiliki gambar sampul"
 msgid "A field with the name {0} already exists in {1}"
 msgstr "Bidang dengan nama {0} sudah ada di {1}"
 
-#: frappe/core/doctype/file/file.py:388
+#: frappe/core/doctype/file/file.py:409
 #, python-brace-format
 msgid "A file with same name {} already exists"
 msgstr "File dengan nama yang sama {} sudah ada"
 
-#: frappe/core/doctype/file/file.py:117 frappe/core/doctype/file/file.py:172
+#: frappe/core/doctype/file/file.py:118 frappe/core/doctype/file/file.py:177
 msgid "A folder cannot have a File URL"
 msgstr ""
 
@@ -844,6 +844,11 @@ msgstr "Daftar sumber daya yang akan dapat diakses oleh Aplikasi Klien setelah p
 #, python-brace-format
 msgid "A new account has been created for you at {0}"
 msgstr "Sebuah akun baru telah dibuat untuk Anda di {0}"
+
+#: frappe/core/doctype/user/user.py:595
+#, python-brace-format
+msgid "A pending rename involving {0} is still being applied. Please try again later."
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:418
 #, python-brace-format
@@ -1148,7 +1153,7 @@ msgstr "Tindakan / Rute"
 msgid "Action Complete"
 msgstr "Tindakan Selesai"
 
-#: frappe/model/document.py:3127
+#: frappe/model/document.py:3129
 msgid "Action Failed"
 msgstr "aksi Gagal"
 
@@ -1407,7 +1412,7 @@ msgstr "Tambah Parameter Kueri"
 msgid "Add Review"
 msgstr "Tambahkan Ulasan"
 
-#: frappe/core/doctype/user/user.py:833
+#: frappe/core/doctype/user/user.py:853
 msgid "Add Roles"
 msgstr "Tambah Peran"
 
@@ -1713,11 +1718,11 @@ msgstr "Administrasi"
 msgid "Administrator"
 msgstr ""
 
-#: frappe/core/doctype/user/user.py:1265
+#: frappe/core/doctype/user/user.py:1308
 msgid "Administrator Logged In"
 msgstr "Administrator masuk"
 
-#: frappe/core/doctype/user/user.py:1259
+#: frappe/core/doctype/user/user.py:1302
 #, python-brace-format
 msgid "Administrator accessed {0} on {1} via IP Address {2}."
 msgstr "Administrator mengakses {0} pada {1} melalui IP Address {2}."
@@ -2255,7 +2260,7 @@ msgstr "Mengizinkan pengguna untuk melihat dokumen."
 msgid "Allows users to enable the mask property for any field of the respective doctype."
 msgstr "Mengizinkan pengguna mengaktifkan properti mask untuk bidang apa pun dari DocType terkait."
 
-#: frappe/core/doctype/user/user.py:1067
+#: frappe/core/doctype/user/user.py:1110
 msgid "Already Registered"
 msgstr "Sudah Terdaftar"
 
@@ -2503,7 +2508,7 @@ msgstr "Aplikasi tidak ditemukan untuk modul: {0}"
 msgid "App that produced this notification; used to scope app-specific panels. Derived from the reference document when not set explicitly."
 msgstr ""
 
-#: frappe/__init__.py:1756
+#: frappe/__init__.py:1759
 #, python-brace-format
 msgid "App {0} is not installed"
 msgstr "App {0} tidak diinstal"
@@ -2649,7 +2654,7 @@ msgstr "Apresiasi"
 msgid "Appreciation"
 msgstr "Apresiasi"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:111
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:112
 msgid "Approval Required"
 msgstr "Diperlukan Persetujuan"
 
@@ -2950,8 +2955,8 @@ msgstr "Tugas"
 msgid "At least one column is required to show in the grid."
 msgstr "Setidaknya satu kolom diperlukan untuk ditampilkan di grid."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
-#: frappe/email/__init__.py:189
+#: frappe/__init__.py:784 frappe/core/doctype/communication/email.py:180
+#: frappe/email/__init__.py:191
 msgid "At least one recipient is required"
 msgstr ""
 
@@ -3036,7 +3041,7 @@ msgstr "Dilampirkan Ke Bidang"
 msgid "Attached To Name"
 msgstr "Dilampirkan Ke Nama"
 
-#: frappe/core/doctype/file/file.py:262
+#: frappe/core/doctype/file/file.py:283
 msgid "Attached To Name must be a string or an integer"
 msgstr "Dilampirkan Ke Nama harus berupa string atau bilangan bulat"
 
@@ -3060,7 +3065,7 @@ msgstr "Lampiran"
 msgid "Attachment Gallery"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1678 frappe/desk/form/load.py:229
+#: frappe/core/doctype/doctype/doctype.py:1679 frappe/desk/form/load.py:229
 msgid "Attachment Gallery filters must target File."
 msgstr ""
 
@@ -3071,7 +3076,7 @@ msgstr ""
 msgid "Attachment Limit (MB)"
 msgstr "Batas Lampiran (MB)"
 
-#: frappe/core/doctype/file/file.py:465
+#: frappe/core/doctype/file/file.py:486
 #: frappe/public/js/frappe/form/sidebar/attachments.js:36
 msgid "Attachment Limit Reached"
 msgstr "Batas Lampiran Tercapai"
@@ -3378,11 +3383,11 @@ msgstr "Pesan Otomatis"
 msgid "Automatic"
 msgstr "Otomatis"
 
-#: frappe/email/doctype/email_account/email_account.py:733
+#: frappe/email/doctype/email_account/email_account.py:734
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Tautan Otomatis hanya dapat diaktifkan untuk satu Akun Email."
 
-#: frappe/email/doctype/email_account/email_account.py:727
+#: frappe/email/doctype/email_account/email_account.py:728
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Tautan Otomatis hanya dapat diaktifkan jika Incoming diaktifkan."
 
@@ -3421,7 +3426,7 @@ msgstr "Avatar"
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:174
 #: frappe/desk/doctype/number_card/number_card.json:55
 #: frappe/desk/doctype/number_card/number_card.json:198
-#: frappe/public/js/frappe/form/controls/password.js:88
+#: frappe/public/js/frappe/form/controls/password.js:90
 #: frappe/public/js/frappe/ui/group_by/group_by.js:21
 msgid "Average"
 msgstr "Rata-rata"
@@ -3821,7 +3826,7 @@ msgstr "Dimulai dengan"
 msgid "Beta"
 msgstr ""
 
-#: frappe/core/doctype/user/user.py:1282 frappe/utils/password_strength.py:65
+#: frappe/core/doctype/user/user.py:1325 frappe/utils/password_strength.py:65
 msgid "Better add a few more letters or another word"
 msgstr "Lebih baik tambahkan beberapa huruf atau gunakan kata lain"
 
@@ -4127,11 +4132,11 @@ msgstr "Penyuntingan Massal"
 msgid "Bulk Edit {0}"
 msgstr "Sunting Massal {0}"
 
-#: frappe/desk/reportview.py:659
+#: frappe/desk/reportview.py:663
 msgid "Bulk Operation Failed"
 msgstr "Operasi Massal Gagal"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Bulk Operation Successful"
 msgstr "Operasi Massal Berhasil"
 
@@ -4411,7 +4416,7 @@ msgstr "Dapat Menulis"
 msgid "Can not rename as column {0} is already present on DocType."
 msgstr "Tidak dapat mengganti nama karena kolom {0} sudah ada di DocType."
 
-#: frappe/core/doctype/doctype/doctype.py:1141
+#: frappe/core/doctype/doctype/doctype.py:1142
 msgid "Can only change to/from Autoincrement naming rule when there is no data in the doctype"
 msgstr "Hanya dapat mengubah ke/dari aturan penamaan Autoincrement ketika tidak ada data dalam doctype"
 
@@ -4523,12 +4528,12 @@ msgstr "Tidak bisa Hapus"
 msgid "Cannot Update After Submit"
 msgstr "Tidak Dapat Memperbarui Setelah Kirim"
 
-#: frappe/core/doctype/file/file.py:802 frappe/utils/file_manager.py:388
+#: frappe/core/doctype/file/file.py:830 frappe/utils/file_manager.py:388
 #, python-brace-format
 msgid "Cannot access file path {0}"
 msgstr "Tidak dapat mengakses jalur berkas {0}"
 
-#: frappe/core/doctype/file/file.py:155
+#: frappe/core/doctype/file/file.py:156
 msgid "Cannot attach a folder to a document"
 msgstr "Tidak dapat melampirkan folder ke dokumen"
 
@@ -4573,7 +4578,7 @@ msgstr ""
 msgid "Cannot change the sign-in identifier for the frappe provider."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1131
+#: frappe/core/doctype/doctype/doctype.py:1132
 msgid "Cannot change to/from autoincrement autoname in Customize Form"
 msgstr "Tidak dapat mengubah ke/dari autoincrement autoname di Sesuaikan Form"
 
@@ -4586,7 +4591,7 @@ msgstr "tidak dapat membuat {0} terhadap dokumen anak: {1}"
 msgid "Cannot create private workspace of other users"
 msgstr "Tidak dapat membuat ruang kerja pribadi pengguna lain"
 
-#: frappe/core/doctype/file/file.py:280
+#: frappe/core/doctype/file/file.py:301
 msgid "Cannot delete Home and Attachments folders"
 msgstr "Tidak dapat menghapus Rumah dan Lampiran folder"
 
@@ -4680,12 +4685,12 @@ msgstr "Tidak dapat mengedit bidang standar"
 msgid "Cannot enable {0} for a non-submittable doctype"
 msgstr "Tidak dapat mengaktifkan {0} untuk DOCTYPE yang tidak dapat diajukan"
 
-#: frappe/core/doctype/file/file.py:383
+#: frappe/core/doctype/file/file.py:404
 #, python-brace-format
 msgid "Cannot find file {} on disk"
 msgstr "Tidak dapat menemukan file {} pada disk"
 
-#: frappe/core/doctype/file/file.py:747
+#: frappe/core/doctype/file/file.py:775
 msgid "Cannot get file contents of a Folder"
 msgstr "Tidak dapat mengambil isi file dari Folder"
 
@@ -4748,11 +4753,11 @@ msgstr "Tidak dapat memperbarui ruang kerja pribadi milik pengguna lain"
 msgid "Cannot update {0}"
 msgstr "Tidak dapat memperbarui {0}"
 
-#: frappe/model/db_query.py:1581
+#: frappe/model/db_query.py:1617
 msgid "Cannot use sub-query here."
 msgstr "Tidak dapat menggunakan sub-query di sini."
 
-#: frappe/model/db_query.py:1600
+#: frappe/model/db_query.py:1636
 #, python-brace-format
 msgid "Cannot use {0} in order/group by"
 msgstr "Tidak dapat menggunakan {0} dalam pengurutan/pengelompokan"
@@ -5042,7 +5047,7 @@ msgstr "Child DocType tidak diizinkan"
 msgid "Child Doctype"
 msgstr "Doctype Anak"
 
-#: frappe/core/doctype/doctype/doctype.py:1625
+#: frappe/core/doctype/doctype/doctype.py:1626
 #, python-brace-format
 msgid "Child Table {0} for field {1}"
 msgstr "Tabel Anak {0} untuk bidang {1}"
@@ -5703,7 +5708,7 @@ msgstr "Lengkap"
 msgid "Complete By"
 msgstr "Lengkap Dengan"
 
-#: frappe/core/doctype/user/user.py:429
+#: frappe/core/doctype/user/user.py:430
 #: frappe/templates/emails/new_user.html:10
 msgid "Complete Registration"
 msgstr "Pendaftaran Lengkap"
@@ -5849,8 +5854,8 @@ msgstr "Menegaskan"
 msgid "Confirm Access"
 msgstr "Konfirmasi Akses"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:92
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:100
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:93
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:101
 msgid "Confirm Deletion of Account"
 msgstr "Konfirmasi Penghapusan Akun"
 
@@ -5877,7 +5882,7 @@ msgid "Confirmation Email Template"
 msgstr "Templat Email Konfirmasi"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:401
 msgid "Confirmed"
 msgstr "Dikonfirmasi"
 
@@ -7419,12 +7424,12 @@ msgstr "Ruang Kerja Bawaan"
 msgid "Default display currency"
 msgstr "Mata uang tampilan bawaan"
 
-#: frappe/core/doctype/doctype/doctype.py:1354
+#: frappe/core/doctype/doctype/doctype.py:1355
 #, python-brace-format
 msgid "Default for 'Check' type of field {0} must be either '0' or '1'"
 msgstr "Default untuk jenis bidang &#39;Cek&#39; {0} harus berupa &#39;0&#39; atau &#39;1&#39;"
 
-#: frappe/core/doctype/doctype/doctype.py:1367
+#: frappe/core/doctype/doctype/doctype.py:1368
 #, python-brace-format
 msgid "Default value for {0} must be in the list of options."
 msgstr "Nilai bawaan untuk {0} harus ada di daftar opsi."
@@ -7648,7 +7653,7 @@ msgstr "Dokumen dihapus"
 msgid "Deleted Name"
 msgstr "Nama yang Dihapus"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Deleted all documents successfully"
 msgstr "Semua dokumen berhasil dihapus"
 
@@ -7656,7 +7661,7 @@ msgstr "Semua dokumen berhasil dihapus"
 msgid "Deleted!"
 msgstr "Dihapus!"
 
-#: frappe/desk/reportview.py:641
+#: frappe/desk/reportview.py:645
 #, python-brace-format
 msgid "Deleting {0}"
 msgstr "Menghapus {0}"
@@ -8196,7 +8201,7 @@ msgstr "DocStatus dari status berikut telah berubah:<br><strong>{0}</strong><br>
 msgid "DocType"
 msgstr "DOCTYPE"
 
-#: frappe/core/doctype/doctype/doctype.py:1556
+#: frappe/core/doctype/doctype/doctype.py:1557
 #, python-brace-format
 msgid "DocType <b>{0}</b> provided for the field <b>{1}</b> must have atleast one Link field"
 msgstr "DocType <b>{0} yang</b> disediakan untuk bidang <b>{1}</b> harus memiliki minimal satu bidang Tautan"
@@ -8249,11 +8254,11 @@ msgstr "Status DocType"
 msgid "DocType View"
 msgstr "Tampilan DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:660
+#: frappe/core/doctype/doctype/doctype.py:661
 msgid "DocType can not be merged"
 msgstr "DocType tidak dapat digabungkan"
 
-#: frappe/core/doctype/doctype/doctype.py:654
+#: frappe/core/doctype/doctype/doctype.py:655
 msgid "DocType can only be renamed by Administrator"
 msgstr "DOCTYPE hanya dapat diganti oleh Administrator"
 
@@ -8297,7 +8302,7 @@ msgstr "DocType {0} tidak ada."
 msgid "DocType {} not found"
 msgstr "DOCTYPE {} tidak ditemukan"
 
-#: frappe/core/doctype/doctype/doctype.py:1022
+#: frappe/core/doctype/doctype/doctype.py:1023
 msgid "DocType's name should not start or end with whitespace"
 msgstr "Nama DocType tidak boleh dimulai atau diakhiri dengan spasi"
 
@@ -8321,7 +8326,7 @@ msgstr "DOCTYPE"
 msgid "Doctype To Sync"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1016
+#: frappe/core/doctype/doctype/doctype.py:1017
 #, python-brace-format
 msgid "Doctype name is limited to {0} characters ({1})"
 msgstr "Nama DOCTYPE dibatasi hingga {0} karakter ({1})"
@@ -8375,22 +8380,22 @@ msgstr "Penautan Dokumen"
 msgid "Document Links"
 msgstr "Tautan Dokumen"
 
-#: frappe/core/doctype/doctype/doctype.py:1189
+#: frappe/core/doctype/doctype/doctype.py:1190
 #, python-brace-format
 msgid "Document Links Row #{0}: Could not find field {1} in {2} DocType"
 msgstr "Tautan Dokumen baris #{0}: Tidak dapat menemukan bidang {1} di DOCTYPE {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1209
+#: frappe/core/doctype/doctype/doctype.py:1210
 #, python-brace-format
 msgid "Document Links Row #{0}: Invalid doctype or fieldname."
 msgstr "Tautan Dokumen baris #{0}: DOCTYPE atau nama bidang tidak valid."
 
-#: frappe/core/doctype/doctype/doctype.py:1172
+#: frappe/core/doctype/doctype/doctype.py:1173
 #, python-brace-format
 msgid "Document Links Row #{0}: Parent DocType is mandatory for internal links"
 msgstr "Tautan Dokumen baris #{0}: DOCTYPE Induk wajib untuk tautan internal"
 
-#: frappe/core/doctype/doctype/doctype.py:1178
+#: frappe/core/doctype/doctype/doctype.py:1179
 #, python-brace-format
 msgid "Document Links Row #{0}: Table Fieldname is mandatory for internal links"
 msgstr "Baris Tautan Dokumen #{0}: Nama Bidang Tabel wajib diisi untuk tautan internal"
@@ -8586,7 +8591,7 @@ msgid "Document Types and Permissions"
 msgstr "Jenis Dokumen dan Izin"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3198
+#: frappe/model/document.py:3200
 msgid "Document Unlocked"
 msgstr "Dokumen Dibuka Kuncinya"
 
@@ -9282,7 +9287,7 @@ msgstr "Akun Email dinonaktifkan."
 msgid "Email Account Name"
 msgstr "Nama Akun Email"
 
-#: frappe/core/doctype/user/user.py:736
+#: frappe/core/doctype/user/user.py:756
 msgid "Email Account added multiple times"
 msgstr "Akun surel ditambahkan beberapa kali"
 
@@ -9393,7 +9398,7 @@ msgstr "Antrian Surel"
 msgid "Email Queue Recipient"
 msgstr "Penerima Antrian Surel"
 
-#: frappe/email/queue.py:161
+#: frappe/email/queue.py:172
 msgid "Email Queue flushing aborted due to too many failures."
 msgstr "Pengiriman antrian surel dibatalkan karena terlalu banyak kegagalan."
 
@@ -9529,11 +9534,11 @@ msgstr "Email"
 msgid "Emails Pulled"
 msgstr "Email Ditarik"
 
-#: frappe/email/doctype/email_account/email_account.py:902
+#: frappe/email/doctype/email_account/email_account.py:904
 msgid "Emails are already being pulled from this account."
 msgstr "Email sudah sedang ditarik dari akun ini."
 
-#: frappe/email/queue.py:138
+#: frappe/email/queue.py:149
 msgid "Emails are muted"
 msgstr "Surel diabaikan sementara"
 
@@ -9778,7 +9783,7 @@ msgstr "Diaktifkan"
 msgid "Enabled Scheduler"
 msgstr "Penjadwal diaktifkan"
 
-#: frappe/email/doctype/email_account/email_account.py:979
+#: frappe/email/doctype/email_account/email_account.py:981
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "Kotak masuk email yang diaktifkan untuk pengguna {0}"
@@ -10108,7 +10113,7 @@ msgstr "Kesalahan dalam Notifikasi"
 msgid "Error in print format on line {0}: {1}"
 msgstr "Kesalahan dalam format cetak pada baris {0}: {1}"
 
-#: frappe/desk/search.py:279
+#: frappe/desk/search.py:277
 msgid "Error validating \"Ignore User Permissions\""
 msgstr ""
 
@@ -10256,7 +10261,7 @@ msgstr "Contoh: {{ subject }}"
 msgid "Excel"
 msgstr ""
 
-#: frappe/public/js/frappe/form/controls/password.js:90
+#: frappe/public/js/frappe/form/controls/password.js:92
 msgid "Excellent"
 msgstr "Sangat Baik"
 
@@ -10325,7 +10330,7 @@ msgstr "Eksperimental"
 msgid "Expert"
 msgstr "Ahli"
 
-#: frappe/core/doctype/security_settings/security_settings.py:124
+#: frappe/core/doctype/security_settings/security_settings.py:122
 msgid "Expiration date must be in the future"
 msgstr "Tanggal kedaluwarsa harus di masa depan"
 
@@ -10586,7 +10591,7 @@ msgstr "Gagal mendekode token, berikan token berenkode base64 yang valid."
 msgid "Failed to decrypt key {0}"
 msgstr "Gagal mendekripsi kunci {0}"
 
-#: frappe/desk/reportview.py:657
+#: frappe/desk/reportview.py:661
 #, python-brace-format
 msgid "Failed to delete {0} documents: {1}"
 msgstr "Gagal menghapus {0} dokumen: {1}"
@@ -10637,7 +10642,7 @@ msgstr "Gagal mengoptimalkan gambar: {0}"
 msgid "Failed to request login to Frappe Cloud"
 msgstr "Gagal meminta login ke Frappe Cloud"
 
-#: frappe/email/doctype/email_queue/email_queue.py:316
+#: frappe/email/doctype/email_queue/email_queue.py:317
 msgid "Failed to send email with subject:"
 msgstr "Gagal mengirim surel dengan subjek:"
 
@@ -10761,11 +10766,11 @@ msgstr "Mengambil kolom dari {0}..."
 msgid "Field"
 msgstr "Bidang"
 
-#: frappe/core/doctype/doctype/doctype.py:417
+#: frappe/core/doctype/doctype/doctype.py:416
 msgid "Field \"route\" is mandatory for Web Views"
 msgstr "Bidang &quot;rute&quot; adalah wajib untuk Tampilan Web"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Field \"title\" is mandatory if \"Website Search Field\" is set."
 msgstr "Bidang \"title\" wajib diisi jika \"Website Search Field\" telah diatur."
 
@@ -10773,7 +10778,7 @@ msgstr "Bidang \"title\" wajib diisi jika \"Website Search Field\" telah diatur.
 msgid "Field \"value\" is mandatory. Please specify value to be updated"
 msgstr "Kolom \"nilai\" adalah wajib. Silakan tentukan nilai untuk diperbarui"
 
-#: frappe/desk/search.py:332
+#: frappe/desk/search.py:330
 #, python-brace-format
 msgid "Field <code>{0}</code> not found in {1}"
 msgstr "Bidang <code>{0}</code> tidak ditemukan di {1}"
@@ -10783,7 +10788,7 @@ msgstr "Bidang <code>{0}</code> tidak ditemukan di {1}"
 msgid "Field Description"
 msgstr "Deskripsi bidang"
 
-#: frappe/core/doctype/doctype/doctype.py:1071
+#: frappe/core/doctype/doctype/doctype.py:1072
 msgid "Field Missing"
 msgstr "Bidang tidak ditemukan"
 
@@ -10818,7 +10823,7 @@ msgstr "Bidang untuk diperiksa"
 msgid "Field Type"
 msgstr "Tipe Bidang"
 
-#: frappe/desk/reportview.py:185
+#: frappe/desk/reportview.py:189
 msgid "Field not permitted in query"
 msgstr "Bidang tidak diizinkan dalam kueri"
 
@@ -10871,12 +10876,12 @@ msgstr "Bidang {0} tidak ditemukan"
 msgid "Fieldname"
 msgstr "Nama Bidang"
 
-#: frappe/core/doctype/doctype/doctype.py:272
+#: frappe/core/doctype/doctype/doctype.py:271
 #, python-brace-format
 msgid "Fieldname '{0}' conflicting with a {1} of the name {2} in {3}"
 msgstr "Nama field '{0}' bertentangan dengan {1} bernama {2} di {3}"
 
-#: frappe/core/doctype/doctype/doctype.py:1070
+#: frappe/core/doctype/doctype/doctype.py:1071
 #, python-brace-format
 msgid "Fieldname called {0} must exist to enable autonaming"
 msgstr "Nama field {0} harus ada untuk mengaktifkan penamaan otomatis"
@@ -10904,12 +10909,12 @@ msgstr "Nama field {0} muncul beberapa kali"
 msgid "Fieldname {0} cannot have special characters like {1}"
 msgstr "Fieldname {0} tidak dapat memiliki karakter khusus seperti {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1927
+#: frappe/core/doctype/doctype/doctype.py:1928
 #, python-brace-format
 msgid "Fieldname {0} conflicting with meta object"
 msgstr "Fieldname {0} bertentangan dengan objek meta"
 
-#: frappe/core/doctype/doctype/doctype.py:508
+#: frappe/core/doctype/doctype/doctype.py:507
 #: frappe/public/js/form_builder/utils.js:299
 #, python-brace-format
 msgid "Fieldname {0} is restricted"
@@ -10943,7 +10948,7 @@ msgstr "Kolom"
 msgid "Fields Multicheck"
 msgstr "Kolom Multicheck"
 
-#: frappe/core/doctype/file/file.py:556
+#: frappe/core/doctype/file/file.py:577
 msgid "Fields `file_name` or `file_url` must be set for File"
 msgstr "Field `file_name` atau `file_url` harus diatur untuk File"
 
@@ -11042,7 +11047,7 @@ msgstr "Tipe file"
 msgid "File URL"
 msgstr "URL File"
 
-#: frappe/core/doctype/file/file.py:125
+#: frappe/core/doctype/file/file.py:126
 msgid "File URL is required when copying an existing attachment."
 msgstr "URL File diperlukan saat menyalin lampiran yang sudah ada."
 
@@ -11050,7 +11055,7 @@ msgstr "URL File diperlukan saat menyalin lampiran yang sudah ada."
 msgid "File backup is ready"
 msgstr "File cadangan sudah siap"
 
-#: frappe/core/doctype/file/file.py:805
+#: frappe/core/doctype/file/file.py:833
 #, python-brace-format
 msgid "File name cannot have {0}"
 msgstr "Nama file tidak boleh memuat {0}"
@@ -11059,7 +11064,7 @@ msgstr "Nama file tidak boleh memuat {0}"
 msgid "File not attached"
 msgstr "Berkas tidak terpasang"
 
-#: frappe/core/doctype/file/file.py:925 frappe/public/js/frappe/request.js:195
+#: frappe/core/doctype/file/file.py:953 frappe/public/js/frappe/request.js:195
 #: frappe/utils/file_manager.py:222
 #, python-brace-format
 msgid "File size exceeded the maximum allowed size of {0} MB"
@@ -11069,7 +11074,7 @@ msgstr "Ukuran file melebihi ukuran maksimum yang diperbolehkan dari {0} MB"
 msgid "File too big"
 msgstr "File terlalu besar"
 
-#: frappe/core/doctype/file/file.py:517
+#: frappe/core/doctype/file/file.py:538
 #, python-brace-format
 msgid "File type of {0} is not allowed"
 msgstr "Jenis file {0} tidak diizinkan"
@@ -11078,7 +11083,7 @@ msgstr "Jenis file {0} tidak diizinkan"
 msgid "File upload failed."
 msgstr "Pengunggahan file gagal."
 
-#: frappe/core/doctype/file/file.py:504 frappe/core/doctype/file/file.py:572
+#: frappe/core/doctype/file/file.py:525 frappe/core/doctype/file/file.py:593
 #, python-brace-format
 msgid "File {0} does not exist"
 msgstr "Berkas {0} tidak ada"
@@ -11357,11 +11362,11 @@ msgstr "Presisi desimal"
 msgid "Fold"
 msgstr "Lipat"
 
-#: frappe/core/doctype/doctype/doctype.py:1428
+#: frappe/core/doctype/doctype/doctype.py:1429
 msgid "Fold can not be at the end of the form"
 msgstr "Lipat tidak bisa di akhir formulir"
 
-#: frappe/core/doctype/doctype/doctype.py:1426
+#: frappe/core/doctype/doctype/doctype.py:1427
 msgid "Fold must come before a Section Break"
 msgstr "Lipat harus datang sebelum Bagian istirahat"
 
@@ -11379,7 +11384,7 @@ msgstr "Nama Folder"
 msgid "Folder name should not include '/' (slash)"
 msgstr "Nama folder tidak boleh menyertakan &#39;/&#39; (garis miring)"
 
-#: frappe/core/doctype/file/file.py:618
+#: frappe/core/doctype/file/file.py:639
 #, python-brace-format
 msgid "Folder {0} is not empty"
 msgstr "Folder {0} tidak kosong"
@@ -11623,7 +11628,7 @@ msgstr "Untuk beberapa alamat, masukkan alamat pada baris yang berbeda. cth. tes
 msgid "For updating, you can update only selective columns."
 msgstr "Untuk memperbarui, Anda hanya dapat memperbarui kolom tertentu."
 
-#: frappe/core/doctype/doctype/doctype.py:1771
+#: frappe/core/doctype/doctype/doctype.py:1772
 #, python-brace-format
 msgid "For {0} at level {1} in {2} in row {3}"
 msgstr "Untuk {0} pada tingkat {1} dalam {2} berturut-turut {3}"
@@ -11925,7 +11930,7 @@ msgstr "Fungsi Berdasarkan"
 msgid "Function {0} is not allowed in this query."
 msgstr "Fungsi {0} tidak diizinkan dalam kueri ini."
 
-#: frappe/__init__.py:886
+#: frappe/__init__.py:889
 #, python-brace-format
 msgid "Function {0} is not whitelisted."
 msgstr "Fungsi {0} tidak diizinkan."
@@ -12673,7 +12678,7 @@ msgstr "Skrip Header/Footer dapat digunakan untuk menambahkan perilaku dinamis."
 msgid "Headers"
 msgstr "Header"
 
-#: frappe/email/email_body.py:333
+#: frappe/email/email_body.py:336
 msgid "Headers must be a dictionary"
 msgstr "Header harus berupa dictionary"
 
@@ -12719,7 +12724,7 @@ msgstr "Halo,"
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:40
 #: frappe/public/js/frappe/form/workflow.js:23
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:87
-#: frappe/public/js/frappe/utils/help.js:27
+#: frappe/public/js/frappe/utils/help.js:31
 msgid "Help"
 msgstr "Bantuan"
 
@@ -13072,7 +13077,7 @@ msgstr "Sepertinya Anda belum memiliki akses ke ruang kerja mana pun, tetapi And
 msgid "ID"
 msgstr ""
 
-#: frappe/desk/reportview.py:549
+#: frappe/desk/reportview.py:553
 #: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
@@ -13169,7 +13174,7 @@ msgstr "Jika Terapkan Izin Pengguna Ketat dicentang dan Izin Pengguna didefinisi
 msgid "If Checked workflow status will not override status in list view"
 msgstr "Jika dicentang, status alur kerja tidak akan menimpa status dalam tampilan daftar"
 
-#: frappe/core/doctype/doctype/doctype.py:1783
+#: frappe/core/doctype/doctype/doctype.py:1784
 #: frappe/public/js/frappe/roles_editor.js:99
 msgid "If Owner"
 msgstr "Jika Owner"
@@ -13337,7 +13342,7 @@ msgstr "Jika petunjuk ini tidak bermanfaat, silakan tambahkan saran Anda di GitH
 msgid "If this email is registered with us, a download link will be sent to it."
 msgstr "Jika email ini terdaftar di kami, tautan unduhan akan dikirimkan ke email tersebut."
 
-#: frappe/core/doctype/user/user.py:1136
+#: frappe/core/doctype/user/user.py:1179
 msgid "If this email is registered with us, we have sent password reset instructions to it. Please check your inbox."
 msgstr "Jika email ini terdaftar pada kami, kami telah mengirimkan petunjuk reset kata sandi ke email tersebut. Silakan periksa kotak masuk Anda."
 
@@ -13445,8 +13450,8 @@ msgid "Illegal Document Status for {0}"
 msgstr "Status Dokumen Ilegal untuk {0}"
 
 #: frappe/model/db_query.py:283 frappe/model/db_query.py:772
-#: frappe/model/db_query.py:775 frappe/model/db_query.py:1567
-#: frappe/model/db_query.py:1585
+#: frappe/model/db_query.py:775 frappe/model/db_query.py:1603
+#: frappe/model/db_query.py:1621
 msgid "Illegal SQL Query"
 msgstr "Query SQL Ilegal"
 
@@ -13503,11 +13508,11 @@ msgstr "Tampilan Gambar"
 msgid "Image Width"
 msgstr "Lebar gambar"
 
-#: frappe/core/doctype/doctype/doctype.py:1484
+#: frappe/core/doctype/doctype/doctype.py:1485
 msgid "Image field must be a valid fieldname"
 msgstr "bidang gambar harus fieldname valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1486
+#: frappe/core/doctype/doctype/doctype.py:1487
 msgid "Image field must be of type Attach Image"
 msgstr "bidang gambar harus dari jenis Lampirkan gambar"
 
@@ -13831,7 +13836,7 @@ msgstr "Sertakan kolom tersembunyi"
 msgid "Include indentation"
 msgstr "Termasuk lekukan"
 
-#: frappe/public/js/frappe/form/controls/password.js:106
+#: frappe/public/js/frappe/form/controls/password.js:108
 msgid "Include symbols, numbers and capital letters in the password"
 msgstr "Sertakan simbol, angka dan huruf kapital di password"
 
@@ -14054,15 +14059,15 @@ msgstr "Izin Tingkat tidak mencukupi untuk {0}"
 msgid "Insufficient Permission for {0}"
 msgstr "Izin tidak cukup untuk {0}"
 
-#: frappe/desk/reportview.py:384
+#: frappe/desk/reportview.py:388
 msgid "Insufficient Permissions for deleting Report"
 msgstr "Izin tidak mencukupi untuk menghapus Laporan"
 
-#: frappe/desk/reportview.py:344
+#: frappe/desk/reportview.py:348
 msgid "Insufficient Permissions for editing Report"
 msgstr "Izin tidak mencukupi untuk mengedit Laporan"
 
-#: frappe/core/doctype/doctype/doctype.py:445
+#: frappe/core/doctype/doctype/doctype.py:444
 msgid "Insufficient attachment limit"
 msgstr "Batas lampiran tidak mencukupi"
 
@@ -14237,12 +14242,12 @@ msgstr "DocType Tidak Valid: {0}"
 msgid "Invalid Doctype"
 msgstr "Doctype Tidak Valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1250
+#: frappe/core/doctype/doctype/doctype.py:1251
 msgid "Invalid Fieldname"
 msgstr "Nama Bidang Tidak Valid"
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:340
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:361
 msgid "Invalid File URL"
 msgstr "URL File Tidak Valid"
 
@@ -14255,12 +14260,12 @@ msgstr "Format Filter Tidak Valid untuk bidang {0} bertipe {1}. Coba gunakan iko
 msgid "Invalid Filter Value"
 msgstr "Nilai Filter Tidak Valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1671
+#: frappe/core/doctype/doctype/doctype.py:1672
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be a list of filters, where each filter is a list with four values: doctype, fieldname, operator, and value."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1661
+#: frappe/core/doctype/doctype/doctype.py:1662
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr ""
@@ -14299,8 +14304,8 @@ msgstr "Seri Penamaan Tidak Valid: {}"
 msgid "Invalid Operation"
 msgstr "Operasi Tidak Valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1619
-#: frappe/core/doctype/doctype/doctype.py:1628
+#: frappe/core/doctype/doctype/doctype.py:1620
+#: frappe/core/doctype/doctype/doctype.py:1629
 msgid "Invalid Option"
 msgstr "Opsi Tidak Valid"
 
@@ -14335,12 +14340,12 @@ msgstr "Nomor telepon tidak valid"
 msgid "Invalid Request"
 msgstr "Permintaan tidak valid"
 
-#: frappe/desk/search.py:28
+#: frappe/desk/search.py:26
 #, python-brace-format
 msgid "Invalid Search Field {0}"
 msgstr "Bidang Penelusuran Tidak Valid {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1192
+#: frappe/core/doctype/doctype/doctype.py:1193
 msgid "Invalid Table Fieldname"
 msgstr "Nama bidang tabel tidak valid"
 
@@ -14348,7 +14353,7 @@ msgstr "Nama bidang tabel tidak valid"
 msgid "Invalid Transition"
 msgstr "Transisi tidak valid"
 
-#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/core/doctype/file/file.py:372 frappe/model/document.py:2710
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
@@ -14383,15 +14388,19 @@ msgstr "Webhook Secret tidak valid"
 msgid "Invalid Website Theme Name"
 msgstr ""
 
+#: frappe/public/js/frappe/utils/help.js:26
+msgid "Invalid YouTube video ID"
+msgstr ""
+
 #: frappe/utils/legacy_gravatar_cleanup.py:82
 msgid "Invalid action"
 msgstr ""
 
-#: frappe/desk/reportview.py:170
+#: frappe/desk/reportview.py:174
 msgid "Invalid aggregate function"
 msgstr "Fungsi agregat tidak valid"
 
-#: frappe/desk/reportview.py:210 frappe/desk/reportview.py:213
+#: frappe/desk/reportview.py:214 frappe/desk/reportview.py:217
 #, python-brace-format
 msgid "Invalid aggregate function: {0}"
 msgstr ""
@@ -14431,7 +14440,7 @@ msgstr "Bidang tidak valid untuk pengelompokan"
 msgid "Invalid field name {0}"
 msgstr "Nama bidang tidak valid {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1079
+#: frappe/core/doctype/doctype/doctype.py:1080
 #, python-brace-format
 msgid "Invalid fieldname '{0}' in autoname"
 msgstr "fieldname tidak valid &#39;{0}&#39; di autoname"
@@ -14522,7 +14531,7 @@ msgstr "Nilai tidak valid untuk kolom:"
 msgid "Invalid wkhtmltopdf version"
 msgstr "Versi wkhtmltopdf tidak valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1542
+#: frappe/core/doctype/doctype/doctype.py:1543
 #, python-brace-format
 msgid "Invalid {0} condition"
 msgstr "Kondisi {0} tidak valid"
@@ -14725,7 +14734,7 @@ msgstr "Publik"
 msgid "Is Published Field"
 msgstr "Bidang Terpublikasi"
 
-#: frappe/core/doctype/doctype/doctype.py:1493
+#: frappe/core/doctype/doctype/doctype.py:1494
 msgid "Is Published Field must be a valid fieldname"
 msgstr "Apakah Diterbitkan lapangan harus fieldname valid"
 
@@ -15209,7 +15218,7 @@ msgid "LDAP Username Field"
 msgstr "Bidang Nama Pengguna LDAP"
 
 #: frappe/integrations/doctype/ldap_settings/ldap_settings.py:310
-#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:431
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:433
 msgid "LDAP is not enabled."
 msgstr "LDAP tidak diaktifkan."
 
@@ -15850,7 +15859,7 @@ msgstr "Tautan DocType"
 msgid "Link Document Type"
 msgstr "Tipe Dokumen Tautan"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:410
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Tautan Kedaluwarsa"
@@ -16684,7 +16693,7 @@ msgstr "Maks laporan surel otomatis per pengguna"
 msgid "Max signups allowed per hour"
 msgstr "Maksimal pendaftaran yang diizinkan per jam"
 
-#: frappe/core/doctype/doctype/doctype.py:1320
+#: frappe/core/doctype/doctype/doctype.py:1321
 #, python-brace-format
 msgid "Max width for type Currency is 100px in row {0}"
 msgstr "Max lebar untuk jenis mata uang adalah 100px berturut-turut {0}"
@@ -16695,7 +16704,7 @@ msgstr "Max lebar untuk jenis mata uang adalah 100px berturut-turut {0}"
 msgid "Maximum"
 msgstr "Maksimum"
 
-#: frappe/core/doctype/file/file.py:461
+#: frappe/core/doctype/file/file.py:482
 #, python-brace-format
 msgid "Maximum Attachment Limit of {0} has been reached for {1} {2}."
 msgstr "Batas lampiran maksimum {0} telah tercapai untuk {1} {2}."
@@ -16971,7 +16980,7 @@ msgstr "Judul meta untuk SEO"
 msgid "Method"
 msgstr "Metode"
 
-#: frappe/__init__.py:888
+#: frappe/__init__.py:891
 msgid "Method Not Allowed"
 msgstr "Metode tidak diizinkan"
 
@@ -17047,7 +17056,7 @@ msgstr "Nona"
 msgid "Missing DocType"
 msgstr "DOCTYPE tidak ditemukan"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Missing Field"
 msgstr "Bidang tidak ditemukan"
 
@@ -17872,7 +17881,7 @@ msgstr "Baru {0}: {1}"
 msgid "New {} releases for the following apps are available"
 msgstr "Rilis {} baru untuk aplikasi berikut tersedia"
 
-#: frappe/core/doctype/user/user.py:829
+#: frappe/core/doctype/user/user.py:849
 #, python-brace-format
 msgid "Newly created user {0} has no roles enabled."
 msgstr "Pengguna yang baru dibuat {0} tidak memiliki peran yang diaktifkan."
@@ -18163,7 +18172,7 @@ msgstr "Tidak Ada Nama Yang Ditentukan untuk {0}"
 msgid "No New notifications"
 msgstr "Tidak Ada Notifikasi Baru"
 
-#: frappe/core/doctype/doctype/doctype.py:1763
+#: frappe/core/doctype/doctype/doctype.py:1764
 msgid "No Permissions Specified"
 msgstr "Tidak ada izin yang ditentukan"
 
@@ -18203,7 +18212,7 @@ msgstr "Tidak ada hasil"
 msgid "No Results found"
 msgstr "Tidak ada hasil yang ditemukan"
 
-#: frappe/core/doctype/user/user.py:830
+#: frappe/core/doctype/user/user.py:850
 msgid "No Roles Specified"
 msgstr "Tidak ada peran yang ditentukan"
 
@@ -18215,7 +18224,7 @@ msgstr "Bidang pilihan tidak ditemukan"
 msgid "No Suggestions"
 msgstr "Tidak ada saran"
 
-#: frappe/desk/reportview.py:733
+#: frappe/desk/reportview.py:737
 msgid "No Tags"
 msgstr "Tidak ada Tags"
 
@@ -18366,7 +18375,7 @@ msgstr "Tidak ada dari Kolom"
 msgid "No of Rows"
 msgstr ""
 
-#: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
+#: frappe/__init__.py:1087 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
 msgid "No permission for {0}"
 msgstr "Tidak ada izin untuk {0}"
@@ -18377,7 +18386,7 @@ msgctxt "{0} = verb, {1} = object"
 msgid "No permission to '{0}' {1}"
 msgstr "Tidak ada izin untuk '{0}' {1}"
 
-#: frappe/model/db_query.py:1360
+#: frappe/model/db_query.py:1396
 #, python-brace-format
 msgid "No permission to read {0}"
 msgstr "Tidak ada izin untuk membaca {0}"
@@ -18490,7 +18499,7 @@ msgstr "Salinan Ternormalisasi"
 msgid "Normalized Query"
 msgstr "Kueri Ternormalisasi"
 
-#: frappe/core/doctype/user/user.py:1062 frappe/utils/oauth.py:322
+#: frappe/core/doctype/user/user.py:1105 frappe/utils/oauth.py:322
 #: frappe/website/doctype/web_form/web_form.py:854
 #: frappe/website/doctype/web_form/web_form.py:871
 msgid "Not Allowed"
@@ -18529,10 +18538,10 @@ msgstr "Tidak suka"
 msgid "Not Linked to any record"
 msgstr "Tidak terkait dengan catatan apapun"
 
-#: frappe/__init__.py:971 frappe/app.py:402 frappe/desk/calendar.py:28
-#: frappe/geo/utils.py:103
+#: frappe/__init__.py:974 frappe/app.py:402 frappe/desk/calendar.py:28
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
+#: frappe/website/doctype/web_form/web_form.py:993
 #: frappe/website/page_renderers/not_permitted_page.py:22
 #: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
@@ -18590,7 +18599,7 @@ msgstr ""
 msgid "Not a valid Comma Separated Value (CSV File)"
 msgstr "Bukan Nilai Comma Separated valid (CSV file)"
 
-#: frappe/core/doctype/user/user.py:227
+#: frappe/core/doctype/user/user.py:228
 msgid "Not a valid User Image."
 msgstr "Bukan Gambar Pengguna yang valid."
 
@@ -18612,7 +18621,7 @@ msgstr "Tidak diizinkan untuk {0}: {1}"
 msgid "Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"
 msgstr "Tidak diizinkan melampirkan dokumen {0}, harap aktifkan Izinkan Pencetakan Untuk {0} di Setelan Cetak"
 
-#: frappe/core/doctype/doctype/doctype.py:342
+#: frappe/core/doctype/doctype/doctype.py:341
 msgid "Not allowed to create custom Virtual DocType."
 msgstr "Tidak diizinkan membuat Virtual DocType yang disesuaikan."
 
@@ -18636,7 +18645,7 @@ msgstr "Tidak ditemukan"
 msgid "Not in Developer Mode"
 msgstr "Tidak dalam Mode Developer"
 
-#: frappe/core/doctype/doctype/doctype.py:337
+#: frappe/core/doctype/doctype/doctype.py:336
 msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Tidak dalam Mode Pengembang! Diatur dalam site_config.json atau membuat DOCTYPE 'Custom'."
 
@@ -18651,12 +18660,17 @@ msgstr "Tidak dalam Mode Pengembang! Diatur dalam site_config.json atau membuat 
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1009
+#: frappe/website/doctype/web_form/web_form.py:1012
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Tidak diperbolehkan"
 
-#: frappe/model/db_query.py:1634
+#: frappe/model/db_query.py:996
+#, python-brace-format
+msgid "Not permitted to filter by {0}"
+msgstr ""
+
+#: frappe/model/db_query.py:1670
 #, python-brace-format
 msgid "Not permitted to sort or group by {0}"
 msgstr "Tidak diizinkan untuk mengurutkan atau mengelompokkan berdasarkan {0}"
@@ -18947,7 +18961,7 @@ msgstr "Jumlah grup"
 msgid "Number of Queries"
 msgstr "Jumlah kueri"
 
-#: frappe/core/doctype/doctype/doctype.py:442
+#: frappe/core/doctype/doctype/doctype.py:441
 #: frappe/public/js/frappe/doctype/index.js:66
 #, python-brace-format
 msgid "Number of attachment fields are more than {}, limit updated to {}."
@@ -19243,7 +19257,7 @@ msgstr "Salah satu halaman anak dengan nama {0} sudah ada di Bagian {1}. Harap p
 msgid "Only 200 inserts allowed in one request"
 msgstr "Hanya 200 sisipan diperbolehkan dalam satu permintaan"
 
-#: frappe/email/doctype/email_queue/email_queue.py:94
+#: frappe/email/doctype/email_queue/email_queue.py:95
 msgid "Only Administrator can delete Email Queue"
 msgstr "Hanya Administrator dapat menghapus Antrian Surel"
 
@@ -19264,7 +19278,7 @@ msgstr "Hanya Administrator yang diizinkan menggunakan Perekam"
 msgid "Only Allow Edit For"
 msgstr "Hanya izinkan penyuntingan untuk"
 
-#: frappe/core/doctype/doctype/doctype.py:1598
+#: frappe/core/doctype/doctype/doctype.py:1599
 msgid "Only Options allowed for Data field are:"
 msgstr "Hanya Opsi yang diperbolehkan untuk bidang Data adalah:"
 
@@ -19273,7 +19287,7 @@ msgstr "Hanya Opsi yang diperbolehkan untuk bidang Data adalah:"
 msgid "Only Send Records Updated in Last X Hours"
 msgstr "Hanya kirim catatan yang diperbarui dalam X jam terakhir"
 
-#: frappe/core/doctype/file/file.py:202
+#: frappe/core/doctype/file/file.py:223
 msgid "Only System Managers can make this file public."
 msgstr "Hanya manajer sistem yang dapat membuat file ini menjadi publik."
 
@@ -19315,11 +19329,11 @@ msgstr "Hanya satu {0} yang dapat ditetapkan sebagai utama."
 msgid "Only pending invitations can be resent"
 msgstr ""
 
-#: frappe/desk/reportview.py:381
+#: frappe/desk/reportview.py:385
 msgid "Only reports of type Report Builder can be deleted"
 msgstr "Hanya laporan bertipe Pembuat Laporan yang dapat dihapus"
 
-#: frappe/desk/reportview.py:341
+#: frappe/desk/reportview.py:345
 msgid "Only reports of type Report Builder can be edited"
 msgstr "Hanya laporan bertipe Pembuat Laporan yang dapat disunting"
 
@@ -19505,7 +19519,7 @@ msgstr "Opsi 2"
 msgid "Option 3"
 msgstr "Opsi 3"
 
-#: frappe/core/doctype/doctype/doctype.py:1616
+#: frappe/core/doctype/doctype/doctype.py:1617
 #, python-brace-format
 msgid "Option {0} for field {1} is not a child table"
 msgstr "Opsi {0} untuk bidang {1} bukan tabel anak"
@@ -19546,7 +19560,7 @@ msgstr "Opsional: Peringatan akan dikirim jika ekspresi ini bernilai benar"
 msgid "Options"
 msgstr "Opsi"
 
-#: frappe/core/doctype/doctype/doctype.py:1345
+#: frappe/core/doctype/doctype/doctype.py:1346
 msgid "Options 'Dynamic Link' type of field must point to another Link Field with options as 'DocType'"
 msgstr "Jenis Options 'Dynamic Link' lapangan harus mengarah ke Link Field lain dengan pilihan sebagai 'DocType'"
 
@@ -19555,7 +19569,7 @@ msgstr "Jenis Options 'Dynamic Link' lapangan harus mengarah ke Link Field lain 
 msgid "Options Help"
 msgstr "Bantuan Opsi"
 
-#: frappe/core/doctype/doctype/doctype.py:1638
+#: frappe/core/doctype/doctype/doctype.py:1639
 msgid "Options for Rating field can range from 3 to 10"
 msgstr "Opsi untuk bidang Penilaian dapat berkisar dari 3 hingga 10"
 
@@ -19563,7 +19577,7 @@ msgstr "Opsi untuk bidang Penilaian dapat berkisar dari 3 hingga 10"
 msgid "Options for select. Each option on a new line."
 msgstr "Pilihan untuk pilih. Setiap opsi pada baris baru."
 
-#: frappe/core/doctype/doctype/doctype.py:1361
+#: frappe/core/doctype/doctype/doctype.py:1362
 #, python-brace-format
 msgid "Options for {0} must be set before setting the default value."
 msgstr "Opsi untuk {0} harus disetel sebelum menyetel nilai bawaan."
@@ -19961,11 +19975,11 @@ msgstr "Bidang Induk"
 
 #. Label of a Data field in DocType 'DocType'
 #: frappe/core/doctype/doctype/doctype.json:483
-#: frappe/core/doctype/doctype/doctype.py:927
+#: frappe/core/doctype/doctype/doctype.py:928
 msgid "Parent Field (Tree)"
 msgstr "Bidang Induk (Pohon)"
 
-#: frappe/core/doctype/doctype/doctype.py:933
+#: frappe/core/doctype/doctype/doctype.py:934
 msgid "Parent Field must be a valid fieldname"
 msgstr "Bidang Induk harus nama bidang yang valid"
 
@@ -19974,7 +19988,7 @@ msgstr "Bidang Induk harus nama bidang yang valid"
 msgid "Parent Label"
 msgstr "Label Induk"
 
-#: frappe/core/doctype/doctype/doctype.py:1175
+#: frappe/core/doctype/doctype/doctype.py:1176
 msgid "Parent Missing"
 msgstr "Induk tidak ditemukan"
 
@@ -20060,7 +20074,7 @@ msgstr "Pasif"
 msgid "Password"
 msgstr "Kata sandi"
 
-#: frappe/core/doctype/user/user.py:409 frappe/core/doctype/user/user.py:1138
+#: frappe/core/doctype/user/user.py:410 frappe/core/doctype/user/user.py:1181
 msgid "Password Reset"
 msgstr "Reset Kata Sandi"
 
@@ -20095,7 +20109,7 @@ msgstr "Kata sandi tidak ditemukan di Akun Email"
 msgid "Password not found for {0} {1} {2}"
 msgstr "Kata sandi tidak ditemukan untuk {0} {1} {2}"
 
-#: frappe/core/doctype/user/user.py:1299
+#: frappe/core/doctype/user/user.py:1342
 msgid "Password requirements not met"
 msgstr "Persyaratan kata sandi tidak terpenuhi"
 
@@ -20107,7 +20121,7 @@ msgstr "Kata sandi ditetapkan"
 msgid "Password size exceeded the maximum allowed size"
 msgstr "Ukuran kata sandi melebihi ukuran maksimum yang diizinkan"
 
-#: frappe/core/doctype/user/user.py:911
+#: frappe/core/doctype/user/user.py:931
 msgid "Password size exceeded the maximum allowed size."
 msgstr "Ukuran kata sandi melebihi ukuran maksimum yang diizinkan."
 
@@ -20335,8 +20349,8 @@ msgstr "Jenis Izin"
 msgid "Permissions"
 msgstr "Otorisasi"
 
-#: frappe/core/doctype/doctype/doctype.py:1854
-#: frappe/core/doctype/doctype/doctype.py:1864
+#: frappe/core/doctype/doctype/doctype.py:1855
+#: frappe/core/doctype/doctype/doctype.py:1865
 msgid "Permissions Error"
 msgstr "Kesalahan Izin"
 
@@ -20504,7 +20518,7 @@ msgstr "Silakan tambahkan subjek ke email Anda"
 msgid "Please add a valid comment."
 msgstr "Harap tambahkan komentar yang valid."
 
-#: frappe/core/doctype/user/user.py:1109
+#: frappe/core/doctype/user/user.py:1152
 msgid "Please ask your administrator to verify your sign-up"
 msgstr "Minta administrator untuk memverifikasi Anda sign-up"
 
@@ -20534,7 +20548,7 @@ msgstr "Silakan periksa nilai filter yang disetel untuk Dasbor: {}"
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Harap periksa nilai set &quot;Ambil Dari&quot; untuk bidang {0}"
 
-#: frappe/core/doctype/user/user.py:1107
+#: frappe/core/doctype/user/user.py:1150
 msgid "Please check your email for verification"
 msgstr "Silahkan cek email Anda untuk verifikasi"
 
@@ -20776,7 +20790,7 @@ msgstr "Pilih filter tanggal yang valid"
 msgid "Please select applicable Doctypes"
 msgstr "Silakan pilih DOCTYPE yang berlaku"
 
-#: frappe/model/db_query.py:1596
+#: frappe/model/db_query.py:1632
 #, python-brace-format
 msgid "Please select atleast 1 column from {0} to sort/group"
 msgstr "Silakan pilih minimal 1 kolom dari {0} untuk menyortir / group"
@@ -20820,7 +20834,7 @@ msgstr "Silakan set filter"
 msgid "Please set filters value in Report Filter table."
 msgstr "Silakan menetapkan nilai filter dalam Laporan Filter meja."
 
-#: frappe/model/naming.py:569
+#: frappe/model/naming.py:572
 msgid "Please set the document name"
 msgstr "Silakan atur nama dokumen"
 
@@ -20840,7 +20854,7 @@ msgstr "Tolong atur SMS sebelum menyetelnya sebagai metode otentikasi, melalui P
 msgid "Please setup a message first"
 msgstr "Harap siapkan pesan terlebih dahulu"
 
-#: frappe/core/doctype/user/user.py:374
+#: frappe/core/doctype/user/user.py:375
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Silakan atur Akun Email keluar bawaan dari Pengaturan > Akun Email"
 
@@ -21031,12 +21045,12 @@ msgstr "Posting mengajukan di bawah {0}"
 msgid "Precision"
 msgstr "Presisi"
 
-#: frappe/core/doctype/doctype/doctype.py:1647
+#: frappe/core/doctype/doctype/doctype.py:1648
 #, python-brace-format
 msgid "Precision ({0}) for {1} cannot be greater than its length ({2})."
 msgstr "Presisi ({0}) untuk {1} tidak boleh lebih besar dari panjangnya ({2})."
 
-#: frappe/core/doctype/doctype/doctype.py:1378
+#: frappe/core/doctype/doctype/doctype.py:1379
 msgid "Precision should be between 1 and 6"
 msgstr "Presisi harus antara 1 dan 6"
 
@@ -21503,7 +21517,7 @@ msgstr "Tetap melanjutkan"
 msgid "Processing"
 msgstr "Pengolahan"
 
-#: frappe/email/doctype/email_queue/email_queue.py:477
+#: frappe/email/doctype/email_queue/email_queue.py:507
 msgid "Processing..."
 msgstr "Pengolahan..."
 
@@ -21573,7 +21587,7 @@ msgstr "Tipe Properti"
 msgid "Protect Attached Files"
 msgstr "Lindungi file terlampir"
 
-#: frappe/core/doctype/file/file.py:647
+#: frappe/core/doctype/file/file.py:675
 msgid "Protected File"
 msgstr "File dilindungi"
 
@@ -21631,7 +21645,7 @@ msgstr "File Publik (MB)"
 msgid "Public Files Backup:"
 msgstr "Cadangan File Publik:"
 
-#: frappe/core/doctype/security_settings/security_settings.py:104
+#: frappe/core/doctype/security_settings/security_settings.py:102
 msgid "Public Policy URL must start with https://"
 msgstr "URL Kebijakan Publik harus dimulai dengan https://"
 
@@ -22254,7 +22268,7 @@ msgstr "Indeks yang Disarankan Perekam"
 msgid "Records for following doctypes will be filtered"
 msgstr "Catatan untuk DocTypes berikut akan disaring"
 
-#: frappe/core/doctype/doctype/doctype.py:1586
+#: frappe/core/doctype/doctype/doctype.py:1587
 msgid "Recursive Fetch From"
 msgstr "Pengambilan Rekursif Dari"
 
@@ -22593,7 +22607,7 @@ msgstr "Memperbarui"
 msgid "Refreshing..."
 msgstr "Refreshing ..."
 
-#: frappe/core/doctype/user/user.py:1069
+#: frappe/core/doctype/user/user.py:1112
 msgid "Registered but disabled"
 msgstr "Terdaftar tapi dinonaktifkan"
 
@@ -22776,7 +22790,7 @@ msgstr "Ganti nama bidang"
 msgid "Rename {0}"
 msgstr "Ubah nama {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:702
+#: frappe/core/doctype/doctype/doctype.py:703
 msgid "Renamed files and replaced code in controllers, please check!"
 msgstr "Mengganti nama file dan mengganti kode dalam pengontrol, harap periksa!"
 
@@ -23020,7 +23034,7 @@ msgstr "Tipe Laporan"
 msgid "Report View"
 msgstr "Tampilan Laporan"
 
-#: frappe/core/doctype/doctype/doctype.py:1829
+#: frappe/core/doctype/doctype/doctype.py:1830
 msgid "Report cannot be set for Single types"
 msgstr "Laporan tidak dapat ditetapkan untuk jenis Tunggal"
 
@@ -23064,7 +23078,7 @@ msgstr "Laporan dengan lebih dari 10 kolom terlihat lebih baik dalam mode Lansek
 msgid "Report {0}"
 msgstr "Laporan {0}"
 
-#: frappe/desk/reportview.py:388
+#: frappe/desk/reportview.py:392
 #, python-brace-format
 msgid "Report {0} deleted"
 msgstr "Laporan {0} dihapus"
@@ -23074,7 +23088,7 @@ msgstr "Laporan {0} dihapus"
 msgid "Report {0} is disabled"
 msgstr "Laporan {0} dinonaktifkan"
 
-#: frappe/desk/reportview.py:365
+#: frappe/desk/reportview.py:369
 #, python-brace-format
 msgid "Report {0} saved"
 msgstr "Laporan {0} disimpan"
@@ -23591,7 +23605,7 @@ msgstr "Profil Peran"
 msgid "Role and Level"
 msgstr "Peran dan Level"
 
-#: frappe/core/doctype/user/user.py:323
+#: frappe/core/doctype/user/user.py:324
 #, python-brace-format
 msgid "Role has been set as per the user type {0}"
 msgstr "Peran telah ditetapkan sesuai dengan tipe pengguna {0}"
@@ -23720,8 +23734,8 @@ msgstr "Baris"
 msgid "Row #"
 msgstr "Baris #"
 
-#: frappe/core/doctype/doctype/doctype.py:1852
-#: frappe/core/doctype/doctype/doctype.py:1862
+#: frappe/core/doctype/doctype/doctype.py:1853
+#: frappe/core/doctype/doctype/doctype.py:1863
 #, python-brace-format
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Baris # {0}: Pengguna non-administrator tidak dapat menetapkan peran {1} ke DocType kustom"
@@ -23731,7 +23745,7 @@ msgstr "Baris # {0}: Pengguna non-administrator tidak dapat menetapkan peran {1}
 msgid "Row #{0}:"
 msgstr "Row # {0}:"
 
-#: frappe/core/doctype/doctype/doctype.py:503
+#: frappe/core/doctype/doctype/doctype.py:502
 #, python-brace-format
 msgid "Row #{}: Fieldname is required"
 msgstr "Baris #{}: Nama bidang wajib diisi"
@@ -24366,7 +24380,7 @@ msgstr "Hasil pencarian untuk"
 msgid "Search by filename or extension"
 msgstr "Cari berdasarkan nama file atau ekstensi"
 
-#: frappe/core/doctype/doctype/doctype.py:1445
+#: frappe/core/doctype/doctype/doctype.py:1446
 #, python-brace-format
 msgid "Search field {0} is not valid"
 msgstr "kolom pencarian {0} tidak valid"
@@ -24468,11 +24482,11 @@ msgstr "Judul Bagian"
 msgid "Section must have at least one column"
 msgstr "Bagian harus memiliki setidaknya satu kolom"
 
-#: frappe/core/doctype/user/user.py:1466
+#: frappe/core/doctype/user/user.py:1509
 msgid "Security Alert: Your account is being impersonated"
 msgstr "Peringatan Keamanan: Akun Anda sedang disamarkan"
 
-#: frappe/core/doctype/user/user.py:296
+#: frappe/core/doctype/user/user.py:297
 msgid "Security Alert: Your password has been changed."
 msgstr "Peringatan Keamanan: Kata sandi Anda telah diubah."
 
@@ -24793,11 +24807,11 @@ msgstr "Pilih bidang untuk menyunting propertinya."
 msgid "Select a group {0} first."
 msgstr "Pilih grup {0} terlebih dahulu."
 
-#: frappe/core/doctype/doctype/doctype.py:1962
+#: frappe/core/doctype/doctype/doctype.py:1963
 msgid "Select a valid Sender Field for creating documents from Email"
 msgstr "Pilih Bidang Pengirim yang valid untuk membuat dokumen dari Email"
 
-#: frappe/core/doctype/doctype/doctype.py:1946
+#: frappe/core/doctype/doctype/doctype.py:1947
 msgid "Select a valid Subject field for creating documents from Email"
 msgstr "Pilih bidang Subjek yang valid untuk membuat dokumen dari Email"
 
@@ -25120,7 +25134,7 @@ msgstr "Email Pengirim"
 msgid "Sender Email Field"
 msgstr "Bidang Email Pengirim"
 
-#: frappe/core/doctype/doctype/doctype.py:1965
+#: frappe/core/doctype/doctype/doctype.py:1966
 msgid "Sender Field should have Email in options"
 msgstr "Sender Field harus memiliki opsi Email in"
 
@@ -25217,7 +25231,7 @@ msgstr "Seri diperbarui untuk {}"
 msgid "Series counter for {} updated to {} successfully"
 msgstr "Penghitung seri untuk {} berhasil diperbarui ke {}"
 
-#: frappe/core/doctype/doctype/doctype.py:1103
+#: frappe/core/doctype/doctype/doctype.py:1104
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.py:170
 #, python-brace-format
 msgid "Series {0} already used in {1}"
@@ -26045,7 +26059,7 @@ msgstr "Bilah Sisi dan Komentar"
 msgid "Sign Up and Confirmation"
 msgstr "Pendaftaran dan konfirmasi"
 
-#: frappe/core/doctype/user/user.py:1062
+#: frappe/core/doctype/user/user.py:1105
 msgid "Sign Up is disabled"
 msgstr "Sign Up dinonaktifkan"
 
@@ -26378,7 +26392,7 @@ msgstr "Opsi Urutkan"
 msgid "Sort Order"
 msgstr "Urutan Sortir"
 
-#: frappe/core/doctype/doctype/doctype.py:1528
+#: frappe/core/doctype/doctype/doctype.py:1529
 #, python-brace-format
 msgid "Sort field {0} must be a valid fieldname"
 msgstr "bidang semacam {0} harus fieldname valid"
@@ -26457,7 +26471,7 @@ msgstr "Tentukan domain atau asal yang diizinkan untuk menyematkan formulir ini.
 msgid "Splash Image"
 msgstr "Gambar Pembuka"
 
-#: frappe/desk/reportview.py:478
+#: frappe/desk/reportview.py:482
 #: frappe/public/js/frappe/web_form/web_form_list.js:197
 #: frappe/templates/print_formats/standard_macros.html:44
 msgid "Sr"
@@ -26494,7 +26508,7 @@ msgstr "Standar"
 msgid "Standard DocType can not be deleted."
 msgstr "DocType standar tidak dapat dihapus."
 
-#: frappe/core/doctype/doctype/doctype.py:230
+#: frappe/core/doctype/doctype/doctype.py:229
 msgid "Standard DocType cannot have default print format, use Customize Form"
 msgstr "DocType standar tidak dapat memiliki format cetak standar, gunakan Customize Form"
 
@@ -26514,11 +26528,11 @@ msgstr "Format Cetak Standar tidak dapat diperbarui"
 msgid "Standard Print Style cannot be changed. Please duplicate to edit."
 msgstr "Gaya Cetak Standar tidak dapat diubah. Silahkan duplikat untuk mengedit."
 
-#: frappe/desk/reportview.py:378
+#: frappe/desk/reportview.py:382
 msgid "Standard Reports cannot be deleted"
 msgstr "Laporan Standar tidak dapat dihapus"
 
-#: frappe/desk/reportview.py:338
+#: frappe/desk/reportview.py:342
 msgid "Standard Reports cannot be edited"
 msgstr "Laporan Standar tidak dapat diubah"
 
@@ -26821,7 +26835,7 @@ msgstr "baris lurus kunci yang mudah ditebak"
 msgid "Strip EXIF tags from uploaded images"
 msgstr "Hapus tag EXIF dari gambar yang diunggah"
 
-#: frappe/public/js/frappe/form/controls/password.js:89
+#: frappe/public/js/frappe/form/controls/password.js:91
 msgid "Strong"
 msgstr "Kuat"
 
@@ -26896,7 +26910,7 @@ msgstr "Perihal"
 msgid "Subject Field"
 msgstr "Bidang Subjek"
 
-#: frappe/core/doctype/doctype/doctype.py:1955
+#: frappe/core/doctype/doctype/doctype.py:1956
 msgid "Subject Field type should be Data, Text, Long Text, Small Text, Text Editor"
 msgstr "Jenis Bidang Subjek harus Data, Teks, Teks Panjang, Teks Kecil, Editor Teks"
 
@@ -27165,7 +27179,7 @@ msgstr "Sarankan Optimisasi"
 msgid "Suggested Indexes"
 msgstr "Indeks yang Disarankan"
 
-#: frappe/core/doctype/user/user.py:720
+#: frappe/core/doctype/user/user.py:740
 #, python-brace-format
 msgid "Suggested Username: {0}"
 msgstr "Disarankan Username: {0}"
@@ -27598,7 +27612,7 @@ msgstr "Bidang Tabel"
 msgid "Table Fieldname"
 msgstr "Nama Bidang Tabel"
 
-#: frappe/core/doctype/doctype/doctype.py:1181
+#: frappe/core/doctype/doctype/doctype.py:1182
 msgid "Table Fieldname Missing"
 msgstr "Nama Bidang Tabel tidak ada"
 
@@ -27616,7 +27630,7 @@ msgstr "Tabel HTML"
 msgid "Table MultiSelect"
 msgstr "Tabel MultiSelect"
 
-#: frappe/desk/search.py:349
+#: frappe/desk/search.py:347
 #, python-brace-format
 msgid "Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 msgstr "Table MultiSelect memerlukan tabel dengan setidaknya satu bidang Link, tetapi tidak ditemukan di {0}"
@@ -27742,7 +27756,7 @@ msgstr "Peringatan Templat"
 msgid "Templates"
 msgstr "Templat"
 
-#: frappe/core/doctype/user/user.py:1075
+#: frappe/core/doctype/user/user.py:1118
 msgid "Temporarily Disabled"
 msgstr "Dinonaktifkan Sementara"
 
@@ -27868,12 +27882,12 @@ msgstr "Client ID yang diperoleh dari Google Cloud Console di bawah <a href=\"ht
 msgid "The Condition '{0}' is invalid"
 msgstr "Kondisi &#39;{0}&#39; tidak valid"
 
-#: frappe/core/doctype/file/file.py:983
+#: frappe/core/doctype/file/file.py:1011
 msgid "The File URL does not belong to this File record"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:339
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:360
 msgid "The File URL you've entered is incorrect"
 msgstr "URL file yang Anda masukkan tidak benar"
 
@@ -27885,7 +27899,7 @@ msgstr "Tanggal terjadwal berikutnya tidak boleh lebih lambat dari tanggal seles
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "Kunci Push Relay Server URL (`push_relay_server_url`) tidak ditemukan dalam konfigurasi situs Anda"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:372
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "Catatan pengguna untuk permintaan ini telah dihapus secara otomatis karena tidak aktif oleh administrator sistem."
 
@@ -27955,17 +27969,17 @@ msgstr "Jenis dokumen yang dipilih adalah tabel anak, jadi jenis dokumen induk d
 msgid "The email button is enabled for the user in the document."
 msgstr "Tombol email diaktifkan untuk Pengguna di dokumen."
 
-#: frappe/desk/search.py:361
+#: frappe/desk/search.py:359
 #, python-brace-format
 msgid "The field {0} in {1} does not allow ignoring user permissions"
 msgstr "Kolom {0} di {1} tidak mengizinkan pengabaian izin pengguna"
 
-#: frappe/desk/search.py:374
+#: frappe/desk/search.py:372
 #, python-brace-format
 msgid "The field {0} in {1} links to {2} and not {3}"
 msgstr "Kolom {0} di {1} menautkan ke {2} dan bukan ke {3}"
 
-#: frappe/core/doctype/file/file.py:265
+#: frappe/core/doctype/file/file.py:286
 msgid "The fieldname you've specified in Attached To Field is invalid"
 msgstr "Nama bidang yang Anda tentukan di Dilampirkan Ke Bidang tidak valid"
 
@@ -28032,7 +28046,7 @@ msgstr "Kata sandi akun Anda telah kedaluwarsa."
 msgid "The print button is enabled for the user in the document."
 msgstr "Tombol cetak diaktifkan untuk pengguna dalam dokumen."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:402
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "Proses penghapusan {0} data yang terkait dengan {1} telah dimulai."
@@ -28051,11 +28065,11 @@ msgstr "Nomor proyek yang diperoleh dari Google Cloud Console di bawah <a href=\
 msgid "The report you requested has been generated.<br><br>Click here to download:<br><a href='{0}'>{0}</a><br><br>This link will expire in {1} hours."
 msgstr "Laporan yang Anda minta telah dihasilkan.<br><br>Klik di sini untuk mengunduh:<br><a href='{0}'>{0}</a><br><br>Tautan ini akan kedaluwarsa dalam {1} jam."
 
-#: frappe/core/doctype/user/user.py:1033
+#: frappe/core/doctype/user/user.py:1053
 msgid "The reset password link has been expired"
 msgstr "Tautan atur ulang kata sandi telah kedaluwarsa"
 
-#: frappe/core/doctype/user/user.py:1035
+#: frappe/core/doctype/user/user.py:1055
 msgid "The reset password link has either been used before or is invalid"
 msgstr "Tautan atur ulang kata sandi sudah pernah digunakan atau tidak valid"
 
@@ -28178,7 +28192,7 @@ msgstr "Ada {0} dengan filter yang sama sudah dalam antrean:"
 msgid "There can be only 9 Page Break fields in a Web Form"
 msgstr "Hanya boleh ada 9 kolom pemisah halaman dalam formulir web"
 
-#: frappe/core/doctype/doctype/doctype.py:1421
+#: frappe/core/doctype/doctype/doctype.py:1422
 msgid "There can be only one Fold in a form"
 msgstr "Hanya ada satu Fold dalam bentuk"
 
@@ -28195,7 +28209,7 @@ msgstr "Tidak ada data yang diekspor"
 msgid "There is nothing new to show you right now."
 msgstr "Tidak ada yang baru untuk ditampilkan saat ini."
 
-#: frappe/core/doctype/file/file.py:799 frappe/utils/file_manager.py:384
+#: frappe/core/doctype/file/file.py:827 frappe/utils/file_manager.py:384
 #, python-brace-format
 msgid "There is some problem with the file url: {0}"
 msgstr "Ada beberapa masalah dengan url berkas: {0}"
@@ -28271,11 +28285,11 @@ msgstr "Autentikasi Pihak Ketiga"
 msgid "This Currency is disabled. Enable to use in transactions"
 msgstr "Mata uang ini dinonaktifkan. Aktifkan untuk digunakan dalam transaksi"
 
-#: frappe/geo/utils.py:90
+#: frappe/geo/utils.py:86
 msgid "This Doctype does not contain latitude and longitude fields"
 msgstr "DocType ini tidak berisi bidang lintang dan bujur"
 
-#: frappe/geo/utils.py:73
+#: frappe/geo/utils.py:70
 msgid "This Doctype does not contain location fields"
 msgstr "DocType ini tidak berisi bidang lokasi"
 
@@ -28287,7 +28301,7 @@ msgstr "Papan Kanban ini akan menjadi pribadi"
 msgid "This Month"
 msgstr "Bulan Ini"
 
-#: frappe/core/doctype/file/file.py:521
+#: frappe/core/doctype/file/file.py:542
 msgid "This PDF cannot be uploaded as it contains unsafe content."
 msgstr "PDF ini tidak dapat diunggah karena mengandung konten yang tidak aman."
 
@@ -28315,7 +28329,7 @@ msgstr "Tahun Ini"
 msgid "This action is irreversible. Do you wish to continue?"
 msgstr "Tindakan ini tidak dapat dibatalkan. Apakah Anda ingin melanjutkan?"
 
-#: frappe/__init__.py:967
+#: frappe/__init__.py:970
 #, python-brace-format
 msgid "This action is only allowed for {}"
 msgstr "Tindakan ini hanya diperbolehkan untuk {}"
@@ -28344,7 +28358,7 @@ msgstr "Diagram ini akan tersedia untuk semua Pengguna jika ini diatur"
 msgid "This doctype has no orphan fields to trim"
 msgstr "DOCTYPE ini tidak memiliki kolom yatim untuk dipangkas"
 
-#: frappe/core/doctype/doctype/doctype.py:1049
+#: frappe/core/doctype/doctype/doctype.py:1050
 msgid "This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
 msgstr "Doctype ini memiliki migrasi yang tertunda, jalankan 'bench migrate' sebelum memodifikasi doctype untuk menghindari kehilangan perubahan."
 
@@ -28411,9 +28425,9 @@ msgstr "Bidang ini hanya akan muncul jika nama bidang yang ditentukan di sini me
 "eval:doc.bidangsaya=='Nilai Saya'\n"
 "eval:doc.usia&gt;18"
 
-#: frappe/core/doctype/file/file.py:646
-msgid "This file is attached to a protected document and cannot be deleted."
-msgstr "File ini dilampirkan ke dokumen yang dilindungi dan tidak dapat dihapus."
+#: frappe/core/doctype/file/file.py:674
+msgid "This file is attached to a protected document and cannot be changed or deleted."
+msgstr ""
 
 #: frappe/public/js/frappe/file_uploader/FilePreview.vue:76
 msgid "This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
@@ -28493,7 +28507,7 @@ msgstr "Hal ini mirip dengan password yang umum digunakan."
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Ini adalah nomor transaksi terakhir yang dibuat dengan awalan ini"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:411
 msgid "This link has already been activated for verification."
 msgstr "Tautan ini telah diaktifkan untuk verifikasi."
 
@@ -28533,7 +28547,7 @@ msgstr "Laporan ini dibuat pada {0}"
 msgid "This report was generated {0}."
 msgstr "Laporan ini dihasilkan {0}."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:118
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:119
 msgid "This request has not yet been approved by the user."
 msgstr "Permintaan ini belum disetujui oleh pengguna."
 
@@ -28593,7 +28607,7 @@ msgstr "Ini akan mereset tur ini dan menampilkannya ke semua pengguna. Apakah An
 msgid "This will terminate the job immediately and might be dangerous, are you sure? "
 msgstr "Tindakan ini akan segera menghentikan tugas dan mungkin berbahaya, apakah Anda yakin? "
 
-#: frappe/core/doctype/user/user.py:1308
+#: frappe/core/doctype/user/user.py:1351
 msgid "Throttled"
 msgstr "Terhempas"
 
@@ -28743,11 +28757,11 @@ msgstr "Tautan Lini Masa"
 msgid "Timeline Name"
 msgstr "Nama Linimasa"
 
-#: frappe/core/doctype/doctype/doctype.py:1516
+#: frappe/core/doctype/doctype/doctype.py:1517
 msgid "Timeline field must be a Link or Dynamic Link"
 msgstr "bidang Timeline harus Link atau Dynamic Link"
 
-#: frappe/core/doctype/doctype/doctype.py:1512
+#: frappe/core/doctype/doctype/doctype.py:1513
 msgid "Timeline field must be a valid fieldname"
 msgstr "bidang Timeline harus fieldname valid"
 
@@ -28848,7 +28862,7 @@ msgstr "Bidang Judul"
 msgid "Title Prefix"
 msgstr "Awalan Judul"
 
-#: frappe/core/doctype/doctype/doctype.py:1453
+#: frappe/core/doctype/doctype/doctype.py:1454
 msgid "Title field must be a valid fieldname"
 msgstr "Judul lapangan harus fieldname valid"
 
@@ -29097,7 +29111,7 @@ msgstr "Terlalu banyak pekerjaan latar dalam antrean ({0}). Silakan coba lagi se
 msgid "Too many requests. Please try again later."
 msgstr ""
 
-#: frappe/core/doctype/user/user.py:1077
+#: frappe/core/doctype/user/user.py:1120
 msgid "Too many users signed up recently, so the registration is disabled. Please try back in an hour"
 msgstr "Terlalu banyak pengguna mendaftar baru, sehingga pendaftaran dinonaktifkan. Silakan coba kembali dalam satu jam"
 
@@ -29608,7 +29622,7 @@ msgstr "URI untuk menerima kode otorisasi setelah pengguna mengizinkan akses, se
 msgid "URL"
 msgstr ""
 
-#: frappe/core/doctype/security_settings/security_settings.py:116
+#: frappe/core/doctype/security_settings/security_settings.py:114
 msgid "URL contact must start with https://"
 msgstr "URL kontak harus dimulai dengan https://"
 
@@ -29617,7 +29631,7 @@ msgstr "URL kontak harus dimulai dengan https://"
 msgid "URL for documentation or help"
 msgstr "URL untuk dokumentasi atau bantuan"
 
-#: frappe/core/doctype/file/file.py:350
+#: frappe/core/doctype/file/file.py:371
 msgid "URL must start with http:// or https://"
 msgstr "URL harus dimulai dengan http:// atau https://"
 
@@ -29670,7 +29684,7 @@ msgstr "Tidak dapat mengirim email karena akun email tidak ditemukan. Silakan at
 msgid "Unable to update event"
 msgstr "Tidak dapat memperbarui acara"
 
-#: frappe/core/doctype/file/file.py:610
+#: frappe/core/doctype/file/file.py:631
 #, python-brace-format
 msgid "Unable to write file format for {0}"
 msgstr "Tidak dapat menulis format file untuk {0}"
@@ -29782,7 +29796,7 @@ msgstr "Batalkan semua pilihan"
 msgid "Unshared"
 msgstr "Tidak Dibagikan"
 
-#: frappe/email/queue.py:67
+#: frappe/email/queue.py:70
 msgid "Unsubscribe"
 msgstr "Berhenti berlangganan"
 
@@ -29802,7 +29816,7 @@ msgstr "Parameter Berhenti Berlangganan"
 #: frappe/contacts/doctype/contact/contact.json:169
 #: frappe/core/doctype/user/user.json:184
 #: frappe/email/doctype/email_group_member/email_group_member.json:39
-#: frappe/email/queue.py:123
+#: frappe/email/queue.py:134
 msgid "Unsubscribed"
 msgstr "Berhenti berlangganan"
 
@@ -29949,7 +29963,7 @@ msgctxt "Freeze message while updating a document"
 msgid "Updating"
 msgstr "Memperbarui"
 
-#: frappe/email/doctype/email_queue/email_queue.py:476
+#: frappe/email/doctype/email_queue/email_queue.py:506
 msgid "Updating Email Queue Statuses. The emails will be picked up in the next scheduled run."
 msgstr "Memperbarui status Antrian Email. Email akan diproses pada eksekusi terjadwal berikutnya."
 
@@ -30458,17 +30472,17 @@ msgstr "Pengguna dengan alamat email {0} tidak ada"
 msgid "User with email: {0} does not exist in the system. Please ask 'System Administrator' to create the user for you."
 msgstr "Pengguna dengan email: {0} tidak ada dalam sistem. Silakan minta Administrator Sistem untuk membuat pengguna untuk Anda."
 
-#: frappe/core/doctype/user/user.py:487
+#: frappe/core/doctype/user/user.py:488
 #, python-brace-format
 msgid "User {0} cannot be deleted"
 msgstr "Pengguna {0} tidak dapat dihapus"
 
-#: frappe/core/doctype/user/user.py:273
+#: frappe/core/doctype/user/user.py:274
 #, python-brace-format
 msgid "User {0} cannot be disabled"
 msgstr "Pengguna {0} tidak dapat dinonaktifkan"
 
-#: frappe/core/doctype/user/user.py:574
+#: frappe/core/doctype/user/user.py:577
 #, python-brace-format
 msgid "User {0} cannot be renamed"
 msgstr "Pengguna {0} tidak dapat diganti"
@@ -30489,17 +30503,17 @@ msgid "User {0} does not have the permission to create a Workspace."
 msgstr "Pengguna {0} tidak memiliki izin untuk membuat Ruang Kerja."
 
 #: frappe/templates/emails/data_deletion_approval.html:1
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:108
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:109
 #, python-brace-format
 msgid "User {0} has requested for data deletion"
 msgstr "Pengguna {0} telah meminta penghapusan data"
 
-#: frappe/core/doctype/user/user.py:1461
+#: frappe/core/doctype/user/user.py:1504
 #, python-brace-format
 msgid "User {0} has started an impersonation session as you. <br><br><b>Reason provided:</b> {1}"
 msgstr "Pengguna {0} telah memulai sesi penyamaran sebagai Anda. <br><br><b>Alasan yang diberikan:</b> {1}"
 
-#: frappe/core/doctype/user/user.py:1443
+#: frappe/core/doctype/user/user.py:1486
 #, python-brace-format
 msgid "User {0} impersonated as {1}"
 msgstr "Pengguna {0} menyamar sebagai {1}"
@@ -30532,7 +30546,7 @@ msgstr "URI Userinfo"
 msgid "Username"
 msgstr "Nama pengguna"
 
-#: frappe/core/doctype/user/user.py:657
+#: frappe/core/doctype/user/user.py:677
 #, python-brace-format
 msgid "Username {0} already exists"
 msgstr "Nama pengguna {0} sudah ada"
@@ -30978,7 +30992,7 @@ msgstr "Peringatan: Tidak dapat menemukan {0} dalam tabel mana pun yang terkait 
 msgid "Warning: Updating counter may lead to document name conflicts if not done properly"
 msgstr "Peringatan: Memperbarui penghitung dapat menyebabkan konflik nama dokumen jika tidak dilakukan dengan benar"
 
-#: frappe/core/doctype/doctype/doctype.py:456
+#: frappe/core/doctype/doctype/doctype.py:455
 msgid "Warning: Usage of 'format:' is discouraged."
 msgstr "Peringatan: Penggunaan 'format:' tidak disarankan."
 
@@ -31013,7 +31027,7 @@ msgstr "Kami telah menerima permintaan dari Anda untuk mengunduh {0} data Anda y
 msgid "We've received your query!"
 msgstr "Kami telah menerima pertanyaan Anda!"
 
-#: frappe/public/js/frappe/form/controls/password.js:87
+#: frappe/public/js/frappe/form/controls/password.js:89
 msgid "Weak"
 msgstr "Lemah"
 
@@ -31251,7 +31265,7 @@ msgstr "Script Website"
 msgid "Website Search Field"
 msgstr "Bidang Pencarian Situs Web"
 
-#: frappe/core/doctype/doctype/doctype.py:1500
+#: frappe/core/doctype/doctype/doctype.py:1501
 msgid "Website Search Field must be a valid fieldname"
 msgstr "Bidang Pencarian Situs Web harus berupa nama bidang yang valid"
 
@@ -31430,11 +31444,11 @@ msgstr "URL Selamat Datang"
 msgid "Welcome Workspace"
 msgstr "Ruang Kerja Selamat Datang"
 
-#: frappe/core/doctype/user/user.py:366
+#: frappe/core/doctype/user/user.py:367
 msgid "Welcome email sent"
 msgstr "Email Selamat Datang telah dikirim"
 
-#: frappe/core/doctype/user/user.py:427
+#: frappe/core/doctype/user/user.py:428
 #, python-brace-format
 msgid "Welcome to {0}"
 msgstr "Selamat Datang di {0}"
@@ -31944,7 +31958,7 @@ msgstr "Anda tidak diizinkan untuk menyunting laporan."
 
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
-#: frappe/desk/reportview.py:467 frappe/desk/reportview.py:470
+#: frappe/desk/reportview.py:471 frappe/desk/reportview.py:474
 #: frappe/permissions.py:630
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
@@ -31978,9 +31992,17 @@ msgstr "Anda tidak diizinkan mengakses halaman ini tanpa login."
 msgid "You are not permitted to access this page."
 msgstr "Anda tidak diizinkan mengakses halaman ini."
 
-#: frappe/__init__.py:885
+#: frappe/__init__.py:888
 msgid "You are not permitted to access this resource. Login to access"
 msgstr "Anda tidak diizinkan mengakses sumber daya ini. Masuk untuk mengakses"
+
+#: frappe/geo/utils.py:90
+msgid "You are not permitted to read the latitude and longitude fields"
+msgstr ""
+
+#: frappe/geo/utils.py:73
+msgid "You are not permitted to read the location field"
+msgstr ""
 
 #: frappe/core/doctype/sms_settings/sms_settings.py:72
 msgid "You are not permitted to send SMS"
@@ -32039,7 +32061,7 @@ msgstr "Anda dapat melanjutkan orientasi setelah menjelajahi halaman ini"
 msgid "You can disable this {0} instead of deleting it."
 msgstr "Anda dapat menonaktifkan {0} ini alih-alih menghapusnya."
 
-#: frappe/core/doctype/file/file.py:927
+#: frappe/core/doctype/file/file.py:955
 msgid "You can increase the limit from System Settings."
 msgstr "Anda dapat meningkatkan batas dari Pengaturan Sistem."
 
@@ -32205,7 +32227,7 @@ msgstr "Anda tidak memiliki cukup poin ulasan."
 msgid "You do not have import permission for {0}"
 msgstr "Anda tidak memiliki izin impor untuk {0}"
 
-#: frappe/core/doctype/file/file.py:253
+#: frappe/core/doctype/file/file.py:274
 msgid "You do not have permission to access this file"
 msgstr ""
 
@@ -32232,8 +32254,8 @@ msgstr "Anda tidak memiliki izin untuk membatalkan semua dokumen yang ditautkan.
 msgid "You don't have access to Report: {0}"
 msgstr "Anda tidak memiliki akses ke Laporan: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1078
-#: frappe/website/doctype/web_form/web_form.py:1124
+#: frappe/website/doctype/web_form/web_form.py:1081
+#: frappe/website/doctype/web_form/web_form.py:1127
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "Anda tidak memiliki izin untuk mengakses DOCTYPE {0}."
@@ -32242,11 +32264,11 @@ msgstr "Anda tidak memiliki izin untuk mengakses DOCTYPE {0}."
 msgid "You don't have permission to access this file"
 msgstr "Anda tidak memiliki izin untuk mengakses file ini"
 
-#: frappe/desk/reportview.py:347
+#: frappe/desk/reportview.py:351
 msgid "You don't have permission to create Report records."
 msgstr ""
 
-#: frappe/desk/reportview.py:350
+#: frappe/desk/reportview.py:354
 #, python-brace-format
 msgid "You don't have permission to create report for {0}"
 msgstr ""
@@ -32344,7 +32366,7 @@ msgstr "Anda terakhir kali mengedit dokumen ini"
 msgid "You must add atleast one link."
 msgstr "Anda harus menambah setidaknya satu tautan."
 
-#: frappe/website/doctype/web_form/web_form.py:1111
+#: frappe/website/doctype/web_form/web_form.py:1114
 msgid "You must be logged in to use this form."
 msgstr "Anda harus masuk untuk menggunakan formulir ini."
 
@@ -32501,6 +32523,10 @@ msgstr "File CSV Anda sedang dibuat dan akan muncul di bagian Lampiran setelah s
 msgid "Your Country"
 msgstr "Negara Anda"
 
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:372
+msgid "Your LDAP account has no email address. Please contact your LDAP administrator."
+msgstr ""
+
 #: frappe/desk/page/setup_wizard/setup_wizard.js:396
 msgid "Your Language"
 msgstr "Bahasa Anda"
@@ -32517,8 +32543,8 @@ msgstr "PDF Anda siap untuk diunduh"
 msgid "Your Shortcuts"
 msgstr "Pintasan Anda"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:141
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:147
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr "Akun Anda telah dihapus"
 
@@ -32593,7 +32619,7 @@ msgstr "Kata sandi lama Anda tidak benar."
 msgid "Your organization name and address for the email footer."
 msgstr "Nama dan alamat organisasi Anda untuk footer email."
 
-#: frappe/core/doctype/user/user.py:291
+#: frappe/core/doctype/user/user.py:292
 msgid "Your password has been changed and you might have been logged out of all systems.<br>Please contact the Administrator for further assistance."
 msgstr "Kata sandi Anda telah diubah dan Anda mungkin telah keluar dari semua sistem.<br>Silakan hubungi Administrator untuk bantuan lebih lanjut."
 
@@ -32601,7 +32627,7 @@ msgstr "Kata sandi Anda telah diubah dan Anda mungkin telah keluar dari semua si
 msgid "Your query has been received. We will reply back shortly. If you have any additional information, please reply to this mail."
 msgstr "Permintaan Anda telah diterima. Kami akan segera menanggapi. Jika Anda memiliki informasi tambahan, silakan balas email ini."
 
-#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:420
+#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:424
 #, python-brace-format
 msgid "Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
 msgstr "Laporan Anda sedang dibuat di latar belakang. Anda akan menerima email di {0} dengan tautan unduh setelah siap."
@@ -32634,12 +32660,12 @@ msgstr "Nol"
 msgid "Zero means send records updated at anytime"
 msgstr "Nol berarti kirim catatan yang diperbarui kapan saja"
 
-#: frappe/core/doctype/file/file.py:692
+#: frappe/core/doctype/file/file.py:720
 #, python-brace-format
 msgid "Zip file contains more than the maximum allowed {0} files"
 msgstr ""
 
-#: frappe/core/doctype/file/file.py:702 frappe/core/doctype/file/file.py:720
+#: frappe/core/doctype/file/file.py:730 frappe/core/doctype/file/file.py:748
 #, python-brace-format
 msgid "Zip file extracts to more than the maximum allowed size of {0} MB"
 msgstr "File ZIP setelah diekstrak melebihi ukuran maksimum yang diizinkan, yaitu {0} MB"
@@ -34414,7 +34440,7 @@ msgstr "{0} mengubah {1} menjadi {2}"
 msgid "{0} comments"
 msgstr "{0} komentar"
 
-#: frappe/core/doctype/doctype/doctype.py:1584
+#: frappe/core/doctype/doctype/doctype.py:1585
 #, python-brace-format
 msgid "{0} contains an invalid Fetch From expression, Fetch From can't be self-referential."
 msgstr "{0} mengandung ekspresi Ambil Dari yang tidak valid, Ambil Dari tidak dapat merujuk pada dirinya sendiri."
@@ -34554,12 +34580,12 @@ msgstr "{0} telah menetapkan nilai default untuk {1}."
 msgid "{0} has been successfully added to the Email Group."
 msgstr "{0} telah berhasil ditambahkan ke Kelompok Surel."
 
-#: frappe/email/queue.py:124
+#: frappe/email/queue.py:135
 #, python-brace-format
 msgid "{0} has left the conversation in {1} {2}"
 msgstr "{0} telah meninggalkan percakapan di {1} {2}"
 
-#: frappe/__init__.py:2446
+#: frappe/__init__.py:2451
 #, python-brace-format
 msgid "{0} has no versions tracked."
 msgstr "{0} tidak memiliki versi yang dilacak."
@@ -34590,17 +34616,17 @@ msgstr "{0} adalah DocType Virtual dan harus mengimplementasikan metode delete()
 msgid "{0} is a built-in Notification Type and cannot be deleted. Disable it instead."
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:928
+#: frappe/core/doctype/doctype/doctype.py:929
 #, python-brace-format
 msgid "{0} is a mandatory field"
 msgstr "{0} adalah kolom wajib"
 
-#: frappe/core/doctype/file/file.py:715
+#: frappe/core/doctype/file/file.py:743
 #, python-brace-format
 msgid "{0} is a not a valid zip file"
 msgstr "{0} bukan file zip yang valid"
 
-#: frappe/core/doctype/doctype/doctype.py:1596
+#: frappe/core/doctype/doctype/doctype.py:1597
 #, python-brace-format
 msgid "{0} is an invalid Data field."
 msgstr "{0} adalah bidang Data yang tidak valid."
@@ -34682,7 +34708,7 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} bukan DocType untuk Dynamic Link yang valid"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:198
+#: frappe/email/email_body.py:287 frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} bukan Alamat Email valid"
@@ -34717,7 +34743,7 @@ msgstr "{0} bukan parentfield yang valid untuk {1}"
 msgid "{0} is not a valid report format. Report format should one of the following {1}"
 msgstr "{0} bukan format laporan yang valid. Format laporan harus salah satu dari yang berikut {1}"
 
-#: frappe/core/doctype/file/file.py:672
+#: frappe/core/doctype/file/file.py:700
 #, python-brace-format
 msgid "{0} is not a zip file"
 msgstr "{0} bukan file zip"
@@ -34791,7 +34817,7 @@ msgstr "{0} berada dalam {1}"
 msgid "{0} items selected"
 msgstr "{0} item dipilih"
 
-#: frappe/core/doctype/user/user.py:1452
+#: frappe/core/doctype/user/user.py:1495
 #, python-brace-format
 msgid "{0} just impersonated as you. They gave this reason: {1}"
 msgstr "{0} baru saja menyamar sebagai Anda. Mereka memberikan alasan ini: {1}"
@@ -35042,7 +35068,7 @@ msgstr "{0} berbagi dokumen ini dengan semua orang"
 msgid "{0} shared this document with {1}"
 msgstr "{0} berbagi dokumen ini dengan {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:323
+#: frappe/core/doctype/doctype/doctype.py:322
 #, python-brace-format
 msgid "{0} should be indexed because it's referred in dashboard connections"
 msgstr "{0} harus diindeks karena dirujuk dalam Koneksi dasbor"
@@ -35069,7 +35095,7 @@ msgstr "{0} mengirim dokumen ini {1}"
 msgid "{0} subscribers added"
 msgstr "{0} Pelanggan telah ditambahkan"
 
-#: frappe/email/queue.py:69
+#: frappe/email/queue.py:72
 #, python-brace-format
 msgid "{0} to stop receiving emails of this type"
 msgstr "{0} untuk berhenti menerima email jenis ini"
@@ -35187,37 +35213,37 @@ msgstr "{0}/{1} selesai | Harap biarkan tab ini terbuka sampai selesai."
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) akan terpotong, karena karakter maksimum yang diizinkan adalah {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1820
+#: frappe/core/doctype/doctype/doctype.py:1821
 #, python-brace-format
 msgid "{0}: Cannot set Amend without Cancel"
 msgstr "{0}: Tidak dapat melakukan Perubahan tanpa Pembatalan terlebih dahulu"
 
-#: frappe/core/doctype/doctype/doctype.py:1838
+#: frappe/core/doctype/doctype/doctype.py:1839
 #, python-brace-format
 msgid "{0}: Cannot set Assign Amend if not Submittable"
 msgstr "{0}: Tidak dapat menetapkan perubahan jika dokumen tidak dapat diajukan"
 
-#: frappe/core/doctype/doctype/doctype.py:1836
+#: frappe/core/doctype/doctype/doctype.py:1837
 #, python-brace-format
 msgid "{0}: Cannot set Assign Submit if not Submittable"
 msgstr "{0}: Tidak dapat mengatur Assign Submit jika tidak Submittable"
 
-#: frappe/core/doctype/doctype/doctype.py:1815
+#: frappe/core/doctype/doctype/doctype.py:1816
 #, python-brace-format
 msgid "{0}: Cannot set Cancel without Submit"
 msgstr "{0}: Tidak dapat mengatur Pembatalan tanpa melakukan penyerahan"
 
-#: frappe/core/doctype/doctype/doctype.py:1822
+#: frappe/core/doctype/doctype/doctype.py:1823
 #, python-brace-format
 msgid "{0}: Cannot set Import without Create"
 msgstr "{0}: Tidak dapat melakukan Impor tanpa dibuat terlebih dahulu"
 
-#: frappe/core/doctype/doctype/doctype.py:1818
+#: frappe/core/doctype/doctype/doctype.py:1819
 #, python-brace-format
 msgid "{0}: Cannot set Submit, Cancel, Amend without Write"
 msgstr "{0}: Tidak dapat mengatur Pengajuan, Pembatalan, Perubahan tanpa Pencatatan"
 
-#: frappe/core/doctype/doctype/doctype.py:1842
+#: frappe/core/doctype/doctype/doctype.py:1843
 #, python-brace-format
 msgid "{0}: Cannot set import as {1} is not importable"
 msgstr "{0}: Tidak dapat melakukan impor karena {1} bukan data yang dapat diimpor"
@@ -35227,28 +35253,28 @@ msgstr "{0}: Tidak dapat melakukan impor karena {1} bukan data yang dapat diimpo
 msgid "{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
 msgstr "{0}: Gagal melampirkan dokumen berulang baru. Untuk mengaktifkan melampirkan dokumen di email pemberitahuan ulangi otomatis, aktifkan {1} di Pengaturan Cetak"
 
-#: frappe/core/doctype/doctype/doctype.py:1404
+#: frappe/core/doctype/doctype/doctype.py:1405
 #, python-brace-format
 msgid "{0}: Field '{1}' cannot be set as Unique as it has non-unique values"
 msgstr "{0}: Field &#39;{1}&#39; tidak dapat ditetapkan sebagai Unik karena memiliki nilai-nilai non-unik"
 
-#: frappe/core/doctype/doctype/doctype.py:1312
+#: frappe/core/doctype/doctype/doctype.py:1313
 #: frappe/website/doctype/web_form/web_form.py:143
 #, python-brace-format
 msgid "{0}: Field {1} in row {2} cannot be hidden and mandatory without default"
 msgstr "{0}: Bidang {1} berturut-turut {2} tidak dapat disembunyikan dan wajib tanpa default"
 
-#: frappe/core/doctype/doctype/doctype.py:1271
+#: frappe/core/doctype/doctype/doctype.py:1272
 #, python-brace-format
 msgid "{0}: Field {1} of type {2} cannot be mandatory"
 msgstr "{0}: Bidang {1} dari tipe {2} tidak boleh wajib"
 
-#: frappe/core/doctype/doctype/doctype.py:1259
+#: frappe/core/doctype/doctype/doctype.py:1260
 #, python-brace-format
 msgid "{0}: Fieldname {1} appears multiple times in rows {2}"
 msgstr "{0}: Fieldname {1} muncul beberapa kali dalam baris {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1391
+#: frappe/core/doctype/doctype/doctype.py:1392
 #, python-brace-format
 msgid "{0}: Fieldtype {1} for {2} cannot be unique"
 msgstr "{0}: Fieldtype {1} untuk {2} tidak boleh unik"
@@ -35258,27 +35284,27 @@ msgstr "{0}: Fieldtype {1} untuk {2} tidak boleh unik"
 msgid "{0}: Link field cannot reference DocType {1} without Guest read permission"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1775
+#: frappe/core/doctype/doctype/doctype.py:1776
 #, python-brace-format
 msgid "{0}: No basic permissions set"
 msgstr "{0}: Tidak ada perizinan dasar yang ditetapkan"
 
-#: frappe/core/doctype/doctype/doctype.py:1789
+#: frappe/core/doctype/doctype/doctype.py:1790
 #, python-brace-format
 msgid "{0}: Only one rule allowed with the same Role, Level and {1}"
 msgstr "{0}: Hanya satu aturan diperbolehkan dengan Peran yang sama, Tingkat dan {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1293
+#: frappe/core/doctype/doctype/doctype.py:1294
 #, python-brace-format
 msgid "{0}: Options must be a valid DocType for field {1} in row {2}"
 msgstr "{0}: Opsi harus berupa DocType yang valid untuk bidang {1} di baris {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1282
+#: frappe/core/doctype/doctype/doctype.py:1283
 #, python-brace-format
 msgid "{0}: Options required for Link or Table type field {1} in row {2}"
 msgstr "{0}: Opsi yang diperlukan untuk bidang jenis Tautan atau jenis tabel {1} di baris {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1300
+#: frappe/core/doctype/doctype/doctype.py:1301
 #, python-brace-format
 msgid "{0}: Options {1} must be the same as doctype name {2} for the field {3}"
 msgstr "{0}: Opsi {1} harus sama dengan nama doctype {2} untuk isian {3}"
@@ -35288,7 +35314,7 @@ msgstr "{0}: Opsi {1} harus sama dengan nama doctype {2} untuk isian {3}"
 msgid "{0}: Other permission rules may also apply"
 msgstr "{0}: Aturan izin lainnya mungkin juga berlaku"
 
-#: frappe/core/doctype/doctype/doctype.py:1804
+#: frappe/core/doctype/doctype/doctype.py:1805
 #, python-brace-format
 msgid "{0}: Permission at level 0 must be set before higher levels are set"
 msgstr "{0}: Izin pada tingkat 0 harus ditetapkan sebelum tingkat yang lebih tinggi ditetapkan"
@@ -35298,7 +35324,7 @@ msgstr "{0}: Izin pada tingkat 0 harus ditetapkan sebelum tingkat yang lebih tin
 msgid "{0}: You can increase the limit for the field if required via {1}"
 msgstr "{0}: Anda dapat meningkatkan batas untuk bidang ini jika diperlukan melalui {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:1246
+#: frappe/core/doctype/doctype/doctype.py:1247
 #, python-brace-format
 msgid "{0}: fieldname cannot be set to reserved keyword {1}"
 msgstr "{0}: nama bidang tidak dapat diatur ke kata kunci yang dicadangkan {1}"
@@ -35319,7 +35345,7 @@ msgstr "{0}: {1} diatur untuk menyatakan {2}"
 msgid "{0}: {1} vs {2}"
 msgstr ""
 
-#: frappe/core/doctype/doctype/doctype.py:1412
+#: frappe/core/doctype/doctype/doctype.py:1413
 #, python-brace-format
 msgid "{0}:Fieldtype {1} for {2} cannot be indexed"
 msgstr "{0}: Fieldtype {1} untuk {2} tidak dapat diindeks"
@@ -35344,7 +35370,7 @@ msgstr "{count} baris dipilih"
 msgid "{count} rows selected"
 msgstr "{count} baris dipilih"
 
-#: frappe/core/doctype/doctype/doctype.py:1466
+#: frappe/core/doctype/doctype/doctype.py:1467
 #, python-brace-format
 msgid "{{{0}}} is not a valid fieldname pattern. It should be {{field_name}}."
 msgstr "{{{0}}} bukan pola nama-kolom yang sah. Seharusnya {{field_name}}."
