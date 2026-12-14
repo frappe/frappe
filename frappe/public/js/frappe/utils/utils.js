@@ -2095,7 +2095,10 @@ Object.assign(frappe.utils, {
 	},
 
 	load_video_player() {
-		return frappe.require(["video_player.bundle.js", "video_player.bundle.css"]);
+		return frappe.require([
+			"video_player.bundle.js",
+			frappe.utils.is_rtl() ? "rtl_video_player.bundle.css" : "video_player.bundle.css",
+		]);
 	},
 
 	is_current_user(user) {

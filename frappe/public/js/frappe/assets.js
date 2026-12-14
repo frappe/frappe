@@ -143,7 +143,7 @@ class AssetManager {
 
 	bundled_asset(path, is_rtl = null) {
 		if (!path.startsWith("/assets") && path.includes(".bundle.")) {
-			if (path.endsWith(".css") && (is_rtl ?? frappe.utils.is_rtl())) {
+			if (path.endsWith(".css") && is_rtl) {
 				path = `rtl_${path}`;
 			}
 			path = frappe.boot.assets_json[path] || path;
