@@ -26,7 +26,6 @@ export interface IconMatches {
 export function iconSections(query: string, sets: IconSets): IconMatches {
   const needle = searchNeedle(query);
   const custom = needle ? rank(sets.custom, needle) : sets.custom;
-  // a Custom Icon wins its name, so the common set leaves it out, as sets.lucide does
   const customNames = new Set(sets.custom);
   const common = COMMON_ICONS.filter((name) => !customNames.has(name));
   const lucide = needle
