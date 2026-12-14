@@ -280,8 +280,12 @@ def _field_list(fields: list | str) -> list:
 
 def _unknown_fields(meta: Meta, fields: list) -> list[str]:
 	"""Plain fieldnames the DocType does not have, which get_list would drop without an error.
-	Aliases, functions and child or link fields (`a as b`, `count(name)`, `link.field`) pass through."""
-	known = {*meta.get_valid_columns(), *OPTIONAL_FIELDS, *(df.fieldname for df in meta.fields)}
+	Aliases, quoted names and link fields (`a as b`, `` `a` ``, `link.field`) pass through."""
+	optional = OPTIONAL_FIELDS if meta.track_seen else OPTIONAL_FIELDS - {"_seen"}
+	tables_and_virtual = (
+		df.fieldname for df in meta.fields if df.is_virtual or df.fieldtype in frappe.model.table_fields
+	)
+	known = {*meta.get_valid_columns(), *optional, *tables_and_virtual}
 	return [f for f in fields if isinstance(f, str) and f.isidentifier() and f not in known]
 
 
