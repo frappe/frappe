@@ -64,18 +64,20 @@ def get_symbols() -> list[dict]:
 
 
 @frappe.whitelist(methods=["GET"])
-def get_custom_icons(limit: int = 500) -> dict:
+def get_custom_icons(start: int = 0, limit: int = 500) -> dict:
 	"""The site's Custom Icons as sanitized `<symbol>` markup, for a page's sprite.
 
 	Every logged-in user reads them, as desk sends them to every user in boot.
 
+	start: How many icons to skip, for the next page.
 	limit: The most icons to return, at most 500.
 	"""
 	symbols = get_symbols()
-	limit = max(0, min(limit, 500))
+	start = max(0, start)
+	end = start + max(0, min(limit, 500))
 	return {
-		"icons": [{"icon_name": icon["name"], "symbol": icon["symbol"]} for icon in symbols[:limit]],
-		"has_more": len(symbols) > limit,
+		"icons": [{"icon_name": icon["name"], "symbol": icon["symbol"]} for icon in symbols[start:end]],
+		"has_more": len(symbols) > end,
 	}
 
 
