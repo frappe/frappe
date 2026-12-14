@@ -126,10 +126,7 @@ frappe.ui.form.on("Print Format", {
 			frappe.model.can_write("Report")
 		) {
 			frappe.db
-				.get_value("Report", frm.doc.report, [
-					"default_print_format",
-					"default_letter_head",
-				])
+				.get_value("Report", frm.doc.report, "default_print_format")
 				.then(({ message }) => {
 					if (!message || message.default_print_format === frm.doc.name) {
 						return;
@@ -141,10 +138,7 @@ frappe.ui.form.on("Print Format", {
 								dt: "Report",
 								dn: frm.doc.report,
 								method: "set_print_defaults",
-								args: {
-									print_format: frm.doc.name,
-									letter_head: message.default_letter_head,
-								},
+								args: { print_format: frm.doc.name },
 							})
 							.then(() => frm.refresh())
 					);
