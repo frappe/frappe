@@ -135,24 +135,38 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	own_actions(rows) {
 		const wrap = document.createElement("div");
 		wrap.className = "flex flex-col";
-		const loose = rows
-			.filter((row) => !Array.isArray(row.submenu))
-			.map((row) => ({ ...row, icon: row.icon || "square-mouse-pointer" }));
-		if (loose.length) wrap.append(this.sheet.build_options(loose));
-		for (const row of rows.filter((row) => Array.isArray(row.submenu))) {
+		const loose = rows.filter((row) => !Array.isArray(row.submenu));
+		let groups = rows.filter((row) => Array.isArray(row.submenu));
+		let folded;
+		if (loose.length > 1) {
+			const actions = groups.find((row) => row.label === __("Actions"));
+			folded = {
+				label: __("Actions"),
+				submenu: [...loose, ...(actions ? actions.submenu : [])],
+			};
+			groups = [folded, ...groups.filter((row) => row !== actions)];
+		} else if (loose.length) {
+			wrap.append(
+				this.sheet.build_options(
+					loose.map((row) => ({ ...row, icon: row.icon || "square-mouse-pointer" }))
+				)
+			);
+		}
+		for (const row of groups) {
 			wrap.append(
 				this.disclosure({
 					label: row.label,
 					icon: icon_for(GROUP_ICONS, row.label) || "square-mouse-pointer",
 					summary: String(row.submenu.length),
 					body: this.sheet.build_options(row.submenu),
+					open: row === folded,
 				})
 			);
 		}
 		return wrap;
 	}
 
-	disclosure({ label, icon, summary, body, add, add_label }) {
+	disclosure({ label, icon, summary, body, add, add_label, open = false }) {
 		const section = document.createElement("section");
 		section.className = "form-menu-sheet__section";
 		const panel_id = frappe.utils.get_random(8);
@@ -162,7 +176,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const toggle = document.createElement("button");
 		toggle.type = "button";
 		toggle.className = "form-menu-sheet__toggle flex items-center";
-		toggle.setAttribute("aria-expanded", "false");
 		toggle.setAttribute("aria-controls", panel_id);
 		toggle.innerHTML = `
 			${icon ? frappe.utils.icon(icon, "sm", "", "", "form-menu-sheet__icon") : ""}
@@ -186,18 +199,20 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const panel = document.createElement("div");
 		panel.className = "form-menu-sheet__panel";
 		panel.id = panel_id;
-		panel.inert = true;
 		const inner = document.createElement("div");
 		inner.className = "form-menu-sheet__panel-inner";
 		inner.append(body);
 		panel.append(inner);
 
-		toggle.addEventListener("click", () => {
-			const open = toggle.getAttribute("aria-expanded") !== "true";
-			toggle.setAttribute("aria-expanded", String(open));
-			section.toggleAttribute("data-open", open);
-			panel.inert = !open;
-		});
+		const set_open = (value) => {
+			toggle.setAttribute("aria-expanded", String(value));
+			section.toggleAttribute("data-open", value);
+			panel.inert = !value;
+		};
+		set_open(open);
+		toggle.addEventListener("click", () =>
+			set_open(toggle.getAttribute("aria-expanded") !== "true")
+		);
 
 		section.append(head, panel);
 		return section;
