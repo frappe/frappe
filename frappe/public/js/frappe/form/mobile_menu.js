@@ -2,7 +2,6 @@
 // MIT License. See license.txt
 
 const PEOPLE_SHOWN = 6;
-const TILES_SHOWN = 8;
 
 const ROW_ICONS = {
 	Print: "printer",
@@ -409,25 +408,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	tiles(rows) {
 		const grid = document.createElement("div");
 		grid.className = "form-menu-sheet__tiles";
-		if (rows.length <= TILES_SHOWN) {
-			grid.append(...rows.map((row) => this.tile(row)));
-			return grid;
-		}
-		const draw = (open) => {
-			const toggle = this.tile({
-				label: open ? __("Less") : __("More"),
-				icon: open ? "chevron-up" : "ellipsis",
-				onclick: () => {
-					draw(!open).focus({ preventScroll: true });
-					return false;
-				},
-			});
-			toggle.setAttribute("aria-expanded", String(open));
-			const shown = open ? rows : rows.slice(0, TILES_SHOWN - 1);
-			grid.replaceChildren(...shown.map((row) => this.tile(row)), toggle);
-			return toggle;
-		};
-		draw(false);
+		grid.append(...rows.map((row) => this.tile(row)));
 		return grid;
 	}
 
