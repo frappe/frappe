@@ -145,13 +145,17 @@ def test_a_custom_endpoint_keeps_the_api_its_server_speaks(tmp_path):
 
 	# a prefix Flow has a client for keeps it, so an API other than its own would go unused
 	refused = c.post(
-		"/providers/custom", json={**body, "models": ["openai/gpt-oss"], "api": "chat_completions"}
+		"/providers/custom", json={**body, "models": ["anthropic/claude-x"], "api": "chat_completions"}
 	)
 	assert refused.status_code == 422
 	assert refused.json()["detail"] == (
-		"Flow sends openai/ models its own way, not on the API picked here: give them another "
-		"prefix, for example my-server/gpt-oss"
+		"Flow sends anthropic/ models its own way, not on the API picked here: give them another "
+		"prefix, for example my-server/claude-x"
 	)
+	# under OpenAI's name, a server of one's own is asked by chat completions
+	for api, status in (("responses", 422), ("chat_completions", 200)):
+		own = {**body, "models": ["openai/gpt-oss"], "api": api}
+		assert c.post("/providers/custom", json=own).status_code == status, api
 	# and one whose client picks the API per model takes none
 	for prefix in ("grove", "opencode-go", "codex"):
 		own = {**body, "models": [f"{prefix}/x"], "api": "chat_completions"}
