@@ -961,7 +961,11 @@ class PrintFormatGenerator:
 					once = f'<div class="print-footer-once">{once}</div>'
 				# Page numbers → minimal overlay so they still repeat on every page.
 				overlay = self._render_page_no_overlay(kind)
-			self.context[kind] = f'<div id="{kind}-html">{overlay}</div>' if overlay else ""
+			if overlay:
+				overlay_css = "".join(map(str, BeautifulSoup(overlay, "html.parser").find_all("style")))
+				self.context[kind] = f'{overlay_css}<div id="{kind}-html">{overlay}</div>'
+			else:
+				self.context[kind] = ""
 			self.context[f"chrome_layout_{kind}"] = once
 
 		return self.get_main_html()
