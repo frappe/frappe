@@ -1403,7 +1403,7 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, bat
 	A row renamed into an already swept range meanwhile is missed; running again catches it.
 	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
-	from frappe.automation_engine.drainer import read_committed
+	from frappe.database.utils import read_committed
 
 	tables = frappe.db.get_tables()
 	# `auto_commit` commits before each UPDATE too, so each one starts a transaction at this level

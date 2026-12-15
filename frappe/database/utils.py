@@ -5,6 +5,7 @@ import datetime
 import re
 import string
 from collections.abc import KeysView, ValuesView
+from contextlib import contextmanager
 from functools import cached_property, wraps
 
 import frappe
@@ -303,3 +304,44 @@ def drop_index_if_exists(table: str, index: str):
 		return
 
 	click.echo(f"✓ dropped {index} index from {table}")
+
+
+ISOLATION_LEVELS = ("READ UNCOMMITTED", "READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE")
+
+
+@contextmanager
+def read_committed():
+	"""Run the session's next transactions at READ COMMITTED, then restore its level.
+
+	The automation drain's runs read documents that other requests keep saving. Under a
+	repeatable-read snapshot taken at the start of a commit group, the TimestampMismatchError retry
+	rereads the same stale row, and MariaDB 11.6+ (innodb_snapshot_isolation) rejects the locking
+	read in save() outright. The owner sweep uses it so its scans don't lock rows they don't change.
+	"""
+	if frappe.db.db_type not in ("mariadb", "postgres"):
+		yield
+		return
+	previous = _session_isolation()
+	_set_session_isolation("READ COMMITTED")
+	try:
+		yield
+	finally:
+		_set_session_isolation(previous)
+
+
+def _session_isolation() -> str:
+	if frappe.db.db_type == "postgres":
+		level = frappe.db.sql("SHOW default_transaction_isolation")[0][0]
+	else:
+		level = frappe.db.sql("SELECT @@SESSION.tx_isolation")[0][0]
+	return level.replace("-", " ").upper()
+
+
+def _set_session_isolation(level):
+	if level not in ISOLATION_LEVELS:
+		return
+	# Takes effect from the next transaction. `level` is one of the fixed ISOLATION_LEVELS.
+	if frappe.db.db_type == "postgres":
+		frappe.db.sql(f"SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL {level}")  # nosemgrep
+	else:
+		frappe.db.sql(f"SET SESSION TRANSACTION ISOLATION LEVEL {level}")  # nosemgrep
