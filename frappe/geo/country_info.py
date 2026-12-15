@@ -44,7 +44,7 @@ def get_translated_dict():
 	return get_translated_countries()
 
 
-def get_translated_countries(lang: str | None = None):
+def get_translated_countries(lang: str | None = None) -> dict[str, str]:
 	from babel.dates import Locale
 
 	translated_dict = {}
