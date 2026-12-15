@@ -1864,6 +1864,7 @@ class Document(_DocumentBase):
 		if not previous or getattr(self.meta, "is_virtual", False):
 			return
 
+		converted = False
 		for fieldname, child_doctype in self._non_computed_table_fieldnames.items():
 			if is_virtual_doctype(child_doctype):
 				continue
@@ -1873,6 +1874,11 @@ class Document(_DocumentBase):
 				if not d.is_new() and str(d.name) not in names:
 					d.set("__islocal", 1)
 					d.name = None
+					converted = True
+
+		if converted:
+			# defaults were set before these rows became new
+			self._set_defaults()
 
 	def set_name_in_children(self):
 		# Set name for any new children

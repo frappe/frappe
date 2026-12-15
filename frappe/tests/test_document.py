@@ -181,7 +181,7 @@ class TestDocument(IntegrationTestCase):
 		self.assertEqual(link.row_value, "new")
 
 	def test_a_child_row_keeps_its_name_only_in_its_own_document(self):
-		child = new_doctype(istable=1).insert().name
+		child = new_doctype(istable=1, default="the default").insert().name
 		parent = new_doctype(
 			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}],
 			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1, "if_owner": 1}],
@@ -204,7 +204,7 @@ class TestDocument(IntegrationTestCase):
 						{"name": own, "some_fieldname": "a changed"},
 						{"name": b.items[0].name, "some_fieldname": "from a"},
 						{"name": c.items[0].name, "some_fieldname": "from a"},
-						{"name": "no-such-row", "some_fieldname": "new"},
+						{"name": "no-such-row"},
 					]
 				}
 			)
@@ -217,7 +217,9 @@ class TestDocument(IntegrationTestCase):
 			)
 
 		a.reload()
-		self.assertEqual([d.some_fieldname for d in a.items], ["a changed", "from a", "from a", "new"])
+		self.assertEqual(
+			[d.some_fieldname for d in a.items], ["a changed", "from a", "from a", "the default"]
+		)
 		self.assertEqual(a.items[0].name, own)
 		self.assertFalse({d.name for d in a.items[1:]} & {b.items[0].name, c.items[0].name, "no-such-row"})
 
