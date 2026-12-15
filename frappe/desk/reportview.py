@@ -19,7 +19,7 @@ from frappe.model.db_query import DatabaseQuery
 from frappe.model.document import get_controller
 from frappe.model.utils import is_virtual_doctype
 from frappe.utils import add_user_info, cint, format_duration
-from frappe.utils.data import sbool
+from frappe.utils.data import make_filter_tuple, sbool
 
 DISALLOWED_PARAMS = ("cmd", "data", "ignore_permissions", "view", "user", "csrf_token", "join")
 SUPPORTED_AGGREGATE_FUNCTIONS = ("count", "sum", "avg")
@@ -436,6 +436,13 @@ def run_report_view_export_job(user_email, form_params, csv_params):
 	send_report_email(user_email, report_name, file_extension, content, attached_to_name=report_name)
 
 
+def _restrict_to_names(form_params, doctype, names):
+	filters = form_params.get("filters") or []
+	if isinstance(filters, dict):
+		filters = [make_filter_tuple(doctype, key, value) for key, value in filters.items()]
+	form_params["filters"] = [*filters, [doctype, "name", "in", names]]
+
+
 def _export_query(form_params, csv_params, populate_response=True):
 	from frappe.desk.utils import get_csv_bytes, provide_binary_file
 	from frappe.utils.xlsxutils import handle_html, make_xlsx
@@ -451,7 +458,7 @@ def _export_query(form_params, csv_params, populate_response=True):
 	translate_values = 1 if form_params.pop("translate_values", None) == "1" else None
 
 	if selection := form_params.pop("selected_items", None):
-		form_params["filters"] = {"name": ("in", json.loads(selection))}
+		_restrict_to_names(form_params, doctype, json.loads(selection))
 
 	make_access_log(
 		doctype=doctype,
