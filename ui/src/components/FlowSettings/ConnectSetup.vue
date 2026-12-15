@@ -10,50 +10,53 @@
 			<p class="text-base-medium text-ink-gray-8">{{ __("Choose a provider") }}</p>
 			<ul class="-mx-2 flex flex-col gap-1">
 				<li v-for="choice in shown" :key="choice.id">
-					<!-- ItemListRow takes `disabled` as a prop, so the button stays live: the click checks busy -->
-					<ItemListRow
-						as="button"
+					<!-- A native button around each row: an app that registers frappe-ui's Button globally
+					     would turn ItemListRow's `as="button"` into that component. It stays live while
+					     busy: the click checks busy -->
+					<button
 						type="button"
-						size="md"
-						:class="[
-							'text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3',
-							!busy && 'hover:bg-surface-gray-2',
-						]"
-						:disabled="Boolean(busy)"
+						:class="ROW_BUTTON"
+						:aria-disabled="Boolean(busy) || undefined"
 						@click="busy || choice.run()"
 					>
-						<template #prefix>
-							<span
-								v-if="choice.icon"
-								:class="[choice.icon, 'size-[18px] text-ink-gray-6']"
-								aria-hidden="true"
-							/>
-							<ProviderIcon v-else :provider-id="choice.id" :size="18" bare />
-						</template>
-						<span class="block truncate text-ink-gray-8">
-							{{ choice.title }}
-							<span class="text-ink-gray-5">{{
-								busy === choice.id ? __("Connecting…") : choice.by
-							}}</span>
-						</span>
-						<template #suffix>
-							<span
-								v-if="busy === choice.id"
-								class="lucide-loader-circle size-4 animate-spin text-ink-gray-5"
-								aria-hidden="true"
-							/>
-							<span
-								v-else-if="choice.done"
-								class="lucide-check size-4 text-ink-green-6"
-								:aria-label="__('Connected')"
-							/>
-							<span
-								v-else-if="choice.id !== 'more'"
-								class="lucide-chevron-right size-4 text-ink-gray-4"
-								aria-hidden="true"
-							/>
-						</template>
-					</ItemListRow>
+						<ItemListRow
+							size="md"
+							:class="!busy && 'hover:bg-surface-gray-2'"
+							:disabled="Boolean(busy)"
+						>
+							<template #prefix>
+								<span
+									v-if="choice.icon"
+									:class="[choice.icon, 'size-[18px] text-ink-gray-6']"
+									aria-hidden="true"
+								/>
+								<ProviderIcon v-else :provider-id="choice.id" :size="18" bare />
+							</template>
+							<span class="block truncate text-ink-gray-8">
+								{{ choice.title }}
+								<span class="text-ink-gray-5">{{
+									busy === choice.id ? __("Connecting…") : choice.by
+								}}</span>
+							</span>
+							<template #suffix>
+								<span
+									v-if="busy === choice.id"
+									class="lucide-loader-circle size-4 animate-spin text-ink-gray-5"
+									aria-hidden="true"
+								/>
+								<span
+									v-else-if="choice.done"
+									class="lucide-check size-4 text-ink-green-6"
+									:aria-label="__('Connected')"
+								/>
+								<span
+									v-else-if="choice.id !== 'more'"
+									class="lucide-chevron-right size-4 text-ink-gray-4"
+									aria-hidden="true"
+								/>
+							</template>
+						</ItemListRow>
+					</button>
 				</li>
 			</ul>
 			<ErrorMessage :message="hint" />
@@ -398,6 +401,8 @@ onMounted(async () => {
 });
 defineExpose({ back });
 
+const ROW_BUTTON =
+	"block w-full rounded-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3";
 // settings' tiles: outlined, like the email provider picker
 const TILE =
 	"flex h-11 min-w-0 items-center gap-3 rounded-6 border border-outline-gray-2 px-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 enabled:hover:border-outline-gray-4 disabled:cursor-default";

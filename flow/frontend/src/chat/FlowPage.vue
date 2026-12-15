@@ -52,7 +52,9 @@
 					:center-composer="!inPanel && !readOnly && !needsSetup"
 				>
 					<template #empty="{ mark }">
-						<SetupState v-if="needsSetup" />
+						<SetupPanel v-if="needsSetup" @open="openSettings">
+							<template #mark><BrandMark line :size="28" /></template>
+						</SetupPanel>
 						<!-- the mark over a quiet heading, the mark a step smaller in a narrow frame -->
 						<template v-else>
 							<BrandMark
@@ -154,6 +156,7 @@ import { provideFileDrop } from "@flow/ui-core/fileDrop.js";
 import { layout, measureLayoutBy } from "@flow/ui-core/layout.js";
 import { createFlowStore } from "@flow/ui-core/store.js";
 import { __ } from "@flow/ui-core/translate.js";
+import { SetupPanel } from "@framework/ui/FlowSettings";
 
 import { FrappeClient } from "../api/client.js";
 import * as transport from "../api/frappe.js";
@@ -167,7 +170,6 @@ import { FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
-import SetupState from "./SetupState.vue";
 import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
