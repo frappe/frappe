@@ -19,6 +19,7 @@ from frappe.database.utils import DefaultOrderBy
 from frappe.flow.lib.tool import Pending, Tool, ToolContext, tool
 from frappe.flow.utils.safe_exec import safe_exec
 from frappe.handler import run_server_script
+from frappe.model import OPTIONAL_FIELDS
 from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
@@ -240,13 +241,16 @@ def read_records(
 	`parent_doctype` and `fields`.
 	"""
 	meta = frappe.get_meta(doctype)
+	if fields and not meta.is_virtual:
+		fields = _field_list(fields)
+		if unknown := _unknown_fields(meta, fields):
+			raise ValueError(f"Unknown field(s) on {doctype}: {', '.join(unknown)}. Use describe.")
 	if meta.issingle:
 		records = _read_single(doctype, filters, fields)
 		return {"total": len(records), "records": records}
 	limit = min(max(int(limit), 1), MAX_READ_LIMIT)
 	tables = {}
 	if fields and not meta.is_virtual:
-		fields = _field_list(fields)
 		tables = {f: _row_fields(meta, f) for f in fields if _is_table(meta, f)}
 		fields = [{f: tables[f]} if f in tables else f for f in fields]
 	if parent_doctype := _parent_doctype(doctype, parent_doctype):
@@ -272,6 +276,17 @@ def _field_list(fields: list | str) -> list:
 		else:
 			result.append(item)
 	return result
+
+
+def _unknown_fields(meta: Meta, fields: list) -> list[str]:
+	"""Plain fieldnames the DocType does not have, which get_list would drop without an error.
+	Aliases, quoted names and link fields (`a as b`, `` `a` ``, `link.field`) pass through."""
+	optional = OPTIONAL_FIELDS if meta.track_seen else OPTIONAL_FIELDS - {"_seen"}
+	tables_and_virtual = (
+		df.fieldname for df in meta.fields if df.is_virtual or df.fieldtype in frappe.model.table_fields
+	)
+	known = {*meta.get_valid_columns(), *optional, *tables_and_virtual}
+	return [f for f in fields if isinstance(f, str) and f.isidentifier() and f not in known]
 
 
 def _is_table(meta: Meta, field: Any) -> bool:
