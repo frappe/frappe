@@ -1668,8 +1668,9 @@ class Database:
 		if ignore_duplicates:
 			insert, conflict_handler = BULK_INSERT_IGNORE_DUPLICATES[self.db_type]
 
+		frappe.qb.validate_doctype(doctype)
 		table = get_table_name(doctype, wrap_in_backticks=True)
-		columns = ", ".join(f"`{field}`" for field in fields)
+		columns = ", ".join("`{}`".format(field.replace("`", "``")) for field in fields)
 		row = "(" + ", ".join(["%s"] * len(fields)) + ")"
 		return f"{insert} INTO {table} ({columns}) VALUES {', '.join([row] * row_count)}{conflict_handler}"
 
