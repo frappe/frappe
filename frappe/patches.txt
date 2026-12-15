@@ -325,9 +325,21 @@ frappe.patches.v10_0.reload_countries_and_currencies # 2026-11-24
 frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
 frappe.patches.v17_0.clear_factory_user_time_zone
 frappe.patches.v16_0.delete_studio_settings_values
+<<<<<<< HEAD
 frappe.patches.v17_0.strip_display_names_from_email_unsubscribe
 frappe.patches.v16_0.unsubscribe_placeholder_emails
 frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v16_0.seed_naming_rule_series
 frappe.patches.v17_0.add_reference_index_to_integration_request
+=======
+frappe.patches.v17_0.move_portal_default_role_to_website_settings
+frappe.patches.v17_0.set_max_accounts_per_browser
+
+frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
+
+[post_fixture_sync]
+frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides
+frappe.patches.v17_0.migrate_s3_blob_keys
+frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
+>>>>>>> 1ea6af2 (fix: reload countries and currencies on existing sites)
