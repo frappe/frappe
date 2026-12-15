@@ -1400,6 +1400,7 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, bat
 	on every row the scan reads until the statement ends, which blocks writes to the whole table.
 	Doctype tables are also swept `batch_size` rows at a time by `name`, committing after each
 	range, so a row the old user owns stays locked only while its range runs, not the whole scan.
+	A row renamed into an already swept range meanwhile is missed; running again catches it.
 	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
 	from frappe.automation_engine.drainer import read_committed
@@ -1414,7 +1415,7 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, bat
 				continue
 			table = Table(tab)
 			taken_at = frappe.db.get_value("User", old_name, "creation")
-			# a doctype table's primary key is `name`; any other table gets one UPDATE
+			# `name` is the primary key of every doctype table
 			batched = commit and tab.startswith("tab") and any(d.get("name") == "name" for d in desc)
 			for start, end in _name_ranges(table, batch_size) if batched else [(None, None)]:
 				for field in has_fields:
@@ -1446,6 +1447,8 @@ def _name_ranges(table, size: int):
 		if start is not None:
 			query = query.where(table.name >= start)
 		end = next(iter(query.run(pluck=True)), None)
+		if end == start:  # `name` isn't unique here, or `size` < 1: sweep the rest at once
+			end = None
 		yield start, end
 		if end is None:
 			return

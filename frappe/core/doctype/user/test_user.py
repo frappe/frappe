@@ -624,9 +624,10 @@ class TestUser(IntegrationTestCase):
 			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
 			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
 		):
-			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=2)
+			# one row per range, so every row starts a range and a wrong bound misses it
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
 
-		self.assertGreaterEqual(len(ranges), 3)
+		self.assertGreaterEqual(len(ranges), len(todos))
 		for i, todo in enumerate(todos):
 			expected = old_name if i % 2 else new_name
 			self.assertEqual(
