@@ -498,9 +498,21 @@ def get_link_fields(doctype: str) -> list[dict]:
 			property_setter_fields = property_setter_fields.where(ps.doc_type.notin(virtual_doctypes))
 		property_setter_fields = property_setter_fields.run(as_dict=True)
 
-		frappe.flags.link_fields[doctype] = standard_fields + custom_fields + property_setter_fields
+		customized_fields = skip_dropped_doctypes(custom_fields + property_setter_fields)
+		frappe.flags.link_fields[doctype] = standard_fields + customized_fields
 
 	return frappe.flags.link_fields[doctype]
+
+
+def skip_dropped_doctypes(fields: list[dict]) -> list[dict]:
+	# An uninstalled app's doctypes and tables are dropped, but customizations on them are kept.
+	# While a DocType is renamed, its record has the new name before its table and customizations do,
+	# so a missing DocType alone doesn't mean the table is gone.
+	return [
+		field
+		for field in fields
+		if field.issingle is not None or frappe.db.table_exists(field.parent, cached=False)
+	]
 
 
 def update_options_for_fieldtype(fieldtype: str, old: str, new: str) -> None:

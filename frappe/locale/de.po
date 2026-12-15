@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-22 09:32+0000\n"
-"PO-Revision-Date: 2026-12-07 04:13\n"
+"POT-Creation-Date: 2026-11-29 09:32+0000\n"
+"PO-Revision-Date: 2026-12-14 04:15\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: German\n"
 "MIME-Version: 1.0\n"
@@ -78,7 +78,7 @@ msgstr "&lt;head&gt; HTML"
 msgid "'In Global Search' is not allowed for field {0} of type {1}"
 msgstr "'In der globalen Suche' ist für Feld {0} des Typs {1} nicht erlaubt"
 
-#: frappe/core/doctype/doctype/doctype.py:1332
+#: frappe/core/doctype/doctype/doctype.py:1333
 #, python-brace-format
 msgid "'In Global Search' not allowed for type {0} in row {1}"
 msgstr "'In Globaler Suche' nicht zulässig für Typ {0} in Zeile {1}"
@@ -107,7 +107,7 @@ msgstr "'{0}' ist keine gültige IBAN"
 msgid "'{0}' is not a valid URL"
 msgstr "'{0} ist keine gültige URL"
 
-#: frappe/core/doctype/doctype/doctype.py:1326
+#: frappe/core/doctype/doctype/doctype.py:1327
 #, python-brace-format
 msgid "'{0}' not allowed for type {1} in row {2}"
 msgstr "&#39;{0}&#39; ist für Typ {1} in Zeile {2} nicht zulässig"
@@ -817,7 +817,7 @@ msgstr ">="
 msgid "A DocType (Document Type) is used to insert forms in ERPNext. Forms such as Customer, Orders, and Invoices are Doctypes in the backend. You can also create new DocTypes to create new forms in ERPNext as per your business needs."
 msgstr "Ein DocType (Dokumententyp) wird verwendet, um Formulare in ERPNext einzufügen. Formulare wie Kunden, Bestellungen und Rechnungen sind DocTypes im Backend. Sie können auch neue DocTypes erstellen, um neue Formulare in ERPNext gemäß Ihren geschäftlichen Anforderungen zu erstellen."
 
-#: frappe/core/doctype/doctype/doctype.py:1029
+#: frappe/core/doctype/doctype/doctype.py:1030
 msgid "A DocType's name should start with a letter and can only consist of letters, numbers, spaces, underscores and hyphens"
 msgstr "Der Name eines DocTypes sollte mit einem Buchstaben beginnen und darf nur aus Buchstaben, Zahlen, Leerzeichen, Unterstrichen und Bindestrichen bestehen"
 
@@ -830,12 +830,12 @@ msgstr "Ein vorgestellter Beitrag muss ein Titelbild haben"
 msgid "A field with the name {0} already exists in {1}"
 msgstr "Ein Feld mit dem Namen {0} existiert bereits in {1}"
 
-#: frappe/core/doctype/file/file.py:388
+#: frappe/core/doctype/file/file.py:409
 #, python-brace-format
 msgid "A file with same name {} already exists"
 msgstr "Eine Datei mit dem gleichen Namen {} existiert bereits"
 
-#: frappe/core/doctype/file/file.py:117 frappe/core/doctype/file/file.py:172
+#: frappe/core/doctype/file/file.py:118 frappe/core/doctype/file/file.py:177
 msgid "A folder cannot have a File URL"
 msgstr "Ein Ordner kann keine Datei-URL haben."
 
@@ -848,6 +848,11 @@ msgstr "Eine Liste von Ressourcen, auf die die Client App zugreifen kann, nachde
 #, python-brace-format
 msgid "A new account has been created for you at {0}"
 msgstr "Ein neues Konto wurde für Sie erstellt auf {0}"
+
+#: frappe/core/doctype/user/user.py:595
+#, python-brace-format
+msgid "A pending rename involving {0} is still being applied. Please try again later."
+msgstr "Eine ausstehende Umbenennung mit {0} wird noch angewendet. Bitte versuchen Sie es später erneut."
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:418
 #, python-brace-format
@@ -1152,7 +1157,7 @@ msgstr "Aktion / Route"
 msgid "Action Complete"
 msgstr "Aktion abgeschlossen"
 
-#: frappe/model/document.py:3127
+#: frappe/model/document.py:3129
 msgid "Action Failed"
 msgstr "Aktion fehlgeschlagen"
 
@@ -1411,7 +1416,7 @@ msgstr "Abfrageparameter hinzufügen"
 msgid "Add Review"
 msgstr "Bewertung hinzufügen"
 
-#: frappe/core/doctype/user/user.py:833
+#: frappe/core/doctype/user/user.py:853
 msgid "Add Roles"
 msgstr "Rollen hinzufügen"
 
@@ -1717,11 +1722,11 @@ msgstr "Verwaltung"
 msgid "Administrator"
 msgstr "Administrator"
 
-#: frappe/core/doctype/user/user.py:1265
+#: frappe/core/doctype/user/user.py:1308
 msgid "Administrator Logged In"
 msgstr "Administrator hat sich angemeldet"
 
-#: frappe/core/doctype/user/user.py:1259
+#: frappe/core/doctype/user/user.py:1302
 #, python-brace-format
 msgid "Administrator accessed {0} on {1} via IP Address {2}."
 msgstr "Administrator hat auf {0} über {1} zugegriffen mit IP-Adresse {2}."
@@ -2259,7 +2264,7 @@ msgstr "Ermöglicht es dem Benutzer, das Dokument anzusehen."
 msgid "Allows users to enable the mask property for any field of the respective doctype."
 msgstr "Ermöglicht es Benutzern, die Maskeneigenschaft für jedes beliebige Feld des jeweiligen DocType zu aktivieren."
 
-#: frappe/core/doctype/user/user.py:1067
+#: frappe/core/doctype/user/user.py:1110
 msgid "Already Registered"
 msgstr "Bereits registriert"
 
@@ -2507,7 +2512,7 @@ msgstr "App nicht gefunden für Modul: {0}"
 msgid "App that produced this notification; used to scope app-specific panels. Derived from the reference document when not set explicitly."
 msgstr "App, die diese Benachrichtigung erzeugt hat; wird zur Eingrenzung app-spezifischer Panels verwendet. Wird aus dem Referenzdokument abgeleitet, wenn nicht explizit festgelegt."
 
-#: frappe/__init__.py:1756
+#: frappe/__init__.py:1759
 #, python-brace-format
 msgid "App {0} is not installed"
 msgstr "App {0} ist nicht installiert"
@@ -2653,7 +2658,7 @@ msgstr "Schätzen"
 msgid "Appreciation"
 msgstr "Anerkennung"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:111
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:112
 msgid "Approval Required"
 msgstr "Genehmigung erforderlich"
 
@@ -2954,8 +2959,8 @@ msgstr "Zuordnungen"
 msgid "At least one column is required to show in the grid."
 msgstr "Mindestens eine Spalte muss im Raster angezeigt werden."
 
-#: frappe/__init__.py:782 frappe/core/doctype/communication/email.py:180
-#: frappe/email/__init__.py:189
+#: frappe/__init__.py:784 frappe/core/doctype/communication/email.py:180
+#: frappe/email/__init__.py:191
 msgid "At least one recipient is required"
 msgstr "Mindestens ein Empfänger ist erforderlich"
 
@@ -3040,7 +3045,7 @@ msgstr "An das Feld angehängt"
 msgid "Attached To Name"
 msgstr "Angehängt an Namen"
 
-#: frappe/core/doctype/file/file.py:262
+#: frappe/core/doctype/file/file.py:283
 msgid "Attached To Name must be a string or an integer"
 msgstr "Angehängt an Name muss eine Zeichenfolge oder eine Ganzzahl sein"
 
@@ -3064,7 +3069,7 @@ msgstr "Anhang"
 msgid "Attachment Gallery"
 msgstr "Anhangsgalerie"
 
-#: frappe/core/doctype/doctype/doctype.py:1678 frappe/desk/form/load.py:229
+#: frappe/core/doctype/doctype/doctype.py:1679 frappe/desk/form/load.py:229
 msgid "Attachment Gallery filters must target File."
 msgstr "Filter der Anhangsgalerie müssen auf File abzielen."
 
@@ -3075,7 +3080,7 @@ msgstr "Filter der Anhangsgalerie müssen auf File abzielen."
 msgid "Attachment Limit (MB)"
 msgstr "Beschränkung der Größe des Anhangs (MB)"
 
-#: frappe/core/doctype/file/file.py:465
+#: frappe/core/doctype/file/file.py:486
 #: frappe/public/js/frappe/form/sidebar/attachments.js:36
 msgid "Attachment Limit Reached"
 msgstr "Limit für Anhänge erreicht"
@@ -3382,11 +3387,11 @@ msgstr "Automatisierte Nachricht"
 msgid "Automatic"
 msgstr "Automatisch"
 
-#: frappe/email/doctype/email_account/email_account.py:733
+#: frappe/email/doctype/email_account/email_account.py:734
 msgid "Automatic Linking can be activated only for one Email Account."
 msgstr "Die automatische Verknüpfung kann nur für ein E-Mail-Konto aktiviert werden."
 
-#: frappe/email/doctype/email_account/email_account.py:727
+#: frappe/email/doctype/email_account/email_account.py:728
 msgid "Automatic Linking can be activated only if Incoming is enabled."
 msgstr "Die automatische Verknüpfung kann nur aktiviert werden, wenn Eingehend aktiviert ist."
 
@@ -3425,7 +3430,7 @@ msgstr "Avatar"
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:174
 #: frappe/desk/doctype/number_card/number_card.json:55
 #: frappe/desk/doctype/number_card/number_card.json:198
-#: frappe/public/js/frappe/form/controls/password.js:88
+#: frappe/public/js/frappe/form/controls/password.js:90
 #: frappe/public/js/frappe/ui/group_by/group_by.js:21
 msgid "Average"
 msgstr "Durchschnittlich"
@@ -3825,7 +3830,7 @@ msgstr "Mit ... anfangen"
 msgid "Beta"
 msgstr "Beta"
 
-#: frappe/core/doctype/user/user.py:1282 frappe/utils/password_strength.py:65
+#: frappe/core/doctype/user/user.py:1325 frappe/utils/password_strength.py:65
 msgid "Better add a few more letters or another word"
 msgstr "Lieber weitere Buchstaben oder Wörter hinzufügen"
 
@@ -4131,11 +4136,11 @@ msgstr "Stapel bearbeiten"
 msgid "Bulk Edit {0}"
 msgstr "Stapel-Bearbeitung {0}"
 
-#: frappe/desk/reportview.py:659
+#: frappe/desk/reportview.py:663
 msgid "Bulk Operation Failed"
 msgstr "Stapelverarbeitung fehlgeschlagen"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Bulk Operation Successful"
 msgstr "Stapelverarbeitung erfolgreich"
 
@@ -4415,7 +4420,7 @@ msgstr "Kann schreiben"
 msgid "Can not rename as column {0} is already present on DocType."
 msgstr "Kann nicht umbenannt werden, da Spalte {0} bereits im DocType vorhanden ist."
 
-#: frappe/core/doctype/doctype/doctype.py:1141
+#: frappe/core/doctype/doctype/doctype.py:1142
 msgid "Can only change to/from Autoincrement naming rule when there is no data in the doctype"
 msgstr "Kann nur zu/von der Benennungsregel Autoincrement wechseln, wenn keine Daten im Doctype vorhanden sind"
 
@@ -4527,12 +4532,12 @@ msgstr "Kann nicht entfernt werden."
 msgid "Cannot Update After Submit"
 msgstr "Kann nach dem Buchen nicht mehr geändert werden"
 
-#: frappe/core/doctype/file/file.py:802 frappe/utils/file_manager.py:388
+#: frappe/core/doctype/file/file.py:830 frappe/utils/file_manager.py:388
 #, python-brace-format
 msgid "Cannot access file path {0}"
 msgstr "Zugriff auf Dateipfad {0} nicht möglich"
 
-#: frappe/core/doctype/file/file.py:155
+#: frappe/core/doctype/file/file.py:156
 msgid "Cannot attach a folder to a document"
 msgstr "Ein Ordner kann nicht an ein Dokument angehängt werden"
 
@@ -4577,7 +4582,7 @@ msgstr "Der Anbieter dieses Anmeldekennzeichens kann nicht geändert werden."
 msgid "Cannot change the sign-in identifier for the frappe provider."
 msgstr "Das Anmeldekennzeichen für den frappe-Anbieter kann nicht geändert werden."
 
-#: frappe/core/doctype/doctype/doctype.py:1131
+#: frappe/core/doctype/doctype/doctype.py:1132
 msgid "Cannot change to/from autoincrement autoname in Customize Form"
 msgstr "In „Formular anpassen“ kann nicht von/zu Benennungsschema „Autoinkrementierung“ gewechselt werden"
 
@@ -4590,7 +4595,7 @@ msgstr "Kann {0} nicht gegen ein Kind Dokument erstellen: {1}"
 msgid "Cannot create private workspace of other users"
 msgstr "Privater Arbeitsbereich für andere Benutzer kann nicht erstellt werden"
 
-#: frappe/core/doctype/file/file.py:280
+#: frappe/core/doctype/file/file.py:301
 msgid "Cannot delete Home and Attachments folders"
 msgstr "Die Ordner \"Startseite\" und \"Anlagen\" können nicht gelöscht werden"
 
@@ -4684,12 +4689,12 @@ msgstr "Standardfelder können nicht bearbeitet werden"
 msgid "Cannot enable {0} for a non-submittable doctype"
 msgstr "{0} kann nicht für einen nicht buchbaren Doctype aktiviert werden"
 
-#: frappe/core/doctype/file/file.py:383
+#: frappe/core/doctype/file/file.py:404
 #, python-brace-format
 msgid "Cannot find file {} on disk"
 msgstr "Kann Datei {} auf der Festplatte nicht finden"
 
-#: frappe/core/doctype/file/file.py:747
+#: frappe/core/doctype/file/file.py:775
 msgid "Cannot get file contents of a Folder"
 msgstr "Dateiinhalt eines Ordners kann nicht abgerufen werden"
 
@@ -4752,11 +4757,11 @@ msgstr "Der private Arbeitsbereich anderer Benutzer kann nicht verändert werden
 msgid "Cannot update {0}"
 msgstr "Kann {0} nicht aktualisieren"
 
-#: frappe/model/db_query.py:1581
+#: frappe/model/db_query.py:1617
 msgid "Cannot use sub-query here."
 msgstr "Unterabfragen können hier nicht verwendet werden."
 
-#: frappe/model/db_query.py:1600
+#: frappe/model/db_query.py:1636
 #, python-brace-format
 msgid "Cannot use {0} in order/group by"
 msgstr "{0} kann für die Sortierung oder Gruppierung verwendet werden"
@@ -5046,7 +5051,7 @@ msgstr "Untergeordnete DocTypes sind nicht erlaubt"
 msgid "Child Doctype"
 msgstr "Untergeordneter DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1625
+#: frappe/core/doctype/doctype/doctype.py:1626
 #, python-brace-format
 msgid "Child Table {0} for field {1}"
 msgstr "Untertabelle {0} für Feld {1}"
@@ -5707,7 +5712,7 @@ msgstr "Komplett"
 msgid "Complete By"
 msgstr "Fertigstellen bis"
 
-#: frappe/core/doctype/user/user.py:429
+#: frappe/core/doctype/user/user.py:430
 #: frappe/templates/emails/new_user.html:10
 msgid "Complete Registration"
 msgstr "Anmeldung abschliessen"
@@ -5853,8 +5858,8 @@ msgstr "Bestätigen"
 msgid "Confirm Access"
 msgstr "Zugang bestätigen"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:92
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:100
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:93
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:101
 msgid "Confirm Deletion of Account"
 msgstr "Löschen des Kontos bestätigen"
 
@@ -5881,7 +5886,7 @@ msgid "Confirmation Email Template"
 msgstr "Bestätigungs-E-Mail-Vorlage"
 
 #: frappe/email/doctype/newsletter/newsletter.py:395
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:395
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:401
 msgid "Confirmed"
 msgstr "Bestätigt"
 
@@ -7423,12 +7428,12 @@ msgstr "Standardarbeitsbereich"
 msgid "Default display currency"
 msgstr "Standard-Display-Währung"
 
-#: frappe/core/doctype/doctype/doctype.py:1354
+#: frappe/core/doctype/doctype/doctype.py:1355
 #, python-brace-format
 msgid "Default for 'Check' type of field {0} must be either '0' or '1'"
 msgstr "Die Standardeinstellung für den Feldtyp &#39;Check&#39; {0} muss entweder &#39;0&#39; oder &#39;1&#39; sein."
 
-#: frappe/core/doctype/doctype/doctype.py:1367
+#: frappe/core/doctype/doctype/doctype.py:1368
 #, python-brace-format
 msgid "Default value for {0} must be in the list of options."
 msgstr "Der Standardwert für {0} muss in der Liste der Optionen enthalten sein."
@@ -7652,7 +7657,7 @@ msgstr "Gelöschte Dokumente"
 msgid "Deleted Name"
 msgstr "Gelöschte Namen"
 
-#: frappe/desk/reportview.py:664
+#: frappe/desk/reportview.py:668
 msgid "Deleted all documents successfully"
 msgstr "Alle Dokumente erfolgreich gelöscht"
 
@@ -7660,7 +7665,7 @@ msgstr "Alle Dokumente erfolgreich gelöscht"
 msgid "Deleted!"
 msgstr "Gelöscht!"
 
-#: frappe/desk/reportview.py:641
+#: frappe/desk/reportview.py:645
 #, python-brace-format
 msgid "Deleting {0}"
 msgstr "Löscht {0}"
@@ -8200,7 +8205,7 @@ msgstr "Der DocStatus der folgenden Zustände hat sich geändert:<br><strong>{0}
 msgid "DocType"
 msgstr "DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1556
+#: frappe/core/doctype/doctype/doctype.py:1557
 #, python-brace-format
 msgid "DocType <b>{0}</b> provided for the field <b>{1}</b> must have atleast one Link field"
 msgstr "Der für das Feld <b>{1} angegebene</b> DocType <b>{0}</b> muss mindestens ein Link-Feld enthalten"
@@ -8253,11 +8258,11 @@ msgstr "DocType-Status"
 msgid "DocType View"
 msgstr "DocType-Ansicht"
 
-#: frappe/core/doctype/doctype/doctype.py:660
+#: frappe/core/doctype/doctype/doctype.py:661
 msgid "DocType can not be merged"
 msgstr "DocType kann nicht zusammengeführt werden"
 
-#: frappe/core/doctype/doctype/doctype.py:654
+#: frappe/core/doctype/doctype/doctype.py:655
 msgid "DocType can only be renamed by Administrator"
 msgstr "DocType darf nur vom Administrator umbenannt werden"
 
@@ -8301,7 +8306,7 @@ msgstr "DocType {0} existiert nicht."
 msgid "DocType {} not found"
 msgstr "DocType {} nicht gefunden"
 
-#: frappe/core/doctype/doctype/doctype.py:1022
+#: frappe/core/doctype/doctype/doctype.py:1023
 msgid "DocType's name should not start or end with whitespace"
 msgstr "Der Name von DocType sollte nicht mit Leerzeichen beginnen oder enden"
 
@@ -8325,7 +8330,7 @@ msgstr "DocType"
 msgid "Doctype To Sync"
 msgstr "Zu synchronisierender DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1016
+#: frappe/core/doctype/doctype/doctype.py:1017
 #, python-brace-format
 msgid "Doctype name is limited to {0} characters ({1})"
 msgstr "Der DocType-Name ist auf {0} Zeichen begrenzt ({1})"
@@ -8379,22 +8384,22 @@ msgstr "Dokumenten-Verknüpfung"
 msgid "Document Links"
 msgstr "Dokumentverknüpfungen"
 
-#: frappe/core/doctype/doctype/doctype.py:1189
+#: frappe/core/doctype/doctype/doctype.py:1190
 #, python-brace-format
 msgid "Document Links Row #{0}: Could not find field {1} in {2} DocType"
 msgstr "Dokumentenverknüpfungen Zeile #{0}: Feld {1} konnte nicht in DocType {2} gefunden werden"
 
-#: frappe/core/doctype/doctype/doctype.py:1209
+#: frappe/core/doctype/doctype/doctype.py:1210
 #, python-brace-format
 msgid "Document Links Row #{0}: Invalid doctype or fieldname."
 msgstr "Dokumentenverknüpfungen Zeile #{0}: Ungültiger DocType oder Feldname."
 
-#: frappe/core/doctype/doctype/doctype.py:1172
+#: frappe/core/doctype/doctype/doctype.py:1173
 #, python-brace-format
 msgid "Document Links Row #{0}: Parent DocType is mandatory for internal links"
 msgstr "Dokumentenverknüpfungen Zeile #{0}: Übergeordneter DocType ist obligatorisch für interne Links"
 
-#: frappe/core/doctype/doctype/doctype.py:1178
+#: frappe/core/doctype/doctype/doctype.py:1179
 #, python-brace-format
 msgid "Document Links Row #{0}: Table Fieldname is mandatory for internal links"
 msgstr "Dokumentverknüpfungen Zeile #{0}: Tabellenfeldname ist obligatorisch für interne Links"
@@ -8590,7 +8595,7 @@ msgid "Document Types and Permissions"
 msgstr "Dokumenttypen und Berechtigungen"
 
 #: frappe/core/doctype/submission_queue/submission_queue.py:163
-#: frappe/model/document.py:3198
+#: frappe/model/document.py:3200
 msgid "Document Unlocked"
 msgstr "Dokument entsperrt"
 
@@ -9286,7 +9291,7 @@ msgstr "E-Mail-Konto deaktiviert."
 msgid "Email Account Name"
 msgstr "E-Mail-Konten-Name"
 
-#: frappe/core/doctype/user/user.py:736
+#: frappe/core/doctype/user/user.py:756
 msgid "Email Account added multiple times"
 msgstr "E-Mail-Konto wurde mehrmals hinzugefügt"
 
@@ -9397,7 +9402,7 @@ msgstr "E-Mail-Queue"
 msgid "Email Queue Recipient"
 msgstr "E-Mail-Queue Empfänger"
 
-#: frappe/email/queue.py:161
+#: frappe/email/queue.py:172
 msgid "Email Queue flushing aborted due to too many failures."
 msgstr "Das Leeren der E-Mail-Warteschlange wurde aufgrund zu vieler Fehler abgebrochen."
 
@@ -9533,11 +9538,11 @@ msgstr "E-Mails"
 msgid "Emails Pulled"
 msgstr "E-Mails abgerufen"
 
-#: frappe/email/doctype/email_account/email_account.py:902
+#: frappe/email/doctype/email_account/email_account.py:904
 msgid "Emails are already being pulled from this account."
 msgstr "Es werden bereits E-Mails von diesem Konto abgerufen."
 
-#: frappe/email/queue.py:138
+#: frappe/email/queue.py:149
 msgid "Emails are muted"
 msgstr "E-Mails sind stumm geschaltet"
 
@@ -9782,7 +9787,7 @@ msgstr "Aktiviert"
 msgid "Enabled Scheduler"
 msgstr "Scheduler aktiviert"
 
-#: frappe/email/doctype/email_account/email_account.py:979
+#: frappe/email/doctype/email_account/email_account.py:981
 #, python-brace-format
 msgid "Enabled email inbox for user {0}"
 msgstr "Aktivierter E-Mail-Posteingang für Benutzer {0}"
@@ -10112,7 +10117,7 @@ msgstr "Fehler in der Benachrichtigung"
 msgid "Error in print format on line {0}: {1}"
 msgstr "Fehler im Druckformat in Zeile {0}: {1}"
 
-#: frappe/desk/search.py:279
+#: frappe/desk/search.py:277
 msgid "Error validating \"Ignore User Permissions\""
 msgstr "Fehler bei der Validierung von \"Benutzerberechtigungen ignorieren\""
 
@@ -10260,7 +10265,7 @@ msgstr "Beispiel: {{subject}}"
 msgid "Excel"
 msgstr "Excel"
 
-#: frappe/public/js/frappe/form/controls/password.js:90
+#: frappe/public/js/frappe/form/controls/password.js:92
 msgid "Excellent"
 msgstr "Ausgezeichnet"
 
@@ -10329,7 +10334,7 @@ msgstr "Experimentell"
 msgid "Expert"
 msgstr "Experte"
 
-#: frappe/core/doctype/security_settings/security_settings.py:124
+#: frappe/core/doctype/security_settings/security_settings.py:122
 msgid "Expiration date must be in the future"
 msgstr "Das Ablaufdatum muss in der Zukunft liegen"
 
@@ -10590,7 +10595,7 @@ msgstr "Fehler beim Dekodieren des Tokens. Bitte geben Sie ein gültiges Base64-
 msgid "Failed to decrypt key {0}"
 msgstr "Schlüssel {0} konnte nicht entschlüsselt werden"
 
-#: frappe/desk/reportview.py:657
+#: frappe/desk/reportview.py:661
 #, python-brace-format
 msgid "Failed to delete {0} documents: {1}"
 msgstr "Löschen von {0} Dokumenten fehlgeschlagen: {1}"
@@ -10641,7 +10646,7 @@ msgstr "Fehler beim Optimieren des Bilds: {0}"
 msgid "Failed to request login to Frappe Cloud"
 msgstr "Die Anmeldung bei Frappe Cloud konnte nicht angefordert werden"
 
-#: frappe/email/doctype/email_queue/email_queue.py:316
+#: frappe/email/doctype/email_queue/email_queue.py:317
 msgid "Failed to send email with subject:"
 msgstr "Fehler beim Senden der E-Mail mit dem Betreff:"
 
@@ -10765,11 +10770,11 @@ msgstr "Felder aus {0} werden abgerufen ..."
 msgid "Field"
 msgstr "Feld"
 
-#: frappe/core/doctype/doctype/doctype.py:417
+#: frappe/core/doctype/doctype/doctype.py:416
 msgid "Field \"route\" is mandatory for Web Views"
 msgstr "Das Feld &quot;Route&quot; ist für Web-Ansichten obligatorisch"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Field \"title\" is mandatory if \"Website Search Field\" is set."
 msgstr "Das Feld \"Titel\" ist obligatorisch, wenn \"Website-Suchfeld\" eingestellt ist."
 
@@ -10777,7 +10782,7 @@ msgstr "Das Feld \"Titel\" ist obligatorisch, wenn \"Website-Suchfeld\" eingeste
 msgid "Field \"value\" is mandatory. Please specify value to be updated"
 msgstr "Das Feld &quot;Wert&quot; ist obligatorisch. Bitte geben Sie Wert aktualisiert werden"
 
-#: frappe/desk/search.py:332
+#: frappe/desk/search.py:330
 #, python-brace-format
 msgid "Field <code>{0}</code> not found in {1}"
 msgstr "Feld <code>{0}</code> nicht gefunden in {1}"
@@ -10787,7 +10792,7 @@ msgstr "Feld <code>{0}</code> nicht gefunden in {1}"
 msgid "Field Description"
 msgstr "Feldbeschreibung"
 
-#: frappe/core/doctype/doctype/doctype.py:1071
+#: frappe/core/doctype/doctype/doctype.py:1072
 msgid "Field Missing"
 msgstr "Feld fehlt"
 
@@ -10822,7 +10827,7 @@ msgstr "Zu überprüfendes Feld"
 msgid "Field Type"
 msgstr "Feldtyp"
 
-#: frappe/desk/reportview.py:185
+#: frappe/desk/reportview.py:189
 msgid "Field not permitted in query"
 msgstr "Feld in der Abfrage nicht erlaubt"
 
@@ -10875,12 +10880,12 @@ msgstr "Feld {0} nicht gefunden"
 msgid "Fieldname"
 msgstr "Feldname"
 
-#: frappe/core/doctype/doctype/doctype.py:272
+#: frappe/core/doctype/doctype/doctype.py:271
 #, python-brace-format
 msgid "Fieldname '{0}' conflicting with a {1} of the name {2} in {3}"
 msgstr "Feldname '{0}' im Konflikt mit einem {1} mit dem Namen {2} in {3}"
 
-#: frappe/core/doctype/doctype/doctype.py:1070
+#: frappe/core/doctype/doctype/doctype.py:1071
 #, python-brace-format
 msgid "Fieldname called {0} must exist to enable autonaming"
 msgstr "Der Feldname {0} muss existieren, um die automatische Benennung zu ermöglichen"
@@ -10908,12 +10913,12 @@ msgstr "Feldname {0} erscheint mehrfach"
 msgid "Fieldname {0} cannot have special characters like {1}"
 msgstr "Feldname {0} kann nicht Sonderzeichen wie {1} beinhalten"
 
-#: frappe/core/doctype/doctype/doctype.py:1927
+#: frappe/core/doctype/doctype/doctype.py:1928
 #, python-brace-format
 msgid "Fieldname {0} conflicting with meta object"
 msgstr "Feldname {0} im Konflikt mit Meta-Objekt"
 
-#: frappe/core/doctype/doctype/doctype.py:508
+#: frappe/core/doctype/doctype/doctype.py:507
 #: frappe/public/js/form_builder/utils.js:299
 #, python-brace-format
 msgid "Fieldname {0} is restricted"
@@ -10947,7 +10952,7 @@ msgstr "Felder"
 msgid "Fields Multicheck"
 msgstr "Felder Multicheck"
 
-#: frappe/core/doctype/file/file.py:556
+#: frappe/core/doctype/file/file.py:577
 msgid "Fields `file_name` or `file_url` must be set for File"
 msgstr "Felder `file_name` oder `file_url` müssen für die Datei gesetzt sein"
 
@@ -11046,7 +11051,7 @@ msgstr "Dateityp"
 msgid "File URL"
 msgstr "Datei-URL"
 
-#: frappe/core/doctype/file/file.py:125
+#: frappe/core/doctype/file/file.py:126
 msgid "File URL is required when copying an existing attachment."
 msgstr "Die Datei-URL ist beim Kopieren eines vorhandenen Anhangs erforderlich."
 
@@ -11054,7 +11059,7 @@ msgstr "Die Datei-URL ist beim Kopieren eines vorhandenen Anhangs erforderlich."
 msgid "File backup is ready"
 msgstr "Dateisicherung ist bereit"
 
-#: frappe/core/doctype/file/file.py:805
+#: frappe/core/doctype/file/file.py:833
 #, python-brace-format
 msgid "File name cannot have {0}"
 msgstr "Der Dateiname darf nicht {0} haben"
@@ -11063,7 +11068,7 @@ msgstr "Der Dateiname darf nicht {0} haben"
 msgid "File not attached"
 msgstr "Datei nicht angehängt"
 
-#: frappe/core/doctype/file/file.py:925 frappe/public/js/frappe/request.js:195
+#: frappe/core/doctype/file/file.py:953 frappe/public/js/frappe/request.js:195
 #: frappe/utils/file_manager.py:222
 #, python-brace-format
 msgid "File size exceeded the maximum allowed size of {0} MB"
@@ -11073,7 +11078,7 @@ msgstr "Dateigröße hat die maximal zulässige Größe von {0} MB überschritte
 msgid "File too big"
 msgstr "Datei zu groß"
 
-#: frappe/core/doctype/file/file.py:517
+#: frappe/core/doctype/file/file.py:538
 #, python-brace-format
 msgid "File type of {0} is not allowed"
 msgstr "Der Dateityp {0} ist nicht zulässig"
@@ -11082,7 +11087,7 @@ msgstr "Der Dateityp {0} ist nicht zulässig"
 msgid "File upload failed."
 msgstr "Datei-Upload fehlgeschlagen."
 
-#: frappe/core/doctype/file/file.py:504 frappe/core/doctype/file/file.py:572
+#: frappe/core/doctype/file/file.py:525 frappe/core/doctype/file/file.py:593
 #, python-brace-format
 msgid "File {0} does not exist"
 msgstr "Datei {0} ist nicht vorhanden"
@@ -11361,11 +11366,11 @@ msgstr "Gleitkommazahl-Genauigkeit"
 msgid "Fold"
 msgstr "Falz"
 
-#: frappe/core/doctype/doctype/doctype.py:1428
+#: frappe/core/doctype/doctype/doctype.py:1429
 msgid "Fold can not be at the end of the form"
 msgstr "Falz kann nicht am Ende eines Formulars sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1426
+#: frappe/core/doctype/doctype/doctype.py:1427
 msgid "Fold must come before a Section Break"
 msgstr "Falz muss vor einem Bereichsumbruch kommen"
 
@@ -11383,7 +11388,7 @@ msgstr "Ordnername"
 msgid "Folder name should not include '/' (slash)"
 msgstr "Ordnername sollte nicht '/' (Schrägstrich) enthalten"
 
-#: frappe/core/doctype/file/file.py:618
+#: frappe/core/doctype/file/file.py:639
 #, python-brace-format
 msgid "Folder {0} is not empty"
 msgstr "Ordner {0} ist nicht leer"
@@ -11628,7 +11633,7 @@ msgstr "Bei mehreren Adressen geben Sie bitte jede Adresse in einer neuen Zeile 
 msgid "For updating, you can update only selective columns."
 msgstr "Nur ausgewählte Spalten können aktualisiert werden"
 
-#: frappe/core/doctype/doctype/doctype.py:1771
+#: frappe/core/doctype/doctype/doctype.py:1772
 #, python-brace-format
 msgid "For {0} at level {1} in {2} in row {3}"
 msgstr "Für {0} auf der Ebene {1} in {2} in Zeile {3}"
@@ -11930,7 +11935,7 @@ msgstr "Funktion basiert auf"
 msgid "Function {0} is not allowed in this query."
 msgstr "Funktion {0} ist in dieser Abfrage nicht zulässig."
 
-#: frappe/__init__.py:886
+#: frappe/__init__.py:889
 #, python-brace-format
 msgid "Function {0} is not whitelisted."
 msgstr "Funktion {0} ist nicht freigegeben."
@@ -12678,7 +12683,7 @@ msgstr "Kopf-/Fußzeilen-Skripte können verwendet werden, um dynamische Verhalt
 msgid "Headers"
 msgstr "Headers"
 
-#: frappe/email/email_body.py:333
+#: frappe/email/email_body.py:336
 msgid "Headers must be a dictionary"
 msgstr "Headers müssen ein Dictionary sein"
 
@@ -12724,7 +12729,7 @@ msgstr "Hallo,"
 #: frappe/public/js/frappe/form/templates/form_sidebar.html:40
 #: frappe/public/js/frappe/form/workflow.js:23
 #: frappe/public/js/frappe/ui/toolbar/navbar.html:87
-#: frappe/public/js/frappe/utils/help.js:27
+#: frappe/public/js/frappe/utils/help.js:31
 msgid "Help"
 msgstr "Hilfe"
 
@@ -13077,7 +13082,7 @@ msgstr "Vermutlich haben Sie noch keinen Zugang zu einem Arbeitsbereich, aber Si
 msgid "ID"
 msgstr "ID"
 
-#: frappe/desk/reportview.py:549
+#: frappe/desk/reportview.py:553
 #: frappe/public/js/frappe/views/reports/report_view.js:1022
 msgctxt "Label of name column in report"
 msgid "ID"
@@ -13174,7 +13179,7 @@ msgstr "Wenn eine strikte Benutzerberechtigung aktiviert ist und die Benutzerber
 msgid "If Checked workflow status will not override status in list view"
 msgstr "Falls diese Option aktiviert ist, wird der Workflow-Status nicht den Status in der Listenansicht überschreiben"
 
-#: frappe/core/doctype/doctype/doctype.py:1783
+#: frappe/core/doctype/doctype/doctype.py:1784
 #: frappe/public/js/frappe/roles_editor.js:99
 msgid "If Owner"
 msgstr "Wenn Inhaber"
@@ -13342,7 +13347,7 @@ msgstr "Wenn diese Anweisungen nicht hilfreich waren, fügen Sie bitte Ihre Vors
 msgid "If this email is registered with us, a download link will be sent to it."
 msgstr "Wenn diese E-Mail-Adresse bei uns registriert ist, wird ein Download-Link an sie gesendet."
 
-#: frappe/core/doctype/user/user.py:1136
+#: frappe/core/doctype/user/user.py:1179
 msgid "If this email is registered with us, we have sent password reset instructions to it. Please check your inbox."
 msgstr "Wenn diese E-Mail-Adresse bei uns registriert ist, haben wir Anweisungen zum Zurücksetzen des Passworts an sie gesendet. Bitte überprüfen Sie Ihren Posteingang."
 
@@ -13450,8 +13455,8 @@ msgid "Illegal Document Status for {0}"
 msgstr "Illegaler Dokumentstatus für {0}"
 
 #: frappe/model/db_query.py:283 frappe/model/db_query.py:772
-#: frappe/model/db_query.py:775 frappe/model/db_query.py:1567
-#: frappe/model/db_query.py:1585
+#: frappe/model/db_query.py:775 frappe/model/db_query.py:1603
+#: frappe/model/db_query.py:1621
 msgid "Illegal SQL Query"
 msgstr "Ungültige SQL-Abfrage"
 
@@ -13508,11 +13513,11 @@ msgstr "Bildansicht"
 msgid "Image Width"
 msgstr "Bildbreite"
 
-#: frappe/core/doctype/doctype/doctype.py:1484
+#: frappe/core/doctype/doctype/doctype.py:1485
 msgid "Image field must be a valid fieldname"
 msgstr "Bildfeld muss ein gültiger Feldname sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1486
+#: frappe/core/doctype/doctype/doctype.py:1487
 msgid "Image field must be of type Attach Image"
 msgstr "Bildfeld muss Typ anhängen Bild"
 
@@ -13836,7 +13841,7 @@ msgstr "Versteckte Spalten einbeziehen"
 msgid "Include indentation"
 msgstr "Einrückung einschließen"
 
-#: frappe/public/js/frappe/form/controls/password.js:106
+#: frappe/public/js/frappe/form/controls/password.js:108
 msgid "Include symbols, numbers and capital letters in the password"
 msgstr "Geben Sie Symbole, Zahlen und Großbuchstaben in das Passwort ein"
 
@@ -14059,15 +14064,15 @@ msgstr "Unzureichende Berechtigungsstufe für {0}"
 msgid "Insufficient Permission for {0}"
 msgstr "Unzureichende Berechtigung für {0}"
 
-#: frappe/desk/reportview.py:384
+#: frappe/desk/reportview.py:388
 msgid "Insufficient Permissions for deleting Report"
 msgstr "Unzureichende Berechtigungen um Bericht zu löschen"
 
-#: frappe/desk/reportview.py:344
+#: frappe/desk/reportview.py:348
 msgid "Insufficient Permissions for editing Report"
 msgstr "Unzureichende Berechtigungen um Bericht zu bearbeiten"
 
-#: frappe/core/doctype/doctype/doctype.py:445
+#: frappe/core/doctype/doctype/doctype.py:444
 msgid "Insufficient attachment limit"
 msgstr "Unzureichende Begrenzung für Anhänge"
 
@@ -14242,12 +14247,12 @@ msgstr "Ungültiger DocType: {0}"
 msgid "Invalid Doctype"
 msgstr "Ungültiger DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1250
+#: frappe/core/doctype/doctype/doctype.py:1251
 msgid "Invalid Fieldname"
 msgstr "Ungültiger Feldname"
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:340
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:361
 msgid "Invalid File URL"
 msgstr "Ungültige Datei-URL"
 
@@ -14260,12 +14265,12 @@ msgstr "Ungültiges Filterformat für Feld {0} des Typs {1}. Versuchen Sie, das 
 msgid "Invalid Filter Value"
 msgstr "Ungültiger Filterwert"
 
-#: frappe/core/doctype/doctype/doctype.py:1671
+#: frappe/core/doctype/doctype/doctype.py:1672
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be a list of filters, where each filter is a list with four values: doctype, fieldname, operator, and value."
 msgstr "Ungültige Filter für Feld {0}. Filter müssen eine Liste von Filtern sein, wobei jeder Filter eine Liste mit vier Werten ist: doctype, fieldname, operator und value."
 
-#: frappe/core/doctype/doctype/doctype.py:1661
+#: frappe/core/doctype/doctype/doctype.py:1662
 #, python-brace-format
 msgid "Invalid Filters for field {0}. Filters must be valid JSON."
 msgstr "Ungültige Filter für Feld {0}. Filter müssen gültiges JSON sein."
@@ -14304,8 +14309,8 @@ msgstr "Ungültiger Nummernkreis: {}"
 msgid "Invalid Operation"
 msgstr "Ungültige Operation"
 
-#: frappe/core/doctype/doctype/doctype.py:1619
-#: frappe/core/doctype/doctype/doctype.py:1628
+#: frappe/core/doctype/doctype/doctype.py:1620
+#: frappe/core/doctype/doctype/doctype.py:1629
 msgid "Invalid Option"
 msgstr "Ungültige Option"
 
@@ -14340,12 +14345,12 @@ msgstr "Ungültige Telefonnummer"
 msgid "Invalid Request"
 msgstr "ungültige Anfrage"
 
-#: frappe/desk/search.py:28
+#: frappe/desk/search.py:26
 #, python-brace-format
 msgid "Invalid Search Field {0}"
 msgstr "Ungültiges Suchfeld {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1192
+#: frappe/core/doctype/doctype/doctype.py:1193
 msgid "Invalid Table Fieldname"
 msgstr "Ungültiger Tabellenfeldname"
 
@@ -14353,7 +14358,7 @@ msgstr "Ungültiger Tabellenfeldname"
 msgid "Invalid Transition"
 msgstr "Ungültiger Übergang"
 
-#: frappe/core/doctype/file/file.py:351 frappe/model/document.py:2710
+#: frappe/core/doctype/file/file.py:372 frappe/model/document.py:2710
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:548
 #: frappe/public/js/frappe/widgets/widget_dialog.js:583
 #: frappe/utils/csvutils.py:233 frappe/utils/csvutils.py:254
@@ -14388,15 +14393,19 @@ msgstr "Ungültiges Webhook Geheimnis"
 msgid "Invalid Website Theme Name"
 msgstr "Ungültiger Name für das Webseiten-Thema"
 
+#: frappe/public/js/frappe/utils/help.js:26
+msgid "Invalid YouTube video ID"
+msgstr ""
+
 #: frappe/utils/legacy_gravatar_cleanup.py:82
 msgid "Invalid action"
 msgstr "Ungültige Aktion"
 
-#: frappe/desk/reportview.py:170
+#: frappe/desk/reportview.py:174
 msgid "Invalid aggregate function"
 msgstr "Ungültige Aggregatfunktion"
 
-#: frappe/desk/reportview.py:210 frappe/desk/reportview.py:213
+#: frappe/desk/reportview.py:214 frappe/desk/reportview.py:217
 #, python-brace-format
 msgid "Invalid aggregate function: {0}"
 msgstr "Ungültige Aggregatfunktion: {0}"
@@ -14436,7 +14445,7 @@ msgstr "Ungültiges Feld für die Gruppierung"
 msgid "Invalid field name {0}"
 msgstr "Ungültiger Feldname {0}"
 
-#: frappe/core/doctype/doctype/doctype.py:1079
+#: frappe/core/doctype/doctype/doctype.py:1080
 #, python-brace-format
 msgid "Invalid fieldname '{0}' in autoname"
 msgstr "Ungültige Feldname &#39;{0}&#39; in auton"
@@ -14527,7 +14536,7 @@ msgstr "Ungültige Werte für Felder:"
 msgid "Invalid wkhtmltopdf version"
 msgstr "Ungültige wkhtmltopdf-Version"
 
-#: frappe/core/doctype/doctype/doctype.py:1542
+#: frappe/core/doctype/doctype/doctype.py:1543
 #, python-brace-format
 msgid "Invalid {0} condition"
 msgstr "Ungültige {0} Bedingung"
@@ -14730,7 +14739,7 @@ msgstr "Ist öffentlich"
 msgid "Is Published Field"
 msgstr "Ist Veröffentlicht Feld"
 
-#: frappe/core/doctype/doctype/doctype.py:1493
+#: frappe/core/doctype/doctype/doctype.py:1494
 msgid "Is Published Field must be a valid fieldname"
 msgstr "Ist Veröffentlicht Feld muss eine gültige Feldname sein"
 
@@ -15214,7 +15223,7 @@ msgid "LDAP Username Field"
 msgstr "LDAP-Feld Benutzername"
 
 #: frappe/integrations/doctype/ldap_settings/ldap_settings.py:310
-#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:431
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:433
 msgid "LDAP is not enabled."
 msgstr "LDAP ist nicht aktiviert."
 
@@ -15855,7 +15864,7 @@ msgstr "Verknüpfter DocType"
 msgid "Link Document Type"
 msgstr "Verknüpfter Dokumenttyp"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:404
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:410
 #: frappe/workflow/doctype/workflow_action/workflow_action.py:202
 msgid "Link Expired"
 msgstr "Link abgelaufen"
@@ -16689,7 +16698,7 @@ msgstr "Höchstzahl automatischer E-Mail-Berichte pro Benutzer"
 msgid "Max signups allowed per hour"
 msgstr "Maximale Anmeldungen pro Stunde"
 
-#: frappe/core/doctype/doctype/doctype.py:1320
+#: frappe/core/doctype/doctype/doctype.py:1321
 #, python-brace-format
 msgid "Max width for type Currency is 100px in row {0}"
 msgstr "Max Breite für Typ Währung ist 100px in Zeile {0}"
@@ -16700,7 +16709,7 @@ msgstr "Max Breite für Typ Währung ist 100px in Zeile {0}"
 msgid "Maximum"
 msgstr "Maximal"
 
-#: frappe/core/doctype/file/file.py:461
+#: frappe/core/doctype/file/file.py:482
 #, python-brace-format
 msgid "Maximum Attachment Limit of {0} has been reached for {1} {2}."
 msgstr "Die Höchstgrenze für Anhänge von {0} wurde für {1} {2} erreicht."
@@ -16976,7 +16985,7 @@ msgstr "Metatitel für SEO"
 msgid "Method"
 msgstr "Methode"
 
-#: frappe/__init__.py:888
+#: frappe/__init__.py:891
 msgid "Method Not Allowed"
 msgstr "Methode nicht erlaubt"
 
@@ -17052,7 +17061,7 @@ msgstr "Fräulein"
 msgid "Missing DocType"
 msgstr "Fehlender DocType"
 
-#: frappe/core/doctype/doctype/doctype.py:1504
+#: frappe/core/doctype/doctype/doctype.py:1505
 msgid "Missing Field"
 msgstr "Fehlendes Feld"
 
@@ -17877,7 +17886,7 @@ msgstr "Neu {0}: {1}"
 msgid "New {} releases for the following apps are available"
 msgstr "Neue {} Versionen für die folgenden Apps sind verfügbar"
 
-#: frappe/core/doctype/user/user.py:829
+#: frappe/core/doctype/user/user.py:849
 #, python-brace-format
 msgid "Newly created user {0} has no roles enabled."
 msgstr "Der neu erstellte Benutzer {0} hat keine aktivierten Rollen."
@@ -18168,7 +18177,7 @@ msgstr "Kein Name für {0} angegeben"
 msgid "No New notifications"
 msgstr "Keine neuen Benachrichtigungen"
 
-#: frappe/core/doctype/doctype/doctype.py:1763
+#: frappe/core/doctype/doctype/doctype.py:1764
 msgid "No Permissions Specified"
 msgstr "Keine Berechtigungen angegeben"
 
@@ -18208,7 +18217,7 @@ msgstr "Keine Ergebnisse"
 msgid "No Results found"
 msgstr "Keine Ergebnisse gefunden"
 
-#: frappe/core/doctype/user/user.py:830
+#: frappe/core/doctype/user/user.py:850
 msgid "No Roles Specified"
 msgstr "Keine Rollen festgelegt"
 
@@ -18220,7 +18229,7 @@ msgstr "Kein Auswahlfeld gefunden"
 msgid "No Suggestions"
 msgstr "Keine Vorschläge"
 
-#: frappe/desk/reportview.py:733
+#: frappe/desk/reportview.py:737
 msgid "No Tags"
 msgstr "Keine Schlagworte"
 
@@ -18371,7 +18380,7 @@ msgstr "Anzahl der Spalten"
 msgid "No of Rows"
 msgstr "Anzahl Zeilen"
 
-#: frappe/__init__.py:1084 frappe/client.py:143 frappe/client.py:185
+#: frappe/__init__.py:1087 frappe/client.py:143 frappe/client.py:185
 #, python-brace-format
 msgid "No permission for {0}"
 msgstr "Keine Berechtigung für {0}"
@@ -18382,7 +18391,7 @@ msgctxt "{0} = verb, {1} = object"
 msgid "No permission to '{0}' {1}"
 msgstr "Keine Berechtigung um '{0}' {1}"
 
-#: frappe/model/db_query.py:1360
+#: frappe/model/db_query.py:1396
 #, python-brace-format
 msgid "No permission to read {0}"
 msgstr "Keine Berechtigung zum Lesen {0}"
@@ -18495,7 +18504,7 @@ msgstr "Normalisierte Kopien"
 msgid "Normalized Query"
 msgstr "Normalisierte Abfrage"
 
-#: frappe/core/doctype/user/user.py:1062 frappe/utils/oauth.py:322
+#: frappe/core/doctype/user/user.py:1105 frappe/utils/oauth.py:322
 #: frappe/website/doctype/web_form/web_form.py:854
 #: frappe/website/doctype/web_form/web_form.py:871
 msgid "Not Allowed"
@@ -18534,10 +18543,10 @@ msgstr "Nicht wie"
 msgid "Not Linked to any record"
 msgstr "Nicht mit jedem Datensatz verknüpft"
 
-#: frappe/__init__.py:971 frappe/app.py:402 frappe/desk/calendar.py:28
-#: frappe/geo/utils.py:103
+#: frappe/__init__.py:974 frappe/app.py:402 frappe/desk/calendar.py:28
 #: frappe/public/js/frappe/web_form/webform_script.js:15
 #: frappe/website/doctype/web_form/web_form.py:990
+#: frappe/website/doctype/web_form/web_form.py:993
 #: frappe/website/page_renderers/not_permitted_page.py:22
 #: frappe/www/login.py:208 frappe/www/qrcode.py:22 frappe/www/qrcode.py:25
 #: frappe/www/qrcode.py:37
@@ -18595,7 +18604,7 @@ msgstr "Nicht verwendet"
 msgid "Not a valid Comma Separated Value (CSV File)"
 msgstr "Keine gültige .csv-Datei"
 
-#: frappe/core/doctype/user/user.py:227
+#: frappe/core/doctype/user/user.py:228
 msgid "Not a valid User Image."
 msgstr "Kein gültiges Benutzerbild."
 
@@ -18617,7 +18626,7 @@ msgstr "Nicht zulässig für {0}: {1}"
 msgid "Not allowed to attach {0} document, please enable Allow Print For {0} in Print Settings"
 msgstr "Das {0} -Dokument darf nicht angehängt werden. Aktivieren Sie in den Druckeinstellungen die Option &quot;Druck für {0} zulassen&quot;"
 
-#: frappe/core/doctype/doctype/doctype.py:342
+#: frappe/core/doctype/doctype/doctype.py:341
 msgid "Not allowed to create custom Virtual DocType."
 msgstr "Das Erstellen eines benutzerdefinierten virtuellen DocTypes ist nicht zulässig."
 
@@ -18641,7 +18650,7 @@ msgstr "Nicht gefunden"
 msgid "Not in Developer Mode"
 msgstr "Nicht im Entwicklungsmodus"
 
-#: frappe/core/doctype/doctype/doctype.py:337
+#: frappe/core/doctype/doctype/doctype.py:336
 msgid "Not in Developer Mode! Set in site_config.json or make 'Custom' DocType."
 msgstr "Nicht im Entwicklungsmodus! In site_config.json erstellen oder \"Benutzerdefiniertes\" DocType erstellen."
 
@@ -18656,12 +18665,17 @@ msgstr "Nicht im Entwicklungsmodus! In site_config.json erstellen oder \"Benutze
 #: frappe/public/js/frappe/views/kanban/kanban_board.bundle.js:67
 #: frappe/website/doctype/web_form/web_form.py:153
 #: frappe/website/doctype/web_form/web_form.py:939
-#: frappe/website/doctype/web_form/web_form.py:1009
+#: frappe/website/doctype/web_form/web_form.py:1012
 #: frappe/website/js/website.js:97
 msgid "Not permitted"
 msgstr "Nicht gestattet"
 
-#: frappe/model/db_query.py:1634
+#: frappe/model/db_query.py:996
+#, python-brace-format
+msgid "Not permitted to filter by {0}"
+msgstr ""
+
+#: frappe/model/db_query.py:1670
 #, python-brace-format
 msgid "Not permitted to sort or group by {0}"
 msgstr "Sortieren oder Gruppieren nach {0} ist nicht zulässig"
@@ -18952,7 +18966,7 @@ msgstr "Anzahl der Gruppen"
 msgid "Number of Queries"
 msgstr "Anzahl der Abfragen"
 
-#: frappe/core/doctype/doctype/doctype.py:442
+#: frappe/core/doctype/doctype/doctype.py:441
 #: frappe/public/js/frappe/doctype/index.js:66
 #, python-brace-format
 msgid "Number of attachment fields are more than {}, limit updated to {}."
@@ -19248,7 +19262,7 @@ msgstr "Eine untergeordnete Seiten mit dem Namen {0} existiert bereits im Bereic
 msgid "Only 200 inserts allowed in one request"
 msgstr "Nur 200 Einsätze in einem Anfrage erlaubt"
 
-#: frappe/email/doctype/email_queue/email_queue.py:94
+#: frappe/email/doctype/email_queue/email_queue.py:95
 msgid "Only Administrator can delete Email Queue"
 msgstr "Nur Administrator kann E-Mail-Queue löschen"
 
@@ -19269,7 +19283,7 @@ msgstr "Nur der Administrator darf den Recorder verwenden"
 msgid "Only Allow Edit For"
 msgstr "Änderungen nur zulassen für"
 
-#: frappe/core/doctype/doctype/doctype.py:1598
+#: frappe/core/doctype/doctype/doctype.py:1599
 msgid "Only Options allowed for Data field are:"
 msgstr "Für das Datenfeld sind nur folgende Optionen zulässig:"
 
@@ -19278,7 +19292,7 @@ msgstr "Für das Datenfeld sind nur folgende Optionen zulässig:"
 msgid "Only Send Records Updated in Last X Hours"
 msgstr "Nur Send Records aktualisiert in den letzten X Stunden"
 
-#: frappe/core/doctype/file/file.py:202
+#: frappe/core/doctype/file/file.py:223
 msgid "Only System Managers can make this file public."
 msgstr "Nur Systemadministratoren können diese Datei öffentlich machen."
 
@@ -19320,11 +19334,11 @@ msgstr "Es kann nur eine {0} als primäre festgelegt werden."
 msgid "Only pending invitations can be resent"
 msgstr "Es können nur ausstehende Einladungen erneut versendet werden"
 
-#: frappe/desk/reportview.py:381
+#: frappe/desk/reportview.py:385
 msgid "Only reports of type Report Builder can be deleted"
 msgstr "Nur Berichte aus dem Berichterstellungswerkzeug können gelöscht werden"
 
-#: frappe/desk/reportview.py:341
+#: frappe/desk/reportview.py:345
 msgid "Only reports of type Report Builder can be edited"
 msgstr "Nur Berichte aus dem Berichterstellungswerkzeug können bearbeitet werden"
 
@@ -19510,7 +19524,7 @@ msgstr "Option 2"
 msgid "Option 3"
 msgstr "Option 3"
 
-#: frappe/core/doctype/doctype/doctype.py:1616
+#: frappe/core/doctype/doctype/doctype.py:1617
 #, python-brace-format
 msgid "Option {0} for field {1} is not a child table"
 msgstr "Option {0} für Feld {1} ist keine untergeordnete Tabelle"
@@ -19551,7 +19565,7 @@ msgstr "Optional: Der Alarm wird gesendet, wenn dieser Ausdruck wahr ist"
 msgid "Options"
 msgstr "Optionen"
 
-#: frappe/core/doctype/doctype/doctype.py:1345
+#: frappe/core/doctype/doctype/doctype.py:1346
 msgid "Options 'Dynamic Link' type of field must point to another Link Field with options as 'DocType'"
 msgstr "\"Dynamic Link\"-Feldtyp aus \"Optionen\" muss auf ein anderes Verknüpfungsfeld mit Optionen wie \"DocType\" zeigen"
 
@@ -19560,7 +19574,7 @@ msgstr "\"Dynamic Link\"-Feldtyp aus \"Optionen\" muss auf ein anderes Verknüpf
 msgid "Options Help"
 msgstr "Hilfe zu Optionen"
 
-#: frappe/core/doctype/doctype/doctype.py:1638
+#: frappe/core/doctype/doctype/doctype.py:1639
 msgid "Options for Rating field can range from 3 to 10"
 msgstr "Optionen für Bewertungsfeld können zwischen 3 und 10 liegen"
 
@@ -19568,7 +19582,7 @@ msgstr "Optionen für Bewertungsfeld können zwischen 3 und 10 liegen"
 msgid "Options for select. Each option on a new line."
 msgstr "Optionen zum Auswählen. Jede Option in einer neuen Zeile."
 
-#: frappe/core/doctype/doctype/doctype.py:1361
+#: frappe/core/doctype/doctype/doctype.py:1362
 #, python-brace-format
 msgid "Options for {0} must be set before setting the default value."
 msgstr "Optionen für {0} müssen festgelegt werden, bevor der Standardwert festgelegt wird."
@@ -19966,11 +19980,11 @@ msgstr "Übergeordnetes Feld"
 
 #. Label of a Data field in DocType 'DocType'
 #: frappe/core/doctype/doctype/doctype.json:483
-#: frappe/core/doctype/doctype/doctype.py:927
+#: frappe/core/doctype/doctype/doctype.py:928
 msgid "Parent Field (Tree)"
 msgstr "Übergeordnetes Feld (Baum)"
 
-#: frappe/core/doctype/doctype/doctype.py:933
+#: frappe/core/doctype/doctype/doctype.py:934
 msgid "Parent Field must be a valid fieldname"
 msgstr "Das übergeordnete Feld muss ein gültiger Feldname sein"
 
@@ -19979,7 +19993,7 @@ msgstr "Das übergeordnete Feld muss ein gültiger Feldname sein"
 msgid "Parent Label"
 msgstr "Übergeordnete Bezeichnung"
 
-#: frappe/core/doctype/doctype/doctype.py:1175
+#: frappe/core/doctype/doctype/doctype.py:1176
 msgid "Parent Missing"
 msgstr "Stammeintrag fehlt"
 
@@ -20065,7 +20079,7 @@ msgstr "Passiv"
 msgid "Password"
 msgstr "Passwort"
 
-#: frappe/core/doctype/user/user.py:409 frappe/core/doctype/user/user.py:1138
+#: frappe/core/doctype/user/user.py:410 frappe/core/doctype/user/user.py:1181
 msgid "Password Reset"
 msgstr "Passwort zurücksetzen"
 
@@ -20100,7 +20114,7 @@ msgstr "Passwort fehlt im E-Mail-Konto"
 msgid "Password not found for {0} {1} {2}"
 msgstr "Passwort für {0} {1} {2} nicht gefunden"
 
-#: frappe/core/doctype/user/user.py:1299
+#: frappe/core/doctype/user/user.py:1342
 msgid "Password requirements not met"
 msgstr "Passwortanforderungen nicht erfüllt"
 
@@ -20112,7 +20126,7 @@ msgstr "Passwort gesetzt"
 msgid "Password size exceeded the maximum allowed size"
 msgstr "Passwort überschreitet die maximal zulässige Länge"
 
-#: frappe/core/doctype/user/user.py:911
+#: frappe/core/doctype/user/user.py:931
 msgid "Password size exceeded the maximum allowed size."
 msgstr "Passwort überschreitet die maximal zulässige Länge."
 
@@ -20340,8 +20354,8 @@ msgstr "Berechtigungsart"
 msgid "Permissions"
 msgstr "Berechtigungen"
 
-#: frappe/core/doctype/doctype/doctype.py:1854
-#: frappe/core/doctype/doctype/doctype.py:1864
+#: frappe/core/doctype/doctype/doctype.py:1855
+#: frappe/core/doctype/doctype/doctype.py:1865
 msgid "Permissions Error"
 msgstr "Berechtigungsfehler"
 
@@ -20509,7 +20523,7 @@ msgstr "Bitte füge einen Betreff zu deiner E-Mail hinzu"
 msgid "Please add a valid comment."
 msgstr "Bitte fügen Sie einen gültigen Kommentar hinzu."
 
-#: frappe/core/doctype/user/user.py:1109
+#: frappe/core/doctype/user/user.py:1152
 msgid "Please ask your administrator to verify your sign-up"
 msgstr "Bitte fragen Sie Ihren Administrator Ihre Anmeldung bis zum überprüfen"
 
@@ -20539,7 +20553,7 @@ msgstr "Bitte überprüfen Sie die für das Dashboard-Diagramm festgelegten Filt
 msgid "Please check the value of \"Fetch From\" set for field {0}"
 msgstr "Bitte überprüfen Sie den Wert von &quot;Abrufen von&quot; für Feld {0}"
 
-#: frappe/core/doctype/user/user.py:1107
+#: frappe/core/doctype/user/user.py:1150
 msgid "Please check your email for verification"
 msgstr "Bitte überprüfen Sie Ihren Posteingang. Wir haben Ihnen eine E-Mail mit einer Bitte um Bestätigung geschickt."
 
@@ -20781,7 +20795,7 @@ msgstr "Bitte wählen Sie einen gültigen Datumsfilter"
 msgid "Please select applicable Doctypes"
 msgstr "Bitte zutreffende Doctypes auswählen"
 
-#: frappe/model/db_query.py:1596
+#: frappe/model/db_query.py:1632
 #, python-brace-format
 msgid "Please select atleast 1 column from {0} to sort/group"
 msgstr "Bitte wählen Sie atleast 1 Spalte von {0} sortieren / Gruppe"
@@ -20825,7 +20839,7 @@ msgstr "Bitte Filter einstellen"
 msgid "Please set filters value in Report Filter table."
 msgstr "Bitte setzen Sie Filter Wert in Berichtsfiltertabelle."
 
-#: frappe/model/naming.py:569
+#: frappe/model/naming.py:572
 msgid "Please set the document name"
 msgstr "Bitte geben Sie den Dokumentnamen ein"
 
@@ -20845,7 +20859,7 @@ msgstr "Bitte richten Sie SMS ein, bevor Sie es als Authentifizierungsmethode ü
 msgid "Please setup a message first"
 msgstr "Bitte richten Sie zuerst eine Nachricht ein"
 
-#: frappe/core/doctype/user/user.py:374
+#: frappe/core/doctype/user/user.py:375
 msgid "Please setup default outgoing Email Account from Settings > Email Account"
 msgstr "Bitte legen Sie das Standard-E-Mail-Konto unter Einstellungen > E-Mail-Konto fest"
 
@@ -21036,12 +21050,12 @@ msgstr "Beiträge abgelegt unter {0}"
 msgid "Precision"
 msgstr "Genauigkeit"
 
-#: frappe/core/doctype/doctype/doctype.py:1647
+#: frappe/core/doctype/doctype/doctype.py:1648
 #, python-brace-format
 msgid "Precision ({0}) for {1} cannot be greater than its length ({2})."
 msgstr "Die Genauigkeit ({0}) für {1} darf nicht größer als die Länge ({2}) sein."
 
-#: frappe/core/doctype/doctype/doctype.py:1378
+#: frappe/core/doctype/doctype/doctype.py:1379
 msgid "Precision should be between 1 and 6"
 msgstr "Genauigkeit sollte zwischen 1 und 6 liegen"
 
@@ -21508,7 +21522,7 @@ msgstr "Fahre dennoch fort"
 msgid "Processing"
 msgstr "wird bearbeitet"
 
-#: frappe/email/doctype/email_queue/email_queue.py:477
+#: frappe/email/doctype/email_queue/email_queue.py:507
 msgid "Processing..."
 msgstr "Wird bearbeitet..."
 
@@ -21578,7 +21592,7 @@ msgstr "Eigenschaftstyp"
 msgid "Protect Attached Files"
 msgstr "Angehängte Dateien schützen"
 
-#: frappe/core/doctype/file/file.py:647
+#: frappe/core/doctype/file/file.py:675
 msgid "Protected File"
 msgstr "Geschützte Datei"
 
@@ -21636,7 +21650,7 @@ msgstr "Öffentliche Dateien (MB)"
 msgid "Public Files Backup:"
 msgstr "Backup der öffentlichen Dateien:"
 
-#: frappe/core/doctype/security_settings/security_settings.py:104
+#: frappe/core/doctype/security_settings/security_settings.py:102
 msgid "Public Policy URL must start with https://"
 msgstr "Die URL der öffentlichen Richtlinie muss mit https:// beginnen"
 
@@ -22259,7 +22273,7 @@ msgstr "Empfohlener Index für Rekorder"
 msgid "Records for following doctypes will be filtered"
 msgstr "Datensätze für folgende Dokumenttypen werden gefiltert"
 
-#: frappe/core/doctype/doctype/doctype.py:1586
+#: frappe/core/doctype/doctype/doctype.py:1587
 msgid "Recursive Fetch From"
 msgstr "Rekursives Abrufen von"
 
@@ -22598,7 +22612,7 @@ msgstr "Aktualisiere"
 msgid "Refreshing..."
 msgstr "Aktualisiere..."
 
-#: frappe/core/doctype/user/user.py:1069
+#: frappe/core/doctype/user/user.py:1112
 msgid "Registered but disabled"
 msgstr "Registrierte aber deaktiviert"
 
@@ -22781,7 +22795,7 @@ msgstr "Feldname umbenennen"
 msgid "Rename {0}"
 msgstr "{0} umbenennen"
 
-#: frappe/core/doctype/doctype/doctype.py:702
+#: frappe/core/doctype/doctype/doctype.py:703
 msgid "Renamed files and replaced code in controllers, please check!"
 msgstr "Umbenannte Dateien und ersetzter Code in Controllern, bitte überprüfen!"
 
@@ -23025,7 +23039,7 @@ msgstr "Berichtstyp"
 msgid "Report View"
 msgstr "Berichtsansicht"
 
-#: frappe/core/doctype/doctype/doctype.py:1829
+#: frappe/core/doctype/doctype/doctype.py:1830
 msgid "Report cannot be set for Single types"
 msgstr "Bericht kann nicht für Einzel-Typen festgelegt werden"
 
@@ -23069,7 +23083,7 @@ msgstr "Berichte mit mehr als 10 Spalten sehen im Querformat besser aus."
 msgid "Report {0}"
 msgstr "Bericht {0}"
 
-#: frappe/desk/reportview.py:388
+#: frappe/desk/reportview.py:392
 #, python-brace-format
 msgid "Report {0} deleted"
 msgstr "Bericht {0} gelöscht"
@@ -23079,7 +23093,7 @@ msgstr "Bericht {0} gelöscht"
 msgid "Report {0} is disabled"
 msgstr "Bericht {0} ist deaktiviert"
 
-#: frappe/desk/reportview.py:365
+#: frappe/desk/reportview.py:369
 #, python-brace-format
 msgid "Report {0} saved"
 msgstr "Bericht {0} gespeichert"
@@ -23596,7 +23610,7 @@ msgstr "Rollenprofil"
 msgid "Role and Level"
 msgstr "Rolle und Ebene"
 
-#: frappe/core/doctype/user/user.py:323
+#: frappe/core/doctype/user/user.py:324
 #, python-brace-format
 msgid "Role has been set as per the user type {0}"
 msgstr "Die Rolle wurde gemäß Benutzertyp {0} festgelegt"
@@ -23725,8 +23739,8 @@ msgstr "Zeile"
 msgid "Row #"
 msgstr "Zeile #"
 
-#: frappe/core/doctype/doctype/doctype.py:1852
-#: frappe/core/doctype/doctype/doctype.py:1862
+#: frappe/core/doctype/doctype/doctype.py:1853
+#: frappe/core/doctype/doctype/doctype.py:1863
 #, python-brace-format
 msgid "Row # {0}: Non administrator user can not set the role {1} to the custom doctype"
 msgstr "Zeile # {0}: Nicht-Administrator-Benutzer können die Rolle {1} nicht auf den benutzerdefinierten Doctype einstellen"
@@ -23736,7 +23750,7 @@ msgstr "Zeile # {0}: Nicht-Administrator-Benutzer können die Rolle {1} nicht au
 msgid "Row #{0}:"
 msgstr "Zeile #{0}:"
 
-#: frappe/core/doctype/doctype/doctype.py:503
+#: frappe/core/doctype/doctype/doctype.py:502
 #, python-brace-format
 msgid "Row #{}: Fieldname is required"
 msgstr "Zeile #{}: Feldname ist erforderlich"
@@ -24371,7 +24385,7 @@ msgstr "Suchergebnisse für"
 msgid "Search by filename or extension"
 msgstr "Nach Dateiname oder Endung suchen"
 
-#: frappe/core/doctype/doctype/doctype.py:1445
+#: frappe/core/doctype/doctype/doctype.py:1446
 #, python-brace-format
 msgid "Search field {0} is not valid"
 msgstr "Suchfeld {0} ist nicht gültig"
@@ -24473,11 +24487,11 @@ msgstr "Titel des Abschnitts"
 msgid "Section must have at least one column"
 msgstr "Abschnitt muss mindestens eine Spalte enthalten"
 
-#: frappe/core/doctype/user/user.py:1466
+#: frappe/core/doctype/user/user.py:1509
 msgid "Security Alert: Your account is being impersonated"
 msgstr "Sicherheitswarnung: Ihr Konto wird imitiert"
 
-#: frappe/core/doctype/user/user.py:296
+#: frappe/core/doctype/user/user.py:297
 msgid "Security Alert: Your password has been changed."
 msgstr "Sicherheitswarnung: Ihr Passwort wurde geändert."
 
@@ -24798,11 +24812,11 @@ msgstr "Wählen Sie ein Feld aus, um seine Eigenschaften zu bearbeiten."
 msgid "Select a group {0} first."
 msgstr "Wählen Sie zuerst ein Gruppe {0} aus."
 
-#: frappe/core/doctype/doctype/doctype.py:1962
+#: frappe/core/doctype/doctype/doctype.py:1963
 msgid "Select a valid Sender Field for creating documents from Email"
 msgstr "Wählen Sie ein gültiges Absenderfeld zum Erstellen von Dokumenten aus E-Mail"
 
-#: frappe/core/doctype/doctype/doctype.py:1946
+#: frappe/core/doctype/doctype/doctype.py:1947
 msgid "Select a valid Subject field for creating documents from Email"
 msgstr "Wählen Sie ein gültiges Betrefffeld zum Erstellen von Dokumenten aus E-Mail"
 
@@ -25125,7 +25139,7 @@ msgstr "Absender E-Mail"
 msgid "Sender Email Field"
 msgstr "Absender-E-Mail-Feld"
 
-#: frappe/core/doctype/doctype/doctype.py:1965
+#: frappe/core/doctype/doctype/doctype.py:1966
 msgid "Sender Field should have Email in options"
 msgstr "Das Absenderfeld sollte E-Mail-Optionen enthalten"
 
@@ -25222,7 +25236,7 @@ msgstr "Nummernkreis aktualisiert für {}"
 msgid "Series counter for {} updated to {} successfully"
 msgstr "Nummernkreis-Zähler für {} erfolgreich auf {} aktualisiert"
 
-#: frappe/core/doctype/doctype/doctype.py:1103
+#: frappe/core/doctype/doctype/doctype.py:1104
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.py:170
 #, python-brace-format
 msgid "Series {0} already used in {1}"
@@ -26050,7 +26064,7 @@ msgstr "Sidebar und Kommentare"
 msgid "Sign Up and Confirmation"
 msgstr "Anmeldung und Bestätigung"
 
-#: frappe/core/doctype/user/user.py:1062
+#: frappe/core/doctype/user/user.py:1105
 msgid "Sign Up is disabled"
 msgstr "Die Registrierung ist deaktiviert"
 
@@ -26383,7 +26397,7 @@ msgstr "Optionen sortieren"
 msgid "Sort Order"
 msgstr "Sortierung"
 
-#: frappe/core/doctype/doctype/doctype.py:1528
+#: frappe/core/doctype/doctype/doctype.py:1529
 #, python-brace-format
 msgid "Sort field {0} must be a valid fieldname"
 msgstr "Sortierfeld {0} muss ein gültiger Feldname sein"
@@ -26462,7 +26476,7 @@ msgstr "Geben Sie die Domänen oder Ursprünge an, die dieses Formular einbetten
 msgid "Splash Image"
 msgstr "Splash-Bild"
 
-#: frappe/desk/reportview.py:478
+#: frappe/desk/reportview.py:482
 #: frappe/public/js/frappe/web_form/web_form_list.js:197
 #: frappe/templates/print_formats/standard_macros.html:44
 msgid "Sr"
@@ -26499,7 +26513,7 @@ msgstr "Standard"
 msgid "Standard DocType can not be deleted."
 msgstr "Standard DocType kann nicht gelöscht werden."
 
-#: frappe/core/doctype/doctype/doctype.py:230
+#: frappe/core/doctype/doctype/doctype.py:229
 msgid "Standard DocType cannot have default print format, use Customize Form"
 msgstr "Standard DocType kann kein Standard-Druckformat haben, verwenden Sie Formular anpassen"
 
@@ -26519,11 +26533,11 @@ msgstr "Standard-Druckformat kann nicht aktualisiert werden"
 msgid "Standard Print Style cannot be changed. Please duplicate to edit."
 msgstr "Standard Print Style kann nicht geändert werden. Bitte duplizieren, um zu bearbeiten."
 
-#: frappe/desk/reportview.py:378
+#: frappe/desk/reportview.py:382
 msgid "Standard Reports cannot be deleted"
 msgstr "Standardberichte können nicht gelöscht werden"
 
-#: frappe/desk/reportview.py:338
+#: frappe/desk/reportview.py:342
 msgid "Standard Reports cannot be edited"
 msgstr "Standard-Berichte können nicht bearbeitet werden"
 
@@ -26826,7 +26840,7 @@ msgstr "Gerade Reihen von Tasten sind leicht zu erraten"
 msgid "Strip EXIF tags from uploaded images"
 msgstr "Exif-Daten von hochgeladenen Bildern entfernen"
 
-#: frappe/public/js/frappe/form/controls/password.js:89
+#: frappe/public/js/frappe/form/controls/password.js:91
 msgid "Strong"
 msgstr "Stark"
 
@@ -26901,7 +26915,7 @@ msgstr "Betreff"
 msgid "Subject Field"
 msgstr "Themenfeld"
 
-#: frappe/core/doctype/doctype/doctype.py:1955
+#: frappe/core/doctype/doctype/doctype.py:1956
 msgid "Subject Field type should be Data, Text, Long Text, Small Text, Text Editor"
 msgstr "Betreff Der Feldtyp sollte Daten, Text, Langtext, Kleiner Text, Texteditor sein"
 
@@ -27170,7 +27184,7 @@ msgstr "Optimierungen vorschlagen"
 msgid "Suggested Indexes"
 msgstr "Vorgeschlagene Indizes"
 
-#: frappe/core/doctype/user/user.py:720
+#: frappe/core/doctype/user/user.py:740
 #, python-brace-format
 msgid "Suggested Username: {0}"
 msgstr "Empfohlener Benutzername: {0}"
@@ -27603,7 +27617,7 @@ msgstr "Tabellenfeld"
 msgid "Table Fieldname"
 msgstr "Tabellenfeldname"
 
-#: frappe/core/doctype/doctype/doctype.py:1181
+#: frappe/core/doctype/doctype/doctype.py:1182
 msgid "Table Fieldname Missing"
 msgstr "Tabellenfeldname fehlt"
 
@@ -27621,7 +27635,7 @@ msgstr "HTML-Tabelle"
 msgid "Table MultiSelect"
 msgstr "Tabelle MultiSelect"
 
-#: frappe/desk/search.py:349
+#: frappe/desk/search.py:347
 #, python-brace-format
 msgid "Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 msgstr "Table MultiSelect erfordert eine Tabelle mit mindestens einem Link-Feld, aber es wurde keines in {0} gefunden"
@@ -27747,7 +27761,7 @@ msgstr "Vorlagenwarnungen"
 msgid "Templates"
 msgstr "Vorlagen"
 
-#: frappe/core/doctype/user/user.py:1075
+#: frappe/core/doctype/user/user.py:1118
 msgid "Temporarily Disabled"
 msgstr "Zeitweise nicht verfügbar"
 
@@ -27873,12 +27887,12 @@ msgstr "Die Client-ID, die Sie in der Google Cloud Console unter <a href=\"https
 msgid "The Condition '{0}' is invalid"
 msgstr "Der Zustand &#39;{0}&#39; ist ungültig"
 
-#: frappe/core/doctype/file/file.py:983
+#: frappe/core/doctype/file/file.py:1011
 msgid "The File URL does not belong to this File record"
 msgstr "Die Datei-URL gehört nicht zu diesem Datei-Datensatz."
 
-#: frappe/core/doctype/file/file.py:216 frappe/core/doctype/file/file.py:223
-#: frappe/core/doctype/file/file.py:333 frappe/core/doctype/file/file.py:339
+#: frappe/core/doctype/file/file.py:237 frappe/core/doctype/file/file.py:244
+#: frappe/core/doctype/file/file.py:354 frappe/core/doctype/file/file.py:360
 msgid "The File URL you've entered is incorrect"
 msgstr "Die eingegebene Datei-URL ist falsch"
 
@@ -27890,7 +27904,7 @@ msgstr "Das nächste geplante Datum kann nicht später sein als das Enddatum."
 msgid "The Push Relay Server URL key (`push_relay_server_url`) is missing in your site config"
 msgstr "Der Schlüssel für die Push-Relay-Server-URL (`push_relay_server_url`) fehlt in Ihrer Website-Konfiguration"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:366
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:372
 msgid "The User record for this request has been auto-deleted due to inactivity by system admins."
 msgstr "Der Benutzerdatensatz für diese Anfrage wurde aufgrund der Inaktivität der Systemadministratoren automatisch gelöscht."
 
@@ -27960,17 +27974,17 @@ msgstr "Der ausgewählte Dokumenttyp ist eine untergeordnete Tabelle, daher ist 
 msgid "The email button is enabled for the user in the document."
 msgstr "Die E-Mail-Schaltfläche ist für den Benutzer im Dokument aktiviert."
 
-#: frappe/desk/search.py:361
+#: frappe/desk/search.py:359
 #, python-brace-format
 msgid "The field {0} in {1} does not allow ignoring user permissions"
 msgstr "Das Feld {0} in {1} erlaubt es nicht, Benutzerberechtigungen zu ignorieren"
 
-#: frappe/desk/search.py:374
+#: frappe/desk/search.py:372
 #, python-brace-format
 msgid "The field {0} in {1} links to {2} and not {3}"
 msgstr "Das Feld {0} in {1} verweist auf {2} und nicht auf {3}"
 
-#: frappe/core/doctype/file/file.py:265
+#: frappe/core/doctype/file/file.py:286
 msgid "The fieldname you've specified in Attached To Field is invalid"
 msgstr "Der Feldname, den Sie im Angehängten Feld angegeben haben, ist ungültig"
 
@@ -28037,7 +28051,7 @@ msgstr "Das Passwort Ihres Kontos ist abgelaufen."
 msgid "The print button is enabled for the user in the document."
 msgstr "Die Schaltfläche „Drucken“ ist für den Benutzer in dem Dokument aktiviert."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:396
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:402
 #, python-brace-format
 msgid "The process for deletion of {0} data associated with {1} has been initiated."
 msgstr "Der Löschvorgang für {0} Daten, die mit {1} verknüpft sind, wurde eingeleitet."
@@ -28056,11 +28070,11 @@ msgstr "Die Projektnummer aus der Google Cloud Console unter <a href=\"https://c
 msgid "The report you requested has been generated.<br><br>Click here to download:<br><a href='{0}'>{0}</a><br><br>This link will expire in {1} hours."
 msgstr "Der von Ihnen angeforderte Bericht wurde generiert.<br><br>Klicken Sie hier, um ihn herunterzuladen:<br><a href='{0}'>{0}</a><br><br>Dieser Link läuft in {1} Stunden ab."
 
-#: frappe/core/doctype/user/user.py:1033
+#: frappe/core/doctype/user/user.py:1053
 msgid "The reset password link has been expired"
 msgstr "Der Link zum Zurücksetzen des Passworts ist abgelaufen"
 
-#: frappe/core/doctype/user/user.py:1035
+#: frappe/core/doctype/user/user.py:1055
 msgid "The reset password link has either been used before or is invalid"
 msgstr "Der Link zum Zurücksetzen des Passworts wurde bereits verwendet oder ist ungültig"
 
@@ -28183,7 +28197,7 @@ msgstr "Es gibt bereits {0} mit denselben Filtern in der Warteschlange:"
 msgid "There can be only 9 Page Break fields in a Web Form"
 msgstr "Es dürfen höchstens 9 Seitenumbrüche in einem Webformular vorkommen"
 
-#: frappe/core/doctype/doctype/doctype.py:1421
+#: frappe/core/doctype/doctype/doctype.py:1422
 msgid "There can be only one Fold in a form"
 msgstr "Es darf nur einen Falz in einem Formular geben"
 
@@ -28200,7 +28214,7 @@ msgstr "Es gibt keine zu exportierenden Daten"
 msgid "There is nothing new to show you right now."
 msgstr "Es gibt im Moment nichts Neues zu sehen."
 
-#: frappe/core/doctype/file/file.py:799 frappe/utils/file_manager.py:384
+#: frappe/core/doctype/file/file.py:827 frappe/utils/file_manager.py:384
 #, python-brace-format
 msgid "There is some problem with the file url: {0}"
 msgstr "Es gibt irgend ein Problem mit der Datei-URL: {0}"
@@ -28276,11 +28290,11 @@ msgstr "Drittpartei-Authentifizierung"
 msgid "This Currency is disabled. Enable to use in transactions"
 msgstr "Diese Währung ist deaktiviert. Aktivieren, um in Transaktionen zu verwenden"
 
-#: frappe/geo/utils.py:90
+#: frappe/geo/utils.py:86
 msgid "This Doctype does not contain latitude and longitude fields"
 msgstr "Dieser Doctype enthält keine Felder für Breiten- und Längengrade"
 
-#: frappe/geo/utils.py:73
+#: frappe/geo/utils.py:70
 msgid "This Doctype does not contain location fields"
 msgstr "Dieser DocType enthält keine Standortfelder"
 
@@ -28292,7 +28306,7 @@ msgstr "Dieser Kanbantafel wird privat"
 msgid "This Month"
 msgstr "Diesen Monat"
 
-#: frappe/core/doctype/file/file.py:521
+#: frappe/core/doctype/file/file.py:542
 msgid "This PDF cannot be uploaded as it contains unsafe content."
 msgstr "Dieses PDF kann nicht hochgeladen werden, da es unsichere Inhalte enthält."
 
@@ -28320,7 +28334,7 @@ msgstr "Dieses Jahr"
 msgid "This action is irreversible. Do you wish to continue?"
 msgstr "Diese Aktion ist unumkehrbar. Möchten Sie fortfahren?"
 
-#: frappe/__init__.py:967
+#: frappe/__init__.py:970
 #, python-brace-format
 msgid "This action is only allowed for {}"
 msgstr "Diese Aktion ist nur für {} zulässig"
@@ -28349,7 +28363,7 @@ msgstr "Dieses Diagramm steht allen Benutzern zur Verfügung, wenn dies festgele
 msgid "This doctype has no orphan fields to trim"
 msgstr "Dieser Doctype hat keine verwaisten Felder zum Kürzen"
 
-#: frappe/core/doctype/doctype/doctype.py:1049
+#: frappe/core/doctype/doctype/doctype.py:1050
 msgid "This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
 msgstr "Dieser Doctype hat anstehende Migrationen. Führen Sie 'bench migrate' aus, bevor Sie den Doctype ändern, damit die Änderungen nicht verloren gehen."
 
@@ -28416,9 +28430,9 @@ msgstr "Dieses Feld wird nur angezeigt, wenn der hier definierte Feldname Wert h
 "eval:doc.myfield=='Mein Wert'\n"
 "eval:doc.age&gt;18"
 
-#: frappe/core/doctype/file/file.py:646
-msgid "This file is attached to a protected document and cannot be deleted."
-msgstr "Diese Datei ist an ein geschütztes Dokument angehängt und kann nicht gelöscht werden."
+#: frappe/core/doctype/file/file.py:674
+msgid "This file is attached to a protected document and cannot be changed or deleted."
+msgstr ""
 
 #: frappe/public/js/frappe/file_uploader/FilePreview.vue:76
 msgid "This file is public and can be accessed by anyone, even without logging in. Mark it private to limit access."
@@ -28498,7 +28512,7 @@ msgstr "Dies ist ähnlich wie bei einem häufig verwendeten Passwort."
 msgid "This is the number of the last created transaction with this prefix"
 msgstr "Dies ist die Nummer der letzten erstellten Transaktion mit diesem Präfix"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:405
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:411
 msgid "This link has already been activated for verification."
 msgstr "Dieser Link wurde bereits zur Überprüfung aktiviert."
 
@@ -28538,7 +28552,7 @@ msgstr "Dieser Bericht wurde am {0} erstellt."
 msgid "This report was generated {0}."
 msgstr "Dieser Bericht wurde {0} generiert."
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:118
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:119
 msgid "This request has not yet been approved by the user."
 msgstr "Diese Anfrage wurde vom Benutzer noch nicht genehmigt."
 
@@ -28598,7 +28612,7 @@ msgstr "Dadurch wird diese Tour zurückgesetzt und für alle Benutzer sichtbar. 
 msgid "This will terminate the job immediately and might be dangerous, are you sure? "
 msgstr "Das wird den Auftrag sofort beenden und könnte gefährlich sein, sind Sie sicher? "
 
-#: frappe/core/doctype/user/user.py:1308
+#: frappe/core/doctype/user/user.py:1351
 msgid "Throttled"
 msgstr "Gedrosselt"
 
@@ -28748,11 +28762,11 @@ msgstr "Timeline-Links"
 msgid "Timeline Name"
 msgstr "Timeline-Name"
 
-#: frappe/core/doctype/doctype/doctype.py:1516
+#: frappe/core/doctype/doctype/doctype.py:1517
 msgid "Timeline field must be a Link or Dynamic Link"
 msgstr "Timeline-Bereich muss einen Link oder Dynamic Link sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1512
+#: frappe/core/doctype/doctype/doctype.py:1513
 msgid "Timeline field must be a valid fieldname"
 msgstr "Timeline-Feld muss eine gültige Feldname sein"
 
@@ -28853,7 +28867,7 @@ msgstr "Bezeichnungs-Feld"
 msgid "Title Prefix"
 msgstr "Titel-Präfix"
 
-#: frappe/core/doctype/doctype/doctype.py:1453
+#: frappe/core/doctype/doctype/doctype.py:1454
 msgid "Title field must be a valid fieldname"
 msgstr "Bezeichnungsfeld muss ein gültiger Feldname sein"
 
@@ -29102,7 +29116,7 @@ msgstr "Zu viele Hintergrundjobs in der Warteschlange ({0}). Bitte versuchen Sie
 msgid "Too many requests. Please try again later."
 msgstr "Zu viele Anfragen. Bitte versuchen Sie es später erneut."
 
-#: frappe/core/doctype/user/user.py:1077
+#: frappe/core/doctype/user/user.py:1120
 msgid "Too many users signed up recently, so the registration is disabled. Please try back in an hour"
 msgstr "Zu viele Benutzer unterzeichnete vor kurzem, also die Registrierung ist deaktiviert. Bitte versuchen Sie es in einer Stunde zurück"
 
@@ -29613,7 +29627,7 @@ msgstr "URIs für den Empfang des Autorisierungscodes, sobald der Benutzer den Z
 msgid "URL"
 msgstr "URL"
 
-#: frappe/core/doctype/security_settings/security_settings.py:116
+#: frappe/core/doctype/security_settings/security_settings.py:114
 msgid "URL contact must start with https://"
 msgstr "URL-Kontakt muss mit https:// beginnen"
 
@@ -29622,7 +29636,7 @@ msgstr "URL-Kontakt muss mit https:// beginnen"
 msgid "URL for documentation or help"
 msgstr "URL für Dokumentation oder Hilfe"
 
-#: frappe/core/doctype/file/file.py:350
+#: frappe/core/doctype/file/file.py:371
 msgid "URL must start with http:// or https://"
 msgstr "URL muss mit http:// oder https:// beginnen"
 
@@ -29675,7 +29689,7 @@ msgstr "Sie können keine E-Mail senden, weil ein E-Mail-Konto fehlt. Bitte rich
 msgid "Unable to update event"
 msgstr "Ereignis kann nicht aktualisiert werden"
 
-#: frappe/core/doctype/file/file.py:610
+#: frappe/core/doctype/file/file.py:631
 #, python-brace-format
 msgid "Unable to write file format for {0}"
 msgstr "Das Dateiformat für {0} kann nicht geschrieben werden."
@@ -29787,7 +29801,7 @@ msgstr "Auswahl aufheben"
 msgid "Unshared"
 msgstr "Nicht geteilt"
 
-#: frappe/email/queue.py:67
+#: frappe/email/queue.py:70
 msgid "Unsubscribe"
 msgstr "Abmelden"
 
@@ -29807,7 +29821,7 @@ msgstr "Abmelden Param"
 #: frappe/contacts/doctype/contact/contact.json:169
 #: frappe/core/doctype/user/user.json:184
 #: frappe/email/doctype/email_group_member/email_group_member.json:39
-#: frappe/email/queue.py:123
+#: frappe/email/queue.py:134
 msgid "Unsubscribed"
 msgstr "Abgemeldet"
 
@@ -29954,7 +29968,7 @@ msgctxt "Freeze message while updating a document"
 msgid "Updating"
 msgstr "Aktualisierung läuft"
 
-#: frappe/email/doctype/email_queue/email_queue.py:476
+#: frappe/email/doctype/email_queue/email_queue.py:506
 msgid "Updating Email Queue Statuses. The emails will be picked up in the next scheduled run."
 msgstr "Aktualisieren des Status der E-Mail-Warteschlange. Die E-Mails werden beim nächsten geplanten Lauf abgeholt."
 
@@ -30463,17 +30477,17 @@ msgstr "Benutzer mit E-Mail-Adresse {0} existiert nicht"
 msgid "User with email: {0} does not exist in the system. Please ask 'System Administrator' to create the user for you."
 msgstr "Ein Benutzer mit der E-Mail-Adresse {0} existiert nicht im System. Bitten Sie den 'Systemadministrator', den Benutzer für Sie anzulegen."
 
-#: frappe/core/doctype/user/user.py:487
+#: frappe/core/doctype/user/user.py:488
 #, python-brace-format
 msgid "User {0} cannot be deleted"
 msgstr "Benutzer {0} kann nicht gelöscht werden"
 
-#: frappe/core/doctype/user/user.py:273
+#: frappe/core/doctype/user/user.py:274
 #, python-brace-format
 msgid "User {0} cannot be disabled"
 msgstr "Benutzer {0} kann nicht deaktiviert werden"
 
-#: frappe/core/doctype/user/user.py:574
+#: frappe/core/doctype/user/user.py:577
 #, python-brace-format
 msgid "User {0} cannot be renamed"
 msgstr "Benutzer {0} kann nicht umbenannt werden"
@@ -30494,17 +30508,17 @@ msgid "User {0} does not have the permission to create a Workspace."
 msgstr "Der Benutzer {0} hat nicht die Berechtigung, einen Arbeitsbereich zu erstellen."
 
 #: frappe/templates/emails/data_deletion_approval.html:1
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:108
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:109
 #, python-brace-format
 msgid "User {0} has requested for data deletion"
 msgstr "Benutzer {0} hat das Löschen von Daten angefordert"
 
-#: frappe/core/doctype/user/user.py:1461
+#: frappe/core/doctype/user/user.py:1504
 #, python-brace-format
 msgid "User {0} has started an impersonation session as you. <br><br><b>Reason provided:</b> {1}"
 msgstr "Benutzer {0} hat eine Identitätswechsel-Sitzung als Sie gestartet. <br><br><b>Angegebener Grund:</b> {1}"
 
-#: frappe/core/doctype/user/user.py:1443
+#: frappe/core/doctype/user/user.py:1486
 #, python-brace-format
 msgid "User {0} impersonated as {1}"
 msgstr "Benutzer {0} hat sich als {1} ausgegeben"
@@ -30537,7 +30551,7 @@ msgstr "Benutzerinfo URI"
 msgid "Username"
 msgstr "Benutzername"
 
-#: frappe/core/doctype/user/user.py:657
+#: frappe/core/doctype/user/user.py:677
 #, python-brace-format
 msgid "Username {0} already exists"
 msgstr "Benutzername {0} ist bereits vorhanden"
@@ -30983,7 +30997,7 @@ msgstr "Warnung: {0} kann in keiner Tabelle zu {1} gefunden werden"
 msgid "Warning: Updating counter may lead to document name conflicts if not done properly"
 msgstr "Warnung: Die Aktualisierung des Zählers kann zu Konflikten bei den Dokumentennamen führen, wenn sie nicht ordnungsgemäß durchgeführt wird."
 
-#: frappe/core/doctype/doctype/doctype.py:456
+#: frappe/core/doctype/doctype/doctype.py:455
 msgid "Warning: Usage of 'format:' is discouraged."
 msgstr "Warnung: Die Verwendung von 'format:' wird nicht empfohlen."
 
@@ -31018,7 +31032,7 @@ msgstr "Wir haben von Ihnen die Aufforderung erhalten, Ihre {0} Daten herunterzu
 msgid "We've received your query!"
 msgstr "Wir haben Ihre Anfrage erhalten!"
 
-#: frappe/public/js/frappe/form/controls/password.js:87
+#: frappe/public/js/frappe/form/controls/password.js:89
 msgid "Weak"
 msgstr "Schwach"
 
@@ -31256,7 +31270,7 @@ msgstr "Webseiten-Skript"
 msgid "Website Search Field"
 msgstr "Website-Suchfeld"
 
-#: frappe/core/doctype/doctype/doctype.py:1500
+#: frappe/core/doctype/doctype/doctype.py:1501
 msgid "Website Search Field must be a valid fieldname"
 msgstr "Website-Suchfeld muss ein gültiger Feldname sein"
 
@@ -31435,11 +31449,11 @@ msgstr "Willkommens-URL"
 msgid "Welcome Workspace"
 msgstr "Willkommens-Arbeitsbereich"
 
-#: frappe/core/doctype/user/user.py:366
+#: frappe/core/doctype/user/user.py:367
 msgid "Welcome email sent"
 msgstr "Willkommens-E-Mail versenden"
 
-#: frappe/core/doctype/user/user.py:427
+#: frappe/core/doctype/user/user.py:428
 #, python-brace-format
 msgid "Welcome to {0}"
 msgstr "Willkommen auf {0}"
@@ -31949,7 +31963,7 @@ msgstr "Sie sind nicht berechtigt, den Bericht zu bearbeiten."
 
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
-#: frappe/desk/reportview.py:467 frappe/desk/reportview.py:470
+#: frappe/desk/reportview.py:471 frappe/desk/reportview.py:474
 #: frappe/permissions.py:630
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
@@ -31983,9 +31997,17 @@ msgstr "Sie sind nicht berechtigt, ohne Anmeldung auf diese Seite zuzugreifen."
 msgid "You are not permitted to access this page."
 msgstr "Sie sind nicht berechtigt auf diese Seite zuzugreifen."
 
-#: frappe/__init__.py:885
+#: frappe/__init__.py:888
 msgid "You are not permitted to access this resource. Login to access"
 msgstr "Sie haben keinen Zugriff auf diese Ressource. Melden Sie sich an, um darauf zuzugreifen"
+
+#: frappe/geo/utils.py:90
+msgid "You are not permitted to read the latitude and longitude fields"
+msgstr ""
+
+#: frappe/geo/utils.py:73
+msgid "You are not permitted to read the location field"
+msgstr ""
 
 #: frappe/core/doctype/sms_settings/sms_settings.py:72
 msgid "You are not permitted to send SMS"
@@ -32044,7 +32066,7 @@ msgstr "Sie können nach Erkundung dieser Seite mit dem Onboarding fortfahren"
 msgid "You can disable this {0} instead of deleting it."
 msgstr "Sie können diese(n) {0} deaktivieren, anstatt es zu löschen."
 
-#: frappe/core/doctype/file/file.py:927
+#: frappe/core/doctype/file/file.py:955
 msgid "You can increase the limit from System Settings."
 msgstr "Sie können das Limit in den Systemeinstellungen erhöhen."
 
@@ -32210,7 +32232,7 @@ msgstr "Sie haben nicht genügend Bewertungspunkte"
 msgid "You do not have import permission for {0}"
 msgstr "Sie haben keine Importberechtigung für {0}"
 
-#: frappe/core/doctype/file/file.py:253
+#: frappe/core/doctype/file/file.py:274
 msgid "You do not have permission to access this file"
 msgstr "Sie haben keine Berechtigung, auf diese Datei zuzugreifen"
 
@@ -32237,8 +32259,8 @@ msgstr "Sie haben keine Berechtigung, alle verknüpften Dokumente zu stornieren.
 msgid "You don't have access to Report: {0}"
 msgstr "Sie haben keine Zugriffsrechte für den Bericht: {0}"
 
-#: frappe/website/doctype/web_form/web_form.py:1078
-#: frappe/website/doctype/web_form/web_form.py:1124
+#: frappe/website/doctype/web_form/web_form.py:1081
+#: frappe/website/doctype/web_form/web_form.py:1127
 #, python-brace-format
 msgid "You don't have permission to access the {0} DocType."
 msgstr "Sie haben keine Berechtigung, auf den DocType {0} zuzugreifen."
@@ -32247,11 +32269,11 @@ msgstr "Sie haben keine Berechtigung, auf den DocType {0} zuzugreifen."
 msgid "You don't have permission to access this file"
 msgstr "Keine Berechtigung für den Zugriff auf diese Datei vorhanden"
 
-#: frappe/desk/reportview.py:347
+#: frappe/desk/reportview.py:351
 msgid "You don't have permission to create Report records."
 msgstr "Sie haben keine Berechtigung zum Erstellen von Berichtsdatensätzen."
 
-#: frappe/desk/reportview.py:350
+#: frappe/desk/reportview.py:354
 #, python-brace-format
 msgid "You don't have permission to create report for {0}"
 msgstr "Sie haben keine Berechtigung, einen Bericht für {0} zu erstellen"
@@ -32349,7 +32371,7 @@ msgstr "Sie haben dieses Dokument zuletzt bearbeitet"
 msgid "You must add atleast one link."
 msgstr "Sie müssen mindestens einen Link hinzufügen."
 
-#: frappe/website/doctype/web_form/web_form.py:1111
+#: frappe/website/doctype/web_form/web_form.py:1114
 msgid "You must be logged in to use this form."
 msgstr "Sie müssen angemeldet sein, um dieses Formular zu nutzen."
 
@@ -32506,6 +32528,10 @@ msgstr "Ihre CSV-Datei wird generiert und erscheint im Bereich „Anhänge“, s
 msgid "Your Country"
 msgstr "Ihr Land"
 
+#: frappe/integrations/doctype/ldap_settings/ldap_settings.py:372
+msgid "Your LDAP account has no email address. Please contact your LDAP administrator."
+msgstr ""
+
 #: frappe/desk/page/setup_wizard/setup_wizard.js:396
 msgid "Your Language"
 msgstr "Ihre Sprache"
@@ -32522,8 +32548,8 @@ msgstr "Ihr PDF steht zum Download bereit"
 msgid "Your Shortcuts"
 msgstr "Ihre Schnellzugriffe"
 
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:141
-#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:147
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
+#: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr "Ihr Konto wurde gelöscht"
 
@@ -32598,7 +32624,7 @@ msgstr "Ihr altes Passwort ist falsch."
 msgid "Your organization name and address for the email footer."
 msgstr "Name und Anschrift Ihrer Firma für die Fußzeile der E-Mail."
 
-#: frappe/core/doctype/user/user.py:291
+#: frappe/core/doctype/user/user.py:292
 msgid "Your password has been changed and you might have been logged out of all systems.<br>Please contact the Administrator for further assistance."
 msgstr "Ihr Passwort wurde geändert und Sie wurden möglicherweise aus allen Systemen abgemeldet.<br>Bitte kontaktieren Sie den Administrator für weitere Unterstützung."
 
@@ -32606,7 +32632,7 @@ msgstr "Ihr Passwort wurde geändert und Sie wurden möglicherweise aus allen Sy
 msgid "Your query has been received. We will reply back shortly. If you have any additional information, please reply to this mail."
 msgstr "Ihre Anfrage ist eingegangen. Wir werden in Kürze antworten. Wenn Sie zusätzliche Informationen haben, antworten Sie bitte auf diese E-Mail."
 
-#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:420
+#: frappe/desk/query_report.py:440 frappe/desk/reportview.py:424
 #, python-brace-format
 msgid "Your report is being generated in the background. You will receive an email on {0} with a download link once it is ready."
 msgstr "Ihr Bericht wird im Hintergrund generiert. Sie erhalten eine E-Mail an {0} mit einem Download-Link, sobald er fertig ist."
@@ -32639,12 +32665,12 @@ msgstr "Null"
 msgid "Zero means send records updated at anytime"
 msgstr "Null bedeutet, dass Sendeaufzeichnungen jederzeit aktualisiert werden"
 
-#: frappe/core/doctype/file/file.py:692
+#: frappe/core/doctype/file/file.py:720
 #, python-brace-format
 msgid "Zip file contains more than the maximum allowed {0} files"
 msgstr "Die ZIP-Datei enthält mehr als die maximal erlaubten {0} Dateien"
 
-#: frappe/core/doctype/file/file.py:702 frappe/core/doctype/file/file.py:720
+#: frappe/core/doctype/file/file.py:730 frappe/core/doctype/file/file.py:748
 #, python-brace-format
 msgid "Zip file extracts to more than the maximum allowed size of {0} MB"
 msgstr "Die entpackte ZIP-Datei überschreitet die maximal zulässige Größe von {0} MB"
@@ -34419,7 +34445,7 @@ msgstr "{0} wurde von {1} zu {2} geändert"
 msgid "{0} comments"
 msgstr "{0} Kommentare"
 
-#: frappe/core/doctype/doctype/doctype.py:1584
+#: frappe/core/doctype/doctype/doctype.py:1585
 #, python-brace-format
 msgid "{0} contains an invalid Fetch From expression, Fetch From can't be self-referential."
 msgstr "{0} enthält einen ungültigen Fetch From-Ausdruck. Fetch From kann nicht selbstreferenziell sein."
@@ -34559,12 +34585,12 @@ msgstr "{0} hat bereits einen Standardwert für {1} zugewiesen."
 msgid "{0} has been successfully added to the Email Group."
 msgstr "{0} wurde zur E-Mail-Gruppe hinzugefügt."
 
-#: frappe/email/queue.py:124
+#: frappe/email/queue.py:135
 #, python-brace-format
 msgid "{0} has left the conversation in {1} {2}"
 msgstr "{0} wurde von E-Mail-Benachrichtigungen zu {1} {2} abgemeldet"
 
-#: frappe/__init__.py:2446
+#: frappe/__init__.py:2451
 #, python-brace-format
 msgid "{0} has no versions tracked."
 msgstr "Für {0} wurden keine Versionen verfolgt."
@@ -34595,17 +34621,17 @@ msgstr "{0} ist ein virtueller DocType und muss eine eigene Methode delete() imp
 msgid "{0} is a built-in Notification Type and cannot be deleted. Disable it instead."
 msgstr "{0} ist ein integrierter Benachrichtigungstyp und kann nicht gelöscht werden. Deaktivieren Sie ihn stattdessen."
 
-#: frappe/core/doctype/doctype/doctype.py:928
+#: frappe/core/doctype/doctype/doctype.py:929
 #, python-brace-format
 msgid "{0} is a mandatory field"
 msgstr "{0} ist ein Pflichtfeld"
 
-#: frappe/core/doctype/file/file.py:715
+#: frappe/core/doctype/file/file.py:743
 #, python-brace-format
 msgid "{0} is a not a valid zip file"
 msgstr "{0} ist keine gültige Zip-Datei"
 
-#: frappe/core/doctype/doctype/doctype.py:1596
+#: frappe/core/doctype/doctype/doctype.py:1597
 #, python-brace-format
 msgid "{0} is an invalid Data field."
 msgstr "{0} ist ein ungültiges Datenfeld."
@@ -34687,7 +34713,7 @@ msgid "{0} is not a valid DocType for Dynamic Link"
 msgstr "{0} ist kein gültiger DocType für Dynamic Link"
 
 #: frappe/email/doctype/email_group/email_group.py:140
-#: frappe/utils/__init__.py:198
+#: frappe/email/email_body.py:287 frappe/utils/__init__.py:198
 #, python-brace-format
 msgid "{0} is not a valid Email Address"
 msgstr "{0} ist keine gültige E-Mail-Adresse"
@@ -34722,7 +34748,7 @@ msgstr "{0} ist kein gültiges übergeordnetes Feld für {1}"
 msgid "{0} is not a valid report format. Report format should one of the following {1}"
 msgstr "{0} ist kein gültiges Berichtsformat. Berichtsformat sollte eines der folgenden {1} sein"
 
-#: frappe/core/doctype/file/file.py:672
+#: frappe/core/doctype/file/file.py:700
 #, python-brace-format
 msgid "{0} is not a zip file"
 msgstr "{0} ist keine Zip-Datei"
@@ -34796,7 +34822,7 @@ msgstr "{0} ist innerhalb von {1}"
 msgid "{0} items selected"
 msgstr "{0} Elemente ausgewählt"
 
-#: frappe/core/doctype/user/user.py:1452
+#: frappe/core/doctype/user/user.py:1495
 #, python-brace-format
 msgid "{0} just impersonated as you. They gave this reason: {1}"
 msgstr "{0} hat sich gerade als Sie ausgegeben und gab dafür diesen Grund an: {1}"
@@ -35047,7 +35073,7 @@ msgstr "{0} teilten dieses Dokument mit allen"
 msgid "{0} shared this document with {1}"
 msgstr "{0} teilte dieses Dokument mit {1}"
 
-#: frappe/core/doctype/doctype/doctype.py:323
+#: frappe/core/doctype/doctype/doctype.py:322
 #, python-brace-format
 msgid "{0} should be indexed because it's referred in dashboard connections"
 msgstr "{0} sollte indiziert werden, da es in Dashboard-Verknüpfungen verwendet wird"
@@ -35074,7 +35100,7 @@ msgstr "{0} hat das Dokument {1} eingereicht"
 msgid "{0} subscribers added"
 msgstr "{0} Empfänger hinzugefügt"
 
-#: frappe/email/queue.py:69
+#: frappe/email/queue.py:72
 #, python-brace-format
 msgid "{0} to stop receiving emails of this type"
 msgstr "{0}, E-Mails dieses Typs nicht mehr annehmen."
@@ -35192,37 +35218,37 @@ msgstr "{0}/{1} abgeschlossen | Bitte lassen Sie diese Registerkarte bis zum Abs
 msgid "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}"
 msgstr "{0}: '{1}' ({3}) wird abgeschnitten werden, da maximal {2} Zeichen erlaubt sind"
 
-#: frappe/core/doctype/doctype/doctype.py:1820
+#: frappe/core/doctype/doctype/doctype.py:1821
 #, python-brace-format
 msgid "{0}: Cannot set Amend without Cancel"
 msgstr "{0}: \"Geändert\" kann nicht eingestellt werden ohne \"Abbruch\""
 
-#: frappe/core/doctype/doctype/doctype.py:1838
+#: frappe/core/doctype/doctype/doctype.py:1839
 #, python-brace-format
 msgid "{0}: Cannot set Assign Amend if not Submittable"
 msgstr "{0}: Kann nicht als \"als geändert markieren\" eingestellt werden, wenn nicht übertragbar"
 
-#: frappe/core/doctype/doctype/doctype.py:1836
+#: frappe/core/doctype/doctype/doctype.py:1837
 #, python-brace-format
 msgid "{0}: Cannot set Assign Submit if not Submittable"
 msgstr "{0}: Kann nicht als \"als übertragen markieren\" eingestellt werden, wenn nicht übertragbar"
 
-#: frappe/core/doctype/doctype/doctype.py:1815
+#: frappe/core/doctype/doctype/doctype.py:1816
 #, python-brace-format
 msgid "{0}: Cannot set Cancel without Submit"
 msgstr "{0}: \"Abbruch\" kann nicht ohne \"Übertragen\" eingestellt werden"
 
-#: frappe/core/doctype/doctype/doctype.py:1822
+#: frappe/core/doctype/doctype/doctype.py:1823
 #, python-brace-format
 msgid "{0}: Cannot set Import without Create"
 msgstr "{0}: Kann nicht auf \"Import\" eingestellt werden ohne \"Erstellen\""
 
-#: frappe/core/doctype/doctype/doctype.py:1818
+#: frappe/core/doctype/doctype/doctype.py:1819
 #, python-brace-format
 msgid "{0}: Cannot set Submit, Cancel, Amend without Write"
 msgstr "{0}: Kann nicht auf \"Übertragen\", \"Stornieren\", \"Ändern\" eingestellt werden ohne \"Schreiben\""
 
-#: frappe/core/doctype/doctype/doctype.py:1842
+#: frappe/core/doctype/doctype/doctype.py:1843
 #, python-brace-format
 msgid "{0}: Cannot set import as {1} is not importable"
 msgstr "{0}: Kann nicht auf \"Import\" eingestellt werden, da {1} nicht importierbar ist"
@@ -35232,28 +35258,28 @@ msgstr "{0}: Kann nicht auf \"Import\" eingestellt werden, da {1} nicht importie
 msgid "{0}: Failed to attach new recurring document. To enable attaching document in the auto repeat notification email, enable {1} in Print Settings"
 msgstr "{0}: Neues wiederkehrendes Dokument konnte nicht angehängt werden. Aktivieren Sie {1} in den Druckeinstellungen, um das Anhängen eines Dokuments in der E-Mail für die automatische Wiederholungsbenachrichtigung zu aktivieren"
 
-#: frappe/core/doctype/doctype/doctype.py:1404
+#: frappe/core/doctype/doctype/doctype.py:1405
 #, python-brace-format
 msgid "{0}: Field '{1}' cannot be set as Unique as it has non-unique values"
 msgstr "{0}: Feld &#39;{1}&#39; kann nicht als eindeutig festgelegt werden, da es nicht eindeutige Werte enthält"
 
-#: frappe/core/doctype/doctype/doctype.py:1312
+#: frappe/core/doctype/doctype/doctype.py:1313
 #: frappe/website/doctype/web_form/web_form.py:143
 #, python-brace-format
 msgid "{0}: Field {1} in row {2} cannot be hidden and mandatory without default"
 msgstr "{0}: Das Feld {1} in Zeile {2} kann ohne Vorgabe nicht ausgeblendet und obligatorisch sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1271
+#: frappe/core/doctype/doctype/doctype.py:1272
 #, python-brace-format
 msgid "{0}: Field {1} of type {2} cannot be mandatory"
 msgstr "{0}: Feld {1} vom Typ {2} kann nicht obligatorisch sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1259
+#: frappe/core/doctype/doctype/doctype.py:1260
 #, python-brace-format
 msgid "{0}: Fieldname {1} appears multiple times in rows {2}"
 msgstr "{0}: Der Feldname {1} wird mehrmals in Zeilen {2} angezeigt."
 
-#: frappe/core/doctype/doctype/doctype.py:1391
+#: frappe/core/doctype/doctype/doctype.py:1392
 #, python-brace-format
 msgid "{0}: Fieldtype {1} for {2} cannot be unique"
 msgstr "{0}: Der Feldtyp {1} für {2} kann nicht eindeutig sein"
@@ -35263,27 +35289,27 @@ msgstr "{0}: Der Feldtyp {1} für {2} kann nicht eindeutig sein"
 msgid "{0}: Link field cannot reference DocType {1} without Guest read permission"
 msgstr "{0}: Das Verknüpfungsfeld kann den DocType {1} ohne Lesberechtigung für Gäste nicht referenzieren"
 
-#: frappe/core/doctype/doctype/doctype.py:1775
+#: frappe/core/doctype/doctype/doctype.py:1776
 #, python-brace-format
 msgid "{0}: No basic permissions set"
 msgstr "{0}: Keine Grundberechtigungen festgelegt"
 
-#: frappe/core/doctype/doctype/doctype.py:1789
+#: frappe/core/doctype/doctype/doctype.py:1790
 #, python-brace-format
 msgid "{0}: Only one rule allowed with the same Role, Level and {1}"
 msgstr "{0}: Nur eine Regel mit der gleichen Rolle, Ebene und {1} erlaubt"
 
-#: frappe/core/doctype/doctype/doctype.py:1293
+#: frappe/core/doctype/doctype/doctype.py:1294
 #, python-brace-format
 msgid "{0}: Options must be a valid DocType for field {1} in row {2}"
 msgstr "{0}: Optionen müssen ein gültiger DocType für Feld {1} in Zeile {2} sein"
 
-#: frappe/core/doctype/doctype/doctype.py:1282
+#: frappe/core/doctype/doctype/doctype.py:1283
 #, python-brace-format
 msgid "{0}: Options required for Link or Table type field {1} in row {2}"
 msgstr "{0}: Erforderliche Optionen für das Feld für den Link- oder Tabellentyp {1} in Zeile {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1300
+#: frappe/core/doctype/doctype/doctype.py:1301
 #, python-brace-format
 msgid "{0}: Options {1} must be the same as doctype name {2} for the field {3}"
 msgstr "{0}: Die Optionen {1} müssen mit dem Doctype-Namen {2} für das Feld {3} identisch sein."
@@ -35293,7 +35319,7 @@ msgstr "{0}: Die Optionen {1} müssen mit dem Doctype-Namen {2} für das Feld {3
 msgid "{0}: Other permission rules may also apply"
 msgstr "{0}: Andere Genehmigungsregeln können ebenfalls gelten"
 
-#: frappe/core/doctype/doctype/doctype.py:1804
+#: frappe/core/doctype/doctype/doctype.py:1805
 #, python-brace-format
 msgid "{0}: Permission at level 0 must be set before higher levels are set"
 msgstr "{0} : Die Erlaubnis für Ebene 0 muss gesetzt werden bevor höhere Ebenen eingestellt werden können"
@@ -35303,7 +35329,7 @@ msgstr "{0} : Die Erlaubnis für Ebene 0 muss gesetzt werden bevor höhere Ebene
 msgid "{0}: You can increase the limit for the field if required via {1}"
 msgstr "{0}: Sie können das Limit für das Feld bei Bedarf über {1} erhöhen"
 
-#: frappe/core/doctype/doctype/doctype.py:1246
+#: frappe/core/doctype/doctype/doctype.py:1247
 #, python-brace-format
 msgid "{0}: fieldname cannot be set to reserved keyword {1}"
 msgstr "{0}: Feldname kann nicht auf reserviertes Schlüsselwort {1} gesetzt werden"
@@ -35324,7 +35350,7 @@ msgstr "{0}: {1} ist auf Status {2} festgelegt"
 msgid "{0}: {1} vs {2}"
 msgstr "{0}: {1} vs {2}"
 
-#: frappe/core/doctype/doctype/doctype.py:1412
+#: frappe/core/doctype/doctype/doctype.py:1413
 #, python-brace-format
 msgid "{0}:Fieldtype {1} for {2} cannot be indexed"
 msgstr "{0}: Der Feldtyp {1} für {2} kann nicht indiziert werden"
@@ -35349,7 +35375,7 @@ msgstr "{count} Zeile ausgewählt"
 msgid "{count} rows selected"
 msgstr "{count} Zeilen ausgewählt"
 
-#: frappe/core/doctype/doctype/doctype.py:1466
+#: frappe/core/doctype/doctype/doctype.py:1467
 #, python-brace-format
 msgid "{{{0}}} is not a valid fieldname pattern. It should be {{field_name}}."
 msgstr "{{{0}}} ist kein gültiges Format für Feldnamen. Es sollte sein {{field_name}}."

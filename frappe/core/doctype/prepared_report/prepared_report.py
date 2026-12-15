@@ -355,7 +355,7 @@ def convert_json_to_csv(prepared_report_name):
 
 	output = StringIO()
 	writer = csv.DictWriter(output, fieldnames=fieldnames)
-	writer.writeheader()
+	writer.writerow({field: escape_formula_injection(field) for field in fieldnames})
 	for row in result:
 		if isinstance(row, dict):
 			writer.writerow({key: escape_formula_injection(row.get(key, "")) for key in fieldnames})

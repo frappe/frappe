@@ -711,6 +711,8 @@ class TestDBQuery(FrappeTestCase):
 			"select count(`tabNote`.name) as c from `tabNote` group by `tabNote`.owner",
 			"select `tabA`.`name` from `tabA` left join `tabB` tb on (tb.`name` = `tabA`.`link`) where tb.`x` in ('a', 'b')",
 			"select `tabX`.`name` from `tabX` where `tabX`.`email` = 'a@b.com'",
+			"select `name` from `tabReport` where `name` in ('transporter\\\\', 'Trial Balance (Simple)')",
+			"select `name` from `tabNote` where `title` in ('it\\'s', 'O''Brien', 'sleep(5)')",
 		]
 		for query in valid:
 			with self.subTest(query=query):
@@ -744,6 +746,7 @@ class TestDBQuery(FrappeTestCase):
 			"select `tabNote`.`name` from `tabNote` where x = user()",
 			"select `tabNote`.`name` from `tabNote` order by rand()",
 			"select updatexml(1, 2, 3) from `tabNote`",
+			"select `name` from `tabNote` where `title` = 'a\\\\' and sleep(5)",
 		]
 		for query in invalid:
 			with self.subTest(query=query):

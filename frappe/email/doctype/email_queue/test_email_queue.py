@@ -4,13 +4,16 @@ import re
 import smtplib
 import textwrap
 from email import message_from_bytes, message_from_string
+from email.utils import parsedate_to_datetime
 from unittest.mock import MagicMock, patch
 
+import pytz
 from bs4 import BeautifulSoup
 
 import frappe
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests.utils import FrappeTestCase, change_settings
+from frappe.utils import add_to_date, get_system_timezone, now_datetime
 
 
 class TestEmailQueue(FrappeTestCase):
@@ -214,10 +217,27 @@ class TestEmailQueue(FrappeTestCase):
 		)
 		self.assertEqual(len(message.get_all("Content-Type")), 1)
 		self.assertEqual(len(message.get_all("MIME-Version")), 1)
-		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "Date", "X-Frappe-Site"):
+		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "X-Frappe-Site"):
 			self.assertEqual(
 				message[header], queued[header].replace("<!--recipient-->", "customer@example.com")
 			)
+
+	def test_scheduled_message_is_dated_when_sent(self):
+		queue = frappe.sendmail(
+			recipients=["customer@example.com"],
+			sender="test@example.com",
+			subject="Scheduled",
+			message="Test message",
+			send_after=add_to_date(now_datetime(), hours=8),
+		)
+		send_time = add_to_date(now_datetime(), hours=8, minutes=1)
+		with self.freeze_time(send_time):
+			message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
+
+		self.assertEqual(
+			parsedate_to_datetime(message["Date"]).replace(tzinfo=pytz.utc),
+			pytz.timezone(get_system_timezone()).localize(send_time.replace(microsecond=0)),
+		)
 
 	def test_message_with_inline_image_has_alternative_root(self):
 		self.addCleanup(frappe.set_user, "Administrator")

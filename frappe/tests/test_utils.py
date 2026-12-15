@@ -1480,6 +1480,77 @@ class TestTBSanitization(FrappeTestCase):
 		self.assertNotIn("sk_live_should_not_leak", traceback)
 		self.assertIn("val", traceback)  # the unrelated "other" key must survive
 
+	def test_sanitization_masks_keys_of_nested_dicts(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		try:
+			kwargs = {"headers": {"Authorization": "Token super-secret-value"}}  # noqa: F841
+			raise Exception
+		except Exception:
+			with patch.dict(frappe.conf, {"developer_mode": 1}):
+				traceback = frappe.get_traceback(with_context=True)
+
+		self.assertIn("kwargs =", traceback)
+		self.assertNotIn("super-secret-value", traceback)
+
+	def test_sanitization_masks_urlencoded_string_secrets(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		try:
+			body = (  # noqa: F841
+				"redirect_uri=https://example.com/cb?token=nested-secret"
+				"&grant_type=refresh_token&client_id=public-client"
+				"&client_secret=super-secret-client&refresh_token=super-secret-refresh"
+			)
+			url = (  # noqa: F841
+				"https://example.com/cb?access_token=super-secret-access"
+				"&%74oken=encoded-secret&password=part-one?part-two&state=ok#id_token=super-secret-fragment"
+			)
+			raise Exception
+		except Exception:
+			with patch.dict(frappe.conf, {"developer_mode": 1}):
+				traceback = frappe.get_traceback(with_context=True)
+
+		self.assertNotIn("nested-secret", traceback)
+		self.assertNotIn("super-secret-client", traceback)
+		self.assertNotIn("super-secret-refresh", traceback)
+		self.assertNotIn("super-secret-access", traceback)
+		self.assertNotIn("encoded-secret", traceback)
+		self.assertNotIn("part-one", traceback)
+		self.assertNotIn("part-two", traceback)
+		self.assertNotIn("super-secret-fragment", traceback)
+		self.assertIn("grant_type=refresh_token", traceback)
+		self.assertIn("client_id=public-client", traceback)
+		self.assertIn("state=ok", traceback)
+
+	def test_sanitization_masks_mapping_subclasses(self):
+		from oauthlib.oauth2.rfc6749.tokens import OAuth2Token
+		from requests.structures import CaseInsensitiveDict
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		try:
+			data = OAuth2Token(  # noqa: F841
+				{
+					"access_token": "super-secret-access",
+					"refresh_token": "super-secret-refresh",
+					"scope": "openid",
+				}
+			)
+			headers = CaseInsensitiveDict(  # noqa: F841
+				{"Authorization": "Bearer super-secret-bearer", "Accept": "application/json"}
+			)
+			raise Exception
+		except Exception:
+			with patch.dict(frappe.conf, {"developer_mode": 1}):
+				traceback = frappe.get_traceback(with_context=True)
+
+		self.assertNotIn("super-secret-access", traceback)
+		self.assertNotIn("super-secret-refresh", traceback)
+		self.assertNotIn("super-secret-bearer", traceback)
+		self.assertIn("openid", traceback)
+		self.assertIn("application/json", traceback)
+
 	def test_sanitization_is_case_insensitive(self):
 		try:
 			PASSWORD = "should_be_masked_now"  # noqa: F841

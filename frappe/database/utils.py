@@ -17,6 +17,17 @@ Query = str | MariaDB | Postgres
 QueryValues = tuple | list | dict | None
 
 EmptyQueryValues = object()
+
+# Statements that can carry a password. Only these are redacted, so data in DML is never touched.
+CREDENTIAL_STATEMENT_PATTERN = re.compile(
+	r"\s*(?:(?:CREATE|ALTER)\s+(?:USER|ROLE)|SET\s+PASSWORD|GRANT)\b", flags=re.IGNORECASE
+)
+# The secret in IDENTIFIED BY '...', WITH PASSWORD '...' and PASSWORD('...').
+# The lookbehind keeps a quoted name such as 'password'@'%' from being taken for the keyword.
+CREDENTIAL_PATTERN = re.compile(
+	r"(?<![\w'\"`])((?:IDENTIFIED\s+BY(?:\s+PASSWORD)?|PASSWORD)\s*\(?\s*)'(?:[^'\\]|\\.|'')*'",
+	flags=re.IGNORECASE,
+)
 FallBackDateTimeStr = "0001-01-01 00:00:00.000000"
 DefaultOrderBy = "KEEP_DEFAULT_ORDERING"
 NestedSetHierarchy = (
@@ -65,6 +76,13 @@ def convert_backtick_identifiers(query: str) -> str:
 
 def is_query_type(query: str, query_type: str | tuple[str]) -> bool:
 	return query.lstrip().split(maxsplit=1)[0].lower().startswith(query_type)
+
+
+def redact_credentials(query: str) -> str:
+	"""Mask passwords in a query before it is logged."""
+	if not CREDENTIAL_STATEMENT_PATTERN.match(query):
+		return query
+	return CREDENTIAL_PATTERN.sub(r"\1'********'", query)
 
 
 def is_pypika_function_object(field: str) -> bool:

@@ -27,6 +27,7 @@ from frappe.database.utils import (
 	Query,
 	QueryValues,
 	is_query_type,
+	redact_credentials,
 )
 from frappe.exceptions import DoesNotExistError, ImplicitCommitError
 from frappe.monitor import TRACE_ID_PATTERN, get_trace_id
@@ -345,27 +346,27 @@ class Database:
 		_query = None
 
 		if frappe.conf.allow_tests and frappe.cache.get_value("flag_print_sql"):
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			print(_query)
 
 		if debug:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			if explain and is_query_type(_query, "select"):
 				self.explain_query(_query)
 			frappe.log(_query)
 
 		if frappe.conf.logging == 2:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(f"#### query\n{_query}\n####")
 
 		if unmogrified_query and is_query_type(
 			unmogrified_query, ("alter", "drop", "create", "truncate", "rename")
 		):
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.logger.warning("DDL Query made to DB:\n" + _query)
 
 		if frappe.flags.in_migrate:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.log_touched_tables(_query)
 
 	def log_query(
