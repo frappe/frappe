@@ -171,13 +171,16 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 	provider = provider.strip().lower()
 	if provider == SITE_PROVIDER:
 		return []  # no list for Grove here
-	prefix = f"{provider}/"
-	try:
-		return sorted({prefix + model for model in _live_models(provider)})
-	except Exception:
-		from flow_harness.model.catalog import bundled_model_ids
+	from flow_harness.model.catalog import bundled_model_ids
 
-		return [prefix + model for model in bundled_model_ids(provider)]
+	prefix = f"{provider}/"
+	# Azure lists every model it has, not the ones the resource has deployed
+	if provider != "azure":
+		try:
+			return sorted({prefix + model for model in _live_models(provider)})
+		except Exception:
+			pass
+	return [prefix + model for model in bundled_model_ids(provider)]
 
 
 def _live_models(provider: str) -> list[str]:

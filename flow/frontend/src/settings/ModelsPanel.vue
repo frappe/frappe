@@ -99,6 +99,14 @@
 					{{ __("Checking {0}…", [adding[service.name]]) }}
 				</p>
 				<ErrorMessage v-else-if="addErrors[service.name]" class="break-words" :message="addErrors[service.name]" />
+				<!-- it stays while its name is checked, so a wrong one can be corrected -->
+				<DeploymentName
+					v-if="modelNeedingDeployment[service.name]"
+					class="max-w-[400px]"
+					:model="modelNeedingDeployment[service.name].slice(service.name.length + 1)"
+					:disabled="Boolean(adding[service.name])"
+					@add="(deployment) => add(service, modelNeedingDeployment[service.name], deployment)"
+				/>
 				<p
 					v-if="!service.models.length"
 					class="rounded-6 border border-dashed border-outline-gray-2 py-6 text-center text-sm text-ink-gray-5"
@@ -149,7 +157,8 @@ import { __ } from "@flow/ui-core/translate.js";
 
 import { call } from "../api/frappe.js";
 import ConnectSetup from "../chat/setup/ConnectSetup.vue";
-import { addableModels, serviceFor } from "../chat/setup/services.js";
+import DeploymentName from "../chat/setup/DeploymentName.vue";
+import { addableModels, lacksDeployment, serviceFor } from "../chat/setup/services.js";
 import DocForm from "./DocForm.vue";
 import ModelRow from "./ModelRow.vue";
 import { SPECS } from "./specs.js";
@@ -169,6 +178,7 @@ const listing = ref(null);
 const known = ref({}); // provider → its model ids, asked once
 const adding = reactive({}); // provider → the model being checked before it's added
 const addErrors = reactive({}); // provider → why the model last picked wasn't added
+const modelNeedingDeployment = reactive({}); // provider → the model id Azure has under another name, if any
 const setup = ref(null);
 const connecting = ref(null); // the provider the key is for, named in the page's heading
 const connectTitle = computed(() => {
@@ -249,6 +259,7 @@ async function toggle(model, on) {
 // Add model opening: the last one's failure goes, and the provider's list is asked for
 function opened(provider) {
 	addErrors[provider] = "";
+	modelNeedingDeployment[provider] = "";
 	list(provider);
 }
 
@@ -266,11 +277,18 @@ function addable(service) {
 	return addableModels(service.name, known.value[service.name] ?? [], saved, (id) => add(service, id));
 }
 // the server asks it one message and saves it only if it answers; its row comes then
-async function add(service, id) {
+async function add(service, id, deployment) {
 	adding[service.name] = id.slice(service.name.length + 1);
 	addErrors[service.name] = "";
 	try {
-		const model = await call("frappe.flow.api.setup.add_model", { provider: service.name, model_id: id });
+		const model = await call("frappe.flow.api.setup.add_model", {
+			provider: service.name,
+			model_id: id,
+			...(deployment && { deployment }),
+		});
+		// a name that was asked stays to be corrected, whatever refused it
+		const needsName = !model.check.ok && (deployment || lacksDeployment(service.name, model.check));
+		modelNeedingDeployment[service.name] = needsName ? id : "";
 		if (!model.check.ok) return (addErrors[service.name] = model.check.message);
 		service.models.push(model);
 		page.changed("Flow Model");

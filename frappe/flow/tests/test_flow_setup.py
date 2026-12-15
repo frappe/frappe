@@ -117,6 +117,67 @@ class TestFlowSetup(IntegrationTestCase):
 		with patch.object(setup, "_check", return_value=None):
 			self.assertEqual(setup.add_model("anthropic", "anthropic/claude-sonnet-5-5")["enabled"], 1)
 
+	def test_azure_is_asked_at_its_resources_address_and_saved_with_it(self):
+		frappe.db.delete("Flow Provider", {"name": "azure"})
+		endpoint = "https://acme.openai.azure.com"
+		for given in ({"api_key": "key"}, {"base_url": endpoint}):
+			with self.assertRaises(frappe.ValidationError):
+				setup.connect("azure", **given)
+		for status in (401, 403):
+			with patch.object(setup.requests, "get") as get:
+				refused = requests.HTTPError(response=SimpleNamespace(status_code=status))
+				get.return_value.raise_for_status.side_effect = refused
+				self.assertEqual(setup.connect("azure", "bad", endpoint)["reason"], "wrong_key")
+		with patch.object(setup.requests, "get", side_effect=requests.ConnectionError("down")):
+			self.assertEqual(setup.connect("azure", "key", endpoint)["reason"], "unreachable")
+		self.assertFalse(frappe.db.exists("Flow Provider", "azure"))
+		with patch.object(setup.requests, "get") as get:
+			self.assertEqual(setup.connect("Azure", " key ", f"{endpoint}/"), {"ok": True})
+		self.assertEqual(get.call_args.args[0], f"{endpoint}/openai/v1/models")
+		self.assertEqual(get.call_args.kwargs["headers"], {"api-key": "key"})
+		provider = frappe.get_doc("Flow Provider", "azure")
+		self.assertEqual((provider.base_url, provider.get_password("api_key")), (endpoint, "key"))
+		self.assertFalse(provider.api)
+		# a resource without a models list is saved: the first model added checks it
+		frappe.db.delete("Flow Provider", {"name": "azure"})
+		with patch.object(setup.requests, "get") as get:
+			unlisted = requests.HTTPError(response=SimpleNamespace(status_code=404))
+			get.return_value.raise_for_status.side_effect = unlisted
+			self.assertEqual(setup.connect("azure", "key", endpoint), {"ok": True})
+		self.assertTrue(frappe.db.exists("Flow Provider", "azure"))
+
+	@patch.object(setup, "_ask_with_key")
+	def test_an_azure_model_is_asked_and_saved_under_its_deployments_own_name(self, _listed):
+		frappe.db.delete("Flow Model", {"provider": "azure"})
+		frappe.db.delete("Flow Provider", {"name": "azure"})
+		with patch.object(setup.requests, "get"):
+			setup.connect("azure", "key", "https://acme.openai.azure.com")
+		with patch.object(setup, "_check", return_value=None) as check:
+			added = setup.add_model("azure", "gpt-5.4", deployment=" prod ")
+		self.assertEqual(check.call_args.kwargs["params"], {"deployment": "prod"})
+		self.assertEqual(frappe.get_doc("Flow Model", added["name"]).model_params(), {"deployment": "prod"})
+		# added again under another name, the saved model takes it
+		with patch.object(setup, "_check", return_value=None):
+			setup.add_model("azure", "gpt-5.4", deployment="prod-2")
+		self.assertEqual(frappe.get_doc("Flow Model", added["name"]).model_params(), {"deployment": "prod-2"})
+		# picked again without a name, it is asked under the saved one
+		with patch.object(setup, "_check", return_value=None) as check:
+			setup.add_model("azure", "gpt-5.4")
+		self.assertEqual(check.call_args.kwargs["params"], {"deployment": "prod-2"})
+		# a name Azure has no deployment under is named in the refusal: the saved one, or the one given
+		refusal = setup._refused("not_offered", "Azure doesn't offer this model to your key.")
+		with patch.object(setup, "_check", return_value=refusal):
+			of_saved_name = setup.add_model("azure", "gpt-5.4")["check"]
+			of_given_name = setup.add_model("azure", "gpt-5.4", deployment="typo")["check"]
+		self.assertEqual(of_saved_name["message"], "Azure has no deployment called prod-2.")
+		self.assertEqual(of_given_name, setup._refused("not_offered", "Azure has no deployment called typo."))
+		# only Azure has deployments
+		setup.connect("anthropic", "sk-ant-good-key-0000000000000")
+		with patch.object(setup, "_check", return_value=None) as check:
+			added = setup.add_model("anthropic", "claude-sonnet-5-5", deployment="prod")
+		self.assertIsNone(check.call_args.kwargs["params"])
+		self.assertEqual(frappe.get_doc("Flow Model", added["name"]).model_params(), {})
+
 	def test_a_service_says_why_in_its_own_words(self):
 		body = '{"error":{"message":"sdfas is not a valid model ID","code":400}}'
 		self.assertEqual(setup._reason(body), "sdfas is not a valid model ID")
@@ -180,7 +241,9 @@ class TestFlowSetup(IntegrationTestCase):
 
 		# elsewhere, one that doesn't chat but embeds is an embedding model, whatever its name
 		with patch.object(
-			setup, "_check", side_effect=lambda *a, embedding=False: None if embedding else chat_refused
+			setup,
+			"_check",
+			side_effect=lambda *a, embedding=False, params=None: None if embedding else chat_refused,
 		):
 			added = setup.add_model("anthropic", "vectors-1")
 		self.assertTrue(added["embedding"])

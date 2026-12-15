@@ -43,9 +43,22 @@ class TestFlowProviderValidation(IntegrationTestCase):
 			({"provider": "codex"}, "doesn't know"),
 			({"provider": "mock"}, "doesn't know"),
 			({"base_url": "not-a-url"}, "Base URL"),
+			# Azure has no address but the resource's own
+			({"provider": "azure"}, "Azure resource"),
 		):
 			with self.subTest(**overrides), self.assertRaisesRegex(frappe.ValidationError, error):
 				frappe.get_doc(_provider(**overrides)).insert()
+		with self.subTest("Azure keeps its address, but one saved without it can still be turned off"):
+			azure = frappe.get_doc(_provider(provider="azure", base_url="https://acme.openai.azure.com"))
+			azure.insert()
+			azure.base_url = ""
+			with self.assertRaisesRegex(frappe.ValidationError, "Azure resource"):
+				azure.save()
+			azure.delete()
+			old = _legacy(_provider(provider="azure"))
+			old.flags.ignore_validate = False
+			old.enabled = 0
+			old.save()
 		with self.subTest("one saved before Flow dropped it can still be turned off"):
 			old = _legacy(_provider(provider="bedrock"))
 			old.flags.ignore_validate = False
