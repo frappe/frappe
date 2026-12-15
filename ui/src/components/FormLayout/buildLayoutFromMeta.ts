@@ -210,9 +210,11 @@ export function mapField(
     // Absent unless something applied the gate — a layout built straight from
     // meta has no floor, so nothing here is refused.
     permDenied: !!field.perm_denied,
+    // The value is the server's placeholder, so the field only reads it.
+    masked: !!field.masked,
     // The `Read Only` fieldtype is always read-only; conditional read-only is
     // baked in `resolveLayout`.
-    readOnly: !!field.read_only || field.fieldtype === READ_ONLY,
+    readOnly: !!field.read_only || !!field.masked || field.fieldtype === READ_ONLY,
     dependsOn: field.depends_on,
     mandatoryDependsOn: field.mandatory_depends_on,
     readOnlyDependsOn: field.read_only_depends_on,
