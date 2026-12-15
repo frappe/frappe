@@ -69,13 +69,13 @@ def print_has_permission_check_logs(func):
 	return inner
 
 
-def _debug_log(log: str):
+def _debug_log(log: str, data: dict | list | None = None):
 	if not hasattr(frappe.local, "permission_debug_log"):
 		frappe.local.permission_debug_log = []
-	frappe.local.permission_debug_log.append(log)
+	frappe.local.permission_debug_log.append(frappe._dict(message=log, data=data))
 
 
-def _pop_debug_log() -> list[str]:
+def _pop_debug_log() -> list[frappe._dict]:
 	if log := getattr(frappe.local, "permission_debug_log", None):
 		del frappe.local.permission_debug_log
 		return log
@@ -173,8 +173,7 @@ def has_permission(
 
 		role_permissions = get_role_permissions(meta, user=user, debug=debug)
 		debug and _debug_log(
-			"User has following permissions using role permission system: "
-			+ frappe.as_json(role_permissions, indent=8)
+			"User has following permissions using role permission system", copy.deepcopy(role_permissions)
 		)
 
 		perm = role_permissions.get(ptype)
@@ -223,6 +222,7 @@ def has_permission(
 
 	# select permission is implied by read permission
 	if not perm and ptype == "select":
+		debug and _debug_log("Checking read permission, because read permission gives select permission")
 		perm = has_permission(
 			doctype,
 			ptype="read",
@@ -254,8 +254,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 	permissions = copy.deepcopy(get_role_permissions(meta, user=user, is_owner=is_user_owner(), debug=debug))
 
 	debug and _debug_log(
-		"User has following permissions using role permission system: "
-		+ frappe.as_json(permissions, indent=8)
+		"User has following permissions using role permission system", copy.deepcopy(permissions)
 	)
 
 	if not cint(meta.is_submittable):
@@ -271,7 +270,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 		# eg. everyone might have read access but only owner can delete
 		permissions.update(permissions.get("if_owner", {}))
 		debug and _debug_log(
-			"User is owner of document, so permissions are updated to: " + frappe.as_json(permissions)
+			"User is owner of document, so permissions are updated to", copy.deepcopy(permissions)
 		)
 
 	if not has_user_permission(doc, user, debug=debug, ptype=ptype):
@@ -286,8 +285,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 			permissions = {}
 
 	debug and _debug_log(
-		"Final applicable permissions after evaluating user permissions: "
-		+ frappe.as_json(permissions, indent=8)
+		"Final applicable permissions after evaluating user permissions", copy.deepcopy(permissions)
 	)
 	return permissions
 
@@ -322,7 +320,7 @@ def get_role_permissions(doctype_meta, user=None, is_owner=None, debug=False):
 		perms = frappe._dict(if_owner={})
 
 		roles = frappe.get_roles(user)
-		debug and _debug_log("User has following roles: " + str(roles))
+		debug and _debug_log("User has following roles", roles)
 
 		def is_perm_applicable(perm):
 			return perm.role in roles and cint(perm.permlevel) == 0
@@ -434,8 +432,8 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 			if not_permitted:
 				# no user permissions for this doc specified
 				debug and _debug_log(
-					"User doesn't have access to this document because of User Permissions, allowed documents: "
-					+ str(allowed_docs)
+					"User doesn't have access to this document because of User Permissions, allowed documents",
+					list(allowed_docs),
 				)
 				push_perm_check_log(_("Not allowed for {0}: {1}").format(_(doctype), docname), debug=debug)
 				return False
