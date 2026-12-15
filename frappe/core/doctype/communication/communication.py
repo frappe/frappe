@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import time
 from collections import Counter
 from email.utils import getaddresses
 from urllib.parse import unquote_plus
@@ -568,25 +569,55 @@ def get_contacts(email_strings: list[str], auto_create_contact=False) -> list[st
 		contact_name = get_contact_name(email)
 
 		if not contact_name and email and auto_create_contact:
-			email_parts = email.split("@")
-			first_name = frappe.unscrub(email_parts[0])
-
-			try:
-				contact_name = f"{first_name}-{email_parts[1]}" if first_name == "Contact" else first_name
-				contact = frappe.get_doc(
-					{"doctype": "Contact", "first_name": contact_name, "name": contact_name}
-				)
-				contact.add_email(email_id=email, is_primary=True)
-				contact.insert(ignore_permissions=True)
-				contact_name = contact.name
-			except Exception:
-				contact_name = None
-				contact.log_error("Unable to add contact")
+			contact_name = create_contact(email)
 
 		if contact_name:
 			contacts.append(contact_name)
 
 	return contacts
+
+
+CONTACT_CREATION_RETRIES = 2
+CONTACT_CREATION_RETRY_DELAYS = (0.5, 1)
+
+
+def create_contact(email: str) -> str | None:
+	"""Create the Contact for `email`, retrying after a database snapshot conflict.
+
+	On MariaDB with `innodb_snapshot_isolation` (default since 11.6.2), an INSERT
+	whose duplicate check meets a row committed after our snapshot raises
+	ER_CHECKREAD (1020) as `frappe.QueryDeadlockError` and rolls the transaction
+	back. Another pull may have created this contact in the meantime: reuse it
+	instead of inserting a duplicate, and retry a bounded number of times.
+	"""
+	email_parts = email.split("@")
+	first_name = frappe.unscrub(email_parts[0])
+	contact_name = f"{first_name}-{email_parts[1]}" if first_name == "Contact" else first_name
+	contact = None
+
+	for attempt in range(CONTACT_CREATION_RETRIES + 1):
+		try:
+			contact = frappe.get_doc(
+				{"doctype": "Contact", "first_name": contact_name, "name": contact_name}
+			)
+			contact.add_email(email_id=email, is_primary=True)
+			contact.insert(ignore_permissions=True)
+			return contact.name
+		except frappe.QueryDeadlockError:
+			# 1020 rolled the transaction back: the contact may exist now.
+			if existing_contact := get_contact_name(email):
+				return existing_contact
+			if attempt < CONTACT_CREATION_RETRIES:
+				time.sleep(CONTACT_CREATION_RETRY_DELAYS[attempt])
+				continue
+		except Exception:
+			pass
+
+		if contact:
+			contact.log_error("Unable to add contact")
+		return None
+
+	return None
 
 
 def get_emails(email_strings: list[str]) -> list[str]:
