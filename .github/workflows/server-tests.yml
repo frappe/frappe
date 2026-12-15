@@ -84,12 +84,20 @@ jobs:
       PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
       PILOT_HOME: /home/runner/pilot
       BENCH: /home/runner/pilot/benches/ci
+      # The uv cache and the bench are on different file systems.
+      UV_LINK_MODE: copy
 
     strategy:
       fail-fast: false
       matrix:
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
     steps:
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - name: Mount the bench folder in memory
+        run: |
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
       # These need nothing from each other, so they all start together. The
       # containers and apt-get update take longest and run in the background.
       - id: containers
@@ -290,7 +298,7 @@ jobs:
           fi
 
           # Pilot is stdlib-only: a checkout installs it.
-          rm -rf "$PILOT_HOME"
+          find "$PILOT_HOME" -mindepth 1 -delete
           git init --quiet "$PILOT_HOME"
           git -C "$PILOT_HOME" fetch --quiet --depth 1 https://github.com/frappe/pilot "$PILOT_SHA"
           git -C "$PILOT_HOME" checkout --quiet FETCH_HEAD
@@ -638,6 +646,8 @@ jobs:
       - name: Show bench output
         if: ${{ always() }}
         run: |
+          df -h "$PILOT_HOME" || true
+          free -m || true
           for f in "$GITHUB_WORKSPACE"/*.log* "$BENCH"/logs/*.log*; do
             [ -f "$f" ] || continue
             echo "Printing log: $f";
