@@ -219,6 +219,17 @@ frappe.request.call = function (opts) {
 		},
 	};
 
+	if (opts.silent) {
+		for (const status of [403, 404, 413, 500, 502, 504, 508]) {
+			statusCode[status] = function (xhr) {
+				if (status === 403 && frappe.request.handle_session_expiry(xhr.responseJSON)) {
+					return;
+				}
+				opts.error_callback && opts.error_callback();
+			};
+		}
+	}
+
 	var exception_handlers = {
 		QueryTimeoutError: function () {
 			frappe.utils.play_sound("error");
@@ -342,7 +353,7 @@ frappe.request.call = function (opts) {
 						// frappe.exceptions.CustomError: (1024, ...) -> CustomError
 						var exception = data.exception.split(".").at(-1).split(":").at(0);
 						var exception_handler = exception_handlers[exception];
-						if (exception_handler) {
+						if (exception_handler && !opts.silent) {
 							exception_handler(data);
 							return;
 						}
