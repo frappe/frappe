@@ -609,7 +609,8 @@ class TestUser(IntegrationTestCase):
 				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
 				update_modified=False,
 			)
-		frappe.db.commit()  # nosemgrep: the sweep commits as it goes
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
 		self.addCleanup(frappe.db.commit)
 		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", [t.name for t in todos])})
 
@@ -651,7 +652,8 @@ class TestUser(IntegrationTestCase):
 				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
 				update_modified=False,
 			)
-		frappe.db.commit()  # nosemgrep: the sweep commits as it goes
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
 		self.addCleanup(frappe.db.commit)
 		self.addCleanup(frappe.delete_doc, "User", old_name, force=True, ignore_missing=True)
 		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (before.name, after.name))})
@@ -687,7 +689,8 @@ class TestUser(IntegrationTestCase):
 			for description in ("owned by the renamed user", "owned by someone else")
 		)
 		frappe.db.set_value("ToDo", swept.name, "owner", old_name, update_modified=False)
-		frappe.db.commit()  # nosemgrep: the second connection only sees committed rows
+		# the second connection only sees committed rows
+		frappe.db.commit()  # nosemgrep
 		self.addCleanup(frappe.db.commit)
 		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (swept.name, other_row.name))})
 
