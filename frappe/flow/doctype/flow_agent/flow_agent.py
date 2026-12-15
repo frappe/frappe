@@ -264,7 +264,7 @@ class FlowAgent(Document):
 	def subagent_configs(self, session: str | None, user_context: dict[str, Any]) -> list[dict[str, Any]]:
 		"""The enabled sub-agents as flow server `subagents` entries: each on its own model, prompt
 		and tools, calling back as itself. Their models come with this agent, like their tools."""
-		from frappe.flow.lib.model import model_config
+		from frappe.flow.lib.model import is_model_supported, model_config
 
 		configs = []
 		for row in self.sub_agents:
@@ -277,6 +277,13 @@ class FlowAgent(Document):
 						child.name, child.model
 					),
 					title=_("Disabled Model"),
+				)
+			if not is_model_supported(child.model):
+				frappe.throw(
+					_(
+						"Sub-agent {0} runs on Flow Model {1}, whose provider Flow can't call any more."
+					).format(child.name, child.model),
+					title=_("Model Not Supported"),
 				)
 			configs.append(
 				{

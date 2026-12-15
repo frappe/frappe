@@ -15,7 +15,7 @@
 		v-else-if="view === 'provider'"
 		:spec="SPECS.providers"
 		:name="editing"
-		:title="editing ? __('Edit provider') : __('Custom provider')"
+		:title="__('Edit provider')"
 		:back="__('Back to models')"
 		@saved="(doc) => (editing = doc.name)"
 		@deleted="leave"
@@ -36,7 +36,6 @@
 			list
 			@picked="(service) => (connecting = service)"
 			@connected="connected"
-			@manual="openProvider(null)"
 			@cancel="leave"
 		/>
 	</SettingsPage>

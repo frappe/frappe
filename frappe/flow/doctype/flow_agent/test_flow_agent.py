@@ -453,6 +453,13 @@ class TestFlowAgentSubAgents(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Sub-agent Lookup runs on Flow Model"):
 			self.agent_doc.subagent_configs("S1", {})
 
+		dropped = frappe.get_doc(_model(title="Dropped Model", model_id="bedrock/claude-x"))
+		dropped.flags.ignore_validate = True
+		dropped.insert()
+		self.child.db_set("model", dropped.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "Sub-agent Lookup .* can't call"):
+			self.agent_doc.subagent_configs("S1", {})
+
 
 class TestFlowAgentAttachmentSearch(IntegrationTestCase):
 	def setUp(self):

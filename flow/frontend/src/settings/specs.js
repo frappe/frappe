@@ -1,6 +1,8 @@
 import { formatTokens } from "@flow/ui-core/transcript.js";
 import { __ } from "@flow/ui-core/translate.js";
 
+import { APIS } from "../chat/setup/services.js";
+
 // What each settings screen and record page edits. A field's `when` hides it, `locked` disables
 // it; both mirror the doctype's own depends_on rules. `child` maps a multi-link to its child
 // table. `rename` marks the field a record is named after: changing it renames the record. A
@@ -14,7 +16,7 @@ const saved = (doc) => !!doc.name;
 // the tools among `names` that can't run while server scripts are off, as boot lists them
 const scriptsOff = (names, boot) =>
 	names.filter((name) => boot.unavailable_tools?.includes(name));
-// the harness's /providers list, then two ways to reach any other endpoint
+// the harness's /providers list; a server of one's own is named by the admin and says its API
 const PROVIDERS = [
 	{ label: "OpenAI", value: "openai" },
 	{ label: "Anthropic", value: "anthropic" },
@@ -25,8 +27,6 @@ const PROVIDERS = [
 	{ label: "DeepSeek", value: "deepseek" },
 	{ label: "Mistral", value: "mistral" },
 	{ label: "Cerebras", value: "cerebras" },
-	{ label: __("OpenAI-compatible endpoint"), value: "custom_openai" },
-	{ label: __("LiteLLM proxy"), value: "litellm_proxy" },
 ];
 
 export const SPECS = {
@@ -45,10 +45,10 @@ export const SPECS = {
 				type: "provider",
 				options: PROVIDERS,
 				required: true,
-				description:
-					__("For anything else, like Ollama, LM Studio or a gateway, pick OpenAI-compatible endpoint or LiteLLM proxy and set its Base URL."),
 				locked: saved,
 			},
+			// only a server of one's own has one
+			{ name: "api", label: __("API"), type: "select", options: APIS, when: (doc) => !!doc.api },
 			enabled,
 			{
 				name: "api_key",
@@ -116,7 +116,7 @@ export const SPECS = {
 				language: "json",
 				placeholder: '{"provider": {"zdr": true}}',
 				description:
-					__("Extra LiteLLM params sent with every call to this model. Anyone who can use Flow can read them, so keep keys out."),
+					__("Extra fields sent in the body of every call to this model; headers go as HTTP headers and timeout is the wait in seconds. Anyone who can use Flow can read them, so keep keys out."),
 			},
 			{
 				name: "roles",

@@ -1,10 +1,11 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
-import sys
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx
 import requests
 
 import frappe
@@ -29,6 +30,11 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertEqual(setup._title("anthropic/claude-opus-5-5"), "Claude Opus 5.5")
 		self.assertEqual(setup._title("llama3.3:70b"), "llama3.3:70b")
 
+	def test_a_server_saved_under_litellms_names_is_shown_by_its_address(self):
+		self.assertEqual(setup._label("custom_openai", "https://gw.example.com/v1"), "gw.example.com")
+		self.assertEqual(setup._label("litellm_proxy"), "OpenAI-compatible endpoint")
+		self.assertEqual(setup._label("my-server", "https://gw.example.com/v1"), "My-server")
+
 	def test_a_refused_key_saves_nothing(self):
 		refused = requests.HTTPError(response=SimpleNamespace(status_code=401))
 		with patch.object(setup, "_ask_with_key", side_effect=refused):
@@ -45,26 +51,42 @@ class TestFlowSetup(IntegrationTestCase):
 			setup.connect("openrouter", "sk-or-bad")
 		self.assertEqual(ask.call_args.args[0], "https://openrouter.ai/api/v1/key")
 
-	def test_a_server_of_ones_own_is_saved_at_its_address(self):
-		frappe.db.delete("Flow Provider", {"name": "custom_openai"})
+	def test_a_server_of_ones_own_is_saved_under_its_name_at_its_address(self):
+		frappe.db.delete("Flow Provider", {"name": ("in", ("my-server", "my-claude"))})
 		with patch.object(setup.requests, "get") as get:
-			self.assertEqual(
-				setup.connect("custom_openai", None, "http://models.example.com/v1/"), {"ok": True}
-			)
+			result = setup.connect("My-Server", None, "http://models.example.com/v1/", "chat_completions")
+		self.assertEqual(result, {"ok": True})
 		self.assertEqual(get.call_args.args[0], "http://models.example.com/v1/models")
 		self.assertEqual(
-			frappe.db.get_value("Flow Provider", "custom_openai", "base_url"), "http://models.example.com/v1"
+			frappe.db.get_value("Flow Provider", "my-server", ["base_url", "api"]),
+			("http://models.example.com/v1", "chat_completions"),
 		)
+		# its models list is asked as the service its API comes from asks
+		with patch.object(setup, "_ask_with_key") as ask:
+			setup.connect("my-claude", "sk-own", "http://claude.example.com/v1", "anthropic_messages")
+			frappe.db.delete("Flow Provider", {"name": "my-claude"})
+			# at Anthropic's versioned path whether or not the address has it
+			setup.connect("my-claude", "sk-own", "http://claude.example.com", "anthropic_messages")
+		self.assertEqual(
+			[call.args[0] for call in ask.call_args_list],
+			["http://claude.example.com/v1/models", "http://claude.example.com/v1/models"],
+		)
+		self.assertEqual(ask.call_args.args[1:], ("anthropic", "sk-own"))
+		self.assertEqual(frappe.db.get_value("Flow Provider", "my-claude", "api"), "anthropic_messages")
 
-	def test_a_server_that_refuses_the_key_or_has_no_address_is_not_saved(self):
-		frappe.db.delete("Flow Provider", {"name": "custom_openai"})
+	def test_a_server_that_refuses_the_key_or_has_no_address_or_a_taken_name_is_not_saved(self):
+		frappe.db.delete("Flow Provider", {"name": "my-server"})
 		refused = requests.HTTPError(response=SimpleNamespace(status_code=401))
 		with patch.object(setup.requests, "get") as get:
 			get.return_value.raise_for_status.side_effect = refused
-			result = setup.connect("custom_openai", "wrong", "https://models.example.com/v1")
+			result = setup.connect("my-server", "wrong", "https://models.example.com/v1", "chat_completions")
 		self.assertEqual(result["reason"], "wrong_key")
-		self.assertRaises(frappe.ValidationError, setup.connect, "custom_openai", None, "models.example.com")
-		self.assertFalse(frappe.db.exists("Flow Provider", "custom_openai"))
+		self.assertRaises(
+			frappe.ValidationError, setup.connect, "my-server", None, "models.example.com", "chat_completions"
+		)
+		self.assertFalse(frappe.db.exists("Flow Provider", "my-server"))
+		with patch.object(setup.requests, "get"), self.assertRaisesRegex(frappe.ValidationError, "knows"):
+			setup.connect("deepseek", None, "https://models.example.com/v1", "chat_completions")
 
 	@patch.object(setup, "_ask_with_key")
 	def test_a_provider_is_removed_with_its_models(self, _ask):
@@ -96,12 +118,53 @@ class TestFlowSetup(IntegrationTestCase):
 			self.assertEqual(setup.add_model("anthropic", "anthropic/claude-sonnet-5-5")["enabled"], 1)
 
 	def test_a_service_says_why_in_its_own_words(self):
-		wrapped = Exception(
-			'litellm.BadRequestError: OpenrouterException - {"error":{"message":"sdfas is not a valid'
-			' model ID","code":400}}'
-		)
-		self.assertEqual(setup._reason(wrapped), "sdfas is not a valid model ID")
-		self.assertEqual(setup._reason(Exception("litellm.APIError: APIError - Overloaded")), "Overloaded")
+		body = '{"error":{"message":"sdfas is not a valid model ID","code":400}}'
+		self.assertEqual(setup._reason(body), "sdfas is not a valid model ID")
+		self.assertEqual(setup._reason("Overloaded"), "Overloaded")
+
+	def test_a_service_that_asks_to_wait_longer_than_a_check_is_busy_not_unreachable(self):
+		from frappe.flow.lib import model as model_lib
+
+		def busy(request):
+			return httpx.Response(429, headers={"retry-after": "5"}, json={"error": {"message": "slow down"}})
+
+		_sent, gateway = _gateway(busy)
+		with gateway, patch.object(model_lib, "CHECK_TIMEOUT", 0.3):
+			refused = setup._check("deepseek/deepseek-v4-pro", "sk-ds", None)
+		self.assertEqual(refused["reason"], "failed")
+		self.assertIn("try again later", refused["message"])
+		# an embedding check tries once, and says what the service said
+		_sent, gateway = _gateway(busy)
+		with gateway:
+			refused = setup._check("mistral/mistral-embed", "sk-mi", None, embedding=True)
+		self.assertEqual((refused["reason"], len(_sent)), ("failed", 1))
+		# and waits no longer than a check does, whatever the model's own timeout
+		timeouts, client = [], httpx.Client
+
+		def waiting(**kwargs):
+			timeouts.append(kwargs["timeout"])
+			return client(transport=httpx.MockTransport(busy))
+
+		with patch.object(httpx, "Client", waiting):
+			setup._check("mistral/mistral-embed", "sk-mi", None, embedding=True, params={"timeout": 300})
+		self.assertEqual(timeouts, [20])
+
+	def test_a_model_is_checked_by_the_flow_servers_own_client(self):
+		def answer(request):
+			if request.url.path.endswith("/embeddings"):
+				return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1]}]})
+			return httpx.Response(200, text=CHAT_ANSWER)
+
+		sent, gateway = _gateway(answer)
+		with gateway:
+			self.assertIsNone(setup._check("deepseek/deepseek-v4-pro", "sk-ds", None))
+			self.assertIsNone(setup._check("mistral/mistral-embed", "sk-mi", None, embedding=True))
+		self.assertEqual(str(sent[0].url), "https://api.deepseek.com/chat/completions")
+		self.assertEqual(sent[0].headers["authorization"], "Bearer sk-ds")
+		self.assertEqual(str(sent[1].url), "https://api.mistral.ai/v1/embeddings")
+		self.assertEqual(json.loads(sent[1].content), {"model": "mistral-embed", "input": ["ping"]})
+		# a model Flow can't call says why
+		self.assertEqual(setup._check("my-server/qwen3", None, None)["reason"], "failed")
 
 	@patch.object(setup, "_ask_with_key")
 	def test_a_model_that_embeds_is_added_as_an_embedding_model_and_kept_out_of_the_chat(self, _ask):
@@ -138,8 +201,37 @@ class TestFlowSetup(IntegrationTestCase):
 SITE_KEY = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
 # what Grove lists for the key, each model under its vendor
 LISTED = ["morph/glm-5.3-flash", "openai/gpt-6-luna", "openai/text-embedding-3-small"]
-# makes `import litellm` fail: a Grove site must not load it
-NO_LITELLM = {"litellm": None}
+# a one-word answer in each API's stream
+CHAT_ANSWER = 'data: {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n'
+CLAUDE_ANSWER = "".join(
+	f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
+	for event in (
+		{
+			"type": "message_start",
+			"message": {"id": "msg_1", "usage": {"input_tokens": 1, "output_tokens": 1}},
+		},
+		{"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 1}},
+		{"type": "message_stop"},
+	)
+)
+
+
+def _gateway(answer):
+	"""The flow server's HTTP clients, answered by `answer(request)`; the requests sent are kept."""
+	sent = []
+
+	def handler(request):
+		sent.append(request)
+		return answer(request)
+
+	transport = httpx.MockTransport(handler)
+	async_client, client = httpx.AsyncClient, httpx.Client
+	clients = patch.multiple(
+		httpx,
+		AsyncClient=lambda **kwargs: async_client(transport=transport),
+		Client=lambda **kwargs: client(transport=transport),
+	)
+	return sent, clients
 
 
 class TestSiteKeyProvider(IntegrationTestCase):
@@ -231,81 +323,86 @@ class TestSiteKeyProvider(IntegrationTestCase):
 
 	def test_another_grove_model_is_checked_with_the_site_key_at_the_gateway(self):
 		self._accept()
+		sent, gateway = _gateway(lambda request: httpx.Response(200, text=CHAT_ANSWER))
 		with (
 			self.set_user("test@example.com"),
 			patch.dict(frappe.conf, SITE_KEY),
-			patch.object(setup.requests, "post", return_value=SimpleNamespace(ok=True)) as post,
-			patch.dict(sys.modules, NO_LITELLM),
+			gateway,
 		):
 			added = setup.add_model("grove", "morph/glm-5.3-flash")
 
-		self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/chat/completions",))
-		self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer grove-key"})
+		self.assertEqual(str(sent[-1].url), "https://ai.example.com/openai/v1/chat/completions")
+		self.assertEqual(sent[-1].headers["authorization"], "Bearer grove-key")
+		body = json.loads(sent[-1].content)
 		self.assertEqual(
-			post.call_args.kwargs["json"],
-			{
-				"model": "morph/glm-5.3-flash",
-				"messages": [{"role": "user", "content": "ping"}],
-				"max_completion_tokens": 16,
-			},
+			(body["model"], body["messages"][-1], body["max_completion_tokens"]),
+			("morph/glm-5.3-flash", {"role": "user", "content": "ping"}, 16),
 		)
 		self.assertEqual((added["model_id"], added["check"]), ("grove/morph/glm-5.3-flash", {"ok": True}))
 
 	def test_a_grove_check_asks_each_api_its_own_way_and_says_why_it_failed(self):
-		def answer(status, text=""):
-			return SimpleNamespace(ok=status < 400, status_code=status, text=text)
-
 		args = ("grove-key", "https://ai.example.com")
-		with patch.object(setup.requests, "post", return_value=answer(200)) as post:
+		sent, gateway = _gateway(lambda request: httpx.Response(200, text=CLAUDE_ANSWER))
+		with gateway:
 			self.assertIsNone(setup._check("grove/anthropic/claude-sonnet-5-5", *args))
-			self.assertEqual(post.call_args.args, ("https://ai.example.com/anthropic/v1/messages",))
-			self.assertEqual(
-				post.call_args.kwargs["headers"],
-				{"x-api-key": "grove-key", "anthropic-version": "2023-06-01"},
-			)
-			self.assertEqual(
-				post.call_args.kwargs["json"],
-				{
-					"model": "anthropic/claude-sonnet-5-5",
-					"messages": [{"role": "user", "content": "ping"}],
-					"max_tokens": 16,
-				},
-			)
+		self.assertEqual(str(sent[-1].url), "https://ai.example.com/anthropic/v1/messages")
+		self.assertEqual(sent[-1].headers["x-api-key"], "grove-key")
+		body = json.loads(sent[-1].content)
+		self.assertEqual((body["model"], body["max_tokens"]), ("anthropic/claude-sonnet-5-5", 16))
+		embedding = {"data": [{"index": 0, "embedding": [0.1, 0.2]}]}
+		sent, gateway = _gateway(lambda request: httpx.Response(200, json=embedding))
+		with gateway:
 			self.assertIsNone(setup._check("grove/openai/text-embedding-3-small", *args, embedding=True))
-			self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/embeddings",))
-			self.assertEqual(
-				post.call_args.kwargs["json"], {"model": "openai/text-embedding-3-small", "input": ["ping"]}
-			)
+		self.assertEqual(str(sent[-1].url), "https://ai.example.com/openai/v1/embeddings")
+		self.assertEqual(
+			json.loads(sent[-1].content), {"model": "openai/text-embedding-3-small", "input": ["ping"]}
+		)
 
 		credit = '{"error": {"message": "key credits exhausted", "type": "billing_error"}}'
-		for response, reason in (
-			(answer(401), "wrong_key"),
-			(answer(403), "not_offered"),
-			(answer(404), "not_offered"),
-			(answer(503), "unreachable"),
-			(answer(504), "unreachable"),
-			(answer(402, credit), "no_credit"),
-			(answer(400, '{"error": {"message": "bad thing"}}'), "failed"),
+		for status, text, reason in (
+			(401, "", "wrong_key"),
+			(403, "", "not_offered"),
+			(404, "", "not_offered"),
+			(503, "", "unreachable"),
+			(504, "", "unreachable"),
+			(402, credit, "no_credit"),
+			(400, '{"error": {"message": "bad thing"}}', "failed"),
+			# a 400 about the params is no answer, whatever it names
+			(400, '{"error": {"message": "Unsupported parameter: max_tokens"}}', "failed"),
+			# a 400 is the service's answer, even when it names a timeout
+			(400, '{"error": {"message": "Unknown parameter: request_timeout"}}', "failed"),
+			# Gemini and xAI refuse a bad key with a 400
+			(400, '{"error": {"message": "API key not valid. Please pass a valid API key."}}', "wrong_key"),
+			(400, '{"error": "Incorrect API key provided: xa***z."}', "wrong_key"),
 		):
-			with self.subTest(reason=reason), patch.object(setup.requests, "post", return_value=response):
+			_sent, gateway = _gateway(
+				lambda request, status=status, text=text: httpx.Response(status, text=text)
+			)
+			with self.subTest(reason=reason, status=status), gateway:
 				self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["reason"], reason)
-		with patch.object(setup.requests, "post", return_value=answer(500)):
-			self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["message"], "Error code: 500")
-		with patch.object(setup.requests, "post", side_effect=requests.ConnectionError):
+		_sent, gateway = _gateway(
+			lambda request: httpx.Response(400, text='{"error": {"message": "bad thing"}}')
+		)
+		with gateway:
+			self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["message"], "bad thing")
+
+		def down(request):
+			raise httpx.ConnectError("down")
+
+		_sent, gateway = _gateway(down)
+		with gateway:
 			self.assertEqual(setup._check("grove/openai/gpt-6-luna", *args)["reason"], "unreachable")
 
-	def test_a_grove_models_connection_is_tested_at_the_gateway_without_litellm(self):
+	def test_a_grove_models_connection_is_tested_at_the_gateway(self):
 		self._accept()
 		doc = frappe.get_doc("Flow Model", {"provider": "grove"})
-		with patch.dict(frappe.conf, SITE_KEY), patch.dict(sys.modules, NO_LITELLM):
-			with patch.object(setup.requests, "post", return_value=SimpleNamespace(ok=True)) as post:
+		with patch.dict(frappe.conf, SITE_KEY):
+			sent, gateway = _gateway(lambda request: httpx.Response(200, text=CHAT_ANSWER))
+			with gateway:
 				self.assertTrue(doc.test_connection()["ok"])
-			self.assertEqual(post.call_args.args, ("https://ai.example.com/openai/v1/chat/completions",))
-			refused = SimpleNamespace(ok=False, status_code=401, text="")
-			with (
-				patch.object(setup.requests, "post", return_value=refused),
-				self.assertRaisesRegex(frappe.ValidationError, "didn't accept this key"),
-			):
+			self.assertEqual(str(sent[-1].url), "https://ai.example.com/openai/v1/chat/completions")
+			_sent, gateway = _gateway(lambda request: httpx.Response(401))
+			with gateway, self.assertRaisesRegex(frappe.ValidationError, "didn't accept this key"):
 				doc.test_connection()
 
 	def test_two_accepts_at_once_add_grove_once(self):

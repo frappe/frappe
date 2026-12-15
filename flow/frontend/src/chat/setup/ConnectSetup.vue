@@ -58,7 +58,7 @@
 						<span class="text-ink-gray-5">{{ busy === choice.id ? __("Connecting…") : choice.by }}</span>
 					</span>
 				</button>
-				<button type="button" :class="TILE" :disabled="Boolean(busy)" @click="emit('manual')">
+				<button type="button" :class="TILE" :disabled="Boolean(busy)" @click="pick(SERVER)">
 					<span class="flex h-6 items-center">
 						<span class="lucide-server size-5 text-ink-gray-7" aria-hidden="true" />
 					</span>
@@ -76,18 +76,29 @@
 				<ProviderIcon v-else :provider-id="picked.id" :size="18" bare />
 				<p class="text-base-medium text-ink-gray-8">{{ picked.server ? picked.name : __("Connect {0}", [picked.name]) }}</p>
 			</div>
-			<!-- a server of one's own: its address, and a key only if it asks for one -->
+			<!-- a server of one's own: its name, the API it speaks, its address, and a key only if it
+			     asks for one -->
 			<template v-if="picked.server">
 				<p class="text-p-base text-ink-gray-5">
-					{{ __("Any server that speaks the OpenAI API, such as vLLM, LM Studio or a LiteLLM proxy.") }}
+					{{ __("A server of your own, such as vLLM, LM Studio or a LiteLLM proxy.") }}
 				</p>
+				<FormControl
+					v-model="name"
+					type="text"
+					:label="__('Name')"
+					:description="__('Its models are named {0}/<model>.', [name.trim().toLowerCase() || 'name'])"
+					placeholder="my-server"
+					autocomplete="off"
+					autofocus
+					:disabled="Boolean(busy)"
+				/>
+				<FormControl v-model="api" type="select" :label="__('API')" :options="APIS" :disabled="Boolean(busy)" />
 				<FormControl
 					v-model="url"
 					type="url"
 					:label="__('Server URL')"
 					placeholder="https://models.example.com/v1"
 					autocomplete="off"
-					autofocus
 					:disabled="Boolean(busy)"
 				/>
 			</template>
@@ -119,7 +130,7 @@
 					variant="solid"
 					:label="__('Connect')"
 					:loading="Boolean(busy)"
-					:disabled="!(picked.server ? url.trim() : key.trim())"
+					:disabled="!(picked.server ? url.trim() && name.trim() : key.trim())"
 				/>
 				<Button v-if="showBack" variant="ghost" :label="__('Back')" :disabled="Boolean(busy)" @click="back" />
 			</div>
@@ -134,11 +145,11 @@ import ProviderIcon from "@flow/ui-core/components/ProviderIcon.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
 import { call } from "../../api/frappe.js";
-import { OTHERS, PRODUCTS, detectService, serviceFor } from "./services.js";
+import { APIS, OTHERS, PRODUCTS, detectService, serviceFor } from "./services.js";
 
 // Connecting an AI provider: pick one and paste its key, which the server checks with it before
 // saving; no model is added. Ollama running beside the site needs no key, and a server of one's
-// own its address. In settings, `manual` asks for the provider form instead. Given a `service`, it starts on that
+// own its name, API and address. Given a `service`, it starts on that
 // one (a new key for it), and Back is `cancel`. A page with a Back of its own passes
 // `showBack: false` and calls `back()` from it. Settings pass `list`: every provider, those
 // `connected` already marked.
@@ -150,11 +161,13 @@ const props = defineProps({
 });
 // `picked` tells a page with its own heading which provider the key is for
 // `use`: the first run's pick of a provider connected already, which needs no key again
-const emit = defineEmits(["connected", "manual", "cancel", "picked", "use"]);
+const emit = defineEmits(["connected", "cancel", "picked", "use"]);
 
 const picked = ref(serviceFor(props.service));
 const key = ref("");
 const url = ref(""); // a server of one's own's address
+const name = ref(""); // and the name its models go under
+const api = ref(APIS[0].value);
 const busy = ref(""); // the provider being checked
 const error = ref(null); // why the key was refused, with where to fix it
 const hint = ref(""); // why Ollama, which has no key line, didn't connect
@@ -170,7 +183,7 @@ watch(key, (value) => {
 });
 
 const OLLAMA = { id: "ollama", name: "Ollama" };
-const SERVER = { id: "custom_openai", name: __("Custom provider"), server: true };
+const SERVER = { id: "custom", name: __("Custom provider"), server: true };
 // Ollama is saved under LiteLLM's name for its chat endpoint
 const taken = computed(() => new Set(props.connected.map((id) => (id === "ollama_chat" ? "ollama" : id))));
 const choice = (service) => ({
@@ -219,12 +232,13 @@ function back() {
 	picked.value = null;
 	key.value = "";
 	url.value = "";
+	name.value = "";
 	error.value = null;
 }
 
 function connect() {
 	if (picked.value.server) {
-		if (url.value.trim()) check(picked.value, key.value.trim(), url.value.trim());
+		if (url.value.trim() && name.value.trim()) check(picked.value, key.value.trim(), url.value.trim());
 	} else if (key.value.trim()) check(picked.value, key.value.trim());
 }
 
@@ -233,13 +247,16 @@ async function check(service, apiKey, baseUrl) {
 	busy.value = service.id;
 	error.value = null;
 	hint.value = "";
+	// a server of one's own goes by the name it was given
+	const provider = service.server ? name.value.trim().toLowerCase() : service.id;
 	try {
 		const result = await call("frappe.flow.api.setup.connect", {
-			provider: service.id,
+			provider,
 			api_key: apiKey,
 			base_url: baseUrl,
+			api: service.server ? api.value : undefined,
 		});
-		if (result.ok) return emit("connected", { service });
+		if (result.ok) return emit("connected", { service: service.server ? { ...service, id: provider, name: provider } : service });
 		error.value = refusal(service, result);
 	} catch (failure) {
 		error.value = { message: failure.message };
