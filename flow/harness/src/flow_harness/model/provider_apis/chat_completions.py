@@ -30,7 +30,7 @@ from flow_harness.events import (
 	UserMessage,
 )
 from flow_harness.model.base import ModelRequest
-from flow_harness.model.catalog import ModelFacts
+from flow_harness.model.catalog import ModelFacts, model_facts
 from flow_harness.model.content import (
 	TOOL_IMAGE_PREFACE,
 	ResolvedImage,
@@ -92,7 +92,7 @@ class ChatCompletionsModel(ProviderApiModel):
 class ChatCompletionsCompatibility:
 	"""What a provider does differently on this API (pi's compat)."""
 
-	# `max_completion_tokens` on OpenAI's address, Grove and Azure
+	# `max_completion_tokens` on OpenAI's address, for OpenAI's own models, on Grove and on Azure
 	max_tokens_field: str = "max_tokens"
 	# "deepseek" for DeepSeek's own service, "openrouter" for OpenRouter, "ollama" for Ollama
 	thinking_style: str = "openai"
@@ -129,7 +129,9 @@ def chat_completions_compatibility(provider: str, model_id: str, url: str) -> Ch
 		thinking_style = "ollama"
 	else:
 		thinking_style = "openai"
-	uses_max_completion_tokens = provider in {"grove", "azure"} or "api.openai.com" in url
+	# behind a proxy under OpenAI's name; another model there is a server of one's own
+	is_openai_model = provider == "openai" and model_facts(f"openai/{model_id}") is not None
+	uses_max_completion_tokens = provider in {"grove", "azure"} or is_openai_model or "api.openai.com" in url
 	needs_cache_marks = is_openrouter and any(name in model_name for name in ("claude", "gemini", "minimax"))
 	return ChatCompletionsCompatibility(
 		max_tokens_field="max_completion_tokens" if uses_max_completion_tokens else "max_tokens",

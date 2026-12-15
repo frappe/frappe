@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_facts
@@ -16,9 +17,10 @@ APIS: dict[str, type[ProviderApiModel]] = {
 	build.api: build for build in (ChatCompletionsModel, AnthropicMessagesModel, ResponsesModel, GeminiModel)
 }
 
+OPENAI_HOST = "api.openai.com"
 # provider -> (API, default address)
 PROVIDERS: dict[str, tuple[str, str | None]] = {
-	"openai": ("responses", "https://api.openai.com/v1"),
+	"openai": ("responses", f"https://{OPENAI_HOST}/v1"),
 	"anthropic": ("anthropic_messages", "https://api.anthropic.com"),
 	"gemini": ("gemini", "https://generativelanguage.googleapis.com/v1beta"),
 	"deepseek": ("chat_completions", "https://api.deepseek.com"),
@@ -64,8 +66,8 @@ def provider_model(
 def provider_address(name: str, api: str | None, api_base: str | None) -> tuple[str, str]:
 	"""(API, base URL) of `<provider>/<model-id>`; `api` is a custom provider's."""
 	provider, _, model_id = name.partition("/")
-	api, base = PROVIDERS.get(provider) or (api, None)
-	base = api_base or base
+	api = builtin_api(provider, api_base) or api
+	base = api_base or PROVIDERS.get(provider, (None, None))[1]
 	if api is None:
 		raise ValueError(f"Flow doesn't know the provider {provider!r}: give a server of your own its API")
 	if api not in APIS:
@@ -77,3 +79,16 @@ def provider_address(name: str, api: str | None, api_base: str | None) -> tuple[
 		root = base.rstrip("/").removesuffix("/chat/completions").removesuffix("/v1").removesuffix("/api")
 		base = f"{root}/v1"
 	return api, base
+
+
+def builtin_api(provider: str, api_base: str | None) -> str | None:
+	"""The API a listed provider is asked by at `api_base`; None for one Flow doesn't list."""
+	if provider == "openai" and api_base and not _is_openai_address(api_base):
+		return "chat_completions"
+	return PROVIDERS.get(provider, (None, None))[0]
+
+
+def _is_openai_address(api_base: str) -> bool:
+	"""OpenAI's own address, or one of its regions' (eu.api.openai.com)."""
+	host = urlsplit(api_base).hostname or ""
+	return host == OPENAI_HOST or host.endswith(f".{OPENAI_HOST}")

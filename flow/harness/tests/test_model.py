@@ -370,8 +370,17 @@ def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
 			"https://api.openai.com/v1/responses",
 			272_000,
 		),
-		# at another address it is still the Responses API, as in pi
-		("openai/gpt-x", "http://gw.test/v1", responses, "http://gw.test/v1/responses", 272_000),
+		# a server of one's own under OpenAI's name is asked by chat completions, as it was before
+		("openai/gpt-x", "http://gw.test/v1", chat, "http://gw.test/v1/chat/completions", 272_000),
+		("openai/qwen-x", "http://gw.test/v1", chat, "http://gw.test/v1/chat/completions", None),
+		# one of OpenAI's regions is OpenAI
+		(
+			"openai/gpt-x",
+			"https://eu.api.openai.com/v1",
+			responses,
+			"https://eu.api.openai.com/v1/responses",
+			272_000,
+		),
 		("gemini/gemini-x", None, gemini, f"{google}/gemini-x:streamGenerateContent?alt=sse", None),
 		("deepseek/deepseek-x", None, chat, "https://api.deepseek.com/chat/completions", None),
 		(
@@ -452,9 +461,10 @@ def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
 		assert (model.provider, model.model, model.name) == (name.partition("/")[0], name, name)
 		assert (model._api_key, model._headers, model._params) == ("key", {"X-Team": "a"}, {"seed": 1})
 		assert model.context_window == context_window, name
-		assert (
-			getattr(model, "_compatibility", ChatCompletionsCompatibility()).max_tokens_field == "max_tokens"
-		), name
+		# OpenAI's own models take `max_completion_tokens`, behind a proxy under its name too
+		max_tokens_field = "max_completion_tokens" if name == "openai/gpt-x" else "max_tokens"
+		compatibility = getattr(model, "_compatibility", ChatCompletionsCompatibility(max_tokens_field))
+		assert compatibility.max_tokens_field == max_tokens_field, name
 
 	# a server of one's own has no address but the one given
 	for name in ("custom/gpt-x", "deepseek", "custom_openai/gpt-x"):

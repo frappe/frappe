@@ -12,7 +12,7 @@ from flow_harness.model import registered_providers
 from flow_harness.model.auth import AuthError
 from flow_harness.model.credentials import CredentialStore
 from flow_harness.model.discovery import available_models
-from flow_harness.model.providers.builtin import PROVIDERS
+from flow_harness.model.providers.builtin import builtin_api
 from flow_harness.server.policy import ServerPolicy, gate
 from flow_harness.server.utils.provider_auth import (
 	OAuthCoordinator,
@@ -147,7 +147,7 @@ def _validated_custom_provider_fields(
 	# a prefix Flow has a client for keeps it, so an API other than its own would go unused
 	for model in models:
 		prefix, _, model_id = model.partition("/")
-		if prefix in registered_providers() and PROVIDERS.get(prefix, (None,))[0] != req.api:
+		if prefix in registered_providers() and builtin_api(prefix, base_url) != req.api:
 			raise HTTPException(
 				status_code=422,
 				detail=f"Flow sends {prefix}/ models its own way, not on the API picked here: "
