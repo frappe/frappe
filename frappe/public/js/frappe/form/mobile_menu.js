@@ -13,7 +13,6 @@ const ROW_ICONS = {
 	Discard: "x",
 	"Attach PDF": "file-plus",
 	Rename: "pencil",
-	"Show Links": "link",
 	"Remind Me": "alarm-clock",
 	Repeat: "repeat",
 	"Unlink Auto Repeat": "unlink",
@@ -96,6 +95,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Undo"),
 			__("Redo"),
 			__("Reload"),
+			__("Show Links"),
 			__("Copy to Clipboard"),
 			__("Settings"),
 			__("Customize"),
@@ -113,7 +113,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Unfollow"),
 			__("Discard"),
 			__("Rename"),
-			__("Show Links"),
 			__("Remind Me"),
 		];
 	}
