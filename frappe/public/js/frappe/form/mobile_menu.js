@@ -4,6 +4,7 @@
 const PEOPLE_SHOWN = 6;
 
 const ROW_ICONS = {
+	"Copy to Clipboard": "clipboard",
 	Print: "printer",
 	Email: "mail",
 	Follow: "bell",
@@ -25,6 +26,7 @@ const GROUP_ICONS = {
 
 // what fits on a tile; screen readers still get the full label
 const short_labels = () => ({
+	"Copy to Clipboard": __("Copy"),
 	"Request via Web Form": __("Web Form"),
 });
 
@@ -57,9 +59,15 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const new_doc = take(__("New {0}", [__(frm.doctype)]));
 		const ordered = [
 			new_doc && { ...new_doc, icon: "plus", short_label: __("New") },
-			...["Print", "Email", "Remind Me", "Rename", "Follow", "Unfollow"].map((label) =>
-				take(__(label))
-			),
+			...[
+				"Copy to Clipboard",
+				"Print",
+				"Email",
+				"Remind Me",
+				"Rename",
+				"Follow",
+				"Unfollow",
+			].map((label) => take(__(label))),
 			this.like_row(),
 		].filter(Boolean);
 		const placed = [...danger, ...ordered].map((row) => row.label);
@@ -94,7 +102,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Repeat"),
 			__("Unlink Auto Repeat"),
 			__("View Audit Trail"),
-			__("Copy to Clipboard"),
 			__("Settings"),
 			__("Customize"),
 			__("Edit DocType"),
@@ -111,6 +118,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Discard"),
 			__("Rename"),
 			__("Remind Me"),
+			__("Copy to Clipboard"),
 		];
 	}
 
