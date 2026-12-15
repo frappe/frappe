@@ -167,8 +167,13 @@ export function useRecord(
 
 	const isNew = computed(() => !props.spec.single && !doc.value?.name);
 	const canWrite = computed(() => page.can(props.spec.doctype, isNew.value ? "create" : "write"));
+	// an app's own record is deleted only with the app
 	const canDelete = computed(
-		() => !isNew.value && !props.spec.single && page.can(props.spec.doctype, "delete"),
+		() =>
+			!isNew.value &&
+			!props.spec.single &&
+			!doc.value?.is_system_generated &&
+			page.can(props.spec.doctype, "delete"),
 	);
 	// a record not loaded, or that failed to load, has no edits
 	const dirty = computed(() => !!doc.value && JSON.stringify(doc.value) !== original.value);
