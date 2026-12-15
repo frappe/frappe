@@ -41,7 +41,7 @@ def hash_sid(sid: str) -> str:
 	return sha256_hash(sid)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def clear():
 	# updating session causes a commit, explicit commit not needed
 	frappe.local.session_obj.update(force=True)

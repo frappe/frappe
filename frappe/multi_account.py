@@ -44,7 +44,7 @@ def list_accounts() -> list[dict]:
 	return get_accounts()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60, user_based=True)
 def begin_add_account() -> str:
 	"""Park the active account and leave the browser signed out, ready to sign in to another."""

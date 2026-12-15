@@ -323,7 +323,7 @@ def get_company_address(company):
 	return ret
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 @frappe.validate_and_sanitize_search_inputs
 def address_query(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]

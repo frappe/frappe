@@ -543,7 +543,7 @@ class CookieManager:
 			response.set_cookie(key, "", expires=expires)
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_logged_user():
 	return frappe.session.user
 
