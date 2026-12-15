@@ -18,7 +18,13 @@ from frappe.deprecation_dumpster import FrappeDeprecationWarning
 from frappe.desk.doctype.note.note import Note
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.model.base_document import BaseDocument
-from frappe.model.document import Document, LazyChildTable, LazyDocument, _get_extended_class
+from frappe.model.document import (
+	BULK_INSERT_SAVEPOINT,
+	Document,
+	LazyChildTable,
+	LazyDocument,
+	_get_extended_class,
+)
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests import IntegrationTestCase
 from frappe.utils import cint, get_datetime, get_user_by_email, now_datetime, set_request
@@ -1578,6 +1584,29 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 			transaction_writes = frappe.db.transaction_writes
 
 		self.assertGreaterEqual(transaction_writes, 1000 + len(doc.child_table) + 1)
+		self.assertEqual(frappe.db.count(self.child_doctype, {"parent": doc.name}), 5)
+
+	def test_hash_collision_in_a_bulk_insert_releases_the_savepoint(self):
+		doc = self.new_doc_with_a_hash_collision(["first", "second", "third", "fourth", "fifth"])
+
+		with (
+			patch.object(Document, "insert_in_bulk", True),
+			patch.object(frappe.db, "sql", wraps=frappe.db.sql) as queries,
+		):
+			doc.insert(set_child_names=False)
+
+		self.assertEqual(
+			[
+				str(call.args[0])
+				for call in queries.call_args_list
+				if BULK_INSERT_SAVEPOINT in str(call.args[0])
+			],
+			[
+				f"savepoint {BULK_INSERT_SAVEPOINT}",
+				f"rollback to savepoint {BULK_INSERT_SAVEPOINT}",
+				f"release savepoint {BULK_INSERT_SAVEPOINT}",
+			],
+		)
 		self.assertEqual(frappe.db.count(self.child_doctype, {"parent": doc.name}), 5)
 
 

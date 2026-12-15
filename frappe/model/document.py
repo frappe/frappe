@@ -4412,6 +4412,7 @@ def db_insert_in_bulk(rows: list[Document]) -> None:
 			raise
 
 		frappe.db.rollback(save_point=BULK_INSERT_SAVEPOINT)
+		frappe.db.release_savepoint(BULK_INSERT_SAVEPOINT)
 		frappe.db.transaction_writes = transaction_writes
 		for row in rows:
 			row.db_insert()
