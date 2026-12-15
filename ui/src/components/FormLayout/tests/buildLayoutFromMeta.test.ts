@@ -108,7 +108,7 @@ describe("buildLayoutFromMeta", () => {
     ]);
   });
 
-  it("drops Fold and Attachment Gallery, which have no control", () => {
+  it("drops Fold, which has no control, and keeps Attachment Gallery", () => {
     const layout = buildLayoutFromMeta([
       field({ fieldname: "a" }),
       field({ fieldname: "fold", fieldtype: "Fold" }),
@@ -120,7 +120,7 @@ describe("buildLayoutFromMeta", () => {
     expect(layout[0].sections).toHaveLength(1);
     expect(
       layout[0].sections[0].columns[0].fields.map((f) => f.fieldname)
-    ).toEqual(["a", "b"]);
+    ).toEqual(["a", "gallery", "b"]);
   });
 
   it("maps section-break attributes (hideBorder, collapsible, opened)", () => {
@@ -287,7 +287,7 @@ describe("buildLayoutFromMeta", () => {
       expect(f.childFields?.[0].options).toBe("Item");
     });
 
-    it("never makes a grid column of Fold or Attachment Gallery", () => {
+    it("never makes a grid column or a row dialog field of Fold or Attachment Gallery", () => {
       const layout = buildLayoutFromMeta([tableField()], {
         childMetas: {
           "Order Item": [
@@ -301,6 +301,8 @@ describe("buildLayoutFromMeta", () => {
       expect(tableFieldOf(layout).childFields?.map((f) => f.fieldname)).toEqual([
         "item",
       ]);
+      const rowDialog = tableFieldOf(layout).childLayout?.[0].sections[0].columns[0].fields;
+      expect(rowDialog?.map((f) => f.fieldname)).toEqual(["item"]);
     });
 
     it("falls back to all visible data fields when none are flagged in_list_view", () => {
