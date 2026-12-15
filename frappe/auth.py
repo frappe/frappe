@@ -559,7 +559,7 @@ def clear_cookies():
 def validate_ip_address(user):
 	"""
 	Method to check if the user has IP restrictions enabled, and if so is the IP address they are
-	connecting from allowlisted.
+	connecting from inside one of the allowlisted networks.
 
 	Certain methods called from our socketio backend need direct access, and so the IP is not
 	checked for those
@@ -581,15 +581,12 @@ def is_ip_allowed(user) -> bool:
 	except frappe.DoesNotExistError:
 		return True
 
-	ip_list = user_info.get_restricted_ip_list()
-
-	if not ip_list:
+	if not user_info.get_restricted_ip_list():
 		return True
 
 	check_request_ip()
-	for ip in ip_list:
-		if frappe.local.request_ip.startswith(ip):
-			return True
+	if user_info.is_ip_in_restricted_networks(frappe.local.request_ip):
+		return True
 
 	# check if bypass restrict ip is enabled for all users
 	bypass_restrict_ip_check = frappe.get_system_settings("bypass_restrict_ip_check_if_2fa_enabled")
