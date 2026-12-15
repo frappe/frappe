@@ -71,7 +71,11 @@
 		v-else-if="panel === 'setup'"
 		class="max-md:[&>[data-slot=scroll-area-viewport]]:px-4 [&>[data-slot=scroll-area-viewport]>div]:flex [&>[data-slot=scroll-area-viewport]>div]:min-h-full [&>[data-slot=scroll-area-viewport]>div]:flex-col"
 	>
-		<SetupPanel class="[--flow-setup-top:theme(spacing.20)]" @ready="emit('ready')" />
+		<SetupPanel
+			class="[--flow-setup-top:theme(spacing.20)]"
+			@ready="emit('ready')"
+			@open="(tab: string) => emit('open', tab)"
+		/>
 	</SettingsBody>
 	<GeneralPanel v-else-if="panel === 'general'" :title="title" />
 	<ModelsPanel v-else-if="panel === 'models'" :title="title" />
@@ -103,6 +107,7 @@ import {
 } from "frappe-ui";
 import {
 	computed,
+	defineAsyncComponent,
 	onBeforeUnmount,
 	provide,
 	ref,
@@ -119,8 +124,10 @@ import { FLOW_SETTINGS_DIRTY, FLOW_SETTINGS_TABS, useFlowSettingsHost } from "./
 import KnowledgePanel from "./KnowledgePanel.vue";
 import ModelsPanel from "./ModelsPanel.vue";
 import SettingsPage from "./SettingsPage.vue";
-import SetupPanel from "./SetupPanel.vue";
 import { getSpecs } from "./specs";
+
+// the first run's provider setup loads only when a host shows it
+const SetupPanel = defineAsyncComponent(() => import("./SetupPanel.vue"));
 
 export type FlowSettingsPanelName =
 	| "general"
@@ -143,8 +150,8 @@ const props = defineProps<{
 }>();
 /** True while a record's form in the panel has unsaved edits. */
 const dirty = defineModel<boolean>("dirty", { default: false });
-/** `setup` only: a model answered, and Flow is on. */
-const emit = defineEmits<{ ready: [] }>();
+/** `setup` only: `ready` once a model answers and Flow is on; `open` asks the host for a tab. */
+const emit = defineEmits<{ ready: []; open: [tab: string] }>();
 // recomputed when the host's messages change, so a late or new language shows
 const specs = computed(getSpecs);
 
