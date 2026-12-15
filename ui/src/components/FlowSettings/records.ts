@@ -26,7 +26,7 @@ export function useRecordList(
 	}: {
 		query: Ref<string>;
 		filters?: () => Record<string, unknown>;
-		app?: () => string | undefined;
+		app?: () => string | string[] | undefined;
 	},
 ) {
 	const page = useFlowSettingsHost();
@@ -43,7 +43,7 @@ export function useRecordList(
 	// app's list after its save
 	const allFilters = () => {
 		const own = spec.byApp && app();
-		return own ? { ...filters(), app: ["in", [own, ""]] } : filters();
+		return own ? { ...filters(), app: ["in", [...[own].flat(), ""]] } : filters();
 	};
 
 	// by value: a getter may hand back an equal object anew

@@ -138,8 +138,8 @@ const props = defineProps<{
 	panel: FlowSettingsPanelName;
 	/** Replaces the panel's heading. */
 	title?: string;
-	/** Agents, Skills and Triggers list only this app's records and the site's own. */
-	app?: string;
+	/** Agents, Skills and Triggers list only these apps' records and the site's own. */
+	app?: string | string[];
 }>();
 /** True while a record's form in the panel has unsaved edits. */
 const dirty = defineModel<boolean>("dirty", { default: false });

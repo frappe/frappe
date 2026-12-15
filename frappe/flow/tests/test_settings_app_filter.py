@@ -7,7 +7,12 @@ class TestSettingsAppFilter(IntegrationTestCase):
 	"""The filter @framework/ui's FlowSettingsPanel adds for its `app` prop, with its search."""
 
 	def test_app_lists_its_own_and_the_sites_records(self):
-		for title, app in (("Filter own", "helpdesk"), ("Filter site", None), ("Filter other", "crm")):
+		for title, app in (
+			("Filter own", "helpdesk"),
+			("Filter site", None),
+			("Filter frappe", "frappe"),
+			("Filter other", "crm"),
+		):
 			frappe.get_doc(
 				{
 					"doctype": "Flow Skill",
@@ -24,4 +29,8 @@ class TestSettingsAppFilter(IntegrationTestCase):
 			return {row.title for row in rows}
 
 		self.assertEqual(titles({"app": ["in", ["helpdesk", ""]]}), {"Filter own", "Filter site"})
-		self.assertEqual(titles({}), {"Filter own", "Filter site", "Filter other"})
+		self.assertEqual(
+			titles({"app": ["in", ["helpdesk", "frappe", ""]]}),
+			{"Filter own", "Filter site", "Filter frappe"},
+		)
+		self.assertEqual(titles({}), {"Filter own", "Filter site", "Filter frappe", "Filter other"})
