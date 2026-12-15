@@ -189,6 +189,10 @@
 	padding-inline-start: calc(var(--spacing) * 3);
 }
 
+.form-menu-sheet__pill:not(:has(.form-menu-sheet__pill-remove)) {
+	padding-inline-end: calc(var(--spacing) * 3);
+}
+
 .form-menu-sheet__pill-remove {
 	display: grid;
 	place-items: center;

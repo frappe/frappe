@@ -260,16 +260,19 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		);
 
 		const files = frm.attachments ? frm.attachments.get_attachments() : [];
+		const can_attach = frm.has_perm("write") && !frm.attachments?.max_reached();
 		this.details.append(
 			this.disclosure({
 				label: __("Attachments"),
 				icon: "paperclip",
 				summary: files.length ? __("{0} files", [files.length]) : "",
 				body: this.files(files),
-				add: () => {
-					this.sheet?.close("option");
-					frm.attachments.new_attachment();
-				},
+				add:
+					can_attach &&
+					(() => {
+						this.sheet?.close("option");
+						frm.attachments.new_attachment();
+					}),
 				add_label: __("Attach File"),
 			})
 		);
@@ -288,6 +291,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			);
 		}
 
+		const can_share = frappe.model.can_share(null, frm);
 		const shared = (docinfo.shared || [])
 			.filter((s) => s && s.user && !s.everyone)
 			.map((s) => s.user);
@@ -298,10 +302,10 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				summary: shared.length ? __("{0} people", [shared.length]) : "",
 				body: this.people(
 					shared,
-					(user) => this.unshare(user),
+					can_share && ((user) => this.unshare(user)),
 					__("Only people with the role can see this.")
 				),
-				add: () => this.pick_people("share"),
+				add: can_share && (() => this.pick_people("share")),
 				add_label: __("Share"),
 			})
 		);
@@ -331,13 +335,15 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					})[0],
 					document.createTextNode(name.split(" ")[0])
 				);
-				const x = document.createElement("button");
-				x.type = "button";
-				x.className = "form-menu-sheet__pill-remove";
-				x.setAttribute("aria-label", __("Remove {0}", [name]));
-				x.innerHTML = frappe.utils.icon("x", "xs");
-				x.addEventListener("click", () => remove(user));
-				pill.append(x);
+				if (remove) {
+					const x = document.createElement("button");
+					x.type = "button";
+					x.className = "form-menu-sheet__pill-remove";
+					x.setAttribute("aria-label", __("Remove {0}", [name]));
+					x.innerHTML = frappe.utils.icon("x", "xs");
+					x.addEventListener("click", () => remove(user));
+					pill.append(x);
+				}
 				wrap.append(pill);
 			}
 			const hidden = users.length - PEOPLE_SHOWN;
@@ -517,7 +523,10 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		});
 		body.append(list);
 
+		const sheet = this.sheet;
 		const draw = (results) => {
+			// a reply can arrive after the sheet is closed
+			if (this.sheet !== sheet) return;
 			const chosen = current();
 			list.replaceChildren(
 				this.sheet.build_options(
