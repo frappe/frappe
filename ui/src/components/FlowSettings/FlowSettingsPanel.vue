@@ -174,7 +174,7 @@ const advancedTabs = computed(() =>
 						label: specs.value[key].label,
 					})
 				),
-				{ value: "general" as const, label: __("General") },
+				{ value: "general" as const, label: __("Chat preferences") },
 		  ]
 		: []
 );
