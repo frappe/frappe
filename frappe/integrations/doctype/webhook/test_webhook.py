@@ -232,6 +232,42 @@ class TestWebhook(IntegrationTestCase):
 		self.assertEqual(execution.doc.name, self.test_user.name)
 
 	@timeout(5, "Test webhooks should never wait, check mocked responses.")
+	def test_webhook_queue_recovers_after_rollback(self):
+		"""A rollback must clear the queue so later webhooks still flush on commit.
+
+		The commit flush is registered only when the queue is empty. A rollback drops the
+		flush but used to leave the queue populated, so the next enqueue skipped re-registering
+		it and every later webhook in the request or job was silently never sent.
+		"""
+		# keep the committed sample webhooks safe from the rollback below
+		frappe.db.commit()
+		frappe.client_cache.delete_value("webhooks")
+
+		def make_user(email):
+			user = frappe.new_doc("User")
+			user.email = email
+			user.first_name = email.split("@")[0]
+			user.send_welcome_email = False
+			user.insert()
+			return user
+
+		# first insert queues a webhook and schedules the commit flush
+		make_user("rollback1@integration.webhooks.test.com")
+		self.assertEqual(len(frappe.local._webhook_queue), 1)
+		self.assertIn(flush_webhook_execution_queue, frappe.db.after_commit._functions)
+
+		# a rollback drops the commit flush; the queue must be cleared with it
+		frappe.db.rollback()
+		self.assertFalse(getattr(frappe.local, "_webhook_queue", None))
+
+		# a later insert must re-register the flush instead of silently dropping the webhook
+		make_user("rollback2@integration.webhooks.test.com")
+		self.assertEqual(len(frappe.local._webhook_queue), 1)
+		self.assertIn(flush_webhook_execution_queue, frappe.db.after_commit._functions)
+
+		frappe.db.rollback()
+
+	@timeout(5, "Test webhooks should never wait, check mocked responses.")
 	def test_validate_doc_events(self):
 		"Test creating a submit-related webhook for a non-submittable DocType"
 

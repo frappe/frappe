@@ -84,8 +84,17 @@ def _add_webhook_to_queue(webhook, doc):
 	if not getattr(frappe.local, "_webhook_queue", None):
 		frappe.local._webhook_queue = []
 		frappe.db.after_commit.add(flush_webhook_execution_queue)
+		# A rollback drops the after_commit flush but not the queue. Without this, the next enqueue
+		# finds a non-empty queue, skips re-registering the flush, and every later webhook in this
+		# request or job is silently dropped.
+		frappe.db.after_rollback.add(clear_webhook_execution_queue)
 
 	frappe.local._webhook_queue.append(frappe._dict(doc=doc, webhook=webhook))
+
+
+def clear_webhook_execution_queue():
+	if getattr(frappe.local, "_webhook_queue", None) is not None:
+		del frappe.local._webhook_queue
 
 
 def flush_webhook_execution_queue():
