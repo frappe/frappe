@@ -14,6 +14,8 @@ from flow_harness.model.base import Model, ModelRequest
 from flow_harness.model.cancellation import ModelCancelled
 from flow_harness.model.errors import ProviderError
 from flow_harness.model.mock import MockModel
+from flow_harness.model.providers.azure import PREFIX as AZURE
+from flow_harness.model.providers.azure import azure_model
 from flow_harness.model.providers.builtin import PROVIDERS, provider_model
 from flow_harness.model.providers.codex import CodexAuthProvider, CodexModel
 from flow_harness.model.providers.grove import grove_model
@@ -63,6 +65,7 @@ register_provider("mock", lambda name, **kwargs: MockModel())
 register_provider("codex", CodexModel)
 register_provider(OPENCODE_GO, opencode_go_model)
 register_provider("grove", grove_model)
+register_provider(AZURE, azure_model)
 for prefix in PROVIDERS:
 	register_provider(prefix, provider_model)
 register_auth_provider(CodexAuthProvider())

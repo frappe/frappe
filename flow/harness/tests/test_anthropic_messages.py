@@ -19,7 +19,11 @@ from flow_harness.events import (
 )
 from flow_harness.model import ModelRequest, ProviderError
 from flow_harness.model.catalog import ModelFacts, model_facts
-from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel, _anthropic_messages
+from flow_harness.model.provider_apis.anthropic_messages import (
+	AnthropicMessagesModel,
+	_anthropic_messages,
+	_thinking_params,
+)
 
 FACTS = ModelFacts(
 	context_window=1_000_000,
@@ -244,6 +248,49 @@ async def test_a_thinking_level_goes_out_in_anthropics_fields_as_the_model_takes
 	for own in ({"output_config": {"effort": "xhigh"}}, {"thinking": {"type": "disabled"}}):
 		for effort in ("off", "max"):
 			assert await thinking("claude-opus-5", effort, params=own) == own, effort
+
+
+def test_a_claude_thinks_on_a_budget_or_an_effort_by_its_version():
+	def sent(model_id, efforts, level="high"):
+		facts = ModelFacts(
+			context_window=200_000,
+			max_output_tokens=64_000,
+			supports_images=True,
+			prices={},
+			thinking=[{"type": "effort", "values": efforts}],
+		)
+		model = AnthropicMessagesModel(
+			f"azure/{model_id}", provider="azure", model_id=model_id, api_base="https://x.test", facts=facts
+		)
+		return _thinking_params(level, model)
+
+	budget = {"thinking": {"type": "enabled", "budget_tokens": 16384}}
+	effort = {"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": "high"}}
+	with_max, without_max = ["low", "high", "max"], ["low", "high"]
+	# an older Claude takes a budget whatever its row lists; a date after the name is no version
+	for model_id in (
+		"claude-3-7-sonnet-20250219",
+		"claude-sonnet-4-20250514",
+		"claude-opus-4-1",
+		"Claude-Haiku-4-5",
+		"anthropic/claude-opus-4.5",
+	):
+		assert sent(model_id, with_max) == budget, model_id
+	# Claude 3.5 and older are not on a budget either
+	assert sent("claude-3-5-sonnet-20241022", with_max) == effort
+	# an older one stops thinking when told to, whatever its row lists
+	assert sent("claude-opus-4-5", without_max, "off") == {"thinking": {"type": "disabled"}}
+	assert sent("claude-opus-4-7", without_max, "off") == {"output_config": {"effort": "low"}}
+	# a level the row lacks becomes the nearest one it has
+	assert sent("claude-fable-5-2", ["low", "high", "xhigh"], "max")["output_config"] == {"effort": "xhigh"}
+	assert sent("claude-sonnet-4-6", with_max, "xhigh")["output_config"] == {"effort": "high"}
+	# a newer one takes an effort, also where its row has no "max", as Azure's Fable rows
+	for model_id in ("claude-sonnet-4-6", "claude-opus-4-7", "claude-fable-5-2", "claude-opus-5"):
+		assert sent(model_id, without_max) == effort, model_id
+	# another maker's model, and a Claude named without its version, go by the row
+	for model_id in ("qwen4-max", "claude-opus-latest"):
+		assert sent(model_id, without_max) == budget, model_id
+		assert sent(model_id, with_max) == effort, model_id
 
 
 async def test_a_thinking_budget_takes_at_most_half_of_the_output_cap():

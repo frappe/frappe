@@ -92,7 +92,7 @@ class ChatCompletionsModel(ProviderApiModel):
 class ChatCompletionsCompatibility:
 	"""What a provider does differently on this API (pi's compat)."""
 
-	# `max_completion_tokens` on OpenAI's address and Grove
+	# `max_completion_tokens` on OpenAI's address, Grove and Azure
 	max_tokens_field: str = "max_tokens"
 	# "deepseek" for DeepSeek's own service, "openrouter" for OpenRouter, "ollama" for Ollama
 	thinking_style: str = "openai"
@@ -129,7 +129,7 @@ def chat_completions_compatibility(provider: str, model_id: str, url: str) -> Ch
 		thinking_style = "ollama"
 	else:
 		thinking_style = "openai"
-	uses_max_completion_tokens = provider == "grove" or "api.openai.com" in url
+	uses_max_completion_tokens = provider in {"grove", "azure"} or "api.openai.com" in url
 	needs_cache_marks = is_openrouter and any(name in model_name for name in ("claude", "gemini", "minimax"))
 	return ChatCompletionsCompatibility(
 		max_tokens_field="max_completion_tokens" if uses_max_completion_tokens else "max_tokens",

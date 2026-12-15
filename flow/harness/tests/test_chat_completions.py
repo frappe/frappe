@@ -199,14 +199,16 @@ async def test_the_cap_on_the_answer_goes_out_under_the_name_the_provider_reads(
 		built.provider, built._url = provider, f"{base}/chat/completions"
 		return built
 
-	# OpenAI's name on Grove and at OpenAI's own address; the common one elsewhere
+	# OpenAI's name on Grove, Azure and at OpenAI's own address; the common one elsewhere
 	for provider, base in (
 		("grove", "https://gw.test"),
+		("azure", "https://acme.openai.azure.com/openai/v1"),
 		("acme", "https://api.openai.com/v1"),
 		("deepseek", "https://api.deepseek.com"),
 	):
 		await _collect(model(provider, base), max_output_tokens=64)
 	assert [(body.get("max_completion_tokens"), body.get("max_tokens")) for body in sent] == [
+		(64, None),
 		(64, None),
 		(64, None),
 		(None, 64),

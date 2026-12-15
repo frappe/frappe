@@ -13,7 +13,7 @@ from flow_harness.model import (
 	get_model,
 	register_provider,
 )
-from flow_harness.model.catalog import model_facts
+from flow_harness.model.catalog import model_facts, model_limits
 from flow_harness.model.discovery import context_window_for
 from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
 from flow_harness.model.provider_apis.chat_completions import (
@@ -124,8 +124,8 @@ def test_get_model_dispatches_on_the_name_prefix():
 		_NATIVE_PROVIDERS.pop("dummy", None)
 
 	# any other prefix is a server of one's own, which must name its API
-	with pytest.raises(ValueError, match="doesn't know the provider 'azure'"):
-		get_model("azure/gpt-test", api_key="sk-test", api_base="https://x")
+	with pytest.raises(ValueError, match="doesn't know the provider 'cohere'"):
+		get_model("cohere/command-test", api_key="sk-test", api_base="https://x")
 
 
 def test_gateway_model_takes_limits_from_the_id_behind_its_prefix(monkeypatch):
@@ -238,6 +238,108 @@ def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api(
 	for name, api_base in (("grove", gateway), ("grove/openai/gpt-6-luna", None)):
 		with pytest.raises(ValueError, match="grove/<model-id>"):
 			get_model(name, api_base=api_base)
+
+
+def test_azure_serves_a_model_on_its_api_at_the_resources_address(monkeypatch):
+	row = {"context": 400_000, "output": 64_000, "images": True, "tools": True}
+	bundled = {
+		"azure": {
+			"gpt-x": {**row, "api": "responses"},
+			"grok-x": {**row, "api": "chat_completions"},
+			"claude-x": {**row, "api": "anthropic_messages"},
+		}
+	}
+	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
+	openai_url, foundry_url = "https://acme.openai.azure.com", "https://acme.services.ai.azure.com"
+	openai_headers, anthropic_headers = {"X-Team": "a", "api-key": "key"}, {"X-Team": "a", "x-api-key": "key"}
+	for name, api_base, build, url, headers in (
+		(
+			"azure/gpt-x",
+			openai_url,
+			ResponsesModel,
+			f"{openai_url}/openai/v1/responses",
+			openai_headers,
+		),
+		# whatever path the address carries
+		(
+			"azure/gpt-x",
+			f"{foundry_url}/openai/v1/",
+			ResponsesModel,
+			f"{foundry_url}/openai/v1/responses",
+			openai_headers,
+		),
+		(
+			"azure/grok-x",
+			openai_url,
+			ChatCompletionsModel,
+			f"{openai_url}/openai/v1/chat/completions",
+			openai_headers,
+		),
+		# Claude is at the resource's other address, with Anthropic's own header
+		(
+			"azure/claude-x",
+			openai_url,
+			AnthropicMessagesModel,
+			f"{foundry_url}/anthropic/v1/messages",
+			anthropic_headers,
+		),
+		# named with capitals, as Azure suggests, it is still the listed model
+		(
+			"azure/Grok-X",
+			openai_url,
+			ChatCompletionsModel,
+			f"{openai_url}/openai/v1/chat/completions",
+			openai_headers,
+		),
+		# a proxy's address is used as given
+		(
+			"azure/gpt-x",
+			"https://gw.test/v1",
+			ResponsesModel,
+			"https://gw.test/v1/responses",
+			openai_headers,
+		),
+		(
+			"azure/claude-x",
+			"https://gw.test",
+			AnthropicMessagesModel,
+			"https://gw.test/v1/messages",
+			anthropic_headers,
+		),
+	):
+		model = get_model(name, api_key=" key\n", api_base=api_base, headers={"X-Team": "a"})
+		assert type(model) is build, name
+		assert (model._url, model._model_id) == (url, name.removeprefix("azure/")), name
+		sent = model._request_headers()
+		sent.pop("anthropic-version", None)
+		assert sent == headers, name
+		assert (model.provider, model.name, model.context_window) == ("azure", name, 400_000)
+		# the catalog's own lookups read the same row
+		assert model_limits(name)[0] == 400_000, name
+		if build is ChatCompletionsModel:
+			assert model._compatibility.max_tokens_field == "max_completion_tokens"  # as opencode sends
+
+	# a deployment named otherwise than its model: sent as the request's model, the rest is the model's
+	bundled["azure"]["deepseek-v4-x"] = {**row, "api": "chat_completions"}
+	params = {"deployment": "prod", "seed": 1}
+	for name, build in (
+		("azure/gpt-x", ResponsesModel),
+		("azure/claude-x", AnthropicMessagesModel),
+		("azure/deepseek-v4-x", ChatCompletionsModel),
+	):
+		named = get_model(name, api_base=openai_url, params=params)
+		assert (type(named), named.name, named.context_window) == (build, name, 400_000)
+		payload = named._payload(ModelRequest(messages=[UserMessage(content="hi")]), dict(named._params))
+		assert (payload["model"], payload["seed"], "deployment" in payload) == ("prod", 1, False)
+	assert named._compatibility.requires_reasoning_content  # a rule read from the model's name
+
+	for name, api_base in (("azure", openai_url), ("azure/gpt-x", None)):
+		with pytest.raises(ValueError, match="azure/<model>"):
+			get_model(name, api_key="key", api_base=api_base)
+	# the API of a model the list doesn't have is not guessed
+	for name in ("azure/claude-prod", "azure/prod"):
+		with pytest.raises(ValueError, match="doesn't know the Azure model"):
+			get_model(name, api_key="key", api_base=openai_url)
 
 
 def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
@@ -361,9 +463,10 @@ def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
 
 
 def test_every_registered_provider_builds_its_model():
-	assert len(_NATIVE_PROVIDERS) == 17, sorted(_NATIVE_PROVIDERS)
+	assert len(_NATIVE_PROVIDERS) == 18, sorted(_NATIVE_PROVIDERS)
 	for prefix in _NATIVE_PROVIDERS:
-		name = f"{prefix}/model-x"
+		# Azure builds only a model its list has
+		name = "azure/gpt-4o" if prefix == "azure" else f"{prefix}/model-x"
 		for level in ("high", "off"):
 			params = reasoning_params(name, level)
 			model = get_model(name, api_key="k", api_base="https://ai.example.com", params=params)

@@ -10,6 +10,7 @@ import httpx
 
 from flow_harness.model.errors import ProviderError, normalize_provider_error, provider_error_from_http
 from flow_harness.model.provider_apis.provider_api import _ssl_context
+from flow_harness.model.providers import azure
 from flow_harness.model.providers.builtin import APIS, provider_address
 from flow_harness.model.providers.grove import PREFIX as GROVE
 from flow_harness.model.retry import _MAX_TRANSIENT_RETRIES, _retry_delay_seconds
@@ -29,13 +30,18 @@ def embed(
 	timeout: float = 120,
 	retries: int = _MAX_TRANSIENT_RETRIES,
 ) -> list[list[float]]:
-	"""One vector per text, in order. `params` go into the body, but `headers` and `timeout`.
+	"""One vector per text, in order. `params` go into the body, but `headers`, `timeout` and
+	Azure's `deployment`.
 	`retries` is how often a passing fault is tried again."""
 	provider, _, model_id = name.partition("/")
 	if provider == GROVE:
 		if not api_base:
 			raise ValueError("Grove models need the gateway's URL as api_base")
 		api, base = "chat_completions", f"{api_base.rstrip('/')}/openai/v1"
+	elif provider == azure.PREFIX:
+		if not api_base:
+			raise ValueError("Azure models need the resource's URL as api_base")
+		api, base = "chat_completions", azure.openai_base(api_base)
 	else:
 		api, base = provider_address(name, api, api_base)
 	if api == "anthropic_messages":
@@ -43,6 +49,8 @@ def embed(
 	params = dict(params or {})
 	headers = dict(params.pop("headers", None) or {})
 	timeout = float(params.pop("timeout", None) or timeout)
+	if provider == azure.PREFIX:
+		model_id = params.pop("deployment", None) or model_id
 	api_key = api_key.strip() if api_key else None
 	base = base.rstrip("/")
 	if api == "gemini":
@@ -58,7 +66,9 @@ def embed(
 	else:
 		# a base given as the chat's whole address works here too, as it does for chats
 		url = f"{base.removesuffix(APIS[api].path).removesuffix('/embeddings')}/embeddings"
-		if api_key:
+		if api_key and provider == azure.PREFIX:
+			headers[azure.KEY_HEADER] = api_key
+		elif api_key:
 			headers["Authorization"] = f"Bearer {api_key}"
 		body = {"model": model_id, "input": texts, **params}
 	data = _post(url, body, headers, timeout, provider, retries)

@@ -147,6 +147,9 @@ def list_models(store: CredentialStore) -> list[ModelInfo]:
 def model_facts(name: str) -> ModelFacts | None:
 	"""What the bundled list says about `<provider>/<model id>`; None when it is not listed."""
 	provider, _, model_id = name.partition("/")
+	if provider == "azure":
+		# Azure suggests a deployment name with the model's capitals (DeepSeek-V3.2)
+		model_id = model_id.lower()
 	row = _bundled_models().get(provider, {}).get(model_id)
 	if row is None:
 		return None

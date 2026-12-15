@@ -25,6 +25,7 @@ MODELS_DEV_PROVIDERS = {
 	"deepseek": "deepseek",
 	"mistral": "mistral",
 	"cerebras": "cerebras",
+	"azure": "azure",
 	"opencode-go": "opencode-go",
 }
 # subscriptions: no per-token prices
@@ -81,7 +82,13 @@ def build(models_dev: dict, openrouter: list[dict]) -> dict[str, dict[str, dict]
 					api = APIS.get((model.get("provider") or {}).get("npm"))
 					if api:
 						row["api"] = api
+				if provider == "azure":
+					row["api"] = _azure_api(model)
 				listed[provider][model_id] = row
+	for model_id, row in listed["azure"].items():
+		if "deepseek-v4" in model_id and "reasoning" in row:
+			# Azure refuses DeepSeek's own "max" (pi)
+			row["reasoning"] = [_without_max(option) for option in row["reasoning"]]
 	listed["openrouter"] = _openrouter_rows(openrouter, models_dev["openrouter"]["models"])
 	for provider, fixes in FIXES.items():
 		for model_id, fix in fixes.items():
@@ -99,6 +106,20 @@ def _is_listed(provider: str, model_id: str, model: dict) -> bool:
 	if model.get("type", "chat") != "chat" or model_id in DROPPED.get(provider, ()):
 		return False
 	return not (provider in DROPS_DEPRECATED and model.get("status") == "deprecated")
+
+
+def _azure_api(model: dict) -> str:
+	"""Azure serves a model on the Responses API unless models.dev says otherwise."""
+	client = model.get("provider") or {}
+	if client.get("shape") == "completions" or client.get("npm") == "@ai-sdk/openai-compatible":
+		return "chat_completions"
+	return APIS.get(client.get("npm"), "responses")
+
+
+def _without_max(option: dict) -> dict:
+	if option["type"] != "effort":
+		return option
+	return {**option, "values": [level for level in option["values"] if level != "max"]}
 
 
 def _models_dev_row(model: dict) -> dict:
