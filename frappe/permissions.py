@@ -445,29 +445,20 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 	# STEP 2: ---------------------------------
 	# check user permissions in all link fields
 
-	def check_user_permission_on_link_fields(d):
-		# check user permissions for all the link fields of the given
-		# document object d
+	@functools.cache
+	def get_allowed_docs(link_doctype):
+		return set(get_allowed_docs_for_doctype(user_permissions[link_doctype], doctype))
+
+	def check_user_permission_on_link_fields(d, link_fields):
+		# check user permissions for the given link fields of the document object d
 		#
 		# called for both parent and child records
-
-		meta = frappe.get_meta(d.doctype)
-
-		# check all link fields for user permissions
-		for field in meta.get_link_fields():
-			if field.ignore_user_permissions:
-				continue
-
+		for field in link_fields:
 			# empty value, do you still want to apply user permissions?
 			if not d.get(field.fieldname) and not apply_strict_user_permissions:
 				continue
 
-			if field.options not in user_permissions:
-				continue
-
-			# get the list of all allowed values for this link
-			allowed_docs = get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype)
-
+			allowed_docs = get_allowed_docs(field.options)
 			if allowed_docs and str(d.get(field.fieldname)) not in allowed_docs:
 				# restricted for this link field, and no matching values found
 				# make the right message and exit
@@ -477,7 +468,7 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
 					).format(
-						_(meta.name),
+						_(d.doctype),
 						_(field.options),
 						d.get(field.fieldname) or _("empty"),
 						d.idx,
@@ -488,7 +479,7 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
 					).format(
-						_(meta.name),
+						_(d.doctype),
 						_(field.options),
 						d.get(field.fieldname) or _("empty"),
 						_(field.label, context=field.parent) if field.label else field.fieldname,
@@ -500,14 +491,30 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 		return True
 
-	if not check_user_permission_on_link_fields(doc):
+	if not check_user_permission_on_link_fields(
+		doc, get_user_permission_link_fields(doc.meta, user_permissions)
+	):
 		return False
 
-	for d in doc.get_all_children(include_computed=True):
-		if not check_user_permission_on_link_fields(d):
-			return False
+	for table_field in doc.meta.get_table_fields(include_computed=True):
+		link_fields = get_user_permission_link_fields(frappe.get_meta(table_field.options), user_permissions)
+		if not any(get_allowed_docs(field.options) for field in link_fields):
+			continue
+
+		for d in doc.get(table_field.fieldname) or []:
+			if not check_user_permission_on_link_fields(d, link_fields):
+				return False
 
 	return True
+
+
+def get_user_permission_link_fields(meta, user_permissions):
+	"""Return the Link fields of `meta` that point at a DocType the user has User Permissions on."""
+	return [
+		field
+		for field in meta.get_link_fields()
+		if not field.ignore_user_permissions and field.options in user_permissions
+	]
 
 
 def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
