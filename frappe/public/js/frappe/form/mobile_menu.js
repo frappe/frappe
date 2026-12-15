@@ -15,17 +15,12 @@ const ROW_ICONS = {
 	Rename: "pencil",
 	Reload: "rotate-cw",
 	"Show Links": "link",
-	"Copy to Clipboard": "clipboard",
 	"Remind Me": "alarm-clock",
 	Repeat: "repeat",
 	"Unlink Auto Repeat": "unlink",
 	"Request via Web Form": "globe",
 	"View Audit Trail": "history",
 	Templates: "layout-template",
-	Settings: "settings",
-	Customize: "paintbrush",
-	"Edit DocType": "file-code",
-	Documentation: "book-open",
 };
 
 const GROUP_ICONS = {
@@ -37,9 +32,6 @@ const GROUP_ICONS = {
 
 // what fits on a tile; screen readers still get the full label
 const short_labels = () => ({
-	"Copy to Clipboard": __("Copy"),
-	"Edit DocType": __("DocType"),
-	Documentation: __("Docs"),
 	"Request via Web Form": __("Web Form"),
 	"View Audit Trail": __("Audit Trail"),
 	"Unlink Auto Repeat": __("Unlink"),
@@ -65,10 +57,8 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.filter(Boolean)
 			.map((row) => ({ ...row, icon: row.icon || lookup(ROW_ICONS, row.label) }));
 		const own = flat.filter((row) => row.user_action);
-		const keyboard_only = [__("Jump to field"), __("Undo"), __("Redo")];
-		const standard = flat.filter(
-			(row) => !row.user_action && !keyboard_only.includes(row.label)
-		);
+		const hidden = this.hidden_labels();
+		const standard = flat.filter((row) => !row.user_action && !hidden.includes(row.label));
 		const found = standard.find((row) => row.label === __("Delete"));
 		const del = found && { ...found, theme: "red" };
 		const found_new = standard.find((row) => row.label === __("New {0}", [__(frm.doctype)]));
@@ -100,6 +90,35 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
+	// keyboard shortcuts and setup screens stay in the desktop menu
+	hidden_labels() {
+		const labels = [
+			__("Jump to field"),
+			__("Undo"),
+			__("Redo"),
+			__("Copy to Clipboard"),
+			__("Settings"),
+			__("Customize"),
+			__("Edit DocType"),
+			__("Documentation"),
+		];
+		if (!this.frm.is_new()) return [...labels, __("Templates")];
+		return [
+			...labels,
+			__("New {0}", [__(this.frm.doctype)]),
+			__("Print"),
+			__("Email"),
+			__("Duplicate"),
+			__("Follow"),
+			__("Unfollow"),
+			__("Discard"),
+			__("Rename"),
+			__("Reload"),
+			__("Show Links"),
+			__("Remind Me"),
+		];
+	}
+
 	title() {
 		const frm = this.frm;
 		if (frm.is_new()) return __("New {0}", [__(frm.doctype)]);
@@ -121,7 +140,9 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 		const like = this.like_row();
 		const actions = [new_doc, ...primary, like].filter(Boolean);
-		if (actions.length || more.length) root.append(this.tiles(actions, more));
+		const all = [...actions, ...more];
+		if (all.length === 1) root.append(sheet.build_options(all));
+		else if (all.length) root.append(this.tiles(actions, more));
 
 		if (del) root.append(sheet.build_options([del]));
 		if (!this.frm.is_new()) root.append(this.meta_lines());
@@ -399,21 +420,26 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	tiles(rows, more) {
 		const grid = document.createElement("div");
 		grid.className = "form-menu-sheet__tiles";
-		grid.append(...rows.map((row) => this.tile(row)));
-		if (more.length) {
+		// one leftover action isn't worth a More button
+		if (more.length < 2) {
+			grid.append(...[...rows, ...more].map((row) => this.tile(row)));
+			return grid;
+		}
+		const draw = (open) => {
 			const toggle = this.tile({
-				label: __("More"),
-				icon: "ellipsis",
+				label: open ? __("Less") : __("More"),
+				icon: open ? "chevron-up" : "ellipsis",
 				onclick: () => {
-					const rest = more.map((row) => this.tile(row));
-					toggle.replaceWith(...rest);
-					rest[0].focus({ preventScroll: true });
+					draw(!open).focus({ preventScroll: true });
 					return false;
 				},
 			});
-			toggle.setAttribute("aria-expanded", "false");
-			grid.append(toggle);
-		}
+			toggle.setAttribute("aria-expanded", String(open));
+			const shown = open ? [...rows, ...more] : rows;
+			grid.replaceChildren(...shown.map((row) => this.tile(row)), toggle);
+			return toggle;
+		};
+		draw(false);
 		return grid;
 	}
 
