@@ -7,23 +7,15 @@ import type {
 	DocumentListResource,
 	APIResource,
 } from "@/runtime/types/Studio/StudioResource"
-
-type ResourceHelpers = {
-	getEvaluatedFilters: (filters?: Filters | null) => Partial<Filters> | undefined
-	getAPIParams: (params?: Record<string, any> | string | null) => Record<string, any> | null
-	getTransforms: (resource: Resource) => Record<string, any>
-	getSuccessErrorHandlers: (resource: Resource) => Record<string, any>
-	getWhitelistedMethods: (resource: DocumentResource) => Record<string, string>
-	resolveDocnameFromFilters: (resource: DocumentResource, filters: Partial<Filters>) => Promise<string | undefined>
-}
+import type { DataSourceHelpers } from "@/runtime/pages/dataSources/v2"
 
 // Data sources of an app that has "Data Source Version" set to v1. These resources call the
 // frappe.client methods, which Frappe removes in version 18. Remove this file with that option.
 // Call it inside the page's effect scope, which owns the watchers.
-export async function addLegacyPageResource(
+export async function addV1PageResource(
 	resource: Resource,
 	pageResources: Record<string, any>,
-	helpers: ResourceHelpers,
+	helpers: DataSourceHelpers,
 ) {
 	switch (resource.resource_type) {
 		case "Document":
@@ -37,7 +29,7 @@ export async function addLegacyPageResource(
 	}
 }
 
-function getListResource(resource: DocumentListResource, helpers: ResourceHelpers) {
+function getListResource(resource: DocumentListResource, helpers: DataSourceHelpers) {
 	let fields = []
 	if ("fields" in resource && typeof resource.fields === "string") {
 		fields = JSON.parse(resource.fields)
@@ -67,7 +59,7 @@ function getListResource(resource: DocumentListResource, helpers: ResourceHelper
 	return listResource
 }
 
-function getAPIResource(resource: APIResource, helpers: ResourceHelpers) {
+function getAPIResource(resource: APIResource, helpers: DataSourceHelpers) {
 	const apiResource = createResource({
 		url: resource.url,
 		method: resource.method,
@@ -88,7 +80,7 @@ function getAPIResource(resource: APIResource, helpers: ResourceHelpers) {
 async function addDocumentResource(
 	resource: DocumentResource,
 	pageResources: Record<string, any>,
-	helpers: ResourceHelpers,
+	helpers: DataSourceHelpers,
 ) {
 	const params = {
 		doctype: resource.document_type,
