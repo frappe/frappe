@@ -136,6 +136,21 @@ jobs:
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
           done || true
 
+      # Restored by prefix at job start. A current bench replaces `pilot init`.
+      - id: bench-cache
+        name: Restore the Pilot bench
+        background: true
+        uses: actions/cache/restore@v4
+        with:
+          # Same paths as the save step: they are part of the cache version.
+          path: |
+            /home/runner/pilot
+            !/home/runner/pilot/benches/ci/sites/test_site*
+            !/home/runner/pilot/benches/ci/logs
+            !/home/runner/pilot/benches/ci/pids
+          key: pilot-bench-v2-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
+          restore-keys: pilot-bench-v2-${{ runner.os }}-${{ env.PILOT_SHA }}-
+
       # The apt cache step below resolves package versions from these lists.
       - id: apt-update
         name: Update apt package lists
@@ -169,36 +184,6 @@ jobs:
               key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
               restore-keys: uv-${{ runner.os }}-py3.14-
 
-      - id: runner
-        name: Configure the runner
-        run: |
-          # Hosts, git and test settings for the steps below
-          echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
-          git config --global init.defaultBranch main
-          git config --global advice.detachedHead false
-          echo "FRAPPE_TEST_WEB_SERVER=0" >> "$GITHUB_ENV"
-          echo "FRAPPE_TEST_BACKGROUND_WORKER=0" >> "$GITHUB_ENV"
-
-          # Pilot is stdlib-only: a checkout installs it.
-          git init --quiet "$PILOT_HOME"
-          git -C "$PILOT_HOME" fetch --quiet --depth 1 https://github.com/frappe/pilot "$PILOT_SHA"
-          git -C "$PILOT_HOME" checkout --quiet FETCH_HEAD
-          # frappe's tests run `bench`.
-          printf '#!/bin/sh\nexec pilot -b ci frappe "$@"\n' > "$PILOT_HOME/bin/bench"
-          chmod +x "$PILOT_HOME/bin/bench"
-          echo "$PILOT_HOME/bin" >> "$GITHUB_PATH"
-
-          # Keys for the caches below.
-          python=$(python -c 'import platform; print(platform.python_version())')
-          echo "yarn-cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
-          echo "uv-cache-key=uv-${{ runner.os }}-py3.14-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml') }}" >> "$GITHUB_OUTPUT"
-          echo "bench-key=pilot-bench-v1-${{ runner.os }}-${PILOT_SHA:0:10}-py${python}-node24-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}" >> "$GITHUB_OUTPUT"
-          hash=$({
-            git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
-            git ls-files -s -- frappe/bundler.py frappe/hooks.py frappe/commands/utils.py frappe/gettext frappe/studio
-          } | sha256sum | cut -d' ' -f1)
-          echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
-
       # MariaDB jobs need no PostgreSQL packages, so pgdg is not added.
       - name: Wait for apt-get update
         wait: apt-update
@@ -210,23 +195,45 @@ jobs:
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
 
-      # Docker waits for pending disk writes, so the bench downloads after it.
-      - name: Wait for the containers to be created
-        wait: containers
+      - name: Wait for the Pilot bench
+        wait: bench-cache
 
-      # A hit replaces `pilot init` and both package installs.
-      - id: bench-cache
-        name: Restore the Pilot bench
-        background: true
-        uses: actions/cache/restore@v4
-        with:
-          # Same paths as the save step: they are part of the cache version.
-          path: |
-            /home/runner/pilot
-            !/home/runner/pilot/benches/ci/sites/test_site*
-            !/home/runner/pilot/benches/ci/logs
-            !/home/runner/pilot/benches/ci/pids
-          key: ${{ steps.runner.outputs.bench-key }}
+      - id: runner
+        name: Configure the runner
+        run: |
+          # Hosts, git and test settings for the steps below
+          echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
+          git config --global init.defaultBranch main
+          git config --global advice.detachedHead false
+          echo "FRAPPE_TEST_WEB_SERVER=0" >> "$GITHUB_ENV"
+          echo "FRAPPE_TEST_BACKGROUND_WORKER=0" >> "$GITHUB_ENV"
+
+          echo "$PILOT_HOME/bin" >> "$GITHUB_PATH"
+
+          # Keys for the caches below.
+          python=$(python -c 'import platform; print(platform.python_version())')
+          bench_packages="py${python}-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}"
+          echo "bench-packages=$bench_packages" >> "$GITHUB_OUTPUT"
+          echo "bench-key=pilot-bench-v2-${{ runner.os }}-${PILOT_SHA}-${bench_packages}" >> "$GITHUB_OUTPUT"
+
+          # The restored bench is current, outdated (other packages) or missing.
+          restored=$(cat "$BENCH/.ci-packages" 2> /dev/null || true)
+          if [ "$restored" == "$bench_packages" ]; then
+            state=current
+          elif [ "${restored%%-*}" == "py${python}" ]; then
+            state=outdated
+          else
+            state=missing
+          fi
+          echo "The restored bench is $state"
+          echo "bench-state=$state" >> "$GITHUB_OUTPUT"
+          echo "yarn-cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "uv-cache-key=uv-${{ runner.os }}-py3.14-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml') }}" >> "$GITHUB_OUTPUT"
+          hash=$({
+            git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
+            git ls-files -s -- frappe/bundler.py frappe/hooks.py frappe/commands/utils.py frappe/gettext frappe/studio
+          } | sha256sum | cut -d' ' -f1)
+          echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
 
       - name: Wait for the system packages
         wait: system
@@ -240,13 +247,10 @@ jobs:
           # The apt cache restores files without running ldconfig.
           sudo ldconfig
 
-      - name: Wait for the Pilot bench
-        wait: bench-cache
-
-      # Only a new bench installs node packages.
+      # Only a bench that installs node packages needs this cache.
       - id: yarn-cache
         name: Restore yarn cache
-        if: ${{ steps.bench-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.runner.outputs.bench-state != 'current' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ steps.runner.outputs.yarn-cache-dir }}
@@ -256,14 +260,35 @@ jobs:
       - id: bench
         name: Set up the Pilot bench
         env:
-          BENCH_RESTORED: ${{ steps.bench-cache.outputs.cache-hit }}
+          BENCH_STATE: ${{ steps.runner.outputs.bench-state }}
+          BENCH_PACKAGES: ${{ steps.runner.outputs.bench-packages }}
         run: |
-          if [ "$BENCH_RESTORED" == "true" ]; then
+          if [ "$BENCH_STATE" != "missing" ]; then
             # Move the restored bench to this commit.
             git -C "$BENCH/apps/frappe" fetch --quiet --depth 1 "$GITHUB_WORKSPACE" HEAD
             git -C "$BENCH/apps/frappe" checkout --quiet --force FETCH_HEAD
+          fi
+          if [ "$BENCH_STATE" == "current" ]; then
             exit 0
           fi
+          if [ "$BENCH_STATE" == "outdated" ]; then
+            # Other packages: install what changed.
+            pilot -b ci setup requirements
+            uv pip install --quiet --python "$BENCH/env/bin/python" -e "$BENCH/apps/frappe[test]"
+            yarn --cwd "$BENCH/apps/frappe/studio/frontend" install --frozen-lockfile
+            (cd "$BENCH/apps/frappe" && node ui/vite/island/install-toolchain.js)
+            echo "$BENCH_PACKAGES" > "$BENCH/.ci-packages"
+            exit 0
+          fi
+
+          # Pilot is stdlib-only: a checkout installs it.
+          rm -rf "$PILOT_HOME"
+          git init --quiet "$PILOT_HOME"
+          git -C "$PILOT_HOME" fetch --quiet --depth 1 https://github.com/frappe/pilot "$PILOT_SHA"
+          git -C "$PILOT_HOME" checkout --quiet FETCH_HEAD
+          # frappe's tests run `bench`.
+          printf '#!/bin/sh\nexec pilot -b ci frappe "$@"\n' > "$PILOT_HOME/bin/bench"
+          chmod +x "$PILOT_HOME/bin/bench"
 
           # dpkg does not see the packages the apt cache restored.
           missing=()
@@ -323,6 +348,7 @@ jobs:
             '. + {root_login: "root", root_password: $password, admin_password: "admin", server_script_enabled: 1}' \
             "$BENCH/sites/common_site_config.json" > "$RUNNER_TEMP/common_site_config.json"
           mv "$RUNNER_TEMP/common_site_config.json" "$BENCH/sites/common_site_config.json"
+          echo "$BENCH_PACKAGES" > "$BENCH/.ci-packages"
 
       - name: Wait for the site snapshot
         wait: snapshot
@@ -417,7 +443,7 @@ jobs:
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
           ASSETS_RESTORED: ${{ steps.built-assets-restore.outputs.cache-hit }}
-          BENCH_RESTORED: ${{ steps.bench-cache.outputs.cache-hit }}
+          BENCH_STATE: ${{ steps.runner.outputs.bench-state }}
         run: |
           if [ "$ASSETS_RESTORED" == "true" ]; then
             # Move the restored assets from the checkout into the bench.
@@ -435,13 +461,13 @@ jobs:
               mv "$source" "sites/assets/$name"
             done
             (cd sites && ../env/bin/python -c "import frappe; frappe.init(''); from frappe.bundler import make_asset_dirs, setup; setup(); make_asset_dirs()")
-          elif [ "$BENCH_RESTORED" == "true" ]; then
+          elif [ "$BENCH_STATE" != "missing" ]; then
             # The restored bench has the assets of another commit.
             CI=Yes pilot -b ci build --force
           fi
 
       - name: Save yarn cache
-        if: ${{ github.ref == 'refs/heads/develop' && steps.bench-cache.outputs.cache-hit != 'true' && steps.yarn-cache.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/develop' && steps.runner.outputs.bench-state != 'current' && steps.yarn-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.runner.outputs.yarn-cache-dir }}
@@ -450,11 +476,11 @@ jobs:
       # Keep only the wheels uv built from source: uv downloads the others
       # faster than the cache restores them.
       - name: Prune uv cache
-        if: ${{ github.ref == 'refs/heads/develop' && steps.bench-cache.outputs.cache-hit != 'true' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        if: ${{ github.ref == 'refs/heads/develop' && steps.runner.outputs.bench-state != 'current' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
         run: uv cache prune --ci
 
       - name: Save uv cache
-        if: ${{ github.ref == 'refs/heads/develop' && steps.bench-cache.outputs.cache-hit != 'true' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        if: ${{ github.ref == 'refs/heads/develop' && steps.runner.outputs.bench-state != 'current' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
         uses: actions/cache/save@v4
         with:
           path: ${{ env.UV_CACHE_DIR }}
@@ -462,7 +488,7 @@ jobs:
 
       # A manual run also saves the bench, so a branch can test a new one.
       - name: Save the Pilot bench
-        if: ${{ steps.bench-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ steps.runner.outputs.bench-state != 'current' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
         uses: actions/cache/save@v4
         with:
           path: |
