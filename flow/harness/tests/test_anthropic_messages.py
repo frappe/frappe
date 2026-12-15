@@ -3,8 +3,6 @@ client (one attempt, retries, cancellation, reading the stream) is tested there.
 
 import asyncio
 import json
-import subprocess
-import sys
 
 import httpx
 import pytest
@@ -106,34 +104,6 @@ async def _events(run):
 def _wire(messages, **model) -> list[dict]:
 	request = ModelRequest(messages=messages, resolve_attachment=lambda _id: b"\xfb\xff")
 	return _anthropic_messages(request, _model("", **model))
-
-
-def test_a_grove_claude_chat_never_loads_litellm():
-	script = """
-import asyncio, json, sys, httpx
-from flow_harness.events import UserMessage
-from flow_harness.model import ModelRequest, get_model
-from flow_harness.model.reasoning import reasoning_params
-
-name = "grove/anthropic/claude-opus-5"
-sent = []
-
-def handler(request):
-	sent.append(json.loads(request.content))
-	return httpx.Response(200, text=sys.argv[1])
-
-model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "high"))
-model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-
-async def run():
-	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
-
-assert asyncio.run(run())[-2].text == "ok"
-assert sent[0]["output_config"] == {"effort": "high"}
-assert "reasoning_effort" not in sent[0]
-assert "litellm" not in sys.modules
-"""
-	subprocess.run([sys.executable, "-c", script, _answer()], check=True)
 
 
 # --- the request -----------------------------------------------------------

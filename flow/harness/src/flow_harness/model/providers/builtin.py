@@ -29,6 +29,9 @@ PROVIDERS: dict[str, tuple[str, str | None]] = {
 	"mistral": ("chat_completions", "https://api.mistral.ai/v1"),
 	"ollama": ("chat_completions", "http://localhost:11434"),
 	"ollama_chat": ("chat_completions", "http://localhost:11434"),
+	# LiteLLM's names for a server of one's own, kept for the models saved under them
+	"custom_openai": ("chat_completions", None),
+	"litellm_proxy": ("chat_completions", None),
 }
 
 
@@ -43,16 +46,7 @@ def provider_model(
 ) -> Model:
 	"""`api` is for a custom provider, which must give its address."""
 	provider, _, model_id = name.partition("/")
-	api, base = PROVIDERS.get(provider) or (api, None)
-	base = api_base or base
-	if api not in APIS:
-		raise ValueError(f"Unknown API {api!r}: use one of {', '.join(APIS)}")
-	if not model_id or not base:
-		raise ValueError(f"{provider} models are named `{provider}/<model-id>` and need a base URL")
-	if provider.startswith("ollama"):
-		# Ollama's OpenAI API is under /v1
-		root = base.rstrip("/").removesuffix("/chat/completions").removesuffix("/v1").removesuffix("/api")
-		base = f"{root}/v1"
+	api, base = provider_address(name, api, api_base)
 	# fall back to the id after the prefix (custom/openai/gpt-x)
 	facts = model_facts(name) or model_facts(model_id)
 	return APIS[api](
@@ -65,3 +59,21 @@ def provider_model(
 		params=params,
 		facts=facts,
 	)
+
+
+def provider_address(name: str, api: str | None, api_base: str | None) -> tuple[str, str]:
+	"""(API, base URL) of `<provider>/<model-id>`; `api` is a custom provider's."""
+	provider, _, model_id = name.partition("/")
+	api, base = PROVIDERS.get(provider) or (api, None)
+	base = api_base or base
+	if api is None:
+		raise ValueError(f"Flow doesn't know the provider {provider!r}: give a server of your own its API")
+	if api not in APIS:
+		raise ValueError(f"Unknown API {api!r}: use one of {', '.join(APIS)}")
+	if not model_id or not base:
+		raise ValueError(f"{provider} models are named `{provider}/<model-id>` and need a base URL")
+	if provider.startswith("ollama"):
+		# Ollama's OpenAI API is under /v1
+		root = base.rstrip("/").removesuffix("/chat/completions").removesuffix("/v1").removesuffix("/api")
+		base = f"{root}/v1"
+	return api, base

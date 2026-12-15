@@ -14,17 +14,6 @@ from flow_harness.model.provider_apis.chat_completions import ChatCompletionsMod
 PREFIX = "grove"
 
 
-def grove_route(name: str, api_base: str | None) -> tuple[str, str]:
-	"""The LiteLLM model and base for `grove/<model-id>` at the gateway `api_base`."""
-	model_id = name.split("/", 1)[1] if "/" in name else ""
-	if not model_id or not api_base:
-		raise ValueError("Grove models are named `grove/<model-id>` and need the gateway's URL as api_base")
-	base = api_base.rstrip("/")
-	if is_claude(name):
-		return f"anthropic/{model_id}", f"{base}/anthropic"
-	return f"openai/{model_id}", f"{base}/openai/v1"
-
-
 def grove_model(
 	name: str,
 	*,
@@ -33,8 +22,10 @@ def grove_model(
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
 ) -> Model:
-	_, base = grove_route(name, api_base)
 	model_id = name.partition("/")[2]
+	if not model_id or not api_base:
+		raise ValueError("Grove models are named `grove/<model-id>` and need the gateway's URL as api_base")
+	base = api_base.rstrip("/") + ("/anthropic" if is_claude(name) else "/openai/v1")
 	build = AnthropicMessagesModel if is_claude(name) else ChatCompletionsModel
 	return build(
 		name,

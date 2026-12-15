@@ -4,7 +4,6 @@ import time
 import httpx
 
 from flow_harness.model.errors import (
-	normalize_litellm_error,
 	normalize_provider_error,
 	provider_error_from_http,
 )
@@ -90,91 +89,8 @@ def test_raised_failures_are_typed():
 		assert (error.kind, error.retryable) == (kind, True), raised
 
 
-def test_litellm_exception_types_are_the_primary_classification_boundary():
-	from litellm import exceptions as litellm_exceptions
-
-	request = httpx.Request("POST", "https://provider.test")
-	source = {"model": "test", "llm_provider": "anthropic"}
-	cases = [
-		(
-			litellm_exceptions.ContextWindowExceededError(
-				message="Context Window exceeded for given call", **source
-			),
-			"context_overflow",
-			False,
-			None,
-		),
-		(litellm_exceptions.Timeout(message="request stalled", **source), "timeout", True, None),
-		(
-			litellm_exceptions.APIConnectionError(message="connection closed", **source),
-			"transport",
-			True,
-			None,
-		),
-		(
-			litellm_exceptions.PermissionDeniedError(
-				message="not permitted", response=httpx.Response(403, request=request), **source
-			),
-			"auth",
-			False,
-			None,
-		),
-		(
-			litellm_exceptions.ServiceUnavailableError(message="provider busy", **source),
-			"overloaded",
-			True,
-			None,
-		),
-		(
-			litellm_exceptions.BadRequestError(message="invalid tool schema", **source),
-			"invalid_request",
-			False,
-			None,
-		),
-		(
-			litellm_exceptions.APIResponseValidationError(message="invalid provider response", **source),
-			"unknown",
-			False,
-			None,
-		),
-		# structured rate-limit fields override message guessing
-		(
-			litellm_exceptions.RateLimitError(
-				message="request capacity exhausted",
-				response=httpx.Response(429, headers={"retry-after": "4"}, request=request),
-				rate_limit_type="requests",
-				**source,
-			),
-			"rate_limit",
-			True,
-			4,
-		),
-		(
-			litellm_exceptions.RateLimitError(
-				message="request capacity exhausted", rate_limit_type="budget", **source
-			),
-			"rate_limit",
-			False,
-			None,
-		),
-		(
-			litellm_exceptions.BudgetExceededError(current_cost=11, max_budget=10, llm_provider="anthropic"),
-			"rate_limit",
-			False,
-			None,
-		),
-	]
-
-	for native, kind, retryable, retry_after in cases:
-		error = normalize_litellm_error(native, provider="anthropic")
-		assert (error.kind, error.retryable) == (kind, retryable), native
-		assert error.retry_after_seconds == retry_after, native
-
-
 def test_openrouter_rate_limit_waits_until_its_reset(monkeypatch):
 	"""OpenRouter gives its reset time only in the error body, in epoch milliseconds."""
-	from litellm import exceptions as litellm_exceptions
-
 	body = {
 		"error": {
 			"message": "Rate limit exceeded: new-account-rpm/openai/gpt-6-luna-pro-20260922.",
@@ -188,11 +104,6 @@ def test_openrouter_rate_limit_waits_until_its_reset(monkeypatch):
 			},
 		}
 	}
-	native = litellm_exceptions.RateLimitError(
-		message=f"OpenrouterException - {json.dumps(body, separators=(',', ':'))}",
-		model="openai/gpt-6-luna-pro",
-		llm_provider="openrouter",
-	)
 	cases = [
 		(4.5, 5.5),  # a second more, should our clock run ahead
 		(59.5, 60.0),  # but no more than the retry waits
@@ -201,11 +112,6 @@ def test_openrouter_rate_limit_waits_until_its_reset(monkeypatch):
 	for to_reset, wait in cases:
 		monkeypatch.setattr(time, "time", lambda: 1790586900 - to_reset)
 
-		error = normalize_litellm_error(native, provider="openrouter")
-
-		assert (error.kind, error.retryable) == ("rate_limit", True)
-		assert error.retry_after_seconds == wait
-		# and the same from Flow's own client, which reads the body itself
 		for raw in (json.dumps(body).encode(), json.dumps(body), body):
 			error = provider_error_from_http(status_code=429, provider="openrouter", body=raw)
 			assert (error.kind, error.retryable, error.retry_after_seconds) == ("rate_limit", True, wait)
@@ -229,54 +135,6 @@ def test_openrouter_rate_limit_waits_until_its_reset(monkeypatch):
 	assert provider_error_from_http(status_code=400, provider="openrouter", body=blank).detail == (
 		"Provider returned error"
 	)
-
-
-def test_a_provider_message_is_read_out_of_litellms_wrapping():
-	from litellm import exceptions as litellm_exceptions
-
-	request = httpx.Request("POST", "https://provider.test")
-	body = b'{"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}}'
-	cases = [
-		(
-			litellm_exceptions.APIError(
-				status_code=402,
-				message="APIError: OpenAIException - credit balance exhausted",
-				llm_provider="openai",
-				model="gpt-x",
-			),
-			"credit balance exhausted",
-		),
-		# Anthropic's body printed as bytes, in `detail` as well as the message
-		(
-			litellm_exceptions.RateLimitError(
-				message=f"AnthropicException - {body!r}",
-				llm_provider="anthropic",
-				model="claude-x",
-				response=httpx.Response(429, request=request),
-			),
-			"rate_limit_error: slow down",
-		),
-		# with the exception it says to catch after it
-		(
-			litellm_exceptions.ServiceUnavailableError(
-				message=f"AnthropicException - {body!r}. Handle with `litellm.ServiceUnavailableError`.",
-				llm_provider="anthropic",
-				model="claude-x",
-			),
-			"rate_limit_error: slow down",
-		),
-		# a message of its own that starts with a word and a colon
-		(
-			litellm_exceptions.APIConnectionError(
-				message="Timeout: request took too long",
-				llm_provider="openai",
-				model="gpt-x",
-			),
-			"Timeout: request took too long",
-		),
-	]
-	for native, detail in cases:
-		assert normalize_litellm_error(native, provider="grove").detail == detail, str(native)
 
 
 def test_a_run_error_says_what_the_provider_said_under_its_name():
