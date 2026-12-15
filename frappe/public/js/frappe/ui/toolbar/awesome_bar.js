@@ -451,6 +451,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 				.xcall("frappe.desk.search.search_link", {
 					doctype,
 					txt: txt.replace(/ /g, "%"),
+					filters: { include_disabled: 1 },
 					page_length: 5,
 				})
 				.then((rows) =>
