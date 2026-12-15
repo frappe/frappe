@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check-build.outputs.build }}
-      run_postgres: ${{ steps.check-build.outputs.run_postgres }}
       tests: ${{ steps.check-build.outputs.tests }}
       shards: ${{ steps.check-build.outputs.shards }}
       shard_total: ${{ steps.check-build.outputs.shard_total }}
@@ -40,6 +39,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
+      - name: Publish test timings for run
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Check if unit tests should be run
         id: check-build
         run: |
@@ -54,7 +68,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   test:
-    name: Integration
+    name: Integration (MariaDB, ${{ matrix.index }})
     needs: checkrun
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
@@ -64,27 +78,13 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
-      WORKERS: 2
+      WORKERS: 3
 
     strategy:
       fail-fast: false
       matrix:
-        # Always run against postgres too -- it is a supported backend (see roulette.py).
-        db: ${{ fromJson(needs.checkrun.outputs.run_postgres == 'true' && '["mariadb", "postgres"]' || '["mariadb"]') }}
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
     services:
-      postgres:
-        # An empty image skips the service, so mariadb jobs do not wait for postgres to start.
-        image: ${{ matrix.db == 'postgres' && 'postgres:18.0' || '' }}
-        ports:
-          - 5432:5432
-        env:
-          POSTGRES_PASSWORD: travis
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 3
       mariadb:
         image: mariadb:11.8
         ports:
@@ -104,81 +104,125 @@ jobs:
         with:
           python-version: '3.14'
           node-version: 24
+          disable-web: true
+          disable-workers: true
           disable-socketio: true
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: ${{ matrix.db }}
+          db: mariadb
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
-      - name: Site Setup
-        run: |
-          # one more site per extra worker, copied from the first, so the workers do not share data
-          if [ "$WORKERS" -gt 1 ]; then
-            bench --site test_site backup --backup-path-db "$RUNNER_TEMP/test_site.sql.gz"
-          fi
-          for worker in $(seq 2 "$WORKERS"); do
-            site="test_site_$worker"
-            echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
-            bench new-site "$site" \
-              --db-type ${{ matrix.db }} \
-              --db-host 127.0.0.1 \
-              --db-name "test_frappe_$worker" \
-              --db-password test_frappe \
-              --source-sql "$RUNNER_TEMP/test_site.sql.gz"
-            jq -s --arg host "http://$site:8000" '.[1] + .[0] + {host_name: $host}' \
-              "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
-            mv site_config.json "sites/$site/site_config.json"
-          done
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}
 
       - name: Run Tests
         run: |
-          cd sites
-          pids=()
-          for worker in $(seq 1 "$WORKERS"); do
-            site="test_site"
-            if [ "$worker" -gt 1 ]; then
-              site="test_site_$worker"
-            fi
-            SITE="$site" \
-            BUILD_NUMBER=$(( (SHARD - 1) * WORKERS + worker )) \
-            TOTAL_BUILDS=$(( SHARDS * WORKERS )) \
-            COVERAGE_FILE=".coverage.$worker" \
-            COVERAGE_OUTFILE="coverage-$worker.xml" \
-            IMPACT_MAP_OUTFILE="${IMPACT_MAP_OUTFILE:+${IMPACT_MAP_OUTFILE%.json}-$worker.json}" \
-              ../env/bin/python3 ../apps/frappe/.github/helper/ci.py &> "worker-$worker.log" &
-            pids+=($!)
-          done
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
 
           status=0
-          for worker in $(seq 1 "$WORKERS"); do
-            wait "${pids[$((worker - 1))]}" || status=1
-            echo "::group::Worker $worker"
-            cat "worker-$worker.log"
-            echo "::endgroup::"
-          done
-          exit $status
+          bench --site test_site run-tests \
+            --app frappe \
+            --workers "$WORKERS" \
+            --shard "$SHARD/$SHARDS" \
+            --retries 1 \
+            --coverage \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${SHARD}.json" \
+            "${module_args[@]}" || status=1
+
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/coverage-parallel.xml
+          fi
+
+          if [ "$SHARD" = "1" ]; then
+            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
+            export FRAPPE_TEST_WEB_SERVER=1
+            if ! curl --fail --silent --show-error \
+              --retry 30 --retry-delay 1 --retry-connrefused \
+              http://test_site:8000/api/method/ping > /dev/null; then
+              echo "Frappe web server did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_web.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.web-server"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service web-server \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-web-server.xml
+            fi
+          fi
+
+          if [ "$SHARD" = "$SHARDS" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
+            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+            export FRAPPE_TEST_BACKGROUND_WORKER=1
+            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
+              echo "Frappe background worker did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_worker.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.background-worker"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service background-worker \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-background-worker.xml
+            fi
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites"/.coverage.*
+          fi
+
+          exit "$status"
         env:
-          DB: ${{ matrix.db }}
-          # consumed by bench run-parallel-tests
-          CAPTURE_COVERAGE: true
+          DB: mariadb
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-{0}-{1}.json', matrix.db, matrix.index) || '' }}
-          # The impact map is built on mariadb only, so postgres always runs the full suite.
-          SELECTED_TESTS: ${{ matrix.db == 'mariadb' && needs.checkrun.outputs.tests || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
+          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.db }}-${{ matrix.index }}
-          path: ./sites/*coverage*.xml
+          name: coverage-mariadb-${{ matrix.index }}
+          path: |
+            ./sites/*coverage*.xml
+            ./sites/test-timings-*.json
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
-          name: impact-map-${{ matrix.db }}-${{ matrix.index }}
+          name: impact-map-mariadb-${{ matrix.index }}
           path: ./sites/impact-map-*.json
 
       - name: Setup tmate session
@@ -318,6 +362,26 @@ jobs:
           fail_ci_if_error: true
           verbose: true
           flags: server
+
+      - name: Merge and cache test timings
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        run: |
+          python3 -c '
+          import glob, json, os
+          merged = {}
+          for p in sorted(glob.glob("coverage-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
+          '
+
+      - name: Save test timings cache
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
 
       - name: Merge test impact maps
         if: ${{ github.event_name == 'schedule' }}

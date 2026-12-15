@@ -216,7 +216,8 @@ async def compact(instructions: str | None, inputs: LoopInputs) -> AsyncIterator
 		cancellation=inputs.abort,
 		summary_instructions=instructions,
 		resolve_attachment=inputs.resolve_attachment,
-		params=reasoning_params(inputs.model_name, inputs.reasoning_effort),
+		# thinking would use up the summary's output cap
+		params=reasoning_params(inputs.model_name, "off"),
 	):
 		yield event
 	yield RunEnded(reason="done")
@@ -498,7 +499,8 @@ async def _compact_once(
 		compaction_reason=reason,
 		cancellation=inputs.abort,
 		resolve_attachment=inputs.resolve_attachment,
-		params=reasoning_params(inputs.model_name, inputs.reasoning_effort),
+		# thinking would use up the summary's output cap
+		params=reasoning_params(inputs.model_name, "off"),
 	):
 		if isinstance(event, Compaction):
 			context.mark_compacted()

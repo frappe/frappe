@@ -28,6 +28,7 @@ BRACED_PARAMS_PATTERN = re.compile(r"(\{[\w | #]+\})")
 # Types that can be using in naming series fields
 NAMING_SERIES_PART_TYPES = (
 	int,
+	float,
 	str,
 	datetime.datetime,
 	datetime.date,
@@ -407,6 +408,8 @@ def parse_naming_series(
 
 		if isinstance(part, str):
 			name += part
+		elif isinstance(part, float) and part.is_integer():
+			name += str(int(part))
 		elif isinstance(part, NAMING_SERIES_PART_TYPES):
 			name += cstr(part).strip()
 

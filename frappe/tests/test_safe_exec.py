@@ -568,6 +568,8 @@ class TestJinjaGlobals(IntegrationTestCase):
 		first = get_jenv()
 		# reinit to create a new local ctx, this "simulates" two request running in two diff
 		# thread.
+		frappe.db.rollback()
+		frappe.db.close()
 		frappe.init(frappe.local.site, force=True)
 		frappe.connect()
 		second = get_jenv()

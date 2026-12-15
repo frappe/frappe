@@ -6,10 +6,9 @@ import { CommitKey, NO_COMMIT } from "../types";
 import type { FormLayoutSchema } from "../types";
 
 // Container labels translate at draw time with the DocType as context; the tree and a
-// tab's identity keep the source string. `Tabs` is stubbed: reka-ui paints nothing here.
-vi.mock("frappe-ui", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  Tabs: defineComponent({
+// tab's identity keep the source string. The strip (`FormLayoutTabs`) is stubbed: reka-ui paints nothing here.
+vi.mock("../FormLayoutTabs.vue", () => ({
+  default: defineComponent({
     props: { tabs: { type: Array, required: true }, modelValue: [String, Number] },
     setup(props, { slots }) {
       return () => {

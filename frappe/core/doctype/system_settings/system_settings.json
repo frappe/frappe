@@ -40,6 +40,8 @@
   "disable_user_pass_login",
   "max_signups_allowed_per_hour",
   "disallow_email_change",
+  "allow_multiple_accounts",
+  "max_accounts_per_browser",
   "login_methods_section",
   "allow_login_using_mobile_number",
   "allow_login_using_user_name",
@@ -132,9 +134,9 @@
   "ai_agents_tab",
   "mcp_section",
   "enable_mcp",
-  "additional_mcp_roles",
   "server_name",
   "agent_instructions",
+  "additional_mcp_roles",
   "frappectl_section",
   "frappectl_help"
  ],
@@ -813,7 +815,7 @@
   },
   {
    "default": "0",
-   "description": "Adds a clear (\u00d7) button to Link fields when Combobox fields are off. Combobox fields always show it.",
+   "description": "Adds a clear (\u00d7) button to Link fields, and to Autocomplete fields when Combobox fields are on. Link fields in Select mode always have it.",
    "fieldname": "allow_clearing_link_fields",
    "fieldtype": "Check",
    "label": "Allow Clearing Link Fields"
@@ -896,13 +898,6 @@
    "label": "Enable MCP"
   },
   {
-   "description": "These roles can connect to MCP in addition to Desk User.",
-   "fieldname": "additional_mcp_roles",
-   "fieldtype": "Table MultiSelect",
-   "label": "Additional Allowed MCP Roles",
-   "options": "MCP Access Role"
-  },
-  {
    "description": "Name shown to AI clients. Defaults to the site's host name.",
    "fieldname": "server_name",
    "fieldtype": "Data",
@@ -913,6 +908,13 @@
    "fieldname": "agent_instructions",
    "fieldtype": "Long Text",
    "label": "Agent Instructions"
+  },
+  {
+   "description": "These roles can connect to MCP in addition to Desk User.",
+   "fieldname": "additional_mcp_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Additional Allowed MCP Roles",
+   "options": "MCP Access Role"
   },
   {
    "fieldname": "frappectl_section",
@@ -929,12 +931,27 @@
    "fieldname": "disallow_email_change",
    "fieldtype": "Check",
    "label": "Disallow users from changing their email"
+  },
+  {
+   "default": "0",
+   "description": "Users can add accounts from the user menu and switch between them without signing in again.",
+   "fieldname": "allow_multiple_accounts",
+   "fieldtype": "Check",
+   "label": "Allow signing in to several accounts in one browser"
+  },
+  {
+   "default": "5",
+   "depends_on": "allow_multiple_accounts",
+   "fieldname": "max_accounts_per_browser",
+   "fieldtype": "Int",
+   "label": "Max accounts per browser",
+   "non_negative": 1
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 13:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

@@ -11,6 +11,7 @@ from frappe.model.dynamic_links import get_dynamic_link_map
 from frappe.model.naming import is_autoincremented, validate_name
 from frappe.model.utils.user_settings import sync_user_settings, update_user_settings_data
 from frappe.query_builder import Field
+from frappe.query_builder.functions import IfNull
 from frappe.utils.data import cint, cstr, sbool
 from frappe.utils.password import rename_password
 from frappe.utils.scheduler import is_scheduler_inactive
@@ -485,33 +486,51 @@ def get_link_fields(doctype: str) -> list[dict]:
 			)
 		)
 
-		virtual_doctypes = frappe.get_all("DocType", {"is_virtual": 1}, pluck="name")
-
 		standard_fields = standard_fields_query.run(as_dict=True)
 
-		cf_issingle = frappe.qb.from_(dt).select(dt.issingle).where(dt.name == cf.dt).as_("issingle")
 		custom_fields = (
 			frappe.qb.from_(cf)
-			.select(cf.dt.as_("parent"), cf.fieldname, cf_issingle)
-			.where((cf.options == doctype) & (cf.fieldtype == "Link") & (cf.is_virtual == 0))
+			.left_join(dt)
+			.on(cf.dt == dt.name)
+			.select(cf.dt.as_("parent"), cf.fieldname, dt.issingle.as_("issingle"))
+			.where(
+				(cf.options == doctype)
+				& (cf.fieldtype == "Link")
+				& (cf.is_virtual == 0)
+				& (IfNull(dt.is_virtual, 0) == 0)
+			)
+			.run(as_dict=True)
 		)
-		if virtual_doctypes:
-			custom_fields = custom_fields.where(cf.dt.notin(virtual_doctypes))
-		custom_fields = custom_fields.run(as_dict=True)
 
-		ps_issingle = frappe.qb.from_(dt).select(dt.issingle).where(dt.name == ps.doc_type).as_("issingle")
 		property_setter_fields = (
 			frappe.qb.from_(ps)
-			.select(ps.doc_type.as_("parent"), ps.field_name.as_("fieldname"), ps_issingle)
-			.where((ps.property == "options") & (ps.value == doctype) & (ps.field_name.notnull()))
+			.left_join(dt)
+			.on(ps.doc_type == dt.name)
+			.select(ps.doc_type.as_("parent"), ps.field_name.as_("fieldname"), dt.issingle.as_("issingle"))
+			.where(
+				(ps.property == "options")
+				& (ps.value == doctype)
+				& (ps.field_name.notnull())
+				& (IfNull(dt.is_virtual, 0) == 0)
+			)
+			.run(as_dict=True)
 		)
-		if virtual_doctypes:
-			property_setter_fields = property_setter_fields.where(ps.doc_type.notin(virtual_doctypes))
-		property_setter_fields = property_setter_fields.run(as_dict=True)
 
-		frappe.flags.link_fields[doctype] = standard_fields + custom_fields + property_setter_fields
+		customized_fields = skip_dropped_doctypes(custom_fields + property_setter_fields)
+		frappe.flags.link_fields[doctype] = standard_fields + customized_fields
 
 	return frappe.flags.link_fields[doctype]
+
+
+def skip_dropped_doctypes(fields: list[dict]) -> list[dict]:
+	# An uninstalled app's doctypes and tables are dropped, but customizations on them are kept.
+	# While a DocType is renamed, its record has the new name before its table and customizations do,
+	# so a missing DocType alone doesn't mean the table is gone.
+	return [
+		field
+		for field in fields
+		if field.issingle is not None or frappe.db.table_exists(field.parent, cached=False)
+	]
 
 
 def update_options_for_fieldtype(fieldtype: str, old: str, new: str) -> None:

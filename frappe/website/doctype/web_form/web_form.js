@@ -30,6 +30,8 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	refresh: function (frm) {
+		frm.__previous_doc_type = frm.doc.doc_type;
+		frm.__saved_doc_type = frm.is_new() ? "" : frm.doc.doc_type;
 		add_embed_link(frm);
 
 		if (frm.doc.is_standard && !frappe.boot.developer_mode) {
@@ -39,14 +41,37 @@ frappe.ui.form.on("Web Form", {
 			);
 		}
 		on_controlled_access_change(frm);
-
-		frm.trigger("set_fields");
-		frm.trigger("add_get_fields_button");
-		frm.trigger("add_publish_button");
+		// the tables share one wrapper across Web Forms, so each form renders its own
 		frm.trigger("render_condition_table");
 		frm.trigger("render_dynamic_filters_table");
+
+		if (frm.doc.__onload?.created_doctype_deleted) {
+			frm.set_intro(created_doctype_deleted_message(frm), "yellow");
+			frm.set_df_property("doc_type", "read_only", 1);
+			frm.set_df_property("web_form_fields", "read_only", 1);
+			// unpublish only: publishing would put a form with no DocType live
+			if (frm.doc.published) frm.trigger("add_publish_button");
+			if (frappe.model.can_create("DocType")) {
+				frm.add_custom_button(__("Recreate DocType"), () =>
+					show_created_doctype_deleted(frm)
+				);
+			}
+			return;
+		}
+
+		frm.trigger("set_doctype_controls");
+		frm.trigger("set_fields");
+		frm.trigger("add_website_button");
+		frm.trigger("add_get_fields_button");
+		frm.trigger("add_publish_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
+	},
+
+	onload_post_render(frm) {
+		if (frm.doc.__onload?.created_doctype_deleted) {
+			show_created_doctype_deleted(frm);
+		}
 	},
 
 	on_tab_change: function (frm) {
@@ -69,6 +94,25 @@ frappe.ui.form.on("Web Form", {
 		}
 	},
 
+	set_doctype_controls(frm) {
+		let editable = creates_fields(frm);
+		frm.fields_dict.web_form_fields.grid.update_docfield_property(
+			"fieldname",
+			"fieldtype",
+			editable ? "Autocomplete" : "Select"
+		);
+		frm.fields_dict.web_form_fields.grid.update_docfield_property(
+			"fieldname",
+			"read_only_depends_on",
+			frm.doc.created_new_doctype ? "eval:!doc.__islocal" : ""
+		);
+		frm.set_df_property("doc_type", "read_only", frm.doc.created_new_doctype);
+		frm.toggle_reqd("doc_type", !frappe.model.can_create("DocType"));
+		frm.set_df_property("web_form_fields", "read_only", cannot_edit_created_doctype(frm));
+		set_doctype_intro(frm);
+		frm.refresh_field("web_form_fields");
+	},
+
 	validate: function (frm) {
 		// must run before the checks below, which read web_form_fields
 		flush_form_builder(frm);
@@ -80,6 +124,16 @@ frappe.ui.form.on("Web Form", {
 		validate_page_limit(count_pages(frm));
 	},
 
+	add_website_button(frm) {
+		if (!frm.doc.published || frm.is_new()) return;
+
+		// the sidebar's own link is hidden on the builder tab
+		const label = __("See on Website");
+		frm.add_custom_button(label, () => window.open(`/${frm.doc.route}`, "_blank", "noopener"))
+			.attr({ "data-icon-button": "true", "aria-label": label, title: label })
+			.html(frappe.utils.icon("external-link", "sm"));
+	},
+
 	add_publish_button(frm) {
 		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
 			frm.set_value("published", !frm.doc.published);
@@ -89,6 +143,14 @@ frappe.ui.form.on("Web Form", {
 
 	add_get_fields_button(frm) {
 		frm.add_custom_button(__("Get Fields"), () => {
+			if (!frm.doc.doc_type) {
+				frappe.show_alert({
+					message: __("Select an existing DocType to fetch its fields"),
+					indicator: "orange",
+				});
+				return;
+			}
+
 			// flush first, or fields only on the canvas show unticked and get added twice
 			flush_form_builder(frm);
 
@@ -161,9 +223,28 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	doc_type: function (frm) {
-		frm.trigger("set_fields");
-		// so the add-field picker offers the new doctype's fields
-		render_form_builder(frm);
+		// the builder reloads from web_form_fields, so canvas edits must be saved there first
+		get_form_builder(frm)?.store.update_fields();
+		if (
+			!frm.__saved_doc_type &&
+			frm.doc.doc_type &&
+			!frm.__previous_doc_type &&
+			has_value_fields(frm)
+		) {
+			frappe.confirm(
+				__(
+					"The fields you added are removed, because the form will use the fields of {0}. Continue?",
+					[frappe.utils.bold(frm.doc.doc_type)]
+				),
+				() => {
+					frm.clear_table("web_form_fields");
+					apply_doc_type(frm);
+				},
+				() => frm.set_value("doc_type", "")
+			);
+			return;
+		}
+		apply_doc_type(frm);
 	},
 
 	allow_multiple: function (frm) {
@@ -858,20 +939,93 @@ function add_embed_link(frm) {
 
 // the canvas is not a Desk field, so frm.disable_form() never reaches it
 function is_builder_read_only(frm) {
-	return (frm.doc.is_standard && !frappe.boot.developer_mode) || !frm.has_perm("write");
+	return (
+		(frm.doc.is_standard && !frappe.boot.developer_mode) ||
+		!frm.has_perm("write") ||
+		cannot_edit_created_doctype(frm)
+	);
+}
+
+function cannot_edit_created_doctype(frm) {
+	return Boolean(frm.doc.created_new_doctype) && !frappe.model.can_write("DocType");
+}
+
+function show_created_doctype_deleted(frm) {
+	const can_recreate = frappe.model.can_create("DocType");
+	const can_delete = frappe.model.can_delete("Web Form");
+	const dialog = new frappe.ui.Dialog({
+		title: __("DocType Deleted"),
+		primary_action_label: can_recreate ? __("Recreate DocType") : null,
+		primary_action: can_recreate
+			? () =>
+					frm.call("recreate_doctype").then(() => {
+						dialog.hide();
+						frm.reload_doc().then(() => get_builder_tab(frm)?.set_active());
+					})
+			: null,
+		secondary_action_label: can_delete ? __("Delete Web Form") : null,
+		secondary_action: can_delete
+			? () =>
+					frappe.model.delete_doc("Web Form", frm.doc.name, () => {
+						dialog.hide();
+						frappe.set_route("List", "Web Form");
+					})
+			: null,
+	});
+	dialog.$body.append(`<p>${created_doctype_deleted_message(frm)}</p>`);
+	dialog.show();
+}
+
+function created_doctype_deleted_message(frm) {
+	const doctype = frappe.utils.bold(frm.doc.doc_type);
+	return frappe.model.can_create("DocType")
+		? __(
+				"DocType {0} was deleted. Recreate it from this form's fields, or delete this Web Form. Recreating brings back its old records.",
+				[doctype]
+		  )
+		: __("DocType {0} was deleted. Ask a System Manager to recreate it.", [doctype]);
+}
+
+function set_doctype_intro(frm) {
+	const doctype = frappe.utils.bold(frm.doc.doc_type);
+	if (cannot_edit_created_doctype(frm)) {
+		frm.set_intro(
+			__("Only a user who can edit DocType {0} can change the fields of this Web Form.", [
+				doctype,
+			])
+		);
+	} else {
+		frm.set_intro("");
+	}
+}
+
+function apply_doc_type(frm) {
+	frm.__previous_doc_type = frm.doc.doc_type;
+	frm.trigger("set_doctype_controls");
+	frm.trigger("set_fields");
+	// so the add-field picker offers the new doctype's fields
+	render_form_builder(frm);
+}
+
+function has_value_fields(frm) {
+	return (frm.doc.web_form_fields || []).some((d) => !is_layout_field(d));
+}
+
+function creates_fields(frm) {
+	if (frm.doc.created_new_doctype) return true;
+	return !frm.doc.doc_type && !frm.__saved_doc_type && frappe.model.can_create("DocType");
 }
 
 function render_form_builder(frm) {
 	const builder = frappe.web_form_builder;
-	const mounted_here = !!get_form_builder(frm);
-
-	// a mounted builder falls through, so clearing doc_type blanks its field picker
-	if (!frm.doc.doc_type && !mounted_here) return;
+	// not get_form_builder: on another Web Form, init(true) would mark a saved form dirty
+	const mounted_here = !!get_builder_on_frm(frm);
 
 	if (mounted_here) {
 		builder.docname = frm.doc.name;
 		builder.doctype = frm.doc.doc_type;
 		builder.force_read_only = is_builder_read_only(frm);
+		builder.creates_fields = creates_fields(frm);
 		builder.update_store();
 		builder.setup_page_actions();
 		builder.store.fetch();
@@ -894,6 +1048,7 @@ function render_form_builder(frm) {
 		builder.doctype = frm.doc.doc_type;
 		builder.is_web_form = true;
 		builder.force_read_only = is_builder_read_only(frm);
+		builder.creates_fields = creates_fields(frm);
 		builder.init(true);
 		builder.store.fetch();
 		return;
@@ -918,6 +1073,7 @@ function render_form_builder(frm) {
 				is_source_field: is_web_form_field,
 				validate_page_limit,
 				force_read_only: is_builder_read_only(frm),
+				creates_fields: creates_fields(frm),
 			});
 			frappe.web_form_builder.docname = frm.doc.name;
 		})
@@ -936,8 +1092,14 @@ function sync_form_sidebar(frm) {
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
 }
 
-// the builder is a singleton, so it can still point at the Web Form the user just left
+// the builder is a singleton, and Web Forms share one frm, so check the document too
 function get_form_builder(frm) {
+	const builder = get_builder_on_frm(frm);
+	return builder?.docname === frm.doc.name ? builder : null;
+}
+
+// a DocType Layout gives Web Form a second frm, so the builder can be on another one
+function get_builder_on_frm(frm) {
 	const builder = frappe.web_form_builder;
 	return builder?.store && builder.frm === frm ? builder : null;
 }

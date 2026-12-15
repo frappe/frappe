@@ -34,10 +34,7 @@ const component = computed(() => {
 });
 
 function remove_field() {
-	if (store.is_customize_form && props.field.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	}
+	store.check_removable(props.field);
 	let index = props.column.fields.indexOf(props.field);
 	props.column.fields.splice(index, 1);
 	store.form.selected_field = null;
@@ -48,6 +45,7 @@ function duplicate_field() {
 
 	if (store.is_customize_form) {
 		duplicate_field.df.is_custom_field = 1;
+		duplicate_field.df.is_system_generated = 0;
 	}
 
 	if (duplicate_field.df.label) {

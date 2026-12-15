@@ -1294,6 +1294,7 @@ frappe.ui.form.Form = class FrappeForm {
 				method: "frappe.desk.form.linked_with.cancel_all_linked_docs",
 				args: args,
 				freeze: true,
+				freeze_message: __("Cancelling documents..."),
 				callback: (resp) => {
 					if (resp.exc) {
 						return me.handle_save_fail(btn, on_error);

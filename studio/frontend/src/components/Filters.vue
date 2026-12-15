@@ -5,68 +5,68 @@
 			<div class="min-w-[400px] p-2">
 				<div
 					v-if="filters.length"
-					v-for="(filter, i) in filters"
-					:key="i"
-					id="filter-list"
-					class="mb-3 flex items-center justify-between gap-2"
+					class="mb-3 grid grid-cols-[auto_minmax(0,auto)_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3"
 				>
-					<div class="flex flex-1 items-center gap-2">
-						<div class="w-13 flex-shrink-0 pl-2 text-end text-base text-ink-gray-5">
+					<template v-for="(filter, i) in filters" :key="i">
+						<div class="w-13 pl-2 text-end text-base text-ink-gray-5">
 							{{ i == 0 ? "Where" : "And" }}
 						</div>
-						<div id="fieldname" class="!min-w-[120px]">
-							<Combobox :options="fields" v-model="filter.fieldname" placeholder="Filter by..." />
+						<div id="fieldname" class="min-w-0 max-w-40">
+							<Combobox
+								class="w-full"
+								trigger="button"
+								:options="fields"
+								:modelValue="filter.fieldname"
+								@update:modelValue="(fieldname: string) => setField(i, fieldname)"
+								placeholder="Filter by..."
+							/>
 						</div>
-						<div id="operator" class="flex-shrink-0">
+						<div id="operator">
 							<FormControl
+								class="w-full"
 								type="select"
 								:modelValue="filter.operator"
 								@update:modelValue="setOperator(filter, $event)"
-								:options="getOperators(filter.field.fieldtype)"
+								:options="getFieldOperators(filter.field)"
 								placeholder="Operator"
 							/>
 						</div>
-						<div id="value" class="flex-1">
-							<!-- in / not in: picked values for option fields, comma text otherwise -->
-							<MultiSelectInput
-								v-if="isMultiValueOperator(filter.operator) && typeSelect.includes(filter.field.fieldtype)"
-								:field="filter.field"
-								:modelValue="filter.value"
-								@update:modelValue="filter.value = $event"
-							/>
-							<MultiLinkInput
-								v-else-if="isMultiValueOperator(filter.operator) && typeLink.includes(filter.field.fieldtype)"
-								:field="filter.field"
-								:modelValue="filter.value"
-								@update:modelValue="filter.value = $event"
-							/>
-							<FormControl
-								v-else-if="isMultiValueOperator(filter.operator)"
-								type="text"
-								:modelValue="Array.isArray(filter.value) ? filter.value.join(', ') : (filter.value ?? '')"
-								@update:modelValue="filter.value = $event"
-								placeholder="Comma-separated values"
-								autocomplete="off"
-							/>
-							<Link
-								v-else-if="typeLink.includes(filter.field.fieldtype) && ['=', '!='].includes(filter.operator)"
-								:doctype="filter.field.options as string"
-								:modelValue="filter.value"
-								@update:modelValue="filter.value = $event"
-								placeholder="Value"
+						<div id="value" class="min-w-0">
+							<Code
+								v-if="filter.expression"
+								language="javascript"
+								valueMode="text"
+								:modelValue="filter.value as string"
+								@update:modelValue="(value: string) => (filter.value = value)"
+								placeholder="{{ expression }}"
+								:showLineNumbers="false"
+								:completions="getCompletions"
+								:emitOnChange="true"
+								variant="subtle"
+								class="[&_.cm-content]:!py-px [&_.cm-scroller]:hide-scrollbar"
 							/>
 							<component
 								v-else
-								:is="getValueSelector(filter.field.fieldtype, filter.field.options)"
-								v-model="filter.value"
-								placeholder="Value"
-								autocomplete="off"
+								:is="VALUE_CONTROLS[getValueControl(filter).control]"
+								v-bind="getValueControl(filter).props"
+								class="w-full"
+								:modelValue="filter.value"
+								@update:modelValue="(value: FilterValue) => (filter.value = value)"
 							/>
 						</div>
-					</div>
-					<div class="flex-shrink-0">
-						<Button variant="ghost" icon="lucide-x" @click="removeFilter(i)" />
-					</div>
+						<div class="flex justify-end">
+							<Button
+								v-if="filter.operator !== 'is'"
+								:variant="filter.expression ? 'subtle' : 'ghost'"
+								:class="{ '!text-ink-gray-5': !filter.expression }"
+								icon="lucide-braces"
+								:tooltip="getExpressionToggleLabel(filter)"
+								:aria-label="getExpressionToggleLabel(filter)"
+								@click="toggleExpression(filter)"
+							/>
+							<Button variant="ghost" icon="lucide-x" @click="removeFilter(i)" />
+						</div>
+					</template>
 				</div>
 				<div v-else class="mb-3 flex h-7 items-center px-3 text-sm text-ink-gray-5">
 					Empty - Choose a field to filter by
@@ -101,23 +101,41 @@
 
 <script setup lang="ts">
 import { Combobox, FormControl, Button } from "frappe-ui"
-import { computed, h, ref, watch } from "vue"
-import Link from "@framework/ui/components/Link/Link.vue"
+import { computed, ref, watch } from "vue"
+import {
+	carryOver,
+	conditionFor,
+	defaultValueFor,
+	getDefaultOperator,
+	getOperators,
+	isOptionField,
+} from "@framework/ui/components/Filter/operators"
+import { valueControl } from "@framework/ui/components/Filter/valueControl"
+import { VALUE_CONTROLS } from "@framework/ui/components/Filter/valueControlComponents"
+import type {
+	Filter as FilterCondition,
+	FilterField,
+	FilterOperator,
+	FilterValue,
+} from "@framework/ui/components/Filter/types"
 
+import Code from "@/components/Code.vue"
 import FormInputLabel from "@/components/FormInputLabel.vue"
-import MultiLinkInput from "@/components/MultiLinkInput.vue"
-import MultiSelectInput from "@/components/MultiSelectInput.vue"
-import type { DocTypeField, Fieldtype, Filter, Operators } from "@/types"
-import { isObjectEmpty } from "@/utils/helpers"
+import { useStudioCompletions } from "@/utils/completions/useStudioCompletions"
+import type { DocTypeField } from "@/types"
+import type { Operators } from "@/runtime/types"
 import type { Filters } from "@/runtime/types/Studio/StudioResource"
+import { isDynamicValue } from "@/runtime/utils/code"
+import { isObjectEmpty } from "@/utils/helpers"
 
-const typeCheck = ["Check"]
-const typeLink = ["Link"]
-const typeNumber = ["Float", "Int"]
-const typeSelect = ["Select"]
-const typeString = ["Data", "Long Text", "Small Text", "Text Editor", "Text", "JSON", "Code"]
+type FilterRow = FilterCondition & { field: FilterField; expression: boolean; fromSaved?: boolean }
+
+// The Filter control's operators, as Frappe's query takes them. Only two differ.
+const SAVED_OPERATORS: Partial<Record<FilterOperator, Operators>> = { equals: "=", "not equals": "!=" }
+const ROW_OPERATORS: Partial<Record<Operators, FilterOperator>> = { "=": "equals", "!=": "not equals" }
 
 const emits = defineEmits(["update:modelValue"])
+const getCompletions = useStudioCompletions()
 
 const props = withDefaults(
 	defineProps<{
@@ -132,41 +150,45 @@ const props = withDefaults(
 	},
 )
 
-const fields = computed(() => {
-	return props.docfields
-		.filter((field) => {
-			return (
-				!field.is_virtual &&
-				(typeCheck.includes(field.fieldtype) ||
-					typeLink.includes(field.fieldtype) ||
-					typeNumber.includes(field.fieldtype) ||
-					typeSelect.includes(field.fieldtype) ||
-					typeString.includes(field.fieldtype))
-			)
-		})
-		.map((field) => {
-			return {
-				value: field.fieldname,
-				...field,
-				description: field.fieldtype,
-			}
-		})
-})
+// The Filter rules do not list Code and JSON fields. Filter them as text.
+const TEXT_FIELDTYPES = ["Code", "JSON"]
+// Studio saves a like value as typed, without % around it. Only a text column matches that, so only
+// fields stored as text offer like. A number column stores 500 as 500.000000000. A field that would
+// start on like without offering it, such as Duration, is not offered.
+const LIKE_FIELDTYPES = ["Data", "Long Text", "Small Text", "Text Editor", "Text", "Link", "Dynamic Link"]
 
-const filters = ref<Filter[]>(makeFiltersList(props.modelValue))
-watch(filters, (value) => emits("update:modelValue", makeFiltersDict(value)), { deep: true })
+const fields = computed(() =>
+	props.docfields
+		.map((field) => ({
+			label: field.label || field.fieldname,
+			value: field.fieldname,
+			fieldname: field.fieldname,
+			fieldtype: TEXT_FIELDTYPES.includes(field.fieldtype) ? "Data" : field.fieldtype,
+			options: field.options,
+			description: field.fieldtype,
+			is_virtual: field.is_virtual,
+		}))
+		.filter((field) => !field.is_virtual && hasStartOperator(field)),
+)
+
+const filters = ref<FilterRow[]>(makeFilterRows(props.modelValue))
+watch(filters, (rows) => emits("update:modelValue", makeFiltersDict(rows)), { deep: true })
 watch(
-	() => props.modelValue,
-	(value) => {
-		const newFilters = makeFiltersList(value)
-		if (JSON.stringify(filters.value) !== JSON.stringify(newFilters)) {
-			filters.value = newFilters
+	[() => props.modelValue, fields],
+	([value]) => {
+		const current = JSON.stringify(makeFiltersDict(filters.value))
+		// The parent sends back what was emitted. Keep the rows, with the rows that have no value yet.
+		if (current === JSON.stringify(value)) return
+		const rows = makeFilterRows(value)
+		// While the fields load, the rows stay empty. Replacing them would emit {} and clear the saved filters.
+		if (JSON.stringify(makeFiltersDict(rows)) !== current) {
+			filters.value = rows
 		}
 	},
 	{ deep: true },
 )
 
-function makeFiltersList(filtersDict: Filters) {
+function makeFilterRows(filtersDict: Filters): FilterRow[] {
 	if (!fields.value.length || isObjectEmpty(filtersDict)) return []
 
 	return Object.entries(filtersDict).map(([fieldname, rawFilter]) => {
@@ -178,45 +200,58 @@ function makeFiltersList(filtersDict: Filters) {
 		// malformed multi-value filter — recover every value instead of silently
 		// dropping the tail.
 		let operator: Operators = "="
-		let value: Filter["value"] = rawFilter as Filter["value"]
+		let value = rawFilter
 		if (Array.isArray(rawFilter)) {
-			operator = rawFilter[0] as Operators
+			operator = rawFilter[0]
 			value = rawFilter.length > 2 ? rawFilter.slice(1) : rawFilter[1]
 		}
-		if (isMultiValueOperator(operator) && !Array.isArray(value)) {
-			value = splitCommaValues(String(value ?? ""))
-		}
+		const rowOperator = ROW_OPERATORS[operator] ?? (operator as FilterOperator)
+		const expression = isDynamicValue(value as string)
 		return {
 			fieldname,
-			operator,
-			value,
 			field,
+			operator: rowOperator,
+			value: expression ? value : toRowValue(field, rowOperator, value),
+			expression,
+			fromSaved: true,
 		}
 	})
 }
 
-function getField(fieldname: string): DocTypeField | undefined {
+function getField(fieldname: string) {
 	return fields.value.find((f) => f.fieldname === fieldname)
 }
 
-function makeFiltersDict(filtersList: Filter[]) {
-	if (!filtersList.length) return {}
-	return filtersList.reduce((acc: Record<string, any>, filter) => {
-		const { fieldname, operator, value } = filter
-		// in / not in always serialize a nested list — a comma string typed into the
-		// free-text input splits here (the toWireValue convention from @framework/ui).
-		acc[fieldname] = [operator, isMultiValueOperator(operator) ? toValueList(value) : value]
-		return acc
-	}, {})
+function toRowValue(field: FilterField, operator: FilterOperator, value: any): FilterValue {
+	if (field.fieldtype === "Check") return [1, "1", true, "Yes"].includes(value) ? "Yes" : "No"
+	if (isMultiValueOperator(operator)) {
+		if (!isOptionField(field.fieldtype)) return Array.isArray(value) ? value.join(", ") : String(value ?? "")
+		if (!Array.isArray(value)) return splitCommaValues(String(value ?? ""))
+	}
+	return value
 }
 
-function isMultiValueOperator(operator: Operators) {
-	return operator === "in" || operator === "not in"
+function makeFiltersDict(rows: FilterRow[]): Filters {
+	return rows
+		.filter((row) => row.fromSaved || hasValue(row))
+		.reduce((acc: Filters, row) => {
+			acc[row.fieldname] = [SAVED_OPERATORS[row.operator] ?? (row.operator as Operators), toSavedValue(row)]
+			return acc
+		}, {})
 }
 
-function toValueList(value: Filter["value"]): string[] {
-	if (Array.isArray(value)) return value
-	return splitCommaValues(String(value ?? ""))
+function hasValue(row: FilterRow) {
+	if (Array.isArray(row.value)) return row.value.length > 0
+	return row.value !== "" && row.value != null
+}
+
+function toSavedValue(row: FilterRow) {
+	if (row.expression) return row.value
+	if (row.field.fieldtype === "Check") return row.value === "Yes" ? 1 : 0
+	if (isMultiValueOperator(row.operator) && !Array.isArray(row.value)) {
+		return splitCommaValues(String(row.value))
+	}
+	return row.value
 }
 
 function splitCommaValues(text: string): string[] {
@@ -226,117 +261,58 @@ function splitCommaValues(text: string): string[] {
 		.filter(Boolean)
 }
 
-function setOperator(filter: Filter, operator: Operators) {
-	const wasMulti = isMultiValueOperator(filter.operator)
-	const isMulti = isMultiValueOperator(operator)
-	filter.operator = operator
-	// Keep the value's shape in step with the operator so the inputs never see
-	// the wrong type: scalar → single-element list, list → its first value.
-	if (isMulti && !wasMulti) {
-		filter.value = filter.value ? [String(filter.value)] : []
-	} else if (!isMulti && wasMulti) {
-		filter.value = Array.isArray(filter.value) ? (filter.value[0] ?? "") : filter.value
-	}
+function isMultiValueOperator(operator: FilterOperator) {
+	return operator === "in" || operator === "not in"
 }
 
-function getOperators(fieldtype: Fieldtype) {
-	let options = []
-	if (typeString.includes(fieldtype) || typeLink.includes(fieldtype)) {
-		options.push(
-			...[
-				{ label: "Equals", value: "=" },
-				{ label: "Not Equals", value: "!=" },
-				{ label: "Like", value: "like" },
-				{ label: "Not Like", value: "not like" },
-				{ label: "In", value: "in" },
-				{ label: "Not In", value: "not in" },
-			],
-		)
+function getValueControl(row: FilterRow) {
+	const control = valueControl(row)
+	// Studio saves a like value as typed, without wrapping it in %
+	if (row.operator === "like" || row.operator === "not like") {
+		control.props.placeholder = "%John%"
 	}
-	if (typeNumber.includes(fieldtype)) {
-		options.push(
-			...[
-				{ label: "<", value: "<" },
-				{ label: ">", value: ">" },
-				{ label: "<=", value: "<=" },
-				{ label: ">=", value: ">=" },
-				{ label: "Equals", value: "=" },
-				{ label: "Not Equals", value: "!=" },
-				{ label: "In", value: "in" },
-				{ label: "Not In", value: "not in" },
-			],
-		)
-	}
-	if (typeSelect.includes(fieldtype)) {
-		options.push(
-			...[
-				{ label: "Equals", value: "=" },
-				{ label: "Not Equals", value: "!=" },
-				{ label: "In", value: "in" },
-				{ label: "Not In", value: "not in" },
-			],
-		)
-	}
-	if (typeCheck.includes(fieldtype)) {
-		options.push(...[{ label: "Equals", value: "=" }])
-	}
-	return options
+	return control
 }
 
-function getDefaultOperator(fieldtype: Fieldtype): Operators {
-	if (
-		typeSelect.includes(fieldtype) ||
-		typeLink.includes(fieldtype) ||
-		typeCheck.includes(fieldtype) ||
-		typeNumber.includes(fieldtype)
-	) {
-		return "="
-	}
-	return "like"
+function getFieldOperators(field: FilterField) {
+	const operators = getOperators(field.fieldtype, field.fieldname)
+	if (LIKE_FIELDTYPES.includes(field.fieldtype)) return operators
+	return operators.filter((operator) => operator.value !== "like" && operator.value !== "not like")
 }
 
-function getValueSelector(fieldtype: Fieldtype, options: string = "") {
-	if (typeSelect.includes(fieldtype) || typeCheck.includes(fieldtype)) {
-		const _options =
-			fieldtype == "Check"
-				? [
-						{ label: "Yes", value: 1 },
-						{ label: "No", value: 0 },
-					]
-				: getSelectOptions(options)
-		return h(FormControl, {
-			type: "select",
-			options: _options,
-		})
-	} else {
-		return h(FormControl, { type: "text" })
-	}
-}
-
-function getDefaultValue(field: DocTypeField) {
-	if (typeSelect.includes(field.fieldtype)) {
-		return getSelectOptions(field.options)[0]
-	}
-	if (typeCheck.includes(field.fieldtype)) {
-		return "Yes"
-	}
-	return ""
-}
-
-function getSelectOptions(options: string = "") {
-	return options.split("\n")
+function hasStartOperator(field: FilterField) {
+	const operator = getDefaultOperator(field.fieldtype)
+	return getFieldOperators(field).some((option) => option.value === operator)
 }
 
 function addFilter(fieldname: string) {
 	const field = getField(fieldname)
 	if (!field) return
-	const filter = {
-		fieldname,
-		operator: getDefaultOperator(field.fieldtype),
-		value: getDefaultValue(field),
-		field,
-	}
-	filters.value = [...filters.value, filter]
+	filters.value = [...filters.value, { ...conditionFor(field), field, expression: false }]
+}
+
+function setField(index: number, fieldname: string) {
+	const field = getField(fieldname)
+	if (!field) return
+	const row = filters.value[index]
+	const next = carryOver(row, field, getFieldOperators(field))
+	filters.value[index] = { ...next, field, expression: row.expression && next.value === row.value }
+}
+
+function setOperator(row: FilterRow, operator: FilterOperator) {
+	row.operator = operator
+	row.fromSaved = false
+	if (operator === "is") row.expression = false
+	if (!row.expression) row.value = defaultValueFor(row.field, operator)
+}
+
+function getExpressionToggleLabel(row: FilterRow) {
+	return row.expression ? "Pick a value" : "Use a {{ }} expression"
+}
+
+function toggleExpression(row: FilterRow) {
+	row.expression = !row.expression
+	row.value = row.expression ? "" : defaultValueFor(row.field, row.operator)
 }
 
 function removeFilter(index: number) {

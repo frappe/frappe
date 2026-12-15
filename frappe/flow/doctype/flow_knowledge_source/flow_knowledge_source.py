@@ -115,7 +115,7 @@ class FlowKnowledgeSource(Document):
 
 		purge_source(self.name)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def resync(self, rebuild: bool = False):
 		"""rebuild forces a full re-chunk; used when chunk settings change and the
 		existing chunks are stale."""
@@ -125,7 +125,7 @@ class FlowKnowledgeSource(Document):
 		self.db_set("status", "Pending", update_modified=False)
 		enqueue_ingestion(self.name, rebuild=bool(rebuild))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reconcile(self):
 		from frappe.flow.knowledge.ingest import enqueue_reconciliation
 

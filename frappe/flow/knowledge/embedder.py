@@ -55,7 +55,9 @@ def _model_config(model: str) -> dict[str, Any]:
 		frappe.throw(_("Flow Model {0} is disabled.").format(model), title=_("Model Disabled"))
 
 	provider_creds = resolve_provider_credentials(doc.model_id, doc.provider)
-	model_id, base_url = litellm_route(doc.model_id, doc.base_url or provider_creds.get("base_url"))
+	model_id, base_url = litellm_route(
+		doc.model_id, doc.base_url or provider_creds.get("base_url"), embedding=True
+	)
 	config: dict[str, Any] = {
 		**doc.model_params(),
 		"model": model_id,

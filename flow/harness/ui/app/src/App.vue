@@ -48,7 +48,7 @@
 
 <script setup>
 import { onMounted, ref } from "vue"
-import { useColorScheme } from "frappe-ui/src/composables/useColorScheme"
+import { useColorScheme } from "frappe-ui"
 import { DaemonClient, FlowChat, LoadingState, createFlowStore } from "@flow/ui-core"
 import { __ } from "@flow/ui-core/translate.js"
 

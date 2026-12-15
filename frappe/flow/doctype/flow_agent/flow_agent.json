@@ -18,6 +18,7 @@
   "session_retention_days",
   "section_break_instructions",
   "instructions",
+  "additional_instructions",
   "section_break_tools",
   "tools",
   "section_break_sub_agents",
@@ -124,6 +125,13 @@
    "reqd": 1
   },
   {
+   "description": "Added as written after the agent's instructions in every new chat. Editable on agents that come with an app.",
+   "fieldname": "additional_instructions",
+   "fieldtype": "Long Text",
+   "ignore_xss_filter": 1,
+   "label": "Additional Instructions"
+  },
+  {
    "fieldname": "section_break_tools",
    "fieldtype": "Section Break",
    "label": "Tools"
@@ -197,7 +205,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 20:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",

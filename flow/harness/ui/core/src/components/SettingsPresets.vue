@@ -107,11 +107,7 @@
 
 <script setup>
 import { computed, inject, ref } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { Checkbox } from "frappe-ui/src/components/Checkbox"
-import { TextInput } from "frappe-ui/src/components/TextInput"
-import { Textarea } from "frappe-ui/src/components/Textarea"
-import { dialog } from "frappe-ui/src/utils/dialog"
+import { Button, Checkbox, dialog, Textarea, TextInput } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { useSettingsBack } from "../settingsBack.js"

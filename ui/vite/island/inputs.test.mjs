@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { benchPaths } from "./assets.js";
 import { islandsUnchanged, writeInputsStamp } from "./inputs.js";
 
-const URL = "/assets/frappe/dist/page-island/notifications.island.abc.js";
+const URL = "/assets/frappe/dist/island/pages/notifications.island.abc.js";
 
 /** A bench with one page island, built once and stamped. */
 function builtBench() {
@@ -44,7 +44,7 @@ function builtBench() {
   const root = path.join(bench, "apps/frappe/island-toolchain");
   const options = {
     app: "frappe",
-    subdir: "page-island",
+    subdir: "island/pages",
     root,
     entries: {
       "frappe.page.notifications": path.join(
@@ -54,7 +54,7 @@ function builtBench() {
     },
     production: true,
   };
-  const paths = benchPaths(bench, "frappe", "page-island");
+  const paths = benchPaths(bench, "frappe", "island/pages");
 
   write(`sites${URL}`, "built");
   const assets = { "frappe.page.notifications.island.js": URL };
@@ -97,10 +97,10 @@ test("an edited source file builds again", () => {
 
 test("a new page builds again", () => {
   const { bench, options, write } = builtBench();
-  write("apps/erpnext/erpnext/manufacturing/page/bom/bom.island.js", "");
-  options.entries["erpnext.page.bom"] = path.join(
+  write("apps/frappe/frappe/desk/page/todo/todo.island.js", "");
+  options.entries["frappe.page.todo"] = path.join(
     bench,
-    "apps/erpnext/erpnext/manufacturing/page/bom/bom.island.js"
+    "apps/frappe/frappe/desk/page/todo/todo.island.js"
   );
   assert.equal(islandsUnchanged(options), false);
 });
@@ -183,7 +183,7 @@ test("a package with no lockfile counts as its version", () => {
   const { bench, options, write } = builtBench();
   const stamp = JSON.parse(
     fs.readFileSync(
-      path.join(bench, "sites/assets/frappe/dist/page-island/.inputs.json"),
+      path.join(bench, "sites/assets/frappe/dist/island/pages/.inputs.json"),
       "utf-8"
     )
   );
@@ -216,7 +216,7 @@ test("a package without a version still reuses the output", () => {
   const root = path.join(bench, "apps/frappe/island-toolchain");
   const options = {
     app: "frappe",
-    subdir: "page-island",
+    subdir: "island/pages",
     root,
     entries: {
       "frappe.page.notifications": path.join(
@@ -229,7 +229,7 @@ test("a package without a version still reuses the output", () => {
   writeInputsStamp(
     {
       ...options,
-      paths: benchPaths(bench, "frappe", "page-island"),
+      paths: benchPaths(bench, "frappe", "island/pages"),
       mode: "production",
     },
     [path.join(bench, "apps/node_modules/shared-lib/index.js")],

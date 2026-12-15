@@ -67,6 +67,7 @@ frappe.ui.PrintPages = class PrintPages {
 		const band = (part) => (part ? part.getBoundingClientRect().height * scale : 0);
 		const head = band(frame?.tHead);
 		const foot = band(frame?.tFoot);
+		const tail = frame?.tFoot || sheet.querySelector(":scope > .print-footer-once");
 		const tables = [...sheet.querySelectorAll("table")]
 			.filter(
 				(table) =>
@@ -95,10 +96,12 @@ frappe.ui.PrintPages = class PrintPages {
 					cells: { tHead: widths(table.tHead), tFoot: widths(table.tFoot) },
 				};
 			});
-		const total = Math.max(
-			sheet.clientHeight - pad_top - parseFloat(style.paddingBottom),
-			...[...sheet.children].map((el) => y(el.getBoundingClientRect().bottom))
-		);
+		const total = tail
+			? y(tail.getBoundingClientRect().top)
+			: Math.max(
+					sheet.clientHeight - pad_top - parseFloat(style.paddingBottom),
+					...[...sheet.children].map((el) => y(el.getBoundingClientRect().bottom))
+			  );
 
 		const fit = (start, limit) => {
 			const room = limit - start;
@@ -131,7 +134,7 @@ frappe.ui.PrintPages = class PrintPages {
 				: [];
 			const room =
 				height - (pages.length ? head : 0) - repeat.reduce((sum, t) => sum + t.height, 0);
-			const fits = total - start <= room;
+			const fits = total - start <= room - band(tail);
 			const open = (at) => tables.filter((t) => t.top < at - 0.5 && t.bottom > at + 0.5);
 			let limit = fits ? total : start + room - foot;
 			if (!fits) limit -= Math.max(0, ...open(limit).map((t) => t.foot));
@@ -145,6 +148,7 @@ frappe.ui.PrintPages = class PrintPages {
 		return {
 			pages,
 			frame,
+			tail,
 			y,
 			scale,
 			width: rect.width * scale,
@@ -492,8 +496,19 @@ frappe.ui.PrintPages = class PrintPages {
 			flow.querySelectorAll("script").forEach((el) => el.remove());
 			close.forEach((t) => page.append(table_part(t, "tFoot")));
 
-			if (i < layout.pages.length - 1 && layout.frame?.tFoot) {
-				page.append(band(layout.frame.tFoot));
+			const foot = layout.frame?.tFoot
+				? band(layout.frame.tFoot)
+				: i === layout.pages.length - 1 && layout.tail?.cloneNode(true);
+			if (foot) {
+				const bottom = page.appendChild(doc.createElement("div"));
+				Object.assign(bottom.style, {
+					position: "absolute",
+					right: style.paddingRight,
+					bottom: style.paddingBottom,
+					left: style.paddingLeft,
+				});
+				foot.style.margin = "0";
+				bottom.append(foot);
 			}
 			return container.appendChild(page);
 		});

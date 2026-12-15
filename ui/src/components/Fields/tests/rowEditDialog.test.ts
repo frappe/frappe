@@ -19,20 +19,23 @@ vi.mock("frappe-ui", async (importOriginal) => {
       setup: (props, { slots }) => () =>
         props.open ? h("div", { "data-dialog": "" }, slots.default?.()) : null,
     }),
-    // `FormLayout` renders its sections through reka-ui's `Tabs`, which paints
-    // nothing here (the reason the FormLayout tests stop at `FormLayoutColumn`).
-    // A passthrough renders every panel, so the real FormLayout runs.
-    Tabs: defineComponent({
-      props: { tabs: { type: Array, default: () => [] } },
-      emits: ["update:modelValue"],
-      setup: (props, { slots }) => () =>
-        h(
-          "div",
-          (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))
-        ),
-    }),
   };
 });
+
+// `FormLayout` renders its sections through `FormLayoutTabs`, which paints
+// nothing here (the reason the FormLayout tests stop at `FormLayoutColumn`).
+// A passthrough renders every panel, so the real FormLayout runs.
+vi.mock("../../FormLayout/FormLayoutTabs.vue", () => ({
+  default: defineComponent({
+    props: { tabs: { type: Array, default: () => [] } },
+    emits: ["update:modelValue"],
+    setup: (props, { slots }) => () =>
+      h(
+        "div",
+        (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))
+      ),
+  }),
+}));
 
 // FormLayout resolves fieldtypes through its own registry, so the dialog's
 // fields are stubbed there.

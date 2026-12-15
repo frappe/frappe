@@ -1,4 +1,5 @@
 import { test, expect } from "../support";
+import { open_details } from "../support/web_form";
 
 async function set_web_form_fields_without_fieldname(api, fields) {
 	const { data } = await api.get_doc("Web Form", "note");
@@ -68,6 +69,7 @@ test.describe("Web Form", () => {
 
 	test("Create Web Form", async ({ page, desk }) => {
 		await page.goto("/desk/web-form/new");
+		await open_details(page);
 
 		await desk.fill_field("title", "Note");
 		await desk.fill_field("doc_type", "Note", "Link");
@@ -80,7 +82,7 @@ test.describe("Web Form", () => {
 		);
 
 		// Update lands on the Form tab, and route lives on Details
-		await page.getByRole("tab", { name: "Details", exact: true }).click();
+		await open_details(page);
 		const saved = page.waitForResponse(
 			(res) =>
 				res.request().method() === "POST" &&

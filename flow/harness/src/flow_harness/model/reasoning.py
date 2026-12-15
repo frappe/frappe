@@ -19,11 +19,9 @@ from __future__ import annotations
 from typing import Any
 
 from flow_harness.events import ReasoningEffort
-from flow_harness.model.catalog import load_litellm
+from flow_harness.model.anthropic_messages import _ANTHROPIC_BUDGETS
+from flow_harness.model.litellm import load_litellm
 
-# pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
-# pi clamps both down to high on this path, and so does flow.
-_ANTHROPIC_BUDGETS: dict[str, int] = {"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384}
 # Anthropic requires budget_tokens < max_tokens; keep at least this much for the answer.
 _MIN_ANSWER_TOKENS = 1024
 # OpenCode Go validates reasoning_effort at its gateway and does not accept `minimal`.
@@ -39,6 +37,8 @@ def reasoning_params(model: str, effort: ReasoningEffort | None) -> dict[str, An
 	provider = model.split("/", 1)[0]
 	if provider == "anthropic":
 		return _anthropic_params(model, effort)
+	if provider == "grove":
+		return {"reasoning_effort": effort}  # the model's class turns it into its API's fields
 	if effort == "off":
 		return None
 	if provider == "codex":

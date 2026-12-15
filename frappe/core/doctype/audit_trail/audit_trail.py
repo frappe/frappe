@@ -50,7 +50,7 @@ class AuditTrail(Document):
 				)
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def compare_document(self):
 		self.validate()
 		amended_document_names = self.get_amended_documents()

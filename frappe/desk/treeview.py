@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.handler import resolve_method
+from frappe.handler import is_valid_http_method, resolve_method
 from frappe.query_builder import functions
 
 
@@ -17,6 +17,7 @@ def get_all_nodes(doctype: str, label: str, parent: str, tree_method: str | None
 	callable_tree_method = resolve_method(tree_method)
 
 	frappe.is_whitelisted(callable_tree_method)
+	is_valid_http_method(callable_tree_method)
 
 	data = callable_tree_method(doctype, parent, **filters)
 	out = [dict(parent=label, data=data)]

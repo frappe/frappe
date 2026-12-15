@@ -2,8 +2,9 @@
 
 `get_model` dispatches on the model name's prefix: a registered native provider (the
 mock, Codex, OpenCode Go or Grove provider) wins; everything else falls through to
-`LiteLLMModel`, the broad API-key path. This module is the one place providers are
-registered, so provider modules stay import-order free.
+`LiteLLMModel`, the broad API-key path. Grove's models run on Flow's own clients:
+`AnthropicMessagesModel` for Claude and `ChatCompletionsModel` for the rest. This module is
+the one place providers are registered, so provider modules stay import-order free.
 """
 
 from __future__ import annotations
