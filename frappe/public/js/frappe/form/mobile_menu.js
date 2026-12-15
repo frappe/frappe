@@ -13,7 +13,6 @@ const ROW_ICONS = {
 	Discard: "x",
 	"Attach PDF": "file-plus",
 	Rename: "pencil",
-	Reload: "rotate-cw",
 	"Show Links": "link",
 	"Remind Me": "alarm-clock",
 	Repeat: "repeat",
@@ -90,12 +89,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
-	// keyboard shortcuts and setup screens stay in the desktop menu
+	// these stay in the desktop menu
 	hidden_labels() {
 		const labels = [
 			__("Jump to field"),
 			__("Undo"),
 			__("Redo"),
+			__("Reload"),
 			__("Copy to Clipboard"),
 			__("Settings"),
 			__("Customize"),
@@ -113,7 +113,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			__("Unfollow"),
 			__("Discard"),
 			__("Rename"),
-			__("Reload"),
 			__("Show Links"),
 			__("Remind Me"),
 		];
