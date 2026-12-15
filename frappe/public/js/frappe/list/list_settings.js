@@ -33,6 +33,7 @@ export default class ListSettings {
 				const $icon = $(`<span class="ml-1 text-muted" tabindex="0" role="img"></span>`)
 					.attr("aria-label", hint)
 					.append(frappe.utils.icon("info", "xs"));
+				field.$wrapper.find(".checkbox").addClass("flex items-center");
 				$(field.label_area)
 					.closest("label")
 					.after(
