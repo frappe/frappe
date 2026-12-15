@@ -182,6 +182,16 @@ class TestFlowSetup(IntegrationTestCase):
 		body = '{"error":{"message":"sdfas is not a valid model ID","code":400}}'
 		self.assertEqual(setup._reason(body), "sdfas is not a valid model ID")
 		self.assertEqual(setup._reason("Overloaded"), "Overloaded")
+		# the OpenAI client's words come as a Python dict
+		openai_style = (
+			"Error code: 400 - {'error': {'message': \"Input exceeds this deployment's token budget\","
+			" 'type': 'invalid_request_error'}}"
+		)
+		self.assertEqual(setup._reason(openai_style), "Input exceeds this deployment's token budget")
+		escaped = """Error code: 404 - {'error': {'message': 'Model \\'x\\' isn\\'t "here"'}}"""
+		self.assertEqual(setup._reason(escaped), "Model 'x' isn't \"here\"")
+		empty_first = "{'message': '', 'error': {'message': 'Input too long'}}"
+		self.assertEqual(setup._reason(empty_first), "Input too long")
 
 	def test_a_service_that_asks_to_wait_longer_than_a_check_is_busy_not_unreachable(self):
 		from frappe.flow.lib import model as model_lib
@@ -255,7 +265,9 @@ class TestFlowSetup(IntegrationTestCase):
 		with patch.object(
 			setup,
 			"_check",
-			side_effect=lambda *a, embedding=False: embedding_refused if embedding else chat_refused,
+			side_effect=lambda *a, embedding=False, params=None: embedding_refused
+			if embedding
+			else chat_refused,
 		):
 			self.assertEqual(setup.add_model("anthropic", "nothing-1")["check"], embedding_refused)
 		self.assertFalse(frappe.db.exists("Flow Model", {"model_id": "anthropic/nothing-1"}))
@@ -268,19 +280,21 @@ class TestFlowSetup(IntegrationTestCase):
 			with patch.object(
 				setup,
 				"_check",
-				side_effect=lambda *a, embedding=False: embedding_refused if embedding else chat_refused,
+				side_effect=lambda *a, embedding=False, params=None: embedding_refused
+				if embedding
+				else chat_refused,
 			):
 				self.assertEqual(setup.add_model("anthropic", "nothing-1")["check"], chat_refused)
 
-	def test_an_embedding_check_takes_the_route_its_service_embeds_by(self):
+	def test_an_embedding_check_asks_a_server_of_ones_own_at_its_address(self):
 		server = ("sk-server", "http://models.example.com/v1")
-		with patch("litellm.embedding") as embed:
+		vectors = {"data": [{"index": 0, "embedding": [0.1]}]}
+		sent, gateway = _gateway(lambda request: httpx.Response(200, json=vectors))
+		with gateway:
 			self.assertIsNone(setup._check("custom_openai/emb-small", *server, embedding=True))
-		self.assertEqual(
-			(embed.call_args.kwargs["model"], embed.call_args.kwargs["api_base"]),
-			("openai/emb-small", server[1]),
-		)
-		# a service LiteLLM can't embed with doesn't offer the model for it
+		self.assertEqual(str(sent[0].url), "http://models.example.com/v1/embeddings")
+		self.assertEqual(json.loads(sent[0].content), {"model": "emb-small", "input": ["ping"]})
+		# a service Flow can't embed with doesn't offer the model for it
 		refused = setup._check("anthropic/claude-haiku-5-5", "sk-ant", None, embedding=True)
 		self.assertEqual(refused["reason"], "not_offered")
 

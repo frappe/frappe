@@ -50,6 +50,8 @@ def test_each_provider_embeds_at_its_address_and_the_vectors_come_back_in_order(
 			# the chat's whole address as the base, as chats take it
 			("acme/e5", {"api": "chat_completions", "api_base": "https://gw.test/v1/chat/completions"}),
 			("acme/e5", {"api": "responses", "api_base": "https://gw.test/v1/responses/"}),
+			# Ollama under the name Frappe saves it by
+			("ollama_chat/nomic-embed-text", {"api_base": "http://box.test:11434"}),
 		):
 			assert embed(name, ["a", "b"], api_key=" key\n", **kwargs) == [[0.0], [1.0]], name
 	assert [str(request.url) for request in sent] == [
@@ -61,6 +63,7 @@ def test_each_provider_embeds_at_its_address_and_the_vectors_come_back_in_order(
 		"https://gw.test/v1/embeddings",
 		"https://gw.test/v1/embeddings",
 		"https://gw.test/v1/embeddings",
+		"http://box.test:11434/v1/embeddings",
 	]
 	assert {request.headers["authorization"] for request in sent} == {"Bearer key"}
 	assert json.loads(sent[3].content) == {"model": "openai/text-embedding-3-small", "input": ["a", "b"]}

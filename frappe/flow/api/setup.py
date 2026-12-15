@@ -174,7 +174,10 @@ def add_model(
 	# wants one to chat with
 	refused, embedding = _check(*args, params=params), False
 	if refused and refused["reason"] in ("not_offered", "failed") and not sbool(for_chat):
-		embedding = not _check(*args, embedding=True, params=params)
+		embedding_refused = _check(*args, embedding=True, params=params)
+		embedding = not embedding_refused
+		if embedding_refused and embedding_refused["reason"] == "failed":
+			refused = embedding_refused  # an embedding model's own error says more than its chat's
 	if refused and not embedding:
 		if params and refused["reason"] == "not_offered":
 			message = _("{0} has no deployment called {1}.").format(_label(provider), deployment)
@@ -347,7 +350,8 @@ def _check(
 	except TimeoutError:
 		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
 	except ValueError as e:
-		return _refused("failed", str(e)[:300])
+		# a model Flow can't embed with is not offered for it: its chat's error stands
+		return _refused("not_offered" if embedding else "failed", str(e)[:300])
 	return None
 
 
@@ -368,9 +372,10 @@ def _refusal_in(text: str, provider: str, model: str) -> dict[str, Any]:
 
 
 def _reason(text: str) -> str:
-	"""A service's own message: the JSON's `message`, else the text."""
-	if found := re.search(r'"message"\s*:\s*"([^"]+)"', text):
-		return found.group(1)[:300]
+	"""A service's own message: the `message` of its JSON or dict, else the text."""
+	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
+		if found.group(2):
+			return re.sub(r"""\\(["'])""", r"\1", found.group(2))[:300]
 	return text[:300]
 
 

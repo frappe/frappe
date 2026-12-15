@@ -311,11 +311,11 @@ class TestEmbedder(IntegrationTestCase):
 			}
 		).insert()
 
-		with patch("litellm.embedding", return_value=_embedding_response([[1.0, 2.0]])) as mocked:
+		with patch(EMBED, return_value=[[1.0, 2.0]]) as mocked:
 			self.assertEqual(probe_dimension(model.name), 2)
 		kwargs = mocked.call_args.kwargs
 		self.assertEqual(
-			(kwargs["model"], kwargs["api_key"], kwargs["api_base"]), ("openai/emb-small", *server)
+			(kwargs["name"], kwargs["api_key"], kwargs["api_base"]), ("custom_openai/emb-small", *server)
 		)
 
 	def test_embedding_failures_surface_as_validation_errors(self):

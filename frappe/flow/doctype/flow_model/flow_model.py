@@ -170,7 +170,7 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		return []
 	provider = provider.strip().lower()
 	if provider == SITE_PROVIDER:
-		return []  # no list for Grove here
+		return _grove_models()
 	from flow_harness.model.catalog import bundled_model_ids
 
 	prefix = f"{provider}/"
