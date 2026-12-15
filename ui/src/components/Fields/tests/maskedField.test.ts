@@ -10,7 +10,7 @@ import { resolveFieldConditionals } from "../../FormLayout/resolveLayout";
 import { displayValue } from "../../FormLayout/displayValue";
 import { resetFormatDefaults, setFormatDefaults } from "../../FormLayout/formatDefaults";
 import { rowKind } from "../../SidePanel/rowKinds";
-import type { FieldNode, RawMetaField } from "../../FormLayout/types";
+import type { FieldNode } from "../../FormLayout/types";
 
 let app: App | undefined;
 let host: HTMLElement | undefined;
@@ -31,18 +31,12 @@ function mount(field: FieldNode, value: unknown): HTMLElement {
   return host;
 }
 
-const fieldsOf = (fields: RawMetaField[], maskedFields?: string[]) =>
-  buildLayoutFromMeta(fields, { maskedFields })[0].sections[0].columns[0].fields;
-
 describe("building a masked field", () => {
-  it("marks the meta's masked_fields masked and read-only, and leaves the rest alone", () => {
-    const [revenue, website] = fieldsOf(
-      [
-        { fieldname: "annual_revenue", fieldtype: "Currency" },
-        { fieldname: "website", fieldtype: "Data" },
-      ],
-      ["annual_revenue"]
-    );
+  it("reads the masked flag getdoctype sets on the field, read-only", () => {
+    const [revenue, website] = buildLayoutFromMeta([
+      { fieldname: "annual_revenue", fieldtype: "Currency", masked: 1 },
+      { fieldname: "website", fieldtype: "Data" },
+    ])[0].sections[0].columns[0].fields;
     expect(revenue).toMatchObject({ masked: true, readOnly: true });
     expect(website).toMatchObject({ masked: false, readOnly: false });
   });
@@ -52,17 +46,16 @@ describe("building a masked field", () => {
     expect(node).toMatchObject({ masked: true, readOnly: true });
   });
 
-  it("masks a grid column from its child meta's masked_fields", () => {
+  it("masks a grid column and its row dialog field from the child meta's fields", () => {
     const [table] = buildLayoutFromMeta(
       [{ fieldname: "products", fieldtype: "Table", options: "Product Row" }],
       {
         childMetas: {
           "Product Row": {
             fields: [
-              { fieldname: "rate", fieldtype: "Currency", in_list_view: 1 },
+              { fieldname: "rate", fieldtype: "Currency", in_list_view: 1, masked: 1 },
               { fieldname: "qty", fieldtype: "Int", in_list_view: 1 },
             ],
-            masked_fields: ["rate"],
           },
         },
       }
