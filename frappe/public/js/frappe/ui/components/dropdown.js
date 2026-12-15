@@ -17,7 +17,7 @@ frappe.provide("frappe.ui");
  * @property {function} [on_close] Called with the reason: "activate" | "escape" | "outside" | "tab" | "navigate" | "owner".
  * @property {boolean} [sheet_on_mobile=false] On a phone, open the items in a frappe.ui.BottomSheet instead; `on_close` then gets the sheet's reasons.
  * @property {function} [sheet_title] Called on every sheet open; returns the sheet's title.
- * @property {function} [mobile_sheet] Called on every open on a phone. Return a function that takes the items and returns BottomSheet options, to open that sheet instead; return nothing to open as usual.
+ * @property {function} [mobile_sheet] Called on every open on a phone. Return a function that takes the items and returns BottomSheet options (or a promise of them), to open that sheet instead; return nothing to open as usual.
  */
 
 // TODO: switch/checkbox rows (frappe-ui DropdownSwitchOption) — needs the
@@ -158,10 +158,11 @@ frappe.ui.Dropdown = class Dropdown {
 				typeof this.options === "function" ? this.options() : this.options,
 				frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]),
 			]);
-			if (this.sheet !== pending) return;
+			const items = this.sheet_options(options);
 			const sheet_opts = build_sheet
-				? build_sheet(this.sheet_options(options))
-				: { title: this.opts.sheet_title?.(), options: this.sheet_options(options) };
+				? await build_sheet(items)
+				: { title: this.opts.sheet_title?.(), options: items };
+			if (this.sheet !== pending) return;
 			this.sheet = new frappe.ui.BottomSheet({
 				...sheet_opts,
 				on_close: (reason) => {

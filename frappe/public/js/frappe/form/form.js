@@ -11,7 +11,6 @@ import "./success_action";
 import "./script_manager";
 import "./script_helpers";
 import "./sidebar/form_sidebar";
-import "./mobile_menu";
 import "./footer/footer";
 import "./form_tour";
 import { UndoManager } from "./undo_manager";

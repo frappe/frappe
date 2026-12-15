@@ -9,8 +9,10 @@ import { ReminderManager } from "./reminders";
 frappe.ui.form.Toolbar = class Toolbar {
 	constructor(opts) {
 		$.extend(this, opts);
-		this.page.mobile_menu_sheet = (rows) =>
-			new frappe.ui.form.MobileMenu(this.frm).sheet_opts(rows);
+		this.page.mobile_menu_sheet = async (rows) => {
+			await frappe.require("mobile_menu.bundle.js");
+			return new frappe.ui.form.MobileMenu(this.frm).sheet_opts(rows);
+		};
 		this.template_manager = new frappe.ui.form.TemplateManager({
 			frm: this.frm,
 			page: this.page,
