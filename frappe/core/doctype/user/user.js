@@ -331,6 +331,7 @@ frappe.ui.form.on("User", {
 
 		const dialog = new frappe.ui.Dialog({
 			title: __("Change Email"),
+			dismissible: "static",
 			fields: [
 				{
 					fieldname: "new_email",
