@@ -1,6 +1,8 @@
 import { defineAsyncComponent, type Component } from "vue";
 import { setScoped } from "../../utils/scopedRegistry";
+import AttachmentGalleryField from "./AttachmentGalleryField.vue";
 import AutocompleteField from "./AutocompleteField.vue";
+import BarcodeField from "./BarcodeField.vue";
 import ButtonField from "./ButtonField.vue";
 import CheckField from "./CheckField.vue";
 import ColorField from "./ColorField.vue";
@@ -19,6 +21,7 @@ import PasswordField from "./PasswordField.vue";
 import PhoneField from "./PhoneField.vue";
 import RatingField from "./RatingField.vue";
 import SelectField from "./SelectField.vue";
+import SignatureField from "./SignatureField.vue";
 import TableField from "./TableField.vue";
 import TableMultiSelectField from "./TableMultiSelectField.vue";
 import TextField from "./TextField.vue";
@@ -124,6 +127,13 @@ registerFieldType("Dynamic Link", DynamicLinkField);
 registerFieldType("Attach", AttachField);
 registerFieldType("Attach Image", AttachField);
 registerFieldType("Image", ImageField);
+// `Attachment Gallery` holds no value: it shows the record's files, which it loads itself.
+registerFieldType("Attachment Gallery", AttachmentGalleryField);
+
+// Both store what desk's controls store: a PNG data URL, and JsBarcode's SVG markup. The pad and
+// JsBarcode load on first use, so the controls themselves stay light.
+registerFieldType("Signature", SignatureField);
+registerFieldType("Barcode", BarcodeField);
 
 // Lazy: its inlined map images would bloat every record page.
 const GeolocationField = defineAsyncComponent(() => import("./GeolocationField.vue"));

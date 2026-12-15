@@ -78,6 +78,14 @@
 					:address="address!"
 					class="grid shrink-0 opacity-0 focus-visible:opacity-100 group-focus-within/field:opacity-100 group-hover/field:opacity-100"
 				/>
+				<!-- Shown on hover where the open input draws it, so opening the row does not move it. -->
+				<span
+					v-else-if="barcode"
+					class="flex opacity-0 group-focus-within/field:opacity-100 group-hover/field:opacity-100"
+					@click="open"
+				>
+					<BarcodeMark :code="display" :options="field.options" />
+				</span>
 				<span v-if="phone || email" class="-my-1 flex shrink-0 items-center">
 					<FieldActionButtons
 						:field="field"
@@ -118,6 +126,7 @@ import {
 import { getFieldComponent } from "../Fields/fieldTypes";
 import { dataHref } from "../Fields/dataOptions";
 import { useRecordLink } from "../Fields/useRecordLink";
+import BarcodeMark from "../Fields/BarcodeMark.vue";
 import DataOpenLink from "../Fields/DataOpenLink.vue";
 import FieldActionButtons from "../Fields/FieldActionButtons.vue";
 import FieldDescription from "../Fields/FieldDescription.vue";
@@ -299,8 +308,9 @@ const opensAddress = computed(
 		(address.value.kind === "web" ||
 			(interactive.value && !(email.value && props.suppressMailto)))
 );
+const barcode = computed(() => props.field.fieldtype === "Barcode" && !!display.value);
 const hasActions = computed(
-	() => summary.value || opensAddress.value || phone.value || email.value
+	() => summary.value || opensAddress.value || phone.value || email.value || barcode.value
 );
 
 // a masked Link holds a placeholder, which names no record
