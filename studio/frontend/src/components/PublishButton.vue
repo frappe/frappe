@@ -69,6 +69,7 @@
 					variant="solid"
 					:disabled="disabled"
 					icon="lucide-chevron-down"
+					label="Publish options"
 					class="!w-6 justify-start rounded-bl-none rounded-tl-none border-0 pr-0 text-xs"
 					:class="{ 'pointer-events-none': isPublishing }"
 					:tabindex="isPublishing ? -1 : undefined"

@@ -9,6 +9,7 @@
 			<Button
 				class="text-ink-gray-6 hover:bg-surface-gray-2"
 				:icon="collapsed ? 'lucide-chevron-right' : 'lucide-chevron-down'"
+				:label="collapsed ? 'Expand' : 'Collapse'"
 				:variant="'ghost'"
 				size="sm"
 			></Button>

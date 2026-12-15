@@ -13,6 +13,7 @@
 				class="h-2 w-2 rounded-1 text-ink-gray-3 opacity-0 transition-opacity group-hover:opacity-100"
 				:icon="actionButton.icon"
 				:title="actionButton.label"
+				:label="actionButton.label"
 				:disabled="readonly"
 			></Button>
 		</div>
