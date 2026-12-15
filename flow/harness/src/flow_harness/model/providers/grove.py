@@ -22,21 +22,21 @@ def grove_model(
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
 ) -> Model:
-	model_id = name.partition("/")[2]
-	if not model_id or not api_base:
+	unprefixed_model_id = name.partition("/")[2]
+	if not unprefixed_model_id or not api_base:
 		raise ValueError("Grove models are named `grove/<model-id>` and need the gateway's URL as api_base")
 	base = api_base.rstrip("/") + ("/anthropic" if is_claude(name) else "/openai/v1")
 	build = AnthropicMessagesModel if is_claude(name) else ChatCompletionsModel
 	return build(
 		name,
 		provider=PREFIX,
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		api_base=base,
 		api_key=api_key,
 		headers=headers,
 		params=params,
 		# Grove passes the vendor's model through, so its facts are the vendor's
-		facts=model_facts(model_id),
+		facts=model_facts(unprefixed_model_id),
 	)
 
 

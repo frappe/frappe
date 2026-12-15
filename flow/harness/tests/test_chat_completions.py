@@ -70,7 +70,7 @@ def _model(handler, **kwargs) -> ChatCompletionsModel:
 	return ChatCompletionsModel(
 		"grove/acme/gpt",
 		provider="grove",
-		model_id="acme/gpt",
+		unprefixed_model_id="acme/gpt",
 		api_base="https://ai.example.com/openai/v1/",
 		api_key="key",
 		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
@@ -183,7 +183,9 @@ async def test_a_models_headers_go_as_headers_and_its_other_params_as_body_field
 
 def test_a_base_that_is_the_whole_address_is_not_given_the_path_twice():
 	for base in ("https://gw.test/v1", "https://gw.test/v1/", "https://gw.test/v1/chat/completions"):
-		model = ChatCompletionsModel("custom/gpt", provider="custom", model_id="gpt", api_base=base)
+		model = ChatCompletionsModel(
+			"custom/gpt", provider="custom", unprefixed_model_id="gpt", api_base=base
+		)
 		assert model._url == "https://gw.test/v1/chat/completions", base
 
 
@@ -224,7 +226,7 @@ async def test_openrouter_gets_cache_marks_for_the_models_that_read_them():
 
 	def model(name):
 		openrouter = _model(handler)
-		openrouter.provider, openrouter._model_id = name.split("/", 1)
+		openrouter.provider, openrouter._unprefixed_model_id = name.split("/", 1)
 		return openrouter
 
 	mark = {"type": "ephemeral"}
@@ -284,10 +286,10 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 			context_window=1, max_output_tokens=None, supports_images=False, prices={}, thinking=thinking
 		)
 
-	async def thinking(effort, facts, model_id="acme/gpt", provider="grove", url=None, **kwargs):
+	async def thinking(effort, facts, unprefixed_model_id="acme/gpt", provider="grove", url=None, **kwargs):
 		"""The thinking fields sent for a session at `effort`."""
 		model = _model(handler, facts=facts, **kwargs)
-		model._model_id, model.provider = model_id, provider
+		model._unprefixed_model_id, model.provider = unprefixed_model_id, provider
 		model._url = url or model._url
 		await _collect(model, params={"reasoning_effort": effort})
 		return {
@@ -322,11 +324,11 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 	assert await thinking("off", model_facts("openai/gpt-6-luna")) == {"reasoning_effort": "none"}
 	assert await thinking("off", deepseek, "deepseek/deepseek-v4-pro") == {"thinking": {"type": "disabled"}}
 	# a level alone does not turn DeepSeek's thinking on, also at its address under another name
-	for model_id, provider, url in (
+	for unprefixed_model_id, provider, url in (
 		("deepseek/deepseek-v4-pro", "grove", None),
 		("deepseek-v4-pro", "acme", "https://api.deepseek.com/chat/completions"),
 	):
-		assert await thinking("medium", deepseek, model_id, provider, url) == {
+		assert await thinking("medium", deepseek, unprefixed_model_id, provider, url) == {
 			"thinking": {"type": "enabled"},
 			"reasoning_effort": "high",
 		}
@@ -362,8 +364,10 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 	}
 	# OpenRouter has its own switch, for a DeepSeek model too
 	toggle = facts({"type": "toggle"})
-	for model_id in ("acme/gpt", "deepseek/deepseek-v4-pro"):
-		assert await thinking("off", toggle, model_id, "openrouter") == {"reasoning": {"enabled": False}}
+	for unprefixed_model_id in ("acme/gpt", "deepseek/deepseek-v4-pro"):
+		assert await thinking("off", toggle, unprefixed_model_id, "openrouter") == {
+			"reasoning": {"enabled": False}
+		}
 	# also under another name at its address
 	openrouter_url = "https://openrouter.ai/api/v1/chat/completions"
 	assert await thinking("off", toggle, "acme/gpt", "acme", openrouter_url) == {
@@ -384,11 +388,11 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 	assert await thinking("off", facts({"type": "effort", "values": ["high", "max"]})) == {
 		"reasoning_effort": "high"
 	}
-	for known, model_id in (
+	for known, unprefixed_model_id in (
 		(facts({"type": "toggle"}), "acme/gpt"),  # the switch is DeepSeek's: no other model is sent it
 		(facts(None), "deepseek/plain"),  # a model that does not think gets no switch
 	):
-		assert await thinking("off", known, model_id) == {}, model_id
+		assert await thinking("off", known, unprefixed_model_id) == {}, unprefixed_model_id
 	# DeepSeek's own models have it whether listed or not
 	for known in (facts(), None):
 		assert await thinking("off", known, "deepseek/unlisted") == {"thinking": {"type": "disabled"}}
@@ -438,7 +442,7 @@ async def test_closes_the_client_it_made_and_leaves_a_given_one_open(monkeypatch
 
 	monkeypatch.setattr(httpx, "AsyncClient", client)
 	own = ChatCompletionsModel(
-		"grove/acme/gpt", provider="grove", model_id="acme/gpt", api_base="https://ai.example.com"
+		"grove/acme/gpt", provider="grove", unprefixed_model_id="acme/gpt", api_base="https://ai.example.com"
 	)
 	for _turn in range(2):
 		assert (await _collect(own))[-2].text == "ok"
@@ -524,10 +528,14 @@ def test_replays_thinking_only_to_the_same_model():
 
 
 def test_groq_and_mistral_are_not_sent_thinking_back_and_deepseek_always_gets_the_field():
-	def wire(provider, content, model_id="acme/gpt", turn_model="acme/gpt"):
+	def wire(provider, content, unprefixed_model_id="acme/gpt", turn_model="acme/gpt"):
 		turn = AssistantMessage(content=content, provider=provider, model=f"{provider}/{turn_model}")
 		target = _model("")
-		target.provider, target.model, target._model_id = provider, f"{provider}/acme/gpt", model_id
+		target.provider, target.model, target._unprefixed_model_id = (
+			provider,
+			f"{provider}/acme/gpt",
+			unprefixed_model_id,
+		)
 		return _openai_messages(ModelRequest(messages=[turn]), target)[1]
 
 	thought = [ThinkingContent(thinking="plan"), TextContent(text="answer")]
@@ -537,10 +545,13 @@ def test_groq_and_mistral_are_not_sent_thinking_back_and_deepseek_always_gets_th
 	assert wire("xai", thought) == {**plain, "reasoning_content": "plan"}
 	# DeepSeek refuses a turn without the field while it thinks: a turn with no thinking of its own has it blank
 	blank = {**plain, "reasoning_content": ""}
-	for provider, model_id in (("deepseek", "deepseek-v4-pro"), ("openrouter", "DeepSeek/deepseek-v4-pro")):
-		assert wire(provider, thought, model_id) == {**plain, "reasoning_content": "plan"}
-		assert wire(provider, [TextContent(text="answer")], model_id) == blank
-		assert wire(provider, thought, model_id, turn_model="other")["reasoning_content"] == ""
+	for provider, unprefixed_model_id in (
+		("deepseek", "deepseek-v4-pro"),
+		("openrouter", "DeepSeek/deepseek-v4-pro"),
+	):
+		assert wire(provider, thought, unprefixed_model_id) == {**plain, "reasoning_content": "plan"}
+		assert wire(provider, [TextContent(text="answer")], unprefixed_model_id) == blank
+		assert wire(provider, thought, unprefixed_model_id, turn_model="other")["reasoning_content"] == ""
 	assert "reasoning_content" not in wire("grove", [TextContent(text="answer")])
 	# behind Grove the vendor decides
 	assert wire("grove", [TextContent(text="answer")], "deepseek/deepseek-flash") == blank
@@ -1149,7 +1160,7 @@ async def test_a_key_is_sent_trimmed_and_an_error_never_shows_it():
 	model = ChatCompletionsModel(
 		"deepseek/m",
 		provider="deepseek",
-		model_id="m",
+		unprefixed_model_id="m",
 		api_base="https://api.example.com",
 		api_key=" sk-secret\n",
 		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),

@@ -167,7 +167,7 @@ def test_opencode_go_asks_each_model_on_the_api_the_list_names_for_it():
 	for name, api_base, build, url in cases:
 		model = get_model(name, api_key="sk-go", api_base=api_base)
 		assert type(model) is build and model._url == url, (name, api_base)
-		assert (model.provider, model.model, model._model_id) == (
+		assert (model.provider, model.model, model._unprefixed_model_id) == (
 			"opencode-go",
 			name,
 			name.partition("/")[2],
@@ -231,7 +231,7 @@ def test_grove_sends_claude_to_its_anthropic_api_and_the_rest_to_its_openai_api(
 		assert type(model) is kind, name
 		assert model._request_headers() == headers
 		assert model._params == {"seed": 1}
-		assert (model._url, model._model_id) == (url, name.removeprefix("grove/"))
+		assert (model._url, model._unprefixed_model_id) == (url, name.removeprefix("grove/"))
 		assert (model.provider, model.model, model.name) == ("grove", name, name)
 		assert (model.context_window, model.max_output_tokens, model.supports_images) == facts, name
 
@@ -309,7 +309,7 @@ def test_azure_serves_a_model_on_its_api_at_the_resources_address(monkeypatch):
 	):
 		model = get_model(name, api_key=" key\n", api_base=api_base, headers={"X-Team": "a"})
 		assert type(model) is build, name
-		assert (model._url, model._model_id) == (url, name.removeprefix("azure/")), name
+		assert (model._url, model._unprefixed_model_id) == (url, name.removeprefix("azure/")), name
 		sent = model._request_headers()
 		sent.pop("anthropic-version", None)
 		assert sent == headers, name
@@ -457,7 +457,7 @@ def test_a_provider_runs_on_the_client_of_its_api_at_its_address(monkeypatch):
 			api="chat_completions",
 		)
 		assert type(model) is build, name
-		assert (model._url, model._model_id) == (url, name.partition("/")[2]), name
+		assert (model._url, model._unprefixed_model_id) == (url, name.partition("/")[2]), name
 		assert (model.provider, model.model, model.name) == (name.partition("/")[0], name, name)
 		assert (model._api_key, model._headers, model._params) == ("key", {"X-Team": "a"}, {"seed": 1})
 		assert model.context_window == context_window, name
@@ -498,7 +498,7 @@ def test_a_provider_of_ones_own_runs_on_the_client_of_the_api_named_with_it(monk
 	for api, build, url in cases:
 		model = get_model("acme/openai/gpt-x", api=api, api_key="key", api_base="http://gw.test/v1")
 		assert type(model) is build and model._url == url, api
-		assert (model.provider, model.model, model._model_id) == (
+		assert (model.provider, model.model, model._unprefixed_model_id) == (
 			"acme",
 			"acme/openai/gpt-x",
 			"openai/gpt-x",

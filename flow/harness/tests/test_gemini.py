@@ -49,7 +49,7 @@ def _parts(*parts: dict, **candidate) -> dict:
 	return {"candidates": [{"content": {"role": "model", "parts": list(parts)}, **candidate}]}
 
 
-def _model(handler, model_id: str = "gemini-3-pro", **kwargs) -> GeminiModel:
+def _model(handler, unprefixed_model_id: str = "gemini-3-pro", **kwargs) -> GeminiModel:
 	"""A model whose provider is `handler`, or always answers with the body given."""
 	if not callable(handler):
 		body = handler
@@ -58,9 +58,9 @@ def _model(handler, model_id: str = "gemini-3-pro", **kwargs) -> GeminiModel:
 			return httpx.Response(200, text=body)
 
 	return GeminiModel(
-		f"gemini/{model_id}",
+		f"gemini/{unprefixed_model_id}",
 		provider="gemini",
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		api_base="https://api.example.com/v1beta/",
 		api_key="key",
 		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
@@ -90,9 +90,9 @@ async def _payload(model_kwargs: dict, **request) -> dict:
 	return sent[0]
 
 
-def _contents(messages, model_id: str = "gemini-3-pro", **kwargs) -> list[dict]:
+def _contents(messages, unprefixed_model_id: str = "gemini-3-pro", **kwargs) -> list[dict]:
 	request = ModelRequest(messages=messages, resolve_attachment=lambda _id: b"\xfb\xff")
-	return _gemini_messages(request, _model("", model_id, **kwargs))
+	return _gemini_messages(request, _model("", unprefixed_model_id, **kwargs))
 
 
 def _said(*content, model: str = "gemini/gemini-3-pro", api: str = "gemini", **kwargs) -> AssistantMessage:
@@ -640,8 +640,10 @@ async def test_a_budget_stays_within_what_the_model_takes_and_an_unlisted_old_ge
 	payload = await _payload({"facts": small, "params": {"reasoning_effort": "low"}})
 	assert payload["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 1000
 
-	for model_id in ("gemini-2.0-flash", "gemini-1.5-pro", "gemini-live-2.5-flash-preview"):
-		payload = await _payload({"model_id": model_id, "params": {"reasoning_effort": "high"}})
+	for unprefixed_model_id in ("gemini-2.0-flash", "gemini-1.5-pro", "gemini-live-2.5-flash-preview"):
+		payload = await _payload(
+			{"unprefixed_model_id": unprefixed_model_id, "params": {"reasoning_effort": "high"}}
+		)
 		assert "generationConfig" not in payload
 
 
@@ -731,7 +733,7 @@ def test_a_result_does_not_join_what_the_user_said():
 
 
 @pytest.mark.parametrize(
-	"model_id, with_ids",
+	"unprefixed_model_id, with_ids",
 	[
 		("gemini-1.5-pro", False),
 		("gemini-2.0-flash", False),
@@ -747,10 +749,10 @@ def test_a_result_does_not_join_what_the_user_said():
 		("gemma-4-31b-it", True),
 	],
 )
-def test_only_gemini_1_and_2_go_without_call_ids(model_id, with_ids):
+def test_only_gemini_1_and_2_go_without_call_ids(unprefixed_model_id, with_ids):
 	turn = _said(ToolCall(id="c" * 70 + "|", name="read", arguments={}))
 
-	call = _contents([UserMessage(content="hi"), turn], model_id)[1]["parts"][0]["functionCall"]
+	call = _contents([UserMessage(content="hi"), turn], unprefixed_model_id)[1]["parts"][0]["functionCall"]
 
 	# an id is cut to what Gemini takes
 	assert call.get("id") == ("c" * 64 if with_ids else None)

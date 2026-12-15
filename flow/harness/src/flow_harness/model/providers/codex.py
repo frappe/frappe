@@ -196,7 +196,7 @@ class CodexModel(ResponsesModel):
 		super().__init__(
 			name,
 			provider="codex",
-			model_id=name.split("/", 1)[1] if "/" in name else name,
+			unprefixed_model_id=name.split("/", 1)[1] if "/" in name else name,
 			api_base=self._api_base,
 			api_key=api_key,
 			headers=headers,
@@ -204,12 +204,12 @@ class CodexModel(ResponsesModel):
 			client=client,
 		)
 		self._refresh_auth = refresh_auth
-		self._limits = _fallback_model_limits(self._model_id)
+		self._limits = _fallback_model_limits(self._unprefixed_model_id)
 		self._model_limits_loaded = False
 
 	@property
 	def supports_images(self) -> bool:
-		return codex_supports_images(self._model_id)
+		return codex_supports_images(self._unprefixed_model_id)
 
 	@property
 	def context_window(self) -> int | None:
@@ -240,7 +240,7 @@ class CodexModel(ResponsesModel):
 				cancellation,
 			)
 			response.raise_for_status()
-			discovered_limits = _catalog_model_limits(response.json(), self._model_id)
+			discovered_limits = _catalog_model_limits(response.json(), self._unprefixed_model_id)
 			if discovered_limits is not None:
 				self._limits = _merge_model_limits(discovered_limits, self._limits)
 		except ModelCancelled:
@@ -266,7 +266,7 @@ class CodexModel(ResponsesModel):
 
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
 		payload: dict[str, Any] = {
-			"model": self._model_id,
+			"model": self._unprefixed_model_id,
 			"store": False,
 			"stream": True,
 			"instructions": request.system_prompt,
@@ -315,8 +315,8 @@ def static_context_window(model: str) -> int | None:
 
 
 def _fallback_model_limits(model: str) -> _CodexModelLimits:
-	for model_id, context_window_tokens in _CODEX_FALLBACK_CONTEXT_WINDOWS.items():
-		if model == model_id or model.startswith(f"{model_id}-20"):
+	for unprefixed_model_id, context_window_tokens in _CODEX_FALLBACK_CONTEXT_WINDOWS.items():
+		if model == unprefixed_model_id or model.startswith(f"{unprefixed_model_id}-20"):
 			return _CodexModelLimits(
 				context_window=context_window_tokens,
 				max_output_tokens=DEFAULT_CODEX_MAX_OUTPUT_TOKENS,

@@ -63,7 +63,7 @@ class GeminiModel(ProviderApiModel):
 
 	@property
 	def path(self) -> str:
-		return f"/models/{self._model_id}:streamGenerateContent?alt=sse"
+		return f"/models/{self._unprefixed_model_id}:streamGenerateContent?alt=sse"
 
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
 		# Gemini's API has no `reasoning_effort`
@@ -249,7 +249,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=self.response_model if self.response_model != model._model_id else None,
+			response_model=self.response_model if self.response_model != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.finish_reason}"
@@ -338,7 +338,7 @@ def _gemini_messages(request: ModelRequest, model: GeminiModel) -> list[dict[str
 
 
 def _is_old(model: GeminiModel) -> bool:
-	return _OLD_GEMINI.search(model._model_id.lower()) is not None
+	return _OLD_GEMINI.search(model._unprefixed_model_id.lower()) is not None
 
 
 def _add_function_response(out: list[dict[str, Any]], part: dict[str, Any]) -> None:

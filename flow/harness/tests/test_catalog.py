@@ -264,8 +264,8 @@ def test_the_bundled_list_is_well_formed():
 	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex"} | {"azure"}
 	for provider, models in bundled.items():
 		assert models, provider
-		for model_id, row in models.items():
-			where = f"{provider}/{model_id}"
+		for unprefixed_model_id, row in models.items():
+			where = f"{provider}/{unprefixed_model_id}"
 			assert {"context", "output", "images", "tools"} <= set(row), where
 			assert type(row["images"]) is bool and type(row["tools"]) is bool, where
 			for limit in (row["context"], row["output"]):

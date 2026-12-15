@@ -62,7 +62,7 @@ class ResponsesModel(ProviderApiModel):
 			# first in the input: the newest models do not cache `instructions` (pi, opencode)
 			input_items.insert(0, {"role": "developer", "content": request.system_prompt})
 		payload: dict[str, Any] = {
-			"model": self._model_id,
+			"model": self._unprefixed_model_id,
 			"input": input_items,
 			# the provider keeps nothing: each request carries the whole conversation
 			"store": False,
@@ -351,7 +351,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=actual if actual and actual != model._model_id else None,
+			response_model=actual if actual and actual != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.incomplete_reason}"
