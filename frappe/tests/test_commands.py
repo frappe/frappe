@@ -749,7 +749,12 @@ def fake_app_without_hooks(app):
 		return real_get_hooks(hook, default, app_name)
 
 	def get_all_apps(*args, **kwargs):
-		return [*real_get_all_apps(*args, **kwargs), app]
+		apps = real_get_all_apps(*args, **kwargs)
+		# Only `remove_app` must see the app on the bench. `get_installed_apps` also calls
+		# `get_all_apps` in v15, and it must keep skipping the app, or `get_hooks` imports its missing module.
+		if sys._getframe(1).f_globals["__name__"] == "frappe.installer":
+			return [*apps, app]
+		return apps
 
 	with patch.object(frappe, "get_hooks", get_hooks), patch.object(frappe, "get_all_apps", get_all_apps):
 		yield
