@@ -1389,7 +1389,7 @@ def _get_user_for_update_password(key, old_password):
 	return result
 
 
-def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
+def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, batch_size: int = 10_000):
 	"""Point `owner` and `modified_by` at a renamed user's new name in every table.
 
 	Neither column is indexed, so this runs for minutes on a large site; `commit` releases the
@@ -1398,6 +1398,8 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
 
 	With `commit`, each UPDATE runs at READ COMMITTED: under REPEATABLE READ, InnoDB keeps a lock
 	on every row the scan reads until the statement ends, which blocks writes to the whole table.
+	Doctype tables are also swept `batch_size` rows at a time by `name`, committing after each
+	range, so a row the old user owns stays locked only while its range runs, not the whole scan.
 	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
 	from frappe.automation_engine.drainer import read_committed
@@ -1408,17 +1410,46 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
 		for tab in tables:
 			desc = frappe.db.get_table_columns_description(tab)
 			has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
+			if not has_fields:
+				continue
 			table = Table(tab)
 			taken_at = frappe.db.get_value("User", old_name, "creation")
-			for field in has_fields:
-				query = frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
-				if taken_at:
-					written_at = table.creation if field == "owner" else table.modified
-					query = query.where(written_at < taken_at)
-				query.run(auto_commit=commit)
+			# a doctype table's primary key is `name`; any other table gets one UPDATE
+			batched = commit and tab.startswith("tab") and any(d.get("name") == "name" for d in desc)
+			for start, end in _name_ranges(table, batch_size) if batched else [(None, None)]:
+				for field in has_fields:
+					query = (
+						frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
+					)
+					if start is not None:
+						query = query.where(table.name >= start)
+					if end is not None:
+						query = query.where(table.name < end)
+					if taken_at:
+						written_at = table.creation if field == "owner" else table.modified
+						query = query.where(written_at < taken_at)
+					query.run(auto_commit=commit)
 	if commit:
 		# the last commit began a transaction at READ COMMITTED; begin the caller's next one at its level
 		frappe.db.commit()  # nosemgrep
+
+
+def _name_ranges(table, size: int):
+	"""Yield `(start, end)` bounds of `name` that split `table` into ranges of `size` rows.
+
+	`start` is inclusive and `end` exclusive; `None` means unbounded. Each bound is read from the
+	primary key index once the previous range is done.
+	"""
+	start = None
+	while True:
+		query = frappe.qb.from_(table).select(table.name).orderby(table.name).limit(1).offset(size)
+		if start is not None:
+			query = query.where(table.name >= start)
+		end = next(iter(query.run(pluck=True)), None)
+		yield start, end
+		if end is None:
+			return
+		start = end
 
 
 def reset_user_data(user):

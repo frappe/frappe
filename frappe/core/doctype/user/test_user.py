@@ -14,6 +14,7 @@ import frappe.exceptions
 from frappe.client import set_value
 from frappe.core.doctype.user.user import (
 	User,
+	_name_ranges,
 	bulk_add_roles,
 	bulk_remove_roles,
 	change_password,
@@ -592,6 +593,45 @@ class TestUser(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
 		)
+
+	def test_owner_sweep_in_batches_rewrites_every_range(self):
+		old_name = get_or_create_user("test_owner_sweep_batches@example.com")
+		new_name = "test_owner_sweep_batches_new@example.com"
+		taken_at = frappe.db.get_value("User", old_name, "creation")
+
+		todos = [frappe.get_doc({"doctype": "ToDo", "description": "swept"}).insert() for _ in range(6)]
+		for i, todo in enumerate(todos):
+			# odd rows were written by a new user who took the old name: they stay theirs
+			written_at = add_to_date(taken_at, minutes=1 if i % 2 else -1)
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		frappe.db.commit()  # nosemgrep: the sweep commits as it goes
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", [t.name for t in todos])})
+
+		ranges = []
+
+		def name_ranges(table, size):
+			for bounds in _name_ranges(table, size):
+				ranges.append(bounds)
+				yield bounds
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=2)
+
+		self.assertGreaterEqual(len(ranges), 3)
+		for i, todo in enumerate(todos):
+			expected = old_name if i % 2 else new_name
+			self.assertEqual(
+				frappe.db.get_value("ToDo", todo.name, ["owner", "modified_by"]), (expected, expected)
+			)
 
 	@run_only_if(db_type_is.MARIADB)
 	def test_owner_sweep_does_not_block_writes_to_other_rows(self):
