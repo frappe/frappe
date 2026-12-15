@@ -19,7 +19,7 @@
    "fieldtype": "Autocomplete",
    "in_list_view": 1,
    "label": "Provider",
-   "options": "[{\"label\": \"OpenAI\", \"value\": \"openai\"}, {\"label\": \"Anthropic\", \"value\": \"anthropic\"}, {\"label\": \"Google Gemini\", \"value\": \"gemini\"}, {\"label\": \"OpenRouter\", \"value\": \"openrouter\"}, {\"label\": \"xAI\", \"value\": \"xai\"}, {\"label\": \"Groq\", \"value\": \"groq\"}, {\"label\": \"DeepSeek\", \"value\": \"deepseek\"}, {\"label\": \"Mistral\", \"value\": \"mistral\"}, {\"label\": \"Cerebras\", \"value\": \"cerebras\"}]",
+   "options": "[{\"label\": \"OpenAI\", \"value\": \"openai\"}, {\"label\": \"Anthropic\", \"value\": \"anthropic\"}, {\"label\": \"Google Gemini\", \"value\": \"gemini\"}, {\"label\": \"OpenRouter\", \"value\": \"openrouter\"}, {\"label\": \"xAI\", \"value\": \"xai\"}, {\"label\": \"Groq\", \"value\": \"groq\"}, {\"label\": \"DeepSeek\", \"value\": \"deepseek\"}, {\"label\": \"Mistral\", \"value\": \"mistral\"}, {\"label\": \"Cerebras\", \"value\": \"cerebras\"}, {\"label\": \"Azure\", \"value\": \"azure\"}]",
    "reqd": 1,
    "unique": 1
   },
@@ -48,14 +48,14 @@
    "label": "API Key"
   },
   {
-   "description": "Optional. Override the provider's default endpoint, e.g. a proxy or self-hosted gateway.",
+   "description": "Optional. Override the provider's default endpoint, e.g. a proxy or self-hosted gateway. Azure needs your resource's endpoint, e.g. https://my-resource.openai.azure.com.",
    "fieldname": "base_url",
    "fieldtype": "Data",
    "label": "Base URL"
   }
  ],
  "links": [],
- "modified": "2026-12-11 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Provider",

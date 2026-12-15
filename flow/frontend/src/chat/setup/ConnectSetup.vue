@@ -109,6 +109,16 @@
 					{{ picked.console }}<span class="lucide-arrow-up-right ml-0.5 inline-block size-3" aria-hidden="true" /></a
 				>{{ KEY_HELP[1] }}
 			</p>
+			<!-- a resource of one's own has an address of its own -->
+			<FormControl
+				v-if="picked.endpoint"
+				v-model="url"
+				type="url"
+				:label="__('Endpoint')"
+				:placeholder="picked.endpoint"
+				autocomplete="off"
+				:disabled="Boolean(busy)"
+			/>
 			<FormControl
 				v-model="key"
 				type="password"
@@ -130,7 +140,7 @@
 					variant="solid"
 					:label="__('Connect')"
 					:loading="Boolean(busy)"
-					:disabled="!(picked.server ? url.trim() && name.trim() : key.trim())"
+					:disabled="!canSubmit"
 				/>
 				<Button v-if="showBack" variant="ghost" :label="__('Back')" :disabled="Boolean(busy)" @click="back" />
 			</div>
@@ -149,7 +159,7 @@ import { APIS, OTHERS, PRODUCTS, detectService, serviceFor } from "./services.js
 
 // Connecting an AI provider: pick one and paste its key, which the server checks with it before
 // saving; no model is added. Ollama running beside the site needs no key, and a server of one's
-// own its name, API and address. Given a `service`, it starts on that
+// own its name, API and address; Azure its resource's endpoint. Given a `service`, it starts on that
 // one (a new key for it), and Back is `cancel`. A page with a Back of its own passes
 // `showBack: false` and calls `back()` from it. Settings pass `list`: every provider, those
 // `connected` already marked.
@@ -165,8 +175,8 @@ const emit = defineEmits(["connected", "cancel", "picked", "use"]);
 
 const picked = ref(serviceFor(props.service));
 const key = ref("");
-const url = ref(""); // a server of one's own's address
-const name = ref(""); // and the name its models go under
+const url = ref(""); // the address of a server of one's own, or of an Azure resource
+const name = ref(""); // the name the models of a server of one's own go under
 const api = ref(APIS[0].value);
 const busy = ref(""); // the provider being checked
 const error = ref(null); // why the key was refused, with where to fix it
@@ -236,10 +246,17 @@ function back() {
 	error.value = null;
 }
 
+// a server of one's own needs its name and address; a listed service its key, and its address
+// when it has one of its own
+const canSubmit = computed(() => {
+	if (picked.value.server) return Boolean(url.value.trim() && name.value.trim());
+	return Boolean(key.value.trim() && (!picked.value.endpoint || url.value.trim()));
+});
+
 function connect() {
-	if (picked.value.server) {
-		if (url.value.trim() && name.value.trim()) check(picked.value, key.value.trim(), url.value.trim());
-	} else if (key.value.trim()) check(picked.value, key.value.trim());
+	if (!canSubmit.value) return;
+	const address = picked.value.server || picked.value.endpoint ? url.value.trim() : undefined;
+	check(picked.value, key.value.trim(), address);
 }
 
 // the server asks the provider, saves it when the key works, and says why when it doesn't

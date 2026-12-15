@@ -63,7 +63,7 @@ class TestFlowModelValidation(IntegrationTestCase):
 				frappe.get_doc(_model(**overrides)).insert()
 
 	def test_a_provider_flow_has_no_client_for_is_refused(self):
-		# Bedrock, Azure and Vertex wait for clients of their own
+		# Bedrock and Vertex wait for clients of their own
 		with self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider"):
 			frappe.get_doc(_model(model_id="bedrock/cohere.embed-v4:0", embedding=1)).insert()
 
@@ -75,7 +75,7 @@ class TestFlowModelValidation(IntegrationTestCase):
 		doc.enabled = 0
 		doc.save()
 		# but not moved to another provider Flow doesn't know
-		doc.model_id = "azure/gpt-x"
+		doc.model_id = "vertex_ai/gemini-x"
 		with self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider"):
 			doc.save()
 
@@ -234,6 +234,13 @@ class TestProviderModels(IntegrationTestCase):
 		):
 			self.assertEqual(get_provider_models("groq"), ["groq/llama-3.3-70b"])
 			listed.assert_called_once_with("groq")
+
+		# Azure lists every model it has, not the resource's deployments
+		azure = {"doctype": "Flow Provider", "provider": "azure", "api_key": "test-key"}
+		frappe.get_doc({**azure, "base_url": "https://acme.openai.azure.com"}).insert()
+		with self.subTest("Azure's bundled list, unasked"), patch("requests.get") as get:
+			self.assertIn("azure/gpt-4o", get_provider_models("azure"))
+			get.assert_not_called()
 
 		frappe.set_user("Guest")
 		with self.subTest("nothing for users who cannot edit models"), patch("requests.get") as get:

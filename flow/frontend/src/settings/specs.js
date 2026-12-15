@@ -16,7 +16,7 @@ const saved = (doc) => !!doc.name;
 // the tools among `names` that can't run while server scripts are off, as boot lists them
 const scriptsOff = (names, boot) =>
 	names.filter((name) => boot.unavailable_tools?.includes(name));
-// the harness's /providers list; a server of one's own is named by the admin and says its API
+// the providers Flow knows; a server of one's own is named by the admin and says its API
 const PROVIDERS = [
 	{ label: "OpenAI", value: "openai" },
 	{ label: "Anthropic", value: "anthropic" },
@@ -27,6 +27,7 @@ const PROVIDERS = [
 	{ label: "DeepSeek", value: "deepseek" },
 	{ label: "Mistral", value: "mistral" },
 	{ label: "Cerebras", value: "cerebras" },
+	{ label: "Azure", value: "azure" },
 ];
 
 export const SPECS = {
@@ -61,7 +62,7 @@ export const SPECS = {
 				label: __("Base URL"),
 				type: "url",
 				placeholder: "https://…",
-				description: __("Only for a proxy or a self-hosted server."),
+				description: __("Only for a proxy, a self-hosted server or Azure, which needs your resource's endpoint."),
 			},
 		],
 	},
@@ -116,7 +117,7 @@ export const SPECS = {
 				language: "json",
 				placeholder: '{"provider": {"zdr": true}}',
 				description:
-					__("Extra fields sent in the body of every call to this model; headers go as HTTP headers and timeout is the wait in seconds. Anyone who can use Flow can read them, so keep keys out."),
+					__("Extra fields sent in the body of every call to this model; headers go as HTTP headers and timeout is the wait in seconds. On Azure, deployment names a deployment called otherwise than its model. Anyone who can use Flow can read them, so keep keys out."),
 			},
 			{
 				name: "roles",

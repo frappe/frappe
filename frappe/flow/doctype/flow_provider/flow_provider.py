@@ -41,6 +41,7 @@ class FlowProvider(Document):
 				self._validate_custom()
 			else:
 				self._validate_provider_known()
+			self._validate_azure()
 		self._validate_base_url()
 
 	def on_change(self):
@@ -86,6 +87,13 @@ class FlowProvider(Document):
 			)
 		if not self.base_url:
 			frappe.throw(_("Set the Base URL of your server."), title=_("Missing Base URL"))
+
+	def _validate_azure(self):
+		"""Azure has no address but the resource's own."""
+		if self.provider == "azure" and not self.base_url:
+			frappe.throw(
+				_("Set the Base URL to your Azure resource's endpoint."), title=_("Missing Base URL")
+			)
 
 	def _validate_base_url(self):
 		if not self.base_url:

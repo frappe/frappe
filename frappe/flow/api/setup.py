@@ -21,6 +21,8 @@ from frappe.utils import escape_html, sbool
 OLLAMA_URL = "http://localhost:11434"
 OLLAMA_PROVIDER = "ollama_chat"
 
+AZURE_PROVIDER = "azure"
+
 # what a service says when the account, not the key, is the problem
 NO_CREDIT = ("credit balance", "insufficient_quota", "billing", "payment required", "quota")
 # and when it has no model by that name
@@ -45,7 +47,8 @@ def connect(
 ) -> dict[str, Any]:
 	"""Check `api_key` with `provider` by asking for its models, then save the provider. A key the
 	service refuses saves nothing and says why: `wrong_key` or `unreachable`. A server of one's own
-	is named `provider` by the admin and speaks `api` at `base_url`, its key optional."""
+	is named `provider` by the admin and speaks `api` at `base_url`, its key optional. Azure is
+	asked at `base_url`, the resource's own address."""
 	_check_can_connect()
 	provider = (provider or "").strip().lower()
 	api_key = (api_key or "").strip() or None
@@ -56,6 +59,9 @@ def connect(
 		provider, base_url = OLLAMA_PROVIDER, OLLAMA_URL
 		if not _ollama_models():
 			return _refused("unreachable", _("Ollama isn't answering on this server any more."))
+	elif provider == AZURE_PROVIDER and not api:
+		if refused := _azure_refusal(api_key, base_url):
+			return refused
 	elif api:
 		parsed = urlparse(base_url or "")
 		if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -143,9 +149,12 @@ def services() -> dict[str, Any]:
 
 
 @frappe.whitelist(methods=["POST"])
-def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str, Any]:
+def add_model(
+	provider: str, model_id: str, for_chat: bool = False, deployment: str | None = None
+) -> dict[str, Any]:
 	"""One of `provider`'s models, named as people know it, saved once it answers one message (one
-	saved already is switched on). One that doesn't is not saved, and its `check` says why."""
+	saved already is switched on). One that doesn't is not saved, and its `check` says why. An
+	Azure `deployment` named otherwise than its model is asked, and saved in the Extra Params."""
 	from frappe.flow.lib.model import SITE_PROVIDER, site_credentials
 
 	frappe.has_permission("Flow Model", "create", throw=True)
@@ -157,17 +166,28 @@ def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str,
 		credentials = site_credentials()
 		api_key, base_url = credentials["api_key"], credentials["base_url"]
 	args = (f"{provider}/{model}", api_key, base_url)
+	params = None
+	if provider == AZURE_PROVIDER:
+		deployment = (deployment or "").strip() or _saved_deployment(f"{provider}/{model}")
+		params = {"deployment": deployment} if deployment else None
 	# one that doesn't chat may embed, whatever its name; the first run
 	# wants one to chat with
-	refused, embedding = _check(*args), False
+	refused, embedding = _check(*args, params=params), False
 	if refused and refused["reason"] in ("not_offered", "failed") and not sbool(for_chat):
+<<<<<<< HEAD
 		embedding_refused = _check(*args, embedding=True)
 		embedding = not embedding_refused
 		if embedding_refused and embedding_refused["reason"] == "failed":
 			refused = embedding_refused  # an embedding model's own error says more than its chat's
+=======
+		embedding = not _check(*args, embedding=True, params=params)
+>>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow)
 	if refused and not embedding:
+		if params and refused["reason"] == "not_offered":
+			message = _("{0} has no deployment called {1}.").format(_label(provider), deployment)
+			refused = _refused("not_offered", message)
 		return {"check": refused}
-	name = _save_model(provider, model, embedding)
+	name = _save_model(provider, model, embedding, params)
 	saved = frappe.db.get_value("Flow Model", name, ["name", "title", "model_id", "enabled"], as_dict=True)
 	return {**saved, "embedding": embedding, "check": {"ok": True}}
 
@@ -270,6 +290,28 @@ def _ask_with_key(url: str, provider: str, api_key: str) -> None:
 	else:
 		headers = {"Authorization": f"Bearer {api_key}"}
 	requests.get(url, headers=headers, params=params, timeout=10).raise_for_status()
+
+
+def _azure_refusal(api_key: str | None, base_url: str | None) -> dict[str, Any] | None:
+	"""Why the Azure resource at `base_url` refuses the key; None when it takes it."""
+	from flow_harness.model.providers.azure import KEY_HEADER, openai_base
+
+	parsed = urlparse(base_url or "")
+	if parsed.scheme not in ("http", "https") or not parsed.netloc:
+		frappe.throw(_("Enter your Azure resource's endpoint, starting with http:// or https://."))
+	if not api_key:
+		frappe.throw(_("Paste the key first."))
+	label = _label(AZURE_PROVIDER)
+	try:
+		url = f"{openai_base(base_url)}/models"
+		requests.get(url, headers={KEY_HEADER: api_key}, timeout=10).raise_for_status()
+	except requests.HTTPError as e:
+		if e.response is not None and e.response.status_code in (401, 403):
+			return _refused("wrong_key", _("{0} didn't accept this key.").format(label))
+		# a resource without a models list: the first model added checks it
+	except requests.RequestException:
+		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
+	return None
 
 
 def _ollama_models() -> list[str]:
@@ -388,18 +430,38 @@ def _save_provider(provider: str, api_key: str | None, base_url: str | None, api
 	doc.save()
 
 
-def _save_model(provider: str, model: str, embedding: bool = False) -> str:
-	"""The Flow Model for `model`, saved once: a second connection keeps the first one's."""
+def _saved_deployment(model_id: str) -> str | None:
+	"""The deployment a saved Azure model is asked under, if it has another name."""
+	if name := frappe.db.get_value("Flow Model", {"model_id": model_id}):
+		return frappe.get_doc("Flow Model", name).model_params().get("deployment")
+	return None
+
+
+def _save_model(
+	provider: str, model: str, embedding: bool = False, params: dict[str, Any] | None = None
+) -> str:
+	"""The Flow Model for `model`, saved once: a second connection keeps the first one's. `params`
+	are the Extra Params the model answered with."""
 	model_id = f"{provider}/{model}"
 	if name := frappe.db.get_value("Flow Model", {"model_id": model_id}):
 		frappe.has_permission("Flow Model", "write", doc=name, throw=True)
-		frappe.get_doc("Flow Model", name).db_set({"enabled": 1, "embedding": embedding})
+		doc = frappe.get_doc("Flow Model", name)
+		values = {"enabled": 1, "embedding": embedding}
+		if params:
+			values["extra_params"] = frappe.as_json({**doc.model_params(), **params})
+		doc.db_set(values)
 		return name
 	title = _title(model)
 	if frappe.db.exists("Flow Model", title):
 		title = f"{title} ({_label(provider)})"
 	doc = frappe.new_doc(
-		"Flow Model", title=title, provider=provider, model_id=model, enabled=1, embedding=embedding
+		"Flow Model",
+		title=title,
+		provider=provider,
+		model_id=model,
+		enabled=1,
+		embedding=embedding,
+		extra_params=frappe.as_json(params) if params else None,
 	)
 	doc.insert()
 	return doc.name

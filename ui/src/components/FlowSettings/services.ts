@@ -62,6 +62,7 @@ export const OTHERS: Service[] = [
 	{ id: "deepseek", name: "DeepSeek", keys: "https://platform.deepseek.com/api_keys" },
 	{ id: "mistral", name: "Mistral", keys: "https://console.mistral.ai/api-keys" },
 	{ id: "cerebras", name: "Cerebras", keys: "https://cloud.cerebras.ai" },
+<<<<<<< HEAD:ui/src/components/FlowSettings/services.ts
 ].map((service: Omit<Service, "maker" | "console"> & { maker?: string }) => ({
 	maker: service.name,
 	...service,
@@ -69,6 +70,21 @@ export const OTHERS: Service[] = [
 	get console() {
 		return __("{0} console", [this.maker]);
 	},
+=======
+	// one's own resource: its key and its address are on one page of the portal
+	{
+		id: "azure",
+		name: "Azure",
+		maker: "Microsoft",
+		console: __("Azure portal"),
+		keys: "https://portal.azure.com",
+		endpoint: "https://my-resource.openai.azure.com",
+	},
+].map((service) => ({
+	maker: service.name,
+	console: __("{0} console", [service.maker ?? service.name]),
+	...service,
+>>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/services.js
 }));
 
 export const SERVICES = [...PRODUCTS, ...OTHERS];
@@ -82,6 +98,10 @@ export const APIS = [
 
 export const serviceFor = (id: string | null | undefined): Service | null =>
 	SERVICES.find((service) => service.id === id) ?? null;
+
+// Azure has no model under its own name when the deployment was given another: `check` is why
+// add_model saved nothing
+export const lacksDeployment = (provider, check) => provider === "azure" && check.reason === "not_offered";
 
 // Key prefixes that name their service. A bare sk- names none (DeepSeek's keys have it too), and
 // Mistral keys carry no prefix, so those go to the service picked
