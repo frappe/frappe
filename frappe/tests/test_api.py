@@ -662,6 +662,19 @@ class TestWebsiteUserAccess(IntegrationTestCase):
 			frappe.is_whitelisted(website_user_method)
 			frappe.is_whitelisted(test_array)
 
+	def test_website_user_link_query_is_checked(self):
+		from frappe.desk.search import search_widget
+
+		with self.set_user(get_test_user("Website User")):
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError,
+				search_widget,
+				"ToDo",
+				"",
+				query=f"{__name__}.desk_only_mapped_method",
+			)
+			search_widget("ToDo", "", query=f"{__name__}.website_user_mapped_method")
+
 	def test_other_user_types_unaffected(self):
 		for user_type in ("System User", "_Test Custom User Type"):
 			with self.subTest(user_type=user_type), self.set_user(get_test_user(user_type)):
@@ -981,6 +994,16 @@ def desk_only_method():
 @whitelist_for_tests(allow_website_user=True)
 def website_user_method():
 	pass
+
+
+@whitelist_for_tests()
+def desk_only_mapped_method(*args, **kwargs):
+	return []
+
+
+@whitelist_for_tests(allow_website_user=True)
+def website_user_mapped_method(*args, **kwargs):
+	return []
 
 
 def get_test_user(user_type: str) -> str:

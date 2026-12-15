@@ -3,7 +3,7 @@ import json
 import frappe
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_onboarding_status():
 	onboarding_status = frappe.db.get_value("User", frappe.session.user, "onboarding_status")
 	return frappe.parse_json(onboarding_status) if onboarding_status else {}

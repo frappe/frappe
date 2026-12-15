@@ -244,6 +244,8 @@ def search_widget(
 				ignore_user_permissions=ignore_user_permissions,
 				link_fieldname=link_fieldname,
 			)
+		except frappe.WebsiteUserNotAllowedError:
+			raise
 		except (frappe.PermissionError, frappe.AppNotInstalledError, ImportError):
 			if frappe.local.conf.developer_mode:
 				raise
