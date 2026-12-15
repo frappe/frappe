@@ -41,7 +41,7 @@ def _get_country_timezone_info():
 from frappe.deprecation_dumpster import get_translated_dict
 
 
-def get_translated_countries(lang: str | None = None):
+def get_translated_countries(lang: str | None = None) -> dict[str, str]:
 	from babel.dates import Locale
 
 	translated_dict = {}
