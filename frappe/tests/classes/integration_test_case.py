@@ -7,8 +7,9 @@ from contextlib import AbstractContextManager, contextmanager
 from types import MappingProxyType
 
 import frappe
-from frappe.cache_manager import clear_defaults_cache
+from frappe.cache_manager import _flush_pending_doctype_cache_clears, clear_defaults_cache
 from frappe.database.utils import get_query_type
+from frappe.model.document import _flush_pending_document_cache_clears
 from frappe.utils import CallbackManager, cint
 
 from ..utils.generators import get_missing_records_module_overrides, make_test_records
@@ -220,6 +221,10 @@ def _commit_watcher():
 _TEST_SAVEPOINT = "integration_test"
 _savepoint_ids = itertools.count()
 _TRANSACTION_CALLBACKS = ("before_commit", "after_commit", "before_rollback", "after_rollback")
+_PENDING_CACHE_CLEARS = (
+	("_pending_doctype_cache_clears", _flush_pending_doctype_cache_clears),
+	("_pending_doc_cache_clears", _flush_pending_document_cache_clears),
+)
 
 
 def _rollback_test(savepoint, queued_callbacks, webhook_queue_length=0):
@@ -243,6 +248,12 @@ def _rollback_test(savepoint, queued_callbacks, webhook_queue_length=0):
 		frappe.db.value_cache.clear()
 		rolled_back_fully = False
 	_run_callbacks(added["after_rollback"])
+	# a cache clear queued before the test, such as by `setUpClass`, also covers what the test
+	# changed and was not cut above; run it now and keep it pending for the end of the class
+	for pending, flush in _PENDING_CACHE_CLEARS:
+		items = getattr(frappe.db, pending, None)
+		flush()
+		setattr(frappe.db, pending, items)
 	# the flush of the webhooks the test queued was dropped above, and is queued again only once
 	# the queue is empty
 	if getattr(frappe.local, "_webhook_queue", None):

@@ -49,6 +49,18 @@ class TestTestUtils(IntegrationTestCase):
 		self.assertTrue(Outer().run(TestResult()).wasSuccessful())
 		self.assertFalse(frappe.db.exists("ToDo", {"description": ("like", f"{description}%")}))
 
+	def test_rollback_clears_caches_when_a_clear_was_queued_before_the_test(self):
+		todo = frappe.get_doc(doctype="ToDo", description="before").insert()
+
+		class ChangesCachedDoc(IntegrationTestCase):
+			def runTest(self):
+				todo.db_set("description", "changed")
+				frappe.get_cached_doc("ToDo", todo.name)
+
+		# the insert queued the cache clear, and the change inside the test reuses it
+		self.assertTrue(ChangesCachedDoc().run(TestResult()).wasSuccessful())
+		self.assertEqual(frappe.get_cached_doc("ToDo", todo.name).description, "before")
+
 	def test_rollback_drops_the_webhooks_a_test_queued(self):
 		from frappe.integrations.doctype.webhook import _add_webhook_to_queue
 
