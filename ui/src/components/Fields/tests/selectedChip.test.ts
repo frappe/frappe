@@ -29,6 +29,13 @@ describe("SelectedChip", () => {
     expect(render({}).chip.className).toContain("h-7");
   });
 
+  it("shows the whole label as a tooltip, since a long one is cut short", () => {
+    const label = "Residential & Commercial Construction";
+    const text = render({ label }).chip.querySelector(".truncate")!;
+
+    expect(text.getAttribute("title")).toBe(label);
+  });
+
   it("draws no × when removable is omitted", () => {
     expect(render({ panel: true }).cross).toBeNull();
   });
