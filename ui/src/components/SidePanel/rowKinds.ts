@@ -9,6 +9,8 @@ const IN_PLACE = [
   "Attach",
   "Attach Image",
   "Geolocation",
+  "Signature",
+  "Attachment Gallery",
 ];
 
 /** These keep the summary read views, yet edit in their row like Long Text. */
@@ -30,6 +32,7 @@ const PANEL_FIELDTYPES = [
   "Phone",
   "Duration",
   "Password",
+  "Barcode",
   ...TEXT_EDITORS,
   ...IN_PLACE,
   "Link",

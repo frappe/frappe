@@ -11,6 +11,8 @@ const OWN_READ_VIEW = new Set([
   "Attach Image",
   "Image",
   "Signature",
+  "Barcode",
+  "Attachment Gallery",
   "Table",
   "Geolocation",
   "Code",
