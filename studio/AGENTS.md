@@ -53,8 +53,9 @@ Building or editing a Studio app or page, rather than Studio itself: read
    - Use VueUse for common composition utilities.
    - Use Pinia for global state if needed, though most component states can be managed locally.
 7. **Data Fetching**
-   - Use `createResource`, `createDocumentResource`, `createListResource`, `call` from frappe-ui for data fetching
-   - Look at `frontend/src/data/` for examples of data fetching composables
+   - Use `useCall`, `useList`, `useDoc` from frappe-ui for new data fetching. They call API v2. The `createResource` family calls `frappe.client` methods, which Frappe removes in version 18.
+   - The editor's code under `frontend/src/data/` still uses the `createResource` family.
+   - A page's data sources follow the app's Data Source Version. `frontend/src/runtime/pages/legacyResources.ts` holds the v1 path.
    - Handle loading, error, and success states explicitly
 8. **Tests**
    - One test class per Python module (`TestSync` for `sync.py`). Add new tests to it.
