@@ -148,8 +148,8 @@ jobs:
             !/home/runner/pilot/benches/ci/sites/test_site*
             !/home/runner/pilot/benches/ci/logs
             !/home/runner/pilot/benches/ci/pids
-          key: pilot-bench-v2-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
-          restore-keys: pilot-bench-v2-${{ runner.os }}-${{ env.PILOT_SHA }}-
+          key: pilot-bench-v3-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
+          restore-keys: pilot-bench-v3-${{ runner.os }}-${{ env.PILOT_SHA }}-
 
       # The apt cache step below resolves package versions from these lists.
       - id: apt-update
@@ -214,7 +214,7 @@ jobs:
           python=$(python -c 'import platform; print(platform.python_version())')
           bench_packages="py${python}-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}"
           echo "bench-packages=$bench_packages" >> "$GITHUB_OUTPUT"
-          echo "bench-key=pilot-bench-v2-${{ runner.os }}-${PILOT_SHA}-${bench_packages}" >> "$GITHUB_OUTPUT"
+          echo "bench-key=pilot-bench-v3-${{ runner.os }}-${PILOT_SHA}-${bench_packages}" >> "$GITHUB_OUTPUT"
 
           # The restored bench is current, outdated (other packages) or missing.
           restored=$(cat "$BENCH/.ci-packages" 2> /dev/null || true)
@@ -263,6 +263,14 @@ jobs:
           BENCH_STATE: ${{ steps.runner.outputs.bench-state }}
           BENCH_PACKAGES: ${{ steps.runner.outputs.bench-packages }}
         run: |
+          # Pilot installs only frappe's `dev` extra; the tests need these too.
+          install_test_packages() {
+            python -c 'import sys, tomllib; print(*(name + spec for name, spec in tomllib.load(open(sys.argv[1], "rb"))["tool"]["bench"]["dev-dependencies"].items()), sep="\n")' \
+              "$BENCH/apps/frappe/pyproject.toml" > "$RUNNER_TEMP/bench-dev-dependencies.txt"
+            uv pip install --quiet --python "$BENCH/env/bin/python" \
+              -e "$BENCH/apps/frappe[test]" -r "$RUNNER_TEMP/bench-dev-dependencies.txt"
+          }
+
           if [ "$BENCH_STATE" != "missing" ]; then
             # Move the restored bench to this commit.
             git -C "$BENCH/apps/frappe" fetch --quiet --depth 1 "$GITHUB_WORKSPACE" HEAD
@@ -274,7 +282,7 @@ jobs:
           if [ "$BENCH_STATE" == "outdated" ]; then
             # Other packages: install what changed.
             pilot -b ci setup requirements
-            uv pip install --quiet --python "$BENCH/env/bin/python" -e "$BENCH/apps/frappe[test]"
+            install_test_packages
             yarn --cwd "$BENCH/apps/frappe/studio/frontend" install --frozen-lockfile
             (cd "$BENCH/apps/frappe" && node ui/vite/island/install-toolchain.js)
             echo "$BENCH_PACKAGES" > "$BENCH/.ci-packages"
@@ -341,7 +349,7 @@ jobs:
 
           # A pull request has no published assets, so Pilot builds them.
           pilot -b ci init --skip-frontend
-          uv pip install --quiet --python "$BENCH/env/bin/python" -e "$BENCH/apps/frappe[test]"
+          install_test_packages
           git -C "$BENCH/apps/frappe" remote add upstream "https://github.com/${{ github.repository }}"
 
           jq --arg password "$DB_ROOT_PASSWORD" \
