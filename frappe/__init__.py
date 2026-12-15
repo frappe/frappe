@@ -957,7 +957,7 @@ def get_installed_apps(*, _ensure_on_bench: bool = False) -> list[str]:
 	installed = orjson.loads(db.get_global("installed_apps") or "[]")
 
 	if _ensure_on_bench:
-		all_apps = cache.get_value("all_apps", get_all_apps)
+		all_apps = get_all_apps()
 		installed = [app for app in installed if app in all_apps]
 
 	return installed
