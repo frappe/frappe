@@ -1,16 +1,17 @@
 import { test, expect } from "../support";
 
 // /flow's settings for a user who reads German: a list heading and a field label from the shared
-// specs show in German. "Agents" is in frappe's de.po; the field label gets a site translation.
-// The spec adds its own user, model and translation and removes them after; a provider the site
+// specs show in German. Both get a site translation: a stable branch's de.po may not have "Agents".
+// The spec adds its own user, model and translations and removes them after; a provider the site
 // already has is only turned on. SHOTS=<folder> also saves screenshots there.
 const USER = "flow-settings-de@example.com";
 const PASSWORD = "Flow-settings-de-7q!"; // the site refuses a common one
 const PROVIDER = "cerebras";
 const MODEL = "Translate spec model";
 const LABEL = ["Helper model", "Hilfsmodell"];
+const HEADING = ["Agents", "Agenten"];
 const added = [];
-let translation;
+const translations = [];
 
 // a user's ID is random, not their email
 const dropUser = async (admin) => {
@@ -60,17 +61,20 @@ test.beforeAll(async ({ admin }) => {
 		enabled: 1,
 	});
 	added.unshift(["Flow Model", MODEL, true]);
-	translation = (
-		await admin.insert_doc("Translation", {
-			language: "de",
-			source_text: LABEL[0],
-			translated_text: LABEL[1],
-		})
-	).name;
+	for (const [source_text, translated_text] of [LABEL, HEADING])
+		translations.push(
+			(
+				await admin.insert_doc("Translation", {
+					language: "de",
+					source_text,
+					translated_text,
+				})
+			).name
+		);
 });
 
 test.afterAll(async ({ admin }) => {
-	if (translation) await admin.remove_doc("Translation", translation, true);
+	for (const name of translations) await admin.remove_doc("Translation", name, true);
 	await dropUser(admin);
 	// Flow's own agent may link the added model, which blocks the delete: then turn it off
 	for (const [doctype, name, inserted] of added) {
@@ -98,9 +102,9 @@ for (const [viewport, size] of [
 			await page.keyboard.press("Control+Comma");
 			const dialog = page.getByRole("dialog");
 
-			await item(dialog, "Agenten").click();
+			await item(dialog, HEADING[1]).click();
 			await expect(
-				dialog.getByRole("heading", { name: "Agenten", exact: true })
+				dialog.getByRole("heading", { name: HEADING[1], exact: true })
 			).toBeVisible();
 			if (process.env.SHOTS) {
 				await page.waitForTimeout(500); // a phone's section slides in
