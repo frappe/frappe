@@ -14,12 +14,7 @@ const FIELDTYPES: string[] = docfield.fields
 const LAYOUT = ["Column Break", "Section Break", "Tab Break", "Fold"];
 
 // Value fieldtypes with no control yet: they draw as a one-line text input.
-const FALLS_BACK_TO_TEXT = [
-  "Attachment Gallery",
-  "Barcode",
-  "Signature",
-  "Vue Component",
-];
+const FALLS_BACK_TO_TEXT = ["Vue Component"];
 
 // Text-shaped fieldtypes that TextField draws on purpose.
 const TEXT = ["Data", "Read Only"];
@@ -44,9 +39,9 @@ describe("the fieldtype registry", () => {
 
   it("lists an app's fieldtype while its scope lives, and drops it after", () => {
     const scope = effectScope();
-    scope.run(() => registerFieldType("Signature", defineComponent({}), { global: false }));
-    expect(getFieldTypes()).toContain("Signature");
+    scope.run(() => registerFieldType("Vue Component", defineComponent({}), { global: false }));
+    expect(getFieldTypes()).toContain("Vue Component");
     scope.stop();
-    expect(getFieldTypes()).not.toContain("Signature");
+    expect(getFieldTypes()).not.toContain("Vue Component");
   });
 });
