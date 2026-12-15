@@ -59,6 +59,9 @@ export function displayValue(
   field: FieldMeta,
   options: DisplayOptions = {},
 ): string {
+  // The server's placeholder (`XXXXXXXX`, `XX-XX-XXXX`) is the text; no fieldtype can format it.
+  // An empty value is not masked, so a number's 0 still formats.
+  if (field.masked && typeof value === "string") return value;
   // A `Read Only` field formats as Data with its own `options`, so each Data case applies to it.
   if (field.fieldtype === "Read Only")
     return displayValue(value, { ...field, fieldtype: "Data" }, options);

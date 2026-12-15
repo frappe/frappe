@@ -43,7 +43,11 @@ export type Decorator = (field: FieldMeta) => FieldUI | void;
 /** A child doctype's meta, or only its fields. Only the meta carries `editable_grid`. */
 type ChildMeta =
   | RawMetaField[]
-  | { fields?: RawMetaField[]; editable_grid?: boolean | 0 | 1 };
+  | {
+      fields?: RawMetaField[];
+      editable_grid?: boolean | 0 | 1;
+      masked_fields?: string[];
+    };
 
 type ChildMetas = Record<string, ChildMeta>;
 
@@ -52,6 +56,8 @@ export interface BuildLayoutOptions {
   childMetas?: ChildMetas;
   /** Per-field UI overlay hook (see `Decorator`); inherited by nested grids. */
   decorate?: Decorator;
+  /** Fieldnames the server masks for the reader: the meta's `masked_fields`. A child meta brings its own. */
+  maskedFields?: string[];
 }
 
 /**
@@ -141,12 +147,13 @@ function resolveChildFields(
   const childFields = childFieldsOf(field, childMetas);
   if (!childFields) return undefined;
 
+  const masked = childMaskedFields(field, childMetas);
   const dataFields = childFields.filter(
     (f) => !DROPPED_FIELDTYPES.has(f.fieldtype) && !f.hidden
   );
   const inListView = dataFields.filter((f) => f.in_list_view);
   const columns = inListView.length ? inListView : dataFields;
-  return columns.map((f) => mapField(f, childMetas, decorate));
+  return columns.map((f) => mapField(markMasked(f, masked), childMetas, decorate));
 }
 
 /**
@@ -161,7 +168,11 @@ function resolveChildLayout(
 ): FormLayoutSchema | undefined {
   const childFields = childFieldsOf(field, childMetas);
   if (!childFields) return undefined;
-  return buildLayoutFromMeta(childFields, { childMetas, decorate });
+  return buildLayoutFromMeta(childFields, {
+    childMetas,
+    decorate,
+    maskedFields: childMaskedFields(field, childMetas),
+  });
 }
 
 function childMetaOf(field: RawMetaField, childMetas: ChildMetas): ChildMeta | undefined {
@@ -174,6 +185,15 @@ function childFieldsOf(
 ): RawMetaField[] | undefined {
   const meta = childMetaOf(field, childMetas);
   return Array.isArray(meta) ? meta : meta?.fields;
+}
+
+function childMaskedFields(field: RawMetaField, childMetas: ChildMetas): string[] {
+  const meta = childMetaOf(field, childMetas);
+  return (!Array.isArray(meta) && meta?.masked_fields) || [];
+}
+
+function markMasked(field: RawMetaField, maskedFields: string[]): RawMetaField {
+  return maskedFields.includes(field.fieldname) ? { ...field, masked: 1 } : field;
 }
 
 /** `false` only when the child meta says Editable Grid is off; a bare field list cannot say. */
@@ -210,9 +230,11 @@ export function mapField(
     // Absent unless something applied the gate — a layout built straight from
     // meta has no floor, so nothing here is refused.
     permDenied: !!field.perm_denied,
+    // The value is the server's placeholder, so the field only reads it.
+    masked: !!field.masked,
     // The `Read Only` fieldtype is always read-only; conditional read-only is
     // baked in `resolveLayout`.
-    readOnly: !!field.read_only || field.fieldtype === READ_ONLY,
+    readOnly: !!field.read_only || !!field.masked || field.fieldtype === READ_ONLY,
     dependsOn: field.depends_on,
     mandatoryDependsOn: field.mandatory_depends_on,
     readOnlyDependsOn: field.read_only_depends_on,
@@ -244,7 +266,7 @@ export function buildLayoutFromMeta(
   fields: RawMetaField[],
   options: BuildLayoutOptions = {}
 ): FormLayoutSchema {
-  const { childMetas = {}, decorate } = options;
+  const { childMetas = {}, decorate, maskedFields = [] } = options;
   if (!fields.length) return [];
 
   const tabs: Tab[] = [];
@@ -284,7 +306,9 @@ export function buildLayoutFromMeta(
       // than dropping them here — so a field-property override (`FieldNode`'s
       // `override.hidden`) can still target them instead of silently
       // no-op'ing on a field that was never in the schema.
-      ensureColumn().fields.push(mapField(field, childMetas, decorate));
+      ensureColumn().fields.push(
+        mapField(markMasked(field, maskedFields), childMetas, decorate)
+      );
     }
   }
 
