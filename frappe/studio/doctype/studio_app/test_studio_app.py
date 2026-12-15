@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+from frappe.modules.import_file import import_file_by_path
 from frappe.studio.build import (
 	StudioAppBuilder,
 	StudioAppBuildError,
@@ -17,7 +18,7 @@ from frappe.studio.build import (
 )
 from frappe.studio.doctype.studio_app.studio_app import StudioApp, get_desktop_apps
 from frappe.studio.files import read_db_file, write_db_file
-from frappe.studio.utils import get_exported_app_name
+from frappe.studio.utils import get_app_file_path, get_exported_app_name
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_files_path, set_request
 from frappe.website.serve import get_response
@@ -28,6 +29,20 @@ class TestStudioApp(IntegrationTestCase):
 		app = make_studio_app(app_title="My Build App", app_name="my-build-app")
 		self.assertEqual(app.app_title, "My Build App")
 		self.assertEqual(app.route, "my-build-app")
+		self.assertEqual(app.data_source_version, "v2")
+
+	def test_an_app_imported_without_a_data_source_version_stays_on_v1(self):
+		with exports_in_tempdir():
+			app = make_studio_app(app_title="Older App", app_name="older-app")
+			app.enable_app_export("frappe")
+			app_file = get_app_file_path(app.get_folder_path())
+			exported = json.loads(frappe.read_file(app_file))
+			del exported["data_source_version"]
+			with open(app_file, "w") as file:
+				json.dump(exported, file)
+
+			import_file_by_path(app_file, force=True)
+			self.assertFalse(frappe.db.get_value("Studio App", app.name, "data_source_version"))
 
 	def test_router_file_moves_between_the_database_and_the_repository(self):
 		with exports_in_tempdir():

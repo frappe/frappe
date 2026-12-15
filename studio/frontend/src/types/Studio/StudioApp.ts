@@ -20,6 +20,8 @@ export interface StudioApp {
 	favicon?: string
 	/**	Show on Desktop : Check */
 	show_on_desktop: 0 | 1
+	/**	Data Source Version : Select. v1 or empty: data sources are frappe-ui resources. v2: its data composables */
+	data_source_version: "v1" | "v2"
 	/**	Is Standard : Check */
 	is_standard: 0 | 1
 	/**	Frappe App : Target Frappe App for export */
