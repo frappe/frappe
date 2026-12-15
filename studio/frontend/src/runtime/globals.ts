@@ -116,8 +116,7 @@ export function registerGlobalComponents(app: App) {
 	app.component("Spinner", Spinner)
 	app.component(
 		"TextEditor",
-		// frappe-ui has no entry for the editor alone, and the "frappe-ui/experimental" entry is loaded with the page
-		defineAsyncComponent(() => import("../../node_modules/frappe-ui/experimental/TextEditor/TextEditor.vue")),
+		defineAsyncComponent(() => import("@/runtime/components/core/TextEditor/TextEditor.vue")),
 	)
 
 	for (const chart of FRAPPE_UI_CHARTS) {

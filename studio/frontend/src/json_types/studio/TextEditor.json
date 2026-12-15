@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/TextEditorProps",
+  "definitions": {
+    "TextEditorProps": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "editorClass": {
+          "type": "string"
+        },
+        "editable": {
+          "type": "boolean"
+        },
+        "autofocus": {
+          "type": "boolean"
+        },
+        "bubbleMenu": {
+          "type": "boolean"
+        },
+        "fixedMenu": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

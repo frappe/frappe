@@ -696,24 +696,6 @@ export const COMPONENTS: FrappeUIComponents = {
 			fixedMenu: true,
 			bubbleMenu: true,
 		},
-		overrideProps: {
-			bubbleMenu: {
-				type: "boolean",
-				inputType: "checkbox",
-			},
-			fixedMenu: {
-				type: "boolean",
-				inputType: "checkbox",
-			},
-			floatingMenu: {
-				type: "boolean",
-				inputType: "checkbox",
-			},
-			starterkitOptions: {
-				type: "object",
-				inputType: "code",
-			},
-		},
 	},
 	Tooltip: {
 		name: "Tooltip",
