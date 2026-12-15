@@ -26,7 +26,10 @@ An exported app without `data_source_version` in its app JSON also runs as v1.
    the tables below.
 2. Open the app's settings in Studio and set **Data Source Version** to v2. In
    an exported app, this writes `"data_source_version": "v2"` to the app JSON.
-3. Check every page, its actions and the browser console.
+3. Build an exported app again with `bench build-studio-app <app-name>`. A
+   production build contains the Studio runtime, and a build from before this
+   release always uses v1.
+4. Check every page, its actions and the browser console.
 
 These members are the same in both versions: `data`, `doc`, `loading`, `error`,
 `reload()`, `fetch()` without arguments, `next()`, `hasNextPage`,
