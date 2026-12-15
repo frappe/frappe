@@ -218,6 +218,12 @@ jobs:
 
           echo "$PILOT_HOME/bin" >> "$GITHUB_PATH"
 
+          # Signals do not reach a `pilot frappe` child, so `bench` skips Pilot.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\ncd "%s/sites" && exec ../env/bin/python -P -m frappe.utils.bench_helper frappe "$@"\n' "$BENCH" > "$RUNNER_TEMP/bin/bench"
+          chmod +x "$RUNNER_TEMP/bin/bench"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
           # Keys for the caches below.
           python=$(python -c 'import platform; print(platform.python_version())')
           bench_packages="py${python}-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}"
@@ -302,9 +308,6 @@ jobs:
           git init --quiet "$PILOT_HOME"
           git -C "$PILOT_HOME" fetch --quiet --depth 1 https://github.com/frappe/pilot "$PILOT_SHA"
           git -C "$PILOT_HOME" checkout --quiet FETCH_HEAD
-          # frappe's tests run `bench`.
-          printf '#!/bin/sh\nexec pilot -b ci frappe "$@"\n' > "$PILOT_HOME/bin/bench"
-          chmod +x "$PILOT_HOME/bin/bench"
 
           # dpkg does not see the packages the apt cache restored.
           missing=()
