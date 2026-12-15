@@ -486,7 +486,10 @@ jobs:
           path: ${{ env.UV_CACHE_DIR }}
           key: ${{ steps.runner.outputs.uv-cache-key }}
 
-      # A manual run also saves the bench, so a branch can test a new one.
+      - name: Wait for the site and Chromium
+        wait: [site, chrome]
+
+      # Saved once no step writes to the bench. A manual run saves too.
       - name: Save the Pilot bench
         if: ${{ steps.runner.outputs.bench-state != 'current' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
         uses: actions/cache/save@v4
@@ -497,9 +500,6 @@ jobs:
             !/home/runner/pilot/benches/ci/logs
             !/home/runner/pilot/benches/ci/pids
           key: ${{ steps.runner.outputs.bench-key }}
-
-      - name: Wait for the site and Chromium
-        wait: [site, chrome]
 
       - name: Download test timings
         uses: actions/download-artifact@v8.0.2
