@@ -634,6 +634,51 @@ class TestUser(IntegrationTestCase):
 				frappe.db.get_value("ToDo", todo.name, ["owner", "modified_by"]), (expected, expected)
 			)
 
+	def test_owner_sweep_leaves_rows_of_a_user_who_takes_the_old_name_midway(self):
+		old_name, new_name = "test_owner_sweep_taken_midway", "test_owner_sweep_taken_midway_new"
+		email = "test_owner_sweep_taken_midway@example.com"
+		frappe.delete_doc("User", get_user_by_email(email), force=True, ignore_missing=True)
+		now = frappe.utils.now_datetime()
+
+		before, after = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("written before the rename", "written by the new holder")
+		)
+		for todo, written_at in ((before, add_to_date(now, days=-1)), (after, add_to_date(now, days=1))):
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		frappe.db.commit()  # nosemgrep: the sweep commits as it goes
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", old_name, force=True, ignore_missing=True)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (before.name, after.name))})
+
+		def name_ranges(table, size):
+			ranges = _name_ranges(table, size)
+			first = next(ranges)
+			# the old name is free when the sweep starts, and taken before its first range runs
+			frappe.new_doc("User", email=email, first_name="_Test", send_welcome_email=0).insert(
+				ignore_permissions=True, set_name=old_name
+			)
+			yield first
+			yield from ranges
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
+
+		self.assertEqual(
+			frappe.db.get_value("ToDo", before.name, ["owner", "modified_by"]), (new_name, new_name)
+		)
+		self.assertEqual(
+			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
+		)
+
 	@run_only_if(db_type_is.MARIADB)
 	def test_owner_sweep_does_not_block_writes_to_other_rows(self):
 		old_name, new_name = "test_owner_sweep_lock@example.com", "test_owner_sweep_lock_new@example.com"

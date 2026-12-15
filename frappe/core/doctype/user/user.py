@@ -1414,10 +1414,11 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, bat
 			if not has_fields:
 				continue
 			table = Table(tab)
-			taken_at = frappe.db.get_value("User", old_name, "creation")
 			# `name` is the primary key of every doctype table
 			batched = commit and tab.startswith("tab") and any(d.get("name") == "name" for d in desc)
 			for start, end in _name_ranges(table, batch_size) if batched else [(None, None)]:
+				# read per range: a new user can take the old name while the sweep runs
+				taken_at = frappe.db.get_value("User", old_name, "creation")
 				for field in has_fields:
 					query = (
 						frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
