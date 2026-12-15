@@ -184,6 +184,17 @@ test("saving keeps the form open; deleting goes back to the list, without the re
 	assert.equal(again.querySelector("[data-stub=DocForm]"), null);
 });
 
+test("a record that comes with an app has no Delete; one made on the site has", async (t) => {
+	const menu = async (record) => {
+		transport.answers["frappe.client.get"] = () => ({ name: "source-1", title: "ToDo", ...record });
+		const el = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
+		await until(() => el.querySelector("input"));
+		return el.querySelector("[aria-label='More actions']");
+	};
+	assert.equal(await menu({ is_system_generated: 1 }), null);
+	assert.ok(await menu({ is_system_generated: 0 }));
+});
+
 test("link and multilink search the server, keeping their options while it loads and the selection always", async (t) => {
 	for (const typeName of ["link", "multilink"]) {
 		transport.calls.length = 0;

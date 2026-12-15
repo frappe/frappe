@@ -21,13 +21,6 @@
 				{{ __("New") }}
 			</Button>
 		</template>
-		<!-- the app filter hides site-wide records, so say where they are -->
-		<Alert
-			v-if="app && spec.byApp"
-			class="mb-4"
-			:title="__('{0} from Frappe and other apps show in Flow.', [spec.label])"
-			:primary-action="{ label: __('Open Flow'), onClick: openFlow }"
-		/>
 		<!-- as in SLA: a search once the list is long; when narrow, a filter takes its own row -->
 		<div v-if="searchable || $slots.filters" class="mb-4 flex flex-wrap items-center gap-2">
 			<!-- the x sits in the suffix, so the input pads its text clear of it -->
@@ -145,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import { Alert, Badge, Button, ErrorMessage, FormControl, LoadingText, Switch } from "frappe-ui";
+import { Badge, Button, ErrorMessage, FormControl, LoadingText, Switch } from "frappe-ui";
 import { computed, ref, watch, type PropType } from "vue";
 import { translate as __ } from "../../utils/translate";
 import DocForm from "./DocForm.vue";
@@ -161,7 +154,8 @@ const props = defineProps({
 	filters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
 	title: { type: String, default: "" }, // the section heading; the spec's label by default
 	description: { type: String, default: "" },
-	app: { type: String, default: undefined }, // lists only this app's records and the site's
+	// lists only these apps' records and the site's
+	app: { type: [String, Array] as PropType<string | string[]>, default: undefined },
 	icon: { type: String, default: "" }, // the settings nav's icon for this list, when it is empty
 });
 const page = useFlowSettingsHost();
@@ -212,10 +206,6 @@ function edit(name: string | null) {
 function saved(doc: FlowDoc) {
 	editing.value = doc.name!;
 	load();
-}
-
-function openFlow() {
-	window.open("/flow", "_blank", "noopener");
 }
 
 function changed() {
