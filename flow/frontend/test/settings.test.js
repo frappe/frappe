@@ -15,6 +15,7 @@ for (const name of [
 ])
 	globalThis[name] = dom.window[name];
 const { createApp, nextTick, reactive } = await import("vue");
+<<<<<<< HEAD
 const { dialog, loadComponent, loadModule, toast, transport } = await import(
 	"./helpers/components.js"
 );
@@ -22,6 +23,14 @@ const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocP
 const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
 const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
 const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
+=======
+const { dialog, loadComponent, toast, transport } = await import("./helpers/components.js");
+const DocPanel = await loadComponent("settings/DocPanel.vue");
+const DocForm = await loadComponent("settings/DocForm.vue");
+const FieldControl = await loadComponent("settings/FieldControl.vue");
+const ConnectSetup = await loadComponent("chat/setup/ConnectSetup.vue");
+const { SPECS, newDoc } = await import("../src/settings/specs.js");
+>>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
 
 const changes = [];
 const renames = [];
@@ -271,7 +280,7 @@ test("a provider is picked from the list, and a saved one outside it still shows
 	const labels = (el) => [...el.querySelectorAll("button")].map((b) => b.textContent);
 	const doc = { doctype: "Flow Provider", provider: "" };
 	const el = mount(t, FieldControl, { field, doc });
-	assert.ok(labels(el).includes("LiteLLM proxy"));
+	assert.ok(labels(el).includes("Cerebras") && !labels(el).includes("LiteLLM proxy"));
 	[...el.querySelectorAll("button")].find((b) => b.textContent === "Anthropic").click();
 	assert.equal(doc.provider, "anthropic");
 
@@ -280,6 +289,33 @@ test("a provider is picked from the list, and a saved one outside it still shows
 		doc: { doctype: "Flow Provider", provider: "azure" },
 	});
 	assert.equal(labels(saved).at(-1), "azure");
+});
+
+test("a server of one's own is connected under the name it is given, with its API", async (t) => {
+	transport.answers["frappe.flow.api.setup.setup_options"] = { ollama: [] };
+	transport.answers["frappe.flow.api.setup.connect"] = { ok: true };
+	const connected = [];
+	const el = mount(t, ConnectSetup, { list: true, onConnected: (event) => connected.push(event) });
+	const tile = () => [...el.querySelectorAll("button")].find((b) => b.textContent.includes("Custom provider"));
+	await until(tile);
+	tile().click();
+	await nextTick();
+	const control = (label) => el.querySelector(`[data-control="${label}"]`);
+	type(control("Name"), "My-Server ");
+	[...control("API").querySelectorAll("button")].find((b) => b.textContent === "Anthropic messages").click();
+	type(control("Server URL"), "https://ai.example.com/v1");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => connected.length);
+
+	const [, args] = transport.calls.findLast(([method]) => method === "frappe.flow.api.setup.connect");
+	assert.deepEqual(args, {
+		provider: "my-server",
+		api_key: "",
+		base_url: "https://ai.example.com/v1",
+		api: "anthropic_messages",
+	});
+	assert.deepEqual(connected[0].service, { id: "my-server", name: "my-server", server: true });
 });
 
 test("a provider's models show without its prefix, a late answer for another is dropped, and a typed id stays when none come", async (t) => {
@@ -291,9 +327,9 @@ test("a provider's models show without its prefix, a late answer for another is 
 	const doc = reactive({ doctype: "Flow Model", provider: "openrouter", model_id: "" });
 	const el = mount(t, FieldControl, { field, doc });
 	await until(() => pending.openrouter);
-	doc.provider = "custom_openai";
-	await until(() => pending.custom_openai);
-	pending.custom_openai(["custom_openai/openai/gpt-6-sol"]);
+	doc.provider = "custom";
+	await until(() => pending.custom);
+	pending.custom(["custom/openai/gpt-6-sol"]);
 	await until(() => el.textContent.includes("gpt-6-sol"));
 	pending.openrouter(["openrouter/anthropic/claude-sonnet-4.6"]);
 	await new Promise((resolve) => setImmediate(resolve));
@@ -304,13 +340,13 @@ test("a provider's models show without its prefix, a late answer for another is 
 		["openai/gpt-6-sol", "Use the typed id"]
 	);
 	options[0].click();
-	assert.equal(doc.model_id, "custom_openai/openai/gpt-6-sol");
+	assert.equal(doc.model_id, "custom/openai/gpt-6-sol");
 
 	// an id typed while the list loads stays when no list comes back
-	doc.provider = "litellm_proxy";
-	await until(() => pending.litellm_proxy);
+	doc.provider = "my-server";
+	await until(() => pending["my-server"]);
 	type(el, "acme/model-x");
-	pending.litellm_proxy([]);
+	pending["my-server"]([]);
 	await until(() => doc.model_id === "acme/model-x");
 	await nextTick();
 	assert.equal(el.querySelector("input").value, "acme/model-x");

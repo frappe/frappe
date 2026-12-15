@@ -72,6 +72,13 @@ export const OTHERS: Service[] = [
 }));
 
 export const SERVICES = [...PRODUCTS, ...OTHERS];
+// the APIs a server of one's own may speak
+export const APIS = [
+	{ label: __("OpenAI chat completions"), value: "chat_completions" },
+	{ label: __("Anthropic messages"), value: "anthropic_messages" },
+	{ label: __("OpenAI Responses"), value: "responses" },
+	{ label: __("Google Gemini"), value: "gemini" },
+];
 
 export const serviceFor = (id: string | null | undefined): Service | null =>
 	SERVICES.find((service) => service.id === id) ?? null;

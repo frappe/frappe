@@ -93,7 +93,6 @@ dependencies = [
     "zxcvbn~=4.5.0",
     "markdownify~=1.2.2",
     # flow
-    "litellm==1.103.2",
     "frappe-flow==0.1.30",
     "onnxruntime~=1.27",
     "pdfplumber~=0.11",
