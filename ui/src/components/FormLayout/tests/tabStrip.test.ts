@@ -94,6 +94,8 @@ function mount(
     identities: () => triggers().map((el) => el.getAttribute("data-tab")),
     activeIdentity: () =>
       host!.querySelector("[data-active]")!.getAttribute("data-active"),
+    /** The classes the form hands its strip. */
+    stripClass: () => host!.querySelector("[data-active]")!.className,
     click: async (identity: string) => {
       host!.querySelector<HTMLElement>(`[data-tab="${identity}"]`)!.click();
       await nextTick();
@@ -360,5 +362,21 @@ describe("a per-render tab override", () => {
     layout.value = overridden({ hidden: false }).value;
     await nextTick();
     expect(strip.activeIdentity()).toBe("products");
+  });
+});
+
+describe("the strip in the card", () => {
+  it("lines up with the sections' padding when there are tabs", () => {
+    const strip = mount(ref({ extra: 1 }), ref(""));
+    expect(strip.stripClass()).toContain("[&_[role='tablist']]:px-3");
+    expect(strip.stripClass()).toContain("sm:[&_[role='tablist']]:px-5");
+    expect(strip.stripClass()).not.toContain("[&_[role='tablist']]:hidden");
+  });
+
+  it("is hidden for a single unlabelled tab", () => {
+    const one = ref<FormLayoutSchema>([{ name: "details", sections: [] }]);
+    const strip = mount(ref({}), ref(""), one);
+    expect(strip.stripClass()).toContain("[&_[role='tablist']]:hidden");
+    expect(strip.stripClass()).not.toContain("[&_[role='tablist']]:px-3");
   });
 });
